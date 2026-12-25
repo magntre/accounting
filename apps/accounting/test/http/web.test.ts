@@ -311,8 +311,10 @@ test('a report reads the books of the tenant of the session, and needs a ledger'
     query: async (text: string) => {
       if (text.startsWith('SELECT ledger_id')) return { rows: [{ ledgerId: 'ledger', currency: 'NZD' }] };
       if (text.startsWith('SELECT a.id, a.code')) return { rows: [{ ...accounts[0], ledgerAccount: 'ledger-100' }] };
-      if (text.startsWith('SELECT time_zone')) return { rows: [{ zone: 'UTC' }] };
-    if (text.startsWith('SELECT country')) return { rows: [{ country: 'NZ' }] };
+      if (text.startsWith('SELECT country')) return { rows: [{ country: 'NZ' }] };
+      if (text.startsWith('SELECT time_zone'))
+        return { rows: [text.includes('AS "timeZone"') ? { timeZone: 'UTC' } : { zone: 'UTC' }] };
+      if (text.startsWith('SELECT starts_on')) return { rows: [{ startsOn: '2000-01-01', balanceMonth: 3 }] };
       if (/^SELECT (external_id|entry_id|r\.id|p\.posting_date|p\.entry_id)/.test(text)) return { rows: [] };
       return client.query(text);
     },
@@ -376,6 +378,13 @@ test('a report reads the books of the tenant of the session, and needs a ledger'
     assert.deepEqual([monthly.netProfit.months.length, String(added)], [3, monthly.netProfit.amount.amount]);
     const long = profit.replace('to=2026-03-31', 'to=2027-01-31');
     assert.match((await send('GET', `${long}&byMonth=true`, session('n'))).body, /"too_many_months"/);
+    const unasked = JSON.parse((await send('GET', '/api/reports/profit-and-loss', session('d'))).body);
+    assert.match(unasked.from, /-04-01$/);
+    assert.equal(unasked.to, new Date().toISOString().slice(0, 10));
+    for (const half of ['from=2026-01-01', 'to=2026-03-31']) {
+      const answer = await send('GET', `/api/reports/profit-and-loss?${half}`, session('e'));
+      assert.deepEqual(codeOf(answer), [400, 'bad_request']);
+    }
     const balances = '/api/reports/balance-sheet?date=2026-03-31&compare=true';
     const position = JSON.parse((await send('GET', balances, session('x'))).body);
     assert.deepEqual([position.date, position.sections[0].amount.amount], ['2026-03-31', '5']);

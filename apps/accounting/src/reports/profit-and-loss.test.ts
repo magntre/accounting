@@ -1,15 +1,18 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Metadata, status } from '@grpc/grpc-js';
+import type { Database } from '../database/database.ts';
 import { reportLines } from '../countries/nz/report-lines.ts';
 import { profitAndLossCsv } from './export.ts';
 import { lineOf } from './lines.ts';
 import {
   buildProfitAndLoss,
+  currentPeriod,
   judgeRange,
   monthMovements,
   monthsOf,
   movement,
+  profitAndLoss,
   readColumns,
   yearEarlier,
   type PlacedAccount,
@@ -130,6 +133,27 @@ test('the day before and the day a year earlier keep to the calendar', () => {
   assert.equal(yearEarlier('2029-02-28'), '2028-02-29');
   assert.equal(yearEarlier('2028-02-28'), '2027-02-28');
   assert.equal(yearEarlier('2028-03-31'), '2027-03-31');
+  assert.equal(yearEarlier('2025-02-28', false), '2024-02-28');
+  assert.equal(yearEarlier('2024-02-29', false), '2023-02-28');
+  assert.equal(yearEarlier('2025-04-30', false), '2024-04-30');
+});
+
+test('with no dates the period is the financial year up to the day, from the opening date at the earliest', () => {
+  const history = [{ startsOn: '2000-01-01', balanceMonth: 3 }];
+  const from = (day: string, opening?: { date: string; profit: boolean }) => {
+    const found = currentPeriod(day, opening, history);
+    return 'refused' in found ? found.refused[0].code : `${found.from} ${found.to}`;
+  };
+  assert.equal(from('2027-12-26'), '2027-04-01 2027-12-26');
+  assert.equal(from('2027-03-31'), '2026-04-01 2027-03-31');
+  assert.equal(from('2027-12-26', { date: '2027-03-31', profit: false }), '2027-04-01 2027-12-26');
+  assert.equal(from('2027-12-26', { date: '2027-09-30', profit: false }), '2027-09-30 2027-12-26');
+  const carried = { date: '2027-09-30', profit: true };
+  const period = currentPeriod('2027-12-26', carried, history);
+  assert.deepEqual(period, { from: '2027-04-01', to: '2027-12-26' });
+  assert.equal(judgeRange(period as { from: string; to: string }, carried, history), undefined);
+  const none = currentPeriod('2027-12-26', undefined, []);
+  assert.equal('refused' in none && none.refused[0].code, 'no_balance_date');
 });
 
 test('opening income and expense are never split', () => {
@@ -244,4 +268,28 @@ test('each month takes its own income tax off, and gross profit has its own colu
     (figure) => figure.months?.map(({ amount }) => amount),
   );
   assert.deepEqual(amounts, [['60', '50'], ['60', '50'], ['50', '43']]);
+});
+
+async function asksNoDates(now: string, opening?: { date: string; profit: boolean }) {
+  const answers: [RegExp, object[]][] = [
+    [/^SELECT country/, [{ country: 'NZ' }]],
+    [/^SELECT starts_on/, [{ startsOn: '2000-01-01', balanceMonth: 3 }]],
+    [/^SELECT p\.posting_date/, opening ? [opening] : []],
+    [/^SELECT time_zone/, [{ timeZone: 'Pacific/Auckland' }]],
+    [/^SELECT ledger_id/, [{ ledgerId: 'ledger', currency: 'NZD' }]],
+    [/^SELECT (r\.id|a\.id|external_id)/, []],
+  ];
+  const query = async (text: string) => ({ rows: answers.find(([asked]) => asked.test(text))![1] });
+  const books = { withTenant: async (_: string, work: (client: object) => unknown) => work({ query }) } as unknown as Database;
+  const ledger = { getTrialBalance: async () => ({ rows: [], final: false, locked_through: '' }) } as unknown as Reads;
+  const found = await profitAndLoss(books, ledger, 'tenant', { range: null, compare: false, now: new Date(now) });
+  assert.ok(!('refused' in found), JSON.stringify(found));
+  return [found.from, found.to];
+}
+
+test('asked without dates, today is the day of the books and the opening decides where the year starts', async () => {
+  assert.deepEqual(await asksNoDates('2026-03-31T20:00:00Z'), ['2026-04-01', '2026-04-01']);
+  const now = '2025-12-09T23:00:00Z';
+  assert.deepEqual(await asksNoDates(now, { date: '2025-09-01', profit: false }), ['2025-09-01', '2025-12-10']);
+  assert.deepEqual(await asksNoDates(now, { date: '2025-09-01', profit: true }), ['2025-04-01', '2025-12-10']);
 });

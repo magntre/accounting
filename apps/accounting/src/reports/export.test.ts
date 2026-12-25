@@ -5,6 +5,7 @@ import { writeCsv } from '../csv.ts';
 import { accountLinesCsv, profitAndLossCsv, trialBalanceCsv } from './export.ts';
 
 const unsettled = { count: 0, postings: [] };
+const held = (state: 'pending' | 'refused' | 'conflicted') => ({ key: 'k', date: '2026-01-31', state, refusal: null });
 const money = (amount: string, currency = 'NZD') => ({ amount, currency });
 
 test('a text cell that a sheet would run is made text, and a negative number stays one', () => {
@@ -18,14 +19,14 @@ test('a trial balance is written with its amounts, its foreign rows and its warn
   const report = {
     oneMoment: false,
     final: false,
-    unsettled: { count: 2, postings: [] },
+    unsettled: { count: 2, postings: [held('pending'), held('pending')] },
     totals: [{ currency: 'NZD', debits: money('110000'), credits: money('110000') }],
     accounts: [
       { ...account, code: '100', name: '+Bank', debit: money('110000') },
       { ...account, code: null, name: null, type: null, ledgerKey: 'wallet:1', currency: 'XYZ', credit: money('7', 'XYZ') },
     ],
   } as unknown as TrialBalance;
-  const note = '2 postings up to this date are not booked in the ledger; not final: the period is not locked; accounts of the chart only, read one by one and not at one moment';
+  const note = '2 postings up to this date are waiting to be booked in the ledger; not final: the period is not locked; accounts of the chart only, read one by one and not at one moment';
   assert.deepEqual(trialBalanceCsv(report).split('\r\n'), [
     'code,name,type,currency,debit,credit,note',
     `100,'+Bank,asset,NZD,1100.00,,"${note}"`,
@@ -106,4 +107,25 @@ test('the month columns of a profit and loss end each row, under the range of th
   const gross = rows.find((row) => row.includes('Gross profit'));
   assert.ok(header.endsWith(',note,2027-04-01 to 2027-04-30,2027-05-01 to 2027-05-31'), header);
   assert.equal(gross, ',,,,Gross profit,NZD,0.12,,,,0.05,0.07');
+});
+
+test('the note tells a refused posting from a waiting one, and says when not all could be checked', () => {
+  const noteOf = (count: number, ...states: Parameters<typeof held>[0][]) =>
+    trialBalanceCsv({
+      unsettled: { count, postings: states.map(held) },
+      final: true,
+      oneMoment: true,
+      accounts: [],
+      totals: [{ currency: 'NZD', decimals: 2, debits: { amount: '0', currency: 'NZD' }, credits: { amount: '0', currency: 'NZD' } }],
+    } as unknown as TrialBalance).split('\r\n')[1].split(',').at(-1);
+  assert.equal(noteOf(1, 'refused'), '1 posting up to this date was refused by the ledger');
+  assert.equal(
+    noteOf(3, 'conflicted', 'pending', 'refused'),
+    '1 posting up to this date was refused by the ledger; 1 posting up to this date differs from what the ledger holds; 1 posting up to this date is waiting to be booked in the ledger',
+  );
+  assert.equal(noteOf(101, 'pending'), '101 postings up to this date are not booked in the ledger');
+  assert.equal(
+    noteOf(101, 'refused', 'refused'),
+    '101 postings up to this date are not booked in the ledger; at least 2 postings up to this date were refused by the ledger',
+  );
 });
