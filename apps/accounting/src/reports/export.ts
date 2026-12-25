@@ -1,6 +1,7 @@
-import type { AccountLinesPage, BalanceSheet, Figure, Money, ProfitAndLoss, TrialBalance, Unsettled } from '../../../../libs/api/src/routes.ts';
+import type { AccountLinesPage, BalanceSheet, Figure, Money, Owed, ProfitAndLoss, TrialBalance, Unsettled } from '../../../../libs/api/src/routes.ts';
 import { writeCsv, type Cell } from '../csv.ts';
 import { formatAmount, knownCurrency } from '../money.ts';
+import { ages } from './owed.ts';
 
 type Noted = { unsettled: Unsettled; final: boolean };
 
@@ -117,6 +118,52 @@ export function profitAndLossCsv(report: ProfitAndLoss): string {
   ];
   const months = report.months.map(({ from, to }) => `${from} to ${to}`);
   return statementCsv(report, 'year earlier', totals, months);
+}
+
+export function owedCsv(report: Owed): string {
+  const note = notes(report, report.oneMoment);
+  const sides = [['owed to us', report.receivable], ['owed by us', report.payable]] as const;
+  const rows = sides.flatMap(([side, { contacts, totals, control }]) => [
+    ...contacts.flatMap(({ name, documents }) =>
+      documents.map(({ number, date, dueDate, age, currency, owing }) => [
+        side,
+        name,
+        number,
+        date,
+        dueDate ?? '',
+        currency,
+        ...ages.map((key) => (key === age ? amount(owing) : '')),
+        amount(owing),
+        note,
+      ]),
+    ),
+    ...totals.map((total) => [
+      side,
+      'Total',
+      '',
+      '',
+      '',
+      total.currency,
+      ...ages.map((key) => amount(total[key])),
+      amount(total.owing),
+      note,
+    ]),
+    ...control.flatMap(({ currency, ledger, difference }) =>
+      ([['Control account', ledger], ['Difference', difference]] as const).map(([label, money]) => [
+        side,
+        label,
+        '',
+        '',
+        '',
+        currency,
+        ...ages.map(() => ''),
+        amount(money),
+        note,
+      ]),
+    ),
+  ]);
+  const header = ['side', 'contact', 'number', 'date', 'due date', 'currency'];
+  return writeCsv([...header, 'not yet due', '1 to 30', '31 to 60', '61 to 90', 'over 90', 'owing', 'note'], rows);
 }
 
 export function balanceSheetCsv(report: BalanceSheet): string {

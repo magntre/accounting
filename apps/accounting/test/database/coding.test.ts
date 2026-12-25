@@ -16,6 +16,7 @@ import type { Ledger } from '../../src/ledger.ts';
 import { postingStore } from '../../src/outbox/store.ts';
 import { rejected } from '../../src/web/errors.ts';
 import { reportLineAccounts, setReportLine } from '../../src/reports/lines.ts';
+import { openOn } from '../../src/reports/owed.ts';
 import { profitAndLoss } from '../../src/reports/profit-and-loss.ts';
 import { accountLines, trialBalance } from '../../src/reports/reports.ts';
 import type { Reads } from '../../src/reports/trial-balance.ts';
@@ -325,6 +326,11 @@ test('a line that pays a bill stores what it paid and what fell due, until it is
   assert.ok('id' in again, JSON.stringify(again));
   assert.deepEqual(await fallen(), [{ tax: 2400, count: 3 }]);
   await settle(again.id, 'refused');
+  const paidBy = async (date: string) =>
+    server.withTenant(mine, async (client) => (await client.query(openOn, [mine, date])).rows.find(({ id }) => id === document)?.paid);
+  assert.deepEqual([await paidBy('2025-05-01'), await paidBy('2025-05-02')], ['0', '4600']);
+  const foreign = await server.withTenant(theirs, async (client) => (await client.query(openOn, [mine, '2025-05-02'])).rows);
+  assert.deepEqual(foreign, []);
   const said: string[] = [];
   const output = { say: (text: string) => said.push(text), warn: (text: string) => said.push(text) };
   const unused = () => Promise.reject(new Error('not used'));
@@ -362,8 +368,11 @@ test('a line that pays a bill stores what it paid and what fell due, until it is
     [['y', paying, paidFor], ['y', paying, paidFor], [null, null, []]],
   );
   assert.equal(await paid(), '0');
+  const [reversed] = await inTenant(`SELECT posting_date::text AS date FROM postings WHERE reverses_posting_id = '${first.id}'`);
+  assert.equal(await paidBy(reversed!.date), '0');
   assert.deepEqual(await fallen(), [{ tax: 1800, count: 4 }]);
   assert.equal(await removeItem(server, mine, document, { by: 'tester', now: new Date() }), undefined);
+  assert.equal(await paidBy('2025-05-01'), undefined);
   const gone = await saveCoding(server, mine, paying, [{ document, amount: '-46.00' }], who);
   assert.equal('refused' in gone && gone.refused[0].code, 'unknown_document');
 });

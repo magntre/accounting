@@ -14,6 +14,8 @@ export const routes = {
   trialBalanceExport: 'api/reports/trial-balance/export',
   accountLines: 'api/reports/account-lines',
   accountLinesExport: 'api/reports/account-lines/export',
+  owed: 'api/reports/owed',
+  owedExport: 'api/reports/owed/export',
   reportLines: 'api/reports/lines',
   profitAndLoss: 'api/reports/profit-and-loss',
   profitAndLossExport: 'api/reports/profit-and-loss/export',
@@ -234,6 +236,48 @@ export type BalanceSheet = {
   oneMoment: boolean;
   final: boolean;
   changedWhileReading: boolean;
+  unsettled: Unsettled;
+};
+
+export type AgeKey = 'notDue' | 'to30' | 'to60' | 'to90' | 'over90';
+
+export type OwedDocument = {
+  id: string;
+  number: string;
+  date: string;
+  dueDate: string | null;
+  age: AgeKey;
+  currency: string;
+  decimals: number | null;
+  total: Money;
+  paid: Money;
+  owing: Money;
+};
+
+export type OwedTotal = Record<AgeKey | 'owing', Money> & { currency: string; decimals: number | null };
+
+export type OwedControl = {
+  currency: string;
+  decimals: number | null;
+  ledger: Money;
+  documents: Money;
+  difference: Money;
+};
+
+export type OwedSide = {
+  code: string | null;
+  contacts: { name: string; documents: OwedDocument[] }[];
+  totals: OwedTotal[];
+  control: OwedControl[];
+};
+
+export type Owed = {
+  date: string;
+  currency: string;
+  oneMoment: boolean;
+  final: boolean;
+  receivable: OwedSide;
+  payable: OwedSide;
   unsettled: Unsettled;
 };
 

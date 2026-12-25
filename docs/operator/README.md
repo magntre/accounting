@@ -199,6 +199,7 @@ long.
 | `GET /api/reports/account-lines` | `code`, `from`, `to` (under ten years apart); `page`, the `next` of the answer before. |
 | `GET /api/reports/profit-and-loss` | `from`, `to` (under ten years apart); `compare=true` or `false` for the same range a year earlier; `byMonth=true` for month columns. |
 | `GET /api/reports/balance-sheet` | `date`; `compare=true` or `false` for the previous balance date. |
+| `GET /api/reports/owed` | `date`: what is owed to and by the business, by age. |
 | `GET /api/reports/lines` | Nothing: the report lines of the country and the line of each account. |
 | `POST /api/reports/lines` | JSON `code` and `line`, both given; `line: null` goes back to the line by default. Answers `changed`, `false` when it was so already, so it can be repeated. |
 | `GET .../export` of the reports above | The same, without `page`; answers CSV. Account lines over 10,000 are refused: ask for a shorter period. |
@@ -278,6 +279,22 @@ are wrong or an account of the ledger is not in the chart, and is never made up.
 `comparedWith` is the balance date before the year of the date, or `null` without
 a comparison, and `earlier` the figures at it; `yearEarlier: true` marks an unconverted balance of that date.
 `changedWhileReading`, `final` and `before_opening` are as above.
+
+What is owed lists under `receivable` and `payable`, by contact, each invoice and
+bill dated up to `date` with something still owing then: its `total`, `paid` and
+`owing`. A payment counts from the date it was paid, not the day it was typed,
+and no longer from the date of its reversal. A payment whose posting the ledger
+refused does not count. `age` counts from the due date, else
+the document date: `notDue`, `to30`, `to60`, `to90` or `over90` days past it.
+`totals` sums them per currency; no home currency total is converted.
+`control` sets the balance of the control account at the date, `ledger`, against
+the sum of the documents, `documents`; `difference` is the first less the second
+and is never hidden. It can be a journal to the control account, a payment made
+before its invoice, an opening balance with no items typed for it, or a posting
+that is not booked in the ledger. Dates before the opening date are refused as
+`before_opening`, and more than 10,000 open documents as `too_large`. The CSV
+has a row per document with its amount under its age, then the totals, control
+balance and difference of each side.
 
 ## Users
 

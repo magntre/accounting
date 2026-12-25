@@ -5,6 +5,8 @@ import pg from 'pg';
 import { Database } from '../../src/database/database.ts';
 import { loadMigrations, migrate } from '../../src/database/migrations.ts';
 import { listItems, removeItem } from '../../src/documents/open-items.ts';
+import { postingStore } from '../../src/outbox/store.ts';
+import { openOn } from '../../src/reports/owed.ts';
 import { readDelivery, type DeliveryRequest } from '../../src/invoices/delivery.ts';
 import { recordSale } from '../../src/invoices/record.ts';
 import { keepDelivery } from '../../src/invoices/store.ts';
@@ -115,6 +117,11 @@ test('an invoice and its payments are recorded once, and a number or a payment i
 
   const [listed, ...others] = await listItems(server, tenant);
   assert.deepEqual([listed!.number, listed!.gross, listed!.paid, others.length], ['INV-1', '115000', '115000', 0]);
+  const owing = (date: string) =>
+    server.withTenant(tenant, async (client) => (await client.query(openOn, [tenant, date])).rows.map(({ number, total, paid }) => [number, total, paid]));
+  assert.deepEqual(await owing('2026-06-30'), []);
+  assert.deepEqual(await owing('2026-07-08'), [['INV-1', '115000', '0']]);
+  assert.deepEqual(await owing('2026-07-09'), []);
   const posted = await inTenant(`SELECT p.kind, a.code, l.side, l.amount::int FROM postings p
     JOIN posting_lines l ON l.tenant_id = p.tenant_id AND l.posting_id = p.id
     JOIN accounts a ON a.tenant_id = l.tenant_id AND a.id = l.account_id
@@ -156,4 +163,7 @@ test('an invoice and its payments are recorded once, and a number or a payment i
   const early = { outcome: 'HELD', reason: 'BEFORE_OPENING_UNMATCHED', repeat: false };
   assert.deepEqual(await send('i5', 'INV-5', []), early);
   assert.deepEqual(await send('i6', 'INV-6', [{ ...payment('p6', '100'), date: '2026-07-01' }]), early);
+  const [refused] = await inTenant(`SELECT posting_id FROM invoice_payments WHERE payment_id = 'p2'`);
+  await postingStore(server, tenant).settle(refused!.posting_id, { state: 'refused', refusal: 'PERIOD_LOCKED' });
+  assert.deepEqual((await owing('2026-07-09')).find(([number]) => number === 'INV-1'), ['INV-1', '115000', '50000']);
 });

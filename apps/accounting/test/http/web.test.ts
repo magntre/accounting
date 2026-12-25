@@ -199,6 +199,8 @@ test('every route is listed with its permission', () => {
     ['GET /api/reports/profit-and-loss/export', 'reports.profit_and_loss.export'],
     ['GET /api/reports/balance-sheet', 'reports.balance_sheet.read'],
     ['GET /api/reports/balance-sheet/export', 'reports.balance_sheet.export'],
+    ['GET /api/reports/owed', 'reports.owed.read'],
+    ['GET /api/reports/owed/export', 'reports.owed.export'],
   ]);
 });
 
@@ -302,6 +304,7 @@ test('a report reads the books of the tenant of the session, and needs a ledger'
       if (text.startsWith('SELECT ledger_id')) return { rows: [{ ledgerId: 'ledger', currency: 'NZD' }] };
       if (text.startsWith('SELECT a.id, a.code')) return { rows: [{ ...accounts[0], ledgerAccount: 'ledger-100' }] };
       if (text.startsWith('SELECT country')) return { rows: [{ country: 'NZ' }] };
+      if (text.startsWith('WITH payments')) return { rows: [{ id: 'd', kind: 'invoice', number: 'INV-1', party: 'Someone', date: '2026-03-01', dueDate: null, currency: 'NZD', total: '300', paid: '100' }] };
       if (/^SELECT (external_id|entry_id|r\.id|p\.posting_date|p\.entry_id)/.test(text)) return { rows: [] };
       return client.query(text);
     },
@@ -370,6 +373,14 @@ test('a report reads the books of the tenant of the session, and needs a ledger'
     assert.deepEqual([position.date, position.sections[0].amount.amount], ['2026-03-31', '5']);
     const printed = await send('GET', balances.replace('?', '/export?'), session('v'));
     assert.equal(printed.headers['content-disposition'], 'attachment; filename="balance-sheet.csv"');
+    const answered = await send('GET', '/api/reports/owed?date=2026-03-31', session('o'));
+    const owing = JSON.parse(answered.body);
+    const [contact] = owing.receivable.contacts;
+    assert.deepEqual([owing.date, contact.name, contact.documents[0].owing.amount], ['2026-03-31', 'Someone', '200']);
+    const aged = await send('GET', '/api/reports/owed/export?date=2026-03-31', session('p'));
+    assert.equal(aged.headers['content-disposition'], 'attachment; filename="owed.csv"');
+    assert.match(aged.body, /owed to us,Someone,INV-1,2026-03-01,,NZD,,2\.00,,,,2\.00,/);
+    assert.deepEqual(codeOf(await send('GET', '/api/reports/owed?date=soon', session('o'))), [400, 'bad_request']);
     for (const unfit of ['date=soon', 'date=2026-03-31&compare=yes']) {
       const answer = await send('GET', `/api/reports/balance-sheet?${unfit}`, session('k'));
       assert.deepEqual(codeOf(answer), [400, 'bad_request']);
