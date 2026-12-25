@@ -5,7 +5,7 @@ const page = 200;
 
 @Component({
   selector: 'app-return-entries',
-  host: { '(window:beforeprint)': 'all()' },
+  host: { '(window:beforeprint)': 'print(true)', '(window:afterprint)': 'print(false)' },
   template: `
     <table class="rows" role="table">
       <thead>
@@ -16,7 +16,7 @@ const page = 200;
         </tr>
       </thead>
       <tbody>
-        @for (entry of entries().slice(0, shown()); track entry.id) {
+        @for (entry of entries().slice(0, whole() || printing() ? entries().length : shown()); track entry.id) {
           <tr role="row">
             <td role="cell" class="day">{{ entry.date }}</td>
             <td role="cell" class="details">
@@ -53,11 +53,13 @@ const page = 200;
 })
 export class ReturnEntriesComponent {
   readonly entries = input.required<readonly Entry[]>();
+  readonly whole = input(false);
   protected readonly shown = signal(page);
+  protected readonly printing = signal(false);
   readonly #changes = inject(ChangeDetectorRef);
 
-  protected all(): void {
-    this.shown.set(this.entries().length);
+  protected print(printing: boolean): void {
+    this.printing.set(printing);
     this.#changes.detectChanges();
   }
 

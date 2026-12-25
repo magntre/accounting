@@ -25,6 +25,7 @@ export const expectedTables: shared.Expected = {
   events: { policies: [tenantPolicy], triggers: ['empty', 'keep'] },
   gateways: { policies: [tenantPolicy], triggers: ['empty', 'keep'] },
   held_resolutions: { policies: [tenantPolicy], triggers: ['empty', 'keep'] },
+  journals: { policies: [tenantPolicy], triggers: ['empty', 'keep'] },
   invoice_payments: { policies: [tenantPolicy], triggers: ['empty', 'keep'] },
   identities: { policies: lookedUp.identities, triggers: [] },
   link_codes: { policies: lookedUp.linkCodes, triggers: [] },

@@ -38,6 +38,7 @@ export const routes = {
   heldDismiss: 'api/invoices/held/dismiss',
   rates: 'api/rates',
   ratesImport: 'api/rates/import',
+  journals: 'api/journals',
   taxReturnPreview: 'api/tax/returns/preview',
   taxAccount: 'api/tax/account',
   taxReturns: 'api/tax/returns',
@@ -518,3 +519,23 @@ export type PayrollRole =
 export type PayrollAccounts = { accounts: { role: PayrollRole; code: string | null }[] };
 
 export type PayrollAccountChosen = { changed: boolean };
+
+export type JournalRequest = {
+  id: string;
+  date: string;
+  reason: string;
+  lines: { account: string; side: 'debit' | 'credit'; amount: string }[];
+};
+export type JournalEntry = {
+  id: string;
+  date: string;
+  reason: string;
+  writtenBy: string;
+  writtenAt: string;
+  state: 'pending' | 'booked' | 'refused' | 'conflicted';
+  entryId: string | null;
+  refusal: string | null;
+  undo: 'pending' | 'booked' | 'conflicted' | null;
+  lines: { code: string; name: string; side: 'debit' | 'credit'; amount: Money }[];
+};
+export type JournalList = { journals: JournalEntry[]; next: string | null };

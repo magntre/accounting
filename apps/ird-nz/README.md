@@ -11,6 +11,11 @@ contract; it has no page yet and holds no IRD number. The files themselves are w
 | `migrate` | brings the database up to this release, as its owner |
 | `check` | refuses a database or a role that could get round tenant isolation |
 | `listen` | checks the same, then serves other plugins until stopped |
+| `users add --tenant T --by NAME --provider P --name NAME` | adds a user and prints their one-time code |
+| `users code --tenant T --by NAME --user ID` | a new code for a user who is not linked |
+| `users unlink --tenant T --by NAME --user ID` | removes the link to the sign-in provider and signs the user out |
+| `users disable --tenant T --by NAME --user ID` | ends the user's access for good |
+| `users list --tenant T` | the users, how far each is linked, and their address at the provider |
 
 The database is `ird_nz`, owned by the role `ird_nz_migrator`. The role
 `ird_nz_server` owns nothing. Both roles and the database are made by whoever
@@ -22,6 +27,17 @@ runs the server.
 | `IRD_NZ_MIGRATOR_DATABASE` | the same as the owner, for `migrate` only |
 | `…_PASSWORD_FILE` | a file holding the password of either |
 | `IRD_NZ_INSECURE_DATABASE_CONNECTION` | `1` turns TLS off, for tests only |
+
+## Users
+
+This plugin has its own users, who will sign in to its pages; there are no
+pages yet. Every user is an owner. A change to a user is recorded under the name given
+with `--by`, at most 100 characters.
+
+| Setting | Value |
+|---|---|
+| `IRD_NZ_SIGNIN_PROVIDERS` | the providers, such as `google`; `users add` refuses another when set |
+| `IRD_NZ_LINK_CODE_MINUTES` | how long a one-time code lasts: 1 to 1440, 30 by default |
 
 ## Calls from other plugins
 

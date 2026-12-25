@@ -10,6 +10,8 @@ import { lineCoding, shownPlan, submitCoding, submitUndo } from '../../src/bank/
 import { markLine, removeUpload } from '../../src/bank/lines.ts';
 import { bankUploadList } from '../../src/bank/uploads.ts';
 import { linePage } from '../../src/bank/views.ts';
+import { bookJournal, journalKey, readJournals } from '../../src/books/journal.ts';
+import { saveOpening } from '../../src/books/opening-balances.ts';
 import { planReversal, saveReversal } from '../../src/books/reversal.ts';
 import { listItems, removeItem } from '../../src/documents/open-items.ts';
 import { exit, run, type Host } from '../../src/commands.ts';
@@ -21,7 +23,7 @@ import { rejected } from '../../src/web/errors.ts';
 import { reportLineAccounts, setReportLine } from '../../src/reports/lines.ts';
 import { openOn } from '../../src/reports/owed.ts';
 import { profitAndLoss } from '../../src/reports/profit-and-loss.ts';
-import { accountLines, trialBalance } from '../../src/reports/reports.ts';
+import { accountLines, postedByEntry, trialBalance } from '../../src/reports/reports.ts';
 import type { Reads } from '../../src/reports/trial-balance.ts';
 import { setBalanceDate } from '../../src/books/balance-date.ts';
 import { taxReturnPreview } from '../../src/tax/returns.ts';
@@ -573,4 +575,101 @@ test('a coding is saved only as the person was shown it, once, and in their name
   assert.deepEqual(await undo(mine, newest), { undo: { state: 'pending' } });
   const [{ id: retried }] = await voids();
   assert.notEqual(retried, tried);
+});
+
+test('a journal is booked once under its id, described in reports and reversed by the operator, for its tenant only', async () => {
+  const user = randomUUID();
+  await inTenant(`INSERT INTO users (tenant_id, id, name, role) VALUES ('${mine}', '${user}', 'Sam', 'owner')`);
+  const journal = {
+    id: randomUUID(),
+    date: '2024-05-31',
+    reason: 'Year end accrual',
+    lines: [
+      { account: '400', side: 'debit' as const, amount: '12.50' },
+      { account: '820', side: 'credit' as const, amount: '12.50' },
+    ],
+  };
+  const codeOf = (result: object) => ('refused' in result ? (result.refused as { code: string }[])[0].code : undefined);
+  const book = (change = {}, save = true) =>
+    bookJournal(server, { tenant: mine, by: { user }, journal: { ...journal, ...change }, now: new Date(), save });
+  assert.deepEqual(await book({}, false), {});
+  assert.deepEqual(await readJournals(server, mine), []);
+  const first = await book();
+  assert.ok('posting' in first, JSON.stringify(first));
+  assert.deepEqual(await book(), first);
+  assert.equal(codeOf(await book({ reason: 'Another' })), 'journal_exists');
+  const spare = { id: randomUUID() };
+  assert.ok('posting' in (await book(spare)));
+  await inTenant(`UPDATE postings SET state = 'refused', refusal = 'PERIOD_LOCKED' WHERE external_id = '${journalKey(spare.id)}'`);
+  const [refused] = await inTenant(`SELECT id FROM postings WHERE external_id = '${journalKey(spare.id)}'`);
+  assert.deepEqual(await book(spare), { posting: refused.id });
+  const posting = `external_id = '${journalKey(journal.id)}'`;
+  await inTenant(`UPDATE postings SET state = 'booked', entry_id = 'journal-entry' WHERE ${posting}`);
+  const posted = await postedByEntry(server, mine, [{ entry_id: 'journal-entry' }]);
+  assert.equal(posted.get('journal-entry')!.description, 'Year end accrual');
+  const original = await planReversal(server, mine, journalKey(journal.id));
+  assert.ok(!('refused' in original));
+  await saveReversal(server, mine, original);
+  const listed = await readJournals(server, mine);
+  assert.deepEqual(
+    listed.map(({ id, writtenBy, state, undo }) => [id, writtenBy, state, undo]),
+    [[spare.id, 'Sam', 'refused', null], [journal.id, 'Sam', 'booked', 'pending']],
+  );
+  assert.deepEqual((await readJournals(server, mine, { before: spare.id.toUpperCase() })).map(({ id }) => id), [journal.id]);
+  assert.deepEqual(await readJournals(server, theirs), []);
+  const banked = { id: randomUUID(), lines: [{ ...journal.lines[0], account: '100' }, journal.lines[1]] };
+  assert.equal(codeOf(await book(banked)), 'account');
+  const earliest = { id: randomUUID(), date: '2024-03-31' };
+  const said: string[] = [];
+  const output = { say: (text: string) => said.push(text), warn: (text: string) => said.push(text) };
+  const unused = () => Promise.reject(new Error('not used'));
+  const host: Host = {
+    open: async () => ({ database: new Database(new pg.Pool(at('accounting_server'))) }),
+    input: async () => Buffer.from(JSON.stringify({ ...journal, ...earliest })),
+    serve: unused,
+    listen: unused,
+    stopSignal: () => AbortSignal.abort(),
+  };
+  assert.equal(await run(['journal', 'book', '--tenant', mine], {}, output, host), exit.done, said.join());
+  assert.match(said.join('\n'), /debit 400 12\.50\n.*\nnothing is written/);
+  const denied = () => Promise.reject(Object.assign(new Error('denied'), { code: grpc.PERMISSION_DENIED }));
+  const sending: Host = {
+    ...host,
+    open: async () => ({
+      database: new Database(new pg.Pool(at('accounting_server'))),
+      ledger: { appendEntry: denied, close: () => undefined } as unknown as Ledger,
+    }),
+    input: async () => Buffer.from(JSON.stringify({ ...journal, id: typed })),
+  };
+  const typed = randomUUID();
+  const by = ['--tenant', mine, '--book', '--by', 'Alex'];
+  await run(['journal', 'book', ...by], {}, output, sending);
+  const [{ id: written }] = await inTenant(
+    `UPDATE postings SET state = 'booked', entry_id = 'typed-entry' WHERE external_id = '${journalKey(typed)}' RETURNING id`,
+  );
+  await run(['reverse', ...by, '--posting', journalKey(typed)], {}, output, sending);
+  assert.deepEqual(
+    await inTenant(`SELECT action FROM events WHERE operator = 'Alex' AND subject = '${written}' ORDER BY seq`),
+    [{ action: 'journal_booked' }, { action: 'undone' }],
+  );
+  assert.equal((await readJournals(server, mine)).find(({ id }) => id === typed)?.writtenBy, 'Alex');
+  assert.ok('posting' in (await book(earliest)));
+  const ids = await inTenant(`SELECT code, id FROM accounts WHERE code IN ('400', '820') ORDER BY code`);
+  const opening = {
+    date: '2024-03-31',
+    currency: 'NZD',
+    timeZone: 'Pacific/Auckland',
+    lines: [
+      { account: ids[0].id, side: 'debit' as const, amount: 100n },
+      { account: ids[1].id, side: 'credit' as const, amount: 100n },
+    ],
+  };
+  const open = () => saveOpening(server, mine, opening as Parameters<typeof saveOpening>[2], { user });
+  const late = await open();
+  assert.equal(typeof late === 'string' ? late : codeOf(late), 'journal_before_opening');
+  await inTenant(`UPDATE postings SET state = 'refused', refusal = 'PERIOD_LOCKED' WHERE external_id = '${journalKey(earliest.id)}'`);
+  assert.equal(typeof (await open()), 'string');
+  assert.equal(codeOf(await book({ id: randomUUID(), date: '2024-03-31' })), 'before_opening');
+  const events = await inTenant(`SELECT action FROM events WHERE user_id = '${user}' ORDER BY action`);
+  assert.deepEqual([...new Set(events.map(({ action }) => action))], ['journal_booked', 'opening_submitted']);
 });

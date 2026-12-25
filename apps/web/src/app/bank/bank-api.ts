@@ -1,4 +1,4 @@
-import { routes, type BankAccountView, type BankLine, type BankLines, type HeldDecision, type HeldLine } from '../../../../../libs/api/src/routes.ts';
+import { routes, type BankAccountView, type BankLine, type BankLines, type HeldDecision, type HeldLine, type LineExclusion } from '../../../../../libs/api/src/routes.ts';
 import { ApiError, type Api } from '../api.ts';
 import { linePath } from './coding-api.ts';
 
@@ -47,4 +47,9 @@ export async function heldCandidates(api: Api, line: string, currency: string): 
 
 export async function decideHeld(api: Api, line: string, same: string | null): Promise<void> {
   await api.post(linePath(routes.heldLine, line), { same } satisfies HeldDecision);
+}
+
+export async function markLine(api: Api, line: string, reason: string | null): Promise<void> {
+  const body = (await api.post(linePath(routes.bankLineExcluded, line), { reason } satisfies LineExclusion)) as Partial<LineExclusion> | undefined;
+  if (body?.reason !== reason) throw badAnswer();
 }
