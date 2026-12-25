@@ -1,7 +1,9 @@
-import { routes, type Account, type Imported } from '../../../../../libs/api/src/routes.ts';
+import { routes, type Account, type Imported, type Opening, type OpeningEntry, type OpeningLine, type OpeningPlan } from '../../../../../libs/api/src/routes.ts';
 import { ApiError, type Api } from '../api.ts';
 
-export type { Account, Imported };
+export type { Account, Imported, OpeningEntry, OpeningLine, OpeningPlan };
+
+export const largestFile = 256 * 1024;
 
 const badAnswer = () => new ApiError(502, 'bad_answer', '');
 
@@ -19,4 +21,46 @@ export async function importChart(api: Api, file: Blob, dryRun: boolean): Promis
   const body = (await api.postCsv(`/${routes.accountsImport}${dryRun ? '?dryRun=true' : ''}`, file)) as Partial<Imported> | undefined;
   if (!isCount(body?.added) || !isCount(body?.renamed) || !isCount(body?.unchanged)) throw badAnswer();
   return body as Imported;
+}
+
+export async function readFile(chosen: Blob): Promise<Blob> {
+  if (chosen.size > largestFile) throw new ApiError(413, 'too_large', '');
+  const bytes = await chosen.arrayBuffer().catch(() => {
+    throw new ApiError(0, 'unreadable', '');
+  });
+  return new Blob([bytes]);
+}
+
+export function failure(error: unknown): ApiError {
+  if (error instanceof ApiError) return error;
+  throw error;
+}
+
+const isMoney = (value: OpeningLine['amount'] | undefined) => typeof value?.currency === 'string' && typeof value.amount === 'string' && /^-?\d+$/.test(value.amount);
+
+const states: Record<OpeningEntry['state'], true> = { pending: true, booked: true, refused: true, conflicted: true };
+
+const areLines = (lines: OpeningLine[] | undefined) => Array.isArray(lines) && lines.every((line) => typeof line?.code === 'string' && (line.side === 'debit' || line.side === 'credit') && isMoney(line.amount));
+
+function entry(body: unknown): OpeningEntry | null {
+  const opening = (body as Partial<Opening> | undefined)?.opening;
+  if (opening === null) return null;
+  if (typeof opening?.date !== 'string' || !Object.hasOwn(states, String(opening.state)) || !areLines(opening.lines)) throw badAnswer();
+  return opening;
+}
+
+export async function readOpening(api: Api): Promise<OpeningEntry | null> {
+  return entry(await api.get(`/${routes.opening}`));
+}
+
+export async function checkOpening(api: Api, file: Blob, date: string): Promise<OpeningPlan> {
+  const query = new URLSearchParams({ date, dryRun: 'true' });
+  const body = (await api.postCsv(`/${routes.opening}?${query}`, file)) as Partial<OpeningPlan> | undefined;
+  if (typeof body?.date !== 'string' || !areLines(body.lines) || !isMoney(body?.debits) || !isMoney(body?.credits) || !isMoney(body?.difference)) throw badAnswer();
+  return body as OpeningPlan;
+}
+
+export async function bookOpening(api: Api, file: Blob, plan: OpeningPlan): Promise<OpeningEntry | null> {
+  const query = new URLSearchParams({ date: plan.date, difference: plan.difference.amount });
+  return entry(await api.postCsv(`/${routes.opening}?${query}`, file));
 }

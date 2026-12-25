@@ -78,7 +78,7 @@ import { changes, importLabel, problem, rowProblem, summary } from './chart-text
         </div>
       </details>
       @if (now.accounts.length) {
-        <table class="rows">
+        <table class="rows fit">
           <caption class="muted">{{ now.accounts.length }} accounts, by code</caption>
           <thead>
             <tr>

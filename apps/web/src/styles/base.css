@@ -170,6 +170,15 @@ select {
   vertical-align: baseline;
 }
 
+.rows.fit {
+  align-self: flex-start;
+}
+
+.rows.fit,
+.rows.fit .details {
+  width: auto;
+}
+
 .rows .day,
 .rows .amount {
   white-space: nowrap;

@@ -14,3 +14,7 @@ export function formatDay(date: string, thisYear: number): string {
   const short = `${day} ${months[(month ?? 1) - 1]}`;
   return year === thisYear ? short : `${short} ${year}`;
 }
+
+export function formatFigure(minor: string, decimals: number): string {
+  return formatAmount(minor, decimals).replace('+', '');
+}
