@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { parseTaxCode } from '../calc/tax-code.ts';
-import { parseDate } from '../../run/dates.ts';
+import { parseDate } from '../../../../../nz-values/src/dates.ts';
 import { employeeDetailsFile, type EmployeeDetails } from './employee-details.ts';
 
 const employer = { irdNumber: '35901981', payrollPackage: 'Example_Payroll_1.0' };
@@ -16,7 +15,7 @@ const starter: EmployeeDetails = {
   bornOn: parseDate('1990-06-14'),
   startedOn: parseDate('2027-04-01'),
   endedOn: null,
-  taxCodes: [parseTaxCode('M SL'), parseTaxCode('SB')],
+  taxCodes: ['M SL', 'SB'],
   kiwisaver: 'auto-enrol',
   email: 'aroha@example.com',
   mobile: { country: 'NZL', number: '0215550100' },
@@ -33,7 +32,7 @@ const leaver: EmployeeDetails = {
   bornOn: null,
   startedOn: parseDate('2027-04-01'),
   endedOn: parseDate('2027-04-09'),
-  taxCodes: [parseTaxCode('ND')],
+  taxCodes: ['ND'],
   kiwisaver: null,
   email: null,
   mobile: null,
@@ -75,8 +74,8 @@ test('details the file cannot hold are refused, naming the position and not the 
     { postalAddress: { ...leaver.postalAddress!, postCode: 'a'.repeat(31) } },
     { kiwisaver: null },
     { taxCodes: [] },
-    { taxCodes: [parseTaxCode('SB'), parseTaxCode('SB')] },
-    { taxCodes: [parseTaxCode('M'), parseTaxCode('ME')] },
+    { taxCodes: ['SB', 'SB'] },
+    { taxCodes: ['M', 'ME'] },
     { email: null, mobile: null },
     { email: 'aroha' },
     { email: '-aroha@example.com' },
