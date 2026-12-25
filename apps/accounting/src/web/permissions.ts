@@ -6,10 +6,17 @@ export const readOpening = 'opening.read';
 export const bookOpening = 'opening.book';
 export const readPostings = 'postings.read';
 export const readBank = 'bank.read';
+export const addBankAccounts = 'bank.accounts.add';
+export const changeBankAccounts = 'bank.accounts.change';
+export const removeBankFiles = 'bank.file.remove';
+export const excludeBankLines = 'bank.lines.exclude';
 export const readCoding = 'bank.coding.read';
 export const planCodings = 'bank.coding.plan';
 export const saveCodings = 'bank.coding.save';
 export const undoCodings = 'bank.coding.undo';
+export const readHeldLines = 'bank.held.read';
+export const decideHeldLines = 'bank.held.decide';
+export const importBankFile = 'bank.file.import';
 export const readTrialBalance = 'reports.trial_balance.read';
 export const exportTrialBalance = 'reports.trial_balance.export';
 export const readAccountLines = 'reports.account_lines.read';
@@ -25,6 +32,8 @@ export const exportBalanceSheet = 'reports.balance_sheet.export';
 export const readRates = 'rates.read';
 export const loadRates = 'rates.import';
 export const readTaxReturns = 'tax.returns.read';
+export const recordSupply = 'bills.supply_info.record';
+export const fileTaxReturns = 'tax.returns.file';
 
 const owner = [
   useSession,
@@ -34,10 +43,17 @@ const owner = [
   bookOpening,
   readPostings,
   readBank,
+  addBankAccounts,
+  changeBankAccounts,
+  removeBankFiles,
+  excludeBankLines,
   readCoding,
   planCodings,
   saveCodings,
   undoCodings,
+  readHeldLines,
+  decideHeldLines,
+  importBankFile,
   readTrialBalance,
   exportTrialBalance,
   readAccountLines,
@@ -53,6 +69,8 @@ const owner = [
   readRates,
   loadRates,
   readTaxReturns,
+  recordSupply,
+  fileTaxReturns,
 ] as const;
 
 export type Permission = typeof publicRoute | (typeof owner)[number];

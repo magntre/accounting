@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import type { BankLine, BankLines, CodingChoices, CodingPlan } from '../../../libs/api/src/routes.ts';
+import type { BankLine, BankLines, CodingChoices, CodingPlan, LineCoding } from '../../../libs/api/src/routes.ts';
 import type { BankAccount } from '../../web/src/app/bank/bank-api.ts';
 
 const account = (id: string, label: string): BankAccount => ({ id, label, currency: 'NZD', decimals: 2 });
@@ -50,10 +50,18 @@ const plan: CodingPlan = {
   hints: [],
 };
 
+const coded: LineCoding = { coding: { key: 'bank:a:1', state: 'booked', refusal: null, undo: null, entry: [
+  { code: '1000', name: 'Everyday account', side: 'credit', amount: money('18430') },
+  { code: '5100', name: 'Repairs', side: 'debit', amount: money('16026') },
+  { code: '2200', name: 'GST', side: 'debit', amount: money('2404') },
+] } };
+
 export async function standIn(page: Page): Promise<void> {
+  let undone = false;
   await page.route('**/api/bank/**', (route) => {
     const { pathname, search } = new URL(route.request().url());
     const answers: Record<string, BankLines | { accounts: BankAccount[] } | CodingChoices | CodingPlan | { coding: { key: string; state: 'pending' } }> = {
+      '/api/bank/lines/a/choices': choices,
       '/api/bank/lines/b/choices': choices,
       '/api/bank/lines/e/choices': choices,
       '/api/bank/lines/b/coding/plan': plan,
@@ -65,7 +73,13 @@ export async function standIn(page: Page): Promise<void> {
       '/api/bank/accounts/1010/lines': { lines: [], next: null, open: null },
       '/api/bank/accounts/1010/lines?open=true': { lines: [], next: null, open: 0 },
     };
-    const json = answers[pathname + search];
+    if (pathname === '/api/bank/lines/a/coding/undo') undone = true;
+    if (pathname === '/api/bank/lines/c/held') {
+      const candidates = [{ ...newest[2], id: 'g', date: '2026-03-11', description: 'ACCOUNT FEE MARCH', held: false }];
+      return route.fulfill({ json: route.request().method() === 'GET' ? { candidates } : {} });
+    }
+    const json =
+      pathname === '/api/bank/lines/a/coding/undo' ? { undo: { state: 'booked' } } : pathname === '/api/bank/lines/a/coding' ? (undone ? { coding: null } : coded) : answers[pathname + search];
     return json ? route.fulfill({ json }) : route.fulfill({ status: 404 });
   });
 }
