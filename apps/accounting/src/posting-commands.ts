@@ -1,10 +1,8 @@
-import { readFileSync } from 'node:fs';
 import { setTimeout } from 'node:timers/promises';
 import { openingFile, planOpening, saveOpening, type Opening } from './books/opening-balances.ts';
 import { judgeReversalByHand, planReversal, saveReversal } from './books/reversal.ts';
 import { today } from './dates.ts';
 import { exit, refuse, type Command, type Output, type Services } from './command.ts';
-import { isTenant } from './database/database.ts';
 import { logged } from './ledger.ts';
 import { formatAmount } from './money.ts';
 import { patient } from './outbox/attempt.ts';
@@ -13,8 +11,9 @@ import { keepDelivering } from './outbox/run.ts';
 import { overdueMinutes, overduePostings, postingStore } from './outbox/store.ts';
 import { verifyBooked } from './outbox/verify.ts';
 import { refused, type Refused } from './refusal.ts';
+import { record } from './users/events.ts';
 import { tooManyRows } from './reports/trial-balance.ts';
-import { SettingsError } from './settings.ts';
+import { tenantIn } from './settings.ts';
 
 export function delivery({ database, ledger }: Services, tenant: string, command: string, { warn }: Output): Delivery {
   return {
@@ -61,16 +60,11 @@ function describeOpening(opening: Opening, { say }: Output): void {
 
 export async function send(context: Delivery, id: string, output: Output): Promise<number> {
   const done = await deliverPending(context);
-  const sent = done.length ? done : (await context.store.postings()).filter((posting) => posting.id === id);
-  return report(sent, output);
+  if (done.some((posting) => posting.id === id)) return report(done, output);
+  const own = (await context.store.postings()).filter((posting) => posting.id === id);
+  return report([...done, ...own], output);
 }
 
-
-function tenantIn(file: string): string {
-  const tenant = readFileSync(file, 'utf8').trim();
-  if (!isTenant(tenant)) throw new SettingsError(`${file} does not hold a tenant id`);
-  return tenant;
-}
 
 const openingBalances: Command = {
   required: ['tenant', 'date'],
@@ -104,7 +98,7 @@ const reverse: Command = {
   flags: ['book'],
   writes: true,
   ledger: ({ book }) => book !== undefined,
-  act: async (services, { tenant, posting, book }, output) => {
+  act: async (services, { tenant, posting, book, by }, output) => {
     const missing = await noBooks(services, tenant!);
     if (missing) return refuse(missing, output);
     const original = await planReversal(services.database, tenant!, posting!);
@@ -117,7 +111,8 @@ const reverse: Command = {
       output.say('nothing is written; to book it, run this again with --book');
       return exit.done;
     }
-    const id = await saveReversal(services.database, tenant!, original);
+    const event = { tenant: tenant!, at: new Date(), by: { operator: by ?? 'operator' }, action: 'undone' as const, subject: original.id };
+    const id = await saveReversal(services.database, tenant!, original, (client) => record(client, event));
     return send(delivery(services, tenant!, 'reverse', output), id, output);
   },
 };

@@ -1,6 +1,8 @@
-import type { AccountLinesPage, BalanceSheet, Figure, Money, ProfitAndLoss, TrialBalance, Unsettled } from '../../../../libs/api/src/routes.ts';
+import type { AccountLinesPage, BalanceSheet, Figure, Money, Owed, ProfitAndLoss, TrialBalance, Unsettled } from '../../../../libs/api/src/routes.ts';
 import { writeCsv, type Cell } from '../csv.ts';
 import { formatAmount, knownCurrency } from '../money.ts';
+import type { GeneralLedger } from './general-ledger.ts';
+import { ages } from './owed.ts';
 
 type Noted = { unsettled: Unsettled; final: boolean };
 
@@ -23,9 +25,9 @@ function unbooked({ count, postings }: Unsettled): string {
   return [`${count} postings up to this date are not booked in the ledger`, ...faults].filter(Boolean).join('; ');
 }
 
-function notes({ unsettled, final }: Noted, oneMoment = true): string {
+function notes({ unsettled, final }: Noted, oneMoment = true, openBecause = 'the period is not locked'): string {
   const waiting = unbooked(unsettled);
-  const open = final ? '' : 'not final: the period is not locked';
+  const open = final ? '' : `not final: ${openBecause}`;
   const piecemeal = oneMoment ? '' : 'accounts of the chart only, read one by one and not at one moment';
   return [waiting, open, piecemeal].filter(Boolean).join('; ');
 }
@@ -72,6 +74,51 @@ export function accountLinesCsv(pages: AccountLinesPage[]): string {
   );
 }
 
+function importedNote(imported: ProfitAndLoss['imported'], before: string): string {
+  const columns = [imported?.amount && 'amount', imported?.earlier && before].filter(Boolean);
+  const taken = columns.length ? `${columns.join(' and ')}: from an imported file, not proved against the books` : '';
+  const left = imported?.notAdded ? 'the books also hold amounts for an imported year, which are not added' : '';
+  return [taken, left].filter(Boolean).join('; ');
+}
+
+function balanced({ lines }: GeneralLedger): boolean {
+  const net = new Map<string, bigint>();
+  for (const { side, amount, currency } of lines) {
+    net.set(currency, (net.get(currency) ?? 0n) + (side === 'SIDE_DEBIT' ? BigInt(amount) : -BigInt(amount)));
+  }
+  return [...net.values()].every((left) => !left);
+}
+
+export function generalLedgerCsv(report: GeneralLedger): string {
+  const unbalanced = balanced(report)
+    ? ''
+    : 'debits and credits differ: the books changed during the export or an entry uses an account outside the chart';
+  const piecemeal = 'accounts of the chart only, read separately and not at one moment';
+  const note = [notes(report), piecemeal, unbalanced].filter(Boolean).join('; ');
+  const header = 'date,code,name,description,contact,document,debit,credit,currency,home amount,entry id,note';
+  return writeCsv(
+    header.split(','),
+    report.lines.map(({ date, code, name, description, contacts, documents, side, amount: minor, currency, entryId }) => {
+      const written = amount({ amount: minor, currency });
+      const debit = side === 'SIDE_DEBIT';
+      return [
+        date,
+        code,
+        name,
+        description,
+        contacts,
+        documents,
+        debit ? written : '',
+        debit ? '' : written,
+        currency,
+        currency === report.homeCurrency ? written : '',
+        entryId,
+        note,
+      ];
+    }),
+  );
+}
+
 function statementCsv(
   report: ProfitAndLoss | BalanceSheet,
   before: string,
@@ -80,7 +127,8 @@ function statementCsv(
 ): string {
   const { sections, unconverted, currency, changedWhileReading, oneMoment } = report;
   const changed = changedWhileReading ? 'the books changed while they were read' : '';
-  const note = [notes(report, oneMoment), changed].filter(Boolean).join('; ');
+  const why = report.imported?.amount || report.imported?.earlier ? 'an import can be withdrawn' : undefined;
+  const note = [notes(report, oneMoment, why), changed, importedNote(report.imported, before)].filter(Boolean).join('; ');
   const row = (section: string, line: string, box: string | null, code: string, name: string, figure: Figure) => [
     section,
     line,
@@ -130,6 +178,55 @@ export function profitAndLossCsv(report: ProfitAndLoss): string {
   ];
   const months = report.months.map(({ from, to }) => `${from} to ${to}`);
   return statementCsv(report, 'year earlier', totals, months);
+}
+
+export function owedCsv(report: Owed): string {
+  const note = notes(report, report.oneMoment);
+  const sides = [['owed to us', report.receivable], ['owed by us', report.payable]] as const;
+  const rows = sides.flatMap(([side, { contacts, totals, control }]) => [
+    ...contacts.flatMap(({ name, documents }) =>
+      documents.map(({ number, date, dueDate, age, currency, owing, notBooked }) => [
+        side,
+        name,
+        number,
+        date,
+        dueDate ?? '',
+        currency,
+        ...ages.map((key) => (key === age ? amount(owing) : '')),
+        amount(owing),
+        amount(notBooked),
+        note,
+      ]),
+    ),
+    ...totals.map((total) => [
+      side,
+      'Total',
+      '',
+      '',
+      '',
+      total.currency,
+      ...ages.map((key) => amount(total[key])),
+      amount(total.owing),
+      amount(total.notBooked),
+      note,
+    ]),
+    ...control.flatMap(({ currency, ledger, difference }) =>
+      ([['Control account', ledger], ['Difference', difference]] as const).map(([label, money]) => [
+        side,
+        label,
+        '',
+        '',
+        '',
+        currency,
+        ...ages.map(() => ''),
+        amount(money),
+        '',
+        note,
+      ]),
+    ),
+  ]);
+  const header = ['side', 'contact', 'number', 'date', 'due date', 'currency'];
+  return writeCsv([...header, 'not yet due', '1 to 30', '31 to 60', '61 to 90', 'over 90', 'owing', 'paid not booked', 'note'], rows);
 }
 
 export function balanceSheetCsv(report: BalanceSheet): string {

@@ -30,7 +30,7 @@ const add: Command = {
       firstDate: values['first-date'],
       kind: values.kind,
       mapping,
-    });
+    }, { operator: values.by ?? 'operator' });
     if ('refused' in result) return refuse(result, output);
     output.say(`the bank account is added: lines from ${result.firstDate}`);
     return exit.done;
@@ -40,12 +40,12 @@ const add: Command = {
 const mapping: Command = {
   required: ['tenant', 'account'],
   writes: true,
-  act: async ({ database }, { tenant, account }, output, host) => {
+  act: async ({ database }, { tenant, account, by }, output, host) => {
     const given = judgeMapping(await host.input(mappingBytes));
     if ('refused' in given) return refuse(given, output);
     const found = await named(database, tenant!, account!);
     if ('refused' in found) return refuse(found, output);
-    await changeMapping(database, tenant!, found.id, given);
+    await changeMapping(database, tenant!, found.id, given, { operator: by ?? 'operator' });
     output.say('the mapping is changed');
     return exit.done;
   },
@@ -95,7 +95,7 @@ const importFile: Command = {
   optional: ['add'],
   flags: ['save'],
   writes: true,
-  act: async ({ database }, { tenant, account, add, save }, output, host, env) => {
+  act: async ({ database }, { tenant, account, add, save, by }, output, host, env) => {
     if (add !== undefined && !/^\d+(,\d+)*$/.test(add)) {
       return refuse(refused({ code: 'bad_add', message: '--add takes row numbers separated by commas' }), output);
     }
@@ -112,6 +112,7 @@ const importFile: Command = {
       lines: statement.lines,
       add: add?.split(',').map(Number) ?? [],
       save: save !== undefined,
+      by: { operator: by ?? 'operator' },
     });
     if ('refused' in result) return refuse(result, output);
     show(statement, result.lines, currency, output);
@@ -149,8 +150,8 @@ const lines: Command = {
 const remove: Command = {
   required: ['tenant', 'upload'],
   writes: true,
-  act: async ({ database }, { tenant, upload }, output) => {
-    const removed = await removeUpload(database, tenant!, upload!);
+  act: async ({ database }, { tenant, upload, by }, output) => {
+    const removed = await removeUpload(database, tenant!, upload!, { operator: by ?? 'operator' });
     if (typeof removed !== 'number') return refuse(removed, output);
     output.say(`the upload is removed, with its ${removed} lines`);
     return exit.done;
@@ -161,8 +162,8 @@ function mark(required: string[], done: string): Command {
   return {
     required,
     writes: true,
-    act: async ({ database }, { tenant, line, reason }, output) => {
-      const problem = await markLine(database, tenant!, line!, reason ?? null);
+    act: async ({ database }, { tenant, line, reason, by }, output) => {
+      const problem = await markLine(database, tenant!, line!, reason ?? null, { operator: by ?? 'operator' });
       if (problem) return refuse(problem, output);
       output.say(done);
       return exit.done;
@@ -175,7 +176,7 @@ function decide(required: string[], done: string): Command {
     required,
     writes: true,
     act: async ({ database }, { tenant, line, as, by }, output) => {
-      const problem = await decideHeld(database, tenant!, line!, as ?? null, by ?? 'operator');
+      const problem = await decideHeld(database, tenant!, line!, as ?? null, { operator: by ?? 'operator' });
       if (problem) return refuse(problem, output);
       output.say(done);
       return exit.done;

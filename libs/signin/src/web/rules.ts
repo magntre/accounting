@@ -1,6 +1,7 @@
 export const noncePlaceholder = '__CSP_NONCE__';
 
 const reserved = /^\/(api|auth|healthz)(\/|$)/i;
+const limited = /^\/(api|healthz)(\/|$)/i;
 const starting = /^\/(api\/signin|auth)(\/|$)/i;
 const callback = /^\/auth\/callback\/?$/i;
 const hashed = /-(?=[a-z0-9_-]{0,7}[A-Z])[A-Za-z0-9_-]{8}\.[a-z0-9]+$/;
@@ -60,6 +61,8 @@ export function securityHeaders(nonce: string, forms = false): Record<string, st
     'X-Content-Type-Options': 'nosniff',
     'Referrer-Policy': forms ? 'same-origin' : 'no-referrer',
     'Cross-Origin-Opener-Policy': 'same-origin',
+    'Cross-Origin-Resource-Policy': 'same-origin',
+    'Permissions-Policy': 'camera=(), geolocation=(), microphone=(), payment=(), usb=()',
     'Cache-Control': 'no-store',
   };
 }
@@ -83,6 +86,7 @@ export function assetCaching(path: string): string {
   return hashed.test(path) ? 'public, max-age=31536000, immutable' : 'no-cache';
 }
 
+export const isLimited = (path: string) => limited.test(path);
 export const isIndex = (path: string) => path.toLowerCase() === '/index.html';
 export const isPage = (method: string, path: string) => reads(method) && !reserved.test(path);
 const reads = (method: string) => method === 'GET' || method === 'HEAD';

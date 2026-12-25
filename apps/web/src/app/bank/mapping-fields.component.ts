@@ -1,0 +1,199 @@
+import { Component, computed, input, linkedSignal, signal } from '@angular/core';
+import { largestFile } from '../books/books-api.ts';
+import type { BankMapping } from './accounts-api.ts';
+import { columnsAt, fileRows, headingAt, headings, isLine, mostColumns, shownForWidth, type FileRow } from './file-columns.ts';
+
+@Component({
+  selector: 'app-mapping-fields',
+  template: `
+    @let now = chosen();
+    @let view = shown();
+    <label>
+      Pick the columns from one of the bank’s CSV files
+      <input type="file" accept=".csv,text/csv" (change)="read($event)" />
+    </label>
+    <p class="muted">The file is read here in your browser. It is not sent or kept.</p>
+    @if (unread()) {
+      <p role="alert">That file could not be read as CSV of at most {{ size }} KB. Write the headings below instead.</p>
+    }
+    @if (view) {
+      <input type="hidden" name="picked" value="yes" />
+      <label>
+        Row with the headings
+        <select name="skip" (change)="headingsOn(+value($event))">
+          @for (each of view.first; track each.skip) {
+            <option [value]="each.skip" [selected]="each.skip === view.row.skip">{{ each.skip + 1 }}: {{ each.cells.join(', ').slice(0, 60) }}</option>
+          }
+        </select>
+      </label>
+      @if (view.line) {
+        <p role="alert">This row is a bank line, not headings. Choose the row with the headings. A file without one cannot be used.</p>
+      }
+      <div class="sample" tabindex="0" role="region" aria-label="First rows of the file">
+        <table class="rows">
+          <thead>
+            <tr>
+              @for (cell of view.row.cells.slice(0, widest); track $index) {
+                <th scope="col">{{ cell }}</th>
+              }
+            </tr>
+          </thead>
+          <tbody>
+            @for (each of view.sample; track each.skip) {
+              <tr>
+                @for (cell of each.cells.slice(0, widest); track $index) {
+                  <td>{{ cell }}</td>
+                }
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    } @else {
+      <p class="muted">Or write each heading as the file has it.</p>
+    }
+    <label>
+      Date column
+      @if (view) {
+        <select name="date" (change)="set({ date: { column: value($event), format: now.date.format } })">
+          <option value="">Choose one</option>
+          @for (name of view.names; track name) {
+            <option [value]="name" [selected]="name === now.date.column">{{ name }}</option>
+          }
+        </select>
+      } @else {
+        <input name="date" autocomplete="off" [value]="now.date.column" (input)="set({ date: { column: value($event), format: now.date.format } })" />
+      }
+    </label>
+    <label>
+      Dates are written
+      <select name="format" (change)="set({ date: { column: now.date.column, format: value($event) === 'YYYY-MM-DD' ? 'YYYY-MM-DD' : 'DD/MM/YYYY' } })">
+        <option value="DD/MM/YYYY" [selected]="now.date.format !== 'YYYY-MM-DD'">DD/MM/YYYY</option>
+        <option value="YYYY-MM-DD" [selected]="now.date.format === 'YYYY-MM-DD'">YYYY-MM-DD</option>
+      </select>
+    </label>
+    <label>
+      Amount column, money out with a minus sign
+      @if (view) {
+        <select name="amount" (change)="set({ amount: value($event) })">
+          <option value="">Choose one</option>
+          @for (name of view.names; track name) {
+            <option [value]="name" [selected]="name === now.amount">{{ name }}</option>
+          }
+        </select>
+      } @else {
+        <input name="amount" autocomplete="off" [value]="now.amount" (input)="set({ amount: value($event) })" />
+      }
+    </label>
+    @if (view) {
+      <fieldset>
+        <legend>Details columns, joined in the order ticked</legend>
+        @for (name of view.names; track name) {
+          <label class="tick">
+            <input type="checkbox" [checked]="now.description.includes(name)" (change)="tick(name)" />
+            {{ name }}
+          </label>
+        }
+      </fieldset>
+      <input type="hidden" name="description" [value]="now.description.join('\\n')" />
+      <button type="button" (click)="rows.set(null)">Write the headings instead</button>
+    } @else {
+      <label>
+        Details columns, one on each line
+        <textarea name="description" rows="3" [value]="now.description.join('\\n')" (input)="set({ description: value($event).split('\\n') })"></textarea>
+      </label>
+      <label>
+        Rows above the headings
+        <input name="skip" inputmode="numeric" [value]="now.skip" />
+      </label>
+    }
+  `,
+  styles: `
+    :host {
+      display: contents;
+    }
+    label,
+    fieldset,
+    .sample {
+      align-self: stretch;
+    }
+    .sample {
+      overflow-x: auto;
+      white-space: nowrap;
+    }
+    p {
+      margin: 0;
+    }
+    fieldset {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--s2) var(--s4);
+      margin: 0;
+      padding: 0;
+      border: 0;
+    }
+    legend {
+      margin-bottom: var(--s2);
+      color: var(--ink-2);
+      font-size: var(--label);
+    }
+    label.tick {
+      flex-direction: row;
+      align-items: center;
+      align-self: auto;
+      color: var(--ink);
+      font-size: var(--body);
+    }
+    .tick input {
+      width: auto;
+      min-height: 0;
+    }
+  `,
+})
+export class MappingFieldsComponent {
+  readonly mapping = input<BankMapping>();
+  protected readonly chosen = linkedSignal<BankMapping>(() => this.mapping() ?? { skip: 0, date: { column: '', format: 'DD/MM/YYYY' }, amount: '', description: [] });
+  protected readonly rows = signal<readonly FileRow[] | null>(null);
+  protected readonly at = signal(0);
+  protected readonly unread = signal(false);
+  protected readonly shown = computed(() => {
+    const rows = this.rows();
+    if (!rows) return null;
+    const at = this.at();
+    const row = rows[at]!;
+    return { row, first: rows.slice(0, shownForWidth), sample: rows.slice(at + 1, at + 3), names: headings(row), line: isLine(row) };
+  });
+  protected readonly widest = mostColumns;
+  protected readonly size = largestFile / 1024;
+
+  protected value(event: Event): string {
+    return (event.target as HTMLInputElement).value;
+  }
+
+  protected set(part: Partial<BankMapping>): void {
+    this.chosen.update((now) => ({ ...now, ...part }));
+  }
+
+  protected tick(name: string): void {
+    const { description } = this.chosen();
+    this.set({ description: description.includes(name) ? description.filter((each) => each !== name) : [...description, name] });
+  }
+
+  protected headingsOn(skip: number): void {
+    const at = this.rows()!.findIndex((row) => row.skip === skip);
+    this.at.set(at);
+    this.chosen.set(columnsAt(this.rows()!, at, this.chosen()));
+  }
+
+  protected async read(event: Event): Promise<void> {
+    const chooser = event.target as HTMLInputElement;
+    const file = chooser.files?.[0];
+    if (!file) return;
+    const bytes = file.size > largestFile ? null : await file.arrayBuffer().catch(() => null);
+    const rows = bytes && fileRows(new Uint8Array(bytes));
+    chooser.value = '';
+    this.unread.set(!rows);
+    this.rows.set(rows);
+    if (rows) this.headingsOn(rows[headingAt(rows)]!.skip);
+  }
+}

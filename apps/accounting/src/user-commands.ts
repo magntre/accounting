@@ -3,7 +3,7 @@ import type { Database } from './database/database.ts';
 import { refused } from './refusal.ts';
 import { SettingsError, type Env } from './settings.ts';
 import { providerNames } from '../../../libs/signin/src/settings.ts';
-import { addUser, disableUser, issueCode, listUsers, unlinkUser, type Issued, type Operator } from './users/users.ts';
+import { addUser, disableUser, issueCode, issueEnrolmentCode, listUsers, unlinkUser, type Issued, type Operator } from './users/users.ts';
 
 export function codeMinutes(env: Env): number {
   const text = env.ACCOUNTING_LINK_CODE_MINUTES || '30';
@@ -46,6 +46,15 @@ const code: Command = {
   },
 };
 
+const authenticator: Command = {
+  required: ['tenant', 'user'],
+  writes: true,
+  act: async ({ database }, values, output) => {
+    const result = await issueEnrolmentCode(operator(database, values), values.user!);
+    return 'refused' in result ? refuse(result, output) : hand(result, output);
+  },
+};
+
 function change(work: typeof unlinkUser, done: string): Command {
   return {
     required: ['tenant', 'user'],
@@ -75,6 +84,7 @@ export const userCommands: Record<string, Command> = {
   'users add': add,
   'users code': code,
   'users list': list,
+  'users authenticator': authenticator,
   'users unlink': change(unlinkUser, 'the user is unlinked and signed out'),
   'users disable': change(disableUser, 'the user is disabled and signed out'),
 };

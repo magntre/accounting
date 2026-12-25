@@ -62,7 +62,15 @@ test('a refused request was not saved, and any other failure is thrown', async (
     state: 'NOT_SAVED',
     reason: 'NO_BOOKS',
   });
+  assert.deepEqual(await sendWith(() => Promise.reject(failed(status.UNIMPLEMENTED))), {
+    state: 'NOT_SAVED',
+    reason: 'UNIMPLEMENTED',
+  });
   await assert.rejects(sendWith(() => Promise.reject(failed(status.UNAVAILABLE))), /failed/);
+  const notACorrection = journalPost(() => Promise.reject(failed(status.UNIMPLEMENTED)), token, 't');
+  await assert.rejects(notACorrection({ ...posting, replaces: undefined }), /failed/);
+  const noToken = () => Promise.reject(failed(status.FAILED_PRECONDITION, 'NOT_LINKED'));
+  await assert.rejects(journalPost(() => Promise.reject(new Error('sent')), noToken, 't')(posting), /failed/);
 });
 
 test('a report names a booked date that is not the pay date, and no amount', () => {

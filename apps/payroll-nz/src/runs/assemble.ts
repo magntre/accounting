@@ -138,7 +138,9 @@ function payOf(employed: Employed, terms: Terms, request: RunRequest, today: Cal
     .sort((one, other) => one.received.localeCompare(other.received))
     .at(-1);
   if (!declared) return 'has no tax code declaration received by the pay date';
-  const { kiwisaver: membership, rate } = declared;
+  const notices = employed.declarations.flatMap(({ received, rate }) =>
+    rate === null ? [] : [{ receivedOn: received, deduct: notice(rate) }],
+  );
   return calculatePay({
     payDate,
     calculatedOn: today,
@@ -158,8 +160,8 @@ function payOf(employed: Employed, terms: Terms, request: RunRequest, today: Cal
     endsEmployment: false,
     earlierPays: [],
     kiwisaver: {
-      membership,
-      notices: rate === null ? [] : [{ receivedOn: declared.received, deduct: notice(rate) }],
+      membership: declared.kiwisaver,
+      notices,
       employerUsesReducedRate: false,
       contribution: 'on-top-of-pay',
     },
@@ -181,11 +183,13 @@ export function assembleRun(request: RunRequest, facts: RunFacts): Assembled | {
   const refused: string[] = [];
   const pays: Assembled['pays'][number][] = [];
   const withoutHours: string[] = [];
+  const noHours: string[] = [];
   for (const employed of facts.employments.filter((one) => paidOn(one, request))) {
     const known = employed.terms.filter(({ dated }) => dated <= request.to).sort((one, other) => one.dated.localeCompare(other.dated));
     const terms = known.at(-1);
-    const changes = known.filter(({ dated }) => dated > request.from);
-    const during = [...known.filter(({ dated }) => dated <= request.from).slice(-1), ...changes];
+    const opening = employed.starts > request.from ? employed.starts : request.from;
+    const changes = known.filter(({ dated }) => dated > opening);
+    const during = [...known.filter(({ dated }) => dated <= opening).slice(-1), ...changes];
     const name = `${employed.employee} as ${employed.role}`;
     if (!terms) {
       refused.push(`${name}: has no terms of employment on record`);
@@ -199,8 +203,10 @@ export function assembleRun(request: RunRequest, facts: RunFacts): Assembled | {
     try {
       const pay = payOf(employed, terms, request, facts.today);
       if (typeof pay === 'string') refused.push(`${name}: ${pay}`);
-      else if (!pay) withoutHours.push(employed.id);
-      else {
+      else if (!pay) {
+        withoutHours.push(employed.id);
+        noHours.push(`${name}: has no hours in the period`);
+      } else {
         const ids = (all: readonly { readonly id: string; readonly date: CalendarDate }[]) => inPeriod(all, request).map(({ id }) => id);
         pays.push({ employmentId: employed.id, pay, hoursIds: ids(employed.hours), leaveIds: ids(employed.leave) });
       }
@@ -209,6 +215,6 @@ export function assembleRun(request: RunRequest, facts: RunFacts): Assembled | {
       refused.push(`${name}: ${error.message}`);
     }
   }
-  if (!refused.length && !pays.length) refused.push('there is nothing to pay in this period');
+  if (!refused.length && !pays.length) refused.push('there is nothing to pay in this period', ...noHours);
   return refused.length ? { refused } : { pays, withoutHours };
 }

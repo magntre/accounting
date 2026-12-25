@@ -10,21 +10,17 @@ export type Send = (request: Posting, authorization: string) => Promise<Response
 
 export function journalPost(send: Send, token: TokenSource, tenant: string): Post {
   const wanted = { target: 'accounting', tenant, methods: ['/magntre.payroll.v1.PayrollService/PostPayRun'] };
-  const sent = async (posting: Posting, fresh?: boolean) => send(posting, `Bearer ${await token(wanted, fresh)}`);
-  return async (posting) => {
-    try {
-      return answerOf(
-        await sent(posting).catch((error: ServiceError) => {
-          if (error.code !== status.UNAUTHENTICATED) throw error;
-          return sent(posting, true);
-        }),
-      );
-    } catch (error) {
-      const reason = (error as Partial<ServiceError>).metadata?.get('magntre-refusal')[0];
+  const attempt = async (posting: Posting, fresh?: boolean): ReturnType<Post> => {
+    const authorization = `Bearer ${await token(wanted, fresh)}`;
+    return send(posting, authorization).then(answerOf, (error: Partial<ServiceError>) => {
+      if (error.code === status.UNAUTHENTICATED && !fresh) return attempt(posting, true);
+      const correctionNotTaken = error.code === status.UNIMPLEMENTED && posting.replaces !== undefined;
+      const reason = correctionNotTaken ? 'UNIMPLEMENTED' : error.metadata?.get('magntre-refusal')[0];
       if (reason === undefined) throw error;
       return { state: 'NOT_SAVED', reason: String(reason) };
-    }
+    });
   };
+  return (posting) => attempt(posting);
 }
 
 export function connectAccounting({ address, ca }: { address: string; ca: Buffer }) {

@@ -3,9 +3,11 @@ import { bootstrapApplication } from '@angular/platform-browser';
 import { provideRouter, withComponentInputBinding } from '@angular/router';
 import { AppComponent } from './app/app.component.ts';
 import { routes } from './app/routes.ts';
+import { services } from './app/services.ts';
 
 bootstrapApplication(AppComponent, {
   providers: [
+    ...services,
     provideRouter(routes, withComponentInputBinding()),
     { provide: APP_BASE_HREF, useValue: '/' },
   ],

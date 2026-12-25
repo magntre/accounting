@@ -1,0 +1,19 @@
+{
+  "name": "ird-nz-app",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "application",
+  "targets": {
+    "typecheck": {
+      "cache": true,
+      "inputs": ["{projectRoot}/**/*", "{workspaceRoot}/libs/**/*", "{workspaceRoot}/tsconfig.base.json"],
+      "executor": "nx:run-commands",
+      "options": { "command": "tsc -p apps/ird-nz/tsconfig.json" }
+    },
+    "test": {
+      "cache": true,
+      "inputs": ["{projectRoot}/**/*", "{workspaceRoot}/apps/**/*.ts", "{workspaceRoot}/libs/**/*", "{workspaceRoot}/proto/**/*"],
+      "executor": "nx:run-commands",
+      "options": { "command": "node --test \"apps/ird-nz/src/**/*.test.ts\"" }
+    }
+  }
+}

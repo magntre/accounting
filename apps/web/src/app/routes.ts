@@ -20,16 +20,21 @@ const titled = (page: string) => `${page} – Accounting`;
 
 const built: Record<string, Pick<Route, 'loadComponent'>> = {
   'overview/summary': { loadComponent: () => import('./overview/summary.component.ts').then((file) => file.SummaryComponent) },
+  'sales/held': { loadComponent: () => import('./sales/held.component.ts').then((file) => file.HeldInvoicesComponent) },
   'settings/chart': { loadComponent: () => import('./books/chart.component.ts').then((file) => file.ChartComponent) },
   'settings/opening': { loadComponent: () => import('./books/opening.component.ts').then((file) => file.OpeningComponent) },
+  'bank/accounts': { loadComponent: () => import('./bank/accounts.component.ts').then((file) => file.BankAccountsComponent) },
+  'bank/imports': { loadComponent: () => import('./bank/upload.component.ts').then((file) => file.BankUploadComponent) },
   'bank/lines': { loadComponent: () => import('./bank/lines.component.ts').then((file) => file.BankLinesComponent) },
+  'tax/return': { loadComponent: () => import('./tax/return.component.ts').then((file) => file.ReturnComponent) },
   'reports/balance-sheet': { loadComponent: () => import('./reports/balance-sheet.component.ts').then((file) => file.BalanceSheetComponent) },
+  'reports/owed-by-age': { loadComponent: () => import('./reports/owed.component.ts').then((file) => file.OwedComponent) },
   'reports/profit': { loadComponent: () => import('./reports/profit.component.ts').then((file) => file.ProfitComponent) },
   'reports/trial-balance': { loadComponent: () => import('./reports/trial-balance.component.ts').then((file) => file.TrialBalanceComponent) },
 };
 
 export const routes: Routes = [
-  { path: 'signin', title: titled('Sign in'), canActivate: [signedOut], loadComponent: () => import('./sign-in.component.ts').then((file) => file.SignInComponent) },
+  { path: 'signin', title: titled('Sign in'), data: { app: 'Accounting' }, canActivate: [signedOut], loadComponent: () => import('../../../../libs/web/src/sign-in.component.ts').then((file) => file.SignInComponent) },
   {
     path: '',
     canActivate: [signedIn],
@@ -48,6 +53,11 @@ export const routes: Routes = [
         path: 'reports/account-lines',
         title: titled('Account lines'),
         loadComponent: () => import('./reports/account-lines.component.ts').then((file) => file.AccountLinesComponent),
+      },
+      {
+        path: 'tax/returns/:id',
+        title: titled('Recorded GST return'),
+        loadComponent: () => import('./tax/filed.component.ts').then((file) => file.FiledReturnComponent),
       },
       { path: '**', title: titled('Page not found'), component: NotFoundComponent },
     ],

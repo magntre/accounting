@@ -24,6 +24,14 @@ services="postgres core ledger accounting-outbox accounting-feed"
 for service in $services; do
   echo "$running" | grep -qx "$service" || needs_attention "$service is not running"
 done
+if [ -f "$web" ]; then
+  compose exec -T postgres sh -c '
+    fingerprint() { openssl x509 -noout -fingerprint -sha384 2>/dev/null; }
+    file=$(fingerprint) &&
+      served=$(openssl s_client -connect accounting:8443 < /dev/null 2>/dev/null | fingerprint) &&
+      [ "$file" = "$served" ]
+  ' < "$MAGNTRE_HOME/web/server.pem" || needs_attention "the web server does not serve the certificate in web/server.pem"
+fi
 books=$(compose --progress quiet run --rm -T --no-deps books check 2>&1) || {
   echo "$books" >&2
   needs_attention "accounting's database did not pass its check"

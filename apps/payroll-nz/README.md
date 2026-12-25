@@ -271,11 +271,21 @@ see sensitive leave; anyone else is shown only that the day is for an owner to
 sort out. The functions are in `src/leave-days/`; no page or command calls them
 yet.
 
+## What the pages show
+
+`src/views/` works out what the two pages will show: the hours of a week, and
+eight weeks of leave. Each is a plain function of the records, the employments
+and the user looking, saying what that user may enter, correct and approve. It
+only decides what to offer: the functions that keep a record check again. No
+page draws them yet.
+
 ## What a pay run works out
 
 A run takes one pay cycle, its whole period and its pay date. It can be asked for
 from the period’s last day on, and works out each employment from the approved
-hours, the terms and the latest tax code declaration. An hourly employment with no hours in the period is not paid, and
+hours, the terms and the declarations: the tax code from the latest one received
+by the pay date, the KiwiSaver rate from the latest one received before the day
+the run is worked out. An hourly employment with no hours in the period is not paid, and
 the run lists it, so that whoever approves the run sees who is left out. The run
 is refused as a whole, saying why and, where it is one person’s case, who, while
 anything in it
@@ -313,7 +323,8 @@ that was never sent, and has an approved correction, is not sent at all.
 
 `journal send --tenant T` sends what is due once and says what was answered,
 without amounts. Run it again, on a timer with a long interval, until nothing is
-left. A run refused as `BEFORE_OPENING` is not sent again. A refused run is reported by every run of the command until a correction of it is approved. The command ends with
+left. A run refused as `BEFORE_OPENING` is not sent again. A refused run is reported
+by every run of the command until a correction of it is approved. It ends with
 exit code 2 when a run needs a person: held, refused, or not saved. A booked
 date that is not the pay date is shown. It reaches the core and accounting with
 CNSA 2.0 TLS only, with a token of the core for `accounting.payroll`:
@@ -325,8 +336,9 @@ CNSA 2.0 TLS only, with a token of the core for `accounting.payroll`:
 | `PAYROLL_NZ_ACCOUNTING_ADDRESS`, `PAYROLL_NZ_ACCOUNTING_CA` | the same two for accounting |
 
 The core has to allow payroll as a caller of the target `accounting` with the
-scope `accounting.payroll` for the tenant. Accounting does not serve the contract
-until its own side is in.
+scope `accounting.payroll` for the tenant. Accounting does not take a correction yet:
+it answers `UNIMPLEMENTED`, the run is not saved and is sent again. The command
+has not yet been run against accounting's side.
 
 ## Comparing past pay runs
 

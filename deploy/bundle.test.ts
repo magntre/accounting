@@ -20,6 +20,13 @@ case $1 in
 esac
 `;
 
+const servedOpenssl = `#!/bin/sh
+case $1 in
+  x509) exec grep . ;;
+  s_client) printf %s "\${SERVED-the certificate}" ;;
+esac
+`;
+
 const fakeDocker = `#!/bin/sh
 echo "$*" >> "$CALLS"
 case "$*" in
@@ -31,6 +38,7 @@ case "$*" in
   *" --no-deps accounting books ledger-check --tenant "?*) [ "\${BROKEN:-}" != reading ] || exit 1 ;;
   "image inspect"* | "build "* | "pull "*) echo "sha256:$(printf %064d 1)" ;;
   *" --no-deps expiry") [ "\${BROKEN:-}" != certificates ] || exit 1 ;;
+  *" exec -T postgres sh -c "*) for script; do :; done; PATH="\${0%/*}/served:$PATH" exec sh -c "$script" ;;
   *" ps --status running --services") [ "\${BROKEN:-}" != docker ] || exit 1; printf '%s\\n' \${RUNNING-postgres core ledger accounting-outbox accounting-feed accounting} ;;
   "inspect "*) echo 2026-01-01T00:00:00Z ;;
   *" ps -q ledger" | *" ps -q accounting-feed") echo ledger-container ;;
@@ -53,6 +61,8 @@ function sandbox(t: TestContext) {
     writeFileSync(join(bin, name), script);
     chmodSync(join(bin, name), 0o755);
   }
+  mkdirSync(join(bin, 'served'));
+  writeFileSync(join(bin, 'served/openssl'), servedOpenssl, { mode: 0o755 });
   return {
     bundle: join(root, 'bundle'),
     authorities: join(root, 'ca'),
@@ -109,7 +119,7 @@ test('the core is given the digest of each secret, and accounting one tenant of 
     name: 'accounting',
     address: 'accounting-feed:8443',
     registeredBy: 'accounting',
-    scopes: ['accounting.bank_lines', 'accounting.invoices'],
+    scopes: ['accounting.bank_lines', 'accounting.invoices', 'accounting.payroll'],
   });
   assert.deepEqual(JSON.parse(read('core/config.json')).callers, [
     { name: 'ledger-service', secrets: [digest('ledger/core.secret')] },
@@ -147,8 +157,8 @@ test('an installation without accounting keeps its core config and is told what 
   assert.equal(half.status, 1);
   assert.doesNotMatch(half.stderr, /add this caller/);
   assert.match(half.stderr, /add this target/);
-  writeFileSync(config, `{ "callers": [${caller}], "targets": [{ "scopes": ["accounting.bank_lines"] }] }`);
-  assert.match(files(box).stderr, /add this target[^]*"accounting\.invoices"/);
+  writeFileSync(config, `{ "callers": [${caller}], "targets": [{ "scopes": ["accounting.bank_lines", "accounting.invoices"] }] }`);
+  assert.match(files(box).stderr, /add this target[^]*"accounting\.payroll"/);
 });
 
 test('database rules for accounting are added to an existing file once', (t) => {
@@ -275,7 +285,10 @@ test('setup builds the core and the ledger once, and accounting every time', (t)
   assert.equal(setup(box).status, 0);
   assert.equal(readFileSync(join(box.bundle, 'images.env'), 'utf8'), images);
   assert.doesNotMatch(readFileSync(box.calls, 'utf8'), /^pull |^build -t magntre-(core|ledger):/m);
-  assert.match(readFileSync(box.calls, 'utf8'), /^build -t magntre-accounting:local -f \S+apps\/accounting\/Dockerfile /m);
+  assert.match(readFileSync(box.calls, 'utf8'), /^build -t magntre-accounting:magntre -f \S+apps\/accounting\/Dockerfile /m);
+  writeFileSync(box.calls, '');
+  assert.equal(setup(box, { MAGNTRE_PROJECT: 'second' }).status, 0);
+  assert.match(readFileSync(box.calls, 'utf8'), /^build -t magntre-accounting:second /m);
 });
 
 test('setup fails when the ledger does not register', (t) => {
@@ -400,8 +413,14 @@ test('check is quiet about a healthy installation, and names whatever needs atte
   assert.equal(healthy.status, 0, healthy.stderr);
   assert.equal(healthy.stdout, 'check: nothing needs attention\n');
   writeFileSync(join(box.bundle, 'web.env'), '');
+  mkdirSync(join(box.bundle, 'web'));
+  writeFileSync(join(box.bundle, 'web/server.pem'), 'the certificate\n');
+  const served = check(box);
+  assert.equal(served.status, 0, served.stderr);
   for (const [extra, message] of [
     [{ BROKEN: 'certificates' }, /the certificates did not pass/],
+    [{ SERVED: 'an older certificate' }, /does not serve the certificate in web\/server\.pem/],
+    [{ SERVED: '' }, /does not serve the certificate in web\/server\.pem/],
     [{ BROKEN: 'check' }, /accounting's database did not pass its check/],
     [{ RUNNING: 'postgres core ledger accounting-outbox accounting-feed' }, /accounting is not running/],
     [{ RUNNING: 'postgres core ledger accounting-outbox accounting' }, /accounting-feed is not running/],
@@ -454,4 +473,17 @@ test('a certificate that ends within 30 days or cannot be read is named', (t) =>
   mkdirSync(tools);
   writeFileSync(join(tools, 'find'), '#!/bin/sh\n/usr/bin/find "$@"\nexit 1\n', { mode: 0o755 });
   assert.match(expiry(`${tools}:`).stderr, /not every directory of the installation can be searched/);
+});
+
+test('the database is set to log no bound value and no failed statement', () => {
+  const compose = readFileSync(join(deploy, 'compose.yaml'), 'utf8');
+  const settings = [...compose.matchAll(/^      - -c\n      - (log_\w+=.*)$/gm)].map(([, setting]) => setting);
+  assert.deepEqual(settings, [
+    'log_statement=none',
+    'log_min_error_statement=panic',
+    'log_error_verbosity=terse',
+    'log_min_duration_statement=500ms',
+    'log_parameter_max_length=0',
+    'log_parameter_max_length_on_error=0',
+  ]);
 });

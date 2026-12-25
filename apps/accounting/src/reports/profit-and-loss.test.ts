@@ -277,7 +277,7 @@ async function asksNoDates(now: string, opening?: { date: string; profit: boolea
     [/^SELECT p\.posting_date/, opening ? [opening] : []],
     [/^SELECT time_zone/, [{ timeZone: 'Pacific/Auckland' }]],
     [/^SELECT ledger_id/, [{ ledgerId: 'ledger', currency: 'NZD' }]],
-    [/^SELECT (r\.id|a\.id|external_id)/, []],
+    [/^SELECT (r\.id|a\.id|external_id|i\.starts_on)/, []],
   ];
   const query = async (text: string) => ({ rows: answers.find(([asked]) => asked.test(text))![1] });
   const books = { withTenant: async (_: string, work: (client: object) => unknown) => work({ query }) } as unknown as Database;
@@ -292,4 +292,110 @@ test('asked without dates, today is the day of the books and the opening decides
   const now = '2025-12-09T23:00:00Z';
   assert.deepEqual(await asksNoDates(now, { date: '2025-09-01', profit: false }), ['2025-09-01', '2025-12-10']);
   assert.deepEqual(await asksNoDates(now, { date: '2025-09-01', profit: true }), ['2025-04-01', '2025-12-10']);
+});
+
+const sold = (amount: string, startsOn: string) => [{ startsOn, account: 'l400', currency: 'NZD', debit: '0', credit: amount }];
+
+const filed: Record<string, object[]> = {
+  '2026-03-31': sold('600', '2025-04-01'),
+  '2027-03-31': sold('900', '2026-04-01'),
+};
+
+async function imported(from: string, to: string, { opened = '2027-03-31', booked = 0n, carried = 0n, before = 0n, lastYear = 0n, byMonth = false, locked = false, profit = false, balanceMonth = 3, accounts = chart, years = filed } = {}) {
+  const answers: [RegExp, object[]][] = [
+    [/^SELECT country/, [{ country: 'NZ' }]],
+    [/^SELECT starts_on/, [{ startsOn: '2000-01-01', balanceMonth }]],
+    [/^SELECT p\.posting_date/, opened ? [{ date: opened, profit }] : []],
+    [/^SELECT ledger_id/, [{ ledgerId: 'ledger', currency: 'NZD' }]],
+    [/^SELECT a\.id, a\.code/, accounts],
+    [/^SELECT (r\.id|external_id)/, []],
+  ];
+  const query = async (text: string, values: string[] = []) => ({
+    rows: text.startsWith('SELECT i.starts_on') ? (years[values[1]] ?? []) : answers.find(([asked]) => asked.test(text))![1],
+  });
+  const books = { withTenant: async (_: string, work: (client: object) => unknown) => work({ query }) } as unknown as Database;
+  const ledger = {
+    getTrialBalance: async (_: string, __: string, date: string) => ({
+      rows: [
+        ...(date >= to && booked ? [row('400', -booked)] : []),
+        ...(date >= opened && carried ? [row('100', carried)] : []),
+        ...(date >= '2026-03-31' && lastYear ? [row('400', -lastYear)] : []),
+        ...(date >= '2025-03-31' && before ? [row('400', -before)] : []),
+      ],
+      final: locked,
+      locked_through: '',
+    }),
+  } as unknown as Reads;
+  return profitAndLoss(books, ledger, 'tenant', { range: { from, to }, compare: true, byMonth, now: new Date('2027-07-01') });
+}
+
+async function figures(...asked: Parameters<typeof imported>) {
+  const found = await imported(...asked);
+  assert.ok(!('refused' in found), JSON.stringify(found));
+  return [found.netProfit.amount.amount, found.netProfit.earlier?.amount ?? null, found.imported];
+}
+
+test('a whole imported year comes from the file, whatever the books hold for it', async () => {
+  const both = { amount: true, earlier: true, notAdded: false };
+  assert.deepEqual(await figures('2026-04-01', '2027-03-31'), ['900', '600', both]);
+  assert.deepEqual(await figures('2026-04-01', '2027-03-31', { carried: 7n }), ['900', '600', both]);
+  assert.deepEqual(await figures('2026-04-01', '2027-03-31', { opened: '2027-06-30' }), ['900', '600', both]);
+  assert.deepEqual(await figures('2025-04-01', '2026-03-31'), ['600', null, { ...both, earlier: false }]);
+  const after = await figures('2027-04-01', '2028-03-31', { booked: 50n });
+  assert.deepEqual(after, ['50', '900', { amount: false, earlier: true, notAdded: false }]);
+  const earlierOnly = await figures('2026-04-01', '2027-03-31', { opened: '', lastYear: 5n });
+  assert.deepEqual(earlierOnly, ['900', '600', { ...both, notAdded: true }]);
+  const moved = await figures('2026-04-01', '2027-03-31', { profit: true, balanceMonth: 12, booked: 50n });
+  assert.deepEqual(moved, ['900', '600', { ...both, notAdded: true }]);
+  const beside = await figures('2025-04-01', '2026-03-31', { opened: '', before: 40n });
+  assert.deepEqual(beside, ['600', '40', { ...both, earlier: false }]);
+  for (const opened of ['', '2027-03-31']) {
+    const entered = await figures('2026-04-01', '2027-03-31', { opened, booked: 50n });
+    assert.deepEqual(entered, ['900', '600', { ...both, notAdded: true }]);
+  }
+});
+
+test('the CSV says which column came from a file, and what was left out', async () => {
+  const found = await imported('2027-04-01', '2028-03-31', { booked: 50n });
+  assert.ok(!('refused' in found), JSON.stringify(found));
+  assert.match(profitAndLossCsv(found), /; year earlier: from an imported file, not proved against the books"\r\n/);
+  const locked = await imported('2027-04-01', '2028-03-31', { booked: 50n, locked: true });
+  assert.ok(!('refused' in locked), JSON.stringify(locked));
+  assert.equal(locked.final, false);
+  assert.match(profitAndLossCsv(locked), /not final: an import can be withdrawn; /);
+  const filed = await imported('2026-04-01', '2027-03-31', { booked: 50n });
+  assert.ok(!('refused' in filed), JSON.stringify(filed));
+  assert.equal(filed.final, false);
+  assert.match(profitAndLossCsv(filed), /not final: an import can be withdrawn; /);
+  assert.match(profitAndLossCsv(filed), /the books also hold amounts for an imported year, which are not added/);
+  const first = await imported('2025-04-01', '2026-03-31', { opened: '' });
+  assert.equal('comparedWith' in first && first.comparedWith, null);
+});
+
+test('part of an imported year, or months of one, cannot be taken from the file', async () => {
+  const part = await imported('2026-05-01', '2027-02-28');
+  assert.equal('refused' in part && part.refused[0].code, 'before_opening');
+  const tail = await imported('2026-05-01', '2027-03-31', { opened: '2027-06-30' });
+  assert.equal('refused' in tail && tail.refused[0].code, 'before_opening');
+  for (const booked of [0n, 50n]) {
+    const months = await imported('2026-04-01', '2027-03-31', { byMonth: true, booked });
+    assert.equal('refused' in months && months.refused[0].code, 'no_months_in_imported_year');
+  }
+});
+
+test('an account nothing was ever posted to keeps its imported income', async () => {
+  const accounts = chart.map((held) => (held.code === '400' ? { ...held, ledgerAccount: null as unknown as string } : held));
+  const years = { '2027-03-31': [{ ...sold('900', '2026-04-01')[0], account: '400' }] };
+  const found = await imported('2026-04-01', '2027-03-31', { accounts, years });
+  assert.ok(!('refused' in found), JSON.stringify(found));
+  assert.deepEqual([found.sections[0].lines.map(({ amount }) => amount.amount), found.netProfit.amount.amount], [['900'], '900']);
+});
+
+
+test('a year of the books with no income or expense is not set beside an imported one', async () => {
+  const years = { '2027-03-31': filed['2027-03-31'] };
+  const none = await figures('2026-04-01', '2027-03-31', { opened: '', years });
+  assert.deepEqual(none, ['900', null, { amount: true, earlier: false, notAdded: false }]);
+  const some = await figures('2026-04-01', '2027-03-31', { opened: '', years, lastYear: 5n });
+  assert.deepEqual(some, ['900', '5', { amount: true, earlier: false, notAdded: false }]);
 });

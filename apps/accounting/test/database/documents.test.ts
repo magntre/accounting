@@ -13,7 +13,7 @@ const [mine, theirs] = [randomUUID(), randomUUID()];
 const who = { by: 'tester', now: new Date() };
 const given = { from: '2024-04-01', basis: 'payments', filingMonths: '6', cycleEndMonth: '3' };
 const file = (gross: string) =>
-  Buffer.from(`kind,number,party,date,account,code,gross,tax\nbill,1,Someone,2025-03-01,400,standard_purchase,${gross},15.00`);
+  Buffer.from(`kind,number,party,date,account,code,gross,tax,supply_info\nbill,1,Someone,2025-03-01,400,standard_purchase,${gross},15.00,not_held`);
 
 let server: Database;
 
@@ -87,7 +87,7 @@ test('open items are stored once, with their tax and no posting, and are only ma
   const [item, ...more] = await listItems(server, mine);
   assert.deepEqual([item.gross, more.length], ['11500', 0]);
   assert.deepEqual(await inTenant('SELECT direction, supply_info, tax FROM tax_rows'), [
-    { direction: 'purchase', supply_info: 'unknown', tax: '1500' },
+    { direction: 'purchase', supply_info: 'not_held', tax: '1500' },
   ]);
   assert.equal((await inTenant('SELECT count(*)::int AS count FROM postings'))[0].count, 1);
   for (const table of ['documents', 'document_lines', 'tax_rows']) {
@@ -127,7 +127,7 @@ test('open items are stored once, with their tax and no posting, and are only ma
 
 test('an invoice is a sale, on the receivable side of the opening balances', async () => {
   const invoice = Buffer.from(
-    'kind,number,party,date,account,code,gross,tax\ninvoice,9,Someone,2025-03-01,200,standard_sale,230.00,30.00',
+    'kind,number,party,date,account,code,gross,tax,supply_info\ninvoice,9,Someone,2025-03-01,200,standard_sale,230.00,30.00,',
   );
   const saved = await saveItems(server, mine, invoice, who);
   assert.ok(!('refused' in saved));
@@ -136,4 +136,24 @@ test('an invoice is a sale, on the receivable side of the opening balances', asy
   assert.deepEqual(await inTenant("SELECT supply_info, tax FROM tax_rows WHERE direction = 'sale'"), [
     { supply_info: null, tax: '3000' },
   ]);
+
+  const dated = (due: string) =>
+    saveItems(
+      server,
+      mine,
+      Buffer.from(
+        `kind,number,party,date,account,code,gross,tax,supply_info,due_date\ninvoice,10,Someone,2025-03-01,200,standard_sale,230.00,30.00,,${due}`,
+      ),
+      who,
+    );
+  for (const [due, added] of [['2025-04-20', 1], ['2025-04-20', 0], ['', 0]] as const) {
+    const again = await dated(due);
+    assert.ok(!('refused' in again), due);
+    assert.equal(again.added.length, added);
+  }
+  const moved = await dated('2025-04-21');
+  assert.ok('refused' in moved);
+  assert.equal(moved.refused[0].code, 'item_exists');
+  const listed = await listItems(server, mine);
+  assert.equal(listed.find(({ number }) => number === '10')?.dueDate, '2025-04-20');
 });
