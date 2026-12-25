@@ -70,6 +70,11 @@ export function dateOf<Column>({ cell, bad }: Line<Column>, column: Column): Cal
   return undefined;
 }
 
+export function decimalOf(hundredths: bigint): string {
+  const fraction = String(hundredths % 100n).padStart(2, '0').replace(/0+$/, '');
+  return fraction ? `${hundredths / 100n}.${fraction}` : `${hundredths / 100n}`;
+}
+
 export function csvLine(cells: readonly (string | null)[]): string {
   return cells.map((value) => value ?? none).map((value) => (/[",\n]/.test(value) ? `"${value.replaceAll('"', '""')}"` : value)).join();
 }

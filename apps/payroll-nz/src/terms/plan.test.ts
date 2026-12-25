@@ -1,0 +1,143 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { parseDate } from '../../../../libs/payroll-nz/src/run/dates.ts';
+import type { Stored as Employment } from '../employments/plan.ts';
+import { readTerms, termsColumns } from './file.ts';
+import { planTerms, type Stored } from './plan.ts';
+
+const today = parseDate('2026-12-01');
+const employment = (role: string, ends: string | null = null): Employment => ({
+  id: `m-${role}`,
+  employee: 'E1',
+  role,
+  starts: parseDate('2026-04-01'),
+  ends: ends === null ? null : parseDate(ends),
+  endReason: ends === null ? null : 'resigned',
+  continuesId: null,
+});
+
+function planned(rows: string[], stored: Stored[] = [], employments = [employment('Cook')]) {
+  const read = readTerms([termsColumns.join(), ...rows].join('\n'), today);
+  return 'refused' in read ? read : planTerms(read.values, stored, employments);
+}
+const refusals = (rows: string[], stored?: Stored[], employments?: Employment[]) => {
+  const plan = planned(rows, stored, employments);
+  return 'refused' in plan ? plan.refused.join('\n') : '';
+};
+const written = (rows: string[], stored?: Stored[], employments?: Employment[]) => {
+  const plan = planned(rows, stored, employments);
+  assert.ok('writes' in plan, refusals(rows, stored, employments));
+  return plan;
+};
+
+const cells = {
+  employee: 'E1',
+  role: 'Cook',
+  start: '2026-04-01',
+  dated: '2026-04-01',
+  pay_fixed_by: 'hour-or-piece',
+  rate: '25.5',
+  rate_per: 'hour',
+  pay_cycle: 'fortnightly',
+  work_pattern: 'fri=4.50  mon=8',
+  week_days: '1.5',
+  day_hours: '8',
+  agreed_by: 'both',
+  agreed_on: '2026-03-20',
+  holiday_region: 'otago',
+};
+const row = (changes: Partial<typeof cells> = {}) => termsColumns.map((column) => ({ ...cells, ...changes })[column]).join();
+const recorded: Stored = {
+  employee: 'E1',
+  role: 'Cook',
+  starts: parseDate('2026-04-01'),
+  dated: parseDate('2026-04-01'),
+  payFixedBy: 'hour-or-piece',
+  rateCents: 2550n,
+  ratePer: 'hour',
+  payCycle: 'fortnightly',
+  workPattern: 'mon=8 fri=4.5',
+  weekDays: 150n,
+  dayHours: 800n,
+  agreedBy: 'both',
+  agreedOn: parseDate('2026-03-20'),
+  holidayRegion: 'otago',
+};
+
+test('terms are added once, to the employment they name', () => {
+  const [write] = written([row()]).writes;
+  assert.deepEqual(write, { employmentId: 'm-Cook', terms: { row: 2, ...recorded } });
+  assert.deepEqual(written([row()], [recorded]), { writes: [], unchanged: 1 });
+  assert.equal(written([row({ dated: '2027-04-01', rate: '26' })], [recorded]).writes.length, 1);
+});
+
+test('what was not agreed is written as none and a salary has no hourly rate', () => {
+  const open = row({
+    pay_fixed_by: 'other',
+    rate: '60000',
+    rate_per: 'year',
+    work_pattern: 'not-specified',
+    week_days: 'none',
+    day_hours: 'none',
+    agreed_by: 'none',
+    agreed_on: 'none',
+  });
+  const [write] = written([open]).writes;
+  const { weekDays, dayHours, agreedBy, agreedOn } = write!.terms;
+  assert.deepEqual([weekDays, dayHours, agreedBy, agreedOn], [null, null, null, null]);
+});
+
+test('the largest rate and an agreement made today are taken', () => {
+  const [write] = written([row({ rate: '9999999.99', agreed_on: '2026-12-01' })]).writes;
+  assert.equal(write!.terms.rateCents, 999_999_999n);
+});
+
+test('anything that differs from the record is refused', () => {
+  const changes: Partial<typeof cells>[] = [
+    { rate: '26' },
+    { pay_fixed_by: 'day', rate_per: 'day' },
+    { pay_cycle: 'weekly' },
+    { work_pattern: 'mon=8' },
+    { week_days: '2' },
+    { day_hours: '7' },
+    { agreed_by: 'employer' },
+    { agreed_on: '2026-03-21' },
+    { holiday_region: 'nelson' },
+  ];
+  for (const change of changes) {
+    assert.match(refusals([row(change)], [recorded]), /correcting them is not built yet/, JSON.stringify(change));
+  }
+});
+
+test('a cell that cannot be taken is refused by its row and column', () => {
+  const cases: [Partial<typeof cells>, RegExp][] = [
+    [{ pay_fixed_by: 'piece' }, /row 2, pay_fixed_by: is one of/],
+    [{ rate: '0' }, /rate: is more than 0/],
+    [{ rate: '10000000' }, /rate: is more than 0/],
+    [{ rate: '1.005' }, /row 2, rate:/],
+    [{ rate_per: 'week' }, /rate_per: is hour when/],
+    [{ pay_fixed_by: 'week' }, /rate_per: is hour when/],
+    [{ pay_cycle: 'daily' }, /pay_cycle: is one of/],
+    [{ work_pattern: 'mon' }, /work_pattern: is not-specified/],
+    [{ work_pattern: 'mon=25' }, /work_pattern/],
+    [{ work_pattern: 'mon=8 mon=8' }, /work_pattern/],
+    [{ work_pattern: 'monday=8' }, /work_pattern/],
+    [{ week_days: '7.5' }, /week_days: is none, or/],
+    [{ day_hours: '0' }, /day_hours: is none, or/],
+    [{ agreed_by: 'none' }, /agreed_by: is given with/],
+    [{ week_days: 'none', day_hours: 'none' }, /agreed_on: is given with/],
+    [{ agreed_on: '2026-12-02' }, /agreed_on: is after today/],
+    [{ holiday_region: 'northland' }, /holiday_region: is one of/],
+  ];
+  for (const [change, expected] of cases) assert.match(refusals([row(change)]), expected, JSON.stringify(change));
+});
+
+test('terms belong to an employment on record, dated inside it', () => {
+  assert.match(refusals([row({ role: 'cook' })]), /names no employment/);
+  assert.match(refusals([row({ dated: '2026-03-31' })]), /dated: is before the employment starts/);
+  const ended = [employment('Cook', '2026-06-30')];
+  assert.match(refusals([row({ dated: '2026-07-01' })], [], ended), /dated: is after the employment ends/);
+  assert.equal(written([row({ dated: '2026-06-30' })], [], ended).writes.length, 1);
+  assert.equal(written([row()], [recorded], [employment('Cook', '2026-04-30')]).unchanged, 1);
+  assert.match(refusals([row(), row({ rate: '30' })]), /row 3, dated: is the date of the terms in row 2/);
+});

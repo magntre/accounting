@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { parseDate } from '../../../../libs/payroll-nz/src/run/dates.ts';
-import { declarationColumns, electableRates, percent, readDeclarations } from './file.ts';
+import { declarationColumns, electableRates, readDeclarations } from './file.ts';
+import { decimalOf } from '../records/cells.ts';
 import { planDeclarations, type Stored } from './plan.ts';
 
 const today = parseDate('2026-12-01');
@@ -44,7 +45,7 @@ test('a declaration is added once and kept as declared', () => {
 });
 
 test('the rates an employee can choose are written as percentages', () => {
-  assert.deepEqual([350n, 400n, 1000n, 1005n].map(percent), ['3.5', '4', '10', '10.05']);
+  assert.deepEqual([350n, 400n, 1000n, 1005n].map(decimalOf), ['3.5', '4', '10', '10.05']);
   for (const rate of ['default', 'reduced', 'nothing', '4', '6', '8', '10']) {
     assert.equal(written([row.replace('3.5', rate)]).writes.length, 1, rate);
   }
