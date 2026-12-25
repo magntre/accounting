@@ -3,12 +3,14 @@ import type { PoolClient } from 'pg';
 import type { Database } from '../../database/src/database.ts';
 import { record } from './events.ts';
 import type { Identity } from './provider.ts';
-import { startSession } from './sessions.ts';
+import { sessionKey, startSession } from './sessions.ts';
 import type { SessionLimits } from './settings.ts';
 
 type Refusal = 'not_linked' | 'link_refused' | 'user_disabled';
 export type Arrival = { token: string } | { refused: Refusal };
 export type Visit = { identity: Identity; provider: string; now: Date; limits: SessionLimits };
+
+export type Linked = (client: PoolClient, tenant: string, token: Buffer, now: Date) => Promise<void>;
 
 type Owner = { tenant_id: string; user_id: string };
 
@@ -49,7 +51,7 @@ export async function signIn(database: Database, { identity, now, limits }: Visi
   });
 }
 
-export async function linkAndSignIn(database: Database, code: Buffer, visit: Visit): Promise<Arrival> {
+export async function linkAndSignIn(database: Database, code: Buffer, visit: Visit, then?: Linked): Promise<Arrival> {
   const { identity, provider, now, limits } = visit;
   const owner = await database.withLookup(code.toString('hex'), async (client) => {
     const { rows } = await client.query<Owner>(
@@ -77,7 +79,9 @@ export async function linkAndSignIn(database: Database, code: Buffer, visit: Vis
         [tenant, linked, user, provider, identity.issuer, identity.subject, identity.email, now],
       );
       await record(client, { tenant, at: now, by: { user }, action: 'linked', subject: linked });
-      return { token: await startSession(client, tenant, user, now, limits) };
+      const token = await startSession(client, tenant, user, now, limits);
+      await then?.(client, tenant, Buffer.from(sessionKey(token), 'hex'), now);
+      return { token };
     });
   } catch (error) {
     if ((error as { code?: string }).code !== '23505') throw error;

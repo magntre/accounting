@@ -3,7 +3,7 @@ import type { Database } from '../../database/src/database.ts';
 import type { Clock } from './clock.ts';
 import { hashCode } from './code.ts';
 import { confirmByProvider, type Apply, type Asked, type Confirmation } from './confirm.ts';
-import { linkAndSignIn, signIn, type Arrival } from './arrive.ts';
+import { linkAndSignIn, signIn, type Arrival, type Linked } from './arrive.ts';
 import { readCookie, sealer, setCookie, signInSeconds, type CookieNames, type Pending } from './cookies.ts';
 import { askedPage } from './pages.ts';
 import { isUnreachable, newChecks, Provider, ProviderUnavailable, type Fetch, type Identity } from './provider.ts';
@@ -18,6 +18,7 @@ export type SignInSettings = {
   cookies: CookieNames;
   pages?: readonly string[];
   confirmed?: Apply;
+  linked?: Linked;
 };
 
 export class SignInError extends Error {
@@ -48,9 +49,10 @@ export class SignIn {
   #cookie: ReturnType<typeof sealer>;
   #pages: readonly string[];
   #confirmed?: Apply;
+  #linked?: Linked;
 
   constructor(database: Database, settings: SignInSettings, now: Clock, fetch?: Fetch) {
-    const { origin, providers, sessions, cookies, pages = [], confirmed } = settings;
+    const { origin, providers, sessions, cookies, pages = [], confirmed, linked } = settings;
     this.#database = database;
     this.#origin = origin;
     this.#limits = sessions;
@@ -58,6 +60,7 @@ export class SignIn {
     this.#names = cookies;
     this.#pages = pages;
     this.#confirmed = confirmed;
+    this.#linked = linked;
     this.#cookie = sealer(cookies.signIn);
     this.#providers = new Map(providers.map((settings) => [settings.name, new Provider(settings, now, fetch)]));
   }
@@ -144,7 +147,7 @@ export class SignIn {
     let arrival: Arrival;
     try {
       arrival = pending.link
-        ? await linkAndSignIn(this.#database, Buffer.from(pending.link, 'hex'), visit)
+        ? await linkAndSignIn(this.#database, Buffer.from(pending.link, 'hex'), visit, this.#linked)
         : await signIn(this.#database, visit);
     } catch (error) {
       return failed('unavailable', error);

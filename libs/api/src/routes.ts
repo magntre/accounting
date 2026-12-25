@@ -4,6 +4,10 @@ export type { Providers, SignInStart } from '../../web/src/routes.ts';
 
 export const routes = {
   ...signInRoutes,
+  authenticator: 'api/session/authenticator',
+  authenticatorEnrol: 'api/session/authenticator/enrol',
+  authenticatorConfirm: 'api/session/authenticator/confirm',
+  unlock: 'api/session/unlock',
   accounts: 'api/accounts',
   accountsImport: 'api/accounts/import',
   opening: 'api/opening',
@@ -62,6 +66,28 @@ export type SessionView = {
   decimals: number;
   timeZone: string;
 };
+
+export type Authenticator = {
+  setUp: boolean;
+  enrolled: boolean;
+  enrolWithoutCode: boolean;
+  unlockedUntil: string | null;
+  waitUntil: string | null;
+};
+
+export type Enrolment = { secret: string; uri: string };
+
+export type AuthenticatorRefusal =
+  | 'authenticator_not_set_up'
+  | 'not_enrolled'
+  | 'code_wrong'
+  | 'code_wait'
+  | 'code_refused'
+  | 'not_started';
+
+export type Enrolled = { replaced: boolean };
+
+export type Unlock = { unlockedUntil: string };
 
 export type Account = { code: string; name: string; type: string };
 

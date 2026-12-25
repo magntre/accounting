@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { matchingStep, newSecret, stepAt, totpCode } from './totp.ts';
+import { base32, enrolmentUri, matchingStep, newSecret, stepAt, totpCode } from './totp.ts';
 
 const secret = Buffer.from('12345678901234567890');
 const at = (seconds: number) => new Date(seconds * 1000);
@@ -41,4 +41,12 @@ test('spaces are dropped and anything but six digits is no code', () => {
 test('a new secret is 160 random bits', () => {
   assert.equal(newSecret().length, 20);
   assert.notDeepEqual(newSecret(), newSecret());
+});
+
+test('a secret is shown in base32 and as an address an app reads', () => {
+  assert.equal(base32(Buffer.from('foobar')), 'MZXW6YTBOI');
+  assert.equal(
+    enrolmentUri(Buffer.from('foo'), 'Magntre Accounting', 'Sam & Co'),
+    'otpauth://totp/Magntre%20Accounting:Sam%20%26%20Co?secret=MZXW6&issuer=Magntre%20Accounting',
+  );
 });

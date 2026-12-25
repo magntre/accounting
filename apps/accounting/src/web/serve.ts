@@ -5,6 +5,7 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import type { Database } from '../database/database.ts';
 import { logged, type LedgerCalls } from '../ledger.ts';
 import { sender } from '../outbox/sender.ts';
+import { allowEnrolment } from '../../../../libs/signin/src/authenticator.ts';
 import { SignIn } from '../../../../libs/signin/src/flow.ts';
 import type { Clock } from '../../../../libs/signin/src/clock.ts';
 import { onlyFor } from '../books/submit-opening.ts';
@@ -30,7 +31,7 @@ export async function startWeb(
   log: Log,
   { now = Date.now, ledger, delivers = true }: { now?: Clock; ledger?: LedgerCalls; delivers?: boolean } = {},
 ): Promise<Web> {
-  const signIn = new SignIn(database, { ...settings, cookies }, now);
+  const signIn = new SignIn(database, { ...settings, cookies, linked: allowEnrolment }, now);
   const ledgerLog = (line: string) => log(JSON.stringify({ ledger: line }));
   const module = WebModule.register(
     database,
@@ -41,6 +42,7 @@ export async function startWeb(
     ledger ? logged(ledger, 'command=serve', ledgerLog) : null,
     settings.rates,
     settings.tenant,
+    settings.authenticatorKeys,
   );
   const app = await NestFactory.create<NestExpressApplication>(module, hostOptions(settings));
   return listenWeb(app, settings, {

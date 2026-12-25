@@ -165,7 +165,7 @@ function within(directory: string, path: string): boolean {
 
 export type RenderedSettings = Omit<ServerSettings, 'root' | 'index'>;
 
-function outside(env: Env, app: string, name: string, root: string): void {
+export function outside(env: Env, app: string, name: string, root: string): void {
   const [directory, path] = [realpathSync(root), required(env, name)];
   if ([resolve(path), realpathSync(path)].some((location) => within(directory, location))) {
     throw new SettingsError(`${name} must not be under ${app}_WEB_ROOT, which is served to anyone`);

@@ -39,6 +39,7 @@ const logsAddress: Record<ErrorCode, boolean> = {
   refused: false,
   unauthorized: true,
   forbidden: true,
+  locked: true,
   wrong_origin: true,
   not_found: false,
   conflict: false,

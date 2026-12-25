@@ -16,6 +16,9 @@ import type { Send } from '../books/submit-opening.ts';
 import { Database } from '../database/database.ts';
 import type { RateSettings } from '../fx/settings.ts';
 import { SignIn } from '../../../../libs/signin/src/flow.ts';
+import { authenticatorState } from '../../../../libs/signin/src/authenticator.ts';
+import type { Keys } from '../../../../libs/signin/src/seal.ts';
+import { AuthenticatorController, authenticatorKeys } from './authenticator.controller.ts';
 import { BankAccountsController } from './bank-accounts.controller.ts';
 import { BankController } from './bank.controller.ts';
 import { BankImportsController } from './bank-imports.controller.ts';
@@ -33,7 +36,7 @@ import { ledgerReads, ReportsController } from './reports.controller.ts';
 import { Needs } from './needs.ts';
 import { offeredTools } from './offered.ts';
 import { PayRunsController } from './pay-runs.controller.ts';
-import { allowed, permissionKey, publicRoute } from './permissions.ts';
+import { allowed, needsUnlock, permissionKey, publicRoute, type Permission } from './permissions.ts';
 import { RatesController, ratesConfigured } from './rates.controller.ts';
 import { sendError, type Response } from './response.ts';
 import { SessionController, type SignedInRequest } from './session.controller.ts';
@@ -70,8 +73,15 @@ class PermissionGuard implements CanActivate {
   #signIn: SignIn;
   #limit: RateLimit;
   #intake: Intake;
+  #database: Database;
 
-  constructor(@Inject(SignIn) signIn: SignIn, @Inject(perSession) limit: RateLimit, @Inject(intake) taken: Intake) {
+  constructor(
+    @Inject(SignIn) signIn: SignIn,
+    @Inject(perSession) limit: RateLimit,
+    @Inject(intake) taken: Intake,
+    @Inject(Database) database: Database,
+  ) {
+    this.#database = database;
     this.#signIn = signIn;
     this.#limit = limit;
     this.#intake = taken;
@@ -99,6 +109,10 @@ class PermissionGuard implements CanActivate {
     const { session } = admission;
     response.locals.who = { tenant: session.tenant, user: session.user };
     request.session = session;
+    if (needsUnlock.includes(permission as Permission)) {
+      const { unlockedUntil } = await authenticatorState(this.#database, session, new Date());
+      if (!unlockedUntil) throw new ApiError('locked');
+    }
     await this.#intake.bodies(request);
     return true;
   }
@@ -115,6 +129,7 @@ const controllers = [
   HealthController,
   SignInController,
   SessionController,
+  AuthenticatorController,
   BooksController,
   BankController,
   BankAccountsController,
@@ -140,6 +155,7 @@ export class WebModule {
     reads: Reads | null,
     rates: RateSettings,
     served: string | null,
+    keys: Keys | null,
   ): DynamicModule {
     offeredTools(controllers);
     return {
@@ -154,6 +170,7 @@ export class WebModule {
         { provide: ledgerReads, useValue: reads },
         { provide: ratesConfigured, useValue: rates },
         { provide: servedTenant, useValue: served },
+        { provide: authenticatorKeys, useValue: keys },
         { provide: APP_GUARD, useClass: PermissionGuard },
         { provide: APP_FILTER, useClass: Errors },
       ],
