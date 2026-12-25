@@ -1,9 +1,9 @@
-import { addMonths, type CalendarDate } from '../../run/dates.ts';
+import type { CalendarDate } from '../../run/dates.ts';
 import { InvalidInput } from '../../run/invalid-input.ts';
 import { Refusal } from '../refusals.ts';
 import { ruleOn } from '../rules/dated.ts';
 import { paidLeaveRules, type PaidLeaveRules } from '../rules/leave.ts';
-import { leaveDecidedOn, leaveRulesFor, type LeaveTiming } from './leave-timing.ts';
+import { completedOn, leaveDecidedOn, leaveRulesFor, type LeaveTiming } from './leave-timing.ts';
 
 export type PaidLeave = LeaveTiming & {
   readonly kind: 'sick' | 'familyViolence';
@@ -17,7 +17,7 @@ export type PaidLeaveBalance = { readonly days: bigint; readonly nextEntitlement
 export function paidLeaveBalance(leave: PaidLeave): PaidLeaveBalance {
   const rules = paidRules(leave);
   const { daysAYear, mostCarriedOver } = rules[leave.kind];
-  const first = leave.lastEntitlement ?? { from: addMonths(leave.employedSince, rules.qualifyingMonths), days: daysAYear };
+  const first = leave.lastEntitlement ?? { from: completedOn(leave.employedSince, rules.qualifyingMonths), days: daysAYear };
   if (first.days < 0n || first.days > daysAYear + mostCarriedOver) {
     throw new InvalidInput('invalid-leave', 'The days of the last entitlement are more than the Act gives, or less than none.');
   }
@@ -34,7 +34,7 @@ export function paidLeaveBalance(leave: PaidLeave): PaidLeaveBalance {
   let days = first.days;
   let from = first.from;
   for (let year = 1; ; year += 1) {
-    const next = addMonths(first.from, 12 * year);
+    const next = completedOn(first.from, 12 * year);
     days -= BigInt(taken.filter((day) => from <= day && day < next && day <= leave.on).length);
     if (days < 0n) throw new Refusal('leave-in-advance');
     if (leave.on < next) return { days, nextEntitlementOn: next };
@@ -51,7 +51,7 @@ export type Bereavement = LeaveTiming & {
 
 export function bereavementDays(leave: Bereavement): bigint {
   const { bereavementDays: each, qualifyingMonths } = paidRules(leave);
-  if (leave.on < addMonths(leave.employedSince, qualifyingMonths)) throw new Refusal('leave-in-advance');
+  if (leave.on < completedOn(leave.employedSince, qualifyingMonths)) throw new Refusal('leave-in-advance');
   if (leave.listedInTheAct < 0n || leave.acceptedByTheEmployer < 0n) {
     throw new InvalidInput('invalid-leave', 'The number of bereavements cannot be negative.');
   }

@@ -77,6 +77,7 @@ export function publicHolidaysFor(calendar: HolidayCalendar): readonly PublicHol
 export type Attendance =
   | { readonly kind: 'did-not-work' }
   | { readonly kind: 'worked'; readonly time: WorkDay; readonly otherPay: Money }
+  | { readonly kind: 'worked-on-average-daily-pay'; readonly portion: Money; readonly withPenalRates: Money | 'cannot-be-determined' }
   | { readonly kind: 'on-call-not-called'; readonly hadNoWholeHoliday: boolean }
   | { readonly kind: 'was-to-work-but-sick-bereaved-or-affected-by-family-violence' };
 
@@ -95,6 +96,9 @@ export function publicHolidayEntitlement(day: PublicHolidayDay): { readonly pay:
   if (attendance.kind === 'worked') {
     return { pay: payForWorking(attendance.time, attendance.otherPay), alternativeHoliday: earnsAlternative };
   }
+  if (attendance.kind === 'worked-on-average-daily-pay') {
+    return { pay: payForWorkingOnAverage(attendance.portion, attendance.withPenalRates), alternativeHoliday: earnsAlternative };
+  }
   const restricted = attendance.kind === 'on-call-not-called' && attendance.hadNoWholeHoliday;
   return { pay: otherwiseWorking ? dayPay : nzd(0n), alternativeHoliday: restricted && earnsAlternative };
 }
@@ -104,6 +108,16 @@ function payForWorking(time: WorkDay, otherPay: Money): Money {
   const timeAndAHalf = roundedUp(ordinary * 3n, 120n);
   const withPenalRates = roundedUp(ordinary + penal, 60n);
   return nzd(timeAndAHalf > withPenalRates ? timeAndAHalf : withPenalRates);
+}
+
+function payForWorkingOnAverage(portion: Money, withPenalRates: Money | 'cannot-be-determined'): Money {
+  if (withPenalRates === undefined) {
+    throw new InvalidInput('invalid-leave', 'Give the relevant daily pay for the time worked, or say that it cannot be determined.');
+  }
+  const relevant = withPenalRates === 'cannot-be-determined' ? 0n : withPenalRates.minor;
+  if (portion.minor < 0n || relevant < 0n) throw new InvalidInput('invalid-leave', 'The pay for a day cannot be negative.');
+  const timeAndAHalf = roundedUp(portion.minor * 3n, 2n);
+  return nzd(timeAndAHalf > relevant ? timeAndAHalf : relevant);
 }
 
 export type AlternativeHoliday = LeaveTiming & {

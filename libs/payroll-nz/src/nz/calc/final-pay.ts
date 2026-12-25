@@ -4,7 +4,7 @@ import { nzd, type Money } from '../../run/money.ts';
 import { Refusal } from '../refusals.ts';
 import { annualHolidayPay, type AnnualHoliday, type HolidayPay } from './annual-holiday.ts';
 import { grossBetween, roundedUp, total, type Payment } from './earnings.ts';
-import { leaveRulesFor, type LeaveTiming } from './leave-timing.ts';
+import { completedOn, leaveRulesFor, type LeaveTiming } from './leave-timing.ts';
 
 type UntakenHolidays = Pick<AnnualHoliday, 'daysInHundredths' | 'week' | 'lastPayPeriod' | 'ordinaryWeeklyPay' | 'unpaidLeaveWeeks'>;
 
@@ -81,8 +81,7 @@ function lastEntitlement({ employedSince, endsOn, lastEntitledOn }: FinalPay): C
 }
 
 function anniversary(employedSince: CalendarDate, years: number): CalendarDate {
-  const date = addYears(employedSince, years);
-  return date.slice(8) === employedSince.slice(8) ? date : addDays(date, 1);
+  return completedOn(employedSince, years * 12);
 }
 
 function check(final: FinalPay, entitledOn: CalendarDate | null): void {

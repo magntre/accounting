@@ -148,3 +148,18 @@ test('an alternative holiday is paid at the day taken, which is a working day an
     assert.throws(() => taken(wrong), { code: 'invalid-leave' });
   }
 });
+
+test('work on a holiday can be worked out from a portion of average daily pay (Holidays Act 2003 s 50(1)(a))', () => {
+  const averaged = (portion: string, withPenalRates: string | null): Attendance => ({
+    kind: 'worked-on-average-daily-pay',
+    portion: parseNzd(portion),
+    withPenalRates: withPenalRates === null ? 'cannot-be-determined' : parseNzd(withPenalRates),
+  });
+  assert.deepEqual(entitlement(averaged('160.01', null)), { pay: parseNzd('240.02'), alternativeHoliday: true });
+  assert.deepEqual(entitlement(averaged('160', '250')).pay, parseNzd('250'));
+  assert.deepEqual(entitlement(averaged('160', '239.99')).pay, parseNzd('240'));
+  assert.throws(() => entitlement({ ...averaged('160', null), withPenalRates: undefined } as unknown as Attendance), { code: 'invalid-leave' });
+  for (const negative of [{ portion: nzd(-1n) }, { withPenalRates: nzd(-1n) }]) {
+    assert.throws(() => entitlement({ ...averaged('160', null), ...negative } as Attendance), { code: 'invalid-leave' });
+  }
+});
