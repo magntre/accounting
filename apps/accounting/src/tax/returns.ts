@@ -50,6 +50,21 @@ export function stored({ total, net, tax, gross, documentDate, ...row }: Row): S
   };
 }
 
+export function returnItem(due: StoredDue): TaxReturnItem {
+  const money = (amount: bigint): Money => ({ amount: String(amount), currency: due.currency });
+  return {
+    id: due.id,
+    date: due.date,
+    code: due.code,
+    net: money(due.net),
+    tax: money(due.tax),
+    gross: money(due.gross),
+    bankLineId: due.bankLineId,
+    description: due.description,
+    document: due.documentId ? { id: due.documentId, kind: due.documentKind!, number: due.number!, party: due.party! } : null,
+  };
+}
+
 export async function duesWithin(client: PoolClient, tenant: string, from: Day, to: Day): Promise<StoredDue[]> {
   const query = `${booked} AND ${countsOn} BETWEEN $2 AND $3 ${inOrder}`;
   return (await client.query<Row>(query, [tenant, from, to])).rows.map(stored);
@@ -131,22 +146,11 @@ export async function taxReturnPreview(
   const waiting = await books(database, tenant, period.end);
   if ('refused' in waiting) return waiting;
   const money = (amount: bigint): Money => ({ amount: String(amount), currency: figures.currency });
-  const item = (due: StoredDue): TaxReturnItem => ({
-    id: due.id,
-    date: due.date,
-    code: due.code,
-    net: money(due.net),
-    tax: money(due.tax),
-    gross: money(due.gross),
-    bankLineId: due.bankLineId,
-    description: due.description,
-    document: due.documentId ? { id: due.documentId, kind: due.documentKind!, number: due.number!, party: due.party! } : null,
-  });
   return {
     id: read.id,
     late: late.map((group) => ({
       period: group.period,
-      items: group.items.map(({ due, advice, ground, included }) => ({ ...item(due), advice, ground, included })),
+      items: group.items.map(({ due, advice, ground, included }) => ({ ...returnItem(due), advice, ground, included })),
     })),
     lateReasons: read.lateReasons,
     period,
@@ -154,9 +158,9 @@ export async function taxReturnPreview(
     boxes: Object.fromEntries(Object.entries(figures.boxes).map(([box, amount]) => [box, money(amount)])),
     toPay: money(figures.toPay),
     rounding: money(figures.rounding),
-    lines: current.map(item),
-    unfiled: { count: read.unfiled.count, items: read.unfiled.dues.map(item) },
-    unclaimed: unclaimed.map(item),
+    lines: current.map(returnItem),
+    unfiled: { count: read.unfiled.count, items: read.unfiled.dues.map(returnItem) },
+    unclaimed: unclaimed.map(returnItem),
     uncodedLines: read.uncoded,
     warnings: figures.warnings,
     unsettled: waiting.unsettled,

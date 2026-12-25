@@ -1,0 +1,40 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { taxReturnCsv } from './record-csv.ts';
+import { asReturn, type EntryRow, type RecordRow } from './record.ts';
+
+const header: RecordRow = {
+  id: 'r', start: '2024-10-01', end: '2025-03-31', state: 'filed', boxes: { '15': '-2250' },
+  filedOn: '2025-04-20', reference: 'A1', note: null,
+};
+
+const entry = (id: string, date: string, late: Partial<EntryRow> = {}): EntryRow => ({
+  total: 0, id, posting: 'p', reverses: null, date, code: 'standard_purchase', supplyInfo: null, net: '10000',
+  tax: '1500', gross: '11500', bankLineId: 'l', description: '=1+1', documentId: null, documentKind: null,
+  number: null, party: null, documentDate: null, lateStart: null, lateEnd: null, reason: null, ...late,
+});
+
+const late = { lateStart: '2024-04-01', lateEnd: '2024-09-30', reason: 'dispute' };
+const found = asReturn(header, [entry('a', '2024-05-01', late), entry('b', '2024-11-01')]);
+
+test('a recorded return lists its entries, late ones under the period they belong to', () => {
+  assert.deepEqual(found.period, { start: '2024-10-01', end: '2025-03-31' });
+  assert.deepEqual(found.boxes, { '15': { amount: '-2250', currency: 'NZD' } });
+  assert.deepEqual(found.lines.map(({ id, gross }) => [id, gross.amount]), [['b', '11500']]);
+  assert.deepEqual(found.late.map(({ period, items }) => [period.end, items.map(({ id, reason }) => [id, reason])]),
+    [['2024-09-30', [['a', 'dispute']]]]);
+});
+
+test('a recorded return is exported with what it was made of', () => {
+  assert.deepEqual(taxReturnCsv(found).split('\r\n').slice(0, -1), [
+    'row,box,value,period start,period end,late reason,date,code,net,tax,gross,currency,document kind,number,party,'
+      + 'description,entry id,document id,bank line id',
+    'state,,filed,2024-10-01,2025-03-31,,,,,,,,,,,,,,',
+    'filed on,,2025-04-20,2024-10-01,2025-03-31,,,,,,,,,,,,,,',
+    'reference,,A1,2024-10-01,2025-03-31,,,,,,,,,,,,,,',
+    'note,,,2024-10-01,2025-03-31,,,,,,,,,,,,,,',
+    'box,15,-22.50,2024-10-01,2025-03-31,,,,,,,NZD,,,,,,,',
+    "entry,,,2024-10-01,2025-03-31,,2024-11-01,standard_purchase,100.00,15.00,115.00,NZD,,,,'=1+1,b,,l",
+    "late entry,,,2024-04-01,2024-09-30,dispute,2024-05-01,standard_purchase,100.00,15.00,115.00,NZD,,,,'=1+1,a,,l",
+  ]);
+});

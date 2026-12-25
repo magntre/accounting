@@ -22,6 +22,7 @@ import { BankImportsController } from './bank-imports.controller.ts';
 import { BooksController, sendPending } from './books.controller.ts';
 import { CodingController } from './coding.controller.ts';
 import { ApiError } from './errors.ts';
+import { HeldController } from './held.controller.ts';
 import { admit } from '../../../../libs/signin/src/web/guard.ts';
 import { RateLimit, shared } from '../../../../libs/signin/src/web/limits.ts';
 import type { Reads } from '../reports/trial-balance.ts';
@@ -116,6 +117,7 @@ export class WebModule {
         BankAccountsController,
         BankImportsController,
         CodingController,
+        HeldController,
         RatesController,
         ReportsController,
         TaxController,

@@ -101,7 +101,7 @@ const database = {
 const lines: string[] = [];
 let logged = () => {};
 let permissionKey: string;
-let start: (given: object, ledger?: object, delivers?: boolean) => Promise<typeof web>;
+let start: (given: object, ledger?: object, delivers?: boolean, changed?: { jsonBytes: number }) => Promise<typeof web>;
 let web: {
   app: { get: (token: unknown) => ModulesContainer; getHttpServer: () => { requestTimeout: number; headersTimeout: number } };
   port: number;
@@ -126,7 +126,8 @@ before(async () => {
     lines.push(line);
     logged();
   };
-  start = (given, ledger, delivers) => serve.startWeb(settings, given, log, { now: () => 0, ledger, delivers });
+  start = (given, ledger, delivers, changed) =>
+    serve.startWeb({ ...settings, ...changed }, given, log, { now: () => 0, ledger, delivers });
   web = await start(database);
 });
 
@@ -211,12 +212,16 @@ test('every route is listed with its permission', () => {
     ['POST /api/bank/lines/:line/coding', 'bank.coding.save'],
     ['POST /api/bank/lines/:line/coding/undo', 'bank.coding.undo'],
     ['GET /api/bank/lines/:line/coding', 'bank.coding.read'],
+    ['GET /api/invoices/held', 'invoices.held.read'],
+    ['POST /api/invoices/held/release', 'invoices.held.release'],
+    ['POST /api/invoices/held/dismiss', 'invoices.held.dismiss'],
     ['GET /api/rates', 'rates.read'],
     ['POST /api/rates/import', 'rates.import'],
     ['GET /api/reports/trial-balance', 'reports.trial_balance.read'],
     ['GET /api/reports/trial-balance/export', 'reports.trial_balance.export'],
     ['GET /api/reports/account-lines', 'reports.account_lines.read'],
     ['GET /api/reports/account-lines/export', 'reports.account_lines.export'],
+    ['GET /api/reports/general-ledger/export', 'reports.general_ledger.export'],
     ['GET /api/reports/lines', 'reports.lines.read'],
     ['POST /api/reports/lines', 'reports.lines.update'],
     ['GET /api/reports/profit-and-loss', 'reports.profit_and_loss.read'],
@@ -226,6 +231,8 @@ test('every route is listed with its permission', () => {
     ['GET /api/reports/owed', 'reports.owed.read'],
     ['GET /api/reports/owed/export', 'reports.owed.export'],
     ['GET /api/tax/returns', 'tax.returns.read'],
+    ['GET /api/tax/returns/:id', 'tax.returns.read'],
+    ['GET /api/tax/returns/:id/export', 'tax.returns.export'],
     ['POST /api/tax/returns', 'tax.returns.file'],
     ['POST /api/bills/:id/supply-info', 'bills.supply_info.record'],
     ['POST /api/tax/returns/preview', 'tax.returns.read'],
@@ -388,6 +395,24 @@ test('a coding needs its parts and its plan, and a line of the tenant', async ()
   assert.deepEqual(codeOf(unnamed), [404, 'not_found']);
 });
 
+test('held invoices are listed, and resolving one needs its id, content and a note', async () => {
+  const session = (letter: string) => ({ cookie: `__Host-session=${letter.repeat(43)}` });
+  const post = (letter: string, action: string, body: string) =>
+    send('POST', `/api/invoices/held/${action}`, { ...json, ...session(letter) }, body);
+  const content = 'a'.repeat(64);
+  const first = web;
+  web = await start(database, {}, true, { jsonBytes: 1024 });
+  const listed = await send('GET', '/api/invoices/held', session('1'));
+  assert.deepEqual(JSON.parse(listed.body), { invoices: [], next: null });
+  assert.deepEqual(codeOf(await send('GET', '/api/invoices/held?after=a&after=b', session('1'))), [400, 'bad_request']);
+  assert.deepEqual(codeOf(await post('2', 'release', '{"invoice":"a"}')), [400, 'bad_request']);
+  assert.deepEqual(codeOf(await post('2', 'dismiss', `{"content":"${content}","note":"x"}`)), [400, 'bad_request']);
+  assert.deepEqual(codeOf(await post('3', 'dismiss', `{"invoice":"a","content":"${content}","note":""}`)), [400, 'refused']);
+  assert.deepEqual(codeOf(await post('3', 'release', `{"invoice":"a","content":"${content}","note":"x"}`)), [409, 'conflict']);
+  await web.close();
+  web = first;
+});
+
 test('a server that only reads the ledger is given no sender', async () => {
   const { sendPending } = await built('web/books.controller.js');
   const first = web;
@@ -463,9 +488,14 @@ test('a report reads the books of the tenant of the session, and needs a ledger'
     more = '';
     const exported = lines.replace('?', '/export?');
     assert.match((await send('GET', exported, session('v'))).body, /2026-03-31,100,Bank,k,e,NZD,0\.05,,/);
+    const whole = await send('GET', '/api/reports/general-ledger/export?from=2026-01-01&to=2026-03-31', session('f'));
+    assert.equal(whole.headers['content-disposition'], 'attachment; filename="general-ledger.csv"');
+    assert.match(whole.body, /\r\n2026-03-31,100,Bank,,,,0\.05,,NZD,0\.05,e,.*debits and credits differ.*\r\n/);
     more = 'again';
     const tooLarge = await send('GET', exported, session('w'));
     assert.deepEqual([...codeOf(tooLarge), tooLarge.headers['content-disposition']], [413, 'too_large', undefined]);
+    const tooLong = await send('GET', '/api/reports/general-ledger/export?from=2026-01-01&to=2026-03-31', session('g'));
+    assert.deepEqual(codeOf(tooLong), [413, 'too_large']);
 
     const profit = '/api/reports/profit-and-loss?from=2026-01-01&to=2026-03-31&compare=true';
     const found = JSON.parse((await send('GET', profit, session('y'))).body);

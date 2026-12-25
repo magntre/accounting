@@ -62,6 +62,11 @@ export function asReturnAsked(body: unknown): TaxReturnAsked {
   };
 }
 
+export function asReturnId(id: string): string {
+  if (!isUuid(id)) throw new ApiError('not_found');
+  return id;
+}
+
 export function asFiling(body: unknown): TaxReturnFiling {
   const { previewId, filedOn, reference, note } = fields(body, ['previewId', 'filedOn', 'reference', 'note']);
   const written = (value: unknown, longest: number) => {
