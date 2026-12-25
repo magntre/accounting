@@ -51,9 +51,15 @@ that list. A refused call carries its reason, as core's token specification name
 it, in the `magntre-token-reason` trailer. Its status is `UNAVAILABLE` for
 `KEY_SET_UNAVAILABLE`, `PERMISSION_DENIED` for `METHOD_NOT_LISTED`,
 `RESTRICTION_NOT_ENFORCED` and `RESTRICTED`, and `UNAUTHENTICATED` otherwise. A handler answers with another status by throwing `CallError`, and
-anything else it throws is `INTERNAL`. A request is at most 16 KiB, a connection
-carries at most 100 calls at once, and the listener holds at most 256
-connections.
+anything else it throws is `INTERNAL`. A `CallError` may carry trailers that
+the plugin's contract names, in printable ASCII; one gRPC cannot send is
+`INTERNAL`. A request is at most 16 KiB
+unless the plugin sets `requestBytes`, at most 4 MiB, and a larger one is
+`RESOURCE_EXHAUSTED`. A connection carries at most 100 calls at once, fewer with a
+raised limit, down to 4. A request is read whole before its token is checked, so
+at 4 MiB one connection can make the listener hold 16 MiB, and the 256
+connections it takes at most, 4 GiB. Set no more than the largest request
+needs.
 
 A caller certificate that fails is judged as the handshake ends, before anything
 the caller sent is read, and the connection is closed. Refused connections are
