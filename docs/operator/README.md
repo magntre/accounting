@@ -165,6 +165,35 @@ The entry answered has one of the states of
 and difference again books nothing new: it answers the same entry and sends it
 again if it is still pending, so a request with no answer can be repeated.
 
+## GST return preview
+
+`POST /api/tax/returns/preview` answers the boxes of a return and what is behind
+them. It stores and sends nothing: nothing is filed with Inland Revenue, and
+filing a return here is not built yet. It needs the `tax.returns.read`
+permission. It takes JSON with `periodEnd`, the last day of a taxable period.
+Without it you get the last one that has ended by today in the books' time zone,
+or the running one while none has. A `periodEnd` that ends no period answers
+`refused` with the code `period`, books not registered for GST
+`not-registered`, and any other field `bad_request` with the code `field`.
+
+`boxes` is keyed by the box numbers of the GST return, `5` to `15`, and `toPay`
+is box 15: below zero is a refund. `rounding` is box 15 less the tax of the
+lines, which were each rounded on their own. `period` has the `start`, `end`
+and `due` date of the return. `lines` are what is in the boxes: the `date` the
+tax fell due, the tax `code`, `net`, `tax`, `gross`, and the bank line and
+document it came from, where there is one. `warnings` carries the codes `negative-sales`
+and `negative-purchases` when refunds are more than sales or purchases. Showing
+a box 5 below zero as it stands, and measuring the late-item percentage on the
+output tax of the return that was wrong, are our readings and are still to be
+confirmed by Inland Revenue.
+
+It takes the tax of booked postings only; `unsettled` lists those that are not
+booked and `uncodedLines` counts the bank lines up to the end of the period that
+are not coded. A purchase with no supply information held is listed in
+`unclaimed` and is in no box. Until returns can be filed, the tax of earlier
+periods is in no box either: `unfiled.count` counts its booked entries, those
+with no tax too, and `unfiled.items` lists the first 100.
+
 ## Reports in the browser interface
 
 `serve` needs the ledger settings and `ledger.read` for them, and answers 503

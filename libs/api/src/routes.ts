@@ -19,6 +19,7 @@ export const routes = {
   balanceSheetExport: 'api/reports/balance-sheet/export',
   rates: 'api/rates',
   ratesImport: 'api/rates/import',
+  taxReturnPreview: 'api/tax/returns/preview',
 } as const;
 
 export type Providers = { providers: { name: string; label: string }[] };
@@ -209,3 +210,35 @@ export type RateView = {
 export type Rates = { rates: RateView[]; next: string | null };
 
 export type RatesImported = { added: number; corrected: number; unchanged: number };
+
+export type TaxPeriod = { start: string; end: string; due: string };
+
+export type TaxReturnItem = {
+  id: string;
+  date: string;
+  code: string;
+  net: Money;
+  tax: Money;
+  gross: Money;
+  bankLineId: string | null;
+  description: string | null;
+  document: { id: string; kind: string; number: string; party: string } | null;
+};
+
+
+
+export type TaxReturnAsked = { periodEnd?: string };
+
+export type TaxReturnPreview = {
+  period: TaxPeriod;
+  currency: string;
+  boxes: Record<string, Money>;
+  toPay: Money;
+  rounding: Money;
+  lines: TaxReturnItem[];
+  unfiled: { count: number; items: TaxReturnItem[] };
+  unclaimed: TaxReturnItem[];
+  uncodedLines: number;
+  warnings: { code: string; message: string }[];
+  unsettled: Unsettled;
+};

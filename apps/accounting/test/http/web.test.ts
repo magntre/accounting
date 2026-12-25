@@ -59,6 +59,7 @@ const client = {
   query: async (text: string, values?: unknown[]) => {
     if (text.startsWith('SELECT tenant_id FROM sessions')) return { rows: [{ tenant_id: tenant }] };
     if (text.startsWith('SELECT u.id')) return { rows: [{ user, name: 'Sam', role: 'owner', live: true }] };
+    if (text.startsWith('SELECT time_zone')) return { rows: [{ zone: 'UTC' }] };
     if (text.startsWith('SELECT country')) return { rows: [{ country: 'NZ', currency: 'NZD', timeZone: 'UTC' }] };
     if (text.startsWith('SELECT id, code')) return { rows: accounts };
     if (text.startsWith('SELECT x.id')) return { rows: [{ ...bankAccount, mapping: {}, timeZone: 'UTC' }] };
@@ -194,7 +195,13 @@ test('every route is listed with its permission', () => {
     ['GET /api/reports/profit-and-loss/export', 'reports.profit_and_loss.export'],
     ['GET /api/reports/balance-sheet', 'reports.balance_sheet.read'],
     ['GET /api/reports/balance-sheet/export', 'reports.balance_sheet.export'],
+    ['POST /api/tax/returns/preview', 'tax.returns.read'],
   ]);
+});
+
+test('a return preview is refused for a tenant that is not registered', async () => {
+  const session = { ...json, cookie: `__Host-session=${'q'.repeat(43)}` };
+  assert.deepEqual(codeOf(await send('POST', '/api/tax/returns/preview', session, '{}')), [400, 'refused']);
 });
 
 test('a session is read and ended, within its limit', { timeout: 5000 }, async () => {
@@ -270,7 +277,8 @@ test('a report reads the books of the tenant of the session, and needs a ledger'
     query: async (text: string) => {
       if (text.startsWith('SELECT ledger_id')) return { rows: [{ ledgerId: 'ledger', currency: 'NZD' }] };
       if (text.startsWith('SELECT a.id, a.code')) return { rows: [{ ...accounts[0], ledgerAccount: 'ledger-100' }] };
-      if (text.startsWith('SELECT country')) return { rows: [{ country: 'NZ' }] };
+      if (text.startsWith('SELECT time_zone')) return { rows: [{ zone: 'UTC' }] };
+    if (text.startsWith('SELECT country')) return { rows: [{ country: 'NZ' }] };
       if (/^SELECT (external_id|entry_id|r\.id|p\.posting_date|p\.entry_id)/.test(text)) return { rows: [] };
       return client.query(text);
     },

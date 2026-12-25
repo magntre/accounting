@@ -29,6 +29,7 @@ import { RatesController, ratesConfigured } from './rates.controller.ts';
 import { sendError, type Response } from './response.ts';
 import { SessionController, type SignedInRequest } from './session.controller.ts';
 import { SignInController } from './signin.controller.ts';
+import { TaxController } from './tax.controller.ts';
 
 @Controller('healthz')
 class HealthController {
@@ -111,6 +112,7 @@ export class WebModule {
         BankController,
         RatesController,
         ReportsController,
+        TaxController,
       ],
       providers: [
         { provide: Database, useValue: database },

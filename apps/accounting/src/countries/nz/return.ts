@@ -5,9 +5,19 @@ import { directionOf } from './tax.ts';
 
 export const lateReasons = ['no_information', 'price_dispute', 'thought_not_taxable', 'mistake'];
 
+const belowZero = 'Shown as it stands, to be confirmed by Inland Revenue: it may belong in box 13.';
+
 const signs = { sale: 1n, purchase: -1n, none: 0n };
 
-const thresholds = [{ from: '2020-03-23', small: 100_000n, cap: 1_000_000n, percent: 2n }];
+const thresholds = [
+  {
+    from: '2020-03-23',
+    small: 100_000n,
+    cap: 1_000_000n,
+    percent: 2n,
+    toBeConfirmed: 'by Inland Revenue: the percentage is of the output tax of the return that was wrong (TAA s 113A(3B))',
+  },
+];
 
 function no(code: string, message: string): Refused {
   return refused({ code, message });
@@ -54,7 +64,7 @@ export function returnFigures(dues: readonly Due[], before?: ReturnFigures): Ret
   const toPay = boxes['15'];
   const ofDues = dues.reduce((sum, due) => sum + raises(due), 0n);
   const warnings = [
-    ...(sales < 0n ? [{ code: 'negative-sales', message: 'Refunds are more than sales in box 5.' }] : []),
+    ...(sales < 0n ? [{ code: 'negative-sales', message: `Refunds are more than sales in box 5. ${belowZero}` }] : []),
     ...(purchases < 0n ? [{ code: 'negative-purchases', message: 'Refunds are more than purchases in box 11.' }] : []),
   ];
   return { currency: 'NZD', boxes, toPay, rounding: toPay - (base['15'] ?? 0n) - ofDues, warnings };
