@@ -126,7 +126,8 @@ the same files as the commands, each also as a dry run that writes nothing. It
 also codes a bank line by the rules of `bank code`; that posting stays `pending`
 until `outbox run` or `outbox deliver` sends it. To
 book opening balances, `serve` needs the [ledger settings](#settings) the commands use and the
-scopes `ledger.accounts` and `ledger.post`, and sends what is pending for the
+scopes `ledger.accounts` and `ledger.post` (and `ledger.read` for the reversal of
+a pay run), and sends what is pending for the
 tenant when an opening entry is booked. With neither `ACCOUNTING_CORE_ADDRESS`
 nor `ACCOUNTING_LEDGER_ADDRESS` set it warns at start, and bookings stay pending
 until `outbox run` or `outbox deliver`. With either set, it starts only with every ledger setting.
@@ -666,7 +667,13 @@ nothing, and says why in `magntre-refusal`. A run sent with `replaces` takes
 the place of another: what that one booked is reversed first, on its own date,
 and the new entry follows, so the books can show the reversal alone for a while.
 A run with no lines only reverses, and is `BOOKED` once the reversal is, or at
-once when there was nothing to reverse. A replaced
+once when there was nothing to reverse.
+A correction of a run whose day has been locked since is booked on the first open
+day instead, and the `BOOKED` answer gives the dates used. A run's day is the one
+it was booked on, or its `pay_date` while it is not booked. A correction with a
+locked `pay_date`, of a run whose day is open, answers `REFUSED` with `PERIOD_LOCKED` and nothing is
+reversed: the outbox reads the locked day from the ledger before it sends a
+reversal, and passes over one whose locked day it cannot read. The run it named still stands, and a new id can replace it. A replaced
 posting that was not sent yet is not sent, and its run answers `REFUSED` with the
 reason `REPLACED` once the replacement is booked. While
 one that was sent is not answered, the replacement answers `SAVED` with nothing
@@ -813,7 +820,7 @@ the ledger for it: see the
 |---|---|
 | `ledger.ledgers` | `setup` |
 | `ledger.accounts`, `ledger.post` | `opening-balances --book`, `outbox deliver`, `outbox run`, `serve` |
-| `ledger.read` | `outbox verify`, the reports of `serve` |
+| `ledger.read` | `outbox verify`, the reports of `serve`; `outbox deliver`, `outbox run` and `serve` to send the reversal of a pay run |
 
 Each call to the ledger is logged on standard error with the command, the tenant,
 the method and the status; `serve` logs it with its other lines, on standard output.

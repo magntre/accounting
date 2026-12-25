@@ -7,6 +7,7 @@ import type { State } from '../outbox/store.ts';
 import { reversalTarget, type Link } from './chain.ts';
 import { payRunMethods, payRunService } from './service.ts';
 import { answerOf, type Standing } from './take.ts';
+import { lockedThrough } from './locked.ts';
 
 const tenant = '6f1c9e2a-3b4d-4c5e-8f90-123456789abc';
 const claims = { tenant, sub: 'payroll' } as never;
@@ -146,4 +147,11 @@ test('the entry to reverse is the nearest replaced one that was booked, unless a
   assert.equal(reversalTarget([unsent, link(booking('pending', null, true)), booked]), 'unanswered');
   assert.equal(reversalTarget([link(booking('conflicted')), booked]), 'unanswered');
   assert.equal(reversalTarget([unsent]), undefined);
+});
+
+test('the locked day is read from a refusal for a locked period only', () => {
+  assert.equal(lockedThrough('PERIOD_LOCKED through 2026-07-31'), '2026-07-31');
+  assert.equal(lockedThrough('PERIOD_LOCKED'), undefined);
+  assert.equal(lockedThrough('UNKNOWN_ACCOUNT'), undefined);
+  assert.equal(lockedThrough(null), undefined);
 });

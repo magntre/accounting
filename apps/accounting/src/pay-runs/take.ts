@@ -5,6 +5,7 @@ import { insertReversal } from '../books/reversal.ts';
 import type { Database } from '../database/database.ts';
 import type { PayRole } from './accounts.ts';
 import { chainOf, locked, payRunKey, retireReplaced, reversalTarget, standingReplacement, superseded, type Link } from './chain.ts';
+import { abandoned } from './locked.ts';
 import { contentHash, debitRoles, type PayRun } from './run.ts';
 
 export type Answer = {
@@ -47,7 +48,8 @@ export function answerOf({ run, target, superseded, waits, beforeOpening }: Stan
 
 async function queue(client: PoolClient, tenant: string, run: PayRun): Promise<void> {
   const target = run.replaces === null ? undefined : reversalTarget(await chainOf(client, tenant, run.replaces));
-  if (target === 'unanswered' || target?.reversal?.state === 'refused') return;
+  if (target === 'unanswered') return;
+  if (target?.reversal?.state === 'refused' && target.reversal.refusal !== abandoned) return;
   const { rows } = await client.query<{ role: PayRole; account: string }>(
     `SELECT DISTINCT ON (role) role, account_id AS account FROM payroll_accounts
      WHERE tenant_id = $1 ORDER BY role, seq DESC`,

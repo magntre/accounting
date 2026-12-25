@@ -1,5 +1,6 @@
 import type { PoolClient } from 'pg';
 import type { State } from '../outbox/store.ts';
+import { refuseCorrection } from './locked.ts';
 
 export const payRunPrefix = 'acc:pay-run/';
 export const payRunKey = (id: string) => `${payRunPrefix}${id}`;
@@ -29,8 +30,10 @@ const replacedBy = `WITH RECURSIVE chain AS (
   UNION ALL SELECT r.id, r.replaces, c.depth + 1 FROM pay_runs r JOIN chain c ON r.id = c.replaces WHERE r.tenant_id = $1
 )`;
 
-const lockedRun = (run: string) => `EXISTS (SELECT FROM postings x WHERE x.tenant_id = $1
-  AND x.external_id = '${payRunPrefix}' || ${run}.id AND x.state = 'refused' AND x.refusal LIKE 'PERIOD_LOCKED%')`;
+const lockedRun = (run: string) => `(EXISTS (SELECT FROM postings x WHERE x.tenant_id = $1
+  AND x.external_id = '${payRunPrefix}' || ${run}.id AND x.state = 'refused' AND x.refusal LIKE 'PERIOD_LOCKED%')
+  AND NOT EXISTS (SELECT FROM postings y WHERE y.tenant_id = $1
+  AND y.external_id = '${payRunPrefix}' || ${run}.id AND y.state <> 'refused'))`;
 
 export async function chainOf(client: PoolClient, tenant: string, id: string): Promise<Link[]> {
   const { rows } = await client.query<Link>(
@@ -92,9 +95,15 @@ async function replacementHeld(client: PoolClient, tenant: string, id: string): 
   return Boolean(rowCount);
 }
 
-export async function claimPayRunPosting(client: PoolClient, tenant: string, posting: string): Promise<boolean> {
+export async function claimPayRunPosting(
+  client: PoolClient,
+  tenant: string,
+  posting: string,
+  through?: string,
+): Promise<boolean | 'judge'> {
   const { rows } = await client.query<{ key: string; sent: boolean; waits: boolean }>(
-    `SELECT p.external_id AS key, p.sent_at IS NOT NULL AS sent, a.id IS NOT NULL AND a.state <> 'booked' AS waits
+    `SELECT p.external_id AS key, p.sent_at IS NOT NULL AS sent, a.id IS NOT NULL AND NOT EXISTS (SELECT FROM postings b
+       WHERE b.tenant_id = a.tenant_id AND b.external_id = a.external_id AND b.state = 'booked') AS waits
      FROM postings p LEFT JOIN postings a ON a.tenant_id = p.tenant_id AND a.id = p.after_posting_id
      WHERE p.tenant_id = $1 AND p.id = $2 AND p.state = 'pending'`,
     [tenant, posting],
@@ -107,6 +116,8 @@ export async function claimPayRunPosting(client: PoolClient, tenant: string, pos
     ? await replacementHeld(client, tenant, run!)
     : found.waits || (await standingReplacement(client, tenant, run!));
   if (held) return false;
+  if (reversal && through === undefined) return 'judge';
+  if (through && (await refuseCorrection(client, tenant, posting, through))) return false;
   await client.query('UPDATE postings SET sent_at = now() WHERE tenant_id = $1 AND id = $2', [tenant, posting]);
   return true;
 }

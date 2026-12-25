@@ -3,7 +3,7 @@ import type { LedgerCalls } from '../ledger.ts';
 import { attempt, type Clock } from './attempt.ts';
 import { entryLine, entryOf, type Posting, type PostingStore, type Settled } from './store.ts';
 
-export type Posts = Pick<LedgerCalls, 'createLedger' | 'createAccount' | 'appendEntry' | 'getEntry'>;
+export type Posts = Pick<LedgerCalls, 'createLedger' | 'createAccount' | 'appendEntry' | 'getEntry' | 'getBalance'>;
 
 export type Delivery = {
   tenant: string;
@@ -16,7 +16,23 @@ export type Delivered = Posting & { why?: string };
 export async function deliverPending(delivery: Delivery) {
   const delivered: Delivered[] = [];
   for (const posting of await delivery.store.postings({ state: 'pending' })) {
-    if (!(await delivery.store.claim(posting))) continue;
+    const lockedThrough = async () => {
+      const calls = delivery.ledger(posting.id);
+      const [line] = await delivery.store.lines(posting.id);
+      const balance = await attempt(
+        () => calls.getBalance(delivery.tenant, posting.ledger, line!.ledgerAccount!, posting.date),
+        delivery.clock,
+      );
+      return balance.locked_through;
+    };
+    let claimed: boolean;
+    try {
+      claimed = await delivery.store.claim(posting, lockedThrough);
+    } catch (error) {
+      delivered.push({ ...posting, why: (error as Error).message });
+      continue;
+    }
+    if (!claimed) continue;
     const done = await deliver(delivery, posting);
     delivered.push(done);
     if (done.state === 'pending') break;

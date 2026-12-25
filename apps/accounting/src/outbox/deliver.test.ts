@@ -136,3 +136,17 @@ test('a posting that may not be sent yet is passed over, and the next one goes',
   const done = await deliverPending(delivery);
   assert.deepEqual([done.map(({ key }) => key), postings[0]!.state], [['b'], 'pending']);
 });
+
+test('a claim reads the locked day of the ledger, and one that fails passes its posting over', async () => {
+  const { delivery, sent, postings } = fake(['a', 'b']);
+  const read: string[] = [];
+  delivery.store.claim = async ({ key }, lockedThrough) => {
+    if (key !== 'a') return true;
+    read.push(await lockedThrough());
+    throw new Error('the database is away');
+  };
+  const [done, ...others] = await deliverPending(delivery);
+  assert.deepEqual([done!.why, others.map(({ key }) => key), read], ['the database is away', ['b'], ['2026-07-31']]);
+  assert.ok(sent[0]!.startsWith(`getBalance ["${delivery.tenant}","${postings[0]!.ledger}",`), sent[0]);
+  assert.equal(postings[0]!.state, 'pending');
+});
