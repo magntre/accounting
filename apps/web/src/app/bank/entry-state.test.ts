@@ -16,7 +16,7 @@ async function opened(answer: (path: string) => [number, unknown] | undefined = 
     const [status, body] = answer(path) ?? [200, path.endsWith('choices') ? choices : path.endsWith('plan') ? plan : { coding: { state: 'pending' } }];
     return new Response(JSON.stringify(body), { status });
   });
-  const entry = new EntryStore(api, { id: 'b', amount, decimals: 2 });
+  const entry = new EntryStore(api, { id: 'b', amount, decimals: 2, text: 'Direct credit' });
   await entry.load();
   return { entry, sent, ready: () => entry.state() as Ready };
 }

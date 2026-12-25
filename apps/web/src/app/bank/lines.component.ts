@@ -101,7 +101,7 @@ import type { Line } from './entry-state.ts';
                 @if (open() === line.id) {
                   <tr class="entry">
                     <td colspan="3">
-                      <app-entry [line]="entryLine(line, now.account.decimals)" (booked)="booked(line.id, index)" (closed)="close(line.id)" (keydown.escape)="close(line.id)" />
+                      <app-entry [line]="entryLine(line, now.account.decimals)" [booked]="booked" (closed)="close(line.id)" (keydown.escape)="close(line.id)" />
                     </td>
                   </tr>
                 }
@@ -234,7 +234,7 @@ export class BankLinesComponent {
 
   protected entryLine(line: BankLine, decimals: number): Line {
     let entry = this.#entries.get(line);
-    if (!entry) this.#entries.set(line, (entry = { id: line.id, amount: BigInt(line.amount.amount), decimals }));
+    if (!entry) this.#entries.set(line, (entry = { id: line.id, amount: BigInt(line.amount.amount), decimals, text: line.description }));
     return entry;
   }
 
@@ -243,17 +243,20 @@ export class BankLinesComponent {
     this.#focus(`tr[data-line="${CSS.escape(id)}"]`);
   }
 
-  protected booked(id: string, index: number): void {
-    this.open.set('');
+  protected readonly booked = (id: string): void => {
+    const before = this.store.state();
+    const index = before.kind === 'ready' ? before.lines.findIndex((line) => line.id === id) : -1;
+    const inHand = this.open() === id;
     this.store.booked(id);
     const now = this.store.state();
-    if (now.kind !== 'ready') return;
+    if (!inHand || now.kind !== 'ready') return;
+    this.open.set('');
     const after = now.lines.findIndex((line, at) => at >= index && this.codable(line));
     const next = now.lines[after];
     if (!next) return this.#focus('h1');
     this.held.set(after);
     this.open.set(next.id);
-  }
+  };
 
   #rows(body: HTMLElement): HTMLElement[] {
     return [...body.querySelectorAll<HTMLElement>(':scope > tr.line')];
