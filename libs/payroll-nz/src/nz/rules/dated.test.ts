@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { addDays, parseDate } from '../../run/dates.ts';
 import { ruleOn, type DatedTable } from './dated.ts';
 import { nzd } from '../../run/money.ts';
-import { minimumWagePerHour } from './minimum-wage.ts';
+import { minimumWageRates } from './minimum-wage.ts';
 
 function assertOrdered(name: string, rows: DatedTable<unknown>['rows']): void {
   assert.ok(rows.length > 0, name);
@@ -18,7 +18,7 @@ function assertOrdered(name: string, rows: DatedTable<unknown>['rows']): void {
 }
 
 test('the order check catches rows that overlap', () => {
-  const [row] = minimumWagePerHour.rows;
+  const [row] = minimumWageRates.rows;
   assert.ok(row);
   const later = { ...row, from: row.to, to: parseDate('2027-12-31') };
   assert.throws(() => assertOrdered('overlap', [row, later]));
@@ -40,17 +40,25 @@ test('every table in this folder has sourced rows in date order that do not over
 
 test('a row applies from its first day to its last', () => {
   for (const date of ['2026-04-01', '2027-03-31']) {
-    assert.deepEqual(ruleOn(minimumWagePerHour, parseDate(date)).value, {
-      adult: nzd(2395n),
-      startingOut: nzd(1916n),
-      training: nzd(1916n),
-    });
+    const { adult, startingOut, training } = ruleOn(minimumWageRates, parseDate(date)).value;
+    const lower = { hour: nzd(1916n), day: nzd(15_328n), week: nzd(76_640n), fortnight: nzd(153_280n) };
+    assert.deepEqual(adult, { hour: nzd(2395n), day: nzd(19_160n), week: nzd(95_800n), fortnight: nzd(191_600n) });
+    assert.deepEqual(startingOut, lower);
+    assert.deepEqual(training, lower);
+  }
+});
+
+test('each day, week and fortnight rate is 8, 40 and 80 hours at the hourly rate', () => {
+  for (const { value } of minimumWageRates.rows) {
+    for (const { hour, day, week, fortnight } of Object.values(value)) {
+      assert.deepEqual([day.minor, week.minor, fortnight.minor], [hour.minor * 8n, hour.minor * 40n, hour.minor * 80n]);
+    }
   }
 });
 
 test('a date with no row is refused with what to do', () => {
   for (const date of ['2026-03-31', '2027-04-01']) {
-    assert.throws(() => ruleOn(minimumWagePerHour, parseDate(date)), {
+    assert.throws(() => ruleOn(minimumWageRates, parseDate(date)), {
       code: 'minimum-wage-not-entered',
       message: /not handled by this app\. Check the rate/,
     });

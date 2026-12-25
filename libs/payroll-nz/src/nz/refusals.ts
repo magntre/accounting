@@ -56,9 +56,9 @@ export const refusals = {
     what: 'A deduction for board or lodging above its limit under the Minimum Wage Act',
     byHand: 'Lower it to the cash value agreed, or with none agreed to 15% (board) or 5% (lodging) of the period at the minimum wage.',
   },
-  'pay-not-fixed-by-the-hour-or-piece': {
-    what: 'Pay not fixed by the hour or by piece work',
-    byHand: 'Work the pay out by hand and check it against the daily, weekly or fortnightly minimum rate.',
+  'pay-period-not-whole-weeks-or-fortnights': {
+    what: 'Pay fixed by the week, or other than by hour or day, for a period that is not whole weeks or fortnights',
+    byHand: 'Check each week or fortnight by hand against the weekly or fortnightly minimum rate.',
   },
   'minimum-wage-exemption-permit': {
     what: 'Pay under a minimum wage exemption permit',

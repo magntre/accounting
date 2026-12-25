@@ -153,17 +153,29 @@ PAYE, student loan, KiwiSaver both ways, ESCT and other deductions.
 journal lines.
 
 - Time is summed for each name and rate, then rounded up to the cent.
-- The run says how pay is fixed (`payFixedBy`). Only pay fixed by the hour or
-  by piece work is worked out. The rest is `day`, `week` or `other` (any other
-  way, such as a salary by the fortnight or the month). The Minimum Wage Order
-  2026 has its own daily, weekly and fortnightly rates for these, and they are
-  refused until those are built.
-- Each line of work with minutes reaches the minimum wage for those minutes:
-  time, other pay with minutes and public holiday lines for work. Pay above the
-  minimum on one line does not cover another. Time takes the minimum of the day
-  it was worked, so a day with no rate entered is refused; a public holiday
-  worked takes that of the day when the line says it, and other lines that of
-  the last day of the pay period.
+- The run says how pay is fixed (`payFixedBy`): `hour-or-piece`, `day`, `week`
+  or `other` (any other way, such as a salary by the fortnight or the month).
+  That is not how often it is paid.
+- By the hour or piece, each line of work with minutes reaches the minimum wage
+  for those minutes: time, other pay with minutes and public holiday lines for
+  work. Pay above the minimum on one line does not cover another. Time takes the
+  minimum of the day it was worked, so a day with no rate entered is refused; a
+  public holiday worked takes that of the day when the line says it, and other
+  pay that of the day it gives (`workedOn`), else of the last day of the pay
+  period.
+- By the day, week or `other`, the lines of work in one day, week or fortnight
+  are taken together and reach the hourly minimum for their minutes. One unit
+  does not cover another. Weeks and fortnights are counted from the first day of
+  the pay period, which is our reading: the Order does not say when they start.
+  `other` is tested by the fortnight. A period that is not whole weeks or
+  fortnights is refused, as most months are. When the period holds more than one unit, every line of work is dated.
+- A unit with fewer than 8, 40 or 80 hours of work, paid less than the Order's
+  rate for the whole day, week or fortnight, is paid with a
+  `pay-below-the-minimum-for-the-unit` notice: how that floor treats part-time
+  staff is not stated. Its `unit` is `day`, `week` or `fortnight` and `from` is
+  the first day of that unit. Its `minutes` are those worked, its `minimum` is the whole
+  unit's rate and its `amount` is what the unit is paid, leave included and
+  `for-minutes-on-other-lines` pay left out.
 - Other pay says the minutes paid, or `not-wages` for
   an allowance or a reimbursement, which does not count, or
   `for-minutes-on-other-lines` for commission, productivity pay or a top-up,
