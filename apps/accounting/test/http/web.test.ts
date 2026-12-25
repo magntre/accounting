@@ -80,7 +80,7 @@ const client = {
     }
     if (text.startsWith('SELECT d.id, d.kind, d.number')) return { rows: [] };
     if (text.startsWith('SELECT l.id')) return { rows: [bankLine] };
-    if (text.startsWith('SELECT count(*)::int AS open')) return { rows: [{ open: 4 }] };
+    if (text.startsWith('SELECT count(*) FILTER')) return { rows: [{ open: 4, held: 1 }] };
     if (text.startsWith('SELECT 1 FROM books')) return { rows: [] };
     if (text.startsWith('SELECT count(*)::int AS count FROM postings')) return (counted.push(values), { rows: [{ count: 3 }] });
     if (text.startsWith('SELECT DISTINCT ON (rate_date)')) return (asked.push(values!.slice(1, 3)), { rows: [rate] });
@@ -354,8 +354,8 @@ test('bank accounts and their lines are read, and an unknown account is not foun
   const lines = `/api/bank/accounts/${bankAccount.id}/lines`;
   const { amount, currency, coding, ...line } = bankLine;
   const listed = { lines: [{ ...line, amount: { amount, currency }, coding: { state: coding } }], next: null };
-  assert.deepEqual(JSON.parse((await get('g', lines)).body), { ...listed, open: null });
-  assert.deepEqual(JSON.parse((await get('T', `${lines}?open=true`)).body), { ...listed, open: 4 });
+  assert.deepEqual(JSON.parse((await get('g', lines)).body), { ...listed, open: null, held: null });
+  assert.deepEqual(JSON.parse((await get('T', `${lines}?open=true`)).body), { ...listed, open: 4, held: 1 });
   assert.deepEqual(codeOf(await get('h', `${lines}?before=x`)), [400, 'bad_request']);
   assert.deepEqual(codeOf(await get('h', `/api/bank/accounts/${tenant}/lines`)), [404, 'not_found']);
   assert.deepEqual(codeOf(await get('U', `${lines}?open=yes`)), [400, 'bad_request']);

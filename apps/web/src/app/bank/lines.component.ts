@@ -39,7 +39,7 @@ import type { Line } from './entry-state.ts';
         </label>
         <span role="status">
           @if (now.kind === 'ready' && now.open !== null) {
-            {{ now.open }} {{ now.open === 1 ? 'line' : 'lines' }} to code
+            {{ counted(now.open, now.held) }}
           }
         </span>
       </div>
@@ -68,7 +68,7 @@ import type { Line } from './entry-state.ts';
         } @else if (!now.lines.length) {
           <p>No lines in {{ now.account.label }} yet. <a routerLink="/bank/imports">Take in a bank file</a> to start.</p>
         } @else {
-          <p class="muted">{{ store.onlyOpen() ? 'Choose a line to code it.' : 'Choose a line to code it, a coded one to take it back, a held one to say what it is, or a left-out one to put it back.' }}</p>
+          <p class="muted">{{ store.onlyOpen() ? (now.held ? 'Choose a line to code it, or a held one to say what it is.' : 'Choose a line to code it.') : 'Choose a line to code it, a coded one to take it back, a held one to say what it is, or a left-out one to put it back.' }}</p>
           <table class="rows">
             <caption class="muted">{{ now.account.label }}, newest first</caption>
             <thead>
@@ -198,6 +198,11 @@ export class BankLinesComponent {
 
   protected day(date: string): string {
     return formatDay(date, this.#year);
+  }
+
+  protected counted(open: number, held: number | null): string {
+    const toCode = `${open} ${open === 1 ? 'line' : 'lines'} to code`;
+    return held ? `${toCode}, ${held} held ${held === 1 ? 'line waits' : 'lines wait'} for a decision` : toCode;
   }
 
   protected choose(id: string): void {

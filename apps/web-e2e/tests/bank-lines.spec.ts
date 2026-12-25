@@ -12,8 +12,9 @@ test('a line is coded by keyboard, then all lines are walked and older ones aske
   await standIn(page);
   await page.goto('/bank/lines');
   const rows = page.locator('tbody tr.line');
-  await expect(rows).toHaveCount(2);
-  await expect(page.getByText('2 lines to code')).toBeVisible();
+  await expect(rows).toHaveCount(3);
+  await expect(page.getByText('2 lines to code, 1 held line waits for a decision')).toBeVisible();
+  await expect(rows.nth(1)).toContainText('Held as a possible duplicate, not counted');
   await rows.first().focus();
   await page.keyboard.press('Enter');
   const pays = page.getByLabel('Account or document');
@@ -26,11 +27,11 @@ test('a line is coded by keyboard, then all lines are walked and older ones aske
   const booked = page.waitForRequest('**/api/bank/lines/b/coding');
   await page.keyboard.press('Enter');
   expect((await booked).postDataJSON()).toEqual({ plan: 'seen', parts: [{ account: '4000', amount: '2415.00', tax: 'standard_sale' }] });
-  await expect(page.getByText('1 line to code')).toBeVisible();
-  await expect(rows).toHaveCount(1);
+  await expect(page.getByText('1 line to code, 1 held line waits for a decision')).toBeVisible();
+  await expect(rows).toHaveCount(2);
   await expect(pays).toBeFocused();
   await page.keyboard.press('Escape');
-  await expect(rows.first()).toBeFocused();
+  await expect(rows.nth(1)).toBeFocused();
   await page.getByRole('checkbox', { name: 'Only lines still to code' }).press('Space');
   await expect(page).toHaveURL(/\/bank\/lines\?show=all$/);
   await expect(rows).toHaveCount(5);

@@ -35,7 +35,7 @@ export async function bankLines(api: Api, account: BankAccount, before: string |
   const asked = new URLSearchParams({ ...(onlyOpen && { open: 'true' }), ...(before !== null && { before }) });
   const query = asked.size ? `?${asked}` : '';
   const body = (await api.get(`/${routes.bankLines.replace(':id', encodeURIComponent(account.id))}${query}`)) as Partial<BankLines> | undefined;
-  if (!Array.isArray(body?.lines) || !body.lines.every((line) => isLine(line, account.currency)) || (body.next !== null && (typeof body.next !== 'string' || body.next === '')) || !isOpen(body.open)) throw badAnswer();
+  if (!Array.isArray(body?.lines) || !body.lines.every((line) => isLine(line, account.currency)) || (body.next !== null && (typeof body.next !== 'string' || body.next === '')) || !isOpen(body.open) || !isOpen(body.held)) throw badAnswer();
   return body as BankLines;
 }
 

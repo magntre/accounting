@@ -50,7 +50,7 @@ export class BankController {
       {
         id: aString('The id of the bank account'),
         before: aString('The `next` of the page before this one'),
-        open: aChoice('Only the lines still to be coded'),
+        open: aChoice('Only the lines still to be coded, and the held ones'),
       },
       ['id'],
     ),
@@ -65,7 +65,7 @@ export class BankController {
     if (before !== undefined && !place) throw new ApiError('bad_request');
     const page = await linePage(this.#database, request.session!.tenant, account, place, flag(open));
     if (!page) throw new ApiError('not_found');
-    return { lines: page.lines.map(shown), next: page.next, open: page.open };
+    return { lines: page.lines.map(shown), next: page.next, open: page.open, held: page.held };
   }
 
   @Get(routes.heldLine)
