@@ -2,13 +2,12 @@ import { randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import { readCsv, type CsvRow } from '../csv.ts';
 import { isTenant, type Database } from '../database/database.ts';
+import { dayAfter, earliest, isDate, today } from '../dates.ts';
 import { parseAmount } from '../money.ts';
 import { refused, type Refusal, type Refused } from '../refusal.ts';
 
 export const openingFile = { header: ['code', 'debit', 'credit'], maxBytes: 256 * 1024, maxRows: 500 };
 export const openingKey = (number: number) => `acc:opening/${number}`;
-
-const earliest = '1900-01-01';
 
 export type Side = 'debit' | 'credit';
 export type OpeningLine = { account: string; side: Side; amount: bigint };
@@ -28,11 +27,7 @@ type Books = { country: string; currency: string; timeZone: string; ledger: stri
 type Account = { id: string; code: string; role: string | null };
 
 export function judgeDate(date: string, timeZone: string, now: Date): Refusal | undefined {
-  const parts = { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' } as const;
-  const today = new Intl.DateTimeFormat('en-CA', parts).format(now);
-  const time = Date.parse(`${date}T00:00:00Z`);
-  const real = /^\d{4}-\d{2}-\d{2}$/.test(date) && !Number.isNaN(time) && new Date(time).toISOString().startsWith(date);
-  if (real && date >= earliest && date <= today) return undefined;
+  if (isDate(date) && date <= today(timeZone, now)) return undefined;
   return { code: 'bad_date', message: `the date must be a date from ${earliest} to today, written YYYY-MM-DD` };
 }
 
@@ -111,6 +106,8 @@ export async function saveOpening(database: Database, tenant: string, opening: O
     await lockPostings(client, tenant);
     const standing = await standingOpening(client, tenant);
     if (standing) return sameOpening(standing, opening);
+    const unfitting = await bankDateProblem(client, tenant, opening.date);
+    if (unfitting) return refused(unfitting);
     const earlier = await client.query<{ count: number }>(
       `SELECT count(*)::int AS count FROM postings WHERE tenant_id = $1 AND kind = 'opening' AND state <> 'refused'`,
       [tenant],
@@ -131,6 +128,17 @@ export async function saveOpening(database: Database, tenant: string, opening: O
     }
     return id;
   });
+}
+
+async function bankDateProblem(client: PoolClient, tenant: string, date: string): Promise<Refusal | undefined> {
+  const { rows } = await client.query<{ first: string | null }>(
+    'SELECT min(first_date)::text AS first FROM bank_accounts WHERE tenant_id = $1',
+    [tenant],
+  );
+  const { first } = rows[0];
+  if (!first || dayAfter(date) === first) return undefined;
+  const message = `bank lines start on ${first}, so the opening balances are those at the end of the day before`;
+  return { code: 'bank_first_date', message };
 }
 
 type Standing = { id: string; content: string; reversing: boolean };

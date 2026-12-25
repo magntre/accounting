@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import pg from 'pg';
-import { databaseSettings, ledgerSettings, serverSettings, SettingsError } from './settings.ts';
+import { databaseSettings, ledgerSettings, serverSettings, SettingsError, bankFileBytes } from './settings.ts';
 
 const url = 'postgres://accounting_server@database:5432/accounting';
 const withPassword = Object.assign(new URL(url), { password: 'secret' }).href;
@@ -93,5 +93,13 @@ test('the core and the ledger need their addresses, authorities and secret', () 
     }
   } finally {
     rmSync(folder, { recursive: true });
+  }
+});
+
+test('the largest statement file is 1 MiB unless set to a number of bytes', () => {
+  assert.equal(bankFileBytes({}), 1048576);
+  assert.equal(bankFileBytes({ ACCOUNTING_BANK_FILE_BYTES: '4096' }), 4096);
+  for (const text of ['0', '0100', '10000000', '1MB']) {
+    assert.throws(() => bankFileBytes({ ACCOUNTING_BANK_FILE_BYTES: text }), /number of bytes/);
   }
 });

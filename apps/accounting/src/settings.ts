@@ -81,3 +81,9 @@ function readSetting(env: Env, name: string): string {
   if (!text) throw new SettingsError(`${name} is empty`);
   return text;
 }
+
+export function bankFileBytes(env: Env): number {
+  const text = env.ACCOUNTING_BANK_FILE_BYTES || String(1024 * 1024);
+  if (!/^[1-9]\d{0,6}$/.test(text)) throw new SettingsError('ACCOUNTING_BANK_FILE_BYTES must be a number of bytes');
+  return Number(text);
+}
