@@ -3,20 +3,7 @@ import type { Migration } from './migrations.ts';
 
 export { readFacts, type Facts } from '../../../../libs/database/src/check.ts';
 
-const { tenantPolicy } = shared;
-
-const unsetSeesNothing =
-  "(tenant_id = ( SELECT (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid AS \"nullif\"))";
-
-const wanted = "NULLIF(current_setting('app.lookup'::text, true), ''::text)";
-const wantedHash = `( SELECT decode(${wanted}, 'hex'::text) AS decode)`;
-
-function looked(rows: string): string[] {
-  return [
-    `lookup PERMISSIVE SELECT {public} (${rows})`,
-    `tenant PERMISSIVE ALL {public} ${unsetSeesNothing} ${unsetSeesNothing}`,
-  ];
-}
+const { tenantPolicy, lookedUp } = shared;
 
 export const expectedTables: shared.Expected = {
   accounts: { policies: [tenantPolicy], triggers: ['keep'] },
@@ -38,13 +25,13 @@ export const expectedTables: shared.Expected = {
   events: { policies: [tenantPolicy], triggers: ['empty', 'keep'] },
   gateways: { policies: [tenantPolicy], triggers: ['empty', 'keep'] },
   invoice_payments: { policies: [tenantPolicy], triggers: ['empty', 'keep'] },
-  identities: { policies: looked(`(unlinked_at IS NULL) AND (((issuer || ' '::text) || subject) = ( SELECT ${wanted} AS "nullif"))`), triggers: [] },
-  link_codes: { policies: looked(`(used_at IS NULL) AND (code_sha256 = ${wantedHash})`), triggers: [] },
+  identities: { policies: lookedUp.identities, triggers: [] },
+  link_codes: { policies: lookedUp.linkCodes, triggers: [] },
   posting_lines: { policies: [tenantPolicy], triggers: ['empty', 'keep', 'together'] },
   postings: { policies: [tenantPolicy], triggers: ['empty', 'keep', 'release', 'settle'] },
   rates: { policies: [tenantPolicy], triggers: ['empty', 'keep'] },
   sent_invoices: { policies: [tenantPolicy], triggers: [] },
-  sessions: { policies: looked(`token_sha256 = ${wantedHash}`), triggers: [], deletes: true },
+  sessions: { policies: lookedUp.sessions, triggers: [], deletes: true },
   tax_dues: { policies: [tenantPolicy], triggers: ['empty', 'keep', 'together'] },
   tax_registrations: { policies: [tenantPolicy], triggers: ['empty', 'keep'] },
   tax_rows: { policies: [tenantPolicy], triggers: ['empty', 'keep'] },

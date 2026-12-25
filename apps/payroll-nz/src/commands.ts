@@ -3,6 +3,7 @@ import pg from 'pg';
 import { readFacts } from '../../../libs/database/src/check.ts';
 import { Database } from '../../../libs/database/src/database.ts';
 import { connectionTimeout, SettingsError, type Env } from '../../../libs/database/src/settings.ts';
+import { exit, type Command, type Output, type Values } from './command.ts';
 import { judge } from './database/check.ts';
 import { importDeclarations, listDeclarations } from './declarations/store.ts';
 import { importEmployees, listEmployees } from './employees/store.ts';
@@ -14,17 +15,13 @@ import { importOpeningPay, listOpeningPay } from './opening-pay/store.ts';
 import { importTerms, listTerms } from './terms/store.ts';
 import { UnreadableInput } from './input.ts';
 import { loadMigrations, migrate } from './database/migrations.ts';
+import { userCommands } from './users/commands.ts';
 import { insecure, migratorSettings, serverSettings } from './settings.ts';
 import { setup } from './setup.ts';
 
-export const exit = { done: 0, failed: 1, refusedInput: 2, refusedByCheck: 3 } as const;
-
-export type Output = { say: (line: string) => void; warn: (line: string) => void; read: () => Promise<string> };
-
-type Values = Record<string, string>;
-type Command = { options: string[]; act: (database: Database, values: Values, output: Output) => Promise<number> };
 
 const commands: Record<string, Command> = {
+  ...userCommands,
   check: {
     options: [],
     act: async (_database, _values, { say }) => {
@@ -207,7 +204,12 @@ const usage = `usage: payroll-nz migrate | check
        payroll-nz opening-days list --tenant T
        payroll-nz opening-leave import --tenant T --by NAME < opening-leave.csv
        payroll-nz opening-leave list --tenant T
-       payroll-nz history show --tenant T --employee CODE`;
+       payroll-nz history show --tenant T --employee CODE
+       payroll-nz users add --tenant T --by NAME --provider P --name NAME --role owner|clerk
+       payroll-nz users code --tenant T --by NAME --user ID
+       payroll-nz users unlink --tenant T --by NAME --user ID
+       payroll-nz users disable --tenant T --by NAME --user ID
+       payroll-nz users list --tenant T`;
 
 function parse([first = '', ...rest]: string[]): { name: string; values: Values } | undefined {
   const two = `${first} ${rest[0]}`;
@@ -241,7 +243,7 @@ async function runChecked(command: Command, values: Values, env: Env, output: Ou
   try {
     const problems = judge(await database.read(readFacts), loadMigrations());
     for (const problem of problems) output.warn(`check: ${problem}`);
-    return problems.length ? exit.refusedByCheck : await command.act(database, values, output);
+    return problems.length ? exit.refusedByCheck : await command.act(database, values, output, env);
   } finally {
     await database.close();
   }
