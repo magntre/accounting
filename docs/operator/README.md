@@ -540,18 +540,18 @@ A refused request says why in the `magntre-refusal` trailer:
 
 | Status | Reason |
 |---|---|
-| `INVALID_ARGUMENT` | `BAD_REQUEST`, `TOO_MANY_LINES`, `BAD_LINE`, `SAME_ID_TWICE`, `BAD_PENDING`, `BAD_BALANCE` |
+| `INVALID_ARGUMENT` | `BAD_REQUEST`, `TOO_MANY_LINES`, `BAD_LINE`, `SAME_ID_TWICE`, `TOO_MANY_PENDING`, `BAD_PENDING_LINE`, `BAD_BALANCE` |
 | `NOT_FOUND` | `UNKNOWN_ACCOUNT` |
-| `FAILED_PRECONDITION` | `NOT_BOUND`, `CURRENCY_MISMATCH`, `PENDING_CURRENCY_MISMATCH`, `STALE_PULL`, `CLOCK_AHEAD` |
+| `FAILED_PRECONDITION` | `NOT_BOUND`, `CURRENCY_MISMATCH`, `STALE_PULL`, `CLOCK_AHEAD` |
 
 A refusal of one line also has `magntre-line`, counted from 0, and
 `magntre-field`. A feed with more than 1,000 lines sends them as shorter ranges
 of dates. A day of more than 1,000 lines cannot be sent: each part of it would
 mark the others gone. The same request is refused again until the feed or the books
 change: a `STALE_PULL` needs a newer pull, and a `CLOCK_AHEAD` a corrected
-clock. `BAD_PENDING` and `PENDING_CURRENCY_MISMATCH` count `magntre-line` in
-`pending.lines`; a refused balance has `magntre-field` and no `magntre-line`. A
-request holds at most 500 pending lines. One without `pending` leaves the last
+clock. `BAD_PENDING_LINE` counts `magntre-line` in `pending.lines`, and
+`CURRENCY_MISMATCH` in `lines` or `pending.lines`; a refused balance has `magntre-field` and no `magntre-line`. A
+request holds at most 500 pending lines, whose amounts may be zero. One without `pending` leaves the last
 set, and an empty one clears it. A balance older than the one kept is ignored,
 and the call still succeeds. Each call is logged with the tenant, the feed's name
 and the counts or the reason.

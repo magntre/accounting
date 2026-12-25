@@ -278,18 +278,18 @@ test('pending lines are replaced and the newest balance is kept, until the feed 
   const notes = async () => (await command('bank lines --account 100', '', noted))[1];
 
   await send({ pending: { lines: [card('First'), card('Second')] }, balance: balance('100', '2026-05-01T00:00:00Z') });
-  await send({ pending: { lines: [card('Third')] }, balance: balance('200', '2026-04-30T00:00:00Z') });
+  await send({ pending: { lines: [card('Third'), { ...card('Nothing'), amount: { amount: '0', currency: 'NZD' } }] }, balance: balance('200', '2026-04-30T00:00:00Z') });
   await send({});
-  assert.match(await notes(), /pending 2026-05-01 -0\.05 Third\nbalance at the bank 1\.00,/);
+  assert.match(await notes(), /pending 2026-05-01 -0\.05 Third\n.*pending 2026-05-01 0\.00 Nothing\nbalance at the bank 1\.00,/);
   await send({ balance: balance('300', '2026-05-01T00:00:00Z') });
   for (const [more, reason] of [
-    [{ pending: { lines: [card('Other', 'AUD')] } }, 'PENDING_CURRENCY_MISMATCH'],
+    [{ pending: { lines: [card('Other', 'AUD')] } }, 'CURRENCY_MISMATCH'],
     [{ balance: balance('1', '2026-05-01T00:00:00Z', 'AUD') }, 'CURRENCY_MISMATCH'],
   ] as const) {
     const refused = (await send(more)) as { refusal: { reason: string } };
     assert.equal(refused.refusal.reason, reason);
   }
-  assert.match(await notes(), /Third\nbalance at the bank 3\.00,/);
+  assert.match(await notes(), /Nothing\nbalance at the bank 3\.00,/);
   await send({ pending: { lines: [] } });
   assert.doesNotMatch(await notes(), /pending/);
 
