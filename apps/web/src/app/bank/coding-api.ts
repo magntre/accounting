@@ -1,0 +1,47 @@
+import { routes, type CodingChoices, type CodingPlan, type CodingSaved } from '../../../../../libs/api/src/routes.ts';
+import { ApiError, type Api } from '../api.ts';
+
+export type { CodingChoices, CodingPlan };
+
+const badAnswer = () => new ApiError(502, 'bad_answer', '');
+
+const texts = (value: object | undefined, keys: readonly string[]) =>
+  keys.every((key) => typeof (value as Record<string, unknown> | undefined)?.[key] === 'string');
+
+const isMoney = (value: { amount?: unknown; currency?: unknown } | undefined) =>
+  typeof value?.amount === 'string' && /^-?\d{1,30}$/.test(value.amount) && typeof value.currency === 'string';
+
+const all = <T>(list: readonly T[] | undefined, is: (each: T) => boolean) => Array.isArray(list) && list.every(is);
+
+const path = (route: string, line: string) => `/${route.replace(':line', encodeURIComponent(line))}`;
+
+export async function codingChoices(api: Api, line: string): Promise<CodingChoices> {
+  const body = (await api.get(path(routes.codingChoices, line))) as CodingChoices | undefined;
+  const whole =
+    typeof body?.registered === 'boolean' &&
+    all(body.taxCodes, (code) => texts(code, ['code', 'label']) && typeof code.supplyInfo === 'boolean' && all(code.reasons, (reason) => texts(reason, ['code', 'label']))) &&
+    all(body.accounts, (account) => texts(account, ['code', 'name'])) &&
+    all(body.documents, (document) => texts(document, ['id', 'kind', 'number', 'party']) && isMoney(document.outstanding));
+  if (!whole) throw badAnswer();
+  return body;
+}
+
+export async function codingPlan(api: Api, line: string, parts: readonly object[]): Promise<CodingPlan> {
+  const body = (await api.post(path(routes.codingPlan, line), { parts })) as CodingPlan | undefined;
+  const whole =
+    texts(body, ['plan', 'date']) &&
+    isMoney(body!.amount) &&
+    all(body!.entry, (each) => texts(each, ['code', 'name']) && (each.side === 'debit' || each.side === 'credit') && isMoney(each.amount)) &&
+    all(body!.tax, (each) => texts(each, ['code']) && isMoney(each.net) && isMoney(each.tax) && isMoney(each.gross)) &&
+    all(body!.paid, (each) => texts(each, ['kind', 'number']) && isMoney(each.amount) && isMoney(each.tax)) &&
+    all(body!.warnings, (each) => typeof each === 'string') &&
+    all(body!.hints, (each) => typeof each === 'string');
+  if (!whole) throw badAnswer();
+  return body!;
+}
+
+export async function saveCoding(api: Api, line: string, parts: readonly object[], plan: string): Promise<void> {
+  const body = (await api.post(path(routes.coding, line), { parts, plan })) as Partial<CodingSaved> | undefined;
+  const state = body?.coding?.state;
+  if (state !== 'pending' && state !== 'booked') throw badAnswer();
+}

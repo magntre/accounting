@@ -14,7 +14,8 @@ argument.
 | `migrate` | Brings the schema up to date, then stops. |
 | `check` | Checks the database the server would use, and changes nothing. |
 | `serve` | Runs `check`, then serves the browser interface until `SIGTERM` or `SIGINT`. |
-| `setup --tenant T --country NZ --currency NZD --time-zone Pacific/Auckland` | Creates the tenant's ledger and books, with the account `OPENING` for opening balances. |
+| `setup --tenant T --country NZ --currency NZD --time-zone Pacific/Auckland` | Creates the tenant's ledger and books, with the account `OPENING` for opening balances. `--name` gives the books the business's name. |
+| `books name --tenant T` | Shows the business name, and with `--name` changes it. |
 | `accounts import --tenant T` | Reads a chart of accounts from standard input. |
 | `opening-balances --tenant T --date D` | Reads opening balances from standard input, and with `--book` sends them to the ledger. |
 | `books ledger-check --tenant T` | Reads the books' trial balance from the ledger, to show that these settings can. Changes nothing. |
@@ -47,14 +48,18 @@ argument.
 
 Every command but `migrate` runs the checks of `check` first. `setup`, `accounts
 import`, `opening-balances`, `reverse`, `outbox deliver` and the `users` commands
-that change something accept `--by NAME`, as do the `bank` commands that change something, `tax set`, `accounts role` and `gateways set`.
-Only the `users` commands, `tax set`, `accounts role`, `gateways set`, `bank code` and `bank undo`
+that change something accept `--by NAME`, as do `books name`, the `bank` commands that change something, `tax set`, `accounts role` and `gateways set`.
+Only the `users` commands, `setup` with `--name`, `books name`, `tax set`, `accounts role`, `gateways set`, `bank code` and `bank undo`
 record it so far. New Zealand and NZD are the only country and
 home currency so far. Running `setup` again with the same values does nothing;
 with others it is refused. The time zone is an IANA name, such as
 `Pacific/Auckland`. A `setup` that failed, for example because the core or the
 ledger could not be reached, can be run again: the ledger gives the same ledger
 for the same tenant.
+
+The business name is 1 to 100 characters, stays in accounting's own database and
+is sent to the signed-in browser as `businessName` with the session, `null` until
+one is given. A change records who made it and when, not the name before.
 
 Exit codes: `0` done, `1` failed or something is not booked, `2` input or settings refused, `3` the check
 refused the database.
@@ -142,7 +147,8 @@ refused at start.
 | `GET /api/bank/lines/{line}/choices` | What a coding of the line may name: `accounts`, `taxCodes` with their reasons and whether a part with the code says `supplyInfo` (no codes while not `registered` on the line's date) and `documents`, the open invoices for money in or bills for money out in the line's currency, one owing exactly the line's amount first, then the oldest, 200 at most. Invoices another system sent are left out: a bank line does not pay them. |
 | `POST /api/bank/lines/{line}/coding/plan` | JSON `parts`, as [`bank code`](#coding-a-bank-line) takes them. Writes nothing and answers `plan`, what saving would book. An `amount` in `parts` is a decimal string such as `"-10.00"`; the answered amounts are in minor units. |
 | `POST /api/bank/lines/{line}/coding` | JSON `parts` and the `plan` of the dry run. Books only that: 409 with the detail `plan_changed` if it has changed (plan again), or `coded` if the line is coded, also by this same request sent before: `GET` shows that coding. |
-| `GET /api/bank/lines/{line}/coding` | Nothing: the coding of the line, with its state and the ledger's refusal. |
+| `GET /api/bank/lines/{line}/coding` | Nothing: the coding of the line, with its state and the ledger's refusal, and in `undo` the state and refusal of its latest reversal, if any. |
+| `POST /api/bank/lines/{line}/coding/undo` | JSON `key` of the coding. Books its reversal and answers `undo` with its state; sent again it books nothing more unless the ledger refused the reversal, which is then tried again, and for a coding whose reversal is booked it answers `booked` even if the line has been coded anew. A coding the ledger conflicted is refused with 400 (`not_booked`). 409 while the coding is `pending` (`coding_pending`) or if the line has no coding with this key that counts (`not_coded`). The line is coded again once the reversal is `booked`. |
 | `POST /api/accounts/import` | The chart as `text/csv`; `dryRun=true` to write nothing. |
 | `POST /api/opening` | The balances as `text/csv`; `date`; `dryRun=true`, or else `difference`: the `difference.amount` the dry run returned, signed and in minor units, which may be left out when it is `0`. |
 

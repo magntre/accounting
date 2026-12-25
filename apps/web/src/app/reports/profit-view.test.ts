@@ -97,6 +97,25 @@ test('what is missing from the figures is said', () => {
   assert.equal(profitView({ ...report, sections: [] }, false).empty, true);
 });
 
+test('asked without a period, the report is the one the server chose, days and all', async () => {
+  const paths: string[] = [];
+  const read = (body: unknown) =>
+    profitAndLoss(
+      new Api(async (path) => {
+        paths.push(path);
+        return Response.json(body);
+      }),
+      { from: '', to: '', compare: false },
+    );
+  assert.equal((await read(report)).from, report.from);
+  assert.deepEqual(paths, ['/api/reports/profit-and-loss?compare=false']);
+  await assert.rejects(read({ ...report, from: undefined }), ApiError);
+  await assert.rejects(read({ ...report, to: 'today' }), ApiError);
+  const unknown = new ApiError(400, 'invalid', '', [{ code: 'no_balance_date' }]);
+  assert.match(reportProblem(unknown, false), /current financial year is not known/);
+  assert.match(reportProblem(unknown), /this period cannot be shown/);
+});
+
 test('the report is asked with its period and comparison, and one not as agreed is a bad answer', async () => {
   const asked = { from: report.from, to: report.to, compare: true };
   const paths: string[] = [];

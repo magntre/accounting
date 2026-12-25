@@ -8,6 +8,7 @@ export type Action =
   | 'opening_submitted'
   | 'tax_set'
   | 'balance_date_set'
+  | 'books_named'
   | 'role_set'
   | 'feed_bound'
   | 'feed_unbound'
