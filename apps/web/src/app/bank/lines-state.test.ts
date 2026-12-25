@@ -151,6 +151,14 @@ test('a booked line stays as on its way, also when older lines arrive after it',
   assert.equal(ready(lines).lines[0]?.coding?.state, 'pending');
 });
 
+test('a line whose coding was taken back is open again in its place', async () => {
+  const { lines } = store(served);
+  await lines.load();
+  lines.booked('one');
+  lines.reopened('one');
+  assert.deepEqual([ids(lines), ready(lines).lines[0]?.coding], [['one'], null]);
+});
+
 test('among lines still to code a booked one leaves and is counted off, and an emptied page is asked again', async () => {
   const { lines, paths } = store(served);
   await lines.load();

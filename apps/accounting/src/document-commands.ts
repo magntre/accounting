@@ -1,6 +1,7 @@
 import { exit, refuse, type Command, type Output } from './command.ts';
 import { openItemsFile } from './documents/items.ts';
 import { listItems, planItems, removeItem, saveItems, type Planned } from './documents/open-items.ts';
+import { recordSupplyInfo } from './documents/supply-info.ts';
 import { formatAmount } from './money.ts';
 
 function describe({ added, known, totals, opening, currency }: Planned, { say }: Output): void {
@@ -59,8 +60,25 @@ const remove: Command = {
   },
 };
 
+const supplyInfo: Command = {
+  required: ['tenant', 'document', 'held-on'],
+  writes: true,
+  act: async ({ database }, { tenant, document, 'held-on': heldOn, by }, output) => {
+    const asked = { document: document!, heldOn: heldOn!, by: { operator: by ?? 'operator' }, now: new Date() };
+    const done = await recordSupplyInfo(database, tenant!, asked);
+    if (!done) {
+      output.say('there is no bill with this id, or it is removed');
+      return exit.refusedInput;
+    }
+    if ('refused' in done) return refuse(done, output);
+    output.say(`the supply information is recorded as held on ${done.heldOn}`);
+    return exit.done;
+  },
+};
+
 export const documentCommands: Record<string, Command> = {
   'open-items import': importItems,
   'open-items list': list,
   'open-items remove': remove,
+  'open-items supply-info': supplyInfo,
 };

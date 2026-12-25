@@ -4,6 +4,7 @@ import { ActivatedRoute } from '@angular/router';
 import { formatAmount, formatDay } from '../format.ts';
 import { NoticeComponent } from '../notice.component.ts';
 import { API } from '../services.ts';
+import { CodedComponent } from './coded.component.ts';
 import { EntryComponent } from './entry.component.ts';
 import { LinesStore } from './lines-state.ts';
 import type { BankLine } from './bank-api.ts';
@@ -12,7 +13,7 @@ import type { Line } from './entry-state.ts';
 
 @Component({
   selector: 'app-bank-lines',
-  imports: [EntryComponent, NoticeComponent],
+  imports: [CodedComponent, EntryComponent, NoticeComponent],
   template: `
     @let now = store.state();
     <div class="head">
@@ -65,7 +66,7 @@ import type { Line } from './entry-state.ts';
         } @else if (!now.lines.length) {
           <p>No lines in {{ now.account.label }} yet. An administrator imports a statement with the <code>accounting bank import</code> command.</p>
         } @else {
-          <p class="muted">Choose a line to code it.</p>
+          <p class="muted">{{ store.onlyOpen() ? 'Choose a line to code it.' : 'Choose a line to code it, or a coded one to look at it or take it back.' }}</p>
           <table class="rows">
             <caption class="muted">{{ now.account.label }}, newest first</caption>
             <thead>
@@ -77,7 +78,7 @@ import type { Line } from './entry-state.ts';
             </thead>
             <tbody (keydown)="move($event)" (focusin)="hold($event)">
               @for (line of now.lines; track line.id; let index = $index) {
-                <tr class="line" [attr.data-line]="line.id" [tabindex]="index === held() ? 0 : -1" [class.codable]="codable(line)" (click)="toggle(line)">
+                <tr class="line" [attr.data-line]="line.id" [tabindex]="index === held() ? 0 : -1" [class.openable]="openable(line)" (click)="toggle(line)">
                   <td class="day">{{ day(line.date) }}</td>
                   <td class="details">
                     {{ line.description }}
@@ -104,7 +105,11 @@ import type { Line } from './entry-state.ts';
                 @if (open() === line.id) {
                   <tr class="entry">
                     <td colspan="3">
-                      <app-entry [line]="entryLine(line, now.account.decimals)" [booked]="booked" [gone]="gone" (closed)="close(line.id)" (keydown.escape)="close(line.id)" />
+                      @if (line.coding) {
+                        <app-coded [line]="entryLine(line, now.account.decimals)" [reopened]="reopened" (closed)="close(line.id)" (keydown.escape)="close(line.id)" />
+                      } @else {
+                        <app-entry [line]="entryLine(line, now.account.decimals)" [booked]="booked" [gone]="gone" (closed)="close(line.id)" (keydown.escape)="close(line.id)" />
+                      }
                     </td>
                   </tr>
                 }
@@ -159,7 +164,7 @@ import type { Line } from './entry-state.ts';
     .refused {
       color: var(--late);
     }
-    tr.codable {
+    tr.openable {
       cursor: pointer;
     }
     .details span {
@@ -236,7 +241,11 @@ export class BankLinesComponent {
 
   protected toggle(line: BankLine): void {
     this.notice.set('');
-    if (this.codable(line)) this.open.update((open) => (open === line.id ? '' : line.id));
+    if (this.openable(line)) this.open.update((open) => (open === line.id ? '' : line.id));
+  }
+
+  protected openable(line: BankLine): boolean {
+    return line.coding !== null || this.codable(line);
   }
 
   protected entryLine(line: BankLine, decimals: number): Line {
@@ -283,6 +292,8 @@ export class BankLinesComponent {
     this.held.set(after);
     this.open.set(next.id);
   }
+
+  protected readonly reopened = (id: string): void => this.store.reopened(id);
 
   #rows(body: HTMLElement): HTMLElement[] {
     return [...body.querySelectorAll<HTMLElement>(':scope > tr.line')];
