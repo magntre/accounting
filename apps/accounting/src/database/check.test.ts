@@ -34,7 +34,8 @@ test('the migrations create what the check expects, each table behind forced row
   const tables = Object.keys(expectedTables).sort();
   assert.deepEqual(named(/^CREATE TABLE (\w+)/gm), tables);
   assert.deepEqual(named(/^ALTER TABLE (\w+) ENABLE ROW LEVEL SECURITY;/gm), tables);
-  assert.deepEqual(named(/^ALTER TABLE (\w+) FORCE ROW LEVEL SECURITY;/gm), tables);
+  const forcing = new Map([...sql.matchAll(/^ALTER TABLE (\w+) (FORCE|NO FORCE) ROW LEVEL SECURITY;/gm)].map(([, name, how]) => [name, how]));
+  assert.deepEqual([...forcing].flatMap(([name, how]) => (how === 'FORCE' ? [name] : [])).sort(), tables);
   assert.deepEqual(named(/^CREATE POLICY tenant ON (\w+)/gm), tables);
   const looked = tables.filter((table) => expectedTables[table].policies.length > 1);
   assert.deepEqual(named(/^CREATE POLICY lookup ON (\w+) FOR SELECT$/gm), looked);
