@@ -3,8 +3,8 @@ import { Router, RouterLink } from '@angular/router';
 import { NoticeComponent } from '../notice.component.ts';
 import { API, SESSION } from '../services.ts';
 import { dayAsked, reportProblem, today } from './report-texts.ts';
-import { trialBalanceExport } from './reports-api.ts';
-import { TrialBalanceStore } from './trial-balance-state.ts';
+import { ReportStore } from './report-state.ts';
+import { trialBalance, trialBalanceExport } from './reports-api.ts';
 import { trialBalanceView } from './trial-balance-view.ts';
 
 @Component({
@@ -98,7 +98,8 @@ import { trialBalanceView } from './trial-balance-view.ts';
 })
 export class TrialBalanceComponent implements OnChanges {
   readonly date = input<string>();
-  protected readonly store = new TrialBalanceStore(inject(API));
+  readonly #api = inject(API);
+  protected readonly store = new ReportStore((date: string) => trialBalance(this.#api, date));
   protected readonly shown = computed(() => {
     const now = this.store.state();
     return now.kind === 'ready' ? trialBalanceView(now.report) : undefined;
