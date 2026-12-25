@@ -62,7 +62,9 @@ that hides client addresses is not supported.
 | `ACCOUNTING_WEB_JSON_BYTES`, `ACCOUNTING_WEB_CSV_BYTES` | Largest request body: 16384 and 262144 unless set. |
 | `ACCOUNTING_WEB_REQUEST_SECONDS`, `ACCOUNTING_WEB_HEADERS_SECONDS` | Time to receive a request and its headers, at most 3600: 30 and 10. The second is not more than the first. |
 | `ACCOUNTING_WEB_SIGNIN_PER_ADDRESS` | Sign-in requests a minute from one address (IPv6: one /64): 10. |
-| `ACCOUNTING_SESSION_HOURS` | How long after sign-in a session ends: 12, at most 168. Nothing reads a session until the interface has an API that needs one. |
+| `ACCOUNTING_WEB_API_PER_SESSION` | Requests a minute one signed-in session may make: 300. Over it the answer is 429 with the seconds to wait in `Retry-After`. |
+| `ACCOUNTING_SESSION_IDLE_MINUTES` | How long without a request before a session ends, to within a minute: 30, from 2 to 1440. |
+| `ACCOUNTING_SESSION_HOURS` | How long after sign-in a session ends: 12, at most 168. |
 
 There is no limit on all addresses together, so a few of them cannot keep
 everyone else from signing in.
@@ -76,7 +78,7 @@ check, and like every request needs the host of the
 origin, so a health probe sends that name. On a stop signal, requests under way
 get up to the request time to finish; give the service manager at least as long
 before it kills the process. Each request is logged as one line with a request id, the route, the
-status and the time taken, and for a failure its error class and codes, never
+status and the time taken, the tenant and user ids of a session, and for a failure its error class and codes, never
 its address, query, headers, body or an error's message.
 
 ## Sign-in
@@ -87,6 +89,7 @@ settings, here for `google` (a `-` in a name is `_` in its settings):
 
 | Setting | Value |
 |---|---|
+| `ACCOUNTING_SIGNIN_GOOGLE_LABEL` | What the sign-in page calls the provider, at most 40 characters: its name unless set. |
 | `ACCOUNTING_SIGNIN_GOOGLE_ISSUER` | The provider's https issuer address. |
 | `ACCOUNTING_SIGNIN_GOOGLE_CLIENT_ID`, `..._CLIENT_SECRET_FILE` | What the provider gave when the server was registered there, the secret as a file. |
 | `ACCOUNTING_SIGNIN_GOOGLE_TENANTS` | Only for a provider whose tokens name the user's directory (`tid`): the directory ids allowed, separated by commas. |

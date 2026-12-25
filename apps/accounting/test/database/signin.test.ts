@@ -58,7 +58,7 @@ before(async () => {
       client.query("INSERT INTO books VALUES ($1, 'ledger', 'NZ', 'NZD', 'UTC')", [tenant]),
     );
   }
-  const settings = { origin, sessions: { hours: 1 }, providers: [provider.settings] };
+  const settings = { origin, sessions: { idleMinutes: 30, hours: 1 }, providers: [provider.settings] };
   signIn = new SignIn(server, settings, () => clock.now, provider.fetch);
 });
 
@@ -111,6 +111,40 @@ test('sign-in finds the linked account and refuses an unlinked or disabled user'
   await disableUser(operator(), sam.user);
   assert.equal((await arrive('sam')).location, refusedAs('user_disabled'));
   assert.equal((await actions()).at(-1), 'refused');
+});
+
+test('a session ends when idle, old, signed out, unlinked or disabled, and stays in its tenant', async () => {
+  const [lee, max] = [await added(), await added(theirs)];
+  await arrive('lee', lee.code);
+  assert.equal((await signIn.session((await arrive('max', max.code)).session))?.tenant, theirs);
+
+  const idle = (await arrive('lee')).session;
+  minutes(29);
+  assert.equal((await signIn.session(idle))?.user, lee.user);
+  minutes(30);
+  assert.equal(await signIn.session(idle), undefined);
+
+  const old = (await arrive('lee')).session;
+  minutes(29);
+  assert.ok(await signIn.session(old));
+  minutes(29);
+  assert.ok(await signIn.session(old), 'a request keeps the session from going idle');
+  minutes(2);
+  assert.equal(await signIn.session(old), undefined);
+
+  const left = (await arrive('lee')).session;
+  await signIn.signOut((await signIn.session(left))!);
+  assert.equal(await signIn.session(left), undefined);
+  assert.equal((await actions()).at(-1), 'signed_out');
+
+  const unlinked = (await arrive('lee')).session;
+  await unlinkUser(operator(), lee.user);
+  assert.equal(await signIn.session(unlinked), undefined);
+
+  const again = (await issueCode(operator(), lee.user, 30)) as Issued;
+  const disabled = (await arrive('lee', again.code)).session;
+  await disableUser(operator(), lee.user);
+  assert.equal(await signIn.session(disabled), undefined);
 });
 
 test('a user is added for a configured provider', async () => {

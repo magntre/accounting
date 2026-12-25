@@ -1,5 +1,7 @@
 # Libraries
 
+- `api/` is what the browser interface and its server agree on: routes, answer
+  types and error codes. It imports nothing.
 - `platform/` connects to the core and to other plugins: the TLS rules with a
   check of the whole certificate chain, gRPC calls, minting with a secret, and a
   token source. The token source reuses a token until fewer than 30 seconds of

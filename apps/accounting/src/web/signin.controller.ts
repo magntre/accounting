@@ -1,5 +1,6 @@
 import { Body, Controller, Get, HttpCode, Inject, Post, Req, Res } from '@nestjs/common';
 import type { IncomingMessage } from 'node:http';
+import { routes, type Providers, type SignInStart } from '../../../../libs/api/src/routes.ts';
 import { SignIn } from '../signin/flow.ts';
 import { Needs } from './needs.ts';
 import { publicRoute } from './permissions.ts';
@@ -13,10 +14,16 @@ export class SignInController {
     this.#signIn = signIn;
   }
 
-  @Post('api/signin')
+  @Get(routes.providers)
+  @Needs(publicRoute)
+  providers(): Providers {
+    return { providers: this.#signIn.providers() };
+  }
+
+  @Post(routes.signIn)
   @HttpCode(200)
   @Needs(publicRoute)
-  async begin(@Body() body: unknown, @Res({ passthrough: true }) response: Response): Promise<{ redirect: string }> {
+  async begin(@Body() body: unknown, @Res({ passthrough: true }) response: Response): Promise<SignInStart> {
     const { redirect, cookie } = await this.#signIn.begin(body);
     response.setHeader('Set-Cookie', cookie);
     return { redirect };

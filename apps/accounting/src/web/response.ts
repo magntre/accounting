@@ -1,7 +1,7 @@
 import type { ServerResponse } from 'node:http';
 import { ApiError, codeFor, errorBody, errors } from './errors.ts';
 
-export type Response = ServerResponse & { locals: { requestId: string; nonce?: string; error?: { class: string; code: string; cause?: string } } };
+export type Response = ServerResponse & { locals: { requestId: string; nonce?: string; who?: { tenant: string; user: string }; error?: { class: string; code: string; cause?: string } } };
 
 function causeOf(error: unknown): string | undefined {
   const { cause, code } = (error ?? {}) as { cause?: unknown; code?: unknown };

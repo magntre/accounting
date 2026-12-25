@@ -2,13 +2,14 @@ import { readSetting, SettingsError, type Env } from '../settings.ts';
 
 export type ProviderSettings = {
   name: string;
+  label: string;
   issuer: URL;
   clientId: string;
   clientSecret: string;
   tenants?: string[];
 };
 
-export type SessionLimits = { hours: number };
+export type SessionLimits = { idleMinutes: number; hours: number };
 
 const providerName = /^[a-z][a-z0-9-]{0,31}$/;
 
@@ -34,6 +35,8 @@ export function providerSettings(env: Env): ProviderSettings[] {
       throw new SettingsError(`${prefix}_TENANTS must be tenant ids, separated by commas`);
     }
     const clientSecret = readSetting(env, `${prefix}_CLIENT_SECRET_FILE`);
-    return { name, issuer, clientId, clientSecret, tenants };
+    const label = env[`${prefix}_LABEL`] || name;
+    if (!/^\P{Cc}{1,40}$/u.test(label)) throw new SettingsError(`${prefix}_LABEL must be 1 to 40 characters`);
+    return { name, label, issuer, clientId, clientSecret, tenants };
   });
 }

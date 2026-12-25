@@ -6,6 +6,7 @@ import type { Clock } from '../web/limits.ts';
 import { linkAndSignIn, signIn, type Arrival } from './arrive.ts';
 import { readCookie, sealer, sessionCookie, setCookie, signInCookie, signInSeconds } from './cookies.ts';
 import { isUnreachable, newChecks, Provider, ProviderUnavailable, type Fetch } from './provider.ts';
+import { endSession, findSession, sessionKey, type Session } from './sessions.ts';
 import type { ProviderSettings, SessionLimits } from './settings.ts';
 
 export type SignInSettings = { origin: URL; providers: ProviderSettings[]; sessions: SessionLimits };
@@ -26,6 +27,25 @@ export class SignIn {
     this.#limits = sessions;
     this.#now = now;
     this.#providers = new Map(providers.map((settings) => [settings.name, new Provider(settings, now, fetch)]));
+  }
+
+  providers(): { name: string; label: string }[] {
+    return [...this.#providers.values()].map(({ settings: { name, label } }) => ({ name, label }));
+  }
+
+  sessionKey(cookies: string | undefined): string | undefined {
+    const token = readCookie(cookies, sessionCookie);
+    return token ? sessionKey(token) : undefined;
+  }
+
+  session(cookies: string | undefined): Promise<Session | undefined> {
+    const token = readCookie(cookies, sessionCookie);
+    return findSession(this.#database, token, new Date(this.#now()), this.#limits);
+  }
+
+  async signOut(session: Session): Promise<string> {
+    await endSession(this.#database, session, new Date(this.#now()));
+    return setCookie(sessionCookie, '', 'Strict', 0);
   }
 
   async begin(body: unknown): Promise<{ redirect: string; cookie: string }> {

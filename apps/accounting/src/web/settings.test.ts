@@ -31,6 +31,8 @@ test('settings are read, with their defaults', () => {
   const settings = webSettings(env);
   assert.deepEqual([settings.host, settings.port, settings.jsonBytes, settings.csvBytes], ['::', 8443, 16384, 262144]);
   assert.equal(settings.signInPerAddress, 10);
+  assert.equal(settings.apiPerSession, 300);
+  assert.deepEqual(settings.sessions, { idleMinutes: 30, hours: 12 });
   assert.equal(settings.origin.host, 'localhost');
   assert.equal(webSettings({ ...env, ACCOUNTING_WEB_REQUEST_SECONDS: '5' }).headersSeconds, 5);
   assert.equal(webSettings({ ...env, ACCOUNTING_WEB_JSON_BYTES: '10' }).jsonBytes, 10);
@@ -76,6 +78,9 @@ test('every wrong setting is refused by its name', () => {
     ['ACCOUNTING_WEB_ORIGIN', 'https://[::1]:8443'],
     ['ACCOUNTING_WEB_ROOT', join(directory, 'nowhere')],
     ['ACCOUNTING_WEB_SIGNIN_PER_ADDRESS', '0'],
+    ['ACCOUNTING_WEB_API_PER_SESSION', '0'],
+    ['ACCOUNTING_SESSION_IDLE_MINUTES', '1'],
+    ['ACCOUNTING_SESSION_IDLE_MINUTES', '1441'],
     ['ACCOUNTING_WEB_KEY', written('public/key.pem', leaf.key)],
     ['ACCOUNTING_WEB_KEY', written('public/..key.pem', leaf.key)],
     ['ACCOUNTING_WEB_HEADERS_SECONDS', '31'],

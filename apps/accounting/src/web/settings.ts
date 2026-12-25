@@ -19,6 +19,7 @@ export type WebSettings = {
   requestSeconds: number;
   headersSeconds: number;
   signInPerAddress: number;
+  apiPerSession: number;
   providers: ProviderSettings[];
   sessions: SessionLimits;
   warnings: string[];
@@ -125,6 +126,12 @@ function timeouts(env: Env): { requestSeconds: number; headersSeconds: number } 
   return { requestSeconds, headersSeconds };
 }
 
+function sessionLimits(env: Env): SessionLimits {
+  const idleMinutes = count(env, 'ACCOUNTING_SESSION_IDLE_MINUTES', 30, 1440);
+  if (idleMinutes < 2) throw new SettingsError('ACCOUNTING_SESSION_IDLE_MINUTES must be at least 2');
+  return { idleMinutes, hours: count(env, 'ACCOUNTING_SESSION_HOURS', 12, 168) };
+}
+
 export function webSettings(env: Env, now = Date.now()): WebSettings {
   const root = required(env, 'ACCOUNTING_WEB_ROOT');
   const settings = {
@@ -137,8 +144,9 @@ export function webSettings(env: Env, now = Date.now()): WebSettings {
     csvBytes: count(env, 'ACCOUNTING_WEB_CSV_BYTES', 256 * 1024),
     ...timeouts(env),
     signInPerAddress: count(env, 'ACCOUNTING_WEB_SIGNIN_PER_ADDRESS', 10),
+    apiPerSession: count(env, 'ACCOUNTING_WEB_API_PER_SESSION', 300),
     providers: providerSettings(env),
-    sessions: { hours: count(env, 'ACCOUNTING_SESSION_HOURS', 12, 168) },
+    sessions: sessionLimits(env),
   };
   covers(settings.cert, settings.origin);
   outside(env, 'ACCOUNTING_WEB_CERT', root);

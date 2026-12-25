@@ -28,10 +28,10 @@ function started(log: Log, now: Clock): Middleware {
     const from = now();
     response.locals.requestId = randomUUID();
     response.once('close', () => {
-      const { requestId, error } = response.locals;
+      const { requestId, who, error } = response.locals;
       const route = request.route?.path ?? '-';
       const status = response.writableFinished ? response.statusCode : 'aborted';
-      log(JSON.stringify({ requestId, route, status, ms: now() - from, error: error?.class, code: error?.code, cause: error?.cause }));
+      log(JSON.stringify({ requestId, route, status, ms: now() - from, ...who, error: error?.class, code: error?.code, cause: error?.cause }));
     });
     next();
   };
@@ -71,7 +71,7 @@ export async function startWeb(
   now: Clock = Date.now,
 ): Promise<Web> {
   const signIn = new SignIn(database, settings, now);
-  const app = await NestFactory.create<NestExpressApplication>(WebModule.register(database, signIn), {
+  const app = await NestFactory.create<NestExpressApplication>(WebModule.register(database, signIn, new RateLimit(settings.apiPerSession, now)), {
     logger: false,
     abortOnError: false,
     bodyParser: false,
