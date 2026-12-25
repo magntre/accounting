@@ -301,6 +301,17 @@ removed.
   changed, it is calculated again.
 - Whoever calculated a run does not approve it while another linked user can.
 
+## The journal of a pay run
+
+`src/journal` hands the totals of each approved run to the accounting system as
+`magntre.payroll.v1` sets it out: amounts by role, with no field about a person.
+The totals of a run that pays one person are that person's pay. What
+is sent is kept before it leaves and is repeated unchanged until the answer is
+`BOOKED` or `REFUSED`, and each new answer is added to the record. A correction
+names the latest earlier posting that accounting saved and did not refuse. A run
+that was never sent, and has an approved correction, is not sent at all. Nothing
+calls it yet: the connection to accounting is not built.
+
 ## Comparing past pay runs
 
 `compare.sh <folder>` works out past pays again with `libs/payroll-nz` and shows

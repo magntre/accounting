@@ -17,6 +17,8 @@ export const expectedTables: shared.Expected = {
   pay_runs: { policies: [tenantPolicy], triggers: ['empty', 'keep'] },
   pay_run_pays: { policies: [tenantPolicy], triggers: ['empty', 'keep'] },
   pay_run_approvals: { policies: [tenantPolicy], triggers: ['empty', 'keep'] },
+  pay_run_postings: { policies: [tenantPolicy], triggers: ['empty', 'keep'] },
+  pay_run_posting_answers: { policies: [tenantPolicy], triggers: ['empty', 'keep'] },
   identities: { policies: lookedUp.identities, triggers: [] },
   link_codes: { policies: lookedUp.linkCodes, triggers: [] },
   sessions: { policies: lookedUp.sessions, triggers: [], deletes: true },
