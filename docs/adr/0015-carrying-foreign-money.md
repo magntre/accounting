@@ -1,4 +1,4 @@
-# 0014. Carrying money in another currency
+# 0015. Carrying money in another currency
 
 Status: accepted with the plan for EUR and USD, 2026-12-26
 
@@ -18,7 +18,8 @@ currency, and money leaving it gives up part of that value
   average up to its date, and nothing booked is computed again.
 - A bank account does not go below zero. A clearing account may, because a payout
   can arrive before the payments it holds: the excess is valued at the payout's
-  rate, and what is left when the balance returns to zero is a gain or loss,
+  rate. When money in brings the balance back to zero or past it, what is over is
+  carried at that money's own rate and the rest of the value is a gain or loss,
   taken from that movement's home value in the same posting.
 - A clearing account takes its role only before anything is booked to it.
 

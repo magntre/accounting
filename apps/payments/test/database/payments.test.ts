@@ -7,7 +7,7 @@ import { Database } from '../../../../libs/database/src/database.ts';
 import { run } from '../../src/commands.ts';
 import { judge } from '../../src/database/check.ts';
 import { loadMigrations } from '../../src/database/migrations.ts';
-import { getPayees, registerPayee } from '../../src/payees/store.ts';
+import { getPayees, registerPayee, listPayees } from '../../src/payees/store.ts';
 
 const name = `test_${randomUUID().replaceAll('-', '')}`;
 const at = (user: string, database = name) => `postgres://${user}@postgres:5432/${database}`;
@@ -137,4 +137,13 @@ test('a payee and its events are kept, even by the owner', async () => {
     await assert.rejects(all(server, mine, statement), /permission denied/, statement);
     await assert.rejects(all(owner, mine, statement), /is not allowed/, statement);
   }
+});
+
+test('the page lists only its own tenant, by name, and says when there are more', async () => {
+  const tenant = randomUUID();
+  await register(tenant, 'b', 'Bea');
+  await register(tenant, 'a', 'Ana');
+  await register(randomUUID(), 'c', 'Cai');
+  assert.deepEqual(await listPayees(server, tenant, 2), { rows: [{ ref: 'a', name: 'Ana' }, { ref: 'b', name: 'Bea' }], more: false });
+  assert.deepEqual(await listPayees(server, tenant, 1), { rows: [{ ref: 'a', name: 'Ana' }], more: true });
 });

@@ -1,0 +1,68 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { columnsAt, fileRows, headingAt, headings } from './file-columns.ts';
+import { mappingOf } from './accounts-texts.ts';
+
+const bytes = (text: string) => new TextEncoder().encode(text);
+const exported = 'Account,Everyday\r\n,,,\r\n\r\nDate,Payee, Memo,Amount\r\n12/03/2026,"Kowhai, Cafe",x,10.00\r\n';
+
+test('the heading row is found under the rows above it, counted as the server counts them', () => {
+  const rows = fileRows(bytes(exported))!;
+  const at = headingAt(rows);
+  assert.deepEqual([rows[at]!.skip, rows[at]!.cells, rows[at + 1]!.cells[1]], [3, ['Date', 'Payee', ' Memo', 'Amount'], 'Kowhai, Cafe']);
+  assert.equal(headingAt(fileRows(bytes('Date,Amount\n2026-03-12,1\n'))!), 0);
+});
+
+test('date and amount are guessed, the way dates are written is read, and held choices stay', () => {
+  const rows = fileRows(bytes('Posted date,Details,Amount NZD\n2026-03-12,Fee,-1\n'))!;
+  assert.deepEqual(columnsAt(rows, 0, undefined), { skip: 0, date: { column: 'Posted date', format: 'YYYY-MM-DD' }, amount: 'Amount NZD', description: [] });
+  const held = { skip: 0, date: { column: 'Gone', format: 'DD/MM/YYYY' as const }, amount: 'Details', description: ['Details', 'Gone'] };
+  assert.deepEqual(columnsAt(rows, 0, held), { skip: 0, date: { column: 'Posted date', format: 'YYYY-MM-DD' }, amount: 'Details', description: ['Details'] });
+});
+
+test('a balance is never taken for the amount, and of two that fit neither is guessed unless one is named just so', () => {
+  const amount = (heading: string) => columnsAt(fileRows(bytes(`Date,${heading}\n`))!, 0, undefined).amount;
+  assert.deepEqual([amount('Balance amount,Amount'), amount('Amount in words,Amount'), amount('Amount (NZD),Balance'), amount('Balance Amount'), amount('Debit amount,Credit amount')], ['Amount', 'Amount', 'Amount (NZD)', '', '']);
+});
+
+test('a heading row may have a hundred rows above it and no more', () => {
+  const skips = fileRows(bytes(`${'x\n'.repeat(101)}Date\n`))!.map(({ skip }) => skip);
+  assert.equal(Math.max(...skips), 100);
+});
+
+test('a bank line is never taken for the headings, so a file without them loses no line', () => {
+  const rows = fileRows(bytes('12/03/2026,Fee,-1.00\n13/03/2026,Rent,-2.00\n'))!;
+  assert.deepEqual([headings(rows[headingAt(rows)]!), columnsAt(rows, 0, undefined).amount], [[], '']);
+  const under = fileRows(bytes('From,01/03/2026,x\nDate,Payee,Amount\n'))!;
+  assert.equal(headingAt(under), 1);
+});
+
+test('a day-first date is read as one, and a date that is neither keeps what was held', () => {
+  const format = (date: string, held?: 'YYYY-MM-DD') => {
+    const rows = fileRows(bytes(`Date,Amount\n${date},1\n`))!;
+    return columnsAt(rows, 0, held && { skip: 0, date: { column: 'Date', format: held }, amount: 'Amount', description: [] }).date.format;
+  };
+  assert.deepEqual([format('12/03/2026', 'YYYY-MM-DD'), format('12 Mar 2026', 'YYYY-MM-DD'), format('12 Mar 2026')], ['DD/MM/YYYY', 'YYYY-MM-DD', 'DD/MM/YYYY']);
+});
+
+test('a row of very many columns offers the first hundred', () => {
+  const cells = Array.from({ length: 50000 }, (_, at) => `c${at}`);
+  assert.equal(headings({ skip: 0, cells }).length, 100);
+});
+
+test('a heading the server could not find again is not offered', () => {
+  assert.deepEqual(headings({ skip: 0, cells: ['Date', '', 'Ref', 'Ref', 'A\nB', ' Memo'] }), ['Date', ' Memo']);
+});
+
+test('what cannot be read as CSV in UTF-8 gives no rows', () => {
+  assert.equal(fileRows(new Uint8Array([0xff, 0xfe, 0x41])), null);
+  assert.equal(fileRows(bytes('Date,"Amount\n1,2\n')), null);
+  assert.equal(fileRows(bytes('')), null);
+});
+
+test('a heading picked from the file is sent as it is written there, a typed one trimmed', () => {
+  const given = [['date', 'Date'], ['amount', ' Amount'], ['description', 'Payee\r\n Memo']] as const;
+  const sent = (more: readonly (readonly [string, string])[]) => mappingOf(new Map<string, string>([...given, ...more]));
+  assert.deepEqual(sent([['picked', 'yes']]), { skip: 0, date: { column: 'Date', format: 'DD/MM/YYYY' }, amount: ' Amount', description: ['Payee', ' Memo'] });
+  assert.deepEqual(sent([]), { skip: 0, date: { column: 'Date', format: 'DD/MM/YYYY' }, amount: 'Amount', description: ['Payee', 'Memo'] });
+});

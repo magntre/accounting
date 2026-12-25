@@ -7,8 +7,8 @@ import { fromProxy } from './client.ts';
 import { ApiError } from './errors.ts';
 import { addressKey, RateLimit } from './limits.ts';
 import { noteFailure, sendError, type Response } from './response.ts';
-import { protect, serveInterface, type StaticHost } from './serve.ts';
-import { serveRenewals, tlsOptions, type ServerSettings } from './settings.ts';
+import { protect, serveInterface, type Middleware, type StaticHost } from './serve.ts';
+import { serveRenewals, tlsOptions, type RenderedSettings, type ServerSettings } from './settings.ts';
 
 export type Log = (line: string) => void;
 
@@ -27,6 +27,7 @@ export type Hosting = {
   log: Log;
   now: Clock;
   mediaTypes: readonly string[];
+  routes?: Middleware<Response>;
 };
 
 type Request = IncomingMessage & { route?: { path: string } };
@@ -46,7 +47,7 @@ function started(log: Log, now: Clock) {
   };
 }
 
-export function hostOptions(settings: ServerSettings) {
+export function hostOptions(settings: RenderedSettings) {
   return {
     logger: false as const,
     abortOnError: false,
@@ -61,7 +62,7 @@ export function hostOptions(settings: ServerSettings) {
   };
 }
 
-function boundConnections(server: Server, settings: ServerSettings, log: Log, now: Clock): void {
+function boundConnections(server: Server, settings: RenderedSettings, log: Log, now: Clock): void {
   const open = new Map<string, number>();
   const reported = new RateLimit(1, now);
   server.maxConnections = settings.connections;
@@ -84,8 +85,12 @@ function boundConnections(server: Server, settings: ServerSettings, log: Log, no
   });
 }
 
-export async function listenWeb<App extends Host>(app: App, settings: ServerSettings, hosting: Hosting): Promise<Web<App>> {
-  const { log, now, mediaTypes } = hosting;
+type Served =
+  | [settings: ServerSettings, hosting: Hosting]
+  | [settings: RenderedSettings, hosting: Hosting & Required<Pick<Hosting, 'routes'>>];
+
+export async function listenWeb<App extends Host>(app: App, ...[settings, hosting]: Served): Promise<Web<App>> {
+  const { log, now, mediaTypes, routes } = hosting;
   app.disable('x-powered-by');
   app.use(started(log, now));
   app.use(
@@ -100,7 +105,8 @@ export async function listenWeb<App extends Host>(app: App, settings: ServerSett
       turnedBack: (response) => noteFailure(response, 'too_many_requests', undefined),
     }),
   );
-  serveInterface(app, settings);
+  if (routes) app.use(routes);
+  else if ('root' in settings) serveInterface(app, settings);
   const server = app.getHttpServer() as Server;
   boundConnections(server, settings, log, now);
   await app.listen(settings.port, settings.host);

@@ -55,6 +55,13 @@ test('an amount is above zero and its value is not below it', () => {
   assert.throws(() => moneyIn(held(0n, 0n), 1n, -1n), RangeError);
 });
 
+test('money that carries a clearing account past zero leaves what is over at its own rate', () => {
+  assert.deepEqual(moved(moneyIn(held(-3_000n, -4_500n), 5_000n, 8_000n)), {
+    after: held(2_000n, 3_200n), foreign: 5_000n, home: 7_700n, remainder: 300n,
+  });
+  assert.deepEqual(moved(moneyIn(held(-3_000n, -4_500n), 1_000n, 1_600n)).after, held(-2_000n, -2_900n));
+});
+
 test('over several movements the rows add up to what is carried', () => {
   let now = held(0n, 0n);
   const sum = held(0n, 0n);

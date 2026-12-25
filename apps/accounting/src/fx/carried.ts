@@ -4,9 +4,10 @@ export type Held = { foreign: bigint; home: bigint };
 export type Movement = { after: Held; foreign: bigint; home: bigint; remainder: bigint };
 
 const moved = (held: Held, foreign: bigint, value: bigint): Movement => {
-  const after = { foreign: held.foreign + foreign, home: held.home + value };
-  const remainder = after.foreign === 0n ? after.home : 0n;
-  return { after: { foreign: after.foreign, home: after.home - remainder }, foreign, home: value - remainder, remainder };
+  const total = { foreign: held.foreign + foreign, home: held.home + value };
+  const repaid = held.foreign < 0n && total.foreign >= 0n;
+  const home = repaid ? halfDown(value * total.foreign, foreign) : total.home;
+  return { after: { foreign: total.foreign, home }, foreign, home: home - held.home, remainder: total.home - home };
 };
 
 function checked(amount: bigint, value = 0n): void {

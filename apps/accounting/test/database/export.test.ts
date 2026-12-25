@@ -78,6 +78,18 @@ test('an export holds every row of its own tenant, page by page, under the hashe
     open: async () => ({ database: { withTenant: server.withTenant.bind(server), read: server.read.bind(server), close: async () => {} } }),
     stopSignal: () => new AbortController().signal,
   } as unknown as Host;
+  const kept = [Buffer.from('a,b\r\n1,2\r\n'), Buffer.from([0, 255, 10, 34])];
+  await server.withTenant(mine, async (client) => {
+    for (const [at, file] of kept.entries()) {
+      const id = randomUUID();
+      await client.query(
+        `INSERT INTO history_imports (tenant_id, id, kind, starts_on, ends_on, mapping, rows_read, rows_kept, imported_by)
+         VALUES ($1, $2, 'tb', $3, $3, '{}', 1, 1, 'Olive')`,
+        [mine, id, `202${at}-03-31`],
+      );
+      await client.query('INSERT INTO history_files VALUES ($1, $2, $3, $4)', [mine, id, createHash('sha256').update(file).digest('hex'), file]);
+    }
+  });
   const command = ['books', 'export', '--tenant', mine, '--out', out, '--by', 'Olive'];
   assert.equal(await run(command, {}, output, host), 0, said.join('\n'));
   assert.equal(await run(command, {}, output, host), 2);
@@ -101,6 +113,9 @@ test('an export holds every row of its own tenant, page by page, under the hashe
   );
   assert.equal(new Set(lines).size, 450);
   assert.ok(lines.some((line: string) => line.includes(`${mine},`) && line.includes(',7,Mine 7,asset')));
+  const held = table('history_files').files.map((file: { name: string }) => found.get(file.name)!.toString().split('\r\n')[1]);
+  assert.equal(held.length, 2);
+  assert.deepEqual(held.map((line: string) => line.split(',')[3]).sort(), kept.map((file) => `\\x${file.toString('hex')}`).sort());
   const [events] = table('events').files;
   const noted = found.get(events.name)!.toString();
   assert.ok(noted.includes('exported') && noted.includes('Olive'));

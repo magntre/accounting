@@ -25,6 +25,10 @@ export const exportedTables = [
   'events',
   'gateways',
   'held_resolutions',
+  'history_balances',
+  'history_files',
+  'history_imports',
+  'history_lines',
   'identities',
   'invoice_payments',
   'journals',
@@ -50,6 +54,7 @@ export const exportedTables = [
 export const leftOutTables = ['link_codes', 'sessions'];
 
 const batch = 200;
+const batchOf: Record<string, number> = { history_files: 1 };
 const asText = { getTypeParser: () => (value: string) => value };
 const numeral = /^-?\d+(\.\d+)?$/;
 
@@ -66,17 +71,18 @@ async function keyOf(client: PoolClient, table: string): Promise<string[]> {
 }
 
 async function pageOf(client: PoolClient, tenant: string, table: string, keys: string[], after?: (string | null)[]): Promise<Page> {
+  const limit = batchOf[table] ?? batch;
   const key = keys.map((name) => `"${name}"`).join(', ');
   const places = keys.map((_, at) => `$${at + 2}`).join(', ');
   const { fields, rows } = await client.query<(string | null)[]>({
     text: `SELECT * FROM ${table} WHERE tenant_id = $1 ${after ? `AND (${key}) > (${places})` : ''}
-           ORDER BY ${key} LIMIT ${batch}`,
+           ORDER BY ${key} LIMIT ${limit}`,
     values: [tenant, ...(after ?? [])],
     rowMode: 'array',
     types: asText,
   });
   const columns = fields.map(({ name }) => name);
-  const last = rows.length === batch ? rows[batch - 1] : undefined;
+  const last = rows.length === limit ? rows[limit - 1] : undefined;
   return { columns, rows, next: last && keys.map((name) => last[columns.indexOf(name)]) };
 }
 
