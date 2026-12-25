@@ -163,10 +163,13 @@ procedure yet for replacing an authority.
 ## What is reachable
 
 Only the web server's port is published. The web server is given accounting's
-database password and a secret at the core that can only read the ledger, so a
-break-in there can read the books and cannot book in the ledger. The secret that
-can book is held by the `books`, `accounting-outbox` and `accounting-feed`
-services only. The network of the database, the core
+database password and a secret at the core that can only read the ledger. It
+holds no secret that can book in the ledger directly: that one is held by the
+`books`, `accounting-outbox` and `accounting-feed` services only. A break-in
+there can do what the web server can do with accounting's database: read the
+books, change much of what accounting keeps, including who may sign in, and
+queue bookings, which are then sent like any other. What the ledger has booked
+is never edited or removed, only corrected by a new entry. The network of the database, the core
 and the ledger has no way out; the web server is also on an ordinary network,
 from which it can reach out. The database accepts only TLS 1.3 with the
 MLKEM1024 key exchange from another container, and only the two roles each of the
