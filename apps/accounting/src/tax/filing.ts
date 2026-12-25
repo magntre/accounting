@@ -9,7 +9,8 @@ import { today } from '../dates.ts';
 import { refused, type Refused } from '../refusal.ts';
 import { unsettledTo } from '../reports/reports.ts';
 import { record, type Actor } from '../users/events.ts';
-import { filedReturns, nextToFile } from './filed.ts';
+import { countsOn, filedReturns, nextToFile } from './filed.ts';
+import { asRecord, recordColumns, type RecordRow } from './record.ts';
 import { periodHolding, previewReturn } from './return-preview.ts';
 import { booked, duesWithin, stored, type Row, type StoredDue } from './returns.ts';
 import { registration, type Registration } from './settings.ts';
@@ -88,8 +89,11 @@ async function insertReturn(
 
 async function takeDues(client: PoolClient, tenant: string, id: string, dues: string[], reasons: Record<string, string>) {
   await client.query(
-    `INSERT INTO return_items (tenant_id, return_id, due_id, late_reason)
-     SELECT $1, $2, due, $4::jsonb ->> due::text FROM unnest($3::uuid[]) AS due`,
+    `INSERT INTO return_items (tenant_id, return_id, due_id, late_reason, counted_on)
+     SELECT $1, $2, d.id, $4::jsonb ->> d.id::text, ${countsOn} FROM tax_dues d
+     JOIN tax_rows t ON t.tenant_id = d.tenant_id AND t.id = d.tax_row_id
+     LEFT JOIN supply_information s ON s.tenant_id = t.tenant_id AND s.document_id = t.document_id
+     WHERE d.tenant_id = $1 AND d.id = ANY($3::uuid[])`,
     [tenant, id, dues, reasons],
   );
 }
@@ -252,20 +256,12 @@ export async function taxReturns(database: Database, tenant: string): Promise<Ta
     if ('refused' in found) return found;
     if (!found.history.length) return refused({ code: 'not-registered', message: 'not registered for tax' });
     const next = nextToFile(found, await filedReturns(client, tenant, found));
-    const { rows } = await client.query<Omit<TaxReturnRecord, 'period' | 'boxes'> & {
-      start: Day; end: Day; boxes: Record<string, string> | null;
-    }>(
-      `SELECT id, period_start::text AS start, period_end::text AS "end", state, boxes, filed_on::text AS "filedOn",
-         reference, note FROM tax_returns WHERE tenant_id = $1 ORDER BY period_end DESC`,
+    const { rows } = await client.query<RecordRow>(
+      `SELECT ${recordColumns} FROM tax_returns WHERE tenant_id = $1 ORDER BY period_end DESC`,
       [tenant],
     );
-    const money = ([box, amount]: [string, string]) => [box, { amount, currency: 'NZD' }];
     return {
-      returns: rows.map(({ start, end, boxes, ...row }) => ({
-        ...row,
-        period: { start, end },
-        boxes: boxes && Object.fromEntries(Object.entries(boxes).map(money)),
-      })),
+      returns: rows.map(asRecord),
       next: 'refused' in next ? null : next,
     };
   });

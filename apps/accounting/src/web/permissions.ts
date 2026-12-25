@@ -35,6 +35,7 @@ export const dismissHeldInvoice = 'invoices.held.dismiss';
 export const readRates = 'rates.read';
 export const loadRates = 'rates.import';
 export const readTaxReturns = 'tax.returns.read';
+export const exportTaxReturns = 'tax.returns.export';
 export const recordSupply = 'bills.supply_info.record';
 export const fileTaxReturns = 'tax.returns.file';
 export const readPayrollAccounts = 'payroll.accounts.read';
@@ -77,6 +78,7 @@ const owner = [
   readRates,
   loadRates,
   readTaxReturns,
+  exportTaxReturns,
   recordSupply,
   fileTaxReturns,
   readPayrollAccounts,

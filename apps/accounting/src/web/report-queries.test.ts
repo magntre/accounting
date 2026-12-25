@@ -2,7 +2,7 @@ import { Metadata, status } from '@grpc/grpc-js';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ApiError } from './errors.ts';
-import { asRange, everyPage, ledgerFailure, maxExportLines, asReturnAsked, asFiling } from './report-queries.ts';
+import { asRange, everyPage, ledgerFailure, maxExportLines, asReturnAsked, asFiling, asReturnId } from './report-queries.ts';
 
 test('a range is two real dates, in order, under ten years apart', () => {
   assert.deepEqual(asRange({ from: '2026-04-01', to: '2036-03-31' }), { from: '2026-04-01', to: '2036-03-31' });
@@ -77,4 +77,10 @@ test('a return is filed from a preview and a date, with short texts and no other
   for (const wrong of [{ tenant: 'x' }, { previewId: 'x' }, { filedOn: 'today' }, { note: ' ' }, { reference: 'x'.repeat(101) }]) {
     assert.throws(() => asFiling({ ...given, ...wrong }), { code: 'bad_request' });
   }
+});
+
+test('a return is asked for by its id', () => {
+  const id = '0c9e1a52-3f4d-4b8e-9a51-6d2f7c3b8e10';
+  assert.equal(asReturnId(id), id);
+  assert.throws(() => asReturnId('preview'), { code: 'not_found' });
 });
