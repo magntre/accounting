@@ -57,12 +57,14 @@ export function reportProblem(error: ApiError): string {
   const refused = (given: string) => error.details.some(({ code }) => code === given);
   if (refused('no_books')) return 'The books are not set up yet.';
   if (refused('no_account')) return 'There is no account with this code.';
+  if (refused('date')) return 'This is not a date the books can use. Choose another date.';
   if (refused('range')) return 'Choose a period of at most ten years that does not end before it starts.';
-  if (refused('before_opening')) return 'This period ends before the books were opened. Choose a later one.';
+  if (refused('before_opening')) return 'The books were not open yet then. Choose a later date.';
   if (refused('opening_split')) return 'This period splits the opening balances. Start at the start of that financial year, or after the opening date.';
   if (refused('no_balance_date')) return 'The books have no balance date yet, so this period cannot be shown. A period within one financial year may work.';
   if (refused('page_token')) return 'The list has to be read again from the start. Press Show.';
   if (error.status === 403) return 'You are not allowed to see this report.';
+  if (error.code === 'reports_not_set_up') return 'Reports are not set up on this server.';
   if (error.status === 503) return 'The ledger did not answer in time. Try again.';
   if (error.status === 0) return 'The app is not answering. Check your connection.';
   return 'The report could not be loaded.';

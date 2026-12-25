@@ -8,6 +8,10 @@ export const routes = {
   waitingPostings: 'api/postings/waiting',
   bankAccounts: 'api/bank/accounts',
   bankLines: 'api/bank/accounts/:id/lines',
+  codingChoices: 'api/bank/lines/:line/choices',
+  codingPlan: 'api/bank/lines/:line/coding/plan',
+  coding: 'api/bank/lines/:line/coding',
+  codingUndo: 'api/bank/lines/:line/coding/undo',
   trialBalance: 'api/reports/trial-balance',
   trialBalanceExport: 'api/reports/trial-balance/export',
   accountLines: 'api/reports/account-lines',
@@ -19,6 +23,7 @@ export const routes = {
   balanceSheetExport: 'api/reports/balance-sheet/export',
   rates: 'api/rates',
   ratesImport: 'api/rates/import',
+  taxReturnPreview: 'api/tax/returns/preview',
 } as const;
 
 export type Providers = { providers: { name: string; label: string }[] };
@@ -70,9 +75,69 @@ export type BankAccountView = {
 
 export type BankAccounts = { accounts: BankAccountView[] };
 
-export type BankLine = { id: string; date: string; amount: Money; description: string; excluded: string | null; held: boolean };
+export type BankLine = {
+  id: string;
+  date: string;
+  amount: Money;
+  description: string;
+  excluded: string | null;
+  held: boolean;
+  coding: { state: 'pending' | 'booked' | 'conflicted' } | null;
+};
 
-export type BankLines = { lines: BankLine[]; next: string | null };
+export type BankLines = { lines: BankLine[]; next: string | null; open: number | null };
+
+export type CodingPart =
+  | { account: string; amount: string; tax?: string; reason?: string; supplyInfo?: 'held' | 'not_held' }
+  | { document: string; amount: string };
+
+export type CodingPlanRequest = { parts: CodingPart[] };
+
+export type CodingSaveRequest = CodingPlanRequest & { plan: string };
+
+export type EntryLineView = { code: string; name: string; side: 'debit' | 'credit'; amount: Money };
+
+export type CodingPlan = {
+  plan: string;
+  date: string;
+  amount: Money;
+  entry: EntryLineView[];
+  tax: { row: number; code: string; net: Money; tax: Money; gross: Money }[];
+  paid: { row: number; kind: 'invoice' | 'bill'; number: string; amount: Money; tax: Money }[];
+  warnings: string[];
+  hints: string[];
+};
+
+export type CodingChoices = {
+  registered: boolean;
+  taxCodes: {
+    code: string;
+    label: string;
+    direction: 'sale' | 'purchase' | 'none';
+    supplyInfo: boolean;
+    reasons: { code: string; label: string }[];
+  }[];
+  accounts: { code: string; name: string; type: string; role: string | null }[];
+  documents: { id: string; kind: 'invoice' | 'bill'; number: string; party: string; date: string; outstanding: Money }[];
+};
+
+export type CodingState = 'pending' | 'booked' | 'refused' | 'conflicted';
+
+export type CodingSaved = { coding: { key: string; state: CodingState } };
+
+export type LineCoding = {
+  coding: {
+    key: string;
+    state: CodingState;
+    refusal: string | null;
+    entry: EntryLineView[];
+    undo: { state: CodingState; refusal: string | null } | null;
+  } | null;
+};
+
+export type CodingUndoRequest = { key: string };
+
+export type CodingUndone = { undo: { state: CodingState } };
 
 export type Unsettled = {
   count: number;
@@ -148,7 +213,7 @@ export type ReportLineChoice = { code: string; line: string | null };
 
 export type ReportLineChosen = { changed: boolean };
 
-export type Figure = { amount: Money; earlier: Money | null; change: Money | null };
+export type Figure = { amount: Money; earlier: Money | null; change: Money | null; months?: Money[] };
 
 export type StatementAccount = Figure & { code: string; name: string };
 
@@ -170,6 +235,7 @@ export type ProfitAndLoss = {
   from: string;
   to: string;
   comparedWith: { from: string; to: string } | null;
+  months: { from: string; to: string }[];
   currency: string;
   decimals: number | null;
   sections: StatementSection[];
@@ -208,3 +274,35 @@ export type RateView = {
 export type Rates = { rates: RateView[]; next: string | null };
 
 export type RatesImported = { added: number; corrected: number; unchanged: number };
+
+export type TaxPeriod = { start: string; end: string; due: string };
+
+export type TaxReturnItem = {
+  id: string;
+  date: string;
+  code: string;
+  net: Money;
+  tax: Money;
+  gross: Money;
+  bankLineId: string | null;
+  description: string | null;
+  document: { id: string; kind: string; number: string; party: string } | null;
+};
+
+
+
+export type TaxReturnAsked = { periodEnd?: string };
+
+export type TaxReturnPreview = {
+  period: TaxPeriod;
+  currency: string;
+  boxes: Record<string, Money>;
+  toPay: Money;
+  rounding: Money;
+  lines: TaxReturnItem[];
+  unfiled: { count: number; items: TaxReturnItem[] };
+  unclaimed: TaxReturnItem[];
+  uncodedLines: number;
+  warnings: { code: string; message: string }[];
+  unsettled: Unsettled;
+};

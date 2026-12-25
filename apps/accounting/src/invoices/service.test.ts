@@ -37,16 +37,38 @@ test('a refused contact names its field, and is logged with no value', async () 
   assert.deepEqual(logged, [['contact refused', { tenant, sub: 'billing', field: 'changed_at' }]]);
 });
 
-test('a request over 1 MiB has no refusal trailer, and an invoice is not taken yet', async () => {
+test('a request over 1 MiB has no refusal trailer', async () => {
   const { methods, logged } = served();
-  const large = { contact: { name: 'a'.repeat(1024 * 1024) } };
-  await assert.rejects(methods[0]!.handler(large, claims, () => {}), (error: any) => {
-    assert.equal(error.code, status.RESOURCE_EXHAUSTED);
-    assert.deepEqual(error.trailers.getMap(), {});
+  const large = 'a'.repeat(1024 * 1024);
+  for (const [method, request] of [
+    [methods[0]!, { contact: { name: large } }],
+    [methods[1]!, { invoice: { number: large } }],
+  ] as const) {
+    await assert.rejects(method.handler(request, claims, () => {}), (error: any) => {
+      assert.equal(error.code, status.RESOURCE_EXHAUSTED);
+      assert.deepEqual(error.trailers.getMap(), {});
+      return true;
+    });
+  }
+  assert.deepEqual(logged, []);
+});
+
+const books = (rows: object[]) =>
+  ({
+    withTenant: async (_: string, work: (client: object) => Promise<unknown>) => work({ query: async () => ({ rows }) }),
+  }) as unknown as Database;
+
+test('an invoice without a usable id is refused, and one is not taken before the books are set up', async () => {
+  const unready = served(books([]));
+  await assert.rejects(unready.methods[1]!.handler({ invoice: null }, claims, () => {}), { code: status.UNAVAILABLE });
+
+  const { methods, logged } = served(books([{ timeZone: 'Pacific/Auckland' }]));
+  await assert.rejects(methods[1]!.handler({ invoice: null }, claims, () => {}), (error: any) => {
+    assert.equal(error.code, status.INVALID_ARGUMENT);
+    assert.deepEqual(error.trailers.getMap(), { 'magntre-refusal': 'BAD_REQUEST' });
     return true;
   });
-  await assert.rejects(methods[1]!.handler({}, claims, () => {}), { code: status.UNAVAILABLE });
-  assert.deepEqual(logged, [['invoice not taken', { tenant, sub: 'billing' }]]);
+  assert.deepEqual(logged, [['invoice refused', { tenant, sub: 'billing' }]]);
 });
 
 test('a contact is kept for the tenant of the token, and the answer says what happened', async () => {

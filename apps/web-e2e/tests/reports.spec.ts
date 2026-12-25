@@ -11,7 +11,8 @@ test('a row of the trial balance opens the lines of its account for that day', a
   await page.locator('input[type=date]').press('Enter');
   await expect(page.getByRole('link', { name: 'Everyday account' })).toHaveAttribute('href', /to=2026-03-31/);
   await page.getByRole('link', { name: 'Everyday account' }).press('Enter');
-  await expect(page.getByText('Lines before 1 Apr 2025 are not shown here.')).toBeVisible();
+  await expect(page.getByRole('row', { name: 'Balance before 1 Apr 2025 4,250.00' })).toBeVisible();
+  await expect(page.getByText('Bill B-204, Rimu Supplies')).toBeVisible();
   await expect(page).toHaveURL(/account-lines\?account=1000&to=2026-03-31&asOf=2026-03-31$/);
   await page.getByRole('link', { name: 'Back to the trial balance' }).press('Enter');
   await expect(page).toHaveURL(/trial-balance\?date=2026-03-31$/);
@@ -27,4 +28,15 @@ test('an account of the profit and loss opens its lines for the same period, and
   await page.getByRole('link', { name: 'Back to the profit and loss' }).press('Enter');
   await expect(page).toHaveURL(/profit\?from=2025-04-01&to=2026-03-31&compare=true$/);
   await expect(page.getByRole('link', { name: 'Consulting fees' })).toBeVisible();
+});
+
+test('an account of the balance sheet opens its lines up to that day, and leads back', async ({ page }) => {
+  await page.route('**/api/session', (route) => route.fulfill({ json: { user: { name: 'Robin Vale' }, currency: 'NZD', decimals: 2, timeZone: 'Pacific/Auckland' } }));
+  await standInReports(page);
+  await page.goto('/reports/balance-sheet?date=2026-03-31&compare=true');
+  await page.getByRole('link', { name: 'Everyday account' }).press('Enter');
+  await expect(page).toHaveURL(/account-lines\?account=1000&to=2026-03-31&asOf=2026-03-31&back=balance-sheet&compare=true$/);
+  await page.getByRole('link', { name: 'Back to the balance sheet' }).press('Enter');
+  await expect(page).toHaveURL(/balance-sheet\?date=2026-03-31&compare=true$/);
+  await expect(page.getByRole('link', { name: 'Everyday account' })).toBeVisible();
 });

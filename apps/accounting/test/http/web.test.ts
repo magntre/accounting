@@ -53,17 +53,20 @@ const bankLine = {
   description: 'Rent',
   excluded: 'twice',
   held: true,
+  coding: 'booked',
 };
 const rate = { currency: 'USD', date: '2026-04-02', quoted: '1.6', quote: 'home_per_foreign', source: 'typed', number: 1 };
 const client = {
   query: async (text: string, values?: unknown[]) => {
     if (text.startsWith('SELECT tenant_id FROM sessions')) return { rows: [{ tenant_id: tenant }] };
     if (text.startsWith('SELECT u.id')) return { rows: [{ user, name: 'Sam', role: 'owner', live: true }] };
+    if (text.startsWith('SELECT time_zone')) return { rows: [{ zone: 'UTC' }] };
     if (text.startsWith('SELECT country')) return { rows: [{ country: 'NZ', currency: 'NZD', timeZone: 'UTC' }] };
     if (text.startsWith('SELECT id, code')) return { rows: accounts };
     if (text.startsWith('SELECT x.id')) return { rows: [{ ...bankAccount, mapping: {}, timeZone: 'UTC' }] };
     if (text.startsWith('SELECT FROM bank_accounts')) return { rows: values?.[1] === bankAccount.id ? [{}] : [] };
     if (text.startsWith('SELECT l.id')) return { rows: [bankLine] };
+    if (text.startsWith('SELECT count(*)::int AS open')) return { rows: [{ open: 4 }] };
     if (text.startsWith('SELECT 1 FROM books')) return { rows: [] };
     if (text.startsWith('SELECT count(*)::int AS count FROM postings')) return (counted.push(values), { rows: [{ count: 3 }] });
     if (text.startsWith('SELECT DISTINCT ON (rate_date)')) return (asked.push(values!.slice(1, 3)), { rows: [rate] });
@@ -87,7 +90,7 @@ const database = {
 const lines: string[] = [];
 let logged = () => {};
 let permissionKey: string;
-let start: (given: object, ledger?: object) => Promise<typeof web>;
+let start: (given: object, ledger?: object, delivers?: boolean) => Promise<typeof web>;
 let web: {
   app: { get: (token: unknown) => ModulesContainer; getHttpServer: () => { requestTimeout: number; headersTimeout: number } };
   port: number;
@@ -112,7 +115,7 @@ before(async () => {
     lines.push(line);
     logged();
   };
-  start = (given, ledger) => serve.startWeb(settings, given, log, { now: () => 0, ledger });
+  start = (given, ledger, delivers) => serve.startWeb(settings, given, log, { now: () => 0, ledger, delivers });
   web = await start(database);
 });
 
@@ -182,6 +185,11 @@ test('every route is listed with its permission', () => {
     ['POST /api/opening', 'opening.book'],
     ['GET /api/bank/accounts', 'bank.read'],
     ['GET /api/bank/accounts/:id/lines', 'bank.read'],
+    ['GET /api/bank/lines/:line/choices', 'bank.coding.read'],
+    ['POST /api/bank/lines/:line/coding/plan', 'bank.coding.plan'],
+    ['POST /api/bank/lines/:line/coding', 'bank.coding.save'],
+    ['POST /api/bank/lines/:line/coding/undo', 'bank.coding.undo'],
+    ['GET /api/bank/lines/:line/coding', 'bank.coding.read'],
     ['GET /api/rates', 'rates.read'],
     ['POST /api/rates/import', 'rates.import'],
     ['GET /api/reports/trial-balance', 'reports.trial_balance.read'],
@@ -194,7 +202,13 @@ test('every route is listed with its permission', () => {
     ['GET /api/reports/profit-and-loss/export', 'reports.profit_and_loss.export'],
     ['GET /api/reports/balance-sheet', 'reports.balance_sheet.read'],
     ['GET /api/reports/balance-sheet/export', 'reports.balance_sheet.export'],
+    ['POST /api/tax/returns/preview', 'tax.returns.read'],
   ]);
+});
+
+test('a return preview is refused for a tenant that is not registered', async () => {
+  const session = { ...json, cookie: `__Host-session=${'q'.repeat(43)}` };
+  assert.deepEqual(codeOf(await send('POST', '/api/tax/returns/preview', session, '{}')), [400, 'refused']);
 });
 
 test('a session is read and ended, within its limit', { timeout: 5000 }, async () => {
@@ -251,19 +265,48 @@ test('bank accounts and their lines are read, and an unknown account is not foun
   assert.deepEqual(codeOf(await send('GET', '/api/bank/accounts')), [401, 'unauthorized']);
   assert.deepEqual(JSON.parse((await get('g', '/api/bank/accounts')).body), { accounts: [{ ...bankAccount, decimals: 2 }] });
   const lines = `/api/bank/accounts/${bankAccount.id}/lines`;
-  const { amount, currency, ...line } = bankLine;
-  assert.deepEqual(JSON.parse((await get('g', lines)).body), {
-    lines: [{ ...line, amount: { amount, currency } }],
-    next: null,
-  });
+  const { amount, currency, coding, ...line } = bankLine;
+  const listed = { lines: [{ ...line, amount: { amount, currency }, coding: { state: coding } }], next: null };
+  assert.deepEqual(JSON.parse((await get('g', lines)).body), { ...listed, open: null });
+  assert.deepEqual(JSON.parse((await get('T', `${lines}?open=true`)).body), { ...listed, open: 4 });
   assert.deepEqual(codeOf(await get('h', `${lines}?before=x`)), [400, 'bad_request']);
   assert.deepEqual(codeOf(await get('h', `/api/bank/accounts/${tenant}/lines`)), [404, 'not_found']);
+  assert.deepEqual(codeOf(await get('U', `${lines}?open=yes`)), [400, 'bad_request']);
+});
+
+test('a coding needs its parts and its plan, and a line of the tenant', async () => {
+  const path = `/api/bank/lines/${bankAccount.id}/coding`;
+  const post = (letter: string, path: string, body: string, type = 'application/json') => {
+    const cookie = `__Host-session=${letter.repeat(43)}`;
+    return send('POST', path, { ...json, cookie, 'content-type': type }, body);
+  };
+  assert.deepEqual(codeOf(await post('Q', `${path}/plan`, '{"parts":[]}')), [400, 'refused']);
+  const unplanned = '{"parts":[{"account":"1","amount":"1"}]}';
+  assert.deepEqual(codeOf(await post('X', path, unplanned)), [400, 'bad_request']);
+  assert.deepEqual(codeOf(await post('Z', `${path}/plan`, 'a', 'text/csv')), [415, 'unsupported_media_type']);
+  const unknown = await send('GET', path, { cookie: `__Host-session=${'V'.repeat(43)}` });
+  assert.deepEqual(codeOf(unknown), [404, 'not_found']);
+  assert.deepEqual(codeOf(await post('Y', `${path}/undo`, '{}')), [400, 'bad_request']);
+  const unnamed = await send('GET', '/api/bank/lines/1/choices', { cookie: `__Host-session=${'V'.repeat(43)}` });
+  assert.deepEqual(codeOf(unnamed), [404, 'not_found']);
+});
+
+test('a server that only reads the ledger is given no sender', async () => {
+  const { sendPending } = await built('web/books.controller.js');
+  const first = web;
+  for (const [delivers, sends] of [[true, 'function'], [false, 'object']] as const) {
+    web = await start(database, {}, delivers);
+    const sender = (web.app as unknown as { get: (token: unknown, options: object) => unknown }).get(sendPending, { strict: false });
+    assert.equal(typeof sender, sends);
+    await web.close();
+  }
+  web = first;
 });
 
 test('a report reads the books of the tenant of the session, and needs a ledger', async () => {
   const path = `/api/reports/trial-balance?date=2026-03-31&tenant=${user}`;
   const session = (letter: string) => ({ cookie: `__Host-session=${letter.repeat(43)}` });
-  assert.deepEqual(codeOf(await send('GET', path, session('r'))), [503, 'unavailable']);
+  assert.deepEqual(codeOf(await send('GET', path, session('r'))), [503, 'reports_not_set_up']);
 
   const asked: string[] = [];
   const held = {
@@ -271,6 +314,9 @@ test('a report reads the books of the tenant of the session, and needs a ledger'
       if (text.startsWith('SELECT ledger_id')) return { rows: [{ ledgerId: 'ledger', currency: 'NZD' }] };
       if (text.startsWith('SELECT a.id, a.code')) return { rows: [{ ...accounts[0], ledgerAccount: 'ledger-100' }] };
       if (text.startsWith('SELECT country')) return { rows: [{ country: 'NZ' }] };
+      if (text.startsWith('SELECT time_zone'))
+        return { rows: [text.includes('AS "timeZone"') ? { timeZone: 'UTC' } : { zone: 'UTC' }] };
+      if (text.startsWith('SELECT starts_on')) return { rows: [{ startsOn: '2000-01-01', balanceMonth: 3 }] };
       if (/^SELECT (external_id|entry_id|r\.id|p\.posting_date|p\.entry_id)/.test(text)) return { rows: [] };
       return client.query(text);
     },
@@ -328,6 +374,19 @@ test('a report reads the books of the tenant of the session, and needs a ledger'
     assert.deepEqual([found.to, found.comparedWith.to], ['2026-03-31', '2025-03-31']);
     const sheet = await send('GET', profit.replace('?', '/export?'), session('z'));
     assert.equal(sheet.headers['content-disposition'], 'attachment; filename="profit-and-loss.csv"');
+    const monthly = JSON.parse((await send('GET', `${profit}&byMonth=true`, session('m'))).body);
+    assert.deepEqual([monthly.months.length, monthly.months[0].to], [3, '2026-01-31']);
+    const added = monthly.netProfit.months.reduce((all: bigint, { amount }: { amount: string }) => all + BigInt(amount), 0n);
+    assert.deepEqual([monthly.netProfit.months.length, String(added)], [3, monthly.netProfit.amount.amount]);
+    const long = profit.replace('to=2026-03-31', 'to=2027-01-31');
+    assert.match((await send('GET', `${long}&byMonth=true`, session('n'))).body, /"too_many_months"/);
+    const unasked = JSON.parse((await send('GET', '/api/reports/profit-and-loss', session('d'))).body);
+    assert.match(unasked.from, /-04-01$/);
+    assert.equal(unasked.to, new Date().toISOString().slice(0, 10));
+    for (const half of ['from=2026-01-01', 'to=2026-03-31']) {
+      const answer = await send('GET', `/api/reports/profit-and-loss?${half}`, session('e'));
+      assert.deepEqual(codeOf(answer), [400, 'bad_request']);
+    }
     const balances = '/api/reports/balance-sheet?date=2026-03-31&compare=true';
     const position = JSON.parse((await send('GET', balances, session('x'))).body);
     assert.deepEqual([position.date, position.sections[0].amount.amount], ['2026-03-31', '5']);

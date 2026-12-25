@@ -14,10 +14,11 @@ test.beforeEach(async ({ page }) => {
 
 for (const [name, path, heading, value] of [
   ['overview', '/overview/summary', 'Summary', 'Set-up is done.'],
-  ['bank-lines', '/bank/lines', 'Lines to code', 'HARBOUR HARDWARE 4471'],
+  ['bank-lines', '/bank/lines?show=all', 'Lines to code', 'HARBOUR HARDWARE 4471'],
   ['settings-chart', '/settings/chart', 'Chart of accounts', 'Everyday account'],
   ['settings-opening', '/settings/opening', 'Opening balances', 'Everyday account'],
   ['reports-trial-balance', '/reports/trial-balance', 'Trial balance', 'Everyday account'],
+  ['reports-balance-sheet', '/reports/balance-sheet?date=2026-03-31&compare=true', 'Balance sheet', 'Everyday account'],
   ['reports-profit', '/reports/profit?from=2025-04-01&to=2026-03-31&compare=true', 'Profit and loss', 'Consulting fees'],
   ['reports-account-lines', '/reports/account-lines?account=1000&to=2026-03-31', 'Account lines', 'Opening balances'],
   ['not-found', '/nowhere', 'Page not found', 'Go to the overview'],

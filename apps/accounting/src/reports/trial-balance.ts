@@ -11,20 +11,20 @@ export type Reads = Pick<LedgerCalls, 'getBalance' | 'getTrialBalance' | 'listAc
 
 const atOnce = 8;
 
-function tooManyRows(error: unknown): boolean {
+export function tooManyRows(error: unknown): boolean {
   const { code, metadata } = error as ServiceError;
   return code === status.FAILED_PRECONDITION && metadata?.get('magntre-refusal')[0] === 'TOO_MANY_ROWS';
 }
 
 export async function readRows(
   ledger: Reads,
-  { tenant, ledgerId, date, chart }: { tenant: string; ledgerId: string; date: string; chart: ChartAccount[] },
+  { tenant, ledgerId, date, chart, byAccount = true }: { tenant: string; ledgerId: string; date: string; chart: ChartAccount[]; byAccount?: boolean },
 ): Promise<Read> {
   try {
     const { rows, final, locked_through } = await ledger.getTrialBalance(tenant, ledgerId, date);
     return { rows, oneMoment: true, final, lockedThrough: locked_through };
   } catch (error) {
-    if (!tooManyRows(error)) throw error;
+    if (!byAccount || !tooManyRows(error)) throw error;
   }
   const opened = chart.filter(({ ledgerAccount }) => ledgerAccount);
   const rows: TrialBalanceRow[] = [];
@@ -100,8 +100,14 @@ export function dayBefore(date: string): string {
 const amounts = ({ rows }: Read) =>
   rows.map((row) => `${row.account_id} ${row.currency} ${row.debits} ${row.credits}`).sort().join();
 
-export async function readRange(read: (date: string) => Promise<Read>, { from, to }: Range) {
+export async function readRange(read: (date: string) => Promise<Read>, { from, to }: Range, between: string[] = []) {
+  const readBetween = async () => {
+    const points: Read[] = [];
+    for (const date of between) points.push(await read(date));
+    return points;
+  };
   let start = await read(dayBefore(from));
+  let points = await readBetween();
   let end = await read(to);
   let changed = false;
   for (let again = 0; again < 2 && !(start.final && start.oneMoment); again += 1) {
@@ -109,7 +115,8 @@ export async function readRange(read: (date: string) => Promise<Read>, { from, t
     changed = amounts(now) !== amounts(start);
     start = now;
     if (!changed) break;
+    points = await readBetween();
     end = await read(to);
   }
-  return { start, end, changed };
+  return { start, points, end, changed };
 }

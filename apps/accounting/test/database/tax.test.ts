@@ -45,6 +45,7 @@ before(async () => {
   server = new Database(new pg.Pool(at('accounting_server')));
   for (const tenant of [mine, theirs]) {
     await inTenant(`INSERT INTO books VALUES ('${tenant}', 'ledger', 'NZ', 'NZD', 'Pacific/Auckland')`, tenant);
+    await inTenant(`INSERT INTO balance_dates (tenant_id, starts_on, month) VALUES ('${tenant}', '1900-01-01', 3)`, tenant);
     for (const [code, type] of [['800', 'liability'], ['820', 'liability'], ['600', 'asset']]) {
       await inTenant(`INSERT INTO accounts (tenant_id, id, code, name, type)
         VALUES ('${tenant}', gen_random_uuid(), '${code}', 'x', '${type}')`, tenant);
@@ -58,13 +59,13 @@ after(async () => {
 });
 
 test('tax settings are dated, only added, and refused where they cannot be worked', async () => {
-  const set = (from: string, more = '--basis payments --filing-months 2 --cycle-end 3 --balance-month 3') =>
+  const set = (from: string, more = '--basis payments --filing-months 2 --cycle-end 3') =>
     command(`tax set --from ${from} ${more}`);
 
   assert.match((await command('tax show'))[1], /not registered/);
   assert.deepEqual(await set('2024-04-01'), [exit.done, 'the tax setting is stored']);
   assert.deepEqual(await set('2024-04-01'), [exit.done, 'the tax setting was already stored like this']);
-  const monthly = '--basis payments --filing-months 1 --cycle-end 3 --balance-month 3';
+  const monthly = '--basis payments --filing-months 1 --cycle-end 3';
   assert.match((await set('2024-04-01', monthly))[1], /starts after 2024-04-01/);
   assert.match((await set('2025-04-15', monthly))[1], /period/);
   assert.equal((await set('2025-04-01', monthly))[0], exit.done);
@@ -77,7 +78,7 @@ test('tax settings are dated, only added, and refused where they cannot be worke
 
   await assert.rejects(inTenant('DELETE FROM tax_settings'), /permission denied/);
   await inTenant(`INSERT INTO tax_settings
-    SELECT tenant_id, registration_id, '2025-05-01', 'hybrid', 1, 3, 3, 'per_line' FROM tax_settings LIMIT 1`);
+    SELECT tenant_id, registration_id, '2025-05-01', 'hybrid', 1, 3, 'per_line' FROM tax_settings LIMIT 1`);
   assert.match((await command('tax show'))[1], /The hybrid basis is not built yet/);
   await connected('postgres', async (client) => {
     for (const table of ['tax_registrations', 'tax_settings']) {
@@ -138,4 +139,45 @@ test('several accounts clear gateways, and each gateway and currency names one o
   const history = (await command('gateways list --history'))[1].replaceAll(/ set \S+ by /g, ' by ');
   assert.equal(history, 'card NZD 640 by operator\ncard NZD 630 by operator\ncard USD 630 by operator');
   await assert.rejects(inTenant('DELETE FROM gateways'), /permission denied/);
+});
+
+test('a balance date is dated and only added, and a tax setting it leaves behind is named', async () => {
+  const balance = (more = '') => command(`books balance-date${more}`);
+  const set = 'tax set --from 2027-04-01 --basis payments --filing-months 2 --cycle-end 3';
+
+  assert.deepEqual(await balance(), [exit.done, 'from the start: balance date in month 3']);
+  const [code, said] = await balance(' --from 2026-04-01 --month 6');
+  assert.equal(code, exit.done);
+  assert.match(said, /is stored\nthe tax setting from 2025-05-01 no longer fits: [^]*refused from 2026-04-01/);
+  assert.match((await balance(' --from 2026-04-01 --month 6'))[1], /already stored/);
+  assert.match((await balance(' --from 2026-03-01 --month 9'))[1], /after 2026-04-01/);
+  assert.match((await balance(' --from 2026-04-01 --month 9'))[1], /after 2026-04-01/);
+  assert.match((await balance(' --from 2027-04-01'))[1], /1 to 12/);
+  assert.match((await command(set))[1], /do not end on the balance date/);
+  assert.equal((await inTenant("SELECT FROM events WHERE action = 'balance_date_set'")).length, 1);
+  assert.equal((await inTenant('SELECT FROM balance_dates', theirs)).length, 1);
+  await assert.rejects(inTenant('DELETE FROM balance_dates'), /permission denied/);
+  await connected('postgres', async (client) => {
+    await assert.rejects(client.query('DELETE FROM balance_dates'), /not allowed/);
+    await assert.rejects(client.query('TRUNCATE balance_dates'), /not allowed/);
+  });
+});
+
+test('the balance months that tax settings held become the balance dates of the books', async () => {
+  const old = `${name}_old`;
+  const migrations = loadMigrations();
+  const before = migrations.filter((migration) => migration.name < '0023');
+  await connected('postgres', (client) => client.query(`CREATE DATABASE ${old} OWNER accounting_migrator`), 'postgres');
+  await connected('accounting_migrator', (client) => migrate(client, before), old);
+  await connected('postgres', async (client) => {
+    await client.query(`INSERT INTO books VALUES ('${mine}', 'ledger', 'NZ', 'NZD', 'UTC')`);
+    await client.query(`INSERT INTO tax_registrations (tenant_id, id, country) VALUES ('${mine}', '${mine}', 'NZ')`);
+    await client.query(`INSERT INTO tax_settings VALUES ('${mine}', '${mine}', '2024-04-01', 'payments', 2, 3, 9, 'per_line')`);
+  }, old);
+  await connected('accounting_migrator', (client) => migrate(client, migrations), old);
+  await connected('postgres', async (client) => {
+    const { rows } = await client.query('SELECT starts_on::text, month FROM balance_dates');
+    assert.deepEqual(rows, [{ starts_on: '2024-04-01', month: 9 }]);
+  }, old);
+  await connected('postgres', (client) => client.query(`DROP DATABASE ${old}`), 'postgres');
 });

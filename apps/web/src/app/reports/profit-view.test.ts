@@ -17,6 +17,7 @@ const report: ProfitAndLoss = {
   from: '2025-04-01',
   to: '2026-03-31',
   comparedWith: null,
+  months: [],
   currency: 'NZD',
   decimals: 2,
   sections: [section('sales', '100000', '4000'), { key: 'direct_costs', ...figures('0'), lines: [] }, section('expenses', '130000', '6100')],

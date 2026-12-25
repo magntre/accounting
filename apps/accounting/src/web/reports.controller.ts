@@ -62,7 +62,7 @@ export class ReportsController {
   }
 
   async #read<Result extends object>(work: (ledger: Reads) => Promise<Result | Refused>): Promise<Result> {
-    if (!this.#ledger) throw new ApiError('unavailable');
+    if (!this.#ledger) throw new ApiError('reports_not_set_up');
     try {
       return answered(await work(this.#ledger));
     } catch (error) {
@@ -129,7 +129,8 @@ export class ReportsController {
   @Get(routes.profitAndLoss)
   @Needs(readProfitAndLoss)
   profitAndLoss(@Req() request: SignedInRequest, @Query() query: Params): Promise<ProfitAndLoss> {
-    const asked = { ...asRange(query), compare: flag(query.compare) };
+    const range = query.from === undefined && query.to === undefined ? null : asRange(query);
+    const asked = { range, compare: flag(query.compare), byMonth: flag(query.byMonth), now: new Date() };
     return this.#read((ledger) => profitAndLoss(this.#database, ledger, request.session!.tenant, asked));
   }
 

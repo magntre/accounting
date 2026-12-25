@@ -50,6 +50,10 @@ export class Api {
     return this.#call('GET', path);
   }
 
+  post(path: string, body: object): Promise<unknown> {
+    return this.#call('POST', path, body);
+  }
+
   postCsv(path: string, file: Blob): Promise<unknown> {
     return this.#call('POST', path, file);
   }

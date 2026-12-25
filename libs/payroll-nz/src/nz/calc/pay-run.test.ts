@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { parseDate } from '../../run/dates.ts';
 import { nzd } from '../../run/money.ts';
 import { journalOf } from './journal.ts';
-import { calculatePay, type Earning, type LeaveKind, type PayRun } from './pay-run.ts';
+import { calculatePay, extraPayTaxedAtLowestRate, type Earning, type LeaveKind, type PayRun } from './pay-run.ts';
 import type { RefusalCode } from '../refusals.ts';
 import { payslipOf } from './payslip.ts';
 import { parseTaxCode } from './tax-code.ts';
@@ -518,4 +518,17 @@ test('the starting-out and training wage need the employer to confirm their cond
 test('an alternative holiday exchanged for payment is refused by name (Holidays Act 2003 s 61)', () => {
   const earnings: Earning[] = [wages(90_000n), { kind: 'alternative-holiday-exchanged', amount: nzd(20_000n) }];
   assert.throws(() => calculatePay({ ...week, earnings }), { code: 'alternative-holiday-exchanged' });
+});
+
+test('an extra pay taxed at the lowest rate is told apart for the employment information file', () => {
+  const bonus = (earlier: bigint) =>
+    calculatePay({
+      ...week,
+      taxCode: parseTaxCode('M'),
+      earnings: [{ kind: 'extra', name: 'Bonus', amount: nzd(10_000n) }],
+      earlierPays: earlier === 0n ? [] : [{ paidOn: parseDate('2027-03-25'), gross: nzd(earlier) }],
+    });
+  assert.equal(extraPayTaxedAtLowestRate(bonus(0n)), true);
+  assert.equal(extraPayTaxedAtLowestRate(bonus(100_000n)), false);
+  assert.equal(extraPayTaxedAtLowestRate(calculatePay(week)), false);
 });

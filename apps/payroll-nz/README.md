@@ -251,7 +251,7 @@ away for long, `users disable` or `users unlink` them. Payroll keeps its own
 users and sessions: no accounting account or session works here. The pages
 people sign in to are not built yet, so these rules are not enforced yet
 ([ADR 0005](../../docs/adr/0005-sign-in.md),
-[ADR 0010](../../docs/adr/0010-payroll-users.md)).
+[ADR 0011](../../docs/adr/0011-payroll-users.md)).
 
 ## Comparing past pay runs
 

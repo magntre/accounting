@@ -14,7 +14,9 @@ import { accountLinesExport, type LinesAsked } from './reports-api.ts';
     @let now = store.state();
     <h1 tabindex="-1">Account lines</h1>
     <p class="no-print">
-      @if (since()) {
+      @if (back() === 'balance-sheet') {
+        <a routerLink="/reports/balance-sheet" [queryParams]="{ date: asOf() ?? to(), compare: compare() }">Back to the balance sheet</a>
+      } @else if (since()) {
         <a routerLink="/reports/profit" [queryParams]="{ from: since(), to: asOf() ?? to(), compare: compare() }">Back to the profit and loss</a>
       } @else {
         <a routerLink="/reports/trial-balance" [queryParams]="{ date: asOf() ?? to() }">Back to the trial balance</a>
@@ -51,7 +53,12 @@ import { accountLinesExport, type LinesAsked } from './reports-api.ts';
           @let view = shown()!;
           <h2>{{ view.account }}</h2>
           <p>{{ view.title }}</p>
-          <p class="muted">{{ view.earlier }}</p>
+          @if (view.changed) {
+            <p>{{ view.changed }}</p>
+          }
+          @if (view.unsummed) {
+            <p>{{ view.unsummed }}</p>
+          }
           @if (view.refused) {
             <app-notice wrong>{{ view.refused }}</app-notice>
           }
@@ -60,29 +67,49 @@ import { accountLinesExport, type LinesAsked } from './reports-api.ts';
           }
           @if (view.empty) {
             <p>Nothing is booked on this account in these days.</p>
-          } @else {
-            <table class="rows" role="table">
-              <caption class="muted">{{ view.caption }}</caption>
-              <thead>
-                <tr role="row">
-                  <th scope="col" role="columnheader" class="day">Date</th>
-                  <th scope="col" role="columnheader" class="details">What</th>
-                  <th scope="col" role="columnheader" class="amount">Debit</th>
-                  <th scope="col" role="columnheader" class="amount">Credit</th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (row of view.rows; track $index) {
-                  <tr role="row">
-                    <td role="cell" class="day">{{ row.date }}</td>
-                    <td role="cell" class="details">{{ row.what }}</td>
-                    <td role="cell" class="amount">{{ row.debit }}</td>
-                    <td role="cell" class="amount">{{ row.credit }}</td>
-                  </tr>
-                }
-              </tbody>
-            </table>
           }
+          <table class="rows" role="table">
+            <caption class="muted">{{ view.caption }}</caption>
+            <thead>
+              <tr role="row">
+                <th scope="col" role="columnheader" class="day">Date</th>
+                <th scope="col" role="columnheader" class="details">What</th>
+                <th scope="col" role="columnheader" class="amount">Debit</th>
+                <th scope="col" role="columnheader" class="amount">Credit</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (held of view.before; track $index) {
+                <tr role="row">
+                  <th scope="row" role="rowheader" colspan="2" class="balance">{{ held.label }}</th>
+                  <td role="cell" class="amount">{{ held.debit }}</td>
+                  <td role="cell" class="amount">{{ held.credit }}</td>
+                </tr>
+              }
+              @for (row of view.rows; track $index) {
+                <tr role="row">
+                  <td role="cell" class="day">{{ row.date }}</td>
+                  <td role="cell" class="details">
+                    {{ row.what }}
+                    @if (row.documents) {
+                      <div class="muted">{{ row.documents }}</div>
+                    }
+                  </td>
+                  <td role="cell" class="amount">{{ row.debit }}</td>
+                  <td role="cell" class="amount">{{ row.credit }}</td>
+                </tr>
+              }
+            </tbody>
+            <tfoot>
+              @for (held of view.atEnd; track $index) {
+                <tr role="row">
+                  <th scope="row" role="rowheader" colspan="2" class="balance">{{ held.label }}</th>
+                  <td role="cell" class="amount">{{ held.debit }}</td>
+                  <td role="cell" class="amount">{{ held.credit }}</td>
+                </tr>
+              }
+            </tfoot>
+          </table>
           @if (now.more !== 'idle' && now.more !== 'loading') {
             <app-notice wrong>
               {{ problem(now.more) }}
@@ -106,6 +133,15 @@ import { accountLinesExport, type LinesAsked } from './reports-api.ts';
     :host {
       --day: 7rem;
     }
+    .details div {
+      font-weight: 400;
+      overflow-wrap: anywhere;
+    }
+    @media screen and (max-width: 700px) {
+      tr > .balance {
+        flex: 0 0 100%;
+      }
+    }
     h2 {
       margin: 0;
       font-size: var(--body);
@@ -120,6 +156,7 @@ export class AccountLinesComponent implements OnChanges {
   readonly asOf = input<string>();
   readonly since = input<string>();
   readonly compare = input<string>();
+  readonly back = input<string>();
   protected readonly store = new AccountLinesStore(inject(API));
   protected readonly shown = computed(() => {
     const now = this.store.state();
@@ -144,6 +181,6 @@ export class AccountLinesComponent implements OnChanges {
     event.preventDefault();
     if (!from || !to) return;
     if (from === this.asked.from && to === this.asked.to) void this.store.load(this.asked);
-    else void this.#router.navigate([], { queryParams: { account: this.asked.code, from, to, asOf: this.asOf() ?? this.to(), since: this.since(), compare: this.compare() } });
+    else void this.#router.navigate([], { queryParams: { account: this.asked.code, from, to, asOf: this.asOf() ?? this.to(), since: this.since(), compare: this.compare(), back: this.back() } });
   }
 }

@@ -13,7 +13,7 @@ function imports(path: string): string[] {
   return Array.from(found, ([, specifier = '']) => specifier);
 }
 
-test('the library imports only itself, so no database, network or other project', () => {
+test('the library imports only itself and the shared values, so no database, network or other project', () => {
   const files = globSync('**/*.ts', { cwd: source });
   assert.ok(files.flatMap((file) => imports(resolve(source, file))).length > 0);
   for (const file of files) {
@@ -21,7 +21,7 @@ test('the library imports only itself, so no database, network or other project'
       if (file.endsWith('.test.ts') && testOnly.includes(specifier)) continue;
       assert.ok(specifier.startsWith('.'), `${file} imports ${specifier}`);
       const target = relative(source, resolve(source, dirname(file), specifier));
-      assert.ok(!target.startsWith('..'), `${file} imports ${specifier}`);
+      assert.ok(!target.startsWith('..') || /^\.\.\/\.\.\/nz-values\/src\//.test(target), `${file} imports ${specifier}`);
     }
   }
 });

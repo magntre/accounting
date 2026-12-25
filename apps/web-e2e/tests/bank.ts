@@ -1,22 +1,23 @@
 import type { Page } from '@playwright/test';
-import type { BankLine, BankLines } from '../../../libs/api/src/routes.ts';
+import type { BankLine, BankLines, CodingChoices, CodingPlan } from '../../../libs/api/src/routes.ts';
 import type { BankAccount } from '../../web/src/app/bank/bank-api.ts';
 
 const account = (id: string, label: string): BankAccount => ({ id, label, currency: 'NZD', decimals: 2 });
 
-const line = (id: string, date: string, amount: string, description: string, excluded: string | null = null, held = false): BankLine => ({
+const line = (id: string, date: string, amount: string, description: string, excluded: string | null = null, held = false, coding: BankLine['coding'] = null): BankLine => ({
   id,
   date,
   amount: { amount, currency: 'NZD' },
   description,
   excluded,
   held,
+  coding,
 });
 
 export const accounts = [account('1000', 'Everyday account'), account('1010', 'Savings account')];
 
 export const newest = [
-  line('a', '2026-03-13', '-18430', 'HARBOUR HARDWARE 4471'),
+  line('a', '2026-03-13', '-18430', 'HARBOUR HARDWARE 4471', null, false, { state: 'booked' }),
   line('b', '2026-03-12', '241500', 'Direct credit KOWHAI CAFE INV-0042'),
   line('c', '2026-03-12', '-1250', 'Monthly account fee', null, true),
   line('d', '2026-03-10', '-9900', 'Transfer entered twice', 'entered twice'),
@@ -25,14 +26,44 @@ export const newest = [
 
 export const older = [line('f', '2025-12-30', '-4500', 'Parking')];
 
+const choices: CodingChoices = {
+  registered: true,
+  taxCodes: [{ code: 'standard_sale', label: 'GST on sales', direction: 'sale', reasons: [], supplyInfo: false }],
+  accounts: [{ code: '4000', name: 'Sales', type: 'income', role: null }],
+  documents: [{ id: 'd', kind: 'invoice', number: 'INV-0042', party: 'Kowhai Cafe', date: '2026-03-01', outstanding: { amount: '241500', currency: 'NZD' } }],
+};
+
+const money = (amount: string) => ({ amount, currency: 'NZD' });
+
+const plan: CodingPlan = {
+  plan: 'seen',
+  date: '2026-03-12',
+  amount: money('241500'),
+  entry: [
+    { code: '1000', name: 'Everyday account', side: 'debit', amount: money('241500') },
+    { code: '4000', name: 'Sales', side: 'credit', amount: money('210000') },
+    { code: '2200', name: 'GST', side: 'credit', amount: money('31500') },
+  ],
+  tax: [{ row: 1, code: 'standard_sale', net: money('210000'), tax: money('31500'), gross: money('241500') }],
+  paid: [],
+  warnings: [],
+  hints: [],
+};
+
 export async function standIn(page: Page): Promise<void> {
   await page.route('**/api/bank/**', (route) => {
     const { pathname, search } = new URL(route.request().url());
-    const answers: Record<string, BankLines | { accounts: BankAccount[] }> = {
+    const answers: Record<string, BankLines | { accounts: BankAccount[] } | CodingChoices | CodingPlan | { coding: { key: string; state: 'pending' } }> = {
+      '/api/bank/lines/b/choices': choices,
+      '/api/bank/lines/e/choices': choices,
+      '/api/bank/lines/b/coding/plan': plan,
+      '/api/bank/lines/b/coding': { coding: { key: 'bank:b:1', state: 'pending' } },
       '/api/bank/accounts': { accounts },
-      '/api/bank/accounts/1000/lines': { lines: newest, next: 'older' },
-      '/api/bank/accounts/1000/lines?before=older': { lines: older, next: null },
-      '/api/bank/accounts/1010/lines': { lines: [], next: null },
+      '/api/bank/accounts/1000/lines': { lines: newest, next: 'older', open: null },
+      '/api/bank/accounts/1000/lines?open=true': { lines: newest.filter((line) => !line.held && line.excluded === null && !line.coding), next: null, open: 2 },
+      '/api/bank/accounts/1000/lines?before=older': { lines: older, next: null, open: null },
+      '/api/bank/accounts/1010/lines': { lines: [], next: null, open: null },
+      '/api/bank/accounts/1010/lines?open=true': { lines: [], next: null, open: 0 },
     };
     const json = answers[pathname + search];
     return json ? route.fulfill({ json }) : route.fulfill({ status: 404 });

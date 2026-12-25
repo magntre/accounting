@@ -8,6 +8,7 @@ const { tenantPolicy, lookedUp } = shared;
 export const expectedTables: shared.Expected = {
   accounts: { policies: [tenantPolicy], triggers: ['keep'] },
   allocations: { policies: [tenantPolicy], triggers: ['empty', 'keep'] },
+  balance_dates: { policies: [tenantPolicy], triggers: ['empty', 'keep'] },
   bank_accounts: { policies: [tenantPolicy], triggers: ['empty', 'keep', 'remove'] },
   bank_feeds: { policies: [tenantPolicy], triggers: ['empty', 'remove'] },
   bank_line_ids: { policies: [tenantPolicy], triggers: ['empty', 'keep', 'remove'] },
@@ -23,6 +24,7 @@ export const expectedTables: shared.Expected = {
   documents: { policies: [tenantPolicy], triggers: ['empty', 'keep', 'remove'] },
   events: { policies: [tenantPolicy], triggers: ['empty', 'keep'] },
   gateways: { policies: [tenantPolicy], triggers: ['empty', 'keep'] },
+  invoice_payments: { policies: [tenantPolicy], triggers: ['empty', 'keep'] },
   identities: { policies: lookedUp.identities, triggers: [] },
   link_codes: { policies: lookedUp.linkCodes, triggers: [] },
   posting_lines: { policies: [tenantPolicy], triggers: ['empty', 'keep', 'together'] },

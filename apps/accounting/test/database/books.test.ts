@@ -100,7 +100,7 @@ test('the commands reach the books of the tenant named, and no other', async () 
 
   assert.deepEqual(lines, [
     `ledger command=setup tenant=${other} method=CreateLedger status=OK`,
-    'the books are set up',
+    'the books are set up, with balance date in month 3',
     'accounts: 1 added, 0 renamed, 0 unchanged',
   ]);
   assert.deepEqual(await accounts(other), ['100 Their bank asset', 'OPENING Opening balances equity']);

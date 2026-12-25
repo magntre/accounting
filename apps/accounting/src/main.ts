@@ -7,7 +7,7 @@ import { Database } from './database/database.ts';
 import { readBounded } from './input.ts';
 import { connect, Ledger } from './ledger.ts';
 import { startFeedListener } from './listen.ts';
-import { listenSettings } from './settings.ts';
+import { ledgerDelivers, listenSettings } from './settings.ts';
 import { startWeb } from './web/serve.ts';
 import { webSettings } from './web/settings.ts';
 
@@ -39,9 +39,10 @@ process.exitCode = await run(
       for (const warning of settings.warnings) console.error(warning);
       const stopped = once(stopSignal(), 'abort');
       const { ACCOUNTING_CORE_ADDRESS: core, ACCOUNTING_LEDGER_ADDRESS: address } = process.env;
+      const delivers = ledgerDelivers(process.env);
       const ledger = core || address ? connect(process.env) : undefined;
       if (!ledger) console.error('warning: no ledger is configured, so bookings stay pending until outbox run or outbox deliver');
-      const web = await startWeb(settings, database, (line) => console.log(line), { ledger });
+      const web = await startWeb(settings, database, (line) => console.log(line), { ledger, delivers });
       console.log(`serving ${settings.origin.origin}`);
       console.log(`redirect address for the sign-in providers: ${new URL('/auth/callback', settings.origin).href}`);
       await stopped;

@@ -28,10 +28,6 @@ export const refusals = {
     what: 'A date with no rules table',
     byHand: `${taxByHand} Or update the app once rules for that date are published.`,
   },
-  'no-file-layout-for-date': {
-    what: 'A file for a date whose layout this app does not hold',
-    byHand: 'File it in myIR.',
-  },
   'minimum-wage-not-entered': {
     what: 'A date with no minimum wage entered',
     byHand: 'Check the rate at employment.govt.nz and update the app once it is published.',
