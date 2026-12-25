@@ -12,7 +12,7 @@ import { loadMigrations, migrate } from '../../src/database/migrations.ts';
 
 const name = `test_${randomUUID().replaceAll('-', '')}`;
 const at = (user: string, database = name) => ({ connectionString: `postgres://${user}@postgres:5432/${database}` });
-const [mine, theirs, coded, decided] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
+const [mine, theirs, coded, decided, noted] = [randomUUID(), randomUUID(), randomUUID(), randomUUID(), randomUUID()];
 const mapping = { date: { column: 'Date', format: 'DD/MM/YYYY' }, amount: 'Amount', description: ['Payee'] };
 
 let server: Database;
@@ -48,7 +48,7 @@ before(async () => {
   await connected('postgres', (client) => client.query(`CREATE DATABASE ${name} OWNER accounting_migrator`), 'postgres');
   await connected('accounting_migrator', (client) => migrate(client, loadMigrations()));
   server = new Database(new pg.Pool(at('accounting_server')));
-  for (const tenant of [mine, theirs, coded, decided]) {
+  for (const tenant of [mine, theirs, coded, decided, noted]) {
     await server.withTenant(tenant, async (client) => {
       await client.query("INSERT INTO books VALUES ($1, 'ledger', 'NZ', 'NZD', 'Pacific/Auckland')", [tenant]);
       await client.query("INSERT INTO accounts (tenant_id, id, code, name, type) VALUES ($1, $2, '100', 'Bank', 'asset')", [
@@ -258,4 +258,41 @@ test('a held line is one already stored, or its own, as a person says', async ()
   ]);
   await assert.rejects(inTenant(`UPDATE bank_line_ids SET line_id = '${other}'`, decided), /only moves away from a held line/);
   await assert.rejects(inTenant(`UPDATE bank_lines SET held = true WHERE id = '${other}'`, decided), /only excluded/);
+});
+
+test('pending lines are replaced and the newest balance is kept, until the feed is unbound', async () => {
+  const add = 'bank add --account 100 --label Cheque --first-date 2026-04-01';
+  assert.equal((await command(add, JSON.stringify(mapping), noted))[0], exit.done);
+  const [{ id: account }] = await inTenant('SELECT id FROM bank_accounts', noted);
+  assert.equal((await command('bank feed --account 100 --sub feed', '', noted))[0], exit.done);
+
+  const card = (description: string, currency = 'NZD') => ({ date: '2026-05-01', amount: { amount: '-5', currency }, description });
+  const balance = (amount: string, as_of: string, currency = 'NZD') => ({ amount: { amount, currency }, as_of });
+  const send = async (more: object) => {
+    const request = { bank_account_id: account, from_date: '2026-04-01', to_date: '2026-04-30', pulled_at: '2026-05-01T00:00:00Z', lines: [] };
+    const read = readPull({ ...request, ...more }, new Date());
+    assert.ok(!('refusal' in read));
+    return importPull(server, { tenant: noted, sub: 'feed' }, read);
+  };
+  const notes = async () => (await command('bank lines --account 100', '', noted))[1];
+
+  await send({ pending: { lines: [card('First'), card('Second')] }, balance: balance('100', '2026-05-01T00:00:00Z') });
+  await send({ pending: { lines: [card('Third')] }, balance: balance('200', '2026-04-30T00:00:00Z') });
+  await send({});
+  assert.match(await notes(), /pending 2026-05-01 -0\.05 Third\nbalance at the bank 1\.00,/);
+  await send({ balance: balance('300', '2026-05-01T00:00:00Z') });
+  for (const [more, reason] of [
+    [{ pending: { lines: [card('Other', 'AUD')] } }, 'PENDING_CURRENCY_MISMATCH'],
+    [{ balance: balance('1', '2026-05-01T00:00:00Z', 'AUD') }, 'CURRENCY_MISMATCH'],
+  ] as const) {
+    const refused = (await send(more)) as { refusal: { reason: string } };
+    assert.equal(refused.refusal.reason, reason);
+  }
+  assert.match(await notes(), /Third\nbalance at the bank 3\.00,/);
+  await send({ pending: { lines: [] } });
+  assert.doesNotMatch(await notes(), /pending/);
+
+  await send({ pending: { lines: [card('Fourth')] } });
+  assert.equal((await command('bank feed --account 100 --unbind', '', noted))[0], exit.done);
+  assert.doesNotMatch(await notes(), /pending|balance|pulled/);
 });

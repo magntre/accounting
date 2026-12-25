@@ -23,7 +23,7 @@ argument.
 | `bank list --tenant T` | Lists the bank accounts. |
 | `bank feed --tenant T --account CODE --sub S` | Binds a bank feed to the account; `--unbind` instead of `--sub` removes it. |
 | `bank import --tenant T --account CODE` | Reads a bank's CSV file from standard input and shows its lines; with `--save` stores the new ones. |
-| `bank lines --tenant T --account CODE` | Lists the stored lines. |
+| `bank lines --tenant T --account CODE` | Lists the stored lines, then what the feed last sent. |
 | `bank remove-upload --tenant T --upload ID` | Marks the lines one `--save` of a file stored as removed. |
 | `bank exclude --tenant T --line ID --reason R` | Marks a line as not counting; `bank include` undoes it. |
 | `bank same --tenant T --line ID --as ID` | Says that a held line is one already stored, the `--as` line. |
@@ -443,7 +443,8 @@ A bank feed is a separate program that sends a bank account's lines
 `bank feed --account 100 --sub <its caller name at the core>` prints the bank
 account id that the feed is configured with. One account takes one feed: to change
 it, unbind first.
-`--unbind` stops it and forgets the time of its last pull.
+`--unbind` stops it and forgets the time of its last pull, its balance and its
+pending lines.
 
 `listen` serves the feeds. An answer counts the lines sent: `added`, `known`,
 `changed`, `before_start` and `held`, a line kept aside because a file, an earlier
@@ -462,18 +463,21 @@ A refused request says why in the `magntre-refusal` trailer:
 
 | Status | Reason |
 |---|---|
-| `INVALID_ARGUMENT` | `BAD_REQUEST`, `TOO_MANY_LINES`, `BAD_LINE`, `SAME_ID_TWICE` |
+| `INVALID_ARGUMENT` | `BAD_REQUEST`, `TOO_MANY_LINES`, `BAD_LINE`, `SAME_ID_TWICE`, `BAD_PENDING`, `BAD_BALANCE` |
 | `NOT_FOUND` | `UNKNOWN_ACCOUNT` |
-| `FAILED_PRECONDITION` | `NOT_BOUND`, `CURRENCY_MISMATCH`, `STALE_PULL`, `CLOCK_AHEAD` |
+| `FAILED_PRECONDITION` | `NOT_BOUND`, `CURRENCY_MISMATCH`, `PENDING_CURRENCY_MISMATCH`, `STALE_PULL`, `CLOCK_AHEAD` |
 
 A refusal of one line also has `magntre-line`, counted from 0, and
 `magntre-field`. A feed with more than 1,000 lines sends them as shorter ranges
 of dates. A day of more than 1,000 lines cannot be sent: each part of it would
 mark the others gone. The same request is refused again until the feed or the books
 change: a `STALE_PULL` needs a newer pull, and a `CLOCK_AHEAD` a corrected
-clock. Pending lines and the balance are accepted and not yet kept.
-Each call is logged with the tenant, the feed's name and the
-counts or the reason.
+clock. `BAD_PENDING` and `PENDING_CURRENCY_MISMATCH` count `magntre-line` in
+`pending.lines`; a refused balance has `magntre-field` and no `magntre-line`. A
+request holds at most 500 pending lines. One without `pending` leaves the last
+set, and an empty one clears it. A balance older than the one kept is ignored,
+and the call still succeeds. Each call is logged with the tenant, the feed's name
+and the counts or the reason.
 
 | Variable for `listen` | Meaning |
 |---|---|
@@ -496,6 +500,10 @@ A line marked `[held]` may be one already stored. Say which it is:
   takes the feed's ids, date and description, and the held line is removed. This
   is not undone.
 - `bank different --line <held>`: the line counts and can be coded.
+
+After the lines, `bank lines` shows the pending lines the feed last sent, the sum
+of the held ones, the balance at the bank and when the feed last pulled, marked
+when that is over two days ago. Pending lines and the balance count in nothing.
 
 An upload with a line that a feed sends too is not removed: exclude its lines
 instead. Lines a feed sent cannot be removed as an upload, only excluded one by

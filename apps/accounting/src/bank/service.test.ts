@@ -53,6 +53,14 @@ test('a refusal carries its status, reason, line and field, and is logged with n
   assert.deepEqual(logged, [['bank lines refused', { tenant, sub: 'feed', reason: 'BAD_LINE' }]]);
 });
 
+test('a refused balance names its field and no line', async () => {
+  const { answer } = called({ balance: { amount: { amount: '1', currency: 'NZD' }, as_of: 'today' } });
+  await assert.rejects(answer, (error: any) => {
+    assert.deepEqual(error.trailers.getMap(), { 'magntre-refusal': 'BAD_BALANCE', 'magntre-field': 'as_of' });
+    return true;
+  });
+});
+
 test('an account that cannot exist is not found, without a line', async () => {
   const { answer } = called({});
   await assert.rejects(answer, (error: any) => {
