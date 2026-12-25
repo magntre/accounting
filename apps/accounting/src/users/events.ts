@@ -17,6 +17,7 @@ export type Action =
   | 'undone'
   | 'items_imported'
   | 'item_removed'
+  | 'supply_info_recorded'
   | 'rates_imported'
   | 'line_same'
   | 'line_different'

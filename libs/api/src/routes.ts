@@ -12,6 +12,7 @@ export const routes = {
   codingPlan: 'api/bank/lines/:line/coding/plan',
   coding: 'api/bank/lines/:line/coding',
   codingUndo: 'api/bank/lines/:line/coding/undo',
+  billSupplyInfo: 'api/bills/:id/supply-info',
   trialBalance: 'api/reports/trial-balance',
   trialBalanceExport: 'api/reports/trial-balance/export',
   accountLines: 'api/reports/account-lines',
@@ -136,6 +137,10 @@ export type LineCoding = {
     undo: { state: CodingState; refusal: string | null } | null;
   } | null;
 };
+
+export type SupplyInfoRequest = { heldOn: string };
+
+export type SupplyInfoHeld = { documentId: string; heldOn: string };
 
 export type CodingUndoRequest = { key: string };
 

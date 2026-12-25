@@ -10,7 +10,7 @@ import { unsettledTo } from '../reports/reports.ts';
 import { record, type Actor } from '../users/events.ts';
 import { filedReturns, nextToFile } from './filed.ts';
 import { periodHolding } from './return-preview.ts';
-import { booked, type Row } from './returns.ts';
+import { booked, countsOn, type Row } from './returns.ts';
 import { registration, type Registration } from './settings.ts';
 
 export type Recorder = { by: Actor; now: Date };
@@ -91,14 +91,15 @@ export async function markExternal(database: Database, tenant: string, end: Day,
     const unfit = judgePeriod(known);
     if (unfit) return unfit;
     const id = await insertReturn(client, tenant, found.id!, period);
-    const { rows } = await client.query<{ id: string }>(`${booked} AND d.due_date BETWEEN $2 AND $3`, [
+    const { rows } = await client.query<Pick<Row, 'id' | 'supplyInfo'>>(`${booked} AND ${countsOn} BETWEEN $2 AND $3`, [
       tenant,
       period.start,
       period.end,
     ]);
-    await takeDues(client, tenant, id, rows.map((row) => row.id));
+    const taken = rows.filter(({ supplyInfo }) => supplyInfo === null || supplyInfo === 'held').map((row) => row.id);
+    await takeDues(client, tenant, id, taken);
     await record(client, { tenant, at: now, by, action: 'tax_filed', subject: id });
-    return { id, taken: rows.length };
+    return { id, taken: taken.length };
   });
 }
 
