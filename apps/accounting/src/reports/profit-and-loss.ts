@@ -6,21 +6,16 @@ import { refused, type Refused } from '../refusal.ts';
 import { registration } from '../tax/settings.ts';
 import { lineOf, type Placed } from './lines.ts';
 import { books } from './reports.ts';
-import { readRows, type ChartAccount, type Read, type Reads } from './trial-balance.ts';
+import { dayBefore, readRange, readRows, type ChartAccount, type Range, type Read, type Reads } from './trial-balance.ts';
 import { yearStart, type BalanceMonth } from './years.ts';
 
 export type PlacedAccount = ChartAccount & Placed;
-export type Range = { from: string; to: string };
 export type Net = Map<string, bigint>;
 export type Opening = { date: string; profit: boolean } | undefined;
 
 const sections: Section[] = ['sales', 'direct_costs', 'other_income', 'expenses', 'income_tax'];
 
 const isoDay = (time: number) => new Date(time).toISOString().slice(0, 10);
-
-export function dayBefore(date: string): string {
-  return isoDay(Date.parse(`${date}T00:00:00Z`) - 86_400_000);
-}
 
 export function yearEarlier(date: string): string {
   const [year, month, day] = date.split('-').map(Number);
@@ -147,23 +142,6 @@ export async function held(database: Database, tenant: string) {
     );
     return { history: found.history, reportLines: found.country.reportLines, opening: rows.at(0) };
   });
-}
-
-const amounts = ({ rows }: Read) =>
-  rows.map((row) => `${row.account_id} ${row.currency} ${row.debits} ${row.credits}`).sort().join();
-
-export async function readRange(read: (date: string) => Promise<Read>, { from, to }: Range) {
-  let start = await read(dayBefore(from));
-  let end = await read(to);
-  let changed = false;
-  for (let again = 0; again < 2 && !(start.final && start.oneMoment); again += 1) {
-    const now = await read(dayBefore(from));
-    changed = amounts(now) !== amounts(start);
-    start = now;
-    if (!changed) break;
-    if (again === 0) end = await read(to);
-  }
-  return { start, end, changed };
 }
 
 export async function profitAndLoss(

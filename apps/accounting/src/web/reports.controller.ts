@@ -103,7 +103,7 @@ export class ReportsController {
     @Query() query: Params,
     @Res({ passthrough: true }) response: Response,
   ): Promise<string> {
-    const asked: LinesAsked = { code: text(query.code), ...asRange(query), size: exportPageLines };
+    const asked: LinesAsked = { code: text(query.code), ...asRange(query), size: exportPageLines, linesOnly: true };
     const pages = await everyPage((page) =>
       this.#read<AccountLinesPage>((ledger) => accountLines(this.#database, ledger, request.session!.tenant, { ...asked, page })),
     );
