@@ -1,5 +1,6 @@
 import { exit, refuse, type Command } from './command.ts';
 import { payAccounts, setPayAccount } from './pay-runs/accounts.ts';
+import { unbookedRuns } from './pay-runs/take.ts';
 
 const set: Command = {
   required: ['tenant', 'role', 'code'],
@@ -21,4 +22,18 @@ const list: Command = {
   },
 };
 
-export const payRunCommands: Record<string, Command> = { 'payroll-accounts set': set, 'payroll-accounts list': list };
+const unbooked: Command = {
+  required: ['tenant'],
+  act: async ({ database }, { tenant }, output) => {
+    const runs = await unbookedRuns(database, tenant!);
+    if (!runs.length) output.say('every pay run is booked or refused');
+    for (const { id, payDate, state, reason } of runs) output.say([id, payDate, state, reason].filter(Boolean).join(' '));
+    return exit.done;
+  },
+};
+
+export const payRunCommands: Record<string, Command> = {
+  'payroll-accounts set': set,
+  'payroll-accounts list': list,
+  'pay-runs list': unbooked,
+};

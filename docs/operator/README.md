@@ -1191,6 +1191,15 @@ hand, so set the opening balances before runs are sent: they are refused,
 `pay_run_date`, at a date on or after the pay day of a run that is queued or
 booked.
 
+`accounting pay-runs list --tenant <tenant>` lists the runs that are held or not
+booked yet, by pay date: the id, the pay date, `HELD` or `SAVED`, and why a held
+one is held. A held run is queued when the payroll system sends it again, after
+`payroll-accounts set` for one held with `UNMAPPED_ROLE`, and a queued one waits
+for the outbox. A run held with `BEFORE_OPENING` is dated on or before the
+opening balances and is not booked. `SAVED` with `NOT_POSTED` and the ledger's reason, or with
+`CONFLICTED`, will not be booked by waiting. A refused run is not listed: its
+answer is final.
+
 ## A bank feed
 
 A bank feed is a separate program that sends a bank account's lines

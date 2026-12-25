@@ -6,7 +6,7 @@ import type { Database } from '../database/database.ts';
 import type { State } from '../outbox/store.ts';
 import { reversalTarget, type Link } from './chain.ts';
 import { payRunMethods, payRunService } from './service.ts';
-import { answerOf, type Standing } from './take.ts';
+import { answerOf, notPosted, type Standing } from './take.ts';
 import { lockedThrough } from './locked.ts';
 
 const tenant = '6f1c9e2a-3b4d-4c5e-8f90-123456789abc';
@@ -137,6 +137,23 @@ test('a correction answers with its reversal, and a reversal alone is booked whe
     state: 'BOOKED',
     reason: '',
   });
+});
+
+test('the list says which saved run no wait will book', () => {
+  const standing = (posting: Link['posting'], reversal: Link['reversal'] = null) => ({
+    run: { lines: 2, posting },
+    target: { ...link(booking('booked'), reversal), posting: booking('booked') },
+    superseded: false,
+    waits: false,
+    beforeOpening: false,
+  });
+  const reversal = (state: State, refusal: string | null) => ({ id: 'void', state, date: '2026-07-15', refusal });
+  assert.equal(notPosted(standing(booking('pending'))), undefined);
+  assert.equal(notPosted(standing(booking('conflicted'))), 'CONFLICTED');
+  assert.equal(notPosted(standing(null, reversal('refused', 'UNKNOWN_ACCOUNT'))), 'NOT_POSTED UNKNOWN_ACCOUNT');
+  const abandoned = standing(null, reversal('refused', 'ABANDONED'));
+  assert.equal(notPosted(abandoned), undefined);
+  assert.deepEqual(answerOf(abandoned), { state: 'HELD', reason: 'UNMAPPED_ROLE' });
 });
 
 test('the entry to reverse is the nearest replaced one that was booked, unless a nearer one is not answered', () => {
