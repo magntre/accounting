@@ -2,12 +2,13 @@ import { parseArgs } from 'node:util';
 import pg from 'pg';
 import { bankCommands } from './bank-commands.ts';
 import { chartFile, importAccounts } from './books/import-accounts.ts';
-import { balanceCommands } from './balance-commands.ts';
+import { bookCommands } from './books-commands.ts';
 import { setupBooks } from './books/setup.ts';
 import { codingCommands } from './coding-commands.ts';
 import { exit, refuse, type Command, type Host, type Output, type Services, type Values } from './command.ts';
 import { documentCommands } from './document-commands.ts';
 import { gatewayCommands } from './gateway-commands.ts';
+import { heldCommands } from './held-commands.ts';
 import { payRunCommands } from './pay-run-commands.ts';
 import { judge, readFacts } from './database/check.ts';
 import type { Database } from './database/database.ts';
@@ -45,13 +46,13 @@ const commands: Record<string, Command> = {
   },
   setup: {
     required: ['tenant', 'country', 'currency', 'time-zone'],
-    optional: ['balance-month'],
+    optional: ['balance-month', 'name'],
     writes: true,
     ledger: () => true,
     act: async ({ database, ledger }, values, output) => {
-      const input = { country: values.country!, currency: values.currency!, timeZone: values['time-zone']!, balanceMonth: values['balance-month'] };
+      const input = { country: values.country!, currency: values.currency!, timeZone: values['time-zone']!, balanceMonth: values['balance-month'], name: values.name };
       const { createLedger } = logged(ledger!, 'command=setup', output.warn);
-      const result = await setupBooks({ database, createLedger }, values.tenant!, input);
+      const result = await setupBooks({ database, createLedger }, values.tenant!, input, values.by);
       if ('refused' in result) return refuse(result, output);
       const set = result.created ? 'the books are set up' : 'the books were already set up like this';
       const balance = result.balanceMonth ? `balance date in month ${result.balanceMonth}` : 'no balance date yet';
@@ -71,12 +72,13 @@ const commands: Record<string, Command> = {
       return exit.done;
     },
   },
-  ...balanceCommands,
+  ...bookCommands,
   ...postingCommands,
   ...bankCommands,
   ...codingCommands,
   ...documentCommands,
   ...gatewayCommands,
+  ...heldCommands,
   ...payRunCommands,
   ...rateCommands,
   ...taxCommands,
@@ -84,8 +86,9 @@ const commands: Record<string, Command> = {
 };
 
 const usage = `usage: accounting migrate | check | serve | listen
-       accounting setup --tenant T --country NZ --currency NZD --time-zone Pacific/Auckland [--balance-month M] [--by NAME]
+       accounting setup --tenant T --country NZ --currency NZD --time-zone Pacific/Auckland [--balance-month M] [--name NAME] [--by NAME]
        accounting books balance-date --tenant T [--from D --month M] [--by NAME]
+       accounting books name --tenant T [--name NAME] [--by NAME]
        accounting books ledger-check --tenant T
        accounting accounts import --tenant T [--by NAME] < chart.csv
        accounting opening-balances --tenant T --date D [--book [--difference=X]] [--by NAME] < balances.csv
@@ -104,13 +107,18 @@ const usage = `usage: accounting migrate | check | serve | listen
        accounting open-items import --tenant T [--book] [--by NAME] < items.csv
        accounting open-items list --tenant T
        accounting open-items remove --tenant T --document ID [--by NAME]
-       accounting accounts role --tenant T --code CODE --role tax|tax_pending|receivable|payable|gateway_clearing|sales [--by NAME]
+       accounting open-items supply-info --tenant T --document ID --held-on D [--by NAME]
+       accounting accounts role --tenant T --code CODE --role tax|tax_pending|tax_rounding|receivable|payable|gateway_clearing|sales [--by NAME]
        accounting gateways set --tenant T --gateway G --currency C --code CODE [--by NAME]
        accounting gateways list --tenant T [--history]
        accounting payroll-accounts set --tenant T --role R --code CODE [--by NAME]
        accounting payroll-accounts list --tenant T
+       accounting held list --tenant T
+       accounting held release | dismiss --tenant T --invoice ID --content HASH --note TEXT [--by NAME]
        accounting tax set --tenant T --from D --basis payments --filing-months N --cycle-end M [--by NAME]
        accounting tax show --tenant T
+       accounting tax mark-external --tenant T --period D [--by NAME]
+       accounting tax post-rounding --tenant T --period D [--by NAME]
        accounting rates import --tenant T [--confirm] [--by NAME] < rates.csv
        accounting rates add --tenant T --currency C --date D --quote Q --rate R --source S [--confirm] [--by NAME]
        accounting rates list --tenant T [--currency C [--date D]]
@@ -122,7 +130,7 @@ const usage = `usage: accounting migrate | check | serve | listen
        accounting users list --tenant T`;
 
 function parse(argv: string[]): { name: string; values: Values } | undefined {
-  const words = ['accounts', 'bank', 'books', 'gateways', 'open-items', 'outbox', 'payroll-accounts', 'rates', 'tax', 'users'].includes(argv[0]) ? 2 : 1;
+  const words = ['accounts', 'bank', 'books', 'gateways', 'held', 'open-items', 'outbox', 'payroll-accounts', 'rates', 'tax', 'users'].includes(argv[0]) ? 2 : 1;
   const name = argv.slice(0, words).join(' ');
   const command: Pick<Command, 'required' | 'optional' | 'flags' | 'writes'> | undefined =
     name === 'migrate' ? { required: [] } : Object.hasOwn(commands, name) ? commands[name] : undefined;

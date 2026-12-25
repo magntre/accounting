@@ -1,5 +1,7 @@
 import { ApiError, type Api } from '../api.ts';
-import { routes, type AccountBalance, type AccountLine, type AccountLinesPage, type BalanceSheet, type Figure, type Money, type ProfitAndLoss, type StatementLine, type StatementSection, type TrialBalance, type TrialBalanceAccount, type TrialBalanceTotal, type Unconverted } from '../../../../../libs/api/src/routes.ts';
+import { ages } from './owed-view.ts';
+import { dayAsked } from './report-texts.ts';
+import { routes, type AccountBalance, type AccountLine, type AccountLinesPage, type BalanceSheet, type Figure, type Money, type Owed, type OwedDocument, type OwedSide, type ProfitAndLoss, type StatementLine, type StatementSection, type TrialBalance, type TrialBalanceAccount, type TrialBalanceTotal, type Unconverted } from '../../../../../libs/api/src/routes.ts';
 
 const isMoney = (value: Money | undefined, currency: string) => typeof value?.amount === 'string' && /^-?\d{1,30}$/.test(value.amount) && value.currency === currency;
 
@@ -76,7 +78,7 @@ export async function accountLines(api: Api, asked: LinesAsked, next?: string): 
 
 export type ProfitAsked = { readonly from: string; readonly to: string; readonly compare: boolean };
 
-const profitQuery = ({ from, to, compare }: ProfitAsked) => new URLSearchParams({ from, to, compare: String(compare) }).toString();
+const profitQuery = ({ from, to, compare }: ProfitAsked) => new URLSearchParams({ ...(from || to ? { from, to } : {}), compare: String(compare) }).toString();
 
 const isFigure = (figure: Figure | undefined, currency: string) =>
   !!figure && isMoney(figure.amount, currency) && [figure.earlier, figure.change].every((money) => money === null || isMoney(money, currency));
@@ -96,8 +98,7 @@ const isUnconverted = (row: Unconverted) =>
 const isProfit = (body: Partial<ProfitAndLoss>, { from, to }: ProfitAsked) => {
   const currency = body.currency;
   return (
-    body.from === from &&
-    body.to === to &&
+    (from || to ? body.from === from && body.to === to : !!dayAsked(body.from) && !!dayAsked(body.to)) &&
     typeof currency === 'string' &&
     isPlaces(body.decimals) &&
     (body.comparedWith === null || typeof body.comparedWith?.from === 'string') &&
@@ -152,4 +153,36 @@ export async function balanceSheet(api: Api, asked: SheetAsked): Promise<Balance
   const body = (await api.get(`/${routes.balanceSheet}?${sheetQuery(asked)}`)) as Partial<BalanceSheet> | undefined;
   if (!body || !isSheet(body, asked)) throw new ApiError(502, 'bad_answer', '');
   return body as BalanceSheet;
+}
+
+const isMonies = (currency: string, ...monies: Money[]) => monies.every((money) => isMoney(money, currency));
+
+const isOwedDocument = (document: OwedDocument) =>
+  typeof document?.id === 'string' &&
+  typeof document.number === 'string' &&
+  typeof document.date === 'string' &&
+  isText(document.dueDate) &&
+  ages.some(({ key }) => key === document.age) &&
+  typeof document.currency === 'string' &&
+  isPlaces(document.decimals) &&
+  isMonies(document.currency, document.total, document.paid, document.owing, document.notBooked);
+
+const isOwedSide = (side: OwedSide | undefined) =>
+  !!side &&
+  isText(side.code) &&
+  Array.isArray(side.contacts) &&
+  side.contacts.every((contact) => typeof contact?.name === 'string' && Array.isArray(contact.documents) && contact.documents.every(isOwedDocument)) &&
+  Array.isArray(side.totals) &&
+  side.totals.every((total) => typeof total?.currency === 'string' && isPlaces(total.decimals) && isMonies(total.currency, ...ages.map(({ key }) => total[key]), total.owing, total.notBooked)) &&
+  Array.isArray(side.control) &&
+  side.control.every((held) => typeof held?.currency === 'string' && isPlaces(held.decimals) && isMonies(held.currency, held.ledger, held.documents, held.difference)) &&
+  side.contacts.every((contact) => contact.documents.every((document) => side.totals.some((total) => total.currency === document.currency)));
+
+export const owedExport = (date: string) => `/${routes.owedExport}?date=${encodeURIComponent(date)}`;
+
+export async function owed(api: Api, date: string): Promise<Owed> {
+  const body = (await api.get(`/${routes.owed}?date=${encodeURIComponent(date)}`)) as Partial<Owed> | undefined;
+  const sound = body?.date === date && typeof body.oneMoment === 'boolean' && typeof body.final === 'boolean' && typeof body.unsettled?.count === 'number' && Array.isArray(body.unsettled.postings) && isOwedSide(body.receivable) && isOwedSide(body.payable);
+  if (!sound) throw new ApiError(502, 'bad_answer', '');
+  return body as Owed;
 }

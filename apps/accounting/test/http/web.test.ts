@@ -31,6 +31,7 @@ const user = '7a2d0f3b-4c5e-4d6f-9a01-23456789abcd';
 const signedIn = { cookie: `__Host-session=${'a'.repeat(43)}` };
 let lookups = 0;
 const writes: string[] = [];
+const recorded: unknown[][] = [];
 const asked: unknown[] = [];
 const counted: unknown[] = [];
 const accounts = [
@@ -45,6 +46,7 @@ const bankAccount = {
   firstDate: '2026-04-01',
   kind: 'term',
 };
+const bankMapping = { date: { column: 'Date', format: 'DD/MM/YYYY' }, amount: 'Amount', description: ['Payee'] };
 const bankLine = {
   id: '9c4f2b5d-6e70-4f81-ac23-456789abcdef',
   date: '2026-04-02',
@@ -59,18 +61,27 @@ const rate = { currency: 'USD', date: '2026-04-02', quoted: '1.6', quote: 'home_
 const client = {
   query: async (text: string, values?: unknown[]) => {
     if (text.startsWith('SELECT tenant_id FROM sessions')) return { rows: [{ tenant_id: tenant }] };
+    if (text.startsWith('SELECT u.id, u.source')) return { rows: [] };
     if (text.startsWith('SELECT u.id')) return { rows: [{ user, name: 'Sam', role: 'owner', live: true }] };
     if (text.startsWith('SELECT time_zone')) return { rows: [{ zone: 'UTC' }] };
-    if (text.startsWith('SELECT country')) return { rows: [{ country: 'NZ', currency: 'NZD', timeZone: 'UTC' }] };
+    if (text.startsWith('SELECT country')) return { rows: [{ country: 'NZ', currency: 'NZD', timeZone: 'UTC', businessName: 'Example Trading' }] };
     if (text.startsWith('SELECT id, code')) return { rows: accounts };
-    if (text.startsWith('SELECT x.id')) return { rows: [{ ...bankAccount, mapping: {}, timeZone: 'UTC' }] };
+    if (text.includes('AS taken')) {
+      const chart = { id: bankAccount.id, type: 'asset', role: null, currency: 'NZD', opened: '2026-03-31', shared: null, taken: false };
+      return { rows: values?.[1] === '100' ? [chart] : [] };
+    }
+    if (text.startsWith('SELECT x.id')) return { rows: [{ ...bankAccount, mapping: bankMapping, timeZone: 'UTC' }] };
     if (text.startsWith('SELECT FROM bank_accounts')) return { rows: values?.[1] === bankAccount.id ? [{}] : [] };
+    if (text.startsWith('SELECT bank_account_id AS account FROM bank_lines')) {
+      return { rows: values?.[1] === bankLine.id ? [{ account: bankAccount.id }] : [] };
+    }
     if (text.startsWith('SELECT l.id')) return { rows: [bankLine] };
     if (text.startsWith('SELECT count(*)::int AS open')) return { rows: [{ open: 4 }] };
     if (text.startsWith('SELECT 1 FROM books')) return { rows: [] };
     if (text.startsWith('SELECT count(*)::int AS count FROM postings')) return (counted.push(values), { rows: [{ count: 3 }] });
     if (text.startsWith('SELECT DISTINCT ON (rate_date)')) return (asked.push(values!.slice(1, 3)), { rows: [rate] });
     if (text.startsWith('SELECT DISTINCT ON (currency')) return { rows: [rate] };
+    if (text.startsWith('INSERT INTO events')) recorded.push(values!);
     if (text.startsWith('INSERT INTO') || text.startsWith('SELECT pg_advisory')) writes.push(text.split(' ', 3).join(' '));
     return { rows: [], rowCount: 1 };
   },
@@ -90,7 +101,7 @@ const database = {
 const lines: string[] = [];
 let logged = () => {};
 let permissionKey: string;
-let start: (given: object, ledger?: object, delivers?: boolean) => Promise<typeof web>;
+let start: (given: object, ledger?: object, delivers?: boolean, changed?: { jsonBytes: number }) => Promise<typeof web>;
 let web: {
   app: { get: (token: unknown) => ModulesContainer; getHttpServer: () => { requestTimeout: number; headersTimeout: number } };
   port: number;
@@ -107,7 +118,7 @@ before(async () => {
     ACCOUNTING_WEB_LISTEN: '127.0.0.1:0',
     ACCOUNTING_WEB_ORIGIN: 'https://localhost',
     ACCOUNTING_WEB_ROOT: join(directory, 'public'),
-    ACCOUNTING_WEB_JSON_BYTES: '64',
+    ACCOUNTING_WEB_JSON_BYTES: '128',
     ACCOUNTING_WEB_SIGNIN_PER_ADDRESS: '3',
     ACCOUNTING_WEB_API_PER_SESSION: '2',
   });
@@ -115,7 +126,8 @@ before(async () => {
     lines.push(line);
     logged();
   };
-  start = (given, ledger, delivers) => serve.startWeb(settings, given, log, { now: () => 0, ledger, delivers });
+  start = (given, ledger, delivers, changed) =>
+    serve.startWeb({ ...settings, ...changed }, given, log, { now: () => 0, ledger, delivers });
   web = await start(database);
 });
 
@@ -185,10 +197,24 @@ test('every route is listed with its permission', () => {
     ['POST /api/opening', 'opening.book'],
     ['GET /api/bank/accounts', 'bank.read'],
     ['GET /api/bank/accounts/:id/lines', 'bank.read'],
+    ['GET /api/bank/lines/:line/held', 'bank.held.read'],
+    ['POST /api/bank/lines/:line/held', 'bank.held.decide'],
+    ['POST /api/bank/accounts/:id/uploads', 'bank.file.import'],
+    ['GET /api/bank/balances', 'bank.read'],
+    ['POST /api/bank/accounts', 'bank.accounts.add'],
+    ['GET /api/bank/accounts/:id/mapping', 'bank.read'],
+    ['POST /api/bank/accounts/:id/mapping', 'bank.accounts.change'],
+    ['GET /api/bank/accounts/:id/uploads', 'bank.read'],
+    ['POST /api/bank/uploads/:upload/remove', 'bank.file.remove'],
+    ['POST /api/bank/lines/:line/excluded', 'bank.lines.exclude'],
     ['GET /api/bank/lines/:line/choices', 'bank.coding.read'],
     ['POST /api/bank/lines/:line/coding/plan', 'bank.coding.plan'],
     ['POST /api/bank/lines/:line/coding', 'bank.coding.save'],
+    ['POST /api/bank/lines/:line/coding/undo', 'bank.coding.undo'],
     ['GET /api/bank/lines/:line/coding', 'bank.coding.read'],
+    ['GET /api/invoices/held', 'invoices.held.read'],
+    ['POST /api/invoices/held/release', 'invoices.held.release'],
+    ['POST /api/invoices/held/dismiss', 'invoices.held.dismiss'],
     ['GET /api/rates', 'rates.read'],
     ['POST /api/rates/import', 'rates.import'],
     ['GET /api/reports/trial-balance', 'reports.trial_balance.read'],
@@ -201,6 +227,11 @@ test('every route is listed with its permission', () => {
     ['GET /api/reports/profit-and-loss/export', 'reports.profit_and_loss.export'],
     ['GET /api/reports/balance-sheet', 'reports.balance_sheet.read'],
     ['GET /api/reports/balance-sheet/export', 'reports.balance_sheet.export'],
+    ['GET /api/reports/owed', 'reports.owed.read'],
+    ['GET /api/reports/owed/export', 'reports.owed.export'],
+    ['GET /api/tax/returns', 'tax.returns.read'],
+    ['POST /api/tax/returns', 'tax.returns.file'],
+    ['POST /api/bills/:id/supply-info', 'bills.supply_info.record'],
     ['POST /api/tax/returns/preview', 'tax.returns.read'],
     ['GET /api/payroll/accounts', 'payroll.accounts.read'],
     ['POST /api/payroll/accounts', 'payroll.accounts.update'],
@@ -216,7 +247,7 @@ test('a session is read and ended, within its limit', { timeout: 5000 }, async (
   lines.length = 0;
   assert.deepEqual(codeOf(await send('GET', '/api/session')), [401, 'unauthorized']);
   const read = await send('GET', '/api/session', signedIn);
-  assert.deepEqual(JSON.parse(read.body), { user: { name: 'Sam' }, country: 'NZ', currency: 'NZD', decimals: 2, timeZone: 'UTC' });
+  assert.deepEqual(JSON.parse(read.body), { user: { name: 'Sam' }, businessName: 'Example Trading', country: 'NZ', currency: 'NZD', decimals: 2, timeZone: 'UTC' });
   const ended = await send('DELETE', '/api/session', { ...json, ...signedIn });
   assert.equal(ended.status, 204);
   assert.match(String(ended.headers['set-cookie']), /^__Host-session=;.*Max-Age=0$/);
@@ -254,6 +285,23 @@ test('the books API takes a CSV file and says why it refuses one', async () => {
   assert.deepEqual(detailed(disagreed), [409, 'conflict', [{ code: 'difference' }]]);
 });
 
+test('a signed-in person whose role does not hold a route’s permission is forbidden it', async () => {
+  const demoted = {
+    ...client,
+    query: async (text: string, values?: unknown[]) =>
+      text.startsWith('SELECT u.id') ? { rows: [{ user, name: 'Sam', role: 'visitor', live: true }] } : client.query(text, values),
+  };
+  const first = web;
+  web = await start({ ...database, withTenant: async (_tenant: string, work: (given: typeof client) => unknown) => work(demoted) });
+  try {
+    const answer = await send('GET', '/api/opening', { cookie: `__Host-session=${'n'.repeat(43)}` });
+    assert.deepEqual(codeOf(answer), [403, 'forbidden']);
+  } finally {
+    await web.close();
+    web = first;
+  }
+});
+
 test('the postings waiting too long for the ledger are counted for the session’s tenant', async () => {
   assert.deepEqual(codeOf(await send('GET', '/api/postings/waiting')), [401, 'unauthorized']);
   const read = await send('GET', `/api/postings/waiting?tenant=${user}`, { cookie: `__Host-session=${'w'.repeat(43)}` });
@@ -275,6 +323,60 @@ test('bank accounts and their lines are read, and an unknown account is not foun
   assert.deepEqual(codeOf(await get('U', `${lines}?open=yes`)), [400, 'bad_request']);
 });
 
+test('a held line needs its decision, and a bank file is CSV, tried dry and then saved', async () => {
+  const post = (letter: string, path: string, body: string, type = 'application/json') =>
+    send('POST', path, { ...json, cookie: `__Host-session=${letter.repeat(43)}`, 'content-type': type }, body);
+  const held = `/api/bank/lines/${bankAccount.id}/held`;
+  const uploads = `/api/bank/accounts/${bankAccount.id}/uploads`;
+  assert.deepEqual(codeOf(await post('P', held, '{}')), [400, 'bad_request']);
+  assert.deepEqual(codeOf(await post('P', `${uploads}?dryRun=true&add=x`, 'a', 'text/csv')), [400, 'bad_request']);
+  assert.deepEqual(codeOf(await post('R', uploads, '{}')), [415, 'unsupported_media_type']);
+  const csv = 'Date,Amount,Payee\n02/04/2026,-5.00,Shop\n02/04/2026,0,Nil';
+  const send_ = async (letter: string, query: string) => JSON.parse((await post(letter, `${uploads}${query}`, csv, 'text/csv')).body);
+  writes.length = 0;
+  const row = { row: 2, date: '2026-04-02', amount: { amount: '-500', currency: 'NZD' }, description: 'Shop', verdict: 'new', chosen: true };
+  assert.deepEqual(await send_('R', '?dryRun=true'), { lines: [row], zero: 1, early: 0, upload: null });
+  assert.equal(writes.some((write) => write.startsWith('INSERT INTO')), false);
+  const saved = await send_('S', '');
+  assert.match(saved.upload, /^[0-9a-f-]{36}$/);
+  assert.deepEqual([recorded.at(-1)!.includes(user), recorded.at(-1)!.includes('file_imported')], [true, true]);
+});
+
+test('a bank account is added and its mapping changed by the signed-in person', async () => {
+  const post = (letter: string, path: string, body: object) =>
+    send('POST', path, { ...json, cookie: `__Host-session=${letter.repeat(43)}` }, JSON.stringify(body));
+  const mapping = `/api/bank/accounts/${bankAccount.id}/mapping`;
+  assert.equal((await send('GET', '/api/bank/balances', { cookie: `__Host-session=${'E'.repeat(43)}` })).status, 200);
+  const columns = { date: { column: 'D', format: 'YYYY-MM-DD' }, amount: 'A', description: ['P'] };
+  const added = await post('F', '/api/bank/accounts', { code: '100', label: 'x', mapping: columns });
+  const { id, firstDate } = JSON.parse(added.body);
+  assert.deepEqual([added.status, firstDate], [200, '2026-04-01']);
+  assert.deepEqual([user, 'bank_account_added', id].map((value) => recorded.at(-1)!.includes(value)), [true, true, true]);
+  assert.deepEqual(codeOf(await post('B', '/api/bank/accounts', { code: 100, label: 'x' })), [400, 'bad_request']);
+  const unmapped = await post('B', '/api/bank/accounts', { code: '1', label: 'x' });
+  assert.deepEqual([codeOf(unmapped), JSON.parse(unmapped.body).error.details[0].code], [[400, 'refused'], 'bad_mapping']);
+  assert.deepEqual(codeOf(await post('C', `/api/bank/accounts/${tenant}/mapping`, { mapping: columns })), [404, 'not_found']);
+  const changed = await post('D', mapping, { mapping: columns });
+  assert.deepEqual(JSON.parse(changed.body), { mapping: { skip: 0, ...columns } });
+  assert.deepEqual([recorded.at(-1)!.includes(user), recorded.at(-1)!.includes('bank_mapping_changed')], [true, true]);
+});
+
+test('an upload is listed or removed and a line left out only by its own id', async () => {
+  const session = (letter: string) => ({ cookie: `__Host-session=${letter.repeat(43)}` });
+  const post = (letter: string, path: string, body: string) => send('POST', path, { ...json, ...session(letter) }, body);
+  const uploads = `/api/bank/accounts/${bankAccount.id}/uploads`;
+  assert.deepEqual(JSON.parse((await send('GET', uploads, session('G'))).body), { uploads: [], next: null });
+  assert.deepEqual(codeOf(await send('GET', `/api/bank/accounts/${tenant}/uploads`, session('G'))), [404, 'not_found']);
+  assert.deepEqual(codeOf(await send('GET', `${uploads}?before=2`, session('J'))), [400, 'bad_request']);
+  assert.deepEqual(codeOf(await post('H', `/api/bank/uploads/${tenant}/remove`, '{}')), [400, 'refused']);
+  const excluded = `/api/bank/lines/${bankLine.id}/excluded`;
+  assert.deepEqual(codeOf(await post('H', excluded, '{"reason":5}')), [400, 'bad_request']);
+  assert.deepEqual(codeOf(await post('K', excluded, '{"reason":""}')), [400, 'refused']);
+  assert.deepEqual(JSON.parse((await post('K', excluded, '{"reason":null}')).body), { reason: null });
+  assert.deepEqual(JSON.parse((await post('I', excluded, '{"reason":"twice"}')).body), { reason: 'twice' });
+  assert.deepEqual([user, 'line_excluded', bankLine.id].map((value) => recorded.at(-1)!.includes(value)), [true, true, true]);
+});
+
 test('a coding needs its parts and its plan, and a line of the tenant', async () => {
   const path = `/api/bank/lines/${bankAccount.id}/coding`;
   const post = (letter: string, path: string, body: string, type = 'application/json') => {
@@ -287,8 +389,27 @@ test('a coding needs its parts and its plan, and a line of the tenant', async ()
   assert.deepEqual(codeOf(await post('Z', `${path}/plan`, 'a', 'text/csv')), [415, 'unsupported_media_type']);
   const unknown = await send('GET', path, { cookie: `__Host-session=${'V'.repeat(43)}` });
   assert.deepEqual(codeOf(unknown), [404, 'not_found']);
+  assert.deepEqual(codeOf(await post('Y', `${path}/undo`, '{}')), [400, 'bad_request']);
   const unnamed = await send('GET', '/api/bank/lines/1/choices', { cookie: `__Host-session=${'V'.repeat(43)}` });
   assert.deepEqual(codeOf(unnamed), [404, 'not_found']);
+});
+
+test('held invoices are listed, and resolving one needs its id, content and a note', async () => {
+  const session = (letter: string) => ({ cookie: `__Host-session=${letter.repeat(43)}` });
+  const post = (letter: string, action: string, body: string) =>
+    send('POST', `/api/invoices/held/${action}`, { ...json, ...session(letter) }, body);
+  const content = 'a'.repeat(64);
+  const first = web;
+  web = await start(database, {}, true, { jsonBytes: 1024 });
+  const listed = await send('GET', '/api/invoices/held', session('1'));
+  assert.deepEqual(JSON.parse(listed.body), { invoices: [], next: null });
+  assert.deepEqual(codeOf(await send('GET', '/api/invoices/held?after=a&after=b', session('1'))), [400, 'bad_request']);
+  assert.deepEqual(codeOf(await post('2', 'release', '{"invoice":"a"}')), [400, 'bad_request']);
+  assert.deepEqual(codeOf(await post('2', 'dismiss', `{"content":"${content}","note":"x"}`)), [400, 'bad_request']);
+  assert.deepEqual(codeOf(await post('3', 'dismiss', `{"invoice":"a","content":"${content}","note":""}`)), [400, 'refused']);
+  assert.deepEqual(codeOf(await post('3', 'release', `{"invoice":"a","content":"${content}","note":"x"}`)), [409, 'conflict']);
+  await web.close();
+  web = first;
 });
 
 test('a server that only reads the ledger is given no sender', async () => {
@@ -314,6 +435,7 @@ test('a report reads the books of the tenant of the session, and needs a ledger'
       if (text.startsWith('SELECT ledger_id')) return { rows: [{ ledgerId: 'ledger', currency: 'NZD' }] };
       if (text.startsWith('SELECT a.id, a.code')) return { rows: [{ ...accounts[0], ledgerAccount: 'ledger-100' }] };
       if (text.startsWith('SELECT country')) return { rows: [{ country: 'NZ' }] };
+      if (text.startsWith('WITH payments')) return { rows: [{ id: 'd', kind: 'invoice', number: 'INV-1', party: 'Someone', date: '2026-03-01', dueDate: null, currency: 'NZD', total: '300', paid: '100', notBooked: '0' }] };
       if (text.startsWith('SELECT time_zone'))
         return { rows: [text.includes('AS "timeZone"') ? { timeZone: 'UTC' } : { zone: 'UTC' }] };
       if (text.startsWith('SELECT starts_on')) return { rows: [{ startsOn: '2000-01-01', balanceMonth: 3 }] };
@@ -392,6 +514,14 @@ test('a report reads the books of the tenant of the session, and needs a ledger'
     assert.deepEqual([position.date, position.sections[0].amount.amount], ['2026-03-31', '5']);
     const printed = await send('GET', balances.replace('?', '/export?'), session('v'));
     assert.equal(printed.headers['content-disposition'], 'attachment; filename="balance-sheet.csv"');
+    const answered = await send('GET', '/api/reports/owed?date=2026-03-31', session('o'));
+    const owing = JSON.parse(answered.body);
+    const [contact] = owing.receivable.contacts;
+    assert.deepEqual([owing.date, contact.name, contact.documents[0].owing.amount], ['2026-03-31', 'Someone', '200']);
+    const aged = await send('GET', '/api/reports/owed/export?date=2026-03-31', session('p'));
+    assert.equal(aged.headers['content-disposition'], 'attachment; filename="owed.csv"');
+    assert.match(aged.body, /owed to us,Someone,INV-1,2026-03-01,,NZD,,2\.00,,,,2\.00,0\.00,/);
+    assert.deepEqual(codeOf(await send('GET', '/api/reports/owed?date=soon', session('o'))), [400, 'bad_request']);
     for (const unfit of ['date=soon', 'date=2026-03-31&compare=yes']) {
       const answer = await send('GET', `/api/reports/balance-sheet?${unfit}`, session('k'));
       assert.deepEqual(codeOf(answer), [400, 'bad_request']);
@@ -517,7 +647,7 @@ test('refusals have the error shape and reach nothing', async () => {
   assert.deepEqual(codeOf(await send('POST', '/api/x', { origin: 'https://localhost' })), [415, 'unsupported_media_type']);
   assert.deepEqual(codeOf(await send('GET', '/api/nothing')), [404, 'not_found']);
   assert.deepEqual(codeOf(await send('POST', '/api/x', json, '{')), [400, 'bad_request']);
-  assert.deepEqual(codeOf(await send('POST', '/api/x', json, `"${'a'.repeat(80)}"`)), [413, 'too_large']);
+  assert.deepEqual(codeOf(await send('POST', '/api/x', json, `"${'a'.repeat(160)}"`)), [413, 'too_large']);
   const csv = { ...json, 'content-type': 'text/csv' };
   assert.deepEqual(codeOf(await send('POST', '/api/x', csv, 'a'.repeat(300_000))), [413, 'too_large']);
 });

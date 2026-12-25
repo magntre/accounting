@@ -16,7 +16,7 @@ async function opened(answer: (path: string) => [number, unknown] | undefined = 
     const [status, body] = answer(path) ?? [200, path.endsWith('choices') ? choices : path.endsWith('plan') ? plan : { coding: { state: 'pending' } }];
     return new Response(JSON.stringify(body), { status });
   });
-  const entry = new EntryStore(api, { id: 'b', amount, decimals: 2 });
+  const entry = new EntryStore(api, { id: 'b', amount, decimals: 2, text: 'Direct credit' });
   await entry.load();
   return { entry, sent, ready: () => entry.state() as Ready };
 }
@@ -27,9 +27,9 @@ test('what will be booked is shown first, and booking sends the plan that was se
   const { entry, sent, ready } = await opened(undefined, -500n);
   assert.equal(ready().parts[0]?.amount, '5.00');
   entry.change(0, { pays: { account: '4000' } });
-  assert.equal(await entry.go(), false);
+  assert.equal(await entry.go(), 'stays');
   assert.equal(ready().plan?.plan, 'seen');
-  assert.equal(await entry.go(), true);
+  assert.equal(await entry.go(), 'booked');
   assert.deepEqual(sent.at(-1), ['/api/bank/lines/b/coding', { parts: [{ account: '4000', amount: '-5.00' }], plan: 'seen' }]);
 });
 
@@ -54,12 +54,12 @@ test('a changed plan is looked at again, and a save with no answer can be presse
   const { entry, ready } = await opened((path) => (path.endsWith('/coding') ? save : undefined));
   entry.change(0, { pays: { account: '4000' } });
   await entry.go();
-  assert.equal(await entry.go(), false);
+  assert.equal(await entry.go(), 'stays');
   assert.equal(ready().plan, undefined);
   assert.match(ready().problems[0]!, /^What would be booked has changed/);
   await entry.go();
   save = [502, {}];
-  assert.equal(await entry.go(), false);
+  assert.equal(await entry.go(), 'stays');
   assert.equal(ready().plan?.plan, 'seen');
   assert.match(ready().problems[0]!, /a line is never booked twice/);
 });
@@ -87,6 +87,39 @@ test('an answer that does not say the line is on its way is not taken as booked'
   const { entry, ready } = await opened((path) => (path.endsWith('/coding') ? [200, { coding: { key: 'k', state: 'refused' } }] : undefined));
   entry.change(0, { pays: { account: '4000' } });
   await entry.go();
-  assert.equal(await entry.go(), false);
+  assert.equal(await entry.go(), 'stays');
   assert.ok(ready().problems.length);
+});
+
+test('a line that is no longer to code is said to be gone, with the reason', async () => {
+  for (const [code, words] of [['coded', 'This line is coded already.'], ['held', 'This line is held as a possible duplicate.'], ['gone', 'The bank no longer has this line.'], ['excluded', 'This line is left out.'], ['no_line', 'This line is no longer there.']]) {
+    const { entry } = await opened((path) => (path.endsWith('plan') ? refusal(409, { code: code! }) : undefined));
+    entry.change(0, { pays: { account: '4000' } });
+    assert.deepEqual(await entry.go(), { gone: words });
+  }
+});
+
+test('a refused booking drops the plan, reads the choices again and says what changed', async () => {
+  const invoice = { id: 'i', kind: 'invoice', number: 'INV-9', party: 'A customer', date: '2026-03-01', outstanding: money('500') };
+  const account = { code: '4000', name: 'Sales', role: null as string | null };
+  let current = { registered: true, taxCodes: [{ code: 'outside', direction: 'none', label: 'Outside GST', supplyInfo: false, reasons: [] }], accounts: [account], documents: [invoice] };
+  let save = refusal(400, { code: 'outstanding', row: 1 });
+  const { entry, ready } = await opened((path) => (path.endsWith('choices') ? [200, current] : path.endsWith('/coding') ? save : undefined));
+  entry.change(0, { pays: { document: 'i' }, find: 'before' });
+  await entry.go();
+  current = { ...current, documents: [{ ...invoice, outstanding: money('400') }] };
+  await entry.go();
+  assert.equal(ready().plan, undefined);
+  assert.deepEqual(ready().problems, ['Part 1: this does not fit what is still owed on the document.']);
+  assert.match(ready().parts[0]!.find, /INV-9.*4\.00 open$/);
+  entry.change(0, { pays: { account: '4000' }, tax: 'standard_sale' });
+  await entry.go();
+  current = { ...current, accounts: [{ ...account, role: 'gateway_clearing' }] };
+  save = refusal(400, { code: 'account', row: 1 });
+  await entry.go();
+  assert.deepEqual(ready().problems, ['Part 1: this account takes only the tax code Outside GST.']);
+  entry.change(0, { tax: 'outside' });
+  await entry.go();
+  await entry.go();
+  assert.deepEqual(ready().problems, ['Part 1: this account cannot be used here.']);
 });

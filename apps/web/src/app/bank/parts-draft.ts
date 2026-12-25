@@ -14,21 +14,17 @@ export function wireAmount(minor: bigint, decimals: number): string {
 }
 
 export function signedAs(line: bigint, typed: bigint): bigint {
-  return line < 0n && typed > 0n ? -typed : typed;
+  return line < 0n ? -typed : typed;
 }
 
 export function remaining(line: bigint, amounts: readonly (bigint | undefined)[]): bigint | undefined {
   return amounts.reduce<bigint | undefined>((left, amount) => (left === undefined || amount === undefined ? undefined : left - amount), line);
 }
 
-function leftOf(line: bigint, read: readonly (bigint | undefined)[]): bigint | undefined {
-  const left = remaining(line, read);
-  return left === undefined || line >= 0n ? left : -left;
-}
-
 export type SupplyInfo = 'held' | 'not_held';
 
 export type Entered = {
+  readonly find: string;
   readonly pays: { readonly account: string } | { readonly document: string } | undefined;
   readonly tax: string;
   readonly reason: string;
@@ -45,7 +41,7 @@ export type Unfinished = { readonly row: number; readonly field: 'pays' | 'amoun
 export const mostParts = 50;
 
 export function entered(amount: bigint, decimals: number): Entered {
-  return { pays: undefined, tax: '', reason: '', supplyInfo: '', amount: wireAmount(amount, decimals) };
+  return { find: '', pays: undefined, tax: '', reason: '', supplyInfo: '', amount: wireAmount(amount, decimals) };
 }
 
 function amounts(line: bigint, parts: readonly Entered[], decimals: number): (bigint | undefined)[] {
@@ -57,8 +53,8 @@ function amounts(line: bigint, parts: readonly Entered[], decimals: number): (bi
 
 export function split(line: bigint, parts: readonly Entered[], decimals: number): readonly Entered[] {
   if (parts.length >= mostParts) return parts;
-  const left = leftOf(line, amounts(line, parts, decimals)) ?? 0n;
-  return [...parts, entered(line < 0n ? (left > 0n ? left : 0n) : left, decimals)];
+  const left = remaining(line, amounts(line, parts, decimals)) ?? 0n;
+  return [...parts, entered(signedAs(line, left), decimals)];
 }
 
 export function sent(line: bigint, parts: readonly Entered[], decimals: number, registered: boolean): SentPart[] | Unfinished {
@@ -82,6 +78,6 @@ export function sent(line: bigint, parts: readonly Entered[], decimals: number, 
       ...(registered && supplyInfo !== '' && { supplyInfo }),
     });
   }
-  const left = leftOf(line, read)!;
+  const left = signedAs(line, remaining(line, read)!);
   return left === 0n ? out : { left };
 }

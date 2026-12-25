@@ -16,10 +16,13 @@ import type { Send } from '../books/submit-opening.ts';
 import { Database } from '../database/database.ts';
 import type { RateSettings } from '../fx/settings.ts';
 import { SignIn } from '../../../../libs/signin/src/flow.ts';
+import { BankAccountsController } from './bank-accounts.controller.ts';
 import { BankController } from './bank.controller.ts';
+import { BankImportsController } from './bank-imports.controller.ts';
 import { BooksController, sendPending } from './books.controller.ts';
 import { CodingController } from './coding.controller.ts';
 import { ApiError } from './errors.ts';
+import { HeldController } from './held.controller.ts';
 import { admit } from '../../../../libs/signin/src/web/guard.ts';
 import { RateLimit, shared } from '../../../../libs/signin/src/web/limits.ts';
 import type { Reads } from '../reports/trial-balance.ts';
@@ -112,7 +115,10 @@ export class WebModule {
         SessionController,
         BooksController,
         BankController,
+        BankAccountsController,
+        BankImportsController,
         CodingController,
+        HeldController,
         RatesController,
         ReportsController,
         TaxController,

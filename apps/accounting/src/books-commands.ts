@@ -1,4 +1,5 @@
 import { listBalanceDates, setBalanceDate } from './books/balance-date.ts';
+import { booksName, setBooksName } from './books/name.ts';
 import { exit, refuse, type Command } from './command.ts';
 import { earliest } from './dates.ts';
 
@@ -26,4 +27,22 @@ const balanceDate: Command = {
   },
 };
 
-export const balanceCommands: Record<string, Command> = { 'books balance-date': balanceDate };
+const businessName: Command = {
+  required: ['tenant'],
+  optional: ['name'],
+  writes: true,
+  act: async ({ database }, { tenant, name, by }, output) => {
+    if (name === undefined) {
+      const found = await booksName(database, tenant!);
+      if ('refused' in found) return refuse(found, output);
+      output.say(found.name ?? 'the books have no name yet');
+      return exit.done;
+    }
+    const result = await setBooksName(database, tenant!, name, { by: by ?? 'operator', now: new Date() });
+    if ('refused' in result) return refuse(result, output);
+    output.say(result.changed ? 'the name is stored' : 'the name was already stored like this');
+    return exit.done;
+  },
+};
+
+export const bookCommands: Record<string, Command> = { 'books balance-date': balanceDate, 'books name': businessName };

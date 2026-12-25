@@ -8,6 +8,7 @@ import type { By } from './settings.ts';
 const types: Record<string, AccountType[]> = {
   tax: ['liability', 'asset'],
   tax_pending: ['liability', 'asset'],
+  tax_rounding: ['expense', 'income'],
   receivable: ['asset'],
   payable: ['liability'],
   gateway_clearing: ['asset'],
