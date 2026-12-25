@@ -13,13 +13,18 @@ export function balanceSheetView(report: BalanceSheet, compare: boolean) {
     ...(booked ? report.sections.flatMap((section) => block(sections[section.key] ?? section.key, section)) : []),
     ...(off ? [row('result', 'Difference', report.difference)] : []),
   ];
+  const unsure = off && !report.oneMoment;
+  const again = report.changedWhileReading
+    ? 'Something was booked while this was read, so press Show to read it again.'
+    : 'The accounts were read one by one, so press Show to read it again.';
   const day = (date: string) => formatDay(date, 0);
   const warnings = [
-    off ? 'Assets less liabilities and equity should come to nothing, and do not. The books are wrong, or an account of the ledger is not in the chart.' : '',
-    report.changedWhileReading ? 'Something was booked while this was read. Press Show to read it again.' : '',
+    off && !unsure ? 'Assets less liabilities and equity should come to nothing, and do not. The books are wrong, or an account of the ledger is not in the chart.' : '',
+    report.changedWhileReading && !unsure ? 'Something was booked while this was read. Press Show to read it again.' : '',
     unsettledNotes(report.unsettled).refused,
   ];
   const notes = [
+    unsure ? `Assets less liabilities and equity do not come to nothing. ${again} If the difference stays, the books are wrong, or an account of the ledger is not in the chart.` : '',
     unsettledNotes(report.unsettled).waiting,
     report.comparedWith ? `Compared with ${day(report.comparedWith)}.` : compare ? 'The books have no earlier balance date to compare with.' : '',
     report.oneMoment ? '' : 'The accounts were read one by one, so something booked meanwhile may be in only part of these figures.',

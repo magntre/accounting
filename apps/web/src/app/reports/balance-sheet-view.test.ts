@@ -48,13 +48,31 @@ test('the three sections are listed with their lines, accounts and totals', () =
 test('a difference is shown and said, and so is what a comparison cannot give', () => {
   const view = balanceSheetView({ ...report, difference: figures('-500') }, true);
   assert.deepEqual([view.rows.at(-1)!.name, view.rows.at(-1)!.amount], ['Difference', '−5.00']);
-  assert.match(view.warnings[0]!, /not in the chart/);
+  assert.match(view.warnings[0]!, /books are wrong, or an account of the ledger is not in the chart/);
   assert.deepEqual(view.notes, ['The books have no earlier balance date to compare with.']);
   const compared = balanceSheetView({ ...report, comparedWith: '2025-03-31' }, true);
   assert.deepEqual(compared.headings, ['31 Mar 2026', '31 Mar 2025']);
   const before = { ...report, comparedWith: '2025-03-31', difference: { ...figures('0'), earlier: money('-500') } };
   assert.equal(balanceSheetView(before, true).rows.at(-1)!.name, 'Difference');
   assert.equal(balanceSheetView({ ...report, sections: [] }, false).empty, true);
+});
+
+test('a difference in accounts read one by one asks to read again and does not call the books wrong', () => {
+  for (const [moved, said] of [
+    [{ changedWhileReading: true }, /nothing\. Something was booked while this was read.*If the difference stays/],
+    [{ changedWhileReading: false }, /nothing\. The accounts were read one by one.*If the difference stays/],
+  ] as const) {
+    const view = balanceSheetView({ ...report, ...moved, oneMoment: false, difference: figures('-500') }, false);
+    assert.equal(view.rows.at(-1)!.name, 'Difference');
+    assert.deepEqual(view.warnings, []);
+    assert.match(view.notes[0]!, said);
+  }
+});
+
+test('a difference read in one moment calls the books wrong, whatever was booked meanwhile', () => {
+  const view = balanceSheetView({ ...report, changedWhileReading: true, difference: figures('-500') }, false);
+  assert.match(view.warnings[0]!, /books are wrong/);
+  assert.match(view.warnings[1]!, /Press Show/);
 });
 
 test('a locked day, a change while reading and other currencies are said', () => {
