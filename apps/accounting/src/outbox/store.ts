@@ -70,12 +70,14 @@ export function postingStore(database: Database, tenant: string): PostingStore {
   };
 }
 
-export function overduePostings(database: Database, tenant: string, minutes: number): Promise<number> {
+export const overdueMinutes = 10;
+
+export function overduePostings(database: Database, tenant: string): Promise<number> {
   return database.withTenant(tenant, async (client) => {
     const { rows } = await client.query<{ count: number }>(
       `SELECT count(*)::int AS count FROM postings
        WHERE tenant_id = $1 AND state = 'pending' AND created_at < now() - make_interval(mins => $2)`,
-      [tenant, minutes],
+      [tenant, overdueMinutes],
     );
     return rows[0].count;
   });

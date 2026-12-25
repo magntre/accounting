@@ -28,6 +28,7 @@ const signedIn = { cookie: `__Host-session=${'a'.repeat(43)}` };
 let lookups = 0;
 const writes: string[] = [];
 const asked: unknown[] = [];
+const counted: unknown[] = [];
 const accounts = [
   { id: 'a1', code: '100', name: 'Bank', type: 'asset', role: null },
   { id: 'a2', code: 'OPENING', name: 'Opening', type: 'equity', role: 'opening_balances' },
@@ -60,6 +61,7 @@ const client = {
     if (text.startsWith('SELECT FROM bank_accounts')) return { rows: values?.[1] === bankAccount.id ? [{}] : [] };
     if (text.startsWith('SELECT l.id')) return { rows: [bankLine] };
     if (text.startsWith('SELECT 1 FROM books')) return { rows: [] };
+    if (text.startsWith('SELECT count(*)::int AS count FROM postings')) return (counted.push(values), { rows: [{ count: 3 }] });
     if (text.startsWith('SELECT DISTINCT ON (rate_date)')) return (asked.push(values!.slice(1, 3)), { rows: [rate] });
     if (text.startsWith('SELECT DISTINCT ON (currency')) return { rows: [rate] };
     if (text.startsWith('INSERT INTO') || text.startsWith('SELECT pg_advisory')) writes.push(text.split(' ', 3).join(' '));
@@ -169,6 +171,7 @@ test('every route is listed with its permission', () => {
     ['GET /api/accounts', 'accounts.read'],
     ['POST /api/accounts/import', 'accounts.import'],
     ['GET /api/opening', 'opening.read'],
+    ['GET /api/postings/waiting', 'postings.read'],
     ['POST /api/opening', 'opening.book'],
     ['GET /api/bank/accounts', 'bank.read'],
     ['GET /api/bank/accounts/:id/lines', 'bank.read'],
@@ -217,6 +220,13 @@ test('the books API takes a CSV file and says why it refuses one', async () => {
   assert.deepEqual(JSON.parse(plan.body).difference, { amount: '500', currency: 'NZD' });
   const disagreed = await post('f', '/api/opening?date=2026-03-31&difference=5.00', balances);
   assert.deepEqual(detailed(disagreed), [409, 'conflict', [{ code: 'difference' }]]);
+});
+
+test('the postings waiting too long for the ledger are counted for the session’s tenant', async () => {
+  assert.deepEqual(codeOf(await send('GET', '/api/postings/waiting')), [401, 'unauthorized']);
+  const read = await send('GET', `/api/postings/waiting?tenant=${user}`, { cookie: `__Host-session=${'w'.repeat(43)}` });
+  assert.deepEqual(JSON.parse(read.body), { count: 3, minutes: 10 });
+  assert.deepEqual(counted, [[tenant, 10]]);
 });
 
 test('bank accounts and their lines are read, and an unknown account is not found', async () => {

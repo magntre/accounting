@@ -5,6 +5,7 @@ export const routes = {
   accounts: 'api/accounts',
   accountsImport: 'api/accounts/import',
   opening: 'api/opening',
+  waitingPostings: 'api/postings/waiting',
   bankAccounts: 'api/bank/accounts',
   bankLines: 'api/bank/accounts/:id/lines',
   rates: 'api/rates',
@@ -45,6 +46,8 @@ export type OpeningEntry = {
 };
 
 export type Opening = { opening: OpeningEntry | null };
+
+export type WaitingPostings = { count: number; minutes: number };
 
 export type BankAccountView = {
   id: string;
