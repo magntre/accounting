@@ -27,8 +27,11 @@ test('the report says what its figures depend on', () => {
   assert.deepEqual([plain.warnings, plain.empty, plain.tables[0]?.wrong, plain.tables[0]?.unchecked], [[], false, '', '']);
   const doubtful = trialBalanceView({ ...report, oneMoment: false, accounts: [], totals: [{ ...total, balanced: null }], unsettled: { count: 2, postings: [] } });
   assert.equal(doubtful.empty, true);
-  assert.match(doubtful.warnings[0]!, /refused by the ledger: 2\./);
+  assert.match(doubtful.warnings[0]!, /^2 bookings are not in these figures\. Not all of them could be checked/);
   assert.match(doubtful.warnings[1]!, /Show it again/);
   assert.match(doubtful.tables[0]!.unchecked, /not checked/);
+  const onTheWay = trialBalanceView({ ...report, unsettled: { count: 1, postings: [{ key: 'k', date: '2026-03-30', state: 'pending', refusal: null }] } });
+  assert.deepEqual(onTheWay.warnings, []);
+  assert.match(onTheWay.waiting, /^1 booking is still on the way/);
   assert.match(trialBalanceView({ ...report, final: true, lockedThrough: '2026-03-31' }).title, /Final: the books are locked to/);
 });
