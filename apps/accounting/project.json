@@ -40,7 +40,10 @@
       "options": {
         "commands": [
           "tsc -p apps/accounting/tsconfig.build.json",
-          "cp -R apps/accounting/migrations dist/apps/accounting/"
+          "cp -R apps/accounting/migrations dist/apps/accounting/",
+          "mkdir -p dist/libs/platform dist/libs/ledger",
+          "cp -R libs/platform/proto dist/libs/platform/",
+          "cp -R libs/ledger/proto dist/libs/ledger/"
         ],
         "parallel": false
       }

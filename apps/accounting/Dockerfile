@@ -3,8 +3,13 @@ WORKDIR /work
 COPY package.json package-lock.json .npmrc ./
 RUN npm ci
 COPY tsconfig.base.json ./
+COPY libs/platform libs/platform
+COPY libs/ledger libs/ledger
 COPY apps/accounting apps/accounting
-RUN npx --no-install tsc -p apps/accounting/tsconfig.build.json && cp -R apps/accounting/migrations dist/apps/accounting/
+RUN npx --no-install tsc -p apps/accounting/tsconfig.build.json && cp -R apps/accounting/migrations dist/apps/accounting/ \
+  && mkdir -p dist/libs/platform dist/libs/ledger \
+  && cp -R libs/platform/proto dist/libs/platform/ \
+  && cp -R libs/ledger/proto dist/libs/ledger/
 
 FROM node:24@sha256:94e2ee3f505eff24c7ce2b866a6df9285f9652c42c9beefd1070ec3effc13e1f
 WORKDIR /app

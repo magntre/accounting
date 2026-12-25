@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { expectedTables, type Facts } from './database/check.ts';
 import { loadMigrations } from './database/migrations.ts';
-import { exit, run } from './commands.ts';
+import { exit, run, type Host } from './commands.ts';
 import type { Database } from './database/database.ts';
 
 function capture() {
@@ -10,10 +10,23 @@ function capture() {
   return { lines, output: { say: (line: string) => lines.push(line), warn: (line: string) => lines.push(line) } };
 }
 
-const unused = (): Promise<Database> => Promise.reject(new Error('must not connect'));
+const unused: Host = {
+  open: () => Promise.reject(new Error('must not connect')),
+  input: () => Promise.reject(new Error('must not read')),
+};
 
 test('an unknown command or argument is refused before anything connects', async () => {
-  for (const argv of [[], ['serve'], ['check', 'now']]) {
+  for (const argv of [
+    [],
+    ['serve'],
+    ['constructor'],
+    ['check', 'now'],
+    ['migrate', '--by', 'sam'],
+    ['accounts', 'import'],
+    ['accounts', 'import', '--tenant'],
+    ['accounts', 'import', '--tenant', 'a', '--force'],
+    ['accounts', 'import', '--tenant', 'a', '--by', ''],
+  ]) {
     const { output, lines } = capture();
     assert.equal(await run(argv, {}, output, unused), exit.refusedInput);
     assert.match(lines.join(), /usage/);
@@ -46,7 +59,8 @@ function database(spoil: (facts: Facts) => void) {
   spoil(facts);
   const closed: boolean[] = [];
   const fake = { read: async () => facts, close: async () => closed.push(true) };
-  return { closed, server: async () => fake as unknown as Database };
+  const host: Host = { ...unused, open: async () => ({ database: fake as unknown as Database }) };
+  return { closed, host };
 }
 
 test('check answers with its exit code and closes the database', async () => {
@@ -56,8 +70,8 @@ test('check answers with its exit code and closes the database', async () => {
   ];
   for (const [code, message, spoil] of cases) {
     const { output, lines } = capture();
-    const { server, closed } = database(spoil);
-    assert.equal(await run(['check'], {}, output, server), code);
+    const { host, closed } = database(spoil);
+    assert.equal(await run(['check'], {}, output, host), code);
     assert.match(lines.join(), message);
     assert.deepEqual(closed, [true]);
   }
@@ -65,5 +79,14 @@ test('check answers with its exit code and closes the database', async () => {
 
 test('a database that cannot be reached is a failure, not refused input', async () => {
   const { output } = capture();
-  assert.equal(await run(['check'], {}, output, () => Promise.reject(new Error('unreachable'))), exit.failed);
+  const host = { ...unused, open: () => Promise.reject(new Error('unreachable')) };
+  assert.equal(await run(['check'], {}, output, host), exit.failed);
+});
+
+test('nothing is read or written where check refuses', async () => {
+  const { output, lines } = capture();
+  const { host, closed } = database((facts) => facts.owned.push('books'));
+  assert.equal(await run(['accounts', 'import', '--tenant', 'a'], {}, output, host), exit.refusedByCheck);
+  assert.match(lines.join(), /the role owns books/);
+  assert.deepEqual(closed, [true]);
 });

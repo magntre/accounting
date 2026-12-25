@@ -1,0 +1,84 @@
+import { randomUUID } from 'node:crypto';
+import type { Country } from '../countries/country.ts';
+import { newZealand } from '../countries/nz/index.ts';
+import { isTenant, type Database } from '../database/database.ts';
+import { refused, type Refusal, type Refused } from '../refusal.ts';
+
+export type BooksInput = { country: string; currency: string; timeZone: string };
+export type CreateLedger = (tenant: string, externalId: string) => Promise<string>;
+
+export const ledgerKey = 'acc:books';
+
+const countries: Country[] = [newZealand];
+
+export async function setupBooks(
+  { database, createLedger }: { database: Database; createLedger: CreateLedger },
+  tenant: string,
+  given: BooksInput,
+): Promise<{ created: boolean } | Refused> {
+  const problems = judge(tenant, given);
+  if (problems.length) return refused(...problems);
+  const input = { ...given, timeZone: zoneName(given.timeZone)! };
+  const existing = await stored(database, tenant);
+  if (existing) return compare(existing, input);
+  const ledger = await createLedger(tenant, ledgerKey);
+  const created = await database.withTenant(tenant, async (client) => {
+    const { rowCount } = await client.query(
+      `INSERT INTO books (tenant_id, ledger_id, country, home_currency, time_zone)
+       VALUES ($1, $2, $3, $4, $5) ON CONFLICT (tenant_id) DO NOTHING`,
+      [tenant, ledger, input.country, input.currency, input.timeZone],
+    );
+    if (!rowCount) return false;
+    await client.query(
+      `INSERT INTO accounts (tenant_id, id, code, name, type, role)
+       VALUES ($1, $2, 'OPENING', 'Opening balances', 'equity', 'opening_balances')`,
+      [tenant, randomUUID()],
+    );
+    return true;
+  });
+  return created ? { created } : compare((await stored(database, tenant))!, input);
+}
+
+function judge(tenant: string, { country, currency, timeZone }: BooksInput): Refusal[] {
+  const problems: Refusal[] = [];
+  if (!isTenant(tenant)) problems.push({ code: 'tenant', message: 'the tenant is not a tenant id' });
+  const known = countries.find(({ code }) => code === country);
+  if (!known) problems.push({ code: 'country', message: 'the only country so far is NZ' });
+  else if (!known.homeCurrencies.includes(currency)) {
+    problems.push({ code: 'currency', message: `the home currency must be ${known.homeCurrencies.join(' or ')}` });
+  }
+  if (!zoneName(timeZone)) problems.push({ code: 'time_zone', message: 'the time zone is not one known here' });
+  return problems;
+}
+
+function zoneName(name: string): string | undefined {
+  if (!/^[A-Za-z]/.test(name)) return undefined;
+  try {
+    return new Intl.DateTimeFormat('en', { timeZone: name }).resolvedOptions().timeZone;
+  } catch {
+    return undefined;
+  }
+}
+
+function stored(database: Database, tenant: string): Promise<BooksInput | undefined> {
+  return database.withTenant(tenant, async (client) => {
+    const { rows } = await client.query<BooksInput>(
+      'SELECT country, home_currency AS currency, time_zone AS "timeZone" FROM books WHERE tenant_id = $1',
+      [tenant],
+    );
+    return rows[0];
+  });
+}
+
+function compare(existing: BooksInput, input: BooksInput): { created: false } | Refused {
+  const same =
+    existing.country === input.country &&
+    existing.currency === input.currency &&
+    existing.timeZone === input.timeZone;
+  if (same) return { created: false };
+  const { country, currency, timeZone } = existing;
+  return refused({
+    code: 'already_set_up',
+    message: `the books are already set up for ${country}, ${currency}, ${timeZone}`,
+  });
+}

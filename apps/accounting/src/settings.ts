@@ -35,16 +35,7 @@ export function databaseSettings(env: Env, name: 'ACCOUNTING_DATABASE' | 'ACCOUN
 }
 
 function password(env: Env, name: string): Pick<ClientConfig, 'password'> {
-  const file = env[name];
-  if (!file) return {};
-  let text: string;
-  try {
-    text = readFileSync(file, 'utf8').replace(/\r?\n$/, '');
-  } catch {
-    throw new SettingsError(`${name} cannot be read`);
-  }
-  if (!text) throw new SettingsError(`${name} is empty`);
-  return { password: text };
+  return env[name] ? { password: readSetting(env, name) } : {};
 }
 
 export function serverSettings(env: Env): ClientConfig {
@@ -52,4 +43,41 @@ export function serverSettings(env: Env): ClientConfig {
     throw new SettingsError('ACCOUNTING_MIGRATOR_DATABASE must be set for migrate only');
   }
   return databaseSettings(env, 'ACCOUNTING_DATABASE');
+}
+
+export type LedgerSettings = {
+  core: { address: string; ca: Buffer; secret: () => string };
+  ledger: { address: string; ca: Buffer };
+};
+
+export function ledgerSettings(env: Env): LedgerSettings {
+  const secretName = 'ACCOUNTING_CORE_SECRET_FILE';
+  const secret = () => readSetting(env, secretName);
+  secret();
+  return {
+    core: { address: required(env, 'ACCOUNTING_CORE_ADDRESS'), ca: certificate(env, 'ACCOUNTING_CORE_CA'), secret },
+    ledger: { address: required(env, 'ACCOUNTING_LEDGER_ADDRESS'), ca: certificate(env, 'ACCOUNTING_LEDGER_CA') },
+  };
+}
+
+function required(env: Env, name: string): string {
+  const value = env[name];
+  if (!value) throw new SettingsError(`${name} is not set`);
+  return value;
+}
+
+function certificate(env: Env, name: string): Buffer {
+  return Buffer.from(readSetting(env, name));
+}
+
+function readSetting(env: Env, name: string): string {
+  const file = required(env, name);
+  let text: string;
+  try {
+    text = readFileSync(file, 'utf8').replace(/\r?\n$/, '');
+  } catch {
+    throw new SettingsError(`${name} cannot be read`);
+  }
+  if (!text) throw new SettingsError(`${name} is empty`);
+  return text;
 }

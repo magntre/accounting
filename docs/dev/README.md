@@ -11,8 +11,7 @@ You need Git and Docker with the Compose plugin. Nothing else runs on the host.
 
 `./dev <service> <arguments>` runs `node`, `npm` or `nx` in a container with the
 repository mounted. `ci/database.sh` starts a throwaway PostgreSQL for the tests in
-`apps/accounting/test/database/`. CI does not run it yet, so run it before
-merging a change to the app.
+`apps/accounting/test/database/`; CI runs it on every pull request.
 
 A migration takes the next free number and runs in one transaction. Tables go in
 the `public` schema, the only one the check reads. A new table needs forced row-level

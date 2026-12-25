@@ -8,6 +8,10 @@ const limits =
   "SET LOCAL lock_timeout = '2s'; SET LOCAL statement_timeout = '10s'; " +
   "SET LOCAL idle_in_transaction_session_timeout = '30s'";
 
+export function isTenant(text: string): boolean {
+  return tenantId.test(text) && text !== nil;
+}
+
 export class Database {
   #pool: Pool;
 
@@ -16,7 +20,7 @@ export class Database {
   }
 
   async withTenant<T>(tenant: string, work: Work<T>): Promise<T> {
-    if (!tenantId.test(tenant) || tenant === nil) throw new Error('not a tenant id');
+    if (!isTenant(tenant)) throw new Error('not a tenant id');
     return this.#transaction(async (client) => {
       await client.query('SELECT set_config($1, $2, true)', ['app.tenant_id', tenant]);
       return work(client);
