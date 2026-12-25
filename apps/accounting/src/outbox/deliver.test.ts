@@ -129,3 +129,10 @@ test('a reversal names the entry it reverses, and one reversed by another entry 
   assert.equal(appends.length, 1);
   assert.match(appends[0], /"reverses_entry_id":"entry-0"/);
 });
+
+test('a posting that may not be sent yet is passed over, and the next one goes', async () => {
+  const { delivery, postings } = fake(['a', 'b']);
+  delivery.store.claim = async ({ key }) => key !== 'a';
+  const done = await deliverPending(delivery);
+  assert.deepEqual([done.map(({ key }) => key), postings[0]!.state], [['b'], 'pending']);
+});

@@ -1,5 +1,7 @@
 import type { Entry, EntryLine } from '../../../../libs/ledger/src/index.ts';
+import { lockPostings } from '../books/opening-balances.ts';
 import type { Database } from '../database/database.ts';
+import { claimPayRunPosting, payRunPrefix, retireReplaced } from '../pay-runs/chain.ts';
 
 export type State = 'pending' | 'booked' | 'refused' | 'conflicted';
 export type Posting = {
@@ -19,6 +21,7 @@ export type PostingStore = {
   postings: (wanted?: { state?: State }) => Promise<Posting[]>;
   lines: (posting: string) => Promise<Line[]>;
   openAccount: (account: string, ledgerAccount: string) => Promise<void>;
+  claim: (posting: Posting) => Promise<boolean>;
   settle: (posting: string, outcome: Settled) => Promise<Posting>;
 };
 
@@ -58,15 +61,28 @@ export function postingStore(database: Database, tenant: string): PostingStore {
         [account, ledgerAccount],
       );
     },
-    settle: async (posting, { state, entryId, refusal }) => {
-      await query(
-        `UPDATE postings SET state = $3, entry_id = $4, refusal = $5, updated_at = now()
-         WHERE tenant_id = $1 AND id = $2 AND state = 'pending'`,
-        [posting, state, entryId ?? null, refusal ?? null],
-      );
-      const [now] = await query<Posting>(`SELECT ${columns} WHERE p.tenant_id = $1 AND p.id = $2`, [posting]);
-      return now;
+    claim: async ({ id, key }) => {
+      if (!key.startsWith(payRunPrefix)) return true;
+      return database.withTenant(tenant, async (client) => {
+        await lockPostings(client, tenant);
+        return claimPayRunPosting(client, tenant, id);
+      });
     },
+    settle: (posting, { state, entryId, refusal }) =>
+      database.withTenant(tenant, async (client) => {
+        await lockPostings(client, tenant);
+        await client.query(
+          `UPDATE postings SET state = $3, entry_id = $4, refusal = $5, updated_at = now()
+           WHERE tenant_id = $1 AND id = $2 AND state = 'pending'`,
+          [tenant, posting, state, entryId ?? null, refusal ?? null],
+        );
+        const [now] = (await client.query<Posting>(`SELECT ${columns} WHERE p.tenant_id = $1 AND p.id = $2`, [tenant, posting]))
+          .rows;
+        if (now!.state === 'booked' && now!.key.startsWith(payRunPrefix) && !now!.reverses) {
+          await retireReplaced(client, tenant, now!.key.slice(payRunPrefix.length));
+        }
+        return now!;
+      }),
   };
 }
 

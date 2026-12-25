@@ -16,6 +16,7 @@ export type Delivered = Posting & { why?: string };
 export async function deliverPending(delivery: Delivery) {
   const delivered: Delivered[] = [];
   for (const posting of await delivery.store.postings({ state: 'pending' })) {
+    if (!(await delivery.store.claim(posting))) continue;
     const done = await deliver(delivery, posting);
     delivered.push(done);
     if (done.state === 'pending') break;

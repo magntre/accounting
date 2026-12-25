@@ -54,41 +54,50 @@ export async function planReversal(database: Database, tenant: string, key: stri
   return judgeReversal(original) ?? original!;
 }
 
+export async function insertReversal(
+  client: PoolClient,
+  tenant: string,
+  original: Pick<Original, 'id' | 'key' | 'date'>,
+): Promise<{ id: string; added: boolean }> {
+  const key = reversalKey(original.key);
+  const id = randomUUID();
+  const { rowCount } = await client.query(
+    `INSERT INTO postings (tenant_id, id, kind, external_id, posting_date, reverses_posting_id)
+     VALUES ($1, $2, 'reversal', $3, $4, $5)
+     ON CONFLICT (tenant_id, external_id) WHERE state <> 'refused' DO NOTHING`,
+    [tenant, id, key, original.date, original.id],
+  );
+  if (!rowCount) {
+    const live = `SELECT id FROM postings WHERE tenant_id = $1 AND external_id = $2 AND state <> 'refused'`;
+    return { id: (await client.query<{ id: string }>(live, [tenant, key])).rows[0].id, added: false };
+  }
+  await client.query(
+    `INSERT INTO posting_lines (tenant_id, posting_id, position, account_id, side, amount, currency)
+     SELECT tenant_id, $2, position, account_id, CASE side WHEN 'debit' THEN 'credit' ELSE 'debit' END, amount, currency
+     FROM posting_lines WHERE tenant_id = $1 AND posting_id = $3`,
+    [tenant, id, original.id],
+  );
+  await client.query(
+    `INSERT INTO tax_dues (tenant_id, id, tax_row_id, posting_id, due_date, kind, net, tax, gross, home_net, home_tax,
+       home_gross)
+     SELECT tenant_id, gen_random_uuid(), tax_row_id, $2, due_date, kind, -net, -tax, -gross, -home_net, -home_tax,
+       -home_gross
+     FROM tax_dues WHERE tenant_id = $1 AND posting_id = $3`,
+    [tenant, id, original.id],
+  );
+  return { id, added: true };
+}
+
 export async function saveReversal(
   database: Database,
   tenant: string,
   original: Original,
   also?: (client: PoolClient) => Promise<void>,
 ): Promise<string> {
-  const key = reversalKey(original.key);
   return database.withTenant(tenant, async (client) => {
     await lockPostings(client, tenant);
-    const id = randomUUID();
-    const { rowCount } = await client.query(
-      `INSERT INTO postings (tenant_id, id, kind, external_id, posting_date, reverses_posting_id)
-       VALUES ($1, $2, 'reversal', $3, $4, $5)
-       ON CONFLICT (tenant_id, external_id) WHERE state <> 'refused' DO NOTHING`,
-      [tenant, id, key, original.date, original.id],
-    );
-    if (!rowCount) {
-      const live = `SELECT id FROM postings WHERE tenant_id = $1 AND external_id = $2 AND state <> 'refused'`;
-      return (await client.query<{ id: string }>(live, [tenant, key])).rows[0].id;
-    }
-    await client.query(
-      `INSERT INTO posting_lines (tenant_id, posting_id, position, account_id, side, amount, currency)
-       SELECT tenant_id, $2, position, account_id, CASE side WHEN 'debit' THEN 'credit' ELSE 'debit' END, amount, currency
-       FROM posting_lines WHERE tenant_id = $1 AND posting_id = $3`,
-      [tenant, id, original.id],
-    );
-    await client.query(
-      `INSERT INTO tax_dues (tenant_id, id, tax_row_id, posting_id, due_date, kind, net, tax, gross, home_net, home_tax,
-         home_gross)
-       SELECT tenant_id, gen_random_uuid(), tax_row_id, $2, due_date, kind, -net, -tax, -gross, -home_net, -home_tax,
-         -home_gross
-       FROM tax_dues WHERE tenant_id = $1 AND posting_id = $3`,
-      [tenant, id, original.id],
-    );
-    await also?.(client);
+    const { id, added } = await insertReversal(client, tenant, original);
+    if (added) await also?.(client);
     return id;
   });
 }

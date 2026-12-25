@@ -1,34 +1,53 @@
 import { randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import { lockPostings, openingDate } from '../books/opening-balances.ts';
+import { insertReversal } from '../books/reversal.ts';
 import type { Database } from '../database/database.ts';
-import type { State } from '../outbox/store.ts';
 import type { PayRole } from './accounts.ts';
+import { chainOf, locked, payRunKey, retireReplaced, reversalTarget, standingReplacement, superseded, type Link } from './chain.ts';
 import { contentHash, debitRoles, type PayRun } from './run.ts';
 
-export type Booking = { state: State; date: string; refusal: string | null };
-export type Answer = { state: 'SAVED' | 'HELD' | 'BOOKED' | 'REFUSED'; reason: string; bookedDate?: string };
-export type Refusal = 'NO_BOOKS' | 'CURRENCY_MISMATCH' | 'BEFORE_OPENING' | 'ID_IN_USE';
+export type Answer = {
+  state: 'SAVED' | 'HELD' | 'BOOKED' | 'REFUSED';
+  reason: string;
+  bookedDate?: string;
+  reversalDate?: string;
+};
+export type Refusal =
+  | 'NO_BOOKS'
+  | 'CURRENCY_MISMATCH'
+  | 'BEFORE_OPENING'
+  | 'ID_IN_USE'
+  | 'UNKNOWN_REPLACED'
+  | 'NOT_STANDING';
 
-export const payRunKey = (id: string) => `acc:pay-run/${id}`;
+export type Standing = {
+  run: Pick<Link, 'lines' | 'posting'>;
+  target: ReturnType<typeof reversalTarget>;
+  superseded: boolean;
+  waits: boolean;
+  beforeOpening: boolean;
+};
 
-export function answerOf(booking: Booking | undefined, beforeOpening: boolean): Answer {
-  if (!booking) return { state: 'HELD', reason: beforeOpening ? 'BEFORE_OPENING' : 'UNMAPPED_ROLE' };
-  if (booking.state === 'booked') return { state: 'BOOKED', reason: '', bookedDate: booking.date };
-  const locked = booking.state === 'refused' && booking.refusal?.startsWith('PERIOD_LOCKED');
-  return locked ? { state: 'REFUSED', reason: 'PERIOD_LOCKED' } : { state: 'SAVED', reason: '' };
-}
-
-async function bookingOf(client: PoolClient, tenant: string, id: string): Promise<Booking | undefined> {
-  const { rows } = await client.query<Booking>(
-    `SELECT state, posting_date::text AS date, refusal FROM postings WHERE tenant_id = $1 AND external_id = $2
-     ORDER BY created_at DESC LIMIT 1`,
-    [tenant, payRunKey(id)],
-  );
-  return rows.at(0);
+export function answerOf({ run, target, superseded, waits, beforeOpening }: Standing): Answer {
+  const { posting } = run;
+  const reversal = typeof target === 'object' ? target.reversal : null;
+  const reversed = reversal?.state === 'booked' ? { reversalDate: reversal.date } : {};
+  if (posting?.state === 'booked') return { state: 'BOOKED', reason: '', bookedDate: posting.date, ...reversed };
+  const underWay = posting?.state === 'conflicted' || (posting?.state === 'pending' && posting.sent);
+  if (superseded && !underWay) return { state: 'REFUSED', reason: 'REPLACED' };
+  if (run.lines === 0) {
+    const done = target === undefined || reversal?.state === 'booked';
+    return done ? { state: 'BOOKED', reason: '', ...reversed } : { state: 'SAVED', reason: '' };
+  }
+  if (locked(posting) && !reversed.reversalDate) return { state: 'REFUSED', reason: 'PERIOD_LOCKED' };
+  if (posting || waits || target === 'unanswered' || reversal?.state === 'refused') return { state: 'SAVED', reason: '' };
+  return { state: 'HELD', reason: beforeOpening ? 'BEFORE_OPENING' : 'UNMAPPED_ROLE' };
 }
 
 async function queue(client: PoolClient, tenant: string, run: PayRun): Promise<void> {
+  const target = run.replaces === null ? undefined : reversalTarget(await chainOf(client, tenant, run.replaces));
+  if (target === 'unanswered' || target?.reversal?.state === 'refused') return;
   const { rows } = await client.query<{ role: PayRole; account: string }>(
     `SELECT DISTINCT ON (role) role, account_id AS account FROM payroll_accounts
      WHERE tenant_id = $1 ORDER BY role, seq DESC`,
@@ -36,10 +55,14 @@ async function queue(client: PoolClient, tenant: string, run: PayRun): Promise<v
   );
   const lines = run.lines.map((line) => ({ ...line, account: rows.find(({ role }) => role === line.role)?.account }));
   if (lines.some(({ account }) => !account)) return;
+  const reversal =
+    target && (await insertReversal(client, tenant, { ...target.posting, key: payRunKey(target.id) })).id;
+  if (lines.length === 0) return retireReplaced(client, tenant, run.id);
   const posting = randomUUID();
   await client.query(
-    `INSERT INTO postings (tenant_id, id, kind, external_id, posting_date) VALUES ($1, $2, 'pay_run', $3, $4)`,
-    [tenant, posting, payRunKey(run.id), run.payDate],
+    `INSERT INTO postings (tenant_id, id, kind, external_id, posting_date, after_posting_id)
+     VALUES ($1, $2, 'pay_run', $3, $4, $5)`,
+    [tenant, posting, payRunKey(run.id), run.payDate, reversal ?? null],
   );
   for (const [position, { account, role, amount }] of lines.entries()) {
     await client.query(
@@ -50,10 +73,30 @@ async function queue(client: PoolClient, tenant: string, run: PayRun): Promise<v
   }
 }
 
+async function standingOf(client: PoolClient, tenant: string, id: string, beforeOpening: boolean): Promise<Standing> {
+  const [run, ...replaced] = await chainOf(client, tenant, id);
+  return {
+    run: run!,
+    target: reversalTarget(replaced),
+    superseded: await superseded(client, tenant, id),
+    waits: await standingReplacement(client, tenant, id),
+    beforeOpening,
+  };
+}
+
+async function replacementProblem(client: PoolClient, tenant: string, replaces: string): Promise<Refusal | undefined> {
+  const [replaced] = await chainOf(client, tenant, replaces);
+  if (!replaced) return 'UNKNOWN_REPLACED';
+  const standing =
+    replaced.lines > 0 && !locked(replaced.posting) && !(await standingReplacement(client, tenant, replaces));
+  return standing ? undefined : 'NOT_STANDING';
+}
+
 async function save(client: PoolClient, tenant: string, caller: string, run: PayRun, hash: string): Promise<void> {
   await client.query(
-    'INSERT INTO pay_runs (tenant_id, id, content_sha256, pay_date, currency, caller) VALUES ($1, $2, $3, $4, $5, $6)',
-    [tenant, run.id, hash, run.payDate, run.currency, caller],
+    `INSERT INTO pay_runs (tenant_id, id, content_sha256, pay_date, currency, caller, replaces)
+     VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+    [tenant, run.id, hash, run.payDate, run.currency, caller, run.replaces],
   );
   for (const { role, amount, dueDate } of run.lines) {
     await client.query('INSERT INTO pay_run_lines (tenant_id, run_id, role, amount, due_date) VALUES ($1, $2, $3, $4, $5)', [
@@ -81,7 +124,7 @@ export async function takePayRun(
     );
     if (kept.rows[0] && kept.rows[0].hash !== hash) return { refusal: 'ID_IN_USE' };
     const opened = await openingDate(client, tenant);
-    const beforeOpening = opened !== undefined && run.payDate <= opened;
+    const beforeOpening = run.lines.length > 0 && opened !== undefined && run.payDate <= opened;
     if (!kept.rows[0]) {
       const books = await client.query<{ currency: string }>(
         'SELECT home_currency AS currency FROM books WHERE tenant_id = $1',
@@ -90,9 +133,13 @@ export async function takePayRun(
       if (!books.rows[0]) return { refusal: 'NO_BOOKS' };
       if (books.rows[0].currency !== run.currency) return { refusal: 'CURRENCY_MISMATCH' };
       if (beforeOpening) return { refusal: 'BEFORE_OPENING' };
+      const unreplaceable = run.replaces === null ? undefined : await replacementProblem(client, tenant, run.replaces);
+      if (unreplaceable) return { refusal: unreplaceable };
       await save(client, tenant, caller, run, hash);
     }
-    if (!beforeOpening && !(await bookingOf(client, tenant, run.id))) await queue(client, tenant, run);
-    return answerOf(await bookingOf(client, tenant, run.id), beforeOpening);
+    const before = await standingOf(client, tenant, run.id, beforeOpening);
+    const open = !beforeOpening && !before.run.posting && !before.waits;
+    if (open) await queue(client, tenant, run);
+    return answerOf(await standingOf(client, tenant, run.id, beforeOpening));
   });
 }

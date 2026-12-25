@@ -662,8 +662,16 @@ is sent or sent again. Until then it answers `HELD` with `UNMAPPED_ROLE`, or
 `BEFORE_OPENING` when the opening balances set since hold it. A queued run waits
 for `outbox run` or `outbox deliver`; one the ledger refuses as locked answers
 `REFUSED` with `PERIOD_LOCKED`. A request refused with an error saves
-nothing, and says why in `magntre-refusal`. A run cannot be replaced yet: a
-request with `replaces` is answered `UNIMPLEMENTED`. A run is not reversed by
+nothing, and says why in `magntre-refusal`. A run sent with `replaces` takes
+the place of another: what that one booked is reversed first, on its own date,
+and the new entry follows, so the books can show the reversal alone for a while.
+A run with no lines only reverses, and is `BOOKED` once the reversal is, or at
+once when there was nothing to reverse. A replaced
+posting that was not sent yet is not sent, and its run answers `REFUSED` with the
+reason `REPLACED` once the replacement is booked. While
+one that was sent is not answered, the replacement answers `SAVED` with nothing
+queued: once the outbox has the answer, the payroll system's next send queues
+it. A run is not reversed by
 hand, so set the opening balances before runs are sent: they are refused,
 `pay_run_date`, at a date on or after the pay day of a run that is queued or
 booked.
