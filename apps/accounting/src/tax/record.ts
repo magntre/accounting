@@ -1,3 +1,4 @@
+import type { PoolClient } from 'pg';
 import type { Money, TaxReturn, TaxReturnRecord } from '../../../../libs/api/src/routes.ts';
 import type { Day } from '../countries/tax.ts';
 import type { Database } from '../database/database.ts';
@@ -59,13 +60,15 @@ const entries = `SELECT 0 AS total, d.id, d.posting_id AS posting, p.reverses_po
   WHERE o.tenant_id = $1 AND o.id = $2
   ORDER BY ${countedOn}, p.created_at, t.position, d.id`;
 
-export async function taxReturn(database: Database, tenant: string, id: string): Promise<TaxReturn | undefined> {
-  return database.withTenant(tenant, async (client) => {
-    const header = await client.query<RecordRow>(
-      `SELECT ${recordColumns} FROM ${recordedReturns} WHERE r.tenant_id = $1 AND r.id = $2`,
-      [tenant, id],
-    );
-    if (!header.rows[0]) return undefined;
-    return asReturn(header.rows[0], (await client.query<EntryRow>(entries, [tenant, id])).rows);
-  });
+export async function returnOn(client: PoolClient, tenant: string, id: string): Promise<TaxReturn | undefined> {
+  const header = await client.query<RecordRow>(
+    `SELECT ${recordColumns} FROM ${recordedReturns} WHERE r.tenant_id = $1 AND r.id = $2`,
+    [tenant, id],
+  );
+  if (!header.rows[0]) return undefined;
+  return asReturn(header.rows[0], (await client.query<EntryRow>(entries, [tenant, id])).rows);
+}
+
+export function taxReturn(database: Database, tenant: string, id: string): Promise<TaxReturn | undefined> {
+  return database.withTenant(tenant, (client) => returnOn(client, tenant, id));
 }

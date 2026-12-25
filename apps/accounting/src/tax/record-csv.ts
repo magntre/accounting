@@ -2,14 +2,14 @@ import type { Money, TaxReturn, TaxReturnItem } from '../../../../libs/api/src/r
 import { writeCsv, type Cell } from '../csv.ts';
 import { formatAmount } from '../money.ts';
 
-const header = ['row', 'box', 'value', 'period start', 'period end', 'late reason', 'date', 'code', 'net', 'tax', 'gross',
+export const recordHeader = ['row', 'box', 'value', 'period start', 'period end', 'late reason', 'date', 'code', 'net', 'tax', 'gross',
   'currency', 'document kind', 'number', 'party', 'description', 'entry id', 'document id', 'bank line id'] as const;
 
-type Named = Partial<Record<(typeof header)[number], Cell>>;
+type Named = Partial<Record<(typeof recordHeader)[number], Cell>>;
 
 const amount = ({ amount, currency }: Money): Cell => ({ number: formatAmount(BigInt(amount), currency) });
 
-const line = (cells: Named): Cell[] => header.map((name) => cells[name] ?? '');
+const line = (cells: Named): Cell[] => recordHeader.map((name) => cells[name] ?? '');
 
 function entry(row: string, item: TaxReturnItem, cells: Named = {}): Cell[] {
   return line({
@@ -31,13 +31,13 @@ function entry(row: string, item: TaxReturnItem, cells: Named = {}): Cell[] {
   });
 }
 
-export function taxReturnCsv(record: TaxReturn): string {
+export function recordRows(record: TaxReturn): Cell[][] {
   const { version, state, changeOnly, period, filedOn, requestedOn, decidedOn, reference, note, boxes, lines, late } = record;
   const dates = { 'period start': period.start, 'period end': period.end };
   const facts = Object.entries({
     version: String(version), state, 'change only': changeOnly ? 'yes' : 'no', 'filed on': filedOn, 'requested on': requestedOn, 'decided on': decidedOn, reference, note,
   });
-  return writeCsv([...header], [
+  return [
     ...facts.map(([name, value]) => line({ ...dates, row: name, value: value ?? '' })),
     ...Object.entries(boxes ?? {}).map(([box, value]) =>
       line({ ...dates, row: 'box', box, value: amount(value), currency: value.currency })),
@@ -49,5 +49,7 @@ export function taxReturnCsv(record: TaxReturn): string {
           'period end': group.period.end,
           'late reason': item.reason ?? '',
         }))),
-  ]);
+  ];
 }
+
+export const taxReturnCsv = (record: TaxReturn): string => writeCsv([...recordHeader], recordRows(record));

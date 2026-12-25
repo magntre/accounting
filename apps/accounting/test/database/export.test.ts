@@ -206,6 +206,23 @@ test('the readable files follow the books: names for ids, unpaid documents, the 
         column,
       );
     }
+    const registration = randomUUID();
+    await add("INSERT INTO tax_registrations (tenant_id, id, country) VALUES ($1, $2, 'NZ')", registration);
+    await add(
+      `INSERT INTO tax_returns (tenant_id, id, registration_id, period_start, period_end, state, boxes, filed_on)
+       VALUES ($1, gen_random_uuid(), $2, '2027-02-01', '2027-03-31', 'external', NULL, NULL),
+         ($1, gen_random_uuid(), $2, '2027-04-01', '2027-05-31', 'filed', '{"5": "1150", "15": "150"}', '2027-06-20')`,
+      registration,
+    );
+    const change = randomUUID();
+    await add(
+      `INSERT INTO tax_returns (tenant_id, id, registration_id, period_start, period_end, state, version, boxes,
+         requested_on, reference)
+       VALUES ($1, $2, $3, '2027-04-01', '2027-05-31', 'requested', 2, '{"5": "0", "15": "0"}', '2027-07-01', 'R-2')`,
+      change,
+      registration,
+    );
+    await add("INSERT INTO return_decisions VALUES ($1, $2, 'accepted', '2027-07-02')", change);
   });
   const parts: Buffer[] = [];
   await snapshot(server, tenant, new Date(), async (chunks) => {
@@ -222,6 +239,14 @@ test('the readable files follow the books: names for ids, unpaid documents, the 
     '100,Everyday,2027-04-04,gone_at,NZD,1.00,the bank feed no longer has it',
     '100,Everyday,2027-04-05,held,NZD,1.00,waiting for a decision: it may repeat another line',
   ]);
+  assert.deepEqual(rows('5-gst-returns'), [
+    '2027-02-01,2027-03-31,1,external,,,,,',
+    '2027-04-01,2027-05-31,1,filed,2027-06-20,,,,',
+    '2027-04-01,2027-05-31,2,accepted,,2027-07-01,2027-07-02,R-2,',
+  ]);
+  assert.ok(rows('6-gst-return-2027-05-31-version-2').some((row) => row.startsWith('state,,accepted,')));
+  assert.ok(rows('6-gst-return-2027-05-31').some((row) => row.startsWith('box,15,1.50,')));
+  assert.ok(!found.has('plain/6-gst-return-2027-03-31.csv'));
   const listed: { name: string; sha256: string }[] = JSON.parse(found.get('manifest.json')!.toString()).plain;
   assert.deepEqual(listed.map(({ name }) => name), [...found.keys()].filter((name) => name.startsWith('plain/')));
   for (const { name, sha256 } of listed) assert.equal(createHash('sha256').update(found.get(name)!).digest('hex'), sha256);
