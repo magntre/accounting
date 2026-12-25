@@ -29,7 +29,7 @@ import { preview, problem, rowProblem, takeLabel, takenWords, verdictWords } fro
       }
       @case ('ready') {
         @if (!now.account) {
-          <p>There is no bank account yet. An administrator adds one with the <code>accounting bank add</code> command.</p>
+          <p>There is no bank account yet. <a routerLink="/bank/accounts">Add a bank account</a></p>
         } @else {
           <form (submit)="check($event, chosen)">
             <label>

@@ -4,6 +4,14 @@ import type { BankAccount } from '../../web/src/app/bank/bank-api.ts';
 
 const account = (id: string, label: string): BankAccount => ({ id, label, currency: 'NZD', decimals: 2 });
 
+export const balances = {
+  date: '2026-03-13',
+  balances: [
+    { id: '1000', books: { amount: '2318540', currency: 'NZD' }, bank: { amount: { amount: '2300110', currency: 'NZD' }, at: '2026-03-12T18:00:00Z' }, pulledAt: null },
+    { id: '1010', books: { amount: '500000', currency: 'NZD' }, bank: null, pulledAt: null },
+  ],
+};
+
 const line = (id: string, date: string, amount: string, description: string, excluded: string | null = null, held = false, coding: BankLine['coding'] = null): BankLine => ({
   id,
   date,
@@ -15,6 +23,8 @@ const line = (id: string, date: string, amount: string, description: string, exc
 });
 
 export const accounts = [account('1000', 'Everyday account'), account('1010', 'Savings account')];
+
+const listed = accounts.map((each) => ({ ...each, code: each.id, firstDate: '2025-04-01', kind: null }));
 
 export const newest = [
   line('a', '2026-03-13', '-18430', 'HARBOUR HARDWARE 4471', null, false, { state: 'booked' }),
@@ -60,13 +70,14 @@ export async function standIn(page: Page): Promise<void> {
   let undone = false;
   await page.route('**/api/bank/**', (route) => {
     const { pathname, search } = new URL(route.request().url());
-    const answers: Record<string, BankLines | { accounts: BankAccount[] } | CodingChoices | CodingPlan | { coding: { key: string; state: 'pending' } }> = {
+    const answers: Record<string, BankLines | typeof balances | { accounts: BankAccount[] } | CodingChoices | CodingPlan | { coding: { key: string; state: 'pending' } }> = {
       '/api/bank/lines/a/choices': choices,
       '/api/bank/lines/b/choices': choices,
       '/api/bank/lines/e/choices': choices,
       '/api/bank/lines/b/coding/plan': plan,
       '/api/bank/lines/b/coding': { coding: { key: 'bank:b:1', state: 'pending' } },
-      '/api/bank/accounts': { accounts },
+      '/api/bank/accounts': { accounts: listed },
+      '/api/bank/balances': balances,
       '/api/bank/accounts/1000/lines': { lines: newest, next: 'older', open: null },
       '/api/bank/accounts/1000/lines?open=true': { lines: newest.filter((line) => !line.held && line.excluded === null && !line.coding), next: null, open: 2 },
       '/api/bank/accounts/1000/lines?before=older': { lines: older, next: null, open: null },
