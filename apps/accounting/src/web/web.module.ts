@@ -18,6 +18,7 @@ import type { RateSettings } from '../fx/settings.ts';
 import { SignIn } from '../../../../libs/signin/src/flow.ts';
 import { BankController } from './bank.controller.ts';
 import { BooksController, sendPending } from './books.controller.ts';
+import { CodingController } from './coding.controller.ts';
 import { ApiError } from './errors.ts';
 import { admit } from '../../../../libs/signin/src/web/guard.ts';
 import { RateLimit, shared } from '../../../../libs/signin/src/web/limits.ts';
@@ -29,6 +30,7 @@ import { RatesController, ratesConfigured } from './rates.controller.ts';
 import { sendError, type Response } from './response.ts';
 import { SessionController, type SignedInRequest } from './session.controller.ts';
 import { SignInController } from './signin.controller.ts';
+import { TaxController } from './tax.controller.ts';
 
 @Controller('healthz')
 class HealthController {
@@ -109,8 +111,10 @@ export class WebModule {
         SessionController,
         BooksController,
         BankController,
+        CodingController,
         RatesController,
         ReportsController,
+        TaxController,
       ],
       providers: [
         { provide: Database, useValue: database },

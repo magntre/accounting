@@ -2,7 +2,7 @@ import { Metadata, status } from '@grpc/grpc-js';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ApiError } from './errors.ts';
-import { asRange, everyPage, ledgerFailure, maxExportLines } from './report-queries.ts';
+import { asRange, everyPage, ledgerFailure, maxExportLines, asReturnAsked } from './report-queries.ts';
 
 test('a range is two real dates, in order, under ten years apart', () => {
   assert.deepEqual(asRange({ from: '2026-04-01', to: '2036-03-31' }), { from: '2026-04-01', to: '2036-03-31' });
@@ -46,4 +46,15 @@ test('an export reads every page, and stops when it is too long or does not move
   assert.equal((await everyPage(pages(maxExportLines, 1))).length, 1);
   await assert.rejects(everyPage(pages(maxExportLines + 1, 1)), { code: 'too_large' });
   await assert.rejects(everyPage(pages(0, 3)), { code: 'unavailable' });
+});
+
+test('a return preview takes a period end, and refuses any other field', () => {
+  assert.deepEqual(asReturnAsked(undefined), {});
+  assert.deepEqual(asReturnAsked({ periodEnd: '2028-03-31' }), { periodEnd: '2028-03-31' });
+  for (const unknown of [{ tenant: 'x' }, { period_end: '2028-03-31' }]) {
+    assert.throws(() => asReturnAsked(unknown), { code: 'bad_request' });
+  }
+  for (const periodEnd of ['soon', '2028-02-30', null, 20280331]) {
+    assert.throws(() => asReturnAsked({ periodEnd }), { code: 'bad_request' });
+  }
 });

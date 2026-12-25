@@ -62,7 +62,7 @@ export class ReportsController {
   }
 
   async #read<Result extends object>(work: (ledger: Reads) => Promise<Result | Refused>): Promise<Result> {
-    if (!this.#ledger) throw new ApiError('unavailable');
+    if (!this.#ledger) throw new ApiError('reports_not_set_up');
     try {
       return answered(await work(this.#ledger));
     } catch (error) {

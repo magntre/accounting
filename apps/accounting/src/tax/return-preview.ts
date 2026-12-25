@@ -1,0 +1,99 @@
+import type { Day, Due, EarlierReturn, LateAdvice, Period, ReturnFigures } from '../countries/tax.ts';
+import { refused, type Refused } from '../refusal.ts';
+import { settingsOn, type Registration } from './settings.ts';
+
+export type TakeableDue = Due & {
+  id: string;
+  posting: string;
+  reverses: string | null;
+  net: bigint;
+  supplyInfo: string | null;
+};
+
+export type FiledPeriod = { end: Day; figures?: EarlierReturn };
+
+export type Choice = { periodEnd: Day; include: boolean; reason?: string };
+
+export type LatePeriod<T> = { period: Period; items: (LateAdvice<T> & { included: boolean })[] };
+
+export type Preview<T> = {
+  period: Period;
+  figures: ReturnFigures;
+  current: T[];
+  late: LatePeriod<T>[];
+  unclaimed: T[];
+};
+
+export function periodHolding(found: Registration, day: Day): Period | Refused {
+  const dated = settingsOn(found, day);
+  return 'refused' in dated ? dated : found.country.tax.periodOf(day, dated.settings, dated.registeredOn);
+}
+
+function dayBefore(day: Day): Day {
+  return new Date(Date.parse(day) - 86_400_000).toISOString().slice(0, 10);
+}
+
+export function chosenPeriod(found: Registration, today: Day, end?: Day): Period | Refused {
+  if (end !== undefined) {
+    const period = periodHolding(found, end);
+    if ('refused' in period || period.end === end) return period;
+    return refused({ code: 'period', message: `no taxable period ends on ${end}` });
+  }
+  const running = periodHolding(found, today);
+  if ('refused' in running || running.start <= found.history[0].startsOn) return running;
+  return periodHolding(found, dayBefore(running.start));
+}
+
+function standing<T extends TakeableDue>(dues: readonly T[]): T[] {
+  const present = new Set(dues.map(({ posting }) => posting));
+  const undone = new Set(dues.flatMap(({ reverses }) => (reverses && present.has(reverses) ? [reverses] : [])));
+  return dues.filter(({ posting, reverses }) => !undone.has(posting) && !(reverses && undone.has(reverses)));
+}
+
+export function previewReturn<T extends TakeableDue>(
+  found: Registration,
+  period: Period,
+  dues: readonly T[],
+  filed: readonly FiledPeriod[],
+  choices: readonly Choice[] = [],
+): Preview<T> | Refused {
+  const dated = settingsOn(found, period.end);
+  if ('refused' in dated) return dated;
+  const bought = new Set(
+    found.country.tax.codes(dated.settings).flatMap(({ code, direction }) => (direction === 'purchase' ? [code] : [])),
+  );
+  const current: T[] = [];
+  const unclaimed: T[] = [];
+  const earlier = new Map<Day, { period: Period; filed: FiledPeriod; dues: T[] }>();
+  for (const due of standing(dues)) {
+    if (due.date > period.end) continue;
+    if (bought.has(due.code) && due.tax !== 0n && due.supplyInfo !== 'held') {
+      unclaimed.push(due);
+    } else if (due.date >= period.start) {
+      current.push(due);
+    } else {
+      const original = periodHolding(found, due.date);
+      if ('refused' in original) return original;
+      const return_ = filed.find(({ end }) => end === original.end);
+      if (!return_) continue;
+      const group = earlier.get(original.end) ?? { period: original, filed: return_, dues: [] };
+      group.dues.push(due);
+      earlier.set(original.end, group);
+    }
+  }
+  const late: LatePeriod<T>[] = [];
+  for (const [end, group] of earlier) {
+    const choice = choices.find(({ periodEnd }) => periodEnd === end);
+    const advised = found.country.tax.lateAdvice(group.dues, group.filed.figures, period, choice?.reason);
+    if ('refused' in advised) return advised;
+    const items = advised.map((each) => ({
+      ...each,
+      included: each.advice !== 'reason_needed' && (choice?.include ?? each.advice === 'include'),
+    }));
+    late.push({ period: group.period, items });
+  }
+  const taken = [...current, ...late.flatMap(({ items }) => items.filter((item) => item.included).map(({ due }) => due))];
+  const figures = found.country.tax.returnFigures(taken);
+  if ('refused' in figures) return figures;
+  return { period, figures, current, late, unclaimed };
+}

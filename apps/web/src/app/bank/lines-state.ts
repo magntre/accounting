@@ -8,6 +8,7 @@ export interface Ready {
   readonly account: BankAccount | undefined;
   readonly lines: readonly BankLine[];
   readonly next: string | null;
+  readonly open: number | null;
   readonly older: 'idle' | 'loading' | ApiError;
 }
 
@@ -25,6 +26,8 @@ export class LinesStore {
   #accounts: readonly BankAccount[] = [];
   #chosen: BankAccount | undefined;
   #turn = 0;
+  readonly #onlyOpen = signal(false);
+  readonly onlyOpen = this.#onlyOpen.asReadonly();
 
   constructor(api: Api) {
     this.#api = api;
@@ -43,13 +46,18 @@ export class LinesStore {
     });
   }
 
+  showOnlyOpen(only: boolean): Promise<void> {
+    this.#onlyOpen.set(only);
+    return this.#show(async () => {});
+  }
+
   async older(): Promise<void> {
     const shown = this.#state();
     if (shown.kind !== 'ready' || !shown.account || shown.next === null || shown.older === 'loading') return;
     const turn = this.#turn;
     this.#state.set({ ...shown, older: 'loading' });
     try {
-      const page = await bankLines(this.#api, shown.account, shown.next);
+      const page = await bankLines(this.#api, shown.account, shown.next, this.#onlyOpen());
       if (turn === this.#turn) this.#state.set({ ...shown, lines: [...shown.lines, ...page.lines], next: page.next, older: 'idle' });
     } catch (error) {
       if (turn === this.#turn) this.#state.set({ ...shown, older: failure(error) });
@@ -62,7 +70,7 @@ export class LinesStore {
     try {
       await choose();
       const account = this.#chosen;
-      const page = account ? await bankLines(this.#api, account, null) : { lines: [], next: null };
+      const page = account ? await bankLines(this.#api, account, null, this.#onlyOpen()) : { lines: [], next: null, open: null };
       if (turn === this.#turn) this.#state.set({ kind: 'ready', accounts: this.#accounts, account, ...page, older: 'idle' });
     } catch (error) {
       if (turn === this.#turn) this.#state.set({ kind: 'failed', error: failure(error) });

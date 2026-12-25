@@ -66,6 +66,18 @@ accounting_caller() {
 CALLER
 }
 
+web_caller() {
+  secret=$(digest "$bundle/accounting/web.core.secret")
+  tenant=$(cat "$bundle/tenant")
+  cat <<CALLER
+{
+      "name": "accounting-web",
+      "secrets": ["$secret"],
+      "grants": [{ "target": "ledger", "tenants": ["$tenant"], "scopes": ["ledger.read"] }]
+    }
+CALLER
+}
+
 accounting_target() {
   cat <<TARGET
 {
@@ -80,6 +92,7 @@ TARGET
 core_config() {
   ledger=$(digest "$bundle/ledger/core.secret")
   accounting=$(accounting_caller)
+  web=$(web_caller)
   target=$(accounting_target)
   cat <<CONFIG
 {
@@ -104,7 +117,8 @@ core_config() {
   ],
   "callers": [
     { "name": "ledger-service", "secrets": ["$ledger"] },
-    $accounting
+    $accounting,
+    $web
   ]
 }
 CONFIG
@@ -136,6 +150,7 @@ trust server-ca "$bundle/accounting-migrator/database-ca.pem"
 for caller in ledger accounting; do
   [ -e "$bundle/$caller/core.secret" ] || new_secret "$bundle/$caller/core.secret"
 done
+[ -e "$bundle/accounting/web.core.secret" ] || new_secret "$bundle/accounting/web.core.secret"
 for password in superuser migrator server accounting_migrator accounting_server; do
   [ -e "$bundle/postgres/$password.password" ] || new_secret "$bundle/postgres/$password.password"
 done
@@ -200,6 +215,11 @@ grep -q "\"$(digest "$bundle/accounting/core.secret")\"" "$bundle/core/config.js
 grep -q '"accounting\.invoices"' "$bundle/core/config.json" || {
   echo "setup: add this target to \"targets\" in core/config.json, in place of any for accounting, and run setup again:" >&2
   accounting_target >&2
+  missing=1
+}
+grep -q "\"$(digest "$bundle/accounting/web.core.secret")\"" "$bundle/core/config.json" || {
+  echo "setup: add this caller, for the web server, to \"callers\" in core/config.json and run setup again:" >&2
+  web_caller >&2
   missing=1
 }
 exit "$missing"

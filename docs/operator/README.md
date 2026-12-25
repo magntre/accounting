@@ -17,6 +17,7 @@ argument.
 | `setup --tenant T --country NZ --currency NZD --time-zone Pacific/Auckland` | Creates the tenant's ledger and books, with the account `OPENING` for opening balances. |
 | `accounts import --tenant T` | Reads a chart of accounts from standard input. |
 | `opening-balances --tenant T --date D` | Reads opening balances from standard input, and with `--book` sends them to the ledger. |
+| `books ledger-check --tenant T` | Reads the books' trial balance from the ledger, to show that these settings can. Changes nothing. |
 | `reverse --tenant T --posting KEY` | Shows what would undo a booked posting, and with `--book` sends it to the ledger. |
 | `bank add --tenant T --account CODE --label L` | Makes an account of the chart a bank account, with its file mapping read from standard input. |
 | `bank mapping --tenant T --account CODE` | Replaces that mapping. |
@@ -117,21 +118,31 @@ again for 30. A sign-in that fails ends on `/signin?error=` with `signin_failed`
 account that is already linked, which also gets `link_refused`: sign in without a
 code, or sign in with another account.
 
-## Accounts and opening balances in the browser interface
+## Accounts, opening balances and bank lines in the browser interface
 
 The interface reads the chart of accounts and the opening entry, imports a
 [chart](#chart-of-accounts) and books [opening balances](#opening-balances) from
-the same files as the commands, each also as a dry run that writes nothing. To
-book, `serve` needs the [ledger settings](#settings) the commands use and the
+the same files as the commands, each also as a dry run that writes nothing. It
+also codes a bank line by the rules of `bank code`; that posting stays `pending`
+until `outbox run` or `outbox deliver` sends it. To
+book opening balances, `serve` needs the [ledger settings](#settings) the commands use and the
 scopes `ledger.accounts` and `ledger.post`, and sends what is pending for the
 tenant when an opening entry is booked. With neither `ACCOUNTING_CORE_ADDRESS`
 nor `ACCOUNTING_LEDGER_ADDRESS` set it warns at start, and bookings stay pending
 until `outbox run` or `outbox deliver`. With either set, it starts only with every ledger setting.
+With `ACCOUNTING_LEDGER_ACCESS=read` it reads the ledger for the reports and sends
+nothing, so `ledger.read` is enough and bookings stay pending until `outbox run`
+or `outbox deliver`. Unset or `post`, it sends as above; any other value is
+refused at start.
 
 | Route | Takes |
 |---|---|
 | `GET /api/accounts`, `GET /api/opening`, `GET /api/bank/accounts`, `GET /api/postings/waiting` | Nothing. |
-| `GET /api/bank/accounts/{id}/lines` | `before`: the `next` of the page before, to read older lines. |
+| `GET /api/bank/accounts/{id}/lines` | `before`: the `next` of the page before, to read older lines; `open=true` for only the lines still to code, on each page. With `open=true` and no `before`, also answers `open`, how many there are. |
+| `GET /api/bank/lines/{line}/choices` | What a coding of the line may name: `accounts`, `taxCodes` with their reasons and whether a part with the code says `supplyInfo` (no codes while not `registered` on the line's date) and `documents`, the open invoices for money in or bills for money out in the line's currency, one owing exactly the line's amount first, then the oldest, 200 at most. Invoices another system sent are left out: a bank line does not pay them. |
+| `POST /api/bank/lines/{line}/coding/plan` | JSON `parts`, as [`bank code`](#coding-a-bank-line) takes them. Writes nothing and answers `plan`, what saving would book. An `amount` in `parts` is a decimal string such as `"-10.00"`; the answered amounts are in minor units. |
+| `POST /api/bank/lines/{line}/coding` | JSON `parts` and the `plan` of the dry run. Books only that: 409 with the detail `plan_changed` if it has changed (plan again), or `coded` if the line is coded, also by this same request sent before: `GET` shows that coding. |
+| `GET /api/bank/lines/{line}/coding` | Nothing: the coding of the line, with its state and the ledger's refusal. |
 | `POST /api/accounts/import` | The chart as `text/csv`; `dryRun=true` to write nothing. |
 | `POST /api/opening` | The balances as `text/csv`; `date`; `dryRun=true`, or else `difference`: the `difference.amount` the dry run returned, signed and in minor units, which may be left out when it is `0`. |
 
@@ -152,6 +163,18 @@ duplicate and does not count. `next` is `null` on the last page, and belongs to
 the account it was answered for. A `before` that is no such value answers 400;
 an account the tenant does not have answers 404.
 
+`coding` is `null` for a line with no coding that counts, and otherwise holds the
+`state` of its posting: `pending`, `booked` or `conflicted`. A coding the ledger
+refused no longer counts: `GET /api/bank/lines/{line}/coding` still shows it.
+The plan and the save answer a refusal with the reasons `bank code` gives as
+`error.details`, with status 409 for `coded` and `plan_changed` and 400 for the
+rest. For the whole line: `bad_parts`, `no_line` for a line that is
+not there, `excluded`, `held`, `gone`, `before_start`, `no_amount` and `sum`. For
+one part, with its `row` and `column`: `bad_amount`, `unknown_account`,
+`account`, `unknown_document`, `twice`, `paid_already`, `outstanding`,
+`tax_code`, `unknown-tax-code`, `tax-reason`, `supply_info`, `not-registered`,
+`no_tax_account`, `no_role`, `paid` and `not-built`.
+
 A refused file answers 400, 409 or 413 with `error.details`, each a `code` with
 its `row` and `column` where it has them, the first 20 only. Rows and columns are those of the file.
 The codes are `no_books`, `too_large`, `not_utf8`, `bad_quotes`, `bad_header`,
@@ -165,10 +188,40 @@ The entry answered has one of the states of
 and difference again books nothing new: it answers the same entry and sends it
 again if it is still pending, so a request with no answer can be repeated.
 
+## GST return preview
+
+`POST /api/tax/returns/preview` answers the boxes of a return and what is behind
+them. It stores and sends nothing: nothing is filed with Inland Revenue, and
+filing a return here is not built yet. It needs the `tax.returns.read`
+permission. It takes JSON with `periodEnd`, the last day of a taxable period.
+Without it you get the last one that has ended by today in the books' time zone,
+or the running one while none has. A `periodEnd` that ends no period answers
+`refused` with the code `period`, books not registered for GST
+`not-registered`, and any other field `bad_request` with the code `field`.
+
+`boxes` is keyed by the box numbers of the GST return, `5` to `15`, and `toPay`
+is box 15: below zero is a refund. `rounding` is box 15 less the tax of the
+lines, which were each rounded on their own. `period` has the `start`, `end`
+and `due` date of the return. `lines` are what is in the boxes: the `date` the
+tax fell due, the tax `code`, `net`, `tax`, `gross`, and the bank line and
+document it came from, where there is one. `warnings` carries the codes `negative-sales`
+and `negative-purchases` when refunds are more than sales or purchases. Showing
+a box 5 below zero as it stands, and measuring the late-item percentage on the
+output tax of the return that was wrong, are our readings and are still to be
+confirmed by Inland Revenue.
+
+It takes the tax of booked postings only; `unsettled` lists those that are not
+booked and `uncodedLines` counts the bank lines up to the end of the period that
+are not coded. A purchase with no supply information held is listed in
+`unclaimed` and is in no box. Until returns can be filed, the tax of earlier
+periods is in no box either: `unfiled.count` counts its booked entries, those
+with no tax too, and `unfiled.items` lists the first 100.
+
 ## Reports in the browser interface
 
-`serve` needs the ledger settings and `ledger.read` for them, and answers 503
-without a ledger or when the ledger takes too long.
+`serve` needs the ledger settings and `ledger.read` for them. Without them it
+answers 503 `reports_not_set_up`, and 503 `unavailable` when the ledger takes too
+long.
 
 | Route | Takes |
 |---|---|
@@ -446,16 +499,17 @@ to it. Money in is positive:
 ]
 ```
 
-`account` is a code of the chart, and never a bank account: a transfer between own
-accounts is coded on each side to a transit account. Where the books are
-registered for GST on the line's date, each part names a tax code from `tax show`,
-and none is chosen for you. `zero_sale` also takes a `reason`. A purchase with tax
-says whether the supply information is held: `"supplyInfo": "held"` or
-`"not_held"`. The tax is taken out of the amount and goes to the account with the
-role `tax`. That account itself is coded only with `outside`, for a payment to or
-from Inland Revenue, and so is an account with the role `gateway_clearing`, for a
-payout or a customer's payment. The `tax_pending`, `receivable` and `payable` accounts move
-only with documents.
+`account` is a code of the chart, and never a bank account: a transfer between
+own accounts is coded on each side to a transit account. Where the books are
+registered for GST on the line's date, each part names a tax code from `tax
+show`, and none is chosen for you. `zero_sale` also takes a `reason`. A purchase
+with tax says whether the supply information is held: `"supplyInfo": "held"` or
+`"not_held"`; where its tax rounds to nothing it may, and nothing is recorded.
+The tax is taken out of the amount and goes to the account with the role `tax`.
+That account itself is coded only with `outside`, for a payment to or from
+Inland Revenue, and so is an account with the role `gateway_clearing`, for a
+payout or a customer's payment. The `tax_pending`, `receivable` and `payable`
+accounts move only with documents.
 
 A part that pays an open invoice or bill names it instead of an account, by the id
 that `open-items list` shows, and takes only `document` and `amount`:
@@ -658,10 +712,17 @@ one.
 
 `listen` also serves the [invoice contract](../../proto/magntre/invoices/v1/invoices.proto)
 under the scope `accounting.invoices`
-([why](../adr/0009-invoices-from-a-billing-system.md)). So far it takes contacts only:
-`UpsertContact` stores one per tenant and source id, and `ReceiveInvoice` answers
-`UNAVAILABLE`, so a sender keeps its invoices and tries again. A refused contact names the field in `magntre-field`, and no
-contact is logged.
+([why](../adr/0009-invoices-from-a-billing-system.md)). `UpsertContact` stores one
+contact per tenant and source id. A refused contact names the field in
+`magntre-field`, and no contact is logged.
+
+`ReceiveInvoice` books an invoice and its payments, or holds the delivery and says
+why. Before the billing system is pointed here, set up the books and the tax
+settings, give accounts the roles `receivable`, `sales` (an income account),
+`tax` and `tax_pending`, and map each gateway. A held delivery cannot yet be
+released here, and sending it again unchanged leaves it held. A missing role
+fails the call, and the sender tries again. The postings wait for `outbox run`
+or `outbox deliver`; one that the ledger refuses cannot yet be sent again.
 
 A payment a billing system reports will go to a clearing account, never
 straight to a bank account: the bank line that pays it out is coded to the same
