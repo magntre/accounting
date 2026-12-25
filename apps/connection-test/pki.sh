@@ -1,41 +1,35 @@
 set -eu
 
+. /certificates.sh
+
 authority() {
-  openssl genpkey -quiet -algorithm "$2" -out "/ca/$1.key" $3
-  openssl req -x509 -key "/ca/$1.key" -days 2 -subj "/CN=$1" \
-    -addext basicConstraints=critical,CA:TRUE -addext keyUsage=critical,keyCertSign -out "/ca/$1.pem"
+  new_key "/ca/$1.key"
+  self_sign /ca "$1" 2
 }
 
 leaf() {
-  name=$1 ca=$2 usage=$3 host=$4 dir=$5 algorithm=$6
-  shift 6
-  openssl genpkey -quiet -algorithm "$algorithm" -out "$dir/$name.key" "$@"
-  openssl req -new -key "$dir/$name.key" -subj "/CN=$name" -out "/ca/$name.csr"
-  printf 'keyUsage=digitalSignature\nextendedKeyUsage=%s\nsubjectAltName=DNS:%s\n' "$usage" "$host" > "/ca/$name.ext"
-  openssl x509 -req -in "/ca/$name.csr" -CA "/ca/$ca.pem" -CAkey "/ca/$ca.key" -CAcreateserial \
-    -days 2 -extfile "/ca/$name.ext" -out "$dir/$name.pem" 2>/dev/null
-}
-
-secret() {
-  openssl rand -base64 32 | tr '+/' '-_' | tr -d '=\n' > "$1"
+  key=$1 ca=$2 usage=$3 host=$4 dir=$5
+  shift 5
+  new_key "$dir/$key.key" "$@"
+  issue "$dir/$key.key" "$dir/$key.pem" /ca "$ca" "$usage" "$host" 2
 }
 
 certificates() {
   seed='-provparam ml-dsa.output_formats=seed-only'
   for ca in core-ca server-ca caller-ca; do
-    authority "$ca" ML-DSA-87 ""
+    authority "$ca"
   done
-  leaf core core-ca serverAuth core /core ML-DSA-87 $seed
-  leaf ledger server-ca serverAuth ledger /ledger ML-DSA-87
-  leaf client caller-ca clientAuth client /client ML-DSA-87
-  leaf accounting server-ca serverAuth localhost /client ML-DSA-87
-  openssl genpkey -quiet -algorithm ML-DSA-87 $seed -out /core/signing.key
+  leaf core core-ca serverAuth core /core $seed
+  leaf ledger server-ca serverAuth ledger /ledger
+  leaf client caller-ca clientAuth client /client
+  leaf accounting server-ca serverAuth localhost /client
+  new_key /core/signing.key $seed
   cp /ca/core-ca.pem /ca/caller-ca.pem /core/
   cp /ca/core-ca.pem /ca/caller-ca.pem /ledger/
   cp /ca/server-ca.pem /ledger/
   cp /ca/core-ca.pem /ca/server-ca.pem /ca/caller-ca.pem /client/
-  secret /ledger/core.secret
-  secret /client/core.secret
+  new_secret /ledger/core.secret
+  new_secret /client/core.secret
 }
 
 configure() {
