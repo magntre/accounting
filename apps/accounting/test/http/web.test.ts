@@ -192,6 +192,8 @@ test('every route is listed with its permission', () => {
     ['POST /api/reports/lines', 'reports.lines.update'],
     ['GET /api/reports/profit-and-loss', 'reports.profit_and_loss.read'],
     ['GET /api/reports/profit-and-loss/export', 'reports.profit_and_loss.export'],
+    ['GET /api/reports/balance-sheet', 'reports.balance_sheet.read'],
+    ['GET /api/reports/balance-sheet/export', 'reports.balance_sheet.export'],
   ]);
 });
 
@@ -321,6 +323,15 @@ test('a report reads the books of the tenant of the session, and needs a ledger'
     assert.deepEqual([found.to, found.comparedWith.to], ['2026-03-31', '2025-03-31']);
     const sheet = await send('GET', profit.replace('?', '/export?'), session('z'));
     assert.equal(sheet.headers['content-disposition'], 'attachment; filename="profit-and-loss.csv"');
+    const balances = '/api/reports/balance-sheet?date=2026-03-31&compare=true';
+    const position = JSON.parse((await send('GET', balances, session('x'))).body);
+    assert.deepEqual([position.date, position.sections[0].amount.amount], ['2026-03-31', '5']);
+    const printed = await send('GET', balances.replace('?', '/export?'), session('v'));
+    assert.equal(printed.headers['content-disposition'], 'attachment; filename="balance-sheet.csv"');
+    for (const unfit of ['date=soon', 'date=2026-03-31&compare=yes']) {
+      const answer = await send('GET', `/api/reports/balance-sheet?${unfit}`, session('k'));
+      assert.deepEqual(codeOf(answer), [400, 'bad_request']);
+    }
     const chosen = await send('POST', '/api/reports/lines', { ...json, ...session('y') }, '{"code":"100"}');
     assert.deepEqual(codeOf(chosen), [400, 'bad_request']);
     assert.ok(asked.length > 1 && asked.every((given) => given === tenant), asked.join());
