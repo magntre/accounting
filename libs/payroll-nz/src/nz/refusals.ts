@@ -36,6 +36,14 @@ export const refusals = {
     what: 'Leave from 6 August 2028, under the Employment Leave Act 2026',
     byHand: 'Work this leave out under that Act, with the guidance at employment.govt.nz, and record it outside the app.',
   },
+  'kiwisaver-inside-the-pay': {
+    what: 'A KiwiSaver employer contribution taken from inside the pay agreed',
+    byHand: 'Work this pay out with the guidance on agreed employment packages at ird.govt.nz and file it with Inland Revenue.',
+  },
+  'student-loan-on-extra-pay-alone': {
+    what: 'An extra pay on its own run for someone repaying a student loan',
+    byHand: 'Put it in the same run as the wages for the pay period, or work it out with Inland Revenue guide IR335.',
+  },
   'below-minimum-wage': { what: 'Pay below the minimum wage', byHand: 'Raise the rate or the pay to at least the minimum wage.' },
   'deduction-without-consent': {
     what: 'A deduction with no recorded consent',

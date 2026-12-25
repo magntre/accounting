@@ -130,6 +130,36 @@ refused (Employment Leave Act 2026, Schedule 1, clause 6).
   bereavement leave are not paid out. Tax on a final pay is worked out with the
   pay run.
 
+## Pay run
+
+`pay-run.ts` works one person's pay from gross to net: the earnings lines,
+PAYE, student loan, KiwiSaver both ways, ESCT and other deductions.
+`payslip.ts` and `journal.ts` turn the result into payslip data and into
+journal lines.
+
+- Time is summed for each name and rate, then rounded up to the cent.
+- Each rate for time worked is checked against the minimum wage of the day it
+  was worked, so a day with no rate entered is refused. The employer says who is
+  on the starting-out or training wage. There is no minimum under 16, and then
+  what the employer said is not looked at. Averaging
+  pay over hours, and leave pay, are not checked.
+- An extra pay, such as a bonus or a lump sum of holiday pay at the end of
+  employment, is marked `extra` and taxed as one.
+- `earlierPays` are the pays of the employment before this one, one for each pay
+  period and without extra pays. The rate on an extra pay rests on them. The pay
+  run adds this pay's own wages, so an entry on or after its pay date is refused,
+  unless this run holds only extra pays. Such a run is refused for someone
+  repaying a student loan: the threshold depends on the wages of the period.
+- A deduction needs written consent or a law that requires it (Wages Protection
+  Act 1983). A KiwiSaver contribution from inside the pay agreed is refused.
+- The payslip shows family violence leave only as leave.
+- The journal holds totals by role, with the run's id and pay date: no names or
+  hours. With one or two employees a total is close to one person's pay.
+  Debits are `wages` (gross) and `employer-kiwisaver`. Credits are
+  `paye-payable`, `student-loan-payable`, `kiwisaver-payable` (both
+  contributions less ESCT), `esct-payable`, `other-deductions-payable` and
+  `net-pay-payable`. A role with nothing in it is left out.
+
 ## Refusals
 
 A case that is not built, or a date no table covers, is refused with a message
