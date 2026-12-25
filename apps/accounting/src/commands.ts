@@ -8,6 +8,7 @@ import { codingCommands } from './coding-commands.ts';
 import { exit, refuse, type Command, type Host, type Output, type Services, type Values } from './command.ts';
 import { documentCommands } from './document-commands.ts';
 import { gatewayCommands } from './gateway-commands.ts';
+import { historyCommands } from './history-commands.ts';
 import { judge, readFacts } from './database/check.ts';
 import type { Database } from './database/database.ts';
 import { loadMigrations, migrate } from './database/migrations.ts';
@@ -76,6 +77,7 @@ const commands: Record<string, Command> = {
   ...codingCommands,
   ...documentCommands,
   ...gatewayCommands,
+  ...historyCommands,
   ...rateCommands,
   ...taxCommands,
   ...userCommands,
@@ -103,14 +105,19 @@ const usage = `usage: accounting migrate | check | serve | listen
        accounting open-items import --tenant T [--book] [--by NAME] < items.csv
        accounting open-items list --tenant T
        accounting open-items remove --tenant T --document ID [--by NAME]
+       accounting open-items supply-info --tenant T --document ID --held-on D [--by NAME]
        accounting accounts role --tenant T --code CODE --role tax|tax_pending|receivable|payable|gateway_clearing|sales [--by NAME]
        accounting gateways set --tenant T --gateway G --currency C --code CODE [--by NAME]
        accounting gateways list --tenant T [--history]
        accounting tax set --tenant T --from D --basis payments --filing-months N --cycle-end M [--by NAME]
        accounting tax show --tenant T
+       accounting tax mark-external --tenant T --period D [--by NAME]
        accounting rates import --tenant T [--confirm] [--by NAME] < rates.csv
        accounting rates add --tenant T --currency C --date D --quote Q --rate R --source S [--confirm] [--by NAME]
        accounting rates list --tenant T [--currency C [--date D]]
+       accounting history import --tenant T --kind tb|gl --year-end D --mapping JSON [--commit] [--by NAME] < file.csv
+       accounting history list --tenant T
+       accounting history withdraw --tenant T --import ID --reason R [--by NAME]
        accounting outbox deliver --tenant T [--by NAME]
        accounting outbox list | verify | check --tenant T
        accounting outbox run --tenant-file F
@@ -119,7 +126,7 @@ const usage = `usage: accounting migrate | check | serve | listen
        accounting users list --tenant T`;
 
 function parse(argv: string[]): { name: string; values: Values } | undefined {
-  const words = ['accounts', 'bank', 'books', 'gateways', 'open-items', 'outbox', 'rates', 'tax', 'users'].includes(argv[0]) ? 2 : 1;
+  const words = ['accounts', 'bank', 'books', 'gateways', 'history', 'open-items', 'outbox', 'rates', 'tax', 'users'].includes(argv[0]) ? 2 : 1;
   const name = argv.slice(0, words).join(' ');
   const command: Pick<Command, 'required' | 'optional' | 'flags' | 'writes'> | undefined =
     name === 'migrate' ? { required: [] } : Object.hasOwn(commands, name) ? commands[name] : undefined;

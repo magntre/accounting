@@ -119,9 +119,9 @@ test('a line has one live match, ended only by a refused posting or a booked rev
   assert.equal(typeof early !== 'boolean' && early.refused[0].code, 'tax_booked');
   const moved = await setBalanceDate(server, mine, { from: '2024-04-01', month: '4' }, { by: 'tester', now: new Date() });
   assert.equal('refused' in moved && moved.refused[0].code, 'tax_booked');
-  const kept = await removeUpload(server, mine, upload);
+  const kept = await removeUpload(server, mine, upload, { operator: 'test' });
   assert.equal(typeof kept !== 'number' && kept.refused[0].code, 'coded');
-  assert.equal((await markLine(server, mine, line, 'no'))?.refused[0].code, 'coded');
+  assert.equal((await markLine(server, mine, line, 'no', { operator: 'test' }))?.refused[0].code, 'coded');
   await assert.rejects(inTenant('UPDATE bank_lines SET removed_at = now()'), /coded line/);
   await assert.rejects(inTenant('UPDATE bank_matches SET released_at = now()'), /a match ends only/);
   assert.deepEqual(await inTenant('SELECT FROM bank_matches', theirs), []);

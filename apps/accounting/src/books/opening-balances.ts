@@ -118,6 +118,15 @@ export async function saveOpening(
     if (standing) return sameOpening(standing, opening);
     const unfitting = await bankDateProblem(client, tenant, opening.date);
     if (unfitting) return refused(unfitting);
+    const covered = await client.query<{ end: string }>(
+      `SELECT ends_on::text AS end FROM history_imports
+       WHERE tenant_id = $1 AND withdrawn_at IS NULL AND ends_on > $2 ORDER BY ends_on DESC LIMIT 1`,
+      [tenant, opening.date],
+    );
+    if (covered.rows.length) {
+      const message = `an earlier year is imported up to ${covered.rows[0].end}: withdraw it, or open on or after that day`;
+      return refused({ code: 'history_covers', message });
+    }
     const earlier = await client.query<{ count: number }>(
       `SELECT count(*)::int AS count FROM postings WHERE tenant_id = $1 AND kind = 'opening' AND state <> 'refused'`,
       [tenant],

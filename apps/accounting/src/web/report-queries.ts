@@ -1,5 +1,5 @@
 import { status } from '@grpc/grpc-js';
-import type { TaxReturnAsked } from '../../../../libs/api/src/routes.ts';
+import type { TaxLateChoice, TaxReturnAsked } from '../../../../libs/api/src/routes.ts';
 import { isDate } from '../dates.ts';
 import { ApiError } from './errors.ts';
 
@@ -15,9 +15,8 @@ export function text(value: unknown, optional = false): string {
 }
 
 export function asDate(value: unknown): string {
-  const date = text(value);
-  if (!isDate(date)) throw new ApiError('bad_request', { details: [{ code: 'date' }] });
-  return date;
+  if (typeof value !== 'string' || !isDate(value)) throw new ApiError('bad_request', { details: [{ code: 'date' }] });
+  return value;
 }
 
 export function asRange(query: Params): { from: string; to: string } {
@@ -28,12 +27,38 @@ export function asRange(query: Params): { from: string; to: string } {
   return { from, to };
 }
 
+function fields(body: unknown, allowed: string[]): Params {
+  if (body !== undefined && (typeof body !== 'object' || body === null || Array.isArray(body))) {
+    throw new ApiError('bad_request');
+  }
+  const given = (body ?? {}) as Params;
+  if (Object.keys(given).some((key) => !allowed.includes(key))) {
+    throw new ApiError('bad_request', { details: [{ code: 'field' }] });
+  }
+  return given;
+}
+
+function asChoice(value: unknown): TaxLateChoice {
+  const { periodEnd, include, reason } = fields(value, ['periodEnd', 'include', 'reason']);
+  if (typeof include !== 'boolean') throw new ApiError('bad_request');
+  return { periodEnd: asDate(periodEnd), include, ...(reason === undefined ? {} : { reason: text(reason) }) };
+}
+
+export function asHeldOn(body: unknown): string {
+  return asDate(fields(body, ['heldOn']).heldOn);
+}
+
 export function asReturnAsked(body: unknown): TaxReturnAsked {
-  const { periodEnd, ...unknown } = (body ?? {}) as Record<string, unknown>;
-  if (Object.keys(unknown).length) throw new ApiError('bad_request', { details: [{ code: 'field' }] });
-  if (periodEnd === undefined) return {};
-  if (typeof periodEnd !== 'string' || !isDate(periodEnd)) throw new ApiError('bad_request', { details: [{ code: 'date' }] });
-  return { periodEnd };
+  const { periodEnd, late } = fields(body, ['periodEnd', 'late']);
+  if (late !== undefined && (!Array.isArray(late) || late.length > 100)) throw new ApiError('bad_request');
+  const choices = late?.map(asChoice);
+  if (choices && new Set(choices.map((choice) => choice.periodEnd)).size < choices.length) {
+    throw new ApiError('bad_request');
+  }
+  return {
+    ...(periodEnd === undefined ? {} : { periodEnd: asDate(periodEnd) }),
+    ...(choices === undefined ? {} : { late: choices }),
+  };
 }
 
 export function ledgerFailure(error: unknown): unknown {

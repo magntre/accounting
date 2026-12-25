@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { balancesOf, yearEnding } from './import.ts';
 import { judgeHistoryMapping, type Kind, type Mapping } from './mapping.ts';
-import { readHistory } from './read.ts';
+import { fileBytes, readHistory } from './read.ts';
 import { refusedAll } from '../refusal.ts';
 
 const year = { currency: 'NZD', startsOn: '2026-04-01', endsOn: '2027-03-31' };
@@ -141,4 +143,27 @@ test('a mapping is judged before the file is read', () => {
   }
   assert.deepEqual(codes(judgeHistoryMapping(JSON.stringify({ ...glMapping, date: { column: 'On', format: 'MM/DD/YYYY' } }), 'gl')), ['bad_mapping']);
   assert.deepEqual(codes(judgeHistoryMapping('{', 'tb')), ['bad_mapping']);
+});
+
+test('several old accounts that map to one are added into one balance', () => {
+  const row = (account: string, debit: bigint, credit: bigint) => ({ row: 1, date: null, account, description: '', reference: '', debit, credit });
+  const rows = [row('a', 500n, 0n), row('b', 0n, 800n), row('c', 100n, 0n)];
+  assert.deepEqual(balancesOf(rows, (old) => (old === 'c' ? 'two' : 'one')), [
+    { id: 'one', debit: 0n, credit: 300n },
+    { id: 'two', debit: 100n, credit: 0n },
+  ]);
+});
+
+test('a year ends on a balance date and starts the day after the one before', () => {
+  const march = [{ startsOn: '1900-01-01', balanceMonth: 3 }];
+  assert.deepEqual(yearEnding('2027-03-31', march), { startsOn: '2026-04-01' });
+  for (const end of ['2027-03-30', '2027-04-30', '2027-02-29', 'March']) assert.equal(yearEnding(end, march), undefined, end);
+  assert.equal(yearEnding('2027-03-31', []), undefined);
+  const moved = [...march, { startsOn: '2026-04-01', balanceMonth: 6 }];
+  assert.deepEqual(yearEnding('2026-06-30', moved), { startsOn: '2026-04-01' });
+});
+
+test('the database takes a file exactly as large as the command reads', () => {
+  const sql = readFileSync(new URL('../../migrations/0031_history.sql', import.meta.url), 'utf8');
+  assert.equal(Number(/octet_length\(bytes\) <= (\d+)/.exec(sql)![1]), fileBytes);
 });
