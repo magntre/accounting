@@ -1,0 +1,108 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { after, before, test } from 'node:test';
+import pg from 'pg';
+import { Database } from '../../src/database/database.ts';
+import { loadMigrations, migrate } from '../../src/database/migrations.ts';
+import { SignIn } from '../../src/signin/flow.ts';
+import { addUser, disableUser, issueCode, unlinkUser, type Issued, type Operator } from '../../src/users/users.ts';
+import { testProvider } from '../provider/provider.ts';
+
+const name = `test_${randomUUID().replaceAll('-', '')}`;
+const at = (user: string, database = name) => ({ connectionString: `postgres://${user}@postgres:5432/${database}` });
+const [mine, theirs] = [randomUUID(), randomUUID()];
+const origin = new URL('https://books.example');
+const provider = testProvider();
+const clock = { now: Date.now() };
+
+let server: Database;
+let signIn: SignIn;
+
+async function connected(user: string, work: (client: pg.Client) => Promise<unknown>, database = name) {
+  const client = new pg.Client(at(user, database));
+  await client.connect();
+  try {
+    await work(client);
+  } finally {
+    await client.end();
+  }
+}
+
+const operator = (tenant = mine): Operator => ({ database: server, tenant, by: 'operator', now: new Date(clock.now) });
+
+async function added(tenant = mine): Promise<Issued> {
+  return (await addUser(operator(tenant), { name: 'Sam', provider: 'test', minutes: 30 })) as Issued;
+}
+
+async function arrive(sub: string, code?: string) {
+  const { redirect, cookie } = await signIn.begin({ provider: 'test', code });
+  const callback = provider.authorize(redirect, { sub, email: `${sub}@provider.test` });
+  const { location, cookies } = await signIn.finish(callback.slice(origin.origin.length), cookie.split(';')[0]);
+  return { location, session: cookies[1]?.split(';')[0], attributes: cookies[1] };
+}
+
+const refusedAs = (code: string) => `/signin?error=${code}`;
+const rows = (text: string, tenant = mine) =>
+  server.withTenant(tenant, async (client) => (await client.query(text, [tenant])).rows);
+const actions = async () => (await rows('SELECT action FROM events WHERE tenant_id = $1 ORDER BY seq')).map((row) => row.action);
+const minutes = (count: number) => void (clock.now += count * 60_000);
+
+before(async () => {
+  await connected('postgres', (client) => client.query(`CREATE DATABASE ${name} OWNER accounting_migrator`), 'postgres');
+  await connected('accounting_migrator', (client) => migrate(client, loadMigrations()));
+  server = new Database(new pg.Pool({ ...at('accounting_server'), max: 2 }));
+  for (const tenant of [mine, theirs]) {
+    await server.withTenant(tenant, (client) =>
+      client.query("INSERT INTO books VALUES ($1, 'ledger', 'NZ', 'NZD', 'UTC')", [tenant]),
+    );
+  }
+  const settings = { origin, sessions: { hours: 1 }, providers: [provider.settings] };
+  signIn = new SignIn(server, settings, () => clock.now, provider.fetch);
+});
+
+after(async () => {
+  await server.close();
+  await connected('postgres', (client) => client.query(`DROP DATABASE ${name}`), 'postgres');
+});
+
+test('a code links once, in time, and a refused link leaves it unused', async () => {
+  const first = await added();
+  assert.equal((await arrive('one', first.code)).location, '/');
+  assert.equal((await arrive('two', first.code)).location, refusedAs('link_refused'));
+
+  const second = await added();
+  assert.equal((await arrive('one', second.code)).location, refusedAs('link_refused'));
+  const taken = await rows('SELECT used_at FROM link_codes WHERE tenant_id = $1 AND used_at IS NULL');
+  assert.equal(taken.length, 1);
+
+  minutes(30);
+  assert.equal((await arrive('two', second.code)).location, refusedAs('link_refused'));
+  const renewed = (await issueCode(operator(), second.user, 30)) as Issued;
+  const both = await Promise.all([arrive('two', renewed.code), arrive('three', renewed.code)]);
+  assert.deepEqual(both.map(({ location }) => location).sort(), ['/', refusedAs('link_refused')]);
+});
+
+test('sign-in finds the linked account and refuses an unlinked or disabled user', async () => {
+  const [sam, alex] = [await added(), await added(theirs)];
+  const elsewhere = (await addUser(operator(), { name: 'Sam', provider: 'other', minutes: 30 })) as Issued;
+  assert.equal((await arrive('pat', elsewhere.code)).location, refusedAs('link_refused'));
+  const linked = await arrive('sam', sam.code);
+  assert.match(linked.attributes, /^__Host-session=[\w-]{43}; Path=\/; Secure; HttpOnly; SameSite=Strict$/);
+  assert.equal((await arrive('sam', alex.code)).location, refusedAs('link_refused'));
+  assert.equal((await arrive('alex', alex.code)).location, '/');
+  assert.equal((await arrive('alex')).location, '/');
+  const sessions = (tenant: typeof mine) => rows('SELECT user_id FROM sessions WHERE tenant_id = $1', tenant);
+  assert.deepEqual((await sessions(theirs)).map((row) => row.user_id), [alex.user, alex.user]);
+
+  minutes(61);
+  await arrive('alex');
+  assert.equal((await sessions(theirs)).length, 1);
+
+  await unlinkUser(operator(), sam.user);
+  assert.equal((await arrive('sam')).location, refusedAs('not_linked'));
+  const again = (await issueCode(operator(), sam.user, 30)) as Issued;
+  await arrive('sam', again.code);
+  await disableUser(operator(), sam.user);
+  assert.equal((await arrive('sam')).location, refusedAs('user_disabled'));
+  assert.equal((await actions()).at(-1), 'refused');
+});

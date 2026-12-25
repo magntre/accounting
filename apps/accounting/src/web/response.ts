@@ -9,9 +9,13 @@ function causeOf(error: unknown): string | undefined {
   return typeof code === 'string' && /^[A-Z0-9_]{1,40}$/.test(code) && !(error instanceof ApiError) ? code : undefined;
 }
 
+export function noteFailure(response: Response, code: string, error: unknown): void {
+  response.locals.error = { class: error instanceof Error ? error.constructor.name : 'unknown', code, cause: causeOf(error) };
+}
+
 export function sendError(response: Response, error: unknown): void {
   const code = codeFor(error);
-  response.locals.error = { class: error instanceof Error ? error.constructor.name : 'unknown', code, cause: causeOf(error) };
+  noteFailure(response, code, error);
   if (response.headersSent) {
     response.destroy();
     return;

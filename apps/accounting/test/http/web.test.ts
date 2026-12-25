@@ -102,11 +102,15 @@ function routes(): { path: string; handler: object }[] {
 
 test('every route is listed with its permission', () => {
   const listed = routes().map(({ path, handler }) => [path, Reflect.getMetadata(permissionKey, handler)]);
-  assert.deepEqual(listed, [['/healthz', 'public']]);
+  assert.deepEqual(listed, [
+    ['/healthz', 'public'],
+    ['/api/signin', 'public'],
+    ['/auth/callback', 'public'],
+  ]);
 });
 
 test('a route without a permission is refused', async () => {
-  const [{ handler }] = routes();
+  const { handler } = routes().find(({ path }) => path === '/healthz')!;
   Reflect.deleteMetadata(permissionKey, handler);
   const answer = await send('GET', '/healthz');
   Reflect.defineMetadata(permissionKey, 'public', handler);
@@ -173,9 +177,9 @@ test('refusals have the error shape and reach nothing', async () => {
 });
 
 test('sign-in paths are rate limited', async () => {
-  assert.equal((await send('GET', '/api/signin/providers')).status, 404);
-  assert.equal((await send('GET', '/auth/callback')).status, 404);
-  const answer = await send('GET', '/api/signin/providers');
+  assert.equal((await send('POST', '/api/signin', json, '{}')).status, 400);
+  assert.equal((await send('GET', '/auth/callback')).status, 303);
+  const answer = await send('POST', '/api/signin', json, '{}');
   assert.deepEqual(codeOf(answer), [429, 'too_many_requests']);
   assert.equal(answer.headers['retry-after'], '60');
 });

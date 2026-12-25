@@ -9,6 +9,7 @@ export const errors = {
   too_many_requests: { status: 429, message: 'too many requests, try again shortly', retryable: true },
   internal: { status: 500, message: 'something went wrong', retryable: false },
   unavailable: { status: 503, message: 'the service is not available', retryable: true },
+  provider_unavailable: { status: 503, message: 'the sign-in provider did not answer, try again shortly', retryable: true },
 } as const;
 
 export type ErrorCode = keyof typeof errors;

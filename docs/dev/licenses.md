@@ -49,6 +49,7 @@ software listed; it is run or used to build, not redistributed.
 | @types/node | 24.19.5 | MIT | Types for Node. |
 | @types/pg | 8.23.1 | MIT | Types for the PostgreSQL driver. |
 | nx | 24.2.1 | MIT | Runs the workspace's tasks. |
+| openid-client | 6.9.1 | MIT | Sign-in at OpenID Connect providers. A certified client, so that the checks of the protocol are not written here. |
 | pg | 8.23.1 | MIT | PostgreSQL driver. |
 | reflect-metadata | 0.2.2 | Apache-2.0 | Required peer of the framework. |
 | rxjs | 7.8.2 | Apache-2.0 | Required peer of the framework. |
@@ -163,6 +164,7 @@ software listed; it is run or used to build, not redistributed.
 | is-promise | 4.0.0 | MIT | runtime |
 | isexe | 2.0.0 | ISC | development |
 | iterare | 1.2.1 | ISC | runtime |
+| jose | 6.3.1 | MIT | runtime |
 | json5 | 2.2.3 | MIT | development |
 | jsonc-parser | 3.3.1 | MIT | development |
 | lines-and-columns | 2.0.3 | MIT | development |
@@ -183,6 +185,7 @@ software listed; it is run or used to build, not redistributed.
 | multer | 2.5.0 | MIT | runtime |
 | negotiator | 1.1.0 | MIT | runtime |
 | npm-run-path | 4.0.1 | MIT | development |
+| oauth4webapi | 3.8.9 | MIT | runtime |
 | object-assign | 4.1.1 | MIT | runtime |
 | object-inspect | 1.14.0 | MIT | runtime |
 | on-finished | 2.4.2 | MIT | runtime |
