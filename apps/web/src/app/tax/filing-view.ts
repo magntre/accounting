@@ -31,6 +31,26 @@ export function filingProblem(error: ApiError): string {
   return 'The return was not recorded.';
 }
 
+const amendmentRefusals: Record<string, string> = {
+  ...refusals,
+  requested: 'A request for this period is already recorded and waits for its outcome. Open it from Recorded returns.',
+  requested_on: 'The date Inland Revenue got the request must be after the period ends and not after today.',
+  unsettled: 'A booking of this period is not in the ledger yet. Try again once it is.',
+  not_untaken: 'What can be added has changed. Check the list, then record the request.',
+  not_requested: 'This return is not a request.',
+  decided: 'The outcome of this request is already recorded.',
+  decided_on: 'The date of the outcome must not be before the request or after today.',
+};
+
+export function amendmentProblem(error: ApiError): string {
+  const known = error.details.find(({ code }) => Object.hasOwn(amendmentRefusals, code));
+  if (known) return amendmentRefusals[known.code]!;
+  if (error.status === 403) return 'You are not allowed to do this with a return.';
+  if (error.status === 401) return 'Sign in again, then try again.';
+  if (error.status === 0 || error.status >= 500) return 'No clear answer, so it may or may not be recorded. Try again: it is only recorded once.';
+  return 'That was not done.';
+}
+
 export const problemWords = ({ end, words }: { readonly end: string; readonly words: string }, shown: string) =>
   end === shown ? words : `For the period ending ${formatDay(end, 0)}: ${words}`;
 

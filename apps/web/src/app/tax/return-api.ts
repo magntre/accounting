@@ -1,5 +1,5 @@
 import { ApiError, type Api } from '../api.ts';
-import { routes, type Money, type TaxLateItem, type TaxReturn, type TaxReturnFiling, type TaxReturnItem, type TaxReturnPreview, type TaxReturnRecord, type TaxReturns } from '../../../../../libs/api/src/routes.ts';
+import { routes, type Money, type TaxAmendmentAsked, type TaxLateItem, type TaxReturn, type TaxReturnDecision, type TaxReturnFiling, type TaxReturnItem, type TaxReturnPreview, type TaxReturnRecord, type TaxReturns } from '../../../../../libs/api/src/routes.ts';
 
 export const boxNumbers = ['5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15'] as const;
 
@@ -18,7 +18,7 @@ function isItem(item: TaxReturnItem, currency: string): boolean {
   );
 }
 
-const areItems = (items: unknown, currency: string) => Array.isArray(items) && items.every((item) => isItem(item, currency));
+const areItems = (items: unknown, currency: string): items is TaxReturnItem[] => Array.isArray(items) && items.every((item) => isItem(item, currency));
 
 function isPreview(body: Partial<TaxReturnPreview> | undefined): body is TaxReturnPreview {
   if (!body) return false;
@@ -100,4 +100,18 @@ export async function taxReturn(api: Api, id: string, currency: string): Promise
     late.every((group) => isPeriod(group?.period) && areItems(group.items, currency) && group.items.every((item) => isTextOrNull(item.reason)));
   if (!listed || !isRecord(body, currency) || body.id !== id) throw new ApiError(502, 'bad_answer', '');
   return body as TaxReturn;
+}
+
+export async function untakenDues(api: Api, id: string, currency: string): Promise<readonly TaxReturnItem[]> {
+  const { items } = ((await api.get(at(routes.taxReturnUntaken, id))) ?? {}) as { items?: unknown };
+  if (!areItems(items, currency)) throw new ApiError(502, 'bad_answer', '');
+  return items;
+}
+
+export async function requestAmendment(api: Api, id: string, asked: TaxAmendmentAsked, currency: string): Promise<TaxReturns> {
+  return asReturns(await api.post(at(routes.taxAmendments, id), asked), currency);
+}
+
+export async function decideAmendment(api: Api, id: string, decision: TaxReturnDecision, currency: string): Promise<TaxReturns> {
+  return asReturns(await api.post(at(routes.taxReturnOutcome, id), decision), currency);
 }

@@ -1,5 +1,5 @@
 import { expect, test } from './fixtures.ts';
-import { standInTax } from './tax.ts';
+import { standInAmendment, standInTax } from './tax.ts';
 
 test.use({ baseURL: 'https://accounting:8443' });
 
@@ -47,4 +47,19 @@ test('a box of the GST return opens from the keyboard to what it is made of', as
   await expect(page.getByText('HARBOUR HARDWARE 4471')).toBeVisible();
   await expect(page.getByText('Small purchase 199')).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Download CSV' })).toHaveAttribute('href', '/api/tax/returns/r/export');
+});
+
+test('a late entry is put in a request to amend a filed return, and the outcome recorded', async ({ page }) => {
+  await page.route('**/api/session', (route) => route.fulfill({ json: { user: { name: 'Robin Vale' }, currency: 'NZD', decimals: 2, timeZone: 'Pacific/Auckland' } }));
+  await standInAmendment(page);
+  await page.goto('/tax/returns/r');
+  await page.getByRole('button', { name: 'List what can be added' }).press('Enter');
+  await expect(page.getByRole('checkbox', { name: /Late sale/ })).toBeChecked();
+  await page.getByLabel('Date Inland Revenue got the request').fill('2026-04-01');
+  await page.getByRole('button', { name: 'Record the request' }).press('Enter');
+  await expect(page.getByRole('status').filter({ hasText: 'The request is recorded' })).toBeVisible();
+  await page.getByLabel('Accepted').check();
+  await page.getByLabel('Date of the answer').fill('2026-04-09');
+  await page.getByRole('button', { name: 'Record the outcome' }).press('Enter');
+  await expect(page.getByText('Amendment accepted 9 Apr 2026')).toBeVisible();
 });
