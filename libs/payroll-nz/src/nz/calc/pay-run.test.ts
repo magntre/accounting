@@ -359,12 +359,93 @@ test('a board or lodging deduction is at most the value agreed, or a share of th
   assert.throws(paying([otherPay(95_800n, 2400n)], { deductions: [tools] }), { code: 'invalid-choice' });
 });
 
-test('pay fixed by the day, week or longer is refused until its own minimum is worked out', () => {
-  for (const payFixedBy of ['day', 'week', 'other', undefined] as const) {
-    assert.throws(paying([otherPay(95_800n, 2400n)], { payFixedBy: payFixedBy as PayRun['payFixedBy'] }), {
-      code: 'pay-not-fixed-by-the-hour-or-piece',
-    });
+const fortnight = { period: { from: parseDate('2027-03-15'), to: week.period.to } };
+const unitNotice = (unit: string, from: string, minutes: bigint, amount: bigint, minimum: bigint) => ({
+  code: 'pay-below-the-minimum-for-the-unit',
+  unit,
+  from: parseDate(from),
+  minutes,
+  amount: nzd(amount),
+  minimum: nzd(minimum),
+});
+
+test('lines inside one day, week or fortnight are taken together (Minimum Wage Order 2026 cl 4)', () => {
+  const uneven = [time(1200n, 2000n), time(1200n, 2790n)];
+  assert.throws(paying(uneven), below);
+  assert.doesNotThrow(paying(uneven, { payFixedBy: 'week' }));
+  assert.doesNotThrow(paying(uneven, { ...fortnight, payFixedBy: 'other' }));
+  assert.throws(paying([time(1200n, 2000n), time(1200n, 2790n, '2027-03-23')], { payFixedBy: 'day' }), below);
+  assert.doesNotThrow(paying([time(240n, 2000n), time(240n, 2790n)], { payFixedBy: 'day' }));
+  assert.throws(paying([time(240n, 2000n), time(240n, 2789n)], { payFixedBy: 'day' }), below);
+});
+
+test('one week does not cover another, and one fortnight does', () => {
+  const salary = [time(3000n, 1917n, '2027-03-15'), time(1800n, 3194n)];
+  assert.throws(paying(salary, { ...fortnight, payFixedBy: 'week' }), below);
+  assert.doesNotThrow(paying(salary, { ...fortnight, payFixedBy: 'other' }));
+});
+
+test('hours over the unit are paid at the hourly rate on top of its amount', () => {
+  for (const [payFixedBy, minutes, amount] of [
+    ['day', 540n, 21_555n],
+    ['week', 2460n, 98_195n],
+    ['other', 4860n, 193_995n],
+  ] as const) {
+    const changes = { payFixedBy, ...(payFixedBy === 'other' && fortnight) };
+    const worked = (cents: bigint): Earning => ({ ...otherPay(cents, minutes), workedOn: week.period.to }) as Earning;
+    assert.deepEqual(paying([worked(amount)], changes)().notices, []);
+    assert.throws(paying([worked(amount - 1n)], changes), below);
   }
+});
+
+test('fewer hours than the unit, paid under its whole amount, is paid with a notice', () => {
+  const day = paying([time(240n, 2395n)], { payFixedBy: 'day' })();
+  assert.deepEqual(day.notices, [unitNotice('day', '2027-03-22', 240n, 9_580n, 19_160n)]);
+  const wholeDay = { ...otherPay(19_160n, 240n), workedOn: week.period.to } as Earning;
+  assert.deepEqual(paying([wholeDay], { payFixedBy: 'day' })().notices, []);
+  const second = paying([time(2400n, 2395n, '2027-03-15'), time(1200n, 2395n)], { ...fortnight, payFixedBy: 'week' })();
+  assert.deepEqual(second.notices, [unitNotice('week', '2027-03-22', 1200n, 47_900n, 95_800n)]);
+  const partTime = paying([otherPay(95_800n, 2400n)], { ...fortnight, payFixedBy: 'other' })();
+  assert.deepEqual(partTime.notices, [unitNotice('fortnight', '2027-03-15', 2400n, 95_800n, 191_600n)]);
+  const withSickDay = paying([otherPay(76_640n, 1920n), sick(19_160n, 480n)], { payFixedBy: 'week' })();
+  assert.deepEqual(withSickDay.notices, []);
+  assert.deepEqual(paying([time(240n, 2395n)])().notices, []);
+});
+
+test('the unit notice is for work in the period, by someone old enough for a minimum', () => {
+  const byWeek = { payFixedBy: 'week' } as const;
+  assert.deepEqual(paying([sick(100n, 480n)], byWeek)().notices.map(({ code }) => code), ['leave-below-minimum-wage']);
+  assert.deepEqual(paying([time(240n, 100n)], { ...byWeek, bornOn: parseDate('2012-03-23') })().notices, []);
+  const holiday: Earning = {
+    kind: 'leave',
+    leave: 'public-holiday',
+    amount: nzd(19_160n),
+    minutes: 480n,
+    takenOn: parseDate('2027-03-19'),
+    worked: true,
+  };
+  const earlierPays = [{ paidOn: parseDate('2027-03-18'), gross: nzd(95_800n) }];
+  const late = paying([time(2400n, 2395n), holiday], { ...byWeek, earlierPays })();
+  assert.deepEqual(late.notices, []);
+  const acrossApril = { ...byWeek, period: { from: parseDate('2027-03-29'), to: parseDate('2027-04-04') } };
+  const march = paying([time(240n, 2395n, '2027-03-29')], acrossApril)();
+  assert.deepEqual(march.notices, [unitNotice('week', '2027-03-29', 240n, 9_580n, 95_800n)]);
+});
+
+test('the lower rates have their own day amount', () => {
+  const young = { payFixedBy: 'day', bornOn: parseDate('2009-01-01'), minimumWage: 'startingOut', lowerWageConditionsMet: true } as const;
+  assert.deepEqual(paying([time(240n, 1916n)], young)().notices, [unitNotice('day', '2027-03-22', 240n, 7_664n, 15_328n)]);
+});
+
+test('pay by the week or longer needs a period of whole weeks or fortnights, and dated work when it holds several', () => {
+  const salary = [otherPay(200_000n, 4800n)];
+  const refused = { code: 'pay-period-not-whole-weeks-or-fortnights' };
+  assert.throws(paying(salary, { payFixedBy: 'other' }), refused);
+  assert.throws(paying(salary, { payFixedBy: 'week', ...intoApril }), refused);
+  assert.throws(paying(salary, { ...fortnight, payFixedBy: 'week' }), { code: 'invalid-date', message: /Date each line/ });
+  const outside = { ...otherPay(95_800n, 2400n), workedOn: parseDate('2027-03-29') } as Earning;
+  assert.throws(paying([outside], { payFixedBy: 'week' }), { code: 'invalid-date' });
+  assert.throws(paying(salary, { payFixedBy: undefined as unknown as PayRun['payFixedBy'] }), { code: 'invalid-choice' });
 });
 
 test('leave not worked below the minimum wage is paid with a notice of both figures', () => {
