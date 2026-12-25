@@ -435,8 +435,9 @@ An entry is saved here first and then sent ([why](../adr/0002-posting-to-the-led
 `outbox deliver` sends what is pending, oldest first, and stops at the first that
 stays pending. `outbox run` does the same every five seconds, so `serve` can run
 without the ledger settings and the plugin's secret: it only saves, and a second
-process sends. While something stays pending it tries once a minute and says why
-when the reason changes. Sending twice books once. `outbox verify` reports an entry that the
+process sends. While something stays pending it tries once a minute, after ten
+minutes once every ten, and says why when the reason changes. It never gives up.
+Sending twice books once. `outbox verify` reports an entry that the
 ledger no longer has or holds differently, as after restoring an older ledger
 backup. It repairs nothing.
 
