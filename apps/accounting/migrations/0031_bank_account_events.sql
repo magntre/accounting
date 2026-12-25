@@ -3,4 +3,4 @@ ALTER TABLE events ADD CONSTRAINT events_action_check CHECK (action IN ('user_ad
   'unlinked', 'disabled', 'signed_in', 'signed_out', 'refused', 'chart_imported', 'opening_submitted', 'tax_set',
   'role_set', 'feed_bound', 'feed_unbound', 'coded', 'undone', 'items_imported', 'item_removed', 'rates_imported',
   'line_same', 'line_different', 'report_line_set', 'gateway_set', 'balance_date_set', 'books_named', 'file_imported', 'upload_removed',
-  'line_excluded', 'line_included', 'bank_account_added', 'bank_mapping_changed')) NOT VALID;
+  'line_excluded', 'line_included', 'bank_account_added', 'bank_mapping_changed', 'tax_filed', 'supply_info_recorded')) NOT VALID;

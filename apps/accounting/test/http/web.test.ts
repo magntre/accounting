@@ -216,6 +216,8 @@ test('every route is listed with its permission', () => {
     ['GET /api/reports/profit-and-loss/export', 'reports.profit_and_loss.export'],
     ['GET /api/reports/balance-sheet', 'reports.balance_sheet.read'],
     ['GET /api/reports/balance-sheet/export', 'reports.balance_sheet.export'],
+    ['GET /api/tax/returns', 'tax.returns.read'],
+    ['POST /api/bills/:id/supply-info', 'bills.supply_info.record'],
     ['POST /api/tax/returns/preview', 'tax.returns.read'],
   ]);
 });
@@ -265,6 +267,23 @@ test('the books API takes a CSV file and says why it refuses one', async () => {
   assert.deepEqual(JSON.parse(plan.body).difference, { amount: '500', currency: 'NZD' });
   const disagreed = await post('f', '/api/opening?date=2026-03-31&difference=5.00', balances);
   assert.deepEqual(detailed(disagreed), [409, 'conflict', [{ code: 'difference' }]]);
+});
+
+test('a signed-in person whose role does not hold a route’s permission is forbidden it', async () => {
+  const demoted = {
+    ...client,
+    query: async (text: string, values?: unknown[]) =>
+      text.startsWith('SELECT u.id') ? { rows: [{ user, name: 'Sam', role: 'visitor', live: true }] } : client.query(text, values),
+  };
+  const first = web;
+  web = await start({ ...database, withTenant: async (_tenant: string, work: (given: typeof client) => unknown) => work(demoted) });
+  try {
+    const answer = await send('GET', '/api/opening', { cookie: `__Host-session=${'n'.repeat(43)}` });
+    assert.deepEqual(codeOf(answer), [403, 'forbidden']);
+  } finally {
+    await web.close();
+    web = first;
+  }
 });
 
 test('the postings waiting too long for the ledger are counted for the session’s tenant', async () => {

@@ -57,4 +57,15 @@ test('a return preview takes a period end, and refuses any other field', () => {
   for (const periodEnd of ['soon', '2028-02-30', null, 20280331]) {
     assert.throws(() => asReturnAsked({ periodEnd }), { code: 'bad_request' });
   }
+  const late = [{ periodEnd: '2027-09-30', include: false }];
+  assert.deepEqual(asReturnAsked({ late }), { late });
+  for (const bad of [
+    [{ periodEnd: '2027-09-30' }],
+    [{ periodEnd: '2027-09-30', include: 'no' }],
+    [{ periodEnd: 'soon', include: true }],
+    [...late, ...late],
+    'all',
+  ]) {
+    assert.throws(() => asReturnAsked({ late: bad }), { code: 'bad_request' });
+  }
 });
