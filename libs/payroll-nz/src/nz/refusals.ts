@@ -1,0 +1,48 @@
+const taxByHand = 'Work this pay out with Inland Revenue guide IR335 and file it with Inland Revenue.';
+const leaveByHand = 'Work this leave out with the Holidays Act guidance at employment.govt.nz and record it outside the app.';
+
+export const refusals = {
+  'salaried-pay': { what: 'Salaried pay', byHand: taxByHand },
+  'casual-or-fixed-term': { what: 'Casual or fixed-term work with 8% holiday pay', byHand: leaveByHand },
+  'child-support': { what: 'Child support deductions', byHand: taxByHand },
+  'tax-code-cae-edw-nsw': { what: 'Tax codes CAE, EDW and NSW', byHand: taxByHand },
+  'cash-up-or-closedown': { what: 'Cashing up leave or a closedown', byHand: leaveByHand },
+  'commission-or-piece-rate': { what: 'Commission or piece rates', byHand: leaveByHand },
+  'schedular-payment': { what: 'Schedular payments (WT and NRCT)', byHand: taxByHand },
+  'parental-leave': { what: 'Parental leave in the last 12 months', byHand: leaveByHand },
+  'acc-first-week': { what: 'The first week of an ACC injury', byHand: leaveByHand },
+  'redundancy-or-retiring-pay': { what: 'Redundancy or retiring pay', byHand: taxByHand },
+  'share-scheme': { what: 'Employee share schemes', byHand: taxByHand },
+  'payroll-giving': { what: 'Payroll giving', byHand: taxByHand },
+  'family-tax-credits': { what: 'Family tax credits', byHand: taxByHand },
+  'slcir-or-slbor': { what: 'Extra student loan deductions (SLCIR and SLBOR)', byHand: taxByHand },
+  'part-period-salary': { what: 'A part pay period for salaried staff', byHand: taxByHand },
+  'leave-in-advance': { what: 'Paying leave in advance', byHand: leaveByHand },
+  'no-rules-for-date': {
+    what: 'A date with no rules table',
+    byHand: `${taxByHand} Or update the app once rules for that date are published.`,
+  },
+  'minimum-wage-not-entered': {
+    what: 'A date with no minimum wage entered',
+    byHand: 'Check the rate at employment.govt.nz and update the app once it is published.',
+  },
+  'employment-leave-act-2026': { what: 'Leave from 6 August 2028, under the Employment Leave Act 2026', byHand: leaveByHand },
+  'below-minimum-wage': { what: 'Pay below the minimum wage', byHand: 'Raise the rate or the pay to at least the minimum wage.' },
+  'deduction-without-consent': {
+    what: 'A deduction with no recorded consent',
+    byHand: 'Record the written consent or the law that requires the deduction, or leave it out.',
+  },
+} as const;
+
+export type RefusalCode = keyof typeof refusals;
+
+export class Refusal extends Error {
+  readonly code: RefusalCode;
+
+  constructor(code: RefusalCode) {
+    const { what, byHand } = refusals[code];
+    super(`${what}: not handled by this app. ${byHand}`);
+    this.name = 'Refusal';
+    this.code = code;
+  }
+}

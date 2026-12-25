@@ -8,6 +8,9 @@ It is in early development: there is nothing to use yet. What exists is a
 [connection test](apps/connection-test/README.md) that shows a Node client
 working with a real core and ledger.
 
+A [New Zealand payroll library](libs/payroll-nz/README.md) is being built beside
+it. It cannot run a payroll yet.
+
 - [Contributing](CONTRIBUTING.md) and [development commands](docs/dev/README.md)
 - [Security](SECURITY.md)
 
