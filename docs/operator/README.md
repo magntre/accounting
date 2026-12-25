@@ -174,7 +174,7 @@ without a ledger or when the ledger takes too long.
 |---|---|
 | `GET /api/reports/trial-balance` | `date`. |
 | `GET /api/reports/account-lines` | `code`, `from`, `to` (under ten years apart); `page`, the `next` of the answer before. |
-| `GET /api/reports/profit-and-loss` | `from`, `to` (under ten years apart); `compare=true` or `false` for the same range a year earlier. |
+| `GET /api/reports/profit-and-loss` | `from`, `to` (under ten years apart); `compare=true` or `false` for the same range a year earlier; `byMonth=true` for month columns. |
 | `GET /api/reports/balance-sheet` | `date`; `compare=true` or `false` for the previous balance date. |
 | `GET /api/reports/lines` | Nothing: the report lines of the country and the line of each account. |
 | `POST /api/reports/lines` | JSON `code` and `line`, both given; `line: null` goes back to the line by default. Answers `changed`, `false` when it was so already, so it can be repeated. |
@@ -218,6 +218,17 @@ other than the home currency is listed and left out of the totals, with
 `yearEarlier: true` where it is of the earlier range.
 `oneMoment: false` says the balances were read account by account.
 
+With `byMonth=true`, `months` lists the calendar months of the range as `from`
+and `to`, the first and last cut to it, and every figure carries `months`, one
+amount for each in the same order, adding up to its `amount`. Without it `months`
+is empty and no figure carries any. A range that touches more than twelve calendar
+months is refused as `too_many_months`. Where the books are too large for the
+ledger to give their trial balance whole, a range of two months or more is refused
+as `too_large_for_months`: ask without `byMonth`. The month ends are read one after
+another, so an entry booked meanwhile can show in a later month than its date;
+`changedWhileReading` does not cover that. The year earlier has no month columns.
+The CSV ends in one column per month.
+
 `changedWhileReading: true` says something was booked before the range while it
 was read: ask again. `final: true` says the period to the end is locked.
 `comparedWith: null` says there is no comparison, because none was asked for or
@@ -226,7 +237,9 @@ the books cannot give the earlier range.
 Refused by name: `before_opening`, a range that ends before the opening date;
 `opening_split`, a range that would split opening balances carrying income or
 expense, so start at the start of that financial year or after the opening date;
-`no_balance_date`, the same without tax settings to say when the year starts.
+`no_balance_date`, the same without a balance date to say when the year starts;
+`too_many_months`, month columns over more than twelve calendar months;
+`too_large_for_months`, month columns of books too large to read whole.
 These names are the `code` in the `details` of the error. Choosing a line is
 refused as `report_line` when it does not fit the account's type, `no_account`
 when no account has the code, and `no_books` before set-up.
@@ -236,7 +249,7 @@ The balance sheet is the ledger's balances at the date, in `assets`,
 account, a tax balance or an owners' current account that has turned is shown on
 the other side. To equity are added `retained_earnings`, income less expense
 before the financial year of the date, and `year_earnings`, that of the year to
-the date; without tax settings to say when the year starts, one line `earnings`.
+the date; without a balance date to say when the year starts, one line `earnings`.
 `difference` is assets less liabilities less equity: it is zero unless the books
 are wrong or an account of the ledger is not in the chart, and is never made up.
 `comparedWith` is the balance date before the year of the date, or `null` without
@@ -512,18 +525,38 @@ the older ones with. A currency or `before` it cannot read answers 400. No scree
 uses these yet. `serve` reads the rate settings below and does not start on one it
 cannot read.
 
+## Balance date
+
+```sh
+accounting books balance-date --tenant <tenant>
+accounting books balance-date --tenant <tenant> --from 2026-04-01 --month 6
+```
+
+`setup` stores the month of the balance date, from `--balance-month` or else the
+usual month of the country (March for New Zealand), and prints which it took.
+Books set up before this release have the months their tax settings held, and
+none if they had no tax settings: give them one with `--from` and `--month`.
+
+With neither `--from` nor `--month` the command lists them. A change applies from the
+date in `--from`, which is after the latest one, and nothing is changed or
+removed. The financial year in which it changes runs from the day after the
+previous balance date to the next one, so it is shorter or longer than a year.
+If a tax setting no longer fits, the change is stored and the command names the
+setting: tax is refused from that date until `tax set` gives one that fits. A
+change that would leave booked tax under such a setting is refused.
+
 ## Tax registration and account roles
 
 ```sh
-accounting tax set --tenant <tenant> --from 2026-04-01 --basis payments --filing-months 2 --cycle-end 3 --balance-month 3
+accounting tax set --tenant <tenant> --from 2026-04-01 --basis payments --filing-months 2 --cycle-end 3
 accounting tax show --tenant <tenant>
 accounting accounts role --tenant <tenant> --code 820 --role tax
 ```
 
 `tax set` registers the books for GST from the date in `--from`, and later
 changes the setting from a date. `--filing-months` is 1, 2 or 6. `--cycle-end`
-is a month, 1 to 12, in which a taxable period ends, and `--balance-month` is
-the month of the balance date. A setting is never changed or removed, and a new
+is a month, 1 to 12, in which a taxable period ends. It has to fit the month of
+the balance date of the books. A setting is never changed or removed, and a new
 one starts after the latest. A change of the filing frequency starts where a
 period ends and a period starts. The invoice and hybrid bases, a change of
 basis and cancelling a registration are not built yet and are refused.

@@ -1,4 +1,4 @@
-import { InvalidInput } from '../run/invalid-input.ts';
+import { InvalidInput } from '../../../../nz-values/src/invalid-input.ts';
 
 const primaryWeights = [3, 2, 7, 6, 5, 4, 3, 2];
 const secondaryWeights = [7, 4, 3, 2, 5, 2, 7, 6];

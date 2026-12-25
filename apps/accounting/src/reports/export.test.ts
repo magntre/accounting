@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { AccountLinesPage, TrialBalance } from '../../../../libs/api/src/routes.ts';
+import type { AccountLinesPage, ProfitAndLoss, TrialBalance } from '../../../../libs/api/src/routes.ts';
 import { writeCsv } from '../csv.ts';
-import { accountLinesCsv, trialBalanceCsv } from './export.ts';
+import { accountLinesCsv, profitAndLossCsv, trialBalanceCsv } from './export.ts';
 
 const unsettled = { count: 0, postings: [] };
 const money = (amount: string, currency = 'NZD') => ({ amount, currency });
@@ -75,4 +75,35 @@ test('the note of the account lines says what the last page says', () => {
     ({ account: { code: '100', name: 'Bank', type: 'asset' }, unsettled, final, lines: [line] }) as unknown as AccountLinesPage;
   const [, first] = accountLinesCsv([page(true), page(false)]).split('\r\n');
   assert.ok(first.endsWith(',not final: the period is not locked,'), first);
+});
+
+test('the month columns of a profit and loss end each row, under the range of the month', () => {
+  const figure = { amount: money('12'), earlier: null, change: null, months: [money('5'), money('7')] };
+  const months = [
+    { from: '2027-04-01', to: '2027-04-30' },
+    { from: '2027-05-01', to: '2027-05-31' },
+  ];
+  const figures = { grossProfit: figure, netProfit: figure, netProfitAfterTax: figure };
+  const report: ProfitAndLoss = {
+    ...figures,
+    from: '2027-04-01',
+    to: '2027-05-31',
+    comparedWith: null,
+    decimals: 2,
+    months,
+    currency: 'NZD',
+    sections: [{ key: 'sales', ...figure, lines: [{ key: 's', name: 'Sales', box: null, ...figure, accounts: [{ code: '200', name: 'Fees', ...figure }] }] }],
+    unconverted: [{ code: '210', name: 'Abroad', currency: 'AUD', decimals: 2, yearEarlier: false, debit: null, credit: { amount: '9', currency: 'AUD' } }],
+    unsettled,
+    final: true,
+    oneMoment: true,
+    changedWhileReading: false,
+  };
+  const [header, ...rows] = profitAndLossCsv(report).trimEnd().split('\r\n');
+  const columns = header.split(',').length;
+  for (const row of rows) assert.equal(row.replace('credit, not in the totals', 'held').split(',').length, columns, row);
+  assert.ok(rows.some((row) => row.includes('Fees') && row.endsWith(',0.05,0.07')), rows.join());
+  const gross = rows.find((row) => row.includes('Gross profit'));
+  assert.ok(header.endsWith(',note,2027-04-01 to 2027-04-30,2027-05-01 to 2027-05-31'), header);
+  assert.equal(gross, ',,,,Gross profit,NZD,0.12,,,,0.05,0.07');
 });

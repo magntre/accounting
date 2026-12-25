@@ -59,6 +59,7 @@ const profit = (from: string, to: string): ProfitAndLoss => ({
   from,
   to,
   comparedWith: { from: '2024-04-01', to: '2025-03-31' },
+  months: [],
   currency: 'NZD',
   decimals: 2,
   sections: [

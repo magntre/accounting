@@ -1,6 +1,6 @@
-import type { CalendarDate } from '../../run/dates.ts';
-import { InvalidInput } from '../../run/invalid-input.ts';
-import type { Money } from '../../run/money.ts';
+import type { CalendarDate } from '../../../../../nz-values/src/dates.ts';
+import { InvalidInput } from '../../../../../nz-values/src/invalid-input.ts';
+import type { Money } from '../../../../../nz-values/src/money.ts';
 
 const printableAscii = /^[\x20-\x7e]+$/;
 const notInText = /[,"[\]\\]|^[=+@-]/;
