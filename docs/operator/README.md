@@ -316,6 +316,33 @@ are wrong or an account of the ledger is not in the chart, and is never made up.
 a comparison, and `earlier` the figures at it; `yearEarlier: true` marks an unconverted balance of that date.
 `changedWhileReading`, `final` and `before_opening` are as above.
 
+## Export everything
+
+`GET /api/export` in the browser interface answers `books.zip`: CSV files of
+every table the business owns, and `manifest.json`, which gives the `format` of
+the archive (1), when it `began`, under `tables` each table's number of `rows`
+and its `files` with their `name`, `sha256` and `bytes`, and under `leftOut` the
+tables not exported: sessions and sign-in codes. A file is named by its own
+hash, and one table can have several, each with the heading row, to be read in
+the order listed. `format` is the version of this layout of files and manifest,
+not of the tables: columns are those of the database, may change from one version
+of accounting to the next, and are to be read by their headings. No attachments
+are stored yet.
+
+The CSV carries no types, so a code such as `0600` looks like a number and is to
+be read as text. Values are written as PostgreSQL writes them as text: money in minor units, a
+time with its offset, such as `2027-03-31 13:00:00+00`, true and false as `t` and `f`, an absent value
+as an empty cell. Text that a spreadsheet would read as a formula has a `'`
+before it.
+
+The tables are read one after another in batches, so the export is not one
+moment: the manifest says when it `began`, and a row booked during the export can
+name one that is not in its file. One export runs at a time for a business and
+two in all in a server, or the answer is 429 `export_running`. A download that
+stops moving for a minute, takes over 30 minutes, or passes 4 GiB or 65,534
+files (about 13 million rows) is broken off and does not open. Each export is
+noted in the events as `exported` when it starts, whether or not it finishes.
+
 ## Users
 
 A user belongs to one tenant, whose books must be set up. `--provider` is the

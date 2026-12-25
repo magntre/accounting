@@ -19,6 +19,7 @@ export const readProfitAndLoss = 'reports.profit_and_loss.read';
 export const exportProfitAndLoss = 'reports.profit_and_loss.export';
 export const readBalanceSheet = 'reports.balance_sheet.read';
 export const exportBalanceSheet = 'reports.balance_sheet.export';
+export const exportEverything = 'books.export';
 export const readRates = 'rates.read';
 export const loadRates = 'rates.import';
 export const readTaxReturns = 'tax.returns.read';
@@ -44,6 +45,7 @@ const owner = [
   exportProfitAndLoss,
   readBalanceSheet,
   exportBalanceSheet,
+  exportEverything,
   readRates,
   loadRates,
   readTaxReturns,

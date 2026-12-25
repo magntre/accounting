@@ -1,4 +1,5 @@
 import { Body, Controller, Get, HttpCode, Inject, Post, Query, Req, Res } from '@nestjs/common';
+import { pipeline } from 'node:stream/promises';
 import {
   routes,
   type AccountLinesPage,
@@ -11,6 +12,7 @@ import {
 } from '../../../../libs/api/src/routes.ts';
 import { Database } from '../database/database.ts';
 import type { Refused } from '../refusal.ts';
+import { everything, exportSlots, noteExport } from '../reports/everything.ts';
 import { accountLinesCsv, balanceSheetCsv, profitAndLossCsv, trialBalanceCsv } from '../reports/export.ts';
 import { balanceSheet } from '../reports/balance-sheet.ts';
 import { reportLineAccounts, setReportLine } from '../reports/lines.ts';
@@ -24,6 +26,7 @@ import {
   changeReportLines,
   exportAccountLines,
   exportBalanceSheet,
+  exportEverything,
   exportProfitAndLoss,
   exportTrialBalance,
   readAccountLines,
@@ -39,6 +42,8 @@ import type { SignedInRequest } from './session.controller.ts';
 export const ledgerReads = Symbol('ledger reads');
 
 const exportPageLines = 1000;
+const stalledAfterMs = 60_000;
+const longestExportMs = 30 * 60_000;
 
 function download(response: Response, filename: string, body: string): string {
   response.setHeader('Content-Type', 'text/csv; charset=utf-8');
@@ -55,6 +60,7 @@ function answered<Result extends object>(done: Result | Refused): Result {
 export class ReportsController {
   #database: Database;
   #ledger: Reads | null;
+  #exportSlot = exportSlots();
 
   constructor(@Inject(Database) database: Database, @Inject(ledgerReads) ledger: Reads | null) {
     this.#database = database;
@@ -161,5 +167,24 @@ export class ReportsController {
   ): Promise<string> {
     const found = await this.balanceSheet(request, query);
     return download(response, 'balance-sheet.csv', balanceSheetCsv(found));
+  }
+
+  @Get(routes.everythingExport)
+  @Needs(exportEverything)
+  async everythingExport(@Req() request: SignedInRequest, @Res() response: Response): Promise<void> {
+    const { tenant, user } = request.session!;
+    const done = this.#exportSlot(tenant);
+    if (!done) throw new ApiError('export_running');
+    try {
+      const began = new Date();
+      await noteExport(this.#database, tenant, user, began);
+      response.setHeader('Content-Type', 'application/zip');
+      response.setHeader('Content-Disposition', 'attachment; filename="books.zip"');
+      response.setTimeout(stalledAfterMs);
+      const signal = AbortSignal.timeout(longestExportMs);
+      await pipeline(everything(this.#database, tenant, began), response, { signal });
+    } finally {
+      done();
+    }
   }
 }

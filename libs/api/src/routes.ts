@@ -20,6 +20,7 @@ export const routes = {
   profitAndLossExport: 'api/reports/profit-and-loss/export',
   balanceSheet: 'api/reports/balance-sheet',
   balanceSheetExport: 'api/reports/balance-sheet/export',
+  everythingExport: 'api/export',
   rates: 'api/rates',
   ratesImport: 'api/rates/import',
   taxReturnPreview: 'api/tax/returns/preview',

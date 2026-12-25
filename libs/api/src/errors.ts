@@ -9,6 +9,7 @@ export const errors = {
   unsupported_media_type: { status: 415, message: 'send JSON or CSV', retryable: false },
   wrong_host: { status: 421, message: 'this server does not answer for that host', retryable: false },
   too_many_requests: { status: 429, message: 'too many requests, try again shortly', retryable: true },
+  export_running: { status: 429, message: 'an export is already running, try again shortly', retryable: true },
   internal: { status: 500, message: 'something went wrong', retryable: false },
   unavailable: { status: 503, message: 'the service is not available', retryable: true },
   reports_not_set_up: { status: 503, message: 'reports are not set up on this server', retryable: false },

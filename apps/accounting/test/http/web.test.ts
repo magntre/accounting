@@ -58,6 +58,7 @@ const bankLine = {
 const rate = { currency: 'USD', date: '2026-04-02', quoted: '1.6', quote: 'home_per_foreign', source: 'typed', number: 1 };
 const client = {
   query: async (text: string, values?: unknown[]) => {
+    if (typeof text !== 'string') return { rows: [], fields: [] };
     if (text.startsWith('SELECT tenant_id FROM sessions')) return { rows: [{ tenant_id: tenant }] };
     if (text.startsWith('SELECT u.id')) return { rows: [{ user, name: 'Sam', role: 'owner', live: true }] };
     if (text.startsWith('SELECT time_zone')) return { rows: [{ zone: 'UTC' }] };
@@ -201,6 +202,7 @@ test('every route is listed with its permission', () => {
     ['GET /api/reports/profit-and-loss/export', 'reports.profit_and_loss.export'],
     ['GET /api/reports/balance-sheet', 'reports.balance_sheet.read'],
     ['GET /api/reports/balance-sheet/export', 'reports.balance_sheet.export'],
+    ['GET /api/export', 'books.export'],
     ['POST /api/tax/returns/preview', 'tax.returns.read'],
   ]);
 });
@@ -552,4 +554,16 @@ test('a request cut off before its answer is not logged as answered', { timeout:
   cut.on('error', () => {});
   cut.write('{', () => cut.destroy());
   assert.equal((await lineWith('aborted')).route, '-');
+});
+
+test('everything is downloaded as a zip, noted as an event, and can be asked for again', async () => {
+  const session = { cookie: `__Host-session=${'7'.repeat(43)}` };
+  writes.length = 0;
+  for (const answer of [await send('GET', '/api/export', session), await send('GET', '/api/export', session)]) {
+    assert.equal(answer.status, 200);
+    assert.equal(answer.headers['content-type'], 'application/zip');
+    assert.equal(answer.headers['content-disposition'], 'attachment; filename="books.zip"');
+    assert.match(answer.body, /^PK\u0003\u0004[\s\S]*manifest\.json/);
+  }
+  assert.deepEqual(writes, ['INSERT INTO events', 'INSERT INTO events']);
 });

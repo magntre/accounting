@@ -19,7 +19,8 @@ export type Action =
   | 'line_same'
   | 'line_different'
   | 'report_line_set'
-  | 'gateway_set';
+  | 'gateway_set'
+  | 'exported';
 
 export type Event = Written<Action>;
 
