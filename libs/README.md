@@ -13,6 +13,7 @@
 The `proto/` folders hold copies of the definitions in `core` and `ledger`, cut
 down to what is called.
 
-Each call has a deadline of 10 seconds, and the libraries do not retry. After a
+Each call has a deadline of 10 seconds. The ledger client sends a call again
+only when it is answered `UNAUTHENTICATED`, once, with a fresh token. After a
 deadline or a lost answer the call may have happened: a caller follows the
 statuses in the ledger's contract, and sends the same key again.

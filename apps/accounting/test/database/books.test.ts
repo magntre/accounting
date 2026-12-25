@@ -7,6 +7,7 @@ import { setupBooks } from '../../src/books/setup.ts';
 import { exit, run } from '../../src/commands.ts';
 import { Database } from '../../src/database/database.ts';
 import { loadMigrations, migrate } from '../../src/database/migrations.ts';
+import type { Ledger } from '../../src/ledger.ts';
 
 const name = `test_${randomUUID().replaceAll('-', '')}`;
 const at = (user: string, database = name) => ({ connectionString: `postgres://${user}@postgres:5432/${database}` });
@@ -80,18 +81,23 @@ test('the commands reach the books of the tenant named, and no other', async () 
   const lines: string[] = [];
   const output = { say: (line: string) => lines.push(line), warn: (line: string) => lines.push(line) };
   const database = new Database(new pg.Pool(at('accounting_server')));
+  const ledger = { createLedger: async () => 'ledger-2', close: () => {} } as unknown as Ledger;
   const host = {
-    open: async () => ({ database, ledger: { createLedger: async () => 'ledger-2', close: () => {} } }),
+    open: async () => ({ database, ledger }),
     input: async () => Buffer.from('code,name,type\n100,Their bank,asset'),
   };
   const setup = ['setup', '--tenant', other, '--country', 'NZ', '--currency', 'NZD', '--time-zone', 'Pacific/Auckland'];
   assert.equal(await run(setup, {}, output, host), exit.done);
 
   const next = new Database(new pg.Pool(at('accounting_server')));
-  host.open = async () => ({ database: next, ledger: { createLedger: async () => 'ledger-2', close: () => {} } });
+  host.open = async () => ({ database: next, ledger });
   assert.equal(await run(['accounts', 'import', '--tenant', other], {}, output, host), exit.done);
 
-  assert.deepEqual(lines, ['the books are set up', 'accounts: 1 added, 0 renamed, 0 unchanged']);
+  assert.deepEqual(lines, [
+    `ledger command=setup tenant=${other} method=CreateLedger status=OK`,
+    'the books are set up',
+    'accounts: 1 added, 0 renamed, 0 unchanged',
+  ]);
   assert.deepEqual(await accounts(other), ['100 Their bank asset', 'OPENING Opening balances equity']);
   assert.deepEqual(await accounts(), ['100 Cheque account asset', '200 Sales income', 'OPENING Opening balances equity']);
 });
