@@ -24,6 +24,19 @@ development, not for anything that runs or is shipped.
 | argparse | 2.0.1 | Python-2.0 |
 | minimatch | 11.0.8 | BlueOak-1.0.0 |
 
+## Images and tools
+
+Pinned by digest or commit where they are named. An image holds more than the
+software listed; it is run or used to build, not redistributed.
+
+| Image or tool | Licence | Use |
+|---|---|---|
+| `postgres:19.0` | PostgreSQL | The database of an installation and of the tests. |
+| `node:24` | MIT | Builds and runs accounting. |
+| `golang:1.27.5-trixie` | BSD-3-Clause | Makes the connection test's certificates. |
+| OpenSSL, inside those images | Apache-2.0 | Keys, certificates and secrets. |
+| Core and ledger, built from source | Apache-2.0 | The platform services of an installation. |
+
 ## Direct
 
 | Package | Version | Licence | Reason |

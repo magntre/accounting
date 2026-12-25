@@ -9,6 +9,7 @@ services:
       CLIENT_THUMBPRINT: ${CLIENT_THUMBPRINT:-}
     volumes:
       - ./pki.sh:/pki.sh:ro
+      - ../../deploy/certificates.sh:/certificates.sh:ro
       - ca:/ca
       - core-pki:/core
       - ledger-pki:/ledger
