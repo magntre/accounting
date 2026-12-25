@@ -12,6 +12,8 @@ owns nothing. Both roles and the database are made by whoever runs the server.
 | `migrate` | brings the database up to this release, as its owner |
 | `check` | refuses a database or a role that could get round tenant isolation; every command but `migrate` runs it first |
 | `setup --tenant T --time-zone Z` | records the employer of a tenant, once |
+| `employees import --tenant T --by NAME` | reads employees as CSV on standard input |
+| `employees list --tenant T` | writes them as the same CSV |
 
 Running `setup` again with the same values does nothing; with another time zone
 it is refused. A wrong tenant or time zone cannot be changed yet. Exit codes: `0`
@@ -24,6 +26,37 @@ database.
 | `PAYROLL_NZ_MIGRATOR_DATABASE` | the same as the owner, for `migrate` only |
 | `…_PASSWORD_FILE` | a file holding the password of either |
 | `PAYROLL_NZ_INSECURE_DATABASE_CONNECTION` | `1` turns TLS off, for tests only |
+
+### Employees
+
+An import takes every row or none. It adds employees, and changes the name or
+the numbers of those whose `employee` code is already there; a date of birth
+cannot be changed, and no employee is removed. Who imported, when, and which
+columns changed are recorded, not the values. Running the same file again
+changes nothing, so an import whose answer was lost can be repeated; it then
+reports the rows as unchanged.
+
+A file holds 1 to 500 employees, in UTF-8, at most 1 MiB. `list` writes them
+all, so a longer list is split before it is imported, each part under the same
+first line. The first line is the column names below, in their order.
+
+Payroll holds no full IRD or bank account number: the plugins that send them do.
+Each cell is filled, with `none` where there is nothing.
+
+| Column | Value |
+|---|---|
+| `employee` | the employer's own code, at most 20 characters |
+| `name` | at most 100 characters |
+| `born` | YYYY-MM-DD, from 1900 to today in the employer's time zone |
+| `ird_number`, `bank_account` | `given-and-valid` or `not-given`, never the number |
+| `ird_last_digits`, `bank_last_digits` | the last 3 and the last 4 digits, or `none` |
+| `ird_reference`, `bank_reference` | where the full number is held, or `none` |
+
+A cell that looks like a full number, any eight digits in a row once spaces and
+punctuation are left out, is refused, in an `employee` code too. So is a name or
+code that starts with `=`, `+`, `-` or `@`, or holds a control character.
+`given-and-valid` is the sender's statement: payroll never sees the number, so
+whoever holds it checks it.
 
 ## Comparing past pay runs
 

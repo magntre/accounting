@@ -1,7 +1,6 @@
 import { Metadata, status } from '@grpc/grpc-js';
 import type { Entry } from '../../../libs/ledger/src/index.ts';
-import type { LedgerCalls } from '../src/ledger.ts';
-import type { Delivery } from '../src/outbox/deliver.ts';
+import type { Delivery, Posts } from '../src/outbox/deliver.ts';
 import type { Line, Posting, PostingStore } from '../src/outbox/store.ts';
 
 export function answer(code: status, trailers: Record<string, string> = {}): Error {
@@ -34,7 +33,7 @@ export function fake(keys = ['acc:opening/1']) {
     const failure = failures[method]?.shift();
     if (failure) throw failure;
   };
-  const ledger: LedgerCalls = {
+  const ledger: Posts = {
     createLedger: async () => 'ledger-1',
     createAccount: async (tenant, ledgerId, key, rule) => {
       take('createAccount', tenant, ledgerId, key, rule);

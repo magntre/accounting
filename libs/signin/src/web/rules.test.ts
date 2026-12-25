@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { assetCaching, isCallback, isPage, refusal, securityHeaders, startsSignIn, type Request } from './rules.ts';
+import { assetCaching, compressedType, encodingFor, isCallback, isPage, refusal, securityHeaders, startsSignIn, type Request } from './rules.ts';
 
 const origin = new URL('https://books.example');
 const mediaTypes = ['application/json', 'text/csv'];
@@ -43,8 +43,32 @@ test('security headers are exactly these', () => {
   });
 });
 
+test('the first encoding that the build made and the browser takes is chosen, brotli before gzip', () => {
+  const chosen = (accepted: string, made = ['.br', '.gz']) => encodingFor(accepted, (suffix) => made.includes(suffix))?.name;
+  assert.equal(chosen('gzip, deflate, br'), 'br');
+  assert.equal(chosen('GZIP;q=0.5'), 'gzip');
+  assert.equal(chosen('br;q=0, gzip'), 'gzip');
+  assert.equal(chosen('br', ['.gz']), undefined);
+  assert.equal(chosen('gzip;q=0.000'), undefined);
+  assert.equal(chosen(''), undefined);
+});
+
+test('a packed file is sent as the type of the file it was made from', () => {
+  assert.deepEqual(['/a.js', '/a.css', '/a.svg', '/media/a.txt', '/index.html', '/a.woff2'].map(compressedType), [
+    'text/javascript; charset=utf-8',
+    'text/css; charset=utf-8',
+    'image/svg+xml',
+    'text/plain; charset=utf-8',
+    undefined,
+    undefined,
+  ]);
+});
+
 test('only a file named by its content is cached for good', () => {
-  assert.equal(assetCaching('/root/main-5INURTSO.js'), 'public, max-age=31536000, immutable');
+  for (const name of ['main-5INURTSO.js', 'chunk-CThBxxNs.js', 'chunk-a_b-C1de.js']) {
+    assert.equal(assetCaching(`/root/${name}`), 'public, max-age=31536000, immutable', name);
+  }
+  for (const name of ['favicon-settings.svg', 'logo-service1.js']) assert.equal(assetCaching(`/root/${name}`), 'no-cache', name);
   assert.equal(assetCaching('/root/favicon.ico'), 'no-cache');
   assert.equal(assetCaching('/root/main-component.js'), 'no-cache');
   assert.equal(assetCaching('/root/index.html'), 'no-store');

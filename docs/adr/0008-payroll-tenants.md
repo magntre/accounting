@@ -15,6 +15,8 @@ Payroll asks the core for nothing until it sends a journal.
 - `setup` takes the tenant from the operator and asks the core for no token.
 - Before payroll sends anything to another plugin, it mints a token for the
   tenant and refuses when the core does not give one.
+- Payroll stores no full IRD or bank account number: whether one was given and
+  is valid, its last digits, and a reference to the plugin that holds it.
 
 ## Consequences
 

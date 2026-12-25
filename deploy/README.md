@@ -3,6 +3,10 @@
 One server running PostgreSQL, the core, the ledger and accounting in containers.
 **It is not ready for real books:** there are no backups yet.
 
+**One installation holds one business.** It delivers to the ledger only the
+tenant named in `tenant` in `MAGNTRE_HOME`: what is booked for another tenant is
+saved and never sent. [`check`](#checking-an-installation) names such a tenant.
+
 ## What you need
 
 A Linux server with Docker and the Compose plugin, and access to the internet
@@ -115,7 +119,9 @@ that `magntre-core secret-digest < secret` prints, and recreate `core`:
 
 Run `setup` again. It makes what is missing, then stops and prints the caller and
 the target to add to `callers` and `targets` in `core/config.json`, which it does
-not edit. Add them, keeping the file's mode, and run `setup` once more.
+not edit. Add them, keeping the file's mode, and run `setup` once more. A target
+without the scope `accounting.invoices` is printed again: replace it, and
+recreate `core`.
 
 ## Checking an installation
 
@@ -125,8 +131,9 @@ not edit. Add them, keeping the file's mode, and run `setup` once more.
 
 It names every certificate file (`.pem`) in `MAGNTRE_HOME` that has ended, ends
 within 30 days or cannot be read, the web server's among them, every service
-that is not running, a failed check of accounting's database and a posting that
-has waited over 10 minutes for the ledger. It does not
+that is not running, a failed check of accounting's database, a posting that
+has waited over 10 minutes for the ledger and any other tenant that has books
+in accounting's database. It does not
 open `ca/`: the copies of the authorities' certificates that services trust tell
 when those end. It changes nothing and exits with 1 when something needs
 attention or could not be checked, so run it daily from a scheduler that tells
