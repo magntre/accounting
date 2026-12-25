@@ -161,6 +161,6 @@ export function reason(error: unknown): string {
   return `An unexpected ${kind}: its message is withheld as it may hold data.`;
 }
 
-function dollars({ minor }: Money): string {
+export function dollars({ minor }: Money): string {
   return `${minor / 100n}.${String(minor % 100n).padStart(2, '0')}`;
 }
