@@ -23,6 +23,19 @@ import { moveInRows } from '../row-in-hand.ts';
         </label>
       }
     </div>
+    @if (now.kind !== 'failed') {
+      <div class="filter">
+        <label>
+          <input #only type="checkbox" [checked]="store.onlyOpen()" (change)="showOnlyOpen(only.checked)" />
+          Only lines still to code
+        </label>
+        <span role="status">
+          @if (now.kind === 'ready' && now.open !== null) {
+            {{ now.open }} {{ now.open === 1 ? 'line' : 'lines' }} to code
+          }
+        </span>
+      </div>
+    }
     @switch (now.kind) {
       @case ('loading') {
         <p class="muted" role="status">Loading lines…</p>
@@ -39,6 +52,8 @@ import { moveInRows } from '../row-in-hand.ts';
       @case ('ready') {
         @if (!now.account) {
           <p>There is no bank account yet. An administrator adds one with the <code>accounting bank add</code> command.</p>
+        } @else if (!now.lines.length && store.onlyOpen()) {
+          <p>Nothing left to code in {{ now.account.label }}.</p>
         } @else if (!now.lines.length) {
           <p>No lines in {{ now.account.label }} yet. An administrator imports a statement with the <code>accounting bank import</code> command.</p>
         } @else {
@@ -59,6 +74,17 @@ import { moveInRows } from '../row-in-hand.ts';
                     {{ line.description }}
                     @if (line.excluded !== null) {
                       <span class="muted">Left out: {{ line.excluded }}</span>
+                    }
+                    @switch (line.coding?.state) {
+                      @case ('booked') {
+                        <span class="muted">Coded</span>
+                      }
+                      @case ('pending') {
+                        <span class="muted">Coded, on its way to the ledger</span>
+                      }
+                      @case ('conflicted') {
+                        <span class="refused">Coding not booked: the ledger already holds a different booking</span>
+                      }
                     }
                     @if (line.held) {
                       <span class="muted">Held as a possible duplicate, not counted</span>
@@ -100,6 +126,23 @@ import { moveInRows } from '../row-in-hand.ts';
     h1 {
       margin: 0;
     }
+    .filter {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--s4);
+    }
+    .filter label {
+      flex-direction: row;
+      align-items: center;
+      gap: var(--s2);
+    }
+    .filter input {
+      width: auto;
+    }
+    .refused {
+      color: var(--late);
+    }
     .details span {
       display: block;
       font-weight: 400;
@@ -125,6 +168,11 @@ export class BankLinesComponent {
   protected choose(id: string): void {
     this.held.set(0);
     void this.store.choose(id).then(() => this.#focus('select'));
+  }
+
+  protected showOnlyOpen(only: boolean): void {
+    this.held.set(0);
+    void this.store.showOnlyOpen(only).then(() => this.#focus('input[type="checkbox"]'));
   }
 
   protected async older(shown: number): Promise<void> {

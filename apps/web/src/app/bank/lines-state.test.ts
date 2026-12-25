@@ -4,7 +4,7 @@ import { Api, ApiError } from '../api.ts';
 import { LinesStore, type Ready } from './lines-state.ts';
 
 const accounts = ['one', 'two'].map((id) => ({ id, label: id, currency: 'NZD', decimals: 2 }));
-const line = (id: string) => ({ id, date: '2026-02-03', amount: { amount: '-100', currency: 'NZD' }, description: id, excluded: null, held: false });
+const line = (id: string) => ({ id, date: '2026-02-03', amount: { amount: '-100', currency: 'NZD' }, description: id, excluded: null, held: false, coding: null });
 
 function store(answer: (path: string) => unknown) {
   const paths: string[] = [];
@@ -19,7 +19,7 @@ function store(answer: (path: string) => unknown) {
 const served = (path: string) => {
   if (path === '/api/bank/accounts') return { accounts };
   const [, account] = /accounts\/(\w+)\/lines/.exec(path) ?? [];
-  return path.includes('before=') ? { lines: [{ ...line(`${account}-old`), held: true }], next: null } : { lines: [line(account!)], next: 'a/b' };
+  return path.includes('before=') ? { lines: [{ ...line(`${account}-old`), held: true }], next: null, open: null } : { lines: [line(account!)], next: 'a/b', open: path.includes('open=true') ? 7 : null };
 };
 
 const ready = (lines: LinesStore) => lines.state() as Ready;
@@ -84,10 +84,13 @@ test('a line or account that is not as agreed is a bad answer', async () => {
     { held: 'true' },
     { description: null },
     { id: 7 },
-  ].map((change) => ({ accounts, lines: [{ ...line('x'), ...change }], next: null }));
-  wrong.push({ accounts: [{ ...accounts[0]!, decimals: 9 }], lines: [], next: null });
-  wrong.push({ accounts, lines: [], next: 5 as unknown as null });
-  wrong.push({ accounts, lines: [], next: '' as unknown as null });
+    { coding: undefined },
+    { coding: { state: 'refused' } },
+  ].map((change) => ({ accounts, lines: [{ ...line('x'), ...change }], next: null, open: null as unknown }));
+  wrong.push({ accounts: [{ ...accounts[0]!, decimals: 9 }], lines: [], next: null, open: null });
+  wrong.push({ accounts, lines: [], next: 5 as unknown as null, open: null });
+  wrong.push({ accounts, lines: [], next: '' as unknown as null, open: null });
+  for (const open of [undefined, -1, 1.5, '2']) wrong.push({ accounts, lines: [], next: null, open });
   for (const { accounts: listed, ...page } of wrong) {
     const { lines } = store((path) => (path === '/api/bank/accounts' ? { accounts: listed } : page));
     await lines.load();
@@ -99,7 +102,7 @@ test('a line or account that is not as agreed is a bad answer', async () => {
 test('thirty digits and four decimals are accepted', async () => {
   const amount = { amount: '-' + '9'.repeat(30), currency: 'NZD' };
   const { lines } = store((path) =>
-    path === '/api/bank/accounts' ? { accounts: [{ ...accounts[0]!, decimals: 4 }] } : { lines: [{ ...line('x'), amount }], next: null },
+    path === '/api/bank/accounts' ? { accounts: [{ ...accounts[0]!, decimals: 4 }] } : { lines: [{ ...line('x'), amount }], next: null, open: null },
   );
   await lines.load();
   assert.equal(ready(lines).lines[0]?.amount.amount, amount.amount);
@@ -117,4 +120,17 @@ test('an empty answer is a bad answer, not a page left loading', async () => {
   const lines = new LinesStore(new Api(async () => new Response(null, { status: 204 })));
   await lines.load();
   assert.equal(lines.state().kind, 'failed');
+});
+
+test('asked for lines still to code, older ones are asked the same way and the count is kept', async () => {
+  const { lines, paths } = store(served);
+  await lines.load();
+  await lines.showOnlyOpen(true);
+  assert.equal(paths.at(-1), '/api/bank/accounts/one/lines?open=true');
+  await lines.older();
+  assert.equal(paths.at(-1), '/api/bank/accounts/one/lines?open=true&before=a%2Fb');
+  assert.equal(ready(lines).open, 7);
+  await lines.showOnlyOpen(false);
+  assert.equal(paths.at(-1), '/api/bank/accounts/one/lines');
+  assert.equal(ready(lines).open, null);
 });
