@@ -42,7 +42,7 @@ const refusals: Readonly<Record<string, string>> = {
   account_type: 'A bank account is an asset account, or a liability account for a card. An account the books use for something else cannot be one.',
   account_taken: 'This account in the chart is a bank account already.',
   label: 'The name is 1 to 100 characters.',
-  first_date: 'This first day does not fit these books. With opening balances entered, leave it empty. Without them, give the first day of the lines.',
+  first_date: 'This first day does not fit these books. With opening balances or another bank account, leave it empty. Otherwise give the first day of its lines.',
   bad_date: 'The first day is not a date.',
   bad_mapping: 'The headings were not accepted. Each is at most 100 characters.',
 };
