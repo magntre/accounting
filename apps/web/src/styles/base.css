@@ -215,3 +215,24 @@ select {
     padding: var(--s2) var(--s1);
   }
 }
+
+@media print {
+  body {
+    background: var(--face);
+  }
+
+  header.page,
+  app-menu-bar,
+  .skip,
+  .no-print {
+    display: none !important;
+  }
+
+  .sheet {
+    padding: 0;
+  }
+
+  .rows tr {
+    break-inside: avoid;
+  }
+}
