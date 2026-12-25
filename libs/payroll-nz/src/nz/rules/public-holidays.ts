@@ -9,7 +9,7 @@ export type MovableHolidays = {
 };
 
 const holidaysAct = 'https://www.legislation.govt.nz/act/public/2003/0129/latest/whole.html';
-const matarikiDates = 'https://www.mbie.govt.nz/assets/matariki-dates-2022-to-2052-matariki-advisory-group.pdf';
+const matarikiAct = 'https://www.legislation.govt.nz/act/public/2022/0014/latest/whole.html';
 
 function yearRow<T>(year: number, source: string, value: T): Dated<T> {
   return { from: parseDate(`${year}-01-01`), to: parseDate(`${year}-12-31`), source, status: 'final', value };
@@ -34,5 +34,5 @@ export const movableHolidays: DatedTable<MovableHolidays> = {
 
 export const matariki: DatedTable<CalendarDate> = {
   missing: 'public-holidays-not-entered',
-  rows: [yearRow(2027, matarikiDates, parseDate('2027-06-25')), yearRow(2028, matarikiDates, parseDate('2028-07-14'))],
+  rows: [yearRow(2027, matarikiAct, parseDate('2027-06-25')), yearRow(2028, matarikiAct, parseDate('2028-07-14'))],
 };

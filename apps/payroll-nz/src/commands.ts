@@ -1,0 +1,93 @@
+import { parseArgs } from 'node:util';
+import pg from 'pg';
+import { readFacts } from '../../../libs/database/src/check.ts';
+import { Database } from '../../../libs/database/src/database.ts';
+import { connectionTimeout, SettingsError, type Env } from '../../../libs/database/src/settings.ts';
+import { judge } from './database/check.ts';
+import { loadMigrations, migrate } from './database/migrations.ts';
+import { insecure, migratorSettings, serverSettings } from './settings.ts';
+import { setup } from './setup.ts';
+
+export const exit = { done: 0, failed: 1, refusedInput: 2, refusedByCheck: 3 } as const;
+
+export type Output = { say: (line: string) => void; warn: (line: string) => void };
+
+type Values = Record<string, string>;
+type Command = { options: string[]; act: (database: Database, values: Values, output: Output) => Promise<number> };
+
+const commands: Record<string, Command> = {
+  check: {
+    options: [],
+    act: async (_database, _values, { say }) => {
+      say('check passed');
+      return exit.done;
+    },
+  },
+  setup: {
+    options: ['tenant', 'time-zone'],
+    act: async (database, values, { say, warn }) => {
+      const result = await setup(database, values.tenant!, values['time-zone']!);
+      if ('refused' in result) {
+        for (const problem of result.refused) warn(problem);
+        return exit.refusedInput;
+      }
+      say(result.created ? 'the employer is set up' : 'the employer was already set up like this');
+      return exit.done;
+    },
+  },
+};
+
+const usage = `usage: payroll-nz migrate | check
+       payroll-nz setup --tenant T --time-zone Pacific/Auckland`;
+
+function parse([name = '', ...args]: string[]): { name: string; values: Values } | undefined {
+  const names = name === 'migrate' ? [] : Object.hasOwn(commands, name) ? commands[name]!.options : undefined;
+  if (!names) return undefined;
+  try {
+    const options = Object.fromEntries(names.map((option) => [option, { type: 'string' as const }]));
+    const { values } = parseArgs({ args, options, strict: true, allowPositionals: false });
+    return names.every((option) => values[option] !== undefined) ? { name, values: values as Values } : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+async function runMigrate(env: Env, { say }: Output): Promise<number> {
+  const client = new pg.Client({ ...migratorSettings(env), connectionTimeoutMillis: connectionTimeout });
+  await client.connect();
+  try {
+    await migrate(client, loadMigrations(), (name) => say(`applied ${name}`));
+    say('the database is up to date');
+    return exit.done;
+  } finally {
+    await client.end();
+  }
+}
+
+async function runChecked(command: Command, values: Values, env: Env, output: Output): Promise<number> {
+  const pool = new pg.Pool({ ...serverSettings(env), connectionTimeoutMillis: connectionTimeout });
+  const database = new Database(pool);
+  try {
+    const problems = judge(await database.read(readFacts), loadMigrations());
+    for (const problem of problems) output.warn(`check: ${problem}`);
+    return problems.length ? exit.refusedByCheck : await command.act(database, values, output);
+  } finally {
+    await database.close();
+  }
+}
+
+export async function run(argv: string[], env: Env, output: Output): Promise<number> {
+  const parsed = parse(argv);
+  if (!parsed) {
+    output.warn(usage);
+    return exit.refusedInput;
+  }
+  try {
+    if (env[insecure] === '1') output.warn(`warning: ${insecure}=1, the database connection is not protected`);
+    if (parsed.name === 'migrate') return await runMigrate(env, output);
+    return await runChecked(commands[parsed.name]!, parsed.values, env, output);
+  } catch (error) {
+    output.warn((error as Error).message);
+    return error instanceof SettingsError ? exit.refusedInput : exit.failed;
+  }
+}
