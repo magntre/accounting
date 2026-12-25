@@ -1,5 +1,6 @@
 import { status } from '@grpc/grpc-js';
-import type { TaxLateChoice, TaxReturnAsked } from '../../../../libs/api/src/routes.ts';
+import type { TaxLateChoice, TaxReturnAsked, TaxReturnFiling } from '../../../../libs/api/src/routes.ts';
+import { isTenant as isUuid } from '../database/database.ts';
 import { isDate } from '../dates.ts';
 import { ApiError } from './errors.ts';
 
@@ -55,6 +56,19 @@ export function asReturnAsked(body: unknown): TaxReturnAsked {
     ...(periodEnd === undefined ? {} : { periodEnd: asDate(periodEnd) }),
     ...(choices === undefined ? {} : { late: choices }),
   };
+}
+
+export function asFiling(body: unknown): TaxReturnFiling {
+  const { previewId, filedOn, reference, note } = fields(body, ['previewId', 'filedOn', 'reference', 'note']);
+  const written = (value: unknown, longest: number) => {
+    if (value === undefined) return undefined;
+    const trimmed = text(value).trim();
+    if (!trimmed || trimmed.length > longest) throw new ApiError('bad_request', { details: [{ code: 'length' }] });
+    return trimmed;
+  };
+  const id = text(previewId);
+  if (!isUuid(id)) throw new ApiError('bad_request');
+  return { previewId: id, filedOn: asDate(filedOn), reference: written(reference, 100), note: written(note, 500) };
 }
 
 export function ledgerFailure(error: unknown): unknown {

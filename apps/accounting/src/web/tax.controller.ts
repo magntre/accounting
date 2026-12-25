@@ -1,20 +1,25 @@
 import { Body, Controller, Get, HttpCode, Inject, Post, Req } from '@nestjs/common';
 import { routes, type TaxReturnPreview, type TaxReturns } from '../../../../libs/api/src/routes.ts';
 import { Database } from '../database/database.ts';
-import { taxReturns } from '../tax/filing.ts';
+import type { Send } from '../books/submit-opening.ts';
+import { fileReturn, taxReturns } from '../tax/filing.ts';
 import { taxReturnPreview } from '../tax/returns.ts';
+import { sendPending } from './books.controller.ts';
 import { rejected } from './errors.ts';
 import { Needs } from './needs.ts';
-import { readTaxReturns } from './permissions.ts';
-import { asReturnAsked } from './report-queries.ts';
+import { fileTaxReturns, readTaxReturns } from './permissions.ts';
+import { asFiling, asReturnAsked } from './report-queries.ts';
 import type { SignedInRequest } from './session.controller.ts';
 
 @Controller()
 export class TaxController {
   #database: Database;
 
-  constructor(@Inject(Database) database: Database) {
+  #send: Send | null;
+
+  constructor(@Inject(Database) database: Database, @Inject(sendPending) send: Send | null) {
     this.#database = database;
+    this.#send = send;
   }
 
   @Get(routes.taxReturns)
@@ -23,6 +28,16 @@ export class TaxController {
     const done = await taxReturns(this.#database, request.session!.tenant);
     if ('refused' in done) throw rejected(done);
     return done;
+  }
+
+  @Post(routes.taxReturns)
+  @HttpCode(200)
+  @Needs(fileTaxReturns)
+  async file(@Req() request: SignedInRequest, @Body() body: unknown): Promise<TaxReturns> {
+    const { tenant, user } = request.session!;
+    const done = await fileReturn(this.#database, this.#send, tenant, asFiling(body), { by: { user }, now: new Date() });
+    if ('refused' in done) throw rejected(done);
+    return this.list(request);
   }
 
   @Post(routes.taxReturnPreview)

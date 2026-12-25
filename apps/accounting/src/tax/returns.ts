@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import type { Money, TaxReturnItem, TaxReturnPreview } from '../../../../libs/api/src/routes.ts';
 import type { Day } from '../countries/tax.ts';
@@ -6,7 +7,7 @@ import { today } from '../dates.ts';
 import type { Refused } from '../refusal.ts';
 import { books } from '../reports/reports.ts';
 import { filedReturns, periodToPreview } from './filed.ts';
-import { chosenPeriod, previewReturn, type Choice, type TakeableDue } from './return-preview.ts';
+import { chosenPeriod, previewReturn, type Choice, type Preview, type TakeableDue } from './return-preview.ts';
 import { registration } from './settings.ts';
 
 export type Row = { total: number } & Record<'id' | 'posting' | 'date' | 'code' | 'net' | 'tax' | 'gross', string> &
@@ -76,6 +77,27 @@ async function uncodedLines(client: PoolClient, tenant: string, from: Day, to: D
   return rows[0].count;
 }
 
+async function savePreview(client: PoolClient, tenant: string, registration: string, preview: Preview<StoredDue>, lateReasons: readonly string[]): Promise<string> {
+  const late = preview.late.flatMap(({ items }) => items.filter(({ included }) => included));
+  const ids = [...preview.current, ...late.map(({ due }) => due)].map(({ id }) => id).sort();
+  const reasons = Object.fromEntries(
+    late.filter(({ ground }) => lateReasons.includes(ground)).map(({ due, ground }) => [due.id, ground]),
+  );
+  const same = await client.query<{ id: string }>(
+    `SELECT id FROM return_previews WHERE tenant_id = $1 AND registration_id = $2 AND period_end = $3
+       AND due_ids = $4::uuid[] AND late_reasons = $5::jsonb LIMIT 1`,
+    [tenant, registration, preview.period.end, ids, reasons],
+  );
+  if (same.rows[0]) return same.rows[0].id;
+  const id = randomUUID();
+  await client.query(
+    `INSERT INTO return_previews (tenant_id, id, registration_id, period_end, due_ids, late_reasons)
+     VALUES ($1, $2, $3, $4, $5, $6)`,
+    [tenant, id, registration, preview.period.end, ids, reasons],
+  );
+  return id;
+}
+
 export async function taxReturnPreview(
   database: Database,
   tenant: string,
@@ -97,7 +119,8 @@ export async function taxReturnPreview(
     if ('refused' in preview) return preview;
     const unfiled = await duesBefore(client, tenant, period.start);
     const uncoded = await uncodedLines(client, tenant, found.history[0].startsOn, period.end);
-    return { preview, unfiled, uncoded, lateReasons: [...found.country.tax.lateReasons] };
+    const id = await savePreview(client, tenant, found.id!, preview, found.country.tax.lateReasons);
+    return { id, preview, unfiled, uncoded, lateReasons: [...found.country.tax.lateReasons] };
   });
   if ('refused' in read) return read;
   const { period, figures, current, late, unclaimed } = read.preview;
@@ -116,6 +139,7 @@ export async function taxReturnPreview(
     document: due.documentId ? { id: due.documentId, kind: due.documentKind!, number: due.number!, party: due.party! } : null,
   });
   return {
+    id: read.id,
     late: late.map((group) => ({
       period: group.period,
       items: group.items.map(({ due, advice, ground, included }) => ({ ...item(due), advice, ground, included })),

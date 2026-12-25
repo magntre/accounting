@@ -44,6 +44,7 @@ export const expectedTables: shared.Expected = {
   postings: { policies: [tenantPolicy], triggers: ['empty', 'keep', 'release', 'settle'] },
   rates: { policies: [tenantPolicy], triggers: ['empty', 'keep'] },
   return_items: { policies: [tenantPolicy], triggers: ['empty', 'keep'] },
+  return_previews: { policies: [tenantPolicy], triggers: ['empty', 'keep'] },
   sent_invoices: { policies: [tenantPolicy], triggers: [] },
   sessions: { policies: looked(`token_sha256 = ${wantedHash}`), triggers: [], deletes: true },
   tax_dues: { policies: [tenantPolicy], triggers: ['empty', 'keep', 'together'] },

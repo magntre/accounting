@@ -303,11 +303,22 @@ export type TaxLateItem = TaxReturnItem & {
   included: boolean;
 };
 
-export type TaxReturnRecord = { id: string; period: { start: string; end: string }; state: 'external' };
+export type TaxReturnFiling = { previewId: string; filedOn: string; reference?: string; note?: string };
+
+export type TaxReturnRecord = {
+  id: string;
+  period: { start: string; end: string };
+  state: 'filed' | 'external';
+  boxes: Record<string, Money> | null;
+  filedOn: string | null;
+  reference: string | null;
+  note: string | null;
+};
 
 export type TaxReturns = { returns: TaxReturnRecord[]; next: TaxPeriod | null };
 
 export type TaxReturnPreview = {
+  id: string;
   late: { period: TaxPeriod; items: TaxLateItem[] }[];
   lateReasons: string[];
   period: TaxPeriod;
