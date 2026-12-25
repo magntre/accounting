@@ -3,6 +3,8 @@ import { publicKeyHash } from './src/public-key-hash.ts';
 
 const laptop = { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 800 } };
 
+const screens = 'screens.spec.ts';
+
 export default defineConfig({
   testDir: './tests',
   testMatch: '**/*.spec.ts',
@@ -29,8 +31,8 @@ export default defineConfig({
   },
   projects: [
     { name: 'laptop-light', use: { ...laptop, colorScheme: 'light' } },
-    { name: 'laptop-dark', use: { ...laptop, colorScheme: 'dark' } },
-    { name: 'narrow-light', testMatch: 'screens.spec.ts', use: { ...laptop, viewport: { width: 800, height: 800 }, colorScheme: 'light' } },
-    { name: 'phone-light', use: { ...devices['Pixel 7'], viewport: { width: 390, height: 844 }, colorScheme: 'light' } },
+    { name: 'laptop-dark', testMatch: screens, use: { ...laptop, colorScheme: 'dark' } },
+    { name: 'narrow-light', testMatch: screens, use: { ...laptop, viewport: { width: 800, height: 800 }, colorScheme: 'light' } },
+    { name: 'phone-light', testMatch: [screens, 'app.spec.ts'], use: { ...devices['Pixel 7'], viewport: { width: 390, height: 844 }, colorScheme: 'light' } },
   ],
 });
