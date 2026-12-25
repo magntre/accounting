@@ -1,27 +1,38 @@
-import { Component, computed, inject, input, type OnChanges } from '@angular/core';
+import { afterNextRender, Component, computed, inject, Injector, input, viewChild, type ElementRef, type OnChanges } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
+import { formatDay } from '../format.ts';
 import { NoticeComponent } from '../notice.component.ts';
+import { BusinessNameComponent } from '../reports/business-name.component.ts';
 import { dayAsked, today } from '../reports/report-texts.ts';
 import { ReportStore } from '../reports/report-state.ts';
 import { API, SESSION } from '../services.ts';
 import { returnPreview } from './return-api.ts';
+import { FilingFormComponent } from './filing-form.component.ts';
+import { FilingStore } from './filing-state.ts';
+import { standingOf } from './filing-view.ts';
+import { RecordedReturnsComponent } from './recorded.component.ts';
 import { ReturnEntriesComponent } from './return-entries.component.ts';
 import { returnProblem, returnView } from './return-view.ts';
+import type { TaxReturnFiling } from '../../../../../libs/api/src/routes.ts';
 
 @Component({
   selector: 'app-gst-return',
-  imports: [NoticeComponent, ReturnEntriesComponent, RouterLink],
+  imports: [BusinessNameComponent, FilingFormComponent, NoticeComponent, RecordedReturnsComponent, ReturnEntriesComponent, RouterLink],
   template: `
     @let now = store.state();
+    <app-business-name />
     <h1 tabindex="-1">GST return</h1>
-    <p class="muted">A preview. Nothing is sent to Inland Revenue, and nothing is filed or stored: you file the return there yourself.</p>
-    <form (submit)="show($event, end.value)">
+    <p class="muted no-print">Nothing is sent to Inland Revenue from here: you file the return with them, then record it.</p>
+    <form class="no-print" (submit)="show($event, end.value)">
       <label>
         Period ending
         <input #end type="date" [value]="shown()?.end ?? asked ?? ''" />
       </label>
       <button type="submit">Show</button>
     </form>
+    @if (filing.filed(); as record) {
+      <p #done class="no-print" role="status" tabindex="-1">Recorded as filed: the return for the period ending {{ ended(record.period.end) }}.</p>
+    }
     @switch (now.kind) {
       @case ('loading') {
         <p class="muted" role="status">Adding up…</p>
@@ -91,8 +102,44 @@ import { returnProblem, returnView } from './return-view.ts';
               }
             </details>
           }
+          <p class="actions no-print">
+            <button type="button" (click)="print()">Print</button>
+          </p>
+          <div class="no-print">
+            @if (filing.problem(); as problem) {
+              @if (problem.end === view.end) {
+                <app-notice wrong>{{ problem.words }}</app-notice>
+              }
+            }
+            @if (standing(); as at) {
+              @switch (at.kind) {
+                @case ('due') {
+                  <app-filing-form [preview]="view.id" [end]="view.end" [today]="today()" [sending]="filing.sending()" (filing)="record(view.end, $event)" />
+                }
+                @case ('open') {
+                  <p class="muted">You can record it as filed once the period has ended.</p>
+                }
+                @case ('earlier') {
+                  <p>Record the return for the period <a routerLink="." [queryParams]="{ periodEnd: at.end }">ending {{ at.ending }}</a> first.</p>
+                }
+              }
+            }
+          </div>
         }
       }
+    }
+    @let recorded = filing.recorded();
+    @if (recorded.kind === 'ready') {
+      @if (recorded.stale) {
+        <div class="no-print">
+          <app-notice wrong>The recorded returns could not be read again, so this list may be out of date.</app-notice>
+          <p><button type="button" (click)="filing.load()">Load them again</button></p>
+        </div>
+      }
+      <app-recorded-returns class="no-print" [returns]="recorded.returns" [decimals]="decimals()" />
+    } @else if (recorded.kind === 'failed') {
+      <app-notice wrong>The recorded returns could not be loaded, so none can be recorded now.</app-notice>
+      <p><button type="button" (click)="filing.load()">Load them again</button></p>
     }
   `,
   styleUrl: '../reports/reports.css',
@@ -144,6 +191,7 @@ export class ReturnComponent implements OnChanges {
   readonly periodEnd = input<string>();
   readonly #api = inject(API);
   readonly #router = inject(Router);
+  readonly #injector = inject(Injector);
   readonly #session = inject(SESSION);
   protected readonly store = new ReportStore((periodEnd: string | undefined) => returnPreview(this.#api, periodEnd));
   protected readonly shown = computed(() => {
@@ -152,18 +200,52 @@ export class ReturnComponent implements OnChanges {
     if (now.kind !== 'ready' || session.kind !== 'signed-in') return undefined;
     return returnView(now.report, session.session.decimals, today(session.session.timeZone));
   });
+  protected readonly filing = new FilingStore(this.#api);
+  protected readonly today = computed(() => {
+    const session = this.#session.state();
+    return session.kind === 'signed-in' ? today(session.session.timeZone) : '';
+  });
+  protected readonly decimals = computed(() => {
+    const session = this.#session.state();
+    return session.kind === 'signed-in' ? session.session.decimals : 0;
+  });
+  protected readonly standing = computed(() => {
+    const recorded = this.filing.recorded();
+    const view = this.shown();
+    return recorded.kind === 'ready' && view ? standingOf(recorded.next, view.end, this.today()) : undefined;
+  });
+  private readonly done = viewChild<ElementRef<HTMLElement>>('done');
+  protected readonly ended = (end: string) => formatDay(end, 0);
   protected readonly problem = returnProblem;
   protected asked: string | undefined;
+
+  constructor() {
+    void this.filing.load();
+  }
 
   ngOnChanges(): void {
     this.asked = dayAsked(this.periodEnd());
     void this.store.load(this.asked);
   }
 
+  protected print(): void {
+    window.print();
+  }
+
   protected show(event: Event, periodEnd: string): void {
     event.preventDefault();
+    this.filing.forget();
     const next = dayAsked(periodEnd);
     if (next === this.asked) void this.store.load(next);
     else void this.#router.navigate([], { queryParams: next ? { periodEnd: next } : {} });
+  }
+
+  protected async record(end: string, filing: TaxReturnFiling): Promise<void> {
+    const from = this.asked;
+    const outcome = await this.filing.file(end, filing);
+    if (this.asked !== from) return;
+    if (outcome === 'filed') afterNextRender(() => this.done()?.nativeElement.focus(), { injector: this.#injector });
+    if (outcome === 'filed' && this.asked !== undefined) void this.#router.navigate([], { queryParams: {} });
+    else if (outcome !== 'refused') void this.store.load(this.asked);
   }
 }

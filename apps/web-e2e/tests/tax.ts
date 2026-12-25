@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import type { TaxReturnItem, TaxReturnPreview } from '../../../libs/api/src/routes.ts';
+import type { TaxReturnFiling, TaxReturnItem, TaxReturnPreview, TaxReturns } from '../../../libs/api/src/routes.ts';
 
 const money = (amount: string) => ({ amount, currency: 'NZD' });
 
@@ -39,4 +39,13 @@ const preview: TaxReturnPreview = {
 
 export async function standInTax(page: Page): Promise<void> {
   await page.route('**/api/tax/returns/preview', (route) => route.fulfill({ json: preview }));
+  const { period, boxes: figures } = preview;
+  let recorded: TaxReturns = { returns: [], next: period };
+  await page.route('**/api/tax/returns', (route) => {
+    if (route.request().method() === 'POST') {
+      const { filedOn, reference = null, note = null } = route.request().postDataJSON() as TaxReturnFiling;
+      recorded = { returns: [{ id: 'r', period, state: 'filed', boxes: figures, filedOn, reference, note }], next: null };
+    }
+    return route.fulfill({ json: recorded });
+  });
 }

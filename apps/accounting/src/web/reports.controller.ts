@@ -3,6 +3,7 @@ import {
   routes,
   type AccountLinesPage,
   type BalanceSheet,
+  type Owed,
   type ProfitAndLoss,
   type ReportLineAccounts,
   type ReportLineChoice,
@@ -11,8 +12,9 @@ import {
 } from '../../../../libs/api/src/routes.ts';
 import { Database } from '../database/database.ts';
 import type { Refused } from '../refusal.ts';
-import { accountLinesCsv, balanceSheetCsv, profitAndLossCsv, trialBalanceCsv } from '../reports/export.ts';
+import { accountLinesCsv, balanceSheetCsv, owedCsv, profitAndLossCsv, trialBalanceCsv } from '../reports/export.ts';
 import { balanceSheet } from '../reports/balance-sheet.ts';
+import { owed } from '../reports/owed.ts';
 import { reportLineAccounts, setReportLine } from '../reports/lines.ts';
 import { profitAndLoss } from '../reports/profit-and-loss.ts';
 import { accountLines, trialBalance, type LinesAsked } from '../reports/reports.ts';
@@ -24,11 +26,13 @@ import {
   changeReportLines,
   exportAccountLines,
   exportBalanceSheet,
+  exportOwed,
   exportProfitAndLoss,
   exportTrialBalance,
   readAccountLines,
   readBalanceSheet,
   readProfitAndLoss,
+  readOwed,
   readReportLines,
   readTrialBalance,
 } from './permissions.ts';
@@ -155,5 +159,23 @@ export class ReportsController {
   ): Promise<string> {
     const found = await this.balanceSheet(request, query);
     return download(response, 'balance-sheet.csv', balanceSheetCsv(found));
+  }
+
+  @Get(routes.owed)
+  @Needs(readOwed)
+  owed(@Req() request: SignedInRequest, @Query() query: Params): Promise<Owed> {
+    const date = asDate(query.date);
+    return this.#read((ledger) => owed(this.#database, ledger, request.session!.tenant, date));
+  }
+
+  @Get(routes.owedExport)
+  @Needs(exportOwed)
+  async owedExport(
+    @Req() request: SignedInRequest,
+    @Query() query: Params,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<string> {
+    const found = await this.owed(request, query);
+    return download(response, 'owed.csv', owedCsv(found));
   }
 }

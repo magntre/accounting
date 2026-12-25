@@ -27,6 +27,7 @@ export function returnView(report: TaxReturnPreview, decimals: number, today: st
   const size = figure(String(toPay < 0n ? -toPay : toPay));
   const rounding = BigInt(report.rounding.amount);
   return {
+    id: report.id,
     title: `${formatDay(period.start, 0)} to ${formatDay(period.end, 0)}. Due ${formatDay(period.due, 0)}.`,
     end: period.end,
     running: period.end >= today ? 'This period has not ended, so the figures will change.' : '',
@@ -79,6 +80,7 @@ export function returnView(report: TaxReturnPreview, decimals: number, today: st
 export function returnProblem(error: ApiError): string {
   const refused = (given: string) => error.details.some(({ code }) => code === given);
   if (refused('not-registered')) return 'The business is not registered for GST, so there is no return. Whoever runs the server records the registration.';
+  if (refused('filed')) return 'A return for this period is already recorded. It is listed under Recorded returns.';
   if (refused('period')) return 'No GST period ends on that day. Choose the last day of a period, or leave the date empty for the latest one.';
   if (refused('not-built')) return 'This return cannot be worked out here yet: something in the GST registration, or the currency, is not built. Whoever runs the server has the registration.';
   if (refused('unknown-tax-code')) return 'An entry has a tax code this return does not know.';

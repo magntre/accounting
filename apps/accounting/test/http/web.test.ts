@@ -101,7 +101,7 @@ const database = {
 const lines: string[] = [];
 let logged = () => {};
 let permissionKey: string;
-let start: (given: object, ledger?: object, delivers?: boolean) => Promise<typeof web>;
+let start: (given: object, ledger?: object, delivers?: boolean, changed?: { jsonBytes: number }) => Promise<typeof web>;
 let web: {
   app: { get: (token: unknown) => ModulesContainer; getHttpServer: () => { requestTimeout: number; headersTimeout: number } };
   port: number;
@@ -126,7 +126,8 @@ before(async () => {
     lines.push(line);
     logged();
   };
-  start = (given, ledger, delivers) => serve.startWeb(settings, given, log, { now: () => 0, ledger, delivers });
+  start = (given, ledger, delivers, changed) =>
+    serve.startWeb({ ...settings, ...changed }, given, log, { now: () => 0, ledger, delivers });
   web = await start(database);
 });
 
@@ -211,6 +212,9 @@ test('every route is listed with its permission', () => {
     ['POST /api/bank/lines/:line/coding', 'bank.coding.save'],
     ['POST /api/bank/lines/:line/coding/undo', 'bank.coding.undo'],
     ['GET /api/bank/lines/:line/coding', 'bank.coding.read'],
+    ['GET /api/invoices/held', 'invoices.held.read'],
+    ['POST /api/invoices/held/release', 'invoices.held.release'],
+    ['POST /api/invoices/held/dismiss', 'invoices.held.dismiss'],
     ['GET /api/rates', 'rates.read'],
     ['POST /api/rates/import', 'rates.import'],
     ['GET /api/reports/trial-balance', 'reports.trial_balance.read'],
@@ -223,6 +227,8 @@ test('every route is listed with its permission', () => {
     ['GET /api/reports/profit-and-loss/export', 'reports.profit_and_loss.export'],
     ['GET /api/reports/balance-sheet', 'reports.balance_sheet.read'],
     ['GET /api/reports/balance-sheet/export', 'reports.balance_sheet.export'],
+    ['GET /api/reports/owed', 'reports.owed.read'],
+    ['GET /api/reports/owed/export', 'reports.owed.export'],
     ['GET /api/tax/returns', 'tax.returns.read'],
     ['GET /api/tax/returns/:id', 'tax.returns.read'],
     ['GET /api/tax/returns/:id/export', 'tax.returns.export'],
@@ -388,6 +394,24 @@ test('a coding needs its parts and its plan, and a line of the tenant', async ()
   assert.deepEqual(codeOf(unnamed), [404, 'not_found']);
 });
 
+test('held invoices are listed, and resolving one needs its id, content and a note', async () => {
+  const session = (letter: string) => ({ cookie: `__Host-session=${letter.repeat(43)}` });
+  const post = (letter: string, action: string, body: string) =>
+    send('POST', `/api/invoices/held/${action}`, { ...json, ...session(letter) }, body);
+  const content = 'a'.repeat(64);
+  const first = web;
+  web = await start(database, {}, true, { jsonBytes: 1024 });
+  const listed = await send('GET', '/api/invoices/held', session('1'));
+  assert.deepEqual(JSON.parse(listed.body), { invoices: [], next: null });
+  assert.deepEqual(codeOf(await send('GET', '/api/invoices/held?after=a&after=b', session('1'))), [400, 'bad_request']);
+  assert.deepEqual(codeOf(await post('2', 'release', '{"invoice":"a"}')), [400, 'bad_request']);
+  assert.deepEqual(codeOf(await post('2', 'dismiss', `{"content":"${content}","note":"x"}`)), [400, 'bad_request']);
+  assert.deepEqual(codeOf(await post('3', 'dismiss', `{"invoice":"a","content":"${content}","note":""}`)), [400, 'refused']);
+  assert.deepEqual(codeOf(await post('3', 'release', `{"invoice":"a","content":"${content}","note":"x"}`)), [409, 'conflict']);
+  await web.close();
+  web = first;
+});
+
 test('a server that only reads the ledger is given no sender', async () => {
   const { sendPending } = await built('web/books.controller.js');
   const first = web;
@@ -411,6 +435,7 @@ test('a report reads the books of the tenant of the session, and needs a ledger'
       if (text.startsWith('SELECT ledger_id')) return { rows: [{ ledgerId: 'ledger', currency: 'NZD' }] };
       if (text.startsWith('SELECT a.id, a.code')) return { rows: [{ ...accounts[0], ledgerAccount: 'ledger-100' }] };
       if (text.startsWith('SELECT country')) return { rows: [{ country: 'NZ' }] };
+      if (text.startsWith('WITH payments')) return { rows: [{ id: 'd', kind: 'invoice', number: 'INV-1', party: 'Someone', date: '2026-03-01', dueDate: null, currency: 'NZD', total: '300', paid: '100', notBooked: '0' }] };
       if (text.startsWith('SELECT time_zone'))
         return { rows: [text.includes('AS "timeZone"') ? { timeZone: 'UTC' } : { zone: 'UTC' }] };
       if (text.startsWith('SELECT starts_on')) return { rows: [{ startsOn: '2000-01-01', balanceMonth: 3 }] };
@@ -489,6 +514,14 @@ test('a report reads the books of the tenant of the session, and needs a ledger'
     assert.deepEqual([position.date, position.sections[0].amount.amount], ['2026-03-31', '5']);
     const printed = await send('GET', balances.replace('?', '/export?'), session('v'));
     assert.equal(printed.headers['content-disposition'], 'attachment; filename="balance-sheet.csv"');
+    const answered = await send('GET', '/api/reports/owed?date=2026-03-31', session('o'));
+    const owing = JSON.parse(answered.body);
+    const [contact] = owing.receivable.contacts;
+    assert.deepEqual([owing.date, contact.name, contact.documents[0].owing.amount], ['2026-03-31', 'Someone', '200']);
+    const aged = await send('GET', '/api/reports/owed/export?date=2026-03-31', session('p'));
+    assert.equal(aged.headers['content-disposition'], 'attachment; filename="owed.csv"');
+    assert.match(aged.body, /owed to us,Someone,INV-1,2026-03-01,,NZD,,2\.00,,,,2\.00,0\.00,/);
+    assert.deepEqual(codeOf(await send('GET', '/api/reports/owed?date=soon', session('o'))), [400, 'bad_request']);
     for (const unfit of ['date=soon', 'date=2026-03-31&compare=yes']) {
       const answer = await send('GET', `/api/reports/balance-sheet?${unfit}`, session('k'));
       assert.deepEqual(codeOf(answer), [400, 'bad_request']);

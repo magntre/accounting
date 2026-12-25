@@ -23,11 +23,16 @@ export const routes = {
   trialBalanceExport: 'api/reports/trial-balance/export',
   accountLines: 'api/reports/account-lines',
   accountLinesExport: 'api/reports/account-lines/export',
+  owed: 'api/reports/owed',
+  owedExport: 'api/reports/owed/export',
   reportLines: 'api/reports/lines',
   profitAndLoss: 'api/reports/profit-and-loss',
   profitAndLossExport: 'api/reports/profit-and-loss/export',
   balanceSheet: 'api/reports/balance-sheet',
   balanceSheetExport: 'api/reports/balance-sheet/export',
+  heldInvoices: 'api/invoices/held',
+  heldRelease: 'api/invoices/held/release',
+  heldDismiss: 'api/invoices/held/dismiss',
   rates: 'api/rates',
   ratesImport: 'api/rates/import',
   taxReturnPreview: 'api/tax/returns/preview',
@@ -333,6 +338,49 @@ export type BalanceSheet = {
   unsettled: Unsettled;
 };
 
+export type AgeKey = 'notDue' | 'to30' | 'to60' | 'to90' | 'over90';
+
+export type OwedDocument = {
+  id: string;
+  number: string;
+  date: string;
+  dueDate: string | null;
+  age: AgeKey;
+  currency: string;
+  decimals: number | null;
+  total: Money;
+  paid: Money;
+  owing: Money;
+  notBooked: Money;
+};
+
+export type OwedTotal = Record<AgeKey | 'owing' | 'notBooked', Money> & { currency: string; decimals: number | null };
+
+export type OwedControl = {
+  currency: string;
+  decimals: number | null;
+  ledger: Money;
+  documents: Money;
+  difference: Money;
+};
+
+export type OwedSide = {
+  code: string | null;
+  contacts: { name: string; documents: OwedDocument[] }[];
+  totals: OwedTotal[];
+  control: OwedControl[];
+};
+
+export type Owed = {
+  date: string;
+  currency: string;
+  oneMoment: boolean;
+  final: boolean;
+  receivable: OwedSide;
+  payable: OwedSide;
+  unsettled: Unsettled;
+};
+
 export type RateView = {
   currency: string;
   date: string;
@@ -344,6 +392,24 @@ export type RateView = {
 export type Rates = { rates: RateView[]; next: string | null };
 
 export type RatesImported = { added: number; corrected: number; unchanged: number };
+
+export type HeldInvoice = {
+  invoiceId: string;
+  content: string;
+  number: string;
+  date: string;
+  total: Money | null;
+  decimals: number | null;
+  reason: string;
+};
+
+export type HeldInvoices = { invoices: HeldInvoice[]; next: string | null };
+
+export type HeldRequest = { invoice: string; content: string; note: string };
+
+export type HeldReleased = { outcome: 'released' | 'held' | 'stale'; reason: string | null };
+
+export type HeldDismissed = { dismissed: true };
 
 export type TaxPeriod = { start: string; end: string; due: string };
 
@@ -358,8 +424,6 @@ export type TaxReturnItem = {
   description: string | null;
   document: { id: string; kind: string; number: string; party: string } | null;
 };
-
-
 
 export type TaxLateChoice = { periodEnd: string; include: boolean; reason?: string };
 

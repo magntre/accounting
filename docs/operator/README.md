@@ -317,6 +317,7 @@ long.
 | `GET /api/reports/account-lines` | `code`, `from`, `to` (under ten years apart); `page`, the `next` of the answer before. |
 | `GET /api/reports/profit-and-loss` | `from`, `to` (under ten years apart); `compare=true` or `false` for the same range a year earlier (an end on the last day of a month stays the last day; a start keeps its day, 29 February becoming the 28th); `byMonth=true` for month columns. |
 | `GET /api/reports/balance-sheet` | `date`; `compare=true` or `false` for the previous balance date. |
+| `GET /api/reports/owed` | `date`: what is owed to and by the business, by age. |
 | `GET /api/reports/lines` | Nothing: the report lines of the country and the line of each account. |
 | `POST /api/reports/lines` | JSON `code` and `line`, both given; `line: null` goes back to the line by default. Answers `changed`, `false` when it was so already, so it can be repeated. |
 | `GET .../export` of the reports above | The same, without `page`; answers CSV. Account lines over 10,000 are refused: ask for a shorter period. |
@@ -403,6 +404,28 @@ are wrong or an account of the ledger is not in the chart, and is never made up.
 `comparedWith` is the balance date before the year of the date, or `null` without
 a comparison, and `earlier` the figures at it; `yearEarlier: true` marks an unconverted balance of that date.
 `changedWhileReading`, `final` and `before_opening` are as above.
+
+What is owed lists under `receivable` and `payable`, by contact, each invoice and
+bill dated up to `date` with something still owing then, or with a payment that is
+not in the books (below): its `total`, `paid` and `owing`. A payment counts from the date it was paid, not the day it was typed,
+and no longer from the date of its reversal. A payment still waiting for the
+ledger counts. One whose posting the ledger refused or found in conflict is not
+in the books and does not count: `notBooked`, on the document and in `totals`,
+says how much that is. A refused coding of a bank line releases the line, so it is
+not counted at all. `age` counts from the due date, else
+the document date: `notDue`, `to30`, `to60`, `to90` or `over90` days past it.
+Nothing records a due date yet, so every document ages from its own date, and
+one on credit terms shows as days past before it is due.
+`totals` sums them per currency; no home currency total is converted.
+`control` sets the balance of the control account at the date, `ledger`, against
+the sum of the documents, `documents`; `difference` is the first less the second
+and is never hidden. It can be a journal to the control account, a payment made
+before its invoice, an opening balance with no items typed for it, or a posting
+that is not booked in the ledger. Dates before the opening date are refused as
+`before_opening`, and more than 10,000 open documents as `too_large`. The CSV
+has a row per document with its amount under its age and, in `paid not booked`,
+what `notBooked` gives, then the totals, control balance and difference of each
+side.
 
 ## Users
 
@@ -827,8 +850,7 @@ contact per tenant and source id. A refused contact names the field in
 `ReceiveInvoice` books an invoice and its payments, or holds the delivery and says
 why. Before the billing system is pointed here, set up the books and the tax
 settings, give accounts the roles `receivable`, `sales` (an income account),
-`tax` and `tax_pending`, and map each gateway. A held delivery cannot yet be
-released here, and sending it again unchanged leaves it held. A missing role
+`tax` and `tax_pending`, and map each gateway. A missing role
 fails the call, and the sender tries again. The postings wait for `outbox run`
 or `outbox deliver`; one that the ledger refuses cannot yet be sent again.
 
@@ -838,6 +860,39 @@ among the [open items](#open-invoices-and-bills) under the same number and curre
 with an open amount that
 is its total less what was paid by that date, and with no bank line paying it: its
 later payments are booked against that entry. Otherwise it is held.
+
+A held delivery posts nothing, and sending it again unchanged leaves it held:
+
+```sh
+accounting held list --tenant <tenant>
+accounting held release --tenant <tenant> --invoice <id> --content <content> --note "gateway mapped" [--by <name>]
+accounting held dismiss --tenant <tenant> --invoice <id> --content <content> --note "a test invoice" [--by <name>]
+```
+
+`content`, as listed, names the delivery you looked at. When a different one is held
+by then, nothing is done: list again.
+
+Release it once the cause is fixed, for example a gateway that was not mapped: the
+kept delivery is taken in again, and stays held if the cause remains. Dismiss one
+whose content must never be booked: the sender is still answered that it is held, also
+when it sends the same content again. A different delivery of the invoice is
+judged on its own. `total` is an amount in the invoice's currency, and empty when
+it cannot be read. A release is not taken when a newer delivery of the invoice has
+arrived: dismiss the held one. The reason codes are those of the
+[invoice contract](../adr/0009-invoices-from-a-billing-system.md).
+
+The browser API offers the same three:
+
+- `GET /api/invoices/held` gives 100 invoices and `next`, which is passed as `after`
+  for the following ones.
+- `POST /api/invoices/held/release` with
+  `{ "invoice": <id>, "content": <content>, "note": <text> }` answers `released`, `held` with the reason that remains, or `stale` for that newer delivery.
+- `POST /api/invoices/held/dismiss` with the same body answers `dismissed`.
+
+A release or dismiss of an invoice with nothing held, also one sent a second time,
+answers 409 `conflict` with the detail `not_held`, and with `held_changed` when a
+different delivery is held than the one named. A note is 1 to 500 characters on one
+line.
 
 A payment a billing system reports will go to a clearing account, never
 straight to a bank account: the bank line that pays it out is coded to the same

@@ -21,12 +21,17 @@ export const readTrialBalance = 'reports.trial_balance.read';
 export const exportTrialBalance = 'reports.trial_balance.export';
 export const readAccountLines = 'reports.account_lines.read';
 export const exportAccountLines = 'reports.account_lines.export';
+export const readOwed = 'reports.owed.read';
+export const exportOwed = 'reports.owed.export';
 export const readReportLines = 'reports.lines.read';
 export const changeReportLines = 'reports.lines.update';
 export const readProfitAndLoss = 'reports.profit_and_loss.read';
 export const exportProfitAndLoss = 'reports.profit_and_loss.export';
 export const readBalanceSheet = 'reports.balance_sheet.read';
 export const exportBalanceSheet = 'reports.balance_sheet.export';
+export const readHeld = 'invoices.held.read';
+export const releaseHeldInvoice = 'invoices.held.release';
+export const dismissHeldInvoice = 'invoices.held.dismiss';
 export const readRates = 'rates.read';
 export const loadRates = 'rates.import';
 export const readTaxReturns = 'tax.returns.read';
@@ -57,12 +62,17 @@ const owner = [
   exportTrialBalance,
   readAccountLines,
   exportAccountLines,
+  readOwed,
+  exportOwed,
   readReportLines,
   changeReportLines,
   readProfitAndLoss,
   exportProfitAndLoss,
   readBalanceSheet,
   exportBalanceSheet,
+  readHeld,
+  releaseHeldInvoice,
+  dismissHeldInvoice,
   readRates,
   loadRates,
   readTaxReturns,
