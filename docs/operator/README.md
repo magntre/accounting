@@ -130,7 +130,7 @@ until `outbox run` or `outbox deliver`. With either set, it starts only with eve
 
 | Route | Takes |
 |---|---|
-| `GET /api/accounts`, `GET /api/opening`, `GET /api/bank/accounts` | Nothing. |
+| `GET /api/accounts`, `GET /api/opening`, `GET /api/bank/accounts`, `GET /api/postings/waiting` | Nothing. |
 | `GET /api/bank/accounts/{id}/lines` | `before`: the `next` of the page before, to read older lines. |
 | `POST /api/accounts/import` | The chart as `text/csv`; `dryRun=true` to write nothing. |
 | `POST /api/opening` | The balances as `text/csv`; `date`; `dryRun=true`, or else `difference`: the `difference.amount` the dry run returned, signed and in minor units, which may be left out when it is `0`. |
@@ -525,7 +525,9 @@ stays pending. `outbox run` does the same every five seconds, so `serve` can run
 without the ledger settings and the plugin's secret: it only saves, and a second
 process sends. While something stays pending it tries once a minute, after ten
 minutes once every ten, and says why when the reason changes. It never gives up.
-Sending twice books once. `outbox verify` reports an entry that the
+Sending twice books once. The browser interface's server answers
+`GET /api/postings/waiting` with how many postings have waited over 10 minutes,
+as `outbox check` counts them. `outbox verify` reports an entry that the
 ledger no longer has or holds differently, as after restoring an older ledger
 backup. It repairs nothing.
 

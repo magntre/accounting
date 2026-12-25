@@ -1,12 +1,13 @@
 import { Body, Controller, Get, HttpCode, Inject, Post, Query, Req } from '@nestjs/common';
-import { routes, type Accounts, type Imported, type Opening, type OpeningPlan } from '../../../../libs/api/src/routes.ts';
+import { routes, type Accounts, type Imported, type Opening, type OpeningPlan, type WaitingPostings } from '../../../../libs/api/src/routes.ts';
 import { importAccounts } from '../books/import-accounts.ts';
 import { submitOpening, type Send } from '../books/submit-opening.ts';
 import { listAccounts, openingEntry } from '../books/views.ts';
 import { Database } from '../database/database.ts';
+import { overdueMinutes, overduePostings } from '../outbox/store.ts';
 import { ApiError, rejected } from './errors.ts';
 import { Needs } from './needs.ts';
-import { bookOpening, importChart, readAccounts, readOpening } from './permissions.ts';
+import { bookOpening, importChart, readAccounts, readOpening, readPostings } from './permissions.ts';
 import type { SignedInRequest } from './session.controller.ts';
 
 export const sendPending = Symbol('send pending postings');
@@ -55,6 +56,12 @@ export class BooksController {
   @Needs(readOpening)
   async opening(@Req() request: SignedInRequest): Promise<Opening> {
     return { opening: await openingEntry(this.#database, request.session!.tenant) };
+  }
+
+  @Get(routes.waitingPostings)
+  @Needs(readPostings)
+  async waiting(@Req() request: SignedInRequest): Promise<WaitingPostings> {
+    return { count: await overduePostings(this.#database, request.session!.tenant), minutes: overdueMinutes };
   }
 
   @Post(routes.opening)

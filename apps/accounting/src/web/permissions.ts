@@ -4,6 +4,7 @@ export const readAccounts = 'accounts.read';
 export const importChart = 'accounts.import';
 export const readOpening = 'opening.read';
 export const bookOpening = 'opening.book';
+export const readPostings = 'postings.read';
 export const readBank = 'bank.read';
 export const readRates = 'rates.read';
 export const loadRates = 'rates.import';
@@ -14,6 +15,7 @@ const owner = [
   importChart,
   readOpening,
   bookOpening,
+  readPostings,
   readBank,
   readRates,
   loadRates,
