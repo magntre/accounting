@@ -31,9 +31,12 @@ function entry(row: string, item: TaxReturnItem, cells: Named = {}): Cell[] {
   });
 }
 
-export function taxReturnCsv({ state, period, filedOn, reference, note, boxes, lines, late }: TaxReturn): string {
+export function taxReturnCsv(record: TaxReturn): string {
+  const { version, state, changeOnly, period, filedOn, requestedOn, decidedOn, reference, note, boxes, lines, late } = record;
   const dates = { 'period start': period.start, 'period end': period.end };
-  const facts = Object.entries({ state, 'filed on': filedOn, reference, note });
+  const facts = Object.entries({
+    version: String(version), state, 'change only': changeOnly ? 'yes' : 'no', 'filed on': filedOn, 'requested on': requestedOn, 'decided on': decidedOn, reference, note,
+  });
   return writeCsv([...header], [
     ...facts.map(([name, value]) => line({ ...dates, row: name, value: value ?? '' })),
     ...Object.entries(boxes ?? {}).map(([box, value]) =>

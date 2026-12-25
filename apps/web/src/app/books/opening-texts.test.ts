@@ -26,8 +26,9 @@ test('balances can be entered again only when no entry stands', () => {
 });
 
 test('an entry not yet sent says that it sends itself, and no other does', () => {
-  assert.equal(entryWords(entry('pending')), 'It is sent by itself, which may take up to ten minutes.');
-  assert.deepEqual([entry('pending', true), entry('booked'), entry('refused')].map(entryWords), ['', '', '']);
+  assert.equal(entryWords(entry('pending'), true), 'It is sent by itself, which may take up to ten minutes.');
+  assert.match(entryWords(entry('pending'), false), /never sent to the ledger/);
+  assert.deepEqual([entry('pending', true), entry('booked'), entry('refused')].map((other) => entryWords(other, false)), ['', '', '']);
 });
 
 test('the line above the table counts the accounts and names the currency', () => {

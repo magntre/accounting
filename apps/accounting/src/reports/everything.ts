@@ -27,10 +27,13 @@ export const exportedTables = [
   'held_resolutions',
   'identities',
   'invoice_payments',
+  'pay_run_lines',
+  'pay_runs',
   'payroll_accounts',
   'posting_lines',
   'postings',
   'rates',
+  'return_decisions',
   'return_items',
   'return_previews',
   'sent_invoices',
@@ -75,7 +78,7 @@ async function pageOf(client: PoolClient, tenant: string, table: string, keys: s
   return { columns, rows, next: last && keys.map((name) => last[columns.indexOf(name)]) };
 }
 
-function cell(value: string | null): Cell {
+export function cell(value: string | null): Cell {
   if (value === null) return '';
   return numeral.test(value) ? { number: value } : value;
 }
@@ -107,6 +110,8 @@ async function* everything(client: PoolClient, tenant: string, began: Date): Asy
   yield zip.end();
 }
 
+const leftForTheNextQueryToFail = () => {};
+
 export function snapshot<T>(
   database: Database,
   tenant: string,
@@ -114,6 +119,7 @@ export function snapshot<T>(
   work: (chunks: AsyncGenerator<Buffer>) => Promise<T>,
 ): Promise<T> {
   return database.read(async (client) => {
+    client.off('error', leftForTheNextQueryToFail).on('error', leftForTheNextQueryToFail);
     await client.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY');
     return work(everything(client, tenant, began));
   });

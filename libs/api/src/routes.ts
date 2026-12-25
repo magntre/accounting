@@ -37,9 +37,13 @@ export const routes = {
   rates: 'api/rates',
   ratesImport: 'api/rates/import',
   taxReturnPreview: 'api/tax/returns/preview',
+  taxAccount: 'api/tax/account',
   taxReturns: 'api/tax/returns',
   taxReturn: 'api/tax/returns/:id',
   taxReturnExport: 'api/tax/returns/:id/export',
+  taxReturnUntaken: 'api/tax/returns/:id/untaken',
+  taxAmendments: 'api/tax/returns/:id/amendments',
+  taxReturnOutcome: 'api/tax/returns/:id/outcome',
   payrollAccounts: 'api/payroll/accounts',
 } as const;
 
@@ -77,7 +81,7 @@ export type OpeningEntry = {
   lines: OpeningLine[];
 };
 
-export type Opening = { opening: OpeningEntry | null };
+export type Opening = { opening: OpeningEntry | null; sends: boolean };
 
 export type WaitingPostings = { count: number; minutes: number };
 
@@ -281,6 +285,26 @@ export type AccountLinesPage = {
   unsettled: Unsettled;
 };
 
+export type TaxAccountCheck = {
+  date: string;
+  account: { code: string; name: string };
+  balance: Money;
+  opening: Money;
+  dues: Money;
+  rounding: Money;
+  coded: Money;
+  movements: { date: string; entryId: string; bankLineId: string | null; description: string | null; amount: Money }[];
+  others: { date: string; entryId: string; key: string; amount: Money }[];
+  returns: {
+    period: { start: string; end: string };
+    toPay: Money;
+    difference: Money;
+    settled: { date: string; entryId: string } | null;
+  }[];
+  pending: { ledger: Money; documents: Money; difference: Money } | null;
+  unsettled: Unsettled;
+};
+
 export type ReportLineAccounts = {
   lines: { key: string; name: string; type: string; box: string | null }[];
   accounts: { code: string; name: string; type: string; line: string; chosen: boolean }[];
@@ -442,9 +466,13 @@ export type TaxReturnFiling = { previewId: string; filedOn: string; reference?: 
 export type TaxReturnRecord = {
   id: string;
   period: { start: string; end: string };
-  state: 'filed' | 'external';
+  version: number;
+  state: 'filed' | 'external' | 'requested' | 'accepted' | 'declined';
   boxes: Record<string, Money> | null;
+  changeOnly: boolean;
   filedOn: string | null;
+  requestedOn: string | null;
+  decidedOn: string | null;
   reference: string | null;
   note: string | null;
 };
@@ -453,6 +481,11 @@ export type TaxReturn = TaxReturnRecord & {
   lines: TaxReturnItem[];
   late: { period: TaxReturnRecord['period']; items: (TaxReturnItem & { reason: string | null })[] }[];
 };
+export type TaxReturnUntaken = { items: TaxReturnItem[] };
+
+export type TaxAmendmentAsked = { dueIds: string[]; requestedOn: string; reference?: string; note?: string };
+
+export type TaxReturnDecision = { outcome: 'accepted' | 'declined'; decidedOn: string };
 
 export type TaxReturns = { returns: TaxReturnRecord[]; next: TaxPeriod | null };
 

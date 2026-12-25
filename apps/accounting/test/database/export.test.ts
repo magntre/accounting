@@ -8,6 +8,7 @@ import { loadMigrations, migrate } from '../../src/database/migrations.ts';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { setTimeout } from 'node:timers/promises';
 import { run, type Host } from '../../src/commands.ts';
 import { exportedTables, leftOutTables, snapshot } from '../../src/reports/everything.ts';
 
@@ -117,4 +118,15 @@ test('an export is of one moment: what is booked while it runs is not in it', as
   });
   const manifest = JSON.parse(entries(Buffer.concat(parts)).get('manifest.json')!.toString());
   assert.equal(manifest.tables.find((one: { table: string }) => one.table === 'accounts').rows, 201);
+});
+
+test('an export whose connection is cut between two pages fails, and the process goes on', async () => {
+  const cut = "SELECT pg_terminate_backend(pid, 5000) FROM pg_stat_activity WHERE datname = $1 AND state = 'idle in transaction'";
+  const read = snapshot(server, moving, new Date(), async (chunks) => {
+    await chunks.next();
+    await connected('postgres', async (client) => assert.equal((await client.query(cut, [name])).rowCount, 1), 'postgres');
+    await setTimeout(100);
+    for await (const part of chunks) assert.ok(part);
+  });
+  await assert.rejects(read, /connection|terminating/i);
 });
