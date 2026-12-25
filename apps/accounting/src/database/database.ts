@@ -27,6 +27,13 @@ export class Database {
     });
   }
 
+  withLookup<T>(key: string, work: Work<T>): Promise<T> {
+    return this.#transaction(async (client) => {
+      await client.query('SELECT set_config($1, $2, true)', ['app.lookup', key]);
+      return work(client);
+    });
+  }
+
   read<T>(work: Work<T>): Promise<T> {
     return this.#transaction(work);
   }
