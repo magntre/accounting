@@ -15,6 +15,7 @@ export function readLines<Column extends string, Value>(
   columns: readonly Column[],
   things: string,
   read: (line: Line<Column>) => Value | undefined,
+  longest = most,
 ): { values: readonly Value[] } | { refused: readonly string[] } {
   let rows: string[][];
   try {
@@ -25,7 +26,7 @@ export function readLines<Column extends string, Value>(
   }
   const [header, ...body] = rows;
   if (header?.join() !== columns.join()) return { refused: [`the first line must be ${columns.join()}`] };
-  if (body.length === 0 || body.length > most) return { refused: [`the file has between 1 and ${most} ${things}`] };
+  if (body.length === 0 || body.length > longest) return { refused: [`the file has between 1 and ${longest} ${things}`] };
   const refused: string[] = [];
   const values: Value[] = [];
   body.forEach((cells, index) => {
@@ -68,6 +69,11 @@ export function dateOf<Column>({ cell, bad }: Line<Column>, column: Column): Cal
     bad(column, 'is a date written YYYY-MM-DD');
   }
   return undefined;
+}
+
+export function decimalOf(hundredths: bigint): string {
+  const fraction = String(hundredths % 100n).padStart(2, '0').replace(/0+$/, '');
+  return fraction ? `${hundredths / 100n}.${fraction}` : `${hundredths / 100n}`;
 }
 
 export function csvLine(cells: readonly (string | null)[]): string {

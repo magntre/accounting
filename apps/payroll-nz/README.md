@@ -18,6 +18,10 @@ owns nothing. Both roles and the database are made by whoever runs the server.
 | `employments list --tenant T` | writes them as the same CSV |
 | `declarations import --tenant T --by NAME` | reads tax and KiwiSaver declarations as CSV on standard input |
 | `declarations list --tenant T` | writes them as the same CSV |
+| `terms import --tenant T --by NAME` | reads the terms of employments as CSV on standard input |
+| `terms list --tenant T` | writes them as the same CSV |
+| `opening-pay import --tenant T --by NAME --switch-date D` | reads the pay before the switch to this app as CSV on standard input |
+| `opening-pay list --tenant T` | writes it as the same CSV |
 
 Running `setup` again with the same values does nothing; with another time zone
 it is refused. A wrong tenant or time zone cannot be changed yet. Exit codes: `0`
@@ -107,6 +111,63 @@ is not built yet, and which one a pay run applies is decided with pay runs.
 | `kiwisaver` | `member`, `to-be-enrolled` or `not-a-member` |
 | `kiwisaver_rate` | `default`, `reduced`, `nothing` (no deduction from pay) or a percentage an employee can choose now; `none` for `not-a-member` |
 | `esct_amount` | the yearly amount the ESCT rate is worked from, in dollars and cents up to 9999999.99; `none` for `not-a-member` |
+
+### Terms
+
+The file works as the employees file does, with this first line. The
+employments are imported first.
+
+```
+employee,role,start,dated,pay_fixed_by,rate,rate_per,pay_cycle,work_pattern,week_days,day_hours,agreed_by,agreed_on,holiday_region
+```
+
+`employee`, `role` and `start` name an employment as it is on record. `dated` is
+the day the terms apply from, inside that employment. Terms are never changed or
+removed: a change is another row with its own `dated`, which may be earlier than
+one on record, so history can be given in any order. Correcting a wrong one is
+not built yet. `terms list` writes amounts, hours and the days of a work pattern
+in one form, which may not be the one imported.
+
+| Column | Takes |
+|---|---|
+| `pay_fixed_by` | what the agreement fixes pay by: `hour-or-piece`, `day`, `week` or `other` |
+| `rate` | dollars and cents, more than 0 and at most 9999999.99 |
+| `rate_per` | `hour`, `day`, `week`, `fortnight`, `four-weeks`, `month` or `year`; `hour` goes with `hour-or-piece` and no other, and piece rates are not taken yet |
+| `pay_cycle` | `weekly`, `fortnightly`, `four-weekly` or `monthly` |
+| `work_pattern` | the days worked, `mon` to `sun`, each once with its hours (more than 0, at most 24, two decimals), such as `mon=8 tue=7.5`, or `not-specified` |
+| `week_days` | the days in the agreed working week, up to 7 with two decimals, or `none` |
+| `day_hours` | the hours agreed for a day, up to 24 with two decimals, or `none` |
+| `agreed_by`, `agreed_on` | who agreed them, in at most 100 characters, and the day, not after today in the employer's time zone; both are given when `week_days` or `day_hours` is, and both are `none` otherwise |
+| `holiday_region` | the [anniversary day](https://www.employment.govt.nz/leave-and-holidays/public-holidays/public-holidays-and-anniversary-dates) observed: `auckland`, `taranaki`, `hawkes-bay`, `wellington`, `marlborough`, `nelson`, `canterbury`, `canterbury-south`, `westland`, `otago`, `southland` or `chatham-islands` |
+
+### Opening pay
+
+What was earned before this app takes over. The switch date is the first day it
+does, at most tomorrow; the first import records it for the employer, and `opening-pay list` does not write it. The file has this first line
+and at most 2000 rows, one per payment or per day of earnings:
+
+```
+employee,role,start,period_start,period_end,earned_on,kind,amount,contractual,regular
+```
+
+| Column | Takes |
+|---|---|
+| `employee`, `role`, `start` | an employment as it is on record |
+| `period_start`, `period_end` | the pay period, ending before the switch date and not after today |
+| `earned_on` | the day earned, inside the period and the employment |
+| `kind` | `time-worked`, `paid-leave`, `other-pay`, `reimbursement`, `employer-superannuation`, `acc-weekly-compensation` or `cash-up` |
+| `amount` | dollars and cents, 0 to 9999999.99; take a reversal off the payment it corrects. A period with no pay is a row of 0 |
+| `contractual` | `yes` if the agreement requires the payment, else `no` |
+| `regular` | `yes` if it is a regular part of pay, else `no` |
+
+The pay periods of an employment follow each other without a gap or overlap,
+from 12 months before the switch date, or its start if that is later, up to the day
+before the switch date or its end. All of an employment's pay comes in one file,
+so more than 2000 rows go in several files, each holding whole employments. The
+same row twice is refused. If one employment has more rows than a file takes,
+add up its rows of one day that match in kind, contractual and regular before
+importing: the app does not add them up.
+Importing the same again changes nothing; correcting it is not built yet.
 
 ## Comparing past pay runs
 

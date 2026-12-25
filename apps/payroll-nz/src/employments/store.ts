@@ -8,7 +8,7 @@ import { planEmployments, type Person, type Stored } from './plan.ts';
 
 export type ImportedEmployments = { added: number; ended: number; unchanged: number } | Refused;
 
-async function storedFor(client: PoolClient, tenant: string): Promise<Stored[]> {
+export async function storedEmployments(client: PoolClient, tenant: string): Promise<Stored[]> {
   const { rows } = await client.query<Stored>(
     `SELECT m.id, e.code AS employee, m.role, m.starts::text AS starts, m.ends::text AS ends,
        m.end_reason AS "endReason", m.continues_id AS "continuesId"
@@ -29,7 +29,7 @@ export function importEmployments(database: Database, tenant: string, by: string
     );
     const plan = planEmployments(
       file.values,
-      await storedFor(client, tenant),
+      await storedEmployments(client, tenant),
       new Map(people.rows.map((person) => [person.code, person])),
       randomUUID,
     );
@@ -65,7 +65,7 @@ export function importEmployments(database: Database, tenant: string, by: string
 }
 
 export async function listEmployments(database: Database, tenant: string): Promise<readonly string[]> {
-  const stored = await database.withTenant(tenant, (client) => storedFor(client, tenant));
+  const stored = await database.withTenant(tenant, (client) => storedEmployments(client, tenant));
   const byId = new Map(stored.map((employment) => [employment.id, employment]));
   return [
     employmentColumns.join(),

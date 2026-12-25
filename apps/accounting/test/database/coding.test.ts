@@ -12,6 +12,8 @@ import { Database } from '../../src/database/database.ts';
 import { loadMigrations, migrate } from '../../src/database/migrations.ts';
 import type { Ledger } from '../../src/ledger.ts';
 import { postingStore } from '../../src/outbox/store.ts';
+import { reportLineAccounts, setReportLine } from '../../src/reports/lines.ts';
+import { profitAndLoss } from '../../src/reports/profit-and-loss.ts';
 import { trialBalance } from '../../src/reports/reports.ts';
 import type { Reads } from '../../src/reports/trial-balance.ts';
 import { setTax } from '../../src/tax/settings.ts';
@@ -162,6 +164,64 @@ async function command(words: string, input = '', appendEntry: () => Promise<str
   const status = await run([...words.split(' '), '--tenant', mine], {}, output, host);
   return [status, lines.join('\n')];
 }
+
+test('a report line is kept for an account, and the profit and loss asks the books as they are', async () => {
+  const choose = (line: string | null) =>
+    setReportLine(server, mine, { code: '400', line }, { by: { operator: 'tester' }, now: new Date() });
+  const refusedLine = await choose('sales');
+  assert.equal('refused' in refusedLine && refusedLine.refused[0].code, 'report_line');
+  assert.deepEqual(await choose('purchases'), { changed: true });
+  assert.deepEqual(await choose('purchases'), { changed: false });
+  const listed = await reportLineAccounts(server, mine);
+  assert.ok('accounts' in listed);
+  assert.deepEqual(
+    listed.accounts.map(({ code, line, chosen }) => [code, line, chosen]),
+    [['100', 'bank', false], ['400', 'purchases', true], ['820', 'tax_payable', false]],
+  );
+  const theirChoice = await setReportLine(server, theirs, { code: '400', line: null }, { by: { operator: 'tester' }, now: new Date() });
+  assert.equal('refused' in theirChoice && theirChoice.refused[0].code, 'no_books');
+  await inTenant(`UPDATE accounts SET ledger_account_id = 'ledger-400' WHERE code = '400'`);
+  const row = { account_id: 'ledger-400', external_id: 'k', currency: 'NZD', debits: '700', credits: '0' };
+  const booked = {
+    getTrialBalance: async (_: string, __: string, date: string) => ({
+      rows: date < '2025-04-01' ? [] : [row],
+      final: false,
+      locked_through: '',
+    }),
+  } as unknown as Reads;
+  const report = await profitAndLoss(server, booked, mine, { from: '2025-04-01', to: '2025-12-31', compare: true });
+  assert.ok('netProfit' in report);
+  assert.equal(report.netProfit.amount.amount, '-700');
+  assert.deepEqual(report.sections[1].lines.map(({ key }) => key), ['purchases']);
+  await assert.rejects(inTenant(`UPDATE accounts SET report_line = 'Bad-Line' WHERE code = '400'`), /report_line_check/);
+  await server.withTenant(mine, async (client) => {
+    const posting = randomUUID();
+    await client.query(
+      `INSERT INTO postings (tenant_id, id, kind, external_id, posting_date)
+       VALUES ($1, $2, 'opening', 'acc:opening/1', '2025-09-30')`,
+      [mine, posting],
+    );
+    await client.query(
+      `INSERT INTO posting_lines (tenant_id, posting_id, position, account_id, side, amount, currency)
+       SELECT tenant_id, $2, row_number() OVER (ORDER BY code), id,
+         CASE code WHEN '100' THEN 'debit' ELSE 'credit' END, 100, 'NZD'
+       FROM accounts WHERE tenant_id = $1 AND code IN ('100', '400')`,
+      [mine, posting],
+    );
+  });
+  const split = await profitAndLoss(server, booked, mine, { from: '2025-10-01', to: '2025-12-31', compare: true });
+  assert.equal('comparedWith' in split && split.comparedWith, null);
+  const within = await profitAndLoss(server, booked, mine, { from: '2025-07-01', to: '2025-12-31', compare: false });
+  assert.equal('refused' in within && within.refused[0].code, 'opening_split');
+  await inTenant(`INSERT INTO postings (tenant_id, id, kind, external_id, posting_date, reverses_posting_id)
+    SELECT tenant_id, gen_random_uuid(), 'reversal', 'acc:opening/1/reversal', posting_date, id
+    FROM postings WHERE tenant_id = '${mine}' AND external_id = 'acc:opening/1'`);
+  const reversing = await profitAndLoss(server, booked, mine, { from: '2025-07-01', to: '2025-12-31', compare: false });
+  assert.equal('refused' in reversing && reversing.refused[0].code, 'opening_split');
+  await inTenant(`UPDATE postings SET state = 'booked', entry_id = 'entry-r' WHERE external_id = 'acc:opening/1/reversal'`);
+  const reversed = await profitAndLoss(server, booked, mine, { from: '2025-07-01', to: '2025-12-31', compare: false });
+  assert.ok('netProfit' in reversed);
+});
 
 test('bank code and bank undo show first, book with --book and record who did it', async () => {
   const other = randomUUID();

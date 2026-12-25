@@ -29,7 +29,7 @@ async function todayFor(client: PoolClient, tenant: string): Promise<CalendarDat
 
 export async function importing<Result>(
   database: Database,
-  { tenant, by, kind, text }: { tenant: string; by: string; kind: 'employees' | 'employments' | 'declarations'; text: string },
+  { tenant, by, kind, text }: { tenant: string; by: string; kind: 'employees' | 'employments' | 'declarations' | 'terms' | 'opening-pay'; text: string },
   act: (importing: Importing) => Promise<Result>,
 ): Promise<Result | Refused> {
   if (!/^[^\p{Cc}]{1,100}$/u.test(by)) return { refused: ['say who is importing, in at most 100 characters'] };
