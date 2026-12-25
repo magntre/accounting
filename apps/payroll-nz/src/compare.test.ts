@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { addDays, parseDate } from '../../../libs/payroll-nz/src/run/dates.ts';
 import { compare, reason } from './compare.ts';
 import { parseCsv } from './csv.ts';
 
@@ -219,5 +220,106 @@ test('the app imports Node, itself and the payroll library and nothing else', ()
     for (const [, from] of source.matchAll(/(?:\bfrom|\bimport|\brequire\()\s*\(?\s*['"]([^'"]+)['"]/g)) {
       assert.match(from!, /^(node:|\.\/|\.\.\/\.\.\/\.\.\/libs\/payroll-nz\/src\/)/, `${name} imports ${from}`);
     }
+  }
+});
+
+const leaveHeader = 'period_start,period_end,gross,leave_days,leave_pay,employed_since,days_in_week,ordinary_weekly_pay';
+const day = (days: number) => addDays(parseDate('2026-03-02'), days);
+const worked = Array.from({ length: 52 }, (_, week) => `${day(week * 7)},${day(week * 7 + 6)},1000,,,,,`);
+const holiday = (paid: string, changes: Readonly<Record<number, string>> = {}) => {
+  const cells = [day(364), day(370), paid, '5', paid, '2025-03-01', '5', '900'];
+  return cells.map((cell, index) => changes[index] ?? cell).join(',');
+};
+const history = (...rows: string[]) => [leaveHeader, ...rows].join('\n');
+
+test('holiday pay is worked out from the 52 weeks of pay before it', () => {
+  assert.deepEqual(compare([history(holiday('1000'), ...worked)]), { lines: [], rows: 53, values: 1, differences: 0, notCompared: 0 });
+  assert.deepEqual(compare([history(...worked, holiday('900'))]).lines, ['file 1 row 54: leave_pay: expected 900.00, ours 1000.00']);
+});
+
+test('the ordinary weekly pay is used when it is the higher', () => {
+  const report = compare([history(...worked, holiday('1100', { 7: '1100' }))]);
+  assert.deepEqual([report.values, report.differences, report.notCompared], [1, 0, 0]);
+});
+
+test('part of a day is paid as that part of the week', () => {
+  const report = compare([history(...worked, holiday('500', { 3: '2.5' }))]);
+  assert.deepEqual([report.values, report.differences, report.notCompared], [1, 0, 0]);
+});
+
+test('a pay older than 12 months is left out, and someone newer is averaged since they started', () => {
+  const older = `${day(-7)},${day(-1)},99000,,,,,`;
+  const olderToo = compare([history(older, ...worked, holiday('1000'))]);
+  assert.deepEqual([olderToo.values, olderToo.differences, olderToo.notCompared], [1, 0, 0]);
+  const newer = compare([history(...worked.slice(42), holiday('1000', { 5: day(294) }))]);
+  assert.deepEqual([newer.values, newer.differences, newer.notCompared], [1, 0, 0]);
+});
+
+test('the history must cover 52 weeks', () => {
+  const startingOn = (date: number) => history(`${day(date)},${day(6)},1000,,,,,`, ...worked.slice(1), holiday('1000'));
+  assert.equal(compare([startingOn(-1)]).values, 1);
+  assert.equal(compare([startingOn(0)]).values, 1);
+  assert.equal(compare([startingOn(1)]).notCompared, 1);
+});
+
+test('a history kept since employment began may go back further than the holiday needs', () => {
+  const earlier = Array.from({ length: 60 }, (_, week) => `${day((week - 60) * 7)},${day((week - 60) * 7 + 6)},5000,,,,,`);
+  const report = compare([history(...earlier, ...worked, holiday('1000', { 5: day(-420) }))]);
+  assert.deepEqual([report.values, report.differences, report.notCompared], [1, 0, 0]);
+});
+
+test('someone who started part way through a pay period is averaged from that day', () => {
+  const report = compare([history(...worked.slice(42), holiday('1000', { 5: day(297) }))]);
+  assert.deepEqual([report.values, report.differences, report.notCompared], [1, 0, 0]);
+});
+
+test('a pay period that cannot be read is named by its own row, and tax columns are not passed over', () => {
+  const report = compare([history('2025-01-01,SECRET,1000,,,,,', ...worked, holiday('1000'))]);
+  assert.match(report.lines.join('\n'), /file 1 row 2: not compared: period_end: Not a date/);
+  assert.match(report.lines.join('\n'), /file 1 row 55: not compared: Another pay period in the file cannot be read/);
+  assert.doesNotMatch(report.lines.join('\n'), /SECRET/);
+  const mixed = compare([`${leaveHeader},paye\n${[...worked, holiday('1000')].join(',\n')},`]);
+  assert.deepEqual([mixed.values, mixed.notCompared], [1, 1]);
+  assert.deepEqual(mixed.lines, ['file 1: 1 columns are not read.', 'file 1: paye not compared in a file with leave_days: remove those columns to pass.']);
+});
+
+test('a pay period without leave needs its dates and its gross too', () => {
+  const report = compare([history('2025-01-01,2025-01-07,,,,,,', ...worked, holiday('1000'))]);
+  assert.match(report.lines.join('\n'), /file 1 row 2: not compared: A pay period needs gross/);
+});
+
+test('a row with the wrong number of cells is left out of the history', () => {
+  const report = compare([history(...worked.slice(0, 51), `${worked[51]},`, holiday('1000'))]);
+  assert.deepEqual([report.values, report.notCompared], [0, 2]);
+});
+
+test('holiday pay is not compared without an unbroken history and every figure', () => {
+  const cases: readonly [string, RegExp][] = [
+    [history(holiday('1000')), /no pay period before/],
+    [history(...worked, holiday('1000', { 5: day(400) })), /must end on or after/],
+    [history(`${day(-400)},${day(363)},1000,,,,,`, holiday('1000')), /do not run unbroken/],
+    [history(...worked.slice(10), holiday('1000')), /do not run unbroken/],
+    [history(...worked.slice(0, 20), ...worked.slice(21), holiday('1000')), /do not run unbroken/],
+    [history(...worked.slice(0, 51), holiday('1000')), /do not run unbroken/],
+    [history(...worked, worked[51]!, holiday('1000')), /do not run unbroken/],
+    [history(...worked, holiday('1000', { 7: '' })), /needs ordinary_weekly_pay/],
+    ...['period_start', 'period_end', 'gross', 'leave_days', 'leave_pay', 'employed_since', 'days_in_week'].map(
+      (column, index): [string, RegExp] => [history(...worked, holiday('1000', { [index]: '' })), new RegExp(`needs ${column}`)],
+    ),
+    [history(`${day(-7)},${day(0)},1000,,,,,`, ...worked, holiday('1000')), /do not run unbroken/],
+    [history(...worked, holiday('1000', { 3: '0' })), /must be more than zero/],
+    [history(...worked, holiday('1000', { 6: '0' })), /must be more than zero/],
+    [history(...worked, holiday('1000', { 3: '-5' })), /leave_days is a number of days/],
+    [history(...worked, holiday('1000', { 3: '2.555' })), /leave_days is a number of days/],
+    [history(...worked, holiday('1000', { 3: 'SECRET' })), /leave_days is a number of days/],
+    [history(...worked, holiday('1000', { 0: 'SECRET' })), /Not a date/],
+    [history(...worked, holiday('1000', { 4: 'SECRET' })), /leave_pay: Not an amount/],
+    [history(...worked, holiday('1000', { 5: 'SECRET' })), /Not a date/],
+  ];
+  for (const [text, why] of cases) {
+    const report = compare([text]);
+    assert.deepEqual([report.values, report.notCompared], [0, 1]);
+    assert.match(report.lines.join('\n'), why);
+    assert.doesNotMatch(report.lines.join('\n'), /SECRET/);
   }
 });
