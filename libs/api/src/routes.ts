@@ -26,6 +26,10 @@ export const routes = {
   accountLines: 'api/reports/account-lines',
   accountLinesExport: 'api/reports/account-lines/export',
   generalLedgerExport: 'api/reports/general-ledger/export',
+  salesInvoices: 'api/sales/invoices',
+  salesInvoice: 'api/sales/invoices/:id',
+  purchaseBills: 'api/purchases/bills',
+  purchaseBill: 'api/purchases/bills/:id',
   owed: 'api/reports/owed',
   owedExport: 'api/reports/owed/export',
   reportLines: 'api/reports/lines',
@@ -331,7 +335,10 @@ export type Unconverted = {
   credit: Money | null;
 };
 
+export type ImportedFigures = { amount: boolean; earlier: boolean; notAdded: boolean };
+
 export type ProfitAndLoss = {
+  imported?: ImportedFigures;
   from: string;
   to: string;
   comparedWith: { from: string; to: string } | null;
@@ -350,6 +357,7 @@ export type ProfitAndLoss = {
 };
 
 export type BalanceSheet = {
+  imported?: ImportedFigures;
   date: string;
   comparedWith: string | null;
   currency: string;
@@ -546,3 +554,29 @@ export type JournalEntry = {
   lines: { code: string; name: string; side: 'debit' | 'credit'; amount: Money }[];
 };
 export type JournalList = { journals: JournalEntry[]; next: string | null };
+
+export type DocumentRow = {
+  id: string;
+  number: string;
+  party: string;
+  date: string;
+  dueDate: string | null;
+  sent: boolean;
+  currency: string;
+  decimals: number | null;
+  total: Money;
+  paid: Money;
+  owing: Money;
+  notBooked: Money;
+};
+
+export type DocumentList = { documents: DocumentRow[]; next: string | null };
+
+export type DocumentPayment = {
+  date: string;
+  amount: Money;
+  from: 'bank' | 'sender';
+  booked: 'booked' | 'pending' | 'not_booked' | 'reversed';
+};
+
+export type DocumentDetail = DocumentRow & { payments: DocumentPayment[] };

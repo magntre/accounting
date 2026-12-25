@@ -25,9 +25,9 @@ function unbooked({ count, postings }: Unsettled): string {
   return [`${count} postings up to this date are not booked in the ledger`, ...faults].filter(Boolean).join('; ');
 }
 
-function notes({ unsettled, final }: Noted, oneMoment = true): string {
+function notes({ unsettled, final }: Noted, oneMoment = true, openBecause = 'the period is not locked'): string {
   const waiting = unbooked(unsettled);
-  const open = final ? '' : 'not final: the period is not locked';
+  const open = final ? '' : `not final: ${openBecause}`;
   const piecemeal = oneMoment ? '' : 'accounts of the chart only, read one by one and not at one moment';
   return [waiting, open, piecemeal].filter(Boolean).join('; ');
 }
@@ -72,6 +72,13 @@ export function accountLinesCsv(pages: AccountLinesPage[]): string {
       ]),
     ),
   );
+}
+
+function importedNote(imported: ProfitAndLoss['imported'], before: string): string {
+  const columns = [imported?.amount && 'amount', imported?.earlier && before].filter(Boolean);
+  const taken = columns.length ? `${columns.join(' and ')}: from an imported file, not proved against the books` : '';
+  const left = imported?.notAdded ? 'the books also hold amounts for an imported year, which are not added' : '';
+  return [taken, left].filter(Boolean).join('; ');
 }
 
 function balanced({ lines }: GeneralLedger): boolean {
@@ -120,7 +127,8 @@ function statementCsv(
 ): string {
   const { sections, unconverted, currency, changedWhileReading, oneMoment } = report;
   const changed = changedWhileReading ? 'the books changed while they were read' : '';
-  const note = [notes(report, oneMoment), changed].filter(Boolean).join('; ');
+  const why = report.imported?.amount || report.imported?.earlier ? 'an import can be withdrawn' : undefined;
+  const note = [notes(report, oneMoment, why), changed, importedNote(report.imported, before)].filter(Boolean).join('; ');
   const row = (section: string, line: string, box: string | null, code: string, name: string, figure: Figure) => [
     section,
     line,

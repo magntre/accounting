@@ -5,6 +5,7 @@ import { today } from '../dates.ts';
 import { decimalsOf } from '../money.ts';
 import { refused, type Refused } from '../refusal.ts';
 import { registration } from '../tax/settings.ts';
+import { holds, importedYear, marksOf, placedEverywhere } from './imported.ts';
 import { lineOf, type Placed } from './lines.ts';
 import { books } from './reports.ts';
 import { dayBefore, readRange, readRows, tooManyRows, type ChartAccount, type Range, type Read, type Reads } from './trial-balance.ts';
@@ -201,39 +202,61 @@ export async function profitAndLoss(
   const period = range ?? currentPeriod(today(await timeZoneOf(database, tenant), now), base.opening, base.history);
   if ('refused' in period) return period;
   const { from, to } = period;
+  const imported = async (range: Range) => {
+    const year = await importedYear(database, tenant, range.to);
+    return year?.startsOn === range.from ? year : undefined;
+  };
+  const year = await imported({ from, to });
   const unfit = judgeRange({ from, to }, base.opening, base.history);
-  if (unfit) return unfit;
+  if (unfit && !year) return unfit;
   const months = byMonth ? monthsOf({ from, to }) : [];
   if ('refused' in months) return months;
   const found = await books<PlacedAccount>(database, tenant, to);
   if ('refused' in found) return found;
   const { ledgerId, currency, chart, unsettled } = found;
   const counted = { tenant, ledgerId, chart: chart.filter(({ type }) => type === 'income' || type === 'expense') };
-  const current = await readColumns(ledger, counted, { from, to }, months);
-  if ('refused' in current) return current;
-  const earlier = { from: yearEarlier(from, false), to: yearEarlier(to) };
-  const comparable = compare && !judgeRange(earlier, base.opening, base.history);
-  const read = (date: string) => readRows(ledger, { ...counted, date });
-  const before = comparable ? await readRange(read, earlier) : null;
-  const reads = [current, before].flatMap((range) => (range ? [range] : []));
+  if (year && months.length) {
+    return refused({ code: 'no_months_in_imported_year', message: 'an imported year has no month columns' });
+  }
+  const booked = await readColumns(ledger, counted, { from, to }, months);
+  if ('refused' in booked) return booked;
+  const bookedNet = movement(booked.start, booked.end);
+  const profit = new Set(counted.chart.map(({ ledgerAccount }) => ledgerAccount));
+  const earns = (net: Net) => holds(new Map([...net].filter(([key]) => profit.has(key.split(' ')[0]))));
+  const current = { imported: Boolean(year), notAdded: Boolean(year && earns(bookedNet)) };
+
+  const earlierRange = { from: yearEarlier(from, false), to: yearEarlier(to) };
+  const column = async () => {
+    const year = await imported(earlierRange);
+    const read = (date: string) => readRows(ledger, { ...counted, date });
+    const unfit = !year && judgeRange(earlierRange, base.opening, base.history);
+    const booked = unfit ? undefined : await readRange(read, earlierRange);
+    const net = booked && movement(booked.start, booked.end);
+    if (year) return { reads: booked, net: year.net, imported: true, notAdded: Boolean(net && earns(net)) };
+    if (!booked || !net || (current.imported && !earns(net))) return undefined;
+    return { reads: booked, net, imported: false, notAdded: false };
+  };
+  const earlier = compare ? await column() : undefined;
+  const reads = [booked, earlier?.reads].filter((range) => range !== undefined);
   return {
     from,
     to,
-    comparedWith: before ? earlier : null,
+    comparedWith: earlier ? earlierRange : null,
     currency,
     decimals: decimalsOf(currency) ?? null,
     months,
     ...buildProfitAndLoss(
-      chart,
+      placedEverywhere(chart),
       base.reportLines,
       currency,
-      movement(current.start, current.end),
-      before && movement(before.start, before.end),
-      monthMovements(current, months.length),
+      year?.net ?? bookedNet,
+      earlier?.net ?? null,
+      monthMovements(booked, months.length),
     ),
     oneMoment: reads.every(({ start, end }) => start.oneMoment && end.oneMoment),
-    final: current.end.final,
+    final: !year && !earlier?.imported && booked.end.final,
     changedWhileReading: reads.some(({ changed }) => changed),
     unsettled,
+    ...marksOf(current, earlier),
   };
 }
