@@ -27,8 +27,14 @@ export type Earning =
       readonly amount: Money;
       readonly minutes: bigint;
       readonly takenOn?: CalendarDate;
+      readonly worked?: boolean;
     }
-  | { readonly kind: 'other-pay'; readonly name: string; readonly amount: Money; readonly minutes: bigint | 'not-wages' }
+  | {
+      readonly kind: 'other-pay';
+      readonly name: string;
+      readonly amount: Money;
+      readonly minutes: bigint | 'not-wages' | 'for-minutes-on-other-lines';
+    }
   | { readonly kind: 'extra'; readonly name: string; readonly amount: Money }
   | { readonly kind: 'acc-weekly-compensation'; readonly amount: Money; readonly employerContributes: boolean }
   | { readonly kind: NotWorkedOut; readonly amount: Money };
@@ -50,7 +56,7 @@ export type PayRun = {
   readonly frequency: PayFrequency;
   readonly taxCode: TaxCode;
   readonly bornOn: CalendarDate;
-  readonly minimumWage: keyof MinimumWage;
+  readonly minimumWage: keyof MinimumWage | 'exemption-permit';
   readonly lowerWageConditionsMet?: boolean;
   readonly earnings: readonly Earning[];
   readonly endsEmployment: boolean;
@@ -71,6 +77,14 @@ export type PaidLine =
 
 export type Rules = { readonly source: string; readonly status: 'draft' | 'final' };
 
+export type Notice = {
+  readonly code: 'leave-below-minimum-wage';
+  readonly leave: LeaveKind;
+  readonly minutes: bigint;
+  readonly amount: Money;
+  readonly minimum: Money;
+};
+
 export type CalculatedPay = {
   readonly payDate: CalendarDate;
   readonly period: PayRun['period'];
@@ -87,6 +101,7 @@ export type CalculatedPay = {
   readonly kiwisaverEmployer: Money;
   readonly esct: Money;
   readonly rules: readonly Rules[];
+  readonly notices: readonly Notice[];
 };
 
 const startingOutFromAge = 16;
@@ -94,6 +109,8 @@ const adultFromAge = 20;
 
 export function calculatePay(run: PayRun): CalculatedPay {
   check(run);
+  checkMinimumForWork(run);
+  const notices = leaveBelowMinimum(run);
   const { payDate, frequency, taxCode, endsEmployment } = run;
   const lines = paidLines(run.earnings);
   const extra = sum(lines.filter(({ kind }) => kind === 'extra'));
@@ -153,6 +170,7 @@ export function calculatePay(run: PayRun): CalculatedPay {
     kiwisaverEmployer: kiwisaver.employer,
     esct,
     rules: [tax.rules, kiwisaver.rules],
+    notices,
   };
 }
 
@@ -160,6 +178,7 @@ function check(run: PayRun): void {
   const { period, earnings, deductions, kiwisaver } = run;
   if (kiwisaver.contribution === 'inside-the-pay-agreed') throw new Refusal('kiwisaver-inside-the-pay');
   if (deductions.some(({ authority }) => authority === null)) throw new Refusal('deduction-without-consent');
+  if (run.minimumWage === 'exemption-permit') throw new Refusal('minimum-wage-exemption-permit');
   if (period.from > period.to) throw new InvalidInput('invalid-date', 'A pay period cannot end before it starts.');
   const amounts = [
     ...earnings.map((earning) => (earning.kind === 'time' ? earning.rate : earning.amount)),
@@ -170,38 +189,98 @@ function check(run: PayRun): void {
   }
   for (const earning of earnings) {
     checkKind(run, earning);
-    if (earning.kind === 'leave' || earning.kind === 'other-pay') checkWageLine(run, earning);
+    if (earning.kind === 'leave') checkLeave(run, earning);
+    if (earning.kind === 'leave' || earning.kind === 'other-pay') checkMinutes(earning);
     if (earning.kind !== 'time') continue;
     if (earning.minutes < 0n) throw new InvalidInput('invalid-amount', 'Time worked cannot be negative.');
     if (earning.workedOn < period.from || earning.workedOn > period.to) {
       throw new InvalidInput('invalid-date', 'Time worked has to be dated within the pay period.');
     }
-    const least = minimumRate(run, earning.workedOn);
-    if (least !== null && earning.rate.minor < least) throw new Refusal('below-minimum-wage');
   }
 }
 
 const paidOutAtTheEnd: readonly LeaveKind[] = ['annual', 'alternative', 'public-holiday'];
 
-function checkKind({ endsEmployment, period }: PayRun, earning: Earning): void {
+function checkKind(run: PayRun, earning: Earning): void {
   if (isNotWorkedOut(earning)) throw new Refusal(earning.kind);
   if (earning.kind === 'acc-weekly-compensation' && typeof earning.employerContributes !== 'boolean') {
     throw new InvalidInput('invalid-choice', 'Say whether the employer contributes to KiwiSaver on the ACC weekly compensation.');
   }
-  if (earning.kind === 'leave' && endsEmployment && paidOutAtTheEnd.includes(earning.leave)) {
-    const { takenOn } = earning;
-    if (!takenOn || takenOn < period.from || takenOn > period.to) throw new Refusal('holiday-lump-sum-as-leave');
-  }
 }
 
-function checkWageLine(run: PayRun, earning: Extract<Earning, { readonly kind: 'leave' | 'other-pay' }>): void {
-  const { kind, amount, minutes } = earning;
-  if (kind === 'other-pay' && minutes === 'not-wages') return;
+type LeaveLine = Extract<Earning, { readonly kind: 'leave' }>;
+
+function checkLeave({ endsEmployment, period, earlierPays }: PayRun, { leave, takenOn, worked }: LeaveLine): void {
+  if (leave === 'public-holiday' && typeof worked !== 'boolean') {
+    throw new InvalidInput('invalid-choice', 'Say whether the public holiday was worked.');
+  }
+  if (leave !== 'public-holiday' && worked) {
+    throw new InvalidInput('invalid-choice', 'Only a public holiday line can be for time worked.');
+  }
+  const lumpSum = endsEmployment && paidOutAtTheEnd.includes(leave);
+  if (takenOn === undefined) {
+    if (lumpSum) throw new Refusal('holiday-lump-sum-as-leave');
+    return;
+  }
+  const inPeriod = takenOn >= period.from && takenOn <= period.to;
+  const paidLate = takenOn < period.from && earlierPays.length > 0 && earlierPays.every(({ paidOn }) => paidOn < takenOn);
+  const paidAhead = takenOn > period.to && leave === 'annual' && !endsEmployment;
+  if (inPeriod || paidLate || paidAhead) return;
+  if (lumpSum) throw new Refusal('holiday-lump-sum-as-leave');
+  throw new InvalidInput(
+    'invalid-date',
+    'Leave was taken in the pay period, or before it and after the last pay. Only annual holidays are paid ahead.',
+  );
+}
+
+function checkMinutes(earning: Extract<Earning, { readonly kind: 'leave' | 'other-pay' }>): void {
+  const { kind, minutes } = earning;
+  if (kind === 'other-pay' && (minutes === 'not-wages' || minutes === 'for-minutes-on-other-lines')) return;
   if (typeof minutes !== 'bigint' || minutes <= 0n) {
     throw new InvalidInput('invalid-choice', 'Give the minutes paid for each wage and leave line, or say that another line is not wages.');
   }
-  const least = minimumRate(run, (earning.kind === 'leave' && earning.takenOn) || run.period.to);
-  if (least !== null && amount.minor * 60n < minutes * least) throw new Refusal('below-minimum-wage');
+}
+
+function checkMinimumForWork(run: PayRun): void {
+  let paid = 0n;
+  let least = 0n;
+  const count = (minutes: bigint, paidCentMinutes: bigint, on: CalendarDate) => {
+    const rate = minimumRate(run, on);
+    if (rate === null) return;
+    paid += paidCentMinutes;
+    least += minutes * rate;
+  };
+  let minutesGiven = false;
+  let forMinutesElsewhere = 0n;
+  for (const earning of run.earnings) {
+    if (earning.kind === 'time') {
+      minutesGiven ||= earning.minutes > 0n;
+      count(earning.minutes, earning.minutes * earning.rate.minor, earning.workedOn);
+    } else if (earning.kind === 'leave') {
+      minutesGiven = true;
+      if (earning.worked) count(earning.minutes, earning.amount.minor * 60n, earning.takenOn ?? run.period.to);
+    } else if (earning.kind === 'other-pay') {
+      if (earning.minutes === 'for-minutes-on-other-lines') forMinutesElsewhere += earning.amount.minor * 60n;
+      else if (earning.minutes !== 'not-wages') {
+        minutesGiven = true;
+        count(earning.minutes, earning.amount.minor * 60n, run.period.to);
+      }
+    }
+  }
+  if (forMinutesElsewhere > 0n && !minutesGiven) {
+    throw new InvalidInput('invalid-choice', 'Give on another line the minutes that pay without minutes of its own is for.');
+  }
+  if (paid + forMinutesElsewhere < least) throw new Refusal('below-minimum-wage');
+}
+
+function leaveBelowMinimum(run: PayRun): readonly Notice[] {
+  return run.earnings.flatMap((earning) => {
+    if (earning.kind !== 'leave' || earning.worked) return [];
+    const { leave, minutes, amount, takenOn } = earning;
+    const rate = minimumRate(run, takenOn ?? run.period.to);
+    if (rate === null || amount.minor * 60n >= minutes * rate) return [];
+    return [{ code: 'leave-below-minimum-wage' as const, leave, minutes, amount, minimum: nzd(roundedUp(minutes * rate, 60n)) }];
+  });
 }
 
 function minimumRate({ bornOn, minimumWage, lowerWageConditionsMet }: PayRun, on: CalendarDate): bigint | null {
@@ -211,7 +290,7 @@ function minimumRate({ bornOn, minimumWage, lowerWageConditionsMet }: PayRun, on
     throw new InvalidInput('invalid-rate', 'The starting-out wage is for ages 16 to 19, and the training wage from 20.');
   }
   if (minimumWage !== 'adult' && lowerWageConditionsMet !== true) throw new Refusal('lower-wage-conditions-not-confirmed');
-  return ruleOn(minimumWagePerHour, on).value[minimumWage].minor;
+  return ruleOn(minimumWagePerHour, on).value[minimumWage as keyof MinimumWage].minor;
 }
 
 function paidLines(earnings: readonly Earning[]): readonly PaidLine[] {
