@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { assetCaching, compressedType, encodingFor, isCallback, isPage, refusal, securityHeaders, startsSignIn, type Request } from './rules.ts';
+import { assetCaching, compressedType, encodingFor, onward, postsForms, isCallback, isPage, refusal, securityHeaders, startsSignIn, type Request } from './rules.ts';
 
 const origin = new URL('https://books.example');
 const mediaTypes = ['application/json', 'text/csv'];
@@ -62,6 +62,19 @@ test('a packed file is sent as the type of the file it was made from', () => {
     undefined,
     undefined,
   ]);
+});
+
+test('an app that posts forms sends its own origin with them and nothing to another', () => {
+  assert.equal(postsForms(['application/json', 'text/csv']), false);
+  assert.equal(securityHeaders('n')['Referrer-Policy'], 'no-referrer');
+  for (const type of ['application/x-www-form-urlencoded', 'multipart/form-data']) assert.equal(postsForms([type]), true);
+  assert.equal(securityHeaders('n', true)['Referrer-Policy'], 'same-origin');
+});
+
+test('the page that goes onward holds the address as text, never as markup', () => {
+  const page = onward('https://provider.test/a?x=1&y="><script>');
+  assert.match(page, /content="0;url=https:\/\/provider\.test\/a\?x=1&amp;y=&quot;&gt;&lt;script&gt;"/);
+  assert.doesNotMatch(page, /<script/);
 });
 
 test('only a file named by its content is cached for good', () => {
