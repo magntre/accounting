@@ -8,6 +8,7 @@ import {
   type ReportLineAccounts,
   type ReportLineChoice,
   type ReportLineChosen,
+  type TaxAccountCheck,
   type TrialBalance,
 } from '../../../../libs/api/src/routes.ts';
 import { Database } from '../database/database.ts';
@@ -20,6 +21,7 @@ import { reportLineAccounts, setReportLine } from '../reports/lines.ts';
 import { profitAndLoss } from '../reports/profit-and-loss.ts';
 import { accountLines, trialBalance, type LinesAsked } from '../reports/reports.ts';
 import type { Reads } from '../reports/trial-balance.ts';
+import { taxAccountCheck } from '../tax/account-check.ts';
 import { flag } from './books.controller.ts';
 import { ApiError, rejected } from './errors.ts';
 import { Needs } from './needs.ts';
@@ -36,6 +38,7 @@ import {
   readProfitAndLoss,
   readOwed,
   readReportLines,
+  readTaxReturns,
   readTrialBalance,
 } from './permissions.ts';
 import { asDate, asRange, everyPage, ledgerFailure, maxExportLines, text, type Params } from './report-queries.ts';
@@ -87,6 +90,13 @@ export class ReportsController {
     const date = asDate(query.date);
     const found = await this.#read((ledger) => trialBalance(this.#database, ledger, request.session!.tenant, date));
     return download(response, 'trial-balance.csv', trialBalanceCsv(found));
+  }
+
+  @Get(routes.taxAccount)
+  @Needs(readTaxReturns)
+  taxAccount(@Req() request: SignedInRequest, @Query() query: Params): Promise<TaxAccountCheck> {
+    const date = asDate(query.date);
+    return this.#read((ledger) => taxAccountCheck(this.#database, ledger, request.session!.tenant, date));
   }
 
   @Get(routes.accountLines)

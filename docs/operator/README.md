@@ -305,6 +305,27 @@ are not coded. A purchase with no supply information held is listed in
 return is in no box either: `unfiled.count` counts its booked entries, those
 with no tax too, and `unfiled.items` lists the first 100.
 
+`GET /api/tax/account?date=<date>` (`tax.returns.read`) sets the account with the
+role `tax`, as the ledger holds it at that date, against what these books put
+there. A positive amount is owed to Inland Revenue, so a payment to it is
+negative. `balance` is the NZD lines of
+the account, and is `opening` (the opening balances), plus `dues` (the tax of the
+transactions), plus `rounding` (of recorded returns), plus `coded` (what else our
+entries moved), plus the NZD lines in `others`. `movements` lists the entries
+behind `coded`: payments to Inland Revenue and refunds from it, and also any
+difference between the tax of an entry and what it moved on the account.
+`others` lists the lines that are no booked entry of these books, each with its
+ledger `key` and its own currency. `returns` lists each recorded return with
+figures that ended by the date: `toPay` is box 15, `settled` gives the date and
+entry of the first movement after the period with a bank line and exactly box 15,
+or is `null` (always for nil), and `difference` is box 15 less the tax of its items and its booked
+rounding, zero unless the rounding is not booked. `pending` sets the account with
+the role `tax_pending` against the tax of unpaid invoices and bills, or is `null`
+without that role. A foreign invoice or bill paid at another rate can leave a
+difference there. It refuses with `no_books` (status 409), `no_role` (400) or
+`too_large` (413: more than 100,000 lines on the account up to the date, or the
+ledger took over 20 seconds to give them; an earlier date has fewer). `unsettled` lists postings not booked.
+
 ## Reports in the browser interface
 
 `serve` needs the ledger settings and `ledger.read` for them. Without them it

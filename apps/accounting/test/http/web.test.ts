@@ -219,6 +219,7 @@ test('every route is listed with its permission', () => {
     ['POST /api/rates/import', 'rates.import'],
     ['GET /api/reports/trial-balance', 'reports.trial_balance.read'],
     ['GET /api/reports/trial-balance/export', 'reports.trial_balance.export'],
+    ['GET /api/tax/account', 'tax.returns.read'],
     ['GET /api/reports/account-lines', 'reports.account_lines.read'],
     ['GET /api/reports/account-lines/export', 'reports.account_lines.export'],
     ['GET /api/reports/general-ledger/export', 'reports.general_ledger.export'],
