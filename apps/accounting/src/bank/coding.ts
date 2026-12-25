@@ -90,7 +90,7 @@ async function openDocuments(client: PoolClient, tenant: string, parts: Part[]):
        SELECT sum(x.gross) AS gross, sum(x.tax) AS tax FROM tax_dues x
        JOIN bank_matches m ON m.tenant_id = x.tenant_id AND m.posting_id = x.posting_id AND m.released_at IS NULL
        WHERE x.tenant_id = t.tenant_id AND x.tax_row_id = t.id) u ON true
-     WHERE d.tenant_id = $1 AND d.id = ANY($2::uuid[]) AND d.removed_at IS NULL
+     WHERE d.tenant_id = $1 AND d.id = ANY($2::uuid[]) AND d.removed_at IS NULL AND d.source_id IS NULL
      ORDER BY d.id, l.position`,
     [tenant, ids],
   );

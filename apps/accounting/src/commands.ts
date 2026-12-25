@@ -84,6 +84,7 @@ const commands: Record<string, Command> = {
 const usage = `usage: accounting migrate | check | serve | listen
        accounting setup --tenant T --country NZ --currency NZD --time-zone Pacific/Auckland [--balance-month M] [--by NAME]
        accounting books balance-date --tenant T [--from D --month M] [--by NAME]
+       accounting books ledger-check --tenant T
        accounting accounts import --tenant T [--by NAME] < chart.csv
        accounting opening-balances --tenant T --date D [--book [--difference=X]] [--by NAME] < balances.csv
        accounting reverse --tenant T --posting KEY [--book] [--by NAME]
@@ -101,7 +102,7 @@ const usage = `usage: accounting migrate | check | serve | listen
        accounting open-items import --tenant T [--book] [--by NAME] < items.csv
        accounting open-items list --tenant T
        accounting open-items remove --tenant T --document ID [--by NAME]
-       accounting accounts role --tenant T --code CODE --role tax|tax_pending|receivable|payable|gateway_clearing [--by NAME]
+       accounting accounts role --tenant T --code CODE --role tax|tax_pending|receivable|payable|gateway_clearing|sales [--by NAME]
        accounting gateways set --tenant T --gateway G --currency C --code CODE [--by NAME]
        accounting gateways list --tenant T [--history]
        accounting tax set --tenant T --from D --basis payments --filing-months N --cycle-end M [--by NAME]

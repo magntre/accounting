@@ -11,6 +11,7 @@ const types: Record<string, AccountType[]> = {
   receivable: ['asset'],
   payable: ['liability'],
   gateway_clearing: ['asset'],
+  sales: ['income'],
 };
 
 const shared = new Set(['gateway_clearing']);

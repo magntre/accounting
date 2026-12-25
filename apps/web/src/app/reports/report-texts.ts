@@ -63,6 +63,7 @@ export function reportProblem(error: ApiError): string {
   if (refused('no_balance_date')) return 'The books have no balance date yet, so this period cannot be shown. A period within one financial year may work.';
   if (refused('page_token')) return 'The list has to be read again from the start. Press Show.';
   if (error.status === 403) return 'You are not allowed to see this report.';
+  if (error.code === 'reports_not_set_up') return 'Reports are not set up on this server.';
   if (error.status === 503) return 'The ledger did not answer in time. Try again.';
   if (error.status === 0) return 'The app is not answering. Check your connection.';
   return 'The report could not be loaded.';
