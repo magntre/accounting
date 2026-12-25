@@ -5,7 +5,7 @@ the ledger on one server. Accounting is not part of it yet.
 
 The app is at an early stage: it prepares its database, sets up a tenant's books,
 imports a chart of accounts, books opening balances, adds users and serves HTTPS
-for a browser interface that has no sign-in yet. The image is built with
+and sign-in for a browser interface. The image is built with
 `docker build -f apps/accounting/Dockerfile .` and takes a command as its
 argument.
 
