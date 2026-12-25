@@ -31,6 +31,7 @@ const user = '7a2d0f3b-4c5e-4d6f-9a01-23456789abcd';
 const signedIn = { cookie: `__Host-session=${'a'.repeat(43)}` };
 let lookups = 0;
 const writes: string[] = [];
+const recorded: unknown[][] = [];
 const asked: unknown[] = [];
 const counted: unknown[] = [];
 const accounts = [
@@ -45,6 +46,7 @@ const bankAccount = {
   firstDate: '2026-04-01',
   kind: 'term',
 };
+const bankMapping = { date: { column: 'Date', format: 'DD/MM/YYYY' }, amount: 'Amount', description: ['Payee'] };
 const bankLine = {
   id: '9c4f2b5d-6e70-4f81-ac23-456789abcdef',
   date: '2026-04-02',
@@ -63,7 +65,7 @@ const client = {
     if (text.startsWith('SELECT time_zone')) return { rows: [{ zone: 'UTC' }] };
     if (text.startsWith('SELECT country')) return { rows: [{ country: 'NZ', currency: 'NZD', timeZone: 'UTC' }] };
     if (text.startsWith('SELECT id, code')) return { rows: accounts };
-    if (text.startsWith('SELECT x.id')) return { rows: [{ ...bankAccount, mapping: {}, timeZone: 'UTC' }] };
+    if (text.startsWith('SELECT x.id')) return { rows: [{ ...bankAccount, mapping: bankMapping, timeZone: 'UTC' }] };
     if (text.startsWith('SELECT FROM bank_accounts')) return { rows: values?.[1] === bankAccount.id ? [{}] : [] };
     if (text.startsWith('SELECT l.id')) return { rows: [bankLine] };
     if (text.startsWith('SELECT count(*)::int AS open')) return { rows: [{ open: 4 }] };
@@ -71,6 +73,7 @@ const client = {
     if (text.startsWith('SELECT count(*)::int AS count FROM postings')) return (counted.push(values), { rows: [{ count: 3 }] });
     if (text.startsWith('SELECT DISTINCT ON (rate_date)')) return (asked.push(values!.slice(1, 3)), { rows: [rate] });
     if (text.startsWith('SELECT DISTINCT ON (currency')) return { rows: [rate] };
+    if (text.startsWith('INSERT INTO events')) recorded.push(values!);
     if (text.startsWith('INSERT INTO') || text.startsWith('SELECT pg_advisory')) writes.push(text.split(' ', 3).join(' '));
     return { rows: [], rowCount: 1 };
   },
@@ -185,6 +188,9 @@ test('every route is listed with its permission', () => {
     ['POST /api/opening', 'opening.book'],
     ['GET /api/bank/accounts', 'bank.read'],
     ['GET /api/bank/accounts/:id/lines', 'bank.read'],
+    ['GET /api/bank/lines/:line/held', 'bank.held.read'],
+    ['POST /api/bank/lines/:line/held', 'bank.held.decide'],
+    ['POST /api/bank/accounts/:id/uploads', 'bank.file.import'],
     ['GET /api/bank/lines/:line/choices', 'bank.coding.read'],
     ['POST /api/bank/lines/:line/coding/plan', 'bank.coding.plan'],
     ['POST /api/bank/lines/:line/coding', 'bank.coding.save'],
@@ -272,6 +278,25 @@ test('bank accounts and their lines are read, and an unknown account is not foun
   assert.deepEqual(codeOf(await get('h', `${lines}?before=x`)), [400, 'bad_request']);
   assert.deepEqual(codeOf(await get('h', `/api/bank/accounts/${tenant}/lines`)), [404, 'not_found']);
   assert.deepEqual(codeOf(await get('U', `${lines}?open=yes`)), [400, 'bad_request']);
+});
+
+test('a held line needs its decision, and a bank file is CSV, tried dry and then saved', async () => {
+  const post = (letter: string, path: string, body: string, type = 'application/json') =>
+    send('POST', path, { ...json, cookie: `__Host-session=${letter.repeat(43)}`, 'content-type': type }, body);
+  const held = `/api/bank/lines/${bankAccount.id}/held`;
+  const uploads = `/api/bank/accounts/${bankAccount.id}/uploads`;
+  assert.deepEqual(codeOf(await post('P', held, '{}')), [400, 'bad_request']);
+  assert.deepEqual(codeOf(await post('P', `${uploads}?dryRun=true&add=x`, 'a', 'text/csv')), [400, 'bad_request']);
+  assert.deepEqual(codeOf(await post('R', uploads, '{}')), [415, 'unsupported_media_type']);
+  const csv = 'Date,Amount,Payee\n02/04/2026,-5.00,Shop\n02/04/2026,0,Nil';
+  const send_ = async (letter: string, query: string) => JSON.parse((await post(letter, `${uploads}${query}`, csv, 'text/csv')).body);
+  writes.length = 0;
+  const row = { row: 2, date: '2026-04-02', amount: { amount: '-500', currency: 'NZD' }, description: 'Shop', verdict: 'new', chosen: true };
+  assert.deepEqual(await send_('R', '?dryRun=true'), { lines: [row], zero: 1, early: 0, upload: null });
+  assert.equal(writes.some((write) => write.startsWith('INSERT INTO')), false);
+  const saved = await send_('S', '');
+  assert.match(saved.upload, /^[0-9a-f-]{36}$/);
+  assert.deepEqual([recorded.at(-1)!.includes(user), recorded.at(-1)!.includes('file_imported')], [true, true]);
 });
 
 test('a coding needs its parts and its plan, and a line of the tenant', async () => {
