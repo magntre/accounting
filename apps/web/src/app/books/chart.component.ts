@@ -28,7 +28,7 @@ import { ownAccounts } from './own-accounts.ts';
       @if (!now.accounts.length) {
         <p>No accounts yet. Import a chart to start.</p>
       }
-      <details [open]="!own(now.accounts).length || step.kind !== 'idle'">
+      <details #panel [open]="opened() ?? !own(now.accounts).length" (toggle)="opened.set(panel.open)">
         <summary>Import a chart</summary>
         <form (submit)="check($event, chosen)">
           <label>
@@ -132,6 +132,7 @@ import { ownAccounts } from './own-accounts.ts';
 export class ChartComponent {
   protected readonly store = new ChartStore(inject(API));
   protected readonly held = signal(0);
+  protected readonly opened = signal<boolean | undefined>(undefined);
   protected readonly move = moveInRows;
   protected readonly own = ownAccounts;
   protected readonly changes = changes;

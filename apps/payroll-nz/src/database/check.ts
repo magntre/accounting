@@ -2,7 +2,10 @@ import * as shared from '../../../../libs/database/src/check.ts';
 import type { Migration } from '../../../../libs/database/src/migrations.ts';
 
 export const expectedTables: shared.Expected = {
+  employees: { policies: [shared.tenantPolicy], triggers: ['empty', 'keep', 'keys'] },
   employers: { policies: [shared.tenantPolicy], triggers: ['empty', 'keep'] },
+  events: { policies: [shared.tenantPolicy], triggers: ['empty', 'keep'] },
+  imports: { policies: [shared.tenantPolicy], triggers: ['empty', 'keep'] },
 };
 
 export function judge(facts: shared.Facts, files: Migration[]): string[] {

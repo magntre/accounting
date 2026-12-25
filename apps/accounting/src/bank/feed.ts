@@ -1,7 +1,7 @@
-import { isDate } from '../dates.ts';
+import { instantOf, isDate } from '../dates.ts';
 import type { Line } from './statement.ts';
 
-export const feedLimits = { lines: 1000, aheadMs: 5 * 60_000 };
+export const feedLimits = { lines: 1000, pending: 500, aheadMs: 5 * 60_000 };
 
 type Money = { amount: string; currency: string } | null;
 export type ImportRequest = {
@@ -10,12 +10,24 @@ export type ImportRequest = {
   to_date: string;
   pulled_at: string;
   lines: { id: string; previous_id?: string; date: string; amount: Money; description: string }[];
+  pending?: { lines: { date: string; amount: Money; description: string }[] } | null;
+  balance?: { amount: Money; as_of: string } | null;
 };
 
 export type FeedLine = Line & { id: string; previous?: string; currency: string };
-export type Pull = { account: string; from: string; to: string; pulledAt: Date; lines: FeedLine[] };
+export type PendingLine = Line & { currency: string };
+export type Balance = { amount: bigint; currency: string; at: Date };
+export type Pull = {
+  account: string;
+  from: string;
+  to: string;
+  pulledAt: Date;
+  lines: FeedLine[];
+  pending?: PendingLine[];
+  balance?: Balance;
+};
 export type Status = 'INVALID_ARGUMENT' | 'NOT_FOUND' | 'FAILED_PRECONDITION';
-type At = { line: number; field: string };
+type At = { line?: number; field: string };
 export type FeedRefusal = { refusal: { status: Status; reason: string; message: string; at?: At } };
 export type Counts = { added: number; known: number; changed: number; held: number; before_start: number; gone: number };
 export type Kept = {
@@ -47,18 +59,30 @@ export const refusedLine = (status: Status, reason: string, line: number, field:
   refusal: { status, reason, message: `line ${line}: ${field}`, at: { line, field } },
 });
 
+export const refusedBalance = (status: Status, reason: string, field: string): FeedRefusal => ({
+  refusal: { status, reason, message: `balance: ${field}`, at: { field } },
+});
+
 const invalid = (reason: string, message: string) => refusedFeed('INVALID_ARGUMENT', reason, message);
 const badLine = (reason: string, line: number, field: string) =>
   refusedLine('INVALID_ARGUMENT', reason, line, field);
 
 const identifier = /^[\x20-\x7e]{1,128}$/;
 const amountText = /^-?(0|[1-9]\d{0,18})$/;
-const instant = /^(\d{4}-\d\d-\d\d)T([01]\d|2[0-3]):[0-5]\d:[0-5]\d(\.\d{1,9})?(Z|[+-]([01]\d|2[0-3]):[0-5]\d)$/;
 
-function amountOf(money: Money): bigint | undefined {
+function minorUnits(money: Money): bigint | undefined {
   if (!money || !amountText.test(money.amount)) return undefined;
   const amount = BigInt(money.amount);
-  return amount !== 0n && amount === BigInt.asIntN(64, amount) ? amount : undefined;
+  return amount === BigInt.asIntN(64, amount) ? amount : undefined;
+}
+
+const amountOf = (money: Money) => minorUnits(money) || undefined;
+const describes = (text: string) => /^\P{Cc}{0,500}$/u.test(text);
+const tooAhead = (time: Date, now: Date) => time.getTime() > now.getTime() + feedLimits.aheadMs;
+
+function timeOf(text: string): Date | undefined {
+  const at = instantOf(text);
+  return at === undefined ? undefined : new Date(Number(at / 1_000_000n));
 }
 
 function badField(line: ImportRequest['lines'][number], from: string, to: string): string | undefined {
@@ -66,17 +90,40 @@ function badField(line: ImportRequest['lines'][number], from: string, to: string
   if (line.previous_id && !identifier.test(line.previous_id)) return 'previous_id';
   if (!isDate(line.date) || line.date < from || line.date > to) return 'date';
   if (amountOf(line.amount) === undefined) return 'amount';
-  if (!/^\P{Cc}{0,500}$/u.test(line.description)) return 'description';
+  if (!describes(line.description)) return 'description';
   return undefined;
+}
+
+function readPending({ pending }: ImportRequest): PendingLine[] | FeedRefusal | undefined {
+  if (!pending) return undefined;
+  if (pending.lines.length > feedLimits.pending) {
+    return invalid('TOO_MANY_LINES', `a request holds at most ${feedLimits.pending} pending lines`);
+  }
+  const read: PendingLine[] = [];
+  for (const [row, { date, amount, description }] of pending.lines.entries()) {
+    const minor = amountOf(amount);
+    const field = !isDate(date) ? 'date' : minor === undefined ? 'amount' : !describes(description) ? 'description' : null;
+    if (field) return badLine('BAD_PENDING', row, field);
+    read.push({ row, date, amount: minor!, description, currency: amount!.currency });
+  }
+  return read;
+}
+
+function readBalance({ balance }: ImportRequest, now: Date): Balance | FeedRefusal | undefined {
+  if (!balance) return undefined;
+  const amount = minorUnits(balance.amount);
+  if (amount === undefined) return refusedBalance('INVALID_ARGUMENT', 'BAD_BALANCE', 'amount');
+  const at = timeOf(balance.as_of);
+  if (!at || tooAhead(at, now)) return refusedBalance('INVALID_ARGUMENT', 'BAD_BALANCE', 'as_of');
+  return { amount, currency: balance.amount!.currency, at };
 }
 
 export function readPull(request: ImportRequest, now: Date): Pull | FeedRefusal {
   const { from_date: from, to_date: to, pulled_at, lines } = request;
   if (!isDate(from) || !isDate(to) || from > to) return invalid('BAD_REQUEST', 'from_date and to_date are dates, in order');
-  const pulledDate = instant.exec(pulled_at)?.[1];
-  if (!pulledDate || !isDate(pulledDate)) return invalid('BAD_REQUEST', 'pulled_at is an RFC 3339 time');
-  const pulledAt = new Date(pulled_at);
-  if (pulledAt.getTime() > now.getTime() + feedLimits.aheadMs) {
+  const pulledAt = timeOf(pulled_at);
+  if (!pulledAt) return invalid('BAD_REQUEST', 'pulled_at is an RFC 3339 time');
+  if (tooAhead(pulledAt, now)) {
     return refusedFeed('FAILED_PRECONDITION', 'CLOCK_AHEAD', 'pulled_at is ahead of this clock');
   }
   if (lines.length > feedLimits.lines) return invalid('TOO_MANY_LINES', `a request holds at most ${feedLimits.lines} lines`);
@@ -97,7 +144,11 @@ export function readPull(request: ImportRequest, now: Date): Pull | FeedRefusal 
       currency: line.amount!.currency,
     });
   }
-  return { account: request.bank_account_id, from, to, pulledAt, lines: read };
+  const pending = readPending(request);
+  if (pending && 'refusal' in pending) return pending;
+  const balance = readBalance(request, now);
+  if (balance && 'refusal' in balance) return balance;
+  return { account: request.bank_account_id, from, to, pulledAt, lines: read, pending, balance };
 }
 
 const inOrder = (a: FeedLine, b: FeedLine) => (a.date + a.id < b.date + b.id ? -1 : 1);

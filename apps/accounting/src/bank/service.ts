@@ -16,7 +16,8 @@ export const bankListener = { requestBytes: 4 * 1024 * 1024, connections: 16 };
 function refusal({ refusal: { status: code, reason, message, at } }: FeedRefusal): CallError {
   return new CallError(status[code], message, {
     'magntre-refusal': reason,
-    ...(at && { 'magntre-line': String(at.line), 'magntre-field': at.field }),
+    ...(at?.line !== undefined && { 'magntre-line': String(at.line) }),
+    ...(at && { 'magntre-field': at.field }),
   });
 }
 

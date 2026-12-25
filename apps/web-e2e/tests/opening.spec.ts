@@ -28,4 +28,5 @@ test('opening balances are checked, then booked', async ({ page }) => {
   await page.getByRole('button', { name: 'Check file' }).press('Enter');
   await page.getByRole('button', { name: 'Book opening balances' }).press('Enter');
   await expect(page.getByText('Booked, as at the end of 31 Mar 2026.')).toBeVisible();
+  await expect(page.locator('.entry')).toBeFocused();
 });

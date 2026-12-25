@@ -1,8 +1,19 @@
 export const noncePlaceholder = '__CSP_NONCE__';
 
 const reserved = /^\/(api|auth|healthz)(\/|$)/i;
-const signIn = /^\/(api\/signin|auth)(\/|$)/i;
-const hashed = /-[A-Z0-9]{8}\.[a-z0-9]+$/;
+const starting = /^\/(api\/signin|auth)(\/|$)/i;
+const callback = /^\/auth\/callback\/?$/i;
+const hashed = /-(?=[a-z0-9_-]{0,7}[A-Z])[A-Za-z0-9_-]{8}\.[a-z0-9]+$/;
+const encodings = [
+  { name: 'br', suffix: '.br' },
+  { name: 'gzip', suffix: '.gz' },
+] as const;
+const types: Record<string, string> = {
+  js: 'text/javascript; charset=utf-8',
+  css: 'text/css; charset=utf-8',
+  svg: 'image/svg+xml',
+  txt: 'text/plain; charset=utf-8',
+};
 
 export function hostAllowed(host: string | undefined, origin: URL): boolean {
   const given = host?.toLowerCase();
@@ -15,7 +26,7 @@ export type Refusal = 'wrong_host' | 'wrong_origin' | 'unsupported_media_type';
 
 export function refusal(request: Request, origin: URL, mediaTypes: readonly string[]): Refusal | undefined {
   if (!hostAllowed(request.host, origin)) return 'wrong_host';
-  if (request.method === 'GET' || request.method === 'HEAD') return undefined;
+  if (reads(request.method)) return undefined;
   if (request.origin !== origin.origin) return 'wrong_origin';
   const type = request.contentType?.split(';')[0].trim().toLowerCase() ?? '';
   return mediaTypes.includes(type) ? undefined : 'unsupported_media_type';
@@ -42,11 +53,27 @@ export function securityHeaders(nonce: string): Record<string, string> {
   };
 }
 
+export const compressedType = (path: string) => types[path.slice(path.lastIndexOf('.') + 1)];
+
+export const withoutEncoding = (path: string) => path.replace(/\.(br|gz)$/, '');
+
+export function encodingFor(accepted: string, has: (suffix: string) => boolean) {
+  const asked = accepted
+    .toLowerCase()
+    .split(',')
+    .map((part) => part.split(';').map((word) => word.trim()))
+    .filter(([, ...weights]) => !weights.some((weight) => /^q=0(\.0*)?$/.test(weight)))
+    .map(([name]) => name);
+  return encodings.find(({ name, suffix }) => asked.includes(name) && has(suffix));
+}
+
 export function assetCaching(path: string): string {
   if (/(^|\/)index\.html$/i.test(path)) return 'no-store';
   return hashed.test(path) ? 'public, max-age=31536000, immutable' : 'no-cache';
 }
 
 export const isIndex = (path: string) => path.toLowerCase() === '/index.html';
-export const isPage = (method: string, path: string) => (method === 'GET' || method === 'HEAD') && !reserved.test(path);
-export const isSignIn = (path: string) => signIn.test(path);
+export const isPage = (method: string, path: string) => reads(method) && !reserved.test(path);
+const reads = (method: string) => method === 'GET' || method === 'HEAD';
+export const isCallback = (path: string) => callback.test(path);
+export const startsSignIn = (method: string, path: string) => !reads(method) && starting.test(path);

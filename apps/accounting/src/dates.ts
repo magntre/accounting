@@ -6,6 +6,15 @@ export function isDate(text: string): boolean {
   return shaped && text >= earliest && new Date(time).toISOString().startsWith(text);
 }
 
+const instant = /^(\d{4}-\d\d-\d\d)T([01]\d|2[0-3]):[0-5]\d:[0-5]\d(\.\d{1,9})?(Z|[+-]([01]\d|2[0-3]):[0-5]\d)$/;
+
+export function instantOf(text: string): bigint | undefined {
+  const [, date, , fraction = ''] = instant.exec(text) ?? [];
+  if (!date || !isDate(date)) return undefined;
+  const nanos = BigInt(fraction.slice(1).padEnd(9, '0'));
+  return BigInt(Date.parse(text.replace(fraction, ''))) * 1_000_000n + nanos;
+}
+
 export function today(timeZone: string, now: Date): string {
   const parts = { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' } as const;
   return new Intl.DateTimeFormat('en-CA', parts).format(now);

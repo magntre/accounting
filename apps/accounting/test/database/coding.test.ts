@@ -12,6 +12,8 @@ import { Database } from '../../src/database/database.ts';
 import { loadMigrations, migrate } from '../../src/database/migrations.ts';
 import type { Ledger } from '../../src/ledger.ts';
 import { postingStore } from '../../src/outbox/store.ts';
+import { trialBalance } from '../../src/reports/reports.ts';
+import type { Reads } from '../../src/reports/trial-balance.ts';
 import { setTax } from '../../src/tax/settings.ts';
 
 const name = `test_${randomUUID().replaceAll('-', '')}`;
@@ -46,6 +48,14 @@ async function saved() {
 
 const settle = (id: string, state: 'booked' | 'refused') =>
   postingStore(server, mine).settle(id, state === 'booked' ? { state, entryId: id } : { state, refusal: 'PERIOD_LOCKED' });
+
+const reads = { getTrialBalance: async () => ({ rows: [], final: false, locked_through: '' }) } as unknown as Reads;
+
+async function unbooked() {
+  const report = await trialBalance(server, reads, mine, '2025-12-31');
+  assert.ok('unsettled' in report);
+  return report.unsettled.postings.map(({ key, state }) => `${key} ${state}`);
+}
 
 before(async () => {
   await connected('postgres', (client) => client.query(`CREATE DATABASE ${name} OWNER accounting_migrator`), 'postgres');
@@ -107,13 +117,17 @@ test('a line has one live match, ended only by a refused posting or a booked rev
   assert.deepEqual(await inTenant('SELECT FROM tax_dues', theirs), []);
 
   await settle(refusedOne.id, 'refused');
+  assert.deepEqual(await unbooked(), [`${refusedOne.key} refused`]);
   const second = await saved();
   assert.equal(second.key, `acc:bank/${line}/2`);
+  assert.deepEqual(await unbooked(), [`${second.key} pending`]);
   await settle(second.id, 'booked');
 
   const original = await planReversal(server, mine, second.key);
   assert.ok('kind' in original);
+  await settle(await saveReversal(server, mine, original), 'refused');
   const reversal = await saveReversal(server, mine, original);
+  assert.deepEqual(await unbooked(), [`${second.key}/void pending`]);
   assert.equal(((await code()) as { refused: { code: string }[] }).refused[0].code, 'coded');
   await settle(reversal, 'booked');
   const due = (posting: string) =>
@@ -233,6 +247,10 @@ test('a line that pays a bill stores what it paid and what fell due, until it is
   assert.deepEqual([await paid(), await fallen()], ['11500', [{ tax: 1500, count: 2 }]]);
   await settle(second.id, 'refused');
   assert.equal(await paid(), '4600');
+  const again = await saveCoding(server, mine, rest, [{ document, amount: '-69.00' }], who);
+  assert.ok('id' in again, JSON.stringify(again));
+  assert.deepEqual(await fallen(), [{ tax: 2400, count: 3 }]);
+  await settle(again.id, 'refused');
   const said: string[] = [];
   const output = { say: (text: string) => said.push(text), warn: (text: string) => said.push(text) };
   const unused = () => Promise.reject(new Error('not used'));
@@ -249,7 +267,7 @@ test('a line that pays a bill stores what it paid and what fell due, until it is
   assert.ok(!('refused' in original));
   await settle(await saveReversal(server, mine, original), 'booked');
   assert.equal(await paid(), '0');
-  assert.deepEqual(await fallen(), [{ tax: 900, count: 3 }]);
+  assert.deepEqual(await fallen(), [{ tax: 1800, count: 4 }]);
   assert.equal(await removeItem(server, mine, document, who), undefined);
   const gone = await saveCoding(server, mine, paying, [{ document, amount: '-46.00' }], who);
   assert.equal('refused' in gone && gone.refused[0].code, 'unknown_document');

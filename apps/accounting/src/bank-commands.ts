@@ -3,6 +3,7 @@ import { bindFeed } from './bank/feed-import.ts';
 import { decideHeld } from './bank/held.ts';
 import { importStatement, markLine, removeUpload, storedLines, type Sorted } from './bank/lines.ts';
 import { judgeMapping, mappingBytes } from './bank/mapping.ts';
+import { feedNotes, feedState } from './bank/shown.ts';
 import { readStatement, type Statement } from './bank/statement.ts';
 import { exit, refuse, type Command, type Output } from './command.ts';
 import type { Database } from './database/database.ts';
@@ -139,6 +140,8 @@ const lines: Command = {
       output.say(`${id} upload ${upload}: ${date} ${formatAmount(amount, found.currency)} ${description}${mark}`);
     }
     if (!stored.length) output.say('there are no lines');
+    const state = await feedState(database, tenant!, found.id);
+    for (const note of feedNotes(state, stored, found.currency, new Date())) output.say(note);
     return exit.done;
   },
 };

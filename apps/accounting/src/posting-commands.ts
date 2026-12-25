@@ -9,7 +9,7 @@ import { formatAmount } from './money.ts';
 import { patient } from './outbox/attempt.ts';
 import { deliverPending, type Delivered, type Delivery } from './outbox/deliver.ts';
 import { keepDelivering } from './outbox/run.ts';
-import { overduePostings, postingStore } from './outbox/store.ts';
+import { overdueMinutes, overduePostings, postingStore } from './outbox/store.ts';
 import { verifyBooked } from './outbox/verify.ts';
 import { refused, type Refused } from './refusal.ts';
 import { SettingsError } from './settings.ts';
@@ -63,7 +63,6 @@ export async function send(context: Delivery, id: string, output: Output): Promi
   return report(sent, output);
 }
 
-const overdueMinutes = 10;
 
 function tenantIn(file: string): string {
   const tenant = readFileSync(file, 'utf8').trim();
@@ -187,7 +186,7 @@ const runDelivery: Command = {
 const overdue: Command = {
   required: ['tenant'],
   act: async ({ database }, { tenant }, { say, warn }) => {
-    const count = await overduePostings(database, tenant!, overdueMinutes);
+    const count = await overduePostings(database, tenant!);
     if (!count) {
       say(`no posting has waited over ${overdueMinutes} minutes for the ledger`);
       return exit.done;

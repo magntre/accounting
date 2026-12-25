@@ -23,7 +23,7 @@ argument.
 | `bank list --tenant T` | Lists the bank accounts. |
 | `bank feed --tenant T --account CODE --sub S` | Binds a bank feed to the account; `--unbind` instead of `--sub` removes it. |
 | `bank import --tenant T --account CODE` | Reads a bank's CSV file from standard input and shows its lines; with `--save` stores the new ones. |
-| `bank lines --tenant T --account CODE` | Lists the stored lines. |
+| `bank lines --tenant T --account CODE` | Lists the stored lines, then what the feed last sent. |
 | `bank remove-upload --tenant T --upload ID` | Marks the lines one `--save` of a file stored as removed. |
 | `bank exclude --tenant T --line ID --reason R` | Marks a line as not counting; `bank include` undoes it. |
 | `bank same --tenant T --line ID --as ID` | Says that a held line is one already stored, the `--as` line. |
@@ -72,7 +72,7 @@ that hides client addresses is not supported.
 | `ACCOUNTING_WEB_ROOT` | The directory of the built interface, holding `index.html`. The image sets it to the interface it was built with. Everything in it is served; keep the certificate and key elsewhere. |
 | `ACCOUNTING_WEB_JSON_BYTES`, `ACCOUNTING_WEB_CSV_BYTES` | Largest request body: 16384 and 262144 unless set. |
 | `ACCOUNTING_WEB_REQUEST_SECONDS`, `ACCOUNTING_WEB_HEADERS_SECONDS` | Time to receive a request and its headers, at most 3600: 30 and 10. The second is not more than the first. |
-| `ACCOUNTING_WEB_SIGNIN_PER_ADDRESS` | Sign-in requests a minute from one address (IPv6: one /64): 10. |
+| `ACCOUNTING_WEB_SIGNIN_PER_ADDRESS` | Sign-ins started a minute from one address (IPv6: one /64), which is also the most one-time codes that address can try: 10. Over it the answer is 429 with the seconds to wait in `Retry-After`. Returns from the provider have their own limit, six times this, and over that one the person is sent back to the sign-in page to wait a minute. |
 | `ACCOUNTING_WEB_API_PER_SESSION` | Requests a minute one signed-in session may make: 300. Over it the answer is 429 with the seconds to wait in `Retry-After`. |
 | `ACCOUNTING_SESSION_IDLE_MINUTES` | How long without a request before a session ends, to within a minute: 30, from 2 to 1440. |
 | `ACCOUNTING_SESSION_HOURS` | How long after sign-in a session ends: 12, at most 168. |
@@ -130,7 +130,7 @@ until `outbox run` or `outbox deliver`. With either set, it starts only with eve
 
 | Route | Takes |
 |---|---|
-| `GET /api/accounts`, `GET /api/opening`, `GET /api/bank/accounts` | Nothing. |
+| `GET /api/accounts`, `GET /api/opening`, `GET /api/bank/accounts`, `GET /api/postings/waiting` | Nothing. |
 | `GET /api/bank/accounts/{id}/lines` | `before`: the `next` of the page before, to read older lines. |
 | `POST /api/accounts/import` | The chart as `text/csv`; `dryRun=true` to write nothing. |
 | `POST /api/opening` | The balances as `text/csv`; `date`; `dryRun=true`, or else `difference`: the `difference.amount` the dry run returned, signed and in minor units, which may be left out when it is `0`. |
@@ -160,6 +160,29 @@ The entry answered has one of the states of
 [delivery to the ledger](#delivery-to-the-ledger). Sending the same file, date
 and difference again books nothing new: it answers the same entry and sends it
 again if it is still pending, so a request with no answer can be repeated.
+
+## Reports in the browser interface
+
+`serve` needs the ledger settings and `ledger.read` for them, and answers 503
+without a ledger or when the ledger takes too long.
+
+| Route | Takes |
+|---|---|
+| `GET /api/reports/trial-balance` | `date`. |
+| `GET /api/reports/account-lines` | `code`, `from`, `to` (under ten years apart); `page`, the `next` of the answer before. |
+| `GET .../export` of either | The same, without `page`; answers CSV. Over 10,000 lines of an account are refused: ask for a shorter period. |
+
+In JSON, amounts are in minor units; `decimals` beside them says how many places
+the currency has, or `null` for one this release does not know. A CSV writes them
+with those places, and says `minor units` in the cell when it does not know them.
+
+Postings up to the date that are not booked in the ledger are counted, and the
+first 100 listed; in the lines of an account these are all of them, not only that
+account's. A refused posting is left out once it has been sent again. A ledger account that is not in the chart is shown, not
+dropped. A trial balance with more rows than the ledger answers in one call is
+read account by account: it says `oneMoment: false`, leaves out the ledger
+accounts that are not in the chart and answers `balanced: null`, as it cannot
+tell. A currency other than the home currency is not converted.
 
 ## Users
 
@@ -460,7 +483,8 @@ A bank feed is a separate program that sends a bank account's lines
 `bank feed --account 100 --sub <its caller name at the core>` prints the bank
 account id that the feed is configured with. One account takes one feed: to change
 it, unbind first.
-`--unbind` stops it and forgets the time of its last pull.
+`--unbind` stops it and forgets the time of its last pull, its balance and its
+pending lines.
 
 `listen` serves the feeds. An answer counts the lines sent: `added`, `known`,
 `changed`, `before_start` and `held`, a line kept aside because a file, an earlier
@@ -469,7 +493,7 @@ date or description beside the old ones. `gone` counts the lines this call marke
 gone: sent by this feed before, dated inside the request's range, and not in it.
 They are not removed, and the mark is cleared when the bank sends them again, which
 counts them as `known` or `changed`. It registers the target `accounting` at the core, with
-the scope `accounting.bank_lines`, so the core's configuration names that target
+the scopes `accounting.bank_lines` and `accounting.invoices`, so the core's configuration names that target
 and lets this plugin register it, and grants each feed the scope for its tenant.
 Whoever can reach the port can use up its 16 connections and make the listener
 hold up to 256 MiB, before any token is checked, so it must not be reachable from
@@ -479,18 +503,21 @@ A refused request says why in the `magntre-refusal` trailer:
 
 | Status | Reason |
 |---|---|
-| `INVALID_ARGUMENT` | `BAD_REQUEST`, `TOO_MANY_LINES`, `BAD_LINE`, `SAME_ID_TWICE` |
+| `INVALID_ARGUMENT` | `BAD_REQUEST`, `TOO_MANY_LINES`, `BAD_LINE`, `SAME_ID_TWICE`, `BAD_PENDING`, `BAD_BALANCE` |
 | `NOT_FOUND` | `UNKNOWN_ACCOUNT` |
-| `FAILED_PRECONDITION` | `NOT_BOUND`, `CURRENCY_MISMATCH`, `STALE_PULL`, `CLOCK_AHEAD` |
+| `FAILED_PRECONDITION` | `NOT_BOUND`, `CURRENCY_MISMATCH`, `PENDING_CURRENCY_MISMATCH`, `STALE_PULL`, `CLOCK_AHEAD` |
 
 A refusal of one line also has `magntre-line`, counted from 0, and
 `magntre-field`. A feed with more than 1,000 lines sends them as shorter ranges
 of dates. A day of more than 1,000 lines cannot be sent: each part of it would
 mark the others gone. The same request is refused again until the feed or the books
 change: a `STALE_PULL` needs a newer pull, and a `CLOCK_AHEAD` a corrected
-clock. Pending lines and the balance are accepted and not yet kept.
-Each call is logged with the tenant, the feed's name and the
-counts or the reason.
+clock. `BAD_PENDING` and `PENDING_CURRENCY_MISMATCH` count `magntre-line` in
+`pending.lines`; a refused balance has `magntre-field` and no `magntre-line`. A
+request holds at most 500 pending lines. One without `pending` leaves the last
+set, and an empty one clears it. A balance older than the one kept is ignored,
+and the call still succeeds. Each call is logged with the tenant, the feed's name
+and the counts or the reason.
 
 | Variable for `listen` | Meaning |
 |---|---|
@@ -514,9 +541,22 @@ A line marked `[held]` may be one already stored. Say which it is:
   is not undone.
 - `bank different --line <held>`: the line counts and can be coded.
 
+After the lines, `bank lines` shows the pending lines the feed last sent, the sum
+of the held ones, the balance at the bank and when the feed last pulled, marked
+when that is over two days ago. Pending lines and the balance count in nothing.
+
 An upload with a line that a feed sends too is not removed: exclude its lines
 instead. Lines a feed sent cannot be removed as an upload, only excluded one by
 one.
+
+## A billing system
+
+`listen` also serves the [invoice contract](../../proto/magntre/invoices/v1/invoices.proto)
+under the scope `accounting.invoices`
+([why](../adr/0009-invoices-from-a-billing-system.md)). So far it takes contacts only:
+`UpsertContact` stores one per tenant and source id, and `ReceiveInvoice` answers
+`UNAVAILABLE`, so a sender keeps its invoices and tries again. A refused contact names the field in `magntre-field`, and no
+contact is logged.
 
 ## Delivery to the ledger
 
@@ -534,7 +574,9 @@ stays pending. `outbox run` does the same every five seconds, so `serve` can run
 without the ledger settings and the plugin's secret: it only saves, and a second
 process sends. While something stays pending it tries once a minute, after ten
 minutes once every ten, and says why when the reason changes. It never gives up.
-Sending twice books once. `outbox verify` reports an entry that the
+Sending twice books once. The browser interface's server answers
+`GET /api/postings/waiting` with how many postings have waited over 10 minutes,
+as `outbox check` counts them. `outbox verify` reports an entry that the
 ledger no longer has or holds differently, as after restoring an older ledger
 backup. It repairs nothing.
 
@@ -548,7 +590,7 @@ the ledger for it: see the
 |---|---|
 | `ledger.ledgers` | `setup` |
 | `ledger.accounts`, `ledger.post` | `opening-balances --book`, `outbox deliver`, `outbox run`, `serve` |
-| `ledger.read` | `outbox verify` |
+| `ledger.read` | `outbox verify`, the reports of `serve` |
 
 Each call to the ledger is logged on standard error with the command, the tenant,
 the method and the status; `serve` logs it with its other lines, on standard output.

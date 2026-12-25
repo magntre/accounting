@@ -37,7 +37,7 @@ import { API, SESSION } from './services.ts';
         } @else {
           <label>
             One-time code (first time only)
-            <input #code type="text" autocomplete="one-time-code" spellcheck="false" />
+            <input #code type="text" autocomplete="one-time-code" spellcheck="false" (keydown.enter)="enter(code.value)" />
           </label>
           @for (provider of providers.value(); track provider.name) {
             <button class="go" type="button" [disabled]="busy()" (click)="start(provider.name, code.value)">Sign in with {{ provider.label }}</button>
@@ -63,6 +63,11 @@ export class SignInComponent {
   protected readonly text = signInProblem;
   readonly #api = inject(API);
   protected readonly providers = resource({ loader: () => this.#api.providers() });
+
+  protected enter(code: string): void {
+    const first = this.providers.value()?.[0];
+    if (first && !this.busy()) void this.start(first.name, code);
+  }
 
   protected async start(provider: string, code: string): Promise<void> {
     this.busy.set(true);

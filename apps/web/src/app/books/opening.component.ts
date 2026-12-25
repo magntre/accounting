@@ -4,7 +4,7 @@ import { NoticeComponent } from '../notice.component.ts';
 import { API, SESSION } from '../services.ts';
 import { OpeningLinesComponent } from './opening-lines.component.ts';
 import { OpeningStore } from './opening-state.ts';
-import { difference, mayEnter, problem, rowProblem, stateWords } from './opening-texts.ts';
+import { difference, entryWords, mayEnter, problem, rowProblem, stateWords } from './opening-texts.ts';
 
 @Component({
   selector: 'app-opening',
@@ -29,12 +29,14 @@ import { difference, mayEnter, problem, rowProblem, stateWords } from './opening
       <p><button type="button" (click)="store.load()">Try again</button></p>
     } @else {
       @if (now.entry; as entry) {
-        <app-notice [wrong]="!entry.reversed && (entry.state === 'refused' || entry.state === 'conflicted')">
-          {{ stateWords(entry) }}, as at the end of {{ day(entry.date) }}.
-          @if (entry.refusal) {
-            An administrator has to look at it. Code: {{ entry.refusal }}
-          }
-        </app-notice>
+        <div class="entry" tabindex="-1">
+          <app-notice [wrong]="!entry.reversed && (entry.state === 'refused' || entry.state === 'conflicted')">
+            {{ stateWords(entry) }}, as at the end of {{ day(entry.date) }}. {{ entryWords(entry) }}
+            @if (entry.refusal) {
+              An administrator has to look at it. Code: {{ entry.refusal }}
+            }
+          </app-notice>
+        </div>
         @if (entry.state === 'pending') {
           <button type="button" (click)="store.load()">Look again</button>
         }
@@ -117,6 +119,7 @@ import { difference, mayEnter, problem, rowProblem, stateWords } from './opening
 export class OpeningComponent {
   protected readonly store = new OpeningStore(inject(API));
   protected readonly stateWords = stateWords;
+  protected readonly entryWords = entryWords;
   protected readonly mayEnter = mayEnter;
   protected readonly difference = difference;
   protected readonly problem = problem;
@@ -143,15 +146,15 @@ export class OpeningComponent {
     if (!date.value) return date.focus();
     if (!file) return chosen.focus();
     await this.store.check(file, date.value);
-    this.#showOutcome();
+    this.#showOutcome('.outcome');
   }
 
   protected async confirm(): Promise<void> {
     await this.store.confirm();
-    this.#showOutcome();
+    this.#showOutcome(this.store.booking().kind === 'booked' ? '.entry' : '.outcome');
   }
 
-  #showOutcome(): void {
-    afterNextRender(() => this.#host.nativeElement.querySelector<HTMLElement>('.outcome')?.focus(), { injector: this.#injector });
+  #showOutcome(selector: '.entry' | '.outcome'): void {
+    afterNextRender(() => this.#host.nativeElement.querySelector<HTMLElement>(selector)?.focus(), { injector: this.#injector });
   }
 }

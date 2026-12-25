@@ -5,8 +5,13 @@ export const routes = {
   accounts: 'api/accounts',
   accountsImport: 'api/accounts/import',
   opening: 'api/opening',
+  waitingPostings: 'api/postings/waiting',
   bankAccounts: 'api/bank/accounts',
   bankLines: 'api/bank/accounts/:id/lines',
+  trialBalance: 'api/reports/trial-balance',
+  trialBalanceExport: 'api/reports/trial-balance/export',
+  accountLines: 'api/reports/account-lines',
+  accountLinesExport: 'api/reports/account-lines/export',
   rates: 'api/rates',
   ratesImport: 'api/rates/import',
 } as const;
@@ -46,6 +51,8 @@ export type OpeningEntry = {
 
 export type Opening = { opening: OpeningEntry | null };
 
+export type WaitingPostings = { count: number; minutes: number };
+
 export type BankAccountView = {
   id: string;
   code: string;
@@ -61,6 +68,63 @@ export type BankAccounts = { accounts: BankAccountView[] };
 export type BankLine = { id: string; date: string; amount: Money; description: string; excluded: string | null; held: boolean };
 
 export type BankLines = { lines: BankLine[]; next: string | null };
+
+export type Unsettled = {
+  count: number;
+  postings: { key: string; date: string; state: 'pending' | 'refused' | 'conflicted'; refusal: string | null }[];
+};
+
+export type TrialBalanceAccount = {
+  code: string | null;
+  name: string | null;
+  type: string | null;
+  ledgerKey: string;
+  currency: string;
+  debit: Money | null;
+  credit: Money | null;
+  decimals: number | null;
+};
+
+export type TrialBalanceTotal = {
+  currency: string;
+  debits: Money;
+  credits: Money;
+  balanced: boolean | null;
+  home: boolean;
+  decimals: number | null;
+};
+
+export type TrialBalance = {
+  date: string;
+  currency: string;
+  oneMoment: boolean;
+  final: boolean;
+  lockedThrough: string;
+  accounts: TrialBalanceAccount[];
+  totals: TrialBalanceTotal[];
+  unsettled: Unsettled;
+};
+
+export type AccountLine = {
+  date: string;
+  entryId: string;
+  key: string;
+  kind: string | null;
+  debit: Money | null;
+  credit: Money | null;
+  decimals: number | null;
+};
+
+export type AccountLinesPage = {
+  account: Account;
+  from: string;
+  to: string;
+  lines: AccountLine[];
+  next: string | null;
+  final: boolean;
+  lockedThrough: string;
+  unsettled: Unsettled;
+};
 
 export type RateView = {
   currency: string;

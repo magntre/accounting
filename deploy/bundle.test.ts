@@ -26,6 +26,7 @@ case "$*" in
   *" --no-deps migrate") [ "\${BROKEN:-}" != ledger ] || exit 1 ;;
   *" --no-deps accounting-migrate") [ "\${BROKEN:-}" != accounting ] || exit 1 ;;
   *" --no-deps books check") [ "\${BROKEN:-}" != check ] || exit 1 ;;
+  *" postgres psql -XAtq "*) [ "\${BROKEN:-}" != listing ] || exit 1; printf '%s\\n' \${TENANTS-} ;;
   *" --no-deps books outbox check --tenant "?*) [ "\${BROKEN:-}" != waiting ] || exit 1 ;;
   "image inspect"* | "build "* | "pull "*) echo "sha256:$(printf %064d 1)" ;;
   *" --no-deps expiry") [ "\${BROKEN:-}" != certificates ] || exit 1 ;;
@@ -106,7 +107,7 @@ test('the core is given the digest of each secret, and accounting one tenant of 
     name: 'accounting',
     address: 'accounting-feed:8443',
     registeredBy: 'accounting',
-    scopes: ['accounting.bank_lines'],
+    scopes: ['accounting.bank_lines', 'accounting.invoices'],
   });
   assert.deepEqual(JSON.parse(read('core/config.json')).callers, [
     { name: 'ledger-service', secrets: [digest('ledger/core.secret')] },
@@ -137,6 +138,8 @@ test('an installation without accounting keeps its core config and is told what 
   assert.equal(half.status, 1);
   assert.doesNotMatch(half.stderr, /add this caller/);
   assert.match(half.stderr, /add this target/);
+  writeFileSync(config, `{ "callers": [${caller}], "targets": [{ "scopes": ["accounting.bank_lines"] }] }`);
+  assert.match(files(box).stderr, /add this target[^]*"accounting\.invoices"/);
 });
 
 test('database rules for accounting are added to an existing file once', (t) => {
@@ -370,7 +373,10 @@ test('check is quiet about a healthy installation, and names whatever needs atte
   assert.match(check(box).stderr, /run setup first/);
   assert.equal(setup(box).status, 0);
   writeFileSync(join(box.bundle, 'tenant'), '00000000-0000-4000-8000-000000000000\n');
-  const healthy = check(box, { RUNNING: 'postgres core ledger accounting-outbox accounting-feed' });
+  const healthy = check(box, {
+    RUNNING: 'postgres core ledger accounting-outbox accounting-feed',
+    TENANTS: '00000000-0000-4000-8000-000000000000',
+  });
   assert.equal(healthy.status, 0, healthy.stderr);
   assert.equal(healthy.stdout, 'check: nothing needs attention\n');
   writeFileSync(join(box.bundle, 'web.env'), '');
@@ -381,6 +387,8 @@ test('check is quiet about a healthy installation, and names whatever needs atte
     [{ RUNNING: 'postgres core ledger accounting-outbox accounting' }, /accounting-feed is not running/],
     [{ RUNNING: 'postgres core ledger accounting-feed accounting' }, /accounting-outbox is not running/],
     [{ BROKEN: 'waiting' }, /postings wait too long for the ledger/],
+    [{ TENANTS: '00000000-0000-4000-8000-000000000000 11111111-1111-4111-8111-111111111111' }, /tenant 11111111-1111-4111-8111-111111111111 has books here/],
+    [{ BROKEN: 'listing' }, /the businesses in accounting's database could not be listed/],
     [{ RUNNING: '' }, /ledger is not running/],
     [{ BROKEN: 'docker' }, /docker compose does not answer, so nothing was checked/],
   ] as const) {

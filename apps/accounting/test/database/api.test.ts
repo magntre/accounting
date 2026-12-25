@@ -8,6 +8,8 @@ import { openingEntry } from '../../src/books/views.ts';
 import { Database } from '../../src/database/database.ts';
 import { loadMigrations, migrate } from '../../src/database/migrations.ts';
 import type { LedgerCalls } from '../../src/ledger.ts';
+import { accountLines, trialBalance } from '../../src/reports/reports.ts';
+import type { Reads } from '../../src/reports/trial-balance.ts';
 import { sender } from '../../src/outbox/sender.ts';
 
 const name = `test_${randomUUID().replaceAll('-', '')}`;
@@ -57,6 +59,12 @@ const submit = (given: Partial<Submission> = {}) =>
   });
 
 const codes = (result: object) => 'refused' in result && (result.refused as { code: string }[]).map(({ code }) => code);
+
+const accountId = (tenant: string, code: string) =>
+  server.withTenant(tenant, async (client) => {
+    const { rows } = await client.query('SELECT id FROM accounts WHERE tenant_id = $1 AND code = $2', [tenant, code]);
+    return rows[0].id as string;
+  });
 
 const seed = (tenant: string, user: string) =>
   server.withTenant(tenant, async (client) => {
@@ -129,4 +137,49 @@ test('a balanced file is booked with no difference, or with the zero the dry run
     ['100', '200'],
   );
   assert.deepEqual(await submit({ ...given, difference: '0' }), booked);
+});
+
+test('the reports list what is not booked up to the date and mark our entries, for one tenant', async () => {
+  const [reported, owner] = [randomUUID(), randomUUID()];
+  await seed(reported, owner);
+  await importAccounts(server, reported, chart, { by: { user: owner } });
+  const line = { entry_id: 'entry-1', posting_date: '2026-03-31', side: 'SIDE_DEBIT', amount: '5', currency: 'NZD' };
+  const read = { lines: [line], next_page_token: '', locked_through: '', final: false };
+  const wanted: unknown[] = [];
+  const reads = {
+    listAccountLines: async (...call: unknown[]) => {
+      wanted.push(call.slice(2));
+      return read;
+    },
+    getTrialBalance: async () => ({ rows: [], final: false, locked_through: '' }),
+  } as unknown as Reads;
+  const asked = { code: '100', from: '2026-01-01', to: '2026-03-31' };
+  const report = async (tenant: string, to = asked.to) => {
+    const found = await accountLines(server, reads, tenant, { ...asked, to });
+    assert.ok('lines' in found);
+    return found;
+  };
+  assert.deepEqual([(await report(reported)).lines, wanted], [[], []]);
+
+  granted = false;
+  await submit({ tenant: reported, user: owner });
+  assert.equal((await report(reported)).unsettled.count, 1);
+  const quiet = randomUUID();
+  await seed(quiet, randomUUID());
+  const empty = await trialBalance(server, reads, quiet, asked.to);
+  assert.ok('unsettled' in empty);
+  assert.equal(empty.unsettled.count, 0);
+  assert.deepEqual(codes(await accountLines(server, reads, quiet, { ...asked, code: '999' })), ['no_account']);
+  assert.equal((await report(reported, '2026-03-30')).unsettled.count, 0);
+  granted = true;
+  await submit({ tenant: reported, user: owner });
+  const booked = await report(reported);
+  assert.deepEqual([booked.unsettled.count, booked.lines[0].kind, booked.lines[0].debit?.amount, booked.lines[0].decimals], [0, 'opening', '5', 2]);
+
+  const range = { from_date: asked.from, to_date: asked.to, page_size: 200, page_token: undefined };
+  assert.deepEqual(wanted.at(-1), [`acc:acct/${await accountId(reported, '100')}`, range]);
+  const balance = await trialBalance(server, reads, reported, asked.to);
+  assert.ok('totals' in balance);
+  assert.deepEqual([balance.currency, balance.unsettled.count], ['NZD', 0]);
+  assert.deepEqual(codes(await accountLines(server, reads, randomUUID(), asked)), ['no_books']);
 });

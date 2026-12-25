@@ -1,7 +1,22 @@
 import { randomBytes } from 'node:crypto';
+import { readdirSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { addressKey, type RateLimit } from './limits.ts';
-import { assetCaching, isIndex, isPage, isSignIn, noncePlaceholder, refusal, securityHeaders, type Refusal } from './rules.ts';
+import type { Clock } from '../clock.ts';
+import { addressKey, RateLimit } from './limits.ts';
+import {
+  assetCaching,
+  compressedType,
+  encodingFor,
+  isCallback,
+  isIndex,
+  isPage,
+  noncePlaceholder,
+  refusal,
+  securityHeaders,
+  startsSignIn,
+  withoutEncoding,
+  type Refusal,
+} from './rules.ts';
 
 type Request = IncomingMessage & { path: string };
 type Response = ServerResponse & { locals: { nonce?: string } };
@@ -11,11 +26,18 @@ export type Middleware<R extends Response = Response> = (request: Request, respo
 export type Protection<R extends Response> = {
   origin: URL;
   mediaTypes: readonly string[];
-  signIns: RateLimit;
+  signInsPerAddress: number;
+  now: Clock;
   refuse: (response: R, code: Refusal | 'too_many_requests') => void;
+  turnedBack?: (response: R) => void;
 };
 
-export function protect<R extends Response>({ origin, mediaTypes, signIns, refuse }: Protection<R>): Middleware<R> {
+const callbacksPerSignIn = 6;
+
+export function protect<R extends Response>(protection: Protection<R>): Middleware<R> {
+  const { origin, mediaTypes, signInsPerAddress, now, refuse, turnedBack } = protection;
+  const starts = new RateLimit(signInsPerAddress, now);
+  const callbacks = new RateLimit(signInsPerAddress * callbacksPerSignIn, now);
   return (request, response, next) => {
     const nonce = randomBytes(16).toString('base64');
     for (const [name, value] of Object.entries(securityHeaders(nonce))) response.setHeader(name, value);
@@ -23,12 +45,15 @@ export function protect<R extends Response>({ origin, mediaTypes, signIns, refus
     const { host, origin: from, 'content-type': contentType } = request.headers;
     const refused = refusal({ method: request.method ?? '', host, origin: from, contentType }, origin, mediaTypes);
     if (refused) return refuse(response, refused);
-    if (isSignIn(request.path)) {
-      const wait = signIns.take(addressKey(request.socket.remoteAddress ?? ''));
-      if (wait) {
-        response.setHeader('Retry-After', wait);
-        return refuse(response, 'too_many_requests');
-      }
+    const returning = isCallback(request.path);
+    const limit = returning ? callbacks : startsSignIn(request.method ?? '', request.path) ? starts : undefined;
+    const wait = limit?.take(addressKey(request.socket.remoteAddress ?? ''));
+    if (wait) {
+      response.setHeader('Retry-After', wait);
+      if (!returning) return refuse(response, 'too_many_requests');
+      turnedBack?.(response);
+      response.writeHead(303, { Location: '/signin?error=too_many_requests' }).end();
+      return;
     }
     next();
   };
@@ -42,6 +67,24 @@ function page(index: string, only: (request: Request) => boolean): Middleware {
   };
 }
 
+function compressed(root: string): Middleware {
+  const files = new Set(readdirSync(root, { recursive: true, encoding: 'utf8' }).map((file) => `/${file}`));
+  return (request, response, next) => {
+    const { path } = request;
+    const type = compressedType(path);
+    if (!type || !isPage(request.method ?? '', path)) return next();
+    response.setHeader('Vary', 'Accept-Encoding');
+    const accepted = String(request.headers['accept-encoding'] ?? '');
+    const encoding = encodingFor(accepted, (suffix) => files.has(path + suffix));
+    if (encoding) {
+      response.setHeader('Content-Type', type);
+      response.setHeader('Content-Encoding', encoding.name);
+      request.url = path + encoding.suffix;
+    }
+    next();
+  };
+}
+
 export type StaticHost = {
   use(middleware: Middleware): unknown;
   useStaticAssets(
@@ -52,10 +95,11 @@ export type StaticHost = {
 
 export function serveInterface(host: StaticHost, { root, index }: { root: string; index: string }): void {
   host.use(page(index, (request) => isPage(request.method ?? '', request.path) && isIndex(request.path)));
+  host.use(compressed(root));
   host.useStaticAssets(root, {
     index: false,
     redirect: false,
-    setHeaders: (response, path) => response.setHeader('Cache-Control', assetCaching(path)),
+    setHeaders: (response, path) => response.setHeader('Cache-Control', assetCaching(withoutEncoding(path))),
   });
   host.use(page(index, (request) => isPage(request.method ?? '', request.path)));
 }

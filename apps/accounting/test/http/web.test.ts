@@ -21,6 +21,10 @@ writeFileSync(join(directory, 'key.pem'), leaf.key);
 mkdirSync(join(directory, 'public'));
 writeFileSync(join(directory, 'public', 'index.html'), '<app-root ngCspNonce="__CSP_NONCE__"></app-root>');
 writeFileSync(join(directory, 'public', 'main-ABCDEF12.js'), 'run()');
+writeFileSync(join(directory, 'public', 'main-ABCDEF12.js.br'), 'packed');
+writeFileSync(join(directory, 'public', 'main-ABCDEF12.js.gz'), 'zipped');
+mkdirSync(join(directory, 'public', 'api'));
+writeFileSync(join(directory, 'public', 'api', 'answer.js.br'), 'packed');
 
 const tenant = '6f1c9e2a-3b4d-4c5e-8f90-123456789abc';
 const user = '7a2d0f3b-4c5e-4d6f-9a01-23456789abcd';
@@ -28,6 +32,7 @@ const signedIn = { cookie: `__Host-session=${'a'.repeat(43)}` };
 let lookups = 0;
 const writes: string[] = [];
 const asked: unknown[] = [];
+const counted: unknown[] = [];
 const accounts = [
   { id: 'a1', code: '100', name: 'Bank', type: 'asset', role: null },
   { id: 'a2', code: 'OPENING', name: 'Opening', type: 'equity', role: 'opening_balances' },
@@ -60,6 +65,7 @@ const client = {
     if (text.startsWith('SELECT FROM bank_accounts')) return { rows: values?.[1] === bankAccount.id ? [{}] : [] };
     if (text.startsWith('SELECT l.id')) return { rows: [bankLine] };
     if (text.startsWith('SELECT 1 FROM books')) return { rows: [] };
+    if (text.startsWith('SELECT count(*)::int AS count FROM postings')) return (counted.push(values), { rows: [{ count: 3 }] });
     if (text.startsWith('SELECT DISTINCT ON (rate_date)')) return (asked.push(values!.slice(1, 3)), { rows: [rate] });
     if (text.startsWith('SELECT DISTINCT ON (currency')) return { rows: [rate] };
     if (text.startsWith('INSERT INTO') || text.startsWith('SELECT pg_advisory')) writes.push(text.split(' ', 3).join(' '));
@@ -81,6 +87,7 @@ const database = {
 const lines: string[] = [];
 let logged = () => {};
 let permissionKey: string;
+let start: (given: object, ledger?: object) => Promise<typeof web>;
 let web: {
   app: { get: (token: unknown) => ModulesContainer; getHttpServer: () => { requestTimeout: number; headersTimeout: number } };
   port: number;
@@ -101,10 +108,12 @@ before(async () => {
     ACCOUNTING_WEB_SIGNIN_PER_ADDRESS: '3',
     ACCOUNTING_WEB_API_PER_SESSION: '2',
   });
-  web = await serve.startWeb(settings, database, (line: string) => {
+  const log = (line: string) => {
     lines.push(line);
     logged();
-  }, { now: () => 0 });
+  };
+  start = (given, ledger) => serve.startWeb(settings, given, log, { now: () => 0, ledger });
+  web = await start(database);
 });
 
 after(async () => {
@@ -169,11 +178,16 @@ test('every route is listed with its permission', () => {
     ['GET /api/accounts', 'accounts.read'],
     ['POST /api/accounts/import', 'accounts.import'],
     ['GET /api/opening', 'opening.read'],
+    ['GET /api/postings/waiting', 'postings.read'],
     ['POST /api/opening', 'opening.book'],
     ['GET /api/bank/accounts', 'bank.read'],
     ['GET /api/bank/accounts/:id/lines', 'bank.read'],
     ['GET /api/rates', 'rates.read'],
     ['POST /api/rates/import', 'rates.import'],
+    ['GET /api/reports/trial-balance', 'reports.trial_balance.read'],
+    ['GET /api/reports/trial-balance/export', 'reports.trial_balance.export'],
+    ['GET /api/reports/account-lines', 'reports.account_lines.read'],
+    ['GET /api/reports/account-lines/export', 'reports.account_lines.export'],
   ]);
 });
 
@@ -219,6 +233,13 @@ test('the books API takes a CSV file and says why it refuses one', async () => {
   assert.deepEqual(detailed(disagreed), [409, 'conflict', [{ code: 'difference' }]]);
 });
 
+test('the postings waiting too long for the ledger are counted for the session’s tenant', async () => {
+  assert.deepEqual(codeOf(await send('GET', '/api/postings/waiting')), [401, 'unauthorized']);
+  const read = await send('GET', `/api/postings/waiting?tenant=${user}`, { cookie: `__Host-session=${'w'.repeat(43)}` });
+  assert.deepEqual(JSON.parse(read.body), { count: 3, minutes: 10 });
+  assert.deepEqual(counted, [[tenant, 10]]);
+});
+
 test('bank accounts and their lines are read, and an unknown account is not found', async () => {
   const get = (letter: string, path: string) => send('GET', path, { cookie: `__Host-session=${letter.repeat(43)}` });
   assert.deepEqual(codeOf(await send('GET', '/api/bank/accounts')), [401, 'unauthorized']);
@@ -231,6 +252,69 @@ test('bank accounts and their lines are read, and an unknown account is not foun
   });
   assert.deepEqual(codeOf(await get('h', `${lines}?before=x`)), [400, 'bad_request']);
   assert.deepEqual(codeOf(await get('h', `/api/bank/accounts/${tenant}/lines`)), [404, 'not_found']);
+});
+
+test('a report reads the books of the tenant of the session, and needs a ledger', async () => {
+  const path = `/api/reports/trial-balance?date=2026-03-31&tenant=${user}`;
+  const session = (letter: string) => ({ cookie: `__Host-session=${letter.repeat(43)}` });
+  assert.deepEqual(codeOf(await send('GET', path, session('r'))), [503, 'unavailable']);
+
+  const asked: string[] = [];
+  const held = {
+    query: async (text: string) => {
+      if (text.startsWith('SELECT ledger_id')) return { rows: [{ ledgerId: 'ledger', currency: 'NZD' }] };
+      if (text.startsWith('SELECT id, code')) return { rows: [{ ...accounts[0], ledgerAccount: 'ledger-100' }] };
+      if (text.startsWith('SELECT external_id') || text.startsWith('SELECT entry_id')) return { rows: [] };
+      return client.query(text);
+    },
+  };
+  const reading = {
+    ...database,
+    withTenant: async (given: string, work: (client: object) => unknown) => {
+      asked.push(given);
+      return work(held);
+    },
+  };
+  const row = { account_id: 'ledger-100', external_id: 'k', currency: 'NZD', debits: '5', credits: '0' };
+  const line = { entry_id: 'e', entry_external_id: 'k', posting_date: '2026-03-31', side: 'SIDE_DEBIT' };
+  let more = '';
+  const paged: (string | undefined)[] = [];
+  const first = web;
+  web = await start(reading, {
+    getTrialBalance: async (given: string) => {
+      asked.push(given);
+      return { rows: [row], final: false, locked_through: '' };
+    },
+    listAccountLines: async (given: string, _: string, __: string, wanted: { page_token?: string }) => {
+      asked.push(given);
+      paged.push(wanted.page_token);
+      return { lines: [{ ...line, amount: '5', currency: 'NZD' }], next_page_token: more, final: true };
+    },
+  });
+  try {
+    const balance = JSON.parse((await send('GET', path, session('s'))).body);
+    assert.deepEqual([balance.accounts[0].code, balance.totals[0].debits.amount], ['100', '5']);
+    const answer = await send('GET', path.replace('?', '/export?'), session('t'));
+    assert.match(answer.headers['content-type']!, /^text\/csv/);
+    assert.equal(answer.headers['content-disposition'], 'attachment; filename="trial-balance.csv"');
+    assert.match(answer.body, /\r\n100,Bank,asset,NZD,0\.05,,.*\r\n,Total,,NZD,0\.05,0\.00,/);
+
+    const lines = '/api/reports/account-lines?code=100&from=2026-01-01&to=2026-03-31';
+    assert.equal(JSON.parse((await send('GET', lines, session('u'))).body).lines[0].debit.amount, '5');
+    more = 'after';
+    assert.equal(JSON.parse((await send('GET', `${lines}&page=before`, session('x'))).body).next, 'after');
+    assert.equal(paged.at(-1), 'before');
+    more = '';
+    const exported = lines.replace('?', '/export?');
+    assert.match((await send('GET', exported, session('v'))).body, /2026-03-31,100,Bank,k,e,NZD,0\.05,,/);
+    more = 'again';
+    const tooLarge = await send('GET', exported, session('w'));
+    assert.deepEqual([...codeOf(tooLarge), tooLarge.headers['content-disposition']], [413, 'too_large', undefined]);
+    assert.ok(asked.length > 1 && asked.every((given) => given === tenant), asked.join());
+  } finally {
+    await web.close();
+    web = first;
+  }
 });
 
 test('rates are read by currency, and a file is checked before anything is written', async () => {
@@ -315,6 +399,24 @@ test('a hashed file is served for good, with the same headers', async () => {
   assert.equal(answer.headers['x-content-type-options'], 'nosniff');
 });
 
+test('a file packed at build time goes out packed to a browser that takes it, and an answer of the API never', async () => {
+  const packed = await send('GET', '/main-ABCDEF12.js?v=1', { 'accept-encoding': 'gzip, br' });
+  assert.equal(packed.body, 'packed');
+  assert.equal(packed.headers['content-encoding'], 'br');
+  assert.equal(packed.headers['content-type'], 'text/javascript; charset=utf-8');
+  assert.equal(packed.headers['cache-control'], 'public, max-age=31536000, immutable');
+  assert.equal(packed.headers.vary, 'Accept-Encoding');
+  const zipped = await send('GET', '/main-ABCDEF12.js', { 'accept-encoding': 'gzip' });
+  assert.deepEqual([zipped.body, zipped.headers['content-encoding']], ['zipped', 'gzip']);
+  assert.equal(zipped.headers['content-type'], 'text/javascript; charset=utf-8');
+  const plain = await send('GET', '/main-ABCDEF12.js', { 'accept-encoding': 'identity' });
+  assert.deepEqual([plain.body, plain.headers['content-encoding'], plain.headers.vary], ['run()', undefined, 'Accept-Encoding']);
+  const underApi = await send('GET', '/api/answer.js', { 'accept-encoding': 'br' });
+  assert.equal(underApi.status, 404);
+  assert.notEqual(underApi.body, 'packed');
+  assert.equal(underApi.headers['content-encoding'], undefined);
+});
+
 test('no path leads out of the served directory', async () => {
   for (const path of ['/../key.pem', '/%2e%2e/key.pem', '/..%2fkey.pem']) {
     assert.doesNotMatch((await send('GET', path)).body, /PRIVATE KEY/, path);
@@ -332,13 +434,17 @@ test('refusals have the error shape and reach nothing', async () => {
   assert.deepEqual(codeOf(await send('POST', '/api/x', csv, 'a'.repeat(300_000))), [413, 'too_large']);
 });
 
-test('sign-in paths are rate limited', async () => {
-  assert.deepEqual(JSON.parse((await send('GET', '/api/signin/providers')).body), { providers: [] });
-  assert.equal((await send('POST', '/api/signin', json, '{}')).status, 400);
-  assert.equal((await send('GET', '/auth/callback')).status, 303);
+test('sign-ins started are limited, and callbacks by a wider limit of their own', async () => {
+  for (let asked = 0; asked < 4; asked++) assert.deepEqual(JSON.parse((await send('GET', '/api/signin/providers')).body), { providers: [] });
+  for (let started = 0; started < 3; started++) assert.equal((await send('POST', '/api/signin', json, '{}')).status, 400);
   const answer = await send('POST', '/api/signin', json, '{}');
   assert.deepEqual(codeOf(answer), [429, 'too_many_requests']);
   assert.equal(answer.headers['retry-after'], '60');
+  for (let returned = 0; returned < 18; returned++) {
+    assert.equal((await send('GET', '/auth/callback')).headers.location, '/signin?error=signin_failed');
+  }
+  const over = await send('GET', '/auth/callback');
+  assert.deepEqual([over.status, over.headers.location, over.headers['retry-after']], [303, '/signin?error=too_many_requests', '60']);
 });
 
 test('the log names the route and the code, never what was sent', { timeout: 5000 }, async () => {

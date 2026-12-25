@@ -7,14 +7,14 @@ import type { INestApplication } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import type { Database } from '../database/database.ts';
-import type { LedgerCalls } from '../ledger.ts';
+import { logged, type LedgerCalls } from '../ledger.ts';
 import { sender } from '../outbox/sender.ts';
 import { SignIn } from '../../../../libs/signin/src/flow.ts';
 import { ApiError } from './errors.ts';
 import type { Clock } from '../../../../libs/signin/src/clock.ts';
 import { RateLimit } from '../../../../libs/signin/src/web/limits.ts';
 import { protect, serveInterface } from '../../../../libs/signin/src/web/serve.ts';
-import { sendError, type Response } from './response.ts';
+import { noteFailure, sendError, type Response } from './response.ts';
 import { cookies } from '../signin/cookies.ts';
 import { watchExpiry, type WebSettings } from './settings.ts';
 import { WebModule } from './web.module.ts';
@@ -50,12 +50,14 @@ export async function startWeb(
   { now = Date.now, ledger }: { now?: Clock; ledger?: LedgerCalls } = {},
 ): Promise<Web> {
   const signIn = new SignIn(database, { ...settings, cookies }, now);
+  const ledgerLog = (line: string) => log(JSON.stringify({ ledger: line }));
   const app = await NestFactory.create<NestExpressApplication>(
     WebModule.register(
       database,
       signIn,
       new RateLimit(settings.apiPerSession, now),
-      ledger ? sender(database, ledger, (line) => log(JSON.stringify({ ledger: line }))) : null,
+      ledger ? sender(database, ledger, ledgerLog) : null,
+      ledger ? logged(ledger, 'command=serve', ledgerLog) : null,
       settings.rates,
     ),
     {
@@ -78,8 +80,10 @@ export async function startWeb(
     protect({
       origin: settings.origin,
       mediaTypes,
-      signIns: new RateLimit(settings.signInPerAddress, now),
+      signInsPerAddress: settings.signInPerAddress,
+      now,
       refuse: (response: Response, code) => sendError(response, new ApiError(code)),
+      turnedBack: (response) => noteFailure(response, 'too_many_requests', undefined),
     }),
   );
   serveInterface(app, settings);

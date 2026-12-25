@@ -1,0 +1,74 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { status } from '@grpc/grpc-js';
+import { servedMethods } from '../../../../libs/platform-target/src/method-table.ts';
+import type { Database } from '../database/database.ts';
+import { invoiceMethods, invoiceService } from './service.ts';
+
+const tenant = '6f1c9e2a-3b4d-4c5e-8f90-123456789abc';
+const claims = { tenant, sub: 'billing' } as never;
+
+function served(database = {} as Database) {
+  const logged: unknown[] = [];
+  const service = invoiceService(database, (event, fields) => logged.push([event, fields]));
+  const methods = servedMethods([service], invoiceMethods);
+  return { methods, logged };
+}
+
+test('both calls are served under the invoice scope', () => {
+  const { methods } = served();
+  assert.deepEqual(
+    methods.map(({ path }) => [path, invoiceMethods[path]!.scopes]),
+    [
+      ['/magntre.invoices.v1.InvoiceService/UpsertContact', ['accounting.invoices']],
+      ['/magntre.invoices.v1.InvoiceService/ReceiveInvoice', ['accounting.invoices']],
+    ],
+  );
+});
+
+test('a refused contact names its field, and is logged with no value', async () => {
+  const { methods, logged } = served();
+  const request = { contact: { source_id: 'c-1', changed_at: 'Payee' } };
+  await assert.rejects(methods[0]!.handler(request, claims, () => {}), (error: any) => {
+    assert.equal(error.code, status.INVALID_ARGUMENT);
+    assert.deepEqual(error.trailers.getMap(), { 'magntre-refusal': 'BAD_REQUEST', 'magntre-field': 'changed_at' });
+    return true;
+  });
+  assert.deepEqual(logged, [['contact refused', { tenant, sub: 'billing', field: 'changed_at' }]]);
+});
+
+test('a request over 1 MiB has no refusal trailer, and an invoice is not taken yet', async () => {
+  const { methods, logged } = served();
+  const large = { contact: { name: 'a'.repeat(1024 * 1024) } };
+  await assert.rejects(methods[0]!.handler(large, claims, () => {}), (error: any) => {
+    assert.equal(error.code, status.RESOURCE_EXHAUSTED);
+    assert.deepEqual(error.trailers.getMap(), {});
+    return true;
+  });
+  await assert.rejects(methods[1]!.handler({}, claims, () => {}), { code: status.UNAVAILABLE });
+  assert.deepEqual(logged, [['invoice not taken', { tenant, sub: 'billing' }]]);
+});
+
+test('a contact is kept for the tenant of the token, and the answer says what happened', async () => {
+  const tenants: string[] = [];
+  const database = {
+    withTenant: async (given: string, work: (client: object) => Promise<unknown>) => {
+      tenants.push(given);
+      return work({ query: async () => ({ rowCount: 1 }) });
+    },
+  } as unknown as Database;
+  const { methods, logged } = served(database);
+  const contact = {
+    source_id: 'c-1',
+    changed_at: '2026-07-09T00:00:00Z',
+    name: 'Example Ltd',
+    email: '',
+    country: '',
+    address_lines: [],
+    tax_number: '',
+  };
+  const answer = await methods[0]!.handler({ contact }, claims, () => {});
+  assert.deepEqual(answer, { outcome: 'CONTACT_OUTCOME_STORED' });
+  assert.deepEqual(tenants, [tenant]);
+  assert.deepEqual(logged, [['contact taken', { tenant, sub: 'billing', outcome: 'STORED' }]]);
+});
