@@ -41,6 +41,9 @@ export const recordSupply = 'bills.supply_info.record';
 export const fileTaxReturns = 'tax.returns.file';
 export const readPayrollAccounts = 'payroll.accounts.read';
 export const changePayrollAccounts = 'payroll.accounts.update';
+export const readPostedJournals = 'journals.read';
+export const bookJournals = 'journals.book';
+export const undoJournals = 'journals.undo';
 
 const owner = [
   useSession,
@@ -85,6 +88,9 @@ const owner = [
   fileTaxReturns,
   readPayrollAccounts,
   changePayrollAccounts,
+  readPostedJournals,
+  bookJournals,
+  undoJournals,
 ] as const;
 
 export type Permission = typeof publicRoute | (typeof owner)[number];
