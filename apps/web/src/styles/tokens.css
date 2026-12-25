@@ -6,7 +6,10 @@
   --ink-2: #4e5f64;
   --act: #0b6e74;
   --act-deep: #06464a;
+  --act-pale: #e8f3f3;
   --on-act: #ffffff;
+  --late: #9d2414;
+  --late-pale: #fbeeec;
 
   --font: 'Source Sans 3', system-ui, sans-serif;
   --label: 0.8125rem;
@@ -24,6 +27,7 @@
   --radius: 5px;
   --radius-sheet: 6px;
   --foot: 2px;
+  --page: 80rem;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -35,7 +39,10 @@
     --ink-2: #a3b4b6;
     --act: #4cc3ca;
     --act-deep: #247f85;
+    --act-pale: #15302f;
     --on-act: #042426;
+    --late: #ff9d8f;
+    --late-pale: #351d1a;
   }
 }
 

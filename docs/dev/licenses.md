@@ -57,6 +57,7 @@ software listed; it is run or used to build, not redistributed.
 | @angular/compiler | 22.3.4 | MIT | Compiles the web app's templates. |
 | @angular/compiler-cli | 22.3.4 | MIT | Type check of the templates. |
 | @angular/core | 22.3.4 | MIT | The web framework; bundled into the web files. |
+| @angular/router | 22.3.4 | MIT | Addresses, titles and pages loaded on demand; bundled into the web files. |
 | @angular/platform-browser | 22.3.4 | MIT | The web framework in a browser; bundled into the web files. |
 | @fontsource/source-sans-3 | 5.3.2 | OFL-1.1 | The typeface, served by the app itself; see above. |
 | @grpc/grpc-js | 1.14.7 | Apache-2.0 | gRPC to the core and the ledger; the framework's gRPC transport uses it. |
