@@ -12,7 +12,7 @@ export type BankAccount = {
   label: string;
   currency: string;
   firstDate: string;
-  kind: string | null;
+  kind: 'call' | 'term' | null;
   mapping: Mapping;
   timeZone: string;
 };

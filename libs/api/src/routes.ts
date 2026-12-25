@@ -5,6 +5,8 @@ export const routes = {
   accounts: 'api/accounts',
   accountsImport: 'api/accounts/import',
   opening: 'api/opening',
+  bankAccounts: 'api/bank/accounts',
+  bankLines: 'api/bank/accounts/:id/lines',
 } as const;
 
 export type Providers = { providers: { name: string; label: string }[] };
@@ -41,3 +43,19 @@ export type OpeningEntry = {
 };
 
 export type Opening = { opening: OpeningEntry | null };
+
+export type BankAccountView = {
+  id: string;
+  code: string;
+  label: string;
+  currency: string;
+  decimals: number;
+  firstDate: string;
+  kind: 'call' | 'term' | null;
+};
+
+export type BankAccounts = { accounts: BankAccountView[] };
+
+export type BankLine = { id: string; date: string; amount: Money; description: string; excluded: string | null };
+
+export type BankLines = { lines: BankLine[]; next: string | null };
