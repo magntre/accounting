@@ -262,6 +262,15 @@ correction to no hours takes the day away. Approving several records takes all
 or none. The functions in `src/hours/` check the user's permission and the
 rules above; no page or command calls them yet.
 
+## Leave
+
+Leave is a day of an employment, its kind and its hours, and may be entered
+ahead. It is kept, corrected and approved as hours are, with one leave record a
+day. Family violence leave is entered, corrected and approved by a user who may
+see sensitive leave; anyone else is shown only that the day is for an owner to
+sort out. The functions are in `src/leave-days/`; no page or command calls them
+yet.
+
 ## Comparing past pay runs
 
 `compare.sh <folder>` works out past pays again with `libs/payroll-nz` and shows

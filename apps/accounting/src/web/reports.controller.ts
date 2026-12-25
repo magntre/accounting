@@ -8,17 +8,20 @@ import {
   type ReportLineAccounts,
   type ReportLineChoice,
   type ReportLineChosen,
+  type TaxAccountCheck,
   type TrialBalance,
 } from '../../../../libs/api/src/routes.ts';
 import { Database } from '../database/database.ts';
 import type { Refused } from '../refusal.ts';
-import { accountLinesCsv, balanceSheetCsv, owedCsv, profitAndLossCsv, trialBalanceCsv } from '../reports/export.ts';
+import { accountLinesCsv, balanceSheetCsv, generalLedgerCsv, owedCsv, profitAndLossCsv, trialBalanceCsv } from '../reports/export.ts';
 import { balanceSheet } from '../reports/balance-sheet.ts';
+import { generalLedger } from '../reports/general-ledger.ts';
 import { owed } from '../reports/owed.ts';
 import { reportLineAccounts, setReportLine } from '../reports/lines.ts';
 import { profitAndLoss } from '../reports/profit-and-loss.ts';
 import { accountLines, trialBalance, type LinesAsked } from '../reports/reports.ts';
 import type { Reads } from '../reports/trial-balance.ts';
+import { taxAccountCheck } from '../tax/account-check.ts';
 import { flag } from './books.controller.ts';
 import { ApiError, rejected } from './errors.ts';
 import { Needs } from './needs.ts';
@@ -26,6 +29,7 @@ import {
   changeReportLines,
   exportAccountLines,
   exportBalanceSheet,
+  exportGeneralLedger,
   exportOwed,
   exportProfitAndLoss,
   exportTrialBalance,
@@ -34,9 +38,10 @@ import {
   readProfitAndLoss,
   readOwed,
   readReportLines,
+  readTaxReturns,
   readTrialBalance,
 } from './permissions.ts';
-import { asDate, asRange, everyPage, ledgerFailure, text, type Params } from './report-queries.ts';
+import { asDate, asRange, everyPage, ledgerFailure, maxExportLines, text, type Params } from './report-queries.ts';
 import { download, type Response } from './response.ts';
 import type { SignedInRequest } from './session.controller.ts';
 
@@ -87,6 +92,13 @@ export class ReportsController {
     return download(response, 'trial-balance.csv', trialBalanceCsv(found));
   }
 
+  @Get(routes.taxAccount)
+  @Needs(readTaxReturns)
+  taxAccount(@Req() request: SignedInRequest, @Query() query: Params): Promise<TaxAccountCheck> {
+    const date = asDate(query.date);
+    return this.#read((ledger) => taxAccountCheck(this.#database, ledger, request.session!.tenant, date));
+  }
+
   @Get(routes.accountLines)
   @Needs(readAccountLines)
   accountLines(@Req() request: SignedInRequest, @Query() query: Params): Promise<AccountLinesPage> {
@@ -106,6 +118,18 @@ export class ReportsController {
       this.#read<AccountLinesPage>((ledger) => accountLines(this.#database, ledger, request.session!.tenant, { ...asked, page })),
     );
     return download(response, 'account-lines.csv', accountLinesCsv(pages));
+  }
+
+  @Get(routes.generalLedgerExport)
+  @Needs(exportGeneralLedger)
+  async generalLedgerExport(
+    @Req() request: SignedInRequest,
+    @Query() query: Params,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<string> {
+    const asked = { ...asRange(query), limit: maxExportLines };
+    const found = await this.#read((ledger) => generalLedger(this.#database, ledger, request.session!.tenant, asked));
+    return download(response, 'general-ledger.csv', generalLedgerCsv(found));
   }
 
   @Get(routes.reportLines)

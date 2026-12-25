@@ -338,6 +338,29 @@ are not coded. A purchase with no supply information held is listed in
 return is in no box either: `unfiled.count` counts its booked entries, those
 with no tax too, and `unfiled.items` lists the first 100.
 
+`GET /api/tax/account?date=<date>` (`tax.returns.read`) sets the account with
+the role `tax`, as the ledger holds it at that date, against what these books
+put there. A positive amount is owed to Inland Revenue, so a payment to it is
+negative. `balance` is the NZD lines of the account, and is `opening` (the
+opening balances), plus `dues` (the tax of the transactions), plus `rounding`
+(of recorded returns), plus `coded` (what else our entries moved), plus the NZD
+lines in `others`. `movements` lists the entries behind `coded`: payments to
+Inland Revenue and refunds from it, and also any difference between the tax of
+an entry and what it moved on the account. `others` lists the lines that are no
+booked entry of these books, each with its ledger `key` and its own currency.
+`returns` lists each filed return and accepted amendment with figures whose
+period ended by the date: `toPay` is box 15, or for an amendment of a filed
+return the change of box 15, `settled` gives the date and entry of the first
+movement after the period with a bank line and exactly `toPay`, or is `null`
+(always for nil), and `difference` is `toPay` less the tax of its items and its
+booked rounding, zero unless the rounding is not booked. `pending` sets the
+account with the role `tax_pending` against the tax of unpaid invoices and
+bills, or is `null` without that role. A foreign invoice or bill paid at
+another rate can leave a difference there. It refuses with `no_books` (status
+409), `no_role` (400) or `too_large` (413: more than 100,000 lines on the
+account up to the date, or the ledger took over 20 seconds to give them; an
+earlier date has fewer). `unsettled` lists postings not booked.
+
 ## Reports in the browser interface
 
 `serve` needs the ledger settings and `ledger.read` for them. Without them it
@@ -354,6 +377,7 @@ long.
 | `GET /api/reports/lines` | Nothing: the report lines of the country and the line of each account. |
 | `POST /api/reports/lines` | JSON `code` and `line`, both given; `line: null` goes back to the line by default. Answers `changed`, `false` when it was so already, so it can be repeated. |
 | `GET .../export` of the reports above | The same, without `page`; answers CSV. Account lines over 10,000 are refused: ask for a shorter period. |
+| `GET /api/reports/general-ledger/export?from=…&to=…` | CSV of every line in the range of every account of the chart, by date and entry, with the columns `date`, `code`, `name`, `description`, `contact`, `document`, `debit`, `credit`, `currency`, `home amount` (empty for a line in a foreign currency), `entry id` and `note` (the same on every row). It has no opening balances: the trial balance of the day before has those. Over 10,000 lines are refused as `too_large`: ask for a shorter period. The accounts are read separately, not at one moment; the note column says so. |
 
 In JSON, amounts are in minor units; `decimals` beside them says how many places
 the currency has, or `null` for one this release does not know. A CSV writes them
@@ -797,6 +821,26 @@ account. A bank account takes no role. An account has
 one role at most. A role has one account, except `gateway_clearing`, which any
 number of asset accounts may hold. A role moves to another account only while
 the one holding it has no postings.
+
+## Payroll accounts
+
+A payroll system sends the totals of a pay run by role, and each role is booked
+to an account that the tenant's owner or the operator sets:
+
+```sh
+accounting payroll-accounts set --tenant <tenant> --role wages --code 477
+accounting payroll-accounts list --tenant <tenant>
+```
+
+The roles are `wages`, `employer_retirement`, `tax_payable`,
+`employer_contribution_tax_payable`, `retirement_payable`,
+`student_loan_payable`, `child_support_payable`, `other_deductions_payable` and
+`net_pay_payable`. Several roles may share an account. `wages` and
+`employer_retirement` take an expense account, `other_deductions_payable` a
+liability, asset or income account, and every other role a liability account.
+It cannot be a bank account or an account with a role of its own, and it takes
+neither afterwards.
+Setting a role again counts from then on; a role cannot be unset.
 
 ## A bank feed
 
