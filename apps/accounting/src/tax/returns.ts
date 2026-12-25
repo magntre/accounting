@@ -25,13 +25,14 @@ export const supplyInfoNow = "CASE WHEN s.held_on IS NULL THEN t.supply_info ELS
 const posted = `SELECT count(*) OVER ()::int AS total, d.id, p.id AS posting, p.reverses_posting_id AS reverses,
     ${countsOn}::text AS date, t.code,
     ${supplyInfoNow} AS "supplyInfo", d.home_net::text AS net, d.home_tax::text AS tax,
-    d.home_gross::text AS gross, m.line_id AS "bankLineId", v.description, c.id AS "documentId", c.kind AS "documentKind",
+    d.home_gross::text AS gross, m.line_id AS "bankLineId", coalesce(v.description, j.reason) AS description, c.id AS "documentId", c.kind AS "documentKind",
     c.number, c.party, c.document_date::text AS "documentDate"
   FROM tax_dues d
   JOIN tax_rows t ON t.tenant_id = d.tenant_id AND t.id = d.tax_row_id
   JOIN postings p ON p.tenant_id = d.tenant_id AND p.id = d.posting_id AND p.state = 'booked'
   LEFT JOIN bank_matches m ON m.tenant_id = d.tenant_id AND m.posting_id = coalesce(p.reverses_posting_id, p.id)
   LEFT JOIN bank_line_versions v ON v.tenant_id = m.tenant_id AND v.line_id = m.line_id AND v.number = m.line_version
+  LEFT JOIN journals j ON j.tenant_id = t.tenant_id AND j.posting_id = t.journal_posting_id
   LEFT JOIN documents c ON c.tenant_id = t.tenant_id AND c.id = t.document_id
   LEFT JOIN supply_information s ON s.tenant_id = t.tenant_id AND s.document_id = t.document_id
   WHERE d.tenant_id = $1`;

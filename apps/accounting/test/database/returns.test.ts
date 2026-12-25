@@ -3,6 +3,8 @@ import { randomUUID } from 'node:crypto';
 import { after, before, test } from 'node:test';
 import pg from 'pg';
 import { saveCoding } from '../../src/bank/coding.ts';
+import { bookJournal, journalKey } from '../../src/books/journal.ts';
+import { planReversal, saveReversal } from '../../src/books/reversal.ts';
 import { submitUndo } from '../../src/bank/submit-coding.ts';
 import { Database } from '../../src/database/database.ts';
 import { loadMigrations, migrate } from '../../src/database/migrations.ts';
@@ -15,8 +17,8 @@ import { filedReturns } from '../../src/tax/filed.ts';
 import { fileReturn, markExternal, postRoundingAgain, taxReturns } from '../../src/tax/filing.ts';
 import { setRole } from '../../src/tax/roles.ts';
 import { taxReturn } from '../../src/tax/record.ts';
-import { taxReturnPreview } from '../../src/tax/returns.ts';
-import { registration, setTax } from '../../src/tax/settings.ts';
+import { duesWithin, taxReturnPreview } from '../../src/tax/returns.ts';
+import { lastTaxed, registration, setTax } from '../../src/tax/settings.ts';
 
 const name = `test_${randomUUID().replaceAll('-', '')}`;
 const at = (user: string, database = name) => ({ connectionString: `postgres://${user}@postgres:5432/${database}` });
@@ -448,4 +450,36 @@ test('the tax account is explained by dues and the payment of a return, and tax 
   assert.ok(!('refused' in again), JSON.stringify(again));
   assert.deepEqual([again.balance.amount, again.dues.amount, again.coded.amount], ['0', '0', '0']);
   assert.equal(again.returns[0].settled, null);
+});
+
+test('a coded journal line is due on the journal date until the journal is undone', async () => {
+  const date = '2026-06-01';
+  const journal = {
+    id: randomUUID(),
+    date,
+    reason: 'Private use',
+    lines: [
+      { account: '400', side: 'debit' as const, amount: '115.00', tax: 'standard_purchase', supplyInfo: 'held' },
+      { account: '490', side: 'credit' as const, amount: '115.00' },
+    ],
+  };
+  const booking = () => bookJournal(server, { tenant: mine, by: recorder.by, journal, now: new Date(), save: true });
+  const reached = () => server.withTenant(mine, (client) => lastTaxed(client, mine));
+  const earlier = await reached();
+  const first = await booking();
+  assert.ok('posting' in first);
+  assert.deepEqual(await booking(), { posting: first.posting, rows: [{ position: 1, code: 'standard_purchase', tax: 1500n }] });
+  await book(first.posting!);
+  const due = () =>
+    server.withTenant(mine, async (client) => ({
+      dues: (await duesWithin(client, mine, date, date)).map(({ tax, description }) => [tax, description]),
+      last: await lastTaxed(client, mine),
+    }));
+  assert.deepEqual(await due(), { dues: [[1500n, 'Private use']], last: date });
+  const original = await planReversal(server, mine, journalKey(journal.id));
+  assert.ok(!('refused' in original));
+  await book(await saveReversal(server, mine, original));
+  const after = await due();
+  assert.deepEqual(after.dues, [[1500n, 'Private use'], [-1500n, 'Private use']]);
+  assert.equal(after.last, earlier);
 });

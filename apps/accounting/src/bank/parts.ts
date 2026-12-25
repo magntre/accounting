@@ -3,7 +3,7 @@ import type { Country } from '../countries/country.ts';
 import type { Day, TaxCode } from '../countries/tax.ts';
 import { refused, type Refusal, type Refused } from '../refusal.ts';
 import { judgeAllocation, type Allocation, type OpenDocument } from './allocation.ts';
-import { atMost } from '../money.ts';
+import { atMost, type Money } from '../money.ts';
 import { signedAmount } from './statement.ts';
 
 export const mostParts = 50;
@@ -84,7 +84,7 @@ export function partsFrom(given: unknown): Part[] | Refused {
 const sideOf = (value: bigint, moneyIn: Side): Side => (value > 0n ? moneyIn : moneyIn === 'debit' ? 'credit' : 'debit');
 const size = (value: bigint) => (value < 0n ? -value : value);
 
-function entryPart(account: string, value: bigint, moneyIn: Side): EntryPart[] {
+export function entryPart(account: string, value: bigint, moneyIn: Side): EntryPart[] {
   return value ? [{ account, side: sideOf(value, moneyIn), amount: size(value) }] : [];
 }
 
@@ -92,7 +92,7 @@ const coded = new Set(['tax', 'gateway_clearing']);
 
 export const nameable = (account: Account) => !accountProblem(account, 'outside', true);
 
-function accountProblem(account: Account, tax: string | undefined, registered: boolean): string | undefined {
+export function accountProblem(account: Account, tax: string | undefined, registered: boolean): string | undefined {
   if (account.bank) return 'a part does not name a bank account: code a transfer to a transit account';
   if (account.role === 'opening_balances') return 'the opening balances account takes no coding';
   const { role } = account;
@@ -118,11 +118,33 @@ function allocate(
 
 export const asksSupplyInfo = (direction: TaxCode['direction'], taxed: boolean) => direction === 'purchase' && taxed;
 
-function supplyInfo(part: CodedPart, { direction, taxed }: TaxCode, tax: bigint): SupplyInfo | null | undefined {
+function supplyInfo(part: { supplyInfo?: string }, { direction, taxed }: TaxCode, tax: bigint): SupplyInfo | null | undefined {
   const said = part.supplyInfo === 'held' || part.supplyInfo === 'not_held' ? part.supplyInfo : undefined;
   if (asksSupplyInfo(direction, tax !== 0n)) return said;
   if (part.supplyInfo === undefined) return null;
   return said && asksSupplyInfo(direction, taxed) ? null : undefined;
+}
+
+type Taxing = { gross: Money; documentGross: Money; date: Day; country: Country; settings: Dated };
+type Taxed = { tax: bigint; row: Omit<TaxRow, 'position'> };
+
+export function judgeTax(
+  part: { tax?: string; reason?: string; supplyInfo?: string },
+  { gross, documentGross, date, country, settings }: Taxing,
+): Taxed | { refused: (Refusal & { column: string })[] } {
+  const { tax: chosen = '', reason } = part;
+  const split = country.tax.split({ code: chosen, reason, gross, documentGross, date }, settings);
+  if ('refused' in split) return { refused: split.refused.map((problem) => ({ ...problem, column: 'tax' })) };
+  const code = country.tax.codes(settings).find(({ code }) => code === chosen)!;
+  const held = supplyInfo(part, code, split.tax);
+  if (held === undefined) {
+    const message = 'say held or not_held for a purchase with tax, and nothing otherwise';
+    return { refused: [{ column: 'supplyInfo', code: 'supply_info', message }] };
+  }
+  const { direction } = code;
+  const booked = direction === 'purchase' ? -1n : 1n;
+  const amounts = { net: booked * split.net, tax: booked * split.tax, gross: booked * split.gross };
+  return { tax: split.tax, row: { direction, code: chosen, reason: reason ?? null, ...amounts, supplyInfo: held } };
 }
 
 export function judgeCoding(parts: Part[], { line, accounts, documents = [], country, settings }: Given): Coding | Refused {
@@ -200,36 +222,16 @@ export function judgeCoding(parts: Part[], { line, accounts, documents = [], cou
         continue;
       }
       const money = { minor: amount, currency: line.currency };
-      const split = country.tax.split(
-        { code: part.tax, reason: part.reason, gross: money, documentGross: { ...money, minor: sold }, date: line.date },
-        settings,
-      );
-      if ('refused' in split) {
-        for (const { code, message } of split.refused) bad('tax', code, message);
+      const taxed = judgeTax(part, { gross: money, documentGross: { ...money, minor: sold }, date: line.date, country, settings });
+      if ('refused' in taxed) {
+        for (const { column, code, message } of taxed.refused) bad(column, code, message);
         continue;
       }
-      const code = country.tax.codes(settings).find(({ code }) => code === part.tax)!;
-      const { direction } = code;
-      const held = supplyInfo(part, code, split.tax);
-      if (held === undefined) {
-        bad('supplyInfo', 'supply_info', 'say held or not_held for a purchase with tax, and nothing otherwise');
-        continue;
-      }
-      if (held === 'not_held') {
+      if (taxed.row.supplyInfo === 'not_held') {
         warnings.push(`part ${position}: the tax is not claimed until the supply information is held`);
       }
-      tax = split.tax;
-      const booked = direction === 'purchase' ? -1n : 1n;
-      rows.push({
-        position,
-        direction,
-        code: part.tax,
-        reason: part.reason ?? null,
-        net: booked * split.net,
-        tax: booked * tax,
-        gross: booked * split.gross,
-        supplyInfo: held,
-      });
+      tax = taxed.tax;
+      rows.push({ position, ...taxed.row });
     } else if (part.tax !== undefined || part.reason !== undefined || part.supplyInfo !== undefined) {
       bad('tax', 'not-registered', 'not registered for tax on this date, so no tax code applies');
     }

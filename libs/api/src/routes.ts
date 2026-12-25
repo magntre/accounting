@@ -532,7 +532,14 @@ export type JournalRequest = {
   id: string;
   date: string;
   reason: string;
-  lines: { account: string; side: 'debit' | 'credit'; amount: string }[];
+  lines: {
+    account: string;
+    side: 'debit' | 'credit';
+    amount: string;
+    tax?: string;
+    reason?: string;
+    supplyInfo?: string;
+  }[];
 };
 export type JournalEntry = {
   id: string;

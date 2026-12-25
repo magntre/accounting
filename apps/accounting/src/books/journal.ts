@@ -1,11 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import type { JournalEntry, JournalRequest } from '../../../../libs/api/src/routes.ts';
-import { nameable, type Account } from '../bank/parts.ts';
+import { taxOn } from '../bank/coding.ts';
+import { accountProblem, entryPart, judgeTax, type Account, type EntryPart, type TaxRow } from '../bank/parts.ts';
+import type { Country } from '../countries/country.ts';
 import { isTenant as isUuid, type Database } from '../database/database.ts';
 import { atMost, parseAmount } from '../money.ts';
 import { refused, type Refusal, type Refused } from '../refusal.ts';
 import { record, type Actor } from '../users/events.ts';
+import type { Dated } from '../tax/settings.ts';
 import { judgeDate, lockPostings, openingDate, type Side } from './opening-balances.ts';
 
 export const journalBytes = 64 * 1024;
@@ -15,9 +18,10 @@ export const pageJournals = 100;
 export const journalKey = (id: string) => `acc:journal/${id}`;
 
 type Line = JournalRequest['lines'][number];
+export type BookedTax = Pick<TaxRow, 'position' | 'code' | 'tax'>;
 export type Journal = JournalRequest;
-export type Judged = { account: string; side: Side; amount: bigint }[];
-type Books = { currency: string; timeZone: string; opened?: string };
+export type Judged = { lines: EntryPart[]; rows: TaxRow[] };
+type Books = { currency: string; timeZone: string; opened?: string; tax?: { country: Country; settings?: Dated } };
 
 const printable = /^[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+$/u;
 
@@ -30,8 +34,13 @@ const badJournal = () =>
   });
 
 const isLine = (line: unknown): line is Line => {
-  const { account, side, amount } = (line ?? {}) as Record<string, unknown>;
-  return typeof account === 'string' && typeof amount === 'string' && (side === 'debit' || side === 'credit');
+  const { account, side, amount, tax, reason, supplyInfo } = (line ?? {}) as Record<string, unknown>;
+  return (
+    typeof account === 'string' &&
+    typeof amount === 'string' &&
+    (side === 'debit' || side === 'credit') &&
+    [tax, reason, supplyInfo].every((text) => text === undefined || typeof text === 'string')
+  );
 };
 
 export function journalFrom(given: unknown): Journal | Refused {
@@ -45,12 +54,23 @@ export function journalFrom(given: unknown): Journal | Refused {
   return { id: id.toLowerCase(), date, reason: text, lines };
 }
 
+const signed = ({ side }: Line, amount: bigint) => (side === 'credit' ? amount : -amount);
+
+function soldBy(lines: Line[], { currency, tax }: Books): bigint {
+  if (!tax?.settings) return 0n;
+  const sales = new Set(
+    tax.country.tax.codes(tax.settings).filter(({ direction }) => direction === 'sale').map(({ code }) => code),
+  );
+  return lines.reduce((sum, line) => (sales.has(line.tax ?? '') ? sum + (parseAmount(line.amount, currency) ?? 0n) : sum), 0n);
+}
+
 export function judgeJournal(
   { date, lines }: Journal,
   accounts: Account[],
-  { currency, timeZone, opened }: Books,
+  books: Books,
   now: Date,
 ): Judged | Refused {
+  const { currency, timeZone, opened, tax: taxing } = books;
   const problems: Refusal[] = [];
   const dated = judgeDate(date, timeZone, now);
   if (dated) problems.push(dated);
@@ -58,14 +78,18 @@ export function judgeJournal(
     problems.push({ code: 'before_opening', message: `the books start after ${opened}` });
   }
   const known = new Map(accounts.map((account) => [account.code, account]));
-  const judged: Judged = [];
+  const taxAccount = accounts.find((account) => account.role === 'tax');
+  const documentGross = { minor: soldBy(lines, books), currency };
+  const judged: Judged = { lines: [], rows: [] };
   let difference = 0n;
   for (const [index, line] of lines.entries()) {
+    const position = index + 1;
     const bad = (column: string, code: string, message: string) =>
-      problems.push({ code, row: index + 1, column, message });
+      problems.push({ code, row: position, column, message });
     const account = known.get(line.account);
+    const coded = line.tax !== undefined || line.reason !== undefined || line.supplyInfo !== undefined;
     if (!account) bad('account', 'unknown_account', 'no account has this code');
-    else if (!nameable(account)) {
+    else if (accountProblem(account, line.tax ?? 'outside', true)) {
       bad('account', 'account', 'a bank account, the opening balances and accounts moved by documents take no journal');
     }
     const amount = parseAmount(line.amount, currency);
@@ -74,7 +98,26 @@ export function judgeJournal(
       continue;
     }
     difference += line.side === 'debit' ? amount : -amount;
-    if (account) judged.push({ account: account.id, side: line.side, amount });
+    let taxed = 0n;
+    if (coded) {
+      if (!taxing?.settings) {
+        bad('tax', 'not-registered', 'not registered for tax on this date, so no tax code applies');
+        continue;
+      }
+      const { country, settings } = taxing;
+      const gross = { minor: signed(line, amount), currency };
+      const split = judgeTax(line, { gross, documentGross, date, country, settings });
+      if ('refused' in split) {
+        for (const { column, code, message } of split.refused) bad(column, code, message);
+        continue;
+      }
+      if (split.tax && !taxAccount) bad('tax', 'no_tax_account', 'no account has the role tax: run accounts role first');
+      taxed = split.tax;
+      judged.rows.push({ position, ...split.row });
+    }
+    if (!account) continue;
+    judged.lines.push(...entryPart(account.id, signed(line, amount) - taxed, 'credit'));
+    if (taxAccount) judged.lines.push(...entryPart(taxAccount.id, taxed, 'credit'));
   }
   if (!problems.length && difference) {
     problems.push({ code: 'unbalanced', message: 'the debits and the credits are not equal' });
@@ -82,18 +125,23 @@ export function judgeJournal(
   return problems.length ? refused(...problems) : judged;
 }
 
-type Content = [code: string, side: Side, amount: string][];
+type Content = (string | null)[][];
+
+const content = ({ account, side, amount, tax, reason, supplyInfo }: Line, currency: string) => {
+  const booked = [account, side, String(parseAmount(amount, currency))];
+  return tax === undefined ? booked : [...booked, tax, reason ?? null, supplyInfo ?? null];
+};
 
 async function standing(client: PoolClient, tenant: string, id: string) {
   const { rows } = await client.query<{ posting: string; date: string; reason: string; lines: Content }>(
     `SELECT p.id AS posting, p.posting_date::text AS date, j.reason,
-       json_agg(json_build_array(a.code, l.side, l.amount::text) ORDER BY l.position) AS lines
+       coalesce(j.asked, json_agg(json_build_array(a.code, l.side, l.amount::text) ORDER BY l.position)::jsonb) AS lines
      FROM postings p
      JOIN journals j ON j.tenant_id = p.tenant_id AND j.posting_id = p.id
      JOIN posting_lines l ON l.tenant_id = p.tenant_id AND l.posting_id = p.id
      JOIN accounts a ON a.tenant_id = l.tenant_id AND a.id = l.account_id
      WHERE p.tenant_id = $1 AND p.external_id = $2
-     GROUP BY p.tenant_id, p.id, j.reason`,
+     GROUP BY p.tenant_id, p.id, j.reason, j.asked`,
     [tenant, journalKey(id)],
   );
   return rows.at(0);
@@ -104,14 +152,22 @@ export function sameJournal(
   { date, reason, lines }: Journal,
   currency: string,
 ): boolean {
-  const asked = lines.map(({ account, side, amount }) => [account, side, String(parseAmount(amount, currency))]);
+  const asked = lines.map((line) => content(line, currency));
   return JSON.stringify([held.date, held.reason, held.lines]) === JSON.stringify([date, reason, asked]);
+}
+
+async function bookedTax(client: PoolClient, tenant: string, posting: string): Promise<BookedTax[]> {
+  const { rows } = await client.query<{ position: number; code: string; tax: string }>(
+    'SELECT position, code, tax::text AS tax FROM tax_rows WHERE tenant_id = $1 AND journal_posting_id = $2 ORDER BY position',
+    [tenant, posting],
+  );
+  return rows.map(({ tax, ...row }) => ({ ...row, tax: BigInt(tax) }));
 }
 
 export async function bookJournal(
   database: Database,
   { tenant, by, journal, now, save }: { tenant: string; by: Actor; journal: Journal; now: Date; save: boolean },
-): Promise<{ posting?: string } | Refused> {
+): Promise<{ posting?: string; rows?: BookedTax[] } | Refused> {
   return database.withTenant(tenant, async (client) => {
     await lockPostings(client, tenant);
     const books = (
@@ -123,7 +179,9 @@ export async function bookJournal(
     if (!books) return refused({ code: 'no_books', message: 'the books are not set up: run setup first' });
     const earlier = await standing(client, tenant, journal.id);
     if (earlier) {
-      if (sameJournal(earlier, journal, books.currency)) return { posting: earlier.posting };
+      if (sameJournal(earlier, journal, books.currency)) {
+        return { posting: earlier.posting, rows: await bookedTax(client, tenant, earlier.posting) };
+      }
       return refused({ code: 'journal_exists', message: 'there is a journal with this id and other content' });
     }
     const accounts = await client.query<Account>(
@@ -133,9 +191,12 @@ export async function bookJournal(
       [tenant],
     );
     const opened = await openingDate(client, tenant);
-    const lines = judgeJournal(journal, accounts.rows, { ...books, opened }, now);
-    if ('refused' in lines) return lines;
-    if (!save) return {};
+    const tax = await taxOn(client, tenant, journal.date);
+    if ('refused' in tax) return tax;
+    const judged = judgeJournal(journal, accounts.rows, { ...books, opened, tax }, now);
+    if ('refused' in judged) return judged;
+    const { lines, rows } = judged;
+    if (!save) return { rows };
     const posting = randomUUID();
     await client.query(
       `INSERT INTO postings (tenant_id, id, kind, external_id, posting_date) VALUES ($1, $2, 'journal', $3, $4)`,
@@ -148,13 +209,38 @@ export async function bookJournal(
         [tenant, posting, position + 1, account, side, String(amount), books.currency],
       );
     }
+    const asked = rows.length ? JSON.stringify(journal.lines.map((line) => content(line, books.currency))) : null;
     await client.query(
-      'INSERT INTO journals (tenant_id, posting_id, reason, user_id, operator) VALUES ($1, $2, $3, $4, $5)',
-      [tenant, posting, journal.reason, 'user' in by ? by.user : null, 'operator' in by ? by.operator : null],
+      'INSERT INTO journals (tenant_id, posting_id, reason, user_id, operator, asked) VALUES ($1, $2, $3, $4, $5, $6)',
+      [tenant, posting, journal.reason, 'user' in by ? by.user : null, 'operator' in by ? by.operator : null, asked],
     );
+    await saveTaxRows(client, tenant, { posting, date: journal.date, currency: books.currency, rows, registration: tax.registration });
     await record(client, { tenant, at: now, by, action: 'journal_booked', subject: posting });
-    return { posting };
+    return { posting, rows };
   });
+}
+
+async function saveTaxRows(
+  client: PoolClient,
+  tenant: string,
+  { posting, date, currency, rows, registration }:
+    { posting: string; date: string; currency: string; rows: TaxRow[]; registration?: string },
+): Promise<void> {
+  for (const row of rows) {
+    const id = randomUUID();
+    const amounts = [row.net, row.tax, row.gross].map(String);
+    await client.query(
+      `INSERT INTO tax_rows (tenant_id, id, journal_posting_id, registration_id, position, direction, code, reason,
+         supply_info, currency, net, tax, gross, home_net, home_tax, home_gross)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $11, $12, $13)`,
+      [tenant, id, posting, registration, row.position, row.direction, row.code, row.reason, row.supplyInfo, currency, ...amounts],
+    );
+    await client.query(
+      `INSERT INTO tax_dues (tenant_id, id, tax_row_id, posting_id, due_date, net, tax, gross, home_net, home_tax, home_gross)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $6, $7, $8)`,
+      [tenant, randomUUID(), id, posting, date, ...amounts],
+    );
+  }
 }
 
 type Row = Omit<JournalEntry, 'lines' | 'writtenAt'> & {
