@@ -1,5 +1,5 @@
 export class InvalidInput extends Error {
-  readonly code: 'invalid-amount' | 'invalid-date' | 'invalid-ird-number';
+  readonly code: 'invalid-amount' | 'invalid-date' | 'invalid-ird-number' | 'invalid-tax-code';
 
   constructor(code: InvalidInput['code'], message: string) {
     super(message);
