@@ -40,7 +40,7 @@ export async function onRecord(client: PoolClient, tenant: string, records: Reco
   };
 }
 
-async function othersMayApprove(client: PoolClient, { tenant, user }: Actor, needed: readonly Permission[]) {
+export async function othersMayApprove(client: PoolClient, { tenant, user }: Actor, needed: readonly Permission[]) {
   const approvers = roles.filter((role) => needed.every((permission) => allowed(role, permission)));
   const { rows } = await client.query(
     `SELECT 1 FROM users u

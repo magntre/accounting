@@ -1,7 +1,9 @@
-import { addUser as add, type Issued, type Operator, type Ready } from '../../../../libs/signin/src/users.ts';
+import { forgetAuthenticator } from '../../../../libs/signin/src/authenticator.ts';
+import { addUser as add, disableUser as disable, unlinkUser as unlink, type Issued, type Operator, type Ready } from '../../../../libs/signin/src/users.ts';
 import { refused, type Refused } from '../refusal.ts';
 
-export { disableUser, issueCode, listUsers, unlinkUser } from '../../../../libs/signin/src/users.ts';
+export { issueEnrolmentCode } from '../../../../libs/signin/src/authenticator.ts';
+export { issueCode, listUsers } from '../../../../libs/signin/src/users.ts';
 export type { Issued, Listed, Operator } from '../../../../libs/signin/src/users.ts';
 
 const booksSetUp: Ready = async (client, tenant) => {
@@ -12,3 +14,6 @@ const booksSetUp: Ready = async (client, tenant) => {
 export function addUser(operator: Operator, user: { name: string; provider: string; minutes: number }): Promise<Issued | Refused> {
   return add(operator, { ...user, role: 'owner' }, booksSetUp);
 }
+
+export const unlinkUser = (operator: Operator, user: string): Promise<void | Refused> => unlink(operator, user, forgetAuthenticator);
+export const disableUser = (operator: Operator, user: string): Promise<void | Refused> => disable(operator, user, forgetAuthenticator);

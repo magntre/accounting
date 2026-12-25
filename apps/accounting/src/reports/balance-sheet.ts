@@ -1,6 +1,7 @@
 import type { BalanceSheet, Figure, StatementSection } from '../../../../libs/api/src/routes.ts';
 import type { AccountType, ReportLines } from '../countries/report.ts';
 import type { Database } from '../database/database.ts';
+import { holds, importedYear, marksOf, placedEverywhere } from './imported.ts';
 import { decimalsOf } from '../money.ts';
 import { refused, type Refused } from '../refusal.ts';
 import { lineOf } from './lines.ts';
@@ -112,9 +113,6 @@ export async function balanceSheet(
   const base = await held(database, tenant);
   if ('refused' in base) return base;
   const { opening, history, reportLines } = base;
-  if (opening && date < opening.date) {
-    return refused({ code: 'before_opening', message: `the books start on ${opening.date}` });
-  }
   const found = await books<PlacedAccount>(database, tenant, date);
   if ('refused' in found) return found;
   const { ledgerId, currency, chart, unsettled } = found;
@@ -130,20 +128,34 @@ export async function balanceSheet(
     const balances = { at: movement(nothing, end), yearBefore: movement(nothing, start) };
     return { reads: [start, end], changed, balances };
   };
-  const previous = history.length ? dayBefore(yearStart(date, history)) : null;
-  const comparedWith = compare && previous && !(opening && previous < opening.date) ? previous : null;
-  const current = await read(date);
-  const earlier = comparedWith ? await read(comparedWith) : null;
-  const all = [current, earlier].flatMap((column) => (column ? [column] : []));
+  const column = async (day: string) => {
+    const year = await importedYear(database, tenant, day);
+    const booked = opening && day < opening.date ? undefined : await read(day);
+    if (year) {
+      const balances: Balances = { at: year.net, yearBefore: new Map() };
+      const notAdded = Boolean(booked && holds(booked.balances.at));
+      return { reads: booked?.reads ?? [], changed: false, balances, imported: true, notAdded };
+    }
+    if (!booked) return undefined;
+    return { ...booked, imported: false, notAdded: false };
+  };
+  const current = await column(date);
+  if (!current) return refused({ code: 'before_opening', message: `the books start on ${opening?.date}` });
+  const previous = compare && history.length ? dayBefore(yearStart(date, history)) : null;
+  const before = previous ? await column(previous) : undefined;
+  const blank = current.imported && before && !before.imported && !holds(before.balances.at);
+  const earlier = blank ? undefined : before;
+  const all = [current, earlier].filter((held) => held !== undefined);
   return {
     date,
-    comparedWith,
+    comparedWith: earlier ? previous : null,
     currency,
     decimals: decimalsOf(currency) ?? null,
-    ...buildBalanceSheet(chart, reportLines, currency, current.balances, earlier?.balances ?? null),
+    ...buildBalanceSheet(placedEverywhere(chart), reportLines, currency, current.balances, earlier?.balances ?? null),
     oneMoment: all.every(({ reads }) => reads.every(({ oneMoment }) => oneMoment)),
-    final: current.reads.at(-1)!.final,
+    final: !current.imported && !earlier?.imported && current.reads.at(-1)!.final,
     changedWhileReading: all.some(({ changed }) => changed),
     unsettled,
+    ...marksOf(current, earlier),
   };
 }

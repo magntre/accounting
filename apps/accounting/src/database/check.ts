@@ -8,6 +8,7 @@ const { tenantPolicy, lookedUp } = shared;
 export const expectedTables: shared.Expected = {
   accounts: { policies: [tenantPolicy], triggers: ['keep'] },
   allocations: { policies: [tenantPolicy], triggers: ['empty', 'keep'] },
+  authenticators: { policies: [tenantPolicy], triggers: [], deletes: true },
   balance_dates: { policies: [tenantPolicy], triggers: ['empty', 'keep'] },
   bank_accounts: { policies: [tenantPolicy], triggers: ['empty', 'keep', 'remove'] },
   bank_feeds: { policies: [tenantPolicy], triggers: ['empty', 'remove'] },

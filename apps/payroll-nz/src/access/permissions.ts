@@ -2,7 +2,7 @@ export const roles = ['owner', 'clerk'] as const;
 export type Role = (typeof roles)[number];
 
 const clerk = ['employees.read', 'hours.read', 'hours.enter', 'leave.read', 'leave.enter'] as const;
-const owner = [...clerk, 'hours.approve', 'leave.approve', 'leave.sensitive', 'pay.read'] as const;
+const owner = [...clerk, 'hours.approve', 'leave.approve', 'leave.sensitive', 'pay.read', 'pay.run', 'pay.approve'] as const;
 
 export type Permission = (typeof owner)[number];
 

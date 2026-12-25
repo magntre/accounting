@@ -294,7 +294,33 @@ overtime, pay other than by the hour, final pay, a change of terms within the
 period, and hours that are not whole minutes. It takes no other deductions, and
 whoever asks for it says whether the regional anniversary day of anyone paid
 falls in the period. The employer’s KiwiSaver contribution is worked out on top
-of the pay: terms cannot yet say that it is included. Nothing stores a run yet.
+of the pay: terms cannot yet say that it is included.
+
+## A pay run on record
+
+A run is calculated and approved by owners. It is stored with each pay as worked
+out and the hours and unpaid leave it was worked out from, and is never changed or
+removed.
+
+- Nobody is paid twice for days that another run covers.
+- A correction is a new run, for the same pay cycle and period, that names the
+  one it replaces. It has to pay everyone the old one paid. It holds the whole
+  pay for the period, not the difference from the old one.
+- A run is approved only as long as working it out again, as on the day it was
+  calculated, gives the same pay. If hours, leave, terms or declarations have
+  changed, it is calculated again.
+- Whoever calculated a run does not approve it while another linked user can.
+
+## The journal of a pay run
+
+`src/journal` hands the totals of each approved run to the accounting system as
+`magntre.payroll.v1` sets it out: amounts by role, with no field about a person.
+The totals of a run that pays one person are that person's pay. What
+is sent is kept before it leaves and is repeated unchanged until the answer is
+`BOOKED` or `REFUSED`, and each new answer is added to the record. A correction
+names the latest earlier posting that accounting saved and did not refuse. A run
+that was never sent, and has an approved correction, is not sent at all. Nothing
+calls it yet: the connection to accounting is not built.
 
 ## Comparing past pay runs
 

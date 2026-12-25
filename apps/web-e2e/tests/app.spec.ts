@@ -15,6 +15,7 @@ test('the app serves its page under its policy', async ({ page }) => {
   expect(answer?.headers()['content-security-policy']).toContain("default-src 'none'");
   await expect(page).toHaveURL('/overview/summary');
   await expect(page.getByRole('heading', { name: 'Summary' })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.clientWidth)).toBe(page.viewportSize()?.width);
   const fonts = await page.evaluate(async () => {
     await document.fonts.ready;
     return [...document.fonts].filter((font) => font.status === 'loaded').map((font) => font.family);

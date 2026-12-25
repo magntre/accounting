@@ -21,6 +21,7 @@ import type { Ledger } from '../../src/ledger.ts';
 import { postingStore } from '../../src/outbox/store.ts';
 import { rejected } from '../../src/web/errors.ts';
 import { reportLineAccounts, setReportLine } from '../../src/reports/lines.ts';
+import { documentDetail, documentList } from '../../src/documents/pages.ts';
 import { openOn } from '../../src/reports/owed.ts';
 import { profitAndLoss } from '../../src/reports/profit-and-loss.ts';
 import { accountLines, postedByEntry, trialBalance } from '../../src/reports/reports.ts';
@@ -385,6 +386,7 @@ test('a line that pays a bill stores what it paid and what fell due, until it is
   const first = await pay();
   assert.ok('id' in first, JSON.stringify(first));
   assert.equal(await paid(), '4600');
+  assert.equal((await documentDetail(server, mine, 'bill', document))!.paid.amount, '4600');
   assert.deepEqual((await choices()).documents.map(({ outstanding }) => outstanding.amount), ['6900']);
   const removal = await removeItem(server, mine, document, { by: 'tester', now: new Date() });
   assert.equal(removal?.refused[0].code, 'item_paid');
@@ -409,6 +411,8 @@ test('a line that pays a bill stores what it paid and what fell due, until it is
   assert.deepEqual((await choices()).documents, []);
   await settle(second.id, 'refused');
   assert.equal(await paid(), '4600');
+  const unpaid = (await documentDetail(server, mine, 'bill', document))!;
+  assert.deepEqual([unpaid.paid.amount, unpaid.payments.length], ['4600', 1]);
   const again = await saveCoding(server, mine, rest, [{ document, amount: '-69.00' }], who);
   assert.ok('id' in again, JSON.stringify(again));
   assert.deepEqual(await fallen(), [{ tax: 2400, count: 3 }]);
@@ -475,6 +479,15 @@ test('a line that pays a bill stores what it paid and what fell due, until it is
   assert.equal(await paid(), '0');
   const [reversed] = await inTenant(`SELECT posting_date::text AS date FROM postings WHERE reverses_posting_id = '${first.id}'`);
   assert.equal(await paidBy(reversed!.date), '0');
+  const bill = (await documentDetail(server, mine, 'bill', document))!;
+  assert.ok(bill.payments.some(({ from, booked }) => from === 'bank' && booked === 'reversed'));
+  assert.deepEqual([bill.paid.amount, bill.sent], ['0', false]);
+  assert.equal(await documentDetail(server, theirs, 'bill', document), undefined);
+  const firstPage = await documentList(server, mine, 'bill', undefined, 1);
+  const secondPage = await documentList(server, mine, 'bill', firstPage.next!, 1);
+  assert.equal(secondPage.documents.length, 1);
+  assert.notEqual(secondPage.documents[0].id, firstPage.documents[0].id);
+  assert.deepEqual(await documentList(server, theirs, 'bill'), { documents: [], next: null });
   assert.deepEqual(await fallen(), [{ tax: 1800, count: 4 }]);
   assert.equal(await removeItem(server, mine, document, { by: 'tester', now: new Date() }), undefined);
   assert.equal(await paidBy('2025-05-01'), undefined);
@@ -485,6 +498,21 @@ test('a line that pays a bill stores what it paid and what fell due, until it is
   await inTenant(`INSERT INTO document_lines (tenant_id, document_id, position, account_id, net, tax, gross)
     SELECT d.tenant_id, d.id, 1, a.id, 100, 0, 100 FROM documents d, accounts a WHERE d.party = 'Many' AND a.code = '400'`);
   assert.equal((await choices(before)).documents.length, 200);
+  const many = await documentList(server, mine, 'bill');
+  assert.equal(many.documents.length, 100);
+  await inTenant(`UPDATE documents SET removed_at = now() WHERE id = '${many.documents.at(-1)!.id}'`);
+  const following = await documentList(server, mine, 'bill', many.next!);
+  assert.equal(following.documents.length, 100);
+  assert.ok(following.documents.every(({ id }) => !many.documents.some((seen) => seen.id === id)));
+  const reported = await server.withTenant(mine, async (client) => (await client.query(openOn, [mine, '9999-12-31'])).rows);
+  const walked: string[] = [];
+  let next: string | undefined;
+  do {
+    const page = await documentList(server, mine, 'bill', next, 100, 7);
+    walked.push(...page.documents.map(({ id }) => id));
+    next = page.next ?? undefined;
+  } while (next);
+  assert.deepEqual(walked.sort(), reported.filter(({ kind }) => kind === 'bill').map(({ id }) => id).sort());
 });
 
 test('a coding is saved only as the person was shown it, once, and in their name', async () => {
@@ -592,7 +620,7 @@ test('a journal is booked once under its id, described in reports and reversed b
   const codeOf = (result: object) => ('refused' in result ? (result.refused as { code: string }[])[0].code : undefined);
   const book = (change = {}, save = true) =>
     bookJournal(server, { tenant: mine, by: { user }, journal: { ...journal, ...change }, now: new Date(), save });
-  assert.deepEqual(await book({}, false), {});
+  assert.deepEqual(await book({}, false), { rows: [] });
   assert.deepEqual(await readJournals(server, mine), []);
   const first = await book();
   assert.ok('posting' in first, JSON.stringify(first));
@@ -602,7 +630,7 @@ test('a journal is booked once under its id, described in reports and reversed b
   assert.ok('posting' in (await book(spare)));
   await inTenant(`UPDATE postings SET state = 'refused', refusal = 'PERIOD_LOCKED' WHERE external_id = '${journalKey(spare.id)}'`);
   const [refused] = await inTenant(`SELECT id FROM postings WHERE external_id = '${journalKey(spare.id)}'`);
-  assert.deepEqual(await book(spare), { posting: refused.id });
+  assert.deepEqual(await book(spare), { posting: refused.id, rows: [] });
   const posting = `external_id = '${journalKey(journal.id)}'`;
   await inTenant(`UPDATE postings SET state = 'booked', entry_id = 'journal-entry' WHERE ${posting}`);
   const posted = await postedByEntry(server, mine, [{ entry_id: 'journal-entry' }]);

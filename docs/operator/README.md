@@ -243,7 +243,23 @@ the home currency, is dated after the opening entry if there is one, its debits
 equal its credits, and each of 2 to 50 lines names an account by `code`. Bank
 accounts, the opening balances account and accounts that move only with
 documents are refused. A line may name an account with the role `tax` or
-`gateway_clearing`. A journal carries no tax code, so it is in no GST return.
+`gateway_clearing`.
+
+A line may carry a GST code in `tax`, with `reason` where the code asks for one,
+when the business is registered on the journal date. The codes are those of
+`tax show`, as for a bank line. The line's amount then includes
+GST: the tax is booked on the account with the role `tax` and the rest on the
+line's account. A sale code on a debit, or a purchase code on a credit, takes
+tax back. A line with a purchase code and tax says `supplyInfo`, `held` or
+`not_held`; tax marked `not_held` is not claimed, and to claim it later the
+journal is undone and booked again under a new id: the old id still names the
+journal that was undone. The tax is in the GST return of the journal date, on
+either basis, in the boxes of its code and not in box 9, and undoing the journal
+takes it out again. An account
+with the role `tax` or `gateway_clearing` takes only the code `outside`. A line
+without a code is in no GST return.
+
+How GST on a journal is treated is to be confirmed by Inland Revenue.
 
 ```sh
 accounting journal book --tenant T < journal.json
@@ -258,8 +274,8 @@ The first shows the journal and writes nothing. The file is JSON:
   "date": "2026-03-31",
   "reason": "Year end accrual",
   "lines": [
-    { "account": "400", "side": "debit", "amount": "10.50" },
-    { "account": "820", "side": "credit", "amount": "10.50" }
+    { "account": "400", "side": "debit", "amount": "115.00", "tax": "standard_purchase", "supplyInfo": "held" },
+    { "account": "820", "side": "credit", "amount": "115.00" }
   ]
 }
 ```
@@ -437,6 +453,28 @@ another rate can leave a difference there. It refuses with `no_books` (status
 account up to the date, or the ledger took over 20 seconds to give them; an
 earlier date has fewer). `unsettled` lists postings not booked.
 
+## Sales and purchases in the browser interface
+
+| Route | Takes and answers |
+| --- | --- |
+| `GET /api/sales/invoices`, `GET /api/purchases/bills` | The open ones: owing something, or with a payment that is not in the books. `before`: the `next` of the page before. Answers `documents`, newest document date first and up to 100 a page, each with `id`, `number`, `party`, `date`, `dueDate`, `sent` (another system sends it), `currency`, `decimals`, `total`, `paid`, `owing` and `notBooked`. |
+| `GET /api/sales/invoices/{id}`, `GET /api/purchases/bills/{id}` | The same fields, paid ones included, and `payments`: `date`, `amount`, `from` (`bank` for a coded bank line, `sender` for the system that sent the invoice) and `booked`: `booked`, `pending`, `not_booked` or `reversed`. |
+
+The sales routes need `sales.read` and the purchase routes `purchases.read`,
+which the owner holds; without it the answer is 403. `owing` is `total` less
+`paid`, below zero when more than the total was paid. A list refuses a `before`
+that does not read as a `next` with `bad_request` (400); the `next` of one list
+means nothing to the other. One request looks through at most
+1,000 invoices or bills, paid ones too, so a page can hold fewer than 100, even
+none, and still have a `next`: the list ends where `next` is `null`. An id that is no invoice, or no
+bill, of the business answers `not_found` (404). `decimals` is `null` for a
+currency these books do not know. `payments` come oldest first; a bank coding
+the ledger refused is not among them.
+
+Paid and owing mean what they mean in the report of what is owed, without a
+date: a payment on its way to the ledger counts as paid, one that is not booked
+or was reversed does not.
+
 ## Reports in the browser interface
 
 `serve` needs the ledger settings and `ledger.read` for them. Without them it
@@ -537,6 +575,21 @@ are wrong or an account of the ledger is not in the chart, and is never made up.
 `comparedWith` is the balance date before the year of the date, or `null` without
 a comparison, and `earlier` the figures at it; `yearEarlier: true` marks an unconverted balance of that date.
 `changedWhileReading`, `final` and `before_opening` are as above.
+
+Both reports, and their CSV, also take whole financial years from the
+[imported](#earlier-years) trial balances. The balance sheet does so at the end of
+an imported year, the profit and loss for a range that is exactly one, both as
+the figures asked for and as the comparison. A year on file comes from the file;
+amounts the books also hold for it are never added, and withdrawing the import
+shows them. `imported` is present when a file was used: `amount` and `earlier`
+say which figures came from one, and `notAdded` that the books also hold amounts
+for it. Figures from a file are never `final`: an import can be withdrawn. A
+year from a file with nothing before it, on file or in the books, is answered
+without a comparison. Nothing yet proves an imported year against the books. An
+imported year has no month columns (`no_months_in_imported_year`), and a balance
+sheet at one
+shows the year's income and expense as `year_earnings`, with whatever the old
+system held in retained earnings on its own account.
 
 What is owed lists under `receivable` and `payable`, by contact, each invoice and
 bill dated up to `date` with something still owing then, or with a payment that is

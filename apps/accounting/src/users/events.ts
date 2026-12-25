@@ -1,4 +1,5 @@
 import type { PoolClient } from 'pg';
+import type { AuthenticatorAction } from '../../../../libs/signin/src/authenticator.ts';
 import { record as write, type SignInAction, type Event as Written } from '../../../../libs/signin/src/events.ts';
 
 export type { Actor } from '../../../../libs/signin/src/events.ts';
@@ -36,8 +37,12 @@ export const actions = [
   'payroll_account_set',
   'history_imported',
   'history_withdrawn',
+  'authenticator_code_issued',
+  'authenticator_enrolled',
+  'authenticator_replaced',
+  'authenticator_removed',
 ] as const;
-export type Action = SignInAction | (typeof actions)[number];
+export type Action = SignInAction | AuthenticatorAction | (typeof actions)[number];
 
 export type Event = Written<Action>;
 

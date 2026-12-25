@@ -112,28 +112,48 @@ const reversedBy = (posting: string) => `EXISTS (SELECT FROM postings r WHERE r.
 
 const unbookedStates = `('refused', 'conflicted')`;
 
-export const openOn = `WITH payments AS (
+const payments = (only: (row: 'a' | 'i') => string) => `
     SELECT a.document_id, a.amount, p.state NOT IN ${unbookedStates} AS booked FROM allocations a
       JOIN bank_matches m ON m.tenant_id = a.tenant_id AND m.id = a.match_id
       JOIN postings p ON p.tenant_id = m.tenant_id AND p.id = m.posting_id
-      WHERE a.tenant_id = $1 AND p.posting_date <= $2 AND NOT ${reversedBy('p')}
+      WHERE a.tenant_id = $1${only('a')} AND p.posting_date <= $2 AND NOT ${reversedBy('p')}
         AND p.state <> 'refused'
     UNION ALL
     SELECT i.document_id, i.amount, p.state NOT IN ${unbookedStates} FROM invoice_payments i
       JOIN postings p ON p.tenant_id = i.tenant_id AND p.id = i.posting_id
-      WHERE i.tenant_id = $1 AND i.paid_on <= $2 AND NOT ${reversedBy('p')}
-  ), paid AS (SELECT document_id, sum(amount) FILTER (WHERE booked) AS amount,
-      sum(amount) FILTER (WHERE NOT booked) AS unbooked FROM payments GROUP BY document_id)
-  SELECT d.id, d.kind, d.number, d.party, d.document_date::text AS date, coalesce(s.due_date, d.due_date)::text AS "dueDate",
-    d.currency, sum(l.gross)::text AS total, coalesce(paid.amount, 0)::text AS paid,
+      WHERE i.tenant_id = $1${only('i')} AND i.paid_on <= $2 AND NOT ${reversedBy('p')}`;
+
+const sums = `sum(amount) FILTER (WHERE booked) AS amount, sum(amount) FILTER (WHERE NOT booked) AS unbooked`;
+
+const listed = `d.id, d.kind, d.number, d.party, d.document_date::text AS date, coalesce(s.due_date, d.due_date)::text AS "dueDate",
+    d.currency`;
+
+const sentBy = `LEFT JOIN sent_invoices s ON s.tenant_id = d.tenant_id AND s.source_id = d.source_id`;
+
+export const openOn = `WITH payments AS (${payments(() => '')}
+  ), paid AS (SELECT document_id, ${sums} FROM payments GROUP BY document_id)
+  SELECT ${listed}, sum(l.gross)::text AS total, coalesce(paid.amount, 0)::text AS paid,
     coalesce(paid.unbooked, 0)::text AS "notBooked"
   FROM documents d JOIN document_lines l ON l.tenant_id = d.tenant_id AND l.document_id = d.id
   LEFT JOIN paid ON paid.document_id = d.id
-  LEFT JOIN sent_invoices s ON s.tenant_id = d.tenant_id AND s.source_id = d.source_id
+  ${sentBy}
   WHERE d.tenant_id = $1 AND d.removed_at IS NULL AND d.document_date <= $2
   GROUP BY d.tenant_id, d.id, s.due_date, paid.amount, paid.unbooked
   HAVING sum(l.gross) <> coalesce(paid.amount, 0) OR paid.unbooked IS NOT NULL
   LIMIT ${mostDocuments + 1}`;
+
+export const openPage = `SELECT ${listed}, d.source_id IS NOT NULL AS sent, line.total::text AS total,
+    coalesce(paid.amount, 0)::text AS paid, coalesce(paid.unbooked, 0)::text AS "notBooked",
+    line.total IS NOT NULL AND (line.total <> coalesce(paid.amount, 0) OR paid.unbooked IS NOT NULL) AS open
+  FROM (SELECT * FROM documents WHERE tenant_id = $1 AND kind = $3 AND removed_at IS NULL AND document_date <= $2
+      AND (document_date, id) < (coalesce($4::date, 'infinity'), coalesce($5::uuid, 'ffffffff-ffff-ffff-ffff-ffffffffffff'))
+    ORDER BY document_date DESC, id DESC LIMIT $6) d
+  ${sentBy}
+  CROSS JOIN LATERAL (SELECT sum(l.gross) AS total FROM document_lines l
+    WHERE l.tenant_id = d.tenant_id AND l.document_id = d.id) line
+  CROSS JOIN LATERAL (SELECT ${sums}
+    FROM (${payments((row) => ` AND ${row}.document_id = d.id`)}) own) paid
+  ORDER BY d.document_date DESC, d.id DESC`;
 
 const openedOn = `SELECT p.posting_date::text AS date FROM postings p WHERE p.tenant_id = $1 AND p.kind = 'opening'
   AND p.state <> 'refused' AND NOT EXISTS (SELECT FROM postings r WHERE r.tenant_id = p.tenant_id

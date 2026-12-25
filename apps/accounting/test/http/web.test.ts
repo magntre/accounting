@@ -78,6 +78,7 @@ const client = {
     if (text.startsWith('SELECT bank_account_id AS account FROM bank_lines')) {
       return { rows: values?.[1] === bankLine.id ? [{ account: bankAccount.id }] : [] };
     }
+    if (text.startsWith('SELECT d.id, d.kind, d.number')) return { rows: [] };
     if (text.startsWith('SELECT l.id')) return { rows: [bankLine] };
     if (text.startsWith('SELECT count(*)::int AS open')) return { rows: [{ open: 4 }] };
     if (text.startsWith('SELECT 1 FROM books')) return { rows: [] };
@@ -219,6 +220,10 @@ test('every route is listed with its permission', () => {
     ['POST /api/invoices/held/release', 'invoices.held.release'],
     ['POST /api/invoices/held/dismiss', 'invoices.held.dismiss'],
     ['GET /api/journals', 'journals.read'],
+    ['GET /api/sales/invoices', 'sales.read'],
+    ['GET /api/sales/invoices/:id', 'sales.read'],
+    ['GET /api/purchases/bills', 'purchases.read'],
+    ['GET /api/purchases/bills/:id', 'purchases.read'],
     ['GET /api/rates', 'rates.read'],
     ['POST /api/rates/import', 'rates.import'],
     ['GET /api/reports/trial-balance', 'reports.trial_balance.read'],
@@ -400,6 +405,17 @@ test('an upload is listed or removed and a line left out only by its own id', as
   assert.deepEqual(JSON.parse((await post('K', excluded, '{"reason":null}')).body), { reason: null });
   assert.deepEqual(JSON.parse((await post('I', excluded, '{"reason":"twice"}')).body), { reason: 'twice' });
   assert.deepEqual([user, 'line_excluded', bankLine.id].map((value) => recorded.at(-1)!.includes(value)), [true, true, true]);
+});
+
+test('invoices and bills are listed, and one is found only by its own id', async () => {
+  const session = (letter: string) => ({ cookie: `__Host-session=${letter.repeat(43)}` });
+  for (const [letter, path] of [['L', '/api/sales/invoices'], ['M', '/api/purchases/bills']]) {
+    assert.deepEqual(JSON.parse((await send('GET', path, session(letter))).body), { documents: [], next: null });
+    assert.deepEqual(codeOf(await send('GET', `${path}?before=2`, session(letter))), [400, 'bad_request']);
+    const other = session(letter === 'L' ? 'N' : 'O');
+    assert.deepEqual(codeOf(await send('GET', `${path}/x`, other)), [404, 'not_found']);
+    assert.deepEqual(codeOf(await send('GET', `${path}/${tenant}`, other)), [404, 'not_found']);
+  }
 });
 
 test('a coding needs its parts and its plan, and a line of the tenant', async () => {

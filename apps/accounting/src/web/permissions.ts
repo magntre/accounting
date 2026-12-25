@@ -22,6 +22,8 @@ export const exportTrialBalance = 'reports.trial_balance.export';
 export const readAccountLines = 'reports.account_lines.read';
 export const exportAccountLines = 'reports.account_lines.export';
 export const exportGeneralLedger = 'reports.general_ledger.export';
+export const readSales = 'sales.read';
+export const readPurchases = 'purchases.read';
 export const readOwed = 'reports.owed.read';
 export const exportOwed = 'reports.owed.export';
 export const readReportLines = 'reports.lines.read';
@@ -69,6 +71,8 @@ const owner = [
   readAccountLines,
   exportAccountLines,
   exportGeneralLedger,
+  readSales,
+  readPurchases,
   readOwed,
   exportOwed,
   readReportLines,

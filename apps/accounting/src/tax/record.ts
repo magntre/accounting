@@ -39,7 +39,7 @@ export function asReturn(header: RecordRow, entries: readonly EntryRow[]): TaxRe
 
 const entries = `SELECT 0 AS total, d.id, d.posting_id AS posting, p.reverses_posting_id AS reverses,
     ${countedOn}::text AS date, t.code, NULL AS "supplyInfo", d.home_net::text AS net, d.home_tax::text AS tax,
-    d.home_gross::text AS gross, m.line_id AS "bankLineId", v.description, c.id AS "documentId", c.kind AS "documentKind",
+    d.home_gross::text AS gross, m.line_id AS "bankLineId", coalesce(v.description, j.reason) AS description, c.id AS "documentId", c.kind AS "documentKind",
     c.number, c.party, c.document_date::text AS "documentDate", e.period_start::text AS "lateStart",
     e.period_end::text AS "lateEnd", i.late_reason AS reason
   FROM tax_returns o
@@ -51,6 +51,7 @@ const entries = `SELECT 0 AS total, d.id, d.posting_id AS posting, p.reverses_po
   JOIN postings p ON p.tenant_id = d.tenant_id AND p.id = d.posting_id
   LEFT JOIN bank_matches m ON m.tenant_id = d.tenant_id AND m.posting_id = coalesce(p.reverses_posting_id, p.id)
   LEFT JOIN bank_line_versions v ON v.tenant_id = m.tenant_id AND v.line_id = m.line_id AND v.number = m.line_version
+  LEFT JOIN journals j ON j.tenant_id = t.tenant_id AND j.posting_id = t.journal_posting_id
   LEFT JOIN documents c ON c.tenant_id = t.tenant_id AND c.id = t.document_id
   LEFT JOIN supply_information s ON s.tenant_id = t.tenant_id AND s.document_id = t.document_id
   LEFT JOIN tax_returns e ON e.tenant_id = f.tenant_id AND e.registration_id = f.registration_id

@@ -10,6 +10,7 @@ export type Issued = { user: string; code: string; expires: Date };
 export type Listed = { id: string; name: string; state: 'linked' | 'unlinked' | 'disabled'; provider: string; email: string | null; role: string };
 
 export type Ready = (client: PoolClient, tenant: string) => Promise<Refused | undefined>;
+export type Forget = (client: PoolClient, operator: Operator, user: string) => Promise<void>;
 
 const uuid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 
@@ -94,7 +95,7 @@ async function shutOut(client: PoolClient, { tenant, now }: Operator, user: stri
   await client.query('DELETE FROM sessions WHERE tenant_id = $1 AND user_id = $2', [tenant, user]);
 }
 
-export function unlinkUser(operator: Operator, user: string): Promise<void | Refused> {
+export function unlinkUser(operator: Operator, user: string, forget?: Forget): Promise<void | Refused> {
   return onUser(operator, user, async (client, { linked }) => {
     if (!linked) return refused('not_linked', 'the user is not linked');
     await client.query(
@@ -102,11 +103,12 @@ export function unlinkUser(operator: Operator, user: string): Promise<void | Ref
       [operator.tenant, user, operator.now],
     );
     await shutOut(client, operator, user);
+    await forget?.(client, operator, user);
     await note(client, operator, 'unlinked', user);
   });
 }
 
-export function disableUser(operator: Operator, user: string): Promise<void | Refused> {
+export function disableUser(operator: Operator, user: string, forget?: Forget): Promise<void | Refused> {
   return onUser(operator, user, async (client, { disabled }) => {
     if (disabled) return refused('user_disabled', 'the user is disabled');
     await client.query('UPDATE users SET disabled_at = $3 WHERE tenant_id = $1 AND id = $2', [
@@ -115,6 +117,7 @@ export function disableUser(operator: Operator, user: string): Promise<void | Re
       operator.now,
     ]);
     await shutOut(client, operator, user);
+    await forget?.(client, operator, user);
     await note(client, operator, 'disabled', user);
   });
 }

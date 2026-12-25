@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import test from 'node:test';
 import type { Account } from '../bank/parts.ts';
+import { newZealand } from '../countries/nz/index.ts';
+import type { Dated } from '../tax/settings.ts';
 import { journalFrom, judgeJournal, sameJournal, mostReason, mostLines, type Journal } from './journal.ts';
 
 const account = (code: string, role: string | null = null, bank = false): Account => ({ id: `id-${code}`, code, role, bank });
@@ -15,6 +17,16 @@ const accounts = [
 ];
 const books = { currency: 'NZD', timeZone: 'Pacific/Auckland' };
 const now = new Date('2026-05-01T00:00:00Z');
+const settings: Dated = {
+  startsOn: '2024-04-01',
+  registered: true,
+  basis: 'payments',
+  filingMonths: 6,
+  cycleEndMonth: 3,
+  balanceMonth: 3,
+  rounding: 'per_line',
+};
+const registered = { ...books, tax: { country: newZealand, settings } };
 const line = (code: string, side: 'debit' | 'credit', amount: string) => ({ account: code, side, amount });
 const given: Journal = {
   id: randomUUID(),
@@ -40,16 +52,21 @@ test('a journal has an id, a date, a reason and lines of account, side and amoun
     { lines: [given.lines[0], { ...given.lines[1], side: 'both' }] },
     { lines: [given.lines[0], { ...given.lines[1], amount: 12.5 }] },
     { lines: [given.lines[0], null] },
+    { lines: [given.lines[0], { ...given.lines[1], tax: 5 }] },
+    { lines: [given.lines[0], { ...given.lines[1], reason: null }] },
   ];
   for (const change of wrong) assert.deepEqual(codes(journalFrom({ ...given, ...change })), ['bad_journal']);
   assert.deepEqual(codes(journalFrom(null)), ['bad_journal']);
 });
 
 test('balanced lines become amounts in minor units on their accounts, the tax account among them', () => {
-  assert.deepEqual(judged({ lines: [line('800', 'debit', '0.05'), line('610', 'credit', '0.05')] }), [
-    { account: 'id-800', side: 'debit', amount: 5n },
-    { account: 'id-610', side: 'credit', amount: 5n },
-  ]);
+  assert.deepEqual(judged({ lines: [line('800', 'debit', '0.05'), line('610', 'credit', '0.05')] }), {
+    lines: [
+      { account: 'id-800', side: 'debit', amount: 5n },
+      { account: 'id-610', side: 'credit', amount: 5n },
+    ],
+    rows: [],
+  });
 });
 
 test('a journal is refused for its date, its amounts, its accounts and a difference', () => {
@@ -86,4 +103,59 @@ test('the same journal is one with the same date, text and lines, however its am
     { lines: [...given.lines, given.lines[0]] },
   ];
   for (const change of others) assert.equal(sameJournal(held, { ...given, ...change }, 'NZD'), false);
+});
+
+const coded = (code: string, side: 'debit' | 'credit', amount: string, tax: string, supplyInfo?: string) =>
+  ({ ...line(code, side, amount), tax, supplyInfo });
+const taxed = (lines: Journal['lines'], chart = accounts) => judgeJournal({ ...given, lines }, chart, registered, now);
+
+test('a tax code takes the tax out of its line and books it on the tax account', () => {
+  const result = taxed([coded('400', 'debit', '115.00', 'standard_purchase', 'held'), line('610', 'credit', '115.00')]);
+  assert.deepEqual(result, {
+    lines: [
+      { account: 'id-400', side: 'debit', amount: 10000n },
+      { account: 'id-800', side: 'debit', amount: 1500n },
+      { account: 'id-610', side: 'credit', amount: 11500n },
+    ],
+    rows: [
+      {
+        position: 1, direction: 'purchase', code: 'standard_purchase', reason: null,
+        net: 10000n, tax: 1500n, gross: 11500n, supplyInfo: 'held',
+      },
+    ],
+  });
+});
+
+test('a sale is a credit: a debit of it takes the sale and its tax back', () => {
+  const amounts = (side: 'debit' | 'credit', other: 'debit' | 'credit') => {
+    const result = taxed([coded('400', side, '23.00', 'standard_sale'), line('610', other, '23.00')]);
+    assert.ok(!('refused' in result));
+    return result.rows.map(({ net, tax, gross }) => [net, tax, gross]);
+  };
+  assert.deepEqual(amounts('credit', 'debit'), [[2000n, 300n, 2300n]]);
+  assert.deepEqual(amounts('debit', 'credit'), [[-2000n, -300n, -2300n]]);
+});
+
+test('a coded line is refused without a registration, a tax account or what its code asks', () => {
+  const lines = [coded('400', 'debit', '115.00', 'standard_purchase', 'held'), line('610', 'credit', '115.00')];
+  assert.deepEqual(codes(judgeJournal({ ...given, lines }, accounts, books, now)), ['not-registered']);
+  assert.deepEqual(codes(taxed(lines, accounts.filter(({ role }) => role !== 'tax'))), ['no_tax_account']);
+  assert.deepEqual(codes(taxed([coded('400', 'debit', '115.00', 'standard_purchase'), lines[1]])), ['supply_info']);
+  assert.deepEqual(codes(taxed([coded('800', 'debit', '115.00', 'standard_purchase', 'held'), lines[1]])), ['account']);
+  assert.deepEqual(codes(taxed([coded('800', 'debit', '115.00', 'outside'), lines[1]])), []);
+  assert.deepEqual(codes(taxed([coded('400', 'debit', '115.00', 'gst'), lines[1]])), ['unknown-tax-code']);
+  assert.deepEqual(codes(taxed([{ ...line('400', 'debit', '115.00'), reason: 'exported' }, lines[1]])), ['unknown-tax-code']);
+});
+
+test('a coded journal is the same only with the same codes', () => {
+  const lines = [coded('400', 'debit', '115.00', 'standard_purchase', 'held'), line('610', 'credit', '115.00')];
+  const held = {
+    date: given.date,
+    reason: given.reason,
+    lines: [['400', 'debit', '11500', 'standard_purchase', null, 'held'], ['610', 'credit', '11500']],
+  };
+  assert.equal(sameJournal(held, { ...given, lines }, 'NZD'), true);
+  for (const change of [{ supplyInfo: 'not_held' }, { tax: 'zero_purchase' }, { reason: 'x' }, { tax: undefined }]) {
+    assert.equal(sameJournal(held, { ...given, lines: [{ ...lines[0], ...change }, lines[1]] }, 'NZD'), false);
+  }
 });

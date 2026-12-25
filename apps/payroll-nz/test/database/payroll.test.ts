@@ -12,6 +12,9 @@ import { approveHours, enterHours, listHours } from '../../src/hours/store.ts';
 import { leaveKinds } from '../../src/leave-days/rules.ts';
 import { approveLeave, enterLeave, listLeave } from '../../src/leave-days/store.ts';
 import { loadMigrations } from '../../src/database/migrations.ts';
+import { sendJournals } from '../../src/journal/send.ts';
+import type { Answer, Posting } from '../../src/journal/posting.ts';
+import { approveRun, calculateRun } from '../../src/runs/store.ts';
 
 const name = `test_${randomUUID().replaceAll('-', '')}`;
 const at = (user: string, database = name) => `postgres://${user}@postgres:5432/${database}`;
@@ -497,5 +500,125 @@ test('family violence leave is an owner’s alone, and is kept like every other 
     await assert.rejects(all(owner, mine, `UPDATE ${table} SET tenant_id = tenant_id`), /is not allowed/);
     await assert.rejects(all(owner, mine, `DELETE FROM ${table}`), /is not allowed/);
     await assert.rejects(all(owner, mine, `TRUNCATE ${table} CASCADE`), /is not allowed/);
+  }
+});
+
+test('a pay run is worked out from approved hours, approved as it stands, replaced by name and kept', async () => {
+  const tenant = randomUUID();
+  await setup(tenant, 'Pacific/Auckland');
+  const id = () => randomUUID();
+  const [importId, person, employmentId, clerk, first, second] = [id(), id(), id(), id(), id(), id()];
+  const put = (text: string, ...values: unknown[]) => all(server, tenant, text, [tenant, ...values]);
+  await put(`INSERT INTO imports (tenant_id, id, kind, sha256, imported_by) VALUES ($1, $2, 'terms', repeat('0', 64), 'x')`, importId);
+  await put(`INSERT INTO employees (tenant_id, id, code, name, born, ird_state, bank_state)
+    VALUES ($1, $2, 'E1', 'Hana', '1990-01-01', 'not-given', 'not-given')`, person);
+  await put(`INSERT INTO employments (tenant_id, id, employee_id, role, starts) VALUES ($1, $2, $3, 'Cook', '2027-01-04')`,
+    employmentId, person);
+  await put(`INSERT INTO terms (tenant_id, employment_id, dated, import_id, pay_fixed_by, rate_cents, rate_per, pay_cycle,
+    work_pattern, holiday_region) VALUES ($1, $2, '2027-01-04', $3, 'hour-or-piece', 3000, 'hour', 'weekly', 'mon=8', 'otago')`,
+    employmentId, importId);
+  await put(`INSERT INTO declarations (tenant_id, employee_id, dated, received, import_id, tax_code, kiwisaver)
+    VALUES ($1, $2, '2027-01-04', '2027-01-04', $3, 'M', 'not-a-member')`, person, importId);
+  for (const [user, role] of [[clerk, 'clerk'], [first, 'owner'], [second, 'owner']]) {
+    await put('INSERT INTO users (tenant_id, id, name, role) VALUES ($1, $2, $3, $4)', user, 'Hana', role);
+    await put(`INSERT INTO identities (tenant_id, id, user_id, provider, issuer, subject)
+      VALUES ($1, $2, $2, 'google', 'issuer', $3)`, user, id());
+  }
+  const [asClerk, one, two] = [clerk, first, second].map((user) => ({ tenant, user }));
+  const worked = async (date: string, replaces?: string, hundredths = 800) => {
+    const record = id();
+    await put(`INSERT INTO hours (tenant_id, id, employment_id, worked_on, replaces, ordinary_hundredths, overtime_hundredths,
+      entered_by) VALUES ($1, $2, $3, $4, $5, $6, 0, $7)`, record, employmentId, date, replaces ?? null, hundredths, clerk);
+    return record;
+  };
+  const approved = async (date: string, replaces?: string, hundredths?: number) => {
+    const record = await worked(date, replaces, hundredths);
+    assert.equal(await approveHours(server, one!, [record]), undefined);
+    return record;
+  };
+  const today = parseDate('2027-03-15');
+  const idle = id();
+  await put(`INSERT INTO employments (tenant_id, id, employee_id, role, starts) VALUES ($1, $2, $3, 'Baker', '2027-01-04')`,
+    idle, person);
+  await put(`INSERT INTO terms (tenant_id, employment_id, dated, import_id, pay_fixed_by, rate_cents, rate_per, pay_cycle,
+    work_pattern, holiday_region) VALUES ($1, $2, '2027-01-04', $3, 'hour-or-piece', 3000, 'hour', 'weekly', 'mon=8', 'otago')`,
+    idle, importId);
+  const monday = await worked('2027-03-01');
+  const request = {
+    frequency: 'weekly', from: parseDate('2027-03-01'), to: parseDate('2027-03-07'),
+    payDate: parseDate('2027-03-10'), anniversaryDayInPeriod: false,
+  } as const;
+  const refusal = (result: object | undefined) =>
+    result && 'refused' in result ? (result.refused as { code: string }[])[0]!.code : undefined;
+  const calculated = async (change: object = {}) => {
+    const result = await calculateRun(server, one!, { ...request, ...change }, today);
+    assert.ok('id' in result, JSON.stringify(result));
+    return result.id;
+  };
+  assert.equal(refusal(await calculateRun(server, asClerk!, request, today)), 'not_allowed');
+  assert.equal(refusal(await calculateRun(server, one!, request, today)), 'not_worked_out', 'the hours are not approved');
+  assert.equal(await approveHours(server, one!, [monday]), undefined);
+  const initial = await calculateRun(server, one!, request, today);
+  assert.ok('id' in initial, JSON.stringify(initial));
+  assert.deepEqual(initial.withoutHours, [idle]);
+  const run = initial.id;
+  const stranger = { tenant: theirs, user: id() };
+  await all(server, theirs, `INSERT INTO users (tenant_id, id, name, role) VALUES ($1, $2, 'Tama', 'owner')`, [theirs, stranger.user]);
+  assert.equal(refusal(await approveRun(server, stranger, run)), 'not_waiting');
+  assert.equal(refusal(await calculateRun(server, two!, request, today)), 'already_paid');
+  assert.equal(refusal(await approveRun(server, asClerk!, run)), 'not_allowed');
+  assert.equal(refusal(await approveRun(server, one!, run)), 'own_entry');
+  await approved('2027-03-02');
+  assert.equal(refusal(await approveRun(server, two!, run)), 'changed');
+  const again = await calculated({ replaces: run });
+  assert.equal(refusal(await approveRun(server, two!, run)), 'not_waiting');
+  assert.equal(await approveRun(server, two!, again), undefined);
+  assert.equal(refusal(await approveRun(server, two!, again)), 'not_waiting');
+  await approved('2027-03-01', monday, 700);
+  const corrected = await calculated({ replaces: again });
+  assert.equal(await approveRun(server, two!, corrected), undefined);
+  assert.deepEqual(
+    await all(server, tenant, `SELECT r.replaces, p.pay->'gross'->'minor'->>'$bigint' AS gross, a.own_entry AS own
+      FROM pay_runs r JOIN pay_run_pays p ON p.run_id = r.id LEFT JOIN pay_run_approvals a ON a.run_id = r.id
+      ORDER BY r.calculated_at`),
+    [
+      { replaces: null, gross: '24000', own: null },
+      { replaces: run, gross: '48000', own: false },
+      { replaces: again, gross: '45000', own: false },
+    ],
+  );
+  const posted: Posting[] = [];
+  const answering = (state: Answer['state']) => async (posting: Posting) => {
+    posted.push(posting);
+    return { state, reason: '', ...(state === 'BOOKED' && { bookedDate: posting.pay_date }) };
+  };
+  await assert.rejects(sendJournals(server, tenant, () => Promise.reject(new Error('no answer'))), /no answer/);
+  for (const state of ['SAVED', 'SAVED', 'BOOKED'] as const) {
+    assert.deepEqual((await sendJournals(server, tenant, answering(state))).map(({ run }) => run), [corrected]);
+  }
+  assert.deepEqual(await sendJournals(server, tenant, answering('BOOKED')), []);
+  assert.deepEqual(posted[1], posted[0]);
+  assert.equal(posted[0]!.lines.find(({ role }) => role === 'ROLE_WAGES')!.amount, '45000');
+  assert.equal(posted[0]!.replaces, undefined);
+  const later = await calculated({ replaces: corrected });
+  assert.equal(await approveRun(server, two!, later), undefined);
+  assert.deepEqual((await sendJournals(server, tenant, answering('HELD'))).map(({ run }) => run), [later]);
+  assert.equal(posted.at(-1)!.replaces, corrected);
+  assert.deepEqual(
+    await all(server, tenant, `SELECT run_id, state FROM pay_run_posting_answers ORDER BY number`),
+    [{ run_id: corrected, state: 'SAVED' }, { run_id: corrected, state: 'BOOKED' }, { run_id: later, state: 'HELD' }],
+  );
+  const copy = (replaces: string, to = '2027-03-07') =>
+    put(`INSERT INTO pay_runs (tenant_id, id, pay_cycle, period_from, period_to, pay_date, replaces, without_hours,
+      calculated_on, calculated_by) VALUES ($1, gen_random_uuid(), 'weekly', '2027-03-01', $3, '2027-03-10', $2, '{}',
+      '2027-03-15', $4)`, replaces, to, first);
+  await assert.rejects(copy(run), /duplicate key/);
+  await assert.rejects(copy(later, '2027-03-08'), /foreign key/);
+  for (const table of ['pay_runs', 'pay_run_pays', 'pay_run_approvals', 'pay_run_postings', 'pay_run_posting_answers']) {
+    assert.equal(await count(theirs, table), 0);
+    await assert.rejects(all(server, tenant, `DELETE FROM ${table}`), /permission denied/);
+    await assert.rejects(all(owner, tenant, `UPDATE ${table} SET tenant_id = tenant_id`), /is not allowed/);
+    await assert.rejects(all(owner, tenant, `DELETE FROM ${table}`), /is not allowed/);
+    await assert.rejects(all(owner, tenant, `TRUNCATE ${table} CASCADE`), /is not allowed/);
   }
 });
