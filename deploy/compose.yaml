@@ -24,6 +24,17 @@ x-books: &books
   ACCOUNTING_DATABASE_PASSWORD_FILE: /pki/database.password
   NODE_EXTRA_CA_CERTS: /pki/database-ca.pem
 
+x-web-settings: &web-settings
+  - path: ${MAGNTRE_HOME:?}/web.env
+    required: false
+
+x-ledger-calls: &ledger-calls
+  ACCOUNTING_CORE_ADDRESS: core:8443
+  ACCOUNTING_CORE_CA: /pki/core-ca.pem
+  ACCOUNTING_CORE_SECRET_FILE: /pki/core.secret
+  ACCOUNTING_LEDGER_ADDRESS: ledger:8443
+  ACCOUNTING_LEDGER_CA: /pki/server-ca.pem
+
 services:
   files:
     image: &postgres postgres:19.0@sha256:a3b48114862b375a73475637947e96ac529f8833eb805f85e9b3c7257e5f03e8
@@ -144,15 +155,32 @@ services:
   books:
     <<: [*offline, *hardened, *accounting]
     profiles: [setup]
+    env_file: *web-settings
     environment:
-      <<: *books
-      ACCOUNTING_CORE_ADDRESS: core:8443
-      ACCOUNTING_CORE_CA: /pki/core-ca.pem
-      ACCOUNTING_CORE_SECRET_FILE: /pki/core.secret
-      ACCOUNTING_LEDGER_ADDRESS: ledger:8443
-      ACCOUNTING_LEDGER_CA: /pki/server-ca.pem
+      <<: [*books, *ledger-calls]
     volumes:
       - ${MAGNTRE_HOME:?}/accounting:/pki:ro
+
+  accounting-outbox:
+    <<: [*service, *hardened, *accounting]
+    command: ["outbox", "run", "--tenant-file", "/tenant"]
+    stop_grace_period: 15s
+    environment:
+      <<: [*books, *ledger-calls]
+    volumes:
+      - ${MAGNTRE_HOME:?}/accounting/database.password:/pki/database.password:ro
+      - ${MAGNTRE_HOME:?}/accounting/database-ca.pem:/pki/database-ca.pem:ro
+      - ${MAGNTRE_HOME:?}/accounting/core.secret:/pki/core.secret:ro
+      - ${MAGNTRE_HOME:?}/accounting/core-ca.pem:/pki/core-ca.pem:ro
+      - ${MAGNTRE_HOME:?}/accounting/server-ca.pem:/pki/server-ca.pem:ro
+      - ${MAGNTRE_HOME:?}/tenant:/tenant:ro
+    depends_on:
+      core:
+        condition: service_started
+      ledger:
+        condition: service_started
+      postgres:
+        condition: service_healthy
 
   accounting-feed:
     <<: [*service, *hardened, *accounting]
@@ -189,6 +217,7 @@ services:
     networks: [back, front]
     ports:
       - "${MAGNTRE_WEB_ADDRESS:-127.0.0.1}:${MAGNTRE_WEB_PORT:-443}:8443"
+    env_file: *web-settings
     environment:
       <<: *books
       ACCOUNTING_WEB_ORIGIN: ${ACCOUNTING_WEB_ORIGIN:-}

@@ -19,7 +19,7 @@ running=$(compose ps --status running --services) || {
   exit 1
 }
 compose --progress quiet run --rm -T --no-deps expiry || needs_attention "the certificates did not pass"
-services="postgres core ledger accounting-feed"
+services="postgres core ledger accounting-outbox accounting-feed"
 [ ! -f "$web" ] || services="$services accounting"
 for service in $services; do
   echo "$running" | grep -qx "$service" || needs_attention "$service is not running"
@@ -27,6 +27,10 @@ done
 books=$(compose --progress quiet run --rm -T --no-deps books check 2>&1) || {
   echo "$books" >&2
   needs_attention "accounting's database did not pass its check"
+}
+waiting=$(compose --progress quiet run --rm -T --no-deps books outbox check --tenant "$(cat "$MAGNTRE_HOME/tenant")" 2>&1) || {
+  echo "$waiting" >&2
+  needs_attention "postings wait too long for the ledger, or could not be counted"
 }
 
 [ "$attention" -ne 0 ] || echo "check: nothing needs attention"
