@@ -4,7 +4,7 @@ import { parseDate } from '../../run/dates.ts';
 import { nzd } from '../../run/money.ts';
 import { calculatePay, type PayRun } from '../calc/pay-run.ts';
 import { parseTaxCode, taxCodeText } from '../calc/tax-code.ts';
-import { employmentInformationFile, type EmployeePay, type EmploymentInformation } from './employment-information.ts';
+import { employmentAmendmentFile, employmentInformationFile, type EmployeePay, type EmploymentInformation } from './employment-information.ts';
 
 const week: PayRun = {
   payDate: parseDate('2027-04-01'),
@@ -183,4 +183,57 @@ test('a final return with employees, part hours and a tailored code with a stude
   assert.equal(row![3], 'STC');
   assert.deepEqual(header!.slice(3, 5), ['Y', 'N']);
   assert.equal(row![9], '3');
+});
+
+const nil = ',,,,,,,,,0,0,0,0,0,0,0,0,,0,0,0,0,0,0,0,0,0';
+const { employer, payDate } = file;
+
+test('an amendment pairs what was filed with what replaces it, as FILE 3.5 lays them out', () => {
+  const corrected = { ...aroha, minutesPaid: 2400n };
+  const [, filedLine] = employmentInformationFile({ ...file, employees: [aroha] }).split('\r\n');
+  const [, correctedLine] = employmentInformationFile({ ...file, employees: [corrected] }).split('\r\n');
+  const fields = (row: string | undefined) => row!.slice('DEI'.length);
+  assert.equal(
+    employmentAmendmentFile({
+      employer,
+      payDate,
+      changes: [
+        { filed: aroha, corrected },
+        { filed: null, corrected: aroha },
+        { filed: aroha, corrected: null },
+      ],
+    }),
+    [
+      'EIA2,035901981,20270401,,Pat Payroll,04 555 0100,0001',
+      `DTI${fields(filedLine)}`,
+      `DAI${fields(correctedLine)}`,
+      `DTI${nil}`,
+      `DAI${fields(filedLine)}`,
+      `DTI${fields(filedLine)}`,
+      `DAI${nil}`,
+      '',
+    ].join('\r\n'),
+  );
+  assert.equal(`DTI${nil}`.split(',').length, filedLine!.split(',').length);
+});
+
+test('an amendment with nothing in it, or for a pay of another day, is refused', () => {
+  assert.throws(() => employmentAmendmentFile({ employer, payDate, changes: [] }), { code: 'invalid-file-field' });
+  const otherDay = { ...aroha, pay: { ...aroha.pay, payDate: parseDate('2027-04-08') } };
+  for (const [changes, message] of [
+    [[{ filed: aroha, corrected: otherDay }], /^Change 1, corrected line, in the list: /],
+    [[{ filed: otherDay, corrected: aroha }], /^Change 1, filed line, in the list: /],
+  ] as const) {
+    assert.throws(() => employmentAmendmentFile({ employer, payDate, changes }), { code: 'invalid-date', message });
+  }
+  assert.throws(() => employmentAmendmentFile({ employer, payDate: parseDate('2027-03-31'), changes: [] }), {
+    code: 'no-file-layout-for-date',
+  });
+});
+
+test('a phone number that would start with a hyphen is refused', () => {
+  assert.throws(
+    () => employmentAmendmentFile({ employer: { ...employer, contactPhone: '-1-1' }, payDate, changes: [{ filed: aroha, corrected: null }] }),
+    { code: 'invalid-file-field' },
+  );
 });

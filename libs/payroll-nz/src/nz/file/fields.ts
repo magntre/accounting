@@ -20,8 +20,8 @@ export function text(label: string, value: string, longest: number): string {
 }
 
 export function phone(label: string, value: string): string {
-  if (value !== value.trim() || !/^[A-Za-z0-9 -]{1,12}$/.test(value)) {
-    refuse(`${label} cannot go in the file: use up to 12 letters, digits, spaces or hyphens.`);
+  if (value !== value.trim() || !/^[A-Za-z0-9][A-Za-z0-9 -]{0,11}$/.test(value)) {
+    refuse(`${label} cannot go in the file: use up to 12 letters, digits, spaces or hyphens, starting with a letter or digit.`);
   }
   return value;
 }

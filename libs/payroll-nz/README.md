@@ -184,6 +184,13 @@ refused.
   payments, prior period adjustments and employee share schemes are filed as
   nil, as none of them is worked out.
 
+`employmentAmendmentFile` writes the `EIA2` file (section 3.5) that corrects a
+pay day already filed with `HEI2`. Each change gives the employee's
+details and pay as filed, what replaces them, or both: one alone removes or
+adds a line. The
+figures given are written as they are, never worked out again, so keep what was
+filed: the app does not store it yet.
+
 ## Refusals
 
 A case that is not built, or a date no table covers, is refused with a message
