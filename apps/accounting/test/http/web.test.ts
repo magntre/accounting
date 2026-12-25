@@ -156,10 +156,18 @@ function send(method: string, path: string, headers: Record<string, string> = {}
   });
 }
 
-async function lineWith(status: number | string): Promise<{ route: string; status: number | string; code?: string; cause?: string }> {
+async function lineWith(status: number | string): Promise<{ address?: string; route: string; status: number | string; code?: string; cause?: string }> {
   for (;;) {
     const found = lines.map((line) => JSON.parse(line)).find((line) => line.status === status);
     if (found) return found;
+    await new Promise<void>((resolve) => (logged = resolve));
+  }
+}
+
+async function addressed(count: number): Promise<unknown[]> {
+  for (;;) {
+    const failed = lines.map((line) => JSON.parse(line)).filter((line) => line.code);
+    if (failed.length >= count) return failed.map(({ code, address }) => [code, address]);
     await new Promise<void>((resolve) => (logged = resolve));
   }
 }
@@ -712,19 +720,23 @@ test('one address holds only so many connections, unless it is a trusted proxy',
     if (web !== first) await web.close();
     web = first;
   });
-  const hold = async () => {
-    const socket = dial(web.port, '127.0.0.1');
+  const hold = async (localAddress?: string) => {
+    const socket = dial({ port: web.port, host: '127.0.0.1', localAddress });
     sockets.push(socket);
     await once(socket, 'connect');
     return socket;
   };
   lines.length = 0;
   web = await start(database, {}, true, { connectionsPerAddress: 1 });
-  const held = await hold();
+  await hold();
   await assert.rejects(send('GET', '/healthz'), /ECONNRESET|socket disconnected|socket hang up/);
   await assert.rejects(send('GET', '/healthz'), /ECONNRESET|socket disconnected|socket hang up/);
-  assert.deepEqual(lines.map((line) => JSON.parse(line)).filter((line) => line.refused), [{ refused: 'connections' }]);
-  held.destroy();
+  const refusals = () => lines.map((line) => JSON.parse(line)).filter((line) => line.refused);
+  assert.deepEqual(refusals(), [{ refused: 'connections', address: '127.0.0.1' }]);
+  await hold('127.0.0.2');
+  await once((await hold('127.0.0.2')).resume(), 'close');
+  assert.deepEqual(refusals().map((line) => line.address), ['127.0.0.1', '127.0.0.2']);
+  sockets.forEach((socket) => socket.destroy());
   await web.close();
   const proxies = proxySettings({ A_WEB_TRUSTED_PROXIES: '127.0.0.1', A_WEB_CLIENT_HEADER: 'x-real-ip' }, 'A');
   web = await start(database, {}, true, { connectionsPerAddress: 1, apiPerAddress: 1, proxies });
@@ -733,9 +745,10 @@ test('one address holds only so many connections, unless it is a trusted proxy',
   assert.deepEqual([await from('203.0.113.7'), await from('203.0.113.7'), await from('203.0.113.8')], [200, 429, 200]);
 });
 
-test('refusals have the error shape and reach nothing', async () => {
+test('refusals have the error shape and reach nothing', { timeout: 5000 }, async () => {
   const signedIn = { ...json, cookie: `__Host-session=${'o'.repeat(43)}` };
   const release = '/api/invoices/held/release';
+  lines.length = 0;
   assert.deepEqual(codeOf(await send('GET', '/', { host: 'elsewhere.example' })), [421, 'wrong_host']);
   assert.deepEqual(codeOf(await send('POST', '/api/x', { 'content-type': 'application/json' })), [403, 'wrong_origin']);
   assert.deepEqual(codeOf(await send('POST', '/api/x', { origin: 'https://localhost' })), [415, 'unsupported_media_type']);
@@ -746,14 +759,32 @@ test('refusals have the error shape and reach nothing', async () => {
   assert.deepEqual(codeOf(await send('POST', release, json, '{')), [401, 'unauthorized']);
   const upload = { ...signedIn, ...csv, cookie: `__Host-session=${'q'.repeat(43)}` };
   assert.deepEqual(codeOf(await send('POST', release, upload, 'a'.repeat(300_000))), [413, 'too_large']);
+  const seen = '127.0.0.1';
+  assert.deepEqual(await addressed(8), [
+    ['wrong_host', seen],
+    ['wrong_origin', seen],
+    ['unsupported_media_type', seen],
+    ['not_found', undefined],
+    ['bad_request', undefined],
+    ['too_large', seen],
+    ['unauthorized', seen],
+    ['too_large', seen],
+  ]);
 });
 
-test('sign-ins started are limited, and callbacks by a wider limit of their own', async () => {
+test('sign-ins started are limited, and callbacks by a wider limit of their own', { timeout: 5000 }, async () => {
   for (let asked = 0; asked < 4; asked++) assert.deepEqual(JSON.parse((await send('GET', '/api/signin/providers')).body), { providers: [] });
+  lines.length = 0;
   for (let started = 0; started < 3; started++) assert.equal((await send('POST', '/api/signin', json, '{}')).status, 400);
   const answer = await send('POST', '/api/signin', json, '{}');
   assert.deepEqual(codeOf(answer), [429, 'too_many_requests']);
   assert.equal(answer.headers['retry-after'], '60');
+  assert.deepEqual(await addressed(4), [
+    ['bad_request', '127.0.0.1'],
+    ['bad_request', '127.0.0.1'],
+    ['bad_request', '127.0.0.1'],
+    ['too_many_requests', '127.0.0.1'],
+  ]);
   for (let returned = 0; returned < 18; returned++) {
     assert.equal((await send('GET', '/auth/callback')).headers.location, '/signin?error=signin_failed');
   }
@@ -769,7 +800,28 @@ test('the log names the route and the code, never what was sent', { timeout: 500
   const refused = await lineWith(400);
   assert.equal(health.route, '/healthz');
   assert.equal(refused.code, 'bad_request');
+  assert.deepEqual([health.address, refused.address], [undefined, undefined]);
   assert.doesNotMatch(lines.join(), /hidden|127\.0\.0\.1/);
+  await send('GET', '/api/session', { 'x-real-ip': '203.0.113.9' });
+  const unknown = await lineWith(401);
+  assert.equal(unknown.address, '127.0.0.1');
+  assert.deepEqual(Object.keys(unknown).sort(), ['address', 'code', 'error', 'ms', 'requestId', 'route', 'status']);
+  await send('GET', '/auth/callback?code=hidden');
+  assert.equal((await lineWith(303)).address, '127.0.0.1');
+  assert.doesNotMatch(lines.join(), /hidden/);
+});
+
+test('behind a trusted proxy the logged address is the visitor’s', { timeout: 5000 }, async (context) => {
+  const first = web;
+  context.after(async () => {
+    await web.close();
+    web = first;
+  });
+  const proxies = proxySettings({ A_WEB_TRUSTED_PROXIES: '127.0.0.1', A_WEB_CLIENT_HEADER: 'x-real-ip' }, 'A');
+  web = await start(database, {}, true, { proxies });
+  lines.length = 0;
+  await send('GET', '/api/session', { 'x-real-ip': '2001:db8:1:2::7' });
+  assert.equal((await lineWith(401)).address, '2001:db8:1:2::/64');
 });
 
 test('a request cut off before its answer is not logged as answered', { timeout: 5000 }, async () => {

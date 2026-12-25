@@ -108,9 +108,43 @@ origin, so a health probe sends that name. On a stop signal, requests under way
 get up to the request time to finish; give the service manager at least as long
 before it kills the process. Each request is logged as one line with a request id, the route, the
 status and the time taken, the tenant and user ids of a session, and for a failure its error class and codes, never
-its address, query, headers, body or an error's message.
+its query, headers, body or an error's message.
+
+### Visitors' addresses in the log
+
+A request's line also has the visitor's address (IPv6: its /64) in two cases
+only ([ADR 0015](../adr/0015-addresses-in-the-log.md)):
+
+- every sign-in started and every return from a provider, whether it works or
+  not;
+- a request refused as `unauthorized`, `forbidden`, `too_many_requests`,
+  `too_large`, `wrong_host`, `wrong_origin` or `unsupported_media_type`.
+
 A connection closed for being one too many from its address is logged as
-`{"refused":"connections"}`, at most once a minute.
+`{"refused":"connections","address":"…"}`, once a minute for an address. Other
+requests are logged without an address, and a failed TLS handshake is not logged.
+Behind a [trusted proxy](#behind-a-proxy) it is the address the proxy gives for
+the visitor.
+
+The addresses are there to see who is guessing or flooding, and to block them.
+The bundle keeps five log files of 100 MB a service and drops the oldest, so an
+address stays until that much has been written after it, however long that takes.
+A copy you make of the logs is yours to limit.
+
+To see the busiest addresses, and then block one on the server's firewall (Linux,
+with the port published by Docker):
+
+```
+docker compose -p magntre --env-file /etc/magntre/images.env -f deploy/compose.yaml logs --no-log-prefix accounting | grep -o '"address":"[^"]*"' | sort | uniq -c | sort -rn | head
+sudo iptables -I DOCKER-USER -s 203.0.113.7 -j DROP
+```
+
+Check first that the address is not your own proxy's: it is what gets logged when
+the proxy is not set as trusted or sends no visitor address. An IPv6 entry is
+already a range, such as `2001:db8:1:2::/64`; block it with `ip6tables`. Behind a
+proxy, block the address at the proxy instead. The rule is gone after a reboot;
+`sudo iptables -L DOCKER-USER -n` lists the rules, and the same command with `-D`
+in place of `-I` removes one.
 
 ### Behind a proxy
 
