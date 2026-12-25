@@ -33,8 +33,21 @@ export type EmploymentInformation = {
   readonly employees: readonly EmployeePay[] | 'nil';
 };
 
+export type LineChange =
+  | { readonly filed: EmployeePay; readonly corrected: EmployeePay | null }
+  | { readonly filed: null; readonly corrected: EmployeePay };
+
+export type EmploymentAmendment = {
+  readonly employer: Pick<Employer, 'irdNumber' | 'contactName' | 'contactPhone'>;
+  readonly payDate: CalendarDate;
+  readonly changes: readonly LineChange[];
+};
+
 const payCycles: Readonly<Record<PayFrequency, string>> = { weekly: 'WK', fortnightly: 'FT', 'four-weekly': '4W', monthly: 'MT' };
 const noIrdNumber = '000000000';
+const blank = (count: number): readonly string[] => Array<string>(count).fill('');
+const zeros = (count: number): readonly string[] => Array<string>(count).fill('0');
+const nilLine: readonly string[] = [...blank(8), ...zeros(8), '', ...zeros(9)];
 
 type Amounts = {
   readonly gross: Money;
@@ -63,7 +76,7 @@ export function employmentInformationFile({ employer, payDate, finalReturn, empl
   if (!nil && listed.length === 0) {
     throw new InvalidInput('invalid-file-field', 'No employees to file: say that this is a nil return if nobody was paid.');
   }
-  const details = listed.map((employee, index) => placed(index + 1, () => detail(employee, payDate)));
+  const details = listed.map((employee, index) => placed(`Employee ${index + 1}`, () => line(['DEI', ...detail(employee, payDate)])));
   const amounts = listed.map(({ pay }) => amountsOf(pay));
   const total = (of: keyof Amounts): Money => nzd(amounts.reduce((sum, each) => sum + each[of].minor, 0n));
   const deducted = (['paye', 'studentLoan', 'kiwisaver', 'netEmployer', 'esct'] as const).reduce(
@@ -103,16 +116,40 @@ export function employmentInformationFile({ employer, payDate, finalReturn, empl
   return header + details.join('');
 }
 
-function placed(position: number, write: () => string): string {
+export function employmentAmendmentFile({ employer, payDate, changes }: EmploymentAmendment): string {
+  const { formVersion } = ruleOn(employmentInformationLayouts, payDate).value;
+  if (changes.length === 0) {
+    throw new InvalidInput('invalid-file-field', 'There is nothing to amend: give the lines to add, change or remove.');
+  }
+  const header = line([
+    'EIA2',
+    parseIrdNumber(employer.irdNumber),
+    date(payDate),
+    '',
+    text('The contact name', employer.contactName, 20),
+    phone('The contact phone number', employer.contactPhone),
+    formVersion,
+  ]);
+  const pairs = changes.map(({ filed, corrected }, index) => {
+    const side = (tag: string, name: string, employee: EmployeePay | null): string =>
+      placed(`Change ${index + 1}, ${name} line,`, () =>
+        line([tag, ...(employee === null ? nilLine : detail(employee, payDate))]),
+      );
+    return side('DTI', 'filed', filed) + side('DAI', 'corrected', corrected);
+  });
+  return header + pairs.join('');
+}
+
+function placed(place: string, write: () => string): string {
   try {
     return write();
   } catch (error) {
     if (!(error instanceof InvalidInput)) throw error;
-    throw new InvalidInput(error.code, `Employee ${position} in the list: ${error.message}`);
+    throw new InvalidInput(error.code, `${place} in the list: ${error.message}`);
   }
 }
 
-function detail(employee: EmployeePay, payDate: CalendarDate): string {
+function detail(employee: EmployeePay, payDate: CalendarDate): readonly string[] {
   const { irdNumber, pay } = employee;
   const { taxCode, frequency } = pay;
   if (pay.payDate !== payDate) {
@@ -123,8 +160,7 @@ function detail(employee: EmployeePay, payDate: CalendarDate): string {
   }
   const inPeriod = (day: CalendarDate | null): string => (day !== null && day >= pay.period.from && day <= pay.period.to ? date(day) : '');
   const amounts = amountsOf(pay);
-  return line([
-    'DEI',
+  return [
     irdNumber === null ? noIrdNumber : parseIrdNumber(irdNumber),
     text('An employee name', employee.name, 255),
     taxCodeText(taxCode),
@@ -151,7 +187,7 @@ function detail(employee: EmployeePay, payDate: CalendarDate): string {
     '0',
     '0',
     '0',
-  ]);
+  ];
 }
 
 function hundredthsOfHours(minutes: bigint | null): string {
