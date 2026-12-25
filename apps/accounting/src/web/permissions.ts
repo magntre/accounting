@@ -10,6 +10,10 @@ export const readTrialBalance = 'reports.trial_balance.read';
 export const exportTrialBalance = 'reports.trial_balance.export';
 export const readAccountLines = 'reports.account_lines.read';
 export const exportAccountLines = 'reports.account_lines.export';
+export const readReportLines = 'reports.lines.read';
+export const changeReportLines = 'reports.lines.update';
+export const readProfitAndLoss = 'reports.profit_and_loss.read';
+export const exportProfitAndLoss = 'reports.profit_and_loss.export';
 export const readRates = 'rates.read';
 export const loadRates = 'rates.import';
 
@@ -25,6 +29,10 @@ const owner = [
   exportTrialBalance,
   readAccountLines,
   exportAccountLines,
+  readReportLines,
+  changeReportLines,
+  readProfitAndLoss,
+  exportProfitAndLoss,
   readRates,
   loadRates,
 ] as const;

@@ -2,24 +2,26 @@ import type { AccountLinesPage, TrialBalance, Unsettled } from '../../../../libs
 import type { Database } from '../database/database.ts';
 import { decimalsOf } from '../money.ts';
 import { refused, type Refused } from '../refusal.ts';
+import { accountsWithLines } from './lines.ts';
 import { buildTrialBalance, readRows, type ChartAccount, type Reads } from './trial-balance.ts';
 
 const listed = 100;
 export const pageLines = 200;
 
-type Books = { ledgerId: string; currency: string; chart: ChartAccount[]; unsettled: Unsettled };
+type Books<Account> = { ledgerId: string; currency: string; chart: Account[]; unsettled: Unsettled };
 
-async function books(database: Database, tenant: string, to: string): Promise<Books | Refused> {
+export async function books<Account extends ChartAccount>(
+  database: Database,
+  tenant: string,
+  to: string,
+): Promise<Books<Account> | Refused> {
   const found = await database.withTenant(tenant, async (client) => {
     const held = await client.query<{ ledgerId: string; currency: string }>(
       'SELECT ledger_id AS "ledgerId", home_currency AS currency FROM books WHERE tenant_id = $1',
       [tenant],
     );
     if (!held.rows.length) return undefined;
-    const chart = await client.query<ChartAccount>(
-      'SELECT id, code, name, type, ledger_account_id AS "ledgerAccount" FROM accounts WHERE tenant_id = $1',
-      [tenant],
-    );
+    const chart = await client.query<Account>(accountsWithLines, [tenant]);
     const waiting = await client.query<Unsettled['postings'][number] & { count: number }>(
       `SELECT external_id AS key, posting_date::text AS date, state, refusal, count(*) OVER ()::int AS count
        FROM postings p WHERE tenant_id = $1 AND state <> 'booked' AND posting_date <= $2

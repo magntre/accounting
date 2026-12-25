@@ -12,6 +12,9 @@ export const routes = {
   trialBalanceExport: 'api/reports/trial-balance/export',
   accountLines: 'api/reports/account-lines',
   accountLinesExport: 'api/reports/account-lines/export',
+  reportLines: 'api/reports/lines',
+  profitAndLoss: 'api/reports/profit-and-loss',
+  profitAndLossExport: 'api/reports/profit-and-loss/export',
   rates: 'api/rates',
   ratesImport: 'api/rates/import',
 } as const;
@@ -123,6 +126,50 @@ export type AccountLinesPage = {
   next: string | null;
   final: boolean;
   lockedThrough: string;
+  unsettled: Unsettled;
+};
+
+export type ReportLineAccounts = {
+  lines: { key: string; name: string; type: string; box: string | null }[];
+  accounts: { code: string; name: string; type: string; line: string; chosen: boolean }[];
+};
+
+export type ReportLineChoice = { code: string; line: string | null };
+
+export type ReportLineChosen = { changed: boolean };
+
+export type Figure = { amount: Money; earlier: Money | null; change: Money | null };
+
+export type StatementAccount = Figure & { code: string; name: string };
+
+export type StatementLine = Figure & { key: string; name: string; box: string | null; accounts: StatementAccount[] };
+
+export type StatementSection = Figure & { key: string; lines: StatementLine[] };
+
+export type Unconverted = {
+  code: string;
+  name: string;
+  currency: string;
+  decimals: number | null;
+  yearEarlier: boolean;
+  debit: Money | null;
+  credit: Money | null;
+};
+
+export type ProfitAndLoss = {
+  from: string;
+  to: string;
+  comparedWith: { from: string; to: string } | null;
+  currency: string;
+  decimals: number | null;
+  sections: StatementSection[];
+  grossProfit: Figure;
+  netProfit: Figure;
+  netProfitAfterTax: Figure;
+  unconverted: Unconverted[];
+  oneMoment: boolean;
+  final: boolean;
+  changedWhileReading: boolean;
   unsettled: Unsettled;
 };
 
