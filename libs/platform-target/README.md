@@ -1,7 +1,7 @@
 # Platform target
 
 What a plugin that receives calls needs to accept them: so far the verifier of
-core's token specification, with its restrictions, and the reading of the key set.
+core's token specification, with its restrictions, and the key fetch.
 Its entry is `src/index.ts`, and it imports nothing from the rest of this
 repository. `test-vectors/` holds core's published cases, and the tests run all
 of them.
@@ -16,7 +16,16 @@ restriction dimension the plugin applies, with the full method paths, such as
 `/example.v1.Service/Method`, that apply it: a restricted token is refused for
 any other method.
 
-The source keeps its set fresh. A set is used for 10 minutes from
+`createKeyFetcher` is that source. It fetches at the start and then every four
+and a half to five minutes, gives a fetch up after 10 seconds, tries a failed one
+again after 1 to 30 seconds, and lets an unknown `kid` start at most one fetch in
+30 seconds. `start` makes the first fetch and begins the periodic ones, and after `stop`
+nothing is fetched. `fetchKeys`
+resolves with the text of the key set and gives up when its signal aborts.
+`changed` hears each change between `fetched`, `fetch failing` (the last good set
+still serves) and `set unusable`, with the error that caused it.
+
+A source keeps its set fresh. A set is used for 10 minutes from
 `fetchStartedAt`, a reading of the monotonic clock taken as the fetch starts, and
 the verifier asks for a fetch only when a token names an unknown `kid`. The source
 decides how often that makes it fetch, and how long a fetch may take.
