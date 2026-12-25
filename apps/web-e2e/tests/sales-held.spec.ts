@@ -20,7 +20,7 @@ test('a held invoice is dismissed with a note, by keyboard', async ({ page }) =>
 
   await expect(page.getByText('Its lines do not add up to its total.')).toBeVisible();
   await page.getByRole('button', { name: 'Decide on INV-1042' }).press('Enter');
-  await expect(page.getByLabel('Note')).toBeFocused();
+  await expect(page.getByRole('form', { name: 'Decide on INV-1042' }).getByLabel('Note')).toBeFocused();
   await page.keyboard.type('Sent again by the till');
   const sent = page.waitForRequest('**/api/invoices/held/dismiss');
   await page.getByRole('button', { name: 'Dismiss' }).press('Enter');

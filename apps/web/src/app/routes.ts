@@ -18,8 +18,10 @@ const signedOut: CanActivateFn = async () => {
 
 const titled = (page: string) => `${page} – Accounting`;
 
-const built: Record<string, Pick<Route, 'loadComponent'>> = {
+const built: Record<string, Pick<Route, 'loadComponent' | 'data'>> = {
   'overview/summary': { loadComponent: () => import('./overview/summary.component.ts').then((file) => file.SummaryComponent) },
+  'sales/invoices': { loadComponent: () => import('./documents/documents.component.ts').then((file) => file.DocumentsComponent), data: { kind: 'sales' } },
+  'purchases/bills': { loadComponent: () => import('./documents/documents.component.ts').then((file) => file.DocumentsComponent), data: { kind: 'purchases' } },
   'sales/held': { loadComponent: () => import('./sales/held.component.ts').then((file) => file.HeldInvoicesComponent) },
   'settings/chart': { loadComponent: () => import('./books/chart.component.ts').then((file) => file.ChartComponent) },
   'settings/opening': { loadComponent: () => import('./books/opening.component.ts').then((file) => file.OpeningComponent) },

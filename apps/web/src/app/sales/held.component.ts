@@ -56,6 +56,28 @@ import { listProblem, reasonWords } from './held-texts.ts';
                   <td class="day">{{ day(invoice.date) }}</td>
                   <td class="amount">{{ total(invoice) }}</td>
                 </tr>
+                @if (chosen?.invoiceId === invoice.invoiceId) {
+                  <tr>
+                    <td colspan="3">
+                      <form novalidate [attr.aria-label]="'Decide on ' + (chosen!.number || 'the invoice with no number')" (submit)="decide($event, 'release')" (keydown.escape)="close()">
+                        <label>
+                          Note
+                          <input name="note" autocomplete="off" maxlength="500" aria-describedby="note-help" />
+                        </label>
+                        <p class="muted" id="note-help">Say what you checked or why. It is kept with your name.</p>
+                        <p class="muted">Try to book it once the cause is put right. Dismiss it to leave it out of the books; a changed version is looked at afresh.</p>
+                        @if (step.kind === 'refused') {
+                          <app-notice wrong>{{ step.words }}</app-notice>
+                        }
+                        <p class="actions">
+                          <button class="go" type="submit" [disabled]="busy">Try to book it</button>
+                          <button type="button" [disabled]="busy" (click)="decide($event, 'dismiss')">Dismiss</button>
+                          <button type="button" class="quiet" [disabled]="busy" (click)="close()">Close</button>
+                        </p>
+                      </form>
+                    </td>
+                  </tr>
+                }
               }
             </tbody>
           </table>
@@ -70,26 +92,6 @@ import { listProblem, reasonWords } from './held-texts.ts';
         }
       }
     }
-    @if (chosen) {
-      <form novalidate (submit)="decide($event, 'release')" (keydown.escape)="close()">
-        <h2>{{ chosen.number || 'Invoice with no number' }}</h2>
-        <p>{{ reason(chosen.reason) }}</p>
-        <label>
-          Note
-          <input name="note" autocomplete="off" maxlength="500" aria-describedby="note-help" />
-        </label>
-        <p class="muted" id="note-help">Say what you checked or why. It is kept with your name.</p>
-        <p class="muted">Try to book it once the cause is put right. Dismiss it to leave it out of the books; a changed version is looked at afresh.</p>
-        @if (step.kind === 'refused') {
-          <app-notice wrong>{{ step.words }}</app-notice>
-        }
-        <p class="actions">
-          <button class="go" type="submit" [disabled]="busy">Try to book it</button>
-          <button type="button" [disabled]="busy" (click)="decide($event, 'dismiss')">Dismiss</button>
-          <button type="button" class="quiet" [disabled]="busy" (click)="close()">Close</button>
-        </p>
-      </form>
-    }
   `,
   styles: `
     :host {
@@ -98,7 +100,6 @@ import { listProblem, reasonWords } from './held-texts.ts';
       gap: var(--s3);
     }
     h1,
-    h2,
     p {
       margin: 0;
     }
