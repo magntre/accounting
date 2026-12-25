@@ -83,6 +83,7 @@ export async function standIn(page: Page): Promise<void> {
     const answers: Record<string, BankLines | typeof balances | typeof uploads | { accounts: BankAccount[] } | CodingChoices | CodingPlan | { coding: { key: string; state: 'pending' } }> = {
       '/api/bank/lines/a/choices': choices,
       '/api/bank/lines/b/choices': choices,
+      '/api/bank/lines/d/choices': choices,
       '/api/bank/lines/e/choices': choices,
       '/api/bank/lines/b/coding/plan': plan,
       '/api/bank/lines/b/coding': { coding: { key: 'bank:b:1', state: 'pending' } },
@@ -97,6 +98,7 @@ export async function standIn(page: Page): Promise<void> {
       '/api/bank/accounts/1010/lines?open=true': { lines: [], next: null, open: 0 },
     };
     if (pathname === '/api/bank/lines/a/coding/undo') undone = true;
+    if (pathname === '/api/bank/lines/d/excluded') return route.fulfill({ json: route.request().postDataJSON() });
     if (pathname === '/api/bank/lines/c/held') {
       const candidates = [{ ...newest[2], id: 'g', date: '2026-03-11', description: 'ACCOUNT FEE MARCH', held: false }];
       return route.fulfill({ json: route.request().method() === 'GET' ? { candidates } : {} });

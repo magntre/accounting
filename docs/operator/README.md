@@ -203,12 +203,59 @@ The codes are `no_books`, `too_large`, `not_utf8`, `bad_quotes`, `bad_header`,
 `too_many_rows`, `field_count`, `bad_code`, `repeated_code`, `bad_name`,
 `bad_type`, `type_changed`, `bad_amount`, `unknown_account`, `both_sides`,
 `bad_date`, `future_date`, `long_description`, `bad_add`, `nothing_to_book`,
-`difference`, `opening_exists`, `reversal_pending`, `bank_first_date` and `pay_run_date`. `reversal_pending` passes once the reversal is booked.
+`difference`, `opening_exists`, `reversal_pending`, `bank_first_date`, `pay_run_date`
+and `journal_before_opening`. `reversal_pending` passes once the reversal is booked.
 
 The entry answered has one of the states of
 [delivery to the ledger](#delivery-to-the-ledger). Sending the same file, date
 and difference again books nothing new: it answers the same entry and sends it
 again if it is still pending, so a request with no answer can be repeated.
+
+## Journals
+
+A journal is an entry made by hand, for year-end entries and residues. It is in
+the home currency, is dated after the opening entry if there is one, its debits
+equal its credits, and each of 2 to 50 lines names an account by `code`. Bank
+accounts, the opening balances account and accounts that move only with
+documents are refused. A line may name an account with the role `tax` or
+`gateway_clearing`. A journal carries no tax code, so it is in no GST return.
+
+```sh
+accounting journal book --tenant T < journal.json
+accounting journal book --tenant T --book --by NAME < journal.json
+```
+
+The first shows the journal and writes nothing. The file is JSON:
+
+```json
+{
+  "id": "1b4e28ba-2fa1-4d2b-883f-0016d3cca427",
+  "date": "2026-03-31",
+  "reason": "Year end accrual",
+  "lines": [
+    { "account": "400", "side": "debit", "amount": "10.50" },
+    { "account": "820", "side": "credit", "amount": "10.50" }
+  ]
+}
+```
+
+`id` is a new UUID, `date` is in the books' time zone and `reason` is 1 to 200
+characters on one line. An `amount` is a positive number as text, with at most
+the currency's decimals. Who wrote a journal, when and why are kept with it.
+
+A journal is booked as `acc:journal/{id}` and sent at once; what the ledger did
+not take stays `pending` for `outbox deliver`. An `id` names one journal for
+good: the same content, its lines in the same order, books nothing more, so a
+command that did not finish can be run again; other content is refused. One the ledger refused is booked anew
+under a new `id`. A booked journal is undone with
+`reverse --posting acc:journal/{id}`, which books the opposite entry on the same
+date.
+
+In the browser, `GET /api/journals` lists them for who may read the books,
+newest date first, 100 to a page; `before` takes the `next` of the page before.
+Each has the `state` that `outbox list` shows, `refusal` with the ledger's
+reason, and `undo` with the state of its reversal or null.
+Booking and undoing one there is not yet possible.
 
 ## GST returns
 
@@ -591,7 +638,9 @@ run it again with `--book`, and with a difference also `--difference=X`, as the
 first run printed it.
 
 Where bank accounts exist, the date must be the day before their first date (see
-below), or the command refuses with `bank_first_date`.
+below), or the command refuses with `bank_first_date`. Where a journal stands,
+the date must be before it, or the command refuses with
+`journal_before_opening`.
 
 A tenant has one opening entry that stands. Running the command again with the same date and
 file sends it if it is still pending, and reports it; another date or other lines

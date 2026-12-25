@@ -27,6 +27,7 @@ export const exportedTables = [
   'held_resolutions',
   'identities',
   'invoice_payments',
+  'journals',
   'pay_run_lines',
   'pay_runs',
   'payroll_accounts',

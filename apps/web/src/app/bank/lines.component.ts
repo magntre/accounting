@@ -7,6 +7,7 @@ import { API } from '../services.ts';
 import { CodedComponent } from './coded.component.ts';
 import { EntryComponent } from './entry.component.ts';
 import { HeldComponent } from './held.component.ts';
+import { LeaveOutComponent } from './leave-out.component.ts';
 import { LinesStore } from './lines-state.ts';
 import type { BankLine } from './bank-api.ts';
 import { rowInHand } from '../../../../../libs/web/src/row-in-hand.ts';
@@ -14,7 +15,7 @@ import type { Line } from './entry-state.ts';
 
 @Component({
   selector: 'app-bank-lines',
-  imports: [CodedComponent, EntryComponent, HeldComponent, NoticeComponent, RouterLink],
+  imports: [CodedComponent, EntryComponent, HeldComponent, LeaveOutComponent, NoticeComponent, RouterLink],
   template: `
     @let now = store.state();
     <div class="head">
@@ -67,7 +68,7 @@ import type { Line } from './entry-state.ts';
         } @else if (!now.lines.length) {
           <p>No lines in {{ now.account.label }} yet. <a routerLink="/bank/imports">Take in a bank file</a> to start.</p>
         } @else {
-          <p class="muted">{{ store.onlyOpen() ? 'Choose a line to code it.' : 'Choose a line to code it, a coded one to look at it or take it back, or a held one to say what it is.' }}</p>
+          <p class="muted">{{ store.onlyOpen() ? 'Choose a line to code it.' : 'Choose a line to code it, a coded one to take it back, a held one to say what it is, or a left-out one to put it back.' }}</p>
           <table class="rows">
             <caption class="muted">{{ now.account.label }}, newest first</caption>
             <thead>
@@ -79,7 +80,7 @@ import type { Line } from './entry-state.ts';
             </thead>
             <tbody (keydown)="move($event)" (focusin)="hold($event)">
               @for (line of now.lines; track line.id; let index = $index) {
-                <tr class="line" [attr.data-line]="line.id" [tabindex]="index === held() ? 0 : -1" [class.openable]="openable(line)" (click)="toggle(line)">
+                <tr class="line" [attr.data-line]="line.id" [tabindex]="index === held() ? 0 : -1" (click)="toggle(line)">
                   <td class="day">{{ day(line.date) }}</td>
                   <td class="details">
                     {{ line.description }}
@@ -111,7 +112,10 @@ import type { Line } from './entry-state.ts';
                       } @else if (line.coding) {
                         <app-coded [line]="entryLine(line, now.account.decimals)" [reopened]="reopened" (closed)="close(line.id)" (keydown.escape)="close(line.id)" />
                       } @else {
-                        <app-entry [line]="entryLine(line, now.account.decimals)" [booked]="booked" [gone]="gone" (closed)="close(line.id)" (keydown.escape)="close(line.id)" />
+                        @if (line.excluded === null) {
+                          <app-entry [line]="entryLine(line, now.account.decimals)" [booked]="booked" [gone]="gone" (closed)="close(line.id)" (keydown.escape)="close(line.id)" />
+                        }
+                        <app-leave-out [line]="line" [marked]="marked" [gone]="gone" (closed)="close(line.id)" (keydown.escape)="close(line.id)" />
                       }
                     </td>
                   </tr>
@@ -167,7 +171,7 @@ import type { Line } from './entry-state.ts';
     .refused {
       color: var(--late);
     }
-    tr.openable {
+    tr.line {
       cursor: pointer;
     }
     .details span {
@@ -244,11 +248,7 @@ export class BankLinesComponent {
 
   protected toggle(line: BankLine): void {
     this.notice.set('');
-    if (this.openable(line)) this.open.update((open) => (open === line.id ? '' : line.id));
-  }
-
-  protected openable(line: BankLine): boolean {
-    return line.held || line.coding !== null || this.codable(line);
+    this.open.update((open) => (open === line.id ? '' : line.id));
   }
 
   protected entryLine(line: BankLine, decimals: number): Line {
@@ -267,6 +267,13 @@ export class BankLinesComponent {
     this.#leave(id);
   };
 
+  protected readonly marked = ({ id, description }: BankLine, reason: string | null): void => {
+    this.notice.set(`${reason === null ? 'Put back' : 'Left out'}: ${description}.`);
+    if (reason !== null && this.store.onlyOpen()) return this.#leave(id, () => this.store.marked(id, reason));
+    this.store.marked(id, reason);
+    if (this.open() === id) this.close(id);
+  };
+
   protected readonly gone = (id: string, why: string): void => {
     const now = this.store.state();
     const line = now.kind === 'ready' ? now.lines.find((each) => each.id === id) : undefined;
@@ -281,11 +288,11 @@ export class BankLinesComponent {
     void this.store.load().then(() => this.#focus('h1'));
   };
 
-  #leave(id: string): void {
+  #leave(id: string, take = () => this.store.booked(id)): void {
     const before = this.store.state();
     const index = before.kind === 'ready' ? before.lines.findIndex((line) => line.id === id) : -1;
     const inHand = this.open() === id;
-    this.store.booked(id);
+    take();
     const now = this.store.state();
     if (!inHand || now.kind !== 'ready') return;
     this.open.set('');

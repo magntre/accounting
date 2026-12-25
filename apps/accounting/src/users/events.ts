@@ -19,6 +19,7 @@ export type Action =
   | 'bank_account_added'
   | 'bank_mapping_changed'
   | 'coded'
+  | 'journal_booked'
   | 'undone'
   | 'items_imported'
   | 'item_removed'

@@ -285,7 +285,10 @@ test('setup builds the core and the ledger once, and accounting every time', (t)
   assert.equal(setup(box).status, 0);
   assert.equal(readFileSync(join(box.bundle, 'images.env'), 'utf8'), images);
   assert.doesNotMatch(readFileSync(box.calls, 'utf8'), /^pull |^build -t magntre-(core|ledger):/m);
-  assert.match(readFileSync(box.calls, 'utf8'), /^build -t magntre-accounting:local -f \S+apps\/accounting\/Dockerfile /m);
+  assert.match(readFileSync(box.calls, 'utf8'), /^build -t magntre-accounting:magntre -f \S+apps\/accounting\/Dockerfile /m);
+  writeFileSync(box.calls, '');
+  assert.equal(setup(box, { MAGNTRE_PROJECT: 'second' }).status, 0);
+  assert.match(readFileSync(box.calls, 'utf8'), /^build -t magntre-accounting:second /m);
 });
 
 test('setup fails when the ledger does not register', (t) => {
