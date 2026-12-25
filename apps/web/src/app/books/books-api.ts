@@ -9,7 +9,7 @@ const badAnswer = () => new ApiError(502, 'bad_answer', '');
 
 const isAccount = (value: Partial<Account>) => typeof value?.code === 'string' && typeof value.name === 'string' && typeof value.type === 'string';
 
-const isCount = (value: unknown) => Number.isSafeInteger(value) && (value as number) >= 0;
+export const isCount = (value: unknown) => Number.isSafeInteger(value) && (value as number) >= 0;
 
 export async function chart(api: Api): Promise<readonly Account[]> {
   const body = (await api.get(`/${routes.accounts}`)) as { accounts?: Account[] } | undefined;

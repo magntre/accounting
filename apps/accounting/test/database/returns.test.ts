@@ -1,0 +1,268 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { after, before, test } from 'node:test';
+import pg from 'pg';
+import { saveCoding } from '../../src/bank/coding.ts';
+import { Database } from '../../src/database/database.ts';
+import { loadMigrations, migrate } from '../../src/database/migrations.ts';
+import { recordSupplyInfo } from '../../src/documents/supply-info.ts';
+import { postingStore } from '../../src/outbox/store.ts';
+import { filedReturns } from '../../src/tax/filed.ts';
+import { fileReturn, markExternal, postRoundingAgain, taxReturns } from '../../src/tax/filing.ts';
+import { setRole } from '../../src/tax/roles.ts';
+import { taxReturn } from '../../src/tax/record.ts';
+import { taxReturnPreview } from '../../src/tax/returns.ts';
+import { registration, setTax } from '../../src/tax/settings.ts';
+
+const name = `test_${randomUUID().replaceAll('-', '')}`;
+const at = (user: string, database = name) => ({ connectionString: `postgres://${user}@postgres:5432/${database}` });
+let mine: string = randomUUID();
+const theirs = randomUUID();
+
+let server: Database;
+
+async function connected(user: string, work: (client: pg.Client) => Promise<unknown>, database = name) {
+  const client = new pg.Client(at(user, database));
+  await client.connect();
+  try {
+    await work(client);
+  } finally {
+    await client.end();
+  }
+}
+
+const upload = randomUUID();
+let bank = '';
+const who = { by: 'tester', now: new Date('2025-05-01T00:00:00Z') };
+const recorder = { ...who, by: { operator: 'tester' } };
+
+const inTenant = (text: string, tenant = mine) =>
+  server.withTenant(tenant, async (client) => (await client.query(text)).rows);
+
+async function coded(date: string, amounts: string[], tax = 'standard_purchase') {
+  const line = randomUUID();
+  const sign = tax === 'standard_sale' ? '' : '-';
+  const cents = amounts.reduce((sum, amount) => sum + BigInt(sign + amount.replace('.', '')), 0n);
+  await inTenant(`INSERT INTO bank_lines (tenant_id, id, bank_account_id, upload_id)
+    VALUES ('${mine}', '${line}', '${bank}', '${upload}')`);
+  await inTenant(`INSERT INTO bank_line_versions (tenant_id, line_id, bank_account_id, number, line_date, amount, currency,
+      description) VALUES ('${mine}', '${line}', '${bank}', 1, '${date}', ${cents}, 'NZD', 'x')`);
+  const parts = amounts.map((amount) => ({ account: '400', amount: sign + amount, tax, ...(sign ? { supplyInfo: 'held' } : {}) }));
+  const saved = await saveCoding(server, mine, line, parts, recorder);
+  assert.ok('id' in saved, JSON.stringify(saved));
+  return saved.id;
+}
+
+const book = (id: string) => postingStore(server, mine).settle(id, { state: 'booked', entryId: id });
+
+async function previewed(periodEnd: string, late?: { periodEnd: string; include: boolean }[]) {
+  const preview = await taxReturnPreview(server, mine, { periodEnd, late }, who.now);
+  assert.ok('id' in preview, JSON.stringify(preview));
+  return preview;
+}
+
+const code = (result: object) => ('refused' in result ? (result as { refused: { code: string }[] }).refused[0].code : 'done');
+
+const registered = { from: '2024-04-01', basis: 'payments', filingMonths: '6', cycleEndMonth: '3' };
+
+async function opened() {
+  const bankAccount = randomUUID();
+  await inTenant(`INSERT INTO books VALUES ('${mine}', 'ledger', 'NZ', 'NZD', 'Pacific/Auckland')`);
+  await inTenant(`INSERT INTO balance_dates (tenant_id, starts_on, month) VALUES ('${mine}', '1900-01-01', 3)`);
+  for (const [id, account, type] of [
+    [bankAccount, '100', 'asset'],
+    [randomUUID(), '400', 'expense'],
+    [randomUUID(), '490', 'expense'],
+    [randomUUID(), '820', 'liability'],
+  ]) {
+    await inTenant(`INSERT INTO accounts (tenant_id, id, code, name, type)
+      VALUES ('${mine}', '${id}', '${account}', 'x', '${type}')`);
+  }
+  bank = randomUUID();
+  await inTenant(`INSERT INTO bank_accounts (tenant_id, id, account_id, label, currency, first_date, mapping)
+    VALUES ('${mine}', '${bank}', '${bankAccount}', 'x', 'NZD', '2024-04-01', '{}')`);
+  await inTenant(`INSERT INTO bank_uploads (tenant_id, id, bank_account_id, source, file_sha256)
+    VALUES ('${mine}', '${upload}', '${bank}', 'file', sha256('x'))`);
+  assert.equal(await setTax(server, mine, registered, who), true);
+  await setRole(server, mine, { code: '820', role: 'tax' }, who);
+}
+
+before(async () => {
+  await connected('postgres', (client) => client.query(`CREATE DATABASE ${name} OWNER accounting_migrator`), 'postgres');
+  await connected('accounting_migrator', (client) => migrate(client, loadMigrations()));
+  server = new Database(new pg.Pool(at('accounting_server')));
+  await opened();
+  await inTenant(`INSERT INTO books VALUES ('${theirs}', 'ledger', 'NZ', 'NZD', 'Pacific/Auckland')`, theirs);
+  await inTenant(`INSERT INTO balance_dates (tenant_id, starts_on, month) VALUES ('${theirs}', '1900-01-01', 3)`, theirs);
+  assert.equal(await setTax(server, theirs, registered, who), true);
+});
+
+after(async () => {
+  await server.close();
+  await connected('postgres', (client) => client.query(`DROP DATABASE ${name}`), 'postgres');
+});
+
+test('a return is recorded once, in order, with its items taken and its rounding posted', async () => {
+  const early = await coded('2024-05-01', ['115.00']);
+  const waiting = await coded('2024-11-01', ['10.00', '10.00', '10.00']);
+  let sent = 0;
+  const file = (previewId: string, tenant = mine) =>
+    fileReturn(server, async () => void sent++, tenant, { previewId, filedOn: '2025-04-20' }, recorder);
+
+  assert.equal(code(await file((await previewed('2025-03-31')).id)), 'earlier_period');
+  assert.equal(code(await markExternal(server, mine, '2024-09-29', recorder)), 'period');
+  assert.equal(code(await markExternal(server, mine, '2024-09-30', recorder)), 'unsettled');
+  await book(early);
+  const external = await markExternal(server, mine, '2024-09-30', recorder);
+  assert.ok('taken' in external, JSON.stringify(external));
+  assert.equal(external.taken, 1);
+  assert.equal(code(await file((await previewed('2025-03-31')).id)), 'unsettled');
+  await book(waiting);
+
+  const preview = await previewed('2025-03-31');
+  assert.equal((await previewed('2025-03-31')).id, preview.id);
+  assert.equal(code(await file(preview.id)), 'no_role');
+  assert.deepEqual(await inTenant("SELECT FROM tax_returns WHERE state = 'filed'"), []);
+  await setRole(server, mine, { code: '490', role: 'tax_rounding' }, who);
+  assert.equal(code(await file(preview.id, theirs)), 'no_preview');
+
+  const both = await Promise.all([file(preview.id), file(preview.id)]);
+  assert.deepEqual(both.map(code).sort(), ['done', 'filed']);
+  assert.equal(sent, 1);
+  const lines = await inTenant(`SELECT l.side, l.amount::text, a.code FROM postings p
+    JOIN posting_lines l ON l.tenant_id = p.tenant_id AND l.posting_id = p.id
+    JOIN accounts a ON a.tenant_id = l.tenant_id AND a.id = l.account_id WHERE p.kind = 'return' ORDER BY l.position`);
+  assert.deepEqual(lines, [{ side: 'debit', amount: '1', code: '820' }, { side: 'credit', amount: '1', code: '490' }]);
+  assert.equal(code(await taxReturnPreview(server, mine, { periodEnd: '2025-03-31' }, who.now)), 'filed');
+
+
+  const unregistered = randomUUID();
+  await inTenant(`INSERT INTO books VALUES ('${unregistered}', 'ledger', 'NZ', 'NZD', 'Pacific/Auckland')`, unregistered);
+  assert.equal(code(await taxReturns(server, unregistered)), 'not-registered');
+
+  const listed = await taxReturns(server, mine);
+  assert.ok('returns' in listed);
+  assert.deepEqual(listed.returns.map(({ state, period }) => `${state} ${period.end}`), ['filed 2025-03-31', 'external 2024-09-30']);
+  assert.equal(listed.next?.end, '2025-09-30');
+  const none = await taxReturns(server, theirs);
+  assert.ok('returns' in none);
+  assert.equal(none.returns.filter((each) => listed.returns.some(({ id }) => id === each.id)).length, 0);
+  const other = await markExternal(server, theirs, '2024-09-30', recorder);
+  assert.equal('taken' in other ? other.taken : code(other), 0);
+  assert.deepEqual(await inTenant('SELECT FROM return_items', theirs), []);
+  assert.equal((await inTenant("SELECT FROM events WHERE action = 'tax_filed'")).length, 2);
+  const changed = await setTax(server, mine, { from: '2024-09-01', basis: 'payments', filingMonths: '2', cycleEndMonth: '3' }, who);
+  assert.equal(code(changed as object), 'tax_booked');
+  await assert.rejects(inTenant('DELETE FROM tax_returns'), /permission denied/);
+  await assert.rejects(inTenant('DELETE FROM return_items'), /permission denied/);
+  await assert.rejects(inTenant('UPDATE tax_returns SET note = null'), /permission denied/);
+
+  await book(await coded('2025-03-01', ['23.00'], 'standard_sale'));
+  const next = await previewed('2025-09-30', [{ periodEnd: '2025-03-31', include: true }]);
+  assert.equal(next.late[0].items.length, 1);
+  const later = { ...recorder, now: new Date('2025-10-20T00:00:00Z') };
+  const given = { previewId: next.id, filedOn: '2025-10-20' };
+  const again = () => fileReturn(server, null, mine, given, later).then(code);
+  const posted = () => postRoundingAgain(server, mine, '2025-03-31', recorder);
+  assert.equal(await again(), 'unsettled');
+  assert.equal(code(await posted()), 'no_posting');
+  const [rounding] = await inTenant("SELECT id FROM postings WHERE kind = 'return'");
+  await postingStore(server, mine).settle(rounding.id, { state: 'refused', refusal: 'PERIOD_LOCKED' });
+  assert.equal(await again(), 'unsettled');
+  const resent = await posted();
+  assert.ok('id' in resent, JSON.stringify(resent));
+  await book(resent.id);
+  assert.equal(await again(), 'done');
+  const filed = await server.withTenant(mine, async (client) => {
+    const found = await registration(client, mine);
+    assert.ok(!('refused' in found));
+    return filedReturns(client, mine, found);
+  });
+  assert.deepEqual(filed.map(({ figures }) => figures?.carried), [undefined, 300n, 0n]);
+
+  await book(await coded('2024-06-01', ['23.00'], 'standard_sale'));
+  const included = await previewed('2026-03-31', [{ periodEnd: '2024-09-30', include: true }]);
+  assert.deepEqual(included.late.map(({ period, items }) => [period.end, items.length]), [['2024-09-30', 1]]);
+  assert.equal(included.boxes['5'].amount, '2300');
+  const left = await previewed('2026-03-31', [{ periodEnd: '2024-09-30', include: false }]);
+  assert.equal(left.boxes['5'].amount, '0');
+  assert.equal(left.unfiled.count, 0);
+});
+
+async function paidBill(number: string, paidOn: string, supplyInfo = 'not_held', tax = 1500) {
+  const [bill, line] = [randomUUID(), randomUUID()];
+  await inTenant(`INSERT INTO documents (tenant_id, id, kind, number, party, document_date, currency)
+    VALUES ('${mine}', '${bill}', 'bill', '${number}', 'x', '2024-05-01', 'NZD')`);
+  await inTenant(`INSERT INTO document_lines (tenant_id, document_id, position, account_id, net, tax, gross)
+    SELECT tenant_id, '${bill}', 1, id, ${11500 - tax}, ${tax}, 11500 FROM accounts WHERE code = '400'`);
+  await inTenant(`INSERT INTO tax_rows (tenant_id, id, document_id, registration_id, position, direction, code, supply_info,
+      currency, net, tax, gross, home_net, home_tax, home_gross)
+    SELECT tenant_id, '${randomUUID()}', '${bill}', id, 1, 'purchase', '${tax ? 'standard_purchase' : 'zero_purchase'}', '${supplyInfo}',
+      'NZD', ${11500 - tax}, ${tax}, 11500, ${11500 - tax}, ${tax}, 11500 FROM tax_registrations`);
+  await inTenant(`INSERT INTO bank_lines (tenant_id, id, bank_account_id, upload_id)
+    VALUES ('${mine}', '${line}', '${bank}', '${upload}')`);
+  await inTenant(`INSERT INTO bank_line_versions (tenant_id, line_id, bank_account_id, number, line_date, amount, currency,
+      description) VALUES ('${mine}', '${line}', '${bank}', 1, '${paidOn}', -11500, 'NZD', 'x')`);
+  const saved = await saveCoding(server, mine, line, [{ document: bill, amount: '-115.00' }], recorder);
+  assert.ok('id' in saved, JSON.stringify(saved));
+  await book(saved.id);
+  return bill;
+}
+
+test('a bill paid before its tax invoice was held is claimed from the day it was held', async () => {
+  mine = randomUUID();
+  await opened();
+  assert.equal(code(await markExternal(server, mine, '2024-09-30', recorder)), 'done');
+  await book(await coded('2024-06-01', ['23.00'], 'standard_sale'));
+  for (const [account, role] of [['610', 'payable'], ['830', 'tax_pending']]) {
+    await inTenant(`INSERT INTO accounts (tenant_id, id, code, name, type, role)
+      VALUES ('${mine}', '${randomUUID()}', '${account}', 'x', 'liability', '${role}')`);
+  }
+  const [heldLater, heldBefore] = [await paidBill('1', '2024-08-01'), await paidBill('2', '2024-08-02')];
+  const numbers = (items: { document: { number: string } | null }[]) => items.flatMap(({ document }) => document?.number ?? []);
+  assert.deepEqual(numbers((await previewed('2025-03-31')).unclaimed), ['1', '2']);
+
+  const record = (document: string, heldOn: string, tenant = mine) =>
+    recordSupplyInfo(server, tenant, { document, heldOn, by: recorder.by, now: who.now });
+  assert.equal(await record(heldLater, '2024-11-01', theirs), undefined);
+  assert.equal(code((await record(heldLater, '2025-05-02'))!), 'bad_date');
+  assert.equal(code((await record(heldLater, '2024-11-01'))!), 'done');
+  assert.equal(code((await record(heldLater, '2024-11-01'))!), 'done');
+  assert.equal(code((await record(heldLater, '2024-11-02'))!), 'held_already');
+  assert.equal(code((await record(heldBefore, '2024-07-01'))!), 'done');
+
+  const preview = await previewed('2025-03-31');
+  assert.deepEqual(numbers(preview.unclaimed), []);
+  assert.deepEqual(preview.lines.filter(({ document }) => document).map(({ date }) => date), ['2024-11-01']);
+  const late = preview.late.flatMap(({ items }) => items).filter(({ document }) => document);
+  assert.deepEqual(late.map(({ date, document }) => [date, document!.number]), [['2024-08-02', '2']]);
+  assert.equal(code((await record(await paidBill('3', '2025-01-10', 'held'), '2025-01-10'))!), 'held_already');
+
+  const [invoice, untaxed] = [randomUUID(), randomUUID()];
+  for (const [id, kind] of [[invoice, 'invoice'], [untaxed, 'bill']]) {
+    await inTenant(`INSERT INTO documents (tenant_id, id, kind, number, party, document_date, currency)
+      VALUES ('${mine}', '${id}', '${kind}', 'other', 'x', '2024-05-01', 'NZD')`);
+  }
+  assert.equal(await record(invoice, '2025-01-10'), undefined);
+  assert.equal(code((await record(untaxed, '2025-01-10'))!), 'held_already');
+
+  const unheld = await paidBill('4', '2025-02-01');
+  const untaxedBill = await paidBill('5', '2024-12-01', 'not_held', 0);
+  const marked = await markExternal(server, mine, '2025-03-31', recorder);
+  assert.ok('taken' in marked, JSON.stringify(marked));
+  const read = async () => (await taxReturn(server, mine, marked.id))!;
+  const kept = await read();
+  assert.equal(code((await record(unheld, '2025-05-01'))!), 'done');
+  assert.equal(code((await record(untaxedBill, '2025-05-01'))!), 'done');
+  assert.deepEqual(await read(), kept);
+  assert.deepEqual(kept.late.map(({ period, items }) => [period.end, items.map(({ date }) => date)]), [['2024-09-30', ['2024-08-02']]]);
+  assert.deepEqual(kept.lines.flatMap(({ date, document }) => (document ? [[date, document.number]] : [])),
+    [['2024-11-01', '1'], ['2024-12-01', '5'], ['2025-01-10', '3']]);
+  assert.equal(await taxReturn(server, theirs, marked.id), undefined);
+  const next = await previewed('2025-09-30');
+  assert.deepEqual(next.lines.filter(({ document }) => document).map(({ document }) => document!.number), ['4']);
+  assert.deepEqual(next.late.flatMap(({ items }) => items.map(({ tax }) => tax.amount)), ['300']);
+  assert.equal((await inTenant("SELECT FROM events WHERE action = 'supply_info_recorded'")).length, 4);
+  assert.deepEqual(await inTenant('SELECT FROM supply_information', theirs), []);
+  await assert.rejects(inTenant('DELETE FROM supply_information'), /permission denied/);
+});

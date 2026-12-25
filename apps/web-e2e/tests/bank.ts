@@ -1,8 +1,26 @@
 import type { Page } from '@playwright/test';
-import type { BankLine, BankLines, CodingChoices, CodingPlan } from '../../../libs/api/src/routes.ts';
+import type { BankLine, BankLines, CodingChoices, CodingPlan, LineCoding } from '../../../libs/api/src/routes.ts';
 import type { BankAccount } from '../../web/src/app/bank/bank-api.ts';
 
 const account = (id: string, label: string): BankAccount => ({ id, label, currency: 'NZD', decimals: 2 });
+
+const entry = { source: 'file', removedAt: null, excluded: 0, coded: 0 };
+
+export const uploads = {
+  uploads: [
+    { ...entry, id: 'u2', at: '2026-03-13T01:00:00Z', lines: 3, from: '2026-03-10', to: '2026-03-13' },
+    { ...entry, id: 'u1', at: '2026-03-02T01:00:00Z', lines: 42, coded: 40, from: '2026-02-01', to: '2026-02-28' },
+  ],
+  next: null,
+};
+
+export const balances = {
+  date: '2026-03-13',
+  balances: [
+    { id: '1000', books: { amount: '2318540', currency: 'NZD' }, bank: { amount: { amount: '2300110', currency: 'NZD' }, at: '2026-03-12T18:00:00Z' }, pulledAt: null },
+    { id: '1010', books: { amount: '500000', currency: 'NZD' }, bank: null, pulledAt: null },
+  ],
+};
 
 const line = (id: string, date: string, amount: string, description: string, excluded: string | null = null, held = false, coding: BankLine['coding'] = null): BankLine => ({
   id,
@@ -15,6 +33,8 @@ const line = (id: string, date: string, amount: string, description: string, exc
 });
 
 export const accounts = [account('1000', 'Everyday account'), account('1010', 'Savings account')];
+
+const listed = accounts.map((each) => ({ ...each, code: each.id, firstDate: '2025-04-01', kind: null }));
 
 export const newest = [
   line('a', '2026-03-13', '-18430', 'HARBOUR HARDWARE 4471', null, false, { state: 'booked' }),
@@ -50,22 +70,39 @@ const plan: CodingPlan = {
   hints: [],
 };
 
+const coded: LineCoding = { coding: { key: 'bank:a:1', state: 'booked', refusal: null, undo: null, entry: [
+  { code: '1000', name: 'Everyday account', side: 'credit', amount: money('18430') },
+  { code: '5100', name: 'Repairs', side: 'debit', amount: money('16026') },
+  { code: '2200', name: 'GST', side: 'debit', amount: money('2404') },
+] } };
+
 export async function standIn(page: Page): Promise<void> {
+  let undone = false;
   await page.route('**/api/bank/**', (route) => {
     const { pathname, search } = new URL(route.request().url());
-    const answers: Record<string, BankLines | { accounts: BankAccount[] } | CodingChoices | CodingPlan | { coding: { key: string; state: 'pending' } }> = {
+    const answers: Record<string, BankLines | typeof balances | typeof uploads | { accounts: BankAccount[] } | CodingChoices | CodingPlan | { coding: { key: string; state: 'pending' } }> = {
+      '/api/bank/lines/a/choices': choices,
       '/api/bank/lines/b/choices': choices,
       '/api/bank/lines/e/choices': choices,
       '/api/bank/lines/b/coding/plan': plan,
       '/api/bank/lines/b/coding': { coding: { key: 'bank:b:1', state: 'pending' } },
-      '/api/bank/accounts': { accounts },
+      '/api/bank/accounts': { accounts: listed },
+      '/api/bank/balances': balances,
+      '/api/bank/accounts/1000/uploads': uploads,
+      '/api/bank/accounts/1010/uploads': { uploads: [], next: null },
       '/api/bank/accounts/1000/lines': { lines: newest, next: 'older', open: null },
       '/api/bank/accounts/1000/lines?open=true': { lines: newest.filter((line) => !line.held && line.excluded === null && !line.coding), next: null, open: 2 },
       '/api/bank/accounts/1000/lines?before=older': { lines: older, next: null, open: null },
       '/api/bank/accounts/1010/lines': { lines: [], next: null, open: null },
       '/api/bank/accounts/1010/lines?open=true': { lines: [], next: null, open: 0 },
     };
-    const json = answers[pathname + search];
+    if (pathname === '/api/bank/lines/a/coding/undo') undone = true;
+    if (pathname === '/api/bank/lines/c/held') {
+      const candidates = [{ ...newest[2], id: 'g', date: '2026-03-11', description: 'ACCOUNT FEE MARCH', held: false }];
+      return route.fulfill({ json: route.request().method() === 'GET' ? { candidates } : {} });
+    }
+    const json =
+      pathname === '/api/bank/lines/a/coding/undo' ? { undo: { state: 'booked' } } : pathname === '/api/bank/lines/a/coding' ? (undone ? { coding: null } : coded) : answers[pathname + search];
     return json ? route.fulfill({ json }) : route.fulfill({ status: 404 });
   });
 }

@@ -8,13 +8,15 @@ import { dayAsked, periodAsked, reportProblem, today } from './report-texts.ts';
 import type { ApiError } from '../api.ts';
 import { profitAndLoss, profitExport, type ProfitAsked } from './reports-api.ts';
 import { StatementComponent } from './statement.component.ts';
+import { BusinessNameComponent } from './business-name.component.ts';
 
 @Component({
   selector: 'app-profit',
-  imports: [NoticeComponent, StatementComponent],
+  imports: [BusinessNameComponent, NoticeComponent, StatementComponent],
   template: `
     @let now = store.state();
     @let period = dates();
+    <app-business-name />
     <h1 tabindex="-1">Profit and loss</h1>
     <form class="no-print" (submit)="show($event, start.value, end.value, earlier.checked)">
       <label>

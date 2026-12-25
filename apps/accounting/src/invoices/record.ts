@@ -75,7 +75,9 @@ async function standingOf(client: PoolClient, tenant: string, sourceId: string):
      LEFT JOIN document_lines l ON l.tenant_id = d.tenant_id AND l.document_id = d.id
      LEFT JOIN tax_rows t ON t.tenant_id = l.tenant_id AND t.document_id = l.document_id AND t.position = l.position
      LEFT JOIN LATERAL (SELECT sum(x.gross) AS gross, sum(x.tax) AS tax FROM tax_dues x
-       WHERE x.tenant_id = t.tenant_id AND x.tax_row_id = t.id) u ON true
+       WHERE x.tenant_id = t.tenant_id AND x.tax_row_id = t.id AND NOT EXISTS (SELECT FROM postings p
+         WHERE p.tenant_id = x.tenant_id AND p.id = x.posting_id AND p.state = 'refused'
+           AND p.kind IN ('bank', 'reversal'))) u ON true
      WHERE d.tenant_id = $1 AND d.source_id = $2 ORDER BY l.position`,
     [tenant, sourceId],
   );
@@ -191,6 +193,37 @@ async function create(
   return pay(client, tenant, id, taxRows, sale.payments, booking.payments, sale.currency);
 }
 
+async function numberTaken(client: PoolClient, tenant: string, sourceId: string, number: string): Promise<boolean> {
+  const { rowCount } = await client.query(
+    `SELECT FROM documents WHERE tenant_id = $1 AND number = $2 AND source_id IS NOT NULL
+     UNION ALL SELECT FROM sent_invoices WHERE tenant_id = $1 AND unbooked_number = $2 AND source_id <> $3`,
+    [tenant, number, sourceId],
+  );
+  return !!rowCount;
+}
+
+async function attach(
+  client: PoolClient,
+  tenant: string,
+  sourceId: string,
+  sale: Sale,
+  open: bigint,
+): Promise<BookReason | undefined> {
+  const { rows } = await client.query<{ id: string }>(
+    `SELECT d.id FROM documents d JOIN document_lines l ON l.tenant_id = d.tenant_id AND l.document_id = d.id
+     WHERE d.tenant_id = $1 AND d.kind = 'invoice' AND d.number = $2 AND d.currency = $3
+       AND d.source_id IS NULL AND d.removed_at IS NULL
+       AND NOT EXISTS (SELECT FROM allocations a
+         JOIN bank_matches m ON m.tenant_id = a.tenant_id AND m.id = a.match_id AND m.released_at IS NULL
+         WHERE a.tenant_id = d.tenant_id AND a.document_id = d.id)
+     GROUP BY d.tenant_id, d.id HAVING sum(l.gross) = $4`,
+    [tenant, sale.number, sale.currency, String(open)],
+  );
+  if (rows.length !== 1) return 'BEFORE_OPENING_UNMATCHED';
+  await client.query('UPDATE documents SET source_id = $3 WHERE tenant_id = $1 AND id = $2', [tenant, rows[0]!.id, sourceId]);
+  return undefined;
+}
+
 export async function recordSale(
   client: PoolClient,
   tenant: string,
@@ -206,9 +239,26 @@ export async function recordSale(
     [tenant],
   );
   const openedOn = opening.rows[0]?.date;
-  const added = sale.payments.filter(({ key }) => payments.includes(key));
-  const standing = await standingOf(client, tenant, invoiceId);
-  if (openedOn && ((!standing && sale.date <= openedOn) || added.some(({ date }) => date <= openedOn))) {
+  let added = sale.payments.filter(({ key }) => payments.includes(key));
+  let standing = await standingOf(client, tenant, invoiceId);
+  if (!standing && (await numberTaken(client, tenant, invoiceId, sale.number))) return 'NUMBER_IN_USE';
+  if (openedOn && !standing && sale.date <= openedOn) {
+    const before = sale.payments.filter(({ date }) => date <= openedOn);
+    const open =
+      sale.lines.reduce((sum, { net, tax }) => sum + net + tax, 0n) - before.reduce((sum, { applied }) => sum + applied, 0n);
+    if (open === 0n) {
+      await client.query('UPDATE sent_invoices SET unbooked_number = $3 WHERE tenant_id = $1 AND source_id = $2', [
+        tenant,
+        invoiceId,
+        sale.number,
+      ]);
+      return undefined;
+    }
+    const reason = await attach(client, tenant, invoiceId, sale, open);
+    if (reason) return reason;
+    added = added.filter(({ date }) => date > openedOn);
+    standing = await standingOf(client, tenant, invoiceId);
+  } else if (openedOn && added.some(({ date }) => date <= openedOn)) {
     return 'BEFORE_OPENING_UNMATCHED';
   }
   if (!standing) return create(client, tenant, invoiceId, contact.name, { ...sale, payments: added });

@@ -1,0 +1,70 @@
+h2 {
+  margin: 0;
+  font-size: var(--body);
+  font-weight: var(--strong);
+}
+
+td.details {
+  padding-left: var(--s4);
+  font-weight: 400;
+}
+
+td.details span {
+  display: block;
+  font-size: var(--label);
+}
+
+.wrong {
+  color: var(--late);
+}
+
+.contact > * {
+  font-weight: var(--strong);
+}
+
+th.details {
+  text-align: left;
+}
+
+.by-age {
+  display: none;
+  grid-template-columns: 1fr auto;
+  gap: var(--s2) var(--s3);
+  margin: 0;
+}
+
+.by-age dd {
+  margin: 0;
+}
+
+@media screen and (max-width: 700px) {
+  tr > .age {
+    display: none;
+  }
+
+  tr > .details {
+    flex: 0 0 62%;
+  }
+
+  tr > .amount {
+    flex: 0 0 38%;
+  }
+
+  tfoot th.details {
+    flex: 0 0 62%;
+  }
+
+  thead .amount {
+    text-align: right;
+  }
+
+  .by-age {
+    display: grid;
+  }
+}
+
+.contact th {
+  color: var(--ink);
+  font-size: var(--body);
+  font-weight: var(--strong);
+}
