@@ -43,7 +43,7 @@ import { taxReturn, taxReturnExportPath } from './return-api.ts';
           }
           @if (view.boxes) {
             <p class="result">{{ view.result }}</p>
-            <app-return-boxes [boxes]="view.boxes" />
+            <app-return-boxes [boxes]="view.boxes" [printWhole]="true" />
             @if (view.reasons.length) {
               <h2>Reasons given for late entries</h2>
               <ul>
