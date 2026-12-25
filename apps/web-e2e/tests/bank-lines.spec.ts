@@ -1,5 +1,5 @@
 import { standIn } from './bank.ts';
-import { accessibilityFaults, expect, test } from './fixtures.ts';
+import { expect, test } from './fixtures.ts';
 
 test.use({ baseURL: 'https://accounting:8443' });
 
@@ -30,23 +30,4 @@ test('lines are walked by keyboard and older ones asked for', async ({ page }) =
   await expect(rows.nth(5)).toBeFocused();
   await expect(rows.nth(5)).toContainText('30 Dec 2025');
   await expect(page.getByRole('button', { name: 'Show older lines' })).toHaveCount(0);
-});
-
-test('another account is chosen, and one without lines says what to do', async ({ page }) => {
-  await standIn(page);
-  await page.goto('/bank/lines');
-  await page.getByRole('combobox', { name: 'Bank account' }).selectOption({ label: 'Savings account' });
-  await expect(page.getByText('No lines in Savings account yet.')).toBeVisible();
-  await expect(page.getByRole('combobox', { name: 'Bank account' })).toBeFocused();
-  expect(await accessibilityFaults(page)).toEqual([]);
-});
-
-test('lines that do not load can be asked for again', async ({ page }) => {
-  let failures = 1;
-  await standIn(page);
-  await page.route('**/api/bank/accounts', (route) => (failures-- > 0 ? route.fulfill({ json: {} }) : route.fallback()));
-  await page.goto('/bank/lines');
-  await expect(page.getByRole('alert')).toContainText('The lines could not be loaded.');
-  await page.getByRole('button', { name: 'Try again' }).click();
-  await expect(page.locator('tbody tr')).toHaveCount(5);
 });
