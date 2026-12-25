@@ -6,6 +6,7 @@ import { saveOpening, type Opening } from '../../src/books/opening-balances.ts';
 import { exit, run, type Host } from '../../src/commands.ts';
 import { Database } from '../../src/database/database.ts';
 import { loadMigrations, migrate } from '../../src/database/migrations.ts';
+import { importedYear } from '../../src/reports/imported.ts';
 
 const name = `test_${randomUUID().replaceAll('-', '')}`;
 const at = (user: string, database = name) => ({ connectionString: `postgres://${user}@postgres:5432/${database}` });
@@ -52,7 +53,7 @@ before(async () => {
       await client.query(`INSERT INTO balance_dates (tenant_id, starts_on, month) VALUES ('${tenant}', '1900-01-01', 3)`);
       await client.query(
         `INSERT INTO accounts (tenant_id, id, code, name, type, ledger_account_id)
-         VALUES ('${tenant}', '${randomUUID()}', '100', 'Bank', 'asset', 'a'), ('${tenant}', '${randomUUID()}', '400', 'Sales', 'income', 'b')`,
+         VALUES ('${tenant}', '${randomUUID()}', '100', 'Bank', 'asset', 'a'), ('${tenant}', '${sales}', '400', 'Sales', 'income', NULL)`,
       );
     });
   }
@@ -63,6 +64,7 @@ after(async () => {
   await connected('postgres', (client) => client.query(`DROP DATABASE ${name}`), 'postgres');
 });
 
+const sales = randomUUID();
 const tbFile = 'Ledger name,Money in,Money out\nOld bank,600.00,\nOld sales,,600.00\n';
 const tbMapping = (sales: string) =>
   JSON.stringify({ account: 'Ledger name', debit: 'Money in', credit: 'Money out', accounts: { 'Old bank': '100', 'Old sales': sales } });
@@ -91,6 +93,9 @@ test('an import keeps the file and its balances, and is withdrawn before the yea
     client.query('SELECT code, debit, credit FROM history_balances b JOIN accounts a ON a.id = b.account_id ORDER BY code'),
   );
   assert.deepEqual(stored.rows.map(Object.values), [['100', '60000', '0'], ['400', '0', '60000']]);
+  const year = await importedYear(server, mine, '2025-03-31');
+  assert.deepEqual([year?.startsOn, Object.fromEntries(year!.net)], ['2024-04-01', { 'a NZD': 60000n, [`${sales} NZD`]: -60000n }]);
+  assert.equal(await importedYear(server, theirs, '2025-03-31'), undefined);
   assert.match((await command(tb('400', ' --commit'), tbFile))[1], /already imported as /);
   assert.deepEqual(await command(`history withdraw --import ${id} --reason wrong`, '', theirs), [
     exit.refusedInput,
@@ -99,6 +104,7 @@ test('an import keeps the file and its balances, and is withdrawn before the yea
   const long = await command(`history withdraw --import ${id} --reason ${'a'.repeat(201)}`);
   assert.deepEqual(long, [exit.refusedInput, 'a reason is 1 to 200 characters']);
   assert.equal((await command(`history withdraw --import ${id} --reason wrong`))[0], exit.done);
+  assert.equal(await importedYear(server, mine, '2025-03-31'), undefined);
   assert.deepEqual(await command(`history withdraw --import ${id} --reason again`), [exit.refusedInput, 'there is no live import with this id']);
   const events = (await rows('events')).map(({ action, subject }) => [action, subject]);
   assert.deepEqual(events.sort(), [['history_imported', id], ['history_withdrawn', id]]);

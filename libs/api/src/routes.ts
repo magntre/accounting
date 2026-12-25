@@ -335,7 +335,10 @@ export type Unconverted = {
   credit: Money | null;
 };
 
+export type ImportedFigures = { amount: boolean; earlier: boolean; notAdded: boolean };
+
 export type ProfitAndLoss = {
+  imported?: ImportedFigures;
   from: string;
   to: string;
   comparedWith: { from: string; to: string } | null;
@@ -354,6 +357,7 @@ export type ProfitAndLoss = {
 };
 
 export type BalanceSheet = {
+  imported?: ImportedFigures;
   date: string;
   comparedWith: string | null;
   currency: string;
