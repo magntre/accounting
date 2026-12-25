@@ -1,0 +1,19 @@
+{
+  "name": "payments-app",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "application",
+  "targets": {
+    "typecheck": {
+      "cache": true,
+      "inputs": ["{projectRoot}/**/*", "{workspaceRoot}/libs/**/*", "{workspaceRoot}/tsconfig.base.json"],
+      "executor": "nx:run-commands",
+      "options": { "command": "tsc -p apps/payments/tsconfig.json" }
+    },
+    "test": {
+      "cache": true,
+      "inputs": ["{projectRoot}/**/*", "{workspaceRoot}/apps/**/*.ts", "{workspaceRoot}/libs/**/*"],
+      "executor": "nx:run-commands",
+      "options": { "command": "node --test \"apps/payments/src/**/*.test.ts\"" }
+    }
+  }
+}

@@ -15,10 +15,10 @@ function books(booking: { status: number; body: object } = { status: 200, body: 
   const api = new Api(async (path, init) => {
     calls.push(`${init.method} ${path}`);
     if (path === '/api/accounts') return Response.json({ accounts: [{ code: '1000', name: 'Everyday account', type: 'asset' }] });
-    if (init.method === 'GET') return Response.json({ opening: booked ? opening : null });
+    if (init.method === 'GET') return Response.json({ opening: booked ? opening : null, sends: true });
     if (path.endsWith('dryRun=true')) return Response.json(plan);
     booked = booking.status === 200;
-    return Response.json(booking.body, { status: booking.status });
+    return Response.json({ sends: true, ...booking.body }, { status: booking.status });
   });
   return { store: new OpeningStore(api), calls };
 }
@@ -92,7 +92,16 @@ test('a plan without a date or whole minor units in strings is a failure', async
 
 test('an entry with an unknown state or side is a failure', async () => {
   for (const wrong of [{ state: 'queued' }, { lines: [{ ...lines[0], side: 'left' }] }]) {
-    const store = answering({ opening: { ...opening, ...wrong } });
+    const store = answering({ opening: { ...opening, ...wrong }, sends: true });
+    await store.load();
+    const now = store.entry();
+    assert.equal(now.kind === 'failed' && now.error.code, 'bad_answer');
+  }
+});
+
+test('an answer that does not say whether entries are sent is a failure', async () => {
+  for (const sends of [undefined, 'yes']) {
+    const store = answering({ opening, sends });
     await store.load();
     const now = store.entry();
     assert.equal(now.kind === 'failed' && now.error.code, 'bad_answer');

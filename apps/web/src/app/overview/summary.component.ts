@@ -1,9 +1,15 @@
 import { Component, inject, resource } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { chart, readOpening } from '../books/books-api.ts';
+import { bankAccounts } from '../bank/bank-api.ts';
+import { chart, failure, readOpening } from '../books/books-api.ts';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { API } from '../services.ts';
 import { firstSteps, summaryLine } from './first-steps.ts';
+
+const unread = (error: unknown) => {
+  failure(error);
+  return null;
+};
 
 @Component({
   selector: 'app-summary',
@@ -49,8 +55,8 @@ export class SummaryComponent {
   protected readonly line = summaryLine;
   protected readonly steps = resource({
     loader: async () => {
-      const [accounts, opening] = await Promise.all([chart(this.#api), readOpening(this.#api)]);
-      return firstSteps(accounts, opening);
+      const [accounts, { opening }, banks] = await Promise.all([chart(this.#api), readOpening(this.#api), bankAccounts(this.#api).then((held) => held.length, unread)]);
+      return firstSteps(accounts, opening, banks);
     },
   });
 }

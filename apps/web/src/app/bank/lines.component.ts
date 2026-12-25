@@ -61,7 +61,7 @@ import type { Line } from './entry-state.ts';
       }
       @case ('ready') {
         @if (!now.account) {
-          <p>There is no bank account yet. An administrator adds one with the <code>accounting bank add</code> command.</p>
+          <p>There is no bank account yet. <a routerLink="/bank/accounts">Add a bank account</a></p>
         } @else if (!now.lines.length && store.onlyOpen()) {
           <p>Nothing left to code in {{ now.account.label }}.</p>
         } @else if (!now.lines.length) {
