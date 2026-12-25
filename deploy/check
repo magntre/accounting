@@ -32,6 +32,15 @@ waiting=$(compose --progress quiet run --rm -T --no-deps books outbox check --te
   echo "$waiting" >&2
   needs_attention "postings wait too long for the ledger, or could not be counted"
 }
+others=$(compose exec -T -u postgres postgres psql -XAtq -v ON_ERROR_STOP=1 -d accounting \
+  -c "SELECT tenant_id FROM books ORDER BY 1" < /dev/null) || {
+  needs_attention "the businesses in accounting's database could not be listed"
+  others=
+}
+for tenant in $others; do
+  [ "$tenant" = "$(cat "$MAGNTRE_HOME/tenant")" ] ||
+    needs_attention "tenant $tenant has books here, but this installation delivers only the business named in its tenant file"
+done
 
 [ "$attention" -ne 0 ] || echo "check: nothing needs attention"
 exit "$attention"
