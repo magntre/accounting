@@ -59,3 +59,9 @@ export function parseTaxCode(text: string): TaxCode {
   }
   throw new InvalidInput('invalid-tax-code', 'Not a tax code: use the code from the IR330, such as M, ME SL or SH.');
 }
+
+export function taxCodeText(taxCode: TaxCode): string {
+  if (taxCode.kind === 'no-notification') return 'ND';
+  if (taxCode.kind === 'tailored') return 'STC';
+  return taxCode.studentLoan ? `${taxCode.code} SL` : taxCode.code;
+}
