@@ -1,0 +1,117 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { Api, ApiError } from '../api.ts';
+import { LinesStore, type Ready } from './lines-state.ts';
+
+const accounts = ['one', 'two'].map((id) => ({ id, label: id, currency: 'NZD', decimals: 2 }));
+const line = (id: string) => ({ id, date: '2026-02-03', amount: { amount: '-100', currency: 'NZD' }, description: id, excluded: null });
+
+function store(answer: (path: string) => unknown) {
+  const paths: string[] = [];
+  const api = new Api(async (path) => {
+    paths.push(path);
+    const body = await answer(path);
+    return new Response(JSON.stringify(body ?? { error: { code: 'not_found', requestId: 'r-9' } }), { status: body ? 200 : 404 });
+  });
+  return { paths, lines: new LinesStore(api) };
+}
+
+const served = (path: string) => {
+  if (path === '/api/bank/accounts') return { accounts };
+  const [, account] = /accounts\/(\w+)\/lines/.exec(path) ?? [];
+  return path.includes('before=') ? { lines: [line(`${account}-old`)], next: null } : { lines: [line(account!)], next: 'a/b' };
+};
+
+const ready = (lines: LinesStore) => lines.state() as Ready;
+const ids = (lines: LinesStore) => ready(lines).lines.map(({ id }) => id);
+
+test('the first account is shown, older lines are added, and choosing starts again', async () => {
+  const { lines, paths } = store(served);
+  await lines.load();
+  await Promise.all([lines.older(), lines.older()]);
+  assert.deepEqual(ids(lines), ['one', 'one-old']);
+  assert.equal(paths.at(-1), '/api/bank/accounts/one/lines?before=a%2Fb');
+  await lines.older();
+  assert.equal(paths.length, 3);
+  await lines.choose('two');
+  assert.deepEqual(ids(lines), ['two']);
+});
+
+test('an answer for an account no longer chosen is dropped', async () => {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  const { lines } = store(async (path) => {
+    if (path.includes('before=')) await held;
+    return served(path);
+  });
+  await lines.load();
+  const older = lines.older();
+  await lines.choose('two');
+  release();
+  await older;
+  assert.deepEqual(ids(lines), ['two']);
+});
+
+test('older lines that fail keep the ones on the screen', async () => {
+  const { lines } = store((path) => (path.includes('before=') ? undefined : served(path)));
+  await lines.load();
+  await lines.older();
+  assert.deepEqual(ids(lines), ['one']);
+  const { older } = ready(lines);
+  assert.equal(older instanceof ApiError && older.requestId, 'r-9');
+});
+
+test('a failure keeps its reference, and no account is not a failure', async () => {
+  const failing = store(() => undefined).lines;
+  await failing.load();
+  const state = failing.state();
+  assert.equal(state.kind === 'failed' && state.error.requestId, 'r-9');
+  const empty = store(() => ({ accounts: [] })).lines;
+  await empty.load();
+  assert.equal(ready(empty).account, undefined);
+});
+
+test('a line or account that is not as agreed is a bad answer', async () => {
+  const amount = (value: unknown, currency = 'NZD') => ({ amount: { amount: value, currency } });
+  const wrong = [
+    ...[1, '1.50', '', '+5', '1'.repeat(31)].map((value) => amount(value)),
+    amount('1', 'JPY'),
+    ...['2026-13-01', '2026-02-30', '2026-2-3'].map((date) => ({ date })),
+    { excluded: undefined },
+    { excluded: 1 },
+    { description: null },
+    { id: 7 },
+  ].map((change) => ({ accounts, lines: [{ ...line('x'), ...change }], next: null }));
+  wrong.push({ accounts: [{ ...accounts[0]!, decimals: 9 }], lines: [], next: null });
+  wrong.push({ accounts, lines: [], next: 5 as unknown as null });
+  wrong.push({ accounts, lines: [], next: '' as unknown as null });
+  for (const { accounts: listed, ...page } of wrong) {
+    const { lines } = store((path) => (path === '/api/bank/accounts' ? { accounts: listed } : page));
+    await lines.load();
+    const state = lines.state();
+    assert.equal(state.kind === 'failed' && state.error.code, 'bad_answer', JSON.stringify([listed, page]));
+  }
+});
+
+test('thirty digits and four decimals are accepted', async () => {
+  const amount = { amount: '-' + '9'.repeat(30), currency: 'NZD' };
+  const { lines } = store((path) =>
+    path === '/api/bank/accounts' ? { accounts: [{ ...accounts[0]!, decimals: 4 }] } : { lines: [{ ...line('x'), amount }], next: null },
+  );
+  await lines.load();
+  assert.equal(ready(lines).lines[0]?.amount.amount, amount.amount);
+});
+
+test('loading again keeps the chosen account', async () => {
+  const { lines } = store(served);
+  await lines.load();
+  await lines.choose('two');
+  await lines.load();
+  assert.deepEqual(ids(lines), ['two']);
+});
+
+test('an empty answer is a bad answer, not a page left loading', async () => {
+  const lines = new LinesStore(new Api(async () => new Response(null, { status: 204 })));
+  await lines.load();
+  assert.equal(lines.state().kind, 'failed');
+});

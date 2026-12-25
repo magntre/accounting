@@ -44,6 +44,10 @@ export class Api {
     return body as Session;
   }
 
+  get(path: string): Promise<unknown> {
+    return this.#call('GET', path);
+  }
+
   async providers(): Promise<readonly Provider[]> {
     const body = (await this.#call('GET', '/api/signin/providers')) as { providers?: Provider[] } | undefined;
     if (!Array.isArray(body?.providers)) throw badAnswer();
