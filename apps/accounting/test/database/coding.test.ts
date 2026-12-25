@@ -16,6 +16,7 @@ import { reportLineAccounts, setReportLine } from '../../src/reports/lines.ts';
 import { profitAndLoss } from '../../src/reports/profit-and-loss.ts';
 import { accountLines, trialBalance } from '../../src/reports/reports.ts';
 import type { Reads } from '../../src/reports/trial-balance.ts';
+import { setBalanceDate } from '../../src/books/balance-date.ts';
 import { setTax } from '../../src/tax/settings.ts';
 
 const name = `test_${randomUUID().replaceAll('-', '')}`;
@@ -23,7 +24,7 @@ const at = (user: string, database = name) => ({ connectionString: `postgres://$
 const [mine, theirs, line, upload] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
 const who = { by: 'tester', now: new Date() };
 const parts = [{ account: '400', amount: '-115.00', tax: 'standard_purchase', supplyInfo: 'held' }];
-const given = { from: '2024-04-01', basis: 'payments', filingMonths: '6', cycleEndMonth: '3', balanceMonth: '3' };
+const given = { from: '2024-04-01', basis: 'payments', filingMonths: '6', cycleEndMonth: '3' };
 
 let server: Database;
 
@@ -65,6 +66,7 @@ before(async () => {
   server = new Database(new pg.Pool(at('accounting_server')));
   const [bank, bankAccount] = [randomUUID(), randomUUID()];
   await inTenant(`INSERT INTO books VALUES ('${mine}', 'ledger', 'NZ', 'NZD', 'Pacific/Auckland')`);
+  await inTenant(`INSERT INTO balance_dates (tenant_id, starts_on, month) VALUES ('${mine}', '1900-01-01', 3)`);
   for (const [id, account, type, role] of [
     [bank, '100', 'asset', 'NULL'],
     [randomUUID(), '400', 'expense', 'NULL'],
@@ -110,6 +112,8 @@ test('a line has one live match, ended only by a refused posting or a booked rev
 
   const early = await setTax(server, mine, { ...given, from: '2025-04-01', filingMonths: '1' }, who);
   assert.equal(typeof early !== 'boolean' && early.refused[0].code, 'tax_booked');
+  const moved = await setBalanceDate(server, mine, { from: '2024-04-01', month: '4' }, who);
+  assert.equal('refused' in moved && moved.refused[0].code, 'tax_booked');
   const kept = await removeUpload(server, mine, upload);
   assert.equal(typeof kept !== 'number' && kept.refused[0].code, 'coded');
   assert.equal((await markLine(server, mine, line, 'no'))?.refused[0].code, 'coded');

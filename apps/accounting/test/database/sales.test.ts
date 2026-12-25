@@ -48,7 +48,8 @@ before(async () => {
   }
   await inTenant(`INSERT INTO gateways (tenant_id, gateway, currency, account_id, set_by, set_at)
     VALUES ('${tenant}', 'card', 'NZD', '${clearing}', 'test', now())`);
-  const given = { from: '2025-04-01', basis: 'payments', filingMonths: '2', cycleEndMonth: '3', balanceMonth: '3' };
+  await inTenant(`INSERT INTO balance_dates (tenant_id, starts_on, month) VALUES ('${tenant}', '1900-01-01', 3)`);
+  const given = { from: '2025-04-01', basis: 'payments', filingMonths: '2', cycleEndMonth: '3' };
   assert.equal(await setTax(server, tenant, given, { by: 'test', now }), true);
 });
 

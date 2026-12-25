@@ -1,45 +1,38 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { parseDate } from '../../run/dates.ts';
-import { nzd } from '../../run/money.ts';
-import { calculatePay, type PayRun } from '../calc/pay-run.ts';
-import { parseTaxCode, taxCodeText } from '../calc/tax-code.ts';
-import { employmentAmendmentFile, employmentInformationFile, type EmployeePay, type EmploymentInformation } from './employment-information.ts';
+import { parseDate } from '../../../../../nz-values/src/dates.ts';
+import { nzd } from '../../../../../nz-values/src/money.ts';
+import { employmentAmendmentFile, employmentInformationFile, type EmploymentInformation, type PayLine } from './employment-information.ts';
 
-const week: PayRun = {
-  payDate: parseDate('2027-04-01'),
-  calculatedOn: parseDate('2027-03-31'),
-  period: { from: parseDate('2027-03-22'), to: parseDate('2027-03-28') },
-  frequency: 'weekly',
-  taxCode: parseTaxCode('M SL'),
-  bornOn: parseDate('1990-05-05'),
-  minimumWage: 'adult',
-  payFixedBy: 'hour-or-piece',
-  earnings: [{ kind: 'other-pay', name: 'Wages', amount: nzd(92_628n), minutes: 1800n }],
-  endsEmployment: false,
-  earlierPays: [],
-  kiwisaver: { membership: 'member', notices: [], employerUsesReducedRate: false, contribution: 'on-top-of-pay' },
-  esct: { thresholdAmount: nzd(4_800_000n), pastEmployee: false },
-  deductions: [],
-};
-
-const aroha: EmployeePay = {
+const aroha: PayLine = {
   irdNumber: '49091850',
   name: 'Aroha Example',
   startedOn: parseDate('2027-03-24'),
   endedOn: parseDate('2027-05-01'),
+  periodFrom: parseDate('2027-03-22'),
+  periodTo: parseDate('2027-03-28'),
+  payCycle: 'weekly',
   minutesPaid: 2250n,
-  pay: calculatePay(week),
+  taxCode: 'M SL',
+  oneOffTaxedAtLowestRate: false,
+  gross: nzd(92_628n),
+  taxWithheld: nzd(15_804n),
+  loanRepayment: nzd(5_544n),
+  employeeContribution: nzd(3_241n),
+  employerContribution: nzd(3_241n),
+  taxOnEmployerContribution: nzd(560n),
 };
 
-const ben: EmployeePay = {
+const ben: PayLine = {
   ...aroha,
   irdNumber: null,
   name: 'Ben Example',
   startedOn: null,
   endedOn: null,
   minutesPaid: null,
-  pay: calculatePay({ ...week, taxCode: parseTaxCode('ND') }),
+  taxCode: 'ND',
+  taxWithheld: nzd(43_364n),
+  loanRepayment: nzd(0n),
 };
 
 const file: EmploymentInformation = {
@@ -52,7 +45,7 @@ const file: EmploymentInformation = {
   },
   payDate: parseDate('2027-04-01'),
   finalReturn: false,
-  employees: [aroha, ben],
+  lines: [aroha, ben],
 };
 
 const rows = (input: EmploymentInformation) => employmentInformationFile(input).split('\r\n').map((row) => row.split(','));
@@ -68,37 +61,35 @@ test('a header of 28 fields and a line of 27 for each employee, in cents, as FIL
 });
 
 test('a nil return is a header alone, and is only made when asked for', () => {
-  const [header] = rows({ ...file, finalReturn: true, employees: 'nil' });
+  const [header] = rows({ ...file, finalReturn: true, lines: 'nil' });
   assert.deepEqual(header!.slice(3, 5), ['Y', 'Y']);
   assert.equal(header![9], '0');
-  assert.equal(rows({ ...file, employees: 'nil' }).length, 2);
-  assert.throws(() => employmentInformationFile({ ...file, employees: [] }), { code: 'invalid-file-field' });
+  assert.equal(rows({ ...file, lines: 'nil' }).length, 2);
+  assert.throws(() => employmentInformationFile({ ...file, lines: [] }), { code: 'invalid-file-field' });
 });
 
-test('the lump sum indicator is set only for an extra pay taxed at the lowest rate', () => {
-  const bonus = (earlier: bigint) =>
-    calculatePay({
-      ...week,
-      taxCode: parseTaxCode('M'),
-      earnings: [{ kind: 'extra', name: 'Bonus', amount: nzd(10_000n) }],
-      earlierPays: earlier === 0n ? [] : [{ paidOn: parseDate('2027-03-25'), gross: nzd(earlier) }],
-    });
-  const indicator = (earlier: bigint) =>
-    rows({ ...file, employees: [{ ...aroha, pay: bonus(earlier) }] })[1]![13];
-  assert.equal(indicator(0n), '1');
-  assert.equal(indicator(100_000n), '0');
+test('the lump sum indicator is set only for a one-off pay taxed at the lowest rate', () => {
+  const indicator = (oneOffTaxedAtLowestRate: boolean) => rows({ ...file, lines: [{ ...aroha, oneOffTaxedAtLowestRate }] })[1]![13];
+  assert.equal(indicator(true), '1');
+  assert.equal(indicator(false), '0');
 });
 
 test('what myIR would reject or misread is refused', () => {
-  const refused = (change: Partial<EmployeePay>, code: string) =>
-    assert.throws(() => employmentInformationFile({ ...file, employees: [{ ...aroha, ...change }] }), { code });
+  const refused = (change: Partial<PayLine>, code: string) =>
+    assert.throws(() => employmentInformationFile({ ...file, lines: [{ ...aroha, ...change }] }), { code });
   for (const name of ['Tāne Example', 'Example, Aroha', 'Aroha "A" Example', 'Aroha [Example]', 'Aroha\\Example', ' Aroha', 'Aroha\nDEI', '=1+1', '+Aroha', '-Aroha', '@Aroha', '', 'a'.repeat(256)]) {
     refused({ name }, 'invalid-file-field');
   }
   refused({ irdNumber: '49091851' }, 'invalid-ird-number');
   refused({ irdNumber: null }, 'invalid-ird-number');
   refused({ minutesPaid: -1n }, 'invalid-file-field');
-  refused({ pay: { ...aroha.pay, payDate: parseDate('2027-04-02') } }, 'invalid-date');
+  refused({ periodFrom: parseDate('2027-03-29') }, 'invalid-date');
+  refused({ taxCode: 'CAE' }, 'invalid-tax-code');
+  refused({ taxCode: 'M  SL' }, 'invalid-tax-code');
+  for (const amount of ['gross', 'taxWithheld', 'loanRepayment', 'employeeContribution', 'employerContribution', 'taxOnEmployerContribution'] as const) {
+    refused({ [amount]: nzd(-1n) }, 'invalid-amount');
+  }
+  refused({ taxOnEmployerContribution: nzd(3_242n) }, 'invalid-amount');
   const employer = (change: Partial<EmploymentInformation['employer']>) => () =>
     employmentInformationFile({ ...file, employer: { ...file.employer, ...change } });
   assert.throws(employer({ contactName: 'A'.repeat(21) }), { code: 'invalid-file-field' });
@@ -109,26 +100,24 @@ test('what myIR would reject or misread is refused', () => {
 });
 
 test('each tax code is written as FILE 5.3 spells it', () => {
-  for (const code of ['M', 'ME', 'M SL', 'ME SL', 'SB', 'S', 'SH', 'ST', 'SA', 'SB SL', 'S SL', 'SH SL', 'ST SL', 'SA SL', 'ND']) {
-    assert.equal(taxCodeText(parseTaxCode(code)), code);
+  for (const taxCode of ['M', 'ME', 'M SL', 'ME SL', 'SB', 'S', 'SH', 'ST', 'SA', 'SB SL', 'S SL', 'SH SL', 'ST SL', 'SA SL', 'STC']) {
+    assert.equal(rows({ ...file, lines: [{ ...aroha, taxCode }] })[1]![3], taxCode);
   }
-  const tailored = { kind: 'tailored', from: week.payDate, to: week.payDate, rateBasisPoints: 1500n, studentLoan: null } as const;
-  assert.equal(taxCodeText(tailored), 'STC');
 });
 
 test('the longest names and addresses, the ends of the pay period and part hours are filed as given', () => {
   const employee = {
     ...aroha,
     name: "O'Example-".padEnd(255, 'a'),
-    startedOn: week.period.from,
-    endedOn: week.period.to,
+    startedOn: aroha.periodFrom,
+    endedOn: aroha.periodTo,
     minutesPaid: 1n,
   };
   const address = `${'a'.repeat(48)}@example.com`;
   const [header, row] = rows({
     ...file,
     employer: { ...file.employer, contactName: 'A'.repeat(20), contactEmail: address, payrollPackage: 'P'.repeat(80) },
-    employees: [employee],
+    lines: [employee],
   });
   assert.equal(header![8], address);
   assert.equal(row![2], employee.name);
@@ -142,9 +131,9 @@ test('the longest names and addresses, the ends of the pay period and part hours
 });
 
 test('a pay date outside the specification is refused', () => {
-  assert.equal(rows({ ...file, payDate: parseDate('2028-03-31'), employees: 'nil' }).length, 2);
+  assert.equal(rows({ ...file, payDate: parseDate('2028-03-31'), lines: 'nil' }).length, 2);
   for (const payDate of ['2027-03-31', '2028-04-01']) {
-    assert.throws(() => employmentInformationFile({ ...file, payDate: parseDate(payDate), employees: 'nil' }), {
+    assert.throws(() => employmentInformationFile({ ...file, payDate: parseDate(payDate), lines: 'nil' }), {
       code: 'no-file-layout-for-date',
     });
   }
@@ -152,15 +141,14 @@ test('a pay date outside the specification is refused', () => {
 
 test('each pay cycle is written as FILE 3.4.2 spells it', () => {
   const cycles = [['weekly', 'WK'], ['fortnightly', 'FT'], ['four-weekly', '4W'], ['monthly', 'MT']] as const;
-  for (const [frequency, code] of cycles) {
-    const employee = { ...aroha, pay: { ...aroha.pay, frequency } };
-    assert.equal(rows({ ...file, employees: [employee] })[1]![8], code);
+  for (const [payCycle, code] of cycles) {
+    assert.equal(rows({ ...file, lines: [{ ...aroha, payCycle }] })[1]![8], code);
   }
 });
 
 test('a start date before the pay period is not filed, and one employee can have two lines', () => {
-  const secondary = { ...aroha, startedOn: parseDate('2027-03-21'), pay: calculatePay({ ...week, taxCode: parseTaxCode('S') }) };
-  const [header, ...lines] = rows({ ...file, employees: [aroha, secondary] });
+  const secondary: PayLine = { ...aroha, startedOn: parseDate('2027-03-21'), taxCode: 'S' };
+  const [header, ...lines] = rows({ ...file, lines: [aroha, secondary] });
   assert.equal(header![9], '2');
   assert.equal(header![10], '185256');
   assert.deepEqual(lines.slice(0, 2).map((row) => [row[1], row[3], row[4]]), [
@@ -170,18 +158,14 @@ test('a start date before the pay period is not filed, and one employee can have
 });
 
 test('a refusal says which employee it is about, by place in the list and not by name', () => {
-  assert.throws(() => employmentInformationFile({ ...file, employees: [aroha, { ...ben, name: 'Tāne Example' }] }), (error: Error) => {
+  assert.throws(() => employmentInformationFile({ ...file, lines: [aroha, { ...ben, name: 'Tāne Example' }] }), (error: Error) => {
     assert.match(error.message, /^Employee 2 in the list: An employee name /);
     return !error.message.includes('Tāne');
   });
 });
 
-test('a final return with employees, part hours and a tailored code with a student loan', () => {
-  const studentLoan = { rateBasisPoints: 1200n, aboveThreshold: false };
-  const taxCode = { kind: 'tailored', from: week.payDate, to: week.payDate, rateBasisPoints: 1500n, studentLoan } as const;
-  const tailored = { ...aroha, minutesPaid: 2n, pay: { ...aroha.pay, taxCode } };
-  const [header, row] = rows({ ...file, finalReturn: true, employees: [tailored] });
-  assert.equal(row![3], 'STC');
+test('a final return with employees and part hours', () => {
+  const [header, row] = rows({ ...file, finalReturn: true, lines: [{ ...aroha, minutesPaid: 2n }] });
   assert.deepEqual(header!.slice(3, 5), ['Y', 'N']);
   assert.equal(row![9], '3');
 });
@@ -191,8 +175,8 @@ const { employer, payDate } = file;
 
 test('an amendment pairs what was filed with what replaces it, as FILE 3.5 lays them out', () => {
   const corrected = { ...aroha, minutesPaid: 2400n };
-  const [, filedLine] = employmentInformationFile({ ...file, employees: [aroha] }).split('\r\n');
-  const [, correctedLine] = employmentInformationFile({ ...file, employees: [corrected] }).split('\r\n');
+  const [, filedLine] = employmentInformationFile({ ...file, lines: [aroha] }).split('\r\n');
+  const [, correctedLine] = employmentInformationFile({ ...file, lines: [corrected] }).split('\r\n');
   const fields = (row: string | undefined) => row!.slice('DEI'.length);
   assert.equal(
     employmentAmendmentFile({
@@ -218,12 +202,12 @@ test('an amendment pairs what was filed with what replaces it, as FILE 3.5 lays 
   assert.equal(`DTI${nil}`.split(',').length, filedLine!.split(',').length);
 });
 
-test('an amendment with nothing in it, or for a pay of another day, is refused', () => {
+test('an amendment with nothing in it, or with a line that cannot be filed, is refused', () => {
   assert.throws(() => employmentAmendmentFile({ employer, payDate, changes: [] }), { code: 'invalid-file-field' });
-  const otherDay = { ...aroha, pay: { ...aroha.pay, payDate: parseDate('2027-04-08') } };
+  const backwards: PayLine = { ...aroha, periodTo: parseDate('2027-03-21') };
   for (const [changes, message] of [
-    [[{ filed: aroha, corrected: otherDay }], /^Change 1, corrected line, in the list: /],
-    [[{ filed: otherDay, corrected: aroha }], /^Change 1, filed line, in the list: /],
+    [[{ filed: aroha, corrected: backwards }], /^Change 1, corrected line, in the list: /],
+    [[{ filed: backwards, corrected: aroha }], /^Change 1, filed line, in the list: /],
   ] as const) {
     assert.throws(() => employmentAmendmentFile({ employer, payDate, changes }), { code: 'invalid-date', message });
   }

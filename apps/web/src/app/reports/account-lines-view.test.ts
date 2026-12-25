@@ -27,11 +27,47 @@ test('a line is named by its kind, and by its key when the kind is not known', (
   assert.equal(view.title, '1 Apr 2025 to 31 Mar 2026. These figures may still change.');
 });
 
+test('a line says what the bank said and which documents it paid', () => {
+  const documents = [{ id: 'd', kind: 'invoice', number: 'INV-7', party: 'Kauri Cafe' }, { id: 'e', kind: 'bill', number: 'B-2', party: 'Rimu Supplies' }];
+  const [paid, reversed] = accountLinesView(page([line({ kind: 'bank', description: 'DEPOSIT 7', documents }), line({ entryId: 'f', kind: 'reversal', description: 'DEPOSIT 7' })])).rows;
+  assert.deepEqual([paid!.what, paid!.documents], ['DEPOSIT 7', 'Invoice INV-7, Kauri Cafe; Bill B-2, Rimu Supplies']);
+  assert.deepEqual([reversed!.what, reversed!.documents], ['Reversal: DEPOSIT 7', '']);
+});
+
+test('the balances stand before and after the lines, and say when there is nothing or they are not known', () => {
+  const debit = { amount: '500', currency: 'NZD' };
+  const held = accountLinesView(page([], { balanceBefore: [{ currency: 'NZD', decimals: 2, debit, credit: null }] }));
+  assert.deepEqual(held.before, [{ label: 'Balance before 1 Apr 2025', debit: '5.00', credit: '' }]);
+  assert.deepEqual(held.atEnd, [{ label: 'Balance at 31 Mar 2026: nothing', debit: '', credit: '' }]);
+  assert.equal(held.caption, 'Amounts in NZD');
+  assert.equal(held.unsummed, '');
+  const unknown = accountLinesView(page([], { balanceBefore: null, balanceAtEnd: null, changedWhileReading: true }));
+  assert.equal(unknown.before[0]!.label, 'Balance before 1 Apr 2025: not known');
+  assert.match(unknown.unsummed, /could not be added up/);
+  assert.match(unknown.changed, /Press Show/);
+  const two = [{ currency: 'NZD', decimals: 2, debit, credit: null }, { currency: 'JPY', decimals: 0, debit: null, credit: { amount: '7', currency: 'JPY' } }];
+  const half = accountLinesView(page([], { balanceBefore: two, balanceAtEnd: null }));
+  assert.deepEqual(half.before.map((row) => [row.debit, row.credit]), [['5.00 NZD', ''], ['', '7 JPY']]);
+  assert.match(half.unsummed, /could not be added up/);
+});
+
+test('the end balance says so while lines in between are not shown yet', () => {
+  const view = accountLinesView(page([], { next: 'more' }));
+  assert.match(view.atEnd[0]!.label, /^Balance at 31 Mar 2026.* \(lines in between are not shown yet\)$/);
+  assert.doesNotMatch(view.before[0]!.label, /in between/);
+  const side = (currency: string) => ({ currency, decimals: 2, debit: { amount: '500', currency }, credit: null });
+  const two = accountLinesView(page([], { next: 'more', balanceAtEnd: [side('NZD'), side('AUD')] }));
+  const label = 'Balance at 31 Mar 2026 (lines in between are not shown yet)';
+  assert.deepEqual(two.atEnd, [
+    { label, debit: '5.00 NZD', credit: '' },
+    { label, debit: '5.00 AUD', credit: '' },
+  ]);
+});
+
 test('currencies are told apart, and what the lines leave out is said', () => {
   const view = accountLinesView(page([line({}), line({ entryId: 'f', debit: null, credit: { amount: '5', currency: 'JPY' }, decimals: 0 })], { unsettled: { count: 2, postings: [] } }));
   assert.deepEqual(view.rows.map(({ debit, credit }) => [debit, credit]), [['1.00 NZD', ''], ['', '5 JPY']]);
   assert.match(view.refused, /^2 bookings are not in the books\. Not all/);
-  assert.equal(view.earlier, 'Lines before 1 Apr 2025 are not shown here.');
   assert.equal(accountLinesView(page([])).empty, true);
 });
 
