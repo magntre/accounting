@@ -1,10 +1,11 @@
 import { Body, Controller, Get, HttpCode, Inject, Post, Req } from '@nestjs/common';
-import { routes, type PayrollAccounts, type PayrollAccountChosen } from '../../../../libs/api/src/routes.ts';
+import { routes, type PayrollAccounts, type PayrollAccountChosen, type UnbookedRuns } from '../../../../libs/api/src/routes.ts';
 import { Database } from '../database/database.ts';
 import { payAccounts, setPayAccount } from '../pay-runs/accounts.ts';
+import { unbookedRuns } from '../pay-runs/take.ts';
 import { rejected } from './errors.ts';
 import { Needs } from './needs.ts';
-import { changePayrollAccounts, readPayrollAccounts } from './permissions.ts';
+import { changePayrollAccounts, readPayrollAccounts, readPayrollRuns } from './permissions.ts';
 import type { SignedInRequest } from './session.controller.ts';
 
 const text = (value: unknown): string => (typeof value === 'string' ? value : '');
@@ -21,6 +22,13 @@ export class PayRunsController {
   @Needs(readPayrollAccounts)
   async accounts(@Req() request: SignedInRequest): Promise<PayrollAccounts> {
     return { accounts: await payAccounts(this.#database, request.session!.tenant) };
+  }
+
+  @Get(routes.payrollUnbooked)
+  @Needs(readPayrollRuns)
+  async unbooked(@Req() request: SignedInRequest): Promise<UnbookedRuns> {
+    const runs = await unbookedRuns(this.#database, request.session!.tenant);
+    return { runs: runs.map(({ reason, ...run }) => ({ ...run, reason: reason || null })), waiting: runs.length };
   }
 
   @Post(routes.payrollAccounts)
