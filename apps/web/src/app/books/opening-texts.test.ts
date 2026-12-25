@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { OpeningEntry, OpeningPlan } from './books-api.ts';
-import { difference, lineCount, mayEnter, rowProblem, stateWords } from './opening-texts.ts';
+import { difference, entryWords, lineCount, mayEnter, rowProblem, stateWords } from './opening-texts.ts';
 
 const owed = (amount: string) => ({ difference: { amount, currency: 'NZD' } }) as OpeningPlan;
 const entry = (state: OpeningEntry['state'], reversed = false) => ({ state, reversed }) as OpeningEntry;
@@ -23,6 +23,11 @@ test('balances can be entered again only when no entry stands', () => {
   assert.deepEqual([entry('pending'), entry('booked'), entry('conflicted')].map(mayEnter), [false, false, false]);
   assert.equal(stateWords(entry('pending')), 'Not yet sent');
   assert.equal(stateWords(entry('booked', true)), 'Reversed');
+});
+
+test('an entry not yet sent says that it sends itself, and no other does', () => {
+  assert.equal(entryWords(entry('pending')), 'It is sent by itself, which may take up to ten minutes.');
+  assert.deepEqual([entry('pending', true), entry('booked'), entry('refused')].map(entryWords), ['', '', '']);
 });
 
 test('the line above the table counts the accounts and names the currency', () => {

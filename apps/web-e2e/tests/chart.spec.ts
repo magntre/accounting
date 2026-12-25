@@ -23,4 +23,6 @@ test('a chart file is checked, then imported', async ({ page }) => {
   await expect(page.getByText('Imported. 4 new accounts')).toBeVisible();
   await expect(page.getByRole('row')).toHaveCount(chartAccounts.length + 1);
   expect(sent).toEqual([file, file]);
+  await page.getByLabel('Chart file (CSV)').setInputFiles({ name: 'corrected.csv', mimeType: 'text/csv', buffer: Buffer.from(file) });
+  await expect(page.getByRole('button', { name: 'Check file' })).toBeVisible();
 });
