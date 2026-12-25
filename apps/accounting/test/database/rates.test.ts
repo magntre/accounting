@@ -5,7 +5,8 @@ import pg from 'pg';
 import { exit, run, type Host } from '../../src/commands.ts';
 import { Database } from '../../src/database/database.ts';
 import { loadMigrations, migrate } from '../../src/database/migrations.ts';
-import { rateOn } from '../../src/fx/rates.ts';
+import { importRates, ratePage, rateOn } from '../../src/fx/rates.ts';
+import { rateSettings } from '../../src/fx/settings.ts';
 
 const name = `test_${randomUUID().replaceAll('-', '')}`;
 const at = (user: string, database = name) => ({ connectionString: `postgres://${user}@postgres:5432/${database}` });
@@ -83,12 +84,35 @@ test('rates are only added, the newest of a date is used, and a date looks back 
   assert.equal(await on('2026-03-01'), 'no_rate');
   assert.equal(await on('2026-03-03', theirs), 'no_rate');
   assert.match((await command('rates list', '', theirs))[1], /there are no rates/);
+  const page = await ratePage(server, mine, 'USD', '2026-03-04');
+  assert.deepEqual(page.rates.map(({ date, quoted }) => `${date} ${quoted}`), ['2026-03-03 1.62', '2026-03-02 1.6']);
+  assert.equal(page.next, null);
+  assert.deepEqual(await ratePage(server, theirs, 'USD', undefined), { rates: [], next: null });
   const { rows: held } = await server.withTenant(mine, (client) =>
     client.query("SELECT (SELECT count(*) FROM rates) AS rates, count(*) AS events FROM events WHERE action = 'rates_imported'"),
   );
   assert.deepEqual(held, [{ rates: '6', events: '5' }]);
   const unfiltered = await server.withTenant(theirs, (client) => client.query('SELECT FROM rates'));
   assert.equal(unfiltered.rowCount, 0);
+  await server.withTenant(theirs, (client) =>
+    client.query(`INSERT INTO rates (tenant_id, operator, currency, rate_date, number, quoted, quote, source)
+      SELECT '${theirs}', 't', 'EUR', date '2025-01-01' + day, 1, 1.8, 'home_per_foreign', 'x' FROM generate_series(0, 100) day`),
+  );
+  const first = await ratePage(server, theirs, 'EUR', undefined);
+  assert.deepEqual([first.rates.length, first.rates[0].date, first.next], [100, '2025-04-11', '2025-01-02']);
+  const last = await ratePage(server, theirs, 'EUR', first.next!);
+  assert.deepEqual([last.rates.map(({ date }) => date), last.next], [['2025-01-01'], null]);
+  const user = randomUUID();
+  await server.withTenant(mine, (client) =>
+    client.query("INSERT INTO users (tenant_id, id, name) VALUES ($1, $2, 'Sam')", [mine, user]),
+  );
+  const row = { row: 2, date: '2026-03-10', currency: 'USD', quote: 'home_per_foreign' as const, quoted: '2', source: 'u' };
+  const options = { settings: rateSettings({}), by: { user }, now: new Date(), confirmed: true };
+  await importRates(server, mine, () => ({ rates: [row] }), options);
+  const { rows: signed } = await server.withTenant(mine, (client) =>
+    client.query("SELECT (SELECT user_id FROM rates WHERE rate_date = '2026-03-10') AS rate, user_id AS event FROM events WHERE user_id = $1", [user]),
+  );
+  assert.deepEqual(signed, [{ rate: user, event: user }]);
   await assert.rejects(
     server.withTenant(mine, (client) => client.query('DELETE FROM rates')),
     /permission denied/,

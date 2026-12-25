@@ -393,6 +393,19 @@ no rate takes the latest of the 4 days before it; `rates list --date` shows whic
 `rates list` prints one rate a line: date, currency, quote, rate and then the source,
 which is the rest of the line.
 
+The browser interface's server takes the same file at `POST /api/rates/import`, sent
+as `text/csv`, with `dryRun=true` to check it and `confirm=true` for a change over
+the limit. It answers the counts `added`, `corrected` and `unchanged`, so the same
+file sent again answers everything as unchanged. A refused file names each row and a
+code in `error.details`: `rate_change` is the one `confirm=true` accepts, and every
+other needs the file, the settings or the books put right.
+
+`GET /api/rates?currency=USD` lists the rates of a currency, newest first, 100 dates
+that have a rate at a time. `next`, when it is not null, is the `before` to ask for
+the older ones with. A currency or `before` it cannot read answers 400. No screen
+uses these yet. `serve` reads the rate settings below and does not start on one it
+cannot read.
+
 ## Tax registration and account roles
 
 ```sh
@@ -525,9 +538,9 @@ gives it any, and own nothing. `migrate` grants it what it needs.
 | `ACCOUNTING_MIGRATOR_DATABASE_PASSWORD_FILE` | `migrate` | A file holding that role's password. |
 | `ACCOUNTING_DATABASE_PASSWORD_FILE` | every other command | A file holding that role's password. |
 | `ACCOUNTING_BANK_FILE_BYTES` | `bank import` | Largest statement file: 1048576 unless set. |
-| `ACCOUNTING_RATE_MAX_CHANGE_PERCENT` | `rates` | The largest move from the previous date a rate may make without `--confirm`: 10. |
+| `ACCOUNTING_RATE_MAX_CHANGE_PERCENT` | `rates`, `serve` | The largest move from the previous date a rate may make without `--confirm`: 10. |
 | `ACCOUNTING_RATE_MAX_AGE_DAYS` | `rates list --date` | How many days back a date without a rate may look: 4. |
-| `ACCOUNTING_RATE_RANGES` | `rates` | Plausible home value of one unit, such as `USD:1-3,EUR:1.2-3`, replacing the usual range of each currency named. |
+| `ACCOUNTING_RATE_RANGES` | `rates`, `serve` | Plausible home value of one unit, such as `USD:1-3,EUR:1.2-3`, replacing the usual range of each currency named. |
 | `ACCOUNTING_CORE_ADDRESS` | commands that call the ledger, and `serve` | `host:port` of the core's token service. |
 | `ACCOUNTING_CORE_CA` | commands that call the ledger, and `serve` | A PEM file with the authority of the core's certificate. |
 | `ACCOUNTING_CORE_SECRET_FILE` | commands that call the ledger, and `serve` | A file holding this plugin's secret. |

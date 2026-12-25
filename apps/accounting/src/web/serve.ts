@@ -79,6 +79,7 @@ export async function startWeb(
       signIn,
       new RateLimit(settings.apiPerSession, now),
       ledger ? sender(database, ledger, (line) => log(JSON.stringify({ ledger: line }))) : null,
+      settings.rates,
     ),
     {
       logger: false,
