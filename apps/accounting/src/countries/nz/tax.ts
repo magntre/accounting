@@ -5,7 +5,7 @@ import { share } from './rounding.ts';
 
 const zeroReasons = ['exported_goods', 'service_to_non_resident', 'going_concern', 'land'];
 
-const codeList: readonly (TaxCode & { taxed: 'fraction' | 'all' | 'none' })[] = [
+const codeList: readonly (Omit<TaxCode, 'taxed'> & { taxed: 'fraction' | 'all' | 'none' })[] = [
   { code: 'standard_sale', direction: 'sale', reasons: [], taxed: 'fraction' },
   { code: 'standard_purchase', direction: 'purchase', reasons: [], taxed: 'fraction' },
   { code: 'zero_sale', direction: 'sale', reasons: zeroReasons, taxed: 'none' },
@@ -38,7 +38,7 @@ export function isStandardTax(net: bigint, tax: bigint): boolean {
 }
 
 export function codes({ registered }: TaxSettings): readonly TaxCode[] {
-  return registered ? codeList.map(({ code, direction, reasons }) => ({ code, direction, reasons })) : [];
+  return registered ? codeList.map(({ code, direction, reasons, taxed }) => ({ code, direction, reasons, taxed: taxed !== 'none' })) : [];
 }
 
 export function directionOf(code: string): TaxCode['direction'] | undefined {

@@ -16,6 +16,7 @@ export type TaxCode = {
   code: string;
   direction: 'sale' | 'purchase' | 'none';
   reasons: readonly string[];
+  taxed: boolean;
 };
 
 export type TaxAmounts = { currency: string; net: bigint; tax: bigint; gross: bigint };

@@ -4,7 +4,7 @@ import type { TaxRules, TaxSettings } from '../countries/tax.ts';
 import { isTenant as isUuid, type Database } from '../database/database.ts';
 import type { Refused } from '../refusal.ts';
 import { accountsOf, paidFromBank, payableFromBank, storedLine, taxOn } from './coding.ts';
-import { nameable } from './parts.ts';
+import { asksSupplyInfo, nameable } from './parts.ts';
 
 type Document = Omit<CodingChoices['documents'][number], 'outstanding'> & { outstanding: string };
 
@@ -32,9 +32,13 @@ async function documentsFor(
 }
 
 export function taxCodes({ codes, labels }: TaxRules, settings: TaxSettings): CodingChoices['taxCodes'] {
-  return codes(settings).map(({ code, direction, reasons }) => {
-    return { code, direction, label: labels[code], reasons: reasons.map((reason) => ({ code: reason, label: labels[reason] })) };
-  });
+  return codes(settings).map(({ code, direction, reasons, taxed }) => ({
+    code,
+    direction,
+    label: labels[code],
+    supplyInfo: asksSupplyInfo(direction, taxed),
+    reasons: reasons.map((reason) => ({ code: reason, label: labels[reason] })),
+  }));
 }
 
 export async function codingChoices(database: Database, tenant: string, id: string): Promise<CodingChoices | Refused | undefined> {

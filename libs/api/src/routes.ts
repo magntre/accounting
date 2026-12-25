@@ -112,6 +112,7 @@ export type CodingChoices = {
     code: string;
     label: string;
     direction: 'sale' | 'purchase' | 'none';
+    supplyInfo: boolean;
     reasons: { code: string; label: string }[];
   }[];
   accounts: { code: string; name: string; type: string; role: string | null }[];
