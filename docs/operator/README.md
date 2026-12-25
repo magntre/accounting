@@ -107,6 +107,36 @@ again for 30. A sign-in that fails ends on `/signin?error=` with `signin_failed`
 account that is already linked, which also gets `link_refused`: sign in without a
 code, or sign in with another account.
 
+## Accounts and opening balances in the browser interface
+
+The interface reads the chart of accounts and the opening entry, imports a
+[chart](#chart-of-accounts) and books [opening balances](#opening-balances) from
+the same files as the commands, each also as a dry run that writes nothing. To
+book, `serve` needs the [ledger settings](#settings) the commands use and the
+scopes `ledger.accounts` and `ledger.post`, and sends what is pending for the
+tenant when an opening entry is booked. With neither `ACCOUNTING_CORE_ADDRESS`
+nor `ACCOUNTING_LEDGER_ADDRESS` set it warns at start, and bookings stay pending
+until `outbox deliver`. With either set, it starts only with every ledger setting.
+
+| Route | Takes |
+|---|---|
+| `GET /api/accounts`, `GET /api/opening` | Nothing. |
+| `POST /api/accounts/import` | The chart as `text/csv`; `dryRun=true` to write nothing. |
+| `POST /api/opening` | The balances as `text/csv`; `date`; `dryRun=true`, or else `difference`: the `difference.amount` the dry run returned, signed and in minor units, which may be left out when it is `0`. |
+
+A refused file answers 400, 409 or 413 with `error.details`, each a `code` with
+its `row` and `column` where it has them, the first 20 only. Rows and columns are those of the file.
+The codes are `no_books`, `too_large`, `not_utf8`, `bad_quotes`, `bad_header`,
+`too_many_rows`, `field_count`, `bad_code`, `repeated_code`, `bad_name`,
+`bad_type`, `type_changed`, `bad_amount`, `unknown_account`, `both_sides`,
+`bad_date`, `nothing_to_book`, `difference`, `opening_exists`, `reversal_pending`
+and `bank_first_date`. `reversal_pending` passes once the reversal is booked.
+
+The entry answered has one of the states of
+[delivery to the ledger](#delivery-to-the-ledger). Sending the same file, date
+and difference again books nothing new: it answers the same entry and sends it
+again if it is still pending, so a request with no answer can be repeated.
+
 ## Users
 
 A user belongs to one tenant, whose books must be set up. `--provider` is the
@@ -298,11 +328,11 @@ the ledger for it: see the
 | Scope | Needed by |
 |---|---|
 | `ledger.ledgers` | `setup` |
-| `ledger.accounts`, `ledger.post` | `opening-balances --book`, `outbox deliver` |
+| `ledger.accounts`, `ledger.post` | `opening-balances --book`, `outbox deliver`, `serve` |
 | `ledger.read` | `outbox verify` |
 
 Each call to the ledger is logged on standard error with the command, the tenant,
-the method and the status.
+the method and the status; `serve` logs it with its other lines, on standard output.
 
 ## Database
 
@@ -326,11 +356,11 @@ gives it any, and own nothing. `migrate` grants it what it needs.
 | `ACCOUNTING_MIGRATOR_DATABASE_PASSWORD_FILE` | `migrate` | A file holding that role's password. |
 | `ACCOUNTING_DATABASE_PASSWORD_FILE` | every other command | A file holding that role's password. |
 | `ACCOUNTING_BANK_FILE_BYTES` | `bank import` | Largest statement file: 1048576 unless set. |
-| `ACCOUNTING_CORE_ADDRESS` | commands that call the ledger | `host:port` of the core's token service. |
-| `ACCOUNTING_CORE_CA` | commands that call the ledger | A PEM file with the authority of the core's certificate. |
-| `ACCOUNTING_CORE_SECRET_FILE` | commands that call the ledger | A file holding this plugin's secret. |
-| `ACCOUNTING_LEDGER_ADDRESS` | commands that call the ledger | `host:port` of the ledger. |
-| `ACCOUNTING_LEDGER_CA` | commands that call the ledger | A PEM file with the authority of the ledger's certificate. |
+| `ACCOUNTING_CORE_ADDRESS` | commands that call the ledger, and `serve` | `host:port` of the core's token service. |
+| `ACCOUNTING_CORE_CA` | commands that call the ledger, and `serve` | A PEM file with the authority of the core's certificate. |
+| `ACCOUNTING_CORE_SECRET_FILE` | commands that call the ledger, and `serve` | A file holding this plugin's secret. |
+| `ACCOUNTING_LEDGER_ADDRESS` | commands that call the ledger, and `serve` | `host:port` of the ledger. |
+| `ACCOUNTING_LEDGER_CA` | commands that call the ledger, and `serve` | A PEM file with the authority of the ledger's certificate. |
 | `NODE_EXTRA_CA_CERTS` | all | The authority of the database's certificate, if it is not a public one. |
 | `ACCOUNTING_INSECURE_DATABASE_CONNECTION` | all | `1` sends everything unprotected. Every command warns. For a test database only. |
 

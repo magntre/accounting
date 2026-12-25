@@ -1,0 +1,80 @@
+import { Body, Controller, Get, HttpCode, Inject, Post, Query, Req } from '@nestjs/common';
+import { routes, type Accounts, type Imported, type Opening, type OpeningPlan } from '../../../../libs/api/src/routes.ts';
+import { importAccounts } from '../books/import-accounts.ts';
+import { submitOpening, type Send } from '../books/submit-opening.ts';
+import { listAccounts, openingEntry } from '../books/views.ts';
+import { Database } from '../database/database.ts';
+import { ApiError, rejected } from './errors.ts';
+import { Needs } from './needs.ts';
+import { bookOpening, importChart, readAccounts, readOpening } from './permissions.ts';
+import type { SignedInRequest } from './session.controller.ts';
+
+export const sendPending = Symbol('send pending postings');
+
+type Params = Record<string, unknown>;
+
+function isDryRun({ dryRun = 'false' }: Params): boolean {
+  if (dryRun !== 'true' && dryRun !== 'false') throw new ApiError('bad_request');
+  return dryRun === 'true';
+}
+
+function file(body: unknown): Buffer {
+  if (!Buffer.isBuffer(body)) throw new ApiError('unsupported_media_type');
+  return body;
+}
+
+@Controller()
+export class BooksController {
+  #database: Database;
+  #send: Send | null;
+
+  constructor(@Inject(Database) database: Database, @Inject(sendPending) send: Send | null) {
+    this.#database = database;
+    this.#send = send;
+  }
+
+  @Get(routes.accounts)
+  @Needs(readAccounts)
+  async accounts(@Req() request: SignedInRequest): Promise<Accounts> {
+    const accounts = await listAccounts(this.#database, request.session!.tenant);
+    return { accounts: accounts.map(({ code, name, type }) => ({ code, name, type })) };
+  }
+
+  @Post(routes.accountsImport)
+  @HttpCode(200)
+  @Needs(importChart)
+  async import(@Req() request: SignedInRequest, @Query() query: Params, @Body() body: unknown): Promise<Imported> {
+    const { tenant, user } = request.session!;
+    const options = { by: { user }, dryRun: isDryRun(query) };
+    const done = await importAccounts(this.#database, tenant, file(body), options);
+    if ('refused' in done) throw rejected(done);
+    return done;
+  }
+
+  @Get(routes.opening)
+  @Needs(readOpening)
+  async opening(@Req() request: SignedInRequest): Promise<Opening> {
+    return { opening: await openingEntry(this.#database, request.session!.tenant) };
+  }
+
+  @Post(routes.opening)
+  @HttpCode(200)
+  @Needs(bookOpening)
+  async book(
+    @Req() request: SignedInRequest,
+    @Query() query: Params,
+    @Body() body: unknown,
+  ): Promise<Opening | OpeningPlan> {
+    const { tenant, user } = request.session!;
+    const done = await submitOpening(this.#database, this.#send, {
+      tenant,
+      user,
+      date: typeof query.date === 'string' ? query.date : '',
+      bytes: file(body),
+      difference: query.difference,
+      dryRun: isDryRun(query),
+    });
+    if ('refused' in done) throw rejected(done);
+    return done;
+  }
+}

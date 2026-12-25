@@ -1,8 +1,10 @@
 export const errors = {
   bad_request: { status: 400, message: 'the request could not be read', retryable: false },
+  refused: { status: 400, message: 'the file was refused', retryable: false },
   unauthorized: { status: 401, message: 'sign in first', retryable: false },
   wrong_origin: { status: 403, message: 'the request did not come from this site', retryable: false },
   not_found: { status: 404, message: 'there is nothing here', retryable: false },
+  conflict: { status: 409, message: 'it does not fit what the books hold', retryable: false },
   too_large: { status: 413, message: 'the request is too large', retryable: false },
   unsupported_media_type: { status: 415, message: 'send JSON or CSV', retryable: false },
   wrong_host: { status: 421, message: 'this server does not answer for that host', retryable: false },
@@ -14,4 +16,6 @@ export const errors = {
 
 export type ErrorCode = keyof typeof errors;
 
-export type ErrorBody = { error: { code: ErrorCode; message: string; requestId: string } };
+export type ErrorDetail = { code: string; row?: number; column?: string };
+
+export type ErrorBody = { error: { code: ErrorCode; message: string; requestId: string; details?: ErrorDetail[] } };

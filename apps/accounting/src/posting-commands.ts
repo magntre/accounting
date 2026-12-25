@@ -64,7 +64,7 @@ const openingBalances: Command = {
   flags: ['book'],
   writes: true,
   ledger: ({ book }) => book !== undefined,
-  act: async (services, { tenant, date, book, difference }, output, host) => {
+  act: async (services, { tenant, date, book, difference, by }, output, host) => {
     const bytes = await host.input(openingFile.maxBytes);
     const opening = await planOpening(services.database, tenant!, { date: date!, bytes, now: new Date() });
     if ('refused' in opening) return refuse(opening, output);
@@ -79,7 +79,7 @@ const openingBalances: Command = {
       const message = agreed ? `--book needs${flag}` : 'there is no difference, so leave --difference out';
       return refuse(refused({ code: 'difference', message }), output);
     }
-    const id = await saveOpening(services.database, tenant!, opening);
+    const id = await saveOpening(services.database, tenant!, opening, { operator: by ?? 'operator' });
     if (typeof id !== 'string') return refuse(id, output);
     return send(delivery(services, tenant!, 'opening-balances', output), id, output);
   },

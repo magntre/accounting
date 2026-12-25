@@ -92,11 +92,11 @@ test('a bank account is added, listed and reads a file, for its own tenant only'
   await assert.rejects(insert(mine), /foreign key/);
   const opening = (date: string) => ({ date, currency: 'NZD', lines: [] }) as unknown as Opening;
   for (const date of ['2026-04-01', '2026-03-15']) {
-    const unfitting = await saveOpening(server, mine, opening(date));
+    const unfitting = await saveOpening(server, mine, opening(date), { operator: 'operator' });
     assert.ok(typeof unfitting !== 'string', date);
     assert.equal(unfitting.refused[0].code, 'bank_first_date');
   }
-  const fitting = await saveOpening(server, mine, opening('2026-03-31'));
+  const fitting = await saveOpening(server, mine, opening('2026-03-31'), { operator: 'operator' });
   assert.ok(typeof fitting === 'string' || !('refused' in fitting), JSON.stringify(fitting));
   await connected('postgres', async (client) => {
     await assert.rejects(client.query('DELETE FROM bank_accounts'), /not allowed/);

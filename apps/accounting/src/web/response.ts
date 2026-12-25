@@ -22,5 +22,6 @@ export function sendError(response: Response, error: unknown): void {
   }
   response.statusCode = errors[code].status;
   response.setHeader('Content-Type', 'application/json; charset=utf-8');
-  response.end(JSON.stringify(errorBody(code, response.locals.requestId)));
+  const details = error instanceof ApiError ? error.details : undefined;
+  response.end(JSON.stringify(errorBody(code, response.locals.requestId, details)));
 }

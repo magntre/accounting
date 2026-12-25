@@ -4,7 +4,7 @@ import { AppModule } from './app.module.ts';
 import { run } from './commands.ts';
 import { Database } from './database/database.ts';
 import { readBounded } from './input.ts';
-import { Ledger } from './ledger.ts';
+import { connect, Ledger } from './ledger.ts';
 import { startWeb } from './web/serve.ts';
 import { webSettings } from './web/settings.ts';
 
@@ -31,11 +31,15 @@ process.exitCode = await run(
         };
         process.on('SIGTERM', stop).on('SIGINT', stop);
       });
-      const web = await startWeb(settings, database, (line) => console.log(line));
+      const { ACCOUNTING_CORE_ADDRESS: core, ACCOUNTING_LEDGER_ADDRESS: address } = process.env;
+      const ledger = core || address ? connect(process.env) : undefined;
+      if (!ledger) console.error('warning: no ledger is configured, so bookings stay pending until outbox deliver');
+      const web = await startWeb(settings, database, (line) => console.log(line), { ledger });
       console.log(`serving ${settings.origin.origin}`);
       console.log(`redirect address for the sign-in providers: ${new URL('/auth/callback', settings.origin).href}`);
       await stopped;
       await web.close();
+      ledger?.close();
     },
   },
 );

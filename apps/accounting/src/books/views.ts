@@ -1,0 +1,38 @@
+import type { Account, OpeningEntry, OpeningLine } from '../../../../libs/api/src/routes.ts';
+import type { Database } from '../database/database.ts';
+
+export async function listAccounts(database: Database, tenant: string): Promise<(Account & { id: string })[]> {
+  return database.withTenant(tenant, async (client) => {
+    const { rows } = await client.query<Account & { id: string }>(
+      'SELECT id, code, name, type FROM accounts WHERE tenant_id = $1 ORDER BY code',
+      [tenant],
+    );
+    return rows;
+  });
+}
+
+type Found = Omit<OpeningEntry, 'lines'> & { id: string };
+type Line = { code: string; side: OpeningLine['side']; amount: string; currency: string };
+
+export async function openingEntry(database: Database, tenant: string, posting?: string): Promise<OpeningEntry | null> {
+  return database.withTenant(tenant, async (client) => {
+    const found = await client.query<Found>(
+      `SELECT p.id, p.posting_date::text AS date, p.state, p.entry_id AS "entryId", p.refusal,
+         EXISTS (SELECT FROM postings r WHERE r.tenant_id = p.tenant_id AND r.reverses_posting_id = p.id
+           AND r.state = 'booked') AS reversed
+       FROM postings p WHERE p.tenant_id = $1 AND p.kind = 'opening' AND ($2::uuid IS NULL OR p.id = $2)
+       ORDER BY p.created_at DESC, p.id DESC LIMIT 1`,
+      [tenant, posting ?? null],
+    );
+    if (!found.rows.length) return null;
+    const { id, ...entry } = found.rows[0];
+    const { rows } = await client.query<Line>(
+      `SELECT a.code, l.side, l.amount::text AS amount, l.currency FROM posting_lines l
+       JOIN accounts a ON a.tenant_id = l.tenant_id AND a.id = l.account_id
+       WHERE l.tenant_id = $1 AND l.posting_id = $2 ORDER BY l.position`,
+      [tenant, id],
+    );
+    const lines = rows.map(({ code, side, amount, currency }) => ({ code, side, amount: { amount, currency } }));
+    return { ...entry, lines };
+  });
+}
