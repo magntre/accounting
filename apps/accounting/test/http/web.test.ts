@@ -60,7 +60,8 @@ const client = {
   query: async (text: string, values?: unknown[]) => {
     if (text.startsWith('SELECT tenant_id FROM sessions')) return { rows: [{ tenant_id: tenant }] };
     if (text.startsWith('SELECT u.id')) return { rows: [{ user, name: 'Sam', role: 'owner', live: true }] };
-    if (text.startsWith('SELECT country')) return { rows: [{ country: 'NZ', currency: 'NZD', timeZone: 'UTC' }] };
+    if (text.startsWith('SELECT time_zone')) return { rows: [{ zone: 'UTC' }] };
+    if (text.startsWith('SELECT country')) return { rows: [{ country: 'NZ', currency: 'NZD', timeZone: 'UTC', businessName: 'Example Trading' }] };
     if (text.startsWith('SELECT id, code')) return { rows: accounts };
     if (text.startsWith('SELECT x.id')) return { rows: [{ ...bankAccount, mapping: {}, timeZone: 'UTC' }] };
     if (text.startsWith('SELECT FROM bank_accounts')) return { rows: values?.[1] === bankAccount.id ? [{}] : [] };
@@ -184,8 +185,10 @@ test('every route is listed with its permission', () => {
     ['POST /api/opening', 'opening.book'],
     ['GET /api/bank/accounts', 'bank.read'],
     ['GET /api/bank/accounts/:id/lines', 'bank.read'],
+    ['GET /api/bank/lines/:line/choices', 'bank.coding.read'],
     ['POST /api/bank/lines/:line/coding/plan', 'bank.coding.plan'],
     ['POST /api/bank/lines/:line/coding', 'bank.coding.save'],
+    ['POST /api/bank/lines/:line/coding/undo', 'bank.coding.undo'],
     ['GET /api/bank/lines/:line/coding', 'bank.coding.read'],
     ['GET /api/rates', 'rates.read'],
     ['POST /api/rates/import', 'rates.import'],
@@ -199,14 +202,20 @@ test('every route is listed with its permission', () => {
     ['GET /api/reports/profit-and-loss/export', 'reports.profit_and_loss.export'],
     ['GET /api/reports/balance-sheet', 'reports.balance_sheet.read'],
     ['GET /api/reports/balance-sheet/export', 'reports.balance_sheet.export'],
+    ['POST /api/tax/returns/preview', 'tax.returns.read'],
   ]);
+});
+
+test('a return preview is refused for a tenant that is not registered', async () => {
+  const session = { ...json, cookie: `__Host-session=${'q'.repeat(43)}` };
+  assert.deepEqual(codeOf(await send('POST', '/api/tax/returns/preview', session, '{}')), [400, 'refused']);
 });
 
 test('a session is read and ended, within its limit', { timeout: 5000 }, async () => {
   lines.length = 0;
   assert.deepEqual(codeOf(await send('GET', '/api/session')), [401, 'unauthorized']);
   const read = await send('GET', '/api/session', signedIn);
-  assert.deepEqual(JSON.parse(read.body), { user: { name: 'Sam' }, country: 'NZ', currency: 'NZD', decimals: 2, timeZone: 'UTC' });
+  assert.deepEqual(JSON.parse(read.body), { user: { name: 'Sam' }, businessName: 'Example Trading', country: 'NZ', currency: 'NZD', decimals: 2, timeZone: 'UTC' });
   const ended = await send('DELETE', '/api/session', { ...json, ...signedIn });
   assert.equal(ended.status, 204);
   assert.match(String(ended.headers['set-cookie']), /^__Host-session=;.*Max-Age=0$/);
@@ -277,6 +286,9 @@ test('a coding needs its parts and its plan, and a line of the tenant', async ()
   assert.deepEqual(codeOf(await post('Z', `${path}/plan`, 'a', 'text/csv')), [415, 'unsupported_media_type']);
   const unknown = await send('GET', path, { cookie: `__Host-session=${'V'.repeat(43)}` });
   assert.deepEqual(codeOf(unknown), [404, 'not_found']);
+  assert.deepEqual(codeOf(await post('Y', `${path}/undo`, '{}')), [400, 'bad_request']);
+  const unnamed = await send('GET', '/api/bank/lines/1/choices', { cookie: `__Host-session=${'V'.repeat(43)}` });
+  assert.deepEqual(codeOf(unnamed), [404, 'not_found']);
 });
 
 test('a server that only reads the ledger is given no sender', async () => {
@@ -302,6 +314,9 @@ test('a report reads the books of the tenant of the session, and needs a ledger'
       if (text.startsWith('SELECT ledger_id')) return { rows: [{ ledgerId: 'ledger', currency: 'NZD' }] };
       if (text.startsWith('SELECT a.id, a.code')) return { rows: [{ ...accounts[0], ledgerAccount: 'ledger-100' }] };
       if (text.startsWith('SELECT country')) return { rows: [{ country: 'NZ' }] };
+      if (text.startsWith('SELECT time_zone'))
+        return { rows: [text.includes('AS "timeZone"') ? { timeZone: 'UTC' } : { zone: 'UTC' }] };
+      if (text.startsWith('SELECT starts_on')) return { rows: [{ startsOn: '2000-01-01', balanceMonth: 3 }] };
       if (/^SELECT (external_id|entry_id|r\.id|p\.posting_date|p\.entry_id)/.test(text)) return { rows: [] };
       return client.query(text);
     },
@@ -365,6 +380,13 @@ test('a report reads the books of the tenant of the session, and needs a ledger'
     assert.deepEqual([monthly.netProfit.months.length, String(added)], [3, monthly.netProfit.amount.amount]);
     const long = profit.replace('to=2026-03-31', 'to=2027-01-31');
     assert.match((await send('GET', `${long}&byMonth=true`, session('n'))).body, /"too_many_months"/);
+    const unasked = JSON.parse((await send('GET', '/api/reports/profit-and-loss', session('d'))).body);
+    assert.match(unasked.from, /-04-01$/);
+    assert.equal(unasked.to, new Date().toISOString().slice(0, 10));
+    for (const half of ['from=2026-01-01', 'to=2026-03-31']) {
+      const answer = await send('GET', `/api/reports/profit-and-loss?${half}`, session('e'));
+      assert.deepEqual(codeOf(answer), [400, 'bad_request']);
+    }
     const balances = '/api/reports/balance-sheet?date=2026-03-31&compare=true';
     const position = JSON.parse((await send('GET', balances, session('x'))).body);
     assert.deepEqual([position.date, position.sections[0].amount.amount], ['2026-03-31', '5']);

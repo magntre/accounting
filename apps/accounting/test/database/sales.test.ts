@@ -5,6 +5,7 @@ import pg from 'pg';
 import { Database } from '../../src/database/database.ts';
 import { loadMigrations, migrate } from '../../src/database/migrations.ts';
 import { listItems, removeItem } from '../../src/documents/open-items.ts';
+import { postingStore } from '../../src/outbox/store.ts';
 import { servedMethods } from '../../../../libs/platform-target/src/method-table.ts';
 import type { DeliveryRequest } from '../../src/invoices/delivery.ts';
 import { invoiceMethods, invoiceService } from '../../src/invoices/service.ts';
@@ -153,6 +154,15 @@ test('an invoice and its payments are recorded once, and a number or a payment i
   const early = { outcome: 'HELD', reason: 'BEFORE_OPENING_UNMATCHED' };
   assert.deepEqual(await send('i5', 'INV-5', []), early);
   assert.deepEqual(await send('i6', 'INV-6', [{ ...payment('p6', '100'), date: '2026-07-01' }]), early);
+
+  const [refused] = await inTenant(`SELECT posting_id FROM invoice_payments WHERE payment_id = 'p2'`);
+  await postingStore(server, tenant).settle(refused!.posting_id, { state: 'refused', refusal: 'PERIOD_LOCKED' });
+  const [first] = await inTenant(`SELECT posting_id FROM invoice_payments WHERE payment_id = 'p1'`);
+  const split = async () =>
+    (await listItems(server, tenant)).filter(({ number }) => number === 'INV-1').map(({ paid, unbooked }) => [paid, unbooked]);
+  assert.deepEqual(await split(), [['50000', '65000']]);
+  await postingStore(server, tenant).settle(first!.posting_id, { state: 'conflicted', entryId: '7' });
+  assert.deepEqual(await split(), [['0', '115000']]);
 
   const before = (id: string, amount: string) => ({ ...payment(id, amount), date: '2026-07-01' });
   assert.equal((await send('i7', 'INV-7', [before('p7', '115000')])).outcome, 'ACCEPTED');

@@ -49,7 +49,7 @@ export async function liveMatch(client: PoolClient, tenant: string, line: string
   return rows[0];
 }
 
-async function storedLine(client: PoolClient, tenant: string, line: string): Promise<Line | undefined> {
+export async function storedLine(client: PoolClient, tenant: string, line: string): Promise<Line | undefined> {
   const { rows } = await client.query<Line>(
     `SELECT l.bank_account_id AS account, b.account_id AS bank, v.line_date::text AS date, v.amount::text AS amount,
        v.currency, v.number AS version, l.excluded_reason AS excluded, l.held, l.gone_at IS NOT NULL AS gone,
@@ -72,6 +72,11 @@ type DocumentRow = Omit<OpenDocument, 'paid' | 'lines'> &
     dueTax: string;
   };
 
+export const payableFromBank = 'd.removed_at IS NULL AND d.source_id IS NULL';
+export const paidFromBank = `(SELECT coalesce(sum(a.amount), 0) FROM allocations a
+  JOIN bank_matches m ON m.tenant_id = a.tenant_id AND m.id = a.match_id AND m.released_at IS NULL
+  WHERE a.tenant_id = d.tenant_id AND a.document_id = d.id)`;
+
 async function openDocuments(client: PoolClient, tenant: string, parts: Part[]): Promise<OpenDocument[]> {
   const named = parts.flatMap(({ document }) => (document === undefined ? [] : [document.toLowerCase()]));
   const ids = named.filter(isUuid);
@@ -80,9 +85,7 @@ async function openDocuments(client: PoolClient, tenant: string, parts: Part[]):
     `SELECT d.id, d.kind, d.number, d.currency, t.id AS "taxRow", t.supply_info AS "supplyInfo",
        l.gross::text AS gross, l.tax::text AS tax, coalesce(u.gross, 0)::text AS "dueGross",
        coalesce(u.tax, 0)::text AS "dueTax",
-       (SELECT coalesce(sum(a.amount), 0) FROM allocations a
-        JOIN bank_matches m ON m.tenant_id = a.tenant_id AND m.id = a.match_id AND m.released_at IS NULL
-        WHERE a.tenant_id = d.tenant_id AND a.document_id = d.id)::text AS paid
+       ${paidFromBank}::text AS paid
      FROM documents d
      JOIN document_lines l ON l.tenant_id = d.tenant_id AND l.document_id = d.id
      LEFT JOIN tax_rows t ON t.tenant_id = l.tenant_id AND t.document_id = l.document_id AND t.position = l.position
@@ -90,7 +93,7 @@ async function openDocuments(client: PoolClient, tenant: string, parts: Part[]):
        SELECT sum(x.gross) AS gross, sum(x.tax) AS tax FROM tax_dues x
        JOIN bank_matches m ON m.tenant_id = x.tenant_id AND m.posting_id = x.posting_id AND m.released_at IS NULL
        WHERE x.tenant_id = t.tenant_id AND x.tax_row_id = t.id) u ON true
-     WHERE d.tenant_id = $1 AND d.id = ANY($2::uuid[]) AND d.removed_at IS NULL AND d.source_id IS NULL
+     WHERE d.tenant_id = $1 AND d.id = ANY($2::uuid[]) AND ${payableFromBank}
      ORDER BY d.id, l.position`,
     [tenant, ids],
   );
@@ -102,6 +105,25 @@ async function openDocuments(client: PoolClient, tenant: string, parts: Part[]):
     document.lines.push({ taxRow, supplyInfo, ...amounts });
   }
   return [...found.values()];
+}
+
+export async function accountsOf(client: PoolClient, tenant: string) {
+  const { rows } = await client.query<Account & { name: string; type: string }>(
+    `SELECT a.id, a.code, a.name, a.type, a.role,
+       EXISTS (SELECT FROM bank_accounts b WHERE b.tenant_id = a.tenant_id AND b.account_id = a.id) AS bank
+     FROM accounts a WHERE a.tenant_id = $1 ORDER BY a.code`,
+    [tenant],
+  );
+  return rows;
+}
+
+export async function taxOn(client: PoolClient, tenant: string, date: string) {
+  const found = await registration(client, tenant);
+  if ('refused' in found) return found;
+  const registered = found.history.some(({ startsOn }) => startsOn <= date);
+  const current = registered ? settingsOn(found, date) : undefined;
+  if (current && 'refused' in current) return current;
+  return { country: found.country, registration: found.id, settings: current?.settings };
 }
 
 async function plan(client: PoolClient, tenant: string, id: string, parts: Part[]): Promise<Planned | Refused> {
@@ -116,30 +138,22 @@ async function plan(client: PoolClient, tenant: string, id: string, parts: Part[
     const next = match.state === 'pending' ? 'send it with outbox deliver' : 'undo it first';
     return refused({ code: 'coded', message: `the line is coded already, as ${match.key} (${match.state}): ${next}` });
   }
-  const { rows: accounts } = await client.query<Account & { name: string }>(
-    `SELECT a.id, a.code, a.name, a.role,
-       EXISTS (SELECT FROM bank_accounts b WHERE b.tenant_id = a.tenant_id AND b.account_id = a.id) AS bank
-     FROM accounts a WHERE a.tenant_id = $1`,
-    [tenant],
-  );
-  const found = await registration(client, tenant);
-  if ('refused' in found) return found;
-  const registered = found.history.some(({ startsOn }) => startsOn <= line.date);
-  const current = registered ? settingsOn(found, line.date) : undefined;
-  if (current && 'refused' in current) return current;
+  const accounts = await accountsOf(client, tenant);
+  const tax = await taxOn(client, tenant, line.date);
+  if ('refused' in tax) return tax;
   const amount = BigInt(line.amount);
   const coding = judgeCoding(parts, {
     line: { date: line.date, amount, currency: line.currency, bank: line.bank },
     accounts,
     documents: await openDocuments(client, tenant, parts),
-    country: found.country,
-    settings: current?.settings,
+    country: tax.country,
+    settings: tax.settings,
   });
   if ('refused' in coding) return coding;
   const { date, currency, version } = line;
   const codes = new Map(accounts.map((account) => [account.id, account.code]));
   const names = new Map(accounts.map((account) => [account.id, account.name]));
-  return { ...coding, date, amount, currency, version, registration: current && found.id, codes, names };
+  return { ...coding, date, amount, currency, version, registration: tax.settings && tax.registration, codes, names };
 }
 
 export function planDigest(line: string, planned: Planned): string {

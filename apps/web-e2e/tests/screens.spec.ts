@@ -14,7 +14,7 @@ test.beforeEach(async ({ page }) => {
 
 for (const [name, path, heading, value] of [
   ['overview', '/overview/summary', 'Summary', 'Set-up is done.'],
-  ['bank-lines', '/bank/lines', 'Lines to code', 'HARBOUR HARDWARE 4471'],
+  ['bank-lines', '/bank/lines?show=all', 'Lines to code', 'HARBOUR HARDWARE 4471'],
   ['settings-chart', '/settings/chart', 'Chart of accounts', 'Everyday account'],
   ['settings-opening', '/settings/opening', 'Opening balances', 'Everyday account'],
   ['reports-trial-balance', '/reports/trial-balance', 'Trial balance', 'Everyday account'],

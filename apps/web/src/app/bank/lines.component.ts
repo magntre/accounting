@@ -1,13 +1,18 @@
+import { Location } from '@angular/common';
 import { afterNextRender, Component, ElementRef, inject, Injector, signal } from '@angular/core';
+import { ActivatedRoute } from '@angular/router';
 import { formatAmount, formatDay } from '../format.ts';
 import { NoticeComponent } from '../notice.component.ts';
 import { API } from '../services.ts';
+import { EntryComponent } from './entry.component.ts';
 import { LinesStore } from './lines-state.ts';
-import { moveInRows } from '../row-in-hand.ts';
+import type { BankLine } from './bank-api.ts';
+import { rowInHand } from '../row-in-hand.ts';
+import type { Line } from './entry-state.ts';
 
 @Component({
   selector: 'app-bank-lines',
-  imports: [NoticeComponent],
+  imports: [EntryComponent, NoticeComponent],
   template: `
     @let now = store.state();
     <div class="head">
@@ -23,6 +28,19 @@ import { moveInRows } from '../row-in-hand.ts';
         </label>
       }
     </div>
+    @if (now.kind !== 'failed') {
+      <div class="filter">
+        <label>
+          <input #only type="checkbox" [checked]="store.onlyOpen()" (change)="showOnlyOpen(only.checked)" />
+          Only lines still to code
+        </label>
+        <span role="status">
+          @if (now.kind === 'ready' && now.open !== null) {
+            {{ now.open }} {{ now.open === 1 ? 'line' : 'lines' }} to code
+          }
+        </span>
+      </div>
+    }
     @switch (now.kind) {
       @case ('loading') {
         <p class="muted" role="status">Loading lines…</p>
@@ -39,9 +57,12 @@ import { moveInRows } from '../row-in-hand.ts';
       @case ('ready') {
         @if (!now.account) {
           <p>There is no bank account yet. An administrator adds one with the <code>accounting bank add</code> command.</p>
+        } @else if (!now.lines.length && store.onlyOpen()) {
+          <p>Nothing left to code in {{ now.account.label }}.</p>
         } @else if (!now.lines.length) {
           <p>No lines in {{ now.account.label }} yet. An administrator imports a statement with the <code>accounting bank import</code> command.</p>
         } @else {
+          <p class="muted">Choose a line to code it.</p>
           <table class="rows">
             <caption class="muted">{{ now.account.label }}, newest first</caption>
             <thead>
@@ -51,14 +72,25 @@ import { moveInRows } from '../row-in-hand.ts';
                 <th scope="col" class="amount">Amount</th>
               </tr>
             </thead>
-            <tbody (keydown)="move($event, held())" (focusin)="hold($event)">
+            <tbody (keydown)="move($event)" (focusin)="hold($event)">
               @for (line of now.lines; track line.id; let index = $index) {
-                <tr [tabindex]="index === held() ? 0 : -1">
+                <tr class="line" [attr.data-line]="line.id" [tabindex]="index === held() ? 0 : -1" [class.codable]="codable(line)" (click)="toggle(line)">
                   <td class="day">{{ day(line.date) }}</td>
                   <td class="details">
                     {{ line.description }}
                     @if (line.excluded !== null) {
                       <span class="muted">Left out: {{ line.excluded }}</span>
+                    }
+                    @switch (line.coding?.state) {
+                      @case ('booked') {
+                        <span class="muted">Coded</span>
+                      }
+                      @case ('pending') {
+                        <span class="muted">Coded, on its way to the ledger</span>
+                      }
+                      @case ('conflicted') {
+                        <span class="refused">Coding not booked: the ledger already holds a different booking</span>
+                      }
                     }
                     @if (line.held) {
                       <span class="muted">Held as a possible duplicate, not counted</span>
@@ -66,6 +98,13 @@ import { moveInRows } from '../row-in-hand.ts';
                   </td>
                   <td class="amount" [class.muted]="line.excluded !== null || line.held">{{ amount(line.amount.amount, now.account.decimals) }}</td>
                 </tr>
+                @if (open() === line.id) {
+                  <tr class="entry">
+                    <td colspan="3">
+                      <app-entry [line]="entryLine(line, now.account.decimals)" [booked]="booked" (closed)="close(line.id)" (keydown.escape)="close(line.id)" />
+                    </td>
+                  </tr>
+                }
               }
             </tbody>
           </table>
@@ -100,6 +139,26 @@ import { moveInRows } from '../row-in-hand.ts';
     h1 {
       margin: 0;
     }
+    .filter {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--s4);
+    }
+    .filter label {
+      flex-direction: row;
+      align-items: center;
+      gap: var(--s2);
+    }
+    .filter input {
+      width: auto;
+    }
+    .refused {
+      color: var(--late);
+    }
+    tr.codable {
+      cursor: pointer;
+    }
     .details span {
       display: block;
       font-weight: 400;
@@ -107,11 +166,14 @@ import { moveInRows } from '../row-in-hand.ts';
   `,
 })
 export class BankLinesComponent {
-  protected readonly store = new LinesStore(inject(API));
+  readonly #location = inject(Location);
+  protected readonly store = new LinesStore(inject(API), inject(ActivatedRoute).snapshot.queryParamMap.get('show') !== 'all');
+  protected readonly open = signal('');
   protected readonly held = signal(0);
   readonly #host = inject<ElementRef<HTMLElement>>(ElementRef);
   readonly #injector = inject(Injector);
   readonly #year = new Date().getFullYear();
+  readonly #entries = new WeakMap<BankLine, Line>();
   protected readonly amount = formatAmount;
 
   constructor() {
@@ -124,7 +186,15 @@ export class BankLinesComponent {
 
   protected choose(id: string): void {
     this.held.set(0);
+    this.open.set('');
     void this.store.choose(id).then(() => this.#focus('select'));
+  }
+
+  protected showOnlyOpen(only: boolean): void {
+    this.held.set(0);
+    this.open.set('');
+    this.#location.replaceState(this.#location.path().split('?')[0]!, only ? '' : 'show=all');
+    void this.store.showOnlyOpen(only).then(() => this.#focus('input[type="checkbox"]'));
   }
 
   protected async older(shown: number): Promise<void> {
@@ -135,11 +205,62 @@ export class BankLinesComponent {
   }
 
   protected hold(event: FocusEvent): void {
-    const row = (event.target as HTMLElement).closest('tr');
-    if (row) this.held.set(row.sectionRowIndex);
+    const row = (event.target as HTMLElement).closest<HTMLElement>('tr.line');
+    if (row) this.held.set(this.#rows(row.parentElement!).indexOf(row));
   }
 
-  protected readonly move = moveInRows;
+  protected move(event: KeyboardEvent): void {
+    const row = event.target as HTMLElement;
+    if (!row.matches('tr.line')) return;
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      row.click();
+      return;
+    }
+    const rows = this.#rows(row.parentElement!);
+    const next = rowInHand(event.key, this.held(), rows.length);
+    if (next === undefined || event.altKey || event.ctrlKey || event.metaKey) return;
+    event.preventDefault();
+    rows[next]?.focus();
+  }
+
+  protected codable(line: BankLine): boolean {
+    return line.coding === null && line.excluded === null && !line.held;
+  }
+
+  protected toggle(line: BankLine): void {
+    if (this.codable(line)) this.open.update((open) => (open === line.id ? '' : line.id));
+  }
+
+  protected entryLine(line: BankLine, decimals: number): Line {
+    let entry = this.#entries.get(line);
+    if (!entry) this.#entries.set(line, (entry = { id: line.id, amount: BigInt(line.amount.amount), decimals, text: line.description }));
+    return entry;
+  }
+
+  protected close(id: string): void {
+    this.open.set('');
+    this.#focus(`tr[data-line="${CSS.escape(id)}"]`);
+  }
+
+  protected readonly booked = (id: string): void => {
+    const before = this.store.state();
+    const index = before.kind === 'ready' ? before.lines.findIndex((line) => line.id === id) : -1;
+    const inHand = this.open() === id;
+    this.store.booked(id);
+    const now = this.store.state();
+    if (!inHand || now.kind !== 'ready') return;
+    this.open.set('');
+    const after = now.lines.findIndex((line, at) => at >= index && this.codable(line));
+    const next = now.lines[after];
+    if (!next) return this.#focus('h1');
+    this.held.set(after);
+    this.open.set(next.id);
+  };
+
+  #rows(body: HTMLElement): HTMLElement[] {
+    return [...body.querySelectorAll<HTMLElement>(':scope > tr.line')];
+  }
 
   #focus(selector: string): void {
     afterNextRender(() => this.#host.nativeElement.querySelector<HTMLElement>(selector)?.focus(), { injector: this.#injector });
