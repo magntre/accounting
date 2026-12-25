@@ -6,4 +6,6 @@
 !apps/web-e2e
 !libs
 !apps/accounting
+!apps/web
+!nx.json
 !tsconfig.base.json
