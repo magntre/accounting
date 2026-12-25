@@ -12,6 +12,8 @@ import { approveHours, enterHours, listHours } from '../../src/hours/store.ts';
 import { leaveKinds } from '../../src/leave-days/rules.ts';
 import { approveLeave, enterLeave, listLeave } from '../../src/leave-days/store.ts';
 import { loadMigrations } from '../../src/database/migrations.ts';
+import { sendJournals } from '../../src/journal/send.ts';
+import type { Answer, Posting } from '../../src/journal/posting.ts';
 import { approveRun, calculateRun } from '../../src/runs/store.ts';
 
 const name = `test_${randomUUID().replaceAll('-', '')}`;
@@ -585,13 +587,34 @@ test('a pay run is worked out from approved hours, approved as it stands, replac
       { replaces: again, gross: '45000', own: false },
     ],
   );
+  const posted: Posting[] = [];
+  const answering = (state: Answer['state']) => async (posting: Posting) => {
+    posted.push(posting);
+    return { state, reason: '', ...(state === 'BOOKED' && { bookedDate: posting.pay_date }) };
+  };
+  await assert.rejects(sendJournals(server, tenant, () => Promise.reject(new Error('no answer'))), /no answer/);
+  for (const state of ['SAVED', 'SAVED', 'BOOKED'] as const) {
+    assert.deepEqual((await sendJournals(server, tenant, answering(state))).map(({ run }) => run), [corrected]);
+  }
+  assert.deepEqual(await sendJournals(server, tenant, answering('BOOKED')), []);
+  assert.deepEqual(posted[1], posted[0]);
+  assert.equal(posted[0]!.lines.find(({ role }) => role === 'ROLE_WAGES')!.amount, '45000');
+  assert.equal(posted[0]!.replaces, undefined);
+  const later = await calculated({ replaces: corrected });
+  assert.equal(await approveRun(server, two!, later), undefined);
+  assert.deepEqual((await sendJournals(server, tenant, answering('HELD'))).map(({ run }) => run), [later]);
+  assert.equal(posted.at(-1)!.replaces, corrected);
+  assert.deepEqual(
+    await all(server, tenant, `SELECT run_id, state FROM pay_run_posting_answers ORDER BY number`),
+    [{ run_id: corrected, state: 'SAVED' }, { run_id: corrected, state: 'BOOKED' }, { run_id: later, state: 'HELD' }],
+  );
   const copy = (replaces: string, to = '2027-03-07') =>
     put(`INSERT INTO pay_runs (tenant_id, id, pay_cycle, period_from, period_to, pay_date, replaces, without_hours,
       calculated_on, calculated_by) VALUES ($1, gen_random_uuid(), 'weekly', '2027-03-01', $3, '2027-03-10', $2, '{}',
       '2027-03-15', $4)`, replaces, to, first);
   await assert.rejects(copy(run), /duplicate key/);
-  await assert.rejects(copy(corrected, '2027-03-08'), /foreign key/);
-  for (const table of ['pay_runs', 'pay_run_pays', 'pay_run_approvals']) {
+  await assert.rejects(copy(later, '2027-03-08'), /foreign key/);
+  for (const table of ['pay_runs', 'pay_run_pays', 'pay_run_approvals', 'pay_run_postings', 'pay_run_posting_answers']) {
     assert.equal(await count(theirs, table), 0);
     await assert.rejects(all(server, tenant, `DELETE FROM ${table}`), /permission denied/);
     await assert.rejects(all(owner, tenant, `UPDATE ${table} SET tenant_id = tenant_id`), /is not allowed/);
