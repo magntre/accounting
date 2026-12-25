@@ -18,7 +18,7 @@ export const invoiceMethods: MethodTable = {
 
 const mostBytes = 1024 * 1024;
 
-async function latestDate(client: PoolClient, tenant: string, now: Date): Promise<string> {
+export async function latestDate(client: PoolClient, tenant: string, now: Date): Promise<string> {
   const { rows } = await client.query<{ timeZone: string }>('SELECT time_zone AS "timeZone" FROM books WHERE tenant_id = $1', [
     tenant,
   ]);
