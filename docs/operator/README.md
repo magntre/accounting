@@ -46,8 +46,8 @@ argument.
 
 Every command but `migrate` runs the checks of `check` first. `setup`, `accounts
 import`, `opening-balances`, `reverse`, `outbox deliver` and the `users` commands
-that change something accept `--by NAME`, as do the `bank` commands that change something, `tax set` and `accounts role`.
-Only the `users` commands, `tax set`, `accounts role`, `bank code` and `bank undo`
+that change something accept `--by NAME`, as do the `bank` commands that change something, `tax set`, `accounts role` and `gateways set`.
+Only the `users` commands, `tax set`, `accounts role`, `gateways set`, `bank code` and `bank undo`
 record it so far. New Zealand and NZD are the only country and
 home currency so far. Running `setup` again with the same values does nothing;
 with others it is refused. The time zone is an IANA name, such as
@@ -421,7 +421,8 @@ and none is chosen for you. `zero_sale` also takes a `reason`. A purchase with t
 says whether the supply information is held: `"supplyInfo": "held"` or
 `"not_held"`. The tax is taken out of the amount and goes to the account with the
 role `tax`. That account itself is coded only with `outside`, for a payment to or
-from Inland Revenue. The `tax_pending`, `receivable` and `payable` accounts move
+from Inland Revenue, and so is an account with the role `gateway_clearing`, for a
+payout or a customer's payment. The `tax_pending`, `receivable` and `payable` accounts move
 only with documents.
 
 A part that pays an open invoice or bill names it instead of an account, by the id
@@ -522,8 +523,9 @@ and the tax codes.
 chart keeps its own accounts and their opening balances. `tax` and
 `tax_pending` take a liability or asset account, `receivable` an asset account
 and `payable` a liability account. A bank account takes no role. An account has
-one role at most, and a role one account. A role moves to another account only
-while the one holding it has no postings.
+one role at most. A role has one account, except `gateway_clearing`, which any
+number of asset accounts may hold. A role moves to another account only while
+the one holding it has no postings.
 
 ## A bank feed
 
@@ -607,6 +609,21 @@ under the scope `accounting.invoices`
 `UpsertContact` stores one per tenant and source id, and `ReceiveInvoice` answers
 `UNAVAILABLE`, so a sender keeps its invoices and tries again. A refused contact names the field in `magntre-field`, and no
 contact is logged.
+
+A payment a billing system reports will go to a clearing account, never
+straight to a bank account: the bank line that pays it out is coded to the same
+account. `gateways` says which account that is for each gateway code and
+currency:
+
+```sh
+accounting accounts role --tenant <tenant> --code 610 --role gateway_clearing
+accounting gateways set --tenant <tenant> --gateway <code> --currency NZD --code 610
+accounting gateways list --tenant <tenant> [--history]
+```
+
+The gateway code is the one the billing system sends. Setting it again moves
+later payments to the other account. No setting is changed or removed:
+`--history` lists each with its time and who set it, the latest first.
 
 ## Delivery to the ledger
 

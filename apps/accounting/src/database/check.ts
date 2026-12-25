@@ -35,6 +35,7 @@ export const expectedTables: shared.Expected = {
   document_lines: { policies: [tenantPolicy], triggers: ['empty', 'keep'] },
   documents: { policies: [tenantPolicy], triggers: ['empty', 'keep', 'remove'] },
   events: { policies: [tenantPolicy], triggers: ['empty', 'keep'] },
+  gateways: { policies: [tenantPolicy], triggers: ['empty', 'keep'] },
   identities: { policies: looked(`(unlinked_at IS NULL) AND (((issuer || ' '::text) || subject) = ( SELECT ${wanted} AS "nullif"))`), triggers: [] },
   link_codes: { policies: looked(`(used_at IS NULL) AND (code_sha256 = ${wantedHash})`), triggers: [] },
   posting_lines: { policies: [tenantPolicy], triggers: ['empty', 'keep', 'together'] },

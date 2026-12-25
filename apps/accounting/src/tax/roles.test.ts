@@ -24,4 +24,7 @@ test('a role goes to a fitting account and leaves a holder only while that has n
   assert.deepEqual(judged('receivable'), ['role_type']);
   assert.deepEqual(judged('payable', { type: 'asset' }), ['role_type']);
   assert.deepEqual(judged('tax', { type: 'income' }), ['role_type']);
+  assert.equal(judged('gateway_clearing', { type: 'asset' }), true);
+  assert.equal(judged('gateway_clearing', { type: 'asset', role: 'gateway_clearing' }), false);
+  assert.deepEqual(judged('gateway_clearing'), ['role_type']);
 });
