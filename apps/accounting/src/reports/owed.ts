@@ -131,7 +131,7 @@ export const openOn = `WITH payments AS (
   LEFT JOIN paid ON paid.document_id = d.id
   WHERE d.tenant_id = $1 AND d.removed_at IS NULL AND d.document_date <= $2
   GROUP BY d.tenant_id, d.id, paid.amount, paid.unbooked
-  HAVING sum(l.gross) <> coalesce(paid.amount, 0)
+  HAVING sum(l.gross) <> coalesce(paid.amount, 0) OR paid.unbooked IS NOT NULL
   LIMIT ${mostDocuments + 1}`;
 
 const openedOn = `SELECT p.posting_date::text AS date FROM postings p WHERE p.tenant_id = $1 AND p.kind = 'opening'
