@@ -3,7 +3,7 @@ import { formatAmount, formatDay } from '../format.ts';
 import { NoticeComponent } from '../notice.component.ts';
 import { API } from '../services.ts';
 import { LinesStore } from './lines-state.ts';
-import { rowInHand } from './row-in-hand.ts';
+import { moveInRows } from '../row-in-hand.ts';
 
 @Component({
   selector: 'app-bank-lines',
@@ -51,7 +51,7 @@ import { rowInHand } from './row-in-hand.ts';
                 <th scope="col" class="amount">Amount</th>
               </tr>
             </thead>
-            <tbody (keydown)="move($event)" (focusin)="hold($event)">
+            <tbody (keydown)="move($event, held())" (focusin)="hold($event)">
               @for (line of now.lines; track line.id; let index = $index) {
                 <tr [tabindex]="index === held() ? 0 : -1">
                   <td class="day">{{ day(line.date) }}</td>
@@ -136,13 +136,7 @@ export class BankLinesComponent {
     if (row) this.held.set(row.sectionRowIndex);
   }
 
-  protected move(event: KeyboardEvent): void {
-    const rows = (event.currentTarget as HTMLTableSectionElement).rows;
-    const next = rowInHand(event.key, this.held(), rows.length);
-    if (next === undefined || event.altKey || event.ctrlKey || event.metaKey) return;
-    event.preventDefault();
-    rows[next]?.focus();
-  }
+  protected readonly move = moveInRows;
 
   #focus(selector: string): void {
     afterNextRender(() => this.#host.nativeElement.querySelector<HTMLElement>(selector)?.focus(), { injector: this.#injector });

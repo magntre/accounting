@@ -1,4 +1,4 @@
-import type { ErrorBody } from '../../../../libs/api/src/errors.ts';
+import type { ErrorBody, ErrorDetail } from '../../../../libs/api/src/errors.ts';
 import { routes, type Providers, type SessionView, type SignInStart } from '../../../../libs/api/src/routes.ts';
 
 export type Provider = Providers['providers'][number];
@@ -10,8 +10,11 @@ export class ApiError extends Error {
   readonly code: string;
   readonly requestId: string;
 
-  constructor(status: number, code: string, requestId: string) {
+  readonly details: readonly ErrorDetail[];
+
+  constructor(status: number, code: string, requestId: string, details: readonly ErrorDetail[] = []) {
     super(code);
+    this.details = details;
     this.status = status;
     this.code = code;
     this.requestId = requestId;
@@ -46,6 +49,10 @@ export class Api {
     return this.#call('GET', path);
   }
 
+  postCsv(path: string, file: Blob): Promise<unknown> {
+    return this.#call('POST', path, file);
+  }
+
   async providers(): Promise<readonly Provider[]> {
     const body = (await this.#call('GET', `/${routes.providers}`)) as Partial<Providers> | undefined;
     if (!Array.isArray(body?.providers)) throw badAnswer();
@@ -63,11 +70,12 @@ export class Api {
     await this.#call('DELETE', `/${routes.session}`);
   }
 
-  async #call(method: string, path: string, body?: object): Promise<unknown> {
-    const headers: Record<string, string> = method === 'GET' ? {} : { 'Content-Type': 'application/json' };
+  async #call(method: string, path: string, body?: object | Blob): Promise<unknown> {
+    const file = body instanceof Blob;
+    const headers: Record<string, string> = method === 'GET' ? {} : { 'Content-Type': file ? 'text/csv' : 'application/json' };
     let response: Response;
     try {
-      response = await this.#send(path, { method, headers, body: body && JSON.stringify(body), credentials: 'same-origin', signal: AbortSignal.timeout(patience) });
+      response = await this.#send(path, { method, headers, body: file ? body : body && JSON.stringify(body), credentials: 'same-origin', signal: AbortSignal.timeout(patience) });
     } catch {
       throw new ApiError(0, 'unreachable', '');
     }
@@ -77,6 +85,6 @@ export class Api {
     if (response.ok) throw badAnswer();
     if (response.status === 401) this.onUnauthorized();
     const error = (value as Partial<ErrorBody> | undefined)?.error;
-    throw new ApiError(response.status, error?.code ?? 'unknown', error?.requestId ?? '');
+    throw new ApiError(response.status, error?.code ?? 'unknown', error?.requestId ?? '', Array.isArray(error?.details) ? error.details : []);
   }
 }

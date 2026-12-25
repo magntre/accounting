@@ -72,3 +72,20 @@ test('a success without the expected body is an error', async () => {
   await assert.rejects(server(200, {}).api.providers(), { code: 'bad_answer' });
   await assert.rejects(server(200, {}).api.startSignIn('work', ''), { code: 'bad_answer' });
 });
+
+test('a file is sent as CSV, byte for byte', async () => {
+  const { api, calls } = server(200, {});
+  const file = new Blob(['code,name,type\r\n']);
+  await api.postCsv('/api/accounts/import', file);
+  assert.equal(calls[0]?.init.body, file);
+  assert.deepEqual(calls[0]?.init.headers, { 'Content-Type': 'text/csv' });
+});
+
+test('a refused file keeps the rows that were refused', async () => {
+  const details = [{ code: 'bad_type', row: 3, column: 'type' }];
+  const { api } = server(400, { error: { code: 'refused', requestId: 'r-2', details } });
+  await assert.rejects(api.postCsv('/api/accounts/import', new Blob()), (error: ApiError) => {
+    assert.deepEqual(error.details, details);
+    return true;
+  });
+});

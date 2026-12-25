@@ -90,6 +90,24 @@ input {
   padding: 0 var(--s3);
 }
 
+input[type='file'] {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+input[type='file']::file-selector-button {
+  min-height: var(--control);
+  margin-right: var(--s3);
+  padding: 0 var(--s4);
+  border: 1px solid var(--rim);
+  border-radius: var(--radius);
+  background: var(--face);
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+
 label {
   display: flex;
   flex-direction: column;
