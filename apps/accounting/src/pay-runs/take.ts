@@ -4,7 +4,7 @@ import { lockPostings, openingDate } from '../books/opening-balances.ts';
 import { insertReversal } from '../books/reversal.ts';
 import type { Database } from '../database/database.ts';
 import type { PayRole } from './accounts.ts';
-import { chainOf, locked, payRunKey, retireReplaced, reversalTarget, standingReplacement, superseded, type Link } from './chain.ts';
+import { chainOf, locked, payRunKey, payRunPrefix, retireReplaced, reversalTarget, standingReplacement, superseded, type Link } from './chain.ts';
 import { abandoned } from './locked.ts';
 import { contentHash, debitRoles, type PayRun } from './run.ts';
 
@@ -42,8 +42,20 @@ export function answerOf({ run, target, superseded, waits, beforeOpening }: Stan
     return done ? { state: 'BOOKED', reason: '', ...reversed } : { state: 'SAVED', reason: '' };
   }
   if (locked(posting) && !reversed.reversalDate) return { state: 'REFUSED', reason: 'PERIOD_LOCKED' };
-  if (posting || waits || target === 'unanswered' || reversal?.state === 'refused') return { state: 'SAVED', reason: '' };
+  const reversalRefused = reversal?.state === 'refused' && reversal.refusal !== abandoned;
+  if (posting || waits || target === 'unanswered' || reversalRefused) return { state: 'SAVED', reason: '' };
   return { state: 'HELD', reason: beforeOpening ? 'BEFORE_OPENING' : 'UNMAPPED_ROLE' };
+}
+
+const openingHolds = (opened: string | undefined, payDate: string, lines: number) =>
+  lines > 0 && opened !== undefined && payDate <= opened;
+
+export function notPosted({ run, target }: Standing): string | undefined {
+  const reversal = typeof target === 'object' ? target.reversal : null;
+  for (const booking of [reversal, run.posting]) {
+    if (booking?.state === 'conflicted') return 'CONFLICTED';
+    if (booking?.state === 'refused' && booking.refusal !== abandoned) return `NOT_POSTED ${booking.refusal}`;
+  }
 }
 
 async function queue(client: PoolClient, tenant: string, run: PayRun): Promise<void> {
@@ -126,7 +138,7 @@ export async function takePayRun(
     );
     if (kept.rows[0] && kept.rows[0].hash !== hash) return { refusal: 'ID_IN_USE' };
     const opened = await openingDate(client, tenant);
-    const beforeOpening = run.lines.length > 0 && opened !== undefined && run.payDate <= opened;
+    const beforeOpening = openingHolds(opened, run.payDate, run.lines.length);
     if (!kept.rows[0]) {
       const books = await client.query<{ currency: string }>(
         'SELECT home_currency AS currency FROM books WHERE tenant_id = $1',
@@ -143,5 +155,29 @@ export async function takePayRun(
     const open = !beforeOpening && !before.run.posting && !before.waits;
     if (open) await queue(client, tenant, run);
     return answerOf(await standingOf(client, tenant, run.id, beforeOpening));
+  });
+}
+
+export type Unbooked = { id: string; payDate: string; state: 'SAVED' | 'HELD'; reason: string };
+
+export async function unbookedRuns(database: Database, tenant: string): Promise<Unbooked[]> {
+  return database.withTenant(tenant, async (client) => {
+    const { rows } = await client.query<{ id: string; payDate: string; lines: number }>(
+      `SELECT r.id, r.pay_date::text AS "payDate",
+         (SELECT count(*)::int FROM pay_run_lines l WHERE l.tenant_id = r.tenant_id AND l.run_id = r.id) AS lines
+       FROM pay_runs r WHERE r.tenant_id = $1 AND NOT EXISTS (SELECT FROM postings p
+         WHERE p.tenant_id = r.tenant_id AND p.external_id = $2 || r.id AND p.state = 'booked')
+       ORDER BY r.pay_date, r.id`,
+      [tenant, payRunPrefix],
+    );
+    const opened = await openingDate(client, tenant);
+    const unbooked: Unbooked[] = [];
+    for (const { id, payDate, lines } of rows) {
+      const standing = await standingOf(client, tenant, id, openingHolds(opened, payDate, lines));
+      const { state, reason } = answerOf(standing);
+      if (state === 'SAVED') unbooked.push({ id, payDate, state, reason: notPosted(standing) ?? reason });
+      if (state === 'HELD') unbooked.push({ id, payDate, state, reason });
+    }
+    return unbooked;
   });
 }

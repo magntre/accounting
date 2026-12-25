@@ -9,11 +9,11 @@ import type { Refused } from '../../src/refusal.ts';
 import { postingStore } from '../../src/outbox/store.ts';
 import { payRoles, setPayAccount } from '../../src/pay-runs/accounts.ts';
 import { readPayRun, type PayRun, type PayRunRequest } from '../../src/pay-runs/run.ts';
-import { takePayRun } from '../../src/pay-runs/take.ts';
+import { takePayRun, unbookedRuns } from '../../src/pay-runs/take.ts';
 
 const name = `test_${randomUUID().replaceAll('-', '')}`;
 const at = (user: string, database = name) => ({ connectionString: `postgres://${user}@postgres:5432/${database}` });
-const [mine, theirs, other, fixing] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
+const [mine, theirs, other, fixing, listing] = [randomUUID(), randomUUID(), randomUUID(), randomUUID(), randomUUID()];
 const who = { by: { operator: 'test' }, now: new Date('2026-07-20T00:00:00Z') };
 
 let server: Database;
@@ -35,7 +35,7 @@ before(async () => {
   await connected('postgres', (client) => client.query(`CREATE DATABASE ${name} OWNER accounting_migrator`), 'postgres');
   await connected('accounting_migrator', (client) => migrate(client, loadMigrations()));
   server = new Database(new pg.Pool(at('accounting_server')));
-  for (const tenant of [mine, theirs, other, fixing]) {
+  for (const tenant of [mine, theirs, other, fixing, listing]) {
     await inTenant(`INSERT INTO books VALUES ('${tenant}', 'ledger', 'NZ', 'NZD', 'Pacific/Auckland')`, tenant);
     for (const [code, type] of [
       ['477', 'expense'],
@@ -307,4 +307,35 @@ test('a run that takes over after the reversal was queued again is not refused',
   assert.deepEqual(await take('cc', later, fixing), saved);
   assert.ok((await deliverable('2026-07-31')).includes('aa/void'));
   assert.deepEqual(await take('cc', later, fixing), saved);
+});
+
+test('the runs that are held or not booked yet are listed, and no other', async () => {
+  const lines = [
+    { role: 'ROLE_WAGES', amount: '5' },
+    { role: 'ROLE_NET_PAY_PAYABLE', amount: '5' },
+  ];
+  const held = { id: 'held', payDate: '2026-07-20', state: 'HELD', reason: 'UNMAPPED_ROLE' };
+  const early = { ...held, id: 'early', payDate: '2026-07-10' };
+  await take('held', { pay_date: held.payDate, lines }, listing);
+  await take('early', { pay_date: early.payDate, lines }, listing);
+  assert.deepEqual(await unbookedRuns(server, listing), [early, held]);
+
+  await setPayAccount(server, listing, { role: 'wages', code: '477' }, who);
+  await setPayAccount(server, listing, { role: 'net_pay_payable', code: '814' }, who);
+  const saved = { state: 'SAVED', reason: '' };
+  for (const id of ['done', 'refused', 'waiting', 'gone']) assert.deepEqual(await take(id, {}, listing), saved);
+  assert.deepEqual(await take('void', { replaces: 'gone', lines: [] }, listing), { state: 'BOOKED', reason: '' });
+  const posting = async (run: string) =>
+    (await inTenant(`SELECT id FROM postings WHERE external_id = 'acc:pay-run/${run}'`, listing))[0]!.id as string;
+  const store = postingStore(server, listing);
+  await store.settle(await posting('done'), { state: 'booked', entryId: randomUUID() });
+  await store.settle(await posting('refused'), { state: 'refused', refusal: 'UNKNOWN_ACCOUNT' });
+  const waiting = { id: 'waiting', payDate: '2026-07-15', state: 'SAVED', reason: '' };
+  const refused = { ...waiting, id: 'refused', reason: 'NOT_POSTED UNKNOWN_ACCOUNT' };
+  assert.deepEqual(await unbookedRuns(server, listing), [early, refused, waiting, held]);
+
+  const opening = { date: '2026-07-12', currency: 'NZD', lines: [] } as unknown as Opening;
+  assert.equal(((await saveOpening(server, listing, opening, who.by)) as Partial<Refused>).refused, undefined);
+  const before = { ...early, reason: 'BEFORE_OPENING' };
+  assert.deepEqual(await unbookedRuns(server, listing), [before, refused, waiting, held]);
 });

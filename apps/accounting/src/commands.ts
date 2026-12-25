@@ -109,6 +109,7 @@ const usage = `usage: accounting migrate | check | serve | listen
        accounting gateways list --tenant T [--history]
        accounting payroll-accounts set --tenant T --role R --code CODE [--by NAME]
        accounting payroll-accounts list --tenant T
+       accounting pay-runs list --tenant T
        accounting tax set --tenant T --from D --basis payments --filing-months N --cycle-end M [--by NAME]
        accounting tax show --tenant T
        accounting rates import --tenant T [--confirm] [--by NAME] < rates.csv
@@ -122,7 +123,7 @@ const usage = `usage: accounting migrate | check | serve | listen
        accounting users list --tenant T`;
 
 function parse(argv: string[]): { name: string; values: Values } | undefined {
-  const words = ['accounts', 'bank', 'books', 'gateways', 'open-items', 'outbox', 'payroll-accounts', 'rates', 'tax', 'users'].includes(argv[0]) ? 2 : 1;
+  const words = ['accounts', 'bank', 'books', 'gateways', 'open-items', 'outbox', 'pay-runs', 'payroll-accounts', 'rates', 'tax', 'users'].includes(argv[0]) ? 2 : 1;
   const name = argv.slice(0, words).join(' ');
   const command: Pick<Command, 'required' | 'optional' | 'flags' | 'writes'> | undefined =
     name === 'migrate' ? { required: [] } : Object.hasOwn(commands, name) ? commands[name] : undefined;
