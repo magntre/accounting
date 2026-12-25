@@ -135,7 +135,7 @@ const usage = `usage: accounting migrate | check | serve | listen
        accounting outbox list | verify | check --tenant T
        accounting outbox run --tenant-file F
        accounting users add --tenant T --provider P --name N [--by NAME]
-       accounting users code | unlink | disable --tenant T --user U [--by NAME]
+       accounting users code | authenticator | unlink | disable --tenant T --user U [--by NAME]
        accounting users list --tenant T`;
 
 function parse(argv: string[]): { name: string; values: Values } | undefined {
