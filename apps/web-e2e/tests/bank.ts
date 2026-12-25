@@ -31,10 +31,10 @@ export async function standIn(page: Page): Promise<void> {
     const { pathname, search } = new URL(route.request().url());
     const answers: Record<string, BankLines | { accounts: BankAccount[] }> = {
       '/api/bank/accounts': { accounts },
-      '/api/bank/accounts/1000/lines': { lines: newest, next: 'older', open: 0 },
+      '/api/bank/accounts/1000/lines': { lines: newest, next: 'older', open: null },
       '/api/bank/accounts/1000/lines?open=true': { lines: newest.filter((line) => !line.held && line.excluded === null && !line.coding), next: null, open: 2 },
-      '/api/bank/accounts/1000/lines?before=older': { lines: older, next: null, open: 0 },
-      '/api/bank/accounts/1010/lines': { lines: [], next: null, open: 0 },
+      '/api/bank/accounts/1000/lines?before=older': { lines: older, next: null, open: null },
+      '/api/bank/accounts/1010/lines': { lines: [], next: null, open: null },
     };
     const json = answers[pathname + search];
     return json ? route.fulfill({ json }) : route.fulfill({ status: 404 });
