@@ -169,7 +169,7 @@ export async function held(database: Database, tenant: string) {
        ORDER BY p.created_at DESC LIMIT 1`,
       [tenant],
     );
-    return { history: found.history, reportLines: found.country.reportLines, opening: rows.at(0) };
+    return { history: found.balances, reportLines: found.country.reportLines, opening: rows.at(0) };
   });
 }
 

@@ -4,7 +4,7 @@ import { setRole } from './tax/roles.ts';
 import { registration, setTax, settingsOn } from './tax/settings.ts';
 
 const set: Command = {
-  required: ['tenant', 'from', 'basis', 'filing-months', 'cycle-end', 'balance-month'],
+  required: ['tenant', 'from', 'basis', 'filing-months', 'cycle-end'],
   writes: true,
   act: async ({ database }, values, output) => {
     const given = {
@@ -12,7 +12,6 @@ const set: Command = {
       basis: values.basis!,
       filingMonths: values['filing-months']!,
       cycleEndMonth: values['cycle-end']!,
-      balanceMonth: values['balance-month']!,
     };
     const result = await setTax(database, values.tenant!, given, { by: values.by ?? 'operator', now: new Date() });
     if (typeof result !== 'boolean') return refuse(result, output);
@@ -29,11 +28,8 @@ const show: Command = {
       return [await registration(client, tenant!), books.rows[0]?.zone] as const;
     });
     if ('refused' in found) return refuse(found, output);
-    for (const { startsOn, basis, filingMonths, cycleEndMonth, balanceMonth } of found.history) {
-      output.say(
-        `from ${startsOn}: ${basis} basis, ${filingMonths}-monthly periods, a cycle ending in month ${cycleEndMonth}, ` +
-          `balance date in month ${balanceMonth}`,
-      );
+    for (const { startsOn, basis, filingMonths, cycleEndMonth } of found.history) {
+      output.say(`from ${startsOn}: ${basis} basis, ${filingMonths}-monthly periods, a cycle ending in month ${cycleEndMonth}`);
     }
     const day = today(zone, new Date());
     const current = settingsOn(found, day);

@@ -26,6 +26,7 @@ owns nothing. Both roles and the database are made by whoever runs the server.
 | `opening-days list --tenant T` | writes them as the same CSV |
 | `opening-leave import --tenant T --by NAME` | reads where each employment's leave stands as CSV on standard input |
 | `opening-leave list --tenant T` | writes it as the same CSV |
+| `history show --tenant T --employee CODE` | writes one employee's history from before the switch |
 
 Running `setup` again with the same values does nothing; with another time zone
 it is refused. A wrong tenant or time zone cannot be changed yet. Exit codes: `0`
@@ -225,6 +226,15 @@ without a reason. Final pay reads all pay since `annual_since`: if that is more
 than 12 months before the switch date, the opening pay has to reach back to it,
 which the app does not check yet. Family violence leave is not recorded here.
 Importing the same again changes nothing; correcting it is not built yet.
+
+### History of one employee
+
+`history show` writes what holiday pay will read for one employee, to compare
+with the old system: for each employment, together with those it continues, the
+opening leave, pay and days, and sums to the end of the last pay period. The sums are gross earnings over 28 days
+and over 12 months, by the day earned, and the days worked or on paid leave over
+364 days. They are not holiday pay, which may count a whole pay period longer
+than 28 days, and only regular payments.
 
 ## Comparing past pay runs
 

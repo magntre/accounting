@@ -1,0 +1,110 @@
+import { Component, computed, inject, input, type OnChanges } from '@angular/core';
+import { Router } from '@angular/router';
+import { NoticeComponent } from '../notice.component.ts';
+import { API, SESSION } from '../services.ts';
+import { balanceSheetView } from './balance-sheet-view.ts';
+import { ReportStore } from './report-state.ts';
+import { dayAsked, reportProblem, today } from './report-texts.ts';
+import { balanceSheet, balanceSheetExport, type SheetAsked } from './reports-api.ts';
+import { StatementComponent } from './statement.component.ts';
+
+@Component({
+  selector: 'app-balance-sheet',
+  imports: [NoticeComponent, StatementComponent],
+  template: `
+    @let now = store.state();
+    <h1 tabindex="-1">Balance sheet</h1>
+    <form class="no-print" (submit)="show($event, day.value, earlier.checked)">
+      <label>
+        At
+        <input #day type="date" required [value]="asked.date" />
+      </label>
+      <label class="check">
+        <input #earlier type="checkbox" [checked]="asked.compare" />
+        Compare with the last balance date
+      </label>
+      <button type="submit">Show</button>
+    </form>
+    @switch (now.kind) {
+      @case ('loading') {
+        <p class="muted" role="status">Adding up…</p>
+      }
+      @case ('failed') {
+        <app-notice wrong>
+          {{ problem(now.error) }}
+          @if (now.error.requestId) {
+            Reference: {{ now.error.requestId }}
+          }
+        </app-notice>
+        <p><button type="button" (click)="store.load(asked)">Try again</button></p>
+      }
+      @case ('ready') {
+        @let view = shown()!;
+        <p>{{ view.title }}</p>
+        @for (warning of view.warnings; track warning) {
+          <app-notice wrong>{{ warning }}</app-notice>
+        }
+        @for (note of view.notes; track note) {
+          <p>{{ note }}</p>
+        }
+        @if (view.empty) {
+          <p>Nothing is booked up to this day.</p>
+        }
+        @if (view.rows.length) {
+          <app-statement [rows]="view.rows" [caption]="view.caption" [compared]="view.compared" [headings]="view.headings" [lines]="linesOf" />
+        }
+        @if (view.unconverted.length) {
+          <h2>Not in these totals: other currencies</h2>
+          <ul>
+            @for (other of view.unconverted; track other.code + other.yearEarlier) {
+              <li>{{ other.name }}: {{ other.balance }}</li>
+            }
+          </ul>
+        }
+        <p class="actions no-print">
+          <button type="button" (click)="print()">Print</button>
+          <a [href]="file(asked)" download>Download CSV</a>
+        </p>
+      }
+    }
+  `,
+  styleUrls: ['./reports.css', './statement-page.css'],
+})
+export class BalanceSheetComponent implements OnChanges {
+  readonly date = input<string>();
+  readonly compare = input<string>();
+  readonly #api = inject(API);
+  readonly #router = inject(Router);
+  readonly #session = inject(SESSION);
+  protected readonly store = new ReportStore((asked: SheetAsked) => balanceSheet(this.#api, asked));
+  protected readonly shown = computed(() => {
+    const now = this.store.state();
+    return now.kind === 'ready' ? balanceSheetView(now.report, this.asked.compare) : undefined;
+  });
+  protected readonly problem = reportProblem;
+  protected readonly file = balanceSheetExport;
+  protected asked: SheetAsked = { date: '', compare: false };
+
+  ngOnChanges(): void {
+    const now = this.#session.state();
+    const fallback = today(now.kind === 'signed-in' ? now.session.timeZone : 'UTC');
+    this.asked = { date: dayAsked(this.date()) ?? fallback, compare: this.compare() === 'true' };
+    void this.store.load(this.asked);
+  }
+
+  protected readonly linesOf = (account: string) => {
+    const { date, compare } = this.asked;
+    return { account, to: date, asOf: date, back: 'balance-sheet', compare: compare ? 'true' : null };
+  };
+
+  protected show(event: Event, date: string, compare: boolean): void {
+    event.preventDefault();
+    if (!date) return;
+    if (date === this.asked.date && compare === this.asked.compare) void this.store.load(this.asked);
+    else void this.#router.navigate([], { queryParams: { date, compare: compare ? 'true' : null } });
+  }
+
+  protected print(): void {
+    window.print();
+  }
+}

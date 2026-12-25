@@ -1,5 +1,5 @@
 import { ApiError, type Api } from '../api.ts';
-import { routes, type AccountLine, type AccountLinesPage, type Figure, type Money, type ProfitAndLoss, type StatementLine, type StatementSection, type TrialBalance, type TrialBalanceAccount, type TrialBalanceTotal } from '../../../../../libs/api/src/routes.ts';
+import { routes, type AccountLine, type AccountLinesPage, type BalanceSheet, type Figure, type Money, type ProfitAndLoss, type StatementLine, type StatementSection, type TrialBalance, type TrialBalanceAccount, type TrialBalanceTotal, type Unconverted } from '../../../../../libs/api/src/routes.ts';
 
 const isMoney = (value: Money | undefined, currency: string) => typeof value?.amount === 'string' && /^-?\d{1,30}$/.test(value.amount) && value.currency === currency;
 
@@ -82,6 +82,9 @@ const isStatementLine = (line: StatementLine, currency: string) =>
 const isSection = (section: StatementSection, currency: string) =>
   typeof section?.key === 'string' && isFigure(section, currency) && Array.isArray(section.lines) && section.lines.every((line) => isStatementLine(line, currency));
 
+const isUnconverted = (row: Unconverted) =>
+  typeof row?.code === 'string' && typeof row.name === 'string' && typeof row.currency === 'string' && isPlaces(row.decimals) && [row.debit, row.credit].every((money) => money === null || isMoney(money, row.currency));
+
 const isProfit = (body: Partial<ProfitAndLoss>, { from, to }: ProfitAsked) => {
   const currency = body.currency;
   return (
@@ -99,9 +102,7 @@ const isProfit = (body: Partial<ProfitAndLoss>, { from, to }: ProfitAsked) => {
     body.sections.every((section) => isSection(section, currency)) &&
     [body.grossProfit, body.netProfit, body.netProfitAfterTax].every((figure) => isFigure(figure, currency)) &&
     Array.isArray(body.unconverted) &&
-    body.unconverted.every(
-      (row) => typeof row?.code === 'string' && typeof row.name === 'string' && typeof row.currency === 'string' && isPlaces(row.decimals) && [row.debit, row.credit].every((money) => money === null || isMoney(money, row.currency)),
-    )
+    body.unconverted.every(isUnconverted)
   );
 };
 
@@ -111,4 +112,36 @@ export async function profitAndLoss(api: Api, asked: ProfitAsked): Promise<Profi
   const body = (await api.get(`/${routes.profitAndLoss}?${profitQuery(asked)}`)) as Partial<ProfitAndLoss> | undefined;
   if (!body || !isProfit(body, asked)) throw new ApiError(502, 'bad_answer', '');
   return body as ProfitAndLoss;
+}
+
+export type SheetAsked = { readonly date: string; readonly compare: boolean };
+
+const sheetQuery = ({ date, compare }: SheetAsked) => new URLSearchParams({ date, compare: String(compare) }).toString();
+
+const isSheet = (body: Partial<BalanceSheet>, { date }: SheetAsked) => {
+  const currency = body.currency;
+  return (
+    body.date === date &&
+    typeof currency === 'string' &&
+    isPlaces(body.decimals) &&
+    isText(body.comparedWith) &&
+    typeof body.oneMoment === 'boolean' &&
+    typeof body.final === 'boolean' &&
+    typeof body.changedWhileReading === 'boolean' &&
+    typeof body.unsettled?.count === 'number' &&
+    Array.isArray(body.unsettled.postings) &&
+    Array.isArray(body.sections) &&
+    body.sections.every((section) => isSection(section, currency)) &&
+    isFigure(body.difference, currency) &&
+    Array.isArray(body.unconverted) &&
+    body.unconverted.every(isUnconverted)
+  );
+};
+
+export const balanceSheetExport = (asked: SheetAsked) => `/${routes.balanceSheetExport}?${sheetQuery(asked)}`;
+
+export async function balanceSheet(api: Api, asked: SheetAsked): Promise<BalanceSheet> {
+  const body = (await api.get(`/${routes.balanceSheet}?${sheetQuery(asked)}`)) as Partial<BalanceSheet> | undefined;
+  if (!body || !isSheet(body, asked)) throw new ApiError(502, 'bad_answer', '');
+  return body as BalanceSheet;
 }
