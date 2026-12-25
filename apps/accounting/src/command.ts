@@ -15,8 +15,10 @@ export type Host = {
 export type Values = Record<string, string | undefined>;
 export type Command = {
   required: string[];
+  optional?: string[];
+  flags?: string[];
   writes?: boolean;
-  ledger?: boolean;
+  ledger?: (values: Values) => boolean;
   act: (services: Services, values: Values, output: Output, host: Host) => Promise<number>;
 };
 

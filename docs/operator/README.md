@@ -1,8 +1,8 @@
 # Operating Magntre Accounting
 
 The app is at an early stage: it prepares its database, sets up a tenant's books,
-imports a chart of accounts and serves HTTPS for a browser interface that has no
-sign-in yet. The image is built with
+imports a chart of accounts, books opening balances and serves HTTPS for a
+browser interface that has no sign-in yet. The image is built with
 `docker build -f apps/accounting/Dockerfile .` and takes a command as its
 argument.
 
@@ -13,12 +13,13 @@ argument.
 | `serve` | Runs `check`, then serves the browser interface until `SIGTERM` or `SIGINT`. |
 | `setup --tenant T --country NZ --currency NZD --time-zone Pacific/Auckland` | Creates the tenant's ledger and books, with the account `OPENING` for opening balances. |
 | `accounts import --tenant T` | Reads a chart of accounts from standard input. |
+| `opening-balances --tenant T --date D` | Reads opening balances from standard input, and with `--book` sends them to the ledger. |
 | `outbox list --tenant T` | Lists what was saved for the ledger, with its state. |
 | `outbox deliver --tenant T` | Sends what is still pending. |
 | `outbox verify --tenant T` | Compares what was booked with the ledger, and changes nothing. |
 
 Every command but `migrate` runs the checks of `check` first. `setup`, `accounts
-import` and `outbox deliver` accept `--by NAME`, which is not
+import`, `opening-balances` and `outbox deliver` accept `--by NAME`, which is not
 recorded yet. New Zealand and NZD are the only country and
 home currency so far. Running `setup` again with the same values does nothing;
 with others it is refused. The time zone is an IANA name, such as
@@ -74,16 +75,38 @@ A new code is added, a known one takes the new name, and accounts not in the fil
 stay. An account keeps its type: a row with another is a mistake. A file with any mistake changes nothing, and the
 first 20 mistakes are listed.
 
+## Opening balances
+
+```sh
+docker run --rm -i <settings> accounting opening-balances --tenant <tenant> --date 2026-04-01 < balances.csv
+```
+
+The balances are those at the end of the date, which is a day from 1900-01-01 to
+today in the books' time zone. The file has the header `code,debit,credit`, with
+the same limits as the chart. A code is one of the chart's, at most once, with an
+amount on one side. A row with no amount, or zero, adds nothing, but its code is
+checked like any other. An amount is
+digits with at most two decimals, such as `1234.50`: no sign, currency symbol or
+thousands separator.
+
+Without `--book` nothing is written: the command shows the totals and, if debits
+and credits differ, the line it would book to `OPENING` to balance them. To book,
+run it again with `--book`, and with a difference also `--difference=X`, as the
+first run printed it.
+
+A tenant has one opening entry. Running the command again with the same date and
+file sends it if it is still pending, and reports it; another date or other lines
+are refused. A wrong entry cannot be corrected yet, so check the totals first.
+
 ## Delivery to the ledger
 
-An entry is saved here first and then sent ([why](../adr/0002-posting-to-the-ledger.md)). No command saves one yet. Its state is
-one of:
+An entry is saved here first and then sent ([why](../adr/0002-posting-to-the-ledger.md)). Its state is one of:
 
 | State | Meaning |
 |---|---|
 | `booked` | The ledger has it, under the entry id shown. |
 | `pending` | The ledger has not answered, or refused this plugin. Fix the cause, then run `outbox deliver`. |
-| `refused` | The ledger refused the entry, for example in a locked period. It is not sent again. |
+| `refused` | The ledger refused the entry, for example in a locked period. Once the cause is fixed, run `opening-balances --book` again. |
 | `conflicted` | The ledger already has another entry under the same key, shown by its id. |
 
 `outbox deliver` sends what is pending, oldest first, and stops at the first that
@@ -100,7 +123,7 @@ the ledger for it: see the
 | Scope | Needed by |
 |---|---|
 | `ledger.ledgers` | `setup` |
-| `ledger.accounts`, `ledger.post` | `outbox deliver` |
+| `ledger.accounts`, `ledger.post` | `opening-balances --book`, `outbox deliver` |
 | `ledger.read` | `outbox verify` |
 
 Each call to the ledger is logged on standard error with the command, the tenant,

@@ -13,3 +13,10 @@ export function parseAmount(text: string, currency: string): bigint | undefined 
 }
 
 export type Money = { minor: bigint; currency: string };
+
+export function formatAmount(minor: bigint, currency: string): string {
+  const places = decimals.get(currency)!;
+  const digits = String(minor < 0n ? -minor : minor).padStart(places + 1, '0');
+  const sign = minor < 0n ? '-' : '';
+  return places ? `${sign}${digits.slice(0, -places)}.${digits.slice(-places)}` : `${sign}${digits}`;
+}

@@ -39,6 +39,7 @@ certificates() {
 }
 
 configure() {
+  scopes=${CLIENT_SCOPES:-'"ledger.ledgers", "ledger.accounts"'}
   cat > /core/config.json <<CONFIG
 {
   "issuer": "core.example",
@@ -71,7 +72,7 @@ configure() {
       "name": "accounting-secret",
       "secrets": ["$CLIENT_DIGEST"],
       "grants": [
-        { "target": "ledger", "tenants": ["$TENANT"], "scopes": ["ledger.ledgers", "ledger.accounts"] },
+        { "target": "ledger", "tenants": ["$TENANT"], "scopes": [$scopes] },
         { "target": "accounting", "tenants": ["$TENANT"], "scopes": ["accounting.probe"] }
       ]
     },
