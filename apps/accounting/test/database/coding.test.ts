@@ -198,7 +198,7 @@ test('a report line is kept for an account, and the profit and loss asks the boo
       locked_through: '',
     }),
   } as unknown as Reads;
-  const report = await profitAndLoss(server, booked, mine, { from: '2025-04-01', to: '2025-12-31', compare: true });
+  const report = await profitAndLoss(server, booked, mine, { range: { from: '2025-04-01', to: '2025-12-31' }, compare: true, now: new Date() });
   assert.ok('netProfit' in report);
   assert.equal(report.netProfit.amount.amount, '-700');
   assert.deepEqual(report.sections[1].lines.map(({ key }) => key), ['purchases']);
@@ -218,17 +218,17 @@ test('a report line is kept for an account, and the profit and loss asks the boo
       [mine, posting],
     );
   });
-  const split = await profitAndLoss(server, booked, mine, { from: '2025-10-01', to: '2025-12-31', compare: true });
+  const split = await profitAndLoss(server, booked, mine, { range: { from: '2025-10-01', to: '2025-12-31' }, compare: true, now: new Date() });
   assert.equal('comparedWith' in split && split.comparedWith, null);
-  const within = await profitAndLoss(server, booked, mine, { from: '2025-07-01', to: '2025-12-31', compare: false });
+  const within = await profitAndLoss(server, booked, mine, { range: { from: '2025-07-01', to: '2025-12-31' }, compare: false, now: new Date() });
   assert.equal('refused' in within && within.refused[0].code, 'opening_split');
   await inTenant(`INSERT INTO postings (tenant_id, id, kind, external_id, posting_date, reverses_posting_id)
     SELECT tenant_id, gen_random_uuid(), 'reversal', 'acc:opening/1/reversal', posting_date, id
     FROM postings WHERE tenant_id = '${mine}' AND external_id = 'acc:opening/1'`);
-  const reversing = await profitAndLoss(server, booked, mine, { from: '2025-07-01', to: '2025-12-31', compare: false });
+  const reversing = await profitAndLoss(server, booked, mine, { range: { from: '2025-07-01', to: '2025-12-31' }, compare: false, now: new Date() });
   assert.equal('refused' in reversing && reversing.refused[0].code, 'opening_split');
   await inTenant(`UPDATE postings SET state = 'booked', entry_id = 'entry-r' WHERE external_id = 'acc:opening/1/reversal'`);
-  const reversed = await profitAndLoss(server, booked, mine, { from: '2025-07-01', to: '2025-12-31', compare: false });
+  const reversed = await profitAndLoss(server, booked, mine, { range: { from: '2025-07-01', to: '2025-12-31' }, compare: false, now: new Date() });
   assert.ok('netProfit' in reversed);
 });
 
