@@ -1,0 +1,59 @@
+import { Body, Controller, Get, HttpCode, Inject, Param, Post, Req } from '@nestjs/common';
+import { routes, type CodingPlan, type CodingSaved, type LineCoding } from '../../../../libs/api/src/routes.ts';
+import { partsFrom, type Part } from '../bank/parts.ts';
+import { lineCoding, shownPlan, submitCoding } from '../bank/submit-coding.ts';
+import { Database } from '../database/database.ts';
+import { ApiError, rejected } from './errors.ts';
+import { Needs } from './needs.ts';
+import { planCodings, readCoding, saveCodings } from './permissions.ts';
+import type { SignedInRequest } from './session.controller.ts';
+
+function fields(body: unknown): { parts?: unknown; plan?: unknown } {
+  if (Buffer.isBuffer(body)) throw new ApiError('unsupported_media_type');
+  if (typeof body !== 'object' || body === null) throw new ApiError('bad_request');
+  return body;
+}
+
+function partsOf(given: unknown): Part[] {
+  const parts = partsFrom(given);
+  if ('refused' in parts) throw rejected(parts);
+  return parts;
+}
+
+@Controller()
+export class CodingController {
+  #database: Database;
+
+  constructor(@Inject(Database) database: Database) {
+    this.#database = database;
+  }
+
+  @Post(routes.codingPlan)
+  @HttpCode(200)
+  @Needs(planCodings)
+  async plan(@Req() request: SignedInRequest, @Param('line') line: string, @Body() body: unknown): Promise<CodingPlan> {
+    const planned = await shownPlan(this.#database, request.session!.tenant, line, partsOf(fields(body).parts));
+    if ('refused' in planned) throw rejected(planned);
+    return planned;
+  }
+
+  @Post(routes.coding)
+  @HttpCode(200)
+  @Needs(saveCodings)
+  async save(@Req() request: SignedInRequest, @Param('line') line: string, @Body() body: unknown): Promise<CodingSaved> {
+    const { tenant, user } = request.session!;
+    const { parts, plan } = fields(body);
+    if (typeof plan !== 'string') throw new ApiError('bad_request');
+    const saved = await submitCoding(this.#database, { tenant, user, line, parts: partsOf(parts), seen: plan });
+    if ('refused' in saved) throw rejected(saved);
+    return saved;
+  }
+
+  @Get(routes.coding)
+  @Needs(readCoding)
+  async coding(@Req() request: SignedInRequest, @Param('line') line: string): Promise<LineCoding> {
+    const found = await lineCoding(this.#database, request.session!.tenant, line);
+    if (!found) throw new ApiError('not_found');
+    return found;
+  }
+}

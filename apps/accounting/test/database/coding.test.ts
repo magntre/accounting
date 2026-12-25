@@ -4,7 +4,9 @@ import { after, before, test } from 'node:test';
 import { status as grpc } from '@grpc/grpc-js';
 import pg from 'pg';
 import { saveCoding } from '../../src/bank/coding.ts';
+import { lineCoding, shownPlan, submitCoding } from '../../src/bank/submit-coding.ts';
 import { markLine, removeUpload } from '../../src/bank/lines.ts';
+import { linePage } from '../../src/bank/views.ts';
 import { planReversal, saveReversal } from '../../src/books/reversal.ts';
 import { listItems, removeItem } from '../../src/documents/open-items.ts';
 import { exit, run, type Host } from '../../src/commands.ts';
@@ -12,6 +14,7 @@ import { Database } from '../../src/database/database.ts';
 import { loadMigrations, migrate } from '../../src/database/migrations.ts';
 import type { Ledger } from '../../src/ledger.ts';
 import { postingStore } from '../../src/outbox/store.ts';
+import { rejected } from '../../src/web/errors.ts';
 import { reportLineAccounts, setReportLine } from '../../src/reports/lines.ts';
 import { profitAndLoss } from '../../src/reports/profit-and-loss.ts';
 import { accountLines, trialBalance } from '../../src/reports/reports.ts';
@@ -22,7 +25,7 @@ import { setTax } from '../../src/tax/settings.ts';
 const name = `test_${randomUUID().replaceAll('-', '')}`;
 const at = (user: string, database = name) => ({ connectionString: `postgres://${user}@postgres:5432/${database}` });
 const [mine, theirs, line, upload] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
-const who = { by: 'tester', now: new Date() };
+const who = { by: { operator: 'tester' }, now: new Date() };
 const parts = [{ account: '400', amount: '-115.00', tax: 'standard_purchase', supplyInfo: 'held' }];
 const given = { from: '2024-04-01', basis: 'payments', filingMonths: '6', cycleEndMonth: '3' };
 
@@ -83,7 +86,7 @@ before(async () => {
     VALUES ('${mine}', '${line}', '${bankAccount}', '${upload}')`);
   await inTenant(`INSERT INTO bank_line_versions (tenant_id, line_id, bank_account_id, number, line_date, amount, currency,
       description) VALUES ('${mine}', '${line}', '${bankAccount}', 1, '2025-05-01', -11500, 'NZD', 'x')`);
-  assert.equal(await setTax(server, mine, given, who), true);
+  assert.equal(await setTax(server, mine, given, { by: 'tester', now: new Date() }), true);
 });
 
 after(async () => {
@@ -110,9 +113,9 @@ test('a line has one live match, ended only by a refused posting or a booked rev
   assert.deepEqual(first.map((result) => ('id' in result ? 'saved' : result.refused[0].code)).sort(), ['coded', 'saved']);
   const refusedOne = first.find((result) => 'id' in result) as { id: string; key: string };
 
-  const early = await setTax(server, mine, { ...given, from: '2025-04-01', filingMonths: '1' }, who);
+  const early = await setTax(server, mine, { ...given, from: '2025-04-01', filingMonths: '1' }, { by: 'tester', now: new Date() });
   assert.equal(typeof early !== 'boolean' && early.refused[0].code, 'tax_booked');
-  const moved = await setBalanceDate(server, mine, { from: '2024-04-01', month: '4' }, who);
+  const moved = await setBalanceDate(server, mine, { from: '2024-04-01', month: '4' }, { by: 'tester', now: new Date() });
   assert.equal('refused' in moved && moved.refused[0].code, 'tax_booked');
   const kept = await removeUpload(server, mine, upload);
   assert.equal(typeof kept !== 'number' && kept.refused[0].code, 'coded');
@@ -246,8 +249,11 @@ test('bank code and bank undo show first, book with --book and record who did it
   assert.equal((await command(`${code} --book --by someone`, given))[0], exit.done);
   assert.match((await command(code, given))[1], /\(booked\): undo it first/);
   assert.match((await command('bank lines --account 100'))[1], new RegExp(`${other} .*\\[coded: acc:bank/${other}/1 booked]`));
+  const state = async () => (await lineCoding(server, mine, other))?.coding?.state;
+  assert.equal(await state(), 'booked');
   assert.match((await command(undo))[1], /undo of acc:bank.*nothing is written/s);
   assert.equal((await command(`${undo} --book --by someone`))[0], exit.done);
+  assert.equal(await state(), undefined);
   assert.match((await command(undo))[1], /there is no coded line/);
 
   assert.ok('id' in (await saveCoding(server, mine, other, parts, who)));
@@ -259,6 +265,10 @@ test('bank code and bank undo show first, book with --book and record who did it
   assert.equal(freed, exit.failed);
   assert.match(why, /refused FAILED_PRECONDITION/);
   assert.match(why, /the ledger refused the posting/);
+  assert.equal(await state(), 'refused');
+  const [{ account }] = await inTenant(`SELECT bank_account_id AS account FROM bank_lines WHERE id = '${other}'`);
+  const listed = (await linePage(server, mine, account, undefined, true))!.lines.find(({ id }) => id === other);
+  assert.equal(listed?.coding, null);
 
   const events = await inTenant(`SELECT action, operator FROM events WHERE subject = '${other}' ORDER BY action, operator`);
   const actions = events.map(({ action, operator }) => `${action} ${operator}`);
@@ -299,7 +309,7 @@ test('a line that pays a bill stores what it paid and what fell due, until it is
   const first = await pay();
   assert.ok('id' in first, JSON.stringify(first));
   assert.equal(await paid(), '4600');
-  const removal = await removeItem(server, mine, document, who);
+  const removal = await removeItem(server, mine, document, { by: 'tester', now: new Date() });
   assert.equal(removal?.refused[0].code, 'item_paid');
   await assert.rejects(inTenant(`UPDATE documents SET removed_at = now() WHERE id = '${document}'`), /paid document/);
   assert.deepEqual(await fallen(), [{ tax: 600, count: 1 }]);
@@ -353,7 +363,57 @@ test('a line that pays a bill stores what it paid and what fell due, until it is
   );
   assert.equal(await paid(), '0');
   assert.deepEqual(await fallen(), [{ tax: 1800, count: 4 }]);
-  assert.equal(await removeItem(server, mine, document, who), undefined);
+  assert.equal(await removeItem(server, mine, document, { by: 'tester', now: new Date() }), undefined);
   const gone = await saveCoding(server, mine, paying, [{ document, amount: '-46.00' }], who);
   assert.equal('refused' in gone && gone.refused[0].code, 'unknown_document');
+});
+
+test('a coding is saved only as the person was shown it, once, and in their name', async () => {
+  const [shown, user] = [randomUUID(), randomUUID()];
+  await inTenant(`INSERT INTO bank_lines (tenant_id, id, bank_account_id, upload_id)
+    SELECT tenant_id, '${shown}', bank_account_id, upload_id FROM bank_lines WHERE id = '${line}'`);
+  await inTenant(`INSERT INTO bank_line_versions (tenant_id, line_id, bank_account_id, number, line_date, amount, currency,
+      description) SELECT tenant_id, '${shown}', bank_account_id, 1, line_date, amount, currency, description
+      FROM bank_line_versions WHERE line_id = '${line}'`);
+  await inTenant(`INSERT INTO users (tenant_id, id, name) VALUES ('${mine}', '${user}', 'Sam')`);
+  const plan = await shownPlan(server, mine, shown, parts);
+  assert.ok('plan' in plan, JSON.stringify(plan));
+  assert.deepEqual(plan.entry.map(({ code, side, amount }) => `${code} ${side} ${amount.amount}`), [
+    '100 credit 11500',
+    '400 debit 10000',
+    '820 debit 1500',
+  ]);
+  assert.deepEqual(await lineCoding(server, mine, shown), { coding: null });
+  const [{ account }] = await inTenant(`SELECT bank_account_id AS account FROM bank_lines WHERE id = '${shown}'`);
+  const listed = async (openOnly: boolean) => {
+    const page = (await linePage(server, mine, account, undefined, openOnly))!;
+    return { found: page.lines.find(({ id }) => id === shown)?.coding, open: page.open };
+  };
+  const before = await listed(true);
+  assert.equal(before.found, null);
+  assert.equal(await lineCoding(server, theirs, shown), undefined);
+  const foreign = await submitCoding(server, { tenant: theirs, user, line: shown, parts, seen: plan.plan });
+  assert.equal('refused' in foreign && foreign.refused[0].code, 'no_line');
+  const submit = (seen: string, given = parts) =>
+    submitCoding(server, { tenant: mine, user, line: shown, parts: given, seen });
+  const refusal = async (result: ReturnType<typeof submit>) => {
+    const done = await result;
+    assert.ok('refused' in done);
+    assert.equal(rejected(done).code, 'conflict');
+    return done.refused[0].code;
+  };
+  assert.equal(await refusal(submit(plan.plan, [{ ...parts[0], supplyInfo: 'not_held' }])), 'plan_changed');
+  assert.deepEqual(await submit(plan.plan), { coding: { key: `acc:bank/${shown}/1`, state: 'pending' } });
+  assert.equal(await refusal(submit(plan.plan)), 'coded');
+  const events = await inTenant(`SELECT user_id FROM events WHERE action = 'coded' AND subject = '${shown}'`);
+  assert.deepEqual(events, [{ user_id: user }]);
+  assert.deepEqual(await listed(false), { found: 'pending', open: null });
+  assert.deepEqual(await listed(true), { found: undefined, open: before.open! - 1 });
+  const read = await lineCoding(server, mine, shown);
+  assert.deepEqual([read?.coding?.state, read?.coding?.entry], ['pending', plan.entry]);
+  const [{ id }] = await inTenant(`SELECT id FROM postings WHERE external_id = 'acc:bank/${shown}/1'`);
+  await settle(id, 'refused');
+  const refused = await lineCoding(server, mine, shown);
+  assert.deepEqual([refused?.coding?.state, refused?.coding?.refusal], ['refused', 'PERIOD_LOCKED']);
+  assert.deepEqual(await listed(true), before);
 });

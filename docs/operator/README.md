@@ -17,6 +17,7 @@ argument.
 | `setup --tenant T --country NZ --currency NZD --time-zone Pacific/Auckland` | Creates the tenant's ledger and books, with the account `OPENING` for opening balances. |
 | `accounts import --tenant T` | Reads a chart of accounts from standard input. |
 | `opening-balances --tenant T --date D` | Reads opening balances from standard input, and with `--book` sends them to the ledger. |
+| `books ledger-check --tenant T` | Reads the books' trial balance from the ledger, to show that these settings can. Changes nothing. |
 | `reverse --tenant T --posting KEY` | Shows what would undo a booked posting, and with `--book` sends it to the ledger. |
 | `bank add --tenant T --account CODE --label L` | Makes an account of the chart a bank account, with its file mapping read from standard input. |
 | `bank mapping --tenant T --account CODE` | Replaces that mapping. |
@@ -117,21 +118,30 @@ again for 30. A sign-in that fails ends on `/signin?error=` with `signin_failed`
 account that is already linked, which also gets `link_refused`: sign in without a
 code, or sign in with another account.
 
-## Accounts and opening balances in the browser interface
+## Accounts, opening balances and bank lines in the browser interface
 
 The interface reads the chart of accounts and the opening entry, imports a
 [chart](#chart-of-accounts) and books [opening balances](#opening-balances) from
-the same files as the commands, each also as a dry run that writes nothing. To
-book, `serve` needs the [ledger settings](#settings) the commands use and the
+the same files as the commands, each also as a dry run that writes nothing. It
+also codes a bank line by the rules of `bank code`; that posting stays `pending`
+until `outbox run` or `outbox deliver` sends it. To
+book opening balances, `serve` needs the [ledger settings](#settings) the commands use and the
 scopes `ledger.accounts` and `ledger.post`, and sends what is pending for the
 tenant when an opening entry is booked. With neither `ACCOUNTING_CORE_ADDRESS`
 nor `ACCOUNTING_LEDGER_ADDRESS` set it warns at start, and bookings stay pending
 until `outbox run` or `outbox deliver`. With either set, it starts only with every ledger setting.
+With `ACCOUNTING_LEDGER_ACCESS=read` it reads the ledger for the reports and sends
+nothing, so `ledger.read` is enough and bookings stay pending until `outbox run`
+or `outbox deliver`. Unset or `post`, it sends as above; any other value is
+refused at start.
 
 | Route | Takes |
 |---|---|
 | `GET /api/accounts`, `GET /api/opening`, `GET /api/bank/accounts`, `GET /api/postings/waiting` | Nothing. |
-| `GET /api/bank/accounts/{id}/lines` | `before`: the `next` of the page before, to read older lines. |
+| `GET /api/bank/accounts/{id}/lines` | `before`: the `next` of the page before, to read older lines; `open=true` for only the lines still to code, on each page. With `open=true` and no `before`, also answers `open`, how many there are. |
+| `POST /api/bank/lines/{line}/coding/plan` | JSON `parts`, as [`bank code`](#coding-a-bank-line) takes them. Writes nothing and answers `plan`, what saving would book. An `amount` in `parts` is a decimal string such as `"-10.00"`; the answered amounts are in minor units. |
+| `POST /api/bank/lines/{line}/coding` | JSON `parts` and the `plan` of the dry run. Books only that: 409 with the detail `plan_changed` if it has changed (plan again), or `coded` if the line is coded, also by this same request sent before: `GET` shows that coding. |
+| `GET /api/bank/lines/{line}/coding` | Nothing: the coding of the line, with its state and the ledger's refusal. |
 | `POST /api/accounts/import` | The chart as `text/csv`; `dryRun=true` to write nothing. |
 | `POST /api/opening` | The balances as `text/csv`; `date`; `dryRun=true`, or else `difference`: the `difference.amount` the dry run returned, signed and in minor units, which may be left out when it is `0`. |
 
@@ -152,6 +162,18 @@ duplicate and does not count. `next` is `null` on the last page, and belongs to
 the account it was answered for. A `before` that is no such value answers 400;
 an account the tenant does not have answers 404.
 
+`coding` is `null` for a line with no coding that counts, and otherwise holds the
+`state` of its posting: `pending`, `booked` or `conflicted`. A coding the ledger
+refused no longer counts: `GET /api/bank/lines/{line}/coding` still shows it.
+The plan and the save answer a refusal with the reasons `bank code` gives as
+`error.details`, with status 409 for `coded` and `plan_changed` and 400 for the
+rest. For the whole line: `bad_parts`, `no_line` for a line that is
+not there, `excluded`, `held`, `gone`, `before_start`, `no_amount` and `sum`. For
+one part, with its `row` and `column`: `bad_amount`, `unknown_account`,
+`account`, `unknown_document`, `twice`, `paid_already`, `outstanding`,
+`tax_code`, `unknown-tax-code`, `tax-reason`, `supply_info`, `not-registered`,
+`no_tax_account`, `no_role`, `paid` and `not-built`.
+
 A refused file answers 400, 409 or 413 with `error.details`, each a `code` with
 its `row` and `column` where it has them, the first 20 only. Rows and columns are those of the file.
 The codes are `no_books`, `too_large`, `not_utf8`, `bad_quotes`, `bad_header`,
@@ -167,8 +189,9 @@ again if it is still pending, so a request with no answer can be repeated.
 
 ## Reports in the browser interface
 
-`serve` needs the ledger settings and `ledger.read` for them, and answers 503
-without a ledger or when the ledger takes too long.
+`serve` needs the ledger settings and `ledger.read` for them. Without them it
+answers 503 `reports_not_set_up`, and 503 `unavailable` when the ledger takes too
+long.
 
 | Route | Takes |
 |---|---|

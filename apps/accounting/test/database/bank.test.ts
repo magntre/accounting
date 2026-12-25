@@ -246,5 +246,22 @@ test('lines are paged newest first, without removed uploads, for their own tenan
   assert.equal((await linePage(server, theirs, id, undefined))!.lines[1].description, 'Later upload');
   assert.equal(await linePage(server, mine, id, undefined), undefined);
   const elsewhere = { date: '2026-04-03', id: randomUUID() };
-  assert.deepEqual(await linePage(server, theirs, id, elsewhere), { lines: [], next: null });
+  assert.deepEqual(await linePage(server, theirs, id, elsewhere), { lines: [], next: null, open: null });
+  const toCode = (await linePage(server, theirs, id, undefined, true))!;
+  assert.deepEqual([first.open, second.open, toCode.open], [null, null, 101]);
+
+  const [excluded, held, gone, early] = second.lines.concat(first.lines.slice(-3)).map((line) => line.id);
+  assert.equal((await command(`bank exclude --line ${excluded} --reason private`, '', theirs))[0], exit.done);
+  await connected('postgres', async (client) => {
+    await client.query('SET session_replication_role = replica');
+    await client.query('UPDATE bank_lines SET held = true WHERE id = $1', [held]);
+    await client.query('UPDATE bank_lines SET gone_at = now() WHERE id = $1', [gone]);
+    await client.query(
+      `INSERT INTO bank_line_versions (tenant_id, line_id, bank_account_id, number, line_date, amount, currency, description)
+       SELECT tenant_id, line_id, bank_account_id, 2, '2000-01-01', amount, currency, description
+       FROM bank_line_versions WHERE line_id = $1`,
+      [early],
+    );
+  });
+  assert.equal((await linePage(server, theirs, id, undefined, true))!.open, 97);
 });
