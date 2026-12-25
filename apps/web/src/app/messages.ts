@@ -1,0 +1,13 @@
+const signIn: Readonly<Record<string, string>> = {
+  link_code_invalid: 'That one-time code did not work. Ask for a new code.',
+  not_linked: 'This account has not been added. If it is your first time, enter your one-time code.',
+  user_disabled: 'Your access has been turned off. Ask whoever runs this app.',
+  signin_failed: 'That sign-in did not work. Start again.',
+  provider_unavailable: 'The sign-in provider is not answering. Try again in a minute.',
+  too_many_requests: 'Too many tries. Wait a minute.',
+  unreachable: 'The app is not answering. Check your connection and try again.',
+};
+
+export function signInProblem(code: string): string {
+  return (Object.hasOwn(signIn, code) && signIn[code]) || 'Something went wrong on our side. Try again.';
+}

@@ -1,0 +1,80 @@
+export interface Provider {
+  readonly name: string;
+  readonly label: string;
+}
+
+export interface Session {
+  readonly user: { readonly name: string };
+}
+
+export class ApiError extends Error {
+  readonly status: number;
+  readonly code: string;
+  readonly requestId: string;
+
+  constructor(status: number, code: string, requestId: string) {
+    super(code);
+    this.status = status;
+    this.code = code;
+    this.requestId = requestId;
+  }
+
+  get retryable(): boolean {
+    return this.status === 0 || this.status === 429 || this.status >= 500;
+  }
+}
+
+export type Send = (path: string, init: RequestInit) => Promise<Response>;
+
+const patience = 15_000;
+
+const badAnswer = () => new ApiError(502, 'bad_answer', '');
+
+export class Api {
+  readonly #send: Send;
+  onUnauthorized: () => void = () => undefined;
+
+  constructor(send: Send) {
+    this.#send = send;
+  }
+
+  async session(): Promise<Session> {
+    const body = (await this.#call('GET', '/api/session')) as Partial<Session> | undefined;
+    if (typeof body?.user?.name !== 'string') throw badAnswer();
+    return body as Session;
+  }
+
+  async providers(): Promise<readonly Provider[]> {
+    const body = (await this.#call('GET', '/api/signin/providers')) as { providers?: Provider[] } | undefined;
+    if (!Array.isArray(body?.providers)) throw badAnswer();
+    return body.providers;
+  }
+
+  async startSignIn(provider: string, code: string): Promise<string> {
+    const body = (await this.#call('POST', '/api/signin', code === '' ? { provider } : { provider, code })) as { redirect?: unknown } | undefined;
+    if (typeof body?.redirect !== 'string') throw badAnswer();
+    if (!body.redirect.startsWith('https://')) throw new ApiError(0, 'bad_redirect', '');
+    return body.redirect;
+  }
+
+  async signOut(): Promise<void> {
+    await this.#call('DELETE', '/api/session');
+  }
+
+  async #call(method: string, path: string, body?: object): Promise<unknown> {
+    const headers: Record<string, string> = method === 'GET' ? {} : { 'Content-Type': 'application/json' };
+    let response: Response;
+    try {
+      response = await this.#send(path, { method, headers, body: body && JSON.stringify(body), credentials: 'same-origin', signal: AbortSignal.timeout(patience) });
+    } catch {
+      throw new ApiError(0, 'unreachable', '');
+    }
+    const value: unknown = response.status === 204 ? undefined : await response.json().catch(() => undefined);
+    if (response.ok && response.status === 204) return undefined;
+    if (response.ok && typeof value === 'object' && value !== null) return value;
+    if (response.ok) throw badAnswer();
+    if (response.status === 401) this.onUnauthorized();
+    const error = (value as { error?: { code?: string; requestId?: string } } | undefined)?.error;
+    throw new ApiError(response.status, error?.code ?? 'unknown', error?.requestId ?? '');
+  }
+}
