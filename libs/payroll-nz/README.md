@@ -160,6 +160,30 @@ journal lines.
   contributions less ESCT), `esct-payable`, `other-deductions-payable` and
   `net-pay-payable`. A role with nothing in it is left out.
 
+## Employment information file
+
+`file/employment-information.ts` writes the `HEI2` file that is uploaded to myIR
+for each pay day, or a nil return. The layout is section 3.4.2 of Inland
+Revenue's [payday filing file upload specification](https://www.ird.govt.nz/digital-service-providers/services-catalogue/returns-and-information/payday-filing/payday-filing-through-file-upload-services)
+dated 9 December 2026. A pay date outside 1 April 2027 to 31 March 2028 is
+refused.
+
+- Amounts are whole cents. The KiwiSaver employer contribution is filed after
+  ESCT.
+- Text the file cannot hold is refused, so the caller writes a name that has a
+  macron without it.
+- Each employee's pay is what `calculatePay` returned. An employee paid on two
+  tax codes has two lines. One with no IRD number is filed as 000000000, and
+  only on tax code ND.
+- The caller gives the minutes paid, and hours are filed to two decimal places.
+  None is filed as 0, for an employee whose hours are not held.
+- A start or finish date is filed only when it falls in the pay period, so the
+  caller can always give both. The exception is a start date already filed with
+  the employee's details, for which it passes null.
+- Child support, extra student loan deductions, payroll giving, schedular
+  payments, prior period adjustments and employee share schemes are filed as
+  nil, as none of them is worked out.
+
 ## Refusals
 
 A case that is not built, or a date no table covers, is refused with a message

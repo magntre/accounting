@@ -61,7 +61,10 @@ export type CalculatedPay = {
   readonly period: PayRun['period'];
   readonly lines: readonly PaidLine[];
   readonly gross: Money;
+  readonly frequency: PayFrequency;
+  readonly taxCode: TaxCode;
   readonly paye: Money;
+  readonly extraPayRateBasisPoints: bigint | null;
   readonly studentLoan: Money;
   readonly kiwisaverEmployee: Money;
   readonly deductions: readonly { readonly name: string; readonly amount: Money }[];
@@ -124,7 +127,10 @@ export function calculatePay(run: PayRun): CalculatedPay {
     period: run.period,
     lines,
     gross: nzd(gross),
+    frequency: run.frequency,
+    taxCode: run.taxCode,
     paye: nzd(paye),
+    extraPayRateBasisPoints: onExtra?.rateBasisPoints ?? null,
     studentLoan: nzd(studentLoan),
     kiwisaverEmployee: kiwisaver.employee,
     deductions,
