@@ -4,10 +4,11 @@ import type { CsvRow } from '../csv.ts';
 import { isDate } from '../dates.ts';
 import { atMost, formatAmount } from '../money.ts';
 import { signedAmount } from '../bank/statement.ts';
+import { asksSupplyInfo, type SupplyInfo } from '../bank/parts.ts';
 import { refused, type Refusal, type Refused } from '../refusal.ts';
 
 export const openItemsFile = {
-  header: ['kind', 'number', 'party', 'date', 'account', 'code', 'gross', 'tax'],
+  header: ['kind', 'number', 'party', 'date', 'account', 'code', 'gross', 'tax', 'supply_info'],
   maxBytes: 256 * 1024,
   maxRows: 1000,
 };
@@ -26,6 +27,7 @@ export type ItemLine = {
   net: bigint;
   tax: bigint;
   gross: bigint;
+  supplyInfo: SupplyInfo | null;
 };
 export type Item = { row: number; kind: Kind; number: string; party: string; date: Day; lines: ItemLine[] };
 export type Account = { id: string; code: string; role: string | null; bank: boolean };
@@ -60,7 +62,18 @@ function readRow({ row, fields }: CsvRow, { currency, openingDate }: Context, ba
   return { row, kind, number, party, date, fields, gross };
 }
 
-function judgeTax(read: Read, documentGross: bigint, context: Context, bad: Report): Omit<ItemLine, 'account'> | undefined {
+function judgeSupplyInfo({ kind, fields }: Read, tax: bigint, bad: Report): SupplyInfo | null | undefined {
+  const given = fields.supply_info;
+  if (!asksSupplyInfo(sides[kind], tax !== 0n)) {
+    return given ? void bad('supply_info', 'supply_info', 'only a bill line with tax says held or not_held') : null;
+  }
+  if (given === 'held' || given === 'not_held') return given;
+  return void bad('supply_info', 'supply_info', 'a bill line with tax says held or not_held: is its tax invoice held?');
+}
+
+type Amounts = Omit<ItemLine, 'account' | 'supplyInfo'>;
+
+function judgeTax(read: Read, documentGross: bigint, context: Context, bad: Report): Amounts | undefined {
   const { fields, gross, date, kind } = read;
   const { currency, country } = context;
   const tax = fields.tax.trim() ? signedAmount(fields.tax, currency) : 0n;
@@ -110,10 +123,11 @@ export function judgeItems(rows: CsvRow[], context: Context): Item[] | Refused {
       bad('account', 'account', 'the account is a known code, not of a bank account and without a role');
     }
     const amounts = judgeTax(read, totals.get(keyOf(read))!, context, bad);
+    const supplyInfo = amounts && judgeSupplyInfo(read, amounts.tax, bad);
     const item = items.get(keyOf(read)) ?? { row, kind, number, party, date, lines: [] };
     items.set(keyOf(read), item);
     if (item.date !== date) bad('date', 'two_dates', `the rows of one ${kind} have one date`);
-    if (account && amounts) item.lines.push({ account: account.id, ...amounts });
+    if (account && amounts && supplyInfo !== undefined) item.lines.push({ account: account.id, ...amounts, supplyInfo });
   }
   for (const [key, total] of totals) {
     if (total <= 0n) report(items.get(key)!.row)('gross', 'total', 'a document totals more than zero');
