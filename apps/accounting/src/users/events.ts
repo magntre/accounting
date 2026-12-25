@@ -16,7 +16,8 @@ export type Action =
   | 'tax_set'
   | 'role_set'
   | 'feed_bound'
-  | 'feed_unbound';
+  | 'feed_unbound'
+  | 'coded';
 
 export type Event = { tenant: string; at: Date; by: Actor; action: Action; subject?: string; reason?: string };
 

@@ -7,7 +7,7 @@ import { lockPostings } from './opening-balances.ts';
 export type Original = {
   id: string;
   key: string;
-  kind: 'opening' | 'reversal';
+  kind: 'opening' | 'reversal' | 'bank';
   date: string;
   state: State;
   lines: number;
@@ -64,6 +64,14 @@ export async function saveReversal(database: Database, tenant: string, original:
       `INSERT INTO posting_lines (tenant_id, posting_id, position, account_id, side, amount, currency)
        SELECT tenant_id, $2, position, account_id, CASE side WHEN 'debit' THEN 'credit' ELSE 'debit' END, amount, currency
        FROM posting_lines WHERE tenant_id = $1 AND posting_id = $3`,
+      [tenant, id, original.id],
+    );
+    await client.query(
+      `INSERT INTO tax_dues (tenant_id, id, tax_row_id, posting_id, due_date, kind, net, tax, gross, home_net, home_tax,
+         home_gross)
+       SELECT tenant_id, gen_random_uuid(), tax_row_id, $2, due_date, kind, -net, -tax, -gross, -home_net, -home_tax,
+         -home_gross
+       FROM tax_dues WHERE tenant_id = $1 AND posting_id = $3`,
       [tenant, id, original.id],
     );
     return id;
