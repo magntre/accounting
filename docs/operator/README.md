@@ -489,6 +489,10 @@ The order of a document's lines does not count. `open-items list` prints the ID 
 `remove` takes first on each line. A removal is not undone: importing the file again
 stores a new document.
 
+A payment whose posting the ledger refused or found in conflict does not count as
+paid; one still waiting for the ledger does. `open-items list` says after such a document how much is not booked, and
+`outbox list` shows why.
+
 ## Coding a bank line
 
 ```sh
@@ -729,6 +733,13 @@ settings, give accounts the roles `receivable`, `sales` (an income account),
 released here, and sending it again unchanged leaves it held. A missing role
 fails the call, and the sender tries again. The postings wait for `outbox run`
 or `outbox deliver`; one that the ledger refuses cannot yet be sent again.
+
+With opening balances booked, an invoice billed on or before the opening date is
+not booked again. One paid in full by that date is only kept. One open then must be
+among the [open items](#open-invoices-and-bills) under the same number and currency,
+with an open amount that
+is its total less what was paid by that date, and with no bank line paying it: its
+later payments are booked against that entry. Otherwise it is held.
 
 A payment a billing system reports will go to a clearing account, never
 straight to a bank account: the bank line that pays it out is coded to the same

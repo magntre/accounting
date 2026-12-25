@@ -26,6 +26,9 @@ and their payments. The contract is `magntre.invoices.v1`, whose page is
   debits the gateway's account, credits `receivable`, and moves its share of the
   tax to `tax`.
 - An invoice number, and a payment id for its gateway, is taken once.
+- An invoice open at the opening date takes over the one open item that has its
+  number, currency and open amount and that no bank line pays: the item gets the
+  sender's id, its only change.
 - A sent invoice changes only through its sender. It is not paid from a bank
   line, removed as an open item or reversed by hand, and a delivery that changes
   what was booked is held for a person, as the contract says.
