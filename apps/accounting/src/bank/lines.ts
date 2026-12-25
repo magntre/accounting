@@ -9,13 +9,13 @@ import type { Line } from './statement.ts';
 export type Sorted = Line & { verdict: Verdict; chosen: boolean };
 export type Imported = { lines: Sorted[]; upload?: string };
 export type Upload = { file: Uint8Array; lines: Line[]; add: number[]; save: boolean };
-export type StoredLine = { id: string; upload: string; date: string; amount: bigint; description: string; excluded: string | null };
+export type StoredLine = { id: string; upload: string; date: string; amount: bigint; description: string; excluded: string | null; held: boolean };
 
 const current = `bank_lines l
   JOIN LATERAL (SELECT * FROM bank_line_versions v WHERE v.tenant_id = l.tenant_id AND v.line_id = l.id
     ORDER BY v.number DESC LIMIT 1) v ON true`;
 
-async function lockBankAccount(client: PoolClient, tenant: string, id: string): Promise<void> {
+export async function lockBankAccount(client: PoolClient, tenant: string, id: string): Promise<void> {
   await client.query('SELECT FROM bank_accounts WHERE tenant_id = $1 AND id = $2 FOR UPDATE', [tenant, id]);
 }
 
@@ -94,7 +94,7 @@ export async function storedLines(database: Database, tenant: string, account: s
   return database.withTenant(tenant, async (client) => {
     const { rows } = await client.query<Omit<StoredLine, 'amount'> & { amount: string }>(
       `SELECT l.id, l.upload_id AS upload, v.line_date::text AS date, v.amount::text AS amount, v.description,
-         l.excluded_reason AS excluded
+         l.excluded_reason AS excluded, l.held
        FROM ${current} WHERE l.tenant_id = $1 AND l.bank_account_id = $2 AND l.removed_at IS NULL
        ORDER BY v.line_date, l.created_at, l.file_row, l.id`,
       [tenant, account],
@@ -104,11 +104,11 @@ export async function storedLines(database: Database, tenant: string, account: s
 }
 
 export async function removeUpload(database: Database, tenant: string, upload: string): Promise<number | Refused> {
-  const unknown = refused({ code: 'no_upload', message: 'there is no such upload, or it is removed already' });
+  const unknown = refused({ code: 'no_upload', message: 'there is no such upload of a file, or it is removed already' });
   if (!isUuid(upload)) return unknown;
   return database.withTenant(tenant, async (client) => {
     const found = await client.query<{ account: string }>(
-      'SELECT bank_account_id AS account FROM bank_uploads WHERE tenant_id = $1 AND id = $2',
+      "SELECT bank_account_id AS account FROM bank_uploads WHERE tenant_id = $1 AND id = $2 AND source = 'file'",
       [tenant, upload],
     );
     if (!found.rows.length) return unknown;

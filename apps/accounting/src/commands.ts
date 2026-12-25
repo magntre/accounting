@@ -66,6 +66,7 @@ const usage = `usage: accounting migrate | check | serve
        accounting reverse --tenant T --posting KEY [--book] [--by NAME]
        accounting bank add --tenant T --account CODE --label L [--first-date D] [--kind call|term] [--by NAME] < mapping.json
        accounting bank mapping --tenant T --account CODE [--by NAME] < mapping.json
+       accounting bank feed --tenant T --account CODE --sub S | --unbind [--by NAME]
        accounting bank list --tenant T
        accounting bank import --tenant T --account CODE [--save] [--add ROWS] [--by NAME] < statement.csv
        accounting bank lines --tenant T --account CODE

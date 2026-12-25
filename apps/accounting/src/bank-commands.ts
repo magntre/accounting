@@ -1,4 +1,5 @@
 import { addBankAccount, bankAccounts, changeMapping, type BankAccount } from './bank/accounts.ts';
+import { bindFeed } from './bank/feed-import.ts';
 import { importStatement, markLine, removeUpload, storedLines, type Sorted } from './bank/lines.ts';
 import { judgeMapping, mappingBytes } from './bank/mapping.ts';
 import { readStatement, type Statement } from './bank/statement.ts';
@@ -60,6 +61,24 @@ const list: Command = {
   },
 };
 
+const feed: Command = {
+  required: ['tenant', 'account'],
+  optional: ['sub'],
+  flags: ['unbind'],
+  writes: true,
+  act: async ({ database }, { tenant, account, sub, unbind, by }, output) => {
+    if ((sub === undefined) === (unbind === undefined) || (sub !== undefined && !/^[\x21-\x7e]{1,128}$/.test(sub))) {
+      return refuse(refused({ code: 'bad_feed', message: 'give --sub with the name of the feed at the core, or --unbind' }), output);
+    }
+    const found = await named(database, tenant!, account!);
+    if ('refused' in found) return refuse(found, output);
+    const problem = await bindFeed(database, tenant!, found.id, sub ?? null, by ?? 'operator');
+    if (problem) return refuse(problem, output);
+    output.say(sub === undefined ? 'no feed is bound to the bank account' : `the feed is bound to bank account ${found.id}`);
+    return exit.done;
+  },
+};
+
 const shown = { new: 'new', known: 'known', possible: 'possible duplicate', stored: 'stored from this file' };
 
 function show({ zero, early }: Statement, lines: Sorted[], currency: string, output: Output) {
@@ -107,8 +126,8 @@ const lines: Command = {
     const found = await named(database, tenant!, account!);
     if ('refused' in found) return refuse(found, output);
     const stored = await storedLines(database, tenant!, found.id);
-    for (const { id, upload, date, amount, description, excluded } of stored) {
-      const mark = excluded === null ? '' : ` [excluded: ${excluded}]`;
+    for (const { id, upload, date, amount, description, excluded, held } of stored) {
+      const mark = (held ? ' [held]' : '') + (excluded === null ? '' : ` [excluded: ${excluded}]`);
       output.say(`${id} upload ${upload}: ${date} ${formatAmount(amount, found.currency)} ${description}${mark}`);
     }
     if (!stored.length) output.say('there are no lines');
@@ -143,6 +162,7 @@ function mark(required: string[], done: string): Command {
 export const bankCommands: Record<string, Command> = {
   'bank add': add,
   'bank mapping': mapping,
+  'bank feed': feed,
   'bank list': list,
   'bank import': importFile,
   'bank lines': lines,

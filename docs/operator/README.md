@@ -21,9 +21,10 @@ argument.
 | `bank add --tenant T --account CODE --label L` | Makes an account of the chart a bank account, with its file mapping read from standard input. |
 | `bank mapping --tenant T --account CODE` | Replaces that mapping. |
 | `bank list --tenant T` | Lists the bank accounts. |
+| `bank feed --tenant T --account CODE --sub S` | Binds a bank feed to the account; `--unbind` instead of `--sub` removes it. |
 | `bank import --tenant T --account CODE` | Reads a bank's CSV file from standard input and shows its lines; with `--save` stores the new ones. |
 | `bank lines --tenant T --account CODE` | Lists the stored lines. |
-| `bank remove-upload --tenant T --upload ID` | Marks the lines one `--save` stored as removed. |
+| `bank remove-upload --tenant T --upload ID` | Marks the lines one `--save` of a file stored as removed. |
 | `bank exclude --tenant T --line ID --reason R` | Marks a line as not counting; `bank include` undoes it. |
 | `outbox list --tenant T` | Lists what was saved for the ledger, with its state. |
 | `outbox deliver --tenant T` | Sends what is still pending. |
@@ -254,6 +255,20 @@ chart keeps its own accounts and their opening balances. `tax` and
 and `payable` a liability account. A bank account takes no role. An account has
 one role at most, and a role one account. A role moves to another account only
 while the one holding it has no postings. Nothing is booked with these roles yet.
+
+## A bank feed
+
+A bank feed is a separate program that sends a bank account's lines
+([contract](../../proto/magntre/bank/v1/bank.proto),
+[why](../adr/0006-bank-feed-lines.md)). Bind it before its first call:
+`bank feed --account 100 --sub <its caller name at the core>` prints the bank
+account id that the feed is configured with. One account takes one feed: to change
+it, unbind first.
+`--unbind` stops it and forgets the time of its last pull.
+
+A line marked `[held]` may be one that a file or an earlier feed already stored:
+the same date and amount. `bank exclude` leaves it marked and the file's line counting. Lines a feed
+sent cannot be removed as an upload, only excluded one by one.
 
 ## Delivery to the ledger
 

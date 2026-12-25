@@ -14,7 +14,9 @@ export type Action =
   | 'chart_imported'
   | 'opening_submitted'
   | 'tax_set'
-  | 'role_set';
+  | 'role_set'
+  | 'feed_bound'
+  | 'feed_unbound';
 
 export type Event = { tenant: string; at: Date; by: Actor; action: Action; subject?: string; reason?: string };
 
