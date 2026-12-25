@@ -1,0 +1,26 @@
+import type { Database } from './database/database.ts';
+import type { Ledger } from './ledger.ts';
+import { describe, type Refused } from './refusal.ts';
+
+export const exit = { done: 0, failed: 1, refusedInput: 2, refusedByCheck: 3 } as const;
+
+export type Output = { say: (line: string) => void; warn: (line: string) => void };
+export type Services = { database: Database; ledger?: Ledger };
+export type Host = {
+  open: (needs: { ledger: boolean }) => Promise<Services>;
+  input: (maxBytes: number) => Promise<Uint8Array>;
+};
+
+export type Values = Record<string, string | undefined>;
+export type Command = {
+  required: string[];
+  writes?: boolean;
+  ledger?: boolean;
+  act: (services: Services, values: Values, output: Output, host: Host) => Promise<number>;
+};
+
+export function refuse({ refused, more }: Refused, { warn }: Output): number {
+  for (const problem of refused) warn(describe(problem));
+  if (more) warn(`and ${more} more`);
+  return exit.refusedInput;
+}

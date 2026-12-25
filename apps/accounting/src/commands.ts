@@ -2,39 +2,27 @@ import { parseArgs } from 'node:util';
 import pg from 'pg';
 import { chartFile, importAccounts } from './books/import-accounts.ts';
 import { setupBooks } from './books/setup.ts';
+import { exit, refuse, type Command, type Host, type Output, type Services, type Values } from './command.ts';
 import { judge, readFacts } from './database/check.ts';
 import type { Database } from './database/database.ts';
 import { loadMigrations, migrate } from './database/migrations.ts';
-import { logged, type Ledger } from './ledger.ts';
-import { describe, type Refused } from './refusal.ts';
+import { logged } from './ledger.ts';
+import { postingCommands } from './posting-commands.ts';
 import { connectionTimeout, databaseSettings, insecure, SettingsError, type Env } from './settings.ts';
 
-export const exit = { done: 0, failed: 1, refusedInput: 2, refusedByCheck: 3 } as const;
-
-export type Output = { say: (line: string) => void; warn: (line: string) => void };
-export type Services = { database: Database; ledger?: Ledger };
-export type Host = {
-  open: (needs: { ledger: boolean }) => Promise<Services>;
-  input: (maxBytes: number) => Promise<Uint8Array>;
-};
-
-type Values = Record<string, string | undefined>;
-type Command = {
-  options: string[];
-  ledger?: boolean;
-  act: (services: Services, values: Values, output: Output, host: Host) => Promise<number>;
-};
+export { exit, type Host, type Output, type Services };
 
 const commands: Record<string, Command> = {
   check: {
-    options: [],
+    required: [],
     act: async (_services, _values, { say }) => {
       say('check passed');
       return exit.done;
     },
   },
   setup: {
-    options: ['tenant', 'country', 'currency', 'time-zone'],
+    required: ['tenant', 'country', 'currency', 'time-zone'],
+    writes: true,
     ledger: true,
     act: async ({ database, ledger }, values, output) => {
       const input = { country: values.country!, currency: values.currency!, timeZone: values['time-zone']! };
@@ -46,7 +34,8 @@ const commands: Record<string, Command> = {
     },
   },
   'accounts import': {
-    options: ['tenant'],
+    required: ['tenant'],
+    writes: true,
     act: async ({ database }, values, output, host) => {
       const result = await importAccounts(database, values.tenant!, await host.input(chartFile.maxBytes));
       if ('refused' in result) return refuse(result, output);
@@ -54,30 +43,29 @@ const commands: Record<string, Command> = {
       return exit.done;
     },
   },
+  ...postingCommands,
 };
 
 const usage = `usage: accounting migrate | check
        accounting setup --tenant T --country NZ --currency NZD --time-zone Pacific/Auckland [--by NAME]
-       accounting accounts import --tenant T [--by NAME] < chart.csv`;
-
-function refuse({ refused, more }: Refused, { warn }: Output): number {
-  for (const problem of refused) warn(describe(problem));
-  if (more) warn(`and ${more} more`);
-  return exit.refusedInput;
-}
+       accounting accounts import --tenant T [--by NAME] < chart.csv
+       accounting outbox deliver --tenant T [--by NAME]
+       accounting outbox list | verify --tenant T`;
 
 function parse(argv: string[]): { name: string; values: Values } | undefined {
-  const words = argv[0] === 'accounts' ? 2 : 1;
+  const words = argv[0] === 'accounts' || argv[0] === 'outbox' ? 2 : 1;
   const name = argv.slice(0, words).join(' ');
-  const wanted = name === 'migrate' ? [] : commands[name]?.options;
-  if (!wanted) return undefined;
-  const writes = wanted.length ? ['by'] : [];
+  const command: Pick<Command, 'required' | 'writes'> | undefined =
+    name === 'migrate' ? { required: [] } : Object.hasOwn(commands, name) ? commands[name] : undefined;
+  if (!command) return undefined;
+  const { required, writes } = command;
+  const names = writes ? [...required, 'by'] : required;
   try {
-    const options = Object.fromEntries([...wanted, ...writes].map((option) => [option, { type: 'string' as const }]));
+    const options = Object.fromEntries(names.map((option) => [option, { type: 'string' as const }]));
     const { values } = parseArgs({ args: argv.slice(words), options, strict: true, allowPositionals: false });
     const by = values.by as string | undefined;
     if (by !== undefined && !/^\P{Cc}{1,100}$/u.test(by)) return undefined;
-    return wanted.every((option) => values[option] !== undefined) ? { name, values: values as Values } : undefined;
+    return required.every((option) => values[option] !== undefined) ? { name, values: values as Values } : undefined;
   } catch {
     return undefined;
   }

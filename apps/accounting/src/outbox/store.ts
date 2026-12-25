@@ -1,0 +1,65 @@
+import type { EntryLine } from '../../../../libs/ledger/src/index.ts';
+import type { Database } from '../database/database.ts';
+
+export type State = 'pending' | 'booked' | 'refused' | 'conflicted';
+export type Posting = {
+  id: string;
+  key: string;
+  date: string;
+  state: State;
+  ledger: string;
+  entryId: string | null;
+  refusal: string | null;
+};
+export type Line = { account: string; ledgerAccount: string | null; side: 'debit' | 'credit'; amount: string; currency: string };
+export type Settled = { state: Exclude<State, 'pending'>; entryId?: string; refusal?: string };
+
+export type PostingStore = {
+  postings: (wanted?: { state?: State }) => Promise<Posting[]>;
+  lines: (posting: string) => Promise<Line[]>;
+  openAccount: (account: string, ledgerAccount: string) => Promise<void>;
+  settle: (posting: string, outcome: Settled) => Promise<Posting>;
+};
+
+const columns = `p.id, p.external_id AS key, p.posting_date::text AS date, p.state, p.entry_id AS "entryId",
+  p.refusal, b.ledger_id AS ledger FROM postings p JOIN books b ON b.tenant_id = p.tenant_id`;
+
+export function entryLine({ side, amount, currency }: Line, account: string): EntryLine {
+  return { account_id: account, side: side === 'debit' ? 'SIDE_DEBIT' : 'SIDE_CREDIT', amount, currency };
+}
+
+export function postingStore(database: Database, tenant: string): PostingStore {
+  const query = <Row extends object>(text: string, values: unknown[]) =>
+    database.withTenant(tenant, async (client) => (await client.query<Row>(text, [tenant, ...values])).rows);
+
+  return {
+    postings: ({ state } = {}) =>
+      query<Posting>(
+        `SELECT ${columns} WHERE p.tenant_id = $1 AND ($2::text IS NULL OR p.state = $2) ORDER BY p.created_at, p.id`,
+        [state ?? null],
+      ),
+    lines: (posting) =>
+      query<Line>(
+        `SELECT l.account_id AS account, a.ledger_account_id AS "ledgerAccount", l.side, l.amount::text AS amount,
+         l.currency FROM posting_lines l JOIN accounts a ON a.tenant_id = l.tenant_id AND a.id = l.account_id
+         WHERE l.tenant_id = $1 AND l.posting_id = $2 ORDER BY l.position`,
+        [posting],
+      ),
+    openAccount: async (account, ledgerAccount) => {
+      await query(
+        `UPDATE accounts SET ledger_account_id = $3
+         WHERE tenant_id = $1 AND id = $2 AND ledger_account_id IS NULL`,
+        [account, ledgerAccount],
+      );
+    },
+    settle: async (posting, { state, entryId, refusal }) => {
+      await query(
+        `UPDATE postings SET state = $3, entry_id = $4, refusal = $5, updated_at = now()
+         WHERE tenant_id = $1 AND id = $2 AND state = 'pending'`,
+        [posting, state, entryId ?? null, refusal ?? null],
+      );
+      const [now] = await query<Posting>(`SELECT ${columns} WHERE p.tenant_id = $1 AND p.id = $2`, [posting]);
+      return now;
+    },
+  };
+}
