@@ -217,7 +217,23 @@ the home currency, is dated after the opening entry if there is one, its debits
 equal its credits, and each of 2 to 50 lines names an account by `code`. Bank
 accounts, the opening balances account and accounts that move only with
 documents are refused. A line may name an account with the role `tax` or
-`gateway_clearing`. A journal carries no tax code, so it is in no GST return.
+`gateway_clearing`.
+
+A line may carry a GST code in `tax`, with `reason` where the code asks for one,
+when the business is registered on the journal date. The codes are those of
+`tax show`, as for a bank line. The line's amount then includes
+GST: the tax is booked on the account with the role `tax` and the rest on the
+line's account. A sale code on a debit, or a purchase code on a credit, takes
+tax back. A line with a purchase code and tax says `supplyInfo`, `held` or
+`not_held`; tax marked `not_held` is not claimed, and to claim it later the
+journal is undone and booked again under a new id: the old id still names the
+journal that was undone. The tax is in the GST return of the journal date, on
+either basis, in the boxes of its code and not in box 9, and undoing the journal
+takes it out again. An account
+with the role `tax` or `gateway_clearing` takes only the code `outside`. A line
+without a code is in no GST return.
+
+How GST on a journal is treated is to be confirmed by Inland Revenue.
 
 ```sh
 accounting journal book --tenant T < journal.json
@@ -232,8 +248,8 @@ The first shows the journal and writes nothing. The file is JSON:
   "date": "2026-03-31",
   "reason": "Year end accrual",
   "lines": [
-    { "account": "400", "side": "debit", "amount": "10.50" },
-    { "account": "820", "side": "credit", "amount": "10.50" }
+    { "account": "400", "side": "debit", "amount": "115.00", "tax": "standard_purchase", "supplyInfo": "held" },
+    { "account": "820", "side": "credit", "amount": "115.00" }
   ]
 }
 ```

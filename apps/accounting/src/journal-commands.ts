@@ -1,6 +1,7 @@
-import { bookJournal, journalBytes, journalFrom, type Journal } from './books/journal.ts';
+import { bookJournal, journalBytes, journalFrom, type BookedTax, type Journal } from './books/journal.ts';
 import { exit, refuse, type Command, type Output } from './command.ts';
 import { delivery, send } from './posting-commands.ts';
+import { formatAmount } from './money.ts';
 import { refused } from './refusal.ts';
 
 function read(bytes: Uint8Array) {
@@ -11,9 +12,13 @@ function read(bytes: Uint8Array) {
   }
 }
 
-function describe({ date, reason, lines }: Journal, { say }: Output): void {
+function describe({ date, reason, lines }: Journal, rows: BookedTax[], { say }: Output): void {
   say(`journal dated ${date}: ${reason}`);
-  for (const { account, side, amount } of lines) say(`${side} ${account} ${amount}`);
+  for (const [index, { account, side, amount }] of lines.entries()) {
+    const row = rows.find(({ position }) => position === index + 1);
+    const tax = row && `, ${row.code}, tax ${formatAmount(row.tax < 0n ? -row.tax : row.tax, 'NZD')} of it`;
+    say(`${side} ${account} ${amount}${tax ?? ''}`);
+  }
 }
 
 const book: Command = {
@@ -28,7 +33,7 @@ const book: Command = {
     const actor = { operator: by ?? 'operator' };
     const done = await bookJournal(services.database, { tenant: tenant!, by: actor, journal, now: new Date(), save });
     if ('refused' in done) return refuse(done, output);
-    describe(journal, output);
+    describe(journal, done.rows ?? [], output);
     if (!save) {
       output.say('nothing is written; to book it, run this again with --book');
       return exit.done;

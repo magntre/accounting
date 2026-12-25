@@ -592,7 +592,7 @@ test('a journal is booked once under its id, described in reports and reversed b
   const codeOf = (result: object) => ('refused' in result ? (result.refused as { code: string }[])[0].code : undefined);
   const book = (change = {}, save = true) =>
     bookJournal(server, { tenant: mine, by: { user }, journal: { ...journal, ...change }, now: new Date(), save });
-  assert.deepEqual(await book({}, false), {});
+  assert.deepEqual(await book({}, false), { rows: [] });
   assert.deepEqual(await readJournals(server, mine), []);
   const first = await book();
   assert.ok('posting' in first, JSON.stringify(first));
@@ -602,7 +602,7 @@ test('a journal is booked once under its id, described in reports and reversed b
   assert.ok('posting' in (await book(spare)));
   await inTenant(`UPDATE postings SET state = 'refused', refusal = 'PERIOD_LOCKED' WHERE external_id = '${journalKey(spare.id)}'`);
   const [refused] = await inTenant(`SELECT id FROM postings WHERE external_id = '${journalKey(spare.id)}'`);
-  assert.deepEqual(await book(spare), { posting: refused.id });
+  assert.deepEqual(await book(spare), { posting: refused.id, rows: [] });
   const posting = `external_id = '${journalKey(journal.id)}'`;
   await inTenant(`UPDATE postings SET state = 'booked', entry_id = 'journal-entry' WHERE ${posting}`);
   const posted = await postedByEntry(server, mine, [{ entry_id: 'journal-entry' }]);
