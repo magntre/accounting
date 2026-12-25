@@ -32,7 +32,7 @@ const mondayHolidays = [
   ['ANZAC Day', '04-25'],
 ] as const;
 
-const onWeekend = (date: CalendarDate) => weekday(date) === saturday || weekday(date) === sunday;
+export const onWeekend = (date: CalendarDate) => weekday(date) === saturday || weekday(date) === sunday;
 
 export function weekendHolidayDates(year: number): readonly CalendarDate[] {
   return [...summerHolidays, ...mondayHolidays]

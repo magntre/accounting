@@ -201,6 +201,27 @@ contractors are not written: file those in myIR. The specification says that
 from 13 March 2027 a new employee is filed this way or in myIR before their
 first employment information file; this file is written from 1 April 2027 only.
 
+## Due dates
+
+`employmentInformationDueOn` gives the last day for filing a pay day's
+employment information: two working days after it (Tax Administration Act 1994
+s 23E). A working day is as in the Income Tax Act 2007 s YA 1: not a weekend, one
+of the national public holidays, or a day from 25 December to 15 January. A
+provincial anniversary day counts as a working day. This is the date for electronic filing; the
+longer paper dates are not worked out.
+
+`deductionPaymentFor` gives how often the deductions are paid and the last day
+for the payment a pay day belongs to (Income Tax Act 2007 ss RD 4 and RA 15).
+Below $500,000 of PAYE and ESCT it is the 20th of the next month. Otherwise it is
+the 20th of the same month for pay days up to the 15th, and the 5th of the next
+month for the rest, or 15 January for late December. The employer gives the
+amount: the preceding tax year's, or for a new employer the current year's, added
+up over all their businesses and any group treated as one employer. A payment
+date on a weekend or holiday is given as it is: check with Inland Revenue whether
+it may be paid later.
+
+Both cover pay days from 1 April 2027 to 31 March 2028.
+
 ## Refusals
 
 A case that is not built, or a date no table covers, is refused with a message
@@ -221,6 +242,10 @@ Revenue (New Zealand), used under
 - Payroll calculations and business rules specification, 1 April 2027 to
   31 March 2028, draft.
 - Payday software developers casebook (CASE), V0.8, 09 December 2026.
+
+The due dates come from those sections and from Inland Revenue's page
+[Paying deductions](https://www.ird.govt.nz/employing-staff/payday-filing/paying-deductions-to-inland-revenue),
+read on 25 December 2026.
 
 The day counts in two final pay tests follow the examples of Employment New
 Zealand's [Final pay](https://www.employment.govt.nz/pay-and-hours/pay-and-wages/final-pay)
