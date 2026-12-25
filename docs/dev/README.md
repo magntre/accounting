@@ -16,7 +16,8 @@ You need Git and Docker with the Compose plugin. Nothing else runs on the host.
 `proto/magntre/payroll/v1/payroll.proto` are copies from
 `magntre/contract-accounting`, and
 `proto/magntre/filing/v1/filing.proto` is a copy from
-`magntre/contract-filing`. A change is made there first, then copied, with the
+`magntre/contract-filing`, as `proto/magntre/payment/v1/payment.proto` is from
+`magntre/contract-payment`. A change is made there first, then copied, with the
 commit and hash in the `contract.test.ts` beside the copy's user.
 
 The web app is `apps/web`. `./dev nx build web` writes static files to
