@@ -18,7 +18,9 @@ export type Action =
   | 'feed_bound'
   | 'feed_unbound'
   | 'coded'
-  | 'undone';
+  | 'undone'
+  | 'items_imported'
+  | 'item_removed';
 
 export type Event = { tenant: string; at: Date; by: Actor; action: Action; subject?: string; reason?: string };
 

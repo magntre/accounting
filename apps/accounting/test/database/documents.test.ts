@@ -1,0 +1,138 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { after, before, test } from 'node:test';
+import pg from 'pg';
+import { Database } from '../../src/database/database.ts';
+import { loadMigrations, migrate } from '../../src/database/migrations.ts';
+import { listItems, planItems, removeItem, saveItems } from '../../src/documents/open-items.ts';
+import { setTax } from '../../src/tax/settings.ts';
+
+const name = `test_${randomUUID().replaceAll('-', '')}`;
+const at = (user: string, database = name) => ({ connectionString: `postgres://${user}@postgres:5432/${database}` });
+const [mine, theirs] = [randomUUID(), randomUUID()];
+const who = { by: 'tester', now: new Date() };
+const given = { from: '2024-04-01', basis: 'payments', filingMonths: '6', cycleEndMonth: '3', balanceMonth: '3' };
+const file = (gross: string) =>
+  Buffer.from(`kind,number,party,date,account,code,gross,tax\nbill,1,Someone,2025-03-01,400,standard_purchase,${gross},15.00`);
+
+let server: Database;
+
+async function connected(user: string, work: (client: pg.Client) => Promise<unknown>, database = name) {
+  const client = new pg.Client(at(user, database));
+  await client.connect();
+  try {
+    await work(client);
+  } finally {
+    await client.end();
+  }
+}
+
+const inTenant = (text: string, tenant = mine) =>
+  server.withTenant(tenant, async (client) => (await client.query(text)).rows);
+
+before(async () => {
+  await connected('postgres', (client) => client.query(`CREATE DATABASE ${name} OWNER accounting_migrator`), 'postgres');
+  await connected('accounting_migrator', (client) => migrate(client, loadMigrations()));
+  server = new Database(new pg.Pool(at('accounting_server')));
+  const [costs, payable, receivable, pending, sales, opening] = Array.from({ length: 6 }, () => randomUUID());
+  await inTenant(`INSERT INTO books VALUES ('${mine}', 'ledger', 'NZ', 'NZD', 'Pacific/Auckland')`);
+  for (const [id, account, type, role] of [
+    [costs, '400', 'expense', 'NULL'],
+    [payable, '800', 'liability', "'payable'"],
+    [receivable, '610', 'asset', "'receivable'"],
+    [pending, '830', 'liability', "'tax_pending'"],
+    [sales, '200', 'income', 'NULL'],
+  ]) {
+    await inTenant(`INSERT INTO accounts (tenant_id, id, code, name, type, role)
+      VALUES ('${mine}', '${id}', '${account}', 'x', '${type}', ${role})`);
+  }
+  assert.equal(await setTax(server, mine, given, who), true);
+  const early = await planItems(server, mine, file('115.00'));
+  assert.ok('refused' in early);
+  assert.equal(early.refused[0].code, 'no_opening');
+  await inTenant(`INSERT INTO postings (tenant_id, id, kind, external_id, posting_date)
+      VALUES ('${mine}', '${opening}', 'opening', 'acc:opening/1', '2025-03-31');
+    INSERT INTO posting_lines (tenant_id, posting_id, position, account_id, side, amount, currency)
+      VALUES ('${mine}', '${opening}', 1, '${costs}', 'debit', 10000, 'NZD'),
+        ('${mine}', '${opening}', 2, '${payable}', 'credit', 10000, 'NZD'),
+        ('${mine}', '${opening}', 3, '${receivable}', 'debit', 23000, 'NZD'),
+        ('${mine}', '${opening}', 4, '${pending}', 'credit', 3000, 'NZD'),
+        ('${mine}', '${opening}', 5, '${sales}', 'credit', 20000, 'NZD')`);
+});
+
+after(async () => {
+  await server.close();
+  await connected('postgres', (client) => client.query(`DROP DATABASE ${name}`), 'postgres');
+});
+
+test('open items are stored once, with their tax and no posting, and are only marked as removed', async () => {
+  const shown = await planItems(server, mine, file('115.00'));
+  assert.ok(!('refused' in shown));
+  assert.deepEqual([shown.added.length, shown.totals.payable, shown.opening.payable], [1, 11500n, 10000n]);
+  assert.deepEqual(await listItems(server, mine), []);
+
+  const saved = await saveItems(server, mine, file('115.00'), who);
+  assert.ok(!('refused' in saved));
+  const again = await saveItems(server, mine, file('115.00'), who);
+  assert.ok(!('refused' in again));
+  assert.deepEqual([again.added.length, again.known], [0, 1]);
+  const changed = await saveItems(server, mine, file('116.00'), who);
+  assert.ok('refused' in changed);
+  assert.equal(changed.refused[0].code, 'item_exists');
+  const redated = await saveItems(server, mine, Buffer.from(String(file('115.00')).replace('03-01', '03-02')), who);
+  assert.ok('refused' in redated);
+  assert.equal(redated.refused[0].code, 'item_exists');
+
+  const [item, ...more] = await listItems(server, mine);
+  assert.deepEqual([item.gross, more.length], ['11500', 0]);
+  assert.deepEqual(await inTenant('SELECT direction, supply_info, tax FROM tax_rows'), [
+    { direction: 'purchase', supply_info: 'unknown', tax: '1500' },
+  ]);
+  assert.equal((await inTenant('SELECT count(*)::int AS count FROM postings'))[0].count, 1);
+  for (const table of ['documents', 'document_lines', 'tax_rows']) {
+    assert.deepEqual(await inTenant(`SELECT 1 FROM ${table}`, theirs), []);
+    await assert.rejects(inTenant(`DELETE FROM ${table}`), /permission denied/);
+  }
+  const owner = new Database(new pg.Pool(at('accounting_migrator')));
+  for (const [change, message] of [
+    ["UPDATE documents SET party = 'Another'", /only marked as removed/],
+    ['UPDATE document_lines SET account_id = account_id', /UPDATE on document_lines is not allowed/],
+  ] as const) {
+    await assert.rejects(
+      owner.withTenant(mine, (client) => client.query(change)),
+      message,
+    );
+  }
+  for (const table of ['documents', 'document_lines']) {
+    await assert.rejects(
+      owner.withTenant(mine, (client) => client.query(`DELETE FROM ${table}`)),
+      /DELETE on document(s|_lines) is not allowed/,
+    );
+  }
+  await owner.close();
+
+  assert.equal((await removeItem(server, theirs, item.id, who))?.refused[0].code, 'no_item');
+  assert.equal(await removeItem(server, mine, item.id, who), undefined);
+  assert.equal((await removeItem(server, mine, item.id, who))?.refused[0].code, 'no_item');
+  await assert.rejects(inTenant('UPDATE documents SET removed_at = NULL'), /only marked as removed/);
+  const replaced = await saveItems(server, mine, file('116.00'), who);
+  assert.ok(!('refused' in replaced));
+  assert.equal(replaced.added.length, 1);
+  assert.deepEqual(
+    (await inTenant("SELECT action FROM events WHERE action LIKE 'item%' ORDER BY action")).map(({ action }) => action),
+    ['item_removed', 'items_imported', 'items_imported'],
+  );
+});
+
+test('an invoice is a sale, on the receivable side of the opening balances', async () => {
+  const invoice = Buffer.from(
+    'kind,number,party,date,account,code,gross,tax\ninvoice,9,Someone,2025-03-01,200,standard_sale,230.00,30.00',
+  );
+  const saved = await saveItems(server, mine, invoice, who);
+  assert.ok(!('refused' in saved));
+  assert.deepEqual(saved.totals, { receivable: 23000n, payable: 0n, taxPending: 3000n });
+  assert.deepEqual(saved.opening, { receivable: 23000n, payable: 10000n, taxPending: 3000n });
+  assert.deepEqual(await inTenant("SELECT supply_info, tax FROM tax_rows WHERE direction = 'sale'"), [
+    { supply_info: null, tax: '3000' },
+  ]);
+});

@@ -1,0 +1,101 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { countries } from '../countries/countries.ts';
+import { readCsv } from '../csv.ts';
+import { judgeItems, openItemsFile, totalsOf, type Context } from './items.ts';
+
+const context: Context = {
+  currency: 'NZD',
+  openingDate: '2026-03-31',
+  country: countries.find(({ code }) => code === 'NZ')!,
+  accounts: [
+    { id: 'sales', code: '200', role: null, bank: false },
+    { id: 'costs', code: '400', role: null, bank: false },
+    { id: 'bank', code: '100', role: null, bank: true },
+    { id: 'owed', code: '610', role: 'receivable', bank: false },
+  ],
+  settingsAt: (day) =>
+    day < '2025-04-01'
+      ? undefined
+      : { registered: true, basis: 'payments', filingMonths: 6, cycleEndMonth: 3, balanceMonth: 3, rounding: 'per_line' },
+};
+
+function judged(...rows: string[]) {
+  const file = readCsv(Buffer.from([openItemsFile.header.join(), ...rows].join('\n')), openItemsFile);
+  assert.ok('rows' in file);
+  return judgeItems(file.rows, context);
+}
+
+function codes(...rows: string[]) {
+  const result = judged(...rows);
+  assert.ok('refused' in result, rows.join());
+  return result.refused.map(({ code }) => code);
+}
+
+test('rows with one kind, number and party are one document, which keeps its own tax', () => {
+  const items = judged(
+    'invoice,7,Someone,2026-03-01,200,standard_sale,"1,150.00",150.01',
+    'invoice,7,Someone,2026-03-01,200,zero_sale,-50.00,',
+    'bill,7,Someone,2026-02-01,400,standard_purchase,230.00,30.00',
+  );
+  assert.ok(!('refused' in items));
+  assert.deepEqual(
+    items.map(({ kind, lines }) => [kind, lines.map(({ net, tax, gross }) => [net, tax, gross])]),
+    [
+      ['invoice', [[99999n, 15001n, 115000n], [-5000n, 0n, -5000n]]],
+      ['bill', [[20000n, 3000n, 23000n]]],
+    ],
+  );
+  assert.deepEqual(totalsOf(items), { receivable: 110000n, payable: 23000n, taxPending: 12001n });
+});
+
+test('a document dated before registration has no code and no tax', () => {
+  const items = judged('bill,1,Someone,2025-03-31,400,,115.00,');
+  assert.ok(!('refused' in items));
+  assert.equal(items[0].lines[0].code, null);
+  assert.deepEqual(codes('bill,1,Someone,2025-03-31,400,standard_purchase,115.00,15.00'), ['not-registered']);
+});
+
+test('the tax of a line may differ a little from the figure of the rate', () => {
+  for (const row of ['1150.00,151.00', '1150.00,149.00', '2.00,0.27']) {
+    assert.ok(!('refused' in judged(`bill,1,Someone,2026-03-01,400,standard_purchase,${row}`)), row);
+  }
+  const credit = judged(
+    'bill,1,Someone,2026-03-01,400,standard_purchase,230.00,30.00',
+    'bill,1,Someone,2026-03-01,400,standard_purchase,-115.00,-15.00',
+  );
+  assert.ok(!('refused' in credit));
+  for (const row of ['2.00,0.28', '11.50,1.53']) {
+    assert.deepEqual(codes(`bill,1,Someone,2026-03-01,400,standard_purchase,${row}`), ['tax_amount'], row);
+  }
+  assert.ok(!('refused' in judged(`bill,${'1'.repeat(50)},${'a'.repeat(200)},2026-03-01,400,exempt,1.00,`)));
+});
+
+test('what does not fit is refused', () => {
+  const bill = (account: string, code: string, gross: string, tax: string, date = '2026-03-01') =>
+    codes(`bill,1,Someone,${date},${account},${code},${gross},${tax}`);
+  assert.deepEqual(bill('100', 'exempt', '1.00', ''), ['account']);
+  assert.deepEqual(bill('610', 'exempt', '1.00', ''), ['account']);
+  assert.deepEqual(bill('999', 'exempt', '1.00', ''), ['account']);
+  assert.deepEqual(bill('400', 'standard_sale', '1.00', ''), ['tax_code']);
+  assert.deepEqual(bill('400', '', '1.00', ''), ['tax_code']);
+  assert.deepEqual(bill('400', 'exempt', '1.00', '0.13'), ['tax_amount']);
+  assert.deepEqual(bill('400', 'standard_purchase', '1.00', '-0.13'), ['tax_amount']);
+  assert.deepEqual(bill('400', 'standard_purchase', '115.00', ''), ['tax_amount']);
+  assert.deepEqual(bill('400', 'standard_purchase', '1150.00', '151.01'), ['tax_amount']);
+  assert.deepEqual(bill('400', 'standard_purchase', '1150.00', '0.01'), ['tax_amount']);
+  assert.deepEqual(bill('400', 'standard_purchase', '115.00', 'x'), ['bad_amount']);
+  assert.deepEqual(bill('400', 'exempt', '1.001', ''), ['bad_amount']);
+  assert.deepEqual(codes(`bill,${'1'.repeat(51)},${'a'.repeat(201)},2026-03-01,400,exempt,1.00,`), ['number', 'party']);
+  assert.deepEqual(codes('bill,1,"a\tb",2026-03-01,400,exempt,1.00,'), ['party']);
+  assert.deepEqual(bill('400', 'standard_purchase', '1.00', '1.01'), ['tax_amount']);
+  assert.deepEqual(bill('400', 'exempt', '-1.00', ''), ['total']);
+  assert.deepEqual(bill('400', 'exempt', '0', ''), ['bad_amount']);
+  assert.deepEqual(bill('400', 'exempt', '1.00', '', '2026-04-01'), ['bad_date']);
+  assert.deepEqual(codes('credit,,,2026-03-01,400,exempt,1.00,'), ['kind', 'number', 'party']);
+  assert.deepEqual(
+    codes('bill,1,Someone,2026-03-01,400,exempt,1.00,', 'bill,1,Someone,2026-03-02,400,exempt,1.00,'),
+    ['two_dates'],
+  );
+  assert.deepEqual(codes(), ['nothing']);
+});

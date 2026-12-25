@@ -1,0 +1,170 @@
+import { randomUUID } from 'node:crypto';
+import type { PoolClient } from 'pg';
+import { lockPostings } from '../books/opening-balances.ts';
+import { readCsv, type CsvRow } from '../csv.ts';
+import { isTenant as isUuid, type Database } from '../database/database.ts';
+import { refused, type Refused } from '../refusal.ts';
+import { registration, settingsOn } from '../tax/settings.ts';
+import { record } from '../users/events.ts';
+import { judgeItems, openItemsFile, totalsOf, type Account, type Item, type Totals } from './items.ts';
+
+export type Planned = {
+  currency: string;
+  registration?: string;
+  added: Item[];
+  known: number;
+  totals: Totals;
+  opening: Totals;
+};
+export type By = { by: string; now: Date };
+export type Listed = { id: string; kind: string; number: string; party: string; date: string; gross: string; currency: string };
+
+const contentOf = (date: string, lines: (string | null)[][]) =>
+  JSON.stringify([date, lines.map((line) => JSON.stringify(line)).sort()]);
+
+async function openingOf(client: PoolClient, tenant: string): Promise<{ date: string; balances: Totals } | undefined> {
+  const { rows } = await client.query<{ date: string; role: string | null; debit: string }>(
+    `SELECT p.posting_date::text AS date, a.role,
+       sum(CASE l.side WHEN 'debit' THEN l.amount ELSE -l.amount END)::text AS debit
+     FROM postings p
+     JOIN posting_lines l ON l.tenant_id = p.tenant_id AND l.posting_id = p.id
+     JOIN accounts a ON a.tenant_id = l.tenant_id AND a.id = l.account_id
+     WHERE p.tenant_id = $1 AND p.kind = 'opening' AND p.state <> 'refused' AND NOT EXISTS (
+       SELECT FROM postings r WHERE r.tenant_id = p.tenant_id AND r.reverses_posting_id = p.id AND r.state = 'booked')
+     GROUP BY p.posting_date, a.role`,
+    [tenant],
+  );
+  if (!rows.length) return undefined;
+  const debit = (role: string) => BigInt(rows.find((row) => row.role === role)?.debit ?? 0);
+  const balances = { receivable: debit('receivable'), payable: -debit('payable'), taxPending: -debit('tax_pending') };
+  return { date: rows[0].date, balances };
+}
+
+async function storedContent(client: PoolClient, tenant: string, { kind, number, party }: Item): Promise<string | undefined> {
+  const { rows } = await client.query<{ date: string; fields: (string | null)[] }>(
+    `SELECT d.document_date::text AS date,
+       ARRAY[l.account_id::text, t.code, l.tax::text, l.gross::text] AS fields
+     FROM documents d
+     JOIN document_lines l ON l.tenant_id = d.tenant_id AND l.document_id = d.id
+     LEFT JOIN tax_rows t ON t.tenant_id = l.tenant_id AND t.document_id = l.document_id AND t.position = l.position
+     WHERE d.tenant_id = $1 AND d.kind = $2 AND d.party = $3 AND d.number = $4 AND d.removed_at IS NULL`,
+    [tenant, kind, party, number],
+  );
+  return rows.length ? contentOf(rows[0].date, rows.map(({ fields }) => fields)) : undefined;
+}
+
+async function plan(client: PoolClient, tenant: string, rows: CsvRow[]): Promise<Planned | Refused> {
+  const found = await registration(client, tenant);
+  if ('refused' in found) return found;
+  const opening = await openingOf(client, tenant);
+  if (!opening) return refused({ code: 'no_opening', message: 'open items come after the opening balances' });
+  const books = await client.query<{ currency: string }>('SELECT home_currency AS currency FROM books WHERE tenant_id = $1', [
+    tenant,
+  ]);
+  const { currency } = books.rows[0];
+  const accounts = await client.query<Account>(
+    `SELECT a.id, a.code, a.role,
+       EXISTS (SELECT FROM bank_accounts b WHERE b.tenant_id = a.tenant_id AND b.account_id = a.id) AS bank
+     FROM accounts a WHERE a.tenant_id = $1`,
+    [tenant],
+  );
+  const items = judgeItems(rows, {
+    currency,
+    openingDate: opening.date,
+    accounts: accounts.rows,
+    country: found.country,
+    settingsAt: (day) => {
+      if (!found.history.some(({ startsOn }) => startsOn <= day)) return undefined;
+      const current = settingsOn(found, day);
+      return 'refused' in current ? current : current.settings;
+    },
+  });
+  if ('refused' in items) return items;
+  const added: Item[] = [];
+  for (const item of items) {
+    const stored = await storedContent(client, tenant, item);
+    const given = contentOf(
+      item.date,
+      item.lines.map(({ account, code, tax, gross }) => [account, code, String(tax), String(gross)]),
+    );
+    if (stored === undefined) added.push(item);
+    else if (stored !== given) {
+      const message = `this ${item.kind} is stored with other content: see open-items list, then open-items remove`;
+      return refused({ code: 'item_exists', row: item.row, message });
+    }
+  }
+  const known = items.length - added.length;
+  return { currency, registration: found.id, added, known, totals: totalsOf(items), opening: opening.balances };
+}
+
+export async function planItems(database: Database, tenant: string, bytes: Uint8Array): Promise<Planned | Refused> {
+  const file = readCsv(bytes, openItemsFile);
+  if ('refused' in file) return file;
+  return database.withTenant(tenant, (client) => plan(client, tenant, file.rows));
+}
+
+async function insert(client: PoolClient, tenant: string, item: Item, { currency, registration }: Planned): Promise<void> {
+  const id = randomUUID();
+  await client.query(
+    `INSERT INTO documents (tenant_id, id, kind, number, party, document_date, currency)
+     VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+    [tenant, id, item.kind, item.number, item.party, item.date, currency],
+  );
+  for (const [index, { account, code, direction, net, tax, gross }] of item.lines.entries()) {
+    const position = index + 1;
+    const amounts = [net, tax, gross].map(String);
+    await client.query(
+      `INSERT INTO document_lines (tenant_id, document_id, position, account_id, net, tax, gross)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+      [tenant, id, position, account, ...amounts],
+    );
+    if (code === null) continue;
+    const supplyInfo = direction === 'purchase' && tax !== 0n ? 'unknown' : null;
+    await client.query(
+      `INSERT INTO tax_rows (tenant_id, id, document_id, registration_id, position, direction, code, supply_info,
+         currency, net, tax, gross, home_net, home_tax, home_gross)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $10, $11, $12)`,
+      [tenant, randomUUID(), id, registration, position, direction, code, supplyInfo, currency, ...amounts],
+    );
+  }
+}
+
+export async function saveItems(database: Database, tenant: string, bytes: Uint8Array, { by, now }: By): Promise<Planned | Refused> {
+  const file = readCsv(bytes, openItemsFile);
+  if ('refused' in file) return file;
+  return database.withTenant(tenant, async (client) => {
+    await lockPostings(client, tenant);
+    const planned = await plan(client, tenant, file.rows);
+    if ('refused' in planned || !planned.added.length) return planned;
+    for (const item of planned.added) await insert(client, tenant, item, planned);
+    await record(client, { tenant, at: now, by: { operator: by }, action: 'items_imported' });
+    return planned;
+  });
+}
+
+export async function listItems(database: Database, tenant: string): Promise<Listed[]> {
+  return database.withTenant(tenant, async (client) => {
+    const { rows } = await client.query<Listed>(
+      `SELECT d.id, d.kind, d.number, d.party, d.document_date::text AS date, sum(l.gross)::text AS gross, d.currency
+       FROM documents d JOIN document_lines l ON l.tenant_id = d.tenant_id AND l.document_id = d.id
+       WHERE d.tenant_id = $1 AND d.removed_at IS NULL
+       GROUP BY d.tenant_id, d.id ORDER BY d.document_date, d.kind, d.party, d.number`,
+      [tenant],
+    );
+    return rows;
+  });
+}
+
+export async function removeItem(database: Database, tenant: string, id: string, { by, now }: By): Promise<Refused | undefined> {
+  const unknown = refused({ code: 'no_item', message: 'there is no open item with this id, or it is removed already' });
+  if (!isUuid(id)) return unknown;
+  return database.withTenant(tenant, async (client) => {
+    await lockPostings(client, tenant);
+    const { rowCount } = await client.query(
+      'UPDATE documents SET removed_at = $3 WHERE tenant_id = $1 AND id = $2 AND removed_at IS NULL',
+      [tenant, id, now],
+    );
+    if (!rowCount) return unknown;
+    await record(client, { tenant, at: now, by: { operator: by }, action: 'item_removed', subject: id });
+  });
+}
