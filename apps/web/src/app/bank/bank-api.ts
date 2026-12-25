@@ -10,7 +10,7 @@ const badAnswer = () => new ApiError(502, 'bad_answer', '');
 const isAccount = (value: Partial<BankAccount>) =>
   typeof value?.id === 'string' && typeof value.label === 'string' && typeof value.currency === 'string' && [0, 1, 2, 3, 4].includes(value.decimals ?? -1);
 
-const isDay = (value: string | undefined) => {
+export const isDay = (value: string | undefined) => {
   const day = new Date(`${value}T00:00:00Z`);
   return !Number.isNaN(day.getTime()) && day.toISOString().slice(0, 10) === value;
 };
