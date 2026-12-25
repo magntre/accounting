@@ -759,6 +759,40 @@ A new code is added, a known one takes the new name, and accounts not in the fil
 stay. An account keeps its type: a row with another is a mistake. A file with any mistake changes nothing, and the
 first 20 mistakes are listed.
 
+### Your own column names
+
+A chart or opening balances exported elsewhere need not be retyped: give
+`--mapping` with JSON that names your columns.
+
+```sh
+docker run --rm -i <settings> accounting accounts import --tenant <tenant> \
+  --mapping '{"code":"Account code","name":"Account","type":"Kind","types":{"Bank":"asset"}}' < chart.csv
+```
+
+| Key | Meaning |
+|---|---|
+| `skip` | Rows above the heading row, 0 to 100. |
+| `code`, `name`, `type` | For a chart, the three columns. |
+| `types` | For a chart, the type each of your types is; our own five are read in any case. |
+| `code`, and `amount` or `debit` and `credit` | For opening balances. In an `amount` column a debit is positive and a credit negative. |
+| `accounts` | For opening balances, your account as written mapped to a code of the chart. |
+| `ignore` | A list of `{"column","text"}`: rows where the column starts with the text are left out, such as a total row. |
+
+Each heading you name must appear exactly once in the heading row, matched as
+written, spaces and case included; other columns
+are not read, and the command lists them. Spaces around a value are dropped. Amounts may have thousands
+separators, a leading sign and, in NZD books, a `$` before the digits. The keys
+of `types` and `accounts` are matched with their case, without the spaces around
+them; no key may be blank and no two may then be the same. An account or type the
+map does not name is read as written, as a code or as one of our types. The mapping is at most 64 KiB
+with at most 20 `ignore` entries, each text up to 100 characters. With a mapping,
+a mistake names its row counted from the top of the file, and our column rather
+than yours: `code`, `name`, `type`, `debit` or `credit`, where an `amount` that
+is not a number counts as `debit`. A row with no amount, or a
+zero one, is left out without its code being checked. The command lists the rows
+left out by number. The limits are those of the file without a
+mapping, and the browser interface takes only that file.
+
 ## Opening balances
 
 ```sh

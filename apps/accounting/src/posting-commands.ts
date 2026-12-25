@@ -1,4 +1,5 @@
 import { setTimeout } from 'node:timers/promises';
+import { judgeOpeningMapping, sayUnread } from './books/own-columns.ts';
 import { openingFile, planOpening, saveOpening, type Opening } from './books/opening-balances.ts';
 import { judgeReversalByHand, planReversal, saveReversal } from './books/reversal.ts';
 import { today } from './dates.ts';
@@ -68,19 +69,23 @@ export async function send(context: Delivery, id: string, output: Output): Promi
 
 const openingBalances: Command = {
   required: ['tenant', 'date'],
-  optional: ['difference'],
+  optional: ['difference', 'mapping'],
   flags: ['book'],
   writes: true,
   ledger: ({ book }) => book !== undefined,
-  act: async (services, { tenant, date, book, difference, by }, output, host) => {
+  act: async (services, { tenant, date, book, difference, mapping: written, by }, output, host) => {
+    const mapping = written === undefined ? undefined : judgeOpeningMapping(written);
+    if (mapping && 'refused' in mapping) return refuse(mapping, output);
     const bytes = await host.input(openingFile.maxBytes);
-    const opening = await planOpening(services.database, tenant!, { date: date!, bytes, now: new Date() });
+    const opening = await planOpening(services.database, tenant!, { date: date!, bytes, now: new Date(), mapping });
     if ('refused' in opening) return refuse(opening, output);
+    sayUnread(opening, output);
     describeOpening(opening, output);
     const agreed = opening.difference ? formatAmount(opening.difference, opening.currency) : undefined;
     const flag = agreed ? ` --difference=${agreed}` : '';
     if (!book) {
-      output.say(`nothing is written; to book it, run this again with --book${flag}`);
+      const kept = written === undefined ? '' : ' and the same --mapping';
+      output.say(`nothing is written; to book it, run this again with --book${flag}${kept}`);
       return exit.done;
     }
     if (difference !== agreed) {

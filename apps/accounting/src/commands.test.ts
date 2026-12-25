@@ -149,6 +149,48 @@ test('nothing is read or written where check refuses', async () => {
   assert.deepEqual(closed, [true]);
 });
 
+test('a mapping that cannot be read refuses the import and the opening balances', async () => {
+  const commands = [['accounts', 'import'], ['opening-balances', '--date', '2026-04-01']];
+  for (const command of commands) {
+    const { output, lines } = capture();
+    const { host } = database(() => {});
+    assert.equal(await run([...command, '--tenant', 'a', '--mapping', 'x'], {}, output, host), exit.refusedInput);
+    assert.match(lines.join(), /the mapping is not JSON/);
+  }
+});
+
+test('a mapping reaches the chart import and the opening balances', async () => {
+  const books = { country: 'NZ', currency: 'NZD', timeZone: 'Pacific/Auckland', ledger: 'ledger' };
+  const accounts = [
+    { id: 'bank', code: '100', name: 'Bank', type: 'asset', role: null },
+    { id: 'opening', code: '300', name: 'Opening balances', type: 'equity', role: 'opening_balances' },
+  ];
+  const rows = (sql: string) => (sql.includes('FROM books') ? [books] : sql.includes('FROM accounts') ? accounts : []);
+  const client = { query: async (sql: string) => ({ rows: rows(sql) }) };
+  const say = async (command: string[], file: string) => {
+    const { output, lines } = capture();
+    const fake = database(() => {});
+    const host: Host = {
+      ...fake.host,
+      input: async () => Buffer.from(file),
+      open: async (needs) => {
+        const services = await fake.host.open(needs);
+        services.database.withTenant = async <T>(_owner: string, work: (held: never) => Promise<T>) => work(client as never);
+        return services;
+      },
+    };
+    const tenant = '3f2b1c4a-9d8e-4f7a-b6c5-1a2b3c4d5e6f';
+    assert.equal(await run([...command, '--tenant', tenant], {}, output, host), exit.done);
+    return lines;
+  };
+  const chart = ['accounts', 'import', '--mapping', '{"code":"No","name":"Is","type":"Kind"}'];
+  assert.deepEqual(await say(chart, 'No,Is,Kind\n100,Bank,Asset'), ['accounts: 0 added, 0 renamed, 1 unchanged']);
+  const opening = ['opening-balances', '--date', '2026-04-01', '--mapping', '{"code":"No","amount":"Balance"}'];
+  const lines = await say(opening, 'No,Balance,Note\n100,$150,x\n300,0,');
+  assert.deepEqual(lines.slice(0, 2), ['rows left out: 3', 'columns not read: Note']);
+  assert.match(lines.at(-1)!, /--book --difference=150\.00 and the same --mapping$/);
+});
+
 test('the ledger check reads the books of the tenant from the ledger, and a refusal fails it', async () => {
   const tenant = '3f2b1c4a-9d8e-4f7a-b6c5-1a2b3c4d5e6f';
   const denied = () => Promise.reject(new Error('7 PERMISSION_DENIED'));

@@ -18,12 +18,12 @@ export type Mapping = {
   accounts: Map<string, string>;
 };
 
-const text = (value: unknown): value is string => typeof value === 'string' && /^\P{Cc}{1,100}$/u.test(value);
+export const text = (value: unknown): value is string => typeof value === 'string' && /^\P{Cc}{1,100}$/u.test(value);
 
-const only = (value: unknown, names: string[]): value is Record<string, unknown> =>
+export const only = (value: unknown, names: string[]): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value) && Object.keys(value).every((name) => names.includes(name));
 
-const marker = (value: unknown): value is Marker => only(value, ['column', 'text']) && text(value.column) && text(value.text);
+export const marker = (value: unknown): value is Marker => only(value, ['column', 'text']) && text(value.column) && text(value.text);
 
 export function judgeHistoryMapping(written: string, kind: Kind): Mapping | Refused {
   const bad = (message: string) => refused({ code: 'bad_mapping', message });
