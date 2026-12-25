@@ -28,6 +28,8 @@ argument.
 | `bank exclude --tenant T --line ID --reason R` | Marks a line as not counting; `bank include` undoes it. |
 | `outbox list --tenant T` | Lists what was saved for the ledger, with its state. |
 | `outbox deliver --tenant T` | Sends what is still pending. |
+| `outbox run --tenant-file F` | Keeps sending what is pending, for the tenant whose id the file holds, until `SIGTERM` or `SIGINT`. |
+| `outbox check --tenant T` | Exits with 1 when a posting has been pending for over 15 minutes. Changes nothing. |
 | `outbox verify --tenant T` | Compares what was booked with the ledger, and changes nothing. |
 | `users add --tenant T --provider P --name N` | Adds a user and prints a one-time code. |
 | `users code --tenant T --user U` | Prints a new code for a user who is neither linked nor disabled. |
@@ -116,7 +118,7 @@ book, `serve` needs the [ledger settings](#settings) the commands use and the
 scopes `ledger.accounts` and `ledger.post`, and sends what is pending for the
 tenant when an opening entry is booked. With neither `ACCOUNTING_CORE_ADDRESS`
 nor `ACCOUNTING_LEDGER_ADDRESS` set it warns at start, and bookings stay pending
-until `outbox deliver`. With either set, it starts only with every ledger setting.
+until `outbox run` or `outbox deliver`. With either set, it starts only with every ledger setting.
 
 | Route | Takes |
 |---|---|
@@ -315,7 +317,10 @@ An entry is saved here first and then sent ([why](../adr/0002-posting-to-the-led
 | `conflicted` | The ledger already has another entry under the same key, shown by its id. |
 
 `outbox deliver` sends what is pending, oldest first, and stops at the first that
-stays pending. Sending twice books once. `outbox verify` reports an entry that the
+stays pending. `outbox run` does the same every five seconds, so `serve` can run
+without the ledger settings and the plugin's secret: it only saves, and a second
+process sends. While something stays pending it tries once a minute and says why
+when the reason changes. Sending twice books once. `outbox verify` reports an entry that the
 ledger no longer has or holds differently, as after restoring an older ledger
 backup. It repairs nothing.
 
@@ -328,7 +333,7 @@ the ledger for it: see the
 | Scope | Needed by |
 |---|---|
 | `ledger.ledgers` | `setup` |
-| `ledger.accounts`, `ledger.post` | `opening-balances --book`, `outbox deliver`, `serve` |
+| `ledger.accounts`, `ledger.post` | `opening-balances --book`, `outbox deliver`, `outbox run`, `serve` |
 | `ledger.read` | `outbox verify` |
 
 Each call to the ledger is logged on standard error with the command, the tenant,

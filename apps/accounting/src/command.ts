@@ -11,6 +11,7 @@ export type Host = {
   open: (needs: { ledger: boolean }) => Promise<Services>;
   input: (maxBytes: number) => Promise<Uint8Array>;
   serve: (database: Database) => Promise<void>;
+  stopSignal: () => AbortSignal;
 };
 
 export type Values = Record<string, string | undefined>;
