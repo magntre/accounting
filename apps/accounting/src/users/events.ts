@@ -17,7 +17,8 @@ export type Action =
   | 'rates_imported'
   | 'line_same'
   | 'line_different'
-  | 'report_line_set';
+  | 'report_line_set'
+  | 'gateway_set';
 
 export type Event = Written<Action>;
 

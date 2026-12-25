@@ -1,0 +1,72 @@
+import { lockPostings } from '../books/opening-balances.ts';
+import type { Database } from '../database/database.ts';
+import { knownCurrency } from '../money.ts';
+import { refused, type Refused } from '../refusal.ts';
+import type { By } from '../tax/settings.ts';
+import { record } from '../users/events.ts';
+import { gatewayCode } from './delivery.ts';
+
+export type Mapping = { gateway: string; currency: string; code: string };
+export type Setting = Mapping & { at: Date; by: string };
+export type Clearing = { id: string; role: string | null };
+
+export function judgeGateway({ gateway, currency }: Mapping, account: Clearing | undefined): Refused | undefined {
+  if (!gatewayCode.test(gateway)) {
+    return refused({ code: 'gateway', message: 'a gateway is 1 to 32 characters of a to z, 0 to 9 and -' });
+  }
+  if (!knownCurrency(currency)) return refused({ code: 'currency', message: `${currency} is not a known currency` });
+  if (!account) return refused({ code: 'no_account', message: 'no account has this code' });
+  if (account.role !== 'gateway_clearing') {
+    return refused({ code: 'not_clearing', message: 'the account needs the role gateway_clearing (accounts role)' });
+  }
+  return undefined;
+}
+
+export async function setGateway(
+  database: Database,
+  tenant: string,
+  mapping: Mapping,
+  { by, now }: By,
+): Promise<boolean | Refused> {
+  return database.withTenant(tenant, async (client) => {
+    await lockPostings(client, tenant);
+    const { rows } = await client.query<Clearing>('SELECT id, role FROM accounts WHERE tenant_id = $1 AND code = $2', [
+      tenant,
+      mapping.code,
+    ]);
+    const unfit = judgeGateway(mapping, rows[0]);
+    if (unfit) return unfit;
+    const current = await client.query<{ id: string }>(
+      `SELECT account_id AS id FROM gateways WHERE tenant_id = $1 AND gateway = $2 AND currency = $3
+       ORDER BY seq DESC LIMIT 1`,
+      [tenant, mapping.gateway, mapping.currency],
+    );
+    if (current.rows[0]?.id === rows[0]!.id) return false;
+    await client.query(
+      'INSERT INTO gateways (tenant_id, gateway, currency, account_id, set_at, set_by) VALUES ($1, $2, $3, $4, $5, $6)',
+      [tenant, mapping.gateway, mapping.currency, rows[0]!.id, now, by],
+    );
+    await record(client, {
+      tenant,
+      at: now,
+      by: { operator: by },
+      action: 'gateway_set',
+      subject: rows[0]!.id,
+      reason: mapping.currency.toLowerCase(),
+    });
+    return true;
+  });
+}
+
+export async function gatewayList(database: Database, tenant: string, history = false): Promise<Setting[]> {
+  return database.withTenant(tenant, async (client) => {
+    const latest = history ? '' : 'DISTINCT ON (g.gateway, g.currency)';
+    const { rows } = await client.query<Setting>(
+      `SELECT ${latest} g.gateway, g.currency, a.code, g.set_at AS at, g.set_by AS by FROM gateways g
+       JOIN accounts a ON a.tenant_id = g.tenant_id AND a.id = g.account_id
+       WHERE g.tenant_id = $1 ORDER BY g.gateway, g.currency, g.seq DESC`,
+      [tenant],
+    );
+    return rows;
+  });
+}
