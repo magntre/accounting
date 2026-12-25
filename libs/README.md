@@ -1,7 +1,8 @@
 # Libraries
 
 - `api/` is what the browser interface and its server agree on: routes, answer
-  types and error codes. Of the libraries here it imports only the sign-in names
+  types and error codes, and how a CSV file is split into rows, so that a heading
+  picked in the browser is the one the server finds. Of the libraries here it imports only the sign-in names
   and error detail of `web/`.
 - `web/` is what a browser interface of any plugin starts from: the styles,
   signing in, the session, the call to the API, the menu bar, notices, the

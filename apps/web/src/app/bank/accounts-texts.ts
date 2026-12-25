@@ -12,9 +12,11 @@ const field = (fields: Fields, name: string) => String(fields.get(name) ?? '').t
 
 export function mappingOf(fields: Fields): BankMapping | string {
   const skip = Number(field(fields, 'skip') || '0');
-  const column = field(fields, 'date');
-  const amount = field(fields, 'amount');
-  const description = String(fields.get('description') ?? '').split('\n').map((line) => line.trim()).filter(Boolean);
+  const asInFile = Boolean(field(fields, 'picked'));
+  const heading = (value: unknown) => (asInFile ? String(value ?? '') : String(value ?? '').trim());
+  const column = heading(fields.get('date'));
+  const amount = heading(fields.get('amount'));
+  const description = String(fields.get('description') ?? '').split(/\r?\n/).map(heading).filter(Boolean);
   if (!Number.isInteger(skip) || skip < 0 || skip > 100) return 'The rows above the headings are a number from 0 to 100.';
   if (!column || !amount) return 'Give the heading of the date column and of the amount column.';
   if (!description.length || description.length > 10) return 'Give 1 to 10 headings for the details, one on each line.';
