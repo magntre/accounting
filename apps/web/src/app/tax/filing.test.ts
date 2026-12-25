@@ -11,7 +11,11 @@ const period = { start: '2026-01-01', end: '2026-02-28', due: '2026-03-28' };
 const filed: TaxReturnRecord = {
   id: 'r',
   period,
+  version: 1,
   state: 'filed',
+  changeOnly: false,
+  requestedOn: null,
+  decidedOn: null,
   boxes: Object.fromEntries(boxNumbers.map((box) => [box, { amount: box === '15' ? '147596' : '0', currency: 'NZD' }])),
   filedOn: '2026-03-05',
   reference: 'IR-1',
@@ -157,6 +161,21 @@ test('only the earliest unrecorded period that has ended can be recorded', () =>
   assert.equal(standingOf(period, '2025-12-31', '2026-05-01').kind, 'none');
   assert.equal(standingOf(null, period.end, '2026-05-01').kind, 'none');
   assert.equal(dayAfter('2026-12-31'), '2027-01-01');
+});
+
+test('a list with versions of a period is read and each says where it stands', async () => {
+  const version = { ...filed, version: 2, filedOn: null, requestedOn: '2026-04-01' };
+  const versions: TaxReturnRecord[] = [
+    { ...version, state: 'requested' },
+    { ...version, state: 'accepted', decidedOn: '2026-04-09', changeOnly: true },
+    { ...version, state: 'declined', decidedOn: '2026-04-09' },
+  ];
+  const { api } = answering([200, { returns: [filed, ...versions], next: null }]);
+  assert.equal((await taxReturns(api)).returns.length, 4);
+  assert.deepEqual(
+    versions.map((record) => recordView(record, 2).state),
+    ['Amendment requested 1 Apr 2026', 'Amendment accepted 9 Apr 2026', 'Amendment declined 9 Apr 2026'],
+  );
 });
 
 test('a record shows its boxes, and one filed elsewhere has none', () => {

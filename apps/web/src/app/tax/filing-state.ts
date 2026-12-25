@@ -51,8 +51,8 @@ export class FilingStore {
 
   #confirm(end: string, sent?: TaxReturnFiling): boolean {
     const now = this.#recorded();
-    const record = now.kind === 'ready' ? now.returns.find(({ period }) => period.end === end) : undefined;
-    this.#filed.set(record && (!sent || holds(record, sent)) ? record : undefined);
+    const record = now.kind === 'ready' ? now.returns.find((found) => found.period.end === end && (!sent || holds(found, sent))) : undefined;
+    this.#filed.set(record);
     return this.#filed() !== undefined;
   }
 

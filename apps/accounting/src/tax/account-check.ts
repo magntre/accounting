@@ -6,6 +6,7 @@ import type { Database } from '../database/database.ts';
 import { refused, type Refused } from '../refusal.ts';
 import { books } from '../reports/reports.ts';
 import type { ChartAccount, Reads } from '../reports/trial-balance.ts';
+import { counts } from './filed.ts';
 
 const firstDay = '1900-01-01';
 const pageLines = 1000;
@@ -109,14 +110,19 @@ const postedUpTo = `SELECT p.entry_id AS "entryId", coalesce(o.kind, p.kind) AS 
       OR EXISTS (SELECT FROM tax_dues x WHERE x.tenant_id = p.tenant_id AND x.posting_id = p.id))
   ORDER BY p.posting_date, p.created_at, p.id`;
 
-const returnsUpTo = `SELECT r.period_start::text AS start, r.period_end::text AS "end", r.boxes ->> '15' AS "toPay",
+const returnsUpTo = `SELECT r.period_start::text AS start, r.period_end::text AS "end",
+    ((r.boxes ->> '15')::bigint - CASE WHEN EXISTS (SELECT FROM tax_returns e WHERE e.tenant_id = r.tenant_id
+        AND e.registration_id = r.registration_id AND e.period_end = r.period_end AND e.state = 'external') THEN 0
+      ELSE coalesce(lag((r.boxes ->> '15')::bigint)
+        OVER (PARTITION BY r.registration_id, r.period_end ORDER BY r.version), 0) END)::text AS "toPay",
     coalesce((SELECT sum(${signed('d.home_tax')}) FROM return_items i
       JOIN ${duesOf} ON d.tenant_id = i.tenant_id AND d.id = i.due_id
       WHERE i.tenant_id = r.tenant_id AND i.return_id = r.id), 0)::text AS items,
     ARRAY(SELECT p.entry_id FROM postings p WHERE p.tenant_id = r.tenant_id AND p.state = 'booked'
       AND p.external_id = 'acc:ret/' || r.id::text) AS "entryIds"
   FROM tax_returns r WHERE r.tenant_id = $1 AND r.period_end <= $2 AND r.boxes IS NOT NULL
-  ORDER BY r.period_end`;
+    AND ${counts('r')}
+  ORDER BY r.period_end, r.version`;
 
 const pendingUpTo = `SELECT coalesce(sum(${signed('(t.home_tax - coalesce(u.tax, 0))')}), 0)::text AS pending
   FROM tax_rows t

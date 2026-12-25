@@ -1,8 +1,9 @@
 import { Body, Controller, Get, HttpCode, Inject, Param, Post, Req, Res } from '@nestjs/common';
-import { routes, type SupplyInfoHeld, type TaxReturn, type TaxReturnPreview, type TaxReturns } from '../../../../libs/api/src/routes.ts';
+import { routes, type SupplyInfoHeld, type TaxReturn, type TaxReturnPreview, type TaxReturns, type TaxReturnUntaken } from '../../../../libs/api/src/routes.ts';
 import { Database } from '../database/database.ts';
 import type { Send } from '../books/submit-opening.ts';
 import { recordSupplyInfo } from '../documents/supply-info.ts';
+import { decideAmendment, requestAmendment, untakenDues } from '../tax/amendments.ts';
 import { fileReturn, taxReturns } from '../tax/filing.ts';
 import { taxReturnCsv } from '../tax/record-csv.ts';
 import { taxReturn } from '../tax/record.ts';
@@ -11,7 +12,7 @@ import { sendPending } from './books.controller.ts';
 import { ApiError, rejected } from './errors.ts';
 import { Needs } from './needs.ts';
 import { exportTaxReturns, fileTaxReturns, readTaxReturns, recordSupply } from './permissions.ts';
-import { asFiling, asHeldOn, asReturnAsked, asReturnId } from './report-queries.ts';
+import { asFiling, asHeldOn, asReturnAsked, asReturnId, asAmendment, asDecision } from './report-queries.ts';
 import { download, type Response } from './response.ts';
 import type { SignedInRequest } from './session.controller.ts';
 
@@ -63,6 +64,38 @@ export class TaxController {
   async file(@Req() request: SignedInRequest, @Body() body: unknown): Promise<TaxReturns> {
     const { tenant, user } = request.session!;
     const done = await fileReturn(this.#database, this.#send, tenant, asFiling(body), { by: { user }, now: new Date() });
+    if ('refused' in done) throw rejected(done);
+    return this.list(request);
+  }
+
+  @Get(routes.taxReturnUntaken)
+  @Needs(readTaxReturns)
+  async untaken(@Req() request: SignedInRequest, @Param('id') id: string): Promise<TaxReturnUntaken> {
+    const done = await untakenDues(this.#database, request.session!.tenant, id);
+    if (!done) throw new ApiError('not_found');
+    if ('refused' in done) throw rejected(done);
+    return done;
+  }
+
+  @Post(routes.taxAmendments)
+  @HttpCode(200)
+  @Needs(fileTaxReturns)
+  async amend(@Req() request: SignedInRequest, @Param('id') id: string, @Body() body: unknown): Promise<TaxReturns> {
+    const { tenant, user } = request.session!;
+    const done = await requestAmendment(this.#database, tenant, id, asAmendment(body), { by: { user }, now: new Date() });
+    if (!done) throw new ApiError('not_found');
+    if ('refused' in done) throw rejected(done);
+    return this.list(request);
+  }
+
+  @Post(routes.taxReturnOutcome)
+  @HttpCode(200)
+  @Needs(fileTaxReturns)
+  async outcome(@Req() request: SignedInRequest, @Param('id') id: string, @Body() body: unknown): Promise<TaxReturns> {
+    const { tenant, user } = request.session!;
+    const recorder = { by: { user }, now: new Date() };
+    const done = await decideAmendment(this.#database, this.#send, tenant, id, asDecision(body), recorder);
+    if (!done) throw new ApiError('not_found');
     if ('refused' in done) throw rejected(done);
     return this.list(request);
   }

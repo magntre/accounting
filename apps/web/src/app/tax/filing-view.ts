@@ -51,12 +51,24 @@ export function dayAfter(day: string): string {
   return next.toISOString().slice(0, 10);
 }
 
+function stateWords({ state, filedOn, requestedOn, decidedOn }: TaxReturnRecord): string {
+  if (state === 'external') return 'Filed elsewhere';
+  const [words, day] = {
+    filed: ['Filed', filedOn],
+    requested: ['Amendment requested', requestedOn],
+    accepted: ['Amendment accepted', decidedOn],
+    declined: ['Amendment declined', decidedOn],
+  }[state];
+  return `${words} ${day ? formatDay(day, 0) : ''}`.trim();
+}
+
 export function recordView(record: TaxReturnRecord, decimals: number) {
-  const { period, state, filedOn, reference, note, boxes: figures } = record;
+  const { period, changeOnly, reference, note, boxes: figures } = record;
   return {
     id: record.id,
     period: `${formatDay(period.start, 0)} to ${formatDay(period.end, 0)}`,
-    state: state === 'external' ? 'Filed elsewhere' : `Filed ${filedOn ? formatDay(filedOn, 0) : ''}`.trim(),
+    state: stateWords(record),
+    changeOnly,
     reference: reference ?? '',
     note: note ?? '',
     boxes: figures && boxes.map(({ number, label }) => ({ number, label, amount: formatFigure(figures[number]!.amount, decimals) })),
