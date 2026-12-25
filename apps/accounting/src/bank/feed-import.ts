@@ -77,7 +77,7 @@ async function keptLines(client: PoolClient, { tenant, sub }: Caller, pull: Pull
            JOIN bank_line_versions w ON w.tenant_id = h.tenant_id AND w.line_id = h.id
            JOIN bank_line_versions s ON s.tenant_id = w.tenant_id AND s.bank_account_id = w.bank_account_id
              AND s.line_date = w.line_date
-           WHERE h.tenant_id = $1 AND h.bank_account_id = $2 AND h.held)
+           WHERE h.tenant_id = $1 AND h.bank_account_id = $2 AND h.held AND h.removed_at IS NULL)
      ORDER BY v.line_date, l.id`,
     [tenant, pull.account, sub, ids, pull.from, pull.to],
   );

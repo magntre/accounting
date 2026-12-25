@@ -14,7 +14,9 @@ export type Action =
   | 'undone'
   | 'items_imported'
   | 'item_removed'
-  | 'rates_imported';
+  | 'rates_imported'
+  | 'line_same'
+  | 'line_different';
 
 export type Event = Written<Action>;
 
