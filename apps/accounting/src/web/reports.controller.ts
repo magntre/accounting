@@ -2,6 +2,7 @@ import { Body, Controller, Get, HttpCode, Inject, Post, Query, Req, Res } from '
 import {
   routes,
   type AccountLinesPage,
+  type BalanceSheet,
   type ProfitAndLoss,
   type ReportLineAccounts,
   type ReportLineChoice,
@@ -10,7 +11,8 @@ import {
 } from '../../../../libs/api/src/routes.ts';
 import { Database } from '../database/database.ts';
 import type { Refused } from '../refusal.ts';
-import { accountLinesCsv, profitAndLossCsv, trialBalanceCsv } from '../reports/export.ts';
+import { accountLinesCsv, balanceSheetCsv, profitAndLossCsv, trialBalanceCsv } from '../reports/export.ts';
+import { balanceSheet } from '../reports/balance-sheet.ts';
 import { reportLineAccounts, setReportLine } from '../reports/lines.ts';
 import { profitAndLoss } from '../reports/profit-and-loss.ts';
 import { accountLines, trialBalance, type LinesAsked } from '../reports/reports.ts';
@@ -21,9 +23,11 @@ import { Needs } from './needs.ts';
 import {
   changeReportLines,
   exportAccountLines,
+  exportBalanceSheet,
   exportProfitAndLoss,
   exportTrialBalance,
   readAccountLines,
+  readBalanceSheet,
   readProfitAndLoss,
   readReportLines,
   readTrialBalance,
@@ -138,5 +142,23 @@ export class ReportsController {
   ): Promise<string> {
     const found = await this.profitAndLoss(request, query);
     return download(response, 'profit-and-loss.csv', profitAndLossCsv(found));
+  }
+
+  @Get(routes.balanceSheet)
+  @Needs(readBalanceSheet)
+  balanceSheet(@Req() request: SignedInRequest, @Query() query: Params): Promise<BalanceSheet> {
+    const asked = { date: asDate(query.date), compare: flag(query.compare) };
+    return this.#read((ledger) => balanceSheet(this.#database, ledger, request.session!.tenant, asked));
+  }
+
+  @Get(routes.balanceSheetExport)
+  @Needs(exportBalanceSheet)
+  async balanceSheetExport(
+    @Req() request: SignedInRequest,
+    @Query() query: Params,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<string> {
+    const found = await this.balanceSheet(request, query);
+    return download(response, 'balance-sheet.csv', balanceSheetCsv(found));
   }
 }

@@ -15,6 +15,7 @@ import {
   type Sorting,
 } from './feed.ts';
 import { lockBankAccount } from './lines.ts';
+import { positionIn } from './statement.ts';
 
 type Account = { currency: string; firstDate: string; subject: string | null; pulledAt: Date | null };
 type Caller = { tenant: string; sub: string };
@@ -119,7 +120,8 @@ async function mark(client: PoolClient, { tenant }: Caller, { account }: Pull, c
   );
 }
 
-async function write(client: PoolClient, { tenant, sub }: Caller, { account }: Pull, currency: string, { add, aliases }: Sorting) {
+async function write(client: PoolClient, { tenant, sub }: Caller, { account, lines }: Pull, currency: string, { add, aliases }: Sorting) {
+  const position = positionIn(lines);
   const added = add.map((line) => ({ ...line, key: randomUUID() }));
   if (added.length) {
     const upload = randomUUID();
@@ -130,11 +132,11 @@ async function write(client: PoolClient, { tenant, sub }: Caller, { account }: P
     ]);
     await client.query(
       `WITH given AS (
-         SELECT * FROM unnest($4::uuid[], $5::date[], $6::bigint[], $7::text[], $8::boolean[])
-           AS g (id, line_date, amount, description, held)
+         SELECT * FROM unnest($4::uuid[], $5::date[], $6::bigint[], $7::text[], $8::boolean[], $10::int[])
+           AS g (id, line_date, amount, description, held, position)
        ), added AS (
-         INSERT INTO bank_lines (tenant_id, id, bank_account_id, upload_id, held)
-         SELECT $1, id, $2, $3, held FROM given
+         INSERT INTO bank_lines (tenant_id, id, bank_account_id, upload_id, held, position)
+         SELECT $1, id, $2, $3, held, position FROM given
        )
        INSERT INTO bank_line_versions (tenant_id, line_id, bank_account_id, number, line_date, amount, currency, description)
        SELECT $1, id, $2, 1, line_date, amount, $9, description FROM given`,
@@ -148,6 +150,7 @@ async function write(client: PoolClient, { tenant, sub }: Caller, { account }: P
         added.map((line) => line.description),
         added.map((line) => line.held),
         currency,
+        added.map(position),
       ],
     );
   }
