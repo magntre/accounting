@@ -15,6 +15,7 @@ import { importOpeningPay, listOpeningPay } from './opening-pay/store.ts';
 import { importTerms, listTerms } from './terms/store.ts';
 import { UnreadableInput } from './input.ts';
 import { loadMigrations, migrate } from './database/migrations.ts';
+import { journalCommands } from './journal/commands.ts';
 import { userCommands } from './users/commands.ts';
 import { insecure, migratorSettings, serverSettings } from './settings.ts';
 import { setup } from './setup.ts';
@@ -22,6 +23,7 @@ import { setup } from './setup.ts';
 
 const commands: Record<string, Command> = {
   ...userCommands,
+  ...journalCommands,
   check: {
     options: [],
     act: async (_database, _values, { say }) => {
@@ -205,6 +207,7 @@ const usage = `usage: payroll-nz migrate | check
        payroll-nz opening-leave import --tenant T --by NAME < opening-leave.csv
        payroll-nz opening-leave list --tenant T
        payroll-nz history show --tenant T --employee CODE
+       payroll-nz journal send --tenant T
        payroll-nz users add --tenant T --by NAME --provider P --name NAME --role owner|clerk
        payroll-nz users code --tenant T --by NAME --user ID
        payroll-nz users unlink --tenant T --by NAME --user ID
