@@ -18,6 +18,7 @@ export type Stored = {
   currency: string;
   total: string;
   paid: string;
+  notBooked: string;
 };
 
 export type Control = ChartAccount & { role: string | null };
@@ -45,11 +46,13 @@ function side(kind: Kind, stored: Stored[], chart: Control[], read: Read, date: 
     .sort((a, b) => compare(a.party, b.party) || compare(a.date, b.date) || compare(a.number, b.number));
   const sums = new Map<string, bigint>();
   const byAge = new Map<string, bigint>();
-  const listed = open.map(({ id, number, party, date: dated, dueDate, currency, total, paid }) => {
+  const unbooked = new Map<string, bigint>();
+  const listed = open.map(({ id, number, party, date: dated, dueDate, currency, total, paid, notBooked }) => {
     const owing = BigInt(total) - BigInt(paid);
     const age = ageOf(date, dueDate ?? dated);
     added(sums, currency, owing);
     added(byAge, `${currency} ${age}`, owing);
+    added(unbooked, currency, BigInt(notBooked));
     const document: OwedDocument = {
       id,
       number,
@@ -61,6 +64,7 @@ function side(kind: Kind, stored: Stored[], chart: Control[], read: Read, date: 
       total: money(BigInt(total), currency),
       paid: money(BigInt(paid), currency),
       owing: money(owing, currency),
+      notBooked: money(BigInt(notBooked), currency),
     };
     return { party, document };
   });
@@ -84,6 +88,7 @@ function side(kind: Kind, stored: Stored[], chart: Control[], read: Read, date: 
       to90: money(byAge.get(`${currency} to90`) ?? 0n, currency),
       over90: money(byAge.get(`${currency} over90`) ?? 0n, currency),
       owing: money(sums.get(currency)!, currency),
+      notBooked: money(unbooked.get(currency)!, currency),
     })),
     control: currencies.map((currency) => {
       const [ledger, documents] = [booked.get(currency) ?? 0n, sums.get(currency) ?? 0n];
@@ -105,22 +110,28 @@ export function buildOwed(stored: Stored[], chart: Control[], read: Read, date: 
 const reversedBy = (posting: string) => `EXISTS (SELECT FROM postings r WHERE r.tenant_id = ${posting}.tenant_id
   AND r.reverses_posting_id = ${posting}.id AND r.state = 'booked' AND r.posting_date <= $2)`;
 
+const unbookedStates = `('refused', 'conflicted')`;
+
 export const openOn = `WITH payments AS (
-    SELECT a.document_id, a.amount FROM allocations a
+    SELECT a.document_id, a.amount, p.state NOT IN ${unbookedStates} AS booked FROM allocations a
       JOIN bank_matches m ON m.tenant_id = a.tenant_id AND m.id = a.match_id
       JOIN postings p ON p.tenant_id = m.tenant_id AND p.id = m.posting_id
-      WHERE a.tenant_id = $1 AND p.state <> 'refused' AND p.posting_date <= $2 AND NOT ${reversedBy('p')}
+      WHERE a.tenant_id = $1 AND p.posting_date <= $2 AND NOT ${reversedBy('p')}
+        AND (p.state NOT IN ${unbookedStates} OR NOT EXISTS (SELECT FROM bank_matches later
+          WHERE later.tenant_id = m.tenant_id AND later.line_id = m.line_id AND later.created_at > m.created_at))
     UNION ALL
-    SELECT i.document_id, i.amount FROM invoice_payments i
+    SELECT i.document_id, i.amount, p.state NOT IN ${unbookedStates} FROM invoice_payments i
       JOIN postings p ON p.tenant_id = i.tenant_id AND p.id = i.posting_id
-      WHERE i.tenant_id = $1 AND p.state <> 'refused' AND i.paid_on <= $2 AND NOT ${reversedBy('p')}
-  ), paid AS (SELECT document_id, sum(amount) AS amount FROM payments GROUP BY document_id)
+      WHERE i.tenant_id = $1 AND i.paid_on <= $2 AND NOT ${reversedBy('p')}
+  ), paid AS (SELECT document_id, sum(amount) FILTER (WHERE booked) AS amount,
+      sum(amount) FILTER (WHERE NOT booked) AS unbooked FROM payments GROUP BY document_id)
   SELECT d.id, d.kind, d.number, d.party, d.document_date::text AS date, d.due_date::text AS "dueDate",
-    d.currency, sum(l.gross)::text AS total, coalesce(paid.amount, 0)::text AS paid
+    d.currency, sum(l.gross)::text AS total, coalesce(paid.amount, 0)::text AS paid,
+    coalesce(paid.unbooked, 0)::text AS "notBooked"
   FROM documents d JOIN document_lines l ON l.tenant_id = d.tenant_id AND l.document_id = d.id
   LEFT JOIN paid ON paid.document_id = d.id
   WHERE d.tenant_id = $1 AND d.removed_at IS NULL AND d.document_date <= $2
-  GROUP BY d.tenant_id, d.id, paid.amount
+  GROUP BY d.tenant_id, d.id, paid.amount, paid.unbooked
   HAVING sum(l.gross) <> coalesce(paid.amount, 0)
   LIMIT ${mostDocuments + 1}`;
 

@@ -283,8 +283,10 @@ a comparison, and `earlier` the figures at it; `yearEarlier: true` marks an unco
 What is owed lists under `receivable` and `payable`, by contact, each invoice and
 bill dated up to `date` with something still owing then: its `total`, `paid` and
 `owing`. A payment counts from the date it was paid, not the day it was typed,
-and no longer from the date of its reversal. A payment whose posting the ledger
-refused does not count. `age` counts from the due date, else
+and no longer from the date of its reversal. A payment still waiting for the
+ledger counts. One whose posting the ledger refused or found in conflict is not
+in the books and does not count: `notBooked`, on the document and in `totals`,
+says how much that is. `age` counts from the due date, else
 the document date: `notDue`, `to30`, `to60`, `to90` or `over90` days past it.
 `totals` sums them per currency; no home currency total is converted.
 `control` sets the balance of the control account at the date, `ledger`, against
@@ -293,8 +295,9 @@ and is never hidden. It can be a journal to the control account, a payment made
 before its invoice, an opening balance with no items typed for it, or a posting
 that is not booked in the ledger. Dates before the opening date are refused as
 `before_opening`, and more than 10,000 open documents as `too_large`. The CSV
-has a row per document with its amount under its age, then the totals, control
-balance and difference of each side.
+has a row per document with its amount under its age and, in `paid not booked`,
+what `notBooked` gives, then the totals, control balance and difference of each
+side.
 
 ## Users
 

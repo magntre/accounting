@@ -125,7 +125,7 @@ export function owedCsv(report: Owed): string {
   const sides = [['owed to us', report.receivable], ['owed by us', report.payable]] as const;
   const rows = sides.flatMap(([side, { contacts, totals, control }]) => [
     ...contacts.flatMap(({ name, documents }) =>
-      documents.map(({ number, date, dueDate, age, currency, owing }) => [
+      documents.map(({ number, date, dueDate, age, currency, owing, notBooked }) => [
         side,
         name,
         number,
@@ -134,6 +134,7 @@ export function owedCsv(report: Owed): string {
         currency,
         ...ages.map((key) => (key === age ? amount(owing) : '')),
         amount(owing),
+        amount(notBooked),
         note,
       ]),
     ),
@@ -146,6 +147,7 @@ export function owedCsv(report: Owed): string {
       total.currency,
       ...ages.map((key) => amount(total[key])),
       amount(total.owing),
+      amount(total.notBooked),
       note,
     ]),
     ...control.flatMap(({ currency, ledger, difference }) =>
@@ -158,12 +160,13 @@ export function owedCsv(report: Owed): string {
         currency,
         ...ages.map(() => ''),
         amount(money),
+        '',
         note,
       ]),
     ),
   ]);
   const header = ['side', 'contact', 'number', 'date', 'due date', 'currency'];
-  return writeCsv([...header, 'not yet due', '1 to 30', '31 to 60', '61 to 90', 'over 90', 'owing', 'note'], rows);
+  return writeCsv([...header, 'not yet due', '1 to 30', '31 to 60', '61 to 90', 'over 90', 'owing', 'paid not booked', 'note'], rows);
 }
 
 export function balanceSheetCsv(report: BalanceSheet): string {

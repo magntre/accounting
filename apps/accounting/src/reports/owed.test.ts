@@ -20,6 +20,7 @@ const document = (number: string, rest: Partial<Stored> = {}): Stored => ({
   currency: 'NZD',
   total: '115000',
   paid: '0',
+  notBooked: '0',
   ...rest,
 });
 
@@ -116,13 +117,13 @@ test('the CSV puts each amount under its age and ends a side with total, control
     currency: 'NZD',
     oneMoment: true,
     final: true,
-    ...buildOwed([document('=A', { dueDate: '2028-02-20' })], chart, read(['ar', '115000', '0']), '2028-03-31'),
+    ...buildOwed([document('=A', { dueDate: '2028-02-20', paid: '0', notBooked: '40000' })], chart, read(['ar', '115000', '0']), '2028-03-31'),
     unsettled: { count: 0, postings: [] },
   });
   assert.deepEqual(csv.trimEnd().split('\r\n').slice(1), [
-    "owed to us,Aroha Ltd,'=A,2028-01-20,2028-02-20,NZD,,,1150.00,,,1150.00,",
-    'owed to us,Total,,,,NZD,0.00,0.00,1150.00,0.00,0.00,1150.00,',
-    'owed to us,Control account,,,,NZD,,,,,,1150.00,',
-    'owed to us,Difference,,,,NZD,,,,,,0.00,',
+    "owed to us,Aroha Ltd,'=A,2028-01-20,2028-02-20,NZD,,,1150.00,,,1150.00,400.00,",
+    'owed to us,Total,,,,NZD,0.00,0.00,1150.00,0.00,0.00,1150.00,400.00,',
+    'owed to us,Control account,,,,NZD,,,,,,1150.00,,',
+    'owed to us,Difference,,,,NZD,,,,,,0.00,,',
   ]);
 });

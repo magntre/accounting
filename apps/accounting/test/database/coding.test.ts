@@ -325,9 +325,27 @@ test('a line that pays a bill stores what it paid and what fell due, until it is
   const again = await saveCoding(server, mine, rest, [{ document, amount: '-69.00' }], who);
   assert.ok('id' in again, JSON.stringify(again));
   assert.deepEqual(await fallen(), [{ tax: 2400, count: 3 }]);
+  const owing = async (date: string) =>
+    server.withTenant(mine, async (client) => (await client.query(openOn, [mine, date])).rows.find(({ id }) => id === document));
+  const paidBy = async (date: string) => (await owing(date))?.paid;
+  assert.equal(await owing('2025-05-02'), undefined);
   await settle(again.id, 'refused');
-  const paidBy = async (date: string) =>
-    server.withTenant(mine, async (client) => (await client.query(openOn, [mine, date])).rows.find(({ id }) => id === document)?.paid);
+  assert.equal((await owing('2025-05-02'))?.notBooked, '6900');
+  const clashed = randomUUID();
+  await inTenant(`INSERT INTO documents (tenant_id, id, kind, number, party, document_date, currency)
+    VALUES ('${mine}', '${clashed}', 'bill', '9', 'Clashed', '2025-04-01', 'NZD')`);
+  await inTenant(`INSERT INTO document_lines (tenant_id, document_id, position, account_id, net, tax, gross)
+    SELECT tenant_id, '${clashed}', 1, id, 6000, 900, 6900 FROM accounts WHERE code = '400'`);
+  await inTenant(`INSERT INTO tax_rows (tenant_id, id, document_id, registration_id, position, direction, code,
+      supply_info, currency, net, tax, gross, home_net, home_tax, home_gross)
+    SELECT tenant_id, gen_random_uuid(), '${clashed}', id, 1, 'purchase', 'standard_purchase', 'unknown', 'NZD',
+      6000, 900, 6900, 6000, 900, 6900 FROM tax_registrations`);
+  const clashing = await saveCoding(server, mine, rest, [{ document: clashed, amount: '-69.00' }], who);
+  assert.ok('id' in clashing, JSON.stringify(clashing));
+  await postingStore(server, mine).settle(clashing.id, { state: 'conflicted', entryId: 'held' });
+  const clash = await server.withTenant(mine, async (client) =>
+    (await client.query(openOn, [mine, '2025-05-02'])).rows.find(({ id }) => id === clashed));
+  assert.deepEqual([clash?.paid, clash?.notBooked], ['0', '6900']);
   assert.deepEqual([await paidBy('2025-05-01'), await paidBy('2025-05-02')], ['0', '4600']);
   const foreign = await server.withTenant(theirs, async (client) => (await client.query(openOn, [mine, '2025-05-02'])).rows);
   assert.deepEqual(foreign, []);

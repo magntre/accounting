@@ -252,9 +252,10 @@ export type OwedDocument = {
   total: Money;
   paid: Money;
   owing: Money;
+  notBooked: Money;
 };
 
-export type OwedTotal = Record<AgeKey | 'owing', Money> & { currency: string; decimals: number | null };
+export type OwedTotal = Record<AgeKey | 'owing' | 'notBooked', Money> & { currency: string; decimals: number | null };
 
 export type OwedControl = {
   currency: string;

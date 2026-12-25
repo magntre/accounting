@@ -160,7 +160,20 @@ test('an invoice and its payments are recorded once, and a number or a payment i
   const early = { outcome: 'HELD', reason: 'BEFORE_OPENING_UNMATCHED' };
   assert.deepEqual(await send('i5', 'INV-5', []), early);
   assert.deepEqual(await send('i6', 'INV-6', [{ ...payment('p6', '100'), date: '2026-07-01' }]), early);
-  const [refused] = await inTenant(`SELECT posting_id FROM invoice_payments WHERE payment_id = 'p2'`);
-  await postingStore(server, tenant).settle(refused!.posting_id, { state: 'refused', refusal: 'PERIOD_LOCKED' });
-  assert.deepEqual((await owing('2026-07-09')).find(([number]) => number === 'INV-1'), ['INV-1', '115000', '50000']);
+  const agreement = async () => {
+    const open = await server.withTenant(tenant, async (client) => (await client.query(openOn, [tenant, '2026-07-09'])).rows);
+    const [receivable] = await inTenant(`SELECT coalesce(sum(CASE l.side WHEN 'debit' THEN l.amount ELSE -l.amount END), 0)::text AS balance
+      FROM postings p JOIN posting_lines l ON l.tenant_id = p.tenant_id AND l.posting_id = p.id
+      JOIN accounts a ON a.tenant_id = l.tenant_id AND a.id = l.account_id
+      WHERE a.role = 'receivable' AND p.state IN ('pending', 'booked') AND p.posting_date <= '2026-07-09'`);
+    const invoices = open.filter(({ kind }) => kind === 'invoice');
+    assert.equal(String(invoices.reduce((sum, { total, paid }) => sum + BigInt(total) - BigInt(paid), 0n)), receivable!.balance);
+    return invoices.find(({ number }) => number === 'INV-1');
+  };
+  for (const [payment, state, sums] of [['p2', 'refused', ['50000', '65000']], ['p1', 'conflicted', ['0', '115000']]] as const) {
+    const [held] = await inTenant(`SELECT posting_id FROM invoice_payments WHERE payment_id = '${payment}'`);
+    await postingStore(server, tenant).settle(held!.posting_id, { state, refusal: 'PERIOD_LOCKED' });
+    const { paid, notBooked } = await agreement();
+    assert.deepEqual([paid, notBooked], sums);
+  }
 });
