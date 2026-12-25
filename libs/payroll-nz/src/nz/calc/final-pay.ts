@@ -12,7 +12,7 @@ export type FinalPay = LeaveTiming & {
   readonly endsOn: CalendarDate;
   readonly lastEntitledOn?: CalendarDate | 'not-yet';
   readonly payments: readonly Payment[];
-  readonly untakenHolidays: UntakenHolidays | null;
+  readonly untakenHolidays: UntakenHolidays | 'all-taken' | null;
   readonly publicHolidaysInLeave: readonly { readonly on: CalendarDate; readonly dayPay: Money }[];
   readonly alternativeHolidays: { readonly wholeDays: bigint; readonly dayPay: Money };
   readonly paidInAdvance: Money;
@@ -32,7 +32,8 @@ export function finalHolidayPay(final: FinalPay): FinalHolidayPay {
   const entitledOn = lastEntitlement(final);
   check(final, entitledOn);
   const alternative = alternativeHolidays.wholeDays * alternativeHolidays.dayPay.minor;
-  const untaken = untakenHolidays && annualHolidayPay({ ...final, ...untakenHolidays });
+  const left = daysLeft(untakenHolidays);
+  const untaken = left && annualHolidayPay({ ...final, ...left });
   const publicHolidays = publicHolidaysInLeave.reduce((cents, { dayPay }) => cents + dayPay.minor, 0n);
   const since = entitledOn ?? employedSince;
   const beforeTax = alternative + (untaken?.pay.minor ?? 0n) + publicHolidays;
@@ -66,6 +67,10 @@ export function holidaysWithinLeave(
   return within;
 }
 
+function daysLeft(untakenHolidays: FinalPay['untakenHolidays']): UntakenHolidays | null {
+  return typeof untakenHolidays === 'object' ? untakenHolidays : null;
+}
+
 function lastEntitlement({ employedSince, endsOn, lastEntitledOn }: FinalPay): CalendarDate | null {
   if (lastEntitledOn === 'not-yet') return null;
   if (lastEntitledOn) return lastEntitledOn;
@@ -92,9 +97,13 @@ function check(final: FinalPay, entitledOn: CalendarDate | null): void {
   if (!entitledOn && anniversary(employedSince, 2) <= addDays(endsOn, 1)) {
     refuse('Annual holidays have come due after 24 months: give the date they last did.');
   }
+  const left = daysLeft(untakenHolidays);
   if (!entitledOn && untakenHolidays) refuse('No annual holidays are due yet: give none as untaken.');
-  if (untakenHolidays && untakenHolidays.lastPayPeriod.to > endsOn) refuse('The last pay period before the end cannot end after it.');
-  if (!untakenHolidays && publicHolidaysInLeave.length > 0) refuse('Public holidays fall within untaken holidays only.');
+  if (entitledOn && !left && untakenHolidays !== 'all-taken') {
+    refuse('Annual holidays have come due: give the days not yet taken, or say all taken.');
+  }
+  if (left && left.lastPayPeriod.to > endsOn) refuse('The last pay period before the end cannot end after it.');
+  if (!left && publicHolidaysInLeave.length > 0) refuse('Public holidays fall within untaken holidays only.');
   const days = publicHolidaysInLeave.map(({ on }) => on);
   if (days.some((on) => on <= endsOn || on > addYears(endsOn, 1)) || new Set(days).size !== days.length) {
     refuse('Give each public holiday within the leave once, on a day in the year after employment ends.');

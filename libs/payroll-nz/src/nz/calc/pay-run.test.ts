@@ -27,7 +27,7 @@ const week: PayRun = {
   earnings: [time(1800n, 3000n), { kind: 'other-pay', name: 'Allowance', amount: nzd(2628n) }],
   endsEmployment: false,
   earlierPays: [],
-  kiwisaver: { notices: [], employerUsesReducedRate: false, contribution: 'on-top-of-pay' },
+  kiwisaver: { membership: 'member', notices: [], employerUsesReducedRate: false, contribution: 'on-top-of-pay' },
   esct: { thresholdAmount: nzd(4_800_000n), pastEmployee: false },
   deductions: [],
 };
@@ -40,6 +40,13 @@ const cents = (pay: ReturnType<typeof calculatePay>) => ({
   net: pay.net.minor,
   employer: pay.kiwisaverEmployer.minor,
   esct: pay.esct.minor,
+});
+
+test('an $800 pay for someone who is not a member has no KiwiSaver either way, and no ESCT', () => {
+  const earnings: Earning[] = [{ kind: 'other-pay', name: 'Wages', amount: nzd(80_000n) }];
+  const pay = calculatePay({ ...week, earnings, kiwisaver: { ...week.kiwisaver, membership: 'not-a-member' } });
+  assert.deepEqual([pay.kiwisaverEmployee.minor, pay.kiwisaverEmployer.minor, pay.esct.minor], [0n, 0n, 0n]);
+  assert.equal(pay.net.minor, 80_000n - pay.paye.minor);
 });
 
 test('gross to net: PAYE from CASE V0.8 section 3.1, pages 4-5, weekly 926.28 on code M', () => {

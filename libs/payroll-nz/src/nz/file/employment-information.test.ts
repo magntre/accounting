@@ -17,7 +17,7 @@ const week: PayRun = {
   earnings: [{ kind: 'other-pay', name: 'Wages', amount: nzd(92_628n) }],
   endsEmployment: false,
   earlierPays: [],
-  kiwisaver: { notices: [], employerUsesReducedRate: false, contribution: 'on-top-of-pay' },
+  kiwisaver: { membership: 'member', notices: [], employerUsesReducedRate: false, contribution: 'on-top-of-pay' },
   esct: { thresholdAmount: nzd(4_800_000n), pastEmployee: false },
   deductions: [],
 };

@@ -9,7 +9,12 @@ export type DeductionNotice = {
   readonly deduct: 'default' | 'reduced' | 'nothing' | { readonly basisPoints: bigint };
 };
 
+export type Membership = 'member' | 'to-be-enrolled' | 'not-a-member';
+
+const memberships: readonly Membership[] = ['member', 'to-be-enrolled', 'not-a-member'];
+
 export type KiwisaverPayment = {
+  readonly membership: Membership;
   readonly payDate: CalendarDate;
   readonly calculatedOn: CalendarDate;
   readonly bornOn: CalendarDate;
@@ -28,14 +33,17 @@ export type Contributions = {
 };
 
 export function kiwisaverContributions(payment: KiwisaverPayment): Contributions {
-  const { payDate, calculatedOn, bornOn, deductionBase, employerBase, notices, contribution } = payment;
+  const { membership, payDate, calculatedOn, bornOn, deductionBase, employerBase, notices, contribution } = payment;
+  if (!memberships.includes(membership)) {
+    throw new InvalidInput('invalid-choice', 'Say whether the employee is a KiwiSaver member, to be enrolled or not a member.');
+  }
   refuseNegative(deductionBase, employerBase);
   const { value: rules, source, status } = ruleOn(kiwisaverRules, payDate);
   const notice = notices
     .filter(({ receivedOn }) => receivedOn < calculatedOn)
     .sort((a, b) => a.receivedOn.localeCompare(b.receivedOn))
     .at(-1);
-  const deduct = notice?.deduct ?? 'default';
+  const deduct = membership === 'not-a-member' ? 'nothing' : (notice?.deduct ?? 'default');
   const employeeRate = deductionRate(rules, deduct);
   const oldEnough = addYears(bornOn, rules.employerFromAge) <= payDate;
   const tooOld = addYears(bornOn, rules.employerBelowAge) <= payDate;

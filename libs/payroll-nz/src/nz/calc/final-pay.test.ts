@@ -64,11 +64,16 @@ test('alternative holidays are paid out and count for the 8%', () => {
 });
 
 test('holidays are due from the day after 12 months are complete, and an employer can say the date moved', () => {
-  const lastDay = final({ employedSince: parseDate('2026-04-17'), payments: [paid('2027-04-09', '1000')], paidInAdvance: parseNzd('0') });
+  const lastDay = final({
+    employedSince: parseDate('2026-04-17'),
+    payments: [paid('2027-04-09', '1000')],
+    untakenHolidays: 'all-taken',
+    paidInAdvance: parseNzd('0'),
+  });
   assert.equal(finalHolidayPay(lastDay).eightPercent.since, '2027-04-17');
   assert.deepEqual(finalHolidayPay(lastDay).total, parseNzd('0'));
-  assert.equal(finalHolidayPay({ ...lastDay, endsOn: parseDate('2027-04-15') }).eightPercent.since, '2026-04-17');
-  assert.equal(finalHolidayPay({ ...lastDay, lastEntitledOn: 'not-yet' }).eightPercent.since, '2026-04-17');
+  assert.equal(finalHolidayPay({ ...lastDay, untakenHolidays: null, endsOn: parseDate('2027-04-15') }).eightPercent.since, '2026-04-17');
+  assert.equal(finalHolidayPay({ ...lastDay, untakenHolidays: null, lastEntitledOn: 'not-yet' }).eightPercent.since, '2026-04-17');
   assert.equal(finalHolidayPay({ ...secondYear, lastEntitledOn: parseDate('2027-03-15') }).eightPercent.since, '2027-03-15');
 });
 
@@ -79,11 +84,34 @@ test('pay earned on the day holidays came due and on the last day is counted, an
 });
 
 test('someone who started on 29 February completes 12 months at the end of 28 February', () => {
-  const leap = (endsOn: string) =>
-    finalHolidayPay(final({ employedSince: parseDate('2028-02-29'), endsOn: parseDate(endsOn), payments: [], paidInAdvance: parseNzd('0') }))
-      .eightPercent.since;
-  assert.equal(leap('2029-02-27'), '2028-02-29');
-  assert.equal(leap('2029-02-28'), '2029-03-01');
+  const leap = (endsOn: string, untakenHolidays: FinalPay['untakenHolidays']) =>
+    finalHolidayPay(
+      final({ employedSince: parseDate('2028-02-29'), endsOn: parseDate(endsOn), payments: [], untakenHolidays, paidInAdvance: parseNzd('0') }),
+    ).eightPercent.since;
+  assert.equal(leap('2029-02-27', null), '2028-02-29');
+  assert.equal(leap('2029-02-28', 'all-taken'), '2029-03-01');
+});
+
+test('4 weeks due and not taken are paid, with 8% on them (ss 16(1), 24)', () => {
+  const atTwelveMonths = (untakenHolidays: FinalPay['untakenHolidays']) =>
+    final({
+      employedSince: parseDate('2026-04-19'),
+      leavePayPeriodStartsOn: parseDate('2027-04-19'),
+      endsOn: parseDate('2027-04-18'),
+      payments: [paid('2027-04-16', '1000')],
+      untakenHolidays,
+      paidInAdvance: parseNzd('0'),
+    });
+  const fourWeeks = {
+    ...twoWeeks,
+    daysInHundredths: 2000n,
+    lastPayPeriod: { from: parseDate('2027-04-12'), to: parseDate('2027-04-18') },
+    ordinaryWeeklyPay: parseNzd('1000'),
+  };
+  assert.deepEqual(finalHolidayPay(atTwelveMonths(fourWeeks)).total, parseNzd('4320'));
+  assert.deepEqual(finalHolidayPay(atTwelveMonths('all-taken')).total, parseNzd('0'));
+  assert.throws(() => finalHolidayPay(atTwelveMonths(null)), { code: 'invalid-leave', message: /all taken/ });
+  assert.throws(() => finalHolidayPay(atTwelveMonths(undefined as unknown as null)), { code: 'invalid-leave', message: /all taken/ });
 });
 
 test('more paid in advance than the 8% is left to a person', () => {
@@ -96,7 +124,9 @@ test('figures that cannot be right are refused, each for its own reason', () => 
   const cases: readonly [FinalPay, RegExp][] = [
     [final({ endsOn: parseDate('2026-09-01') }), /end before it starts/],
     [final({ untakenHolidays: twoWeeks }), /No annual holidays are due yet/],
+    [final({ untakenHolidays: 'all-taken' }), /No annual holidays are due yet/],
     [final({ publicHolidaysInLeave: [holiday('2027-04-26')] }), /within untaken holidays only/],
+    [{ ...secondYear, untakenHolidays: 'all-taken' }, /within untaken holidays only/],
     [final({ lastEntitledOn: parseDate('2027-04-01') }), /first due after 12 months/],
     [{ ...secondYear, lastEntitledOn: parseDate('2026-02-28') }, /first due after 12 months/],
     [{ ...secondYear, lastEntitledOn: parseDate('2027-04-18') }, /first due after 12 months/],

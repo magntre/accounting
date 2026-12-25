@@ -56,6 +56,10 @@ schedule 1 part D). As Inland Revenue's specification does it (4.21.3), ESCT is
 worked on the whole dollars of the contribution and truncated to cents. The 2028 rates are not in the tables, so those dates are
 refused.
 
+Each pay says whether the employee is a member, to be enrolled or not a member,
+and nothing is deducted or contributed for someone who is not one. Someone to be
+enrolled is worked out as a member.
+
 Enrolment and opt-out, taxing the contribution as pay (RD 68), the 39% rate for
 defined benefit schemes and the exemption for non-resident visitors are not
 worked out.
@@ -76,6 +80,9 @@ refused (Employment Leave Act 2026, Schedule 1, clause 6).
 - The employer decides what a week is: the calculation is given the agreed
   days, with who agreed and when for the record, and never derives them from
   past hours.
+- Average daily pay is divided by the days or part days worked or on paid leave,
+  which the employer gives, a part day counting as one: a payment may cover many
+  days.
 - A final leave figure is rounded up to the cent. The Act gives no rounding, and
   this way no payment is under the minimum.
 - Where the Act does not settle a point, the result says so and how it was read.
@@ -118,6 +125,8 @@ refused (Employment Leave Act 2026, Schedule 1, clause 6).
   leave and other pay counts. Holidays paid in advance come off.
 - Alternative holidays are given in whole days, untaken annual holidays in
   hundredths of a day.
+- Once annual holidays have come due, the days not taken are given, or
+  `'all-taken'`.
 - With `lastEntitledOn` left out, holidays are taken to be due on the anniversary
   of starting. The employer gives the date when unpaid leave or a closedown moved
   it, or `'not-yet'` when the moved date has not come, which is refused after 24
@@ -225,7 +234,8 @@ Both cover pay days from 1 April 2027 to 31 March 2028.
 ## Refusals
 
 A case that is not built, or a date no table covers, is refused with a message
-that says what to do by hand. Nothing is guessed.
+that says what to do by hand. What is unknown is refused by name, never guessed
+as zero or as the usual case.
 
 Money is a `bigint` of cents with its currency code, `NZD`. A published test case names its
 document, version and page. All people and pay in tests are invented or come
