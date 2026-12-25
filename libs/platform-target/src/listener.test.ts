@@ -9,7 +9,7 @@ import * as grpc from '@grpc/grpc-js';
 import { channelCredentials, strictOptions } from '../../platform/src/index.ts';
 import { certificate, type Identity } from '../../platform/src/test-certificates.ts';
 import { parseKeySet, type KeySource } from './key-set.ts';
-import { CallError, startListener, type ListenerOptions } from './listener.ts';
+import { CallError, sizeOptions, startListener, type ListenerOptions } from './listener.ts';
 import type { Handler } from './method-table.ts';
 import { claims, METHOD, NOW_SECONDS, testKey } from './test-tokens.ts';
 
@@ -41,6 +41,12 @@ const Client = grpc.makeGenericClientConstructor(definition, 'Service');
 const handler: Handler = async (request, { tenant }, permit) => {
   if (request.account) permit({ account: request.account });
   if (request.fail === 'known') throw new CallError(grpc.status.NOT_FOUND, 'no such thing');
+  if (request.fail === 'named') {
+    throw new CallError(grpc.status.FAILED_PRECONDITION, 'not now', { 'magntre-refusal': 'NOT_NOW' });
+  }
+  if (request.fail === 'unsendable') {
+    throw new CallError(grpc.status.NOT_FOUND, 'a detail', { 'magntre-refusal': 'two\nlines' });
+  }
   if (request.fail) throw new Error('a detail');
   return { tenant };
 };
@@ -67,7 +73,7 @@ async function listener(more: Partial<ListenerOptions> = {}, handle: Handler = h
   return { ...started, lines };
 }
 
-type Outcome = { tenant?: string; code?: grpc.status; reason?: string; details?: string };
+type Outcome = { tenant?: string; code?: grpc.status; reason?: string; details?: string; refusal?: string };
 
 async function call(
   port: number,
@@ -81,16 +87,18 @@ async function call(
   try {
     return await new Promise((resolve) => {
       client.Method(request, metadata, { deadline: Date.now() + 5000 }, (error: grpc.ServiceError, response: Outcome) =>
-        resolve(
-          error
-            ? { code: error.code, reason: error.metadata.get('magntre-token-reason')[0] as string, details: error.details }
-            : response,
-        ),
+        resolve(error ? refusalOf(error) : response),
       );
     });
   } finally {
     client.close();
   }
+}
+
+function refusalOf({ code, details, metadata }: grpc.ServiceError): Outcome {
+  const [refusal] = metadata.get('magntre-refusal') as string[];
+  const reason = metadata.get('magntre-token-reason')[0] as string;
+  return { code, reason, details, ...(refusal && { refusal }) };
 }
 
 async function overHttp2(port: number, authorization: string[]) {
@@ -174,6 +182,13 @@ test('calls are accepted or refused over the wire', async (t) => {
       reason: undefined,
       details: 'no such thing',
     });
+    assert.deepEqual(await ask([token()], { request: { fail: 'named' } }), {
+      code: grpc.status.FAILED_PRECONDITION,
+      reason: undefined,
+      details: 'not now',
+      refusal: 'NOT_NOW',
+    });
+    assert.equal((await ask([token()], { request: { fail: 'unsendable' } })).code, grpc.status.INTERNAL);
     assert.deepEqual(await ask([token()], { request: { fail: 'unknown' } }), {
       code: grpc.status.INTERNAL,
       reason: undefined,
@@ -189,6 +204,24 @@ test('calls are accepted or refused over the wire', async (t) => {
     assert.ok(!logged.includes(token().slice(7, 40)));
     assert.ok(!logged.includes('a detail'));
   });
+});
+
+test('a listener may take larger requests', async (t) => {
+  const running = await listener({ requestBytes: 32 * 1024 });
+  t.after(running.stop);
+  const sized = (length: number) => call(running.port, [token()], { identity: caller, request: { filler: 'x'.repeat(length) } });
+  assert.equal((await sized(17_000)).code, undefined);
+  assert.equal((await sized(33_000)).code, grpc.status.RESOURCE_EXHAUSTED);
+  for (const requestBytes of [0, -1, 1.5, 4 * 1024 * 1024 + 1]) {
+    await assert.rejects(listener({ requestBytes }), /requestBytes/);
+  }
+});
+
+test('a connection carries fewer calls at once as they grow', () => {
+  const streams = [16 * 1024, 64 * 1024, 4 * 1024 * 1024].map(
+    (bytes) => sizeOptions(bytes)['grpc.max_concurrent_streams'],
+  );
+  assert.deepEqual(streams, [100, 25, 4]);
 });
 
 test('without a usable key set a call is unavailable', async (t) => {

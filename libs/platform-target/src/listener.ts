@@ -16,9 +16,11 @@ const REASON_TRAILER = 'magntre-token-reason';
 const HANDSHAKE_MS = 10_000;
 const DRAIN_MS = 10_000;
 const CONNECTIONS = 256;
+const REQUEST_BYTES = 16 * 1024;
+const MOST_REQUEST_BYTES = 4 * 1024 * 1024;
+const STREAMS = 100;
+const FEWEST_STREAMS = 4;
 const SERVER_OPTIONS = {
-  'grpc.max_receive_message_length': 16 * 1024,
-  'grpc.max_concurrent_streams': 100,
   'grpc.max_connection_idle_ms': 5 * 60_000,
   'grpc.max_connection_age_ms': 30 * 60_000,
   'grpc.max_connection_age_grace_ms': 30_000,
@@ -34,14 +36,17 @@ export type ListenerOptions = {
   table: MethodTable;
   services: readonly Service[];
   log: Log;
+  requestBytes?: number;
 };
 
 export class CallError extends Error {
   code: grpc.status;
+  trailers = new grpc.Metadata();
 
-  constructor(code: grpc.status, message: string) {
+  constructor(code: grpc.status, message: string, trailers: Readonly<Record<string, string>> = {}) {
     super(message);
     this.code = code;
+    for (const [name, value] of Object.entries(trailers)) this.trailers.set(name, value);
   }
 }
 
@@ -76,10 +81,22 @@ function injectorFor(server: grpc.Server) {
   return injector;
 }
 
+export function sizeOptions(bytes: number) {
+  if (!Number.isInteger(bytes) || bytes < 1 || bytes > MOST_REQUEST_BYTES) {
+    throw new Error(`requestBytes is a number of bytes up to ${MOST_REQUEST_BYTES}`);
+  }
+  const streams = Math.floor((STREAMS * REQUEST_BYTES) / bytes);
+  return {
+    'grpc.max_receive_message_length': bytes,
+    'grpc.max_concurrent_streams': Math.min(STREAMS, Math.max(FEWEST_STREAMS, streams)),
+  };
+}
+
 export async function startListener(options: ListenerOptions) {
   const { identity, callerCa, tokens, table, services, log } = options;
   const certificate = checkOwnCertificate(identity.cert);
   const methods = servedMethods(services, table);
+  const sizes = sizeOptions(options.requestBytes ?? REQUEST_BYTES);
   const verifier = createVerifier({ ...tokens, enforced: enforcedBy(table) });
   const refusals = createRefusalLog(tokens.monotonicClock, log);
 
@@ -90,7 +107,7 @@ export async function startListener(options: ListenerOptions) {
       metadata.set(REASON_TRAILER, error.refusal.reason);
       return { code: statusOf(error.refusal.reason), details: 'the token is refused', metadata };
     }
-    if (error instanceof CallError) return { code: error.code, details: error.message };
+    if (error instanceof CallError) return { code: error.code, details: error.message, metadata: error.trailers };
     log('call failed', { method, error: error instanceof Error ? error.name : typeof error });
     return { code: grpc.status.INTERNAL, details: 'the call failed' };
   }
@@ -110,7 +127,7 @@ export async function startListener(options: ListenerOptions) {
     });
   }
 
-  const server = new grpc.Server(SERVER_OPTIONS);
+  const server = new grpc.Server({ ...SERVER_OPTIONS, ...sizes });
   for (const { path, name, method, handler } of methods) {
     const serve: grpc.handleUnaryCall<unknown, object> = (call, done) =>
       answer(path, handler, call).then(
