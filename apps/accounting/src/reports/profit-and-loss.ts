@@ -42,7 +42,7 @@ export function judgeRange({ from, to }: Range, opening: Opening, history: reado
   return refused({ code: 'opening_split', message });
 }
 
-export function movement(start: Read, end: Read): Net {
+export function movement(start: Pick<Read, 'rows'>, end: Pick<Read, 'rows'>): Net {
   const net: Net = new Map();
   for (const [read, sign] of [
     [end, 1n],
@@ -54,6 +54,24 @@ export function movement(start: Read, end: Read): Net {
     }
   }
   return net;
+}
+
+export function unconvertedOf(accounts: PlacedAccount[], currency: string, current: Net, earlier: Net | null): Unconverted[] {
+  const ranges: [Net, boolean][] = [[current, false], ...(earlier ? [[earlier, true] as [Net, boolean]] : [])];
+  const byAccount = new Map(accounts.map((account) => [account.ledgerAccount, account]));
+  return ranges.flatMap(([range, yearEarlier]) =>
+    [...range]
+      .flatMap(([key, net]) => {
+        const [ledgerAccount, held] = key.split(' ');
+        const account = byAccount.get(ledgerAccount);
+        if (!account || held === currency || !net) return [];
+        const owed = { amount: String(net < 0n ? -net : net), currency: held };
+        const sides = { debit: net < 0n ? null : owed, credit: net < 0n ? owed : null };
+        const { code, name } = account;
+        return [{ code, name, currency: held, decimals: decimalsOf(held) ?? null, yearEarlier, ...sides }];
+      })
+      .sort((left, right) => (left.code < right.code ? -1 : left.code > right.code ? 1 : 0)),
+  );
 }
 
 export function buildProfitAndLoss(
@@ -104,26 +122,16 @@ export function buildProfitAndLoss(
     return { gross, net, taxed: net - of('income_tax') };
   };
   const [now, then] = [after(0), after(1)];
-  const ranges: [Net, boolean][] = [[current, false], ...(earlier ? [[earlier, true] as [Net, boolean]] : [])];
-  const unconverted: Unconverted[] = ranges.flatMap(([range, yearEarlier]) => profitAccounts.flatMap(({ code, name, ledgerAccount }) =>
-    [...range].flatMap(([key, net]) => {
-      const [account, held] = key.split(' ');
-      if (account !== ledgerAccount || held === currency || !net) return [];
-      const owed = { amount: String(net < 0n ? -net : net), currency: held };
-      const sides = { debit: net < 0n ? null : owed, credit: net < 0n ? owed : null };
-      return [{ code, name, currency: held, decimals: decimalsOf(held) ?? null, yearEarlier, ...sides }];
-    }),
-  ));
   return {
     sections: built,
     grossProfit: figure(now.gross, then.gross),
     netProfit: figure(now.net, then.net),
     netProfitAfterTax: figure(now.taxed, then.taxed),
-    unconverted,
+    unconverted: unconvertedOf(profitAccounts, currency, current, earlier),
   };
 }
 
-async function held(database: Database, tenant: string) {
+export async function held(database: Database, tenant: string) {
   return database.withTenant(tenant, async (client) => {
     const found = await registration(client, tenant);
     if ('refused' in found) return found;
