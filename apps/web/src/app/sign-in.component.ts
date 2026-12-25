@@ -1,6 +1,7 @@
-import { Component, inject, input, resource, signal } from '@angular/core';
+import { Component, ElementRef, inject, input, resource, signal, viewChild } from '@angular/core';
 import { ApiError } from './api.ts';
 import { signInProblem } from './messages.ts';
+import { providerByEnter } from './provider-by-enter.ts';
 import { NoticeComponent } from './notice.component.ts';
 import { API, SESSION } from './services.ts';
 
@@ -37,10 +38,10 @@ import { API, SESSION } from './services.ts';
         } @else {
           <label>
             One-time code (first time only)
-            <input #code type="text" autocomplete="one-time-code" spellcheck="false" (keydown.enter)="enter(code.value)" />
+            <input #code type="text" autocomplete="one-time-code" spellcheck="false" (keydown.enter)="enter($event, code.value)" />
           </label>
           @for (provider of providers.value(); track provider.name) {
-            <button class="go" type="button" [disabled]="busy()" (click)="start(provider.name, code.value)">Sign in with {{ provider.label }}</button>
+            <button #choice class="go" type="button" [disabled]="busy()" (click)="start(provider.name, code.value)">Sign in with {{ provider.label }}</button>
           }
         }
       </div>
@@ -57,6 +58,7 @@ import { API, SESSION } from './services.ts';
 export class SignInComponent {
   readonly error = input<string>();
   protected readonly session = inject(SESSION);
+  private readonly firstChoice = viewChild<ElementRef<HTMLButtonElement>>('choice');
   protected readonly busy = signal(false);
   protected readonly problem = signal<string | undefined>(undefined);
   protected readonly reference = signal('');
@@ -64,9 +66,12 @@ export class SignInComponent {
   readonly #api = inject(API);
   protected readonly providers = resource({ loader: () => this.#api.providers() });
 
-  protected enter(code: string): void {
-    const first = this.providers.value()?.[0];
-    if (first && !this.busy()) void this.start(first.name, code);
+  protected enter(event: Event, code: string): void {
+    event.preventDefault();
+    if (this.busy()) return;
+    const only = providerByEnter(this.providers.value());
+    if (only) void this.start(only.name, code);
+    else this.firstChoice()?.nativeElement.focus();
   }
 
   protected async start(provider: string, code: string): Promise<void> {
