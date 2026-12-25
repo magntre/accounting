@@ -271,6 +271,21 @@ see sensitive leave; anyone else is shown only that the day is for an owner to
 sort out. The functions are in `src/leave-days/`; no page or command calls them
 yet.
 
+## What a pay run works out
+
+A run takes one pay cycle, its whole period and its pay date. It can be asked for
+from the period’s last day on, and works out each employment from the approved
+hours, the terms and the latest tax code declaration. An hourly employment with no hours in the period is not paid, and
+the run lists it, so that whoever approves the run sees who is left out. The run
+is refused as a whole, saying why and, where it is one person’s case, who, while
+anything in it
+is waiting for approval or is not worked out yet: paid leave, public holidays,
+overtime, pay other than by the hour, final pay, a change of terms within the
+period, and hours that are not whole minutes. It takes no other deductions, and
+whoever asks for it says whether the regional anniversary day of anyone paid
+falls in the period. The employer’s KiwiSaver contribution is worked out on top
+of the pay: terms cannot yet say that it is included. Nothing stores a run yet.
+
 ## Comparing past pay runs
 
 `compare.sh <folder>` works out past pays again with `libs/payroll-nz` and shows
