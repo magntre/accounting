@@ -127,7 +127,9 @@ export async function saveOpening(
     const standing = await standingOpening(client, tenant);
     if (standing) return sameOpening(standing, opening);
     const unfitting =
-      (await bankDateProblem(client, tenant, opening.date)) ?? (await payRunDateProblem(client, tenant, opening.date));
+      (await bankDateProblem(client, tenant, opening.date)) ??
+      (await payRunDateProblem(client, tenant, opening.date)) ??
+      (await journalDateProblem(client, tenant, opening.date));
     if (unfitting) return refused(unfitting);
     const earlier = await client.query<{ count: number }>(
       `SELECT count(*)::int AS count FROM postings WHERE tenant_id = $1 AND kind = 'opening' AND state <> 'refused'`,
@@ -174,6 +176,19 @@ async function payRunDateProblem(client: PoolClient, tenant: string, date: strin
   if (!first) return undefined;
   const message = `a pay run paid on ${first} is in the journal, so the opening balances are those of an earlier day`;
   return { code: 'pay_run_date', message };
+}
+
+async function journalDateProblem(client: PoolClient, tenant: string, date: string): Promise<Refusal | undefined> {
+  const { rows } = await client.query<{ first: string | null }>(
+    `SELECT min(posting_date)::text AS first FROM postings p WHERE p.tenant_id = $1 AND p.kind = 'journal'
+       AND p.state <> 'refused' AND NOT EXISTS (SELECT FROM postings r
+         WHERE r.tenant_id = p.tenant_id AND r.reverses_posting_id = p.id AND r.state = 'booked')`,
+    [tenant],
+  );
+  const { first } = rows[0];
+  if (!first || first > date) return undefined;
+  const message = `there is a journal dated ${first}: undo it or date the opening balances before it`;
+  return { code: 'journal_before_opening', message };
 }
 
 type Standing = { id: string; content: string; reversing: boolean };

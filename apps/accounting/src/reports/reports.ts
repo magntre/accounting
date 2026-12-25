@@ -60,7 +60,7 @@ export async function trialBalance(
 
 type Posted = { entryId: string; kind: string } & Pick<AccountLine, 'description' | 'bankLineId' | 'documents'>;
 
-const postedEntries = `SELECT p.entry_id AS "entryId", p.kind, m.line_id AS "bankLineId", v.description,
+const postedEntries = `SELECT p.entry_id AS "entryId", p.kind, m.line_id AS "bankLineId", coalesce(v.description, j.reason) AS description,
     coalesce((SELECT json_agg(json_build_object('id', d.id, 'kind', d.kind, 'number', d.number, 'party', d.party)
         ORDER BY a.position)
       FROM allocations a JOIN documents d ON d.tenant_id = a.tenant_id AND d.id = a.document_id
@@ -68,6 +68,7 @@ const postedEntries = `SELECT p.entry_id AS "entryId", p.kind, m.line_id AS "ban
   FROM postings p
   LEFT JOIN bank_matches m ON m.tenant_id = p.tenant_id AND m.posting_id = coalesce(p.reverses_posting_id, p.id)
   LEFT JOIN bank_line_versions v ON v.tenant_id = m.tenant_id AND v.line_id = m.line_id AND v.number = m.line_version
+  LEFT JOIN journals j ON j.tenant_id = p.tenant_id AND j.posting_id = coalesce(p.reverses_posting_id, p.id)
   WHERE p.tenant_id = $1 AND p.state = 'booked' AND p.entry_id = ANY($2)`;
 
 export async function postedByEntry(database: Database, tenant: string, lines: { entry_id: string }[]) {
