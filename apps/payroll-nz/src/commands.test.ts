@@ -4,7 +4,7 @@ import { run } from './commands.ts';
 
 async function ran(argv: string[], env: Record<string, string> = {}) {
   const lines: string[] = [];
-  const status = await run(argv, env, { say: (line) => lines.push(line), warn: (line) => lines.push(line) });
+  const status = await run(argv, env, { say: (line) => lines.push(line), warn: (line) => lines.push(line), read: async () => '' });
   return { status, text: lines.join('\n') };
 }
 
