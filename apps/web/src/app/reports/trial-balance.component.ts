@@ -1,4 +1,5 @@
 import { Component, computed, inject } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { NoticeComponent } from '../notice.component.ts';
 import { API, SESSION } from '../services.ts';
 import { reportProblem, today } from './report-texts.ts';
@@ -8,7 +9,7 @@ import { trialBalanceView } from './trial-balance-view.ts';
 
 @Component({
   selector: 'app-trial-balance',
-  imports: [NoticeComponent],
+  imports: [NoticeComponent, RouterLink],
   template: `
     @let now = store.state();
     <h1 tabindex="-1">Trial balance</h1>
@@ -38,6 +39,9 @@ import { trialBalanceView } from './trial-balance-view.ts';
         @for (warning of view.warnings; track warning) {
           <app-notice wrong>{{ warning }}</app-notice>
         }
+        @if (view.waiting) {
+          <p>{{ view.waiting }}</p>
+        }
         @if (view.empty) {
           <p>Nothing is booked up to this day.</p>
         }
@@ -59,7 +63,13 @@ import { trialBalanceView } from './trial-balance-view.ts';
               @for (row of table.rows; track row.key) {
                 <tr role="row">
                   <td role="cell" class="day">{{ row.code }}</td>
-                  <td role="cell" class="details">{{ row.name }}</td>
+                  <td role="cell" class="details">
+                    @if (row.code) {
+                      <a routerLink="/reports/account-lines" [queryParams]="{ account: row.code, to: now.report.date }">{{ row.name }}</a>
+                    } @else {
+                      {{ row.name }}
+                    }
+                  </td>
                   <td role="cell" class="amount">{{ row.debit }}</td>
                   <td role="cell" class="amount">{{ row.credit }}</td>
                 </tr>
@@ -84,65 +94,7 @@ import { trialBalanceView } from './trial-balance-view.ts';
       }
     }
   `,
-  styles: `
-    :host {
-      display: flex;
-      flex-direction: column;
-      gap: var(--s3);
-    }
-    h1 {
-      margin: 0;
-    }
-    form,
-    .actions {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: end;
-      gap: var(--s3);
-    }
-    .actions {
-      align-items: center;
-    }
-    form input {
-      width: auto;
-    }
-    tfoot th,
-    tfoot td {
-      font-weight: var(--strong);
-    }
-    thead .details {
-      font-weight: 400;
-    }
-    @media screen and (max-width: 700px) {
-      thead,
-      tbody,
-      tfoot {
-        display: block;
-      }
-      tr {
-        display: flex;
-        flex-wrap: wrap;
-        border-bottom: 1px solid var(--line);
-      }
-      tr > * {
-        box-sizing: border-box;
-        border-bottom: 0;
-      }
-      tr > .day {
-        flex: 0 0 4rem;
-      }
-      tr > .details {
-        flex: 0 0 calc(100% - 4rem);
-      }
-      tr > .amount {
-        flex: 0 0 50%;
-        padding-top: 0;
-      }
-      tfoot th {
-        flex: 0 0 100%;
-      }
-    }
-  `,
+  styleUrl: './reports.css',
 })
 export class TrialBalanceComponent {
   protected readonly store = new TrialBalanceStore(inject(API));

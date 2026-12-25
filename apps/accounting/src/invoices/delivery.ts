@@ -45,11 +45,13 @@ export type HeldReason =
   | 'OVERPAID'
   | 'UNPAID_CLOSED';
 
+export type Content = { hash: string; fields: string; closed: boolean; payments: Record<string, string> };
+
 export type Delivery = {
   invoiceId: string;
   sentAt?: bigint;
   contact?: Contact;
-  contentHash: string;
+  content: Content;
   held?: HeldReason;
 };
 
@@ -85,16 +87,25 @@ function withoutEndSpaces(text: string): string {
   return text.slice(start, end);
 }
 
-function contentHash(request: DeliveryRequest, invoice: Invoice, number: string): string {
-  const content = [
+const digest = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
+
+function contentOf(request: DeliveryRequest, invoice: Invoice, number: string): Content {
+  const fields = [
     invoice.id,
     number,
     invoice.billing_date,
     amountKey(invoice.total),
     amountKey(invoice.tax_total),
-    invoice.closed,
     invoice.lines.map(lineKey),
-    anyOrder(request.payments, (p) => [p.id, p.gateway, p.date, amountKey(p.amount), amountKey(p.applied_amount ?? p.amount), amountKey(p.fee)]),
+  ];
+  const payments = request.payments.map((p) => ({
+    key: JSON.stringify([p.gateway, p.id]),
+    terms: [p.date, amountKey(p.amount), amountKey(p.applied_amount ?? p.amount), amountKey(p.fee)],
+  }));
+  const hash = digest([
+    fields,
+    invoice.closed,
+    anyOrder(payments, ({ key, terms }) => [key, terms]),
     anyOrder(request.credit_notes, (note) => [note.id, note.number, note.date, note.lines.map(lineKey)]),
     anyOrder(request.applied_credits, (credit) => [credit.id, credit.date, amountKey(credit.amount)]),
     anyOrder(request.refunds, (refund) => [
@@ -104,8 +115,13 @@ function contentHash(request: DeliveryRequest, invoice: Invoice, number: string)
       amountKey(refund.amount),
       amountKey(refund.applied_amount),
     ]),
-  ];
-  return createHash('sha256').update(JSON.stringify(content)).digest('hex');
+  ]);
+  return {
+    hash,
+    fields: digest(fields),
+    closed: invoice.closed,
+    payments: Object.fromEntries(payments.map(({ key, terms }) => [key, digest(terms)])),
+  };
 }
 
 function badValue({ invoice, payments }: { invoice: Invoice; payments: Payment[] }, number: string, latest: string): boolean {
@@ -174,7 +190,7 @@ export function readDelivery(request: DeliveryRequest, now: Date, latest: string
   const { invoice } = request;
   if (!invoice || !identifier.test(invoice.id)) return { unreadable: true };
   const number = withoutEndSpaces(invoice.number);
-  const delivery = { invoiceId: invoice.id, contentHash: contentHash(request, invoice, number) };
+  const delivery = { invoiceId: invoice.id, content: contentOf(request, invoice, number) };
   const sentAt = instantNotAhead(request.sent_at, now);
   if (sentAt === undefined) return { ...delivery, held: 'BAD_VALUE' };
   const contact = readContact(request.contact, now);
