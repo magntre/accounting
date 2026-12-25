@@ -6,7 +6,7 @@ import { parseTaxCode, taxCodeText } from '../../../../libs/payroll-nz/src/nz/ca
 import { Refusal } from '../../../../libs/payroll-nz/src/nz/refusals.ts';
 import { ruleOn } from '../../../../libs/payroll-nz/src/nz/rules/dated.ts';
 import { kiwisaverRules } from '../../../../libs/payroll-nz/src/nz/rules/kiwisaver.ts';
-import { dateOf, none, readLines, textOf, type Line } from '../records/cells.ts';
+import { dateOf, decimalOf, none, readLines, textOf, type Line } from '../records/cells.ts';
 
 export const declarationColumns = [
   'employee',
@@ -34,11 +34,6 @@ export type Declaration = {
   readonly esctCents: bigint | null;
 };
 
-export function percent(basisPoints: bigint): string {
-  const hundredths = String(basisPoints % 100n).padStart(2, '0').replace(/0+$/, '');
-  return hundredths ? `${basisPoints / 100n}.${hundredths}` : `${basisPoints / 100n}`;
-}
-
 function taxCodeOf({ cell, bad }: Line<Column>): string | undefined {
   const text = cell('tax_code');
   if (text === 'STC') {
@@ -55,7 +50,7 @@ function taxCodeOf({ cell, bad }: Line<Column>): string | undefined {
 }
 
 export function electableRates(today: CalendarDate): readonly string[] {
-  const elected = ruleOn(kiwisaverRules, today).value.electableBasisPoints.map(percent);
+  const elected = ruleOn(kiwisaverRules, today).value.electableBasisPoints.map(decimalOf);
   return ['default', 'reduced', 'nothing', ...elected];
 }
 
