@@ -10,7 +10,7 @@ import { columnsAt, fileRows, headingAt, headings, isLine, mostColumns, shownFor
     @let view = shown();
     <label>
       Pick the columns from one of the bank’s CSV files
-      <input type="file" accept=".csv,text/csv" (change)="read($event)" />
+      <input #chooser type="file" accept=".csv,text/csv" (change)="read($event)" />
     </label>
     <p class="muted">The file is read here in your browser. It is not sent or kept.</p>
     @if (unread()) {
@@ -52,39 +52,41 @@ import { columnsAt, fileRows, headingAt, headings, isLine, mostColumns, shownFor
     } @else {
       <p class="muted">Or write each heading as the file has it.</p>
     }
-    <label>
-      Date column
-      @if (view) {
-        <select name="date" (change)="set({ date: { column: value($event), format: now.date.format } })">
-          <option value="">Choose one</option>
-          @for (name of view.names; track name) {
-            <option [value]="name" [selected]="name === now.date.column">{{ name }}</option>
-          }
+    <div class="pair">
+      <label>
+        Date column
+        @if (view) {
+          <select name="date" (change)="set({ date: { column: value($event), format: now.date.format } })">
+            <option value="">Choose one</option>
+            @for (name of view.names; track name) {
+              <option [value]="name" [selected]="name === now.date.column">{{ name }}</option>
+            }
+          </select>
+        } @else {
+          <input name="date" autocomplete="off" [value]="now.date.column" (input)="set({ date: { column: value($event), format: now.date.format } })" />
+        }
+      </label>
+      <label>
+        Dates are written
+        <select name="format" (change)="set({ date: { column: now.date.column, format: value($event) === 'YYYY-MM-DD' ? 'YYYY-MM-DD' : 'DD/MM/YYYY' } })">
+          <option value="DD/MM/YYYY" [selected]="now.date.format !== 'YYYY-MM-DD'">DD/MM/YYYY</option>
+          <option value="YYYY-MM-DD" [selected]="now.date.format === 'YYYY-MM-DD'">YYYY-MM-DD</option>
         </select>
-      } @else {
-        <input name="date" autocomplete="off" [value]="now.date.column" (input)="set({ date: { column: value($event), format: now.date.format } })" />
-      }
-    </label>
-    <label>
-      Dates are written
-      <select name="format" (change)="set({ date: { column: now.date.column, format: value($event) === 'YYYY-MM-DD' ? 'YYYY-MM-DD' : 'DD/MM/YYYY' } })">
-        <option value="DD/MM/YYYY" [selected]="now.date.format !== 'YYYY-MM-DD'">DD/MM/YYYY</option>
-        <option value="YYYY-MM-DD" [selected]="now.date.format === 'YYYY-MM-DD'">YYYY-MM-DD</option>
-      </select>
-    </label>
-    <label>
-      Amount column, money out with a minus sign
-      @if (view) {
-        <select name="amount" (change)="set({ amount: value($event) })">
-          <option value="">Choose one</option>
-          @for (name of view.names; track name) {
-            <option [value]="name" [selected]="name === now.amount">{{ name }}</option>
-          }
-        </select>
-      } @else {
-        <input name="amount" autocomplete="off" [value]="now.amount" (input)="set({ amount: value($event) })" />
-      }
-    </label>
+      </label>
+      <label>
+        Amount column, money out with a minus sign
+        @if (view) {
+          <select name="amount" (change)="set({ amount: value($event) })">
+            <option value="">Choose one</option>
+            @for (name of view.names; track name) {
+              <option [value]="name" [selected]="name === now.amount">{{ name }}</option>
+            }
+          </select>
+        } @else {
+          <input name="amount" autocomplete="off" [value]="now.amount" (input)="set({ amount: value($event) })" />
+        }
+      </label>
+    </div>
     @if (view) {
       <fieldset>
         <legend>Details columns, joined in the order ticked</legend>
@@ -96,7 +98,7 @@ import { columnsAt, fileRows, headingAt, headings, isLine, mostColumns, shownFor
         }
       </fieldset>
       <input type="hidden" name="description" [value]="now.description.join('\\n')" />
-      <button type="button" (click)="rows.set(null)">Write the headings instead</button>
+      <button type="button" (click)="chooser.value = ''; rows.set(null)">Write the headings instead</button>
     } @else {
       <label>
         Details columns, one on each line
@@ -110,9 +112,16 @@ import { columnsAt, fileRows, headingAt, headings, isLine, mostColumns, shownFor
   `,
   styles: `
     :host {
-      display: contents;
+      display: flex;
+      flex-direction: column;
+      align-self: stretch;
+      align-items: start;
+      gap: var(--s3);
     }
-    label,
+    :host > label {
+      width: min(24rem, 100%);
+    }
+    .pair,
     fieldset,
     .sample {
       align-self: stretch;
@@ -191,7 +200,7 @@ export class MappingFieldsComponent {
     if (!file) return;
     const bytes = file.size > largestFile ? null : await file.arrayBuffer().catch(() => null);
     const rows = bytes && fileRows(new Uint8Array(bytes));
-    chooser.value = '';
+    if (!rows) chooser.value = '';
     this.unread.set(!rows);
     this.rows.set(rows);
     if (rows) this.headingsOn(rows[headingAt(rows)]!.skip);

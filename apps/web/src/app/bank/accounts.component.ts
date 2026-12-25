@@ -94,40 +94,48 @@ import { MappingFieldsComponent } from './mapping-fields.component.ts';
           @case ('add') {
             <form novalidate (submit)="sendAccount($event)">
               <h2 tabindex="-1">Add a bank account</h2>
-              @if (now.chart; as chart) {
-                <label>
-                  Account in the chart
-                  <select name="code">
-                    <option value="">Choose one</option>
-                    @for (account of free(); track account.code) {
-                      <option [value]="account.code">{{ account.code }} {{ account.name }}</option>
+              <h3>The account</h3>
+              <div class="pair">
+                <div class="cell">
+                  @if (now.chart; as chart) {
+                    <label>
+                      Account in the chart
+                      <select name="code">
+                        <option value="">Choose one</option>
+                        @for (account of free(); track account.code) {
+                          <option [value]="account.code">{{ account.code }} {{ account.name }}</option>
+                        }
+                      </select>
+                    </label>
+                    @if (!free().length) {
+                      <p>Every account that could be one is taken. <a routerLink="/settings/chart">Add to the chart of accounts</a></p>
                     }
+                  } @else {
+                    <app-notice wrong>The chart of accounts could not be loaded, so none can be chosen.</app-notice>
+                    <button type="button" (click)="store.load()">Try again</button>
+                  }
+                </div>
+                <label>
+                  Name
+                  <input name="label" autocomplete="off" />
+                </label>
+                <label>
+                  Kind
+                  <select name="kind">
+                    <option value="">Everyday or card</option>
+                    <option value="call">On call</option>
+                    <option value="term">Term deposit</option>
                   </select>
                 </label>
-                @if (!free().length) {
-                  <p>Every account that could be one is taken. <a routerLink="/settings/chart">Add to the chart of accounts</a></p>
-                }
-              } @else {
-                <app-notice wrong>The chart of accounts could not be loaded, so none can be chosen.</app-notice>
-                <button type="button" (click)="store.load()">Try again</button>
-              }
-              <label>
-                Name
-                <input name="label" autocomplete="off" />
-              </label>
-              <label>
-                Kind
-                <select name="kind">
-                  <option value="">Everyday or card</option>
-                  <option value="call">On call</option>
-                  <option value="term">Term deposit</option>
-                </select>
-              </label>
-              <label>
-                First day of its lines
-                <input name="firstDate" type="date" />
-              </label>
-              <p class="muted">Leave it empty to start the day after the opening balances.</p>
+                <div class="cell">
+                  <label>
+                    First day of its lines
+                    <input name="firstDate" type="date" />
+                  </label>
+                  <p class="muted">Leave it empty to start the day after the opening balances.</p>
+                </div>
+              </div>
+              <h3>Columns of the bank’s file</h3>
               <app-mapping-fields />
               @if (step.kind === 'invalid') {
                 <app-notice wrong>{{ step.problem }}</app-notice>
@@ -164,18 +172,32 @@ import { MappingFieldsComponent } from './mapping-fields.component.ts';
       gap: var(--s3);
     }
     form {
-      width: min(24rem, 100%);
-    }
-    form label {
       align-self: stretch;
     }
+    form > label,
+    .cell > label {
+      align-self: stretch;
+    }
+    .cell {
+      display: flex;
+      flex-direction: column;
+      align-items: start;
+      gap: var(--s2);
+    }
     h1,
-    h2 {
+    h2,
+    h3,
+    .cell p {
       margin: 0;
     }
-    h2 {
+    h2,
+    h3 {
       font-size: var(--body);
       font-weight: var(--strong);
+    }
+    h3 {
+      margin-top: var(--s3);
+      color: var(--ink-2);
     }
     table {
       align-self: stretch;
