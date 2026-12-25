@@ -68,6 +68,14 @@ const postedEntries = `SELECT p.entry_id AS "entryId", p.kind, m.line_id AS "ban
   LEFT JOIN bank_line_versions v ON v.tenant_id = m.tenant_id AND v.line_id = m.line_id AND v.number = m.line_version
   WHERE p.tenant_id = $1 AND p.state = 'booked' AND p.entry_id = ANY($2)`;
 
+export async function postedByEntry(database: Database, tenant: string, lines: { entry_id: string }[]) {
+  const entries = [...new Set(lines.map(({ entry_id }) => entry_id))];
+  return database.withTenant(tenant, async (client) => {
+    const { rows } = await client.query<Posted>(postedEntries, [tenant, entries]);
+    return new Map(rows.map((posted) => [posted.entryId, posted]));
+  });
+}
+
 const balances = ({ rows }: Read) =>
   rows.map((row) => {
     const net = BigInt(row.debits) - BigInt(row.credits);
@@ -119,11 +127,7 @@ export async function accountLines(
     linesOnly || page ? null : sum(),
     ledger.listAccountLines(tenant, ledgerId, ledgerAccount, { from_date: from, to_date: to, page_size: size, page_token: page }),
   ]);
-  const entries = [...new Set(read.lines.map(({ entry_id }) => entry_id))];
-  const ours = await database.withTenant(tenant, async (client) => {
-    const { rows } = await client.query<Posted>(postedEntries, [tenant, entries]);
-    return new Map(rows.map((posted) => [posted.entryId, posted]));
-  });
+  const ours = await postedByEntry(database, tenant, read.lines);
   const lines = read.lines.map((line) => {
     const money = { amount: line.amount, currency: line.currency };
     const posted = ours.get(line.entry_id);

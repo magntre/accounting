@@ -1,6 +1,7 @@
 import type { AccountLinesPage, BalanceSheet, Figure, Money, ProfitAndLoss, TrialBalance, Unsettled } from '../../../../libs/api/src/routes.ts';
 import { writeCsv, type Cell } from '../csv.ts';
 import { formatAmount, knownCurrency } from '../money.ts';
+import type { GeneralLedger } from './general-ledger.ts';
 
 type Noted = { unsettled: Unsettled; final: boolean };
 
@@ -56,6 +57,44 @@ export function accountLinesCsv(pages: AccountLinesPage[]): string {
         [description, ...documents.map(({ kind, number, party }) => `${kind} ${number} ${party}`)].filter(Boolean).join('; '),
       ]),
     ),
+  );
+}
+
+function balanced({ lines }: GeneralLedger): boolean {
+  const net = new Map<string, bigint>();
+  for (const { side, amount, currency } of lines) {
+    net.set(currency, (net.get(currency) ?? 0n) + (side === 'SIDE_DEBIT' ? BigInt(amount) : -BigInt(amount)));
+  }
+  return [...net.values()].every((left) => !left);
+}
+
+export function generalLedgerCsv(report: GeneralLedger): string {
+  const unbalanced = balanced(report)
+    ? ''
+    : 'debits and credits differ: the books changed during the export or an entry uses an account outside the chart';
+  const piecemeal = 'accounts of the chart only, read separately and not at one moment';
+  const note = [notes(report), piecemeal, unbalanced].filter(Boolean).join('; ');
+  const header = 'date,code,name,description,contact,document,debit,credit,currency,home amount,entry id,note';
+  return writeCsv(
+    header.split(','),
+    report.lines.map(({ date, code, name, description, contacts, documents, side, amount: minor, currency, entryId }) => {
+      const written = amount({ amount: minor, currency });
+      const debit = side === 'SIDE_DEBIT';
+      return [
+        date,
+        code,
+        name,
+        description,
+        contacts,
+        documents,
+        debit ? written : '',
+        debit ? '' : written,
+        currency,
+        currency === report.homeCurrency ? written : '',
+        entryId,
+        note,
+      ];
+    }),
   );
 }
 
