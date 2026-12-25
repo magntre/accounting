@@ -58,7 +58,7 @@ export function reportProblem(error: ApiError): string {
   if (refused('no_books')) return 'The books are not set up yet.';
   if (refused('no_account')) return 'There is no account with this code.';
   if (refused('range')) return 'Choose a period of at most ten years that does not end before it starts.';
-  if (refused('before_opening')) return 'This period ends before the books were opened. Choose a later one.';
+  if (refused('before_opening')) return 'The books were not open yet then. Choose a later date.';
   if (refused('opening_split')) return 'This period splits the opening balances. Start at the start of that financial year, or after the opening date.';
   if (refused('no_balance_date')) return 'The books have no balance date yet, so this period cannot be shown. A period within one financial year may work.';
   if (refused('page_token')) return 'The list has to be read again from the start. Press Show.';

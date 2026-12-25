@@ -14,7 +14,9 @@ import { accountLinesExport, type LinesAsked } from './reports-api.ts';
     @let now = store.state();
     <h1 tabindex="-1">Account lines</h1>
     <p class="no-print">
-      @if (since()) {
+      @if (back() === 'balance-sheet') {
+        <a routerLink="/reports/balance-sheet" [queryParams]="{ date: asOf() ?? to(), compare: compare() }">Back to the balance sheet</a>
+      } @else if (since()) {
         <a routerLink="/reports/profit" [queryParams]="{ from: since(), to: asOf() ?? to(), compare: compare() }">Back to the profit and loss</a>
       } @else {
         <a routerLink="/reports/trial-balance" [queryParams]="{ date: asOf() ?? to() }">Back to the trial balance</a>
@@ -154,6 +156,7 @@ export class AccountLinesComponent implements OnChanges {
   readonly asOf = input<string>();
   readonly since = input<string>();
   readonly compare = input<string>();
+  readonly back = input<string>();
   protected readonly store = new AccountLinesStore(inject(API));
   protected readonly shown = computed(() => {
     const now = this.store.state();
@@ -178,6 +181,6 @@ export class AccountLinesComponent implements OnChanges {
     event.preventDefault();
     if (!from || !to) return;
     if (from === this.asked.from && to === this.asked.to) void this.store.load(this.asked);
-    else void this.#router.navigate([], { queryParams: { account: this.asked.code, from, to, asOf: this.asOf() ?? this.to(), since: this.since(), compare: this.compare() } });
+    else void this.#router.navigate([], { queryParams: { account: this.asked.code, from, to, asOf: this.asOf() ?? this.to(), since: this.since(), compare: this.compare(), back: this.back() } });
   }
 }
