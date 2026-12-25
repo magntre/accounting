@@ -129,7 +129,7 @@ export class ReportsController {
   @Get(routes.profitAndLoss)
   @Needs(readProfitAndLoss)
   profitAndLoss(@Req() request: SignedInRequest, @Query() query: Params): Promise<ProfitAndLoss> {
-    const asked = { ...asRange(query), compare: flag(query.compare) };
+    const asked = { ...asRange(query), compare: flag(query.compare), byMonth: flag(query.byMonth) };
     return this.#read((ledger) => profitAndLoss(this.#database, ledger, request.session!.tenant, asked));
   }
 

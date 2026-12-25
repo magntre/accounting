@@ -4,7 +4,7 @@ import { nzd, type Money } from '../../run/money.ts';
 import { Refusal } from '../refusals.ts';
 import { ruleOn } from '../rules/dated.ts';
 import { minimumWageRates, type MinimumRates, type MinimumWage } from '../rules/minimum-wage.ts';
-import type { PayFrequency } from '../rules/paye.ts';
+import { payeRules, type PayFrequency } from '../rules/paye.ts';
 import { roundedUp } from './earnings.ts';
 import { extraPayDeductions, type EarlierPay } from './extra-pay.ts';
 import { esctOn, esctRate, kiwisaverContributions, type DeductionNotice, type Membership } from './kiwisaver.ts';
@@ -426,4 +426,8 @@ function isNotWorkedOut(earning: Earning): earning is Extract<Earning, { readonl
 
 function sum(found: readonly { readonly amount: Money }[]): bigint {
   return found.reduce((cents, { amount }) => cents + amount.minor, 0n);
+}
+
+export function extraPayTaxedAtLowestRate({ payDate, extraPayRateBasisPoints }: CalculatedPay): boolean {
+  return extraPayRateBasisPoints === ruleOn(payeRules, payDate).value.bands[0]!.rateBasisPoints;
 }

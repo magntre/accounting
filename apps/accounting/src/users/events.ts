@@ -7,6 +7,7 @@ export type Action =
   | 'chart_imported'
   | 'opening_submitted'
   | 'tax_set'
+  | 'balance_date_set'
   | 'role_set'
   | 'feed_bound'
   | 'feed_unbound'

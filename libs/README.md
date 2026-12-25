@@ -42,6 +42,8 @@
   check of the whole certificate chain, gRPC calls, minting with a secret, and a
   token source. The token source reuses a token until fewer than 30 seconds of
   it remain, and keeps one for each target, tenant and set of methods.
+- `ird-nz/` writes the files Inland Revenue takes, in
+  [its own words](ird-nz/README.md). It imports only `nz-values`.
 - `ledger/` is the ledger's client. Each call mints a token for the tenant and
   that method alone. The tenant given to it must come from a verified token or a
   signed-in user's session.
@@ -50,8 +52,11 @@
   that bank. A macron is written without the macron; anything else the file
   cannot carry is refused. Start at `writeWageFile`. It imports no other
   library here.
+- `nz-values/` is what payroll and Inland Revenue share: money in New Zealand
+  dollars, calendar dates and input that cannot be read. It imports no other
+  library here.
 - `payroll-nz/` is New Zealand payroll calculation, in
-  [its own words](payroll-nz/README.md). It imports no other library here.
+  [its own words](payroll-nz/README.md). It imports only `nz-values`.
 - `platform-target/` is what a plugin that receives calls uses: core's token
   verifier, the key fetch, the listener and the registration.
 
