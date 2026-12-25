@@ -1,6 +1,7 @@
 import { connectTargetCore, startTarget, type Log } from '../../../libs/platform-target/src/index.ts';
 import { bankListener, bankMethods, bankService } from './bank/service.ts';
 import type { Database } from './database/database.ts';
+import { invoiceMethods, invoiceService } from './invoices/service.ts';
 import { listenSettings } from './settings.ts';
 
 export function startFeedListener(settings: ReturnType<typeof listenSettings>, database: Database, log: Log) {
@@ -17,8 +18,8 @@ export function startFeedListener(settings: ReturnType<typeof listenSettings>, d
       return () => clearTimeout(timer);
     },
     random: Math.random,
-    table: bankMethods,
-    services: [bankService(database, log)],
+    table: { ...bankMethods, ...invoiceMethods },
+    services: [bankService(database, log), invoiceService(database, log)],
     log,
   });
 }

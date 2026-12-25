@@ -453,7 +453,7 @@ date or description beside the old ones. `gone` counts the lines this call marke
 gone: sent by this feed before, dated inside the request's range, and not in it.
 They are not removed, and the mark is cleared when the bank sends them again, which
 counts them as `known` or `changed`. It registers the target `accounting` at the core, with
-the scope `accounting.bank_lines`, so the core's configuration names that target
+the scopes `accounting.bank_lines` and `accounting.invoices`, so the core's configuration names that target
 and lets this plugin register it, and grants each feed the scope for its tenant.
 Whoever can reach the port can use up its 16 connections and make the listener
 hold up to 256 MiB, before any token is checked, so it must not be reachable from
@@ -508,6 +508,15 @@ when that is over two days ago. Pending lines and the balance count in nothing.
 An upload with a line that a feed sends too is not removed: exclude its lines
 instead. Lines a feed sent cannot be removed as an upload, only excluded one by
 one.
+
+## A billing system
+
+`listen` also serves the [invoice contract](../../proto/magntre/invoices/v1/invoices.proto)
+under the scope `accounting.invoices`
+([why](../adr/0009-invoices-from-a-billing-system.md)). So far it takes contacts only:
+`UpsertContact` stores one per tenant and source id, and `ReceiveInvoice` answers
+`UNAVAILABLE`, so a sender keeps its invoices and tries again. A refused contact names the field in `magntre-field`, and no
+contact is logged.
 
 ## Delivery to the ledger
 

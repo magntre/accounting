@@ -115,7 +115,9 @@ that `magntre-core secret-digest < secret` prints, and recreate `core`:
 
 Run `setup` again. It makes what is missing, then stops and prints the caller and
 the target to add to `callers` and `targets` in `core/config.json`, which it does
-not edit. Add them, keeping the file's mode, and run `setup` once more.
+not edit. Add them, keeping the file's mode, and run `setup` once more. A target
+without the scope `accounting.invoices` is printed again: replace it, and
+recreate `core`.
 
 ## Checking an installation
 
