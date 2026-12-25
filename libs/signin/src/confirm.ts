@@ -65,7 +65,7 @@ export function confirmByCode(
        RETURNING code_sha256`,
       [tenant, change, user, at, codeTries],
     );
-    if (!rows.length || !timingSafeEqual(rows[0].code_sha256, hashCode(code))) {
+    if (!rows.length || !timingSafeEqual(rows[0]!.code_sha256, hashCode(code))) {
       return turnedDown(client, confirmation, 'code_refused');
     }
     await client.query('UPDATE confirmation_codes SET used_at = $3 WHERE tenant_id = $1 AND change_id = $2', [tenant, change, at]);

@@ -36,7 +36,7 @@ function json(bytes: Buffer): unknown {
 export function bodyReader({ json: jsonLimit, raw = {} }: BodyLimits) {
   return async (request: Request): Promise<void> => {
     const { 'content-type': given, 'content-length': length, 'content-encoding': encoding, 'transfer-encoding': transfer } = request.headers;
-    const type = given?.split(';')[0].trim().toLowerCase() ?? '';
+    const type = given?.split(';')[0]!.trim().toLowerCase() ?? '';
     const limit = type === 'application/json' ? jsonLimit : Object.hasOwn(raw, type) ? raw[type] : undefined;
     if (limit === undefined || (length === undefined && transfer === undefined)) return;
     if (encoding && encoding.toLowerCase() !== 'identity') throw failed(415);

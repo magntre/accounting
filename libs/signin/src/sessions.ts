@@ -57,7 +57,7 @@ export async function findSession(
       [tenant, key, new Date(now.getTime() - 60_000), now, idleSince(now, limits)],
     );
     if (!rows.length) return undefined;
-    const { user, name, role, live, stale } = rows[0];
+    const { user, name, role, live, stale } = rows[0]!;
     if (!live) {
       await client.query('DELETE FROM sessions WHERE tenant_id = $1 AND token_sha256 = $2', [tenant, key]);
       return undefined;

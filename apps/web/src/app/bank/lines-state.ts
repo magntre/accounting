@@ -9,6 +9,7 @@ export interface Ready {
   readonly lines: readonly BankLine[];
   readonly next: string | null;
   readonly open: number | null;
+  readonly held: number | null;
   readonly older: 'idle' | 'loading' | ApiError;
 }
 
@@ -18,6 +19,8 @@ function failure(error: unknown): ApiError {
   if (error instanceof ApiError) return error;
   throw error;
 }
+
+const less = (count: number | null) => (count === null ? null : count - 1);
 
 export class LinesStore {
   readonly #api: Api;
@@ -29,15 +32,18 @@ export class LinesStore {
   readonly #onlyOpen = signal(false);
   readonly onlyOpen = this.#onlyOpen.asReadonly();
 
-  constructor(api: Api, onlyOpen = false) {
+  readonly #asked: string | null;
+
+  constructor(api: Api, onlyOpen = false, asked: string | null = null) {
     this.#api = api;
+    this.#asked = asked;
     this.#onlyOpen.set(onlyOpen);
   }
 
   load(): Promise<void> {
     return this.#show(async () => {
       this.#accounts = await bankAccounts(this.#api);
-      this.#chosen = this.#accounts.find(({ id }) => id === this.#chosen?.id) ?? this.#accounts[0];
+      this.#chosen = this.#accounts.find(({ id }) => id === (this.#chosen?.id ?? this.#asked)) ?? this.#accounts[0];
     });
   }
 
@@ -61,7 +67,8 @@ export class LinesStore {
       return;
     }
     const lines = now.lines.filter((line) => line.id !== id);
-    this.#state.set({ ...now, lines, open: now.open === null ? null : now.open - 1 });
+    const counts = now.lines.some((line) => line.id === id && line.held) ? { held: less(now.held) } : { open: less(now.open) };
+    this.#state.set({ ...now, ...counts, lines });
     if (!lines.length && now.next !== null) void this.#show(async () => {});
   }
 
@@ -77,7 +84,8 @@ export class LinesStore {
     const now = this.#state();
     if (now.kind !== 'ready') return;
     const lines = now.lines.map((line) => (line.id === id ? { ...line, held: false } : line));
-    this.#state.set({ ...now, lines });
+    const open = now.open === null ? null : now.open + 1;
+    this.#state.set({ ...now, lines, open, held: less(now.held) });
   }
 
   reopened(id: string): void {
@@ -108,7 +116,7 @@ export class LinesStore {
     try {
       await choose();
       const account = this.#chosen;
-      const page = account ? await bankLines(this.#api, account, null, this.#onlyOpen()) : { lines: [], next: null, open: null };
+      const page = account ? await bankLines(this.#api, account, null, this.#onlyOpen()) : { lines: [], next: null, open: null, held: null };
       if (turn === this.#turn) this.#state.set({ kind: 'ready', accounts: this.#accounts, account, ...page, older: 'idle' });
     } catch (error) {
       if (turn === this.#turn) this.#state.set({ kind: 'failed', error: failure(error) });

@@ -81,8 +81,11 @@ const client = {
     }
     if (text.startsWith('SELECT d.id, d.kind, d.number')) return { rows: [] };
     if (text.startsWith('SELECT l.id')) return { rows: [bankLine] };
-    if (text.startsWith('SELECT count(*)::int AS open')) return { rows: [{ open: 4 }] };
+    if (text.startsWith('SELECT count(*) FILTER')) return { rows: [{ open: 4, held: 1 }] };
     if (text.startsWith('SELECT 1 FROM books')) return { rows: [] };
+    if (text.startsWith('SELECT r.id, r.pay_date')) return (counted.push(values![0]), { rows: [{ id: 'week-27', payDate: '2026-07-08', lines: 0 }] });
+    if (text.includes('SELECT c.id')) return { rows: [{ id: 'week-27', lines: 1, posting: { state: 'pending', sent: false }, reversal: null }] };
+    if (text.includes('FROM later r')) return { rows: [], rowCount: 0 };
     if (text.startsWith('SELECT count(*)::int AS count FROM postings')) return (counted.push(values), { rows: [{ count: 3 }] });
     if (text.startsWith('SELECT DISTINCT ON (rate_date)')) return (asked.push(values!.slice(1, 3)), { rows: [rate] });
     if (text.startsWith('SELECT DISTINCT ON (currency')) return { rows: [rate] };
@@ -265,6 +268,7 @@ test('every route is listed with its permission', () => {
     ['POST /api/bills/:id/supply-info', 'bills.supply_info.record'],
     ['POST /api/tax/returns/preview', 'tax.returns.read'],
     ['GET /api/payroll/accounts', 'payroll.accounts.read'],
+    ['GET /api/payroll/runs/unbooked', 'payroll.runs.read'],
     ['POST /api/payroll/accounts', 'payroll.accounts.update'],
   ]);
 });
@@ -400,6 +404,13 @@ test('the postings waiting too long for the ledger are counted for the sessionâ€
   assert.deepEqual(counted, [[tenant, 10]]);
 });
 
+test('the pay runs that are not booked are those of the sessionâ€™s tenant', async () => {
+  counted.length = 0;
+  const read = await send('GET', `/api/payroll/runs/unbooked?tenant=${user}`, { cookie: `__Host-session=${'W'.repeat(43)}` });
+  assert.deepEqual(JSON.parse(read.body), { runs: [{ id: 'week-27', payDate: '2026-07-08', state: 'SAVED', reason: null }], waiting: 1 });
+  assert.deepEqual(counted, [tenant]);
+});
+
 test('bank accounts and their lines are read, and an unknown account is not found', async () => {
   const get = (letter: string, path: string) => send('GET', path, { cookie: `__Host-session=${letter.repeat(43)}` });
   assert.deepEqual(codeOf(await send('GET', '/api/bank/accounts')), [401, 'unauthorized']);
@@ -407,8 +418,8 @@ test('bank accounts and their lines are read, and an unknown account is not foun
   const lines = `/api/bank/accounts/${bankAccount.id}/lines`;
   const { amount, currency, coding, ...line } = bankLine;
   const listed = { lines: [{ ...line, amount: { amount, currency }, coding: { state: coding } }], next: null };
-  assert.deepEqual(JSON.parse((await get('g', lines)).body), { ...listed, open: null });
-  assert.deepEqual(JSON.parse((await get('T', `${lines}?open=true`)).body), { ...listed, open: 4 });
+  assert.deepEqual(JSON.parse((await get('g', lines)).body), { ...listed, open: null, held: null });
+  assert.deepEqual(JSON.parse((await get('T', `${lines}?open=true`)).body), { ...listed, open: 4, held: 1 });
   assert.deepEqual(codeOf(await get('h', `${lines}?before=x`)), [400, 'bad_request']);
   assert.deepEqual(codeOf(await get('h', `/api/bank/accounts/${tenant}/lines`)), [404, 'not_found']);
   assert.deepEqual(codeOf(await get('U', `${lines}?open=yes`)), [400, 'bad_request']);

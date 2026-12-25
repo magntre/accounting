@@ -25,11 +25,12 @@
         "{projectRoot}/**/*",
         "{workspaceRoot}/libs/**/*",
         "{workspaceRoot}/proto/**/*",
+        "{workspaceRoot}/docs/guide/**/*",
         "{workspaceRoot}/docs/operator/README.md"
       ],
       "executor": "nx:run-commands",
       "options": {
-        "command": "node --test \"apps/accounting/src/**/*.test.ts\" \"apps/accounting/test/http/*.test.ts\""
+        "command": "node --test \"apps/accounting/src/**/*.test.ts\" \"apps/accounting/test/http/*.test.ts\" \"apps/accounting/test/guide/*.test.ts\""
       }
     },
     "build": {

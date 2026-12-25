@@ -15,3 +15,7 @@ export function isRole(role: string): role is Role {
 export function allowed(role: string, permission: Permission): boolean {
   return isRole(role) && granted[role].includes(permission);
 }
+
+export function permissionsOf(role: string): readonly Permission[] {
+  return isRole(role) ? granted[role] : [];
+}
