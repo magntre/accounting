@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import type { PoolClient } from 'pg';
 import { writeCsv, type Cell } from '../csv.ts';
 import type { Database } from '../database/database.ts';
 import { record } from '../users/events.ts';
@@ -23,14 +24,20 @@ export const exportedTables = [
   'documents',
   'events',
   'gateways',
+  'held_resolutions',
   'identities',
   'invoice_payments',
+  'payroll_accounts',
   'posting_lines',
   'postings',
   'rates',
+  'return_items',
+  'return_previews',
   'sent_invoices',
+  'supply_information',
   'tax_dues',
   'tax_registrations',
+  'tax_returns',
   'tax_rows',
   'tax_settings',
   'users',
@@ -43,33 +50,29 @@ const numeral = /^-?\d+(\.\d+)?$/;
 
 type Page = { columns: string[]; rows: (string | null)[][]; next?: (string | null)[] };
 
-function keyOf(database: Database, tenant: string, table: string): Promise<string[]> {
-  return database.withTenant(tenant, async (client) => {
-    const { rows } = await client.query<{ name: string }>(
-      `SELECT a.attname AS name FROM pg_index i
-       JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = ANY (i.indkey)
-       WHERE i.indrelid = $1::regclass AND i.indisprimary ORDER BY array_position(i.indkey::int2[], a.attnum)`,
-      [table],
-    );
-    return rows.map(({ name }) => name);
-  });
+async function keyOf(client: PoolClient, table: string): Promise<string[]> {
+  const { rows } = await client.query<{ name: string }>(
+    `SELECT a.attname AS name FROM pg_index i
+     JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = ANY (i.indkey)
+     WHERE i.indrelid = $1::regclass AND i.indisprimary ORDER BY array_position(i.indkey::int2[], a.attnum)`,
+    [table],
+  );
+  return rows.map(({ name }) => name);
 }
 
-function pageOf(database: Database, tenant: string, table: string, keys: string[], after?: (string | null)[]): Promise<Page> {
-  return database.withTenant(tenant, async (client) => {
-    const key = keys.map((name) => `"${name}"`).join(', ');
-    const places = keys.map((_, at) => `$${at + 2}`).join(', ');
-    const { fields, rows } = await client.query<(string | null)[]>({
-      text: `SELECT * FROM ${table} WHERE tenant_id = $1 ${after ? `AND (${key}) > (${places})` : ''}
-             ORDER BY ${key} LIMIT ${batch}`,
-      values: [tenant, ...(after ?? [])],
-      rowMode: 'array',
-      types: asText,
-    });
-    const columns = fields.map(({ name }) => name);
-    const last = rows.length === batch ? rows[batch - 1] : undefined;
-    return { columns, rows, next: last && keys.map((name) => last[columns.indexOf(name)]) };
+async function pageOf(client: PoolClient, tenant: string, table: string, keys: string[], after?: (string | null)[]): Promise<Page> {
+  const key = keys.map((name) => `"${name}"`).join(', ');
+  const places = keys.map((_, at) => `$${at + 2}`).join(', ');
+  const { fields, rows } = await client.query<(string | null)[]>({
+    text: `SELECT * FROM ${table} WHERE tenant_id = $1 ${after ? `AND (${key}) > (${places})` : ''}
+           ORDER BY ${key} LIMIT ${batch}`,
+    values: [tenant, ...(after ?? [])],
+    rowMode: 'array',
+    types: asText,
   });
+  const columns = fields.map(({ name }) => name);
+  const last = rows.length === batch ? rows[batch - 1] : undefined;
+  return { columns, rows, next: last && keys.map((name) => last[columns.indexOf(name)]) };
 }
 
 function cell(value: string | null): Cell {
@@ -77,16 +80,17 @@ function cell(value: string | null): Cell {
   return numeral.test(value) ? { number: value } : value;
 }
 
-export async function* everything(database: Database, tenant: string, began: Date): AsyncGenerator<Buffer> {
+async function* everything(client: PoolClient, tenant: string, began: Date): AsyncGenerator<Buffer> {
+  await client.query('SELECT set_config($1, $2, true)', ['app.tenant_id', tenant]);
   const zip = zipper(began);
   const tables = [];
   for (const table of exportedTables) {
     const files: { name: string; sha256: string; bytes: number }[] = [];
     let count = 0;
     let after: (string | null)[] | undefined;
-    const keys = await keyOf(database, tenant, table);
+    const keys = await keyOf(client, table);
     do {
-      const { columns, rows, next } = await pageOf(database, tenant, table, keys, after);
+      const { columns, rows, next } = await pageOf(client, tenant, table, keys, after);
       if (rows.length || !files.length) {
         const data = Buffer.from(writeCsv(columns, rows.map((row) => row.map(cell))));
         const sha256 = createHash('sha256').update(data).digest('hex');
@@ -103,15 +107,18 @@ export async function* everything(database: Database, tenant: string, began: Dat
   yield zip.end();
 }
 
-export function exportSlots(inAll = 2) {
-  const busy = new Set<string>();
-  return (tenant: string): (() => void) | undefined => {
-    if (busy.has(tenant) || busy.size >= inAll) return undefined;
-    busy.add(tenant);
-    return () => void busy.delete(tenant);
-  };
+export function snapshot<T>(
+  database: Database,
+  tenant: string,
+  began: Date,
+  work: (chunks: AsyncGenerator<Buffer>) => Promise<T>,
+): Promise<T> {
+  return database.read(async (client) => {
+    await client.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY');
+    return work(everything(client, tenant, began));
+  });
 }
 
-export function noteExport(database: Database, tenant: string, user: string, at: Date): Promise<void> {
-  return database.withTenant(tenant, (client) => record(client, { tenant, at, by: { user }, action: 'exported' }));
+export function noteExport(database: Database, tenant: string, operator: string, at: Date): Promise<void> {
+  return database.withTenant(tenant, (client) => record(client, { tenant, at, by: { operator }, action: 'exported' }));
 }

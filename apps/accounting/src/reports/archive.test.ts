@@ -35,3 +35,14 @@ test('every entry is listed once and reads back as it was written', async () => 
     ['b.csv', ''],
   ]);
 });
+
+test('an archive refuses an entry past the most entries or bytes it can address', async () => {
+  const at = new Date('2027-03-31T13:45:30Z');
+  const counted = zipper(at, { entries: 2, bytes: 1000 });
+  await counted.entry('a.csv', Buffer.alloc(0));
+  await counted.entry('b.csv', Buffer.alloc(0));
+  await assert.rejects(counted.entry('manifest.json', Buffer.alloc(0)), /too large/);
+  const sized = zipper(at, { entries: 10, bytes: 50 });
+  await sized.entry('a.csv', Buffer.alloc(0));
+  await assert.rejects(sized.entry('b.csv', Buffer.alloc(0)), /too large/);
+});

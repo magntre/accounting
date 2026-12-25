@@ -53,7 +53,7 @@ export async function importing<Result>(
       const id = await begin();
       for (const change of changes) {
         await client.query(
-          'INSERT INTO events (tenant_id, import_id, employee_id, employment_id, kind, changed) VALUES ($1, $2, $3, $4, $5, $6)',
+          'INSERT INTO employee_events (tenant_id, import_id, employee_id, employment_id, kind, changed) VALUES ($1, $2, $3, $4, $5, $6)',
           [tenant, id, change.employee, change.employment ?? null, change.kind, change.changed],
         );
       }

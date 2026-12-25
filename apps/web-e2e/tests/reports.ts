@@ -105,7 +105,7 @@ export async function standInReports(page: Page): Promise<void> {
   await page.route('**/api/reports/balance-sheet?*', (route) => route.fulfill({ json: sheet(new URL(route.request().url()).searchParams.get('date')!) }));
   await page.route('**/api/reports/profit-and-loss?*', (route) => {
     const asked = new URL(route.request().url()).searchParams;
-    return route.fulfill({ json: profit(asked.get('from')!, asked.get('to')!) });
+    return route.fulfill({ json: profit(asked.get('from') ?? '2025-04-01', asked.get('to') ?? '2026-03-31') });
   });
   await page.route('**/api/reports/trial-balance?*', (route) => route.fulfill({ json: report(new URL(route.request().url()).searchParams.get('date')!) }));
 }

@@ -4,7 +4,7 @@ import type { RateLimit } from './limits.ts';
 
 export type Admission =
   | { session: Session }
-  | { refused: 'unauthorized' }
+  | { refused: 'unauthorized' | 'forbidden' }
   | { refused: 'too_many_requests'; wait: number };
 
 export async function admit(
@@ -18,5 +18,6 @@ export async function admit(
   const wait = limit.take(key);
   if (wait) return { refused: 'too_many_requests', wait };
   const session = await signIn.session(cookie);
-  return session && allows(session.role) ? { session } : { refused: 'unauthorized' };
+  if (!session) return { refused: 'unauthorized' };
+  return allows(session.role) ? { session } : { refused: 'forbidden' };
 }

@@ -134,3 +134,42 @@ test('asked for lines still to code, older ones are asked the same way and the c
   assert.equal(paths.at(-1), '/api/bank/accounts/one/lines');
   assert.equal(ready(lines).open, null);
 });
+
+test('a booked line stays as on its way, also when older lines arrive after it', async () => {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  const { lines } = store(async (path) => {
+    if (path.includes('before=')) await held;
+    return served(path);
+  });
+  await lines.load();
+  const older = lines.older();
+  lines.booked('one');
+  release();
+  await older;
+  assert.deepEqual(ids(lines), ['one', 'one-old']);
+  assert.equal(ready(lines).lines[0]?.coding?.state, 'pending');
+});
+
+test('a line whose coding was taken back is open again in its place', async () => {
+  const { lines } = store(served);
+  await lines.load();
+  lines.booked('one');
+  lines.reopened('one');
+  assert.deepEqual([ids(lines), ready(lines).lines[0]?.coding], [['one'], null]);
+});
+
+test('among lines still to code a booked one leaves and is counted off, and an emptied page is asked again', async () => {
+  const { lines, paths } = store(served);
+  await lines.load();
+  await lines.showOnlyOpen(true);
+  const asked = paths.length;
+  lines.booked('one');
+  await new Promise((resolve) => setTimeout(resolve));
+  assert.equal(paths.length, asked + 1);
+  const last = store(() => ({ accounts, lines: [line('x')], next: null, open: 1 }));
+  await last.lines.showOnlyOpen(true);
+  await last.lines.load();
+  last.lines.booked('x');
+  assert.deepEqual([ids(last.lines), ready(last.lines).open], [[], 0]);
+});

@@ -1,5 +1,6 @@
-import { routes, type BankAccountView, type BankLine, type BankLines } from '../../../../../libs/api/src/routes.ts';
+import { routes, type BankAccountView, type BankLine, type BankLines, type HeldDecision, type HeldLine } from '../../../../../libs/api/src/routes.ts';
 import { ApiError, type Api } from '../api.ts';
+import { linePath } from './coding-api.ts';
 
 export type { BankLine };
 
@@ -10,7 +11,7 @@ const badAnswer = () => new ApiError(502, 'bad_answer', '');
 const isAccount = (value: Partial<BankAccount>) =>
   typeof value?.id === 'string' && typeof value.label === 'string' && typeof value.currency === 'string' && [0, 1, 2, 3, 4].includes(value.decimals ?? -1);
 
-const isDay = (value: string | undefined) => {
+export const isDay = (value: string | undefined) => {
   const day = new Date(`${value}T00:00:00Z`);
   return !Number.isNaN(day.getTime()) && day.toISOString().slice(0, 10) === value;
 };
@@ -36,4 +37,14 @@ export async function bankLines(api: Api, account: BankAccount, before: string |
   const body = (await api.get(`/${routes.bankLines.replace(':id', encodeURIComponent(account.id))}${query}`)) as Partial<BankLines> | undefined;
   if (!Array.isArray(body?.lines) || !body.lines.every((line) => isLine(line, account.currency)) || (body.next !== null && (typeof body.next !== 'string' || body.next === '')) || !isOpen(body.open)) throw badAnswer();
   return body as BankLines;
+}
+
+export async function heldCandidates(api: Api, line: string, currency: string): Promise<readonly BankLine[]> {
+  const body = (await api.get(linePath(routes.heldLine, line))) as Partial<HeldLine> | undefined;
+  if (!Array.isArray(body?.candidates) || !body.candidates.every((each) => isLine(each, currency))) throw badAnswer();
+  return body.candidates;
+}
+
+export async function decideHeld(api: Api, line: string, same: string | null): Promise<void> {
+  await api.post(linePath(routes.heldLine, line), { same } satisfies HeldDecision);
 }

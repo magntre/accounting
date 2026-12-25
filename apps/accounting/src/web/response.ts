@@ -9,6 +9,12 @@ function causeOf(error: unknown): string | undefined {
   return typeof code === 'string' && /^[A-Z0-9_]{1,40}$/.test(code) && !(error instanceof ApiError) ? code : undefined;
 }
 
+export function download(response: Response, filename: string, body: string): string {
+  response.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  response.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+  return body;
+}
+
 export function noteFailure(response: Response, code: string, error: unknown): void {
   response.locals.error = { class: error instanceof Error ? error.constructor.name : 'unknown', code, cause: causeOf(error) };
 }

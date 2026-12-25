@@ -16,7 +16,7 @@ export class ApiError extends Error {
   }
 }
 
-const conflicts = ['no_books', 'opening_exists', 'reversal_pending', 'bank_first_date', 'difference', 'coded', 'plan_changed'];
+const conflicts = ['no_books', 'opening_exists', 'reversal_pending', 'bank_first_date', 'difference', 'coded', 'plan_changed', 'not_coded', 'coding_pending', 'not_held', 'held_changed'];
 
 export function rejected({ refused }: Refused): ApiError {
   const details = refused.map(({ code, row, column, value }) => ({ code, row, column, value }));

@@ -5,11 +5,15 @@ import { inflateRawSync } from 'node:zlib';
 import pg from 'pg';
 import { Database } from '../../src/database/database.ts';
 import { loadMigrations, migrate } from '../../src/database/migrations.ts';
-import { everything, exportedTables, leftOutTables, noteExport } from '../../src/reports/everything.ts';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { run, type Host } from '../../src/commands.ts';
+import { exportedTables, leftOutTables, snapshot } from '../../src/reports/everything.ts';
 
 const name = `test_${randomUUID().replaceAll('-', '')}`;
 const at = (user: string, database = name) => ({ connectionString: `postgres://${user}@postgres:5432/${database}` });
-const [mine, theirs] = [randomUUID(), randomUUID()];
+const [mine, theirs, moving] = [randomUUID(), randomUUID(), randomUUID()];
 
 let server: Database;
 
@@ -27,13 +31,13 @@ before(async () => {
   await connected('postgres', (client) => client.query(`CREATE DATABASE ${name} OWNER accounting_migrator`), 'postgres');
   await connected('accounting_migrator', async (client) => migrate(client, await loadMigrations()));
   server = new Database(new pg.Pool(at('accounting_server')));
-  for (const tenant of [mine, theirs])
+  for (const [tenant, owner, count] of [[mine, 'Mine ', 450], [theirs, 'Theirs ', 3], [moving, 'Moving ', 201]] as const)
     await server.withTenant(tenant, async (client) => {
       await client.query("INSERT INTO books VALUES ($1, 'ledger', 'NZ', 'NZD', 'UTC')", [tenant]);
       await client.query(
         `INSERT INTO accounts (tenant_id, id, code, name, type)
          SELECT $1, gen_random_uuid(), n::text, $2 || n, 'asset' FROM generate_series(1, $3) AS n`,
-        [tenant, tenant === mine ? 'Mine ' : 'Theirs ', tenant === mine ? 450 : 3],
+        [tenant, owner, count],
       );
     });
 });
@@ -55,6 +59,7 @@ function entries(bytes: Buffer): Map<string, Buffer> {
 }
 
 test('every table of a tenant is exported or left out by name', async () => {
+  assert.deepEqual(leftOutTables, ['link_codes', 'sessions']);
   await connected('postgres', async (client) => {
     const { rows } = await client.query(
       "SELECT table_name AS name FROM information_schema.columns WHERE table_schema = 'public' AND column_name = 'tenant_id'",
@@ -64,14 +69,27 @@ test('every table of a tenant is exported or left out by name', async () => {
 });
 
 test('an export holds every row of its own tenant, page by page, under the hashes of its manifest', async () => {
-  const user = randomUUID();
-  await server.withTenant(mine, (client) => client.query("INSERT INTO users (tenant_id, id, name) VALUES ($1, $2, 'Sam')", [mine, user]));
-  await noteExport(server, mine, user, new Date());
-  const parts: Buffer[] = [];
-  for await (const part of everything(server, mine, new Date('2027-04-01T00:00:00Z'))) parts.push(part);
-  const found = entries(Buffer.concat(parts));
+  const folder = await mkdtemp(join(tmpdir(), 'export-'));
+  const out = join(folder, 'books.zip');
+  const said: string[] = [];
+  const output = { say: (line: string) => said.push(line), warn: (line: string) => said.push(line) };
+  const host = {
+    open: async () => ({ database: { withTenant: server.withTenant.bind(server), read: server.read.bind(server), close: async () => {} } }),
+    stopSignal: () => new AbortController().signal,
+  } as unknown as Host;
+  const command = ['books', 'export', '--tenant', mine, '--out', out, '--by', 'Olive'];
+  assert.equal(await run(command, {}, output, host), 0, said.join('\n'));
+  assert.equal(await run(command, {}, output, host), 2);
+  assert.match(said.at(-1)!, /already exists/);
+  await connected('postgres', async (client) => {
+    const { rows } = await client.query("SELECT 1 FROM events WHERE tenant_id = $1 AND action = 'exported'", [mine]);
+    assert.equal(rows.length, 1);
+  });
+  const bytes = await readFile(out);
+  await rm(folder, { recursive: true });
+  const found = entries(bytes);
   const manifest = JSON.parse(found.get('manifest.json')!.toString());
-  assert.deepEqual([manifest.format, manifest.began], [1, '2027-04-01T00:00:00.000Z']);
+  assert.equal(manifest.format, 1);
   const listed = manifest.tables.flatMap(({ files }: { files: { name: string; sha256: string }[] }) => files);
   for (const file of listed)
     assert.equal(createHash('sha256').update(found.get(file.name)!).digest('hex'), file.sha256);
@@ -81,5 +99,22 @@ test('an export holds every row of its own tenant, page by page, under the hashe
     found.get(file.name)!.toString().trimEnd().split('\r\n').slice(1),
   );
   assert.equal(new Set(lines).size, 450);
+  assert.ok(lines.some((line: string) => line.includes(`${mine},`) && line.includes(',7,Mine 7,asset')));
+  const [events] = table('events').files;
+  const noted = found.get(events.name)!.toString();
+  assert.ok(noted.includes('exported') && noted.includes('Olive'));
   assert.ok(![...found.values()].some((data) => data.includes('Theirs')));
+});
+
+test('an export is of one moment: what is booked while it runs is not in it', async () => {
+  const parts: Buffer[] = [];
+  const late = "INSERT INTO accounts (tenant_id, id, code, name, type) VALUES ($1, 'ffffffff-ffff-ffff-ffff-ffffffffffff', 'late', 'Late', 'asset')";
+  await snapshot(server, moving, new Date(), async (chunks) => {
+    for await (const part of chunks) {
+      if (!parts.length) await server.withTenant(moving, (client) => client.query(late, [moving]));
+      parts.push(part);
+    }
+  });
+  const manifest = JSON.parse(entries(Buffer.concat(parts)).get('manifest.json')!.toString());
+  assert.equal(manifest.tables.find((one: { table: string }) => one.table === 'accounts').rows, 201);
 });

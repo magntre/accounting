@@ -2,8 +2,7 @@ import { promisify } from 'node:util';
 import { crc32, deflateRaw } from 'node:zlib';
 
 const deflate = promisify(deflateRaw);
-const mostEntries = 0xfffe;
-const mostBytes = 0xfffffffe;
+const zipLimits = { entries: 0xfffe, bytes: 0xfffffffe };
 const utf8Names = 0x0800;
 
 function record(signature: number, fields: [2 | 4, number][], name = ''): Buffer {
@@ -14,7 +13,7 @@ function record(signature: number, fields: [2 | 4, number][], name = ''): Buffer
   return Buffer.concat([head, Buffer.from(name)]);
 }
 
-export function zipper(at: Date) {
+export function zipper(at: Date, most = zipLimits) {
   const time = (at.getUTCHours() << 11) | (at.getUTCMinutes() << 5) | (at.getUTCSeconds() >> 1);
   const date = ((at.getUTCFullYear() - 1980) << 9) | ((at.getUTCMonth() + 1) << 5) | at.getUTCDate();
   const directory: Buffer[] = [];
@@ -37,7 +36,7 @@ export function zipper(at: Date) {
         [2, 0],
       ];
       const local = Buffer.concat([record(0x04034b50, shared, name), packed]);
-      if (names.size === mostEntries || offset + local.length > mostBytes) throw new Error('the archive is too large');
+      if (names.size === most.entries || offset + local.length > most.bytes) throw new Error('the archive is too large');
       directory.push(record(0x02014b50, [[2, 20], ...shared, [2, 0], [2, 0], [2, 0], [4, 0], [4, offset]], name));
       names.add(name);
       offset += local.length;

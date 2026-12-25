@@ -1,9 +1,9 @@
 import { Body, Controller, Get, HttpCode, Inject, Post, Query, Req, Res } from '@nestjs/common';
-import { pipeline } from 'node:stream/promises';
 import {
   routes,
   type AccountLinesPage,
   type BalanceSheet,
+  type Owed,
   type ProfitAndLoss,
   type ReportLineAccounts,
   type ReportLineChoice,
@@ -12,9 +12,10 @@ import {
 } from '../../../../libs/api/src/routes.ts';
 import { Database } from '../database/database.ts';
 import type { Refused } from '../refusal.ts';
-import { everything, exportSlots, noteExport } from '../reports/everything.ts';
-import { accountLinesCsv, balanceSheetCsv, profitAndLossCsv, trialBalanceCsv } from '../reports/export.ts';
+import { accountLinesCsv, balanceSheetCsv, generalLedgerCsv, owedCsv, profitAndLossCsv, trialBalanceCsv } from '../reports/export.ts';
 import { balanceSheet } from '../reports/balance-sheet.ts';
+import { generalLedger } from '../reports/general-ledger.ts';
+import { owed } from '../reports/owed.ts';
 import { reportLineAccounts, setReportLine } from '../reports/lines.ts';
 import { profitAndLoss } from '../reports/profit-and-loss.ts';
 import { accountLines, trialBalance, type LinesAsked } from '../reports/reports.ts';
@@ -26,30 +27,24 @@ import {
   changeReportLines,
   exportAccountLines,
   exportBalanceSheet,
-  exportEverything,
+  exportGeneralLedger,
+  exportOwed,
   exportProfitAndLoss,
   exportTrialBalance,
   readAccountLines,
   readBalanceSheet,
   readProfitAndLoss,
+  readOwed,
   readReportLines,
   readTrialBalance,
 } from './permissions.ts';
-import { asDate, asRange, everyPage, ledgerFailure, text, type Params } from './report-queries.ts';
-import type { Response } from './response.ts';
+import { asDate, asRange, everyPage, ledgerFailure, maxExportLines, text, type Params } from './report-queries.ts';
+import { download, type Response } from './response.ts';
 import type { SignedInRequest } from './session.controller.ts';
 
 export const ledgerReads = Symbol('ledger reads');
 
 const exportPageLines = 1000;
-const stalledAfterMs = 60_000;
-const longestExportMs = 30 * 60_000;
-
-function download(response: Response, filename: string, body: string): string {
-  response.setHeader('Content-Type', 'text/csv; charset=utf-8');
-  response.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
-  return body;
-}
 
 function answered<Result extends object>(done: Result | Refused): Result {
   if ('refused' in done) throw rejected(done);
@@ -60,7 +55,6 @@ function answered<Result extends object>(done: Result | Refused): Result {
 export class ReportsController {
   #database: Database;
   #ledger: Reads | null;
-  #exportSlot = exportSlots();
 
   constructor(@Inject(Database) database: Database, @Inject(ledgerReads) ledger: Reads | null) {
     this.#database = database;
@@ -116,6 +110,18 @@ export class ReportsController {
     return download(response, 'account-lines.csv', accountLinesCsv(pages));
   }
 
+  @Get(routes.generalLedgerExport)
+  @Needs(exportGeneralLedger)
+  async generalLedgerExport(
+    @Req() request: SignedInRequest,
+    @Query() query: Params,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<string> {
+    const asked = { ...asRange(query), limit: maxExportLines };
+    const found = await this.#read((ledger) => generalLedger(this.#database, ledger, request.session!.tenant, asked));
+    return download(response, 'general-ledger.csv', generalLedgerCsv(found));
+  }
+
   @Get(routes.reportLines)
   @Needs(readReportLines)
   async reportLines(@Req() request: SignedInRequest): Promise<ReportLineAccounts> {
@@ -169,22 +175,21 @@ export class ReportsController {
     return download(response, 'balance-sheet.csv', balanceSheetCsv(found));
   }
 
-  @Get(routes.everythingExport)
-  @Needs(exportEverything)
-  async everythingExport(@Req() request: SignedInRequest, @Res() response: Response): Promise<void> {
-    const { tenant, user } = request.session!;
-    const done = this.#exportSlot(tenant);
-    if (!done) throw new ApiError('export_running');
-    try {
-      const began = new Date();
-      await noteExport(this.#database, tenant, user, began);
-      response.setHeader('Content-Type', 'application/zip');
-      response.setHeader('Content-Disposition', 'attachment; filename="books.zip"');
-      response.setTimeout(stalledAfterMs);
-      const signal = AbortSignal.timeout(longestExportMs);
-      await pipeline(everything(this.#database, tenant, began), response, { signal });
-    } finally {
-      done();
-    }
+  @Get(routes.owed)
+  @Needs(readOwed)
+  owed(@Req() request: SignedInRequest, @Query() query: Params): Promise<Owed> {
+    const date = asDate(query.date);
+    return this.#read((ledger) => owed(this.#database, ledger, request.session!.tenant, date));
+  }
+
+  @Get(routes.owedExport)
+  @Needs(exportOwed)
+  async owedExport(
+    @Req() request: SignedInRequest,
+    @Query() query: Params,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<string> {
+    const found = await this.owed(request, query);
+    return download(response, 'owed.csv', owedCsv(found));
   }
 }

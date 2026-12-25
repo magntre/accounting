@@ -53,7 +53,7 @@ export function unsettledNotes({ count, postings }: Unsettled, where = 'these fi
   return { refused: '', waiting: count ? `${bookings(count)} ${be(count)} still on the way to the ledger and not in ${where} yet.` : '' };
 }
 
-export function reportProblem(error: ApiError): string {
+export function reportProblem(error: ApiError, chosen = true): string {
   const refused = (given: string) => error.details.some(({ code }) => code === given);
   if (refused('no_books')) return 'The books are not set up yet.';
   if (refused('no_account')) return 'There is no account with this code.';
@@ -61,7 +61,9 @@ export function reportProblem(error: ApiError): string {
   if (refused('range')) return 'Choose a period of at most ten years that does not end before it starts.';
   if (refused('before_opening')) return 'The books were not open yet then. Choose a later date.';
   if (refused('opening_split')) return 'This period splits the opening balances. Start at the start of that financial year, or after the opening date.';
+  if (refused('no_balance_date') && !chosen) return 'The books have no balance date yet, so the current financial year is not known. Choose From and To, then press Show.';
   if (refused('no_balance_date')) return 'The books have no balance date yet, so this period cannot be shown. A period within one financial year may work.';
+  if (refused('too_large')) return 'Too many documents are open to list at this day. Choose an earlier date.';
   if (refused('page_token')) return 'The list has to be read again from the start. Press Show.';
   if (error.status === 403) return 'You are not allowed to see this report.';
   if (error.code === 'reports_not_set_up') return 'Reports are not set up on this server.';
