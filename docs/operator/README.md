@@ -180,8 +180,8 @@ its `row` and `column` where it has them, the first 20 only. Rows and columns ar
 The codes are `no_books`, `too_large`, `not_utf8`, `bad_quotes`, `bad_header`,
 `too_many_rows`, `field_count`, `bad_code`, `repeated_code`, `bad_name`,
 `bad_type`, `type_changed`, `bad_amount`, `unknown_account`, `both_sides`,
-`bad_date`, `nothing_to_book`, `difference`, `opening_exists`, `reversal_pending`
-and `bank_first_date`. `reversal_pending` passes once the reversal is booked.
+`bad_date`, `nothing_to_book`, `difference`, `opening_exists`, `reversal_pending`,
+`bank_first_date` and `pay_run_date`. `reversal_pending` passes once the reversal is booked.
 
 The entry answered has one of the states of
 [delivery to the ledger](#delivery-to-the-ledger). Sending the same file, date
@@ -654,6 +654,20 @@ It cannot be a bank account or an account with a role of its own, and it takes
 neither afterwards.
 Setting a role again counts from then on; a role cannot be unset.
 
+`listen` takes the runs under the scope `accounting.payroll`
+([contract](../../proto/magntre/payroll/v1/payroll.proto),
+[why](../adr/0013-the-payroll-journal.md)). A run is saved as sent and never
+edited. It is queued for the ledger once every role of it has an account, when it
+is sent or sent again. Until then it answers `HELD` with `UNMAPPED_ROLE`, or
+`BEFORE_OPENING` when the opening balances set since hold it. A queued run waits
+for `outbox run` or `outbox deliver`; one the ledger refuses as locked answers
+`REFUSED` with `PERIOD_LOCKED`. A request refused with an error saves
+nothing, and says why in `magntre-refusal`. A run cannot be replaced yet: a
+request with `replaces` is answered `UNIMPLEMENTED`. A run is not reversed by
+hand, so set the opening balances before runs are sent: they are refused,
+`pay_run_date`, at a date on or after the pay day of a run that is queued or
+booked.
+
 ## A bank feed
 
 A bank feed is a separate program that sends a bank account's lines
@@ -672,7 +686,7 @@ date or description beside the old ones. `gone` counts the lines this call marke
 gone: sent by this feed before, dated inside the request's range, and not in it.
 They are not removed, and the mark is cleared when the bank sends them again, which
 counts them as `known` or `changed`. It registers the target `accounting` at the core, with
-the scopes `accounting.bank_lines` and `accounting.invoices`, so the core's configuration names that target
+the scopes `accounting.bank_lines`, `accounting.invoices` and `accounting.payroll`, so the core's configuration names that target
 and lets this plugin register it, and grants each feed the scope for its tenant.
 Whoever can reach the port can use up its 16 connections and make the listener
 hold up to 256 MiB, before any token is checked, so it must not be reachable from

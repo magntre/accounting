@@ -40,6 +40,8 @@ export const expectedTables: shared.Expected = {
   invoice_payments: { policies: [tenantPolicy], triggers: ['empty', 'keep'] },
   identities: { policies: looked(`(unlinked_at IS NULL) AND (((issuer || ' '::text) || subject) = ( SELECT ${wanted} AS "nullif"))`), triggers: [] },
   link_codes: { policies: looked(`(used_at IS NULL) AND (code_sha256 = ${wantedHash})`), triggers: [] },
+  pay_run_lines: { policies: [tenantPolicy], triggers: ['empty', 'keep'] },
+  pay_runs: { policies: [tenantPolicy], triggers: ['empty', 'keep'] },
   payroll_accounts: { policies: [tenantPolicy], triggers: ['empty', 'keep'] },
   posting_lines: { policies: [tenantPolicy], triggers: ['empty', 'keep', 'together'] },
   postings: { policies: [tenantPolicy], triggers: ['empty', 'keep', 'release', 'settle'] },

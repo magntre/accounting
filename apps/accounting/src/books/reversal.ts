@@ -8,7 +8,7 @@ import { lockPostings } from './opening-balances.ts';
 export type Original = {
   id: string;
   key: string;
-  kind: 'opening' | 'reversal' | 'bank' | 'invoice' | 'payment';
+  kind: 'opening' | 'reversal' | 'bank' | 'invoice' | 'payment' | 'pay_run';
   date: string;
   state: State;
   lines: number;
@@ -36,6 +36,7 @@ export function judgeReversalByHand({ kind }: Pick<Original, 'kind'>): Refused |
   if (kind === 'invoice' || kind === 'payment') {
     return refused({ code: 'sent_posting', message: 'an invoice another system sent is corrected there' });
   }
+  if (kind === 'pay_run') return refused({ code: 'pay_run_posting', message: 'a pay run is corrected by the payroll system' });
 }
 
 export async function planReversal(database: Database, tenant: string, key: string): Promise<Original | Refused> {

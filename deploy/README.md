@@ -124,7 +124,7 @@ the target to add to `callers` and `targets` in `core/config.json`, which it doe
 not edit. No secret that exists is changed. Add them, keeping the file's mode, and
 run `setup` once more. An installation whose reports answered 503 lacks the caller
 `accounting-web`. A target
-without the scope `accounting.invoices` is printed again: replace it, and
+without the scope `accounting.payroll` is printed again: replace it, and
 recreate `core`.
 
 ## Checking an installation
