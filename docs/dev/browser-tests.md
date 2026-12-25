@@ -3,6 +3,9 @@
 `./dev e2e` runs `apps/web-e2e` in Docker. Arguments go to Playwright, for example `./dev e2e --project phone-light`.
 No browser runs on the host. CI runs them in the `browser` check.
 
+Tests of behaviour run once, at laptop width in light. The other projects check the pages in `tests/screens.spec.ts`, and
+the phone one also runs `tests/app.spec.ts`, because the menu wraps there.
+
 On a pull request `ci/browser.sh` first compares the checkout with `main`. When every changed path is one that
 `apps/web-e2e/unseen.sh` lists, the check passes without running them. On `main`, and whenever the comparison fails,
 they run. A new folder runs them until it is listed; list one only if neither image nor test reads it.
