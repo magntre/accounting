@@ -1,0 +1,16 @@
+# Local Claude Code setup (review skill, agents, workflows, personas).
+.claude/
+
+# Review skill output
+.review/
+
+node_modules/
+dist/
+.nx/
+coverage/
+
+# Local environment files and keys
+.env
+.env.*
+*.pem
+*.key

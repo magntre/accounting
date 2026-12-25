@@ -1,0 +1,19 @@
+{
+  "name": "magntre-accounting",
+  "version": "0.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=24.18"
+  },
+  "dependencies": {
+    "@grpc/grpc-js": "1.14.7",
+    "@grpc/proto-loader": "0.8.1"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "nx": "24.2.1",
+    "typescript": "6.0.3"
+  }
+}

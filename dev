@@ -1,0 +1,27 @@
+#!/bin/sh
+# ./dev: runs the project's tool containers (see compose.yaml and docs/dev/).
+#
+#   ./dev npm <args...>   npm, for example: ./dev npm ci
+#   ./dev nx <args...>    Nx, for example: ./dev nx run-many -t test
+#
+# The tool is a service name from compose.yaml. Arguments and the exit code
+# pass through unchanged. Paths in arguments are relative to the repository
+# root, whatever directory this is run from.
+set -eu
+
+root=$(cd "$(dirname "$0")" && pwd)
+
+if [ $# -eq 0 ]; then
+  echo "usage: ./dev <tool> [args...]   (tools: npm, nx and node)" >&2
+  exit 2
+fi
+
+case "$1" in
+  -*)
+    echo "dev: the first argument must be a tool name, not an option: $1" >&2
+    exit 2
+    ;;
+esac
+
+mkdir -p "$root/.claude" "$root/.review" "$root/node_modules"
+exec docker compose -f "$root/compose.yaml" run --rm "$@"
