@@ -22,7 +22,6 @@ export function accountLinesView(page: AccountLinesPage) {
     caption: currencies.length === 1 ? `Amounts in ${currencies[0]}${smallest}` : `Amounts${smallest}`,
     empty: page.lines.length === 0 && page.next === null,
     rows: page.lines.map((line) => ({
-      key: `${line.entryId} ${line.key} ${line.debit ? 'debit' : 'credit'}`,
       date: formatDay(line.date, 0),
       what: (line.kind && kinds[line.kind]) || line.key,
       debit: shown(line, 'debit'),

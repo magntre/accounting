@@ -13,7 +13,7 @@ import { accountLinesExport, type LinesAsked } from './reports-api.ts';
   template: `
     @let now = store.state();
     <h1 tabindex="-1">Account lines</h1>
-    <p class="no-print"><a routerLink="/reports/trial-balance">Back to the trial balance</a></p>
+    <p class="no-print"><a routerLink="/reports/trial-balance" [queryParams]="{ date: asOf() ?? to() }">Back to the trial balance</a></p>
     @if (!account()) {
       <p>Choose an account in the trial balance to see its lines.</p>
     } @else {
@@ -66,7 +66,7 @@ import { accountLinesExport, type LinesAsked } from './reports-api.ts';
                 </tr>
               </thead>
               <tbody>
-                @for (row of view.rows; track row.key) {
+                @for (row of view.rows; track $index) {
                   <tr role="row">
                     <td role="cell" class="day">{{ row.date }}</td>
                     <td role="cell" class="details">{{ row.what }}</td>
@@ -111,6 +111,7 @@ export class AccountLinesComponent implements OnChanges {
   readonly account = input<string>();
   readonly from = input<string>();
   readonly to = input<string>();
+  readonly asOf = input<string>();
   protected readonly store = new AccountLinesStore(inject(API));
   protected readonly shown = computed(() => {
     const now = this.store.state();
@@ -135,6 +136,6 @@ export class AccountLinesComponent implements OnChanges {
     event.preventDefault();
     if (!from || !to) return;
     if (from === this.asked.from && to === this.asked.to) void this.store.load(this.asked);
-    else void this.#router.navigate([], { queryParams: { account: this.asked.code, from, to } });
+    else void this.#router.navigate([], { queryParams: { account: this.asked.code, from, to, asOf: this.asOf() ?? this.to() } });
   }
 }

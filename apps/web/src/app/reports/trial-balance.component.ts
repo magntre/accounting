@@ -1,8 +1,8 @@
-import { Component, computed, inject } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { Component, computed, inject, input, type OnChanges } from '@angular/core';
+import { Router, RouterLink } from '@angular/router';
 import { NoticeComponent } from '../notice.component.ts';
 import { API, SESSION } from '../services.ts';
-import { reportProblem, today } from './report-texts.ts';
+import { dayAsked, reportProblem, today } from './report-texts.ts';
 import { trialBalanceExport } from './reports-api.ts';
 import { TrialBalanceStore } from './trial-balance-state.ts';
 import { trialBalanceView } from './trial-balance-view.ts';
@@ -65,7 +65,7 @@ import { trialBalanceView } from './trial-balance-view.ts';
                   <td role="cell" class="day">{{ row.code }}</td>
                   <td role="cell" class="details">
                     @if (row.code) {
-                      <a routerLink="/reports/account-lines" [queryParams]="{ account: row.code, to: now.report.date }">{{ row.name }}</a>
+                      <a routerLink="/reports/account-lines" [queryParams]="{ account: row.code, to: now.report.date, asOf: now.report.date }">{{ row.name }}</a>
                     } @else {
                       {{ row.name }}
                     }
@@ -96,7 +96,8 @@ import { trialBalanceView } from './trial-balance-view.ts';
   `,
   styleUrl: './reports.css',
 })
-export class TrialBalanceComponent {
+export class TrialBalanceComponent implements OnChanges {
+  readonly date = input<string>();
   protected readonly store = new TrialBalanceStore(inject(API));
   protected readonly shown = computed(() => {
     const now = this.store.state();
@@ -104,19 +105,21 @@ export class TrialBalanceComponent {
   });
   protected readonly problem = reportProblem;
   protected readonly file = trialBalanceExport;
-  protected asked: string;
+  protected asked = '';
+  readonly #router = inject(Router);
+  readonly #session = inject(SESSION);
 
-  constructor() {
-    const now = inject(SESSION).state();
-    this.asked = today(now.kind === 'signed-in' ? now.session.timeZone : 'UTC');
+  ngOnChanges(): void {
+    const now = this.#session.state();
+    this.asked = dayAsked(this.date()) ?? today(now.kind === 'signed-in' ? now.session.timeZone : 'UTC');
     void this.store.load(this.asked);
   }
 
   protected show(event: Event, date: string): void {
     event.preventDefault();
     if (!date) return;
-    this.asked = date;
-    void this.store.load(date);
+    if (date === this.asked) void this.store.load(date);
+    else void this.#router.navigate([], { queryParams: { date } });
   }
 
   protected print(): void {

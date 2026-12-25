@@ -17,10 +17,13 @@ export function yearUpTo(date: string): string {
   return next.toISOString().slice(0, 10);
 }
 
+export function dayAsked(given: string | undefined): string | undefined {
+  return given && /^\d{4}-\d{2}-\d{2}$/.test(given) && !Number.isNaN(Date.parse(given)) ? given : undefined;
+}
+
 export function periodAsked(from: string | undefined, to: string | undefined, fallback: string): { from: string; to: string } {
-  const day = (given: string | undefined) => (given && /^\d{4}-\d{2}-\d{2}$/.test(given) && !Number.isNaN(Date.parse(given)) ? given : undefined);
-  const end = day(to) ?? fallback;
-  return { from: day(from) ?? yearUpTo(end), to: end };
+  const end = dayAsked(to) ?? fallback;
+  return { from: dayAsked(from) ?? yearUpTo(end), to: end };
 }
 
 export function standing({ final, lockedThrough }: { final: boolean; lockedThrough: string }): string {
