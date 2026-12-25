@@ -1,0 +1,42 @@
+import { addDays, type CalendarDate } from '../../../../libs/payroll-nz/src/run/dates.ts';
+import { allowed } from '../access/permissions.ts';
+import type { Recorded } from '../hours/store.ts';
+import { approval, beforeSwitch, daysFrom, employedOn, employedWithin, mondayOf, type Viewing } from './shared.ts';
+
+export function weekShown(day: CalendarDate) {
+  const from = mondayOf(day);
+  return { from, to: addDays(from, 6), previous: addDays(from, -7), next: addDays(from, 7) };
+}
+
+export function hoursPage(viewing: Viewing & { readonly day: CalendarDate; readonly records: readonly Recorded[] }) {
+  const { day, records, employments, viewer, today, switchesOn } = viewing;
+  const week = weekShown(day);
+  const days = daysFrom(week.from, 7);
+  const enters = allowed(viewer.role, 'hours.enter');
+  const onDay = new Map(records.map((record) => [`${record.employmentId} ${record.date}`, record]));
+  const rows = employments
+    .filter((employment) => employedWithin(employment, week.from, week.to))
+    .map((employment) => {
+      const cells = days.map((date) => {
+        const found = onDay.get(`${employment.id} ${date}`);
+        return {
+          date,
+          mayEnter: enters && employedOn(employment, date) && date <= today && !beforeSwitch(viewing, date),
+          record: found && {
+            id: found.id,
+            ordinaryHundredths: found.ordinaryHundredths,
+            overtimeHundredths: found.overtimeHundredths,
+            corrects: found.corrects,
+            ...approval(viewing, 'hours.approve', found),
+          },
+        };
+      });
+      const total = (kind: 'ordinaryHundredths' | 'overtimeHundredths') =>
+        cells.reduce((sum, { record }) => sum + (record?.[kind] ?? 0n), 0n);
+      const { id: employmentId, employee, name, role } = employment;
+      const totals = { ordinaryHundredths: total('ordinaryHundredths'), overtimeHundredths: total('overtimeHundredths') };
+      return { employmentId, employee, name, role, cells, totals };
+    });
+  const mayApprove = rows.flatMap(({ cells }) => cells.flatMap(({ record }) => (record?.mayApprove ? [record.id] : [])));
+  return { ...week, days, rows, mayApprove };
+}
