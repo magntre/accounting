@@ -3,10 +3,11 @@ import type { IncomingMessage } from 'node:http';
 import type { Server, ServerOptions } from 'node:https';
 import type { AddressInfo, Socket } from 'node:net';
 import type { Clock } from '../clock.ts';
-import { fromProxy } from './client.ts';
-import { ApiError } from './errors.ts';
+import { clientAddress, fromProxy, type Proxies } from './client.ts';
+import { ApiError, type ErrorCode } from './errors.ts';
 import { addressKey, RateLimit } from './limits.ts';
 import { noteFailure, sendError, type Response } from './response.ts';
+import { isCallback, startsSignIn } from './rules.ts';
 import { protect, serveInterface, type Middleware, type StaticHost } from './serve.ts';
 import { serveRenewals, tlsOptions, type RenderedSettings, type ServerSettings } from './settings.ts';
 
@@ -30,18 +31,40 @@ export type Hosting = {
   routes?: Middleware<Response>;
 };
 
-type Request = IncomingMessage & { route?: { path: string } };
+type Request = IncomingMessage & { path: string; route?: { path: string } };
 type Next = () => void;
 
-function started(log: Log, now: Clock) {
+const logsAddress: Record<ErrorCode, boolean> = {
+  bad_request: false,
+  refused: false,
+  unauthorized: true,
+  forbidden: true,
+  wrong_origin: true,
+  not_found: false,
+  conflict: false,
+  too_large: true,
+  unsupported_media_type: true,
+  wrong_host: true,
+  too_many_requests: true,
+  internal: false,
+  unavailable: false,
+  reports_not_set_up: false,
+  provider_unavailable: false,
+};
+
+function started(log: Log, now: Clock, proxies: Proxies | undefined) {
   return (request: Request, response: Response, next: Next) => {
     const from = now();
     response.locals.requestId = randomUUID();
+    const client = clientAddress(request, proxies);
+    const signing = isCallback(request.path) || startsSignIn(request.method ?? '', request.path);
     response.once('close', () => {
       const { requestId, who, error } = response.locals;
       const route = request.route?.path ?? '-';
       const status = response.writableFinished ? response.statusCode : 'aborted';
-      log(JSON.stringify({ requestId, route, status, ms: now() - from, ...who, error: error?.class, code: error?.code, cause: error?.cause }));
+      const refused = error ? logsAddress[error.code as ErrorCode] : false;
+      const address = signing || refused ? client : undefined;
+      log(JSON.stringify({ requestId, route, status, ms: now() - from, address, ...who, error: error?.class, code: error?.code, cause: error?.cause }));
     });
     next();
   };
@@ -72,7 +95,7 @@ function boundConnections(server: Server, settings: RenderedSettings, log: Log, 
     const address = addressKey(peer);
     const held = open.get(address) ?? 0;
     if (held >= settings.connectionsPerAddress) {
-      if (!reported.take('')) log(JSON.stringify({ refused: 'connections' }));
+      if (!reported.take(address)) log(JSON.stringify({ refused: 'connections', address }));
       socket.destroy();
       return;
     }
@@ -92,7 +115,7 @@ type Served =
 export async function listenWeb<App extends Host>(app: App, ...[settings, hosting]: Served): Promise<Web<App>> {
   const { log, now, mediaTypes, routes } = hosting;
   app.disable('x-powered-by');
-  app.use(started(log, now));
+  app.use(started(log, now, settings.proxies));
   app.use(
     protect({
       origin: settings.origin,
