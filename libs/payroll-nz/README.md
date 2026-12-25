@@ -155,13 +155,24 @@ PAYE, student loan, KiwiSaver both ways, ESCT and other deductions.
 journal lines.
 
 - Time is summed for each name and rate, then rounded up to the cent.
-- Each rate for time worked is checked against the minimum wage of the day it
-  was worked, so a day with no rate entered is refused. Leave and other pay give
-  the minutes paid, also for salaried staff, and each line's amount is held to
-  the minimum wage for those minutes: of the day a leave line was taken when it
-  says, and otherwise of the last day of the pay period. So
-  average daily pay below today's minimum for the hours is refused. Another line
-  that is not wages, such as an allowance, says `not-wages`.
+- Work is held to the minimum wage over the pay period as a whole, never
+  across pay periods: all time lines, other pay with minutes and public holiday
+  lines for work, against the minimum for their minutes. Time takes the minimum
+  of the day it was worked, so a day with no rate entered is refused; a public
+  holiday worked takes that of the day when the line says it, and other lines
+  that of the last day of the pay period.
+- Other pay says the minutes paid, also for salaried staff, or `not-wages` for
+  an allowance or a reimbursement, which does not count, or
+  `for-minutes-on-other-lines` for commission, productivity pay or a top-up,
+  which counts and adds no minutes. That commission and productivity pay count
+  toward the minimum wage is not verified: the Minimum Wage Act 1983 has not
+  been read for it.
+- Leave that was not worked may be below the minimum wage for its minutes, as
+  average daily pay can be (Holidays Act 2003 s 9A). It is paid, with a
+  `leave-below-minimum-wage` notice of the amount and the minimum for the
+  employer to check. A public holiday line says whether it was worked (s 50).
+- Someone paid under a minimum wage exemption permit (`minimumWage` given as
+  `exemption-permit`) is refused.
 - The employer says who is on the starting-out or training wage, and confirms
   that its conditions are met (`lowerWageConditionsMet`). There is no minimum under 16, and then what the
   employer said is not looked at.
@@ -172,9 +183,10 @@ journal lines.
   so (KiwiSaver Act 2006 s 4). Accommodation provided as a benefit and overseas
   living costs are refused. A cash accommodation allowance for work in New
   Zealand is other pay.
-- In a run that ends employment, annual, alternative and public holiday leave
-  lines say the day in the pay period the leave was taken. Holiday pay paid out
-  is an extra pay.
+- The day a leave line was taken is in the pay period, or before it and after
+  the last of `earlierPays`, and then paid late as wages; only annual holidays
+  are paid ahead. In a run that ends employment, annual, alternative and public
+  holiday leave lines say the day. Holiday pay paid out is an extra pay.
 - An extra pay, such as a bonus or a lump sum of holiday pay at the end of
   employment, is marked `extra` and taxed as one.
 - `earlierPays` are the pays of the employment before this one, one for each pay

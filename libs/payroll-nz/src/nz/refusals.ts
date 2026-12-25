@@ -49,11 +49,15 @@ export const refusals = {
     byHand: 'Put it in the same run as the wages for the pay period, or work it out with Inland Revenue guide IR335.',
   },
   'below-minimum-wage': { what: 'Pay below the minimum wage', byHand: 'Raise the rate or the pay to at least the minimum wage.' },
+  'minimum-wage-exemption-permit': {
+    what: 'Pay under a minimum wage exemption permit',
+    byHand: 'Work the pay out by hand at the rate on the permit.',
+  },
   'accommodation-benefit': { what: 'Accommodation provided as a benefit and not paid in money', byHand: taxByHand },
   'overseas-living-costs': { what: 'Accommodation and other costs of living overseas', byHand: taxByHand },
   'holiday-lump-sum-as-leave': {
     what: 'Holiday pay paid out at the end of employment entered as leave',
-    byHand: 'Enter it as an extra pay, or give the day the leave was taken within the pay period.',
+    byHand: 'Enter it as an extra pay, or give the day the leave was taken: in the pay period, or since the last pay.',
   },
   'lower-wage-conditions-not-confirmed': {
     what: 'The starting-out or training wage without its conditions confirmed',
