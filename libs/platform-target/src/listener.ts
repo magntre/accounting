@@ -37,6 +37,7 @@ export type ListenerOptions = {
   services: readonly Service[];
   log: Log;
   requestBytes?: number;
+  connections?: number;
 };
 
 export class CallError extends Error {
@@ -149,7 +150,7 @@ export async function startListener(options: ListenerOptions) {
     handshakeTimeout: HANDSHAKE_MS,
   });
   const sockets = new Set<Socket>();
-  tls.maxConnections = CONNECTIONS;
+  tls.maxConnections = options.connections ?? CONNECTIONS;
   tls.on('connection', (socket) => {
     sockets.add(socket);
     socket.on('close', () => sockets.delete(socket));

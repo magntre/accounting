@@ -59,7 +59,7 @@ unless the plugin sets `requestBytes`, at most 4 MiB, and a larger one is
 raised limit, down to 4. A request is read whole before its token is checked, so
 at 4 MiB one connection can make the listener hold 16 MiB, and the 256
 connections it takes at most, 4 GiB. Set no more than the largest request
-needs.
+needs, and with a raised limit set `connections` below 256 too.
 
 A caller certificate that fails is judged as the handshake ends, before anything
 the caller sent is read, and the connection is closed. Refused connections are

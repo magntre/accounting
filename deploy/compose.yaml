@@ -154,6 +154,34 @@ services:
     volumes:
       - ${MAGNTRE_HOME:?}/accounting:/pki:ro
 
+  accounting-feed:
+    <<: [*service, *hardened, *accounting]
+    command: ["listen"]
+    stop_grace_period: 15s
+    environment:
+      <<: *books
+      ACCOUNTING_LISTEN: 0.0.0.0:8443
+      ACCOUNTING_LISTEN_CERT: /pki/server.pem
+      ACCOUNTING_LISTEN_KEY: /pki/server.key
+      ACCOUNTING_LISTEN_CALLER_CA: /pki/caller-ca.pem
+      ACCOUNTING_CORE_ADDRESS: core:8443
+      ACCOUNTING_CORE_CA: /pki/core-ca.pem
+      ACCOUNTING_CORE_SECRET_FILE: /pki/core.secret
+      ACCOUNTING_CORE_ISSUER: magntre-core
+    volumes:
+      - ${MAGNTRE_HOME:?}/accounting/database.password:/pki/database.password:ro
+      - ${MAGNTRE_HOME:?}/accounting/database-ca.pem:/pki/database-ca.pem:ro
+      - ${MAGNTRE_HOME:?}/accounting/core.secret:/pki/core.secret:ro
+      - ${MAGNTRE_HOME:?}/accounting/core-ca.pem:/pki/core-ca.pem:ro
+      - ${MAGNTRE_HOME:?}/accounting/server.pem:/pki/server.pem:ro
+      - ${MAGNTRE_HOME:?}/accounting/server.key:/pki/server.key:ro
+      - ${MAGNTRE_HOME:?}/accounting/caller-ca.pem:/pki/caller-ca.pem:ro
+    depends_on:
+      core:
+        condition: service_started
+      postgres:
+        condition: service_healthy
+
   accounting:
     <<: [*service, *hardened, *accounting]
     profiles: [web]

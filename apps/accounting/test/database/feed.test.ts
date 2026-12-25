@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { after, before, test } from 'node:test';
 import pg from 'pg';
 import { importPull } from '../../src/bank/feed-import.ts';
+import { bankService } from '../../src/bank/service.ts';
 import { readPull, type Pull } from '../../src/bank/feed.ts';
 import { exit, run, type Host } from '../../src/commands.ts';
 import { Database } from '../../src/database/database.ts';
@@ -32,6 +33,7 @@ async function command(line: string, input = '', tenant = mine): Promise<[number
     open: async () => ({ database: new Database(new pg.Pool(at('accounting_server'))) }),
     input: async () => Buffer.from(input),
     serve: () => Promise.reject(new Error('must not serve')),
+    listen: () => Promise.reject(new Error('must not serve')),
     stopSignal: () => AbortSignal.abort(),
   };
   const code = await run([...line.split(' '), '--tenant', tenant], {}, output, host);
@@ -71,7 +73,7 @@ const line = (id: string, amount = '-500', more: { previous_id?: string } = {}) 
 
 function pull(account: string, lines: ReturnType<typeof line>[], pulled_at = '2026-05-01T00:00:00Z'): Pull {
   const read = readPull(
-    { bank_account_id: account, from: '2026-04-01', to: '2026-04-30', pulled_at, lines },
+    { bank_account_id: account, from_date: '2026-04-01', to_date: '2026-04-30', pulled_at, lines },
     new Date(),
   );
   assert.ok(!('refusal' in read));
@@ -123,6 +125,13 @@ test('a bound feed adds each line once, for its own tenant only', async () => {
   });
   assert.deepEqual(await feed([line('a2')]), { ...counts, added: 0, known: 1, held: 0 });
   assert.equal(await stored(), 5);
+  const logged: unknown[] = [];
+  const { handlers } = bankService(server, (event, fields) => logged.push([event, fields]));
+  const sent = { from_date: '2026-04-01', to_date: '2026-04-30', pulled_at: '2026-05-01T00:00:00Z', lines: [line('a2')] };
+  const known = { ...counts, added: 0, known: 1, held: 0 };
+  const answer = await handlers.ImportLines({ bank_account_id: id, ...sent }, { tenant: mine, sub: 'feed' } as never, () => {});
+  assert.deepEqual(answer, known);
+  assert.deepEqual(logged, [['bank lines taken', { tenant: mine, sub: 'feed', account: id, ...known }]]);
   const older = pull(id, [line('z')], '2026-04-30T23:59:59.999Z');
   assert.equal(await refusal(importPull(server, { tenant: mine, sub: 'feed' }, older)), 'STALE_PULL');
   assert.equal(await stored(), 5);

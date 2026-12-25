@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import pg from 'pg';
-import { databaseSettings, ledgerSettings, serverSettings, SettingsError, bankFileBytes } from './settings.ts';
+import { databaseSettings, ledgerSettings, serverSettings, SettingsError, bankFileBytes, addressSetting, listenSettings } from './settings.ts';
 
 const url = 'postgres://accounting_server@database:5432/accounting';
 const withPassword = Object.assign(new URL(url), { password: 'secret' }).href;
@@ -97,10 +97,41 @@ test('the core and the ledger need their addresses, authorities and secret', () 
   }
 });
 
+test('the feed listener needs every one of its settings', () => {
+  const folder = mkdtempSync(join(tmpdir(), 'accounting-'));
+  try {
+    const file = join(folder, 'value');
+    writeFileSync(file, 'value\n');
+    const env = {
+      ACCOUNTING_LISTEN: '0.0.0.0:8443',
+      ACCOUNTING_LISTEN_CERT: file,
+      ACCOUNTING_LISTEN_KEY: file,
+      ACCOUNTING_LISTEN_CALLER_CA: file,
+      ACCOUNTING_CORE_ADDRESS: 'core:443',
+      ACCOUNTING_CORE_CA: file,
+      ACCOUNTING_CORE_SECRET_FILE: file,
+      ACCOUNTING_CORE_ISSUER: 'core',
+    };
+    assert.equal(listenSettings(env).core.secret(), 'value');
+    for (const name of Object.keys(env)) {
+      assert.throws(() => listenSettings({ ...env, [name]: undefined }), new RegExp(`${name} is not set`));
+    }
+  } finally {
+    rmSync(folder, { recursive: true });
+  }
+});
+
 test('the largest statement file is 1 MiB unless set to a number of bytes', () => {
   assert.equal(bankFileBytes({}), 1048576);
   assert.equal(bankFileBytes({ ACCOUNTING_BANK_FILE_BYTES: '4096' }), 4096);
   for (const text of ['0', '0100', '10000000', '1MB']) {
     assert.throws(() => bankFileBytes({ ACCOUNTING_BANK_FILE_BYTES: text }), /number of bytes/);
   }
+});
+
+test('a listening address is a host and a port', () => {
+  const read = (value: string) => addressSetting({ ADDRESS: value }, 'ADDRESS');
+  assert.deepEqual(read('0.0.0.0:8443'), { host: '0.0.0.0', port: 8443 });
+  assert.deepEqual(read('[::1]:8443'), { host: '::1', port: 8443 });
+  for (const value of ['8443', '0.0.0.0', '0.0.0.0:65536', '::1:8443']) assert.throws(() => read(value), SettingsError);
 });

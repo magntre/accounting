@@ -88,6 +88,7 @@ test('the commands reach the books of the tenant named, and no other', async () 
     open: async () => ({ database, ledger }),
     input: async () => Buffer.from('code,name,type\n100,Their bank,asset'),
     serve: () => Promise.reject(new Error('must not serve')),
+    listen: () => Promise.reject(new Error('must not serve')),
     stopSignal: () => AbortSignal.abort(),
   };
   const setup = ['setup', '--tenant', other, '--country', 'NZ', '--currency', 'NZD', '--time-zone', 'Pacific/Auckland'];

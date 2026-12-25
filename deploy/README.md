@@ -79,11 +79,29 @@ A published port is not held back by most host firewall rules, so choose the
 address with that in mind. Add `--env-file "$MAGNTRE_HOME/web.env"` to the
 Compose commands above once it exists.
 
-## An installation made before accounting joined
+## A bank feed
 
-Run `setup` again. It makes what accounting needs, then stops and prints the
-caller to add to `callers` in `core/config.json`, which it does not edit. Add it,
-keeping the file's mode, and run `setup` once more.
+The `accounting-feed` service takes the lines of a
+[bank feed](../docs/operator/README.md#a-bank-feed). Its port is not published: a
+feed runs on this server and joins the network `magntre_back`, where it finds
+`core:8443` and `accounting-feed:8443` and trusts `accounting/core-ca.pem` and
+`accounting/server-ca.pem`. Give it a secret of its own, 32 random bytes as 43
+base64url characters, add it to `callers` in `core/config.json` with the digest
+that `magntre-core secret-digest < secret` prints, and recreate `core`:
+
+```json
+{
+  "name": "my-feed",
+  "secrets": ["<digest>"],
+  "grants": [{ "target": "accounting", "tenants": ["<tenant>"], "scopes": ["accounting.bank_lines"] }]
+}
+```
+
+## An installation made before this version
+
+Run `setup` again. It makes what is missing, then stops and prints the caller and
+the target to add to `callers` and `targets` in `core/config.json`, which it does
+not edit. Add them, keeping the file's mode, and run `setup` once more.
 
 ## Checking an installation
 
@@ -110,7 +128,7 @@ missing. Server certificates last 397 days and the authorities three years.
 
 To renew a server certificate, bring `ca/` back, move the certificate aside (for
 example `ledger/server.pem` in `MAGNTRE_HOME`; the others are in `core/` and
-`postgres/`) under a name that does not end in `.pem`, so that `check` no longer
+`postgres/` and `accounting/`) under a name that does not end in `.pem`, so that `check` no longer
 reads it, run `setup`, restart the containers with the Compose command above
 and `restart` in place of `logs`, and move `ca/` away again. There is no
 procedure yet for replacing an authority.
@@ -118,8 +136,8 @@ procedure yet for replacing an authority.
 ## What is reachable
 
 Only the web server's port is published. The web server is given accounting's
-database password and not its secret at the core, which only the `books` service
-holds. The network of the database, the core
+database password and not its secret at the core, which only the `books` and
+`accounting-feed` services hold. The network of the database, the core
 and the ledger has no way out; the web server is also on an ordinary network,
 from which it can reach out. The database accepts only TLS 1.3 with the
 MLKEM1024 key exchange from another container, and only the two roles each of the

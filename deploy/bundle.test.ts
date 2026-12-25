@@ -28,13 +28,15 @@ case "$*" in
   *" --no-deps books check") [ "\${BROKEN:-}" != check ] || exit 1 ;;
   "image inspect"* | "build "* | "pull "*) echo "sha256:$(printf %064d 1)" ;;
   *" --no-deps expiry") [ "\${BROKEN:-}" != certificates ] || exit 1 ;;
-  *" ps --status running --services") [ "\${BROKEN:-}" != docker ] || exit 1; printf '%s\\n' \${RUNNING-postgres core ledger accounting} ;;
+  *" ps --status running --services") [ "\${BROKEN:-}" != docker ] || exit 1; printf '%s\\n' \${RUNNING-postgres core ledger accounting-feed accounting} ;;
   "inspect "*) echo 2026-01-01T00:00:00Z ;;
-  *" ps -q ledger") echo ledger-container ;;
+  *" ps -q ledger" | *" ps -q accounting-feed") echo ledger-container ;;
   *" logs "*)
     [ -n "\${SILENT:-}" ] || echo 'Ready: a usable key set'
     [ -n "\${SILENT:-}\${UNREGISTERED:-}" ] || echo 'accepted the registration'
-    [ -n "\${UNSERVING:-}" ] || echo 'serving https://books.example' ;;
+    [ -n "\${UNSERVING:-}" ] || echo 'serving https://books.example'
+    [ -n "\${DEAF:-}" ] || echo '{"event":"listening"}'
+    [ -n "\${UNHEARD:-}" ] || echo '"msg":"target registered","caller":"accounting"' ;;
 esac
 `;
 
@@ -98,6 +100,12 @@ test('the core is given the digest of each secret, and accounting one tenant of 
   assert.match(read('ledger/core.secret'), /^[A-Za-z0-9_-]{43}$/);
   assert.notEqual(read('accounting/core.secret'), read('ledger/core.secret'));
   assert.match(tenant, /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
+  assert.deepEqual(JSON.parse(read('core/config.json')).targets[1], {
+    name: 'accounting',
+    address: 'accounting-feed:8443',
+    registeredBy: 'accounting',
+    scopes: ['accounting.bank_lines'],
+  });
   assert.deepEqual(JSON.parse(read('core/config.json')).callers, [
     { name: 'ledger-service', secrets: [digest('ledger/core.secret')] },
     {
@@ -119,7 +127,14 @@ test('an installation without accounting keeps its core config and is told what 
   const refused = files(box);
   assert.equal(refused.status, 1);
   assert.match(refused.stderr, /add this caller[^]*"name": "accounting"/);
+  assert.match(refused.stderr, /add this target[^]*"registeredBy": "accounting"/);
   assert.equal(readFileSync(config, 'utf8'), '{ "callers": [] }');
+  const caller = /add this caller[^\n]*\n([^]*?)setup: add this target/.exec(refused.stderr)![1]!;
+  writeFileSync(config, `{ "callers": [${caller}] }`);
+  const half = files(box);
+  assert.equal(half.status, 1);
+  assert.doesNotMatch(half.stderr, /add this caller/);
+  assert.match(half.stderr, /add this target/);
 });
 
 test('database rules for accounting are added to an existing file once', (t) => {
@@ -183,7 +198,7 @@ test('every key made is ML-DSA-87, and the core keeps its own as seeds', (t) => 
   const box = sandbox(t);
   files(box);
   const made = readFileSync(box.calls, 'utf8').split('\n').filter((call) => call.startsWith('openssl genpkey '));
-  assert.equal(made.length, 7);
+  assert.equal(made.length, 8);
   for (const call of made) assert.match(call, / -algorithm ML-DSA-87 /);
   assert.deepEqual(
     made.filter((call) => call.includes('seed-only')).map((call) => call.slice(call.indexOf(box.bundle) + box.bundle.length)),
@@ -252,6 +267,9 @@ test('setup fails when the ledger does not register', (t) => {
   assert.equal(result.status, 1);
   assert.match(result.stderr, /did not register/);
   assert.match(setup(sandbox(t), { UNREGISTERED: '1' }).stderr, /did not register/);
+  for (const silent of [{ DEAF: '1' }, { UNHEARD: '1' }] as Record<string, string>[]) {
+    assert.match(setup(sandbox(t), silent).stderr, /bank feed listener did not register/);
+  }
 });
 
 test('only the web server is published, on this host unless told otherwise, and nothing is pulled', () => {
@@ -289,7 +307,7 @@ test('the database takes only TLS with MLKEM1024, and the platform containers ar
   for (const name of ['core', 'migrate', 'ledger']) {
     assert.match(compose, new RegExp(`^  ${name}:\\n    <<: \\[\\*(service|offline), \\*hardened\\]$`, 'm'), name);
   }
-  for (const [name, base] of [['accounting-migrate', 'offline'], ['books', 'offline'], ['accounting', 'service']]) {
+  for (const [name, base] of [['accounting-migrate', 'offline'], ['books', 'offline'], ['accounting-feed', 'service'], ['accounting', 'service']]) {
     assert.match(compose, new RegExp(`^  ${name}:\\n    <<: \\[\\*${base}, \\*hardened, \\*accounting\\]$`, 'm'), name);
   }
   assert.match(compose, /^  postgres:\n    <<: \*service$/m);
@@ -299,7 +317,7 @@ test('the database takes only TLS with MLKEM1024, and the platform containers ar
   }
   const lasting = [...compose.matchAll(/^  ([\w-]+):\n    <<: (?:\*service|\[\*service\b)/gm)].map((match) => match[1]);
   const checked = readFileSync(join(deploy, 'check'), 'utf8').match(/services="[^\n]*/g)?.join(' ') ?? '';
-  assert.equal(lasting.length, 4);
+  assert.equal(lasting.length, 5);
   for (const name of lasting) {
     assert.match(checked, new RegExp(`[" ]${name}[" ]`), name);
   }
@@ -336,14 +354,15 @@ test('check is quiet about a healthy installation, and names whatever needs atte
   const box = sandbox(t);
   assert.match(check(box).stderr, /run setup first/);
   assert.equal(setup(box).status, 0);
-  const healthy = check(box, { RUNNING: 'postgres core ledger' });
+  const healthy = check(box, { RUNNING: 'postgres core ledger accounting-feed' });
   assert.equal(healthy.status, 0, healthy.stderr);
   assert.equal(healthy.stdout, 'check: nothing needs attention\n');
   writeFileSync(join(box.bundle, 'web.env'), '');
   for (const [extra, message] of [
     [{ BROKEN: 'certificates' }, /the certificates did not pass/],
     [{ BROKEN: 'check' }, /accounting's database did not pass its check/],
-    [{ RUNNING: 'postgres core ledger' }, /accounting is not running/],
+    [{ RUNNING: 'postgres core ledger accounting-feed' }, /accounting is not running/],
+    [{ RUNNING: 'postgres core ledger accounting' }, /accounting-feed is not running/],
     [{ RUNNING: '' }, /ledger is not running/],
     [{ BROKEN: 'docker' }, /docker compose does not answer, so nothing was checked/],
   ] as const) {

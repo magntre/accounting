@@ -342,6 +342,41 @@ account id that the feed is configured with. One account takes one feed: to chan
 it, unbind first.
 `--unbind` stops it and forgets the time of its last pull.
 
+`listen` serves the feeds. An answer counts the lines sent: `added`, `known`,
+`before_start` and `held`, a line kept aside because a file or an earlier feed
+may have stored it already. A line whose id is already stored is `known`: a
+changed amount, date or description is not yet kept, nor is it noticed that a
+line is gone, so `changed` and `gone` are 0. It registers the target `accounting` at the core, with
+the scope `accounting.bank_lines`, so the core's configuration names that target
+and lets this plugin register it, and grants each feed the scope for its tenant.
+Whoever can reach the port can use up its 16 connections and make the listener
+hold up to 256 MiB, before any token is checked, so it must not be reachable from
+untrusted hosts.
+
+A refused request says why in the `magntre-refusal` trailer:
+
+| Status | Reason |
+|---|---|
+| `INVALID_ARGUMENT` | `BAD_REQUEST`, `TOO_MANY_LINES`, `BAD_LINE`, `SAME_ID_TWICE` |
+| `NOT_FOUND` | `UNKNOWN_ACCOUNT` |
+| `FAILED_PRECONDITION` | `NOT_BOUND`, `CURRENCY_MISMATCH`, `STALE_PULL`, `CLOCK_AHEAD` |
+
+A refusal of one line also has `magntre-line`, counted from 0, and
+`magntre-field`. A feed with more than 1,000 lines sends them as shorter ranges
+of dates. The same request is refused again until the feed or the books
+change: a `STALE_PULL` needs a newer pull, and a `CLOCK_AHEAD` a corrected
+clock. Pending lines and the balance are accepted and not yet kept.
+Each call is logged with the tenant, the feed's name and the
+counts or the reason.
+
+| Variable for `listen` | Meaning |
+|---|---|
+| `ACCOUNTING_LISTEN` | Address and port, such as `0.0.0.0:8443`. |
+| `ACCOUNTING_LISTEN_CERT`, `ACCOUNTING_LISTEN_KEY` | The listener's certificate and key. |
+| `ACCOUNTING_LISTEN_CALLER_CA` | The authority of a caller's certificate, where one is presented. |
+| `ACCOUNTING_CORE_ADDRESS`, `ACCOUNTING_CORE_CA`, `ACCOUNTING_CORE_SECRET_FILE` | The core, as for the commands that call the ledger. |
+| `ACCOUNTING_CORE_ISSUER` | The `issuer` of the core's configuration. |
+
 A line marked `[held]` may be one that a file or an earlier feed already stored:
 the same date and amount. `bank exclude` leaves it marked and the file's line counting. Lines a feed
 sent cannot be removed as an upload, only excluded one by one.
