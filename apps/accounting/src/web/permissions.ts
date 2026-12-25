@@ -4,8 +4,9 @@ export const readAccounts = 'accounts.read';
 export const importChart = 'accounts.import';
 export const readOpening = 'opening.read';
 export const bookOpening = 'opening.book';
+export const readBank = 'bank.read';
 
-const owner = [useSession, readAccounts, importChart, readOpening, bookOpening] as const;
+const owner = [useSession, readAccounts, importChart, readOpening, bookOpening, readBank] as const;
 
 export type Permission = typeof publicRoute | (typeof owner)[number];
 

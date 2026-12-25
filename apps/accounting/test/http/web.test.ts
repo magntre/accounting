@@ -30,12 +30,31 @@ const accounts = [
   { id: 'a1', code: '100', name: 'Bank', type: 'asset', role: null },
   { id: 'a2', code: 'OPENING', name: 'Opening', type: 'equity', role: 'opening_balances' },
 ];
+const bankAccount = {
+  id: '8b3e1a4c-5d6f-4e70-9b12-3456789abcde',
+  code: '100',
+  label: 'Everyday',
+  currency: 'NZD',
+  firstDate: '2026-04-01',
+  kind: 'term',
+};
+const bankLine = {
+  id: '9c4f2b5d-6e70-4f81-ac23-456789abcdef',
+  date: '2026-04-02',
+  amount: '-1250',
+  currency: 'NZD',
+  description: 'Rent',
+  excluded: 'twice',
+};
 const client = {
-  query: async (text: string) => {
+  query: async (text: string, values?: unknown[]) => {
     if (text.startsWith('SELECT tenant_id FROM sessions')) return { rows: [{ tenant_id: tenant }] };
     if (text.startsWith('SELECT u.id')) return { rows: [{ user, name: 'Sam', role: 'owner', live: true }] };
     if (text.startsWith('SELECT country')) return { rows: [{ country: 'NZ', currency: 'NZD', timeZone: 'UTC' }] };
     if (text.startsWith('SELECT id, code')) return { rows: accounts };
+    if (text.startsWith('SELECT x.id')) return { rows: [{ ...bankAccount, mapping: {}, timeZone: 'UTC' }] };
+    if (text.startsWith('SELECT FROM bank_accounts')) return { rows: values?.[1] === bankAccount.id ? [{}] : [] };
+    if (text.startsWith('SELECT l.id')) return { rows: [bankLine] };
     if (text.startsWith('SELECT 1 FROM books')) return { rows: [] };
     return { rows: [], rowCount: 1 };
   },
@@ -144,6 +163,8 @@ test('every route is listed with its permission', () => {
     ['POST /api/accounts/import', 'accounts.import'],
     ['GET /api/opening', 'opening.read'],
     ['POST /api/opening', 'opening.book'],
+    ['GET /api/bank/accounts', 'bank.read'],
+    ['GET /api/bank/accounts/:id/lines', 'bank.read'],
   ]);
 });
 
@@ -187,6 +208,20 @@ test('the books API takes a CSV file and says why it refuses one', async () => {
   assert.deepEqual(JSON.parse(plan.body).difference, { amount: '500', currency: 'NZD' });
   const disagreed = await post('f', '/api/opening?date=2026-03-31&difference=5.00', balances);
   assert.deepEqual(detailed(disagreed), [409, 'conflict', [{ code: 'difference' }]]);
+});
+
+test('bank accounts and their lines are read, and an unknown account is not found', async () => {
+  const get = (letter: string, path: string) => send('GET', path, { cookie: `__Host-session=${letter.repeat(43)}` });
+  assert.deepEqual(codeOf(await send('GET', '/api/bank/accounts')), [401, 'unauthorized']);
+  assert.deepEqual(JSON.parse((await get('g', '/api/bank/accounts')).body), { accounts: [{ ...bankAccount, decimals: 2 }] });
+  const lines = `/api/bank/accounts/${bankAccount.id}/lines`;
+  const { amount, currency, ...line } = bankLine;
+  assert.deepEqual(JSON.parse((await get('g', lines)).body), {
+    lines: [{ ...line, amount: { amount, currency } }],
+    next: null,
+  });
+  assert.deepEqual(codeOf(await get('h', `${lines}?before=x`)), [400, 'bad_request']);
+  assert.deepEqual(codeOf(await get('h', `/api/bank/accounts/${tenant}/lines`)), [404, 'not_found']);
 });
 
 test('a route without a permission is refused', async () => {

@@ -3,6 +3,8 @@ import { randomUUID } from 'node:crypto';
 import { after, before, test } from 'node:test';
 import pg from 'pg';
 import { bankAccounts } from '../../src/bank/accounts.ts';
+import { placeOf } from '../../src/bank/pages.ts';
+import { linePage } from '../../src/bank/views.ts';
 import { saveOpening, type Opening } from '../../src/books/opening-balances.ts';
 import { exit, run, type Host } from '../../src/commands.ts';
 import { Database } from '../../src/database/database.ts';
@@ -199,4 +201,34 @@ test('lines are stored once, marked and never deleted, and only for their tenant
       await assert.rejects(client.query(`TRUNCATE ${table} CASCADE`), /not allowed/);
     }
   });
+});
+
+test('lines are paged newest first, without removed uploads, for their own tenant', async () => {
+  const rows = (date: string, count: number) => Array.from({ length: count }, (_, row) => `${date},1.00,Sale ${row}`);
+  const upload = async (...lines: string[]) => {
+    const input = ['Date,Amount,Payee', ...lines].join('\n');
+    const [, said] = await command('bank import --account 100 --save', input, theirs);
+    return /as upload (\S+)/.exec(said)![1];
+  };
+  await upload(...rows('03/04/2026', 60), ...rows('02/04/2026', 41));
+  const removed = await upload(...rows('04/04/2026', 1));
+  assert.equal((await command(`bank remove-upload --upload ${removed}`, '', theirs))[0], exit.done);
+  const [{ id }] = await bankAccounts(server, theirs, '100');
+  const [{ line }] = await inTenant(`SELECT line_id AS line FROM bank_line_versions WHERE line_date = '2026-04-02' LIMIT 1`, theirs);
+  assert.equal((await command(`bank exclude --line ${line} --reason twice`, '', theirs))[0], exit.done);
+  await inTenant(
+    `INSERT INTO bank_line_versions (tenant_id, line_id, bank_account_id, number, line_date, amount, currency, description)
+     SELECT tenant_id, line_id, bank_account_id, 2, '2026-04-05', amount, currency, description
+     FROM bank_line_versions WHERE line_id = '${line}'`,
+    theirs,
+  );
+
+  const first = (await linePage(server, theirs, id, undefined))!;
+  const second = (await linePage(server, theirs, id, placeOf(first.next!)))!;
+  const dates = [...first.lines, ...second.lines].map((line) => line.date);
+  assert.deepEqual([first.lines.length, second.lines.length, second.next], [100, 1, null]);
+  assert.deepEqual(dates, ['2026-04-05', ...Array(60).fill('2026-04-03'), ...Array(40).fill('2026-04-02')]);
+  assert.deepEqual([first.lines[0].id, first.lines[0].excluded], [line, 'twice']);
+  assert.equal(new Set([...first.lines, ...second.lines].map((line) => line.id)).size, 101);
+  assert.equal(await linePage(server, mine, id, undefined), undefined);
 });

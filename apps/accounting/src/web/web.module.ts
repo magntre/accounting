@@ -15,6 +15,7 @@ import { APP_FILTER, APP_GUARD } from '@nestjs/core';
 import type { Send } from '../books/submit-opening.ts';
 import { Database } from '../database/database.ts';
 import { SignIn } from '../signin/flow.ts';
+import { BankController } from './bank.controller.ts';
 import { BooksController, sendPending } from './books.controller.ts';
 import { ApiError } from './errors.ts';
 import { RateLimit, shared } from './limits.ts';
@@ -88,7 +89,7 @@ export class WebModule {
   static register(database: Database, signIn: SignIn, limit: RateLimit, send: Send | null): DynamicModule {
     return {
       module: WebModule,
-      controllers: [HealthController, SignInController, SessionController, BooksController],
+      controllers: [HealthController, SignInController, SessionController, BooksController, BankController],
       providers: [
         { provide: Database, useValue: database },
         { provide: SignIn, useValue: signIn },

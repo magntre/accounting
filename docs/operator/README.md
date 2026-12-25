@@ -128,9 +128,22 @@ until `outbox run` or `outbox deliver`. With either set, it starts only with eve
 
 | Route | Takes |
 |---|---|
-| `GET /api/accounts`, `GET /api/opening` | Nothing. |
+| `GET /api/accounts`, `GET /api/opening`, `GET /api/bank/accounts` | Nothing. |
+| `GET /api/bank/accounts/{id}/lines` | `before`: the `next` of the page before, to read older lines. |
 | `POST /api/accounts/import` | The chart as `text/csv`; `dryRun=true` to write nothing. |
 | `POST /api/opening` | The balances as `text/csv`; `date`; `dryRun=true`, or else `difference`: the `difference.amount` the dry run returned, signed and in minor units, which may be left out when it is `0`. |
+
+A bank account is answered with its `currency`, that currency's `decimals`, the
+`firstDate` its lines start on and its `kind`: `call`, `term`, or `null` when
+none was given.
+
+The lines of a bank account come newest first, 100 to a page. `amount.amount` is
+in minor units: money in is positive and money out negative. `{id}` is the
+account's `id`, not its `code`. An excluded line is listed with `excluded`, the
+reason as it was typed, otherwise `null`; lines of a removed upload are not
+listed. `next` is `null` on the last page, and belongs to the account it was
+answered for. A `before` that is no such value answers 400; an account the
+tenant does not have answers 404.
 
 A refused file answers 400, 409 or 413 with `error.details`, each a `code` with
 its `row` and `column` where it has them, the first 20 only. Rows and columns are those of the file.
