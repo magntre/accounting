@@ -80,6 +80,28 @@ test('what is left out is said: uncoded lines, unclaimed and earlier entries', (
   assert.equal(view().heldBack, '');
 });
 
+test('late entries are listed in their box when counted, and apart when not', () => {
+  const late = (id: string, advice: 'include' | 'amend' | 'reason_needed', included: boolean) => ({ ...item(id, 'standard_sale', '11500', '1500'), advice, ground: 'ground', included });
+  const seen = view({ late: [{ period: { start: '2025-11-01', end: '2025-12-31', due: '2026-01-15' }, items: [late('a', 'include', true), late('b', 'amend', false), late('c', 'reason_needed', false), late('d', 'include', false)] }] });
+  const boxFive = seen.boxes.find(({ number }) => number === '5')!.entries!;
+  assert.deepEqual(boxFive.map(({ id, kind }) => [id, kind.split('. ')[1]]), [['a', 'Late, from the period ending 31 Dec 2025']]);
+  assert.equal(seen.empty, '');
+  const group = (end: string, id: string, code: string) => ({ period: { start: '2025-09-01', end, due: '2026-01-15' }, items: [{ ...late(id, 'reason_needed', true), code }] });
+  const two = view({ late: [group('2025-10-31', 'e', 'exempt_sale'), group('2025-12-31', 'f', 'standard_sale')] });
+  assert.deepEqual(
+    two.aside.map(({ entries }) => entries.map(({ id, kind }) => [id, kind.split('. ')[1]])),
+    [[['e', 'Late, from the period ending 31 Oct 2025']]],
+  );
+  assert.deepEqual(
+    seen.aside.map(({ title, entries }) => [title, entries.map(({ id }) => id)]),
+    [
+      ['1 late entry in no box: amend the return it belongs to', ['b']],
+      ['1 late entry in no box: this screen cannot yet give the reason needed to count it', ['c']],
+      ['1 late entry in no box: left out by choice', ['d']],
+    ],
+  );
+});
+
 test('a rounding difference is said, and two uncoded lines are counted', () => {
   assert.equal(view({ rounding: money('-1') }).rounding, 'Box 15 differs from the GST of the lines by \u22120.01, from rounding.');
   assert.equal(view().rounding, '');
@@ -125,6 +147,9 @@ test('the preview is asked for the period named, and a half answer or another pe
     { unsettled: { count: 1 } },
     { unsettled: { count: 1, postings: [null] } },
     { period: { start: '2026-01-01', end: '2026-02-28' } },
+    { late: [{ period: {}, items: [] }] },
+    { late: [{ period: { end: '2025-12-31' }, items: [{ ...item('a', 'standard_sale', '115', '15'), advice: 'include' }] }] },
+    { late: [{ period: { end: '2025-12-31' }, items: [{ ...item('a', 'standard_sale', '115', '15'), advice: 'skip', included: false }] }] },
   ]) {
     await assert.rejects(returnPreview(answering({ ...preview(), ...bad }), undefined), { code: 'bad_answer' });
   }

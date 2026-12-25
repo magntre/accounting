@@ -10,12 +10,16 @@ const counted = (number: number, one: string, many: string) => `${number} ${numb
 
 export function returnView(report: TaxReturnPreview, decimals: number, today: string) {
   const { period, currency, lines, unclaimed, unfiled, uncodedLines } = report;
+  const late = report.late.flatMap(({ period: original, items }) => items.map((item) => ({ ...item, original: original.end })));
+  const counting = [...lines, ...late.filter((item) => item.included)];
+  const leftOut = (advice: (typeof late)[number]['advice']) => late.filter((item) => !item.included && item.advice === advice);
   const figure = (amount: string) => formatFigure(amount, decimals);
+  const kind = ({ code, original }: TaxReturnItem & { original?: string }) => `${codeLabels[code] ?? code}${original ? `. Late, from the period ending ${formatDay(original, 0)}` : ''}`;
   const entry = (item: TaxReturnItem, taxOnly = false): Entry => ({
     id: item.id,
     date: formatDay(item.date, 0),
     what: item.document ? `${item.document.kind} ${item.document.number}, ${item.document.party}` : (item.description ?? 'Entry'),
-    kind: codeLabels[item.code] ?? item.code,
+    kind: kind(item),
     amount: figure(taxOnly ? item.tax.amount : item.gross.amount),
   });
   const boxed = new Set(boxes.flatMap(({ codes }) => codes ?? []));
@@ -26,14 +30,14 @@ export function returnView(report: TaxReturnPreview, decimals: number, today: st
     title: `${formatDay(period.start, 0)} to ${formatDay(period.end, 0)}. Due ${formatDay(period.due, 0)}.`,
     end: period.end,
     running: period.end >= today ? 'This period has not ended, so the figures will change.' : '',
-    empty: lines.length === 0 ? 'Nothing booked in this period.' : '',
+    empty: counting.length === 0 ? 'Nothing booked in this period.' : '',
     result: toPay === 0n ? 'Nothing to pay.' : `${toPay < 0n ? 'Refund' : 'To pay'}: ${size} ${currency}`,
     boxes: boxes.map(({ number, label, codes, taxOnly, working }) => ({
       number,
       label,
       working: working ?? '',
       amount: figure(report.boxes[number]!.amount),
-      entries: codes ? lines.filter((item) => codes.includes(item.code)).map((item) => entry(item, taxOnly)) : null,
+      entries: codes ? counting.filter((item) => codes.includes(item.code)).map((item) => entry(item, taxOnly)) : null,
     })),
     rounding: rounding === 0n ? '' : `Box 15 differs from the GST of the lines by ${figure(report.rounding.amount)}, from rounding.`,
     warnings: report.warnings.map(({ message }) => message),
@@ -54,10 +58,19 @@ export function returnView(report: TaxReturnPreview, decimals: number, today: st
         entries: unfiled.items.map((item) => entry(item)),
         total: unfiled.count,
       },
+      ...[
+        { items: leftOut('amend'), one: 'amend the return it belongs to', many: 'amend the returns they belong to' },
+        { items: leftOut('reason_needed'), one: 'this screen cannot yet give the reason needed to count it', many: 'this screen cannot yet give the reason needed to count them' },
+        { items: leftOut('include'), one: 'left out by choice', many: 'left out by choice' },
+      ].map(({ items, one, many }) => ({
+        title: `${counted(items.length, 'late entry', 'late entries')} in no box: ${items.length === 1 ? one : many}`,
+        entries: items.map((item) => entry(item)),
+        total: items.length,
+      })),
       {
-        title: 'Entries of this period that belong in no box',
-        entries: lines.filter((item) => !boxed.has(item.code)).map((item) => entry(item)),
-        total: lines.filter((item) => !boxed.has(item.code)).length,
+        title: 'Entries that belong in no box',
+        entries: counting.filter((item) => !boxed.has(item.code)).map((item) => entry(item)),
+        total: counting.filter((item) => !boxed.has(item.code)).length,
       },
     ].filter(({ total }) => total > 0),
   };

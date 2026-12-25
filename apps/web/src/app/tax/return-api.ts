@@ -1,9 +1,11 @@
 import { ApiError, type Api } from '../api.ts';
-import { routes, type Money, type TaxReturnItem, type TaxReturnPreview } from '../../../../../libs/api/src/routes.ts';
+import { routes, type Money, type TaxLateItem, type TaxReturnItem, type TaxReturnPreview } from '../../../../../libs/api/src/routes.ts';
 
 export const boxNumbers = ['5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15'] as const;
 
 const isMoney = (value: Money | undefined, currency: string) => typeof value?.amount === 'string' && /^-?\d{1,30}$/.test(value.amount) && value.currency === currency;
+
+const advices: Record<TaxLateItem['advice'], true> = { include: true, amend: true, reason_needed: true };
 
 const isText = (value: unknown) => typeof value === 'string';
 
@@ -23,6 +25,8 @@ function isPreview(body: Partial<TaxReturnPreview> | undefined): body is TaxRetu
     isMoney(body.toPay, currency) &&
     isMoney(body.rounding, currency) &&
     isItems(body.lines) &&
+    Array.isArray(body.late) &&
+    body.late.every((group) => isText(group?.period?.end) && isItems(group.items) && group.items.every((item) => typeof item.included === 'boolean' && Object.hasOwn(advices, item.advice))) &&
     isItems(body.unclaimed) &&
     typeof body.unfiled?.count === 'number' &&
     isItems(body.unfiled.items) &&
