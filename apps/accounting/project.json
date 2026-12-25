@@ -24,7 +24,8 @@
       "inputs": [
         "{projectRoot}/**/*",
         "{workspaceRoot}/libs/**/*",
-        "{workspaceRoot}/proto/**/*"
+        "{workspaceRoot}/proto/**/*",
+        "{workspaceRoot}/docs/operator/README.md"
       ],
       "executor": "nx:run-commands",
       "options": {

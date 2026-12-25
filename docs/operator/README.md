@@ -638,10 +638,11 @@ docker run --rm <settings> -v <folder>:/export accounting books export --tenant 
 every table the business owns, and `manifest.json`, which gives the `format` of
 the archive (1), when it `began`, under `tables` each table's number of `rows`
 and its `files` with their `name`, `sha256` and `bytes`, and under `leftOut` the
-tables not exported: sessions and sign-in codes. A file is named by its own
+tables not exported: sessions and sign-in codes. A table's file is named by its own
 hash, and one table can have several, each with the heading row, to be read in
 the order listed. `format` is the version of this layout of files and manifest,
-not of the tables: columns are those of the database, may change from one version
+not of the tables: a new key in the manifest or a new folder does not change it,
+and a reader passes over those it does not know. Columns are those of the database, may change from one version
 of accounting to the next, and are to be read by their headings. No attachments
 are stored yet.
 
@@ -678,6 +679,31 @@ The file holds everything: contacts, bank account numbers and transactions, and
 users' names and emails. It is not encrypted. Move it off the server only over an
 encrypted connection, keep it where the books' owner alone can read it, encrypted,
 and remove the copies no longer needed.
+
+### Readable files
+
+The folder `plain/` of the zip holds the same books for a person or another
+system: accounts by their code, names in place of ids, amounts with their
+decimals. An amount in a currency this release does not know is in minor units,
+and its `currency` says so. A file of more than 5,000 rows goes on in
+`-part-2`, `-part-3` and so on. `plain/0-read-me.txt` says what every column holds,
+and `manifest.json` lists each under `plain` with its `name`, `rows`, `sha256`
+and `bytes`. The journal
+and GST returns have no readable file yet, and nothing reads the zip back in.
+
+| File | Columns |
+|---|---|
+| `plain/1-accounts.csv` | `code,name,type,used for` |
+| `plain/2-contacts.csv` | `name,email,country,address,tax number` |
+| `plain/3-unpaid-invoices-and-bills.csv` | `kind,number,contact,date,due date,currency,total,paid,still owed,payments not in the books` |
+| `plain/4-bank-transactions.csv` | `account code,account name,date,description,currency,amount,left out because` |
+
+For example, `plain/3-unpaid-invoices-and-bills.csv` with invented figures:
+
+```csv
+kind,number,contact,date,due date,currency,total,paid,still owed,payments not in the books
+invoice,INV-7,Example Customer,2027-03-12,2027-04-20,NZD,1150.00,400.00,750.00,0.00
+```
 
 ## Chart of accounts
 

@@ -130,7 +130,7 @@ const listed = `d.id, d.kind, d.number, d.party, d.document_date::text AS date, 
 
 const sentBy = `LEFT JOIN sent_invoices s ON s.tenant_id = d.tenant_id AND s.source_id = d.source_id`;
 
-export const openOn = `WITH payments AS (${payments(() => '')}
+export const everyOpenOn = `WITH payments AS (${payments(() => '')}
   ), paid AS (SELECT document_id, ${sums} FROM payments GROUP BY document_id)
   SELECT ${listed}, sum(l.gross)::text AS total, coalesce(paid.amount, 0)::text AS paid,
     coalesce(paid.unbooked, 0)::text AS "notBooked"
@@ -139,7 +139,9 @@ export const openOn = `WITH payments AS (${payments(() => '')}
   ${sentBy}
   WHERE d.tenant_id = $1 AND d.removed_at IS NULL AND d.document_date <= $2
   GROUP BY d.tenant_id, d.id, s.due_date, paid.amount, paid.unbooked
-  HAVING sum(l.gross) <> coalesce(paid.amount, 0) OR paid.unbooked IS NOT NULL
+  HAVING sum(l.gross) <> coalesce(paid.amount, 0) OR paid.unbooked IS NOT NULL`;
+
+export const openOn = `${everyOpenOn}
   LIMIT ${mostDocuments + 1}`;
 
 export const openPage = `SELECT ${listed}, d.source_id IS NOT NULL AS sent, line.total::text AS total,

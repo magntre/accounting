@@ -131,8 +131,10 @@ test('an export is of one moment: what is booked while it runs is not in it', as
       parts.push(part);
     }
   });
-  const manifest = JSON.parse(entries(Buffer.concat(parts)).get('manifest.json')!.toString());
+  const found = entries(Buffer.concat(parts));
+  const manifest = JSON.parse(found.get('manifest.json')!.toString());
   assert.equal(manifest.tables.find((one: { table: string }) => one.table === 'accounts').rows, 201);
+  assert.ok(!found.get('plain/1-accounts.csv')!.toString().includes('late'));
 });
 
 test('an export whose connection is cut between two pages fails, and the process goes on', async () => {
@@ -144,4 +146,83 @@ test('an export whose connection is cut between two pages fails, and the process
     for await (const part of chunks) assert.ok(part);
   });
   await assert.rejects(read, /connection|terminating/i);
+});
+
+test('the readable files follow the books: names for ids, unpaid documents, the latest version of a bank line', async () => {
+  const [tenant, account, document, removed, bank, upload, line, excluded, gone, held, taken] = Array.from({ length: 11 }, () =>
+    randomUUID(),
+  );
+  await server.withTenant(tenant, async (client) => {
+    const add = (text: string, ...values: unknown[]) => client.query(text, [tenant, ...values]);
+    await add("INSERT INTO books VALUES ($1, 'ledger', 'NZ', 'NZD', 'UTC')");
+    await add("INSERT INTO accounts (tenant_id, id, code, name, type) VALUES ($1, $2, '100', 'Cheque', 'asset')", account);
+    await add("INSERT INTO contacts VALUES ($1, 'c1', 1, 'Example Customer', '', 'NZ', '{1 Example Street}', '')");
+    for (const [id, number, removedAt] of [[document, 'INV-7', null], [removed, 'INV-8', '2027-03-13']]) {
+      await add(
+        `INSERT INTO documents (tenant_id, id, kind, number, party, document_date, due_date, currency, removed_at)
+         VALUES ($1, $2, 'invoice', $3, 'Example Customer', '2027-03-12', '2027-04-20', 'NZD', $4)`,
+        id,
+        number,
+        removedAt,
+      );
+      await add('INSERT INTO document_lines VALUES ($1, $2, 1, $3, 1000, 150, 1150)', id, account);
+    }
+    await add(
+      `INSERT INTO bank_accounts (tenant_id, id, account_id, label, currency, first_date, mapping)
+       VALUES ($1, $2, $3, 'Everyday', 'NZD', '2027-04-01', '{}')`,
+      bank,
+      account,
+    );
+    await add("INSERT INTO bank_uploads (tenant_id, id, bank_account_id, source) VALUES ($1, $2, $3, 'feed')", upload, bank);
+    await add('INSERT INTO bank_lines (tenant_id, id, bank_account_id, upload_id) VALUES ($1, $2, $3, $4)', line, bank, upload);
+    for (const [number, description] of [[1, 'PENDING'], [2, 'Example payment']])
+      await add(
+        `INSERT INTO bank_line_versions (tenant_id, line_id, bank_account_id, number, line_date, amount, currency, description)
+         VALUES ($1, $2, $3, $4, '2027-04-02', -500, 'NZD', $5)`,
+        line,
+        bank,
+        number,
+        description,
+      );
+    for (const [id, day, column, value] of [
+      [excluded, 3, 'excluded_reason', 'Private'],
+      [gone, 4, 'gone_at', '2027-04-05'],
+      [held, 5, 'held', true],
+      [taken, 6, 'removed_at', '2027-04-05'],
+    ]) {
+      await add(
+        `INSERT INTO bank_lines (tenant_id, id, bank_account_id, upload_id, ${column}) VALUES ($1, $2, $3, $4, $5)`,
+        id,
+        bank,
+        upload,
+        value,
+      );
+      await add(
+        `INSERT INTO bank_line_versions (tenant_id, line_id, bank_account_id, number, line_date, amount, currency, description)
+         VALUES ($1, $2, $3, 1, $4, 100, 'NZD', $5)`,
+        id,
+        bank,
+        `2027-04-0${day}`,
+        column,
+      );
+    }
+  });
+  const parts: Buffer[] = [];
+  await snapshot(server, tenant, new Date(), async (chunks) => {
+    for await (const part of chunks) parts.push(part);
+  });
+  const found = entries(Buffer.concat(parts));
+  const rows = (name: string) => found.get(`plain/${name}.csv`)!.toString().trimEnd().split('\r\n').slice(1);
+  assert.deepEqual(rows('1-accounts'), ['100,Cheque,asset,']);
+  assert.deepEqual(rows('2-contacts'), ['Example Customer,,NZ,1 Example Street,']);
+  assert.deepEqual(rows('3-unpaid-invoices-and-bills'), ['invoice,INV-7,Example Customer,2027-03-12,2027-04-20,NZD,11.50,0.00,11.50,0.00']);
+  assert.deepEqual(rows('4-bank-transactions'), [
+    '100,Everyday,2027-04-02,Example payment,NZD,-5.00,',
+    '100,Everyday,2027-04-03,excluded_reason,NZD,1.00,Private',
+    '100,Everyday,2027-04-04,gone_at,NZD,1.00,the bank feed no longer has it',
+    '100,Everyday,2027-04-05,held,NZD,1.00,waiting for a decision: it may repeat another line',
+  ]);
+  const listed: { name: string; sha256: string }[] = JSON.parse(found.get('manifest.json')!.toString()).plain;
+  assert.deepEqual(listed.map(({ name }) => name), [...found.keys()].filter((name) => name.startsWith('plain/')));
+  for (const { name, sha256 } of listed) assert.equal(createHash('sha256').update(found.get(name)!).digest('hex'), sha256);
 });
