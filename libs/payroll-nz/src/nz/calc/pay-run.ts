@@ -7,7 +7,7 @@ import { minimumWagePerHour, type MinimumWage } from '../rules/minimum-wage.ts';
 import type { PayFrequency } from '../rules/paye.ts';
 import { roundedUp } from './earnings.ts';
 import { extraPayDeductions, type EarlierPay } from './extra-pay.ts';
-import { esctOn, esctRate, kiwisaverContributions, type DeductionNotice } from './kiwisaver.ts';
+import { esctOn, esctRate, kiwisaverContributions, type DeductionNotice, type Membership } from './kiwisaver.ts';
 import { deductionsFor } from './paye.ts';
 import type { TaxCode } from './tax-code.ts';
 
@@ -42,6 +42,7 @@ export type PayRun = {
   readonly endsEmployment: boolean;
   readonly earlierPays: readonly EarlierPay[];
   readonly kiwisaver: {
+    readonly membership: Membership;
     readonly notices: readonly DeductionNotice[];
     readonly employerUsesReducedRate: boolean;
     readonly contribution: 'on-top-of-pay' | 'inside-the-pay-agreed';

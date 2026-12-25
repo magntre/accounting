@@ -11,6 +11,7 @@ function week(gross: string, changes: Partial<KiwisaverPayment> = {}) {
     bornOn: parseDate('1990-01-01'),
     deductionBase: parseNzd(gross),
     employerBase: parseNzd(gross),
+    membership: 'member',
     notices: [],
     employerUsesReducedRate: false,
     contribution: 'on-top-of-pay',
@@ -123,4 +124,19 @@ test('nothing is worked out for the day before the rules start', () => {
   const payDate = parseDate('2026-03-31');
   assert.throws(() => week('900', { payDate }), { code: 'no-rules-for-date' });
   assert.throws(() => esctRate({ payDate, thresholdAmount: parseNzd('900'), pastEmployee: false }), { code: 'no-rules-for-date' });
+});
+
+test('nothing is deducted or contributed for someone who is not a member (KiwiSaver Act 2006 ss 60, 101C)', () => {
+  assert.deepEqual(week('800', { membership: 'not-a-member' }), [0n, 0n]);
+  assert.deepEqual(week('800', { membership: 'not-a-member', contribution: 'inside-the-pay-agreed' }), [0n, 0n]);
+});
+
+test('someone to be enrolled pays and is paid for as a member is', () => {
+  assert.deepEqual(week('800', { membership: 'to-be-enrolled' }), [2_800n, 2_800n]);
+});
+
+test('pay is refused until the membership is said', () => {
+  for (const membership of [undefined, '', 'unknown'] as unknown as KiwisaverPayment['membership'][]) {
+    assert.throws(() => week('800', { membership }), { code: 'invalid-choice', message: /member, to be enrolled or not a member/ });
+  }
 });

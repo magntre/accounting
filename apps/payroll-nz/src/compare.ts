@@ -129,6 +129,7 @@ function calculate(cell: Cell): Partial<Record<(typeof amounts)[number], Money>>
   const rate = cell('kiwisaver_rate').toLowerCase();
   if (!Object.hasOwn(kiwisaverRates, rate)) throw new NotCompared('kiwisaver_rate is 3, 3.5, 4, 6, 8, 10, none or empty.');
   const { employee, employer } = kiwisaverContributions({
+    membership: rate === 'none' ? 'not-a-member' : 'member',
     payDate,
     calculatedOn: payDate,
     bornOn: cell('born_on') === '' ? addYears(payDate, -30) : parseDate(cell('born_on')),

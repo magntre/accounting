@@ -38,7 +38,20 @@ test('relevant daily pay refuses the 2026 Act and a day that cannot be right', (
   assert.throws(() => relevantDailyPay(timing, day(60n), nzd(-1n)), { code: 'invalid-leave' });
 });
 
-test('average daily pay divides 52 weeks of gross earnings by the days they were earned on', () => {
+test('52 weekly payments of $1,000 over 260 days worked are $200 a day (s 9A(2))', () => {
+  const end = parseDate('2027-06-06');
+  const payments: Payment[] = Array.from({ length: 52 }, (_, week) => ({
+    earnedOn: addDays(end, -7 * week),
+    amount: parseNzd('1000'),
+    kind: 'time-worked',
+    contractual: true,
+    regular: true,
+  }));
+  const found = averageDailyPay({ ...timing, lastPayPeriodEnd: end, payments, daysWorked: 260n, because: 'daily-pay-cannot-be-determined' });
+  assert.deepEqual(found.pay, parseNzd('200'));
+});
+
+test('average daily pay divides 52 weeks of gross earnings by the days worked or on paid leave', () => {
   const end = parseDate('2027-06-06');
   const day = (back: number, amount: string): Payment => ({
     earnedOn: addDays(end, -back),
@@ -48,13 +61,16 @@ test('average daily pay divides 52 weeks of gross earnings by the days they were
     regular: true,
   });
   const payments = [day(0, '100'), day(0, '20'), day(1, '80'), day(363, '50'), day(364, '999'), { ...day(2, '10'), kind: 'other-pay' as const }];
-  const found = averageDailyPay({ ...timing, lastPayPeriodEnd: end, payments, because: 'daily-pay-varies-within-the-pay-period' });
+  const asked = { ...timing, lastPayPeriodEnd: end, payments, daysWorked: 3n, because: 'daily-pay-varies-within-the-pay-period' as const };
+  const found = averageDailyPay(asked);
   assert.deepEqual([found.days, found.pay], [3, parseNzd('86.67')]);
   assert.deepEqual(found.unsettled.map(({ question }) => question), ['E2']);
-  const sinceStarting = averageDailyPay({ ...timing, employedSince: end, lastPayPeriodEnd: end, payments, because: found.because });
+  const sinceStarting = averageDailyPay({ ...asked, employedSince: end, daysWorked: 1n });
   assert.deepEqual([sinceStarting.days, sinceStarting.pay], [1, parseNzd('120')]);
-  assert.throws(
-    () => averageDailyPay({ ...timing, lastPayPeriodEnd: end, payments: [], because: 'daily-pay-cannot-be-determined' }),
-    { code: 'invalid-leave' },
-  );
+  assert.equal(averageDailyPay({ ...asked, daysWorked: 364n }).days, 364);
+  for (const daysWorked of [undefined as unknown as bigint, 3 as unknown as bigint, 0n, -1n, 365n]) {
+    assert.throws(() => averageDailyPay({ ...asked, daysWorked }), { code: 'invalid-leave', message: /days or part days/ });
+  }
+  assert.throws(() => averageDailyPay({ ...asked, employedSince: end, daysWorked: 2n }), { code: 'invalid-leave' });
+  assert.throws(() => averageDailyPay({ ...asked, payments: [] }), { code: 'invalid-leave', message: /no earnings/ });
 });
