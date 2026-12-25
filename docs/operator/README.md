@@ -686,10 +686,14 @@ The folder `plain/` of the zip holds the same books for a person or another
 system: accounts by their code, names in place of ids, amounts with their
 decimals. An amount in a currency this release does not know is in minor units,
 and its `currency` says so. A file of more than 5,000 rows goes on in
-`-part-2`, `-part-3` and so on. `plain/0-read-me.txt` says what every column holds,
+`-part-2`, `-part-3` and so on. A return with figures has a file of its own,
+holding what its download holds. A change of it has `-version-2` and so on in
+the name, accepted or not: see its status. It is the whole return again, except
+for a period filed elsewhere, where it is the change only and says `change only`.
+`plain/0-read-me.txt` says what every column holds,
 and `manifest.json` lists each under `plain` with its `name`, `rows`, `sha256`
 and `bytes`. The journal
-and GST returns have no readable file yet, and nothing reads the zip back in.
+has no readable file yet, and nothing reads the zip back in.
 
 | File | Columns |
 |---|---|
@@ -697,6 +701,8 @@ and GST returns have no readable file yet, and nothing reads the zip back in.
 | `plain/2-contacts.csv` | `name,email,country,address,tax number` |
 | `plain/3-unpaid-invoices-and-bills.csv` | `kind,number,contact,date,due date,currency,total,paid,still owed,payments not in the books` |
 | `plain/4-bank-transactions.csv` | `account code,account name,date,description,currency,amount,left out because` |
+| `plain/5-gst-returns.csv` | `period start,period end,version,status,filed on,requested on,decided on,reference,note` |
+| `plain/6-gst-return-<period end>.csv` | `row,box,value,period start,period end,late reason,date,code,net,tax,gross,currency,document kind,number,party,description,entry id,document id,bank line id` |
 
 For example, `plain/3-unpaid-invoices-and-bills.csv` with invented figures:
 

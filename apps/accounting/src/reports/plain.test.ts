@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import type { PoolClient } from 'pg';
-import { plain, plainFiles, readMe } from './plain.ts';
+import { plain, plainFiles, readMe, returnFile } from './plain.ts';
 
 async function written(answers: Record<string, object[]>) {
   let open: object[] = [];
@@ -10,7 +10,9 @@ async function written(answers: Record<string, object[]>) {
     query: async (text: string) => {
       if (text.startsWith('DECLARE'))
         open = [...(Object.entries(answers).find(([from]) => text.includes(from))?.[1] ?? [])];
-      return { rows: text.startsWith('FETCH') ? open.splice(0, Number(text.split(' ')[1])) : [] };
+      if (text.startsWith('FETCH')) return { rows: open.splice(0, Number(text.split(' ')[1])) };
+      const asked = Object.entries(answers).find(([from]) => text.startsWith('SELECT') && text.includes(from));
+      return { rows: asked?.[1] ?? [] };
     },
   } as unknown as PoolClient;
   const files = new Map<string, string>();
@@ -62,13 +64,33 @@ test('a long file goes on in numbered parts, each with the headings', async () =
   ]);
 });
 
+test('each return with figures has its own file, a changed one numbered', async () => {
+  const header = {
+    id: 'r', start: '2027-04-01', end: '2027-05-31', version: 2, state: 'accepted', boxes: { '15': '-5' },
+    filedOn: null, requestedOn: '2027-07-01', decidedOn: '2027-07-02', reference: null, note: null, changeOnly: false,
+  };
+  const files = await written({ 'boxes IS NOT NULL': [header], 'r.id = $2': [header] });
+  const name = 'plain/6-gst-return-2027-05-31-version-2.csv';
+  assert.ok(lines(files, name).some((line) => line.startsWith('box,15,-0.05,2027-04-01,2027-05-31,')));
+  assert.ok(lines(files, name).some((line) => line.startsWith('change only,,no,')));
+  const elsewhere = { ...header, changeOnly: true };
+  const change = await written({ 'boxes IS NOT NULL': [elsewhere], 'r.id = $2': [elsewhere] });
+  assert.ok(lines(change, name).some((line) => line.startsWith('change only,,yes,')));
+  assert.equal(files.get(name)!.split('\r\n')[0], returnFile.columns.map(([column]) => column).join(','));
+  const boxes = Object.fromEntries(Array.from({ length: 4993 }, (_, box) => [`${box}`, '1']));
+  const long = { ...header, version: 1, boxes };
+  const parts = await written({ 'boxes IS NOT NULL': [long], 'r.id = $2': [long] });
+  const lengths = ['', '-part-2'].map((end) => lines(parts, `plain/6-gst-return-2027-05-31${end}.csv`).length);
+  assert.deepEqual(lengths, [5000, 1]);
+});
+
 test('the read-me and the operator guide name every file and every column as written', async () => {
   const guide = await readFile(new URL('../../../../docs/operator/README.md', import.meta.url), 'utf8');
   const files = await written({});
   assert.equal(files.get('plain/0-read-me.txt'), readMe());
-  for (const { name, columns } of plainFiles) {
+  for (const { name, columns } of [...plainFiles, returnFile]) {
     const header = columns.map(([column]) => column).join(',');
-    assert.equal(files.get(name), `${header}\r\n`);
+    if (name !== returnFile.name) assert.equal(files.get(name), `${header}\r\n`);
     assert.ok(guide.includes(`| \`${name}\` | \`${header}\` |`), `the guide lacks the columns of ${name}`);
     for (const [column] of columns) assert.ok(readMe().includes(`  ${column}: `));
   }
