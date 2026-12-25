@@ -8,6 +8,7 @@ const scripts = new Map(Object.entries({
   '/page-error.js': "throw new Error('planted page error');",
   '/outside.js': "fetch('https://elsewhere.invalid/').catch(() => {});",
   '/leave.js': "location.assign('https://elsewhere.invalid/');",
+  '/signed-out.js': "fetch('/api/session');",
 }));
 
 function page(script: string): string {
@@ -22,6 +23,7 @@ const pages = new Map(Object.entries({
   '/inline-script': page("<script>document.title = 'ran'</script>"),
   '/outside': page('<script src="/outside.js"></script>'),
   '/leave': page('<script src="/leave.js"></script>'),
+  '/signed-out': page('<script src="/signed-out.js"></script>'),
 }));
 
 createServer(
@@ -29,7 +31,8 @@ createServer(
   (request, response) => {
     const path = request.url ?? '/';
     const body = scripts.get(path) ?? pages.get(path);
-    response.writeHead(body === undefined ? 404 : 200, {
+    const missing = path === '/api/session' ? 401 : 404;
+    response.writeHead(body === undefined ? missing : 200, {
       'content-type': `${scripts.has(path) ? 'text/javascript' : 'text/html'}; charset=utf-8`,
       'content-security-policy': policy,
     });

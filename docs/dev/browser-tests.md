@@ -8,8 +8,16 @@ On a pull request `ci/browser.sh` first compares the checkout with `main`. When 
 they run. A new folder runs them until it is listed; list one only if neither image nor test reads it.
 
 The fixtures prove themselves against a few planted pages. `tests/app.spec.ts` drives the app: the image from
-`apps/accounting/Dockerfile` with a database made for the run. There is no sign-in yet, so the specs answer
-`/api/session` in the browser with an invented user, and nothing about signing in is proven.
+`apps/accounting/Dockerfile` with a database made for the run.
+
+## Signing in
+
+The stack runs the test sign-in provider of `apps/accounting/test/provider` at `https://provider:8443`. It asks nothing
+and signs in its one invented user, whom `apps/web-e2e/seed.sql` links to a user of the app named Robin Vale. A spec
+signs in by opening `/signin` and using the button, as `tests/signin.spec.ts` does; no one-time code is needed. Such a
+spec says `test.use({ signsIn: true })`, which lets the page reach the provider and lets through the browser's report of
+the 401 that `/api/session` answers before there is a session or after signing out. A 401 while signed in still fails
+the test. Specs that answer `/api/session` in the browser instead prove nothing about signing in.
 
 ## What fails a test
 
@@ -30,10 +38,10 @@ in `test-results/shots/`. Look at them after changing a screen. Nothing compares
 ## What is kept
 
 Failing tests leave traces and pictures, and the service log. Before any of it reaches `test-results/`, every file,
-zip archives unpacked, is searched for the run's secrets, which today is the server's key; a test that signs in adds what it
-uses. A file that holds one, or cannot be searched, is dropped and the run
-fails. The search does not see text inside pictures, what Playwright prints to the console, or a session cookie the server
-made during the run; such a cookie dies with the run's volumes.
+zip archives unpacked, is searched for the run's secrets, which is the server's key. A file that holds it, or cannot be
+searched, is dropped and the run fails. The search does not see text inside pictures or what Playwright prints to the
+console. It does not look for what a sign-in uses: the test provider's client secret is published in this repository, and
+a session cookie the server made during the run dies with the run's volumes.
 
 The network of the stack is internal, so a test cannot reach a real system.
 
