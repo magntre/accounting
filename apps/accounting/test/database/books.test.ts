@@ -1,0 +1,97 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { after, before, test } from 'node:test';
+import pg from 'pg';
+import { importAccounts } from '../../src/books/import-accounts.ts';
+import { setupBooks } from '../../src/books/setup.ts';
+import { exit, run } from '../../src/commands.ts';
+import { Database } from '../../src/database/database.ts';
+import { loadMigrations, migrate } from '../../src/database/migrations.ts';
+
+const name = `test_${randomUUID().replaceAll('-', '')}`;
+const at = (user: string, database = name) => ({ connectionString: `postgres://${user}@postgres:5432/${database}` });
+const input = { country: 'NZ', currency: 'NZD', timeZone: 'Pacific/Auckland' };
+const tenant = randomUUID();
+
+let server: Database;
+
+async function connected(user: string, work: (client: pg.Client) => Promise<unknown>, database = name) {
+  const client = new pg.Client(at(user, database));
+  await client.connect();
+  try {
+    await work(client);
+  } finally {
+    await client.end();
+  }
+}
+
+const accounts = (of = tenant) =>
+  server.withTenant(of, async (client) => {
+    const { rows } = await client.query('SELECT code, name, type FROM accounts ORDER BY code');
+    return rows.map(({ code, name, type }) => `${code} ${name} ${type}`);
+  });
+
+const chart = (...rows: string[]) => importAccounts(server, tenant, Buffer.from(['code,name,type', ...rows].join('\n')));
+
+before(async () => {
+  await connected('postgres', (client) => client.query(`CREATE DATABASE ${name} OWNER accounting_migrator`), 'postgres');
+  await connected('accounting_migrator', (client) => migrate(client, loadMigrations()));
+  server = new Database(new pg.Pool(at('accounting_server')));
+});
+
+after(async () => {
+  await server.close();
+  await connected('postgres', (client) => client.query(`DROP DATABASE ${name}`), 'postgres');
+});
+
+test('setup creates the books once, and a chart is imported into them whole or not at all', async () => {
+  const early = await chart('100,Bank,asset');
+  assert.ok('refused' in early);
+  assert.equal(early.refused[0].code, 'no_books');
+
+  const keys: string[] = [];
+  const createLedger = async (_tenant: string, key: string) => {
+    keys.push(key);
+    return 'ledger-1';
+  };
+  const setup = () => setupBooks({ database: server, createLedger }, tenant, input);
+  const both = await Promise.all([setup(), setup()]);
+  assert.deepEqual(both.map((result) => 'created' in result && result.created).sort(), [false, true]);
+  assert.deepEqual([...new Set(keys)], ['acc:books']);
+  assert.deepEqual(await accounts(), ['OPENING Opening balances equity']);
+  const stranger = await importAccounts(server, randomUUID(), Buffer.from('code,name,type\n100,Bank,asset'));
+  assert.ok('refused' in stranger);
+  assert.equal(stranger.refused[0].code, 'no_books');
+
+  assert.deepEqual(await chart('100,Bank,asset', '200,Sales,income'), { added: 2, renamed: 0, unchanged: 0 });
+  assert.deepEqual(await chart('100,Cheque account,asset', '200,Sales,income'), { added: 0, renamed: 1, unchanged: 1 });
+
+  const wrong = await chart('300,Rent,expense', '100,Bank,liability', 'x y,Cash,asset');
+  assert.ok('refused' in wrong);
+  assert.deepEqual(
+    wrong.refused.map(({ row, code }) => `${row} ${code}`),
+    ['3 type_changed', '4 bad_code'],
+  );
+  assert.deepEqual(await accounts(), ['100 Cheque account asset', '200 Sales income', 'OPENING Opening balances equity']);
+});
+
+test('the commands reach the books of the tenant named, and no other', async () => {
+  const other = randomUUID();
+  const lines: string[] = [];
+  const output = { say: (line: string) => lines.push(line), warn: (line: string) => lines.push(line) };
+  const database = new Database(new pg.Pool(at('accounting_server')));
+  const host = {
+    open: async () => ({ database, ledger: { createLedger: async () => 'ledger-2', close: () => {} } }),
+    input: async () => Buffer.from('code,name,type\n100,Their bank,asset'),
+  };
+  const setup = ['setup', '--tenant', other, '--country', 'NZ', '--currency', 'NZD', '--time-zone', 'Pacific/Auckland'];
+  assert.equal(await run(setup, {}, output, host), exit.done);
+
+  const next = new Database(new pg.Pool(at('accounting_server')));
+  host.open = async () => ({ database: next, ledger: { createLedger: async () => 'ledger-2', close: () => {} } });
+  assert.equal(await run(['accounts', 'import', '--tenant', other], {}, output, host), exit.done);
+
+  assert.deepEqual(lines, ['the books are set up', 'accounts: 1 added, 0 renamed, 0 unchanged']);
+  assert.deepEqual(await accounts(other), ['100 Their bank asset', 'OPENING Opening balances equity']);
+  assert.deepEqual(await accounts(), ['100 Cheque account asset', '200 Sales income', 'OPENING Opening balances equity']);
+});

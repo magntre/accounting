@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import pg from 'pg';
-import { databaseSettings, serverSettings, SettingsError } from './settings.ts';
+import { databaseSettings, ledgerSettings, serverSettings, SettingsError } from './settings.ts';
 
 const url = 'postgres://accounting_server@database:5432/accounting';
 const withPassword = Object.assign(new URL(url), { password: 'secret' }).href;
@@ -71,4 +71,27 @@ test('the server refuses to start beside the migrator', () => {
     () => serverSettings({ ACCOUNTING_DATABASE: url, ACCOUNTING_MIGRATOR_DATABASE: url }),
     SettingsError,
   );
+});
+
+test('the core and the ledger need their addresses, authorities and secret', () => {
+  const folder = mkdtempSync(join(tmpdir(), 'accounting-'));
+  try {
+    const file = join(folder, 'value');
+    writeFileSync(file, 'value\n');
+    const env = {
+      ACCOUNTING_CORE_ADDRESS: 'core:443',
+      ACCOUNTING_CORE_CA: file,
+      ACCOUNTING_CORE_SECRET_FILE: file,
+      ACCOUNTING_LEDGER_ADDRESS: 'ledger:443',
+      ACCOUNTING_LEDGER_CA: file,
+    };
+    const { core, ledger } = ledgerSettings(env);
+    assert.equal(core.secret(), 'value');
+    assert.equal(ledger.ca.toString(), 'value');
+    for (const name of Object.keys(env)) {
+      assert.throws(() => ledgerSettings({ ...env, [name]: undefined }), new RegExp(`${name} is not set`));
+    }
+  } finally {
+    rmSync(folder, { recursive: true });
+  }
 });
