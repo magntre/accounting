@@ -2,7 +2,7 @@ import type { Country } from '../countries/country.ts';
 import type { Day, TaxCode, TaxSettings } from '../countries/tax.ts';
 import type { CsvRow } from '../csv.ts';
 import { isDate } from '../dates.ts';
-import { formatAmount } from '../money.ts';
+import { atMost, formatAmount } from '../money.ts';
 import { signedAmount } from '../bank/statement.ts';
 import { refused, type Refusal, type Refused } from '../refusal.ts';
 
@@ -55,7 +55,7 @@ function readRow({ row, fields }: CsvRow, { currency, openingDate }: Context, ba
   if (!isDate(date) || date > openingDate) {
     bad('date', 'bad_date', `a date is written YYYY-MM-DD and is not after the opening date ${openingDate}`);
   }
-  if (!gross) bad('gross', 'bad_amount', 'an amount is not zero: a sign if any, then digits with the decimals of the currency');
+  if (!gross) bad('gross', 'bad_amount', `an amount is not zero: a sign if any, then digits with the decimals of the currency, ${atMost(currency)}`);
   if ((kind !== 'invoice' && kind !== 'bill') || !gross) return undefined;
   return { row, kind, number, party, date, fields, gross };
 }
@@ -64,7 +64,7 @@ function judgeTax(read: Read, documentGross: bigint, context: Context, bad: Repo
   const { fields, gross, date, kind } = read;
   const { currency, country } = context;
   const tax = fields.tax.trim() ? signedAmount(fields.tax, currency) : 0n;
-  if (tax === undefined) return void bad('tax', 'bad_amount', 'an amount is digits with the decimals of the currency');
+  if (tax === undefined) return void bad('tax', 'bad_amount', `an amount is digits with the decimals of the currency, ${atMost(currency)}`);
   const settings = context.settingsAt(date);
   if (settings && 'refused' in settings) return void bad('date', settings.refused[0].code, settings.refused[0].message);
   if (!settings) {

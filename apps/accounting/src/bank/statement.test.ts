@@ -86,3 +86,8 @@ test('rows above the heading are skipped, and a row that is not a line is refuse
   assert.ok('refused' in twice);
   assert.equal(twice.refused[0].code, 'bad_header');
 });
+
+test('an amount over the largest is refused, saying what the largest is', () => {
+  const result = read(['02/04/2026,"10,000,000,000,000.00",x,x,x']);
+  assert.match(JSON.stringify(result), /at most 9999999999999\.99/);
+});

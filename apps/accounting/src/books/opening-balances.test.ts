@@ -51,3 +51,9 @@ test('the difference is balanced on the other side, and no difference adds no li
   assert.deepEqual(balance([credit], 'opening').lines.at(-1), { account: 'opening', side: 'debit', amount: 200n });
   assert.equal(balance([debit, { ...credit, amount: 500n }], 'opening').lines.length, 2);
 });
+
+test('a repeated code is named only when the chart has it, and a bad amount says the largest', () => {
+  const { problems } = judgeOpening(rows('100,1,', '100,2,', '999,1,', '999,1,', '200,10000000000000,'), accounts, 'NZD');
+  assert.deepEqual(problems.filter(({ code }) => code === 'repeated_code').map(({ value }) => value), ['100', undefined]);
+  assert.match(problems.at(-1)!.message, /at most 9999999999999\.99$/);
+});

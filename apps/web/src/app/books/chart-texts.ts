@@ -9,6 +9,8 @@ export const changes = ({ added, renamed }: Imported) => added + renamed;
 
 export const summary = ({ added, renamed, unchanged }: Imported) => `${count(added, 'new account')}, ${renamed} renamed, ${unchanged} unchanged.`;
 
+export const listCaption = (accounts: number) => `${count(accounts, 'account')}, by code`;
+
 export const importLabel = (result: Imported) => `Import ${count(changes(result), 'account')}`;
 
 const words: Words = {

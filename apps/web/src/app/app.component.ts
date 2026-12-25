@@ -76,7 +76,7 @@ export class AppComponent {
   }
 
   protected open(url: string): void {
-    location.assign(url);
+    location.assign(location.origin + url);
   }
 
   protected reload(): void {
