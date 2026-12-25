@@ -231,7 +231,7 @@ test('a sound invoice is read as the sale it books', () => {
     { code: 'zero_sale', reason: 'service_to_non_resident', net: 300n, tax: 0n },
   ]);
   assert.deepEqual(sale!.payments, [
-    { key: '["card","p1"]', gateway: 'card', date: '2026-07-09', currency: 'NZD', applied: 1450n },
+    { key: '["card","p1"]', id: 'p1', gateway: 'card', date: '2026-07-09', currency: 'NZD', applied: 1450n },
   ]);
   const treated = (change: object) => {
     const { sale } = read({ invoice: { ...invoice, lines: [line, { ...free, ...change }] } as typeof invoice });

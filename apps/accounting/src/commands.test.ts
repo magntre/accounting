@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { expectedTables, type Facts } from './database/check.ts';
 import { loadMigrations } from './database/migrations.ts';
-import { exit, run, type Host } from './commands.ts';
+import { exit, run, type Host, type Services } from './commands.ts';
 import type { Database } from './database/database.ts';
 
 function capture() {
@@ -147,4 +147,43 @@ test('nothing is read or written where check refuses', async () => {
   assert.equal(await run(['accounts', 'import', '--tenant', 'a'], {}, output, host), exit.refusedByCheck);
   assert.match(lines.join(), /the role owns books/);
   assert.deepEqual(closed, [true]);
+});
+
+test('the ledger check reads the books of the tenant from the ledger, and a refusal fails it', async () => {
+  const tenant = '3f2b1c4a-9d8e-4f7a-b6c5-1a2b3c4d5e6f';
+  const denied = () => Promise.reject(new Error('7 PERMISSION_DENIED'));
+  const read = () => Promise.resolve({ rows: [] });
+  const books = [{ ledgerId: 'ledger', timeZone: 'Pacific/Auckland' }];
+  const full = () =>
+    Promise.reject(Object.assign(new Error('too many rows'), { code: 9, metadata: { get: () => ['TOO_MANY_ROWS'] } }));
+  const cases = [
+    [books, full, exit.done, /the ledger was read/, [[tenant, 'ledger']]],
+    [books, read, exit.done, /the ledger was read/, [[tenant, 'ledger']]],
+    [books, denied, exit.failed, /PERMISSION_DENIED/, [[tenant, 'ledger']]],
+    [[], denied, exit.done, /not set up yet, so nothing was read/, []],
+  ] as const;
+  for (const [held, answer, code, message, expected] of cases) {
+    const { output, lines } = capture();
+    const fake = database(() => {});
+    const asked: string[][] = [];
+    const ledger = {
+      getTrialBalance: (...[owner, ledgerId]: string[]) => {
+        asked.push([owner, ledgerId]);
+        return answer();
+      },
+      close: () => {},
+    };
+    const host: Host = {
+      ...fake.host,
+      open: async (needs) => {
+        assert.deepEqual(needs, { ledger: true });
+        const services = await fake.host.open(needs);
+        services.database.withTenant = async <T>() => held as T;
+        return { ...services, ledger: ledger as unknown as Services['ledger'] };
+      },
+    };
+    assert.equal(await run(['books', 'ledger-check', '--tenant', tenant], {}, output, host), code);
+    assert.match(lines.join(), message);
+    assert.deepEqual(asked, expected);
+  }
 });
