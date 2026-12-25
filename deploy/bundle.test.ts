@@ -20,6 +20,13 @@ case $1 in
 esac
 `;
 
+const servedOpenssl = `#!/bin/sh
+case $1 in
+  x509) exec grep . ;;
+  s_client) printf %s "\${SERVED-the certificate}" ;;
+esac
+`;
+
 const fakeDocker = `#!/bin/sh
 echo "$*" >> "$CALLS"
 case "$*" in
@@ -31,6 +38,7 @@ case "$*" in
   *" --no-deps accounting books ledger-check --tenant "?*) [ "\${BROKEN:-}" != reading ] || exit 1 ;;
   "image inspect"* | "build "* | "pull "*) echo "sha256:$(printf %064d 1)" ;;
   *" --no-deps expiry") [ "\${BROKEN:-}" != certificates ] || exit 1 ;;
+  *" exec -T postgres sh -c "*) for script; do :; done; PATH="\${0%/*}/served:$PATH" exec sh -c "$script" ;;
   *" ps --status running --services") [ "\${BROKEN:-}" != docker ] || exit 1; printf '%s\\n' \${RUNNING-postgres core ledger accounting-outbox accounting-feed accounting} ;;
   "inspect "*) echo 2026-01-01T00:00:00Z ;;
   *" ps -q ledger" | *" ps -q accounting-feed") echo ledger-container ;;
@@ -53,6 +61,8 @@ function sandbox(t: TestContext) {
     writeFileSync(join(bin, name), script);
     chmodSync(join(bin, name), 0o755);
   }
+  mkdirSync(join(bin, 'served'));
+  writeFileSync(join(bin, 'served/openssl'), servedOpenssl, { mode: 0o755 });
   return {
     bundle: join(root, 'bundle'),
     authorities: join(root, 'ca'),
@@ -400,8 +410,14 @@ test('check is quiet about a healthy installation, and names whatever needs atte
   assert.equal(healthy.status, 0, healthy.stderr);
   assert.equal(healthy.stdout, 'check: nothing needs attention\n');
   writeFileSync(join(box.bundle, 'web.env'), '');
+  mkdirSync(join(box.bundle, 'web'));
+  writeFileSync(join(box.bundle, 'web/server.pem'), 'the certificate\n');
+  const served = check(box);
+  assert.equal(served.status, 0, served.stderr);
   for (const [extra, message] of [
     [{ BROKEN: 'certificates' }, /the certificates did not pass/],
+    [{ SERVED: 'an older certificate' }, /does not serve the certificate in web\/server\.pem/],
+    [{ SERVED: '' }, /does not serve the certificate in web\/server\.pem/],
     [{ BROKEN: 'check' }, /accounting's database did not pass its check/],
     [{ RUNNING: 'postgres core ledger accounting-outbox accounting-feed' }, /accounting is not running/],
     [{ RUNNING: 'postgres core ledger accounting-outbox accounting' }, /accounting-feed is not running/],

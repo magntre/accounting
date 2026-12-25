@@ -2,13 +2,14 @@ import { createPrivateKey, X509Certificate } from 'node:crypto';
 import { readFileSync, realpathSync } from 'node:fs';
 import { isIP } from 'node:net';
 import { dirname, join, resolve } from 'node:path';
+import type { Server } from 'node:https';
 import { required, SettingsError, type Env } from '../../../database/src/settings.ts';
 import { providerSettings, type ProviderSettings, type SessionLimits } from '../settings.ts';
 
-export type ServerSettings = {
-  cert: Buffer;
-  key: Buffer;
-  expires: string;
+export type Certificate = { cert: Buffer; key: Buffer; expires: string };
+
+export type ServerSettings = Certificate & {
+  reread: (now: number) => Certificate;
   host: string;
   port: number;
   origin: URL;
@@ -24,6 +25,7 @@ export type ServerSettings = {
   warnings: string[];
 };
 
+const minute = 60_000;
 const day = 86_400_000;
 
 export function addressSetting(env: Env, name: string): { host: string; port: number } {
@@ -66,13 +68,63 @@ export function expiryWarning(app: string, expires: string, now: number): string
   return left < 14 * day ? `warning: ${app}_WEB_CERT expires on ${expires}` : undefined;
 }
 
-export function watchExpiry(app: string, expires: string, now: () => number, warn: (warning: string) => void): () => void {
-  const timer = setInterval(() => {
-    const warning = expiryWarning(app, expires, now());
+export const tlsOptions = ({ cert, key }: Certificate) => ({ cert, key, minVersion: 'TLSv1.3' as const });
+
+export function watchCertificate(
+  app: string,
+  { cert, key, expires, reread }: Certificate & Pick<ServerSettings, 'reread'>,
+  now: () => number,
+  apply: (renewed: Certificate) => void,
+  warn: (warning: string) => void,
+): () => void {
+  let current = { cert, key, expires };
+  let refused = '';
+  const reload = setInterval(() => {
+    try {
+      const next = reread(now());
+      if (!next.cert.equals(current.cert) || !next.key.equals(current.key)) {
+        apply(next);
+        current = next;
+      }
+      refused = '';
+    } catch (error) {
+      const reason =
+        error instanceof SettingsError
+          ? error.message
+          : `the new certificate could not be loaded (${(error as NodeJS.ErrnoException).code ?? 'unknown'})`;
+      if (reason !== refused) warn(`warning: ${reason}; the certificate in use is kept`);
+      refused = reason;
+    }
+  }, minute);
+  const daily = setInterval(() => {
+    const warning = expiryWarning(app, current.expires, now());
     if (warning) warn(warning);
   }, day);
-  timer.unref();
-  return () => clearInterval(timer);
+  reload.unref();
+  daily.unref();
+  return () => {
+    clearInterval(reload);
+    clearInterval(daily);
+  };
+}
+
+export function serveRenewals(
+  app: string,
+  server: Pick<Server, 'setSecureContext'>,
+  settings: Certificate & Pick<ServerSettings, 'reread'>,
+  now: () => number,
+  log: (line: string) => void,
+): () => void {
+  return watchCertificate(
+    app,
+    settings,
+    now,
+    (renewed) => {
+      server.setSecureContext(tlsOptions(renewed));
+      log(JSON.stringify({ certificate: 'reloaded', expires: renewed.expires }));
+    },
+    (warning) => log(JSON.stringify({ warning })),
+  );
 }
 
 function certificate(env: Env, app: string, now: number): { cert: Buffer; key: Buffer; expires: string; warnings: string[] } {
@@ -128,12 +180,23 @@ function sessionLimits(env: Env, app: string): SessionLimits {
   return { idleMinutes, hours: count(env, `${app}_SESSION_HOURS`, 12, 168) };
 }
 
+function servable(env: Env, app: string, now: number, url: URL, root: string): ReturnType<typeof certificate> {
+  const read = certificate(env, app, now);
+  covers(app, read.cert, url);
+  outside(env, app, `${app}_WEB_CERT`, root);
+  outside(env, app, `${app}_WEB_KEY`, root);
+  return read;
+}
+
 export function webServerSettings(env: Env, app: string, now: number): ServerSettings {
   const root = required(env, `${app}_WEB_ROOT`);
+  const read = certificate(env, app, now);
+  const url = origin(env, app);
   const settings = {
-    ...certificate(env, app, now),
+    ...read,
+    reread: (at: number) => servable(env, app, at, url, root),
     ...addressSetting(env, `${app}_WEB_LISTEN`),
-    origin: origin(env, app),
+    origin: url,
     root,
     index: file(env, `index.html under ${app}_WEB_ROOT`, join(root, 'index.html')).toString('utf8'),
     jsonBytes: count(env, `${app}_WEB_JSON_BYTES`, 16 * 1024),
@@ -143,9 +206,7 @@ export function webServerSettings(env: Env, app: string, now: number): ServerSet
     providers: providerSettings(env, app),
     sessions: sessionLimits(env, app),
   };
-  covers(app, settings.cert, settings.origin);
-  outside(env, app, `${app}_WEB_CERT`, root);
-  outside(env, app, `${app}_WEB_KEY`, root);
+  servable(env, app, now, url, root);
   if (!settings.providers.length) settings.warnings.push(`warning: ${app}_SIGNIN_PROVIDERS is not set`);
   return settings;
 }
