@@ -954,7 +954,10 @@ chart keeps its own accounts and their opening balances. `tax` and
 `tax_pending` take a liability or asset account, `tax_rounding` an expense or
 income account, `receivable` an asset account, `payable` a liability account and
 `sales`, where the sales of invoices another system sends are booked, an income
-account. A bank account takes no role. An account has
+account. For money in other currencies, `fx_clearing` takes an asset or liability
+account and `fx_result`, where exchange gains and losses are booked, an expense
+or income account. `fx_clearing` is given only to an account without postings. A
+bank account takes no role. An account has
 one role at most. A role has one account, except `gateway_clearing`, which any
 number of asset accounts may hold. A role moves to another account only while
 the one holding it has no postings.
