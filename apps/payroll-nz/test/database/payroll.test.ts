@@ -596,18 +596,25 @@ test('a pay run is worked out from approved hours, approved as it stands, replac
   for (const state of ['SAVED', 'SAVED', 'BOOKED'] as const) {
     assert.deepEqual((await sendJournals(server, tenant, answering(state))).map(({ run }) => run), [corrected]);
   }
-  assert.deepEqual(await sendJournals(server, tenant, answering('BOOKED')), []);
+  const told: string[] = [];
+  assert.deepEqual(await sendJournals(server, tenant, answering('BOOKED'), ({ run }) => told.push(run)), []);
+  assert.equal(told.length, 0);
   assert.deepEqual(posted[1], posted[0]);
   assert.equal(posted[0]!.lines.find(({ role }) => role === 'ROLE_WAGES')!.amount, '45000');
   assert.equal(posted[0]!.replaces, undefined);
   const later = await calculated({ replaces: corrected });
   assert.equal(await approveRun(server, two!, later), undefined);
-  assert.deepEqual((await sendJournals(server, tenant, answering('HELD'))).map(({ run }) => run), [later]);
+  const answered = await sendJournals(server, tenant, answering('HELD'), ({ run }) => told.push(run));
+  assert.deepEqual([answered.map(({ run }) => run), told], [[later], [later]]);
   assert.equal(posted.at(-1)!.replaces, corrected);
   assert.deepEqual(
     await all(server, tenant, `SELECT run_id, state FROM pay_run_posting_answers ORDER BY number`),
     [{ run_id: corrected, state: 'SAVED' }, { run_id: corrected, state: 'BOOKED' }, { run_id: later, state: 'HELD' }],
   );
+  for (let again = 0; again < 2; again++) {
+    const refused = await sendJournals(server, tenant, answering('REFUSED'));
+    assert.deepEqual(refused.map(({ run, answer }) => [run, answer.state]), [[later, 'REFUSED']]);
+  }
   const copy = (replaces: string, to = '2027-03-07') =>
     put(`INSERT INTO pay_runs (tenant_id, id, pay_cycle, period_from, period_to, pay_date, replaces, without_hours,
       calculated_on, calculated_by) VALUES ($1, gen_random_uuid(), 'weekly', '2027-03-01', $3, '2027-03-10', $2, '{}',

@@ -4,7 +4,7 @@ import type { Database } from '../../../../libs/database/src/database.ts';
 import type { CalculatedPay } from '../../../../libs/payroll-nz/src/nz/calc/pay-run.ts';
 import { locked } from '../days/store.ts';
 import { readBack } from '../runs/stored.ts';
-import { dueRuns, type Due, type Run } from './plan.ts';
+import { dueRuns, refusedRuns, type Due, type Run } from './plan.ts';
 import { postingOf, type Answer, type Posting } from './posting.ts';
 
 export type Post = (posting: Posting) => Promise<Answer>;
@@ -74,7 +74,7 @@ async function keep(client: PoolClient, tenant: string, run: string, answer: Ans
   );
 }
 
-export async function sendJournals(database: Database, tenant: string, post: Post): Promise<Sent[]> {
+export async function sendJournals(database: Database, tenant: string, post: Post, tell: (sent: Sent) => void = () => {}): Promise<Sent[]> {
   const sent: Sent[] = [];
   const tried = new Set<string>();
   for (;;) {
@@ -83,13 +83,21 @@ export async function sendJournals(database: Database, tenant: string, post: Pos
       const due = dueRuns(await storedRuns(client, tenant)).find(({ run }) => !tried.has(run));
       return due && queued(client, tenant, due);
     });
-    if (!posting) return sent;
+    if (!posting) break;
     tried.add(posting.id);
     const answer = await post(posting);
     await database.withTenant(tenant, async (client) => {
       await locked(client, tenant);
       await keep(client, tenant, posting.id, answer);
     });
-    sent.push({ run: posting.id, payDate: posting.pay_date, answer });
+    const one = { run: posting.id, payDate: posting.pay_date, answer };
+    tell(one);
+    sent.push(one);
   }
+  const stored = await database.withTenant(tenant, (client) => storedRuns(client, tenant));
+  for (const one of refusedRuns(stored).filter(({ run }) => !tried.has(run))) {
+    tell(one);
+    sent.push(one);
+  }
+  return sent;
 }

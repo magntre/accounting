@@ -309,8 +309,24 @@ The totals of a run that pays one person are that person's pay. What
 is sent is kept before it leaves and is repeated unchanged until the answer is
 `BOOKED` or `REFUSED`, and each new answer is added to the record. A correction
 names the latest earlier posting that accounting saved and did not refuse. A run
-that was never sent, and has an approved correction, is not sent at all. Nothing
-calls it yet: the connection to accounting is not built.
+that was never sent, and has an approved correction, is not sent at all.
+
+`journal send --tenant T` sends what is due once and says what was answered,
+without amounts. Run it again, on a timer with a long interval, until nothing is
+left. A run refused as `BEFORE_OPENING` is not sent again. A refused run is reported by every run of the command until a correction of it is approved. The command ends with
+exit code 2 when a run needs a person: held, refused, or not saved. A booked
+date that is not the pay date is shown. It reaches the core and accounting with
+CNSA 2.0 TLS only, with a token of the core for `accounting.payroll`:
+
+| Variable | Value |
+|---|---|
+| `PAYROLL_NZ_CORE_ADDRESS`, `PAYROLL_NZ_CORE_CA` | the core's address, and the file of its certificate authority |
+| `PAYROLL_NZ_CORE_SECRET_FILE` | the file with payroll's client secret |
+| `PAYROLL_NZ_ACCOUNTING_ADDRESS`, `PAYROLL_NZ_ACCOUNTING_CA` | the same two for accounting |
+
+The core has to allow payroll as a caller of the target `accounting` with the
+scope `accounting.payroll` for the tenant. Accounting does not serve the contract
+until its own side is in.
 
 ## Comparing past pay runs
 

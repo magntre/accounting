@@ -15,25 +15,39 @@ const final = (answer?: Answer) => answer?.state === 'BOOKED' || answer?.state =
 const standing = ({ posting, answer }: Run) =>
   posting !== undefined && answer !== undefined && answer.state !== 'REFUSED' && answer.state !== 'NOT_SAVED';
 
-export function dueRuns(runs: readonly Run[]): Due[] {
+function history(runs: readonly Run[]) {
   const byId = new Map(runs.map((run) => [run.id, run]));
   const ancestors = (run: Run): Run[] => {
     const earlier = run.replaces === undefined ? undefined : byId.get(run.replaces);
     return earlier ? [earlier, ...ancestors(earlier)] : [];
   };
   const superseded = new Set(runs.filter((run) => run.approved).flatMap((run) => ancestors(run).map(({ id }) => id)));
+  return { ancestors, superseded };
+}
+
+export function refusedRuns(runs: readonly Run[]) {
+  const { superseded } = history(runs);
+  return runs.flatMap(({ id, posting, answer }) =>
+    posting && answer?.state === 'REFUSED' && !superseded.has(id) ? [{ run: id, payDate: posting.pay_date, answer }] : [],
+  );
+}
+
+export function dueRuns(runs: readonly Run[]): Due[] {
+  const { ancestors, superseded } = history(runs);
 
   return [...runs]
     .sort((a, b) => ancestors(a).length - ancestors(b).length)
     .flatMap((run): Due[] => {
       if (run.posting) {
-        const dropped = run.answer?.state === 'NOT_SAVED' && superseded.has(run.id);
+        const { state, reason } = run.answer ?? {};
+        const dropped = state === 'NOT_SAVED' && (reason === 'BEFORE_OPENING' || superseded.has(run.id));
         return final(run.answer) || dropped ? [] : [{ run: run.id, posting: run.posting }];
       }
       const chain = ancestors(run);
       const unanswered = chain.some((one) => one.posting && !one.answer);
       if (!run.approved || superseded.has(run.id) || unanswered) return [];
-      const replaces = chain.find(standing)?.id;
+      const before = chain.find(standing);
+      const replaces = before?.posting?.lines.length ? before.id : undefined;
       return [{ run: run.id, ...(replaces !== undefined && { replaces }) }];
     });
 }
