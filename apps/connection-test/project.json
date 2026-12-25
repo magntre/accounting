@@ -8,6 +8,12 @@
       "inputs": ["{projectRoot}/**/*", "{workspaceRoot}/libs/**/*", "{workspaceRoot}/tsconfig.base.json"],
       "executor": "nx:run-commands",
       "options": { "command": "tsc -p apps/connection-test/tsconfig.json" }
+    },
+    "test": {
+      "cache": true,
+      "inputs": ["{projectRoot}/**/*"],
+      "executor": "nx:run-commands",
+      "options": { "command": "node --test \"apps/connection-test/src/**/*.test.ts\"" }
     }
   }
 }
