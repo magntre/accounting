@@ -227,8 +227,9 @@ The codes are `no_books`, `too_large`, `not_utf8`, `bad_quotes`, `bad_header`,
 `too_many_rows`, `field_count`, `bad_code`, `repeated_code`, `bad_name`,
 `bad_type`, `type_changed`, `bad_amount`, `unknown_account`, `both_sides`,
 `bad_date`, `future_date`, `long_description`, `bad_add`, `nothing_to_book`,
-`difference`, `opening_exists`, `reversal_pending`, `bank_first_date`, `pay_run_date`
-and `journal_before_opening`. `reversal_pending` passes once the reversal is booked.
+`difference`, `opening_exists`, `reversal_pending`, `bank_first_date`, `pay_run_date`,
+`journal_before_opening` and `history_covers` (an [imported year](#earlier-years)
+ends after the opening date). `reversal_pending` passes once the reversal is booked.
 
 The entry answered has one of the states of
 [delivery to the ledger](#delivery-to-the-ledger). Sending the same file, date
@@ -595,8 +596,8 @@ The CSV is UTF-8 without a byte order mark, with CRLF after every row; a value
 with a comma, a double quote or a line break is in double quotes, with its own
 doubled. It carries no types, so a code such as `0600` looks like a number and is to
 be read as text. Values are written as PostgreSQL writes them as text: money in minor units, a
-time with its offset, such as `2027-03-31 13:00:00+00`, true and false as `t` and `f`, an absent value
-as an empty cell. Text that starts with `=`, `+`, `-`, `@`, a tab or a carriage
+time with its offset, such as `2027-03-31 13:00:00+00`, true and false as `t` and `f`, a kept file as
+`\x` and then its bytes in hexadecimal, an absent value as an empty cell. Text that starts with `=`, `+`, `-`, `@`, a tab or a carriage
 return has a `'` added before it, so that a spreadsheet does not read it as a
 formula. Numbers, such as `-5`, are written as they are. A text that itself
 started with `'` is written unchanged, so the two cannot be told apart.
@@ -909,6 +910,66 @@ that have a rate at a time. `next`, when it is not null, is the `before` to ask 
 the older ones with. A currency or `before` it cannot read answers 400. No screen
 uses these yet. `serve` reads the rate settings below and does not start on one it
 cannot read.
+
+## Earlier years
+
+```sh
+accounting history import --tenant <tenant> --kind tb --year-end 2025-03-31 --mapping "$(cat mapping.json)" < balances.csv
+accounting history import --tenant <tenant> --kind tb --year-end 2025-03-31 --mapping "$(cat mapping.json)" --commit < balances.csv
+accounting history list --tenant <tenant>
+accounting history withdraw --tenant <tenant> --import <id> --reason 'wrong file'
+```
+
+Years from before the books are kept beside them: nothing is sent to the ledger.
+`--kind` is `tb`, the trial balance at a balance date, or `gl`, the general
+ledger of one year. `--year-end` is a balance date of the books, on or before
+the opening date, or before the first entry of books that have no opening
+balances. Give the balance date of the old years with
+`books balance-date` first if it differed.
+
+Without `--commit` nothing is stored. The command prints the business's name,
+the year, the rows read, kept and skipped, the columns it does not read, the
+totals, and every account that has no account of the chart. An import is stored
+only when every account has one.
+
+The file is UTF-8 CSV in the home currency. The mapping names its columns by
+their headings, which differ from one system to another:
+
+```json
+{
+  "skip": 3,
+  "account": "Account",
+  "debit": "Debit",
+  "credit": "Credit",
+  "total": { "column": "Account", "text": "Total" },
+  "ignore": [{ "column": "Account", "text": "Section" }],
+  "accounts": { "Sales": "400", "Old sales": "400" }
+}
+```
+
+`skip` is the number of rows above the heading row, empty ones included.
+Give `debit` and `credit`, or `amount` for one signed column, debits positive.
+A `gl` mapping also has `"date": { "column": "Date", "format": "DD/MM/YYYY" }`
+(or `YYYY-MM-DD`), and may have `"description"`, a list of columns, and
+`"reference"`. A row whose column starts with an `ignore` text, and a row with
+no amount, is left out. With `total`, exactly one row must have that text, and
+its figures must equal the sum of the rows kept. Every row has as many fields
+as the heading row. Accounts in the file are matched by their exact text, apart
+from spaces at the ends. A column name, a marker's text and an account code in
+the mapping are 1 to 100 characters.
+A file has at most 200,000 rows, a description 500 characters and a reference
+100. `skip` is at most 100, `description` 10 columns, `ignore` 20 entries and
+the mapping 128 KiB.
+
+A file whose debits and credits differ is not stored: the run without
+`--commit` prints the difference. A balanced file proves nothing more: nothing
+yet checks an earlier year against the books. Opening balances dated before an
+imported year ends are refused until that import is withdrawn. Without opening
+balances, nothing yet stops a later entry dated inside an imported year.
+
+A year has one live import of each kind. To load it again, withdraw the first;
+a withdrawn import and its file stay. The file is kept in the database byte for
+byte, so backups grow by its size, up to 20 MiB a file.
 
 ## Balance date
 
