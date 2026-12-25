@@ -630,6 +630,13 @@ released here, and sending it again unchanged leaves it held. A missing role
 fails the call, and the sender tries again. The postings wait for `outbox run`
 or `outbox deliver`; one that the ledger refuses cannot yet be sent again.
 
+With opening balances booked, an invoice billed on or before the opening date is
+not booked again. One paid in full by that date is only kept. One open then must be
+among the [open items](#open-invoices-and-bills) under the same number and currency,
+with an open amount that
+is its total less what was paid by that date, and with no bank line paying it: its
+later payments are booked against that entry. Otherwise it is held.
+
 A payment a billing system reports will go to a clearing account, never
 straight to a bank account: the bank line that pays it out is coded to the same
 account. `gateways` says which account that is for each gateway code and
