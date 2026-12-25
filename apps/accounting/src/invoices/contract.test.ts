@@ -6,7 +6,7 @@ import { test } from 'node:test';
 const copy = {
   file: new URL('../../../../proto/magntre/invoices/v1/invoices.proto', import.meta.url),
   from: 'magntre/contract-accounting',
-  commit: '97aff375667756032f66536c80483f3e5e902b2abe01bb359a3d226da821904d',
+  commit: 'a1d65a9f3099e6ca519b7e980cad3a02707e84cbc83a007578a381cfe606f329',
   sha256: '37260a0422dfa89ae983f1f0035ca94b07dd1aa099743b0e8ec7bd5c06f55ec3',
 };
 
