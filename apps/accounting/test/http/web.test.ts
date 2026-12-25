@@ -353,7 +353,7 @@ test('the postings waiting too long for the ledger are counted for the sessionâ€
 
 test('the pay runs that are not booked are those of the sessionâ€™s tenant', async () => {
   counted.length = 0;
-  const read = await send('GET', `/api/payroll/runs/unbooked?tenant=${user}`, { cookie: `__Host-session=${'w'.repeat(43)}` });
+  const read = await send('GET', `/api/payroll/runs/unbooked?tenant=${user}`, { cookie: `__Host-session=${'W'.repeat(43)}` });
   assert.deepEqual(JSON.parse(read.body), { runs: [{ id: 'week-27', payDate: '2026-07-08', state: 'SAVED', reason: null }], waiting: 1 });
   assert.deepEqual(counted, [tenant]);
 });
