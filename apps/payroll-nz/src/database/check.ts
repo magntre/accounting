@@ -8,6 +8,7 @@ export const expectedTables: shared.Expected = {
   employments: { policies: [shared.tenantPolicy], triggers: ['empty', 'keep', 'keys', 'once'] },
   events: { policies: [shared.tenantPolicy], triggers: ['empty', 'keep'] },
   opening_days: { policies: [shared.tenantPolicy], triggers: ['empty', 'keep'] },
+  opening_leave: { policies: [shared.tenantPolicy], triggers: ['empty', 'keep'] },
   opening_pay: { policies: [shared.tenantPolicy], triggers: ['empty', 'keep'] },
   switches: { policies: [shared.tenantPolicy], triggers: ['empty', 'keep'] },
   imports: { policies: [shared.tenantPolicy], triggers: ['empty', 'keep'] },
