@@ -145,7 +145,8 @@ const march = { startsOn: '2000-01-01', balanceMonth: 3 };
 function books(history: object[], opened?: string) {
   const answers: [RegExp, object[]][] = [
     [/^SELECT country/, [{ country: 'NZ' }]],
-    [/^SELECT r\.id/, history],
+    [/^SELECT starts_on/, history],
+    [/^SELECT r\.id/, []],
     [/^SELECT p\.posting_date/, opened ? [{ date: opened, profit: false }] : []],
     [/^SELECT ledger_id/, [{ ledgerId: 'ledger', currency: 'NZD' }]],
     [/^SELECT a\.id, a\.code/, chart],
