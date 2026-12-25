@@ -33,7 +33,9 @@ export function accountLinesView(page: AccountLinesPage) {
     title: `${formatDay(page.from, 0)} to ${formatDay(page.to, 0)}. ${standing(page)}`,
     ...unsettledNotes(page.unsettled, 'the books'),
     before: balance(`Balance before ${formatDay(page.from, 0)}`, page.balanceBefore),
-    atEnd: balance(`Balance at ${formatDay(page.to, 0)}`, page.balanceAtEnd),
+    atEnd: balance(`Balance at ${formatDay(page.to, 0)}`, page.balanceAtEnd).map((held) =>
+      page.next === null ? held : { ...held, label: `${held.label} (lines in between are not shown yet)` },
+    ),
     unsummed: page.balanceBefore && page.balanceAtEnd ? '' : 'The balances could not be added up in time. Press Show to try again.',
     changed: page.changedWhileReading ? 'Something was booked while this was read. Press Show to read it again.' : '',
     caption: currencies.length === 1 ? `Amounts in ${currencies[0]}${smallest}` : `Amounts${smallest}`,

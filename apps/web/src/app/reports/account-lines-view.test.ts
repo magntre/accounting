@@ -51,6 +51,19 @@ test('the balances stand before and after the lines, and say when there is nothi
   assert.match(half.unsummed, /could not be added up/);
 });
 
+test('the end balance says so while lines in between are not shown yet', () => {
+  const view = accountLinesView(page([], { next: 'more' }));
+  assert.match(view.atEnd[0]!.label, /^Balance at 31 Mar 2026.* \(lines in between are not shown yet\)$/);
+  assert.doesNotMatch(view.before[0]!.label, /in between/);
+  const side = (currency: string) => ({ currency, decimals: 2, debit: { amount: '500', currency }, credit: null });
+  const two = accountLinesView(page([], { next: 'more', balanceAtEnd: [side('NZD'), side('AUD')] }));
+  const label = 'Balance at 31 Mar 2026 (lines in between are not shown yet)';
+  assert.deepEqual(two.atEnd, [
+    { label, debit: '5.00 NZD', credit: '' },
+    { label, debit: '5.00 AUD', credit: '' },
+  ]);
+});
+
 test('currencies are told apart, and what the lines leave out is said', () => {
   const view = accountLinesView(page([line({}), line({ entryId: 'f', debit: null, credit: { amount: '5', currency: 'JPY' }, decimals: 0 })], { unsettled: { count: 2, postings: [] } }));
   assert.deepEqual(view.rows.map(({ debit, credit }) => [debit, credit]), [['1.00 NZD', ''], ['', '5 JPY']]);
