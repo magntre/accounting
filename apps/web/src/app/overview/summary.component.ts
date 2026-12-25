@@ -1,7 +1,7 @@
 import { Component, inject, resource } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { chart, readOpening } from '../books/books-api.ts';
-import { NoticeComponent } from '../notice.component.ts';
+import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { API } from '../services.ts';
 import { firstSteps, summaryLine } from './first-steps.ts';
 

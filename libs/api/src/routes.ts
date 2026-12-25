@@ -1,7 +1,9 @@
+import { signInRoutes } from '../../web/src/routes.ts';
+
+export type { Providers, SignInStart } from '../../web/src/routes.ts';
+
 export const routes = {
-  providers: 'api/signin/providers',
-  signIn: 'api/signin',
-  session: 'api/session',
+  ...signInRoutes,
   accounts: 'api/accounts',
   accountsImport: 'api/accounts/import',
   opening: 'api/opening',
@@ -43,10 +45,6 @@ export const routes = {
   taxAmendments: 'api/tax/returns/:id/amendments',
   taxReturnOutcome: 'api/tax/returns/:id/outcome',
 } as const;
-
-export type Providers = { providers: { name: string; label: string }[] };
-
-export type SignInStart = { redirect: string };
 
 export type SessionView = {
   user: { name: string };

@@ -1,4 +1,4 @@
-import { formatDay, formatFigure } from '../format.ts';
+import { formatDay, formatFigure } from '../../../../../libs/web/src/format.ts';
 import { boxes } from './nz-boxes.ts';
 import type { ApiError } from '../api.ts';
 import type { TaxReturnFiling, TaxReturnRecord, TaxReturns } from '../../../../../libs/api/src/routes.ts';

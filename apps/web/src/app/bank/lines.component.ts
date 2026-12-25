@@ -1,15 +1,15 @@
 import { Location } from '@angular/common';
 import { afterNextRender, Component, ElementRef, inject, Injector, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { formatAmount, formatDay } from '../format.ts';
-import { NoticeComponent } from '../notice.component.ts';
+import { formatAmount, formatDay } from '../../../../../libs/web/src/format.ts';
+import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { API } from '../services.ts';
 import { CodedComponent } from './coded.component.ts';
 import { EntryComponent } from './entry.component.ts';
 import { HeldComponent } from './held.component.ts';
 import { LinesStore } from './lines-state.ts';
 import type { BankLine } from './bank-api.ts';
-import { rowInHand } from '../row-in-hand.ts';
+import { rowInHand } from '../../../../../libs/web/src/row-in-hand.ts';
 import type { Line } from './entry-state.ts';
 
 @Component({

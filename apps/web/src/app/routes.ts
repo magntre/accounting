@@ -32,7 +32,7 @@ const built: Record<string, Pick<Route, 'loadComponent'>> = {
 };
 
 export const routes: Routes = [
-  { path: 'signin', title: titled('Sign in'), canActivate: [signedOut], loadComponent: () => import('./sign-in.component.ts').then((file) => file.SignInComponent) },
+  { path: 'signin', title: titled('Sign in'), data: { app: 'Accounting' }, canActivate: [signedOut], loadComponent: () => import('../../../../libs/web/src/sign-in.component.ts').then((file) => file.SignInComponent) },
   {
     path: '',
     canActivate: [signedIn],

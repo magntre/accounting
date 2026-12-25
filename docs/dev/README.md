@@ -28,7 +28,7 @@ The server that serves these files replaces every `__CSP_NONCE__` in
 `style-src`, allows fonts from its own origin (`font-src 'self'`), and serves
 the files from the root of its origin. The initial load has a size budget in
 `apps/web/angular.json`; colours, type and sizes are in
-`apps/web/src/styles/tokens.css`.
+`libs/web/src/styles/tokens.css`.
 
 `./dev <service> <arguments>` runs `node`, `npm` or `nx` in a container with the
 repository mounted. `ci/database.sh` starts a throwaway PostgreSQL for the tests in
