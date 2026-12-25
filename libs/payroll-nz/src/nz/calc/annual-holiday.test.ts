@@ -174,3 +174,18 @@ test('money dated before the employment started stays out, and a negative weekly
   assert.deepEqual([found.averageWeeklyEarnings, found.ordinaryWeeklyPay], [parseNzd('1000'), parseNzd('250')]);
   assert.throws(() => annualHolidayPay(holiday({ payments, ordinaryWeeklyPay: nzd(-100n) })), { code: 'invalid-leave' });
 });
+
+test('within 12 months, weeks of unpaid leave are not weeks worked (s 22(3))', () => {
+  const asked = (agreedToCount: bigint, notAgreed: bigint) =>
+    holiday({
+      employedSince: addDays(end, -181),
+      payments: [pay(end, '22000')],
+      ordinaryWeeklyPay: parseNzd('800'),
+      unpaidLeaveWeeks: { agreedToCount, notAgreed },
+    });
+  assert.deepEqual(annualHolidayPay(asked(0n, 4n)).pay, parseNzd('1000'));
+  assert.deepEqual(annualHolidayPay(asked(1n, 3n)).pay, parseNzd('1000'));
+  assert.deepEqual(annualHolidayPay(asked(0n, 0n)).pay, parseNzd('846.16'));
+  assert.deepEqual(annualHolidayPay(asked(0n, 25n)).pay, parseNzd('22000'));
+  assert.throws(() => annualHolidayPay(asked(0n, 26n)), { code: 'invalid-leave', message: /unpaid leave/ });
+});

@@ -242,3 +242,37 @@ test('what cannot be worked out is refused', () => {
     0n,
   );
 });
+
+const wages = (amount: bigint): Earning => ({ kind: 'other-pay', name: 'Wages', amount: nzd(amount) });
+
+test('ACC weekly compensation is left out of what the employer contributes on, unless the employer includes it (KiwiSaver Act 2006 s 4)', () => {
+  const compensated = (employerContributes: boolean) =>
+    calculatePay({ ...week, earnings: [wages(90_000n), { kind: 'acc-weekly-compensation', amount: nzd(60_000n), employerContributes }] });
+  const left = compensated(false);
+  assert.deepEqual([left.gross.minor, left.kiwisaverEmployee.minor, left.kiwisaverEmployer.minor], [150_000n, 5_250n, 3_150n]);
+  assert.equal(compensated(true).kiwisaverEmployer.minor, 5_250n);
+  assert.throws(() => compensated(undefined as unknown as boolean), { code: 'invalid-choice', message: /ACC/ });
+  assert.equal(payslipOf(left).earnings[1]?.name, 'ACC weekly compensation');
+});
+
+test('accommodation not paid in money and overseas living costs are refused by name', () => {
+  for (const kind of ['accommodation-benefit', 'overseas-living-costs'] as const) {
+    assert.throws(() => calculatePay({ ...week, earnings: [wages(90_000n), { kind, amount: nzd(10_000n) }] }), { code: kind });
+  }
+});
+
+test('holiday pay paid out at the end of employment is not accepted as leave', () => {
+  const ending = (leave: LeaveKind, takenOn?: string) =>
+    calculatePay({
+      ...week,
+      endsEmployment: true,
+      earnings: [wages(80_000n), { kind: 'leave', leave, amount: nzd(320_000n), ...(takenOn && { takenOn: parseDate(takenOn) }) }],
+    });
+  for (const leave of ['annual', 'alternative', 'public-holiday'] as const) {
+    assert.throws(() => ending(leave), { code: 'holiday-lump-sum-as-leave' });
+    assert.throws(() => ending(leave, '2027-03-29'), { code: 'holiday-lump-sum-as-leave' });
+    assert.doesNotThrow(() => ending(leave, '2027-03-22'));
+    assert.doesNotThrow(() => ending(leave, '2027-03-28'));
+  }
+  assert.doesNotThrow(() => ending('sick'));
+});

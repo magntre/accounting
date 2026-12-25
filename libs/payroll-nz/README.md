@@ -85,6 +85,8 @@ refused (Employment Leave Act 2026, Schedule 1, clause 6).
   days.
 - A final leave figure is rounded up to the cent. The Act gives no rounding, and
   this way no payment is under the minimum.
+- Within 12 months of starting, holidays taken in advance divide by the weeks
+  worked: weeks of unpaid leave come off (s 22(3)).
 - Where the Act does not settle a point, the result says so and how it was read.
 
 ## Public holidays and other leave
@@ -152,6 +154,14 @@ journal lines.
   on the starting-out or training wage. There is no minimum under 16, and then
   what the employer said is not looked at. Averaging
   pay over hours, and leave pay, are not checked.
+- ACC weekly compensation paid by the employer has its own line: the employee
+  deducts KiwiSaver from it, and the employer contributes only if the line says
+  so (KiwiSaver Act 2006 s 4). Accommodation provided as a benefit and overseas
+  living costs are refused. A cash accommodation allowance for work in New
+  Zealand is other pay.
+- In a run that ends employment, annual, alternative and public holiday leave
+  lines say the day in the pay period the leave was taken. Holiday pay paid out
+  is an extra pay.
 - An extra pay, such as a bonus or a lump sum of holiday pay at the end of
   employment, is marked `extra` and taxed as one.
 - `earlierPays` are the pays of the employment before this one, one for each pay

@@ -33,5 +33,6 @@ export function payslipOf(pay: CalculatedPay) {
 function payslipLine(line: PaidLine): PayslipLine {
   if (line.kind === 'leave') return { name: leaveNames[line.leave], amount: line.amount };
   if (line.kind === 'time') return { name: line.name, minutes: line.minutes, rate: line.rate, amount: line.amount };
+  if (line.kind === 'acc-weekly-compensation') return { name: 'ACC weekly compensation', amount: line.amount };
   return { name: line.name, amount: line.amount };
 }

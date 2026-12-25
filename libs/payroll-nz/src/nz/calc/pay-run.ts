@@ -21,8 +21,12 @@ export type Earning =
       readonly minutes: bigint;
       readonly rate: Money;
     }
-  | { readonly kind: 'leave'; readonly leave: LeaveKind; readonly amount: Money }
-  | { readonly kind: 'other-pay' | 'extra'; readonly name: string; readonly amount: Money };
+  | { readonly kind: 'leave'; readonly leave: LeaveKind; readonly amount: Money; readonly takenOn?: CalendarDate }
+  | { readonly kind: 'other-pay' | 'extra'; readonly name: string; readonly amount: Money }
+  | { readonly kind: 'acc-weekly-compensation'; readonly amount: Money; readonly employerContributes: boolean }
+  | { readonly kind: NotWorkedOut; readonly amount: Money };
+
+type NotWorkedOut = 'accommodation-benefit' | 'overseas-living-costs';
 
 export type OtherDeduction = {
   readonly name: string;
@@ -53,7 +57,7 @@ export type PayRun = {
 
 export type PaidLine =
   | { readonly kind: 'time'; readonly name: string; readonly minutes: bigint; readonly rate: Money; readonly amount: Money }
-  | Exclude<Earning, { readonly kind: 'time' }>;
+  | Exclude<Earning, { readonly kind: 'time' | NotWorkedOut }>;
 
 export type Rules = { readonly source: string; readonly status: 'draft' | 'final' };
 
@@ -115,7 +119,7 @@ export function calculatePay(run: PayRun): CalculatedPay {
     calculatedOn: run.calculatedOn,
     bornOn: run.bornOn,
     deductionBase: nzd(gross),
-    employerBase: nzd(gross),
+    employerBase: nzd(gross - sum(lines.filter((line) => line.kind === 'acc-weekly-compensation' && !line.employerContributes))),
   });
   const esct = esctOn(kiwisaver.employer, esctRate({ ...run.esct, payDate }));
 
@@ -155,12 +159,26 @@ function check(run: PayRun): void {
     throw new InvalidInput('invalid-amount', 'A rate, an earning or a deduction cannot be negative.');
   }
   for (const earning of earnings) {
+    checkKind(run, earning);
     if (earning.kind !== 'time') continue;
     if (earning.minutes < 0n) throw new InvalidInput('invalid-amount', 'Time worked cannot be negative.');
     if (earning.workedOn < period.from || earning.workedOn > period.to) {
       throw new InvalidInput('invalid-date', 'Time worked has to be dated within the pay period.');
     }
     checkMinimumWage(run, earning.workedOn, earning.rate);
+  }
+}
+
+const paidOutAtTheEnd: readonly LeaveKind[] = ['annual', 'alternative', 'public-holiday'];
+
+function checkKind({ endsEmployment, period }: PayRun, earning: Earning): void {
+  if (earning.kind === 'accommodation-benefit' || earning.kind === 'overseas-living-costs') throw new Refusal(earning.kind);
+  if (earning.kind === 'acc-weekly-compensation' && typeof earning.employerContributes !== 'boolean') {
+    throw new InvalidInput('invalid-choice', 'Say whether the employer contributes to KiwiSaver on the ACC weekly compensation.');
+  }
+  if (earning.kind === 'leave' && endsEmployment && paidOutAtTheEnd.includes(earning.leave)) {
+    const { takenOn } = earning;
+    if (!takenOn || takenOn < period.from || takenOn > period.to) throw new Refusal('holiday-lump-sum-as-leave');
   }
 }
 
@@ -191,8 +209,12 @@ function paidLines(earnings: readonly Earning[]): readonly PaidLine[] {
       rate,
       amount: nzd(roundedUp(minutes * rate.minor, 60n)),
     })),
-    ...earnings.filter((earning) => earning.kind !== 'time'),
+    ...earnings.filter(isPaidAsGiven),
   ];
+}
+
+function isPaidAsGiven(earning: Earning): earning is Exclude<PaidLine, { readonly kind: 'time' }> {
+  return earning.kind !== 'time' && earning.kind !== 'accommodation-benefit' && earning.kind !== 'overseas-living-costs';
 }
 
 function sum(found: readonly { readonly amount: Money }[]): bigint {
