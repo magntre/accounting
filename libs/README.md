@@ -1,0 +1,16 @@
+# Libraries
+
+- `platform/` connects to the core and to other plugins: the TLS rules with a
+  check of the whole certificate chain, gRPC calls, minting with a secret, and a
+  token source. The token source reuses a token until fewer than 30 seconds of
+  it remain, and keeps one for each target, tenant and set of methods.
+- `ledger/` is the ledger's client. Each call mints a token for the tenant and
+  that method alone. The tenant given to it must come from a verified token or a
+  signed-in user's session.
+
+The `proto/` folders hold copies of the definitions in `core` and `ledger`, cut
+down to what is called.
+
+Each call has a deadline of 10 seconds, and the libraries do not retry. After a
+deadline or a lost answer the call may have happened: a caller follows the
+statuses in the ledger's contract, and sends the same key again.

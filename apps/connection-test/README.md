@@ -13,20 +13,18 @@ It builds both from their local `main` (`CORE_REF`, `LEDGER_REF`, `CORE_REPO`
 and `LEDGER_REPO` choose others), makes throwaway certificates and a database,
 and removes them afterwards. The first run takes several minutes, so it is run by hand and not in CI.
 
-`proto/` holds copies of the definitions in `core` and `ledger`, cut down to
-what the test calls.
+It uses the libraries in [`libs/`](../../libs/README.md). `proto/` holds a copy
+of the core's key definition, cut down to what the test calls.
 
 ## What it checks
 
-- A client with these settings accepts an ML-DSA-87 chain, and refuses a
-  classical or smaller group, a hybrid group, another cipher suite, a classical
-  or ML-DSA-65 server key, and a classical authority above an ML-DSA-87 leaf.
-- A gRPC server behind a TLS listener with these settings serves calls and
-  refuses a classical group.
+The TLS refusals need no real core or ledger: they are unit tests of
+[`libs/platform`](../../libs/README.md) and run in CI.
+
 - A token minted with a secret verifies with `node:crypto` against the core's
   published keys.
-- `CreateLedger` with that token returns the same ledger when repeated, and is
-  refused without a token.
+- `CreateLedger` and `CreateAccount` return the same ledger and account when
+  repeated, and `CreateLedger` is refused without a token.
 
 ## What it found
 
@@ -39,7 +37,7 @@ what the test calls.
   `ledger.lock`.
 - **Checking the server's own key is not enough.** Without its own walk of the
   chain, a client accepts an ML-DSA-87 server key certified by a classical
-  authority it trusts. `src/tls.ts` checks every certificate in the chain.
+  authority it trusts. `libs/platform/src/tls.ts` checks every certificate in the chain.
 - **A server must ask for MLKEM1024.** It is not among the default groups.
 
 Not covered: the NestJS gRPC transport itself, the browser side, and a mint
