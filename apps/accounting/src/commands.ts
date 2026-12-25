@@ -90,7 +90,8 @@ const usage = `usage: accounting migrate | check | serve | listen
        accounting tax set --tenant T --from D --basis payments --filing-months N --cycle-end M --balance-month M [--by NAME]
        accounting tax show --tenant T
        accounting outbox deliver --tenant T [--by NAME]
-       accounting outbox list | verify --tenant T
+       accounting outbox list | verify | check --tenant T
+       accounting outbox run --tenant-file F
        accounting users add --tenant T --provider P --name N [--by NAME]
        accounting users code | unlink | disable --tenant T --user U [--by NAME]
        accounting users list --tenant T`;

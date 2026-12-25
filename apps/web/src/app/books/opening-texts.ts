@@ -1,0 +1,41 @@
+import type { ErrorDetail } from '../../../../../libs/api/src/errors.ts';
+import type { ApiError } from '../api.ts';
+import { formatFigure } from '../format.ts';
+import type { OpeningEntry, OpeningPlan } from './books-api.ts';
+import { describe, fileProblem, type Words } from './file-texts.ts';
+
+const words: Words = {
+  bad_header: 'The first row must be code,debit,credit.',
+  repeated_code: 'This code is in the file twice.',
+  unknown_account: 'No account has this code.',
+  bad_amount: 'Enter an amount such as 1234.50, without commas or a minus sign.',
+  both_sides: 'Fill in debit or credit, not both.',
+  bad_date: 'The date cannot be in the future.',
+  nothing_to_book: 'The file has no amount to book.',
+  opening_exists: 'Opening balances are already booked with other figures. They cannot be changed; a correction is a new entry.',
+  reversal_pending: 'An earlier opening entry is still being reversed. An administrator has to finish that first.',
+  bank_first_date: 'Bank lines are already imported, so the date must be the day before the first of them.',
+  difference: 'The balancing amount has changed since you checked. Check the file again.',
+};
+
+export const rowProblem = (detail: ErrorDetail) => describe(detail, words);
+
+export const problem = (step: 'check' | 'book', error: ApiError) =>
+  fileProblem(error, step === 'book', { done: 'booked', unsure: 'We could not tell whether the balances were booked. Reload the page to see what the books hold.' });
+
+export function difference({ difference: { amount } }: OpeningPlan, decimals: number): string {
+  if (amount === '0') return 'Debits and credits agree.';
+  const short = amount.startsWith('-');
+  return `Difference to Opening balances: ${formatFigure(short ? amount.slice(1) : amount, decimals)} ${short ? 'debit' : 'credit'}.`;
+}
+
+const states: Readonly<Record<OpeningEntry['state'], string>> = {
+  pending: 'Not yet sent',
+  booked: 'Booked',
+  refused: 'Refused by the books',
+  conflicted: 'Differs from the books',
+};
+
+export const stateWords = (entry: OpeningEntry) => (entry.reversed ? 'Reversed' : states[entry.state]);
+
+export const mayEnter = (entry: OpeningEntry | null) => !entry || entry.reversed || entry.state === 'refused';

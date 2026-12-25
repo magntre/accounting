@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import test from 'node:test';
 import { expectedTables, type Facts } from './database/check.ts';
 import { loadMigrations } from './database/migrations.ts';
@@ -15,6 +18,7 @@ const unused: Host = {
   input: () => Promise.reject(new Error('must not read')),
   serve: () => Promise.reject(new Error('must not serve')),
   listen: () => Promise.reject(new Error('must not serve')),
+  stopSignal: () => AbortSignal.abort(),
 };
 
 test('an unknown command or argument is refused before anything connects', async () => {
@@ -100,6 +104,40 @@ test('serve and listen start only on a database that passes check, and close it 
     assert.equal(await run([command], {}, output, { ...host, serve: start('serve'), listen: start('listen') }), code);
     assert.deepEqual(served, expected);
     assert.deepEqual(closed, [true]);
+  }
+});
+
+test('outbox run sends for the tenant its file holds until stopped, and refuses a file without one', async (t) => {
+  const folder = mkdtempSync(join(tmpdir(), 'tenant-'));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  const file = join(folder, 'tenant');
+  const tenant = '3f2b1c4a-9d8e-4f7a-b6c5-1a2b3c4d5e6f';
+  const cases: [string, number, RegExp, string[]][] = [
+    [`${tenant}\n`, exit.done, /delivering what is pending for tenant 3f2b1c4a/, [tenant]],
+    ['everyone\n', exit.refusedInput, /does not hold a tenant id/, []],
+  ];
+  for (const [held, code, message, looked] of cases) {
+    writeFileSync(file, held);
+    const { output, lines } = capture();
+    const stopping = new AbortController();
+    const asked: string[] = [];
+    const fake = database(() => {});
+    const host: Host = {
+      ...fake.host,
+      open: async (needs) => {
+        const services = await fake.host.open(needs);
+        services.database.withTenant = async <T>(owner: string) => {
+          asked.push(owner);
+          stopping.abort();
+          return [] as T;
+        };
+        return services;
+      },
+      stopSignal: () => stopping.signal,
+    };
+    assert.equal(await run(['outbox', 'run', '--tenant-file', file], {}, output, host), code);
+    assert.match(lines.join(), message);
+    assert.deepEqual(asked, looked);
   }
 });
 

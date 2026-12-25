@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import type { Account } from '../../../libs/api/src/routes.ts';
+import type { Account, OpeningEntry } from '../../../libs/api/src/routes.ts';
 
 export const chartAccounts: Account[] = [
   { code: '1000', name: 'Everyday account', type: 'asset' },
@@ -9,6 +9,22 @@ export const chartAccounts: Account[] = [
   { code: '6100', name: 'Rent', type: 'expense' },
 ];
 
+const nzd = (amount: string) => ({ amount, currency: 'NZD' });
+
+export const openingEntry: OpeningEntry = {
+  date: '2026-03-31',
+  state: 'booked',
+  entryId: 'entry-1',
+  refusal: null,
+  reversed: false,
+  lines: [
+    { code: '1000', side: 'debit', amount: nzd('1250000') },
+    { code: '2200', side: 'credit', amount: nzd('184050') },
+    { code: '3000', side: 'credit', amount: nzd('1065950') },
+  ],
+};
+
 export async function standInBooks(page: Page, accounts: Account[] = chartAccounts): Promise<void> {
+  await page.route('**/api/opening', (route) => route.fulfill({ json: { opening: openingEntry } }));
   await page.route('**/api/accounts', (route) => route.fulfill({ json: { accounts } }));
 }

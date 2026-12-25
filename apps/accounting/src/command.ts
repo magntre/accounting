@@ -12,6 +12,7 @@ export type Host = {
   input: (maxBytes: number) => Promise<Uint8Array>;
   serve: (database: Database) => Promise<void>;
   listen: (database: Database) => Promise<void>;
+  stopSignal: () => AbortSignal;
 };
 
 export type Values = Record<string, string | undefined>;

@@ -1,13 +1,18 @@
+import { readFileSync } from 'node:fs';
+import { setTimeout } from 'node:timers/promises';
 import { openingFile, planOpening, saveOpening, type Opening } from './books/opening-balances.ts';
 import { planReversal, saveReversal } from './books/reversal.ts';
 import { exit, refuse, type Command, type Output, type Services } from './command.ts';
+import { isTenant } from './database/database.ts';
 import { logged } from './ledger.ts';
 import { formatAmount } from './money.ts';
 import { patient } from './outbox/attempt.ts';
 import { deliverPending, type Delivered, type Delivery } from './outbox/deliver.ts';
-import { postingStore } from './outbox/store.ts';
+import { keepDelivering } from './outbox/run.ts';
+import { overduePostings, postingStore } from './outbox/store.ts';
 import { verifyBooked } from './outbox/verify.ts';
 import { refused, type Refused } from './refusal.ts';
+import { SettingsError } from './settings.ts';
 
 export function delivery({ database, ledger }: Services, tenant: string, command: string, { warn }: Output): Delivery {
   return {
@@ -56,6 +61,14 @@ export async function send(context: Delivery, id: string, output: Output): Promi
   const done = await deliverPending(context);
   const sent = done.length ? done : (await context.store.postings()).filter((posting) => posting.id === id);
   return report(sent, output);
+}
+
+const overdueMinutes = 15;
+
+function tenantIn(file: string): string {
+  const tenant = readFileSync(file, 'utf8').trim();
+  if (!isTenant(tenant)) throw new SettingsError(`${file} does not hold a tenant id`);
+  return tenant;
 }
 
 const openingBalances: Command = {
@@ -149,10 +162,45 @@ const verify: Command = {
   },
 };
 
+const runDelivery: Command = {
+  required: ['tenant-file'],
+  ledger: () => true,
+  act: async (services, values, output, host) => {
+    const tenant = tenantIn(values['tenant-file']!);
+    const context = delivery(services, tenant, 'outbox-run', output);
+    output.say(`delivering what is pending for tenant ${tenant}`);
+    await keepDelivering(
+      {
+        round: () => deliverPending(context),
+        wait: (milliseconds, signal) => setTimeout(milliseconds, undefined, { signal }),
+        settled: (posting) => output.say(outcome(posting)),
+        warn: output.warn,
+      },
+      host.stopSignal(),
+    );
+    return exit.done;
+  },
+};
+
+const overdue: Command = {
+  required: ['tenant'],
+  act: async ({ database }, { tenant }, { say, warn }) => {
+    const count = await overduePostings(database, tenant!, overdueMinutes);
+    if (!count) {
+      say(`no posting has waited over ${overdueMinutes} minutes for the ledger`);
+      return exit.done;
+    }
+    warn(`postings waiting over ${overdueMinutes} minutes for the ledger: ${count}; outbox list shows them`);
+    return exit.failed;
+  },
+};
+
 export const postingCommands: Record<string, Command> = {
   'opening-balances': openingBalances,
   reverse,
   'outbox list': list,
   'outbox deliver': deliver,
+  'outbox run': runDelivery,
+  'outbox check': overdue,
   'outbox verify': verify,
 };

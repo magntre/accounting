@@ -33,6 +33,7 @@ async function command(line: string, input = '', tenant = mine): Promise<[number
     input: async () => Buffer.from(input),
     serve: () => Promise.reject(new Error('must not serve')),
     listen: () => Promise.reject(new Error('must not serve')),
+    stopSignal: () => AbortSignal.abort(),
   };
   const code = await run([...line.split(' '), '--tenant', tenant], {}, output, host);
   return [code, lines.join('\n')];

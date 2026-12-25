@@ -1,0 +1,157 @@
+import { afterNextRender, Component, computed, ElementRef, inject, Injector } from '@angular/core';
+import { formatDay } from '../format.ts';
+import { NoticeComponent } from '../notice.component.ts';
+import { API, SESSION } from '../services.ts';
+import { OpeningLinesComponent } from './opening-lines.component.ts';
+import { OpeningStore } from './opening-state.ts';
+import { difference, mayEnter, problem, rowProblem, stateWords } from './opening-texts.ts';
+
+@Component({
+  selector: 'app-opening',
+  imports: [NoticeComponent, OpeningLinesComponent],
+  template: `
+    @let now = store.entry();
+    @let step = store.booking();
+    @let busy = step.kind === 'checking' || step.kind === 'booking';
+    <h1 tabindex="-1">Opening balances</h1>
+    @if (now.kind === 'loading') {
+      <p class="muted" role="status">Loading opening balances…</p>
+    } @else if (now.kind === 'failed') {
+      <app-notice wrong>
+        The opening balances could not be loaded.
+        @if (now.error.status === 0) {
+          The app is not answering. Check your connection.
+        }
+        @if (now.error.requestId) {
+          Reference: {{ now.error.requestId }}
+        }
+      </app-notice>
+      <p><button type="button" (click)="store.load()">Try again</button></p>
+    } @else {
+      @if (now.entry; as entry) {
+        <app-notice [wrong]="!entry.reversed && (entry.state === 'refused' || entry.state === 'conflicted')">
+          {{ stateWords(entry) }}, as at the end of {{ day(entry.date) }}.
+          @if (entry.refusal) {
+            An administrator has to look at it. Code: {{ entry.refusal }}
+          }
+        </app-notice>
+        @if (entry.state === 'pending') {
+          <button type="button" (click)="store.load()">Look again</button>
+        }
+        <app-opening-lines caption="Entry" [lines]="entry.lines" [names]="now.names" [decimals]="decimals()" />
+      } @else {
+        <p>Not entered yet.</p>
+      }
+      @if (mayEnter(now.entry)) {
+        <form (submit)="check($event, date, chosen)">
+          <label>
+            Balances as at the end of
+            <input #date type="date" [disabled]="busy" (input)="store.forget()" />
+          </label>
+          <label>
+            Balances file (CSV)
+            <input #chosen type="file" accept=".csv,text/csv" [disabled]="busy" (change)="store.forget()" />
+          </label>
+          <p class="muted">The first row is <code>code,debit,credit</code>. Checking changes nothing.</p>
+          <button type="submit" [disabled]="busy">Check file</button>
+        </form>
+      }
+      <div class="outcome" tabindex="-1">
+        @switch (step.kind) {
+          @case ('checking') {
+            <p class="muted" role="status">Checking the file…</p>
+          }
+          @case ('checked') {
+            <app-notice>{{ difference(step.plan, decimals()) }} Nothing is booked yet. A booked entry cannot be changed.</app-notice>
+            <app-opening-lines caption="To be booked" [lines]="step.plan.lines" [names]="now.names" [decimals]="decimals()" />
+            <button class="go" type="button" (click)="confirm()">Book opening balances</button>
+          }
+          @case ('booking') {
+            <p class="muted" role="status">Booking…</p>
+          }
+          @case ('failed') {
+            <app-notice wrong>
+              {{ problem(step.step, step.error) }}
+              @if (step.error.requestId) {
+                Reference: {{ step.error.requestId }}
+              }
+            </app-notice>
+            <ul>
+              @for (detail of step.error.details.slice(0, 20); track $index) {
+                <li>{{ rowProblem(detail) }}</li>
+              }
+            </ul>
+            @if (step.error.details.length > 20) {
+              <p>And {{ step.error.details.length - 20 }} more.</p>
+            }
+          }
+        }
+      </div>
+    }
+  `,
+  styles: `
+    :host,
+    form,
+    .outcome {
+      display: flex;
+      flex-direction: column;
+      align-items: start;
+      gap: var(--s3);
+    }
+    :host,
+    .outcome {
+      align-items: stretch;
+    }
+    h1,
+    ul {
+      margin: 0;
+    }
+    ul:empty {
+      display: none;
+    }
+    button {
+      align-self: start;
+    }
+  `,
+})
+export class OpeningComponent {
+  protected readonly store = new OpeningStore(inject(API));
+  protected readonly stateWords = stateWords;
+  protected readonly mayEnter = mayEnter;
+  protected readonly difference = difference;
+  protected readonly problem = problem;
+  protected readonly rowProblem = rowProblem;
+  readonly #session = inject(SESSION);
+  protected readonly decimals = computed(() => {
+    const now = this.#session.state();
+    return now.kind === 'signed-in' ? now.session.decimals : 0;
+  });
+  readonly #host = inject<ElementRef<HTMLElement>>(ElementRef);
+  readonly #injector = inject(Injector);
+
+  constructor() {
+    void this.store.load();
+  }
+
+  protected day(date: string): string {
+    return formatDay(date, 0);
+  }
+
+  protected async check(event: Event, date: HTMLInputElement, chosen: HTMLInputElement): Promise<void> {
+    event.preventDefault();
+    const file = chosen.files?.[0];
+    if (!date.value) return date.focus();
+    if (!file) return chosen.focus();
+    await this.store.check(file, date.value);
+    this.#showOutcome();
+  }
+
+  protected async confirm(): Promise<void> {
+    await this.store.confirm();
+    this.#showOutcome();
+  }
+
+  #showOutcome(): void {
+    afterNextRender(() => this.#host.nativeElement.querySelector<HTMLElement>('.outcome')?.focus(), { injector: this.#injector });
+  }
+}

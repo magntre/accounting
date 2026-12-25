@@ -142,6 +142,7 @@ async function command(words: string, input = '', appendEntry: () => Promise<str
     input: async () => Buffer.from(input),
     serve: () => Promise.reject(new Error('must not serve')),
     listen: () => Promise.reject(new Error('must not listen')),
+    stopSignal: () => AbortSignal.abort(),
   };
   const status = await run([...words.split(' '), '--tenant', mine], {}, output, host);
   return [status, lines.join('\n')];

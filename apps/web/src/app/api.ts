@@ -3,7 +3,7 @@ import { routes, type Providers, type SessionView, type SignInStart } from '../.
 
 export type Provider = Providers['providers'][number];
 
-export type Session = Pick<SessionView, 'user'>;
+export type Session = Pick<SessionView, 'user' | 'decimals'>;
 
 export class ApiError extends Error {
   readonly status: number;
@@ -28,6 +28,7 @@ export class ApiError extends Error {
 export type Send = (path: string, init: RequestInit) => Promise<Response>;
 
 const patience = 15_000;
+const uploading = 60_000;
 
 const badAnswer = () => new ApiError(502, 'bad_answer', '');
 
@@ -41,7 +42,7 @@ export class Api {
 
   async session(): Promise<Session> {
     const body = (await this.#call('GET', `/${routes.session}`)) as Partial<Session> | undefined;
-    if (typeof body?.user?.name !== 'string') throw badAnswer();
+    if (typeof body?.user?.name !== 'string' || ![0, 1, 2, 3, 4].includes(body.decimals as number)) throw badAnswer();
     return body as Session;
   }
 
@@ -75,7 +76,7 @@ export class Api {
     const headers: Record<string, string> = method === 'GET' ? {} : { 'Content-Type': file ? 'text/csv' : 'application/json' };
     let response: Response;
     try {
-      response = await this.#send(path, { method, headers, body: file ? body : body && JSON.stringify(body), credentials: 'same-origin', signal: AbortSignal.timeout(patience) });
+      response = await this.#send(path, { method, headers, body: file ? body : body && JSON.stringify(body), credentials: 'same-origin', signal: AbortSignal.timeout(file ? uploading : patience) });
     } catch {
       throw new ApiError(0, 'unreachable', '');
     }

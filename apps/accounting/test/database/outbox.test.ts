@@ -71,16 +71,17 @@ async function save(t: TestContext, owner: string) {
   return database;
 }
 
-async function command(line: string, input = ''): Promise<[number, string[]]> {
+async function command(line: string, input = '', owner = tenant): Promise<[number, string[]]> {
   const output = { say: (text: string) => lines.push(text), warn: (text: string) => lines.push(text) };
   const host: Host = {
     open: async () => ({ database: new Database(new pg.Pool(at('accounting_server'))), ledger }),
     input: async () => Buffer.from(input),
     serve: () => Promise.reject(new Error('must not serve')),
     listen: () => Promise.reject(new Error('must not serve')),
+    stopSignal: () => AbortSignal.abort(),
   };
   const words = line.split(' ');
-  const argv = [...words, '--tenant', tenant];
+  const argv = [...words, '--tenant', owner];
   const code = await run(argv, {}, output, host);
   return [code, lines.splice(0).filter((text) => !text.startsWith('ledger '))];
 }
@@ -136,4 +137,28 @@ test('two deliveries of one posting at once both report the first outcome', asyn
   const [stored] = await store.postings();
   assert.equal(stored.state, 'booked');
   assert.deepEqual([first[0].entryId, second[0].entryId], [stored.entryId, stored.entryId]);
+});
+
+function saved(owner: string, minutesAgo: number, booked = false) {
+  return connected('postgres', async (client) => {
+    await client.query("INSERT INTO books VALUES ($1, 'ledger', 'NZ', 'NZD', 'UTC')", [owner]);
+    await client.query(
+      `INSERT INTO postings (tenant_id, id, kind, external_id, posting_date, created_at)
+       VALUES ($1, $2, 'opening', 'acc:opening/1', '2026-04-01', now() - make_interval(mins => $3))`,
+      [owner, randomUUID(), minutesAgo],
+    );
+    if (booked) await client.query("UPDATE postings SET state = 'booked', entry_id = 'e' WHERE tenant_id = $1", [owner]);
+  });
+}
+
+test('outbox check fails once a posting has waited too long for the ledger', async () => {
+  const [fresh, old, done] = [randomUUID(), randomUUID(), randomUUID()];
+  await saved(fresh, 14);
+  await saved(done, 16, true);
+  assert.equal((await command('outbox check', '', done))[0], exit.done);
+  await saved(old, 16);
+  assert.equal((await command('outbox check', '', fresh))[0], exit.done);
+  const [code, said] = await command('outbox check', '', old);
+  assert.equal(code, exit.failed);
+  assert.match(said.join(), /waiting over 15 minutes for the ledger: 1;/);
 });

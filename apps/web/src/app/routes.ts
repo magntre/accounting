@@ -20,6 +20,7 @@ const titled = (page: string) => `${page} – Accounting`;
 
 const built: Record<string, Pick<Route, 'loadComponent'>> = {
   'settings/chart': { loadComponent: () => import('./books/chart.component.ts').then((file) => file.ChartComponent) },
+  'settings/opening': { loadComponent: () => import('./books/opening.component.ts').then((file) => file.OpeningComponent) },
   'bank/lines': { loadComponent: () => import('./bank/lines.component.ts').then((file) => file.BankLinesComponent) },
 };
 

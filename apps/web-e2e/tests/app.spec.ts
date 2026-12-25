@@ -4,7 +4,7 @@ import { expect, test } from './fixtures.ts';
 test.use({ baseURL: 'https://accounting:8443' });
 
 test.beforeEach(async ({ page }) => {
-  await page.route('**/api/session', (route) => route.fulfill({ json: { user: { name: 'Robin Vale' } } }));
+  await page.route('**/api/session', (route) => route.fulfill({ json: { user: { name: 'Robin Vale' }, currency: 'NZD', decimals: 2 } }));
   await standIn(page);
 });
 

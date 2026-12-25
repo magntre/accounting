@@ -120,6 +120,10 @@ import type { Section } from './menu.ts';
       .sub::before {
         content: none;
       }
+      .sub ul {
+        flex-wrap: wrap;
+        column-gap: var(--s3);
+      }
     }
   `,
 })

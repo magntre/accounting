@@ -46,6 +46,7 @@ async function command(line: string, input = '', owner = tenant): Promise<[numbe
     input: async () => Buffer.from(input),
     serve: () => Promise.reject(new Error('must not serve')),
     listen: () => Promise.reject(new Error('must not serve')),
+    stopSignal: () => AbortSignal.abort(),
   };
   const words = line.split(' ');
   const argv = [...words, '--tenant', owner];
