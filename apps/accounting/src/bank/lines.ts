@@ -1,0 +1,148 @@
+import { createHash, randomUUID } from 'node:crypto';
+import type { PoolClient } from 'pg';
+import { isTenant as isUuid, type Database } from '../database/database.ts';
+import { refused, type Refused } from '../refusal.ts';
+import type { BankAccount } from './accounts.ts';
+import { classify, type Stored, type Verdict } from './duplicates.ts';
+import type { Line } from './statement.ts';
+
+export type Sorted = Line & { verdict: Verdict; chosen: boolean };
+export type Imported = { lines: Sorted[]; upload?: string };
+export type Upload = { file: Uint8Array; lines: Line[]; add: number[]; save: boolean };
+export type StoredLine = { id: string; upload: string; date: string; amount: bigint; description: string; excluded: string | null };
+
+const current = `bank_lines l
+  JOIN LATERAL (SELECT * FROM bank_line_versions v WHERE v.tenant_id = l.tenant_id AND v.line_id = l.id
+    ORDER BY v.number DESC LIMIT 1) v ON true`;
+
+async function lockBankAccount(client: PoolClient, tenant: string, id: string): Promise<void> {
+  await client.query('SELECT FROM bank_accounts WHERE tenant_id = $1 AND id = $2 FOR UPDATE', [tenant, id]);
+}
+
+async function candidates(client: PoolClient, tenant: string, account: string, lines: Line[], sha256: Buffer): Promise<Stored[]> {
+  const dates = lines.map((line) => line.date).sort();
+  const { rows } = await client.query<Omit<Stored, 'amount'> & { amount: string }>(
+    `SELECT v.line_date::text AS date, v.amount::text AS amount, v.description, u.source,
+       CASE WHEN l.file_sha256 = $5 THEN l.file_row END AS "fileRow"
+     FROM ${current} JOIN bank_uploads u ON u.tenant_id = l.tenant_id AND u.id = l.upload_id
+     WHERE l.tenant_id = $1 AND l.removed_at IS NULL AND (v.line_date BETWEEN $3 AND $4 OR l.file_sha256 = $5)
+       AND l.id IN (
+         SELECT line_id FROM bank_line_versions
+           WHERE tenant_id = $1 AND bank_account_id = $2 AND line_date BETWEEN $3 AND $4
+         UNION ALL
+         SELECT id FROM bank_lines
+           WHERE tenant_id = $1 AND bank_account_id = $2 AND file_sha256 = $5 AND removed_at IS NULL)`,
+    [tenant, account, dates[0], dates.at(-1), sha256],
+  );
+  return rows.map((row) => ({ ...row, amount: BigInt(row.amount) }));
+}
+
+export async function importStatement(
+  database: Database,
+  tenant: string,
+  account: BankAccount,
+  { file, lines, add, save }: Upload,
+): Promise<Imported | Refused> {
+  const hash = createHash('sha256').update(file).digest();
+  return database.withTenant(tenant, async (client) => {
+    if (save) await lockBankAccount(client, tenant, account.id);
+    const verdicts = classify(lines, await candidates(client, tenant, account.id, lines, hash), 'file');
+    const sorted = lines.map((line, index) => {
+      const verdict = verdicts[index];
+      return { ...line, verdict, chosen: verdict === 'new' || (verdict !== 'stored' && add.includes(line.row)) };
+    });
+    const addable = new Set(sorted.filter(({ verdict }) => verdict === 'known' || verdict === 'possible').map(({ row }) => row));
+    const wrong = add.filter((row) => !addable.has(row));
+    if (wrong.length) {
+      const message = 'only a row shown as known or possible can be named to be added';
+      return refused(...wrong.map((row) => ({ code: 'bad_add', row, message })));
+    }
+    const chosen = sorted.filter((line) => line.chosen);
+    if (!save || !chosen.length) return { lines: sorted };
+    const upload = randomUUID();
+    await client.query(
+      `INSERT INTO bank_uploads (tenant_id, id, bank_account_id, source, file_sha256) VALUES ($1, $2, $3, 'file', $4)`,
+      [tenant, upload, account.id, hash],
+    );
+    await client.query(
+      `WITH given AS (
+         SELECT gen_random_uuid() AS id, g.* FROM unnest($5::int[], $6::date[], $7::bigint[], $8::text[])
+           AS g (file_row, line_date, amount, description)
+       ), added AS (
+         INSERT INTO bank_lines (tenant_id, id, bank_account_id, upload_id, file_row, file_sha256)
+         SELECT $1, id, $2, $3, file_row, $4 FROM given
+       )
+       INSERT INTO bank_line_versions (tenant_id, line_id, bank_account_id, number, line_date, amount, currency, description)
+       SELECT $1, id, $2, 1, line_date, amount, $9, description FROM given`,
+      [
+        tenant,
+        account.id,
+        upload,
+        hash,
+        chosen.map((line) => line.row),
+        chosen.map((line) => line.date),
+        chosen.map((line) => String(line.amount)),
+        chosen.map((line) => line.description),
+        account.currency,
+      ],
+    );
+    return { lines: sorted, upload };
+  });
+}
+
+export async function storedLines(database: Database, tenant: string, account: string): Promise<StoredLine[]> {
+  return database.withTenant(tenant, async (client) => {
+    const { rows } = await client.query<Omit<StoredLine, 'amount'> & { amount: string }>(
+      `SELECT l.id, l.upload_id AS upload, v.line_date::text AS date, v.amount::text AS amount, v.description,
+         l.excluded_reason AS excluded
+       FROM ${current} WHERE l.tenant_id = $1 AND l.bank_account_id = $2 AND l.removed_at IS NULL
+       ORDER BY v.line_date, l.created_at, l.file_row, l.id`,
+      [tenant, account],
+    );
+    return rows.map((row) => ({ ...row, amount: BigInt(row.amount) }));
+  });
+}
+
+export async function removeUpload(database: Database, tenant: string, upload: string): Promise<number | Refused> {
+  const unknown = refused({ code: 'no_upload', message: 'there is no such upload, or it is removed already' });
+  if (!isUuid(upload)) return unknown;
+  return database.withTenant(tenant, async (client) => {
+    const found = await client.query<{ account: string }>(
+      'SELECT bank_account_id AS account FROM bank_uploads WHERE tenant_id = $1 AND id = $2',
+      [tenant, upload],
+    );
+    if (!found.rows.length) return unknown;
+    await lockBankAccount(client, tenant, found.rows[0].account);
+    const marked = await client.query(
+      'UPDATE bank_uploads SET removed_at = now() WHERE tenant_id = $1 AND id = $2 AND removed_at IS NULL',
+      [tenant, upload],
+    );
+    if (!marked.rowCount) return unknown;
+    const lines = await client.query(
+      'UPDATE bank_lines SET removed_at = now() WHERE tenant_id = $1 AND upload_id = $2 AND removed_at IS NULL',
+      [tenant, upload],
+    );
+    return lines.rowCount ?? 0;
+  });
+}
+
+export async function markLine(database: Database, tenant: string, line: string, reason: string | null): Promise<Refused | undefined> {
+  const unknown = refused({ code: 'no_line', message: 'there is no such line, or its upload is removed' });
+  if (reason !== null && !/^\P{Cc}{1,200}$/u.test(reason)) {
+    return refused({ code: 'reason', message: 'a reason is 1 to 200 characters' });
+  }
+  if (!isUuid(line)) return unknown;
+  return database.withTenant(tenant, async (client) => {
+    const found = await client.query<{ account: string }>(
+      'SELECT bank_account_id AS account FROM bank_lines WHERE tenant_id = $1 AND id = $2',
+      [tenant, line],
+    );
+    if (!found.rows.length) return unknown;
+    await lockBankAccount(client, tenant, found.rows[0].account);
+    const marked = await client.query(
+      'UPDATE bank_lines SET excluded_reason = $3 WHERE tenant_id = $1 AND id = $2 AND removed_at IS NULL',
+      [tenant, line, reason],
+    );
+    return marked.rowCount ? undefined : unknown;
+  });
+}
