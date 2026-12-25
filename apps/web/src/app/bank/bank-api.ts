@@ -15,8 +15,14 @@ const isDay = (value: string | undefined) => {
   return !Number.isNaN(day.getTime()) && day.toISOString().slice(0, 10) === value;
 };
 
+const codingStates: readonly string[] = ['pending', 'booked', 'conflicted'] satisfies NonNullable<BankLine['coding']>['state'][];
+
+const isCoding = (value: BankLine['coding'] | undefined) => value === null || codingStates.includes(value?.state ?? '');
+
+const isOpen = (value: number | null | undefined) => value === null || (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0);
+
 const isLine = (value: Partial<BankLine>, currency: string) =>
-  typeof value?.id === 'string' && isDay(value.date) && typeof value.amount?.amount === 'string' && /^-?\d{1,30}$/.test(value.amount.amount) && value.amount.currency === currency && typeof value.description === 'string' && (value.excluded === null || typeof value.excluded === 'string') && typeof value.held === 'boolean';
+  typeof value?.id === 'string' && isDay(value.date) && typeof value.amount?.amount === 'string' && /^-?\d{1,30}$/.test(value.amount.amount) && value.amount.currency === currency && typeof value.description === 'string' && (value.excluded === null || typeof value.excluded === 'string') && typeof value.held === 'boolean' && isCoding(value.coding);
 
 export async function bankAccounts(api: Api): Promise<readonly BankAccount[]> {
   const body = (await api.get(`/${routes.bankAccounts}`)) as { accounts?: BankAccount[] } | undefined;
@@ -24,9 +30,10 @@ export async function bankAccounts(api: Api): Promise<readonly BankAccount[]> {
   return body.accounts;
 }
 
-export async function bankLines(api: Api, account: BankAccount, before: string | null): Promise<BankLines> {
-  const query = before === null ? '' : `?before=${encodeURIComponent(before)}`;
+export async function bankLines(api: Api, account: BankAccount, before: string | null, onlyOpen: boolean): Promise<BankLines> {
+  const asked = new URLSearchParams({ ...(onlyOpen && { open: 'true' }), ...(before !== null && { before }) });
+  const query = asked.size ? `?${asked}` : '';
   const body = (await api.get(`/${routes.bankLines.replace(':id', encodeURIComponent(account.id))}${query}`)) as Partial<BankLines> | undefined;
-  if (!Array.isArray(body?.lines) || !body.lines.every((line) => isLine(line, account.currency)) || (body.next !== null && (typeof body.next !== 'string' || body.next === ''))) throw badAnswer();
+  if (!Array.isArray(body?.lines) || !body.lines.every((line) => isLine(line, account.currency)) || (body.next !== null && (typeof body.next !== 'string' || body.next === '')) || !isOpen(body.open)) throw badAnswer();
   return body as BankLines;
 }
