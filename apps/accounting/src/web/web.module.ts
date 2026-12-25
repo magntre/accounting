@@ -31,6 +31,7 @@ import { RateLimit, shared, type Gate } from '../../../../libs/signin/src/web/li
 import type { Reads } from '../reports/trial-balance.ts';
 import { ledgerReads, ReportsController } from './reports.controller.ts';
 import { Needs } from './needs.ts';
+import { offeredTools } from './offered.ts';
 import { PayRunsController } from './pay-runs.controller.ts';
 import { allowed, permissionKey, publicRoute } from './permissions.ts';
 import { RatesController, ratesConfigured } from './rates.controller.ts';
@@ -110,6 +111,24 @@ class Errors implements ExceptionFilter {
   }
 }
 
+const controllers = [
+  HealthController,
+  SignInController,
+  SessionController,
+  BooksController,
+  BankController,
+  BankAccountsController,
+  BankImportsController,
+  CodingController,
+  HeldController,
+  JournalsController,
+  DocumentsController,
+  RatesController,
+  ReportsController,
+  TaxController,
+  PayRunsController,
+];
+
 @Module({})
 export class WebModule {
   static register(
@@ -122,25 +141,10 @@ export class WebModule {
     rates: RateSettings,
     served: string | null,
   ): DynamicModule {
+    offeredTools(controllers);
     return {
       module: WebModule,
-      controllers: [
-        HealthController,
-        SignInController,
-        SessionController,
-        BooksController,
-        BankController,
-        BankAccountsController,
-        BankImportsController,
-        CodingController,
-        HeldController,
-        JournalsController,
-        DocumentsController,
-        RatesController,
-        ReportsController,
-        TaxController,
-        PayRunsController,
-      ],
+      controllers,
       providers: [
         { provide: Database, useValue: database },
         { provide: SignIn, useValue: signIn },

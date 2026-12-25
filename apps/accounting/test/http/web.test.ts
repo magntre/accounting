@@ -638,6 +638,34 @@ test('rates are read by currency, and a file is checked before anything is writt
   assert.deepEqual(codeOf(await post('l', '?confirm=yes', '')), [400, 'bad_request']);
 });
 
+test('the routes offered as tools only read', async () => {
+  const { offeredKey } = await built('web/offered.js');
+  const offered = routes().flatMap(({ method, path, handler }) => {
+    const offer = Reflect.getMetadata(offeredKey, handler) as { tool: string } | undefined;
+    return offer ? [[offer.tool, `${method} ${path}`]] : [];
+  });
+  assert.deepEqual(offered.sort(), [
+    ['account_lines', 'GET /api/reports/account-lines'],
+    ['balance_sheet', 'GET /api/reports/balance-sheet'],
+    ['list_accounts', 'GET /api/accounts'],
+    ['list_bank_accounts', 'GET /api/bank/accounts'],
+    ['list_bank_lines', 'GET /api/bank/accounts/:id/lines'],
+    ['profit_and_loss', 'GET /api/reports/profit-and-loss'],
+    ['trial_balance', 'GET /api/reports/trial-balance'],
+  ]);
+});
+
+test('the server does not start with a public route offered', async () => {
+  const [{ offeredKey }, { WebModule }] = await Promise.all([built('web/offered.js'), built('web/web.module.js')]);
+  const { handler } = routes().find(({ path }) => path === '/healthz')!;
+  Reflect.defineMetadata(offeredKey, { tool: 'health' }, handler);
+  try {
+    assert.throws(() => WebModule.register(), /HealthController\.health is offered/);
+  } finally {
+    Reflect.deleteMetadata(offeredKey, handler);
+  }
+});
+
 test('a route without a permission is refused', async () => {
   const { handler } = routes().find(({ path }) => path === '/healthz')!;
   Reflect.deleteMetadata(permissionKey, handler);
