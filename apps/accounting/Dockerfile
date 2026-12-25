@@ -1,4 +1,4 @@
-FROM node:24@sha256:94e2ee3f505eff24c7ce2b866a6df9285f9652c42c9beefd1070ec3effc13e1f AS deps
+FROM node:26@sha256:92161bd46fb90ae229ff170d73c37f231bb152f52d2264b72b8ac5d00c760f21 AS deps
 WORKDIR /work
 COPY package.json package-lock.json .npmrc ./
 RUN npm ci
@@ -29,7 +29,7 @@ RUN npx --no-install tsc -p apps/accounting/tsconfig.build.json && cp -R apps/ac
   && cp -R libs/platform/proto dist/libs/platform/ \
   && cp -R libs/ledger/proto dist/libs/ledger/
 
-FROM node:24@sha256:94e2ee3f505eff24c7ce2b866a6df9285f9652c42c9beefd1070ec3effc13e1f
+FROM node:26@sha256:92161bd46fb90ae229ff170d73c37f231bb152f52d2264b72b8ac5d00c760f21
 WORKDIR /app
 COPY package.json package-lock.json .npmrc ./
 RUN npm ci --omit=dev

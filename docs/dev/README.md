@@ -63,3 +63,7 @@ A maintainer takes Dependabot's pull requests: reads the diff, records new versi
 [licenses.md](licenses.md), and merges through the merge queue when the checks are green. Dependabot opens Playwright's
 package and image apart, and the maintainer adds one to the other's pull request. A new major version of PostgreSQL needs
 an upgrade of installed data, so it is never merged on green checks alone.
+
+Two new major versions are not offered. Node is the current long-term release, and it moves each autumn, when the next
+even version becomes that release: images, `engines` and `@types/node` in one pull request. TypeScript stays on 6 while
+nx and the web framework refuse 7. Security updates are not held back by either rule.
