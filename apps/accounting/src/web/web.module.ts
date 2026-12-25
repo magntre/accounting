@@ -18,6 +18,7 @@ import type { RateSettings } from '../fx/settings.ts';
 import { SignIn } from '../../../../libs/signin/src/flow.ts';
 import { BankController } from './bank.controller.ts';
 import { BooksController, sendPending } from './books.controller.ts';
+import { CodingController } from './coding.controller.ts';
 import { ApiError } from './errors.ts';
 import { admit } from '../../../../libs/signin/src/web/guard.ts';
 import { RateLimit, shared } from '../../../../libs/signin/src/web/limits.ts';
@@ -109,6 +110,7 @@ export class WebModule {
         SessionController,
         BooksController,
         BankController,
+        CodingController,
         RatesController,
         ReportsController,
       ],

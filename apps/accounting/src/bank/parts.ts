@@ -49,21 +49,27 @@ export type Given = {
 const fields = ['account', 'amount', 'tax', 'reason', 'supplyInfo'];
 const documentFields = ['document', 'amount'];
 
-export function readParts(bytes: Uint8Array): Part[] | Refused {
-  const bad = refused({
+const badParts = () =>
+  refused({
     code: 'bad_parts',
     message:
       `the parts are a JSON array of 1 to ${mostParts} objects of texts: account and amount, ` +
       'and tax, reason and supplyInfo, or document and amount',
   });
-  if (bytes.length > partsBytes) return bad;
+
+export function readParts(bytes: Uint8Array): Part[] | Refused {
+  if (bytes.length > partsBytes) return badParts();
   let given: unknown;
   try {
     given = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
   } catch {
-    return bad;
+    return badParts();
   }
-  if (!Array.isArray(given) || !given.length || given.length > mostParts) return bad;
+  return partsFrom(given);
+}
+
+export function partsFrom(given: unknown): Part[] | Refused {
+  if (!Array.isArray(given) || !given.length || given.length > mostParts) return badParts();
   const fit = given.every((part) => {
     if (typeof part !== 'object' || part === null || typeof part.amount !== 'string') return false;
     const [named, allowed] = 'document' in part ? [part.document, documentFields] : [part.account, fields];
@@ -72,7 +78,7 @@ export function readParts(bytes: Uint8Array): Part[] | Refused {
       Object.entries(part).every(([key, value]) => allowed.includes(key) && typeof value === 'string')
     );
   });
-  return fit ? (given as Part[]) : bad;
+  return fit ? (given as Part[]) : badParts();
 }
 
 const sideOf = (value: bigint, moneyIn: Side): Side => (value > 0n ? moneyIn : moneyIn === 'debit' ? 'credit' : 'debit');
