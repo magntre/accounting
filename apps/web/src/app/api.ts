@@ -3,7 +3,7 @@ import { routes, type Providers, type SessionView, type SignInStart } from '../.
 
 export type Provider = Providers['providers'][number];
 
-export type Session = Pick<SessionView, 'user' | 'decimals' | 'timeZone'>;
+export type Session = Pick<SessionView, 'user' | 'businessName' | 'decimals' | 'timeZone'>;
 
 export class ApiError extends Error {
   readonly status: number;
