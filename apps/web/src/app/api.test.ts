@@ -23,13 +23,19 @@ test('a change is sent as JSON, also without a body', async () => {
 test('an empty one-time code is left out', async () => {
   const { api, calls } = server(200, { redirect: 'https://provider.example.test/authorize' });
   assert.equal(await api.startSignIn('work', ''), 'https://provider.example.test/authorize');
-  assert.equal(calls[0]?.init.body, '{"provider":"work"}');
+  assert.deepEqual([calls[0]?.path, calls[0]?.init.body], ['/api/signin', '{"provider":"work"}']);
 });
 
 test('a one-time code is sent', async () => {
   const { api, calls } = server(200, { redirect: 'https://provider.example.test/authorize' });
   await api.startSignIn('work', 'abc');
   assert.equal(calls[0]?.init.body, '{"provider":"work","code":"abc"}');
+});
+
+test('the ways to sign in are read from their route', async () => {
+  const { api, calls } = server(200, { providers: [] });
+  await api.providers();
+  assert.equal(calls[0]?.path, '/api/signin/providers');
 });
 
 test('only a lost connection, too many requests and a server failure are worth another try', () => {

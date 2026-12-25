@@ -5,7 +5,7 @@
   "targets": {
     "typecheck": {
       "cache": true,
-      "inputs": ["{projectRoot}/**/*", "{workspaceRoot}/tsconfig.base.json", "{workspaceRoot}/package-lock.json"],
+      "inputs": ["{projectRoot}/**/*", "{workspaceRoot}/tsconfig.base.json", "{workspaceRoot}/libs/api/src/**/*", "{workspaceRoot}/package-lock.json"],
       "executor": "nx:run-commands",
       "options": {
         "commands": ["ngc -p apps/web/tsconfig.app.json --noEmit", "tsc -p apps/web/tsconfig.json"],
@@ -14,13 +14,13 @@
     },
     "test": {
       "cache": true,
-      "inputs": ["{projectRoot}/**/*"],
+      "inputs": ["{projectRoot}/**/*", "{workspaceRoot}/libs/api/src/**/*"],
       "executor": "nx:run-commands",
       "options": { "command": "node --test \"apps/web/*.test.ts\" \"apps/web/src/**/*.test.ts\"" }
     },
     "build": {
       "cache": true,
-      "inputs": ["{projectRoot}/**/*", "{workspaceRoot}/tsconfig.base.json", "{workspaceRoot}/package-lock.json"],
+      "inputs": ["{projectRoot}/**/*", "{workspaceRoot}/tsconfig.base.json", "{workspaceRoot}/libs/api/src/**/*", "{workspaceRoot}/package-lock.json"],
       "outputs": ["{workspaceRoot}/dist/apps/web"],
       "executor": "nx:run-commands",
       "options": { "cwd": "apps/web", "commands": [
