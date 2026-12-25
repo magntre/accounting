@@ -1,4 +1,4 @@
-import type { AccountLinesPage, Money, TrialBalance, Unsettled } from '../../../../libs/api/src/routes.ts';
+import type { AccountLinesPage, BalanceSheet, Figure, Money, ProfitAndLoss, TrialBalance, Unsettled } from '../../../../libs/api/src/routes.ts';
 import { writeCsv, type Cell } from '../csv.ts';
 import { formatAmount, knownCurrency } from '../money.ts';
 
@@ -56,4 +56,59 @@ export function accountLinesCsv(pages: AccountLinesPage[]): string {
       ]),
     ),
   );
+}
+
+function statementCsv(report: ProfitAndLoss | BalanceSheet, before: string, totals: [string, Figure][]): string {
+  const { sections, unconverted, currency, changedWhileReading, oneMoment } = report;
+  const changed = changedWhileReading ? 'the books changed while they were read' : '';
+  const note = [notes(report, oneMoment), changed].filter(Boolean).join('; ');
+  const row = (section: string, line: string, box: string | null, code: string, name: string, figure: Figure) => [
+    section,
+    line,
+    box ?? '',
+    code,
+    name,
+    currency,
+    amount(figure.amount),
+    amount(figure.earlier),
+    amount(figure.change),
+    note,
+  ];
+  return writeCsv(
+    ['section', 'line', 'box', 'code', 'name', 'currency', 'amount', before, 'change', 'note'],
+    [
+      ...sections.flatMap((section) => [
+        ...section.lines.flatMap((line) => [
+          ...line.accounts.map((account) => row(section.key, line.name, line.box, account.code, account.name, account)),
+          row(section.key, line.name, line.box, '', 'Line total', line),
+        ]),
+        row(section.key, '', null, '', 'Section total', section),
+      ]),
+      ...totals.map(([name, figure]) => row('', '', null, '', name, figure)),
+      ...unconverted.map((held) => [
+        'not converted',
+        '',
+        '',
+        held.code,
+        held.name,
+        held.currency,
+        held.yearEarlier ? '' : amount(held.debit ?? held.credit),
+        held.yearEarlier ? amount(held.debit ?? held.credit) : '',
+        '',
+        `${held.debit ? 'debit' : 'credit'}, not in the totals`,
+      ]),
+    ],
+  );
+}
+
+export function profitAndLossCsv(report: ProfitAndLoss): string {
+  return statementCsv(report, 'year earlier', [
+    ['Gross profit', report.grossProfit],
+    ['Net profit before tax', report.netProfit],
+    ['Net profit after tax', report.netProfitAfterTax],
+  ]);
+}
+
+export function balanceSheetCsv(report: BalanceSheet): string {
+  return statementCsv(report, 'previous balance date', [['Assets less liabilities and equity', report.difference]]);
 }

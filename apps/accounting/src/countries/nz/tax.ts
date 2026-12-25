@@ -19,6 +19,10 @@ const rates = [{ from: '2010-10-01', percent: 15n }];
 
 const invoiceBasisAbove = 22_500_000n;
 
+export function isStandardTax(net: bigint, tax: bigint): boolean {
+  return size(tax * 100n - net * rates.at(-1)!.percent) <= 100n;
+}
+
 export function codes({ registered }: TaxSettings): readonly TaxCode[] {
   return registered ? codeList.map(({ code, direction, reasons }) => ({ code, direction, reasons })) : [];
 }

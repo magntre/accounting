@@ -1,0 +1,149 @@
+import { Component, computed, inject, input, type OnChanges } from '@angular/core';
+import { Router, RouterLink } from '@angular/router';
+import { NoticeComponent } from '../notice.component.ts';
+import { API, SESSION } from '../services.ts';
+import { AccountLinesStore } from './account-lines-state.ts';
+import { accountLinesView } from './account-lines-view.ts';
+import { periodAsked, reportProblem, today } from './report-texts.ts';
+import { accountLinesExport, type LinesAsked } from './reports-api.ts';
+
+@Component({
+  selector: 'app-account-lines',
+  imports: [NoticeComponent, RouterLink],
+  template: `
+    @let now = store.state();
+    <h1 tabindex="-1">Account lines</h1>
+    <p class="no-print">
+      @if (since()) {
+        <a routerLink="/reports/profit" [queryParams]="{ from: since(), to: asOf() ?? to(), compare: compare() }">Back to the profit and loss</a>
+      } @else {
+        <a routerLink="/reports/trial-balance" [queryParams]="{ date: asOf() ?? to() }">Back to the trial balance</a>
+      }
+    </p>
+    @if (!account()) {
+      <p>Choose an account in a report to see its lines.</p>
+    } @else {
+      <form class="no-print" (submit)="show($event, start.value, end.value)">
+        <label>
+          From
+          <input #start type="date" required [value]="asked.from" />
+        </label>
+        <label>
+          To
+          <input #end type="date" required [value]="asked.to" />
+        </label>
+        <button type="submit">Show</button>
+      </form>
+      @switch (now.kind) {
+        @case ('loading') {
+          <p class="muted" role="status">Reading the lines…</p>
+        }
+        @case ('failed') {
+          <app-notice wrong>
+            {{ problem(now.error) }}
+            @if (now.error.requestId) {
+              Reference: {{ now.error.requestId }}
+            }
+          </app-notice>
+          <p><button type="button" (click)="store.load(asked)">Try again</button></p>
+        }
+        @case ('ready') {
+          @let view = shown()!;
+          <h2>{{ view.account }}</h2>
+          <p>{{ view.title }}</p>
+          <p class="muted">{{ view.earlier }}</p>
+          @if (view.refused) {
+            <app-notice wrong>{{ view.refused }}</app-notice>
+          }
+          @if (view.waiting) {
+            <p>{{ view.waiting }}</p>
+          }
+          @if (view.empty) {
+            <p>Nothing is booked on this account in these days.</p>
+          } @else {
+            <table class="rows" role="table">
+              <caption class="muted">{{ view.caption }}</caption>
+              <thead>
+                <tr role="row">
+                  <th scope="col" role="columnheader" class="day">Date</th>
+                  <th scope="col" role="columnheader" class="details">What</th>
+                  <th scope="col" role="columnheader" class="amount">Debit</th>
+                  <th scope="col" role="columnheader" class="amount">Credit</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (row of view.rows; track $index) {
+                  <tr role="row">
+                    <td role="cell" class="day">{{ row.date }}</td>
+                    <td role="cell" class="details">{{ row.what }}</td>
+                    <td role="cell" class="amount">{{ row.debit }}</td>
+                    <td role="cell" class="amount">{{ row.credit }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          }
+          @if (now.more !== 'idle' && now.more !== 'loading') {
+            <app-notice wrong>
+              {{ problem(now.more) }}
+              @if (now.more.requestId) {
+                Reference: {{ now.more.requestId }}
+              }
+            </app-notice>
+          }
+          <p class="actions no-print">
+            @if (now.page.next !== null) {
+              <button type="button" [disabled]="now.more === 'loading'" (click)="store.more()">Show more lines</button>
+            }
+            <a [href]="file(asked)" download>Download CSV</a>
+          </p>
+        }
+      }
+    }
+  `,
+  styleUrl: './reports.css',
+  styles: `
+    :host {
+      --day: 7rem;
+    }
+    h2 {
+      margin: 0;
+      font-size: var(--body);
+      font-weight: var(--strong);
+    }
+  `,
+})
+export class AccountLinesComponent implements OnChanges {
+  readonly account = input<string>();
+  readonly from = input<string>();
+  readonly to = input<string>();
+  readonly asOf = input<string>();
+  readonly since = input<string>();
+  readonly compare = input<string>();
+  protected readonly store = new AccountLinesStore(inject(API));
+  protected readonly shown = computed(() => {
+    const now = this.store.state();
+    return now.kind === 'ready' ? accountLinesView(now.page) : undefined;
+  });
+  protected readonly problem = reportProblem;
+  protected readonly file = accountLinesExport;
+  protected asked: LinesAsked = { code: '', from: '', to: '' };
+  readonly #router = inject(Router);
+  readonly #session = inject(SESSION);
+
+  ngOnChanges(): void {
+    const code = this.account();
+    if (!code) return;
+    const now = this.#session.state();
+    const fallback = today(now.kind === 'signed-in' ? now.session.timeZone : 'UTC');
+    this.asked = { code, ...periodAsked(this.from(), this.to(), fallback) };
+    void this.store.load(this.asked);
+  }
+
+  protected show(event: Event, from: string, to: string): void {
+    event.preventDefault();
+    if (!from || !to) return;
+    if (from === this.asked.from && to === this.asked.to) void this.store.load(this.asked);
+    else void this.#router.navigate([], { queryParams: { account: this.asked.code, from, to, asOf: this.asOf() ?? this.to(), since: this.since(), compare: this.compare() } });
+  }
+}

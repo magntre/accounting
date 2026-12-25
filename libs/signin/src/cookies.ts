@@ -1,4 +1,5 @@
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
+import type { Asked } from './confirm.ts';
 
 export type CookieNames = { signIn: string; session: string };
 
@@ -11,6 +12,7 @@ export type Pending = {
   verifier: string;
   link?: string;
   page?: string;
+  confirm?: Asked;
   expires: number;
 };
 

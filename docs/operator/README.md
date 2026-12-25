@@ -139,7 +139,11 @@ A bank account is answered with its `currency`, that currency's `decimals`, the
 `firstDate` its lines start on and its `kind`: `call`, `term`, or `null` when
 none was given.
 
-The lines of a bank account come newest first, 100 to a page. `amount.amount` is
+The lines of a bank account come newest first, 100 to a page. A later upload of a
+day comes before an earlier one, and the lines of one upload keep the order of the
+file or feed request: the last is the newest, unless its first date is after its
+last, which makes the first the newest. A line keeps its place from when it was
+first stored. `amount.amount` is
 in minor units: money in is positive and money out negative. `{id}` is the
 account's `id`, not its `code`. An excluded line is listed with `excluded`, the
 reason as it was typed, otherwise `null`; lines of a removed upload are not
@@ -170,7 +174,11 @@ without a ledger or when the ledger takes too long.
 |---|---|
 | `GET /api/reports/trial-balance` | `date`. |
 | `GET /api/reports/account-lines` | `code`, `from`, `to` (under ten years apart); `page`, the `next` of the answer before. |
-| `GET .../export` of either | The same, without `page`; answers CSV. Over 10,000 lines of an account are refused: ask for a shorter period. |
+| `GET /api/reports/profit-and-loss` | `from`, `to` (under ten years apart); `compare=true` or `false` for the same range a year earlier. |
+| `GET /api/reports/balance-sheet` | `date`; `compare=true` or `false` for the previous balance date. |
+| `GET /api/reports/lines` | Nothing: the report lines of the country and the line of each account. |
+| `POST /api/reports/lines` | JSON `code` and `line`, both given; `line: null` goes back to the line by default. Answers `changed`, `false` when it was so already, so it can be repeated. |
+| `GET .../export` of the reports above | The same, without `page`; answers CSV. Account lines over 10,000 are refused: ask for a shorter period. |
 
 In JSON, amounts are in minor units; `decimals` beside them says how many places
 the currency has, or `null` for one this release does not know. A CSV writes them
@@ -183,6 +191,45 @@ dropped. A trial balance with more rows than the ledger answers in one call is
 read account by account: it says `oneMoment: false`, leaves out the ledger
 accounts that are not in the chart and answers `balanced: null`, as it cannot
 tell. A currency other than the home currency is not converted.
+
+The profit and loss is the ledger's balance at the end of the range less the
+balance the day before it. Income and expense are both given as positive figures,
+and a profit is what is left of income after expense, a loss being negative. With
+a comparison, `earlier` is the figure a year earlier and `change` is `amount`
+less `earlier`. Each income and expense
+account is shown on a report line, taken from its type, role or bank account
+until another is chosen;
+`GET /api/reports/lines` gives the keys and the type each fits. `grossProfit` is
+the `sales` section less `direct_costs`, `netProfit` is that plus `other_income`
+less `expenses`, and `netProfitAfterTax` is that less `income_tax`. A currency
+other than the home currency is listed and left out of the totals, with
+`yearEarlier: true` where it is of the earlier range.
+`oneMoment: false` says the balances were read account by account.
+
+`changedWhileReading: true` says something was booked before the range while it
+was read: ask again. `final: true` says the period to the end is locked.
+`comparedWith: null` says there is no comparison, because none was asked for or
+the books cannot give the earlier range.
+
+Refused by name: `before_opening`, a range that ends before the opening date;
+`opening_split`, a range that would split opening balances carrying income or
+expense, so start at the start of that financial year or after the opening date;
+`no_balance_date`, the same without tax settings to say when the year starts.
+These names are the `code` in the `details` of the error. Choosing a line is
+refused as `report_line` when it does not fit the account's type, `no_account`
+when no account has the code, and `no_books` before set-up.
+
+The balance sheet is the ledger's balances at the date, in `assets`,
+`liabilities` and `equity`, each account on its report line. An overdrawn bank
+account, a tax balance or an owners' current account that has turned is shown on
+the other side. To equity are added `retained_earnings`, income less expense
+before the financial year of the date, and `year_earnings`, that of the year to
+the date; without tax settings to say when the year starts, one line `earnings`.
+`difference` is assets less liabilities less equity: it is zero unless the books
+are wrong or an account of the ledger is not in the chart, and is never made up.
+`comparedWith` is the balance date before the year of the date, or `null` without
+a comparison, and `earlier` the figures at it; `yearEarlier: true` marks an unconverted balance of that date.
+`changedWhileReading`, `final` and `before_opening` are as above.
 
 ## Users
 
@@ -250,7 +297,8 @@ first with `/void`, on the same date and with debit and credit swapped. Without
 `--book` it only says what it would book. It needs a ledger that accepts
 `reverses_entry_id`. Once the reversal of an opening entry is booked,
 `opening-balances` books a new one, as `acc:opening/2`; while a reversal is
-saved and not booked it refuses; `outbox list` shows why. A reversal is not reversed.
+saved and not booked it refuses; `outbox list` shows why. A reversal is not reversed,
+and a bank posting is undone with `bank undo`, not with this command.
 If the date is in a locked period, the ledger refuses the reversal.
 
 ## Bank accounts and statement files
@@ -374,7 +422,23 @@ says whether the supply information is held: `"supplyInfo": "held"` or
 `"not_held"`. The tax is taken out of the amount and goes to the account with the
 role `tax`. That account itself is coded only with `outside`, for a payment to or
 from Inland Revenue. The `tax_pending`, `receivable` and `payable` accounts move
-only with documents. Coding a line against one is not built yet.
+only with documents.
+
+A part that pays an open invoice or bill names it instead of an account, by the id
+that `open-items list` shows, and takes only `document` and `amount`:
+
+```json
+[{ "document": "<id>", "amount": "-400.00" }]
+```
+
+The amount is signed as the line is: money in pays an invoice, money out a bill,
+at most what is outstanding, one part for each document, and in the document's own
+currency. Paying moves `receivable` or `payable` and, where the
+document has tax, the share of it that now falls due from `tax_pending` to `tax`.
+A bill whose supply information is not held, as with every open item with tax, is
+warned about. The payment still moves the tax to the tax account, so hold the
+information before claiming it. `bank undo` takes the payment
+back. A paid document is not removed.
 
 A payout of a payment gateway, or a customer's payment of an invoice, is coded to
 a clearing account with `outside`, and not to sales: the sale and its GST are

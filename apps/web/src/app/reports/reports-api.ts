@@ -1,0 +1,114 @@
+import { ApiError, type Api } from '../api.ts';
+import { routes, type AccountLine, type AccountLinesPage, type Figure, type Money, type ProfitAndLoss, type StatementLine, type StatementSection, type TrialBalance, type TrialBalanceAccount, type TrialBalanceTotal } from '../../../../../libs/api/src/routes.ts';
+
+const isMoney = (value: Money | undefined, currency: string) => typeof value?.amount === 'string' && /^-?\d{1,30}$/.test(value.amount) && value.currency === currency;
+
+const isPlaces = (value: unknown) => value === null || [0, 1, 2, 3, 4].includes(value as number);
+
+const isText = (value: unknown) => value === null || typeof value === 'string';
+
+const isAccount = (row: TrialBalanceAccount) =>
+  isText(row?.code) && isText(row.name) && typeof row.ledgerKey === 'string' && typeof row.currency === 'string' && isPlaces(row.decimals) && [row.debit, row.credit].every((money) => money === null || isMoney(money, row.currency));
+
+const isTotal = (total: TrialBalanceTotal) =>
+  typeof total?.currency === 'string' && isPlaces(total.decimals) && isMoney(total.debits, total.currency) && isMoney(total.credits, total.currency) && [true, false, null].includes(total.balanced);
+
+const isReport = (body: Partial<TrialBalance>, date: string) =>
+  body.date === date &&
+  typeof body.currency === 'string' &&
+  typeof body.oneMoment === 'boolean' &&
+  typeof body.final === 'boolean' &&
+  typeof body.lockedThrough === 'string' &&
+  typeof body.unsettled?.count === 'number' &&
+  Array.isArray(body.unsettled.postings) &&
+  Array.isArray(body.accounts) &&
+  body.accounts.every(isAccount) &&
+  Array.isArray(body.totals) &&
+  body.totals.every(isTotal) &&
+  body.accounts.every((row) => body.totals!.some((total) => total.currency === row.currency));
+
+export const trialBalanceExport = (date: string) => `/${routes.trialBalanceExport}?date=${encodeURIComponent(date)}`;
+
+export async function trialBalance(api: Api, date: string): Promise<TrialBalance> {
+  const body = (await api.get(`/${routes.trialBalance}?date=${encodeURIComponent(date)}`)) as Partial<TrialBalance> | undefined;
+  if (!body || !isReport(body, date)) throw new ApiError(502, 'bad_answer', '');
+  return body as TrialBalance;
+}
+
+export type LinesAsked = { readonly code: string; readonly from: string; readonly to: string };
+
+const linesQuery = ({ code, from, to }: LinesAsked) => new URLSearchParams({ code, from, to }).toString();
+
+const isSide = (money: Money | null) => money === null || (typeof money?.currency === 'string' && isMoney(money, money.currency));
+
+const isLine = (line: AccountLine) =>
+  typeof line?.date === 'string' && typeof line.entryId === 'string' && typeof line.key === 'string' && isText(line.kind) && isPlaces(line.decimals) && isSide(line.debit) && isSide(line.credit);
+
+const isPage = (body: Partial<AccountLinesPage>, { code, from, to }: LinesAsked) =>
+  body.account?.code === code &&
+  typeof body.account.name === 'string' &&
+  body.from === from &&
+  body.to === to &&
+  typeof body.final === 'boolean' &&
+  typeof body.lockedThrough === 'string' &&
+  typeof body.unsettled?.count === 'number' &&
+  Array.isArray(body.unsettled.postings) &&
+  (body.next === null || typeof body.next === 'string') &&
+  Array.isArray(body.lines) &&
+  body.lines.every(isLine);
+
+export const accountLinesExport = (asked: LinesAsked) => `/${routes.accountLinesExport}?${linesQuery(asked)}`;
+
+export async function accountLines(api: Api, asked: LinesAsked, next?: string): Promise<AccountLinesPage> {
+  const page = next === undefined ? '' : `&page=${encodeURIComponent(next)}`;
+  const body = (await api.get(`/${routes.accountLines}?${linesQuery(asked)}${page}`)) as Partial<AccountLinesPage> | undefined;
+  if (!body || !isPage(body, asked)) throw new ApiError(502, 'bad_answer', '');
+  return body as AccountLinesPage;
+}
+
+export type ProfitAsked = { readonly from: string; readonly to: string; readonly compare: boolean };
+
+const profitQuery = ({ from, to, compare }: ProfitAsked) => new URLSearchParams({ from, to, compare: String(compare) }).toString();
+
+const isFigure = (figure: Figure | undefined, currency: string) =>
+  !!figure && isMoney(figure.amount, currency) && [figure.earlier, figure.change].every((money) => money === null || isMoney(money, currency));
+
+const isStatementLine = (line: StatementLine, currency: string) =>
+  typeof line?.name === 'string' &&
+  isFigure(line, currency) &&
+  Array.isArray(line.accounts) &&
+  line.accounts.every((account) => typeof account?.code === 'string' && typeof account.name === 'string' && isFigure(account, currency));
+
+const isSection = (section: StatementSection, currency: string) =>
+  typeof section?.key === 'string' && isFigure(section, currency) && Array.isArray(section.lines) && section.lines.every((line) => isStatementLine(line, currency));
+
+const isProfit = (body: Partial<ProfitAndLoss>, { from, to }: ProfitAsked) => {
+  const currency = body.currency;
+  return (
+    body.from === from &&
+    body.to === to &&
+    typeof currency === 'string' &&
+    isPlaces(body.decimals) &&
+    (body.comparedWith === null || typeof body.comparedWith?.from === 'string') &&
+    typeof body.oneMoment === 'boolean' &&
+    typeof body.final === 'boolean' &&
+    typeof body.changedWhileReading === 'boolean' &&
+    typeof body.unsettled?.count === 'number' &&
+    Array.isArray(body.unsettled.postings) &&
+    Array.isArray(body.sections) &&
+    body.sections.every((section) => isSection(section, currency)) &&
+    [body.grossProfit, body.netProfit, body.netProfitAfterTax].every((figure) => isFigure(figure, currency)) &&
+    Array.isArray(body.unconverted) &&
+    body.unconverted.every(
+      (row) => typeof row?.code === 'string' && typeof row.name === 'string' && typeof row.currency === 'string' && isPlaces(row.decimals) && [row.debit, row.credit].every((money) => money === null || isMoney(money, row.currency)),
+    )
+  );
+};
+
+export const profitExport = (asked: ProfitAsked) => `/${routes.profitAndLossExport}?${profitQuery(asked)}`;
+
+export async function profitAndLoss(api: Api, asked: ProfitAsked): Promise<ProfitAndLoss> {
+  const body = (await api.get(`/${routes.profitAndLoss}?${profitQuery(asked)}`)) as Partial<ProfitAndLoss> | undefined;
+  if (!body || !isProfit(body, asked)) throw new ApiError(502, 'bad_answer', '');
+  return body as ProfitAndLoss;
+}

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { judgeReversal, reversalKey, type Original } from './reversal.ts';
+import { judgeReversal, judgeReversalByHand, reversalKey, type Original } from './reversal.ts';
 
 const booked: Original = {
   id: 'a',
@@ -20,4 +20,9 @@ test('only a booked posting that is not itself a reversal is reversed, under its
   assert.equal(code({ ...booked, kind: 'reversal' }), 'reversal');
   assert.equal(code({ ...booked, refusedAsReversed: 'ALREADY_REVERSED by theirs' }), 'already_reversed');
   for (const state of ['pending', 'conflicted'] as const) assert.equal(code({ ...booked, state }), 'not_booked');
+});
+
+test('a bank posting is not reversed by hand, because its line would stay coded and its documents paid', () => {
+  assert.equal(judgeReversalByHand({ kind: 'opening' }), undefined);
+  assert.equal(judgeReversalByHand({ kind: 'bank' })?.refused[0].code, 'bank_posting');
 });

@@ -1,0 +1,72 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import type { AccountLine, AccountLinesPage } from '../../../../../libs/api/src/routes.ts';
+import { accountLinesView } from './account-lines-view.ts';
+import { dayAsked, periodAsked, unsettledNotes, yearUpTo } from './report-texts.ts';
+
+const line = (changed: Partial<AccountLine>): AccountLine => ({ date: '2026-03-02', entryId: 'e', key: 'invoice:7', kind: null, decimals: 2, debit: { amount: '100', currency: 'NZD' }, credit: null, ...changed });
+const page = (lines: AccountLine[], changed: Partial<AccountLinesPage> = {}): AccountLinesPage => ({
+  account: { code: '1000', name: 'Everyday account', type: 'asset' },
+  from: '2025-04-01',
+  to: '2026-03-31',
+  lines,
+  next: null,
+  final: false,
+  lockedThrough: '',
+  unsettled: { count: 0, postings: [] },
+  ...changed,
+});
+
+test('a line is named by its kind, and by its key when the kind is not known', () => {
+  const view = accountLinesView(page([line({ kind: 'bank' }), line({ entryId: 'f' })]));
+  assert.deepEqual(view.rows.map(({ what }) => what), ['Bank line', 'invoice:7']);
+  assert.equal(view.caption, 'Amounts in NZD');
+  assert.equal(view.title, '1 Apr 2025 to 31 Mar 2026. These figures may still change.');
+});
+
+test('currencies are told apart, and what the lines leave out is said', () => {
+  const view = accountLinesView(page([line({}), line({ entryId: 'f', debit: null, credit: { amount: '5', currency: 'JPY' }, decimals: 0 })], { unsettled: { count: 2, postings: [] } }));
+  assert.deepEqual(view.rows.map(({ debit, credit }) => [debit, credit]), [['1.00 NZD', ''], ['', '5 JPY']]);
+  assert.match(view.refused, /^2 bookings are not in the books\. Not all/);
+  assert.equal(view.earlier, 'Lines before 1 Apr 2025 are not shown here.');
+  assert.equal(accountLinesView(page([])).empty, true);
+});
+
+test('the period shown first is the year up to the day', () => {
+  assert.equal(yearUpTo('2026-03-31'), '2025-04-01');
+  assert.equal(yearUpTo('2024-02-29'), '2023-03-01');
+});
+
+test('only a refused booking is a fault; waiting ones are said calmly', () => {
+  const posting = (state: 'pending' | 'refused' | 'conflicted') => ({ key: 'k', date: '2026-03-30', state, refusal: null });
+  assert.deepEqual(unsettledNotes({ count: 1, postings: [posting('pending')] }), { refused: '', waiting: '1 booking is still on the way to the ledger and not in these figures yet.' });
+  assert.deepEqual(unsettledNotes({ count: 3, postings: [posting('refused'), posting('pending'), posting('pending')] }), {
+    refused: '1 booking refused by the ledger is not in these figures.',
+    waiting: '2 more bookings are still on the way to the ledger and not in these figures yet.',
+  });
+  assert.match(unsettledNotes({ count: 101, postings: [posting('pending')] }).refused, /^101 bookings are not in these figures/);
+  assert.equal(
+    unsettledNotes({ count: 200, postings: [posting('conflicted'), posting('refused')] }).refused,
+    'At least 1 booking refused by the ledger is not in these figures. At least 1 booking differs from what the ledger already holds. Check the books before entering it again.',
+  );
+  assert.deepEqual(unsettledNotes({ count: 2, postings: [posting('conflicted'), posting('conflicted')] }), {
+    refused: '2 bookings differ from what the ledger already holds. Check the books before entering them again.',
+    waiting: '',
+  });
+});
+
+test('a date in the address that is no date is passed over', () => {
+  assert.deepEqual(periodAsked('x', 'abc', '2026-03-31'), { from: '2025-04-01', to: '2026-03-31' });
+  assert.deepEqual(periodAsked('2026-01-01', '2026-13-45', '2026-03-31'), { from: '2026-01-01', to: '2026-03-31' });
+  assert.deepEqual(periodAsked(undefined, '2024-02-29', '2026-03-31'), { from: '2023-03-01', to: '2024-02-29' });
+});
+
+test('a figure in a currency with unknown places is shown in whole units', () => {
+  assert.equal(accountLinesView(page([line({ decimals: null, debit: { amount: '1200', currency: 'NZD' } })])).rows[0]!.debit, '1,200');
+});
+
+test('a day in the address is taken only when it reads as a day', () => {
+  assert.equal(dayAsked('2026-03-31'), '2026-03-31');
+  assert.equal(dayAsked('31/03/2026'), undefined);
+  assert.equal(dayAsked(undefined), undefined);
+});

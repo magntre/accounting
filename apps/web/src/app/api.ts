@@ -3,7 +3,7 @@ import { routes, type Providers, type SessionView, type SignInStart } from '../.
 
 export type Provider = Providers['providers'][number];
 
-export type Session = Pick<SessionView, 'user' | 'decimals'>;
+export type Session = Pick<SessionView, 'user' | 'decimals' | 'timeZone'>;
 
 export class ApiError extends Error {
   readonly status: number;
@@ -42,7 +42,7 @@ export class Api {
 
   async session(): Promise<Session> {
     const body = (await this.#call('GET', `/${routes.session}`)) as Partial<Session> | undefined;
-    if (typeof body?.user?.name !== 'string' || ![0, 1, 2, 3, 4].includes(body.decimals as number)) throw badAnswer();
+    if (typeof body?.user?.name !== 'string' || ![0, 1, 2, 3, 4].includes(body.decimals as number) || typeof body.timeZone !== 'string') throw badAnswer();
     return body as Session;
   }
 

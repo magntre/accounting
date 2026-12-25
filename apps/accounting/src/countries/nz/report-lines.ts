@@ -1,4 +1,11 @@
-import type { AccountType, ReportLine, ReportLines } from '../report.ts';
+import type { AccountType, ReportLine, ReportLines, Section } from '../report.ts';
+
+const directCosts = ['opening_stock', 'purchases', 'closing_stock'];
+
+function sectionOf(type: AccountType, key: string): Section | undefined {
+  if (type === 'income') return key === 'sales' ? 'sales' : 'other_income';
+  if (type === 'expense') return directCosts.includes(key) ? 'direct_costs' : 'expenses';
+}
 
 type Row = [key: string, box: string, name: string, more?: Pick<ReportLine, 'movementBox' | 'turnedKey'>];
 
@@ -70,10 +77,20 @@ const rows: Record<AccountType, Row[]> = {
 export const reportLines: ReportLines = {
   lines: [
     ...Object.entries(rows).flatMap(([type, list]) =>
-      list.map(([key, box, name, more]) => ({ key, box, name, type: type as AccountType, ...more })),
+      list.map(([key, box, name, more]) => {
+        const section = sectionOf(type as AccountType, key);
+        return { key, box, name, type: type as AccountType, ...more, ...(section && { section }) };
+      }),
     ),
-    { key: 'income_tax', name: 'Income tax expense', type: 'expense' },
+    { key: 'income_tax', name: 'Income tax expense', type: 'expense', section: 'income_tax' },
   ],
+  roleDefaults: {
+    receivable: { asset: 'receivables' },
+    payable: { liability: 'payables' },
+    bank: { asset: 'bank', liability: 'current_loans' },
+    tax: { asset: 'tax_refundable', liability: 'tax_payable' },
+    tax_pending: { asset: 'tax_refundable', liability: 'tax_payable' },
+  },
   defaults: {
     asset: 'other_current_assets',
     liability: 'other_current_liabilities',

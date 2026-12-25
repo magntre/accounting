@@ -1,0 +1,30 @@
+import { expect, test } from './fixtures.ts';
+import { standInReports } from './reports.ts';
+
+test.use({ baseURL: 'https://accounting:8443' });
+
+test('a row of the trial balance opens the lines of its account for that day', async ({ page }) => {
+  await page.route('**/api/session', (route) => route.fulfill({ json: { user: { name: 'Robin Vale' }, currency: 'NZD', decimals: 2, timeZone: 'Pacific/Auckland' } }));
+  await standInReports(page);
+  await page.goto('/reports/trial-balance');
+  await page.locator('input[type=date]').fill('2026-03-31');
+  await page.locator('input[type=date]').press('Enter');
+  await expect(page.getByRole('link', { name: 'Everyday account' })).toHaveAttribute('href', /to=2026-03-31/);
+  await page.getByRole('link', { name: 'Everyday account' }).press('Enter');
+  await expect(page.getByText('Lines before 1 Apr 2025 are not shown here.')).toBeVisible();
+  await expect(page).toHaveURL(/account-lines\?account=1000&to=2026-03-31&asOf=2026-03-31$/);
+  await page.getByRole('link', { name: 'Back to the trial balance' }).press('Enter');
+  await expect(page).toHaveURL(/trial-balance\?date=2026-03-31$/);
+  await expect(page.locator('input[type=date]')).toHaveValue('2026-03-31');
+});
+
+test('an account of the profit and loss opens its lines for the same period, and leads back', async ({ page }) => {
+  await page.route('**/api/session', (route) => route.fulfill({ json: { user: { name: 'Robin Vale' }, currency: 'NZD', decimals: 2, timeZone: 'Pacific/Auckland' } }));
+  await standInReports(page);
+  await page.goto('/reports/profit?from=2025-04-01&to=2026-03-31&compare=true');
+  await page.getByRole('link', { name: 'Consulting fees' }).press('Enter');
+  await expect(page).toHaveURL(/account-lines\?account=4000&from=2025-04-01&to=2026-03-31&since=2025-04-01&asOf=2026-03-31&compare=true$/);
+  await page.getByRole('link', { name: 'Back to the profit and loss' }).press('Enter');
+  await expect(page).toHaveURL(/profit\?from=2025-04-01&to=2026-03-31&compare=true$/);
+  await expect(page.getByRole('link', { name: 'Consulting fees' })).toBeVisible();
+});

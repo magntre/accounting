@@ -1,0 +1,69 @@
+import type { ApiError } from '../api.ts';
+import { formatDay, formatFigure } from '../format.ts';
+import type { Money, Unsettled } from '../../../../../libs/api/src/routes.ts';
+
+export function figure(money: Money | null, decimals: number | null): string {
+  return money ? formatFigure(money.amount, decimals ?? 0) : '';
+}
+
+export function today(timeZone: string, now = new Date()): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
+}
+
+export function yearUpTo(date: string): string {
+  const [year, month, day] = date.split('-').map(Number);
+  const next = new Date(Date.UTC(year!, month! - 1, day! + 1));
+  next.setUTCFullYear(next.getUTCFullYear() - 1);
+  return next.toISOString().slice(0, 10);
+}
+
+export function dayAsked(given: string | undefined): string | undefined {
+  return given && /^\d{4}-\d{2}-\d{2}$/.test(given) && !Number.isNaN(Date.parse(given)) ? given : undefined;
+}
+
+export function periodAsked(from: string | undefined, to: string | undefined, fallback: string): { from: string; to: string } {
+  const end = dayAsked(to) ?? fallback;
+  return { from: dayAsked(from) ?? yearUpTo(end), to: end };
+}
+
+export function standing({ final, lockedThrough }: { final: boolean; lockedThrough: string }): string {
+  return final ? `Final: the books are locked to ${formatDay(lockedThrough, 0)}.` : 'These figures may still change.';
+}
+
+export function unsettledNotes({ count, postings }: Unsettled, where = 'these figures'): { refused: string; waiting: string } {
+  const inState = (wanted: string) => postings.filter(({ state }) => state === wanted).length;
+  const refused = inState('refused');
+  const differing = inState('conflicted');
+  const all = count <= postings.length;
+  const bookings = (number: number) => `${number} ${number === 1 ? 'booking' : 'bookings'}`;
+  const be = (number: number) => (number === 1 ? 'is' : 'are');
+  if (refused + differing > 0) {
+    const rest = count - refused - differing;
+    const least = all ? '' : 'At least ';
+    const faults = [
+      refused ? `${least}${bookings(refused)} refused by the ledger ${be(refused)} not in ${where}.` : '',
+      differing ? `${least}${bookings(differing)} ${differing === 1 ? 'differs' : 'differ'} from what the ledger already holds. Check the books before entering ${differing === 1 ? 'it' : 'them'} again.` : '',
+    ];
+    return {
+      refused: faults.filter(Boolean).join(' '),
+      waiting: all && rest > 0 ? `${rest} more ${rest === 1 ? 'booking' : 'bookings'} ${be(rest)} still on the way to the ledger and not in ${where} yet.` : '',
+    };
+  }
+  if (!all) return { refused: `${bookings(count)} are not in ${where}. Not all of them could be checked for a refusal.`, waiting: '' };
+  return { refused: '', waiting: count ? `${bookings(count)} ${be(count)} still on the way to the ledger and not in ${where} yet.` : '' };
+}
+
+export function reportProblem(error: ApiError): string {
+  const refused = (given: string) => error.details.some(({ code }) => code === given);
+  if (refused('no_books')) return 'The books are not set up yet.';
+  if (refused('no_account')) return 'There is no account with this code.';
+  if (refused('range')) return 'Choose a period of at most ten years that does not end before it starts.';
+  if (refused('before_opening')) return 'This period ends before the books were opened. Choose a later one.';
+  if (refused('opening_split')) return 'This period splits the opening balances. Start at the start of that financial year, or after the opening date.';
+  if (refused('no_balance_date')) return 'The books have no balance date yet, so this period cannot be shown. A period within one financial year may work.';
+  if (refused('page_token')) return 'The list has to be read again from the start. Press Show.';
+  if (error.status === 403) return 'You are not allowed to see this report.';
+  if (error.status === 503) return 'The ledger did not answer in time. Try again.';
+  if (error.status === 0) return 'The app is not answering. Check your connection.';
+  return 'The report could not be loaded.';
+}
