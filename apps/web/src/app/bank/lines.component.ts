@@ -1,6 +1,6 @@
 import { Location } from '@angular/common';
 import { afterNextRender, Component, ElementRef, inject, Injector, signal } from '@angular/core';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { formatAmount, formatDay } from '../format.ts';
 import { NoticeComponent } from '../notice.component.ts';
 import { API } from '../services.ts';
@@ -13,7 +13,7 @@ import type { Line } from './entry-state.ts';
 
 @Component({
   selector: 'app-bank-lines',
-  imports: [CodedComponent, EntryComponent, NoticeComponent],
+  imports: [CodedComponent, EntryComponent, NoticeComponent, RouterLink],
   template: `
     @let now = store.state();
     <div class="head">
@@ -64,7 +64,7 @@ import type { Line } from './entry-state.ts';
         } @else if (!now.lines.length && store.onlyOpen()) {
           <p>Nothing left to code in {{ now.account.label }}.</p>
         } @else if (!now.lines.length) {
-          <p>No lines in {{ now.account.label }} yet. An administrator imports a statement with the <code>accounting bank import</code> command.</p>
+          <p>No lines in {{ now.account.label }} yet. <a routerLink="/bank/imports">Take in a bank file</a> to start.</p>
         } @else {
           <p class="muted">{{ store.onlyOpen() ? 'Choose a line to code it.' : 'Choose a line to code it, or a coded one to look at it or take it back.' }}</p>
           <table class="rows">

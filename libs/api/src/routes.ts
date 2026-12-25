@@ -7,6 +7,8 @@ export const routes = {
   opening: 'api/opening',
   waitingPostings: 'api/postings/waiting',
   bankAccounts: 'api/bank/accounts',
+  bankBalances: 'api/bank/balances',
+  bankMapping: 'api/bank/accounts/:id/mapping',
   bankLines: 'api/bank/accounts/:id/lines',
   codingChoices: 'api/bank/lines/:line/choices',
   codingPlan: 'api/bank/lines/:line/coding/plan',
@@ -15,6 +17,8 @@ export const routes = {
   billSupplyInfo: 'api/bills/:id/supply-info',
   heldLine: 'api/bank/lines/:line/held',
   bankUploads: 'api/bank/accounts/:id/uploads',
+  bankUploadRemove: 'api/bank/uploads/:upload/remove',
+  bankLineExcluded: 'api/bank/lines/:line/excluded',
   trialBalance: 'api/reports/trial-balance',
   trialBalanceExport: 'api/reports/trial-balance/export',
   accountLines: 'api/reports/account-lines',
@@ -80,6 +84,28 @@ export type BankAccountView = {
 
 export type BankAccounts = { accounts: BankAccountView[] };
 
+export type BankMapping = {
+  skip: number;
+  date: { column: string; format: 'DD/MM/YYYY' | 'YYYY-MM-DD' };
+  amount: string;
+  description: string[];
+};
+
+export type NewBankAccountRequest = { code: string; label: string; firstDate?: string; kind?: 'call' | 'term'; mapping: BankMapping };
+
+export type BankAccountAdded = { id: string; firstDate: string };
+
+export type BankMappingBody = { mapping: BankMapping };
+
+export type BankBalance = {
+  id: string;
+  books: Money | null;
+  bank: { amount: Money; at: string } | null;
+  pulledAt: string | null;
+};
+
+export type BankBalances = { date: string; balances: BankBalance[] };
+
 export type BankLine = {
   id: string;
   date: string;
@@ -106,6 +132,24 @@ export type UploadedLine = {
 };
 
 export type BankUpload = { lines: UploadedLine[]; zero: number; early: number; upload: string | null };
+
+export type BankUploadEntry = {
+  id: string;
+  source: 'file' | 'feed';
+  at: string;
+  removedAt: string | null;
+  lines: number;
+  excluded: number;
+  coded: number;
+  from: string | null;
+  to: string | null;
+};
+
+export type BankUploads = { uploads: BankUploadEntry[]; next: string | null };
+
+export type BankUploadRemoved = { removed: number };
+
+export type LineExclusion = { reason: string | null };
 
 export type CodingPart =
   | { account: string; amount: string; tax?: string; reason?: string; supplyInfo?: 'held' | 'not_held' }
@@ -325,11 +369,22 @@ export type TaxLateItem = TaxReturnItem & {
   included: boolean;
 };
 
-export type TaxReturnRecord = { id: string; period: { start: string; end: string }; state: 'external' };
+export type TaxReturnFiling = { previewId: string; filedOn: string; reference?: string; note?: string };
+
+export type TaxReturnRecord = {
+  id: string;
+  period: { start: string; end: string };
+  state: 'filed' | 'external';
+  boxes: Record<string, Money> | null;
+  filedOn: string | null;
+  reference: string | null;
+  note: string | null;
+};
 
 export type TaxReturns = { returns: TaxReturnRecord[]; next: TaxPeriod | null };
 
 export type TaxReturnPreview = {
+  id: string;
   late: { period: TaxPeriod; items: TaxLateItem[] }[];
   lateReasons: string[];
   period: TaxPeriod;
