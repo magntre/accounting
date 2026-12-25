@@ -139,7 +139,11 @@ A bank account is answered with its `currency`, that currency's `decimals`, the
 `firstDate` its lines start on and its `kind`: `call`, `term`, or `null` when
 none was given.
 
-The lines of a bank account come newest first, 100 to a page. `amount.amount` is
+The lines of a bank account come newest first, 100 to a page. A later upload of a
+day comes before an earlier one, and the lines of one upload keep the order of the
+file or feed request: the last is the newest, unless its first date is after its
+last, which makes the first the newest. A line keeps its place from when it was
+first stored. `amount.amount` is
 in minor units: money in is positive and money out negative. `{id}` is the
 account's `id`, not its `code`. An excluded line is listed with `excluded`, the
 reason as it was typed, otherwise `null`; lines of a removed upload are not

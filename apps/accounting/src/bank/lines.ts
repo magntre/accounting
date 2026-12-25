@@ -4,7 +4,7 @@ import { isTenant as isUuid, type Database } from '../database/database.ts';
 import { refused, type Refused } from '../refusal.ts';
 import type { BankAccount } from './accounts.ts';
 import { classify, type Stored, type Verdict } from './duplicates.ts';
-import type { Line } from './statement.ts';
+import { positionIn, type Line } from './statement.ts';
 
 export type Sorted = Line & { verdict: Verdict; chosen: boolean };
 export type Imported = { lines: Sorted[]; upload?: string };
@@ -77,11 +77,11 @@ export async function importStatement(
     );
     await client.query(
       `WITH given AS (
-         SELECT gen_random_uuid() AS id, g.* FROM unnest($5::int[], $6::date[], $7::bigint[], $8::text[])
-           AS g (file_row, line_date, amount, description)
+         SELECT gen_random_uuid() AS id, g.* FROM unnest($5::int[], $6::date[], $7::bigint[], $8::text[], $10::int[])
+           AS g (file_row, line_date, amount, description, position)
        ), added AS (
-         INSERT INTO bank_lines (tenant_id, id, bank_account_id, upload_id, file_row, file_sha256)
-         SELECT $1, id, $2, $3, file_row, $4 FROM given
+         INSERT INTO bank_lines (tenant_id, id, bank_account_id, upload_id, file_row, file_sha256, position)
+         SELECT $1, id, $2, $3, file_row, $4, position FROM given
        )
        INSERT INTO bank_line_versions (tenant_id, line_id, bank_account_id, number, line_date, amount, currency, description)
        SELECT $1, id, $2, 1, line_date, amount, $9, description FROM given`,
@@ -95,6 +95,7 @@ export async function importStatement(
         chosen.map((line) => String(line.amount)),
         chosen.map((line) => line.description),
         account.currency,
+        chosen.map(positionIn(lines)),
       ],
     );
     return { lines: sorted, upload };
@@ -114,7 +115,7 @@ export async function storedLines(database: Database, tenant: string, account: s
             JOIN postings p ON p.tenant_id = m.tenant_id AND p.id = m.posting_id
             WHERE m.tenant_id = l.tenant_id AND m.line_id = l.id AND m.released_at IS NULL) AS coded
        FROM ${current} WHERE l.tenant_id = $1 AND l.bank_account_id = $2 AND l.removed_at IS NULL
-       ORDER BY v.line_date, l.created_at, l.file_row, l.id`,
+       ORDER BY v.line_date, l.created_at, coalesce(l.position, l.file_row, 0), l.id`,
       [tenant, account],
     );
     return rows.map((row) => ({ ...row, amount: BigInt(row.amount) }));
