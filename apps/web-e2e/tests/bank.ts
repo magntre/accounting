@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
-import type { BankAccount, BankLine, LinePage } from '../../web/src/app/bank/bank-api.ts';
+import type { BankLine, BankLines } from '../../../libs/api/src/routes.ts';
+import type { BankAccount } from '../../web/src/app/bank/bank-api.ts';
 
 const account = (id: string, label: string): BankAccount => ({ id, label, currency: 'NZD', decimals: 2 });
 
@@ -26,7 +27,7 @@ export const older = [line('f', '2025-12-30', '-4500', 'Parking')];
 export async function standIn(page: Page): Promise<void> {
   await page.route('**/api/bank/**', (route) => {
     const { pathname, search } = new URL(route.request().url());
-    const answers: Record<string, LinePage | { accounts: BankAccount[] }> = {
+    const answers: Record<string, BankLines | { accounts: BankAccount[] }> = {
       '/api/bank/accounts': { accounts },
       '/api/bank/accounts/1000/lines': { lines: newest, next: 'older' },
       '/api/bank/accounts/1000/lines?before=older': { lines: older, next: null },
