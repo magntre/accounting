@@ -20,7 +20,7 @@ export function judgeRate(fields: Record<string, string>, row: number, today: st
   }
   if (!isQuote(quote)) bad('quote', 'bad_quote', `the quote is ${quotes.join(' or ')}`);
   if (scaledRate(quoted) === undefined) {
-    bad('rate', 'bad_rate', 'a rate is above zero, with at most 10 digits on each side of the point');
+    bad('rate', 'bad_rate', 'a rate is above zero, with at most 10 digits on each side of a point and one on both');
   }
   if (!new RegExp(`^(?=.*\\S)[^\\p{C}\\p{Zl}\\p{Zp}]{1,${longestSource}}$`, 'u').test(source)) {
     bad('source', 'bad_source', `a source is 1 to ${longestSource} characters`);

@@ -56,7 +56,7 @@ export function judgeRates(
       const before = homePerForeign(previous);
       const change = value > before ? value - before : before - value;
       if (change * 100n > before * maxChangePercent) {
-        bad('rate_change', `over ${maxChangePercent}% from the rate of ${previous.date}: check it, then confirm`);
+        bad('rate_change', `over ${maxChangePercent}% from the rate of ${previous.date}: check it, then run it again with --confirm`);
       }
     }
   }
