@@ -21,6 +21,7 @@ test('lines are walked by keyboard and older ones asked for', async ({ page }) =
   await expect(rows.nth(1)).toBeFocused();
   await page.keyboard.press('End');
   await expect(rows.nth(4)).toBeFocused();
+  await expect(rows.nth(4)).toHaveAttribute('tabindex', '0');
   await page.keyboard.press('Tab');
   await expect(page.getByRole('button', { name: 'Show older lines' })).toBeFocused();
   await page.keyboard.press('Shift+Tab');
