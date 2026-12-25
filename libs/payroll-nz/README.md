@@ -191,6 +191,16 @@ adds a line. The
 figures given are written as they are, never worked out again, so keep what was
 filed: the app does not store it yet.
 
+`employeeDetailsFile` writes the `HED2` file (section 3.2) for new and departing
+employees, with their tax codes. `name` is the one used on the employment
+information file, and `filedOn` the day the file is uploaded. A new employee
+needs a KiwiSaver status. A null `irdNumber` is filed as 000000000, and only on
+tax code ND. Titles,
+exempt income, address unit and building, KiwiSaver opt-outs and non-resident
+contractors are not written: file those in myIR. The specification says that
+from 13 March 2027 a new employee is filed this way or in myIR before their
+first employment information file; this file is written from 1 April 2027 only.
+
 ## Refusals
 
 A case that is not built, or a date no table covers, is refused with a message

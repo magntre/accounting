@@ -5,7 +5,7 @@ import type { Money } from '../../run/money.ts';
 const printableAscii = /^[\x20-\x7e]+$/;
 const notInText = /[,"[\]\\]|^[=+@-]/;
 
-function refuse(message: string): never {
+export function refuse(message: string): never {
   throw new InvalidInput('invalid-file-field', message);
 }
 
@@ -26,9 +26,9 @@ export function phone(label: string, value: string): string {
   return value;
 }
 
-export function email(label: string, value: string): string {
-  if (!/^[A-Za-z0-9_.-]+@[A-Za-z0-9_.-]+$/.test(value) || value.includes('..') || value.length > 60) {
-    refuse(`${label} cannot go in the file: use an address of up to 60 letters, digits and - _ . with one @ and no two dots together.`);
+export function email(label: string, value: string, longest = 60): string {
+  if (!/^[A-Za-z0-9_.][A-Za-z0-9_.-]*@[A-Za-z0-9_.-]+$/.test(value) || value.includes('..') || value.length > longest) {
+    refuse(`${label} cannot go in the file: use an address of up to ${longest} letters, digits and - _ . with one @ and no two dots together.`);
   }
   return value;
 }
@@ -39,6 +39,15 @@ export function date(value: CalendarDate): string {
 
 export function cents({ minor }: Money): string {
   return String(minor);
+}
+
+export function placed(place: string, write: () => string): string {
+  try {
+    return write();
+  } catch (error) {
+    if (!(error instanceof InvalidInput)) throw error;
+    throw new InvalidInput(error.code, `${place} in the list: ${error.message}`);
+  }
 }
 
 export function line(fields: readonly string[]): string {

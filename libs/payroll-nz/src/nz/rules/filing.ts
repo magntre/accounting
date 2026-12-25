@@ -1,7 +1,7 @@
 import { parseDate } from '../../run/dates.ts';
 import type { DatedTable } from './dated.ts';
 
-export const employmentInformationLayouts: DatedTable<{ readonly formVersion: string }> = {
+export const fileLayouts: DatedTable<{ readonly formVersion: string }> = {
   missing: 'no-file-layout-for-date',
   rows: [
     {

@@ -29,8 +29,8 @@ export const refusals = {
     byHand: `${taxByHand} Or update the app once rules for that date are published.`,
   },
   'no-file-layout-for-date': {
-    what: 'A file for a pay date whose layout this app does not hold',
-    byHand: 'File this pay day in myIR.',
+    what: 'A file for a date whose layout this app does not hold',
+    byHand: 'File it in myIR.',
   },
   'minimum-wage-not-entered': {
     what: 'A date with no minimum wage entered',

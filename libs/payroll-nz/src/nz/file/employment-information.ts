@@ -5,9 +5,9 @@ import { parseIrdNumber } from '../ird-number.ts';
 import type { CalculatedPay } from '../calc/pay-run.ts';
 import { taxCodeText } from '../calc/tax-code.ts';
 import { ruleOn } from '../rules/dated.ts';
-import { employmentInformationLayouts } from '../rules/filing.ts';
+import { fileLayouts } from '../rules/filing.ts';
 import { payeRules, type PayFrequency } from '../rules/paye.ts';
-import { cents, date, email, line, phone, text } from './fields.ts';
+import { cents, date, email, line, phone, placed, text } from './fields.ts';
 
 export type Employer = {
   readonly irdNumber: string;
@@ -70,7 +70,7 @@ function amountsOf(pay: CalculatedPay): Amounts {
 }
 
 export function employmentInformationFile({ employer, payDate, finalReturn, employees }: EmploymentInformation): string {
-  const { formVersion } = ruleOn(employmentInformationLayouts, payDate).value;
+  const { formVersion } = ruleOn(fileLayouts, payDate).value;
   const nil = employees === 'nil';
   const listed = nil ? [] : employees;
   if (!nil && listed.length === 0) {
@@ -117,7 +117,7 @@ export function employmentInformationFile({ employer, payDate, finalReturn, empl
 }
 
 export function employmentAmendmentFile({ employer, payDate, changes }: EmploymentAmendment): string {
-  const { formVersion } = ruleOn(employmentInformationLayouts, payDate).value;
+  const { formVersion } = ruleOn(fileLayouts, payDate).value;
   if (changes.length === 0) {
     throw new InvalidInput('invalid-file-field', 'There is nothing to amend: give the lines to add, change or remove.');
   }
@@ -138,15 +138,6 @@ export function employmentAmendmentFile({ employer, payDate, changes }: Employme
     return side('DTI', 'filed', filed) + side('DAI', 'corrected', corrected);
   });
   return header + pairs.join('');
-}
-
-function placed(place: string, write: () => string): string {
-  try {
-    return write();
-  } catch (error) {
-    if (!(error instanceof InvalidInput)) throw error;
-    throw new InvalidInput(error.code, `${place} in the list: ${error.message}`);
-  }
 }
 
 function detail(employee: EmployeePay, payDate: CalendarDate): readonly string[] {
