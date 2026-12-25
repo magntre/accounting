@@ -1,0 +1,161 @@
+import { randomUUID } from 'node:crypto';
+import type { PoolClient } from 'pg';
+import { readCsv, type CsvRow } from '../csv.ts';
+import { isTenant, type Database } from '../database/database.ts';
+import { parseAmount } from '../money.ts';
+import { refused, type Refusal, type Refused } from '../refusal.ts';
+
+export const openingFile = { header: ['code', 'debit', 'credit'], maxBytes: 256 * 1024, maxRows: 500 };
+export const openingKey = (number: number) => `acc:opening/${number}`;
+
+const earliest = '1900-01-01';
+
+export type Side = 'debit' | 'credit';
+export type OpeningLine = { account: string; side: Side; amount: bigint };
+export type Opening = {
+  date: string;
+  country: string;
+  currency: string;
+  timeZone: string;
+  ledger: string;
+  lines: OpeningLine[];
+  debits: bigint;
+  credits: bigint;
+  difference: bigint;
+};
+
+type Books = { country: string; currency: string; timeZone: string; ledger: string };
+type Account = { id: string; code: string; role: string | null };
+
+export function judgeDate(date: string, timeZone: string, now: Date): Refusal | undefined {
+  const parts = { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' } as const;
+  const today = new Intl.DateTimeFormat('en-CA', parts).format(now);
+  const time = Date.parse(`${date}T00:00:00Z`);
+  const real = /^\d{4}-\d{2}-\d{2}$/.test(date) && !Number.isNaN(time) && new Date(time).toISOString().startsWith(date);
+  if (real && date >= earliest && date <= today) return undefined;
+  return { code: 'bad_date', message: `the date must be a date from ${earliest} to today, written YYYY-MM-DD` };
+}
+
+export function judgeOpening(rows: CsvRow[], accounts: Account[], currency: string) {
+  const problems: Refusal[] = [];
+  const lines: OpeningLine[] = [];
+  const known = new Map(accounts.map((account) => [account.code, account.id]));
+  const seen = new Set<string>();
+  for (const { row, fields } of rows) {
+    const bad = (column: string, code: string, message: string) => problems.push({ code, row, column, message });
+    const account = known.get(fields.code);
+    if (seen.has(fields.code)) bad('code', 'repeated_code', 'the code is in the file twice');
+    else if (!account) bad('code', 'unknown_account', 'no account has this code');
+    seen.add(fields.code);
+    const amounts: { side: Side; amount: bigint }[] = [];
+    for (const side of ['debit', 'credit'] as const) {
+      const amount = fields[side] ? parseAmount(fields[side], currency) : 0n;
+      if (amount === undefined) bad(side, 'bad_amount', 'an amount is digits with at most the decimals of the currency');
+      else if (amount) amounts.push({ side, amount });
+    }
+    if (amounts.length > 1) bad('credit', 'both_sides', 'a row has a debit or a credit, not both');
+    else if (amounts.length && account) lines.push({ account, ...amounts[0] });
+  }
+  return { problems, lines };
+}
+
+export function balance(lines: OpeningLine[], balancing: string) {
+  const total = (side: Side) => lines.reduce((sum, line) => (line.side === side ? sum + line.amount : sum), 0n);
+  const debits = total('debit');
+  const credits = total('credit');
+  const difference = debits - credits;
+  if (!difference) return { lines, debits, credits, difference };
+  const last: OpeningLine =
+    difference > 0n
+      ? { account: balancing, side: 'credit', amount: difference }
+      : { account: balancing, side: 'debit', amount: -difference };
+  return { lines: [...lines, last], debits, credits, difference };
+}
+
+export async function planOpening(
+  database: Database,
+  tenant: string,
+  { date, bytes, now }: { date: string; bytes: Uint8Array; now: Date },
+): Promise<Opening | Refused> {
+  if (!isTenant(tenant)) return refused({ code: 'tenant', message: 'the tenant is not a tenant id' });
+  const file = readCsv(bytes, openingFile);
+  if ('refused' in file) return file;
+  const { books, accounts } = await database.withTenant(tenant, async (client) => ({
+    books: (
+      await client.query<Books>(
+        `SELECT country, home_currency AS currency, time_zone AS "timeZone", ledger_id AS ledger
+         FROM books WHERE tenant_id = $1`,
+        [tenant],
+      )
+    ).rows[0],
+    accounts: (await client.query<Account>('SELECT id, code, role FROM accounts WHERE tenant_id = $1', [tenant])).rows,
+  }));
+  if (!books) return refused({ code: 'no_books', message: 'the books are not set up: run setup first' });
+  const { problems, lines } = judgeOpening(file.rows, accounts, books.currency);
+  const dated = judgeDate(date, books.timeZone, now);
+  if (dated) problems.unshift(dated);
+  if (!problems.length && !lines.length) {
+    problems.push({ code: 'nothing_to_book', message: 'the file has no amount to book' });
+  }
+  if (problems.length) return refused(...problems);
+  const balancing = accounts.find(({ role }) => role === 'opening_balances')!.id;
+  return { date, ...books, ...balance(lines, balancing) };
+}
+
+export async function lockPostings(client: PoolClient, tenant: string): Promise<void> {
+  await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [tenant]);
+}
+
+export async function saveOpening(database: Database, tenant: string, opening: Opening): Promise<string | Refused> {
+  return database.withTenant(tenant, async (client) => {
+    await lockPostings(client, tenant);
+    const standing = await standingOpening(client, tenant);
+    if (standing) return sameOpening(standing, opening);
+    const earlier = await client.query<{ count: number }>(
+      `SELECT count(*)::int AS count FROM postings WHERE tenant_id = $1 AND kind = 'opening' AND state <> 'refused'`,
+      [tenant],
+    );
+    const id = randomUUID();
+    const { rowCount } = await client.query(
+      `INSERT INTO postings (tenant_id, id, kind, external_id, posting_date) VALUES ($1, $2, 'opening', $3, $4)
+       ON CONFLICT (tenant_id, external_id) WHERE state <> 'refused' DO NOTHING`,
+      [tenant, id, openingKey(earlier.rows[0].count + 1), opening.date],
+    );
+    if (!rowCount) throw new Error('the key of the opening entry is taken');
+    for (const [position, { account, side, amount }] of opening.lines.entries()) {
+      await client.query(
+        `INSERT INTO posting_lines (tenant_id, posting_id, position, account_id, side, amount, currency)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+        [tenant, id, position + 1, account, side, String(amount), opening.currency],
+      );
+    }
+    return id;
+  });
+}
+
+type Standing = { id: string; content: string; reversing: boolean };
+
+async function standingOpening(client: PoolClient, tenant: string): Promise<Standing | undefined> {
+  const { rows } = await client.query<Standing>(
+    `SELECT p.id, p.posting_date::text || ' ' ||
+       string_agg(concat_ws(' ', l.account_id, l.side, l.amount, l.currency), ' ' ORDER BY l.position) AS content,
+       EXISTS (SELECT FROM postings r WHERE r.tenant_id = p.tenant_id AND r.reverses_posting_id = p.id
+         AND (r.state IN ('pending', 'conflicted') OR r.refusal LIKE 'ALREADY_REVERSED%')) AS reversing
+     FROM postings p JOIN posting_lines l ON l.tenant_id = p.tenant_id AND l.posting_id = p.id
+     WHERE p.tenant_id = $1 AND p.kind = 'opening' AND p.state <> 'refused' AND NOT EXISTS (
+       SELECT FROM postings r WHERE r.tenant_id = p.tenant_id AND r.reverses_posting_id = p.id AND r.state = 'booked'
+     ) GROUP BY p.tenant_id, p.id`,
+    [tenant],
+  );
+  return rows[0];
+}
+
+function sameOpening(standing: Standing | undefined, opening: Opening): string | Refused {
+  if (standing?.reversing) {
+    const message = 'the opening entry has a reversal that is not booked: see outbox list';
+    return refused({ code: 'reversal_pending', message });
+  }
+  const given = opening.lines.map(({ account, side, amount }) => `${account} ${side} ${amount} ${opening.currency}`);
+  if (standing?.content === `${opening.date} ${given.join(' ')}`) return standing.id;
+  return refused({ code: 'opening_exists', message: 'there is an opening entry with another date or other lines' });
+}

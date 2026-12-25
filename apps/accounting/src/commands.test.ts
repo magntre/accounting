@@ -54,6 +54,7 @@ function database(spoil: (facts: Facts) => void) {
       enabled: true,
       forced: true,
       rewritable: false,
+      deletable: name === 'sessions',
       ...expected,
     })),
   };

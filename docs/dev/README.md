@@ -7,12 +7,30 @@ You need Git and Docker with the Compose plugin. Nothing else runs on the host.
 ./dev nx run-many -t typecheck test build
 ./ci/database.sh
 ./apps/connection-test/run.sh
+./apps/accounting/test/run.sh
 ./dev e2e
 ```
+
+The web app is `apps/web`. `./dev nx build web` writes static files to
+`dist/apps/web` and fails on the usual breaches of the content security policy:
+inline scripts, styles or handlers, a `base` element, a load from another origin
+or by a relative address. The policy itself stays the guard in the browser.
+
+The server that serves these files replaces every `__CSP_NONCE__` in
+`index.html` with a fresh nonce on each response, names the same nonce in
+`style-src`, allows fonts from its own origin (`font-src 'self'`), and serves
+the files from the root of its origin. The initial load has a size budget in
+`apps/web/angular.json`; colours, type and sizes are in
+`apps/web/src/styles/tokens.css`.
 
 `./dev <service> <arguments>` runs `node`, `npm` or `nx` in a container with the
 repository mounted. `ci/database.sh` starts a throwaway PostgreSQL for the tests in
 `apps/accounting/test/database/`; CI runs it on every pull request.
+
+`apps/accounting/test/run.sh` books opening balances into a real ledger, stops and
+repeats delivery, and compares the trial balance with the file. It builds `core`
+and `ledger` as the [connection test](../../apps/connection-test/README.md) does,
+with the same settings, and is run by hand.
 
 A migration takes the next free number and runs in one transaction. Tables go in
 the `public` schema, the only one the check reads. A new table needs forced row-level

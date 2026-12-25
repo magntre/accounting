@@ -94,6 +94,7 @@ test('verify tells an entry that differs in any field', async () => {
     (entry) => (entry.lines[0].currency = 'AUD'),
     (entry) => entry.lines.reverse(),
     (entry) => (entry.lines[1].amount = '101'),
+    (entry) => (entry.reverses_entry_id = 'other'),
   ];
   for (const change of changes) {
     const { delivery, entries } = fake();
@@ -115,4 +116,16 @@ test('verify tells a booked entry that is there from one that is missing or diff
   assert.equal((await reading.next()).value?.key, 'a');
   failures.getEntry = [1, 2, 3].map(() => answer(status.UNAVAILABLE));
   await assert.rejects(reading.next(), /UNAVAILABLE/);
+});
+
+test('a reversal names the entry it reverses, and one reversed by another entry is refused once', async () => {
+  const { delivery, sent, failures, postings } = fake(['acc:opening/1/void']);
+  postings[0].reverses = 'entry-0';
+  const trailers = { 'magntre-refusal': 'ALREADY_REVERSED', 'magntre-reversed-by-entry-id': 'theirs' };
+  failures.appendEntry = [answer(status.FAILED_PRECONDITION, trailers)];
+  const [done] = await deliverPending(delivery);
+  assert.deepEqual([done.state, done.refusal], ['refused', 'ALREADY_REVERSED by theirs']);
+  const appends = sent.filter((call) => call.startsWith('appendEntry'));
+  assert.equal(appends.length, 1);
+  assert.match(appends[0], /"reverses_entry_id":"entry-0"/);
 });

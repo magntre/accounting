@@ -1,3 +1,4 @@
 #!/bin/sh
 set -eu
-echo "no browser tests yet"
+cd "$(dirname "$0")/.."
+./dev e2e

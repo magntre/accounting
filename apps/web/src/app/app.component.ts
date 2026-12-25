@@ -1,0 +1,59 @@
+import { afterNextRender, Component, effect, inject, Injector } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { NavigationEnd, Router, RouterOutlet } from '@angular/router';
+import { filter, skip } from 'rxjs';
+import { focusHeading } from './focus.ts';
+import { NoticeComponent } from './notice.component.ts';
+import { SESSION } from './services.ts';
+
+@Component({
+  selector: 'app-root',
+  imports: [NoticeComponent, RouterOutlet],
+  template: `
+    @let now = session.state();
+    @if (now.kind === 'failed') {
+      <main class="narrow">
+        <div class="sheet">
+          <h1 tabindex="-1">We could not load the app</h1>
+          <app-notice wrong>
+            The app is not answering.
+            @if (now.error.requestId) {
+              Reference: {{ now.error.requestId }}
+            }
+          </app-notice>
+        </div>
+        @if (now.error.retryable) {
+          <button class="go" type="button" (click)="reload()">Try again</button>
+        }
+      </main>
+    } @else {
+      @if (now.kind === 'loading') {
+        <p class="narrow" role="status">Loading…</p>
+      }
+      <router-outlet />
+    }
+  `,
+})
+export class AppComponent {
+  protected readonly session = inject(SESSION);
+  readonly #router = inject(Router);
+
+  constructor() {
+    const injector = inject(Injector);
+    this.#router.events
+      .pipe(
+        filter((event) => event instanceof NavigationEnd),
+        skip(1),
+        takeUntilDestroyed(),
+      )
+      .subscribe(() => afterNextRender(focusHeading, { injector }));
+    effect(() => {
+      const state = this.session.state();
+      if (state.kind === 'signed-out' && state.ended) void this.#router.navigateByUrl('/signin');
+    });
+  }
+
+  protected reload(): void {
+    location.reload();
+  }
+}

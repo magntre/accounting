@@ -1,9 +1,9 @@
 # Browser tests
 
 `./dev e2e` runs `apps/web-e2e` in Docker. Arguments go to Playwright, for example `./dev e2e --project phone-light`.
-No browser runs on the host.
+No browser runs on the host. CI runs them in the `browser` check.
 
-Today the tests only prove their own fixtures, against a few planted pages served over HTTPS. CI does not run them.
+Today the tests only prove their own fixtures, against a few planted pages served over HTTPS, not the web app.
 
 ## What fails a test
 

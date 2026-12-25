@@ -1,0 +1,110 @@
+import { Component, computed, inject, signal } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { NavigationEnd, Router, RouterOutlet } from '@angular/router';
+import { filter, map } from 'rxjs';
+import { ApiError } from './api.ts';
+import { MenuBarComponent } from './menu-bar.component.ts';
+import { sectionAt, visibleMenu } from './menu.ts';
+import { NoticeComponent } from './notice.component.ts';
+import { SESSION } from './services.ts';
+
+@Component({
+  selector: 'app-shell',
+  imports: [MenuBarComponent, NoticeComponent, RouterOutlet],
+  template: `
+    @let now = session.state();
+    @if (now.kind === 'signed-in') {
+      <a class="skip" href="#main" (click)="skip($event, main)">Skip to the page</a>
+      <header class="page">
+        <strong>Accounting</strong>
+        <span class="who">{{ now.session.user.name }}</span>
+        <button class="quiet" type="button" (click)="signOut()">Sign out</button>
+      </header>
+      <app-menu-bar class="page" [sections]="sections" [currentId]="section()?.id" />
+      <main #main id="main" class="page" tabindex="-1">
+        @if (signOutFailure(); as failure) {
+          <app-notice wrong>
+            You are still signed in. Try signing out again.
+            @if (failure.requestId) {
+              Reference: {{ failure.requestId }}
+            }
+          </app-notice>
+        }
+        <div class="sheet">
+          <router-outlet />
+        </div>
+      </main>
+    }
+  `,
+  styles: `
+    .page {
+      display: block;
+      max-width: var(--page);
+      margin: 0 auto;
+      padding: 0 var(--s6);
+    }
+    header.page {
+      display: flex;
+      align-items: center;
+      gap: var(--s4);
+      min-height: var(--control);
+      font-size: var(--label);
+    }
+    .who {
+      margin-left: auto;
+      color: var(--ink-2);
+    }
+    main.page {
+      display: flex;
+      flex-direction: column;
+      gap: var(--s3);
+      padding-top: var(--s2);
+    }
+    .skip {
+      position: absolute;
+      left: -200vw;
+    }
+    .skip:focus {
+      left: var(--s3);
+      background: var(--face);
+    }
+    @media (max-width: 700px) {
+      app-menu-bar.page {
+        padding: 0;
+      }
+      .page {
+        padding: 0 var(--s3);
+      }
+    }
+  `,
+})
+export class ShellComponent {
+  protected readonly session = inject(SESSION);
+  protected readonly signOutFailure = signal<{ requestId: string } | undefined>(undefined);
+  protected readonly sections = visibleMenu(() => true);
+  readonly #router = inject(Router);
+  readonly #url = toSignal(
+    this.#router.events.pipe(
+      filter((event) => event instanceof NavigationEnd),
+      map((event) => event.urlAfterRedirects),
+    ),
+    { initialValue: this.#router.url },
+  );
+  protected readonly section = computed(() => sectionAt(this.#url(), this.sections));
+
+  protected skip(event: Event, main: HTMLElement): void {
+    event.preventDefault();
+    main.focus();
+  }
+
+  protected async signOut(): Promise<void> {
+    this.signOutFailure.set(undefined);
+    try {
+      await this.session.signOut();
+    } catch (error) {
+      this.signOutFailure.set({ requestId: error instanceof ApiError ? error.requestId : '' });
+      return;
+    }
+    await this.#router.navigateByUrl('/signin');
+  }
+}

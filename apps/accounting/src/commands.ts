@@ -9,6 +9,7 @@ import { loadMigrations, migrate } from './database/migrations.ts';
 import { logged } from './ledger.ts';
 import { postingCommands } from './posting-commands.ts';
 import { connectionTimeout, databaseSettings, insecure, SettingsError, type Env } from './settings.ts';
+import { userCommands } from './user-commands.ts';
 
 export { exit, type Host, type Output, type Services };
 
@@ -30,7 +31,7 @@ const commands: Record<string, Command> = {
   setup: {
     required: ['tenant', 'country', 'currency', 'time-zone'],
     writes: true,
-    ledger: true,
+    ledger: () => true,
     act: async ({ database, ledger }, values, output) => {
       const input = { country: values.country!, currency: values.currency!, timeZone: values['time-zone']! };
       const { createLedger } = logged(ledger!, 'command=setup', output.warn);
@@ -51,28 +52,38 @@ const commands: Record<string, Command> = {
     },
   },
   ...postingCommands,
+  ...userCommands,
 };
 
 const usage = `usage: accounting migrate | check | serve
        accounting setup --tenant T --country NZ --currency NZD --time-zone Pacific/Auckland [--by NAME]
        accounting accounts import --tenant T [--by NAME] < chart.csv
+       accounting opening-balances --tenant T --date D [--book [--difference=X]] [--by NAME] < balances.csv
+       accounting reverse --tenant T --posting KEY [--book] [--by NAME]
        accounting outbox deliver --tenant T [--by NAME]
-       accounting outbox list | verify --tenant T`;
+       accounting outbox list | verify --tenant T
+       accounting users add --tenant T --provider P --name N [--by NAME]
+       accounting users code | unlink | disable --tenant T --user U [--by NAME]
+       accounting users list --tenant T`;
 
 function parse(argv: string[]): { name: string; values: Values } | undefined {
-  const words = argv[0] === 'accounts' || argv[0] === 'outbox' ? 2 : 1;
+  const words = ['accounts', 'outbox', 'users'].includes(argv[0]) ? 2 : 1;
   const name = argv.slice(0, words).join(' ');
-  const command: Pick<Command, 'required' | 'writes'> | undefined =
+  const command: Pick<Command, 'required' | 'optional' | 'flags' | 'writes'> | undefined =
     name === 'migrate' ? { required: [] } : Object.hasOwn(commands, name) ? commands[name] : undefined;
   if (!command) return undefined;
-  const { required, writes } = command;
-  const names = writes ? [...required, 'by'] : required;
+  const { required, optional = [], flags = [], writes } = command;
+  const texts = [...required, ...optional, ...(writes ? ['by'] : [])];
   try {
-    const options = Object.fromEntries(names.map((option) => [option, { type: 'string' as const }]));
+    const options = Object.fromEntries([
+      ...texts.map((option) => [option, { type: 'string' as const }]),
+      ...flags.map((flag) => [flag, { type: 'boolean' as const }]),
+    ]);
     const { values } = parseArgs({ args: argv.slice(words), options, strict: true, allowPositionals: false });
-    const by = values.by as string | undefined;
+    const { by } = values as { by?: string };
     if (by !== undefined && !/^\P{Cc}{1,100}$/u.test(by)) return undefined;
-    return required.every((option) => values[option] !== undefined) ? { name, values: values as Values } : undefined;
+    const given = Object.fromEntries(Object.entries(values).map(([option, value]) => [option, String(value)]));
+    return required.every((option) => given[option] !== undefined) ? { name, values: given } : undefined;
   } catch {
     return undefined;
   }
@@ -107,10 +118,10 @@ export async function run(argv: string[], env: Env, output: Output, host: Host):
     if (env[insecure] === '1') output.warn(`warning: ${insecure}=1, the database connection is not protected`);
     if (parsed.name === 'migrate') return await runMigrate(env, output);
     const command = commands[parsed.name];
-    const services = await host.open({ ledger: command.ledger === true });
+    const services = await host.open({ ledger: command.ledger?.(parsed.values) === true });
     try {
       const checked = await runCheck(services.database, output);
-      return checked === exit.done ? await command.act(services, parsed.values, output, host) : checked;
+      return checked === exit.done ? await command.act(services, parsed.values, output, host, env) : checked;
     } finally {
       services.ledger?.close();
       await services.database.close();

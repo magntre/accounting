@@ -1,7 +1,7 @@
 import { status, type ServiceError } from '@grpc/grpc-js';
 import type { LedgerCalls } from '../ledger.ts';
 import { attempt, type Clock } from './attempt.ts';
-import { entryLine, type Posting, type PostingStore, type Settled } from './store.ts';
+import { entryLine, entryOf, type Posting, type PostingStore, type Settled } from './store.ts';
 
 export type Delivery = {
   tenant: string;
@@ -36,7 +36,7 @@ async function deliver({ tenant, store, ledger, clock }: Delivery, posting: Post
       }
       lines.push(entryLine(line, account));
     }
-    const entry = { external_id: posting.key, posting_date: posting.date, lines };
+    const entry = entryOf(posting, lines);
     const outcome = await attempt(() => calls.appendEntry(tenant, posting.ledger, entry), clock).then(
       (entryId): Settled => ({ state: 'booked', entryId }),
       refusal,
@@ -53,5 +53,6 @@ function refusal(error: ServiceError): Settled {
   if (error.code !== status.FAILED_PRECONDITION && error.code !== status.INVALID_ARGUMENT) throw error;
   const through = trailer('magntre-locked-through');
   const code = trailer('magntre-refusal') ?? status[error.code];
-  return { state: 'refused', refusal: through ? `${code} through ${through}` : code };
+  const by = trailer('magntre-reversed-by-entry-id');
+  return { state: 'refused', refusal: [code, through && `through ${through}`, by && `by ${by}`].filter(Boolean).join(' ') };
 }

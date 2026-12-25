@@ -1,0 +1,41 @@
+import { inject } from '@angular/core';
+import { Router, type CanActivateFn, type Routes } from '@angular/router';
+import { menu } from './menu.ts';
+import { NotBuiltComponent, NotFoundComponent } from './pages.component.ts';
+import { SESSION } from './services.ts';
+
+const signedIn: CanActivateFn = async () => {
+  const router = inject(Router);
+  const state = await inject(SESSION).load();
+  return state.kind === 'signed-out' ? router.parseUrl('/signin') : true;
+};
+
+const signedOut: CanActivateFn = async () => {
+  const router = inject(Router);
+  const state = await inject(SESSION).load();
+  return state.kind === 'signed-in' ? router.parseUrl('/') : true;
+};
+
+const titled = (page: string) => `${page} – Accounting`;
+
+export const routes: Routes = [
+  { path: 'signin', title: titled('Sign in'), canActivate: [signedOut], loadComponent: () => import('./sign-in.component.ts').then((file) => file.SignInComponent) },
+  {
+    path: '',
+    canActivate: [signedIn],
+    loadComponent: () => import('./shell.component.ts').then((file) => file.ShellComponent),
+    children: [
+      { path: '', pathMatch: 'full', redirectTo: 'overview/summary' },
+      ...menu.flatMap((section) => [
+        { path: section.id, pathMatch: 'full' as const, redirectTo: section.pages[0]?.path ?? '' },
+        ...section.pages.map((page) => ({
+          path: page.path,
+          title: titled(page.label),
+          component: NotBuiltComponent,
+          data: { heading: page.label },
+        })),
+      ]),
+      { path: '**', title: titled('Page not found'), component: NotFoundComponent },
+    ],
+  },
+];

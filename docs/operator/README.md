@@ -1,8 +1,11 @@
 # Operating Magntre Accounting
 
+The [installation bundle](../../deploy/README.md) runs the database, the core and
+the ledger on one server. Accounting is not part of it yet.
+
 The app is at an early stage: it prepares its database, sets up a tenant's books,
-imports a chart of accounts and serves HTTPS for a browser interface that has no
-sign-in yet. The image is built with
+imports a chart of accounts, books opening balances, adds users and serves HTTPS
+for a browser interface that has no sign-in yet. The image is built with
 `docker build -f apps/accounting/Dockerfile .` and takes a command as its
 argument.
 
@@ -13,13 +16,21 @@ argument.
 | `serve` | Runs `check`, then serves the browser interface until `SIGTERM` or `SIGINT`. |
 | `setup --tenant T --country NZ --currency NZD --time-zone Pacific/Auckland` | Creates the tenant's ledger and books, with the account `OPENING` for opening balances. |
 | `accounts import --tenant T` | Reads a chart of accounts from standard input. |
+| `opening-balances --tenant T --date D` | Reads opening balances from standard input, and with `--book` sends them to the ledger. |
+| `reverse --tenant T --posting KEY` | Shows what would undo a booked posting, and with `--book` sends it to the ledger. |
 | `outbox list --tenant T` | Lists what was saved for the ledger, with its state. |
 | `outbox deliver --tenant T` | Sends what is still pending. |
 | `outbox verify --tenant T` | Compares what was booked with the ledger, and changes nothing. |
+| `users add --tenant T --provider P --name N` | Adds a user and prints a one-time code. |
+| `users code --tenant T --user U` | Prints a new code for a user who is neither linked nor disabled. |
+| `users list --tenant T` | Lists the users, and who linked. |
+| `users unlink --tenant T --user U` | Removes the link to the sign-in account and signs the user out. |
+| `users disable --tenant T --user U` | Shuts the user out for good. |
 
 Every command but `migrate` runs the checks of `check` first. `setup`, `accounts
-import` and `outbox deliver` accept `--by NAME`, which is not
-recorded yet. New Zealand and NZD are the only country and
+import`, `opening-balances`, `reverse`, `outbox deliver` and the `users` commands
+that change something accept `--by NAME`. Only the `users` commands record it so
+far. New Zealand and NZD are the only country and
 home currency so far. Running `setup` again with the same values does nothing;
 with others it is refused. The time zone is an IANA name, such as
 `Pacific/Auckland`. A `setup` that failed, for example because the core or the
@@ -60,6 +71,18 @@ before it kills the process. Each request is logged as one line with a request i
 status and the time taken, and for a failure its error class and codes, never
 its address, query, headers, body or an error's message.
 
+## Users
+
+A user belongs to one tenant, whose books must be set up. `--provider` is the
+short name of the sign-in provider the user will use, such as `google`. The code
+`users add` prints links the user's account at that provider to the user. There
+is no sign-in yet, so nothing takes the code yet. A code works once, a user has
+one at a time, and only its hash is stored, so a lost code is replaced with
+`users code`; do the same when `users add` ran but you did not see its output,
+with the user id from `users list`, which prints the id, the state, the
+provider, the email the provider gave or `-`, and the name. A code lasts `ACCOUNTING_LINK_CODE_MINUTES`, 30 unless set, at most
+1440. Give it to the user by a way only they can read.
+
 ## Chart of accounts
 
 ```sh
@@ -74,16 +97,52 @@ A new code is added, a known one takes the new name, and accounts not in the fil
 stay. An account keeps its type: a row with another is a mistake. A file with any mistake changes nothing, and the
 first 20 mistakes are listed.
 
+## Opening balances
+
+```sh
+docker run --rm -i <settings> accounting opening-balances --tenant <tenant> --date 2026-04-01 < balances.csv
+```
+
+The balances are those at the end of the date, which is a day from 1900-01-01 to
+today in the books' time zone. The file has the header `code,debit,credit`, with
+the same limits as the chart. A code is one of the chart's, at most once, with an
+amount on one side. A row with no amount, or zero, adds nothing, but its code is
+checked like any other. An amount is
+digits with at most two decimals, such as `1234.50`: no sign, currency symbol or
+thousands separator.
+
+Without `--book` nothing is written: the command shows the totals and, if debits
+and credits differ, the line it would book to `OPENING` to balance them. To book,
+run it again with `--book`, and with a difference also `--difference=X`, as the
+first run printed it.
+
+A tenant has one opening entry that stands. Running the command again with the same date and
+file sends it if it is still pending, and reports it; another date or other lines
+are refused.
+
+## Reversing an entry
+
+```sh
+docker run --rm <settings> accounting reverse --tenant <tenant> --posting acc:opening/1 --book
+```
+
+A booked entry is never changed. `reverse` books a second one, under the key of the
+first with `/void`, on the same date and with debit and credit swapped. Without
+`--book` it only says what it would book. It needs a ledger that accepts
+`reverses_entry_id`. Once the reversal of an opening entry is booked,
+`opening-balances` books a new one, as `acc:opening/2`; while a reversal is
+saved and not booked it refuses; `outbox list` shows why. A reversal is not reversed.
+If the date is in a locked period, the ledger refuses the reversal.
+
 ## Delivery to the ledger
 
-An entry is saved here first and then sent ([why](../adr/0002-posting-to-the-ledger.md)). No command saves one yet. Its state is
-one of:
+An entry is saved here first and then sent ([why](../adr/0002-posting-to-the-ledger.md)). Its state is one of:
 
 | State | Meaning |
 |---|---|
 | `booked` | The ledger has it, under the entry id shown. |
 | `pending` | The ledger has not answered, or refused this plugin. Fix the cause, then run `outbox deliver`. |
-| `refused` | The ledger refused the entry, for example in a locked period. It is not sent again. |
+| `refused` | The ledger refused the entry, for example in a locked period. Once the cause is fixed, run the command again. `ALREADY_REVERSED` is permanent: the entry shown already reverses it. |
 | `conflicted` | The ledger already has another entry under the same key, shown by its id. |
 
 `outbox deliver` sends what is pending, oldest first, and stops at the first that
@@ -100,7 +159,7 @@ the ledger for it: see the
 | Scope | Needed by |
 |---|---|
 | `ledger.ledgers` | `setup` |
-| `ledger.accounts`, `ledger.post` | `outbox deliver` |
+| `ledger.accounts`, `ledger.post` | `opening-balances --book`, `outbox deliver` |
 | `ledger.read` | `outbox verify` |
 
 Each call to the ledger is logged on standard error with the command, the tenant,

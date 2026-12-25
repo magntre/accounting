@@ -1,6 +1,7 @@
 import type { Database } from './database/database.ts';
 import type { Ledger } from './ledger.ts';
 import { describe, type Refused } from './refusal.ts';
+import type { Env } from './settings.ts';
 
 export const exit = { done: 0, failed: 1, refusedInput: 2, refusedByCheck: 3 } as const;
 
@@ -15,9 +16,11 @@ export type Host = {
 export type Values = Record<string, string | undefined>;
 export type Command = {
   required: string[];
+  optional?: string[];
+  flags?: string[];
   writes?: boolean;
-  ledger?: boolean;
-  act: (services: Services, values: Values, output: Output, host: Host) => Promise<number>;
+  ledger?: (values: Values) => boolean;
+  act: (services: Services, values: Values, output: Output, host: Host, env: Env) => Promise<number>;
 };
 
 export function refuse({ refused, more }: Refused, { warn }: Output): number {

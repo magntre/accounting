@@ -1,5 +1,8 @@
+import { openingFile, planOpening, saveOpening, type Opening } from './books/opening-balances.ts';
+import { planReversal, saveReversal } from './books/reversal.ts';
 import { exit, refuse, type Command, type Output, type Services } from './command.ts';
 import { logged } from './ledger.ts';
+import { formatAmount } from './money.ts';
 import { patient } from './outbox/attempt.ts';
 import { deliverPending, type Delivered, type Delivery } from './outbox/deliver.ts';
 import { postingStore } from './outbox/store.ts';
@@ -37,6 +40,72 @@ function report(postings: Delivered[], { say }: Output): number {
   return postings.every(({ state }) => state === 'booked') ? exit.done : exit.failed;
 }
 
+function describeOpening(opening: Opening, { say }: Output): void {
+  const { country, currency, timeZone, ledger, lines, debits, credits, difference } = opening;
+  const money = (amount: bigint) => `${formatAmount(amount, currency)} ${currency}`;
+  say(`books: ${country}, ${currency}, ${timeZone}, ledger ${ledger}`);
+  say(`opening balances as at the end of ${opening.date}: ${lines.length} lines`);
+  say(`debits in the file ${money(debits)}, credits ${money(credits)}`);
+  if (difference) {
+    const amount = difference > 0n ? difference : -difference;
+    say(`balancing line: ${difference > 0n ? 'credit' : 'debit'} ${money(amount)} to opening balances`);
+  }
+}
+
+async function send(context: Delivery, id: string, output: Output): Promise<number> {
+  const done = await deliverPending(context);
+  const sent = done.length ? done : (await context.store.postings()).filter((posting) => posting.id === id);
+  return report(sent, output);
+}
+
+const openingBalances: Command = {
+  required: ['tenant', 'date'],
+  optional: ['difference'],
+  flags: ['book'],
+  writes: true,
+  ledger: ({ book }) => book !== undefined,
+  act: async (services, { tenant, date, book, difference }, output, host) => {
+    const bytes = await host.input(openingFile.maxBytes);
+    const opening = await planOpening(services.database, tenant!, { date: date!, bytes, now: new Date() });
+    if ('refused' in opening) return refuse(opening, output);
+    describeOpening(opening, output);
+    const agreed = opening.difference ? formatAmount(opening.difference, opening.currency) : undefined;
+    const flag = agreed ? ` --difference=${agreed}` : '';
+    if (!book) {
+      output.say(`nothing is written; to book it, run this again with --book${flag}`);
+      return exit.done;
+    }
+    if (difference !== agreed) {
+      const message = agreed ? `--book needs${flag}` : 'there is no difference, so leave --difference out';
+      return refuse(refused({ code: 'difference', message }), output);
+    }
+    const id = await saveOpening(services.database, tenant!, opening);
+    if (typeof id !== 'string') return refuse(id, output);
+    return send(delivery(services, tenant!, 'opening-balances', output), id, output);
+  },
+};
+
+const reverse: Command = {
+  required: ['tenant', 'posting'],
+  flags: ['book'],
+  writes: true,
+  ledger: ({ book }) => book !== undefined,
+  act: async (services, { tenant, posting, book }, output) => {
+    const missing = await noBooks(services, tenant!);
+    if (missing) return refuse(missing, output);
+    const original = await planReversal(services.database, tenant!, posting!);
+    if ('refused' in original) return refuse(original, output);
+    const { key, date, lines } = original;
+    output.say(`reversal of ${key}, dated ${date}: ${lines} lines with debit and credit swapped`);
+    if (!book) {
+      output.say('nothing is written; to book it, run this again with --book');
+      return exit.done;
+    }
+    const id = await saveReversal(services.database, tenant!, original);
+    return send(delivery(services, tenant!, 'reverse', output), id, output);
+  },
+};
+
 const list: Command = {
   required: ['tenant'],
   act: async (services, { tenant }, output) => {
@@ -52,7 +121,7 @@ const list: Command = {
 const deliver: Command = {
   required: ['tenant'],
   writes: true,
-  ledger: true,
+  ledger: () => true,
   act: async (services, { tenant }, output) => {
     const missing = await noBooks(services, tenant!);
     if (missing) return refuse(missing, output);
@@ -65,7 +134,7 @@ const deliver: Command = {
 
 const verify: Command = {
   required: ['tenant'],
-  ledger: true,
+  ledger: () => true,
   act: async (services, { tenant }, output) => {
     const missing = await noBooks(services, tenant!);
     if (missing) return refuse(missing, output);
@@ -81,6 +150,8 @@ const verify: Command = {
 };
 
 export const postingCommands: Record<string, Command> = {
+  'opening-balances': openingBalances,
+  reverse,
   'outbox list': list,
   'outbox deliver': deliver,
   'outbox verify': verify,

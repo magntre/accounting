@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { parseAmount } from './money.ts';
+import { formatAmount, parseAmount } from './money.ts';
 
 test('text becomes minor units', () => {
   for (const [text, minor] of [
@@ -20,4 +20,9 @@ test('anything else is not an amount', () => {
     assert.equal(parseAmount(text, 'NZD'), undefined, text);
   }
   for (const currency of ['XXX', 'constructor', '__proto__']) assert.equal(parseAmount('1', currency), undefined);
+});
+
+test('minor units are written with the decimals of the currency', () => {
+  const written = [0n, 5n, 100n, -123456n].map((minor) => formatAmount(minor, 'NZD'));
+  assert.deepEqual(written, ['0.00', '0.05', '1.00', '-1234.56']);
 });

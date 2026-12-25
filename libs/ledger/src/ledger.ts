@@ -7,7 +7,7 @@ export type BalanceRule =
   | 'BALANCE_RULE_DEBITS_COVER_CREDITS';
 
 export type EntryLine = { account_id: string; side: 'SIDE_DEBIT' | 'SIDE_CREDIT'; amount: string; currency: string };
-export type Entry = { external_id: string; posting_date: string; lines: EntryLine[] };
+export type Entry = { external_id: string; posting_date: string; lines: EntryLine[]; reverses_entry_id?: string };
 
 export type Send = (method: string, request: object, authorization: string) => Promise<unknown>;
 
