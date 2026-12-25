@@ -90,6 +90,8 @@ function entryPart(account: string, value: bigint, moneyIn: Side): EntryPart[] {
 
 const coded = new Set(['tax', 'gateway_clearing']);
 
+export const nameable = (account: Account) => !accountProblem(account, 'outside', true);
+
 function accountProblem(account: Account, tax: string | undefined, registered: boolean): string | undefined {
   if (account.bank) return 'a part does not name a bank account: code a transfer to a transit account';
   if (account.role === 'opening_balances') return 'the opening balances account takes no coding';

@@ -8,6 +8,7 @@ export const routes = {
   waitingPostings: 'api/postings/waiting',
   bankAccounts: 'api/bank/accounts',
   bankLines: 'api/bank/accounts/:id/lines',
+  codingChoices: 'api/bank/lines/:line/choices',
   codingPlan: 'api/bank/lines/:line/coding/plan',
   coding: 'api/bank/lines/:line/coding',
   trialBalance: 'api/reports/trial-balance',
@@ -103,6 +104,18 @@ export type CodingPlan = {
   paid: { row: number; kind: 'invoice' | 'bill'; number: string; amount: Money; tax: Money }[];
   warnings: string[];
   hints: string[];
+};
+
+export type CodingChoices = {
+  registered: boolean;
+  taxCodes: {
+    code: string;
+    label: string;
+    direction: 'sale' | 'purchase' | 'none';
+    reasons: { code: string; label: string }[];
+  }[];
+  accounts: { code: string; name: string; type: string; role: string | null }[];
+  documents: { id: string; kind: 'invoice' | 'bill'; number: string; party: string; date: string; outstanding: Money }[];
 };
 
 export type CodingState = 'pending' | 'booked' | 'refused' | 'conflicted';
