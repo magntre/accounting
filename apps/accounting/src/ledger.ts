@@ -1,36 +1,54 @@
 import { status } from '@grpc/grpc-js';
-import { connectLedger } from '../../../libs/ledger/src/index.ts';
+import { connectLedger, type ledgerClient } from '../../../libs/ledger/src/index.ts';
 import { connectCore, tokenSource } from '../../../libs/platform/src/index.ts';
-import type { CreateLedger } from './books/setup.ts';
 import { ledgerSettings, type Env } from './settings.ts';
 
-export type Ledger = { createLedger: CreateLedger; close: () => void };
+export type LedgerCalls = ReturnType<typeof ledgerClient>;
+export type Ledger = LedgerCalls & { close: () => void };
 export const Ledger = Symbol('Ledger');
 
-export function logged(createLedger: CreateLedger, log: (line: string) => void): CreateLedger {
-  return async (tenant, externalId) => {
-    const line = (outcome: string) => log(`ledger command=setup tenant=${tenant} method=CreateLedger status=${outcome}`);
-    try {
-      const id = await createLedger(tenant, externalId);
-      line('OK');
-      return id;
-    } catch (error) {
-      const { code } = error as { code?: number };
-      line(status[code ?? status.UNKNOWN]);
-      if (code !== status.PERMISSION_DENIED) throw error;
-      throw new Error(`${(error as Error).message}: is this plugin granted ledger.ledgers for the tenant?`, {
-        cause: error,
-      });
-    }
+const methods = {
+  createLedger: ['CreateLedger', 'ledger.ledgers'],
+  createAccount: ['CreateAccount', 'ledger.accounts'],
+  appendEntry: ['AppendEntry', 'ledger.post'],
+  getEntry: ['GetEntry', 'ledger.read'],
+} as const;
+
+export function logged(ledger: LedgerCalls, fields: string, log: (line: string) => void): LedgerCalls {
+  function wrap<Rest extends unknown[], Result>(
+    name: keyof LedgerCalls,
+    call: (tenant: string, ...rest: Rest) => Promise<Result>,
+  ) {
+    const [method, scope] = methods[name];
+    return async (tenant: string, ...rest: Rest): Promise<Result> => {
+      const line = (outcome: string) => log(`ledger ${fields} tenant=${tenant} method=${method} status=${outcome}`);
+      try {
+        const result = await call(tenant, ...rest);
+        line('OK');
+        return result;
+      } catch (error) {
+        const { code, message } = error as { code?: number; message: string };
+        line(status[code ?? status.UNKNOWN]);
+        if (code !== status.PERMISSION_DENIED) throw error;
+        const hint = `is this plugin granted ${scope} for the tenant?`;
+        throw Object.assign(new Error(`${message}: ${hint}`, { cause: error }), { code });
+      }
+    };
+  }
+  return {
+    createLedger: wrap('createLedger', ledger.createLedger),
+    createAccount: wrap('createAccount', ledger.createAccount),
+    appendEntry: wrap('appendEntry', ledger.appendEntry),
+    getEntry: wrap('getEntry', ledger.getEntry),
   };
 }
 
-export function connect(env: Env, log: (line: string) => void): Ledger {
+export function connect(env: Env): Ledger {
   const settings = ledgerSettings(env);
   const core = connectCore(settings.core);
   const ledger = connectLedger(settings.ledger, tokenSource(core.mint));
   return {
-    createLedger: logged(ledger.createLedger, log),
+    ...ledger,
     close: () => {
       ledger.close();
       core.close();

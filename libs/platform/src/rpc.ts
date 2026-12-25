@@ -4,7 +4,7 @@ import * as protoLoader from '@grpc/proto-loader';
 import { checkWholeChain, strictContext } from './tls.ts';
 
 export function loadService(proto: URL, name: string): grpc.ServiceClientConstructor {
-  const definition = protoLoader.loadSync(fileURLToPath(proto), { keepCase: true, longs: String, defaults: true });
+  const definition = protoLoader.loadSync(fileURLToPath(proto), { keepCase: true, longs: String, enums: String, defaults: true });
   let found: any = grpc.loadPackageDefinition(definition);
   for (const part of name.split('.')) found = found[part];
   return found;

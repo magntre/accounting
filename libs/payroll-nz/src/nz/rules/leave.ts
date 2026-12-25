@@ -33,3 +33,28 @@ export const leaveRules: DatedTable<LeaveRules> = {
     },
   ],
 };
+
+export type PaidLeaveRules = {
+  readonly qualifyingMonths: number;
+  readonly sick: { readonly daysAYear: bigint; readonly mostCarriedOver: bigint };
+  readonly familyViolence: { readonly daysAYear: bigint; readonly mostCarriedOver: bigint };
+  readonly bereavementDays: { readonly listedInTheAct: bigint; readonly acceptedByTheEmployer: bigint };
+};
+
+export const paidLeaveRules: DatedTable<PaidLeaveRules> = {
+  missing: 'no-rules-for-date',
+  rows: [
+    {
+      from: parseDate('2021-07-24'),
+      to: parseDate('2028-08-05'),
+      source: 'https://www.legislation.govt.nz/act/public/2003/0129/latest/whole.html',
+      status: 'final',
+      value: {
+        qualifyingMonths: 6,
+        sick: { daysAYear: 10n, mostCarriedOver: 10n },
+        familyViolence: { daysAYear: 10n, mostCarriedOver: 0n },
+        bereavementDays: { listedInTheAct: 3n, acceptedByTheEmployer: 1n },
+      },
+    },
+  ],
+};

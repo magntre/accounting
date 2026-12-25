@@ -15,9 +15,16 @@ export type WorkDay = {
 
 export function relevantDailyPay(timing: LeaveTiming, expected: WorkDay, otherPay: Money): Money {
   leaveRulesFor(timing);
-  check(expected, otherPay);
-  const perSixty = expected.hours.reduce((sum, { minutes, rate, penalRate }) => sum + minutes * (rate.minor + penalRate.minor), 0n);
-  return nzd(roundedUp(perSixty, 60n) + otherPay.minor);
+  const { ordinary, penal } = sixtiethsOfCents(expected, otherPay);
+  return nzd(roundedUp(ordinary + penal, 60n));
+}
+
+export function sixtiethsOfCents(day: WorkDay, otherPay: Money): { readonly ordinary: bigint; readonly penal: bigint } {
+  check(day, otherPay);
+  return {
+    ordinary: day.hours.reduce((sum, { minutes, rate }) => sum + minutes * rate.minor, otherPay.minor * 60n),
+    penal: day.hours.reduce((sum, { minutes, penalRate }) => sum + minutes * penalRate.minor, 0n),
+  };
 }
 
 function check({ hours }: WorkDay, otherPay: Money): void {

@@ -9,10 +9,13 @@
   signed-in user's session.
 - `payroll-nz/` is New Zealand payroll calculation, in
   [its own words](payroll-nz/README.md). It imports no other library here.
+- `platform-target/` is what a plugin that receives calls uses: core's token
+  verifier, the key fetch, the listener and the registration.
 
 The `proto/` folders hold copies of the definitions in `core` and `ledger`, cut
 down to what is called.
 
-Each call has a deadline of 10 seconds, and the libraries do not retry. After a
+Each call has a deadline of 10 seconds. The ledger client sends a call again
+only when it is answered `UNAUTHENTICATED`, once, with a fresh token. After a
 deadline or a lost answer the call may have happened: a caller follows the
 statuses in the ledger's contract, and sends the same key again.
