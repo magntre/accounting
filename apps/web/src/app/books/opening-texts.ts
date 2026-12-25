@@ -39,8 +39,12 @@ const states: Readonly<Record<OpeningEntry['state'], string>> = {
 
 export const stateWords = (entry: OpeningEntry) => (entry.reversed ? 'Reversed' : states[entry.state]);
 
-export const entryWords = (entry: OpeningEntry) =>
-  entry.state === 'pending' && !entry.reversed ? 'It is sent by itself, which may take up to ten minutes.' : '';
+export const neverSent = 'This installation delivers bookings for another business only, so what is booked here is saved and never sent to the ledger.';
+
+export function entryWords(entry: OpeningEntry, sends: boolean): string {
+  if (entry.state !== 'pending' || entry.reversed) return '';
+  return sends ? 'It is sent by itself, which may take up to ten minutes.' : neverSent;
+}
 
 export const mayEnter = (entry: OpeningEntry | null) => !entry || entry.reversed || entry.state === 'refused';
 

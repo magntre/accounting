@@ -37,6 +37,7 @@ export const routes = {
   rates: 'api/rates',
   ratesImport: 'api/rates/import',
   taxReturnPreview: 'api/tax/returns/preview',
+  taxAccount: 'api/tax/account',
   taxReturns: 'api/tax/returns',
   taxReturn: 'api/tax/returns/:id',
   taxReturnExport: 'api/tax/returns/:id/export',
@@ -77,7 +78,7 @@ export type OpeningEntry = {
   lines: OpeningLine[];
 };
 
-export type Opening = { opening: OpeningEntry | null };
+export type Opening = { opening: OpeningEntry | null; sends: boolean };
 
 export type WaitingPostings = { count: number; minutes: number };
 
@@ -278,6 +279,26 @@ export type AccountLinesPage = {
   next: string | null;
   final: boolean;
   lockedThrough: string;
+  unsettled: Unsettled;
+};
+
+export type TaxAccountCheck = {
+  date: string;
+  account: { code: string; name: string };
+  balance: Money;
+  opening: Money;
+  dues: Money;
+  rounding: Money;
+  coded: Money;
+  movements: { date: string; entryId: string; bankLineId: string | null; description: string | null; amount: Money }[];
+  others: { date: string; entryId: string; key: string; amount: Money }[];
+  returns: {
+    period: { start: string; end: string };
+    toPay: Money;
+    difference: Money;
+    settled: { date: string; entryId: string } | null;
+  }[];
+  pending: { ledger: Money; documents: Money; difference: Money } | null;
   unsettled: Unsettled;
 };
 

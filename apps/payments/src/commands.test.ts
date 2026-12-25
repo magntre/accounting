@@ -1,0 +1,24 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { run } from './commands.ts';
+
+async function ran(argv: string[], env: Record<string, string> = {}) {
+  const lines: string[] = [];
+  const status = await run(argv, env, { say: (line) => lines.push(line), warn: (line) => lines.push(line) });
+  return { status, last: lines.at(-1) };
+}
+
+test('anything but a command alone prints the usage', async () => {
+  for (const argv of [[], ['serve'], ['check', '--tenant', 't']]) {
+    assert.deepEqual(await ran(argv), { status: 2, last: 'usage: payments migrate | check' });
+  }
+});
+
+test('a missing setting is named, and the server never runs with the owner\'s', async () => {
+  assert.deepEqual(await ran(['check']), { status: 2, last: 'PAYMENTS_DATABASE is not set' });
+  assert.deepEqual(await ran(['migrate']), { status: 2, last: 'PAYMENTS_MIGRATOR_DATABASE is not set' });
+  assert.deepEqual(await ran(['check'], { PAYMENTS_MIGRATOR_DATABASE: 'postgres://o@db/p' }), {
+    status: 2,
+    last: 'PAYMENTS_MIGRATOR_DATABASE must be set for migrate only',
+  });
+});
