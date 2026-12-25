@@ -139,7 +139,11 @@ A bank account is answered with its `currency`, that currency's `decimals`, the
 `firstDate` its lines start on and its `kind`: `call`, `term`, or `null` when
 none was given.
 
-The lines of a bank account come newest first, 100 to a page. `amount.amount` is
+The lines of a bank account come newest first, 100 to a page. A later upload of a
+day comes before an earlier one, and the lines of one upload keep the order of the
+file or feed request: the last is the newest, unless its first date is after its
+last, which makes the first the newest. A line keeps its place from when it was
+first stored. `amount.amount` is
 in minor units: money in is positive and money out negative. `{id}` is the
 account's `id`, not its `code`. An excluded line is listed with `excluded`, the
 reason as it was typed, otherwise `null`; lines of a removed upload are not
@@ -193,10 +197,11 @@ of the bank line it or the entry it reverses was coded from, and `documents`,
 what that line paid: id, kind, number and party. They are read from accounting's
 own database and are never sent to the ledger. `balanceBefore` and
 `balanceAtEnd` are the account's balance before `from` and at the end of `to`,
-one per currency, none meaning nothing; `changedWhileReading: true` says
-something was booked before the range while they were read: ask again. They are
-read apart from the lines, so an entry booked meanwhile with a date in the range
-can be in one and not the other. The CSV of the lines has a last column
+one per currency, none meaning nothing. They come with the first page only: they
+are null on a page asked with `page`, and when the ledger cannot sum the account
+in time. `changedWhileReading: true` says something was booked before the range
+while they were read: ask again. They are read apart from the lines, so an entry
+booked meanwhile with a date in the range can be in one and not the other. The CSV of the lines has a last column
 `description`, the bank text and each document paid, and no balances.
 
 The profit and loss is the ledger's balance at the end of the range less the

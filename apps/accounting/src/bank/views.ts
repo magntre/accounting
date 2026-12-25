@@ -19,10 +19,12 @@ export async function linePage(
        FROM bank_line_versions v JOIN bank_lines l ON l.tenant_id = v.tenant_id AND l.id = v.line_id
        WHERE v.tenant_id = $1 AND v.bank_account_id = $2 AND l.removed_at IS NULL
          AND v.line_date <= coalesce($3::date, 'infinity')
-         AND ($3::date IS NULL OR (v.line_date, v.line_id) < ($3::date, $4::uuid))
+         AND ($3::date IS NULL OR (v.line_date, l.created_at, coalesce(l.position, l.file_row, 0), l.id) <
+           (SELECT $3::date, c.created_at, coalesce(c.position, c.file_row, 0), c.id
+            FROM bank_lines c WHERE c.tenant_id = $1 AND c.id = $4::uuid))
          AND NOT EXISTS (SELECT FROM bank_line_versions n
            WHERE n.tenant_id = v.tenant_id AND n.line_id = v.line_id AND n.number > v.number)
-       ORDER BY v.line_date DESC, v.line_id DESC LIMIT $5`,
+       ORDER BY v.line_date DESC, l.created_at DESC, coalesce(l.position, l.file_row, 0) DESC, l.id DESC LIMIT $5`,
       [tenant, account, before?.date ?? null, before?.id ?? null, pageSize + 1],
     );
     return pageOf(rows);

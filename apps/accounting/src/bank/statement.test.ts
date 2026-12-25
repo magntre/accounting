@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Mapping } from './mapping.ts';
-import { readStatement, signedAmount } from './statement.ts';
+import { positionIn, readStatement, signedAmount } from './statement.ts';
 
 const mapping: Mapping = {
   skip: 0,
@@ -90,4 +90,13 @@ test('rows above the heading are skipped, and a row that is not a line is refuse
 test('an amount over the largest is refused, saying what the largest is', () => {
   const result = read(['02/04/2026,"10,000,000,000,000.00",x,x,x']);
   assert.match(JSON.stringify(result), /at most 9999999999999\.99/);
+});
+
+test('a later line of a statement has a higher position, whichever way the statement runs', () => {
+  const lines = (...days: number[]) =>
+    days.map((day, index) => ({ row: index + 2, date: `2026-04-0${day}`, amount: 1n, description: '' }));
+  const positions = (all: ReturnType<typeof lines>) => all.map(positionIn(all));
+  assert.deepEqual(positions(lines(2, 3, 3)), [2, 3, 4]);
+  assert.deepEqual(positions(lines(3, 3, 2)), [-2, -3, -4]);
+  assert.deepEqual(positions(lines(3, 3)), [2, 3]);
 });

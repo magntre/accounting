@@ -1,3 +1,4 @@
+import { status, type ServiceError } from '@grpc/grpc-js';
 import type { AccountLine, AccountLinesPage, TrialBalance, Unsettled } from '../../../../libs/api/src/routes.ts';
 import type { Database } from '../database/database.ts';
 import { decimalsOf } from '../money.ts';
@@ -74,6 +75,12 @@ const balances = ({ rows }: Read) =>
     return { currency: row.currency, decimals: decimalsOf(row.currency) ?? null, ...sides };
   });
 
+function unsummed(error: unknown): null {
+  const { code } = error as ServiceError;
+  if (code === status.UNAVAILABLE || code === status.DEADLINE_EXCEEDED) return null;
+  throw error;
+}
+
 export type LinesAsked = { code: string; from: string; to: string; page?: string; size?: number; linesOnly?: boolean };
 
 export async function accountLines(
@@ -98,10 +105,7 @@ export async function accountLines(
     const rows = totals.map((total) => ({ ...total, account_id: ledgerAccount, external_id: '' }));
     return { rows, oneMoment: true, final, lockedThrough: locked_through };
   };
-  const none = { rows: [], oneMoment: true, final: false, lockedThrough: '' };
-  const { start, end, changed } = linesOnly
-    ? { start: none, end: none, changed: false }
-    : await readRange(balance, { from, to });
+  const summed = linesOnly || page ? null : await readRange(balance, { from, to }).catch(unsummed);
   const read = await ledger.listAccountLines(tenant, ledgerId, ledgerAccount, {
     from_date: from,
     to_date: to,
@@ -131,9 +135,9 @@ export async function accountLines(
   });
   return {
     ...view,
-    balanceBefore: balances(start),
-    balanceAtEnd: balances(end),
-    changedWhileReading: changed,
+    balanceBefore: summed && balances(summed.start),
+    balanceAtEnd: summed && balances(summed.end),
+    changedWhileReading: summed?.changed ?? false,
     lines,
     next: read.next_page_token || null,
     final: read.final,

@@ -18,6 +18,7 @@ for (const [name, path, heading, value] of [
   ['settings-chart', '/settings/chart', 'Chart of accounts', 'Everyday account'],
   ['settings-opening', '/settings/opening', 'Opening balances', 'Everyday account'],
   ['reports-trial-balance', '/reports/trial-balance', 'Trial balance', 'Everyday account'],
+  ['reports-account-lines', '/reports/account-lines?account=1000&to=2026-03-31', 'Account lines', 'Opening balances'],
   ['not-found', '/nowhere', 'Page not found', 'Go to the overview'],
 ] as const) {
   test(`${name} passes axe, fits the width`, async ({ page }, { project }) => {

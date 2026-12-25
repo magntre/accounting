@@ -1,5 +1,5 @@
 import { ApiError, type Api } from '../api.ts';
-import { routes, type Money, type TrialBalance, type TrialBalanceAccount, type TrialBalanceTotal } from '../../../../../libs/api/src/routes.ts';
+import { routes, type AccountLine, type AccountLinesPage, type Money, type TrialBalance, type TrialBalanceAccount, type TrialBalanceTotal } from '../../../../../libs/api/src/routes.ts';
 
 const isMoney = (value: Money | undefined, currency: string) => typeof value?.amount === 'string' && /^-?\d{1,30}$/.test(value.amount) && value.currency === currency;
 
@@ -33,4 +33,34 @@ export async function trialBalance(api: Api, date: string): Promise<TrialBalance
   const body = (await api.get(`/${routes.trialBalance}?date=${encodeURIComponent(date)}`)) as Partial<TrialBalance> | undefined;
   if (!body || !isReport(body, date)) throw new ApiError(502, 'bad_answer', '');
   return body as TrialBalance;
+}
+
+export type LinesAsked = { readonly code: string; readonly from: string; readonly to: string };
+
+const linesQuery = ({ code, from, to }: LinesAsked) => new URLSearchParams({ code, from, to }).toString();
+
+const isSide = (money: Money | null) => money === null || (typeof money?.currency === 'string' && isMoney(money, money.currency));
+
+const isLine = (line: AccountLine) =>
+  typeof line?.date === 'string' && typeof line.entryId === 'string' && typeof line.key === 'string' && isText(line.kind) && isPlaces(line.decimals) && isSide(line.debit) && isSide(line.credit);
+
+const isPage = (body: Partial<AccountLinesPage>, { code, from, to }: LinesAsked) =>
+  body.account?.code === code &&
+  typeof body.account.name === 'string' &&
+  body.from === from &&
+  body.to === to &&
+  typeof body.final === 'boolean' &&
+  typeof body.lockedThrough === 'string' &&
+  typeof body.unsettled?.count === 'number' &&
+  (body.next === null || typeof body.next === 'string') &&
+  Array.isArray(body.lines) &&
+  body.lines.every(isLine);
+
+export const accountLinesExport = (asked: LinesAsked) => `/${routes.accountLinesExport}?${linesQuery(asked)}`;
+
+export async function accountLines(api: Api, asked: LinesAsked, next?: string): Promise<AccountLinesPage> {
+  const page = next === undefined ? '' : `&page=${encodeURIComponent(next)}`;
+  const body = (await api.get(`/${routes.accountLines}?${linesQuery(asked)}${page}`)) as Partial<AccountLinesPage> | undefined;
+  if (!body || !isPage(body, asked)) throw new ApiError(502, 'bad_answer', '');
+  return body as AccountLinesPage;
 }

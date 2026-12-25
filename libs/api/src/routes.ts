@@ -129,8 +129,8 @@ export type AccountLinesPage = {
   account: Account;
   from: string;
   to: string;
-  balanceBefore: AccountBalance[];
-  balanceAtEnd: AccountBalance[];
+  balanceBefore: AccountBalance[] | null;
+  balanceAtEnd: AccountBalance[] | null;
   changedWhileReading: boolean;
   lines: AccountLine[];
   next: string | null;

@@ -240,5 +240,11 @@ test('lines are paged newest first, without removed uploads, for their own tenan
   assert.deepEqual([first.lines[0].id, first.lines[0].excluded, first.lines[0].held], [line, 'twice', true]);
   assert.equal(first.lines[1].held, false);
   assert.equal(new Set([...first.lines, ...second.lines].map((line) => line.id)).size, 101);
+  const sales = [...first.lines, ...second.lines].slice(1, 61).map((line) => line.description);
+  assert.deepEqual(sales, Array.from({ length: 60 }, (_, row) => `Sale ${row}`));
+  await upload('03/04/2026,2.00,Later upload');
+  assert.equal((await linePage(server, theirs, id, undefined))!.lines[1].description, 'Later upload');
   assert.equal(await linePage(server, mine, id, undefined), undefined);
+  const elsewhere = { date: '2026-04-03', id: randomUUID() };
+  assert.deepEqual(await linePage(server, theirs, id, elsewhere), { lines: [], next: null });
 });

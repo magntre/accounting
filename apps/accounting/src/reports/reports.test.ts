@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { status } from '@grpc/grpc-js';
 import type { Database } from '../database/database.ts';
 import { accountLines, trialBalance, type LinesAsked } from './reports.ts';
 import type { Reads } from './trial-balance.ts';
@@ -44,8 +45,8 @@ async function asked(balances: [string, string][], given: Partial<LinesAsked> = 
   } as unknown as Reads;
   const found = await accountLines(database, ledger, 'tenant', { code: '100', from: '2027-04-01', to: '2027-04-30', ...given });
   assert.ok(!('refused' in found), JSON.stringify(found));
-  const sides = [found.balanceBefore, found.balanceAtEnd].map((all) =>
-    all.map(({ debit, credit }) => [debit?.amount ?? null, credit?.amount ?? null]),
+  const sides = [found.balanceBefore, found.balanceAtEnd].map(
+    (all) => all && all.map(({ debit, credit }) => [debit?.amount ?? null, credit?.amount ?? null]),
   );
   return { dates, sides, changed: found.changedWhileReading };
 }
@@ -75,6 +76,22 @@ test('a balance before the range that keeps changing is read again and said', as
 });
 
 test('lines alone, or an account the ledger does not hold, read no balance', async () => {
-  for (const given of [{ linesOnly: true }, { code: '200' }])
-    assert.deepEqual(await asked([], given), { dates: [], sides: [[], []], changed: false });
+  assert.deepEqual(await asked([], { code: '200' }), { dates: [], sides: [[], []], changed: false });
+  for (const given of [{ linesOnly: true }, { page: 'next' }])
+    assert.deepEqual(await asked([], given), { dates: [], sides: [null, null], changed: false });
+});
+
+test('the lines of an account the ledger cannot sum are still listed, without balances', async () => {
+  const failing = (code: number) => {
+    const ledger = {
+      getBalance: async () => Promise.reject(Object.assign(new Error('no sum'), { code })),
+      listAccountLines: async () => ({ lines: [], next_page_token: '', final: false, locked_through: '' }),
+    } as unknown as Reads;
+    return accountLines(database, ledger, 'tenant', { code: '100', from: '2027-04-01', to: '2027-04-30' });
+  };
+  for (const code of [status.UNAVAILABLE, status.DEADLINE_EXCEEDED]) {
+    const found = await failing(code);
+    assert.ok(!('refused' in found) && found.balanceBefore === null && found.balanceAtEnd === null);
+  }
+  await assert.rejects(failing(status.PERMISSION_DENIED), /no sum/);
 });
