@@ -56,7 +56,7 @@ export type Delivery = {
 };
 
 const identifier = /^[\x20-\x7e]{1,128}$/;
-const gatewayCode = /^[a-z0-9-]{1,32}$/;
+export const gatewayCode = /^[a-z0-9-]{1,32}$/;
 const space = /[\p{Zs}\u2028\u2029\uFEFF]/u;
 const invoiceNumber = /^\P{Cc}{1,50}$/u;
 const description = /^\P{Cc}{1,500}$/u;
