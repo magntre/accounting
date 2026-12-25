@@ -253,6 +253,23 @@ test('the books API takes a CSV file and says why it refuses one', async () => {
   assert.deepEqual(detailed(disagreed), [409, 'conflict', [{ code: 'difference' }]]);
 });
 
+test('a signed-in person whose role does not hold a route’s permission is forbidden it', async () => {
+  const demoted = {
+    ...client,
+    query: async (text: string, values?: unknown[]) =>
+      text.startsWith('SELECT u.id') ? { rows: [{ user, name: 'Sam', role: 'visitor', live: true }] } : client.query(text, values),
+  };
+  const first = web;
+  web = await start({ ...database, withTenant: async (_tenant: string, work: (given: typeof client) => unknown) => work(demoted) });
+  try {
+    const answer = await send('GET', '/api/opening', { cookie: `__Host-session=${'n'.repeat(43)}` });
+    assert.deepEqual(codeOf(answer), [403, 'forbidden']);
+  } finally {
+    await web.close();
+    web = first;
+  }
+});
+
 test('the postings waiting too long for the ledger are counted for the session’s tenant', async () => {
   assert.deepEqual(codeOf(await send('GET', '/api/postings/waiting')), [401, 'unauthorized']);
   const read = await send('GET', `/api/postings/waiting?tenant=${user}`, { cookie: `__Host-session=${'w'.repeat(43)}` });
