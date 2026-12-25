@@ -16,8 +16,9 @@ and their payments. The contract is `magntre.invoices.v1`, whose page is
 - A contact is one row per tenant and source id. A request with an earlier
   `changed_at` than the stored one changes nothing, as the contract's page says.
   It is not a booked fact. Nothing of it is logged or sent to the ledger.
-- Until invoices are read and booked, `ReceiveInvoice` answers `UNAVAILABLE`, on
-  which the contract has a sender keep the invoice and try again.
+- `ReceiveInvoice` books in the transaction that keeps the delivery and answers
+  without waiting for the ledger. Until the books are set up it answers
+  `UNAVAILABLE`, on which the contract has a sender keep the invoice and try again.
 - A booked invoice is one document, found again by the sender's id, with its tax
   rows. A later delivery adds only its new payments.
 - The invoice debits the account with the role `receivable`, and credits the one
@@ -25,6 +26,9 @@ and their payments. The contract is `magntre.invoices.v1`, whose page is
   debits the gateway's account, credits `receivable`, and moves its share of the
   tax to `tax`.
 - An invoice number, and a payment id for its gateway, is taken once.
+- An invoice open at the opening date takes over the one open item that has its
+  number, currency and open amount and that no bank line pays: the item gets the
+  sender's id, its only change.
 - A sent invoice changes only through its sender. It is not paid from a bank
   line, removed as an open item or reversed by hand, and a delivery that changes
   what was booked is held for a person, as the contract says.

@@ -1,0 +1,161 @@
+import type { AgeKey, Money, Owed, OwedDocument, OwedSide } from '../../../../libs/api/src/routes.ts';
+import type { Database } from '../database/database.ts';
+import type { Kind } from '../documents/items.ts';
+import { decimalsOf } from '../money.ts';
+import { refused, type Refused } from '../refusal.ts';
+import { books } from './reports.ts';
+import { readRows, type ChartAccount, type Read, type Reads } from './trial-balance.ts';
+
+export const ages: readonly AgeKey[] = ['notDue', 'to30', 'to60', 'to90', 'over90'];
+
+export type Stored = {
+  id: string;
+  kind: Kind;
+  number: string;
+  party: string;
+  date: string;
+  dueDate: string | null;
+  currency: string;
+  total: string;
+  paid: string;
+  notBooked: string;
+};
+
+export type Control = ChartAccount & { role: string | null };
+
+export const mostDocuments = 10_000;
+
+const roles = { invoice: 'receivable', bill: 'payable' } as const;
+
+export function ageOf(at: string, from: string): AgeKey {
+  const days = (Date.parse(`${at}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000;
+  if (days <= 0) return 'notDue';
+  if (days <= 30) return 'to30';
+  if (days <= 60) return 'to60';
+  return days <= 90 ? 'to90' : 'over90';
+}
+
+const compare = (left: string, right: string) => (left < right ? -1 : left > right ? 1 : 0);
+const money = (amount: bigint, currency: string): Money => ({ amount: String(amount), currency });
+const added = <Key>(sums: Map<Key, bigint>, key: Key, amount: bigint) => sums.set(key, (sums.get(key) ?? 0n) + amount);
+
+function side(kind: Kind, stored: Stored[], chart: Control[], read: Read, date: string): OwedSide {
+  const account = chart.find(({ role }) => role === roles[kind]);
+  const open = stored
+    .filter((document) => document.kind === kind)
+    .sort((a, b) => compare(a.party, b.party) || compare(a.date, b.date) || compare(a.number, b.number));
+  const sums = new Map<string, bigint>();
+  const byAge = new Map<string, bigint>();
+  const unbooked = new Map<string, bigint>();
+  const listed = open.map(({ id, number, party, date: dated, dueDate, currency, total, paid, notBooked }) => {
+    const owing = BigInt(total) - BigInt(paid);
+    const age = ageOf(date, dueDate ?? dated);
+    added(sums, currency, owing);
+    added(byAge, `${currency} ${age}`, owing);
+    added(unbooked, currency, BigInt(notBooked));
+    const document: OwedDocument = {
+      id,
+      number,
+      date: dated,
+      dueDate,
+      age,
+      currency,
+      decimals: decimalsOf(currency) ?? null,
+      total: money(BigInt(total), currency),
+      paid: money(BigInt(paid), currency),
+      owing: money(owing, currency),
+      notBooked: money(BigInt(notBooked), currency),
+    };
+    return { party, document };
+  });
+  const contacts = Map.groupBy(listed, ({ party }) => party);
+  const booked = new Map<string, bigint>();
+  const sign = kind === 'invoice' ? 1n : -1n;
+  for (const row of read.rows) {
+    if (row.account_id !== account?.ledgerAccount) continue;
+    added(booked, row.currency, sign * (BigInt(row.debits) - BigInt(row.credits)));
+  }
+  const currencies = [...new Set([...sums.keys(), ...booked.keys()])].sort();
+  return {
+    code: account?.code ?? null,
+    contacts: [...contacts].map(([name, held]) => ({ name, documents: held.map(({ document }) => document) })),
+    totals: [...sums.keys()].sort().map((currency) => ({
+      currency,
+      decimals: decimalsOf(currency) ?? null,
+      notDue: money(byAge.get(`${currency} notDue`) ?? 0n, currency),
+      to30: money(byAge.get(`${currency} to30`) ?? 0n, currency),
+      to60: money(byAge.get(`${currency} to60`) ?? 0n, currency),
+      to90: money(byAge.get(`${currency} to90`) ?? 0n, currency),
+      over90: money(byAge.get(`${currency} over90`) ?? 0n, currency),
+      owing: money(sums.get(currency)!, currency),
+      notBooked: money(unbooked.get(currency)!, currency),
+    })),
+    control: currencies.map((currency) => {
+      const [ledger, documents] = [booked.get(currency) ?? 0n, sums.get(currency) ?? 0n];
+      return {
+        currency,
+        decimals: decimalsOf(currency) ?? null,
+        ledger: money(ledger, currency),
+        documents: money(documents, currency),
+        difference: money(ledger - documents, currency),
+      };
+    }),
+  };
+}
+
+export function buildOwed(stored: Stored[], chart: Control[], read: Read, date: string): Pick<Owed, 'receivable' | 'payable'> {
+  return { receivable: side('invoice', stored, chart, read, date), payable: side('bill', stored, chart, read, date) };
+}
+
+const reversedBy = (posting: string) => `EXISTS (SELECT FROM postings r WHERE r.tenant_id = ${posting}.tenant_id
+  AND r.reverses_posting_id = ${posting}.id AND r.state = 'booked' AND r.posting_date <= $2)`;
+
+const unbookedStates = `('refused', 'conflicted')`;
+
+export const openOn = `WITH payments AS (
+    SELECT a.document_id, a.amount, p.state NOT IN ${unbookedStates} AS booked FROM allocations a
+      JOIN bank_matches m ON m.tenant_id = a.tenant_id AND m.id = a.match_id
+      JOIN postings p ON p.tenant_id = m.tenant_id AND p.id = m.posting_id
+      WHERE a.tenant_id = $1 AND p.posting_date <= $2 AND NOT ${reversedBy('p')}
+        AND p.state <> 'refused'
+    UNION ALL
+    SELECT i.document_id, i.amount, p.state NOT IN ${unbookedStates} FROM invoice_payments i
+      JOIN postings p ON p.tenant_id = i.tenant_id AND p.id = i.posting_id
+      WHERE i.tenant_id = $1 AND i.paid_on <= $2 AND NOT ${reversedBy('p')}
+  ), paid AS (SELECT document_id, sum(amount) FILTER (WHERE booked) AS amount,
+      sum(amount) FILTER (WHERE NOT booked) AS unbooked FROM payments GROUP BY document_id)
+  SELECT d.id, d.kind, d.number, d.party, d.document_date::text AS date, d.due_date::text AS "dueDate",
+    d.currency, sum(l.gross)::text AS total, coalesce(paid.amount, 0)::text AS paid,
+    coalesce(paid.unbooked, 0)::text AS "notBooked"
+  FROM documents d JOIN document_lines l ON l.tenant_id = d.tenant_id AND l.document_id = d.id
+  LEFT JOIN paid ON paid.document_id = d.id
+  WHERE d.tenant_id = $1 AND d.removed_at IS NULL AND d.document_date <= $2
+  GROUP BY d.tenant_id, d.id, paid.amount, paid.unbooked
+  HAVING sum(l.gross) <> coalesce(paid.amount, 0) OR paid.unbooked IS NOT NULL
+  LIMIT ${mostDocuments + 1}`;
+
+const openedOn = `SELECT p.posting_date::text AS date FROM postings p WHERE p.tenant_id = $1 AND p.kind = 'opening'
+  AND p.state <> 'refused' AND NOT EXISTS (SELECT FROM postings r WHERE r.tenant_id = p.tenant_id
+    AND r.reverses_posting_id = p.id AND r.state = 'booked')`;
+
+export async function owed(database: Database, ledger: Reads, tenant: string, date: string): Promise<Owed | Refused> {
+  const held = await books<Control>(database, tenant, date);
+  if ('refused' in held) return held;
+  const { ledgerId, currency, chart, unsettled } = held;
+  const { opened, stored } = await database.withTenant(tenant, async (client) => ({
+    opened: (await client.query<{ date: string }>(openedOn, [tenant])).rows.at(0)?.date,
+    stored: (await client.query<Stored>(openOn, [tenant, date])).rows,
+  }));
+  if (opened && date < opened) return refused({ code: 'before_opening', message: `the books start on ${opened}` });
+  if (stored.length > mostDocuments) return refused({ code: 'too_large', message: 'too many documents are open to list' });
+  const controls = chart.filter(({ role }) => role === roles.invoice || role === roles.bill);
+  const read = await readRows(ledger, { tenant, ledgerId, date, chart: controls });
+  return {
+    date,
+    currency,
+    oneMoment: read.oneMoment,
+    final: read.final,
+    ...buildOwed(stored, controls, read, date),
+    unsettled,
+  };
+}

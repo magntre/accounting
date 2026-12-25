@@ -1,7 +1,8 @@
-import type { AccountLinesPage, BalanceSheet, Figure, Money, ProfitAndLoss, TrialBalance, Unsettled } from '../../../../libs/api/src/routes.ts';
+import type { AccountLinesPage, BalanceSheet, Figure, Money, Owed, ProfitAndLoss, TrialBalance, Unsettled } from '../../../../libs/api/src/routes.ts';
 import { writeCsv, type Cell } from '../csv.ts';
 import { formatAmount, knownCurrency } from '../money.ts';
 import type { GeneralLedger } from './general-ledger.ts';
+import { ages } from './owed.ts';
 
 type Noted = { unsettled: Unsettled; final: boolean };
 
@@ -11,8 +12,21 @@ function amount(money: Money | null): Cell {
   return { number: formatAmount(BigInt(money.amount), money.currency) };
 }
 
-function notes({ unsettled: { count }, final }: Noted, oneMoment = true): string {
-  const waiting = count ? `${count} postings up to this date are not booked in the ledger` : '';
+function unbooked({ count, postings }: Unsettled): string {
+  const inState = (wanted: string) => postings.filter(({ state }) => state === wanted).length;
+  const all = count <= postings.length;
+  const some = (number: number, one: string, many: string) =>
+    number ? `${all ? '' : 'at least '}${number} ${number === 1 ? `posting up to this date ${one}` : `postings up to this date ${many}`}` : '';
+  const faults = [
+    some(inState('refused'), 'was refused by the ledger', 'were refused by the ledger'),
+    some(inState('conflicted'), 'differs from what the ledger holds', 'differ from what the ledger holds'),
+  ];
+  if (all) return [...faults, some(inState('pending'), 'is waiting to be booked in the ledger', 'are waiting to be booked in the ledger')].filter(Boolean).join('; ');
+  return [`${count} postings up to this date are not booked in the ledger`, ...faults].filter(Boolean).join('; ');
+}
+
+function notes({ unsettled, final }: Noted, oneMoment = true): string {
+  const waiting = unbooked(unsettled);
   const open = final ? '' : 'not final: the period is not locked';
   const piecemeal = oneMoment ? '' : 'accounts of the chart only, read one by one and not at one moment';
   return [waiting, open, piecemeal].filter(Boolean).join('; ');
@@ -156,6 +170,55 @@ export function profitAndLossCsv(report: ProfitAndLoss): string {
   ];
   const months = report.months.map(({ from, to }) => `${from} to ${to}`);
   return statementCsv(report, 'year earlier', totals, months);
+}
+
+export function owedCsv(report: Owed): string {
+  const note = notes(report, report.oneMoment);
+  const sides = [['owed to us', report.receivable], ['owed by us', report.payable]] as const;
+  const rows = sides.flatMap(([side, { contacts, totals, control }]) => [
+    ...contacts.flatMap(({ name, documents }) =>
+      documents.map(({ number, date, dueDate, age, currency, owing, notBooked }) => [
+        side,
+        name,
+        number,
+        date,
+        dueDate ?? '',
+        currency,
+        ...ages.map((key) => (key === age ? amount(owing) : '')),
+        amount(owing),
+        amount(notBooked),
+        note,
+      ]),
+    ),
+    ...totals.map((total) => [
+      side,
+      'Total',
+      '',
+      '',
+      '',
+      total.currency,
+      ...ages.map((key) => amount(total[key])),
+      amount(total.owing),
+      amount(total.notBooked),
+      note,
+    ]),
+    ...control.flatMap(({ currency, ledger, difference }) =>
+      ([['Control account', ledger], ['Difference', difference]] as const).map(([label, money]) => [
+        side,
+        label,
+        '',
+        '',
+        '',
+        currency,
+        ...ages.map(() => ''),
+        amount(money),
+        '',
+        note,
+      ]),
+    ),
+  ]);
+  const header = ['side', 'contact', 'number', 'date', 'due date', 'currency'];
+  return writeCsv([...header, 'not yet due', '1 to 30', '31 to 60', '61 to 90', 'over 90', 'owing', 'paid not booked', 'note'], rows);
 }
 
 export function balanceSheetCsv(report: BalanceSheet): string {

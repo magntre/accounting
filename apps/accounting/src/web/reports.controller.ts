@@ -3,6 +3,7 @@ import {
   routes,
   type AccountLinesPage,
   type BalanceSheet,
+  type Owed,
   type ProfitAndLoss,
   type ReportLineAccounts,
   type ReportLineChoice,
@@ -11,9 +12,10 @@ import {
 } from '../../../../libs/api/src/routes.ts';
 import { Database } from '../database/database.ts';
 import type { Refused } from '../refusal.ts';
-import { accountLinesCsv, balanceSheetCsv, generalLedgerCsv, profitAndLossCsv, trialBalanceCsv } from '../reports/export.ts';
+import { accountLinesCsv, balanceSheetCsv, generalLedgerCsv, owedCsv, profitAndLossCsv, trialBalanceCsv } from '../reports/export.ts';
 import { balanceSheet } from '../reports/balance-sheet.ts';
 import { generalLedger } from '../reports/general-ledger.ts';
+import { owed } from '../reports/owed.ts';
 import { reportLineAccounts, setReportLine } from '../reports/lines.ts';
 import { profitAndLoss } from '../reports/profit-and-loss.ts';
 import { accountLines, trialBalance, type LinesAsked } from '../reports/reports.ts';
@@ -26,27 +28,23 @@ import {
   exportAccountLines,
   exportBalanceSheet,
   exportGeneralLedger,
+  exportOwed,
   exportProfitAndLoss,
   exportTrialBalance,
   readAccountLines,
   readBalanceSheet,
   readProfitAndLoss,
+  readOwed,
   readReportLines,
   readTrialBalance,
 } from './permissions.ts';
 import { asDate, asRange, everyPage, ledgerFailure, maxExportLines, text, type Params } from './report-queries.ts';
-import type { Response } from './response.ts';
+import { download, type Response } from './response.ts';
 import type { SignedInRequest } from './session.controller.ts';
 
 export const ledgerReads = Symbol('ledger reads');
 
 const exportPageLines = 1000;
-
-function download(response: Response, filename: string, body: string): string {
-  response.setHeader('Content-Type', 'text/csv; charset=utf-8');
-  response.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
-  return body;
-}
 
 function answered<Result extends object>(done: Result | Refused): Result {
   if ('refused' in done) throw rejected(done);
@@ -143,7 +141,8 @@ export class ReportsController {
   @Get(routes.profitAndLoss)
   @Needs(readProfitAndLoss)
   profitAndLoss(@Req() request: SignedInRequest, @Query() query: Params): Promise<ProfitAndLoss> {
-    const asked = { ...asRange(query), compare: flag(query.compare), byMonth: flag(query.byMonth) };
+    const range = query.from === undefined && query.to === undefined ? null : asRange(query);
+    const asked = { range, compare: flag(query.compare), byMonth: flag(query.byMonth), now: new Date() };
     return this.#read((ledger) => profitAndLoss(this.#database, ledger, request.session!.tenant, asked));
   }
 
@@ -174,5 +173,23 @@ export class ReportsController {
   ): Promise<string> {
     const found = await this.balanceSheet(request, query);
     return download(response, 'balance-sheet.csv', balanceSheetCsv(found));
+  }
+
+  @Get(routes.owed)
+  @Needs(readOwed)
+  owed(@Req() request: SignedInRequest, @Query() query: Params): Promise<Owed> {
+    const date = asDate(query.date);
+    return this.#read((ledger) => owed(this.#database, ledger, request.session!.tenant, date));
+  }
+
+  @Get(routes.owedExport)
+  @Needs(exportOwed)
+  async owedExport(
+    @Req() request: SignedInRequest,
+    @Query() query: Params,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<string> {
+    const found = await this.owed(request, query);
+    return download(response, 'owed.csv', owedCsv(found));
   }
 }

@@ -3,8 +3,12 @@ import { randomUUID } from 'node:crypto';
 import { after, before, test } from 'node:test';
 import pg from 'pg';
 import { bankAccounts } from '../../src/bank/accounts.ts';
+import { bankBalances } from '../../src/bank/balances.ts';
+import { decideHeld, heldCandidates } from '../../src/bank/held.ts';
+import { markLine, removeUpload } from '../../src/bank/lines.ts';
+import { bankUploadList } from '../../src/bank/uploads.ts';
 import { placeOf } from '../../src/bank/pages.ts';
-import { linePage } from '../../src/bank/views.ts';
+import { linePage, linesById } from '../../src/bank/views.ts';
 import { saveOpening, type Opening } from '../../src/books/opening-balances.ts';
 import { exit, run, type Host } from '../../src/commands.ts';
 import { Database } from '../../src/database/database.ts';
@@ -71,6 +75,7 @@ test('a bank account is added, listed and reads a file, for its own tenant only'
     'the bank account is added: lines from 2026-04-01',
   ]);
   assert.equal((await command(add, JSON.stringify(mapping)))[0], exit.refusedInput);
+  assert.equal((await inTenant("SELECT FROM events WHERE action = 'bank_account_added'")).length, 1);
   assert.deepEqual(await command('bank list'), [exit.done, '100 NZD from 2026-04-01 - Cheque']);
   assert.deepEqual(await command('bank list', '', theirs), [exit.done, 'there are no bank accounts']);
 
@@ -85,7 +90,12 @@ test('a bank account is added, listed and reads a file, for its own tenant only'
   assert.equal((await command('bank mapping --account 100', skipping, theirs))[0], exit.refusedInput);
 
   const [{ id }] = await bankAccounts(server, mine);
+  const written = await inTenant(`SELECT action FROM events WHERE subject = '${id}' ORDER BY action`);
+  assert.deepEqual(written.map(({ action }) => action), ['bank_account_added', 'bank_mapping_changed']);
   assert.deepEqual(await bankAccounts(server, theirs), []);
+  const listed = await bankBalances(server, null, mine, new Date());
+  assert.deepEqual(listed.balances, [{ id, books: null, bank: null, pulledAt: null }]);
+  assert.deepEqual((await bankBalances(server, null, theirs, new Date())).balances, []);
   await assert.rejects(inTenant("UPDATE bank_accounts SET label = 'x'"), /permission denied/);
   await assert.rejects(inTenant('DELETE FROM bank_accounts'), /permission denied/);
   const [{ id: theirAccount }] = await inTenant('SELECT id FROM accounts', theirs);
@@ -170,6 +180,7 @@ test('lines are stored once, marked and never deleted, and only for their tenant
   assert.equal((await run(' --add 4', longer))[0], exit.refusedInput);
   assert.equal((await run(' --add 2,,3', longer))[0], exit.refusedInput);
   assert.match((await run(' --save --add 3', longer))[1], /stored: 2 lines/);
+  assert.match((await run(' --save --add 3', longer))[1], /there is nothing to store/);
 
   const [, listed] = await command('bank lines --account 100');
   const [line, , upload] = listed.split('\n')[0].split(/:? /);
@@ -246,5 +257,95 @@ test('lines are paged newest first, without removed uploads, for their own tenan
   assert.equal((await linePage(server, theirs, id, undefined))!.lines[1].description, 'Later upload');
   assert.equal(await linePage(server, mine, id, undefined), undefined);
   const elsewhere = { date: '2026-04-03', id: randomUUID() };
-  assert.deepEqual(await linePage(server, theirs, id, elsewhere), { lines: [], next: null });
+  assert.deepEqual(await linePage(server, theirs, id, elsewhere), { lines: [], next: null, open: null });
+  const toCode = (await linePage(server, theirs, id, undefined, true))!;
+  assert.deepEqual([first.open, second.open, toCode.open], [null, null, 101]);
+
+  const [excluded, held, gone, early] = second.lines.concat(first.lines.slice(-3)).map((line) => line.id);
+  assert.equal((await command(`bank exclude --line ${excluded} --reason private`, '', theirs))[0], exit.done);
+  await connected('postgres', async (client) => {
+    await client.query('SET session_replication_role = replica');
+    await client.query('UPDATE bank_lines SET held = true WHERE id = $1', [held]);
+    await client.query('UPDATE bank_lines SET gone_at = now() WHERE id = $1', [gone]);
+    await client.query(
+      `INSERT INTO bank_line_versions (tenant_id, line_id, bank_account_id, number, line_date, amount, currency, description)
+       SELECT tenant_id, line_id, bank_account_id, 2, '2000-01-01', amount, currency, description
+       FROM bank_line_versions WHERE line_id = $1`,
+      [early],
+    );
+  });
+  assert.equal((await linePage(server, theirs, id, undefined, true))!.open, 97);
+});
+
+test('a held line is offered the lines it may be, and each decision and mark is recorded with its user', async () => {
+  const user = randomUUID();
+  await inTenant(`INSERT INTO users (tenant_id, id, name) VALUES ('${theirs}', '${user}', 'Sam')`, theirs);
+  const by = { user };
+  const file = ['Date,Amount,Payee', '20/05/2026,-7.77,Filed', '20/05/2026,-7.77,Again', '19/05/2026,-7.77,Day before', '20/05/2026,-7.77,Twin', '20/05/2026,-7.78,A cent off', '28/05/2026,-7.77,Too late'];
+  const imports = `SELECT count(*)::int AS count FROM events WHERE action = 'file_imported'`;
+  const [before] = await inTenant(imports, theirs);
+  assert.equal((await command('bank import --account 100', file.join('\n'), theirs))[0], exit.done);
+  assert.deepEqual(await inTenant(imports, theirs), [before]);
+  const [, said] = await command('bank import --account 100 --save', file.join('\n'), theirs);
+  const upload = /as upload (\S+)/.exec(said)![1];
+  const rows = await inTenant(
+    `SELECT line_id AS id, description FROM bank_line_versions WHERE description IN ('Filed', 'Again', 'Twin')`,
+    theirs,
+  );
+  const [filed, again, twin] = ['Filed', 'Again', 'Twin'].map((name) => rows.find((row) => row.description === name).id);
+  await connected('postgres', async (client) => {
+    await client.query('SET session_replication_role = replica');
+    await client.query('UPDATE bank_lines SET held = true WHERE id = $1', [again]);
+  });
+
+  const unheld = await heldCandidates(server, theirs, filed);
+  assert.equal('refused' in unheld && unheld.refused[0].code, 'not_held');
+  const foreign = await heldCandidates(server, mine, again);
+  assert.equal('refused' in foreign && foreign.refused[0].code, 'no_line');
+  const found = await heldCandidates(server, theirs, again);
+  assert.ok(Array.isArray(found));
+  assert.deepEqual([...found].sort(), [filed, twin].sort());
+  const code = (result: unknown) => (result as { refused: { code: string }[] }).refused[0].code;
+  assert.equal(code(await decideHeld(server, theirs, filed, null, by)), 'not_held');
+  assert.deepEqual((await linesById(server, theirs, [filed])).map((line) => line.description), ['Filed']);
+  assert.equal(await decideHeld(server, theirs, again, filed, by), undefined);
+  assert.equal(code(await decideHeld(server, theirs, again, filed, by)), 'not_held');
+
+  assert.equal(await markLine(server, theirs, filed, 'private', by), undefined);
+  assert.equal(await markLine(server, theirs, filed, null, by), undefined);
+  const [theirBank] = await bankAccounts(server, theirs);
+  const listed = async () => (await bankUploadList(server, theirs, theirBank.id)).uploads.find((entry) => entry.id === upload)!;
+  const { at, ...brought } = await listed();
+  assert.deepEqual(brought, {
+    id: upload, source: 'file', removedAt: null, lines: 5, excluded: 0, coded: 0, from: '2026-05-19', to: '2026-05-28',
+  });
+  assert.deepEqual((await bankUploadList(server, mine, theirBank.id)).uploads, []);
+  const first = await bankUploadList(server, theirs, theirBank.id, undefined, 1);
+  const second = await bankUploadList(server, theirs, theirBank.id, first.next!, 1);
+  assert.deepEqual([first.uploads[0].id, first.next, second.uploads.length], [upload, upload, 1]);
+  assert.notEqual(second.uploads[0].id, upload);
+  assert.equal((await markLine(server, mine, filed, 'twice', by))?.refused[0].code, 'no_line');
+  assert.equal(code(await removeUpload(server, mine, upload, by)), 'no_upload');
+  await markLine(server, theirs, filed, 'twice', by);
+  assert.equal((await listed()).excluded, 1);
+  await markLine(server, theirs, filed, null, by);
+  assert.equal(typeof (await removeUpload(server, theirs, upload, by)), 'number');
+  const gone = await listed();
+  assert.deepEqual([gone.at, gone.removedAt !== null, gone.lines], [at, true, 5]);
+  assert.equal(code(await removeUpload(server, theirs, upload, by)), 'no_upload');
+  assert.equal(code(await markLine(server, theirs, filed, 'gone', by)), 'no_line');
+  const events = await inTenant(
+    `SELECT action, subject FROM events WHERE user_id = '${user}' ORDER BY action`,
+    theirs,
+  );
+  assert.deepEqual(events, [
+    { action: 'line_excluded', subject: filed },
+    { action: 'line_excluded', subject: filed },
+    { action: 'line_included', subject: filed },
+    { action: 'line_included', subject: filed },
+    { action: 'line_same', subject: again },
+    { action: 'upload_removed', subject: upload },
+  ]);
+  const imported = await inTenant(`SELECT operator FROM events WHERE action = 'file_imported' AND subject = '${upload}'`, theirs);
+  assert.deepEqual(imported, [{ operator: 'operator' }]);
 });

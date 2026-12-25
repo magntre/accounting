@@ -1,5 +1,8 @@
 import { exit, refuse, type Command } from './command.ts';
-import { today } from './dates.ts';
+import { isDate, today } from './dates.ts';
+import { delivery, send } from './posting-commands.ts';
+import { markExternal, postRoundingAgain } from './tax/filing.ts';
+import { refused } from './refusal.ts';
 import { setRole } from './tax/roles.ts';
 import { registration, setTax, settingsOn } from './tax/settings.ts';
 
@@ -54,4 +57,30 @@ const role: Command = {
   },
 };
 
-export const taxCommands: Record<string, Command> = { 'tax set': set, 'tax show': show, 'accounts role': role };
+const external: Command = {
+  required: ['tenant', 'period'],
+  writes: true,
+  act: async ({ database }, { tenant, period, by }, output) => {
+    if (!isDate(period!)) return refuse(refused({ code: 'date', message: '--period is the last day, as YYYY-MM-DD' }), output);
+    const recorder = { by: { operator: by ?? 'operator' }, now: new Date() };
+    const result = await markExternal(database, tenant!, period!, recorder);
+    if ('refused' in result) return refuse(result, output);
+    output.say(`the return to ${period} is recorded as filed elsewhere, taking ${result.taken} items`);
+    return exit.done;
+  },
+};
+
+const rounding: Command = {
+  required: ['tenant', 'period'],
+  writes: true,
+  ledger: () => true,
+  act: async (services, { tenant, period, by }, output) => {
+    if (!isDate(period!)) return refuse(refused({ code: 'date', message: '--period is the last day, as YYYY-MM-DD' }), output);
+    const recorder = { by: { operator: by ?? 'operator' }, now: new Date() };
+    const result = await postRoundingAgain(services.database, tenant!, period!, recorder);
+    if ('refused' in result) return refuse(result, output);
+    return send(delivery(services, tenant!, 'tax-post-rounding', output), result.id, output);
+  },
+};
+
+export const taxCommands: Record<string, Command> = { 'tax set': set, 'tax show': show, 'tax mark-external': external, 'tax post-rounding': rounding, 'accounts role': role };
