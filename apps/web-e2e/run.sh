@@ -10,10 +10,12 @@ project="accounting-e2e-$$-$(basename "$staging" | tr -dc 'a-z0-9')"
 checkout=$(printf %s "$root" | cksum | cut -d " " -f 1)
 export E2E_STAGING="$staging" E2E_IMAGE="accounting-web-e2e:$checkout"
 export E2E_APP_IMAGE="accounting-e2e-app:$checkout"
+pulling=
 compose() {
   docker compose -p "$project" -f "$here/compose.yaml" "$@"
 }
 cleanup() {
+  [ -z "$pulling" ] || kill "$pulling" 2>/dev/null || true
   compose down --volumes --remove-orphans > /dev/null 2>&1 || echo "left in Docker: compose project $project" >&2
   rm -rf "$staging"
 }
@@ -24,7 +26,15 @@ trap 'exit 143' TERM
 dirty=$(git -C "$root" status --porcelain)
 echo "accounting at $(git -C "$root" rev-parse --short HEAD)${dirty:+ with uncommitted changes}"
 
-compose build --quiet browser accounting
+docker compose -p "$project" -f "$here/compose.yaml" pull --quiet database &
+pulling=$!
+if [ -n "${CI:-}" ]; then
+  compose --progress plain build browser accounting
+else
+  compose build --quiet browser accounting
+fi
+wait "$pulling" || echo "the database image was not fetched ahead; starting the stack tries again" >&2
+pulling=
 docker run --rm --network none --entrypoint ls "$E2E_APP_IMAGE" \
   dist/libs/platform/proto/token.proto dist/libs/ledger/proto/ledger.proto
 docker run --rm --network none --entrypoint sh "$E2E_APP_IMAGE" -c 'ls "$ACCOUNTING_WEB_ROOT/index.html"'
