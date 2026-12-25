@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import type { Money, TaxReturnItem, TaxReturnPreview } from '../../../../libs/api/src/routes.ts';
 import type { Day } from '../countries/tax.ts';
@@ -5,8 +6,8 @@ import type { Database } from '../database/database.ts';
 import { today } from '../dates.ts';
 import type { Refused } from '../refusal.ts';
 import { books } from '../reports/reports.ts';
-import { filedReturns, periodToPreview } from './filed.ts';
-import { chosenPeriod, previewReturn, type Choice, type TakeableDue } from './return-preview.ts';
+import { countsOn, filedReturns, periodToPreview } from './filed.ts';
+import { chosenPeriod, previewReturn, type Choice, type Preview, type TakeableDue } from './return-preview.ts';
 import { registration } from './settings.ts';
 
 export type Row = { total: number } & Record<'id' | 'posting' | 'date' | 'code' | 'net' | 'tax' | 'gross', string> &
@@ -19,8 +20,11 @@ export type Asked = { periodEnd?: Day; late?: Choice[] };
 
 const listed = 100;
 
+export const supplyInfoNow = "CASE WHEN s.held_on IS NULL THEN t.supply_info ELSE 'held' END";
+
 export const booked = `SELECT count(*) OVER ()::int AS total, d.id, p.id AS posting, p.reverses_posting_id AS reverses,
-    d.due_date::text AS date, t.code, t.supply_info AS "supplyInfo", d.home_net::text AS net, d.home_tax::text AS tax,
+    ${countsOn}::text AS date, t.code,
+    ${supplyInfoNow} AS "supplyInfo", d.home_net::text AS net, d.home_tax::text AS tax,
     d.home_gross::text AS gross, m.line_id AS "bankLineId", v.description, c.id AS "documentId", c.kind AS "documentKind",
     c.number, c.party, c.document_date::text AS "documentDate"
   FROM tax_dues d
@@ -29,10 +33,11 @@ export const booked = `SELECT count(*) OVER ()::int AS total, d.id, p.id AS post
   LEFT JOIN bank_matches m ON m.tenant_id = d.tenant_id AND m.posting_id = coalesce(p.reverses_posting_id, p.id)
   LEFT JOIN bank_line_versions v ON v.tenant_id = m.tenant_id AND v.line_id = m.line_id AND v.number = m.line_version
   LEFT JOIN documents c ON c.tenant_id = t.tenant_id AND c.id = t.document_id
+  LEFT JOIN supply_information s ON s.tenant_id = t.tenant_id AND s.document_id = t.document_id
   WHERE d.tenant_id = $1
     AND NOT EXISTS (SELECT FROM return_items i WHERE i.tenant_id = d.tenant_id AND i.due_id = d.id)`;
 
-const inOrder = 'ORDER BY d.due_date, p.created_at, t.position, d.id';
+const inOrder = `ORDER BY ${countsOn}, p.created_at, t.position, d.id`;
 
 export function stored({ total, net, tax, gross, documentDate, ...row }: Row): StoredDue {
   return {
@@ -46,14 +51,14 @@ export function stored({ total, net, tax, gross, documentDate, ...row }: Row): S
 }
 
 export async function duesWithin(client: PoolClient, tenant: string, from: Day, to: Day): Promise<StoredDue[]> {
-  const query = `${booked} AND d.due_date BETWEEN $2 AND $3 ${inOrder}`;
+  const query = `${booked} AND ${countsOn} BETWEEN $2 AND $3 ${inOrder}`;
   return (await client.query<Row>(query, [tenant, from, to])).rows.map(stored);
 }
 
 async function duesBefore(client: PoolClient, tenant: string, day: Day): Promise<{ count: number; dues: StoredDue[] }> {
-  const query = `${booked} AND d.due_date < $2 AND p.reverses_posting_id IS NULL
+  const query = `${booked} AND ${countsOn} < $2 AND p.reverses_posting_id IS NULL
     AND NOT EXISTS (SELECT FROM tax_returns f
-      WHERE f.tenant_id = d.tenant_id AND d.due_date BETWEEN f.period_start AND f.period_end)
+      WHERE f.tenant_id = d.tenant_id AND ${countsOn} BETWEEN f.period_start AND f.period_end)
     AND NOT EXISTS (SELECT FROM postings r
       WHERE r.tenant_id = p.tenant_id AND r.reverses_posting_id = p.id AND r.state = 'booked')
     ${inOrder} LIMIT ${listed}`;
@@ -74,6 +79,27 @@ async function uncodedLines(client: PoolClient, tenant: string, from: Day, to: D
     [tenant, from, to],
   );
   return rows[0].count;
+}
+
+async function savePreview(client: PoolClient, tenant: string, registration: string, preview: Preview<StoredDue>, lateReasons: readonly string[]): Promise<string> {
+  const late = preview.late.flatMap(({ items }) => items.filter(({ included }) => included));
+  const ids = [...preview.current, ...late.map(({ due }) => due)].map(({ id }) => id).sort();
+  const reasons = Object.fromEntries(
+    late.filter(({ ground }) => lateReasons.includes(ground)).map(({ due, ground }) => [due.id, ground]),
+  );
+  const same = await client.query<{ id: string }>(
+    `SELECT id FROM return_previews WHERE tenant_id = $1 AND registration_id = $2 AND period_end = $3
+       AND due_ids = $4::uuid[] AND late_reasons = $5::jsonb LIMIT 1`,
+    [tenant, registration, preview.period.end, ids, reasons],
+  );
+  if (same.rows[0]) return same.rows[0].id;
+  const id = randomUUID();
+  await client.query(
+    `INSERT INTO return_previews (tenant_id, id, registration_id, period_end, due_ids, late_reasons)
+     VALUES ($1, $2, $3, $4, $5, $6)`,
+    [tenant, id, registration, preview.period.end, ids, reasons],
+  );
+  return id;
 }
 
 export async function taxReturnPreview(
@@ -97,7 +123,8 @@ export async function taxReturnPreview(
     if ('refused' in preview) return preview;
     const unfiled = await duesBefore(client, tenant, period.start);
     const uncoded = await uncodedLines(client, tenant, found.history[0].startsOn, period.end);
-    return { preview, unfiled, uncoded, lateReasons: [...found.country.tax.lateReasons] };
+    const id = await savePreview(client, tenant, found.id!, preview, found.country.tax.lateReasons);
+    return { id, preview, unfiled, uncoded, lateReasons: [...found.country.tax.lateReasons] };
   });
   if ('refused' in read) return read;
   const { period, figures, current, late, unclaimed } = read.preview;
@@ -116,6 +143,7 @@ export async function taxReturnPreview(
     document: due.documentId ? { id: due.documentId, kind: due.documentKind!, number: due.number!, party: due.party! } : null,
   });
   return {
+    id: read.id,
     late: late.map((group) => ({
       period: group.period,
       items: group.items.map(({ due, advice, ground, included }) => ({ ...item(due), advice, ground, included })),

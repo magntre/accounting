@@ -3,10 +3,12 @@ import { randomUUID } from 'node:crypto';
 import { after, before, test } from 'node:test';
 import { status as grpc } from '@grpc/grpc-js';
 import pg from 'pg';
+import { bankAccounts } from '../../src/bank/accounts.ts';
 import { codingChoices } from '../../src/bank/choices.ts';
 import { saveCoding } from '../../src/bank/coding.ts';
 import { lineCoding, shownPlan, submitCoding, submitUndo } from '../../src/bank/submit-coding.ts';
 import { markLine, removeUpload } from '../../src/bank/lines.ts';
+import { bankUploadList } from '../../src/bank/uploads.ts';
 import { linePage } from '../../src/bank/views.ts';
 import { planReversal, saveReversal } from '../../src/books/reversal.ts';
 import { listItems, removeItem } from '../../src/documents/open-items.ts';
@@ -120,6 +122,8 @@ test('a line has one live match, ended only by a refused posting or a booked rev
   assert.equal(typeof early !== 'boolean' && early.refused[0].code, 'tax_booked');
   const moved = await setBalanceDate(server, mine, { from: '2024-04-01', month: '4' }, { by: 'tester', now: new Date() });
   assert.equal('refused' in moved && moved.refused[0].code, 'tax_booked');
+  const counted = async () => (await bankUploadList(server, mine, (await bankAccounts(server, mine))[0].id)).uploads.find((entry) => entry.id === upload)!.coded;
+  assert.equal(await counted(), 1);
   const kept = await removeUpload(server, mine, upload, { operator: 'test' });
   assert.equal(typeof kept !== 'number' && kept.refused[0].code, 'coded');
   assert.equal((await markLine(server, mine, line, 'no', { operator: 'test' }))?.refused[0].code, 'coded');
@@ -142,6 +146,7 @@ test('a line has one live match, ended only by a refused posting or a booked rev
   assert.deepEqual(await unbooked(), [`${second.key}/void pending`]);
   assert.equal(((await code()) as { refused: { code: string }[] }).refused[0].code, 'coded');
   await settle(reversal, 'booked');
+  assert.equal(await counted(), 0);
   const due = (posting: string) =>
     inTenant(`SELECT concat_ws(' ', net, tax, gross, home_net, home_tax, home_gross) AS amounts FROM tax_dues
       WHERE posting_id = '${posting}'`);

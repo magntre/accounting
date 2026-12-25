@@ -74,6 +74,10 @@ export async function standIn(page: Page): Promise<void> {
       '/api/bank/accounts/1010/lines?open=true': { lines: [], next: null, open: 0 },
     };
     if (pathname === '/api/bank/lines/a/coding/undo') undone = true;
+    if (pathname === '/api/bank/lines/c/held') {
+      const candidates = [{ ...newest[2], id: 'g', date: '2026-03-11', description: 'ACCOUNT FEE MARCH', held: false }];
+      return route.fulfill({ json: route.request().method() === 'GET' ? { candidates } : {} });
+    }
     const json =
       pathname === '/api/bank/lines/a/coding/undo' ? { undo: { state: 'booked' } } : pathname === '/api/bank/lines/a/coding' ? (undone ? { coding: null } : coded) : answers[pathname + search];
     return json ? route.fulfill({ json }) : route.fulfill({ status: 404 });

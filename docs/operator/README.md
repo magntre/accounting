@@ -35,6 +35,7 @@ argument.
 | `open-items import --tenant T` | Reads unpaid invoices and bills from standard input and shows their totals; with `--book` stores them. |
 | `open-items list --tenant T` | Lists them. |
 | `open-items remove --tenant T --document ID` | Marks one as removed. |
+| `open-items supply-info --tenant T --document ID --held-on D` | Records from which day the tax invoice of a bill is held. |
 | `outbox list --tenant T` | Lists what was saved for the ledger, with its state. |
 | `outbox deliver --tenant T` | Sends what is still pending. |
 | `outbox run --tenant-file F` | Keeps sending what is pending, for the tenant whose id the file holds, until `SIGTERM` or `SIGINT`. |
@@ -47,9 +48,9 @@ argument.
 | `users disable --tenant T --user U` | Shuts the user out for good. |
 
 Every command but `migrate` runs the checks of `check` first. `setup`, `accounts
-import`, `opening-balances`, `reverse`, `outbox deliver` and the `users` commands
-that change something accept `--by NAME`, as do `books name`, the `bank` commands that change something, `tax set`, `tax mark-external`, `accounts role` and `gateways set`.
-Only the `users` commands, `setup` with `--name`, `books name`, `tax set`, `accounts role`, `gateways set`, `tax mark-external`, `bank code`, `bank undo`,
+import`, `opening-balances`, `reverse`, `outbox deliver`, `tax post-rounding` and the `users` commands
+that change something accept `--by NAME`, as do `books name`, the `bank` commands that change something, `open-items supply-info`, `tax set`, `tax mark-external`, `accounts role` and `gateways set`.
+Only the `users` commands, `setup` with `--name`, `books name`, `tax set`, `accounts role`, `gateways set`, `tax mark-external`, `tax post-rounding`, `open-items supply-info`, `bank code`, `bank undo`,
 `bank import`, `bank remove-upload`, `bank exclude`, `bank include`, `bank same` and `bank different`
 record it so far. New Zealand and NZD are the only country and
 home currency so far. Running `setup` again with the same values does nothing;
@@ -144,6 +145,9 @@ refused at start.
 | Route | Takes |
 |---|---|
 | `GET /api/accounts`, `GET /api/opening`, `GET /api/bank/accounts`, `GET /api/postings/waiting` | Nothing. |
+| `GET /api/bank/balances` | Nothing. Answers `date`, today in the books' time zone, and for each bank account `books`, the ledger's balance that day, debits less credits (`null` when this server is set up without the ledger), `bank`, the last balance a bank feed gave, with the sign the feed gave it, and when, and `pulledAt`. |
+| `POST /api/bank/accounts` | JSON `code`, `label`, `mapping` as in [Bank accounts and statement files](#bank-accounts-and-statement-files), and if wanted `firstDate` and `kind`, `call` or `term`. Answers the `id` and the `firstDate`. Sent again it is refused (`account_taken`); `GET /api/bank/accounts` shows the account. |
+| `GET /api/bank/accounts/{id}/mapping`, `POST` the same | `GET`: nothing. `POST`: JSON `mapping`, which replaces it as `bank mapping` does. |
 | `GET /api/bank/accounts/{id}/lines` | `before`: the `next` of the page before, to read older lines; `open=true` for only the lines still to code, on each page. With `open=true` and no `before`, also answers `open`, how many there are. |
 | `GET /api/bank/lines/{line}/choices` | What a coding of the line may name: `accounts`, `taxCodes` with their reasons and whether a part with the code says `supplyInfo` (no codes while not `registered` on the line's date) and `documents`, the open invoices for money in or bills for money out in the line's currency, one owing exactly the line's amount first, then the oldest, 200 at most. Invoices another system sent are left out: a bank line does not pay them. |
 | `POST /api/bank/lines/{line}/coding/plan` | JSON `parts`, as [`bank code`](#coding-a-bank-line) takes them. Writes nothing and answers `plan`, what saving would book. An `amount` in `parts` is a decimal string such as `"-10.00"`; the answered amounts are in minor units. |
@@ -151,8 +155,12 @@ refused at start.
 | `GET /api/bank/lines/{line}/held` | Nothing: in `candidates`, the lines a held line may be. |
 | `POST /api/bank/lines/{line}/held` | JSON `same`, a candidate's `id` as `bank same --as`, or `null` as `bank different`. 409 if the line is not held (`not_held`), as when a decision is sent again; 400 if `same` is not a candidate (`not_the_same`). |
 | `POST /api/bank/accounts/{id}/uploads?dryRun=true\|false&add=2,5` | A bank file as `text/csv`, up to `ACCOUNTING_WEB_CSV_BYTES`, read as `bank import` reads it. With `dryRun=true` nothing is stored; without it the file is stored, its `new` rows and the `known` or `possible` rows whose `row` is named in `add` (the header is row 1). Answers each row with its `verdict` as `bank import` marks it and whether it is `chosen`, the counts `zero` (rows of zero) and `early` (rows before the first date), and `upload`, `null` when nothing was stored, as when a saved file is sent again. |
+| `GET /api/bank/accounts/{id}/uploads` | `before`: the `next` of the page before; an id that is no upload of this account answers an empty last page. Answers `uploads`, newest first and 50 a page, each with its `id`, the `{upload}` of the route that removes it, its `source` (`file` or `feed`), `at`, `removedAt`, how many `lines` it brought (without those since decided to be the same as another), how many of them are `excluded` or `coded`, and their first and last dates, `from` and `to`, both `null` without lines. |
+| `POST /api/bank/uploads/{upload}/remove` | An empty JSON object. Removes an uploaded file as [`bank remove-upload`](#bank-accounts-and-statement-files) does and answers how many lines went. 409 while one of them is coded; 400 for a feed's lines (`feed_line`) or a removed upload (`no_upload`), which is also what a repeat gets after an answer was lost. |
+| `POST /api/bank/lines/{line}/excluded` | JSON `reason`, 1 to 200 characters to leave the line out, or `null` to take it in again. 409 while the line is coded; 400 for an unknown line or one of a removed upload (`no_line`) or a reason that does not fit (`reason`). |
 | `GET /api/bank/lines/{line}/coding` | Nothing: the coding of the line, with its state and the ledger's refusal, and in `undo` the state and refusal of its latest reversal, if any. |
 | `POST /api/bank/lines/{line}/coding/undo` | JSON `key` of the coding. Books its reversal and answers `undo` with its state; sent again it books nothing more unless the ledger refused the reversal, which is then tried again, and for a coding whose reversal is booked it answers `booked` even if the line has been coded anew. A coding the ledger conflicted is refused with 400 (`not_booked`). 409 while the coding is `pending` (`coding_pending`) or if the line has no coding with this key that counts (`not_coded`). The line is coded again once the reversal is `booked`. |
+| `POST /api/bills/{id}/supply-info` | JSON `heldOn`: what `open-items supply-info` records, for the bill with this `document.id`. Sent again with the same day it answers the same; another day, or a bill already held, is refused with status 400 and the detail `held_already`. |
 | `POST /api/accounts/import` | The chart as `text/csv`; `dryRun=true` to write nothing. |
 | `POST /api/opening` | The balances as `text/csv`; `date`; `dryRun=true`, or else `difference`: the `difference.amount` the dry run returned, signed and in minor units, which may be left out when it is `0`. |
 
@@ -200,20 +208,51 @@ again if it is still pending, so a request with no answer can be repeated.
 
 ## GST returns
 
-`POST /api/tax/returns/preview` answers the boxes of a return and what is behind
-them. It stores and sends nothing: nothing is filed with Inland Revenue, and
-filing a return here is not built yet. It needs the `tax.returns.read`
-permission. It takes JSON with `periodEnd`, the last day of a taxable period.
-Without it you get the last one that has ended by today in the books' time zone,
-or the running one while none has. A `periodEnd` that ends no period answers
-`refused` with the code `period`, books not registered for GST
-`not-registered`, and any unknown field `bad_request` with the code `field`.
+Nothing is sent to Inland Revenue from here: you file the return with them and
+then record it. `POST /api/tax/returns/preview` answers the boxes of a return and
+what is behind them. Each preview is kept, so that it can be filed by its `id`
+while its items are still booked. It needs the `tax.returns.read` permission. It takes JSON
+with `periodEnd`, the last day of a taxable period. Without it you get the last
+one that has ended by today in the books' time zone, or the running one while
+none has. A `periodEnd` that ends no period answers `refused` with the code
+`period`, books not registered for GST `not-registered`, and any unknown field
+`bad_request` with the code `field`.
+
+`late` lists, by the recorded period they belong to, items no return has taken.
+Each has the `advice` `include`, `amend` or `reason_needed`, and `included`. To
+change what is taken, send `late` with `periodEnd`, `include` and, where asked,
+a `reason` out of `lateReasons`.
+
+`POST /api/tax/returns` records the return as filed and needs
+`tax.returns.file`. It takes the `previewId`, which is the `id` of a preview, `filedOn` (the day Inland Revenue
+got it, as `YYYY-MM-DD`: after the period ends and not after today in the books'
+time zone), and may take a `reference` of up to 100 characters and
+a `note` of up to 500. It records exactly what that preview listed and answers
+what `GET /api/tax/returns` does: each record with its `state`, `filed` or
+`external`, and for a filed one its `boxes`, `filedOn`, `reference` and `note`.
+A period is recorded once, after it has ended, earliest first,
+and if it starts after the opening balances, with every posting up to its end
+booked. When box 15 differs from the tax of the items, the difference is posted
+between the accounts with the roles `tax` and `tax_rounding`, dated the period
+end. A difference over one cent for each taxed item needs a `note`. If the ledger
+refuses that posting, no later return is recorded until the cause is fixed and
+`accounting tax post-rounding --tenant <tenant> --period <end>` has sent it again.
+
+It answers `refused`, status 400, with the code `no_preview` (preview again),
+`period_open` (wait until the period has ended), `filed`, `earlier_period`
+(record the earlier period first), `incomplete` (mark it as filed elsewhere),
+`unsettled` (send it again once the ledger has booked the postings), `rounding`
+(send a `note`), `filed_on` or `no_role` (give the roles). If an answer is lost,
+sending the request again is safe: a period is recorded once. A `filed` answer
+then means the period is recorded, not that your request is what recorded it:
+read `GET /api/tax/returns` to see what is there, and which period is `next`. A
+recorded return cannot yet be amended or withdrawn.
 
 A period you filed elsewhere, such as one before these books, is recorded with
 this command, earliest first, once it has ended and every posting up to its end
 is booked. It stores no figures and takes what a preview of that period would
-count without choices: the items dated in it and the late items included by
-default. It leaves purchases whose supply information is not held:
+count without choices: the items that count in it and the late items included
+by default. It leaves purchases whose supply information is not held:
 
 ```sh
 accounting tax mark-external --tenant <tenant> --period 2024-09-30
@@ -238,17 +277,19 @@ without one, and a choice for a period with no late items does nothing.
 is box 15: below zero is a refund. `rounding` is box 15 less the tax of the
 lines, which were each rounded on their own. `period` has the `start`, `end`
 and `due` date of the return. `lines` are what is in the boxes: the `date` the
-tax fell due, the tax `code`, `net`, `tax`, `gross`, and the bank line and
+tax counts (the day it fell due, or the later day a bill's tax invoice was held), the tax `code`, `net`, `tax`, `gross`, and the bank line and
 document it came from, where there is one. `warnings` carries the codes `negative-sales`
 and `negative-purchases` when refunds are more than sales or purchases. Showing
 a box 5 below zero as it stands, and measuring the late-item percentage on the
-output tax of the return that was wrong, are our readings and are still to be
-confirmed by Inland Revenue.
+output tax of the return that was wrong, and claiming a bill's tax from the day
+its tax invoice was held, are our readings and are still to be confirmed by
+Inland Revenue.
 
 It takes the tax of booked postings only; `unsettled` lists those that are not
 booked and `uncodedLines` counts the bank lines up to the end of the period that
 are not coded. A purchase with no supply information held is listed in
-`unclaimed` and is in no box. Tax of an earlier period that has no recorded
+`unclaimed` and is in no box; for a bill, see
+`open-items supply-info`. Tax of an earlier period that has no recorded
 return is in no box either: `unfiled.count` counts its booked entries, those
 with no tax too, and `unfiled.items` lists the first 100.
 
@@ -361,6 +402,8 @@ in the books and does not count: `notBooked`, on the document and in `totals`,
 says how much that is. A refused coding of a bank line releases the line, so it is
 not counted at all. `age` counts from the due date, else
 the document date: `notDue`, `to30`, `to60`, `to90` or `over90` days past it.
+Nothing records a due date yet, so every document ages from its own date, and
+one on credit terms shows as days past before it is due.
 `totals` sums them per currency; no home currency total is converted.
 `control` sets the balance of the control account at the date, `ledger`, against
 the sum of the documents, `documents`; `difference` is the first less the second
@@ -514,9 +557,9 @@ balances. The file has one row for each line of a document, under exactly this
 header, and rows with the same kind, party and number are one document:
 
 ```csv
-kind,number,party,date,account,code,gross,tax
-invoice,INV-7,Example Customer,2026-03-12,200,standard_sale,1150.00,150.00
-bill,B-31,Example Supplier,2026-03-20,400,standard_purchase,230.00,30.00
+kind,number,party,date,account,code,gross,tax,supply_info
+invoice,INV-7,Example Customer,2026-03-12,200,standard_sale,1150.00,150.00,
+bill,B-31,Example Supplier,2026-03-20,400,standard_purchase,230.00,30.00,held
 ```
 
 `kind` is `invoice` or `bill`. `date` is the document's own date, not after the
@@ -527,7 +570,8 @@ names a tax code from `tax show`. A code with tax takes `tax`, the document's ow
 figure, which is kept as written. It is refused when it differs from the rate's
 figure by more than 1% of that figure and a cent, or by more than 1.00. A code
 without tax takes none. Before registration, `code` and `tax` are
-empty. Amounts are in the home currency of the books. A number has up to 50 characters and
+empty. A bill line with tax says in `supply_info` whether its tax invoice is held:
+`held` or `not_held`. It is empty on every other line. Amounts are in the home currency of the books. A number has up to 50 characters and
 a party up to 200. A file has at most 1000 rows and 256 KiB.
 
 Nothing is posted to the ledger, because the opening balances already hold these
@@ -538,7 +582,19 @@ document that is stored already is left alone, and one with the same number and
 other content is refused until `open-items remove` marks the stored one as removed.
 The order of a document's lines does not count. `open-items list` prints the ID that
 `remove` takes first on each line. A removal is not undone: importing the file again
-stores a new document.
+stores a new document. A stored bill keeps what it said about its tax invoice,
+whatever a later file says.
+
+When the tax invoice of a `not_held` bill arrives, record the day from which it is
+held, today or earlier:
+
+```sh
+docker run --rm <settings> accounting open-items supply-info --tenant <tenant> --document <id> --held-on 2026-05-04
+```
+
+The record is made once and is not changed, so check the day. In a return the tax
+of such a bill counts on the later of the day it was paid and the day the invoice
+was held. Where that day lies in a period already filed, it is a late item.
 
 A payment whose posting the ledger refused or found in conflict does not count as
 paid; one still waiting for the ledger does. `open-items list` says after such a document how much is not booked, and
@@ -583,7 +639,7 @@ The amount is signed as the line is: money in pays an invoice, money out a bill,
 at most what is outstanding, one part for each document, and in the document's own
 currency. Paying moves `receivable` or `payable` and, where the
 document has tax, the share of it that now falls due from `tax_pending` to `tax`.
-A bill whose supply information is not held, as with every open item with tax, is
+A bill whose supply information is not held is
 warned about. The payment still moves the tax to the tax account, so hold the
 information before claiming it. `bank undo` takes the payment
 back. A paid document is not removed.
@@ -689,9 +745,10 @@ and the tax codes.
 
 `accounts role` says which account of the chart serves a purpose, so an imported
 chart keeps its own accounts and their opening balances. `tax` and
-`tax_pending` take a liability or asset account, `receivable` an asset account,
-`payable` a liability account and `sales`, where the sales of invoices another
-system sends are booked, an income account. A bank account takes no role. An account has
+`tax_pending` take a liability or asset account, `tax_rounding` an expense or
+income account, `receivable` an asset account, `payable` a liability account and
+`sales`, where the sales of invoices another system sends are booked, an income
+account. A bank account takes no role. An account has
 one role at most. A role has one account, except `gateway_clearing`, which any
 number of asset accounts may hold. A role moves to another account only while
 the one holding it has no postings.

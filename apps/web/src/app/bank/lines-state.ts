@@ -65,6 +65,13 @@ export class LinesStore {
     if (!lines.length && now.next !== null) void this.#show(async () => {});
   }
 
+  counted(id: string): void {
+    const now = this.#state();
+    if (now.kind !== 'ready') return;
+    const lines = now.lines.map((line) => (line.id === id ? { ...line, held: false } : line));
+    this.#state.set({ ...now, lines });
+  }
+
   reopened(id: string): void {
     const now = this.#state();
     if (now.kind !== 'ready') return;
