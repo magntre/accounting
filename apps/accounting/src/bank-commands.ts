@@ -19,7 +19,7 @@ async function named(database: Database, tenant: string, code: string): Promise<
 
 const add: Command = {
   required: ['tenant', 'account', 'label'],
-  optional: ['first-date', 'kind'],
+  optional: ['currency', 'first-date', 'kind'],
   writes: true,
   act: async ({ database }, values, output, host) => {
     const mapping = judgeMapping(await host.input(mappingBytes));
@@ -27,6 +27,7 @@ const add: Command = {
     const result = await addBankAccount(database, values.tenant!, {
       code: values.account!,
       label: values.label!,
+      currency: values.currency,
       firstDate: values['first-date'],
       kind: values.kind,
       mapping,

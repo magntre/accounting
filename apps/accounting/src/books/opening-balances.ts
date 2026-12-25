@@ -25,7 +25,11 @@ export type Opening = {
 };
 
 type Books = { country: string; currency: string; timeZone: string; ledger: string };
-type Account = { id: string; code: string; role: string | null };
+type Account = { id: string; code: string; role: string | null; foreignBank?: boolean };
+
+const foreignBank = `EXISTS (SELECT FROM bank_accounts x JOIN books k ON k.tenant_id = x.tenant_id
+  WHERE x.tenant_id = a.tenant_id AND x.account_id = a.id AND x.currency <> k.home_currency)`;
+const noForeignOpening = 'an opening balance of a foreign currency account is not built yet';
 
 export function judgeDate(date: string, timeZone: string, now: Date): Refusal | undefined {
   if (isDate(date) && date <= today(timeZone, now)) return undefined;
@@ -35,7 +39,7 @@ export function judgeDate(date: string, timeZone: string, now: Date): Refusal | 
 export function judgeOpening(rows: CsvRow[], accounts: Account[], currency: string) {
   const problems: Refusal[] = [];
   const lines: OpeningLine[] = [];
-  const known = new Map(accounts.map((account) => [account.code, account.id]));
+  const known = new Map(accounts.map((account) => [account.code, account]));
   const seen = new Set<string>();
   for (const { row, fields } of rows) {
     const bad = (column: string, code: string, message: string) => problems.push({ code, row, column, message });
@@ -54,7 +58,8 @@ export function judgeOpening(rows: CsvRow[], accounts: Account[], currency: stri
       else if (amount) amounts.push({ side, amount });
     }
     if (amounts.length > 1) bad('credit', 'both_sides', 'a row has a debit or a credit, not both');
-    else if (amounts.length && account) lines.push({ account, ...amounts[0] });
+    else if (amounts.length && account?.foreignBank) bad('code', 'not-built', noForeignOpening);
+    else if (amounts.length && account) lines.push({ account: account.id, ...amounts[0] });
   }
   return { problems, lines };
 }
@@ -88,7 +93,12 @@ export async function planOpening(
         [tenant],
       )
     ).rows[0],
-    accounts: (await client.query<Account>('SELECT id, code, role FROM accounts WHERE tenant_id = $1', [tenant])).rows,
+    accounts: (
+      await client.query<Account>(
+        `SELECT id, code, role, ${foreignBank} AS "foreignBank" FROM accounts a WHERE tenant_id = $1`,
+        [tenant],
+      )
+    ).rows,
   }));
   if (!books) return refused({ code: 'no_books', message: 'the books are not set up: run setup first' });
   const { problems, lines } = judgeOpening(file.rows, accounts, books.currency);
@@ -128,6 +138,7 @@ export async function saveOpening(
     if (standing) return sameOpening(standing, opening);
     const unfitting =
       (await bankDateProblem(client, tenant, opening.date)) ??
+      (await foreignBankProblem(client, tenant, opening.lines)) ??
       (await payRunDateProblem(client, tenant, opening.date)) ??
       (await journalDateProblem(client, tenant, opening.date));
     if (unfitting) return refused(unfitting);
@@ -172,6 +183,14 @@ async function bankDateProblem(client: PoolClient, tenant: string, date: string)
   if (!first || dayAfter(date) === first) return undefined;
   const message = `bank lines start on ${first}, so the opening balances are those at the end of the day before`;
   return { code: 'bank_first_date', message };
+}
+
+async function foreignBankProblem(client: PoolClient, tenant: string, lines: OpeningLine[]): Promise<Refusal | undefined> {
+  const { rowCount } = await client.query(
+    `SELECT FROM accounts a WHERE a.tenant_id = $1 AND a.id = ANY($2::uuid[]) AND ${foreignBank}`,
+    [tenant, lines.map(({ account }) => account)],
+  );
+  return rowCount ? { code: 'not-built', message: noForeignOpening } : undefined;
 }
 
 async function payRunDateProblem(client: PoolClient, tenant: string, date: string): Promise<Refusal | undefined> {

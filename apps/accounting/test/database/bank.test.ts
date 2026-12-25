@@ -9,7 +9,7 @@ import { markLine, removeUpload } from '../../src/bank/lines.ts';
 import { bankUploadList } from '../../src/bank/uploads.ts';
 import { placeOf } from '../../src/bank/pages.ts';
 import { linePage, linesById } from '../../src/bank/views.ts';
-import { saveOpening, type Opening } from '../../src/books/opening-balances.ts';
+import { planOpening, saveOpening, type Opening } from '../../src/books/opening-balances.ts';
 import { exit, run, type Host } from '../../src/commands.ts';
 import { Database } from '../../src/database/database.ts';
 import { loadMigrations, migrate } from '../../src/database/migrations.ts';
@@ -119,6 +119,47 @@ test('a bank account is added, listed and reads a file, for its own tenant only'
       await assert.rejects(client.query(`UPDATE bank_accounts SET ${change} WHERE id = $1`, [id]), /only the mapping/);
     }
   });
+});
+
+test('a foreign currency account takes its lines in that currency, and nothing books on it yet', async () => {
+  const [tenant, account, posting, refused] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
+  await server.withTenant(tenant, async (client) => {
+    await client.query(`INSERT INTO books VALUES ('${tenant}', 'ledger', 'NZ', 'NZD', 'Pacific/Auckland')`);
+    await client.query(`INSERT INTO accounts (tenant_id, id, code, name, type) VALUES
+      ('${tenant}', '${account}', '190', 'Dollars', 'asset'), ('${tenant}', gen_random_uuid(), '191', 'Used', 'asset'),
+      ('${tenant}', gen_random_uuid(), '192', 'Refused only', 'asset')`);
+    await client.query(`INSERT INTO postings (tenant_id, id, kind, external_id, posting_date)
+      VALUES ('${tenant}', '${posting}', 'journal', 'acc:journal/used', '2026-04-01')`);
+    await client.query(`INSERT INTO posting_lines (tenant_id, posting_id, position, account_id, side, amount, currency)
+      SELECT '${tenant}', '${posting}', 1, id, 'debit', 100, 'NZD' FROM accounts WHERE code = '191'`);
+    await client.query(`INSERT INTO postings (tenant_id, id, kind, external_id, posting_date)
+      VALUES ('${tenant}', '${refused}', 'journal', 'acc:journal/refused', '2026-04-01')`);
+    await client.query(`INSERT INTO posting_lines (tenant_id, posting_id, position, account_id, side, amount, currency)
+      SELECT '${tenant}', '${refused}', 1, id, 'debit', 100, 'NZD' FROM accounts WHERE code = '192'`);
+    await client.query(`UPDATE postings SET state = 'refused' WHERE id = '${refused}'`);
+  });
+  const add = (code: string) => command(`bank add --account ${code} --label D --currency USD --first-date 2026-04-01`, JSON.stringify(mapping), tenant);
+  const [refusedAdd, why] = await add('191');
+  assert.deepEqual([refusedAdd, why.includes('has postings')], [exit.refusedInput, true], why);
+  assert.equal((await add('190'))[0], exit.done);
+  assert.equal((await add('192'))[0], exit.done);
+
+  const file = 'Date,Amount,Payee\n02/04/2026,-5.00,Shop';
+  assert.equal((await command('bank import --account 190 --save', file, tenant))[0], exit.done);
+  const [{ line, currency }] = await inTenant(`SELECT line_id AS line, v.currency FROM bank_line_versions v
+    JOIN bank_accounts b ON b.tenant_id = v.tenant_id AND b.id = v.bank_account_id WHERE b.account_id = '${account}'`, tenant);
+  assert.equal(currency, 'USD');
+  const [code, said] = await command(`bank code --line ${line}`, '[{"account":"191","amount":"-5.00"}]', tenant);
+  assert.deepEqual([code, said.includes('foreign currency')], [exit.refusedInput, true], said);
+
+  const opening = { date: '2026-03-31', currency: 'NZD', lines: [{ account, side: 'debit', amount: 100n }] } as unknown as Opening;
+  const refusedOpening = await saveOpening(server, tenant, opening, { operator: 'operator' });
+  assert.ok(typeof refusedOpening !== 'string');
+  assert.equal(refusedOpening.refused[0].code, 'not-built');
+  const bytes = Buffer.from('code,debit,credit\n190,1.00,');
+  const planned = await planOpening(server, tenant, { date: '2026-03-31', bytes, now: new Date() });
+  assert.ok('refused' in planned);
+  assert.deepEqual([planned.refused[0].code, planned.refused[0].row], ['not-built', 2]);
 });
 
 test('lines start the day after the opening entry, and no opening entry is booked over them', async () => {

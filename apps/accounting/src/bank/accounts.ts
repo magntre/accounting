@@ -3,6 +3,7 @@ import type { PoolClient } from 'pg';
 import { lockPostings } from '../books/opening-balances.ts';
 import { isTenant, type Database } from '../database/database.ts';
 import { dayAfter, isDate } from '../dates.ts';
+import { foreignCurrencies } from '../money.ts';
 import { refused, type Refusal, type Refused } from '../refusal.ts';
 import { record, type Actor } from '../users/events.ts';
 import type { Mapping } from './mapping.ts';
@@ -18,9 +19,17 @@ export type BankAccount = {
   timeZone: string;
 };
 
-export type NewBankAccount = { code: string; label: string; firstDate?: string; kind?: string; mapping: Mapping };
+export type NewBankAccount = { code: string; label: string; currency?: string; firstDate?: string; kind?: string; mapping: Mapping };
 
-type Chart = { id: string; type: string; role: string | null; currency: string; opened: string | null; shared: string | null; taken: boolean; payroll: boolean };
+type Chart = { id: string; type: string; role: string | null; currency: string; opened: string | null; shared: string | null; taken: boolean; payroll: boolean; used: boolean };
+
+function currencyProblem({ currency }: NewBankAccount, chart: Chart): Refusal | undefined {
+  if (currency === undefined || currency === chart.currency) return undefined;
+  if (!foreignCurrencies.includes(currency)) {
+    return { code: 'currency', message: `the currency is ${[chart.currency, ...foreignCurrencies].join(', ')}` };
+  }
+  if (chart.used) return { code: 'account_used', message: 'the account has postings: take a new one for foreign money' };
+}
 
 function startsOn(chart: Chart | undefined): string | undefined {
   return chart?.opened ? dayAfter(chart.opened) : (chart?.shared ?? undefined);
@@ -34,6 +43,8 @@ export function judgeBankAccount(given: NewBankAccount, chart: Chart | undefined
     bad('account_type', 'a bank account is an asset account, or a liability account for a card');
   } else if (chart.taken) bad('account_taken', 'the account is a bank account already');
   else if (chart.payroll) bad('payroll_account', 'a payroll role is booked to the account');
+  const currency = chart && currencyProblem(given, chart);
+  if (currency) problems.push(currency);
   if (!/^\P{Cc}{1,100}$/u.test(given.label)) bad('label', 'a label is 1 to 100 characters');
   if (given.kind !== undefined && !['call', 'term'].includes(given.kind)) bad('kind', 'the kind is call or term');
   const start = startsOn(chart);
@@ -47,7 +58,7 @@ export function judgeBankAccount(given: NewBankAccount, chart: Chart | undefined
   return problems;
 }
 
-async function chartAccount(client: PoolClient, tenant: string, code: string): Promise<Chart | undefined> {
+async function chartAccount(client: PoolClient, tenant: string, { code, currency }: NewBankAccount): Promise<Chart | undefined> {
   const { rows } = await client.query<Chart>(
     `SELECT a.id, a.type, a.role, b.home_currency AS currency,
        (SELECT max(p.posting_date)::text FROM postings p WHERE p.tenant_id = a.tenant_id AND p.kind = 'opening'
@@ -55,9 +66,12 @@ async function chartAccount(client: PoolClient, tenant: string, code: string): P
             AND r.reverses_posting_id = p.id AND r.state = 'booked')) AS opened,
        (SELECT min(x.first_date)::text FROM bank_accounts x WHERE x.tenant_id = a.tenant_id) AS shared,
        EXISTS (SELECT FROM bank_accounts x WHERE x.tenant_id = a.tenant_id AND x.account_id = a.id) AS taken,
-       EXISTS (SELECT FROM payroll_accounts y WHERE y.tenant_id = a.tenant_id AND y.account_id = a.id) AS payroll
+       EXISTS (SELECT FROM payroll_accounts y WHERE y.tenant_id = a.tenant_id AND y.account_id = a.id) AS payroll,
+       CASE WHEN $3::text <> b.home_currency THEN EXISTS (SELECT FROM posting_lines l
+          JOIN postings p ON p.tenant_id = l.tenant_id AND p.id = l.posting_id
+          WHERE l.tenant_id = a.tenant_id AND l.account_id = a.id AND p.state <> 'refused') ELSE false END AS used
      FROM accounts a JOIN books b ON b.tenant_id = a.tenant_id WHERE a.tenant_id = $1 AND a.code = $2`,
-    [tenant, code],
+    [tenant, code, currency ?? null],
   );
   return rows[0];
 }
@@ -71,7 +85,7 @@ export async function addBankAccount(
   if (!isTenant(tenant)) return refused({ code: 'tenant', message: 'the tenant is not a tenant id' });
   return database.withTenant(tenant, async (client) => {
     await lockPostings(client, tenant);
-    const chart = await chartAccount(client, tenant, given.code);
+    const chart = await chartAccount(client, tenant, given);
     const problems = judgeBankAccount(given, chart);
     const firstDate = given.firstDate ?? startsOn(chart);
     if (!chart || !firstDate || problems.length) return refused(...problems);
@@ -79,7 +93,7 @@ export async function addBankAccount(
     await client.query(
       `INSERT INTO bank_accounts (tenant_id, id, account_id, label, currency, first_date, kind, mapping)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-      [tenant, id, chart.id, given.label, chart.currency, firstDate, given.kind, given.mapping],
+      [tenant, id, chart.id, given.label, given.currency ?? chart.currency, firstDate, given.kind, given.mapping],
     );
     await record(client, { tenant, at: new Date(), by, action: 'bank_account_added', subject: id });
     return { id, firstDate };

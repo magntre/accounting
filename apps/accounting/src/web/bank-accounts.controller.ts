@@ -63,11 +63,11 @@ export class BankAccountsController {
   @Needs(addBankAccounts)
   async add(@Req() request: SignedInRequest, @Body() body: unknown): Promise<BankAccountAdded> {
     const { tenant, user } = request.session!;
-    const { code, label, firstDate, kind, mapping } = fields(body);
-    if (typeof code !== 'string' || typeof label !== 'string' || !optional(firstDate) || !optional(kind)) {
+    const { code, label, currency, firstDate, kind, mapping } = fields(body);
+    if (typeof code !== 'string' || typeof label !== 'string' || !optional(currency) || !optional(firstDate) || !optional(kind)) {
       throw new ApiError('bad_request');
     }
-    const given = { code, label, firstDate, kind, mapping: mappingOf(mapping) };
+    const given = { code, label, currency, firstDate, kind, mapping: mappingOf(mapping) };
     const added = await addBankAccount(this.#database, tenant, given, { user });
     if ('refused' in added) throw rejected(added);
     return added;

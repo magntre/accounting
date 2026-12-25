@@ -107,7 +107,14 @@ export type BankMapping = {
   description: string[];
 };
 
-export type NewBankAccountRequest = { code: string; label: string; firstDate?: string; kind?: 'call' | 'term'; mapping: BankMapping };
+export type NewBankAccountRequest = {
+  code: string;
+  label: string;
+  currency?: string;
+  firstDate?: string;
+  kind?: 'call' | 'term';
+  mapping: BankMapping;
+};
 
 export type BankAccountAdded = { id: string; firstDate: string };
 
