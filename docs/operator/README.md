@@ -5,7 +5,7 @@ the ledger and accounting on one server.
 
 The app is at an early stage: it prepares its database, sets up a tenant's books,
 imports a chart of accounts, books opening balances, adds users and serves HTTPS
-for a browser interface that cannot sign anyone in yet. The image is built with
+and sign-in for a browser interface. The image is built with
 `docker build -f apps/accounting/Dockerfile .` and takes a command as its
 argument.
 
@@ -62,6 +62,7 @@ that hides client addresses is not supported.
 | `ACCOUNTING_WEB_JSON_BYTES`, `ACCOUNTING_WEB_CSV_BYTES` | Largest request body: 16384 and 262144 unless set. |
 | `ACCOUNTING_WEB_REQUEST_SECONDS`, `ACCOUNTING_WEB_HEADERS_SECONDS` | Time to receive a request and its headers, at most 3600: 30 and 10. The second is not more than the first. |
 | `ACCOUNTING_WEB_SIGNIN_PER_ADDRESS` | Sign-in requests a minute from one address (IPv6: one /64): 10. |
+| `ACCOUNTING_SESSION_HOURS` | How long after sign-in a session ends: 12, at most 168. Nothing reads a session until the interface has an API that needs one. |
 
 There is no limit on all addresses together, so a few of them cannot keep
 everyone else from signing in.
@@ -78,12 +79,36 @@ before it kills the process. Each request is logged as one line with a request i
 status and the time taken, and for a failure its error class and codes, never
 its address, query, headers, body or an error's message.
 
+## Sign-in
+
+People sign in at an OpenID Connect provider. `ACCOUNTING_SIGNIN_PROVIDERS`
+names the providers, such as `google,microsoft`, and each name has its own
+settings, here for `google` (a `-` in a name is `_` in its settings):
+
+| Setting | Value |
+|---|---|
+| `ACCOUNTING_SIGNIN_GOOGLE_ISSUER` | The provider's https issuer address. |
+| `ACCOUNTING_SIGNIN_GOOGLE_CLIENT_ID`, `..._CLIENT_SECRET_FILE` | What the provider gave when the server was registered there, the secret as a file. |
+| `ACCOUNTING_SIGNIN_GOOGLE_TENANTS` | Only for a provider whose tokens name the user's directory (`tid`): the directory ids allowed, separated by commas. |
+
+At each provider, register a confidential web application with the redirect
+address that `serve` prints at start, `<origin>/auth/callback`, and the scopes
+`openid email`. An issuer for several directories has `{tenantid}` in the
+address it publishes; then every token must carry a directory id and be signed
+by a key of that directory. `serve` reaches a provider over https when it is
+first used, waits 5 seconds, and after a failure to discover it does not try
+again for 30. A sign-in that fails ends on `/signin?error=` with `signin_failed`
+(start again), `provider_unavailable` or `unavailable` (try again shortly),
+`not_linked`, `link_refused` or `user_disabled`. A new code does not help an
+account that is already linked, which also gets `link_refused`: sign in without a
+code, or sign in with another account.
+
 ## Users
 
 A user belongs to one tenant, whose books must be set up. `--provider` is the
 short name of the sign-in provider the user will use, such as `google`. The code
-`users add` prints links the user's account at that provider to the user. There
-is no sign-in yet, so nothing takes the code yet. A code works once, a user has
+`users add` prints links the user's account at that provider to the user, at
+the first sign-in that carries it. A code works once, a user has
 one at a time, and only its hash is stored, so a lost code is replaced with
 `users code`; do the same when `users add` ran but you did not see its output,
 with the user id from `users list`, which prints the id, the state, the

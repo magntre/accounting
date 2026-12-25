@@ -3,6 +3,7 @@ import { readFileSync, realpathSync } from 'node:fs';
 import { isIP } from 'node:net';
 import { join, relative, sep } from 'node:path';
 import { SettingsError, type Env } from '../settings.ts';
+import { providerSettings, type ProviderSettings, type SessionLimits } from '../signin/settings.ts';
 
 export type WebSettings = {
   cert: Buffer;
@@ -18,6 +19,8 @@ export type WebSettings = {
   requestSeconds: number;
   headersSeconds: number;
   signInPerAddress: number;
+  providers: ProviderSettings[];
+  sessions: SessionLimits;
   warnings: string[];
 };
 
@@ -134,9 +137,12 @@ export function webSettings(env: Env, now = Date.now()): WebSettings {
     csvBytes: count(env, 'ACCOUNTING_WEB_CSV_BYTES', 256 * 1024),
     ...timeouts(env),
     signInPerAddress: count(env, 'ACCOUNTING_WEB_SIGNIN_PER_ADDRESS', 10),
+    providers: providerSettings(env),
+    sessions: { hours: count(env, 'ACCOUNTING_SESSION_HOURS', 12, 168) },
   };
   covers(settings.cert, settings.origin);
   outside(env, 'ACCOUNTING_WEB_CERT', root);
   outside(env, 'ACCOUNTING_WEB_KEY', root);
+  if (!settings.providers.length) settings.warnings.push('warning: ACCOUNTING_SIGNIN_PROVIDERS is not set');
   return settings;
 }

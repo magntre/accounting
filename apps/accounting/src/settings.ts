@@ -70,7 +70,7 @@ function certificate(env: Env, name: string): Buffer {
   return Buffer.from(readSetting(env, name));
 }
 
-function readSetting(env: Env, name: string): string {
+export function readSetting(env: Env, name: string): string {
   const file = required(env, name);
   let text: string;
   try {

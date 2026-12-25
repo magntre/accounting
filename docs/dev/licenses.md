@@ -80,6 +80,7 @@ MPL-2.0 is accepted for these two alone: they check the screens and are never in
 | @types/node | 24.19.5 | MIT | Types for Node. |
 | @types/pg | 8.23.1 | MIT | Types for the PostgreSQL driver. |
 | nx | 24.2.1 | MIT | Runs the workspace's tasks. |
+| openid-client | 6.9.1 | MIT | Sign-in at OpenID Connect providers. A certified client, so that the checks of the protocol are not written here. |
 | pg | 8.23.1 | MIT | PostgreSQL driver. |
 | reflect-metadata | 0.2.2 | Apache-2.0 | Required peer of the framework. |
 | rxjs | 7.8.2 | Apache-2.0 | Required peer of the framework. |
@@ -440,6 +441,7 @@ MPL-2.0 is accepted for these two alone: they check the screens and are never in
 | is-unicode-supported | 2.1.0 | MIT | development |
 | isexe | 2.0.0 | ISC | development |
 | iterare | 1.2.1 | ISC | runtime |
+| jose | 6.3.1 | MIT | runtime |
 | js-tokens | 10.0.3 | MIT | development |
 | jsesc | 3.1.0 | MIT | development |
 | json-schema-traverse | 1.0.0 | MIT | development |
@@ -493,6 +495,7 @@ MPL-2.0 is accepted for these two alone: they check the screens and are never in
 | npm-package-arg | 14.0.0 | ISC | development |
 | npm-run-path | 4.0.1 | MIT | development |
 | nth-check | 3.0.1 | BSD-2-Clause | development |
+| oauth4webapi | 3.8.9 | MIT | runtime |
 | object-assign | 4.1.1 | MIT | runtime |
 | object-inspect | 1.14.0 | MIT | runtime |
 | obug | 3.0.0 | MIT | development |

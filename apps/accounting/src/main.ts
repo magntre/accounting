@@ -33,6 +33,7 @@ process.exitCode = await run(
       });
       const web = await startWeb(settings, database, (line) => console.log(line));
       console.log(`serving ${settings.origin.origin}`);
+      console.log(`redirect address for the sign-in providers: ${new URL('/auth/callback', settings.origin).href}`);
       await stopped;
       await web.close();
     },
