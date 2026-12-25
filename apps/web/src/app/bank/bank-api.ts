@@ -16,7 +16,7 @@ const isDay = (value: string | undefined) => {
 };
 
 const isLine = (value: Partial<BankLine>, currency: string) =>
-  typeof value?.id === 'string' && isDay(value.date) && typeof value.amount?.amount === 'string' && /^-?\d{1,30}$/.test(value.amount.amount) && value.amount.currency === currency && typeof value.description === 'string' && (value.excluded === null || typeof value.excluded === 'string');
+  typeof value?.id === 'string' && isDay(value.date) && typeof value.amount?.amount === 'string' && /^-?\d{1,30}$/.test(value.amount.amount) && value.amount.currency === currency && typeof value.description === 'string' && (value.excluded === null || typeof value.excluded === 'string') && typeof value.held === 'boolean';
 
 export async function bankAccounts(api: Api): Promise<readonly BankAccount[]> {
   const body = (await api.get(`/${routes.bankAccounts}`)) as { accounts?: BankAccount[] } | undefined;

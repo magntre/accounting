@@ -15,6 +15,8 @@ test('lines are walked by keyboard and older ones asked for', async ({ page }) =
   await expect(rows).toHaveCount(5);
   await expect(rows.first()).toContainText('13 Mar');
   await expect(rows.first()).toContainText('−184.30');
+  await expect(rows.nth(2)).toContainText('Held as a possible duplicate, not counted');
+  await expect(rows.nth(2).locator('.amount')).toHaveClass(/muted/);
   await expect(rows.nth(3)).toContainText('Left out: entered twice');
   await rows.first().focus();
   await page.keyboard.press('ArrowDown');

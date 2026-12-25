@@ -10,7 +10,7 @@ import type { RateRow } from './rate-file.ts';
 import { rangesFor, type RateSettings } from './settings.ts';
 
 export type Given = (today: string) => { rates: RateRow[] } | Refused;
-export type Importing = { settings: RateSettings; by: Actor; now: Date; confirmed: boolean };
+export type Importing = { settings: RateSettings; by: Actor; now: Date; confirmed: boolean; dryRun?: boolean };
 type Numbered = Stored & { number: number };
 
 const columns = `currency, rate_date::text AS date, trim_scale(quoted)::text AS quoted, quote, source, number`;
@@ -32,6 +32,26 @@ export async function storedRates(client: PoolClient, tenant: string, currency?:
     [tenant, currency ?? null],
   );
   return rows;
+}
+
+export const ratesPerPage = 100;
+
+export async function ratePage(
+  database: Database,
+  tenant: string,
+  currency: string,
+  before: string | undefined,
+): Promise<{ rates: Stored[]; next: string | null }> {
+  const { rows } = await database.withTenant(tenant, (client) =>
+    client.query<Numbered>(
+      `SELECT DISTINCT ON (rate_date) ${columns} FROM rates
+       WHERE tenant_id = $1 AND currency = $2 AND ($3::date IS NULL OR rate_date < $3)
+       ORDER BY rate_date DESC, number DESC LIMIT $4`,
+      [tenant, currency, before ?? null, ratesPerPage + 1],
+    ),
+  );
+  const rates = rows.slice(0, ratesPerPage);
+  return { rates, next: rows.length > ratesPerPage ? rates[rates.length - 1].date : null };
 }
 
 export async function rateOn(
@@ -75,10 +95,10 @@ export function importRates(
   database: Database,
   tenant: string,
   given: Given,
-  { settings, by, now, confirmed }: Importing,
+  { settings, by, now, confirmed, dryRun }: Importing,
 ): Promise<Judged | Refused> {
   return database.withTenant(tenant, async (client) => {
-    await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`rates ${tenant}`]);
+    if (!dryRun) await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`rates ${tenant}`]);
     const found = await books(client, tenant);
     if ('refused' in found) return found;
     const file = given(today(found.timeZone, now));
@@ -86,7 +106,7 @@ export function importRates(
     const stored = await storedRates(client, tenant);
     const limits = { ranges: rangesFor(found.country, settings), maxChangePercent: settings.maxChangePercent };
     const judged = judgeRates(file.rates, stored, limits, confirmed);
-    if ('refused' in judged || !judged.added.length) return judged;
+    if ('refused' in judged || !judged.added.length || dryRun) return judged;
     await append(client, tenant, by, judged.added, stored);
     await record(client, { tenant, at: now, by, action: 'rates_imported' });
     return judged;

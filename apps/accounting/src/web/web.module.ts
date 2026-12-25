@@ -14,7 +14,8 @@ import {
 import { APP_FILTER, APP_GUARD } from '@nestjs/core';
 import type { Send } from '../books/submit-opening.ts';
 import { Database } from '../database/database.ts';
-import { SignIn } from '../signin/flow.ts';
+import type { RateSettings } from '../fx/settings.ts';
+import { SignIn } from '../../../../libs/signin/src/flow.ts';
 import { BankController } from './bank.controller.ts';
 import { BooksController, sendPending } from './books.controller.ts';
 import { ApiError } from './errors.ts';
@@ -23,6 +24,7 @@ import type { Reads } from '../reports/trial-balance.ts';
 import { ledgerReads, ReportsController } from './reports.controller.ts';
 import { Needs } from './needs.ts';
 import { allowed, permissionKey, publicRoute } from './permissions.ts';
+import { RatesController, ratesConfigured } from './rates.controller.ts';
 import { sendError, type Response } from './response.ts';
 import { SessionController, type SignedInRequest } from './session.controller.ts';
 import { SignInController } from './signin.controller.ts';
@@ -88,16 +90,32 @@ class Errors implements ExceptionFilter {
 
 @Module({})
 export class WebModule {
-  static register(database: Database, signIn: SignIn, limit: RateLimit, send: Send | null, reads: Reads | null): DynamicModule {
+  static register(
+    database: Database,
+    signIn: SignIn,
+    limit: RateLimit,
+    send: Send | null,
+    reads: Reads | null,
+    rates: RateSettings,
+  ): DynamicModule {
     return {
       module: WebModule,
-      controllers: [HealthController, SignInController, SessionController, BooksController, BankController, ReportsController],
+      controllers: [
+        HealthController,
+        SignInController,
+        SessionController,
+        BooksController,
+        BankController,
+        RatesController,
+        ReportsController,
+      ],
       providers: [
         { provide: Database, useValue: database },
         { provide: SignIn, useValue: signIn },
         { provide: perSession, useValue: limit },
         { provide: sendPending, useValue: send },
         { provide: ledgerReads, useValue: reads },
+        { provide: ratesConfigured, useValue: rates },
         { provide: APP_GUARD, useClass: PermissionGuard },
         { provide: APP_FILTER, useClass: Errors },
       ],

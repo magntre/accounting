@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import type { PoolClient } from 'pg';
-import type { Database } from '../database/database.ts';
-import { record } from '../users/events.ts';
+import type { Database } from '../../database/src/database.ts';
+import { record } from './events.ts';
 import type { SessionLimits } from './settings.ts';
 
 export type Session = { tenant: string; user: string; name: string; role: string; token: Buffer };

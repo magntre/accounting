@@ -4,7 +4,7 @@ import { Api, ApiError } from '../api.ts';
 import { LinesStore, type Ready } from './lines-state.ts';
 
 const accounts = ['one', 'two'].map((id) => ({ id, label: id, currency: 'NZD', decimals: 2 }));
-const line = (id: string) => ({ id, date: '2026-02-03', amount: { amount: '-100', currency: 'NZD' }, description: id, excluded: null });
+const line = (id: string) => ({ id, date: '2026-02-03', amount: { amount: '-100', currency: 'NZD' }, description: id, excluded: null, held: false });
 
 function store(answer: (path: string) => unknown) {
   const paths: string[] = [];
@@ -19,7 +19,7 @@ function store(answer: (path: string) => unknown) {
 const served = (path: string) => {
   if (path === '/api/bank/accounts') return { accounts };
   const [, account] = /accounts\/(\w+)\/lines/.exec(path) ?? [];
-  return path.includes('before=') ? { lines: [line(`${account}-old`)], next: null } : { lines: [line(account!)], next: 'a/b' };
+  return path.includes('before=') ? { lines: [{ ...line(`${account}-old`), held: true }], next: null } : { lines: [line(account!)], next: 'a/b' };
 };
 
 const ready = (lines: LinesStore) => lines.state() as Ready;
@@ -30,6 +30,7 @@ test('the first account is shown, older lines are added, and choosing starts aga
   await lines.load();
   await Promise.all([lines.older(), lines.older()]);
   assert.deepEqual(ids(lines), ['one', 'one-old']);
+  assert.equal(ready(lines).lines[1]?.held, true);
   assert.equal(paths.at(-1), '/api/bank/accounts/one/lines?before=a%2Fb');
   await lines.older();
   assert.equal(paths.length, 3);
@@ -79,6 +80,8 @@ test('a line or account that is not as agreed is a bad answer', async () => {
     ...['2026-13-01', '2026-02-30', '2026-2-3'].map((date) => ({ date })),
     { excluded: undefined },
     { excluded: 1 },
+    { held: undefined },
+    { held: 'true' },
     { description: null },
     { id: 7 },
   ].map((change) => ({ accounts, lines: [{ ...line('x'), ...change }], next: null }));

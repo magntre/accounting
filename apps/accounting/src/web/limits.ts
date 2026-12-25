@@ -1,6 +1,8 @@
 import { isIPv6 } from 'node:net';
 
-export type Clock = () => number;
+import type { Clock } from '../../../../libs/signin/src/clock.ts';
+
+export type { Clock };
 
 export class RateLimit {
   #each: number;

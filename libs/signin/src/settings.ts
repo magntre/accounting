@@ -1,4 +1,4 @@
-import { readSetting, SettingsError, type Env } from '../settings.ts';
+import { readSetting, SettingsError, type Env } from '../../database/src/settings.ts';
 
 export type ProviderSettings = {
   name: string;
@@ -13,17 +13,18 @@ export type SessionLimits = { idleMinutes: number; hours: number };
 
 const providerName = /^[a-z][a-z0-9-]{0,31}$/;
 
-export function providerNames(env: Env): string[] {
-  const names = env.ACCOUNTING_SIGNIN_PROVIDERS?.split(',').map((name) => name.trim()) ?? [];
+export function providerNames(env: Env, app: string): string[] {
+  const setting = `${app}_SIGNIN_PROVIDERS`;
+  const names = env[setting]?.split(',').map((name) => name.trim()) ?? [];
   if (!names.every((name) => providerName.test(name)) || new Set(names).size !== names.length) {
-    throw new SettingsError('ACCOUNTING_SIGNIN_PROVIDERS must be names in lower case, such as google,microsoft');
+    throw new SettingsError(`${setting} must be names in lower case, such as google,microsoft`);
   }
   return names;
 }
 
-export function providerSettings(env: Env): ProviderSettings[] {
-  return providerNames(env).map((name) => {
-    const prefix = `ACCOUNTING_SIGNIN_${name.toUpperCase().replaceAll('-', '_')}`;
+export function providerSettings(env: Env, app: string): ProviderSettings[] {
+  return providerNames(env, app).map((name) => {
+    const prefix = `${app}_SIGNIN_${name.toUpperCase().replaceAll('-', '_')}`;
     const issuer = URL.parse(env[`${prefix}_ISSUER`] ?? '');
     if (issuer?.protocol !== 'https:' || issuer.search || issuer.hash || issuer.username) {
       throw new SettingsError(`${prefix}_ISSUER must be an https address`);

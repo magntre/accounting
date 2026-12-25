@@ -9,10 +9,11 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import type { Database } from '../database/database.ts';
 import { logged, type LedgerCalls } from '../ledger.ts';
 import { sender } from '../outbox/sender.ts';
-import { SignIn } from '../signin/flow.ts';
+import { SignIn } from '../../../../libs/signin/src/flow.ts';
 import { ApiError } from './errors.ts';
 import { addressKey, RateLimit, type Clock } from './limits.ts';
 import { sendError, type Response } from './response.ts';
+import { cookies } from '../signin/cookies.ts';
 import { assetCaching, isIndex, isPage, isSignIn, noncePlaceholder, refusal, securityHeaders } from './rules.ts';
 import { watchExpiry, type WebSettings } from './settings.ts';
 import { WebModule } from './web.module.ts';
@@ -72,7 +73,7 @@ export async function startWeb(
   log: Log,
   { now = Date.now, ledger }: { now?: Clock; ledger?: LedgerCalls } = {},
 ): Promise<Web> {
-  const signIn = new SignIn(database, settings, now);
+  const signIn = new SignIn(database, { ...settings, cookies }, now);
   const ledgerLog = (line: string) => log(JSON.stringify({ ledger: line }));
   const app = await NestFactory.create<NestExpressApplication>(
     WebModule.register(
@@ -81,6 +82,7 @@ export async function startWeb(
       new RateLimit(settings.apiPerSession, now),
       ledger ? sender(database, ledger, ledgerLog) : null,
       ledger ? logged(ledger, 'command=serve', ledgerLog) : null,
+      settings.rates,
     ),
     {
       logger: false,

@@ -1,17 +1,16 @@
 import assert from 'node:assert/strict';
 import { generateKeyPairSync } from 'node:crypto';
 import { mock, test } from 'node:test';
-import { tenantClaim, testProvider } from '../../test/provider/provider.ts';
-import { exit } from '../command.ts';
-import type { Database } from '../database/database.ts';
-import { userCommands } from '../user-commands.ts';
-import { readCookie, sealer, signInCookie } from './cookies.ts';
+import { tenantClaim, testProvider } from '../test/provider.ts';
+import type { Database } from '../../database/src/database.ts';
+import { readCookie, sealer } from './cookies.ts';
 import { SignIn } from './flow.ts';
 import { newChecks, Provider } from './provider.ts';
 import { providerNames, providerSettings } from './settings.ts';
 
 const origin = new URL('https://books.example');
 const sessions = { idleMinutes: 30, hours: 12 };
+const cookies = { signIn: '__Host-signin', session: '__Host-session' };
 const tid = '6f1c9e2a-3b4d-4c5e-8f90-123456789abc';
 
 type Given = { provider?: ReturnType<typeof testProvider>; tenants?: string[] };
@@ -25,7 +24,7 @@ function setup({ provider = testProvider(), tenants }: Given = {}) {
     },
   } as unknown as Database;
   const clock = { now: Date.now() };
-  const settings = { origin, sessions, providers: [{ ...provider.settings, tenants }] };
+  const settings = { origin, sessions, cookies, providers: [{ ...provider.settings, tenants }] };
   const signIn = new SignIn(database, settings, () => clock.now, provider.fetch);
   async function arrive(user: { sub: string; tid?: string } = { sub: 'sam' }, before = () => {}) {
     const { redirect, cookie } = await signIn.begin({ provider: 'test' });
@@ -96,15 +95,15 @@ test('without its own cookie and state a callback sends nothing to the provider'
 });
 
 test('a sealed cookie is new each time and opens until it expires', () => {
-  const { seal, open } = sealer();
+  const { seal, open } = sealer('one');
   const pending = { provider: 'test', state: 's', nonce: 'n', verifier: 'v', expires: 1000 };
   const [first, second] = [seal(pending), seal(pending)];
   assert.notEqual(first, second);
   assert.deepEqual(open(first, 999), pending);
   assert.equal(open(first, 1000), undefined);
-  assert.equal(open(sealer().seal(pending), 0), undefined);
+  assert.equal(open(sealer('one').seal(pending), 0), undefined);
   assert.equal(open(`${first.slice(0, 20)}${first[20] === 'A' ? 'B' : 'A'}${first.slice(21)}`, 0), undefined);
-  assert.equal(readCookie(`a=1; ${signInCookie}=${first}`, signInCookie), first);
+  assert.equal(readCookie(`a=1; ${cookies.signIn}=${first}`, cookies.signIn), first);
 });
 
 test('a provider that does not answer is remembered for 30 seconds', async () => {
@@ -161,13 +160,13 @@ test('a provider that stops answering during sign-in is reported as unavailable'
 test('a database that fails leaves nobody signed in', async () => {
   const provider = testProvider();
   const database = { withLookup: async () => Promise.reject(new Error('gone')) } as unknown as Database;
-  const signIn = new SignIn(database, { origin, sessions, providers: [provider.settings] }, Date.now, provider.fetch);
+  const signIn = new SignIn(database, { origin, sessions, cookies, providers: [provider.settings] }, Date.now, provider.fetch);
   const { redirect, cookie } = await signIn.begin({ provider: 'test' });
   const callback = provider.authorize(redirect, { sub: 'sam' }).slice(origin.origin.length);
-  const { location, cookies } = await signIn.finish(callback, cookie.split(';')[0]);
+  const { location, cookies: set } = await signIn.finish(callback, cookie.split(';')[0]);
   assert.equal(location, refusedAs('unavailable'));
-  assert.equal(cookies.length, 1);
-  assert.match(cookies[0], /^__Host-signin=;/);
+  assert.equal(set.length, 1);
+  assert.match(set[0], /^__Host-signin=;/);
 });
 
 test('an email is kept only when it is short plain text', async () => {
@@ -191,15 +190,15 @@ test('only a known provider and a short code begin a sign-in', async () => {
 
 test('provider settings are checked before serving', () => {
   const env = {
-    ACCOUNTING_SIGNIN_PROVIDERS: 'work-id',
-    ACCOUNTING_SIGNIN_WORK_ID_ISSUER: 'https://issuer.test',
-    ACCOUNTING_SIGNIN_WORK_ID_CLIENT_ID: 'accounting',
-    ACCOUNTING_SIGNIN_WORK_ID_CLIENT_SECRET_FILE: new URL(import.meta.url).pathname,
+    EXAMPLE_SIGNIN_PROVIDERS: 'work-id',
+    EXAMPLE_SIGNIN_WORK_ID_ISSUER: 'https://issuer.test',
+    EXAMPLE_SIGNIN_WORK_ID_CLIENT_ID: 'accounting',
+    EXAMPLE_SIGNIN_WORK_ID_CLIENT_SECRET_FILE: new URL(import.meta.url).pathname,
   };
-  assert.deepEqual(providerSettings({}), []);
-  assert.equal(providerSettings(env)[0].clientId, 'accounting');
-  assert.equal(providerSettings(env)[0].label, 'work-id');
-  assert.equal(providerSettings({ ...env, ACCOUNTING_SIGNIN_WORK_ID_LABEL: 'Work' })[0].label, 'Work');
+  assert.deepEqual(providerSettings({}, 'EXAMPLE'), []);
+  assert.equal(providerSettings(env, 'EXAMPLE')[0].clientId, 'accounting');
+  assert.equal(providerSettings(env, 'EXAMPLE')[0].label, 'work-id');
+  assert.equal(providerSettings({ ...env, EXAMPLE_SIGNIN_WORK_ID_LABEL: 'Work' }, 'EXAMPLE')[0].label, 'Work');
   for (const [name, value] of [
     ['ISSUER', 'http://issuer.test'],
     ['ISSUER', 'https://issuer.test?a=1'],
@@ -209,24 +208,10 @@ test('provider settings are checked before serving', () => {
     ['LABEL', 'a'.repeat(41)],
     ['LABEL', 'a\nb'],
   ]) {
-    const bad = { ...env, [`ACCOUNTING_SIGNIN_WORK_ID_${name}`]: value };
-    assert.throws(() => providerSettings(bad), new RegExp(`ACCOUNTING_SIGNIN_WORK_ID_${name}`), value);
+    const bad = { ...env, [`EXAMPLE_SIGNIN_WORK_ID_${name}`]: value };
+    assert.throws(() => providerSettings(bad, 'EXAMPLE'), new RegExp(`EXAMPLE_SIGNIN_WORK_ID_${name}`), value);
   }
   for (const names of ['Google', 'a,a', 'a b']) {
-    assert.throws(() => providerNames({ ACCOUNTING_SIGNIN_PROVIDERS: names }), /ACCOUNTING_SIGNIN_PROVIDERS/);
+    assert.throws(() => providerNames({ EXAMPLE_SIGNIN_PROVIDERS: names }, 'EXAMPLE'), /EXAMPLE_SIGNIN_PROVIDERS/);
   }
-});
-
-test('a user is added only for a configured provider', async () => {
-  const warned: string[] = [];
-  const output = { say: () => {}, warn: (line: string) => void warned.push(line) };
-  const status = await userCommands['users add'].act(
-    { database: {} as Database },
-    { tenant: tid, provider: 'other', name: 'Sam' },
-    output,
-    {} as never,
-    { ACCOUNTING_SIGNIN_PROVIDERS: 'google' },
-  );
-  assert.equal(status, exit.refusedInput);
-  assert.match(warned.join(), /google/);
 });
