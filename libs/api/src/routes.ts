@@ -13,6 +13,8 @@ export const routes = {
   coding: 'api/bank/lines/:line/coding',
   codingUndo: 'api/bank/lines/:line/coding/undo',
   billSupplyInfo: 'api/bills/:id/supply-info',
+  heldLine: 'api/bank/lines/:line/held',
+  bankUploads: 'api/bank/accounts/:id/uploads',
   trialBalance: 'api/reports/trial-balance',
   trialBalanceExport: 'api/reports/trial-balance/export',
   accountLines: 'api/reports/account-lines',
@@ -89,6 +91,21 @@ export type BankLine = {
 };
 
 export type BankLines = { lines: BankLine[]; next: string | null; open: number | null };
+
+export type HeldLine = { candidates: BankLine[] };
+
+export type HeldDecision = { same: string | null };
+
+export type UploadedLine = {
+  row: number;
+  date: string;
+  amount: Money;
+  description: string;
+  verdict: 'new' | 'known' | 'possible' | 'stored';
+  chosen: boolean;
+};
+
+export type BankUpload = { lines: UploadedLine[]; zero: number; early: number; upload: string | null };
 
 export type CodingPart =
   | { account: string; amount: string; tax?: string; reason?: string; supplyInfo?: 'held' | 'not_held' }

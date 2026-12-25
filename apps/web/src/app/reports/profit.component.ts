@@ -4,7 +4,8 @@ import { NoticeComponent } from '../notice.component.ts';
 import { API, SESSION } from '../services.ts';
 import { profitView } from './profit-view.ts';
 import { ReportStore } from './report-state.ts';
-import { periodAsked, reportProblem, today } from './report-texts.ts';
+import { dayAsked, periodAsked, reportProblem, today } from './report-texts.ts';
+import type { ApiError } from '../api.ts';
 import { profitAndLoss, profitExport, type ProfitAsked } from './reports-api.ts';
 import { StatementComponent } from './statement.component.ts';
 
@@ -13,15 +14,16 @@ import { StatementComponent } from './statement.component.ts';
   imports: [NoticeComponent, StatementComponent],
   template: `
     @let now = store.state();
+    @let period = dates();
     <h1 tabindex="-1">Profit and loss</h1>
     <form class="no-print" (submit)="show($event, start.value, end.value, earlier.checked)">
       <label>
         From
-        <input #start type="date" required [value]="asked.from" />
+        <input #start type="date" required [value]="period.from" />
       </label>
       <label>
         To
-        <input #end type="date" required [value]="asked.to" />
+        <input #end type="date" required [value]="period.to" />
       </label>
       <label class="check">
         <input #earlier type="checkbox" [checked]="asked.compare" />
@@ -67,7 +69,7 @@ import { StatementComponent } from './statement.component.ts';
         }
         <p class="actions no-print">
           <button type="button" (click)="print()">Print</button>
-          <a [href]="file(asked)" download>Download CSV</a>
+          <a [href]="file(period)" download>Download CSV</a>
         </p>
       }
     }
@@ -86,19 +88,24 @@ export class ProfitComponent implements OnChanges {
     const now = this.store.state();
     return now.kind === 'ready' ? profitView(now.report, this.asked.compare) : undefined;
   });
-  protected readonly problem = reportProblem;
+  protected readonly dates = computed((): ProfitAsked => {
+    const now = this.store.state();
+    return now.kind === 'ready' ? { ...this.asked, from: now.report.from, to: now.report.to } : this.asked;
+  });
+  protected readonly problem = (error: ApiError) => reportProblem(error, this.asked.from !== '');
   protected readonly file = profitExport;
   protected asked: ProfitAsked = { from: '', to: '', compare: false };
 
   ngOnChanges(): void {
     const now = this.#session.state();
     const fallback = today(now.kind === 'signed-in' ? now.session.timeZone : 'UTC');
-    this.asked = { ...periodAsked(this.from(), this.to(), fallback), compare: this.compare() === 'true' };
+    const given = dayAsked(this.from()) || dayAsked(this.to());
+    this.asked = { ...(given ? periodAsked(this.from(), this.to(), fallback) : { from: '', to: '' }), compare: this.compare() === 'true' };
     void this.store.load(this.asked);
   }
 
   protected readonly linesOf = (account: string) => {
-    const { from, to, compare } = this.asked;
+    const { from, to, compare } = this.dates();
     return { account, from, to, since: from, asOf: to, compare: compare ? 'true' : null };
   };
 

@@ -21,6 +21,10 @@ export type Action =
   | 'rates_imported'
   | 'line_same'
   | 'line_different'
+  | 'file_imported'
+  | 'upload_removed'
+  | 'line_excluded'
+  | 'line_included'
   | 'report_line_set'
   | 'gateway_set';
 

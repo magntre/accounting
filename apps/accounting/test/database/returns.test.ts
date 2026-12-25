@@ -193,6 +193,7 @@ test('a bill paid before its tax invoice was held is claimed from the day it was
   assert.equal(code((await record(unheld, '2025-05-01'))!), 'done');
   const next = await previewed('2025-09-30');
   assert.deepEqual(next.lines.filter(({ document }) => document).map(({ document }) => document!.number), ['4']);
+  assert.deepEqual(next.late.flatMap(({ items }) => items.map(({ tax }) => tax.amount)), ['300']);
   assert.equal((await inTenant("SELECT FROM events WHERE action = 'supply_info_recorded'")).length, 3);
   assert.deepEqual(await inTenant('SELECT FROM supply_information', theirs), []);
   await assert.rejects(inTenant('DELETE FROM supply_information'), /permission denied/);
