@@ -9,6 +9,7 @@ import { refused, type Refusal, type Refused } from '../refusal.ts';
 
 export const openItemsFile = {
   header: ['kind', 'number', 'party', 'date', 'account', 'code', 'gross', 'tax', 'supply_info'],
+  optional: ['due_date'],
   maxBytes: 256 * 1024,
   maxRows: 1000,
 };
@@ -29,7 +30,7 @@ export type ItemLine = {
   gross: bigint;
   supplyInfo: SupplyInfo | null;
 };
-export type Item = { row: number; kind: Kind; number: string; party: string; date: Day; lines: ItemLine[] };
+export type Item = { row: number; kind: Kind; number: string; party: string; date: Day; dueDate: Day | null; lines: ItemLine[] };
 export type Account = { id: string; code: string; role: string | null; bank: boolean };
 export type Context = {
   currency: string;
@@ -56,6 +57,9 @@ function readRow({ row, fields }: CsvRow, { currency, openingDate }: Context, ba
   if (!plain(party, 200)) bad('party', 'party', 'a party is 1 to 200 characters');
   if (!isDate(date) || date > openingDate) {
     bad('date', 'bad_date', `a date is written YYYY-MM-DD and is not after the opening date ${openingDate}`);
+  }
+  if (fields.due_date && (!isDate(fields.due_date) || fields.due_date < date)) {
+    bad('due_date', 'bad_date', 'a due date is empty, or written YYYY-MM-DD and not before the date');
   }
   if (!gross) bad('gross', 'bad_amount', `an amount is not zero: a sign if any, then digits with the decimals of the currency, ${atMost(currency)}`);
   if ((kind !== 'invoice' && kind !== 'bill') || !gross) return undefined;
@@ -124,9 +128,10 @@ export function judgeItems(rows: CsvRow[], context: Context): Item[] | Refused {
     }
     const amounts = judgeTax(read, totals.get(keyOf(read))!, context, bad);
     const supplyInfo = amounts && judgeSupplyInfo(read, amounts.tax, bad);
-    const item = items.get(keyOf(read)) ?? { row, kind, number, party, date, lines: [] };
+    const item = items.get(keyOf(read)) ?? { row, kind, number, party, date, dueDate: fields.due_date || null, lines: [] };
     items.set(keyOf(read), item);
     if (item.date !== date) bad('date', 'two_dates', `the rows of one ${kind} have one date`);
+    if (item.dueDate !== (fields.due_date || null)) bad('due_date', 'two_dates', `the rows of one ${kind} have one due date`);
     if (account && amounts && supplyInfo !== undefined) item.lines.push({ account: account.id, ...amounts, supplyInfo });
   }
   for (const [key, total] of totals) {

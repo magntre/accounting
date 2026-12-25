@@ -17,6 +17,11 @@ test('rows are read with their numbers, quotes and both line ends', () => {
   assert.deepEqual(read('code,name\n1,'), { unused: [], rows: [{ row: 2, fields: { code: '1', name: '' } }] });
 });
 
+test('an optional column is read, and is not among the columns left unused', () => {
+  const headed = readCsv(Buffer.from('code,note,extra,name\n1,n,e,a\n'), { ...options, optional: ['note'], skip: 0 });
+  assert.deepEqual(headed, { unused: ['extra'], rows: [{ row: 2, fields: { code: '1', name: 'a', note: 'n' } }] });
+});
+
 test('the limits themselves are accepted', () => {
   const full = 'code,name\n1,a\n2,a\n3,';
   assert.ok('rows' in read(full + 'a'.repeat(100 - full.length)));

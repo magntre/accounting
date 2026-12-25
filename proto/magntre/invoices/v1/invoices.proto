@@ -68,6 +68,7 @@ message Invoice {
   Money tax_total = 5;
   bool closed = 6;
   repeated Line lines = 7;
+  string due_date = 8;
 }
 
 message Line {

@@ -6,8 +6,8 @@ import { test } from 'node:test';
 const copy = {
   file: new URL('../../../../proto/magntre/invoices/v1/invoices.proto', import.meta.url),
   from: 'magntre/contract-accounting',
-  commit: 'e9626f113581fe5a82d1c59fb187c632f8da38c8dd8d2ff8a3729b9d55512586',
-  sha256: 'e22214595a28219c9344b6bf284843ddbffc72c6e05680282e37632e73f9ea97',
+  commit: 'a1d65a9f3099e6ca519b7e980cad3a02707e84cbc83a007578a381cfe606f329',
+  sha256: '37260a0422dfa89ae983f1f0035ca94b07dd1aa099743b0e8ec7bd5c06f55ec3',
 };
 
 test('the contract copy is unchanged; take a change from its repository', () => {

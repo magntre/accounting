@@ -92,8 +92,10 @@ everyone else from signing in.
 
 An expired certificate, or a key that is not its key, stops `serve` from
 starting; under 14 days left is warned about, at start and then once a day while
-it serves. A new certificate or a new build of
-the interface takes effect at the next start. `GET /healthz` answers 200 when the
+it serves. The certificate and key are read again every minute, so a renewed
+pair is served to new connections without a restart. A pair that cannot be read,
+does not match, has ended or is for another host is logged, and the certificate
+in use is kept. A new build of the interface takes effect at the next start. `GET /healthz` answers 200 when the
 database answers and 503 otherwise, probes arriving together share one database
 check, and like every request needs the host of the
 origin, so a health probe sends that name. On a stop signal, requests under way
@@ -473,8 +475,11 @@ in the books and does not count: `notBooked`, on the document and in `totals`,
 says how much that is. A refused coding of a bank line releases the line, so it is
 not counted at all. `age` counts from the due date, else
 the document date: `notDue`, `to30`, `to60`, `to90` or `over90` days past it.
-Nothing records a due date yet, so every document ages from its own date, and
-one on credit terms shows as days past before it is due.
+A due date is the one that came with the last delivery of the invoice that was
+accepted or unchanged, a held one only once it is released, else the one the
+open-items file gave. It is taken as it stands now, also for an earlier `date`. A
+document with neither ages from its own date, and on credit terms shows as days
+past before it is due.
 `totals` sums them per currency; no home currency total is converted.
 `control` sets the balance of the control account at the date, `ledger`, against
 the sum of the documents, `documents`; `difference` is the first less the second
@@ -696,12 +701,18 @@ empty. A bill line with tax says in `supply_info` whether its tax invoice is hel
 `held` or `not_held`. It is empty on every other line. Amounts are in the home currency of the books. A number has up to 50 characters and
 a party up to 200. A file has at most 1000 rows and 256 KiB.
 
+The header may end in one more column, `due_date`: the day the document is to be
+paid by, written like `date` and not before it, the same on every row of a
+document. Where it is empty or the column is left out, the due date is unknown,
+and `open-items list` says so.
+
 Nothing is posted to the ledger, because the opening balances already hold these
 amounts. The command shows the file's totals beside the opening balances of the
 accounts with the roles `receivable`, `payable` and `tax_pending`, with the
 difference. A difference is not refused. Without `--book` nothing is written. A
 document that is stored already is left alone, and one with the same number and
 other content is refused until `open-items remove` marks the stored one as removed.
+A due date counts as content only where the file gives one.
 The order of a document's lines does not count. `open-items list` prints the ID that
 `remove` takes first on each line. A removal is not undone: importing the file again
 stores a new document. A stored bill keeps what it said about its tax invoice,

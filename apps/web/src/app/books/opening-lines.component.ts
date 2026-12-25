@@ -1,5 +1,5 @@
 import { Component, computed, input } from '@angular/core';
-import { formatFigure } from '../format.ts';
+import { formatFigure } from '../../../../../libs/web/src/format.ts';
 import type { OpeningLine } from './books-api.ts';
 import { lineCount } from './opening-texts.ts';
 

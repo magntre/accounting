@@ -248,3 +248,19 @@ test('a sound invoice is read as the sale it books', () => {
   const held = read({ invoice: { ...invoice, total: nzd('1') } });
   assert.deepEqual([held.held, held.sale], ['LINES_TOTAL', undefined]);
 });
+
+test('a usable due date is kept and changes neither the content nor whether it is held', () => {
+  const due = (due_date: string) => read({ invoice: { ...invoice, due_date } });
+  assert.equal(read().dueDate, undefined);
+  assert.equal(due(invoice.billing_date).dueDate, invoice.billing_date);
+  assert.equal(due('2030-01-31').dueDate, '2030-01-31');
+  assert.equal(due('2030-01-31').content.hash, read().content.hash);
+  for (const [given, reason] of [
+    ['31/01/2030', 'not_a_day'],
+    ['2026-02-30', 'not_a_day'],
+    ['2025-01-01', 'before_billing_date'],
+  ] as const) {
+    const { dueDate, unusableDueDate, held } = due(given);
+    assert.deepEqual([dueDate, unusableDueDate, held], [undefined, reason, undefined]);
+  }
+});

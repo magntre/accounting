@@ -1,5 +1,5 @@
 import type { ApiError } from '../api.ts';
-import { formatDay } from '../format.ts';
+import { formatDay } from '../../../../../libs/web/src/format.ts';
 import { today } from '../reports/report-texts.ts';
 import type { BankUploadEntry } from './uploads-api.ts';
 

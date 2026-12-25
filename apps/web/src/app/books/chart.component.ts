@@ -1,6 +1,6 @@
 import { afterNextRender, Component, ElementRef, inject, Injector, signal } from '@angular/core';
-import { NoticeComponent } from '../notice.component.ts';
-import { moveInRows } from '../row-in-hand.ts';
+import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
+import { moveInRows } from '../../../../../libs/web/src/row-in-hand.ts';
 import { API } from '../services.ts';
 import { ChartStore } from './chart-state.ts';
 import { changes, importLabel, listCaption, problem, rowProblem, summary } from './chart-texts.ts';

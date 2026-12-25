@@ -1,6 +1,6 @@
 import { Component, computed, inject, input, type OnChanges } from '@angular/core';
 import { Router } from '@angular/router';
-import { NoticeComponent } from '../notice.component.ts';
+import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { API, SESSION } from '../services.ts';
 import { ages, owedView } from './owed-view.ts';
 import { ReportStore } from './report-state.ts';

@@ -1,4 +1,4 @@
-import { formatFigure } from '../format.ts';
+import { formatFigure } from '../../../../../libs/web/src/format.ts';
 import type { CodingChoices } from './coding-api.ts';
 import type { Entered } from './parts-draft.ts';
 
