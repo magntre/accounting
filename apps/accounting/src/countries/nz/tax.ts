@@ -23,6 +23,10 @@ export function codes({ registered }: TaxSettings): readonly TaxCode[] {
   return registered ? codeList.map(({ code, direction, reasons }) => ({ code, direction, reasons })) : [];
 }
 
+export function directionOf(code: string): TaxCode['direction'] | undefined {
+  return codeList.find((candidate) => candidate.code === code)?.direction;
+}
+
 function no(code: string, message: string): Refused {
   return refused({ code, message });
 }

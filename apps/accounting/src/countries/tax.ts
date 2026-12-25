@@ -26,10 +26,32 @@ export type PaidLine = { currency: string; gross: bigint; tax: bigint; dueGross:
 
 export type Period = { start: Day; end: Day; due: Day };
 
+export type Due = { code: string; date: Day; documentDate?: Day; currency: string; tax: bigint; gross: bigint };
+
+export type ReturnFigures = {
+  currency: string;
+  boxes: Record<string, bigint>;
+  toPay: bigint;
+  rounding: bigint;
+  warnings: { code: string; message: string }[];
+};
+
+export type EarlierReturn = { currency: string; toPay: bigint; outputTax: bigint; carried: bigint };
+
+export type LateAdvice<T> = { due: T; advice: 'include' | 'amend' | 'reason_needed'; ground: string };
+
 export type TaxRules = {
   codes(settings: TaxSettings): readonly TaxCode[];
   checkSettings(next: TaxSettings, change?: { from: TaxSettings; startsOn: Day }): Refused | undefined;
   split(line: TaxLine, settings: TaxSettings): TaxAmounts | Refused;
   paidInPart(lines: readonly PaidLine[], paidToDate: Money): TaxAmounts[] | Refused;
   periodOf(day: Day, settings: TaxSettings, registeredOn: Day): Period | Refused;
+  returnFigures(dues: readonly Due[], before?: ReturnFigures): ReturnFigures | Refused;
+  lateReasons: readonly string[];
+  lateAdvice<T extends Due>(
+    dues: readonly T[],
+    original: EarlierReturn | undefined,
+    current: Period,
+    reason?: string,
+  ): LateAdvice<T>[] | Refused;
 };
