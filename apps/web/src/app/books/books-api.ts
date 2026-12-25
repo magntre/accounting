@@ -42,15 +42,16 @@ const states: Record<OpeningEntry['state'], true> = { pending: true, booked: tru
 
 const areLines = (lines: OpeningLine[] | undefined) => Array.isArray(lines) && lines.every((line) => typeof line?.code === 'string' && (line.side === 'debit' || line.side === 'credit') && isMoney(line.amount));
 
-function entry(body: unknown): OpeningEntry | null {
-  const opening = (body as Partial<Opening> | undefined)?.opening;
-  if (opening === null) return null;
+function answered(body: unknown): Opening {
+  const { opening, sends } = (body ?? {}) as Partial<Opening>;
+  if (typeof sends !== 'boolean') throw badAnswer();
+  if (opening === null) return { opening, sends };
   if (typeof opening?.date !== 'string' || !Object.hasOwn(states, String(opening.state)) || !areLines(opening.lines)) throw badAnswer();
-  return opening;
+  return { opening, sends };
 }
 
-export async function readOpening(api: Api): Promise<OpeningEntry | null> {
-  return entry(await api.get(`/${routes.opening}`));
+export async function readOpening(api: Api): Promise<Opening> {
+  return answered(await api.get(`/${routes.opening}`));
 }
 
 export async function checkOpening(api: Api, file: Blob, date: string): Promise<OpeningPlan> {
@@ -60,7 +61,7 @@ export async function checkOpening(api: Api, file: Blob, date: string): Promise<
   return body as OpeningPlan;
 }
 
-export async function bookOpening(api: Api, file: Blob, plan: OpeningPlan): Promise<OpeningEntry | null> {
+export async function bookOpening(api: Api, file: Blob, plan: OpeningPlan): Promise<Opening> {
   const query = new URLSearchParams({ date: plan.date, difference: plan.difference.amount });
-  return entry(await api.postCsv(`/${routes.opening}?${query}`, file));
+  return answered(await api.postCsv(`/${routes.opening}?${query}`, file));
 }

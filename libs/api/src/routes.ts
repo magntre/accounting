@@ -60,7 +60,7 @@ export type OpeningEntry = {
   lines: OpeningLine[];
 };
 
-export type Opening = { opening: OpeningEntry | null };
+export type Opening = { opening: OpeningEntry | null; sends: boolean };
 
 export type WaitingPostings = { count: number; minutes: number };
 

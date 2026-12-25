@@ -49,7 +49,7 @@ export class SummaryComponent {
   protected readonly line = summaryLine;
   protected readonly steps = resource({
     loader: async () => {
-      const [accounts, opening] = await Promise.all([chart(this.#api), readOpening(this.#api)]);
+      const [accounts, { opening }] = await Promise.all([chart(this.#api), readOpening(this.#api)]);
       return firstSteps(accounts, opening);
     },
   });

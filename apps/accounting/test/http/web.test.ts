@@ -90,7 +90,7 @@ const database = {
 const lines: string[] = [];
 let logged = () => {};
 let permissionKey: string;
-let start: (given: object, ledger?: object, delivers?: boolean) => Promise<typeof web>;
+let start: (given: object, ledger?: object, delivers?: boolean, served?: string) => Promise<typeof web>;
 let web: {
   app: { get: (token: unknown) => ModulesContainer; getHttpServer: () => { requestTimeout: number; headersTimeout: number } };
   port: number;
@@ -115,7 +115,7 @@ before(async () => {
     lines.push(line);
     logged();
   };
-  start = (given, ledger, delivers) => serve.startWeb(settings, given, log, { now: () => 0, ledger, delivers });
+  start = (given, ledger, delivers, served) => serve.startWeb({ ...settings, tenant: served ?? null }, given, log, { now: () => 0, ledger, delivers });
   web = await start(database);
 });
 
@@ -239,7 +239,7 @@ test('the books API takes a CSV file and says why it refuses one', async () => {
   assert.deepEqual(JSON.parse((await send('GET', '/api/accounts', session('c'))).body), {
     accounts: accounts.map(({ code, name, type }) => ({ code, name, type })),
   });
-  assert.deepEqual(JSON.parse((await send('GET', '/api/opening', session('c'))).body), { opening: null });
+  assert.deepEqual(JSON.parse((await send('GET', '/api/opening', session('c'))).body), { opening: null, sends: true });
   const header = await post('d', '/api/accounts/import', 'code\n');
   assert.deepEqual(detailed(header), [400, 'refused', [{ code: 'bad_header', row: 1 }]]);
   const unset = await post('d', '/api/accounts/import?dryRun=true', 'code,name,type\n');
@@ -251,6 +251,20 @@ test('the books API takes a CSV file and says why it refuses one', async () => {
   assert.deepEqual(JSON.parse(plan.body).difference, { amount: '500', currency: 'NZD' });
   const disagreed = await post('f', '/api/opening?date=2026-03-31&difference=5.00', balances);
   assert.deepEqual(detailed(disagreed), [409, 'conflict', [{ code: 'difference' }]]);
+});
+
+test('the screen is told whether what a business books is sent', async () => {
+  const kept = web;
+  try {
+    for (const [served, sends] of [[user, false], [tenant, true]] as const) {
+      web = await start(database, undefined, undefined, served);
+      const answer = await send('GET', '/api/opening', { cookie: `__Host-session=${'o'.repeat(43)}` });
+      await web.close();
+      assert.deepEqual(JSON.parse(answer.body), { opening: null, sends });
+    }
+  } finally {
+    web = kept;
+  }
 });
 
 test('the postings waiting too long for the ledger are counted for the session’s tenant', async () => {
@@ -301,6 +315,23 @@ test('a server that only reads the ledger is given no sender', async () => {
     await web.close();
   }
   web = first;
+});
+
+test('the sender asks for nothing to deliver for a business the installation does not serve', async () => {
+  const { sendPending } = await built('web/books.controller.js');
+  const first = web;
+  const asked: boolean[] = [];
+  for (const served of [tenant, user]) {
+    let reads = 0;
+    const watched = { ...database, withTenant: async (given: string, work: (held: typeof client) => unknown) => ((reads += 1), database.withTenant(given, work)) };
+    web = await start(watched, {}, true, served);
+    const sender = (web.app as unknown as { get: (token: unknown, options: object) => (given: string) => Promise<unknown> }).get(sendPending, { strict: false });
+    await sender(tenant);
+    asked.push(reads > 0);
+    await web.close();
+  }
+  web = first;
+  assert.deepEqual(asked, [true, false]);
 });
 
 test('a report reads the books of the tenant of the session, and needs a ledger', async () => {

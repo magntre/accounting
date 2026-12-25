@@ -8,14 +8,14 @@ test('opening balances are checked, then booked', async ({ page }) => {
   await standInBooks(page);
   const money = (amount: string) => ({ amount, currency: 'NZD' });
   let booked = false;
-  await page.route('**/api/opening', (route) => route.fulfill({ json: { opening: booked ? openingEntry : null } }));
+  await page.route('**/api/opening', (route) => route.fulfill({ json: { opening: booked ? openingEntry : null, sends: true } }));
   await page.route('**/api/opening?**', (route) => {
     const query = new URL(route.request().url()).searchParams;
     if (query.has('dryRun')) {
       return route.fulfill({ json: { date: openingEntry.date, lines: openingEntry.lines, debits: money('1250000'), credits: money('184050'), difference: money('1065950') } });
     }
     booked = query.get('difference') === '1065950';
-    return route.fulfill({ json: { opening: openingEntry } });
+    return route.fulfill({ json: { opening: openingEntry, sends: true } });
   });
   await page.goto('/settings/opening');
   await page.getByLabel('Balances as at the end of').fill(openingEntry.date);

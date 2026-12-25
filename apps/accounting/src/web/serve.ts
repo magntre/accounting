@@ -12,6 +12,7 @@ import { sender } from '../outbox/sender.ts';
 import { SignIn } from '../../../../libs/signin/src/flow.ts';
 import { ApiError } from './errors.ts';
 import type { Clock } from '../../../../libs/signin/src/clock.ts';
+import { onlyFor } from '../books/submit-opening.ts';
 import { RateLimit } from '../../../../libs/signin/src/web/limits.ts';
 import { protect, serveInterface } from '../../../../libs/signin/src/web/serve.ts';
 import { noteFailure, sendError, type Response } from './response.ts';
@@ -56,9 +57,10 @@ export async function startWeb(
       database,
       signIn,
       new RateLimit(settings.apiPerSession, now),
-      ledger && delivers ? sender(database, ledger, ledgerLog) : null,
+      ledger && delivers ? onlyFor(settings.tenant, sender(database, ledger, ledgerLog)) : null,
       ledger ? logged(ledger, 'command=serve', ledgerLog) : null,
       settings.rates,
+      settings.tenant,
     ),
     {
       logger: false,
