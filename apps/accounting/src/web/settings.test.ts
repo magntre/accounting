@@ -38,6 +38,14 @@ test('settings are read, with their defaults', () => {
   assert.equal(webSettings({ ...env, ACCOUNTING_WEB_JSON_BYTES: '10' }).jsonBytes, 10);
 });
 
+test('the one business the installation delivers for is read from its file, when one is named', () => {
+  const tenant = '6f1c9e2a-3b4d-4c5e-8f90-123456789abc';
+  assert.equal(webSettings(env).tenant, null);
+  assert.equal(webSettings({ ...env, ACCOUNTING_TENANT_FILE: written('tenant', `${tenant}\n`) }).tenant, tenant);
+  assert.throws(() => webSettings({ ...env, ACCOUNTING_TENANT_FILE: written('other', 'acme') }), /does not hold a tenant id/);
+  assert.throws(() => webSettings({ ...env, ACCOUNTING_TENANT_FILE: join(directory, 'none') }), /cannot be read/);
+});
+
 test('a certificate close to its end is warned about, and an expired one refused', () => {
   assert.match(webSettings(env).warnings[0], /expires/);
   assert.throws(() => webSettings(env, Date.now() + 3 * 86_400_000), /expired/);

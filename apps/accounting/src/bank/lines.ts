@@ -2,13 +2,14 @@ import { createHash, randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import { isTenant as isUuid, type Database } from '../database/database.ts';
 import { refused, type Refused } from '../refusal.ts';
+import { record, type Actor } from '../users/events.ts';
 import type { BankAccount } from './accounts.ts';
 import { classify, type Stored, type Verdict } from './duplicates.ts';
 import { positionIn, type Line } from './statement.ts';
 
 export type Sorted = Line & { verdict: Verdict; chosen: boolean };
 export type Imported = { lines: Sorted[]; upload?: string };
-export type Upload = { file: Uint8Array; lines: Line[]; add: number[]; save: boolean };
+export type Upload = { file: Uint8Array; lines: Line[]; add: number[]; save: boolean; by: Actor };
 export type StoredLine = {
   id: string;
   upload: string;
@@ -52,7 +53,7 @@ export async function importStatement(
   database: Database,
   tenant: string,
   account: BankAccount,
-  { file, lines, add, save }: Upload,
+  { file, lines, add, save, by }: Upload,
 ): Promise<Imported | Refused> {
   const hash = createHash('sha256').update(file).digest();
   return database.withTenant(tenant, async (client) => {
@@ -62,10 +63,10 @@ export async function importStatement(
       const verdict = verdicts[index];
       return { ...line, verdict, chosen: verdict === 'new' || (verdict !== 'stored' && add.includes(line.row)) };
     });
-    const addable = new Set(sorted.filter(({ verdict }) => verdict === 'known' || verdict === 'possible').map(({ row }) => row));
+    const addable = new Set(sorted.filter(({ verdict }) => verdict !== 'new').map(({ row }) => row));
     const wrong = add.filter((row) => !addable.has(row));
     if (wrong.length) {
-      const message = 'only a row shown as known or possible can be named to be added';
+      const message = 'only a row shown as known, possible or stored can be named to be added';
       return refused(...wrong.map((row) => ({ code: 'bad_add', row, message })));
     }
     const chosen = sorted.filter((line) => line.chosen);
@@ -98,6 +99,7 @@ export async function importStatement(
         chosen.map(positionIn(lines)),
       ],
     );
+    await record(client, { tenant, at: new Date(), by, action: 'file_imported', subject: upload });
     return { lines: sorted, upload };
   });
 }
@@ -122,7 +124,7 @@ export async function storedLines(database: Database, tenant: string, account: s
   });
 }
 
-export async function removeUpload(database: Database, tenant: string, upload: string): Promise<number | Refused> {
+export async function removeUpload(database: Database, tenant: string, upload: string, by: Actor): Promise<number | Refused> {
   const unknown = refused({ code: 'no_upload', message: 'there is no such upload of a file, or it is removed already' });
   if (!isUuid(upload)) return unknown;
   return database.withTenant(tenant, async (client) => {
@@ -156,11 +158,18 @@ export async function removeUpload(database: Database, tenant: string, upload: s
       'UPDATE bank_lines SET removed_at = now() WHERE tenant_id = $1 AND upload_id = $2 AND removed_at IS NULL',
       [tenant, upload],
     );
+    await record(client, { tenant, at: new Date(), by, action: 'upload_removed', subject: upload });
     return lines.rowCount ?? 0;
   });
 }
 
-export async function markLine(database: Database, tenant: string, line: string, reason: string | null): Promise<Refused | undefined> {
+export async function markLine(
+  database: Database,
+  tenant: string,
+  line: string,
+  reason: string | null,
+  by: Actor,
+): Promise<Refused | undefined> {
   const unknown = refused({ code: 'no_line', message: 'there is no such line, or its upload is removed' });
   if (reason !== null && !/^\P{Cc}{1,200}$/u.test(reason)) {
     return refused({ code: 'reason', message: 'a reason is 1 to 200 characters' });
@@ -184,6 +193,9 @@ export async function markLine(database: Database, tenant: string, line: string,
       'UPDATE bank_lines SET excluded_reason = $3 WHERE tenant_id = $1 AND id = $2 AND removed_at IS NULL',
       [tenant, line, reason],
     );
-    return marked.rowCount ? undefined : unknown;
+    if (!marked.rowCount) return unknown;
+    const action = reason === null ? 'line_included' : 'line_excluded';
+    await record(client, { tenant, at: new Date(), by, action, subject: line });
+    return undefined;
   });
 }

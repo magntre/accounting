@@ -34,6 +34,8 @@ services:
     volumes:
       - ./apps/accounting/test/roles.sql:/docker-entrypoint-initdb.d/roles.sql:ro
       - ./apps/payroll-nz/test/roles.sql:/docker-entrypoint-initdb.d/payroll-nz.sql:ro
+      - ./apps/payments/test/roles.sql:/docker-entrypoint-initdb.d/payments.sql:ro
+      - ./apps/ird-nz/test/roles.sql:/docker-entrypoint-initdb.d/ird-nz.sql:ro
     tmpfs:
       - /var/lib/postgresql
     networks: [database]
