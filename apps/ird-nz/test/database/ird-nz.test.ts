@@ -34,7 +34,7 @@ async function ran(command: 'migrate' | 'check') {
       ? { IRD_NZ_MIGRATOR_DATABASE: at('ird_nz_migrator') }
       : { IRD_NZ_DATABASE: at('ird_nz_server') }),
   };
-  const status = await run([command], env, { say: (line) => lines.push(line), warn: (line) => lines.push(line) });
+  const status = await run([command], env, { say: (line) => lines.push(line), warn: (line) => lines.push(line) }, async () => {});
   return { status, last: lines.at(-1) };
 }
 
@@ -62,7 +62,14 @@ test('the migrated database passes the check as the server, and not as its owner
   assert.deepEqual(await ran('check'), { status: 0, last: 'check passed' });
   assert.match(judge(await owner.read(readFacts), loadMigrations()).join('\n'), /the role owns persons/);
   const asOwner = { IRD_NZ_INSECURE_DATABASE_CONNECTION: '1', IRD_NZ_DATABASE: at('ird_nz_migrator') };
-  assert.equal(await run(['check'], asOwner, { say: () => {}, warn: () => {} }), 3);
+  const silent = { say: () => {}, warn: () => {} };
+  const listened: string[] = [];
+  for (const [command, env] of [['check', asOwner], ['listen', asOwner]] as const) {
+    assert.equal(await run([command], env, silent, async () => void listened.push('as the owner')), 3);
+  }
+  const asServer = { ...asOwner, IRD_NZ_DATABASE: at('ird_nz_server') };
+  assert.equal(await run(['listen'], asServer, silent, async () => void listened.push('as the server')), 0);
+  assert.deepEqual(listened, ['as the server']);
 });
 
 test('registering again changes at most the name, and only a change is recorded', async () => {
