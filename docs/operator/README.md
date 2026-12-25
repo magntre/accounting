@@ -5,7 +5,7 @@ the ledger on one server. Accounting is not part of it yet.
 
 The app is at an early stage: it prepares its database, sets up a tenant's books,
 imports a chart of accounts, books opening balances, adds users and serves HTTPS
-for a browser interface that has no sign-in yet. The image is built with
+for a browser interface that cannot sign anyone in yet. The image is built with
 `docker build -f apps/accounting/Dockerfile .` and takes a command as its
 argument.
 
@@ -55,7 +55,7 @@ that hides client addresses is not supported.
 | `ACCOUNTING_WEB_ORIGIN` | The address people use, such as `https://books.example`, with no path. |
 | `ACCOUNTING_WEB_LISTEN` | Address and port to listen on, such as `0.0.0.0:8443`. |
 | `ACCOUNTING_WEB_CERT`, `ACCOUNTING_WEB_KEY` | PEM files with the certificate (and its chain) and its key. The certificate must be for the origin's host. |
-| `ACCOUNTING_WEB_ROOT` | The directory of the built interface, holding `index.html`. Everything in it is served; keep the certificate and key elsewhere. |
+| `ACCOUNTING_WEB_ROOT` | The directory of the built interface, holding `index.html`. The image sets it to the interface it was built with. Everything in it is served; keep the certificate and key elsewhere. |
 | `ACCOUNTING_WEB_JSON_BYTES`, `ACCOUNTING_WEB_CSV_BYTES` | Largest request body: 16384 and 262144 unless set. |
 | `ACCOUNTING_WEB_REQUEST_SECONDS`, `ACCOUNTING_WEB_HEADERS_SECONDS` | Time to receive a request and its headers, at most 3600: 30 and 10. The second is not more than the first. |
 | `ACCOUNTING_WEB_SIGNIN_PER_ADDRESS` | Sign-in requests a minute from one address (IPv6: one /64): 10. |
