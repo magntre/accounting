@@ -165,7 +165,7 @@ export type BankLine = {
   coding: { state: 'pending' | 'booked' | 'conflicted' } | null;
 };
 
-export type BankLines = { lines: BankLine[]; next: string | null; open: number | null };
+export type BankLines = { lines: BankLine[]; next: string | null; open: number | null; held: number | null };
 
 export type HeldLine = { candidates: BankLine[] };
 

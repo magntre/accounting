@@ -19,6 +19,8 @@ const listed = `bank_line_versions v JOIN bank_lines l ON l.tenant_id = v.tenant
 
 const uncoded = 'm.id IS NULL AND l.excluded_reason IS NULL AND NOT l.held AND l.gone_at IS NULL AND v.line_date >= b.first_date';
 
+const waiting = 'l.held AND l.gone_at IS NULL AND l.excluded_reason IS NULL AND v.line_date >= b.first_date';
+
 const columns = `l.id, v.line_date::text AS date, v.amount::text AS amount, v.currency, v.description,
   l.excluded_reason AS excluded, l.held, p.state AS coding`;
 
@@ -41,7 +43,7 @@ export async function linePage(
   account: string,
   before: Place | undefined,
   openOnly = false,
-): Promise<{ lines: ListedLine[]; next: string | null; open: number | null } | undefined> {
+): Promise<{ lines: ListedLine[]; next: string | null; open: number | null; held: number | null } | undefined> {
   if (!isUuid(account)) return undefined;
   return database.withTenant(tenant, async (client) => {
     const found = await client.query('SELECT FROM bank_accounts WHERE tenant_id = $1 AND id = $2', [tenant, account]);
@@ -50,7 +52,7 @@ export async function linePage(
       `SELECT ${columns}
        FROM ${listed} ${posted}
        WHERE v.tenant_id = $1 AND v.bank_account_id = $2 AND l.removed_at IS NULL
-         AND (NOT $6 OR ${uncoded})
+         AND (NOT $6 OR (${uncoded}) OR (${waiting}))
          AND v.line_date <= coalesce($3::date, 'infinity')
          AND ($3::date IS NULL OR (v.line_date, l.created_at, coalesce(l.position, l.file_row, 0), l.id) <
            (SELECT $3::date, c.created_at, coalesce(c.position, c.file_row, 0), c.id
@@ -61,11 +63,11 @@ export async function linePage(
     );
     const counted = !openOnly || before
       ? undefined
-      : await client.query<{ open: number }>(
-          `SELECT count(*)::int AS open FROM ${listed}
-           WHERE v.tenant_id = $1 AND v.bank_account_id = $2 AND l.removed_at IS NULL AND ${uncoded} AND ${current}`,
+      : await client.query<{ open: number; held: number }>(
+          `SELECT count(*) FILTER (WHERE ${uncoded})::int AS open, count(*) FILTER (WHERE ${waiting})::int AS held FROM ${listed}
+           WHERE v.tenant_id = $1 AND v.bank_account_id = $2 AND l.removed_at IS NULL AND ${current}`,
           [tenant, account],
         );
-    return { ...pageOf(rows), open: counted?.rows[0].open ?? null };
+    return { ...pageOf(rows), open: counted?.rows[0].open ?? null, held: counted?.rows[0].held ?? null };
   });
 }
