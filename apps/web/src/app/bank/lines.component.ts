@@ -41,6 +41,9 @@ import type { Line } from './entry-state.ts';
         </span>
       </div>
     }
+    @if (notice()) {
+      <app-notice role="status">{{ notice() }}</app-notice>
+    }
     @switch (now.kind) {
       @case ('loading') {
         <p class="muted" role="status">Loading lines…</p>
@@ -101,7 +104,7 @@ import type { Line } from './entry-state.ts';
                 @if (open() === line.id) {
                   <tr class="entry">
                     <td colspan="3">
-                      <app-entry [line]="entryLine(line, now.account.decimals)" [booked]="booked" (closed)="close(line.id)" (keydown.escape)="close(line.id)" />
+                      <app-entry [line]="entryLine(line, now.account.decimals)" [booked]="booked" [gone]="gone" (closed)="close(line.id)" (keydown.escape)="close(line.id)" />
                     </td>
                   </tr>
                 }
@@ -170,6 +173,7 @@ export class BankLinesComponent {
   protected readonly store = new LinesStore(inject(API), inject(ActivatedRoute).snapshot.queryParamMap.get('show') !== 'all');
   protected readonly open = signal('');
   protected readonly held = signal(0);
+  protected readonly notice = signal('');
   readonly #host = inject<ElementRef<HTMLElement>>(ElementRef);
   readonly #injector = inject(Injector);
   readonly #year = new Date().getFullYear();
@@ -185,12 +189,14 @@ export class BankLinesComponent {
   }
 
   protected choose(id: string): void {
+    this.notice.set('');
     this.held.set(0);
     this.open.set('');
     void this.store.choose(id).then(() => this.#focus('select'));
   }
 
   protected showOnlyOpen(only: boolean): void {
+    this.notice.set('');
     this.held.set(0);
     this.open.set('');
     this.#location.replaceState(this.#location.path().split('?')[0]!, only ? '' : 'show=all');
@@ -229,6 +235,7 @@ export class BankLinesComponent {
   }
 
   protected toggle(line: BankLine): void {
+    this.notice.set('');
     if (this.codable(line)) this.open.update((open) => (open === line.id ? '' : line.id));
   }
 
@@ -244,6 +251,25 @@ export class BankLinesComponent {
   }
 
   protected readonly booked = (id: string): void => {
+    this.notice.set('');
+    this.#leave(id);
+  };
+
+  protected readonly gone = (id: string, why: string): void => {
+    const now = this.store.state();
+    const line = now.kind === 'ready' ? now.lines.find((each) => each.id === id) : undefined;
+    if (!line) return;
+    if (this.store.onlyOpen()) {
+      this.notice.set(`${why} Taken off the list: ${line.description}.`);
+      return this.#leave(id);
+    }
+    if (this.open() !== id) return this.notice.set(`${why} That was: ${line.description}.`);
+    this.notice.set(`${why} The list was read again.`);
+    this.open.set('');
+    void this.store.load().then(() => this.#focus('h1'));
+  };
+
+  #leave(id: string): void {
     const before = this.store.state();
     const index = before.kind === 'ready' ? before.lines.findIndex((line) => line.id === id) : -1;
     const inHand = this.open() === id;
@@ -256,7 +282,7 @@ export class BankLinesComponent {
     if (!next) return this.#focus('h1');
     this.held.set(after);
     this.open.set(next.id);
-  };
+  }
 
   #rows(body: HTMLElement): HTMLElement[] {
     return [...body.querySelectorAll<HTMLElement>(':scope > tr.line')];

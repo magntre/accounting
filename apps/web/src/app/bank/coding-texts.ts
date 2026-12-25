@@ -1,6 +1,9 @@
 import type { ApiError } from '../api.ts';
 import { formatFigure } from '../format.ts';
-import type { Unfinished } from './parts-draft.ts';
+import type { CodingChoices } from './coding-api.ts';
+import type { Entered, Unfinished } from './parts-draft.ts';
+
+type Words = (code: string, row?: number) => string | undefined;
 
 const missing = { pays: 'choose an account or a document', amount: 'enter an amount', tax: 'choose a tax code' };
 
@@ -26,6 +29,8 @@ const faults: Record<string, string> = {
   unknown_document: 'this document is no longer open',
   twice: 'the same document is in two parts',
   bad_amount: 'this is not an amount that can be used',
+  outstanding: 'this does not fit what is still owed on the document',
+  paid_already: 'this document is paid already',
   sum: 'the parts do not add up to the line',
   'tax-reason': 'choose the reason that goes with this tax code',
   supply_info: 'say whether the tax invoice is held for a purchase with tax, and leave it out otherwise',
@@ -35,9 +40,22 @@ const faults: Record<string, string> = {
   plan_changed: 'what would be booked has changed. Look again before booking',
 };
 
-export function codingProblems(error: ApiError, saving: boolean): string[] {
+const coded = new Set(['tax', 'gateway_clearing']);
+
+export function outsideOnly({ registered, accounts, taxCodes }: CodingChoices, parts: readonly Entered[]): Words {
+  return (code, row = 0) => {
+    const part = parts[row - 1];
+    const pays = part?.pays;
+    if (code !== 'account' || !registered || !pays || !('account' in pays) || part.tax === 'outside') return undefined;
+    const role = accounts.find((account) => account.code === pays.account)?.role;
+    const outside = taxCodes.find((each) => each.code === 'outside');
+    return role && outside && coded.has(role) ? `this account takes only the tax code ${outside.label}` : undefined;
+  };
+}
+
+export function codingProblems(error: ApiError, saving: boolean, words: Words = () => undefined): string[] {
   const listed = error.details.map(({ code, row }) => {
-    const fault = Object.hasOwn(faults, code) ? faults[code]! : `the books do not take this (${code})`;
+    const fault = words(code, row) ?? (Object.hasOwn(faults, code) ? faults[code]! : `the books do not take this (${code})`);
     return row === undefined ? `${fault[0]!.toUpperCase()}${fault.slice(1)}.` : `Part ${row}: ${fault}.`;
   });
   if (listed.length) return listed;
