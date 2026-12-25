@@ -38,6 +38,9 @@ const states: Readonly<Record<OpeningEntry['state'], string>> = {
 
 export const stateWords = (entry: OpeningEntry) => (entry.reversed ? 'Reversed' : states[entry.state]);
 
+export const entryWords = (entry: OpeningEntry) =>
+  entry.state === 'pending' && !entry.reversed ? 'It is sent by itself, which may take up to ten minutes.' : '';
+
 export const mayEnter = (entry: OpeningEntry | null) => !entry || entry.reversed || entry.state === 'refused';
 
 export function lineCount(lines: readonly OpeningLine[]): string {
