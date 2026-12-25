@@ -30,6 +30,7 @@ export default defineConfig({
   projects: [
     { name: 'laptop-light', use: { ...laptop, colorScheme: 'light' } },
     { name: 'laptop-dark', use: { ...laptop, colorScheme: 'dark' } },
+    { name: 'narrow-light', testMatch: 'screens.spec.ts', use: { ...laptop, viewport: { width: 800, height: 800 }, colorScheme: 'light' } },
     { name: 'phone-light', use: { ...devices['Pixel 7'], viewport: { width: 390, height: 844 }, colorScheme: 'light' } },
   ],
 });

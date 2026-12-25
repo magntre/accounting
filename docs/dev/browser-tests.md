@@ -3,7 +3,9 @@
 `./dev e2e` runs `apps/web-e2e` in Docker. Arguments go to Playwright, for example `./dev e2e --project phone-light`.
 No browser runs on the host. CI runs them in the `browser` check.
 
-Today the tests only prove their own fixtures, against a few planted pages served over HTTPS, not the web app.
+The fixtures prove themselves against a few planted pages. `tests/app.spec.ts` drives the app: the image from
+`apps/accounting/Dockerfile` with a database made for the run. There is no sign-in yet, so the specs answer
+`/api/session` in the browser with an invented user, and nothing about signing in is proven.
 
 ## What fails a test
 
@@ -15,6 +17,11 @@ makes a page hard to use, so a screen's test also checks that its important valu
 
 Specs are `tests/**/*.spec.ts` and take `test` from `tests/fixtures.ts`. Nothing under `tests/` may skip a test, soften an
 assertion or leave part of a page out of an accessibility check. `./dev nx test web-e2e` looks for both.
+
+## Pictures
+
+Each run takes pictures of a few pages, on light and dark at 1280 px and on light at 800 px and 390 px, and leaves them
+in `test-results/shots/`. Look at them after changing a screen. Nothing compares them yet.
 
 ## What is kept
 

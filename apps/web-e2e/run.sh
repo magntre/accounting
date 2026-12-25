@@ -9,6 +9,7 @@ project="accounting-e2e-$$-$(basename "$staging" | tr -dc 'a-z0-9')"
 
 checkout=$(printf %s "$root" | cksum | cut -d " " -f 1)
 export E2E_STAGING="$staging" E2E_IMAGE="accounting-web-e2e:$checkout"
+export E2E_APP_IMAGE="accounting-e2e-app:$checkout"
 compose() {
   docker compose -p "$project" -f "$here/compose.yaml" "$@"
 }
@@ -23,16 +24,19 @@ trap 'exit 143' TERM
 dirty=$(git -C "$root" status --porcelain)
 echo "accounting at $(git -C "$root" rev-parse --short HEAD)${dirty:+ with uncommitted changes}"
 
-compose build --quiet browser
+compose build --quiet browser accounting
+docker run --rm --network none --entrypoint ls "$E2E_APP_IMAGE" \
+  dist/libs/platform/proto/token.proto dist/libs/ledger/proto/ledger.proto
+docker run --rm --network none --entrypoint sh "$E2E_APP_IMAGE" -c 'ls "$ACCOUNTING_WEB_ROOT/index.html"'
 tests=0
-if compose up --detach --wait --quiet-pull pages; then
+if compose up --detach --wait --quiet-pull pages accounting; then
   compose run --rm -T browser "$@" || tests=$?
 else
   tests=$?
-  compose logs --no-color pages >&2 || true
+  compose logs --no-color >&2 || true
 fi
 if [ "$tests" -ne 0 ]; then
-  compose logs --no-color pages > "$staging/logs/services.log" 2>&1 || true
+  compose logs --no-color > "$staging/logs/services.log" 2>&1 || true
 fi
 
 swept=0
