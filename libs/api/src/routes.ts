@@ -12,6 +12,8 @@ export const routes = {
   codingPlan: 'api/bank/lines/:line/coding/plan',
   coding: 'api/bank/lines/:line/coding',
   codingUndo: 'api/bank/lines/:line/coding/undo',
+  heldLine: 'api/bank/lines/:line/held',
+  bankUploads: 'api/bank/accounts/:id/uploads',
   trialBalance: 'api/reports/trial-balance',
   trialBalanceExport: 'api/reports/trial-balance/export',
   accountLines: 'api/reports/account-lines',
@@ -24,6 +26,7 @@ export const routes = {
   rates: 'api/rates',
   ratesImport: 'api/rates/import',
   taxReturnPreview: 'api/tax/returns/preview',
+  taxReturns: 'api/tax/returns',
 } as const;
 
 export type Providers = { providers: { name: string; label: string }[] };
@@ -87,6 +90,21 @@ export type BankLine = {
 };
 
 export type BankLines = { lines: BankLine[]; next: string | null; open: number | null };
+
+export type HeldLine = { candidates: BankLine[] };
+
+export type HeldDecision = { same: string | null };
+
+export type UploadedLine = {
+  row: number;
+  date: string;
+  amount: Money;
+  description: string;
+  verdict: 'new' | 'known' | 'possible' | 'stored';
+  chosen: boolean;
+};
+
+export type BankUpload = { lines: UploadedLine[]; zero: number; early: number; upload: string | null };
 
 export type CodingPart =
   | { account: string; amount: string; tax?: string; reason?: string; supplyInfo?: 'held' | 'not_held' }
@@ -292,9 +310,23 @@ export type TaxReturnItem = {
 
 
 
-export type TaxReturnAsked = { periodEnd?: string };
+export type TaxLateChoice = { periodEnd: string; include: boolean; reason?: string };
+
+export type TaxReturnAsked = { periodEnd?: string; late?: TaxLateChoice[] };
+
+export type TaxLateItem = TaxReturnItem & {
+  advice: 'include' | 'amend' | 'reason_needed';
+  ground: string;
+  included: boolean;
+};
+
+export type TaxReturnRecord = { id: string; period: { start: string; end: string }; state: 'external' };
+
+export type TaxReturns = { returns: TaxReturnRecord[]; next: TaxPeriod | null };
 
 export type TaxReturnPreview = {
+  late: { period: TaxPeriod; items: TaxLateItem[] }[];
+  lateReasons: string[];
   period: TaxPeriod;
   currency: string;
   boxes: Record<string, Money>;

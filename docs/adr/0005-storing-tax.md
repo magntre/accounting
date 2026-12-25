@@ -17,6 +17,8 @@ it was booked, and the general part of accounting knows no country.
   and again wherever it is read.
 - Taxable periods are computed by the country module from the settings. A period
   is stored once a return needs it, with the return.
+- A period filed elsewhere is stored with no figures and takes its dues. What
+  is booked into it later is late.
 - Codes, rates by date, rounding and periods are the country module's. General
   code stores what the module returns as strings and amounts, and never
   recomputes an amount that is stored.

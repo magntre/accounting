@@ -48,8 +48,9 @@ argument.
 
 Every command but `migrate` runs the checks of `check` first. `setup`, `accounts
 import`, `opening-balances`, `reverse`, `outbox deliver` and the `users` commands
-that change something accept `--by NAME`, as do `books name`, the `bank` commands that change something, `tax set`, `accounts role` and `gateways set`.
-Only the `users` commands, `setup` with `--name`, `books name`, `tax set`, `accounts role`, `gateways set`, `bank code` and `bank undo`
+that change something accept `--by NAME`, as do `books name`, the `bank` commands that change something, `tax set`, `tax mark-external`, `accounts role` and `gateways set`.
+Only the `users` commands, `setup` with `--name`, `books name`, `tax set`, `accounts role`, `gateways set`, `tax mark-external`, `bank code`, `bank undo`,
+`bank import`, `bank remove-upload`, `bank exclude`, `bank include`, `bank same` and `bank different`
 record it so far. New Zealand and NZD are the only country and
 home currency so far. Running `setup` again with the same values does nothing;
 with others it is refused. The time zone is an IANA name, such as
@@ -147,6 +148,9 @@ refused at start.
 | `GET /api/bank/lines/{line}/choices` | What a coding of the line may name: `accounts`, `taxCodes` with their reasons and whether a part with the code says `supplyInfo` (no codes while not `registered` on the line's date) and `documents`, the open invoices for money in or bills for money out in the line's currency, one owing exactly the line's amount first, then the oldest, 200 at most. Invoices another system sent are left out: a bank line does not pay them. |
 | `POST /api/bank/lines/{line}/coding/plan` | JSON `parts`, as [`bank code`](#coding-a-bank-line) takes them. Writes nothing and answers `plan`, what saving would book. An `amount` in `parts` is a decimal string such as `"-10.00"`; the answered amounts are in minor units. |
 | `POST /api/bank/lines/{line}/coding` | JSON `parts` and the `plan` of the dry run. Books only that: 409 with the detail `plan_changed` if it has changed (plan again), or `coded` if the line is coded, also by this same request sent before: `GET` shows that coding. |
+| `GET /api/bank/lines/{line}/held` | Nothing: in `candidates`, the lines a held line may be. |
+| `POST /api/bank/lines/{line}/held` | JSON `same`, a candidate's `id` as `bank same --as`, or `null` as `bank different`. 409 if the line is not held (`not_held`), as when a decision is sent again; 400 if `same` is not a candidate (`not_the_same`). |
+| `POST /api/bank/accounts/{id}/uploads?dryRun=true\|false&add=2,5` | A bank file as `text/csv`, up to `ACCOUNTING_WEB_CSV_BYTES`, read as `bank import` reads it. With `dryRun=true` nothing is stored; without it the file is stored, its `new` rows and the `known` or `possible` rows whose `row` is named in `add` (the header is row 1). Answers each row with its `verdict` as `bank import` marks it and whether it is `chosen`, the counts `zero` (rows of zero) and `early` (rows before the first date), and `upload`, `null` when nothing was stored, as when a saved file is sent again. |
 | `GET /api/bank/lines/{line}/coding` | Nothing: the coding of the line, with its state and the ledger's refusal, and in `undo` the state and refusal of its latest reversal, if any. |
 | `POST /api/bank/lines/{line}/coding/undo` | JSON `key` of the coding. Books its reversal and answers `undo` with its state; sent again it books nothing more unless the ledger refused the reversal, which is then tried again, and for a coding whose reversal is booked it answers `booked` even if the line has been coded anew. A coding the ledger conflicted is refused with 400 (`not_booked`). 409 while the coding is `pending` (`coding_pending`) or if the line has no coding with this key that counts (`not_coded`). The line is coded again once the reversal is `booked`. |
 | `POST /api/accounts/import` | The chart as `text/csv`; `dryRun=true` to write nothing. |
@@ -186,15 +190,15 @@ its `row` and `column` where it has them, the first 20 only. Rows and columns ar
 The codes are `no_books`, `too_large`, `not_utf8`, `bad_quotes`, `bad_header`,
 `too_many_rows`, `field_count`, `bad_code`, `repeated_code`, `bad_name`,
 `bad_type`, `type_changed`, `bad_amount`, `unknown_account`, `both_sides`,
-`bad_date`, `nothing_to_book`, `difference`, `opening_exists`, `reversal_pending`
-and `bank_first_date`. `reversal_pending` passes once the reversal is booked.
+`bad_date`, `future_date`, `long_description`, `bad_add`, `nothing_to_book`,
+`difference`, `opening_exists`, `reversal_pending` and `bank_first_date`. `reversal_pending` passes once the reversal is booked.
 
 The entry answered has one of the states of
 [delivery to the ledger](#delivery-to-the-ledger). Sending the same file, date
 and difference again books nothing new: it answers the same entry and sends it
 again if it is still pending, so a request with no answer can be repeated.
 
-## GST return preview
+## GST returns
 
 `POST /api/tax/returns/preview` answers the boxes of a return and what is behind
 them. It stores and sends nothing: nothing is filed with Inland Revenue, and
@@ -203,7 +207,32 @@ permission. It takes JSON with `periodEnd`, the last day of a taxable period.
 Without it you get the last one that has ended by today in the books' time zone,
 or the running one while none has. A `periodEnd` that ends no period answers
 `refused` with the code `period`, books not registered for GST
-`not-registered`, and any other field `bad_request` with the code `field`.
+`not-registered`, and any unknown field `bad_request` with the code `field`.
+
+A period you filed elsewhere, such as one before these books, is recorded with
+this command, earliest first, once it has ended and every posting up to its end
+is booked. It stores no figures and takes what a preview of that period would
+count without choices: the items dated in it and the late items included by
+default. It leaves purchases whose supply information is not held:
+
+```sh
+accounting tax mark-external --tenant <tenant> --period 2024-09-30
+```
+
+It cannot yet be undone. `GET /api/tax/returns` lists what is recorded, newest first, and says
+which period is `next`, `null` when the registration has no further one. A
+recorded period is not previewed: asking for it answers `refused` with the code
+`filed`, and without `periodEnd` you get the next one instead.
+
+An item booked into a recorded period afterwards is in `late` of a later
+preview, under its period, and no longer counts in `unfiled`. Each has an
+`advice`: `include`, `amend` or `reason_needed`, a `ground` saying why, and
+`included`. A period filed elsewhere has no figures here, so tax it raises is
+advised `amend` with the ground `no_figures`. To change what is taken, send
+`late`, a list of up to 100 choices, one for a period, with `periodEnd`,
+`include` and, where asked, a `reason` out of `lateReasons`; another reason
+answers `refused` with `late-reason`. An item asking for a reason stays out
+without one, and a choice for a period with no late items does nothing.
 
 `boxes` is keyed by the box numbers of the GST return, `5` to `15`, and `toPay`
 is box 15: below zero is a refund. `rounding` is box 15 less the tax of the
@@ -219,8 +248,8 @@ confirmed by Inland Revenue.
 It takes the tax of booked postings only; `unsettled` lists those that are not
 booked and `uncodedLines` counts the bank lines up to the end of the period that
 are not coded. A purchase with no supply information held is listed in
-`unclaimed` and is in no box. Until returns can be filed, the tax of earlier
-periods is in no box either: `unfiled.count` counts its booked entries, those
+`unclaimed` and is in no box. Tax of an earlier period that has no recorded
+return is in no box either: `unfiled.count` counts its booked entries, those
 with no tax too, and `unfiled.items` lists the first 100.
 
 ## Reports in the browser interface
@@ -444,8 +473,9 @@ description, ignoring case:
 - `stored from this file`: this file added this row before. It is not added again
   unless that upload is removed.
 
-To store a known or possible row too, name it: `--save --add 4,7`. The file itself
-is not kept, only its SHA-256.
+To store a known or possible row too, name it: `--save --add 4,7`. A named row
+already stored from this file is not added again, so the same command can be run
+twice. The file itself is not kept, only its SHA-256.
 
 A wrong upload is taken back whole with `bank remove-upload`; the upload's id
 is shown by `--save` and by `bank lines`. Its lines stay in the database, marked, and no
@@ -545,7 +575,8 @@ Without `--book` the entry and its tax are shown and nothing is written. A booke
 line is never changed: `bank undo` books the reversal, and the line can be coded
 again once the ledger has taken it. A posting that the ledger refuses frees the
 line. A held line is not coded, and a coded line is neither excluded nor removed.
-A new tax setting starts after the last date with live tax.
+A new tax setting starts after the last date with live tax or in a recorded
+period.
 If the ledger does not answer, the posting stays `pending` and `outbox deliver`
 sends it.
 
@@ -733,6 +764,13 @@ settings, give accounts the roles `receivable`, `sales` (an income account),
 released here, and sending it again unchanged leaves it held. A missing role
 fails the call, and the sender tries again. The postings wait for `outbox run`
 or `outbox deliver`; one that the ledger refuses cannot yet be sent again.
+
+With opening balances booked, an invoice billed on or before the opening date is
+not booked again. One paid in full by that date is only kept. One open then must be
+among the [open items](#open-invoices-and-bills) under the same number and currency,
+with an open amount that
+is its total less what was paid by that date, and with no bank line paying it: its
+later payments are booked against that entry. Otherwise it is held.
 
 A payment a billing system reports will go to a clearing account, never
 straight to a bank account: the bank line that pays it out is coded to the same

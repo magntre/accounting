@@ -10,5 +10,5 @@ const booksSetUp: Ready = async (client, tenant) => {
 };
 
 export function addUser(operator: Operator, user: { name: string; provider: string; minutes: number }): Promise<Issued | Refused> {
-  return add(operator, user, booksSetUp);
+  return add(operator, { ...user, role: 'owner' }, booksSetUp);
 }

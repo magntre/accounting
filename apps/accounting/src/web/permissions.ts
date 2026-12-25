@@ -10,6 +10,9 @@ export const readCoding = 'bank.coding.read';
 export const planCodings = 'bank.coding.plan';
 export const saveCodings = 'bank.coding.save';
 export const undoCodings = 'bank.coding.undo';
+export const readHeldLines = 'bank.held.read';
+export const decideHeldLines = 'bank.held.decide';
+export const importBankFile = 'bank.file.import';
 export const readTrialBalance = 'reports.trial_balance.read';
 export const exportTrialBalance = 'reports.trial_balance.export';
 export const readAccountLines = 'reports.account_lines.read';
@@ -36,6 +39,9 @@ const owner = [
   planCodings,
   saveCodings,
   undoCodings,
+  readHeldLines,
+  decideHeldLines,
+  importBankFile,
   readTrialBalance,
   exportTrialBalance,
   readAccountLines,

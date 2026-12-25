@@ -27,6 +27,8 @@ const preview: TaxReturnPreview = {
     item('a', '2026-01-20', 'standard_sale', '1150000', '150000', 'Direct credit KOWHAI CAFE'),
     item('b', '2026-02-13', 'standard_purchase', '18430', '2404', 'HARBOUR HARDWARE 4471'),
   ],
+  late: [],
+  lateReasons: [],
   unfiled: { count: 0, items: [] },
   unclaimed: [],
   uncodedLines: 2,

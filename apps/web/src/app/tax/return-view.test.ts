@@ -28,6 +28,8 @@ function preview(more: Partial<TaxReturnPreview> = {}): TaxReturnPreview {
     toPay: money('0'),
     rounding: money('0'),
     lines: [],
+    late: [],
+    lateReasons: [],
     unfiled: { count: 0, items: [] },
     unclaimed: [],
     uncodedLines: 0,

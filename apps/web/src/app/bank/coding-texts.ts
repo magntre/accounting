@@ -33,16 +33,32 @@ const faults: Record<string, string> = {
   no_role: 'an account needed for this booking has no role yet. An administrator sets it',
   no_tax_account: 'no account is set for tax. An administrator sets it',
   plan_changed: 'what would be booked has changed. Look again before booking',
+  not_coded: 'this line is no longer coded this way',
+  coding_pending: 'the coding is not booked yet. Take it back once it is',
+  not_booked: 'the ledger holds a different booking, so there is nothing to take back here',
 };
 
-export function codingProblems(error: ApiError, saving: boolean): string[] {
-  const listed = error.details.map(({ code, row }) => {
+function listed(error: ApiError): string[] {
+  return error.details.map(({ code, row }) => {
     const fault = Object.hasOwn(faults, code) ? faults[code]! : `the books do not take this (${code})`;
     return row === undefined ? `${fault[0]!.toUpperCase()}${fault.slice(1)}.` : `Part ${row}: ${fault}.`;
   });
-  if (listed.length) return listed;
+}
+
+export function codingProblems(error: ApiError, saving: boolean): string[] {
+  const faulted = listed(error);
+  if (faulted.length) return faulted;
   if (error.status === 403) return ['You are not allowed to code bank lines.'];
   if (saving && error.retryable) return ['It is not known whether the line was booked. Press Book again: a line is never booked twice.'];
   if (error.status === 0) return ['The app is not answering. Check your connection.'];
   return ['The coding could not be checked. Try again.'];
+}
+
+export function undoProblems(error: ApiError): string[] {
+  const faulted = listed(error);
+  if (faulted.length) return faulted;
+  if (error.status === 403) return ['You are not allowed to take a coding back.'];
+  if (error.retryable) return ['It is not known whether it was taken back. Press Take back again: it is never taken back twice.'];
+  if (error.status === 0) return ['The app is not answering. Check your connection.'];
+  return ['The coding could not be taken back. Try again.'];
 }

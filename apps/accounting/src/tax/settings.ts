@@ -40,7 +40,8 @@ export async function lastTaxed(client: PoolClient, tenant: string): Promise<str
         WHERE m.tenant_id = $1 AND m.released_at IS NULL),
        (SELECT max(d.due_date) FROM invoice_payments p
         JOIN tax_dues d ON d.tenant_id = p.tenant_id AND d.posting_id = p.posting_id
-        WHERE p.tenant_id = $1))::text AS date`,
+        WHERE p.tenant_id = $1),
+       (SELECT max(period_end) FROM tax_returns WHERE tenant_id = $1))::text AS date`,
     [tenant],
   );
   return rows[0].date;
