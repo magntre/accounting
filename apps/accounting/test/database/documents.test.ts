@@ -11,9 +11,9 @@ const name = `test_${randomUUID().replaceAll('-', '')}`;
 const at = (user: string, database = name) => ({ connectionString: `postgres://${user}@postgres:5432/${database}` });
 const [mine, theirs] = [randomUUID(), randomUUID()];
 const who = { by: 'tester', now: new Date() };
-const given = { from: '2024-04-01', basis: 'payments', filingMonths: '6', cycleEndMonth: '3', balanceMonth: '3' };
+const given = { from: '2024-04-01', basis: 'payments', filingMonths: '6', cycleEndMonth: '3' };
 const file = (gross: string) =>
-  Buffer.from(`kind,number,party,date,account,code,gross,tax\nbill,1,Someone,2025-03-01,400,standard_purchase,${gross},15.00`);
+  Buffer.from(`kind,number,party,date,account,code,gross,tax,supply_info\nbill,1,Someone,2025-03-01,400,standard_purchase,${gross},15.00,not_held`);
 
 let server: Database;
 
@@ -36,6 +36,7 @@ before(async () => {
   server = new Database(new pg.Pool(at('accounting_server')));
   const [costs, payable, receivable, pending, sales, opening] = Array.from({ length: 6 }, () => randomUUID());
   await inTenant(`INSERT INTO books VALUES ('${mine}', 'ledger', 'NZ', 'NZD', 'Pacific/Auckland')`);
+  await inTenant(`INSERT INTO balance_dates (tenant_id, starts_on, month) VALUES ('${mine}', '1900-01-01', 3)`);
   for (const [id, account, type, role] of [
     [costs, '400', 'expense', 'NULL'],
     [payable, '800', 'liability', "'payable'"],
@@ -86,7 +87,7 @@ test('open items are stored once, with their tax and no posting, and are only ma
   const [item, ...more] = await listItems(server, mine);
   assert.deepEqual([item.gross, more.length], ['11500', 0]);
   assert.deepEqual(await inTenant('SELECT direction, supply_info, tax FROM tax_rows'), [
-    { direction: 'purchase', supply_info: 'unknown', tax: '1500' },
+    { direction: 'purchase', supply_info: 'not_held', tax: '1500' },
   ]);
   assert.equal((await inTenant('SELECT count(*)::int AS count FROM postings'))[0].count, 1);
   for (const table of ['documents', 'document_lines', 'tax_rows']) {
@@ -126,7 +127,7 @@ test('open items are stored once, with their tax and no posting, and are only ma
 
 test('an invoice is a sale, on the receivable side of the opening balances', async () => {
   const invoice = Buffer.from(
-    'kind,number,party,date,account,code,gross,tax\ninvoice,9,Someone,2025-03-01,200,standard_sale,230.00,30.00',
+    'kind,number,party,date,account,code,gross,tax,supply_info\ninvoice,9,Someone,2025-03-01,200,standard_sale,230.00,30.00,',
   );
   const saved = await saveItems(server, mine, invoice, who);
   assert.ok(!('refused' in saved));

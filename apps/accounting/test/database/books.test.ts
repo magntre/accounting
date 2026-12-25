@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { after, before, test } from 'node:test';
 import pg from 'pg';
 import { importAccounts } from '../../src/books/import-accounts.ts';
+import { booksName, setBooksName } from '../../src/books/name.ts';
 import { setupBooks } from '../../src/books/setup.ts';
 import { exit, run } from '../../src/commands.ts';
 import { Database } from '../../src/database/database.ts';
@@ -62,6 +63,9 @@ test('setup creates the books once, and a chart is imported into them whole or n
   assert.deepEqual(both.map((result) => 'created' in result && result.created).sort(), [false, true]);
   assert.deepEqual([...new Set(keys)], ['acc:books']);
   assert.deepEqual(await accounts(), ['OPENING Opening balances equity']);
+  assert.deepEqual(await booksName(server, tenant), { name: null });
+  assert.deepEqual(await setBooksName(server, tenant, 'Example Trading', { by: 'test', now: new Date() }), { changed: true });
+  assert.deepEqual(await booksName(server, tenant), { name: 'Example Trading' });
   const stranger = await importAccounts(server, randomUUID(), Buffer.from('code,name,type\n100,Bank,asset'), { by });
   assert.ok('refused' in stranger);
   assert.equal(stranger.refused[0].code, 'no_books');
@@ -100,7 +104,7 @@ test('the commands reach the books of the tenant named, and no other', async () 
 
   assert.deepEqual(lines, [
     `ledger command=setup tenant=${other} method=CreateLedger status=OK`,
-    'the books are set up',
+    'the books are set up, with balance date in month 3',
     'accounts: 1 added, 0 renamed, 0 unchanged',
   ]);
   assert.deepEqual(await accounts(other), ['100 Their bank asset', 'OPENING Opening balances equity']);

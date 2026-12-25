@@ -1,7 +1,7 @@
 # Payments
 
 The plugin that holds the payees of a tenant and will write the file that pays
-them (ADR 0010). It has no server and no interface yet, and it holds no bank
+them (ADR 0012). It has no server and no interface yet, and it holds no bank
 account number.
 
 ## Operator commands

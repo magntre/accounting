@@ -6,12 +6,14 @@ import { dayAsked, reportProblem, today } from './report-texts.ts';
 import { ReportStore } from './report-state.ts';
 import { trialBalance, trialBalanceExport } from './reports-api.ts';
 import { trialBalanceView } from './trial-balance-view.ts';
+import { BusinessNameComponent } from './business-name.component.ts';
 
 @Component({
   selector: 'app-trial-balance',
-  imports: [NoticeComponent, RouterLink],
+  imports: [BusinessNameComponent, NoticeComponent, RouterLink],
   template: `
     @let now = store.state();
+    <app-business-name />
     <h1 tabindex="-1">Trial balance</h1>
     <form class="no-print" (submit)="show($event, date.value)">
       <label>

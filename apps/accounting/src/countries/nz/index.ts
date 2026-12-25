@@ -2,12 +2,13 @@ import type { Country } from '../country.ts';
 import { checkSettings, periodOf } from './periods.ts';
 import { reportLines } from './report-lines.ts';
 import { lateAdvice, lateReasons, returnFigures } from './return.ts';
-import { codes, paidInPart, split } from './tax.ts';
+import { codes, labels, paidInPart, split } from './tax.ts';
 
 export const newZealand: Country = {
   code: 'NZ',
   homeCurrencies: ['NZD'],
+  balanceMonth: 3,
   rateRanges: { USD: '1-3', EUR: '1.2-3' },
   reportLines,
-  tax: { codes, checkSettings, split, paidInPart, periodOf, returnFigures, lateReasons, lateAdvice },
+  tax: { labels, codes, checkSettings, split, paidInPart, periodOf, returnFigures, lateReasons, lateAdvice },
 };

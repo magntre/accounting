@@ -1,4 +1,4 @@
-# 0010. Paying and filing are plugins of their own
+# 0012. Paying and filing are plugins of their own
 
 Status: accepted, 2026-12-26
 

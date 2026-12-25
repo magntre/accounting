@@ -3,7 +3,7 @@ import { routes, type Providers, type SessionView, type SignInStart } from '../.
 
 export type Provider = Providers['providers'][number];
 
-export type Session = Pick<SessionView, 'user' | 'decimals' | 'timeZone'>;
+export type Session = Pick<SessionView, 'user' | 'businessName' | 'decimals' | 'timeZone'>;
 
 export class ApiError extends Error {
   readonly status: number;
@@ -48,6 +48,10 @@ export class Api {
 
   get(path: string): Promise<unknown> {
     return this.#call('GET', path);
+  }
+
+  post(path: string, body: object): Promise<unknown> {
+    return this.#call('POST', path, body);
   }
 
   postCsv(path: string, file: Blob): Promise<unknown> {

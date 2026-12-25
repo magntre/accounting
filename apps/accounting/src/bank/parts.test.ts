@@ -68,6 +68,16 @@ test('a warning for tax without supply information and a hint for a sale', () =>
   assert.match(('hints' in sold && sold.hints[0]) || '', /clearing account/);
 });
 
+test('a purchase whose tax rounds to nothing may say whether supply information is held, and records nothing', () => {
+  for (const supplyInfo of ['held', 'not_held', undefined]) {
+    const result = judged(-3n, [{ ...purchase, amount: '-0.03', supplyInfo }]);
+    assert.ok('rows' in result);
+    assert.deepEqual([result.rows[0].tax, result.rows[0].supplyInfo, result.warnings], [0n, null, []]);
+  }
+  assert.deepEqual(codes(-3n, [{ ...purchase, amount: '-0.03', supplyInfo: 'maybe' }]), ['supply_info']);
+  assert.deepEqual(codes(-3n, [{ ...purchase, amount: '-0.03', tax: 'zero_purchase' }]), ['supply_info']);
+});
+
 test('each thing that is refused', () => {
   const cases: [bigint, Part[], string, Partial<Given>?][] = [
     [11500n, [{ ...sale, account: '999' }], 'unknown_account'],
