@@ -178,7 +178,7 @@ test('a time or a contact that breaks a rule is not taken', () => {
 });
 
 test('a credit, an applied credit or a refund that differs is other content', () => {
-  const hash = (change: Partial<DeliveryRequest>) => read(change).contentHash;
+  const hash = (change: Partial<DeliveryRequest>) => read(change).content.hash;
   assert.notEqual(hash({ credit_notes: [{ ...note, number: 'CN-2' }] }), hash({ credit_notes: [note] }));
   assert.notEqual(hash({ applied_credits: [{ ...credit, date: '2026-07-03' }] }), hash({ applied_credits: [credit] }));
   assert.notEqual(hash({ refunds: [{ ...refund, gateway: 'bank' }] }), hash({ refunds: [refund] }));
@@ -194,12 +194,12 @@ test('a credit, an applied credit or a refund that differs is other content', ()
 
 test('the content is the invoice and what was paid, in any order', () => {
   const second = { ...payment, id: 'p2', amount: nzd('1') };
-  const hash = read({ payments: [payment, second] }).contentHash;
-  assert.equal(read({ payments: [second, payment], sent_at: '', contact: null }).contentHash, hash);
-  assert.equal(read({ invoice: { ...invoice, number: ' INV-1 ' }, payments: [payment, second] }).contentHash, hash);
-  assert.notEqual(read({ payments: [payment] }).contentHash, hash);
+  const hash = read({ payments: [payment, second] }).content.hash;
+  assert.equal(read({ payments: [second, payment], sent_at: '', contact: null }).content.hash, hash);
+  assert.equal(read({ invoice: { ...invoice, number: ' INV-1 ' }, payments: [payment, second] }).content.hash, hash);
+  assert.notEqual(read({ payments: [payment] }).content.hash, hash);
   const spelledOut = [payment, { ...second, applied_amount: second.amount }];
-  assert.equal(read({ payments: spelledOut }).contentHash, hash);
+  assert.equal(read({ payments: spelledOut }).content.hash, hash);
   for (const change of [
     { id: 'i2' },
     { number: 'INV-2' },
@@ -213,12 +213,12 @@ test('the content is the invoice and what was paid, in any order', () => {
     { lines: [line, { ...invoice.lines[1]!, zero_rating_ground: 'LAND' }] },
   ]) {
     const changed = read({ invoice: { ...invoice, ...change }, payments: [payment, second] });
-    assert.notEqual(changed.contentHash, hash, JSON.stringify(change));
+    assert.notEqual(changed.content.hash, hash, JSON.stringify(change));
   }
   for (const change of [{ date: '2026-07-08' }, { amount: nzd('2') }, { gateway: 'bank' }, { fee: nzd('0') }, { applied_amount: nzd('2') }, { id: 'p3' }]) {
-    assert.notEqual(read({ payments: [payment, { ...second, ...change }] }).contentHash, hash, JSON.stringify(change));
+    assert.notEqual(read({ payments: [payment, { ...second, ...change }] }).content.hash, hash, JSON.stringify(change));
   }
-  assert.notEqual(read({ invoice: { ...invoice, closed: false }, payments: [payment, second] }).contentHash, hash);
-  assert.notEqual(read({ invoice: { ...invoice, lines: [...invoice.lines].reverse() }, payments: [payment, second] }).contentHash, hash);
-  assert.notEqual(read({ payments: [payment, second], refunds: [refund] }).contentHash, hash);
+  assert.notEqual(read({ invoice: { ...invoice, closed: false }, payments: [payment, second] }).content.hash, hash);
+  assert.notEqual(read({ invoice: { ...invoice, lines: [...invoice.lines].reverse() }, payments: [payment, second] }).content.hash, hash);
+  assert.notEqual(read({ payments: [payment, second], refunds: [refund] }).content.hash, hash);
 });
