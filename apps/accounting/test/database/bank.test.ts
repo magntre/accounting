@@ -223,12 +223,18 @@ test('lines are paged newest first, without removed uploads, for their own tenan
     theirs,
   );
 
+  await connected('postgres', async (client) => {
+    await client.query('SET session_replication_role = replica');
+    await client.query('UPDATE bank_lines SET held = true WHERE id = $1', [line]);
+  });
+
   const first = (await linePage(server, theirs, id, undefined))!;
   const second = (await linePage(server, theirs, id, placeOf(first.next!)))!;
   const dates = [...first.lines, ...second.lines].map((line) => line.date);
   assert.deepEqual([first.lines.length, second.lines.length, second.next], [100, 1, null]);
   assert.deepEqual(dates, ['2026-04-05', ...Array(60).fill('2026-04-03'), ...Array(40).fill('2026-04-02')]);
-  assert.deepEqual([first.lines[0].id, first.lines[0].excluded], [line, 'twice']);
+  assert.deepEqual([first.lines[0].id, first.lines[0].excluded, first.lines[0].held], [line, 'twice', true]);
+  assert.equal(first.lines[1].held, false);
   assert.equal(new Set([...first.lines, ...second.lines].map((line) => line.id)).size, 101);
   assert.equal(await linePage(server, mine, id, undefined), undefined);
 });

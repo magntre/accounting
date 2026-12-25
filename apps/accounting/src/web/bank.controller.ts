@@ -41,8 +41,8 @@ export class BankController {
     const page = await linePage(this.#database, request.session!.tenant, account, place);
     if (!page) throw new ApiError('not_found');
     return {
-      lines: page.lines.map(({ id, date, amount, currency, description, excluded }) => {
-        return { id, date, amount: { amount, currency }, description, excluded };
+      lines: page.lines.map(({ id, date, amount, currency, description, excluded, held }) => {
+        return { id, date, amount: { amount, currency }, description, excluded, held };
       }),
       next: page.next,
     };

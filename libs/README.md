@@ -22,6 +22,11 @@
 - `ledger/` is the ledger's client. Each call mints a token for the tenant and
   that method alone. The tenant given to it must come from a verified token or a
   signed-in user's session.
+- `payments/` writes the file of wage payments that a person uploads to their
+  bank: in New Zealand the BNZ import file, so the paying account must be at
+  that bank. A macron is written without the macron; anything else the file
+  cannot carry is refused. Start at `writeWageFile`. It imports no other
+  library here.
 - `payroll-nz/` is New Zealand payroll calculation, in
   [its own words](payroll-nz/README.md). It imports no other library here.
 - `platform-target/` is what a plugin that receives calls uses: core's token

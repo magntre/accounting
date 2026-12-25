@@ -13,12 +13,12 @@ export const sendPending = Symbol('send pending postings');
 
 type Params = Record<string, unknown>;
 
-function isDryRun({ dryRun = 'false' }: Params): boolean {
-  if (dryRun !== 'true' && dryRun !== 'false') throw new ApiError('bad_request');
-  return dryRun === 'true';
+export function flag(value: unknown = 'false'): boolean {
+  if (value !== 'true' && value !== 'false') throw new ApiError('bad_request');
+  return value === 'true';
 }
 
-function file(body: unknown): Buffer {
+export function file(body: unknown): Buffer {
   if (!Buffer.isBuffer(body)) throw new ApiError('unsupported_media_type');
   return body;
 }
@@ -45,7 +45,7 @@ export class BooksController {
   @Needs(importChart)
   async import(@Req() request: SignedInRequest, @Query() query: Params, @Body() body: unknown): Promise<Imported> {
     const { tenant, user } = request.session!;
-    const options = { by: { user }, dryRun: isDryRun(query) };
+    const options = { by: { user }, dryRun: flag(query.dryRun) };
     const done = await importAccounts(this.#database, tenant, file(body), options);
     if ('refused' in done) throw rejected(done);
     return done;
@@ -72,7 +72,7 @@ export class BooksController {
       date: typeof query.date === 'string' ? query.date : '',
       bytes: file(body),
       difference: query.difference,
-      dryRun: isDryRun(query),
+      dryRun: flag(query.dryRun),
     });
     if ('refused' in done) throw rejected(done);
     return done;

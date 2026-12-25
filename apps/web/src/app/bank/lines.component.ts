@@ -60,8 +60,11 @@ import { moveInRows } from '../row-in-hand.ts';
                     @if (line.excluded !== null) {
                       <span class="muted">Left out: {{ line.excluded }}</span>
                     }
+                    @if (line.held) {
+                      <span class="muted">Held as a possible duplicate, not counted</span>
+                    }
                   </td>
-                  <td class="amount" [class.muted]="line.excluded !== null">{{ amount(line.amount.amount, now.account.decimals) }}</td>
+                  <td class="amount" [class.muted]="line.excluded !== null || line.held">{{ amount(line.amount.amount, now.account.decimals) }}</td>
                 </tr>
               }
             </tbody>

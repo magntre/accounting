@@ -2,6 +2,7 @@ import { createPrivateKey, X509Certificate } from 'node:crypto';
 import { readFileSync, realpathSync } from 'node:fs';
 import { isIP } from 'node:net';
 import { join, relative, sep } from 'node:path';
+import { rateSettings, type RateSettings } from '../fx/settings.ts';
 import { addressSetting, SettingsError, type Env } from '../settings.ts';
 import { providerSettings, type ProviderSettings, type SessionLimits } from '../../../../libs/signin/src/settings.ts';
 
@@ -22,6 +23,7 @@ export type WebSettings = {
   apiPerSession: number;
   providers: ProviderSettings[];
   sessions: SessionLimits;
+  rates: RateSettings;
   warnings: string[];
 };
 
@@ -139,6 +141,7 @@ export function webSettings(env: Env, now = Date.now()): WebSettings {
     apiPerSession: count(env, 'ACCOUNTING_WEB_API_PER_SESSION', 300),
     providers: providerSettings(env, 'ACCOUNTING'),
     sessions: sessionLimits(env),
+    rates: rateSettings(env),
   };
   covers(settings.cert, settings.origin);
   outside(env, 'ACCOUNTING_WEB_CERT', root);

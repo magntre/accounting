@@ -26,6 +26,8 @@ const tenant = '6f1c9e2a-3b4d-4c5e-8f90-123456789abc';
 const user = '7a2d0f3b-4c5e-4d6f-9a01-23456789abcd';
 const signedIn = { cookie: `__Host-session=${'a'.repeat(43)}` };
 let lookups = 0;
+const writes: string[] = [];
+const asked: unknown[] = [];
 const accounts = [
   { id: 'a1', code: '100', name: 'Bank', type: 'asset', role: null },
   { id: 'a2', code: 'OPENING', name: 'Opening', type: 'equity', role: 'opening_balances' },
@@ -45,7 +47,9 @@ const bankLine = {
   currency: 'NZD',
   description: 'Rent',
   excluded: 'twice',
+  held: true,
 };
+const rate = { currency: 'USD', date: '2026-04-02', quoted: '1.6', quote: 'home_per_foreign', source: 'typed', number: 1 };
 const client = {
   query: async (text: string, values?: unknown[]) => {
     if (text.startsWith('SELECT tenant_id FROM sessions')) return { rows: [{ tenant_id: tenant }] };
@@ -56,6 +60,9 @@ const client = {
     if (text.startsWith('SELECT FROM bank_accounts')) return { rows: values?.[1] === bankAccount.id ? [{}] : [] };
     if (text.startsWith('SELECT l.id')) return { rows: [bankLine] };
     if (text.startsWith('SELECT 1 FROM books')) return { rows: [] };
+    if (text.startsWith('SELECT DISTINCT ON (rate_date)')) return (asked.push(values!.slice(1, 3)), { rows: [rate] });
+    if (text.startsWith('SELECT DISTINCT ON (currency')) return { rows: [rate] };
+    if (text.startsWith('INSERT INTO') || text.startsWith('SELECT pg_advisory')) writes.push(text.split(' ', 3).join(' '));
     return { rows: [], rowCount: 1 };
   },
 };
@@ -165,6 +172,8 @@ test('every route is listed with its permission', () => {
     ['POST /api/opening', 'opening.book'],
     ['GET /api/bank/accounts', 'bank.read'],
     ['GET /api/bank/accounts/:id/lines', 'bank.read'],
+    ['GET /api/rates', 'rates.read'],
+    ['POST /api/rates/import', 'rates.import'],
   ]);
 });
 
@@ -222,6 +231,38 @@ test('bank accounts and their lines are read, and an unknown account is not foun
   });
   assert.deepEqual(codeOf(await get('h', `${lines}?before=x`)), [400, 'bad_request']);
   assert.deepEqual(codeOf(await get('h', `/api/bank/accounts/${tenant}/lines`)), [404, 'not_found']);
+});
+
+test('rates are read by currency, and a file is checked before anything is written', async () => {
+  const session = (letter: string) => ({ cookie: `__Host-session=${letter.repeat(43)}` });
+  const read = (letter: string, query: string) => send('GET', `/api/rates${query}`, session(letter));
+  assert.deepEqual(JSON.parse((await read('i', '?currency=USD')).body), {
+    rates: [{ currency: 'USD', date: '2026-04-02', quote: 'home_per_foreign', rate: '1.6', source: 'typed' }],
+    next: null,
+  });
+  assert.deepEqual(codeOf(await read('i', '?currency=GBP')), [400, 'bad_request']);
+  assert.deepEqual(codeOf(await read('j', '?currency=USD&before=soon')), [400, 'bad_request']);
+  await read('j', '?currency=EUR&before=2026-04-01');
+  assert.deepEqual(asked, [['USD', null], ['EUR', '2026-04-01']]);
+  const post = (letter: string, query: string, row: string) => {
+    const headers = { ...json, ...session(letter), 'content-type': 'text/csv' };
+    return send('POST', `/api/rates/import${query}`, headers, `date,currency,quote,rate,source\n${row}\n`);
+  };
+  writes.length = 0;
+  const checked = await post('k', '?dryRun=true', '2026-04-02,USD,home_per_foreign,1.6,a');
+  assert.deepEqual(JSON.parse(checked.body), { added: 1, corrected: 1, unchanged: 0 });
+  const moved = '2026-04-03,USD,home_per_foreign,2,a';
+  const held = await post('m', '?dryRun=true', moved);
+  assert.deepEqual(JSON.parse(held.body).error.details, [{ code: 'rate_change', row: 2, column: 'rate' }]);
+  const confirmed = await post('m', '?dryRun=true&confirm=true', moved);
+  assert.deepEqual(JSON.parse(confirmed.body), { added: 1, corrected: 0, unchanged: 0 });
+  assert.deepEqual(writes, []);
+  const stored = await post('n', '?confirm=true', moved);
+  assert.deepEqual(JSON.parse(stored.body), { added: 1, corrected: 0, unchanged: 0 });
+  assert.deepEqual(writes.slice(1), ['INSERT INTO rates', 'INSERT INTO events']);
+  const wild = await post('k', '?confirm=true', '2026-04-02,USD,home_per_foreign,16,a');
+  assert.deepEqual(JSON.parse(wild.body).error.details, [{ code: 'rate_range', row: 2, column: 'rate' }]);
+  assert.deepEqual(codeOf(await post('l', '?confirm=yes', '')), [400, 'bad_request']);
 });
 
 test('a route without a permission is refused', async () => {

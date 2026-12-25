@@ -1,7 +1,7 @@
 import { isTenant as isUuid, type Database } from '../database/database.ts';
 import { pageOf, pageSize, type Place } from './pages.ts';
 
-export type ListedLine = Place & { amount: string; currency: string; description: string; excluded: string | null };
+export type ListedLine = Place & { amount: string; currency: string; description: string; excluded: string | null; held: boolean };
 
 export async function linePage(
   database: Database,
@@ -15,7 +15,7 @@ export async function linePage(
     if (!found.rows.length) return undefined;
     const { rows } = await client.query<ListedLine>(
       `SELECT l.id, v.line_date::text AS date, v.amount::text AS amount, v.currency, v.description,
-         l.excluded_reason AS excluded
+         l.excluded_reason AS excluded, l.held
        FROM bank_line_versions v JOIN bank_lines l ON l.tenant_id = v.tenant_id AND l.id = v.line_id
        WHERE v.tenant_id = $1 AND v.bank_account_id = $2 AND l.removed_at IS NULL
          AND v.line_date <= coalesce($3::date, 'infinity')
