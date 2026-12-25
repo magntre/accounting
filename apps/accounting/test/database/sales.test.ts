@@ -202,16 +202,53 @@ test('an invoice and its payments are recorded once, and a number or a payment i
   assert.deepEqual(await send('i13', 'INV-11', [before('p13', '50000')]), early);
   await assert.rejects(inTenant(`UPDATE documents SET source_id = 'other' WHERE id = '${paidByBank}'`), /paid document/);
   const released = await openItem('INV-12', 'Example Ltd');
-  const [secondLine, secondMatch] = [randomUUID(), randomUUID()];
+  const [secondLine, secondMatch, refusedPosting] = [randomUUID(), randomUUID(), randomUUID()];
+  await inTenant(`INSERT INTO postings (tenant_id, id, kind, external_id, posting_date)
+    VALUES ('${tenant}', '${refusedPosting}', 'bank', 'acc:bank/refused', '2026-08-01');
+    INSERT INTO tax_dues (tenant_id, id, tax_row_id, posting_id, due_date, net, tax, gross, home_net, home_tax, home_gross)
+    SELECT '${tenant}', '${randomUUID()}', id, '${refusedPosting}', '2026-08-01', net, tax, gross, net, tax, gross
+      FROM tax_rows WHERE document_id = '${released}'`);
   await inTenant(`INSERT INTO bank_lines (tenant_id, id, bank_account_id, upload_id)
     VALUES ('${tenant}', '${secondLine}', '${bankAccount}', '${upload}');
     INSERT INTO bank_line_versions (tenant_id, line_id, bank_account_id, number, line_date, amount, currency, description)
     VALUES ('${tenant}', '${secondLine}', '${bankAccount}', 1, '2026-08-01', 100, 'NZD', 'x');
-    INSERT INTO bank_matches (tenant_id, id, line_id, line_version, posting_id, released_at)
-    SELECT '${tenant}', '${secondMatch}', '${secondLine}', 1, id, now() FROM postings ORDER BY id DESC LIMIT 1;
+    INSERT INTO bank_matches (tenant_id, id, line_id, line_version, posting_id)
+    VALUES ('${tenant}', '${secondMatch}', '${secondLine}', 1, '${refusedPosting}');
     INSERT INTO allocations (tenant_id, match_id, position, document_id, amount)
     VALUES ('${tenant}', '${secondMatch}', 1, '${released}', 100)`);
+  const ledger = postingStore(server, tenant);
+  await ledger.settle(refusedPosting, { state: 'refused', refusal: 'PERIOD_LOCKED' });
+  const [thirdLine, coded] = [randomUUID(), randomUUID()];
+  const [refusedUndo, bookedUndo] = [randomUUID(), randomUUID()];
+  const taxOf = async (posting: string, kind: string, sign: number, reverses: string | null) => {
+    await inTenant(`INSERT INTO postings (tenant_id, id, kind, external_id, posting_date, reverses_posting_id)
+      VALUES ('${tenant}', '${posting}', '${kind}', 'acc:test/${posting}', '2026-08-01', ${reverses ? `'${reverses}'` : null});
+      INSERT INTO tax_dues (tenant_id, id, tax_row_id, posting_id, due_date, net, tax, gross, home_net, home_tax, home_gross)
+      SELECT '${tenant}', '${randomUUID()}', id, '${posting}', '2026-08-01', ${sign} * net, ${sign} * tax, ${sign} * gross,
+        ${sign} * net, ${sign} * tax, ${sign} * gross FROM tax_rows WHERE document_id = '${released}'`);
+  };
+  await taxOf(coded, 'bank', 1, null);
+  await inTenant(`INSERT INTO bank_lines (tenant_id, id, bank_account_id, upload_id)
+    VALUES ('${tenant}', '${thirdLine}', '${bankAccount}', '${upload}');
+    INSERT INTO bank_line_versions (tenant_id, line_id, bank_account_id, number, line_date, amount, currency, description)
+    VALUES ('${tenant}', '${thirdLine}', '${bankAccount}', 1, '2026-08-01', 100, 'NZD', 'x');
+    INSERT INTO bank_matches (tenant_id, id, line_id, line_version, posting_id)
+    VALUES ('${tenant}', '${randomUUID()}', '${thirdLine}', 1, '${coded}')`);
+  await ledger.settle(coded, { state: 'booked', entryId: '21' });
+  await taxOf(refusedUndo, 'reversal', -1, coded);
+  await ledger.settle(refusedUndo, { state: 'refused', refusal: 'PERIOD_LOCKED' });
+  await taxOf(bookedUndo, 'reversal', -1, coded);
+  await ledger.settle(bookedUndo, { state: 'booked', entryId: '22' });
+  const codedAgain = randomUUID();
+  await taxOf(codedAgain, 'bank', 1, null);
+  await ledger.settle(codedAgain, { state: 'refused', refusal: 'PERIOD_LOCKED' });
   assert.equal((await send('i14', 'INV-12', [before('p14', '50000')])).outcome, 'ACCEPTED');
+  const later14 = [before('p14', '50000'), payment('p17', '15000')];
+  assert.equal((await send('i14', 'INV-12', later14)).outcome, 'ACCEPTED');
+  const [sent] = await inTenant(`SELECT posting_id FROM invoice_payments WHERE payment_id = 'p17'`);
+  await ledger.settle(sent!.posting_id, { state: 'refused', refusal: 'PERIOD_LOCKED' });
+  const after = [...later14, payment('p18', '20000')];
+  assert.equal((await send('i14', 'INV-12', after)).outcome, 'ACCEPTED');
   assert.deepEqual(await send('i8', 'INV-8', [before('p8', '40000')]), early);
   assert.equal((await send('i9', 'INV-8', [before('p9', '50000')])).outcome, 'ACCEPTED');
   assert.equal((await send('i9', 'INV-8', [before('p9', '50000'), payment('p10', '65000')])).outcome, 'ACCEPTED');
@@ -220,7 +257,7 @@ test('an invoice and its payments are recorded once, and a number or a payment i
       FROM documents d JOIN invoice_payments p ON p.tenant_id = d.tenant_id AND p.document_id = d.id WHERE d.id = '${item}'`),
     [{ number: 'INV-8', source: 'i9', payment: 'p10', amount: 65000 }],
   );
-  assert.deepEqual(await inTenant(`SELECT sum(tax)::int AS tax FROM tax_dues`), [{ tax: 23478 }]);
+  assert.deepEqual(await inTenant(`SELECT sum(tax)::int AS tax FROM tax_dues`), [{ tax: 36521 }]);
   assert.deepEqual(await inTenant(`SELECT FROM documents WHERE number = 'INV-7'`), []);
   await assert.rejects(inTenant(`UPDATE documents SET source_id = 'other' WHERE id = '${item}'`), /only marked as removed/);
   const other = await openItem('INV-10', 'Example Ltd');
