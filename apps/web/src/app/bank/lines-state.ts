@@ -32,15 +32,18 @@ export class LinesStore {
   readonly #onlyOpen = signal(false);
   readonly onlyOpen = this.#onlyOpen.asReadonly();
 
-  constructor(api: Api, onlyOpen = false) {
+  readonly #asked: string | null;
+
+  constructor(api: Api, onlyOpen = false, asked: string | null = null) {
     this.#api = api;
+    this.#asked = asked;
     this.#onlyOpen.set(onlyOpen);
   }
 
   load(): Promise<void> {
     return this.#show(async () => {
       this.#accounts = await bankAccounts(this.#api);
-      this.#chosen = this.#accounts.find(({ id }) => id === this.#chosen?.id) ?? this.#accounts[0];
+      this.#chosen = this.#accounts.find(({ id }) => id === (this.#chosen?.id ?? this.#asked)) ?? this.#accounts[0];
     });
   }
 

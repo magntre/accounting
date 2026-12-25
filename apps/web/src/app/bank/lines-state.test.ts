@@ -6,14 +6,14 @@ import { LinesStore, type Ready } from './lines-state.ts';
 const accounts = ['one', 'two'].map((id) => ({ id, label: id, currency: 'NZD', decimals: 2 }));
 const line = (id: string) => ({ id, date: '2026-02-03', amount: { amount: '-100', currency: 'NZD' }, description: id, excluded: null, held: false, coding: null });
 
-function store(answer: (path: string) => unknown) {
+function store(answer: (path: string) => unknown, asked: string | null = null) {
   const paths: string[] = [];
   const api = new Api(async (path) => {
     paths.push(path);
     const body = await answer(path);
     return new Response(JSON.stringify(body ?? { error: { code: 'not_found', requestId: 'r-9' } }), { status: body ? 200 : 404 });
   });
-  return { paths, lines: new LinesStore(api) };
+  return { paths, lines: new LinesStore(api, false, asked) };
 }
 
 const served = (path: string) => {
@@ -198,4 +198,13 @@ test('a held line is counted apart: one counted as different moves over, and one
   assert.deepEqual([ready(lines).open, ready(lines).held], [2, 1]);
   lines.booked('g');
   assert.deepEqual([ids(lines), ready(lines).open, ready(lines).held], [['h', 'x'], 2, 0]);
+});
+
+test('the account asked for is shown first, and an unknown one gives way to the first', async () => {
+  const asked = store(served, 'two');
+  await asked.lines.load();
+  assert.deepEqual(ids(asked.lines), ['two']);
+  const unknown = store(served, 'nine');
+  await unknown.lines.load();
+  assert.deepEqual(ids(unknown.lines), ['one']);
 });

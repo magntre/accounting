@@ -1,5 +1,6 @@
 import { standIn } from './bank.ts';
 import { standInBooks } from './books.ts';
+import { standInTax } from './tax.ts';
 import { expect, test } from './fixtures.ts';
 
 test.use({ baseURL: 'https://accounting:8443' });
@@ -8,6 +9,7 @@ test.beforeEach(async ({ page }) => {
   await page.route('**/api/session', (route) => route.fulfill({ json: { user: { name: 'Robin Vale' }, currency: 'NZD', decimals: 2, timeZone: 'Pacific/Auckland' } }));
   await standIn(page);
   await standInBooks(page);
+  await standInTax(page);
 });
 
 test('the app serves its page under its policy', async ({ page }) => {
