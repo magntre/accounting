@@ -5,6 +5,7 @@ import { Database } from '../../database/src/database.ts';
 import type { Migration } from '../../database/src/migrations.ts';
 import { connectionTimeout, SettingsError, type Env } from '../../database/src/settings.ts';
 import { userCommands } from './users.ts';
+import { servePages, type Listed } from './web/serve.ts';
 
 export const exit = { done: 0, failed: 1, refusedInput: 2, refusedByCheck: 3 } as const;
 
@@ -22,13 +23,14 @@ export type App = {
   loadMigrations: () => Migration[];
   migrate: (client: pg.Client, files: Migration[], applied: (name: string) => void) => Promise<unknown>;
   judge: (facts: Facts, files: Migration[]) => string[];
+  pages: Listed;
 };
 
 function usage(name: string, commands: Record<string, Command>): string {
   const lines = Object.entries(commands).map(([command, { options }]) =>
     [name, command, ...options.map((option) => `--${option} ${option.toUpperCase()}`)].join(' '),
   );
-  return [`usage: ${name} migrate | check | listen`, ...lines.map((line) => `       ${line}`)].join('\n');
+  return [`usage: ${name} migrate | check | listen | serve`, ...lines.map((line) => `       ${line}`)].join('\n');
 }
 
 function parse(
@@ -38,7 +40,7 @@ function parse(
   const two = `${first} ${rest[0]}`;
   const [name, args] = Object.hasOwn(commands, two) ? [two, rest.slice(1)] : [first, rest];
   const command = Object.hasOwn(commands, name) ? commands[name] : undefined;
-  if (!command && !['migrate', 'check', 'listen'].includes(name)) return undefined;
+  if (!command && !['migrate', 'check', 'listen', 'serve'].includes(name)) return undefined;
   const names = command?.options ?? [];
   try {
     const options = Object.fromEntries(names.map((option) => [option, { type: 'string' as const }]));
@@ -89,6 +91,7 @@ export function runner(app: App) {
       return await withChecked(app, env, output, async (database) => {
         if (command) return command.act(database, values, output, env);
         if (name === 'listen') await listen(database);
+        else if (name === 'serve') await servePages(app, database, env, output);
         else output.say('check passed');
         return exit.done;
       });

@@ -474,3 +474,16 @@ test('a certificate that ends within 30 days or cannot be read is named', (t) =>
   writeFileSync(join(tools, 'find'), '#!/bin/sh\n/usr/bin/find "$@"\nexit 1\n', { mode: 0o755 });
   assert.match(expiry(`${tools}:`).stderr, /not every directory of the installation can be searched/);
 });
+
+test('the database is set to log no bound value and no failed statement', () => {
+  const compose = readFileSync(join(deploy, 'compose.yaml'), 'utf8');
+  const settings = [...compose.matchAll(/^      - -c\n      - (log_\w+=.*)$/gm)].map(([, setting]) => setting);
+  assert.deepEqual(settings, [
+    'log_statement=none',
+    'log_min_error_statement=panic',
+    'log_error_verbosity=terse',
+    'log_min_duration_statement=500ms',
+    'log_parameter_max_length=0',
+    'log_parameter_max_length_on_error=0',
+  ]);
+});
