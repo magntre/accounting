@@ -1,5 +1,6 @@
 import { addBankAccount, bankAccounts, changeMapping, type BankAccount } from './bank/accounts.ts';
 import { bindFeed } from './bank/feed-import.ts';
+import { decideHeld } from './bank/held.ts';
 import { importStatement, markLine, removeUpload, storedLines, type Sorted } from './bank/lines.ts';
 import { judgeMapping, mappingBytes } from './bank/mapping.ts';
 import { readStatement, type Statement } from './bank/statement.ts';
@@ -166,6 +167,19 @@ function mark(required: string[], done: string): Command {
   };
 }
 
+function decide(required: string[], done: string): Command {
+  return {
+    required,
+    writes: true,
+    act: async ({ database }, { tenant, line, as, by }, output) => {
+      const problem = await decideHeld(database, tenant!, line!, as ?? null, by ?? 'operator');
+      if (problem) return refuse(problem, output);
+      output.say(done);
+      return exit.done;
+    },
+  };
+}
+
 export const bankCommands: Record<string, Command> = {
   'bank add': add,
   'bank mapping': mapping,
@@ -176,4 +190,6 @@ export const bankCommands: Record<string, Command> = {
   'bank remove-upload': remove,
   'bank exclude': mark(['tenant', 'line', 'reason'], 'the line is excluded'),
   'bank include': mark(['tenant', 'line'], 'the line is included'),
+  'bank same': decide(['tenant', 'line', 'as'], 'the two are one line'),
+  'bank different': decide(['tenant', 'line'], 'the line counts'),
 };

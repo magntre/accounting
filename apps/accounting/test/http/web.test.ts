@@ -400,13 +400,17 @@ test('refusals have the error shape and reach nothing', async () => {
   assert.deepEqual(codeOf(await send('POST', '/api/x', csv, 'a'.repeat(300_000))), [413, 'too_large']);
 });
 
-test('sign-in paths are rate limited', async () => {
-  assert.deepEqual(JSON.parse((await send('GET', '/api/signin/providers')).body), { providers: [] });
-  assert.equal((await send('POST', '/api/signin', json, '{}')).status, 400);
-  assert.equal((await send('GET', '/auth/callback')).status, 303);
+test('sign-ins started are limited, and callbacks by a wider limit of their own', async () => {
+  for (let asked = 0; asked < 4; asked++) assert.deepEqual(JSON.parse((await send('GET', '/api/signin/providers')).body), { providers: [] });
+  for (let started = 0; started < 3; started++) assert.equal((await send('POST', '/api/signin', json, '{}')).status, 400);
   const answer = await send('POST', '/api/signin', json, '{}');
   assert.deepEqual(codeOf(answer), [429, 'too_many_requests']);
   assert.equal(answer.headers['retry-after'], '60');
+  for (let returned = 0; returned < 18; returned++) {
+    assert.equal((await send('GET', '/auth/callback')).headers.location, '/signin?error=signin_failed');
+  }
+  const over = await send('GET', '/auth/callback');
+  assert.deepEqual([over.status, over.headers.location, over.headers['retry-after']], [303, '/signin?error=too_many_requests', '60']);
 });
 
 test('the log names the route and the code, never what was sent', { timeout: 5000 }, async () => {

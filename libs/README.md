@@ -14,7 +14,15 @@
   [accounting does](../apps/accounting/migrations/0002_users.sql), with the
   lookups of [finding the tenant](../docs/adr/0004-finding-the-tenant.md). A test
   provider is in `signin/test/`. Of the libraries here it imports only
-  `database/`.
+  `database/`. The prefix names the provider settings:
+  `<PREFIX>_SIGNIN_PROVIDERS` and, for each, `<PREFIX>_SIGNIN_<NAME>_ISSUER`,
+  `_CLIENT_ID`, `_CLIENT_SECRET_FILE`, `_TENANTS` and `_LABEL`.
+  `signin/src/web/` is what a web server puts in front of its routes, without a
+  framework: the check of host, origin and media type, the security headers with
+  a nonce for each page, the limits, the session and role check of one route,
+  and the serving of a built interface. The app names its media types, roles and
+  permissions and writes its own error answers. `/api`, `/auth` and `/healthz`
+  are never answered with the page.
 - `platform/` connects to the core and to other plugins: the TLS rules with a
   check of the whole certificate chain, gRPC calls, minting with a secret, and a
   token source. The token source reuses a token until fewer than 30 seconds of

@@ -30,6 +30,11 @@ have been read from a file before.
   stored is kept as held, as many as there are such lines. So is one with the
   amount of a coded line of this feed that is gone, dated at most 3 days apart.
   Each such line holds back one new line. Held lines do not count.
+- A person decides a held line. "Different" makes it a line like any other.
+  "Same" names one line it may be: its ids move to that line, which keeps its
+  coding, loses a gone mark and gets the feed's values as a new version. The
+  held line is marked removed and says which line it was the same as. The
+  decision is recorded, and is not undone.
 - Other values under a known id add a version of the line, never edit it. Where
   two ids of one line come in a request, the first in date and id order decides.
 - A line of the feed dated inside the range with none of its ids in the request
@@ -51,5 +56,5 @@ came under a new id meanwhile. A coded one is then booked twice if its new id,
 more than three days away, was coded too. A day of more than 1,000 lines cannot
 be sent: a part of it would mark the rest gone.
 
-The decision on a held line is not yet taken, and pending lines and the balance
-are accepted by the contract and not yet kept.
+An upload of a file with a line that a feed's id now names is not removed.
+Pending lines and the balance are accepted by the contract and not yet kept.

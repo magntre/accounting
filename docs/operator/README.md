@@ -26,6 +26,8 @@ argument.
 | `bank lines --tenant T --account CODE` | Lists the stored lines. |
 | `bank remove-upload --tenant T --upload ID` | Marks the lines one `--save` of a file stored as removed. |
 | `bank exclude --tenant T --line ID --reason R` | Marks a line as not counting; `bank include` undoes it. |
+| `bank same --tenant T --line ID --as ID` | Says that a held line is one already stored, the `--as` line. |
+| `bank different --tenant T --line ID` | Says that a held line is its own, so that it counts. |
 | `bank code --tenant T --line ID` | Shows how a line would be booked from the parts on standard input, and with `--book` books it. |
 | `bank undo --tenant T --line ID` | Shows what would undo a coded line, and with `--book` books the reversal. |
 | `open-items import --tenant T` | Reads unpaid invoices and bills from standard input and shows their totals; with `--book` stores them. |
@@ -70,7 +72,7 @@ that hides client addresses is not supported.
 | `ACCOUNTING_WEB_ROOT` | The directory of the built interface, holding `index.html`. The image sets it to the interface it was built with. Everything in it is served; keep the certificate and key elsewhere. |
 | `ACCOUNTING_WEB_JSON_BYTES`, `ACCOUNTING_WEB_CSV_BYTES` | Largest request body: 16384 and 262144 unless set. |
 | `ACCOUNTING_WEB_REQUEST_SECONDS`, `ACCOUNTING_WEB_HEADERS_SECONDS` | Time to receive a request and its headers, at most 3600: 30 and 10. The second is not more than the first. |
-| `ACCOUNTING_WEB_SIGNIN_PER_ADDRESS` | Sign-in requests a minute from one address (IPv6: one /64): 10. |
+| `ACCOUNTING_WEB_SIGNIN_PER_ADDRESS` | Sign-ins started a minute from one address (IPv6: one /64), which is also the most one-time codes that address can try: 10. Over it the answer is 429 with the seconds to wait in `Retry-After`. Returns from the provider have their own limit, six times this, and over that one the person is sent back to the sign-in page to wait a minute. |
 | `ACCOUNTING_WEB_API_PER_SESSION` | Requests a minute one signed-in session may make: 300. Over it the answer is 429 with the seconds to wait in `Retry-After`. |
 | `ACCOUNTING_SESSION_IDLE_MINUTES` | How long without a request before a session ends, to within a minute: 30, from 2 to 1440. |
 | `ACCOUNTING_SESSION_HOURS` | How long after sign-in a session ends: 12, at most 168. |
@@ -508,9 +510,18 @@ feed. It is not coded, and if it was coded before, it stays so until `bank undo`
 A coded line marked `[changed at the bank]` has another amount or date than the
 one that was coded: undo it and code it again.
 
-A line marked `[held]` may be one that a file or an earlier feed already stored:
-the same date and amount. `bank exclude` leaves it marked and the file's line counting. Lines a feed
-sent cannot be removed as an upload, only excluded one by one.
+A line marked `[held]` may be one already stored. Say which it is:
+
+- `bank same --line <held> --as <stored>`: the stored line is a file's or an
+  earlier feed's with the same date and amount, or a coded line marked gone with
+  the same amount, at most 3 days apart. The stored line stays, with its coding,
+  takes the feed's ids, date and description, and the held line is removed. This
+  is not undone.
+- `bank different --line <held>`: the line counts and can be coded.
+
+An upload with a line that a feed sends too is not removed: exclude its lines
+instead. Lines a feed sent cannot be removed as an upload, only excluded one by
+one.
 
 ## Delivery to the ledger
 

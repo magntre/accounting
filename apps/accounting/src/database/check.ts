@@ -3,8 +3,7 @@ import type { Migration } from './migrations.ts';
 
 export { readFacts, type Facts } from '../../../../libs/database/src/check.ts';
 
-const tenantOnly = '(tenant_id = ( SELECT current_tenant_id() AS current_tenant_id))';
-const tenantPolicy = `tenant PERMISSIVE ALL {public} ${tenantOnly} ${tenantOnly}`;
+const { tenantPolicy } = shared;
 
 const unsetSeesNothing =
   "(tenant_id = ( SELECT (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid AS \"nullif\"))";
@@ -23,7 +22,7 @@ export const expectedTables: shared.Expected = {
   accounts: { policies: [tenantPolicy], triggers: ['keep'] },
   bank_accounts: { policies: [tenantPolicy], triggers: ['empty', 'keep', 'remove'] },
   bank_feeds: { policies: [tenantPolicy], triggers: ['empty', 'remove'] },
-  bank_line_ids: { policies: [tenantPolicy], triggers: ['empty', 'keep'] },
+  bank_line_ids: { policies: [tenantPolicy], triggers: ['empty', 'keep', 'remove'] },
   bank_line_versions: { policies: [tenantPolicy], triggers: ['empty', 'keep'] },
   bank_lines: { policies: [tenantPolicy], triggers: ['coded', 'empty', 'keep', 'remove'] },
   bank_matches: { policies: [tenantPolicy], triggers: ['empty', 'keep', 'release'] },

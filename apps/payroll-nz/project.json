@@ -5,13 +5,13 @@
   "targets": {
     "typecheck": {
       "cache": true,
-      "inputs": ["{projectRoot}/**/*", "{workspaceRoot}/libs/payroll-nz/**/*", "{workspaceRoot}/tsconfig.base.json"],
+      "inputs": ["{projectRoot}/**/*", "{workspaceRoot}/libs/**/*", "{workspaceRoot}/tsconfig.base.json"],
       "executor": "nx:run-commands",
       "options": { "command": "tsc -p apps/payroll-nz/tsconfig.json" }
     },
     "test": {
       "cache": true,
-      "inputs": ["{projectRoot}/**/*", "{workspaceRoot}/libs/payroll-nz/**/*", "{workspaceRoot}/compose.yaml", "{workspaceRoot}/package.json"],
+      "inputs": ["{projectRoot}/**/*", "{workspaceRoot}/apps/**/*.ts", "{workspaceRoot}/libs/**/*", "{workspaceRoot}/compose.yaml", "{workspaceRoot}/package.json"],
       "executor": "nx:run-commands",
       "options": { "command": "node --test \"apps/payroll-nz/src/**/*.test.ts\"" }
     }

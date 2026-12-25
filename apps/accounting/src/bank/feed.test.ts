@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { refusedByAccount } from './feed-import.ts';
-import { readPull, sortPull, type FeedLine, type ImportRequest, type Kept, type Pull } from './feed.ts';
+import { mayBeSame, readPull, sortPull, type FeedLine, type ImportRequest, type Kept, type Pull } from './feed.ts';
 
 const now = new Date('2026-07-10T00:00:00Z');
 const money = (amount: string, currency = 'NZD') => ({ amount, currency });
@@ -193,4 +193,29 @@ test('a new id near a matched gone line of its amount is held, once for each', (
   assert.deepEqual(held(moved('2026-07-06')), [false, false]);
   assert.deepEqual(held(moved('2026-07-02', { amount: -501n })), [false, false]);
   assert.deepEqual(held(moved('2026-07-02', { matched: false })), [false, false]);
+});
+
+test('a held line can be joined only to a filed line of its day or a coded gone line nearby', () => {
+  const wanted = { date: '2026-07-05', amount: -500n };
+  const stored: Kept = { line: 'l', version: 1, description: 'Payee', ...wanted, own: false, held: false, gone: false, matched: false };
+  const fits = (change: Partial<Kept>) => mayBeSame(wanted, { ...stored, ...change });
+  const moved = { own: true, gone: true, matched: true };
+  assert.equal(fits({}), true);
+  assert.equal(fits({ gone: true, matched: true }), true);
+  assert.equal(fits({ ...moved, date: '2026-07-02' }), true);
+  assert.equal(fits({ ...moved, date: '2026-07-08' }), true);
+  for (const change of [
+    { date: '2026-07-04' },
+    { amount: -501n },
+    { held: true },
+    { gone: true },
+    { own: true },
+    { ...moved, matched: false },
+    { ...moved, gone: false },
+    { ...moved, held: true },
+    { ...moved, date: '2026-07-09' },
+    { ...moved, amount: -501n },
+  ]) {
+    assert.equal(fits(change), false, Object.keys(change).join());
+  }
 });

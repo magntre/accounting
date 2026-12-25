@@ -134,23 +134,30 @@ function changes(found: { line: FeedLine; key: string }[], stored: Map<string, K
   });
 }
 
+type Wanted = { date: string; amount: bigint };
+
+const isFiled = (line: Kept) => !line.own && !line.held && (!line.gone || line.matched);
+const isMoved = (line: Kept) => line.own && !line.held && line.matched && line.gone;
+const sameDay = (wanted: Wanted) => (line: Kept) => line.date === wanted.date && line.amount === wanted.amount;
+const near = (wanted: Wanted) => (line: Kept) =>
+  line.amount === wanted.amount && daysApart(line.date, wanted.date) <= heldDays;
+
+export const mayBeSame = (wanted: Wanted, line: Kept) =>
+  (isFiled(line) && sameDay(wanted)(line)) || (isMoved(line) && near(wanted)(line));
+
 function heldOnes(fresh: FeedLine[], stored: Kept[]): Set<FeedLine> {
-  const filed = stored.filter((line) => !line.own && !line.held && (!line.gone || line.matched));
-  const moved = stored.filter((line) => line.own && line.matched && line.gone);
+  const filed = stored.filter(isFiled);
+  const moved = stored.filter(isMoved);
   const take = (from: Kept[], fits: (line: Kept) => boolean) => {
     const found = from.findIndex(fits);
     if (found >= 0) from.splice(found, 1);
     return found >= 0;
   };
-  const sameDay = (wanted: { date: string; amount: bigint }) => (line: Kept) =>
-    line.date === wanted.date && line.amount === wanted.amount;
-  const near = (wanted: { date: string; amount: bigint }) => (line: Kept) =>
-    line.amount === wanted.amount && daysApart(line.date, wanted.date) <= heldDays;
   const waiting = stored.filter((line) => line.own && line.held && !line.gone).filter((line) => !take(filed, sameDay(line)));
   const held = new Set<FeedLine>();
   for (const line of fresh) if (take(filed, sameDay(line))) held.add(line);
-  const taken = new Map<Kept, { date: string; amount: bigint }>();
-  const place = (wanted: { date: string; amount: bigint }, tried = new Set<Kept>()): boolean =>
+  const taken = new Map<Kept, Wanted>();
+  const place = (wanted: Wanted, tried = new Set<Kept>()): boolean =>
     moved.filter(near(wanted)).some((line) => {
       if (tried.has(line)) return false;
       tried.add(line);

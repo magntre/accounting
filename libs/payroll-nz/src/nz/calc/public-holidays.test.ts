@@ -55,6 +55,7 @@ test('each year of dates has Easter, the Monday holidays and a Matariki Friday w
     }
   }
   for (const { value } of matariki.rows) assert.equal(weekday(value), 5);
+  assert.deepEqual(matariki.rows.map(({ value }) => value), ['2027-06-25', '2028-07-14']);
 });
 
 test('a weekend holiday stays for those who work that day and otherwise moves to Monday or Tuesday', () => {
