@@ -1,12 +1,16 @@
-import { Component, inject, signal } from '@angular/core';
-import { Router } from '@angular/router';
+import { Component, computed, inject, signal } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { NavigationEnd, Router, RouterOutlet } from '@angular/router';
+import { filter, map } from 'rxjs';
 import { ApiError } from './api.ts';
+import { MenuBarComponent } from './menu-bar.component.ts';
+import { sectionAt, visibleMenu } from './menu.ts';
 import { NoticeComponent } from './notice.component.ts';
 import { SESSION } from './services.ts';
 
 @Component({
   selector: 'app-shell',
-  imports: [NoticeComponent],
+  imports: [MenuBarComponent, NoticeComponent, RouterOutlet],
   template: `
     @let now = session.state();
     @if (now.kind === 'signed-in') {
@@ -16,6 +20,7 @@ import { SESSION } from './services.ts';
         <span class="who">{{ now.session.user.name }}</span>
         <button class="quiet" type="button" (click)="signOut()">Sign out</button>
       </header>
+      <app-menu-bar class="page" [sections]="sections" [currentId]="section()?.id" />
       <main #main id="main" class="page" tabindex="-1">
         @if (signOutFailure(); as failure) {
           <app-notice wrong>
@@ -26,19 +31,19 @@ import { SESSION } from './services.ts';
           </app-notice>
         }
         <div class="sheet">
-          <h1 tabindex="-1">Overview</h1>
-          <p class="muted">The pages are not built yet.</p>
+          <router-outlet />
         </div>
       </main>
     }
   `,
   styles: `
     .page {
+      display: block;
       max-width: var(--page);
       margin: 0 auto;
       padding: 0 var(--s6);
     }
-    header {
+    header.page {
       display: flex;
       align-items: center;
       gap: var(--s4);
@@ -49,7 +54,7 @@ import { SESSION } from './services.ts';
       margin-left: auto;
       color: var(--ink-2);
     }
-    main {
+    main.page {
       display: flex;
       flex-direction: column;
       gap: var(--s3);
@@ -64,6 +69,9 @@ import { SESSION } from './services.ts';
       background: var(--face);
     }
     @media (max-width: 700px) {
+      app-menu-bar.page {
+        padding: 0;
+      }
       .page {
         padding: 0 var(--s3);
       }
@@ -73,7 +81,16 @@ import { SESSION } from './services.ts';
 export class ShellComponent {
   protected readonly session = inject(SESSION);
   protected readonly signOutFailure = signal<{ requestId: string } | undefined>(undefined);
+  protected readonly sections = visibleMenu(() => true);
   readonly #router = inject(Router);
+  readonly #url = toSignal(
+    this.#router.events.pipe(
+      filter((event) => event instanceof NavigationEnd),
+      map((event) => event.urlAfterRedirects),
+    ),
+    { initialValue: this.#router.url },
+  );
+  protected readonly section = computed(() => sectionAt(this.#url(), this.sections));
 
   protected skip(event: Event, main: HTMLElement): void {
     event.preventDefault();
