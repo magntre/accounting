@@ -52,6 +52,8 @@ test('a difference is shown and said, and so is what a comparison cannot give', 
   assert.deepEqual(view.notes, ['The books have no earlier balance date to compare with.']);
   const compared = balanceSheetView({ ...report, comparedWith: '2025-03-31' }, true);
   assert.deepEqual(compared.headings, ['31 Mar 2026', '31 Mar 2025']);
+  const before = { ...report, comparedWith: '2025-03-31', difference: { ...figures('0'), earlier: money('-500') } };
+  assert.equal(balanceSheetView(before, true).rows.at(-1)!.name, 'Difference');
   assert.equal(balanceSheetView({ ...report, sections: [] }, false).empty, true);
 });
 
@@ -60,6 +62,8 @@ test('a locked day, a change while reading and other currencies are said', () =>
   const view = balanceSheetView({ ...report, final: true, changedWhileReading: true, unconverted: [other] }, false);
   assert.equal(view.title, 'At 31 Mar 2026. Final: the books are locked for this day.');
   assert.match(view.warnings[0]!, /Press Show/);
+  assert.doesNotMatch(view.notes.join(), /one by one/);
+  assert.match(balanceSheetView({ ...report, oneMoment: false }, false).notes.join(), /one by one/);
   assert.deepEqual(
     view.unconverted.map((row) => `${row.name}: ${row.balance}`),
     ['1010 Euro account, at the earlier date: 50.00 EUR debit'],

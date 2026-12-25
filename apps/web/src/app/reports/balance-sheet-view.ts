@@ -1,6 +1,6 @@
 import { formatDay } from '../format.ts';
 import type { BalanceSheet } from '../../../../../libs/api/src/routes.ts';
-import { figure, unsettledNotes } from './report-texts.ts';
+import { unsettledNotes } from './report-texts.ts';
 import { otherBalances, statementRows } from './statement.ts';
 
 const sections: Record<string, string> = { assets: 'Assets', liabilities: 'Liabilities', equity: 'Equity' };
