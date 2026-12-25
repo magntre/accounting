@@ -5,7 +5,7 @@ import { test } from 'node:test';
 
 const workspace = resolve(import.meta.dirname, '../../..');
 const payrolls = /^(apps|libs)\/payroll-nz\//;
-const shared = /^libs\/(database|platform|platform-target)\//;
+const shared = /^libs\/(database|platform|platform-target|signin)\//;
 
 function imports(): { file: string; target: string }[] {
   const files = globSync('{apps,libs}/**/*.ts', { cwd: workspace, exclude: (name) => name === 'node_modules' });
