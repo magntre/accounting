@@ -175,9 +175,10 @@ without a ledger or when the ledger takes too long.
 | `GET /api/reports/trial-balance` | `date`. |
 | `GET /api/reports/account-lines` | `code`, `from`, `to` (under ten years apart); `page`, the `next` of the answer before. |
 | `GET /api/reports/profit-and-loss` | `from`, `to` (under ten years apart); `compare=true` or `false` for the same range a year earlier. |
+| `GET /api/reports/balance-sheet` | `date`; `compare=true` or `false` for the previous balance date. |
 | `GET /api/reports/lines` | Nothing: the report lines of the country and the line of each account. |
 | `POST /api/reports/lines` | JSON `code` and `line`, both given; `line: null` goes back to the line by default. Answers `changed`, `false` when it was so already, so it can be repeated. |
-| `GET .../export` of the first three | The same, without `page`; answers CSV. Account lines over 10,000 are refused: ask for a shorter period. |
+| `GET .../export` of the reports above | The same, without `page`; answers CSV. Account lines over 10,000 are refused: ask for a shorter period. |
 
 In JSON, amounts are in minor units; `decimals` beside them says how many places
 the currency has, or `null` for one this release does not know. A CSV writes them
@@ -217,6 +218,18 @@ expense, so start at the start of that financial year or after the opening date;
 These names are the `code` in the `details` of the error. Choosing a line is
 refused as `report_line` when it does not fit the account's type, `no_account`
 when no account has the code, and `no_books` before set-up.
+
+The balance sheet is the ledger's balances at the date, in `assets`,
+`liabilities` and `equity`, each account on its report line. An overdrawn bank
+account, a tax balance or an owners' current account that has turned is shown on
+the other side. To equity are added `retained_earnings`, income less expense
+before the financial year of the date, and `year_earnings`, that of the year to
+the date; without tax settings to say when the year starts, one line `earnings`.
+`difference` is assets less liabilities less equity: it is zero unless the books
+are wrong or an account of the ledger is not in the chart, and is never made up.
+`comparedWith` is the balance date before the year of the date, or `null` without
+a comparison, and `earlier` the figures at it; `yearEarlier: true` marks an unconverted balance of that date.
+`changedWhileReading`, `final` and `before_opening` are as above.
 
 ## Users
 

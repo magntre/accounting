@@ -22,6 +22,8 @@ owns nothing. Both roles and the database are made by whoever runs the server.
 | `terms list --tenant T` | writes them as the same CSV |
 | `opening-pay import --tenant T --by NAME --switch-date D` | reads the pay before the switch to this app as CSV on standard input |
 | `opening-pay list --tenant T` | writes it as the same CSV |
+| `opening-days import --tenant T --by NAME` | reads the days of work before the switch as CSV on standard input |
+| `opening-days list --tenant T` | writes them as the same CSV |
 
 Running `setup` again with the same values does nothing; with another time zone
 it is refused. A wrong tenant or time zone cannot be changed yet. Exit codes: `0`
@@ -168,6 +170,30 @@ same row twice is refused. If one employment has more rows than a file takes,
 add up its rows of one day that match in kind, contractual and regular before
 importing: the app does not add them up.
 Importing the same again changes nothing; correcting it is not built yet.
+
+### Opening days
+
+The days behind the opening pay, imported after it. The file has this first
+line and at most 2000 rows:
+
+```
+employee,role,start,date,day,hours
+```
+
+| Column | Takes |
+|---|---|
+| `employee`, `role`, `start` | an employment as it is on record |
+| `date` | a day inside the employment and inside a pay period of its opening pay |
+| `day` | `worked`, or `paid-leave` for a day paid and not worked |
+| `hours` | more than 0 and at most 24, with at most two decimals |
+
+A part day counts as a day. A date has at most one row of each sort, so add the
+hours of its shifts together. A day worked in part and on paid leave in part is
+two rows, at most 24 hours together in one employment. **A day not listed is taken as neither
+worked nor paid**, so list every one that was. All of an employment's days come
+in one file, so more than 2000 rows go in several files, each holding whole
+employments. Importing the same again changes nothing; correcting it is not
+built yet.
 
 ## Comparing past pay runs
 

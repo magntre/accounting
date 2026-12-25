@@ -13,9 +13,15 @@ import { accountLinesExport, type LinesAsked } from './reports-api.ts';
   template: `
     @let now = store.state();
     <h1 tabindex="-1">Account lines</h1>
-    <p class="no-print"><a routerLink="/reports/trial-balance">Back to the trial balance</a></p>
+    <p class="no-print">
+      @if (since()) {
+        <a routerLink="/reports/profit" [queryParams]="{ from: since(), to: asOf() ?? to(), compare: compare() }">Back to the profit and loss</a>
+      } @else {
+        <a routerLink="/reports/trial-balance" [queryParams]="{ date: asOf() ?? to() }">Back to the trial balance</a>
+      }
+    </p>
     @if (!account()) {
-      <p>Choose an account in the trial balance to see its lines.</p>
+      <p>Choose an account in a report to see its lines.</p>
     } @else {
       <form class="no-print" (submit)="show($event, start.value, end.value)">
         <label>
@@ -66,7 +72,7 @@ import { accountLinesExport, type LinesAsked } from './reports-api.ts';
                 </tr>
               </thead>
               <tbody>
-                @for (row of view.rows; track row.key) {
+                @for (row of view.rows; track $index) {
                   <tr role="row">
                     <td role="cell" class="day">{{ row.date }}</td>
                     <td role="cell" class="details">{{ row.what }}</td>
@@ -111,6 +117,9 @@ export class AccountLinesComponent implements OnChanges {
   readonly account = input<string>();
   readonly from = input<string>();
   readonly to = input<string>();
+  readonly asOf = input<string>();
+  readonly since = input<string>();
+  readonly compare = input<string>();
   protected readonly store = new AccountLinesStore(inject(API));
   protected readonly shown = computed(() => {
     const now = this.store.state();
@@ -135,6 +144,6 @@ export class AccountLinesComponent implements OnChanges {
     event.preventDefault();
     if (!from || !to) return;
     if (from === this.asked.from && to === this.asked.to) void this.store.load(this.asked);
-    else void this.#router.navigate([], { queryParams: { account: this.asked.code, from, to } });
+    else void this.#router.navigate([], { queryParams: { account: this.asked.code, from, to, asOf: this.asOf() ?? this.to(), since: this.since(), compare: this.compare() } });
   }
 }

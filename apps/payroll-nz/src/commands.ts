@@ -7,6 +7,7 @@ import { judge } from './database/check.ts';
 import { importDeclarations, listDeclarations } from './declarations/store.ts';
 import { importEmployees, listEmployees } from './employees/store.ts';
 import { importEmployments, listEmployments } from './employments/store.ts';
+import { importOpeningDays, listOpeningDays } from './opening-days/store.ts';
 import { importOpeningPay, listOpeningPay } from './opening-pay/store.ts';
 import { importTerms, listTerms } from './terms/store.ts';
 import { UnreadableInput } from './input.ts';
@@ -129,6 +130,25 @@ const commands: Record<string, Command> = {
       return exit.done;
     },
   },
+  'opening-days import': {
+    options: ['tenant', 'by'],
+    act: async (database, values, { say, warn, read }) => {
+      const result = await importOpeningDays(database, values.tenant!, values.by!, await read());
+      if ('refused' in result) {
+        for (const problem of result.refused) warn(problem);
+        return exit.refusedInput;
+      }
+      say(`added ${result.added}, unchanged ${result.unchanged}`);
+      return exit.done;
+    },
+  },
+  'opening-days list': {
+    options: ['tenant'],
+    act: async (database, values, { say }) => {
+      for (const line of await listOpeningDays(database, values.tenant!)) say(line);
+      return exit.done;
+    },
+  },
   'employees list': {
     options: ['tenant'],
     act: async (database, values, { say }) => {
@@ -149,7 +169,9 @@ const usage = `usage: payroll-nz migrate | check
        payroll-nz terms import --tenant T --by NAME < terms.csv
        payroll-nz terms list --tenant T
        payroll-nz opening-pay import --tenant T --by NAME --switch-date YYYY-MM-DD < opening-pay.csv
-       payroll-nz opening-pay list --tenant T`;
+       payroll-nz opening-pay list --tenant T
+       payroll-nz opening-days import --tenant T --by NAME < opening-days.csv
+       payroll-nz opening-days list --tenant T`;
 
 function parse([first = '', ...rest]: string[]): { name: string; values: Values } | undefined {
   const two = `${first} ${rest[0]}`;

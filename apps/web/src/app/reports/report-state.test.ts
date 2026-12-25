@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Api, ApiError } from '../api.ts';
 import { figure, reportProblem, today } from './report-texts.ts';
-import { trialBalanceExport } from './reports-api.ts';
-import { TrialBalanceStore } from './trial-balance-state.ts';
+import { ReportStore } from './report-state.ts';
+import { trialBalance, trialBalanceExport } from './reports-api.ts';
 
 const money = (amount: string, currency = 'NZD') => ({ amount, currency });
 const row = { code: '1000', name: 'Everyday account', type: 'asset', ledgerKey: 'a', currency: 'NZD', decimals: 2, debit: money('100'), credit: null };
@@ -11,7 +11,8 @@ const total = { currency: 'NZD', decimals: 2, debits: money('100'), credits: mon
 const report = { date: '2026-03-31', currency: 'NZD', oneMoment: true, final: false, lockedThrough: '', accounts: [row], totals: [total], unsettled: { count: 0, postings: [] } };
 
 function store(answer: (path: string) => unknown) {
-  return new TrialBalanceStore(new Api(async (path) => Response.json(await answer(path))));
+  const api = new Api(async (path) => Response.json(await answer(path)));
+  return new ReportStore((date: string) => trialBalance(api, date));
 }
 
 test('the report for the day asked is shown, and a late answer for another day is dropped', async () => {
