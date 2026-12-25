@@ -39,6 +39,10 @@ The browsers come from Playwright's own image, pinned by digest in `apps/web-e2e
 tag, the digest and `@playwright/test` together. A test checks that the tag matches the package; the digest is checked by
 whoever reviews the change.
 
+The test image takes its packages from the same install step as the app image, so `npm ci` runs once for both while the
+first lines of the two Dockerfiles are the same. A new package that the tests import is added to the
+`COPY --from=deps` lines, with its own dependencies. Tests check the matching lines and the imported packages.
+
 Each checkout builds its own image, `accounting-web-e2e:<number>`, so that two worktrees do not run each other's tests.
 Remove it with `docker image rm` when the checkout goes.
 

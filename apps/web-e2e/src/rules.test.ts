@@ -49,3 +49,18 @@ test('the browser image matches the package version', () => {
   const version = JSON.parse(read('../../package.json')).devDependencies['@playwright/test'];
   assert.match(read('Dockerfile'), new RegExp(`^FROM \\S+:v${version.replaceAll('.', '\\.')}-noble@sha256:[0-9a-f]{64}$`, 'm'));
 });
+
+test('both images install from one step', () => {
+  const install = (path: string) => read(path).match(/^FROM [\s\S]*?\nRUN npm ci\n/)?.[0];
+  assert.ok(install('Dockerfile'));
+  assert.equal(install('Dockerfile'), install('../accounting/Dockerfile'));
+});
+
+test('the browser image has every package the tests import', () => {
+  const files = ['playwright.config.ts', ...sources.map((file) => join('tests', file))];
+  const imported = files.flatMap((file) => [...read(file).matchAll(/from '((?!\.|node:)(?:@[^/']+\/)?[^/']+)/g)].map((found) => found[1] ?? ''));
+  assert.notEqual(imported.length, 0);
+  for (const name of imported) {
+    assert.match(read('Dockerfile'), new RegExp(`^COPY --from=deps /work/node_modules/${name.split('/')[0]} `, 'm'), name);
+  }
+});

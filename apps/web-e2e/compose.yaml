@@ -85,7 +85,7 @@ services:
 
   browser:
     <<: *image
-    entrypoint: ["npx", "--no-install", "playwright", "test", "--config", "apps/web-e2e/playwright.config.ts"]
+    entrypoint: ["node", "node_modules/@playwright/test/cli.js", "test", "--config", "apps/web-e2e/playwright.config.ts"]
     init: true
     shm_size: 1gb
     volumes:
