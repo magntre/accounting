@@ -450,6 +450,13 @@ test('a bank account is added and its mapping changed by the signed-in person', 
   const changed = await post('D', mapping, { mapping: columns });
   assert.deepEqual(JSON.parse(changed.body), { mapping: { skip: 0, ...columns } });
   assert.deepEqual([recorded.at(-1)!.includes(user), recorded.at(-1)!.includes('bank_mapping_changed')], [true, true]);
+  const first = web;
+  web = await start(database, {}, true, { jsonBytes: 1024 });
+  const pounds = await post('1', '/api/bank/accounts', { code: '100', label: 'x', currency: 'GBP', mapping: columns });
+  assert.deepEqual(JSON.parse(pounds.body).error.details, [{ code: 'currency' }]);
+  assert.deepEqual(codeOf(await post('2', '/api/bank/accounts', { code: '100', label: 'x', currency: 1, mapping: columns })), [400, 'bad_request']);
+  await web.close();
+  web = first;
 });
 
 test('an upload is listed or removed and a line left out only by its own id', async () => {

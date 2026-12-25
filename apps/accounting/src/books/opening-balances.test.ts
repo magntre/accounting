@@ -57,3 +57,12 @@ test('a repeated code is named only when the chart has it, and a bad amount says
   assert.deepEqual(problems.filter(({ code }) => code === 'repeated_code').map(({ value }) => value), ['100', undefined]);
   assert.match(problems.at(-1)!.message, /at most 9999999999999\.99$/);
 });
+
+test('a foreign currency account takes no opening amount, and a row without one passes', () => {
+  const held = [...accounts, { id: 'id-400', code: '400', role: null, foreignBank: true }];
+  assert.deepEqual(judgeOpening(rows('400,,', '100,1,'), held, 'NZD').problems, []);
+  assert.deepEqual(
+    judgeOpening(rows('400,5,'), held, 'NZD').problems.map(({ row, code }) => `${row} ${code}`),
+    ['2 not-built'],
+  );
+});
