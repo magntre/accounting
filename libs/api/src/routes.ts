@@ -14,6 +14,8 @@ export const routes = {
   codingUndo: 'api/bank/lines/:line/coding/undo',
   heldLine: 'api/bank/lines/:line/held',
   bankUploads: 'api/bank/accounts/:id/uploads',
+  bankUploadRemove: 'api/bank/uploads/:upload/remove',
+  bankLineExcluded: 'api/bank/lines/:line/excluded',
   trialBalance: 'api/reports/trial-balance',
   trialBalanceExport: 'api/reports/trial-balance/export',
   accountLines: 'api/reports/account-lines',
@@ -105,6 +107,24 @@ export type UploadedLine = {
 };
 
 export type BankUpload = { lines: UploadedLine[]; zero: number; early: number; upload: string | null };
+
+export type BankUploadEntry = {
+  id: string;
+  source: 'file' | 'feed';
+  at: string;
+  removedAt: string | null;
+  lines: number;
+  excluded: number;
+  coded: number;
+  from: string | null;
+  to: string | null;
+};
+
+export type BankUploads = { uploads: BankUploadEntry[]; next: string | null };
+
+export type BankUploadRemoved = { removed: number };
+
+export type LineExclusion = { reason: string | null };
 
 export type CodingPart =
   | { account: string; amount: string; tax?: string; reason?: string; supplyInfo?: 'held' | 'not_held' }

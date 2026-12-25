@@ -6,6 +6,8 @@ export const readOpening = 'opening.read';
 export const bookOpening = 'opening.book';
 export const readPostings = 'postings.read';
 export const readBank = 'bank.read';
+export const removeBankFiles = 'bank.file.remove';
+export const excludeBankLines = 'bank.lines.exclude';
 export const readCoding = 'bank.coding.read';
 export const planCodings = 'bank.coding.plan';
 export const saveCodings = 'bank.coding.save';
@@ -35,6 +37,8 @@ const owner = [
   bookOpening,
   readPostings,
   readBank,
+  removeBankFiles,
+  excludeBankLines,
   readCoding,
   planCodings,
   saveCodings,
