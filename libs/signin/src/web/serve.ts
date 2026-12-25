@@ -2,12 +2,14 @@ import { randomBytes } from 'node:crypto';
 import { readdirSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Clock } from '../clock.ts';
-import { addressKey, RateLimit } from './limits.ts';
+import { clientAddress, type Proxies } from './client.ts';
+import { RateLimit } from './limits.ts';
 import {
   assetCaching,
   compressedType,
   encodingFor,
   isCallback,
+  isLimited,
   isIndex,
   isPage,
   noncePlaceholder,
@@ -28,6 +30,8 @@ export type Protection<R extends Response> = {
   origin: URL;
   mediaTypes: readonly string[];
   signInsPerAddress: number;
+  apiPerAddress: number;
+  proxies?: Proxies;
   now: Clock;
   refuse: (response: R, code: Refusal | 'too_many_requests') => void;
   turnedBack?: (response: R) => void;
@@ -36,9 +40,10 @@ export type Protection<R extends Response> = {
 const callbacksPerSignIn = 6;
 
 export function protect<R extends Response>(protection: Protection<R>): Middleware<R> {
-  const { origin, mediaTypes, signInsPerAddress, now, refuse, turnedBack } = protection;
+  const { origin, mediaTypes, signInsPerAddress, apiPerAddress, proxies, now, refuse, turnedBack } = protection;
   const starts = new RateLimit(signInsPerAddress, now);
   const callbacks = new RateLimit(signInsPerAddress * callbacksPerSignIn, now);
+  const requests = new RateLimit(apiPerAddress, now);
   const forms = postsForms(mediaTypes);
   return (request, response, next) => {
     const nonce = randomBytes(16).toString('base64');
@@ -49,7 +54,9 @@ export function protect<R extends Response>(protection: Protection<R>): Middlewa
     if (refused) return refuse(response, refused);
     const returning = isCallback(request.path);
     const limit = returning ? callbacks : startsSignIn(request.method ?? '', request.path) ? starts : undefined;
-    const wait = limit?.take(addressKey(request.socket.remoteAddress ?? ''));
+    const address = clientAddress(request, proxies);
+    const wait =
+      (isLimited(request.path) ? requests.take(address) : 0) || (limit?.take(address) ?? 0);
     if (wait) {
       response.setHeader('Retry-After', wait);
       if (!returning) return refuse(response, 'too_many_requests');

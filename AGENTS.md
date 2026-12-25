@@ -22,7 +22,8 @@ imports nothing from payroll, so it can move out without a rewrite.
 - Money is a `bigint` of minor units plus a currency code, a string on the wire.
   Never `number`, a float or a decimal.
 - A booked fact is never edited or removed. A correction is a new entry.
-- No personal or bank data goes to the ledger or into logs.
+- No personal or bank data goes to the ledger or into logs, except a visitor's
+  address on refused requests and sign-in attempts.
 
 ## Working here
 

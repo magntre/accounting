@@ -1,7 +1,8 @@
 # Libraries
 
 - `api/` is what the browser interface and its server agree on: routes, answer
-  types and error codes. Of the libraries here it imports only the sign-in names
+  types and error codes, and how a CSV file is split into rows, so that a heading
+  picked in the browser is the one the server finds. Of the libraries here it imports only the sign-in names
   and error detail of `web/`.
 - `web/` is what a browser interface of any plugin starts from: the styles,
   signing in, the session, the call to the API, the menu bar, notices, the
@@ -12,6 +13,9 @@
 - `database/` is a plugin's own database: tenant transactions, numbered
   migrations, the check of roles and row-level security, and connection settings.
   Each plugin brings its own migrations, tables, roles and setting names.
+- `sending/` is what `ird-nz` and `payments` share and nothing else uses: the
+  operator commands, the commands about users, and the pages rendered on the
+  server, which take their look from the styles of `web/`.
 - `signin/` signs a person in at a provider and keeps the session: the provider
   client, link codes, users, sessions and their events. An app gives it its
   setting prefix, origin and cookie names and decides its own routes and
@@ -32,10 +36,12 @@
   `<PREFIX>_WEB_*` and `<PREFIX>_SESSION_*` settings, logs each request, answers
   errors with the codes of `api/`, and gives the options and the start of a
   NestJS application served over HTTPS with TLS 1.3. The app creates the
-  application and names its media types, body parsers, roles and permissions. `/api`, `/auth` and `/healthz`
-  are never answered with the page.
-  An app that renders its own pages names a form media type, so that its forms
-  send their origin. It answers a sign-in form and the return from the provider
+  application and names its media types, roles and permissions. The app's guard
+  reads a request's body with `bodyReader` once it has admitted the request. `/api`, `/auth` and
+  `/healthz` are never answered with the page.
+  An app that renders its own pages reads `renderedSettings`, which asks for no
+  built interface, and gives `listenWeb` its `routes`. It names a form media
+  type, so that its forms send their origin. It answers a sign-in form and the return from the provider
   with `onward`, a page that goes on by itself: the content policy refuses a form
   redirected to another site, and the session cookie is not sent along a
   redirect that another site started. `pages`, such as `/people/:ref`, are the

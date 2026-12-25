@@ -41,3 +41,17 @@ export async function getPayees(database: Database, tenant: string, refs: readon
   });
   return wanted.map((ref) => ({ ref, state: known.has(ref) ? 'not-given' : 'not-registered' }));
 }
+
+export async function listPayees(
+  database: Database,
+  tenant: string,
+  most: number,
+): Promise<{ rows: readonly { ref: string; name: string }[]; more: boolean }> {
+  const { rows } = await database.withTenant(tenant, (client) =>
+    client.query<{ ref: string; name: string }>(
+      'SELECT ref, name FROM payees WHERE tenant_id = $1 ORDER BY name, ref LIMIT $2',
+      [tenant, most + 1],
+    ),
+  );
+  return { rows: rows.slice(0, most), more: rows.length > most };
+}

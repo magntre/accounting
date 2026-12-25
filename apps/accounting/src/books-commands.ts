@@ -2,6 +2,9 @@ import { listBalanceDates, setBalanceDate } from './books/balance-date.ts';
 import { booksName, setBooksName } from './books/name.ts';
 import { exit, refuse, type Command } from './command.ts';
 import { earliest } from './dates.ts';
+import { refused } from './refusal.ts';
+import { noteExport, snapshot } from './reports/everything.ts';
+import { writeNewFile } from './reports/export-file.ts';
 
 const balanceDate: Command = {
   required: ['tenant'],
@@ -45,4 +48,31 @@ const businessName: Command = {
   },
 };
 
-export const bookCommands: Record<string, Command> = { 'books balance-date': balanceDate, 'books name': businessName };
+const exportAll: Command = {
+  required: ['tenant', 'out'],
+  writes: true,
+  act: async ({ database }, { tenant, out, by }, output, host) => {
+    const found = await booksName(database, tenant!);
+    if ('refused' in found) return refuse(found, output);
+    const began = new Date();
+    const stop = host.stopSignal();
+    const written = await snapshot(database, tenant!, began, (chunks) => {
+      async function* noted() {
+        await noteExport(database, tenant!, by ?? 'operator', began);
+        yield* chunks;
+      }
+      return writeNewFile(out!, noted(), stop);
+    });
+    if (written === 'exists') {
+      return refuse(refused({ code: 'file_exists', message: `${out} already exists, and is not overwritten` }), output);
+    }
+    output.say(`written to ${out}: it holds everything the business owns, unencrypted`);
+    return exit.done;
+  },
+};
+
+export const bookCommands: Record<string, Command> = {
+  'books balance-date': balanceDate,
+  'books name': businessName,
+  'books export': exportAll,
+};

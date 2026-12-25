@@ -27,13 +27,33 @@ for (const [name, path, heading, value] of [
   ['tax-return', '/tax/return', 'GST return', 'To pay: 1,475.96 NZD'],
   ['not-found', '/nowhere', 'Page not found', 'Go to the overview'],
 ] as const) {
-  test(`${name} passes axe, fits the width`, async ({ page }, { project }) => {
+  test(`${name} passes axe and fits the window in every look`, async ({ page }) => {
     await page.goto(path);
-    await expect(page.getByRole('heading', { name: heading })).toBeVisible();
-    await expect(page.getByText(value).first()).toBeVisible();
+    const shown = async () => {
+      await expect(page.getByRole('heading', { name: heading })).toBeVisible();
+      await expect(page.getByText(value).first()).toBeVisible();
+    };
+    await shown();
     await page.evaluate(() => document.fonts.ready);
-    expect(await accessibilityFaults(page)).toEqual([]);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
-    await page.screenshot({ path: `/results/shots/${name}-${project.name}.png`, animations: 'disabled' });
+    const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    const picture = (look: string) => page.screenshot({ path: `/results/shots/${name}-${look}.png`, animations: 'disabled' });
+
+    const faults: Record<string, string[]> = {};
+    const check = async (look: string) => {
+      await shown();
+      const wider = await overflow();
+      faults[look] = [...(await accessibilityFaults(page)), ...(wider ? [`${wider} px wider than the window`] : [])];
+      await picture(look);
+    };
+
+    await check('laptop-light');
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await check('laptop-dark');
+    await page.emulateMedia({ colorScheme: 'light' });
+    await page.setViewportSize({ width: 800, height: 800 });
+    await check('narrow-light');
+    await page.setViewportSize({ width: 390, height: 844 });
+    await check('phone-light');
+    expect(faults).toEqual({ 'laptop-light': [], 'laptop-dark': [], 'narrow-light': [], 'phone-light': [] });
   });
 }

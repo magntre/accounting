@@ -17,6 +17,13 @@ test('a role goes to a fitting account and leaves a holder only while that has n
   assert.equal(judged('tax', { id: 'b', role: 'tax' }, { used: true }), false);
   assert.deepEqual(judged('tax', {}, { used: true }), ['role_used']);
   assert.deepEqual(judged('tax', null), ['no_account']);
+  assert.equal(judged('fx_clearing'), true);
+  assert.equal(judged('fx_clearing', { type: 'asset' }), true);
+  assert.deepEqual(judged('fx_result'), ['role_type']);
+  assert.equal(judged('fx_result', { type: 'expense' }), true);
+  assert.equal(judged('fx_result', { type: 'income' }), true);
+  assert.deepEqual(judged('fx_clearing', { type: 'income' }), ['role_type']);
+  assert.deepEqual(judged('fx_clearing', { type: 'asset', used: true }), ['account_used']);
   assert.deepEqual(judged('opening_balances'), ['role']);
   assert.deepEqual(judged('toString'), ['role']);
   assert.deepEqual(judged('payable', { role: 'tax' }), ['role_taken']);

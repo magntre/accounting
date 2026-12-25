@@ -13,6 +13,8 @@ const types: Record<string, AccountType[]> = {
   payable: ['liability'],
   gateway_clearing: ['asset'],
   sales: ['income'],
+  fx_clearing: ['asset', 'liability'],
+  fx_result: ['expense', 'income'],
 };
 
 const shared = new Set(['gateway_clearing']);
@@ -29,6 +31,9 @@ export function judgeRole(role: string, account: Holding | undefined, holder: Ho
   if (account.payroll) return refused({ code: 'payroll_account', message: 'a payroll role is booked to the account' });
   if (!allowed.includes(account.type)) {
     return refused({ code: 'role_type', message: `the role ${role} needs an account of type ${allowed.join(' or ')}` });
+  }
+  if (role === 'fx_clearing' && account.used) {
+    return refused({ code: 'account_used', message: 'the role fx_clearing needs an account without postings' });
   }
   if (holder?.used) return refused({ code: 'role_used', message: `account ${holder.code} holds the role and has postings` });
   return true;

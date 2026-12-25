@@ -9,12 +9,16 @@ import { SignIn } from '../../../../libs/signin/src/flow.ts';
 import type { Clock } from '../../../../libs/signin/src/clock.ts';
 import { onlyFor } from '../books/submit-opening.ts';
 import { hostOptions, listenWeb, type Log, type Web as Hosted } from '../../../../libs/signin/src/web/host.ts';
-import { RateLimit } from '../../../../libs/signin/src/web/limits.ts';
+import { bodyReader } from '../../../../libs/signin/src/web/bodies.ts';
+import { gate, RateLimit } from '../../../../libs/signin/src/web/limits.ts';
 import { cookies } from '../signin/cookies.ts';
 import type { WebSettings } from './settings.ts';
 import { WebModule } from './web.module.ts';
 
 const mediaTypes = ['application/json', 'text/csv'];
+const lookupsAtOnce = 4;
+const lookupsWaiting = 200;
+const lookupPatience = 5_000;
 
 export type { Log };
 
@@ -32,6 +36,7 @@ export async function startWeb(
     database,
     signIn,
     new RateLimit(settings.apiPerSession, now),
+    { lookups: gate(lookupsAtOnce, lookupsWaiting, lookupPatience), bodies: bodyReader({ json: settings.jsonBytes, raw: { 'text/csv': settings.csvBytes } }) },
     ledger && delivers ? onlyFor(settings.tenant, sender(database, ledger, ledgerLog)) : null,
     ledger ? logged(ledger, 'command=serve', ledgerLog) : null,
     settings.rates,
@@ -43,6 +48,5 @@ export async function startWeb(
     log,
     now,
     mediaTypes,
-    parsers: (app) => app.useBodyParser('raw', { type: 'text/csv', limit: settings.csvBytes }),
   });
 }

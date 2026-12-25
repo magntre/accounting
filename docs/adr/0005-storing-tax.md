@@ -39,6 +39,8 @@ it was booked, and the general part of accounting knows no country.
   to a posting: it counts when that posting is booked. A reversal adds the same
   dues negated. A sale and a purchase are both positive, and a refund of either
   is negative.
+- Tax rows are made by a coded bank line, a document and a line of a journal by
+  hand. A journal's tax falls due on its date, whatever the basis.
 - Accounts that serve a purpose are named by a role on the account, not by code
   or name. A role can move only while the account holding it has no postings.
 

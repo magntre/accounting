@@ -6,6 +6,7 @@ import { test } from 'node:test';
 const workspace = resolve(import.meta.dirname, '../../..');
 const own = /^libs\/sending\//;
 const shared = /^libs\/(database|signin)\//;
+const testOnly = /^libs\/platform\/src\/test-certificates\.ts$/;
 const users = /^(apps\/(ird-nz|payments)|libs\/sending)\//;
 
 function imports(): { file: string; target: string }[] {
@@ -20,11 +21,11 @@ function imports(): { file: string; target: string }[] {
   });
 }
 
-test('only the two sending apps use this library, and it imports only the database and sign-in libraries', () => {
+test('only the two sending apps use this library, and it imports only the database and sign-in libraries, and in tests the test certificates', () => {
   const all = imports();
   assert.ok(all.some(({ file }) => own.test(file)));
   const crossing = all.filter(({ file, target }) =>
-    own.test(file) ? !own.test(target) && !shared.test(target) : own.test(target) && !users.test(file),
+    own.test(file) ? !own.test(target) && !shared.test(target) && !(file.endsWith('.test.ts') && testOnly.test(target)) : own.test(target) && !users.test(file),
   );
   assert.deepEqual(crossing, []);
 });

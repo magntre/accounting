@@ -5,6 +5,7 @@ import { dirname, join, resolve } from 'node:path';
 import type { Server } from 'node:https';
 import { required, SettingsError, type Env } from '../../../database/src/settings.ts';
 import { providerSettings, type ProviderSettings, type SessionLimits } from '../settings.ts';
+import { proxySettings, type Proxies } from './client.ts';
 
 export type Certificate = { cert: Buffer; key: Buffer; expires: string };
 
@@ -20,6 +21,10 @@ export type ServerSettings = Certificate & {
   headersSeconds: number;
   signInPerAddress: number;
   apiPerSession: number;
+  apiPerAddress: number;
+  connections: number;
+  connectionsPerAddress: number;
+  proxies: Proxies | undefined;
   providers: ProviderSettings[];
   sessions: SessionLimits;
   warnings: string[];
@@ -158,6 +163,8 @@ function within(directory: string, path: string): boolean {
   return realpathSync(path) === directory || (dirname(path) !== path && within(directory, dirname(path)));
 }
 
+export type RenderedSettings = Omit<ServerSettings, 'root' | 'index'>;
+
 function outside(env: Env, app: string, name: string, root: string): void {
   const [directory, path] = [realpathSync(root), required(env, name)];
   if ([resolve(path), realpathSync(path)].some((location) => within(directory, location))) {
@@ -180,16 +187,27 @@ function sessionLimits(env: Env, app: string): SessionLimits {
   return { idleMinutes, hours: count(env, `${app}_SESSION_HOURS`, 12, 168) };
 }
 
-function servable(env: Env, app: string, now: number, url: URL, root: string): ReturnType<typeof certificate> {
+function servable(env: Env, app: string, now: number, url: URL, root?: string): ReturnType<typeof certificate> {
   const read = certificate(env, app, now);
   covers(app, read.cert, url);
-  outside(env, app, `${app}_WEB_CERT`, root);
-  outside(env, app, `${app}_WEB_KEY`, root);
+  if (root !== undefined) {
+    outside(env, app, `${app}_WEB_CERT`, root);
+    outside(env, app, `${app}_WEB_KEY`, root);
+  }
   return read;
 }
 
 export function webServerSettings(env: Env, app: string, now: number): ServerSettings {
   const root = required(env, `${app}_WEB_ROOT`);
+  const index = () => file(env, `index.html under ${app}_WEB_ROOT`, join(root, 'index.html')).toString('utf8');
+  return hostedSettings(env, app, now, () => ({ root, index: index() }), root);
+}
+
+export function renderedSettings(env: Env, app: string, now: number): RenderedSettings {
+  return hostedSettings(env, app, now, () => ({}));
+}
+
+function hostedSettings<Interface>(env: Env, app: string, now: number, served: () => Interface, root?: string): RenderedSettings & Interface {
   const read = certificate(env, app, now);
   const url = origin(env, app);
   const settings = {
@@ -197,12 +215,15 @@ export function webServerSettings(env: Env, app: string, now: number): ServerSet
     reread: (at: number) => servable(env, app, at, url, root),
     ...addressSetting(env, `${app}_WEB_LISTEN`),
     origin: url,
-    root,
-    index: file(env, `index.html under ${app}_WEB_ROOT`, join(root, 'index.html')).toString('utf8'),
+    ...served(),
     jsonBytes: count(env, `${app}_WEB_JSON_BYTES`, 16 * 1024),
     ...timeouts(env, app),
     signInPerAddress: count(env, `${app}_WEB_SIGNIN_PER_ADDRESS`, 10),
     apiPerSession: count(env, `${app}_WEB_API_PER_SESSION`, 300),
+    apiPerAddress: count(env, `${app}_WEB_API_PER_ADDRESS`, 1200),
+    connections: count(env, `${app}_WEB_CONNECTIONS`, 1000),
+    connectionsPerAddress: count(env, `${app}_WEB_CONNECTIONS_PER_ADDRESS`, 200),
+    proxies: proxySettings(env, app),
     providers: providerSettings(env, app),
     sessions: sessionLimits(env, app),
   };

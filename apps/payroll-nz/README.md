@@ -279,6 +279,49 @@ and the user looking, saying what that user may enter, correct and approve. It
 only decides what to offer: the functions that keep a record check again. No
 page draws them yet.
 
+## What a pay run works out
+
+A run takes one pay cycle, its whole period and its pay date. It can be asked for
+from the period’s last day on, and works out each employment from the approved
+hours, the terms and the declarations: the tax code from the latest one received
+by the pay date, the KiwiSaver rate from the latest one received before the day
+the run is worked out. An hourly employment with no hours in the period is not paid, and
+the run lists it, so that whoever approves the run sees who is left out. The run
+is refused as a whole, saying why and, where it is one person’s case, who, while
+anything in it
+is waiting for approval or is not worked out yet: paid leave, public holidays,
+overtime, pay other than by the hour, final pay, a change of terms within the
+period, and hours that are not whole minutes. It takes no other deductions, and
+whoever asks for it says whether the regional anniversary day of anyone paid
+falls in the period. The employer’s KiwiSaver contribution is worked out on top
+of the pay: terms cannot yet say that it is included.
+
+## A pay run on record
+
+A run is calculated and approved by owners. It is stored with each pay as worked
+out and the hours and unpaid leave it was worked out from, and is never changed or
+removed.
+
+- Nobody is paid twice for days that another run covers.
+- A correction is a new run, for the same pay cycle and period, that names the
+  one it replaces. It has to pay everyone the old one paid. It holds the whole
+  pay for the period, not the difference from the old one.
+- A run is approved only as long as working it out again, as on the day it was
+  calculated, gives the same pay. If hours, leave, terms or declarations have
+  changed, it is calculated again.
+- Whoever calculated a run does not approve it while another linked user can.
+
+## The journal of a pay run
+
+`src/journal` hands the totals of each approved run to the accounting system as
+`magntre.payroll.v1` sets it out: amounts by role, with no field about a person.
+The totals of a run that pays one person are that person's pay. What
+is sent is kept before it leaves and is repeated unchanged until the answer is
+`BOOKED` or `REFUSED`, and each new answer is added to the record. A correction
+names the latest earlier posting that accounting saved and did not refuse. A run
+that was never sent, and has an approved correction, is not sent at all. Nothing
+calls it yet: the connection to accounting is not built.
+
 ## Comparing past pay runs
 
 `compare.sh <folder>` works out past pays again with `libs/payroll-nz` and shows

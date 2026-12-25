@@ -6,6 +6,7 @@ import test, { after } from 'node:test';
 import { certificate } from '../../../../libs/platform/src/test-certificates.ts';
 import { SettingsError, type Env } from '../settings.ts';
 import { webSettings } from './settings.ts';
+import { hostOptions } from '../../../../libs/signin/src/web/host.ts';
 
 const directory = mkdtempSync(join(tmpdir(), 'web-settings-'));
 after(() => rmSync(directory, { recursive: true }));
@@ -32,6 +33,12 @@ test('settings are read, with their defaults', () => {
   assert.deepEqual([settings.host, settings.port, settings.jsonBytes, settings.csvBytes], ['::', 8443, 16384, 262144]);
   assert.equal(settings.signInPerAddress, 10);
   assert.equal(settings.apiPerSession, 300);
+  assert.deepEqual([settings.apiPerAddress, settings.connections, settings.connectionsPerAddress], [1200, 1000, 200]);
+  assert.equal(settings.proxies, undefined);
+  assert.equal((hostOptions(settings).httpsOptions as { handshakeTimeout: number }).handshakeTimeout, 10_000);
+  const behind = webSettings({ ...env, ACCOUNTING_WEB_TRUSTED_PROXIES: '192.0.2.1', ACCOUNTING_WEB_CLIENT_HEADER: 'X-Forwarded-For' });
+  assert.equal(behind.proxies?.header, 'x-forwarded-for');
+  assert.ok(behind.proxies?.trusted.check('192.0.2.1'));
   assert.deepEqual(settings.sessions, { idleMinutes: 30, hours: 12 });
   assert.equal(settings.origin.host, 'localhost');
   assert.equal(webSettings({ ...env, ACCOUNTING_WEB_REQUEST_SECONDS: '5' }).headersSeconds, 5);
@@ -69,6 +76,10 @@ test('every wrong setting is refused by its name', () => {
     ['ACCOUNTING_WEB_CSV_BYTES', '0'],
     ['ACCOUNTING_WEB_SIGNIN_PER_ADDRESS', '0'],
     ['ACCOUNTING_WEB_API_PER_SESSION', '0'],
+    ['ACCOUNTING_WEB_API_PER_ADDRESS', '0'],
+    ['ACCOUNTING_WEB_CONNECTIONS', '0'],
+    ['ACCOUNTING_WEB_CONNECTIONS_PER_ADDRESS', '0'],
+    ['ACCOUNTING_WEB_CLIENT_HEADER', 'X-Forwarded-For'],
     ['ACCOUNTING_SESSION_IDLE_MINUTES', '1'],
     ['ACCOUNTING_SESSION_IDLE_MINUTES', '1441'],
     ['ACCOUNTING_WEB_KEY', written('public/key.pem', leaf.key)],

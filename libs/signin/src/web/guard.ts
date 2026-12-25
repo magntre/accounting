@@ -1,6 +1,6 @@
 import type { SignIn } from '../flow.ts';
 import type { Session } from '../sessions.ts';
-import type { RateLimit } from './limits.ts';
+import { busy, type Gate, type RateLimit } from './limits.ts';
 
 export type Admission =
   | { session: Session }
@@ -10,6 +10,7 @@ export type Admission =
 export async function admit(
   signIn: Pick<SignIn, 'sessionKey' | 'session'>,
   limit: RateLimit,
+  lookups: Gate,
   cookie: string | undefined,
   allows: ((role: string) => boolean) | undefined,
 ): Promise<Admission> {
@@ -17,7 +18,8 @@ export async function admit(
   if (!allows || !key) return { refused: 'unauthorized' };
   const wait = limit.take(key);
   if (wait) return { refused: 'too_many_requests', wait };
-  const session = await signIn.session(cookie);
+  const session = await lookups(() => signIn.session(cookie));
+  if (session === busy) return { refused: 'too_many_requests', wait: 1 };
   if (!session) return { refused: 'unauthorized' };
   return allows(session.role) ? { session } : { refused: 'forbidden' };
 }
