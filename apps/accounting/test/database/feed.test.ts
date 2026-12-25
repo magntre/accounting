@@ -5,6 +5,7 @@ import pg from 'pg';
 import { planCoding, saveCoding } from '../../src/bank/coding.ts';
 import { importPull } from '../../src/bank/feed-import.ts';
 import { bankService } from '../../src/bank/service.ts';
+import { linePage } from '../../src/bank/views.ts';
 import { readPull, type Pull } from '../../src/bank/feed.ts';
 import { exit, run, type Host } from '../../src/commands.ts';
 import { Database } from '../../src/database/database.ts';
@@ -12,7 +13,7 @@ import { loadMigrations, migrate } from '../../src/database/migrations.ts';
 
 const name = `test_${randomUUID().replaceAll('-', '')}`;
 const at = (user: string, database = name) => ({ connectionString: `postgres://${user}@postgres:5432/${database}` });
-const [mine, theirs, coded, decided, noted] = [randomUUID(), randomUUID(), randomUUID(), randomUUID(), randomUUID()];
+const [mine, theirs, coded, decided, noted, ordered] = Array.from({ length: 6 }, () => randomUUID());
 const mapping = { date: { column: 'Date', format: 'DD/MM/YYYY' }, amount: 'Amount', description: ['Payee'] };
 
 let server: Database;
@@ -48,7 +49,7 @@ before(async () => {
   await connected('postgres', (client) => client.query(`CREATE DATABASE ${name} OWNER accounting_migrator`), 'postgres');
   await connected('accounting_migrator', (client) => migrate(client, loadMigrations()));
   server = new Database(new pg.Pool(at('accounting_server')));
-  for (const tenant of [mine, theirs, coded, decided, noted]) {
+  for (const tenant of [mine, theirs, coded, decided, noted, ordered]) {
     await server.withTenant(tenant, async (client) => {
       await client.query("INSERT INTO books VALUES ($1, 'ledger', 'NZ', 'NZD', 'Pacific/Auckland')", [tenant]);
       await client.query("INSERT INTO accounts (tenant_id, id, code, name, type) VALUES ($1, $2, '100', 'Bank', 'asset')", [
@@ -295,4 +296,15 @@ test('pending lines are replaced and the newest balance is kept, until the feed 
   await send({ pending: { lines: [card('Fourth')] } });
   assert.equal((await command('bank feed --account 100 --unbind', '', noted))[0], exit.done);
   assert.doesNotMatch(await notes(), /pending|balance|pulled/);
+});
+
+test('the lines of one day from a feed are listed in the order of the request, the last first', async () => {
+  const add = 'bank add --account 100 --label Cheque --first-date 2026-04-01';
+  assert.equal((await command(add, JSON.stringify(mapping), ordered))[0], exit.done);
+  assert.equal((await command('bank feed --account 100 --sub feed --by me', '', ordered))[0], exit.done);
+  const [{ id }] = await inTenant('SELECT id FROM bank_accounts', ordered);
+  const lines = ['-100', '-200', '-300', '-400', '-500'].map((amount) => line(`f${amount}`, amount));
+  await importPull(server, { tenant: ordered, sub: 'feed' }, pull(id, lines));
+  const listed = (await linePage(server, ordered, id, undefined))!.lines.map(({ amount }) => amount);
+  assert.deepEqual(listed, ['-500', '-400', '-300', '-200', '-100']);
 });
