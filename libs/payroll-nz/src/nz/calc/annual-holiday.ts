@@ -80,7 +80,10 @@ function averageWeekly(rules: LeaveRules, { payments, lastPayPeriod, employedSin
   const yearStart = addDays(addYears(end, -1), 1);
   const gross = total(grossBetween(payments, yearStart, end));
   if (employedSince > yearStart) {
-    return { cents: gross, per: roundedUp(BigInt(daysFromTo(employedSince, end)), 7n), unsettled: [] };
+    const unpaid = unpaidLeaveWeeks.agreedToCount + unpaidLeaveWeeks.notAgreed;
+    const worked = roundedUp(BigInt(daysFromTo(employedSince, end)), 7n) - unpaid;
+    if (worked <= 0n) throw new InvalidInput('invalid-leave', 'The weeks of unpaid leave leave no week worked to divide by.');
+    return { cents: gross, per: worked, unsettled: [] };
   }
   const beyondOne = unpaidLeaveWeeks.agreedToCount > 1n ? unpaidLeaveWeeks.agreedToCount - 1n : 0n;
   return {

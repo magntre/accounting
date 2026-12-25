@@ -1,11 +1,15 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, before, test } from 'node:test';
+import { status as grpc } from '@grpc/grpc-js';
 import pg from 'pg';
 import { saveCoding } from '../../src/bank/coding.ts';
+import { markLine, removeUpload } from '../../src/bank/lines.ts';
 import { planReversal, saveReversal } from '../../src/books/reversal.ts';
+import { exit, run, type Host } from '../../src/commands.ts';
 import { Database } from '../../src/database/database.ts';
 import { loadMigrations, migrate } from '../../src/database/migrations.ts';
+import type { Ledger } from '../../src/ledger.ts';
 import { postingStore } from '../../src/outbox/store.ts';
 import { setTax } from '../../src/tax/settings.ts';
 
@@ -93,6 +97,9 @@ test('a line has one live match, ended only by a refused posting or a booked rev
 
   const early = await setTax(server, mine, { ...given, from: '2025-04-01', filingMonths: '1' }, who);
   assert.equal(typeof early !== 'boolean' && early.refused[0].code, 'tax_booked');
+  const kept = await removeUpload(server, mine, upload);
+  assert.equal(typeof kept !== 'number' && kept.refused[0].code, 'coded');
+  assert.equal((await markLine(server, mine, line, 'no'))?.refused[0].code, 'coded');
   await assert.rejects(inTenant('UPDATE bank_lines SET removed_at = now()'), /coded line/);
   await assert.rejects(inTenant('UPDATE bank_matches SET released_at = now()'), /a match ends only/);
   assert.deepEqual(await inTenant('SELECT FROM bank_matches', theirs), []);
@@ -116,4 +123,64 @@ test('a line has one live match, ended only by a refused posting or a booked rev
   assert.equal((await saved()).key, `acc:bank/${line}/3`);
 
   await assert.rejects(inTenant('UPDATE tax_dues SET tax = 0'), /permission denied/);
+});
+
+const accepts = async () => randomUUID();
+const denied = async () => Promise.reject(Object.assign(new Error('denied'), { code: grpc.PERMISSION_DENIED }));
+const locked = async () => Promise.reject(Object.assign(new Error('locked'), { code: grpc.FAILED_PRECONDITION }));
+
+async function command(words: string, input = '', appendEntry: () => Promise<string> = accepts): Promise<[number, string]> {
+  const lines: string[] = [];
+  const output = { say: (text: string) => lines.push(text), warn: (text: string) => lines.push(text) };
+  const ledger = {
+    createAccount: async () => randomUUID(),
+    appendEntry,
+    close: () => {},
+  } as unknown as Ledger;
+  const host: Host = {
+    open: async () => ({ database: new Database(new pg.Pool(at('accounting_server'))), ledger }),
+    input: async () => Buffer.from(input),
+    serve: () => Promise.reject(new Error('must not serve')),
+    stopSignal: () => AbortSignal.abort(),
+  };
+  const status = await run([...words.split(' '), '--tenant', mine], {}, output, host);
+  return [status, lines.join('\n')];
+}
+
+test('bank code and bank undo show first, book with --book and record who did it', async () => {
+  const other = randomUUID();
+  await inTenant(`INSERT INTO bank_lines (tenant_id, id, bank_account_id, upload_id)
+    SELECT tenant_id, '${other}', bank_account_id, upload_id FROM bank_lines WHERE id = '${line}'`);
+  await inTenant(`INSERT INTO bank_line_versions (tenant_id, line_id, bank_account_id, number, line_date, amount, currency,
+      description) SELECT tenant_id, '${other}', bank_account_id, 1, line_date, amount, currency, description
+      FROM bank_line_versions WHERE line_id = '${line}'`);
+  const code = `bank code --line ${other}`;
+  const undo = `bank undo --line ${other}`;
+  const given = JSON.stringify(parts);
+
+  const [shown, preview] = await command(code, given);
+  assert.equal(shown, exit.done);
+  assert.match(preview, /credit 100 115\.00\ndebit 400 100\.00\ndebit 820 15\.00/);
+  assert.match((await command(undo))[1], /there is no coded line/);
+
+  assert.equal((await command(`${code} --book --by someone`, given))[0], exit.done);
+  assert.match((await command(code, given))[1], /\(booked\): undo it first/);
+  assert.match((await command('bank lines --account 100'))[1], new RegExp(`${other} .*\\[coded: acc:bank/${other}/1 booked]`));
+  assert.match((await command(undo))[1], /undo of acc:bank.*nothing is written/s);
+  assert.equal((await command(`${undo} --book --by someone`))[0], exit.done);
+  assert.match((await command(undo))[1], /there is no coded line/);
+
+  assert.ok('id' in (await saveCoding(server, mine, other, parts, who)));
+  assert.match((await command(code, given))[1], /\(pending\): send it with outbox deliver/);
+  const [unsent, cause] = await command(`${undo} --book`, '', denied);
+  assert.equal(unsent, exit.failed);
+  assert.match(cause, /pending denied/);
+  const [freed, why] = await command(`${undo} --book`, '', locked);
+  assert.equal(freed, exit.failed);
+  assert.match(why, /refused FAILED_PRECONDITION/);
+  assert.match(why, /the ledger refused the posting/);
+
+  const events = await inTenant(`SELECT action, operator FROM events WHERE subject = '${other}' ORDER BY action, operator`);
+  const actions = events.map(({ action, operator }) => `${action} ${operator}`);
+  assert.deepEqual(actions, ['coded someone', 'coded tester', 'undone someone']);
 });

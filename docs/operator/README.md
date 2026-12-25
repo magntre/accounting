@@ -26,6 +26,8 @@ argument.
 | `bank lines --tenant T --account CODE` | Lists the stored lines. |
 | `bank remove-upload --tenant T --upload ID` | Marks the lines one `--save` of a file stored as removed. |
 | `bank exclude --tenant T --line ID --reason R` | Marks a line as not counting; `bank include` undoes it. |
+| `bank code --tenant T --line ID` | Shows how a line would be booked from the parts on standard input, and with `--book` books it. |
+| `bank undo --tenant T --line ID` | Shows what would undo a coded line, and with `--book` books the reversal. |
 | `outbox list --tenant T` | Lists what was saved for the ledger, with its state. |
 | `outbox deliver --tenant T` | Sends what is still pending. |
 | `outbox run --tenant-file F` | Keeps sending what is pending, for the tenant whose id the file holds, until `SIGTERM` or `SIGINT`. |
@@ -40,7 +42,8 @@ argument.
 Every command but `migrate` runs the checks of `check` first. `setup`, `accounts
 import`, `opening-balances`, `reverse`, `outbox deliver` and the `users` commands
 that change something accept `--by NAME`, as do the `bank` commands that change something, `tax set` and `accounts role`.
-Only the `users` commands, `tax set` and `accounts role` record it so far. New Zealand and NZD are the only country and
+Only the `users` commands, `tax set`, `accounts role`, `bank code` and `bank undo`
+record it so far. New Zealand and NZD are the only country and
 home currency so far. Running `setup` again with the same values does nothing;
 with others it is refused. The time zone is an IANA name, such as
 `Pacific/Auckland`. A `setup` that failed, for example because the core or the
@@ -265,6 +268,44 @@ is shown by `--save` and by `bank lines`. Its lines stay in the database, marked
 longer count. `bank exclude` does that for one line that is not real money or is a
 duplicate, with a reason; an excluded line still makes an equal row `known`.
 
+## Coding a bank line
+
+```sh
+docker run --rm -i <settings> accounting bank code --tenant <tenant> --line <id> --book < parts.json
+```
+
+A line is booked as one entry, dated as the line, from 1 to 50 parts that add up
+to it. Money in is positive:
+
+```json
+[
+  { "account": "610", "amount": "345.00", "tax": "outside" },
+  { "account": "404", "amount": "-10.00", "tax": "standard_purchase", "supplyInfo": "held" }
+]
+```
+
+`account` is a code of the chart, and never a bank account: a transfer between own
+accounts is coded on each side to a transit account. Where the books are
+registered for GST on the line's date, each part names a tax code from `tax show`,
+and none is chosen for you. `zero_sale` also takes a `reason`. A purchase with tax
+says whether the supply information is held: `"supplyInfo": "held"` or
+`"not_held"`. The tax is taken out of the amount and goes to the account with the
+role `tax`. That account itself is coded only with `outside`, for a payment to or
+from Inland Revenue. The `tax_pending`, `receivable` and `payable` accounts move
+only with documents, which are not built yet.
+
+A payout of a payment gateway, or a customer's payment of an invoice, is coded to
+a clearing account with `outside`, and not to sales: the sale and its GST are
+booked where the invoice is.
+
+Without `--book` the entry and its tax are shown and nothing is written. A booked
+line is never changed: `bank undo` books the reversal, and the line can be coded
+again once the ledger has taken it. A posting that the ledger refuses frees the
+line. A held line is not coded, and a coded line is neither excluded nor removed.
+A new tax setting starts after the last date with live tax.
+If the ledger does not answer, the posting stays `pending` and `outbox deliver`
+sends it.
+
 ## Tax registration and account roles
 
 ```sh
@@ -289,7 +330,7 @@ chart keeps its own accounts and their opening balances. `tax` and
 `tax_pending` take a liability or asset account, `receivable` an asset account
 and `payable` a liability account. A bank account takes no role. An account has
 one role at most, and a role one account. A role moves to another account only
-while the one holding it has no postings. Nothing is booked with these roles yet.
+while the one holding it has no postings.
 
 ## A bank feed
 

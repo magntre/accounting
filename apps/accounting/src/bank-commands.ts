@@ -126,8 +126,9 @@ const lines: Command = {
     const found = await named(database, tenant!, account!);
     if ('refused' in found) return refuse(found, output);
     const stored = await storedLines(database, tenant!, found.id);
-    for (const { id, upload, date, amount, description, excluded, held } of stored) {
-      const mark = (held ? ' [held]' : '') + (excluded === null ? '' : ` [excluded: ${excluded}]`);
+    for (const { id, upload, date, amount, description, excluded, held, coded } of stored) {
+      const marked = (held ? ' [held]' : '') + (excluded === null ? '' : ` [excluded: ${excluded}]`);
+      const mark = coded === null ? marked : `${marked} [coded: ${coded}]`;
       output.say(`${id} upload ${upload}: ${date} ${formatAmount(amount, found.currency)} ${description}${mark}`);
     }
     if (!stored.length) output.say('there are no lines');

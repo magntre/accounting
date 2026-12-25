@@ -1,0 +1,80 @@
+import { liveMatch, planCoding, saveCoding, type Planned } from './bank/coding.ts';
+import { partsBytes, readParts } from './bank/parts.ts';
+import { planReversal, saveReversal } from './books/reversal.ts';
+import { exit, refuse, type Command, type Output } from './command.ts';
+import { isTenant as isUuid } from './database/database.ts';
+import { formatAmount } from './money.ts';
+import { deliverPending } from './outbox/deliver.ts';
+import { delivery, report, send } from './posting-commands.ts';
+import { refused } from './refusal.ts';
+import { record } from './users/events.ts';
+
+function describe({ date, amount, currency, lines, rows, warnings, hints, codes }: Planned, { say }: Output): void {
+  const money = (minor: bigint) => formatAmount(minor, currency);
+  say(`line of ${date}, ${money(amount)} ${currency}, booked as:`);
+  for (const { account, side, amount } of lines) say(`${side} ${codes.get(account)} ${money(amount)}`);
+  for (const { position, code, net, tax, gross } of rows) {
+    say(`part ${position}: ${code}, net ${money(net)}, tax ${money(tax)}, gross ${money(gross)}`);
+  }
+  for (const warning of warnings) say(`warning: ${warning}`);
+  for (const hint of hints) say(`hint: ${hint}`);
+}
+
+const code: Command = {
+  required: ['tenant', 'line'],
+  flags: ['book'],
+  writes: true,
+  ledger: ({ book }) => book !== undefined,
+  act: async (services, { tenant, line, book, by }, output, host) => {
+    const parts = readParts(await host.input(partsBytes));
+    if ('refused' in parts) return refuse(parts, output);
+    const planned = await planCoding(services.database, tenant!, line!, parts);
+    if ('refused' in planned) return refuse(planned, output);
+    describe(planned, output);
+    if (!book) {
+      output.say('nothing is written; to book it, run this again with --book');
+      return exit.done;
+    }
+    const saved = await saveCoding(services.database, tenant!, line!, parts, { by: by ?? 'operator', now: new Date() });
+    if ('refused' in saved) return refuse(saved, output);
+    return send(delivery(services, tenant!, 'bank-code', output), saved.id, output);
+  },
+};
+
+const undo: Command = {
+  required: ['tenant', 'line'],
+  flags: ['book'],
+  writes: true,
+  ledger: ({ book }) => book !== undefined,
+  act: async (services, { tenant, line, book, by }, output) => {
+    const { database } = services;
+    const nothing = refused({ code: 'not_coded', message: 'there is no coded line with this id' });
+    if (!isUuid(line!)) return refuse(nothing, output);
+    const found = () => database.withTenant(tenant!, (client) => liveMatch(client, tenant!, line!));
+    let match = await found();
+    if (!match) return refuse(nothing, output);
+    let delivered: number = exit.done;
+    if (book && match.state === 'pending') {
+      delivered = report(await deliverPending(delivery(services, tenant!, 'bank-undo', output)), output);
+      match = await found();
+      if (!match) {
+        output.say('the ledger refused the posting, so there is nothing to undo');
+        return delivered;
+      }
+      if (match.state === 'pending') return exit.failed;
+    }
+    if (!book) {
+      output.say(`undo of ${match.key} (${match.state}): a reversal with debit and credit swapped`);
+      output.say('nothing is written; to book it, run this again with --book');
+      return exit.done;
+    }
+    const original = await planReversal(database, tenant!, match.key);
+    if ('refused' in original) return refuse(original, output);
+    const event = { tenant: tenant!, at: new Date(), by: { operator: by ?? 'operator' }, action: 'undone' as const, subject: line };
+    const id = await saveReversal(database, tenant!, original, (client) => record(client, event));
+    const sent = await send(delivery(services, tenant!, 'bank-undo', output), id, output);
+    return delivered === exit.done ? sent : delivered;
+  },
+};
+
+export const codingCommands: Record<string, Command> = { 'bank code': code, 'bank undo': undo };

@@ -49,6 +49,12 @@ export const refusals = {
     byHand: 'Put it in the same run as the wages for the pay period, or work it out with Inland Revenue guide IR335.',
   },
   'below-minimum-wage': { what: 'Pay below the minimum wage', byHand: 'Raise the rate or the pay to at least the minimum wage.' },
+  'accommodation-benefit': { what: 'Accommodation provided as a benefit and not paid in money', byHand: taxByHand },
+  'overseas-living-costs': { what: 'Accommodation and other costs of living overseas', byHand: taxByHand },
+  'holiday-lump-sum-as-leave': {
+    what: 'Holiday pay paid out at the end of employment entered as leave',
+    byHand: 'Enter it as an extra pay, or give the day the leave was taken within the pay period.',
+  },
   'deduction-without-consent': {
     what: 'A deduction with no recorded consent',
     byHand: 'Record the written consent or the law that requires the deduction, or leave it out.',
