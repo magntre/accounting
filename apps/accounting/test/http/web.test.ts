@@ -89,7 +89,7 @@ const database = {
 const lines: string[] = [];
 let logged = () => {};
 let permissionKey: string;
-let start: (given: object, ledger?: object) => Promise<typeof web>;
+let start: (given: object, ledger?: object, delivers?: boolean) => Promise<typeof web>;
 let web: {
   app: { get: (token: unknown) => ModulesContainer; getHttpServer: () => { requestTimeout: number; headersTimeout: number } };
   port: number;
@@ -114,7 +114,7 @@ before(async () => {
     lines.push(line);
     logged();
   };
-  start = (given, ledger) => serve.startWeb(settings, given, log, { now: () => 0, ledger });
+  start = (given, ledger, delivers) => serve.startWeb(settings, given, log, { now: () => 0, ledger, delivers });
   web = await start(database);
 });
 
@@ -279,10 +279,22 @@ test('a coding needs its parts and its plan, and a line of the tenant', async ()
   assert.deepEqual(codeOf(unknown), [404, 'not_found']);
 });
 
+test('a server that only reads the ledger is given no sender', async () => {
+  const { sendPending } = await built('web/books.controller.js');
+  const first = web;
+  for (const [delivers, sends] of [[true, 'function'], [false, 'object']] as const) {
+    web = await start(database, {}, delivers);
+    const sender = (web.app as unknown as { get: (token: unknown, options: object) => unknown }).get(sendPending, { strict: false });
+    assert.equal(typeof sender, sends);
+    await web.close();
+  }
+  web = first;
+});
+
 test('a report reads the books of the tenant of the session, and needs a ledger', async () => {
   const path = `/api/reports/trial-balance?date=2026-03-31&tenant=${user}`;
   const session = (letter: string) => ({ cookie: `__Host-session=${letter.repeat(43)}` });
-  assert.deepEqual(codeOf(await send('GET', path, session('r'))), [503, 'unavailable']);
+  assert.deepEqual(codeOf(await send('GET', path, session('r'))), [503, 'reports_not_set_up']);
 
   const asked: string[] = [];
   const held = {

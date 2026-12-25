@@ -47,7 +47,7 @@ export async function startWeb(
   settings: WebSettings,
   database: Database,
   log: Log,
-  { now = Date.now, ledger }: { now?: Clock; ledger?: LedgerCalls } = {},
+  { now = Date.now, ledger, delivers = true }: { now?: Clock; ledger?: LedgerCalls; delivers?: boolean } = {},
 ): Promise<Web> {
   const signIn = new SignIn(database, { ...settings, cookies }, now);
   const ledgerLog = (line: string) => log(JSON.stringify({ ledger: line }));
@@ -56,7 +56,7 @@ export async function startWeb(
       database,
       signIn,
       new RateLimit(settings.apiPerSession, now),
-      ledger ? sender(database, ledger, ledgerLog) : null,
+      ledger && delivers ? sender(database, ledger, ledgerLog) : null,
       ledger ? logged(ledger, 'command=serve', ledgerLog) : null,
       settings.rates,
     ),

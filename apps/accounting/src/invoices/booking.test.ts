@@ -12,8 +12,9 @@ const books: Books = {
   gateway: (gateway) => (gateway === 'card' ? 'clearing' : undefined),
 };
 const payment = (key: string, date: string, applied: bigint): SalePayment =>
-  ({ key, gateway: 'card', date, currency: 'NZD', applied });
+  ({ key, id: key, gateway: 'card', date, currency: 'NZD', applied });
 const sale: Sale = {
+  number: 'INV-1',
   date: '2026-07-01',
   currency: 'NZD',
   lines: [

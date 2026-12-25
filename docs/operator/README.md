@@ -17,6 +17,7 @@ argument.
 | `setup --tenant T --country NZ --currency NZD --time-zone Pacific/Auckland` | Creates the tenant's ledger and books, with the account `OPENING` for opening balances. |
 | `accounts import --tenant T` | Reads a chart of accounts from standard input. |
 | `opening-balances --tenant T --date D` | Reads opening balances from standard input, and with `--book` sends them to the ledger. |
+| `books ledger-check --tenant T` | Reads the books' trial balance from the ledger, to show that these settings can. Changes nothing. |
 | `reverse --tenant T --posting KEY` | Shows what would undo a booked posting, and with `--book` sends it to the ledger. |
 | `bank add --tenant T --account CODE --label L` | Makes an account of the chart a bank account, with its file mapping read from standard input. |
 | `bank mapping --tenant T --account CODE` | Replaces that mapping. |
@@ -129,6 +130,10 @@ scopes `ledger.accounts` and `ledger.post`, and sends what is pending for the
 tenant when an opening entry is booked. With neither `ACCOUNTING_CORE_ADDRESS`
 nor `ACCOUNTING_LEDGER_ADDRESS` set it warns at start, and bookings stay pending
 until `outbox run` or `outbox deliver`. With either set, it starts only with every ledger setting.
+With `ACCOUNTING_LEDGER_ACCESS=read` it reads the ledger for the reports and sends
+nothing, so `ledger.read` is enough and bookings stay pending until `outbox run`
+or `outbox deliver`. Unset or `post`, it sends as above; any other value is
+refused at start.
 
 | Route | Takes |
 |---|---|
@@ -184,8 +189,9 @@ again if it is still pending, so a request with no answer can be repeated.
 
 ## Reports in the browser interface
 
-`serve` needs the ledger settings and `ledger.read` for them, and answers 503
-without a ledger or when the ledger takes too long.
+`serve` needs the ledger settings and `ledger.read` for them. Without them it
+answers 503 `reports_not_set_up`, and 503 `unavailable` when the ledger takes too
+long.
 
 | Route | Takes |
 |---|---|
@@ -583,8 +589,9 @@ and the tax codes.
 
 `accounts role` says which account of the chart serves a purpose, so an imported
 chart keeps its own accounts and their opening balances. `tax` and
-`tax_pending` take a liability or asset account, `receivable` an asset account
-and `payable` a liability account. A bank account takes no role. An account has
+`tax_pending` take a liability or asset account, `receivable` an asset account,
+`payable` a liability account and `sales`, where the sales of invoices another
+system sends are booked, an income account. A bank account takes no role. An account has
 one role at most. A role has one account, except `gateway_clearing`, which any
 number of asset accounts may hold. A role moves to another account only while
 the one holding it has no postings.

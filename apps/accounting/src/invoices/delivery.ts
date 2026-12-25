@@ -49,8 +49,8 @@ export type Content = { hash: string; fields: string; closed: boolean; payments:
 
 export type TaxTreatment = { code: 'standard_sale' | 'zero_sale' | 'exempt' | 'outside'; reason?: string };
 export type SaleLine = TaxTreatment & { net: bigint; tax: bigint };
-export type SalePayment = { key: string; gateway: string; date: string; currency: string; applied: bigint };
-export type Sale = { date: string; currency: string; lines: SaleLine[]; payments: SalePayment[] };
+export type SalePayment = { key: string; id: string; gateway: string; date: string; currency: string; applied: bigint };
+export type Sale = { number: string; date: string; currency: string; lines: SaleLine[]; payments: SalePayment[] };
 
 export type Delivery = {
   invoiceId: string;
@@ -205,13 +205,15 @@ function treatmentOf({ tax, treatment, zero_rating_ground: ground }: Line): TaxT
   return { code: treatment === 'TAX_TREATMENT_EXEMPT' ? 'exempt' : 'outside' };
 }
 
-function saleOf(invoice: Invoice, payments: Payment[]): Sale {
+function saleOf(invoice: Invoice, number: string, payments: Payment[]): Sale {
   return {
+    number,
     date: invoice.billing_date,
     currency: invoice.total!.currency,
     lines: invoice.lines.map((line) => ({ ...treatmentOf(line), net: minorOf(line.net)!, tax: minorOf(line.tax)! })),
     payments: payments.map((payment) => ({
       key: paymentKey(payment),
+      id: payment.id,
       gateway: payment.gateway,
       date: payment.date,
       currency: payment.amount!.currency,
@@ -230,5 +232,5 @@ export function readDelivery(request: DeliveryRequest, now: Date, latest: string
   const contact = readContact(request.contact, now);
   if ('field' in contact) return { ...delivery, sentAt, held: 'BAD_VALUE' };
   const held = heldReason(request, invoice, number, latest);
-  return { ...delivery, sentAt, contact, held, sale: held ? undefined : saleOf(invoice, request.payments) };
+  return { ...delivery, sentAt, contact, held, sale: held ? undefined : saleOf(invoice, number, request.payments) };
 }

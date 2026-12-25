@@ -76,4 +76,5 @@ test('figures keep every digit, the day follows the time zone, and a failure say
   assert.equal(reportProblem(new ApiError(500, 'internal', '')), 'The report could not be loaded.');
   assert.equal(trialBalanceExport('2026-03-31'), '/api/reports/trial-balance/export?date=2026-03-31');
   assert.match(reportProblem(new ApiError(503, 'unavailable', '')), /did not answer in time/);
+  assert.match(reportProblem(new ApiError(503, 'reports_not_set_up', '')), /not set up on this server/);
 });
