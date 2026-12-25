@@ -51,7 +51,7 @@
   --page: 80rem;
 }
 
-@media (prefers-color-scheme: dark) {
+@media screen and (prefers-color-scheme: dark) {
   :root {
     --ground: #101718;
     --face: #182122;

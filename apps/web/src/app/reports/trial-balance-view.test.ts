@@ -1,0 +1,34 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { trialBalanceView } from './trial-balance-view.ts';
+
+const money = (amount: string, currency = 'NZD') => ({ amount, currency });
+const row = { code: '1000', name: 'Everyday account', type: null, ledgerKey: 'a', currency: 'NZD', decimals: 2, debit: money('100'), credit: null };
+const total = { currency: 'NZD', decimals: 2, debits: money('100'), credits: money('100'), balanced: true, home: true };
+const report = { date: '2026-03-31', currency: 'NZD', oneMoment: true, final: false, lockedThrough: '', accounts: [row], totals: [total], unsettled: { count: 0, postings: [] } };
+
+test('each currency has its own rows and total, and an account outside the chart is still listed', () => {
+  const foreign = { ...row, code: null, name: null, ledgerKey: 'b', currency: 'XTS', decimals: null, debit: null, credit: money('1500', 'XTS') };
+  const view = trialBalanceView({
+    ...report,
+    accounts: [row, foreign],
+    totals: [total, { ...total, currency: 'XTS', decimals: null, debits: money('0', 'XTS'), credits: money('1500', 'XTS'), balanced: false }],
+  });
+  assert.deepEqual(view.tables.map(({ caption, rows, debits, credits }) => [caption, rows.map(({ name, debit, credit }) => [name, debit, credit]), debits, credits]), [
+    ['Amounts in NZD', [['Everyday account', '1.00', '']], '1.00', '1.00'],
+    ['Amounts in XTS, in its smallest unit', [['Not in the chart: b', '', '1,500']], '0', '1,500'],
+  ]);
+  assert.deepEqual(view.tables.map(({ wrong }) => wrong !== ''), [false, true]);
+});
+
+test('the report says what its figures depend on', () => {
+  const plain = trialBalanceView(report);
+  assert.match(plain.title, /may still change/);
+  assert.deepEqual([plain.warnings, plain.empty, plain.tables[0]?.wrong, plain.tables[0]?.unchecked], [[], false, '', '']);
+  const doubtful = trialBalanceView({ ...report, oneMoment: false, accounts: [], totals: [{ ...total, balanced: null }], unsettled: { count: 2, postings: [] } });
+  assert.equal(doubtful.empty, true);
+  assert.match(doubtful.warnings[0]!, /refused by the ledger: 2\./);
+  assert.match(doubtful.warnings[1]!, /Show it again/);
+  assert.match(doubtful.tables[0]!.unchecked, /not checked/);
+  assert.match(trialBalanceView({ ...report, final: true, lockedThrough: '2026-03-31' }).title, /Final: the books are locked to/);
+});
