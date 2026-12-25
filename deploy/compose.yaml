@@ -37,6 +37,18 @@ services:
       - ${MAGNTRE_HOME:?}:/bundle
       - ${MAGNTRE_CA:?}:/ca
 
+  expiry:
+    <<: *hardened
+    image: *postgres
+    user: "65534:0"
+    pull_policy: never
+    profiles: [setup]
+    network_mode: none
+    entrypoint: ["sh", "/deploy/expiry.sh"]
+    volumes:
+      - ./expiry.sh:/deploy/expiry.sh:ro
+      - ${MAGNTRE_HOME:?}:/bundle:ro
+
   postgres:
     <<: *service
     image: *postgres

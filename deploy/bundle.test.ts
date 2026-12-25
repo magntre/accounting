@@ -27,6 +27,8 @@ case "$*" in
   *" --no-deps accounting-migrate") [ "\${BROKEN:-}" != accounting ] || exit 1 ;;
   *" --no-deps books check") [ "\${BROKEN:-}" != check ] || exit 1 ;;
   "image inspect"* | "build "* | "pull "*) echo "sha256:$(printf %064d 1)" ;;
+  *" --no-deps expiry") [ "\${BROKEN:-}" != certificates ] || exit 1 ;;
+  *" ps --status running --services") [ "\${BROKEN:-}" != docker ] || exit 1; printf '%s\\n' \${RUNNING-postgres core ledger accounting} ;;
   "inspect "*) echo 2026-01-01T00:00:00Z ;;
   *" ps -q ledger") echo ledger-container ;;
   *" logs "*)
@@ -291,6 +293,16 @@ test('the database takes only TLS with MLKEM1024, and the platform containers ar
     assert.match(compose, new RegExp(`^  ${name}:\\n    <<: \\[\\*${base}, \\*hardened, \\*accounting\\]$`, 'm'), name);
   }
   assert.match(compose, /^  postgres:\n    <<: \*service$/m);
+  const expiry = compose.slice(compose.indexOf('\n  expiry:'), compose.indexOf('\n  postgres:'));
+  for (const line of ['<<: *hardened', 'user: "65534:0"', 'network_mode: none', '- ${MAGNTRE_HOME:?}:/bundle:ro']) {
+    assert.ok(expiry.includes(`    ${line}\n`), line);
+  }
+  const lasting = [...compose.matchAll(/^  ([\w-]+):\n    <<: (?:\*service|\[\*service\b)/gm)].map((match) => match[1]);
+  const checked = readFileSync(join(deploy, 'check'), 'utf8').match(/services="[^\n]*/g)?.join(' ') ?? '';
+  assert.equal(lasting.length, 4);
+  for (const name of lasting) {
+    assert.match(checked, new RegExp(`[" ]${name}[" ]`), name);
+  }
   assert.deepEqual(compose.match(/^ +(networks|read_only|cap_drop|security_opt):/gm), [
     '  networks:',
     '  read_only:',
@@ -310,4 +322,70 @@ test('the database image is the one the tests run against', () => {
   const [installed, ...tested] = ['compose.yaml', '../compose.yaml', '../apps/connection-test/compose.yaml'].map(images);
   assert.equal(installed?.length, 1);
   assert.deepEqual(tested, [installed, installed]);
+});
+
+function check({ bundle, env }: Sandbox, extra: Record<string, string> = {}) {
+  return spawnSync('sh', [join(deploy, 'check')], {
+    env: { ...env, MAGNTRE_HOME: bundle, ...extra },
+    encoding: 'utf8',
+    timeout: 30_000,
+  });
+}
+
+test('check is quiet about a healthy installation, and names whatever needs attention', (t) => {
+  const box = sandbox(t);
+  assert.match(check(box).stderr, /run setup first/);
+  assert.equal(setup(box).status, 0);
+  const healthy = check(box, { RUNNING: 'postgres core ledger' });
+  assert.equal(healthy.status, 0, healthy.stderr);
+  assert.equal(healthy.stdout, 'check: nothing needs attention\n');
+  writeFileSync(join(box.bundle, 'web.env'), '');
+  for (const [extra, message] of [
+    [{ BROKEN: 'certificates' }, /the certificates did not pass/],
+    [{ BROKEN: 'check' }, /accounting's database did not pass its check/],
+    [{ RUNNING: 'postgres core ledger' }, /accounting is not running/],
+    [{ RUNNING: '' }, /ledger is not running/],
+    [{ BROKEN: 'docker' }, /docker compose does not answer, so nothing was checked/],
+  ] as const) {
+    const result = check(box, extra);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, message);
+    assert.equal(result.stdout, '');
+  }
+});
+
+test('a certificate that ends within 30 days or cannot be read is named', (t) => {
+  const box = sandbox(t);
+  mkdirSync(join(box.bundle, 'ledger'), { recursive: true });
+  const expiry = (tools = '') =>
+    spawnSync('sh', [join(deploy, 'expiry.sh')], {
+      env: { PATH: `${tools}/usr/bin:/bin`, BUNDLE: box.bundle },
+      encoding: 'utf8',
+    });
+  const certificate = (name: string, days: number) => {
+    const args = `req -x509 -newkey ed25519 -nodes -subj /CN=test -days ${days} -keyout ${name}.key -out ${name}.pem`;
+    assert.equal(spawnSync('/usr/bin/openssl', args.split(' '), { cwd: join(box.bundle, 'ledger') }).status, 0);
+  };
+  assert.match(expiry().stderr, /no certificate found/);
+  certificate('lasting', 31);
+  assert.equal(expiry().status, 0, expiry().stderr);
+  certificate('ending', 29);
+  const sign = 'x509 -req -in ended.csr -signkey lasting.key -days -1 -out ended.pem';
+  const request = 'req -new -key lasting.key -subj /CN=test -out ended.csr';
+  for (const args of [request, sign]) {
+    assert.equal(spawnSync('/usr/bin/openssl', args.split(' '), { cwd: join(box.bundle, 'ledger') }).status, 0, args);
+  }
+  mkdirSync(join(box.bundle, 'ca'));
+  writeFileSync(join(box.bundle, 'ca/private.pem'), 'not looked at');
+  writeFileSync(join(box.bundle, 'ledger/broken.pem'), 'not a certificate');
+  const result = expiry();
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /ledger\/ending\.pem expires within 30 days, notAfter=.+GMT$/m);
+  assert.match(result.stderr, /ledger\/broken\.pem cannot be read/);
+  assert.match(result.stderr, /ledger\/ended\.pem has expired, notAfter=/);
+  assert.doesNotMatch(result.stderr, /lasting|private/);
+  const tools = join(box.bundle, 'tools');
+  mkdirSync(tools);
+  writeFileSync(join(tools, 'find'), '#!/bin/sh\n/usr/bin/find "$@"\nexit 1\n', { mode: 0o755 });
+  assert.match(expiry(`${tools}:`).stderr, /not every directory of the installation can be searched/);
 });

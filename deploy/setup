@@ -5,16 +5,8 @@ CORE_COMMIT=2597e3657c3d6547df19762fc79cf6d392bd9a2ce387fb929d3ddd9f7429e07c
 LEDGER_COMMIT=3d7d2a8e2787f557c4234a8df4b9603295dbc11d
 
 here=$(cd "$(dirname "$0")" && pwd)
-export MAGNTRE_HOME="${MAGNTRE_HOME:-/etc/magntre}"
-export MAGNTRE_CA="${MAGNTRE_CA:-$MAGNTRE_HOME/ca}"
-images="$MAGNTRE_HOME/images.env"
-web="$MAGNTRE_HOME/web.env"
+. "$here/installation.sh"
 postgres=$(sed -n 's/.*image: &postgres //p' "$here/compose.yaml")
-
-compose() {
-  [ ! -f "$web" ] || set -- --env-file "$web" "$@"
-  docker compose -p "${MAGNTRE_PROJECT:-magntre}" --env-file "$images" -f "$here/compose.yaml" "$@"
-}
 
 built() {
   [ -f "$images" ] && grep -qx "$1_COMMIT=$2" "$images" &&

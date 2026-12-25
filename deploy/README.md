@@ -85,17 +85,33 @@ Run `setup` again. It makes what accounting needs, then stops and prints the
 caller to add to `callers` in `core/config.json`, which it does not edit. Add it,
 keeping the file's mode, and run `setup` once more.
 
+## Checking an installation
+
+```sh
+./deploy/check
+```
+
+It names every certificate file (`.pem`) in `MAGNTRE_HOME` that has ended, ends
+within 30 days or cannot be read, the web server's among them, every service
+that is not running and a failed check of accounting's database. It does not
+open `ca/`: the copies of the authorities' certificates that services trust tell
+when those end. It changes nothing and exits with 1 when something needs
+attention or could not be checked, so run it daily from a scheduler that tells
+you when it does and limits how long it may take. It needs the same
+`MAGNTRE_HOME` as `setup`, readable by group `root`.
+
 ## The authorities
 
 Three authorities sign the certificates: one for servers, one for callers and one
 for the core. **After setting up, move `ca/` off the server** and keep it
 somewhere safe. Without it `setup` keeps what exists and refuses to issue what is
 missing. Server certificates last 397 days and the authorities three years.
-Nothing warns before they expire yet.
+[`check`](#checking-an-installation) warns before they end.
 
 To renew a server certificate, bring `ca/` back, move the certificate aside (for
 example `ledger/server.pem` in `MAGNTRE_HOME`; the others are in `core/` and
-`postgres/`), run `setup`, restart the containers with the Compose command above
+`postgres/`) under a name that does not end in `.pem`, so that `check` no longer
+reads it, run `setup`, restart the containers with the Compose command above
 and `restart` in place of `logs`, and move `ca/` away again. There is no
 procedure yet for replacing an authority.
 

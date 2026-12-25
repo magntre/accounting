@@ -1,0 +1,33 @@
+#!/bin/sh
+set -eu
+
+here=$(cd "$(dirname "$0")" && pwd)
+. "$here/installation.sh"
+attention=0
+
+needs_attention() {
+  echo "check: $1" >&2
+  attention=1
+}
+
+[ -f "$images" ] || {
+  echo "check: $images does not exist: run setup first" >&2
+  exit 1
+}
+running=$(compose ps --status running --services) || {
+  echo "check: docker compose does not answer, so nothing was checked" >&2
+  exit 1
+}
+compose --progress quiet run --rm -T --no-deps expiry || needs_attention "the certificates did not pass"
+services="postgres core ledger"
+[ ! -f "$web" ] || services="$services accounting"
+for service in $services; do
+  echo "$running" | grep -qx "$service" || needs_attention "$service is not running"
+done
+books=$(compose --progress quiet run --rm -T --no-deps books check 2>&1) || {
+  echo "$books" >&2
+  needs_attention "accounting's database did not pass its check"
+}
+
+[ "$attention" -ne 0 ] || echo "check: nothing needs attention"
+exit "$attention"
