@@ -1,6 +1,6 @@
 import { readCsv } from '../csv.ts';
 import { isDate } from '../dates.ts';
-import { parseAmount } from '../money.ts';
+import { atMost, parseAmount } from '../money.ts';
 import { refused, type Refusal, type Refused } from '../refusal.ts';
 import type { Mapping } from './mapping.ts';
 
@@ -43,7 +43,7 @@ export function readStatement(bytes: Uint8Array, mapping: Mapping, options: Stat
     if (!date) bad(mapping.date.column, 'bad_date', `a date is written ${mapping.date.format}`);
     else if (date > today) bad(mapping.date.column, 'future_date', 'the date is after today');
     if (amount === undefined) {
-      bad(mapping.amount, 'bad_amount', 'an amount is a sign if any, then digits with the decimals of the currency');
+      bad(mapping.amount, 'bad_amount', `an amount is a sign if any, then digits with the decimals of the currency, ${atMost(currency)}`);
     }
     if (description.length > longestDescription) {
       problems.push({ code: 'long_description', row, message: `the description is over ${longestDescription} characters` });

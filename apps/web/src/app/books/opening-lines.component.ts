@@ -6,21 +6,21 @@ import { lineCount } from './opening-texts.ts';
 @Component({
   selector: 'app-opening-lines',
   template: `
-    <table class="rows">
+    <table class="rows" role="table">
       <caption class="muted">{{ caption() }}{{ count() }}</caption>
       <thead>
-        <tr>
-          <th scope="col">Account</th>
-          <th scope="col" class="amount">Debit</th>
-          <th scope="col" class="amount">Credit</th>
+        <tr role="row">
+          <th scope="col" role="columnheader" class="details">Account</th>
+          <th scope="col" role="columnheader" class="amount">Debit</th>
+          <th scope="col" role="columnheader" class="amount">Credit</th>
         </tr>
       </thead>
       <tbody>
         @for (line of shown(); track $index) {
-          <tr>
-            <td class="details">{{ line.code }} {{ names().get(line.code) }}</td>
-            <td class="amount">{{ line.debit }}</td>
-            <td class="amount">{{ line.credit }}</td>
+          <tr role="row">
+            <td class="details" role="cell">{{ line.code }} {{ names().get(line.code) }}</td>
+            <td class="amount" role="cell">{{ line.debit }}</td>
+            <td class="amount" role="cell">{{ line.credit }}</td>
           </tr>
         }
       </tbody>
@@ -29,6 +29,23 @@ import { lineCount } from './opening-texts.ts';
   styles: `
     .details {
       font-weight: 400;
+    }
+    @media (max-width: 700px) {
+      thead,
+      tbody {
+        display: block;
+      }
+      tr {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        border-bottom: 1px solid var(--line);
+      }
+      tr > * {
+        border-bottom: 0;
+      }
+      tr > .details {
+        grid-column: 1 / -1;
+      }
     }
   `,
 })

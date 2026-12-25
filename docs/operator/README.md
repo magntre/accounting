@@ -201,6 +201,9 @@ checked like any other. An amount is
 digits with at most two decimals, such as `1234.50`: no sign, currency symbol or
 thousands separator.
 
+An amount has at most 15 digits counted in cents, so the largest is `9999999999999.99`. This holds for opening
+balances, statement files, open invoices and bills, and coding.
+
 Without `--book` nothing is written: the command shows the totals and, if debits
 and credits differ, the line it would book to `OPENING` to balance them. To book,
 run it again with `--book`, and with a difference also `--difference=X`, as the

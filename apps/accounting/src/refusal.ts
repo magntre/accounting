@@ -1,4 +1,4 @@
-export type Refusal = { code: string; message: string; row?: number; column?: string };
+export type Refusal = { code: string; message: string; row?: number; column?: string; value?: string };
 export type Refused = { refused: Refusal[]; more: number };
 
 export const shown = 20;
