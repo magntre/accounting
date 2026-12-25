@@ -152,6 +152,37 @@ export function authenticatorState(database: Database, { tenant, user, token }: 
   });
 }
 
+const codeReasons: Record<`${Act | 'enrolment'}_code`, true> = {
+  unlock_code: true,
+  bank_change_code: true,
+  assistant_code: true,
+  enrolment_code: true,
+};
+
+export function refusedCodes(database: Database, { tenant, user }: Session): Promise<{ count: number; last: Date } | null> {
+  return database.withTenant(tenant, async (client) => {
+    const { rows } = await client.query<{ count: number; last: Date | null }>(
+      `SELECT count(*)::integer AS count, max(e.at) AS last FROM events e
+       JOIN users u ON u.tenant_id = e.tenant_id AND u.id = e.user_id
+       WHERE e.tenant_id = $1 AND e.user_id = $2 AND e.action = 'refused' AND e.reason = ANY($3)
+         AND e.at > coalesce(u.codes_seen_at, '-infinity')`,
+      [tenant, user, Object.keys(codeReasons)],
+    );
+    const { count, last } = rows[0]!;
+    return last ? { count, last } : null;
+  });
+}
+
+export function seeRefusedCodes(database: Database, { tenant, user }: Session, through: Date, now: Date): Promise<void> {
+  return database.withTenant(tenant, async (client) => {
+    await client.query('UPDATE users SET codes_seen_at = greatest(codes_seen_at, $3) WHERE tenant_id = $1 AND id = $2', [
+      tenant,
+      user,
+      through < now ? through : now,
+    ]);
+  });
+}
+
 export async function allowEnrolment(client: PoolClient, tenant: string, token: Buffer, now: Date): Promise<void> {
   await client.query('UPDATE sessions SET enrol_until = $3 WHERE tenant_id = $1 AND token_sha256 = $2', [
     tenant,
