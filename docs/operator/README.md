@@ -11,16 +11,20 @@ argument.
 | `check` | Checks the database the server would use, and changes nothing. |
 | `setup --tenant T --country NZ --currency NZD --time-zone Pacific/Auckland` | Creates the tenant's ledger and books, with the account `OPENING` for opening balances. |
 | `accounts import --tenant T` | Reads a chart of accounts from standard input. |
+| `outbox list --tenant T` | Lists what was saved for the ledger, with its state. |
+| `outbox deliver --tenant T` | Sends what is still pending. |
+| `outbox verify --tenant T` | Compares what was booked with the ledger, and changes nothing. |
 
-`setup` and `accounts import` run the checks of `check` first, and accept `--by
-NAME`, which is not recorded yet. New Zealand and NZD are the only country and
+Every command but `migrate` runs the checks of `check` first. `setup`, `accounts
+import` and `outbox deliver` accept `--by NAME`, which is not
+recorded yet. New Zealand and NZD are the only country and
 home currency so far. Running `setup` again with the same values does nothing;
 with others it is refused. The time zone is an IANA name, such as
 `Pacific/Auckland`. A `setup` that failed, for example because the core or the
 ledger could not be reached, can be run again: the ledger gives the same ledger
 for the same tenant.
 
-Exit codes: `0` done, `1` failed, `2` input or settings refused, `3` the check
+Exit codes: `0` done, `1` failed or something is not booked, `2` input or settings refused, `3` the check
 refused the database.
 
 ## Chart of accounts
@@ -37,11 +41,37 @@ A new code is added, a known one takes the new name, and accounts not in the fil
 stay. An account keeps its type: a row with another is a mistake. A file with any mistake changes nothing, and the
 first 20 mistakes are listed.
 
+## Delivery to the ledger
+
+An entry is saved here first and then sent ([why](../adr/0002-posting-to-the-ledger.md)). No command saves one yet. Its state is
+one of:
+
+| State | Meaning |
+|---|---|
+| `booked` | The ledger has it, under the entry id shown. |
+| `pending` | The ledger has not answered, or refused this plugin. Fix the cause, then run `outbox deliver`. |
+| `refused` | The ledger refused the entry, for example in a locked period. It is not sent again. |
+| `conflicted` | The ledger already has another entry under the same key, shown by its id. |
+
+`outbox deliver` sends what is pending, oldest first, and stops at the first that
+stays pending. Sending twice books once. `outbox verify` reports an entry that the
+ledger no longer has or holds differently, as after restoring an older ledger
+backup. It repairs nothing.
+
 ## Core and ledger
 
-The tenant is the one you name. The core must grant this plugin `ledger.ledgers`
-for it, or `setup` fails: see the
+The tenant is the one you name. The core must grant this plugin these scopes of
+the ledger for it: see the
 [tenant decision](../adr/0001-tenant-isolation.md).
+
+| Scope | Needed by |
+|---|---|
+| `ledger.ledgers` | `setup` |
+| `ledger.accounts`, `ledger.post` | `outbox deliver` |
+| `ledger.read` | `outbox verify` |
+
+Each call to the ledger is logged on standard error with the command, the tenant,
+the method and the status.
 
 ## Database
 
@@ -64,11 +94,11 @@ gives it any, and own nothing. `migrate` grants it what it needs.
 | `ACCOUNTING_DATABASE` | every other command | `postgres://accounting_server@host:5432/accounting` |
 | `ACCOUNTING_MIGRATOR_DATABASE_PASSWORD_FILE` | `migrate` | A file holding that role's password. |
 | `ACCOUNTING_DATABASE_PASSWORD_FILE` | every other command | A file holding that role's password. |
-| `ACCOUNTING_CORE_ADDRESS` | `setup` | `host:port` of the core's token service. |
-| `ACCOUNTING_CORE_CA` | `setup` | A PEM file with the authority of the core's certificate. |
-| `ACCOUNTING_CORE_SECRET_FILE` | `setup` | A file holding this plugin's secret. |
-| `ACCOUNTING_LEDGER_ADDRESS` | `setup` | `host:port` of the ledger. |
-| `ACCOUNTING_LEDGER_CA` | `setup` | A PEM file with the authority of the ledger's certificate. |
+| `ACCOUNTING_CORE_ADDRESS` | commands that call the ledger | `host:port` of the core's token service. |
+| `ACCOUNTING_CORE_CA` | commands that call the ledger | A PEM file with the authority of the core's certificate. |
+| `ACCOUNTING_CORE_SECRET_FILE` | commands that call the ledger | A file holding this plugin's secret. |
+| `ACCOUNTING_LEDGER_ADDRESS` | commands that call the ledger | `host:port` of the ledger. |
+| `ACCOUNTING_LEDGER_CA` | commands that call the ledger | A PEM file with the authority of the ledger's certificate. |
 | `NODE_EXTRA_CA_CERTS` | all | The authority of the database's certificate, if it is not a public one. |
 | `ACCOUNTING_INSECURE_DATABASE_CONNECTION` | all | `1` sends everything unprotected. Every command warns. For a test database only. |
 
@@ -84,6 +114,9 @@ It refuses a database that has a migration this release does not have or one
 whose file has changed, a new file numbered before an applied one, a second
 `migrate` running at the same time, and a superuser or a role that bypasses
 row-level security.
+
+Nothing that was sent to the ledger is removed from this database. Keep its
+backups for as long as the ledger's go back.
 
 Migrations only go forward. Back up the database before `migrate`; rolling a
 release back means restoring that backup. Row-level security is forced on every
