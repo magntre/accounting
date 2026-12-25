@@ -4,6 +4,7 @@ import { moveInRows } from '../row-in-hand.ts';
 import { API } from '../services.ts';
 import { ChartStore } from './chart-state.ts';
 import { changes, importLabel, problem, rowProblem, summary } from './chart-texts.ts';
+import { ownAccounts } from './own-accounts.ts';
 
 @Component({
   selector: 'app-chart',
@@ -27,7 +28,7 @@ import { changes, importLabel, problem, rowProblem, summary } from './chart-text
       @if (!now.accounts.length) {
         <p>No accounts yet. Import a chart to start.</p>
       }
-      <details [open]="!now.accounts.length || step.kind !== 'idle'">
+      <details [open]="!own(now.accounts).length || step.kind !== 'idle'">
         <summary>Import a chart</summary>
         <form (submit)="check($event, chosen)">
           <label>
@@ -132,6 +133,7 @@ export class ChartComponent {
   protected readonly store = new ChartStore(inject(API));
   protected readonly held = signal(0);
   protected readonly move = moveInRows;
+  protected readonly own = ownAccounts;
   protected readonly changes = changes;
   protected readonly summary = summary;
   protected readonly importLabel = importLabel;
