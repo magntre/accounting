@@ -1,0 +1,50 @@
+syntax = "proto3";
+
+package magntre.payroll.v1;
+
+service PayrollService {
+  rpc PostPayRun(PostPayRunRequest) returns (PostPayRunResponse);
+}
+
+message PostPayRunRequest {
+  string id = 1;
+  string pay_date = 2;
+  string currency = 3;
+  repeated PayLine lines = 4;
+  optional string replaces = 5;
+}
+
+message PostPayRunResponse {
+  PostingState state = 1;
+  string reason = 2;
+  optional string booked_date = 3;
+  optional string reversal_date = 4;
+  optional string replaces = 5;
+}
+
+enum PostingState {
+  POSTING_STATE_UNSPECIFIED = 0;
+  POSTING_STATE_SAVED = 1;
+  POSTING_STATE_HELD = 2;
+  POSTING_STATE_BOOKED = 3;
+  POSTING_STATE_REFUSED = 4;
+}
+
+message PayLine {
+  Role role = 1;
+  string amount = 2;
+  optional string due_date = 3;
+}
+
+enum Role {
+  ROLE_UNSPECIFIED = 0;
+  ROLE_WAGES = 1;
+  ROLE_EMPLOYER_RETIREMENT = 2;
+  ROLE_TAX_PAYABLE = 3;
+  ROLE_EMPLOYER_CONTRIBUTION_TAX_PAYABLE = 4;
+  ROLE_RETIREMENT_PAYABLE = 5;
+  ROLE_STUDENT_LOAN_PAYABLE = 6;
+  ROLE_CHILD_SUPPORT_PAYABLE = 7;
+  ROLE_OTHER_DEDUCTIONS_PAYABLE = 8;
+  ROLE_NET_PAY_PAYABLE = 9;
+}

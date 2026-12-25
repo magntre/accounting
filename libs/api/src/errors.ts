@@ -1,7 +1,10 @@
+import type { ErrorDetail } from '../../web/src/errors.ts';
+
 export const errors = {
   bad_request: { status: 400, message: 'the request could not be read', retryable: false },
   refused: { status: 400, message: 'the request was refused', retryable: false },
   unauthorized: { status: 401, message: 'sign in first', retryable: false },
+  forbidden: { status: 403, message: 'you are not allowed to do this', retryable: false },
   wrong_origin: { status: 403, message: 'the request did not come from this site', retryable: false },
   not_found: { status: 404, message: 'there is nothing here', retryable: false },
   conflict: { status: 409, message: 'it does not fit what the books hold', retryable: false },
@@ -19,6 +22,6 @@ export type ErrorCode = keyof typeof errors;
 
 export const largestAmount = '9999999999999.99';
 
-export type ErrorDetail = { code: string; row?: number; column?: string; value?: string };
+export type { ErrorDetail };
 
 export type ErrorBody = { error: { code: ErrorCode; message: string; requestId: string; details?: ErrorDetail[] } };

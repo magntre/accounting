@@ -164,6 +164,6 @@ test('a year ends on a balance date and starts the day after the one before', ()
 });
 
 test('the database takes a file exactly as large as the command reads', () => {
-  const sql = readFileSync(new URL('../../migrations/0031_history.sql', import.meta.url), 'utf8');
+  const sql = readFileSync(new URL('../../migrations/0042_history.sql', import.meta.url), 'utf8');
   assert.equal(Number(/octet_length\(bytes\) <= (\d+)/.exec(sql)![1]), fileBytes);
 });

@@ -15,6 +15,7 @@ type Invoice = {
   tax_total: Money;
   closed: boolean;
   lines: Line[];
+  due_date?: string;
 };
 
 type CreditNote = { id: string; number: string; date: string; lines: Line[] };
@@ -52,6 +53,8 @@ export type SaleLine = TaxTreatment & { net: bigint; tax: bigint };
 export type SalePayment = { key: string; id: string; gateway: string; date: string; currency: string; applied: bigint };
 export type Sale = { number: string; date: string; currency: string; lines: SaleLine[]; payments: SalePayment[] };
 
+export type UnusableDueDate = 'not_a_day' | 'before_billing_date';
+
 export type Delivery = {
   invoiceId: string;
   sentAt?: bigint;
@@ -59,6 +62,8 @@ export type Delivery = {
   content: Content;
   held?: HeldReason;
   sale?: Sale;
+  dueDate?: string;
+  unusableDueDate?: UnusableDueDate;
 };
 
 const identifier = /^[\x20-\x7e]{1,128}$/;
@@ -222,11 +227,17 @@ function saleOf(invoice: Invoice, number: string, payments: Payment[]): Sale {
   };
 }
 
+function dueDateOf({ due_date: due, billing_date: billed }: Invoice): Pick<Delivery, 'dueDate' | 'unusableDueDate'> {
+  if (!due) return {};
+  if (!isDate(due)) return { unusableDueDate: 'not_a_day' };
+  return due < billed ? { unusableDueDate: 'before_billing_date' } : { dueDate: due };
+}
+
 export function readDelivery(request: DeliveryRequest, now: Date, latest: string): Delivery | { unreadable: true } {
   const { invoice } = request;
   if (!invoice || !identifier.test(invoice.id)) return { unreadable: true };
   const number = withoutEndSpaces(invoice.number);
-  const delivery = { invoiceId: invoice.id, content: contentOf(request, invoice, number) };
+  const delivery = { invoiceId: invoice.id, content: contentOf(request, invoice, number), ...dueDateOf(invoice) };
   const sentAt = instantNotAhead(request.sent_at, now);
   if (sentAt === undefined) return { ...delivery, held: 'BAD_VALUE' };
   const contact = readContact(request.contact, now);

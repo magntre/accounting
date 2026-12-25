@@ -30,6 +30,39 @@ export class RateLimit {
   }
 }
 
+export const busy = Symbol('busy');
+
+export function gate(most: number, waiting: number, patience: number) {
+  let running = 0;
+  const queue: (() => void)[] = [];
+  const left = () => {
+    const next = queue.shift();
+    if (next) next();
+    else running--;
+  };
+  const turn = () =>
+    new Promise<boolean>((resolve) => {
+      if (running < most) {
+        running++;
+        return resolve(true);
+      }
+      if (queue.length >= waiting) return resolve(false);
+      const go = () => {
+        clearTimeout(timer);
+        resolve(true);
+      };
+      const timer = setTimeout(() => {
+        queue.splice(queue.indexOf(go), 1);
+        resolve(false);
+      }, patience);
+      queue.push(go);
+    });
+  return async <T>(work: () => Promise<T>): Promise<T | typeof busy> =>
+    (await turn()) ? (async () => work())().finally(left) : busy;
+}
+
+export type Gate = ReturnType<typeof gate>;
+
 export function shared<T>(run: () => Promise<T>, deadline: number): () => Promise<T> {
   let running: Promise<T> | undefined;
   const bounded = () =>

@@ -1,0 +1,32 @@
+import { standInBooks } from './books.ts';
+import { expect, test } from './fixtures.ts';
+
+test.use({ baseURL: 'https://accounting:8443' });
+
+test('the first bank account is added from the chart', async ({ page }) => {
+  await page.route('**/api/session', (route) => route.fulfill({ json: { user: { name: 'Robin Vale' }, currency: 'NZD', decimals: 2, timeZone: 'Pacific/Auckland' } }));
+  await standInBooks(page);
+  const added: object[] = [];
+  await page.route('**/api/bank/balances', (route) => route.fulfill({ json: { date: '2026-03-13', balances: [] } }));
+  await page.route('**/api/bank/accounts', (route) => {
+    if (route.request().method() === 'POST') {
+      added.push(route.request().postDataJSON() as object);
+      return route.fulfill({ json: { id: 'b', firstDate: '2026-04-01' } });
+    }
+    const accounts = added.length ? [{ id: 'b', code: '1000', label: 'Everyday', currency: 'NZD', decimals: 2, firstDate: '2026-04-01', kind: null }] : [];
+    return route.fulfill({ json: { accounts } });
+  });
+  await page.goto('/bank/accounts');
+  await page.getByRole('button', { name: 'Add a bank account' }).click();
+  await page.getByLabel('Account in the chart').selectOption('1000');
+  await page.getByLabel('Name').fill('Everyday');
+  const csv = 'Account,Everyday\n\nDate,Payee,Memo,Amount\n2026-03-12,Kowhai Cafe,INV-0042,2415.00\n';
+  await page.getByLabel('Pick the columns').setInputFiles({ name: 'bank.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
+  await expect(page.getByRole('region', { name: 'First rows of the file' })).toContainText('Kowhai Cafe');
+  await page.getByRole('checkbox', { name: 'Memo' }).check();
+  await page.getByRole('checkbox', { name: 'Payee' }).check();
+  await page.getByRole('button', { name: 'Add account' }).click();
+  await expect(page.getByText('Added Everyday.')).toBeVisible();
+  await expect(page.getByRole('cell', { name: /lines from 1 Apr/ })).toBeVisible();
+  expect(added).toEqual([{ code: '1000', label: 'Everyday', mapping: { skip: 2, date: { column: 'Date', format: 'YYYY-MM-DD' }, amount: 'Amount', description: ['Memo', 'Payee'] } }]);
+});

@@ -1,0 +1,120 @@
+syntax = "proto3";
+
+package magntre.payment.v1;
+
+service PaymentService {
+  rpc RegisterPayee(RegisterPayeeRequest) returns (RegisterPayeeResponse);
+  rpc GetPayees(GetPayeesRequest) returns (GetPayeesResponse);
+  rpc PreparePayments(PreparePaymentsRequest) returns (PreparePaymentsResponse);
+  rpc GetBatch(GetBatchRequest) returns (GetBatchResponse);
+  rpc CancelBatch(CancelBatchRequest) returns (CancelBatchResponse);
+}
+
+message RegisterPayeeRequest {
+  string payee_ref = 1;
+  string name = 2;
+}
+
+message RegisterPayeeResponse {
+  Payee payee = 1;
+}
+
+message GetPayeesRequest {
+  repeated string payee_refs = 1;
+}
+
+message GetPayeesResponse {
+  repeated Payee payees = 1;
+}
+
+message Payee {
+  string payee_ref = 1;
+  PayeeState state = 2;
+  string account_ending = 3;
+  string revised_at = 4;
+  string page_url = 5;
+}
+
+enum PayeeState {
+  PAYEE_STATE_UNSPECIFIED = 0;
+  PAYEE_STATE_NOT_REGISTERED = 1;
+  PAYEE_STATE_NOT_GIVEN = 2;
+  PAYEE_STATE_GIVEN = 3;
+  PAYEE_STATE_CHANGE_PENDING = 4;
+}
+
+message PreparePaymentsRequest {
+  string batch_key = 1;
+  string payment_date = 2;
+  repeated PaymentLine lines = 3;
+  string replaces = 4;
+}
+
+message PaymentLine {
+  string payment_id = 1;
+  string payee_ref = 2;
+  Money amount = 3;
+  string description = 4;
+  string code = 5;
+  string reference = 6;
+}
+
+message Money {
+  string amount = 1;
+  string currency = 2;
+}
+
+message PreparePaymentsResponse {
+  Batch batch = 1;
+}
+
+message GetBatchRequest {
+  string batch_key = 1;
+}
+
+message GetBatchResponse {
+  Batch batch = 1;
+}
+
+message CancelBatchRequest {
+  string batch_key = 1;
+}
+
+message CancelBatchResponse {
+  Batch batch = 1;
+}
+
+message Batch {
+  string batch_key = 1;
+  BatchState state = 2;
+  string payment_date = 3;
+  uint32 count = 4;
+  Money total = 5;
+  string replaces = 6;
+  string replaced_by = 7;
+  string sent_at = 8;
+  repeated Hold holds = 9;
+  string page_url = 10;
+}
+
+enum BatchState {
+  BATCH_STATE_UNSPECIFIED = 0;
+  BATCH_STATE_READY = 1;
+  BATCH_STATE_DOWNLOADED = 2;
+  BATCH_STATE_SENT = 3;
+  BATCH_STATE_SUPERSEDED = 4;
+  BATCH_STATE_CANCELLED = 5;
+}
+
+message Hold {
+  HoldReason reason = 1;
+  string payment_id = 2;
+}
+
+enum HoldReason {
+  HOLD_REASON_UNSPECIFIED = 0;
+  HOLD_REASON_CHANGE_PENDING = 1;
+  HOLD_REASON_ACCOUNT_CHANGED = 2;
+  HOLD_REASON_DATE_PASSED = 3;
+  HOLD_REASON_RESTORED = 4;
+}

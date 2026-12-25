@@ -5,7 +5,7 @@
   "targets": {
     "typecheck": {
       "cache": true,
-      "inputs": ["{projectRoot}/**/*", "{workspaceRoot}/tsconfig.base.json", "{workspaceRoot}/libs/api/src/**/*", "{workspaceRoot}/package-lock.json"],
+      "inputs": ["{projectRoot}/**/*", "{workspaceRoot}/tsconfig.base.json", "{workspaceRoot}/libs/api/src/**/*", "{workspaceRoot}/libs/web/src/**/*", "{workspaceRoot}/package-lock.json"],
       "executor": "nx:run-commands",
       "options": {
         "commands": ["ngc -p apps/web/tsconfig.app.json --noEmit", "tsc -p apps/web/tsconfig.json"],
@@ -14,20 +14,20 @@
     },
     "test": {
       "cache": true,
-      "inputs": ["{projectRoot}/**/*", "{workspaceRoot}/libs/api/src/**/*"],
+      "inputs": ["{projectRoot}/**/*", "{workspaceRoot}/libs/api/src/**/*", "{workspaceRoot}/libs/web/src/**/*"],
       "executor": "nx:run-commands",
-      "options": { "command": "node --test \"apps/web/*.test.ts\" \"apps/web/src/**/*.test.ts\"" }
+      "options": { "command": "node --test \"apps/web/src/**/*.test.ts\"" }
     },
     "build": {
       "cache": true,
-      "inputs": ["{projectRoot}/**/*", "{workspaceRoot}/tsconfig.base.json", "{workspaceRoot}/libs/api/src/**/*", "{workspaceRoot}/package-lock.json"],
+      "inputs": ["{projectRoot}/**/*", "{workspaceRoot}/tsconfig.base.json", "{workspaceRoot}/libs/api/src/**/*", "{workspaceRoot}/libs/web/src/**/*", "{workspaceRoot}/package-lock.json"],
       "outputs": ["{workspaceRoot}/dist/apps/web"],
       "executor": "nx:run-commands",
       "options": { "cwd": "apps/web", "commands": [
           "ng build",
           "cp ../../node_modules/@fontsource/source-sans-3/LICENSE ../../dist/apps/web/source-sans-3-licence.txt",
-          "node check-output.ts ../../dist/apps/web",
-          "node compress.ts ../../dist/apps/web"
+          "node ../../libs/web/src/check-output.ts ../../dist/apps/web",
+          "node ../../libs/web/src/compress.ts ../../dist/apps/web"
         ], "parallel": false }
     }
   }

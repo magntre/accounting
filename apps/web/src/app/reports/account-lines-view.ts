@@ -1,5 +1,5 @@
 import type { AccountBalance, AccountLine, AccountLinesPage, Money } from '../../../../../libs/api/src/routes.ts';
-import { formatDay } from '../format.ts';
+import { formatDay } from '../../../../../libs/web/src/format.ts';
 import { figure, standing, unsettledNotes } from './report-texts.ts';
 
 const kinds: Record<string, string> = { opening: 'Opening balances', bank: 'Bank line', reversal: 'Reversal' };

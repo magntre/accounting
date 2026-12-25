@@ -1,6 +1,7 @@
 import { exit, refuse, type Command } from './command.ts';
 import { isDate, today } from './dates.ts';
-import { markExternal } from './tax/filing.ts';
+import { delivery, send } from './posting-commands.ts';
+import { markExternal, postRoundingAgain } from './tax/filing.ts';
 import { refused } from './refusal.ts';
 import { setRole } from './tax/roles.ts';
 import { registration, setTax, settingsOn } from './tax/settings.ts';
@@ -69,4 +70,17 @@ const external: Command = {
   },
 };
 
-export const taxCommands: Record<string, Command> = { 'tax set': set, 'tax show': show, 'tax mark-external': external, 'accounts role': role };
+const rounding: Command = {
+  required: ['tenant', 'period'],
+  writes: true,
+  ledger: () => true,
+  act: async (services, { tenant, period, by }, output) => {
+    if (!isDate(period!)) return refuse(refused({ code: 'date', message: '--period is the last day, as YYYY-MM-DD' }), output);
+    const recorder = { by: { operator: by ?? 'operator' }, now: new Date() };
+    const result = await postRoundingAgain(services.database, tenant!, period!, recorder);
+    if ('refused' in result) return refuse(result, output);
+    return send(delivery(services, tenant!, 'tax-post-rounding', output), result.id, output);
+  },
+};
+
+export const taxCommands: Record<string, Command> = { 'tax set': set, 'tax show': show, 'tax mark-external': external, 'tax post-rounding': rounding, 'accounts role': role };

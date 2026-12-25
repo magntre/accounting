@@ -5,7 +5,7 @@
   "targets": {
     "typecheck": {
       "cache": true,
-      "inputs": ["{workspaceRoot}/libs/api/**/*", "{workspaceRoot}/tsconfig.base.json"],
+      "inputs": ["{workspaceRoot}/libs/api/**/*", "{workspaceRoot}/libs/web/src/**/*", "{workspaceRoot}/tsconfig.base.json"],
       "executor": "nx:run-commands",
       "options": { "command": "tsc -p libs/api/tsconfig.json" }
     }

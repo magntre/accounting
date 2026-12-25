@@ -262,6 +262,40 @@ correction to no hours takes the day away. Approving several records takes all
 or none. The functions in `src/hours/` check the user's permission and the
 rules above; no page or command calls them yet.
 
+## Leave
+
+Leave is a day of an employment, its kind and its hours, and may be entered
+ahead. It is kept, corrected and approved as hours are, with one leave record a
+day. Family violence leave is entered, corrected and approved by a user who may
+see sensitive leave; anyone else is shown only that the day is for an owner to
+sort out. The functions are in `src/leave-days/`; no page or command calls them
+yet.
+
+## What the pages show
+
+`src/views/` works out what the two pages will show: the hours of a week, and
+eight weeks of leave. Each is a plain function of the records, the employments
+and the user looking, saying what that user may enter, correct and approve. It
+only decides what to offer: the functions that keep a record check again. No
+page draws them yet.
+
+## What a pay run works out
+
+A run takes one pay cycle, its whole period and its pay date. It can be asked for
+from the period’s last day on, and works out each employment from the approved
+hours, the terms and the declarations: the tax code from the latest one received
+by the pay date, the KiwiSaver rate from the latest one received before the day
+the run is worked out. An hourly employment with no hours in the period is not paid, and
+the run lists it, so that whoever approves the run sees who is left out. The run
+is refused as a whole, saying why and, where it is one person’s case, who, while
+anything in it
+is waiting for approval or is not worked out yet: paid leave, public holidays,
+overtime, pay other than by the hour, final pay, a change of terms within the
+period, and hours that are not whole minutes. It takes no other deductions, and
+whoever asks for it says whether the regional anniversary day of anyone paid
+falls in the period. The employer’s KiwiSaver contribution is worked out on top
+of the pay: terms cannot yet say that it is included. Nothing stores a run yet.
+
 ## Comparing past pay runs
 
 `compare.sh <folder>` works out past pays again with `libs/payroll-nz` and shows

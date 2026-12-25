@@ -65,6 +65,21 @@ export class LinesStore {
     if (!lines.length && now.next !== null) void this.#show(async () => {});
   }
 
+  marked(id: string, excluded: string | null): void {
+    const now = this.#state();
+    if (now.kind !== 'ready') return;
+    if (excluded !== null && this.#onlyOpen()) return this.booked(id);
+    const lines = now.lines.map((line) => (line.id === id ? { ...line, excluded } : line));
+    this.#state.set({ ...now, lines });
+  }
+
+  counted(id: string): void {
+    const now = this.#state();
+    if (now.kind !== 'ready') return;
+    const lines = now.lines.map((line) => (line.id === id ? { ...line, held: false } : line));
+    this.#state.set({ ...now, lines });
+  }
+
   reopened(id: string): void {
     const now = this.#state();
     if (now.kind !== 'ready') return;

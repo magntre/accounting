@@ -391,3 +391,11 @@ test('an account nothing was ever posted to keeps its imported income', async ()
   assert.deepEqual([found.sections[0].lines.map(({ amount }) => amount.amount), found.netProfit.amount.amount], [['900'], '900']);
 });
 
+
+test('a year of the books with no income or expense is not set beside an imported one', async () => {
+  const years = { '2027-03-31': filed['2027-03-31'] };
+  const none = await figures('2026-04-01', '2027-03-31', { opened: '', years });
+  assert.deepEqual(none, ['900', null, { amount: true, earlier: false, notAdded: false }]);
+  const some = await figures('2026-04-01', '2027-03-31', { opened: '', years, lastYear: 5n });
+  assert.deepEqual(some, ['900', '5', { amount: true, earlier: false, notAdded: false }]);
+});

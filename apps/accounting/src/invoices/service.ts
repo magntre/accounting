@@ -18,7 +18,7 @@ export const invoiceMethods: MethodTable = {
 
 const mostBytes = 1024 * 1024;
 
-async function latestDate(client: PoolClient, tenant: string, now: Date): Promise<string> {
+export async function latestDate(client: PoolClient, tenant: string, now: Date): Promise<string> {
   const { rows } = await client.query<{ timeZone: string }>('SELECT time_zone AS "timeZone" FROM books WHERE tenant_id = $1', [
     tenant,
   ]);
@@ -58,6 +58,9 @@ export function invoiceService(database: Database, log: Log, now = () => new Dat
           if ('unreadable' in delivery) {
             log('invoice refused', { tenant, sub });
             throw new CallError(status.INVALID_ARGUMENT, 'invoice.id', { 'magntre-refusal': 'BAD_REQUEST' });
+          }
+          if (delivery.unusableDueDate) {
+            log('invoice due date not kept', { tenant, sub, invoice: delivery.invoiceId, reason: delivery.unusableDueDate });
           }
           return keepDelivery(client, tenant, sub, delivery, JSON.stringify(request), (within, sent, payments) =>
             recordSale(within, tenant, sent, payments),

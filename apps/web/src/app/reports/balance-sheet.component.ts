@@ -1,18 +1,20 @@
 import { Component, computed, inject, input, type OnChanges } from '@angular/core';
 import { Router } from '@angular/router';
-import { NoticeComponent } from '../notice.component.ts';
+import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { API, SESSION } from '../services.ts';
 import { balanceSheetView } from './balance-sheet-view.ts';
 import { ReportStore } from './report-state.ts';
 import { dayAsked, reportProblem, today } from './report-texts.ts';
 import { balanceSheet, balanceSheetExport, type SheetAsked } from './reports-api.ts';
 import { StatementComponent } from './statement.component.ts';
+import { BusinessNameComponent } from './business-name.component.ts';
 
 @Component({
   selector: 'app-balance-sheet',
-  imports: [NoticeComponent, StatementComponent],
+  imports: [BusinessNameComponent, NoticeComponent, StatementComponent],
   template: `
     @let now = store.state();
+    <app-business-name />
     <h1 tabindex="-1">Balance sheet</h1>
     <form class="no-print" (submit)="show($event, day.value, earlier.checked)">
       <label>

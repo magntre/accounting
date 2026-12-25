@@ -173,3 +173,15 @@ test('among lines still to code a booked one leaves and is counted off, and an e
   last.lines.booked('x');
   assert.deepEqual([ids(last.lines), ready(last.lines).open], [[], 0]);
 });
+
+test('a line left out or put back changes in its place, and leaves the lines still to code', async () => {
+  const { lines } = store(() => ({ accounts, lines: [line('one'), line('two')], next: null, open: 2 }));
+  await lines.load();
+  for (const excluded of ['twice', null]) {
+    lines.marked('one', excluded);
+    assert.equal(ready(lines).lines[0]!.excluded, excluded);
+  }
+  await lines.showOnlyOpen(true);
+  lines.marked('one', 'twice');
+  assert.deepEqual([ids(lines), ready(lines).open], [['two'], 1]);
+});

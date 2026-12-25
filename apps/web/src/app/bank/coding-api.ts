@@ -14,10 +14,10 @@ const isMoney = (value: { amount?: unknown; currency?: unknown } | undefined) =>
 
 const all = <T>(list: readonly T[] | undefined, is: (each: T) => boolean) => Array.isArray(list) && list.every(is);
 
-const path = (route: string, line: string) => `/${route.replace(':line', encodeURIComponent(line))}`;
+export const linePath = (route: string, line: string) => `/${route.replace(':line', encodeURIComponent(line))}`;
 
 export async function codingChoices(api: Api, line: string): Promise<CodingChoices> {
-  const body = (await api.get(path(routes.codingChoices, line))) as CodingChoices | undefined;
+  const body = (await api.get(linePath(routes.codingChoices, line))) as CodingChoices | undefined;
   const whole =
     typeof body?.registered === 'boolean' &&
     all(body.taxCodes, (code) => texts(code, ['code', 'label']) && typeof code.supplyInfo === 'boolean' && all(code.reasons, (reason) => texts(reason, ['code', 'label']))) &&
@@ -28,7 +28,7 @@ export async function codingChoices(api: Api, line: string): Promise<CodingChoic
 }
 
 export async function codingPlan(api: Api, line: string, parts: readonly object[]): Promise<CodingPlan> {
-  const body = (await api.post(path(routes.codingPlan, line), { parts })) as CodingPlan | undefined;
+  const body = (await api.post(linePath(routes.codingPlan, line), { parts })) as CodingPlan | undefined;
   const whole =
     texts(body, ['plan', 'date']) &&
     isMoney(body!.amount) &&
@@ -42,7 +42,7 @@ export async function codingPlan(api: Api, line: string, parts: readonly object[
 }
 
 export async function saveCoding(api: Api, line: string, parts: readonly object[], plan: string): Promise<void> {
-  const body = (await api.post(path(routes.coding, line), { parts, plan })) as Partial<CodingSaved> | undefined;
+  const body = (await api.post(linePath(routes.coding, line), { parts, plan })) as Partial<CodingSaved> | undefined;
   const state = body?.coding?.state;
   if (state !== 'pending' && state !== 'booked') throw badAnswer();
 }
@@ -52,7 +52,7 @@ const states: readonly unknown[] = ['pending', 'booked', 'refused', 'conflicted'
 const settled = (value: { state?: unknown; refusal?: unknown }) => states.includes(value.state) && (value.refusal === null || typeof value.refusal === 'string');
 
 export async function lineCoding(api: Api, line: string): Promise<Coding | null> {
-  const coding = ((await api.get(path(routes.coding, line))) as Partial<LineCoding> | undefined)?.coding;
+  const coding = ((await api.get(linePath(routes.coding, line))) as Partial<LineCoding> | undefined)?.coding;
   if (coding === null) return null;
   const whole =
     typeof coding?.key === 'string' &&
@@ -64,6 +64,6 @@ export async function lineCoding(api: Api, line: string): Promise<Coding | null>
 }
 
 export async function undoCoding(api: Api, line: string, key: string): Promise<void> {
-  const body = (await api.post(path(routes.codingUndo, line), { key })) as Partial<CodingUndone> | undefined;
+  const body = (await api.post(linePath(routes.codingUndo, line), { key })) as Partial<CodingUndone> | undefined;
   if (!states.includes(body?.undo?.state)) throw badAnswer();
 }

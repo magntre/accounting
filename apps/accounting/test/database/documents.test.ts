@@ -136,4 +136,24 @@ test('an invoice is a sale, on the receivable side of the opening balances', asy
   assert.deepEqual(await inTenant("SELECT supply_info, tax FROM tax_rows WHERE direction = 'sale'"), [
     { supply_info: null, tax: '3000' },
   ]);
+
+  const dated = (due: string) =>
+    saveItems(
+      server,
+      mine,
+      Buffer.from(
+        `kind,number,party,date,account,code,gross,tax,supply_info,due_date\ninvoice,10,Someone,2025-03-01,200,standard_sale,230.00,30.00,,${due}`,
+      ),
+      who,
+    );
+  for (const [due, added] of [['2025-04-20', 1], ['2025-04-20', 0], ['', 0]] as const) {
+    const again = await dated(due);
+    assert.ok(!('refused' in again), due);
+    assert.equal(again.added.length, added);
+  }
+  const moved = await dated('2025-04-21');
+  assert.ok('refused' in moved);
+  assert.equal(moved.refused[0].code, 'item_exists');
+  const listed = await listItems(server, mine);
+  assert.equal(listed.find(({ number }) => number === '10')?.dueDate, '2025-04-20');
 });

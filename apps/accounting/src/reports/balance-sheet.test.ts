@@ -278,3 +278,13 @@ test('a locked date beside an imported year is not final', async () => {
   assert.deepEqual([found.imported?.amount, found.imported?.earlier, found.final], [false, true, false]);
 });
 
+
+test('an empty year of the books is not set beside an imported one', async () => {
+  const imports = { '2027-03-31': filed['2027-03-31'] };
+  for (const [amount, comparedWith] of [['', null], ['7', '2026-03-31']]) {
+    const read = ledger((day) => (day === '2026-03-31' && amount ? [['100', amount!]] : []), '');
+    const found = await balanceSheet(books([march], undefined, imports), read, 'tenant', { date: '2027-03-31', compare: true });
+    assert.ok(!('refused' in found), JSON.stringify(found));
+    assert.equal(found.comparedWith, comparedWith);
+  }
+});
