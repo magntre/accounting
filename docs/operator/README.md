@@ -674,7 +674,7 @@ docker run --rm <settings> -v <folder>:/export accounting books export --tenant 
 every table the business owns, and `manifest.json`, which gives the `format` of
 the archive (1), when it `began`, under `tables` each table's number of `rows`
 and its `files` with their `name`, `sha256` and `bytes`, and under `leftOut` the
-tables not exported: sessions and sign-in codes. A table's file is named by its own
+tables not exported: sessions, sign-in codes, authenticators and assistant tokens. A table's file is named by its own
 hash, and one table can have several, each with the heading row, to be read in
 the order listed. `format` is the version of this layout of files and manifest,
 not of the tables: a new key in the manifest or a new folder does not change it,

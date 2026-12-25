@@ -80,6 +80,7 @@ MPL-2.0 is accepted for these two alone: they check the screens and are never in
 | @types/node | 26.6.12 | MIT | Types for Node. |
 | @types/pg | 8.23.1 | MIT | Types for the PostgreSQL driver. |
 | nx | 24.2.1 | MIT | Runs the workspace's tasks. |
+| oidc-provider | 9.16.3 | MIT | The authorization server for assistants (ADR 0016). A certified implementation, so that the protocol is not written here. |
 | openid-client | 6.9.1 | MIT | Sign-in at OpenID Connect providers. A certified client, so that the checks of the protocol are not written here. |
 | pg | 8.23.1 | MIT | PostgreSQL driver. |
 | reflect-metadata | 0.2.2 | Apache-2.0 | Required peer of the framework. |
@@ -313,6 +314,7 @@ MPL-2.0 is accepted for these two alone: they check the screens and are never in
 | @yuku-toolchain/win32-arm64 | 0.27.0 | MIT | development |
 | @yuku-toolchain/win32-x64 | 0.27.0 | MIT | development |
 | @zkochan/js-yaml | 0.0.7 | MIT | development |
+| accepts | 1.3.9 | MIT | runtime |
 | accepts | 2.0.0 | MIT | runtime |
 | agent-base | 9.0.0 | MIT | development |
 | ajv | 8.20.0 | MIT | development |
@@ -355,17 +357,24 @@ MPL-2.0 is accepted for these two alone: they check the screens and are never in
 | color-convert | 2.0.1 | MIT | runtime |
 | color-name | 1.1.4 | MIT | runtime |
 | colorjs.io | 0.7.1 | MIT | development |
+| content-disposition | 1.0.1 | MIT | runtime |
 | content-disposition | 2.0.1 | MIT | runtime |
+| content-type | 1.0.5 | MIT | runtime |
 | content-type | 2.1.0 | MIT | runtime |
 | convert-source-map | 1.9.0 | MIT | development |
 | convert-source-map | 2.0.0 | MIT | development |
 | cookie | 0.7.2 | MIT | runtime |
 | cookie-signature | 1.2.2 | MIT | runtime |
+| cookies | 0.9.2 | MIT | runtime |
 | cors | 2.8.6 | MIT | runtime |
 | css-select | 7.0.0 | BSD-2-Clause | development |
 | css-what | 8.1.0 | BSD-2-Clause | development |
 | debug | 4.4.3 | MIT | runtime |
+| deep-equal | 1.0.1 | MIT | runtime |
+| delegates | 1.0.0 | MIT | runtime |
+| depd | 1.1.2 | MIT | runtime |
 | depd | 2.0.0 | MIT | runtime |
+| destroy | 1.2.0 | MIT | runtime |
 | detect-libc | 2.1.2 | Apache-2.0 | development |
 | dom-serializer | 3.2.0 | MIT | development |
 | domelementtype | 3.0.0 | BSD-2-Clause | development |
@@ -407,6 +416,7 @@ MPL-2.0 is accepted for these two alone: they check the screens and are never in
 | finalhandler | 2.1.1 | MIT | runtime |
 | flru | 1.0.2 | MIT | development |
 | forwarded | 0.2.0 | MIT | runtime |
+| fresh | 0.5.2 | MIT | runtime |
 | fresh | 2.0.0 | MIT | runtime |
 | fs-constants | 1.0.0 | MIT | development |
 | fsevents | 2.3.3 | MIT | development |
@@ -423,6 +433,8 @@ MPL-2.0 is accepted for these two alone: they check the screens and are never in
 | hasown | 2.0.4 | MIT | runtime |
 | hosted-git-info | 10.1.1 | ISC | development |
 | htmlparser2 | 12.0.0 | MIT | development |
+| http-assert | 1.5.0 | MIT | runtime |
+| http-errors | 1.8.1 | MIT | runtime |
 | http-errors | 2.0.1 | MIT | runtime |
 | https-proxy-agent | 9.1.0 | MIT | development |
 | iconv-lite | 0.7.3 | MIT | runtime |
@@ -447,6 +459,9 @@ MPL-2.0 is accepted for these two alone: they check the screens and are never in
 | json-schema-traverse | 1.0.0 | MIT | development |
 | json5 | 2.2.3 | MIT | development |
 | jsonc-parser | 3.3.1 | MIT | development |
+| keygrip | 1.1.0 | MIT | runtime |
+| koa | 3.3.1 | MIT | runtime |
+| koa-compose | 4.3.1 | MIT | runtime |
 | lightningcss | 1.33.0 | MPL-2.0 | development |
 | lightningcss-android-arm64 | 1.33.0 | MPL-2.0 | development |
 | lightningcss-darwin-arm64 | 1.33.0 | MPL-2.0 | development |
@@ -487,6 +502,7 @@ MPL-2.0 is accepted for these two alone: they check the screens and are never in
 | multer | 2.5.0 | MIT | runtime |
 | mute-stream | 3.0.0 | ISC | development |
 | nanoid | 3.3.20 | MIT | development |
+| negotiator | 0.6.5 | MIT | runtime |
 | negotiator | 1.1.0 | MIT | runtime |
 | node-addon-api | 6.1.0 | MIT | development |
 | node-addon-api | 7.1.1 | MIT | development |
@@ -588,6 +604,7 @@ MPL-2.0 is accepted for these two alone: they check the screens and are never in
 | source-map-js | 1.3.0 | BSD-3-Clause | development |
 | source-map-support | 0.5.21 | MIT | development |
 | split2 | 4.2.0 | ISC | runtime |
+| statuses | 1.5.0 | MIT | runtime |
 | statuses | 2.0.2 | MIT | runtime |
 | stdin-discarder | 0.3.2 | MIT | development |
 | streamsearch | 1.1.0 | MIT | runtime |
@@ -609,6 +626,7 @@ MPL-2.0 is accepted for these two alone: they check the screens and are never in
 | token-types | 6.2.1 | MIT | runtime |
 | tsconfig-paths | 4.2.0 | MIT | development |
 | tslib | 2.9.1 | 0BSD | runtime |
+| tsscmp | 1.0.6 | MIT | runtime |
 | type-is | 1.6.18 | MIT | runtime |
 | type-is | 2.1.0 | MIT | runtime |
 | uid | 2.0.2 | MIT | runtime |
