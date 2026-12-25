@@ -18,6 +18,13 @@ test('lines are walked by keyboard and older ones asked for', async ({ page }) =
   await expect(rows.nth(2)).toContainText('Held as a possible duplicate, not counted');
   await expect(rows.nth(2).locator('.amount')).toHaveClass(/muted/);
   await expect(rows.nth(3)).toContainText('Left out: entered twice');
+  await expect(rows.first()).toContainText('Coded');
+  await expect(page.getByText(/\d+ lines? to code/)).toHaveCount(0);
+  await page.getByRole('checkbox', { name: 'Only lines still to code' }).press('Space');
+  await expect(page.getByText('2 lines to code')).toBeVisible();
+  await expect(rows).toHaveCount(2);
+  await page.getByRole('checkbox', { name: 'Only lines still to code' }).press('Space');
+  await expect(rows).toHaveCount(5);
   await rows.first().focus();
   await page.keyboard.press('ArrowDown');
   await expect(rows.nth(1)).toBeFocused();

@@ -146,9 +146,11 @@ export async function listItems(database: Database, tenant: string): Promise<Lis
   return database.withTenant(tenant, async (client) => {
     const { rows } = await client.query<Listed>(
       `SELECT d.id, d.kind, d.number, d.party, d.document_date::text AS date, sum(l.gross)::text AS gross, d.currency,
-         (SELECT coalesce(sum(a.amount), 0) FROM allocations a
+         ((SELECT coalesce(sum(a.amount), 0) FROM allocations a
           JOIN bank_matches m ON m.tenant_id = a.tenant_id AND m.id = a.match_id AND m.released_at IS NULL
-          WHERE a.tenant_id = d.tenant_id AND a.document_id = d.id)::text AS paid
+          WHERE a.tenant_id = d.tenant_id AND a.document_id = d.id)
+         + (SELECT coalesce(sum(p.amount), 0) FROM invoice_payments p
+            WHERE p.tenant_id = d.tenant_id AND p.document_id = d.id))::text AS paid
        FROM documents d JOIN document_lines l ON l.tenant_id = d.tenant_id AND l.document_id = d.id
        WHERE d.tenant_id = $1 AND d.removed_at IS NULL
        GROUP BY d.tenant_id, d.id ORDER BY d.document_date, d.kind, d.party, d.number`,
@@ -173,7 +175,7 @@ export async function removeItem(database: Database, tenant: string, id: string,
       return refused({ code: 'item_paid', message: 'a bank line pays this open item: see bank undo first' });
     }
     const { rowCount } = await client.query(
-      'UPDATE documents SET removed_at = $3 WHERE tenant_id = $1 AND id = $2 AND removed_at IS NULL',
+      'UPDATE documents SET removed_at = $3 WHERE tenant_id = $1 AND id = $2 AND removed_at IS NULL AND source_id IS NULL',
       [tenant, id, now],
     );
     if (!rowCount) return unknown;

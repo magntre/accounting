@@ -6,6 +6,9 @@ export const readOpening = 'opening.read';
 export const bookOpening = 'opening.book';
 export const readPostings = 'postings.read';
 export const readBank = 'bank.read';
+export const readCoding = 'bank.coding.read';
+export const planCodings = 'bank.coding.plan';
+export const saveCodings = 'bank.coding.save';
 export const readTrialBalance = 'reports.trial_balance.read';
 export const exportTrialBalance = 'reports.trial_balance.export';
 export const readAccountLines = 'reports.account_lines.read';
@@ -28,6 +31,9 @@ const owner = [
   bookOpening,
   readPostings,
   readBank,
+  readCoding,
+  planCodings,
+  saveCodings,
   readTrialBalance,
   exportTrialBalance,
   readAccountLines,

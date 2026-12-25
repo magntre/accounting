@@ -180,7 +180,7 @@ test('a coded line that is gone or changed stays coded and is marked', async () 
   const lineOf = async (external: string) =>
     (await inTenant(`SELECT line_id AS id FROM bank_line_ids WHERE external_id = '${external}'`, coded))[0].id;
   const [a, b] = [await lineOf('a'), await lineOf('b')];
-  const saved = await saveCoding(server, coded, a, [{ account: '400', amount: '-5.00' }], { by: 'me', now: new Date() });
+  const saved = await saveCoding(server, coded, a, [{ account: '400', amount: '-5.00' }], { by: { operator: 'me' }, now: new Date() });
   assert.ok(!('refused' in saved), JSON.stringify(saved));
 
   assert.deepEqual(await feed([]), { added: 0, known: 0, changed: 0, held: 0, before_start: 0, gone: 2 });
@@ -208,7 +208,7 @@ test('a coded line that is gone or changed stays coded and is marked', async () 
 
   await feed([line('s', '-900')]);
   const spent = await lineOf('s');
-  await saveCoding(server, coded, spent, [{ account: '400', amount: '-9.00' }], { by: 'me', now: new Date() });
+  await saveCoding(server, coded, spent, [{ account: '400', amount: '-9.00' }], { by: { operator: 'me' }, now: new Date() });
   await feed([{ ...line('r', '-900'), date: '2026-04-05' }]);
   assert.equal((await command(`bank same --line ${await lineOf('r')} --as ${spent}`, '', coded))[0], exit.done);
   assert.equal(await lineOf('r'), spent);
