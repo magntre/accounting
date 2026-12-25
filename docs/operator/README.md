@@ -19,6 +19,7 @@ argument.
 | `accounts import --tenant T` | Reads a chart of accounts from standard input. |
 | `opening-balances --tenant T --date D` | Reads opening balances from standard input, and with `--book` sends them to the ledger. |
 | `books ledger-check --tenant T` | Reads the books' trial balance from the ledger, to show that these settings can. Changes nothing. |
+| `books export --tenant T --out F` | Writes everything the business owns to a new file. See [export everything](#export-everything). |
 | `reverse --tenant T --posting KEY` | Shows what would undo a booked posting, and with `--book` sends it to the ledger. |
 | `bank add --tenant T --account CODE --label L` | Makes an account of the chart a bank account, with its file mapping read from standard input. |
 | `bank mapping --tenant T --account CODE` | Replaces that mapping. |
@@ -49,8 +50,8 @@ argument.
 
 Every command but `migrate` runs the checks of `check` first. `setup`, `accounts
 import`, `opening-balances`, `reverse`, `outbox deliver`, `tax post-rounding` and the `users` commands
-that change something accept `--by NAME`, as do `books name`, the `bank` commands that change something, `open-items supply-info`, `tax set`, `tax mark-external`, `accounts role` and `gateways set`.
-Only the `users` commands, `setup` with `--name`, `books name`, `tax set`, `accounts role`, `gateways set`, `tax mark-external`, `tax post-rounding`, `open-items supply-info`, `bank code`, `bank undo`,
+that change something accept `--by NAME`, as do `books export`, `books name`, the `bank` commands that change something, `open-items supply-info`, `tax set`, `tax mark-external`, `accounts role` and `gateways set`.
+Only the `users` commands, `setup` with `--name`, `books name`, `tax set`, `accounts role`, `gateways set`, `tax mark-external`, `tax post-rounding`, `open-items supply-info`, `books export`, `bank code`, `bank undo`,
 `bank import`, `bank remove-upload`, `bank exclude`, `bank include`, `bank same` and `bank different`
 record it so far. New Zealand and NZD are the only country and
 home currency so far. Running `setup` again with the same values does nothing;
@@ -572,6 +573,57 @@ one at a time, and only its hash is stored, so a lost code is replaced with
 with the user id from `users list`, which prints the id, the state, the
 provider, the email the provider gave or `-`, and the name. A code lasts `ACCOUNTING_LINK_CODE_MINUTES`, 30 unless set, at most
 1440. Give it to the user by a way only they can read.
+
+## Export everything
+
+```sh
+docker run --rm <settings> -v <folder>:/export accounting books export --tenant <tenant> --out /export/books.zip
+```
+
+`books export` writes a zip of CSV files of
+every table the business owns, and `manifest.json`, which gives the `format` of
+the archive (1), when it `began`, under `tables` each table's number of `rows`
+and its `files` with their `name`, `sha256` and `bytes`, and under `leftOut` the
+tables not exported: sessions and sign-in codes. A file is named by its own
+hash, and one table can have several, each with the heading row, to be read in
+the order listed. `format` is the version of this layout of files and manifest,
+not of the tables: columns are those of the database, may change from one version
+of accounting to the next, and are to be read by their headings. No attachments
+are stored yet.
+
+The CSV is UTF-8 without a byte order mark, with CRLF after every row; a value
+with a comma, a double quote or a line break is in double quotes, with its own
+doubled. It carries no types, so a code such as `0600` looks like a number and is to
+be read as text. Values are written as PostgreSQL writes them as text: money in minor units, a
+time with its offset, such as `2027-03-31 13:00:00+00`, true and false as `t` and `f`, an absent value
+as an empty cell. Text that starts with `=`, `+`, `-`, `@`, a tab or a carriage
+return has a `'` added before it, so that a spreadsheet does not read it as a
+formula. Numbers, such as `-5`, are written as they are. A text that itself
+started with `'` is written unchanged, so the two cannot be told apart.
+
+Every table is read from one snapshot of the database, so the export is of one
+moment, just after it `began`. The ledger's own journal is kept by the ledger and
+is not in it. It fails past 4 GiB or with more than 65,533 files of
+rows (about 13 million rows). Each export is noted in the events as `exported`,
+by the name in `--by`, when it starts, whether or not it finishes; the note is in
+the file too.
+
+Until it ends, the database cannot clear away rows changed since it started, and
+an upgrade that changes a table fails and has to be run again. Do not run the two
+together.
+
+The command creates the file itself, readable by its owner alone, refuses to
+overwrite one, and removes it if the export fails or is stopped with `SIGINT` or
+`SIGTERM`. A killed process, or a second signal, can leave a part of a file, which does
+not open: delete it before running the command again. The
+folder must be writable by the image's user, uid 1000, and no one else should be
+able to read it. There is no download in the browser interface, so that a stolen
+session cannot take everything at once; the CSV of single reports stays there.
+
+The file holds everything: contacts, bank account numbers and transactions, and
+users' names and emails. It is not encrypted. Move it off the server only over an
+encrypted connection, keep it where the books' owner alone can read it, encrypted,
+and remove the copies no longer needed.
 
 ## Chart of accounts
 

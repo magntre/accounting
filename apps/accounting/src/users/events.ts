@@ -33,6 +33,7 @@ export type Action =
   | 'line_included'
   | 'report_line_set'
   | 'gateway_set'
+  | 'exported'
   | 'payroll_account_set';
 
 export type Event = Written<Action>;
