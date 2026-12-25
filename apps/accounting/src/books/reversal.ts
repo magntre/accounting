@@ -31,6 +31,10 @@ export function judgeReversal(original: Original | undefined): Refused | undefin
   }
 }
 
+export function judgeReversalByHand({ kind }: Pick<Original, 'kind'>): Refused | undefined {
+  if (kind === 'bank') return refused({ code: 'bank_posting', message: 'a bank posting is undone with bank undo' });
+}
+
 export async function planReversal(database: Database, tenant: string, key: string): Promise<Original | Refused> {
   const original = await database.withTenant(tenant, async (client) => {
     const { rows } = await client.query<Original>(
