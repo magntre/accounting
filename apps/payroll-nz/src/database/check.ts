@@ -8,6 +8,7 @@ export const expectedTables: shared.Expected = {
   employments: { policies: [shared.tenantPolicy], triggers: ['empty', 'keep', 'keys', 'once'] },
   events: { policies: [shared.tenantPolicy], triggers: ['empty', 'keep'] },
   imports: { policies: [shared.tenantPolicy], triggers: ['empty', 'keep'] },
+  terms: { policies: [shared.tenantPolicy], triggers: ['empty', 'keep'] },
 };
 
 export function judge(facts: shared.Facts, files: Migration[]): string[] {
