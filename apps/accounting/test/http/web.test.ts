@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
+import { once } from 'node:events';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { request } from 'node:https';
 import type { IncomingHttpHeaders } from 'node:http';
+import { connect as dial, type Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { connect } from 'node:tls';
@@ -10,6 +12,7 @@ import { ModulesContainer } from '@nestjs/core';
 import 'reflect-metadata';
 import test, { after, before } from 'node:test';
 import { certificate } from '../../../../libs/platform/src/test-certificates.ts';
+import { proxySettings } from '../../../../libs/signin/src/web/client.ts';
 
 const built = (file: string) => import(new URL(`../../../../dist/apps/accounting/src/${file}`, import.meta.url).href);
 
@@ -101,9 +104,9 @@ const database = {
 const lines: string[] = [];
 let logged = () => {};
 let permissionKey: string;
-let start: (given: object, ledger?: object, delivers?: boolean, changed?: { jsonBytes?: number; tenant?: string }) => Promise<typeof web>;
+let start: (given: object, ledger?: object, delivers?: boolean, changed?: { jsonBytes?: number; tenant?: string; connectionsPerAddress?: number; apiPerAddress?: number; proxies?: object }) => Promise<typeof web>;
 let web: {
-  app: { get: (token: unknown) => ModulesContainer; getHttpServer: () => { requestTimeout: number; headersTimeout: number } };
+  app: { get: (token: unknown) => ModulesContainer; getHttpServer: () => { requestTimeout: number; headersTimeout: number; maxConnections: number } };
   port: number;
   close: () => Promise<void>;
 };
@@ -626,8 +629,8 @@ test('nothing older than TLS 1.3 is spoken, and slow requests are timed out', as
     socket.on('error', (error: NodeJS.ErrnoException) => resolve(error.code ?? ''));
   });
   assert.match(refused, /PROTOCOL_VERSION/);
-  const { requestTimeout, headersTimeout } = web.app.getHttpServer();
-  assert.deepEqual([requestTimeout, headersTimeout], [30_000, 10_000]);
+  const { requestTimeout, headersTimeout, maxConnections } = web.app.getHttpServer();
+  assert.deepEqual([requestTimeout, headersTimeout, maxConnections], [30_000, 10_000, 1000]);
 });
 
 test('health follows the database and says nothing about it', { timeout: 5000 }, async () => {
@@ -685,15 +688,48 @@ test('no path leads out of the served directory', async () => {
   }
 });
 
+test('one address holds only so many connections, unless it is a trusted proxy', { timeout: 5000 }, async (context) => {
+  const first = web;
+  const sockets: Socket[] = [];
+  context.after(async () => {
+    sockets.forEach((socket) => socket.destroy());
+    if (web !== first) await web.close();
+    web = first;
+  });
+  const hold = async () => {
+    const socket = dial(web.port, '127.0.0.1');
+    sockets.push(socket);
+    await once(socket, 'connect');
+    return socket;
+  };
+  lines.length = 0;
+  web = await start(database, {}, true, { connectionsPerAddress: 1 });
+  const held = await hold();
+  await assert.rejects(send('GET', '/healthz'), /ECONNRESET|socket disconnected|socket hang up/);
+  await assert.rejects(send('GET', '/healthz'), /ECONNRESET|socket disconnected|socket hang up/);
+  assert.deepEqual(lines.map((line) => JSON.parse(line)).filter((line) => line.refused), [{ refused: 'connections' }]);
+  held.destroy();
+  await web.close();
+  const proxies = proxySettings({ A_WEB_TRUSTED_PROXIES: '127.0.0.1', A_WEB_CLIENT_HEADER: 'x-real-ip' }, 'A');
+  web = await start(database, {}, true, { connectionsPerAddress: 1, apiPerAddress: 1, proxies });
+  await hold();
+  const from = async (address: string) => (await send('GET', '/healthz', { 'x-real-ip': address })).status;
+  assert.deepEqual([await from('203.0.113.7'), await from('203.0.113.7'), await from('203.0.113.8')], [200, 429, 200]);
+});
+
 test('refusals have the error shape and reach nothing', async () => {
+  const signedIn = { ...json, cookie: `__Host-session=${'o'.repeat(43)}` };
+  const release = '/api/invoices/held/release';
   assert.deepEqual(codeOf(await send('GET', '/', { host: 'elsewhere.example' })), [421, 'wrong_host']);
   assert.deepEqual(codeOf(await send('POST', '/api/x', { 'content-type': 'application/json' })), [403, 'wrong_origin']);
   assert.deepEqual(codeOf(await send('POST', '/api/x', { origin: 'https://localhost' })), [415, 'unsupported_media_type']);
   assert.deepEqual(codeOf(await send('GET', '/api/nothing')), [404, 'not_found']);
-  assert.deepEqual(codeOf(await send('POST', '/api/x', json, '{')), [400, 'bad_request']);
-  assert.deepEqual(codeOf(await send('POST', '/api/x', json, `"${'a'.repeat(160)}"`)), [413, 'too_large']);
-  const csv = { ...json, 'content-type': 'text/csv' };
-  assert.deepEqual(codeOf(await send('POST', '/api/x', csv, 'a'.repeat(300_000))), [413, 'too_large']);
+  assert.deepEqual(codeOf(await send('POST', release, signedIn, '{')), [400, 'bad_request']);
+  assert.deepEqual(codeOf(await send('POST', release, signedIn, `"${'a'.repeat(160)}"`)), [413, 'too_large']);
+  const csv = { 'content-type': 'text/csv' };
+  assert.deepEqual(codeOf(await send('POST', release, json, '{')), [401, 'unauthorized']);
+  const upload = { ...signedIn, ...csv, cookie: `__Host-session=${'q'.repeat(43)}` };
+  assert.deepEqual(codeOf(await send('POST', release, upload, 'a'.repeat(300_000))), [413, 'too_large']);
 });
 
 test('sign-ins started are limited, and callbacks by a wider limit of their own', async () => {
@@ -712,20 +748,20 @@ test('sign-ins started are limited, and callbacks by a wider limit of their own'
 test('the log names the route and the code, never what was sent', { timeout: 5000 }, async () => {
   lines.length = 0;
   await send('GET', '/healthz?token=hidden', { cookie: 'a=hidden' });
-  await send('POST', '/api/x', json, '{"hidden');
+  await send('POST', '/api/invoices/held/release', { ...json, cookie: `__Host-session=${'r'.repeat(43)}` }, '{"hidden');
   const health = await lineWith(200);
   const refused = await lineWith(400);
   assert.equal(health.route, '/healthz');
   assert.equal(refused.code, 'bad_request');
-  assert.doesNotMatch(lines.join(), /hidden/);
+  assert.doesNotMatch(lines.join(), /hidden|127\.0\.0\.1/);
 });
 
 test('a request cut off before its answer is not logged as answered', { timeout: 5000 }, async () => {
   lines.length = 0;
-  const headers = { host: 'localhost', ...json, 'content-length': '10' };
+  const headers = { host: 'localhost', ...json, 'content-length': '10', cookie: `__Host-session=${'s'.repeat(43)}` };
   const options = { host: '127.0.0.1', port: web.port, servername: 'localhost', ca: authority.cert, agent: false };
-  const cut = request({ ...options, method: 'POST', path: '/api/x', headers });
+  const cut = request({ ...options, method: 'POST', path: '/api/invoices/held/release', headers });
   cut.on('error', () => {});
   cut.write('{', () => cut.destroy());
-  assert.equal((await lineWith('aborted')).route, '-');
+  assert.equal((await lineWith('aborted')).route, '/api/invoices/held/release');
 });

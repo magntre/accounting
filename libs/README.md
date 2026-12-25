@@ -32,8 +32,9 @@
   `<PREFIX>_WEB_*` and `<PREFIX>_SESSION_*` settings, logs each request, answers
   errors with the codes of `api/`, and gives the options and the start of a
   NestJS application served over HTTPS with TLS 1.3. The app creates the
-  application and names its media types, body parsers, roles and permissions. `/api`, `/auth` and `/healthz`
-  are never answered with the page.
+  application and names its media types, roles and permissions. The app's guard
+  reads a request's body with `bodyReader` once it has admitted the request. `/api`, `/auth` and
+  `/healthz` are never answered with the page.
   An app that renders its own pages names a form media type, so that its forms
   send their origin. It answers a sign-in form and the return from the provider
   with `onward`, a page that goes on by itself: the content policy refuses a form

@@ -69,8 +69,8 @@ refused the database.
 ## The browser interface
 
 `serve` is one process that serves HTTPS itself, with TLS 1.3 and a certificate a
-browser trusts. It takes no plain HTTP and trusts no proxy headers, so a proxy
-that hides client addresses is not supported.
+browser trusts. It takes no plain HTTP. It trusts no proxy header unless the
+proxy is named, as under [Behind a proxy](#behind-a-proxy).
 
 | Variable | Meaning |
 |---|---|
@@ -78,16 +78,22 @@ that hides client addresses is not supported.
 | `ACCOUNTING_WEB_LISTEN` | Address and port to listen on, such as `0.0.0.0:8443`. |
 | `ACCOUNTING_WEB_CERT`, `ACCOUNTING_WEB_KEY` | PEM files with the certificate (and its chain) and its key. The certificate must be for the origin's host. |
 | `ACCOUNTING_WEB_ROOT` | The directory of the built interface, holding `index.html`. The image sets it to the interface it was built with. Everything in it is served; keep the certificate and key elsewhere. |
-| `ACCOUNTING_WEB_JSON_BYTES`, `ACCOUNTING_WEB_CSV_BYTES` | Largest request body: 16384 and 262144 unless set. |
+| `ACCOUNTING_WEB_JSON_BYTES`, `ACCOUNTING_WEB_CSV_BYTES` | Largest request body: 16384 and 262144 unless set. A compressed body is refused. |
 | `ACCOUNTING_TENANT_FILE` | The file that names the one business whose bookings this installation delivers, the same as `outbox run --tenant-file` reads. The screens then say of any other business that nothing it books is sent. Unset, they say nothing of the kind. |
 | `ACCOUNTING_WEB_REQUEST_SECONDS`, `ACCOUNTING_WEB_HEADERS_SECONDS` | Time to receive a request and its headers, at most 3600: 30 and 10. The second is not more than the first. |
 | `ACCOUNTING_WEB_SIGNIN_PER_ADDRESS` | Sign-ins started a minute from one address (IPv6: one /64), which is also the most one-time codes that address can try: 10. Over it the answer is 429 with the seconds to wait in `Retry-After`. Returns from the provider have their own limit, six times this, and over that one the person is sent back to the sign-in page to wait a minute. |
 | `ACCOUNTING_WEB_API_PER_SESSION` | Requests a minute one signed-in session may make: 300. Over it the answer is 429 with the seconds to wait in `Retry-After`. |
+| `ACCOUNTING_WEB_API_PER_ADDRESS` | Requests under `/api` and `/healthz` a minute from one address, signed in or not: 1200. Everyone behind one office router shares it. Over it the answer is 429 with the seconds to wait in `Retry-After`. |
+| `ACCOUNTING_WEB_CONNECTIONS`, `ACCOUNTING_WEB_CONNECTIONS_PER_ADDRESS` | Connections open at once, in all and from one address: 1000 and 200. Over either, a new connection is closed unanswered. A trusted proxy has only the first. |
+| `ACCOUNTING_WEB_TRUSTED_PROXIES`, `ACCOUNTING_WEB_CLIENT_HEADER` | See [Behind a proxy](#behind-a-proxy). Unset, and no header is read. |
 | `ACCOUNTING_SESSION_IDLE_MINUTES` | How long without a request before a session ends, to within a minute: 30, from 2 to 1440. |
 | `ACCOUNTING_SESSION_HOURS` | How long after sign-in a session ends: 12, at most 168. |
 
-There is no limit on all addresses together, so a few of them cannot keep
-everyone else from signing in.
+A request body is read only once the
+request is admitted. Four sessions are looked up at a time and 200 more requests
+wait their turn, for at most five seconds; beyond that the answer is 429 with `Retry-After: 1`. A
+connection that has not finished TLS in the headers time is closed. The bundle
+also bounds the memory and the processes of the web server.
 
 An expired certificate, or a key that is not its key, stops `serve` from
 starting; under 14 days left is warned about, at start and then once a day while
@@ -102,6 +108,24 @@ get up to the request time to finish; give the service manager at least as long
 before it kills the process. Each request is logged as one line with a request id, the route, the
 status and the time taken, the tenant and user ids of a session, and for a failure its error class and codes, never
 its address, query, headers, body or an error's message.
+A connection closed for being one too many from its address is logged as
+`{"refused":"connections"}`, at most once a minute.
+
+### Behind a proxy
+
+Behind a proxy or an access service every visitor comes from its address, and
+the limits by address would be one limit for everyone. Name it in
+`ACCOUNTING_WEB_TRUSTED_PROXIES`, as addresses or ranges with commas between,
+and in `ACCOUNTING_WEB_CLIENT_HEADER` the one header in which it gives the
+visitor's address, such as `X-Forwarded-For`. The header is read only on a
+connection from one of those addresses, and only its last address, which is the
+one that proxy added: the proxy must add or overwrite it, or visitors choose
+their own address. The proxy also has to limit the connections of one visitor,
+since its own are limited only in all. If the header is missing or holds no
+address, everyone is counted as the proxy and shares its limits. Name a range no wider than the proxy's own, because
+anyone inside it can claim to be anyone, and let nobody else reach the port.
+The proxy connects by TLS 1.3, accepts the certificate, and sends the host of
+`ACCOUNTING_WEB_ORIGIN` unchanged, or it is answered 421.
 
 ## Sign-in
 
