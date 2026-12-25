@@ -32,7 +32,7 @@ build() {
     core=$(platform_image magntre-core "$CORE_COMMIT" "${CORE_CONTEXT:-}")
     ledger=$(platform_image magntre-ledger "$LEDGER_COMMIT" "${LEDGER_CONTEXT:-}")
   fi
-  accounting=$(image magntre-accounting:local -f "$here/../apps/accounting/Dockerfile" "$here/..")
+  accounting=$(image "magntre-accounting:${MAGNTRE_PROJECT:-magntre}" -f "$here/../apps/accounting/Dockerfile" "$here/..")
   printf 'CORE_COMMIT=%s\nCORE_IMAGE=%s\nLEDGER_COMMIT=%s\nLEDGER_IMAGE=%s\nACCOUNTING_IMAGE=%s\n' \
     "$CORE_COMMIT" "$core" "$LEDGER_COMMIT" "$ledger" "$accounting" > "$images.new"
   mv "$images.new" "$images"
