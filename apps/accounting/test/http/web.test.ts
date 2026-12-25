@@ -87,6 +87,7 @@ const database = {
 const lines: string[] = [];
 let logged = () => {};
 let permissionKey: string;
+let start: (given: object, ledger?: object) => Promise<typeof web>;
 let web: {
   app: { get: (token: unknown) => ModulesContainer; getHttpServer: () => { requestTimeout: number; headersTimeout: number } };
   port: number;
@@ -107,10 +108,12 @@ before(async () => {
     ACCOUNTING_WEB_SIGNIN_PER_ADDRESS: '3',
     ACCOUNTING_WEB_API_PER_SESSION: '2',
   });
-  web = await serve.startWeb(settings, database, (line: string) => {
+  const log = (line: string) => {
     lines.push(line);
     logged();
-  }, { now: () => 0 });
+  };
+  start = (given, ledger) => serve.startWeb(settings, given, log, { now: () => 0, ledger });
+  web = await start(database);
 });
 
 after(async () => {
@@ -181,6 +184,10 @@ test('every route is listed with its permission', () => {
     ['GET /api/bank/accounts/:id/lines', 'bank.read'],
     ['GET /api/rates', 'rates.read'],
     ['POST /api/rates/import', 'rates.import'],
+    ['GET /api/reports/trial-balance', 'reports.trial_balance.read'],
+    ['GET /api/reports/trial-balance/export', 'reports.trial_balance.export'],
+    ['GET /api/reports/account-lines', 'reports.account_lines.read'],
+    ['GET /api/reports/account-lines/export', 'reports.account_lines.export'],
   ]);
 });
 
@@ -245,6 +252,69 @@ test('bank accounts and their lines are read, and an unknown account is not foun
   });
   assert.deepEqual(codeOf(await get('h', `${lines}?before=x`)), [400, 'bad_request']);
   assert.deepEqual(codeOf(await get('h', `/api/bank/accounts/${tenant}/lines`)), [404, 'not_found']);
+});
+
+test('a report reads the books of the tenant of the session, and needs a ledger', async () => {
+  const path = `/api/reports/trial-balance?date=2026-03-31&tenant=${user}`;
+  const session = (letter: string) => ({ cookie: `__Host-session=${letter.repeat(43)}` });
+  assert.deepEqual(codeOf(await send('GET', path, session('r'))), [503, 'unavailable']);
+
+  const asked: string[] = [];
+  const held = {
+    query: async (text: string) => {
+      if (text.startsWith('SELECT ledger_id')) return { rows: [{ ledgerId: 'ledger', currency: 'NZD' }] };
+      if (text.startsWith('SELECT id, code')) return { rows: [{ ...accounts[0], ledgerAccount: 'ledger-100' }] };
+      if (text.startsWith('SELECT external_id') || text.startsWith('SELECT entry_id')) return { rows: [] };
+      return client.query(text);
+    },
+  };
+  const reading = {
+    ...database,
+    withTenant: async (given: string, work: (client: object) => unknown) => {
+      asked.push(given);
+      return work(held);
+    },
+  };
+  const row = { account_id: 'ledger-100', external_id: 'k', currency: 'NZD', debits: '5', credits: '0' };
+  const line = { entry_id: 'e', entry_external_id: 'k', posting_date: '2026-03-31', side: 'SIDE_DEBIT' };
+  let more = '';
+  const paged: (string | undefined)[] = [];
+  const first = web;
+  web = await start(reading, {
+    getTrialBalance: async (given: string) => {
+      asked.push(given);
+      return { rows: [row], final: false, locked_through: '' };
+    },
+    listAccountLines: async (given: string, _: string, __: string, wanted: { page_token?: string }) => {
+      asked.push(given);
+      paged.push(wanted.page_token);
+      return { lines: [{ ...line, amount: '5', currency: 'NZD' }], next_page_token: more, final: true };
+    },
+  });
+  try {
+    const balance = JSON.parse((await send('GET', path, session('s'))).body);
+    assert.deepEqual([balance.accounts[0].code, balance.totals[0].debits.amount], ['100', '5']);
+    const answer = await send('GET', path.replace('?', '/export?'), session('t'));
+    assert.match(answer.headers['content-type']!, /^text\/csv/);
+    assert.equal(answer.headers['content-disposition'], 'attachment; filename="trial-balance.csv"');
+    assert.match(answer.body, /\r\n100,Bank,asset,NZD,0\.05,,.*\r\n,Total,,NZD,0\.05,0\.00,/);
+
+    const lines = '/api/reports/account-lines?code=100&from=2026-01-01&to=2026-03-31';
+    assert.equal(JSON.parse((await send('GET', lines, session('u'))).body).lines[0].debit.amount, '5');
+    more = 'after';
+    assert.equal(JSON.parse((await send('GET', `${lines}&page=before`, session('x'))).body).next, 'after');
+    assert.equal(paged.at(-1), 'before');
+    more = '';
+    const exported = lines.replace('?', '/export?');
+    assert.match((await send('GET', exported, session('v'))).body, /2026-03-31,100,Bank,k,e,NZD,0\.05,,/);
+    more = 'again';
+    const tooLarge = await send('GET', exported, session('w'));
+    assert.deepEqual([...codeOf(tooLarge), tooLarge.headers['content-disposition']], [413, 'too_large', undefined]);
+    assert.ok(asked.length > 1 && asked.every((given) => given === tenant), asked.join());
+  } finally {
+    await web.close();
+    web = first;
+  }
 });
 
 test('rates are read by currency, and a file is checked before anything is written', async () => {

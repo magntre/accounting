@@ -1,4 +1,4 @@
-import { isDate } from '../dates.ts';
+import { instantOf, isDate } from '../dates.ts';
 import type { Line } from './statement.ts';
 
 export const feedLimits = { lines: 1000, pending: 500, aheadMs: 5 * 60_000 };
@@ -69,7 +69,6 @@ const badLine = (reason: string, line: number, field: string) =>
 
 const identifier = /^[\x20-\x7e]{1,128}$/;
 const amountText = /^-?(0|[1-9]\d{0,18})$/;
-const instant = /^(\d{4}-\d\d-\d\d)T([01]\d|2[0-3]):[0-5]\d:[0-5]\d(\.\d{1,9})?(Z|[+-]([01]\d|2[0-3]):[0-5]\d)$/;
 
 function minorUnits(money: Money): bigint | undefined {
   if (!money || !amountText.test(money.amount)) return undefined;
@@ -82,8 +81,8 @@ const describes = (text: string) => /^\P{Cc}{0,500}$/u.test(text);
 const tooAhead = (time: Date, now: Date) => time.getTime() > now.getTime() + feedLimits.aheadMs;
 
 function timeOf(text: string): Date | undefined {
-  const date = instant.exec(text)?.[1];
-  return date && isDate(date) ? new Date(text) : undefined;
+  const at = instantOf(text);
+  return at === undefined ? undefined : new Date(Number(at / 1_000_000n));
 }
 
 function badField(line: ImportRequest['lines'][number], from: string, to: string): string | undefined {

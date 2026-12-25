@@ -4,13 +4,15 @@ import { readFacts } from '../../../libs/database/src/check.ts';
 import { Database } from '../../../libs/database/src/database.ts';
 import { connectionTimeout, SettingsError, type Env } from '../../../libs/database/src/settings.ts';
 import { judge } from './database/check.ts';
+import { importEmployees, listEmployees } from './employees/store.ts';
+import { UnreadableInput } from './input.ts';
 import { loadMigrations, migrate } from './database/migrations.ts';
 import { insecure, migratorSettings, serverSettings } from './settings.ts';
 import { setup } from './setup.ts';
 
 export const exit = { done: 0, failed: 1, refusedInput: 2, refusedByCheck: 3 } as const;
 
-export type Output = { say: (line: string) => void; warn: (line: string) => void };
+export type Output = { say: (line: string) => void; warn: (line: string) => void; read: () => Promise<string> };
 
 type Values = Record<string, string>;
 type Command = { options: string[]; act: (database: Database, values: Values, output: Output) => Promise<number> };
@@ -35,12 +37,35 @@ const commands: Record<string, Command> = {
       return exit.done;
     },
   },
+  'employees import': {
+    options: ['tenant', 'by'],
+    act: async (database, values, { say, warn, read }) => {
+      const result = await importEmployees(database, values.tenant!, values.by!, await read());
+      if ('refused' in result) {
+        for (const problem of result.refused) warn(problem);
+        return exit.refusedInput;
+      }
+      say(`added ${result.added}, changed ${result.changed}, unchanged ${result.unchanged}`);
+      return exit.done;
+    },
+  },
+  'employees list': {
+    options: ['tenant'],
+    act: async (database, values, { say }) => {
+      for (const line of await listEmployees(database, values.tenant!)) say(line);
+      return exit.done;
+    },
+  },
 };
 
 const usage = `usage: payroll-nz migrate | check
-       payroll-nz setup --tenant T --time-zone Pacific/Auckland`;
+       payroll-nz setup --tenant T --time-zone Pacific/Auckland
+       payroll-nz employees import --tenant T --by NAME < employees.csv
+       payroll-nz employees list --tenant T`;
 
-function parse([name = '', ...args]: string[]): { name: string; values: Values } | undefined {
+function parse([first = '', ...rest]: string[]): { name: string; values: Values } | undefined {
+  const two = `${first} ${rest[0]}`;
+  const [name, args] = Object.hasOwn(commands, two) ? [two, rest.slice(1)] : [first, rest];
   const names = name === 'migrate' ? [] : Object.hasOwn(commands, name) ? commands[name]!.options : undefined;
   if (!names) return undefined;
   try {
@@ -88,6 +113,6 @@ export async function run(argv: string[], env: Env, output: Output): Promise<num
     return await runChecked(commands[parsed.name]!, parsed.values, env, output);
   } catch (error) {
     output.warn((error as Error).message);
-    return error instanceof SettingsError ? exit.refusedInput : exit.failed;
+    return error instanceof SettingsError || error instanceof UnreadableInput ? exit.refusedInput : exit.failed;
   }
 }

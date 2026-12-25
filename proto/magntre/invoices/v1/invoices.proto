@@ -1,0 +1,116 @@
+syntax = "proto3";
+
+package magntre.invoices.v1;
+
+service InvoiceService {
+  rpc UpsertContact(UpsertContactRequest) returns (UpsertContactResponse);
+  rpc ReceiveInvoice(ReceiveInvoiceRequest) returns (ReceiveInvoiceResponse);
+}
+
+message UpsertContactRequest {
+  Contact contact = 1;
+}
+
+message UpsertContactResponse {
+  ContactOutcome outcome = 1;
+}
+
+enum ContactOutcome {
+  CONTACT_OUTCOME_UNSPECIFIED = 0;
+  CONTACT_OUTCOME_STORED = 1;
+  CONTACT_OUTCOME_UNCHANGED = 2;
+  CONTACT_OUTCOME_STALE = 3;
+}
+
+message ReceiveInvoiceRequest {
+  Contact contact = 1;
+  Invoice invoice = 2;
+  repeated Payment payments = 3;
+  repeated CreditNote credit_notes = 4;
+  repeated AppliedCredit applied_credits = 5;
+  repeated Refund refunds = 6;
+  string sent_at = 7;
+}
+
+message ReceiveInvoiceResponse {
+  InvoiceOutcome outcome = 1;
+  string held_reason = 2;
+}
+
+enum InvoiceOutcome {
+  INVOICE_OUTCOME_UNSPECIFIED = 0;
+  INVOICE_OUTCOME_ACCEPTED = 1;
+  INVOICE_OUTCOME_UNCHANGED = 2;
+  INVOICE_OUTCOME_HELD = 3;
+  INVOICE_OUTCOME_STALE = 4;
+}
+
+message Money {
+  string amount = 1;
+  string currency = 2;
+}
+
+message Contact {
+  string source_id = 1;
+  string changed_at = 2;
+  string name = 3;
+  string email = 4;
+  string country = 5;
+  repeated string address_lines = 6;
+  string tax_number = 7;
+}
+
+message Invoice {
+  string id = 1;
+  string number = 2;
+  string billing_date = 3;
+  Money total = 4;
+  Money tax_total = 5;
+  bool closed = 6;
+  repeated Line lines = 7;
+}
+
+message Line {
+  string description = 1;
+  Money net = 2;
+  Money tax = 3;
+  TaxTreatment treatment = 4;
+  string zero_rating_ground = 5;
+}
+
+enum TaxTreatment {
+  TAX_TREATMENT_UNSPECIFIED = 0;
+  TAX_TREATMENT_ZERO_RATED = 1;
+  TAX_TREATMENT_EXEMPT = 2;
+  TAX_TREATMENT_OUTSIDE_SCOPE = 3;
+}
+
+message Payment {
+  string id = 1;
+  string gateway = 2;
+  string date = 3;
+  Money amount = 4;
+  Money applied_amount = 5;
+  Money fee = 6;
+}
+
+message CreditNote {
+  string id = 1;
+  string number = 2;
+  string date = 3;
+  repeated Line lines = 4;
+}
+
+message AppliedCredit {
+  string id = 1;
+  string date = 2;
+  Money amount = 3;
+}
+
+message Refund {
+  string id = 1;
+  string gateway = 2;
+  string date = 3;
+  Money amount = 4;
+  Money applied_amount = 5;
+}

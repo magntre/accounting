@@ -161,6 +161,29 @@ The entry answered has one of the states of
 and difference again books nothing new: it answers the same entry and sends it
 again if it is still pending, so a request with no answer can be repeated.
 
+## Reports in the browser interface
+
+`serve` needs the ledger settings and `ledger.read` for them, and answers 503
+without a ledger or when the ledger takes too long.
+
+| Route | Takes |
+|---|---|
+| `GET /api/reports/trial-balance` | `date`. |
+| `GET /api/reports/account-lines` | `code`, `from`, `to` (under ten years apart); `page`, the `next` of the answer before. |
+| `GET .../export` of either | The same, without `page`; answers CSV. Over 10,000 lines of an account are refused: ask for a shorter period. |
+
+In JSON, amounts are in minor units; `decimals` beside them says how many places
+the currency has, or `null` for one this release does not know. A CSV writes them
+with those places, and says `minor units` in the cell when it does not know them.
+
+Postings up to the date that are not booked in the ledger are counted, and the
+first 100 listed; in the lines of an account these are all of them, not only that
+account's. A refused posting is left out once it has been sent again. A ledger account that is not in the chart is shown, not
+dropped. A trial balance with more rows than the ledger answers in one call is
+read account by account: it says `oneMoment: false`, leaves out the ledger
+accounts that are not in the chart and answers `balanced: null`, as it cannot
+tell. A currency other than the home currency is not converted.
+
 ## Users
 
 A user belongs to one tenant, whose books must be set up. `--provider` is the
@@ -453,7 +476,7 @@ date or description beside the old ones. `gone` counts the lines this call marke
 gone: sent by this feed before, dated inside the request's range, and not in it.
 They are not removed, and the mark is cleared when the bank sends them again, which
 counts them as `known` or `changed`. It registers the target `accounting` at the core, with
-the scope `accounting.bank_lines`, so the core's configuration names that target
+the scopes `accounting.bank_lines` and `accounting.invoices`, so the core's configuration names that target
 and lets this plugin register it, and grants each feed the scope for its tenant.
 Whoever can reach the port can use up its 16 connections and make the listener
 hold up to 256 MiB, before any token is checked, so it must not be reachable from
@@ -509,6 +532,15 @@ An upload with a line that a feed sends too is not removed: exclude its lines
 instead. Lines a feed sent cannot be removed as an upload, only excluded one by
 one.
 
+## A billing system
+
+`listen` also serves the [invoice contract](../../proto/magntre/invoices/v1/invoices.proto)
+under the scope `accounting.invoices`
+([why](../adr/0009-invoices-from-a-billing-system.md)). So far it takes contacts only:
+`UpsertContact` stores one per tenant and source id, and `ReceiveInvoice` answers
+`UNAVAILABLE`, so a sender keeps its invoices and tries again. A refused contact names the field in `magntre-field`, and no
+contact is logged.
+
 ## Delivery to the ledger
 
 An entry is saved here first and then sent ([why](../adr/0002-posting-to-the-ledger.md)). Its state is one of:
@@ -541,7 +573,7 @@ the ledger for it: see the
 |---|---|
 | `ledger.ledgers` | `setup` |
 | `ledger.accounts`, `ledger.post` | `opening-balances --book`, `outbox deliver`, `outbox run`, `serve` |
-| `ledger.read` | `outbox verify` |
+| `ledger.read` | `outbox verify`, the reports of `serve` |
 
 Each call to the ledger is logged on standard error with the command, the tenant,
 the method and the status; `serve` logs it with its other lines, on standard output.

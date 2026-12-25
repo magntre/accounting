@@ -10,6 +10,8 @@ export const maxDigits = 15;
 
 export const decimalsOf = (currency: string) => decimals.get(currency)!;
 
+export const knownCurrency = (currency: string) => decimals.has(currency);
+
 export function parseAmount(text: string, currency: string): bigint | undefined {
   const places = decimals.get(currency);
   const match = /^(\d+)(?:\.(\d+))?$/.exec(text);
