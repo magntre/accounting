@@ -4,6 +4,7 @@ import { isIP } from 'node:net';
 import { dirname, join, resolve } from 'node:path';
 import { required, SettingsError, type Env } from '../../../database/src/settings.ts';
 import { providerSettings, type ProviderSettings, type SessionLimits } from '../settings.ts';
+import { proxySettings, type Proxies } from './client.ts';
 
 export type ServerSettings = {
   cert: Buffer;
@@ -19,6 +20,10 @@ export type ServerSettings = {
   headersSeconds: number;
   signInPerAddress: number;
   apiPerSession: number;
+  apiPerAddress: number;
+  connections: number;
+  connectionsPerAddress: number;
+  proxies: Proxies | undefined;
   providers: ProviderSettings[];
   sessions: SessionLimits;
   warnings: string[];
@@ -140,6 +145,10 @@ export function webServerSettings(env: Env, app: string, now: number): ServerSet
     ...timeouts(env, app),
     signInPerAddress: count(env, `${app}_WEB_SIGNIN_PER_ADDRESS`, 10),
     apiPerSession: count(env, `${app}_WEB_API_PER_SESSION`, 300),
+    apiPerAddress: count(env, `${app}_WEB_API_PER_ADDRESS`, 1200),
+    connections: count(env, `${app}_WEB_CONNECTIONS`, 1000),
+    connectionsPerAddress: count(env, `${app}_WEB_CONNECTIONS_PER_ADDRESS`, 200),
+    proxies: proxySettings(env, app),
     providers: providerSettings(env, app),
     sessions: sessionLimits(env, app),
   };

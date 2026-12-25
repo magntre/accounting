@@ -24,7 +24,8 @@ import { CodingController } from './coding.controller.ts';
 import { ApiError } from './errors.ts';
 import { HeldController } from './held.controller.ts';
 import { admit } from '../../../../libs/signin/src/web/guard.ts';
-import { RateLimit, shared } from '../../../../libs/signin/src/web/limits.ts';
+import type { BodyReader } from '../../../../libs/signin/src/web/bodies.ts';
+import { RateLimit, shared, type Gate } from '../../../../libs/signin/src/web/limits.ts';
 import type { Reads } from '../reports/trial-balance.ts';
 import { ledgerReads, ReportsController } from './reports.controller.ts';
 import { Needs } from './needs.ts';
@@ -57,25 +58,34 @@ class HealthController {
 }
 
 const perSession = Symbol('api limit');
+const intake = Symbol('intake');
+
+export type Intake = { lookups: Gate; bodies: BodyReader };
 
 @Injectable()
 class PermissionGuard implements CanActivate {
   #signIn: SignIn;
   #limit: RateLimit;
+  #intake: Intake;
 
-  constructor(@Inject(SignIn) signIn: SignIn, @Inject(perSession) limit: RateLimit) {
+  constructor(@Inject(SignIn) signIn: SignIn, @Inject(perSession) limit: RateLimit, @Inject(intake) taken: Intake) {
     this.#signIn = signIn;
     this.#limit = limit;
+    this.#intake = taken;
   }
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const permission: unknown = Reflect.getMetadata(permissionKey, context.getHandler());
-    if (permission === publicRoute) return true;
     const request = context.switchToHttp().getRequest<SignedInRequest>();
     const response = context.switchToHttp().getResponse<Response>();
+    if (permission === publicRoute) {
+      await this.#intake.bodies(request);
+      return true;
+    }
     const admission = await admit(
       this.#signIn,
       this.#limit,
+      this.#intake.lookups,
       request.headers.cookie,
       permission ? (role) => allowed(role, permission) : undefined,
     );
@@ -86,6 +96,7 @@ class PermissionGuard implements CanActivate {
     const { session } = admission;
     response.locals.who = { tenant: session.tenant, user: session.user };
     request.session = session;
+    await this.#intake.bodies(request);
     return true;
   }
 }
@@ -103,6 +114,7 @@ export class WebModule {
     database: Database,
     signIn: SignIn,
     limit: RateLimit,
+    taken: Intake,
     send: Send | null,
     reads: Reads | null,
     rates: RateSettings,
@@ -129,6 +141,7 @@ export class WebModule {
         { provide: Database, useValue: database },
         { provide: SignIn, useValue: signIn },
         { provide: perSession, useValue: limit },
+        { provide: intake, useValue: taken },
         { provide: sendPending, useValue: send },
         { provide: ledgerReads, useValue: reads },
         { provide: ratesConfigured, useValue: rates },

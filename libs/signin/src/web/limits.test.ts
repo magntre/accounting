@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test, { mock } from 'node:test';
-import { addressKey, RateLimit, shared } from './limits.ts';
+import { busy, gate, addressKey, RateLimit, shared } from './limits.ts';
 
 test('each caller is limited by itself, until the next minute', () => {
   let now = 30_000;
@@ -61,4 +61,35 @@ test('a run that never answers fails at its deadline and is not kept', async () 
   await stuck;
   assert.equal(await check(), 2);
   mock.timers.reset();
+});
+
+test('a gate runs a few at once, lets some wait their turn and refuses the rest', async () => {
+  const enter = gate(2, 1, 60_000);
+  const ends: (() => void)[] = [];
+  const started: number[] = [];
+  const work = (id: number) => () => (started.push(id), new Promise<number>((resolve) => ends.push(() => resolve(id))));
+  const taken = [1, 2, 3].map((id) => enter(work(id)));
+  assert.equal(await enter(work(4)), busy);
+  await new Promise(setImmediate);
+  assert.deepEqual(started, [1, 2]);
+  ends.shift()!();
+  await new Promise(setImmediate);
+  assert.deepEqual(started, [1, 2, 3]);
+  ends.splice(0).forEach((end) => end());
+  assert.deepEqual(await Promise.all(taken), [1, 2, 3]);
+  await assert.rejects(enter(() => Promise.reject(new Error('lost'))), /lost/);
+  assert.equal(await enter(async () => 5), 5);
+  assert.equal(await enter(async () => 6), 6);
+});
+
+test('who waits too long for a turn is refused and never runs', async () => {
+  const enter = gate(1, 2, 1);
+  let end = () => {};
+  const first = enter(() => new Promise<void>((resolve) => (end = resolve)));
+  const late = mock.fn(async () => {});
+  assert.equal(await enter(late), busy);
+  end();
+  await first;
+  assert.equal(await enter(async () => 2), 2);
+  assert.equal(late.mock.callCount(), 0);
 });

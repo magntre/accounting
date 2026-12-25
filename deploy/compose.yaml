@@ -214,6 +214,8 @@ services:
     <<: [*service, *hardened, *accounting]
     profiles: [web]
     command: ["serve"]
+    mem_limit: 1g
+    pids_limit: 256
     networks: [back, front]
     ports:
       - "${MAGNTRE_WEB_ADDRESS:-127.0.0.1}:${MAGNTRE_WEB_PORT:-443}:8443"
