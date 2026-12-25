@@ -58,10 +58,10 @@ import { removalProblem, removedWords, uploadRows } from './uploads-texts.ts';
                       <span class="question">{{ row.question }}</span>
                       <span class="actions">
                         <button type="button" class="confirm" (click)="remove()">Remove</button>
-                        <button type="button" (click)="store.keep()">Keep</button>
+                        <button type="button" class="keep" (click)="keep(row.id)">Keep</button>
                       </span>
                     } @else if (row.removable) {
-                      <button type="button" class="quiet" [attr.aria-label]="'Remove: ' + row.what + ', ' + row.covered" [disabled]="removal.kind === 'sending'" (click)="ask(row.id)">Remove</button>
+                      <button type="button" class="quiet" [attr.data-upload]="row.id" [attr.aria-label]="'Remove: ' + row.what + ', ' + row.covered" [disabled]="removal.kind === 'sending'" (click)="ask(row.id)">Remove</button>
                     }
                   </td>
                 </tr>
@@ -139,7 +139,16 @@ export class BankUploadsComponent {
 
   protected ask(upload: string): void {
     this.store.ask(upload);
-    afterNextRender(() => this.#host.nativeElement.querySelector<HTMLElement>('.confirm')?.focus(), { injector: this.#injector });
+    this.#focus('.keep');
+  }
+
+  protected keep(upload: string): void {
+    this.store.keep();
+    this.#focus(`[data-upload="${CSS.escape(upload)}"]`);
+  }
+
+  #focus(selector: string): void {
+    afterNextRender(() => this.#host.nativeElement.querySelector<HTMLElement>(selector)?.focus(), { injector: this.#injector });
   }
 
   protected async remove(): Promise<void> {

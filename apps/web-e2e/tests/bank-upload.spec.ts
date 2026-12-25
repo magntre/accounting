@@ -34,9 +34,15 @@ test('a bank file is checked, taken in with a doubtful line added, and removed a
   await page.getByRole('button', { name: 'Take in 2 lines' }).click();
   expect((await sent).headers()['content-type']).toBe('text/csv');
   await expect(page.getByText('Took in 2 lines.')).toBeVisible();
-  await page.getByRole('button', { name: /^Remove: File taken in/ }).click();
-  await expect(page.getByRole('button', { name: 'Remove', exact: true })).toBeFocused();
+  const ask = page.getByRole('button', { name: /^Remove: File taken in/ });
+  await ask.click();
+  await expect(page.getByRole('button', { name: 'Keep' })).toBeFocused();
   await page.keyboard.press('Enter');
+  await expect(ask).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: 'Keep' })).toBeFocused();
+  expect(removed).toBe(false);
+  await page.getByRole('button', { name: 'Remove', exact: true }).click();
   await expect(page.getByText('Removed 2 lines.')).toBeVisible();
   await expect(page.getByText('Nothing has been taken into this account yet.')).toBeVisible();
 });
