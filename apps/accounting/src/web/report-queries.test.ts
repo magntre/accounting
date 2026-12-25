@@ -2,7 +2,7 @@ import { Metadata, status } from '@grpc/grpc-js';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ApiError } from './errors.ts';
-import { asRange, everyPage, ledgerFailure, maxExportLines, asReturnAsked } from './report-queries.ts';
+import { asRange, everyPage, ledgerFailure, maxExportLines, asReturnAsked, asFiling } from './report-queries.ts';
 
 test('a range is two real dates, in order, under ten years apart', () => {
   assert.deepEqual(asRange({ from: '2026-04-01', to: '2036-03-31' }), { from: '2026-04-01', to: '2036-03-31' });
@@ -56,5 +56,25 @@ test('a return preview takes a period end, and refuses any other field', () => {
   }
   for (const periodEnd of ['soon', '2028-02-30', null, 20280331]) {
     assert.throws(() => asReturnAsked({ periodEnd }), { code: 'bad_request' });
+  }
+  const late = [{ periodEnd: '2027-09-30', include: false }];
+  assert.deepEqual(asReturnAsked({ late }), { late });
+  for (const bad of [
+    [{ periodEnd: '2027-09-30' }],
+    [{ periodEnd: '2027-09-30', include: 'no' }],
+    [{ periodEnd: 'soon', include: true }],
+    [...late, ...late],
+    'all',
+  ]) {
+    assert.throws(() => asReturnAsked({ late: bad }), { code: 'bad_request' });
+  }
+
+});
+
+test('a return is filed from a preview and a date, with short texts and no other field', () => {
+  const given = { previewId: '00000000-0000-4000-8000-000000000001', filedOn: '2028-04-20' };
+  assert.deepEqual(asFiling({ ...given, note: ' checked ' }), { ...given, reference: undefined, note: 'checked' });
+  for (const wrong of [{ tenant: 'x' }, { previewId: 'x' }, { filedOn: 'today' }, { note: ' ' }, { reference: 'x'.repeat(101) }]) {
+    assert.throws(() => asFiling({ ...given, ...wrong }), { code: 'bad_request' });
   }
 });
