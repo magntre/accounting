@@ -4,9 +4,9 @@ import type { Account, OpeningEntry } from '../../../libs/api/src/routes.ts';
 export const chartAccounts: Account[] = [
   { code: '1000', name: 'Everyday account', type: 'asset' },
   { code: '2200', name: 'GST', type: 'liability' },
-  { code: '3000', name: 'Opening balances', type: 'equity' },
   { code: '4000', name: 'Sales of goods and services to customers in the district', type: 'income' },
   { code: '6100', name: 'Rent', type: 'expense' },
+  { code: 'OPENING', name: 'Opening balances', type: 'equity' },
 ];
 
 const nzd = (amount: string) => ({ amount, currency: 'NZD' });
@@ -20,7 +20,7 @@ export const openingEntry: OpeningEntry = {
   lines: [
     { code: '1000', side: 'debit', amount: nzd('1250000') },
     { code: '2200', side: 'credit', amount: nzd('184050') },
-    { code: '3000', side: 'credit', amount: nzd('1065950') },
+    { code: 'OPENING', side: 'credit', amount: nzd('1065950') },
   ],
 };
 

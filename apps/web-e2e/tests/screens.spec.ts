@@ -10,15 +10,17 @@ test.beforeEach(async ({ page }) => {
   await standInBooks(page);
 });
 
-for (const [name, path, heading] of [
-  ['bank-lines', '/bank/lines', 'Lines to code'],
-  ['settings-chart', '/settings/chart', 'Chart of accounts'],
-  ['settings-opening', '/settings/opening', 'Opening balances'],
-  ['not-found', '/nowhere', 'Page not found'],
+for (const [name, path, heading, value] of [
+  ['overview', '/overview/summary', 'Summary', 'Set-up is done.'],
+  ['bank-lines', '/bank/lines', 'Lines to code', 'HARBOUR HARDWARE 4471'],
+  ['settings-chart', '/settings/chart', 'Chart of accounts', 'Everyday account'],
+  ['settings-opening', '/settings/opening', 'Opening balances', 'Everyday account'],
+  ['not-found', '/nowhere', 'Page not found', 'Go to the overview'],
 ] as const) {
   test(`${name} passes axe, fits the width`, async ({ page }, { project }) => {
     await page.goto(path);
     await expect(page.getByRole('heading', { name: heading })).toBeVisible();
+    await expect(page.getByText(value).first()).toBeVisible();
     await page.evaluate(() => document.fonts.ready);
     expect(await accessibilityFaults(page)).toEqual([]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
