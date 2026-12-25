@@ -9,12 +9,15 @@ import { delivery, report, send } from './posting-commands.ts';
 import { refused } from './refusal.ts';
 import { record } from './users/events.ts';
 
-function describe({ date, amount, currency, lines, rows, warnings, hints, codes }: Planned, { say }: Output): void {
+function describe({ date, amount, currency, lines, rows, paid, warnings, hints, codes }: Planned, { say }: Output): void {
   const money = (minor: bigint) => formatAmount(minor, currency);
   say(`line of ${date}, ${money(amount)} ${currency}, booked as:`);
   for (const { account, side, amount } of lines) say(`${side} ${codes.get(account)} ${money(amount)}`);
   for (const { position, code, net, tax, gross } of rows) {
     say(`part ${position}: ${code}, net ${money(net)}, tax ${money(tax)}, gross ${money(gross)}`);
+  }
+  for (const { position, kind, number, amount, tax } of paid) {
+    say(`part ${position}: pays ${money(amount)} of ${kind} ${number}, tax falling due ${money(tax)}`);
   }
   for (const warning of warnings) say(`warning: ${warning}`);
   for (const hint of hints) say(`hint: ${hint}`);

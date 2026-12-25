@@ -2,7 +2,7 @@ import * as openid from 'openid-client';
 import type { Clock } from './clock.ts';
 import type { ProviderSettings } from './settings.ts';
 
-export type Identity = { issuer: string; subject: string; email: string | null };
+export type Identity = { issuer: string; subject: string; email: string | null; authenticatedAt?: number };
 export type Checks = { state: string; nonce: string; verifier: string };
 export type Fetch = openid.CustomFetch;
 
@@ -48,7 +48,7 @@ export class Provider {
     this.#fetch = fetch;
   }
 
-  async authorize(redirect: string, { state, nonce, verifier }: Checks): Promise<string> {
+  async authorize(redirect: string, { state, nonce, verifier }: Checks, again = false): Promise<string> {
     const configuration = await this.#configuration();
     return openid.buildAuthorizationUrl(configuration, {
       redirect_uri: redirect,
@@ -57,6 +57,7 @@ export class Provider {
       nonce,
       code_challenge: await openid.calculatePKCECodeChallenge(verifier),
       code_challenge_method: 'S256',
+      ...(again && { prompt: 'login' }),
     }).href;
   }
 
@@ -74,7 +75,8 @@ export class Provider {
     const templated = configuration.serverMetadata().issuer.includes('{tenantid}');
     checkTenant(claims, (key as { issuer?: string } | undefined)?.issuer, templated, this.settings.tenants);
     const email = typeof claims.email === 'string' && /^\P{Cc}{1,254}$/u.test(claims.email) ? claims.email : null;
-    return { issuer: claims.iss, subject: claims.sub, email };
+    const authenticatedAt = typeof claims.auth_time === 'number' ? claims.auth_time : undefined;
+    return { issuer: claims.iss, subject: claims.sub, email, ...(authenticatedAt && { authenticatedAt }) };
   }
 
   async #configuration(): Promise<openid.Configuration> {
