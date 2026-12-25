@@ -3,8 +3,16 @@ import type { PoolClient } from 'pg';
 import { isTenant as isUuid, type Database } from '../database/database.ts';
 import { refused, type Refused } from '../refusal.ts';
 import { record } from '../users/events.ts';
-import type { Stored } from './duplicates.ts';
-import { refusedFeed, refusedLine, sortPull, type Counts, type FeedRefusal, type Pull, type Sorting } from './feed.ts';
+import {
+  refusedFeed,
+  refusedLine,
+  sortPull,
+  type Counts,
+  type FeedRefusal,
+  type Kept,
+  type Pull,
+  type Sorting,
+} from './feed.ts';
 import { lockBankAccount } from './lines.ts';
 
 type Account = { currency: string; firstDate: string; subject: string | null; pulledAt: Date | null };
@@ -46,27 +54,62 @@ async function knownIds(client: PoolClient, { tenant, sub }: Caller, { account, 
   return new Map(rows.map(({ id, line }) => [id, line]));
 }
 
-async function candidates(client: PoolClient, { tenant, sub }: Caller, { account, lines }: Pull): Promise<Stored[]> {
-  const { rows } = await client.query<{ date: string; amount: string; description: string }>(
-    `WITH lines AS (
-       SELECT l.id, l.held, v.line_date, v.amount, v.description, EXISTS (SELECT FROM bank_line_ids i
-         WHERE i.tenant_id = $1 AND i.bank_account_id = $2 AND i.line_id = l.id AND i.feed = $4) AS own
-       FROM bank_line_versions v
-       JOIN bank_lines l ON l.tenant_id = v.tenant_id AND l.id = v.line_id AND l.removed_at IS NULL
-       WHERE v.tenant_id = $1 AND v.bank_account_id = $2 AND v.line_date = ANY($3::date[])
-         AND v.number = (SELECT max(n.number) FROM bank_line_versions n
-           WHERE n.tenant_id = v.tenant_id AND n.line_id = v.line_id)
-     ), taken AS (
-       SELECT line_date, amount, count(*) AS held FROM lines WHERE held AND own GROUP BY line_date, amount
-     ), free AS (
-       SELECT line_date, amount, description, row_number() OVER (PARTITION BY line_date, amount ORDER BY id) AS place
-       FROM lines WHERE NOT held AND NOT own
-     )
-     SELECT f.line_date::text AS date, f.amount::text AS amount, f.description
-     FROM free f LEFT JOIN taken t USING (line_date, amount) WHERE f.place > coalesce(t.held, 0)`,
-    [tenant, account, lines.map((line) => line.date), sub],
+async function keptLines(client: PoolClient, { tenant, sub }: Caller, pull: Pull, ids: string[]): Promise<Kept[]> {
+  const { rows } = await client.query<Omit<Kept, 'amount'> & { amount: string }>(
+    `SELECT l.id AS line, v.number AS version, v.line_date::text AS date, v.amount::text AS amount, v.description,
+       l.held, l.gone_at IS NOT NULL AS gone,
+       EXISTS (SELECT FROM bank_line_ids i
+         WHERE i.tenant_id = $1 AND i.bank_account_id = $2 AND i.line_id = l.id AND i.feed = $3) AS own,
+       EXISTS (SELECT FROM bank_matches m
+         WHERE m.tenant_id = $1 AND m.line_id = l.id AND m.released_at IS NULL) AS matched
+     FROM bank_lines l
+     JOIN LATERAL (SELECT * FROM bank_line_versions v WHERE v.tenant_id = l.tenant_id AND v.line_id = l.id
+       ORDER BY v.number DESC LIMIT 1) v ON true
+     WHERE l.tenant_id = $1 AND l.bank_account_id = $2 AND l.removed_at IS NULL
+       AND l.id IN (
+         SELECT line_id FROM bank_line_versions
+           WHERE tenant_id = $1 AND bank_account_id = $2 AND line_date BETWEEN $5 AND $6
+         UNION ALL SELECT unnest($4::uuid[])
+         UNION ALL SELECT g.id FROM bank_lines g
+           JOIN bank_matches c ON c.tenant_id = g.tenant_id AND c.line_id = g.id AND c.released_at IS NULL
+           WHERE g.tenant_id = $1 AND g.bank_account_id = $2 AND g.gone_at IS NOT NULL
+         UNION ALL SELECT s.line_id FROM bank_lines h
+           JOIN bank_line_versions w ON w.tenant_id = h.tenant_id AND w.line_id = h.id
+           JOIN bank_line_versions s ON s.tenant_id = w.tenant_id AND s.bank_account_id = w.bank_account_id
+             AND s.line_date = w.line_date
+           WHERE h.tenant_id = $1 AND h.bank_account_id = $2 AND h.held)
+     ORDER BY v.line_date, l.id`,
+    [tenant, pull.account, sub, ids, pull.from, pull.to],
   );
-  return rows.map((row) => ({ ...row, amount: BigInt(row.amount), source: 'file', fileRow: null }));
+  return rows.map((row) => ({ ...row, amount: BigInt(row.amount) }));
+}
+
+async function mark(client: PoolClient, { tenant }: Caller, { account }: Pull, currency: string, sorting: Sorting) {
+  const { versions, gone, back } = sorting;
+  if (versions.length) {
+    await client.query(
+      `INSERT INTO bank_line_versions (tenant_id, line_id, bank_account_id, number, line_date, amount, currency, description)
+       SELECT $1, line, $2, number, line_date, amount, $3, description
+       FROM unnest($4::uuid[], $5::int[], $6::date[], $7::bigint[], $8::text[])
+         AS g (line, number, line_date, amount, description)`,
+      [
+        tenant,
+        account,
+        currency,
+        versions.map((one) => one.line),
+        versions.map((one) => one.number),
+        versions.map((one) => one.date),
+        versions.map((one) => String(one.amount)),
+        versions.map((one) => one.description),
+      ],
+    );
+  }
+  if (!gone.length && !back.length) return;
+  await client.query(
+    `UPDATE bank_lines SET gone_at = CASE WHEN id = ANY($3) THEN now() END
+     WHERE tenant_id = $1 AND id = ANY($2)`,
+    [tenant, [...gone, ...back], gone],
+  );
 }
 
 async function write(client: PoolClient, { tenant, sub }: Caller, { account }: Pull, currency: string, { add, aliases }: Sorting) {
@@ -117,12 +160,11 @@ export async function importPull(database: Database, caller: Caller, pull: Pull)
     const account = await lockedAccount(client, tenant, pull.account);
     const refusal = refusedByAccount(pull, account, sub);
     if (refusal) return refusal;
-    const stored = {
-      ids: await knownIds(client, caller, pull),
-      candidates: await candidates(client, caller, pull),
-    };
-    const sorting = sortPull(pull.lines, stored, account!.firstDate);
+    const ids = await knownIds(client, caller, pull);
+    const stored = { ids, lines: await keptLines(client, caller, pull, [...ids.values()]) };
+    const sorting = sortPull(pull, stored, account!.firstDate);
     await write(client, caller, pull, account!.currency, sorting);
+    await mark(client, caller, pull, account!.currency, sorting);
     await client.query(
       'UPDATE bank_feeds SET pulled_at = $3 WHERE tenant_id = $1 AND bank_account_id = $2 AND pulled_at IS DISTINCT FROM $3',
       [tenant, pull.account, pull.pulledAt],

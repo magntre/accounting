@@ -17,6 +17,8 @@ export type StoredLine = {
   description: string;
   excluded: string | null;
   held: boolean;
+  gone: boolean;
+  changed: boolean;
   coded: string | null;
 };
 
@@ -103,7 +105,11 @@ export async function storedLines(database: Database, tenant: string, account: s
   return database.withTenant(tenant, async (client) => {
     const { rows } = await client.query<Omit<StoredLine, 'amount'> & { amount: string }>(
       `SELECT l.id, l.upload_id AS upload, v.line_date::text AS date, v.amount::text AS amount, v.description,
-         l.excluded_reason AS excluded, l.held,
+         l.excluded_reason AS excluded, l.held, l.gone_at IS NOT NULL AS gone,
+         EXISTS (SELECT FROM bank_matches m JOIN bank_line_versions c
+             ON c.tenant_id = m.tenant_id AND c.line_id = m.line_id AND c.number = m.line_version
+           WHERE m.tenant_id = l.tenant_id AND m.line_id = l.id AND m.released_at IS NULL
+             AND (c.line_date, c.amount) IS DISTINCT FROM (v.line_date, v.amount)) AS changed,
          (SELECT p.external_id || ' ' || p.state FROM bank_matches m
             JOIN postings p ON p.tenant_id = m.tenant_id AND p.id = m.posting_id
             WHERE m.tenant_id = l.tenant_id AND m.line_id = l.id AND m.released_at IS NULL) AS coded
