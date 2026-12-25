@@ -1,4 +1,5 @@
 import { instantOf, isDate } from '../dates.ts';
+import { near, pairing } from './duplicates.ts';
 import type { Line } from './statement.ts';
 
 export const feedLimits = { lines: 1000, pending: 500, aheadMs: 5 * 60_000 };
@@ -40,6 +41,7 @@ export type Kept = {
   held: boolean;
   gone: boolean;
   matched: boolean;
+  fileOnly: boolean;
 };
 export type Version = { line: string; number: number; date: string; amount: bigint; description: string };
 export type Sorting = {
@@ -153,10 +155,6 @@ export function readPull(request: ImportRequest, now: Date): Pull | FeedRefusal 
 
 const inOrder = (a: FeedLine, b: FeedLine) => (a.date + a.id < b.date + b.id ? -1 : 1);
 
-export const heldDays = 3;
-
-const daysApart = (a: string, b: string) => Math.abs(Date.parse(a) - Date.parse(b)) / 86_400_000;
-
 function named(lines: FeedLine[], ids: Map<string, string>) {
   const claimed = new Set(lines.flatMap((line) => ids.get(line.id) ?? []));
   const found: { line: FeedLine; key: string }[] = [];
@@ -190,33 +188,20 @@ type Wanted = { date: string; amount: bigint };
 const isFiled = (line: Kept) => !line.own && !line.held && (!line.gone || line.matched);
 const isMoved = (line: Kept) => line.own && !line.held && line.matched && line.gone;
 const sameDay = (wanted: Wanted) => (line: Kept) => line.date === wanted.date && line.amount === wanted.amount;
-const near = (wanted: Wanted) => (line: Kept) =>
-  line.amount === wanted.amount && daysApart(line.date, wanted.date) <= heldDays;
-
 export const mayBeSame = (wanted: Wanted, line: Kept) =>
-  (isFiled(line) && sameDay(wanted)(line)) || (isMoved(line) && near(wanted)(line));
+  (isFiled(line) && sameDay(wanted)(line)) || ((isMoved(line) || (isFiled(line) && line.fileOnly)) && near(wanted)(line));
 
 function heldOnes(fresh: FeedLine[], stored: Kept[]): Set<FeedLine> {
-  const filed = stored.filter(isFiled);
-  const moved = stored.filter(isMoved);
+  const exact = [...stored.filter(isFiled), ...stored.filter(isMoved)];
   const take = (from: Kept[], fits: (line: Kept) => boolean) => {
     const found = from.findIndex(fits);
     if (found >= 0) from.splice(found, 1);
     return found >= 0;
   };
-  const waiting = stored.filter((line) => line.own && line.held && !line.gone).filter((line) => !take(filed, sameDay(line)));
+  const waiting = stored.filter((line) => line.own && line.held && !line.gone).filter((line) => !take(exact, sameDay(line)));
   const held = new Set<FeedLine>();
-  for (const line of fresh) if (take(filed, sameDay(line))) held.add(line);
-  const taken = new Map<Kept, Wanted>();
-  const place = (wanted: Wanted, tried = new Set<Kept>()): boolean =>
-    moved.filter(near(wanted)).some((line) => {
-      if (tried.has(line)) return false;
-      tried.add(line);
-      const other = taken.get(line);
-      if (other && !place(other, tried)) return false;
-      taken.set(line, wanted);
-      return true;
-    });
+  for (const line of fresh) if (take(exact, sameDay(line))) held.add(line);
+  const place = pairing<Wanted, Kept>(exact.filter((line) => isMoved(line) || line.fileOnly));
   for (const line of waiting) place(line);
   for (const line of fresh) if (!held.has(line) && place(line)) held.add(line);
   return held;

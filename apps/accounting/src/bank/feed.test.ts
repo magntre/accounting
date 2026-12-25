@@ -124,6 +124,7 @@ const kept = (key: string, more: Partial<Kept> = {}): Kept => ({
   held: false,
   gone: false,
   matched: false,
+  fileOnly: false,
   ...more,
 });
 const filed = (key: string, more: Partial<Kept> = {}) => kept(key, { own: false, ...more });
@@ -223,7 +224,7 @@ test('a new id near a matched gone line of its amount is held, once for each', (
 
 test('a held line can be joined only to a filed line of its day or a coded gone line nearby', () => {
   const wanted = { date: '2026-07-05', amount: -500n };
-  const stored: Kept = { line: 'l', version: 1, description: 'Payee', ...wanted, own: false, held: false, gone: false, matched: false };
+  const stored: Kept = { line: 'l', version: 1, description: 'Payee', ...wanted, own: false, held: false, gone: false, matched: false, fileOnly: false };
   const fits = (change: Partial<Kept>) => mayBeSame(wanted, { ...stored, ...change });
   const moved = { own: true, gone: true, matched: true };
   assert.equal(fits({}), true);
@@ -241,7 +242,35 @@ test('a held line can be joined only to a filed line of its day or a coded gone 
     { ...moved, held: true },
     { ...moved, date: '2026-07-09' },
     { ...moved, amount: -501n },
+    { fileOnly: true, date: '2026-07-09' },
+    { fileOnly: true, date: '2026-07-04', amount: -501n },
   ]) {
     assert.equal(fits(change), false, Object.keys(change).join());
   }
+  assert.equal(fits({ fileOnly: true, date: '2026-07-02' }), true);
+  assert.equal(fits({ fileOnly: true, date: '2026-07-08' }), true);
+});
+
+test('a feed line up to 3 days from a file line of its amount is held, one for each file line', () => {
+  const file = (key: string, date: string) => filed(key, { date, fileOnly: true });
+  const held = (dates: string[], stored: Kept[]) =>
+    sorting(dates.map((date, index) => line(String(index), { date })), [], stored).add.map((one) => one.held);
+  assert.deepEqual(held(['2026-07-05'], [file('a', '2026-07-02')]), [true]);
+  assert.deepEqual(held(['2026-07-06'], [file('a', '2026-07-02')]), [false]);
+  assert.deepEqual(held(['2026-07-03', '2026-07-04'], [file('a', '2026-07-02')]), [true, false]);
+  assert.deepEqual(held(['2026-07-03', '2026-07-04'], [file('a', '2026-07-04')]), [false, true]);
+  assert.deepEqual(held(['2026-07-03', '2026-07-05'], [file('a', '2026-07-02'), file('b', '2026-07-06')]), [true, true]);
+  assert.deepEqual(held(['2026-07-03'], [filed('earlier feed', { date: '2026-07-02' })]), [false]);
+});
+
+test('a line of the same date as a gone coded one takes it before an earlier near one', () => {
+  const gone = kept('gone', { date: '2026-07-05', gone: true, matched: true });
+  const fresh = [line('early', { date: '2026-07-04' }), line('same', { date: '2026-07-05' })];
+  assert.deepEqual(sorting(fresh, [], [gone]).add.map((one) => one.held), [false, true]);
+});
+
+test('a held line waiting near a file line uses it up', () => {
+  const file = filed('one', { date: '2026-07-04', fileOnly: true });
+  const waiting = kept('waiting', { held: true });
+  assert.deepEqual(sorted([line('x'), line('a', { date: '2026-07-03' })], [['x', 'waiting']], [waiting, file]).add, ['a']);
 });
