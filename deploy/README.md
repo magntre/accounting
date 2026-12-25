@@ -65,7 +65,9 @@ books setup --tenant "$(cat "$MAGNTRE_HOME/tenant")" --country NZ --currency NZD
 ## The web server
 
 People use it to sign in and keep the books. What it books is saved as pending,
-and the `accounting-outbox` service sends it to the ledger within seconds.
+and the `accounting-outbox` service sends it to the ledger within seconds. For
+the reports the web server reads the ledger as the caller `accounting-web`, with
+its own secret, `accounting/web.core.secret`, and the scope `ledger.read` alone.
 
 It is started once `web.env` exists in `MAGNTRE_HOME`. Put a certificate a
 browser trusts, for the name people will use, in `web/server.pem` (with its
@@ -117,9 +119,11 @@ that `magntre-core secret-digest < secret` prints, and recreate `core`:
 
 ## An installation made before this version
 
-Run `setup` again. It makes what is missing, then stops and prints the caller and
+Run `setup` again. It makes what is missing, then stops and prints the callers and
 the target to add to `callers` and `targets` in `core/config.json`, which it does
-not edit. Add them, keeping the file's mode, and run `setup` once more. A target
+not edit. No secret that exists is changed. Add them, keeping the file's mode, and
+run `setup` once more. An installation whose reports answered 503 lacks the caller
+`accounting-web`. A target
 without the scope `accounting.invoices` is printed again: replace it, and
 recreate `core`.
 
@@ -133,7 +137,8 @@ It names every certificate file (`.pem`) in `MAGNTRE_HOME` that has ended, ends
 within 30 days or cannot be read, the web server's among them, every service
 that is not running, a failed check of accounting's database, a posting that
 has waited over 10 minutes for the ledger and any other tenant that has books
-in accounting's database. It does not
+in accounting's database. Where the web server is set up, it reads a trial balance
+from the ledger with the web server's own settings, once the books exist. It does not
 open `ca/`: the copies of the authorities' certificates that services trust tell
 when those end. It changes nothing and exits with 1 when something needs
 attention or could not be checked, so run it daily from a scheduler that tells
@@ -158,8 +163,10 @@ procedure yet for replacing an authority.
 ## What is reachable
 
 Only the web server's port is published. The web server is given accounting's
-database password and not its secret at the core, which only the `books`,
-`accounting-outbox` and `accounting-feed` services hold. The network of the database, the core
+database password and a secret at the core that can only read the ledger, so a
+break-in there can read the books and cannot book in the ledger. The secret that
+can book is held by the `books`, `accounting-outbox` and `accounting-feed`
+services only. The network of the database, the core
 and the ledger has no way out; the web server is also on an ordinary network,
 from which it can reach out. The database accepts only TLS 1.3 with the
 MLKEM1024 key exchange from another container, and only the two roles each of the

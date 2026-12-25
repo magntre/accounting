@@ -38,6 +38,13 @@ export function ledgerSettings(env: Env): LedgerSettings {
   };
 }
 
+export function ledgerDelivers(env: Env): boolean {
+  const name = 'ACCOUNTING_LEDGER_ACCESS';
+  const access = env[name] || 'post';
+  if (access !== 'read' && access !== 'post') throw new SettingsError(`${name} must be read or post`);
+  return access === 'post';
+}
+
 export function addressSetting(env: Env, name: string): { host: string; port: number } {
   const match = /^(?:\[([0-9a-fA-F:.]+)\]|([^:[\]]+)):([0-9]{1,5})$/.exec(required(env, name));
   const port = Number(match?.[3]);

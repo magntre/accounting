@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import pg from 'pg';
-import { databaseSettings, ledgerSettings, serverSettings, SettingsError, bankFileBytes, addressSetting, listenSettings } from './settings.ts';
+import { databaseSettings, ledgerSettings, serverSettings, SettingsError, bankFileBytes, addressSetting, listenSettings, ledgerDelivers } from './settings.ts';
 
 const url = 'postgres://accounting_server@database:5432/accounting';
 const withPassword = Object.assign(new URL(url), { password: 'secret' }).href;
@@ -95,6 +95,13 @@ test('the core and the ledger need their addresses, authorities and secret', () 
   } finally {
     rmSync(folder, { recursive: true });
   }
+});
+
+test('a server told to read the ledger does not deliver to it', () => {
+  assert.equal(ledgerDelivers({}), true);
+  assert.equal(ledgerDelivers({ ACCOUNTING_LEDGER_ACCESS: 'post' }), true);
+  assert.equal(ledgerDelivers({ ACCOUNTING_LEDGER_ACCESS: 'read' }), false);
+  assert.throws(() => ledgerDelivers({ ACCOUNTING_LEDGER_ACCESS: 'Read' }), /must be read or post/);
 });
 
 test('the feed listener needs every one of its settings', () => {
