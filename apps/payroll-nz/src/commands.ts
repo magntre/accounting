@@ -7,6 +7,7 @@ import { judge } from './database/check.ts';
 import { importDeclarations, listDeclarations } from './declarations/store.ts';
 import { importEmployees, listEmployees } from './employees/store.ts';
 import { importEmployments, listEmployments } from './employments/store.ts';
+import { history } from './history/store.ts';
 import { importOpeningDays, listOpeningDays } from './opening-days/store.ts';
 import { importOpeningLeave, listOpeningLeave } from './opening-leave/store.ts';
 import { importOpeningPay, listOpeningPay } from './opening-pay/store.ts';
@@ -169,6 +170,18 @@ const commands: Record<string, Command> = {
       return exit.done;
     },
   },
+  'history show': {
+    options: ['tenant', 'employee'],
+    act: async (database, values, { say, warn }) => {
+      const lines = await history(database, values.tenant!, values.employee!);
+      if (!lines) {
+        warn('the employee has no employment on record');
+        return exit.refusedInput;
+      }
+      for (const line of lines) say(line);
+      return exit.done;
+    },
+  },
   'employees list': {
     options: ['tenant'],
     act: async (database, values, { say }) => {
@@ -193,7 +206,8 @@ const usage = `usage: payroll-nz migrate | check
        payroll-nz opening-days import --tenant T --by NAME < opening-days.csv
        payroll-nz opening-days list --tenant T
        payroll-nz opening-leave import --tenant T --by NAME < opening-leave.csv
-       payroll-nz opening-leave list --tenant T`;
+       payroll-nz opening-leave list --tenant T
+       payroll-nz history show --tenant T --employee CODE`;
 
 function parse([first = '', ...rest]: string[]): { name: string; values: Values } | undefined {
   const two = `${first} ${rest[0]}`;
