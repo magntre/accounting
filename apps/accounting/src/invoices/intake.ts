@@ -1,6 +1,7 @@
 import type { Content, Delivery, HeldReason } from './delivery.ts';
 
-export type IntakeReason = HeldReason | 'PAYMENT_REMOVED' | 'CHANGED';
+export type BookReason = 'NUMBER_IN_USE' | 'PAYMENT_ID_IN_USE' | 'UNKNOWN_GATEWAY' | 'NO_RATE' | 'BEFORE_OPENING_UNMATCHED';
+export type IntakeReason = HeldReason | BookReason | 'PAYMENT_REMOVED' | 'CHANGED';
 
 export type Kept = {
   newestSentAt?: bigint;
@@ -9,7 +10,8 @@ export type Kept = {
 };
 
 export type Verdict =
-  | { outcome: 'STALE' | 'UNCHANGED' }
+  | { outcome: 'STALE' }
+  | { outcome: 'UNCHANGED' }
   | { outcome: 'HELD'; reason: IntakeReason; repeat: boolean }
   | { outcome: 'ACCEPTED'; payments: string[] };
 
