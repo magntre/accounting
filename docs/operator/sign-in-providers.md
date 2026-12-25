@@ -46,6 +46,23 @@ For people of several directories, register the application for them, use
 `https://login.microsoftonline.com/organizations/v2.0` as the issuer and list
 the directory ids in `ACCOUNTING_SIGNIN_MICROSOFT_TENANTS`.
 
+## Confirming a change by signing in again
+
+A plugin that holds a change until it is confirmed can take a fresh sign-in as
+the confirmation only from a provider whose token says when the person last
+signed in (`auth_time`). Accounting itself holds no such change.
+
+- Google gives that time only to an application it has published and verified,
+  which a self-hosted server is not. It cannot confirm a change, and signing out
+  and in again does not help.
+- Microsoft: add `auth_time` as an optional claim of the ID token in the app
+  registration. That it is renewed when the person is asked to sign in again has
+  not been tried yet.
+
+Without it, another linked user confirms. A tenant with only one uses a
+one-time code, printed on the server by a command of the plugin that holds the
+change. Accounting has no such command.
+
 ## Linking a user
 
 Registering lets nobody in by itself. Each person is added with `users add` and
