@@ -79,6 +79,7 @@ that hides client addresses is not supported.
 | `ACCOUNTING_WEB_CERT`, `ACCOUNTING_WEB_KEY` | PEM files with the certificate (and its chain) and its key. The certificate must be for the origin's host. |
 | `ACCOUNTING_WEB_ROOT` | The directory of the built interface, holding `index.html`. The image sets it to the interface it was built with. Everything in it is served; keep the certificate and key elsewhere. |
 | `ACCOUNTING_WEB_JSON_BYTES`, `ACCOUNTING_WEB_CSV_BYTES` | Largest request body: 16384 and 262144 unless set. |
+| `ACCOUNTING_TENANT_FILE` | The file that names the one business whose bookings this installation delivers, the same as `outbox run --tenant-file` reads. The screens then say of any other business that nothing it books is sent. Unset, they say nothing of the kind. |
 | `ACCOUNTING_WEB_REQUEST_SECONDS`, `ACCOUNTING_WEB_HEADERS_SECONDS` | Time to receive a request and its headers, at most 3600: 30 and 10. The second is not more than the first. |
 | `ACCOUNTING_WEB_SIGNIN_PER_ADDRESS` | Sign-ins started a minute from one address (IPv6: one /64), which is also the most one-time codes that address can try: 10. Over it the answer is 429 with the seconds to wait in `Retry-After`. Returns from the provider have their own limit, six times this, and over that one the person is sent back to the sign-in page to wait a minute. |
 | `ACCOUNTING_WEB_API_PER_SESSION` | Requests a minute one signed-in session may make: 300. Over it the answer is 429 with the seconds to wait in `Retry-After`. |
@@ -199,7 +200,7 @@ The codes are `no_books`, `too_large`, `not_utf8`, `bad_quotes`, `bad_header`,
 `too_many_rows`, `field_count`, `bad_code`, `repeated_code`, `bad_name`,
 `bad_type`, `type_changed`, `bad_amount`, `unknown_account`, `both_sides`,
 `bad_date`, `future_date`, `long_description`, `bad_add`, `nothing_to_book`,
-`difference`, `opening_exists`, `reversal_pending` and `bank_first_date`. `reversal_pending` passes once the reversal is booked.
+`difference`, `opening_exists`, `reversal_pending`, `bank_first_date` and `pay_run_date`. `reversal_pending` passes once the reversal is booked.
 
 The entry answered has one of the states of
 [delivery to the ledger](#delivery-to-the-ledger). Sending the same file, date
@@ -338,6 +339,29 @@ are not coded. A purchase with no supply information held is listed in
 return is in no box either: `unfiled.count` counts its booked entries, those
 with no tax too, and `unfiled.items` lists the first 100.
 
+`GET /api/tax/account?date=<date>` (`tax.returns.read`) sets the account with
+the role `tax`, as the ledger holds it at that date, against what these books
+put there. A positive amount is owed to Inland Revenue, so a payment to it is
+negative. `balance` is the NZD lines of the account, and is `opening` (the
+opening balances), plus `dues` (the tax of the transactions), plus `rounding`
+(of recorded returns), plus `coded` (what else our entries moved), plus the NZD
+lines in `others`. `movements` lists the entries behind `coded`: payments to
+Inland Revenue and refunds from it, and also any difference between the tax of
+an entry and what it moved on the account. `others` lists the lines that are no
+booked entry of these books, each with its ledger `key` and its own currency.
+`returns` lists each filed return and accepted amendment with figures whose
+period ended by the date: `toPay` is box 15, or for an amendment of a filed
+return the change of box 15, `settled` gives the date and entry of the first
+movement after the period with a bank line and exactly `toPay`, or is `null`
+(always for nil), and `difference` is `toPay` less the tax of its items and its
+booked rounding, zero unless the rounding is not booked. `pending` sets the
+account with the role `tax_pending` against the tax of unpaid invoices and
+bills, or is `null` without that role. A foreign invoice or bill paid at
+another rate can leave a difference there. It refuses with `no_books` (status
+409), `no_role` (400) or `too_large` (413: more than 100,000 lines on the
+account up to the date, or the ledger took over 20 seconds to give them; an
+earlier date has fewer). `unsettled` lists postings not booked.
+
 ## Reports in the browser interface
 
 `serve` needs the ledger settings and `ledger.read` for them. Without them it
@@ -354,6 +378,7 @@ long.
 | `GET /api/reports/lines` | Nothing: the report lines of the country and the line of each account. |
 | `POST /api/reports/lines` | JSON `code` and `line`, both given; `line: null` goes back to the line by default. Answers `changed`, `false` when it was so already, so it can be repeated. |
 | `GET .../export` of the reports above | The same, without `page`; answers CSV. Account lines over 10,000 are refused: ask for a shorter period. |
+| `GET /api/reports/general-ledger/export?from=…&to=…` | CSV of every line in the range of every account of the chart, by date and entry, with the columns `date`, `code`, `name`, `description`, `contact`, `document`, `debit`, `credit`, `currency`, `home amount` (empty for a line in a foreign currency), `entry id` and `note` (the same on every row). It has no opening balances: the trial balance of the day before has those. Over 10,000 lines are refused as `too_large`: ask for a shorter period. The accounts are read separately, not at one moment; the note column says so. |
 
 In JSON, amounts are in minor units; `decimals` beside them says how many places
 the currency has, or `null` for one this release does not know. A CSV writes them
@@ -798,6 +823,40 @@ one role at most. A role has one account, except `gateway_clearing`, which any
 number of asset accounts may hold. A role moves to another account only while
 the one holding it has no postings.
 
+## Payroll accounts
+
+A payroll system sends the totals of a pay run by role, and each role is booked
+to an account that the tenant's owner or the operator sets:
+
+```sh
+accounting payroll-accounts set --tenant <tenant> --role wages --code 477
+accounting payroll-accounts list --tenant <tenant>
+```
+
+The roles are `wages`, `employer_retirement`, `tax_payable`,
+`employer_contribution_tax_payable`, `retirement_payable`,
+`student_loan_payable`, `child_support_payable`, `other_deductions_payable` and
+`net_pay_payable`. Several roles may share an account. `wages` and
+`employer_retirement` take an expense account, `other_deductions_payable` a
+liability, asset or income account, and every other role a liability account.
+It cannot be a bank account or an account with a role of its own, and it takes
+neither afterwards.
+Setting a role again counts from then on; a role cannot be unset.
+
+`listen` takes the runs under the scope `accounting.payroll`
+([contract](../../proto/magntre/payroll/v1/payroll.proto),
+[why](../adr/0013-the-payroll-journal.md)). A run is saved as sent and never
+edited. It is queued for the ledger once every role of it has an account, when it
+is sent or sent again. Until then it answers `HELD` with `UNMAPPED_ROLE`, or
+`BEFORE_OPENING` when the opening balances set since hold it. A queued run waits
+for `outbox run` or `outbox deliver`; one the ledger refuses as locked answers
+`REFUSED` with `PERIOD_LOCKED`. A request refused with an error saves
+nothing, and says why in `magntre-refusal`. A run cannot be replaced yet: a
+request with `replaces` is answered `UNIMPLEMENTED`. A run is not reversed by
+hand, so set the opening balances before runs are sent: they are refused,
+`pay_run_date`, at a date on or after the pay day of a run that is queued or
+booked.
+
 ## A bank feed
 
 A bank feed is a separate program that sends a bank account's lines
@@ -816,7 +875,7 @@ date or description beside the old ones. `gone` counts the lines this call marke
 gone: sent by this feed before, dated inside the request's range, and not in it.
 They are not removed, and the mark is cleared when the bank sends them again, which
 counts them as `known` or `changed`. It registers the target `accounting` at the core, with
-the scopes `accounting.bank_lines` and `accounting.invoices`, so the core's configuration names that target
+the scopes `accounting.bank_lines`, `accounting.invoices` and `accounting.payroll`, so the core's configuration names that target
 and lets this plugin register it, and grants each feed the scope for its tenant.
 Whoever can reach the port can use up its 16 connections and make the listener
 hold up to 256 MiB, before any token is checked, so it must not be reachable from

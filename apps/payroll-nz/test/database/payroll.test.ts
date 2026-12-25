@@ -9,6 +9,8 @@ import { roles } from '../../src/access/permissions.ts';
 import { run } from '../../src/commands.ts';
 import { judge } from '../../src/database/check.ts';
 import { approveHours, enterHours, listHours } from '../../src/hours/store.ts';
+import { leaveKinds } from '../../src/leave-days/rules.ts';
+import { approveLeave, enterLeave, listLeave } from '../../src/leave-days/store.ts';
 import { loadMigrations } from '../../src/database/migrations.ts';
 
 const name = `test_${randomUUID().replaceAll('-', '')}`;
@@ -436,6 +438,62 @@ test('hours are entered, corrected and approved as records that are kept', async
     assert.equal(await count(theirs, table), 0);
     await assert.rejects(all(server, mine, `DELETE FROM ${table}`), /permission denied/);
     await assert.rejects(all(server, mine, `UPDATE ${table} SET tenant_id = tenant_id`), /permission denied/);
+    await assert.rejects(all(owner, mine, `UPDATE ${table} SET tenant_id = tenant_id`), /is not allowed/);
+    await assert.rejects(all(owner, mine, `DELETE FROM ${table}`), /is not allowed/);
+    await assert.rejects(all(owner, mine, `TRUNCATE ${table} CASCADE`), /is not allowed/);
+  }
+});
+
+test('family violence leave is an owner’s alone, and is kept like every other leave', async () => {
+  const user = async (role: string) => {
+    const id = randomUUID();
+    await all(server, mine, 'INSERT INTO users (tenant_id, id, name, role) VALUES ($1, $2, $3, $4)', [mine, id, 'Hana', role]);
+    return { tenant: mine, user: id };
+  };
+  const [clerk, first, second] = [await user('clerk'), await user('owner'), await user('owner')];
+  const [{ id: employmentId }] = await all(server, mine, "SELECT id FROM employments WHERE role = 'Chef'");
+  const day = { employmentId, date: parseDate('2025-07-01'), hoursHundredths: 800n };
+  const refusal = (result: object | undefined) => (result && 'refused' in result ? (result.refused as { code: string }[])[0]!.code : undefined);
+  const entered = async (actor: typeof clerk, change: Partial<Parameters<typeof enterLeave>[2]>) => {
+    const result = await enterLeave(server, actor, { ...day, kind: 'annual', ...change });
+    assert.ok('id' in result, JSON.stringify(result));
+    return result.id;
+  };
+  assert.equal(refusal(await enterLeave(server, clerk, { ...day, kind: 'family-violence' })), 'for_owner');
+  const hidden = await entered(first, { kind: 'family-violence' });
+  assert.equal(refusal(await enterLeave(server, clerk, { ...day, kind: 'sick', replaces: hidden })), 'for_owner');
+  const asked = await entered(clerk, { date: parseDate('2025-07-02') });
+  assert.equal(refusal(await enterLeave(server, clerk, { ...day, date: parseDate('2025-07-02'), kind: 'family-violence', replaces: asked })), 'for_owner');
+  assert.equal(refusal(await approveLeave(server, clerk, [asked])), 'not_allowed');
+  assert.equal(await approveLeave(server, second, [asked, hidden]), undefined);
+  const sick = await entered(clerk, { date: parseDate('2025-07-02'), kind: 'sick', replaces: asked });
+  assert.equal(refusal(await enterLeave(server, clerk, { ...day, date: parseDate('2025-07-02'), kind: 'annual' })), 'already_entered');
+  const own = await entered(first, { date: parseDate('2025-07-03') });
+  assert.equal(refusal(await approveLeave(server, first, [own])), 'own_entry');
+  const stranger = { tenant: theirs, user: (await all(server, theirs, `INSERT INTO users (tenant_id, id, name, role)
+    VALUES ($1, gen_random_uuid(), 'Tama', 'owner') RETURNING id`, [theirs]))[0].id };
+  assert.equal(refusal(await enterLeave(server, stranger, { ...day, kind: 'annual' })), 'unknown_employment');
+  assert.equal(refusal(await approveLeave(server, stranger, [sick])), 'not_waiting');
+  const copy = (replaces: string | null, hours: number, date = day.date) =>
+    all(server, mine, `INSERT INTO leave (tenant_id, id, employment_id, taken_on, replaces, kind, hours_hundredths, entered_by)
+      VALUES ($1, gen_random_uuid(), $2, $3, $4, 'annual', $5, $6)`, [mine, employmentId, date, replaces, hours, clerk.user]);
+  await assert.rejects(copy(null, 100), /leave_first_of_day/);
+  await assert.rejects(copy(asked, 100), /duplicate key/);
+  await assert.rejects(copy(hidden, 2401), /check constraint/);
+  await assert.rejects(copy(hidden, -1), /check constraint/);
+  await assert.rejects(copy(null, 0, parseDate('2025-07-05')), /check constraint/);
+  await assert.rejects(copy(sick, 100, parseDate('2025-07-05')), /foreign key/);
+  for (const [index, kind] of leaveKinds.entries()) await entered(first, { date: parseDate(`2025-07-1${index}`), kind });
+  const shown = async (actor: typeof clerk) => {
+    const list = await listLeave(server, actor, { from: day.date, to: parseDate('2025-07-07') });
+    assert.ok(Array.isArray(list));
+    return list.map((record) => (record.kind === 'for-owner' ? [record.kind] : [record.kind, record.hoursHundredths, record.approvedBy]));
+  };
+  assert.deepEqual(await shown(clerk), [['for-owner'], ['sick', 800n, null], ['annual', 800n, null]]);
+  assert.deepEqual(await shown(second), [['family-violence', 800n, second.user], ['sick', 800n, null], ['annual', 800n, null]]);
+  for (const table of ['leave', 'leave_approvals']) {
+    assert.equal(await count(theirs, table), 0);
+    await assert.rejects(all(server, mine, `DELETE FROM ${table}`), /permission denied/);
     await assert.rejects(all(owner, mine, `UPDATE ${table} SET tenant_id = tenant_id`), /is not allowed/);
     await assert.rejects(all(owner, mine, `DELETE FROM ${table}`), /is not allowed/);
     await assert.rejects(all(owner, mine, `TRUNCATE ${table} CASCADE`), /is not allowed/);

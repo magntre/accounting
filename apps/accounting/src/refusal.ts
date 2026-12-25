@@ -3,8 +3,12 @@ export type Refused = { refused: Refusal[]; more: number };
 
 export const shown = 20;
 
-export function refused(...problems: Refusal[]): Refused {
+export function refusedAll(problems: Refusal[]): Refused {
   return { refused: problems.slice(0, shown), more: Math.max(problems.length - shown, 0) };
+}
+
+export function refused(...problems: Refusal[]): Refused {
+  return refusedAll(problems);
 }
 
 export function describe({ message, row, column }: Refusal): string {

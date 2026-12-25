@@ -4,11 +4,12 @@ import { formatAmount, formatDay } from '../../../../../libs/web/src/format.ts';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { API } from '../services.ts';
 import { taking, UploadStore } from './upload-state.ts';
+import { BankUploadsComponent } from './uploads.component.ts';
 import { preview, problem, rowProblem, takeLabel, takenWords, verdictWords } from './upload-texts.ts';
 
 @Component({
   selector: 'app-bank-upload',
-  imports: [NoticeComponent, RouterLink],
+  imports: [BankUploadsComponent, NoticeComponent, RouterLink],
   template: `
     @let now = store.accounts();
     @let step = store.upload();
@@ -29,7 +30,7 @@ import { preview, problem, rowProblem, takeLabel, takenWords, verdictWords } fro
       }
       @case ('ready') {
         @if (!now.account) {
-          <p>There is no bank account yet. An administrator adds one with the <code>accounting bank add</code> command.</p>
+          <p>There is no bank account yet. <a routerLink="/bank/accounts">Add a bank account</a></p>
         } @else {
           <form (submit)="check($event, chosen)">
             <label>
@@ -125,6 +126,7 @@ import { preview, problem, rowProblem, takeLabel, takenWords, verdictWords } fro
               }
             }
           </div>
+          <app-bank-uploads [account]="now.account.id" [taken]="takenUpload()" />
         }
       }
     }
@@ -185,6 +187,11 @@ export class BankUploadComponent {
   protected readonly view = computed(() => {
     const result = this.#result();
     return result && preview(result);
+  });
+
+  protected readonly takenUpload = computed(() => {
+    const step = this.store.upload();
+    return step.kind === 'taken' ? step.result.upload : null;
   });
 
   constructor() {

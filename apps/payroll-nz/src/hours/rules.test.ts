@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { parseDate } from '../../../../libs/payroll-nz/src/run/dates.ts';
-import { refusedEntry, refusedOwnEntry, type Entry, type OnRecord } from './rules.ts';
+import { refusedEntry, type Entry } from './rules.ts';
+import { refusedOwnEntry, type OnRecord } from '../days/rules.ts';
 
 const day = parseDate;
 
