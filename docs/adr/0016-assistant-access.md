@@ -20,6 +20,11 @@ a browser window with OAuth.
 - A token is random, checked in the database on every call, and stored only as a
   digest. A connection ends after 90 days, or after 30 unused, and can be
   withdrawn at once. The tenant comes from the grant alone.
+- A code or a refresh token used twice ends the connection. An assistant
+  refreshes one request at a time and after `invalid_grant` asks the user again.
+- A callback is on an allowed host, or on the user's own computer.
+- A token is found before its tenant is known, so their table has the lookup
+  policy of [0004](0004-finding-the-tenant.md), by the token's digest.
 - A route is offered only by marking it beside its permission, and only under a
   permission on one closed list. The server does not start otherwise. A call runs
   the same controller method with the same permission check as the browser's.
