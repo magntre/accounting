@@ -57,6 +57,7 @@ export function reportProblem(error: ApiError): string {
   const refused = (given: string) => error.details.some(({ code }) => code === given);
   if (refused('no_books')) return 'The books are not set up yet.';
   if (refused('no_account')) return 'There is no account with this code.';
+  if (refused('date')) return 'This is not a date the books can use. Choose another date.';
   if (refused('range')) return 'Choose a period of at most ten years that does not end before it starts.';
   if (refused('before_opening')) return 'The books were not open yet then. Choose a later date.';
   if (refused('opening_split')) return 'This period splits the opening balances. Start at the start of that financial year, or after the opening date.';
