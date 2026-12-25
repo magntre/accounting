@@ -15,6 +15,13 @@ export function instantOf(text: string): bigint | undefined {
   return BigInt(Date.parse(text.replace(fraction, ''))) * 1_000_000n + nanos;
 }
 
+const aheadNanos = 5n * 60n * 1_000_000_000n;
+
+export function instantNotAhead(text: string, now: Date): bigint | undefined {
+  const at = instantOf(text);
+  return at === undefined || at > BigInt(now.getTime()) * 1_000_000n + aheadNanos ? undefined : at;
+}
+
 export function today(timeZone: string, now: Date): string {
   const parts = { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' } as const;
   return new Intl.DateTimeFormat('en-CA', parts).format(now);

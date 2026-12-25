@@ -4,7 +4,7 @@ import { expect, test } from './fixtures.ts';
 test.use({ baseURL: 'https://accounting:8443' });
 
 test('opening balances are checked, then booked', async ({ page }) => {
-  await page.route('**/api/session', (route) => route.fulfill({ json: { user: { name: 'Robin Vale' }, currency: 'NZD', decimals: 2 } }));
+  await page.route('**/api/session', (route) => route.fulfill({ json: { user: { name: 'Robin Vale' }, currency: 'NZD', decimals: 2, timeZone: 'Pacific/Auckland' } }));
   await standInBooks(page);
   const money = (amount: string) => ({ amount, currency: 'NZD' });
   let booked = false;

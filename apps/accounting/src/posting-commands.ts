@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { setTimeout } from 'node:timers/promises';
 import { openingFile, planOpening, saveOpening, type Opening } from './books/opening-balances.ts';
-import { planReversal, saveReversal } from './books/reversal.ts';
+import { judgeReversalByHand, planReversal, saveReversal } from './books/reversal.ts';
 import { exit, refuse, type Command, type Output, type Services } from './command.ts';
 import { isTenant } from './database/database.ts';
 import { logged } from './ledger.ts';
@@ -107,6 +107,8 @@ const reverse: Command = {
     if (missing) return refuse(missing, output);
     const original = await planReversal(services.database, tenant!, posting!);
     if ('refused' in original) return refuse(original, output);
+    const unfit = judgeReversalByHand(original);
+    if (unfit) return refuse(unfit, output);
     const { key, date, lines } = original;
     output.say(`reversal of ${key}, dated ${date}: ${lines} lines with debit and credit swapped`);
     if (!book) {

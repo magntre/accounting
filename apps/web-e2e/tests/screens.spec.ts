@@ -1,13 +1,15 @@
 import { standIn } from './bank.ts';
 import { standInBooks } from './books.ts';
+import { standInReports } from './reports.ts';
 import { accessibilityFaults, expect, test } from './fixtures.ts';
 
 test.use({ baseURL: 'https://accounting:8443' });
 
 test.beforeEach(async ({ page }) => {
-  await page.route('**/api/session', (route) => route.fulfill({ json: { user: { name: 'Robin Vale' }, currency: 'NZD', decimals: 2 } }));
+  await page.route('**/api/session', (route) => route.fulfill({ json: { user: { name: 'Robin Vale' }, currency: 'NZD', decimals: 2, timeZone: 'Pacific/Auckland' } }));
   await standIn(page);
   await standInBooks(page);
+  await standInReports(page);
 });
 
 for (const [name, path, heading, value] of [
@@ -15,6 +17,7 @@ for (const [name, path, heading, value] of [
   ['bank-lines', '/bank/lines', 'Lines to code', 'HARBOUR HARDWARE 4471'],
   ['settings-chart', '/settings/chart', 'Chart of accounts', 'Everyday account'],
   ['settings-opening', '/settings/opening', 'Opening balances', 'Everyday account'],
+  ['reports-trial-balance', '/reports/trial-balance', 'Trial balance', 'Everyday account'],
   ['not-found', '/nowhere', 'Page not found', 'Go to the overview'],
 ] as const) {
   test(`${name} passes axe, fits the width`, async ({ page }, { project }) => {
