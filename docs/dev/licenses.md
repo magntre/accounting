@@ -45,7 +45,17 @@ software listed; it is run or used to build, not redistributed.
 | `node:24` | MIT | Builds and runs accounting. |
 | `golang:1.27.5-trixie` | BSD-3-Clause | Makes the connection test's certificates. |
 | OpenSSL, inside those images | Apache-2.0 | Keys, certificates and secrets. |
+| `mcr.microsoft.com/playwright:v1.66.1-noble` | Apache-2.0; each browser in it has its own licence | Runs the browser tests. |
 | Core and ledger, built from source | Apache-2.0 | The platform services of an installation. |
+
+## Accepted for testing only
+
+MPL-2.0 is accepted for these two alone: they check the screens and are never in anything that ships.
+
+| Package | Version | Licence |
+|---|---|---|
+| @axe-core/playwright | 4.14.1 | MPL-2.0 |
+| axe-core | 4.14.1 | MPL-2.0 |
 
 ## Direct
 
@@ -57,14 +67,16 @@ software listed; it is run or used to build, not redistributed.
 | @angular/compiler | 22.3.4 | MIT | Compiles the web app's templates. |
 | @angular/compiler-cli | 22.3.4 | MIT | Type check of the templates. |
 | @angular/core | 22.3.4 | MIT | The web framework; bundled into the web files. |
-| @angular/router | 22.3.4 | MIT | Addresses, titles and pages loaded on demand; bundled into the web files. |
 | @angular/platform-browser | 22.3.4 | MIT | The web framework in a browser; bundled into the web files. |
+| @angular/router | 22.3.4 | MIT | Addresses, titles and pages loaded on demand; bundled into the web files. |
+| @axe-core/playwright | 4.14.1 | MPL-2.0 | Accessibility checks in the browser tests. |
 | @fontsource/source-sans-3 | 5.3.2 | OFL-1.1 | The typeface, served by the app itself; see above. |
 | @grpc/grpc-js | 1.14.7 | Apache-2.0 | gRPC to the core and the ledger; the framework's gRPC transport uses it. |
 | @grpc/proto-loader | 0.8.1 | Apache-2.0 | Loads the platform's proto files at run time; the framework's gRPC transport uses it. |
 | @nestjs/common | 12.7.6 | MIT | The application framework. |
 | @nestjs/core | 12.7.6 | MIT | The application framework: the context that wires the parts. |
 | @nestjs/platform-express | 12.7.6 | MIT | The framework's HTTPS listener for the browser interface. |
+| @playwright/test | 1.66.1 | Apache-2.0 | Runs the browser tests. Development only. |
 | @types/node | 24.19.5 | MIT | Types for Node. |
 | @types/pg | 8.23.1 | MIT | Types for the PostgreSQL driver. |
 | nx | 24.2.1 | MIT | Runs the workspace's tasks. |
@@ -506,6 +518,8 @@ software listed; it is run or used to build, not redistributed.
 | picocolors | 1.1.1 | ISC | development |
 | picomatch | 4.0.7 | MIT | development |
 | piscina | 5.3.2 | MIT | development |
+| playwright | 1.66.1 | Apache-2.0 | development |
+| playwright-core | 1.66.1 | Apache-2.0 | development |
 | postcss | 8.5.35 | MIT | development |
 | postcss-media-query-parser | 0.2.3 | MIT | development |
 | postcss-safe-parser | 7.1.0 | MIT | development |
