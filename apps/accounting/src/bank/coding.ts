@@ -65,7 +65,8 @@ async function plan(client: PoolClient, tenant: string, id: string, parts: Part[
   if (line.held) return refused({ code: 'held', message: 'the line is held: it may duplicate a filed one' });
   const match = await liveMatch(client, tenant, id);
   if (match) {
-    return refused({ code: 'coded', message: `the line is coded already, as ${match.key} (${match.state}): undo it first` });
+    const next = match.state === 'pending' ? 'send it with outbox deliver' : 'undo it first';
+    return refused({ code: 'coded', message: `the line is coded already, as ${match.key} (${match.state}): ${next}` });
   }
   const { rows: accounts } = await client.query<Account>(
     `SELECT a.id, a.code, a.role,

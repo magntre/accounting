@@ -9,7 +9,16 @@ import type { Line } from './statement.ts';
 export type Sorted = Line & { verdict: Verdict; chosen: boolean };
 export type Imported = { lines: Sorted[]; upload?: string };
 export type Upload = { file: Uint8Array; lines: Line[]; add: number[]; save: boolean };
-export type StoredLine = { id: string; upload: string; date: string; amount: bigint; description: string; excluded: string | null; held: boolean };
+export type StoredLine = {
+  id: string;
+  upload: string;
+  date: string;
+  amount: bigint;
+  description: string;
+  excluded: string | null;
+  held: boolean;
+  coded: string | null;
+};
 
 const current = `bank_lines l
   JOIN LATERAL (SELECT * FROM bank_line_versions v WHERE v.tenant_id = l.tenant_id AND v.line_id = l.id
@@ -94,7 +103,10 @@ export async function storedLines(database: Database, tenant: string, account: s
   return database.withTenant(tenant, async (client) => {
     const { rows } = await client.query<Omit<StoredLine, 'amount'> & { amount: string }>(
       `SELECT l.id, l.upload_id AS upload, v.line_date::text AS date, v.amount::text AS amount, v.description,
-         l.excluded_reason AS excluded, l.held
+         l.excluded_reason AS excluded, l.held,
+         (SELECT p.external_id || ' ' || p.state FROM bank_matches m
+            JOIN postings p ON p.tenant_id = m.tenant_id AND p.id = m.posting_id
+            WHERE m.tenant_id = l.tenant_id AND m.line_id = l.id AND m.released_at IS NULL) AS coded
        FROM ${current} WHERE l.tenant_id = $1 AND l.bank_account_id = $2 AND l.removed_at IS NULL
        ORDER BY v.line_date, l.created_at, l.file_row, l.id`,
       [tenant, account],
@@ -113,6 +125,12 @@ export async function removeUpload(database: Database, tenant: string, upload: s
     );
     if (!found.rows.length) return unknown;
     await lockBankAccount(client, tenant, found.rows[0].account);
+    const coded = await client.query(
+      `SELECT FROM bank_lines l JOIN bank_matches m ON m.tenant_id = l.tenant_id AND m.line_id = l.id
+       WHERE l.tenant_id = $1 AND l.upload_id = $2 AND m.released_at IS NULL LIMIT 1`,
+      [tenant, upload],
+    );
+    if (coded.rows.length) return refused({ code: 'coded', message: 'the upload has coded lines: undo them first' });
     const marked = await client.query(
       'UPDATE bank_uploads SET removed_at = now() WHERE tenant_id = $1 AND id = $2 AND removed_at IS NULL',
       [tenant, upload],
@@ -139,6 +157,13 @@ export async function markLine(database: Database, tenant: string, line: string,
     );
     if (!found.rows.length) return unknown;
     await lockBankAccount(client, tenant, found.rows[0].account);
+    if (reason !== null) {
+      const coded = await client.query(
+        'SELECT FROM bank_matches WHERE tenant_id = $1 AND line_id = $2 AND released_at IS NULL',
+        [tenant, line],
+      );
+      if (coded.rows.length) return refused({ code: 'coded', message: 'the line is coded: undo it first' });
+    }
     const marked = await client.query(
       'UPDATE bank_lines SET excluded_reason = $3 WHERE tenant_id = $1 AND id = $2 AND removed_at IS NULL',
       [tenant, line, reason],
