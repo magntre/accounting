@@ -17,10 +17,13 @@ export function yearUpTo(date: string): string {
   return next.toISOString().slice(0, 10);
 }
 
+export function dayAsked(given: string | undefined): string | undefined {
+  return given && /^\d{4}-\d{2}-\d{2}$/.test(given) && !Number.isNaN(Date.parse(given)) ? given : undefined;
+}
+
 export function periodAsked(from: string | undefined, to: string | undefined, fallback: string): { from: string; to: string } {
-  const day = (given: string | undefined) => (given && /^\d{4}-\d{2}-\d{2}$/.test(given) && !Number.isNaN(Date.parse(given)) ? given : undefined);
-  const end = day(to) ?? fallback;
-  return { from: day(from) ?? yearUpTo(end), to: end };
+  const end = dayAsked(to) ?? fallback;
+  return { from: dayAsked(from) ?? yearUpTo(end), to: end };
 }
 
 export function standing({ final, lockedThrough }: { final: boolean; lockedThrough: string }): string {
@@ -55,6 +58,9 @@ export function reportProblem(error: ApiError): string {
   if (refused('no_books')) return 'The books are not set up yet.';
   if (refused('no_account')) return 'There is no account with this code.';
   if (refused('range')) return 'Choose a period of at most ten years that does not end before it starts.';
+  if (refused('before_opening')) return 'This period ends before the books were opened. Choose a later one.';
+  if (refused('opening_split')) return 'This period splits the opening balances. Start at the start of that financial year, or after the opening date.';
+  if (refused('no_balance_date')) return 'The books have no balance date yet, so this period cannot be shown. A period within one financial year may work.';
   if (refused('page_token')) return 'The list has to be read again from the start. Press Show.';
   if (error.status === 403) return 'You are not allowed to see this report.';
   if (error.status === 503) return 'The ledger did not answer in time. Try again.';

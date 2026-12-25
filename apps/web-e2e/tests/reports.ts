@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import type { AccountLinesPage, TrialBalance, TrialBalanceAccount } from '../../../libs/api/src/routes.ts';
+import type { AccountLinesPage, ProfitAndLoss, TrialBalance, TrialBalanceAccount } from '../../../libs/api/src/routes.ts';
 
 const money = (amount: string) => ({ amount, currency: 'NZD' });
 
@@ -30,8 +30,8 @@ const report = (date: string): TrialBalance => ({
   unsettled: { count: 1, postings: [{ key: 'invoice:1', date: '2026-03-30', state: 'pending', refusal: null }] },
 });
 
-const lines = (from: string, to: string): AccountLinesPage => ({
-  account: { code: '1000', name: 'Everyday account', type: 'asset' },
+const lines = (code: string, from: string, to: string): AccountLinesPage => ({
+  account: { code, name: 'Everyday account', type: 'asset' },
   from,
   to,
   lines: [
@@ -44,10 +44,42 @@ const lines = (from: string, to: string): AccountLinesPage => ({
   unsettled: { count: 0, postings: [] },
 });
 
+const figures = (amount: string, earlier: string, change: string) => ({ amount: money(amount), earlier: money(earlier), change: money(change) });
+
+const section = (key: string, name: string, code: string, account: string, amount: ReturnType<typeof figures>) => ({
+  key,
+  ...amount,
+  lines: [{ key, name, box: null, ...amount, accounts: [{ code, name: account, ...amount }] }],
+});
+
+const profit = (from: string, to: string): ProfitAndLoss => ({
+  from,
+  to,
+  comparedWith: { from: '2024-04-01', to: '2025-03-31' },
+  currency: 'NZD',
+  decimals: 2,
+  sections: [
+    section('sales', 'Sales of services', '4000', 'Consulting fees', figures('128430000', '98000000', '30430000')),
+    section('expenses', 'Premises', '6100', 'Rent', figures('2400000', '2500000', '-100000')),
+  ],
+  grossProfit: figures('128430000', '98000000', '30430000'),
+  netProfit: figures('126030000', '95500000', '30530000'),
+  netProfitAfterTax: figures('126030000', '95500000', '30530000'),
+  unconverted: [],
+  oneMoment: true,
+  final: false,
+  changedWhileReading: false,
+  unsettled: { count: 0, postings: [] },
+});
+
 export async function standInReports(page: Page): Promise<void> {
   await page.route('**/api/reports/account-lines?*', (route) => {
     const asked = new URL(route.request().url()).searchParams;
-    return route.fulfill({ json: lines(asked.get('from')!, asked.get('to')!) });
+    return route.fulfill({ json: lines(asked.get('code')!, asked.get('from')!, asked.get('to')!) });
+  });
+  await page.route('**/api/reports/profit-and-loss?*', (route) => {
+    const asked = new URL(route.request().url()).searchParams;
+    return route.fulfill({ json: profit(asked.get('from')!, asked.get('to')!) });
   });
   await page.route('**/api/reports/trial-balance?*', (route) => route.fulfill({ json: report(new URL(route.request().url()).searchParams.get('date')!) }));
 }
