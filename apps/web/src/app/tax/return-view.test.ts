@@ -22,6 +22,7 @@ const item = (id: string, code: string, gross: string, tax: string, more: Partia
 
 function preview(more: Partial<TaxReturnPreview> = {}): TaxReturnPreview {
   return {
+    id: '00000000-0000-4000-8000-000000000001',
     period: { start: '2026-01-01', end: '2026-02-28', due: '2026-03-28' },
     currency: 'NZD',
     boxes: Object.fromEntries(boxNumbers.map((box) => [box, money('0')])),

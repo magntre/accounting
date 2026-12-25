@@ -48,9 +48,9 @@ argument.
 | `users disable --tenant T --user U` | Shuts the user out for good. |
 
 Every command but `migrate` runs the checks of `check` first. `setup`, `accounts
-import`, `opening-balances`, `reverse`, `outbox deliver` and the `users` commands
+import`, `opening-balances`, `reverse`, `outbox deliver`, `tax post-rounding` and the `users` commands
 that change something accept `--by NAME`, as do `books name`, the `bank` commands that change something, `open-items supply-info`, `tax set`, `tax mark-external`, `accounts role` and `gateways set`.
-Only the `users` commands, `setup` with `--name`, `books name`, `tax set`, `accounts role`, `gateways set`, `tax mark-external`, `open-items supply-info`, `bank code`, `bank undo`,
+Only the `users` commands, `setup` with `--name`, `books name`, `tax set`, `accounts role`, `gateways set`, `tax mark-external`, `tax post-rounding`, `open-items supply-info`, `bank code`, `bank undo`,
 `bank import`, `bank remove-upload`, `bank exclude`, `bank include`, `bank same` and `bank different`
 record it so far. New Zealand and NZD are the only country and
 home currency so far. Running `setup` again with the same values does nothing;
@@ -208,14 +208,45 @@ again if it is still pending, so a request with no answer can be repeated.
 
 ## GST returns
 
-`POST /api/tax/returns/preview` answers the boxes of a return and what is behind
-them. It stores and sends nothing: nothing is filed with Inland Revenue, and
-filing a return here is not built yet. It needs the `tax.returns.read`
-permission. It takes JSON with `periodEnd`, the last day of a taxable period.
-Without it you get the last one that has ended by today in the books' time zone,
-or the running one while none has. A `periodEnd` that ends no period answers
-`refused` with the code `period`, books not registered for GST
-`not-registered`, and any unknown field `bad_request` with the code `field`.
+Nothing is sent to Inland Revenue from here: you file the return with them and
+then record it. `POST /api/tax/returns/preview` answers the boxes of a return and
+what is behind them. Each preview is kept, so that it can be filed by its `id`
+while its items are still booked. It needs the `tax.returns.read` permission. It takes JSON
+with `periodEnd`, the last day of a taxable period. Without it you get the last
+one that has ended by today in the books' time zone, or the running one while
+none has. A `periodEnd` that ends no period answers `refused` with the code
+`period`, books not registered for GST `not-registered`, and any unknown field
+`bad_request` with the code `field`.
+
+`late` lists, by the recorded period they belong to, items no return has taken.
+Each has the `advice` `include`, `amend` or `reason_needed`, and `included`. To
+change what is taken, send `late` with `periodEnd`, `include` and, where asked,
+a `reason` out of `lateReasons`.
+
+`POST /api/tax/returns` records the return as filed and needs
+`tax.returns.file`. It takes the `previewId`, which is the `id` of a preview, `filedOn` (the day Inland Revenue
+got it, as `YYYY-MM-DD`: after the period ends and not after today in the books'
+time zone), and may take a `reference` of up to 100 characters and
+a `note` of up to 500. It records exactly what that preview listed and answers
+what `GET /api/tax/returns` does: each record with its `state`, `filed` or
+`external`, and for a filed one its `boxes`, `filedOn`, `reference` and `note`.
+A period is recorded once, after it has ended, earliest first,
+and if it starts after the opening balances, with every posting up to its end
+booked. When box 15 differs from the tax of the items, the difference is posted
+between the accounts with the roles `tax` and `tax_rounding`, dated the period
+end. A difference over one cent for each taxed item needs a `note`. If the ledger
+refuses that posting, no later return is recorded until the cause is fixed and
+`accounting tax post-rounding --tenant <tenant> --period <end>` has sent it again.
+
+It answers `refused`, status 400, with the code `no_preview` (preview again),
+`period_open` (wait until the period has ended), `filed`, `earlier_period`
+(record the earlier period first), `incomplete` (mark it as filed elsewhere),
+`unsettled` (send it again once the ledger has booked the postings), `rounding`
+(send a `note`), `filed_on` or `no_role` (give the roles). If an answer is lost,
+sending the request again is safe: a period is recorded once. A `filed` answer
+then means the period is recorded, not that your request is what recorded it:
+read `GET /api/tax/returns` to see what is there, and which period is `next`. A
+recorded return cannot yet be amended or withdrawn.
 
 A period you filed elsewhere, such as one before these books, is recorded with
 this command, earliest first, once it has ended and every posting up to its end
@@ -691,9 +722,10 @@ and the tax codes.
 
 `accounts role` says which account of the chart serves a purpose, so an imported
 chart keeps its own accounts and their opening balances. `tax` and
-`tax_pending` take a liability or asset account, `receivable` an asset account,
-`payable` a liability account and `sales`, where the sales of invoices another
-system sends are booked, an income account. A bank account takes no role. An account has
+`tax_pending` take a liability or asset account, `tax_rounding` an expense or
+income account, `receivable` an asset account, `payable` a liability account and
+`sales`, where the sales of invoices another system sends are booked, an income
+account. A bank account takes no role. An account has
 one role at most. A role has one account, except `gateway_clearing`, which any
 number of asset accounts may hold. A role moves to another account only while
 the one holding it has no postings.
