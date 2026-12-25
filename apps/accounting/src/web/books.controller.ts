@@ -1,7 +1,7 @@
 import { Body, Controller, Get, HttpCode, Inject, Post, Query, Req } from '@nestjs/common';
 import { routes, type Accounts, type Imported, type Opening, type OpeningPlan, type WaitingPostings } from '../../../../libs/api/src/routes.ts';
 import { importAccounts } from '../books/import-accounts.ts';
-import { submitOpening, type Send } from '../books/submit-opening.ts';
+import { delivered, submitOpening, type Send } from '../books/submit-opening.ts';
 import { listAccounts, openingEntry } from '../books/views.ts';
 import { Database } from '../database/database.ts';
 import { overdueMinutes, overduePostings } from '../outbox/store.ts';
@@ -11,6 +11,7 @@ import { bookOpening, importChart, readAccounts, readOpening, readPostings } fro
 import type { SignedInRequest } from './session.controller.ts';
 
 export const sendPending = Symbol('send pending postings');
+export const servedTenant = Symbol('the business whose bookings are delivered');
 
 type Params = Record<string, unknown>;
 
@@ -28,10 +29,16 @@ export function file(body: unknown): Buffer {
 export class BooksController {
   #database: Database;
   #send: Send | null;
+  #served: string | null;
 
-  constructor(@Inject(Database) database: Database, @Inject(sendPending) send: Send | null) {
+  constructor(
+    @Inject(Database) database: Database,
+    @Inject(sendPending) send: Send | null,
+    @Inject(servedTenant) served: string | null,
+  ) {
     this.#database = database;
     this.#send = send;
+    this.#served = served;
   }
 
   @Get(routes.accounts)
@@ -55,7 +62,8 @@ export class BooksController {
   @Get(routes.opening)
   @Needs(readOpening)
   async opening(@Req() request: SignedInRequest): Promise<Opening> {
-    return { opening: await openingEntry(this.#database, request.session!.tenant) };
+    const { tenant } = request.session!;
+    return { opening: await openingEntry(this.#database, tenant), sends: this.#sends(tenant) };
   }
 
   @Get(routes.waitingPostings)
@@ -82,6 +90,10 @@ export class BooksController {
       dryRun: flag(query.dryRun),
     });
     if ('refused' in done) throw rejected(done);
-    return done;
+    return 'opening' in done ? { ...done, sends: this.#sends(tenant) } : done;
+  }
+
+  #sends(tenant: string): boolean {
+    return delivered(this.#served, tenant);
   }
 }

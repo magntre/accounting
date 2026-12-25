@@ -141,6 +141,23 @@ test('several accounts clear gateways, and each gateway and currency names one o
   await assert.rejects(inTenant('DELETE FROM gateways'), /permission denied/);
 });
 
+test('a payroll role is booked to an account that then takes no other role', async () => {
+  const set = (role: string, code: string) => command(`payroll-accounts set --role ${role} --code ${code}`);
+  await inTenant(`INSERT INTO accounts (tenant_id, id, code, name, type)
+    VALUES ('${mine}', gen_random_uuid(), '477', 'x', 'expense'), ('${mine}', gen_random_uuid(), '478', 'x', 'expense')`);
+
+  assert.deepEqual(await set('wages', '477'), [exit.done, 'wages is now booked to account 477']);
+  assert.deepEqual(await set('wages', '477'), [exit.done, 'wages was already booked to account 477']);
+  assert.match((await command('accounts role --code 477 --role sales'))[1], /payroll role/);
+  assert.match((await command('payroll-accounts list'))[1], /^wages 477\nemployer_retirement not set\n/);
+  assert.match((await command('payroll-accounts list', theirs))[1], /^wages not set\n/);
+  assert.match((await command('payroll-accounts set --role wages --code 477', theirs))[1], /no account/);
+  assert.equal((await set('wages', '478'))[0], exit.done);
+  assert.match((await command('payroll-accounts list'))[1], /^wages 478\n/);
+  assert.deepEqual(await set('wages', '477'), [exit.done, 'wages is now booked to account 477']);
+  await assert.rejects(inTenant('DELETE FROM payroll_accounts'), /permission denied/);
+});
+
 test('a balance date is dated and only added, and a tax setting it leaves behind is named', async () => {
   const balance = (more = '') => command(`books balance-date${more}`);
   const set = 'tax set --from 2027-04-01 --basis payments --filing-months 2 --cycle-end 3';

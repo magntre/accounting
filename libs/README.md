@@ -21,14 +21,18 @@
   [accounting does](../apps/accounting/migrations/0002_users.sql), with the
   lookups of [finding the tenant](../docs/adr/0004-finding-the-tenant.md). A test
   provider is in `signin/test/`. Of the libraries here it imports only
-  `database/`. The prefix names the provider settings:
+  `database/` and the error codes of `api/`, and its tests the test
+  certificates of `platform/`. The prefix names the provider settings:
   `<PREFIX>_SIGNIN_PROVIDERS` and, for each, `<PREFIX>_SIGNIN_<NAME>_ISSUER`,
   `_CLIENT_ID`, `_CLIENT_SECRET_FILE`, `_TENANTS` and `_LABEL`.
-  `signin/src/web/` is what a web server puts in front of its routes, without a
-  framework: the check of host, origin and media type, the security headers with
+  `signin/src/web/` is what a web server puts in front of its routes, without
+  importing a framework: the check of host, origin and media type, the security headers with
   a nonce for each page, the limits, the session and role check of one route,
-  and the serving of a built interface. The app names its media types, roles and
-  permissions and writes its own error answers. `/api`, `/auth` and `/healthz`
+  and the serving of a built interface. It also reads the server's
+  `<PREFIX>_WEB_*` and `<PREFIX>_SESSION_*` settings, logs each request, answers
+  errors with the codes of `api/`, and gives the options and the start of a
+  NestJS application served over HTTPS with TLS 1.3. The app creates the
+  application and names its media types, body parsers, roles and permissions. `/api`, `/auth` and `/healthz`
   are never answered with the page.
   An app that renders its own pages names a form media type, so that its forms
   send their origin. It answers a sign-in form and the return from the provider

@@ -21,6 +21,7 @@ export const readTrialBalance = 'reports.trial_balance.read';
 export const exportTrialBalance = 'reports.trial_balance.export';
 export const readAccountLines = 'reports.account_lines.read';
 export const exportAccountLines = 'reports.account_lines.export';
+export const exportGeneralLedger = 'reports.general_ledger.export';
 export const readOwed = 'reports.owed.read';
 export const exportOwed = 'reports.owed.export';
 export const readReportLines = 'reports.lines.read';
@@ -38,6 +39,8 @@ export const readTaxReturns = 'tax.returns.read';
 export const exportTaxReturns = 'tax.returns.export';
 export const recordSupply = 'bills.supply_info.record';
 export const fileTaxReturns = 'tax.returns.file';
+export const readPayrollAccounts = 'payroll.accounts.read';
+export const changePayrollAccounts = 'payroll.accounts.update';
 
 const owner = [
   useSession,
@@ -62,6 +65,7 @@ const owner = [
   exportTrialBalance,
   readAccountLines,
   exportAccountLines,
+  exportGeneralLedger,
   readOwed,
   exportOwed,
   readReportLines,
@@ -79,6 +83,8 @@ const owner = [
   exportTaxReturns,
   recordSupply,
   fileTaxReturns,
+  readPayrollAccounts,
+  changePayrollAccounts,
 ] as const;
 
 export type Permission = typeof publicRoute | (typeof owner)[number];
