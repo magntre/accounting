@@ -17,8 +17,14 @@ test('what is kept of an invoice after a delivery', () => {
     newestSentAt: 20n,
     accepted: content,
     held: undefined,
+    dueDate: undefined,
   });
-  assert.deepEqual(keptAfter(kept, delivery, { outcome: 'UNCHANGED' }), { newestSentAt: 20n, accepted: old, held: undefined });
+  assert.deepEqual(keptAfter(kept, delivery, { outcome: 'UNCHANGED' }), {
+    newestSentAt: 20n,
+    accepted: old,
+    held: undefined,
+    dueDate: undefined,
+  });
   const repeat = { outcome: 'HELD', reason: 'TAX_RATE', repeat: true } as const;
   assert.deepEqual(keptAfter(kept, { ...delivery, sentAt: 5n }, repeat), kept);
 });
@@ -33,4 +39,13 @@ test('a new hold replaces the old one and says whether the envelope caused it', 
     accepted: old,
     held: { hash: 'new', reason: 'BAD_VALUE', envelope: true },
   });
+});
+
+test('the due date is that of the last delivery that was taken, and a held one leaves it', () => {
+  const dated: Kept = { ...kept, dueDate: '2026-08-01' };
+  const given = { ...delivery, dueDate: '2026-09-01' };
+  assert.equal(keptAfter(dated, given, { outcome: 'ACCEPTED', payments: [] }).dueDate, '2026-09-01');
+  assert.equal(keptAfter(dated, delivery, { outcome: 'UNCHANGED' }).dueDate, undefined);
+  assert.equal(keptAfter(dated, given, { outcome: 'STALE' }).dueDate, '2026-08-01');
+  assert.equal(keptAfter(dated, given, { outcome: 'HELD', reason: 'CHANGED', repeat: false }).dueDate, '2026-08-01');
 });
