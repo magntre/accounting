@@ -1,0 +1,70 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    groups:
+      playwright:
+        patterns: ["@playwright/test"]
+      npm:
+        patterns: ["*"]
+        exclude-patterns: ["@playwright/test"]
+        update-types: [minor, patch]
+      angular-major:
+        patterns: ["@angular/*"]
+        update-types: [major]
+      nestjs-major:
+        patterns: ["@nestjs/*"]
+        update-types: [major]
+
+  - package-ecosystem: docker
+    directories:
+      - /apps/accounting
+      - /apps/connection-test
+      - /apps/web-e2e
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    groups:
+      images:
+        patterns: ["*"]
+        update-types: [minor, patch]
+      node-major:
+        patterns: ["node"]
+        update-types: [major]
+
+  - package-ecosystem: docker-compose
+    directories:
+      - /
+      - /deploy
+      - /apps/connection-test
+      - /apps/web-e2e
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    groups:
+      compose:
+        patterns: ["*"]
+        update-types: [minor, patch]
+      postgres-major:
+        patterns: ["postgres"]
+        update-types: [major]
+      node-major-compose:
+        patterns: ["node"]
+        update-types: [major]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]
+        update-types: [minor, patch]

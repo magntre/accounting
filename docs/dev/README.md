@@ -58,3 +58,8 @@ id, or `conflicted`, which keeps it taken.
 
 The browser tests are described in [browser-tests.md](browser-tests.md). Package licences are
 recorded in [licenses.md](licenses.md).
+
+A maintainer takes Dependabot's pull requests: reads the diff, records new versions and their licences in
+[licenses.md](licenses.md), and merges through the merge queue when the checks are green. Dependabot opens Playwright's
+package and image apart, and the maintainer adds one to the other's pull request. A new major version of PostgreSQL needs
+an upgrade of installed data, so it is never merged on green checks alone.
