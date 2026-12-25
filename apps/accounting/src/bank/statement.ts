@@ -24,7 +24,7 @@ export function signedAmount(text: string, currency: string): bigint | undefined
   return amount === undefined || sign !== '-' ? amount : -amount;
 }
 
-function lineDate(text: string, format: Mapping['date']['format']): string | undefined {
+export function lineDate(text: string, format: Mapping['date']['format']): string | undefined {
   const written = text.trim();
   const parts = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(written);
   const date = format === 'YYYY-MM-DD' ? written : parts && `${parts[3]}-${parts[2]}-${parts[1]}`;
