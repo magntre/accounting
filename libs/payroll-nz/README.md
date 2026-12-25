@@ -23,6 +23,28 @@ figures from the employer's guide, and are checked against the guide's examples.
 
 Extra pay, tailored codes (STC), KiwiSaver and ESCT are not worked out yet.
 
+## Annual holidays and daily pay
+
+`src/nz/calc/` also works out annual holiday pay, relevant daily pay and average
+daily pay under the Holidays Act 2003. It stops applying to an employee at their
+first pay period that starts on or after 6 August 2028, and from then these are
+refused (Employment Leave Act 2026, Schedule 1, clause 6).
+
+- Every payment carries the day it was earned and whether the agreement requires
+  it, so 12 months, 4 weeks and 52 weeks are counted from days, not from a number
+  of pay periods.
+- A payment is also marked `regular` when the employee gets it as a matter of
+  course, overtime and incentive included. One-off and irregular payments are
+  not, and stay out of ordinary weekly pay.
+- The employer decides what a week is: the calculation is given the agreed
+  days, with who agreed and when for the record, and never derives them from
+  past hours.
+- A final leave figure is rounded up to the cent. The Act gives no rounding, and
+  this way no payment is under the minimum.
+- Where the Act does not settle a point, the result says so and how it was read.
+
+Public holidays, sick and other leave, and final pay are not worked out yet.
+
 ## Refusals
 
 A case that is not built, or a date no table covers, is refused with a message
@@ -34,7 +56,8 @@ from those published cases.
 
 ## Sources
 
-Rates, calculation rules and test cases come from publications of Inland
+Leave rules come from the Holidays Act 2003, as at 20 December 2023. Tax rates,
+calculation rules and test cases come from publications of Inland
 Revenue (New Zealand), used under
 [Creative Commons Attribution 4.0](https://www.ird.govt.nz/about-this-site/conditions-of-use/copyright):
 

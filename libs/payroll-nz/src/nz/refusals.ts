@@ -27,7 +27,10 @@ export const refusals = {
     what: 'A date with no minimum wage entered',
     byHand: 'Check the rate at employment.govt.nz and update the app once it is published.',
   },
-  'employment-leave-act-2026': { what: 'Leave from 6 August 2028, under the Employment Leave Act 2026', byHand: leaveByHand },
+  'employment-leave-act-2026': {
+    what: 'Leave from 6 August 2028, under the Employment Leave Act 2026',
+    byHand: 'Work this leave out under that Act, with the guidance at employment.govt.nz, and record it outside the app.',
+  },
   'below-minimum-wage': { what: 'Pay below the minimum wage', byHand: 'Raise the rate or the pay to at least the minimum wage.' },
   'deduction-without-consent': {
     what: 'A deduction with no recorded consent',

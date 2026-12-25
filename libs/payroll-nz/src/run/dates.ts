@@ -25,3 +25,14 @@ export function parseDate(text: string): CalendarDate {
 export function addDays(date: CalendarDate, days: number): CalendarDate {
   return parseDate(fromEpochDay(epochDay(date) + days));
 }
+
+export function addYears(date: CalendarDate, years: number): CalendarDate {
+  const year = String(Number(date.slice(0, 4)) + years).padStart(4, '0');
+  const monthDay = date.slice(4);
+  const leapDay = monthDay === '-02-29' && new Date(Date.UTC(Number(year), 1, 29)).getUTCMonth() !== 1;
+  return parseDate(`${year}${leapDay ? '-02-28' : monthDay}`);
+}
+
+export function daysFromTo(from: CalendarDate, to: CalendarDate): number {
+  return epochDay(to) - epochDay(from) + 1;
+}

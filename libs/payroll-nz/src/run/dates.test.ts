@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { addDays, parseDate } from './dates.ts';
+import { addDays, addYears, daysFromTo, parseDate } from './dates.ts';
 
 test('accepts real days only', () => {
   assert.equal(parseDate('2028-02-29'), '2028-02-29');
@@ -15,4 +15,12 @@ test('adds days across months and years, and over a clock change weekend', () =>
   assert.equal(addDays(parseDate('2027-03-01'), -1), '2027-02-28');
   assert.equal(addDays(parseDate('2027-09-25'), 2), '2027-09-27');
   assert.throws(() => addDays(parseDate('9999-12-31'), 1), { code: 'invalid-date' });
+});
+
+test('a year before 29 February is 28 February, and a span counts both ends', () => {
+  assert.equal(addYears(parseDate('2028-02-29'), -1), '2027-02-28');
+  assert.equal(addYears(parseDate('2028-03-31'), -1), '2027-03-31');
+  assert.equal(addYears(parseDate('2104-02-29'), -4), '2100-02-28');
+  assert.equal(addYears(parseDate('2004-02-29'), -4), '2000-02-29');
+  assert.equal(daysFromTo(parseDate('2027-04-01'), parseDate('2028-03-31')), 366);
 });
