@@ -1,5 +1,5 @@
 import { ApiError, type Api } from '../api.ts';
-import { routes, type AccountLine, type AccountLinesPage, type Figure, type Money, type ProfitAndLoss, type StatementLine, type StatementSection, type TrialBalance, type TrialBalanceAccount, type TrialBalanceTotal } from '../../../../../libs/api/src/routes.ts';
+import { routes, type AccountBalance, type AccountLine, type AccountLinesPage, type Figure, type Money, type ProfitAndLoss, type StatementLine, type StatementSection, type TrialBalance, type TrialBalanceAccount, type TrialBalanceTotal } from '../../../../../libs/api/src/routes.ts';
 
 const isMoney = (value: Money | undefined, currency: string) => typeof value?.amount === 'string' && /^-?\d{1,30}$/.test(value.amount) && value.currency === currency;
 
@@ -41,8 +41,13 @@ const linesQuery = ({ code, from, to }: LinesAsked) => new URLSearchParams({ cod
 
 const isSide = (money: Money | null) => money === null || (typeof money?.currency === 'string' && isMoney(money, money.currency));
 
+const isDocument = (given: AccountLine['documents'][number]) => [given?.kind, given?.number, given?.party].every((text) => typeof text === 'string');
+
 const isLine = (line: AccountLine) =>
-  typeof line?.date === 'string' && typeof line.entryId === 'string' && typeof line.key === 'string' && isText(line.kind) && isPlaces(line.decimals) && isSide(line.debit) && isSide(line.credit);
+  typeof line?.date === 'string' && typeof line.entryId === 'string' && typeof line.key === 'string' && isText(line.kind) && isText(line.description) && Array.isArray(line.documents) && line.documents.every(isDocument) && isPlaces(line.decimals) && isSide(line.debit) && isSide(line.credit);
+
+const isBalances = (held: AccountBalance[] | null | undefined) =>
+  held === null || (Array.isArray(held) && held.every((sides) => isPlaces(sides?.decimals) && isSide(sides.debit) && isSide(sides.credit)));
 
 const isPage = (body: Partial<AccountLinesPage>, { code, from, to }: LinesAsked) =>
   body.account?.code === code &&
@@ -51,6 +56,9 @@ const isPage = (body: Partial<AccountLinesPage>, { code, from, to }: LinesAsked)
   body.to === to &&
   typeof body.final === 'boolean' &&
   typeof body.lockedThrough === 'string' &&
+  typeof body.changedWhileReading === 'boolean' &&
+  isBalances(body.balanceBefore) &&
+  isBalances(body.balanceAtEnd) &&
   typeof body.unsettled?.count === 'number' &&
   Array.isArray(body.unsettled.postings) &&
   (body.next === null || typeof body.next === 'string') &&
