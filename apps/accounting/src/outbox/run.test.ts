@@ -53,6 +53,19 @@ test('a delivery that cannot go on is tried less often, and said once until it c
   ]);
 });
 
+test('after ten minutes of being stuck it is tried every ten, until something moves again', async () => {
+  const stuck = [posting('pending', 'no grant')];
+  const moved = [posting('booked'), ...stuck];
+  const minutes = (count: number) => Array<number>(count).fill(pause.stuck);
+
+  const long = await rounds(...Array(12).fill(stuck), moved, stuck);
+  assert.deepEqual(long.waited, [...minutes(10), pause.long, pause.long, pause.stuck, pause.stuck]);
+  assert.deepEqual(long.warned, ['acc:opening/1 stays pending: no grant']);
+
+  const emptied = await rounds(...Array(11).fill(stuck), [], stuck);
+  assert.deepEqual(emptied.waited, [...minutes(10), pause.long, pause.idle, pause.stuck]);
+});
+
 test('a stopped delivery sends nothing', async () => {
   const round = () => Promise.reject(new Error('must not send'));
   const unused = () => assert.fail('must not be called');
