@@ -8,14 +8,16 @@ import type { By } from './settings.ts';
 const types: Record<string, AccountType[]> = {
   tax: ['liability', 'asset'],
   tax_pending: ['liability', 'asset'],
+  tax_rounding: ['expense', 'income'],
   receivable: ['asset'],
   payable: ['liability'],
   gateway_clearing: ['asset'],
+  sales: ['income'],
 };
 
 const shared = new Set(['gateway_clearing']);
 
-export type Holding = { id: string; code: string; type: AccountType; role: string | null; bank: boolean; used: boolean };
+export type Holding = { id: string; code: string; type: AccountType; role: string | null; bank: boolean; used: boolean; payroll: boolean };
 
 export function judgeRole(role: string, account: Holding | undefined, holder: Holding | undefined): Refused | boolean {
   const allowed = Object.hasOwn(types, role) ? types[role] : undefined;
@@ -24,6 +26,7 @@ export function judgeRole(role: string, account: Holding | undefined, holder: Ho
   if (account.role === role) return false;
   if (account.role) return refused({ code: 'role_taken', message: `the account already has the role ${account.role}` });
   if (account.bank) return refused({ code: 'bank_account', message: 'a bank account takes no role' });
+  if (account.payroll) return refused({ code: 'payroll_account', message: 'a payroll role is booked to the account' });
   if (!allowed.includes(account.type)) {
     return refused({ code: 'role_type', message: `the role ${role} needs an account of type ${allowed.join(' or ')}` });
   }
@@ -42,6 +45,7 @@ export async function setRole(
     const { rows } = await client.query<Holding>(
       `SELECT a.id, a.code, a.type, a.role,
          EXISTS (SELECT FROM bank_accounts b WHERE b.tenant_id = a.tenant_id AND b.account_id = a.id) AS bank,
+         EXISTS (SELECT FROM payroll_accounts y WHERE y.tenant_id = a.tenant_id AND y.account_id = a.id) AS payroll,
          EXISTS (SELECT FROM posting_lines l WHERE l.tenant_id = a.tenant_id AND l.account_id = a.id) AS used
        FROM accounts a WHERE a.tenant_id = $1 AND (a.code = $2 OR a.role = $3)`,
       [tenant, code, role],

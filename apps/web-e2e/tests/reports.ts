@@ -34,12 +34,12 @@ const lines = (code: string, from: string, to: string): AccountLinesPage => ({
   account: { code, name: 'Everyday account', type: 'asset' },
   from,
   to,
-  balanceBefore: [],
-  balanceAtEnd: [],
+  balanceBefore: [{ currency: 'NZD', decimals: 2, debit: money('425000'), credit: null }],
+  balanceAtEnd: [{ currency: 'NZD', decimals: 2, debit: null, credit: money('123453033562') }],
   changedWhileReading: false,
   lines: [
     { date: '2026-03-02', entryId: 'e1', key: 'opening', kind: 'opening', description: null, bankLineId: null, documents: [], decimals: 2, debit: money('1800000'), credit: null },
-    { date: '2026-03-18', entryId: 'e2', key: 'bank:1', kind: 'bank', description: null, bankLineId: null, documents: [], decimals: 2, debit: null, credit: money('123455258562') },
+    { date: '2026-03-18', entryId: 'e2', key: 'bank:1', kind: 'bank', description: 'PAYMENT RIMU SUPPLIES', bankLineId: 'l1', documents: [{ id: 'd1', kind: 'bill', number: 'B-204', party: 'Rimu Supplies' }], decimals: 2, debit: null, credit: money('123455258562') },
   ],
   next: null,
   final: false,
@@ -59,6 +59,7 @@ const profit = (from: string, to: string): ProfitAndLoss => ({
   from,
   to,
   comparedWith: { from: '2024-04-01', to: '2025-03-31' },
+  months: [],
   currency: 'NZD',
   decimals: 2,
   sections: [
@@ -104,7 +105,7 @@ export async function standInReports(page: Page): Promise<void> {
   await page.route('**/api/reports/balance-sheet?*', (route) => route.fulfill({ json: sheet(new URL(route.request().url()).searchParams.get('date')!) }));
   await page.route('**/api/reports/profit-and-loss?*', (route) => {
     const asked = new URL(route.request().url()).searchParams;
-    return route.fulfill({ json: profit(asked.get('from')!, asked.get('to')!) });
+    return route.fulfill({ json: profit(asked.get('from') ?? '2025-04-01', asked.get('to') ?? '2026-03-31') });
   });
   await page.route('**/api/reports/trial-balance?*', (route) => route.fulfill({ json: report(new URL(route.request().url()).searchParams.get('date')!) }));
 }

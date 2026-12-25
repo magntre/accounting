@@ -4,6 +4,7 @@ import { lockPostings } from '../books/opening-balances.ts';
 import { isTenant, type Database } from '../database/database.ts';
 import { dayAfter, isDate } from '../dates.ts';
 import { refused, type Refusal, type Refused } from '../refusal.ts';
+import { record, type Actor } from '../users/events.ts';
 import type { Mapping } from './mapping.ts';
 
 export type BankAccount = {
@@ -19,7 +20,7 @@ export type BankAccount = {
 
 export type NewBankAccount = { code: string; label: string; firstDate?: string; kind?: string; mapping: Mapping };
 
-type Chart = { id: string; type: string; role: string | null; currency: string; opened: string | null; shared: string | null; taken: boolean };
+type Chart = { id: string; type: string; role: string | null; currency: string; opened: string | null; shared: string | null; taken: boolean; payroll: boolean };
 
 function startsOn(chart: Chart | undefined): string | undefined {
   return chart?.opened ? dayAfter(chart.opened) : (chart?.shared ?? undefined);
@@ -32,6 +33,7 @@ export function judgeBankAccount(given: NewBankAccount, chart: Chart | undefined
   else if (!['asset', 'liability'].includes(chart.type) || chart.role) {
     bad('account_type', 'a bank account is an asset account, or a liability account for a card');
   } else if (chart.taken) bad('account_taken', 'the account is a bank account already');
+  else if (chart.payroll) bad('payroll_account', 'a payroll role is booked to the account');
   if (!/^\P{Cc}{1,100}$/u.test(given.label)) bad('label', 'a label is 1 to 100 characters');
   if (given.kind !== undefined && !['call', 'term'].includes(given.kind)) bad('kind', 'the kind is call or term');
   const start = startsOn(chart);
@@ -52,7 +54,8 @@ async function chartAccount(client: PoolClient, tenant: string, code: string): P
           AND p.state <> 'refused' AND NOT EXISTS (SELECT FROM postings r WHERE r.tenant_id = p.tenant_id
             AND r.reverses_posting_id = p.id AND r.state = 'booked')) AS opened,
        (SELECT min(x.first_date)::text FROM bank_accounts x WHERE x.tenant_id = a.tenant_id) AS shared,
-       EXISTS (SELECT FROM bank_accounts x WHERE x.tenant_id = a.tenant_id AND x.account_id = a.id) AS taken
+       EXISTS (SELECT FROM bank_accounts x WHERE x.tenant_id = a.tenant_id AND x.account_id = a.id) AS taken,
+       EXISTS (SELECT FROM payroll_accounts y WHERE y.tenant_id = a.tenant_id AND y.account_id = a.id) AS payroll
      FROM accounts a JOIN books b ON b.tenant_id = a.tenant_id WHERE a.tenant_id = $1 AND a.code = $2`,
     [tenant, code],
   );
@@ -63,7 +66,8 @@ export async function addBankAccount(
   database: Database,
   tenant: string,
   given: NewBankAccount,
-): Promise<{ firstDate: string } | Refused> {
+  by: Actor,
+): Promise<{ id: string; firstDate: string } | Refused> {
   if (!isTenant(tenant)) return refused({ code: 'tenant', message: 'the tenant is not a tenant id' });
   return database.withTenant(tenant, async (client) => {
     await lockPostings(client, tenant);
@@ -71,12 +75,14 @@ export async function addBankAccount(
     const problems = judgeBankAccount(given, chart);
     const firstDate = given.firstDate ?? startsOn(chart);
     if (!chart || !firstDate || problems.length) return refused(...problems);
+    const id = randomUUID();
     await client.query(
       `INSERT INTO bank_accounts (tenant_id, id, account_id, label, currency, first_date, kind, mapping)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-      [tenant, randomUUID(), chart.id, given.label, chart.currency, firstDate, given.kind, given.mapping],
+      [tenant, id, chart.id, given.label, chart.currency, firstDate, given.kind, given.mapping],
     );
-    return { firstDate };
+    await record(client, { tenant, at: new Date(), by, action: 'bank_account_added', subject: id });
+    return { id, firstDate };
   });
 }
 
@@ -95,8 +101,9 @@ export async function bankAccounts(database: Database, tenant: string, code?: st
   });
 }
 
-export async function changeMapping(database: Database, tenant: string, id: string, mapping: Mapping): Promise<void> {
-  await database.withTenant(tenant, (client) =>
-    client.query('UPDATE bank_accounts SET mapping = $3 WHERE tenant_id = $1 AND id = $2', [tenant, id, mapping]),
-  );
+export async function changeMapping(database: Database, tenant: string, id: string, mapping: Mapping, by: Actor): Promise<void> {
+  await database.withTenant(tenant, async (client) => {
+    await client.query('UPDATE bank_accounts SET mapping = $3 WHERE tenant_id = $1 AND id = $2', [tenant, id, mapping]);
+    await record(client, { tenant, at: new Date(), by, action: 'bank_mapping_changed', subject: id });
+  });
 }

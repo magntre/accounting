@@ -38,7 +38,7 @@ const code: Command = {
       output.say('nothing is written; to book it, run this again with --book');
       return exit.done;
     }
-    const saved = await saveCoding(services.database, tenant!, line!, parts, { by: by ?? 'operator', now: new Date() });
+    const saved = await saveCoding(services.database, tenant!, line!, parts, { by: { operator: by ?? 'operator' }, now: new Date() });
     if ('refused' in saved) return refuse(saved, output);
     return send(delivery(services, tenant!, 'bank-code', output), saved.id, output);
   },

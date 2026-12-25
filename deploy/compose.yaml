@@ -219,7 +219,9 @@ services:
       - "${MAGNTRE_WEB_ADDRESS:-127.0.0.1}:${MAGNTRE_WEB_PORT:-443}:8443"
     env_file: *web-settings
     environment:
-      <<: *books
+      <<: [*books, *ledger-calls]
+      ACCOUNTING_LEDGER_ACCESS: read
+      ACCOUNTING_TENANT_FILE: /tenant
       ACCOUNTING_WEB_ORIGIN: ${ACCOUNTING_WEB_ORIGIN:-}
       ACCOUNTING_WEB_LISTEN: 0.0.0.0:8443
       ACCOUNTING_WEB_CERT: /web/server.pem
@@ -227,8 +229,16 @@ services:
     volumes:
       - ${MAGNTRE_HOME:?}/accounting/database.password:/pki/database.password:ro
       - ${MAGNTRE_HOME:?}/accounting/database-ca.pem:/pki/database-ca.pem:ro
+      - ${MAGNTRE_HOME:?}/accounting/web.core.secret:/pki/core.secret:ro
+      - ${MAGNTRE_HOME:?}/accounting/core-ca.pem:/pki/core-ca.pem:ro
+      - ${MAGNTRE_HOME:?}/accounting/server-ca.pem:/pki/server-ca.pem:ro
       - ${MAGNTRE_HOME:?}/web:/web:ro
+      - ${MAGNTRE_HOME:?}/tenant:/tenant:ro
     depends_on:
+      core:
+        condition: service_started
+      ledger:
+        condition: service_started
       postgres:
         condition: service_healthy
 

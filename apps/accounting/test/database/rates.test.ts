@@ -137,14 +137,17 @@ test('a booked row keeps a whole rate and whole home amounts, or none', async ()
   const run = (sql: string) => server.withTenant(mine, (client) => client.query(sql));
   await run(`INSERT INTO accounts (tenant_id, id, code, name, type) VALUES ('${mine}', '${account}', '400', 'n', 'expense')`);
   await assert.rejects(run(`${document}, 1.6, NULL, NULL, NULL)`), /documents_rate/);
+  await assert.rejects(run(`${document}, 1.6, 'home_per_foreign', NULL, 's')`), /documents_rate/);
   const refused = async (insert: (rate: string) => Promise<unknown>) => {
     await assert.rejects(insert(`0, 'home_per_foreign', '2026-03-02', 's'`), /rate_quoted_check/);
     await assert.rejects(insert(`1.6, 'other', '2026-03-02', 's'`), /rate_quote_check/);
     await assert.rejects(insert(`1.6, 'home_per_foreign', '2026-03-02', ''`), /rate_source_check/);
+    await assert.rejects(insert(`1.6, 'home_per_foreign', '2026-03-02', '${'s'.repeat(201)}'`), /rate_source_check/);
   };
   await refused((rate) => run(`${document}, ${rate})`));
-  await run(`${document}, 1.6, 'home_per_foreign', '2026-03-02', 's')`);
+  await run(`${document}, 1.6, 'home_per_foreign', '2026-03-02', '${'s'.repeat(200)}')`);
   await assert.rejects(run(`${line}, 160, NULL, NULL)`), /document_lines_home/);
+  await assert.rejects(run(`${line}, 160, 0, NULL)`), /document_lines_home/);
   await assert.rejects(run(`${line}, 160, 0, 161)`), /document_lines_home/);
   await run(`${line}, 160, 0, 160)`);
   await run(`INSERT INTO tax_registrations (tenant_id, id, country) VALUES ('${mine}', '${account}', 'NZ')`);
@@ -154,5 +157,5 @@ test('a booked row keeps a whole rate and whole home amounts, or none', async ()
       VALUES ('${mine}', '${id}', '${id}', '${account}', 1, 'purchase', 'c', 'USD', 100, 0, 100, 160, 0, 160, ${rate})`);
   await assert.rejects(row(`1.6, 'home_per_foreign', NULL, 's'`), /tax_rows_rate/);
   await refused(row);
-  await row(`1.6, 'home_per_foreign', '2026-03-02', 's'`);
+  await row(`0.625, 'foreign_per_home', '2026-03-02', 's'`);
 });

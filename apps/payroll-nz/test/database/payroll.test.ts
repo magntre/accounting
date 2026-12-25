@@ -4,8 +4,13 @@ import { after, before, test } from 'node:test';
 import pg from 'pg';
 import { readFacts } from '../../../../libs/database/src/check.ts';
 import { Database } from '../../../../libs/database/src/database.ts';
+import { parseDate } from '../../../../libs/payroll-nz/src/run/dates.ts';
+import { roles } from '../../src/access/permissions.ts';
 import { run } from '../../src/commands.ts';
 import { judge } from '../../src/database/check.ts';
+import { approveHours, enterHours, listHours } from '../../src/hours/store.ts';
+import { leaveKinds } from '../../src/leave-days/rules.ts';
+import { approveLeave, enterLeave, listLeave } from '../../src/leave-days/store.ts';
 import { loadMigrations } from '../../src/database/migrations.ts';
 
 const name = `test_${randomUUID().replaceAll('-', '')}`;
@@ -130,7 +135,7 @@ test('a changed name or number is recorded by column, and a date of birth never 
   assert.equal((await imported(mine, aroha.replace('1990', '1991'))).status, 2);
   assert.deepEqual(await all(server, mine, "SELECT born::text FROM employees WHERE code = 'E1'"), [{ born: '1990-05-05' }]);
   assert.deepEqual(await imported(mine, aroha.replace('123', '321')), { status: 0, last: 'added 0, changed 1, unchanged 0' });
-  const changes = "SELECT changed FROM events WHERE kind = 'employee-changed' ORDER BY cardinality(changed)";
+  const changes = "SELECT changed FROM employee_events WHERE kind = 'employee-changed' ORDER BY cardinality(changed)";
   assert.deepEqual(await all(server, mine, changes), [{ changed: ['ird_last_digits'] }]);
   const renamed = wiremu.replace('Wiremu', 'Wiri').replace('4567,pay:def', '7654,pay:ghi');
   assert.equal((await imported(mine, renamed)).status, 0);
@@ -138,7 +143,7 @@ test('a changed name or number is recorded by column, and a date of birth never 
 });
 
 test('another tenant sees no employees, and the records cannot be removed or rewritten', async () => {
-  for (const table of ['employees', 'imports', 'events']) {
+  for (const table of ['employees', 'imports', 'employee_events']) {
     assert.equal(await count(theirs, table), 0, table);
     await assert.rejects(all(server, mine, `DELETE FROM ${table}`), /permission denied/, table);
     await assert.rejects(all(owner, mine, `DELETE FROM ${table}`), /is not allowed/, table);
@@ -148,11 +153,11 @@ test('another tenant sees no employees, and the records cannot be removed or rew
     await assert.rejects(all(owner, mine, `UPDATE employees SET ${set}`), /is not allowed/, set);
   }
   await assert.rejects(all(owner, mine, "UPDATE imports SET imported_by = 'someone'"), /is not allowed/);
-  await assert.rejects(all(owner, mine, "UPDATE events SET changed = '{}'"), /is not allowed/);
-  for (const table of ['employees', 'imports', 'events']) {
+  await assert.rejects(all(owner, mine, "UPDATE employee_events SET changed = '{}'"), /is not allowed/);
+  for (const table of ['employees', 'imports', 'employee_events']) {
     await assert.rejects(all(owner, mine, `TRUNCATE ${table} CASCADE`), new RegExp(`TRUNCATE on ${table} is not allowed`));
   }
-  await assert.rejects(all(server, mine, "UPDATE events SET kind = 'employee-added'"), /permission denied/);
+  await assert.rejects(all(server, mine, "UPDATE employee_events SET kind = 'employee-added'"), /permission denied/);
 });
 
 test('the same employee code in another tenant is another employee', async () => {
@@ -186,7 +191,7 @@ test('employments are imported, ended once, and kept', async () => {
   const events = await all(
     server,
     mine,
-    `SELECT v.kind, m.role FROM events v JOIN employments m ON m.id = v.employment_id ORDER BY v.kind, m.role`,
+    `SELECT v.kind, m.role FROM employee_events v JOIN employments m ON m.id = v.employment_id ORDER BY v.kind, m.role`,
   );
   assert.deepEqual(events, [
     { kind: 'employment-added', role: 'Chef' },
@@ -200,8 +205,8 @@ test('employments are imported, ended once, and kept', async () => {
     const rewritten = `UPDATE employments SET ${column} = ${column} WHERE role = 'Chef'`;
     await assert.rejects(all(owner, mine, rewritten), /is not allowed/, column);
   }
-  const repeated = `INSERT INTO events (tenant_id, import_id, employee_id, employment_id, kind, changed)
-    SELECT tenant_id, import_id, employee_id, employment_id, kind, changed FROM events`;
+  const repeated = `INSERT INTO employee_events (tenant_id, import_id, employee_id, employment_id, kind, changed)
+    SELECT tenant_id, import_id, employee_id, employment_id, kind, changed FROM employee_events`;
   await assert.rejects(all(server, mine, repeated), /duplicate key/);
   await assert.rejects(all(owner, mine, 'DELETE FROM employments'), /is not allowed/);
   await assert.rejects(all(owner, mine, 'TRUNCATE employments CASCADE'), /TRUNCATE on employments is not allowed/);
@@ -335,4 +340,162 @@ test('where leave stands is imported after the opening pay and kept', async () =
   await assert.rejects(all(server, mine, 'DELETE FROM opening_leave'), /permission denied/);
   await assert.rejects(all(owner, mine, 'DELETE FROM opening_leave'), /is not allowed/);
   await assert.rejects(all(owner, mine, 'TRUNCATE opening_leave'), /is not allowed/);
+});
+
+test('users are added in every role to a set-up employer, and another tenant sees none of them', async () => {
+  const add = (tenant: string, role: string) =>
+    ran(['users', 'add', '--tenant', tenant, '--by', 'Aroha', '--provider', 'google', '--name', 'Wiremu', '--role', role]);
+  assert.deepEqual(await add(randomUUID(), 'owner'), { status: 2, last: 'set up the employer first' });
+  for (const role of roles) assert.equal((await add(mine, role)).status, 0, role);
+  assert.match((await ran(['users', 'list', '--tenant', mine])).last!, / unlinked clerk google - Wiremu$/);
+  assert.deepEqual(await ran(['users', 'list', '--tenant', theirs]), { status: 0, last: 'there are no users' });
+  for (const table of ['users', 'identities', 'link_codes', 'sessions', 'events']) {
+    assert.deepEqual(await all(server, theirs, `SELECT * FROM ${table}`), [], table);
+  }
+  await assert.rejects(all(server, mine, "UPDATE users SET role = 'owner'"), /permission denied/);
+  await assert.rejects(all(owner, mine, "UPDATE events SET action = 'disabled'"), /is not allowed/);
+});
+
+test('a user gets a new code, and once disabled gets none', async () => {
+  const [{ id }] = await all(server, mine, "SELECT id FROM users WHERE role = 'clerk'");
+  const change = (verb: string, tenant = mine) => ran(['users', verb, '--tenant', tenant, '--by', 'Aroha', '--user', id]);
+  assert.deepEqual(await change('disable', theirs), { status: 2, last: 'there is no such user' });
+  assert.equal((await change('code')).status, 0);
+  const sessions = () => all(server, mine, 'SELECT user_id FROM sessions');
+  const session = 'INSERT INTO sessions (tenant_id, token_sha256, user_id, created_at, seen_at, expires_at)';
+  await all(server, mine, `${session} VALUES ($1, sha256('s'), $2, now(), now(), now())`, [mine, id]);
+  assert.equal((await sessions()).length, 1);
+  assert.deepEqual(await change('unlink'), { status: 2, last: 'the user is not linked' });
+  assert.deepEqual(await change('disable'), { status: 0, last: 'the user is disabled and signed out' });
+  assert.deepEqual(await sessions(), []);
+  assert.deepEqual(await change('code'), { status: 2, last: 'the user is disabled' });
+});
+
+test('hours are entered, corrected and approved as records that are kept', async () => {
+  const user = async (role: string, linked: boolean) => {
+    const id = randomUUID();
+    await all(server, mine, 'INSERT INTO users (tenant_id, id, name, role) VALUES ($1, $2, $3, $4)', [mine, id, 'Hana', role]);
+    if (linked) {
+      await all(server, mine, `INSERT INTO identities (tenant_id, id, user_id, provider, issuer, subject)
+        VALUES ($1, $2, $2, 'google', 'issuer', $3)`, [mine, id, randomUUID()]);
+    }
+    return { tenant: mine, user: id };
+  };
+  const [clerk, first, second] = [await user('clerk', true), await user('owner', true), await user('owner', false)];
+  const [{ id: employmentId }] = await all(server, mine, "SELECT id FROM employments WHERE role = 'Chef'");
+  const entry = { employmentId, date: parseDate('2025-06-02'), ordinaryHundredths: 750n, overtimeHundredths: 0n };
+  const refusal = (result: object | undefined) => (result && 'refused' in result ? (result.refused as { code: string }[])[0]!.code : undefined);
+  const entered = async (actor: typeof clerk, change: object = {}) => {
+    const result = await enterHours(server, actor, { ...entry, ...change });
+    assert.ok('id' in result, JSON.stringify(result));
+    return result.id;
+  };
+  const wrong = await entered(clerk);
+  assert.equal(refusal(await enterHours(server, clerk, entry)), 'already_entered');
+  assert.equal(refusal(await enterHours(server, { ...clerk, tenant: theirs }, entry)), 'not_allowed');
+  const right = await entered(clerk, { ordinaryHundredths: 800n, replaces: wrong });
+  assert.equal(refusal(await approveHours(server, clerk, [right])), 'not_allowed');
+  assert.equal(refusal(await approveHours(server, first, [wrong])), 'not_waiting');
+  const [disabled, unlinked] = [await user('owner', true), await user('owner', true)];
+  await all(server, mine, 'UPDATE users SET disabled_at = now() WHERE id = $1', [disabled.user]);
+  await all(server, mine, 'UPDATE identities SET unlinked_at = now() WHERE user_id = $1', [unlinked.user]);
+  const own = await entered(first, { date: parseDate('2025-06-03') });
+  assert.equal(await approveHours(server, first, [own]), undefined, 'no other linked user may approve');
+  const mineToo = await entered(second, { date: parseDate('2025-06-04') });
+  assert.equal(refusal(await approveHours(server, second, [right, mineToo])), 'own_entry');
+  assert.equal(refusal(await approveHours(server, second, [right, wrong])), 'not_waiting');
+  assert.equal(await approveHours(server, second, [right]), undefined, 'the refused lists approved nothing');
+  assert.equal(refusal(await approveHours(server, second, [right])), 'not_waiting');
+  assert.equal(refusal(await approveHours(server, second, [mineToo])), 'own_entry');
+  const stranger = { tenant: theirs, user: (await all(server, theirs, `INSERT INTO users (tenant_id, id, name, role)
+    VALUES ($1, gen_random_uuid(), 'Tama', 'owner') RETURNING id`, [theirs]))[0].id };
+  assert.equal(refusal(await enterHours(server, stranger, entry)), 'unknown_employment');
+  assert.equal(refusal(await approveHours(server, stranger, [mineToo])), 'not_waiting');
+  assert.deepEqual(await listHours(server, stranger, { from: entry.date, to: parseDate('2025-06-08') }), []);
+  const again = await entered(clerk, { ordinaryHundredths: 700n, replaces: right });
+  const copy = (replaces: string | null, hundredths: number) =>
+    all(server, mine, `INSERT INTO hours (tenant_id, id, employment_id, worked_on, replaces, ordinary_hundredths,
+      overtime_hundredths, entered_by) VALUES ($1, gen_random_uuid(), $2, $3, $4, $5, 0, $6)`,
+      [mine, employmentId, entry.date, replaces, hundredths, clerk.user]);
+  await assert.rejects(copy(null, 100), /hours_first_of_day/);
+  await assert.rejects(copy(right, 100), /duplicate key/);
+  await assert.rejects(copy(again, 2401), /check constraint/);
+  const week = await listHours(server, clerk, { from: parseDate('2025-06-02'), to: parseDate('2025-06-08') });
+  assert.ok(Array.isArray(week));
+  assert.deepEqual(
+    week.map(({ date, ordinaryHundredths, corrects, approvedBy }) => [date, ordinaryHundredths, corrects, approvedBy]),
+    [
+      ['2025-06-02', 700n, true, null],
+      ['2025-06-03', 750n, false, first.user],
+      ['2025-06-04', 750n, false, null],
+    ],
+  );
+  assert.deepEqual(
+    await all(server, mine, 'SELECT own_entry FROM hours_approvals ORDER BY own_entry'),
+    [{ own_entry: false }, { own_entry: true }],
+  );
+  for (const table of ['hours', 'hours_approvals']) {
+    assert.equal(await count(theirs, table), 0);
+    await assert.rejects(all(server, mine, `DELETE FROM ${table}`), /permission denied/);
+    await assert.rejects(all(server, mine, `UPDATE ${table} SET tenant_id = tenant_id`), /permission denied/);
+    await assert.rejects(all(owner, mine, `UPDATE ${table} SET tenant_id = tenant_id`), /is not allowed/);
+    await assert.rejects(all(owner, mine, `DELETE FROM ${table}`), /is not allowed/);
+    await assert.rejects(all(owner, mine, `TRUNCATE ${table} CASCADE`), /is not allowed/);
+  }
+});
+
+test('family violence leave is an owner’s alone, and is kept like every other leave', async () => {
+  const user = async (role: string) => {
+    const id = randomUUID();
+    await all(server, mine, 'INSERT INTO users (tenant_id, id, name, role) VALUES ($1, $2, $3, $4)', [mine, id, 'Hana', role]);
+    return { tenant: mine, user: id };
+  };
+  const [clerk, first, second] = [await user('clerk'), await user('owner'), await user('owner')];
+  const [{ id: employmentId }] = await all(server, mine, "SELECT id FROM employments WHERE role = 'Chef'");
+  const day = { employmentId, date: parseDate('2025-07-01'), hoursHundredths: 800n };
+  const refusal = (result: object | undefined) => (result && 'refused' in result ? (result.refused as { code: string }[])[0]!.code : undefined);
+  const entered = async (actor: typeof clerk, change: Partial<Parameters<typeof enterLeave>[2]>) => {
+    const result = await enterLeave(server, actor, { ...day, kind: 'annual', ...change });
+    assert.ok('id' in result, JSON.stringify(result));
+    return result.id;
+  };
+  assert.equal(refusal(await enterLeave(server, clerk, { ...day, kind: 'family-violence' })), 'for_owner');
+  const hidden = await entered(first, { kind: 'family-violence' });
+  assert.equal(refusal(await enterLeave(server, clerk, { ...day, kind: 'sick', replaces: hidden })), 'for_owner');
+  const asked = await entered(clerk, { date: parseDate('2025-07-02') });
+  assert.equal(refusal(await enterLeave(server, clerk, { ...day, date: parseDate('2025-07-02'), kind: 'family-violence', replaces: asked })), 'for_owner');
+  assert.equal(refusal(await approveLeave(server, clerk, [asked])), 'not_allowed');
+  assert.equal(await approveLeave(server, second, [asked, hidden]), undefined);
+  const sick = await entered(clerk, { date: parseDate('2025-07-02'), kind: 'sick', replaces: asked });
+  assert.equal(refusal(await enterLeave(server, clerk, { ...day, date: parseDate('2025-07-02'), kind: 'annual' })), 'already_entered');
+  const own = await entered(first, { date: parseDate('2025-07-03') });
+  assert.equal(refusal(await approveLeave(server, first, [own])), 'own_entry');
+  const stranger = { tenant: theirs, user: (await all(server, theirs, `INSERT INTO users (tenant_id, id, name, role)
+    VALUES ($1, gen_random_uuid(), 'Tama', 'owner') RETURNING id`, [theirs]))[0].id };
+  assert.equal(refusal(await enterLeave(server, stranger, { ...day, kind: 'annual' })), 'unknown_employment');
+  assert.equal(refusal(await approveLeave(server, stranger, [sick])), 'not_waiting');
+  const copy = (replaces: string | null, hours: number, date = day.date) =>
+    all(server, mine, `INSERT INTO leave (tenant_id, id, employment_id, taken_on, replaces, kind, hours_hundredths, entered_by)
+      VALUES ($1, gen_random_uuid(), $2, $3, $4, 'annual', $5, $6)`, [mine, employmentId, date, replaces, hours, clerk.user]);
+  await assert.rejects(copy(null, 100), /leave_first_of_day/);
+  await assert.rejects(copy(asked, 100), /duplicate key/);
+  await assert.rejects(copy(hidden, 2401), /check constraint/);
+  await assert.rejects(copy(hidden, -1), /check constraint/);
+  await assert.rejects(copy(null, 0, parseDate('2025-07-05')), /check constraint/);
+  await assert.rejects(copy(sick, 100, parseDate('2025-07-05')), /foreign key/);
+  for (const [index, kind] of leaveKinds.entries()) await entered(first, { date: parseDate(`2025-07-1${index}`), kind });
+  const shown = async (actor: typeof clerk) => {
+    const list = await listLeave(server, actor, { from: day.date, to: parseDate('2025-07-07') });
+    assert.ok(Array.isArray(list));
+    return list.map((record) => (record.kind === 'for-owner' ? [record.kind] : [record.kind, record.hoursHundredths, record.approvedBy]));
+  };
+  assert.deepEqual(await shown(clerk), [['for-owner'], ['sick', 800n, null], ['annual', 800n, null]]);
+  assert.deepEqual(await shown(second), [['family-violence', 800n, second.user], ['sick', 800n, null], ['annual', 800n, null]]);
+  for (const table of ['leave', 'leave_approvals']) {
+    assert.equal(await count(theirs, table), 0);
+    await assert.rejects(all(server, mine, `DELETE FROM ${table}`), /permission denied/);
+    await assert.rejects(all(owner, mine, `UPDATE ${table} SET tenant_id = tenant_id`), /is not allowed/);
+    await assert.rejects(all(owner, mine, `DELETE FROM ${table}`), /is not allowed/);
+    await assert.rejects(all(owner, mine, `TRUNCATE ${table} CASCADE`), /is not allowed/);
+  }
 });

@@ -1,18 +1,29 @@
 import * as shared from '../../../../libs/database/src/check.ts';
 import type { Migration } from '../../../../libs/database/src/migrations.ts';
 
+const { tenantPolicy, lookedUp } = shared;
+
 export const expectedTables: shared.Expected = {
-  declarations: { policies: [shared.tenantPolicy], triggers: ['empty', 'keep'] },
-  employees: { policies: [shared.tenantPolicy], triggers: ['empty', 'keep', 'keys'] },
-  employers: { policies: [shared.tenantPolicy], triggers: ['empty', 'keep'] },
-  employments: { policies: [shared.tenantPolicy], triggers: ['empty', 'keep', 'keys', 'once'] },
-  events: { policies: [shared.tenantPolicy], triggers: ['empty', 'keep'] },
-  opening_days: { policies: [shared.tenantPolicy], triggers: ['empty', 'keep'] },
-  opening_leave: { policies: [shared.tenantPolicy], triggers: ['empty', 'keep'] },
-  opening_pay: { policies: [shared.tenantPolicy], triggers: ['empty', 'keep'] },
-  switches: { policies: [shared.tenantPolicy], triggers: ['empty', 'keep'] },
-  imports: { policies: [shared.tenantPolicy], triggers: ['empty', 'keep'] },
-  terms: { policies: [shared.tenantPolicy], triggers: ['empty', 'keep'] },
+  declarations: { policies: [tenantPolicy], triggers: ['empty', 'keep'] },
+  employees: { policies: [tenantPolicy], triggers: ['empty', 'keep', 'keys'] },
+  employers: { policies: [tenantPolicy], triggers: ['empty', 'keep'] },
+  employments: { policies: [tenantPolicy], triggers: ['empty', 'keep', 'keys', 'once'] },
+  employee_events: { policies: [tenantPolicy], triggers: ['empty', 'keep'] },
+  events: { policies: [tenantPolicy], triggers: ['empty', 'keep'] },
+  hours: { policies: [tenantPolicy], triggers: ['empty', 'keep'] },
+  hours_approvals: { policies: [tenantPolicy], triggers: ['empty', 'keep'] },
+  leave: { policies: [tenantPolicy], triggers: ['empty', 'keep'] },
+  leave_approvals: { policies: [tenantPolicy], triggers: ['empty', 'keep'] },
+  identities: { policies: lookedUp.identities, triggers: [] },
+  link_codes: { policies: lookedUp.linkCodes, triggers: [] },
+  sessions: { policies: lookedUp.sessions, triggers: [], deletes: true },
+  users: { policies: [tenantPolicy], triggers: [] },
+  opening_days: { policies: [tenantPolicy], triggers: ['empty', 'keep'] },
+  opening_leave: { policies: [tenantPolicy], triggers: ['empty', 'keep'] },
+  opening_pay: { policies: [tenantPolicy], triggers: ['empty', 'keep'] },
+  switches: { policies: [tenantPolicy], triggers: ['empty', 'keep'] },
+  imports: { policies: [tenantPolicy], triggers: ['empty', 'keep'] },
+  terms: { policies: [tenantPolicy], triggers: ['empty', 'keep'] },
 };
 
 export function judge(facts: shared.Facts, files: Migration[]): string[] {

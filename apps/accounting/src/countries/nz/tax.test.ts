@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import type { PaidLine, TaxSettings } from '../tax.ts';
-import { codes, paidInPart, split } from './tax.ts';
+import { codes, labels, paidInPart, split } from './tax.ts';
 
 const settings: TaxSettings = {
   registered: true,
@@ -187,4 +187,9 @@ test('paying more than the total, or a document of nothing, is refused', () => {
   assert.equal(refusal(paidInPart([{ ...lines[0]!, gross: -100n }], paidSoFar(0n))), 'not-built');
   assert.equal(refusal(paidInPart(lines, { minor: 1n, currency: 'USD' })), 'not-built');
   assert.equal(refusal(paidInPart([{ ...lines[0]!, currency: 'USD' }], paidSoFar(1n))), 'not-built');
+});
+
+test('every tax code and reason has a label, and nothing else does', () => {
+  const named = codes(settings).flatMap(({ code, reasons }) => [code, ...reasons]);
+  assert.deepEqual(Object.keys(labels).sort(), named.sort());
 });

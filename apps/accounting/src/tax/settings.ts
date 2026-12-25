@@ -34,9 +34,14 @@ export async function registration(client: PoolClient, tenant: string): Promise<
 
 export async function lastTaxed(client: PoolClient, tenant: string): Promise<string | null> {
   const { rows } = await client.query<{ date: string | null }>(
-    `SELECT max(d.due_date)::text AS date FROM bank_matches m
-     JOIN tax_dues d ON d.tenant_id = m.tenant_id AND d.posting_id = m.posting_id
-     WHERE m.tenant_id = $1 AND m.released_at IS NULL`,
+    `SELECT greatest(
+       (SELECT max(d.due_date) FROM bank_matches m
+        JOIN tax_dues d ON d.tenant_id = m.tenant_id AND d.posting_id = m.posting_id
+        WHERE m.tenant_id = $1 AND m.released_at IS NULL),
+       (SELECT max(d.due_date) FROM invoice_payments p
+        JOIN tax_dues d ON d.tenant_id = p.tenant_id AND d.posting_id = p.posting_id
+        WHERE p.tenant_id = $1),
+       (SELECT max(period_end) FROM tax_returns WHERE tenant_id = $1))::text AS date`,
     [tenant],
   );
   return rows[0].date;

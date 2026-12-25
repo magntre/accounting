@@ -28,6 +28,7 @@ case "$*" in
   *" --no-deps books check") [ "\${BROKEN:-}" != check ] || exit 1 ;;
   *" postgres psql -XAtq "*) [ "\${BROKEN:-}" != listing ] || exit 1; printf '%s\\n' \${TENANTS-} ;;
   *" --no-deps books outbox check --tenant "?*) [ "\${BROKEN:-}" != waiting ] || exit 1 ;;
+  *" --no-deps accounting books ledger-check --tenant "?*) [ "\${BROKEN:-}" != reading ] || exit 1 ;;
   "image inspect"* | "build "* | "pull "*) echo "sha256:$(printf %064d 1)" ;;
   *" --no-deps expiry") [ "\${BROKEN:-}" != certificates ] || exit 1 ;;
   *" ps --status running --services") [ "\${BROKEN:-}" != docker ] || exit 1; printf '%s\\n' \${RUNNING-postgres core ledger accounting-outbox accounting-feed accounting} ;;
@@ -102,12 +103,13 @@ test('the core is given the digest of each secret, and accounting one tenant of 
   const tenant = read('tenant').trim();
   assert.match(read('ledger/core.secret'), /^[A-Za-z0-9_-]{43}$/);
   assert.notEqual(read('accounting/core.secret'), read('ledger/core.secret'));
+  assert.notEqual(read('accounting/web.core.secret'), read('accounting/core.secret'));
   assert.match(tenant, /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
   assert.deepEqual(JSON.parse(read('core/config.json')).targets[1], {
     name: 'accounting',
     address: 'accounting-feed:8443',
     registeredBy: 'accounting',
-    scopes: ['accounting.bank_lines', 'accounting.invoices'],
+    scopes: ['accounting.bank_lines', 'accounting.invoices', 'accounting.payroll'],
   });
   assert.deepEqual(JSON.parse(read('core/config.json')).callers, [
     { name: 'ledger-service', secrets: [digest('ledger/core.secret')] },
@@ -117,6 +119,11 @@ test('the core is given the digest of each secret, and accounting one tenant of 
       grants: [
         { target: 'ledger', tenants: [tenant], scopes: ['ledger.read', 'ledger.post', 'ledger.accounts', 'ledger.ledgers'] },
       ],
+    },
+    {
+      name: 'accounting-web',
+      secrets: [digest('accounting/web.core.secret')],
+      grants: [{ target: 'ledger', tenants: [tenant], scopes: ['ledger.read'] }],
     },
   ]);
 });
@@ -132,14 +139,16 @@ test('an installation without accounting keeps its core config and is told what 
   assert.match(refused.stderr, /add this caller[^]*"name": "accounting"/);
   assert.match(refused.stderr, /add this target[^]*"registeredBy": "accounting"/);
   assert.equal(readFileSync(config, 'utf8'), '{ "callers": [] }');
-  const caller = /add this caller[^\n]*\n([^]*?)setup: add this target/.exec(refused.stderr)![1]!;
+  assert.match(refused.stderr, /for the web server[^]*"name": "accounting-web"[^]*"scopes": \["ledger\.read"\]/);
+  const blocks = /add this caller[^\n]*\n([^]*?)setup: add this target[^]*?for the web server[^\n]*\n([^]*)$/.exec(refused.stderr)!;
+  const caller = `${blocks[1]}, ${blocks[2]}`;
   writeFileSync(config, `{ "callers": [${caller}] }`);
   const half = files(box);
   assert.equal(half.status, 1);
   assert.doesNotMatch(half.stderr, /add this caller/);
   assert.match(half.stderr, /add this target/);
-  writeFileSync(config, `{ "callers": [${caller}], "targets": [{ "scopes": ["accounting.bank_lines"] }] }`);
-  assert.match(files(box).stderr, /add this target[^]*"accounting\.invoices"/);
+  writeFileSync(config, `{ "callers": [${caller}], "targets": [{ "scopes": ["accounting.bank_lines", "accounting.invoices"] }] }`);
+  assert.match(files(box).stderr, /add this target[^]*"accounting\.payroll"/);
 });
 
 test('database rules for accounting are added to an existing file once', (t) => {
@@ -167,6 +176,7 @@ test('secrets and keys are readable only by their owner, certificates by all', (
     ['migrator/migrator.pgpass', 1654],
     ['postgres/server.key', 999],
     ['accounting/core.secret', 1000],
+    ['accounting/web.core.secret', 1000],
     ['accounting/database.password', 1000],
     ['accounting-migrator/database.password', 1000],
   ] as const) {
@@ -180,6 +190,7 @@ test('secrets and keys are readable only by their owner, certificates by all', (
     ['accounting/database.password', 0o400],
     ['accounting-migrator/database.password', 0o400],
     ['accounting/core.secret', 0o400],
+    ['accounting/web.core.secret', 0o400],
     ['core/signing.key', 0o400],
     ['core/config.json', 0o444],
     ['ledger/server.pem', 0o444],
@@ -288,8 +299,17 @@ test('only the web server is published, on this host unless told otherwise, and 
   assert.match(web, /^    ports:$/m);
   assert.match(web, /^    networks: \[back, front\]$/m);
   assert.equal(compose.match(/front/g)?.length, 2);
-  assert.deepEqual(web.match(/(?<=\/)[\w.-]+(?=:\/(?:pki|web)\b)/g), ['database.password', 'database-ca.pem', 'web']);
-  assert.doesNotMatch(web, /core\.secret|ACCOUNTING_CORE|ACCOUNTING_LEDGER/);
+  assert.deepEqual(web.match(/(?<=\/)[\w.-]+(?=:\/(?:pki|web)\b)/g), [
+    'database.password',
+    'database-ca.pem',
+    'web.core.secret',
+    'core-ca.pem',
+    'server-ca.pem',
+    'web',
+  ]);
+  assert.match(web, /^      <<: \[\*books, \*ledger-calls\]\n      ACCOUNTING_LEDGER_ACCESS: read$/m);
+  assert.match(web, /\/accounting\/web\.core\.secret:\/pki\/core\.secret:ro$/m);
+  assert.doesNotMatch(web, /\/accounting\/core\.secret/);
   assert.match(compose, /^x-offline: &offline\n  pull_policy: never$/m);
 });
 
@@ -387,6 +407,7 @@ test('check is quiet about a healthy installation, and names whatever needs atte
     [{ RUNNING: 'postgres core ledger accounting-outbox accounting' }, /accounting-feed is not running/],
     [{ RUNNING: 'postgres core ledger accounting-feed accounting' }, /accounting-outbox is not running/],
     [{ BROKEN: 'waiting' }, /postings wait too long for the ledger/],
+    [{ BROKEN: 'reading' }, /the web server cannot read the ledger/],
     [{ TENANTS: '00000000-0000-4000-8000-000000000000 11111111-1111-4111-8111-111111111111' }, /tenant 11111111-1111-4111-8111-111111111111 has books here/],
     [{ BROKEN: 'listing' }, /the businesses in accounting's database could not be listed/],
     [{ RUNNING: '' }, /ledger is not running/],

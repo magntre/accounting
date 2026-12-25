@@ -1,0 +1,265 @@
+import { randomUUID } from 'node:crypto';
+import type { PoolClient } from 'pg';
+import { lockPostings, openingDate } from '../books/opening-balances.ts';
+import { registration, settingsOn } from '../tax/settings.ts';
+import { bookInvoice, bookPayments, type BookedLine, type BookedPayment, type Books, type Entry } from './booking.ts';
+import type { Delivery, Sale, SalePayment } from './delivery.ts';
+import type { BookReason } from './intake.ts';
+
+type Standing = { id: string; lines: (BookedLine & { taxRow: string | null })[]; paid: bigint };
+type Given = Books & { registrationId?: string };
+
+async function booksOn(client: PoolClient, tenant: string, date: string): Promise<Given> {
+  const found = await registration(client, tenant);
+  if ('refused' in found) throw new Error('the books are not set up');
+  const current = found.history.some(({ startsOn }) => startsOn <= date) ? settingsOn(found, date) : undefined;
+  if (current && 'refused' in current) throw new Error('the tax settings are not usable');
+  const books = await client.query<{ currency: string }>('SELECT home_currency AS currency FROM books WHERE tenant_id = $1', [
+    tenant,
+  ]);
+  const roles = await client.query<{ role: string; id: string }>(
+    `SELECT role, id FROM accounts WHERE tenant_id = $1 AND role IN ('receivable', 'sales', 'tax', 'tax_pending')`,
+    [tenant],
+  );
+  const account = (role: string) => {
+    const held = roles.rows.find((row) => row.role === role);
+    if (!held) throw new Error(`no account has the role ${role}`);
+    return held.id;
+  };
+  const gateways = await client.query<{ gateway: string; currency: string; account: string }>(
+    `SELECT DISTINCT ON (gateway, currency) gateway, currency, account_id AS account
+     FROM gateways WHERE tenant_id = $1 ORDER BY gateway, currency, seq DESC`,
+    [tenant],
+  );
+  return {
+    currency: books.rows[0]!.currency,
+    settings: current?.settings,
+    tax: found.country.tax,
+    registrationId: found.id,
+    accounts: {
+      get receivable() {
+        return account('receivable');
+      },
+      get sales() {
+        return account('sales');
+      },
+      get tax() {
+        return account('tax');
+      },
+      get taxPending() {
+        return account('tax_pending');
+      },
+    },
+    gateway: (gateway, currency) =>
+      gateways.rows.find((row) => row.gateway === gateway && row.currency === currency)?.account,
+  };
+}
+
+async function standingOf(client: PoolClient, tenant: string, sourceId: string): Promise<Standing | undefined> {
+  const { rows } = await client.query<{
+    id: string;
+    net: string | null;
+    tax: string;
+    gross: string;
+    taxRow: string | null;
+    code: BookedLine['code'] | null;
+    dueGross: string;
+    dueTax: string;
+    paid: string;
+  }>(
+    `SELECT d.id, l.net::text, l.tax::text, l.gross::text, t.id AS "taxRow", t.code,
+       coalesce(u.gross, 0)::text AS "dueGross", coalesce(u.tax, 0)::text AS "dueTax",
+       (SELECT coalesce(sum(p.amount), 0) FROM invoice_payments p
+        WHERE p.tenant_id = d.tenant_id AND p.document_id = d.id)::text AS paid
+     FROM documents d
+     LEFT JOIN document_lines l ON l.tenant_id = d.tenant_id AND l.document_id = d.id
+     LEFT JOIN tax_rows t ON t.tenant_id = l.tenant_id AND t.document_id = l.document_id AND t.position = l.position
+     LEFT JOIN LATERAL (SELECT sum(x.gross) AS gross, sum(x.tax) AS tax FROM tax_dues x
+       WHERE x.tenant_id = t.tenant_id AND x.tax_row_id = t.id AND NOT EXISTS (SELECT FROM postings p
+         WHERE p.tenant_id = x.tenant_id AND p.id = x.posting_id AND p.state = 'refused'
+           AND p.kind IN ('bank', 'reversal'))) u ON true
+     WHERE d.tenant_id = $1 AND d.source_id = $2 ORDER BY l.position`,
+    [tenant, sourceId],
+  );
+  if (!rows.length) return undefined;
+  return {
+    id: rows[0]!.id,
+    paid: BigInt(rows[0]!.paid),
+    lines: rows.filter(({ net }) => net !== null).map((row) => ({
+      code: row.code ?? 'outside',
+      taxRow: row.taxRow,
+      net: BigInt(row.net!),
+      tax: BigInt(row.tax),
+      gross: BigInt(row.gross),
+      dueGross: BigInt(row.dueGross),
+      dueTax: BigInt(row.dueTax),
+    })),
+  };
+}
+
+async function post(
+  client: PoolClient,
+  tenant: string,
+  kind: 'invoice' | 'payment',
+  { key, date, lines }: Entry,
+  currency: string,
+): Promise<string | undefined> {
+  const id = randomUUID();
+  const { rowCount } = await client.query(
+    `INSERT INTO postings (tenant_id, id, kind, external_id, posting_date) VALUES ($1, $2, $3, $4, $5)
+     ON CONFLICT (tenant_id, external_id) WHERE state <> 'refused' DO NOTHING`,
+    [tenant, id, kind, key, date],
+  );
+  if (!rowCount) return undefined;
+  for (const [position, { account, side, amount }] of lines.entries()) {
+    await client.query(
+      `INSERT INTO posting_lines (tenant_id, posting_id, position, account_id, side, amount, currency)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+      [tenant, id, position + 1, account, side, String(amount), currency],
+    );
+  }
+  return id;
+}
+
+async function pay(
+  client: PoolClient,
+  tenant: string,
+  document: string,
+  taxRows: (string | null)[],
+  payments: SalePayment[],
+  booked: BookedPayment[],
+  currency: string,
+): Promise<BookReason | undefined> {
+  for (const { key, entry, dues } of booked) {
+    const payment = payments.find((candidate) => candidate.key === key)!;
+    const posting = await post(client, tenant, 'payment', entry, currency);
+    if (!posting) return 'PAYMENT_ID_IN_USE';
+    const { rowCount } = await client.query(
+      `INSERT INTO invoice_payments (tenant_id, gateway, payment_id, document_id, posting_id, paid_on, amount)
+       VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT DO NOTHING`,
+      [tenant, payment.gateway, payment.id, document, posting, payment.date, String(payment.applied)],
+    );
+    if (!rowCount) return 'PAYMENT_ID_IN_USE';
+    for (const { line, net, tax, gross } of dues) {
+      await client.query(
+        `INSERT INTO tax_dues (tenant_id, id, tax_row_id, posting_id, due_date, net, tax, gross, home_net, home_tax, home_gross)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $6, $7, $8)`,
+        [tenant, randomUUID(), taxRows[line], posting, payment.date, String(net), String(tax), String(gross)],
+      );
+    }
+  }
+  return undefined;
+}
+
+async function create(
+  client: PoolClient,
+  tenant: string,
+  sourceId: string,
+  party: string,
+  sale: Sale,
+): Promise<BookReason | undefined> {
+  const books = await booksOn(client, tenant, sale.date);
+  const booking = bookInvoice(sourceId, sale, books);
+  if ('reason' in booking) return booking.reason;
+  const id = randomUUID();
+  const { rowCount } = await client.query(
+    `INSERT INTO documents (tenant_id, id, kind, number, party, document_date, currency, source_id)
+     VALUES ($1, $2, 'invoice', $3, $4, $5, $6, $7) ON CONFLICT DO NOTHING`,
+    [tenant, id, sale.number, party, sale.date, sale.currency, sourceId],
+  );
+  if (!rowCount) return 'NUMBER_IN_USE';
+  const taxRows: (string | null)[] = [];
+  for (const [index, { code, reason, net, tax, gross }] of booking.lines.entries()) {
+    const position = index + 1;
+    const amounts = [net, tax, gross].map(String);
+    await client.query(
+      `INSERT INTO document_lines (tenant_id, document_id, position, account_id, net, tax, gross)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+      [tenant, id, position, books.accounts.sales, ...amounts],
+    );
+    const taxRow = books.settings ? randomUUID() : null;
+    taxRows.push(taxRow);
+    if (!taxRow) continue;
+    await client.query(
+      `INSERT INTO tax_rows (tenant_id, id, document_id, registration_id, position, direction, code, reason,
+         currency, net, tax, gross, home_net, home_tax, home_gross)
+       VALUES ($1, $2, $3, $4, $5, 'sale', $6, $7, $8, $9, $10, $11, $9, $10, $11)`,
+      [tenant, taxRow, id, books.registrationId, position, code, reason, sale.currency, ...amounts],
+    );
+  }
+  if (booking.invoice && !(await post(client, tenant, 'invoice', booking.invoice, sale.currency))) {
+    throw new Error('the key of the invoice entry is taken');
+  }
+  return pay(client, tenant, id, taxRows, sale.payments, booking.payments, sale.currency);
+}
+
+async function numberTaken(client: PoolClient, tenant: string, sourceId: string, number: string): Promise<boolean> {
+  const { rowCount } = await client.query(
+    `SELECT FROM documents WHERE tenant_id = $1 AND number = $2 AND source_id IS NOT NULL
+     UNION ALL SELECT FROM sent_invoices WHERE tenant_id = $1 AND unbooked_number = $2 AND source_id <> $3`,
+    [tenant, number, sourceId],
+  );
+  return !!rowCount;
+}
+
+async function attach(
+  client: PoolClient,
+  tenant: string,
+  sourceId: string,
+  sale: Sale,
+  open: bigint,
+): Promise<BookReason | undefined> {
+  const { rows } = await client.query<{ id: string }>(
+    `SELECT d.id FROM documents d JOIN document_lines l ON l.tenant_id = d.tenant_id AND l.document_id = d.id
+     WHERE d.tenant_id = $1 AND d.kind = 'invoice' AND d.number = $2 AND d.currency = $3
+       AND d.source_id IS NULL AND d.removed_at IS NULL
+       AND NOT EXISTS (SELECT FROM allocations a
+         JOIN bank_matches m ON m.tenant_id = a.tenant_id AND m.id = a.match_id AND m.released_at IS NULL
+         WHERE a.tenant_id = d.tenant_id AND a.document_id = d.id)
+     GROUP BY d.tenant_id, d.id HAVING sum(l.gross) = $4`,
+    [tenant, sale.number, sale.currency, String(open)],
+  );
+  if (rows.length !== 1) return 'BEFORE_OPENING_UNMATCHED';
+  await client.query('UPDATE documents SET source_id = $3 WHERE tenant_id = $1 AND id = $2', [tenant, rows[0]!.id, sourceId]);
+  return undefined;
+}
+
+export async function recordSale(
+  client: PoolClient,
+  tenant: string,
+  { invoiceId, contact, sale }: Delivery,
+  payments: string[],
+): Promise<BookReason | undefined> {
+  if (!contact || !sale) throw new Error('only a delivery that is not held is booked');
+  await lockPostings(client, tenant);
+  const openedOn = await openingDate(client, tenant);
+  let added = sale.payments.filter(({ key }) => payments.includes(key));
+  let standing = await standingOf(client, tenant, invoiceId);
+  if (!standing && (await numberTaken(client, tenant, invoiceId, sale.number))) return 'NUMBER_IN_USE';
+  if (openedOn && !standing && sale.date <= openedOn) {
+    const before = sale.payments.filter(({ date }) => date <= openedOn);
+    const open =
+      sale.lines.reduce((sum, { net, tax }) => sum + net + tax, 0n) - before.reduce((sum, { applied }) => sum + applied, 0n);
+    if (open === 0n) {
+      await client.query('UPDATE sent_invoices SET unbooked_number = $3 WHERE tenant_id = $1 AND source_id = $2', [
+        tenant,
+        invoiceId,
+        sale.number,
+      ]);
+      return undefined;
+    }
+    const reason = await attach(client, tenant, invoiceId, sale, open);
+    if (reason) return reason;
+    added = added.filter(({ date }) => date > openedOn);
+    standing = await standingOf(client, tenant, invoiceId);
+  } else if (openedOn && added.some(({ date }) => date <= openedOn)) {
+    return 'BEFORE_OPENING_UNMATCHED';
+  }
+  if (!standing) return create(client, tenant, invoiceId, contact.name, { ...sale, payments: added });
+  const books = await booksOn(client, tenant, sale.date);
+  const taxed = standing.lines.some(({ taxRow }) => taxRow !== null);
+  const paid = bookPayments(standing.lines, standing.paid, added, { ...books, settings: taxed ? books.settings : undefined });
+  if ('reason' in paid) return paid.reason;
+  const taxRows = standing.lines.map(({ taxRow }) => taxRow);
+  return pay(client, tenant, standing.id, taxRows, added, paid.booked, sale.currency);
+}

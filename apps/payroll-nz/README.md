@@ -27,6 +27,9 @@ owns nothing. Both roles and the database are made by whoever runs the server.
 | `opening-leave import --tenant T --by NAME` | reads where each employment's leave stands as CSV on standard input |
 | `opening-leave list --tenant T` | writes it as the same CSV |
 | `history show --tenant T --employee CODE` | writes one employee's history from before the switch |
+| `users add --tenant T --by NAME --provider P --name NAME --role owner\|clerk` | adds a user and writes a one-time code to link their account |
+| `users code\|unlink\|disable --tenant T --by NAME --user ID` | issues a new code, unlinks or disables a user |
+| `users list --tenant T` | lists the users and their roles |
 
 Running `setup` again with the same values does nothing; with another time zone
 it is refused. A wrong tenant or time zone cannot be changed yet. Exit codes: `0`
@@ -39,6 +42,8 @@ database.
 | `PAYROLL_NZ_MIGRATOR_DATABASE` | the same as the owner, for `migrate` only |
 | `…_PASSWORD_FILE` | a file holding the password of either |
 | `PAYROLL_NZ_INSECURE_DATABASE_CONNECTION` | `1` turns TLS off, for tests only |
+| `PAYROLL_NZ_SIGNIN_PROVIDERS` | the provider names `users add` accepts; any name when not set |
+| `PAYROLL_NZ_LINK_CODE_MINUTES` | how long a one-time code works, 30 by default |
 
 ### Employees
 
@@ -235,6 +240,44 @@ opening leave, pay and days, and sums to the end of the last pay period. The sum
 and over 12 months, by the day earned, and the days worked or on paid leave over
 364 days. They are not holiday pay, which may count a whole pay period longer
 than 28 days, and only regular payments.
+
+## Users
+
+A clerk sees names, hours and leave, and enters them. A clerk sees no pay rate,
+tax code, amount or reason for sensitive leave. An owner also approves, sees pay,
+and alone enters and decides family violence leave. An owner does not approve
+their own entry while another linked, enabled owner may: when that person is
+away for long, `users disable` or `users unlink` them. Payroll keeps its own
+users and sessions: no accounting account or session works here. The pages
+people sign in to are not built yet, so these rules are not enforced yet
+([ADR 0005](../../docs/adr/0005-sign-in.md),
+[ADR 0011](../../docs/adr/0011-payroll-users.md)).
+
+## Hours
+
+The hours of a day are ordinary and overtime, up to 24 together, entered once
+the day is worked, inside the employment and from the switch date on. A record
+is never changed: a correction replaces it and waits for approval again, and a
+correction to no hours takes the day away. Approving several records takes all
+or none. The functions in `src/hours/` check the user's permission and the
+rules above; no page or command calls them yet.
+
+## Leave
+
+Leave is a day of an employment, its kind and its hours, and may be entered
+ahead. It is kept, corrected and approved as hours are, with one leave record a
+day. Family violence leave is entered, corrected and approved by a user who may
+see sensitive leave; anyone else is shown only that the day is for an owner to
+sort out. The functions are in `src/leave-days/`; no page or command calls them
+yet.
+
+## What the pages show
+
+`src/views/` works out what the two pages will show: the hours of a week, and
+eight weeks of leave. Each is a plain function of the records, the employments
+and the user looking, saying what that user may enter, correct and approve. It
+only decides what to offer: the functions that keep a record check again. No
+page draws them yet.
 
 ## Comparing past pay runs
 

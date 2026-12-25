@@ -6,12 +6,14 @@ import { AccountLinesStore } from './account-lines-state.ts';
 import { accountLinesView } from './account-lines-view.ts';
 import { periodAsked, reportProblem, today } from './report-texts.ts';
 import { accountLinesExport, type LinesAsked } from './reports-api.ts';
+import { BusinessNameComponent } from './business-name.component.ts';
 
 @Component({
   selector: 'app-account-lines',
-  imports: [NoticeComponent, RouterLink],
+  imports: [BusinessNameComponent, NoticeComponent, RouterLink],
   template: `
     @let now = store.state();
+    <app-business-name />
     <h1 tabindex="-1">Account lines</h1>
     <p class="no-print">
       @if (back() === 'balance-sheet') {
@@ -53,7 +55,12 @@ import { accountLinesExport, type LinesAsked } from './reports-api.ts';
           @let view = shown()!;
           <h2>{{ view.account }}</h2>
           <p>{{ view.title }}</p>
-          <p class="muted">{{ view.earlier }}</p>
+          @if (view.changed) {
+            <p>{{ view.changed }}</p>
+          }
+          @if (view.unsummed) {
+            <p>{{ view.unsummed }}</p>
+          }
           @if (view.refused) {
             <app-notice wrong>{{ view.refused }}</app-notice>
           }
@@ -62,29 +69,49 @@ import { accountLinesExport, type LinesAsked } from './reports-api.ts';
           }
           @if (view.empty) {
             <p>Nothing is booked on this account in these days.</p>
-          } @else {
-            <table class="rows" role="table">
-              <caption class="muted">{{ view.caption }}</caption>
-              <thead>
-                <tr role="row">
-                  <th scope="col" role="columnheader" class="day">Date</th>
-                  <th scope="col" role="columnheader" class="details">What</th>
-                  <th scope="col" role="columnheader" class="amount">Debit</th>
-                  <th scope="col" role="columnheader" class="amount">Credit</th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (row of view.rows; track $index) {
-                  <tr role="row">
-                    <td role="cell" class="day">{{ row.date }}</td>
-                    <td role="cell" class="details">{{ row.what }}</td>
-                    <td role="cell" class="amount">{{ row.debit }}</td>
-                    <td role="cell" class="amount">{{ row.credit }}</td>
-                  </tr>
-                }
-              </tbody>
-            </table>
           }
+          <table class="rows" role="table">
+            <caption class="muted">{{ view.caption }}</caption>
+            <thead>
+              <tr role="row">
+                <th scope="col" role="columnheader" class="day">Date</th>
+                <th scope="col" role="columnheader" class="details">What</th>
+                <th scope="col" role="columnheader" class="amount">Debit</th>
+                <th scope="col" role="columnheader" class="amount">Credit</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (held of view.before; track $index) {
+                <tr role="row">
+                  <th scope="row" role="rowheader" colspan="2" class="balance">{{ held.label }}</th>
+                  <td role="cell" class="amount">{{ held.debit }}</td>
+                  <td role="cell" class="amount">{{ held.credit }}</td>
+                </tr>
+              }
+              @for (row of view.rows; track $index) {
+                <tr role="row">
+                  <td role="cell" class="day">{{ row.date }}</td>
+                  <td role="cell" class="details">
+                    {{ row.what }}
+                    @if (row.documents) {
+                      <div class="muted">{{ row.documents }}</div>
+                    }
+                  </td>
+                  <td role="cell" class="amount">{{ row.debit }}</td>
+                  <td role="cell" class="amount">{{ row.credit }}</td>
+                </tr>
+              }
+            </tbody>
+            <tfoot>
+              @for (held of view.atEnd; track $index) {
+                <tr role="row">
+                  <th scope="row" role="rowheader" colspan="2" class="balance">{{ held.label }}</th>
+                  <td role="cell" class="amount">{{ held.debit }}</td>
+                  <td role="cell" class="amount">{{ held.credit }}</td>
+                </tr>
+              }
+            </tfoot>
+          </table>
           @if (now.more !== 'idle' && now.more !== 'loading') {
             <app-notice wrong>
               {{ problem(now.more) }}
@@ -107,6 +134,15 @@ import { accountLinesExport, type LinesAsked } from './reports-api.ts';
   styles: `
     :host {
       --day: 7rem;
+    }
+    .details div {
+      font-weight: 400;
+      overflow-wrap: anywhere;
+    }
+    @media screen and (max-width: 700px) {
+      tr > .balance {
+        flex: 0 0 100%;
+      }
     }
     h2 {
       margin: 0;

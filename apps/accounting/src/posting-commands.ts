@@ -1,9 +1,8 @@
-import { readFileSync } from 'node:fs';
 import { setTimeout } from 'node:timers/promises';
 import { openingFile, planOpening, saveOpening, type Opening } from './books/opening-balances.ts';
 import { judgeReversalByHand, planReversal, saveReversal } from './books/reversal.ts';
+import { today } from './dates.ts';
 import { exit, refuse, type Command, type Output, type Services } from './command.ts';
-import { isTenant } from './database/database.ts';
 import { logged } from './ledger.ts';
 import { formatAmount } from './money.ts';
 import { patient } from './outbox/attempt.ts';
@@ -12,7 +11,8 @@ import { keepDelivering } from './outbox/run.ts';
 import { overdueMinutes, overduePostings, postingStore } from './outbox/store.ts';
 import { verifyBooked } from './outbox/verify.ts';
 import { refused, type Refused } from './refusal.ts';
-import { SettingsError } from './settings.ts';
+import { tooManyRows } from './reports/trial-balance.ts';
+import { tenantIn } from './settings.ts';
 
 export function delivery({ database, ledger }: Services, tenant: string, command: string, { warn }: Output): Delivery {
   return {
@@ -63,12 +63,6 @@ export async function send(context: Delivery, id: string, output: Output): Promi
   return report(sent, output);
 }
 
-
-function tenantIn(file: string): string {
-  const tenant = readFileSync(file, 'utf8').trim();
-  if (!isTenant(tenant)) throw new SettingsError(`${file} does not hold a tenant id`);
-  return tenant;
-}
 
 const openingBalances: Command = {
   required: ['tenant', 'date'],
@@ -163,6 +157,28 @@ const verify: Command = {
   },
 };
 
+const ledgerCheck: Command = {
+  required: ['tenant'],
+  ledger: () => true,
+  act: async ({ database, ledger }, { tenant }, { say }) => {
+    const [books] = await database.withTenant(tenant!, async (client) => {
+      const text = 'SELECT ledger_id AS "ledgerId", time_zone AS "timeZone" FROM books WHERE tenant_id = $1';
+      return (await client.query<{ ledgerId: string; timeZone: string }>(text, [tenant])).rows;
+    });
+    if (!books) {
+      say('the books are not set up yet, so nothing was read from the ledger');
+      return exit.done;
+    }
+    try {
+      await ledger!.getTrialBalance(tenant!, books.ledgerId, today(books.timeZone, new Date()));
+    } catch (error) {
+      if (!tooManyRows(error)) throw error;
+    }
+    say('the ledger was read');
+    return exit.done;
+  },
+};
+
 const runDelivery: Command = {
   required: ['tenant-file'],
   ledger: () => true,
@@ -197,6 +213,7 @@ const overdue: Command = {
 };
 
 export const postingCommands: Record<string, Command> = {
+  'books ledger-check': ledgerCheck,
   'opening-balances': openingBalances,
   reverse,
   'outbox list': list,
