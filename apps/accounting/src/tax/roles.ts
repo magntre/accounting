@@ -10,7 +10,10 @@ const types: Record<string, AccountType[]> = {
   tax_pending: ['liability', 'asset'],
   receivable: ['asset'],
   payable: ['liability'],
+  gateway_clearing: ['asset'],
 };
+
+const shared = new Set(['gateway_clearing']);
 
 export type Holding = { id: string; code: string; type: AccountType; role: string | null; bank: boolean; used: boolean };
 
@@ -18,7 +21,7 @@ export function judgeRole(role: string, account: Holding | undefined, holder: Ho
   const allowed = Object.hasOwn(types, role) ? types[role] : undefined;
   if (!allowed) return refused({ code: 'role', message: `a role is ${Object.keys(types).join(', ')}` });
   if (!account) return refused({ code: 'no_account', message: 'no account has this code' });
-  if (account.id === holder?.id) return false;
+  if (account.role === role) return false;
   if (account.role) return refused({ code: 'role_taken', message: `the account already has the role ${account.role}` });
   if (account.bank) return refused({ code: 'bank_account', message: 'a bank account takes no role' });
   if (!allowed.includes(account.type)) {
@@ -44,7 +47,7 @@ export async function setRole(
       [tenant, code, role],
     );
     const account = rows.find((row) => row.code === code);
-    const holder = rows.find((row) => row.role === role);
+    const holder = shared.has(role) ? undefined : rows.find((row) => row.role === role);
     const judged = judgeRole(role, account, holder);
     if (judged !== true) return judged;
     const event = { tenant, at: now, by: { operator: by }, action: 'role_set' } as const;

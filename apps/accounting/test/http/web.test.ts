@@ -271,7 +271,7 @@ test('a report reads the books of the tenant of the session, and needs a ledger'
       if (text.startsWith('SELECT ledger_id')) return { rows: [{ ledgerId: 'ledger', currency: 'NZD' }] };
       if (text.startsWith('SELECT a.id, a.code')) return { rows: [{ ...accounts[0], ledgerAccount: 'ledger-100' }] };
       if (text.startsWith('SELECT country')) return { rows: [{ country: 'NZ' }] };
-      if (/^SELECT (external_id|entry_id|r\.id|p\.posting_date)/.test(text)) return { rows: [] };
+      if (/^SELECT (external_id|entry_id|r\.id|p\.posting_date|p\.entry_id)/.test(text)) return { rows: [] };
       return client.query(text);
     },
   };
@@ -288,6 +288,10 @@ test('a report reads the books of the tenant of the session, and needs a ledger'
   const paged: (string | undefined)[] = [];
   const first = web;
   web = await start(reading, {
+    getBalance: async (given: string) => {
+      asked.push(given);
+      return { totals: [{ currency: 'NZD', debits: '2', credits: '7' }], final: false, locked_through: '' };
+    },
     getTrialBalance: async (given: string) => {
       asked.push(given);
       return { rows: [row], final: false, locked_through: '' };
@@ -307,7 +311,8 @@ test('a report reads the books of the tenant of the session, and needs a ledger'
     assert.match(answer.body, /\r\n100,Bank,asset,NZD,0\.05,,.*\r\n,Total,,NZD,0\.05,0\.00,/);
 
     const lines = '/api/reports/account-lines?code=100&from=2026-01-01&to=2026-03-31';
-    assert.equal(JSON.parse((await send('GET', lines, session('u'))).body).lines[0].debit.amount, '5');
+    const page = JSON.parse((await send('GET', lines, session('u'))).body);
+    assert.deepEqual([page.lines[0].debit.amount, page.balanceAtEnd[0].credit.amount], ['5', '5']);
     more = 'after';
     assert.equal(JSON.parse((await send('GET', `${lines}&page=before`, session('x'))).body).next, 'after');
     assert.equal(paged.at(-1), 'before');

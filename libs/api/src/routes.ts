@@ -115,15 +115,23 @@ export type AccountLine = {
   entryId: string;
   key: string;
   kind: string | null;
+  description: string | null;
+  bankLineId: string | null;
+  documents: { id: string; kind: string; number: string; party: string }[];
   debit: Money | null;
   credit: Money | null;
   decimals: number | null;
 };
 
+export type AccountBalance = { currency: string; decimals: number | null; debit: Money | null; credit: Money | null };
+
 export type AccountLinesPage = {
   account: Account;
   from: string;
   to: string;
+  balanceBefore: AccountBalance[] | null;
+  balanceAtEnd: AccountBalance[] | null;
+  changedWhileReading: boolean;
   lines: AccountLine[];
   next: string | null;
   final: boolean;

@@ -35,26 +35,44 @@ test('a trial balance is written with its amounts, its foreign rows and its warn
   ]);
 });
 
+const described: Omit<AccountLinesPage['lines'][number], 'key' | 'debit' | 'credit'> = {
+  date: '2026-04-01',
+  entryId: 'e',
+  kind: null,
+  description: null,
+  bankLineId: null,
+  documents: [],
+  decimals: 2,
+};
+
 test('the lines of every page are written one after another', () => {
   const page = (key: string, side: 'debit' | 'credit') =>
     ({
       account: { code: '100', name: 'Bank', type: 'asset' },
       unsettled,
       final: true,
-      lines: [{ date: '2026-04-01', entryId: 'e', key, kind: null, debit: null, credit: null, [side]: money('5') }],
+      lines: [{ ...described, key, debit: null, credit: null, [side]: money('5') }],
     }) as unknown as AccountLinesPage;
   assert.deepEqual(accountLinesCsv([page('a', 'debit'), page('b', 'credit')]).split('\r\n'), [
-    'date,code,name,entry,entry id,currency,debit,credit,note',
-    '2026-04-01,100,Bank,a,e,NZD,0.05,,',
-    '2026-04-01,100,Bank,b,e,NZD,,0.05,',
+    'date,code,name,entry,entry id,currency,debit,credit,note,description',
+    '2026-04-01,100,Bank,a,e,NZD,0.05,,,',
+    '2026-04-01,100,Bank,b,e,NZD,,0.05,,',
     '',
   ]);
 });
 
+test('the description of a line is its bank text and what it paid, never run by a sheet', () => {
+  const documents = [{ id: 'd', kind: 'bill', number: '7', party: 'Someone' }];
+  const line = { ...described, key: 'a', debit: money('5'), credit: null, description: '=1+1', documents };
+  const page = { account: { code: '100', name: 'Bank', type: 'asset' }, unsettled, final: true, lines: [line] };
+  const [, row] = accountLinesCsv([page as unknown as AccountLinesPage]).split('\r\n');
+  assert.equal(row, "2026-04-01,100,Bank,a,e,NZD,0.05,,,'=1+1; bill 7 Someone");
+});
+
 test('the note of the account lines says what the last page says', () => {
-  const line = { date: '2026-04-01', entryId: 'e', key: 'a', kind: null, debit: money('5'), credit: null };
+  const line = { ...described, key: 'a', debit: money('5'), credit: null };
   const page = (final: boolean) =>
     ({ account: { code: '100', name: 'Bank', type: 'asset' }, unsettled, final, lines: [line] }) as unknown as AccountLinesPage;
   const [, first] = accountLinesCsv([page(true), page(false)]).split('\r\n');
-  assert.ok(first.endsWith(',not final: the period is not locked'), first);
+  assert.ok(first.endsWith(',not final: the period is not locked,'), first);
 });

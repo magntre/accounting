@@ -117,3 +117,25 @@ test('a role names one fitting account and moves only while that account has no 
   assert.match((await role('800', 'tax'))[1], /has postings/);
   await assert.rejects(inTenant("UPDATE accounts SET role = NULL WHERE code = '820'"), /never changes/);
 });
+
+test('several accounts clear gateways, and each gateway and currency names one of them', async () => {
+  const role = (code: string) => command(`accounts role --code ${code} --role gateway_clearing`);
+  const set = (currency: string, code: string) => command(`gateways set --gateway card --currency ${currency} --code ${code}`);
+  await inTenant(`INSERT INTO accounts (tenant_id, id, code, name, type)
+    VALUES ('${mine}', gen_random_uuid(), '630', 'x', 'asset'), ('${mine}', gen_random_uuid(), '640', 'x', 'asset')`);
+
+  assert.equal((await set('NZD', '630'))[0], exit.refusedInput);
+  assert.equal((await role('630'))[0], exit.done);
+  assert.equal((await role('640'))[0], exit.done);
+  assert.deepEqual(await set('NZD', '630'), [exit.done, 'card NZD now clears into account 630']);
+  assert.deepEqual(await set('NZD', '630'), [exit.done, 'card NZD already cleared into account 630']);
+  assert.deepEqual(await set('USD', '630'), [exit.done, 'card USD now clears into account 630']);
+  assert.deepEqual(await set('NZD', '640'), [exit.done, 'card NZD now clears into account 640']);
+  assert.deepEqual(await command('gateways list'), [exit.done, 'card NZD 640\ncard USD 630']);
+  assert.deepEqual(await command('gateways list', theirs), [exit.done, 'there are no gateways']);
+  const events = "SELECT reason FROM events WHERE action = 'gateway_set' ORDER BY seq";
+  assert.deepEqual((await inTenant(events)).map(({ reason }) => reason), ['nzd', 'usd', 'nzd']);
+  const history = (await command('gateways list --history'))[1].replaceAll(/ set \S+ by /g, ' by ');
+  assert.equal(history, 'card NZD 640 by operator\ncard NZD 630 by operator\ncard USD 630 by operator');
+  await assert.rejects(inTenant('DELETE FROM gateways'), /permission denied/);
+});
