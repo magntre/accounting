@@ -1,0 +1,30 @@
+import { accounts } from './bank.ts';
+import { expect, test } from './fixtures.ts';
+
+test.use({ baseURL: 'https://accounting:8443' });
+
+const line = (row: number, amount: string, description: string, verdict: string, chosen: boolean) => ({ row, date: '2026-03-12', amount: { amount, currency: 'NZD' }, description, verdict, chosen });
+const lines = [line(2, '241500', 'Direct credit KOWHAI CAFE', 'new', true), line(3, '-1250', 'Monthly account fee', 'possible', false)];
+
+test('a bank file is checked, a doubtful line is added and the lines are taken in', async ({ page }) => {
+  await page.route('**/api/session', (route) => route.fulfill({ json: { user: { name: 'Robin Vale' }, currency: 'NZD', decimals: 2, timeZone: 'Pacific/Auckland' } }));
+  await page.route('**/api/bank/accounts', (route) => route.fulfill({ json: { accounts } }));
+  let stored = 0;
+  await page.route('**/api/bank/accounts/*/uploads?*', (route) => {
+    const url = route.request().url();
+    const kept = !url.includes('dryRun');
+    stored += Number(kept);
+    const answered = lines.map((each) => ({ ...each, chosen: url.includes('add=3') || each.chosen }));
+    return route.fulfill({ json: { lines: answered, zero: 0, early: 0, upload: kept ? 'u-1' : null } });
+  });
+  await page.goto('/bank/imports');
+  await page.getByLabel('Bank file (CSV)').setInputFiles({ name: 'statement.csv', mimeType: 'text/csv', buffer: Buffer.from('Date,Amount,Details\n') });
+  await page.getByRole('button', { name: 'Check file' }).click();
+  await expect(page.getByText('Nothing is taken in yet.')).toBeVisible();
+  expect(stored).toBe(0);
+  await page.getByRole('checkbox', { name: /Take in anyway: Monthly account fee/ }).check();
+  const sent = page.waitForRequest('**/uploads?add=3');
+  await page.getByRole('button', { name: 'Take in 2 lines' }).click();
+  expect((await sent).headers()['content-type']).toBe('text/csv');
+  await expect(page.getByText('Took in 2 lines.')).toBeVisible();
+});
