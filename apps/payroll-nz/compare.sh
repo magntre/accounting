@@ -24,4 +24,4 @@ exec docker run --rm --network none --read-only \
   -v "$root/libs/payroll-nz:/work/libs/payroll-nz:ro" \
   -v "$root/package.json:/work/package.json:ro" \
   -v "$data:/data:ro" \
-  -w /work --entrypoint node "$image" apps/payroll-nz/src/main.ts /data
+  -w /work --entrypoint node "$image" apps/payroll-nz/src/compare-main.ts /data

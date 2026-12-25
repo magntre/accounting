@@ -3,8 +3,7 @@ import type { Migration } from './migrations.ts';
 
 export { readFacts, type Facts } from '../../../../libs/database/src/check.ts';
 
-const tenantOnly = '(tenant_id = ( SELECT current_tenant_id() AS current_tenant_id))';
-const tenantPolicy = `tenant PERMISSIVE ALL {public} ${tenantOnly} ${tenantOnly}`;
+const { tenantPolicy } = shared;
 
 const unsetSeesNothing =
   "(tenant_id = ( SELECT (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid AS \"nullif\"))";
