@@ -9,8 +9,8 @@ import { refused, type Refused } from '../refusal.ts';
 import { unsettledTo } from '../reports/reports.ts';
 import { record, type Actor } from '../users/events.ts';
 import { filedReturns, nextToFile } from './filed.ts';
-import { periodHolding } from './return-preview.ts';
-import { booked, type Row } from './returns.ts';
+import { periodHolding, previewReturn } from './return-preview.ts';
+import { duesWithin } from './returns.ts';
 import { registration, type Registration } from './settings.ts';
 
 export type Recorder = { by: Actor; now: Date };
@@ -56,6 +56,16 @@ async function takeDues(client: PoolClient, tenant: string, id: string, dues: st
   );
 }
 
+async function takenByDefault(client: PoolClient, tenant: string, found: Registration, period: Period) {
+  const filed = await filedReturns(client, tenant, found);
+  const dues = await duesWithin(client, tenant, filed.at(0)?.start ?? period.start, period.end);
+  const preview = previewReturn(found, period, dues, filed);
+  if ('refused' in preview) return preview;
+  const late = preview.late.flatMap(({ items }) => items.filter(({ included }) => !included).map(({ due }) => due));
+  const left = new Set([...late, ...preview.unclaimed].map(({ id }) => id));
+  return dues.flatMap(({ id }) => (left.has(id) ? [] : [id]));
+}
+
 class Rollback extends Error {
   readonly why: Refused;
 
@@ -90,15 +100,12 @@ export async function markExternal(database: Database, tenant: string, end: Day,
     if ('refused' in known) return known;
     const unfit = judgePeriod(known);
     if (unfit) return unfit;
+    const taken = await takenByDefault(client, tenant, found, period);
+    if ('refused' in taken) return taken;
     const id = await insertReturn(client, tenant, found.id!, period);
-    const { rows } = await client.query<{ id: string }>(`${booked} AND d.due_date BETWEEN $2 AND $3`, [
-      tenant,
-      period.start,
-      period.end,
-    ]);
-    await takeDues(client, tenant, id, rows.map((row) => row.id));
+    await takeDues(client, tenant, id, taken);
     await record(client, { tenant, at: now, by, action: 'tax_filed', subject: id });
-    return { id, taken: rows.length };
+    return { id, taken: taken.length };
   });
 }
 

@@ -65,6 +65,13 @@ export class LinesStore {
     if (!lines.length && now.next !== null) void this.#show(async () => {});
   }
 
+  reopened(id: string): void {
+    const now = this.#state();
+    if (now.kind !== 'ready') return;
+    const lines = now.lines.map((line) => (line.id === id ? { ...line, coding: null } : line));
+    this.#state.set({ ...now, lines });
+  }
+
   async older(): Promise<void> {
     const shown = this.#state();
     if (shown.kind !== 'ready' || !shown.account || shown.next === null || shown.older === 'loading') return;

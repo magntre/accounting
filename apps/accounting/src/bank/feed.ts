@@ -153,7 +153,7 @@ export function readPull(request: ImportRequest, now: Date): Pull | FeedRefusal 
 
 const inOrder = (a: FeedLine, b: FeedLine) => (a.date + a.id < b.date + b.id ? -1 : 1);
 
-const heldDays = 3;
+export const heldDays = 3;
 
 const daysApart = (a: string, b: string) => Math.abs(Date.parse(a) - Date.parse(b)) / 86_400_000;
 

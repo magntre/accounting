@@ -1,4 +1,5 @@
 import { ApiError, type Api } from '../api.ts';
+import { dayAsked } from './report-texts.ts';
 import { routes, type AccountBalance, type AccountLine, type AccountLinesPage, type BalanceSheet, type Figure, type Money, type ProfitAndLoss, type StatementLine, type StatementSection, type TrialBalance, type TrialBalanceAccount, type TrialBalanceTotal, type Unconverted } from '../../../../../libs/api/src/routes.ts';
 
 const isMoney = (value: Money | undefined, currency: string) => typeof value?.amount === 'string' && /^-?\d{1,30}$/.test(value.amount) && value.currency === currency;
@@ -76,7 +77,7 @@ export async function accountLines(api: Api, asked: LinesAsked, next?: string): 
 
 export type ProfitAsked = { readonly from: string; readonly to: string; readonly compare: boolean };
 
-const profitQuery = ({ from, to, compare }: ProfitAsked) => new URLSearchParams({ from, to, compare: String(compare) }).toString();
+const profitQuery = ({ from, to, compare }: ProfitAsked) => new URLSearchParams({ ...(from || to ? { from, to } : {}), compare: String(compare) }).toString();
 
 const isFigure = (figure: Figure | undefined, currency: string) =>
   !!figure && isMoney(figure.amount, currency) && [figure.earlier, figure.change].every((money) => money === null || isMoney(money, currency));
@@ -96,8 +97,7 @@ const isUnconverted = (row: Unconverted) =>
 const isProfit = (body: Partial<ProfitAndLoss>, { from, to }: ProfitAsked) => {
   const currency = body.currency;
   return (
-    body.from === from &&
-    body.to === to &&
+    (from || to ? body.from === from && body.to === to : !!dayAsked(body.from) && !!dayAsked(body.to)) &&
     typeof currency === 'string' &&
     isPlaces(body.decimals) &&
     (body.comparedWith === null || typeof body.comparedWith?.from === 'string') &&
