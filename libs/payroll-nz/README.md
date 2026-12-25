@@ -21,7 +21,44 @@ rules and says whether it is a draft. The 2027-28 specification is a draft. The
 calculation steps for 2026-27 are taken from that draft too, with the 2026-27
 figures from the employer's guide, and are checked against the guide's examples.
 
-Extra pay, tailored codes (STC), KiwiSaver and ESCT are not worked out yet.
+## Extra pay and tailored codes
+
+`extra-pay.ts` takes one flat rate on a bonus or other extra pay (Income Tax
+Act 2007, section RD 17, and the guide and specification above). It needs the
+pays of the employment, one entry for each pay period and without extra pays:
+the last 4 weeks are annualised, or the 2 pays before this one when employment
+ends. The pay the extra pay is paid with is one of them, and is also given on
+its own for the student loan. A single earlier pay is annualised on its own,
+however old. With two or more, only those in the 4 weeks count, so where none
+is, as can happen with monthly pay, the extra pay is taxed as if there were no
+earlier pay; the employee may ask for a higher rate.
+Redundancy, retiring pay and employee share schemes are not
+worked out, and nor is a higher rate the employee asks for. A tailored code
+(STC) is entered as its certificate with `tailoredTaxCode`: dates, tax rate and
+student loan rate.
+
+Where the ACC levy maximum falls inside an extra pay, the 2026-27 guide takes no
+levy on any of it and the 2027-28 specification levies the part below. Each year
+follows its own document.
+
+## KiwiSaver and ESCT
+
+`kiwisaver.ts` follows the KiwiSaver Act 2006 (sections 64, 101B to 101D) for
+pay dates from 1 April 2026 to 31 March 2028. The employee deduction and the
+employer contribution have a base each, because the two count different pay. A
+change the employee gives notice of applies to the next pay calculated after it
+arrives. Offsets for other superannuation schemes are not worked out.
+
+ESCT takes its rate from the threshold amount the caller gives: last tax year's
+pay and employer contributions for someone employed all of it, otherwise the
+estimate for this tax year (Income Tax Act 2007, sections RD 65 to 67 and
+schedule 1 part D). As Inland Revenue's specification does it (4.21.3), ESCT is
+worked on the whole dollars of the contribution and truncated to cents. The 2028 rates are not in the tables, so those dates are
+refused.
+
+Enrolment and opt-out, taxing the contribution as pay (RD 68), the 39% rate for
+defined benefit schemes and the exemption for non-resident visitors are not
+worked out.
 
 ## Annual holidays and daily pay
 

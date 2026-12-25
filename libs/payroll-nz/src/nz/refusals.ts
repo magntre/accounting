@@ -8,7 +8,6 @@ export const refusals = {
   'tax-code-cae-edw-nsw': { what: 'Tax codes CAE, EDW and NSW', byHand: taxByHand },
   'cash-up-or-closedown': { what: 'Cashing up leave or a closedown', byHand: leaveByHand },
   'commission-or-piece-rate': { what: 'Commission or piece rates', byHand: leaveByHand },
-  'tailored-tax-code': { what: 'Tailored tax codes (STC)', byHand: taxByHand },
   'schedular-payment': { what: 'Schedular payments (WT and NRCT)', byHand: taxByHand },
   'parental-leave': { what: 'Parental leave in the last 12 months', byHand: leaveByHand },
   'acc-first-week': { what: 'The first week of an ACC injury', byHand: leaveByHand },
