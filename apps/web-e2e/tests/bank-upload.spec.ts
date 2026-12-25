@@ -6,10 +6,17 @@ test.use({ baseURL: 'https://accounting:8443' });
 const line = (row: number, amount: string, description: string, verdict: string, chosen: boolean) => ({ row, date: '2026-03-12', amount: { amount, currency: 'NZD' }, description, verdict, chosen });
 const lines = [line(2, '241500', 'Direct credit KOWHAI CAFE', 'new', true), line(3, '-1250', 'Monthly account fee', 'possible', false)];
 
-test('a bank file is checked, a doubtful line is added and the lines are taken in', async ({ page }) => {
+test('a bank file is checked, taken in with a doubtful line added, and removed again', async ({ page }) => {
   await page.route('**/api/session', (route) => route.fulfill({ json: { user: { name: 'Robin Vale' }, currency: 'NZD', decimals: 2, timeZone: 'Pacific/Auckland' } }));
   await page.route('**/api/bank/accounts', (route) => route.fulfill({ json: { accounts } }));
   let stored = 0;
+  let removed = false;
+  const entry = { id: 'u-1', source: 'file', at: '2026-03-13T01:00:00Z', removedAt: null, lines: 2, excluded: 0, coded: 0, from: '2026-03-12', to: '2026-03-12' };
+  await page.route('**/api/bank/accounts/*/uploads', (route) => route.fulfill({ json: { uploads: stored && !removed ? [entry] : [], next: null } }));
+  await page.route('**/api/bank/uploads/u-1/remove', (route) => {
+    removed = true;
+    return route.fulfill({ json: { removed: 2 } });
+  });
   await page.route('**/api/bank/accounts/*/uploads?*', (route) => {
     const url = route.request().url();
     const kept = !url.includes('dryRun');
@@ -27,4 +34,9 @@ test('a bank file is checked, a doubtful line is added and the lines are taken i
   await page.getByRole('button', { name: 'Take in 2 lines' }).click();
   expect((await sent).headers()['content-type']).toBe('text/csv');
   await expect(page.getByText('Took in 2 lines.')).toBeVisible();
+  await page.getByRole('button', { name: /^Remove: File taken in/ }).click();
+  await expect(page.getByRole('button', { name: 'Remove', exact: true })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByText('Removed 2 lines.')).toBeVisible();
+  await expect(page.getByText('Nothing has been taken into this account yet.')).toBeVisible();
 });

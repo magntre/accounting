@@ -4,6 +4,16 @@ import type { BankAccount } from '../../web/src/app/bank/bank-api.ts';
 
 const account = (id: string, label: string): BankAccount => ({ id, label, currency: 'NZD', decimals: 2 });
 
+const entry = { source: 'file', removedAt: null, excluded: 0, coded: 0 };
+
+export const uploads = {
+  uploads: [
+    { ...entry, id: 'u2', at: '2026-03-13T01:00:00Z', lines: 3, from: '2026-03-10', to: '2026-03-13' },
+    { ...entry, id: 'u1', at: '2026-03-02T01:00:00Z', lines: 42, coded: 40, from: '2026-02-01', to: '2026-02-28' },
+  ],
+  next: null,
+};
+
 export const balances = {
   date: '2026-03-13',
   balances: [
@@ -70,7 +80,7 @@ export async function standIn(page: Page): Promise<void> {
   let undone = false;
   await page.route('**/api/bank/**', (route) => {
     const { pathname, search } = new URL(route.request().url());
-    const answers: Record<string, BankLines | typeof balances | { accounts: BankAccount[] } | CodingChoices | CodingPlan | { coding: { key: string; state: 'pending' } }> = {
+    const answers: Record<string, BankLines | typeof balances | typeof uploads | { accounts: BankAccount[] } | CodingChoices | CodingPlan | { coding: { key: string; state: 'pending' } }> = {
       '/api/bank/lines/a/choices': choices,
       '/api/bank/lines/b/choices': choices,
       '/api/bank/lines/e/choices': choices,
@@ -78,6 +88,8 @@ export async function standIn(page: Page): Promise<void> {
       '/api/bank/lines/b/coding': { coding: { key: 'bank:b:1', state: 'pending' } },
       '/api/bank/accounts': { accounts: listed },
       '/api/bank/balances': balances,
+      '/api/bank/accounts/1000/uploads': uploads,
+      '/api/bank/accounts/1010/uploads': { uploads: [], next: null },
       '/api/bank/accounts/1000/lines': { lines: newest, next: 'older', open: null },
       '/api/bank/accounts/1000/lines?open=true': { lines: newest.filter((line) => !line.held && line.excluded === null && !line.coding), next: null, open: 2 },
       '/api/bank/accounts/1000/lines?before=older': { lines: older, next: null, open: null },
