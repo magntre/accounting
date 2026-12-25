@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import type { TaxReturnFiling, TaxReturnItem, TaxReturnPreview, TaxReturns } from '../../../libs/api/src/routes.ts';
+import type { TaxReturnFiling, TaxReturnItem, TaxReturnPreview, TaxReturnRecord, TaxReturns } from '../../../libs/api/src/routes.ts';
 
 const money = (amount: string) => ({ amount, currency: 'NZD' });
 
@@ -48,5 +48,20 @@ export async function standInTax(page: Page): Promise<void> {
       recorded = { returns: [{ id: 'r', period, version: 1, state: 'filed', changeOnly: false, requestedOn: null, decidedOn: null, boxes: figures, filedOn, reference, note }], next: null };
     }
     return route.fulfill({ json: recorded });
+  });
+}
+
+export async function standInAmendment(page: Page): Promise<void> {
+  const { period, boxes: figures } = preview;
+  const filed = { id: 'r', period, version: 1, state: 'filed' as const, changeOnly: false, requestedOn: null, decidedOn: null, boxes: figures, filedOn: '2026-03-05', reference: null, note: null };
+  let request: TaxReturnRecord = { ...filed, id: 'a', version: 2, state: 'requested', filedOn: null, requestedOn: '2026-04-01' };
+  const answer = (): TaxReturns => ({ returns: [request, filed], next: null });
+  await page.route('**/api/tax/returns/r', (route) => route.fulfill({ json: { ...filed, lines: preview.lines, late: [] } }));
+  await page.route('**/api/tax/returns/r/untaken', (route) => route.fulfill({ json: { items: [item('late', '2026-02-20', 'standard_sale', '11500', '1500', 'Late sale')] } }));
+  await page.route('**/api/tax/returns/r/amendments', (route) => route.fulfill({ json: answer() }));
+  await page.route('**/api/tax/returns/a', (route) => route.fulfill({ json: { ...request, lines: [], late: [] } }));
+  await page.route('**/api/tax/returns/a/outcome', (route) => {
+    request = { ...request, state: 'accepted', decidedOn: '2026-04-09' };
+    return route.fulfill({ json: answer() });
   });
 }

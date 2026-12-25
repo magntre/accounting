@@ -6,7 +6,7 @@ import type { TaxReturnFiling } from '../../../../../libs/api/src/routes.ts';
   selector: 'app-filing-form',
   template: `
     <h2 id="filing">Record it as filed</h2>
-    <p class="muted">File the return with Inland Revenue first. Then record it here with the figures above. A recorded return cannot yet be changed or withdrawn.</p>
+    <p class="muted">File the return with Inland Revenue first. Then record it here with the figures above. A recorded return is not edited. To add to it later, open it from Recorded returns and record a request to amend.</p>
     <form aria-labelledby="filing" (submit)="send($event, on.value, reference.value, note.value)">
       <label>
         Date Inland Revenue got it

@@ -1,21 +1,26 @@
-import { Component, computed, inject, input, type OnChanges } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { Component, computed, inject, input, signal, type OnChanges } from '@angular/core';
+import { Router, RouterLink } from '@angular/router';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { BusinessNameComponent } from '../reports/business-name.component.ts';
 import { ReportStore } from '../reports/report-state.ts';
+import { today } from '../reports/report-texts.ts';
 import { API, SESSION } from '../services.ts';
+import { AmendmentComponent } from './amendment.component.ts';
 import { filedProblem, filedView } from './filed-view.ts';
 import { ReturnBoxesComponent } from './return-boxes.component.ts';
 import { taxReturn, taxReturnExportPath } from './return-api.ts';
 
 @Component({
   selector: 'app-filed-return',
-  imports: [BusinessNameComponent, NoticeComponent, ReturnBoxesComponent, RouterLink],
+  imports: [AmendmentComponent, BusinessNameComponent, NoticeComponent, ReturnBoxesComponent, RouterLink],
   template: `
     @let now = store.state();
     <app-business-name />
     <h1 tabindex="-1">Recorded GST return</h1>
     <p class="no-print"><a routerLink="/tax/return">Back to the GST return</a></p>
+    @if (recorded()?.id === id()) {
+      <p class="no-print" role="status">{{ recorded()?.words }}</p>
+    }
     @switch (now.kind) {
       @case ('loading') {
         <p class="muted" role="status">Reading the return…</p>
@@ -59,6 +64,9 @@ import { taxReturn, taxReturnExportPath } from './return-api.ts';
           } @else {
             <p class="muted">No figures are kept here.</p>
           }
+          @if (signedIn(); as session) {
+            <app-amendment class="no-print" [record]="now.report" [today]="todayIn(session.timeZone)" [currency]="session.currency" [decimals]="session.decimals" (recorded)="after($event)" />
+          }
         }
       }
     }
@@ -75,14 +83,17 @@ export class FiledReturnComponent implements OnChanges {
   readonly id = input.required<string>();
   readonly #api = inject(API);
   readonly #session = inject(SESSION);
-  protected readonly store = new ReportStore((id: string) => taxReturn(this.#api, id, this.#signedIn()?.currency ?? ''));
-  readonly #signedIn = computed(() => {
+  readonly #router = inject(Router);
+  protected readonly recorded = signal<{ readonly id: string; readonly words: string } | undefined>(undefined);
+  protected readonly todayIn = today;
+  protected readonly store = new ReportStore((id: string) => taxReturn(this.#api, id, this.signedIn()?.currency ?? ''));
+  protected readonly signedIn = computed(() => {
     const now = this.#session.state();
     return now.kind === 'signed-in' ? now.session : undefined;
   });
   protected readonly shown = computed(() => {
     const now = this.store.state();
-    const session = this.#signedIn();
+    const session = this.signedIn();
     return now.kind === 'ready' && session ? filedView(now.report, session.decimals) : undefined;
   });
   protected readonly file = computed(() => taxReturnExportPath(this.id()));
@@ -90,6 +101,12 @@ export class FiledReturnComponent implements OnChanges {
 
   ngOnChanges(): void {
     void this.store.load(this.id());
+  }
+
+  protected after(done: { readonly id: string; readonly words: string }): void {
+    this.recorded.set(done);
+    if (done.id === this.id()) void this.store.load(done.id);
+    else void this.#router.navigate(['/tax/returns', done.id]);
   }
 
   protected print(): void {
