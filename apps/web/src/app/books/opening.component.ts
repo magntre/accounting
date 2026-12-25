@@ -38,7 +38,7 @@ import { difference, mayEnter, problem, rowProblem, stateWords } from './opening
         @if (entry.state === 'pending') {
           <button type="button" (click)="store.load()">Look again</button>
         }
-        <app-opening-lines caption="Entry" [lines]="entry.lines" [names]="now.names" [decimals]="decimals()" />
+        <app-opening-lines [lines]="entry.lines" [names]="now.names" [decimals]="decimals()" />
       } @else {
         <p>Not entered yet.</p>
       }
@@ -63,7 +63,7 @@ import { difference, mayEnter, problem, rowProblem, stateWords } from './opening
           }
           @case ('checked') {
             <app-notice>{{ difference(step.plan, decimals()) }} Nothing is booked yet. A booked entry cannot be changed.</app-notice>
-            <app-opening-lines caption="To be booked" [lines]="step.plan.lines" [names]="now.names" [decimals]="decimals()" />
+            <app-opening-lines caption="To be booked: " [lines]="step.plan.lines" [names]="now.names" [decimals]="decimals()" />
             <button class="go" type="button" (click)="confirm()">Book opening balances</button>
           }
           @case ('booking') {
