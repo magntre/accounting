@@ -1,18 +1,21 @@
 import { Location } from '@angular/common';
 import { afterNextRender, Component, ElementRef, inject, Injector, signal } from '@angular/core';
-import { ActivatedRoute } from '@angular/router';
-import { formatAmount, formatDay } from '../format.ts';
-import { NoticeComponent } from '../notice.component.ts';
+import { ActivatedRoute, RouterLink } from '@angular/router';
+import { formatAmount, formatDay } from '../../../../../libs/web/src/format.ts';
+import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { API } from '../services.ts';
+import { CodedComponent } from './coded.component.ts';
 import { EntryComponent } from './entry.component.ts';
+import { HeldComponent } from './held.component.ts';
+import { LeaveOutComponent } from './leave-out.component.ts';
 import { LinesStore } from './lines-state.ts';
 import type { BankLine } from './bank-api.ts';
-import { rowInHand } from '../row-in-hand.ts';
+import { rowInHand } from '../../../../../libs/web/src/row-in-hand.ts';
 import type { Line } from './entry-state.ts';
 
 @Component({
   selector: 'app-bank-lines',
-  imports: [EntryComponent, NoticeComponent],
+  imports: [CodedComponent, EntryComponent, HeldComponent, LeaveOutComponent, NoticeComponent, RouterLink],
   template: `
     @let now = store.state();
     <div class="head">
@@ -41,6 +44,9 @@ import type { Line } from './entry-state.ts';
         </span>
       </div>
     }
+    @if (notice()) {
+      <app-notice role="status">{{ notice() }}</app-notice>
+    }
     @switch (now.kind) {
       @case ('loading') {
         <p class="muted" role="status">Loading lines…</p>
@@ -56,13 +62,13 @@ import type { Line } from './entry-state.ts';
       }
       @case ('ready') {
         @if (!now.account) {
-          <p>There is no bank account yet. An administrator adds one with the <code>accounting bank add</code> command.</p>
+          <p>There is no bank account yet. <a routerLink="/bank/accounts">Add a bank account</a></p>
         } @else if (!now.lines.length && store.onlyOpen()) {
           <p>Nothing left to code in {{ now.account.label }}.</p>
         } @else if (!now.lines.length) {
-          <p>No lines in {{ now.account.label }} yet. An administrator imports a statement with the <code>accounting bank import</code> command.</p>
+          <p>No lines in {{ now.account.label }} yet. <a routerLink="/bank/imports">Take in a bank file</a> to start.</p>
         } @else {
-          <p class="muted">Choose a line to code it.</p>
+          <p class="muted">{{ store.onlyOpen() ? 'Choose a line to code it.' : 'Choose a line to code it, a coded one to take it back, a held one to say what it is, or a left-out one to put it back.' }}</p>
           <table class="rows">
             <caption class="muted">{{ now.account.label }}, newest first</caption>
             <thead>
@@ -74,7 +80,7 @@ import type { Line } from './entry-state.ts';
             </thead>
             <tbody (keydown)="move($event)" (focusin)="hold($event)">
               @for (line of now.lines; track line.id; let index = $index) {
-                <tr class="line" [attr.data-line]="line.id" [tabindex]="index === held() ? 0 : -1" [class.codable]="codable(line)" (click)="toggle(line)">
+                <tr class="line" [attr.data-line]="line.id" [tabindex]="index === held() ? 0 : -1" (click)="toggle(line)">
                   <td class="day">{{ day(line.date) }}</td>
                   <td class="details">
                     {{ line.description }}
@@ -101,7 +107,16 @@ import type { Line } from './entry-state.ts';
                 @if (open() === line.id) {
                   <tr class="entry">
                     <td colspan="3">
-                      <app-entry [line]="entryLine(line, now.account.decimals)" [booked]="booked" (closed)="close(line.id)" (keydown.escape)="close(line.id)" />
+                      @if (line.held) {
+                        <app-held [line]="line" [decimals]="now.account.decimals" [decided]="decided" [gone]="gone" (closed)="close(line.id)" (keydown.escape)="close(line.id)" />
+                      } @else if (line.coding) {
+                        <app-coded [line]="entryLine(line, now.account.decimals)" [reopened]="reopened" (closed)="close(line.id)" (keydown.escape)="close(line.id)" />
+                      } @else {
+                        @if (line.excluded === null) {
+                          <app-entry [line]="entryLine(line, now.account.decimals)" [booked]="booked" [gone]="gone" (closed)="close(line.id)" (keydown.escape)="close(line.id)" />
+                        }
+                        <app-leave-out [line]="line" [marked]="marked" [gone]="gone" (closed)="close(line.id)" (keydown.escape)="close(line.id)" />
+                      }
                     </td>
                   </tr>
                 }
@@ -156,7 +171,7 @@ import type { Line } from './entry-state.ts';
     .refused {
       color: var(--late);
     }
-    tr.codable {
+    tr.line {
       cursor: pointer;
     }
     .details span {
@@ -170,6 +185,7 @@ export class BankLinesComponent {
   protected readonly store = new LinesStore(inject(API), inject(ActivatedRoute).snapshot.queryParamMap.get('show') !== 'all');
   protected readonly open = signal('');
   protected readonly held = signal(0);
+  protected readonly notice = signal('');
   readonly #host = inject<ElementRef<HTMLElement>>(ElementRef);
   readonly #injector = inject(Injector);
   readonly #year = new Date().getFullYear();
@@ -185,12 +201,14 @@ export class BankLinesComponent {
   }
 
   protected choose(id: string): void {
+    this.notice.set('');
     this.held.set(0);
     this.open.set('');
     void this.store.choose(id).then(() => this.#focus('select'));
   }
 
   protected showOnlyOpen(only: boolean): void {
+    this.notice.set('');
     this.held.set(0);
     this.open.set('');
     this.#location.replaceState(this.#location.path().split('?')[0]!, only ? '' : 'show=all');
@@ -229,7 +247,8 @@ export class BankLinesComponent {
   }
 
   protected toggle(line: BankLine): void {
-    if (this.codable(line)) this.open.update((open) => (open === line.id ? '' : line.id));
+    this.notice.set('');
+    this.open.update((open) => (open === line.id ? '' : line.id));
   }
 
   protected entryLine(line: BankLine, decimals: number): Line {
@@ -244,10 +263,36 @@ export class BankLinesComponent {
   }
 
   protected readonly booked = (id: string): void => {
+    this.notice.set('');
+    this.#leave(id);
+  };
+
+  protected readonly marked = ({ id, description }: BankLine, reason: string | null): void => {
+    this.notice.set(`${reason === null ? 'Put back' : 'Left out'}: ${description}.`);
+    if (reason !== null && this.store.onlyOpen()) return this.#leave(id, () => this.store.marked(id, reason));
+    this.store.marked(id, reason);
+    if (this.open() === id) this.close(id);
+  };
+
+  protected readonly gone = (id: string, why: string): void => {
+    const now = this.store.state();
+    const line = now.kind === 'ready' ? now.lines.find((each) => each.id === id) : undefined;
+    if (!line) return;
+    if (this.store.onlyOpen()) {
+      this.notice.set(`${why} Taken off the list: ${line.description}.`);
+      return this.#leave(id);
+    }
+    if (this.open() !== id) return this.notice.set(`${why} That was: ${line.description}.`);
+    this.notice.set(`${why} The list was read again.`);
+    this.open.set('');
+    void this.store.load().then(() => this.#focus('h1'));
+  };
+
+  #leave(id: string, take = () => this.store.booked(id)): void {
     const before = this.store.state();
     const index = before.kind === 'ready' ? before.lines.findIndex((line) => line.id === id) : -1;
     const inHand = this.open() === id;
-    this.store.booked(id);
+    take();
     const now = this.store.state();
     if (!inHand || now.kind !== 'ready') return;
     this.open.set('');
@@ -256,7 +301,19 @@ export class BankLinesComponent {
     if (!next) return this.#focus('h1');
     this.held.set(after);
     this.open.set(next.id);
+  }
+
+  protected readonly decided = (id: string, same: boolean): void => {
+    this.notice.set(same ? 'Kept as one line.' : 'Counted as a different line. It can now be coded.');
+    if (!same) {
+      this.store.counted(id);
+      return this.close(id);
+    }
+    this.open.set('');
+    void this.store.load().then(() => this.#focus('h1'));
   };
+
+  protected readonly reopened = (id: string): void => this.store.reopened(id);
 
   #rows(body: HTMLElement): HTMLElement[] {
     return [...body.querySelectorAll<HTMLElement>(':scope > tr.line')];

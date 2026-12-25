@@ -1,6 +1,6 @@
 import { largestAmount, type ErrorDetail } from '../../../../../libs/api/src/errors.ts';
 import type { ApiError } from '../api.ts';
-import { formatFigure } from '../format.ts';
+import { formatFigure } from '../../../../../libs/web/src/format.ts';
 import type { OpeningEntry, OpeningLine, OpeningPlan } from './books-api.ts';
 import { describe, fileProblem, type Words } from './file-texts.ts';
 
@@ -15,6 +15,7 @@ const words: Words = {
   opening_exists: 'Opening balances are already booked with other figures. They cannot be changed; a correction is a new entry.',
   reversal_pending: 'An earlier opening entry is still being reversed. An administrator has to finish that first.',
   bank_first_date: 'Bank lines are already imported, so the date must be the day before the first of them.',
+  pay_run_date: 'A pay run is already booked on or before this date, so the date must be earlier than its pay day.',
   difference: 'The balancing amount has changed since you checked. Check the file again.',
 };
 
@@ -38,8 +39,12 @@ const states: Readonly<Record<OpeningEntry['state'], string>> = {
 
 export const stateWords = (entry: OpeningEntry) => (entry.reversed ? 'Reversed' : states[entry.state]);
 
-export const entryWords = (entry: OpeningEntry) =>
-  entry.state === 'pending' && !entry.reversed ? 'It is sent by itself, which may take up to ten minutes.' : '';
+export const neverSent = 'This installation delivers bookings for another business only, so what is booked here is saved and never sent to the ledger.';
+
+export function entryWords(entry: OpeningEntry, sends: boolean): string {
+  if (entry.state !== 'pending' || entry.reversed) return '';
+  return sends ? 'It is sent by itself, which may take up to ten minutes.' : neverSent;
+}
 
 export const mayEnter = (entry: OpeningEntry | null) => !entry || entry.reversed || entry.state === 'refused';
 

@@ -6,6 +6,13 @@ import { listAccounts, openingEntry } from './views.ts';
 
 export type Send = (tenant: string) => Promise<unknown>;
 
+export const delivered = (served: string | null, tenant: string) => served === null || served === tenant;
+
+export const onlyFor =
+  (served: string | null, send: Send): Send =>
+  async (tenant) =>
+    delivered(served, tenant) ? send(tenant) : undefined;
+
 export type Submission = {
   tenant: string;
   user: string;
@@ -31,7 +38,7 @@ export async function submitOpening(
   database: Database,
   send: Send | null,
   { tenant, user, date, bytes, difference, dryRun }: Submission,
-): Promise<OpeningView | OpeningPlan | Refused> {
+): Promise<Pick<OpeningView, 'opening'> | OpeningPlan | Refused> {
   const plan = await planOpening(database, tenant, { date, bytes, now: new Date() });
   if ('refused' in plan) return plan;
   if (dryRun) return described(database, tenant, plan);

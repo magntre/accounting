@@ -1,5 +1,5 @@
 import type { ApiError } from '../api.ts';
-import { formatDay, formatFigure } from '../format.ts';
+import { formatDay, formatFigure } from '../../../../../libs/web/src/format.ts';
 import type { Money, Unsettled } from '../../../../../libs/api/src/routes.ts';
 
 export function figure(money: Money | null, decimals: number | null): string {
@@ -63,6 +63,7 @@ export function reportProblem(error: ApiError, chosen = true): string {
   if (refused('opening_split')) return 'This period splits the opening balances. Start at the start of that financial year, or after the opening date.';
   if (refused('no_balance_date') && !chosen) return 'The books have no balance date yet, so the current financial year is not known. Choose From and To, then press Show.';
   if (refused('no_balance_date')) return 'The books have no balance date yet, so this period cannot be shown. A period within one financial year may work.';
+  if (refused('too_large')) return 'Too many documents are open to list at this day. Choose an earlier date.';
   if (refused('page_token')) return 'The list has to be read again from the start. Press Show.';
   if (error.status === 403) return 'You are not allowed to see this report.';
   if (error.code === 'reports_not_set_up') return 'Reports are not set up on this server.';

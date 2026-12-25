@@ -1,7 +1,8 @@
 import { afterNextRender, Component, computed, ElementRef, inject, Injector, input, output, type OnInit } from '@angular/core';
-import { formatFigure } from '../format.ts';
-import { NoticeComponent } from '../notice.component.ts';
+import { formatFigure } from '../../../../../libs/web/src/format.ts';
+import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { API } from '../services.ts';
+import { BookingComponent } from './booking.component.ts';
 import { EntryStore, type Line } from './entry-state.ts';
 import { fitting, found, named, options } from './find.ts';
 
@@ -9,7 +10,7 @@ let entries = 0;
 
 @Component({
   selector: 'app-entry',
-  imports: [NoticeComponent],
+  imports: [BookingComponent, NoticeComponent],
   template: `
     @let now = store.state();
     @switch (now.kind) {
@@ -94,25 +95,7 @@ let entries = 0;
             </app-notice>
           }
           @if (now.plan; as plan) {
-            <table class="rows fit" aria-live="polite">
-              <caption class="muted">What will be booked</caption>
-              <thead>
-                <tr>
-                  <th scope="col">Account</th>
-                  <th scope="col" class="amount">Debit</th>
-                  <th scope="col" class="amount">Credit</th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (each of plan.entry; track $index) {
-                  <tr>
-                    <td>{{ each.code }} {{ each.name }}</td>
-                    <td class="amount">{{ each.side === 'debit' ? money(each.amount.amount) : '' }}</td>
-                    <td class="amount">{{ each.side === 'credit' ? money(each.amount.amount) : '' }}</td>
-                  </tr>
-                }
-              </tbody>
-            </table>
+            <app-booking caption="What will be booked" [entry]="plan.entry" [decimals]="line().decimals" aria-live="polite" />
             @for (each of plan.tax; track $index) {
               <p class="muted">{{ label(each.code) }}: {{ money(each.tax.amount) }} tax on {{ money(each.net.amount) }}</p>
             }
@@ -188,6 +171,7 @@ let entries = 0;
 export class EntryComponent implements OnInit {
   readonly line = input.required<Line>();
   readonly booked = input.required<(id: string) => void>();
+  readonly gone = input.required<(id: string, why: string) => void>();
   readonly closed = output<void>();
   protected store!: EntryStore;
   protected readonly listId = `pays-${entries++}`;
@@ -213,9 +197,12 @@ export class EntryComponent implements OnInit {
 
   protected async go(): Promise<void> {
     const done = this.booked();
+    const gone = this.gone();
     const { id } = this.line();
-    if (await this.store.go()) done(id);
-    else this.#focus('button[type="submit"]');
+    const outcome = await this.store.go();
+    if (outcome === 'booked') done(id);
+    else if (outcome === 'stays') this.#focus('button[type="submit"]');
+    else gone(id, outcome.gone);
   }
 
   protected enter(event: Event): void {

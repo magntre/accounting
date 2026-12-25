@@ -1,7 +1,15 @@
 # Libraries
 
 - `api/` is what the browser interface and its server agree on: routes, answer
-  types and error codes. It imports nothing.
+  types and error codes, and how a CSV file is split into rows, so that a heading
+  picked in the browser is the one the server finds. Of the libraries here it imports only the sign-in names
+  and error detail of `web/`.
+- `web/` is what a browser interface of any plugin starts from: the styles,
+  signing in, the session, the call to the API, the menu bar, notices, the
+  formatting of amounts and days, and the checks of the built files. An app
+  gives it its name, its sections and its own session shape, and its server
+  serves the sign-in names in `web/src/routes.ts`. Its browser code imports only
+  Angular, rxjs and itself; its build checks use only Node.
 - `database/` is a plugin's own database: tenant transactions, numbered
   migrations, the check of roles and row-level security, and connection settings.
   Each plugin brings its own migrations, tables, roles and setting names.
@@ -14,15 +22,20 @@
   [accounting does](../apps/accounting/migrations/0002_users.sql), with the
   lookups of [finding the tenant](../docs/adr/0004-finding-the-tenant.md). A test
   provider is in `signin/test/`. Of the libraries here it imports only
-  `database/`. The prefix names the provider settings:
+  `database/` and the error codes of `api/`, and its tests the test
+  certificates of `platform/`. The prefix names the provider settings:
   `<PREFIX>_SIGNIN_PROVIDERS` and, for each, `<PREFIX>_SIGNIN_<NAME>_ISSUER`,
   `_CLIENT_ID`, `_CLIENT_SECRET_FILE`, `_TENANTS` and `_LABEL`.
-  `signin/src/web/` is what a web server puts in front of its routes, without a
-  framework: the check of host, origin and media type, the security headers with
+  `signin/src/web/` is what a web server puts in front of its routes, without
+  importing a framework: the check of host, origin and media type, the security headers with
   a nonce for each page, the limits, the session and role check of one route,
-  and the serving of a built interface. The app names its media types, roles and
-  permissions and writes its own error answers. `/api`, `/auth` and `/healthz`
-  are never answered with the page.
+  and the serving of a built interface. It also reads the server's
+  `<PREFIX>_WEB_*` and `<PREFIX>_SESSION_*` settings, logs each request, answers
+  errors with the codes of `api/`, and gives the options and the start of a
+  NestJS application served over HTTPS with TLS 1.3. The app creates the
+  application and names its media types, roles and permissions. The app's guard
+  reads a request's body with `bodyReader` once it has admitted the request. `/api`, `/auth` and
+  `/healthz` are never answered with the page.
   An app that renders its own pages names a form media type, so that its forms
   send their origin. It answers a sign-in form and the return from the provider
   with `onward`, a page that goes on by itself: the content policy refuses a form

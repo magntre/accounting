@@ -1,6 +1,6 @@
 import { Component, computed, inject, input, type OnChanges } from '@angular/core';
 import { Router } from '@angular/router';
-import { NoticeComponent } from '../notice.component.ts';
+import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { API, SESSION } from '../services.ts';
 import { profitView } from './profit-view.ts';
 import { ReportStore } from './report-state.ts';
@@ -8,13 +8,15 @@ import { dayAsked, periodAsked, reportProblem, today } from './report-texts.ts';
 import type { ApiError } from '../api.ts';
 import { profitAndLoss, profitExport, type ProfitAsked } from './reports-api.ts';
 import { StatementComponent } from './statement.component.ts';
+import { BusinessNameComponent } from './business-name.component.ts';
 
 @Component({
   selector: 'app-profit',
-  imports: [NoticeComponent, StatementComponent],
+  imports: [BusinessNameComponent, NoticeComponent, StatementComponent],
   template: `
     @let now = store.state();
     @let period = dates();
+    <app-business-name />
     <h1 tabindex="-1">Profit and loss</h1>
     <form class="no-print" (submit)="show($event, start.value, end.value, earlier.checked)">
       <label>

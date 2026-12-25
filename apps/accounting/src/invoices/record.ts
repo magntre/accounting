@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
-import { lockPostings } from '../books/opening-balances.ts';
+import { lockPostings, openingDate } from '../books/opening-balances.ts';
 import { registration, settingsOn } from '../tax/settings.ts';
 import { bookInvoice, bookPayments, type BookedLine, type BookedPayment, type Books, type Entry } from './booking.ts';
 import type { Delivery, Sale, SalePayment } from './delivery.ts';
@@ -232,13 +232,7 @@ export async function recordSale(
 ): Promise<BookReason | undefined> {
   if (!contact || !sale) throw new Error('only a delivery that is not held is booked');
   await lockPostings(client, tenant);
-  const opening = await client.query<{ date: string }>(
-    `SELECT posting_date::text AS date FROM postings p WHERE p.tenant_id = $1 AND p.kind = 'opening'
-       AND p.state <> 'refused' AND NOT EXISTS (SELECT FROM postings r
-         WHERE r.tenant_id = p.tenant_id AND r.reverses_posting_id = p.id AND r.state = 'booked')`,
-    [tenant],
-  );
-  const openedOn = opening.rows[0]?.date;
+  const openedOn = await openingDate(client, tenant);
   let added = sale.payments.filter(({ key }) => payments.includes(key));
   let standing = await standingOf(client, tenant, invoiceId);
   if (!standing && (await numberTaken(client, tenant, invoiceId, sale.number))) return 'NUMBER_IN_USE';

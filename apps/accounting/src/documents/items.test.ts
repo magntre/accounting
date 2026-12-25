@@ -20,7 +20,13 @@ const context: Context = {
       : { registered: true, basis: 'payments', filingMonths: 6, cycleEndMonth: 3, balanceMonth: 3, rounding: 'per_line' },
 };
 
+const saying = (row: string) => `${row},${row.startsWith('bill,') && /standard_purchase,.+,-?[1-9\dx.]+$/.test(row) ? 'held' : ''}`;
+
 function judged(...rows: string[]) {
+  return asGiven(...rows.map(saying));
+}
+
+function asGiven(...rows: string[]) {
   const file = readCsv(Buffer.from([openItemsFile.header.join(), ...rows].join('\n')), openItemsFile);
   assert.ok('rows' in file);
   return judgeItems(file.rows, context);
@@ -47,6 +53,31 @@ test('rows with one kind, number and party are one document, which keeps its own
     ],
   );
   assert.deepEqual(totalsOf(items), { receivable: 110000n, payable: 23000n, taxPending: 12001n });
+});
+
+test('a bill line with tax says whether its tax invoice is held, and nothing else does', () => {
+  const taxed = (given: string) => asGiven(`bill,1,Someone,2026-03-01,400,standard_purchase,115.00,15.00,${given}`);
+  for (const given of ['held', 'not_held']) {
+    const items = taxed(given);
+    assert.ok(!('refused' in items), given);
+    assert.equal(items[0].lines[0].supplyInfo, given);
+  }
+  for (const given of ['', 'unknown', 'yes']) {
+    const result = taxed(given);
+    assert.ok('refused' in result, given);
+    assert.deepEqual(result.refused.map(({ code, column }) => [code, column]), [['supply_info', 'supply_info']]);
+  }
+  const old = readCsv(Buffer.from(openItemsFile.header.slice(0, -1).join()), openItemsFile);
+  assert.ok('refused' in old);
+  assert.equal(old.refused[0].code, 'bad_header');
+  for (const row of [
+    'bill,1,Someone,2026-03-01,400,exempt,115.00,,held',
+    'invoice,1,Someone,2026-03-01,200,standard_sale,115.00,15.00,held',
+  ]) {
+    const result = asGiven(row);
+    assert.ok('refused' in result, row);
+    assert.equal(result.refused[0].code, 'supply_info');
+  }
 });
 
 test('a document dated before registration has no code and no tax', () => {
@@ -98,4 +129,31 @@ test('what does not fit is refused', () => {
     ['two_dates'],
   );
   assert.deepEqual(codes(), ['nothing']);
+});
+
+test('the due date column may be left out, and is one date per document from its own date on', () => {
+  const read = (columns: string[], ...rows: string[]) => {
+    const file = readCsv(Buffer.from([columns.join(), ...rows].join('\n')), openItemsFile);
+    assert.ok('rows' in file);
+    return judgeItems(file.rows, context);
+  };
+  const columns = [...openItemsFile.header, ...openItemsFile.optional];
+  const row = (due: string) => `invoice,1,Someone,2026-03-01,200,standard_sale,115.00,15.00,,${due}`;
+  for (const [given, dueDate] of [['2026-03-01', '2026-03-01'], ['2027-01-01', '2027-01-01'], ['', null]] as const) {
+    const items = read(columns, row(given));
+    assert.ok(!('refused' in items), given);
+    assert.equal(items[0].dueDate, dueDate);
+  }
+  const left = read(openItemsFile.header, row('').slice(0, -1));
+  assert.ok(!('refused' in left));
+  assert.equal(left[0].dueDate, null);
+  for (const [rows, code] of [
+    [[row('2026-02-28')], 'bad_date'],
+    [[row('soon')], 'bad_date'],
+    [[row('2026-04-01'), row('')], 'two_dates'],
+  ] as const) {
+    const result = read(columns, ...rows);
+    assert.ok('refused' in result, rows.join());
+    assert.deepEqual(result.refused.map(({ code, column }) => [code, column]), [[code, 'due_date']]);
+  }
 });

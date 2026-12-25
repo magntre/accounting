@@ -17,7 +17,7 @@ export type Planned = {
   opening: Totals;
 };
 export type By = { by: string; now: Date };
-export type Listed = { id: string; kind: string; number: string; party: string; date: string; gross: string; paid: string; unbooked: string; currency: string };
+export type Listed = { id: string; kind: string; number: string; party: string; date: string; dueDate: string | null; gross: string; paid: string; unbooked: string; currency: string };
 
 const contentOf = (date: string, lines: (string | null)[][]) =>
   JSON.stringify([date, lines.map((line) => JSON.stringify(line)).sort()]);
@@ -40,9 +40,11 @@ async function openingOf(client: PoolClient, tenant: string): Promise<{ date: st
   return { date: rows[0].date, balances };
 }
 
-async function storedContent(client: PoolClient, tenant: string, { kind, number, party }: Item): Promise<string | undefined> {
-  const { rows } = await client.query<{ date: string; fields: (string | null)[] }>(
-    `SELECT d.document_date::text AS date,
+type StoredContent = { content: string; dueDate: string | null };
+
+async function storedContent(client: PoolClient, tenant: string, { kind, number, party }: Item): Promise<StoredContent | undefined> {
+  const { rows } = await client.query<{ date: string; dueDate: string | null; fields: (string | null)[] }>(
+    `SELECT d.document_date::text AS date, d.due_date::text AS "dueDate",
        ARRAY[l.account_id::text, t.code, l.tax::text, l.gross::text] AS fields
      FROM documents d
      JOIN document_lines l ON l.tenant_id = d.tenant_id AND l.document_id = d.id
@@ -50,7 +52,8 @@ async function storedContent(client: PoolClient, tenant: string, { kind, number,
      WHERE d.tenant_id = $1 AND d.kind = $2 AND d.party = $3 AND d.number = $4 AND d.removed_at IS NULL`,
     [tenant, kind, party, number],
   );
-  return rows.length ? contentOf(rows[0].date, rows.map(({ fields }) => fields)) : undefined;
+  if (!rows.length) return undefined;
+  return { content: contentOf(rows[0].date, rows.map(({ fields }) => fields)), dueDate: rows[0].dueDate };
 }
 
 async function plan(client: PoolClient, tenant: string, rows: CsvRow[]): Promise<Planned | Refused> {
@@ -88,7 +91,7 @@ async function plan(client: PoolClient, tenant: string, rows: CsvRow[]): Promise
       item.lines.map(({ account, code, tax, gross }) => [account, code, String(tax), String(gross)]),
     );
     if (stored === undefined) added.push(item);
-    else if (stored !== given) {
+    else if (stored.content !== given || (item.dueDate && item.dueDate !== stored.dueDate)) {
       const message = `this ${item.kind} is stored with other content: see open-items list, then open-items remove`;
       return refused({ code: 'item_exists', row: item.row, message });
     }
@@ -106,11 +109,11 @@ export async function planItems(database: Database, tenant: string, bytes: Uint8
 async function insert(client: PoolClient, tenant: string, item: Item, { currency, registration }: Planned): Promise<void> {
   const id = randomUUID();
   await client.query(
-    `INSERT INTO documents (tenant_id, id, kind, number, party, document_date, currency)
-     VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-    [tenant, id, item.kind, item.number, item.party, item.date, currency],
+    `INSERT INTO documents (tenant_id, id, kind, number, party, document_date, currency, due_date)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+    [tenant, id, item.kind, item.number, item.party, item.date, currency, item.dueDate],
   );
-  for (const [index, { account, code, direction, net, tax, gross }] of item.lines.entries()) {
+  for (const [index, { account, code, direction, net, tax, gross, supplyInfo }] of item.lines.entries()) {
     const position = index + 1;
     const amounts = [net, tax, gross].map(String);
     await client.query(
@@ -119,7 +122,6 @@ async function insert(client: PoolClient, tenant: string, item: Item, { currency
       [tenant, id, position, account, ...amounts],
     );
     if (code === null) continue;
-    const supplyInfo = direction === 'purchase' && tax !== 0n ? 'unknown' : null;
     await client.query(
       `INSERT INTO tax_rows (tenant_id, id, document_id, registration_id, position, direction, code, supply_info,
          currency, net, tax, gross, home_net, home_tax, home_gross)
@@ -145,7 +147,8 @@ export async function saveItems(database: Database, tenant: string, bytes: Uint8
 export async function listItems(database: Database, tenant: string): Promise<Listed[]> {
   return database.withTenant(tenant, async (client) => {
     const { rows } = await client.query<Listed>(
-      `SELECT d.id, d.kind, d.number, d.party, d.document_date::text AS date, sum(l.gross)::text AS gross, d.currency,
+      `SELECT d.id, d.kind, d.number, d.party, d.document_date::text AS date,
+         coalesce(i.due_date, d.due_date)::text AS "dueDate", sum(l.gross)::text AS gross, d.currency,
          s.paid::text, s.unbooked::text
        FROM documents d
        CROSS JOIN LATERAL (
@@ -160,8 +163,9 @@ export async function listItems(database: Database, tenant: string): Promise<Lis
          ) x JOIN postings p ON p.tenant_id = d.tenant_id AND p.id = x.posting_id
        ) s
        JOIN document_lines l ON l.tenant_id = d.tenant_id AND l.document_id = d.id
+       LEFT JOIN sent_invoices i ON i.tenant_id = d.tenant_id AND i.source_id = d.source_id
        WHERE d.tenant_id = $1 AND d.removed_at IS NULL
-       GROUP BY d.tenant_id, d.id, s.paid, s.unbooked ORDER BY d.document_date, d.kind, d.party, d.number`,
+       GROUP BY d.tenant_id, d.id, i.due_date, s.paid, s.unbooked ORDER BY d.document_date, d.kind, d.party, d.number`,
       [tenant],
     );
     return rows;
