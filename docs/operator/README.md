@@ -572,8 +572,9 @@ and the tax codes.
 
 `accounts role` says which account of the chart serves a purpose, so an imported
 chart keeps its own accounts and their opening balances. `tax` and
-`tax_pending` take a liability or asset account, `receivable` an asset account
-and `payable` a liability account. A bank account takes no role. An account has
+`tax_pending` take a liability or asset account, `receivable` an asset account,
+`payable` a liability account and `sales`, where the sales of invoices another
+system sends are booked, an income account. A bank account takes no role. An account has
 one role at most. A role has one account, except `gateway_clearing`, which any
 number of asset accounts may hold. A role moves to another account only while
 the one holding it has no postings.

@@ -18,3 +18,15 @@ and their payments. The contract is `magntre.invoices.v1`, whose page is
   It is not a booked fact. Nothing of it is logged or sent to the ledger.
 - Until invoices are read and booked, `ReceiveInvoice` answers `UNAVAILABLE`, on
   which the contract has a sender keep the invoice and try again.
+- A booked invoice is one document, found again by the sender's id, with its tax
+  rows. A later delivery adds only its new payments.
+- The invoice debits the account with the role `receivable`, and credits the one
+  with the role `sales` with the net and `tax_pending` with the tax. A payment
+  debits the gateway's account, credits `receivable`, and moves its share of the
+  tax to `tax`.
+- An invoice number, and a payment id for its gateway, is taken once.
+- A sent invoice changes only through its sender. It is not paid from a bank
+  line, removed as an open item or reversed by hand, and a delivery that changes
+  what was booked is held for a person, as the contract says.
+- A posting of it that the ledger refuses or finds in conflict stays on record as
+  not posted; it is not given up.
