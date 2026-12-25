@@ -20,7 +20,7 @@ export type BankAccount = {
 
 export type NewBankAccount = { code: string; label: string; firstDate?: string; kind?: string; mapping: Mapping };
 
-type Chart = { id: string; type: string; role: string | null; currency: string; opened: string | null; shared: string | null; taken: boolean };
+type Chart = { id: string; type: string; role: string | null; currency: string; opened: string | null; shared: string | null; taken: boolean; payroll: boolean };
 
 function startsOn(chart: Chart | undefined): string | undefined {
   return chart?.opened ? dayAfter(chart.opened) : (chart?.shared ?? undefined);
@@ -33,6 +33,7 @@ export function judgeBankAccount(given: NewBankAccount, chart: Chart | undefined
   else if (!['asset', 'liability'].includes(chart.type) || chart.role) {
     bad('account_type', 'a bank account is an asset account, or a liability account for a card');
   } else if (chart.taken) bad('account_taken', 'the account is a bank account already');
+  else if (chart.payroll) bad('payroll_account', 'a payroll role is booked to the account');
   if (!/^\P{Cc}{1,100}$/u.test(given.label)) bad('label', 'a label is 1 to 100 characters');
   if (given.kind !== undefined && !['call', 'term'].includes(given.kind)) bad('kind', 'the kind is call or term');
   const start = startsOn(chart);
@@ -53,7 +54,8 @@ async function chartAccount(client: PoolClient, tenant: string, code: string): P
           AND p.state <> 'refused' AND NOT EXISTS (SELECT FROM postings r WHERE r.tenant_id = p.tenant_id
             AND r.reverses_posting_id = p.id AND r.state = 'booked')) AS opened,
        (SELECT min(x.first_date)::text FROM bank_accounts x WHERE x.tenant_id = a.tenant_id) AS shared,
-       EXISTS (SELECT FROM bank_accounts x WHERE x.tenant_id = a.tenant_id AND x.account_id = a.id) AS taken
+       EXISTS (SELECT FROM bank_accounts x WHERE x.tenant_id = a.tenant_id AND x.account_id = a.id) AS taken,
+       EXISTS (SELECT FROM payroll_accounts y WHERE y.tenant_id = a.tenant_id AND y.account_id = a.id) AS payroll
      FROM accounts a JOIN books b ON b.tenant_id = a.tenant_id WHERE a.tenant_id = $1 AND a.code = $2`,
     [tenant, code],
   );

@@ -236,6 +236,8 @@ test('every route is listed with its permission', () => {
     ['POST /api/tax/returns', 'tax.returns.file'],
     ['POST /api/bills/:id/supply-info', 'bills.supply_info.record'],
     ['POST /api/tax/returns/preview', 'tax.returns.read'],
+    ['GET /api/payroll/accounts', 'payroll.accounts.read'],
+    ['POST /api/payroll/accounts', 'payroll.accounts.update'],
   ]);
 });
 

@@ -39,6 +39,8 @@ export const readTaxReturns = 'tax.returns.read';
 export const exportTaxReturns = 'tax.returns.export';
 export const recordSupply = 'bills.supply_info.record';
 export const fileTaxReturns = 'tax.returns.file';
+export const readPayrollAccounts = 'payroll.accounts.read';
+export const changePayrollAccounts = 'payroll.accounts.update';
 
 const owner = [
   useSession,
@@ -81,6 +83,8 @@ const owner = [
   exportTaxReturns,
   recordSupply,
   fileTaxReturns,
+  readPayrollAccounts,
+  changePayrollAccounts,
 ] as const;
 
 export type Permission = typeof publicRoute | (typeof owner)[number];
