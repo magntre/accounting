@@ -1,0 +1,147 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import { newZealand } from '../countries/nz/index.ts';
+import type { EarlierReturn } from '../countries/tax.ts';
+import { chosenPeriod, previewReturn, type Choice, type TakeableDue } from './return-preview.ts';
+import type { Registration } from './settings.ts';
+
+const found: Registration = {
+  id: 'r',
+  country: newZealand,
+  balances: [{ startsOn: '1900-01-01', balanceMonth: 3 }],
+  history: [
+    {
+      startsOn: '2027-04-01',
+      registered: true,
+      basis: 'payments',
+      filingMonths: 6,
+      cycleEndMonth: 3,
+      balanceMonth: 3,
+      rounding: 'per_line',
+    },
+  ],
+};
+
+const second = { start: '2027-10-01', end: '2028-03-31', due: '2028-05-07' };
+
+const first: EarlierReturn = { currency: 'NZD', toPay: 100_000n, outputTax: 500_000n, carried: 0n };
+
+let number = 0;
+
+function due(code: string, date: string, gross: bigint, tax: bigint, supplyInfo: string | null = null): TakeableDue {
+  const id = String(++number);
+  return { id, posting: id, reverses: null, code, date, currency: 'NZD', net: gross - tax, tax, gross, supplyInfo };
+}
+
+function partPayment(): TakeableDue {
+  const paid = newZealand.tax.paidInPart(
+    [{ currency: 'NZD', gross: 115_000n, tax: 15_000n, dueGross: 0n, dueTax: 0n }],
+    { minor: 40_000n, currency: 'NZD' },
+  );
+  assert.ok(Array.isArray(paid));
+  return due('standard_sale', '2027-11-20', paid[0].gross, paid[0].tax);
+}
+
+const sale = due('standard_sale', '2027-10-15', 920_000n, 120_000n);
+const exported = due('zero_sale', '2027-10-20', 230_000n, 0n);
+const part = partPayment();
+const credited = due('standard_sale', '2027-12-03', -57_500n, -7_500n);
+const bought = due('standard_purchase', '2028-01-10', 460_000n, 60_000n, 'held');
+const unheld = due('standard_purchase', '2028-01-11', 23_000n, 3_000n, 'not_held');
+const late = due('standard_sale', '2027-09-29', 138_000n, 18_000n);
+const unknown = due('standard_purchase', '2028-01-12', 11_500n, 1_500n);
+const dues = [late, sale, exported, part, credited, bought, unheld, unknown];
+
+function preview(given: TakeableDue[], original?: EarlierReturn, choices?: Choice[]) {
+  const result = previewReturn(found, second, given, [{ end: '2027-09-30', figures: original }], choices);
+  assert.ok('figures' in result);
+  return result;
+}
+
+const advised = (result: ReturnType<typeof preview>) =>
+  result.late.flatMap(({ items }) => items.map(({ advice, ground, included }) => [advice, ground, included]));
+
+test('a six-month return worked by hand: sales, purchases, a credit, a part payment and a late item', () => {
+  const result = preview(dues, first);
+  assert.equal(part.tax, 5_217n);
+  assert.deepEqual(result.figures.boxes, {
+    '5': 1_270_500n,
+    '6': 230_000n,
+    '7': 1_040_500n,
+    '8': 135_717n,
+    '9': 0n,
+    '10': 135_717n,
+    '11': 460_000n,
+    '12': 60_000n,
+    '13': 0n,
+    '14': 60_000n,
+    '15': 75_717n,
+  });
+  assert.equal(result.figures.rounding, 0n);
+  assert.deepEqual(result.current, [sale, exported, part, credited, bought]);
+  assert.deepEqual(result.unclaimed, [unheld, unknown]);
+  assert.deepEqual(result.late.map(({ period }) => period.end), ['2027-09-30']);
+  assert.deepEqual(advised(result), [['include', 'small', true]]);
+});
+
+test('a late item left for amendment, too large to carry, or from a return with no figures stays out', () => {
+  const without = (result: ReturnType<typeof preview>) => result.figures.boxes['5'];
+  assert.equal(without(preview(dues, first, [{ periodEnd: '2027-09-30', include: false }])), 1_132_500n);
+  const large = due('standard_sale', '2027-09-29', 1_840_000n, 240_000n);
+  assert.deepEqual(advised(preview([large], first)), [['amend', 'material', false]]);
+  assert.deepEqual(advised(preview([large], first, [{ periodEnd: '2027-09-30', include: true }])), [['amend', 'material', true]]);
+  assert.deepEqual(advised(preview([late])), [['amend', 'no_figures', false]]);
+});
+
+test('input tax over two years old is taken only with a reason', () => {
+  const old = due('standard_purchase', '2027-05-01', 11_500n, 1_500n, 'held');
+  const muchLater = { start: '2029-10-01', end: '2030-03-31', due: '2030-05-07' };
+  const filed = [{ end: '2027-09-30', figures: first }];
+  for (const [choices, taken] of [
+    [[{ periodEnd: '2027-09-30', include: true }], 0n],
+    [[{ periodEnd: '2027-09-30', include: true, reason: 'mistake' }], 11_500n],
+  ] as const) {
+    const result = previewReturn(found, muchLater, [old], filed, choices);
+    assert.ok('figures' in result);
+    assert.equal(result.figures.boxes['11'], taken);
+  }
+});
+
+test('a late item is carried up to each limit and not beyond it', () => {
+  const ground = (tax: bigint, outputTax: bigint) =>
+    advised(preview([due('standard_sale', '2027-09-29', (tax * 23n) / 3n, tax)], { ...first, outputTax }))[0][1];
+  assert.deepEqual(
+    [ground(100_000n, 100n), ground(100_001n, 5_000_050n), ground(100_001n, 5_000_049n)],
+    ['small', 'not_material', 'material'],
+  );
+  assert.deepEqual([ground(1_000_000n, 99_000_000n), ground(1_000_001n, 99_000_000n)], ['not_material', 'material']);
+});
+
+test('input tax exactly two years old needs no reason', () => {
+  const old = due('standard_purchase', '2027-09-29', 11_500n, 1_500n, 'held');
+  const twoYearsOn = { start: '2029-09-29', end: '2030-03-31', due: '2030-05-07' };
+  const result = previewReturn(found, twoYearsOn, [old], [{ end: '2027-09-30', figures: first }]);
+  assert.ok('figures' in result);
+  assert.deepEqual([advised(result), result.figures.boxes['11']], [[['include', 'within_two_years', true]], 11_500n]);
+});
+
+test('a return takes dues up to its last day, none of an earlier period with no return, and nothing of an undone line', () => {
+  const lastDay = due('standard_sale', '2028-03-31', 2_300n, 300n);
+  const dayAfter = due('standard_sale', '2028-04-01', 4_600n, 600n);
+  const result = previewReturn(found, second, [late, lastDay, dayAfter], []);
+  assert.ok('figures' in result);
+  assert.deepEqual([result.current, result.late, result.figures.boxes['5']], [[lastDay], [], 2_300n]);
+  const undone = { ...due('standard_sale', '2027-09-29', -138_000n, -18_000n), reverses: late.posting };
+  const gone = preview([late, undone], first);
+  assert.deepEqual([gone.current, gone.late, gone.figures.boxes['5']], [[], [], 0n]);
+  assert.equal(preview([undone], first).figures.boxes['5'], -138_000n);
+});
+
+test('the period asked for must end a taxable period, and the last ended one is shown by default', () => {
+  assert.deepEqual(chosenPeriod(found, '2028-04-02'), second);
+  assert.equal((chosenPeriod(found, '2027-05-01') as { end: string }).end, '2027-09-30');
+  assert.deepEqual(chosenPeriod(found, '2028-04-02', '2028-03-31'), second);
+  const inside = chosenPeriod(found, '2028-04-02', '2028-02-29');
+  assert.equal('refused' in inside && inside.refused[0].code, 'period');
+});

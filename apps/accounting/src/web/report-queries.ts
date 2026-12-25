@@ -1,4 +1,5 @@
 import { status } from '@grpc/grpc-js';
+import type { TaxReturnAsked } from '../../../../libs/api/src/routes.ts';
 import { isDate } from '../dates.ts';
 import { ApiError } from './errors.ts';
 
@@ -25,6 +26,14 @@ export function asRange(query: Params): { from: string; to: string } {
   const years = Number(to.slice(0, 4)) - Number(from.slice(0, 4));
   if (to < from || years > longestYears || (years === longestYears && to.slice(4) >= from.slice(4))) throw new ApiError('bad_request', { details: [{ code: 'range' }] });
   return { from, to };
+}
+
+export function asReturnAsked(body: unknown): TaxReturnAsked {
+  const { periodEnd, ...unknown } = (body ?? {}) as Record<string, unknown>;
+  if (Object.keys(unknown).length) throw new ApiError('bad_request', { details: [{ code: 'field' }] });
+  if (periodEnd === undefined) return {};
+  if (typeof periodEnd !== 'string' || !isDate(periodEnd)) throw new ApiError('bad_request', { details: [{ code: 'date' }] });
+  return { periodEnd };
 }
 
 export function ledgerFailure(error: unknown): unknown {
