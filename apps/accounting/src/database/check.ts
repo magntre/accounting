@@ -33,6 +33,7 @@ export const expectedTables: shared.Expected = {
   return_items: { policies: [tenantPolicy], triggers: ['empty', 'keep'] },
   sent_invoices: { policies: [tenantPolicy], triggers: [] },
   sessions: { policies: lookedUp.sessions, triggers: [], deletes: true },
+  supply_information: { policies: [tenantPolicy], triggers: ['empty', 'keep'] },
   tax_dues: { policies: [tenantPolicy], triggers: ['empty', 'keep', 'together'] },
   tax_registrations: { policies: [tenantPolicy], triggers: ['empty', 'keep'] },
   tax_returns: { policies: [tenantPolicy], triggers: ['empty', 'keep'] },

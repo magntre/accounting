@@ -103,6 +103,7 @@ const usage = `usage: accounting migrate | check | serve | listen
        accounting open-items import --tenant T [--book] [--by NAME] < items.csv
        accounting open-items list --tenant T
        accounting open-items remove --tenant T --document ID [--by NAME]
+       accounting open-items supply-info --tenant T --document ID --held-on D [--by NAME]
        accounting accounts role --tenant T --code CODE --role tax|tax_pending|receivable|payable|gateway_clearing|sales [--by NAME]
        accounting gateways set --tenant T --gateway G --currency C --code CODE [--by NAME]
        accounting gateways list --tenant T [--history]
