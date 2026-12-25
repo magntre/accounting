@@ -1,16 +1,18 @@
 #!/bin/sh
 set -eu
 
-CORE_COMMIT=aca42a231e7d6888911f981dceaf9756502c402bfab91ebf0640757bda3d2dd7
+CORE_COMMIT=2597e3657c3d6547df19762fc79cf6d392bd9a2ce387fb929d3ddd9f7429e07c
 LEDGER_COMMIT=3d7d2a8e2787f557c4234a8df4b9603295dbc11d
 
 here=$(cd "$(dirname "$0")" && pwd)
 export MAGNTRE_HOME="${MAGNTRE_HOME:-/etc/magntre}"
 export MAGNTRE_CA="${MAGNTRE_CA:-$MAGNTRE_HOME/ca}"
 images="$MAGNTRE_HOME/images.env"
+web="$MAGNTRE_HOME/web.env"
 postgres=$(sed -n 's/.*image: &postgres //p' "$here/compose.yaml")
 
 compose() {
+  [ ! -f "$web" ] || set -- --env-file "$web" "$@"
   docker compose -p "${MAGNTRE_PROJECT:-magntre}" --env-file "$images" -f "$here/compose.yaml" "$@"
 }
 
@@ -20,35 +22,61 @@ built() {
 }
 
 image() {
-  docker build -t "$1:$2" "${3:-https://github.com/magntre/${1#magntre-}.git#$2}" >&2
-  docker image inspect -f '{{.Id}}' "$1:$2"
+  tag=$1
+  shift
+  docker build -t "$tag" "$@" >&2
+  docker image inspect -f '{{.Id}}' "$tag"
+}
+
+platform_image() {
+  image "$1:$2" "${3:-https://github.com/magntre/${1#magntre-}.git#$2}"
 }
 
 build() {
-  built CORE "$CORE_COMMIT" && built LEDGER "$LEDGER_COMMIT" && return
-  core=$(image magntre-core "$CORE_COMMIT" "${CORE_CONTEXT:-}")
-  ledger=$(image magntre-ledger "$LEDGER_COMMIT" "${LEDGER_CONTEXT:-}")
-  printf 'CORE_COMMIT=%s\nCORE_IMAGE=%s\nLEDGER_COMMIT=%s\nLEDGER_IMAGE=%s\n' \
-    "$CORE_COMMIT" "$core" "$LEDGER_COMMIT" "$ledger" > "$images.new"
+  if built CORE "$CORE_COMMIT" && built LEDGER "$LEDGER_COMMIT"; then
+    core=$(sed -n 's/^CORE_IMAGE=//p' "$images")
+    ledger=$(sed -n 's/^LEDGER_IMAGE=//p' "$images")
+  else
+    core=$(platform_image magntre-core "$CORE_COMMIT" "${CORE_CONTEXT:-}")
+    ledger=$(platform_image magntre-ledger "$LEDGER_COMMIT" "${LEDGER_CONTEXT:-}")
+  fi
+  accounting=$(image magntre-accounting:local -f "$here/../apps/accounting/Dockerfile" "$here/..")
+  printf 'CORE_COMMIT=%s\nCORE_IMAGE=%s\nLEDGER_COMMIT=%s\nLEDGER_IMAGE=%s\nACCOUNTING_IMAGE=%s\n' \
+    "$CORE_COMMIT" "$core" "$LEDGER_COMMIT" "$ledger" "$accounting" > "$images.new"
   mv "$images.new" "$images"
 }
 
-ledger_has_said() {
-  since=$(docker inspect -f '{{.State.StartedAt}}' "$(compose ps -q ledger)")
-  compose logs --since "$since" ledger 2>&1 | grep -q "$1"
+has_said() {
+  since=$(docker inspect -f '{{.State.StartedAt}}' "$(compose ps -q "$1")")
+  compose logs --since "$since" "$1" 2>&1 | grep -q "$2"
 }
 
-wait_for_ledger() {
+ledger_registered() {
+  has_said ledger 'Ready: a usable key set' && has_said ledger 'accepted the registration'
+}
+
+wait_until() {
+  failure=$1
+  shift
   tries=0
-  until ledger_has_said 'Ready: a usable key set' && ledger_has_said 'accepted the registration'; do
+  until "$@"; do
     tries=$((tries + 1))
     if [ "$tries" -ge 60 ]; then
-      echo "setup: the ledger did not register with the core" >&2
-      compose logs --tail 20 core ledger >&2
+      echo "setup: $failure" >&2
+      compose logs --tail 20 core ledger accounting >&2
       exit 1
     fi
     sleep "${MAGNTRE_WAIT:-1}"
   done
+}
+
+before_start() {
+  step=$1 stopped=$2
+  shift 2
+  compose run --rm -T --no-deps "$@" || {
+    echo "setup: $step failed; $stopped stopped until setup succeeds" >&2
+    exit 1
+  }
 }
 
 mkdir -p "$MAGNTRE_HOME" "$MAGNTRE_CA"
@@ -59,15 +87,22 @@ docker image inspect "$postgres" > /dev/null 2>&1 || docker pull "$postgres"
 compose run --rm -T files
 compose run --rm -T --no-deps core check /etc/magntre-core/config.json
 compose up --detach --wait postgres
-compose stop ledger
-compose run --rm -T --no-deps migrate || {
-  echo "setup: migrating the ledger's database failed; the ledger stays stopped until setup succeeds" >&2
-  exit 1
-}
-compose up --detach core ledger
-wait_for_ledger
+compose exec -T -u postgres postgres psql -q -v ON_ERROR_STOP=1 -f - < "$here/accounting.sql" > /dev/null
+compose stop accounting ledger
+before_start "migrating the ledger's database" "the ledger and accounting stay" migrate
+compose up --detach --force-recreate core ledger
+wait_until "the ledger did not register with the core" ledger_registered
+before_start "migrating accounting's database" "accounting stays" accounting-migrate
+before_start "checking accounting's database" "accounting stays" books check
 
 echo "setup: core and ledger are running"
+if [ -f "$web" ]; then
+  compose up --detach accounting
+  wait_until "the web server did not start" has_said accounting 'serving https:'
+  echo "setup: the web server is running"
+else
+  echo "setup: the web server is not started: $web does not exist"
+fi
 if [ -e "$MAGNTRE_CA/server-ca.key" ]; then
   echo "setup: move $MAGNTRE_CA off this server and keep it; renewing a certificate needs it"
 fi

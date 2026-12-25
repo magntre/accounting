@@ -1,8 +1,8 @@
 # Installation bundle
 
-One server running PostgreSQL, the core and the ledger in containers.
-**It is not usable yet:** accounting itself joins in a later change, and there
-are no backups, so do not put real books into it.
+One server running PostgreSQL, the core, the ledger and accounting in containers.
+**It is not ready for real books:** there are no backups yet, and nobody can sign
+in to the browser interface.
 
 ## What you need
 
@@ -17,10 +17,14 @@ As root, from a checkout of this repository:
 ./deploy/setup
 ```
 
-It builds the core and the ledger from the two commits named at the top of `deploy/setup`, makes the
-keys, certificates, secrets and configuration that are missing, migrates the
-ledger's database and starts everything. It can be run again: it never
-overwrites a key, a secret or a configuration file that exists.
+It builds the core and the ledger from the two commits named at the top of
+`deploy/setup` and accounting from the checkout, makes the keys, certificates,
+secrets, roles, databases and configuration that are missing, migrates both
+databases and starts everything. It can be run again, and is how an update is
+applied: it never overwrites a key, a secret or `config.json`. To `pg_hba.conf`
+it only adds the lines for accounting when they are missing. Each
+run stops accounting and the ledger and recreates the core, so plan for a short
+interruption.
 
 The core's `config.json` holds each caller's secret only as its SHA-384 digest
 in base64url without padding, which the core's `secret-digest` command prints.
@@ -39,6 +43,48 @@ MAGNTRE_HOME=/etc/magntre MAGNTRE_CA=/etc/magntre/ca \
   docker compose -p magntre --env-file /etc/magntre/images.env -f deploy/compose.yaml logs
 ```
 
+## Books
+
+`setup` writes the installation's tenant id to `tenant` in `MAGNTRE_HOME` and
+grants accounting that tenant of the ledger. Create its books and run the other
+[commands](../docs/operator/README.md) in the `books` service:
+
+```sh
+export MAGNTRE_HOME=/etc/magntre MAGNTRE_CA=/etc/magntre/ca
+books() {
+  docker compose -p magntre --env-file "$MAGNTRE_HOME/images.env" -f deploy/compose.yaml \
+    run --rm -T books "$@"
+}
+books setup --tenant "$(cat "$MAGNTRE_HOME/tenant")" --country NZ --currency NZD \
+  --time-zone Pacific/Auckland
+```
+
+## The web server
+
+It is started once `web.env` exists in `MAGNTRE_HOME`. Put a certificate a
+browser trusts, for the name people will use, in `web/server.pem` (with its
+chain) and its key in `web/server.key`, and write `web.env`:
+
+```
+ACCOUNTING_WEB_ORIGIN=https://books.example
+```
+
+| Variable in `web.env` | Meaning | Default |
+|---|---|---|
+| `MAGNTRE_WEB_ADDRESS` | The address of this server the port is published on. | `127.0.0.1` |
+| `MAGNTRE_WEB_PORT` | The published port. If not 443, the origin names it too. | `443` |
+
+Then run `setup` again. After replacing the certificate, restart `accounting`.
+A published port is not held back by most host firewall rules, so choose the
+address with that in mind. Add `--env-file "$MAGNTRE_HOME/web.env"` to the
+Compose commands above once it exists.
+
+## An installation made before accounting joined
+
+Run `setup` again. It makes what accounting needs, then stops and prints the
+caller to add to `callers` in `core/config.json`, which it does not edit. Add it,
+keeping the file's mode, and run `setup` once more.
+
 ## The authorities
 
 Three authorities sign the certificates: one for servers, one for callers and one
@@ -55,9 +101,13 @@ procedure yet for replacing an authority.
 
 ## What is reachable
 
-No port is published, and the containers' network has no way out. The database
-accepts only TLS 1.3 with the MLKEM1024 key exchange from another container, and
-only the ledger's two roles. Its superuser is reached only from inside its
+Only the web server's port is published. The web server is given accounting's
+database password and not its secret at the core, which only the `books` service
+holds. The network of the database, the core
+and the ledger has no way out; the web server is also on an ordinary network,
+from which it can reach out. The database accepts only TLS 1.3 with the
+MLKEM1024 key exchange from another container, and only the two roles each of the
+ledger and accounting. Its superuser is reached only from inside its
 container:
 
 ```sh

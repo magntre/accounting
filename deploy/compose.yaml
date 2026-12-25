@@ -16,6 +16,14 @@ x-hardened: &hardened
   cap_drop: [ALL]
   security_opt: ["no-new-privileges:true"]
 
+x-accounting: &accounting
+  image: ${ACCOUNTING_IMAGE:-magntre-accounting:not-built}
+
+x-books: &books
+  ACCOUNTING_DATABASE: postgres://accounting_server@postgres:5432/accounting
+  ACCOUNTING_DATABASE_PASSWORD_FILE: /pki/database.password
+  NODE_EXTRA_CA_CERTS: /pki/database-ca.pem
+
 services:
   files:
     image: &postgres postgres:19.0@sha256:a3b48114862b375a73475637947e96ac529f8833eb805f85e9b3c7257e5f03e8
@@ -110,9 +118,55 @@ services:
       postgres:
         condition: service_healthy
 
+  accounting-migrate:
+    <<: [*offline, *hardened, *accounting]
+    profiles: [setup]
+    command: ["migrate"]
+    environment:
+      ACCOUNTING_MIGRATOR_DATABASE: postgres://accounting_migrator@postgres:5432/accounting
+      ACCOUNTING_MIGRATOR_DATABASE_PASSWORD_FILE: /pki/database.password
+      NODE_EXTRA_CA_CERTS: /pki/database-ca.pem
+    volumes:
+      - ${MAGNTRE_HOME:?}/accounting-migrator:/pki:ro
+
+  books:
+    <<: [*offline, *hardened, *accounting]
+    profiles: [setup]
+    environment:
+      <<: *books
+      ACCOUNTING_CORE_ADDRESS: core:8443
+      ACCOUNTING_CORE_CA: /pki/core-ca.pem
+      ACCOUNTING_CORE_SECRET_FILE: /pki/core.secret
+      ACCOUNTING_LEDGER_ADDRESS: ledger:8443
+      ACCOUNTING_LEDGER_CA: /pki/server-ca.pem
+    volumes:
+      - ${MAGNTRE_HOME:?}/accounting:/pki:ro
+
+  accounting:
+    <<: [*service, *hardened, *accounting]
+    profiles: [web]
+    command: ["serve"]
+    networks: [back, front]
+    ports:
+      - "${MAGNTRE_WEB_ADDRESS:-127.0.0.1}:${MAGNTRE_WEB_PORT:-443}:8443"
+    environment:
+      <<: *books
+      ACCOUNTING_WEB_ORIGIN: ${ACCOUNTING_WEB_ORIGIN:-}
+      ACCOUNTING_WEB_LISTEN: 0.0.0.0:8443
+      ACCOUNTING_WEB_CERT: /web/server.pem
+      ACCOUNTING_WEB_KEY: /web/server.key
+    volumes:
+      - ${MAGNTRE_HOME:?}/accounting/database.password:/pki/database.password:ro
+      - ${MAGNTRE_HOME:?}/accounting/database-ca.pem:/pki/database-ca.pem:ro
+      - ${MAGNTRE_HOME:?}/web:/web:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+
 networks:
   back:
     internal: true
+  front:
 
 volumes:
   database:

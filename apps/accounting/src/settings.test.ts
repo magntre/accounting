@@ -14,6 +14,7 @@ test('the database is verified unless that is turned off', () => {
     host: 'database',
     rejectUnauthorized: true,
     minVersion: 'TLSv1.3',
+    ecdhCurve: 'MLKEM1024',
   });
   const insecure = serverSettings({ ACCOUNTING_DATABASE: url, ACCOUNTING_INSECURE_DATABASE_CONNECTION: '1' });
   assert.equal(insecure.ssl, false);
