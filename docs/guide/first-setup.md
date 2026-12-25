@@ -1,0 +1,34 @@
+# First setup
+
+Some of the setup is done on the server, and the rest you do in your browser.
+The software is not released yet.
+
+## What the person running the server does
+
+Ask them to:
+
+1. Set up the books of your business. Tell them the business name and your
+   balance date, which is the last day of your financial year, and ask them to
+   enter both. If they leave the balance date out, 31 March is used.
+2. Add you as a user. This gives them a one-time code for your first
+   [sign-in](signing-in.md).
+3. If you are registered for GST, record the registration in the books: the date
+   it starts, how often you file and in which month a period ends. This version
+   handles the payments basis only, which means GST counts when money is paid.
+
+The commands they use are in the [operator guide](../operator/README.md).
+
+## What you do
+
+After signing in, open **Overview**, then **Summary**. It lists your first steps
+and shows which are done:
+
+1. [Import a chart of accounts](chart-of-accounts.md).
+2. [Enter opening balances](opening-balances.md).
+3. Add a bank account, under **Bank**, then **Accounts**.
+
+When all three are done, the page says **Set-up is done**.
+
+If you are registered for GST, also tell the person running the server which
+account in your chart holds GST. They record that after you have imported the
+chart.
