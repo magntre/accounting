@@ -1,16 +1,16 @@
 export type MintRequest = { target: string; tenant: string; methods: string[] };
 export type Minted = { token: string; expires_in: string };
 export type Mint = (request: MintRequest) => Promise<Minted>;
-export type TokenSource = (request: MintRequest) => Promise<string>;
+export type TokenSource = (request: MintRequest, fresh?: boolean) => Promise<string>;
 
 const renewWithin = 30_000;
 
 export function tokenSource(mint: Mint, now: () => number = Date.now): TokenSource {
   const held = new Map<string, { token: Promise<string>; renewAt: number }>();
-  return (request) => {
+  return (request, fresh) => {
     const key = JSON.stringify([request.target, request.tenant, [...request.methods].sort()]);
     const current = held.get(key);
-    if (current && now() < current.renewAt) return current.token;
+    if (current && !fresh && now() < current.renewAt) return current.token;
 
     const asked = now();
     const entry = {
@@ -21,7 +21,7 @@ export function tokenSource(mint: Mint, now: () => number = Date.now): TokenSour
           return minted.token;
         },
         (error) => {
-          held.delete(key);
+          if (held.get(key) === entry) held.delete(key);
           throw error;
         },
       ),

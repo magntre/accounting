@@ -13,16 +13,18 @@ It builds both from their local `main` (`CORE_REF`, `LEDGER_REF`, `CORE_REPO`
 and `LEDGER_REPO` choose others), makes throwaway certificates and a database,
 and removes them afterwards. The first run takes several minutes, so it is run by hand and not in CI.
 
-It uses the libraries in [`libs/`](../../libs/README.md). `proto/` holds a copy
-of the core's key definition, cut down to what the test calls.
+It uses the libraries in [`libs/`](../../libs/README.md).
 
 ## What it checks
 
 The TLS refusals need no real core or ledger: they are unit tests of
 [`libs/platform`](../../libs/README.md) and run in CI.
 
-- A token minted with a secret verifies with `node:crypto` against the core's
-  published keys.
+- A token minted with a secret passes the verifier of
+  [`libs/platform-target`](../../libs/platform-target/README.md) with the keys the
+  core publishes, and an altered one does not.
+- A target built on that library registers with the core, and a token minted for
+  it reaches its method with the tenant. A token for another target is refused.
 - `CreateLedger` and `CreateAccount` return the same ledger and account when
   repeated, and `CreateLedger` is refused without a token.
 

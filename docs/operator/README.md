@@ -1,7 +1,11 @@
 # Operating Magntre Accounting
 
-The app is at an early stage: it prepares its database, sets up a tenant's books
-and imports a chart of accounts. The image is built with
+The [installation bundle](../../deploy/README.md) runs the database, the core and
+the ledger on one server. Accounting is not part of it yet.
+
+The app is at an early stage: it prepares its database, sets up a tenant's books,
+imports a chart of accounts, books opening balances and serves HTTPS for a
+browser interface that has no sign-in yet. The image is built with
 `docker build -f apps/accounting/Dockerfile .` and takes a command as its
 argument.
 
@@ -9,19 +13,56 @@ argument.
 |---|---|
 | `migrate` | Brings the schema up to date, then stops. |
 | `check` | Checks the database the server would use, and changes nothing. |
+| `serve` | Runs `check`, then serves the browser interface until `SIGTERM` or `SIGINT`. |
 | `setup --tenant T --country NZ --currency NZD --time-zone Pacific/Auckland` | Creates the tenant's ledger and books, with the account `OPENING` for opening balances. |
 | `accounts import --tenant T` | Reads a chart of accounts from standard input. |
+| `opening-balances --tenant T --date D` | Reads opening balances from standard input, and with `--book` sends them to the ledger. |
+| `outbox list --tenant T` | Lists what was saved for the ledger, with its state. |
+| `outbox deliver --tenant T` | Sends what is still pending. |
+| `outbox verify --tenant T` | Compares what was booked with the ledger, and changes nothing. |
 
-`setup` and `accounts import` run the checks of `check` first, and accept `--by
-NAME`, which is not recorded yet. New Zealand and NZD are the only country and
+Every command but `migrate` runs the checks of `check` first. `setup`, `accounts
+import`, `opening-balances` and `outbox deliver` accept `--by NAME`, which is not
+recorded yet. New Zealand and NZD are the only country and
 home currency so far. Running `setup` again with the same values does nothing;
 with others it is refused. The time zone is an IANA name, such as
 `Pacific/Auckland`. A `setup` that failed, for example because the core or the
 ledger could not be reached, can be run again: the ledger gives the same ledger
 for the same tenant.
 
-Exit codes: `0` done, `1` failed, `2` input or settings refused, `3` the check
+Exit codes: `0` done, `1` failed or something is not booked, `2` input or settings refused, `3` the check
 refused the database.
+
+## The browser interface
+
+`serve` is one process that serves HTTPS itself, with TLS 1.3 and a certificate a
+browser trusts. It takes no plain HTTP and trusts no proxy headers, so a proxy
+that hides client addresses is not supported.
+
+| Variable | Meaning |
+|---|---|
+| `ACCOUNTING_WEB_ORIGIN` | The address people use, such as `https://books.example`, with no path. |
+| `ACCOUNTING_WEB_LISTEN` | Address and port to listen on, such as `0.0.0.0:8443`. |
+| `ACCOUNTING_WEB_CERT`, `ACCOUNTING_WEB_KEY` | PEM files with the certificate (and its chain) and its key. The certificate must be for the origin's host. |
+| `ACCOUNTING_WEB_ROOT` | The directory of the built interface, holding `index.html`. Everything in it is served; keep the certificate and key elsewhere. |
+| `ACCOUNTING_WEB_JSON_BYTES`, `ACCOUNTING_WEB_CSV_BYTES` | Largest request body: 16384 and 262144 unless set. |
+| `ACCOUNTING_WEB_REQUEST_SECONDS`, `ACCOUNTING_WEB_HEADERS_SECONDS` | Time to receive a request and its headers, at most 3600: 30 and 10. The second is not more than the first. |
+| `ACCOUNTING_WEB_SIGNIN_PER_ADDRESS` | Sign-in requests a minute from one address (IPv6: one /64): 10. |
+
+There is no limit on all addresses together, so a few of them cannot keep
+everyone else from signing in.
+
+An expired certificate, or a key that is not its key, stops `serve` from
+starting; under 14 days left is warned about, at start and then once a day while
+it serves. A new certificate or a new build of
+the interface takes effect at the next start. `GET /healthz` answers 200 when the
+database answers and 503 otherwise, probes arriving together share one database
+check, and like every request needs the host of the
+origin, so a health probe sends that name. On a stop signal, requests under way
+get up to the request time to finish; give the service manager at least as long
+before it kills the process. Each request is logged as one line with a request id, the route, the
+status and the time taken, and for a failure its error class and codes, never
+its address, query, headers, body or an error's message.
 
 ## Chart of accounts
 
@@ -37,11 +78,59 @@ A new code is added, a known one takes the new name, and accounts not in the fil
 stay. An account keeps its type: a row with another is a mistake. A file with any mistake changes nothing, and the
 first 20 mistakes are listed.
 
+## Opening balances
+
+```sh
+docker run --rm -i <settings> accounting opening-balances --tenant <tenant> --date 2026-04-01 < balances.csv
+```
+
+The balances are those at the end of the date, which is a day from 1900-01-01 to
+today in the books' time zone. The file has the header `code,debit,credit`, with
+the same limits as the chart. A code is one of the chart's, at most once, with an
+amount on one side. A row with no amount, or zero, adds nothing, but its code is
+checked like any other. An amount is
+digits with at most two decimals, such as `1234.50`: no sign, currency symbol or
+thousands separator.
+
+Without `--book` nothing is written: the command shows the totals and, if debits
+and credits differ, the line it would book to `OPENING` to balance them. To book,
+run it again with `--book`, and with a difference also `--difference=X`, as the
+first run printed it.
+
+A tenant has one opening entry. Running the command again with the same date and
+file sends it if it is still pending, and reports it; another date or other lines
+are refused. A wrong entry cannot be corrected yet, so check the totals first.
+
+## Delivery to the ledger
+
+An entry is saved here first and then sent ([why](../adr/0002-posting-to-the-ledger.md)). Its state is one of:
+
+| State | Meaning |
+|---|---|
+| `booked` | The ledger has it, under the entry id shown. |
+| `pending` | The ledger has not answered, or refused this plugin. Fix the cause, then run `outbox deliver`. |
+| `refused` | The ledger refused the entry, for example in a locked period. Once the cause is fixed, run `opening-balances --book` again. |
+| `conflicted` | The ledger already has another entry under the same key, shown by its id. |
+
+`outbox deliver` sends what is pending, oldest first, and stops at the first that
+stays pending. Sending twice books once. `outbox verify` reports an entry that the
+ledger no longer has or holds differently, as after restoring an older ledger
+backup. It repairs nothing.
+
 ## Core and ledger
 
-The tenant is the one you name. The core must grant this plugin `ledger.ledgers`
-for it, or `setup` fails: see the
+The tenant is the one you name. The core must grant this plugin these scopes of
+the ledger for it: see the
 [tenant decision](../adr/0001-tenant-isolation.md).
+
+| Scope | Needed by |
+|---|---|
+| `ledger.ledgers` | `setup` |
+| `ledger.accounts`, `ledger.post` | `opening-balances --book`, `outbox deliver` |
+| `ledger.read` | `outbox verify` |
+
+Each call to the ledger is logged on standard error with the command, the tenant,
+the method and the status.
 
 ## Database
 
@@ -64,11 +153,11 @@ gives it any, and own nothing. `migrate` grants it what it needs.
 | `ACCOUNTING_DATABASE` | every other command | `postgres://accounting_server@host:5432/accounting` |
 | `ACCOUNTING_MIGRATOR_DATABASE_PASSWORD_FILE` | `migrate` | A file holding that role's password. |
 | `ACCOUNTING_DATABASE_PASSWORD_FILE` | every other command | A file holding that role's password. |
-| `ACCOUNTING_CORE_ADDRESS` | `setup` | `host:port` of the core's token service. |
-| `ACCOUNTING_CORE_CA` | `setup` | A PEM file with the authority of the core's certificate. |
-| `ACCOUNTING_CORE_SECRET_FILE` | `setup` | A file holding this plugin's secret. |
-| `ACCOUNTING_LEDGER_ADDRESS` | `setup` | `host:port` of the ledger. |
-| `ACCOUNTING_LEDGER_CA` | `setup` | A PEM file with the authority of the ledger's certificate. |
+| `ACCOUNTING_CORE_ADDRESS` | commands that call the ledger | `host:port` of the core's token service. |
+| `ACCOUNTING_CORE_CA` | commands that call the ledger | A PEM file with the authority of the core's certificate. |
+| `ACCOUNTING_CORE_SECRET_FILE` | commands that call the ledger | A file holding this plugin's secret. |
+| `ACCOUNTING_LEDGER_ADDRESS` | commands that call the ledger | `host:port` of the ledger. |
+| `ACCOUNTING_LEDGER_CA` | commands that call the ledger | A PEM file with the authority of the ledger's certificate. |
 | `NODE_EXTRA_CA_CERTS` | all | The authority of the database's certificate, if it is not a public one. |
 | `ACCOUNTING_INSECURE_DATABASE_CONNECTION` | all | `1` sends everything unprotected. Every command warns. For a test database only. |
 
@@ -84,6 +173,9 @@ It refuses a database that has a migration this release does not have or one
 whose file has changed, a new file numbered before an applied one, a second
 `migrate` running at the same time, and a superuser or a role that bypasses
 row-level security.
+
+Nothing that was sent to the ledger is removed from this database. Keep its
+backups for as long as the ledger's go back.
 
 Migrations only go forward. Back up the database before `migrate`; rolling a
 release back means restoring that backup. Row-level security is forced on every

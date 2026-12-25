@@ -13,12 +13,13 @@ function capture() {
 const unused: Host = {
   open: () => Promise.reject(new Error('must not connect')),
   input: () => Promise.reject(new Error('must not read')),
+  serve: () => Promise.reject(new Error('must not serve')),
 };
 
 test('an unknown command or argument is refused before anything connects', async () => {
   for (const argv of [
     [],
-    ['serve'],
+    ['serve', 'now'],
     ['constructor'],
     ['check', 'now'],
     ['migrate', '--by', 'sam'],
@@ -81,6 +82,21 @@ test('a database that cannot be reached is a failure, not refused input', async 
   const { output } = capture();
   const host = { ...unused, open: () => Promise.reject(new Error('unreachable')) };
   assert.equal(await run(['check'], {}, output, host), exit.failed);
+});
+
+test('serve starts only on a database that passes check, and closes it once stopped', async () => {
+  for (const [code, spoil, expected] of [
+    [exit.done, () => {}, ['serve']],
+    [exit.refusedByCheck, (facts: Facts) => facts.owned.push('books'), []],
+  ] as const) {
+    const { output } = capture();
+    const { host, closed } = database(spoil);
+    const served: string[] = [];
+    const serve = async () => void served.push('serve');
+    assert.equal(await run(['serve'], {}, output, { ...host, serve }), code);
+    assert.deepEqual(served, expected);
+    assert.deepEqual(closed, [true]);
+  }
 });
 
 test('nothing is read or written where check refuses', async () => {

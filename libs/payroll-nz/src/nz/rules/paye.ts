@@ -20,7 +20,9 @@ export type PayeRules = {
     readonly reductionBasisPoints: bigint;
   };
   readonly secondaryBasisPoints: Readonly<Record<'SB' | 'S' | 'SH' | 'ST' | 'SA', bigint>>;
+  readonly secondaryFloorDollars: Readonly<Record<'SB' | 'S' | 'SH' | 'ST' | 'SA', bigint>>;
   readonly noNotificationBasisPoints: bigint;
+  readonly extraPayPastLevyMaximum: 'no-levy-on-any-of-it' | 'levy-on-the-part-below';
   readonly studentLoan: {
     readonly rateBasisPoints: bigint;
     readonly thresholdCents: Readonly<Record<PayFrequency, bigint>>;
@@ -43,6 +45,7 @@ const unchangedAcrossBothYears = {
     reductionBasisPoints: 1300n,
   },
   secondaryBasisPoints: { SB: 1050n, S: 1750n, SH: 3000n, ST: 3300n, SA: 3900n },
+  secondaryFloorDollars: { SB: 0n, S: 15_601n, SH: 53_501n, ST: 78_101n, SA: 180_001n },
   noNotificationBasisPoints: 4500n,
   studentLoan: {
     rateBasisPoints: 1200n,
@@ -60,6 +63,7 @@ export const payeRules: DatedTable<PayeRules> = {
       status: 'final',
       value: {
         ...unchangedAcrossBothYears,
+        extraPayPastLevyMaximum: 'no-levy-on-any-of-it',
         levy: { rateBasisPoints: 175n, maximumEarningsDollars: 156_641n, maximumCents: 274_122n },
       },
     },
@@ -71,6 +75,7 @@ export const payeRules: DatedTable<PayeRules> = {
       status: 'draft',
       value: {
         ...unchangedAcrossBothYears,
+        extraPayPastLevyMaximum: 'levy-on-the-part-below',
         levy: { rateBasisPoints: 183n, maximumEarningsDollars: 160_244n, maximumCents: 293_247n },
       },
     },

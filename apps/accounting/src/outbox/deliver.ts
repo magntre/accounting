@@ -1,0 +1,57 @@
+import { status, type ServiceError } from '@grpc/grpc-js';
+import type { LedgerCalls } from '../ledger.ts';
+import { attempt, type Clock } from './attempt.ts';
+import { entryLine, type Posting, type PostingStore, type Settled } from './store.ts';
+
+export type Delivery = {
+  tenant: string;
+  store: PostingStore;
+  ledger: (posting: string) => LedgerCalls;
+  clock: Clock;
+};
+export type Delivered = Posting & { why?: string };
+
+export async function deliverPending(delivery: Delivery) {
+  const delivered: Delivered[] = [];
+  for (const posting of await delivery.store.postings({ state: 'pending' })) {
+    const done = await deliver(delivery, posting);
+    delivered.push(done);
+    if (done.state === 'pending') break;
+  }
+  return delivered;
+}
+
+async function deliver({ tenant, store, ledger, clock }: Delivery, posting: Posting): Promise<Delivered> {
+  const calls = ledger(posting.id);
+  try {
+    const opened = new Map<string, string>();
+    const lines = [];
+    for (const line of await store.lines(posting.id)) {
+      let account = line.ledgerAccount ?? opened.get(line.account);
+      if (!account) {
+        const key = `acc:acct/${line.account}`;
+        account = await attempt(() => calls.createAccount(tenant, posting.ledger, key, 'BALANCE_RULE_NONE'), clock);
+        await store.openAccount(line.account, account);
+        opened.set(line.account, account);
+      }
+      lines.push(entryLine(line, account));
+    }
+    const entry = { external_id: posting.key, posting_date: posting.date, lines };
+    const outcome = await attempt(() => calls.appendEntry(tenant, posting.ledger, entry), clock).then(
+      (entryId): Settled => ({ state: 'booked', entryId }),
+      refusal,
+    );
+    return await store.settle(posting.id, outcome);
+  } catch (error) {
+    return { ...posting, why: (error as Error).message };
+  }
+}
+
+function refusal(error: ServiceError): Settled {
+  const trailer = (name: string) => error.metadata?.get(name)[0]?.toString();
+  if (error.code === status.ALREADY_EXISTS) return { state: 'conflicted', entryId: trailer('magntre-entry-id') };
+  if (error.code !== status.FAILED_PRECONDITION && error.code !== status.INVALID_ARGUMENT) throw error;
+  const through = trailer('magntre-locked-through');
+  const code = trailer('magntre-refusal') ?? status[error.code];
+  return { state: 'refused', refusal: through ? `${code} through ${through}` : code };
+}

@@ -1,0 +1,81 @@
+import type { Money } from '../../money.ts';
+import { refused, type Refused } from '../../refusal.ts';
+import type { PaidLine, TaxAmounts, TaxCode, TaxLine, TaxSettings } from '../tax.ts';
+import { share } from './rounding.ts';
+
+const zeroReasons = ['exported_goods', 'service_to_non_resident', 'going_concern', 'land'];
+
+const codeList: readonly (TaxCode & { taxed: 'fraction' | 'all' | 'none' })[] = [
+  { code: 'standard_sale', direction: 'sale', reasons: [], taxed: 'fraction' },
+  { code: 'standard_purchase', direction: 'purchase', reasons: [], taxed: 'fraction' },
+  { code: 'zero_sale', direction: 'sale', reasons: zeroReasons, taxed: 'none' },
+  { code: 'zero_purchase', direction: 'purchase', reasons: [], taxed: 'none' },
+  { code: 'exempt', direction: 'none', reasons: [], taxed: 'none' },
+  { code: 'outside', direction: 'none', reasons: [], taxed: 'none' },
+  { code: 'import_tax', direction: 'purchase', reasons: [], taxed: 'all' },
+];
+
+const rates = [{ from: '2010-10-01', percent: 15n }];
+
+const invoiceBasisAbove = 22_500_000n;
+
+export function codes({ registered }: TaxSettings): readonly TaxCode[] {
+  return registered ? codeList.map(({ code, direction, reasons }) => ({ code, direction, reasons })) : [];
+}
+
+export function directionOf(code: string): TaxCode['direction'] | undefined {
+  return codeList.find((candidate) => candidate.code === code)?.direction;
+}
+
+function no(code: string, message: string): Refused {
+  return refused({ code, message });
+}
+
+function size(minor: bigint): bigint {
+  return minor < 0n ? -minor : minor;
+}
+
+export function split({ code, reason, gross, documentGross, date }: TaxLine, settings: TaxSettings): TaxAmounts | Refused {
+  if (!settings.registered) return no('not-registered', 'Not registered for GST on this date, so no tax code applies.');
+  if (code === 'reverse_charge') return no('not-built', 'The reverse charge is not built yet.');
+  const found = codeList.find((candidate) => candidate.code === code);
+  if (!found) return no('unknown-tax-code', 'Not a tax code.');
+  if (found.reasons.length > 0 && !found.reasons.includes(reason ?? '')) {
+    return no('tax-reason', `This tax code needs a reason: ${found.reasons.join(', ')}.`);
+  }
+  if (found.reasons.length === 0 && reason !== undefined) return no('tax-reason', 'This tax code takes no reason.');
+  if (gross.currency !== 'NZD' || documentGross.currency !== 'NZD') return no('not-built', 'Tax on a foreign currency amount is not built yet.');
+  const rate = rates.findLast(({ from }) => from <= date);
+  if (!rate) return no('not-built', 'GST before 1 October 2010 is not built.');
+  if (found.direction === 'sale' && [gross, documentGross].some((amount) => size(amount.minor) > invoiceBasisAbove)) {
+    return no(
+      'not-built',
+      'A sale on a document over $225,000 may have to be taxed on the invoice basis, which is not built yet.',
+    );
+  }
+  const tax = { all: gross.minor, none: 0n, fraction: share(gross.minor, rate.percent, 100n + rate.percent) }[found.taxed];
+  return { currency: gross.currency, net: gross.minor - tax, tax, gross: gross.minor };
+}
+
+export function paidInPart(lines: readonly PaidLine[], { minor: paidToDate, currency }: Money): TaxAmounts[] | Refused {
+  if (currency !== 'NZD' || lines.some((line) => line.currency !== 'NZD')) {
+    return no('not-built', 'Tax on a foreign currency amount is not built yet.');
+  }
+  const total = lines.reduce((sum, line) => sum + line.gross, 0n);
+  if (total <= 0n) return no('not-built', 'Paying a document that does not total more than zero is not built yet.');
+  const already = lines.reduce((sum, line) => sum + line.dueGross, 0n);
+  if (paidToDate < already || paidToDate > total) {
+    return no('paid', 'The amount paid must be between what already fell due and the total.');
+  }
+  const paying = paidToDate - already;
+  const unpaid = total - already || 1n;
+  let upTo = 0n;
+  return lines.map((line) => {
+    const before = share(upTo, paying, unpaid);
+    upTo += line.gross - line.dueGross;
+    const gross = share(upTo, paying, unpaid) - before;
+    const due = line.gross === 0n ? 0n : share(line.tax, size(line.dueGross + gross), size(line.gross));
+    const tax = due - line.dueTax;
+    return { currency, net: gross - tax, tax, gross };
+  });
+}

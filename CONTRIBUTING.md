@@ -22,7 +22,9 @@ The hard rules in [AGENTS.md](AGENTS.md) apply to every change.
 
 ## Pull requests
 
-- Keep them small, one change at a time.
+- Keep them small, one change at a time: about 500 lines without tests, about
+  1,000 with them. SQL and docs count; lock files, licence lists and copied test
+  vectors do not. Split before the review, not after.
 - If existing code makes your change awkward, change that first.
 - Never include secrets, real personal data or private details.
 - Sign off each commit (`git commit -s`).
