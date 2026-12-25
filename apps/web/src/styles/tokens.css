@@ -8,6 +8,21 @@
   --act-deep: #06464a;
   --act-pale: #e8f3f3;
   --on-act: #ffffff;
+
+  --overview: #4574ba;
+  --overview-pale: #ebf3ff;
+  --bank: #2c8650;
+  --bank-pale: #e9f5ed;
+  --sales: #9c6900;
+  --sales-pale: #faf1e6;
+  --purchases: #7e63b1;
+  --purchases-pale: #f4f0fd;
+  --tax: #a55584;
+  --tax-pale: #fceef5;
+  --reports: #00829e;
+  --reports-pale: #e6f6fb;
+  --settings: #656cba;
+  --settings-pale: #eff2ff;
   --late: #9d2414;
   --late-pale: #fbeeec;
 
@@ -23,6 +38,11 @@
   --s4: 1rem;
   --s6: 1.5rem;
 
+  --menu: 3.25rem;
+  --menu-bar: 5px;
+  --sub: 2.5rem;
+  --mark: 2px;
+  --move: 0.12s;
   --control: 2rem;
   --radius: 5px;
   --radius-sheet: 6px;
@@ -41,6 +61,21 @@
     --act-deep: #247f85;
     --act-pale: #15302f;
     --on-act: #042426;
+
+    --overview: #7ea6e8;
+    --overview-pale: #17243a;
+    --bank: #5cbd83;
+    --bank-pale: #132b1e;
+    --sales: #d29b33;
+    --sales-pale: #2e2410;
+    --purchases: #b196e6;
+    --purchases-pale: #251f38;
+    --tax: #da86b6;
+    --tax-pale: #33192a;
+    --reports: #3fb6d3;
+    --reports-pale: #0d2b33;
+    --settings: #99a0ea;
+    --settings-pale: #1d2139;
     --late: #ff9d8f;
     --late-pale: #351d1a;
   }
@@ -49,5 +84,47 @@
 @media (max-width: 700px) {
   :root {
     --control: 2.75rem;
+    --sub: 2.75rem;
   }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --move: 0s;
+  }
+}
+
+[data-section='overview'] {
+  --section: var(--overview);
+  --section-pale: var(--overview-pale);
+}
+
+[data-section='bank'] {
+  --section: var(--bank);
+  --section-pale: var(--bank-pale);
+}
+
+[data-section='sales'] {
+  --section: var(--sales);
+  --section-pale: var(--sales-pale);
+}
+
+[data-section='purchases'] {
+  --section: var(--purchases);
+  --section-pale: var(--purchases-pale);
+}
+
+[data-section='tax'] {
+  --section: var(--tax);
+  --section-pale: var(--tax-pale);
+}
+
+[data-section='reports'] {
+  --section: var(--reports);
+  --section-pale: var(--reports-pale);
+}
+
+[data-section='settings'] {
+  --section: var(--settings);
+  --section-pale: var(--settings-pale);
 }
