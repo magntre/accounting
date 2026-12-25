@@ -33,6 +33,7 @@ export const exportedTables = [
   'identities',
   'invoice_payments',
   'journals',
+  'money_movements',
   'pay_run_lines',
   'pay_runs',
   'payroll_accounts',

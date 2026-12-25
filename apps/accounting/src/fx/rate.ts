@@ -22,7 +22,7 @@ function known(quoted: string): bigint {
   return scaled;
 }
 
-const halfDown = (part: bigint, whole: bigint) => (2n * part + whole - 1n) / (2n * whole);
+export const halfDown = (part: bigint, whole: bigint) => (2n * part + whole - 1n) / (2n * whole);
 
 export function homePerForeign({ quoted, quote }: Pick<Rate, 'quoted' | 'quote'>): bigint {
   const scaled = known(quoted);
