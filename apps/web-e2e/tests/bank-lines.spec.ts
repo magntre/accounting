@@ -41,6 +41,15 @@ test('a line is coded by keyboard, then all lines are walked and older ones aske
   await expect(rows.nth(3)).toContainText('Left out: entered twice');
   await expect(rows.first()).toContainText('Coded');
   await expect(page.getByText(/\d+ lines? to code/)).toHaveCount(0);
+  await rows.nth(2).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: 'Same as this' })).toBeFocused();
+  const decided = page.waitForRequest((request) => request.url().endsWith('/api/bank/lines/c/held') && request.method() === 'POST');
+  await page.getByRole('button', { name: 'It is a different line' }).press('Enter');
+  expect((await decided).postDataJSON()).toEqual({ same: null });
+  await expect(page.getByText('Counted as a different line.')).toBeVisible();
+  await expect(rows.nth(2)).toBeFocused();
+  await expect(rows.nth(2)).not.toContainText('Held');
   await rows.first().focus();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('button', { name: 'Close' })).toBeFocused();

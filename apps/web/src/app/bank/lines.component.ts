@@ -6,6 +6,7 @@ import { NoticeComponent } from '../notice.component.ts';
 import { API } from '../services.ts';
 import { CodedComponent } from './coded.component.ts';
 import { EntryComponent } from './entry.component.ts';
+import { HeldComponent } from './held.component.ts';
 import { LinesStore } from './lines-state.ts';
 import type { BankLine } from './bank-api.ts';
 import { rowInHand } from '../row-in-hand.ts';
@@ -13,7 +14,7 @@ import type { Line } from './entry-state.ts';
 
 @Component({
   selector: 'app-bank-lines',
-  imports: [CodedComponent, EntryComponent, NoticeComponent, RouterLink],
+  imports: [CodedComponent, EntryComponent, HeldComponent, NoticeComponent, RouterLink],
   template: `
     @let now = store.state();
     <div class="head">
@@ -66,7 +67,7 @@ import type { Line } from './entry-state.ts';
         } @else if (!now.lines.length) {
           <p>No lines in {{ now.account.label }} yet. <a routerLink="/bank/imports">Take in a bank file</a> to start.</p>
         } @else {
-          <p class="muted">{{ store.onlyOpen() ? 'Choose a line to code it.' : 'Choose a line to code it, or a coded one to look at it or take it back.' }}</p>
+          <p class="muted">{{ store.onlyOpen() ? 'Choose a line to code it.' : 'Choose a line to code it, a coded one to look at it or take it back, or a held one to say what it is.' }}</p>
           <table class="rows">
             <caption class="muted">{{ now.account.label }}, newest first</caption>
             <thead>
@@ -105,7 +106,9 @@ import type { Line } from './entry-state.ts';
                 @if (open() === line.id) {
                   <tr class="entry">
                     <td colspan="3">
-                      @if (line.coding) {
+                      @if (line.held) {
+                        <app-held [line]="line" [decimals]="now.account.decimals" [decided]="decided" [gone]="gone" (closed)="close(line.id)" (keydown.escape)="close(line.id)" />
+                      } @else if (line.coding) {
                         <app-coded [line]="entryLine(line, now.account.decimals)" [reopened]="reopened" (closed)="close(line.id)" (keydown.escape)="close(line.id)" />
                       } @else {
                         <app-entry [line]="entryLine(line, now.account.decimals)" [booked]="booked" [gone]="gone" (closed)="close(line.id)" (keydown.escape)="close(line.id)" />
@@ -245,7 +248,7 @@ export class BankLinesComponent {
   }
 
   protected openable(line: BankLine): boolean {
-    return line.coding !== null || this.codable(line);
+    return line.held || line.coding !== null || this.codable(line);
   }
 
   protected entryLine(line: BankLine, decimals: number): Line {
@@ -292,6 +295,16 @@ export class BankLinesComponent {
     this.held.set(after);
     this.open.set(next.id);
   }
+
+  protected readonly decided = (id: string, same: boolean): void => {
+    this.notice.set(same ? 'Kept as one line.' : 'Counted as a different line. It can now be coded.');
+    if (!same) {
+      this.store.counted(id);
+      return this.close(id);
+    }
+    this.open.set('');
+    void this.store.load().then(() => this.#focus('h1'));
+  };
 
   protected readonly reopened = (id: string): void => this.store.reopened(id);
 
