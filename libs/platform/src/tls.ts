@@ -14,8 +14,10 @@ export function strictContext(ca: Buffer, client?: { cert: Buffer; key: Buffer }
 }
 
 export function checkWholeChain(host: string, peer: PeerCertificate): Error | undefined {
-  const named = checkServerIdentity(host, peer);
-  if (named) return named;
+  return checkServerIdentity(host, peer) ?? checkChain(peer);
+}
+
+export function checkChain(peer: PeerCertificate): Error | undefined {
   let current = peer as PeerCertificate & { issuerCertificate?: PeerCertificate };
   const seen = new Set<string>();
   while (current?.raw && !seen.has(current.fingerprint256)) {

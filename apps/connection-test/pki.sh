@@ -25,19 +25,14 @@ certificates() {
   for ca in core-ca server-ca caller-ca; do
     authority "$ca" ML-DSA-87 ""
   done
-  authority classical-ca EC "-pkeyopt ec_paramgen_curve:P-384"
   leaf core core-ca serverAuth core /core ML-DSA-87 $seed
   leaf ledger server-ca serverAuth ledger /ledger ML-DSA-87
   leaf client caller-ca clientAuth client /client ML-DSA-87
-  leaf good server-ca serverAuth localhost /client ML-DSA-87
-  leaf mixed-chain classical-ca serverAuth localhost /client ML-DSA-87
-  leaf weaker-leaf server-ca serverAuth localhost /client ML-DSA-65
-  leaf classical-leaf classical-ca serverAuth localhost /client EC -pkeyopt ec_paramgen_curve:P-384
   openssl genpkey -quiet -algorithm ML-DSA-87 $seed -out /core/signing.key
   cp /ca/core-ca.pem /ca/caller-ca.pem /core/
   cp /ca/core-ca.pem /ca/caller-ca.pem /ledger/
   cp /ca/server-ca.pem /ledger/
-  cp /ca/core-ca.pem /ca/server-ca.pem /ca/classical-ca.pem /client/
+  cp /ca/core-ca.pem /ca/server-ca.pem /client/
   secret /ledger/core.secret
   secret /client/core.secret
 }
@@ -68,7 +63,7 @@ configure() {
     {
       "name": "accounting-secret",
       "secrets": ["$CLIENT_DIGEST"],
-      "grants": [{ "target": "ledger", "tenants": ["$TENANT"], "scopes": ["ledger.ledgers"] }]
+      "grants": [{ "target": "ledger", "tenants": ["$TENANT"], "scopes": ["ledger.ledgers", "ledger.accounts"] }]
     },
     {
       "name": "accounting-certificate",

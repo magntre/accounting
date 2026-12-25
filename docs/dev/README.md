@@ -4,7 +4,7 @@ You need Git and Docker with the Compose plugin. Nothing else runs on the host.
 
 ```sh
 ./dev npm ci
-./dev nx typecheck connection-test
+./dev nx run-many -t typecheck test
 ./apps/connection-test/run.sh
 ```
 

@@ -1,0 +1,19 @@
+{
+  "name": "ledger",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "library",
+  "targets": {
+    "typecheck": {
+      "cache": true,
+      "inputs": ["{workspaceRoot}/libs/**/*", "{workspaceRoot}/tsconfig.base.json"],
+      "executor": "nx:run-commands",
+      "options": { "command": "tsc -p libs/ledger/tsconfig.json" }
+    },
+    "test": {
+      "cache": true,
+      "inputs": ["{workspaceRoot}/libs/**/*"],
+      "executor": "nx:run-commands",
+      "options": { "command": "node --test \"libs/ledger/src/**/*.test.ts\"" }
+    }
+  }
+}
