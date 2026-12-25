@@ -14,3 +14,6 @@ coverage/
 .env.*
 *.pem
 *.key
+
+# Browser test output
+test-results/

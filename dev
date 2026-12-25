@@ -3,6 +3,7 @@
 #
 #   ./dev npm <args...>   npm, for example: ./dev npm ci
 #   ./dev nx <args...>    Nx, for example: ./dev nx run-many -t test
+#   ./dev e2e <args...>   the browser tests (apps/web-e2e/run.sh)
 #
 # The tool is a service name from compose.yaml. Arguments and the exit code
 # pass through unchanged. Paths in arguments are relative to the repository
@@ -12,7 +13,7 @@ set -eu
 root=$(cd "$(dirname "$0")" && pwd)
 
 if [ $# -eq 0 ]; then
-  echo "usage: ./dev <tool> [args...]   (tools: npm, nx and node)" >&2
+  echo "usage: ./dev <tool> [args...]   (tools: npm, nx, node and e2e)" >&2
   exit 2
 fi
 
@@ -22,6 +23,11 @@ case "$1" in
     exit 2
     ;;
 esac
+
+if [ "$1" = e2e ]; then
+  shift
+  exec "$root/apps/web-e2e/run.sh" "$@"
+fi
 
 mkdir -p "$root/.claude" "$root/.review" "$root/node_modules"
 exec docker compose -f "$root/compose.yaml" run --rm "$@"

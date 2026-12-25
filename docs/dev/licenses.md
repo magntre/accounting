@@ -24,15 +24,26 @@ development, not for anything that runs or is shipped.
 | argparse | 2.0.1 | Python-2.0 |
 | minimatch | 11.0.8 | BlueOak-1.0.0 |
 
+## Accepted for testing only
+
+MPL-2.0 is accepted for these two alone: they check the screens and are never in anything that ships.
+
+| Package | Version | Licence |
+|---|---|---|
+| @axe-core/playwright | 4.14.1 | MPL-2.0 |
+| axe-core | 4.14.1 | MPL-2.0 |
+
 ## Direct
 
 | Package | Version | Licence | Reason |
 |---|---|---|---|
+| @axe-core/playwright | 4.14.1 | MPL-2.0 | Accessibility checks in the browser tests. |
 | @grpc/grpc-js | 1.14.7 | Apache-2.0 | gRPC to the core and the ledger; the framework's gRPC transport uses it. |
 | @grpc/proto-loader | 0.8.1 | Apache-2.0 | Loads the platform's proto files at run time; the framework's gRPC transport uses it. |
 | @nestjs/common | 12.7.6 | MIT | The application framework. |
 | @nestjs/core | 12.7.6 | MIT | The application framework: the context that wires the parts. |
 | @nestjs/platform-express | 12.7.6 | MIT | The framework's HTTPS listener for the browser interface. |
+| @playwright/test | 1.66.1 | Apache-2.0 | Runs the browser tests. Development only. |
 | @types/node | 24.19.5 | MIT | Types for Node. |
 | @types/pg | 8.23.1 | MIT | Types for the PostgreSQL driver. |
 | nx | 24.2.1 | MIT | Runs the workspace's tasks. |
@@ -185,6 +196,8 @@ development, not for anything that runs or is shipped.
 | pg-types | 2.2.0 | MIT | runtime |
 | pgpass | 1.0.5 | MIT | runtime |
 | picocolors | 1.1.1 | ISC | development |
+| playwright | 1.66.1 | Apache-2.0 | development |
+| playwright-core | 1.66.1 | Apache-2.0 | development |
 | postgres-array | 2.0.0 | MIT | runtime |
 | postgres-bytea | 1.0.1 | MIT | runtime |
 | postgres-date | 1.0.7 | MIT | runtime |

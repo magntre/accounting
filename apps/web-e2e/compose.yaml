@@ -1,0 +1,48 @@
+x-image: &image
+  image: ${E2E_IMAGE:?run ./dev e2e}
+  platform: linux/amd64
+  build:
+    context: ../..
+    dockerfile: apps/web-e2e/Dockerfile
+
+services:
+  pages:
+    <<: *image
+    command: ["sh", "apps/web-e2e/pages.sh"]
+    init: true
+    volumes:
+      - certificates:/certificates
+      - keys:/keys
+    networks: [closed]
+    healthcheck:
+      test: ["CMD", "node", "apps/web-e2e/src/ready.ts"]
+      interval: 1s
+      retries: 30
+
+  browser:
+    <<: *image
+    entrypoint: ["npx", "--no-install", "playwright", "test", "--config", "apps/web-e2e/playwright.config.ts"]
+    init: true
+    shm_size: 1gb
+    volumes:
+      - certificates:/certificates:ro
+      - results:/results
+    networks: [closed]
+
+  sweep:
+    <<: *image
+    network_mode: none
+    volumes:
+      - results:/results:ro
+      - keys:/keys:ro
+      - ${E2E_STAGING:?run ./dev e2e}/logs:/logs:ro
+      - ${E2E_STAGING:?run ./dev e2e}/kept:/kept
+
+networks:
+  closed:
+    internal: true
+
+volumes:
+  certificates:
+  keys:
+  results:
