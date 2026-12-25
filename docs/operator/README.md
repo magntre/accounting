@@ -263,6 +263,18 @@ which period is `next`, `null` when the registration has no further one. A
 recorded period is not previewed: asking for it answers `refused` with the code
 `filed`, and without `periodEnd` you get the next one instead.
 
+`GET /api/tax/returns/<id>` (`tax.returns.read`) answers one recorded return
+with what it was made of: `lines`, and `late`, the items of earlier periods it
+took, under their `period`, each with the `reason` given or `null`. An item
+keeps the `date` it was counted on when the return was recorded.
+`GET /api/tax/returns/<id>/export` (`tax.returns.export`) answers the same as
+CSV. Its columns are named in its first row, and the column `row` says what each
+line is: `state`, `filed on`, `reference`, `note`, `box`, `entry` or
+`late entry`, whose `period start` and `period end` are those of the earlier
+period. Its amounts are in dollars with two decimals, not in cents as in the
+JSON. Both answer `not_found`, status 404, for an id that is no return of
+yours. Tax records must be kept for seven years: keep this file with the backups.
+
 An item booked into a recorded period afterwards is in `late` of a later
 preview, under its period, and no longer counts in `unfiled`. Each has an
 `advice`: `include`, `amend` or `reason_needed`, a `ground` saying why, and

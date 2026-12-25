@@ -37,6 +37,8 @@ export const routes = {
   ratesImport: 'api/rates/import',
   taxReturnPreview: 'api/tax/returns/preview',
   taxReturns: 'api/tax/returns',
+  taxReturn: 'api/tax/returns/:id',
+  taxReturnExport: 'api/tax/returns/:id/export',
 } as const;
 
 export type Providers = { providers: { name: string; label: string }[] };
@@ -443,6 +445,11 @@ export type TaxReturnRecord = {
   filedOn: string | null;
   reference: string | null;
   note: string | null;
+};
+
+export type TaxReturn = TaxReturnRecord & {
+  lines: TaxReturnItem[];
+  late: { period: TaxReturnRecord['period']; items: (TaxReturnItem & { reason: string | null })[] }[];
 };
 
 export type TaxReturns = { returns: TaxReturnRecord[]; next: TaxPeriod | null };

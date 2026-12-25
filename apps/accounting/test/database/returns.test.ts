@@ -10,6 +10,7 @@ import { postingStore } from '../../src/outbox/store.ts';
 import { filedReturns } from '../../src/tax/filed.ts';
 import { fileReturn, markExternal, postRoundingAgain, taxReturns } from '../../src/tax/filing.ts';
 import { setRole } from '../../src/tax/roles.ts';
+import { taxReturn } from '../../src/tax/record.ts';
 import { taxReturnPreview } from '../../src/tax/returns.ts';
 import { registration, setTax } from '../../src/tax/settings.ts';
 
@@ -188,16 +189,16 @@ test('a return is recorded once, in order, with its items taken and its rounding
   assert.equal(left.unfiled.count, 0);
 });
 
-async function paidBill(number: string, paidOn: string, supplyInfo = 'not_held') {
+async function paidBill(number: string, paidOn: string, supplyInfo = 'not_held', tax = 1500) {
   const [bill, line] = [randomUUID(), randomUUID()];
   await inTenant(`INSERT INTO documents (tenant_id, id, kind, number, party, document_date, currency)
     VALUES ('${mine}', '${bill}', 'bill', '${number}', 'x', '2024-05-01', 'NZD')`);
   await inTenant(`INSERT INTO document_lines (tenant_id, document_id, position, account_id, net, tax, gross)
-    SELECT tenant_id, '${bill}', 1, id, 10000, 1500, 11500 FROM accounts WHERE code = '400'`);
+    SELECT tenant_id, '${bill}', 1, id, ${11500 - tax}, ${tax}, 11500 FROM accounts WHERE code = '400'`);
   await inTenant(`INSERT INTO tax_rows (tenant_id, id, document_id, registration_id, position, direction, code, supply_info,
       currency, net, tax, gross, home_net, home_tax, home_gross)
-    SELECT tenant_id, '${randomUUID()}', '${bill}', id, 1, 'purchase', 'standard_purchase', '${supplyInfo}',
-      'NZD', 10000, 1500, 11500, 10000, 1500, 11500 FROM tax_registrations`);
+    SELECT tenant_id, '${randomUUID()}', '${bill}', id, 1, 'purchase', '${tax ? 'standard_purchase' : 'zero_purchase'}', '${supplyInfo}',
+      'NZD', ${11500 - tax}, ${tax}, 11500, ${11500 - tax}, ${tax}, 11500 FROM tax_registrations`);
   await inTenant(`INSERT INTO bank_lines (tenant_id, id, bank_account_id, upload_id)
     VALUES ('${mine}', '${line}', '${bank}', '${upload}')`);
   await inTenant(`INSERT INTO bank_line_versions (tenant_id, line_id, bank_account_id, number, line_date, amount, currency,
@@ -246,13 +247,22 @@ test('a bill paid before its tax invoice was held is claimed from the day it was
   assert.equal(code((await record(untaxed, '2025-01-10'))!), 'held_already');
 
   const unheld = await paidBill('4', '2025-02-01');
+  const untaxedBill = await paidBill('5', '2024-12-01', 'not_held', 0);
   const marked = await markExternal(server, mine, '2025-03-31', recorder);
   assert.ok('taken' in marked, JSON.stringify(marked));
+  const read = async () => (await taxReturn(server, mine, marked.id))!;
+  const kept = await read();
   assert.equal(code((await record(unheld, '2025-05-01'))!), 'done');
+  assert.equal(code((await record(untaxedBill, '2025-05-01'))!), 'done');
+  assert.deepEqual(await read(), kept);
+  assert.deepEqual(kept.late.map(({ period, items }) => [period.end, items.map(({ date }) => date)]), [['2024-09-30', ['2024-08-02']]]);
+  assert.deepEqual(kept.lines.flatMap(({ date, document }) => (document ? [[date, document.number]] : [])),
+    [['2024-11-01', '1'], ['2024-12-01', '5'], ['2025-01-10', '3']]);
+  assert.equal(await taxReturn(server, theirs, marked.id), undefined);
   const next = await previewed('2025-09-30');
   assert.deepEqual(next.lines.filter(({ document }) => document).map(({ document }) => document!.number), ['4']);
   assert.deepEqual(next.late.flatMap(({ items }) => items.map(({ tax }) => tax.amount)), ['300']);
-  assert.equal((await inTenant("SELECT FROM events WHERE action = 'supply_info_recorded'")).length, 3);
+  assert.equal((await inTenant("SELECT FROM events WHERE action = 'supply_info_recorded'")).length, 4);
   assert.deepEqual(await inTenant('SELECT FROM supply_information', theirs), []);
   await assert.rejects(inTenant('DELETE FROM supply_information'), /permission denied/);
 });
