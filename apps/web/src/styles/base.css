@@ -1,0 +1,39 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--ground);
+  color: var(--ink);
+  font-family: var(--font);
+  font-size: var(--text);
+  line-height: 1.45;
+}
+
+h1 {
+  width: fit-content;
+  margin: 0 0 var(--gap);
+  font-size: var(--title);
+}
+
+a {
+  color: var(--accent);
+}
+
+:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.narrow {
+  max-width: 24rem;
+  margin: 0 auto;
+  padding: 15vh var(--gap) var(--gap);
+}
+
+.muted {
+  color: var(--muted);
+}
