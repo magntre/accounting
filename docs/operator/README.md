@@ -489,6 +489,10 @@ The order of a document's lines does not count. `open-items list` prints the ID 
 `remove` takes first on each line. A removal is not undone: importing the file again
 stores a new document.
 
+A payment whose posting the ledger refused or found in conflict does not count as
+paid; one still waiting for the ledger does. `open-items list` says after such a document how much is not booked, and
+`outbox list` shows why.
+
 ## Coding a bank line
 
 ```sh
