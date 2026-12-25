@@ -57,17 +57,18 @@ export function bookInvoice(invoiceId: string, sale: Sale, books: Books): Bookin
         [taxPending, -tax],
       ])
     : undefined;
-  const payments = bookPayments(lines, sale.payments, books);
+  const payments = bookPayments(lines, 0n, sale.payments, books);
   return 'reason' in payments ? payments : { lines: payments.lines, invoice, payments: payments.booked };
 }
 
-function bookPayments(
+export function bookPayments(
   standing: BookedLine[],
+  paidBefore: bigint,
   payments: SalePayment[],
   books: Books,
 ): { lines: BookedLine[]; booked: BookedPayment[] } | Unbookable {
   let lines = standing;
-  let paid = 0n;
+  let paid = paidBefore;
   const booked: BookedPayment[] = [];
   for (const payment of payments.toSorted((a, b) => a.date.localeCompare(b.date) || a.key.localeCompare(b.key))) {
     if (payment.currency !== books.currency) return { reason: 'NO_RATE' };
