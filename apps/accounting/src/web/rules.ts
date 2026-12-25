@@ -1,0 +1,53 @@
+import type { ErrorCode } from './errors.ts';
+
+export const noncePlaceholder = '__CSP_NONCE__';
+
+const mediaTypes = ['application/json', 'text/csv'];
+const reserved = /^\/(api|auth|healthz)(\/|$)/i;
+const signIn = /^\/(api\/signin|auth)(\/|$)/i;
+const hashed = /-[A-Z0-9]{8}\.[a-z0-9]+$/;
+
+export function hostAllowed(host: string | undefined, origin: URL): boolean {
+  const given = host?.toLowerCase();
+  return given === origin.host || (!origin.port && given === `${origin.host}:443`);
+}
+
+export type Request = { method: string; host?: string; origin?: string; contentType?: string };
+
+export function refusal(request: Request, origin: URL): ErrorCode | undefined {
+  if (!hostAllowed(request.host, origin)) return 'wrong_host';
+  if (request.method === 'GET' || request.method === 'HEAD') return undefined;
+  if (request.origin !== origin.origin) return 'wrong_origin';
+  const type = request.contentType?.split(';')[0].trim().toLowerCase() ?? '';
+  return mediaTypes.includes(type) ? undefined : 'unsupported_media_type';
+}
+
+export function securityHeaders(nonce: string): Record<string, string> {
+  return {
+    'Strict-Transport-Security': 'max-age=31536000',
+    'Content-Security-Policy': [
+      "default-src 'none'",
+      "script-src 'self'",
+      `style-src 'self' 'nonce-${nonce}'`,
+      "img-src 'self' data:",
+      "font-src 'self'",
+      "connect-src 'self'",
+      "form-action 'self'",
+      "frame-ancestors 'none'",
+      "base-uri 'none'",
+    ].join('; '),
+    'X-Content-Type-Options': 'nosniff',
+    'Referrer-Policy': 'no-referrer',
+    'Cross-Origin-Opener-Policy': 'same-origin',
+    'Cache-Control': 'no-store',
+  };
+}
+
+export function assetCaching(path: string): string {
+  if (/(^|\/)index\.html$/i.test(path)) return 'no-store';
+  return hashed.test(path) ? 'public, max-age=31536000, immutable' : 'no-cache';
+}
+
+export const isIndex = (path: string) => path.toLowerCase() === '/index.html';
+export const isPage = (method: string, path: string) => (method === 'GET' || method === 'HEAD') && !reserved.test(path);
+export const isSignIn = (path: string) => signIn.test(path);

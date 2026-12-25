@@ -20,6 +20,13 @@ const commands: Record<string, Command> = {
       return exit.done;
     },
   },
+  serve: {
+    required: [],
+    act: async ({ database }, _values, _output, host) => {
+      await host.serve(database);
+      return exit.done;
+    },
+  },
   setup: {
     required: ['tenant', 'country', 'currency', 'time-zone'],
     writes: true,
@@ -46,7 +53,7 @@ const commands: Record<string, Command> = {
   ...postingCommands,
 };
 
-const usage = `usage: accounting migrate | check
+const usage = `usage: accounting migrate | check | serve
        accounting setup --tenant T --country NZ --currency NZD --time-zone Pacific/Auckland [--by NAME]
        accounting accounts import --tenant T [--by NAME] < chart.csv
        accounting outbox deliver --tenant T [--by NAME]

@@ -9,6 +9,7 @@ export type Services = { database: Database; ledger?: Ledger };
 export type Host = {
   open: (needs: { ledger: boolean }) => Promise<Services>;
   input: (maxBytes: number) => Promise<Uint8Array>;
+  serve: (database: Database) => Promise<void>;
 };
 
 export type Values = Record<string, string | undefined>;
