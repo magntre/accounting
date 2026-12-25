@@ -48,8 +48,8 @@ argument.
 
 Every command but `migrate` runs the checks of `check` first. `setup`, `accounts
 import`, `opening-balances`, `reverse`, `outbox deliver` and the `users` commands
-that change something accept `--by NAME`, as do `books name`, the `bank` commands that change something, `tax set`, `accounts role` and `gateways set`.
-Only the `users` commands, `setup` with `--name`, `books name`, `tax set`, `accounts role`, `gateways set`, `bank code`, `bank undo`,
+that change something accept `--by NAME`, as do `books name`, the `bank` commands that change something, `tax set`, `tax mark-external`, `accounts role` and `gateways set`.
+Only the `users` commands, `setup` with `--name`, `books name`, `tax set`, `accounts role`, `gateways set`, `tax mark-external`, `bank code`, `bank undo`,
 `bank import`, `bank remove-upload`, `bank exclude`, `bank include`, `bank same` and `bank different`
 record it so far. New Zealand and NZD are the only country and
 home currency so far. Running `setup` again with the same values does nothing;
@@ -198,7 +198,7 @@ The entry answered has one of the states of
 and difference again books nothing new: it answers the same entry and sends it
 again if it is still pending, so a request with no answer can be repeated.
 
-## GST return preview
+## GST returns
 
 `POST /api/tax/returns/preview` answers the boxes of a return and what is behind
 them. It stores and sends nothing: nothing is filed with Inland Revenue, and
@@ -207,7 +207,32 @@ permission. It takes JSON with `periodEnd`, the last day of a taxable period.
 Without it you get the last one that has ended by today in the books' time zone,
 or the running one while none has. A `periodEnd` that ends no period answers
 `refused` with the code `period`, books not registered for GST
-`not-registered`, and any other field `bad_request` with the code `field`.
+`not-registered`, and any unknown field `bad_request` with the code `field`.
+
+A period you filed elsewhere, such as one before these books, is recorded with
+this command, earliest first, once it has ended and every posting up to its end
+is booked. It stores no figures and takes what a preview of that period would
+count without choices: the items dated in it and the late items included by
+default. It leaves purchases whose supply information is not held:
+
+```sh
+accounting tax mark-external --tenant <tenant> --period 2024-09-30
+```
+
+It cannot yet be undone. `GET /api/tax/returns` lists what is recorded, newest first, and says
+which period is `next`, `null` when the registration has no further one. A
+recorded period is not previewed: asking for it answers `refused` with the code
+`filed`, and without `periodEnd` you get the next one instead.
+
+An item booked into a recorded period afterwards is in `late` of a later
+preview, under its period, and no longer counts in `unfiled`. Each has an
+`advice`: `include`, `amend` or `reason_needed`, a `ground` saying why, and
+`included`. A period filed elsewhere has no figures here, so tax it raises is
+advised `amend` with the ground `no_figures`. To change what is taken, send
+`late`, a list of up to 100 choices, one for a period, with `periodEnd`,
+`include` and, where asked, a `reason` out of `lateReasons`; another reason
+answers `refused` with `late-reason`. An item asking for a reason stays out
+without one, and a choice for a period with no late items does nothing.
 
 `boxes` is keyed by the box numbers of the GST return, `5` to `15`, and `toPay`
 is box 15: below zero is a refund. `rounding` is box 15 less the tax of the
@@ -223,8 +248,8 @@ confirmed by Inland Revenue.
 It takes the tax of booked postings only; `unsettled` lists those that are not
 booked and `uncodedLines` counts the bank lines up to the end of the period that
 are not coded. A purchase with no supply information held is listed in
-`unclaimed` and is in no box. Until returns can be filed, the tax of earlier
-periods is in no box either: `unfiled.count` counts its booked entries, those
+`unclaimed` and is in no box. Tax of an earlier period that has no recorded
+return is in no box either: `unfiled.count` counts its booked entries, those
 with no tax too, and `unfiled.items` lists the first 100.
 
 ## Reports in the browser interface
@@ -550,7 +575,8 @@ Without `--book` the entry and its tax are shown and nothing is written. A booke
 line is never changed: `bank undo` books the reversal, and the line can be coded
 again once the ledger has taken it. A posting that the ledger refuses frees the
 line. A held line is not coded, and a coded line is neither excluded nor removed.
-A new tax setting starts after the last date with live tax.
+A new tax setting starts after the last date with live tax or in a recorded
+period.
 If the ledger does not answer, the posting stays `pending` and `outbox deliver`
 sends it.
 

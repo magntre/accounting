@@ -26,6 +26,7 @@ export const routes = {
   rates: 'api/rates',
   ratesImport: 'api/rates/import',
   taxReturnPreview: 'api/tax/returns/preview',
+  taxReturns: 'api/tax/returns',
 } as const;
 
 export type Providers = { providers: { name: string; label: string }[] };
@@ -309,9 +310,23 @@ export type TaxReturnItem = {
 
 
 
-export type TaxReturnAsked = { periodEnd?: string };
+export type TaxLateChoice = { periodEnd: string; include: boolean; reason?: string };
+
+export type TaxReturnAsked = { periodEnd?: string; late?: TaxLateChoice[] };
+
+export type TaxLateItem = TaxReturnItem & {
+  advice: 'include' | 'amend' | 'reason_needed';
+  ground: string;
+  included: boolean;
+};
+
+export type TaxReturnRecord = { id: string; period: { start: string; end: string }; state: 'external' };
+
+export type TaxReturns = { returns: TaxReturnRecord[]; next: TaxPeriod | null };
 
 export type TaxReturnPreview = {
+  late: { period: TaxPeriod; items: TaxLateItem[] }[];
+  lateReasons: string[];
   period: TaxPeriod;
   currency: string;
   boxes: Record<string, Money>;
