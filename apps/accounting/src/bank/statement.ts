@@ -8,6 +8,11 @@ export const maxRows = 5000;
 export const longestDescription = 500;
 
 export type Line = { row: number; date: string; amount: bigint; description: string };
+
+export function positionIn(all: Line[]): (line: Line) => number {
+  const newestFirst = all.length > 0 && all[0].date > all[all.length - 1].date;
+  return ({ row }) => (newestFirst ? -row : row);
+}
 export type Statement = { lines: Line[]; zero: number; early: number };
 export type StatementOptions = { currency: string; firstDate: string; today: string; maxBytes: number };
 
