@@ -1,0 +1,57 @@
+import { readCsv } from '../csv.ts';
+import { isDate } from '../dates.ts';
+import { parseAmount } from '../money.ts';
+import { refused, type Refusal, type Refused } from '../refusal.ts';
+import type { Mapping } from './mapping.ts';
+
+export const maxRows = 5000;
+export const longestDescription = 500;
+
+export type Line = { row: number; date: string; amount: bigint; description: string };
+export type Statement = { lines: Line[]; zero: number; early: number };
+export type StatementOptions = { currency: string; firstDate: string; today: string; maxBytes: number };
+
+export function signedAmount(text: string, currency: string): bigint | undefined {
+  const match = /^([+-]?)(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?$/.exec(text.trim());
+  if (!match) return undefined;
+  const [, sign, whole, fraction = ''] = match;
+  const amount = parseAmount(`${whole.replaceAll(',', '')}${fraction}`, currency);
+  return amount === undefined || sign !== '-' ? amount : -amount;
+}
+
+function lineDate(text: string, format: Mapping['date']['format']): string | undefined {
+  const written = text.trim();
+  const parts = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(written);
+  const date = format === 'YYYY-MM-DD' ? written : parts && `${parts[3]}-${parts[2]}-${parts[1]}`;
+  return date && isDate(date) ? date : undefined;
+}
+
+const tidy = (text: string) => text.replace(/[\s\p{Cc}]+/gu, ' ').trim();
+
+export function readStatement(bytes: Uint8Array, mapping: Mapping, options: StatementOptions): Statement | Refused {
+  const { currency, firstDate, today, maxBytes } = options;
+  const header = [...new Set([mapping.date.column, mapping.amount, ...mapping.description])];
+  const file = readCsv(bytes, { header, maxBytes, maxRows, skip: mapping.skip });
+  if ('refused' in file) return file;
+  const problems: Refusal[] = [];
+  const statement: Statement = { lines: [], zero: 0, early: 0 };
+  for (const { row, fields } of file.rows) {
+    const bad = (column: string, code: string, message: string) => problems.push({ code, row, column, message });
+    const date = lineDate(fields[mapping.date.column], mapping.date.format);
+    const amount = signedAmount(fields[mapping.amount], currency);
+    const description = tidy(mapping.description.map((name) => fields[name]).join(' '));
+    if (!date) bad(mapping.date.column, 'bad_date', `a date is written ${mapping.date.format}`);
+    else if (date > today) bad(mapping.date.column, 'future_date', 'the date is after today');
+    if (amount === undefined) {
+      bad(mapping.amount, 'bad_amount', 'an amount is a sign if any, then digits with the decimals of the currency');
+    }
+    if (description.length > longestDescription) {
+      problems.push({ code: 'long_description', row, message: `the description is over ${longestDescription} characters` });
+    }
+    if (!date || amount === undefined) continue;
+    if (!amount) statement.zero += 1;
+    else if (date < firstDate) statement.early += 1;
+    else statement.lines.push({ row, date, amount, description });
+  }
+  return problems.length ? refused(...problems) : statement;
+}

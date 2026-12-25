@@ -3,6 +3,7 @@
 !package-lock.json
 !.npmrc
 !apps/connection-test
+!apps/web-e2e
 !libs
 !apps/accounting
 !tsconfig.base.json

@@ -18,6 +18,10 @@ argument.
 | `accounts import --tenant T` | Reads a chart of accounts from standard input. |
 | `opening-balances --tenant T --date D` | Reads opening balances from standard input, and with `--book` sends them to the ledger. |
 | `reverse --tenant T --posting KEY` | Shows what would undo a booked posting, and with `--book` sends it to the ledger. |
+| `bank add --tenant T --account CODE --label L` | Makes an account of the chart a bank account, with its file mapping read from standard input. |
+| `bank mapping --tenant T --account CODE` | Replaces that mapping. |
+| `bank list --tenant T` | Lists the bank accounts. |
+| `bank import --tenant T --account CODE` | Reads a bank's CSV file from standard input and shows its lines. It stores nothing yet. |
 | `outbox list --tenant T` | Lists what was saved for the ledger, with its state. |
 | `outbox deliver --tenant T` | Sends what is still pending. |
 | `outbox verify --tenant T` | Compares what was booked with the ledger, and changes nothing. |
@@ -29,7 +33,7 @@ argument.
 
 Every command but `migrate` runs the checks of `check` first. `setup`, `accounts
 import`, `opening-balances`, `reverse`, `outbox deliver` and the `users` commands
-that change something accept `--by NAME`. Only the `users` commands record it so
+that change something accept `--by NAME`, as do `bank add` and `bank mapping`. Only the `users` commands record it so
 far. New Zealand and NZD are the only country and
 home currency so far. Running `setup` again with the same values does nothing;
 with others it is refused. The time zone is an IANA name, such as
@@ -141,6 +145,9 @@ and credits differ, the line it would book to `OPENING` to balance them. To book
 run it again with `--book`, and with a difference also `--difference=X`, as the
 first run printed it.
 
+Where bank accounts exist, the date must be the day before their first date (see
+below), or the command refuses with `bank_first_date`.
+
 A tenant has one opening entry that stands. Running the command again with the same date and
 file sends it if it is still pending, and reports it; another date or other lines
 are refused.
@@ -158,6 +165,48 @@ first with `/void`, on the same date and with debit and credit swapped. Without
 `opening-balances` books a new one, as `acc:opening/2`; while a reversal is
 saved and not booked it refuses; `outbox list` shows why. A reversal is not reversed.
 If the date is in a locked period, the ledger refuses the reversal.
+
+## Bank accounts and statement files
+
+```sh
+docker run --rm -i <settings> accounting bank add --tenant <tenant> --account 100 --label Cheque < mapping.json
+docker run --rm -i <settings> accounting bank import --tenant <tenant> --account 100 < statement.csv
+```
+
+A bank account is one asset account of the chart, or a liability account for a
+card, in the books' home currency. No account number is kept.
+
+All bank accounts of the books start on the same first date, the first day whose
+lines count. Enter the opening balances first: that date is then the day after
+theirs, since the balances hold everything before. Books with no opening entry
+need `--first-date D` for their first bank account, and an opening entry booked
+later must be dated the day before D. The first date cannot be changed.
+`--kind call` or `--kind term` may mark a deposit account; it is only listed so
+far.
+
+The mapping says how to read the bank's CSV file:
+
+```json
+{
+  "skip": 0,
+  "date": { "column": "Date", "format": "DD/MM/YYYY" },
+  "amount": "Amount",
+  "description": ["Payee", "Particulars", "Code", "Reference"]
+}
+```
+
+`skip` is the number of rows above the heading row, at most 100. Columns are found
+by their names in that row, and others are ignored. The date format is `DD/MM/YYYY` or
+`YYYY-MM-DD`. The amount is one column: money in is positive, with or without `+`,
+and money out has a `-`; commas between thousands are allowed, and at most two
+decimals. The description is made of the 1 to 10 columns listed, in that order, at
+most 500 characters.
+
+The file is UTF-8, of at most 5,000 rows and `ACCOUNTING_BANK_FILE_BYTES` (1048576
+unless set). Every row below the heading must be a line, so remove a footer first.
+Rows of zero and rows before the first date are counted and left out. A mistake
+names its row, and the column where one is at fault, never the value, and no line
+is shown.
 
 ## Delivery to the ledger
 
@@ -211,6 +260,7 @@ gives it any, and own nothing. `migrate` grants it what it needs.
 | `ACCOUNTING_DATABASE` | every other command | `postgres://accounting_server@host:5432/accounting` |
 | `ACCOUNTING_MIGRATOR_DATABASE_PASSWORD_FILE` | `migrate` | A file holding that role's password. |
 | `ACCOUNTING_DATABASE_PASSWORD_FILE` | every other command | A file holding that role's password. |
+| `ACCOUNTING_BANK_FILE_BYTES` | `bank import` | Largest statement file: 1048576 unless set. |
 | `ACCOUNTING_CORE_ADDRESS` | commands that call the ledger | `host:port` of the core's token service. |
 | `ACCOUNTING_CORE_CA` | commands that call the ledger | A PEM file with the authority of the core's certificate. |
 | `ACCOUNTING_CORE_SECRET_FILE` | commands that call the ledger | A file holding this plugin's secret. |

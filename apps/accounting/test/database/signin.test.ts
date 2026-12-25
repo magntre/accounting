@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { after, before, test } from 'node:test';
 import pg from 'pg';
 import { Database } from '../../src/database/database.ts';
 import { loadMigrations, migrate } from '../../src/database/migrations.ts';
 import { SignIn } from '../../src/signin/flow.ts';
 import { addUser, disableUser, issueCode, unlinkUser, type Issued, type Operator } from '../../src/users/users.ts';
+import { exit } from '../../src/command.ts';
+import { userCommands } from '../../src/user-commands.ts';
 import { testProvider } from '../provider/provider.ts';
 
 const name = `test_${randomUUID().replaceAll('-', '')}`;
@@ -93,6 +95,10 @@ test('sign-in finds the linked account and refuses an unlinked or disabled user'
   assert.equal((await arrive('alex')).location, '/');
   const sessions = (tenant: typeof mine) => rows('SELECT user_id FROM sessions WHERE tenant_id = $1', tenant);
   assert.deepEqual((await sessions(theirs)).map((row) => row.user_id), [alex.user, alex.user]);
+  const token = linked.session.slice('__Host-session='.length);
+  const stored = await rows('SELECT token_sha256 FROM sessions WHERE tenant_id = $1');
+  const digest = createHash('sha256').update(token).digest();
+  assert.equal(stored.filter((row) => digest.equals(row.token_sha256)).length, 1);
 
   minutes(61);
   await arrive('alex');
@@ -105,4 +111,12 @@ test('sign-in finds the linked account and refuses an unlinked or disabled user'
   await disableUser(operator(), sam.user);
   assert.equal((await arrive('sam')).location, refusedAs('user_disabled'));
   assert.equal((await actions()).at(-1), 'refused');
+});
+
+test('a user is added for a configured provider', async () => {
+  const output = { say: () => {}, warn: () => {} };
+  const values = { tenant: mine, provider: 'test', name: 'Kim' };
+  const env = { ACCOUNTING_SIGNIN_PROVIDERS: 'other,test' };
+  const status = await userCommands['users add'].act({ database: server }, values, output, {} as never, env);
+  assert.equal(status, exit.done);
 });
