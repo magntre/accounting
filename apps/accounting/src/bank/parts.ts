@@ -82,11 +82,14 @@ function entryPart(account: string, value: bigint, moneyIn: Side): EntryPart[] {
   return value ? [{ account, side: sideOf(value, moneyIn), amount: size(value) }] : [];
 }
 
+const coded = new Set(['tax', 'gateway_clearing']);
+
 function accountProblem(account: Account, tax: string | undefined, registered: boolean): string | undefined {
   if (account.bank) return 'a part does not name a bank account: code a transfer to a transit account';
   if (account.role === 'opening_balances') return 'the opening balances account takes no coding';
-  if (account.role && account.role !== 'tax') return `the ${account.role} account moves only with documents`;
-  if (account.role === 'tax' && registered && tax !== 'outside') return 'the tax account is coded with the code outside';
+  const { role } = account;
+  if (role && !coded.has(role)) return `the ${role} account moves only with documents`;
+  if (role && registered && tax !== 'outside') return `the ${role} account is coded with the code outside`;
 }
 
 type Roles = { tax?: Account; taxPending?: Account; receivable?: Account; payable?: Account };
