@@ -1,7 +1,7 @@
 # Operating Magntre Accounting
 
-The [installation bundle](../../deploy/README.md) runs the database, the core and
-the ledger on one server. Accounting is not part of it yet.
+The [installation bundle](../../deploy/README.md) runs the database, the core,
+the ledger and accounting on one server.
 
 The app is at an early stage: it prepares its database, sets up a tenant's books,
 imports a chart of accounts, books opening balances, adds users and serves HTTPS
@@ -266,8 +266,9 @@ gives it any, and own nothing. `migrate` grants it what it needs.
 | `ACCOUNTING_INSECURE_DATABASE_CONNECTION` | all | `1` sends everything unprotected. Every command warns. For a test database only. |
 
 A connection string names a role, a server and a database, and holds no password
-and no option: the connection is TLS 1.3, with the certificate and the host name
-verified. Commands other than `migrate` refuse to start while
+and no option: the connection is TLS 1.3 with the MLKEM1024 key exchange, which
+the database server must offer, with the certificate and the host name verified.
+Commands other than `migrate` refuse to start while
 `ACCOUNTING_MIGRATOR_DATABASE` is set.
 
 ## Migrations and backups

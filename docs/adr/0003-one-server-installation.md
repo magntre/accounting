@@ -18,8 +18,9 @@ operator needs a way to run them together, and later to restore them together.
   server.
 - The database offers MLKEM1024 as its only key exchange group, and refuses
   connections without TLS. Every client of it must offer that group.
-- The core and the ledger are built from commits pinned together. Third-party
-  images are pinned by digest.
+- The core and the ledger are built from commits pinned together, accounting
+  from the operator's checkout. Third-party images are pinned by digest.
+- Only accounting's HTTPS port is published.
 
 ## Consequences
 

@@ -39,12 +39,36 @@ password_file() {
   mv "$1.new" "$1"
 }
 
-core_config() {
-  digest=$(printf %s "$(cat "$bundle/ledger/core.secret")" | openssl dgst -sha384 -binary |
+digest() {
+  value=$(printf %s "$(cat "$1")" | openssl dgst -sha384 -binary |
     openssl base64 -A | tr '+/' '-_' | tr -d '=\n')
-  case $digest in
-    *[!A-Za-z0-9_-]* | '') echo "setup: the digest of the ledger's secret is not one" >&2; exit 1 ;;
+  case $value in
+    *[!A-Za-z0-9_-]* | '') echo "setup: the digest of $1 is not one" >&2; exit 1 ;;
   esac
+  printf %s "$value"
+}
+
+accounting_caller() {
+  secret=$(digest "$bundle/accounting/core.secret")
+  tenant=$(cat "$bundle/tenant")
+  cat <<CALLER
+{
+      "name": "accounting",
+      "secrets": ["$secret"],
+      "grants": [
+        {
+          "target": "ledger",
+          "tenants": ["$tenant"],
+          "scopes": ["ledger.read", "ledger.post", "ledger.accounts", "ledger.ledgers"]
+        }
+      ]
+    }
+CALLER
+}
+
+core_config() {
+  ledger=$(digest "$bundle/ledger/core.secret")
+  accounting=$(accounting_caller)
   cat <<CONFIG
 {
   "issuer": "magntre-core",
@@ -65,12 +89,15 @@ core_config() {
       "separate": [{ "scopes": ["ledger.lock"], "from": ["ledger.post"] }]
     }
   ],
-  "callers": [{ "name": "ledger-service", "secrets": ["$digest"] }]
+  "callers": [
+    { "name": "ledger-service", "secrets": ["$ledger"] },
+    $accounting
+  ]
 }
 CONFIG
 }
 
-for directory in core ledger migrator postgres; do
+for directory in core ledger migrator postgres accounting accounting-migrator; do
   mkdir -p "$bundle/$directory"
   chmod 755 "$bundle/$directory"
 done
@@ -86,13 +113,33 @@ trust core-ca "$bundle/ledger/core-ca.pem"
 trust server-ca "$bundle/ledger/server-ca.pem"
 trust server-ca "$bundle/ledger/database-ca.pem"
 trust server-ca "$bundle/migrator/database-ca.pem"
+trust core-ca "$bundle/accounting/core-ca.pem"
+trust server-ca "$bundle/accounting/server-ca.pem"
+trust server-ca "$bundle/accounting/database-ca.pem"
+trust server-ca "$bundle/accounting-migrator/database-ca.pem"
 
-[ -e "$bundle/ledger/core.secret" ] || new_secret "$bundle/ledger/core.secret"
-for password in superuser migrator server; do
+for caller in ledger accounting; do
+  [ -e "$bundle/$caller/core.secret" ] || new_secret "$bundle/$caller/core.secret"
+done
+for password in superuser migrator server accounting_migrator accounting_server; do
   [ -e "$bundle/postgres/$password.password" ] || new_secret "$bundle/postgres/$password.password"
 done
 password_file "$bundle/migrator/migrator.pgpass" magntre_migrator "$bundle/postgres/migrator.password"
 password_file "$bundle/ledger/server.pgpass" magntre_server "$bundle/postgres/server.password"
+
+copy() {
+  [ -e "$2" ] && return
+  cp "$1" "$2.new"
+  mv "$2.new" "$2"
+}
+copy "$bundle/postgres/accounting_server.password" "$bundle/accounting/database.password"
+copy "$bundle/postgres/accounting_migrator.password" "$bundle/accounting-migrator/database.password"
+
+[ -e "$bundle/tenant" ] || {
+  cat /proc/sys/kernel/random/uuid > "$bundle/tenant.new"
+  mv "$bundle/tenant.new" "$bundle/tenant"
+}
+chmod 444 "$bundle/tenant"
 
 [ -e "$bundle/core/config.json" ] || {
   core_config > "$bundle/core/config.json.new"
@@ -107,6 +154,10 @@ hostssl    ledger  magntre_server    all  scram-sha-256
 HBA
   mv "$bundle/postgres/pg_hba.conf.new" "$bundle/postgres/pg_hba.conf"
 }
+for role in accounting_migrator accounting_server; do
+  grep -q "^hostssl  *accounting  *$role " "$bundle/postgres/pg_hba.conf" ||
+    printf 'hostssl    accounting  %-19s  all  scram-sha-256\n' "$role" >> "$bundle/postgres/pg_hba.conf"
+done
 
 own() {
   chown -R "$1:$1" "$bundle/$2"
@@ -118,3 +169,15 @@ own 65532 core
 own 1654 ledger
 own 1654 migrator
 own 999 postgres
+own 1000 accounting
+own 1000 accounting-migrator
+[ ! -d "$bundle/web" ] || {
+  chmod 755 "$bundle/web"
+  own 1000 web
+}
+
+grep -q '"name": *"accounting"' "$bundle/core/config.json" || {
+  echo "setup: add this caller to \"callers\" in core/config.json and run setup again:" >&2
+  accounting_caller >&2
+  exit 1
+}
