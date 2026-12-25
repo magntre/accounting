@@ -85,6 +85,7 @@ test('the commands reach the books of the tenant named, and no other', async () 
   const host = {
     open: async () => ({ database, ledger }),
     input: async () => Buffer.from('code,name,type\n100,Their bank,asset'),
+    serve: () => Promise.reject(new Error('must not serve')),
   };
   const setup = ['setup', '--tenant', other, '--country', 'NZ', '--currency', 'NZD', '--time-zone', 'Pacific/Auckland'];
   assert.equal(await run(setup, {}, output, host), exit.done);

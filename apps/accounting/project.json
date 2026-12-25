@@ -17,13 +17,16 @@
     },
     "test": {
       "cache": true,
+      "dependsOn": [
+        "build"
+      ],
       "inputs": [
         "{projectRoot}/**/*",
         "{workspaceRoot}/libs/**/*"
       ],
       "executor": "nx:run-commands",
       "options": {
-        "command": "node --test \"apps/accounting/src/**/*.test.ts\""
+        "command": "node --test \"apps/accounting/src/**/*.test.ts\" \"apps/accounting/test/http/*.test.ts\""
       }
     },
     "build": {

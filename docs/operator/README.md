@@ -1,7 +1,8 @@
 # Operating Magntre Accounting
 
-The app is at an early stage: it prepares its database, sets up a tenant's books
-and imports a chart of accounts. The image is built with
+The app is at an early stage: it prepares its database, sets up a tenant's books,
+imports a chart of accounts and serves HTTPS for a browser interface that has no
+sign-in yet. The image is built with
 `docker build -f apps/accounting/Dockerfile .` and takes a command as its
 argument.
 
@@ -9,6 +10,7 @@ argument.
 |---|---|
 | `migrate` | Brings the schema up to date, then stops. |
 | `check` | Checks the database the server would use, and changes nothing. |
+| `serve` | Runs `check`, then serves the browser interface until `SIGTERM` or `SIGINT`. |
 | `setup --tenant T --country NZ --currency NZD --time-zone Pacific/Auckland` | Creates the tenant's ledger and books, with the account `OPENING` for opening balances. |
 | `accounts import --tenant T` | Reads a chart of accounts from standard input. |
 | `outbox list --tenant T` | Lists what was saved for the ledger, with its state. |
@@ -26,6 +28,37 @@ for the same tenant.
 
 Exit codes: `0` done, `1` failed or something is not booked, `2` input or settings refused, `3` the check
 refused the database.
+
+## The browser interface
+
+`serve` is one process that serves HTTPS itself, with TLS 1.3 and a certificate a
+browser trusts. It takes no plain HTTP and trusts no proxy headers, so a proxy
+that hides client addresses is not supported.
+
+| Variable | Meaning |
+|---|---|
+| `ACCOUNTING_WEB_ORIGIN` | The address people use, such as `https://books.example`, with no path. |
+| `ACCOUNTING_WEB_LISTEN` | Address and port to listen on, such as `0.0.0.0:8443`. |
+| `ACCOUNTING_WEB_CERT`, `ACCOUNTING_WEB_KEY` | PEM files with the certificate (and its chain) and its key. The certificate must be for the origin's host. |
+| `ACCOUNTING_WEB_ROOT` | The directory of the built interface, holding `index.html`. Everything in it is served; keep the certificate and key elsewhere. |
+| `ACCOUNTING_WEB_JSON_BYTES`, `ACCOUNTING_WEB_CSV_BYTES` | Largest request body: 16384 and 262144 unless set. |
+| `ACCOUNTING_WEB_REQUEST_SECONDS`, `ACCOUNTING_WEB_HEADERS_SECONDS` | Time to receive a request and its headers, at most 3600: 30 and 10. The second is not more than the first. |
+| `ACCOUNTING_WEB_SIGNIN_PER_ADDRESS` | Sign-in requests a minute from one address (IPv6: one /64): 10. |
+
+There is no limit on all addresses together, so a few of them cannot keep
+everyone else from signing in.
+
+An expired certificate, or a key that is not its key, stops `serve` from
+starting; under 14 days left is warned about, at start and then once a day while
+it serves. A new certificate or a new build of
+the interface takes effect at the next start. `GET /healthz` answers 200 when the
+database answers and 503 otherwise, probes arriving together share one database
+check, and like every request needs the host of the
+origin, so a health probe sends that name. On a stop signal, requests under way
+get up to the request time to finish; give the service manager at least as long
+before it kills the process. Each request is logged as one line with a request id, the route, the
+status and the time taken, and for a failure its error class and codes, never
+its address, query, headers, body or an error's message.
 
 ## Chart of accounts
 
