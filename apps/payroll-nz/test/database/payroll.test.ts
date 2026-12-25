@@ -40,7 +40,8 @@ const all = (database: Database, tenant: string, text: string, values: unknown[]
 
 before(async () => {
   await admin(`CREATE DATABASE ${name} OWNER payroll_nz_migrator`);
-  assert.equal((await ran(['migrate'], 'migrator')).status, 0);
+  const migrated = await ran(['migrate'], 'migrator');
+  assert.equal(migrated.status, 0, migrated.last);
   server = new Database(new pg.Pool({ connectionString: at('payroll_nz_server') }));
   owner = new Database(new pg.Pool({ connectionString: at('payroll_nz_migrator') }));
 });
@@ -160,4 +161,48 @@ test('the same employee code in another tenant is another employee', async () =>
   const before = await rows();
   assert.deepEqual(await imported(theirs, aroha.replace('123', '999')), { status: 0, last: 'added 1, changed 0, unchanged 0' });
   assert.deepEqual(await rows(), before);
+});
+
+const employments = async (...rows: string[]) => {
+  const lines: string[] = [];
+  const env = { ...insecure, PAYROLL_NZ_DATABASE: at('payroll_nz_server') };
+  const output = { say: (line: string) => lines.push(line), warn: (line: string) => lines.push(line) };
+  const read = async () => ['employee,role,start,end,end_reason,continues_role,continues_start', ...rows].join('\n');
+  const status = await run(['employments', 'import', '--tenant', mine, '--by', 'operator'], env, { ...output, read });
+  return { status, last: lines.at(-1) };
+};
+
+test('employments are imported, ended once, and kept', async () => {
+  const running = 'E1,Cook,2024-01-08,none,none,none,none';
+  const ended = 'E1,Cook,2024-01-08,2025-03-31,resigned,none,none';
+  const next = 'E1,Chef,2025-04-01,none,none,Cook,2024-01-08';
+  assert.deepEqual(await employments(running), { status: 0, last: 'added 1, ended 0, unchanged 0' });
+  assert.deepEqual(await employments(ended, next), { status: 0, last: 'added 1, ended 1, unchanged 0' });
+  assert.deepEqual(await employments(ended, next), { status: 0, last: 'added 0, ended 0, unchanged 2' });
+  assert.equal((await employments(running)).status, 2);
+  assert.equal((await ran(['employments', 'list', '--tenant', mine])).status, 0);
+  assert.equal(await count(mine, 'employments'), 2);
+  assert.equal(await count(theirs, 'employments'), 0);
+  const events = await all(
+    server,
+    mine,
+    `SELECT v.kind, m.role FROM events v JOIN employments m ON m.id = v.employment_id ORDER BY v.kind, m.role`,
+  );
+  assert.deepEqual(events, [
+    { kind: 'employment-added', role: 'Chef' },
+    { kind: 'employment-added', role: 'Cook' },
+    { kind: 'employment-ended', role: 'Cook' },
+  ]);
+  await assert.rejects(all(server, mine, 'DELETE FROM employments'), /permission denied/);
+  await assert.rejects(all(server, mine, "UPDATE employments SET role = 'x'"), /permission denied/);
+  await assert.rejects(all(server, mine, 'UPDATE employments SET ends = NULL, end_reason = NULL'), /set once/);
+  for (const column of ['tenant_id', 'id', 'employee_id', 'role', 'starts', 'continues_id']) {
+    const rewritten = `UPDATE employments SET ${column} = ${column} WHERE role = 'Chef'`;
+    await assert.rejects(all(owner, mine, rewritten), /is not allowed/, column);
+  }
+  const repeated = `INSERT INTO events (tenant_id, import_id, employee_id, employment_id, kind, changed)
+    SELECT tenant_id, import_id, employee_id, employment_id, kind, changed FROM events`;
+  await assert.rejects(all(server, mine, repeated), /duplicate key/);
+  await assert.rejects(all(owner, mine, 'DELETE FROM employments'), /is not allowed/);
+  await assert.rejects(all(owner, mine, 'TRUNCATE employments CASCADE'), /TRUNCATE on employments is not allowed/);
 });

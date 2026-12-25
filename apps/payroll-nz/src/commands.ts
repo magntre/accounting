@@ -5,6 +5,7 @@ import { Database } from '../../../libs/database/src/database.ts';
 import { connectionTimeout, SettingsError, type Env } from '../../../libs/database/src/settings.ts';
 import { judge } from './database/check.ts';
 import { importEmployees, listEmployees } from './employees/store.ts';
+import { importEmployments, listEmployments } from './employments/store.ts';
 import { UnreadableInput } from './input.ts';
 import { loadMigrations, migrate } from './database/migrations.ts';
 import { insecure, migratorSettings, serverSettings } from './settings.ts';
@@ -49,6 +50,25 @@ const commands: Record<string, Command> = {
       return exit.done;
     },
   },
+  'employments import': {
+    options: ['tenant', 'by'],
+    act: async (database, values, { say, warn, read }) => {
+      const result = await importEmployments(database, values.tenant!, values.by!, await read());
+      if ('refused' in result) {
+        for (const problem of result.refused) warn(problem);
+        return exit.refusedInput;
+      }
+      say(`added ${result.added}, ended ${result.ended}, unchanged ${result.unchanged}`);
+      return exit.done;
+    },
+  },
+  'employments list': {
+    options: ['tenant'],
+    act: async (database, values, { say }) => {
+      for (const line of await listEmployments(database, values.tenant!)) say(line);
+      return exit.done;
+    },
+  },
   'employees list': {
     options: ['tenant'],
     act: async (database, values, { say }) => {
@@ -61,7 +81,9 @@ const commands: Record<string, Command> = {
 const usage = `usage: payroll-nz migrate | check
        payroll-nz setup --tenant T --time-zone Pacific/Auckland
        payroll-nz employees import --tenant T --by NAME < employees.csv
-       payroll-nz employees list --tenant T`;
+       payroll-nz employees list --tenant T
+       payroll-nz employments import --tenant T --by NAME < employments.csv
+       payroll-nz employments list --tenant T`;
 
 function parse([first = '', ...rest]: string[]): { name: string; values: Values } | undefined {
   const two = `${first} ${rest[0]}`;
