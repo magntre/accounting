@@ -18,7 +18,7 @@ test('a line is coded by keyboard, then all lines are walked and older ones aske
   await page.keyboard.press('Enter');
   const pays = page.getByLabel('Account or document');
   await expect(pays).toBeFocused();
-  await pays.selectOption('account 4000');
+  await pays.pressSequentially('4000');
   await page.getByLabel('Tax code').selectOption('standard_sale');
   await page.getByLabel('Tax code').press('Enter');
   await expect(page.getByRole('table', { name: 'What will be booked' })).toContainText('2,100.00');

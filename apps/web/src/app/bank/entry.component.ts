@@ -1,8 +1,11 @@
-import { afterNextRender, Component, ElementRef, inject, Injector, input, output, type OnInit } from '@angular/core';
+import { afterNextRender, Component, computed, ElementRef, inject, Injector, input, output, type OnInit } from '@angular/core';
 import { formatFigure } from '../format.ts';
 import { NoticeComponent } from '../notice.component.ts';
 import { API } from '../services.ts';
 import { EntryStore, type Line } from './entry-state.ts';
+import { fitting, found, named, options } from './find.ts';
+
+let entries = 0;
 
 @Component({
   selector: 'app-entry',
@@ -21,7 +24,16 @@ import { EntryStore, type Line } from './entry-state.ts';
         </p>
       }
       @case ('ready') {
+        @let choice = choices();
         <form (submit)="$event.preventDefault(); go()" aria-label="Code this line" (keydown.enter)="enter($event)">
+          @if (choice.fits.length === 1) {
+            <p class="muted">One open document fits this line: {{ named(choice.fits[0]!) }}.</p>
+          }
+          <datalist [id]="listId">
+            @for (each of choice.options; track each.label) {
+              <option [value]="each.label"></option>
+            }
+          </datalist>
           @for (part of now.parts; track $index; let index = $index) {
             <fieldset [disabled]="now.busy">
               @if (now.parts.length > 1) {
@@ -29,23 +41,7 @@ import { EntryStore, type Line } from './entry-state.ts';
               }
               <label class="pays">
                 Account or document
-                <select #pays (change)="choosePays(index, pays.value)">
-                  <option value="" [selected]="!part.pays">Choose…</option>
-                  @if (now.choices.documents.length) {
-                    <optgroup label="Open documents">
-                      @for (each of now.choices.documents; track each.id) {
-                        <option [value]="'document ' + each.id" [selected]="isDocument(part.pays, each.id)">
-                          {{ each.kind === 'bill' ? 'Bill' : 'Invoice' }} {{ each.number }} {{ each.party }}, {{ money(each.outstanding.amount) }} open
-                        </option>
-                      }
-                    </optgroup>
-                  }
-                  <optgroup label="Accounts">
-                    @for (each of now.choices.accounts; track each.code) {
-                      <option [value]="'account ' + each.code" [selected]="isAccount(part.pays, each.code)">{{ each.code }} {{ each.name }}</option>
-                    }
-                  </optgroup>
-                </select>
+                <input #pays [attr.list]="listId" autocomplete="off" placeholder="Code or name" [value]="part.find" (input)="find(index, pays.value)" (change)="settle(index, part.find)" />
               </label>
               @if (now.choices.registered && !isPaying(part.pays)) {
                 <label>
@@ -82,7 +78,7 @@ import { EntryStore, type Line } from './entry-state.ts';
                 }
               }
               <label class="sum">
-                Amount
+                {{ now.parts.length > 1 || part.amount.startsWith('-') ? 'Amount, minus goes the other way' : 'Amount' }}
                 <input #amount inputmode="decimal" autocomplete="off" [value]="part.amount" (input)="store.change(index, { amount: amount.value })" />
               </label>
               @if (now.parts.length > 1) {
@@ -170,6 +166,13 @@ import { EntryStore, type Line } from './entry-state.ts';
     select {
       max-width: 100%;
     }
+    .pays {
+      flex: 1 1 14rem;
+      max-width: 24rem;
+    }
+    .pays input {
+      width: 100%;
+    }
     .sum input {
       width: 10rem;
       text-align: right;
@@ -184,9 +187,17 @@ import { EntryStore, type Line } from './entry-state.ts';
 })
 export class EntryComponent implements OnInit {
   readonly line = input.required<Line>();
-  readonly booked = output<void>();
+  readonly booked = input.required<(id: string) => void>();
   readonly closed = output<void>();
   protected store!: EntryStore;
+  protected readonly listId = `pays-${entries++}`;
+  protected readonly choices = computed(() => {
+    const now = this.store.state();
+    if (now.kind !== 'ready') return { fits: [], options: [] };
+    const fits = fitting(now.choices.documents, this.line());
+    return { fits, options: options(now.choices, fits, this.line().decimals) };
+  });
+  protected readonly named = named;
   readonly #api = inject(API);
   readonly #host = inject<ElementRef<HTMLElement>>(ElementRef);
   readonly #injector = inject(Injector);
@@ -197,11 +208,13 @@ export class EntryComponent implements OnInit {
   }
 
   protected load(): void {
-    void this.store.load().then(() => this.#focus('select'));
+    void this.store.load().then(() => this.#focus('.pays input'));
   }
 
   protected async go(): Promise<void> {
-    if (await this.store.go()) this.booked.emit();
+    const done = this.booked();
+    const { id } = this.line();
+    if (await this.store.go()) done(id);
     else this.#focus('button[type="submit"]');
   }
 
@@ -220,11 +233,13 @@ export class EntryComponent implements OnInit {
     return (now.kind === 'ready' && now.choices.taxCodes.find((each) => each.code === code)?.label) || code;
   }
 
-  protected choosePays(index: number, value: string): void {
-    const at = value.indexOf(' ');
-    const id = value.slice(at + 1);
-    const pays = { document: { document: id }, account: { account: id } };
-    this.store.change(index, { pays: value === '' ? undefined : pays[value.slice(0, at) as keyof typeof pays] });
+  protected find(index: number, text: string): void {
+    this.store.change(index, { find: text, pays: found(this.choices().options, text)?.pays });
+  }
+
+  protected settle(index: number, text: string): void {
+    const option = found(this.choices().options, text);
+    if (option && option.label !== text) this.store.change(index, { find: option.label, pays: option.pays });
   }
 
   protected hold(index: number, value: string): void {
@@ -233,14 +248,6 @@ export class EntryComponent implements OnInit {
 
   protected isPaying(pays: object | undefined): boolean {
     return pays !== undefined && 'document' in pays;
-  }
-
-  protected isDocument(pays: object | undefined, id: string): boolean {
-    return pays !== undefined && 'document' in pays && pays.document === id;
-  }
-
-  protected isAccount(pays: object | undefined, code: string): boolean {
-    return pays !== undefined && 'account' in pays && pays.account === code;
   }
 
   #focus(selector: string): void {
