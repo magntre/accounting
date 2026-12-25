@@ -6,8 +6,8 @@ import { reportProblem } from './report-texts.ts';
 import { accountLinesExport } from './reports-api.ts';
 
 const asked = { code: '1000', from: '2025-04-01', to: '2026-03-31' };
-const line = { date: '2026-03-02', entryId: 'e1', key: 'k', kind: null, decimals: 2, debit: { amount: '100', currency: 'NZD' }, credit: null };
-const body = { account: { code: '1000', name: 'Everyday account', type: 'asset' }, from: asked.from, to: asked.to, lines: [line], next: 'a b', final: false, lockedThrough: '', unsettled: { count: 0, postings: [] } };
+const line = { date: '2026-03-02', entryId: 'e1', key: 'k', kind: null, description: null, bankLineId: null, documents: [], decimals: 2, debit: { amount: '100', currency: 'NZD' }, credit: null };
+const body = { account: { code: '1000', name: 'Everyday account', type: 'asset' }, from: asked.from, to: asked.to, balanceBefore: [{ currency: 'NZD', decimals: 2, debit: { amount: '500', currency: 'NZD' }, credit: null }], balanceAtEnd: [], changedWhileReading: false, lines: [line], next: 'a b', final: false, lockedThrough: '', unsettled: { count: 0, postings: [] } };
 
 function store(answer: (path: string) => Response) {
   return new AccountLinesStore(new Api(async (path) => answer(path)));
@@ -21,7 +21,7 @@ test('more lines are added under those shown, and a failure keeps them', async (
     paths.push(path);
     if (!path.includes('page=')) return Response.json({ ...body, unsettled });
     if (fail) return Response.json({}, { status: 503 });
-    return Response.json({ ...body, lines: [{ ...line, entryId: 'e2' }], next: null });
+    return Response.json({ ...body, balanceBefore: null, balanceAtEnd: null, lines: [{ ...line, entryId: 'e2' }], next: null });
   });
   await shown.load(asked);
   await shown.more();
@@ -34,6 +34,7 @@ test('more lines are added under those shown, and a failure keeps them', async (
   assert.deepEqual(now.kind === 'ready' && now.page.lines.map(({ entryId }) => entryId), ['e1', 'e2']);
   assert.equal(now.kind === 'ready' && now.page.next, null);
   assert.deepEqual(now.kind === 'ready' && now.page.unsettled, unsettled);
+  assert.deepEqual(now.kind === 'ready' && now.page.balanceBefore, body.balanceBefore);
   assert.equal(paths[2], '/api/reports/account-lines?code=1000&from=2025-04-01&to=2026-03-31&page=a%20b');
 });
 
@@ -75,7 +76,7 @@ test('a late further page is not added to another period', async () => {
 });
 
 test('lines that are not as agreed are a bad answer', async () => {
-  const wrong = [{ account: { code: '2000', name: 'x', type: 'asset' } }, { to: '2026-04-30' }, { next: undefined }, { lines: [{ ...line, debit: { amount: '1.5', currency: 'NZD' } }] }, { unsettled: undefined }, { unsettled: { count: 1 } }];
+  const wrong = [{ account: { code: '2000', name: 'x', type: 'asset' } }, { to: '2026-04-30' }, { next: undefined }, { lines: [{ ...line, debit: { amount: '1.5', currency: 'NZD' } }] }, { unsettled: undefined }, { unsettled: { count: 1 } }, { balanceBefore: undefined }, { balanceAtEnd: [{ currency: 'NZD', decimals: 2, debit: { amount: '1.5', currency: 'NZD' }, credit: null }] }, { changedWhileReading: undefined }, { lines: [{ ...line, documents: undefined }] }, { lines: [{ ...line, description: 7 }] }, { lines: [{ ...line, documents: [{ id: 'd', kind: 'bill', number: 5, party: 'x' }] }] }];
   for (const changed of wrong) {
     const shown = store(() => Response.json({ ...body, ...changed }));
     await shown.load(asked);
