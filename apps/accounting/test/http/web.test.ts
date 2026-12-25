@@ -187,6 +187,7 @@ test('every route is listed with its permission', () => {
     ['GET /api/bank/lines/:line/choices', 'bank.coding.read'],
     ['POST /api/bank/lines/:line/coding/plan', 'bank.coding.plan'],
     ['POST /api/bank/lines/:line/coding', 'bank.coding.save'],
+    ['POST /api/bank/lines/:line/coding/undo', 'bank.coding.undo'],
     ['GET /api/bank/lines/:line/coding', 'bank.coding.read'],
     ['GET /api/rates', 'rates.read'],
     ['POST /api/rates/import', 'rates.import'],
@@ -278,6 +279,7 @@ test('a coding needs its parts and its plan, and a line of the tenant', async ()
   assert.deepEqual(codeOf(await post('Z', `${path}/plan`, 'a', 'text/csv')), [415, 'unsupported_media_type']);
   const unknown = await send('GET', path, { cookie: `__Host-session=${'V'.repeat(43)}` });
   assert.deepEqual(codeOf(unknown), [404, 'not_found']);
+  assert.deepEqual(codeOf(await post('Y', `${path}/undo`, '{}')), [400, 'bad_request']);
   const unnamed = await send('GET', '/api/bank/lines/1/choices', { cookie: `__Host-session=${'V'.repeat(43)}` });
   assert.deepEqual(codeOf(unnamed), [404, 'not_found']);
 });
