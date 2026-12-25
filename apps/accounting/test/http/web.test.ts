@@ -59,7 +59,7 @@ const client = {
   query: async (text: string, values?: unknown[]) => {
     if (text.startsWith('SELECT tenant_id FROM sessions')) return { rows: [{ tenant_id: tenant }] };
     if (text.startsWith('SELECT u.id')) return { rows: [{ user, name: 'Sam', role: 'owner', live: true }] };
-    if (text.startsWith('SELECT country')) return { rows: [{ country: 'NZ', currency: 'NZD', timeZone: 'UTC' }] };
+    if (text.startsWith('SELECT country')) return { rows: [{ country: 'NZ', currency: 'NZD', timeZone: 'UTC', businessName: 'Example Trading' }] };
     if (text.startsWith('SELECT id, code')) return { rows: accounts };
     if (text.startsWith('SELECT x.id')) return { rows: [{ ...bankAccount, mapping: {}, timeZone: 'UTC' }] };
     if (text.startsWith('SELECT FROM bank_accounts')) return { rows: values?.[1] === bankAccount.id ? [{}] : [] };
@@ -201,7 +201,7 @@ test('a session is read and ended, within its limit', { timeout: 5000 }, async (
   lines.length = 0;
   assert.deepEqual(codeOf(await send('GET', '/api/session')), [401, 'unauthorized']);
   const read = await send('GET', '/api/session', signedIn);
-  assert.deepEqual(JSON.parse(read.body), { user: { name: 'Sam' }, country: 'NZ', currency: 'NZD', decimals: 2, timeZone: 'UTC' });
+  assert.deepEqual(JSON.parse(read.body), { user: { name: 'Sam' }, businessName: 'Example Trading', country: 'NZ', currency: 'NZD', decimals: 2, timeZone: 'UTC' });
   const ended = await send('DELETE', '/api/session', { ...json, ...signedIn });
   assert.equal(ended.status, 204);
   assert.match(String(ended.headers['set-cookie']), /^__Host-session=;.*Max-Age=0$/);

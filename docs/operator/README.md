@@ -14,7 +14,8 @@ argument.
 | `migrate` | Brings the schema up to date, then stops. |
 | `check` | Checks the database the server would use, and changes nothing. |
 | `serve` | Runs `check`, then serves the browser interface until `SIGTERM` or `SIGINT`. |
-| `setup --tenant T --country NZ --currency NZD --time-zone Pacific/Auckland` | Creates the tenant's ledger and books, with the account `OPENING` for opening balances. |
+| `setup --tenant T --country NZ --currency NZD --time-zone Pacific/Auckland` | Creates the tenant's ledger and books, with the account `OPENING` for opening balances. `--name` gives the books the business's name. |
+| `books name --tenant T` | Shows the business name, and with `--name` changes it. |
 | `accounts import --tenant T` | Reads a chart of accounts from standard input. |
 | `opening-balances --tenant T --date D` | Reads opening balances from standard input, and with `--book` sends them to the ledger. |
 | `reverse --tenant T --posting KEY` | Shows what would undo a booked posting, and with `--book` sends it to the ledger. |
@@ -46,14 +47,18 @@ argument.
 
 Every command but `migrate` runs the checks of `check` first. `setup`, `accounts
 import`, `opening-balances`, `reverse`, `outbox deliver` and the `users` commands
-that change something accept `--by NAME`, as do the `bank` commands that change something, `tax set`, `accounts role` and `gateways set`.
-Only the `users` commands, `tax set`, `accounts role`, `gateways set`, `bank code` and `bank undo`
+that change something accept `--by NAME`, as do `books name`, the `bank` commands that change something, `tax set`, `accounts role` and `gateways set`.
+Only the `users` commands, `setup` with `--name`, `books name`, `tax set`, `accounts role`, `gateways set`, `bank code` and `bank undo`
 record it so far. New Zealand and NZD are the only country and
 home currency so far. Running `setup` again with the same values does nothing;
 with others it is refused. The time zone is an IANA name, such as
 `Pacific/Auckland`. A `setup` that failed, for example because the core or the
 ledger could not be reached, can be run again: the ledger gives the same ledger
 for the same tenant.
+
+The business name is 1 to 100 characters, stays in accounting's own database and
+is sent to the signed-in browser as `businessName` with the session, `null` until
+one is given. A change records who made it and when, not the name before.
 
 Exit codes: `0` done, `1` failed or something is not booked, `2` input or settings refused, `3` the check
 refused the database.
