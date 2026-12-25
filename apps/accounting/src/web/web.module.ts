@@ -18,6 +18,7 @@ import type { RateSettings } from '../fx/settings.ts';
 import { SignIn } from '../../../../libs/signin/src/flow.ts';
 import { BankAccountsController } from './bank-accounts.controller.ts';
 import { BankController } from './bank.controller.ts';
+import { BankImportsController } from './bank-imports.controller.ts';
 import { BooksController, sendPending } from './books.controller.ts';
 import { CodingController } from './coding.controller.ts';
 import { ApiError } from './errors.ts';
@@ -113,6 +114,7 @@ export class WebModule {
         BooksController,
         BankController,
         BankAccountsController,
+        BankImportsController,
         CodingController,
         RatesController,
         ReportsController,

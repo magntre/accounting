@@ -61,6 +61,7 @@ const rate = { currency: 'USD', date: '2026-04-02', quoted: '1.6', quote: 'home_
 const client = {
   query: async (text: string, values?: unknown[]) => {
     if (text.startsWith('SELECT tenant_id FROM sessions')) return { rows: [{ tenant_id: tenant }] };
+    if (text.startsWith('SELECT u.id, u.source')) return { rows: [] };
     if (text.startsWith('SELECT u.id')) return { rows: [{ user, name: 'Sam', role: 'owner', live: true }] };
     if (text.startsWith('SELECT time_zone')) return { rows: [{ zone: 'UTC' }] };
     if (text.startsWith('SELECT country')) return { rows: [{ country: 'NZ', currency: 'NZD', timeZone: 'UTC', businessName: 'Example Trading' }] };
@@ -71,6 +72,9 @@ const client = {
     }
     if (text.startsWith('SELECT x.id')) return { rows: [{ ...bankAccount, mapping: bankMapping, timeZone: 'UTC' }] };
     if (text.startsWith('SELECT FROM bank_accounts')) return { rows: values?.[1] === bankAccount.id ? [{}] : [] };
+    if (text.startsWith('SELECT bank_account_id AS account FROM bank_lines')) {
+      return { rows: values?.[1] === bankLine.id ? [{ account: bankAccount.id }] : [] };
+    }
     if (text.startsWith('SELECT l.id')) return { rows: [bankLine] };
     if (text.startsWith('SELECT count(*)::int AS open')) return { rows: [{ open: 4 }] };
     if (text.startsWith('SELECT 1 FROM books')) return { rows: [] };
@@ -199,6 +203,9 @@ test('every route is listed with its permission', () => {
     ['POST /api/bank/accounts', 'bank.accounts.add'],
     ['GET /api/bank/accounts/:id/mapping', 'bank.read'],
     ['POST /api/bank/accounts/:id/mapping', 'bank.accounts.change'],
+    ['GET /api/bank/accounts/:id/uploads', 'bank.read'],
+    ['POST /api/bank/uploads/:upload/remove', 'bank.file.remove'],
+    ['POST /api/bank/lines/:line/excluded', 'bank.lines.exclude'],
     ['GET /api/bank/lines/:line/choices', 'bank.coding.read'],
     ['POST /api/bank/lines/:line/coding/plan', 'bank.coding.plan'],
     ['POST /api/bank/lines/:line/coding', 'bank.coding.save'],
@@ -343,6 +350,22 @@ test('a bank account is added and its mapping changed by the signed-in person', 
   const changed = await post('D', mapping, { mapping: columns });
   assert.deepEqual(JSON.parse(changed.body), { mapping: { skip: 0, ...columns } });
   assert.deepEqual([recorded.at(-1)!.includes(user), recorded.at(-1)!.includes('bank_mapping_changed')], [true, true]);
+});
+
+test('an upload is listed or removed and a line left out only by its own id', async () => {
+  const session = (letter: string) => ({ cookie: `__Host-session=${letter.repeat(43)}` });
+  const post = (letter: string, path: string, body: string) => send('POST', path, { ...json, ...session(letter) }, body);
+  const uploads = `/api/bank/accounts/${bankAccount.id}/uploads`;
+  assert.deepEqual(JSON.parse((await send('GET', uploads, session('G'))).body), { uploads: [], next: null });
+  assert.deepEqual(codeOf(await send('GET', `/api/bank/accounts/${tenant}/uploads`, session('G'))), [404, 'not_found']);
+  assert.deepEqual(codeOf(await send('GET', `${uploads}?before=2`, session('J'))), [400, 'bad_request']);
+  assert.deepEqual(codeOf(await post('H', `/api/bank/uploads/${tenant}/remove`, '{}')), [400, 'refused']);
+  const excluded = `/api/bank/lines/${bankLine.id}/excluded`;
+  assert.deepEqual(codeOf(await post('H', excluded, '{"reason":5}')), [400, 'bad_request']);
+  assert.deepEqual(codeOf(await post('K', excluded, '{"reason":""}')), [400, 'refused']);
+  assert.deepEqual(JSON.parse((await post('K', excluded, '{"reason":null}')).body), { reason: null });
+  assert.deepEqual(JSON.parse((await post('I', excluded, '{"reason":"twice"}')).body), { reason: 'twice' });
+  assert.deepEqual([user, 'line_excluded', bankLine.id].map((value) => recorded.at(-1)!.includes(value)), [true, true, true]);
 });
 
 test('a coding needs its parts and its plan, and a line of the tenant', async () => {

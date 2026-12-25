@@ -6,6 +6,7 @@ import { bankAccounts } from '../../src/bank/accounts.ts';
 import { bankBalances } from '../../src/bank/balances.ts';
 import { decideHeld, heldCandidates } from '../../src/bank/held.ts';
 import { markLine, removeUpload } from '../../src/bank/lines.ts';
+import { bankUploadList } from '../../src/bank/uploads.ts';
 import { placeOf } from '../../src/bank/pages.ts';
 import { linePage, linesById } from '../../src/bank/views.ts';
 import { saveOpening, type Opening } from '../../src/books/opening-balances.ts';
@@ -312,7 +313,25 @@ test('a held line is offered the lines it may be, and each decision and mark is 
 
   assert.equal(await markLine(server, theirs, filed, 'private', by), undefined);
   assert.equal(await markLine(server, theirs, filed, null, by), undefined);
+  const [theirBank] = await bankAccounts(server, theirs);
+  const listed = async () => (await bankUploadList(server, theirs, theirBank.id)).uploads.find((entry) => entry.id === upload)!;
+  const { at, ...brought } = await listed();
+  assert.deepEqual(brought, {
+    id: upload, source: 'file', removedAt: null, lines: 5, excluded: 0, coded: 0, from: '2026-05-19', to: '2026-05-28',
+  });
+  assert.deepEqual((await bankUploadList(server, mine, theirBank.id)).uploads, []);
+  const first = await bankUploadList(server, theirs, theirBank.id, undefined, 1);
+  const second = await bankUploadList(server, theirs, theirBank.id, first.next!, 1);
+  assert.deepEqual([first.uploads[0].id, first.next, second.uploads.length], [upload, upload, 1]);
+  assert.notEqual(second.uploads[0].id, upload);
+  assert.equal((await markLine(server, mine, filed, 'twice', by))?.refused[0].code, 'no_line');
+  assert.equal(code(await removeUpload(server, mine, upload, by)), 'no_upload');
+  await markLine(server, theirs, filed, 'twice', by);
+  assert.equal((await listed()).excluded, 1);
+  await markLine(server, theirs, filed, null, by);
   assert.equal(typeof (await removeUpload(server, theirs, upload, by)), 'number');
+  const gone = await listed();
+  assert.deepEqual([gone.at, gone.removedAt !== null, gone.lines], [at, true, 5]);
   assert.equal(code(await removeUpload(server, theirs, upload, by)), 'no_upload');
   assert.equal(code(await markLine(server, theirs, filed, 'gone', by)), 'no_line');
   const events = await inTenant(
@@ -321,6 +340,8 @@ test('a held line is offered the lines it may be, and each decision and mark is 
   );
   assert.deepEqual(events, [
     { action: 'line_excluded', subject: filed },
+    { action: 'line_excluded', subject: filed },
+    { action: 'line_included', subject: filed },
     { action: 'line_included', subject: filed },
     { action: 'line_same', subject: again },
     { action: 'upload_removed', subject: upload },
