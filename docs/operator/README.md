@@ -634,6 +634,26 @@ one role at most. A role has one account, except `gateway_clearing`, which any
 number of asset accounts may hold. A role moves to another account only while
 the one holding it has no postings.
 
+## Payroll accounts
+
+A payroll system sends the totals of a pay run by role, and each role is booked
+to an account that the tenant's owner or the operator sets:
+
+```sh
+accounting payroll-accounts set --tenant <tenant> --role wages --code 477
+accounting payroll-accounts list --tenant <tenant>
+```
+
+The roles are `wages`, `employer_retirement`, `tax_payable`,
+`employer_contribution_tax_payable`, `retirement_payable`,
+`student_loan_payable`, `child_support_payable`, `other_deductions_payable` and
+`net_pay_payable`. Several roles may share an account. `wages` and
+`employer_retirement` take an expense account, `other_deductions_payable` a
+liability, asset or income account, and every other role a liability account.
+It cannot be a bank account or an account with a role of its own, and it takes
+neither afterwards.
+Setting a role again counts from then on; a role cannot be unset.
+
 ## A bank feed
 
 A bank feed is a separate program that sends a bank account's lines

@@ -23,6 +23,7 @@ export const routes = {
   rates: 'api/rates',
   ratesImport: 'api/rates/import',
   taxReturnPreview: 'api/tax/returns/preview',
+  payrollAccounts: 'api/payroll/accounts',
 } as const;
 
 export type Providers = { providers: { name: string; label: string }[] };
@@ -295,3 +296,18 @@ export type TaxReturnPreview = {
   warnings: { code: string; message: string }[];
   unsettled: Unsettled;
 };
+
+export type PayrollRole =
+  | 'wages'
+  | 'employer_retirement'
+  | 'tax_payable'
+  | 'employer_contribution_tax_payable'
+  | 'retirement_payable'
+  | 'student_loan_payable'
+  | 'child_support_payable'
+  | 'other_deductions_payable'
+  | 'net_pay_payable';
+
+export type PayrollAccounts = { accounts: { role: PayrollRole; code: string | null }[] };
+
+export type PayrollAccountChosen = { changed: boolean };

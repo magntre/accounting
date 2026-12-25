@@ -202,6 +202,8 @@ test('every route is listed with its permission', () => {
     ['GET /api/reports/balance-sheet', 'reports.balance_sheet.read'],
     ['GET /api/reports/balance-sheet/export', 'reports.balance_sheet.export'],
     ['POST /api/tax/returns/preview', 'tax.returns.read'],
+    ['GET /api/payroll/accounts', 'payroll.accounts.read'],
+    ['POST /api/payroll/accounts', 'payroll.accounts.update'],
   ]);
 });
 

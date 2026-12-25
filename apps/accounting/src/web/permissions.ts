@@ -22,6 +22,8 @@ export const exportBalanceSheet = 'reports.balance_sheet.export';
 export const readRates = 'rates.read';
 export const loadRates = 'rates.import';
 export const readTaxReturns = 'tax.returns.read';
+export const readPayrollAccounts = 'payroll.accounts.read';
+export const changePayrollAccounts = 'payroll.accounts.update';
 
 const owner = [
   useSession,
@@ -47,6 +49,8 @@ const owner = [
   readRates,
   loadRates,
   readTaxReturns,
+  readPayrollAccounts,
+  changePayrollAccounts,
 ] as const;
 
 export type Permission = typeof publicRoute | (typeof owner)[number];

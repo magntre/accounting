@@ -25,6 +25,7 @@ import { RateLimit, shared } from '../../../../libs/signin/src/web/limits.ts';
 import type { Reads } from '../reports/trial-balance.ts';
 import { ledgerReads, ReportsController } from './reports.controller.ts';
 import { Needs } from './needs.ts';
+import { PayRunsController } from './pay-runs.controller.ts';
 import { allowed, permissionKey, publicRoute } from './permissions.ts';
 import { RatesController, ratesConfigured } from './rates.controller.ts';
 import { sendError, type Response } from './response.ts';
@@ -115,6 +116,7 @@ export class WebModule {
         RatesController,
         ReportsController,
         TaxController,
+        PayRunsController,
       ],
       providers: [
         { provide: Database, useValue: database },

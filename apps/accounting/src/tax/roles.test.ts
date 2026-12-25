@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { judgeRole, type Holding } from './roles.ts';
 
-const account: Holding = { id: 'a', code: '800', type: 'liability', role: null, bank: false, used: false };
+const account: Holding = { id: 'a', code: '800', type: 'liability', role: null, bank: false, used: false, payroll: false };
 const holder: Holding = { ...account, id: 'b', code: '820', role: 'tax' };
 
 const judged = (role: string, changed: Partial<Holding> | null = {}, held?: Partial<Holding>) => {
@@ -22,6 +22,7 @@ test('a role goes to a fitting account and leaves a holder only while that has n
   assert.deepEqual(judged('payable', { role: 'tax' }), ['role_taken']);
   assert.deepEqual(judged('receivable', { type: 'asset', bank: true }), ['bank_account']);
   assert.deepEqual(judged('receivable'), ['role_type']);
+  assert.deepEqual(judged('tax', { payroll: true }), ['payroll_account']);
   assert.deepEqual(judged('payable', { type: 'asset' }), ['role_type']);
   assert.deepEqual(judged('tax', { type: 'income' }), ['role_type']);
   assert.equal(judged('gateway_clearing', { type: 'asset' }), true);
