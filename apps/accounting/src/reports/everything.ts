@@ -24,6 +24,8 @@ export const exportedTables = [
   'document_lines',
   'documents',
   'events',
+  'file_links',
+  'files',
   'gateways',
   'held_resolutions',
   'history_balances',
@@ -56,6 +58,8 @@ export const leftOutTables = ['authenticators', 'link_codes', 'sessions'];
 
 const batch = 200;
 const batchOf: Record<string, number> = { history_files: 1 };
+const keptApart: Record<string, string> = { files: 'content' };
+const extensions: Record<string, string> = { 'application/pdf': 'pdf', 'image/jpeg': 'jpg', 'image/png': 'png' };
 const asText = { getTypeParser: () => (value: string) => value };
 const numeral = /^-?\d+(\.\d+)?$/;
 
@@ -71,12 +75,30 @@ async function keyOf(client: PoolClient, table: string): Promise<string[]> {
   return rows.map(({ name }) => name);
 }
 
-async function pageOf(client: PoolClient, tenant: string, table: string, keys: string[], after?: (string | null)[]): Promise<Page> {
+async function columnsOf(client: PoolClient, table: string): Promise<string> {
+  const apart = keptApart[table];
+  if (!apart) return '*';
+  const { rows } = await client.query<{ name: string }>(
+    `SELECT attname AS name FROM pg_attribute WHERE attrelid = $1::regclass AND attnum > 0 AND NOT attisdropped
+     AND attname <> $2 ORDER BY attnum`,
+    [table, apart],
+  );
+  return rows.map(({ name }) => `"${name}"`).join(', ');
+}
+
+async function pageOf(
+  client: PoolClient,
+  tenant: string,
+  table: string,
+  columnList: string,
+  keys: string[],
+  after?: (string | null)[],
+): Promise<Page> {
   const limit = batchOf[table] ?? batch;
   const key = keys.map((name) => `"${name}"`).join(', ');
   const places = keys.map((_, at) => `$${at + 2}`).join(', ');
   const { fields, rows } = await client.query<(string | null)[]>({
-    text: `SELECT * FROM ${table} WHERE tenant_id = $1 ${after ? `AND (${key}) > (${places})` : ''}
+    text: `SELECT ${columnList} FROM ${table} WHERE tenant_id = $1 ${after ? `AND (${key}) > (${places})` : ''}
            ORDER BY ${key} LIMIT ${limit}`,
     values: [tenant, ...(after ?? [])],
     rowMode: 'array',
@@ -101,8 +123,9 @@ async function* everything(client: PoolClient, tenant: string, began: Date): Asy
     let count = 0;
     let after: (string | null)[] | undefined;
     const keys = await keyOf(client, table);
+    const columnList = await columnsOf(client, table);
     do {
-      const { columns, rows, next } = await pageOf(client, tenant, table, keys, after);
+      const { columns, rows, next } = await pageOf(client, tenant, table, columnList, keys, after);
       if (rows.length || !files.length) {
         const data = Buffer.from(writeCsv(columns, rows.map((row) => row.map(cell))));
         const sha256 = createHash('sha256').update(data).digest('hex');
@@ -114,12 +137,23 @@ async function* everything(client: PoolClient, tenant: string, began: Date): Asy
     } while (after);
     tables.push({ table, rows: count, files });
   }
+  const kept: { name: string; sha256: string; bytes: number }[] = [];
+  const held = await client.query<{ id: string; sha256: string; type: string }>(
+    `SELECT id, encode(sha256, 'hex') AS sha256, media_type AS type FROM files WHERE tenant_id = $1 ORDER BY id`,
+    [tenant],
+  );
+  for (const { id, sha256, type } of held.rows) {
+    const { rows } = await client.query<{ content: Buffer }>('SELECT content FROM files WHERE tenant_id = $1 AND id = $2', [tenant, id]);
+    const name = `files/${sha256}.${extensions[type]}`;
+    kept.push({ name, sha256, bytes: rows[0]!.content.length });
+    yield await zip.entry(name, rows[0]!.content);
+  }
   const readable = [];
   for await (const { name, rows, data } of plain(client, tenant)) {
     readable.push({ name, rows, sha256: createHash('sha256').update(data).digest('hex'), bytes: data.length });
     yield await zip.entry(name, data);
   }
-  const manifest = { format: 1, began: began.toISOString(), tables, plain: readable, leftOut: leftOutTables };
+  const manifest = { format: 1, began: began.toISOString(), tables, files: kept, plain: readable, leftOut: leftOutTables };
   yield await zip.entry('manifest.json', Buffer.from(JSON.stringify(manifest, null, 2)));
   yield zip.end();
 }

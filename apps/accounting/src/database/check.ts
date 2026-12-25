@@ -24,6 +24,8 @@ export const expectedTables: shared.Expected = {
   document_lines: { policies: [tenantPolicy], triggers: ['empty', 'keep'] },
   documents: { policies: [tenantPolicy], triggers: ['empty', 'keep', 'remove'] },
   events: { policies: [tenantPolicy], triggers: ['empty', 'keep'] },
+  file_links: { policies: [tenantPolicy], triggers: ['empty', 'keep', 'remove'] },
+  files: { policies: [tenantPolicy], triggers: ['empty', 'keep'] },
   gateways: { policies: [tenantPolicy], triggers: ['empty', 'keep'] },
   held_resolutions: { policies: [tenantPolicy], triggers: ['empty', 'keep'] },
   journals: { policies: [tenantPolicy], triggers: ['empty', 'keep'] },

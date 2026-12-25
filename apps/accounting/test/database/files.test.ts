@@ -1,0 +1,197 @@
+import assert from 'node:assert/strict';
+import { createHash, randomUUID } from 'node:crypto';
+import { after, before, test } from 'node:test';
+import { inflateRawSync } from 'node:zlib';
+import pg from 'pg';
+import { Database } from '../../src/database/database.ts';
+import { loadMigrations, migrate } from '../../src/database/migrations.ts';
+import { addFile, attachFile, detachFile, type Target } from '../../src/files/store.ts';
+import { snapshot } from '../../src/reports/everything.ts';
+
+const name = `test_${randomUUID().replaceAll('-', '')}`;
+const at = (user: string, database = name) => ({ connectionString: `postgres://${user}@postgres:5432/${database}` });
+const [mine, theirs, bankLine, removedLine, document, journal] = Array.from({ length: 6 }, () => randomUUID());
+const context = { by: { operator: 'Olive' }, now: new Date('2027-04-02T00:00:00Z') };
+const pdf = Buffer.from('%PDF-1.7\nan example receipt');
+const quota = 100;
+
+let server: Database;
+
+async function connected(user: string, work: (client: pg.Client) => Promise<unknown>, database = name) {
+  const client = new pg.Client(at(user, database));
+  await client.connect();
+  try {
+    await work(client);
+  } finally {
+    await client.end();
+  }
+}
+
+before(async () => {
+  await connected('postgres', (client) => client.query(`CREATE DATABASE ${name} OWNER accounting_migrator`), 'postgres');
+  await connected('accounting_migrator', async (client) => migrate(client, await loadMigrations()));
+  server = new Database(new pg.Pool(at('accounting_server')));
+  for (const tenant of [mine, theirs])
+    await server.withTenant(tenant, (client) => client.query("INSERT INTO books VALUES ($1, 'ledger', 'NZ', 'NZD', 'UTC')", [tenant]));
+  await server.withTenant(mine, async (client) => {
+    const [account, bank, upload] = [randomUUID(), randomUUID(), randomUUID()];
+    const add = (text: string, ...values: unknown[]) => client.query(text, [mine, ...values]);
+    await add("INSERT INTO accounts (tenant_id, id, code, name, type) VALUES ($1, $2, '100', 'Cheque', 'asset')", account);
+    await add(
+      `INSERT INTO bank_accounts (tenant_id, id, account_id, label, currency, first_date, mapping)
+       VALUES ($1, $2, $3, 'Everyday', 'NZD', '2027-04-01', '{}')`,
+      bank,
+      account,
+    );
+    await add("INSERT INTO bank_uploads (tenant_id, id, bank_account_id, source) VALUES ($1, $2, $3, 'feed')", upload, bank);
+    await add(
+      `INSERT INTO bank_lines (tenant_id, id, bank_account_id, upload_id, removed_at)
+       VALUES ($1, $2, $4, $5, NULL), ($1, $3, $4, $5, now())`,
+      bankLine,
+      removedLine,
+      bank,
+      upload,
+    );
+    await add(
+      `INSERT INTO documents (tenant_id, id, kind, number, party, document_date, currency)
+       VALUES ($1, $2, 'bill', 'B-1', 'Example Supplier', '2027-04-01', 'NZD')`,
+      document,
+    );
+    await add(
+      `INSERT INTO postings (tenant_id, id, kind, external_id, posting_date)
+       VALUES ($1, $2, 'opening', 'acc:opening/1', '2027-04-01')`,
+      journal,
+    );
+    await add("INSERT INTO journals (tenant_id, posting_id, reason, operator) VALUES ($1, $2, 'Example', 'Olive')", journal);
+  });
+});
+
+after(async () => {
+  await server.close();
+  await connected('postgres', (client) => client.query(`DROP DATABASE ${name} WITH (FORCE)`), 'postgres');
+});
+
+const add = (tenant: string, content: Buffer, given = 'receipt.pdf') =>
+  addFile(server, tenant, { name: given, content }, quota, context);
+
+async function added(tenant: string, content: Buffer): Promise<string> {
+  const result = await add(tenant, content);
+  assert.ok('id' in result);
+  return result.id;
+}
+
+const rows = async <T extends pg.QueryResultRow>(tenant: string, text: string): Promise<T[]> =>
+  server.withTenant(tenant, async (client) => (await client.query<T>(text)).rows);
+
+test('the same bytes are kept once for a tenant, and apart for another', async () => {
+  const id = await added(mine, pdf);
+  assert.deepEqual(await add(mine, pdf, 'again.pdf'), { id, added: false });
+  assert.notEqual(await added(theirs, pdf), id);
+  assert.deepEqual(await rows(mine, 'SELECT name, media_type, size FROM files'), [
+    { name: 'receipt.pdf', media_type: 'application/pdf', size: pdf.length },
+  ]);
+});
+
+test('an empty file, another type and a file over the quota are refused and not kept', async () => {
+  assert.deepEqual(await add(mine, Buffer.alloc(0)), { refused: 'FILE_EMPTY' });
+  assert.deepEqual(await add(mine, Buffer.from('date,amount')), { refused: 'FILE_TYPE' });
+  assert.deepEqual(await add(mine, Buffer.from(`%PDF-${'x'.repeat(quota)}`)), { refused: 'FILE_QUOTA' });
+  assert.equal((await rows(mine, 'SELECT 1 FROM files')).length, 1);
+});
+
+test('a file that fills the quota exactly is kept, and one byte more is not', async () => {
+  const filled = (length: number) => Buffer.from('%PDF-'.padEnd(length, 'y'));
+  const [{ held }] = await rows<{ held: number }>(theirs, 'SELECT coalesce(sum(size), 0)::int AS held FROM files');
+  const left = quota - held;
+  assert.deepEqual(await add(theirs, filled(left + 1)), { refused: 'FILE_QUOTA' });
+  assert.ok('id' in (await add(theirs, filled(left))));
+});
+
+test('a link is made once, is only marked removed, and can be made again; an unknown target is refused', async () => {
+  const file = await added(mine, pdf);
+  const line: Target = { kind: 'bank_line', id: bankLine };
+  assert.deepEqual(await attachFile(server, mine, file, line, context), { changed: true });
+  assert.deepEqual(await attachFile(server, mine, file, line, context), { changed: false });
+  assert.deepEqual(await attachFile(server, mine, file, { kind: 'document', id: document }, context), { changed: true });
+  assert.deepEqual(await detachFile(server, mine, file, line, context), { changed: true });
+  assert.deepEqual(await detachFile(server, mine, file, line, context), { changed: false });
+  assert.deepEqual(await attachFile(server, mine, file, line, context), { changed: true });
+  for (const target of [{ kind: 'bank_line', id: removedLine }, { kind: 'journal', id: randomUUID() }] as const)
+    assert.deepEqual(await attachFile(server, mine, file, target, context), { refused: 'UNKNOWN_TARGET' });
+  assert.deepEqual(await attachFile(server, theirs, file, line, context), { refused: 'UNKNOWN_FILE' });
+  const other = await added(theirs, pdf);
+  for (const target of [line, { kind: 'document', id: document }, { kind: 'journal', id: journal }] as const)
+    assert.deepEqual(await attachFile(server, theirs, other, target, context), { refused: 'UNKNOWN_TARGET' });
+  assert.deepEqual(await attachFile(server, mine, file, { kind: 'journal', id: journal }, context), { changed: true });
+  const links = await rows(mine, 'SELECT removed_at IS NULL AS live FROM file_links ORDER BY live');
+  assert.deepEqual(links.map(({ live }) => live), [false, true, true, true]);
+  const events = await rows(mine, "SELECT action FROM events WHERE action LIKE 'file\\_%' ORDER BY seq");
+  assert.deepEqual(
+    events.map(({ action }) => action),
+    ['file_added', 'file_attached', 'file_attached', 'file_detached', 'file_attached', 'file_attached'],
+  );
+});
+
+test('neither a file nor a removed link can be changed or deleted', async () => {
+  for (const text of ["UPDATE files SET name = 'other'", 'DELETE FROM files', 'DELETE FROM file_links'])
+    await assert.rejects(rows(mine, text), /permission denied/);
+  await assert.rejects(rows(mine, 'UPDATE file_links SET removed_at = NULL WHERE removed_at IS NOT NULL'), /only removed, once/);
+  await connected('postgres', async (client) => {
+    for (const text of ["UPDATE files SET name = 'other'", 'DELETE FROM files', 'DELETE FROM file_links', 'TRUNCATE files, file_links'])
+      await assert.rejects(client.query(text), /is not allowed/);
+  });
+});
+
+test('a refused insert does not repeat the bytes or the name in its error', async () => {
+  const insert = server.withTenant(mine, (client) =>
+    client.query(
+      `INSERT INTO files (tenant_id, id, sha256, media_type, size, name, content, added_at)
+       VALUES ($1, gen_random_uuid(), sha256('secret'), 'application/pdf', 6, 'secret/name', 'secret', now())`,
+      [mine],
+    ),
+  );
+  await assert.rejects(insert, (error: pg.DatabaseError) => {
+    assert.equal(error.code, '23514');
+    assert.match(error.message, /files_name_check/);
+    assert.equal(error.detail, undefined);
+    assert.ok(!error.message.includes('secret') && !error.message.includes('736563726574'));
+    return true;
+  });
+});
+
+test('the database refuses a file under another hash, and a link with two targets or none', async () => {
+  const forged = `INSERT INTO files (tenant_id, id, sha256, media_type, size, name, content, added_at)
+    VALUES ('${mine}', gen_random_uuid(), sha256('other'), 'application/pdf', 6, 'a.pdf', 'secret', now())`;
+  await assert.rejects(rows(mine, forged), /files_check/);
+  const file = await added(mine, pdf);
+  for (const targets of [`'${bankLine}', '${document}'`, 'NULL, NULL'])
+    await assert.rejects(
+      rows(
+        mine,
+        `INSERT INTO file_links (tenant_id, id, file_id, bank_line_id, document_id, linked_at)
+         VALUES ('${mine}', gen_random_uuid(), '${file}', ${targets}, now())`,
+      ),
+      /file_links_check/,
+    );
+});
+
+test('an export holds each file unchanged, and its tables without the bytes', async () => {
+  const parts: Buffer[] = [];
+  await snapshot(server, mine, context.now, async (chunks) => {
+    for await (const part of chunks) parts.push(part);
+  });
+  const bytes = Buffer.concat(parts);
+  const found = new Map<string, Buffer>();
+  for (let from = 0; bytes.readUInt32LE(from) === 0x04034b50; ) {
+    const [packed, length] = [bytes.readUInt32LE(from + 18), bytes.readUInt16LE(from + 26)];
+    const data = from + 30 + length;
+    found.set(bytes.toString('utf8', from + 30, data), inflateRawSync(bytes.subarray(data, data + packed)));
+    from = data + packed;
+  }
+  const sha256 = createHash('sha256').update(pdf).digest('hex');
+  const manifest = JSON.parse(found.get('manifest.json')!.toString());
+  assert.deepEqual(manifest.files, [{ name: `files/${sha256}.pdf`, sha256, bytes: pdf.length }]);
+  assert.deepEqual(found.get(`files/${sha256}.pdf`), pdf);
+  const [listed] = manifest.tables.find(({ table }: { table: string }) => table === 'files').files;
+  assert.equal(found.get(listed.name)!.toString().split('\r\n')[0], 'tenant_id,id,sha256,media_type,size,name,added_at');
+});
