@@ -13,7 +13,9 @@ export E2E_APP_IMAGE="accounting-e2e-app:$checkout"
 compose() {
   docker compose -p "$project" -f "$here/compose.yaml" "$@"
 }
+pulling=
 cleanup() {
+  [ -z "$pulling" ] || kill "$pulling" 2> /dev/null || true
   compose down --volumes --remove-orphans > /dev/null 2>&1 || echo "left in Docker: compose project $project" >&2
   rm -rf "$staging"
 }
@@ -24,7 +26,15 @@ trap 'exit 143' TERM
 dirty=$(git -C "$root" status --porcelain)
 echo "accounting at $(git -C "$root" rev-parse --short HEAD)${dirty:+ with uncommitted changes}"
 
-compose build --quiet browser accounting
+docker compose -p "$project" -f "$here/compose.yaml" pull --quiet --policy missing database &
+pulling=$!
+if [ -n "${CI:-}" ]; then
+  compose --progress=plain build browser accounting
+else
+  compose build --quiet browser accounting
+fi
+wait "$pulling" || echo "the database image was not pulled ahead" >&2
+pulling=
 docker run --rm --network none --entrypoint ls "$E2E_APP_IMAGE" \
   dist/libs/platform/proto/token.proto dist/libs/ledger/proto/ledger.proto
 docker run --rm --network none --entrypoint sh "$E2E_APP_IMAGE" -c 'ls "$ACCOUNTING_WEB_ROOT/index.html"'
