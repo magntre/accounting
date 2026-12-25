@@ -1,13 +1,33 @@
-import { Controller, Get, Inject, Query, Req, Res } from '@nestjs/common';
-import { routes, type AccountLinesPage, type TrialBalance } from '../../../../libs/api/src/routes.ts';
+import { Body, Controller, Get, HttpCode, Inject, Post, Query, Req, Res } from '@nestjs/common';
+import {
+  routes,
+  type AccountLinesPage,
+  type ProfitAndLoss,
+  type ReportLineAccounts,
+  type ReportLineChoice,
+  type ReportLineChosen,
+  type TrialBalance,
+} from '../../../../libs/api/src/routes.ts';
 import { Database } from '../database/database.ts';
 import type { Refused } from '../refusal.ts';
-import { accountLinesCsv, trialBalanceCsv } from '../reports/export.ts';
+import { accountLinesCsv, profitAndLossCsv, trialBalanceCsv } from '../reports/export.ts';
+import { reportLineAccounts, setReportLine } from '../reports/lines.ts';
+import { profitAndLoss } from '../reports/profit-and-loss.ts';
 import { accountLines, trialBalance, type LinesAsked } from '../reports/reports.ts';
 import type { Reads } from '../reports/trial-balance.ts';
+import { flag } from './books.controller.ts';
 import { ApiError, rejected } from './errors.ts';
 import { Needs } from './needs.ts';
-import { exportAccountLines, exportTrialBalance, readAccountLines, readTrialBalance } from './permissions.ts';
+import {
+  changeReportLines,
+  exportAccountLines,
+  exportProfitAndLoss,
+  exportTrialBalance,
+  readAccountLines,
+  readProfitAndLoss,
+  readReportLines,
+  readTrialBalance,
+} from './permissions.ts';
 import { asDate, asRange, everyPage, ledgerFailure, text, type Params } from './report-queries.ts';
 import type { Response } from './response.ts';
 import type { SignedInRequest } from './session.controller.ts';
@@ -84,5 +104,39 @@ export class ReportsController {
       this.#read<AccountLinesPage>((ledger) => accountLines(this.#database, ledger, request.session!.tenant, { ...asked, page })),
     );
     return download(response, 'account-lines.csv', accountLinesCsv(pages));
+  }
+
+  @Get(routes.reportLines)
+  @Needs(readReportLines)
+  async reportLines(@Req() request: SignedInRequest): Promise<ReportLineAccounts> {
+    return answered(await reportLineAccounts(this.#database, request.session!.tenant));
+  }
+
+  @Post(routes.reportLines)
+  @HttpCode(200)
+  @Needs(changeReportLines)
+  async chooseReportLine(@Req() request: SignedInRequest, @Body() body: unknown): Promise<ReportLineChosen> {
+    const { tenant, user } = request.session!;
+    const { code, line } = (body ?? {}) as Params;
+    const chosen: ReportLineChoice = { code: text(code), line: line === null ? null : text(line) };
+    return answered(await setReportLine(this.#database, tenant, chosen, { by: { user }, now: new Date() }));
+  }
+
+  @Get(routes.profitAndLoss)
+  @Needs(readProfitAndLoss)
+  profitAndLoss(@Req() request: SignedInRequest, @Query() query: Params): Promise<ProfitAndLoss> {
+    const asked = { ...asRange(query), compare: flag(query.compare) };
+    return this.#read((ledger) => profitAndLoss(this.#database, ledger, request.session!.tenant, asked));
+  }
+
+  @Get(routes.profitAndLossExport)
+  @Needs(exportProfitAndLoss)
+  async profitAndLossExport(
+    @Req() request: SignedInRequest,
+    @Query() query: Params,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<string> {
+    const found = await this.profitAndLoss(request, query);
+    return download(response, 'profit-and-loss.csv', profitAndLossCsv(found));
   }
 }
