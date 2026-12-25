@@ -17,7 +17,7 @@ export type Planned = {
   opening: Totals;
 };
 export type By = { by: string; now: Date };
-export type Listed = { id: string; kind: string; number: string; party: string; date: string; gross: string; currency: string };
+export type Listed = { id: string; kind: string; number: string; party: string; date: string; gross: string; paid: string; currency: string };
 
 const contentOf = (date: string, lines: (string | null)[][]) =>
   JSON.stringify([date, lines.map((line) => JSON.stringify(line)).sort()]);
@@ -145,7 +145,10 @@ export async function saveItems(database: Database, tenant: string, bytes: Uint8
 export async function listItems(database: Database, tenant: string): Promise<Listed[]> {
   return database.withTenant(tenant, async (client) => {
     const { rows } = await client.query<Listed>(
-      `SELECT d.id, d.kind, d.number, d.party, d.document_date::text AS date, sum(l.gross)::text AS gross, d.currency
+      `SELECT d.id, d.kind, d.number, d.party, d.document_date::text AS date, sum(l.gross)::text AS gross, d.currency,
+         (SELECT coalesce(sum(a.amount), 0) FROM allocations a
+          JOIN bank_matches m ON m.tenant_id = a.tenant_id AND m.id = a.match_id AND m.released_at IS NULL
+          WHERE a.tenant_id = d.tenant_id AND a.document_id = d.id)::text AS paid
        FROM documents d JOIN document_lines l ON l.tenant_id = d.tenant_id AND l.document_id = d.id
        WHERE d.tenant_id = $1 AND d.removed_at IS NULL
        GROUP BY d.tenant_id, d.id ORDER BY d.document_date, d.kind, d.party, d.number`,
@@ -160,6 +163,15 @@ export async function removeItem(database: Database, tenant: string, id: string,
   if (!isUuid(id)) return unknown;
   return database.withTenant(tenant, async (client) => {
     await lockPostings(client, tenant);
+    const allocated = await client.query(
+      `SELECT FROM allocations a
+       JOIN bank_matches m ON m.tenant_id = a.tenant_id AND m.id = a.match_id AND m.released_at IS NULL
+       WHERE a.tenant_id = $1 AND a.document_id = $2`,
+      [tenant, id],
+    );
+    if (allocated.rowCount) {
+      return refused({ code: 'item_paid', message: 'a bank line pays this open item: see bank undo first' });
+    }
     const { rowCount } = await client.query(
       'UPDATE documents SET removed_at = $3 WHERE tenant_id = $1 AND id = $2 AND removed_at IS NULL',
       [tenant, id, now],

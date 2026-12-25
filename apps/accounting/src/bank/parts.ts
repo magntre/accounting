@@ -2,12 +2,22 @@ import type { Dated } from '../tax/settings.ts';
 import type { Country } from '../countries/country.ts';
 import type { Day, TaxCode } from '../countries/tax.ts';
 import { refused, type Refusal, type Refused } from '../refusal.ts';
+import { judgeAllocation, type Allocation, type OpenDocument } from './allocation.ts';
 import { signedAmount } from './statement.ts';
 
 export const mostParts = 50;
 export const partsBytes = 32 * 1024;
 
-export type Part = { account: string; amount: string; tax?: string; reason?: string; supplyInfo?: string };
+export type CodedPart = {
+  account: string;
+  amount: string;
+  tax?: string;
+  reason?: string;
+  supplyInfo?: string;
+  document?: undefined;
+};
+export type DocumentPart = { document: string; amount: string; account?: undefined; tax?: undefined };
+export type Part = CodedPart | DocumentPart;
 export type Account = { id: string; code: string; role: string | null; bank: boolean };
 export type Side = 'debit' | 'credit';
 export type EntryPart = { account: string; side: Side; amount: bigint };
@@ -24,21 +34,26 @@ export type TaxRow = {
   supplyInfo: SupplyInfo | null;
 };
 
-export type Coding = { lines: EntryPart[]; rows: TaxRow[]; warnings: string[]; hints: string[] };
+export type Paid = Allocation & { position: number };
+export type Coding = { lines: EntryPart[]; rows: TaxRow[]; paid: Paid[]; warnings: string[]; hints: string[] };
 
 export type Given = {
   line: { date: Day; amount: bigint; currency: string; bank: string };
   accounts: Account[];
+  documents?: OpenDocument[];
   country: Country;
   settings?: Dated;
 };
 
 const fields = ['account', 'amount', 'tax', 'reason', 'supplyInfo'];
+const documentFields = ['document', 'amount'];
 
 export function readParts(bytes: Uint8Array): Part[] | Refused {
   const bad = refused({
     code: 'bad_parts',
-    message: `the parts are a JSON array of 1 to ${mostParts} objects with account and amount, and tax, reason and supplyInfo as text`,
+    message:
+      `the parts are a JSON array of 1 to ${mostParts} objects of texts: account and amount, ` +
+      'and tax, reason and supplyInfo, or document and amount',
   });
   if (bytes.length > partsBytes) return bad;
   let given: unknown;
@@ -48,14 +63,14 @@ export function readParts(bytes: Uint8Array): Part[] | Refused {
     return bad;
   }
   if (!Array.isArray(given) || !given.length || given.length > mostParts) return bad;
-  const fit = given.every(
-    (part) =>
-      typeof part === 'object' &&
-      part !== null &&
-      typeof part.account === 'string' &&
-      typeof part.amount === 'string' &&
-      Object.entries(part).every(([key, value]) => fields.includes(key) && typeof value === 'string'),
-  );
+  const fit = given.every((part) => {
+    if (typeof part !== 'object' || part === null || typeof part.amount !== 'string') return false;
+    const [named, allowed] = 'document' in part ? [part.document, documentFields] : [part.account, fields];
+    return (
+      typeof named === 'string' &&
+      Object.entries(part).every(([key, value]) => allowed.includes(key) && typeof value === 'string')
+    );
+  });
   return fit ? (given as Part[]) : bad;
 }
 
@@ -73,19 +88,44 @@ function accountProblem(account: Account, tax: string | undefined, registered: b
   if (account.role === 'tax' && registered && tax !== 'outside') return 'the tax account is coded with the code outside';
 }
 
-function supplyInfo(part: Part, direction: TaxCode['direction'], tax: bigint): SupplyInfo | null | undefined {
+type Roles = { tax?: Account; taxPending?: Account; receivable?: Account; payable?: Account };
+
+function allocate(
+  { kind, tax }: Allocation,
+  value: bigint,
+  { receivable, payable, ...roles }: Roles,
+): EntryPart[] | Refusal {
+  const settled = kind === 'invoice' ? receivable : payable;
+  const needed = kind === 'invoice' ? 'receivable' : 'payable';
+  const missing = !settled ? needed : tax && !roles.tax ? 'tax' : tax && !roles.taxPending ? 'tax_pending' : undefined;
+  if (missing) return { code: 'no_role', message: `no account has the role ${missing}: run accounts role first` };
+  const due = kind === 'invoice' ? tax : -tax;
+  const moved = due ? [...entryPart(roles.taxPending!.id, -due, 'credit'), ...entryPart(roles.tax!.id, due, 'credit')] : [];
+  return [...entryPart(settled!.id, value, 'credit'), ...moved];
+}
+
+function supplyInfo(part: CodedPart, direction: TaxCode['direction'], tax: bigint): SupplyInfo | null | undefined {
   const asked = direction === 'purchase' && tax !== 0n;
   if (!asked) return part.supplyInfo === undefined ? null : undefined;
   return part.supplyInfo === 'held' || part.supplyInfo === 'not_held' ? part.supplyInfo : undefined;
 }
 
-export function judgeCoding(parts: Part[], { line, accounts, country, settings }: Given): Coding | Refused {
+export function judgeCoding(parts: Part[], { line, accounts, documents = [], country, settings }: Given): Coding | Refused {
   const problems: Refusal[] = [];
   const rows: TaxRow[] = [];
   const lines: EntryPart[] = entryPart(line.bank, line.amount, 'debit');
   const warnings: string[] = [];
   const known = new Map(accounts.map((account) => [account.code, account]));
-  const taxAccount = accounts.find(({ role }) => role === 'tax');
+  const holding = (role: string) => accounts.find((account) => account.role === role);
+  const taxAccount = holding('tax');
+  const roles = {
+    tax: taxAccount,
+    taxPending: holding('tax_pending'),
+    receivable: holding('receivable'),
+    payable: holding('payable'),
+  };
+  const open = new Map(documents.map((document) => [document.id, document]));
+  const paid: Paid[] = [];
   const saleCodes = new Set(
     settings && country.tax.codes(settings).filter(({ direction }) => direction === 'sale').map(({ code }) => code),
   );
@@ -98,6 +138,36 @@ export function judgeCoding(parts: Part[], { line, accounts, country, settings }
   for (const [index, part] of parts.entries()) {
     const position = index + 1;
     const bad = (column: string, code: string, message: string) => problems.push({ code, row: position, column, message });
+    if (part.document !== undefined) {
+      const value = signedAmount(part.amount, line.currency);
+      const document = open.get(part.document.toLowerCase());
+      if (!value) bad('amount', 'bad_amount', 'an amount is not zero: a sign if any, then digits with the decimals of the currency');
+      else total += value;
+      if (!document) bad('document', 'unknown_document', 'there is no open item with this id');
+      if (!value || !document) continue;
+      if (paid.some((earlier) => earlier.document === document.id)) {
+        bad('document', 'twice', 'one part pays a document: add its amounts up');
+        continue;
+      }
+      const allocation = judgeAllocation(value, document, {
+        currency: line.currency,
+        country,
+        registered: settings !== undefined,
+      });
+      if ('refused' in allocation) {
+        for (const { code, message } of allocation.refused) bad('document', code, message);
+        continue;
+      }
+      const moved = allocate(allocation, value, roles);
+      if (!Array.isArray(moved)) {
+        bad('document', moved.code, moved.message);
+        continue;
+      }
+      lines.push(...moved);
+      warnings.push(...allocation.warnings.map((warning) => `part ${position}: ${warning}`));
+      paid.push({ ...allocation, position });
+      continue;
+    }
     const account = known.get(part.account);
     const amount = signedAmount(part.amount, line.currency);
     if (!account) bad('account', 'unknown_account', 'no account has this code');
@@ -158,5 +228,5 @@ export function judgeCoding(parts: Part[], { line, accounts, country, settings }
   if (problems.length) return refused(...problems);
   const sales = rows.some((row) => row.direction === 'sale' && row.gross > 0n);
   const hint = "a gateway payout or a customer's payment of an invoice goes to a clearing account with the code outside, not to sales";
-  return { lines, rows, warnings, hints: sales ? [hint] : [] };
+  return { lines, rows, paid, warnings, hints: sales ? [hint] : [] };
 }

@@ -6,6 +6,7 @@ import type { State } from '../outbox/store.ts';
 import { refused, type Refused } from '../refusal.ts';
 import { registration, settingsOn } from '../tax/settings.ts';
 import { record } from '../users/events.ts';
+import type { Due, OpenDocument } from './allocation.ts';
 import { lockBankAccount } from './lines.ts';
 import { judgeCoding, type Account, type Coding, type Part } from './parts.ts';
 
@@ -58,6 +59,47 @@ async function storedLine(client: PoolClient, tenant: string, line: string): Pro
   return rows[0];
 }
 
+type DocumentRow = Omit<OpenDocument, 'paid' | 'lines'> &
+  Pick<OpenDocument['lines'][number], 'taxRow' | 'supplyInfo'> & {
+    paid: string;
+    gross: string;
+    tax: string;
+    dueGross: string;
+    dueTax: string;
+  };
+
+async function openDocuments(client: PoolClient, tenant: string, parts: Part[]): Promise<OpenDocument[]> {
+  const named = parts.flatMap(({ document }) => (document === undefined ? [] : [document.toLowerCase()]));
+  const ids = named.filter(isUuid);
+  if (!ids.length) return [];
+  const { rows } = await client.query<DocumentRow>(
+    `SELECT d.id, d.kind, d.number, d.currency, t.id AS "taxRow", t.supply_info AS "supplyInfo",
+       l.gross::text AS gross, l.tax::text AS tax, coalesce(u.gross, 0)::text AS "dueGross",
+       coalesce(u.tax, 0)::text AS "dueTax",
+       (SELECT coalesce(sum(a.amount), 0) FROM allocations a
+        JOIN bank_matches m ON m.tenant_id = a.tenant_id AND m.id = a.match_id AND m.released_at IS NULL
+        WHERE a.tenant_id = d.tenant_id AND a.document_id = d.id)::text AS paid
+     FROM documents d
+     JOIN document_lines l ON l.tenant_id = d.tenant_id AND l.document_id = d.id
+     LEFT JOIN tax_rows t ON t.tenant_id = l.tenant_id AND t.document_id = l.document_id AND t.position = l.position
+     LEFT JOIN LATERAL (
+       SELECT sum(x.gross) AS gross, sum(x.tax) AS tax FROM tax_dues x
+       JOIN bank_matches m ON m.tenant_id = x.tenant_id AND m.posting_id = x.posting_id AND m.released_at IS NULL
+       WHERE x.tenant_id = t.tenant_id AND x.tax_row_id = t.id) u ON true
+     WHERE d.tenant_id = $1 AND d.id = ANY($2::uuid[]) AND d.removed_at IS NULL
+     ORDER BY d.id, l.position`,
+    [tenant, ids],
+  );
+  const found = new Map<string, OpenDocument>();
+  for (const { id, kind, number, currency, paid, taxRow, supplyInfo, gross, tax, dueGross, dueTax } of rows) {
+    const document = found.get(id) ?? { id, kind, number, currency, paid: BigInt(paid), lines: [] };
+    found.set(id, document);
+    const amounts = { gross: BigInt(gross), tax: BigInt(tax), dueGross: BigInt(dueGross), dueTax: BigInt(dueTax) };
+    document.lines.push({ taxRow, supplyInfo, ...amounts });
+  }
+  return [...found.values()];
+}
+
 async function plan(client: PoolClient, tenant: string, id: string, parts: Part[]): Promise<Planned | Refused> {
   const line = await storedLine(client, tenant, id);
   if (!line) return unknown;
@@ -83,6 +125,7 @@ async function plan(client: PoolClient, tenant: string, id: string, parts: Part[
   const coding = judgeCoding(parts, {
     line: { date: line.date, amount, currency: line.currency, bank: line.bank },
     accounts,
+    documents: await openDocuments(client, tenant, parts),
     country: found.country,
     settings: current?.settings,
   });
@@ -139,7 +182,7 @@ async function saveMatch(
   client: PoolClient,
   tenant: string,
   { line, posting }: { line: string; posting: string },
-  { version, rows, registration, currency, date }: Planned,
+  { version, rows, paid, registration, currency, date }: Planned,
 ): Promise<void> {
   const match = randomUUID();
   await client.query(
@@ -155,10 +198,22 @@ async function saveMatch(
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $11, $12, $13)`,
       [tenant, id, match, registration, row.position, row.direction, row.code, row.reason, row.supplyInfo, currency, ...amounts],
     );
-    await client.query(
-      `INSERT INTO tax_dues (tenant_id, id, tax_row_id, posting_id, due_date, net, tax, gross, home_net, home_tax, home_gross)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $6, $7, $8)`,
-      [tenant, randomUUID(), id, posting, date, ...amounts],
-    );
+    await saveDue(client, tenant, { taxRow: id, net: row.net, tax: row.tax, gross: row.gross }, posting, date);
   }
+  for (const { position, document, amount: allocated, dues } of paid) {
+    await client.query(
+      'INSERT INTO allocations (tenant_id, match_id, position, document_id, amount) VALUES ($1, $2, $3, $4, $5)',
+      [tenant, match, position, document, String(allocated)],
+    );
+    for (const due of dues) await saveDue(client, tenant, due, posting, date);
+  }
+}
+
+async function saveDue(client: PoolClient, tenant: string, due: Due, posting: string, date: string): Promise<void> {
+  const amounts = [due.net, due.tax, due.gross].map(String);
+  await client.query(
+    `INSERT INTO tax_dues (tenant_id, id, tax_row_id, posting_id, due_date, net, tax, gross, home_net, home_tax, home_gross)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $6, $7, $8)`,
+    [tenant, randomUUID(), due.taxRow, posting, date, ...amounts],
+  );
 }
