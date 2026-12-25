@@ -12,6 +12,8 @@ import { testProvider } from '../../../../libs/signin/test/provider.ts';
 import { renderedSettings } from '../../../../libs/signin/src/web/settings.ts';
 import { loadMigrations, migrate } from '../../src/database/migrations.ts';
 import { run } from '../../src/commands.ts';
+import { importEmployees } from '../../src/employees/store.ts';
+import { importEmployments } from '../../src/employments/store.ts';
 import { setup } from '../../src/setup.ts';
 import { addUser, type Issued } from '../../src/users/users.ts';
 import { startWeb } from '../../src/web/serve.ts';
@@ -114,6 +116,78 @@ test('a user added by the operator signs in, is told what their role may do, and
   assert.equal((await ask('/api/session', foreign)).status, 403);
   assert.equal((await ask('/api/session', { method: 'DELETE', cookie })).status, 204);
   assert.equal((await ask('/api/session', { cookie })).status, 401);
+});
+
+async function signedInAs(role: 'owner' | 'clerk', name: string) {
+  const operator = { database: server, tenant, by: 'operator', now: new Date() };
+  const { code } = (await addUser(operator, { name, provider: 'test', role, minutes: 30 })) as Issued;
+  const begun = await ask('/api/signin', { method: 'POST', body: { provider: 'test', code } });
+  const callback = new URL(provider.authorize(begun.body.redirect, { sub: name, email: `${name}@provider.test` }));
+  const arrived = await ask(callback.pathname + callback.search, { cookie: begun.cookies[0] });
+  return arrived.cookies.find((set) => set.startsWith('__Host-payroll-nz-session='))!;
+}
+
+const keysOf = (value: unknown): string[] =>
+  typeof value === 'object' && value !== null
+    ? Object.entries(value).flatMap(([key, inner]) => [key, ...keysOf(inner)])
+    : [];
+
+test('a clerk enters hours and leave, an owner approves them, and no answer to a clerk holds pay', async () => {
+  const employees = 'employee,name,born,ird_number,ird_last_digits,ird_reference,bank_account,bank_last_digits,bank_reference';
+  const person = 'E1,"Example, Aroha",1990-05-05,given-and-valid,123,ird:abc,not-given,none,none';
+  await importEmployees(server, tenant, 'operator', `${employees}\n${person}`);
+  const employments = 'employee,role,start,end,end_reason,continues_role,continues_start';
+  await importEmployments(server, tenant, 'operator', `${employments}\nE1,Cook,2024-01-08,none,none,none,none`);
+  const clerk = await signedInAs('clerk', 'Hana');
+  const owner = await signedInAs('owner', 'Ari');
+
+  const answers: unknown[] = [];
+  const asClerk = async (path: string, options: { method?: string; body?: unknown } = {}) => {
+    const answer = await ask(path, { ...options, cookie: clerk });
+    answers.push(answer.body);
+    return answer;
+  };
+  const blank = await asClerk('/api/hours?day=2025-06-04');
+  assert.deepEqual([blank.body.from, blank.body.to, blank.body.rows[0].name], ['2025-06-02', '2025-06-08', 'Example, Aroha']);
+  const { employmentId } = blank.body.rows[0];
+  const worked = { employmentId, date: '2025-06-02', ordinaryHundredths: '750', overtimeHundredths: '0' };
+  const hours = await asClerk('/api/hours', { method: 'POST', body: worked });
+  assert.equal(hours.status, 201);
+  const again = await asClerk('/api/hours', { method: 'POST', body: worked });
+  assert.deepEqual([again.status, again.body.error.details], [400, [{ code: 'already_entered' }]]);
+  for (const body of [undefined, [], { ...worked, employmentId: 'x' }, { ...worked, date: '2025-02-30' }, { ...worked, ordinaryHundredths: 750 }, { ...worked, overtimeHundredths: '-1' }]) {
+    assert.equal((await asClerk('/api/hours', { method: 'POST', body })).status, 400, JSON.stringify(body));
+  }
+  assert.equal((await asClerk('/api/hours?day=tomorrow')).status, 400);
+  const correction = { ...worked, ordinaryHundredths: '800', replaces: hours.body.id };
+  const right = await asClerk('/api/hours', { method: 'POST', body: correction });
+  const stale = await asClerk('/api/hours', { method: 'POST', body: correction });
+  assert.deepEqual([right.status, stale.body.error.details], [201, [{ code: 'not_current' }]]);
+
+  const away = { employmentId, date: '2025-06-03', kind: 'sick', hoursHundredths: '800' };
+  const leave = await asClerk('/api/leave', { method: 'POST', body: away });
+  assert.equal(leave.status, 201);
+  const private_ = { ...away, date: '2025-06-04', kind: 'family-violence' };
+  assert.equal((await asClerk('/api/leave', { method: 'POST', body: private_ })).body.error.details[0].code, 'for_owner');
+  assert.equal((await ask('/api/leave', { method: 'POST', cookie: owner, body: private_ })).status, 201);
+  const listed = (await asClerk('/api/leave?day=2025-06-04')).body.entries;
+  assert.deepEqual(
+    listed.map((entry: any) => [entry.date, entry.leave?.kind, entry.leave?.hoursHundredths]),
+    [['2025-06-03', 'sick', '800'], ['2025-06-04', undefined, undefined]],
+  );
+
+  for (const [path, record] of [['/api/hours/approvals', right], ['/api/leave/approvals', leave]] as const) {
+    const body = { ids: [record.body.id] };
+    assert.equal((await asClerk(path, { method: 'POST', body })).status, 403);
+    assert.equal((await ask(path, { method: 'POST', cookie: owner, body })).status, 204);
+  }
+  const approved = (await asClerk('/api/hours?day=2025-06-02')).body.rows[0].cells[0].record;
+  assert.deepEqual([approved.ordinaryHundredths, approved.corrects, approved.enteredBy, approved.approvedBy], ['800', true, 'Hana', 'Ari']);
+  assert.equal((await asClerk('/api/leave?day=2025-06-04')).body.entries[0].leave.approvedBy, 'Ari');
+
+  const telling = keysOf(answers).filter((key) => /pay|rate|amount|tax|wage|salary|gross|money|ird|bank|born/i.test(key));
+  assert.deepEqual(telling, []);
+  assert.ok(!JSON.stringify(answers).includes('family-violence'));
 });
 
 test('serve starts from the command line as the server, and names the setting it lacks', async () => {
