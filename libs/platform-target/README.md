@@ -1,10 +1,10 @@
 # Platform target
 
-What a plugin that receives calls needs to accept them: so far the verifier of
-core's token specification, with its restrictions, the key fetch and the listener.
-Its entry is `src/index.ts`, and it imports nothing from the rest of this
-repository but the platform library. `test-vectors/` holds core's published cases, and the tests run all
-of them.
+What a plugin that receives calls needs to accept them, by core's token
+specification. Its entry is `src/index.ts`, and it imports nothing from the rest
+of this repository but the platform library. `test-vectors/` holds core's
+published cases, and the tests run all of them. `proto/` holds copies of core's
+definitions of the calls a target makes.
 
 The verifier takes its clocks and its source of keys from the caller, and both
 clocks count milliseconds. `authorization` holds each value of that header as its
@@ -32,11 +32,19 @@ decides how often that makes it fetch, and how long a fetch may take.
 
 A method asks `permit` about each object before it acts on it or returns it.
 
-`startListener` serves a method table over TLS and checks each call's token before
-the handler sees it. The table names the scopes of every served method, and the
-start fails on a method without one. A handler gets the request and the token's
+`startTarget` fetches the keys, registers the method table with the core and
+listens. `startListener`, its listening part, serves a method table over TLS and
+checks each call's token before the handler sees it. The table names the scopes of
+every served method, and the start fails on a method without one. A handler gets
+the request and the token's
 claims, so the tenant comes from the token. Without a usable key set it listens
 and answers `UNAVAILABLE`.
+
+`connectTargetCore` reaches the core over TLS and reads the registration secret
+anew for each registration. The registration is repeated every 25 to 35 seconds.
+After `UNAVAILABLE`, `DEADLINE_EXCEEDED` or `INTERNAL` it is tried again sooner:
+the wait doubles from 2 seconds to 30, and each is cut by up to half at random. A failure, the recovery and the scopes the core
+ignores are logged once, not at each attempt.
 
 The core turns scopes into the methods a token lists, and the listener checks
 that list. A refused call carries its reason, as core's token specification names

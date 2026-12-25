@@ -28,11 +28,12 @@ certificates() {
   leaf core core-ca serverAuth core /core ML-DSA-87 $seed
   leaf ledger server-ca serverAuth ledger /ledger ML-DSA-87
   leaf client caller-ca clientAuth client /client ML-DSA-87
+  leaf accounting server-ca serverAuth localhost /client ML-DSA-87
   openssl genpkey -quiet -algorithm ML-DSA-87 $seed -out /core/signing.key
   cp /ca/core-ca.pem /ca/caller-ca.pem /core/
   cp /ca/core-ca.pem /ca/caller-ca.pem /ledger/
   cp /ca/server-ca.pem /ledger/
-  cp /ca/core-ca.pem /ca/server-ca.pem /client/
+  cp /ca/core-ca.pem /ca/server-ca.pem /ca/caller-ca.pem /client/
   secret /ledger/core.secret
   secret /client/core.secret
 }
@@ -56,6 +57,12 @@ configure() {
       "scopes": ["ledger.read", "ledger.post", "ledger.accounts", "ledger.ledgers", "ledger.lock"],
       "certificateOnly": ["ledger.lock"],
       "separate": [{ "scopes": ["ledger.lock"], "from": ["ledger.post"] }]
+    },
+    {
+      "name": "accounting",
+      "address": "localhost:9443",
+      "registeredBy": "accounting-secret",
+      "scopes": ["accounting.probe"]
     }
   ],
   "callers": [
@@ -63,7 +70,10 @@ configure() {
     {
       "name": "accounting-secret",
       "secrets": ["$CLIENT_DIGEST"],
-      "grants": [{ "target": "ledger", "tenants": ["$TENANT"], "scopes": ["ledger.ledgers", "ledger.accounts"] }]
+      "grants": [
+        { "target": "ledger", "tenants": ["$TENANT"], "scopes": ["ledger.ledgers", "ledger.accounts"] },
+        { "target": "accounting", "tenants": ["$TENANT"], "scopes": ["accounting.probe"] }
+      ]
     },
     {
       "name": "accounting-certificate",

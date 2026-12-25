@@ -3,15 +3,20 @@ import { readFileSync } from 'node:fs';
 import * as grpc from '@grpc/grpc-js';
 import { connectLedger } from '../../../libs/ledger/src/index.ts';
 import {
+  connectTargetCore,
+  createVerifier,
+  parseKeySet,
+  startTarget,
+} from '../../../libs/platform-target/src/index.ts';
+import {
   channelCredentials,
   connectCore,
   loadService,
   tokenSource,
   unary,
 } from '../../../libs/platform/src/index.ts';
-import { keys } from './keys.ts';
+import { probe, probeDefinition, probeMethod } from './probe.ts';
 import { untilAvailable } from './retry.ts';
-import { verifyWithKeys } from './token.ts';
 
 const pki = (name: string) => readFileSync(`/pki/${name}`);
 const tenant = process.env.TENANT!;
@@ -35,15 +40,59 @@ await assert.rejects(
 );
 console.log('  client certificate refused');
 
-const keyService = new keys('core:8443', channelCredentials(pki('core-ca.pem')));
-const { jwks } = await unary<{ jwks: string }>(keyService, 'GetKeys', {});
-const claims = verifyWithKeys(minted.token, jwks);
-assert.equal(claims.tenant, tenant);
-assert.equal(claims.aud, 'ledger');
+const secret = () => pki('core.secret').toString();
+const keyClient = connectTargetCore({ address: 'core:8443', ca: pki('core-ca.pem'), secret });
+const held = { keys: parseKeySet(await keyClient.fetchKeys()), fetchStartedAt: 0 };
+const verifier = createVerifier({
+  issuer: 'core.example',
+  audience: 'ledger',
+  enforced: {},
+  keys: { held: () => held, refetch: async () => {} },
+  wallClock: Date.now,
+  monotonicClock: () => 0,
+});
+const verified = (token: string) =>
+  verifier.verify({ authorization: [`Bearer ${token}`], method: createLedger });
+const accepted = await verified(minted.token);
+assert.ok('claims' in accepted);
+assert.equal(accepted.claims.tenant, tenant);
 const [header, payload, signature] = minted.token.split('.');
 const altered = `${signature[0] === 'A' ? 'B' : 'A'}${signature.slice(1)}`;
-assert.throws(() => verifyWithKeys(`${header}.${payload}.${altered}`, jwks), /bad signature/);
-console.log('  token signature verified with node:crypto, an altered one refused');
+const rejected = await verified(`${header}.${payload}.${altered}`);
+assert.equal('reason' in rejected && rejected.reason, 'BAD_SIGNATURE');
+console.log('  its token passes the verifier, an altered one does not');
+
+console.log('accounting');
+const after = (ms: number, run: () => void) => {
+  const timer = setTimeout(run, ms);
+  return () => clearTimeout(timer);
+};
+const target = await startTarget({
+  name: 'accounting',
+  issuer: 'core.example',
+  port: 9443,
+  identity: { cert: pki('accounting.pem'), key: pki('accounting.key') },
+  callerCa: pki('caller-ca.pem'),
+  core: connectTargetCore({ address: 'core:8443', ca: pki('core-ca.pem'), secret }),
+  table: { [probeMethod]: { scopes: ['accounting.probe'] } },
+  services: [{ definition: probeDefinition, handlers: { Probe: async (_, claims) => ({ tenant: claims.tenant }) } }],
+  wallClock: Date.now,
+  monotonicClock: () => performance.now(),
+  after,
+  random: Math.random,
+  log: (event, fields) => console.log(`  log: ${event} ${JSON.stringify(fields)}`),
+});
+const forAccounting = await untilAvailable(() =>
+  core.mint({ target: 'accounting', tenant, methods: [probeMethod] }),
+);
+assert.equal((await probe('localhost:9443', pki('server-ca.pem'), forAccounting.token)).tenant, tenant);
+console.log('  registered, and a call with a minted token reached it with its tenant');
+await assert.rejects(
+  probe('localhost:9443', pki('server-ca.pem'), minted.token),
+  (error: grpc.ServiceError) => error.metadata.get('magntre-token-reason')[0] === 'WRONG_AUDIENCE',
+);
+console.log('  a token for the ledger is refused');
+await target.stop();
 
 console.log('ledger');
 const ledger = connectLedger({ address: 'ledger:8443', ca: pki('server-ca.pem') }, tokenSource(core.mint));
@@ -67,5 +116,5 @@ await assert.rejects(
 );
 console.log('  refused without a token');
 
-for (const client of [core, withCertificate, keyService, ledger, anonymous]) client.close();
+for (const client of [core, withCertificate, keyClient, ledger, anonymous]) client.close();
 console.log('the connection test passed');
