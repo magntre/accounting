@@ -1,0 +1,74 @@
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+import pg from 'pg';
+import { databaseSettings, serverSettings, SettingsError } from './settings.ts';
+
+const url = 'postgres://accounting_server@database:5432/accounting';
+const withPassword = Object.assign(new URL(url), { password: 'secret' }).href;
+
+test('the database is verified unless that is turned off', () => {
+  assert.deepEqual(serverSettings({ ACCOUNTING_DATABASE: url }).ssl, {
+    host: 'database',
+    rejectUnauthorized: true,
+    minVersion: 'TLSv1.3',
+  });
+  const insecure = serverSettings({ ACCOUNTING_DATABASE: url, ACCOUNTING_INSECURE_DATABASE_CONNECTION: '1' });
+  assert.equal(insecure.ssl, false);
+});
+
+test('an address is verified against itself', () => {
+  for (const [authority, host] of [['10.0.0.7', '10.0.0.7'], ['[fd00::7]', 'fd00::7']]) {
+    const { ssl } = serverSettings({ ACCOUNTING_DATABASE: `postgres://server@${authority}/accounting` });
+    assert.equal((ssl as { host: string }).host, host);
+  }
+});
+
+test('a connection string that could weaken or leak is refused without repeating it', () => {
+  const refused = [
+    undefined,
+    'not a string secret',
+    'mysql://secret@db/accounting',
+    withPassword,
+    `${url}?password=secret`,
+    `${url}?sslmode=disable`,
+    `${url}?sslrootcert=secret`,
+    `${url}?host=secret`,
+    'postgres:///accounting',
+    'postgres://db/accounting',
+    'postgres://server@db',
+  ];
+  for (const value of refused) {
+    assert.throws(
+      () => databaseSettings({ ACCOUNTING_DATABASE: value }, 'ACCOUNTING_DATABASE'),
+      (error: Error) => error instanceof SettingsError && !error.message.includes('secret'),
+      value,
+    );
+  }
+});
+
+test('a password comes from a file, and a file that cannot be read is refused', (t) => {
+  const directory = mkdtempSync(join(tmpdir(), 'accounting-'));
+  t.after(() => rmSync(directory, { recursive: true }));
+  const file = join(directory, 'password');
+  writeFileSync(file, 'invented\n');
+  const env = { ACCOUNTING_DATABASE: url, ACCOUNTING_DATABASE_PASSWORD_FILE: file };
+  const client = new pg.Client(serverSettings(env));
+  assert.deepEqual(
+    [client.host, client.port, client.user, client.database, client.password],
+    ['database', 5432, 'accounting_server', 'accounting', 'invented'],
+  );
+  assert.throws(
+    () => serverSettings({ ...env, ACCOUNTING_DATABASE_PASSWORD_FILE: `${file}.missing` }),
+    /PASSWORD_FILE cannot be read/,
+  );
+});
+
+test('the server refuses to start beside the migrator', () => {
+  assert.throws(
+    () => serverSettings({ ACCOUNTING_DATABASE: url, ACCOUNTING_MIGRATOR_DATABASE: url }),
+    SettingsError,
+  );
+});

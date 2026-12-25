@@ -1,0 +1,56 @@
+{
+  "name": "accounting",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "application",
+  "targets": {
+    "typecheck": {
+      "cache": true,
+      "inputs": [
+        "{projectRoot}/**/*",
+        "{workspaceRoot}/libs/**/*",
+        "{workspaceRoot}/tsconfig.base.json"
+      ],
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "tsc -p apps/accounting/tsconfig.json"
+      }
+    },
+    "test": {
+      "cache": true,
+      "inputs": [
+        "{projectRoot}/**/*",
+        "{workspaceRoot}/libs/**/*"
+      ],
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "node --test \"apps/accounting/src/**/*.test.ts\""
+      }
+    },
+    "build": {
+      "cache": true,
+      "inputs": [
+        "{projectRoot}/**/*",
+        "{workspaceRoot}/libs/**/*",
+        "{workspaceRoot}/tsconfig.base.json"
+      ],
+      "outputs": [
+        "{workspaceRoot}/dist"
+      ],
+      "executor": "nx:run-commands",
+      "options": {
+        "commands": [
+          "tsc -p apps/accounting/tsconfig.build.json",
+          "cp -R apps/accounting/migrations dist/apps/accounting/"
+        ],
+        "parallel": false
+      }
+    },
+    "test-database": {
+      "cache": false,
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "node --test \"apps/accounting/test/database/*.test.ts\""
+      }
+    }
+  }
+}

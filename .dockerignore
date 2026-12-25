@@ -4,3 +4,5 @@
 !.npmrc
 !apps/connection-test
 !libs
+!apps/accounting
+!tsconfig.base.json
