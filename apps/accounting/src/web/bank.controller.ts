@@ -13,6 +13,7 @@ import { decimalsOf } from '../money.ts';
 import { file, flag } from './books.controller.ts';
 import { ApiError, rejected } from './errors.ts';
 import { Needs } from './needs.ts';
+import { aChoice, aString, input, Offered } from './offered.ts';
 import { decideHeldLines, importBankFile, readBank, readHeldLines } from './permissions.ts';
 import type { SignedInRequest } from './session.controller.ts';
 
@@ -30,6 +31,7 @@ export class BankController {
 
   @Get(routes.bankAccounts)
   @Needs(readBank)
+  @Offered({ tool: 'list_bank_accounts', description: 'The bank accounts, with the id each one’s lines are asked by.', input: input() })
   async accounts(@Req() request: SignedInRequest): Promise<BankAccounts> {
     const accounts = await bankAccounts(this.#database, request.session!.tenant);
     return {
@@ -41,6 +43,18 @@ export class BankController {
 
   @Get(routes.bankLines)
   @Needs(readBank)
+  @Offered({
+    tool: 'list_bank_lines',
+    description: 'The lines of one bank account, a page at a time.',
+    input: input(
+      {
+        id: aString('The id of the bank account'),
+        before: aString('The `next` of the page before this one'),
+        open: aChoice('Only the lines still to be coded'),
+      },
+      ['id'],
+    ),
+  })
   async lines(
     @Req() request: SignedInRequest,
     @Param('id') account: string,

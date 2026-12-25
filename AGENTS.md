@@ -16,7 +16,7 @@ imports nothing from payroll, so it can move out without a rewrite.
 
 - No classical fallback for tokens or TLS between plugins and the core: CNSA 2.0
   algorithms only, and no claim of compliance. Only the browser side of the
-  interface uses ordinary HTTPS.
+  interface and a user's AI assistant (ADR 0016) use ordinary HTTPS.
 - A tenant comes only from a verified token, never from a field of a request. In
   the browser interface the signed-in user's session decides it.
 - Money is a `bigint` of minor units plus a currency code, a string on the wire.

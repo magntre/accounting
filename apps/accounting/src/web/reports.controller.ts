@@ -42,6 +42,7 @@ import {
   readTrialBalance,
 } from './permissions.ts';
 import { asDate, asRange, everyPage, ledgerFailure, maxExportLines, text, type Params } from './report-queries.ts';
+import { aChoice, aDate, aString, input, Offered } from './offered.ts';
 import { download, type Response } from './response.ts';
 import type { SignedInRequest } from './session.controller.ts';
 
@@ -75,6 +76,11 @@ export class ReportsController {
 
   @Get(routes.trialBalance)
   @Needs(readTrialBalance)
+  @Offered({
+    tool: 'trial_balance',
+    description: 'The balance of every account at the end of a day.',
+    input: input({ date: aDate('The day') }, ['date']),
+  })
   trialBalance(@Req() request: SignedInRequest, @Query() query: Params): Promise<TrialBalance> {
     const date = asDate(query.date);
     return this.#read((ledger) => trialBalance(this.#database, ledger, request.session!.tenant, date));
@@ -101,6 +107,19 @@ export class ReportsController {
 
   @Get(routes.accountLines)
   @Needs(readAccountLines)
+  @Offered({
+    tool: 'account_lines',
+    description: 'The entries of one account between two days, a page at a time.',
+    input: input(
+      {
+        code: aString('The code of the account'),
+        from: aDate('The first day'),
+        to: aDate('The last day, less than ten years after the first'),
+        page: aString('The `next` of the page before this one'),
+      },
+      ['code', 'from', 'to'],
+    ),
+  })
   accountLines(@Req() request: SignedInRequest, @Query() query: Params): Promise<AccountLinesPage> {
     const asked: LinesAsked = { code: text(query.code), ...asRange(query), page: text(query.page, true) || undefined };
     return this.#read((ledger) => accountLines(this.#database, ledger, request.session!.tenant, asked));
@@ -150,6 +169,16 @@ export class ReportsController {
 
   @Get(routes.profitAndLoss)
   @Needs(readProfitAndLoss)
+  @Offered({
+    tool: 'profit_and_loss',
+    description: 'Income and expenses over a range of days. With neither `from` nor `to`, over the current financial year to today.',
+    input: input({
+      from: aDate('The first day, given together with `to`'),
+      to: aDate('The last day, less than ten years after the first'),
+      compare: aChoice('With the figures of the year before'),
+      byMonth: aChoice('With a figure for each month'),
+    }),
+  })
   profitAndLoss(@Req() request: SignedInRequest, @Query() query: Params): Promise<ProfitAndLoss> {
     const range = query.from === undefined && query.to === undefined ? null : asRange(query);
     const asked = { range, compare: flag(query.compare), byMonth: flag(query.byMonth), now: new Date() };
@@ -169,6 +198,11 @@ export class ReportsController {
 
   @Get(routes.balanceSheet)
   @Needs(readBalanceSheet)
+  @Offered({
+    tool: 'balance_sheet',
+    description: 'Assets, liabilities and equity at the end of a day.',
+    input: input({ date: aDate('The day'), compare: aChoice('With the figures of the year before') }, ['date']),
+  })
   balanceSheet(@Req() request: SignedInRequest, @Query() query: Params): Promise<BalanceSheet> {
     const asked = { date: asDate(query.date), compare: flag(query.compare) };
     return this.#read((ledger) => balanceSheet(this.#database, ledger, request.session!.tenant, asked));

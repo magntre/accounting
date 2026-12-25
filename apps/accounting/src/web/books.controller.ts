@@ -7,6 +7,7 @@ import { Database } from '../database/database.ts';
 import { overdueMinutes, overduePostings } from '../outbox/store.ts';
 import { ApiError, rejected } from './errors.ts';
 import { Needs } from './needs.ts';
+import { input, Offered } from './offered.ts';
 import { bookOpening, importChart, readAccounts, readOpening, readPostings } from './permissions.ts';
 import type { SignedInRequest } from './session.controller.ts';
 
@@ -43,6 +44,7 @@ export class BooksController {
 
   @Get(routes.accounts)
   @Needs(readAccounts)
+  @Offered({ tool: 'list_accounts', description: 'The chart of accounts: code, name and type of each account.', input: input() })
   async accounts(@Req() request: SignedInRequest): Promise<Accounts> {
     const accounts = await listAccounts(this.#database, request.session!.tenant);
     return { accounts: accounts.map(({ code, name, type }) => ({ code, name, type })) };
