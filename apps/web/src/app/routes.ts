@@ -42,6 +42,11 @@ export const routes: Routes = [
           ...(built[page.path] ?? { component: NotBuiltComponent, data: { heading: page.label } }),
         })),
       ]),
+      {
+        path: 'reports/account-lines',
+        title: titled('Account lines'),
+        loadComponent: () => import('./reports/account-lines.component.ts').then((file) => file.AccountLinesComponent),
+      },
       { path: '**', title: titled('Page not found'), component: NotFoundComponent },
     ],
   },
