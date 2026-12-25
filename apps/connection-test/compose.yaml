@@ -7,6 +7,7 @@ services:
       LEDGER_DIGEST: ${LEDGER_DIGEST:-}
       CLIENT_DIGEST: ${CLIENT_DIGEST:-}
       CLIENT_THUMBPRINT: ${CLIENT_THUMBPRINT:-}
+      CLIENT_SCOPES: ${CLIENT_SCOPES:-}
     volumes:
       - ./pki.sh:/pki.sh:ro
       - ca:/ca
