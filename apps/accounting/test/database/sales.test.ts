@@ -5,10 +5,10 @@ import pg from 'pg';
 import { Database } from '../../src/database/database.ts';
 import { loadMigrations, migrate } from '../../src/database/migrations.ts';
 import { listItems, removeItem } from '../../src/documents/open-items.ts';
+import { postingStore } from '../../src/outbox/store.ts';
 import { servedMethods } from '../../../../libs/platform-target/src/method-table.ts';
 import type { DeliveryRequest } from '../../src/invoices/delivery.ts';
 import { invoiceMethods, invoiceService } from '../../src/invoices/service.ts';
-import { postingStore } from '../../src/outbox/store.ts';
 import { openOn } from '../../src/reports/owed.ts';
 import { setTax } from '../../src/tax/settings.ts';
 
@@ -170,10 +170,13 @@ test('an invoice and its payments are recorded once, and a number or a payment i
     assert.equal(String(invoices.reduce((sum, { total, paid }) => sum + BigInt(total) - BigInt(paid), 0n)), receivable!.balance);
     return invoices.find(({ number }) => number === 'INV-1');
   };
+  const split = async () =>
+    (await listItems(server, tenant)).filter(({ number }) => number === 'INV-1').map(({ paid, unbooked }) => [paid, unbooked]);
   for (const [payment, state, sums] of [['p2', 'refused', ['50000', '65000']], ['p1', 'conflicted', ['0', '115000']]] as const) {
     const [held] = await inTenant(`SELECT posting_id FROM invoice_payments WHERE payment_id = '${payment}'`);
-    await postingStore(server, tenant).settle(held!.posting_id, { state, refusal: 'PERIOD_LOCKED' });
+    await postingStore(server, tenant).settle(held!.posting_id, state === 'refused' ? { state, refusal: 'PERIOD_LOCKED' } : { state, entryId: '7' });
     const { paid, notBooked } = await agreement();
     assert.deepEqual([paid, notBooked], sums);
+    assert.deepEqual(await split(), [sums]);
   }
 });

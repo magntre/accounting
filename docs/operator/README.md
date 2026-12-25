@@ -14,7 +14,8 @@ argument.
 | `migrate` | Brings the schema up to date, then stops. |
 | `check` | Checks the database the server would use, and changes nothing. |
 | `serve` | Runs `check`, then serves the browser interface until `SIGTERM` or `SIGINT`. |
-| `setup --tenant T --country NZ --currency NZD --time-zone Pacific/Auckland` | Creates the tenant's ledger and books, with the account `OPENING` for opening balances. |
+| `setup --tenant T --country NZ --currency NZD --time-zone Pacific/Auckland` | Creates the tenant's ledger and books, with the account `OPENING` for opening balances. `--name` gives the books the business's name. |
+| `books name --tenant T` | Shows the business name, and with `--name` changes it. |
 | `accounts import --tenant T` | Reads a chart of accounts from standard input. |
 | `opening-balances --tenant T --date D` | Reads opening balances from standard input, and with `--book` sends them to the ledger. |
 | `books ledger-check --tenant T` | Reads the books' trial balance from the ledger, to show that these settings can. Changes nothing. |
@@ -47,14 +48,18 @@ argument.
 
 Every command but `migrate` runs the checks of `check` first. `setup`, `accounts
 import`, `opening-balances`, `reverse`, `outbox deliver` and the `users` commands
-that change something accept `--by NAME`, as do the `bank` commands that change something, `tax set`, `accounts role` and `gateways set`.
-Only the `users` commands, `tax set`, `accounts role`, `gateways set`, `bank code` and `bank undo`
+that change something accept `--by NAME`, as do `books name`, the `bank` commands that change something, `tax set`, `accounts role` and `gateways set`.
+Only the `users` commands, `setup` with `--name`, `books name`, `tax set`, `accounts role`, `gateways set`, `bank code` and `bank undo`
 record it so far. New Zealand and NZD are the only country and
 home currency so far. Running `setup` again with the same values does nothing;
 with others it is refused. The time zone is an IANA name, such as
 `Pacific/Auckland`. A `setup` that failed, for example because the core or the
 ledger could not be reached, can be run again: the ledger gives the same ledger
 for the same tenant.
+
+The business name is 1 to 100 characters, stays in accounting's own database and
+is sent to the signed-in browser as `businessName` with the session, `null` until
+one is given. A change records who made it and when, not the name before.
 
 Exit codes: `0` done, `1` failed or something is not booked, `2` input or settings refused, `3` the check
 refused the database.
@@ -139,9 +144,11 @@ refused at start.
 |---|---|
 | `GET /api/accounts`, `GET /api/opening`, `GET /api/bank/accounts`, `GET /api/postings/waiting` | Nothing. |
 | `GET /api/bank/accounts/{id}/lines` | `before`: the `next` of the page before, to read older lines; `open=true` for only the lines still to code, on each page. With `open=true` and no `before`, also answers `open`, how many there are. |
+| `GET /api/bank/lines/{line}/choices` | What a coding of the line may name: `accounts`, `taxCodes` with their reasons and whether a part with the code says `supplyInfo` (no codes while not `registered` on the line's date) and `documents`, the open invoices for money in or bills for money out in the line's currency, one owing exactly the line's amount first, then the oldest, 200 at most. Invoices another system sent are left out: a bank line does not pay them. |
 | `POST /api/bank/lines/{line}/coding/plan` | JSON `parts`, as [`bank code`](#coding-a-bank-line) takes them. Writes nothing and answers `plan`, what saving would book. An `amount` in `parts` is a decimal string such as `"-10.00"`; the answered amounts are in minor units. |
 | `POST /api/bank/lines/{line}/coding` | JSON `parts` and the `plan` of the dry run. Books only that: 409 with the detail `plan_changed` if it has changed (plan again), or `coded` if the line is coded, also by this same request sent before: `GET` shows that coding. |
-| `GET /api/bank/lines/{line}/coding` | Nothing: the coding of the line, with its state and the ledger's refusal. |
+| `GET /api/bank/lines/{line}/coding` | Nothing: the coding of the line, with its state and the ledger's refusal, and in `undo` the state and refusal of its latest reversal, if any. |
+| `POST /api/bank/lines/{line}/coding/undo` | JSON `key` of the coding. Books its reversal and answers `undo` with its state; sent again it books nothing more unless the ledger refused the reversal, which is then tried again, and for a coding whose reversal is booked it answers `booked` even if the line has been coded anew. A coding the ledger conflicted is refused with 400 (`not_booked`). 409 while the coding is `pending` (`coding_pending`) or if the line has no coding with this key that counts (`not_coded`). The line is coded again once the reversal is `booked`. |
 | `POST /api/accounts/import` | The chart as `text/csv`; `dryRun=true` to write nothing. |
 | `POST /api/opening` | The balances as `text/csv`; `date`; `dryRun=true`, or else `difference`: the `difference.amount` the dry run returned, signed and in minor units, which may be left out when it is `0`. |
 
@@ -187,6 +194,35 @@ The entry answered has one of the states of
 and difference again books nothing new: it answers the same entry and sends it
 again if it is still pending, so a request with no answer can be repeated.
 
+## GST return preview
+
+`POST /api/tax/returns/preview` answers the boxes of a return and what is behind
+them. It stores and sends nothing: nothing is filed with Inland Revenue, and
+filing a return here is not built yet. It needs the `tax.returns.read`
+permission. It takes JSON with `periodEnd`, the last day of a taxable period.
+Without it you get the last one that has ended by today in the books' time zone,
+or the running one while none has. A `periodEnd` that ends no period answers
+`refused` with the code `period`, books not registered for GST
+`not-registered`, and any other field `bad_request` with the code `field`.
+
+`boxes` is keyed by the box numbers of the GST return, `5` to `15`, and `toPay`
+is box 15: below zero is a refund. `rounding` is box 15 less the tax of the
+lines, which were each rounded on their own. `period` has the `start`, `end`
+and `due` date of the return. `lines` are what is in the boxes: the `date` the
+tax fell due, the tax `code`, `net`, `tax`, `gross`, and the bank line and
+document it came from, where there is one. `warnings` carries the codes `negative-sales`
+and `negative-purchases` when refunds are more than sales or purchases. Showing
+a box 5 below zero as it stands, and measuring the late-item percentage on the
+output tax of the return that was wrong, are our readings and are still to be
+confirmed by Inland Revenue.
+
+It takes the tax of booked postings only; `unsettled` lists those that are not
+booked and `uncodedLines` counts the bank lines up to the end of the period that
+are not coded. A purchase with no supply information held is listed in
+`unclaimed` and is in no box. Until returns can be filed, the tax of earlier
+periods is in no box either: `unfiled.count` counts its booked entries, those
+with no tax too, and `unfiled.items` lists the first 100.
+
 ## Reports in the browser interface
 
 `serve` needs the ledger settings and `ledger.read` for them. Without them it
@@ -197,7 +233,7 @@ long.
 |---|---|
 | `GET /api/reports/trial-balance` | `date`. |
 | `GET /api/reports/account-lines` | `code`, `from`, `to` (under ten years apart); `page`, the `next` of the answer before. |
-| `GET /api/reports/profit-and-loss` | `from`, `to` (under ten years apart); `compare=true` or `false` for the same range a year earlier; `byMonth=true` for month columns. |
+| `GET /api/reports/profit-and-loss` | `from`, `to` (under ten years apart); `compare=true` or `false` for the same range a year earlier (an end on the last day of a month stays the last day; a start keeps its day, 29 February becoming the 28th); `byMonth=true` for month columns. |
 | `GET /api/reports/balance-sheet` | `date`; `compare=true` or `false` for the previous balance date. |
 | `GET /api/reports/owed` | `date`: what is owed to and by the business, by age. |
 | `GET /api/reports/lines` | Nothing: the report lines of the country and the line of each account. |
@@ -209,7 +245,7 @@ the currency has, or `null` for one this release does not know. A CSV writes the
 with those places, and says `minor units` in the cell when it does not know them.
 
 Postings up to the date that are not booked in the ledger are counted, and the
-first 100 listed; in the lines of an account these are all of them, not only that
+first 100 listed (the note in a CSV tells the refused from the waiting); in the lines of an account these are all of them, not only that
 account's. A refused posting is left out once it has been sent again. A ledger account that is not in the chart is shown, not
 dropped. A trial balance with more rows than the ledger answers in one call is
 read account by account: it says `oneMoment: false`, leaves out the ledger
@@ -258,6 +294,13 @@ was read: ask again. `final: true` says the period to the end is locked.
 `comparedWith: null` says there is no comparison, because none was asked for or
 the books cannot give the earlier range.
 
+With both `from` and `to` left out, the profit and loss is of the current
+financial year up to today in the books' time zone, and `from` and `to` in the
+answer say which dates that was. It starts no earlier than the opening date,
+unless the opening balances carry income or expense: then it starts with the
+financial year, which takes them in. Without a balance date it is refused as
+`no_balance_date`.
+
 Refused by name: `before_opening`, a range that ends before the opening date;
 `opening_split`, a range that would split opening balances carrying income or
 expense, so start at the start of that financial year or after the opening date;
@@ -286,7 +329,8 @@ bill dated up to `date` with something still owing then: its `total`, `paid` and
 and no longer from the date of its reversal. A payment still waiting for the
 ledger counts. One whose posting the ledger refused or found in conflict is not
 in the books and does not count: `notBooked`, on the document and in `totals`,
-says how much that is. `age` counts from the due date, else
+says how much that is. A refused coding of a bank line releases the line, so it is
+not counted at all. `age` counts from the due date, else
 the document date: `notDue`, `to30`, `to60`, `to90` or `over90` days past it.
 `totals` sums them per currency; no home currency total is converted.
 `control` sets the balance of the control account at the date, `ledger`, against
@@ -466,6 +510,10 @@ The order of a document's lines does not count. `open-items list` prints the ID 
 `remove` takes first on each line. A removal is not undone: importing the file again
 stores a new document.
 
+A payment whose posting the ledger refused or found in conflict does not count as
+paid; one still waiting for the ledger does. `open-items list` says after such a document how much is not booked, and
+`outbox list` shows why.
+
 ## Coding a bank line
 
 ```sh
@@ -482,16 +530,17 @@ to it. Money in is positive:
 ]
 ```
 
-`account` is a code of the chart, and never a bank account: a transfer between own
-accounts is coded on each side to a transit account. Where the books are
-registered for GST on the line's date, each part names a tax code from `tax show`,
-and none is chosen for you. `zero_sale` also takes a `reason`. A purchase with tax
-says whether the supply information is held: `"supplyInfo": "held"` or
-`"not_held"`. The tax is taken out of the amount and goes to the account with the
-role `tax`. That account itself is coded only with `outside`, for a payment to or
-from Inland Revenue, and so is an account with the role `gateway_clearing`, for a
-payout or a customer's payment. The `tax_pending`, `receivable` and `payable` accounts move
-only with documents.
+`account` is a code of the chart, and never a bank account: a transfer between
+own accounts is coded on each side to a transit account. Where the books are
+registered for GST on the line's date, each part names a tax code from `tax
+show`, and none is chosen for you. `zero_sale` also takes a `reason`. A purchase
+with tax says whether the supply information is held: `"supplyInfo": "held"` or
+`"not_held"`; where its tax rounds to nothing it may, and nothing is recorded.
+The tax is taken out of the amount and goes to the account with the role `tax`.
+That account itself is coded only with `outside`, for a payment to or from
+Inland Revenue, and so is an account with the role `gateway_clearing`, for a
+payout or a customer's payment. The `tax_pending`, `receivable` and `payable`
+accounts move only with documents.
 
 A part that pays an open invoice or bill names it instead of an account, by the id
 that `open-items list` shows, and takes only `document` and `amount`:

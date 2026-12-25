@@ -1,6 +1,7 @@
 import type { Figure, ProfitAndLoss, StatementSection, Unconverted } from '../../../../libs/api/src/routes.ts';
 import type { ReportLines, Section } from '../countries/report.ts';
 import type { Database } from '../database/database.ts';
+import { today } from '../dates.ts';
 import { decimalsOf } from '../money.ts';
 import { refused, type Refused } from '../refusal.ts';
 import { registration } from '../tax/settings.ts';
@@ -17,10 +18,10 @@ const sections: Section[] = ['sales', 'direct_costs', 'other_income', 'expenses'
 
 const isoDay = (time: number) => new Date(time).toISOString().slice(0, 10);
 
-export function yearEarlier(date: string): string {
+export function yearEarlier(date: string, monthEndStays = true): string {
   const [year, month, day] = date.split('-').map(Number);
   const last = (of: number) => new Date(Date.UTC(of, month, 0)).getUTCDate();
-  const earlier = day === last(year) ? last(year - 1) : day;
+  const earlier = monthEndStays && day === last(year) ? last(year - 1) : Math.min(day, last(year - 1));
   return isoDay(Date.UTC(year - 1, month - 1, earlier));
 }
 
@@ -70,6 +71,15 @@ export function judgeRange({ from, to }: Range, opening: Opening, history: reado
   if (from === start) return undefined;
   const message = `the opening balances of ${opening.date} cannot be split: start on ${start} or after ${opening.date}`;
   return refused({ code: 'opening_split', message });
+}
+
+export function currentPeriod(day: string, opening: Opening, history: readonly BalanceMonth[]): Range | Refused {
+  if (!history.length) {
+    return refused({ code: 'no_balance_date', message: 'there is no balance date to find the financial year by: give from and to' });
+  }
+  const start = yearStart(day, history);
+  const cut = opening && !opening.profit && start < opening.date;
+  return { from: cut ? opening.date : start, to: day };
 }
 
 export function movement(start: Pick<Read, 'rows'>, end: Pick<Read, 'rows'>): Net {
@@ -173,14 +183,24 @@ export async function held(database: Database, tenant: string) {
   });
 }
 
+async function timeZoneOf(database: Database, tenant: string): Promise<string> {
+  return database.withTenant(tenant, async (client) => {
+    const { rows } = await client.query<{ timeZone: string }>('SELECT time_zone AS "timeZone" FROM books WHERE tenant_id = $1', [tenant]);
+    return rows[0].timeZone;
+  });
+}
+
 export async function profitAndLoss(
   database: Database,
   ledger: Reads,
   tenant: string,
-  { from, to, compare, byMonth = false }: Range & { compare: boolean; byMonth?: boolean },
+  { range, compare, byMonth = false, now }: { range: Range | null; compare: boolean; byMonth?: boolean; now: Date },
 ): Promise<ProfitAndLoss | Refused> {
   const base = await held(database, tenant);
   if ('refused' in base) return base;
+  const period = range ?? currentPeriod(today(await timeZoneOf(database, tenant), now), base.opening, base.history);
+  if ('refused' in period) return period;
+  const { from, to } = period;
   const unfit = judgeRange({ from, to }, base.opening, base.history);
   if (unfit) return unfit;
   const months = byMonth ? monthsOf({ from, to }) : [];
@@ -191,7 +211,7 @@ export async function profitAndLoss(
   const counted = { tenant, ledgerId, chart: chart.filter(({ type }) => type === 'income' || type === 'expense') };
   const current = await readColumns(ledger, counted, { from, to }, months);
   if ('refused' in current) return current;
-  const earlier = { from: yearEarlier(from), to: yearEarlier(to) };
+  const earlier = { from: yearEarlier(from, false), to: yearEarlier(to) };
   const comparable = compare && !judgeRange(earlier, base.opening, base.history);
   const read = (date: string) => readRows(ledger, { ...counted, date });
   const before = comparable ? await readRange(read, earlier) : null;

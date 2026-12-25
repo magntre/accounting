@@ -117,8 +117,7 @@ export const openOn = `WITH payments AS (
       JOIN bank_matches m ON m.tenant_id = a.tenant_id AND m.id = a.match_id
       JOIN postings p ON p.tenant_id = m.tenant_id AND p.id = m.posting_id
       WHERE a.tenant_id = $1 AND p.posting_date <= $2 AND NOT ${reversedBy('p')}
-        AND (p.state NOT IN ${unbookedStates} OR NOT EXISTS (SELECT FROM bank_matches later
-          WHERE later.tenant_id = m.tenant_id AND later.line_id = m.line_id AND later.created_at > m.created_at))
+        AND p.state <> 'refused'
     UNION ALL
     SELECT i.document_id, i.amount, p.state NOT IN ${unbookedStates} FROM invoice_payments i
       JOIN postings p ON p.tenant_id = i.tenant_id AND p.id = i.posting_id

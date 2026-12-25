@@ -1,14 +1,15 @@
 import { Body, Controller, Get, HttpCode, Inject, Param, Post, Req } from '@nestjs/common';
-import { routes, type CodingPlan, type CodingSaved, type LineCoding } from '../../../../libs/api/src/routes.ts';
+import { routes, type CodingChoices, type CodingPlan, type CodingSaved, type CodingUndone, type LineCoding } from '../../../../libs/api/src/routes.ts';
+import { codingChoices } from '../bank/choices.ts';
 import { partsFrom, type Part } from '../bank/parts.ts';
-import { lineCoding, shownPlan, submitCoding } from '../bank/submit-coding.ts';
+import { lineCoding, shownPlan, submitCoding, submitUndo } from '../bank/submit-coding.ts';
 import { Database } from '../database/database.ts';
 import { ApiError, rejected } from './errors.ts';
 import { Needs } from './needs.ts';
-import { planCodings, readCoding, saveCodings } from './permissions.ts';
+import { planCodings, readCoding, saveCodings, undoCodings } from './permissions.ts';
 import type { SignedInRequest } from './session.controller.ts';
 
-function fields(body: unknown): { parts?: unknown; plan?: unknown } {
+function fields(body: unknown): { parts?: unknown; plan?: unknown; key?: unknown } {
   if (Buffer.isBuffer(body)) throw new ApiError('unsupported_media_type');
   if (typeof body !== 'object' || body === null) throw new ApiError('bad_request');
   return body;
@@ -26,6 +27,15 @@ export class CodingController {
 
   constructor(@Inject(Database) database: Database) {
     this.#database = database;
+  }
+
+  @Get(routes.codingChoices)
+  @Needs(readCoding)
+  async choices(@Req() request: SignedInRequest, @Param('line') line: string): Promise<CodingChoices> {
+    const found = await codingChoices(this.#database, request.session!.tenant, line);
+    if (!found) throw new ApiError('not_found');
+    if ('refused' in found) throw rejected(found);
+    return found;
   }
 
   @Post(routes.codingPlan)
@@ -47,6 +57,19 @@ export class CodingController {
     const saved = await submitCoding(this.#database, { tenant, user, line, parts: partsOf(parts), seen: plan });
     if ('refused' in saved) throw rejected(saved);
     return saved;
+  }
+
+  @Post(routes.codingUndo)
+  @HttpCode(200)
+  @Needs(undoCodings)
+  async undo(@Req() request: SignedInRequest, @Param('line') line: string, @Body() body: unknown): Promise<CodingUndone> {
+    const { tenant, user } = request.session!;
+    const { key } = fields(body);
+    if (typeof key !== 'string') throw new ApiError('bad_request');
+    const undone = await submitUndo(this.#database, { tenant, user, line, key });
+    if (!undone) throw new ApiError('not_found');
+    if ('refused' in undone) throw rejected(undone);
+    return undone;
   }
 
   @Get(routes.coding)

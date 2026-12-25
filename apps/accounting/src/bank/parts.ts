@@ -90,6 +90,8 @@ function entryPart(account: string, value: bigint, moneyIn: Side): EntryPart[] {
 
 const coded = new Set(['tax', 'gateway_clearing']);
 
+export const nameable = (account: Account) => !accountProblem(account, 'outside', true);
+
 function accountProblem(account: Account, tax: string | undefined, registered: boolean): string | undefined {
   if (account.bank) return 'a part does not name a bank account: code a transfer to a transit account';
   if (account.role === 'opening_balances') return 'the opening balances account takes no coding';
@@ -114,10 +116,13 @@ function allocate(
   return [...entryPart(settled!.id, value, 'credit'), ...moved];
 }
 
-function supplyInfo(part: CodedPart, direction: TaxCode['direction'], tax: bigint): SupplyInfo | null | undefined {
-  const asked = direction === 'purchase' && tax !== 0n;
-  if (!asked) return part.supplyInfo === undefined ? null : undefined;
-  return part.supplyInfo === 'held' || part.supplyInfo === 'not_held' ? part.supplyInfo : undefined;
+export const asksSupplyInfo = (direction: TaxCode['direction'], taxed: boolean) => direction === 'purchase' && taxed;
+
+function supplyInfo(part: CodedPart, { direction, taxed }: TaxCode, tax: bigint): SupplyInfo | null | undefined {
+  const said = part.supplyInfo === 'held' || part.supplyInfo === 'not_held' ? part.supplyInfo : undefined;
+  if (asksSupplyInfo(direction, tax !== 0n)) return said;
+  if (part.supplyInfo === undefined) return null;
+  return said && asksSupplyInfo(direction, taxed) ? null : undefined;
 }
 
 export function judgeCoding(parts: Part[], { line, accounts, documents = [], country, settings }: Given): Coding | Refused {
@@ -203,8 +208,9 @@ export function judgeCoding(parts: Part[], { line, accounts, documents = [], cou
         for (const { code, message } of split.refused) bad('tax', code, message);
         continue;
       }
-      const { direction } = country.tax.codes(settings).find(({ code }) => code === part.tax)!;
-      const held = supplyInfo(part, direction, split.tax);
+      const code = country.tax.codes(settings).find(({ code }) => code === part.tax)!;
+      const { direction } = code;
+      const held = supplyInfo(part, code, split.tax);
       if (held === undefined) {
         bad('supplyInfo', 'supply_info', 'say held or not_held for a purchase with tax, and nothing otherwise');
         continue;
