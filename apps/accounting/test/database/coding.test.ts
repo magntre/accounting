@@ -19,6 +19,7 @@ import type { Ledger } from '../../src/ledger.ts';
 import { postingStore } from '../../src/outbox/store.ts';
 import { rejected } from '../../src/web/errors.ts';
 import { reportLineAccounts, setReportLine } from '../../src/reports/lines.ts';
+import { openOn } from '../../src/reports/owed.ts';
 import { profitAndLoss } from '../../src/reports/profit-and-loss.ts';
 import { accountLines, trialBalance } from '../../src/reports/reports.ts';
 import type { Reads } from '../../src/reports/trial-balance.ts';
@@ -409,7 +410,30 @@ test('a line that pays a bill stores what it paid and what fell due, until it is
   const again = await saveCoding(server, mine, rest, [{ document, amount: '-69.00' }], who);
   assert.ok('id' in again, JSON.stringify(again));
   assert.deepEqual(await fallen(), [{ tax: 2400, count: 3 }]);
+  const owing = async (date: string) =>
+    server.withTenant(mine, async (client) => (await client.query(openOn, [mine, date])).rows.find(({ id }) => id === document));
+  const paidBy = async (date: string) => (await owing(date))?.paid;
+  assert.equal(await owing('2025-05-02'), undefined);
   await settle(again.id, 'refused');
+  assert.equal((await owing('2025-05-02'))?.notBooked, '0');
+  const clashed = randomUUID();
+  await inTenant(`INSERT INTO documents (tenant_id, id, kind, number, party, document_date, currency)
+    VALUES ('${mine}', '${clashed}', 'bill', '9', 'Clashed', '2025-04-01', 'NZD')`);
+  await inTenant(`INSERT INTO document_lines (tenant_id, document_id, position, account_id, net, tax, gross)
+    SELECT tenant_id, '${clashed}', 1, id, 6000, 900, 6900 FROM accounts WHERE code = '400'`);
+  await inTenant(`INSERT INTO tax_rows (tenant_id, id, document_id, registration_id, position, direction, code,
+      supply_info, currency, net, tax, gross, home_net, home_tax, home_gross)
+    SELECT tenant_id, gen_random_uuid(), '${clashed}', id, 1, 'purchase', 'standard_purchase', 'unknown', 'NZD',
+      6000, 900, 6900, 6000, 900, 6900 FROM tax_registrations`);
+  const clashing = await saveCoding(server, mine, rest, [{ document: clashed, amount: '-69.00' }], who);
+  assert.ok('id' in clashing, JSON.stringify(clashing));
+  await postingStore(server, mine).settle(clashing.id, { state: 'conflicted', entryId: 'held' });
+  const clash = await server.withTenant(mine, async (client) =>
+    (await client.query(openOn, [mine, '2025-05-02'])).rows.find(({ id }) => id === clashed));
+  assert.deepEqual([clash?.paid, clash?.notBooked], ['0', '6900']);
+  assert.deepEqual([await paidBy('2025-05-01'), await paidBy('2025-05-02')], ['0', '4600']);
+  const foreign = await server.withTenant(theirs, async (client) => (await client.query(openOn, [mine, '2025-05-02'])).rows);
+  assert.deepEqual(foreign, []);
   const said: string[] = [];
   const output = { say: (text: string) => said.push(text), warn: (text: string) => said.push(text) };
   const unused = () => Promise.reject(new Error('not used'));
@@ -447,8 +471,11 @@ test('a line that pays a bill stores what it paid and what fell due, until it is
     [['y', paying, paidFor], ['y', paying, paidFor], [null, null, []]],
   );
   assert.equal(await paid(), '0');
+  const [reversed] = await inTenant(`SELECT posting_date::text AS date FROM postings WHERE reverses_posting_id = '${first.id}'`);
+  assert.equal(await paidBy(reversed!.date), '0');
   assert.deepEqual(await fallen(), [{ tax: 1800, count: 4 }]);
   assert.equal(await removeItem(server, mine, document, { by: 'tester', now: new Date() }), undefined);
+  assert.equal(await paidBy('2025-05-01'), undefined);
   const gone = await saveCoding(server, mine, paying, [{ document, amount: '-46.00' }], who);
   assert.equal('refused' in gone && gone.refused[0].code, 'unknown_document');
   await inTenant(`INSERT INTO documents (tenant_id, id, kind, number, party, document_date, currency)

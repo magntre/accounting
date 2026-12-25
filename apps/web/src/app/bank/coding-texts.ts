@@ -41,6 +41,8 @@ const faults: Record<string, string> = {
   not_coded: 'this line is no longer coded this way',
   coding_pending: 'the coding is not booked yet. Take it back once it is',
   not_booked: 'the ledger holds a different booking, so there is nothing to take back here',
+  not_held: 'this line is no longer held',
+  not_the_same: 'that line can no longer be the same one. Look again',
 };
 
 const coded = new Set(['tax', 'gateway_clearing']);
@@ -70,6 +72,14 @@ export function codingProblems(error: ApiError, saving: boolean, words?: Words):
   if (saving && error.retryable) return ['It is not known whether the line was booked. Press Book again: a line is never booked twice.'];
   if (error.status === 0) return ['The app is not answering. Check your connection.'];
   return ['The coding could not be checked. Try again.'];
+}
+
+export function heldProblems(error: ApiError): string[] {
+  const faulted = listed(error);
+  if (faulted.length) return faulted;
+  if (error.status === 403) return ['You are not allowed to decide on held lines.'];
+  if (error.retryable) return ['It is not known whether that was saved. Choose again: a line is never decided twice.'];
+  return ['That could not be done. Try again.'];
 }
 
 export function undoProblems(error: ApiError): string[] {
