@@ -1,0 +1,39 @@
+import type { Page } from '@playwright/test';
+import type { TaxReturnItem, TaxReturnPreview } from '../../../libs/api/src/routes.ts';
+
+const money = (amount: string) => ({ amount, currency: 'NZD' });
+
+const item = (id: string, date: string, code: string, gross: string, tax: string, description: string): TaxReturnItem => ({
+  id,
+  date,
+  code,
+  net: money(String(BigInt(gross) - BigInt(tax))),
+  tax: money(tax),
+  gross: money(gross),
+  bankLineId: null,
+  description,
+  document: null,
+});
+
+const boxes = { 5: '1150000', 6: '0', 7: '1150000', 8: '150000', 9: '0', 10: '150000', 11: '18430', 12: '2404', 13: '0', 14: '2404', 15: '147596' };
+
+const preview: TaxReturnPreview = {
+  period: { start: '2026-01-01', end: '2026-02-28', due: '2026-03-28' },
+  currency: 'NZD',
+  boxes: Object.fromEntries(Object.entries(boxes).map(([box, amount]) => [box, money(amount)])),
+  toPay: money('147596'),
+  rounding: money('0'),
+  lines: [
+    item('a', '2026-01-20', 'standard_sale', '1150000', '150000', 'Direct credit KOWHAI CAFE'),
+    item('b', '2026-02-13', 'standard_purchase', '18430', '2404', 'HARBOUR HARDWARE 4471'),
+  ],
+  unfiled: { count: 0, items: [] },
+  unclaimed: [],
+  uncodedLines: 2,
+  warnings: [],
+  unsettled: { count: 0, postings: [] },
+};
+
+export async function standInTax(page: Page): Promise<void> {
+  await page.route('**/api/tax/returns/preview', (route) => route.fulfill({ json: preview }));
+}
