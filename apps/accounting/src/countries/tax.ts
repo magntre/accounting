@@ -16,6 +16,7 @@ export type TaxCode = {
   code: string;
   direction: 'sale' | 'purchase' | 'none';
   reasons: readonly string[];
+  taxed: boolean;
 };
 
 export type TaxAmounts = { currency: string; net: bigint; tax: bigint; gross: bigint };
@@ -41,6 +42,7 @@ export type EarlierReturn = { currency: string; toPay: bigint; outputTax: bigint
 export type LateAdvice<T> = { due: T; advice: 'include' | 'amend' | 'reason_needed'; ground: string };
 
 export type TaxRules = {
+  labels: Readonly<Record<string, string>>;
   codes(settings: TaxSettings): readonly TaxCode[];
   checkSettings(next: TaxSettings, change?: { from: TaxSettings; startsOn: Day }): Refused | undefined;
   split(line: TaxLine, settings: TaxSettings): TaxAmounts | Refused;

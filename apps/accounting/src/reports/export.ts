@@ -10,8 +10,21 @@ function amount(money: Money | null): Cell {
   return { number: formatAmount(BigInt(money.amount), money.currency) };
 }
 
-function notes({ unsettled: { count }, final }: Noted, oneMoment = true): string {
-  const waiting = count ? `${count} postings up to this date are not booked in the ledger` : '';
+function unbooked({ count, postings }: Unsettled): string {
+  const inState = (wanted: string) => postings.filter(({ state }) => state === wanted).length;
+  const all = count <= postings.length;
+  const some = (number: number, one: string, many: string) =>
+    number ? `${all ? '' : 'at least '}${number} ${number === 1 ? `posting up to this date ${one}` : `postings up to this date ${many}`}` : '';
+  const faults = [
+    some(inState('refused'), 'was refused by the ledger', 'were refused by the ledger'),
+    some(inState('conflicted'), 'differs from what the ledger holds', 'differ from what the ledger holds'),
+  ];
+  if (all) return [...faults, some(inState('pending'), 'is waiting to be booked in the ledger', 'are waiting to be booked in the ledger')].filter(Boolean).join('; ');
+  return [`${count} postings up to this date are not booked in the ledger`, ...faults].filter(Boolean).join('; ');
+}
+
+function notes({ unsettled, final }: Noted, oneMoment = true): string {
+  const waiting = unbooked(unsettled);
   const open = final ? '' : 'not final: the period is not locked';
   const piecemeal = oneMoment ? '' : 'accounts of the chart only, read one by one and not at one moment';
   return [waiting, open, piecemeal].filter(Boolean).join('; ');

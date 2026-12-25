@@ -75,7 +75,9 @@ async function standingOf(client: PoolClient, tenant: string, sourceId: string):
      LEFT JOIN document_lines l ON l.tenant_id = d.tenant_id AND l.document_id = d.id
      LEFT JOIN tax_rows t ON t.tenant_id = l.tenant_id AND t.document_id = l.document_id AND t.position = l.position
      LEFT JOIN LATERAL (SELECT sum(x.gross) AS gross, sum(x.tax) AS tax FROM tax_dues x
-       WHERE x.tenant_id = t.tenant_id AND x.tax_row_id = t.id) u ON true
+       WHERE x.tenant_id = t.tenant_id AND x.tax_row_id = t.id AND NOT EXISTS (SELECT FROM postings p
+         WHERE p.tenant_id = x.tenant_id AND p.id = x.posting_id AND p.state = 'refused'
+           AND p.kind IN ('bank', 'reversal'))) u ON true
      WHERE d.tenant_id = $1 AND d.source_id = $2 ORDER BY l.position`,
     [tenant, sourceId],
   );

@@ -9,6 +9,7 @@ export const readBank = 'bank.read';
 export const readCoding = 'bank.coding.read';
 export const planCodings = 'bank.coding.plan';
 export const saveCodings = 'bank.coding.save';
+export const undoCodings = 'bank.coding.undo';
 export const readTrialBalance = 'reports.trial_balance.read';
 export const exportTrialBalance = 'reports.trial_balance.export';
 export const readAccountLines = 'reports.account_lines.read';
@@ -24,6 +25,7 @@ export const releaseHeldInvoice = 'invoices.held.release';
 export const dismissHeldInvoice = 'invoices.held.dismiss';
 export const readRates = 'rates.read';
 export const loadRates = 'rates.import';
+export const readTaxReturns = 'tax.returns.read';
 
 const owner = [
   useSession,
@@ -36,6 +38,7 @@ const owner = [
   readCoding,
   planCodings,
   saveCodings,
+  undoCodings,
   readTrialBalance,
   exportTrialBalance,
   readAccountLines,
@@ -51,6 +54,7 @@ const owner = [
   dismissHeldInvoice,
   readRates,
   loadRates,
+  readTaxReturns,
 ] as const;
 
 export type Permission = typeof publicRoute | (typeof owner)[number];

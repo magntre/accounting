@@ -5,7 +5,7 @@ import { share } from './rounding.ts';
 
 const zeroReasons = ['exported_goods', 'service_to_non_resident', 'going_concern', 'land'];
 
-const codeList: readonly (TaxCode & { taxed: 'fraction' | 'all' | 'none' })[] = [
+const codeList: readonly (Omit<TaxCode, 'taxed'> & { taxed: 'fraction' | 'all' | 'none' })[] = [
   { code: 'standard_sale', direction: 'sale', reasons: [], taxed: 'fraction' },
   { code: 'standard_purchase', direction: 'purchase', reasons: [], taxed: 'fraction' },
   { code: 'zero_sale', direction: 'sale', reasons: zeroReasons, taxed: 'none' },
@@ -14,6 +14,20 @@ const codeList: readonly (TaxCode & { taxed: 'fraction' | 'all' | 'none' })[] = 
   { code: 'outside', direction: 'none', reasons: [], taxed: 'none' },
   { code: 'import_tax', direction: 'purchase', reasons: [], taxed: 'all' },
 ];
+
+export const labels = {
+  standard_sale: 'Sale with GST',
+  standard_purchase: 'Purchase with GST',
+  zero_sale: 'Zero-rated sale',
+  zero_purchase: 'Zero-rated purchase',
+  exempt: 'Exempt',
+  outside: 'Outside GST',
+  import_tax: 'GST on imported goods',
+  exported_goods: 'Exported goods',
+  service_to_non_resident: 'Service to a non-resident',
+  going_concern: 'Sale of a going concern',
+  land: 'Land',
+};
 
 const rates = [{ from: '2010-10-01', percent: 15n }];
 
@@ -24,7 +38,7 @@ export function isStandardTax(net: bigint, tax: bigint): boolean {
 }
 
 export function codes({ registered }: TaxSettings): readonly TaxCode[] {
-  return registered ? codeList.map(({ code, direction, reasons }) => ({ code, direction, reasons })) : [];
+  return registered ? codeList.map(({ code, direction, reasons, taxed }) => ({ code, direction, reasons, taxed: taxed !== 'none' })) : [];
 }
 
 export function directionOf(code: string): TaxCode['direction'] | undefined {

@@ -2,7 +2,7 @@ import { parseArgs } from 'node:util';
 import pg from 'pg';
 import { bankCommands } from './bank-commands.ts';
 import { chartFile, importAccounts } from './books/import-accounts.ts';
-import { balanceCommands } from './balance-commands.ts';
+import { bookCommands } from './books-commands.ts';
 import { setupBooks } from './books/setup.ts';
 import { codingCommands } from './coding-commands.ts';
 import { exit, refuse, type Command, type Host, type Output, type Services, type Values } from './command.ts';
@@ -45,13 +45,13 @@ const commands: Record<string, Command> = {
   },
   setup: {
     required: ['tenant', 'country', 'currency', 'time-zone'],
-    optional: ['balance-month'],
+    optional: ['balance-month', 'name'],
     writes: true,
     ledger: () => true,
     act: async ({ database, ledger }, values, output) => {
-      const input = { country: values.country!, currency: values.currency!, timeZone: values['time-zone']!, balanceMonth: values['balance-month'] };
+      const input = { country: values.country!, currency: values.currency!, timeZone: values['time-zone']!, balanceMonth: values['balance-month'], name: values.name };
       const { createLedger } = logged(ledger!, 'command=setup', output.warn);
-      const result = await setupBooks({ database, createLedger }, values.tenant!, input);
+      const result = await setupBooks({ database, createLedger }, values.tenant!, input, values.by);
       if ('refused' in result) return refuse(result, output);
       const set = result.created ? 'the books are set up' : 'the books were already set up like this';
       const balance = result.balanceMonth ? `balance date in month ${result.balanceMonth}` : 'no balance date yet';
@@ -71,7 +71,7 @@ const commands: Record<string, Command> = {
       return exit.done;
     },
   },
-  ...balanceCommands,
+  ...bookCommands,
   ...postingCommands,
   ...bankCommands,
   ...codingCommands,
@@ -84,8 +84,9 @@ const commands: Record<string, Command> = {
 };
 
 const usage = `usage: accounting migrate | check | serve | listen
-       accounting setup --tenant T --country NZ --currency NZD --time-zone Pacific/Auckland [--balance-month M] [--by NAME]
+       accounting setup --tenant T --country NZ --currency NZD --time-zone Pacific/Auckland [--balance-month M] [--name NAME] [--by NAME]
        accounting books balance-date --tenant T [--from D --month M] [--by NAME]
+       accounting books name --tenant T [--name NAME] [--by NAME]
        accounting books ledger-check --tenant T
        accounting accounts import --tenant T [--by NAME] < chart.csv
        accounting opening-balances --tenant T --date D [--book [--difference=X]] [--by NAME] < balances.csv
