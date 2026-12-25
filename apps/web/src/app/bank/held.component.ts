@@ -127,7 +127,7 @@ export class HeldComponent implements OnInit {
       const now = this.store.state();
       if (now.kind === 'decided') return decided(id, same);
       if (now.kind === 'moved') return gone(id, now.why);
-      afterNextRender(() => this.#host.nativeElement.querySelector('button')?.focus(), { injector: this.#injector });
+      afterNextRender(() => this.#host.nativeElement.querySelector<HTMLElement>('button.close')?.focus(), { injector: this.#injector });
     });
   }
 }

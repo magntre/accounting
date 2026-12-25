@@ -41,9 +41,21 @@ test('a line is coded by keyboard, then all lines are walked and older ones aske
   await expect(rows.nth(3)).toContainText('Left out: entered twice');
   await expect(rows.first()).toContainText('Coded');
   await expect(page.getByText(/\d+ lines? to code/)).toHaveCount(0);
+  let decisions = 0;
+  page.on('request', (request) => {
+    if (request.url().endsWith('/held') && request.method() === 'POST') decisions += 1;
+  });
   await rows.nth(2).focus();
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('button', { name: 'Same as this' })).toBeFocused();
+  await expect(page.getByRole('button', { name: 'Close' })).toBeFocused();
+  await expect(page.getByRole('button', { name: 'Same as this' })).toBeVisible();
+  await page.keyboard.press('Enter');
+  await expect(rows.nth(2)).toBeFocused();
+  await expect(page.getByRole('button', { name: 'Same as this' })).toHaveCount(0);
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: 'Close' })).toBeFocused();
+  await expect(page.getByRole('button', { name: 'Same as this' })).toBeVisible();
+  expect(decisions).toBe(0);
   const decided = page.waitForRequest((request) => request.url().endsWith('/api/bank/lines/c/held') && request.method() === 'POST');
   await page.getByRole('button', { name: 'It is a different line' }).press('Enter');
   expect((await decided).postDataJSON()).toEqual({ same: null });
