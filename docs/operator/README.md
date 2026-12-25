@@ -250,7 +250,8 @@ first with `/void`, on the same date and with debit and credit swapped. Without
 `--book` it only says what it would book. It needs a ledger that accepts
 `reverses_entry_id`. Once the reversal of an opening entry is booked,
 `opening-balances` books a new one, as `acc:opening/2`; while a reversal is
-saved and not booked it refuses; `outbox list` shows why. A reversal is not reversed.
+saved and not booked it refuses; `outbox list` shows why. A reversal is not reversed,
+and a bank posting is undone with `bank undo`, not with this command.
 If the date is in a locked period, the ledger refuses the reversal.
 
 ## Bank accounts and statement files
@@ -374,7 +375,23 @@ says whether the supply information is held: `"supplyInfo": "held"` or
 `"not_held"`. The tax is taken out of the amount and goes to the account with the
 role `tax`. That account itself is coded only with `outside`, for a payment to or
 from Inland Revenue. The `tax_pending`, `receivable` and `payable` accounts move
-only with documents. Coding a line against one is not built yet.
+only with documents.
+
+A part that pays an open invoice or bill names it instead of an account, by the id
+that `open-items list` shows, and takes only `document` and `amount`:
+
+```json
+[{ "document": "<id>", "amount": "-400.00" }]
+```
+
+The amount is signed as the line is: money in pays an invoice, money out a bill,
+at most what is outstanding, one part for each document, and in the document's own
+currency. Paying moves `receivable` or `payable` and, where the
+document has tax, the share of it that now falls due from `tax_pending` to `tax`.
+A bill whose supply information is not held, as with every open item with tax, is
+warned about. The payment still moves the tax to the tax account, so hold the
+information before claiming it. `bank undo` takes the payment
+back. A paid document is not removed.
 
 A payout of a payment gateway, or a customer's payment of an invoice, is coded to
 a clearing account with `outside`, and not to sales: the sale and its GST are

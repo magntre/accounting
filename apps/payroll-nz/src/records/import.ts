@@ -15,6 +15,7 @@ export type Change = {
 export type Importing = {
   readonly client: PoolClient;
   readonly today: CalendarDate;
+  readonly begin: () => Promise<string>;
   readonly record: (changes: readonly Change[]) => Promise<void>;
 };
 
@@ -28,7 +29,7 @@ async function todayFor(client: PoolClient, tenant: string): Promise<CalendarDat
 
 export async function importing<Result>(
   database: Database,
-  { tenant, by, kind, text }: { tenant: string; by: string; kind: 'employees' | 'employments'; text: string },
+  { tenant, by, kind, text }: { tenant: string; by: string; kind: 'employees' | 'employments' | 'declarations'; text: string },
   act: (importing: Importing) => Promise<Result>,
 ): Promise<Result | Refused> {
   if (!/^[^\p{Cc}]{1,100}$/u.test(by)) return { refused: ['say who is importing, in at most 100 characters'] };
@@ -36,8 +37,7 @@ export async function importing<Result>(
     await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [tenant]);
     const today = await todayFor(client, tenant);
     if (!today) return { refused: ['set up the employer first'] };
-    const record = async (changes: readonly Change[]) => {
-      if (!changes.length) return;
+    const begin = async () => {
       const id = randomUUID();
       await client.query('INSERT INTO imports (tenant_id, id, kind, sha256, imported_by) VALUES ($1, $2, $3, $4, $5)', [
         tenant,
@@ -46,6 +46,11 @@ export async function importing<Result>(
         createHash('sha256').update(text).digest('hex'),
         by,
       ]);
+      return id;
+    };
+    const record = async (changes: readonly Change[]) => {
+      if (!changes.length) return;
+      const id = await begin();
       for (const change of changes) {
         await client.query(
           'INSERT INTO events (tenant_id, import_id, employee_id, employment_id, kind, changed) VALUES ($1, $2, $3, $4, $5, $6)',
@@ -53,6 +58,6 @@ export async function importing<Result>(
         );
       }
     };
-    return act({ client, today, record });
+    return act({ client, today, begin, record });
   });
 }

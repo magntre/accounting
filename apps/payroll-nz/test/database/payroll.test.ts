@@ -206,3 +206,24 @@ test('employments are imported, ended once, and kept', async () => {
   await assert.rejects(all(owner, mine, 'DELETE FROM employments'), /is not allowed/);
   await assert.rejects(all(owner, mine, 'TRUNCATE employments CASCADE'), /TRUNCATE on employments is not allowed/);
 });
+
+test('declarations are imported once and kept', async () => {
+  const header = 'employee,dated,received,tax_code,kiwisaver,kiwisaver_rate,esct_amount';
+  const file = [header, 'E1,2026-05-01,2026-05-04,M,member,3.5,54000.05'].join('\n');
+  const declarations = async () => {
+    const lines: string[] = [];
+    const env = { ...insecure, PAYROLL_NZ_DATABASE: at('payroll_nz_server') };
+    const output = { say: (line: string) => lines.push(line), warn: (line: string) => lines.push(line) };
+    const argv = ['declarations', 'import', '--tenant', mine, '--by', 'operator'];
+    const status = await run(argv, env, { ...output, read: async () => file });
+    return { status, last: lines.at(-1) };
+  };
+  assert.deepEqual(await declarations(), { status: 0, last: 'added 1, unchanged 0' });
+  assert.deepEqual(await declarations(), { status: 0, last: 'added 0, unchanged 1' });
+  assert.equal((await ran(['declarations', 'list', '--tenant', mine])).last, 'E1,2026-05-01,2026-05-04,M,member,3.5,54000.05');
+  assert.equal(await count(theirs, 'declarations'), 0);
+  await assert.rejects(all(server, mine, 'UPDATE declarations SET tax_code = tax_code'), /permission denied/);
+  await assert.rejects(all(server, mine, 'DELETE FROM declarations'), /permission denied/);
+  await assert.rejects(all(owner, mine, 'UPDATE declarations SET tax_code = tax_code'), /is not allowed/);
+  await assert.rejects(all(owner, mine, 'TRUNCATE declarations'), /is not allowed/);
+});
