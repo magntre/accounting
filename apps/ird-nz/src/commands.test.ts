@@ -9,10 +9,10 @@ async function ran(argv: string[], env: Record<string, string> = {}) {
 }
 
 test('anything but a command alone prints the usage', async () => {
-  for (const argv of [[], ['serve'], ['check', '--tenant', 't']]) {
+  for (const argv of [[], ['start'], ['check', '--tenant', 't']]) {
     const { status, last } = await ran(argv);
     assert.equal(status, 2);
-    assert.match(last!, /^usage: ird-nz migrate \| check \| listen\n {7}ird-nz users add --tenant TENANT /);
+    assert.match(last!, /^usage: ird-nz migrate \| check \| listen \| serve\n {7}ird-nz users add --tenant TENANT /);
   }
 });
 

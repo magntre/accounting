@@ -12,6 +12,7 @@ const run = runner({
   loadMigrations: unused,
   migrate: unused,
   judge: unused,
+  pages: { title: 'People', column: 'Number', missing: 'Not given', list: unused },
 } satisfies App);
 
 async function ran(argv: string[]) {
@@ -20,7 +21,7 @@ async function ran(argv: string[]) {
   return { status, text: lines.join('\n') };
 }
 
-const usage = `usage: example migrate | check | listen
+const usage = `usage: example migrate | check | listen | serve
        example users add --tenant TENANT --by BY --provider PROVIDER --name NAME
        example users code --tenant TENANT --by BY --user USER
        example users unlink --tenant TENANT --by BY --user USER
