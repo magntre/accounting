@@ -20,6 +20,11 @@ it was booked, and the general part of accounting knows no country.
 - Codes, rates by date, rounding and periods are the country module's. General
   code stores what the module returns as strings and amounts, and never
   recomputes an amount that is stored.
+- What a tax code made of an amount is a tax row, with net, tax and gross as
+  booked and in the home currency. What falls due, and when, is a tax due, tied
+  to a posting: it counts when that posting is booked. A reversal adds the same
+  dues negated. A sale and a purchase are both positive, and a refund of either
+  is negative.
 - Accounts that serve a purpose are named by a role on the account, not by code
   or name. A role can move only while the account holding it has no postings.
 
@@ -28,5 +33,4 @@ it was booked, and the general part of accounting knows no country.
 A second country is a module and needs no change to these tables. A new setting
 starts after the latest one, and may start in the past: a wrong `tax set` is
 repaired by a later setting, and a wrong first date cannot be moved earlier.
-Once tax can be booked, a setting must also not start on or before a date that
-has live tax.
+A setting must also not start on or before a date that has live tax.

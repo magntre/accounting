@@ -28,6 +28,16 @@ export async function registration(client: PoolClient, tenant: string): Promise<
   return { id: rows[0]?.id, country, history: rows.map(({ id, ...dated }) => dated) };
 }
 
+async function lastTaxed(client: PoolClient, tenant: string): Promise<string | null> {
+  const { rows } = await client.query<{ date: string | null }>(
+    `SELECT max(d.due_date)::text AS date FROM bank_matches m
+     JOIN tax_dues d ON d.tenant_id = m.tenant_id AND d.posting_id = m.posting_id
+     WHERE m.tenant_id = $1 AND m.released_at IS NULL`,
+    [tenant],
+  );
+  return rows[0].date;
+}
+
 export function settingsOn({ country, history }: Registration, day: Day): { settings: Dated; registeredOn: Day } | Refused {
   const settings = history.findLast(({ startsOn }) => startsOn <= day);
   if (!settings) return refused({ code: 'not-registered', message: 'not registered for tax on this date' });
@@ -59,6 +69,10 @@ export async function setTax(database: Database, tenant: string, given: Given, {
     const latest = found.history.at(-1);
     if (latest && next.startsOn <= latest.startsOn) {
       return refused({ code: 'tax_from', message: `a new setting starts after ${latest.startsOn}` });
+    }
+    const reached = await lastTaxed(client, tenant);
+    if (reached && next.startsOn <= reached) {
+      return refused({ code: 'tax_booked', message: `tax is booked up to ${reached}, so a new setting starts after it` });
     }
     const unfit = found.country.tax.checkSettings(next, latest && { from: latest, startsOn: next.startsOn });
     if (unfit) return unfit;
