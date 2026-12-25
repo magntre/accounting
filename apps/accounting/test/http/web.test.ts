@@ -215,6 +215,7 @@ test('every route is listed with its permission', () => {
     ['GET /api/invoices/held', 'invoices.held.read'],
     ['POST /api/invoices/held/release', 'invoices.held.release'],
     ['POST /api/invoices/held/dismiss', 'invoices.held.dismiss'],
+    ['GET /api/journals', 'journals.read'],
     ['GET /api/rates', 'rates.read'],
     ['POST /api/rates/import', 'rates.import'],
     ['GET /api/reports/trial-balance', 'reports.trial_balance.read'],
