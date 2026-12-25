@@ -1,0 +1,68 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { Api } from '../api.ts';
+import { CodedStore, type CodedState } from './coded-state.ts';
+
+type Coded = Extract<CodedState, { kind: 'coded' }>;
+
+const entry = [{ code: '4000', name: 'Sales', side: 'credit', amount: { amount: '500', currency: 'NZD' } }];
+const coding = (state = 'booked', undo: object | null = null) => ({ coding: { key: 'bank:b:1', state, refusal: null, entry, undo } });
+
+async function opened(reads: unknown[], undo: [number, unknown] = [200, { undo: { state: 'pending' } }]) {
+  const sent: [string, unknown][] = [];
+  const api = new Api(async (path, init) => {
+    sent.push([path, init.body ? JSON.parse(String(init.body)) : undefined]);
+    const [status, body] = path.endsWith('undo') ? undo : [200, reads.length > 1 ? reads.shift() : reads[0]];
+    return new Response(JSON.stringify(body), { status });
+  });
+  const store = new CodedStore(api, 'b');
+  await store.load();
+  return { store, sent, coded: () => store.state() as Coded };
+}
+
+const refusal = (status: number, code: string): [number, unknown] => [status, { error: { code: 'conflict', requestId: 'r', details: [{ code }] } }];
+
+test('pressed twice it is asked once, and a lost or half answer can be pressed again', async () => {
+  const twice = await opened([coding()]);
+  await Promise.all([twice.store.takeBack(), twice.store.takeBack()]);
+  assert.equal(twice.sent.filter(([path]) => path.endsWith('undo')).length, 1);
+  for (const lost of [[503, {}], [200, {}]] as [number, unknown][]) {
+    const { store, sent, coded } = await opened([coding()], lost);
+    await store.takeBack();
+    assert.equal(coded().problems.length, 1);
+    await store.takeBack();
+    assert.equal(sent.filter(([path]) => path.endsWith('undo')).length, 2);
+  }
+  const offline = await opened([coding()], [503, {}]);
+  await offline.store.takeBack();
+  assert.match(offline.coded().problems[0]!, /never taken back twice/);
+});
+
+test('a booked coding is taken back by its key, and the line is open once the reversal is booked', async () => {
+  const { store, sent, coded } = await opened([coding(), coding('booked', { state: 'pending', refusal: null }), { coding: null }]);
+  await store.takeBack();
+  assert.deepEqual(sent[1], ['/api/bank/lines/b/coding/undo', { key: 'bank:b:1' }]);
+  assert.equal(coded().coding.undo?.state, 'pending');
+  await store.load();
+  assert.equal(store.state().kind, 'open');
+});
+
+test('a coding that moved meanwhile is read again, and any other refusal keeps what is shown', async () => {
+  const moved = await opened([coding(), coding('pending')], refusal(409, 'coding_pending'));
+  await moved.store.takeBack();
+  assert.equal(moved.coded().coding.state, 'pending');
+  assert.deepEqual(moved.coded().problems, ['The coding is not booked yet. Take it back once it is.']);
+  const gone = await opened([coding(), { coding: null }], refusal(409, 'not_coded'));
+  await gone.store.takeBack();
+  assert.equal(gone.store.state().kind, 'open');
+  const denied = await opened([coding()], [403, { error: { code: 'forbidden', requestId: 'r' } }]);
+  await denied.store.takeBack();
+  assert.deepEqual(denied.coded().problems, ['You are not allowed to take a coding back.']);
+  assert.equal(denied.sent.length, 2);
+});
+
+test('a refused coding leaves the line open, and a half answer is a failure', async () => {
+  assert.equal((await opened([coding('refused')])).store.state().kind, 'open');
+  assert.equal((await opened([coding('booked', { state: 'booked', refusal: null })])).store.state().kind, 'open');
+  assert.equal((await opened([{ coding: { key: 'k', state: 'booked' } }])).store.state().kind, 'failed');
+});

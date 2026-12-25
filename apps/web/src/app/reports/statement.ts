@@ -1,4 +1,4 @@
-import { formatAmount } from '../format.ts';
+import { formatAmount } from '../../../../../libs/web/src/format.ts';
 import type { Figure, StatementSection, Unconverted } from '../../../../../libs/api/src/routes.ts';
 import { figure } from './report-texts.ts';
 

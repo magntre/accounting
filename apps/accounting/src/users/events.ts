@@ -2,25 +2,42 @@ import type { PoolClient } from 'pg';
 import { record as write, type SignInAction, type Event as Written } from '../../../../libs/signin/src/events.ts';
 
 export type { Actor } from '../../../../libs/signin/src/events.ts';
-export type Action =
-  | SignInAction
-  | 'chart_imported'
-  | 'opening_submitted'
-  | 'tax_set'
-  | 'balance_date_set'
-  | 'books_named'
-  | 'role_set'
-  | 'feed_bound'
-  | 'feed_unbound'
-  | 'coded'
-  | 'undone'
-  | 'items_imported'
-  | 'item_removed'
-  | 'rates_imported'
-  | 'line_same'
-  | 'line_different'
-  | 'report_line_set'
-  | 'gateway_set';
+export const actions = [
+  'chart_imported',
+  'opening_submitted',
+  'tax_set',
+  'tax_filed',
+  'tax_amendment_requested',
+  'tax_amendment_accepted',
+  'tax_amendment_declined',
+  'balance_date_set',
+  'books_named',
+  'role_set',
+  'feed_bound',
+  'feed_unbound',
+  'bank_account_added',
+  'bank_mapping_changed',
+  'coded',
+  'journal_booked',
+  'undone',
+  'items_imported',
+  'item_removed',
+  'supply_info_recorded',
+  'rates_imported',
+  'line_same',
+  'line_different',
+  'file_imported',
+  'upload_removed',
+  'line_excluded',
+  'line_included',
+  'report_line_set',
+  'gateway_set',
+  'exported',
+  'payroll_account_set',
+  'history_imported',
+  'history_withdrawn',
+] as const;
+export type Action = SignInAction | (typeof actions)[number];
 
 export type Event = Written<Action>;
 

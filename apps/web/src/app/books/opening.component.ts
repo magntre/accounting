@@ -1,10 +1,10 @@
 import { afterNextRender, Component, computed, ElementRef, inject, Injector } from '@angular/core';
-import { formatDay } from '../format.ts';
-import { NoticeComponent } from '../notice.component.ts';
+import { formatDay } from '../../../../../libs/web/src/format.ts';
+import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { API, SESSION } from '../services.ts';
 import { OpeningLinesComponent } from './opening-lines.component.ts';
 import { OpeningStore } from './opening-state.ts';
-import { difference, entryWords, mayEnter, problem, rowProblem, stateWords } from './opening-texts.ts';
+import { difference, entryWords, mayEnter, neverSent, problem, rowProblem, stateWords } from './opening-texts.ts';
 
 @Component({
   selector: 'app-opening',
@@ -31,7 +31,7 @@ import { difference, entryWords, mayEnter, problem, rowProblem, stateWords } fro
       @if (now.entry; as entry) {
         <div class="entry" tabindex="-1">
           <app-notice [wrong]="!entry.reversed && (entry.state === 'refused' || entry.state === 'conflicted')">
-            {{ stateWords(entry) }}, as at the end of {{ day(entry.date) }}. {{ entryWords(entry) }}
+            {{ stateWords(entry) }}, as at the end of {{ day(entry.date) }}. {{ entryWords(entry, now.sends) }}
             @if (entry.refusal) {
               An administrator has to look at it. Code: {{ entry.refusal }}
             }
@@ -45,6 +45,9 @@ import { difference, entryWords, mayEnter, problem, rowProblem, stateWords } fro
         <p>Not entered yet.</p>
       }
       @if (mayEnter(now.entry)) {
+        @if (!now.sends) {
+          <app-notice wrong>{{ neverSent }}</app-notice>
+        }
         <form (submit)="check($event, date, chosen)">
           <label>
             Balances as at the end of
@@ -121,6 +124,7 @@ export class OpeningComponent {
   protected readonly stateWords = stateWords;
   protected readonly entryWords = entryWords;
   protected readonly mayEnter = mayEnter;
+  protected readonly neverSent = neverSent;
   protected readonly difference = difference;
   protected readonly problem = problem;
   protected readonly rowProblem = rowProblem;

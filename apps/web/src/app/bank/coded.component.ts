@@ -1,0 +1,105 @@
+import { afterNextRender, Component, ElementRef, inject, Injector, input, output, type OnInit } from '@angular/core';
+import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
+import { API } from '../services.ts';
+import { BookingComponent } from './booking.component.ts';
+import { CodedStore } from './coded-state.ts';
+import type { Line } from './entry-state.ts';
+
+@Component({
+  selector: 'app-coded',
+  imports: [BookingComponent, NoticeComponent],
+  template: `
+    @let now = store.state();
+    @switch (now.kind) {
+      @case ('loading') {
+        <p class="muted" role="status">Loading the coding…</p>
+      }
+      @case ('failed') {
+        <app-notice wrong>The coding could not be loaded.</app-notice>
+        <p class="actions">
+          <button type="button" (click)="load()">Try again</button>
+          <button type="button" class="quiet" (click)="closed.emit()">Close</button>
+        </p>
+      }
+      @case ('coded') {
+        @let coding = now.coding;
+        <app-booking [caption]="coding.state === 'booked' ? 'What was booked' : 'What was to be booked'" [entry]="coding.entry" [decimals]="line().decimals" />
+        <div role="status">
+          @if (coding.state === 'pending') {
+            <p class="muted">On its way to the ledger. It can be taken back once it is booked.</p>
+          } @else if (coding.state === 'conflicted') {
+            <app-notice wrong>Not booked: the ledger already holds a different booking. An administrator has to sort this out.</app-notice>
+          } @else if (!coding.undo) {
+            <p class="muted">Taking it back books the opposite entry. Nothing is removed, and the line can then be coded again.</p>
+          } @else if (coding.undo.state === 'pending') {
+            <p class="muted">Being taken back. The line can be coded again once the ledger has the opposite entry.</p>
+          } @else if (coding.undo.state === 'refused') {
+            <app-notice wrong>The ledger refused to take it back: {{ coding.undo.refusal }}</app-notice>
+          } @else {
+            <app-notice wrong>Not taken back: the ledger already holds a different booking. An administrator has to sort this out.</app-notice>
+          }
+        </div>
+        @if (now.problems.length) {
+          <app-notice wrong>{{ now.problems.join(' ') }}</app-notice>
+        }
+        <div class="actions">
+          @if (coding.state === 'booked' && (!coding.undo || coding.undo.state === 'refused')) {
+            <button type="button" [disabled]="now.busy" (click)="takeBack()">Take back</button>
+          }
+          @if (coding.state === 'pending' || coding.undo?.state === 'pending') {
+            <button type="button" [disabled]="now.busy" (click)="load()">Check again</button>
+          }
+          <button type="button" class="quiet close" (click)="closed.emit()">Close</button>
+        </div>
+      }
+    }
+  `,
+  styles: `
+    :host {
+      display: flex;
+      flex-direction: column;
+      gap: var(--s3);
+      padding-block: var(--s3);
+      font-weight: 400;
+    }
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--s3);
+      margin: 0;
+    }
+  `,
+})
+export class CodedComponent implements OnInit {
+  readonly line = input.required<Line>();
+  readonly reopened = input.required<(id: string) => void>();
+  readonly closed = output<void>();
+  protected store!: CodedStore;
+  readonly #api = inject(API);
+  readonly #host = inject<ElementRef<HTMLElement>>(ElementRef);
+  readonly #injector = inject(Injector);
+
+  ngOnInit(): void {
+    this.store = new CodedStore(this.#api, this.line().id);
+    this.load();
+  }
+
+  protected load(): void {
+    this.#then(this.store.load());
+  }
+
+  protected takeBack(): void {
+    this.#then(this.store.takeBack());
+  }
+
+  #then(done: Promise<void>): void {
+    const reopened = this.reopened();
+    const { id } = this.line();
+    void done.then(() => {
+      if (this.store.state().kind === 'open') return reopened(id);
+      const host = this.#host.nativeElement;
+      afterNextRender(() => (host.querySelector<HTMLElement>('button.close') ?? host.querySelector('button'))?.focus(), { injector: this.#injector });
+    });
+  }
+}

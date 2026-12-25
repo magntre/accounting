@@ -1,0 +1,19 @@
+{
+  "name": "sending",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "library",
+  "targets": {
+    "typecheck": {
+      "cache": true,
+      "inputs": ["{workspaceRoot}/libs/**/*", "{workspaceRoot}/tsconfig.base.json"],
+      "executor": "nx:run-commands",
+      "options": { "command": "tsc -p libs/sending/tsconfig.json" }
+    },
+    "test": {
+      "cache": true,
+      "inputs": ["{workspaceRoot}/apps/**/*.ts", "{workspaceRoot}/apps/*/migrations/*.sql", "{workspaceRoot}/libs/**/*"],
+      "executor": "nx:run-commands",
+      "options": { "command": "node --test \"libs/sending/src/**/*.test.ts\"" }
+    }
+  }
+}

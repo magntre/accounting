@@ -151,6 +151,14 @@ test('a booked line stays as on its way, also when older lines arrive after it',
   assert.equal(ready(lines).lines[0]?.coding?.state, 'pending');
 });
 
+test('a line whose coding was taken back is open again in its place', async () => {
+  const { lines } = store(served);
+  await lines.load();
+  lines.booked('one');
+  lines.reopened('one');
+  assert.deepEqual([ids(lines), ready(lines).lines[0]?.coding], [['one'], null]);
+});
+
 test('among lines still to code a booked one leaves and is counted off, and an emptied page is asked again', async () => {
   const { lines, paths } = store(served);
   await lines.load();
@@ -164,4 +172,16 @@ test('among lines still to code a booked one leaves and is counted off, and an e
   await last.lines.load();
   last.lines.booked('x');
   assert.deepEqual([ids(last.lines), ready(last.lines).open], [[], 0]);
+});
+
+test('a line left out or put back changes in its place, and leaves the lines still to code', async () => {
+  const { lines } = store(() => ({ accounts, lines: [line('one'), line('two')], next: null, open: 2 }));
+  await lines.load();
+  for (const excluded of ['twice', null]) {
+    lines.marked('one', excluded);
+    assert.equal(ready(lines).lines[0]!.excluded, excluded);
+  }
+  await lines.showOnlyOpen(true);
+  lines.marked('one', 'twice');
+  assert.deepEqual([ids(lines), ready(lines).open], [['two'], 1]);
 });

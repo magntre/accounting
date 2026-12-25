@@ -91,6 +91,8 @@ services:
       - log_min_duration_statement=500ms
       - -c
       - log_parameter_max_length=0
+      - -c
+      - log_parameter_max_length_on_error=0
     volumes:
       - database:/var/lib/postgresql
       - ./database:/docker-entrypoint-initdb.d:ro
@@ -214,6 +216,8 @@ services:
     <<: [*service, *hardened, *accounting]
     profiles: [web]
     command: ["serve"]
+    mem_limit: 1g
+    pids_limit: 256
     networks: [back, front]
     ports:
       - "${MAGNTRE_WEB_ADDRESS:-127.0.0.1}:${MAGNTRE_WEB_PORT:-443}:8443"
@@ -221,6 +225,7 @@ services:
     environment:
       <<: [*books, *ledger-calls]
       ACCOUNTING_LEDGER_ACCESS: read
+      ACCOUNTING_TENANT_FILE: /tenant
       ACCOUNTING_WEB_ORIGIN: ${ACCOUNTING_WEB_ORIGIN:-}
       ACCOUNTING_WEB_LISTEN: 0.0.0.0:8443
       ACCOUNTING_WEB_CERT: /web/server.pem
@@ -232,6 +237,7 @@ services:
       - ${MAGNTRE_HOME:?}/accounting/core-ca.pem:/pki/core-ca.pem:ro
       - ${MAGNTRE_HOME:?}/accounting/server-ca.pem:/pki/server-ca.pem:ro
       - ${MAGNTRE_HOME:?}/web:/web:ro
+      - ${MAGNTRE_HOME:?}/tenant:/tenant:ro
     depends_on:
       core:
         condition: service_started

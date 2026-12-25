@@ -1,0 +1,19 @@
+{
+  "name": "web-lib",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "library",
+  "targets": {
+    "typecheck": {
+      "cache": true,
+      "inputs": ["{workspaceRoot}/libs/web/**/*", "{workspaceRoot}/tsconfig.base.json"],
+      "executor": "nx:run-commands",
+      "options": { "command": "tsc -p libs/web/tsconfig.json" }
+    },
+    "test": {
+      "cache": true,
+      "inputs": ["{workspaceRoot}/libs/web/**/*"],
+      "executor": "nx:run-commands",
+      "options": { "command": "node --test \"libs/web/src/**/*.test.ts\"" }
+    }
+  }
+}
