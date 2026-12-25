@@ -24,25 +24,33 @@ type Row = {
   hash: string | null;
   reason: NonNullable<Kept['held']>['reason'] | null;
   envelope: boolean | null;
+  dismissed: Kept['dismissed'] | null;
 };
 
-async function readKept(client: PoolClient, tenant: string, invoiceId: string): Promise<Kept> {
+export async function lockInvoice(client: PoolClient, tenant: string, invoiceId: string): Promise<void> {
   await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`invoice ${tenant} ${invoiceId}`]);
+}
+
+async function readKept(client: PoolClient, tenant: string, invoiceId: string): Promise<Kept> {
+  await lockInvoice(client, tenant, invoiceId);
   await client.query('INSERT INTO sent_invoices (tenant_id, source_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [
     tenant,
     invoiceId,
   ]);
   const { rows } = await client.query<Row>(
     `SELECT newest_sent_at::text AS "newestSentAt", accepted, held_hash AS hash, held_reason AS reason,
-       held_envelope AS envelope
-     FROM sent_invoices WHERE tenant_id = $1 AND source_id = $2`,
+       held_envelope AS envelope,
+       (SELECT jsonb_object_agg(r.content_sha256, r.reason) FROM held_resolutions r
+        WHERE r.tenant_id = s.tenant_id AND r.source_id = s.source_id AND r.resolution = 'dismissed') AS dismissed
+     FROM sent_invoices s WHERE tenant_id = $1 AND source_id = $2`,
     [tenant, invoiceId],
   );
-  const { newestSentAt, accepted, hash, reason, envelope } = rows[0]!;
+  const { newestSentAt, accepted, hash, reason, envelope, dismissed } = rows[0]!;
   return {
     newestSentAt: newestSentAt === null ? undefined : BigInt(newestSentAt),
     accepted: accepted ?? undefined,
     held: hash === null ? undefined : { hash, reason: reason!, envelope: envelope! },
+    dismissed: dismissed ?? undefined,
   };
 }
 
@@ -53,10 +61,11 @@ export async function keepDelivery(
   delivery: Delivery,
   body: string,
   book: Book,
+  { again = false } = {},
 ): Promise<Verdict> {
   const { invoiceId, contact } = delivery;
   const kept = await readKept(client, tenant, invoiceId);
-  let verdict = judgeDelivery(kept, delivery);
+  let verdict = judgeDelivery(again ? { ...kept, held: undefined } : kept, delivery);
   if (contact && verdict.outcome !== 'STALE') await keepContact(client, tenant, contact);
   if (verdict.outcome === 'ACCEPTED') {
     await client.query('SAVEPOINT booking');

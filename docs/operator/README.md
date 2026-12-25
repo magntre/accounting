@@ -625,8 +625,7 @@ contact per tenant and source id. A refused contact names the field in
 `ReceiveInvoice` books an invoice and its payments, or holds the delivery and says
 why. Before the billing system is pointed here, set up the books and the tax
 settings, give accounts the roles `receivable`, `sales` (an income account),
-`tax` and `tax_pending`, and map each gateway. A held delivery cannot yet be
-released here, and sending it again unchanged leaves it held. A missing role
+`tax` and `tax_pending`, and map each gateway. A missing role
 fails the call, and the sender tries again. The postings wait for `outbox run`
 or `outbox deliver`; one that the ledger refuses cannot yet be sent again.
 
@@ -636,6 +635,21 @@ among the [open items](#open-invoices-and-bills) under the same number and curre
 with an open amount that
 is its total less what was paid by that date, and with no bank line paying it: its
 later payments are booked against that entry. Otherwise it is held.
+
+A held delivery posts nothing, and sending it again unchanged leaves it held:
+
+```sh
+accounting held list --tenant <tenant>
+accounting held release --tenant <tenant> --invoice <id> --note "gateway mapped" [--by <name>]
+accounting held dismiss --tenant <tenant> --invoice <id> --note "a test invoice" [--by <name>]
+```
+
+Release it once the cause is fixed, for example a gateway that was not mapped: the
+kept delivery is taken in again, and stays held if the cause remains. Dismiss one
+whose content must never be booked: the sender is still answered that it is held, also
+when it sends the same content again. A different delivery of the invoice is
+judged on its own. `total` is an amount in the invoice's currency, and empty when
+it cannot be read.
 
 A payment a billing system reports will go to a clearing account, never
 straight to a bank account: the bank line that pays it out is coded to the same

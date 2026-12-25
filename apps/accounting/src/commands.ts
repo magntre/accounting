@@ -7,6 +7,7 @@ import { codingCommands } from './coding-commands.ts';
 import { exit, refuse, type Command, type Host, type Output, type Services, type Values } from './command.ts';
 import { documentCommands } from './document-commands.ts';
 import { gatewayCommands } from './gateway-commands.ts';
+import { heldCommands } from './held-commands.ts';
 import { judge, readFacts } from './database/check.ts';
 import type { Database } from './database/database.ts';
 import { loadMigrations, migrate } from './database/migrations.ts';
@@ -71,6 +72,7 @@ const commands: Record<string, Command> = {
   ...codingCommands,
   ...documentCommands,
   ...gatewayCommands,
+  ...heldCommands,
   ...rateCommands,
   ...taxCommands,
   ...userCommands,
@@ -98,6 +100,8 @@ const usage = `usage: accounting migrate | check | serve | listen
        accounting accounts role --tenant T --code CODE --role tax|tax_pending|receivable|payable|gateway_clearing|sales [--by NAME]
        accounting gateways set --tenant T --gateway G --currency C --code CODE [--by NAME]
        accounting gateways list --tenant T [--history]
+       accounting held list --tenant T
+       accounting held release | dismiss --tenant T --invoice ID --note TEXT [--by NAME]
        accounting tax set --tenant T --from D --basis payments --filing-months N --cycle-end M --balance-month M [--by NAME]
        accounting tax show --tenant T
        accounting rates import --tenant T [--confirm] [--by NAME] < rates.csv
@@ -111,7 +115,7 @@ const usage = `usage: accounting migrate | check | serve | listen
        accounting users list --tenant T`;
 
 function parse(argv: string[]): { name: string; values: Values } | undefined {
-  const words = ['accounts', 'bank', 'gateways', 'open-items', 'outbox', 'rates', 'tax', 'users'].includes(argv[0]) ? 2 : 1;
+  const words = ['accounts', 'bank', 'gateways', 'held', 'open-items', 'outbox', 'rates', 'tax', 'users'].includes(argv[0]) ? 2 : 1;
   const name = argv.slice(0, words).join(' ');
   const command: Pick<Command, 'required' | 'optional' | 'flags' | 'writes'> | undefined =
     name === 'migrate' ? { required: [] } : Object.hasOwn(commands, name) ? commands[name] : undefined;
