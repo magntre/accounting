@@ -17,6 +17,7 @@ import { UnreadableInput } from './input.ts';
 import { loadMigrations, migrate } from './database/migrations.ts';
 import { journalCommands } from './journal/commands.ts';
 import { userCommands } from './users/commands.ts';
+import { serveWeb } from './web/serve.ts';
 import { insecure, migratorSettings, serverSettings } from './settings.ts';
 import { setup } from './setup.ts';
 
@@ -28,6 +29,13 @@ const commands: Record<string, Command> = {
     options: [],
     act: async (_database, _values, { say }) => {
       say('check passed');
+      return exit.done;
+    },
+  },
+  serve: {
+    options: [],
+    act: async (database, _values, output, env) => {
+      await serveWeb(database, env, output);
       return exit.done;
     },
   },
@@ -190,7 +198,7 @@ const commands: Record<string, Command> = {
   },
 };
 
-const usage = `usage: payroll-nz migrate | check
+const usage = `usage: payroll-nz migrate | check | serve
        payroll-nz setup --tenant T --time-zone Pacific/Auckland
        payroll-nz employees import --tenant T --by NAME < employees.csv
        payroll-nz employees list --tenant T
@@ -242,6 +250,7 @@ async function runMigrate(env: Env, { say }: Output): Promise<number> {
 
 async function runChecked(command: Command, values: Values, env: Env, output: Output): Promise<number> {
   const pool = new pg.Pool({ ...serverSettings(env), connectionTimeoutMillis: connectionTimeout });
+  pool.on('error', (error) => output.warn(`database connection lost: ${error.message}`));
   const database = new Database(pool);
   try {
     const problems = judge(await database.read(readFacts), loadMigrations());

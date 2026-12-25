@@ -29,7 +29,7 @@ export function refusal(request: Request, origin: URL, mediaTypes: readonly stri
   if (!hostAllowed(request.host, origin)) return 'wrong_host';
   if (reads(request.method)) return undefined;
   if (request.origin !== origin.origin) return 'wrong_origin';
-  const type = request.contentType?.split(';')[0].trim().toLowerCase() ?? '';
+  const type = request.contentType?.split(';')[0]!.trim().toLowerCase() ?? '';
   return mediaTypes.includes(type) ? undefined : 'unsupported_media_type';
 }
 
@@ -40,7 +40,7 @@ export const postsForms = (mediaTypes: readonly string[]) => mediaTypes.some((ty
 const escaped: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' };
 
 export function onward(location: string): string {
-  const to = location.replace(/[&<>"]/g, (character) => escaped[character]);
+  const to = location.replace(/[&<>"]/g, (character) => escaped[character]!);
   return `<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=${to}"><title>One moment</title><a href="${to}">Continue</a>`;
 }
 

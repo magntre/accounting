@@ -3,13 +3,14 @@
 ## Operator commands
 
 The commands are those of `apps/payroll-nz/src/commands.ts`. There is no deploy
-bundle yet, and no interface. The database is `payroll_nz`, on the installation's
+bundle yet, and no pages. The database is `payroll_nz`, on the installation's
 server, owned by the role `payroll_nz_migrator`. The role `payroll_nz_server`
 owns nothing. Both roles and the database are made by whoever runs the server.
 
 | Command | What it does |
 |---|---|
 | `migrate` | brings the database up to this release, as its owner |
+| `serve` | runs the [web server](#web-server) |
 | `check` | refuses a database or a role that could get round tenant isolation; every command but `migrate` runs it first |
 | `setup --tenant T --time-zone Z` | records the employer of a tenant, once |
 | `employees import --tenant T --by NAME` | reads employees as CSV on standard input |
@@ -249,9 +250,46 @@ and alone enters and decides family violence leave. An owner does not approve
 their own entry while another linked, enabled owner may: when that person is
 away for long, `users disable` or `users unlink` them. Payroll keeps its own
 users and sessions: no accounting account or session works here. The pages
-people sign in to are not built yet, so these rules are not enforced yet
+that enter and approve are not built yet: the web server only signs a user in
+and out, and the commands above do not check a user's role
 ([ADR 0005](../../docs/adr/0005-sign-in.md),
 [ADR 0011](../../docs/adr/0011-payroll-users.md)).
+
+## Web server
+
+`serve` listens for browsers over TLS 1.3. There are no pages yet, so sign-in
+ends on an address that is not found. The sign-in provider returns to
+`/auth/callback` under the origin. When stopped, it first finishes the requests
+under way, for up to `PAYROLL_NZ_WEB_REQUEST_SECONDS`, 30 unless set.
+
+| Request | Answer |
+|---|---|
+| `GET healthz` | `{"status":"ok"}`, or 503 without the database |
+| `GET api/signin/providers` | the providers' names and labels |
+| `POST api/signin` with `{"provider"}` | `{"redirect"}`, the provider's address; the first time also send `"code"`, the one-time code of `users add` |
+| `GET api/session` | `{"user":{"name"},"permissions","timeZone"}` |
+| `DELETE api/session` | 204, and signs out |
+
+A clerk's permissions are `employees.read`, `hours.read`, `hours.enter`,
+`leave.read` and `leave.enter`. An owner also has `hours.approve`,
+`leave.approve`, `leave.sensitive`, `pay.read`, `pay.run` and `pay.approve`.
+
+`POST` and `DELETE` need the origin in `Origin` and
+`Content-Type: application/json`. A refusal answers
+`{"error":{"code","message","requestId"}}`: 401 when not signed in, 403 for a
+missing permission or another origin, 404 for any other request, and 429 with
+`Retry-After` when asked too often. No answer may be cached.
+
+| Setting | Value |
+|---|---|
+| `PAYROLL_NZ_WEB_ORIGIN` | the address people use, such as `https://pay.example`, with no path |
+| `PAYROLL_NZ_WEB_LISTEN` | address and port to listen on, such as `0.0.0.0:8443` |
+| `PAYROLL_NZ_WEB_CERT`, `PAYROLL_NZ_WEB_KEY` | files with the certificate browsers see and its key |
+| `PAYROLL_NZ_SIGNIN_<NAME>_ISSUER`, `_CLIENT_ID`, `_CLIENT_SECRET_FILE`, `_TENANTS`, `_LABEL` | each provider named in `PAYROLL_NZ_SIGNIN_PROVIDERS` |
+
+The limits, the session times and the settings for a proxy are those of the
+[accounting server](../../docs/operator/README.md) with `PAYROLL_NZ` as the
+prefix. `PAYROLL_NZ_WEB_ROOT` and `PAYROLL_NZ_WEB_CSV_BYTES` are not used.
 
 ## Hours
 

@@ -13,7 +13,7 @@ const setupArguments = ['setup', '--tenant', tenant, '--time-zone', 'Pacific/Auc
 const at = (role: string) => `postgres://${role}@database:5432/payroll_nz`;
 
 test('an unknown command or a missing or extra option shows the usage', async () => {
-  for (const argv of [[], ['serve'], ['toString'], ['setup', '--tenant', tenant], ['check', '--tenant', tenant], ['migrate', 'now']]) {
+  for (const argv of [[], ['serve', 'now'], ['toString'], ['setup', '--tenant', tenant], ['check', '--tenant', tenant], ['migrate', 'now']]) {
     const { status, text } = await ran(argv);
     assert.equal(status, 2, argv.join(' '));
     assert.match(text, /^usage: payroll-nz /, argv.join(' '));
