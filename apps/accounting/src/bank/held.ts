@@ -2,7 +2,7 @@ import type { PoolClient } from 'pg';
 import { isTenant as isUuid, type Database } from '../database/database.ts';
 import { refused, type Refused } from '../refusal.ts';
 import { record, type Actor } from '../users/events.ts';
-import { mayBeSame, type Kept } from './feed.ts';
+import { heldDays, mayBeSame, type Kept } from './feed.ts';
 import { lockBankAccount } from './lines.ts';
 
 type Waiting = { account: string; feed: string; date: string; amount: string; currency: string; description: string; gone: boolean };
@@ -10,13 +10,13 @@ type Waiting = { account: string; feed: string; date: string; amount: string; cu
 const unknown = refused({ code: 'no_line', message: 'there is no such line, or its upload is removed' });
 const notHeld = refused({ code: 'not_held', message: 'the line is not held' });
 
-async function waitingLine(client: PoolClient, tenant: string, line: string): Promise<Waiting | Refused> {
+async function waitingLine(client: PoolClient, tenant: string, line: string, lock: boolean): Promise<Waiting | Refused> {
   const found = await client.query<{ account: string }>(
     'SELECT bank_account_id AS account FROM bank_lines WHERE tenant_id = $1 AND id = $2',
     [tenant, line],
   );
   if (!found.rows.length) return unknown;
-  await lockBankAccount(client, tenant, found.rows[0].account);
+  if (lock) await lockBankAccount(client, tenant, found.rows[0].account);
   const joined = await client.query('SELECT FROM bank_lines WHERE tenant_id = $1 AND id = $2 AND same_as IS NOT NULL', [tenant, line]);
   if (joined.rows.length) return notHeld;
   const { rows } = await client.query<Waiting & { held: boolean }>(
@@ -35,7 +35,7 @@ async function waitingLine(client: PoolClient, tenant: string, line: string): Pr
   return waiting;
 }
 
-async function keptLines(client: PoolClient, tenant: string, { account, feed, amount }: Waiting, line?: string): Promise<Kept[]> {
+async function keptLines(client: PoolClient, tenant: string, { account, feed, date, amount }: Waiting, line?: string): Promise<Kept[]> {
   const { rows } = await client.query<Omit<Kept, 'amount'> & { amount: string }>(
     `SELECT l.id AS line, v.number AS version, v.line_date::text AS date, v.amount::text AS amount, v.description,
        l.held, l.gone_at IS NOT NULL AS gone,
@@ -45,10 +45,10 @@ async function keptLines(client: PoolClient, tenant: string, { account, feed, am
          WHERE m.tenant_id = $1 AND m.line_id = l.id AND m.released_at IS NULL) AS matched
      FROM bank_lines l JOIN bank_line_versions v ON v.tenant_id = l.tenant_id AND v.line_id = l.id
      WHERE l.tenant_id = $1 AND l.bank_account_id = $2 AND ($4::uuid IS NULL OR l.id = $4) AND l.removed_at IS NULL
-       AND v.amount = $5 AND NOT EXISTS (SELECT FROM bank_line_versions n
+       AND v.amount = $5 AND v.line_date BETWEEN $6::date - $7::int AND $6::date + $7::int AND NOT EXISTS (SELECT FROM bank_line_versions n
          WHERE n.tenant_id = v.tenant_id AND n.line_id = v.line_id AND n.number > v.number)
      ORDER BY v.line_date, l.created_at, l.id`,
-    [tenant, account, feed, line ?? null, amount],
+    [tenant, account, feed, line ?? null, amount, date, heldDays],
   );
   return rows.map((row) => ({ ...row, amount: BigInt(row.amount) }));
 }
@@ -83,7 +83,7 @@ const fits = ({ date, amount }: Waiting) => (kept: Kept) => mayBeSame({ date, am
 export async function heldCandidates(database: Database, tenant: string, line: string): Promise<string[] | Refused> {
   if (!isUuid(line)) return unknown;
   return database.withTenant(tenant, async (client) => {
-    const waiting = await waitingLine(client, tenant, line);
+    const waiting = await waitingLine(client, tenant, line, false);
     if ('refused' in waiting) return waiting;
     return (await keptLines(client, tenant, waiting)).filter(fits(waiting)).map((kept) => kept.line);
   });
@@ -98,7 +98,7 @@ export async function decideHeld(
 ): Promise<Refused | undefined> {
   if (!isUuid(line) || (same !== null && !isUuid(same))) return unknown;
   return database.withTenant(tenant, async (client) => {
-    const waiting = await waitingLine(client, tenant, line);
+    const waiting = await waitingLine(client, tenant, line, true);
     if ('refused' in waiting) return waiting;
     if (same === null) {
       await client.query('UPDATE bank_lines SET held = false WHERE tenant_id = $1 AND id = $2', [tenant, line]);

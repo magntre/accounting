@@ -16,7 +16,7 @@ export type EntryState =
       readonly busy: boolean;
     };
 
-export type Line = { readonly id: string; readonly amount: bigint; readonly decimals: number };
+export type Line = { readonly id: string; readonly amount: bigint; readonly decimals: number; readonly text: string };
 
 function failure(error: unknown): ApiError {
   if (error instanceof ApiError) return error;

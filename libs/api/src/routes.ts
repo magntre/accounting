@@ -34,6 +34,7 @@ export type SignInStart = { redirect: string };
 
 export type SessionView = {
   user: { name: string };
+  businessName: string | null;
   country: string;
   currency: string;
   decimals: number;
