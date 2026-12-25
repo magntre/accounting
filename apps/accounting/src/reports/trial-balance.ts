@@ -90,3 +90,26 @@ export function buildTrialBalance(
     }));
   return { date, currency, oneMoment, final, lockedThrough, accounts, totals };
 }
+
+export type Range = { from: string; to: string };
+
+export function dayBefore(date: string): string {
+  return new Date(Date.parse(`${date}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+}
+
+const amounts = ({ rows }: Read) =>
+  rows.map((row) => `${row.account_id} ${row.currency} ${row.debits} ${row.credits}`).sort().join();
+
+export async function readRange(read: (date: string) => Promise<Read>, { from, to }: Range) {
+  let start = await read(dayBefore(from));
+  let end = await read(to);
+  let changed = false;
+  for (let again = 0; again < 2 && !(start.final && start.oneMoment); again += 1) {
+    const now = await read(dayBefore(from));
+    changed = amounts(now) !== amounts(start);
+    start = now;
+    if (!changed) break;
+    end = await read(to);
+  }
+  return { start, end, changed };
+}

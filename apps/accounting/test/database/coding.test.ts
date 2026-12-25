@@ -14,7 +14,7 @@ import type { Ledger } from '../../src/ledger.ts';
 import { postingStore } from '../../src/outbox/store.ts';
 import { reportLineAccounts, setReportLine } from '../../src/reports/lines.ts';
 import { profitAndLoss } from '../../src/reports/profit-and-loss.ts';
-import { trialBalance } from '../../src/reports/reports.ts';
+import { accountLines, trialBalance } from '../../src/reports/reports.ts';
 import type { Reads } from '../../src/reports/trial-balance.ts';
 import { setBalanceDate } from '../../src/books/balance-date.ts';
 import { setTax } from '../../src/tax/settings.ts';
@@ -329,7 +329,28 @@ test('a line that pays a bill stores what it paid and what fell due, until it is
   assert.match(said.join(), /bank undo/);
   const original = await planReversal(server, mine, first.key);
   assert.ok(!('refused' in original));
-  await settle(await saveReversal(server, mine, original), 'booked');
+  const reversal = await saveReversal(server, mine, original);
+  await settle(reversal, 'booked');
+  await inTenant(`UPDATE accounts SET ledger_account_id = 'bank-ledger' WHERE code = '100' AND ledger_account_id IS NULL`);
+  const books = {
+    getBalance: async () => ({ totals: [], final: true, locked_through: '' }),
+    listAccountLines: async () => ({
+      lines: [first.id, reversal, 'elsewhere'].map((entry_id) => ({ entry_id, currency: 'NZD', amount: '4600' })),
+    }),
+  } as unknown as Reads;
+  const another = randomUUID();
+  await inTenant(`INSERT INTO documents (tenant_id, id, kind, number, party, document_date, currency)
+    VALUES ('${mine}', '${another}', 'bill', '2', 'Another', '2025-03-01', 'NZD')`);
+  await inTenant(`INSERT INTO allocations (tenant_id, match_id, position, document_id, amount)
+    SELECT tenant_id, id, 2, '${another}', 1 FROM bank_matches WHERE posting_id = '${first.id}'`);
+  const view = await accountLines(server, books, mine, { code: '100', from: '2025-05-01', to: '2025-05-31' });
+  assert.ok('lines' in view);
+  const billed = { id: document, kind: 'bill', number: '1', party: 'Someone' };
+  const paidFor = [billed, { id: another, kind: 'bill', number: '2', party: 'Another' }];
+  assert.deepEqual(
+    view.lines.map(({ description, bankLineId, documents }) => [description, bankLineId, documents]),
+    [['y', paying, paidFor], ['y', paying, paidFor], [null, null, []]],
+  );
   assert.equal(await paid(), '0');
   assert.deepEqual(await fallen(), [{ tax: 1800, count: 4 }]);
   assert.equal(await removeItem(server, mine, document, who), undefined);

@@ -23,6 +23,7 @@ const built: Record<string, Pick<Route, 'loadComponent'>> = {
   'settings/chart': { loadComponent: () => import('./books/chart.component.ts').then((file) => file.ChartComponent) },
   'settings/opening': { loadComponent: () => import('./books/opening.component.ts').then((file) => file.OpeningComponent) },
   'bank/lines': { loadComponent: () => import('./bank/lines.component.ts').then((file) => file.BankLinesComponent) },
+  'reports/balance-sheet': { loadComponent: () => import('./reports/balance-sheet.component.ts').then((file) => file.BalanceSheetComponent) },
   'reports/profit': { loadComponent: () => import('./reports/profit.component.ts').then((file) => file.ProfitComponent) },
   'reports/trial-balance': { loadComponent: () => import('./reports/trial-balance.component.ts').then((file) => file.TrialBalanceComponent) },
 };

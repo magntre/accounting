@@ -152,6 +152,7 @@ test('the reports list what is not booked up to the date and mark our entries, f
       return read;
     },
     getTrialBalance: async () => ({ rows: [], final: false, locked_through: '' }),
+    getBalance: async () => ({ totals: [], final: false, locked_through: '' }),
   } as unknown as Reads;
   const asked = { code: '100', from: '2026-01-01', to: '2026-03-31' };
   const report = async (tenant: string, to = asked.to) => {

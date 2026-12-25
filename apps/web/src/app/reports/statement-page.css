@@ -1,0 +1,12 @@
+h2 {
+  margin: 0;
+  font-size: var(--body);
+  font-weight: var(--strong);
+}
+
+.check {
+  flex-direction: row;
+  align-items: center;
+  align-self: end;
+  gap: var(--s2);
+}
