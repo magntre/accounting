@@ -21,6 +21,7 @@ import { profitAndLoss } from '../../src/reports/profit-and-loss.ts';
 import { accountLines, trialBalance } from '../../src/reports/reports.ts';
 import type { Reads } from '../../src/reports/trial-balance.ts';
 import { setBalanceDate } from '../../src/books/balance-date.ts';
+import { taxReturnPreview } from '../../src/tax/returns.ts';
 import { setTax } from '../../src/tax/settings.ts';
 
 const name = `test_${randomUUID().replaceAll('-', '')}`;
@@ -249,12 +250,28 @@ test('bank code and bank undo show first, book with --book and record who did it
 
   assert.equal((await command(`${code} --book --by someone`, given))[0], exit.done);
   assert.match((await command(code, given))[1], /\(booked\): undo it first/);
+  const returned = await taxReturnPreview(server, mine, { periodEnd: '2025-09-30' }, who.now);
+  assert.ok('boxes' in returned, JSON.stringify(returned));
+  assert.equal(returned.lines.find(({ bankLineId }) => bankLineId === other)?.description, 'x');
+  assert.deepEqual([returned.boxes['11'].amount, returned.toPay.amount, returned.uncodedLines], ['23000', '-3000', 1]);
+  const later = () => taxReturnPreview(server, mine, { periodEnd: '2026-03-31' }, who.now);
+  const unfiled = async () => {
+    const found = await later();
+    assert.ok('boxes' in found, JSON.stringify(found));
+    return [found.unfiled.count, found.unfiled.items.length, found.lines.length, found.boxes['11'].amount];
+  };
+  assert.deepEqual(await unfiled(), [2, 2, 0, '0']);
   assert.match((await command('bank lines --account 100'))[1], new RegExp(`${other} .*\\[coded: acc:bank/${other}/1 booked]`));
   const state = async () => (await lineCoding(server, mine, other))?.coding?.state;
   assert.equal(await state(), 'booked');
   assert.match((await command(undo))[1], /undo of acc:bank.*nothing is written/s);
   assert.equal((await command(`${undo} --book --by someone`))[0], exit.done);
   assert.equal(await state(), undefined);
+  const after = await taxReturnPreview(server, mine, { periodEnd: '2025-09-30' }, who.now);
+  assert.ok('boxes' in after, JSON.stringify(after));
+  assert.equal(after.lines.filter(({ bankLineId }) => bankLineId === other).length, 0);
+  assert.equal(after.uncodedLines, returned.uncodedLines + 1);
+  assert.deepEqual(await unfiled(), [1, 1, 0, '0']);
   assert.match((await command(undo))[1], /there is no coded line/);
 
   assert.ok('id' in (await saveCoding(server, mine, other, parts, who)));
@@ -365,7 +382,17 @@ test('a line that pays a bill stores what it paid and what fell due, until it is
   assert.equal(removal?.refused[0].code, 'item_paid');
   await assert.rejects(inTenant(`UPDATE documents SET removed_at = now() WHERE id = '${document}'`), /paid document/);
   assert.deepEqual(await fallen(), [{ tax: 600, count: 1 }]);
+  const pending = await taxReturnPreview(server, mine, { periodEnd: '2025-09-30' }, who.now);
+  assert.ok('boxes' in pending, JSON.stringify(pending));
+  assert.deepEqual(pending.unclaimed, []);
   await settle(first.id, 'booked');
+  const unclaimed = await taxReturnPreview(server, mine, { periodEnd: '2025-09-30' }, who.now);
+  assert.ok('boxes' in unclaimed, JSON.stringify(unclaimed));
+  assert.deepEqual(
+    unclaimed.unclaimed.map(({ tax, date, document }) => [tax.amount, date, document?.number]),
+    [['600', '2025-05-02', '1']],
+  );
+  assert.equal(unclaimed.lines.filter((each) => each.document).length, 0);
   const rest = randomUUID();
   await moneyOut(rest, -6900);
   const second = await saveCoding(server, mine, rest, [{ document: document.toUpperCase(), amount: '-69.00' }], who);
