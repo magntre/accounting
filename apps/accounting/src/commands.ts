@@ -3,6 +3,7 @@ import pg from 'pg';
 import { bankCommands } from './bank-commands.ts';
 import { chartFile, importAccounts } from './books/import-accounts.ts';
 import { setupBooks } from './books/setup.ts';
+import { codingCommands } from './coding-commands.ts';
 import { exit, refuse, type Command, type Host, type Output, type Services, type Values } from './command.ts';
 import { judge, readFacts } from './database/check.ts';
 import type { Database } from './database/database.ts';
@@ -57,6 +58,7 @@ const commands: Record<string, Command> = {
   },
   ...postingCommands,
   ...bankCommands,
+  ...codingCommands,
   ...taxCommands,
   ...userCommands,
 };
@@ -75,6 +77,8 @@ const usage = `usage: accounting migrate | check | serve
        accounting bank remove-upload --tenant T --upload ID [--by NAME]
        accounting bank exclude --tenant T --line ID --reason R [--by NAME]
        accounting bank include --tenant T --line ID [--by NAME]
+       accounting bank code --tenant T --line ID [--book] [--by NAME] < parts.json
+       accounting bank undo --tenant T --line ID [--book] [--by NAME]
        accounting accounts role --tenant T --code CODE --role tax|tax_pending|receivable|payable [--by NAME]
        accounting tax set --tenant T --from D --basis payments --filing-months N --cycle-end M --balance-month M [--by NAME]
        accounting tax show --tenant T

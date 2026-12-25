@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import type { PoolClient } from 'pg';
 import type { Database } from '../database/database.ts';
 import type { State } from '../outbox/store.ts';
 import { refused, type Refused } from '../refusal.ts';
@@ -45,7 +46,12 @@ export async function planReversal(database: Database, tenant: string, key: stri
   return judgeReversal(original) ?? original!;
 }
 
-export async function saveReversal(database: Database, tenant: string, original: Original): Promise<string> {
+export async function saveReversal(
+  database: Database,
+  tenant: string,
+  original: Original,
+  also?: (client: PoolClient) => Promise<void>,
+): Promise<string> {
   const key = reversalKey(original.key);
   return database.withTenant(tenant, async (client) => {
     await lockPostings(client, tenant);
@@ -74,6 +80,7 @@ export async function saveReversal(database: Database, tenant: string, original:
        FROM tax_dues WHERE tenant_id = $1 AND posting_id = $3`,
       [tenant, id, original.id],
     );
+    await also?.(client);
     return id;
   });
 }

@@ -9,7 +9,7 @@ import { postingStore } from './outbox/store.ts';
 import { verifyBooked } from './outbox/verify.ts';
 import { refused, type Refused } from './refusal.ts';
 
-function delivery({ database, ledger }: Services, tenant: string, command: string, { warn }: Output): Delivery {
+export function delivery({ database, ledger }: Services, tenant: string, command: string, { warn }: Output): Delivery {
   return {
     tenant,
     store: postingStore(database, tenant),
@@ -35,7 +35,7 @@ function outcome({ key, date, state, entryId, refusal, why }: Delivered): string
   return [key, date, state, detail].filter(Boolean).join(' ');
 }
 
-function report(postings: Delivered[], { say }: Output): number {
+export function report(postings: Delivered[], { say }: Output): number {
   for (const posting of postings) say(outcome(posting));
   return postings.every(({ state }) => state === 'booked') ? exit.done : exit.failed;
 }
@@ -52,7 +52,7 @@ function describeOpening(opening: Opening, { say }: Output): void {
   }
 }
 
-async function send(context: Delivery, id: string, output: Output): Promise<number> {
+export async function send(context: Delivery, id: string, output: Output): Promise<number> {
   const done = await deliverPending(context);
   const sent = done.length ? done : (await context.store.postings()).filter((posting) => posting.id === id);
   return report(sent, output);
