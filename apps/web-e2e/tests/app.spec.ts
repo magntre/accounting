@@ -1,0 +1,45 @@
+import { expect, test } from './fixtures.ts';
+
+test.use({ baseURL: 'https://accounting:8443' });
+
+test.beforeEach(async ({ page }) => {
+  await page.route('**/api/session', (route) => route.fulfill({ json: { user: { name: 'Robin Vale' } } }));
+});
+
+test('the app serves its page under its policy', async ({ page }) => {
+  const answer = await page.goto('/');
+  expect(answer?.headers()['content-security-policy']).toContain("default-src 'none'");
+  await expect(page).toHaveURL('/overview/summary');
+  await expect(page.getByRole('heading', { name: 'Summary' })).toBeVisible();
+  const fonts = await page.evaluate(async () => {
+    await document.fonts.ready;
+    return [...document.fonts].filter((font) => font.status === 'loaded').map((font) => font.family);
+  });
+  expect(fonts.join()).toContain('Source Sans 3');
+});
+
+test('the menu and its second row work by keyboard', async ({ page }) => {
+  await page.goto('/overview/summary');
+  const sections = page.getByRole('navigation', { name: 'Sections' });
+  const bank = page.getByRole('navigation', { name: 'Bank' });
+  await expect(sections).toBeVisible();
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('link', { name: 'Skip to the page' })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'Sign out' })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(sections.getByRole('link', { name: 'Overview' })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL('/bank/lines');
+  await expect(page.getByRole('heading', { name: 'Lines to code' })).toBeFocused();
+  for (const name of ['Imports', 'Accounts']) {
+    await page.keyboard.press('Shift+Tab');
+    await expect(bank.getByRole('link', { name })).toBeFocused();
+  }
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL('/bank/accounts');
+  await expect(page.getByRole('heading', { name: 'Accounts' })).toBeFocused();
+  await expect(bank.getByRole('link', { name: 'Accounts' })).toHaveAttribute('aria-current', 'page');
+  await expect(sections.getByRole('link', { name: 'Bank' })).toHaveAttribute('aria-current', 'true');
+});
