@@ -15,10 +15,11 @@ import { APP_FILTER, APP_GUARD } from '@nestjs/core';
 import { Database } from '../database/database.ts';
 import { SignIn } from '../signin/flow.ts';
 import { ApiError } from './errors.ts';
-import { shared } from './limits.ts';
+import { RateLimit, shared } from './limits.ts';
 import { Needs } from './needs.ts';
 import { allowed, permissionKey, publicRoute } from './permissions.ts';
 import { sendError, type Response } from './response.ts';
+import { SessionController, type SignedInRequest } from './session.controller.ts';
 import { SignInController } from './signin.controller.ts';
 
 @Controller('healthz')
@@ -41,11 +42,35 @@ class HealthController {
   }
 }
 
+const perSession = Symbol('api limit');
+
 @Injectable()
 class PermissionGuard implements CanActivate {
-  canActivate(context: ExecutionContext): boolean {
-    if (allowed(Reflect.getMetadata(permissionKey, context.getHandler()))) return true;
-    throw new ApiError('unauthorized');
+  #signIn: SignIn;
+  #limit: RateLimit;
+
+  constructor(@Inject(SignIn) signIn: SignIn, @Inject(perSession) limit: RateLimit) {
+    this.#signIn = signIn;
+    this.#limit = limit;
+  }
+
+  async canActivate(context: ExecutionContext): Promise<boolean> {
+    const permission: unknown = Reflect.getMetadata(permissionKey, context.getHandler());
+    if (permission === publicRoute) return true;
+    const request = context.switchToHttp().getRequest<SignedInRequest>();
+    const response = context.switchToHttp().getResponse<Response>();
+    const key = permission ? this.#signIn.sessionKey(request.headers.cookie) : undefined;
+    if (!key) throw new ApiError('unauthorized');
+    const wait = this.#limit.take(key);
+    if (wait) {
+      response.setHeader('Retry-After', wait);
+      throw new ApiError('too_many_requests');
+    }
+    const session = await this.#signIn.session(request.headers.cookie);
+    if (!session || !allowed(session.role, permission)) throw new ApiError('unauthorized');
+    response.locals.who = { tenant: session.tenant, user: session.user };
+    request.session = session;
+    return true;
   }
 }
 
@@ -58,13 +83,14 @@ class Errors implements ExceptionFilter {
 
 @Module({})
 export class WebModule {
-  static register(database: Database, signIn: SignIn): DynamicModule {
+  static register(database: Database, signIn: SignIn, limit: RateLimit): DynamicModule {
     return {
       module: WebModule,
-      controllers: [HealthController, SignInController],
+      controllers: [HealthController, SignInController, SessionController],
       providers: [
         { provide: Database, useValue: database },
         { provide: SignIn, useValue: signIn },
+        { provide: perSession, useValue: limit },
         { provide: APP_GUARD, useClass: PermissionGuard },
         { provide: APP_FILTER, useClass: Errors },
       ],

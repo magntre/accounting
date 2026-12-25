@@ -1,0 +1,46 @@
+import { Controller, Delete, Get, HttpCode, Inject, Req, Res } from '@nestjs/common';
+import type { IncomingMessage } from 'node:http';
+import { routes, type SessionView } from '../../../../libs/api/src/routes.ts';
+import { Database } from '../database/database.ts';
+import { decimalsOf } from '../money.ts';
+import { SignIn } from '../signin/flow.ts';
+import type { Session } from '../signin/sessions.ts';
+import { Needs } from './needs.ts';
+import { useSession } from './permissions.ts';
+import type { Response } from './response.ts';
+
+export type SignedInRequest = IncomingMessage & { session?: Session };
+
+type Books = { country: string; currency: string; timeZone: string };
+
+@Controller()
+export class SessionController {
+  #signIn: SignIn;
+  #database: Database;
+
+  constructor(@Inject(SignIn) signIn: SignIn, @Inject(Database) database: Database) {
+    this.#signIn = signIn;
+    this.#database = database;
+  }
+
+  @Get(routes.session)
+  @Needs(useSession)
+  async session(@Req() request: SignedInRequest): Promise<SessionView> {
+    const { tenant, name } = request.session!;
+    const { country, currency, timeZone } = await this.#database.withTenant(tenant, async (client) => {
+      const { rows } = await client.query<Books>(
+        'SELECT country, home_currency AS currency, time_zone AS "timeZone" FROM books WHERE tenant_id = $1',
+        [tenant],
+      );
+      return rows[0];
+    });
+    return { user: { name }, country, currency, decimals: decimalsOf(currency), timeZone };
+  }
+
+  @Delete(routes.session)
+  @HttpCode(204)
+  @Needs(useSession)
+  async signOut(@Req() request: SignedInRequest, @Res({ passthrough: true }) response: Response): Promise<void> {
+    response.setHeader('Set-Cookie', await this.#signIn.signOut(request.session!));
+  }
+}

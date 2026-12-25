@@ -21,8 +21,26 @@ mkdirSync(join(directory, 'public'));
 writeFileSync(join(directory, 'public', 'index.html'), '<app-root ngCspNonce="__CSP_NONCE__"></app-root>');
 writeFileSync(join(directory, 'public', 'main-ABCDEF12.js'), 'run()');
 
+const tenant = '6f1c9e2a-3b4d-4c5e-8f90-123456789abc';
+const user = '7a2d0f3b-4c5e-4d6f-9a01-23456789abcd';
+const signedIn = { cookie: `__Host-session=${'a'.repeat(43)}` };
+let lookups = 0;
+const client = {
+  query: async (text: string) => {
+    if (text.startsWith('SELECT tenant_id FROM sessions')) return { rows: [{ tenant_id: tenant }] };
+    if (text.startsWith('SELECT u.id')) return { rows: [{ user, name: 'Sam', role: 'owner', live: true }] };
+    if (text.startsWith('SELECT country')) return { rows: [{ country: 'NZ', currency: 'NZD', timeZone: 'UTC' }] };
+    return { rows: [], rowCount: 1 };
+  },
+};
+
 let reachable = true;
 const database = {
+  withLookup: async (_key: string, work: (given: typeof client) => unknown) => {
+    lookups += 1;
+    return work(client);
+  },
+  withTenant: async (_tenant: string, work: (given: typeof client) => unknown) => work(client),
   read: async () => {
     if (!reachable) throw Object.assign(new Error('password authentication failed'), { code: '28P01' });
   },
@@ -47,7 +65,8 @@ before(async () => {
     ACCOUNTING_WEB_ORIGIN: 'https://localhost',
     ACCOUNTING_WEB_ROOT: join(directory, 'public'),
     ACCOUNTING_WEB_JSON_BYTES: '64',
-    ACCOUNTING_WEB_SIGNIN_PER_ADDRESS: '2',
+    ACCOUNTING_WEB_SIGNIN_PER_ADDRESS: '3',
+    ACCOUNTING_WEB_API_PER_SESSION: '2',
   });
   web = await serve.startWeb(settings, database, (line: string) => {
     lines.push(line);
@@ -104,9 +123,31 @@ test('every route is listed with its permission', () => {
   const listed = routes().map(({ path, handler }) => [path, Reflect.getMetadata(permissionKey, handler)]);
   assert.deepEqual(listed, [
     ['/healthz', 'public'],
+    ['/api/signin/providers', 'public'],
     ['/api/signin', 'public'],
     ['/auth/callback', 'public'],
+    ['/api/session', 'session'],
+    ['/api/session', 'session'],
   ]);
+});
+
+test('a session is read and ended, within its limit', { timeout: 5000 }, async () => {
+  lines.length = 0;
+  assert.deepEqual(codeOf(await send('GET', '/api/session')), [401, 'unauthorized']);
+  const read = await send('GET', '/api/session', signedIn);
+  assert.deepEqual(JSON.parse(read.body), { user: { name: 'Sam' }, country: 'NZ', currency: 'NZD', decimals: 2, timeZone: 'UTC' });
+  const ended = await send('DELETE', '/api/session', { ...json, ...signedIn });
+  assert.equal(ended.status, 204);
+  assert.match(String(ended.headers['set-cookie']), /^__Host-session=;.*Max-Age=0$/);
+  const before = lookups;
+  const over = await send('GET', '/api/session', signedIn);
+  assert.deepEqual(codeOf(over), [429, 'too_many_requests']);
+  assert.equal(over.headers['retry-after'], '60');
+  assert.equal(lookups, before, 'a request over its limit does not reach the database');
+  const another = { cookie: `__Host-session=${'b'.repeat(43)}` };
+  assert.equal((await send('GET', '/api/session', another)).status, 200);
+  const line = (await lineWith(204)) as { tenant?: string; user?: string };
+  assert.deepEqual([line.tenant, line.user], [tenant, user]);
 });
 
 test('a route without a permission is refused', async () => {
@@ -177,6 +218,7 @@ test('refusals have the error shape and reach nothing', async () => {
 });
 
 test('sign-in paths are rate limited', async () => {
+  assert.deepEqual(JSON.parse((await send('GET', '/api/signin/providers')).body), { providers: [] });
   assert.equal((await send('POST', '/api/signin', json, '{}')).status, 400);
   assert.equal((await send('GET', '/auth/callback')).status, 303);
   const answer = await send('POST', '/api/signin', json, '{}');

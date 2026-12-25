@@ -11,7 +11,7 @@ import { newChecks, Provider } from './provider.ts';
 import { providerNames, providerSettings } from './settings.ts';
 
 const origin = new URL('https://books.example');
-const sessions = { hours: 12 };
+const sessions = { idleMinutes: 30, hours: 12 };
 const tid = '6f1c9e2a-3b4d-4c5e-8f90-123456789abc';
 
 type Given = { provider?: ReturnType<typeof testProvider>; tenants?: string[] };
@@ -150,6 +150,14 @@ test('a templated issuer needs a tenant id, a key of that issuer and an allowed 
   assert.equal(await tried(undefined, sam), refusedAs('signin_failed'));
 });
 
+test('a provider that stops answering during sign-in is reported as unavailable', async () => {
+  const { provider, arrive, lookups } = setup();
+  const { location, failure } = await arrive(undefined, () => (provider.faults.lost = true));
+  assert.equal(location, refusedAs('provider_unavailable'));
+  assert.equal(failure?.code, 'provider_unavailable');
+  assert.deepEqual(lookups, []);
+});
+
 test('a database that fails leaves nobody signed in', async () => {
   const provider = testProvider();
   const database = { withLookup: async () => Promise.reject(new Error('gone')) } as unknown as Database;
@@ -190,12 +198,16 @@ test('provider settings are checked before serving', () => {
   };
   assert.deepEqual(providerSettings({}), []);
   assert.equal(providerSettings(env)[0].clientId, 'accounting');
+  assert.equal(providerSettings(env)[0].label, 'work-id');
+  assert.equal(providerSettings({ ...env, ACCOUNTING_SIGNIN_WORK_ID_LABEL: 'Work' })[0].label, 'Work');
   for (const [name, value] of [
     ['ISSUER', 'http://issuer.test'],
     ['ISSUER', 'https://issuer.test?a=1'],
     ['CLIENT_ID', ''],
     ['CLIENT_SECRET_FILE', '/nothing'],
     ['TENANTS', 'contoso'],
+    ['LABEL', 'a'.repeat(41)],
+    ['LABEL', 'a\nb'],
   ]) {
     const bad = { ...env, [`ACCOUNTING_SIGNIN_WORK_ID_${name}`]: value };
     assert.throws(() => providerSettings(bad), new RegExp(`ACCOUNTING_SIGNIN_WORK_ID_${name}`), value);

@@ -10,6 +10,7 @@ COPY apps/web apps/web
 RUN NX_DAEMON=false npx --no-install nx build web
 
 FROM deps AS build
+COPY libs/api libs/api
 COPY libs/platform libs/platform
 COPY libs/ledger libs/ledger
 COPY apps/accounting apps/accounting

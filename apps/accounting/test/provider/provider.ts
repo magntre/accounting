@@ -4,6 +4,7 @@ export const tenantClaim = '{tenantid}';
 
 export type Faults = {
   down?: boolean;
+  lost?: boolean;
   claims?: Record<string, unknown>;
   signer?: KeyObject;
   keyIssuer?: string;
@@ -51,6 +52,7 @@ export function testProvider(issuer = 'https://provider.test', published = issue
   async function handle(request: Request): Promise<Response> {
     const { pathname } = new URL(request.url);
     asked.push(pathname.split('/').pop()!);
+    if (faults.lost) throw new TypeError('fetch failed');
     if (faults.down) return new Response('down', { status: 503 });
     if (pathname.endsWith('/.well-known/openid-configuration')) {
       return Response.json({
@@ -70,7 +72,7 @@ export function testProvider(issuer = 'https://provider.test', published = issue
   }
 
   return {
-    settings: { name: 'test', label: 'Test', issuer: new URL(issuer), clientId: client.id, clientSecret: client.secret },
+    settings: { name: 'test', label: 'Test provider', issuer: new URL(issuer), clientId: client.id, clientSecret: client.secret },
     fetch: async (url: string, init: object) => handle(new Request(url, init as RequestInit)),
     authorize,
     faults,
