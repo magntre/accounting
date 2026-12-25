@@ -5,8 +5,19 @@ import { run } from './commands.ts';
 import { Database } from './database/database.ts';
 import { readBounded } from './input.ts';
 import { connect, Ledger } from './ledger.ts';
+import { startFeedListener } from './listen.ts';
+import { listenSettings } from './settings.ts';
 import { startWeb } from './web/serve.ts';
 import { webSettings } from './web/settings.ts';
+
+const stopSignal = () =>
+  new Promise<void>((resolve) => {
+    const stop = () => {
+      process.off('SIGTERM', stop).off('SIGINT', stop);
+      resolve();
+    };
+    process.on('SIGTERM', stop).on('SIGINT', stop);
+  });
 
 process.exitCode = await run(
   process.argv.slice(2),
@@ -24,13 +35,7 @@ process.exitCode = await run(
     serve: async (database) => {
       const settings = webSettings(process.env);
       for (const warning of settings.warnings) console.error(warning);
-      const stopped = new Promise<void>((resolve) => {
-        const stop = () => {
-          process.off('SIGTERM', stop).off('SIGINT', stop);
-          resolve();
-        };
-        process.on('SIGTERM', stop).on('SIGINT', stop);
-      });
+      const stopped = stopSignal();
       const { ACCOUNTING_CORE_ADDRESS: core, ACCOUNTING_LEDGER_ADDRESS: address } = process.env;
       const ledger = core || address ? connect(process.env) : undefined;
       if (!ledger) console.error('warning: no ledger is configured, so bookings stay pending until outbox deliver');
@@ -40,6 +45,15 @@ process.exitCode = await run(
       await stopped;
       await web.close();
       ledger?.close();
+    },
+    listen: async (database) => {
+      const settings = listenSettings(process.env);
+      const stopped = stopSignal();
+      const listener = await startFeedListener(settings, database, (event, fields) =>
+        console.log(JSON.stringify({ event, ...fields })),
+      );
+      await stopped;
+      await listener.stop();
     },
   },
 );

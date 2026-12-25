@@ -2,7 +2,7 @@ import { createPrivateKey, X509Certificate } from 'node:crypto';
 import { readFileSync, realpathSync } from 'node:fs';
 import { isIP } from 'node:net';
 import { join, relative, sep } from 'node:path';
-import { SettingsError, type Env } from '../settings.ts';
+import { addressSetting, SettingsError, type Env } from '../settings.ts';
 import { providerSettings, type ProviderSettings, type SessionLimits } from '../signin/settings.ts';
 
 export type WebSettings = {
@@ -48,14 +48,6 @@ function count(env: Env, name: string, fallback: number, most = 999_999_999): nu
     throw new SettingsError(`${name} must be a whole number from 1 to ${most}`);
   }
   return Number(value);
-}
-
-function listen(env: Env): { host: string; port: number } {
-  const name = 'ACCOUNTING_WEB_LISTEN';
-  const match = /^(?:\[([0-9a-fA-F:.]+)\]|([^:[\]]+)):([0-9]{1,5})$/.exec(required(env, name));
-  const port = Number(match?.[3]);
-  if (!match || port > 65535) throw new SettingsError(`${name} must be an address and a port, such as 0.0.0.0:8443`);
-  return { host: match[1] ?? match[2], port };
 }
 
 function origin(env: Env): URL {
@@ -136,7 +128,7 @@ export function webSettings(env: Env, now = Date.now()): WebSettings {
   const root = required(env, 'ACCOUNTING_WEB_ROOT');
   const settings = {
     ...certificate(env, now),
-    ...listen(env),
+    ...addressSetting(env, 'ACCOUNTING_WEB_LISTEN'),
     origin: origin(env),
     root,
     index: file(env, 'index.html under ACCOUNTING_WEB_ROOT', join(root, 'index.html')).toString('utf8'),

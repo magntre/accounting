@@ -5,6 +5,7 @@
 !apps/connection-test
 !apps/web-e2e
 !libs
+!proto
 !apps/accounting
 !apps/web
 !nx.json

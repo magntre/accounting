@@ -66,9 +66,21 @@ accounting_caller() {
 CALLER
 }
 
+accounting_target() {
+  cat <<TARGET
+{
+      "name": "accounting",
+      "address": "accounting-feed:8443",
+      "registeredBy": "accounting",
+      "scopes": ["accounting.bank_lines"]
+    }
+TARGET
+}
+
 core_config() {
   ledger=$(digest "$bundle/ledger/core.secret")
   accounting=$(accounting_caller)
+  target=$(accounting_target)
   cat <<CONFIG
 {
   "issuer": "magntre-core",
@@ -87,7 +99,8 @@ core_config() {
       "scopes": ["ledger.read", "ledger.post", "ledger.accounts", "ledger.ledgers", "ledger.lock"],
       "certificateOnly": ["ledger.lock"],
       "separate": [{ "scopes": ["ledger.lock"], "from": ["ledger.post"] }]
-    }
+    },
+    $target
   ],
   "callers": [
     { "name": "ledger-service", "secrets": ["$ledger"] },
@@ -105,6 +118,7 @@ done
 server_certificate core core-ca "$bundle/core/server.key" "$bundle/core/server.pem" $seed_only
 server_certificate ledger server-ca "$bundle/ledger/server.key" "$bundle/ledger/server.pem"
 server_certificate postgres server-ca "$bundle/postgres/server.key" "$bundle/postgres/server.pem"
+server_certificate accounting-feed server-ca "$bundle/accounting/server.key" "$bundle/accounting/server.pem"
 [ -e "$bundle/core/signing.key" ] || new_key "$bundle/core/signing.key" $seed_only
 
 trust caller-ca "$bundle/core/caller-ca.pem"
@@ -116,6 +130,7 @@ trust server-ca "$bundle/migrator/database-ca.pem"
 trust core-ca "$bundle/accounting/core-ca.pem"
 trust server-ca "$bundle/accounting/server-ca.pem"
 trust server-ca "$bundle/accounting/database-ca.pem"
+trust caller-ca "$bundle/accounting/caller-ca.pem"
 trust server-ca "$bundle/accounting-migrator/database-ca.pem"
 
 for caller in ledger accounting; do
@@ -176,8 +191,15 @@ own 1000 accounting-migrator
   own 1000 web
 }
 
-grep -q '"name": *"accounting"' "$bundle/core/config.json" || {
+missing=0
+grep -q "\"$(digest "$bundle/accounting/core.secret")\"" "$bundle/core/config.json" || {
   echo "setup: add this caller to \"callers\" in core/config.json and run setup again:" >&2
   accounting_caller >&2
-  exit 1
+  missing=1
 }
+grep -q '"registeredBy": *"accounting"' "$bundle/core/config.json" || {
+  echo "setup: add this target to \"targets\" in core/config.json and run setup again:" >&2
+  accounting_target >&2
+  missing=1
+}
+exit "$missing"

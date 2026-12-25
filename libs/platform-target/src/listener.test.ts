@@ -363,14 +363,16 @@ test('a stop closes open connections and takes no more', async () => {
 });
 
 test('a connection over the limit is closed and counted', async (t) => {
-  const running = await listener();
-  const sockets = Array.from({ length: 257 }, () => tcpConnect(running.port, '127.0.0.1').on('error', () => {}));
-  t.after(async () => {
-    sockets.forEach((socket) => socket.destroy());
-    await running.stop();
-  });
-  await Promise.race(sockets.map((socket) => once(socket, 'close', { signal: AbortSignal.timeout(5000) })));
-  assert.equal(running.refusedConnections().TOO_MANY_CONNECTIONS, 1);
+  for (const [options, limit] of [[{}, 256], [{ connections: 2 }, 2]] as const) {
+    const running = await listener(options);
+    const sockets = Array.from({ length: limit + 1 }, () => tcpConnect(running.port, '127.0.0.1').on('error', () => {}));
+    t.after(async () => {
+      sockets.forEach((socket) => socket.destroy());
+      await running.stop();
+    });
+    await Promise.race(sockets.map((socket) => once(socket, 'close', { signal: AbortSignal.timeout(5000) })));
+    assert.equal(running.refusedConnections().TOO_MANY_CONNECTIONS, 1);
+  }
 });
 
 const leafWith = (constraints: Buffer) => certificate('s', 'ml-dsa-87', serverCa, false, ['server'], { constraints });

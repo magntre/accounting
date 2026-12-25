@@ -60,6 +60,26 @@ export function ledgerSettings(env: Env): LedgerSettings {
   };
 }
 
+export function addressSetting(env: Env, name: string): { host: string; port: number } {
+  const match = /^(?:\[([0-9a-fA-F:.]+)\]|([^:[\]]+)):([0-9]{1,5})$/.exec(required(env, name));
+  const port = Number(match?.[3]);
+  if (!match || port > 65535) throw new SettingsError(`${name} must be an address and a port, such as 0.0.0.0:8443`);
+  return { host: match[1] ?? match[2], port };
+}
+
+export function listenSettings(env: Env) {
+  const secretName = 'ACCOUNTING_CORE_SECRET_FILE';
+  const secret = () => readSetting(env, secretName);
+  secret();
+  return {
+    ...addressSetting(env, 'ACCOUNTING_LISTEN'),
+    identity: { cert: certificate(env, 'ACCOUNTING_LISTEN_CERT'), key: certificate(env, 'ACCOUNTING_LISTEN_KEY') },
+    callerCa: certificate(env, 'ACCOUNTING_LISTEN_CALLER_CA'),
+    core: { address: required(env, 'ACCOUNTING_CORE_ADDRESS'), ca: certificate(env, 'ACCOUNTING_CORE_CA'), secret },
+    issuer: required(env, 'ACCOUNTING_CORE_ISSUER'),
+  };
+}
+
 function required(env: Env, name: string): string {
   const value = env[name];
   if (!value) throw new SettingsError(`${name} is not set`);

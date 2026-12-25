@@ -14,9 +14,13 @@ FROM deps AS build
 COPY libs/api libs/api
 COPY libs/platform libs/platform
 COPY libs/ledger libs/ledger
+COPY libs/platform-target libs/platform-target
+COPY proto proto
 COPY apps/accounting apps/accounting
 RUN npx --no-install tsc -p apps/accounting/tsconfig.build.json && cp -R apps/accounting/migrations dist/apps/accounting/ \
-  && mkdir -p dist/libs/platform dist/libs/ledger \
+  && mkdir -p dist/libs/platform dist/libs/ledger dist/libs/platform-target \
+  && cp -R proto dist/ \
+  && cp -R libs/platform-target/proto dist/libs/platform-target/ \
   && cp -R libs/platform/proto dist/libs/platform/ \
   && cp -R libs/ledger/proto dist/libs/ledger/
 

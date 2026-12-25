@@ -32,6 +32,7 @@ async function command(line: string, input = '', tenant = mine): Promise<[number
     open: async () => ({ database: new Database(new pg.Pool(at('accounting_server'))) }),
     input: async () => Buffer.from(input),
     serve: () => Promise.reject(new Error('must not serve')),
+    listen: () => Promise.reject(new Error('must not serve')),
   };
   const code = await run([...line.split(' '), '--tenant', tenant], {}, output, host);
   return [code, lines.join('\n')];

@@ -8,6 +8,7 @@
       "inputs": [
         "{projectRoot}/**/*",
         "{workspaceRoot}/libs/**/*",
+        "{workspaceRoot}/proto/**/*",
         "{workspaceRoot}/tsconfig.base.json"
       ],
       "executor": "nx:run-commands",
@@ -22,7 +23,8 @@
       ],
       "inputs": [
         "{projectRoot}/**/*",
-        "{workspaceRoot}/libs/**/*"
+        "{workspaceRoot}/libs/**/*",
+        "{workspaceRoot}/proto/**/*"
       ],
       "executor": "nx:run-commands",
       "options": {
@@ -34,6 +36,7 @@
       "inputs": [
         "{projectRoot}/**/*",
         "{workspaceRoot}/libs/**/*",
+        "{workspaceRoot}/proto/**/*",
         "{workspaceRoot}/tsconfig.base.json"
       ],
       "outputs": [
@@ -44,7 +47,9 @@
         "commands": [
           "tsc -p apps/accounting/tsconfig.build.json",
           "cp -R apps/accounting/migrations dist/apps/accounting/",
-          "mkdir -p dist/libs/platform dist/libs/ledger",
+          "mkdir -p dist/libs/platform dist/libs/ledger dist/libs/platform-target",
+          "cp -R proto dist/",
+          "cp -R libs/platform-target/proto dist/libs/platform-target/",
           "cp -R libs/platform/proto dist/libs/platform/",
           "cp -R libs/ledger/proto dist/libs/ledger/"
         ],

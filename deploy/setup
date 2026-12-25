@@ -47,6 +47,10 @@ ledger_registered() {
   has_said ledger 'Ready: a usable key set' && has_said ledger 'accepted the registration'
 }
 
+feed_registered() {
+  has_said accounting-feed '"listening"' && has_said core '"target registered","caller":"accounting"'
+}
+
 wait_until() {
   failure=$1
   shift
@@ -55,7 +59,7 @@ wait_until() {
     tries=$((tries + 1))
     if [ "$tries" -ge 60 ]; then
       echo "setup: $failure" >&2
-      compose logs --tail 20 core ledger accounting >&2
+      compose logs --tail 20 core ledger accounting-feed accounting >&2
       exit 1
     fi
     sleep "${MAGNTRE_WAIT:-1}"
@@ -80,14 +84,13 @@ compose run --rm -T files
 compose run --rm -T --no-deps core check /etc/magntre-core/config.json
 compose up --detach --wait postgres
 compose exec -T -u postgres postgres psql -q -v ON_ERROR_STOP=1 -f - < "$here/accounting.sql" > /dev/null
-compose stop accounting ledger
+compose stop accounting accounting-feed ledger
 before_start "migrating the ledger's database" "the ledger and accounting stay" migrate
 compose up --detach --force-recreate core ledger
 wait_until "the ledger did not register with the core" ledger_registered
 before_start "migrating accounting's database" "accounting stays" accounting-migrate
 before_start "checking accounting's database" "accounting stays" books check
 
-echo "setup: core and ledger are running"
 if [ -f "$web" ]; then
   compose up --detach accounting
   wait_until "the web server did not start" has_said accounting 'serving https:'
@@ -95,6 +98,9 @@ if [ -f "$web" ]; then
 else
   echo "setup: the web server is not started: $web does not exist"
 fi
+compose up --detach accounting-feed
+wait_until "the bank feed listener did not register with the core" feed_registered
+echo "setup: core, ledger and the bank feed listener are running"
 if [ -e "$MAGNTRE_CA/server-ca.key" ]; then
   echo "setup: move $MAGNTRE_CA off this server and keep it; renewing a certificate needs it"
 fi

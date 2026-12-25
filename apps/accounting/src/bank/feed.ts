@@ -7,8 +7,8 @@ export const feedLimits = { lines: 1000, aheadMs: 5 * 60_000 };
 type Money = { amount: string; currency: string } | null;
 export type ImportRequest = {
   bank_account_id: string;
-  from: string;
-  to: string;
+  from_date: string;
+  to_date: string;
   pulled_at: string;
   lines: { id: string; previous_id?: string; date: string; amount: Money; description: string }[];
 };
@@ -16,7 +16,8 @@ export type ImportRequest = {
 export type FeedLine = Line & { id: string; previous?: string; currency: string };
 export type Pull = { account: string; pulledAt: Date; lines: FeedLine[] };
 export type Status = 'INVALID_ARGUMENT' | 'NOT_FOUND' | 'FAILED_PRECONDITION';
-export type FeedRefusal = { refusal: { status: Status; reason: string; message: string } };
+type At = { line: number; field: string };
+export type FeedRefusal = { refusal: { status: Status; reason: string; message: string; at?: At } };
 export type Counts = { added: number; known: number; changed: number; held: number; before_start: number; gone: number };
 export type Sorting = { counts: Counts; add: (FeedLine & { held: boolean })[]; aliases: { id: string; line: string }[] };
 
@@ -24,7 +25,13 @@ export const refusedFeed = (status: Status, reason: string, message: string): Fe
   refusal: { status, reason, message },
 });
 
+export const refusedLine = (status: Status, reason: string, line: number, field: string): FeedRefusal => ({
+  refusal: { status, reason, message: `line ${line}: ${field}`, at: { line, field } },
+});
+
 const invalid = (reason: string, message: string) => refusedFeed('INVALID_ARGUMENT', reason, message);
+const badLine = (reason: string, line: number, field: string) =>
+  refusedLine('INVALID_ARGUMENT', reason, line, field);
 
 const identifier = /^[\x20-\x7e]{1,128}$/;
 const amountText = /^-?(0|[1-9]\d{0,18})$/;
@@ -46,8 +53,8 @@ function badField(line: ImportRequest['lines'][number], from: string, to: string
 }
 
 export function readPull(request: ImportRequest, now: Date): Pull | FeedRefusal {
-  const { from, to, pulled_at, lines } = request;
-  if (!isDate(from) || !isDate(to) || from > to) return invalid('BAD_REQUEST', 'from and to are dates, in order');
+  const { from_date: from, to_date: to, pulled_at, lines } = request;
+  if (!isDate(from) || !isDate(to) || from > to) return invalid('BAD_REQUEST', 'from_date and to_date are dates, in order');
   const pulledDate = instant.exec(pulled_at)?.[1];
   if (!pulledDate || !isDate(pulledDate)) return invalid('BAD_REQUEST', 'pulled_at is an RFC 3339 time');
   const pulledAt = new Date(pulled_at);
@@ -59,8 +66,8 @@ export function readPull(request: ImportRequest, now: Date): Pull | FeedRefusal 
   const ids = new Set<string>();
   for (const [index, line] of lines.entries()) {
     const field = badField(line, from, to);
-    if (field) return invalid('BAD_LINE', `line ${index}: ${field}`);
-    if (ids.has(line.id)) return invalid('SAME_ID_TWICE', `line ${index}: id`);
+    if (field) return badLine('BAD_LINE', index, field);
+    if (ids.has(line.id)) return badLine('SAME_ID_TWICE', index, 'id');
     ids.add(line.id);
     read.push({
       row: index,

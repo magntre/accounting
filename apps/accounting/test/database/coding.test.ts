@@ -141,6 +141,7 @@ async function command(words: string, input = '', appendEntry: () => Promise<str
     open: async () => ({ database: new Database(new pg.Pool(at('accounting_server'))), ledger }),
     input: async () => Buffer.from(input),
     serve: () => Promise.reject(new Error('must not serve')),
+    listen: () => Promise.reject(new Error('must not listen')),
   };
   const status = await run([...words.split(' '), '--tenant', mine], {}, output, host);
   return [status, lines.join('\n')];

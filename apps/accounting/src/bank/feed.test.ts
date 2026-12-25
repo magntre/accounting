@@ -8,8 +8,8 @@ const money = (amount: string, currency = 'NZD') => ({ amount, currency });
 const given = { id: 'a', date: '2026-07-02', amount: money('-500'), description: 'Payee' };
 const request = (change: Partial<ImportRequest> = {}): ImportRequest => ({
   bank_account_id: 'account',
-  from: '2026-07-01',
-  to: '2026-07-09',
+  from_date: '2026-07-01',
+  to_date: '2026-07-09',
   pulled_at: '2026-07-10T00:00:00Z',
   lines: [given],
   ...change,
@@ -53,7 +53,7 @@ test('a bad line is named by its index and field, never by its value', () => {
 });
 
 test('a request is refused for its range, time, size or a repeated id', () => {
-  for (const change of [{ from: '2026-07-10' }, { to: 'today' }, { pulled_at: '2026-07-10' }, { pulled_at: '2026-02-30T00:00:00Z' }]) {
+  for (const change of [{ from_date: '2026-07-10' }, { to_date: 'today' }, { pulled_at: '2026-07-10' }, { pulled_at: '2026-02-30T00:00:00Z' }]) {
     assert.match(reason(change), /^BAD_REQUEST/);
   }
   assert.equal(reason({ pulled_at: '2026-07-10T00:05:00Z' }), 'read');
@@ -74,7 +74,8 @@ test('a feed writes only to the account bound to it, in its currency and in orde
   assert.equal(why({ subject: null }), 'NOT_BOUND');
   assert.equal(why({ subject: 'other' }), 'NOT_BOUND');
   assert.equal(why({ currency: 'AUD' }), 'CURRENCY_MISMATCH');
-  assert.equal(refusedByAccount(pull, { ...account, currency: 'AUD' }, 'feed')?.refusal.message, 'line 0: currency');
+  const foreign = refusedByAccount(pull, { ...account, currency: 'AUD' }, 'feed')?.refusal;
+  assert.deepEqual([foreign?.message, foreign?.at], ['line 0: currency', { line: 0, field: 'currency' }]);
   assert.equal(why({ pulledAt: new Date(pull.pulledAt.getTime() + 1) }), 'STALE_PULL');
 });
 

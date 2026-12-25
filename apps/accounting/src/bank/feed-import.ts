@@ -4,7 +4,7 @@ import { isTenant as isUuid, type Database } from '../database/database.ts';
 import { refused, type Refused } from '../refusal.ts';
 import { record } from '../users/events.ts';
 import type { Stored } from './duplicates.ts';
-import { refusedFeed, sortPull, type Counts, type FeedRefusal, type Pull, type Sorting } from './feed.ts';
+import { refusedFeed, refusedLine, sortPull, type Counts, type FeedRefusal, type Pull, type Sorting } from './feed.ts';
 import { lockBankAccount } from './lines.ts';
 
 type Account = { currency: string; firstDate: string; subject: string | null; pulledAt: Date | null };
@@ -28,7 +28,9 @@ export function refusedByAccount(pull: Pull, account: Account | undefined, calle
   if (!account) return noAccount();
   if (account.subject !== caller) return precondition('NOT_BOUND', 'this feed is not bound to the bank account');
   const foreign = pull.lines.find((line) => line.currency !== account.currency);
-  if (foreign) return precondition('CURRENCY_MISMATCH', `line ${foreign.row}: currency`);
+  if (foreign) {
+    return refusedLine('FAILED_PRECONDITION', 'CURRENCY_MISMATCH', foreign.row, 'currency');
+  }
   if (account.pulledAt && pull.pulledAt < account.pulledAt) {
     return precondition('STALE_PULL', 'a later pull has been applied');
   }

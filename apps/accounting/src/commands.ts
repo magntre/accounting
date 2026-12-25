@@ -31,6 +31,13 @@ const commands: Record<string, Command> = {
       return exit.done;
     },
   },
+  listen: {
+    required: [],
+    act: async ({ database }, _values, _output, host) => {
+      await host.listen(database);
+      return exit.done;
+    },
+  },
   setup: {
     required: ['tenant', 'country', 'currency', 'time-zone'],
     writes: true,
@@ -63,7 +70,7 @@ const commands: Record<string, Command> = {
   ...userCommands,
 };
 
-const usage = `usage: accounting migrate | check | serve
+const usage = `usage: accounting migrate | check | serve | listen
        accounting setup --tenant T --country NZ --currency NZD --time-zone Pacific/Auckland [--by NAME]
        accounting accounts import --tenant T [--by NAME] < chart.csv
        accounting opening-balances --tenant T --date D [--book [--difference=X]] [--by NAME] < balances.csv

@@ -19,7 +19,7 @@ running=$(compose ps --status running --services) || {
   exit 1
 }
 compose --progress quiet run --rm -T --no-deps expiry || needs_attention "the certificates did not pass"
-services="postgres core ledger"
+services="postgres core ledger accounting-feed"
 [ ! -f "$web" ] || services="$services accounting"
 for service in $services; do
   echo "$running" | grep -qx "$service" || needs_attention "$service is not running"

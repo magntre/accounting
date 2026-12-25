@@ -14,6 +14,7 @@ const unused: Host = {
   open: () => Promise.reject(new Error('must not connect')),
   input: () => Promise.reject(new Error('must not read')),
   serve: () => Promise.reject(new Error('must not serve')),
+  listen: () => Promise.reject(new Error('must not serve')),
 };
 
 test('an unknown command or argument is refused before anything connects', async () => {
@@ -85,16 +86,18 @@ test('a database that cannot be reached is a failure, not refused input', async 
   assert.equal(await run(['check'], {}, output, host), exit.failed);
 });
 
-test('serve starts only on a database that passes check, and closes it once stopped', async () => {
-  for (const [code, spoil, expected] of [
-    [exit.done, () => {}, ['serve']],
-    [exit.refusedByCheck, (facts: Facts) => facts.owned.push('books'), []],
+test('serve and listen start only on a database that passes check, and close it once stopped', async () => {
+  for (const [command, code, spoil, expected] of [
+    ['serve', exit.done, () => {}, ['serve']],
+    ['serve', exit.refusedByCheck, (facts: Facts) => facts.owned.push('books'), []],
+    ['listen', exit.done, () => {}, ['listen']],
+    ['listen', exit.refusedByCheck, (facts: Facts) => facts.owned.push('books'), []],
   ] as const) {
     const { output } = capture();
     const { host, closed } = database(spoil);
     const served: string[] = [];
-    const serve = async () => void served.push('serve');
-    assert.equal(await run(['serve'], {}, output, { ...host, serve }), code);
+    const start = (name: string) => async () => void served.push(name);
+    assert.equal(await run([command], {}, output, { ...host, serve: start('serve'), listen: start('listen') }), code);
     assert.deepEqual(served, expected);
     assert.deepEqual(closed, [true]);
   }

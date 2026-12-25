@@ -8,8 +8,8 @@ service BankService {
 
 message ImportLinesRequest {
   string bank_account_id = 1;
-  string from = 2;
-  string to = 3;
+  string from_date = 2;
+  string to_date = 3;
   string pulled_at = 4;
   repeated Line lines = 5;
   PendingLines pending = 6;

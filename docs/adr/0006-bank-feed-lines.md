@@ -14,14 +14,14 @@ have been read from a file before.
   `ImportLines`. The tenant comes from the token.
 - The operator binds a bank account to one feed, the token's `sub`, before it may
   write. Another feed is bound only after an unbind.
-- A request holds every settled line of the dates `from` to `to`, at most 1,000.
+- A request holds every settled line of the dates `from_date` to `to_date`, at most 1,000.
   It is applied whole, under the bank account's row lock, or not at all.
 - An amount is a whole number of minor units as text, within 64 bits, positive
   when money comes into the account, in the account's currency. The sender
   leaves out lines of zero.
 - An `id` is 1 to 128 printable ASCII characters and comes once in a request. A
   description is at most 500 characters, none of them a control character.
-- Dates are `YYYY-MM-DD`, each line's within `from` to `to`; `pulled_at` is an
+- Dates are `YYYY-MM-DD`, each line's within `from_date` to `to_date`; `pulled_at` is an
   RFC 3339 time.
 - An id belongs to the feed that sent it. A line is found by its `id`, then by
   its `previous_id`, which makes the new id a second one for the same line. So a
@@ -32,7 +32,10 @@ have been read from a file before.
 - `pulled_at` may not be older than the last one applied, nor more than 5
   minutes ahead. Unbinding forgets it.
 - A refusal has a reason code, and names a line by its index and field, never by
-  a value.
+  a value: the trailers `magntre-refusal`, `magntre-line`, counted from 0, and
+  `magntre-field`.
+- The scope is `accounting.bank_lines`. A request is at most 4 MiB, and a larger
+  one is `RESOURCE_EXHAUSTED`.
 
 ## Consequences
 
