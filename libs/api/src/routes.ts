@@ -5,6 +5,7 @@ export const routes = {
   accounts: 'api/accounts',
   accountsImport: 'api/accounts/import',
   opening: 'api/opening',
+  waitingPostings: 'api/postings/waiting',
   bankAccounts: 'api/bank/accounts',
   bankLines: 'api/bank/accounts/:id/lines',
   trialBalance: 'api/reports/trial-balance',
@@ -50,6 +51,8 @@ export type OpeningEntry = {
 
 export type Opening = { opening: OpeningEntry | null };
 
+export type WaitingPostings = { count: number; minutes: number };
+
 export type BankAccountView = {
   id: string;
   code: string;
@@ -86,7 +89,7 @@ export type TrialBalanceTotal = {
   currency: string;
   debits: Money;
   credits: Money;
-  balanced: boolean;
+  balanced: boolean | null;
   home: boolean;
   decimals: number | null;
 };

@@ -28,6 +28,7 @@ const signedIn = { cookie: `__Host-session=${'a'.repeat(43)}` };
 let lookups = 0;
 const writes: string[] = [];
 const asked: unknown[] = [];
+const counted: unknown[] = [];
 const accounts = [
   { id: 'a1', code: '100', name: 'Bank', type: 'asset', role: null },
   { id: 'a2', code: 'OPENING', name: 'Opening', type: 'equity', role: 'opening_balances' },
@@ -60,6 +61,7 @@ const client = {
     if (text.startsWith('SELECT FROM bank_accounts')) return { rows: values?.[1] === bankAccount.id ? [{}] : [] };
     if (text.startsWith('SELECT l.id')) return { rows: [bankLine] };
     if (text.startsWith('SELECT 1 FROM books')) return { rows: [] };
+    if (text.startsWith('SELECT count(*)::int AS count FROM postings')) return (counted.push(values), { rows: [{ count: 3 }] });
     if (text.startsWith('SELECT DISTINCT ON (rate_date)')) return (asked.push(values!.slice(1, 3)), { rows: [rate] });
     if (text.startsWith('SELECT DISTINCT ON (currency')) return { rows: [rate] };
     if (text.startsWith('INSERT INTO') || text.startsWith('SELECT pg_advisory')) writes.push(text.split(' ', 3).join(' '));
@@ -172,6 +174,7 @@ test('every route is listed with its permission', () => {
     ['GET /api/accounts', 'accounts.read'],
     ['POST /api/accounts/import', 'accounts.import'],
     ['GET /api/opening', 'opening.read'],
+    ['GET /api/postings/waiting', 'postings.read'],
     ['POST /api/opening', 'opening.book'],
     ['GET /api/bank/accounts', 'bank.read'],
     ['GET /api/bank/accounts/:id/lines', 'bank.read'],
@@ -224,6 +227,13 @@ test('the books API takes a CSV file and says why it refuses one', async () => {
   assert.deepEqual(JSON.parse(plan.body).difference, { amount: '500', currency: 'NZD' });
   const disagreed = await post('f', '/api/opening?date=2026-03-31&difference=5.00', balances);
   assert.deepEqual(detailed(disagreed), [409, 'conflict', [{ code: 'difference' }]]);
+});
+
+test('the postings waiting too long for the ledger are counted for the session’s tenant', async () => {
+  assert.deepEqual(codeOf(await send('GET', '/api/postings/waiting')), [401, 'unauthorized']);
+  const read = await send('GET', `/api/postings/waiting?tenant=${user}`, { cookie: `__Host-session=${'w'.repeat(43)}` });
+  assert.deepEqual(JSON.parse(read.body), { count: 3, minutes: 10 });
+  assert.deepEqual(counted, [[tenant, 10]]);
 });
 
 test('bank accounts and their lines are read, and an unknown account is not found', async () => {
@@ -282,6 +292,7 @@ test('a report reads the books of the tenant of the session, and needs a ledger'
     assert.deepEqual([balance.accounts[0].code, balance.totals[0].debits.amount], ['100', '5']);
     const answer = await send('GET', path.replace('?', '/export?'), session('t'));
     assert.match(answer.headers['content-type']!, /^text\/csv/);
+    assert.equal(answer.headers['content-disposition'], 'attachment; filename="trial-balance.csv"');
     assert.match(answer.body, /\r\n100,Bank,asset,NZD,0\.05,,.*\r\n,Total,,NZD,0\.05,0\.00,/);
 
     const lines = '/api/reports/account-lines?code=100&from=2026-01-01&to=2026-03-31';
@@ -293,7 +304,8 @@ test('a report reads the books of the tenant of the session, and needs a ledger'
     const exported = lines.replace('?', '/export?');
     assert.match((await send('GET', exported, session('v'))).body, /2026-03-31,100,Bank,k,e,NZD,0\.05,,/);
     more = 'again';
-    assert.deepEqual(codeOf(await send('GET', exported, session('w'))), [413, 'too_large']);
+    const tooLarge = await send('GET', exported, session('w'));
+    assert.deepEqual([...codeOf(tooLarge), tooLarge.headers['content-disposition']], [413, 'too_large', undefined]);
     assert.ok(asked.length > 1 && asked.every((given) => given === tenant), asked.join());
   } finally {
     await web.close();

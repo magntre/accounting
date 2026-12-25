@@ -77,6 +77,7 @@ export function buildTrialBalance(
       compare(left.code ?? left.ledgerKey, right.code ?? right.ledgerKey) ||
       compare(left.currency, right.currency),
   );
+  const { oneMoment, final, lockedThrough } = read;
   const totals: TrialBalanceTotal[] = [...sums]
     .sort(([left], [right]) => compare(left, right))
     .map(([code, { debits, credits }]) => ({
@@ -84,9 +85,8 @@ export function buildTrialBalance(
       decimals: decimalsOf(code) ?? null,
       debits: { amount: String(debits), currency: code },
       credits: { amount: String(credits), currency: code },
-      balanced: debits === credits,
+      balanced: oneMoment ? debits === credits : null,
       home: code === currency,
     }));
-  const { oneMoment, final, lockedThrough } = read;
   return { date, currency, oneMoment, final, lockedThrough, accounts, totals };
 }

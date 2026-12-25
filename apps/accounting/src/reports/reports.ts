@@ -22,7 +22,13 @@ async function books(database: Database, tenant: string, to: string): Promise<Bo
     );
     const waiting = await client.query<Unsettled['postings'][number] & { count: number }>(
       `SELECT external_id AS key, posting_date::text AS date, state, refusal, count(*) OVER ()::int AS count
-       FROM postings WHERE tenant_id = $1 AND state <> 'booked' AND posting_date <= $2
+       FROM postings p WHERE tenant_id = $1 AND state <> 'booked' AND posting_date <= $2
+         AND NOT EXISTS (SELECT FROM postings r WHERE r.tenant_id = p.tenant_id AND r.external_id = p.external_id
+           AND r.created_at > p.created_at)
+         AND NOT EXISTS (SELECT FROM bank_matches m
+           JOIN bank_matches later ON later.tenant_id = m.tenant_id AND later.line_id = m.line_id
+             AND later.created_at > m.created_at
+           WHERE m.tenant_id = p.tenant_id AND m.posting_id = p.id)
        ORDER BY posting_date, external_id, created_at LIMIT $3`,
       [tenant, to, listed],
     );

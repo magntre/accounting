@@ -2,13 +2,29 @@ import { parseDate } from '../../run/dates.ts';
 import { nzd, type Money } from '../../run/money.ts';
 import type { DatedTable } from './dated.ts';
 
-export type MinimumWage = {
-  readonly adult: Money;
-  readonly startingOut: Money;
-  readonly training: Money;
+export type MinimumRates = {
+  readonly hour: Money;
+  readonly day: Money;
+  readonly week: Money;
+  readonly fortnight: Money;
 };
 
-export const minimumWagePerHour: DatedTable<MinimumWage> = {
+export type MinimumWage = {
+  readonly adult: MinimumRates;
+  readonly startingOut: MinimumRates;
+  readonly training: MinimumRates;
+};
+
+const rates = (hour: bigint, day: bigint, week: bigint, fortnight: bigint): MinimumRates => ({
+  hour: nzd(hour),
+  day: nzd(day),
+  week: nzd(week),
+  fortnight: nzd(fortnight),
+});
+
+const lower2026 = rates(1916n, 15328n, 76640n, 153280n);
+
+export const minimumWageRates: DatedTable<MinimumWage> = {
   missing: 'minimum-wage-not-entered',
   rows: [
     {
@@ -17,7 +33,7 @@ export const minimumWagePerHour: DatedTable<MinimumWage> = {
       source:
         'https://www.employment.govt.nz/pay-and-hours/pay-and-wages/minimum-wage/minimum-wage-rates-and-types',
       status: 'final',
-      value: { adult: nzd(2395n), startingOut: nzd(1916n), training: nzd(1916n) },
+      value: { adult: rates(2395n, 19160n, 95800n, 191600n), startingOut: lower2026, training: lower2026 },
     },
   ],
 };

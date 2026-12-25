@@ -1,4 +1,4 @@
-import { Controller, Get, Header, Inject, Query, Req } from '@nestjs/common';
+import { Controller, Get, Inject, Query, Req, Res } from '@nestjs/common';
 import { routes, type AccountLinesPage, type TrialBalance } from '../../../../libs/api/src/routes.ts';
 import { Database } from '../database/database.ts';
 import type { Refused } from '../refusal.ts';
@@ -9,12 +9,18 @@ import { ApiError, rejected } from './errors.ts';
 import { Needs } from './needs.ts';
 import { exportAccountLines, exportTrialBalance, readAccountLines, readTrialBalance } from './permissions.ts';
 import { asDate, asRange, everyPage, ledgerFailure, text, type Params } from './report-queries.ts';
+import type { Response } from './response.ts';
 import type { SignedInRequest } from './session.controller.ts';
 
 export const ledgerReads = Symbol('ledger reads');
 
 const exportPageLines = 1000;
-const csv = 'text/csv; charset=utf-8';
+
+function download(response: Response, filename: string, body: string): string {
+  response.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  response.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+  return body;
+}
 
 function answered<Result extends object>(done: Result | Refused): Result {
   if ('refused' in done) throw rejected(done);
@@ -49,11 +55,14 @@ export class ReportsController {
 
   @Get(routes.trialBalanceExport)
   @Needs(exportTrialBalance)
-  @Header('Content-Type', csv)
-  @Header('Content-Disposition', 'attachment; filename="trial-balance.csv"')
-  async trialBalanceExport(@Req() request: SignedInRequest, @Query() query: Params): Promise<string> {
+  async trialBalanceExport(
+    @Req() request: SignedInRequest,
+    @Query() query: Params,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<string> {
     const date = asDate(query.date);
-    return trialBalanceCsv(await this.#read((ledger) => trialBalance(this.#database, ledger, request.session!.tenant, date)));
+    const found = await this.#read((ledger) => trialBalance(this.#database, ledger, request.session!.tenant, date));
+    return download(response, 'trial-balance.csv', trialBalanceCsv(found));
   }
 
   @Get(routes.accountLines)
@@ -65,13 +74,15 @@ export class ReportsController {
 
   @Get(routes.accountLinesExport)
   @Needs(exportAccountLines)
-  @Header('Content-Type', csv)
-  @Header('Content-Disposition', 'attachment; filename="account-lines.csv"')
-  async accountLinesExport(@Req() request: SignedInRequest, @Query() query: Params): Promise<string> {
+  async accountLinesExport(
+    @Req() request: SignedInRequest,
+    @Query() query: Params,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<string> {
     const asked: LinesAsked = { code: text(query.code), ...asRange(query), size: exportPageLines };
     const pages = await everyPage((page) =>
       this.#read<AccountLinesPage>((ledger) => accountLines(this.#database, ledger, request.session!.tenant, { ...asked, page })),
     );
-    return accountLinesCsv(pages);
+    return download(response, 'account-lines.csv', accountLinesCsv(pages));
   }
 }

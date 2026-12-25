@@ -98,6 +98,7 @@ test('a trial balance too long for one call is read account by account, and says
   assert.deepEqual(asked, ['ledger-200', 'ledger-100']);
   assert.deepEqual([found.oneMoment, found.final, found.lockedThrough], [false, false, '2026-02-28']);
   assert.deepEqual(found.rows[0], row('ledger-200', '3', '1', 'NZD', 'acc:acct/id-200'));
+  assert.equal(buildTrialBalance(chart, found, at).totals[0].balanced, null);
 });
 
 test('another refusal of the ledger is passed on', async () => {
@@ -160,4 +161,11 @@ test('a report read account by account is final when every account of it is', as
   } as unknown as Reads;
   const read = await readRows(ledger, { tenant: 't', ledgerId: 'l', date: at.date, chart });
   assert.deepEqual([read.oneMoment, read.final, read.lockedThrough], [false, true, '2026-03-31']);
+});
+
+test('a locked period answered in one call is final, up to the lock', async () => {
+  const ledger = { getTrialBalance: async () => ({ rows: [], final: true, locked_through: '2026-03-31' }) };
+  const read = await readRows(ledger as unknown as Reads, { tenant: 't', ledgerId: 'l', date: at.date, chart });
+  const { oneMoment, final, lockedThrough } = buildTrialBalance(chart, read, at);
+  assert.deepEqual([oneMoment, final, lockedThrough], [true, true, '2026-03-31']);
 });
