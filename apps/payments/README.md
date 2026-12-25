@@ -30,14 +30,31 @@ runs the server.
 
 ## Users
 
-This plugin has its own users, who will sign in to its pages; there are no
-pages yet. Every user is an owner. A change to a user is recorded under the name given
+This plugin has its own users, who sign in to its pages. Every user is an owner. A change to a user is recorded under the name given
 with `--by`, at most 100 characters.
 
 | Setting | Value |
 |---|---|
 | `PAYMENTS_SIGNIN_PROVIDERS` | the providers, such as `google`; `users add` refuses another when set |
 | `PAYMENTS_LINK_CODE_MINUTES` | how long a one-time code lasts: 1 to 1440, 30 by default |
+
+## Pages
+
+`payments serve` is a web server of its own, over TLS 1.3, separate from `listen`.
+A user signs in at a provider and sees the payees, the first 500 by name, each
+with whether the bank account is given, which today is none. The provider returns to
+`/auth/callback`. The pages are rendered on the server and run no script.
+
+| Setting | Value |
+|---|---|
+| `PAYMENTS_WEB_LISTEN` | address and port, such as `0.0.0.0:8443` |
+| `PAYMENTS_WEB_CERT`, `PAYMENTS_WEB_KEY` | files with the certificate browsers see and its key |
+| `PAYMENTS_WEB_ORIGIN` | the `https` origin of the pages, the same as `PAYMENTS_PAGE_ORIGIN` |
+| `PAYMENTS_SIGNIN_<NAME>_ISSUER`, `_CLIENT_ID`, `_CLIENT_SECRET_FILE`, `_TENANTS`, `_LABEL` | each provider named in `PAYMENTS_SIGNIN_PROVIDERS` |
+
+The limits and session times have the same names and defaults as
+[accounting's](../../docs/operator/README.md), under `PAYMENTS_` in place of
+`ACCOUNTING_`.
 
 ## Calls from other plugins
 

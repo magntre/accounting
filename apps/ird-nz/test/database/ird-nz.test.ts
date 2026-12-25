@@ -7,7 +7,7 @@ import { Database } from '../../../../libs/database/src/database.ts';
 import { run } from '../../src/commands.ts';
 import { judge } from '../../src/database/check.ts';
 import { loadMigrations } from '../../src/database/migrations.ts';
-import { getPeople, registerPerson } from '../../src/persons/store.ts';
+import { getPeople, registerPerson, listPeople } from '../../src/persons/store.ts';
 import { addUser, disableUser, listUsers } from '../../../../libs/signin/src/users.ts';
 
 const name = `test_${randomUUID().replaceAll('-', '')}`;
@@ -168,4 +168,13 @@ test('a user of one tenant is not seen by another, and can be disabled but not r
   assert.equal((await listUsers(server, mine))[0]!.state, 'disabled');
   await assert.rejects(all(server, mine, 'DELETE FROM users'), /permission denied/);
   await assert.rejects(all(owner, mine, 'DELETE FROM events'), /DELETE on events is not allowed/);
+});
+
+test('the page lists only its own tenant, by name, and says when there are more', async () => {
+  const tenant = randomUUID();
+  await register(tenant, 'b', 'Bea');
+  await register(tenant, 'a', 'Ana');
+  await register(randomUUID(), 'c', 'Cai');
+  assert.deepEqual(await listPeople(server, tenant, 2), { rows: [{ ref: 'a', name: 'Ana' }, { ref: 'b', name: 'Bea' }], more: false });
+  assert.deepEqual(await listPeople(server, tenant, 1), { rows: [{ ref: 'a', name: 'Ana' }], more: true });
 });
