@@ -1,4 +1,10 @@
-const decimals = new Map([['NZD', 2]]);
+const decimals = new Map([
+  ['NZD', 2],
+  ['EUR', 2],
+  ['USD', 2],
+]);
+
+export const foreignCurrencies: readonly string[] = ['EUR', 'USD'];
 
 export const maxDigits = 15;
 
