@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { OpeningEntry, OpeningPlan } from './books-api.ts';
-import { difference, mayEnter, rowProblem, stateWords } from './opening-texts.ts';
+import { difference, lineCount, mayEnter, rowProblem, stateWords } from './opening-texts.ts';
 
 const owed = (amount: string) => ({ difference: { amount, currency: 'NZD' } }) as OpeningPlan;
 const entry = (state: OpeningEntry['state'], reversed = false) => ({ state, reversed }) as OpeningEntry;
@@ -23,4 +23,11 @@ test('balances can be entered again only when no entry stands', () => {
   assert.deepEqual([entry('pending'), entry('booked'), entry('conflicted')].map(mayEnter), [false, false, false]);
   assert.equal(stateWords(entry('pending')), 'Not yet sent');
   assert.equal(stateWords(entry('booked', true)), 'Reversed');
+});
+
+test('the line above the table counts the accounts and names the currency', () => {
+  const line = (code: string) => ({ code, amount: { amount: '1', currency: 'NZD' } }) as OpeningPlan['lines'][number];
+  assert.equal(lineCount([]), 'No accounts');
+  assert.equal(lineCount([line('1000'), line('1000')]), '1 account, amounts in NZD');
+  assert.equal(lineCount([line('1000'), line('3000'), line('3000')]), '2 accounts, amounts in NZD');
 });

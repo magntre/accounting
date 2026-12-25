@@ -1,12 +1,13 @@
 import { Component, computed, input } from '@angular/core';
 import { formatFigure } from '../format.ts';
 import type { OpeningLine } from './books-api.ts';
+import { lineCount } from './opening-texts.ts';
 
 @Component({
   selector: 'app-opening-lines',
   template: `
     <table class="rows">
-      <caption class="muted">{{ caption() }}. Amounts in {{ lines()[0]?.amount?.currency }}.</caption>
+      <caption class="muted">{{ caption() }}{{ count() }}</caption>
       <thead>
         <tr>
           <th scope="col">Account</th>
@@ -35,7 +36,8 @@ export class OpeningLinesComponent {
   readonly lines = input.required<readonly OpeningLine[]>();
   readonly names = input.required<ReadonlyMap<string, string>>();
   readonly decimals = input.required<number>();
-  readonly caption = input.required<string>();
+  readonly caption = input('');
+  protected readonly count = computed(() => lineCount(this.lines()));
   protected readonly shown = computed(() =>
     this.lines().map(({ code, side, amount }) => {
       const figure = formatFigure(amount.amount, this.decimals());

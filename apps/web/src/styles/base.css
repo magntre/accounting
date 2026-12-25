@@ -133,6 +133,7 @@ label input {
   gap: var(--s4);
   max-width: 24rem;
   margin: 12vh auto var(--s4);
+  padding-inline: var(--s3);
 }
 
 .muted {

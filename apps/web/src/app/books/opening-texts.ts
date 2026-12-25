@@ -1,7 +1,7 @@
 import type { ErrorDetail } from '../../../../../libs/api/src/errors.ts';
 import type { ApiError } from '../api.ts';
 import { formatFigure } from '../format.ts';
-import type { OpeningEntry, OpeningPlan } from './books-api.ts';
+import type { OpeningEntry, OpeningLine, OpeningPlan } from './books-api.ts';
 import { describe, fileProblem, type Words } from './file-texts.ts';
 
 const words: Words = {
@@ -39,3 +39,10 @@ const states: Readonly<Record<OpeningEntry['state'], string>> = {
 export const stateWords = (entry: OpeningEntry) => (entry.reversed ? 'Reversed' : states[entry.state]);
 
 export const mayEnter = (entry: OpeningEntry | null) => !entry || entry.reversed || entry.state === 'refused';
+
+export function lineCount(lines: readonly OpeningLine[]): string {
+  const [first] = lines;
+  if (!first) return 'No accounts';
+  const accounts = new Set(lines.map(({ code }) => code)).size;
+  return `${accounts} ${accounts === 1 ? 'account' : 'accounts'}, amounts in ${first.amount.currency}`;
+}
