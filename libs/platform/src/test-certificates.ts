@@ -36,7 +36,15 @@ const named = (name: string) => sequence(der(0x31, sequence(oid('2.5.4.3'), der(
 const time = (date: Date) => der(0x17, Buffer.from(date.toISOString().replace(/\D/g, '').slice(2, 14) + 'Z'));
 const extension = (id: string, value: Buffer) => sequence(oid(id), der(0x04, value));
 
-export function certificate(name: string, algorithm: Algorithm, issuer?: Authority, ca = !issuer): Authority {
+const usages = { server: '1.3.6.1.5.5.7.3.1', client: '1.3.6.1.5.5.7.3.2' };
+
+export function certificate(
+  name: string,
+  algorithm: Algorithm,
+  issuer?: Authority,
+  ca = !issuer,
+  usage: (keyof typeof usages)[] = [],
+): Authority {
   const options = algorithm === 'ec' ? { namedCurve: 'P-384' } : undefined;
   const { publicKey, privateKey } = generateKeyPairSync(algorithm as 'ec', options as { namedCurve: string });
   const signing = signatures[issuer?.algorithm ?? algorithm];
@@ -52,7 +60,7 @@ export function certificate(name: string, algorithm: Algorithm, issuer?: Authori
     sequence(time(new Date(Date.now() - 3_600_000)), time(new Date(Date.now() + 86_400_000))),
     named(name),
     publicKey.export({ type: 'spki', format: 'der' }),
-    der(0xa3, sequence(purpose)),
+    der(0xa3, sequence(purpose, ...(usage.length ? [extension('2.5.29.37', sequence(...usage.map((u) => oid(usages[u]))))] : []))),
   );
   const signature = sign(signing.hash, body, issuer?.signer ?? privateKey);
   const encoded = sequence(body, identifier, bits(signature)).toString('base64');

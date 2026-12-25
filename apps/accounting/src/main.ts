@@ -5,6 +5,8 @@ import { run } from './commands.ts';
 import { Database } from './database/database.ts';
 import { readBounded } from './input.ts';
 import { Ledger } from './ledger.ts';
+import { startWeb } from './web/serve.ts';
+import { webSettings } from './web/settings.ts';
 
 process.exitCode = await run(
   process.argv.slice(2),
@@ -19,5 +21,20 @@ process.exitCode = await run(
       return { database: context.get(Database), ledger: needs.ledger ? context.get<Ledger>(Ledger) : undefined };
     },
     input: (maxBytes) => readBounded(process.stdin, maxBytes),
+    serve: async (database) => {
+      const settings = webSettings(process.env);
+      for (const warning of settings.warnings) console.error(warning);
+      const stopped = new Promise<void>((resolve) => {
+        const stop = () => {
+          process.off('SIGTERM', stop).off('SIGINT', stop);
+          resolve();
+        };
+        process.on('SIGTERM', stop).on('SIGINT', stop);
+      });
+      const web = await startWeb(settings, database, (line) => console.log(line));
+      console.log(`serving ${settings.origin.origin}`);
+      await stopped;
+      await web.close();
+    },
   },
 );

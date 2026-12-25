@@ -1,0 +1,202 @@
+import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { request } from 'node:https';
+import type { IncomingHttpHeaders } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { connect } from 'node:tls';
+import { ModulesContainer } from '@nestjs/core';
+import 'reflect-metadata';
+import test, { after, before } from 'node:test';
+import { certificate } from '../../../../libs/platform/src/test-certificates.ts';
+
+const built = (file: string) => import(new URL(`../../../../dist/apps/accounting/src/${file}`, import.meta.url).href);
+
+const directory = mkdtempSync(join(tmpdir(), 'web-'));
+const authority = certificate('ca', 'ec');
+const leaf = certificate('localhost', 'ec', authority);
+writeFileSync(join(directory, 'cert.pem'), leaf.cert);
+writeFileSync(join(directory, 'key.pem'), leaf.key);
+mkdirSync(join(directory, 'public'));
+writeFileSync(join(directory, 'public', 'index.html'), '<app-root ngCspNonce="__CSP_NONCE__"></app-root>');
+writeFileSync(join(directory, 'public', 'main-ABCDEF12.js'), 'run()');
+
+let reachable = true;
+const database = {
+  read: async () => {
+    if (!reachable) throw Object.assign(new Error('password authentication failed'), { code: '28P01' });
+  },
+};
+const lines: string[] = [];
+let logged = () => {};
+let permissionKey: string;
+let web: {
+  app: { get: (token: unknown) => ModulesContainer; getHttpServer: () => { requestTimeout: number; headersTimeout: number } };
+  port: number;
+  close: () => Promise<void>;
+};
+
+before(async () => {
+  const serve = await built('web/serve.js');
+  const { webSettings } = await built('web/settings.js');
+  ({ permissionKey } = await built('web/permissions.js'));
+  const settings = webSettings({
+    ACCOUNTING_WEB_CERT: join(directory, 'cert.pem'),
+    ACCOUNTING_WEB_KEY: join(directory, 'key.pem'),
+    ACCOUNTING_WEB_LISTEN: '127.0.0.1:0',
+    ACCOUNTING_WEB_ORIGIN: 'https://localhost',
+    ACCOUNTING_WEB_ROOT: join(directory, 'public'),
+    ACCOUNTING_WEB_JSON_BYTES: '64',
+    ACCOUNTING_WEB_SIGNIN_PER_ADDRESS: '2',
+  });
+  web = await serve.startWeb(settings, database, (line: string) => {
+    lines.push(line);
+    logged();
+  }, () => 0);
+});
+
+after(async () => {
+  await web.close();
+  rmSync(directory, { recursive: true });
+});
+
+type Answer = { status: number; headers: IncomingHttpHeaders; body: string };
+
+function send(method: string, path: string, headers: Record<string, string> = {}, body?: string): Promise<Answer> {
+  return new Promise((resolve, reject) => {
+    const options = { host: '127.0.0.1', port: web.port, servername: 'localhost', ca: authority.cert, agent: false };
+    const sent = request({ ...options, method, path, headers: { host: 'localhost', ...headers } }, (response) => {
+      let text = '';
+      response.setEncoding('utf8');
+      response.on('data', (chunk) => (text += chunk));
+      response.on('end', () => resolve({ status: response.statusCode ?? 0, headers: response.headers, body: text }));
+    });
+    sent.on('error', reject);
+    sent.end(body);
+  });
+}
+
+async function lineWith(status: number | string): Promise<{ route: string; status: number | string; code?: string; cause?: string }> {
+  for (;;) {
+    const found = lines.map((line) => JSON.parse(line)).find((line) => line.status === status);
+    if (found) return found;
+    await new Promise<void>((resolve) => (logged = resolve));
+  }
+}
+
+const json = { origin: 'https://localhost', 'content-type': 'application/json' };
+const codeOf = (answer: Answer) => [answer.status, JSON.parse(answer.body).error.code];
+
+function routes(): { path: string; handler: object }[] {
+  const controllers = [...web.app.get(ModulesContainer).values()].flatMap((module) => [...module.controllers.values()]);
+  return controllers.flatMap(({ metatype }) => {
+    const { prototype } = metatype as { prototype: Record<string, object> };
+    return Object.getOwnPropertyNames(prototype)
+      .filter((name) => name !== 'constructor' && Reflect.hasMetadata('path', prototype[name]))
+      .map((name) => {
+        const parts = [Reflect.getMetadata('path', metatype as object), Reflect.getMetadata('path', prototype[name])];
+        return { path: `/${parts.join('/')}`.replace(/\/+/g, '/').replace(/(.)\/$/, '$1'), handler: prototype[name] };
+      });
+  });
+}
+
+test('every route is listed with its permission', () => {
+  const listed = routes().map(({ path, handler }) => [path, Reflect.getMetadata(permissionKey, handler)]);
+  assert.deepEqual(listed, [['/healthz', 'public']]);
+});
+
+test('a route without a permission is refused', async () => {
+  const [{ handler }] = routes();
+  Reflect.deleteMetadata(permissionKey, handler);
+  const answer = await send('GET', '/healthz');
+  Reflect.defineMetadata(permissionKey, 'public', handler);
+  assert.deepEqual(codeOf(answer), [401, 'unauthorized']);
+});
+
+test('nothing older than TLS 1.3 is spoken, and slow requests are timed out', async () => {
+  const refused = await new Promise<string>((resolve) => {
+    const options = { host: '127.0.0.1', port: web.port, servername: 'localhost', ca: authority.cert };
+    const socket = connect({ ...options, maxVersion: 'TLSv1.2' }, () => resolve('connected'));
+    socket.on('error', (error: NodeJS.ErrnoException) => resolve(error.code ?? ''));
+  });
+  assert.match(refused, /PROTOCOL_VERSION/);
+  const { requestTimeout, headersTimeout } = web.app.getHttpServer();
+  assert.deepEqual([requestTimeout, headersTimeout], [30_000, 10_000]);
+});
+
+test('health follows the database and says nothing about it', { timeout: 5000 }, async () => {
+  assert.equal((await send('GET', '/healthz')).status, 200);
+  reachable = false;
+  lines.length = 0;
+  const answer = await send('GET', '/healthz');
+  reachable = true;
+  assert.deepEqual(codeOf(answer), [503, 'unavailable']);
+  assert.doesNotMatch(answer.body, /password/);
+  assert.equal((await lineWith(503)).cause, '28P01');
+});
+
+test('the page carries a fresh nonce that its policy allows', async () => {
+  const nonces = [];
+  for (const path of ['/', '/index.html', '/accounts?code=hidden']) {
+    const answer = await send('GET', path);
+    const nonce = /ngCspNonce="([^"]+)"/.exec(answer.body)?.[1] ?? '';
+    assert.match(String(answer.headers['content-security-policy']), new RegExp(`'nonce-${nonce.replaceAll('+', '\\+')}'`));
+    assert.equal(answer.headers['cache-control'], 'no-store');
+    assert.equal(answer.headers['x-powered-by'], undefined);
+    nonces.push(nonce);
+  }
+  assert.equal(new Set(nonces).size, 3);
+});
+
+test('a hashed file is served for good, with the same headers', async () => {
+  const answer = await send('GET', '/main-ABCDEF12.js');
+  assert.equal(answer.body, 'run()');
+  assert.equal(answer.headers['cache-control'], 'public, max-age=31536000, immutable');
+  assert.equal(answer.headers['x-content-type-options'], 'nosniff');
+});
+
+test('no path leads out of the served directory', async () => {
+  for (const path of ['/../key.pem', '/%2e%2e/key.pem', '/..%2fkey.pem']) {
+    assert.doesNotMatch((await send('GET', path)).body, /PRIVATE KEY/, path);
+  }
+});
+
+test('refusals have the error shape and reach nothing', async () => {
+  assert.deepEqual(codeOf(await send('GET', '/', { host: 'elsewhere.example' })), [421, 'wrong_host']);
+  assert.deepEqual(codeOf(await send('POST', '/api/x', { 'content-type': 'application/json' })), [403, 'wrong_origin']);
+  assert.deepEqual(codeOf(await send('POST', '/api/x', { origin: 'https://localhost' })), [415, 'unsupported_media_type']);
+  assert.deepEqual(codeOf(await send('GET', '/api/nothing')), [404, 'not_found']);
+  assert.deepEqual(codeOf(await send('POST', '/api/x', json, '{')), [400, 'bad_request']);
+  assert.deepEqual(codeOf(await send('POST', '/api/x', json, `"${'a'.repeat(80)}"`)), [413, 'too_large']);
+  const csv = { ...json, 'content-type': 'text/csv' };
+  assert.deepEqual(codeOf(await send('POST', '/api/x', csv, 'a'.repeat(300_000))), [413, 'too_large']);
+});
+
+test('sign-in paths are rate limited', async () => {
+  assert.equal((await send('GET', '/api/signin/providers')).status, 404);
+  assert.equal((await send('GET', '/auth/callback')).status, 404);
+  const answer = await send('GET', '/api/signin/providers');
+  assert.deepEqual(codeOf(answer), [429, 'too_many_requests']);
+  assert.equal(answer.headers['retry-after'], '60');
+});
+
+test('the log names the route and the code, never what was sent', { timeout: 5000 }, async () => {
+  lines.length = 0;
+  await send('GET', '/healthz?token=hidden', { cookie: 'a=hidden' });
+  await send('POST', '/api/x', json, '{"hidden');
+  const health = await lineWith(200);
+  const refused = await lineWith(400);
+  assert.equal(health.route, '/healthz');
+  assert.equal(refused.code, 'bad_request');
+  assert.doesNotMatch(lines.join(), /hidden/);
+});
+
+test('a request cut off before its answer is not logged as answered', { timeout: 5000 }, async () => {
+  lines.length = 0;
+  const headers = { host: 'localhost', ...json, 'content-length': '10' };
+  const options = { host: '127.0.0.1', port: web.port, servername: 'localhost', ca: authority.cert, agent: false };
+  const cut = request({ ...options, method: 'POST', path: '/api/x', headers });
+  cut.on('error', () => {});
+  cut.write('{', () => cut.destroy());
+  assert.equal((await lineWith('aborted')).route, '-');
+});

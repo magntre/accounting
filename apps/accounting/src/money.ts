@@ -11,3 +11,12 @@ export function parseAmount(text: string, currency: string): bigint | undefined 
   const digits = `${whole}${fraction.padEnd(places, '0')}`.replace(/^0+(?=\d)/, '');
   return digits.length > maxDigits ? undefined : BigInt(digits);
 }
+
+export type Money = { minor: bigint; currency: string };
+
+export function formatAmount(minor: bigint, currency: string): string {
+  const places = decimals.get(currency)!;
+  const digits = String(minor < 0n ? -minor : minor).padStart(places + 1, '0');
+  const sign = minor < 0n ? '-' : '';
+  return places ? `${sign}${digits.slice(0, -places)}.${digits.slice(-places)}` : `${sign}${digits}`;
+}
