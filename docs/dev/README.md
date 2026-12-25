@@ -44,7 +44,9 @@ repeats delivery, and compares the trial balance with the file. It builds `core`
 and `ledger` as the [connection test](../../apps/connection-test/README.md) does,
 with the same settings, and is run by hand.
 
-A migration takes the next free number and runs in one transaction. Tables go in
+A migration takes the next free number and runs in one transaction. The build
+refuses a new one that is not numbered above every one on main in its folder, as
+a running database would (`ci/migration-order.sh`). Tables go in
 the `public` schema, the only one the check reads. A new table needs forced row-level
 security, its policy and its line in `expectedTables` in
 `apps/accounting/src/database/check.ts`.
