@@ -70,7 +70,7 @@ that hides client addresses is not supported.
 | `ACCOUNTING_WEB_ROOT` | The directory of the built interface, holding `index.html`. The image sets it to the interface it was built with. Everything in it is served; keep the certificate and key elsewhere. |
 | `ACCOUNTING_WEB_JSON_BYTES`, `ACCOUNTING_WEB_CSV_BYTES` | Largest request body: 16384 and 262144 unless set. |
 | `ACCOUNTING_WEB_REQUEST_SECONDS`, `ACCOUNTING_WEB_HEADERS_SECONDS` | Time to receive a request and its headers, at most 3600: 30 and 10. The second is not more than the first. |
-| `ACCOUNTING_WEB_SIGNIN_PER_ADDRESS` | Sign-in requests a minute from one address (IPv6: one /64): 10. |
+| `ACCOUNTING_WEB_SIGNIN_PER_ADDRESS` | Sign-ins started a minute from one address (IPv6: one /64), which is also the most one-time codes that address can try: 10. Over it the answer is 429 with the seconds to wait in `Retry-After`. Returns from the provider have their own limit, six times this, and over that one the person is sent back to the sign-in page to wait a minute. |
 | `ACCOUNTING_WEB_API_PER_SESSION` | Requests a minute one signed-in session may make: 300. Over it the answer is 429 with the seconds to wait in `Retry-After`. |
 | `ACCOUNTING_SESSION_IDLE_MINUTES` | How long without a request before a session ends, to within a minute: 30, from 2 to 1440. |
 | `ACCOUNTING_SESSION_HOURS` | How long after sign-in a session ends: 12, at most 168. |

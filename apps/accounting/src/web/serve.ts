@@ -14,7 +14,7 @@ import { ApiError } from './errors.ts';
 import type { Clock } from '../../../../libs/signin/src/clock.ts';
 import { RateLimit } from '../../../../libs/signin/src/web/limits.ts';
 import { protect, serveInterface } from '../../../../libs/signin/src/web/serve.ts';
-import { sendError, type Response } from './response.ts';
+import { noteFailure, sendError, type Response } from './response.ts';
 import { cookies } from '../signin/cookies.ts';
 import { watchExpiry, type WebSettings } from './settings.ts';
 import { WebModule } from './web.module.ts';
@@ -78,8 +78,10 @@ export async function startWeb(
     protect({
       origin: settings.origin,
       mediaTypes,
-      signIns: new RateLimit(settings.signInPerAddress, now),
+      signInsPerAddress: settings.signInPerAddress,
+      now,
       refuse: (response: Response, code) => sendError(response, new ApiError(code)),
+      turnedBack: (response) => noteFailure(response, 'too_many_requests', undefined),
     }),
   );
   serveInterface(app, settings);

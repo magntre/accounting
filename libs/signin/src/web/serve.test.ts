@@ -1,0 +1,36 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { protect } from './serve.ts';
+
+test('a sign-in over its limit is refused, and a return over its own is sent back to the page', () => {
+  const noted: string[] = [];
+  const guard = protect({
+    origin: new URL('https://books.example'),
+    mediaTypes: ['application/json'],
+    signInsPerAddress: 1,
+    now: () => 0,
+    refuse: (_response, code) => noted.push(code),
+    turnedBack: () => noted.push('turned back'),
+  });
+  const ask = (method: string, path: string) => {
+    const answer: { status?: number; location?: string; passed: boolean } = { passed: false };
+    const headers = { host: 'books.example', origin: 'https://books.example', 'content-type': 'application/json' };
+    const response = {
+      locals: {},
+      setHeader: () => {},
+      writeHead: (status: number, { Location }: { Location: string }) => {
+        Object.assign(answer, { status, location: Location });
+        return { end: () => {} };
+      },
+    };
+    guard({ method, path, headers, socket: {} } as never, response as never, () => (answer.passed = true));
+    return answer;
+  };
+  assert.ok(ask('POST', '/api/signin').passed);
+  assert.ok(!ask('POST', '/api/signin').passed);
+  assert.deepEqual(noted.splice(0), ['too_many_requests']);
+  for (let returned = 0; returned < 6; returned++) assert.ok(ask('GET', '/auth/callback').passed);
+  assert.deepEqual(ask('GET', '/auth/callback'), { status: 303, location: '/signin?error=too_many_requests', passed: false });
+  assert.deepEqual(noted, ['turned back']);
+  assert.ok(ask('GET', '/api/signin/providers').passed);
+});

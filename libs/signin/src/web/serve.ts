@@ -1,7 +1,8 @@
 import { randomBytes } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { addressKey, type RateLimit } from './limits.ts';
-import { assetCaching, isIndex, isPage, isSignIn, noncePlaceholder, refusal, securityHeaders, type Refusal } from './rules.ts';
+import type { Clock } from '../clock.ts';
+import { addressKey, RateLimit } from './limits.ts';
+import { assetCaching, isCallback, isIndex, isPage, noncePlaceholder, refusal, securityHeaders, startsSignIn, type Refusal } from './rules.ts';
 
 type Request = IncomingMessage & { path: string };
 type Response = ServerResponse & { locals: { nonce?: string } };
@@ -11,11 +12,18 @@ export type Middleware<R extends Response = Response> = (request: Request, respo
 export type Protection<R extends Response> = {
   origin: URL;
   mediaTypes: readonly string[];
-  signIns: RateLimit;
+  signInsPerAddress: number;
+  now: Clock;
   refuse: (response: R, code: Refusal | 'too_many_requests') => void;
+  turnedBack?: (response: R) => void;
 };
 
-export function protect<R extends Response>({ origin, mediaTypes, signIns, refuse }: Protection<R>): Middleware<R> {
+const callbacksPerSignIn = 6;
+
+export function protect<R extends Response>(protection: Protection<R>): Middleware<R> {
+  const { origin, mediaTypes, signInsPerAddress, now, refuse, turnedBack } = protection;
+  const starts = new RateLimit(signInsPerAddress, now);
+  const callbacks = new RateLimit(signInsPerAddress * callbacksPerSignIn, now);
   return (request, response, next) => {
     const nonce = randomBytes(16).toString('base64');
     for (const [name, value] of Object.entries(securityHeaders(nonce))) response.setHeader(name, value);
@@ -23,12 +31,15 @@ export function protect<R extends Response>({ origin, mediaTypes, signIns, refus
     const { host, origin: from, 'content-type': contentType } = request.headers;
     const refused = refusal({ method: request.method ?? '', host, origin: from, contentType }, origin, mediaTypes);
     if (refused) return refuse(response, refused);
-    if (isSignIn(request.path)) {
-      const wait = signIns.take(addressKey(request.socket.remoteAddress ?? ''));
-      if (wait) {
-        response.setHeader('Retry-After', wait);
-        return refuse(response, 'too_many_requests');
-      }
+    const returning = isCallback(request.path);
+    const limit = returning ? callbacks : startsSignIn(request.method ?? '', request.path) ? starts : undefined;
+    const wait = limit?.take(addressKey(request.socket.remoteAddress ?? ''));
+    if (wait) {
+      response.setHeader('Retry-After', wait);
+      if (!returning) return refuse(response, 'too_many_requests');
+      turnedBack?.(response);
+      response.writeHead(303, { Location: '/signin?error=too_many_requests' }).end();
+      return;
     }
     next();
   };
