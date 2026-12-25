@@ -1,0 +1,29 @@
+import assert from 'node:assert/strict';
+import { globSync, readFileSync } from 'node:fs';
+import { dirname, relative, resolve, sep } from 'node:path';
+import { test } from 'node:test';
+
+const workspace = resolve(import.meta.dirname, '../../..');
+const filing = /^(apps|libs)\/ird-nz\//;
+const shared = /^libs\/(database|ird-nz|nz-values|platform|platform-target|signin)\//;
+
+function imports(): { file: string; target: string }[] {
+  const files = globSync('{apps,libs}/**/*.ts', { cwd: workspace, exclude: (name) => name === 'node_modules' });
+  return files.flatMap((file) => {
+    const source = readFileSync(resolve(workspace, file), 'utf8');
+    const found = source.matchAll(/(?:\bfrom|\bimport|\brequire)\s*\(?\s*['"`](\.[^'"`]*)['"`]/g);
+    return [...found].map(([, specifier = '']) => ({
+      file: file.split(sep).join('/'),
+      target: relative(workspace, resolve(workspace, dirname(file), specifier)).split(sep).join('/'),
+    }));
+  });
+}
+
+test('filing and the rest of the workspace import nothing of each other but the shared libraries', () => {
+  const all = imports();
+  assert.ok(all.some(({ file }) => filing.test(file)));
+  const crossing = all.filter(({ file, target }) =>
+    filing.test(file) ? !filing.test(target) && !shared.test(target) : filing.test(`${target}/`),
+  );
+  assert.deepEqual(crossing, []);
+});

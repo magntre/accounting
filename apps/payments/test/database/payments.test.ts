@@ -99,6 +99,21 @@ test('a tenant sees and renames only its own payees, under the same reference as
     all(server, mine, `INSERT INTO payees (tenant_id, ref, name) VALUES ('${theirs}', 'x', 'x')`),
     /row-level security/,
   );
+  for (const database of [server, owner]) {
+    assert.deepEqual(await all(database, theirs, 'SELECT name FROM payee_events ORDER BY made_at'), [
+      { name: 'Theirs Example' },
+      { name: 'Theirs Renamed' },
+    ]);
+  }
+  await assert.rejects(
+    all(
+      server,
+      mine,
+      `INSERT INTO payee_events (tenant_id, id, payee_ref, kind, name, made_by)
+       VALUES ('${theirs}', gen_random_uuid(), 'payroll/2', 'payee-renamed', 'x', 'x')`,
+    ),
+    /row-level security/,
+  );
 });
 
 test('a payee and its events are kept, even by the owner', async () => {
