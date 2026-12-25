@@ -49,21 +49,27 @@ export type Given = {
 const fields = ['account', 'amount', 'tax', 'reason', 'supplyInfo'];
 const documentFields = ['document', 'amount'];
 
-export function readParts(bytes: Uint8Array): Part[] | Refused {
-  const bad = refused({
+const badParts = () =>
+  refused({
     code: 'bad_parts',
     message:
       `the parts are a JSON array of 1 to ${mostParts} objects of texts: account and amount, ` +
       'and tax, reason and supplyInfo, or document and amount',
   });
-  if (bytes.length > partsBytes) return bad;
+
+export function readParts(bytes: Uint8Array): Part[] | Refused {
+  if (bytes.length > partsBytes) return badParts();
   let given: unknown;
   try {
     given = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
   } catch {
-    return bad;
+    return badParts();
   }
-  if (!Array.isArray(given) || !given.length || given.length > mostParts) return bad;
+  return partsFrom(given);
+}
+
+export function partsFrom(given: unknown): Part[] | Refused {
+  if (!Array.isArray(given) || !given.length || given.length > mostParts) return badParts();
   const fit = given.every((part) => {
     if (typeof part !== 'object' || part === null || typeof part.amount !== 'string') return false;
     const [named, allowed] = 'document' in part ? [part.document, documentFields] : [part.account, fields];
@@ -72,7 +78,7 @@ export function readParts(bytes: Uint8Array): Part[] | Refused {
       Object.entries(part).every(([key, value]) => allowed.includes(key) && typeof value === 'string')
     );
   });
-  return fit ? (given as Part[]) : bad;
+  return fit ? (given as Part[]) : badParts();
 }
 
 const sideOf = (value: bigint, moneyIn: Side): Side => (value > 0n ? moneyIn : moneyIn === 'debit' ? 'credit' : 'debit');
@@ -83,6 +89,8 @@ function entryPart(account: string, value: bigint, moneyIn: Side): EntryPart[] {
 }
 
 const coded = new Set(['tax', 'gateway_clearing']);
+
+export const nameable = (account: Account) => !accountProblem(account, 'outside', true);
 
 function accountProblem(account: Account, tax: string | undefined, registered: boolean): string | undefined {
   if (account.bank) return 'a part does not name a bank account: code a transfer to a transit account';
@@ -108,10 +116,13 @@ function allocate(
   return [...entryPart(settled!.id, value, 'credit'), ...moved];
 }
 
-function supplyInfo(part: CodedPart, direction: TaxCode['direction'], tax: bigint): SupplyInfo | null | undefined {
-  const asked = direction === 'purchase' && tax !== 0n;
-  if (!asked) return part.supplyInfo === undefined ? null : undefined;
-  return part.supplyInfo === 'held' || part.supplyInfo === 'not_held' ? part.supplyInfo : undefined;
+export const asksSupplyInfo = (direction: TaxCode['direction'], taxed: boolean) => direction === 'purchase' && taxed;
+
+function supplyInfo(part: CodedPart, { direction, taxed }: TaxCode, tax: bigint): SupplyInfo | null | undefined {
+  const said = part.supplyInfo === 'held' || part.supplyInfo === 'not_held' ? part.supplyInfo : undefined;
+  if (asksSupplyInfo(direction, tax !== 0n)) return said;
+  if (part.supplyInfo === undefined) return null;
+  return said && asksSupplyInfo(direction, taxed) ? null : undefined;
 }
 
 export function judgeCoding(parts: Part[], { line, accounts, documents = [], country, settings }: Given): Coding | Refused {
@@ -197,8 +208,9 @@ export function judgeCoding(parts: Part[], { line, accounts, documents = [], cou
         for (const { code, message } of split.refused) bad('tax', code, message);
         continue;
       }
-      const { direction } = country.tax.codes(settings).find(({ code }) => code === part.tax)!;
-      const held = supplyInfo(part, direction, split.tax);
+      const code = country.tax.codes(settings).find(({ code }) => code === part.tax)!;
+      const { direction } = code;
+      const held = supplyInfo(part, code, split.tax);
       if (held === undefined) {
         bad('supplyInfo', 'supply_info', 'say held or not_held for a purchase with tax, and nothing otherwise');
         continue;

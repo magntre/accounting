@@ -5,12 +5,17 @@ import { filter, skip } from 'rxjs';
 import { focusHeading } from './focus.ts';
 import { NoticeComponent } from './notice.component.ts';
 import { SESSION } from './services.ts';
-import { unopened } from './unopened.ts';
+import { opening, unopened } from './unopened.ts';
 
 @Component({
   selector: 'app-root',
   imports: [NoticeComponent, RouterOutlet],
   template: `
+    <div class="opening" role="status">
+      @if (slow()) {
+        <span>Loading…</span>
+      }
+    </div>
     @if (unopenedUrl(); as url) {
       <div class="unopened">
         <app-notice wrong>That page could not be loaded.</app-notice>
@@ -41,6 +46,20 @@ import { unopened } from './unopened.ts';
     }
   `,
   styles: `
+    .opening {
+      position: fixed;
+      inset: var(--s2) 0 auto;
+      z-index: 10;
+      display: flex;
+      justify-content: center;
+      pointer-events: none;
+    }
+    .opening span {
+      padding: var(--s1) var(--s4);
+      border: 1px solid var(--rim);
+      border-radius: 5px;
+      background: var(--face);
+    }
     app-notice {
       align-self: stretch;
     }
@@ -59,6 +78,7 @@ export class AppComponent {
   protected readonly session = inject(SESSION);
   readonly #router = inject(Router);
   protected readonly unopenedUrl = toSignal(unopened(this.#router.events));
+  protected readonly slow = toSignal(opening(this.#router.events));
 
   constructor() {
     const injector = inject(Injector);

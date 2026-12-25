@@ -5,9 +5,9 @@ import pg from 'pg';
 import { Database } from '../../src/database/database.ts';
 import { loadMigrations, migrate } from '../../src/database/migrations.ts';
 import { listItems, removeItem } from '../../src/documents/open-items.ts';
-import { readDelivery, type DeliveryRequest } from '../../src/invoices/delivery.ts';
-import { recordSale } from '../../src/invoices/record.ts';
-import { keepDelivery } from '../../src/invoices/store.ts';
+import { servedMethods } from '../../../../libs/platform-target/src/method-table.ts';
+import type { DeliveryRequest } from '../../src/invoices/delivery.ts';
+import { invoiceMethods, invoiceService } from '../../src/invoices/service.ts';
 import { setTax } from '../../src/tax/settings.ts';
 
 const name = `test_${randomUUID().replaceAll('-', '')}`;
@@ -62,7 +62,7 @@ const line = { description: 'Consulting', net: nzd('100000'), tax: nzd('15000'),
 const payment = (id: string, amount: string) =>
   ({ id, gateway: 'card', date: '2026-07-09', amount: nzd(amount), applied_amount: null, fee: null });
 
-function send(
+async function send(
   invoiceId: string,
   number: string,
   payments: ReturnType<typeof payment>[],
@@ -94,23 +94,20 @@ function send(
     refunds: [],
     sent_at: '2026-07-09T00:00:00Z',
   };
-  const delivery = readDelivery(request, now, '2026-07-21');
-  assert.ok('invoiceId' in delivery);
-  return server.withTenant(tenant, (client) =>
-    keepDelivery(client, tenant, 'caller', delivery, JSON.stringify(request), (within, sent, keys) =>
-      recordSale(within, tenant, sent, keys),
-    ),
-  );
+  const service = invoiceService(server, () => {}, () => now);
+  const receive = servedMethods([service], invoiceMethods)[1]!.handler;
+  const answer: any = await receive(request, { tenant, sub: 'billing' } as never, () => {});
+  const outcome = answer.outcome.replace('INVOICE_OUTCOME_', '');
+  return answer.held_reason ? { outcome, reason: answer.held_reason } : { outcome };
 }
 
 test('an invoice and its payments are recorded once, and a number or a payment is taken once', async () => {
   assert.equal((await send('i1', 'INV-1', [payment('p1', '50000')])).outcome, 'ACCEPTED');
   assert.equal((await send('i1', 'INV-1', [payment('p1', '50000'), payment('p2', '65000')])).outcome, 'ACCEPTED');
-  assert.deepEqual(await send('i2', 'INV-1', []), { outcome: 'HELD', reason: 'NUMBER_IN_USE', repeat: false });
+  assert.deepEqual(await send('i2', 'INV-1', []), { outcome: 'HELD', reason: 'NUMBER_IN_USE' });
   assert.deepEqual(await send('i3', 'INV-3', [payment('p1', '1')]), {
     outcome: 'HELD',
     reason: 'PAYMENT_ID_IN_USE',
-    repeat: false,
   });
 
   const [listed, ...others] = await listItems(server, tenant);
@@ -153,7 +150,7 @@ test('an invoice and its payments are recorded once, and a number or a payment i
   assert.equal((await send('i6', 'INV-6', [])).outcome, 'ACCEPTED');
   await inTenant(`INSERT INTO postings (tenant_id, id, kind, external_id, posting_date)
     VALUES ('${tenant}', '${randomUUID()}', 'opening', 'acc:opening/1', '2026-07-01')`);
-  const early = { outcome: 'HELD', reason: 'BEFORE_OPENING_UNMATCHED', repeat: false };
+  const early = { outcome: 'HELD', reason: 'BEFORE_OPENING_UNMATCHED' };
   assert.deepEqual(await send('i5', 'INV-5', []), early);
   assert.deepEqual(await send('i6', 'INV-6', [{ ...payment('p6', '100'), date: '2026-07-01' }]), early);
 });
