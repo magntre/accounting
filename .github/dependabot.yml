@@ -6,6 +6,11 @@ updates:
       interval: monthly
     cooldown:
       default-days: 7
+    ignore:
+      - dependency-name: "@types/node"
+        update-types: [version-update:semver-major]
+      - dependency-name: "typescript"
+        update-types: [version-update:semver-major]
     groups:
       playwright:
         patterns: ["@playwright/test"]
@@ -29,13 +34,13 @@ updates:
       interval: monthly
     cooldown:
       default-days: 7
+    ignore:
+      - dependency-name: "node"
+        update-types: [version-update:semver-major]
     groups:
       images:
         patterns: ["*"]
         update-types: [minor, patch]
-      node-major:
-        patterns: ["node"]
-        update-types: [major]
 
   - package-ecosystem: docker-compose
     directories:
@@ -47,15 +52,15 @@ updates:
       interval: monthly
     cooldown:
       default-days: 7
+    ignore:
+      - dependency-name: "node"
+        update-types: [version-update:semver-major]
     groups:
       compose:
         patterns: ["*"]
         update-types: [minor, patch]
       postgres-major:
         patterns: ["postgres"]
-        update-types: [major]
-      node-major-compose:
-        patterns: ["node"]
         update-types: [major]
 
   - package-ecosystem: github-actions

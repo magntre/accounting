@@ -5,7 +5,7 @@
   "license": "Apache-2.0",
   "type": "module",
   "engines": {
-    "node": ">=24.18"
+    "node": ">=26.15"
   },
   "dependencies": {
     "@grpc/grpc-js": "1.14.7",
@@ -30,7 +30,7 @@
     "@axe-core/playwright": "4.14.1",
     "@fontsource/source-sans-3": "5.3.2",
     "@playwright/test": "1.66.1",
-    "@types/node": "24.19.5",
+    "@types/node": "26.6.12",
     "@types/pg": "8.23.1",
     "nx": "24.2.1",
     "typescript": "6.0.3"

@@ -455,7 +455,7 @@ test('a certificate that ends within 30 days or cannot be read is named', (t) =>
   certificate('lasting', 31);
   assert.equal(expiry().status, 0, expiry().stderr);
   certificate('ending', 29);
-  const sign = 'x509 -req -in ended.csr -signkey lasting.key -days -1 -out ended.pem';
+  const sign = 'x509 -req -in ended.csr -signkey lasting.key -not_before 20200101000000Z -not_after 20200102000000Z -out ended.pem';
   const request = 'req -new -key lasting.key -subj /CN=test -out ended.csr';
   for (const args of [request, sign]) {
     assert.equal(spawnSync('/usr/bin/openssl', args.split(' '), { cwd: join(box.bundle, 'ledger') }).status, 0, args);

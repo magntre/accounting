@@ -42,7 +42,7 @@ software listed; it is run or used to build, not redistributed.
 | Image or tool | Licence | Use |
 |---|---|---|
 | `postgres:19.0` | PostgreSQL | The database of an installation and of the tests. |
-| `node:24` | MIT | Builds and runs accounting. |
+| `node:26` | MIT | Builds and runs accounting. |
 | `golang:1.27.5-trixie` | BSD-3-Clause | Makes the connection test's certificates. |
 | OpenSSL, inside those images | Apache-2.0 | Keys, certificates and secrets. |
 | `mcr.microsoft.com/playwright:v1.66.1-noble` | Apache-2.0; each browser in it has its own licence | Runs the browser tests. |
@@ -77,7 +77,7 @@ MPL-2.0 is accepted for these two alone: they check the screens and are never in
 | @nestjs/core | 12.7.6 | MIT | The application framework: the context that wires the parts. |
 | @nestjs/platform-express | 12.7.6 | MIT | The framework's HTTPS listener for the browser interface. |
 | @playwright/test | 1.66.1 | Apache-2.0 | Runs the browser tests. Development only. |
-| @types/node | 24.19.5 | MIT | Types for Node. |
+| @types/node | 26.6.12 | MIT | Types for Node. |
 | @types/pg | 8.23.1 | MIT | Types for the PostgreSQL driver. |
 | nx | 24.2.1 | MIT | Runs the workspace's tasks. |
 | openid-client | 6.9.1 | MIT | Sign-in at OpenID Connect providers. A certified client, so that the checks of the protocol are not written here. |
@@ -614,7 +614,7 @@ MPL-2.0 is accepted for these two alone: they check the screens and are never in
 | uid | 2.0.2 | MIT | runtime |
 | uint8array-extras | 1.6.0 | MIT | runtime |
 | undici | 7.30.1 | MIT | development |
-| undici-types | 7.24.6 | MIT | runtime |
+| undici-types | 8.9.0 | MIT | runtime |
 | unpipe | 1.0.0 | MIT | runtime |
 | update-browserslist-db | 1.4.1 | MIT | development |
 | util-deprecate | 1.0.2 | MIT | development |
