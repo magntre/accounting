@@ -3,10 +3,12 @@ import type { LedgerCalls } from '../ledger.ts';
 import { attempt, type Clock } from './attempt.ts';
 import { entryLine, entryOf, type Posting, type PostingStore, type Settled } from './store.ts';
 
+export type Posts = Pick<LedgerCalls, 'createLedger' | 'createAccount' | 'appendEntry' | 'getEntry'>;
+
 export type Delivery = {
   tenant: string;
   store: PostingStore;
-  ledger: (posting: string) => LedgerCalls;
+  ledger: (posting: string) => Posts;
   clock: Clock;
 };
 export type Delivered = Posting & { why?: string };
