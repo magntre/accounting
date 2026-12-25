@@ -1,0 +1,79 @@
+import type { Database } from '../../../../libs/database/src/database.ts';
+import type { Session } from '../../../../libs/signin/src/sessions.ts';
+import type { Permission, Role } from '../access/permissions.ts';
+import { approveHours, enterHours, listHours } from '../hours/store.ts';
+import type { Kind } from '../leave-days/rules.ts';
+import { approveLeave, enterLeave, listLeave } from '../leave-days/store.ts';
+import { hoursPage, weekShown } from '../views/hours.ts';
+import { leavePage, periodShown } from '../views/leave.ts';
+import { viewingOf } from '../views/store.ts';
+import { date, dayAsked, done, fields, hundredths, id, ids, text } from './asked.ts';
+import { json, type Request, type Route } from './routes.ts';
+
+const day = (body: Record<string, unknown>) => ({
+  employmentId: id(body['employmentId']),
+  date: date(body['date']),
+  ...(body['replaces'] !== undefined && { replaces: id(body['replaces']) }),
+});
+
+async function shown(database: Database, request: Request, session: Session, approving: Permission) {
+  const viewing = await viewingOf(database, session, session.role as Role, [approving]);
+  return { ...viewing, day: dayAsked(request) ?? viewing.today };
+}
+
+export function dayRoutes(database: Database): Record<string, Route> {
+  return {
+    'GET /api/hours': {
+      needs: 'hours.read',
+      act: async (request, response, session) => {
+        const viewing = await shown(database, request, session, 'hours.approve');
+        const records = done(await listHours(database, session, weekShown(viewing.day)));
+        json(response, hoursPage({ ...viewing, records }));
+      },
+    },
+    'POST /api/hours': {
+      needs: 'hours.enter',
+      act: async (request, response, session) => {
+        const body = fields(request.body);
+        const entry = {
+          ...day(body),
+          ordinaryHundredths: hundredths(body['ordinaryHundredths']),
+          overtimeHundredths: hundredths(body['overtimeHundredths']),
+        };
+        json(response, done(await enterHours(database, session, entry)), 201);
+      },
+    },
+    'POST /api/hours/approvals': {
+      needs: 'hours.approve',
+      act: async (request, response, session) => {
+        done(await approveHours(database, session, ids(fields(request.body)['ids'])));
+        response.statusCode = 204;
+        response.end();
+      },
+    },
+    'GET /api/leave': {
+      needs: 'leave.read',
+      act: async (request, response, session) => {
+        const viewing = await shown(database, request, session, 'leave.approve');
+        const records = done(await listLeave(database, session, periodShown(viewing.day)));
+        json(response, leavePage({ ...viewing, records }));
+      },
+    },
+    'POST /api/leave': {
+      needs: 'leave.enter',
+      act: async (request, response, session) => {
+        const body = fields(request.body);
+        const entry = { ...day(body), kind: text(body['kind']) as Kind, hoursHundredths: hundredths(body['hoursHundredths']) };
+        json(response, done(await enterLeave(database, session, entry)), 201);
+      },
+    },
+    'POST /api/leave/approvals': {
+      needs: 'leave.approve',
+      act: async (request, response, session) => {
+        done(await approveLeave(database, session, ids(fields(request.body)['ids'])));
+        response.statusCode = 204;
+        response.end();
+      },
+    },
+  };
+}
