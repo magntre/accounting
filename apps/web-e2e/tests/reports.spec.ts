@@ -12,5 +12,8 @@ test('a row of the trial balance opens the lines of its account for that day', a
   await expect(page.getByRole('link', { name: 'Everyday account' })).toHaveAttribute('href', /to=2026-03-31/);
   await page.getByRole('link', { name: 'Everyday account' }).press('Enter');
   await expect(page.getByText('Lines before 1 Apr 2025 are not shown here.')).toBeVisible();
-  await expect(page).toHaveURL(/account-lines\?account=1000&to=2026-03-31$/);
+  await expect(page).toHaveURL(/account-lines\?account=1000&to=2026-03-31&asOf=2026-03-31$/);
+  await page.getByRole('link', { name: 'Back to the trial balance' }).press('Enter');
+  await expect(page).toHaveURL(/trial-balance\?date=2026-03-31$/);
+  await expect(page.locator('input[type=date]')).toHaveValue('2026-03-31');
 });

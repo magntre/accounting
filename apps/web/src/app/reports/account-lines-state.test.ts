@@ -75,7 +75,7 @@ test('a late further page is not added to another period', async () => {
 });
 
 test('lines that are not as agreed are a bad answer', async () => {
-  const wrong = [{ account: { code: '2000', name: 'x', type: 'asset' } }, { to: '2026-04-30' }, { next: undefined }, { lines: [{ ...line, debit: { amount: '1.5', currency: 'NZD' } }] }, { unsettled: undefined }];
+  const wrong = [{ account: { code: '2000', name: 'x', type: 'asset' } }, { to: '2026-04-30' }, { next: undefined }, { lines: [{ ...line, debit: { amount: '1.5', currency: 'NZD' } }] }, { unsettled: undefined }, { unsettled: { count: 1 } }];
   for (const changed of wrong) {
     const shown = store(() => Response.json({ ...body, ...changed }));
     await shown.load(asked);
