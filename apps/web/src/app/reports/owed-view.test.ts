@@ -42,7 +42,7 @@ test('a difference from the books is shown, and a payment the ledger does not ho
   const view = owedView({ ...report, receivable: { ...receivable, totals: [totals('12500', '1500')], control: [control('11000', '12500', '-1500')] } });
   const [table] = view.sides[0]!.tables;
   assert.match(table!.differs, /account 1200 holds 110\.00 NZD and these documents come to 125\.00: a difference of −15\.00/);
-  assert.equal(table!.unbooked, 'Payments of 15.00 NZD are not in the books, so they are still counted as owed.');
+  assert.equal(table!.unbooked, 'Payments of 15.00 NZD are not in the books, so they are not taken off what is owed.');
   assert.equal(table!.matches, '');
 });
 
@@ -52,6 +52,16 @@ test('each currency is summed apart, and a payment not in the books is said on i
   const [euro, home] = view.sides[0]!.tables;
   assert.deepEqual([euro!.contacts[0]!.owing, home!.contacts[0]!.owing], ['7.00', '125.00']);
   assert.equal(euro!.contacts[0]!.documents[0]!.unbooked, 'A payment of 2.00 is not in the books');
+});
+
+test('a document paid in full with a further payment not in the books is listed, and not as overdue', () => {
+  const paid = document('INV-4', 'to30', '0', { total: money('4000'), paid: money('4000'), notBooked: money('4000') });
+  const [table] = owedView({ ...report, receivable: { ...receivable, contacts: [{ name: 'Kowhai Cafe', documents: [paid] }] } }).sides[0]!.tables;
+  const [only] = table!.contacts[0]!.documents;
+  assert.deepEqual(
+    [only!.when, only!.ages, only!.owing, only!.unbooked],
+    ['due 20 Mar 2026', ['', '', '', '', ''], '0.00', 'A payment of 40.00 is not in the books'],
+  );
 });
 
 test('a balance in the books with no open documents is still shown, as is a missing control account', () => {

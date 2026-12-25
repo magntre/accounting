@@ -34,10 +34,13 @@ function table(side: OwedSide, currency: string, decimals: number | null, kind: 
         documents: held.map((document) => ({
           id: document.id,
           number: `${words[kind].document} ${document.number}`,
-          when: `${document.dueDate ? `due ${formatDay(document.dueDate, 0)}` : `dated ${formatDay(document.date, 0)}`}, ${ages.find(({ key }) => key === document.age)!.late}`,
+          when: [
+            document.dueDate ? `due ${formatDay(document.dueDate, 0)}` : `dated ${formatDay(document.date, 0)}`,
+            ...(some(document.owing) ? [ages.find(({ key }) => key === document.age)!.late] : []),
+          ].join(', '),
           part: some(document.paid) ? `${figure(document.paid, decimals)} of ${figure(document.total, decimals)} paid` : '',
           unbooked: some(document.notBooked) ? `A payment of ${figure(document.notBooked, decimals)} is not in the books` : '',
-          ages: ages.map(({ key }) => (key === document.age ? figure(document.owing, decimals) : '')),
+          ages: ages.map(({ key }) => (key === document.age ? shown(document.owing) : '')),
           owing: figure(document.owing, decimals),
         })),
       },
@@ -49,7 +52,7 @@ function table(side: OwedSide, currency: string, decimals: number | null, kind: 
     caption: `Amounts in ${currency}${decimals === null ? ', in its smallest unit' : ''}`,
     contacts,
     totals: total ? { ages: ages.map(({ key }) => shown(total[key])), owing: figure(total.owing, decimals) } : undefined,
-    unbooked: total && some(total.notBooked) ? `Payments of ${figure(total.notBooked, decimals)} ${currency} are not in the books, so they are still counted as owed.` : '',
+    unbooked: total && some(total.notBooked) ? `Payments of ${figure(total.notBooked, decimals)} ${currency} are not in the books, so they are not taken off what is owed.` : '',
     matches: control && account && !some(control.difference) ? `The total matches ${account} in the books.` : '',
     differs:
       control && some(control.difference)
