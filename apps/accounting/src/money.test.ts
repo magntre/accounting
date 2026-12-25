@@ -15,6 +15,14 @@ test('text becomes minor units', () => {
   }
 });
 
+test('euros and US dollars have two decimals', () => {
+  for (const currency of ['EUR', 'USD']) {
+    assert.equal(parseAmount('1.5', currency), 150n);
+    assert.equal(parseAmount('1.005', currency), undefined);
+    assert.equal(formatAmount(-5n, currency), '-0.05');
+  }
+});
+
 test('anything else is not an amount', () => {
   for (const text of ['', ' 1', '1 ', '-1', '+1', '1,000', '1e3', '.5', '5.', '1.005', '$1', '١', '10000000000000']) {
     assert.equal(parseAmount(text, 'NZD'), undefined, text);
