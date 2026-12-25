@@ -1,7 +1,7 @@
 import { afterNextRender, Component, computed, inject, Injector, input, viewChild, type ElementRef, type OnChanges } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
-import { formatDay } from '../format.ts';
-import { NoticeComponent } from '../notice.component.ts';
+import { formatDay } from '../../../../../libs/web/src/format.ts';
+import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { BusinessNameComponent } from '../reports/business-name.component.ts';
 import { dayAsked, today } from '../reports/report-texts.ts';
 import { ReportStore } from '../reports/report-state.ts';

@@ -1,6 +1,6 @@
 import type { ApiError } from '../api.ts';
 import type { Account } from '../books/books-api.ts';
-import { formatDay, formatFigure } from '../format.ts';
+import { formatDay, formatFigure } from '../../../../../libs/web/src/format.ts';
 import { today } from '../reports/report-texts.ts';
 import type { BankAccountView, BankBalance, BankMapping, NewBankAccountRequest } from './accounts-api.ts';
 

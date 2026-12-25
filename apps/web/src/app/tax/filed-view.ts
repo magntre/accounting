@@ -1,4 +1,4 @@
-import { formatDay } from '../format.ts';
+import { formatDay } from '../../../../../libs/web/src/format.ts';
 import { reportProblem } from '../reports/report-texts.ts';
 import { stateWords } from './filing-view.ts';
 import { boxViews, lateItems, resultWords } from './return-view.ts';

@@ -1,13 +1,20 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Api } from './api.ts';
+import { signInRoutes } from './routes.ts';
 import { SessionStore } from './session-state.ts';
 
 const session = { user: { name: 'Sam Reed' }, country: 'NZ', currency: 'NZD', decimals: 2, timeZone: 'Pacific/Auckland' };
 
+class Source extends Api {
+  session(): Promise<unknown> {
+    return this.call('GET', `/${signInRoutes.session}`);
+  }
+}
+
 function store(...answers: number[]) {
   let calls = 0;
-  const api = new Api(async () => {
+  const api = new Source(async () => {
     const status = answers[calls++] ?? 500;
     return new Response(status === 204 ? null : JSON.stringify(status === 200 ? session : { error: { code: 'unauthorized', requestId: 'r-1' } }), { status });
   });

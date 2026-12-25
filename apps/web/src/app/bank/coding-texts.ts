@@ -1,5 +1,5 @@
 import type { ApiError } from '../api.ts';
-import { formatFigure } from '../format.ts';
+import { formatFigure } from '../../../../../libs/web/src/format.ts';
 import type { CodingChoices } from './coding-api.ts';
 import type { Entered, Unfinished } from './parts-draft.ts';
 

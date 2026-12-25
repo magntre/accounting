@@ -1,7 +1,7 @@
 import { afterNextRender, Component, computed, ElementRef, inject, Injector } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { formatAmount, formatDay } from '../format.ts';
-import { NoticeComponent } from '../notice.component.ts';
+import { formatAmount, formatDay } from '../../../../../libs/web/src/format.ts';
+import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { API } from '../services.ts';
 import { taking, UploadStore } from './upload-state.ts';
 import { BankUploadsComponent } from './uploads.component.ts';

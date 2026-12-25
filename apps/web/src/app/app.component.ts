@@ -2,10 +2,10 @@ import { afterNextRender, Component, effect, inject, Injector } from '@angular/c
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterOutlet } from '@angular/router';
 import { filter, skip } from 'rxjs';
-import { focusHeading } from './focus.ts';
-import { NoticeComponent } from './notice.component.ts';
+import { focusHeading } from '../../../../libs/web/src/focus.ts';
+import { NoticeComponent } from '../../../../libs/web/src/notice.component.ts';
 import { SESSION } from './services.ts';
-import { opening, unopened } from './unopened.ts';
+import { opening, unopened } from '../../../../libs/web/src/unopened.ts';
 
 @Component({
   selector: 'app-root',

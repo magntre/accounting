@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { problemsIn } from './src/output-rules.ts';
+import { problemsIn } from './output-rules.ts';
 
 const [folder = ''] = process.argv.slice(2);
 const files = readdirSync(folder, { recursive: true, encoding: 'utf8' }).filter((name) => /\.(html|css|svg)$/.test(name));

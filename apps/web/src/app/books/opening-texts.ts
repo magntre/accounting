@@ -1,6 +1,6 @@
 import { largestAmount, type ErrorDetail } from '../../../../../libs/api/src/errors.ts';
 import type { ApiError } from '../api.ts';
-import { formatFigure } from '../format.ts';
+import { formatFigure } from '../../../../../libs/web/src/format.ts';
 import type { OpeningEntry, OpeningLine, OpeningPlan } from './books-api.ts';
 import { describe, fileProblem, type Words } from './file-texts.ts';
 

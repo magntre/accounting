@@ -1,6 +1,6 @@
 import { afterNextRender, Component, ElementRef, inject, Injector, input, output, type OnInit } from '@angular/core';
-import { formatAmount, formatDay } from '../format.ts';
-import { NoticeComponent } from '../notice.component.ts';
+import { formatAmount, formatDay } from '../../../../../libs/web/src/format.ts';
+import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { API } from '../services.ts';
 import type { BankLine } from './bank-api.ts';
 import { HeldStore } from './held-state.ts';

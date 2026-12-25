@@ -1,5 +1,5 @@
 import { afterNextRender, Component, ElementRef, inject, Injector, input, output, type OnInit } from '@angular/core';
-import { NoticeComponent } from '../notice.component.ts';
+import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { API } from '../services.ts';
 import { BookingComponent } from './booking.component.ts';
 import { CodedStore } from './coded-state.ts';

@@ -1,4 +1,4 @@
-import { formatDay, formatFigure } from '../format.ts';
+import { formatDay, formatFigure } from '../../../../../libs/web/src/format.ts';
 import { reportProblem, unsettledNotes } from '../reports/report-texts.ts';
 import type { ApiError } from '../api.ts';
 import type { Money, TaxReturnItem, TaxReturnPreview } from '../../../../../libs/api/src/routes.ts';

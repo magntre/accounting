@@ -30,7 +30,7 @@ The server that serves these files replaces every `__CSP_NONCE__` in
 `style-src`, allows fonts from its own origin (`font-src 'self'`), and serves
 the files from the root of its origin. The initial load has a size budget in
 `apps/web/angular.json`; colours, type and sizes are in
-`apps/web/src/styles/tokens.css`.
+`libs/web/src/styles/tokens.css`.
 
 A question asked before something is changed puts the focus on the answer that
 changes nothing, so pressing Enter twice never does it. Give each new such
