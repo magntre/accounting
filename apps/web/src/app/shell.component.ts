@@ -3,9 +3,9 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterOutlet } from '@angular/router';
 import { filter, map } from 'rxjs';
 import { ApiError } from './api.ts';
-import { MenuBarComponent } from './menu-bar.component.ts';
+import { MenuBarComponent } from '../../../../libs/web/src/menu-bar.component.ts';
 import { sectionAt, visibleMenu } from './menu.ts';
-import { NoticeComponent } from './notice.component.ts';
+import { NoticeComponent } from '../../../../libs/web/src/notice.component.ts';
 import { SESSION } from './services.ts';
 
 @Component({

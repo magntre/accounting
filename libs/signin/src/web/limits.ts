@@ -58,7 +58,7 @@ export function gate(most: number, waiting: number, patience: number) {
       queue.push(go);
     });
   return async <T>(work: () => Promise<T>): Promise<T | typeof busy> =>
-    (await turn()) ? work().finally(left) : busy;
+    (await turn()) ? (async () => work())().finally(left) : busy;
 }
 
 export type Gate = ReturnType<typeof gate>;

@@ -78,6 +78,11 @@ test('a gate runs a few at once, lets some wait their turn and refuses the rest'
   ends.splice(0).forEach((end) => end());
   assert.deepEqual(await Promise.all(taken), [1, 2, 3]);
   await assert.rejects(enter(() => Promise.reject(new Error('lost'))), /lost/);
+  const broken = () => {
+    throw new Error('at once');
+  };
+  await assert.rejects(enter(broken), /at once/);
+  await assert.rejects(enter(broken), /at once/);
   assert.equal(await enter(async () => 5), 5);
   assert.equal(await enter(async () => 6), 6);
 });

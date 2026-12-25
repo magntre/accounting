@@ -1,5 +1,5 @@
 import type { AgeKey, Money, Owed, OwedSide } from '../../../../../libs/api/src/routes.ts';
-import { formatDay } from '../format.ts';
+import { formatDay } from '../../../../../libs/web/src/format.ts';
 import { figure, unsettledNotes } from './report-texts.ts';
 
 export const ages: readonly { readonly key: AgeKey; readonly label: string; readonly late: string }[] = [

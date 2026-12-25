@@ -1,6 +1,6 @@
 import { afterNextRender, Component, computed, ElementRef, inject, Injector } from '@angular/core';
-import { formatDay } from '../format.ts';
-import { NoticeComponent } from '../notice.component.ts';
+import { formatDay } from '../../../../../libs/web/src/format.ts';
+import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { API, SESSION } from '../services.ts';
 import { OpeningLinesComponent } from './opening-lines.component.ts';
 import { OpeningStore } from './opening-state.ts';

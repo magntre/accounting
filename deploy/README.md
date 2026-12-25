@@ -91,13 +91,31 @@ and put the client secret it gives in the file named, here `web/google.secret`
 in `MAGNTRE_HOME`. The other [web settings](../docs/operator/README.md) go in
 `web.env` too.
 
-Then run `setup` again, also after changing `web.env`. After replacing the
-certificate or a client secret, restart `accounting`. Add each person with
+Then run `setup` again, also after changing `web.env`. After replacing a client
+secret, restart `accounting`. Add each person with
 `books users add --tenant <tenant> --provider google --name <name>`, with
 `books` as under [Books](#books).
 A published port is not held back by most host firewall rules, so choose the
 address with that in mind. Add `--env-file "$MAGNTRE_HOME/web.env"` to the
 Compose commands above once it exists.
+
+### Renewing the web server's certificate
+
+The web server reads `web/server.pem` and `web/server.key` again every minute, so
+a renewed certificate needs no restart. It runs as user 1000, which has to be
+able to read both, and a renewal tool usually writes a key only root can read. Run
+something like this as the tool's renewal hook, with the paths the tool writes:
+
+```sh
+install -o 1000 -g 1000 -m 400 <new key> /etc/magntre/web/server.key
+install -o 1000 -g 1000 -m 444 <new certificate with its chain> /etc/magntre/web/server.pem
+```
+
+Replace the files, do not link to them: the container sees only the `web`
+directory. A pair that cannot be used is logged by `accounting` and the old
+certificate stays in use until it ends. [`check`](#checking-an-installation)
+fails when the certificate being served is not the one in `web/server.pem`,
+which it also does in the minute before a new one is taken up.
 
 ## A bank feed
 
@@ -124,7 +142,7 @@ the target to add to `callers` and `targets` in `core/config.json`, which it doe
 not edit. No secret that exists is changed. Add them, keeping the file's mode, and
 run `setup` once more. An installation whose reports answered 503 lacks the caller
 `accounting-web`. A target
-without the scope `accounting.invoices` is printed again: replace it, and
+without the scope `accounting.payroll` is printed again: replace it, and
 recreate `core`.
 
 ## Checking an installation
@@ -134,7 +152,8 @@ recreate `core`.
 ```
 
 It names every certificate file (`.pem`) in `MAGNTRE_HOME` that has ended, ends
-within 30 days or cannot be read, the web server's among them, every service
+within 30 days or cannot be read, the web server's among them, a web server that
+serves another certificate than `web/server.pem`, every service
 that is not running, a failed check of accounting's database, a posting that
 has waited over 10 minutes for the ledger and any other tenant that has books
 in accounting's database. Where the web server is set up, it reads a trial balance

@@ -1,7 +1,9 @@
+import { signInRoutes } from '../../web/src/routes.ts';
+
+export type { Providers, SignInStart } from '../../web/src/routes.ts';
+
 export const routes = {
-  providers: 'api/signin/providers',
-  signIn: 'api/signin',
-  session: 'api/session',
+  ...signInRoutes,
   accounts: 'api/accounts',
   accountsImport: 'api/accounts/import',
   opening: 'api/opening',
@@ -41,12 +43,11 @@ export const routes = {
   taxReturns: 'api/tax/returns',
   taxReturn: 'api/tax/returns/:id',
   taxReturnExport: 'api/tax/returns/:id/export',
+  taxReturnUntaken: 'api/tax/returns/:id/untaken',
+  taxAmendments: 'api/tax/returns/:id/amendments',
+  taxReturnOutcome: 'api/tax/returns/:id/outcome',
   payrollAccounts: 'api/payroll/accounts',
 } as const;
-
-export type Providers = { providers: { name: string; label: string }[] };
-
-export type SignInStart = { redirect: string };
 
 export type SessionView = {
   user: { name: string };
@@ -463,9 +464,13 @@ export type TaxReturnFiling = { previewId: string; filedOn: string; reference?: 
 export type TaxReturnRecord = {
   id: string;
   period: { start: string; end: string };
-  state: 'filed' | 'external';
+  version: number;
+  state: 'filed' | 'external' | 'requested' | 'accepted' | 'declined';
   boxes: Record<string, Money> | null;
+  changeOnly: boolean;
   filedOn: string | null;
+  requestedOn: string | null;
+  decidedOn: string | null;
   reference: string | null;
   note: string | null;
 };
@@ -474,6 +479,11 @@ export type TaxReturn = TaxReturnRecord & {
   lines: TaxReturnItem[];
   late: { period: TaxReturnRecord['period']; items: (TaxReturnItem & { reason: string | null })[] }[];
 };
+export type TaxReturnUntaken = { items: TaxReturnItem[] };
+
+export type TaxAmendmentAsked = { dueIds: string[]; requestedOn: string; reference?: string; note?: string };
+
+export type TaxReturnDecision = { outcome: 'accepted' | 'declined'; decidedOn: string };
 
 export type TaxReturns = { returns: TaxReturnRecord[]; next: TaxPeriod | null };
 

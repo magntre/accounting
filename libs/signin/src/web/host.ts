@@ -8,7 +8,7 @@ import { ApiError } from './errors.ts';
 import { addressKey, RateLimit } from './limits.ts';
 import { noteFailure, sendError, type Response } from './response.ts';
 import { protect, serveInterface, type StaticHost } from './serve.ts';
-import { watchExpiry, type ServerSettings } from './settings.ts';
+import { serveRenewals, tlsOptions, type ServerSettings } from './settings.ts';
 
 export type Log = (line: string) => void;
 
@@ -52,9 +52,7 @@ export function hostOptions(settings: ServerSettings) {
     abortOnError: false,
     bodyParser: false,
     httpsOptions: {
-      cert: settings.cert,
-      key: settings.key,
-      minVersion: 'TLSv1.3',
+      ...tlsOptions(settings),
       requestTimeout: settings.requestSeconds * 1000,
       headersTimeout: settings.headersSeconds * 1000,
       handshakeTimeout: settings.headersSeconds * 1000,
@@ -106,7 +104,7 @@ export async function listenWeb<App extends Host>(app: App, settings: ServerSett
   const server = app.getHttpServer() as Server;
   boundConnections(server, settings, log, now);
   await app.listen(settings.port, settings.host);
-  const unwatch = watchExpiry(hosting.name, settings.expires, now, (warning) => log(JSON.stringify({ warning })));
+  const unwatch = serveRenewals(hosting.name, server, settings, now, log);
   return {
     app,
     port: (server.address() as AddressInfo).port,

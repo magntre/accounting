@@ -271,6 +271,14 @@ see sensitive leave; anyone else is shown only that the day is for an owner to
 sort out. The functions are in `src/leave-days/`; no page or command calls them
 yet.
 
+## What the pages show
+
+`src/views/` works out what the two pages will show: the hours of a week, and
+eight weeks of leave. Each is a plain function of the records, the employments
+and the user looking, saying what that user may enter, correct and approve. It
+only decides what to offer: the functions that keep a record check again. No
+page draws them yet.
+
 ## Comparing past pay runs
 
 `compare.sh <folder>` works out past pays again with `libs/payroll-nz` and shows

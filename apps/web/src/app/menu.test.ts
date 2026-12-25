@@ -28,7 +28,7 @@ test('the section of an address is its first segment', () => {
 });
 
 test('every section has its own colour and pale tint, light and dark', () => {
-  const tokens = readFileSync(new URL('../styles/tokens.css', import.meta.url), 'utf8');
+  const tokens = readFileSync(new URL('../../../../libs/web/src/styles/tokens.css', import.meta.url), 'utf8');
   assert.equal(new Set(menu.map((section) => section.id)).size, menu.length);
   for (const { id } of menu) {
     for (const name of [id, `${id}-pale`]) {

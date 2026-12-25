@@ -1,5 +1,5 @@
 import { afterNextRender, Component, computed, effect, ElementRef, inject, Injector, input, untracked } from '@angular/core';
-import { NoticeComponent } from '../notice.component.ts';
+import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { API, SESSION } from '../services.ts';
 import { UploadsStore } from './uploads-state.ts';
 import { removalProblem, removedWords, uploadRows } from './uploads-texts.ts';

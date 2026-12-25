@@ -59,6 +59,9 @@ export function invoiceService(database: Database, log: Log, now = () => new Dat
             log('invoice refused', { tenant, sub });
             throw new CallError(status.INVALID_ARGUMENT, 'invoice.id', { 'magntre-refusal': 'BAD_REQUEST' });
           }
+          if (delivery.unusableDueDate) {
+            log('invoice due date not kept', { tenant, sub, invoice: delivery.invoiceId, reason: delivery.unusableDueDate });
+          }
           return keepDelivery(client, tenant, sub, delivery, JSON.stringify(request), (within, sent, payments) =>
             recordSale(within, tenant, sent, payments),
           );

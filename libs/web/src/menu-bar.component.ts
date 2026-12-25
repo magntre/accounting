@@ -1,6 +1,6 @@
 import { Component, computed, input } from '@angular/core';
 import { RouterLink, RouterLinkActive } from '@angular/router';
-import type { Section } from './menu.ts';
+import type { Section } from './sections.ts';
 
 @Component({
   selector: 'app-menu-bar',

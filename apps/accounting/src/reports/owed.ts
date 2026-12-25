@@ -124,13 +124,14 @@ export const openOn = `WITH payments AS (
       WHERE i.tenant_id = $1 AND i.paid_on <= $2 AND NOT ${reversedBy('p')}
   ), paid AS (SELECT document_id, sum(amount) FILTER (WHERE booked) AS amount,
       sum(amount) FILTER (WHERE NOT booked) AS unbooked FROM payments GROUP BY document_id)
-  SELECT d.id, d.kind, d.number, d.party, d.document_date::text AS date, d.due_date::text AS "dueDate",
+  SELECT d.id, d.kind, d.number, d.party, d.document_date::text AS date, coalesce(s.due_date, d.due_date)::text AS "dueDate",
     d.currency, sum(l.gross)::text AS total, coalesce(paid.amount, 0)::text AS paid,
     coalesce(paid.unbooked, 0)::text AS "notBooked"
   FROM documents d JOIN document_lines l ON l.tenant_id = d.tenant_id AND l.document_id = d.id
   LEFT JOIN paid ON paid.document_id = d.id
+  LEFT JOIN sent_invoices s ON s.tenant_id = d.tenant_id AND s.source_id = d.source_id
   WHERE d.tenant_id = $1 AND d.removed_at IS NULL AND d.document_date <= $2
-  GROUP BY d.tenant_id, d.id, paid.amount, paid.unbooked
+  GROUP BY d.tenant_id, d.id, s.due_date, paid.amount, paid.unbooked
   HAVING sum(l.gross) <> coalesce(paid.amount, 0) OR paid.unbooked IS NOT NULL
   LIMIT ${mostDocuments + 1}`;
 

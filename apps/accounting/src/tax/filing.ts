@@ -10,7 +10,7 @@ import { refused, type Refused } from '../refusal.ts';
 import { unsettledTo } from '../reports/reports.ts';
 import { record, type Actor } from '../users/events.ts';
 import { countsOn, filedReturns, nextToFile } from './filed.ts';
-import { asRecord, recordColumns, type RecordRow } from './record.ts';
+import { asRecord, recordColumns, recordedReturns, type RecordRow } from './record.ts';
 import { periodHolding, previewReturn } from './return-preview.ts';
 import { booked, duesWithin, stored, type Row, type StoredDue } from './returns.ts';
 import { registration, type Registration } from './settings.ts';
@@ -87,7 +87,7 @@ async function insertReturn(
   return id;
 }
 
-async function takeDues(client: PoolClient, tenant: string, id: string, dues: string[], reasons: Record<string, string>) {
+export async function takeDues(client: PoolClient, tenant: string, id: string, dues: string[], reasons: Record<string, string>) {
   await client.query(
     `INSERT INTO return_items (tenant_id, return_id, due_id, late_reason, counted_on)
      SELECT $1, $2, d.id, $4::jsonb ->> d.id::text, ${countsOn} FROM tax_dues d
@@ -98,7 +98,7 @@ async function takeDues(client: PoolClient, tenant: string, id: string, dues: st
   );
 }
 
-async function saveRounding(client: PoolClient, tenant: string, id: string, date: Day, rounding: bigint): Promise<Refused | undefined> {
+export async function saveRounding(client: PoolClient, tenant: string, id: string, date: Day, rounding: bigint): Promise<Refused | undefined> {
   if (!rounding) return undefined;
   const { rows } = await client.query<{ id: string; role: string }>(
     `SELECT id, role FROM accounts WHERE tenant_id = $1 AND role IN ('tax', 'tax_rounding')`,
@@ -145,7 +145,7 @@ class Rollback extends Error {
   }
 }
 
-async function whole<T>(database: Database, tenant: string, work: (client: PoolClient) => Promise<T | Refused>): Promise<T | Refused> {
+export async function whole<T>(database: Database, tenant: string, work: (client: PoolClient) => Promise<T | Refused>): Promise<T | Refused> {
   try {
     return await database.withTenant(tenant, async (client) => {
       await lockPostings(client, tenant);
@@ -205,13 +205,15 @@ export async function fileReturn(
 export async function postRoundingAgain(database: Database, tenant: string, end: Day, { by, now }: Recorder) {
   return whole(database, tenant, async (client) => {
     const { rows } = await client.query<{ filed: string; old: string; key: string; state: string }>(
-      `SELECT r.id AS filed, p.id AS old, p.external_id AS key, p.state FROM tax_returns r
-       JOIN postings p ON p.tenant_id = r.tenant_id AND p.external_id = 'acc:ret/' || r.id::text
-       WHERE r.tenant_id = $1 AND r.period_end = $2 ORDER BY p.created_at DESC LIMIT 1`,
+      `SELECT * FROM (SELECT DISTINCT ON (p.external_id) r.version, r.id AS filed, p.id AS old, p.external_id AS key, p.state
+         FROM tax_returns r
+         JOIN postings p ON p.tenant_id = r.tenant_id AND p.external_id = 'acc:ret/' || r.id::text
+         WHERE r.tenant_id = $1 AND r.period_end = $2 ORDER BY p.external_id, p.created_at DESC) latest
+       WHERE state = 'refused' ORDER BY version LIMIT 1`,
       [tenant, end],
     );
     const last = rows.at(0);
-    if (last?.state !== 'refused') {
+    if (!last) {
       return refused({ code: 'no_posting', message: 'that return has no refused rounding posting' });
     }
     const id = randomUUID();
@@ -257,7 +259,7 @@ export async function taxReturns(database: Database, tenant: string): Promise<Ta
     if (!found.history.length) return refused({ code: 'not-registered', message: 'not registered for tax' });
     const next = nextToFile(found, await filedReturns(client, tenant, found));
     const { rows } = await client.query<RecordRow>(
-      `SELECT ${recordColumns} FROM tax_returns WHERE tenant_id = $1 ORDER BY period_end DESC`,
+      `SELECT ${recordColumns} FROM ${recordedReturns} WHERE r.tenant_id = $1 ORDER BY r.period_end DESC, r.version DESC`,
       [tenant],
     );
     return {

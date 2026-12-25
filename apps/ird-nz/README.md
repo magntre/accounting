@@ -1,8 +1,8 @@
 # Inland Revenue
 
 The plugin that holds the people of a tenant and will file about them with
-Inland Revenue (ADR 0012). It has no server and no interface yet, and it holds
-no IRD number. The files themselves are written by `libs/ird-nz`.
+Inland Revenue (ADR 0012). It serves the two calls about people of the filing
+contract; it has no page yet and holds no IRD number. The files themselves are written by `libs/ird-nz`.
 
 ## Operator commands
 
@@ -10,6 +10,7 @@ no IRD number. The files themselves are written by `libs/ird-nz`.
 |---|---|
 | `migrate` | brings the database up to this release, as its owner |
 | `check` | refuses a database or a role that could get round tenant isolation |
+| `listen` | checks the same, then serves other plugins until stopped |
 
 The database is `ird_nz`, owned by the role `ird_nz_migrator`. The role
 `ird_nz_server` owns nothing. Both roles and the database are made by whoever
@@ -21,6 +22,37 @@ runs the server.
 | `IRD_NZ_MIGRATOR_DATABASE` | the same as the owner, for `migrate` only |
 | `…_PASSWORD_FILE` | a file holding the password of either |
 | `IRD_NZ_INSECURE_DATABASE_CONNECTION` | `1` turns TLS off, for tests only |
+
+## Calls from other plugins
+
+`listen` serves `magntre.filing.v1.FilingService` over TLS to callers with a
+token of the core for the audience `ird-nz`. A client certificate, if one is
+presented, must be signed by the callers' authority, and a token bound to a
+certificate is accepted only with it. The copy of the contract is in
+`proto/magntre/filing/v1`.
+
+| Method | Scope |
+|---|---|
+| `RegisterPerson` | `filing.pay` |
+| `GetPeople` | `filing.read` |
+
+The methods about filings are not served yet, and answer `UNIMPLEMENTED`. The
+page named in `page_url` is not served yet either, and until a number can be
+given there, no person has a `number_ending` or a `revised_at`.
+
+A refused request is `INVALID_ARGUMENT`, with the trailer `magntre-field`
+naming the field and `magntre-refusal` the reason: `TOO_MANY_LINES` for more
+than 1000 references, `BAD_REQUEST` for any other broken rule.
+
+| Setting | Value |
+|---|---|
+| `IRD_NZ_LISTEN` | address and port, such as `0.0.0.0:8443` |
+| `IRD_NZ_LISTEN_CERT`, `IRD_NZ_LISTEN_KEY` | files with this server's certificate and key |
+| `IRD_NZ_LISTEN_CALLER_CA` | file with the authority that signs the callers' certificates |
+| `IRD_NZ_CORE_ADDRESS`, `IRD_NZ_CORE_CA` | the core, and the file with its authority |
+| `IRD_NZ_CORE_SECRET_FILE` | file with this plugin's secret at the core |
+| `IRD_NZ_CORE_ISSUER` | the issuer named in tokens |
+| `IRD_NZ_PAGE_ORIGIN` | the `https` origin of this plugin's pages |
 
 ## People
 

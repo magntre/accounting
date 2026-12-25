@@ -1,5 +1,5 @@
 import { status } from '@grpc/grpc-js';
-import type { TaxLateChoice, TaxReturnAsked, TaxReturnFiling } from '../../../../libs/api/src/routes.ts';
+import type { TaxAmendmentAsked, TaxLateChoice, TaxReturnAsked, TaxReturnDecision, TaxReturnFiling } from '../../../../libs/api/src/routes.ts';
 import { isTenant as isUuid } from '../database/database.ts';
 import { isDate } from '../dates.ts';
 import { ApiError } from './errors.ts';
@@ -67,14 +67,29 @@ export function asReturnId(id: string): string {
   return id;
 }
 
+function written(value: unknown, longest: number): string | undefined {
+  if (value === undefined) return undefined;
+  const trimmed = text(value).trim();
+  if (!trimmed || trimmed.length > longest) throw new ApiError('bad_request', { details: [{ code: 'length' }] });
+  return trimmed;
+}
+
+export function asAmendment(body: unknown): TaxAmendmentAsked {
+  const { dueIds, requestedOn, reference, note } = fields(body, ['dueIds', 'requestedOn', 'reference', 'note']);
+  if (!Array.isArray(dueIds) || !dueIds.length || dueIds.length > 1000) throw new ApiError('bad_request');
+  const ids = dueIds.map((id) => text(id));
+  if (!ids.every(isUuid) || new Set(ids).size < ids.length) throw new ApiError('bad_request');
+  return { dueIds: ids, requestedOn: asDate(requestedOn), reference: written(reference, 100), note: written(note, 500) };
+}
+
+export function asDecision(body: unknown): TaxReturnDecision {
+  const { outcome, decidedOn } = fields(body, ['outcome', 'decidedOn']);
+  if (outcome !== 'accepted' && outcome !== 'declined') throw new ApiError('bad_request');
+  return { outcome, decidedOn: asDate(decidedOn) };
+}
+
 export function asFiling(body: unknown): TaxReturnFiling {
   const { previewId, filedOn, reference, note } = fields(body, ['previewId', 'filedOn', 'reference', 'note']);
-  const written = (value: unknown, longest: number) => {
-    if (value === undefined) return undefined;
-    const trimmed = text(value).trim();
-    if (!trimmed || trimmed.length > longest) throw new ApiError('bad_request', { details: [{ code: 'length' }] });
-    return trimmed;
-  };
   const id = text(previewId);
   if (!isUuid(id)) throw new ApiError('bad_request');
   return { previewId: id, filedOn: asDate(filedOn), reference: written(reference, 100), note: written(note, 500) };
