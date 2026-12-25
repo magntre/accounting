@@ -171,6 +171,7 @@ let entries = 0;
 export class EntryComponent implements OnInit {
   readonly line = input.required<Line>();
   readonly booked = input.required<(id: string) => void>();
+  readonly gone = input.required<(id: string, why: string) => void>();
   readonly closed = output<void>();
   protected store!: EntryStore;
   protected readonly listId = `pays-${entries++}`;
@@ -196,9 +197,12 @@ export class EntryComponent implements OnInit {
 
   protected async go(): Promise<void> {
     const done = this.booked();
+    const gone = this.gone();
     const { id } = this.line();
-    if (await this.store.go()) done(id);
-    else this.#focus('button[type="submit"]');
+    const outcome = await this.store.go();
+    if (outcome === 'booked') done(id);
+    else if (outcome === 'stays') this.#focus('button[type="submit"]');
+    else gone(id, outcome.gone);
   }
 
   protected enter(event: Event): void {
