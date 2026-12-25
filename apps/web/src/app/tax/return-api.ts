@@ -49,14 +49,20 @@ const isTextOrNull = (value: unknown) => value === null || isText(value);
 
 const isPeriod = (period: Partial<TaxReturnRecord['period']> | undefined) => [period?.start, period?.end].every(isText);
 
+function hasState({ state, boxes, filedOn, requestedOn, decidedOn }: Partial<TaxReturnRecord>): boolean {
+  if (state === 'external') return boxes === null;
+  if (!boxNumbers.every((box) => isMoney(boxes?.[box], 'NZD'))) return false;
+  if (state === 'filed') return isText(filedOn);
+  if (state === 'requested') return isText(requestedOn);
+  return (state === 'accepted' || state === 'declined') && isText(requestedOn) && isText(decidedOn);
+}
+
 function isRecord(record: Partial<TaxReturnRecord> | undefined): record is TaxReturnRecord {
   if (!record) return false;
   return (
     isText(record.id) &&
     isPeriod(record.period) &&
-    (record.state === 'external'
-      ? record.boxes === null
-      : record.state === 'filed' && isText(record.filedOn) && boxNumbers.every((box) => isMoney(record.boxes?.[box], 'NZD'))) &&
+    hasState(record) &&
     [record.filedOn, record.reference, record.note].every(isTextOrNull)
   );
 }

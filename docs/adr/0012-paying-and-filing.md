@@ -11,8 +11,8 @@ filing with Inland Revenue need those numbers, and accounting needs both too.
 ## Decision
 
 - Payments and Inland Revenue are plugins, each with its own database, roles
-  and migrations, and ADR 0001 holds in both. `apps/payments` starts the first;
-  the second has its file writers in `libs/ird-nz` and no app yet.
+  and migrations, and ADR 0001 holds in both. They are `apps/payments` and
+  `apps/ird-nz`; the file writers of the second are in `libs/ird-nz`.
 - Both live in this repository for now. Each imports only the shared
   libraries, and nothing imports it.
 - Only these two will hold full numbers. How they are sealed at rest is not
