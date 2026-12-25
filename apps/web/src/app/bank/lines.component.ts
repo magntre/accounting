@@ -182,7 +182,8 @@ import type { Line } from './entry-state.ts';
 })
 export class BankLinesComponent {
   readonly #location = inject(Location);
-  protected readonly store = new LinesStore(inject(API), inject(ActivatedRoute).snapshot.queryParamMap.get('show') !== 'all');
+  readonly #query = inject(ActivatedRoute).snapshot.queryParamMap;
+  protected readonly store = new LinesStore(inject(API), this.#query.get('show') !== 'all', this.#query.get('account'));
   protected readonly open = signal('');
   protected readonly held = signal(0);
   protected readonly notice = signal('');

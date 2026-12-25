@@ -3,6 +3,7 @@ import { expect, test } from './fixtures.ts';
 test.use({ baseURL: 'https://accounting:8443', signsIn: true });
 
 test('the test provider signs a user in and the user signs out', async ({ page }) => {
+  await page.route('**/api/tax/returns', (route) => route.fulfill({ json: { returns: [], next: null } }));
   await page.goto('/signin');
   await page.getByLabel('One-time code (first time only)').press('Enter');
   await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();

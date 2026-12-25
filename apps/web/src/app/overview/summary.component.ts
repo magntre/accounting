@@ -3,8 +3,10 @@ import { RouterLink } from '@angular/router';
 import { bankAccounts } from '../bank/bank-api.ts';
 import { chart, failure, readOpening } from '../books/books-api.ts';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
-import { API } from '../services.ts';
+import { today } from '../reports/report-texts.ts';
+import { API, SESSION } from '../services.ts';
 import { firstSteps, summaryLine } from './first-steps.ts';
+import { whatWaits } from './waiting.ts';
 
 const unread = (error: unknown) => {
   failure(error);
@@ -16,6 +18,28 @@ const unread = (error: unknown) => {
   imports: [NoticeComponent, RouterLink],
   template: `
     <h1 tabindex="-1">Summary</h1>
+    @if (waits.isLoading()) {
+      <p role="status">Looking for what waits…</p>
+    } @else if (waits.value(); as found) {
+      @for (name of found.unread; track name) {
+        <app-notice wrong>We could not read {{ name }}.</app-notice>
+      }
+      @if (found.unread.length) {
+        <button type="button" (click)="waits.reload()">Try again</button>
+      }
+      @if (found.waiting.length) {
+        <ul aria-label="What waits">
+          @for (row of found.waiting; track row.text) {
+            <li [class.late]="row.late"><a [routerLink]="row.path" [queryParams]="row.account ? { account: row.account } : null">{{ row.text }}</a></li>
+          }
+        </ul>
+      } @else if (!found.unread.length) {
+        <p>No bank lines, held invoices or GST returns are waiting.</p>
+      }
+    } @else {
+      <app-notice wrong>We could not read what waits.</app-notice>
+      <button type="button" (click)="waits.reload()">Try again</button>
+    }
     @if (steps.isLoading()) {
       <p role="status">Loading…</p>
     } @else if (steps.error()) {
@@ -48,11 +72,30 @@ const unread = (error: unknown) => {
       align-items: start;
       gap: var(--s3);
     }
+    ul {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+    li {
+      padding: var(--s1) 0;
+    }
+    .late a {
+      color: var(--late);
+    }
   `,
 })
 export class SummaryComponent {
   readonly #api = inject(API);
+  readonly #session = inject(SESSION);
   protected readonly line = summaryLine;
+  protected readonly waits = resource({
+    loader: async () => {
+      const state = await this.#session.load();
+      if (state.kind !== 'signed-in') return undefined;
+      return whatWaits(this.#api, state.session.currency, today(state.session.timeZone));
+    },
+  });
   protected readonly steps = resource({
     loader: async () => {
       const [accounts, { opening }, banks] = await Promise.all([chart(this.#api), readOpening(this.#api), bankAccounts(this.#api).then((held) => held.length, unread)]);

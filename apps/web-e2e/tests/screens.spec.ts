@@ -1,5 +1,5 @@
 import type { DocumentRow } from '../../../libs/api/src/routes.ts';
-import { standIn } from './bank.ts';
+import { newest, standIn } from './bank.ts';
 import { standInBooks } from './books.ts';
 import { standInReports } from './reports.ts';
 import { standInTax } from './tax.ts';
@@ -19,7 +19,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 for (const [name, path, heading, value] of [
-  ['overview', '/overview/summary', 'Summary', 'Set-up is done.'],
+  ['overview', '/overview/summary', 'Summary', 'lines to code in'],
   ['bank-lines', '/bank/lines?show=all', 'Lines to code', 'HARBOUR HARDWARE 4471'],
   ['sales-invoices', '/sales/invoices', 'Invoices', 'Harbour Cafe'],
   ['bank-accounts', '/bank/accounts', 'Bank accounts', 'Everyday account'],
@@ -62,3 +62,12 @@ for (const [name, path, heading, value] of [
     expect(faults).toEqual({ 'laptop-light': [], 'laptop-dark': [], 'narrow-light': [], 'phone-light': [] });
   });
 }
+
+test('a row of what waits opens the lines of its account', async ({ page }) => {
+  const interest = { ...newest[1], description: 'Interest paid' };
+  await page.route(/\/api\/bank\/accounts\/1010\/lines\?open=true$/, (route) => route.fulfill({ json: { lines: [interest], next: null, open: 1, held: 0 } }));
+  await page.goto('/overview/summary');
+  await expect(page.getByText('Set-up is done.')).toBeVisible();
+  await page.getByRole('link', { name: '1 line to code in Savings account' }).click();
+  await expect(page.getByText('Interest paid')).toBeVisible();
+});
