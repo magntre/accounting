@@ -188,6 +188,10 @@ test('every route is listed with its permission', () => {
     ['GET /api/reports/trial-balance/export', 'reports.trial_balance.export'],
     ['GET /api/reports/account-lines', 'reports.account_lines.read'],
     ['GET /api/reports/account-lines/export', 'reports.account_lines.export'],
+    ['GET /api/reports/lines', 'reports.lines.read'],
+    ['POST /api/reports/lines', 'reports.lines.update'],
+    ['GET /api/reports/profit-and-loss', 'reports.profit_and_loss.read'],
+    ['GET /api/reports/profit-and-loss/export', 'reports.profit_and_loss.export'],
   ]);
 });
 
@@ -263,8 +267,9 @@ test('a report reads the books of the tenant of the session, and needs a ledger'
   const held = {
     query: async (text: string) => {
       if (text.startsWith('SELECT ledger_id')) return { rows: [{ ledgerId: 'ledger', currency: 'NZD' }] };
-      if (text.startsWith('SELECT id, code')) return { rows: [{ ...accounts[0], ledgerAccount: 'ledger-100' }] };
-      if (text.startsWith('SELECT external_id') || text.startsWith('SELECT entry_id')) return { rows: [] };
+      if (text.startsWith('SELECT a.id, a.code')) return { rows: [{ ...accounts[0], ledgerAccount: 'ledger-100' }] };
+      if (text.startsWith('SELECT country')) return { rows: [{ country: 'NZ' }] };
+      if (/^SELECT (external_id|entry_id|r\.id|p\.posting_date)/.test(text)) return { rows: [] };
       return client.query(text);
     },
   };
@@ -310,6 +315,14 @@ test('a report reads the books of the tenant of the session, and needs a ledger'
     more = 'again';
     const tooLarge = await send('GET', exported, session('w'));
     assert.deepEqual([...codeOf(tooLarge), tooLarge.headers['content-disposition']], [413, 'too_large', undefined]);
+
+    const profit = '/api/reports/profit-and-loss?from=2026-01-01&to=2026-03-31&compare=true';
+    const found = JSON.parse((await send('GET', profit, session('y'))).body);
+    assert.deepEqual([found.to, found.comparedWith.to], ['2026-03-31', '2025-03-31']);
+    const sheet = await send('GET', profit.replace('?', '/export?'), session('z'));
+    assert.equal(sheet.headers['content-disposition'], 'attachment; filename="profit-and-loss.csv"');
+    const chosen = await send('POST', '/api/reports/lines', { ...json, ...session('y') }, '{"code":"100"}');
+    assert.deepEqual(codeOf(chosen), [400, 'bad_request']);
     assert.ok(asked.length > 1 && asked.every((given) => given === tenant), asked.join());
   } finally {
     await web.close();

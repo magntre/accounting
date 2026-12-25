@@ -7,9 +7,13 @@ export type ReportLine = {
   box?: string;
   movementBox?: string;
   turnedKey?: string;
+  section?: Section;
 };
+
+export type Section = 'sales' | 'direct_costs' | 'other_income' | 'expenses' | 'income_tax';
 
 export type ReportLines = {
   lines: readonly ReportLine[];
   defaults: Record<AccountType, string>;
+  roleDefaults: Record<string, Partial<Record<AccountType, string>>>;
 };

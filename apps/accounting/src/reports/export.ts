@@ -1,4 +1,4 @@
-import type { AccountLinesPage, Money, TrialBalance, Unsettled } from '../../../../libs/api/src/routes.ts';
+import type { AccountLinesPage, Figure, Money, ProfitAndLoss, TrialBalance, Unsettled } from '../../../../libs/api/src/routes.ts';
 import { writeCsv, type Cell } from '../csv.ts';
 import { formatAmount, knownCurrency } from '../money.ts';
 
@@ -55,5 +55,50 @@ export function accountLinesCsv(pages: AccountLinesPage[]): string {
         note,
       ]),
     ),
+  );
+}
+
+export function profitAndLossCsv(report: ProfitAndLoss): string {
+  const { sections, unconverted, currency, changedWhileReading, oneMoment } = report;
+  const changed = changedWhileReading ? 'the books changed while they were read' : '';
+  const note = [notes(report, oneMoment), changed].filter(Boolean).join('; ');
+  const row = (section: string, line: string, box: string | null, code: string, name: string, figure: Figure) => [
+    section,
+    line,
+    box ?? '',
+    code,
+    name,
+    currency,
+    amount(figure.amount),
+    amount(figure.earlier),
+    amount(figure.change),
+    note,
+  ];
+  return writeCsv(
+    ['section', 'line', 'box', 'code', 'name', 'currency', 'amount', 'year earlier', 'change', 'note'],
+    [
+      ...sections.flatMap((section) => [
+        ...section.lines.flatMap((line) => [
+          ...line.accounts.map((account) => row(section.key, line.name, line.box, account.code, account.name, account)),
+          row(section.key, line.name, line.box, '', 'Line total', line),
+        ]),
+        row(section.key, '', null, '', 'Section total', section),
+      ]),
+      row('', '', null, '', 'Gross profit', report.grossProfit),
+      row('', '', null, '', 'Net profit before tax', report.netProfit),
+      row('', '', null, '', 'Net profit after tax', report.netProfitAfterTax),
+      ...unconverted.map((held) => [
+        'not converted',
+        '',
+        '',
+        held.code,
+        held.name,
+        held.currency,
+        held.yearEarlier ? '' : amount(held.debit ?? held.credit),
+        held.yearEarlier ? amount(held.debit ?? held.credit) : '',
+        '',
+        `${held.debit ? 'debit' : 'credit'}, not in the totals`,
+      ]),
+    ],
   );
 }
