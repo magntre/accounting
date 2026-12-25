@@ -37,7 +37,41 @@ A provider that gives a self-hosted application no `auth_time`, as Google does,
 cannot prove a fresh sign-in, and signing out and in again proves nothing more.
 Passkeys were left out for now.
 
+## A code from an authenticator app
+
+Decided 2026-12-26, built in steps: storing and checking the codes first, then
+the routes and screens. Until those are in, "Confirming a change" above holds.
+
+A code is needed to unlock journals by hand for 15 minutes, to confirm a changed
+bank account and to allow an AI assistant one act. `libs/signin` checks it, and
+each plugin keeps its own secrets in its own database. Commands on the server
+need none.
+
+- Codes follow RFC 6238: 6 digits, 30 seconds, SHA-1, one step early or late. A
+  step is accepted once, so two acts within 30 seconds need two codes.
+- Enrolling takes proof from outside the session: for 15 minutes the session made
+  by the link code, later a one-time code an operator command prints, good for
+  10 minutes and five tries. A new secret counts after one correct code from it,
+  given within 10 minutes and five tries. Replacing one ends every session of
+  the user. There are no recovery codes.
+- Five wrong codes in one session end it. The app is never switched off: after
+  the 5th wrong code in a row a user waits 1 minute, then 5, then 15, then 60.
+  A try during a wait is not checked, not counted and not recorded.
+- Someone signed in as the user who never stops guessing has about 2.6 % a year
+  of one hit, about 7 % when the user's own five codes a day keep resetting the
+  count.
+- Refused codes are recorded and shown to the user.
+- Unlinking or disabling a user deletes the secret.
+- The secret is sealed with AES-256-GCM, bound to tenant, user and key name. The
+  key is a file kept outside the database and its backups, one per plugin. The
+  first key in it seals and every key opens. A lost key means everyone enrols
+  again.
+- Once built, this replaces the fresh sign-in and the operator's code for one
+  change: another linked user confirms with their own code, and otherwise the
+  same person does.
+
 ## Consequences
 
 - An installation needs an application registered at a provider.
 - Running several server processes needs a shared key first.
+- A backup that includes the key file gives the authenticator secrets away.
