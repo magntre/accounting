@@ -38,6 +38,7 @@ const faults: Record<string, string> = {
   no_role: 'an account needed for this booking has no role yet. An administrator sets it',
   no_tax_account: 'no account is set for tax. An administrator sets it',
   plan_changed: 'what would be booked has changed. Look again before booking',
+  reason: 'a reason is 1 to 200 characters',
   not_coded: 'this line is no longer coded this way',
   coding_pending: 'the coding is not booked yet. Take it back once it is',
   not_booked: 'the ledger holds a different booking, so there is nothing to take back here',
@@ -79,6 +80,14 @@ export function heldProblems(error: ApiError): string[] {
   if (faulted.length) return faulted;
   if (error.status === 403) return ['You are not allowed to decide on held lines.'];
   if (error.retryable) return ['It is not known whether that was saved. Choose again: a line is never decided twice.'];
+  return ['That could not be done. Try again.'];
+}
+
+export function leaveProblems(error: ApiError, leaving: boolean): string[] {
+  const faulted = listed(error);
+  if (faulted.length) return faulted;
+  if (error.status === 403) return [`You are not allowed to ${leaving ? 'leave lines out' : 'put lines back'}.`];
+  if (error.retryable) return ['It is not known whether that was saved. Press the button again: it does no harm twice.'];
   return ['That could not be done. Try again.'];
 }
 
