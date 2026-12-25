@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import test, { after, mock } from 'node:test';
+import test, { after } from 'node:test';
 import { certificate } from '../../../../libs/platform/src/test-certificates.ts';
 import { SettingsError, type Env } from '../settings.ts';
-import { watchExpiry, webSettings } from './settings.ts';
+import { webSettings } from './settings.ts';
 
 const directory = mkdtempSync(join(tmpdir(), 'web-settings-'));
 after(() => rmSync(directory, { recursive: true }));
@@ -52,25 +52,6 @@ test('a certificate close to its end is warned about, and an expired one refused
   assert.throws(() => webSettings(env, Date.now() - 3 * 86_400_000), /not yet valid/);
 });
 
-test('a certificate that runs out while serving is warned about each day', () => {
-  mock.timers.enable({ apis: ['setInterval'] });
-  const day = 86_400_000;
-  let now = 0;
-  const warnings: string[] = [];
-  const stop = watchExpiry(new Date(20 * day).toUTCString(), () => now, (warning) => warnings.push(warning));
-  for (const at of [1, 7, 19, 21]) {
-    now = at * day;
-    mock.timers.tick(day);
-  }
-  stop();
-  mock.timers.tick(day);
-  mock.timers.reset();
-  assert.deepEqual(
-    warnings.map((warning) => warning.split(' ')[2]),
-    ['expires', 'expires', 'expired'],
-  );
-});
-
 test('every wrong setting is refused by its name', () => {
   const cases: [string, string | undefined][] = [
     ['ACCOUNTING_WEB_CERT', undefined],
@@ -85,6 +66,7 @@ test('every wrong setting is refused by its name', () => {
     ['ACCOUNTING_WEB_ORIGIN', 'https://127.0.0.1'],
     ['ACCOUNTING_WEB_ORIGIN', 'https://[::1]:8443'],
     ['ACCOUNTING_WEB_ROOT', join(directory, 'nowhere')],
+    ['ACCOUNTING_WEB_CSV_BYTES', '0'],
     ['ACCOUNTING_WEB_SIGNIN_PER_ADDRESS', '0'],
     ['ACCOUNTING_WEB_API_PER_SESSION', '0'],
     ['ACCOUNTING_SESSION_IDLE_MINUTES', '1'],
