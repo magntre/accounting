@@ -33,18 +33,12 @@ import {
   readTrialBalance,
 } from './permissions.ts';
 import { asDate, asRange, everyPage, ledgerFailure, text, type Params } from './report-queries.ts';
-import type { Response } from './response.ts';
+import { download, type Response } from './response.ts';
 import type { SignedInRequest } from './session.controller.ts';
 
 export const ledgerReads = Symbol('ledger reads');
 
 const exportPageLines = 1000;
-
-function download(response: Response, filename: string, body: string): string {
-  response.setHeader('Content-Type', 'text/csv; charset=utf-8');
-  response.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
-  return body;
-}
 
 function answered<Result extends object>(done: Result | Refused): Result {
   if ('refused' in done) throw rejected(done);
