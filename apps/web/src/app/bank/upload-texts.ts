@@ -24,7 +24,7 @@ export function problem(step: 'check' | 'take', error: ApiError): string {
 
 export const verdictWords: Record<UploadedLine['verdict'], string> = {
   new: 'New',
-  possible: 'Possibly in already: a line has the same date and amount',
+  possible: 'Possibly in already: a line has this amount on or near this date',
   known: 'In already: a line has the same date, amount and details',
   stored: 'Taken in from this file before',
 };

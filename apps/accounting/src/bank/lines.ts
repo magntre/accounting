@@ -4,7 +4,7 @@ import { isTenant as isUuid, type Database } from '../database/database.ts';
 import { refused, type Refused } from '../refusal.ts';
 import { record, type Actor } from '../users/events.ts';
 import type { BankAccount } from './accounts.ts';
-import { classify, type Stored, type Verdict } from './duplicates.ts';
+import { classify, heldDays, type Stored, type Verdict } from './duplicates.ts';
 import { positionIn, type Line } from './statement.ts';
 
 export type Sorted = Line & { verdict: Verdict; chosen: boolean };
@@ -34,17 +34,27 @@ export async function lockBankAccount(client: PoolClient, tenant: string, id: st
 async function candidates(client: PoolClient, tenant: string, account: string, lines: Line[], sha256: Buffer): Promise<Stored[]> {
   const dates = lines.map((line) => line.date).sort();
   const { rows } = await client.query<Omit<Stored, 'amount'> & { amount: string }>(
-    `SELECT v.line_date::text AS date, v.amount::text AS amount, v.description, u.source,
-       CASE WHEN l.file_sha256 = $5 THEN l.file_row END AS "fileRow"
-     FROM ${current} JOIN bank_uploads u ON u.tenant_id = l.tenant_id AND u.id = l.upload_id
-     WHERE l.tenant_id = $1 AND l.removed_at IS NULL AND (v.line_date BETWEEN $3 AND $4 OR l.file_sha256 = $5)
+    `SELECT l.id AS line, v.line_date::text AS date, v.amount::text AS amount, v.description,
+       CASE WHEN v.number > 1 THEN 'feed' ELSE u.source END AS source,
+       CASE WHEN l.file_sha256 = $5 AND v.number = 1 THEN l.file_row END AS "fileRow",
+       (u.source = 'feed' OR v.number > 1) AND (l.gone_at IS NULL OR EXISTS (SELECT FROM bank_matches m
+         WHERE m.tenant_id = l.tenant_id AND m.line_id = l.id AND m.released_at IS NULL)) AS twin
+     FROM bank_lines l JOIN bank_uploads u ON u.tenant_id = l.tenant_id AND u.id = l.upload_id
+     JOIN bank_line_versions v ON v.tenant_id = l.tenant_id AND v.line_id = l.id AND (
+       u.source = 'file' AND v.number = 1
+       OR v.number = (SELECT max(n.number) FROM bank_line_versions n WHERE n.tenant_id = v.tenant_id AND n.line_id = v.line_id)
+         AND (u.source = 'feed' OR EXISTS (SELECT FROM bank_line_versions f
+           WHERE f.tenant_id = v.tenant_id AND f.line_id = v.line_id AND f.number = 1
+             AND (f.line_date, f.amount) IS DISTINCT FROM (v.line_date, v.amount))))
+     WHERE l.tenant_id = $1 AND l.removed_at IS NULL
+       AND (v.line_date BETWEEN $3::date - $6::int AND $4::date + $6::int OR l.file_sha256 = $5)
        AND l.id IN (
          SELECT line_id FROM bank_line_versions
-           WHERE tenant_id = $1 AND bank_account_id = $2 AND line_date BETWEEN $3 AND $4
+           WHERE tenant_id = $1 AND bank_account_id = $2 AND line_date BETWEEN $3::date - $6::int AND $4::date + $6::int
          UNION ALL
          SELECT id FROM bank_lines
            WHERE tenant_id = $1 AND bank_account_id = $2 AND file_sha256 = $5 AND removed_at IS NULL)`,
-    [tenant, account, dates[0], dates.at(-1), sha256],
+    [tenant, account, dates[0], dates.at(-1), sha256, heldDays],
   );
   return rows.map((row) => ({ ...row, amount: BigInt(row.amount) }));
 }

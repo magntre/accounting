@@ -1,6 +1,6 @@
 # 0006. Lines from a bank feed
 
-Status: accepted, 2026-12-25
+Status: accepted, 2026-12-25, amended 2026-12-26
 
 ## Context
 
@@ -26,10 +26,22 @@ have been read from a file before.
 - An id belongs to the feed that sent it. A line is found by its `id`, then by
   its `previous_id`, which makes the new id a second one for the same line. So a
   repeat writes nothing, and the counts describe the call, not a batch.
-- A new line with the date and amount of a line that a file or an earlier feed
-  stored is kept as held, as many as there are such lines. So is one with the
-  amount of a coded line of this feed that is gone, dated at most 3 days apart.
-  Each such line holds back one new line. Held lines do not count.
+- A new line with the amount of a line that a file stored, dated at most 3 days
+  apart, is kept as held: a bank's export and its feed can date one payment a day
+  or two apart, and it would then count twice. So is one with the amount of a
+  coded line of this feed that is gone, as near, and one with the date and amount
+  of a line an earlier feed stored. Each stored line holds back one new line, and
+  a line of the same date before a near one. Held lines do not count.
+- A file row with the amount of a line a feed stored, dated at most 3 days apart,
+  is shown as a possible duplicate and is added only when chosen, one row for
+  each such line, rows of the same date first. A held line counts here, as it may
+  turn out to be a payment of its own; a line that is gone and not coded does not,
+  as it may never have been paid. A file is compared with what a file said of a
+  line, also after a feed gave it other values, and with those values as with a
+  line of a feed. Lines of one source are compared by date and amount alone:
+  equal payments days apart there are separate payments.
+- A coded file line joined to a held line of another date keeps its posting date
+  and is shown as changed at the bank, as any coded line with new values is.
 - A person decides a held line. "Different" makes it a line like any other.
   "Same" names one line it may be: its ids move to that line, which keeps its
   coding, loses a gone mark and gets the feed's values as a new version. The

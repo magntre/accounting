@@ -854,7 +854,10 @@ description, ignoring case:
 
 - `known`: a stored line matches. If a file holds three such rows and two such
   lines are stored, two are known and one is new.
-- `possible duplicate`: only the date and amount match a stored line.
+- `possible duplicate`: only the date and amount match a stored line, or the row has
+  the amount of a line a feed sent and is dated at most 3 days from it. That feed
+  line may be held. One that is gone at the bank and not coded is matched by the
+  same date only.
 - `stored from this file`: this file added this row before. It is not added again
   unless that upload is removed.
 
@@ -952,8 +955,11 @@ with tax says whether the supply information is held: `"supplyInfo": "held"` or
 The tax is taken out of the amount and goes to the account with the role `tax`.
 That account itself is coded only with `outside`, for a payment to or from
 Inland Revenue, and so is an account with the role `gateway_clearing`, for a
-payout or a customer's payment. The `tax_pending`, `receivable` and `payable`
-accounts move only with documents.
+payout or a customer's payment. No part names an account with the role
+`receivable`, `payable`, `sales`, `tax_pending`, `tax_rounding`, `fx_clearing` or
+`fx_result`, which only documents and the plugin's own postings move, or
+`opening_balances`. A business whose billing system books to the `sales` account
+needs a second income account for its other sales.
 
 A part that pays an open invoice or bill names it instead of an account, by the id
 that `open-items list` shows, and takes only `document` and `amount`:
@@ -1250,11 +1256,11 @@ one that was coded: undo it and code it again.
 
 A line marked `[held]` may be one already stored. Say which it is:
 
-- `bank same --line <held> --as <stored>`: the stored line is a file's or an
-  earlier feed's with the same date and amount, or a coded line marked gone with
-  the same amount, at most 3 days apart. The stored line stays, with its coding,
-  takes the feed's ids, date and description, and the held line is removed. This
-  is not undone.
+- `bank same --line <held> --as <stored>`: the stored line has the same
+  amount and is a file's line or a coded line marked gone, dated at most 3 days
+  apart, or an earlier feed's line of the same date. The stored line stays, with
+  its coding, takes the feed's ids, date and description, and the held line is
+  removed. This is not undone.
 - `bank different --line <held>`: the line counts and can be coded.
 
 After the lines, `bank lines` shows the pending lines the feed last sent, the sum

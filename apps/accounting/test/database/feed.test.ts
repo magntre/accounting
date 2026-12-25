@@ -13,7 +13,7 @@ import { loadMigrations, migrate } from '../../src/database/migrations.ts';
 
 const name = `test_${randomUUID().replaceAll('-', '')}`;
 const at = (user: string, database = name) => ({ connectionString: `postgres://${user}@postgres:5432/${database}` });
-const [mine, theirs, coded, decided, noted, ordered] = Array.from({ length: 6 }, () => randomUUID());
+const [mine, theirs, coded, decided, noted, ordered, apart] = Array.from({ length: 7 }, () => randomUUID());
 const mapping = { date: { column: 'Date', format: 'DD/MM/YYYY' }, amount: 'Amount', description: ['Payee'] };
 
 let server: Database;
@@ -49,7 +49,7 @@ before(async () => {
   await connected('postgres', (client) => client.query(`CREATE DATABASE ${name} OWNER accounting_migrator`), 'postgres');
   await connected('accounting_migrator', (client) => migrate(client, loadMigrations()));
   server = new Database(new pg.Pool(at('accounting_server')));
-  for (const tenant of [mine, theirs, coded, decided, noted, ordered]) {
+  for (const tenant of [mine, theirs, coded, decided, noted, ordered, apart]) {
     await server.withTenant(tenant, async (client) => {
       await client.query("INSERT INTO books VALUES ($1, 'ledger', 'NZ', 'NZD', 'Pacific/Auckland')", [tenant]);
       await client.query("INSERT INTO accounts (tenant_id, id, code, name, type) VALUES ($1, $2, '100', 'Bank', 'asset')", [
@@ -259,6 +259,46 @@ test('a held line is one already stored, or its own, as a person says', async ()
   ]);
   await assert.rejects(inTenant(`UPDATE bank_line_ids SET line_id = '${other}'`, decided), /only moves away from a held line/);
   await assert.rejects(inTenant(`UPDATE bank_lines SET held = true WHERE id = '${other}'`, decided), /only excluded/);
+});
+
+test('a file and a feed that date a payment days apart count it once', async () => {
+  const add = 'bank add --account 100 --label Cheque --first-date 2026-04-01';
+  assert.equal((await command(add, JSON.stringify(mapping), apart))[0], exit.done);
+  const file = 'Date,Amount,Payee\n05/04/2026,-7.00,From a file';
+  assert.equal((await command('bank import --account 100 --save', file, apart))[0], exit.done);
+  assert.equal((await command('bank feed --account 100 --sub feed', '', apart))[0], exit.done);
+  const [{ id }] = await inTenant('SELECT id FROM bank_accounts', apart);
+  const [{ id: filed }] = await inTenant('SELECT id FROM bank_lines', apart);
+  const feed = (from: string, to: string) =>
+    importPull(server, { tenant: apart, sub: 'feed' }, pull(id, [line('a', '-700'), line('b', '-800')], undefined, [from, to]));
+  const counts = { added: 1, known: 0, changed: 0, held: 1, before_start: 0, gone: 0 };
+  assert.deepEqual(await feed('2026-04-02', '2026-04-02'), counts);
+
+  const near = async (date: string, amount: string) => {
+    const [code, said] = await command('bank import --account 100', `Date,Amount,Payee\n${date},${amount},Near`, apart);
+    assert.equal(code, exit.done);
+    return said;
+  };
+  assert.match(await near('03/04/2026', '-7.00'), /row 2: possible duplicate:/);
+  const [{ held }] = await inTenant("SELECT line_id AS held FROM bank_line_ids WHERE external_id = 'a'", apart);
+  assert.equal((await command(`bank same --line ${held} --as ${filed}`, '', apart))[0], exit.done);
+  const rows = `${file}\n05/04/2026,-8.00,Also from a file`;
+  assert.match((await command('bank import --account 100', file, apart))[1], /stored from this file[^\n]*From a file/);
+  const [, later] = await command('bank import --account 100', rows, apart);
+  assert.match(later, /known[^\n]*From a file[\s\S]*possible duplicate[^\n]*Also from a file/);
+
+  const corrected = pull(id, [line('a', '-750'), line('b', '-800')], undefined, ['2026-04-02', '2026-04-02']);
+  await importPull(server, { tenant: apart, sub: 'feed' }, corrected);
+  assert.match(await near('03/04/2026', '-7.50'), /possible duplicate/);
+  assert.match((await command('bank import --account 100', rows, apart))[1], /known[^\n]*From a file/);
+
+  assert.equal((await command('bank feed --account 100 --unbind', '', apart))[0], exit.done);
+  assert.equal((await command('bank feed --account 100 --sub another', '', apart))[0], exit.done);
+  const days: [string, string] = ['2026-04-04', '2026-04-04'];
+  const other = pull(id, [{ ...line('n', '-800'), date: '2026-04-04' }], '2026-05-02T00:00:00Z', days);
+  assert.deepEqual(await importPull(server, { tenant: apart, sub: 'another' }, other), { ...counts, held: 0 });
+  await importPull(server, { tenant: apart, sub: 'another' }, pull(id, [], '2026-05-03T00:00:00Z', days));
+  assert.match(await near('07/04/2026', '-8.00'), /row 2: new:/);
 });
 
 test('pending lines are replaced and the newest balance is kept, until the feed is unbound', async () => {
