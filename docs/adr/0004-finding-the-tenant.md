@@ -1,4 +1,4 @@
-# 0003. Finding the tenant of a session, identity or code
+# 0004. Finding the tenant of a session, identity or code
 
 Status: accepted, 2026-12-25
 
