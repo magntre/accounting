@@ -100,3 +100,41 @@ test('an entry crosses the wire as it was given, its sides by name', () => {
   for (const given of [entry, { ...entry, reverses_entry_id: '', reversed_by_entry_id: 'entry-2' }])
     assert.deepEqual(responseDeserialize(responseSerialize(given)), given);
 });
+
+test('the reads send the account and the dates and ask for their own method', async () => {
+  const { ledger, asked, sent } = client();
+  await ledger.getBalance('tenant-a', 'ledger-1', 'account-1', '2026-03-31');
+  await ledger.getTrialBalance('tenant-a', 'ledger-1', '2026-03-31');
+  const wanted = { from_date: '2025-04-01', to_date: '2026-03-31', page_size: 200, page_token: 'next' };
+  await ledger.listAccountLines('tenant-a', 'ledger-1', 'account-1', wanted);
+  assert.deepEqual(
+    asked.map(({ methods }) => methods[0].split('/')[2]),
+    ['GetBalance', 'GetTrialBalance', 'ListAccountLines'],
+  );
+  assert.deepEqual(
+    sent.map(([, request]) => request),
+    [
+      { ledger_id: 'ledger-1', account_id: 'account-1', as_of: '2026-03-31' },
+      { ledger_id: 'ledger-1', as_of: '2026-03-31' },
+      { ledger_id: 'ledger-1', account_id: 'account-1', ...wanted },
+    ],
+  );
+});
+
+test('the answers to the reads cross the wire as they were given', () => {
+  const proto = new URL('../proto/ledger.proto', import.meta.url);
+  const { service } = loadService(proto, 'magntre.ledger.v1.LedgerService');
+  const state = { locked_through: '2026-03-31', final: true };
+  const totals = { currency: 'NZD', debits: '5', credits: '3' };
+  const row = { account_id: 'account-1', external_id: 'acc:acct/1', ...totals };
+  const line = { entry_id: 'entry-1', entry_external_id: 'accounting:1', posting_date: '2026-03-31' };
+  const lines = [{ ...line, side: 'SIDE_DEBIT', amount: '5', currency: 'NZD' }];
+  for (const [method, given] of [
+    ['GetBalance', { totals: [totals], ...state }],
+    ['GetTrialBalance', { rows: [row], ...state }],
+    ['ListAccountLines', { lines, next_page_token: 'next', ...state }],
+  ] as const) {
+    const { responseSerialize, responseDeserialize } = (service as any)[method];
+    assert.deepEqual(responseDeserialize(responseSerialize(given)), given);
+  }
+});

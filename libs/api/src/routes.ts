@@ -7,6 +7,10 @@ export const routes = {
   opening: 'api/opening',
   bankAccounts: 'api/bank/accounts',
   bankLines: 'api/bank/accounts/:id/lines',
+  trialBalance: 'api/reports/trial-balance',
+  trialBalanceExport: 'api/reports/trial-balance/export',
+  accountLines: 'api/reports/account-lines',
+  accountLinesExport: 'api/reports/account-lines/export',
 } as const;
 
 export type Providers = { providers: { name: string; label: string }[] };
@@ -59,3 +63,60 @@ export type BankAccounts = { accounts: BankAccountView[] };
 export type BankLine = { id: string; date: string; amount: Money; description: string; excluded: string | null; held: boolean };
 
 export type BankLines = { lines: BankLine[]; next: string | null };
+
+export type Unsettled = {
+  count: number;
+  postings: { key: string; date: string; state: 'pending' | 'refused' | 'conflicted'; refusal: string | null }[];
+};
+
+export type TrialBalanceAccount = {
+  code: string | null;
+  name: string | null;
+  type: string | null;
+  ledgerKey: string;
+  currency: string;
+  debit: Money | null;
+  credit: Money | null;
+  decimals: number | null;
+};
+
+export type TrialBalanceTotal = {
+  currency: string;
+  debits: Money;
+  credits: Money;
+  balanced: boolean;
+  home: boolean;
+  decimals: number | null;
+};
+
+export type TrialBalance = {
+  date: string;
+  currency: string;
+  oneMoment: boolean;
+  final: boolean;
+  lockedThrough: string;
+  accounts: TrialBalanceAccount[];
+  totals: TrialBalanceTotal[];
+  unsettled: Unsettled;
+};
+
+export type AccountLine = {
+  date: string;
+  entryId: string;
+  key: string;
+  kind: string | null;
+  debit: Money | null;
+  credit: Money | null;
+  decimals: number | null;
+};
+
+export type AccountLinesPage = {
+  account: Account;
+  from: string;
+  to: string;
+  lines: AccountLine[];
+  next: string | null;
+  final: boolean;
+  lockedThrough: string;
+  unsettled: Unsettled;
+};

@@ -1,0 +1,54 @@
+import { status } from '@grpc/grpc-js';
+import { isDate } from '../dates.ts';
+import { ApiError } from './errors.ts';
+
+export type Params = Record<string, unknown>;
+
+const longestYears = 10;
+export const maxExportLines = 10_000;
+
+export function text(value: unknown, optional = false): string {
+  if (value === undefined && optional) return '';
+  if (typeof value !== 'string' || !value || value.length > 2000) throw new ApiError('bad_request');
+  return value;
+}
+
+export function asDate(value: unknown): string {
+  const date = text(value);
+  if (!isDate(date)) throw new ApiError('bad_request', { details: [{ code: 'date' }] });
+  return date;
+}
+
+export function asRange(query: Params): { from: string; to: string } {
+  const from = asDate(query.from);
+  const to = asDate(query.to);
+  const years = Number(to.slice(0, 4)) - Number(from.slice(0, 4));
+  if (to < from || years > longestYears || (years === longestYears && to.slice(4) >= from.slice(4))) throw new ApiError('bad_request', { details: [{ code: 'range' }] });
+  return { from, to };
+}
+
+export function ledgerFailure(error: unknown): unknown {
+  const { code, metadata } = error as { code?: unknown; metadata?: { get: (name: string) => unknown[] } };
+  if (typeof code !== 'number') return error;
+  const refusal = metadata?.get('magntre-refusal')[0];
+  if (refusal === 'PAGE_TOKEN_REFUSED') return new ApiError('bad_request', { details: [{ code: 'page_token' }], cause: error });
+  const passing: number[] = [status.DEADLINE_EXCEEDED, status.UNAVAILABLE, status.ABORTED, status.RESOURCE_EXHAUSTED];
+  return passing.includes(code) ? new ApiError('unavailable', { cause: error }) : error;
+}
+
+export async function everyPage<Page extends { lines: unknown[]; next: string | null }>(
+  read: (page: string | undefined) => Promise<Page>,
+): Promise<Page[]> {
+  const pages: Page[] = [];
+  let held = 0;
+  let next: string | undefined;
+  do {
+    const page = await read(next);
+    pages.push(page);
+    held += page.lines.length;
+    next = page.next ?? undefined;
+    if (held > maxExportLines) throw new ApiError('too_large', { details: [{ code: 'too_many_lines' }] });
+    if (next && !page.lines.length) throw new ApiError('unavailable');
+  } while (next);
+  return pages;
+}

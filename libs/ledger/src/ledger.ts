@@ -7,7 +7,22 @@ export type BalanceRule =
   | 'BALANCE_RULE_DEBITS_COVER_CREDITS';
 
 export type EntryLine = { account_id: string; side: 'SIDE_DEBIT' | 'SIDE_CREDIT'; amount: string; currency: string };
-export type Entry = { external_id: string; posting_date: string; lines: EntryLine[]; reverses_entry_id?: string };
+export type Entry = { external_id: string; posting_date: string; lines: EntryLine[]; reverses_entry_id?: string; reversed_by_entry_id?: string };
+
+export type Totals = { currency: string; debits: string; credits: string };
+export type Balance = { totals: Totals[]; locked_through: string; final: boolean };
+export type TrialBalanceRow = Totals & { account_id: string; external_id: string };
+export type TrialBalance = { rows: TrialBalanceRow[]; locked_through: string; final: boolean };
+export type AccountLine = {
+  entry_id: string;
+  entry_external_id: string;
+  posting_date: string;
+  side: EntryLine['side'];
+  amount: string;
+  currency: string;
+};
+export type LinesWanted = { from_date: string; to_date: string; page_size?: number; page_token?: string };
+export type AccountLines = { lines: AccountLine[]; next_page_token: string; locked_through: string; final: boolean };
 
 export type Send = (method: string, request: object, authorization: string) => Promise<unknown>;
 
@@ -38,6 +53,16 @@ export function ledgerClient(send: Send, token: TokenSource, target = 'ledger') 
     },
     getEntry(tenant: string, ledgerId: string, entryId: string): Promise<Entry> {
       return call<Entry>(tenant, 'GetEntry', { ledger_id: ledgerId, entry_id: entryId });
+    },
+    getBalance(tenant: string, ledgerId: string, accountId: string, asOf: string): Promise<Balance> {
+      return call<Balance>(tenant, 'GetBalance', { ledger_id: ledgerId, account_id: accountId, as_of: asOf });
+    },
+    getTrialBalance(tenant: string, ledgerId: string, asOf: string): Promise<TrialBalance> {
+      return call<TrialBalance>(tenant, 'GetTrialBalance', { ledger_id: ledgerId, as_of: asOf });
+    },
+    listAccountLines(tenant: string, ledgerId: string, accountId: string, wanted: LinesWanted): Promise<AccountLines> {
+      const request = { ledger_id: ledgerId, account_id: accountId, ...wanted };
+      return call<AccountLines>(tenant, 'ListAccountLines', request);
     },
   };
 }

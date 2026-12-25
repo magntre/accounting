@@ -159,6 +159,27 @@ The entry answered has one of the states of
 and difference again books nothing new: it answers the same entry and sends it
 again if it is still pending, so a request with no answer can be repeated.
 
+## Reports in the browser interface
+
+`serve` needs the ledger settings and `ledger.read` for them, and answers 503
+without a ledger or when the ledger takes too long.
+
+| Route | Takes |
+|---|---|
+| `GET /api/reports/trial-balance` | `date`. |
+| `GET /api/reports/account-lines` | `code`, `from`, `to` (under ten years apart); `page`, the `next` of the answer before. |
+| `GET .../export` of either | The same, without `page`; answers CSV. The lines of an account are refused over 10,000. |
+
+Amounts are in minor units; `decimals` beside them says how many places the
+currency has, or `null` for one this release does not know.
+
+Postings up to the date that are not booked in the ledger are counted, and the
+first 100 listed; in the lines of an account these are all of them, not only that
+account's. A ledger account that is not in the chart is shown, not
+dropped. A trial balance with more rows than the ledger answers in one call is
+read account by account: it says `oneMoment: false` and leaves those accounts
+out. A currency other than the home currency is not converted.
+
 ## Users
 
 A user belongs to one tenant, whose books must be set up. `--provider` is the
@@ -499,7 +520,7 @@ the ledger for it: see the
 |---|---|
 | `ledger.ledgers` | `setup` |
 | `ledger.accounts`, `ledger.post` | `opening-balances --book`, `outbox deliver`, `outbox run`, `serve` |
-| `ledger.read` | `outbox verify` |
+| `ledger.read` | `outbox verify`, the reports of `serve` |
 
 Each call to the ledger is logged on standard error with the command, the tenant,
 the method and the status; `serve` logs it with its other lines, on standard output.
