@@ -45,6 +45,7 @@ async function command(line: string, input = '', owner = tenant): Promise<[numbe
     open: async () => ({ database: new Database(new pg.Pool(at('accounting_server'))), ledger }),
     input: async () => Buffer.from(input),
     serve: () => Promise.reject(new Error('must not serve')),
+    stopSignal: () => AbortSignal.abort(),
   };
   const words = line.split(' ');
   const argv = [...words, '--tenant', owner];
