@@ -8,6 +8,7 @@ import { buildTrialBalance, readRange, readRows, type ChartAccount, type Read, t
 
 const listed = 100;
 export const pageLines = 200;
+const summingLimit = 5_000;
 
 type Books<Account> = { ledgerId: string; currency: string; chart: Account[]; unsettled: Unsettled };
 
@@ -75,6 +76,12 @@ const balances = ({ rows }: Read) =>
     return { currency: row.currency, decimals: decimalsOf(row.currency) ?? null, ...sides };
   });
 
+function within<T>(milliseconds: number, work: Promise<T>): Promise<T | null> {
+  let timer: NodeJS.Timeout | undefined;
+  const late = new Promise<null>((resolve) => (timer = setTimeout(resolve, milliseconds, null)));
+  return Promise.race([work, late]).finally(() => clearTimeout(timer));
+}
+
 function unsummed(error: unknown): null {
   const { code } = error as ServiceError;
   if (code === status.UNAVAILABLE || code === status.DEADLINE_EXCEEDED) return null;
@@ -100,18 +107,18 @@ export async function accountLines(
     const nothing = { balanceBefore: [], balanceAtEnd: [], changedWhileReading: false };
     return { ...view, ...nothing, lines: [], next: null, final: false, lockedThrough: '' };
   }
+  let spent = false;
   const balance = async (date: string): Promise<Read> => {
+    if (spent) throw Object.assign(new Error('no time left to sum'), { code: status.DEADLINE_EXCEEDED });
     const { totals, final, locked_through } = await ledger.getBalance(tenant, ledgerId, ledgerAccount, date);
     const rows = totals.map((total) => ({ ...total, account_id: ledgerAccount, external_id: '' }));
     return { rows, oneMoment: true, final, lockedThrough: locked_through };
   };
-  const summed = linesOnly || page ? null : await readRange(balance, { from, to }).catch(unsummed);
-  const read = await ledger.listAccountLines(tenant, ledgerId, ledgerAccount, {
-    from_date: from,
-    to_date: to,
-    page_size: size,
-    page_token: page,
-  });
+  const sum = () => within(summingLimit, readRange(balance, { from, to }).catch(unsummed)).finally(() => (spent = true));
+  const [summed, read] = await Promise.all([
+    linesOnly || page ? null : sum(),
+    ledger.listAccountLines(tenant, ledgerId, ledgerAccount, { from_date: from, to_date: to, page_size: size, page_token: page }),
+  ]);
   const entries = [...new Set(read.lines.map(({ entry_id }) => entry_id))];
   const ours = await database.withTenant(tenant, async (client) => {
     const { rows } = await client.query<Posted>(postedEntries, [tenant, entries]);

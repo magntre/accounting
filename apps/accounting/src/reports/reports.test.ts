@@ -95,3 +95,30 @@ test('the lines of an account the ledger cannot sum are still listed, without ba
   }
   await assert.rejects(failing(status.PERMISSION_DENIED), /no sum/);
 });
+
+test('the lines are listed without balances when summing them takes longer than the page may wait', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const sums: ((total: unknown) => void)[] = [];
+  let listed = false;
+  let answered = false;
+  const ledger = {
+    getBalance: () => new Promise((resolve) => sums.push(resolve)),
+    listAccountLines: async () => {
+      listed = true;
+      return { lines: [], next_page_token: 'more', final: false, locked_through: '' };
+    },
+  } as unknown as Reads;
+  const asked = accountLines(database, ledger, 'tenant', { code: '100', from: '2027-04-01', to: '2027-04-30' });
+  void asked.then(() => (answered = true));
+  await new Promise(setImmediate);
+  t.mock.timers.tick(4_999);
+  await new Promise(setImmediate);
+  assert.deepEqual([listed, answered], [true, false]);
+  t.mock.timers.tick(1);
+  const found = await asked;
+  assert.ok(!('refused' in found) && found.balanceBefore === null && found.balanceAtEnd === null);
+  assert.equal(found.next, 'more');
+  sums[0]({ totals: [], final: false, locked_through: '' });
+  await new Promise(setImmediate);
+  assert.equal(sums.length, 1);
+});

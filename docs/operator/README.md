@@ -199,7 +199,7 @@ own database and are never sent to the ledger. `balanceBefore` and
 `balanceAtEnd` are the account's balance before `from` and at the end of `to`,
 one per currency, none meaning nothing. They come with the first page only: they
 are null on a page asked with `page`, and when the ledger cannot sum the account
-in time. `changedWhileReading: true` says something was booked before the range
+within five seconds. `changedWhileReading: true` says something was booked before the range
 while they were read: ask again. They are read apart from the lines, so an entry
 booked meanwhile with a date in the range can be in one and not the other. The CSV of the lines has a last column
 `description`, the bank text and each document paid, and no balances.
