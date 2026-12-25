@@ -80,7 +80,32 @@ refused (Employment Leave Act 2026, Schedule 1, clause 6).
   this way no payment is under the minimum.
 - Where the Act does not settle a point, the result says so and how it was read.
 
-Public holidays, sick and other leave, and final pay are not worked out yet.
+## Public holidays and other leave
+
+- Dates are entered for 2027 and 2028. Easter, the Monday holidays and Matariki
+  change each year. Matariki comes from the Matariki Advisory Committee, Matariki
+  Dates 2022 - 2052, final report V2, 21 May 2021, page 5; the rest from
+  section 44 and the calendar. A provincial anniversary is given by the
+  employer.
+- A weekend holiday moves by whether the employee would otherwise work that day,
+  which the employer decides for each of the dates `weekendHolidayDates` lists.
+- Someone on call and not called in earns an alternative holiday only if the
+  employer says `hadNoWholeHoliday`: being on call restricted their freedom so
+  much that, for all practical purposes, they had no whole holiday (s 59). Being
+  on call is not enough.
+- The day's pay is given: relevant or average daily pay as above. For work on a
+  holiday, the hours and other pay given are those for the time actually worked.
+- Sick and family violence leave are counted in whole days from 6 months after
+  starting. A day listed as taken is one that would otherwise have been worked.
+  A balance counts the days up to the date asked about. An opening balance is
+  given as the date the last entitlement began, the days held on that date,
+  carried ones included, and the days taken since.
+  Leave taken before it is due is refused.
+- A public holiday moved by agreement, in whole or in part, is refused.
+- Casual work is refused, so the hours test for leave without 6 months of
+  continuous employment is not built.
+
+Final pay is not worked out yet.
 
 ## Refusals
 

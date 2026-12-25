@@ -18,6 +18,11 @@ export const refusals = {
   'slcir-or-slbor': { what: 'Extra student loan deductions (SLCIR and SLBOR)', byHand: taxByHand },
   'part-period-salary': { what: 'A part pay period for salaried staff', byHand: taxByHand },
   'leave-in-advance': { what: 'Paying leave in advance', byHand: leaveByHand },
+  'public-holiday-transfer': { what: 'A public holiday moved by agreement, in whole or in part', byHand: leaveByHand },
+  'public-holidays-not-entered': {
+    what: 'A year with no public holiday dates entered',
+    byHand: 'Check the dates at employment.govt.nz and update the app once they are entered.',
+  },
   'no-rules-for-date': {
     what: 'A date with no rules table',
     byHand: `${taxByHand} Or update the app once rules for that date are published.`,

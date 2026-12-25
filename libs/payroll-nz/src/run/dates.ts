@@ -26,11 +26,22 @@ export function addDays(date: CalendarDate, days: number): CalendarDate {
   return parseDate(fromEpochDay(epochDay(date) + days));
 }
 
+export function addMonths(date: CalendarDate, months: number): CalendarDate {
+  const [year, month, day] = date.split('-').map(Number) as [number, number, number];
+  const total = year * 12 + month - 1 + months;
+  const toYear = Math.floor(total / 12);
+  const toMonth = total - toYear * 12;
+  const lastDay = new Date(Date.UTC(toYear, toMonth + 1, 0)).getUTCDate();
+  const parts = [String(toYear).padStart(4, '0'), String(toMonth + 1).padStart(2, '0'), String(Math.min(day, lastDay)).padStart(2, '0')];
+  return parseDate(parts.join('-'));
+}
+
 export function addYears(date: CalendarDate, years: number): CalendarDate {
-  const year = String(Number(date.slice(0, 4)) + years).padStart(4, '0');
-  const monthDay = date.slice(4);
-  const leapDay = monthDay === '-02-29' && new Date(Date.UTC(Number(year), 1, 29)).getUTCMonth() !== 1;
-  return parseDate(`${year}${leapDay ? '-02-28' : monthDay}`);
+  return addMonths(date, years * 12);
+}
+
+export function weekday(date: CalendarDate): number {
+  return new Date(`${date}T00:00:00Z`).getUTCDay();
 }
 
 export function daysFromTo(from: CalendarDate, to: CalendarDate): number {
