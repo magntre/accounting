@@ -19,7 +19,8 @@ import { SignIn } from '../../../../libs/signin/src/flow.ts';
 import { BankController } from './bank.controller.ts';
 import { BooksController, sendPending } from './books.controller.ts';
 import { ApiError } from './errors.ts';
-import { RateLimit, shared } from './limits.ts';
+import { admit } from '../../../../libs/signin/src/web/guard.ts';
+import { RateLimit, shared } from '../../../../libs/signin/src/web/limits.ts';
 import { Needs } from './needs.ts';
 import { allowed, permissionKey, publicRoute } from './permissions.ts';
 import { RatesController, ratesConfigured } from './rates.controller.ts';
@@ -64,15 +65,17 @@ class PermissionGuard implements CanActivate {
     if (permission === publicRoute) return true;
     const request = context.switchToHttp().getRequest<SignedInRequest>();
     const response = context.switchToHttp().getResponse<Response>();
-    const key = permission ? this.#signIn.sessionKey(request.headers.cookie) : undefined;
-    if (!key) throw new ApiError('unauthorized');
-    const wait = this.#limit.take(key);
-    if (wait) {
-      response.setHeader('Retry-After', wait);
-      throw new ApiError('too_many_requests');
+    const admission = await admit(
+      this.#signIn,
+      this.#limit,
+      request.headers.cookie,
+      permission ? (role) => allowed(role, permission) : undefined,
+    );
+    if ('refused' in admission) {
+      if (admission.refused === 'too_many_requests') response.setHeader('Retry-After', admission.wait);
+      throw new ApiError(admission.refused);
     }
-    const session = await this.#signIn.session(request.headers.cookie);
-    if (!session || !allowed(session.role, permission)) throw new ApiError('unauthorized');
+    const { session } = admission;
     response.locals.who = { tenant: session.tenant, user: session.user };
     request.session = session;
     return true;
