@@ -7,15 +7,24 @@ export const routes = {
   opening: 'api/opening',
   waitingPostings: 'api/postings/waiting',
   bankAccounts: 'api/bank/accounts',
+  bankBalances: 'api/bank/balances',
+  bankMapping: 'api/bank/accounts/:id/mapping',
   bankLines: 'api/bank/accounts/:id/lines',
   codingChoices: 'api/bank/lines/:line/choices',
   codingPlan: 'api/bank/lines/:line/coding/plan',
   coding: 'api/bank/lines/:line/coding',
   codingUndo: 'api/bank/lines/:line/coding/undo',
+  billSupplyInfo: 'api/bills/:id/supply-info',
+  heldLine: 'api/bank/lines/:line/held',
+  bankUploads: 'api/bank/accounts/:id/uploads',
+  bankUploadRemove: 'api/bank/uploads/:upload/remove',
+  bankLineExcluded: 'api/bank/lines/:line/excluded',
   trialBalance: 'api/reports/trial-balance',
   trialBalanceExport: 'api/reports/trial-balance/export',
   accountLines: 'api/reports/account-lines',
   accountLinesExport: 'api/reports/account-lines/export',
+  owed: 'api/reports/owed',
+  owedExport: 'api/reports/owed/export',
   reportLines: 'api/reports/lines',
   profitAndLoss: 'api/reports/profit-and-loss',
   profitAndLossExport: 'api/reports/profit-and-loss/export',
@@ -27,6 +36,7 @@ export const routes = {
   rates: 'api/rates',
   ratesImport: 'api/rates/import',
   taxReturnPreview: 'api/tax/returns/preview',
+  taxReturns: 'api/tax/returns',
 } as const;
 
 export type Providers = { providers: { name: string; label: string }[] };
@@ -79,6 +89,28 @@ export type BankAccountView = {
 
 export type BankAccounts = { accounts: BankAccountView[] };
 
+export type BankMapping = {
+  skip: number;
+  date: { column: string; format: 'DD/MM/YYYY' | 'YYYY-MM-DD' };
+  amount: string;
+  description: string[];
+};
+
+export type NewBankAccountRequest = { code: string; label: string; firstDate?: string; kind?: 'call' | 'term'; mapping: BankMapping };
+
+export type BankAccountAdded = { id: string; firstDate: string };
+
+export type BankMappingBody = { mapping: BankMapping };
+
+export type BankBalance = {
+  id: string;
+  books: Money | null;
+  bank: { amount: Money; at: string } | null;
+  pulledAt: string | null;
+};
+
+export type BankBalances = { date: string; balances: BankBalance[] };
+
 export type BankLine = {
   id: string;
   date: string;
@@ -90,6 +122,39 @@ export type BankLine = {
 };
 
 export type BankLines = { lines: BankLine[]; next: string | null; open: number | null };
+
+export type HeldLine = { candidates: BankLine[] };
+
+export type HeldDecision = { same: string | null };
+
+export type UploadedLine = {
+  row: number;
+  date: string;
+  amount: Money;
+  description: string;
+  verdict: 'new' | 'known' | 'possible' | 'stored';
+  chosen: boolean;
+};
+
+export type BankUpload = { lines: UploadedLine[]; zero: number; early: number; upload: string | null };
+
+export type BankUploadEntry = {
+  id: string;
+  source: 'file' | 'feed';
+  at: string;
+  removedAt: string | null;
+  lines: number;
+  excluded: number;
+  coded: number;
+  from: string | null;
+  to: string | null;
+};
+
+export type BankUploads = { uploads: BankUploadEntry[]; next: string | null };
+
+export type BankUploadRemoved = { removed: number };
+
+export type LineExclusion = { reason: string | null };
 
 export type CodingPart =
   | { account: string; amount: string; tax?: string; reason?: string; supplyInfo?: 'held' | 'not_held' }
@@ -138,6 +203,10 @@ export type LineCoding = {
     undo: { state: CodingState; refusal: string | null } | null;
   } | null;
 };
+
+export type SupplyInfoRequest = { heldOn: string };
+
+export type SupplyInfoHeld = { documentId: string; heldOn: string };
 
 export type CodingUndoRequest = { key: string };
 
@@ -267,6 +336,49 @@ export type BalanceSheet = {
   unsettled: Unsettled;
 };
 
+export type AgeKey = 'notDue' | 'to30' | 'to60' | 'to90' | 'over90';
+
+export type OwedDocument = {
+  id: string;
+  number: string;
+  date: string;
+  dueDate: string | null;
+  age: AgeKey;
+  currency: string;
+  decimals: number | null;
+  total: Money;
+  paid: Money;
+  owing: Money;
+  notBooked: Money;
+};
+
+export type OwedTotal = Record<AgeKey | 'owing' | 'notBooked', Money> & { currency: string; decimals: number | null };
+
+export type OwedControl = {
+  currency: string;
+  decimals: number | null;
+  ledger: Money;
+  documents: Money;
+  difference: Money;
+};
+
+export type OwedSide = {
+  code: string | null;
+  contacts: { name: string; documents: OwedDocument[] }[];
+  totals: OwedTotal[];
+  control: OwedControl[];
+};
+
+export type Owed = {
+  date: string;
+  currency: string;
+  oneMoment: boolean;
+  final: boolean;
+  receivable: OwedSide;
+  payable: OwedSide;
+  unsettled: Unsettled;
+};
+
 export type RateView = {
   currency: string;
   date: string;
@@ -311,9 +423,34 @@ export type TaxReturnItem = {
   document: { id: string; kind: string; number: string; party: string } | null;
 };
 
-export type TaxReturnAsked = { periodEnd?: string };
+export type TaxLateChoice = { periodEnd: string; include: boolean; reason?: string };
+
+export type TaxReturnAsked = { periodEnd?: string; late?: TaxLateChoice[] };
+
+export type TaxLateItem = TaxReturnItem & {
+  advice: 'include' | 'amend' | 'reason_needed';
+  ground: string;
+  included: boolean;
+};
+
+export type TaxReturnFiling = { previewId: string; filedOn: string; reference?: string; note?: string };
+
+export type TaxReturnRecord = {
+  id: string;
+  period: { start: string; end: string };
+  state: 'filed' | 'external';
+  boxes: Record<string, Money> | null;
+  filedOn: string | null;
+  reference: string | null;
+  note: string | null;
+};
+
+export type TaxReturns = { returns: TaxReturnRecord[]; next: TaxPeriod | null };
 
 export type TaxReturnPreview = {
+  id: string;
+  late: { period: TaxPeriod; items: TaxLateItem[] }[];
+  lateReasons: string[];
   period: TaxPeriod;
   currency: string;
   boxes: Record<string, Money>;
