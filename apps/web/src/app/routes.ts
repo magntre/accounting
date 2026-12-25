@@ -19,6 +19,7 @@ const signedOut: CanActivateFn = async () => {
 const titled = (page: string) => `${page} – Accounting`;
 
 const built: Record<string, Pick<Route, 'loadComponent'>> = {
+  'settings/chart': { loadComponent: () => import('./books/chart.component.ts').then((file) => file.ChartComponent) },
   'bank/lines': { loadComponent: () => import('./bank/lines.component.ts').then((file) => file.BankLinesComponent) },
 };
 
