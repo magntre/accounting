@@ -7,6 +7,7 @@ import { codes, paidInPart, split } from './tax.ts';
 export const newZealand: Country = {
   code: 'NZ',
   homeCurrencies: ['NZD'],
+  rateRanges: { USD: '1-3', EUR: '1.2-3' },
   reportLines,
   tax: { codes, checkSettings, split, paidInPart, periodOf, returnFigures, lateReasons, lateAdvice },
 };

@@ -20,7 +20,8 @@ export type Action =
   | 'coded'
   | 'undone'
   | 'items_imported'
-  | 'item_removed';
+  | 'item_removed'
+  | 'rates_imported';
 
 export type Event = { tenant: string; at: Date; by: Actor; action: Action; subject?: string; reason?: string };
 

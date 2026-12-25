@@ -346,6 +346,40 @@ A new tax setting starts after the last date with live tax.
 If the ledger does not answer, the posting stays `pending` and `outbox deliver`
 sends it.
 
+## Exchange rates
+
+EUR and USD rates come from a file you make or are typed. Nothing is fetched.
+
+```sh
+docker run --rm -i <settings> accounting rates import --tenant <tenant> < rates.csv
+docker run --rm <settings> accounting rates add --tenant <tenant> --currency USD --date 2026-03-31 \
+  --quote home_per_foreign --rate 1.6 --source 'typed from the statement'
+docker run --rm <settings> accounting rates list --tenant <tenant>
+docker run --rm <settings> accounting rates list --tenant <tenant> --currency USD --date 2026-04-02
+```
+
+The file is UTF-8 CSV with the heading row `date,currency,quote,rate,source`, of at
+most 2,000 rows and 262144 bytes. A date is `YYYY-MM-DD` and not after today in the
+books' time zone. The currency is `EUR` or `USD`. The quote says which way round the
+rate is printed: `home_per_foreign` is the home currency one foreign unit is worth,
+`foreign_per_home` the foreign units one unit of the home currency is worth. The
+number printed is kept, not its inverse, with at most 10 digits on each side of the
+point and a digit on both sides of a point. The source is 1 to 200 characters saying
+where it came from.
+
+A file with a mistake is refused whole, naming the rows at fault, the first 20
+mistakes. A currency and date comes once in a file. A rate already held as given is
+left alone; a different one for the same currency and date is added beside it and is
+the one used from then on. What was booked does not change.
+
+A rate outside the range of its currency is refused, which catches a quote given
+the wrong way round: 1 to 3 for USD and 1.2 to 3 for EUR, in New Zealand dollars.
+A rate more than 10% from the one of the date before is refused until the same
+command is run with `--confirm`, which accepts every such rate in it. A date with
+no rate takes the latest of the 4 days before it; `rates list --date` shows which.
+`rates list` prints one rate a line: date, currency, quote, rate and then the source,
+which is the rest of the line.
+
 ## Tax registration and account roles
 
 ```sh
@@ -477,6 +511,9 @@ gives it any, and own nothing. `migrate` grants it what it needs.
 | `ACCOUNTING_MIGRATOR_DATABASE_PASSWORD_FILE` | `migrate` | A file holding that role's password. |
 | `ACCOUNTING_DATABASE_PASSWORD_FILE` | every other command | A file holding that role's password. |
 | `ACCOUNTING_BANK_FILE_BYTES` | `bank import` | Largest statement file: 1048576 unless set. |
+| `ACCOUNTING_RATE_MAX_CHANGE_PERCENT` | `rates` | The largest move from the previous date a rate may make without `--confirm`: 10. |
+| `ACCOUNTING_RATE_MAX_AGE_DAYS` | `rates list --date` | How many days back a date without a rate may look: 4. |
+| `ACCOUNTING_RATE_RANGES` | `rates` | Plausible home value of one unit, such as `USD:1-3,EUR:1.2-3`, replacing the usual range of each currency named. |
 | `ACCOUNTING_CORE_ADDRESS` | commands that call the ledger, and `serve` | `host:port` of the core's token service. |
 | `ACCOUNTING_CORE_CA` | commands that call the ledger, and `serve` | A PEM file with the authority of the core's certificate. |
 | `ACCOUNTING_CORE_SECRET_FILE` | commands that call the ledger, and `serve` | A file holding this plugin's secret. |

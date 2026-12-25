@@ -36,6 +36,7 @@ export const expectedTables: shared.Expected = {
   link_codes: { policies: looked(`(used_at IS NULL) AND (code_sha256 = ${wantedHash})`), triggers: [] },
   posting_lines: { policies: [tenantPolicy], triggers: ['empty', 'keep', 'together'] },
   postings: { policies: [tenantPolicy], triggers: ['empty', 'keep', 'release', 'settle'] },
+  rates: { policies: [tenantPolicy], triggers: ['empty', 'keep'] },
   sessions: { policies: looked(`token_sha256 = ${wantedHash}`), triggers: [], deletes: true },
   tax_dues: { policies: [tenantPolicy], triggers: ['empty', 'keep', 'together'] },
   tax_registrations: { policies: [tenantPolicy], triggers: ['empty', 'keep'] },
