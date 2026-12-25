@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { assetCaching, isPage, isSignIn, refusal, securityHeaders, type Request } from './rules.ts';
+import { assetCaching, isCallback, isPage, refusal, securityHeaders, startsSignIn, type Request } from './rules.ts';
 
 const origin = new URL('https://books.example');
 const mediaTypes = ['application/json', 'text/csv'];
@@ -50,10 +50,13 @@ test('only a file named by its content is cached for good', () => {
   assert.equal(assetCaching('/root/index.html'), 'no-store');
 });
 
-test('the page answers reads outside the server paths, and sign-in paths are told apart', () => {
+test('the page answers reads outside the server paths, and starting a sign-in is told from its callback', () => {
   for (const path of ['/', '/accounts', '/apiary', '/signin']) assert.ok(isPage('GET', path), path);
   for (const path of ['/api', '/API/x', '/auth/callback', '/healthz', '/healthz/']) assert.ok(!isPage('GET', path), path);
   assert.ok(!isPage('POST', '/accounts'));
-  for (const path of ['/api/signin', '/api/signin/providers', '/Auth/callback']) assert.ok(isSignIn(path), path);
-  for (const path of ['/signin', '/api/session', '/api/signing']) assert.ok(!isSignIn(path), path);
+  for (const path of ['/api/signin', '/API/SignIn/', '/auth/signin']) assert.ok(startsSignIn('POST', path), path);
+  for (const path of ['/signin', '/api/session', '/api/signing']) assert.ok(!startsSignIn('POST', path), path);
+  assert.ok(!startsSignIn('GET', '/api/signin/providers'));
+  for (const path of ['/auth/callback', '/Auth/Callback/']) assert.ok(isCallback(path), path);
+  for (const path of ['/auth', '/auth/callbacks', '/signin']) assert.ok(!isCallback(path), path);
 });
