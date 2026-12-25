@@ -23,6 +23,13 @@
   and the serving of a built interface. The app names its media types, roles and
   permissions and writes its own error answers. `/api`, `/auth` and `/healthz`
   are never answered with the page.
+  An app that renders its own pages names a form media type, so that its forms
+  send their origin. It answers a sign-in form and the return from the provider
+  with `onward`, a page that goes on by itself: the content policy refuses a form
+  redirected to another site, and the session cookie is not sent along a
+  redirect that another site started. `pages`, such as `/people/:ref`, are the
+  paths a sign-in may return to when asked with `page`; any other ends at `/`.
+  `hasOtherLinkedUser` says whether someone else of the tenant can sign in.
 - `platform/` connects to the core and to other plugins: the TLS rules with a
   check of the whole certificate chain, gRPC calls, minting with a secret, and a
   token source. The token source reuses a token until fewer than 30 seconds of

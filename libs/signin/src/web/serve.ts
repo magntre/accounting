@@ -11,6 +11,7 @@ import {
   isIndex,
   isPage,
   noncePlaceholder,
+  postsForms,
   refusal,
   securityHeaders,
   startsSignIn,
@@ -38,9 +39,10 @@ export function protect<R extends Response>(protection: Protection<R>): Middlewa
   const { origin, mediaTypes, signInsPerAddress, now, refuse, turnedBack } = protection;
   const starts = new RateLimit(signInsPerAddress, now);
   const callbacks = new RateLimit(signInsPerAddress * callbacksPerSignIn, now);
+  const forms = postsForms(mediaTypes);
   return (request, response, next) => {
     const nonce = randomBytes(16).toString('base64');
-    for (const [name, value] of Object.entries(securityHeaders(nonce))) response.setHeader(name, value);
+    for (const [name, value] of Object.entries(securityHeaders(nonce, forms))) response.setHeader(name, value);
     response.locals.nonce = nonce;
     const { host, origin: from, 'content-type': contentType } = request.headers;
     const refused = refusal({ method: request.method ?? '', host, origin: from, contentType }, origin, mediaTypes);

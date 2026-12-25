@@ -4,11 +4,19 @@ import type { Clock } from './clock.ts';
 import { hashCode } from './code.ts';
 import { linkAndSignIn, signIn, type Arrival } from './arrive.ts';
 import { readCookie, sealer, setCookie, signInSeconds, type CookieNames } from './cookies.ts';
+import { askedPage } from './pages.ts';
 import { isUnreachable, newChecks, Provider, ProviderUnavailable, type Fetch } from './provider.ts';
 import { endSession, findSession, sessionKey, type Session } from './sessions.ts';
 import type { ProviderSettings, SessionLimits } from './settings.ts';
+import { hasOtherLinkedUser } from './users.ts';
 
-export type SignInSettings = { origin: URL; providers: ProviderSettings[]; sessions: SessionLimits; cookies: CookieNames };
+export type SignInSettings = {
+  origin: URL;
+  providers: ProviderSettings[];
+  sessions: SessionLimits;
+  cookies: CookieNames;
+  pages?: readonly string[];
+};
 
 export class SignInError extends Error {
   readonly code: 'bad_request' | 'provider_unavailable';
@@ -29,13 +37,15 @@ export class SignIn {
   #providers: Map<string, Provider>;
   #names: CookieNames;
   #cookie: ReturnType<typeof sealer>;
+  #pages: readonly string[];
 
-  constructor(database: Database, { origin, providers, sessions, cookies }: SignInSettings, now: Clock, fetch?: Fetch) {
+  constructor(database: Database, { origin, providers, sessions, cookies, pages = [] }: SignInSettings, now: Clock, fetch?: Fetch) {
     this.#database = database;
     this.#origin = origin;
     this.#limits = sessions;
     this.#now = now;
     this.#names = cookies;
+    this.#pages = pages;
     this.#cookie = sealer(cookies.signIn);
     this.#providers = new Map(providers.map((settings) => [settings.name, new Provider(settings, now, fetch)]));
   }
@@ -54,13 +64,17 @@ export class SignIn {
     return findSession(this.#database, token, new Date(this.#now()), this.#limits);
   }
 
+  hasOtherLinkedUser(session: Session): Promise<boolean> {
+    return hasOtherLinkedUser(this.#database, session);
+  }
+
   async signOut(session: Session): Promise<string> {
     await endSession(this.#database, session, new Date(this.#now()));
     return setCookie(this.#names.session, '', 'Strict', 0);
   }
 
   async begin(body: unknown): Promise<{ redirect: string; cookie: string }> {
-    const { provider, code } = (body ?? {}) as { provider?: unknown; code?: unknown };
+    const { provider, code, page } = (body ?? {}) as { provider?: unknown; code?: unknown; page?: unknown };
     const chosen = typeof provider === 'string' ? this.#providers.get(provider) : undefined;
     if (!chosen || (code !== undefined && (typeof code !== 'string' || !code || code.length > 64))) {
       throw new SignInError('bad_request');
@@ -75,7 +89,8 @@ export class SignIn {
     }
     const link = code ? hashCode(code).toString('hex') : undefined;
     const expires = this.#now() + signInSeconds * 1000;
-    const sealed = this.#cookie.seal({ provider: chosen.settings.name, ...checks, link, expires });
+    const asked = askedPage(page, this.#pages);
+    const sealed = this.#cookie.seal({ provider: chosen.settings.name, ...checks, link, page: asked, expires });
     return { redirect, cookie: setCookie(this.#names.signIn, sealed, 'Lax', signInSeconds) };
   }
 
@@ -108,7 +123,7 @@ export class SignIn {
       return failed('unavailable', error);
     }
     if ('refused' in arrival) return failed(arrival.refused);
-    return { location: '/', cookies: [cleared, setCookie(this.#names.session, arrival.token, 'Strict')] };
+    return { location: pending.page ?? '/', cookies: [cleared, setCookie(this.#names.session, arrival.token, 'Strict')] };
   }
 
   #redirectUri(): string {

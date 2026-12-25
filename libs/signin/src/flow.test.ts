@@ -45,6 +45,22 @@ test('a sound answer is looked up by issuer and subject, never by email', async 
   assert.deepEqual(cookies, ['__Host-signin=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0']);
 });
 
+test('after signing in a person lands on the page they asked for, if the app has it', async () => {
+  const row = { tenant_id: tid, user_id: 'sam' };
+  const client = { query: async () => ({ rows: [row], rowCount: 1 }) };
+  const run = async (_key: string, work: (given: object) => unknown) => work(client);
+  const database = { withLookup: run, withTenant: run } as unknown as Database;
+  const provider = testProvider();
+  const settings = { origin, sessions, cookies, providers: [provider.settings], pages: ['/people/:ref'] };
+  const signIn = new SignIn(database, settings, Date.now, provider.fetch);
+  for (const [page, lands] of [['/people/a1', '/people/a1'], ['//elsewhere.test', '/'], [undefined, '/']]) {
+    const { redirect, cookie } = await signIn.begin({ provider: 'test', page });
+    const callback = provider.authorize(redirect, { sub: 'sam' }).slice(origin.origin.length);
+    const { location } = await signIn.finish(`${callback}&page=/people/other`, cookie.split(';')[0]);
+    assert.equal(location, lands, String(page));
+  }
+});
+
 test('the sign-in cookie and the redirect carry what the flow needs', async () => {
   const { signIn } = setup();
   const { redirect, cookie } = await signIn.begin({ provider: 'test', code: 'ABCD-EFGH' });
