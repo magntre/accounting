@@ -53,6 +53,7 @@ const bankLine = {
   description: 'Rent',
   excluded: 'twice',
   held: true,
+  coding: 'booked',
 };
 const rate = { currency: 'USD', date: '2026-04-02', quoted: '1.6', quote: 'home_per_foreign', source: 'typed', number: 1 };
 const client = {
@@ -64,6 +65,7 @@ const client = {
     if (text.startsWith('SELECT x.id')) return { rows: [{ ...bankAccount, mapping: {}, timeZone: 'UTC' }] };
     if (text.startsWith('SELECT FROM bank_accounts')) return { rows: values?.[1] === bankAccount.id ? [{}] : [] };
     if (text.startsWith('SELECT l.id')) return { rows: [bankLine] };
+    if (text.startsWith('SELECT count(*)::int AS open')) return { rows: [{ open: 4 }] };
     if (text.startsWith('SELECT 1 FROM books')) return { rows: [] };
     if (text.startsWith('SELECT count(*)::int AS count FROM postings')) return (counted.push(values), { rows: [{ count: 3 }] });
     if (text.startsWith('SELECT DISTINCT ON (rate_date)')) return (asked.push(values!.slice(1, 3)), { rows: [rate] });
@@ -182,6 +184,9 @@ test('every route is listed with its permission', () => {
     ['POST /api/opening', 'opening.book'],
     ['GET /api/bank/accounts', 'bank.read'],
     ['GET /api/bank/accounts/:id/lines', 'bank.read'],
+    ['POST /api/bank/lines/:line/coding/plan', 'bank.coding.plan'],
+    ['POST /api/bank/lines/:line/coding', 'bank.coding.save'],
+    ['GET /api/bank/lines/:line/coding', 'bank.coding.read'],
     ['GET /api/rates', 'rates.read'],
     ['POST /api/rates/import', 'rates.import'],
     ['GET /api/reports/trial-balance', 'reports.trial_balance.read'],
@@ -251,13 +256,27 @@ test('bank accounts and their lines are read, and an unknown account is not foun
   assert.deepEqual(codeOf(await send('GET', '/api/bank/accounts')), [401, 'unauthorized']);
   assert.deepEqual(JSON.parse((await get('g', '/api/bank/accounts')).body), { accounts: [{ ...bankAccount, decimals: 2 }] });
   const lines = `/api/bank/accounts/${bankAccount.id}/lines`;
-  const { amount, currency, ...line } = bankLine;
-  assert.deepEqual(JSON.parse((await get('g', lines)).body), {
-    lines: [{ ...line, amount: { amount, currency } }],
-    next: null,
-  });
+  const { amount, currency, coding, ...line } = bankLine;
+  const listed = { lines: [{ ...line, amount: { amount, currency }, coding: { state: coding } }], next: null };
+  assert.deepEqual(JSON.parse((await get('g', lines)).body), { ...listed, open: null });
+  assert.deepEqual(JSON.parse((await get('T', `${lines}?open=true`)).body), { ...listed, open: 4 });
   assert.deepEqual(codeOf(await get('h', `${lines}?before=x`)), [400, 'bad_request']);
   assert.deepEqual(codeOf(await get('h', `/api/bank/accounts/${tenant}/lines`)), [404, 'not_found']);
+  assert.deepEqual(codeOf(await get('U', `${lines}?open=yes`)), [400, 'bad_request']);
+});
+
+test('a coding needs its parts and its plan, and a line of the tenant', async () => {
+  const path = `/api/bank/lines/${bankAccount.id}/coding`;
+  const post = (letter: string, path: string, body: string, type = 'application/json') => {
+    const cookie = `__Host-session=${letter.repeat(43)}`;
+    return send('POST', path, { ...json, cookie, 'content-type': type }, body);
+  };
+  assert.deepEqual(codeOf(await post('Q', `${path}/plan`, '{"parts":[]}')), [400, 'refused']);
+  const unplanned = '{"parts":[{"account":"1","amount":"1"}]}';
+  assert.deepEqual(codeOf(await post('X', path, unplanned)), [400, 'bad_request']);
+  assert.deepEqual(codeOf(await post('Z', `${path}/plan`, 'a', 'text/csv')), [415, 'unsupported_media_type']);
+  const unknown = await send('GET', path, { cookie: `__Host-session=${'V'.repeat(43)}` });
+  assert.deepEqual(codeOf(unknown), [404, 'not_found']);
 });
 
 test('a report reads the books of the tenant of the session, and needs a ledger', async () => {

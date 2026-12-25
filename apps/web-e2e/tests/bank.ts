@@ -11,6 +11,7 @@ const line = (id: string, date: string, amount: string, description: string, exc
   description,
   excluded,
   held,
+  coding: null,
 });
 
 export const accounts = [account('1000', 'Everyday account'), account('1010', 'Savings account')];
@@ -30,9 +31,9 @@ export async function standIn(page: Page): Promise<void> {
     const { pathname, search } = new URL(route.request().url());
     const answers: Record<string, BankLines | { accounts: BankAccount[] }> = {
       '/api/bank/accounts': { accounts },
-      '/api/bank/accounts/1000/lines': { lines: newest, next: 'older' },
-      '/api/bank/accounts/1000/lines?before=older': { lines: older, next: null },
-      '/api/bank/accounts/1010/lines': { lines: [], next: null },
+      '/api/bank/accounts/1000/lines': { lines: newest, next: 'older', open: 0 },
+      '/api/bank/accounts/1000/lines?before=older': { lines: older, next: null, open: 0 },
+      '/api/bank/accounts/1010/lines': { lines: [], next: null, open: 0 },
     };
     const json = answers[pathname + search];
     return json ? route.fulfill({ json }) : route.fulfill({ status: 404 });

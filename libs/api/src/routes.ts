@@ -8,6 +8,8 @@ export const routes = {
   waitingPostings: 'api/postings/waiting',
   bankAccounts: 'api/bank/accounts',
   bankLines: 'api/bank/accounts/:id/lines',
+  codingPlan: 'api/bank/lines/:line/coding/plan',
+  coding: 'api/bank/lines/:line/coding',
   trialBalance: 'api/reports/trial-balance',
   trialBalanceExport: 'api/reports/trial-balance/export',
   accountLines: 'api/reports/account-lines',
@@ -70,9 +72,46 @@ export type BankAccountView = {
 
 export type BankAccounts = { accounts: BankAccountView[] };
 
-export type BankLine = { id: string; date: string; amount: Money; description: string; excluded: string | null; held: boolean };
+export type BankLine = {
+  id: string;
+  date: string;
+  amount: Money;
+  description: string;
+  excluded: string | null;
+  held: boolean;
+  coding: { state: 'pending' | 'booked' | 'conflicted' } | null;
+};
 
-export type BankLines = { lines: BankLine[]; next: string | null };
+export type BankLines = { lines: BankLine[]; next: string | null; open: number | null };
+
+export type CodingPart =
+  | { account: string; amount: string; tax?: string; reason?: string; supplyInfo?: 'held' | 'not_held' }
+  | { document: string; amount: string };
+
+export type CodingPlanRequest = { parts: CodingPart[] };
+
+export type CodingSaveRequest = CodingPlanRequest & { plan: string };
+
+export type EntryLineView = { code: string; name: string; side: 'debit' | 'credit'; amount: Money };
+
+export type CodingPlan = {
+  plan: string;
+  date: string;
+  amount: Money;
+  entry: EntryLineView[];
+  tax: { row: number; code: string; net: Money; tax: Money; gross: Money }[];
+  paid: { row: number; kind: 'invoice' | 'bill'; number: string; amount: Money; tax: Money }[];
+  warnings: string[];
+  hints: string[];
+};
+
+export type CodingState = 'pending' | 'booked' | 'refused' | 'conflicted';
+
+export type CodingSaved = { coding: { key: string; state: CodingState } };
+
+export type LineCoding = {
+  coding: { key: string; state: CodingState; refusal: string | null; entry: EntryLineView[] } | null;
+};
 
 export type Unsettled = {
   count: number;

@@ -1,11 +1,11 @@
-import { randomUUID } from 'node:crypto';
+import { hash, randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import { lockPostings } from '../books/opening-balances.ts';
 import { isTenant as isUuid, type Database } from '../database/database.ts';
 import type { State } from '../outbox/store.ts';
 import { refused, type Refused } from '../refusal.ts';
 import { registration, settingsOn } from '../tax/settings.ts';
-import { record } from '../users/events.ts';
+import { record, type Actor } from '../users/events.ts';
 import type { Due, OpenDocument } from './allocation.ts';
 import { lockBankAccount } from './lines.ts';
 import { judgeCoding, type Account, type Coding, type Part } from './parts.ts';
@@ -18,9 +18,10 @@ export type Planned = Coding & {
   version: number;
   registration?: string;
   codes: Map<string, string>;
+  names: Map<string, string>;
 };
 export type Saved = { id: string; key: string };
-export type By = { by: string; now: Date };
+export type By = { by: Actor; now: Date; seen?: string };
 
 type Line = {
   account: string;
@@ -115,8 +116,8 @@ async function plan(client: PoolClient, tenant: string, id: string, parts: Part[
     const next = match.state === 'pending' ? 'send it with outbox deliver' : 'undo it first';
     return refused({ code: 'coded', message: `the line is coded already, as ${match.key} (${match.state}): ${next}` });
   }
-  const { rows: accounts } = await client.query<Account>(
-    `SELECT a.id, a.code, a.role,
+  const { rows: accounts } = await client.query<Account & { name: string }>(
+    `SELECT a.id, a.code, a.name, a.role,
        EXISTS (SELECT FROM bank_accounts b WHERE b.tenant_id = a.tenant_id AND b.account_id = a.id) AS bank
      FROM accounts a WHERE a.tenant_id = $1`,
     [tenant],
@@ -137,7 +138,16 @@ async function plan(client: PoolClient, tenant: string, id: string, parts: Part[
   if ('refused' in coding) return coding;
   const { date, currency, version } = line;
   const codes = new Map(accounts.map((account) => [account.id, account.code]));
-  return { ...coding, date, amount, currency, version, registration: current && found.id, codes };
+  const names = new Map(accounts.map((account) => [account.id, account.name]));
+  return { ...coding, date, amount, currency, version, registration: current && found.id, codes, names };
+}
+
+export function planDigest(line: string, planned: Planned): string {
+  const { date, amount, currency, version, registration, lines, rows, paid, warnings, hints } = planned;
+  const shown = lines.map(({ account }) => [planned.codes.get(account), planned.names.get(account)]);
+  const booked = { line: line.toLowerCase(), date, amount, currency, version, registration, lines, shown, rows, paid, warnings, hints };
+  const text = JSON.stringify(booked, (_, value) => (typeof value === 'bigint' ? String(value) : value));
+  return hash('sha256', text, 'base64url');
 }
 
 export async function planCoding(database: Database, tenant: string, line: string, parts: Part[]): Promise<Planned | Refused> {
@@ -150,7 +160,7 @@ export async function saveCoding(
   tenant: string,
   line: string,
   parts: Part[],
-  { by, now }: By,
+  { by, now, seen }: By,
 ): Promise<Saved | Refused> {
   if (!isUuid(line)) return unknown;
   return database.withTenant(tenant, async (client) => {
@@ -160,6 +170,9 @@ export async function saveCoding(
     await lockBankAccount(client, tenant, found.account);
     const planned = await plan(client, tenant, line, parts);
     if ('refused' in planned) return planned;
+    if (seen !== undefined && seen !== planDigest(line, planned)) {
+      return refused({ code: 'plan_changed', message: 'the coding would no longer book what was shown: plan it again' });
+    }
     const earlier = await client.query<{ count: number }>(
       'SELECT count(*)::int AS count FROM bank_matches WHERE tenant_id = $1 AND line_id = $2',
       [tenant, line],
@@ -178,7 +191,7 @@ export async function saveCoding(
       );
     }
     await saveMatch(client, tenant, { line, posting: id }, planned);
-    await record(client, { tenant, at: now, by: { operator: by }, action: 'coded', subject: line });
+    await record(client, { tenant, at: now, by, action: 'coded', subject: line });
     return { id, key };
   });
 }
