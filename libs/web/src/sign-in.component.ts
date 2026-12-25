@@ -11,7 +11,7 @@ import { API, SESSION } from './services.ts';
   host: { '(window:pageshow)': 'busy.set(false)' },
   template: `
     <main class="narrow">
-      <strong>Accounting</strong>
+      <strong>{{ app() }}</strong>
       <div class="sheet">
         <h1 tabindex="-1">Sign in</h1>
         @let now = session.state();
@@ -56,6 +56,7 @@ import { API, SESSION } from './services.ts';
   `,
 })
 export class SignInComponent {
+  readonly app = input.required<string>();
   readonly error = input<string>();
   protected readonly session = inject(SESSION);
   private readonly firstChoice = viewChild<ElementRef<HTMLButtonElement>>('choice');

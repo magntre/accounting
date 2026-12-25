@@ -1,7 +1,7 @@
 import { afterNextRender, Component, computed, ElementRef, inject, Injector } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { ApiError } from '../api.ts';
-import { NoticeComponent } from '../notice.component.ts';
+import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { API, SESSION } from '../services.ts';
 import { AccountsStore } from './accounts-state.ts';
 import { accountOf, accountRows, freeAccounts, mappingOf, saveProblem } from './accounts-texts.ts';

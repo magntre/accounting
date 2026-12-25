@@ -1,4 +1,4 @@
-import { formatDay, formatFigure } from '../format.ts';
+import { formatDay, formatFigure } from '../../../../../libs/web/src/format.ts';
 import { boxes } from './nz-boxes.ts';
 import type { ApiError } from '../api.ts';
 import type { TaxReturnFiling, TaxReturnRecord, TaxReturns } from '../../../../../libs/api/src/routes.ts';
@@ -31,6 +31,9 @@ export function filingProblem(error: ApiError): string {
   return 'The return was not recorded.';
 }
 
+export const problemWords = ({ end, words }: { readonly end: string; readonly words: string }, shown: string) =>
+  end === shown ? words : `For the period ending ${formatDay(end, 0)}: ${words}`;
+
 export const withReference = (words: string, { requestId }: ApiError) => (requestId ? `${words} Reference: ${requestId}` : words);
 
 export function filingOf(previewId: string, filedOn: string, reference: string, note: string): TaxReturnFiling {
@@ -51,7 +54,7 @@ export function dayAfter(day: string): string {
   return next.toISOString().slice(0, 10);
 }
 
-function stateWords({ state, filedOn, requestedOn, decidedOn }: TaxReturnRecord): string {
+export function stateWords({ state, filedOn, requestedOn, decidedOn }: TaxReturnRecord): string {
   if (state === 'external') return 'Filed elsewhere';
   const [words, day] = {
     filed: ['Filed', filedOn],

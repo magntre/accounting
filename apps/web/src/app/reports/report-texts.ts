@@ -1,5 +1,5 @@
 import type { ApiError } from '../api.ts';
-import { formatDay, formatFigure } from '../format.ts';
+import { formatDay, formatFigure } from '../../../../../libs/web/src/format.ts';
 import type { Money, Unsettled } from '../../../../../libs/api/src/routes.ts';
 
 export function figure(money: Money | null, decimals: number | null): string {

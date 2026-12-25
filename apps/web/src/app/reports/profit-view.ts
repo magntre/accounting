@@ -1,4 +1,4 @@
-import { formatDay } from '../format.ts';
+import { formatDay } from '../../../../../libs/web/src/format.ts';
 import type { ProfitAndLoss } from '../../../../../libs/api/src/routes.ts';
 import { unsettledNotes } from './report-texts.ts';
 import { otherBalances, statementRows } from './statement.ts';

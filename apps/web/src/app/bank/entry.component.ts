@@ -1,6 +1,6 @@
 import { afterNextRender, Component, computed, ElementRef, inject, Injector, input, output, type OnInit } from '@angular/core';
-import { formatFigure } from '../format.ts';
-import { NoticeComponent } from '../notice.component.ts';
+import { formatFigure } from '../../../../../libs/web/src/format.ts';
+import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { API } from '../services.ts';
 import { BookingComponent } from './booking.component.ts';
 import { EntryStore, type Line } from './entry-state.ts';

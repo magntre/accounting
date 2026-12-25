@@ -33,7 +33,7 @@ const built: Record<string, Pick<Route, 'loadComponent'>> = {
 };
 
 export const routes: Routes = [
-  { path: 'signin', title: titled('Sign in'), canActivate: [signedOut], loadComponent: () => import('./sign-in.component.ts').then((file) => file.SignInComponent) },
+  { path: 'signin', title: titled('Sign in'), data: { app: 'Accounting' }, canActivate: [signedOut], loadComponent: () => import('../../../../libs/web/src/sign-in.component.ts').then((file) => file.SignInComponent) },
   {
     path: '',
     canActivate: [signedIn],
@@ -52,6 +52,11 @@ export const routes: Routes = [
         path: 'reports/account-lines',
         title: titled('Account lines'),
         loadComponent: () => import('./reports/account-lines.component.ts').then((file) => file.AccountLinesComponent),
+      },
+      {
+        path: 'tax/returns/:id',
+        title: titled('Recorded GST return'),
+        loadComponent: () => import('./tax/filed.component.ts').then((file) => file.FiledReturnComponent),
       },
       { path: '**', title: titled('Page not found'), component: NotFoundComponent },
     ],

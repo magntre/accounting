@@ -94,3 +94,20 @@ test('a contact is kept for the tenant of the token, and the answer says what ha
   assert.deepEqual(tenants, [tenant]);
   assert.deepEqual(logged, [['contact taken', { tenant, sub: 'billing', outcome: 'STORED' }]]);
 });
+
+test('a due date that is not a usable day is logged with the invoice and the reason, never the value', async () => {
+  const database = {
+    withTenant: async (_: string, work: (client: object) => Promise<unknown>) =>
+      work({
+        query: async (text: string) => {
+          if (text.includes('time_zone')) return { rows: [{ timeZone: 'Pacific/Auckland' }] };
+          throw new Error('the delivery is being kept');
+        },
+      }),
+  } as unknown as Database;
+  const { methods, logged } = served(database);
+  const invoice = { id: 'i-1', number: '', billing_date: '', lines: [], due_date: 'Payee' };
+  const request = { invoice, payments: [], credit_notes: [], applied_credits: [], refunds: [], sent_at: '' };
+  await assert.rejects(methods[1]!.handler(request, claims, () => {}), { message: 'the delivery is being kept' });
+  assert.deepEqual(logged, [['invoice due date not kept', { tenant, sub: 'billing', invoice: 'i-1', reason: 'not_a_day' }]]);
+});

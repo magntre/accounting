@@ -6,7 +6,7 @@ import type { Clock } from '../clock.ts';
 import { ApiError } from './errors.ts';
 import { noteFailure, sendError, type Response } from './response.ts';
 import { protect, serveInterface, type StaticHost } from './serve.ts';
-import { watchExpiry, type ServerSettings } from './settings.ts';
+import { serveRenewals, tlsOptions, type ServerSettings } from './settings.ts';
 
 export type Log = (line: string) => void;
 
@@ -52,9 +52,7 @@ export function hostOptions(settings: ServerSettings) {
     abortOnError: false,
     bodyParser: false,
     httpsOptions: {
-      cert: settings.cert,
-      key: settings.key,
-      minVersion: 'TLSv1.3',
+      ...tlsOptions(settings),
       requestTimeout: settings.requestSeconds * 1000,
       headersTimeout: settings.headersSeconds * 1000,
       connectionsCheckingInterval: 1000,
@@ -81,7 +79,7 @@ export async function listenWeb<App extends Host>(app: App, settings: ServerSett
   parsers?.(app);
   await app.listen(settings.port, settings.host);
   const server = app.getHttpServer() as Server;
-  const unwatch = watchExpiry(hosting.name, settings.expires, now, (warning) => log(JSON.stringify({ warning })));
+  const unwatch = serveRenewals(hosting.name, server, settings, now, log);
   return {
     app,
     port: (server.address() as AddressInfo).port,

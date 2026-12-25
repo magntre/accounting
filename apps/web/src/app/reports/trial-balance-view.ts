@@ -1,5 +1,5 @@
 import type { TrialBalance } from '../../../../../libs/api/src/routes.ts';
-import { formatDay } from '../format.ts';
+import { formatDay } from '../../../../../libs/web/src/format.ts';
 import { figure, standing, unsettledNotes } from './report-texts.ts';
 
 export function trialBalanceView(report: TrialBalance) {
