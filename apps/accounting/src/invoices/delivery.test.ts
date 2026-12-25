@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { readDelivery, type DeliveryRequest } from './delivery.ts';
+import { codesFor, readDelivery, type DeliveryRequest } from './delivery.ts';
 
 const now = new Date('2026-07-10T00:00:00Z');
 const nzd = (amount: string) => ({ amount, currency: 'NZD' });
@@ -247,4 +247,52 @@ test('a sound invoice is read as the sale it books', () => {
   assert.deepEqual(treated({ treatment: 'TAX_TREATMENT_OUTSIDE_SCOPE' }), ['outside', undefined]);
   const held = read({ invoice: { ...invoice, total: nzd('1') } });
   assert.deepEqual([held.held, held.sale], ['LINES_TOTAL', undefined]);
+});
+
+test('accepting takes a tax figure, and a closed shortfall only when held for it, with a code for each line', () => {
+  const lines = [{ ...line, tax: nzd('100') }, free];
+  const total = { total: nzd('1400'), tax_total: nzd('100'), lines, closed: true };
+  const sent = { ...request, invoice: { ...invoice, ...total }, payments: [] };
+  const taken = (codes?: string, unpaid = true) => {
+    const chosen = codes === undefined ? undefined : codesFor(lines, codes);
+    const read = readDelivery(sent, now, '2026-07-11', { codes: chosen, unpaid });
+    assert.ok(!('unreadable' in read));
+    return read.held ?? read.sale!.lines.map(({ code, reason, tax }) => [code, reason, tax]);
+  };
+  assert.equal(taken(), 'NO_TAX_REASON');
+  assert.equal(taken('standard_sale,exempt', false), 'UNPAID_CLOSED');
+  assert.deepEqual(taken('standard_sale,zero_sale:exported_goods'), [
+    ['standard_sale', undefined, 100n],
+    ['zero_sale', 'exported_goods', 0n],
+  ]);
+  for (const codes of [
+    'standard_sale',
+    'exempt,exempt',
+    'standard_sale,standard_sale',
+    'standard_sale,zero_sale',
+    'standard_sale,zero_sale:other',
+    'standard_sale,exempt:land',
+    'standard_sale,outside::',
+    'standard_sale,taxed',
+  ]) {
+    assert.equal(codesFor(lines, codes), undefined, codes);
+  }
+});
+
+test('what was accepted stays accepted when only payments are added', () => {
+  const lines = [{ ...line, tax: nzd('100') }, free];
+  const total = { total: nzd('1400'), tax_total: nzd('100'), lines, closed: true };
+  const sent = { ...request, invoice: { ...invoice, ...total }, payments: [{ ...request.payments[0]!, amount: nzd('100') }] };
+  const first = readDelivery(sent, now, '2026-07-11');
+  assert.ok(!('unreadable' in first));
+  const booked = first.content;
+  assert.equal(first.held, 'TAX_RATE');
+  const again = first.onceBooked!(booked)!;
+  assert.deepEqual([again.held, again.sale!.lines.length], [undefined, 2]);
+  assert.equal(first.onceBooked!({ ...booked, closed: false })!.held, 'UNPAID_CLOSED');
+  const shortfall = readDelivery(sent, now, '2026-07-11', { unpaid: true });
+  assert.ok(!('unreadable' in shortfall));
+  assert.equal(shortfall.held, 'NO_TAX_REASON');
+  assert.equal(shortfall.onceBooked!({ ...booked, closed: false })!.held, undefined);
+  assert.equal(first.onceBooked!({ ...booked, fields: 'other' }), undefined);
 });

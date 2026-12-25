@@ -5,7 +5,7 @@ import pg from 'pg';
 import { Database } from '../../src/database/database.ts';
 import { loadMigrations, migrate } from '../../src/database/migrations.ts';
 import { listItems, removeItem } from '../../src/documents/open-items.ts';
-import { dismissHeld, listHeld, releaseHeld } from '../../src/invoices/held.ts';
+import { acceptHeld, dismissHeld, listHeld, releaseHeld } from '../../src/invoices/held.ts';
 import { postingStore } from '../../src/outbox/store.ts';
 import { servedMethods } from '../../../../libs/platform-target/src/method-table.ts';
 import type { DeliveryRequest } from '../../src/invoices/delivery.ts';
@@ -169,6 +169,13 @@ test('an invoice and its payments are recorded once, and a number or a payment i
   const before = (id: string, amount: string) => ({ ...payment(id, amount), date: '2026-07-01' });
   assert.equal((await send('i7', 'INV-7', [before('p7', '115000')])).outcome, 'ACCEPTED');
   assert.deepEqual(await send('i15', 'INV-7', [before('p15', '115000')]), { outcome: 'HELD', reason: 'NUMBER_IN_USE' });
+  const rated = { total: nzd('110000'), tax_total: nzd('10000'), lines: [{ ...line, tax: nzd('10000') }] };
+  const settled = (closed: boolean) => send('i20', 'INV-20', [before('p20', '110000')], { ...rated, closed });
+  assert.equal((await settled(false)).reason, 'TAX_RATE');
+  const [shown] = (await listHeld(server, tenant)).invoices.filter(({ invoiceId }) => invoiceId === 'i20');
+  await acceptHeld(server, tenant, 'i20', shown!.content, undefined, 'as sent', { by: 'test', now });
+  assert.equal((await settled(false)).outcome, 'UNCHANGED');
+  assert.deepEqual(await settled(true), { outcome: 'HELD', reason: 'TAX_RATE' });
   const openItem = async (number: string, party: string) => {
     const item = randomUUID();
     await inTenant(`INSERT INTO documents (tenant_id, id, kind, number, party, document_date, currency)
@@ -309,7 +316,7 @@ test('a held invoice is released once its cause is fixed, or dismissed', async (
   const second = await page(first.next!);
   assert.equal(second.invoices[0]!.invoiceId, 'held-9');
   assert.ok('refused' in ((await dismissHeld(server, tenant, 'held-2', held2, '', by)) as object));
-  assert.deepEqual(await inTenant('SELECT source_id AS id, resolution, note, by FROM held_resolutions ORDER BY seq'), [
+  assert.deepEqual(await inTenant('SELECT source_id AS id, resolution, note, by FROM held_resolutions WHERE source_id LIKE \'held-%\' ORDER BY seq'), [
     { id: 'held-1', resolution: 'released', note: 'mapped', by: 'test' },
     { id: 'held-2', resolution: 'dismissed', note: 'a test invoice', by: 'test' },
   ]);
@@ -322,14 +329,47 @@ test('a held invoice is released once its cause is fixed, or dismissed', async (
   assert.deepEqual(await releaseHeld(server, tenant, 'held-3', await listed('held-3'), 'no', by), { outcome: 'HELD', reason: 'CHANGED', repeat: false });
   assert.deepEqual(await inTenant(`SELECT FROM held_resolutions WHERE source_id = 'held-3'`), []);
 
+  const accept = async (codes?: string) => acceptHeld(server, tenant, 'held-4', await listed('held-4'), codes, 'exported', by);
+  const untaxed = { ...after, total: nzd('10000'), tax_total: nzd('0'), lines: [{ ...line, net: nzd('10000'), tax: nzd('0') }] };
+  assert.equal((await send('held-4', 'INV-94', [], untaxed)).reason, 'NO_TAX_REASON');
+  const held4 = await listed('held-4');
+  const refusalOf = (result: unknown) => (result as { refused: { code: string }[] }).refused[0]!.code;
+  assert.equal(refusalOf(await accept('standard_sale')), 'codes');
+  assert.deepEqual(await accept(), { outcome: 'HELD', reason: 'NO_TAX_REASON', repeat: false });
+  assert.equal(((await accept('zero_sale:exported_goods')) as { outcome: string }).outcome, 'ACCEPTED');
+  assert.deepEqual(
+    await inTenant(`SELECT t.code, t.reason FROM tax_rows t JOIN documents d ON d.id = t.document_id WHERE d.number = 'INV-94'`),
+    [{ code: 'zero_sale', reason: 'exported_goods' }],
+  );
+  const later = await send('held-4', 'INV-94', [payment('h-p4', '10000')], untaxed);
+  assert.equal(later.outcome, 'ACCEPTED');
+  assert.equal(refusalOf(await acceptHeld(server, tenant, 'held-4', held4, undefined, 'again', by)), 'not_held');
+  const held3 = await listed('held-3');
+  assert.equal(refusalOf(await acceptHeld(server, tenant, 'held-3', held3, undefined, 'no', by)), 'not_acceptable');
+  const documents = () => inTenant('SELECT count(*)::int AS n FROM documents');
+  const before = await documents();
+  assert.equal(await dismissHeld(server, tenant, 'held-3', held3, 'corrected by hand', by, { adopt: true }), true);
+  assert.deepEqual(await documents(), before);
+  assert.equal((await send('held-3', 'INV-92', [], { ...after, number: 'INV-93' })).outcome, 'UNCHANGED');
+  const paidSince = await send('held-3', 'INV-92', [payment('h-p3', '100')], { ...after, number: 'INV-93' });
+  assert.deepEqual(paidSince, { outcome: 'HELD', reason: 'CHANGED' });
+  const held9 = await listed('held-9');
+  assert.equal(refusalOf(await dismissHeld(server, tenant, 'held-9', held9, 'never booked', by, { adopt: true })), 'not_booked');
+
+  assert.equal((await send('held-5', 'INV-95', [], { ...wrong, number: 'INV-95', closed: true })).reason, 'TAX_RATE');
+  const takenAsSent = async () => acceptHeld(server, tenant, 'held-5', await listed('held-5'), undefined, 'as sent', by);
+  assert.deepEqual(await takenAsSent(), { outcome: 'HELD', reason: 'UNPAID_CLOSED', repeat: false });
+  assert.equal(((await takenAsSent()) as { outcome: string }).outcome, 'ACCEPTED');
+
   const other = randomUUID();
   await server.withTenant(other, (client) =>
     client.query(`INSERT INTO books VALUES ($1, 'ledger', 'NZ', 'NZD', 'Pacific/Auckland')`, [other]),
   );
   assert.deepEqual(await listHeld(server, other), { invoices: [], next: null });
-  const held3 = await listed('held-3');
   for (const resolve of [releaseHeld, dismissHeld]) {
     const theirs = await resolve(server, other, 'held-3', held3, 'theirs', by);
     assert.equal((theirs as { refused: { code: string }[] }).refused[0]!.code, 'not_held');
   }
+  const accepted = await acceptHeld(server, other, 'held-3', held3, undefined, 'theirs', by);
+  assert.equal((accepted as { refused: { code: string }[] }).refused[0]!.code, 'not_held');
 });

@@ -109,7 +109,9 @@ const usage = `usage: accounting migrate | check | serve | listen
        accounting gateways set --tenant T --gateway G --currency C --code CODE [--by NAME]
        accounting gateways list --tenant T [--history]
        accounting held list --tenant T
-       accounting held release | dismiss --tenant T --invoice ID --content HASH --note TEXT [--by NAME]
+       accounting held release --tenant T --invoice ID --content HASH --note TEXT [--by NAME]
+       accounting held accept --tenant T --invoice ID --content HASH [--codes LIST] --note TEXT [--by NAME]
+       accounting held dismiss --tenant T --invoice ID --content HASH [--adopt] --note TEXT [--by NAME]
        accounting tax set --tenant T --from D --basis payments --filing-months N --cycle-end M [--by NAME]
        accounting tax show --tenant T
        accounting rates import --tenant T [--confirm] [--by NAME] < rates.csv

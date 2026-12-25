@@ -45,9 +45,10 @@ export type HeldReason =
   | 'OVERPAID'
   | 'UNPAID_CLOSED';
 
-export type Content = { hash: string; fields: string; closed: boolean; payments: Record<string, string> };
+export type Content = { hash: string; fields: string; closed: boolean; payments: Record<string, string>; byHand?: true };
 
 export type TaxTreatment = { code: 'standard_sale' | 'zero_sale' | 'exempt' | 'outside'; reason?: string };
+export type Accepted = { codes?: TaxTreatment[]; unpaid?: boolean; booked?: Content };
 export type SaleLine = TaxTreatment & { net: bigint; tax: bigint };
 export type SalePayment = { key: string; id: string; gateway: string; date: string; currency: string; applied: bigint };
 export type Sale = { number: string; date: string; currency: string; lines: SaleLine[]; payments: SalePayment[] };
@@ -59,6 +60,7 @@ export type Delivery = {
   content: Content;
   held?: HeldReason;
   sale?: Sale;
+  onceBooked?: (booked: Content) => Delivery | undefined;
 };
 
 const identifier = /^[\x20-\x7e]{1,128}$/;
@@ -172,7 +174,28 @@ function badValue({ invoice, payments }: { invoice: Invoice; payments: Payment[]
   );
 }
 
-function heldReason(request: DeliveryRequest, invoice: Invoice, number: string, latest: string): HeldReason | undefined {
+export function codesFor(lines: Line[], text: string): TaxTreatment[] | undefined {
+  const codes = text.split(',').map((part) => {
+    const [code, reason, ...rest] = part.split(':');
+    return { code, reason, rest: rest.length };
+  });
+  const fits = ({ code, reason, rest }: (typeof codes)[number], index: number) => {
+    const taxed = minorOf(lines[index]!.tax) !== 0n;
+    if (rest || taxed !== (code === 'standard_sale')) return false;
+    if (code === 'zero_sale') return Object.values(zeroReasons).includes(reason!);
+    return reason === undefined && ['standard_sale', 'exempt', 'outside'].includes(code!);
+  };
+  if (codes.length !== lines.length || !codes.every(fits)) return undefined;
+  return codes.map(({ code, reason }) => ({ code, reason }) as TaxTreatment);
+}
+
+function heldReason(
+  request: DeliveryRequest,
+  invoice: Invoice,
+  number: string,
+  latest: string,
+  accepted?: Accepted,
+): HeldReason | undefined {
   const { payments, credit_notes, applied_credits, refunds } = request;
   if (credit_notes.length || applied_credits.length) return 'CREDIT_NOT_SUPPORTED';
   if (refunds.length) return 'REFUND_NOT_SUPPORTED';
@@ -184,10 +207,10 @@ function heldReason(request: DeliveryRequest, invoice: Invoice, number: string, 
   const total = minorOf(invoice.total)!;
   const taxTotal = sum(lines.map((line) => line.tax));
   if (sum(lines.map((line) => line.net)) + taxTotal !== total || taxTotal !== minorOf(invoice.tax_total)) return 'LINES_TOTAL';
-  if (lines.some(({ net, tax }) => tax !== 0n && !isStandardTax(net, tax))) return 'TAX_RATE';
+  if (!accepted && lines.some(({ net, tax }) => tax !== 0n && !isStandardTax(net, tax))) return 'TAX_RATE';
   const unexplained = ({ tax, treatment, zero_rating_ground: ground }: (typeof lines)[number]) =>
     tax === 0n && (treatment === untreated || (treatment === 'TAX_TREATMENT_ZERO_RATED' && ['', 'OTHER'].includes(ground)));
-  if (lines.some(unexplained)) return 'NO_TAX_REASON';
+  if (!accepted?.codes && !accepted?.booked && lines.some(unexplained)) return 'NO_TAX_REASON';
   if (new Set(payments.map(paymentKey)).size < payments.length) {
     return 'PAYMENT_ID_IN_USE';
   }
@@ -196,7 +219,7 @@ function heldReason(request: DeliveryRequest, invoice: Invoice, number: string, 
   }
   const paid = sum(payments.map((payment) => minorOf(payment.applied_amount ?? payment.amount)!));
   if (paid > total) return 'OVERPAID';
-  return invoice.closed && paid < total ? 'UNPAID_CLOSED' : undefined;
+  return !accepted?.unpaid && !accepted?.booked?.closed && invoice.closed && paid < total ? 'UNPAID_CLOSED' : undefined;
 }
 
 function treatmentOf({ tax, treatment, zero_rating_ground: ground }: Line): TaxTreatment {
@@ -205,12 +228,16 @@ function treatmentOf({ tax, treatment, zero_rating_ground: ground }: Line): TaxT
   return { code: treatment === 'TAX_TREATMENT_EXEMPT' ? 'exempt' : 'outside' };
 }
 
-function saleOf(invoice: Invoice, number: string, payments: Payment[]): Sale {
+function saleOf(invoice: Invoice, number: string, payments: Payment[], codes?: TaxTreatment[]): Sale {
   return {
     number,
     date: invoice.billing_date,
     currency: invoice.total!.currency,
-    lines: invoice.lines.map((line) => ({ ...treatmentOf(line), net: minorOf(line.net)!, tax: minorOf(line.tax)! })),
+    lines: invoice.lines.map((line, index) => ({
+      ...(codes?.[index] ?? treatmentOf(line)),
+      net: minorOf(line.net)!,
+      tax: minorOf(line.tax)!,
+    })),
     payments: payments.map((payment) => ({
       key: paymentKey(payment),
       id: payment.id,
@@ -222,7 +249,12 @@ function saleOf(invoice: Invoice, number: string, payments: Payment[]): Sale {
   };
 }
 
-export function readDelivery(request: DeliveryRequest, now: Date, latest: string): Delivery | { unreadable: true } {
+export function readDelivery(
+  request: DeliveryRequest,
+  now: Date,
+  latest: string,
+  accepted?: Accepted,
+): Delivery | { unreadable: true } {
   const { invoice } = request;
   if (!invoice || !identifier.test(invoice.id)) return { unreadable: true };
   const number = withoutEndSpaces(invoice.number);
@@ -231,6 +263,11 @@ export function readDelivery(request: DeliveryRequest, now: Date, latest: string
   if (sentAt === undefined) return { ...delivery, held: 'BAD_VALUE' };
   const contact = readContact(request.contact, now);
   if ('field' in contact) return { ...delivery, sentAt, held: 'BAD_VALUE' };
-  const held = heldReason(request, invoice, number, latest);
-  return { ...delivery, sentAt, contact, held, sale: held ? undefined : saleOf(invoice, number, request.payments) };
+  const taken = (as?: Accepted): Delivery => {
+    const held = heldReason(request, invoice, number, latest, as);
+    return { ...delivery, sentAt, contact, held, sale: held ? undefined : saleOf(invoice, number, request.payments, as?.codes) };
+  };
+  const read = taken(accepted);
+  if (read.held !== 'TAX_RATE' && read.held !== 'NO_TAX_REASON' && read.held !== 'UNPAID_CLOSED') return read;
+  return { ...read, onceBooked: (booked) => (booked.fields === delivery.content.fields ? taken({ ...accepted, booked }) : undefined) };
 }

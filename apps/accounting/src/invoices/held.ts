@@ -4,7 +4,7 @@ import { isDate } from '../dates.ts';
 import { knownCurrency } from '../money.ts';
 import { refused, type Refused } from '../refusal.ts';
 import type { By } from '../tax/settings.ts';
-import { readDelivery, type Delivery, type DeliveryRequest } from './delivery.ts';
+import { codesFor, readDelivery, type Delivery, type DeliveryRequest } from './delivery.ts';
 import type { IntakeReason, Verdict } from './intake.ts';
 import { recordSale } from './record.ts';
 import { latestDate } from './service.ts';
@@ -22,6 +22,7 @@ export type Held = {
 
 type Item = {
   delivery: Delivery;
+  request: DeliveryRequest;
   body: string;
   caller: string;
   reason: IntakeReason;
@@ -45,6 +46,7 @@ async function itemOf(
   tenant: string,
   invoiceId: string,
   now: Date,
+  latest: string,
 ): Promise<Item | undefined> {
   const { rows } = await client.query<{ reason: IntakeReason; content: string; body: string; caller: string }>(
     `SELECT s.held_reason AS reason, s.held_hash AS content, d.body, d.caller ${heldDeliveries} AND s.source_id = $2 LIMIT 1`,
@@ -53,16 +55,16 @@ async function itemOf(
   if (!rows[0]) return undefined;
   const { reason, content, body, caller } = rows[0];
   const request = JSON.parse(body) as DeliveryRequest;
-  const delivery = readDelivery(request, now, await latestDate(client, tenant, now));
+  const delivery = readDelivery(request, now, latest);
   if ('unreadable' in delivery) throw new Error('a held delivery cannot be read');
-  return { delivery, body, caller, reason, content };
+  return { delivery, request, body, caller, reason, content };
 }
 
 async function resolve(
   client: PoolClient,
   tenant: string,
   { delivery, reason }: Item,
-  resolution: 'released' | 'dismissed',
+  resolution: 'released' | 'accepted' | 'adopted' | 'dismissed',
   note: string,
   { by, now }: By,
 ): Promise<void> {
@@ -111,6 +113,44 @@ export async function listHeld(
   });
 }
 
+async function onHeld<T>(
+  database: Database,
+  tenant: string,
+  invoiceId: string,
+  content: string,
+  note: string,
+  now: Date,
+  work: (client: PoolClient, item: Item, latest: string) => Promise<T | Refused>,
+): Promise<T | Refused> {
+  return (
+    judgeNote(note) ??
+    database.withTenant(tenant, async (client) => {
+      await lockInvoice(client, tenant, invoiceId);
+      const latest = await latestDate(client, tenant, now);
+      const item = await itemOf(client, tenant, invoiceId, now, latest);
+      if (!item) return notHeld;
+      return item.content === content ? work(client, item, latest) : heldChanged;
+    })
+  );
+}
+
+async function takeAgain(
+  client: PoolClient,
+  tenant: string,
+  item: Item,
+  delivery: Delivery,
+  resolution: 'released' | 'accepted',
+  note: string,
+  by: By,
+): Promise<Verdict> {
+  const book = (within: PoolClient, sent: Delivery, payments: string[]) => recordSale(within, tenant, sent, payments);
+  const verdict = await keepDelivery(client, tenant, item.caller, delivery, item.body, book, { again: true });
+  if (verdict.outcome === 'ACCEPTED' || verdict.outcome === 'UNCHANGED') {
+    await resolve(client, tenant, item, resolution, note, by);
+  }
+  return verdict;
+}
+
 export async function releaseHeld(
   database: Database,
   tenant: string,
@@ -119,21 +159,34 @@ export async function releaseHeld(
   note: string,
   by: By,
 ): Promise<Verdict | Refused> {
-  return (
-    judgeNote(note) ??
-    database.withTenant(tenant, async (client) => {
-      await lockInvoice(client, tenant, invoiceId);
-      const item = await itemOf(client, tenant, invoiceId, by.now);
-      if (!item) return notHeld;
-      if (item.content !== content) return heldChanged;
-      const book = (within: PoolClient, sent: Delivery, payments: string[]) => recordSale(within, tenant, sent, payments);
-      const verdict = await keepDelivery(client, tenant, item.caller, item.delivery, item.body, book, { again: true });
-      if (verdict.outcome === 'ACCEPTED' || verdict.outcome === 'UNCHANGED') {
-        await resolve(client, tenant, item, 'released', note, by);
-      }
-      return verdict;
-    })
+  return onHeld(database, tenant, invoiceId, content, note, by.now, (client, item) =>
+    takeAgain(client, tenant, item, item.delivery, 'released', note, by),
   );
+}
+
+const acceptable: IntakeReason[] = ['TAX_RATE', 'NO_TAX_REASON', 'UNPAID_CLOSED'];
+
+export async function acceptHeld(
+  database: Database,
+  tenant: string,
+  invoiceId: string,
+  content: string,
+  codes: string | undefined,
+  note: string,
+  by: By,
+): Promise<Verdict | Refused> {
+  return onHeld<Verdict>(database, tenant, invoiceId, content, note, by.now, async (client, item, latest) => {
+    if (!acceptable.includes(item.reason)) {
+      return refused({ code: 'not_acceptable', message: `an invoice held as ${item.reason} cannot be accepted` });
+    }
+    const chosen = codes === undefined ? undefined : codesFor(item.request.invoice!.lines, codes);
+    if (codes !== undefined && !chosen) {
+      return refused({ code: 'codes', message: 'give one code that fits for each line, in order' });
+    }
+    const accepted = { codes: chosen, unpaid: item.reason === 'UNPAID_CLOSED' };
+    const delivery = readDelivery(item.request, by.now, latest, accepted) as Delivery;
+    return takeAgain(client, tenant, item, delivery, 'accepted', note, by);
+  });
 }
 
 export async function dismissHeld(
@@ -143,16 +196,20 @@ export async function dismissHeld(
   content: string,
   note: string,
   by: By,
+  { adopt = false } = {},
 ): Promise<true | Refused> {
-  return (
-    judgeNote(note) ??
-    database.withTenant(tenant, async (client) => {
-      await lockInvoice(client, tenant, invoiceId);
-      const item = await itemOf(client, tenant, invoiceId, by.now);
-      if (!item) return notHeld;
-      if (item.content !== content) return heldChanged;
-      await resolve(client, tenant, item, 'dismissed', note, by);
-      return true as const;
-    })
-  );
+  return onHeld<true>(database, tenant, invoiceId, content, note, by.now, async (client, item) => {
+    if (adopt) {
+      if (item.reason !== 'CHANGED' && item.reason !== 'PAYMENT_REMOVED') {
+        return refused({ code: 'not_booked', message: 'only a change to a booked invoice can be adopted' });
+      }
+      await client.query(
+        `UPDATE sent_invoices SET accepted = $3, held_hash = NULL, held_reason = NULL, held_envelope = NULL
+         WHERE tenant_id = $1 AND source_id = $2`,
+        [tenant, invoiceId, { ...item.delivery.content, byHand: true }],
+      );
+    }
+    await resolve(client, tenant, item, adopt ? 'adopted' : 'dismissed', note, by);
+    return true;
+  });
 }

@@ -18,6 +18,8 @@ test('what is kept of an invoice after a delivery', () => {
     accepted: content,
     held: undefined,
   });
+  const corrected = { ...kept, accepted: { ...old, byHand: true as const } };
+  assert.deepEqual(keptAfter(corrected, delivery, { outcome: 'ACCEPTED', payments: [] }).accepted, { ...content, byHand: true });
   assert.deepEqual(keptAfter(kept, delivery, { outcome: 'UNCHANGED' }), { newestSentAt: 20n, accepted: old, held: undefined });
   const repeat = { outcome: 'HELD', reason: 'TAX_RATE', repeat: true } as const;
   assert.deepEqual(keptAfter(kept, { ...delivery, sentAt: 5n }, repeat), kept);

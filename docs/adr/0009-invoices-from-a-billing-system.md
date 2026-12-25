@@ -32,5 +32,10 @@ and their payments. The contract is `magntre.invoices.v1`, whose page is
 - A sent invoice changes only through its sender. It is not paid from a bank
   line, removed as an open item or reversed by hand, and a delivery that changes
   what was booked is held for a person, as the contract says.
+- That person releases it once the cause is fixed, accepts as sent the tax or the
+  unpaid rest it is held for, or dismisses it. The return still works GST on an
+  accepted sale at the standard rate, so accepting is for rounding. After correcting the books for a change by hand,
+  they may adopt it: later deliveries are then compared with the changed invoice,
+  and a payment on it is held, to be booked by hand too.
 - A posting of it that the ledger refuses or finds in conflict stays on record as
   not posted; it is not given up.

@@ -59,6 +59,13 @@ test('new payments and closing are accepted', () => {
   assert.deepEqual(after({ closed: true }, 'UNPAID_CLOSED'), holding('UNPAID_CLOSED'));
 });
 
+test('a payment on an invoice corrected by hand is held, closing it is not', () => {
+  const corrected = { ...content, byHand: true as const };
+  const given = (change: Partial<typeof content>) => ({ content: { ...content, hash: 'h2', ...change } });
+  assert.deepEqual(judge({ accepted: corrected }, given({ payments: { p1: 't1', p2: 't2' } })), holding('CHANGED'));
+  assert.deepEqual(judge({ accepted: corrected }, given({ closed: true })), { outcome: 'ACCEPTED', payments: [] });
+});
+
 test('a removed payment or a changed field is held', () => {
   assert.deepEqual(after({ payments: { p2: 't2' }, fields: 'f2' }), holding('PAYMENT_REMOVED'));
   assert.deepEqual(after({ fields: 'f2' }, 'TAX_RATE'), holding('CHANGED'));

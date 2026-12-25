@@ -745,13 +745,38 @@ A held delivery posts nothing, and sending it again unchanged leaves it held:
 ```sh
 accounting held list --tenant <tenant>
 accounting held release --tenant <tenant> --invoice <id> --content <content> --note "gateway mapped" [--by <name>]
-accounting held dismiss --tenant <tenant> --invoice <id> --content <content> --note "a test invoice" [--by <name>]
+accounting held accept --tenant <tenant> --invoice <id> --content <content> [--codes <list>] --note "exported" [--by <name>]
+accounting held dismiss --tenant <tenant> --invoice <id> --content <content> [--adopt] --note "a test invoice" [--by <name>]
 ```
 
 `content`, as listed, names the delivery you looked at. When a different one is held
 by then, nothing is done: list again.
 
-Release it once the cause is fixed, for example a gateway that was not mapped: the
+Accept books an invoice held as `TAX_RATE`, `NO_TAX_REASON` or `UNPAID_CLOSED`.
+The sender's tax figures are kept. `--codes` gives one code for each line, in the
+invoice's own order and separated by commas: `standard_sale` for a line with tax,
+and `exempt`, `outside` or `zero_sale:<reason>` for a line without, the reason
+being `service_to_non_resident`, `exported_goods`, `going_concern` or `land`. It
+is needed while a line without tax has no reason and the invoice is not booked.
+What a closed invoice leaves unpaid stays owing, and is accepted only for an
+invoice held as `UNPAID_CLOSED`: one accepted for its tax may be held so next, and
+is then accepted again, with the same codes. Payments that arrive later on an
+accepted and booked invoice are booked as usual. An invoice paid in full by the
+opening date is not booked, so a later change to it is checked in full again.
+
+The GST return works box 8 as 3/23 of the standard-rated sales, whatever tax was
+booked, and shows the difference in `rounding`. Accept a tax that is off only by
+how it was rounded. For one that is really different, correct the invoice in the
+billing system, or dismiss it and book it by hand.
+
+`--adopt` is for a change to a booked invoice, held as `CHANGED` or
+`PAYMENT_REMOVED`, that you have corrected in the books by hand: nothing is booked,
+and later deliveries are compared with this one.
+A payment that arrives on an adopted invoice is not booked, because the booked
+invoice still has its old lines: it is held as `CHANGED`. Book it by hand and
+adopt again.
+
+Release a held invoice once the cause is fixed, for example a gateway that was not mapped: the
 kept delivery is taken in again, and stays held if the cause remains. Dismiss one
 whose content must never be booked: the sender is still answered that it is held, also
 when it sends the same content again. A different delivery of the invoice is
@@ -760,7 +785,7 @@ it cannot be read. A release is not taken when a newer delivery of the invoice h
 arrived: dismiss the held one. The reason codes are those of the
 [invoice contract](../adr/0009-invoices-from-a-billing-system.md).
 
-The browser API offers the same three:
+The browser API offers list, release and dismiss:
 
 - `GET /api/invoices/held` gives 100 invoices and `next`, which is passed as `after`
   for the following ones.

@@ -6,11 +6,11 @@ import { heldCommands } from './held-commands.ts';
 import type { Database } from './database/database.ts';
 import { judgeNote } from './invoices/held.ts';
 
-async function held(verb: string, answer: unknown) {
+async function held(verb: string, answer: unknown, extra = {}) {
   const lines: string[] = [];
   const database = { withTenant: async () => answer } as unknown as Database;
   const output = { say: (line: string) => lines.push(line), warn: (line: string) => lines.push(line) };
-  const values = { tenant: 't', invoice: 'i', content: 'c', note: 'n' };
+  const values = { tenant: 't', invoice: 'i', content: 'c', note: 'n', ...extra };
   const code = await heldCommands[`held ${verb}`]!.act({ database }, values, output, {} as Host, {});
   return [code, lines.join()] as const;
 }
@@ -23,11 +23,13 @@ test('the held commands say what happened, and fail when nothing was taken', asy
     ['release', { outcome: 'HELD', reason: 'CHANGED' }, exit.refusedByCheck, /still held: CHANGED/],
     ['release', { outcome: 'STALE' }, exit.refusedByCheck, /newer delivery/],
     ['dismiss', true, exit.done, /dismissed/],
+    ['accept', { outcome: 'ACCEPTED' }, exit.done, /accepted/],
   ] as const) {
     const [exited, lines] = await held(verb, answer);
     assert.equal(exited, code, verb);
     assert.match(lines, said);
   }
+  assert.match((await held('dismiss', true, { adopt: '' }))[1], /adopted/);
 });
 
 test('a note is 1 to 500 characters on one line', () => {
