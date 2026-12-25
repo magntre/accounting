@@ -137,6 +137,15 @@ export async function removeUpload(database: Database, tenant: string, upload: s
       [tenant, upload],
     );
     if (coded.rows.length) return refused({ code: 'coded', message: 'the upload has coded lines: undo them first' });
+    const fed = await client.query(
+      `SELECT FROM bank_lines l JOIN bank_line_ids i
+         ON i.tenant_id = l.tenant_id AND i.bank_account_id = l.bank_account_id AND i.line_id = l.id
+       WHERE l.tenant_id = $1 AND l.upload_id = $2 LIMIT 1`,
+      [tenant, upload],
+    );
+    if (fed.rows.length) {
+      return refused({ code: 'feed_line', message: 'the upload has lines a feed sends too: exclude the lines instead' });
+    }
     const marked = await client.query(
       'UPDATE bank_uploads SET removed_at = now() WHERE tenant_id = $1 AND id = $2 AND removed_at IS NULL',
       [tenant, upload],

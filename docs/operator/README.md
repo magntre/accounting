@@ -26,6 +26,8 @@ argument.
 | `bank lines --tenant T --account CODE` | Lists the stored lines. |
 | `bank remove-upload --tenant T --upload ID` | Marks the lines one `--save` of a file stored as removed. |
 | `bank exclude --tenant T --line ID --reason R` | Marks a line as not counting; `bank include` undoes it. |
+| `bank same --tenant T --line ID --as ID` | Says that a held line is one already stored, the `--as` line. |
+| `bank different --tenant T --line ID` | Says that a held line is its own, so that it counts. |
 | `bank code --tenant T --line ID` | Shows how a line would be booked from the parts on standard input, and with `--book` books it. |
 | `bank undo --tenant T --line ID` | Shows what would undo a coded line, and with `--book` books the reversal. |
 | `open-items import --tenant T` | Reads unpaid invoices and bills from standard input and shows their totals; with `--book` stores them. |
@@ -486,9 +488,18 @@ feed. It is not coded, and if it was coded before, it stays so until `bank undo`
 A coded line marked `[changed at the bank]` has another amount or date than the
 one that was coded: undo it and code it again.
 
-A line marked `[held]` may be one that a file or an earlier feed already stored:
-the same date and amount. `bank exclude` leaves it marked and the file's line counting. Lines a feed
-sent cannot be removed as an upload, only excluded one by one.
+A line marked `[held]` may be one already stored. Say which it is:
+
+- `bank same --line <held> --as <stored>`: the stored line is a file's or an
+  earlier feed's with the same date and amount, or a coded line marked gone with
+  the same amount, at most 3 days apart. The stored line stays, with its coding,
+  takes the feed's ids, date and description, and the held line is removed. This
+  is not undone.
+- `bank different --line <held>`: the line counts and can be coded.
+
+An upload with a line that a feed sends too is not removed: exclude its lines
+instead. Lines a feed sent cannot be removed as an upload, only excluded one by
+one.
 
 ## Delivery to the ledger
 
