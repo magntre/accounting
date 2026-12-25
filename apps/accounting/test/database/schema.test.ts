@@ -199,6 +199,8 @@ test('the triggers hold the owner too', async () => {
     ["UPDATE postings SET state = 'refused', posting_date = '2026-05-01'", /only the outcome/],
     ["UPDATE postings SET entry_id = 'e'", /only the outcome/],
     ['UPDATE postings SET reverses_posting_id = id', /only the outcome/],
+    ["UPDATE postings SET state = 'refused', reverses_posting_id = id", /only the outcome/],
+    ["UPDATE postings SET state = 'refused', after_posting_id = id", /only the outcome/],
   ];
   for (const [text, message] of refused) await assert.rejects(run(owner, mine, text), message, text);
   await assert.rejects(run(server, mine, ...insertLine(mine, posting, 2)), /written with their posting/);

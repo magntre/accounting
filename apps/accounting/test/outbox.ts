@@ -51,6 +51,10 @@ export function fake(keys = ['acc:opening/1']) {
       if (!entry) throw answer(status.NOT_FOUND);
       return entry;
     },
+    getBalance: async (tenant, ledgerId, accountId, date) => {
+      take('getBalance', tenant, ledgerId, accountId, date);
+      return { totals: [], locked_through: '2026-07-31', final: false };
+    },
   };
   const store: PostingStore = {
     postings: async ({ state } = {}) => postings.filter((posting) => !state || posting.state === state),
@@ -58,6 +62,7 @@ export function fake(keys = ['acc:opening/1']) {
     openAccount: async (account, ledgerAccount) => {
       lines.find((line) => line.account === account)!.ledgerAccount = ledgerAccount;
     },
+    claim: async () => true,
     settle: async (id, { state, entryId, refusal }) => {
       const posting = postings.find((one) => one.id === id)!;
       return Object.assign(posting, { state, entryId: entryId ?? null, refusal: refusal ?? null });
