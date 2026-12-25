@@ -11,7 +11,7 @@
     },
     "test": {
       "cache": true,
-      "inputs": ["{projectRoot}/**/*", "{workspaceRoot}/apps/**/*.ts", "{workspaceRoot}/libs/**/*"],
+      "inputs": ["{projectRoot}/**/*", "{workspaceRoot}/apps/**/*.ts", "{workspaceRoot}/libs/**/*", "{workspaceRoot}/proto/**/*"],
       "executor": "nx:run-commands",
       "options": { "command": "node --test \"apps/payments/src/**/*.test.ts\"" }
     }

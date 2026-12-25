@@ -8,6 +8,7 @@ import { run } from '../../src/commands.ts';
 import { judge } from '../../src/database/check.ts';
 import { loadMigrations } from '../../src/database/migrations.ts';
 import { getPeople, registerPerson } from '../../src/persons/store.ts';
+import { addUser, disableUser, listUsers } from '../../../../libs/signin/src/users.ts';
 
 const name = `test_${randomUUID().replaceAll('-', '')}`;
 const at = (user: string, database = name) => `postgres://${user}@postgres:5432/${database}`;
@@ -150,4 +151,21 @@ test('a person and its events are kept, even by the owner', async () => {
     await assert.rejects(all(server, mine, statement), /permission denied/, statement);
     await assert.rejects(all(owner, mine, statement), /is not allowed/, statement);
   }
+});
+
+test('a user of one tenant is not seen by another, and can be disabled but not removed', async () => {
+  const [mine, theirs] = [randomUUID(), randomUUID()];
+  const operator = { database: server, tenant: mine, by: 'Aroha', now: new Date() };
+  const added = await addUser(operator, { name: 'Wiremu', provider: 'google', role: 'owner', minutes: 30 });
+  assert.ok('user' in added);
+  assert.deepEqual(await disableUser({ ...operator, tenant: theirs }, added.user), {
+    refused: [{ code: 'unknown_user', message: 'there is no such user' }],
+    more: 0,
+  });
+  assert.equal((await listUsers(server, mine)).length, 1);
+  assert.deepEqual(await listUsers(server, theirs), []);
+  assert.equal(await disableUser(operator, added.user), undefined);
+  assert.equal((await listUsers(server, mine))[0]!.state, 'disabled');
+  await assert.rejects(all(server, mine, 'DELETE FROM users'), /permission denied/);
+  await assert.rejects(all(owner, mine, 'DELETE FROM events'), /DELETE on events is not allowed/);
 });

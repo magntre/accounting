@@ -10,7 +10,9 @@ async function ran(argv: string[], env: Record<string, string> = {}) {
 
 test('anything but a command alone prints the usage', async () => {
   for (const argv of [[], ['serve'], ['check', '--tenant', 't']]) {
-    assert.deepEqual(await ran(argv), { status: 2, last: 'usage: payments migrate | check | listen' });
+    const { status, last } = await ran(argv);
+    assert.equal(status, 2);
+    assert.match(last!, /^usage: payments migrate \| check \| listen\n {7}payments users add --tenant TENANT /);
   }
 });
 

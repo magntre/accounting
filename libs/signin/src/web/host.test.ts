@@ -18,11 +18,11 @@ test('a listening server takes up a renewed certificate until it is closed', asy
   const app: Host = {
     disable: nothing,
     use: nothing,
-    useBodyParser: nothing,
     useStaticAssets: nothing,
     listen: async () => undefined,
     getHttpServer: () => ({
       address: () => ({ port: 1 }),
+      prependListener: nothing,
       setSecureContext: ({ cert }: { cert: Buffer }) => applied.push(cert.toString()),
       closeAllConnections: nothing,
     }),

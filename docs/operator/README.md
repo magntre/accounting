@@ -19,6 +19,7 @@ argument.
 | `accounts import --tenant T` | Reads a chart of accounts from standard input. |
 | `opening-balances --tenant T --date D` | Reads opening balances from standard input, and with `--book` sends them to the ledger. |
 | `books ledger-check --tenant T` | Reads the books' trial balance from the ledger, to show that these settings can. Changes nothing. |
+| `books export --tenant T --out F` | Writes everything the business owns to a new file. See [export everything](#export-everything). |
 | `reverse --tenant T --posting KEY` | Shows what would undo a booked posting, and with `--book` sends it to the ledger. |
 | `bank add --tenant T --account CODE --label L` | Makes an account of the chart a bank account, with its file mapping read from standard input. |
 | `bank mapping --tenant T --account CODE` | Replaces that mapping. |
@@ -49,8 +50,8 @@ argument.
 
 Every command but `migrate` runs the checks of `check` first. `setup`, `accounts
 import`, `opening-balances`, `reverse`, `outbox deliver`, `tax post-rounding` and the `users` commands
-that change something accept `--by NAME`, as do `books name`, the `bank` commands that change something, `open-items supply-info`, `tax set`, `tax mark-external`, `accounts role` and `gateways set`.
-Only the `users` commands, `setup` with `--name`, `books name`, `tax set`, `accounts role`, `gateways set`, `tax mark-external`, `tax post-rounding`, `open-items supply-info`, `bank code`, `bank undo`,
+that change something accept `--by NAME`, as do `books export`, `books name`, the `bank` commands that change something, `open-items supply-info`, `tax set`, `tax mark-external`, `accounts role` and `gateways set`.
+Only the `users` commands, `setup` with `--name`, `books name`, `tax set`, `accounts role`, `gateways set`, `tax mark-external`, `tax post-rounding`, `open-items supply-info`, `books export`, `bank code`, `bank undo`,
 `bank import`, `bank remove-upload`, `bank exclude`, `bank include`, `bank same` and `bank different`
 record it so far. New Zealand and NZD are the only country and
 home currency so far. Running `setup` again with the same values does nothing;
@@ -69,8 +70,8 @@ refused the database.
 ## The browser interface
 
 `serve` is one process that serves HTTPS itself, with TLS 1.3 and a certificate a
-browser trusts. It takes no plain HTTP and trusts no proxy headers, so a proxy
-that hides client addresses is not supported.
+browser trusts. It takes no plain HTTP. It trusts no proxy header unless the
+proxy is named, as under [Behind a proxy](#behind-a-proxy).
 
 | Variable | Meaning |
 |---|---|
@@ -78,16 +79,22 @@ that hides client addresses is not supported.
 | `ACCOUNTING_WEB_LISTEN` | Address and port to listen on, such as `0.0.0.0:8443`. |
 | `ACCOUNTING_WEB_CERT`, `ACCOUNTING_WEB_KEY` | PEM files with the certificate (and its chain) and its key. The certificate must be for the origin's host. |
 | `ACCOUNTING_WEB_ROOT` | The directory of the built interface, holding `index.html`. The image sets it to the interface it was built with. Everything in it is served; keep the certificate and key elsewhere. |
-| `ACCOUNTING_WEB_JSON_BYTES`, `ACCOUNTING_WEB_CSV_BYTES` | Largest request body: 16384 and 262144 unless set. |
+| `ACCOUNTING_WEB_JSON_BYTES`, `ACCOUNTING_WEB_CSV_BYTES` | Largest request body: 16384 and 262144 unless set. A compressed body is refused. |
 | `ACCOUNTING_TENANT_FILE` | The file that names the one business whose bookings this installation delivers, the same as `outbox run --tenant-file` reads. The screens then say of any other business that nothing it books is sent. Unset, they say nothing of the kind. |
 | `ACCOUNTING_WEB_REQUEST_SECONDS`, `ACCOUNTING_WEB_HEADERS_SECONDS` | Time to receive a request and its headers, at most 3600: 30 and 10. The second is not more than the first. |
 | `ACCOUNTING_WEB_SIGNIN_PER_ADDRESS` | Sign-ins started a minute from one address (IPv6: one /64), which is also the most one-time codes that address can try: 10. Over it the answer is 429 with the seconds to wait in `Retry-After`. Returns from the provider have their own limit, six times this, and over that one the person is sent back to the sign-in page to wait a minute. |
 | `ACCOUNTING_WEB_API_PER_SESSION` | Requests a minute one signed-in session may make: 300. Over it the answer is 429 with the seconds to wait in `Retry-After`. |
+| `ACCOUNTING_WEB_API_PER_ADDRESS` | Requests under `/api` and `/healthz` a minute from one address, signed in or not: 1200. Everyone behind one office router shares it. Over it the answer is 429 with the seconds to wait in `Retry-After`. |
+| `ACCOUNTING_WEB_CONNECTIONS`, `ACCOUNTING_WEB_CONNECTIONS_PER_ADDRESS` | Connections open at once, in all and from one address: 1000 and 200. Over either, a new connection is closed unanswered. A trusted proxy has only the first. |
+| `ACCOUNTING_WEB_TRUSTED_PROXIES`, `ACCOUNTING_WEB_CLIENT_HEADER` | See [Behind a proxy](#behind-a-proxy). Unset, and no header is read. |
 | `ACCOUNTING_SESSION_IDLE_MINUTES` | How long without a request before a session ends, to within a minute: 30, from 2 to 1440. |
 | `ACCOUNTING_SESSION_HOURS` | How long after sign-in a session ends: 12, at most 168. |
 
-There is no limit on all addresses together, so a few of them cannot keep
-everyone else from signing in.
+A request body is read only once the
+request is admitted. Four sessions are looked up at a time and 200 more requests
+wait their turn, for at most five seconds; beyond that the answer is 429 with `Retry-After: 1`. A
+connection that has not finished TLS in the headers time is closed. The bundle
+also bounds the memory and the processes of the web server.
 
 An expired certificate, or a key that is not its key, stops `serve` from
 starting; under 14 days left is warned about, at start and then once a day while
@@ -102,6 +109,24 @@ get up to the request time to finish; give the service manager at least as long
 before it kills the process. Each request is logged as one line with a request id, the route, the
 status and the time taken, the tenant and user ids of a session, and for a failure its error class and codes, never
 its address, query, headers, body or an error's message.
+A connection closed for being one too many from its address is logged as
+`{"refused":"connections"}`, at most once a minute.
+
+### Behind a proxy
+
+Behind a proxy or an access service every visitor comes from its address, and
+the limits by address would be one limit for everyone. Name it in
+`ACCOUNTING_WEB_TRUSTED_PROXIES`, as addresses or ranges with commas between,
+and in `ACCOUNTING_WEB_CLIENT_HEADER` the one header in which it gives the
+visitor's address, such as `X-Forwarded-For`. The header is read only on a
+connection from one of those addresses, and only its last address, which is the
+one that proxy added: the proxy must add or overwrite it, or visitors choose
+their own address. The proxy also has to limit the connections of one visitor,
+since its own are limited only in all. If the header is missing or holds no
+address, everyone is counted as the proxy and shares its limits. Name a range no wider than the proxy's own, because
+anyone inside it can claim to be anyone, and let nobody else reach the port.
+The proxy connects by TLS 1.3, accepts the certificate, and sends the host of
+`ACCOUNTING_WEB_ORIGIN` unchanged, or it is answered 421.
 
 ## Sign-in
 
@@ -564,6 +589,57 @@ one at a time, and only its hash is stored, so a lost code is replaced with
 with the user id from `users list`, which prints the id, the state, the
 provider, the email the provider gave or `-`, and the name. A code lasts `ACCOUNTING_LINK_CODE_MINUTES`, 30 unless set, at most
 1440. Give it to the user by a way only they can read.
+
+## Export everything
+
+```sh
+docker run --rm <settings> -v <folder>:/export accounting books export --tenant <tenant> --out /export/books.zip
+```
+
+`books export` writes a zip of CSV files of
+every table the business owns, and `manifest.json`, which gives the `format` of
+the archive (1), when it `began`, under `tables` each table's number of `rows`
+and its `files` with their `name`, `sha256` and `bytes`, and under `leftOut` the
+tables not exported: sessions and sign-in codes. A file is named by its own
+hash, and one table can have several, each with the heading row, to be read in
+the order listed. `format` is the version of this layout of files and manifest,
+not of the tables: columns are those of the database, may change from one version
+of accounting to the next, and are to be read by their headings. No attachments
+are stored yet.
+
+The CSV is UTF-8 without a byte order mark, with CRLF after every row; a value
+with a comma, a double quote or a line break is in double quotes, with its own
+doubled. It carries no types, so a code such as `0600` looks like a number and is to
+be read as text. Values are written as PostgreSQL writes them as text: money in minor units, a
+time with its offset, such as `2027-03-31 13:00:00+00`, true and false as `t` and `f`, an absent value
+as an empty cell. Text that starts with `=`, `+`, `-`, `@`, a tab or a carriage
+return has a `'` added before it, so that a spreadsheet does not read it as a
+formula. Numbers, such as `-5`, are written as they are. A text that itself
+started with `'` is written unchanged, so the two cannot be told apart.
+
+Every table is read from one snapshot of the database, so the export is of one
+moment, just after it `began`. The ledger's own journal is kept by the ledger and
+is not in it. It fails past 4 GiB or with more than 65,533 files of
+rows (about 13 million rows). Each export is noted in the events as `exported`,
+by the name in `--by`, when it starts, whether or not it finishes; the note is in
+the file too.
+
+Until it ends, the database cannot clear away rows changed since it started, and
+an upgrade that changes a table fails and has to be run again. Do not run the two
+together.
+
+The command creates the file itself, readable by its owner alone, refuses to
+overwrite one, and removes it if the export fails or is stopped with `SIGINT` or
+`SIGTERM`. A killed process, or a second signal, can leave a part of a file, which does
+not open: delete it before running the command again. The
+folder must be writable by the image's user, uid 1000, and no one else should be
+able to read it. There is no download in the browser interface, so that a stolen
+session cannot take everything at once; the CSV of single reports stays there.
+
+The file holds everything: contacts, bank account numbers and transactions, and
+users' names and emails. It is not encrypted. Move it off the server only over an
+encrypted connection, keep it where the books' owner alone can read it, encrypted,
+and remove the copies no longer needed.
 
 ## Chart of accounts
 
