@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { AccountLine, AccountLinesPage } from '../../../../../libs/api/src/routes.ts';
 import { accountLinesView } from './account-lines-view.ts';
-import { periodAsked, unsettledNotes, yearUpTo } from './report-texts.ts';
+import { dayAsked, periodAsked, unsettledNotes, yearUpTo } from './report-texts.ts';
 
 const line = (changed: Partial<AccountLine>): AccountLine => ({ date: '2026-03-02', entryId: 'e', key: 'invoice:7', kind: null, decimals: 2, debit: { amount: '100', currency: 'NZD' }, credit: null, ...changed });
 const page = (lines: AccountLine[], changed: Partial<AccountLinesPage> = {}): AccountLinesPage => ({
@@ -63,4 +63,10 @@ test('a date in the address that is no date is passed over', () => {
 
 test('a figure in a currency with unknown places is shown in whole units', () => {
   assert.equal(accountLinesView(page([line({ decimals: null, debit: { amount: '1200', currency: 'NZD' } })])).rows[0]!.debit, '1,200');
+});
+
+test('a day in the address is taken only when it reads as a day', () => {
+  assert.equal(dayAsked('2026-03-31'), '2026-03-31');
+  assert.equal(dayAsked('31/03/2026'), undefined);
+  assert.equal(dayAsked(undefined), undefined);
 });

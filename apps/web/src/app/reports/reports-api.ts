@@ -52,6 +52,7 @@ const isPage = (body: Partial<AccountLinesPage>, { code, from, to }: LinesAsked)
   typeof body.final === 'boolean' &&
   typeof body.lockedThrough === 'string' &&
   typeof body.unsettled?.count === 'number' &&
+  Array.isArray(body.unsettled.postings) &&
   (body.next === null || typeof body.next === 'string') &&
   Array.isArray(body.lines) &&
   body.lines.every(isLine);
