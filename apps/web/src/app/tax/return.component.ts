@@ -1,6 +1,7 @@
 import { Component, computed, inject, input, type OnChanges } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { NoticeComponent } from '../notice.component.ts';
+import { BusinessNameComponent } from '../reports/business-name.component.ts';
 import { dayAsked, today } from '../reports/report-texts.ts';
 import { ReportStore } from '../reports/report-state.ts';
 import { API, SESSION } from '../services.ts';
@@ -10,12 +11,13 @@ import { returnProblem, returnView } from './return-view.ts';
 
 @Component({
   selector: 'app-gst-return',
-  imports: [NoticeComponent, ReturnEntriesComponent, RouterLink],
+  imports: [BusinessNameComponent, NoticeComponent, ReturnEntriesComponent, RouterLink],
   template: `
     @let now = store.state();
+    <app-business-name />
     <h1 tabindex="-1">GST return</h1>
     <p class="muted">A preview. Nothing is sent to Inland Revenue, and nothing is filed or stored: you file the return there yourself.</p>
-    <form (submit)="show($event, end.value)">
+    <form class="no-print" (submit)="show($event, end.value)">
       <label>
         Period ending
         <input #end type="date" [value]="shown()?.end ?? asked ?? ''" />
@@ -91,6 +93,9 @@ import { returnProblem, returnView } from './return-view.ts';
               }
             </details>
           }
+          <p class="actions no-print">
+            <button type="button" (click)="print()">Print</button>
+          </p>
         }
       }
     }
@@ -158,6 +163,10 @@ export class ReturnComponent implements OnChanges {
   ngOnChanges(): void {
     this.asked = dayAsked(this.periodEnd());
     void this.store.load(this.asked);
+  }
+
+  protected print(): void {
+    window.print();
   }
 
   protected show(event: Event, periodEnd: string): void {
