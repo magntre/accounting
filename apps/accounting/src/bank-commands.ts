@@ -1,4 +1,5 @@
 import { addBankAccount, bankAccounts, changeMapping, type BankAccount } from './bank/accounts.ts';
+import { importStatement, markLine, removeUpload, storedLines, type Sorted } from './bank/lines.ts';
 import { judgeMapping, mappingBytes } from './bank/mapping.ts';
 import { readStatement, type Statement } from './bank/statement.ts';
 import { exit, refuse, type Command, type Output } from './command.ts';
@@ -59,32 +60,93 @@ const list: Command = {
   },
 };
 
-function show({ lines, zero, early }: Statement, currency: string, output: Output) {
-  for (const { row, date, amount, description } of lines) {
-    output.say(`row ${row}: ${date} ${formatAmount(amount, currency)} ${currency} ${description}`);
+const shown = { new: 'new', known: 'known', possible: 'possible duplicate', stored: 'stored from this file' };
+
+function show({ zero, early }: Statement, lines: Sorted[], currency: string, output: Output) {
+  for (const { row, date, amount, description, verdict } of lines) {
+    output.say(`row ${row}: ${shown[verdict]}: ${date} ${formatAmount(amount, currency)} ${currency} ${description}`);
   }
   output.say(`lines: ${lines.length}; left out: ${zero} of zero, ${early} before the first date`);
 }
 
-const importStatement: Command = {
+const importFile: Command = {
   required: ['tenant', 'account'],
-  act: async ({ database }, { tenant, account }, output, host, env) => {
+  optional: ['add'],
+  flags: ['save'],
+  writes: true,
+  act: async ({ database }, { tenant, account, add, save }, output, host, env) => {
+    if (add !== undefined && !/^\d+(,\d+)*$/.test(add)) {
+      return refuse(refused({ code: 'bad_add', message: '--add takes row numbers separated by commas' }), output);
+    }
     const maxBytes = bankFileBytes(env);
     const found = await named(database, tenant!, account!);
     if ('refused' in found) return refuse(found, output);
     const { currency, firstDate, timeZone, mapping } = found;
     const options = { currency, firstDate, maxBytes, today: today(timeZone, new Date()) };
-    const statement = readStatement(await host.input(maxBytes), mapping, options);
+    const file = await host.input(maxBytes);
+    const statement = readStatement(file, mapping, options);
     if ('refused' in statement) return refuse(statement, output);
-    show(statement, currency, output);
-    output.say('nothing is written');
+    const result = await importStatement(database, tenant!, found, {
+      file,
+      lines: statement.lines,
+      add: add?.split(',').map(Number) ?? [],
+      save: save !== undefined,
+    });
+    if ('refused' in result) return refuse(result, output);
+    show(statement, result.lines, currency, output);
+    const count = result.lines.filter((line) => line.chosen).length;
+    if (result.upload) output.say(`stored: ${count} lines, as upload ${result.upload}`);
+    else output.say(save ? 'there is nothing to store' : `nothing is written; --save stores ${count} lines`);
     return exit.done;
   },
 };
+
+const lines: Command = {
+  required: ['tenant', 'account'],
+  act: async ({ database }, { tenant, account }, output) => {
+    const found = await named(database, tenant!, account!);
+    if ('refused' in found) return refuse(found, output);
+    const stored = await storedLines(database, tenant!, found.id);
+    for (const { id, upload, date, amount, description, excluded } of stored) {
+      const mark = excluded === null ? '' : ` [excluded: ${excluded}]`;
+      output.say(`${id} upload ${upload}: ${date} ${formatAmount(amount, found.currency)} ${description}${mark}`);
+    }
+    if (!stored.length) output.say('there are no lines');
+    return exit.done;
+  },
+};
+
+const remove: Command = {
+  required: ['tenant', 'upload'],
+  writes: true,
+  act: async ({ database }, { tenant, upload }, output) => {
+    const removed = await removeUpload(database, tenant!, upload!);
+    if (typeof removed !== 'number') return refuse(removed, output);
+    output.say(`the upload is removed, with its ${removed} lines`);
+    return exit.done;
+  },
+};
+
+function mark(required: string[], done: string): Command {
+  return {
+    required,
+    writes: true,
+    act: async ({ database }, { tenant, line, reason }, output) => {
+      const problem = await markLine(database, tenant!, line!, reason ?? null);
+      if (problem) return refuse(problem, output);
+      output.say(done);
+      return exit.done;
+    },
+  };
+}
 
 export const bankCommands: Record<string, Command> = {
   'bank add': add,
   'bank mapping': mapping,
   'bank list': list,
-  'bank import': importStatement,
+  'bank import': importFile,
+  'bank lines': lines,
+  'bank remove-upload': remove,
+  'bank exclude': mark(['tenant', 'line', 'reason'], 'the line is excluded'),
+  'bank include': mark(['tenant', 'line'], 'the line is included'),
 };
