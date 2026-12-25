@@ -21,6 +21,7 @@ import { BankController } from './bank.controller.ts';
 import { BankImportsController } from './bank-imports.controller.ts';
 import { BooksController, sendPending, servedTenant } from './books.controller.ts';
 import { CodingController } from './coding.controller.ts';
+import { DocumentsController } from './documents.controller.ts';
 import { ApiError } from './errors.ts';
 import { HeldController } from './held.controller.ts';
 import { JournalsController } from './journals.controller.ts';
@@ -134,6 +135,7 @@ export class WebModule {
         CodingController,
         HeldController,
         JournalsController,
+        DocumentsController,
         RatesController,
         ReportsController,
         TaxController,
