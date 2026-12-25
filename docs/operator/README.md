@@ -141,9 +141,10 @@ The lines of a bank account come newest first, 100 to a page. `amount.amount` is
 in minor units: money in is positive and money out negative. `{id}` is the
 account's `id`, not its `code`. An excluded line is listed with `excluded`, the
 reason as it was typed, otherwise `null`; lines of a removed upload are not
-listed. `next` is `null` on the last page, and belongs to the account it was
-answered for. A `before` that is no such value answers 400; an account the
-tenant does not have answers 404.
+listed. `held` is `true` for a line from a bank feed that waits as a possible
+duplicate and does not count. `next` is `null` on the last page, and belongs to
+the account it was answered for. A `before` that is no such value answers 400;
+an account the tenant does not have answers 404.
 
 A refused file answers 400, 409 or 413 with `error.details`, each a `code` with
 its `row` and `column` where it has them, the first 20 only. Rows and columns are those of the file.

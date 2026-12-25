@@ -56,6 +56,6 @@ export type BankAccountView = {
 
 export type BankAccounts = { accounts: BankAccountView[] };
 
-export type BankLine = { id: string; date: string; amount: Money; description: string; excluded: string | null };
+export type BankLine = { id: string; date: string; amount: Money; description: string; excluded: string | null; held: boolean };
 
 export type BankLines = { lines: BankLine[]; next: string | null };

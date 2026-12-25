@@ -45,6 +45,7 @@ const bankLine = {
   currency: 'NZD',
   description: 'Rent',
   excluded: 'twice',
+  held: true,
 };
 const client = {
   query: async (text: string, values?: unknown[]) => {
