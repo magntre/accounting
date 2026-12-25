@@ -47,7 +47,9 @@ const commands: Record<string, Command> = {
     required: ['tenant'],
     writes: true,
     act: async ({ database }, values, output, host) => {
-      const result = await importAccounts(database, values.tenant!, await host.input(chartFile.maxBytes));
+      const result = await importAccounts(database, values.tenant!, await host.input(chartFile.maxBytes), {
+        by: { operator: values.by ?? 'operator' },
+      });
       if ('refused' in result) return refuse(result, output);
       output.say(`accounts: ${result.added} added, ${result.renamed} renamed, ${result.unchanged} unchanged`);
       return exit.done;

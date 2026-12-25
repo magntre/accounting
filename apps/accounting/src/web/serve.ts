@@ -7,6 +7,8 @@ import type { INestApplication } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import type { Database } from '../database/database.ts';
+import type { LedgerCalls } from '../ledger.ts';
+import { sender } from '../outbox/sender.ts';
 import { SignIn } from '../signin/flow.ts';
 import { ApiError } from './errors.ts';
 import { addressKey, RateLimit, type Clock } from './limits.ts';
@@ -68,22 +70,30 @@ export async function startWeb(
   settings: WebSettings,
   database: Database,
   log: Log,
-  now: Clock = Date.now,
+  { now = Date.now, ledger }: { now?: Clock; ledger?: LedgerCalls } = {},
 ): Promise<Web> {
   const signIn = new SignIn(database, settings, now);
-  const app = await NestFactory.create<NestExpressApplication>(WebModule.register(database, signIn, new RateLimit(settings.apiPerSession, now)), {
-    logger: false,
-    abortOnError: false,
-    bodyParser: false,
-    httpsOptions: {
-      cert: settings.cert,
-      key: settings.key,
-      minVersion: 'TLSv1.3',
-      requestTimeout: settings.requestSeconds * 1000,
-      headersTimeout: settings.headersSeconds * 1000,
-      connectionsCheckingInterval: 1000,
-    } satisfies ServerOptions as object,
-  });
+  const app = await NestFactory.create<NestExpressApplication>(
+    WebModule.register(
+      database,
+      signIn,
+      new RateLimit(settings.apiPerSession, now),
+      ledger ? sender(database, ledger, (line) => log(JSON.stringify({ ledger: line }))) : null,
+    ),
+    {
+      logger: false,
+      abortOnError: false,
+      bodyParser: false,
+      httpsOptions: {
+        cert: settings.cert,
+        key: settings.key,
+        minVersion: 'TLSv1.3',
+        requestTimeout: settings.requestSeconds * 1000,
+        headersTimeout: settings.headersSeconds * 1000,
+        connectionsCheckingInterval: 1000,
+      } satisfies ServerOptions as object,
+    },
+  );
   app.disable('x-powered-by');
   const limit = new RateLimit(settings.signInPerAddress, now);
   app.use(started(log, now));

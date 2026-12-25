@@ -5,6 +5,7 @@ import { isTenant, type Database } from '../database/database.ts';
 import { dayAfter, earliest, isDate, today } from '../dates.ts';
 import { parseAmount } from '../money.ts';
 import { refused, type Refusal, type Refused } from '../refusal.ts';
+import { record, type Actor } from '../users/events.ts';
 
 export const openingFile = { header: ['code', 'debit', 'credit'], maxBytes: 256 * 1024, maxRows: 500 };
 export const openingKey = (number: number) => `acc:opening/${number}`;
@@ -101,7 +102,12 @@ export async function lockPostings(client: PoolClient, tenant: string): Promise<
   await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [tenant]);
 }
 
-export async function saveOpening(database: Database, tenant: string, opening: Opening): Promise<string | Refused> {
+export async function saveOpening(
+  database: Database,
+  tenant: string,
+  opening: Opening,
+  by: Actor,
+): Promise<string | Refused> {
   return database.withTenant(tenant, async (client) => {
     await lockPostings(client, tenant);
     const standing = await standingOpening(client, tenant);
@@ -126,6 +132,7 @@ export async function saveOpening(database: Database, tenant: string, opening: O
         [tenant, id, position + 1, account, side, String(amount), opening.currency],
       );
     }
+    await record(client, { tenant, at: new Date(), by, action: 'opening_submitted', subject: id });
     return id;
   });
 }

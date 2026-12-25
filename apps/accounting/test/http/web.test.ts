@@ -5,6 +5,7 @@ import type { IncomingHttpHeaders } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { connect } from 'node:tls';
+import { RequestMethod } from '@nestjs/common';
 import { ModulesContainer } from '@nestjs/core';
 import 'reflect-metadata';
 import test, { after, before } from 'node:test';
@@ -25,11 +26,17 @@ const tenant = '6f1c9e2a-3b4d-4c5e-8f90-123456789abc';
 const user = '7a2d0f3b-4c5e-4d6f-9a01-23456789abcd';
 const signedIn = { cookie: `__Host-session=${'a'.repeat(43)}` };
 let lookups = 0;
+const accounts = [
+  { id: 'a1', code: '100', name: 'Bank', type: 'asset', role: null },
+  { id: 'a2', code: 'OPENING', name: 'Opening', type: 'equity', role: 'opening_balances' },
+];
 const client = {
   query: async (text: string) => {
     if (text.startsWith('SELECT tenant_id FROM sessions')) return { rows: [{ tenant_id: tenant }] };
     if (text.startsWith('SELECT u.id')) return { rows: [{ user, name: 'Sam', role: 'owner', live: true }] };
     if (text.startsWith('SELECT country')) return { rows: [{ country: 'NZ', currency: 'NZD', timeZone: 'UTC' }] };
+    if (text.startsWith('SELECT id, code')) return { rows: accounts };
+    if (text.startsWith('SELECT 1 FROM books')) return { rows: [] };
     return { rows: [], rowCount: 1 };
   },
 };
@@ -71,7 +78,7 @@ before(async () => {
   web = await serve.startWeb(settings, database, (line: string) => {
     lines.push(line);
     logged();
-  }, () => 0);
+  }, { now: () => 0 });
 });
 
 after(async () => {
@@ -106,7 +113,7 @@ async function lineWith(status: number | string): Promise<{ route: string; statu
 const json = { origin: 'https://localhost', 'content-type': 'application/json' };
 const codeOf = (answer: Answer) => [answer.status, JSON.parse(answer.body).error.code];
 
-function routes(): { path: string; handler: object }[] {
+function routes(): { method: string; path: string; handler: object }[] {
   const controllers = [...web.app.get(ModulesContainer).values()].flatMap((module) => [...module.controllers.values()]);
   return controllers.flatMap(({ metatype }) => {
     const { prototype } = metatype as { prototype: Record<string, object> };
@@ -114,20 +121,29 @@ function routes(): { path: string; handler: object }[] {
       .filter((name) => name !== 'constructor' && Reflect.hasMetadata('path', prototype[name]))
       .map((name) => {
         const parts = [Reflect.getMetadata('path', metatype as object), Reflect.getMetadata('path', prototype[name])];
-        return { path: `/${parts.join('/')}`.replace(/\/+/g, '/').replace(/(.)\/$/, '$1'), handler: prototype[name] };
+        const method = RequestMethod[Reflect.getMetadata('method', prototype[name]) as number];
+        const path = `/${parts.join('/')}`.replace(/\/+/g, '/').replace(/(.)\/$/, '$1');
+        return { method, path, handler: prototype[name] };
       });
   });
 }
 
 test('every route is listed with its permission', () => {
-  const listed = routes().map(({ path, handler }) => [path, Reflect.getMetadata(permissionKey, handler)]);
+  const listed = routes().map(({ method, path, handler }) => [
+    `${method} ${path}`,
+    Reflect.getMetadata(permissionKey, handler),
+  ]);
   assert.deepEqual(listed, [
-    ['/healthz', 'public'],
-    ['/api/signin/providers', 'public'],
-    ['/api/signin', 'public'],
-    ['/auth/callback', 'public'],
-    ['/api/session', 'session'],
-    ['/api/session', 'session'],
+    ['GET /healthz', 'public'],
+    ['GET /api/signin/providers', 'public'],
+    ['POST /api/signin', 'public'],
+    ['GET /auth/callback', 'public'],
+    ['GET /api/session', 'session'],
+    ['DELETE /api/session', 'session'],
+    ['GET /api/accounts', 'accounts.read'],
+    ['POST /api/accounts/import', 'accounts.import'],
+    ['GET /api/opening', 'opening.read'],
+    ['POST /api/opening', 'opening.book'],
   ]);
 });
 
@@ -148,6 +164,29 @@ test('a session is read and ended, within its limit', { timeout: 5000 }, async (
   assert.equal((await send('GET', '/api/session', another)).status, 200);
   const line = (await lineWith(204)) as { tenant?: string; user?: string };
   assert.deepEqual([line.tenant, line.user], [tenant, user]);
+});
+
+test('the books API takes a CSV file and says why it refuses one', async () => {
+  const session = (letter: string) => ({ cookie: `__Host-session=${letter.repeat(43)}` });
+  const post = (letter: string, path: string, body: string, type = 'text/csv') =>
+    send('POST', path, { ...json, ...session(letter), 'content-type': type }, body);
+  const detailed = (answer: Answer) => [...codeOf(answer), JSON.parse(answer.body).error.details];
+  assert.deepEqual(codeOf(await send('GET', '/api/opening')), [401, 'unauthorized']);
+  assert.deepEqual(JSON.parse((await send('GET', '/api/accounts', session('c'))).body), {
+    accounts: accounts.map(({ code, name, type }) => ({ code, name, type })),
+  });
+  assert.deepEqual(JSON.parse((await send('GET', '/api/opening', session('c'))).body), { opening: null });
+  const header = await post('d', '/api/accounts/import', 'code\n');
+  assert.deepEqual(detailed(header), [400, 'refused', [{ code: 'bad_header', row: 1 }]]);
+  const unset = await post('d', '/api/accounts/import?dryRun=true', 'code,name,type\n');
+  assert.deepEqual(detailed(unset), [409, 'conflict', [{ code: 'no_books' }]]);
+  assert.deepEqual(codeOf(await post('e', '/api/accounts/import', '{}', 'application/json')), [415, 'unsupported_media_type']);
+  assert.deepEqual(codeOf(await post('e', '/api/opening?dryRun=yes', 'code\n')), [400, 'bad_request']);
+  const balances = 'code,debit,credit\n100,5.00,\n';
+  const plan = await post('f', '/api/opening?date=2026-03-31&dryRun=true', balances);
+  assert.deepEqual(JSON.parse(plan.body).difference, { amount: '500', currency: 'NZD' });
+  const disagreed = await post('f', '/api/opening?date=2026-03-31&difference=5.00', balances);
+  assert.deepEqual(detailed(disagreed), [409, 'conflict', [{ code: 'difference' }]]);
 });
 
 test('a route without a permission is refused', async () => {

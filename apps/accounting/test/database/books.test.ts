@@ -32,7 +32,9 @@ const accounts = (of = tenant) =>
     return rows.map(({ code, name, type }) => `${code} ${name} ${type}`);
   });
 
-const chart = (...rows: string[]) => importAccounts(server, tenant, Buffer.from(['code,name,type', ...rows].join('\n')));
+const by = { operator: 'operator' };
+const chart = (...rows: string[]) =>
+  importAccounts(server, tenant, Buffer.from(['code,name,type', ...rows].join('\n')), { by });
 
 before(async () => {
   await connected('postgres', (client) => client.query(`CREATE DATABASE ${name} OWNER accounting_migrator`), 'postgres');
@@ -60,7 +62,7 @@ test('setup creates the books once, and a chart is imported into them whole or n
   assert.deepEqual(both.map((result) => 'created' in result && result.created).sort(), [false, true]);
   assert.deepEqual([...new Set(keys)], ['acc:books']);
   assert.deepEqual(await accounts(), ['OPENING Opening balances equity']);
-  const stranger = await importAccounts(server, randomUUID(), Buffer.from('code,name,type\n100,Bank,asset'));
+  const stranger = await importAccounts(server, randomUUID(), Buffer.from('code,name,type\n100,Bank,asset'), { by });
   assert.ok('refused' in stranger);
   assert.equal(stranger.refused[0].code, 'no_books');
 

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { readCsv, type CsvRow } from '../csv.ts';
 import { isTenant, type Database } from '../database/database.ts';
 import { refused, type Refusal, type Refused } from '../refusal.ts';
+import { record, type Actor } from '../users/events.ts';
 
 export const chartFile = { header: ['code', 'name', 'type'], maxBytes: 256 * 1024, maxRows: 500 };
 
@@ -11,7 +12,12 @@ type Account = { code: string; name: string; type: string };
 
 const types = ['asset', 'liability', 'equity', 'income', 'expense'];
 
-export async function importAccounts(database: Database, tenant: string, bytes: Uint8Array): Promise<Imported | Refused> {
+export async function importAccounts(
+  database: Database,
+  tenant: string,
+  bytes: Uint8Array,
+  { by, dryRun = false }: { by: Actor; dryRun?: boolean },
+): Promise<Imported | Refused> {
   if (!isTenant(tenant)) return refused({ code: 'tenant', message: 'the tenant is not a tenant id' });
   const file = readCsv(bytes, chartFile);
   if ('refused' in file) return file;
@@ -33,7 +39,7 @@ export async function importAccounts(database: Database, tenant: string, bytes: 
       const { code, name, type } = fields;
       const current = known.get(code);
       if (!current) {
-        await client.query('INSERT INTO accounts (tenant_id, id, code, name, type) VALUES ($1, $2, $3, $4, $5)', [
+        if (!dryRun) await client.query('INSERT INTO accounts (tenant_id, id, code, name, type) VALUES ($1, $2, $3, $4, $5)', [
           tenant,
           randomUUID(),
           code,
@@ -42,10 +48,11 @@ export async function importAccounts(database: Database, tenant: string, bytes: 
         ]);
         done.added += 1;
       } else if (current.name !== name) {
-        await client.query('UPDATE accounts SET name = $3 WHERE tenant_id = $1 AND code = $2', [tenant, code, name]);
+        if (!dryRun) await client.query('UPDATE accounts SET name = $3 WHERE tenant_id = $1 AND code = $2', [tenant, code, name]);
         done.renamed += 1;
       } else done.unchanged += 1;
     }
+    if (!dryRun) await record(client, { tenant, at: new Date(), by, action: 'chart_imported' });
     return done;
   });
 }
