@@ -2,20 +2,24 @@ import 'reflect-metadata';
 import type { IncomingMessage } from 'node:http';
 import type { Server, ServerOptions } from 'node:https';
 import type { AddressInfo } from 'node:net';
-import { randomBytes, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import type { Database } from '../database/database.ts';
 import type { LedgerCalls } from '../ledger.ts';
 import { sender } from '../outbox/sender.ts';
-import { SignIn } from '../signin/flow.ts';
+import { SignIn } from '../../../../libs/signin/src/flow.ts';
 import { ApiError } from './errors.ts';
-import { addressKey, RateLimit, type Clock } from './limits.ts';
+import type { Clock } from '../../../../libs/signin/src/clock.ts';
+import { RateLimit } from '../../../../libs/signin/src/web/limits.ts';
+import { protect, serveInterface } from '../../../../libs/signin/src/web/serve.ts';
 import { sendError, type Response } from './response.ts';
-import { assetCaching, isIndex, isPage, isSignIn, noncePlaceholder, refusal, securityHeaders } from './rules.ts';
+import { cookies } from '../signin/cookies.ts';
 import { watchExpiry, type WebSettings } from './settings.ts';
 import { WebModule } from './web.module.ts';
+
+const mediaTypes = ['application/json', 'text/csv'];
 
 export type Log = (line: string) => void;
 
@@ -39,46 +43,20 @@ function started(log: Log, now: Clock): Middleware {
   };
 }
 
-function guarded(settings: WebSettings, limit: RateLimit): Middleware {
-  return (request, response, next) => {
-    const nonce = randomBytes(16).toString('base64');
-    for (const [name, value] of Object.entries(securityHeaders(nonce))) response.setHeader(name, value);
-    response.locals.nonce = nonce;
-    const { host, origin, 'content-type': contentType } = request.headers;
-    const refused = refusal({ method: request.method ?? '', host, origin, contentType }, settings.origin);
-    if (refused) return sendError(response, new ApiError(refused));
-    if (isSignIn(request.path)) {
-      const wait = limit.take(addressKey(request.socket.remoteAddress ?? ''));
-      if (wait) {
-        response.setHeader('Retry-After', wait);
-        return sendError(response, new ApiError('too_many_requests'));
-      }
-    }
-    next();
-  };
-}
-
-function page(index: string, only: (request: Request) => boolean): Middleware {
-  return (request, response, next) => {
-    if (!only(request)) return next();
-    response.setHeader('Content-Type', 'text/html; charset=utf-8');
-    response.end(index.replaceAll(noncePlaceholder, response.locals.nonce ?? ''));
-  };
-}
-
 export async function startWeb(
   settings: WebSettings,
   database: Database,
   log: Log,
   { now = Date.now, ledger }: { now?: Clock; ledger?: LedgerCalls } = {},
 ): Promise<Web> {
-  const signIn = new SignIn(database, settings, now);
+  const signIn = new SignIn(database, { ...settings, cookies }, now);
   const app = await NestFactory.create<NestExpressApplication>(
     WebModule.register(
       database,
       signIn,
       new RateLimit(settings.apiPerSession, now),
       ledger ? sender(database, ledger, (line) => log(JSON.stringify({ ledger: line }))) : null,
+      settings.rates,
     ),
     {
       logger: false,
@@ -95,16 +73,16 @@ export async function startWeb(
     },
   );
   app.disable('x-powered-by');
-  const limit = new RateLimit(settings.signInPerAddress, now);
   app.use(started(log, now));
-  app.use(guarded(settings, limit));
-  app.use(page(settings.index, (request) => isPage(request.method ?? '', request.path) && isIndex(request.path)));
-  app.useStaticAssets(settings.root, {
-    index: false,
-    redirect: false,
-    setHeaders: (response, path) => response.setHeader('Cache-Control', assetCaching(path)),
-  });
-  app.use(page(settings.index, (request) => isPage(request.method ?? '', request.path)));
+  app.use(
+    protect({
+      origin: settings.origin,
+      mediaTypes,
+      signIns: new RateLimit(settings.signInPerAddress, now),
+      refuse: (response: Response, code) => sendError(response, new ApiError(code)),
+    }),
+  );
+  serveInterface(app, settings);
   app.useBodyParser('json', { limit: settings.jsonBytes });
   app.useBodyParser('raw', { type: 'text/csv', limit: settings.csvBytes });
   await app.listen(settings.port, settings.host);

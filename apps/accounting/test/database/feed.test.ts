@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, before, test } from 'node:test';
 import pg from 'pg';
+import { planCoding, saveCoding } from '../../src/bank/coding.ts';
 import { importPull } from '../../src/bank/feed-import.ts';
 import { bankService } from '../../src/bank/service.ts';
 import { readPull, type Pull } from '../../src/bank/feed.ts';
@@ -11,7 +12,7 @@ import { loadMigrations, migrate } from '../../src/database/migrations.ts';
 
 const name = `test_${randomUUID().replaceAll('-', '')}`;
 const at = (user: string, database = name) => ({ connectionString: `postgres://${user}@postgres:5432/${database}` });
-const [mine, theirs] = [randomUUID(), randomUUID()];
+const [mine, theirs, coded, decided] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
 const mapping = { date: { column: 'Date', format: 'DD/MM/YYYY' }, amount: 'Amount', description: ['Payee'] };
 
 let server: Database;
@@ -47,7 +48,7 @@ before(async () => {
   await connected('postgres', (client) => client.query(`CREATE DATABASE ${name} OWNER accounting_migrator`), 'postgres');
   await connected('accounting_migrator', (client) => migrate(client, loadMigrations()));
   server = new Database(new pg.Pool(at('accounting_server')));
-  for (const tenant of [mine, theirs]) {
+  for (const tenant of [mine, theirs, coded, decided]) {
     await server.withTenant(tenant, async (client) => {
       await client.query("INSERT INTO books VALUES ($1, 'ledger', 'NZ', 'NZD', 'Pacific/Auckland')", [tenant]);
       await client.query("INSERT INTO accounts (tenant_id, id, code, name, type) VALUES ($1, $2, '100', 'Bank', 'asset')", [
@@ -71,11 +72,13 @@ const line = (id: string, amount = '-500', more: { previous_id?: string } = {}) 
   ...more,
 });
 
-function pull(account: string, lines: ReturnType<typeof line>[], pulled_at = '2026-05-01T00:00:00Z'): Pull {
-  const read = readPull(
-    { bank_account_id: account, from_date: '2026-04-01', to_date: '2026-04-30', pulled_at, lines },
-    new Date(),
-  );
+function pull(
+  account: string,
+  lines: ReturnType<typeof line>[],
+  pulled_at = '2026-05-01T00:00:00Z',
+  [from_date, to_date] = ['2026-04-01', '2026-04-30'],
+): Pull {
+  const read = readPull({ bank_account_id: account, from_date, to_date, pulled_at, lines }, new Date());
   assert.ok(!('refusal' in read));
   return read;
 }
@@ -119,15 +122,22 @@ test('a bound feed adds each line once, for its own tenant only', async () => {
   assert.equal(await stored(), 4);
   assert.deepEqual(await feed([line('a2', '-500', { previous_id: 'a' }), line('h2', '-700')]), {
     ...counts,
-    added: 1,
+    added: 0,
     known: 1,
-    held: 0,
+    held: 1,
+    gone: 2,
   });
-  assert.deepEqual(await feed([line('a2')]), { ...counts, added: 0, known: 1, held: 0 });
+  assert.deepEqual(await feed([line('a2')]), { ...counts, added: 0, known: 1, held: 0, gone: 1 });
+  assert.match((await command('bank lines --account 100'))[1], /\[gone at the bank\]/);
+  const amounts = () => inTenant('SELECT number, amount::text FROM bank_line_versions WHERE line_id = (SELECT line_id FROM bank_line_ids WHERE external_id = \'a\') ORDER BY number');
+  assert.deepEqual(await feed([line('a2', '-550'), line('b')]), { ...counts, added: 0, known: 1, held: 0, changed: 1 });
+  assert.deepEqual(await amounts(), [{ number: 1, amount: '-500' }, { number: 2, amount: '-550' }]);
+  assert.equal((await inTenant('SELECT FROM bank_lines WHERE gone_at IS NOT NULL')).length, 2);
+  assert.deepEqual(await feed([line('a2', '-550')]), { ...counts, added: 0, known: 1, held: 0, gone: 1 });
   assert.equal(await stored(), 5);
   const logged: unknown[] = [];
   const { handlers } = bankService(server, (event, fields) => logged.push([event, fields]));
-  const sent = { from_date: '2026-04-01', to_date: '2026-04-30', pulled_at: '2026-05-01T00:00:00Z', lines: [line('a2')] };
+  const sent = { from_date: '2026-04-01', to_date: '2026-04-30', pulled_at: '2026-05-01T00:00:00Z', lines: [line('a2', '-550')] };
   const known = { ...counts, added: 0, known: 1, held: 0 };
   const answer = await handlers.ImportLines({ bank_account_id: id, ...sent }, { tenant: mine, sub: 'feed' } as never, () => {});
   assert.deepEqual(answer, known);
@@ -144,7 +154,7 @@ test('a bound feed adds each line once, for its own tenant only', async () => {
   assert.deepEqual(await inTenant('SELECT subject, pulled_at FROM bank_feeds'), [{ subject: null, pulled_at: null }]);
   assert.deepEqual(await inTenant('SELECT FROM bank_feeds', theirs), []);
   assert.equal((await command('bank feed --account 100 --sub another'))[0], exit.done);
-  const successor = () => feed([line('a'), line('new', '-900')], mine, 'another');
+  const successor = () => feed([line('a', '-550'), line('new', '-900')], mine, 'another');
   assert.deepEqual(await successor(), { ...counts, added: 1, known: 0, held: 1 });
   assert.deepEqual(await successor(), { ...counts, added: 0, known: 2, held: 0 });
   await assert.rejects(inTenant('DELETE FROM bank_feeds'), /permission denied/);
@@ -152,4 +162,100 @@ test('a bound feed adds each line once, for its own tenant only', async () => {
     await assert.rejects(client.query('DELETE FROM bank_feeds'), /not allowed/);
     await assert.rejects(client.query('TRUNCATE bank_feeds'), /not allowed/);
   });
+});
+
+test('a coded line that is gone or changed stays coded and is marked', async () => {
+  const add = 'bank add --account 100 --label Cheque --first-date 2026-04-01';
+  assert.equal((await command(add, JSON.stringify(mapping), coded))[0], exit.done);
+  await inTenant(
+    `INSERT INTO accounts (tenant_id, id, code, name, type) VALUES ('${coded}', '${randomUUID()}', '400', 'Costs', 'expense')`,
+    coded,
+  );
+  assert.equal((await command('bank feed --account 100 --sub feed', '', coded))[0], exit.done);
+  const [{ id }] = await inTenant('SELECT id FROM bank_accounts', coded);
+  const feed = (lines: ReturnType<typeof line>[]) => importPull(server, { tenant: coded, sub: 'feed' }, pull(id, lines));
+  const listed = async () => (await command('bank lines --account 100', '', coded))[1];
+  await feed([line('a'), line('b', '-800')]);
+  const lineOf = async (external: string) =>
+    (await inTenant(`SELECT line_id AS id FROM bank_line_ids WHERE external_id = '${external}'`, coded))[0].id;
+  const [a, b] = [await lineOf('a'), await lineOf('b')];
+  const saved = await saveCoding(server, coded, a, [{ account: '400', amount: '-5.00' }], { by: 'me', now: new Date() });
+  assert.ok(!('refused' in saved), JSON.stringify(saved));
+
+  assert.deepEqual(await feed([]), { added: 0, known: 0, changed: 0, held: 0, before_start: 0, gone: 2 });
+  assert.match(await listed(), /\[gone at the bank\] \[coded: /);
+  assert.doesNotMatch(await listed(), /changed at the bank/);
+  assert.match(JSON.stringify(await planCoding(server, coded, b, [])), /"code":"gone"/);
+  const file = 'Date,Amount,Payee\n02/04/2026,-8.00,Payee';
+  assert.match((await command('bank import --account 100', file, coded))[1], /possible duplicate/);
+  const ranged = (lines: ReturnType<typeof line>[], from: string, to: string) =>
+    importPull(server, { tenant: coded, sub: 'feed' }, pull(id, lines, undefined, [from, to]));
+  const moved = { ...line('moved'), date: '2026-04-05' };
+  assert.equal((await ranged([moved], moved.date, moved.date) as { held: number }).held, 1);
+  const later = { ...line('later'), date: '2026-04-01' };
+  assert.equal((await ranged([later], later.date, later.date) as { added: number }).added, 1);
+
+  await feed([line('a', '-550')]);
+  assert.doesNotMatch(await listed(), /-5\.50 Payee [^\n]*\[gone at the bank\]/);
+  assert.match(await listed(), /-5\.50 Payee \[coded: [^\]]*\] \[changed at the bank\]/);
+  await inTenant("UPDATE postings SET state = 'refused', refusal = 'PERIOD_LOCKED'", coded);
+  await feed([]);
+  assert.equal((await feed([line('again', '-550')]) as { added: number }).added, 1);
+  const early = { ...line('a', '-550'), date: '2026-03-31' };
+  await ranged([early], '2026-03-01', '2026-03-31');
+  assert.match(JSON.stringify(await planCoding(server, coded, a, [])), /"code":"before_start"/);
+
+  await feed([line('s', '-900')]);
+  const spent = await lineOf('s');
+  await saveCoding(server, coded, spent, [{ account: '400', amount: '-9.00' }], { by: 'me', now: new Date() });
+  await feed([{ ...line('r', '-900'), date: '2026-04-05' }]);
+  assert.equal((await command(`bank same --line ${await lineOf('r')} --as ${spent}`, '', coded))[0], exit.done);
+  assert.equal(await lineOf('r'), spent);
+  assert.match(await listed(), /2026-04-05 -9\.00 Payee \[coded: [^\]]*\] \[changed at the bank\]/);
+});
+
+test('a held line is one already stored, or its own, as a person says', async () => {
+  const add = 'bank add --account 100 --label Cheque --first-date 2026-04-01';
+  assert.equal((await command(add, JSON.stringify(mapping), decided))[0], exit.done);
+  const file = 'Date,Amount,Payee\n02/04/2026,-7.00,From a file\n02/04/2026,-7.00,Another';
+  assert.equal((await command('bank import --account 100 --save', file, decided))[0], exit.done);
+  assert.equal((await command('bank feed --account 100 --sub feed', '', decided))[0], exit.done);
+  const [{ id }] = await inTenant('SELECT id FROM bank_accounts', decided);
+  const [{ id: filed, upload }] = await inTenant('SELECT id, upload_id AS upload FROM bank_lines WHERE file_row = 2', decided);
+  const feed = () =>
+    importPull(server, { tenant: decided, sub: 'feed' }, pull(id, [line('a', '-700'), line('b', '-700'), line('c', '-800')]));
+  await feed();
+  const lineOf = async (external: string) =>
+    (await inTenant(`SELECT line_id AS id FROM bank_line_ids WHERE external_id = '${external}'`, decided))[0].id;
+  const [held, other] = [await lineOf('a'), await lineOf('b')];
+
+  const refusedAs = async (words: string) => (await command(words, '', decided))[1];
+  assert.match(await refusedAs(`bank same --line ${held} --as ${await lineOf('c')}`), /can be a filed line/);
+  assert.match(await refusedAs(`bank different --line ${filed}`), /not held/);
+  assert.match(await refusedAs(`bank same --line ${held} --as ${held}`), /can be a filed line/);
+  assert.equal((await command(`bank different --line ${held}`, '', theirs))[0], exit.refusedInput);
+
+  await importPull(server, { tenant: decided, sub: 'feed' }, pull(id, [line('b', '-700'), line('c', '-800')]));
+  assert.match(await refusedAs(`bank different --line ${held}`), /gone at the bank/);
+  await feed();
+
+  assert.equal((await command(`bank same --line ${held} --as ${filed} --by me`, '', decided))[0], exit.done);
+  assert.equal(await lineOf('a'), filed);
+  assert.deepEqual(await inTenant(`SELECT same_as, removed_at IS NOT NULL AS removed FROM bank_lines WHERE id = '${held}'`, decided), [
+    { same_as: filed, removed: true },
+  ]);
+  assert.match(await refusedAs(`bank same --line ${other} --as ${filed}`), /can be a filed line/);
+  assert.equal((await command(`bank different --line ${other}`, '', decided))[0], exit.done);
+  assert.deepEqual(await feed(), { added: 0, known: 3, changed: 0, held: 0, before_start: 0, gone: 0 });
+  const listed = await refusedAs('bank lines --account 100');
+  assert.doesNotMatch(listed, /\[held\]/);
+  assert.equal(listed.match(/-7\.00 /g)?.length, 3);
+  assert.match(await refusedAs(`bank remove-upload --upload ${upload}`), /a feed sends too/);
+  const events = await inTenant("SELECT action, subject, operator FROM events WHERE action LIKE 'line_%' ORDER BY at", decided);
+  assert.deepEqual(events, [
+    { action: 'line_same', subject: held, operator: 'me' },
+    { action: 'line_different', subject: other, operator: 'operator' },
+  ]);
+  await assert.rejects(inTenant(`UPDATE bank_line_ids SET line_id = '${other}'`, decided), /only moves away from a held line/);
+  await assert.rejects(inTenant(`UPDATE bank_lines SET held = true WHERE id = '${other}'`, decided), /only excluded/);
 });

@@ -92,11 +92,9 @@ refused (Employment Leave Act 2026, Schedule 1, clause 6).
 ## Public holidays and other leave
 
 - Dates are entered for 2027 and 2028. Easter, the Monday holidays and Matariki
-  change each year. Matariki comes from the Matariki Advisory Committee, Matariki
-  Dates 2022 - 2052, final report V2, 21 May 2021, page 5; the rest from
-  section 44 and the calendar. The 2028 Matariki date, 14 July, is unconfirmed
-  until it has been checked against the Matariki Public Holiday Act 2022. A
-  provincial anniversary is given by the employer.
+  change each year. Matariki comes from Schedule 1 of Te Kāhui o Matariki Public
+  Holiday Act 2022; the rest from section 44 of the Holidays Act 2003 and the
+  calendar. A provincial anniversary is given by the employer.
 - A weekend holiday moves by whether the employee would otherwise work that day,
   which the employer decides for each of the dates `weekendHolidayDates` lists.
 - Someone on call and not called in earns an alternative holiday only if the
@@ -155,18 +153,28 @@ PAYE, student loan, KiwiSaver both ways, ESCT and other deductions.
 journal lines.
 
 - Time is summed for each name and rate, then rounded up to the cent.
-- Work is held to the minimum wage over the pay period as a whole, never
-  across pay periods: all time lines, other pay with minutes and public holiday
-  lines for work, against the minimum for their minutes. Time takes the minimum
-  of the day it was worked, so a day with no rate entered is refused; a public
-  holiday worked takes that of the day when the line says it, and other lines
-  that of the last day of the pay period.
-- Other pay says the minutes paid, also for salaried staff, or `not-wages` for
+- The run says how pay is fixed (`payFixedBy`). Only pay fixed by the hour or
+  by piece work is worked out. The rest is `day`, `week` or `other` (any other
+  way, such as a salary by the fortnight or the month). The Minimum Wage Order
+  2026 has its own daily, weekly and fortnightly rates for these, and they are
+  refused until those are built.
+- Each line of work with minutes reaches the minimum wage for those minutes:
+  time, other pay with minutes and public holiday lines for work. Pay above the
+  minimum on one line does not cover another. Time takes the minimum of the day
+  it was worked, so a day with no rate entered is refused; a public holiday
+  worked takes that of the day when the line says it, and other lines that of
+  the last day of the pay period.
+- Other pay says the minutes paid, or `not-wages` for
   an allowance or a reimbursement, which does not count, or
   `for-minutes-on-other-lines` for commission, productivity pay or a top-up,
-  which counts and adds no minutes. That commission and productivity pay count
-  toward the minimum wage is not verified: the Minimum Wage Act 1983 has not
-  been read for it.
+  which adds no minutes and is the only pay that may make up a shortfall on
+  other lines. The Minimum Wage Act 1983 says nothing about commission or
+  productivity pay: counting them is our reading, not verified.
+- A deduction for board or lodging says so (`provides`). It is at most the cash
+  value agreed (`agreedCashValue`), or, with none fixed, 15% for board and 5%
+  for lodging of the pay period's minutes at the minimum wage (Minimum Wage Act
+  1983 s 7(1)). Leave not worked counts, but for no more than it is paid. With no
+  value agreed there is no cap under 16.
 - Leave that was not worked may be below the minimum wage for its minutes, as
   average daily pay can be (Holidays Act 2003 s 9A). It is paid, with a
   `leave-below-minimum-wage` notice of the amount and the minimum for the
@@ -174,7 +182,11 @@ journal lines.
 - Someone paid under a minimum wage exemption permit (`minimumWage` given as
   `exemption-permit`) is refused.
 - The employer says who is on the starting-out or training wage, and confirms
-  that its conditions are met (`lowerWageConditionsMet`). There is no minimum under 16, and then what the
+  that its conditions are met (`lowerWageConditionsMet`), for this pay only:
+  nothing carries it to the next. The conditions are those of clause 3 of the
+  Minimum Wage Order 2026
+  (https://www.legislation.govt.nz/regulation/public/2026/0016/latest/whole.html),
+  and the refusal states them. There is no minimum under 16, and then what the
   employer said is not looked at.
 - An alternative holiday exchanged for payment (Holidays Act 2003 s 61) is
   refused.

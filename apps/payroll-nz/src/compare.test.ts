@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -132,7 +132,7 @@ test('an unexpected error is named and its message withheld', () => {
 test('the command counts the files it does not read and does not end cleanly', () => {
   const folder = mkdtempSync(join(tmpdir(), 'pays-'));
   try {
-    const command = () => spawnSync(process.execPath, [join(import.meta.dirname, 'main.ts'), folder], { encoding: 'utf8' });
+    const command = () => spawnSync(process.execPath, [join(import.meta.dirname, 'compare-main.ts'), folder], { encoding: 'utf8' });
     const header = 'pay_date,frequency,tax_code,gross,paye\n';
     writeFileSync(join(folder, 'one.csv'), header);
     assert.equal(command().status, 1);
@@ -174,7 +174,7 @@ test('the script refuses a folder inside a repository and otherwise gives the co
       ],
     );
     assert.deepEqual(run.slice(-7, -3), ['-w', '/work', '--entrypoint', 'node']);
-    assert.deepEqual(run.slice(-2), ['apps/payroll-nz/src/main.ts', '/data']);
+    assert.deepEqual(run.slice(-2), ['apps/payroll-nz/src/compare-main.ts', '/data']);
     assert.equal(run.length, 5 + mounts.length * 2 + 7);
     assert.match(run.at(-3)!, /^node:/);
   } finally {
@@ -214,13 +214,16 @@ test('each KiwiSaver rate and each way of giving the ESCT rate is applied', () =
   assert.deepEqual([report.values, report.differences, report.notCompared], [15, 0, 3]);
 });
 
-test('the app imports Node, itself and the payroll library and nothing else', () => {
-  for (const name of readdirSync(import.meta.dirname).filter((file) => file.endsWith('.ts'))) {
+test('the comparison imports Node, itself and the payroll library and nothing else', () => {
+  const names = ['compare-main.ts'];
+  for (const name of names) {
     const source = readFileSync(join(import.meta.dirname, name), 'utf8');
-    for (const [, from] of source.matchAll(/(?:\bfrom|\bimport|\brequire\()\s*\(?\s*['"]([^'"]+)['"]/g)) {
-      assert.match(from!, /^(node:|\.\/|\.\.\/\.\.\/\.\.\/libs\/payroll-nz\/src\/)/, `${name} imports ${from}`);
+    for (const [, from = ''] of source.matchAll(/(?:\bfrom|\bimport|\brequire\()\s*\(?\s*['"]([^'"]+)['"]/g)) {
+      assert.match(from, /^(node:|\.\/[a-z-]+\.ts$|\.\.\/\.\.\/\.\.\/libs\/payroll-nz\/src\/)/, `${name} imports ${from}`);
+      if (from.startsWith('./') && !names.includes(from.slice(2))) names.push(from.slice(2));
     }
   }
+  assert.deepEqual(names.sort(), ['compare-main.ts', 'compare.ts', 'csv.ts', 'leave.ts']);
 });
 
 const leaveHeader = 'period_start,period_end,gross,leave_days,leave_pay,employed_since,days_in_week,ordinary_weekly_pay';

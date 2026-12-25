@@ -26,6 +26,8 @@ argument.
 | `bank lines --tenant T --account CODE` | Lists the stored lines. |
 | `bank remove-upload --tenant T --upload ID` | Marks the lines one `--save` of a file stored as removed. |
 | `bank exclude --tenant T --line ID --reason R` | Marks a line as not counting; `bank include` undoes it. |
+| `bank same --tenant T --line ID --as ID` | Says that a held line is one already stored, the `--as` line. |
+| `bank different --tenant T --line ID` | Says that a held line is its own, so that it counts. |
 | `bank code --tenant T --line ID` | Shows how a line would be booked from the parts on standard input, and with `--book` books it. |
 | `bank undo --tenant T --line ID` | Shows what would undo a coded line, and with `--book` books the reversal. |
 | `open-items import --tenant T` | Reads unpaid invoices and bills from standard input and shows their totals; with `--book` stores them. |
@@ -411,6 +413,19 @@ no rate takes the latest of the 4 days before it; `rates list --date` shows whic
 `rates list` prints one rate a line: date, currency, quote, rate and then the source,
 which is the rest of the line.
 
+The browser interface's server takes the same file at `POST /api/rates/import`, sent
+as `text/csv`, with `dryRun=true` to check it and `confirm=true` for a change over
+the limit. It answers the counts `added`, `corrected` and `unchanged`, so the same
+file sent again answers everything as unchanged. A refused file names each row and a
+code in `error.details`: `rate_change` is the one `confirm=true` accepts, and every
+other needs the file, the settings or the books put right.
+
+`GET /api/rates?currency=USD` lists the rates of a currency, newest first, 100 dates
+that have a rate at a time. `next`, when it is not null, is the `before` to ask for
+the older ones with. A currency or `before` it cannot read answers 400. No screen
+uses these yet. `serve` reads the rate settings below and does not start on one it
+cannot read.
+
 ## Tax registration and account roles
 
 ```sh
@@ -448,10 +463,12 @@ it, unbind first.
 `--unbind` stops it and forgets the time of its last pull.
 
 `listen` serves the feeds. An answer counts the lines sent: `added`, `known`,
-`before_start` and `held`, a line kept aside because a file or an earlier feed
-may have stored it already. A line whose id is already stored is `known`: a
-changed amount, date or description is not yet kept, nor is it noticed that a
-line is gone, so `changed` and `gone` are 0. It registers the target `accounting` at the core, with
+`changed`, `before_start` and `held`, a line kept aside because a file, an earlier
+feed or a coded line now gone may be it. A `changed` line keeps the new amount,
+date or description beside the old ones. `gone` counts the lines this call marked
+gone: sent by this feed before, dated inside the request's range, and not in it.
+They are not removed, and the mark is cleared when the bank sends them again, which
+counts them as `known` or `changed`. It registers the target `accounting` at the core, with
 the scope `accounting.bank_lines`, so the core's configuration names that target
 and lets this plugin register it, and grants each feed the scope for its tenant.
 Whoever can reach the port can use up its 16 connections and make the listener
@@ -468,7 +485,8 @@ A refused request says why in the `magntre-refusal` trailer:
 
 A refusal of one line also has `magntre-line`, counted from 0, and
 `magntre-field`. A feed with more than 1,000 lines sends them as shorter ranges
-of dates. The same request is refused again until the feed or the books
+of dates. A day of more than 1,000 lines cannot be sent: each part of it would
+mark the others gone. The same request is refused again until the feed or the books
 change: a `STALE_PULL` needs a newer pull, and a `CLOCK_AHEAD` a corrected
 clock. Pending lines and the balance are accepted and not yet kept.
 Each call is logged with the tenant, the feed's name and the
@@ -482,9 +500,23 @@ counts or the reason.
 | `ACCOUNTING_CORE_ADDRESS`, `ACCOUNTING_CORE_CA`, `ACCOUNTING_CORE_SECRET_FILE` | The core, as for the commands that call the ledger. |
 | `ACCOUNTING_CORE_ISSUER` | The `issuer` of the core's configuration. |
 
-A line marked `[held]` may be one that a file or an earlier feed already stored:
-the same date and amount. `bank exclude` leaves it marked and the file's line counting. Lines a feed
-sent cannot be removed as an upload, only excluded one by one.
+In `bank lines`, a line marked `[gone at the bank]` is no longer sent by the
+feed. It is not coded, and if it was coded before, it stays so until `bank undo`.
+A coded line marked `[changed at the bank]` has another amount or date than the
+one that was coded: undo it and code it again.
+
+A line marked `[held]` may be one already stored. Say which it is:
+
+- `bank same --line <held> --as <stored>`: the stored line is a file's or an
+  earlier feed's with the same date and amount, or a coded line marked gone with
+  the same amount, at most 3 days apart. The stored line stays, with its coding,
+  takes the feed's ids, date and description, and the held line is removed. This
+  is not undone.
+- `bank different --line <held>`: the line counts and can be coded.
+
+An upload with a line that a feed sends too is not removed: exclude its lines
+instead. Lines a feed sent cannot be removed as an upload, only excluded one by
+one.
 
 ## Delivery to the ledger
 
@@ -543,9 +575,9 @@ gives it any, and own nothing. `migrate` grants it what it needs.
 | `ACCOUNTING_MIGRATOR_DATABASE_PASSWORD_FILE` | `migrate` | A file holding that role's password. |
 | `ACCOUNTING_DATABASE_PASSWORD_FILE` | every other command | A file holding that role's password. |
 | `ACCOUNTING_BANK_FILE_BYTES` | `bank import` | Largest statement file: 1048576 unless set. |
-| `ACCOUNTING_RATE_MAX_CHANGE_PERCENT` | `rates` | The largest move from the previous date a rate may make without `--confirm`: 10. |
+| `ACCOUNTING_RATE_MAX_CHANGE_PERCENT` | `rates`, `serve` | The largest move from the previous date a rate may make without `--confirm`: 10. |
 | `ACCOUNTING_RATE_MAX_AGE_DAYS` | `rates list --date` | How many days back a date without a rate may look: 4. |
-| `ACCOUNTING_RATE_RANGES` | `rates` | Plausible home value of one unit, such as `USD:1-3,EUR:1.2-3`, replacing the usual range of each currency named. |
+| `ACCOUNTING_RATE_RANGES` | `rates`, `serve` | Plausible home value of one unit, such as `USD:1-3,EUR:1.2-3`, replacing the usual range of each currency named. |
 | `ACCOUNTING_CORE_ADDRESS` | commands that call the ledger, and `serve` | `host:port` of the core's token service. |
 | `ACCOUNTING_CORE_CA` | commands that call the ledger, and `serve` | A PEM file with the authority of the core's certificate. |
 | `ACCOUNTING_CORE_SECRET_FILE` | commands that call the ledger, and `serve` | A file holding this plugin's secret. |

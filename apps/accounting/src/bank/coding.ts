@@ -30,6 +30,8 @@ type Line = {
   currency: string;
   version: number;
   excluded: string | null; held: boolean;
+  gone: boolean;
+  early: boolean;
 };
 
 const unknown = refused({ code: 'no_line', message: 'there is no such line, or its upload is removed' });
@@ -49,7 +51,8 @@ export async function liveMatch(client: PoolClient, tenant: string, line: string
 async function storedLine(client: PoolClient, tenant: string, line: string): Promise<Line | undefined> {
   const { rows } = await client.query<Line>(
     `SELECT l.bank_account_id AS account, b.account_id AS bank, v.line_date::text AS date, v.amount::text AS amount,
-       v.currency, v.number AS version, l.excluded_reason AS excluded, l.held
+       v.currency, v.number AS version, l.excluded_reason AS excluded, l.held, l.gone_at IS NOT NULL AS gone,
+       v.line_date < b.first_date AS early
      FROM bank_lines l
      JOIN bank_accounts b ON b.tenant_id = l.tenant_id AND b.id = l.bank_account_id
      JOIN bank_line_versions v ON v.tenant_id = l.tenant_id AND v.line_id = l.id
@@ -105,6 +108,8 @@ async function plan(client: PoolClient, tenant: string, id: string, parts: Part[
   if (!line) return unknown;
   if (line.excluded !== null) return refused({ code: 'excluded', message: 'the line is excluded' });
   if (line.held) return refused({ code: 'held', message: 'the line is held: it may duplicate a filed one' });
+  if (line.gone) return refused({ code: 'gone', message: 'the line is gone at the bank' });
+  if (line.early) return refused({ code: 'before_start', message: 'the line is dated before the first date' });
   const match = await liveMatch(client, tenant, id);
   if (match) {
     const next = match.state === 'pending' ? 'send it with outbox deliver' : 'undo it first';

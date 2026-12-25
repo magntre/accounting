@@ -189,11 +189,15 @@ test('lines are stored once, marked and never deleted, and only for their tenant
   assert.equal((await command(`bank remove-upload --upload ${id}`))[0], exit.refusedInput);
   assert.equal((await command(`bank include --line ${line}`))[0], exit.refusedInput);
   assert.match((await run(' --save'))[1], /row 4: new[^]*stored: 1 lines/);
+  await connected('postgres', async (client) => {
+    const gone = client.query('UPDATE bank_lines SET gone_at = now() WHERE removed_at IS NOT NULL');
+    await assert.rejects(gone, /only excluded, included, marked gone, decided or removed/);
+  });
 
   await assert.rejects(inTenant('UPDATE bank_line_versions SET amount = 1'), /permission denied/);
   await connected('postgres', async (client) => {
     await assert.rejects(client.query('UPDATE bank_uploads SET removed_at = NULL'), /only removed, once/);
-    await assert.rejects(client.query('UPDATE bank_lines SET file_row = 9'), /only excluded, included or removed/);
+    await assert.rejects(client.query('UPDATE bank_lines SET file_row = 9'), /only excluded, included, marked gone, decided or removed/);
     for (const table of ['bank_uploads', 'bank_lines', 'bank_line_versions']) {
       await assert.rejects(client.query(`DELETE FROM ${table}`), /not allowed/);
     }

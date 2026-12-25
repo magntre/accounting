@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { refusedByAccount } from './feed-import.ts';
-import { readPull, sortPull, type FeedLine, type ImportRequest, type Pull } from './feed.ts';
+import { mayBeSame, readPull, sortPull, type FeedLine, type ImportRequest, type Kept, type Pull } from './feed.ts';
 
 const now = new Date('2026-07-10T00:00:00Z');
 const money = (amount: string, currency = 'NZD') => ({ amount, currency });
@@ -88,21 +88,36 @@ const line = (id: string, more: Partial<FeedLine> = {}): FeedLine => ({
   currency: 'NZD',
   ...more,
 });
-const filed = { date: '2026-07-02', amount: -500n, description: 'From a file', source: 'file', fileRow: null } as const;
-const sorted = (lines: FeedLine[], ids: [string, string][] = [], candidates = [] as (typeof filed)[]) => {
-  const { counts, add, aliases } = sortPull(lines, { ids: new Map(ids), candidates }, '2026-07-01');
+const kept = (key: string, more: Partial<Kept> = {}): Kept => ({
+  line: key,
+  version: 1,
+  date: '2026-07-02',
+  amount: -500n,
+  description: 'Payee',
+  own: true,
+  held: false,
+  gone: false,
+  matched: false,
+  ...more,
+});
+const filed = (key: string, more: Partial<Kept> = {}) => kept(key, { own: false, ...more });
+const sorting = (lines: FeedLine[], ids: [string, string][] = [], stored: Kept[] = []) =>
+  sortPull({ from: '2026-07-01', to: '2026-07-09', lines }, { ids: new Map(ids), lines: stored }, '2026-07-01');
+const sorted = (lines: FeedLine[], ids: [string, string][] = [], stored: Kept[] = []) => {
+  const { counts, add, aliases } = sorting(lines, ids, stored);
   const { added, known, held, before_start } = counts;
   return { counts: [added, known, held, before_start], add: add.map((one) => `${one.id}${one.held ? ' held' : ''}`), aliases };
 };
 
 test('new lines are added, even two alike, and known ids are left', () => {
-  const result = sorted([line('a'), line('b'), line('c')], [['a', 'stored']]);
+  const result = sorted([line('a'), line('b'), line('c')], [['a', 'stored']], [kept('stored')]);
   assert.deepEqual(result, { counts: [2, 1, 0, 0], add: ['b', 'c'], aliases: [] });
 });
 
 test('a previous id names a stored line once, and not one the request has already', () => {
   const ids: [string, string][] = [['old', 'first'], ['kept', 'second']];
-  const result = sorted([line('n1', { previous: 'old' }), line('n2', { previous: 'old' }), line('kept'), line('n3', { previous: 'kept' })], ids);
+  const lines = [line('n1', { previous: 'old' }), line('n2', { previous: 'old' }), line('kept'), line('n3', { previous: 'kept' })];
+  const result = sorted(lines, ids, [kept('first'), kept('second')]);
   assert.deepEqual(result, { counts: [2, 2, 0, 0], add: ['n2', 'n3'], aliases: [{ id: 'n1', line: 'first' }] });
 });
 
@@ -112,6 +127,95 @@ test('a line before the first date is counted and not stored', () => {
 
 test('as many lines are held as file lines could be them, in date and id order', () => {
   const lines = [line('c'), line('a'), line('b'), line('d', { amount: 1n })];
-  const result = sorted(lines, [], [filed, filed]);
+  const result = sorted(lines, [], [filed('one'), filed('two')]);
   assert.deepEqual(result, { counts: [2, 0, 2, 0], add: ['a held', 'b held', 'c', 'd'], aliases: [] });
+});
+
+test('a held file line and a gone uncoded one hold nothing back', () => {
+  for (const state of [{ held: true }, { gone: true }]) {
+    assert.deepEqual(sorted([line('a')], [], [filed('one', state)]).add, ['a']);
+  }
+  assert.deepEqual(sorted([line('a')], [], [filed('one', { gone: true, matched: true })]).add, ['a held']);
+});
+
+test('a held line already waiting uses up the line it may be', () => {
+  const waiting = kept('waiting', { held: true });
+  assert.deepEqual(sorted([line('x'), line('a')], [['x', 'waiting']], [waiting, filed('one')]).add, ['a']);
+  assert.deepEqual(sorted([line('x'), line('a')], [['x', 'waiting']], [waiting, filed('one'), filed('two')]).add, ['a held']);
+});
+
+test('other values under a known id add a version, decided by the first id in date and id order', () => {
+  const ids: [string, string][] = [['b', 'stored'], ['a', 'stored']];
+  const { counts, versions } = sorting(
+    [line('b', { amount: -900n }), line('a', { amount: -600n })],
+    ids,
+    [kept('stored', { version: 2 })],
+  );
+  assert.deepEqual(versions, [{ line: 'stored', number: 3, date: '2026-07-02', amount: -600n, description: 'Payee' }]);
+  assert.deepEqual([counts.known, counts.changed, counts.gone], [1, 1, 0]);
+  for (const change of [{ date: '2026-07-03' }, { description: 'Other' }]) {
+    const version = { line: 'stored', number: 2, date: '2026-07-02', amount: -500n, description: 'Payee', ...change };
+    assert.deepEqual(sorting([line('a', change)], ids, [kept('stored')]).versions, [version]);
+  }
+});
+
+test('a line of this feed in the range with none of its ids in the request is gone, until one returns', () => {
+  const stored = [
+    kept('absent'),
+    kept('outside', { date: '2026-07-10' }),
+    kept('already', { gone: true }),
+    filed('file', { amount: 1n }),
+    kept('returned', { gone: true }),
+  ];
+  const result = sorting([line('r')], [['r', 'returned']], stored);
+  assert.deepEqual([result.gone, result.back, result.counts.gone], [['absent'], ['returned'], 1]);
+});
+
+test('a line dated on an end of the range is gone when absent', () => {
+  const stored = [kept('first', { date: '2026-07-01' }), kept('last', { date: '2026-07-09' }), kept('before', { date: '2026-06-30' })];
+  assert.deepEqual(sorting([], [], stored).gone, ['first', 'last']);
+});
+
+test('as many new and waiting lines as can be are near a gone one each', () => {
+  const moved = (key: string, date: string) => kept(key, { date, matched: true, gone: true });
+  const waiting = kept('waiting', { date: '2026-07-06', held: true });
+  const stored = [moved('early', '2026-07-04'), moved('late', '2026-07-07'), waiting];
+  assert.deepEqual(sorted([line('w'), line('new', { date: '2026-07-01' })], [['w', 'waiting']], stored).add, ['new held']);
+  const one = [moved('only', '2026-07-04'), waiting];
+  assert.deepEqual(sorted([line('w'), line('new', { date: '2026-07-01' })], [['w', 'waiting']], one).add, ['new']);
+});
+
+test('a new id near a matched gone line of its amount is held, once for each', () => {
+  const moved = (date: string, more: Partial<Kept> = {}) => kept('old', { date, matched: true, ...more });
+  const held = (stored: Kept) => sorting([line('new'), line('second')], [], [stored]).add.map((one) => one.held);
+  assert.deepEqual(held(moved('2026-07-05')), [true, false]);
+  assert.deepEqual(held(moved('2026-06-29', { gone: true })), [true, false]);
+  assert.deepEqual(held(moved('2026-07-06')), [false, false]);
+  assert.deepEqual(held(moved('2026-07-02', { amount: -501n })), [false, false]);
+  assert.deepEqual(held(moved('2026-07-02', { matched: false })), [false, false]);
+});
+
+test('a held line can be joined only to a filed line of its day or a coded gone line nearby', () => {
+  const wanted = { date: '2026-07-05', amount: -500n };
+  const stored: Kept = { line: 'l', version: 1, description: 'Payee', ...wanted, own: false, held: false, gone: false, matched: false };
+  const fits = (change: Partial<Kept>) => mayBeSame(wanted, { ...stored, ...change });
+  const moved = { own: true, gone: true, matched: true };
+  assert.equal(fits({}), true);
+  assert.equal(fits({ gone: true, matched: true }), true);
+  assert.equal(fits({ ...moved, date: '2026-07-02' }), true);
+  assert.equal(fits({ ...moved, date: '2026-07-08' }), true);
+  for (const change of [
+    { date: '2026-07-04' },
+    { amount: -501n },
+    { held: true },
+    { gone: true },
+    { own: true },
+    { ...moved, matched: false },
+    { ...moved, gone: false },
+    { ...moved, held: true },
+    { ...moved, date: '2026-07-09' },
+    { ...moved, amount: -501n },
+  ]) {
+    assert.equal(fits(change), false, Object.keys(change).join());
+  }
 });

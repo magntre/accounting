@@ -12,7 +12,7 @@ The fixtures prove themselves against a few planted pages. `tests/app.spec.ts` d
 
 ## Signing in
 
-The stack runs the test sign-in provider of `apps/accounting/test/provider` at `https://provider:8443`. It asks nothing
+The stack runs the test sign-in provider of `libs/signin/test` at `https://provider:8443`. It asks nothing
 and signs in its one invented user, whom `apps/web-e2e/seed.sql` links to a user of the app named Robin Vale. A spec
 signs in by opening `/signin` and using the button, as `tests/signin.spec.ts` does; no one-time code is needed. Such a
 spec says `test.use({ signsIn: true })`, which lets the page reach the provider and lets through the browser's report of

@@ -6,6 +6,9 @@ export type Table = { name: string; enabled: boolean; forced: boolean; rewritabl
 export type Expected = Record<string, { policies: string[]; triggers: string[]; deletes?: true }>;
 export type Facts = { roles: Role[]; owned: string[]; creates: string[]; historyWritable: boolean; applied: Applied[]; tables: Table[] };
 
+const tenantOnly = '(tenant_id = ( SELECT current_tenant_id() AS current_tenant_id))';
+export const tenantPolicy = `tenant PERMISSIVE ALL {public} ${tenantOnly} ${tenantOnly}`;
+
 export function judge(facts: Facts, files: Migration[], expectedTables: Expected): string[] {
   const problems: string[] = [];
   for (const role of facts.roles) {
@@ -66,10 +69,10 @@ export async function readFacts(client: PoolClient): Promise<Facts> {
   const migrated = await client.query<{ found: boolean }>(
     "SELECT to_regclass('public.schema_migrations') IS NOT NULL AS found",
   );
-  const applied = migrated.rows[0].found
+  const applied = migrated.rows[0]!.found
     ? (await client.query<Applied>('SELECT name, sha256 FROM public.schema_migrations')).rows
     : [];
-  const history = migrated.rows[0].found
+  const history = migrated.rows[0]!.found
     ? await client.query<{ writable: boolean }>(
         "SELECT has_table_privilege('public.schema_migrations', 'INSERT, UPDATE, DELETE, TRUNCATE') AS writable",
       )
@@ -90,7 +93,7 @@ export async function readFacts(client: PoolClient): Promise<Facts> {
     roles: roles.rows,
     owned: owned.rows.map(({ name }) => name),
     creates: creates.rows.map(({ name }) => name),
-    historyWritable: history?.rows[0].writable ?? false,
+    historyWritable: history?.rows[0]!.writable ?? false,
     applied,
     tables: tables.rows,
   };

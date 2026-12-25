@@ -1,5 +1,4 @@
 import { isDate } from '../dates.ts';
-import { classify, type Stored } from './duplicates.ts';
 import type { Line } from './statement.ts';
 
 export const feedLimits = { lines: 1000, aheadMs: 5 * 60_000 };
@@ -14,12 +13,31 @@ export type ImportRequest = {
 };
 
 export type FeedLine = Line & { id: string; previous?: string; currency: string };
-export type Pull = { account: string; pulledAt: Date; lines: FeedLine[] };
+export type Pull = { account: string; from: string; to: string; pulledAt: Date; lines: FeedLine[] };
 export type Status = 'INVALID_ARGUMENT' | 'NOT_FOUND' | 'FAILED_PRECONDITION';
 type At = { line: number; field: string };
 export type FeedRefusal = { refusal: { status: Status; reason: string; message: string; at?: At } };
 export type Counts = { added: number; known: number; changed: number; held: number; before_start: number; gone: number };
-export type Sorting = { counts: Counts; add: (FeedLine & { held: boolean })[]; aliases: { id: string; line: string }[] };
+export type Kept = {
+  line: string;
+  version: number;
+  date: string;
+  amount: bigint;
+  description: string;
+  own: boolean;
+  held: boolean;
+  gone: boolean;
+  matched: boolean;
+};
+export type Version = { line: string; number: number; date: string; amount: bigint; description: string };
+export type Sorting = {
+  counts: Counts;
+  add: (FeedLine & { held: boolean })[];
+  aliases: { id: string; line: string }[];
+  versions: Version[];
+  gone: string[];
+  back: string[];
+};
 
 export const refusedFeed = (status: Status, reason: string, message: string): FeedRefusal => ({
   refusal: { status, reason, message },
@@ -79,42 +97,113 @@ export function readPull(request: ImportRequest, now: Date): Pull | FeedRefusal 
       currency: line.amount!.currency,
     });
   }
-  return { account: request.bank_account_id, pulledAt, lines: read };
+  return { account: request.bank_account_id, from, to, pulledAt, lines: read };
 }
 
 const inOrder = (a: FeedLine, b: FeedLine) => (a.date + a.id < b.date + b.id ? -1 : 1);
 
-export function sortPull(
-  lines: FeedLine[],
-  stored: { ids: Map<string, string>; candidates: Stored[] },
-  firstDate: string,
-): Sorting {
-  const unknown = lines.filter((line) => !stored.ids.has(line.id));
-  const claimed = new Set(lines.flatMap((line) => stored.ids.get(line.id) ?? []));
+const heldDays = 3;
+
+const daysApart = (a: string, b: string) => Math.abs(Date.parse(a) - Date.parse(b)) / 86_400_000;
+
+function named(lines: FeedLine[], ids: Map<string, string>) {
+  const claimed = new Set(lines.flatMap((line) => ids.get(line.id) ?? []));
+  const found: { line: FeedLine; key: string }[] = [];
   const aliases: Sorting['aliases'] = [];
-  const fresh: FeedLine[] = [];
-  let early = 0;
-  for (const line of unknown.toSorted(inOrder)) {
-    const previous = line.previous === undefined ? undefined : stored.ids.get(line.previous);
-    if (previous !== undefined && !claimed.has(previous)) {
+  const unknown: FeedLine[] = [];
+  for (const line of lines.toSorted(inOrder)) {
+    const direct = ids.get(line.id);
+    const previous = line.previous === undefined ? undefined : ids.get(line.previous);
+    if (direct !== undefined) found.push({ line, key: direct });
+    else if (previous !== undefined && !claimed.has(previous)) {
       claimed.add(previous);
       aliases.push({ id: line.id, line: previous });
-    } else if (line.date < firstDate) early += 1;
-    else fresh.push(line);
+      found.push({ line, key: previous });
+    } else unknown.push(line);
   }
-  const verdicts = classify(fresh, stored.candidates, 'feed');
-  const add = fresh.map((line, index) => ({ ...line, held: verdicts[index] !== 'new' }));
-  const held = add.filter((line) => line.held).length;
+  return { found, aliases, unknown };
+}
+
+function changes(found: { line: FeedLine; key: string }[], stored: Map<string, Kept>): Version[] {
+  const first = new Map<string, FeedLine>();
+  for (const { line, key } of found) if (!first.has(key)) first.set(key, line);
+  return [...first].flatMap(([key, { date, amount, description }]) => {
+    const kept = stored.get(key)!;
+    const same = kept.date === date && kept.amount === amount && kept.description === description;
+    return same ? [] : [{ line: key, number: kept.version + 1, date, amount, description }];
+  });
+}
+
+type Wanted = { date: string; amount: bigint };
+
+const isFiled = (line: Kept) => !line.own && !line.held && (!line.gone || line.matched);
+const isMoved = (line: Kept) => line.own && !line.held && line.matched && line.gone;
+const sameDay = (wanted: Wanted) => (line: Kept) => line.date === wanted.date && line.amount === wanted.amount;
+const near = (wanted: Wanted) => (line: Kept) =>
+  line.amount === wanted.amount && daysApart(line.date, wanted.date) <= heldDays;
+
+export const mayBeSame = (wanted: Wanted, line: Kept) =>
+  (isFiled(line) && sameDay(wanted)(line)) || (isMoved(line) && near(wanted)(line));
+
+function heldOnes(fresh: FeedLine[], stored: Kept[]): Set<FeedLine> {
+  const filed = stored.filter(isFiled);
+  const moved = stored.filter(isMoved);
+  const take = (from: Kept[], fits: (line: Kept) => boolean) => {
+    const found = from.findIndex(fits);
+    if (found >= 0) from.splice(found, 1);
+    return found >= 0;
+  };
+  const waiting = stored.filter((line) => line.own && line.held && !line.gone).filter((line) => !take(filed, sameDay(line)));
+  const held = new Set<FeedLine>();
+  for (const line of fresh) if (take(filed, sameDay(line))) held.add(line);
+  const taken = new Map<Kept, Wanted>();
+  const place = (wanted: Wanted, tried = new Set<Kept>()): boolean =>
+    moved.filter(near(wanted)).some((line) => {
+      if (tried.has(line)) return false;
+      tried.add(line);
+      const other = taken.get(line);
+      if (other && !place(other, tried)) return false;
+      taken.set(line, wanted);
+      return true;
+    });
+  for (const line of waiting) place(line);
+  for (const line of fresh) if (!held.has(line) && place(line)) held.add(line);
+  return held;
+}
+
+export function sortPull(
+  { from, to, lines }: Pick<Pull, 'from' | 'to' | 'lines'>,
+  stored: { ids: Map<string, string>; lines: Kept[] },
+  firstDate: string,
+): Sorting {
+  const { found, aliases, unknown } = named(lines, stored.ids);
+  const byKey = new Map(stored.lines.map((line) => [line.line, line]));
+  const present = new Set(found.map(({ key }) => key));
+  const gone = stored.lines
+    .filter((line) => line.own && !line.gone && line.date >= from && line.date <= to && !present.has(line.line))
+    .map((line) => line.line);
+  const leaving = new Set(gone);
+  const after = stored.lines.map((line) => ({
+    ...line,
+    gone: leaving.has(line.line) || (line.gone && !present.has(line.line)),
+  }));
+  const fresh = unknown.filter((line) => line.date >= firstDate);
+  const early = unknown.length - fresh.length;
+  const held = heldOnes(fresh, after);
+  const versions = changes(found, byKey);
   return {
     counts: {
-      added: add.length - held,
-      known: lines.length - fresh.length - early,
-      changed: 0,
-      held,
+      added: fresh.length - held.size,
+      known: found.length - versions.length,
+      changed: versions.length,
+      held: held.size,
       before_start: early,
-      gone: 0,
+      gone: gone.length,
     },
-    add,
+    add: fresh.map((line) => ({ ...line, held: held.has(line) })),
     aliases,
+    versions,
+    gone,
+    back: [...present].filter((key) => byKey.get(key)!.gone),
   };
 }

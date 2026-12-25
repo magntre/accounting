@@ -1,4 +1,31 @@
-# Payroll, New Zealand: comparing past pay runs
+# Payroll, New Zealand
+
+## Operator commands
+
+The commands are those of `apps/payroll-nz/src/commands.ts`. There is no deploy
+bundle yet, and no interface. The database is `payroll_nz`, on the installation's
+server, owned by the role `payroll_nz_migrator`. The role `payroll_nz_server`
+owns nothing. Both roles and the database are made by whoever runs the server.
+
+| Command | What it does |
+|---|---|
+| `migrate` | brings the database up to this release, as its owner |
+| `check` | refuses a database or a role that could get round tenant isolation; every command but `migrate` runs it first |
+| `setup --tenant T --time-zone Z` | records the employer of a tenant, once |
+
+Running `setup` again with the same values does nothing; with another time zone
+it is refused. A wrong tenant or time zone cannot be changed yet. Exit codes: `0`
+done, `1` failed, `2` input or settings refused, `3` the check refused the
+database.
+
+| Setting | Value |
+|---|---|
+| `PAYROLL_NZ_DATABASE` | `postgres://payroll_nz_server@host:5432/payroll_nz` |
+| `PAYROLL_NZ_MIGRATOR_DATABASE` | the same as the owner, for `migrate` only |
+| `…_PASSWORD_FILE` | a file holding the password of either |
+| `PAYROLL_NZ_INSECURE_DATABASE_CONNECTION` | `1` turns TLS off, for tests only |
+
+## Comparing past pay runs
 
 `compare.sh <folder>` works out past pays again with `libs/payroll-nz` and shows
 where they differ from what was paid.
@@ -39,7 +66,7 @@ of it. A rate of `3` means a temporary reduction that the employer follows.
 Extra pays, certificate rates (STC) and pays from before 1 April 2026 are not
 compared.
 
-## Annual holiday pay
+### Annual holiday pay
 
 A file with a `leave_days` column is the pay history of one person, one row per
 pay period, and only its holiday pay is compared. It has these columns, which

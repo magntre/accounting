@@ -5,6 +5,24 @@
 - `database/` is a plugin's own database: tenant transactions, numbered
   migrations, the check of roles and row-level security, and connection settings.
   Each plugin brings its own migrations, tables, roles and setting names.
+- `signin/` signs a person in at a provider and keeps the session: the provider
+  client, link codes, users, sessions and their events. An app gives it its
+  setting prefix, origin and cookie names and decides its own routes and
+  permissions. The provider returns to `/auth/callback` on that origin, and a
+  failed sign-in is sent to `/signin?error=`. The app keeps the tables `users`,
+  `identities`, `link_codes`, `sessions` and `events` in its own database, as
+  [accounting does](../apps/accounting/migrations/0002_users.sql), with the
+  lookups of [finding the tenant](../docs/adr/0004-finding-the-tenant.md). A test
+  provider is in `signin/test/`. Of the libraries here it imports only
+  `database/`. The prefix names the provider settings:
+  `<PREFIX>_SIGNIN_PROVIDERS` and, for each, `<PREFIX>_SIGNIN_<NAME>_ISSUER`,
+  `_CLIENT_ID`, `_CLIENT_SECRET_FILE`, `_TENANTS` and `_LABEL`.
+  `signin/src/web/` is what a web server puts in front of its routes, without a
+  framework: the check of host, origin and media type, the security headers with
+  a nonce for each page, the limits, the session and role check of one route,
+  and the serving of a built interface. The app names its media types, roles and
+  permissions and writes its own error answers. `/api`, `/auth` and `/healthz`
+  are never answered with the page.
 - `platform/` connects to the core and to other plugins: the TLS rules with a
   check of the whole certificate chain, gRPC calls, minting with a secret, and a
   token source. The token source reuses a token until fewer than 30 seconds of
@@ -12,6 +30,11 @@
 - `ledger/` is the ledger's client. Each call mints a token for the tenant and
   that method alone. The tenant given to it must come from a verified token or a
   signed-in user's session.
+- `payments/` writes the file of wage payments that a person uploads to their
+  bank: in New Zealand the BNZ import file, so the paying account must be at
+  that bank. A macron is written without the macron; anything else the file
+  cannot carry is refused. Start at `writeWageFile`. It imports no other
+  library here.
 - `payroll-nz/` is New Zealand payroll calculation, in
   [its own words](payroll-nz/README.md). It imports no other library here.
 - `platform-target/` is what a plugin that receives calls uses: core's token

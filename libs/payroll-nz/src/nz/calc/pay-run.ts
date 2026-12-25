@@ -47,7 +47,13 @@ export type OtherDeduction = {
   readonly name: string;
   readonly amount: Money;
   readonly authority: 'written-consent' | 'required-by-law' | null;
+  readonly provides?: Provided;
+  readonly agreedCashValue?: Money;
 };
+
+type Provided = keyof typeof percentOfMinimumWage;
+
+const percentOfMinimumWage = { board: 15n, lodging: 5n };
 
 export type PayRun = {
   readonly payDate: CalendarDate;
@@ -58,6 +64,7 @@ export type PayRun = {
   readonly bornOn: CalendarDate;
   readonly minimumWage: keyof MinimumWage | 'exemption-permit';
   readonly lowerWageConditionsMet?: boolean;
+  readonly payFixedBy: 'hour-or-piece' | 'day' | 'week' | 'other';
   readonly earnings: readonly Earning[];
   readonly endsEmployment: boolean;
   readonly earlierPays: readonly EarlierPay[];
@@ -110,6 +117,7 @@ const adultFromAge = 20;
 export function calculatePay(run: PayRun): CalculatedPay {
   check(run);
   checkMinimumForWork(run);
+  checkBoardAndLodging(run);
   const notices = leaveBelowMinimum(run);
   const { payDate, frequency, taxCode, endsEmployment } = run;
   const lines = paidLines(run.earnings);
@@ -179,10 +187,11 @@ function check(run: PayRun): void {
   if (kiwisaver.contribution === 'inside-the-pay-agreed') throw new Refusal('kiwisaver-inside-the-pay');
   if (deductions.some(({ authority }) => authority === null)) throw new Refusal('deduction-without-consent');
   if (run.minimumWage === 'exemption-permit') throw new Refusal('minimum-wage-exemption-permit');
+  if (run.payFixedBy !== 'hour-or-piece') throw new Refusal('pay-not-fixed-by-the-hour-or-piece');
   if (period.from > period.to) throw new InvalidInput('invalid-date', 'A pay period cannot end before it starts.');
   const amounts = [
     ...earnings.map((earning) => (earning.kind === 'time' ? earning.rate : earning.amount)),
-    ...deductions.map(({ amount }) => amount),
+    ...deductions.flatMap(({ amount, agreedCashValue }) => (agreedCashValue ? [amount, agreedCashValue] : [amount])),
   ];
   if (amounts.some(({ minor }) => minor < 0n)) {
     throw new InvalidInput('invalid-amount', 'A rate, an earning or a deduction cannot be negative.');
@@ -241,36 +250,60 @@ function checkMinutes(earning: Extract<Earning, { readonly kind: 'leave' | 'othe
   }
 }
 
-function checkMinimumForWork(run: PayRun): void {
-  let paid = 0n;
-  let least = 0n;
-  const count = (minutes: bigint, paidCentMinutes: bigint, on: CalendarDate) => {
-    const rate = minimumRate(run, on);
-    if (rate === null) return;
-    paid += paidCentMinutes;
-    least += minutes * rate;
-  };
-  let minutesGiven = false;
-  let forMinutesElsewhere = 0n;
-  for (const earning of run.earnings) {
+type TimedLine = { readonly minutes: bigint; readonly centMinutes: bigint; readonly on: CalendarDate; readonly worked: boolean };
+
+function timedLines({ earnings, period }: PayRun): readonly TimedLine[] {
+  return earnings.flatMap((earning): TimedLine[] => {
     if (earning.kind === 'time') {
-      minutesGiven ||= earning.minutes > 0n;
-      count(earning.minutes, earning.minutes * earning.rate.minor, earning.workedOn);
-    } else if (earning.kind === 'leave') {
-      minutesGiven = true;
-      if (earning.worked) count(earning.minutes, earning.amount.minor * 60n, earning.takenOn ?? run.period.to);
-    } else if (earning.kind === 'other-pay') {
-      if (earning.minutes === 'for-minutes-on-other-lines') forMinutesElsewhere += earning.amount.minor * 60n;
-      else if (earning.minutes !== 'not-wages') {
-        minutesGiven = true;
-        count(earning.minutes, earning.amount.minor * 60n, run.period.to);
-      }
+      const { minutes, rate, workedOn } = earning;
+      return [{ minutes, centMinutes: minutes * rate.minor, on: workedOn, worked: true }];
     }
+    if (earning.kind !== 'leave' && earning.kind !== 'other-pay') return [];
+    const { minutes, amount } = earning;
+    if (typeof minutes !== 'bigint') return [];
+    const on = (earning.kind === 'leave' ? earning.takenOn : undefined) ?? period.to;
+    return [{ minutes, centMinutes: amount.minor * 60n, on, worked: earning.kind === 'other-pay' || earning.worked === true }];
+  });
+}
+
+function checkMinimumForWork(run: PayRun): void {
+  const timed = timedLines(run);
+  let short = 0n;
+  for (const { minutes, centMinutes, on, worked } of timed) {
+    if (!worked) continue;
+    const rate = minimumRate(run, on);
+    if (rate !== null && centMinutes < minutes * rate) short += minutes * rate - centMinutes;
   }
-  if (forMinutesElsewhere > 0n && !minutesGiven) {
+  const forMinutesElsewhere = sum(
+    run.earnings.filter((earning) => earning.kind === 'other-pay').filter(({ minutes }) => minutes === 'for-minutes-on-other-lines'),
+  );
+  if (forMinutesElsewhere > 0n && !timed.some(({ minutes }) => minutes > 0n)) {
     throw new InvalidInput('invalid-choice', 'Give on another line the minutes that pay without minutes of its own is for.');
   }
-  if (paid + forMinutesElsewhere < least) throw new Refusal('below-minimum-wage');
+  if (forMinutesElsewhere * 60n < short) throw new Refusal('below-minimum-wage');
+}
+
+function checkBoardAndLodging(run: PayRun): void {
+  if (run.deductions.some(({ provides, agreedCashValue }) => agreedCashValue !== undefined && provides === undefined)) {
+    throw new InvalidInput('invalid-choice', 'Only board or lodging has an agreed cash value.');
+  }
+  for (const provided of Object.keys(percentOfMinimumWage) as Provided[]) {
+    const [deduction, another] = run.deductions.filter(({ provides }) => provides === provided);
+    if (another) throw new InvalidInput('invalid-choice', 'Give one deduction for board and one for lodging.');
+    if (!deduction) continue;
+    const cap = deduction.agreedCashValue?.minor ?? shareOfMinimumWage(run, percentOfMinimumWage[provided]);
+    if (cap !== null && deduction.amount.minor > cap) throw new Refusal('board-or-lodging-over-the-cap');
+  }
+}
+
+function shareOfMinimumWage(run: PayRun, percent: bigint): bigint | null {
+  if (minimumRate(run, run.period.to) === null) return null;
+  let centMinutes = 0n;
+  for (const line of timedLines(run)) {
+    const atMinimum = line.minutes * (minimumRate(run, line.on) ?? 0n);
+    centMinutes += line.worked || atMinimum < line.centMinutes ? atMinimum : line.centMinutes;
+  }
+  return (centMinutes * percent) / (100n * 60n);
 }
 
 function leaveBelowMinimum(run: PayRun): readonly Notice[] {

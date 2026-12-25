@@ -33,6 +33,7 @@ services:
       POSTGRES_HOST_AUTH_METHOD: trust
     volumes:
       - ./apps/accounting/test/roles.sql:/docker-entrypoint-initdb.d/roles.sql:ro
+      - ./apps/payroll-nz/test/roles.sql:/docker-entrypoint-initdb.d/payroll-nz.sql:ro
     tmpfs:
       - /var/lib/postgresql
     networks: [database]

@@ -24,6 +24,7 @@ const week: PayRun = {
   taxCode: parseTaxCode('M'),
   bornOn: parseDate('1990-05-05'),
   minimumWage: 'adult',
+  payFixedBy: 'hour-or-piece',
   earnings: [time(1800n, 3000n), { kind: 'other-pay', name: 'Allowance', amount: nzd(2628n), minutes: 'not-wages' }],
   endsEmployment: false,
   earlierPays: [],
@@ -308,18 +309,62 @@ test('work is held to the minimum wage for the minutes paid', () => {
   assert.throws(paying([otherPay(95_800n, 2400n)], intoApril), { code: 'minimum-wage-not-entered' });
 });
 
-test('the minimum wage is tested on the work of the pay period together, not line by line', () => {
+test('each line of work reaches the minimum wage, and only pay for minutes on other lines makes up a shortfall', () => {
   const commission = otherPay(30_000n, 'for-minutes-on-other-lines');
+  assert.throws(paying([time(600n, 1_500n), time(1_800n, 3_000n)]), below);
+  assert.throws(paying([time(2_340n, 3_000n), time(60n, 0n, '2027-03-23', 'Unpaid')]), below);
+  assert.throws(paying([otherPay(95_799n, 2400n), otherPay(200_000n, 480n)]), below);
   assert.doesNotThrow(paying([otherPay(90_000n, 2400n), commission]));
   assert.doesNotThrow(paying([otherPay(90_000n, 2400n), otherPay(5_800n, 'for-minutes-on-other-lines')]));
   assert.throws(paying([otherPay(90_000n, 2400n), otherPay(5_799n, 'for-minutes-on-other-lines')]), below);
-  assert.doesNotThrow(paying([time(60n, 3_000n), time(1n, 100n, '2027-03-23', 'Overtime')]));
-  assert.doesNotThrow(paying([time(60n, 2_090n), time(60n, 2_700n)]));
-  assert.throws(paying([time(60n, 2_089n), time(60n, 2_700n)]), below);
+  assert.doesNotThrow(paying([time(60n, 2_090n), time(60n, 2_700n), otherPay(305n, 'for-minutes-on-other-lines')]));
+  assert.throws(paying([time(60n, 2_090n), time(60n, 2_700n), otherPay(304n, 'for-minutes-on-other-lines')]), below);
   assert.throws(paying([otherPay(90_000n, 2400n), otherPay(30_000n, 'not-wages')]), below);
   assert.throws(paying([otherPay(90_000n, 2400n), sick(100_000n, 480n)]), below);
   assert.throws(paying([commission]), { code: 'invalid-choice', message: /minutes/ });
   assert.doesNotThrow(paying([sick(95_800n, 2400n), commission]));
+});
+
+test('a board or lodging deduction is at most the value agreed, or a share of the minimum wage (s 7(1))', () => {
+  const taken = (provides: 'board' | 'lodging', amount: bigint, agreed?: bigint, changes: Partial<PayRun> = {}) =>
+    paying([otherPay(200_000n, 2400n)], {
+      deductions: [
+        { name: provides, amount: nzd(amount), authority: 'written-consent', provides, ...(agreed !== undefined && { agreedCashValue: nzd(agreed) }) },
+      ],
+      ...changes,
+    });
+  const over = { code: 'board-or-lodging-over-the-cap' } as const;
+  assert.doesNotThrow(taken('board', 14_370n));
+  assert.throws(taken('board', 14_371n), over);
+  assert.doesNotThrow(taken('lodging', 4_790n));
+  assert.throws(taken('lodging', 4_791n), over);
+  assert.doesNotThrow(taken('board', 20_000n, 20_000n));
+  assert.throws(taken('lodging', 3_001n, 3_000n), over);
+  assert.doesNotThrow(taken('board', 50_000n, undefined, { bornOn: parseDate('2012-03-23') }));
+  const odd = (amount: bigint) =>
+    paying([otherPay(200_000n, 2401n)], { deductions: [{ name: 'Board', amount: nzd(amount), authority: 'written-consent', provides: 'board' }] });
+  assert.doesNotThrow(odd(14_375n));
+  assert.throws(odd(14_376n), over);
+  assert.throws(taken('board', 100n, -1n), { code: 'invalid-amount' });
+  const withLeave = (cents: bigint, amount: bigint) =>
+    paying([otherPay(200_000n, 2400n), sick(cents, 2400n)], {
+      deductions: [{ name: 'Board', amount: nzd(amount), authority: 'written-consent', provides: 'board' }],
+    });
+  assert.throws(withLeave(0n, 14_371n), over);
+  assert.doesNotThrow(withLeave(200_000n, 28_740n));
+  assert.throws(withLeave(200_000n, 28_741n), over);
+  const board = { name: 'Board', amount: nzd(100n), authority: 'written-consent', provides: 'board' } as const;
+  assert.throws(paying([otherPay(95_800n, 2400n)], { deductions: [board, board] }), { code: 'invalid-choice' });
+  const tools = { name: 'Tools', amount: nzd(100n), authority: 'written-consent', agreedCashValue: nzd(100n) } as const;
+  assert.throws(paying([otherPay(95_800n, 2400n)], { deductions: [tools] }), { code: 'invalid-choice' });
+});
+
+test('pay fixed by the day, week or longer is refused until its own minimum is worked out', () => {
+  for (const payFixedBy of ['day', 'week', 'other', undefined] as const) {
+    assert.throws(paying([otherPay(95_800n, 2400n)], { payFixedBy: payFixedBy as PayRun['payFixedBy'] }), {
+      code: 'pay-not-fixed-by-the-hour-or-piece',
+    });
+  }
 });
 
 test('leave not worked below the minimum wage is paid with a notice of both figures', () => {

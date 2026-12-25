@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { createServer } from 'node:https';
 import { text } from 'node:stream/consumers';
-import { testProvider } from './provider.ts';
+import { testProvider } from '../../../../libs/signin/test/provider.ts';
 
 const issuer = 'https://provider:8443';
 const provider = testProvider(issuer);

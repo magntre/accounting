@@ -7,6 +7,8 @@ export const routes = {
   opening: 'api/opening',
   bankAccounts: 'api/bank/accounts',
   bankLines: 'api/bank/accounts/:id/lines',
+  rates: 'api/rates',
+  ratesImport: 'api/rates/import',
 } as const;
 
 export type Providers = { providers: { name: string; label: string }[] };
@@ -59,3 +61,15 @@ export type BankAccounts = { accounts: BankAccountView[] };
 export type BankLine = { id: string; date: string; amount: Money; description: string; excluded: string | null; held: boolean };
 
 export type BankLines = { lines: BankLine[]; next: string | null };
+
+export type RateView = {
+  currency: string;
+  date: string;
+  quote: 'home_per_foreign' | 'foreign_per_home';
+  rate: string;
+  source: string;
+};
+
+export type Rates = { rates: RateView[]; next: string | null };
+
+export type RatesImported = { added: number; corrected: number; unchanged: number };

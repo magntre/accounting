@@ -1,8 +1,5 @@
-import type { ErrorCode } from './errors.ts';
-
 export const noncePlaceholder = '__CSP_NONCE__';
 
-const mediaTypes = ['application/json', 'text/csv'];
 const reserved = /^\/(api|auth|healthz)(\/|$)/i;
 const signIn = /^\/(api\/signin|auth)(\/|$)/i;
 const hashed = /-[A-Z0-9]{8}\.[a-z0-9]+$/;
@@ -14,7 +11,9 @@ export function hostAllowed(host: string | undefined, origin: URL): boolean {
 
 export type Request = { method: string; host?: string; origin?: string; contentType?: string };
 
-export function refusal(request: Request, origin: URL): ErrorCode | undefined {
+export type Refusal = 'wrong_host' | 'wrong_origin' | 'unsupported_media_type';
+
+export function refusal(request: Request, origin: URL, mediaTypes: readonly string[]): Refusal | undefined {
   if (!hostAllowed(request.host, origin)) return 'wrong_host';
   if (request.method === 'GET' || request.method === 'HEAD') return undefined;
   if (request.origin !== origin.origin) return 'wrong_origin';
