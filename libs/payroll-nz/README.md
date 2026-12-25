@@ -105,7 +105,30 @@ refused (Employment Leave Act 2026, Schedule 1, clause 6).
 - Casual work is refused, so the hours test for leave without 6 months of
   continuous employment is not built.
 
-Final pay is not worked out yet.
+## Final pay
+
+- `endsOn` is the last day of employment. Each `dayPay` is one day's relevant or
+  average daily pay.
+- Holiday pay at the end of employment, not the wages to the end date: untaken
+  alternative days, untaken annual holidays, the public holidays that would have
+  fallen within them, then 8% (ss 23 to 27, 40(3) and 60).
+- The 8% base is gross earnings since employment began, or since annual holidays
+  last became due, with those three amounts added. Give the earnings without
+  them, and with the final wages. Only contractual pay for time worked, paid
+  leave and other pay counts. Holidays paid in advance come off.
+- Alternative holidays are given in whole days, untaken annual holidays in
+  hundredths of a day.
+- With `lastEntitledOn` left out, holidays are taken to be due on the anniversary
+  of starting. The employer gives the date when unpaid leave or a closedown moved
+  it, or `'not-yet'` when the moved date has not come, which is refused after 24
+  months.
+- `holidaysWithinLeave` finds the public holidays from the days the employee
+  would otherwise have worked, which the employer decides. Give it the untaken
+  days, and give their pay as `publicHolidaysInLeave`.
+- More paid in advance than the 8% comes to is refused, with the code
+  `leave-advance-above-final-pay`. Sick, family violence and
+  bereavement leave are not paid out. Tax on a final pay is worked out with the
+  pay run.
 
 ## Refusals
 
@@ -127,6 +150,10 @@ Revenue (New Zealand), used under
 - Payroll calculations and business rules specification, 1 April 2027 to
   31 March 2028, draft.
 - Payday software developers casebook (CASE), V0.8, 09 December 2026.
+
+The day counts in two final pay tests follow the examples of Employment New
+Zealand's [Final pay](https://www.employment.govt.nz/pay-and-hours/pay-and-wages/final-pay)
+page, modified 2 November 2026.
 
 ```sh
 ./dev nx run-many -t typecheck test -p payroll-nz
