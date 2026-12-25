@@ -94,8 +94,9 @@ refused (Employment Leave Act 2026, Schedule 1, clause 6).
 - Dates are entered for 2027 and 2028. Easter, the Monday holidays and Matariki
   change each year. Matariki comes from the Matariki Advisory Committee, Matariki
   Dates 2022 - 2052, final report V2, 21 May 2021, page 5; the rest from
-  section 44 and the calendar. A provincial anniversary is given by the
-  employer.
+  section 44 and the calendar. The 2028 Matariki date, 14 July, is unconfirmed
+  until it has been checked against the Matariki Public Holiday Act 2022. A
+  provincial anniversary is given by the employer.
 - A weekend holiday moves by whether the employee would otherwise work that day,
   which the employer decides for each of the dates `weekendHolidayDates` lists.
 - Someone on call and not called in earns an alternative holiday only if the
@@ -104,6 +105,11 @@ refused (Employment Leave Act 2026, Schedule 1, clause 6).
   on call is not enough.
 - The day's pay is given: relevant or average daily pay as above. For work on a
   holiday, the hours and other pay given are those for the time actually worked.
+  Work on a holiday paid on average daily pay gives the portion of it for the
+  time worked, without penal rates, and the relevant daily pay for that time or
+  that it cannot be determined (s 50(1)).
+- Months and years of employment are complete on the day of the month the
+  employment started, or the day after when the month has no such day.
 - Sick and family violence leave are counted in whole days from 6 months after
   starting. A day listed as taken is one that would otherwise have been worked.
   A balance counts the days up to the date asked about. An opening balance is
@@ -150,10 +156,17 @@ journal lines.
 
 - Time is summed for each name and rate, then rounded up to the cent.
 - Each rate for time worked is checked against the minimum wage of the day it
-  was worked, so a day with no rate entered is refused. The employer says who is
-  on the starting-out or training wage. There is no minimum under 16, and then
-  what the employer said is not looked at. Averaging
-  pay over hours, and leave pay, are not checked.
+  was worked, so a day with no rate entered is refused. Leave and other pay give
+  the minutes paid, also for salaried staff, and each line's amount is held to
+  the minimum wage for those minutes: of the day a leave line was taken when it
+  says, and otherwise of the last day of the pay period. So
+  average daily pay below today's minimum for the hours is refused. Another line
+  that is not wages, such as an allowance, says `not-wages`.
+- The employer says who is on the starting-out or training wage, and confirms
+  that its conditions are met (`lowerWageConditionsMet`). There is no minimum under 16, and then what the
+  employer said is not looked at.
+- An alternative holiday exchanged for payment (Holidays Act 2003 s 61) is
+  refused.
 - ACC weekly compensation paid by the employer has its own line: the employee
   deducts KiwiSaver from it, and the employer contributes only if the line says
   so (KiwiSaver Act 2006 s 4). Accommodation provided as a benefit and overseas

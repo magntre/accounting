@@ -24,7 +24,7 @@ const week: PayRun = {
   taxCode: parseTaxCode('M'),
   bornOn: parseDate('1990-05-05'),
   minimumWage: 'adult',
-  earnings: [time(1800n, 3000n), { kind: 'other-pay', name: 'Allowance', amount: nzd(2628n) }],
+  earnings: [time(1800n, 3000n), { kind: 'other-pay', name: 'Allowance', amount: nzd(2628n), minutes: 'not-wages' }],
   endsEmployment: false,
   earlierPays: [],
   kiwisaver: { membership: 'member', notices: [], employerUsesReducedRate: false, contribution: 'on-top-of-pay' },
@@ -43,7 +43,7 @@ const cents = (pay: ReturnType<typeof calculatePay>) => ({
 });
 
 test('an $800 pay for someone who is not a member has no KiwiSaver either way, and no ESCT', () => {
-  const earnings: Earning[] = [{ kind: 'other-pay', name: 'Wages', amount: nzd(80_000n) }];
+  const earnings: Earning[] = [{ kind: 'other-pay', name: 'Wages', amount: nzd(80_000n), minutes: 1800n }];
   const pay = calculatePay({ ...week, earnings, kiwisaver: { ...week.kiwisaver, membership: 'not-a-member' } });
   assert.deepEqual([pay.kiwisaverEmployee.minor, pay.kiwisaverEmployer.minor, pay.esct.minor], [0n, 0n, 0n]);
   assert.equal(pay.net.minor, 80_000n - pay.paye.minor);
@@ -178,8 +178,8 @@ test('a payslip names each kind of leave but family violence leave, and leaves o
     ...week,
     earnings: [
       time(60n, 3_000n),
-      { kind: 'leave', leave: 'family-violence', amount: nzd(24_000n) },
-      { kind: 'leave', leave: 'sick', amount: nzd(24_000n) },
+      { kind: 'leave', leave: 'family-violence', amount: nzd(24_000n), minutes: 480n },
+      { kind: 'leave', leave: 'sick', amount: nzd(24_000n), minutes: 480n },
     ],
   });
   const slip = payslipOf(pay);
@@ -200,7 +200,7 @@ test('a payslip lists the other deductions', () => {
 
 test('a payslip has a name for every other kind of leave', () => {
   const kinds: LeaveKind[] = ['annual', 'public-holiday', 'alternative', 'bereavement'];
-  const slip = payslipOf(calculatePay({ ...week, earnings: kinds.map((leave) => ({ kind: 'leave', leave, amount: nzd(1_000n) })) }));
+  const slip = payslipOf(calculatePay({ ...week, earnings: kinds.map((leave) => ({ kind: 'leave', leave, amount: nzd(1_000n), minutes: 15n })) }));
   assert.deepEqual(slip.earnings.map(({ name }) => name), ['Annual holidays', 'Public holiday', 'Alternative holiday', 'Bereavement leave']);
 });
 
@@ -209,13 +209,13 @@ test('each rate is held to the minimum wage of the day worked', () => {
   const at = (rate: bigint) => [time(60n, rate)];
   assert.doesNotThrow(paid({ earnings: at(2_395n) }));
   assert.throws(paid({ earnings: at(2_394n) }), { code: 'below-minimum-wage' });
-  assert.doesNotThrow(paid({ minimumWage: 'training', earnings: at(1_916n) }));
-  assert.throws(paid({ minimumWage: 'training', earnings: at(1_915n) }), { code: 'below-minimum-wage' });
+  assert.doesNotThrow(paid({ minimumWage: 'training', lowerWageConditionsMet: true, earnings: at(1_916n) }));
+  assert.throws(paid({ minimumWage: 'training', lowerWageConditionsMet: true, earnings: at(1_915n) }), { code: 'below-minimum-wage' });
   assert.throws(paid({ earnings: [time(60n, 3_000n), time(1n, 100n, '2027-03-23', 'Overtime')] }), { code: 'below-minimum-wage' });
 
   const nineteen = parseDate('2007-03-23');
-  assert.doesNotThrow(paid({ bornOn: nineteen, minimumWage: 'startingOut', earnings: at(1_916n) }));
-  assert.throws(paid({ bornOn: nineteen, minimumWage: 'startingOut', earnings: at(1_915n) }), { code: 'below-minimum-wage' });
+  assert.doesNotThrow(paid({ bornOn: nineteen, minimumWage: 'startingOut', lowerWageConditionsMet: true, earnings: at(1_916n) }));
+  assert.throws(paid({ bornOn: nineteen, minimumWage: 'startingOut', lowerWageConditionsMet: true, earnings: at(1_915n) }), { code: 'below-minimum-wage' });
   assert.throws(paid({ bornOn: nineteen, minimumWage: 'training', earnings: at(3_000n) }), /from 20/);
   assert.throws(paid({ bornOn: nineteen, minimumWage: 'startingOut', earnings: [time(60n, 3_000n, '2027-03-23')] }), /16 to 19/);
   assert.doesNotThrow(paid({ bornOn: parseDate('2011-03-23'), earnings: at(100n) }));
@@ -232,7 +232,7 @@ test('what cannot be worked out is refused', () => {
   refused({ deductions: [{ name: 'Tools', amount: nzd(100n), authority: null }] }, { code: 'deduction-without-consent' });
   refused({ deductions: [{ name: 'Advance', amount: nzd(73_584n), authority: 'written-consent' }] }, /more than the pay/);
   refused({ deductions: [{ name: 'Advance', amount: nzd(-1n), authority: 'written-consent' }] }, /negative/);
-  refused({ earnings: [{ kind: 'other-pay', name: 'Reversal', amount: nzd(-1n) }] }, /negative/);
+  refused({ earnings: [{ kind: 'other-pay', name: 'Reversal', amount: nzd(-1n), minutes: 'not-wages' }] }, /negative/);
   refused({ earnings: [time(-1n, 3_000n)] }, /negative/);
   refused({ earnings: [time(60n, -1n)] }, /negative/);
   refused({ earnings: [time(60n, 3_000n, '2027-03-29')] }, /within the pay period/);
@@ -243,7 +243,7 @@ test('what cannot be worked out is refused', () => {
   );
 });
 
-const wages = (amount: bigint): Earning => ({ kind: 'other-pay', name: 'Wages', amount: nzd(amount) });
+const wages = (amount: bigint): Earning => ({ kind: 'other-pay', name: 'Wages', amount: nzd(amount), minutes: 600n });
 
 test('ACC weekly compensation is left out of what the employer contributes on, unless the employer includes it (KiwiSaver Act 2006 s 4)', () => {
   const compensated = (employerContributes: boolean) =>
@@ -266,7 +266,7 @@ test('holiday pay paid out at the end of employment is not accepted as leave', (
     calculatePay({
       ...week,
       endsEmployment: true,
-      earnings: [wages(80_000n), { kind: 'leave', leave, amount: nzd(320_000n), ...(takenOn && { takenOn: parseDate(takenOn) }) }],
+      earnings: [wages(80_000n), { kind: 'leave', leave, amount: nzd(320_000n), minutes: 4800n, ...(takenOn && { takenOn: parseDate(takenOn) }) }],
     });
   for (const leave of ['annual', 'alternative', 'public-holiday'] as const) {
     assert.throws(() => ending(leave), { code: 'holiday-lump-sum-as-leave' });
@@ -275,4 +275,42 @@ test('holiday pay paid out at the end of employment is not accepted as leave', (
     assert.doesNotThrow(() => ending(leave, '2027-03-28'));
   }
   assert.doesNotThrow(() => ending('sick'));
+});
+
+test('wages and leave are held to the minimum wage for the minutes paid, whatever line they are on', () => {
+  const paid = (earning: Earning, changes: Partial<PayRun> = {}) => () => calculatePay({ ...week, earnings: [earning], ...changes });
+  const lines = (amount: bigint, minutes: bigint | 'not-wages'): Earning[] => [
+    { kind: 'other-pay', name: 'Wages', amount: nzd(amount), minutes },
+    { kind: 'leave', leave: 'sick', amount: nzd(amount), minutes: minutes as bigint },
+  ];
+  for (const earning of lines(95_800n, 2400n)) assert.doesNotThrow(paid(earning));
+  for (const earning of lines(95_799n, 2400n)) assert.throws(paid(earning), { code: 'below-minimum-wage' });
+  for (const unsaid of [undefined as unknown as bigint, 0n]) {
+    for (const earning of lines(95_800n, unsaid)) assert.throws(paid(earning), { code: 'invalid-choice', message: /minutes/ });
+  }
+  assert.doesNotThrow(paid(lines(100n, 'not-wages')[0]!));
+  assert.throws(paid(lines(95_800n, 'not-wages')[1]!), { code: 'invalid-choice' });
+  assert.throws(paid(lines(100n, -1n)[0]!), { code: 'invalid-choice' });
+  const intoApril = { period: { from: week.period.from, to: parseDate('2027-04-01') } };
+  for (const earning of lines(95_800n, 2400n)) assert.throws(paid(earning, intoApril), { code: 'minimum-wage-not-entered' });
+  const takenInMarch = { kind: 'leave', leave: 'sick', amount: nzd(95_800n), minutes: 2400n, takenOn: parseDate('2027-03-31') } as const;
+  assert.doesNotThrow(paid(takenInMarch, intoApril));
+  assert.throws(paid({ ...takenInMarch, amount: nzd(95_799n) }, intoApril), { code: 'below-minimum-wage' });
+});
+
+test('the starting-out and training wage need the employer to confirm their conditions are met', () => {
+  const nineteen = { bornOn: parseDate('2007-03-23'), minimumWage: 'startingOut' as const, earnings: [time(60n, 1_916n)] };
+  const adult = { minimumWage: 'training' as const, earnings: [time(60n, 1_916n)] };
+  for (const changes of [nineteen, adult]) {
+    assert.throws(() => calculatePay({ ...week, ...changes }), { code: 'lower-wage-conditions-not-confirmed' });
+    assert.doesNotThrow(() => calculatePay({ ...week, ...changes, lowerWageConditionsMet: true }));
+  }
+  for (const changes of [{ ...nineteen, minimumWage: 'training' as const }, { ...adult, minimumWage: 'startingOut' as const }]) {
+    assert.throws(() => calculatePay({ ...week, ...changes, lowerWageConditionsMet: true }), { code: 'invalid-rate' });
+  }
+});
+
+test('an alternative holiday exchanged for payment is refused by name (Holidays Act 2003 s 61)', () => {
+  const earnings: Earning[] = [wages(90_000n), { kind: 'alternative-holiday-exchanged', amount: nzd(20_000n) }];
+  assert.throws(() => calculatePay({ ...week, earnings }), { code: 'alternative-holiday-exchanged' });
 });

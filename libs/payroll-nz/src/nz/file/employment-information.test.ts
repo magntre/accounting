@@ -14,7 +14,7 @@ const week: PayRun = {
   taxCode: parseTaxCode('M SL'),
   bornOn: parseDate('1990-05-05'),
   minimumWage: 'adult',
-  earnings: [{ kind: 'other-pay', name: 'Wages', amount: nzd(92_628n) }],
+  earnings: [{ kind: 'other-pay', name: 'Wages', amount: nzd(92_628n), minutes: 1800n }],
   endsEmployment: false,
   earlierPays: [],
   kiwisaver: { membership: 'member', notices: [], employerUsesReducedRate: false, contribution: 'on-top-of-pay' },

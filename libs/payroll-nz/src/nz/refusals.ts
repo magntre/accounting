@@ -55,6 +55,11 @@ export const refusals = {
     what: 'Holiday pay paid out at the end of employment entered as leave',
     byHand: 'Enter it as an extra pay, or give the day the leave was taken within the pay period.',
   },
+  'lower-wage-conditions-not-confirmed': {
+    what: 'The starting-out or training wage without its conditions confirmed',
+    byHand: 'Check the conditions at employment.govt.nz, and confirm they are met or pay at least the adult minimum wage.',
+  },
+  'alternative-holiday-exchanged': { what: 'An alternative holiday exchanged for payment', byHand: leaveByHand },
   'deduction-without-consent': {
     what: 'A deduction with no recorded consent',
     byHand: 'Record the written consent or the law that requires the deduction, or leave it out.',
