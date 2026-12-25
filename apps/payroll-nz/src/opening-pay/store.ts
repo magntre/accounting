@@ -28,7 +28,7 @@ async function storedPayments(client: PoolClient, tenant: string): Promise<Store
   return rows.map(({ amount, ...paid }) => ({ ...paid, amountCents: BigInt(amount) }));
 }
 
-async function storedSwitch(client: PoolClient, tenant: string): Promise<CalendarDate | null> {
+export async function storedSwitch(client: PoolClient, tenant: string): Promise<CalendarDate | null> {
   const { rows } = await client.query<{ on: string }>('SELECT switches_on::text AS on FROM switches WHERE tenant_id = $1', [tenant]);
   return rows[0] ? parseDate(rows[0].on) : null;
 }
