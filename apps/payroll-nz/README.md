@@ -253,6 +253,15 @@ people sign in to are not built yet, so these rules are not enforced yet
 ([ADR 0005](../../docs/adr/0005-sign-in.md),
 [ADR 0011](../../docs/adr/0011-payroll-users.md)).
 
+## Hours
+
+The hours of a day are ordinary and overtime, up to 24 together, entered once
+the day is worked, inside the employment and from the switch date on. A record
+is never changed: a correction replaces it and waits for approval again, and a
+correction to no hours takes the day away. Approving several records takes all
+or none. The functions in `src/hours/` check the user's permission and the
+rules above; no page or command calls them yet.
+
 ## Comparing past pay runs
 
 `compare.sh <folder>` works out past pays again with `libs/payroll-nz` and shows
