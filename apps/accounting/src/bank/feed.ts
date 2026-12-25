@@ -97,13 +97,13 @@ function badField(line: ImportRequest['lines'][number], from: string, to: string
 function readPending({ pending }: ImportRequest): PendingLine[] | FeedRefusal | undefined {
   if (!pending) return undefined;
   if (pending.lines.length > feedLimits.pending) {
-    return invalid('TOO_MANY_LINES', `a request holds at most ${feedLimits.pending} pending lines`);
+    return invalid('TOO_MANY_PENDING', `a request holds at most ${feedLimits.pending} pending lines`);
   }
   const read: PendingLine[] = [];
   for (const [row, { date, amount, description }] of pending.lines.entries()) {
-    const minor = amountOf(amount);
+    const minor = minorUnits(amount);
     const field = !isDate(date) ? 'date' : minor === undefined ? 'amount' : !describes(description) ? 'description' : null;
-    if (field) return badLine('BAD_PENDING', row, field);
+    if (field) return badLine('BAD_PENDING_LINE', row, field);
     read.push({ row, date, amount: minor!, description, currency: amount!.currency });
   }
   return read;
