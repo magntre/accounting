@@ -38,3 +38,26 @@ Amounts are digits with at most two decimals. An empty amount is not compared.
 of it. A rate of `3` means a temporary reduction that the employer follows.
 Extra pays, certificate rates (STC) and pays from before 1 April 2026 are not
 compared.
+
+## Annual holiday pay
+
+A file with a `leave_days` column is the pay history of one person, one row per
+pay period, and only its holiday pay is compared. It has these columns, which
+mean what is said here and not what the table above says.
+
+| Column | Value |
+|---|---|
+| `period_start`, `period_end` | YYYY-MM-DD |
+| `gross` | all gross earnings of the period, holiday pay and extra pays included |
+| `leave_days`, `leave_pay` | annual holidays paid in the period, part days as 2.5, and what was paid; empty on other rows |
+| `employed_since` | YYYY-MM-DD, on rows with leave |
+| `days_in_week` | days in the agreed working week, on rows with leave |
+| `ordinary_weekly_pay` | the ordinary weekly pay, on rows with leave; the holiday is paid on the higher of it and the average |
+
+Each holiday is worked out from the periods before its own, which must run
+unbroken over the last 12 months, or since employment began. A period counts when
+it starts inside those 12 months, or holds the day employment began within them. Unless they reach back to the day employment
+began, they must cover at least 52 weeks. Leave `paye`, `student_loan`,
+`kiwisaver_employee`, `kiwisaver_employer` and `esct` out: in this file they count
+as not compared, and the run fails. No unpaid leave is assumed in them: a difference
+on a year with unpaid leave may be only that.

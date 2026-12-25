@@ -65,7 +65,11 @@ const usage = `usage: accounting migrate | check | serve
        accounting bank add --tenant T --account CODE --label L [--first-date D] [--kind call|term] [--by NAME] < mapping.json
        accounting bank mapping --tenant T --account CODE [--by NAME] < mapping.json
        accounting bank list --tenant T
-       accounting bank import --tenant T --account CODE < statement.csv
+       accounting bank import --tenant T --account CODE [--save] [--add ROWS] [--by NAME] < statement.csv
+       accounting bank lines --tenant T --account CODE
+       accounting bank remove-upload --tenant T --upload ID [--by NAME]
+       accounting bank exclude --tenant T --line ID --reason R [--by NAME]
+       accounting bank include --tenant T --line ID [--by NAME]
        accounting outbox deliver --tenant T [--by NAME]
        accounting outbox list | verify --tenant T
        accounting users add --tenant T --provider P --name N [--by NAME]

@@ -75,7 +75,7 @@ test('a bank account is added, listed and reads a file, for its own tenant only'
   const file = 'Statement\nDate,Amount,Payee\n02/04/2026,-5.00,Shop';
   assert.deepEqual(await command('bank import --account 100', file), [
     exit.done,
-    'row 3: 2026-04-02 -5.00 NZD Shop\nlines: 1; left out: 0 of zero, 0 before the first date\nnothing is written',
+    'row 3: new: 2026-04-02 -5.00 NZD Shop\nlines: 1; left out: 0 of zero, 0 before the first date\nnothing is written; --save stores 1 lines',
   ]);
   assert.equal((await command('bank import --account 100', file, theirs))[0], exit.refusedInput);
   assert.equal((await command('bank mapping --account 100', skipping, theirs))[0], exit.refusedInput);
@@ -100,7 +100,7 @@ test('a bank account is added, listed and reads a file, for its own tenant only'
   assert.ok(typeof fitting === 'string' || !('refused' in fitting), JSON.stringify(fitting));
   await connected('postgres', async (client) => {
     await assert.rejects(client.query('DELETE FROM bank_accounts'), /not allowed/);
-    await assert.rejects(client.query('TRUNCATE bank_accounts'), /not allowed/);
+    await assert.rejects(client.query('TRUNCATE bank_accounts CASCADE'), /not allowed/);
     for (const change of ["first_date = '2026-01-01'", "label = 'x'", 'account_id = gen_random_uuid()']) {
       await assert.rejects(client.query(`UPDATE bank_accounts SET ${change} WHERE id = $1`, [id]), /only the mapping/);
     }
@@ -145,4 +145,56 @@ test('lines start the day after the opening entry, and no opening entry is booke
   );
   assert.equal(code, exit.refusedInput);
   assert.match(said, /bank lines start on 2026-04-01/);
+});
+
+test('lines are stored once, marked and never deleted, and only for their tenant', async () => {
+  const header = 'Date,Amount,Payee';
+  const file = [header, '02/04/2026,-12.50,Rent', '02/04/2026,-12.50,Rent', '03/04/2026,100.00,Sale'].join('\n');
+  const run = (more = '', input = file) => command(`bank import --account 100${more}`, input);
+  assert.equal((await command('bank mapping --account 100', JSON.stringify(mapping)))[0], exit.done);
+
+  assert.match((await run())[1], /nothing is written; --save stores 3 lines/);
+  const [first, second] = await Promise.all([run(' --save'), run(' --save')]);
+  const said = [first[1], second[1]].sort();
+  assert.match(said[0] + said[1], /stored: 3 lines, as upload/);
+  assert.match(said[0] + said[1], /row 2: stored from this file[^]*there is nothing to store/);
+  assert.equal((await inTenant('SELECT FROM bank_lines')).length, 3);
+
+  const longer = [header, '02/04/2026,-12.50,RENT', '02/04/2026,-12.50,Rates', '02/04/2026,-12.50,Power'].join('\n');
+  const [, preview] = await run('', longer);
+  assert.match(preview, /row 2: known[^]*row 3: possible duplicate[^]*row 4: new/);
+  assert.equal((await run(' --add 4', longer))[0], exit.refusedInput);
+  assert.equal((await run(' --add 2,,3', longer))[0], exit.refusedInput);
+  assert.match((await run(' --save --add 3', longer))[1], /stored: 2 lines/);
+
+  const [, listed] = await command('bank lines --account 100');
+  const [line, , upload] = listed.split('\n')[0].split(/:? /);
+  assert.match(listed, /2026-04-02 -12.50 Rent/);
+  assert.equal((await command(`bank exclude --line ${line} --reason twice`, '', theirs))[0], exit.refusedInput);
+  assert.equal((await command(`bank remove-upload --upload ${upload}`, '', theirs))[0], exit.refusedInput);
+  assert.equal((await command(`bank include --line ${line}`, '', theirs))[0], exit.refusedInput);
+  assert.deepEqual(await command('bank lines --account 100', '', theirs), [exit.done, 'there are no lines']);
+  assert.equal((await command(`bank exclude --line ${line} --reason ${'x'.repeat(201)}`))[0], exit.refusedInput);
+  assert.equal((await command(`bank exclude --line ${line} --reason twice`))[0], exit.done);
+  assert.match((await command('bank lines --account 100'))[1], /\[excluded: twice\]/);
+  assert.match((await run(''))[1], /row 2: stored from this file/);
+  assert.equal((await command(`bank include --line ${line}`))[0], exit.done);
+
+  const [{ upload_id: id }] = await inTenant(`SELECT upload_id FROM bank_lines WHERE id = '${line}'`);
+  assert.match((await command(`bank remove-upload --upload ${id}`))[1], /removed, with its 3 lines/);
+  assert.equal((await command(`bank remove-upload --upload ${id}`))[0], exit.refusedInput);
+  assert.equal((await command(`bank include --line ${line}`))[0], exit.refusedInput);
+  assert.match((await run(' --save'))[1], /row 4: new[^]*stored: 1 lines/);
+
+  await assert.rejects(inTenant('UPDATE bank_line_versions SET amount = 1'), /permission denied/);
+  await connected('postgres', async (client) => {
+    await assert.rejects(client.query('UPDATE bank_uploads SET removed_at = NULL'), /only removed, once/);
+    await assert.rejects(client.query('UPDATE bank_lines SET file_row = 9'), /only excluded, included or removed/);
+    for (const table of ['bank_uploads', 'bank_lines', 'bank_line_versions']) {
+      await assert.rejects(client.query(`DELETE FROM ${table}`), /not allowed/);
+    }
+    for (const table of ['bank_uploads', 'bank_lines', 'bank_line_versions', 'bank_line_ids']) {
+      await assert.rejects(client.query(`TRUNCATE ${table} CASCADE`), /not allowed/);
+    }
+  });
 });

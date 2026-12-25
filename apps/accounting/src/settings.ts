@@ -30,7 +30,7 @@ export function databaseSettings(env: Env, name: 'ACCOUNTING_DATABASE' | 'ACCOUN
     user: decodeURIComponent(url.username),
     database: decodeURIComponent(database),
     ...password(env, `${name}_PASSWORD_FILE`),
-    ssl: env[insecure] === '1' ? false : { host, rejectUnauthorized: true, minVersion: 'TLSv1.3' },
+    ssl: env[insecure] === '1' ? false : { host, rejectUnauthorized: true, minVersion: 'TLSv1.3', ecdhCurve: 'MLKEM1024' },
   };
 }
 

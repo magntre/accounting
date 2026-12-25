@@ -1,7 +1,7 @@
 # Operating Magntre Accounting
 
-The [installation bundle](../../deploy/README.md) runs the database, the core and
-the ledger on one server. Accounting is not part of it yet.
+The [installation bundle](../../deploy/README.md) runs the database, the core,
+the ledger and accounting on one server.
 
 The app is at an early stage: it prepares its database, sets up a tenant's books,
 imports a chart of accounts, books opening balances, adds users and serves HTTPS
@@ -21,7 +21,10 @@ argument.
 | `bank add --tenant T --account CODE --label L` | Makes an account of the chart a bank account, with its file mapping read from standard input. |
 | `bank mapping --tenant T --account CODE` | Replaces that mapping. |
 | `bank list --tenant T` | Lists the bank accounts. |
-| `bank import --tenant T --account CODE` | Reads a bank's CSV file from standard input and shows its lines. It stores nothing yet. |
+| `bank import --tenant T --account CODE` | Reads a bank's CSV file from standard input and shows its lines; with `--save` stores the new ones. |
+| `bank lines --tenant T --account CODE` | Lists the stored lines. |
+| `bank remove-upload --tenant T --upload ID` | Marks the lines one `--save` stored as removed. |
+| `bank exclude --tenant T --line ID --reason R` | Marks a line as not counting; `bank include` undoes it. |
 | `outbox list --tenant T` | Lists what was saved for the ledger, with its state. |
 | `outbox deliver --tenant T` | Sends what is still pending. |
 | `outbox verify --tenant T` | Compares what was booked with the ledger, and changes nothing. |
@@ -33,7 +36,7 @@ argument.
 
 Every command but `migrate` runs the checks of `check` first. `setup`, `accounts
 import`, `opening-balances`, `reverse`, `outbox deliver` and the `users` commands
-that change something accept `--by NAME`, as do `bank add` and `bank mapping`. Only the `users` commands record it so
+that change something accept `--by NAME`, as do the `bank` commands that change something. Only the `users` commands record it so
 far. New Zealand and NZD are the only country and
 home currency so far. Running `setup` again with the same values does nothing;
 with others it is refused. The time zone is an IANA name, such as
@@ -55,7 +58,7 @@ that hides client addresses is not supported.
 | `ACCOUNTING_WEB_ORIGIN` | The address people use, such as `https://books.example`, with no path. |
 | `ACCOUNTING_WEB_LISTEN` | Address and port to listen on, such as `0.0.0.0:8443`. |
 | `ACCOUNTING_WEB_CERT`, `ACCOUNTING_WEB_KEY` | PEM files with the certificate (and its chain) and its key. The certificate must be for the origin's host. |
-| `ACCOUNTING_WEB_ROOT` | The directory of the built interface, holding `index.html`. Everything in it is served; keep the certificate and key elsewhere. |
+| `ACCOUNTING_WEB_ROOT` | The directory of the built interface, holding `index.html`. The image sets it to the interface it was built with. Everything in it is served; keep the certificate and key elsewhere. |
 | `ACCOUNTING_WEB_JSON_BYTES`, `ACCOUNTING_WEB_CSV_BYTES` | Largest request body: 16384 and 262144 unless set. |
 | `ACCOUNTING_WEB_REQUEST_SECONDS`, `ACCOUNTING_WEB_HEADERS_SECONDS` | Time to receive a request and its headers, at most 3600: 30 and 10. The second is not more than the first. |
 | `ACCOUNTING_WEB_SIGNIN_PER_ADDRESS` | Sign-in requests a minute from one address (IPv6: one /64): 10. |
@@ -208,6 +211,24 @@ Rows of zero and rows before the first date are counted and left out. A mistake
 names its row, and the column where one is at fault, never the value, and no line
 is shown.
 
+`bank import` marks each row and stores nothing until `--save`, which stores the
+`new` ones. Lines have no id from the bank, so rows are matched by date, amount and
+description, ignoring case:
+
+- `known`: a stored line matches. If a file holds three such rows and two such
+  lines are stored, two are known and one is new.
+- `possible duplicate`: only the date and amount match a stored line.
+- `stored from this file`: this file added this row before. It is not added again
+  unless that upload is removed.
+
+To store a known or possible row too, name it: `--save --add 4,7`. The file itself
+is not kept, only its SHA-256.
+
+A wrong upload is taken back whole with `bank remove-upload`; the upload's id
+is shown by `--save` and by `bank lines`. Its lines stay in the database, marked, and no
+longer count. `bank exclude` does that for one line that is not real money or is a
+duplicate, with a reason; an excluded line still makes an equal row `known`.
+
 ## Delivery to the ledger
 
 An entry is saved here first and then sent ([why](../adr/0002-posting-to-the-ledger.md)). Its state is one of:
@@ -270,8 +291,9 @@ gives it any, and own nothing. `migrate` grants it what it needs.
 | `ACCOUNTING_INSECURE_DATABASE_CONNECTION` | all | `1` sends everything unprotected. Every command warns. For a test database only. |
 
 A connection string names a role, a server and a database, and holds no password
-and no option: the connection is TLS 1.3, with the certificate and the host name
-verified. Commands other than `migrate` refuse to start while
+and no option: the connection is TLS 1.3 with the MLKEM1024 key exchange, which
+the database server must offer, with the certificate and the host name verified.
+Commands other than `migrate` refuse to start while
 `ACCOUNTING_MIGRATOR_DATABASE` is set.
 
 ## Migrations and backups

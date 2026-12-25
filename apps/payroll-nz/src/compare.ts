@@ -7,12 +7,13 @@ import { addDays, addYears, parseDate } from '../../../libs/payroll-nz/src/run/d
 import { InvalidInput } from '../../../libs/payroll-nz/src/run/invalid-input.ts';
 import { parseNzd, type Money } from '../../../libs/payroll-nz/src/run/money.ts';
 import { parseCsv, UnreadableCsv } from './csv.ts';
+import { holidayPayOf, leaveColumns, NotCompared } from './leave.ts';
 
 const required = ['pay_date', 'frequency', 'tax_code', 'gross', 'paye'] as const;
 const compared = ['student_loan', 'kiwisaver_employee', 'kiwisaver_employer', 'esct'] as const;
 const settings = ['kiwisaver_rate', 'born_on', 'esct_rate', 'esct_threshold'] as const;
 const amounts = ['paye', ...compared] as const;
-const known: readonly string[] = [...required, ...compared, ...settings];
+const taxColumns: readonly string[] = [...required, ...compared, ...settings];
 
 type Column = (typeof required)[number] | (typeof compared)[number] | (typeof settings)[number];
 type Cell = (column: Column) => string;
@@ -29,8 +30,6 @@ const kiwisaverRates: Readonly<Record<string, DeductionNotice['deduct']>> = {
 };
 
 const esctRatesByPercent: Readonly<Record<string, bigint>> = { '10.5': 1050n, '17.5': 1750n, '30': 3000n, '33': 3300n, '39': 3900n };
-
-class NotCompared extends Error {}
 
 export type Report = {
   readonly lines: readonly string[];
@@ -63,21 +62,43 @@ export function compare(files: readonly string[]): Report {
       total.notCompared += Math.max(unread - 1, 0);
       skip(file, why);
     };
-    const missing = required.filter((name) => !names.includes(name));
+    const leave = names.includes('leave_days');
+    const needed: readonly string[] = leave ? leaveColumns : required;
+    const known: readonly string[] = leave ? leaveColumns : taxColumns;
+    const missing = needed.filter((name) => !names.includes(name));
     if (missing.length > 0) return skipFile(`needs the columns ${missing.join(', ')}.`);
     const repeated = known.filter((name) => names.indexOf(name) !== names.lastIndexOf(name));
     if (repeated.length > 0) return skipFile(`has a column twice: ${repeated.join(', ')}.`);
     const ignored = names.filter((name) => !known.includes(name)).length;
     if (ignored > 0) lines.push(`${file}: ${ignored} columns are not read.`);
-    const absent = compared.filter((name) => !names.includes(name));
+    const taxInLeaveFile = leave ? amounts.filter((name) => names.includes(name)) : [];
+    if (taxInLeaveFile.length > 0) {
+      total.notCompared += 1;
+      lines.push(`${file}: ${taxInLeaveFile.join(', ')} not compared in a file with leave_days: remove those columns to pass.`);
+    }
+    const absent = leave ? [] : compared.filter((name) => !names.includes(name));
     if (absent.length > 0) lines.push(`${file}: has no column ${absent.join(', ')}, so it is not compared.`);
+    const value = (name: string, expected: Money, ours: Money, where: string): void => {
+      total.values += 1;
+      if (ours.minor === expected.minor) return;
+      total.differences += 1;
+      lines.push(`${where}: ${name}: expected ${dollars(expected)}, ours ${dollars(ours)}`);
+    };
+    const read = (cells: readonly string[]) => (column: string): string => cells[names.indexOf(column)]?.trim() ?? '';
+    const filledRows = rows.filter((cells) => cells.length === names.length && cells.some((cell) => cell.trim() !== ''));
+    const payPeriods = filledRows.map(read);
     rows.forEach((cells, rowIndex) => {
       if (cells.every((cell) => cell.trim() === '')) return;
       const where = `${file} row ${rowIndex + 2}`;
       total.rows += 1;
       try {
         if (cells.length !== names.length) throw new NotCompared('It does not have as many cells as the header.');
-        const cell: Cell = (column) => cells[names.indexOf(column)]?.trim() ?? '';
+        const cell = read(cells);
+        if (leave) {
+          const found = holidayPayOf(cell, payPeriods);
+          if (found) value('leave_pay', found.expected, found.ours, where);
+          return;
+        }
         const ours = calculate(cell);
         if (cell('paye') === '') throw new NotCompared('It has no PAYE amount: write 0 where none was deducted.');
         const filled = amounts.filter((column) => cell(column) !== '');
@@ -85,11 +106,7 @@ export function compare(files: readonly string[]): Report {
           const expected = parseNzd(cell(column));
           const found = ours[column];
           if (!found) throw new NotCompared(`Nothing to work ${column} out from.`);
-          total.values += 1;
-          if (found.minor !== expected.minor) {
-            total.differences += 1;
-            lines.push(`${where}: ${column}: expected ${dollars(expected)}, ours ${dollars(found)}`);
-          }
+          value(column, expected, found, where);
         }
       } catch (error) {
         skip(where, reason(error));

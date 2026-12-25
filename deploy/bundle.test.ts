@@ -23,13 +23,16 @@ esac
 const fakeDocker = `#!/bin/sh
 echo "$*" >> "$CALLS"
 case "$*" in
-  *" --no-deps migrate") [ -z "\${BROKEN:-}" ] || exit 1 ;;
+  *" --no-deps migrate") [ "\${BROKEN:-}" != ledger ] || exit 1 ;;
+  *" --no-deps accounting-migrate") [ "\${BROKEN:-}" != accounting ] || exit 1 ;;
+  *" --no-deps books check") [ "\${BROKEN:-}" != check ] || exit 1 ;;
   "image inspect"* | "build "* | "pull "*) echo "sha256:$(printf %064d 1)" ;;
   "inspect "*) echo 2026-01-01T00:00:00Z ;;
   *" ps -q ledger") echo ledger-container ;;
   *" logs "*)
     [ -n "\${SILENT:-}" ] || echo 'Ready: a usable key set'
-    [ -n "\${SILENT:-}\${UNREGISTERED:-}" ] || echo 'accepted the registration' ;;
+    [ -n "\${SILENT:-}\${UNREGISTERED:-}" ] || echo 'accepted the registration'
+    [ -n "\${UNSERVING:-}" ] || echo 'serving https://books.example' ;;
 esac
 `;
 
@@ -84,14 +87,52 @@ test('running the files step again changes no file', (t) => {
   assert.deepEqual([snapshot(box.bundle), snapshot(box.authorities)], first);
 });
 
-test('the core is given the digest of the secret the ledger holds', (t) => {
+test('the core is given the digest of each secret, and accounting one tenant of the ledger', (t) => {
   const box = sandbox(t);
   files(box);
-  const secret = readFileSync(join(box.bundle, 'ledger/core.secret'), 'utf8');
-  const config = JSON.parse(readFileSync(join(box.bundle, 'core/config.json'), 'utf8'));
-  assert.match(secret, /^[A-Za-z0-9_-]{43}$/);
-  assert.deepEqual(config.callers, [
-    { name: 'ledger-service', secrets: [createHash('sha384').update(secret).digest('base64url')] },
+  const read = (name: string) => readFileSync(join(box.bundle, name), 'utf8');
+  const digest = (name: string) => createHash('sha384').update(read(name)).digest('base64url');
+  const tenant = read('tenant').trim();
+  assert.match(read('ledger/core.secret'), /^[A-Za-z0-9_-]{43}$/);
+  assert.notEqual(read('accounting/core.secret'), read('ledger/core.secret'));
+  assert.match(tenant, /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
+  assert.deepEqual(JSON.parse(read('core/config.json')).callers, [
+    { name: 'ledger-service', secrets: [digest('ledger/core.secret')] },
+    {
+      name: 'accounting',
+      secrets: [digest('accounting/core.secret')],
+      grants: [
+        { target: 'ledger', tenants: [tenant], scopes: ['ledger.read', 'ledger.post', 'ledger.accounts', 'ledger.ledgers'] },
+      ],
+    },
+  ]);
+});
+
+test('an installation without accounting keeps its core config and is told what to add', (t) => {
+  const box = sandbox(t);
+  files(box);
+  const config = join(box.bundle, 'core/config.json');
+  chmodSync(config, 0o644);
+  writeFileSync(config, '{ "callers": [] }');
+  const refused = files(box);
+  assert.equal(refused.status, 1);
+  assert.match(refused.stderr, /add this caller[^]*"name": "accounting"/);
+  assert.equal(readFileSync(config, 'utf8'), '{ "callers": [] }');
+});
+
+test('database rules for accounting are added to an existing file once', (t) => {
+  const box = sandbox(t);
+  files(box);
+  const file = join(box.bundle, 'postgres/pg_hba.conf');
+  const complete = readFileSync(file, 'utf8');
+  chmodSync(file, 0o644);
+  writeFileSync(file, complete.replace(/^hostssl +accounting +accounting_server .*\n/gm, ''));
+  assert.equal(files(box).status, 0);
+  assert.equal(files(box).status, 0);
+  assert.equal(readFileSync(file, 'utf8'), complete);
+  assert.deepEqual(complete.match(/^hostssl +accounting .*$/gm)?.map((line) => line.split(/ +/).slice(1)), [
+    ['accounting', 'accounting_migrator', 'all', 'scram-sha-256'],
+    ['accounting', 'accounting_server', 'all', 'scram-sha-256'],
   ]);
 });
 
@@ -103,6 +144,9 @@ test('secrets and keys are readable only by their owner, certificates by all', (
     ['ledger/server.key', 1654],
     ['migrator/migrator.pgpass', 1654],
     ['postgres/server.key', 999],
+    ['accounting/core.secret', 1000],
+    ['accounting/database.password', 1000],
+    ['accounting-migrator/database.password', 1000],
   ] as const) {
     assert.equal(statSync(join(box.bundle, name)).uid, owner, name);
   }
@@ -111,6 +155,9 @@ test('secrets and keys are readable only by their owner, certificates by all', (
     ['ledger/server.key', 0o400],
     ['ledger/server.pgpass', 0o400],
     ['postgres/superuser.password', 0o400],
+    ['accounting/database.password', 0o400],
+    ['accounting-migrator/database.password', 0o400],
+    ['accounting/core.secret', 0o400],
     ['core/signing.key', 0o400],
     ['core/config.json', 0o444],
     ['ledger/server.pem', 0o444],
@@ -142,12 +189,32 @@ test('every key made is ML-DSA-87, and the core keeps its own as seeds', (t) => 
   );
 });
 
-test('a failed migration leaves the ledger stopped and says so', (t) => {
+test('a failed step says what stays stopped, and a failure of accounting leaves the ledger running', (t) => {
+  for (const [broken, message, ledgerStarts] of [
+    ['ledger', /migrating the ledger's database failed; the ledger and accounting stay stopped/, false],
+    ['accounting', /migrating accounting's database failed; accounting stays stopped/, true],
+    ['check', /checking accounting's database failed; accounting stays stopped/, true],
+  ] as const) {
+    const box = sandbox(t);
+    mkdirSync(box.bundle);
+    writeFileSync(join(box.bundle, 'web.env'), '');
+    const result = setup(box, { BROKEN: broken });
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, message);
+    const calls = readFileSync(box.calls, 'utf8');
+    assert.equal(/ up --detach --force-recreate core ledger$/m.test(calls), ledgerStarts, broken);
+    assert.doesNotMatch(calls, / up --detach accounting$/m);
+  }
+});
+
+test('the web server is started only where web.env exists', (t) => {
   const box = sandbox(t);
-  const result = setup(box, { BROKEN: '1' });
-  assert.equal(result.status, 1);
-  assert.match(result.stderr, /ledger stays stopped/);
-  assert.doesNotMatch(readFileSync(box.calls, 'utf8'), / up --detach core ledger$/m);
+  assert.match(setup(box).stdout, /web server is not started/);
+  assert.doesNotMatch(readFileSync(box.calls, 'utf8'), / up --detach accounting$/m);
+  writeFileSync(join(box.bundle, 'web.env'), 'ACCOUNTING_WEB_ORIGIN=https://books.example\n');
+  assert.equal(setup(box).status, 0);
+  assert.match(readFileSync(box.calls, 'utf8'), / --env-file \S+web\.env up --detach accounting$/m);
+  assert.match(setup(box, { UNSERVING: '1' }).stderr, /web server did not start/);
 });
 
 test('without the authorities, what exists is kept and nothing new is issued', (t) => {
@@ -162,7 +229,7 @@ test('without the authorities, what exists is kept and nothing new is issued', (
   assert.deepEqual(readdirSync(box.authorities), []);
 });
 
-test('setup builds once and then only starts what was built', (t) => {
+test('setup builds the core and the ledger once, and accounting every time', (t) => {
   const box = sandbox(t);
   assert.equal(setup(box).status, 0);
   const images = readFileSync(join(box.bundle, 'images.env'), 'utf8');
@@ -174,7 +241,8 @@ test('setup builds once and then only starts what was built', (t) => {
   writeFileSync(box.calls, '');
   assert.equal(setup(box).status, 0);
   assert.equal(readFileSync(join(box.bundle, 'images.env'), 'utf8'), images);
-  assert.doesNotMatch(readFileSync(box.calls, 'utf8'), /^(build|pull) /m);
+  assert.doesNotMatch(readFileSync(box.calls, 'utf8'), /^pull |^build -t magntre-(core|ledger):/m);
+  assert.match(readFileSync(box.calls, 'utf8'), /^build -t magntre-accounting:local -f \S+apps\/accounting\/Dockerfile /m);
 });
 
 test('setup fails when the ledger does not register', (t) => {
@@ -184,10 +252,18 @@ test('setup fails when the ledger does not register', (t) => {
   assert.match(setup(sandbox(t), { UNREGISTERED: '1' }).stderr, /did not register/);
 });
 
-test('the back network has no way out, no port is published and nothing is pulled', (t) => {
+test('only the web server is published, on this host unless told otherwise, and nothing is pulled', () => {
   const compose = readFileSync(join(deploy, 'compose.yaml'), 'utf8');
   assert.match(compose, /^  back:\n    internal: true$/m);
-  assert.doesNotMatch(compose, /ports:|network_mode: host/);
+  assert.doesNotMatch(compose, /network_mode: host/);
+  assert.equal(compose.match(/ports:/g)?.length, 1);
+  assert.match(compose, /^      - "\$\{MAGNTRE_WEB_ADDRESS:-127\.0\.0\.1\}:\$\{MAGNTRE_WEB_PORT:-443\}:8443"$/m);
+  const web = /^  accounting:\n(?: {4}.*\n)+/m.exec(compose)?.[0] ?? '';
+  assert.match(web, /^    ports:$/m);
+  assert.match(web, /^    networks: \[back, front\]$/m);
+  assert.equal(compose.match(/front/g)?.length, 2);
+  assert.deepEqual(web.match(/(?<=\/)[\w.-]+(?=:\/(?:pki|web)\b)/g), ['database.password', 'database-ca.pem', 'web']);
+  assert.doesNotMatch(web, /core\.secret|ACCOUNTING_CORE|ACCOUNTING_LEDGER/);
   assert.match(compose, /^x-offline: &offline\n  pull_policy: never$/m);
 });
 
@@ -211,12 +287,16 @@ test('the database takes only TLS with MLKEM1024, and the platform containers ar
   for (const name of ['core', 'migrate', 'ledger']) {
     assert.match(compose, new RegExp(`^  ${name}:\\n    <<: \\[\\*(service|offline), \\*hardened\\]$`, 'm'), name);
   }
+  for (const [name, base] of [['accounting-migrate', 'offline'], ['books', 'offline'], ['accounting', 'service']]) {
+    assert.match(compose, new RegExp(`^  ${name}:\\n    <<: \\[\\*${base}, \\*hardened, \\*accounting\\]$`, 'm'), name);
+  }
   assert.match(compose, /^  postgres:\n    <<: \*service$/m);
   assert.deepEqual(compose.match(/^ +(networks|read_only|cap_drop|security_opt):/gm), [
     '  networks:',
     '  read_only:',
     '  cap_drop:',
     '  security_opt:',
+    '    networks:',
   ]);
 });
 

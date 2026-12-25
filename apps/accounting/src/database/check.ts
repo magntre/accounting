@@ -25,6 +25,10 @@ function looked(rows: string): string[] {
 export const expectedTables: Expected = {
   accounts: { policies: [tenantPolicy], triggers: ['keep'] },
   bank_accounts: { policies: [tenantPolicy], triggers: ['empty', 'keep', 'remove'] },
+  bank_line_ids: { policies: [tenantPolicy], triggers: ['empty', 'keep'] },
+  bank_line_versions: { policies: [tenantPolicy], triggers: ['empty', 'keep'] },
+  bank_lines: { policies: [tenantPolicy], triggers: ['empty', 'keep', 'remove'] },
+  bank_uploads: { policies: [tenantPolicy], triggers: ['empty', 'keep', 'remove'] },
   books: { policies: [tenantPolicy], triggers: [] },
   events: { policies: [tenantPolicy], triggers: ['empty', 'keep'] },
   identities: { policies: looked(`(unlinked_at IS NULL) AND (((issuer || ' '::text) || subject) = ( SELECT ${wanted} AS "nullif"))`), triggers: [] },
