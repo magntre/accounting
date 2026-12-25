@@ -20,7 +20,7 @@ type Counted =
 
 type Row = Omit<Stored, Counted> & Record<Counted, number | null>;
 
-async function storedLeave(client: PoolClient, tenant: string): Promise<Stored[]> {
+export async function storedLeave(client: PoolClient, tenant: string, employee?: string): Promise<Stored[]> {
   const { rows } = await client.query<Row>(
     `SELECT e.code AS employee, m.role, m.starts::text AS starts, l.annual_since::text AS "annualSince",
        l.annual_moved AS "annualMoved", l.annual_hundredths AS "annualHundredths",
@@ -31,8 +31,9 @@ async function storedLeave(client: PoolClient, tenant: string): Promise<Stored[]
      FROM opening_leave l
      JOIN employments m ON m.tenant_id = l.tenant_id AND m.id = l.employment_id
      JOIN employees e ON e.tenant_id = m.tenant_id AND e.id = m.employee_id
-     WHERE l.tenant_id = $1 ORDER BY e.code, m.starts, m.role`,
-    [tenant],
+     WHERE l.tenant_id = $1 AND ($2::text IS NULL OR e.code = $2)
+     ORDER BY e.code, m.starts, m.role`,
+    [tenant, employee ?? null],
   );
   return rows.map((row) => ({
     ...row,
@@ -84,30 +85,29 @@ export async function importOpeningLeave(database: Database, tenant: string, by:
   });
 }
 
-export async function listOpeningLeave(database: Database, tenant: string): Promise<readonly string[]> {
-  const stored = await database.withTenant(tenant, (client) => storedLeave(client, tenant));
+export function leaveLine(leave: Stored): string {
   const days = (value: bigint) => (value ? decimalOf(value) : none);
   const left = (value: bigint | null) => (value === null ? none : value ? decimalOf(value) : allTaken);
   const weeks = (value: bigint) => (value ? String(value) : none);
-  return [
-    openingLeaveColumns.join(),
-    ...stored.map((leave) =>
-      csvLine([
-        leave.employee,
-        leave.role,
-        leave.starts,
-        leave.annualSince,
-        leave.annualMoved,
-        left(leave.annualHundredths),
-        days(leave.advanceHundredths),
-        days(leave.cashedUpHundredths),
-        leave.sickSince,
-        leave.sickMoved,
-        left(leave.sickHundredths),
-        days(leave.alternativeHundredths),
-        weeks(leave.unpaidWeeksAgreed),
-        weeks(leave.unpaidWeeksOther),
-      ]),
-    ),
-  ];
+  return csvLine([
+    leave.employee,
+    leave.role,
+    leave.starts,
+    leave.annualSince,
+    leave.annualMoved,
+    left(leave.annualHundredths),
+    days(leave.advanceHundredths),
+    days(leave.cashedUpHundredths),
+    leave.sickSince,
+    leave.sickMoved,
+    left(leave.sickHundredths),
+    days(leave.alternativeHundredths),
+    weeks(leave.unpaidWeeksAgreed),
+    weeks(leave.unpaidWeeksOther),
+  ]);
+}
+
+export async function listOpeningLeave(database: Database, tenant: string): Promise<readonly string[]> {
+  const stored = await database.withTenant(tenant, (client) => storedLeave(client, tenant));
+  return [openingLeaveColumns.join(), ...stored.map(leaveLine)];
 }

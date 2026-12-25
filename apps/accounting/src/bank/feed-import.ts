@@ -37,13 +37,8 @@ async function lockedAccount(client: PoolClient, tenant: string, id: string): Pr
 export function refusedByAccount(pull: Pull, account: Account | undefined, caller: string): FeedRefusal | undefined {
   if (!account) return noAccount();
   if (account.subject !== caller) return precondition('NOT_BOUND', 'this feed is not bound to the bank account');
-  for (const [lines, reason] of [
-    [pull.lines, 'CURRENCY_MISMATCH'],
-    [pull.pending ?? [], 'PENDING_CURRENCY_MISMATCH'],
-  ] as const) {
-    const foreign = lines.find((line) => line.currency !== account.currency);
-    if (foreign) return refusedLine('FAILED_PRECONDITION', reason, foreign.row, 'currency');
-  }
+  const foreign = [...pull.lines, ...(pull.pending ?? [])].find((line) => line.currency !== account.currency);
+  if (foreign) return refusedLine('FAILED_PRECONDITION', 'CURRENCY_MISMATCH', foreign.row, 'currency');
   if (pull.balance && pull.balance.currency !== account.currency) {
     return refusedBalance('FAILED_PRECONDITION', 'CURRENCY_MISMATCH', 'currency');
   }

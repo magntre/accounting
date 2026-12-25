@@ -5,13 +5,12 @@ import { profitAndLossCsv } from './export.ts';
 import { lineOf } from './lines.ts';
 import {
   buildProfitAndLoss,
-  dayBefore,
   judgeRange,
   movement,
-  readRange,
   yearEarlier,
   type PlacedAccount,
 } from './profit-and-loss.ts';
+import { dayBefore, readRange } from './trial-balance.ts';
 import type { Read } from './trial-balance.ts';
 
 const account = (code: string, type: string, reportLine: string | null = null): PlacedAccount => ({

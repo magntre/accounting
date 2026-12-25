@@ -317,6 +317,14 @@ test('where leave stands is imported after the opening pay and kept', async () =
   assert.deepEqual(await leave(stored), { status: 0, last: 'added 1, unchanged 0' });
   assert.deepEqual(await leave(stored), { status: 0, last: 'added 0, unchanged 1' });
   assert.equal((await ran(['opening-leave', 'list', '--tenant', mine])).last, stored);
+  const shown: string[] = [];
+  const env = { ...insecure, PAYROLL_NZ_DATABASE: at('payroll_nz_server') };
+  const output = { say: (line: string) => void shown.push(line), warn: () => {}, read: async () => '' };
+  assert.equal(await run(['history', 'show', '--tenant', mine, '--employee', 'E1'], env, output), 0);
+  assert.equal(shown[0], 'switch date: 2025-06-01');
+  assert.ok(shown.some((line) => line.startsWith('gross earnings in the 12 months to 2025-')));
+  assert.ok(shown.includes(stored));
+  assert.equal((await ran(['history', 'show', '--tenant', theirs, '--employee', 'E1'])).status, 2);
   assert.equal(await count(theirs, 'opening_leave'), 0);
   await assert.rejects(
     all(server, mine, `INSERT INTO opening_leave SELECT '${theirs}', employment_id, import_id, annual_since, annual_moved,
