@@ -1,4 +1,4 @@
-import type { ErrorDetail } from '../../../../../libs/api/src/errors.ts';
+import { largestAmount, type ErrorDetail } from '../../../../../libs/api/src/errors.ts';
 import type { ApiError } from '../api.ts';
 import { formatFigure } from '../format.ts';
 import type { OpeningEntry, OpeningLine, OpeningPlan } from './books-api.ts';
@@ -8,7 +8,7 @@ const words: Words = {
   bad_header: 'The first row must be code,debit,credit.',
   repeated_code: 'This code is in the file twice.',
   unknown_account: 'No account has this code.',
-  bad_amount: 'Enter an amount such as 1234.50, without commas or a minus sign.',
+  bad_amount: `Enter an amount such as 1234.50, at most ${largestAmount}, without commas or a minus sign.`,
   both_sides: 'Fill in debit or credit, not both.',
   bad_date: 'The date cannot be in the future.',
   nothing_to_book: 'The file has no amount to book.',

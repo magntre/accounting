@@ -1,5 +1,5 @@
-import { parseDate, type CalendarDate } from '../../../../libs/payroll-nz/src/run/dates.ts';
-import { parseCsv, UnreadableCsv } from '../csv.ts';
+import type { CalendarDate } from '../../../../libs/payroll-nz/src/run/dates.ts';
+import { dateOf, looksLikeAFullNumber, none, readLines, textOf, type Line } from '../records/cells.ts';
 
 export const employeeColumns = [
   'employee',
@@ -29,76 +29,26 @@ export type Employee = {
 
 export type EmployeeFile = { employees: readonly Employee[] } | { refused: readonly string[] };
 
-const most = 500;
-const none = 'none';
-
 export function readEmployees(text: string, today: CalendarDate): EmployeeFile {
-  let rows: string[][];
-  try {
-    rows = parseCsv(text);
-  } catch (error) {
-    if (!(error instanceof UnreadableCsv)) throw error;
-    return { refused: [error.message] };
-  }
-  const [header, ...body] = rows;
-  if (header?.join() !== employeeColumns.join()) return { refused: [`the first line must be ${employeeColumns.join()}`] };
-  if (body.length === 0 || body.length > most) return { refused: [`the file has between 1 and ${most} employees`] };
-  const refused: string[] = [];
-  const employees: Employee[] = [];
   const codes = new Set<string>();
-  body.forEach((cells, index) => {
-    const row = index + 2;
-    if (cells.length !== employeeColumns.length) {
-      refused.push(`row ${row}: has ${cells.length} cells, not ${employeeColumns.length}`);
-      return;
-    }
-    const bad = (column: Column, problem: string) => void refused.push(`row ${row}, ${column}: ${problem}`);
-    const cell = (column: Column) => cells[employeeColumns.indexOf(column)]!.trim();
-    const before = refused.length;
-    for (const column of employeeColumns) {
-      if (cell(column) === '') bad(column, `is empty: write the value, or ${none} where the column takes it`);
-    }
-    if (refused.length > before) return;
-    const code = textOf(cell('employee'), 20, (problem) => bad('employee', problem));
-    if (codes.has(code)) bad('employee', 'is in the file twice');
+  const read = readLines(text, employeeColumns, 'employees', (line): Employee => {
+    const code = textOf(line, 'employee', 20);
+    if (codes.has(code)) line.bad('employee', 'is in the file twice');
     codes.add(code);
-    const name = textOf(cell('name'), 100, (problem) => bad('name', problem));
-    const born = bornOn(cell('born'), today, (problem) => bad('born', problem));
-    const ird = heldElsewhere(cell, ['ird_number', 'ird_last_digits', 'ird_reference'], 3, bad);
-    const bank = heldElsewhere(cell, ['bank_account', 'bank_last_digits', 'bank_reference'], 4, bad);
-    if (refused.length === before) employees.push({ code, name, born: born!, ird: ird!, bank: bank! });
+    const name = textOf(line, 'name', 100);
+    const born = dateOf(line, 'born');
+    if (born && born > today) line.bad('born', 'is a date from 1900 to today');
+    const ird = heldElsewhere(line, ['ird_number', 'ird_last_digits', 'ird_reference'], 3);
+    const bank = heldElsewhere(line, ['bank_account', 'bank_last_digits', 'bank_reference'], 4);
+    return { code, name, born: born!, ird: ird!, bank: bank! };
   });
-  return refused.length ? { refused } : { employees };
-}
-
-function looksLikeAFullNumber(text: string): boolean {
-  return /\p{Nd}{8}/u.test(text.normalize('NFKC').replace(/[^\p{L}\p{N}]/gu, ''));
-}
-
-function textOf(text: string, longest: number, bad: (problem: string) => void): string {
-  if ([...text].length > longest) bad(`is longer than ${longest} characters`);
-  else if (/^[=+\-@]|\p{Cc}/u.test(text)) bad('starts like a spreadsheet formula or holds a control character');
-  else if (looksLikeAFullNumber(text)) bad('holds what looks like a full IRD or bank account number');
-  return text;
-}
-
-function bornOn(text: string, today: CalendarDate, bad: (problem: string) => void): CalendarDate | undefined {
-  try {
-    const born = parseDate(text);
-    if (born >= '1900-01-01' && born <= today) return born;
-  } catch {
-    bad('is a date written YYYY-MM-DD');
-    return undefined;
-  }
-  bad('is a date from 1900 to today');
-  return undefined;
+  return 'refused' in read ? read : { employees: read.values };
 }
 
 function heldElsewhere(
-  cell: (column: Column) => string,
+  { cell, bad }: Line<Column>,
   [stateColumn, digitsColumn, referenceColumn]: readonly [Column, Column, Column],
   digits: number,
-  bad: (column: Column, problem: string) => void,
 ): HeldElsewhere | undefined {
   const state = cell(stateColumn);
   const lastDigits = cell(digitsColumn);

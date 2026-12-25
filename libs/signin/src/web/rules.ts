@@ -32,7 +32,18 @@ export function refusal(request: Request, origin: URL, mediaTypes: readonly stri
   return mediaTypes.includes(type) ? undefined : 'unsupported_media_type';
 }
 
-export function securityHeaders(nonce: string): Record<string, string> {
+const formTypes = ['application/x-www-form-urlencoded', 'multipart/form-data'];
+
+export const postsForms = (mediaTypes: readonly string[]) => mediaTypes.some((type) => formTypes.includes(type));
+
+const escaped: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' };
+
+export function onward(location: string): string {
+  const to = location.replace(/[&<>"]/g, (character) => escaped[character]);
+  return `<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=${to}"><title>One moment</title><a href="${to}">Continue</a>`;
+}
+
+export function securityHeaders(nonce: string, forms = false): Record<string, string> {
   return {
     'Strict-Transport-Security': 'max-age=31536000',
     'Content-Security-Policy': [
@@ -47,7 +58,7 @@ export function securityHeaders(nonce: string): Record<string, string> {
       "base-uri 'none'",
     ].join('; '),
     'X-Content-Type-Options': 'nosniff',
-    'Referrer-Policy': 'no-referrer',
+    'Referrer-Policy': forms ? 'same-origin' : 'no-referrer',
     'Cross-Origin-Opener-Policy': 'same-origin',
     'Cache-Control': 'no-store',
   };

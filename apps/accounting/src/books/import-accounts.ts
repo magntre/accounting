@@ -64,7 +64,10 @@ export function judgeChart(rows: CsvRow[]): Refusal[] {
     const bad = (column: string, code: string, message: string) => problems.push({ code, row, column, message });
     if (!/^[A-Za-z0-9.-]{1,20}$/.test(fields.code)) {
       bad('code', 'bad_code', 'a code is 1 to 20 letters, digits, points or hyphens');
-    } else if (seen.has(fields.code)) bad('code', 'repeated_code', 'the code is in the file twice');
+    } else if (seen.has(fields.code)) {
+      const message = `the code ${fields.code} is in the file twice`;
+      problems.push({ code: 'repeated_code', row, column: 'code', message, value: fields.code });
+    }
     seen.add(fields.code);
     const length = [...fields.name].length;
     if (length < 1 || length > 100 || /\p{Cc}/u.test(fields.name)) {

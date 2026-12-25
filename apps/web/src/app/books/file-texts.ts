@@ -11,9 +11,10 @@ const shared: Words = {
   no_books: 'The books are not set up yet. An administrator runs setup first.',
 };
 
-export function describe({ code, row, column }: ErrorDetail, words: Words): string {
+export function describe({ code, row, column, value }: ErrorDetail, words: Words): string {
   const where = row === undefined ? '' : column === undefined ? `Row ${row}: ` : `Row ${row}, ${column}: `;
   const all: Words = { ...shared, ...words };
+  if (code === 'repeated_code' && value) return `${where}The code ${value} is in the file twice.`;
   return `${where}${(Object.hasOwn(all, code) && all[code]) || 'This could not be accepted.'}`;
 }
 

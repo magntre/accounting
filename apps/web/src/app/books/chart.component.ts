@@ -3,7 +3,7 @@ import { NoticeComponent } from '../notice.component.ts';
 import { moveInRows } from '../row-in-hand.ts';
 import { API } from '../services.ts';
 import { ChartStore } from './chart-state.ts';
-import { changes, importLabel, problem, rowProblem, summary } from './chart-texts.ts';
+import { changes, importLabel, listCaption, problem, rowProblem, summary } from './chart-texts.ts';
 import { ownAccounts } from './own-accounts.ts';
 
 @Component({
@@ -80,7 +80,7 @@ import { ownAccounts } from './own-accounts.ts';
       </details>
       @if (now.accounts.length) {
         <table class="rows fit">
-          <caption class="muted">{{ now.accounts.length }} accounts, by code</caption>
+          <caption class="muted">{{ listCaption(now.accounts.length) }}</caption>
           <thead>
             <tr>
               <th scope="col">Code</th>
@@ -136,6 +136,7 @@ export class ChartComponent {
   protected readonly move = moveInRows;
   protected readonly own = ownAccounts;
   protected readonly changes = changes;
+  protected readonly listCaption = listCaption;
   protected readonly summary = summary;
   protected readonly importLabel = importLabel;
   protected readonly problem = problem;

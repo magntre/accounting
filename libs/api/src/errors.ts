@@ -16,6 +16,8 @@ export const errors = {
 
 export type ErrorCode = keyof typeof errors;
 
-export type ErrorDetail = { code: string; row?: number; column?: string };
+export const largestAmount = '9999999999999.99';
+
+export type ErrorDetail = { code: string; row?: number; column?: string; value?: string };
 
 export type ErrorBody = { error: { code: ErrorCode; message: string; requestId: string; details?: ErrorDetail[] } };

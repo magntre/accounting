@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ApiError } from '../api.ts';
-import { importLabel, problem, rowProblem, summary } from './chart-texts.ts';
+import { importLabel, listCaption, problem, rowProblem, summary } from './chart-texts.ts';
 
 test('a check says what an import would do', () => {
   assert.equal(summary({ added: 1, renamed: 1, unchanged: 0 }), '1 new account, 1 renamed, 0 unchanged.');
@@ -34,4 +34,13 @@ test('only a lost or failed import is said to be uncertain', () => {
   assert.match(problem('check', lost), /not answering/);
   assert.match(problem('check', new ApiError(500, 'internal', '')), /Nothing was imported/);
   assert.match(problem('import', new ApiError(409, 'conflict', '', [{ code: 'no_books' }])), /Nothing was imported/);
+});
+
+test('one account is not called accounts', () => {
+  assert.equal(listCaption(1), '1 account, by code');
+  assert.equal(listCaption(13), '13 accounts, by code');
+});
+
+test('a repeated code is named', () => {
+  assert.equal(rowProblem({ code: 'repeated_code', row: 3, column: 'code', value: '1000' }), 'Row 3, code: The code 1000 is in the file twice.');
 });

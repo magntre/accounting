@@ -119,6 +119,18 @@ export function disableUser(operator: Operator, user: string): Promise<void | Re
   });
 }
 
+export function hasOtherLinkedUser(database: Database, { tenant, user }: { tenant: string; user: string }): Promise<boolean> {
+  return database.withTenant(tenant, async (client) => {
+    const { rows } = await client.query(
+      `SELECT 1 FROM users u
+       JOIN identities i ON i.tenant_id = u.tenant_id AND i.user_id = u.id AND i.unlinked_at IS NULL
+       WHERE u.tenant_id = $1 AND u.id <> $2 AND u.disabled_at IS NULL LIMIT 1`,
+      [tenant, user],
+    );
+    return rows.length > 0;
+  });
+}
+
 export function listUsers(database: Database, tenant: string): Promise<Listed[]> {
   return database.withTenant(tenant, async (client) => {
     const { rows } = await client.query<Listed>(

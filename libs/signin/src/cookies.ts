@@ -10,6 +10,7 @@ export type Pending = {
   nonce: string;
   verifier: string;
   link?: string;
+  page?: string;
   expires: number;
 };
 

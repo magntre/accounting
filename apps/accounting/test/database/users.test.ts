@@ -7,6 +7,7 @@ import { judge, readFacts } from '../../src/database/check.ts';
 import { Database } from '../../src/database/database.ts';
 import { loadMigrations, migrate } from '../../src/database/migrations.ts';
 import { hashCode } from '../../../../libs/signin/src/code.ts';
+import { hasOtherLinkedUser } from '../../../../libs/signin/src/users.ts';
 
 const name = `test_${randomUUID().replaceAll('-', '')}`;
 const at = (user: string, database = name) => ({ connectionString: `postgres://${user}@postgres:5432/${database}` });
@@ -188,4 +189,34 @@ test('events are only added', async () => {
       change,
     );
   }
+});
+
+test('a second user counts once linked, not disabled, and of the same tenant', async () => {
+  const [tenant, first, second] = [randomUUID(), randomUUID(), randomUUID()];
+  await inTenant("INSERT INTO books VALUES ($1, 'ledger', 'NZ', 'NZD', 'UTC')", [tenant], tenant);
+  const asked = () => hasOtherLinkedUser(server, { tenant, user: first });
+  const link = (user: string) =>
+    inTenant(
+      "INSERT INTO identities (tenant_id, id, user_id, provider, issuer, subject) VALUES ($1, $2, $3, 'google', 'https://issuer.test', $4)",
+      [tenant, randomUUID(), user, user],
+      tenant,
+    );
+  for (const user of [first, second]) {
+    await inTenant("INSERT INTO users (tenant_id, id, name) VALUES ($1, $2, 'Sam')", [tenant, user], tenant);
+  }
+  await link(first);
+  const { user: elsewhere } = await added(theirs);
+  await inTenant(
+    "INSERT INTO identities (tenant_id, id, user_id, provider, issuer, subject) VALUES ($1, $2, $3, 'google', 'https://issuer.test', $4)",
+    [theirs, randomUUID(), elsewhere, elsewhere],
+    theirs,
+  );
+  assert.equal(await asked(), false);
+  await link(second);
+  assert.equal(await asked(), true);
+  await inTenant('UPDATE users SET disabled_at = now() WHERE tenant_id = $1 AND id = $2', [tenant, second], tenant);
+  assert.equal(await asked(), false);
+  await inTenant('UPDATE users SET disabled_at = NULL WHERE tenant_id = $1 AND id = $2', [tenant, second], tenant);
+  await inTenant('UPDATE identities SET unlinked_at = now() WHERE tenant_id = $1 AND user_id = $2', [tenant, second], tenant);
+  assert.equal(await asked(), false);
 });
