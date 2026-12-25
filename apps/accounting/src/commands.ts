@@ -1,5 +1,6 @@
 import { parseArgs } from 'node:util';
 import pg from 'pg';
+import { bankCommands } from './bank-commands.ts';
 import { chartFile, importAccounts } from './books/import-accounts.ts';
 import { setupBooks } from './books/setup.ts';
 import { exit, refuse, type Command, type Host, type Output, type Services, type Values } from './command.ts';
@@ -52,6 +53,7 @@ const commands: Record<string, Command> = {
     },
   },
   ...postingCommands,
+  ...bankCommands,
   ...userCommands,
 };
 
@@ -60,6 +62,10 @@ const usage = `usage: accounting migrate | check | serve
        accounting accounts import --tenant T [--by NAME] < chart.csv
        accounting opening-balances --tenant T --date D [--book [--difference=X]] [--by NAME] < balances.csv
        accounting reverse --tenant T --posting KEY [--book] [--by NAME]
+       accounting bank add --tenant T --account CODE --label L [--first-date D] [--kind call|term] [--by NAME] < mapping.json
+       accounting bank mapping --tenant T --account CODE [--by NAME] < mapping.json
+       accounting bank list --tenant T
+       accounting bank import --tenant T --account CODE < statement.csv
        accounting outbox deliver --tenant T [--by NAME]
        accounting outbox list | verify --tenant T
        accounting users add --tenant T --provider P --name N [--by NAME]
@@ -67,7 +73,7 @@ const usage = `usage: accounting migrate | check | serve
        accounting users list --tenant T`;
 
 function parse(argv: string[]): { name: string; values: Values } | undefined {
-  const words = ['accounts', 'outbox', 'users'].includes(argv[0]) ? 2 : 1;
+  const words = ['accounts', 'bank', 'outbox', 'users'].includes(argv[0]) ? 2 : 1;
   const name = argv.slice(0, words).join(' ');
   const command: Pick<Command, 'required' | 'optional' | 'flags' | 'writes'> | undefined =
     name === 'migrate' ? { required: [] } : Object.hasOwn(commands, name) ? commands[name] : undefined;
