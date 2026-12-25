@@ -52,6 +52,7 @@ export const routes = {
   taxAmendments: 'api/tax/returns/:id/amendments',
   taxReturnOutcome: 'api/tax/returns/:id/outcome',
   payrollAccounts: 'api/payroll/accounts',
+  payrollUnbooked: 'api/payroll/runs/unbooked',
 } as const;
 
 export type SessionView = {
@@ -527,6 +528,11 @@ export type PayrollRole =
 export type PayrollAccounts = { accounts: { role: PayrollRole; code: string | null }[] };
 
 export type PayrollAccountChosen = { changed: boolean };
+
+export type UnbookedRuns = {
+  runs: { id: string; payDate: string; state: 'SAVED' | 'HELD'; reason: string | null }[];
+  waiting: number;
+};
 
 export type JournalRequest = {
   id: string;
