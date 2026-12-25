@@ -1,15 +1,18 @@
-import { Body, Controller, Get, HttpCode, Inject, Param, Post, Req } from '@nestjs/common';
-import { routes, type SupplyInfoHeld, type TaxReturnPreview, type TaxReturns } from '../../../../libs/api/src/routes.ts';
+import { Body, Controller, Get, HttpCode, Inject, Param, Post, Req, Res } from '@nestjs/common';
+import { routes, type SupplyInfoHeld, type TaxReturn, type TaxReturnPreview, type TaxReturns } from '../../../../libs/api/src/routes.ts';
 import { Database } from '../database/database.ts';
 import type { Send } from '../books/submit-opening.ts';
 import { recordSupplyInfo } from '../documents/supply-info.ts';
 import { fileReturn, taxReturns } from '../tax/filing.ts';
+import { taxReturnCsv } from '../tax/record-csv.ts';
+import { taxReturn } from '../tax/record.ts';
 import { taxReturnPreview } from '../tax/returns.ts';
 import { sendPending } from './books.controller.ts';
 import { ApiError, rejected } from './errors.ts';
 import { Needs } from './needs.ts';
-import { fileTaxReturns, readTaxReturns, recordSupply } from './permissions.ts';
-import { asFiling, asHeldOn, asReturnAsked } from './report-queries.ts';
+import { exportTaxReturns, fileTaxReturns, readTaxReturns, recordSupply } from './permissions.ts';
+import { asFiling, asHeldOn, asReturnAsked, asReturnId } from './report-queries.ts';
+import { download, type Response } from './response.ts';
 import type { SignedInRequest } from './session.controller.ts';
 
 @Controller()
@@ -29,6 +32,29 @@ export class TaxController {
     const done = await taxReturns(this.#database, request.session!.tenant);
     if ('refused' in done) throw rejected(done);
     return done;
+  }
+
+  async #one({ session }: SignedInRequest, id: string): Promise<TaxReturn> {
+    const found = await taxReturn(this.#database, session!.tenant, asReturnId(id));
+    if (!found) throw new ApiError('not_found');
+    return found;
+  }
+
+  @Get(routes.taxReturn)
+  @Needs(readTaxReturns)
+  one(@Req() request: SignedInRequest, @Param('id') id: string): Promise<TaxReturn> {
+    return this.#one(request, id);
+  }
+
+  @Get(routes.taxReturnExport)
+  @Needs(exportTaxReturns)
+  async exportOne(
+    @Req() request: SignedInRequest,
+    @Param('id') id: string,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<string> {
+    const found = await this.#one(request, id);
+    return download(response, `tax-return-${found.period.end}.csv`, taxReturnCsv(found));
   }
 
   @Post(routes.taxReturns)

@@ -5,6 +5,7 @@ import pg from 'pg';
 import { Database } from '../../src/database/database.ts';
 import { loadMigrations, migrate } from '../../src/database/migrations.ts';
 import { listItems, removeItem } from '../../src/documents/open-items.ts';
+import { dismissHeld, listHeld, releaseHeld } from '../../src/invoices/held.ts';
 import { postingStore } from '../../src/outbox/store.ts';
 import { servedMethods } from '../../../../libs/platform-target/src/method-table.ts';
 import type { DeliveryRequest } from '../../src/invoices/delivery.ts';
@@ -69,6 +70,7 @@ async function send(
   number: string,
   payments: ReturnType<typeof payment>[],
   change: Partial<NonNullable<DeliveryRequest['invoice']>> = {},
+  sentAt = '2026-07-09T00:00:00Z',
 ) {
   const request: DeliveryRequest = {
     contact: {
@@ -94,7 +96,7 @@ async function send(
     credit_notes: [],
     applied_credits: [],
     refunds: [],
-    sent_at: '2026-07-09T00:00:00Z',
+    sent_at: sentAt,
   };
   const service = invoiceService(server, () => {}, () => now);
   const receive = servedMethods([service], invoiceMethods)[1]!.handler;
@@ -291,4 +293,69 @@ test('an invoice and its payments are recorded once, and a number or a payment i
   const open = await server.withTenant(tenant, async (client) => (await client.query(openOn, [tenant, '2026-07-09'])).rows);
   const covered = open.find(({ id }) => id === item);
   assert.deepEqual([covered?.paid, covered?.notBooked], ['65000', '15000']);
+});
+
+test('a held invoice is released once its cause is fixed, or dismissed', async () => {
+  const by = { by: 'test', now };
+  const after = { billing_date: '2026-07-02' };
+  const viaWire = [{ ...payment('h-p1', '115000'), gateway: 'wire', date: '2026-07-10' }];
+  for (const hour of ['01', '02', '00']) {
+    const sent = await send('held-1', 'INV-90', viaWire, after, `2026-07-09T${hour}:00:00Z`);
+    assert.equal(sent.reason, 'UNKNOWN_GATEWAY');
+  }
+  const mine = async () => (await listHeld(server, tenant)).invoices.filter(({ invoiceId }) => invoiceId.startsWith('held-'));
+  const listed = async (id: string) => (await mine()).find(({ invoiceId }) => invoiceId === id)!.content;
+  const held1 = await listed('held-1');
+  assert.deepEqual(await mine(), [
+    { invoiceId: 'held-1', content: held1, number: 'INV-90', date: '2026-07-02', total: '115000', currency: 'NZD', reason: 'UNKNOWN_GATEWAY' },
+  ]);
+  const release = () => releaseHeld(server, tenant, 'held-1', held1, 'mapped', by);
+  assert.deepEqual(await release(), { outcome: 'HELD', reason: 'UNKNOWN_GATEWAY', repeat: false });
+  await inTenant(`INSERT INTO gateways (tenant_id, gateway, currency, account_id, set_by, set_at)
+    SELECT tenant_id, 'wire', currency, account_id, set_by, set_at FROM gateways WHERE gateway = 'card' LIMIT 1`);
+  assert.equal(((await release()) as { outcome: string }).outcome, 'ACCEPTED');
+  assert.deepEqual(await inTenant(`SELECT payment_id AS id FROM invoice_payments WHERE payment_id = 'h-p1'`), [{ id: 'h-p1' }]);
+  assert.deepEqual(await mine(), []);
+  assert.ok('refused' in ((await release()) as object));
+
+  const wrong = { ...after, total: nzd('120000'), tax_total: nzd('20000'), lines: [{ ...line, tax: nzd('20000') }] };
+  assert.equal((await send('held-2', 'INV-91', [], wrong)).reason, 'TAX_RATE');
+  const held2 = await listed('held-2');
+  assert.equal(await dismissHeld(server, tenant, 'held-2', held2, 'a test invoice', by), true);
+  assert.equal((await send('held-2', 'INV-91', [], wrong)).reason, 'TAX_RATE');
+  assert.deepEqual(await mine(), []);
+  assert.ok('refused' in ((await releaseHeld(server, tenant, 'held-2', held2, 'again', by)) as object));
+  assert.equal((await send('held-2', 'INV-91', [], { ...wrong, number: 'INV-91', billing_date: '2026-07-03' })).reason, 'TAX_RATE');
+  const stale = await dismissHeld(server, tenant, 'held-2', held2, 'sent twice', by);
+  assert.equal((stale as { refused: { code: string }[] }).refused[0]!.code, 'held_changed');
+  assert.equal((await send('held-9', 'INV-99', [], wrong)).reason, 'TAX_RATE');
+  const page = (after?: string) => listHeld(server, tenant, { after, limit: 1 });
+  const first = await page('held-');
+  assert.deepEqual([first.invoices[0]!.invoiceId, first.next], ['held-2', 'held-2']);
+  const second = await page(first.next!);
+  assert.equal(second.invoices[0]!.invoiceId, 'held-9');
+  assert.ok('refused' in ((await dismissHeld(server, tenant, 'held-2', held2, '', by)) as object));
+  assert.deepEqual(await inTenant('SELECT source_id AS id, resolution, note, by FROM held_resolutions ORDER BY seq'), [
+    { id: 'held-1', resolution: 'released', note: 'mapped', by: 'test' },
+    { id: 'held-2', resolution: 'dismissed', note: 'a test invoice', by: 'test' },
+  ]);
+  for (const change of [`UPDATE held_resolutions SET note = 'x'`, 'DELETE FROM held_resolutions', 'TRUNCATE held_resolutions']) {
+    await assert.rejects(inTenant(change), /is not allowed|permission denied/);
+  }
+
+  assert.equal((await send('held-3', 'INV-92', [], after)).outcome, 'ACCEPTED');
+  assert.equal((await send('held-3', 'INV-92', [], { ...after, number: 'INV-93' })).reason, 'CHANGED');
+  assert.deepEqual(await releaseHeld(server, tenant, 'held-3', await listed('held-3'), 'no', by), { outcome: 'HELD', reason: 'CHANGED', repeat: false });
+  assert.deepEqual(await inTenant(`SELECT FROM held_resolutions WHERE source_id = 'held-3'`), []);
+
+  const other = randomUUID();
+  await server.withTenant(other, (client) =>
+    client.query(`INSERT INTO books VALUES ($1, 'ledger', 'NZ', 'NZD', 'Pacific/Auckland')`, [other]),
+  );
+  assert.deepEqual(await listHeld(server, other), { invoices: [], next: null });
+  const held3 = await listed('held-3');
+  for (const resolve of [releaseHeld, dismissHeld]) {
+    const theirs = await resolve(server, other, 'held-3', held3, 'theirs', by);
+    assert.equal((theirs as { refused: { code: string }[] }).refused[0]!.code, 'not_held');
+  }
 });
