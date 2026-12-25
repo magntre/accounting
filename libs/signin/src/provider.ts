@@ -70,7 +70,7 @@ export class Provider {
       idTokenExpected: true,
     });
     const claims = tokens.claims()!;
-    const { kid } = JSON.parse(Buffer.from(tokens.id_token!.split('.')[0], 'base64url').toString());
+    const { kid } = JSON.parse(Buffer.from(tokens.id_token!.split('.')[0]!, 'base64url').toString());
     const key = openid.getJwksCache(configuration)?.jwks.keys.find((found) => found.kid === kid);
     const templated = configuration.serverMetadata().issuer.includes('{tenantid}');
     checkTenant(claims, (key as { issuer?: string } | undefined)?.issuer, templated, this.settings.tenants);

@@ -77,8 +77,8 @@ export function shared<T>(run: () => Promise<T>, deadline: number): () => Promis
 
 export function addressKey(address: string): string {
   const mapped = /^::ffff:([0-9.]+)$/i.exec(address);
-  if (mapped) return mapped[1];
-  const plain = address.split('%')[0];
+  if (mapped) return mapped[1]!;
+  const plain = address.split('%')[0]!;
   if (!isIPv6(plain)) return plain;
   const [head, tail] = plain.toLowerCase().split('::');
   const left = head ? head.split(':') : [];

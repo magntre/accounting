@@ -7,7 +7,7 @@ export function askedPage(asked: unknown, pages: readonly string[]): string | un
     const wanted = page.split('/');
     return (
       wanted.length === given.length &&
-      wanted.every((part, at) => (part.startsWith(':') ? value.test(given[at]) : part === given[at]))
+      wanted.every((part, at) => (part.startsWith(':') ? value.test(given[at]!) : part === given[at]))
     );
   });
   return known ? asked : undefined;

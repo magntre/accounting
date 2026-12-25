@@ -24,7 +24,7 @@ const yes = der(0x01, Buffer.from([0xff]));
 
 function oid(dotted: string): Buffer {
   const [first, second, ...rest] = dotted.split('.').map(Number);
-  const encoded = [first * 40 + second, ...rest].flatMap((value) => {
+  const encoded = [first! * 40 + second!, ...rest].flatMap((value) => {
     const groups = [value & 0x7f];
     for (let left = value >> 7; left > 0; left >>= 7) groups.unshift((left & 0x7f) | 0x80);
     return groups;
