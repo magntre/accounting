@@ -437,6 +437,28 @@ another rate can leave a difference there. It refuses with `no_books` (status
 account up to the date, or the ledger took over 20 seconds to give them; an
 earlier date has fewer). `unsettled` lists postings not booked.
 
+## Sales and purchases in the browser interface
+
+| Route | Takes and answers |
+| --- | --- |
+| `GET /api/sales/invoices`, `GET /api/purchases/bills` | The open ones: owing something, or with a payment that is not in the books. `before`: the `next` of the page before. Answers `documents`, newest document date first and up to 100 a page, each with `id`, `number`, `party`, `date`, `dueDate`, `sent` (another system sends it), `currency`, `decimals`, `total`, `paid`, `owing` and `notBooked`. |
+| `GET /api/sales/invoices/{id}`, `GET /api/purchases/bills/{id}` | The same fields, paid ones included, and `payments`: `date`, `amount`, `from` (`bank` for a coded bank line, `sender` for the system that sent the invoice) and `booked`: `booked`, `pending`, `not_booked` or `reversed`. |
+
+The sales routes need `sales.read` and the purchase routes `purchases.read`,
+which the owner holds; without it the answer is 403. `owing` is `total` less
+`paid`, below zero when more than the total was paid. A list refuses a `before`
+that does not read as a `next` with `bad_request` (400); the `next` of one list
+means nothing to the other. One request looks through at most
+1,000 invoices or bills, paid ones too, so a page can hold fewer than 100, even
+none, and still have a `next`: the list ends where `next` is `null`. An id that is no invoice, or no
+bill, of the business answers `not_found` (404). `decimals` is `null` for a
+currency these books do not know. `payments` come oldest first; a bank coding
+the ledger refused is not among them.
+
+Paid and owing mean what they mean in the report of what is owed, without a
+date: a payment on its way to the ledger counts as paid, one that is not booked
+or was reversed does not.
+
 ## Reports in the browser interface
 
 `serve` needs the ledger settings and `ledger.read` for them. Without them it
