@@ -1,6 +1,6 @@
 import { refused, type Refusal, type Refused } from './refusal.ts';
 
-export type CsvOptions = { header: string[]; maxBytes: number; maxRows: number; skip?: number };
+export type CsvOptions = { header: string[]; maxBytes: number; maxRows: number; skip?: number; optional?: string[] };
 export type CsvRow = { row: number; fields: Record<string, string> };
 
 export type Cell = string | { number: string };
@@ -19,7 +19,7 @@ function written(cell: Cell): string {
 }
 
 export function readCsv(bytes: Uint8Array, options: CsvOptions): { rows: CsvRow[] } | Refused {
-  const { header, maxBytes, maxRows, skip } = options;
+  const { header, maxBytes, maxRows, skip, optional = [] } = options;
   if (bytes.byteLength > maxBytes) return refused({ code: 'too_large', message: `the file is over ${maxBytes} bytes` });
   let text: string;
   try {
@@ -34,9 +34,10 @@ export function readCsv(bytes: Uint8Array, options: CsvOptions): { rows: CsvRow[
   }
   const [first, ...rest] = records.map((fields, index) => ({ fields, row: index + 1 })).slice(skip ?? 0);
   const names = first?.fields ?? [];
-  const wrong = headerProblem(names, header, skip);
+  const wrong = headerProblem(names, header, optional, skip);
   if (wrong) return refused({ code: 'bad_header', row: (skip ?? 0) + 1, message: wrong });
-  const places = header.map((name) => names.indexOf(name));
+  const columns = [...header, ...optional];
+  const places = columns.map((name) => names.indexOf(name));
   const filled = rest.filter(({ fields }) => fields.length > 1 || fields[0] !== '');
   if (filled.length > maxRows) return refused({ code: 'too_many_rows', message: `the file has over ${maxRows} rows` });
   const problems: Refusal[] = filled
@@ -46,15 +47,17 @@ export function readCsv(bytes: Uint8Array, options: CsvOptions): { rows: CsvRow[
   return {
     rows: filled.map(({ row, fields }) => ({
       row,
-      fields: Object.fromEntries(header.map((name, index) => [name, fields[places[index]]])),
+      fields: Object.fromEntries(columns.map((name, index) => [name, fields[places[index]] ?? ''])),
     })),
   };
 }
 
-function headerProblem(names: string[], header: string[], skip: number | undefined): string | undefined {
+function headerProblem(names: string[], header: string[], optional: string[], skip: number | undefined): string | undefined {
   if (skip === undefined) {
-    const exact = names.length === header.length && names.join() === header.join();
-    return exact ? undefined : `the first row must be ${header.join()}`;
+    const given = JSON.stringify(names);
+    const exact = [header, [...header, ...optional]].some((allowed) => given === JSON.stringify(allowed));
+    const also = optional.length ? `, with or without ${optional.join()} after it` : '';
+    return exact ? undefined : `the first row must be ${header.join()}${also}`;
   }
   const unfound = header.find((name) => names.filter((given) => given === name).length !== 1);
   return unfound === undefined ? undefined : `the heading row must name the column ${unfound} once`;

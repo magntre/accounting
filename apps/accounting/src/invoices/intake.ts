@@ -8,6 +8,7 @@ export type Kept = {
   accepted?: Content;
   held?: { hash: string; reason: IntakeReason; envelope: boolean };
   dismissed?: Record<string, IntakeReason>;
+  dueDate?: string;
 };
 
 export type Verdict =

@@ -8,11 +8,11 @@ export type Book = (client: PoolClient, delivery: Delivery, payments: string[]) 
 
 export function keptAfter(kept: Kept, delivery: Delivery, verdict: Verdict): Kept {
   if (verdict.outcome === 'STALE') return kept;
-  const { sentAt, contact, content } = delivery;
+  const { sentAt, contact, content, dueDate } = delivery;
   const newer = sentAt !== undefined && (kept.newestSentAt === undefined || sentAt > kept.newestSentAt);
   const next = { ...kept, newestSentAt: newer ? sentAt : kept.newestSentAt };
-  if (verdict.outcome === 'ACCEPTED') return { ...next, accepted: content, held: undefined };
-  if (verdict.outcome === 'UNCHANGED') return { ...next, held: undefined };
+  if (verdict.outcome === 'ACCEPTED') return { ...next, accepted: content, held: undefined, dueDate };
+  if (verdict.outcome === 'UNCHANGED') return { ...next, held: undefined, dueDate };
   if (verdict.repeat) return next;
   const envelope = sentAt === undefined || !contact;
   return { ...next, held: { hash: content.hash, reason: verdict.reason, envelope } };
@@ -25,6 +25,7 @@ type Row = {
   reason: NonNullable<Kept['held']>['reason'] | null;
   envelope: boolean | null;
   dismissed: Kept['dismissed'] | null;
+  dueDate: string | null;
 };
 
 export async function lockInvoice(client: PoolClient, tenant: string, invoiceId: string): Promise<void> {
@@ -39,18 +40,19 @@ async function readKept(client: PoolClient, tenant: string, invoiceId: string): 
   ]);
   const { rows } = await client.query<Row>(
     `SELECT newest_sent_at::text AS "newestSentAt", accepted, held_hash AS hash, held_reason AS reason,
-       held_envelope AS envelope,
+       held_envelope AS envelope, due_date::text AS "dueDate",
        (SELECT jsonb_object_agg(r.content_sha256, r.reason) FROM held_resolutions r
         WHERE r.tenant_id = s.tenant_id AND r.source_id = s.source_id AND r.resolution = 'dismissed') AS dismissed
      FROM sent_invoices s WHERE tenant_id = $1 AND source_id = $2`,
     [tenant, invoiceId],
   );
-  const { newestSentAt, accepted, hash, reason, envelope, dismissed } = rows[0]!;
+  const { newestSentAt, accepted, hash, reason, envelope, dismissed, dueDate } = rows[0]!;
   return {
     newestSentAt: newestSentAt === null ? undefined : BigInt(newestSentAt),
     accepted: accepted ?? undefined,
     held: hash === null ? undefined : { hash, reason: reason!, envelope: envelope! },
     dismissed: dismissed ?? undefined,
+    dueDate: dueDate ?? undefined,
   };
 }
 
@@ -75,12 +77,12 @@ export async function keepDelivery(
       verdict = { outcome: 'HELD', reason, repeat: false };
     }
   }
-  const { newestSentAt, accepted, held } = keptAfter(kept, delivery, verdict);
+  const { newestSentAt, accepted, held, dueDate } = keptAfter(kept, delivery, verdict);
   const hash = createHash('sha256').update(body).digest();
   const newest = verdict.outcome === 'HELD' && (!verdict.repeat || newestSentAt !== kept.newestSentAt);
   await client.query(
     `UPDATE sent_invoices SET newest_sent_at = $3, accepted = $4, held_hash = $5, held_reason = $6, held_envelope = $7,
-       held_body = coalesce($8, held_body)
+       held_body = coalesce($8, held_body), due_date = $9
      WHERE tenant_id = $1 AND source_id = $2`,
     [
       tenant,
@@ -91,6 +93,7 @@ export async function keepDelivery(
       held?.reason,
       held?.envelope,
       newest && held?.hash === delivery.content.hash ? hash : null,
+      dueDate,
     ],
   );
   await client.query(
