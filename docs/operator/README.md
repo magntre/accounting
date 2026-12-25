@@ -174,7 +174,7 @@ without a ledger or when the ledger takes too long.
 |---|---|
 | `GET /api/reports/trial-balance` | `date`. |
 | `GET /api/reports/account-lines` | `code`, `from`, `to` (under ten years apart); `page`, the `next` of the answer before. |
-| `GET /api/reports/profit-and-loss` | `from`, `to` (under ten years apart); `compare=true` or `false` for the same range a year earlier; `byMonth=true` for month columns. |
+| `GET /api/reports/profit-and-loss` | `from`, `to` (under ten years apart); `compare=true` or `false` for the same range a year earlier (an end on the last day of a month stays the last day; a start keeps its day, 29 February becoming the 28th); `byMonth=true` for month columns. |
 | `GET /api/reports/balance-sheet` | `date`; `compare=true` or `false` for the previous balance date. |
 | `GET /api/reports/lines` | Nothing: the report lines of the country and the line of each account. |
 | `POST /api/reports/lines` | JSON `code` and `line`, both given; `line: null` goes back to the line by default. Answers `changed`, `false` when it was so already, so it can be repeated. |
@@ -185,7 +185,7 @@ the currency has, or `null` for one this release does not know. A CSV writes the
 with those places, and says `minor units` in the cell when it does not know them.
 
 Postings up to the date that are not booked in the ledger are counted, and the
-first 100 listed; in the lines of an account these are all of them, not only that
+first 100 listed (the note in a CSV tells the refused from the waiting); in the lines of an account these are all of them, not only that
 account's. A refused posting is left out once it has been sent again. A ledger account that is not in the chart is shown, not
 dropped. A trial balance with more rows than the ledger answers in one call is
 read account by account: it says `oneMoment: false`, leaves out the ledger
@@ -233,6 +233,13 @@ The CSV ends in one column per month.
 was read: ask again. `final: true` says the period to the end is locked.
 `comparedWith: null` says there is no comparison, because none was asked for or
 the books cannot give the earlier range.
+
+With both `from` and `to` left out, the profit and loss is of the current
+financial year up to today in the books' time zone, and `from` and `to` in the
+answer say which dates that was. It starts no earlier than the opening date,
+unless the opening balances carry income or expense: then it starts with the
+financial year, which takes them in. Without a balance date it is refused as
+`no_balance_date`.
 
 Refused by name: `before_opening`, a range that ends before the opening date;
 `opening_split`, a range that would split opening balances carrying income or
