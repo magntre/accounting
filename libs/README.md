@@ -7,6 +7,8 @@
 - `ledger/` is the ledger's client. Each call mints a token for the tenant and
   that method alone. The tenant given to it must come from a verified token or a
   signed-in user's session.
+- `payroll-nz/` is New Zealand payroll calculation, in
+  [its own words](payroll-nz/README.md). It imports no other library here.
 
 The `proto/` folders hold copies of the definitions in `core` and `ledger`, cut
 down to what is called.

@@ -7,6 +7,11 @@ platform core (`magntre/core`) owns identity and tokens. The ledger
 Accounting owns names, account types, tax, documents and users of its own
 interface, in its own database.
 
+`libs/payroll-nz`, the New Zealand payroll library, lives in this workspace for
+now and may become a plugin of its own later. It keeps its own app, libraries and
+project boundaries here: payroll imports nothing from accounting and accounting
+imports nothing from payroll, so it can move out without a rewrite.
+
 ## Hard rules
 
 - No classical fallback for tokens or TLS between plugins and the core: CNSA 2.0
