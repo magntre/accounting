@@ -1,0 +1,22 @@
+# Held invoices
+
+When another system sends a sales invoice that the books cannot take, it is
+**held**: it is not in your figures until it is booked or dismissed.
+
+1. Open **Sales**, then **Held**.
+2. Read why each invoice is held, and press **Decide**.
+3. Write a **Note** of one line saying what you checked. Both choices need it,
+   and it is kept with your name.
+4. Choose one:
+   - **Try to book it**, once the person who runs the server has added what was
+     missing, such as an account for a payment service.
+   - **Dismiss**, to leave it out of the books. A changed version of it is looked
+     at again.
+
+If a held invoice is itself wrong, correct it in the system that made it. The
+corrected copy is taken in when that system sends it, without pressing anything.
+
+That is different for an invoice already in your books. A new payment for it is
+booked as usual. A change to the invoice itself, or to a payment already booked,
+is not applied by itself: it is held for you to decide, and your figures stay as
+they were.
