@@ -19,7 +19,7 @@ import { SignIn } from '../../../../libs/signin/src/flow.ts';
 import { BankAccountsController } from './bank-accounts.controller.ts';
 import { BankController } from './bank.controller.ts';
 import { BankImportsController } from './bank-imports.controller.ts';
-import { BooksController, sendPending } from './books.controller.ts';
+import { BooksController, sendPending, servedTenant } from './books.controller.ts';
 import { CodingController } from './coding.controller.ts';
 import { ApiError } from './errors.ts';
 import { HeldController } from './held.controller.ts';
@@ -28,6 +28,7 @@ import { RateLimit, shared } from '../../../../libs/signin/src/web/limits.ts';
 import type { Reads } from '../reports/trial-balance.ts';
 import { ledgerReads, ReportsController } from './reports.controller.ts';
 import { Needs } from './needs.ts';
+import { PayRunsController } from './pay-runs.controller.ts';
 import { allowed, permissionKey, publicRoute } from './permissions.ts';
 import { RatesController, ratesConfigured } from './rates.controller.ts';
 import { sendError, type Response } from './response.ts';
@@ -105,6 +106,7 @@ export class WebModule {
     send: Send | null,
     reads: Reads | null,
     rates: RateSettings,
+    served: string | null,
   ): DynamicModule {
     return {
       module: WebModule,
@@ -121,6 +123,7 @@ export class WebModule {
         RatesController,
         ReportsController,
         TaxController,
+        PayRunsController,
       ],
       providers: [
         { provide: Database, useValue: database },
@@ -129,6 +132,7 @@ export class WebModule {
         { provide: sendPending, useValue: send },
         { provide: ledgerReads, useValue: reads },
         { provide: ratesConfigured, useValue: rates },
+        { provide: servedTenant, useValue: served },
         { provide: APP_GUARD, useClass: PermissionGuard },
         { provide: APP_FILTER, useClass: Errors },
       ],

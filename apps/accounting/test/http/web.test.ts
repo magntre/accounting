@@ -101,7 +101,7 @@ const database = {
 const lines: string[] = [];
 let logged = () => {};
 let permissionKey: string;
-let start: (given: object, ledger?: object, delivers?: boolean, changed?: { jsonBytes: number }) => Promise<typeof web>;
+let start: (given: object, ledger?: object, delivers?: boolean, changed?: { jsonBytes?: number; tenant?: string }) => Promise<typeof web>;
 let web: {
   app: { get: (token: unknown) => ModulesContainer; getHttpServer: () => { requestTimeout: number; headersTimeout: number } };
   port: number;
@@ -127,7 +127,7 @@ before(async () => {
     logged();
   };
   start = (given, ledger, delivers, changed) =>
-    serve.startWeb({ ...settings, ...changed }, given, log, { now: () => 0, ledger, delivers });
+    serve.startWeb({ ...settings, tenant: null, ...changed }, given, log, { now: () => 0, ledger, delivers });
   web = await start(database);
 });
 
@@ -219,8 +219,10 @@ test('every route is listed with its permission', () => {
     ['POST /api/rates/import', 'rates.import'],
     ['GET /api/reports/trial-balance', 'reports.trial_balance.read'],
     ['GET /api/reports/trial-balance/export', 'reports.trial_balance.export'],
+    ['GET /api/tax/account', 'tax.returns.read'],
     ['GET /api/reports/account-lines', 'reports.account_lines.read'],
     ['GET /api/reports/account-lines/export', 'reports.account_lines.export'],
+    ['GET /api/reports/general-ledger/export', 'reports.general_ledger.export'],
     ['GET /api/reports/lines', 'reports.lines.read'],
     ['POST /api/reports/lines', 'reports.lines.update'],
     ['GET /api/reports/profit-and-loss', 'reports.profit_and_loss.read'],
@@ -238,6 +240,8 @@ test('every route is listed with its permission', () => {
     ['POST /api/tax/returns/:id/outcome', 'tax.returns.file'],
     ['POST /api/bills/:id/supply-info', 'bills.supply_info.record'],
     ['POST /api/tax/returns/preview', 'tax.returns.read'],
+    ['GET /api/payroll/accounts', 'payroll.accounts.read'],
+    ['POST /api/payroll/accounts', 'payroll.accounts.update'],
   ]);
 });
 
@@ -274,7 +278,7 @@ test('the books API takes a CSV file and says why it refuses one', async () => {
   assert.deepEqual(JSON.parse((await send('GET', '/api/accounts', session('c'))).body), {
     accounts: accounts.map(({ code, name, type }) => ({ code, name, type })),
   });
-  assert.deepEqual(JSON.parse((await send('GET', '/api/opening', session('c'))).body), { opening: null });
+  assert.deepEqual(JSON.parse((await send('GET', '/api/opening', session('c'))).body), { opening: null, sends: true });
   const header = await post('d', '/api/accounts/import', 'code\n');
   assert.deepEqual(detailed(header), [400, 'refused', [{ code: 'bad_header', row: 1 }]]);
   const unset = await post('d', '/api/accounts/import?dryRun=true', 'code,name,type\n');
@@ -286,6 +290,20 @@ test('the books API takes a CSV file and says why it refuses one', async () => {
   assert.deepEqual(JSON.parse(plan.body).difference, { amount: '500', currency: 'NZD' });
   const disagreed = await post('f', '/api/opening?date=2026-03-31&difference=5.00', balances);
   assert.deepEqual(detailed(disagreed), [409, 'conflict', [{ code: 'difference' }]]);
+});
+
+test('the screen is told whether what a business books is sent', async () => {
+  const kept = web;
+  try {
+    for (const [served, sends] of [[user, false], [tenant, true]] as const) {
+      web = await start(database, undefined, undefined, { tenant: served });
+      const answer = await send('GET', '/api/opening', { cookie: `__Host-session=${'o'.repeat(43)}` });
+      await web.close();
+      assert.deepEqual(JSON.parse(answer.body), { opening: null, sends });
+    }
+  } finally {
+    web = kept;
+  }
 });
 
 test('a signed-in person whose role does not hold a route’s permission is forbidden it', async () => {
@@ -427,6 +445,23 @@ test('a server that only reads the ledger is given no sender', async () => {
   web = first;
 });
 
+test('the sender asks for nothing to deliver for a business the installation does not serve', async () => {
+  const { sendPending } = await built('web/books.controller.js');
+  const first = web;
+  const asked: boolean[] = [];
+  for (const served of [tenant, user]) {
+    let reads = 0;
+    const watched = { ...database, withTenant: async (given: string, work: (held: typeof client) => unknown) => ((reads += 1), database.withTenant(given, work)) };
+    web = await start(watched, {}, true, { tenant: served });
+    const sender = (web.app as unknown as { get: (token: unknown, options: object) => (given: string) => Promise<unknown> }).get(sendPending, { strict: false });
+    await sender(tenant);
+    asked.push(reads > 0);
+    await web.close();
+  }
+  web = first;
+  assert.deepEqual(asked, [true, false]);
+});
+
 test('a report reads the books of the tenant of the session, and needs a ledger', async () => {
   const path = `/api/reports/trial-balance?date=2026-03-31&tenant=${user}`;
   const session = (letter: string) => ({ cookie: `__Host-session=${letter.repeat(43)}` });
@@ -490,9 +525,14 @@ test('a report reads the books of the tenant of the session, and needs a ledger'
     more = '';
     const exported = lines.replace('?', '/export?');
     assert.match((await send('GET', exported, session('v'))).body, /2026-03-31,100,Bank,k,e,NZD,0\.05,,/);
+    const whole = await send('GET', '/api/reports/general-ledger/export?from=2026-01-01&to=2026-03-31', session('f'));
+    assert.equal(whole.headers['content-disposition'], 'attachment; filename="general-ledger.csv"');
+    assert.match(whole.body, /\r\n2026-03-31,100,Bank,,,,0\.05,,NZD,0\.05,e,.*debits and credits differ.*\r\n/);
     more = 'again';
     const tooLarge = await send('GET', exported, session('w'));
     assert.deepEqual([...codeOf(tooLarge), tooLarge.headers['content-disposition']], [413, 'too_large', undefined]);
+    const tooLong = await send('GET', '/api/reports/general-ledger/export?from=2026-01-01&to=2026-03-31', session('g'));
+    assert.deepEqual(codeOf(tooLong), [413, 'too_large']);
 
     const profit = '/api/reports/profit-and-loss?from=2026-01-01&to=2026-03-31&compare=true';
     const found = JSON.parse((await send('GET', profit, session('y'))).body);
