@@ -36,8 +36,10 @@ const list: Command = {
   required: ['tenant'],
   act: async ({ database }, { tenant }, { say }) => {
     const items = await listItems(database, tenant!);
-    for (const { id, kind, number, party, date, gross, currency } of items) {
-      say(`${id} ${kind} ${number} of ${date}: ${formatAmount(BigInt(gross), currency)} ${currency}, ${party}`);
+    for (const { id, kind, number, party, date, gross, paid, currency } of items) {
+      const money = (minor: bigint) => formatAmount(minor, currency);
+      const outstanding = money(BigInt(gross) - BigInt(paid));
+      say(`${id} ${kind} ${number} of ${date}: ${money(BigInt(gross))} ${currency}, outstanding ${outstanding}, ${party}`);
     }
     if (!items.length) say('there are no open items');
     return exit.done;

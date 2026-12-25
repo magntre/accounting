@@ -4,7 +4,7 @@ import { expect, test } from './fixtures.ts';
 test.use({ baseURL: 'https://accounting:8443' });
 
 test('a chart file is checked, then imported', async ({ page }) => {
-  await page.route('**/api/session', (route) => route.fulfill({ json: { user: { name: 'Robin Vale' }, currency: 'NZD', decimals: 2 } }));
+  await page.route('**/api/session', (route) => route.fulfill({ json: { user: { name: 'Robin Vale' }, currency: 'NZD', decimals: 2, timeZone: 'Pacific/Auckland' } }));
   const imported = chartAccounts.filter(({ code }) => code !== 'OPENING');
   const accounts = chartAccounts.filter(({ code }) => code === 'OPENING');
   await standInBooks(page, accounts);

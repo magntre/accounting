@@ -23,6 +23,7 @@ const built: Record<string, Pick<Route, 'loadComponent'>> = {
   'settings/chart': { loadComponent: () => import('./books/chart.component.ts').then((file) => file.ChartComponent) },
   'settings/opening': { loadComponent: () => import('./books/opening.component.ts').then((file) => file.OpeningComponent) },
   'bank/lines': { loadComponent: () => import('./bank/lines.component.ts').then((file) => file.BankLinesComponent) },
+  'reports/trial-balance': { loadComponent: () => import('./reports/trial-balance.component.ts').then((file) => file.TrialBalanceComponent) },
 };
 
 export const routes: Routes = [
@@ -41,6 +42,11 @@ export const routes: Routes = [
           ...(built[page.path] ?? { component: NotBuiltComponent, data: { heading: page.label } }),
         })),
       ]),
+      {
+        path: 'reports/account-lines',
+        title: titled('Account lines'),
+        loadComponent: () => import('./reports/account-lines.component.ts').then((file) => file.AccountLinesComponent),
+      },
       { path: '**', title: titled('Page not found'), component: NotFoundComponent },
     ],
   },

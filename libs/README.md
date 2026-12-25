@@ -30,6 +30,14 @@
   redirect that another site started. `pages`, such as `/people/:ref`, are the
   paths a sign-in may return to when asked with `page`; any other ends at `/`.
   `hasOtherLinkedUser` says whether someone else of the tenant can sign in.
+  `confirm.ts` and `confirmAtProvider` confirm a change in one of the three ways
+  of [ADR 0005](../docs/adr/0005-sign-in.md). The app gives `apply`, which makes
+  its pending change effective in the same transaction and returns false when
+  nothing is pending; the id it is given must stand for one proposed value. The
+  app copies `sql/confirmation_codes.sql` into its migrations, grants its server
+  role `SELECT`, `INSERT` and `UPDATE` on the table, allows the event action
+  `change_confirmed`, and prints the code of `issueChangeCode` beside only the
+  last digits of what it confirms.
 - `platform/` connects to the core and to other plugins: the TLS rules with a
   check of the whole certificate chain, gRPC calls, minting with a secret, and a
   token source. The token source reuses a token until fewer than 30 seconds of
