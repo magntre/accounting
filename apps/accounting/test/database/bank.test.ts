@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { after, before, test } from 'node:test';
 import pg from 'pg';
 import { bankAccounts } from '../../src/bank/accounts.ts';
+import { bankBalances } from '../../src/bank/balances.ts';
 import { decideHeld, heldCandidates } from '../../src/bank/held.ts';
 import { markLine, removeUpload } from '../../src/bank/lines.ts';
 import { bankUploadList } from '../../src/bank/uploads.ts';
@@ -74,6 +75,7 @@ test('a bank account is added, listed and reads a file, for its own tenant only'
     'the bank account is added: lines from 2026-04-01',
   ]);
   assert.equal((await command(add, JSON.stringify(mapping)))[0], exit.refusedInput);
+  assert.equal((await inTenant("SELECT FROM events WHERE action = 'bank_account_added'")).length, 1);
   assert.deepEqual(await command('bank list'), [exit.done, '100 NZD from 2026-04-01 - Cheque']);
   assert.deepEqual(await command('bank list', '', theirs), [exit.done, 'there are no bank accounts']);
 
@@ -88,7 +90,12 @@ test('a bank account is added, listed and reads a file, for its own tenant only'
   assert.equal((await command('bank mapping --account 100', skipping, theirs))[0], exit.refusedInput);
 
   const [{ id }] = await bankAccounts(server, mine);
+  const written = await inTenant(`SELECT action FROM events WHERE subject = '${id}' ORDER BY action`);
+  assert.deepEqual(written.map(({ action }) => action), ['bank_account_added', 'bank_mapping_changed']);
   assert.deepEqual(await bankAccounts(server, theirs), []);
+  const listed = await bankBalances(server, null, mine, new Date());
+  assert.deepEqual(listed.balances, [{ id, books: null, bank: null, pulledAt: null }]);
+  assert.deepEqual((await bankBalances(server, null, theirs, new Date())).balances, []);
   await assert.rejects(inTenant("UPDATE bank_accounts SET label = 'x'"), /permission denied/);
   await assert.rejects(inTenant('DELETE FROM bank_accounts'), /permission denied/);
   const [{ id: theirAccount }] = await inTenant('SELECT id FROM accounts', theirs);

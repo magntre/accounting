@@ -7,11 +7,14 @@ export const routes = {
   opening: 'api/opening',
   waitingPostings: 'api/postings/waiting',
   bankAccounts: 'api/bank/accounts',
+  bankBalances: 'api/bank/balances',
+  bankMapping: 'api/bank/accounts/:id/mapping',
   bankLines: 'api/bank/accounts/:id/lines',
   codingChoices: 'api/bank/lines/:line/choices',
   codingPlan: 'api/bank/lines/:line/coding/plan',
   coding: 'api/bank/lines/:line/coding',
   codingUndo: 'api/bank/lines/:line/coding/undo',
+  billSupplyInfo: 'api/bills/:id/supply-info',
   heldLine: 'api/bank/lines/:line/held',
   bankUploads: 'api/bank/accounts/:id/uploads',
   bankUploadRemove: 'api/bank/uploads/:upload/remove',
@@ -80,6 +83,28 @@ export type BankAccountView = {
 };
 
 export type BankAccounts = { accounts: BankAccountView[] };
+
+export type BankMapping = {
+  skip: number;
+  date: { column: string; format: 'DD/MM/YYYY' | 'YYYY-MM-DD' };
+  amount: string;
+  description: string[];
+};
+
+export type NewBankAccountRequest = { code: string; label: string; firstDate?: string; kind?: 'call' | 'term'; mapping: BankMapping };
+
+export type BankAccountAdded = { id: string; firstDate: string };
+
+export type BankMappingBody = { mapping: BankMapping };
+
+export type BankBalance = {
+  id: string;
+  books: Money | null;
+  bank: { amount: Money; at: string } | null;
+  pulledAt: string | null;
+};
+
+export type BankBalances = { date: string; balances: BankBalance[] };
 
 export type BankLine = {
   id: string;
@@ -173,6 +198,10 @@ export type LineCoding = {
     undo: { state: CodingState; refusal: string | null } | null;
   } | null;
 };
+
+export type SupplyInfoRequest = { heldOn: string };
+
+export type SupplyInfoHeld = { documentId: string; heldOn: string };
 
 export type CodingUndoRequest = { key: string };
 

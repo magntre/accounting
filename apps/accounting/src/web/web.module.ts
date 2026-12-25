@@ -16,6 +16,7 @@ import type { Send } from '../books/submit-opening.ts';
 import { Database } from '../database/database.ts';
 import type { RateSettings } from '../fx/settings.ts';
 import { SignIn } from '../../../../libs/signin/src/flow.ts';
+import { BankAccountsController } from './bank-accounts.controller.ts';
 import { BankController } from './bank.controller.ts';
 import { BankImportsController } from './bank-imports.controller.ts';
 import { BooksController, sendPending } from './books.controller.ts';
@@ -112,6 +113,7 @@ export class WebModule {
         SessionController,
         BooksController,
         BankController,
+        BankAccountsController,
         BankImportsController,
         CodingController,
         RatesController,

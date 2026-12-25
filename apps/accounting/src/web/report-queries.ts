@@ -44,6 +44,10 @@ function asChoice(value: unknown): TaxLateChoice {
   return { periodEnd: asDate(periodEnd), include, ...(reason === undefined ? {} : { reason: text(reason) }) };
 }
 
+export function asHeldOn(body: unknown): string {
+  return asDate(fields(body, ['heldOn']).heldOn);
+}
+
 export function asReturnAsked(body: unknown): TaxReturnAsked {
   const { periodEnd, late } = fields(body, ['periodEnd', 'late']);
   if (late !== undefined && (!Array.isArray(late) || late.length > 100)) throw new ApiError('bad_request');
