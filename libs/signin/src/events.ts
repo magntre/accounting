@@ -10,6 +10,7 @@ export type SignInAction =
   | 'disabled'
   | 'signed_in'
   | 'signed_out'
+  | 'change_confirmed'
   | 'refused';
 
 export type Event<A extends string = SignInAction> = { tenant: string; at: Date; by: Actor; action: A; subject?: string; reason?: string };
