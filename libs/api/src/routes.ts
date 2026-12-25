@@ -23,6 +23,7 @@ export const routes = {
   trialBalanceExport: 'api/reports/trial-balance/export',
   accountLines: 'api/reports/account-lines',
   accountLinesExport: 'api/reports/account-lines/export',
+  generalLedgerExport: 'api/reports/general-ledger/export',
   owed: 'api/reports/owed',
   owedExport: 'api/reports/owed/export',
   reportLines: 'api/reports/lines',
