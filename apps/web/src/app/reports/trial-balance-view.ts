@@ -1,15 +1,16 @@
 import type { TrialBalance } from '../../../../../libs/api/src/routes.ts';
 import { formatDay } from '../format.ts';
-import { figure } from './report-texts.ts';
+import { figure, standing, unsettledNotes } from './report-texts.ts';
 
 export function trialBalanceView(report: TrialBalance) {
-  const standing = report.final ? `Final: the books are locked to ${formatDay(report.lockedThrough, 0)}.` : 'These figures may still change.';
   const warnings: string[] = [];
-  if (report.unsettled.count > 0) warnings.push(`Bookings not in these figures, still waiting or refused by the ledger: ${report.unsettled.count}.`);
+  const { refused, waiting } = unsettledNotes(report.unsettled);
+  if (refused) warnings.push(refused);
   if (!report.oneMoment) warnings.push('Bookings were made while this was read, so the figures may not match each other. Show it again.');
   return {
-    title: `As at the end of ${formatDay(report.date, 0)}. ${standing}`,
+    title: `As at the end of ${formatDay(report.date, 0)}. ${standing(report)}`,
     warnings,
+    waiting,
     empty: report.accounts.length === 0,
     tables: report.totals.map((total) => ({
       currency: total.currency,
