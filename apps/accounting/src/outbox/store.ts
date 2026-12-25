@@ -1,4 +1,4 @@
-import type { EntryLine } from '../../../../libs/ledger/src/index.ts';
+import type { Entry, EntryLine } from '../../../../libs/ledger/src/index.ts';
 import type { Database } from '../database/database.ts';
 
 export type State = 'pending' | 'booked' | 'refused' | 'conflicted';
@@ -10,6 +10,7 @@ export type Posting = {
   ledger: string;
   entryId: string | null;
   refusal: string | null;
+  reverses: string | null;
 };
 export type Line = { account: string; ledgerAccount: string | null; side: 'debit' | 'credit'; amount: string; currency: string };
 export type Settled = { state: Exclude<State, 'pending'>; entryId?: string; refusal?: string };
@@ -22,10 +23,15 @@ export type PostingStore = {
 };
 
 const columns = `p.id, p.external_id AS key, p.posting_date::text AS date, p.state, p.entry_id AS "entryId",
-  p.refusal, b.ledger_id AS ledger FROM postings p JOIN books b ON b.tenant_id = p.tenant_id`;
+  p.refusal, b.ledger_id AS ledger, o.entry_id AS reverses FROM postings p JOIN books b ON b.tenant_id = p.tenant_id
+  LEFT JOIN postings o ON o.tenant_id = p.tenant_id AND o.id = p.reverses_posting_id`;
 
 export function entryLine({ side, amount, currency }: Line, account: string): EntryLine {
   return { account_id: account, side: side === 'debit' ? 'SIDE_DEBIT' : 'SIDE_CREDIT', amount, currency };
+}
+
+export function entryOf({ key, date, reverses }: Posting, lines: EntryLine[]): Entry {
+  return { external_id: key, posting_date: date, lines, ...(reverses ? { reverses_entry_id: reverses } : {}) };
 }
 
 export function postingStore(database: Database, tenant: string): PostingStore {

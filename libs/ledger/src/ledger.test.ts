@@ -94,7 +94,9 @@ test('an entry crosses the wire as it was given, its sides by name', () => {
   const proto = new URL('../proto/ledger.proto', import.meta.url);
   const { service } = loadService(proto, 'magntre.ledger.v1.LedgerService');
   const line = { account_id: 'account-1', side: 'SIDE_CREDIT', amount: '100', currency: 'NZD' };
-  const entry = { entry_id: 'entry-1', external_id: 'accounting:1', posting_date: '2026-04-01', lines: [line] };
+  const read = { external_id: 'accounting:1', posting_date: '2026-04-01', lines: [line], reverses_entry_id: 'entry-0' };
+  const entry = { entry_id: 'entry-1', ...read };
   const { responseSerialize, responseDeserialize } = service.GetEntry as any;
-  assert.deepEqual(responseDeserialize(responseSerialize(entry)), entry);
+  for (const given of [entry, { ...entry, reverses_entry_id: '' }])
+    assert.deepEqual(responseDeserialize(responseSerialize(given)), given);
 });

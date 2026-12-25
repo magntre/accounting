@@ -2,7 +2,7 @@
 set -eu
 
 CORE_COMMIT=aca42a231e7d6888911f981dceaf9756502c402bfab91ebf0640757bda3d2dd7
-LEDGER_COMMIT=6b4a1e84e1edc713ca00e869bec33ee39697ba74
+LEDGER_COMMIT=3d7d2a8e2787f557c4234a8df4b9603295dbc11d
 
 here=$(cd "$(dirname "$0")" && pwd)
 export MAGNTRE_HOME="${MAGNTRE_HOME:-/etc/magntre}"

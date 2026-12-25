@@ -198,9 +198,12 @@ test('the triggers hold the owner too', async () => {
     ['TRUNCATE posting_lines', /TRUNCATE on posting_lines is not allowed/],
     ["UPDATE postings SET state = 'refused', posting_date = '2026-05-01'", /only the outcome/],
     ["UPDATE postings SET entry_id = 'e'", /only the outcome/],
+    ['UPDATE postings SET reverses_posting_id = id', /only the outcome/],
   ];
   for (const [text, message] of refused) await assert.rejects(run(owner, mine, text), message, text);
   await assert.rejects(run(server, mine, ...insertLine(mine, posting, 2)), /written with their posting/);
+  const [text, values] = insertPosting(mine, randomUUID(), 'unlinked');
+  await assert.rejects(run(server, mine, text.replace("'opening'", "'reversal'"), values), /check constraint/);
 });
 
 test('a booked posting names its entry, and takes no more lines', async () => {

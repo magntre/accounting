@@ -6,7 +6,7 @@ import { parseAmount } from '../money.ts';
 import { refused, type Refusal, type Refused } from '../refusal.ts';
 
 export const openingFile = { header: ['code', 'debit', 'credit'], maxBytes: 256 * 1024, maxRows: 500 };
-export const openingKey = 'acc:opening/1';
+export const openingKey = (number: number) => `acc:opening/${number}`;
 
 const earliest = '1900-01-01';
 
@@ -102,15 +102,26 @@ export async function planOpening(
   return { date, ...books, ...balance(lines, balancing) };
 }
 
+export async function lockPostings(client: PoolClient, tenant: string): Promise<void> {
+  await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [tenant]);
+}
+
 export async function saveOpening(database: Database, tenant: string, opening: Opening): Promise<string | Refused> {
   return database.withTenant(tenant, async (client) => {
+    await lockPostings(client, tenant);
+    const standing = await standingOpening(client, tenant);
+    if (standing) return sameOpening(standing, opening);
+    const earlier = await client.query<{ count: number }>(
+      `SELECT count(*)::int AS count FROM postings WHERE tenant_id = $1 AND kind = 'opening' AND state <> 'refused'`,
+      [tenant],
+    );
     const id = randomUUID();
     const { rowCount } = await client.query(
       `INSERT INTO postings (tenant_id, id, kind, external_id, posting_date) VALUES ($1, $2, 'opening', $3, $4)
        ON CONFLICT (tenant_id, external_id) WHERE state <> 'refused' DO NOTHING`,
-      [tenant, id, openingKey, opening.date],
+      [tenant, id, openingKey(earlier.rows[0].count + 1), opening.date],
     );
-    if (!rowCount) return sameOpening(client, tenant, opening);
+    if (!rowCount) throw new Error('the key of the opening entry is taken');
     for (const [position, { account, side, amount }] of opening.lines.entries()) {
       await client.query(
         `INSERT INTO posting_lines (tenant_id, posting_id, position, account_id, side, amount, currency)
@@ -122,15 +133,29 @@ export async function saveOpening(database: Database, tenant: string, opening: O
   });
 }
 
-async function sameOpening(client: PoolClient, tenant: string, opening: Opening): Promise<string | Refused> {
-  const { rows } = await client.query<{ id: string; content: string }>(
+type Standing = { id: string; content: string; reversing: boolean };
+
+async function standingOpening(client: PoolClient, tenant: string): Promise<Standing | undefined> {
+  const { rows } = await client.query<Standing>(
     `SELECT p.id, p.posting_date::text || ' ' ||
-       string_agg(concat_ws(' ', l.account_id, l.side, l.amount, l.currency), ' ' ORDER BY l.position) AS content
+       string_agg(concat_ws(' ', l.account_id, l.side, l.amount, l.currency), ' ' ORDER BY l.position) AS content,
+       EXISTS (SELECT FROM postings r WHERE r.tenant_id = p.tenant_id AND r.reverses_posting_id = p.id
+         AND (r.state IN ('pending', 'conflicted') OR r.refusal LIKE 'ALREADY_REVERSED%')) AS reversing
      FROM postings p JOIN posting_lines l ON l.tenant_id = p.tenant_id AND l.posting_id = p.id
-     WHERE p.tenant_id = $1 AND p.external_id = $2 AND p.state <> 'refused' GROUP BY p.tenant_id, p.id`,
-    [tenant, openingKey],
+     WHERE p.tenant_id = $1 AND p.kind = 'opening' AND p.state <> 'refused' AND NOT EXISTS (
+       SELECT FROM postings r WHERE r.tenant_id = p.tenant_id AND r.reverses_posting_id = p.id AND r.state = 'booked'
+     ) GROUP BY p.tenant_id, p.id`,
+    [tenant],
   );
+  return rows[0];
+}
+
+function sameOpening(standing: Standing | undefined, opening: Opening): string | Refused {
+  if (standing?.reversing) {
+    const message = 'the opening entry has a reversal that is not booked: see outbox list';
+    return refused({ code: 'reversal_pending', message });
+  }
   const given = opening.lines.map(({ account, side, amount }) => `${account} ${side} ${amount} ${opening.currency}`);
-  if (rows[0].content === `${opening.date} ${given.join(' ')}`) return rows[0].id;
+  if (standing?.content === `${opening.date} ${given.join(' ')}`) return standing.id;
   return refused({ code: 'opening_exists', message: 'there is an opening entry with another date or other lines' });
 }

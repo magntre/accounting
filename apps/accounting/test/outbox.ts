@@ -19,6 +19,7 @@ export function fake(keys = ['acc:opening/1']) {
     ledger: 'ledger-1',
     entryId: null,
     refusal: null,
+    reverses: null,
   }));
   const lines: Line[] = [
     { account: 'bank', ledgerAccount: null, side: 'debit', amount: '100', currency: 'NZD' },
