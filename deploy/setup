@@ -2,7 +2,7 @@
 set -eu
 
 CORE_COMMIT=2597e3657c3d6547df19762fc79cf6d392bd9a2ce387fb929d3ddd9f7429e07c
-LEDGER_COMMIT=3d7d2a8e2787f557c4234a8df4b9603295dbc11d
+LEDGER_COMMIT=d7e793a07fcb0d2bea5491f6a5256665f7f20981
 
 here=$(cd "$(dirname "$0")" && pwd)
 . "$here/installation.sh"
