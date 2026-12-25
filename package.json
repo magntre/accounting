@@ -25,6 +25,7 @@
     "@angular/compiler-cli": "22.3.4",
     "@angular/core": "22.3.4",
     "@angular/platform-browser": "22.3.4",
+    "@fontsource/source-sans-3": "5.3.2",
     "@types/node": "24.19.5",
     "@types/pg": "8.23.1",
     "nx": "24.2.1",

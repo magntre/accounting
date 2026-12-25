@@ -8,32 +8,114 @@ body {
   margin: 0;
   background: var(--ground);
   color: var(--ink);
-  font-family: var(--font);
-  font-size: var(--text);
-  line-height: 1.45;
+  font: 400 var(--body) / 1.35 var(--font);
+  font-variant-numeric: tabular-nums lining-nums;
 }
 
 h1 {
   width: fit-content;
-  margin: 0 0 var(--gap);
-  font-size: var(--title);
+  margin: 0 0 var(--s2);
+  font-size: var(--figure);
+  line-height: 1.4;
+  font-weight: var(--strong);
+}
+
+p {
+  margin: 0;
 }
 
 a {
-  color: var(--accent);
+  color: var(--act);
 }
 
 :focus-visible {
-  outline: 3px solid var(--accent);
+  outline: 2px solid var(--act);
   outline-offset: 2px;
 }
 
+button,
+input {
+  min-height: var(--control);
+  border: 1px solid var(--rim);
+  border-radius: var(--radius);
+  background: var(--face);
+  color: inherit;
+  font: inherit;
+}
+
+button {
+  padding: 0 var(--s4);
+  cursor: pointer;
+}
+
+button:hover {
+  border-color: var(--act);
+  color: var(--act);
+}
+
+button:active {
+  transform: translateY(var(--foot));
+}
+
+button.go {
+  border-color: var(--act);
+  background: var(--act);
+  box-shadow: 0 var(--foot) 0 var(--act-deep);
+  color: var(--on-act);
+  font-weight: var(--strong);
+}
+
+button.go:active {
+  box-shadow: none;
+}
+
+button.quiet {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-2);
+  font-size: var(--label);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+button:disabled {
+  cursor: progress;
+  opacity: 0.6;
+}
+
+input {
+  width: 100%;
+  padding: 0 var(--s3);
+}
+
+label {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+  color: var(--ink-2);
+  font-size: var(--label);
+}
+
+label input {
+  color: var(--ink);
+  font-size: var(--body);
+}
+
+.sheet {
+  border-radius: var(--radius-sheet);
+  background: var(--face);
+  padding: var(--s6);
+}
+
 .narrow {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s4);
   max-width: 24rem;
-  margin: 0 auto;
-  padding: 15vh var(--gap) var(--gap);
+  margin: 12vh auto var(--s4);
 }
 
 .muted {
-  color: var(--muted);
+  color: var(--ink-2);
 }
