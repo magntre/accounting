@@ -7,7 +7,10 @@ export type LeaveTiming = {
   readonly leavePayPeriodStartsOn: CalendarDate;
 };
 
-export function leaveRulesFor({ employedSince, leavePayPeriodStartsOn }: LeaveTiming): LeaveRules {
-  const decidedOn = employedSince > leavePayPeriodStartsOn ? employedSince : leavePayPeriodStartsOn;
-  return ruleOn(leaveRules, decidedOn).value;
+export function leaveDecidedOn({ employedSince, leavePayPeriodStartsOn }: LeaveTiming): CalendarDate {
+  return employedSince > leavePayPeriodStartsOn ? employedSince : leavePayPeriodStartsOn;
+}
+
+export function leaveRulesFor(timing: LeaveTiming): LeaveRules {
+  return ruleOn(leaveRules, leaveDecidedOn(timing)).value;
 }

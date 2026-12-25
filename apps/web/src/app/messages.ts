@@ -1,5 +1,5 @@
 const signIn: Readonly<Record<string, string>> = {
-  link_code_invalid: 'That one-time code did not work. Ask for a new code.',
+  link_refused: 'That one-time code did not work. Ask for a new code.',
   not_linked: 'This account has not been added. If it is your first time, enter your one-time code.',
   user_disabled: 'Your access has been turned off. Ask whoever runs this app.',
   signin_failed: 'That sign-in did not work. Start again.',

@@ -2,18 +2,36 @@ import type { PoolClient } from 'pg';
 import { pendingMigrations, type Applied, type Migration } from './migrations.ts';
 
 export type Role = { name: string; superuser: boolean; bypassrls: boolean; createrole: boolean; replication: boolean };
-export type Table = { name: string; enabled: boolean; forced: boolean; rewritable: boolean; policies: string[]; triggers: string[] };
-export type Expected = Record<string, { policies: string[]; triggers: string[] }>;
+export type Table = { name: string; enabled: boolean; forced: boolean; rewritable: boolean; deletable: boolean; policies: string[]; triggers: string[] };
+export type Expected = Record<string, { policies: string[]; triggers: string[]; deletes?: true }>;
 export type Facts = { roles: Role[]; owned: string[]; creates: string[]; historyWritable: boolean; applied: Applied[]; tables: Table[] };
 
 const tenantOnly = '(tenant_id = ( SELECT current_tenant_id() AS current_tenant_id))';
 const tenantPolicy = `tenant PERMISSIVE ALL {public} ${tenantOnly} ${tenantOnly}`;
 
+const unsetSeesNothing =
+  "(tenant_id = ( SELECT (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid AS \"nullif\"))";
+
+const wanted = "NULLIF(current_setting('app.lookup'::text, true), ''::text)";
+const wantedHash = `( SELECT decode(${wanted}, 'hex'::text) AS decode)`;
+
+function looked(rows: string): string[] {
+  return [
+    `lookup PERMISSIVE SELECT {public} (${rows})`,
+    `tenant PERMISSIVE ALL {public} ${unsetSeesNothing} ${unsetSeesNothing}`,
+  ];
+}
+
 export const expectedTables: Expected = {
   accounts: { policies: [tenantPolicy], triggers: ['keep'] },
   books: { policies: [tenantPolicy], triggers: [] },
+  events: { policies: [tenantPolicy], triggers: ['empty', 'keep'] },
+  identities: { policies: looked(`(unlinked_at IS NULL) AND (((issuer || ' '::text) || subject) = ( SELECT ${wanted} AS "nullif"))`), triggers: [] },
+  link_codes: { policies: looked(`(used_at IS NULL) AND (code_sha256 = ${wantedHash})`), triggers: [] },
   posting_lines: { policies: [tenantPolicy], triggers: ['empty', 'keep', 'together'] },
   postings: { policies: [tenantPolicy], triggers: ['empty', 'keep', 'settle'] },
+  sessions: { policies: looked(`token_sha256 = ${wantedHash}`), triggers: [], deletes: true },
+  users: { policies: [tenantPolicy], triggers: [] },
 };
 
 export function judge(facts: Facts, files: Migration[]): string[] {
@@ -42,6 +60,7 @@ export function judge(facts: Facts, files: Migration[]): string[] {
       problems.push(`table ${table.name} is not one this release knows`);
       continue;
     }
+    if (table.deletable && !expected.deletes) problems.push(`the role may rewrite or empty table ${table.name}`);
     if (table.policies.join('\n') !== expected.policies.join('\n')) {
       problems.push(`table ${table.name} does not have exactly its policies`);
     }
@@ -85,7 +104,8 @@ export async function readFacts(client: PoolClient): Promise<Facts> {
     : undefined;
   const tables = await client.query<Table>(
     `SELECT c.relname AS name, c.relrowsecurity AS enabled, c.relforcerowsecurity AS forced,
-       has_table_privilege(c.oid, 'UPDATE, DELETE, TRUNCATE') AS rewritable,
+       has_table_privilege(c.oid, 'UPDATE, TRUNCATE') AS rewritable,
+       has_table_privilege(c.oid, 'DELETE') AS deletable,
        ARRAY(SELECT t.tgname::text FROM pg_trigger t
          WHERE t.tgrelid = c.oid AND NOT t.tgisinternal AND t.tgenabled IN ('O', 'A') ORDER BY 1) AS triggers,
        ARRAY(SELECT concat_ws(' ', p.policyname, p.permissive, p.cmd, p.roles::text, p.qual, p.with_check)

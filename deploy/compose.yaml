@@ -1,0 +1,118 @@
+x-offline: &offline
+  pull_policy: never
+  networks: [back]
+  logging:
+    driver: json-file
+    options:
+      max-size: 100m
+      max-file: "5"
+
+x-service: &service
+  <<: *offline
+  restart: unless-stopped
+
+x-hardened: &hardened
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+services:
+  files:
+    image: &postgres postgres:19.0@sha256:a3b48114862b375a73475637947e96ac529f8833eb805f85e9b3c7257e5f03e8
+    pull_policy: never
+    profiles: [setup]
+    network_mode: none
+    entrypoint: ["sh", "/deploy/files.sh"]
+    volumes:
+      - ./certificates.sh:/deploy/certificates.sh:ro
+      - ./files.sh:/deploy/files.sh:ro
+      - ${MAGNTRE_HOME:?}:/bundle
+      - ${MAGNTRE_CA:?}:/ca
+
+  postgres:
+    <<: *service
+    image: *postgres
+    environment:
+      POSTGRES_PASSWORD_FILE: /etc/magntre-postgres/superuser.password
+    command:
+      - postgres
+      - -c
+      - ssl=on
+      - -c
+      - ssl_cert_file=/etc/magntre-postgres/server.pem
+      - -c
+      - ssl_key_file=/etc/magntre-postgres/server.key
+      - -c
+      - ssl_min_protocol_version=TLSv1.3
+      - -c
+      - ssl_groups=MLKEM1024
+      - -c
+      - ssl_tls13_ciphers=TLS_AES_256_GCM_SHA384
+      - -c
+      - hba_file=/etc/magntre-postgres/pg_hba.conf
+      - -c
+      - log_statement=none
+      - -c
+      - log_min_error_statement=panic
+      - -c
+      - log_error_verbosity=terse
+      - -c
+      - log_min_duration_statement=500ms
+      - -c
+      - log_parameter_max_length=0
+    volumes:
+      - database:/var/lib/postgresql
+      - ./database:/docker-entrypoint-initdb.d:ro
+      - ${MAGNTRE_HOME:?}/postgres:/etc/magntre-postgres:ro
+    healthcheck:
+      test: ["CMD-SHELL", "grep -qx postgres /proc/1/comm && gosu postgres pg_isready"]
+      interval: 2s
+      retries: 60
+
+  core:
+    <<: [*service, *hardened]
+    image: ${CORE_IMAGE:-magntre-core:not-built}
+    volumes:
+      - ${MAGNTRE_HOME:?}/core:/etc/magntre-core:ro
+
+  migrate:
+    <<: [*offline, *hardened]
+    image: ${LEDGER_IMAGE:-magntre-ledger:not-built}
+    profiles: [setup]
+    command: ["migrate"]
+    environment:
+      MAGNTRE_MIGRATOR_CONNECTION: Host=postgres;Database=ledger;Username=magntre_migrator;Root Certificate=/pki/database-ca.pem
+      PGPASSFILE: /pki/migrator.pgpass
+    volumes:
+      - ${MAGNTRE_HOME:?}/migrator:/pki:ro
+
+  ledger:
+    <<: [*service, *hardened]
+    image: ${LEDGER_IMAGE:-magntre-ledger:not-built}
+    environment:
+      MAGNTRE_SERVER_CONNECTION: Host=postgres;Database=ledger;Username=magntre_server;Root Certificate=/pki/database-ca.pem
+      PGPASSFILE: /pki/server.pgpass
+      MAGNTRE_LISTEN: 0.0.0.0:8443
+      MAGNTRE_TLS_CERTIFICATE: /pki/server.pem
+      MAGNTRE_TLS_KEY: /pki/server.key
+      MAGNTRE_TLS_SERVER_CA: /pki/server-ca.pem
+      MAGNTRE_TLS_CALLER_CA: /pki/caller-ca.pem
+      MAGNTRE_CORE_ADDRESS: core:8443
+      MAGNTRE_CORE_CA: /pki/core-ca.pem
+      MAGNTRE_CORE_SECRET_FILE: /pki/core.secret
+      MAGNTRE_CORE_ISSUER: magntre-core
+      MAGNTRE_TARGET_NAME: ledger
+    volumes:
+      - ${MAGNTRE_HOME:?}/ledger:/pki:ro
+    depends_on:
+      core:
+        condition: service_started
+      postgres:
+        condition: service_healthy
+
+networks:
+  back:
+    internal: true
+
+volumes:
+  database:

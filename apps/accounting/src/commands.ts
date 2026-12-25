@@ -2,50 +2,48 @@ import { parseArgs } from 'node:util';
 import pg from 'pg';
 import { chartFile, importAccounts } from './books/import-accounts.ts';
 import { setupBooks } from './books/setup.ts';
+import { exit, refuse, type Command, type Host, type Output, type Services, type Values } from './command.ts';
 import { judge, readFacts } from './database/check.ts';
 import type { Database } from './database/database.ts';
 import { loadMigrations, migrate } from './database/migrations.ts';
-import type { Ledger } from './ledger.ts';
-import { describe, type Refused } from './refusal.ts';
+import { logged } from './ledger.ts';
+import { postingCommands } from './posting-commands.ts';
 import { connectionTimeout, databaseSettings, insecure, SettingsError, type Env } from './settings.ts';
+import { userCommands } from './user-commands.ts';
 
-export const exit = { done: 0, failed: 1, refusedInput: 2, refusedByCheck: 3 } as const;
-
-export type Output = { say: (line: string) => void; warn: (line: string) => void };
-export type Services = { database: Database; ledger?: Ledger };
-export type Host = {
-  open: (needs: { ledger: boolean }) => Promise<Services>;
-  input: (maxBytes: number) => Promise<Uint8Array>;
-};
-
-type Values = Record<string, string | undefined>;
-type Command = {
-  options: string[];
-  ledger?: boolean;
-  act: (services: Services, values: Values, output: Output, host: Host) => Promise<number>;
-};
+export { exit, type Host, type Output, type Services };
 
 const commands: Record<string, Command> = {
   check: {
-    options: [],
+    required: [],
     act: async (_services, _values, { say }) => {
       say('check passed');
       return exit.done;
     },
   },
+  serve: {
+    required: [],
+    act: async ({ database }, _values, _output, host) => {
+      await host.serve(database);
+      return exit.done;
+    },
+  },
   setup: {
-    options: ['tenant', 'country', 'currency', 'time-zone'],
-    ledger: true,
+    required: ['tenant', 'country', 'currency', 'time-zone'],
+    writes: true,
+    ledger: () => true,
     act: async ({ database, ledger }, values, output) => {
       const input = { country: values.country!, currency: values.currency!, timeZone: values['time-zone']! };
-      const result = await setupBooks({ database, createLedger: ledger!.createLedger }, values.tenant!, input);
+      const { createLedger } = logged(ledger!, 'command=setup', output.warn);
+      const result = await setupBooks({ database, createLedger }, values.tenant!, input);
       if ('refused' in result) return refuse(result, output);
       output.say(result.created ? 'the books are set up' : 'the books were already set up like this');
       return exit.done;
     },
   },
   'accounts import': {
-    options: ['tenant'],
+    required: ['tenant'],
+    writes: true,
     act: async ({ database }, values, output, host) => {
       const result = await importAccounts(database, values.tenant!, await host.input(chartFile.maxBytes));
       if ('refused' in result) return refuse(result, output);
@@ -53,30 +51,39 @@ const commands: Record<string, Command> = {
       return exit.done;
     },
   },
+  ...postingCommands,
+  ...userCommands,
 };
 
-const usage = `usage: accounting migrate | check
+const usage = `usage: accounting migrate | check | serve
        accounting setup --tenant T --country NZ --currency NZD --time-zone Pacific/Auckland [--by NAME]
-       accounting accounts import --tenant T [--by NAME] < chart.csv`;
-
-function refuse({ refused, more }: Refused, { warn }: Output): number {
-  for (const problem of refused) warn(describe(problem));
-  if (more) warn(`and ${more} more`);
-  return exit.refusedInput;
-}
+       accounting accounts import --tenant T [--by NAME] < chart.csv
+       accounting opening-balances --tenant T --date D [--book [--difference=X]] [--by NAME] < balances.csv
+       accounting reverse --tenant T --posting KEY [--book] [--by NAME]
+       accounting outbox deliver --tenant T [--by NAME]
+       accounting outbox list | verify --tenant T
+       accounting users add --tenant T --provider P --name N [--by NAME]
+       accounting users code | unlink | disable --tenant T --user U [--by NAME]
+       accounting users list --tenant T`;
 
 function parse(argv: string[]): { name: string; values: Values } | undefined {
-  const words = argv[0] === 'accounts' ? 2 : 1;
+  const words = ['accounts', 'outbox', 'users'].includes(argv[0]) ? 2 : 1;
   const name = argv.slice(0, words).join(' ');
-  const wanted = name === 'migrate' ? [] : commands[name]?.options;
-  if (!wanted) return undefined;
-  const writes = wanted.length ? ['by'] : [];
+  const command: Pick<Command, 'required' | 'optional' | 'flags' | 'writes'> | undefined =
+    name === 'migrate' ? { required: [] } : Object.hasOwn(commands, name) ? commands[name] : undefined;
+  if (!command) return undefined;
+  const { required, optional = [], flags = [], writes } = command;
+  const texts = [...required, ...optional, ...(writes ? ['by'] : [])];
   try {
-    const options = Object.fromEntries([...wanted, ...writes].map((option) => [option, { type: 'string' as const }]));
+    const options = Object.fromEntries([
+      ...texts.map((option) => [option, { type: 'string' as const }]),
+      ...flags.map((flag) => [flag, { type: 'boolean' as const }]),
+    ]);
     const { values } = parseArgs({ args: argv.slice(words), options, strict: true, allowPositionals: false });
-    const by = values.by as string | undefined;
+    const { by } = values as { by?: string };
     if (by !== undefined && !/^\P{Cc}{1,100}$/u.test(by)) return undefined;
-    return wanted.every((option) => values[option] !== undefined) ? { name, values: values as Values } : undefined;
+    const given = Object.fromEntries(Object.entries(values).map(([option, value]) => [option, String(value)]));
+    return required.every((option) => given[option] !== undefined) ? { name, values: given } : undefined;
   } catch {
     return undefined;
   }
@@ -111,10 +118,10 @@ export async function run(argv: string[], env: Env, output: Output, host: Host):
     if (env[insecure] === '1') output.warn(`warning: ${insecure}=1, the database connection is not protected`);
     if (parsed.name === 'migrate') return await runMigrate(env, output);
     const command = commands[parsed.name];
-    const services = await host.open({ ledger: command.ledger === true });
+    const services = await host.open({ ledger: command.ledger?.(parsed.values) === true });
     try {
       const checked = await runCheck(services.database, output);
-      return checked === exit.done ? await command.act(services, parsed.values, output, host) : checked;
+      return checked === exit.done ? await command.act(services, parsed.values, output, host, env) : checked;
     } finally {
       services.ledger?.close();
       await services.database.close();

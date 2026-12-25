@@ -45,11 +45,6 @@ export const menu: readonly Section[] = [
     ],
   },
   {
-    id: 'payroll',
-    label: 'Payroll',
-    pages: [page('payroll', 'runs', 'Pay runs'), page('payroll', 'people', 'People'), page('payroll', 'leave', 'Leave')],
-  },
-  {
     id: 'settings',
     label: 'Settings',
     pages: [

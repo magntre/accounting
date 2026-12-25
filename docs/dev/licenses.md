@@ -34,6 +34,19 @@ development, not for anything that runs or is shipped.
 | lru-cache | 11.6.6 | BlueOak-1.0.0 |
 | minimatch | 11.0.8 | BlueOak-1.0.0 |
 
+## Images and tools
+
+Pinned by digest or commit where they are named. An image holds more than the
+software listed; it is run or used to build, not redistributed.
+
+| Image or tool | Licence | Use |
+|---|---|---|
+| `postgres:19.0` | PostgreSQL | The database of an installation and of the tests. |
+| `node:24` | MIT | Builds and runs accounting. |
+| `golang:1.27.5-trixie` | BSD-3-Clause | Makes the connection test's certificates. |
+| OpenSSL, inside those images | Apache-2.0 | Keys, certificates and secrets. |
+| Core and ledger, built from source | Apache-2.0 | The platform services of an installation. |
+
 ## Direct
 
 | Package | Version | Licence | Reason |
@@ -51,6 +64,7 @@ development, not for anything that runs or is shipped.
 | @grpc/proto-loader | 0.8.1 | Apache-2.0 | Loads the platform's proto files at run time; the framework's gRPC transport uses it. |
 | @nestjs/common | 12.7.6 | MIT | The application framework. |
 | @nestjs/core | 12.7.6 | MIT | The application framework: the context that wires the parts. |
+| @nestjs/platform-express | 12.7.6 | MIT | The framework's HTTPS listener for the browser interface. |
 | @types/node | 24.19.5 | MIT | Types for Node. |
 | @types/pg | 8.23.1 | MIT | Types for the PostgreSQL driver. |
 | nx | 24.2.1 | MIT | Runs the workspace's tasks. |
@@ -286,6 +300,7 @@ development, not for anything that runs or is shipped.
 | @yuku-toolchain/win32-arm64 | 0.27.0 | MIT | development |
 | @yuku-toolchain/win32-x64 | 0.27.0 | MIT | development |
 | @zkochan/js-yaml | 0.0.7 | MIT | development |
+| accepts | 2.0.0 | MIT | runtime |
 | agent-base | 9.0.0 | MIT | development |
 | ajv | 8.20.0 | MIT | development |
 | ajv-formats | 3.0.1 | MIT | development |
@@ -295,17 +310,23 @@ development, not for anything that runs or is shipped.
 | ansi-styles | 4.3.0 | MIT | runtime |
 | ansi-styles | 6.2.3 | MIT | development |
 | ansi-styles | 7.0.0 | MIT | development |
+| append-field | 1.0.0 | MIT | runtime |
 | argparse | 2.0.1 | Python-2.0 | development |
 | balanced-match | 4.0.3 | MIT | development |
 | base64-js | 1.5.1 | MIT | development |
 | baseline-browser-mapping | 2.11.46 | Apache-2.0 | development |
 | beasties | 0.5.5 | Apache-2.0 | development |
 | bl | 4.1.0 | MIT | development |
+| body-parser | 2.4.0 | MIT | runtime |
 | boolbase | 2.0.0 | ISC | development |
 | brace-expansion | 5.0.13 | MIT | development |
 | browserslist | 4.30.0 | MIT | development |
 | buffer | 5.7.1 | MIT | development |
 | buffer-from | 1.1.2 | MIT | development |
+| busboy | 1.6.0 | MIT | runtime |
+| bytes | 3.1.2 | MIT | runtime |
+| call-bind-apply-helpers | 1.0.2 | MIT | runtime |
+| call-bound | 1.0.4 | MIT | runtime |
 | caniuse-lite | 1.0.30001835 | CC-BY-4.0 | development |
 | chalk | 6.0.1 | MIT | development |
 | chardet | 2.2.2 | MIT | development |
@@ -321,11 +342,17 @@ development, not for anything that runs or is shipped.
 | color-convert | 2.0.1 | MIT | runtime |
 | color-name | 1.1.4 | MIT | runtime |
 | colorjs.io | 0.7.1 | MIT | development |
+| content-disposition | 2.0.1 | MIT | runtime |
+| content-type | 2.1.0 | MIT | runtime |
 | convert-source-map | 1.9.0 | MIT | development |
 | convert-source-map | 2.0.0 | MIT | development |
+| cookie | 0.7.2 | MIT | runtime |
+| cookie-signature | 1.2.2 | MIT | runtime |
+| cors | 2.8.6 | MIT | runtime |
 | css-select | 7.0.0 | BSD-2-Clause | development |
 | css-what | 8.1.0 | BSD-2-Clause | development |
 | debug | 4.4.3 | MIT | runtime |
+| depd | 2.0.0 | MIT | runtime |
 | detect-libc | 2.1.2 | Apache-2.0 | development |
 | dom-serializer | 3.2.0 | MIT | development |
 | domelementtype | 3.0.0 | BSD-2-Clause | development |
@@ -334,18 +361,27 @@ development, not for anything that runs or is shipped.
 | dotenv | 16.4.7 | BSD-2-Clause | development |
 | dotenv-expand | 12.0.3 | BSD-2-Clause | development |
 | dts-resolver | 3.0.0 | MIT | development |
+| dunder-proto | 1.0.1 | MIT | runtime |
+| ee-first | 1.1.1 | MIT | runtime |
 | ejs | 5.0.1 | Apache-2.0 | development |
 | electron-to-chromium | 1.5.515 | ISC | development |
-| emoji-regex | 10.6.0 | MIT | development |
 | emoji-regex | 8.0.0 | MIT | runtime |
+| emoji-regex | 10.6.0 | MIT | development |
 | empathic | 2.1.0 | MIT | development |
+| encodeurl | 2.0.3 | MIT | runtime |
 | end-of-stream | 1.4.5 | MIT | development |
 | entities | 8.1.0 | BSD-2-Clause | development |
 | entities | 9.0.0 | BSD-2-Clause | development |
 | environment | 1.1.0 | MIT | development |
+| es-define-property | 1.0.1 | MIT | runtime |
+| es-errors | 1.3.0 | MIT | runtime |
+| es-object-atoms | 1.1.2 | MIT | runtime |
 | esbuild | 0.28.2 | MIT | development |
 | escalade | 3.2.0 | MIT | runtime |
+| escape-html | 1.0.3 | MIT | runtime |
 | escape-string-regexp | 1.0.5 | MIT | development |
+| etag | 1.8.1 | MIT | runtime |
+| express | 5.3.0 | MIT | runtime |
 | fast-deep-equal | 3.1.3 | MIT | development |
 | fast-safe-stringify | 2.1.1 | MIT | runtime |
 | fast-string-truncated-width | 3.0.3 | MIT | development |
@@ -355,28 +391,40 @@ development, not for anything that runs or is shipped.
 | fdir | 6.5.0 | MIT | development |
 | figures | 3.2.0 | MIT | development |
 | file-type | 22.3.0 | MIT | runtime |
+| finalhandler | 2.1.1 | MIT | runtime |
 | flru | 1.0.2 | MIT | development |
+| forwarded | 0.2.0 | MIT | runtime |
+| fresh | 2.0.0 | MIT | runtime |
 | fs-constants | 1.0.0 | MIT | development |
 | fsevents | 2.3.3 | MIT | development |
+| function-bind | 1.1.2 | MIT | runtime |
 | gensync | 1.0.0-beta.2 | MIT | development |
 | get-caller-file | 2.0.5 | ISC | runtime |
 | get-east-asian-width | 1.7.0 | MIT | development |
+| get-intrinsic | 1.3.0 | MIT | runtime |
+| get-proto | 1.0.1 | MIT | runtime |
 | get-tsconfig | 5.0.0-beta.6 | MIT | development |
+| gopd | 1.2.0 | MIT | runtime |
 | has-flag | 4.0.0 | MIT | development |
+| has-symbols | 1.1.0 | MIT | runtime |
+| hasown | 2.0.4 | MIT | runtime |
 | hosted-git-info | 10.1.1 | ISC | development |
 | htmlparser2 | 12.0.0 | MIT | development |
+| http-errors | 2.0.1 | MIT | runtime |
 | https-proxy-agent | 9.1.0 | MIT | development |
-| iconv-lite | 0.7.3 | MIT | development |
+| iconv-lite | 0.7.3 | MIT | runtime |
 | ieee754 | 1.2.1 | BSD-3-Clause | runtime |
 | ignore | 7.0.12 | MIT | development |
 | immutable | 5.2.1 | MIT | development |
 | import-meta-resolve | 4.2.0 | MIT | development |
 | inherits | 2.0.4 | ISC | development |
+| ipaddr.js | 1.9.1 | MIT | runtime |
 | is-extglob | 2.1.1 | MIT | development |
 | is-fullwidth-code-point | 3.0.0 | MIT | runtime |
 | is-fullwidth-code-point | 5.1.0 | MIT | development |
 | is-glob | 4.0.3 | MIT | development |
 | is-interactive | 2.0.0 | MIT | development |
+| is-promise | 4.0.0 | MIT | runtime |
 | is-unicode-supported | 2.1.0 | MIT | development |
 | isexe | 2.0.0 | ISC | development |
 | iterare | 1.2.1 | ISC | runtime |
@@ -407,6 +455,14 @@ development, not for anything that runs or is shipped.
 | long | 5.3.2 | Apache-2.0 | runtime |
 | lru-cache | 11.6.6 | BlueOak-1.0.0 | development |
 | magic-string | 1.4.5 | MIT | development |
+| math-intrinsics | 1.1.0 | MIT | runtime |
+| media-typer | 0.3.0 | MIT | runtime |
+| media-typer | 1.1.1 | MIT | runtime |
+| merge-descriptors | 2.0.0 | MIT | runtime |
+| mime-db | 1.52.0 | MIT | runtime |
+| mime-db | 1.54.0 | MIT | runtime |
+| mime-types | 2.1.35 | MIT | runtime |
+| mime-types | 3.0.2 | MIT | runtime |
 | mimic-function | 5.0.1 | MIT | development |
 | minimatch | 11.0.8 | BlueOak-1.0.0 | development |
 | minimist | 1.2.8 | MIT | development |
@@ -414,8 +470,10 @@ development, not for anything that runs or is shipped.
 | ms | 2.1.3 | MIT | runtime |
 | msgpackr | 1.12.1 | MIT | development |
 | msgpackr-extract | 3.0.7 | MIT | development |
+| multer | 2.5.0 | MIT | runtime |
 | mute-stream | 3.0.0 | ISC | development |
 | nanoid | 3.3.20 | MIT | development |
+| negotiator | 1.1.0 | MIT | runtime |
 | node-addon-api | 6.1.0 | MIT | development |
 | node-addon-api | 7.1.1 | MIT | development |
 | node-gyp-build-optional-packages | 5.2.2 | MIT | development |
@@ -423,7 +481,10 @@ development, not for anything that runs or is shipped.
 | npm-package-arg | 14.0.0 | ISC | development |
 | npm-run-path | 4.0.1 | MIT | development |
 | nth-check | 3.0.1 | BSD-2-Clause | development |
+| object-assign | 4.1.1 | MIT | runtime |
+| object-inspect | 1.14.0 | MIT | runtime |
 | obug | 3.0.0 | MIT | development |
+| on-finished | 2.4.2 | MIT | runtime |
 | once | 1.4.0 | ISC | development |
 | onetime | 7.0.0 | MIT | development |
 | ora | 10.0.0 | MIT | development |
@@ -432,6 +493,7 @@ development, not for anything that runs or is shipped.
 | parse5 | 8.1.1 | MIT | development |
 | parse5-html-rewriting-stream | 8.1.1 | MIT | development |
 | parse5-sax-parser | 8.0.1 | MIT | development |
+| parseurl | 1.3.3 | MIT | runtime |
 | path-key | 3.1.1 | MIT | development |
 | path-to-regexp | 8.4.2 | MIT | runtime |
 | pg-cloudflare | 1.4.1 | MIT | runtime |
@@ -453,7 +515,11 @@ development, not for anything that runs or is shipped.
 | postgres-interval | 1.2.0 | MIT | runtime |
 | proc-log | 7.0.0 | ISC | development |
 | protobufjs | 7.6.6 | BSD-3-Clause | runtime |
+| proxy-addr | 2.0.8 | MIT | runtime |
 | proxy-agent-negotiate | 1.1.0 | MIT | development |
+| qs | 6.17.2 | BSD-3-Clause | runtime |
+| range-parser | 1.3.0 | MIT | runtime |
+| raw-body | 3.0.2 | MIT | runtime |
 | readable-stream | 3.6.2 | MIT | development |
 | readdirp | 5.1.1 | MIT | development |
 | require-directory | 2.1.1 | MIT | runtime |
@@ -464,8 +530,9 @@ development, not for anything that runs or is shipped.
 | rolldown | 1.2.19 | MIT | development |
 | rolldown | 1.3.1 | MIT | development |
 | rolldown-plugin-dts | 0.30.1 | MIT | development |
+| router | 2.3.0 | MIT | runtime |
 | safe-buffer | 5.2.1 | MIT | development |
-| safer-buffer | 2.1.2 | MIT | development |
+| safer-buffer | 2.1.2 | MIT | runtime |
 | sass | 1.108.2 | MIT | development |
 | sass-embedded | 1.108.2 | MIT | development |
 | sass-embedded-all-unknown | 1.108.2 | MIT | development |
@@ -487,17 +554,26 @@ development, not for anything that runs or is shipped.
 | sass-embedded-win32-arm64 | 1.108.2 | MIT | development |
 | sass-embedded-win32-x64 | 1.108.2 | MIT | development |
 | semver | 7.8.6 | ISC | development |
+| send | 1.2.1 | MIT | runtime |
+| serve-static | 2.2.1 | MIT | runtime |
+| setprototypeof | 1.2.0 | ISC | runtime |
+| side-channel | 1.1.1 | MIT | runtime |
+| side-channel-list | 1.0.1 | MIT | runtime |
+| side-channel-map | 1.0.1 | MIT | runtime |
+| side-channel-weakmap | 1.0.2 | MIT | runtime |
 | signal-exit | 4.1.0 | ISC | development |
 | sisteransi | 1.0.5 | MIT | development |
-| slice-ansi | 10.0.1 | MIT | development |
 | slice-ansi | 9.0.1 | MIT | development |
+| slice-ansi | 10.0.1 | MIT | development |
 | smol-toml | 1.9.0 | BSD-3-Clause | development |
 | source-map | 0.6.1 | BSD-3-Clause | development |
 | source-map | 0.8.0 | BSD-3-Clause | development |
 | source-map-js | 1.3.0 | BSD-3-Clause | development |
 | source-map-support | 0.5.21 | MIT | development |
 | split2 | 4.2.0 | ISC | runtime |
+| statuses | 2.0.2 | MIT | runtime |
 | stdin-discarder | 0.3.2 | MIT | development |
+| streamsearch | 1.1.0 | MIT | runtime |
 | string-width | 4.2.3 | MIT | runtime |
 | string-width | 7.2.0 | MIT | development |
 | string-width | 8.3.0 | MIT | development |
@@ -512,24 +588,29 @@ development, not for anything that runs or is shipped.
 | tar-stream | 2.2.0 | MIT | development |
 | tinyglobby | 0.2.17 | MIT | development |
 | tmp | 0.2.7 | MIT | development |
+| toidentifier | 1.0.1 | MIT | runtime |
 | token-types | 6.2.1 | MIT | runtime |
 | tsconfig-paths | 4.2.0 | MIT | development |
 | tslib | 2.9.1 | 0BSD | runtime |
+| type-is | 1.6.18 | MIT | runtime |
+| type-is | 2.1.0 | MIT | runtime |
 | uid | 2.0.2 | MIT | runtime |
 | uint8array-extras | 1.6.0 | MIT | runtime |
 | undici | 7.30.1 | MIT | development |
 | undici-types | 7.24.6 | MIT | runtime |
+| unpipe | 1.0.0 | MIT | runtime |
 | update-browserslist-db | 1.4.1 | MIT | development |
 | util-deprecate | 1.0.2 | MIT | development |
 | validate-npm-package-name | 8.0.0 | ISC | development |
 | varint | 6.0.0 | MIT | development |
+| vary | 1.1.2 | MIT | runtime |
 | verkit | 0.5.0 | MIT | development |
 | vite | 8.3.8 | MIT | development |
 | weak-lru-cache | 1.2.3 | MIT | development |
 | which | 3.0.1 | ISC | development |
-| wrap-ansi | 10.0.2 | MIT | development |
 | wrap-ansi | 7.0.0 | MIT | runtime |
 | wrap-ansi | 9.0.2 | MIT | development |
+| wrap-ansi | 10.0.2 | MIT | development |
 | wrappy | 1.0.2 | ISC | development |
 | xtend | 4.0.2 | MIT | runtime |
 | xxhash-wasm | 1.1.0 | MIT | development |

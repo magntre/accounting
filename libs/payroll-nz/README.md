@@ -21,7 +21,44 @@ rules and says whether it is a draft. The 2027-28 specification is a draft. The
 calculation steps for 2026-27 are taken from that draft too, with the 2026-27
 figures from the employer's guide, and are checked against the guide's examples.
 
-Extra pay, tailored codes (STC), KiwiSaver and ESCT are not worked out yet.
+## Extra pay and tailored codes
+
+`extra-pay.ts` takes one flat rate on a bonus or other extra pay (Income Tax
+Act 2007, section RD 17, and the guide and specification above). It needs the
+pays of the employment, one entry for each pay period and without extra pays:
+the last 4 weeks are annualised, or the 2 pays before this one when employment
+ends. The pay the extra pay is paid with is one of them, and is also given on
+its own for the student loan. A single earlier pay is annualised on its own,
+however old. With two or more, only those in the 4 weeks count, so where none
+is, as can happen with monthly pay, the extra pay is taxed as if there were no
+earlier pay; the employee may ask for a higher rate.
+Redundancy, retiring pay and employee share schemes are not
+worked out, and nor is a higher rate the employee asks for. A tailored code
+(STC) is entered as its certificate with `tailoredTaxCode`: dates, tax rate and
+student loan rate.
+
+Where the ACC levy maximum falls inside an extra pay, the 2026-27 guide takes no
+levy on any of it and the 2027-28 specification levies the part below. Each year
+follows its own document.
+
+## KiwiSaver and ESCT
+
+`kiwisaver.ts` follows the KiwiSaver Act 2006 (sections 64, 101B to 101D) for
+pay dates from 1 April 2026 to 31 March 2028. The employee deduction and the
+employer contribution have a base each, because the two count different pay. A
+change the employee gives notice of applies to the next pay calculated after it
+arrives. Offsets for other superannuation schemes are not worked out.
+
+ESCT takes its rate from the threshold amount the caller gives: last tax year's
+pay and employer contributions for someone employed all of it, otherwise the
+estimate for this tax year (Income Tax Act 2007, sections RD 65 to 67 and
+schedule 1 part D). As Inland Revenue's specification does it (4.21.3), ESCT is
+worked on the whole dollars of the contribution and truncated to cents. The 2028 rates are not in the tables, so those dates are
+refused.
+
+Enrolment and opt-out, taxing the contribution as pay (RD 68), the 39% rate for
+defined benefit schemes and the exemption for non-resident visitors are not
+worked out.
 
 ## Annual holidays and daily pay
 
@@ -43,7 +80,55 @@ refused (Employment Leave Act 2026, Schedule 1, clause 6).
   this way no payment is under the minimum.
 - Where the Act does not settle a point, the result says so and how it was read.
 
-Public holidays, sick and other leave, and final pay are not worked out yet.
+## Public holidays and other leave
+
+- Dates are entered for 2027 and 2028. Easter, the Monday holidays and Matariki
+  change each year. Matariki comes from the Matariki Advisory Committee, Matariki
+  Dates 2022 - 2052, final report V2, 21 May 2021, page 5; the rest from
+  section 44 and the calendar. A provincial anniversary is given by the
+  employer.
+- A weekend holiday moves by whether the employee would otherwise work that day,
+  which the employer decides for each of the dates `weekendHolidayDates` lists.
+- Someone on call and not called in earns an alternative holiday only if the
+  employer says `hadNoWholeHoliday`: being on call restricted their freedom so
+  much that, for all practical purposes, they had no whole holiday (s 59). Being
+  on call is not enough.
+- The day's pay is given: relevant or average daily pay as above. For work on a
+  holiday, the hours and other pay given are those for the time actually worked.
+- Sick and family violence leave are counted in whole days from 6 months after
+  starting. A day listed as taken is one that would otherwise have been worked.
+  A balance counts the days up to the date asked about. An opening balance is
+  given as the date the last entitlement began, the days held on that date,
+  carried ones included, and the days taken since.
+  Leave taken before it is due is refused.
+- A public holiday moved by agreement, in whole or in part, is refused.
+- Casual work is refused, so the hours test for leave without 6 months of
+  continuous employment is not built.
+
+## Final pay
+
+- `endsOn` is the last day of employment. Each `dayPay` is one day's relevant or
+  average daily pay.
+- Holiday pay at the end of employment, not the wages to the end date: untaken
+  alternative days, untaken annual holidays, the public holidays that would have
+  fallen within them, then 8% (ss 23 to 27, 40(3) and 60).
+- The 8% base is gross earnings since employment began, or since annual holidays
+  last became due, with those three amounts added. Give the earnings without
+  them, and with the final wages. Only contractual pay for time worked, paid
+  leave and other pay counts. Holidays paid in advance come off.
+- Alternative holidays are given in whole days, untaken annual holidays in
+  hundredths of a day.
+- With `lastEntitledOn` left out, holidays are taken to be due on the anniversary
+  of starting. The employer gives the date when unpaid leave or a closedown moved
+  it, or `'not-yet'` when the moved date has not come, which is refused after 24
+  months.
+- `holidaysWithinLeave` finds the public holidays from the days the employee
+  would otherwise have worked, which the employer decides. Give it the untaken
+  days, and give their pay as `publicHolidaysInLeave`.
+- More paid in advance than the 8% comes to is refused, with the code
+  `leave-advance-above-final-pay`. Sick, family violence and
+  bereavement leave are not paid out. Tax on a final pay is worked out with the
+  pay run.
 
 ## Refusals
 
@@ -65,6 +150,10 @@ Revenue (New Zealand), used under
 - Payroll calculations and business rules specification, 1 April 2027 to
   31 March 2028, draft.
 - Payday software developers casebook (CASE), V0.8, 09 December 2026.
+
+The day counts in two final pay tests follow the examples of Employment New
+Zealand's [Final pay](https://www.employment.govt.nz/pay-and-hours/pay-and-wages/final-pay)
+page, modified 2 November 2026.
 
 ```sh
 ./dev nx run-many -t typecheck test -p payroll-nz

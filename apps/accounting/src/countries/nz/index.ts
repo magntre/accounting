@@ -1,3 +1,12 @@
 import type { Country } from '../country.ts';
+import { checkSettings, periodOf } from './periods.ts';
+import { reportLines } from './report-lines.ts';
+import { lateAdvice, lateReasons, returnFigures } from './return.ts';
+import { codes, paidInPart, split } from './tax.ts';
 
-export const newZealand: Country = { code: 'NZ', homeCurrencies: ['NZD'] };
+export const newZealand: Country = {
+  code: 'NZ',
+  homeCurrencies: ['NZD'],
+  reportLines,
+  tax: { codes, checkSettings, split, paidInPart, periodOf, returnFigures, lateReasons, lateAdvice },
+};

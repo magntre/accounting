@@ -21,8 +21,6 @@
   --tax-pale: #fceef5;
   --reports: #00829e;
   --reports-pale: #e6f6fb;
-  --payroll: #5d822f;
-  --payroll-pale: #eef5e9;
   --settings: #656cba;
   --settings-pale: #eff2ff;
   --late: #9d2414;
@@ -76,8 +74,6 @@
     --tax-pale: #33192a;
     --reports: #3fb6d3;
     --reports-pale: #0d2b33;
-    --payroll: #91b85d;
-    --payroll-pale: #202c12;
     --settings: #99a0ea;
     --settings-pale: #1d2139;
     --late: #ff9d8f;
@@ -126,11 +122,6 @@
 [data-section='reports'] {
   --section: var(--reports);
   --section-pale: var(--reports-pale);
-}
-
-[data-section='payroll'] {
-  --section: var(--payroll);
-  --section-pale: var(--payroll-pale);
 }
 
 [data-section='settings'] {

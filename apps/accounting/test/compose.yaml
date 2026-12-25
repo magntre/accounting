@@ -1,0 +1,20 @@
+services:
+  postgres:
+    volumes:
+      - ../accounting/test/roles.sql:/docker-entrypoint-initdb.d/accounting.sql:ro
+
+  accounting:
+    build:
+      context: ../..
+      dockerfile: apps/accounting/Dockerfile
+    environment:
+      ACCOUNTING_MIGRATOR_DATABASE: ${MIGRATOR_DATABASE:-}
+      ACCOUNTING_DATABASE: postgres://accounting_server@postgres:5432/accounting
+      ACCOUNTING_INSECURE_DATABASE_CONNECTION: "1"
+      ACCOUNTING_CORE_ADDRESS: core:8443
+      ACCOUNTING_CORE_CA: /pki/core-ca.pem
+      ACCOUNTING_CORE_SECRET_FILE: /pki/core.secret
+      ACCOUNTING_LEDGER_ADDRESS: ledger:8443
+      ACCOUNTING_LEDGER_CA: /pki/server-ca.pem
+    volumes:
+      - client-pki:/pki:ro

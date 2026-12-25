@@ -8,7 +8,6 @@ export const refusals = {
   'tax-code-cae-edw-nsw': { what: 'Tax codes CAE, EDW and NSW', byHand: taxByHand },
   'cash-up-or-closedown': { what: 'Cashing up leave or a closedown', byHand: leaveByHand },
   'commission-or-piece-rate': { what: 'Commission or piece rates', byHand: leaveByHand },
-  'tailored-tax-code': { what: 'Tailored tax codes (STC)', byHand: taxByHand },
   'schedular-payment': { what: 'Schedular payments (WT and NRCT)', byHand: taxByHand },
   'parental-leave': { what: 'Parental leave in the last 12 months', byHand: leaveByHand },
   'acc-first-week': { what: 'The first week of an ACC injury', byHand: leaveByHand },
@@ -19,6 +18,12 @@ export const refusals = {
   'slcir-or-slbor': { what: 'Extra student loan deductions (SLCIR and SLBOR)', byHand: taxByHand },
   'part-period-salary': { what: 'A part pay period for salaried staff', byHand: taxByHand },
   'leave-in-advance': { what: 'Paying leave in advance', byHand: leaveByHand },
+  'leave-advance-above-final-pay': { what: 'Recovering holiday pay paid in advance beyond what final pay covers', byHand: leaveByHand },
+  'public-holiday-transfer': { what: 'A public holiday moved by agreement, in whole or in part', byHand: leaveByHand },
+  'public-holidays-not-entered': {
+    what: 'A year with no public holiday dates entered',
+    byHand: 'Check the dates at employment.govt.nz and update the app once they are entered.',
+  },
   'no-rules-for-date': {
     what: 'A date with no rules table',
     byHand: `${taxByHand} Or update the app once rules for that date are published.`,

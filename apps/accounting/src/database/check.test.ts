@@ -17,6 +17,7 @@ function good(): Facts {
       enabled: true,
       forced: true,
       rewritable: false,
+      deletable: name === 'sessions',
       policies: [...policies],
       triggers: [...triggers],
     })),
@@ -35,6 +36,8 @@ test('the migrations create what the check expects, each table behind forced row
   assert.deepEqual(named(/^ALTER TABLE (\w+) ENABLE ROW LEVEL SECURITY;/gm), tables);
   assert.deepEqual(named(/^ALTER TABLE (\w+) FORCE ROW LEVEL SECURITY;/gm), tables);
   assert.deepEqual(named(/^CREATE POLICY tenant ON (\w+)/gm), tables);
+  const looked = tables.filter((table) => expectedTables[table].policies.length > 1);
+  assert.deepEqual(named(/^CREATE POLICY lookup ON (\w+) FOR SELECT$/gm), looked);
   for (const [table, { triggers }] of Object.entries(expectedTables)) {
     const created = new RegExp(`^CREATE TRIGGER (\\w+) [A-Z ]+ ON ${table} `, 'gm');
     assert.deepEqual(named(created), [...triggers].sort(), table);
@@ -54,6 +57,7 @@ test('each way of being wrong is refused', () => {
     [/has changed/, (facts) => (facts.applied[0].sha256 = 'b')],
     [/migration this release does not/, (facts) => facts.applied.push({ name: '0002.sql', sha256: 'a' })],
     [/books is missing/, (facts) => (facts.tables = facts.tables.filter(({ name }) => name !== 'books'))],
+    [/rewrite or empty table accounts/, (facts) => (facts.tables[0].deletable = true)],
     [/forced/, (facts) => (facts.tables[0].forced = false)],
     [/forced/, (facts) => (facts.tables[0].enabled = false)],
     [/policies/, (facts) => facts.tables[0].policies.push('another')],

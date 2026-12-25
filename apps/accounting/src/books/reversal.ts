@@ -1,0 +1,71 @@
+import { randomUUID } from 'node:crypto';
+import type { Database } from '../database/database.ts';
+import type { State } from '../outbox/store.ts';
+import { refused, type Refused } from '../refusal.ts';
+import { lockPostings } from './opening-balances.ts';
+
+export type Original = {
+  id: string;
+  key: string;
+  kind: 'opening' | 'reversal';
+  date: string;
+  state: State;
+  lines: number;
+  refusedAsReversed: string | null;
+};
+
+export const reversalKey = (key: string) => `${key}/void`;
+
+export function judgeReversal(original: Original | undefined): Refused | undefined {
+  if (!original) return refused({ code: 'no_posting', message: 'there is no posting with this key' });
+  if (original.kind === 'reversal') {
+    return refused({ code: 'reversal', message: 'a reversal is not reversed: book what it undid anew' });
+  }
+  if (original.refusedAsReversed) {
+    const message = `the ledger will not take a reversal of it: ${original.refusedAsReversed}`;
+    return refused({ code: 'already_reversed', message });
+  }
+  if (original.state !== 'booked') {
+    return refused({ code: 'not_booked', message: `only a booked posting is reversed, and this one is ${original.state}` });
+  }
+}
+
+export async function planReversal(database: Database, tenant: string, key: string): Promise<Original | Refused> {
+  const original = await database.withTenant(tenant, async (client) => {
+    const { rows } = await client.query<Original>(
+      `SELECT p.id, p.external_id AS key, p.kind, p.posting_date::text AS date, p.state,
+         (SELECT count(*)::int FROM posting_lines l WHERE l.tenant_id = p.tenant_id AND l.posting_id = p.id) AS lines,
+         (SELECT r.refusal FROM postings r WHERE r.tenant_id = p.tenant_id AND r.reverses_posting_id = p.id
+           AND r.refusal LIKE 'ALREADY_REVERSED%' LIMIT 1) AS "refusedAsReversed"
+       FROM postings p WHERE p.tenant_id = $1 AND p.external_id = $2 AND p.state <> 'refused'`,
+      [tenant, key],
+    );
+    return rows.at(0);
+  });
+  return judgeReversal(original) ?? original!;
+}
+
+export async function saveReversal(database: Database, tenant: string, original: Original): Promise<string> {
+  const key = reversalKey(original.key);
+  return database.withTenant(tenant, async (client) => {
+    await lockPostings(client, tenant);
+    const id = randomUUID();
+    const { rowCount } = await client.query(
+      `INSERT INTO postings (tenant_id, id, kind, external_id, posting_date, reverses_posting_id)
+       VALUES ($1, $2, 'reversal', $3, $4, $5)
+       ON CONFLICT (tenant_id, external_id) WHERE state <> 'refused' DO NOTHING`,
+      [tenant, id, key, original.date, original.id],
+    );
+    if (!rowCount) {
+      const live = `SELECT id FROM postings WHERE tenant_id = $1 AND external_id = $2 AND state <> 'refused'`;
+      return (await client.query<{ id: string }>(live, [tenant, key])).rows[0].id;
+    }
+    await client.query(
+      `INSERT INTO posting_lines (tenant_id, posting_id, position, account_id, side, amount, currency)
+       SELECT tenant_id, $2, position, account_id, CASE side WHEN 'debit' THEN 'credit' ELSE 'debit' END, amount, currency
+       FROM posting_lines WHERE tenant_id = $1 AND posting_id = $3`,
+      [tenant, id, original.id],
+    );
+    return id;
+  });
+}
