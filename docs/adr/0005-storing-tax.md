@@ -17,6 +17,9 @@ it was booked, and the general part of accounting knows no country.
   and again wherever it is read.
 - Taxable periods are computed by the country module from the settings. A period
   is stored once a return needs it, with the return.
+- A return is recorded as filed from a saved preview: the boxes and the dues it
+  listed. Where box 15 differs from the tax of those dues, the difference is
+  posted between the accounts with the roles `tax` and `tax_rounding`.
 - A period filed elsewhere is stored with no figures and takes its dues, but
   no purchase whose supply information is not held. What is booked into it later
   is late.

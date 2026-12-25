@@ -18,6 +18,7 @@ const item = (id: string, date: string, code: string, gross: string, tax: string
 const boxes = { 5: '1150000', 6: '0', 7: '1150000', 8: '150000', 9: '0', 10: '150000', 11: '18430', 12: '2404', 13: '0', 14: '2404', 15: '147596' };
 
 const preview: TaxReturnPreview = {
+  id: '00000000-0000-4000-8000-000000000001',
   period: { start: '2026-01-01', end: '2026-02-28', due: '2026-03-28' },
   currency: 'NZD',
   boxes: Object.fromEntries(Object.entries(boxes).map(([box, amount]) => [box, money(amount)])),
