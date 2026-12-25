@@ -13,6 +13,13 @@ Apache-2.0, MIT, BSD-2-Clause, BSD-3-Clause, ISC, PostgreSQL. Anything else need
 `tslib` 2.9.1 (0BSD) comes with the application framework and is shipped: its
 licence asks nothing of the person who receives it.
 
+## Typeface
+
+`@fontsource/source-sans-3` 5.3.2 (OFL-1.1) is shipped with the web files: the latin and latin extended letters of
+Source Sans 3 in two weights. The build puts the licence text beside them.
+
+OFL-1.1 is accepted for this typeface only.
+
 ## Accepted for development only
 
 These come with `nx` and with the build tools of the web framework. Their licences are accepted for packages used only in
@@ -38,6 +45,7 @@ development, not for anything that runs or is shipped.
 | @angular/compiler-cli | 22.3.4 | MIT | Type check of the templates. |
 | @angular/core | 22.3.4 | MIT | The web framework; bundled into the web files. |
 | @angular/platform-browser | 22.3.4 | MIT | The web framework in a browser; bundled into the web files. |
+| @fontsource/source-sans-3 | 5.3.2 | OFL-1.1 | The typeface, served by the app itself; see above. |
 | @grpc/grpc-js | 1.14.7 | Apache-2.0 | gRPC to the core and the ledger; the framework's gRPC transport uses it. |
 | @grpc/proto-loader | 0.8.1 | Apache-2.0 | Loads the platform's proto files at run time; the framework's gRPC transport uses it. |
 | @nestjs/common | 12.7.6 | MIT | The application framework. |

@@ -16,8 +16,9 @@ or by a relative address. The policy itself stays the guard in the browser.
 
 The server that serves these files replaces every `__CSP_NONCE__` in
 `index.html` with a fresh nonce on each response, names the same nonce in
-`style-src`, and serves the files from the root of its origin. The initial load
-has a size budget in `apps/web/angular.json`; colours and sizes are in
+`style-src`, allows fonts from its own origin (`font-src 'self'`), and serves
+the files from the root of its origin. The initial load has a size budget in
+`apps/web/angular.json`; colours, type and sizes are in
 `apps/web/src/styles/tokens.css`.
 
 `./dev <service> <arguments>` runs `node`, `npm` or `nx` in a container with the

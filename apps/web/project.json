@@ -23,7 +23,11 @@
       "inputs": ["{projectRoot}/**/*", "{workspaceRoot}/tsconfig.base.json", "{workspaceRoot}/package-lock.json"],
       "outputs": ["{workspaceRoot}/dist/apps/web"],
       "executor": "nx:run-commands",
-      "options": { "cwd": "apps/web", "commands": ["ng build", "node check-output.ts ../../dist/apps/web"], "parallel": false }
+      "options": { "cwd": "apps/web", "commands": [
+          "ng build",
+          "cp ../../node_modules/@fontsource/source-sans-3/LICENSE ../../dist/apps/web/source-sans-3-licence.txt",
+          "node check-output.ts ../../dist/apps/web"
+        ], "parallel": false }
     }
   }
 }

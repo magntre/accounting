@@ -17,6 +17,9 @@ test('the build fails on a broken or missing page and passes a sound one', () =>
     assert.match(run().stderr, /index\.html has an inline script/);
     assert.equal(run().status, 1);
     writeFileSync(join(folder, 'index.html'), '<app-root ngCspNonce="__CSP_NONCE__"></app-root>');
+    assert.match(run().stderr, /licence of the font is missing/);
+    assert.equal(run().status, 1);
+    writeFileSync(join(folder, 'source-sans-3-licence.txt'), 'SIL Open Font License');
     assert.equal(run().status, 0);
   } finally {
     rmSync(folder, { recursive: true });
