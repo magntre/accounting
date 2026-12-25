@@ -15,6 +15,20 @@ const codeList: readonly (TaxCode & { taxed: 'fraction' | 'all' | 'none' })[] = 
   { code: 'import_tax', direction: 'purchase', reasons: [], taxed: 'all' },
 ];
 
+export const labels = {
+  standard_sale: 'Sale with GST',
+  standard_purchase: 'Purchase with GST',
+  zero_sale: 'Zero-rated sale',
+  zero_purchase: 'Zero-rated purchase',
+  exempt: 'Exempt',
+  outside: 'Outside GST',
+  import_tax: 'GST on imported goods',
+  exported_goods: 'Exported goods',
+  service_to_non_resident: 'Service to a non-resident',
+  going_concern: 'Sale of a going concern',
+  land: 'Land',
+};
+
 const rates = [{ from: '2010-10-01', percent: 15n }];
 
 const invoiceBasisAbove = 22_500_000n;

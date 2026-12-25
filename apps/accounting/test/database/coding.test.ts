@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { after, before, test } from 'node:test';
 import { status as grpc } from '@grpc/grpc-js';
 import pg from 'pg';
+import { codingChoices } from '../../src/bank/choices.ts';
 import { saveCoding } from '../../src/bank/coding.ts';
 import { lineCoding, shownPlan, submitCoding } from '../../src/bank/submit-coding.ts';
 import { markLine, removeUpload } from '../../src/bank/lines.ts';
@@ -292,14 +293,60 @@ test('a line that pays a bill stores what it paid and what fell due, until it is
       supply_info, currency, net, tax, gross, home_net, home_tax, home_gross)
     SELECT tenant_id, gen_random_uuid(), '${document}', id, 1, 'purchase', 'standard_purchase', 'unknown', 'NZD',
       10000, 1500, 11500, 10000, 1500, 11500 FROM tax_registrations`);
-  const moneyOut = async (id: string, amount: number) => {
+  const moneyOut = async (id: string, amount: number, date = '2025-05-02') => {
     await inTenant(`INSERT INTO bank_lines (tenant_id, id, bank_account_id, upload_id)
       SELECT tenant_id, '${id}', bank_account_id, upload_id FROM bank_lines WHERE id = '${line}'`);
     await inTenant(`INSERT INTO bank_line_versions (tenant_id, line_id, bank_account_id, number, line_date, amount,
-        currency, description) SELECT tenant_id, id, bank_account_id, 1, '2025-05-02', ${amount}, 'NZD', 'y'
+        currency, description) SELECT tenant_id, id, bank_account_id, 1, '${date}', ${amount}, 'NZD', 'y'
       FROM bank_lines WHERE id = '${id}'`);
   };
   await moneyOut(paying, -4600);
+  const exact = randomUUID();
+  await inTenant(`INSERT INTO documents (tenant_id, id, kind, number, party, document_date, currency)
+    VALUES ('${mine}', '${exact}', 'bill', '9', 'Exact', '2025-04-01', 'NZD')`);
+  await inTenant(`INSERT INTO document_lines (tenant_id, document_id, position, account_id, net, tax, gross)
+    SELECT tenant_id, '${exact}', 1, id, 4600, 0, 4600 FROM accounts WHERE code = '400'`);
+  const dollars = randomUUID();
+  await inTenant(`INSERT INTO documents (tenant_id, id, kind, number, party, document_date, currency)
+    VALUES ('${mine}', '${dollars}', 'bill', 'US1', 'Abroad', '2025-04-01', 'USD')`);
+  await inTenant(`INSERT INTO document_lines (tenant_id, document_id, position, account_id, net, tax, gross)
+    SELECT tenant_id, '${dollars}', 1, id, 4600, 0, 4600 FROM accounts WHERE code = '400'`);
+  const choices = async (of = paying) => {
+    const found = await codingChoices(server, mine, of);
+    assert.ok(found && !('refused' in found), JSON.stringify(found));
+    return found;
+  };
+  const offered = await choices();
+  assert.deepEqual(
+    [offered.registered, offered.accounts.map(({ code }) => code), offered.documents.map(({ number }) => number)],
+    [true, ['400', '820'], ['9', '1']],
+  );
+  assert.deepEqual(offered.documents[1].outstanding, { amount: '11500', currency: 'NZD' });
+  assert.equal(await codingChoices(server, theirs, paying), undefined);
+  await inTenant(`UPDATE documents SET removed_at = now() WHERE id = '${exact}'`);
+  const [received, before] = [randomUUID(), randomUUID()];
+  await moneyOut(received, 4600);
+  assert.deepEqual((await choices(received)).documents, []);
+  const invoice = randomUUID();
+  await inTenant(`INSERT INTO documents (tenant_id, id, kind, number, party, document_date, currency)
+    VALUES ('${mine}', '${invoice}', 'invoice', '7', 'Buyer', '2025-04-01', 'NZD')`);
+  await inTenant(`INSERT INTO document_lines (tenant_id, document_id, position, account_id, net, tax, gross)
+    SELECT tenant_id, '${invoice}', 1, id, 4600, 0, 4600 FROM accounts WHERE code = '400'`);
+  const sent = randomUUID();
+  await inTenant(`INSERT INTO documents (tenant_id, id, kind, number, party, document_date, currency, source_id)
+    VALUES ('${mine}', '${sent}', 'invoice', '8', 'Buyer', '2025-04-01', 'NZD', 's1')`);
+  await inTenant(`INSERT INTO document_lines (tenant_id, document_id, position, account_id, net, tax, gross)
+    SELECT tenant_id, '${sent}', 1, id, 4600, 0, 4600 FROM accounts WHERE code = '400'`);
+  const incoming = await choices(received);
+  assert.deepEqual(incoming.documents.map(({ kind, number }) => [kind, number]), [['invoice', '7']]);
+  assert.deepEqual(
+    incoming.taxCodes.find(({ code }) => code === 'zero_sale')?.reasons[0],
+    { code: 'exported_goods', label: 'Exported goods' },
+  );
+  await inTenant(`UPDATE documents SET removed_at = now() WHERE id = '${invoice}'`);
+  await moneyOut(before, -4600, '2024-03-01');
+  const unregistered = await choices(before);
+  assert.deepEqual([unregistered.registered, unregistered.taxCodes], [false, []]);
   const pay = () => saveCoding(server, mine, paying, [{ document, amount: '-46.00' }], who);
   const paid = async () => (await listItems(server, mine)).find(({ id }) => id === document)?.paid;
   const fallen = () =>
@@ -309,6 +356,7 @@ test('a line that pays a bill stores what it paid and what fell due, until it is
   const first = await pay();
   assert.ok('id' in first, JSON.stringify(first));
   assert.equal(await paid(), '4600');
+  assert.deepEqual((await choices()).documents.map(({ outstanding }) => outstanding.amount), ['6900']);
   const removal = await removeItem(server, mine, document, { by: 'tester', now: new Date() });
   assert.equal(removal?.refused[0].code, 'item_paid');
   await assert.rejects(inTenant(`UPDATE documents SET removed_at = now() WHERE id = '${document}'`), /paid document/);
@@ -319,6 +367,7 @@ test('a line that pays a bill stores what it paid and what fell due, until it is
   const second = await saveCoding(server, mine, rest, [{ document: document.toUpperCase(), amount: '-69.00' }], who);
   assert.ok('id' in second, JSON.stringify(second));
   assert.deepEqual([await paid(), await fallen()], ['11500', [{ tax: 1500, count: 2 }]]);
+  assert.deepEqual((await choices()).documents, []);
   await settle(second.id, 'refused');
   assert.equal(await paid(), '4600');
   const again = await saveCoding(server, mine, rest, [{ document, amount: '-69.00' }], who);
@@ -366,6 +415,11 @@ test('a line that pays a bill stores what it paid and what fell due, until it is
   assert.equal(await removeItem(server, mine, document, { by: 'tester', now: new Date() }), undefined);
   const gone = await saveCoding(server, mine, paying, [{ document, amount: '-46.00' }], who);
   assert.equal('refused' in gone && gone.refused[0].code, 'unknown_document');
+  await inTenant(`INSERT INTO documents (tenant_id, id, kind, number, party, document_date, currency)
+    SELECT '${mine}', gen_random_uuid(), 'bill', 'M' || n, 'Many', '2025-04-02', 'NZD' FROM generate_series(1, 201) n`);
+  await inTenant(`INSERT INTO document_lines (tenant_id, document_id, position, account_id, net, tax, gross)
+    SELECT d.tenant_id, d.id, 1, a.id, 100, 0, 100 FROM documents d, accounts a WHERE d.party = 'Many' AND a.code = '400'`);
+  assert.equal((await choices(before)).documents.length, 200);
 });
 
 test('a coding is saved only as the person was shown it, once, and in their name', async () => {

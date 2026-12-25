@@ -1,5 +1,6 @@
 import { Body, Controller, Get, HttpCode, Inject, Param, Post, Req } from '@nestjs/common';
-import { routes, type CodingPlan, type CodingSaved, type LineCoding } from '../../../../libs/api/src/routes.ts';
+import { routes, type CodingChoices, type CodingPlan, type CodingSaved, type LineCoding } from '../../../../libs/api/src/routes.ts';
+import { codingChoices } from '../bank/choices.ts';
 import { partsFrom, type Part } from '../bank/parts.ts';
 import { lineCoding, shownPlan, submitCoding } from '../bank/submit-coding.ts';
 import { Database } from '../database/database.ts';
@@ -26,6 +27,15 @@ export class CodingController {
 
   constructor(@Inject(Database) database: Database) {
     this.#database = database;
+  }
+
+  @Get(routes.codingChoices)
+  @Needs(readCoding)
+  async choices(@Req() request: SignedInRequest, @Param('line') line: string): Promise<CodingChoices> {
+    const found = await codingChoices(this.#database, request.session!.tenant, line);
+    if (!found) throw new ApiError('not_found');
+    if ('refused' in found) throw rejected(found);
+    return found;
   }
 
   @Post(routes.codingPlan)
