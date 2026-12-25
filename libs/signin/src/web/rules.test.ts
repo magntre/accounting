@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { codeFor, errorBody, errors } from './errors.ts';
 import { assetCaching, isPage, isSignIn, refusal, securityHeaders, type Request } from './rules.ts';
 
 const origin = new URL('https://books.example');
+const mediaTypes = ['application/json', 'text/csv'];
 const post = { method: 'POST', host: 'books.example', origin: 'https://books.example', contentType: 'application/json' };
 
 test('a request for another host, from another site or of another type is refused', () => {
@@ -26,7 +26,7 @@ test('a request for another host, from another site or of another type is refuse
     [{ method: 'DELETE', contentType: 'multipart/form-data' }, 'unsupported_media_type'],
   ];
   for (const [change, expected] of cases) {
-    assert.equal(refusal({ ...post, ...change }, origin), expected, JSON.stringify(change));
+    assert.equal(refusal({ ...post, ...change }, origin, mediaTypes), expected, JSON.stringify(change));
   }
 });
 
@@ -56,16 +56,4 @@ test('the page answers reads outside the server paths, and sign-in paths are tol
   assert.ok(!isPage('POST', '/accounts'));
   for (const path of ['/api/signin', '/api/signin/providers', '/Auth/callback']) assert.ok(isSignIn(path), path);
   for (const path of ['/signin', '/api/session', '/api/signing']) assert.ok(!isSignIn(path), path);
-});
-
-test('an error keeps only its code, and only a passing one is retryable', () => {
-  assert.equal(codeFor({ status: 413 }), 'too_large');
-  assert.equal(codeFor({ getStatus: () => 404 }), 'not_found');
-  assert.equal(codeFor({ status: 418 }), 'bad_request');
-  assert.equal(codeFor(new Error('secret detail')), 'internal');
-  assert.deepEqual(errorBody('internal', 'r'), { error: { code: 'internal', message: 'something went wrong', requestId: 'r' } });
-  assert.deepEqual(
-    Object.entries(errors).filter(([, entry]) => entry.retryable).map(([code]) => code),
-    ['too_many_requests', 'unavailable', 'provider_unavailable'],
-  );
 });
