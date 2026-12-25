@@ -16,9 +16,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - run: ./dev npm ci
-      - run: ./dev nx run-many -t typecheck test
-      - run: ./dev npm audit
+      - run: ./ci/build.sh
+
   image:
     runs-on: ubuntu-26.04
     timeout-minutes: 5
@@ -26,4 +25,22 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - run: docker build -f apps/connection-test/Dockerfile .
+      - run: ./ci/image.sh
+
+  database:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: ./ci/database.sh
+
+  browser:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: ./ci/browser.sh
