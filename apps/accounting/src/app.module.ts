@@ -15,7 +15,7 @@ export class AppModule {
         return new Database(pool);
       },
     };
-    const connection: Provider = { provide: Ledger, useFactory: () => connect(env, (line) => console.error(line)) };
+    const connection: Provider = { provide: Ledger, useFactory: () => connect(env) };
     const providers = ledger ? [database, connection] : [database];
     return { module: AppModule, providers, exports: providers };
   }

@@ -55,3 +55,24 @@ test('a refused mint is not kept', async () => {
   refused = false;
   assert.equal(await token(request), 'token');
 });
+
+test('a mint that fails late does not drop the token asked for after it', async () => {
+  const first = Promise.withResolvers<never>();
+  let count = 0;
+  const token = tokenSource(async () => {
+    if (count++ === 0) return first.promise;
+    return { token: `token-${count}`, expires_in: '60' };
+  });
+  const old = token(request);
+  assert.equal(await token(request, true), 'token-2');
+  first.reject(new Error('late'));
+  await assert.rejects(old, /late/);
+  assert.equal(await token(request), 'token-2');
+});
+
+test('a fresh token is minted when one is asked for, and held from then on', async () => {
+  const { token } = source();
+  assert.equal(await token(request), 'token-1');
+  assert.equal(await token(request, true), 'token-2');
+  assert.equal(await token(request), 'token-2');
+});

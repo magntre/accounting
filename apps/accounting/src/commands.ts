@@ -5,7 +5,7 @@ import { setupBooks } from './books/setup.ts';
 import { judge, readFacts } from './database/check.ts';
 import type { Database } from './database/database.ts';
 import { loadMigrations, migrate } from './database/migrations.ts';
-import type { Ledger } from './ledger.ts';
+import { logged, type Ledger } from './ledger.ts';
 import { describe, type Refused } from './refusal.ts';
 import { connectionTimeout, databaseSettings, insecure, SettingsError, type Env } from './settings.ts';
 
@@ -38,7 +38,8 @@ const commands: Record<string, Command> = {
     ledger: true,
     act: async ({ database, ledger }, values, output) => {
       const input = { country: values.country!, currency: values.currency!, timeZone: values['time-zone']! };
-      const result = await setupBooks({ database, createLedger: ledger!.createLedger }, values.tenant!, input);
+      const { createLedger } = logged(ledger!, 'command=setup', output.warn);
+      const result = await setupBooks({ database, createLedger }, values.tenant!, input);
       if ('refused' in result) return refuse(result, output);
       output.say(result.created ? 'the books are set up' : 'the books were already set up like this');
       return exit.done;
