@@ -22,6 +22,7 @@ const chart = [
   account('970', 'equity'),
   account('400', 'income'),
   account('600', 'expense'),
+  { ...account('310', 'asset'), ledgerAccount: null },
 ];
 
 const net = (balances: Record<string, bigint>, currency = 'NZD') =>
@@ -142,7 +143,7 @@ test('a difference is shown, and a foreign balance is listed and left out', () =
 
 const march = { startsOn: '2000-01-01', balanceMonth: 3 };
 
-function books(history: object[], opened?: string) {
+function books(history: object[], opened?: string, imports: Record<string, object[]> = {}) {
   const answers: [RegExp, object[]][] = [
     [/^SELECT country/, [{ country: 'NZ' }]],
     [/^SELECT starts_on/, history],
@@ -152,7 +153,9 @@ function books(history: object[], opened?: string) {
     [/^SELECT a\.id, a\.code/, chart],
     [/^SELECT external_id/, []],
   ];
-  const query = async (text: string) => ({ rows: answers.find(([asked]) => asked.test(text))![1] });
+  const query = async (text: string, values: string[] = []) => ({
+    rows: text.startsWith('SELECT i.starts_on') ? (imports[values[1]] ?? []) : answers.find(([asked]) => asked.test(text))![1],
+  });
   return { withTenant: async (_: string, work: (client: object) => unknown) => work({ query }) } as unknown as Database;
 }
 
@@ -202,3 +205,76 @@ test('the sheet is final when its date is locked, and says when the books change
   const changed = await balanceSheet(books([march]), moving, 'tenant', { date: '2027-05-31', compare: false });
   assert.equal('changedWhileReading' in changed && changed.changedWhileReading, true);
 });
+
+const balance = (account: string, debit: string, credit = '0') => ({ startsOn: '', account, currency: 'NZD', debit, credit });
+
+const filed = {
+  '2026-03-31': [balance('100', '600'), balance('900', '0', '600')],
+  '2027-03-31': [balance('100', '1000'), balance('900', '0', '100'), balance('400', '0', '900')],
+};
+
+async function imported(date: string, { opened = '2027-03-31', rows = (_: string): [string, string][] => [], compare = true, locked = '' } = {}) {
+  const read = ledger(rows, locked);
+  return balanceSheet(books([march], opened || undefined, filed), read, 'tenant', { date, compare });
+}
+
+test('a balance date before the books comes from the imported trial balance, compared with the one before it', async () => {
+  const found = await imported('2027-03-31', { opened: '2027-06-30' });
+  assert.ok(!('refused' in found), JSON.stringify(found));
+  assert.deepEqual([found.comparedWith, found.imported, found.final], ['2026-03-31', { amount: true, earlier: true, notAdded: false }, false]);
+  assert.deepEqual(
+    found.sections[2].lines.map(({ key, amount, earlier }) => [key, amount.amount, earlier?.amount]),
+    [
+      ['equity', '100', '600'],
+      ['year_earnings', '900', '0'],
+    ],
+  );
+  assert.equal(found.difference.amount.amount, '0');
+  const csv = balanceSheetCsv(found);
+  assert.match(csv, /,"not final: an import can be withdrawn; amount and previous balance date: from an imported file, not proved against the books"\r\n/);
+});
+
+test('a date a file ends on comes from the file, and amounts in the books for it are not added', async () => {
+  for (const opened of ['', '2027-03-31']) {
+    const found = await imported('2027-03-31', { opened, rows: () => [['100', '7']] });
+    assert.ok(!('refused' in found), JSON.stringify(found));
+    assert.deepEqual(found.imported, { amount: true, earlier: true, notAdded: true });
+    assert.equal(found.difference.amount.amount, '0');
+    assert.deepEqual(found.sections[2].lines.map(({ amount }) => amount.amount), ['100', '900']);
+    assert.match(balanceSheetCsv(found), /the books also hold amounts for an imported year, which are not added/);
+  }
+});
+
+test('a date no file ends on stays refused, and the first imported year is compared with nothing', async () => {
+  const none = await imported('2026-09-30');
+  assert.equal('refused' in none && none.refused[0].code, 'before_opening');
+  const first = await imported('2026-03-31', { opened: '' });
+  assert.ok(!('refused' in first));
+  assert.deepEqual([first.comparedWith, first.sections[0].earlier], [null, null]);
+});
+
+test('an account nothing was ever posted to keeps its imported balance', async () => {
+  const imports = { '2027-03-31': [balance('310', '500'), balance('900', '0', '500')] };
+  const found = await balanceSheet(books([march], '2027-06-30', imports), ledger(() => [], ''), 'tenant', {
+    date: '2027-03-31',
+    compare: false,
+  });
+  assert.ok(!('refused' in found), JSON.stringify(found));
+  assert.deepEqual([found.sections[0].amount.amount, found.difference.amount.amount], ['500', '0']);
+});
+
+test('an imported year stands beside a year before it that only the books hold', async () => {
+  const found = await imported('2026-03-31', { opened: '', rows: (day) => (day === '2025-03-31' ? [['100', '7']] : []) });
+  assert.ok(!('refused' in found), JSON.stringify(found));
+  assert.deepEqual(
+    [found.comparedWith, found.sections[0].earlier?.amount, found.imported],
+    ['2025-03-31', '7', { amount: true, earlier: false, notAdded: false }],
+  );
+});
+
+test('a locked date beside an imported year is not final', async () => {
+  const found = await imported('2027-05-31', { locked: '2027-05-31' });
+  assert.ok(!('refused' in found), JSON.stringify(found));
+  assert.deepEqual([found.imported?.amount, found.imported?.earlier, found.final], [false, true, false]);
+});
+

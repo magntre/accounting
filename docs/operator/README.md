@@ -357,6 +357,21 @@ are wrong or an account of the ledger is not in the chart, and is never made up.
 a comparison, and `earlier` the figures at it; `yearEarlier: true` marks an unconverted balance of that date.
 `changedWhileReading`, `final` and `before_opening` are as above.
 
+Both reports, and their CSV, also take whole financial years from the
+[imported](#earlier-years) trial balances. The balance sheet does so at the end of
+an imported year, the profit and loss for a range that is exactly one, both as
+the figures asked for and as the comparison. A year on file comes from the file;
+amounts the books also hold for it are never added, and withdrawing the import
+shows them. `imported` is present when a file was used: `amount` and `earlier`
+say which figures came from one, and `notAdded` that the books also hold amounts
+for it. Figures from a file are never `final`: an import can be withdrawn. A
+year from a file with nothing before it, on file or in the books, is answered
+without a comparison. Nothing yet proves an imported year against the books. An
+imported year has no month columns (`no_months_in_imported_year`), and a balance
+sheet at one
+shows the year's income and expense as `year_earnings`, with whatever the old
+system held in retained earnings on its own account.
+
 ## Users
 
 A user belongs to one tenant, whose books must be set up. `--provider` is the
