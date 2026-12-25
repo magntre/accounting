@@ -4,9 +4,9 @@ import type { Database } from '../database/database.ts';
 import { decimalsOf } from '../money.ts';
 import { refused, type Refused } from '../refusal.ts';
 import { lineOf } from './lines.ts';
-import { dayBefore, held, movement, readRange, unconvertedOf, type Net, type PlacedAccount } from './profit-and-loss.ts';
+import { held, movement, unconvertedOf, type Net, type PlacedAccount } from './profit-and-loss.ts';
 import { books } from './reports.ts';
-import { readRows, type Reads } from './trial-balance.ts';
+import { dayBefore, readRange, readRows, type Reads } from './trial-balance.ts';
 import { yearStart } from './years.ts';
 
 export type Balances = { at: Net; yearBefore: Net | null };

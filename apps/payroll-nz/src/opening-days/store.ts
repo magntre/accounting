@@ -10,15 +10,16 @@ export type ImportedOpeningDays = { added: number; unchanged: number } | Refused
 
 type Row = Omit<Stored, 'hoursHundredths'> & { hours: number };
 
-async function storedDays(client: PoolClient, tenant: string): Promise<Stored[]> {
+export async function storedDays(client: PoolClient, tenant: string, employee?: string): Promise<Stored[]> {
   const { rows } = await client.query<Row>(
     `SELECT e.code AS employee, m.role, m.starts::text AS starts, d.worked_on::text AS date, d.day,
        d.hours_hundredths AS hours
      FROM opening_days d
      JOIN employments m ON m.tenant_id = d.tenant_id AND m.id = d.employment_id
      JOIN employees e ON e.tenant_id = m.tenant_id AND e.id = m.employee_id
-     WHERE d.tenant_id = $1 ORDER BY e.code, m.starts, m.role, d.worked_on, d.day DESC`,
-    [tenant],
+     WHERE d.tenant_id = $1 AND ($2::text IS NULL OR e.code = $2)
+     ORDER BY e.code, m.starts, m.role, d.worked_on, d.day DESC`,
+    [tenant, employee ?? null],
   );
   return rows.map(({ hours, ...day }) => ({ ...day, hoursHundredths: BigInt(hours) }));
 }
@@ -55,12 +56,11 @@ export async function importOpeningDays(database: Database, tenant: string, by: 
   });
 }
 
+export function dayLine(worked: Stored): string {
+  return csvLine([worked.employee, worked.role, worked.starts, worked.date, worked.day, decimalOf(worked.hoursHundredths)]);
+}
+
 export async function listOpeningDays(database: Database, tenant: string): Promise<readonly string[]> {
   const stored = await database.withTenant(tenant, (client) => storedDays(client, tenant));
-  return [
-    openingDaysColumns.join(),
-    ...stored.map((worked) =>
-      csvLine([worked.employee, worked.role, worked.starts, worked.date, worked.day, decimalOf(worked.hoursHundredths)]),
-    ),
-  ];
+  return [openingDaysColumns.join(), ...stored.map(dayLine)];
 }

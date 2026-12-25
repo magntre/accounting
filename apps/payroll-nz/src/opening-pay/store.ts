@@ -14,7 +14,7 @@ export type ImportedOpeningPay = { added: number; unchanged: number } | Refused;
 
 type Row = Omit<Stored, 'amountCents'> & { amount: string };
 
-async function storedPayments(client: PoolClient, tenant: string): Promise<Stored[]> {
+export async function storedPayments(client: PoolClient, tenant: string, employee?: string): Promise<Stored[]> {
   const { rows } = await client.query<Row>(
     `SELECT e.code AS employee, m.role, m.starts::text AS starts, p.period_start::text AS "periodStart",
        p.period_end::text AS "periodEnd", p.earned_on::text AS "earnedOn", p.kind, p.amount_cents::text AS amount,
@@ -22,8 +22,9 @@ async function storedPayments(client: PoolClient, tenant: string): Promise<Store
      FROM opening_pay p
      JOIN employments m ON m.tenant_id = p.tenant_id AND m.id = p.employment_id
      JOIN employees e ON e.tenant_id = m.tenant_id AND e.id = m.employee_id
-     WHERE p.tenant_id = $1 ORDER BY e.code, m.starts, m.role, p.period_start, p.earned_on, p.line`,
-    [tenant],
+     WHERE p.tenant_id = $1 AND ($2::text IS NULL OR e.code = $2)
+     ORDER BY e.code, m.starts, m.role, p.period_start, p.earned_on, p.line`,
+    [tenant, employee ?? null],
   );
   return rows.map(({ amount, ...paid }) => ({ ...paid, amountCents: BigInt(amount) }));
 }
@@ -89,24 +90,23 @@ export async function importOpeningPay(
   });
 }
 
+export function paymentLine(paid: Stored): string {
+  const yes = (value: boolean) => (value ? 'yes' : 'no');
+  return csvLine([
+    paid.employee,
+    paid.role,
+    paid.starts,
+    paid.periodStart,
+    paid.periodEnd,
+    paid.earnedOn,
+    paid.kind,
+    dollars(nzd(paid.amountCents)),
+    yes(paid.contractual),
+    yes(paid.regular),
+  ]);
+}
+
 export async function listOpeningPay(database: Database, tenant: string): Promise<readonly string[]> {
   const stored = await database.withTenant(tenant, (client) => storedPayments(client, tenant));
-  const yes = (value: boolean) => (value ? 'yes' : 'no');
-  return [
-    openingPayColumns.join(),
-    ...stored.map((paid) =>
-      csvLine([
-        paid.employee,
-        paid.role,
-        paid.starts,
-        paid.periodStart,
-        paid.periodEnd,
-        paid.earnedOn,
-        paid.kind,
-        dollars(nzd(paid.amountCents)),
-        yes(paid.contractual),
-        yes(paid.regular),
-      ]),
-    ),
-  ];
+  return [openingPayColumns.join(), ...stored.map(paymentLine)];
 }
