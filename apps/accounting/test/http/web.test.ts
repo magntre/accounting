@@ -89,7 +89,7 @@ const database = {
 const lines: string[] = [];
 let logged = () => {};
 let permissionKey: string;
-let start: (given: object, ledger?: object, delivers?: boolean) => Promise<typeof web>;
+let start: (given: object, ledger?: object, delivers?: boolean, changed?: { jsonBytes: number }) => Promise<typeof web>;
 let web: {
   app: { get: (token: unknown) => ModulesContainer; getHttpServer: () => { requestTimeout: number; headersTimeout: number } };
   port: number;
@@ -114,7 +114,8 @@ before(async () => {
     lines.push(line);
     logged();
   };
-  start = (given, ledger, delivers) => serve.startWeb(settings, given, log, { now: () => 0, ledger, delivers });
+  start = (given, ledger, delivers, changed) =>
+    serve.startWeb({ ...settings, ...changed }, given, log, { now: () => 0, ledger, delivers });
   web = await start(database);
 });
 
@@ -187,6 +188,9 @@ test('every route is listed with its permission', () => {
     ['POST /api/bank/lines/:line/coding/plan', 'bank.coding.plan'],
     ['POST /api/bank/lines/:line/coding', 'bank.coding.save'],
     ['GET /api/bank/lines/:line/coding', 'bank.coding.read'],
+    ['GET /api/invoices/held', 'invoices.held.read'],
+    ['POST /api/invoices/held/release', 'invoices.held.release'],
+    ['POST /api/invoices/held/dismiss', 'invoices.held.dismiss'],
     ['GET /api/rates', 'rates.read'],
     ['POST /api/rates/import', 'rates.import'],
     ['GET /api/reports/trial-balance', 'reports.trial_balance.read'],
@@ -277,6 +281,24 @@ test('a coding needs its parts and its plan, and a line of the tenant', async ()
   assert.deepEqual(codeOf(await post('Z', `${path}/plan`, 'a', 'text/csv')), [415, 'unsupported_media_type']);
   const unknown = await send('GET', path, { cookie: `__Host-session=${'V'.repeat(43)}` });
   assert.deepEqual(codeOf(unknown), [404, 'not_found']);
+});
+
+test('held invoices are listed, and resolving one needs its id, content and a note', async () => {
+  const session = (letter: string) => ({ cookie: `__Host-session=${letter.repeat(43)}` });
+  const post = (letter: string, action: string, body: string) =>
+    send('POST', `/api/invoices/held/${action}`, { ...json, ...session(letter) }, body);
+  const content = 'a'.repeat(64);
+  const first = web;
+  web = await start(database, {}, true, { jsonBytes: 1024 });
+  const listed = await send('GET', '/api/invoices/held', session('1'));
+  assert.deepEqual(JSON.parse(listed.body), { invoices: [], next: null });
+  assert.deepEqual(codeOf(await send('GET', '/api/invoices/held?after=a&after=b', session('1'))), [400, 'bad_request']);
+  assert.deepEqual(codeOf(await post('2', 'release', '{"invoice":"a"}')), [400, 'bad_request']);
+  assert.deepEqual(codeOf(await post('2', 'dismiss', `{"content":"${content}","note":"x"}`)), [400, 'bad_request']);
+  assert.deepEqual(codeOf(await post('3', 'dismiss', `{"invoice":"a","content":"${content}","note":""}`)), [400, 'refused']);
+  assert.deepEqual(codeOf(await post('3', 'release', `{"invoice":"a","content":"${content}","note":"x"}`)), [409, 'conflict']);
+  await web.close();
+  web = first;
 });
 
 test('a server that only reads the ledger is given no sender', async () => {

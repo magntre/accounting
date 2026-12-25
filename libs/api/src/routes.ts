@@ -19,6 +19,9 @@ export const routes = {
   profitAndLossExport: 'api/reports/profit-and-loss/export',
   balanceSheet: 'api/reports/balance-sheet',
   balanceSheetExport: 'api/reports/balance-sheet/export',
+  heldInvoices: 'api/invoices/held',
+  heldRelease: 'api/invoices/held/release',
+  heldDismiss: 'api/invoices/held/dismiss',
   rates: 'api/rates',
   ratesImport: 'api/rates/import',
 } as const;
@@ -248,3 +251,21 @@ export type RateView = {
 export type Rates = { rates: RateView[]; next: string | null };
 
 export type RatesImported = { added: number; corrected: number; unchanged: number };
+
+export type HeldInvoice = {
+  invoiceId: string;
+  content: string;
+  number: string;
+  date: string;
+  total: Money | null;
+  decimals: number | null;
+  reason: string;
+};
+
+export type HeldInvoices = { invoices: HeldInvoice[]; next: string | null };
+
+export type HeldRequest = { invoice: string; content: string; note: string };
+
+export type HeldReleased = { outcome: 'released' | 'held' | 'stale'; reason: string | null };
+
+export type HeldDismissed = { dismissed: true };
