@@ -12,6 +12,9 @@ working with a real core and ledger.
 A [New Zealand payroll library](libs/payroll-nz/README.md) is being built beside
 it. It cannot run a payroll yet.
 
+An installation made with the [bundle](deploy/README.md) holds one business for
+now.
+
 - [Contributing](CONTRIBUTING.md) and [development commands](docs/dev/README.md)
 - [Security](SECURITY.md)
 
