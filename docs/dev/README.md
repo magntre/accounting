@@ -30,6 +30,10 @@ the files from the root of its origin. The initial load has a size budget in
 `apps/web/angular.json`; colours, type and sizes are in
 `apps/web/src/styles/tokens.css`.
 
+A question asked before something is changed puts the focus on the answer that
+changes nothing, so pressing Enter twice never does it. Give each new such
+question a browser test of that.
+
 `./dev <service> <arguments>` runs `node`, `npm` or `nx` in a container with the
 repository mounted. `ci/database.sh` starts a throwaway PostgreSQL for the tests in
 `apps/accounting/test/database/`; CI runs it on every pull request.

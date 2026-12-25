@@ -11,7 +11,7 @@ import type { Response } from './response.ts';
 
 export type SignedInRequest = IncomingMessage & { session?: Session };
 
-type Books = { country: string; currency: string; timeZone: string };
+type Books = { businessName: string | null; country: string; currency: string; timeZone: string };
 
 @Controller()
 export class SessionController {
@@ -27,14 +27,14 @@ export class SessionController {
   @Needs(useSession)
   async session(@Req() request: SignedInRequest): Promise<SessionView> {
     const { tenant, name } = request.session!;
-    const { country, currency, timeZone } = await this.#database.withTenant(tenant, async (client) => {
+    const { businessName, country, currency, timeZone } = await this.#database.withTenant(tenant, async (client) => {
       const { rows } = await client.query<Books>(
-        'SELECT country, home_currency AS currency, time_zone AS "timeZone" FROM books WHERE tenant_id = $1',
+        'SELECT country, home_currency AS currency, time_zone AS "timeZone", name AS "businessName" FROM books WHERE tenant_id = $1',
         [tenant],
       );
       return rows[0];
     });
-    return { user: { name }, country, currency, decimals: decimalsOf(currency), timeZone };
+    return { user: { name }, businessName, country, currency, decimals: decimalsOf(currency), timeZone };
   }
 
   @Delete(routes.session)

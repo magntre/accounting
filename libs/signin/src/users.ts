@@ -7,7 +7,7 @@ import { refused, type Refused } from './refused.ts';
 
 export type Operator = { database: Database; tenant: string; by: string; now: Date };
 export type Issued = { user: string; code: string; expires: Date };
-export type Listed = { id: string; name: string; state: 'linked' | 'unlinked' | 'disabled'; provider: string; email: string | null };
+export type Listed = { id: string; name: string; state: 'linked' | 'unlinked' | 'disabled'; provider: string; email: string | null; role: string };
 
 export type Ready = (client: PoolClient, tenant: string) => Promise<Refused | undefined>;
 
@@ -32,7 +32,7 @@ async function putCode(client: PoolClient, operator: Operator, user: string, pro
 
 export async function addUser(
   operator: Operator,
-  { name, provider, minutes }: { name: string; provider: string; minutes: number },
+  { name, provider, minutes, role }: { name: string; provider: string; minutes: number; role: string },
   ready?: Ready,
 ): Promise<Issued | Refused> {
   const { database, tenant } = operator;
@@ -46,7 +46,7 @@ export async function addUser(
     const unready = await ready?.(client, tenant);
     if (unready) return unready;
     const id = randomUUID();
-    await client.query('INSERT INTO users (tenant_id, id, name) VALUES ($1, $2, $3)', [tenant, id, name]);
+    await client.query('INSERT INTO users (tenant_id, id, name, role) VALUES ($1, $2, $3, $4)', [tenant, id, name, role]);
     await note(client, operator, 'user_added', id);
     return putCode(client, operator, id, provider, minutes);
   });
@@ -73,7 +73,7 @@ async function onUser<T>(
        FROM link_codes c WHERE c.tenant_id = $1 AND c.user_id = $2`,
       [tenant, user],
     );
-    return work(client, { ...rows[0], ...link.rows[0] });
+    return work(client, { ...rows[0]!, ...link.rows[0]! });
   });
 }
 
@@ -136,7 +136,7 @@ export function hasOtherLinkedUser(database: Database, { tenant, user }: { tenan
 export function listUsers(database: Database, tenant: string): Promise<Listed[]> {
   return database.withTenant(tenant, async (client) => {
     const { rows } = await client.query<Listed>(
-      `SELECT u.id, u.name, c.provider, i.email,
+      `SELECT u.id, u.name, u.role, c.provider, i.email,
          CASE WHEN u.disabled_at IS NOT NULL THEN 'disabled' WHEN i.id IS NULL THEN 'unlinked' ELSE 'linked' END AS state
        FROM users u JOIN link_codes c ON c.tenant_id = u.tenant_id AND c.user_id = u.id
        LEFT JOIN identities i ON i.tenant_id = u.tenant_id AND i.user_id = u.id AND i.unlinked_at IS NULL

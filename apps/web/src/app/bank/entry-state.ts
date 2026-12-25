@@ -1,7 +1,8 @@
 import { signal } from '@angular/core';
 import { ApiError, type Api } from '../api.ts';
 import { codingChoices, codingPlan, saveCoding, type CodingChoices, type CodingPlan } from './coding-api.ts';
-import { codingProblems, unfinishedText } from './coding-texts.ts';
+import { codingProblems, outsideOnly, unfinishedText } from './coding-texts.ts';
+import { options } from './find.ts';
 import { entered, sent, split, type Entered } from './parts-draft.ts';
 
 export type EntryState =
@@ -16,7 +17,21 @@ export type EntryState =
       readonly busy: boolean;
     };
 
-export type Line = { readonly id: string; readonly amount: bigint; readonly decimals: number };
+export type Line = { readonly id: string; readonly amount: bigint; readonly decimals: number; readonly text: string };
+
+export type Outcome = 'booked' | 'stays' | { readonly gone: string };
+
+const gone = new Set(['coded', 'excluded', 'held', 'gone', 'no_line']);
+
+function relabelled(choices: CodingChoices, parts: readonly Entered[], decimals: number): readonly Entered[] {
+  const labels = options(choices, [], decimals);
+  return parts.map((part) => {
+    const { pays } = part;
+    if (!pays || !('document' in pays)) return part;
+    const label = labels.find((each) => 'document' in each.pays && each.pays.document === pays.document)?.label;
+    return label === undefined ? part : { ...part, find: label };
+  });
+}
 
 function failure(error: unknown): ApiError {
   if (error instanceof ApiError) return error;
@@ -57,29 +72,36 @@ export class EntryStore {
     this.#edit((parts) => (parts.length > 1 ? parts.filter((_, at) => at !== index) : parts));
   }
 
-  async go(): Promise<boolean> {
+  async go(): Promise<Outcome> {
     const now = this.#state();
-    if (now.kind !== 'ready' || now.busy) return false;
+    if (now.kind !== 'ready' || now.busy) return 'stays';
     const { id, amount, decimals } = this.#line;
     const parts = sent(amount, now.parts, decimals, now.choices.registered);
     if (!Array.isArray(parts)) {
       this.#state.set({ ...now, problems: [unfinishedText(parts, decimals)] });
-      return false;
+      return 'stays';
     }
     this.#state.set({ ...now, problems: [], busy: true });
     try {
       if (now.plan) {
         await saveCoding(this.#api, id, parts, now.plan.plan);
-        return true;
+        return 'booked';
       }
       const plan = await codingPlan(this.#api, id, parts);
       this.#state.set({ ...now, plan, problems: [], busy: false });
     } catch (error) {
       const found = failure(error);
-      const stale = found.details.some(({ code }) => code === 'plan_changed');
-      this.#state.set({ ...now, plan: stale ? undefined : now.plan, problems: codingProblems(found, now.plan !== undefined), busy: false });
+      const left = found.details.find(({ code }) => gone.has(code));
+      if (left) return { gone: codingProblems(new ApiError(found.status, found.code, found.requestId, [left]), false)[0]! };
+      if (!found.details.length) {
+        this.#state.set({ ...now, problems: codingProblems(found, now.plan !== undefined), busy: false });
+        return 'stays';
+      }
+      const choices = await codingChoices(this.#api, id).catch((again: unknown) => (failure(again), now.choices));
+      const problems = codingProblems(found, false, outsideOnly(choices, now.parts));
+      this.#state.set({ ...now, choices, parts: relabelled(choices, now.parts, decimals), plan: undefined, problems, busy: false });
     }
-    return false;
+    return 'stays';
   }
 
   #edit(change: (parts: readonly Entered[]) => readonly Entered[]): void {

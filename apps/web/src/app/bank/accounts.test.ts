@@ -1,0 +1,138 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { Api, ApiError } from '../api.ts';
+import { accountViews, addAccount, balances, readMapping, type BankAccountView, type BankBalance, type BankMapping } from './accounts-api.ts';
+import { AccountsStore } from './accounts-state.ts';
+import { accountOf, accountRows, freeAccounts, mappingOf, saveProblem } from './accounts-texts.ts';
+
+const view: BankAccountView = { id: 'a', code: '1000', label: 'Everyday account', currency: 'NZD', decimals: 2, firstDate: '2025-04-01', kind: null };
+const money = (amount: string) => ({ amount, currency: 'NZD' });
+const balance: BankBalance = { id: 'a', books: money('-12550'), bank: { amount: money('100000'), at: '2026-03-11T12:30:00Z' }, pulledAt: null };
+const mapping: BankMapping = { skip: 0, date: { column: 'Date', format: 'DD/MM/YYYY' }, amount: 'Amount', description: ['Payee', 'Memo'] };
+const given = { code: '1000', label: ' Everyday ', date: 'Date', format: 'DD/MM/YYYY', amount: 'Amount', description: 'Payee\r\n\n Memo ', skip: '', firstDate: '', kind: '' };
+const fields = (more: Partial<typeof given> = {}) => new Map(Object.entries({ ...given, ...more }));
+
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+const api = (answer: (path: string, init: RequestInit) => Response | Promise<Response>) => new Api(async (path, init) => answer(path, init));
+
+test('the form becomes an account, leaving out what was left empty', () => {
+  assert.deepEqual(accountOf(fields()), { code: '1000', label: 'Everyday', mapping });
+  assert.deepEqual(accountOf(fields({ kind: 'term', firstDate: '2025-04-01' })), { code: '1000', label: 'Everyday', mapping, firstDate: '2025-04-01', kind: 'term' });
+});
+
+test('what is missing from the form is said before anything is sent', () => {
+  for (const [more, said] of [
+    [{ code: '' }, /Choose the account/],
+    [{ label: ' ' }, /a name/],
+    [{ amount: '' }, /date column and of the amount/],
+    [{ description: ' \n ' }, /1 to 10 headings/],
+    [{ skip: '2.5' }, /from 0 to 100/],
+  ] as const) {
+    assert.match(accountOf(fields(more)) as string, said);
+  }
+  assert.deepEqual(mappingOf(fields({ skip: '3', format: 'YYYY-MM-DD' })), { ...mapping, skip: 3, date: { column: 'Date', format: 'YYYY-MM-DD' } });
+});
+
+test('only free asset and liability accounts are offered', () => {
+  const chart = [['1000', 'asset'], ['1010', 'asset'], ['2100', 'liability'], ['4000', 'income']].map(([code, type]) => ({ code: code!, name: code!, type: type! }));
+  assert.deepEqual(freeAccounts(chart, [view]).map((account) => account.code), ['1010', '2100']);
+});
+
+test('a row shows both balances, the bank’s as at the day in the books’ time zone', () => {
+  const [row] = accountRows([view], [balance], 'Pacific/Auckland', 2026);
+  assert.deepEqual(row, { id: 'a', label: 'Everyday account', about: 'Account 1000, lines from 1 Apr 2025', books: '−125.50 NZD', bank: '1,000.00 NZD', asAt: 'on 12 Mar' });
+});
+
+test('a balance that could not be read is not shown as nothing', () => {
+  const none = accountRows([view], [], 'UTC', 2026)[0]!;
+  assert.deepEqual([none.books, none.bank, none.asAt], ['Not read', 'Not read', '']);
+  const fed = accountRows([view], [{ id: 'a', books: null, bank: null, pulledAt: '2026-03-02T01:00:00Z' }], 'UTC', 2026)[0]!;
+  assert.deepEqual([fed.books, fed.bank, fed.asAt], ['Not read', 'Not given', 'bank feed read 2 Mar']);
+});
+
+test('a refusal is said in words, and a lost answer is not called a failure', () => {
+  const refused = new ApiError(400, 'refused', '', [{ code: 'account_taken' }]);
+  assert.equal(saveProblem(refused, 'added'), 'Nothing was added. This account in the chart is a bank account already.');
+  assert.match(saveProblem(new ApiError(0, 'unreachable', ''), 'saved'), /could not tell whether it was saved/);
+  assert.match(saveProblem(new ApiError(403, 'forbidden', ''), 'added'), /permission/);
+});
+
+test('answers not as agreed are refused', async () => {
+  const answering = (body: unknown) => api(() => json(body));
+  assert.deepEqual(await accountViews(answering({ accounts: [view] })), [view]);
+  assert.deepEqual(await balances(answering({ date: '2026-03-12', balances: [balance] })), [balance]);
+  assert.deepEqual(await readMapping(answering({ mapping }), 'a'), mapping);
+  for (const bad of [
+    accountViews(answering({ accounts: [{ ...view, firstDate: 'soon' }] })),
+    balances(answering({ balances: [{ ...balance, books: 1 }] })),
+    balances(answering({ balances: [{ ...balance, books: money('1.5') }] })),
+    accountViews(answering({ accounts: [{ ...view, decimals: 7 }] })),
+    balances(answering({ balances: [{ ...balance, bank: { amount: null, at: balance.bank!.at } }] })),
+    readMapping(answering({ mapping: { ...mapping, date: undefined } }), 'a'),
+    addAccount(answering({ id: 'a' }), { code: '1000', label: 'x', mapping }),
+  ]) {
+    await assert.rejects(bad, { code: 'bad_answer' });
+  }
+});
+
+const server = (post: () => Response | Promise<Response> = () => json({ id: 'b', firstDate: '2025-04-01' })) => {
+  let lists = 0;
+  const store = new AccountsStore(
+    api((path, init) => {
+      if (init.method === 'POST') return post();
+      if (path.endsWith('/mapping')) return json({ mapping });
+      if (path.endsWith('/balances')) return json({}, 503);
+      if (path === '/api/accounts') return json({ accounts: [] });
+      lists++;
+      return json({ accounts: [view] });
+    }),
+  );
+  return { store, lists: () => lists };
+};
+
+test('the list is shown without balances when they cannot be read', async () => {
+  const { store } = server();
+  await store.load();
+  const now = store.list();
+  assert.deepEqual(now.kind === 'ready' && [now.accounts.length, now.balances instanceof ApiError && now.balances.status, now.chart], [1, 503, []]);
+});
+
+test('an added account closes the form and reads the list again', async () => {
+  const { store, lists } = server();
+  await store.load();
+  store.open();
+  await store.add({ code: '1010', label: 'Savings', mapping });
+  assert.deepEqual([store.form().kind, store.save(), lists()], ['closed', { kind: 'done', words: 'Added Savings.' }, 2]);
+});
+
+test('a refused change keeps the form, and a second press while sending sends nothing', async () => {
+  let posts = 0;
+  const { store } = server(async () => {
+    posts++;
+    return json({ error: { code: 'refused', requestId: 'r', details: [{ code: 'bad_mapping' }] } }, 400);
+  });
+  await store.load();
+  await store.columns('a');
+  await Promise.all([store.change('a', mapping), store.change('a', mapping)]);
+  assert.deepEqual([posts, store.form().kind, store.save().kind], [1, 'columns', 'failed']);
+});
+
+test('columns asked for and then closed do not open afterwards', async () => {
+  const { store } = server();
+  const reading = store.columns('a');
+  store.close();
+  await reading;
+  assert.equal(store.form().kind, 'closed');
+});
+
+test('saved columns are sent for that account, close the form and read the list again', async () => {
+  const sent: unknown[] = [];
+  const { store, lists } = server(() => json({ mapping }));
+  const saving = new AccountsStore(api((path, init) => (sent.push([init.method, path, init.body]), json(path.endsWith('/mapping') ? { mapping } : {}))));
+  await saving.change('a', mapping);
+  assert.deepEqual(sent[0], ['POST', '/api/bank/accounts/a/mapping', JSON.stringify({ mapping })]);
+  await store.load();
+  await store.columns('a');
+  await store.change('a', mapping);
+  assert.deepEqual([store.form().kind, store.save(), lists()], ['closed', { kind: 'done', words: 'Saved the columns of its files.' }, 2]);
+});

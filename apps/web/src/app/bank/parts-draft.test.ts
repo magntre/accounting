@@ -16,10 +16,19 @@ test('an amount goes on the wire as the text the books read', () => {
   assert.equal(wireAmount(1200n, 0), '1200');
 });
 
-test('a part of money out may be typed without its sign', () => {
+test('a typed amount goes the way of the line, and a minus the other way, for money in and out', () => {
   assert.equal(signedAs(-10000n, 2500n), -2500n);
-  assert.equal(signedAs(-10000n, -2500n), -2500n);
+  assert.equal(signedAs(-10000n, -2500n), 2500n);
+  assert.equal(signedAs(10000n, 2500n), 2500n);
   assert.equal(signedAs(10000n, -2500n), -2500n);
+  assert.deepEqual(sent(-10000n, [coded('110'), coded('-10')], 2, false), [
+    { account: '6100', amount: '-110.00' },
+    { account: '6100', amount: '10.00' },
+  ]);
+  assert.deepEqual(sent(10000n, [coded('110'), coded('-10')], 2, false), [
+    { account: '6100', amount: '110.00' },
+    { account: '6100', amount: '-10.00' },
+  ]);
 });
 
 test('what is left of the line is unknown while a part cannot be read', () => {
@@ -33,7 +42,7 @@ test('a split starts with what is left of the line, up to the most the books tak
   const one = [entered(-10000n, 2)];
   assert.equal(one[0]!.amount, '-100.00');
   assert.equal(split(-10000n, [coded('25')], 2)[1]!.amount, '75.00');
-  assert.equal(split(-10000n, [coded('150')], 2)[1]!.amount, '0.00');
+  assert.equal(split(-10000n, [coded('150')], 2)[1]!.amount, '-50.00');
   assert.equal(split(10000n, [coded('150')], 2)[1]!.amount, '-50.00');
   assert.equal(split(-10000n, [coded('x')], 2)[1]!.amount, '0.00');
   const full = Array.from({ length: mostParts }, () => coded('1'));

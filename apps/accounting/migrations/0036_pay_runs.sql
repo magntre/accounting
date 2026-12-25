@@ -1,6 +1,6 @@
 ALTER TABLE postings DROP CONSTRAINT postings_kind_check;
 ALTER TABLE postings ADD CONSTRAINT postings_kind_check
-  CHECK (kind IN ('opening', 'reversal', 'bank', 'invoice', 'payment', 'pay_run')) NOT VALID;
+  CHECK (kind IN ('opening', 'reversal', 'bank', 'invoice', 'payment', 'return', 'pay_run')) NOT VALID;
 
 CREATE TABLE pay_runs (
   tenant_id uuid NOT NULL REFERENCES books,

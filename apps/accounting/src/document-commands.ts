@@ -1,6 +1,7 @@
 import { exit, refuse, type Command, type Output } from './command.ts';
 import { openItemsFile } from './documents/items.ts';
 import { listItems, planItems, removeItem, saveItems, type Planned } from './documents/open-items.ts';
+import { recordSupplyInfo } from './documents/supply-info.ts';
 import { formatAmount } from './money.ts';
 
 function describe({ added, known, totals, opening, currency }: Planned, { say }: Output): void {
@@ -36,10 +37,12 @@ const list: Command = {
   required: ['tenant'],
   act: async ({ database }, { tenant }, { say }) => {
     const items = await listItems(database, tenant!);
-    for (const { id, kind, number, party, date, gross, paid, currency } of items) {
+    for (const { id, kind, number, party, date, gross, paid, unbooked, currency } of items) {
       const money = (minor: bigint) => formatAmount(minor, currency);
       const outstanding = money(BigInt(gross) - BigInt(paid));
-      say(`${id} ${kind} ${number} of ${date}: ${money(BigInt(gross))} ${currency}, outstanding ${outstanding}, ${party}`);
+      const line = `${id} ${kind} ${number} of ${date}: ${money(BigInt(gross))} ${currency}, outstanding ${outstanding}, ${party}`;
+      const warning = `; a payment of ${money(BigInt(unbooked))} is not booked, outbox list shows why`;
+      say(unbooked === '0' ? line : line + warning);
     }
     if (!items.length) say('there are no open items');
     return exit.done;
@@ -57,8 +60,25 @@ const remove: Command = {
   },
 };
 
+const supplyInfo: Command = {
+  required: ['tenant', 'document', 'held-on'],
+  writes: true,
+  act: async ({ database }, { tenant, document, 'held-on': heldOn, by }, output) => {
+    const asked = { document: document!, heldOn: heldOn!, by: { operator: by ?? 'operator' }, now: new Date() };
+    const done = await recordSupplyInfo(database, tenant!, asked);
+    if (!done) {
+      output.say('there is no bill with this id, or it is removed');
+      return exit.refusedInput;
+    }
+    if ('refused' in done) return refuse(done, output);
+    output.say(`the supply information is recorded as held on ${done.heldOn}`);
+    return exit.done;
+  },
+};
+
 export const documentCommands: Record<string, Command> = {
   'open-items import': importItems,
   'open-items list': list,
   'open-items remove': remove,
+  'open-items supply-info': supplyInfo,
 };
