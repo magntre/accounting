@@ -1,4 +1,4 @@
-FROM node:24@sha256:94e2ee3f505eff24c7ce2b866a6df9285f9652c42c9beefd1070ec3effc13e1f
+FROM node:25@sha256:78839ac448c23517f8eab2e8f7943d9b4f73979eb7f8bed2c73dbf72ff869e7b
 WORKDIR /work
 COPY package.json package-lock.json .npmrc ./
 RUN npm ci --omit=dev
