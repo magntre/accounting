@@ -4,6 +4,7 @@ import { after, before, test } from 'node:test';
 import pg from 'pg';
 import { readFacts } from '../../../../libs/database/src/check.ts';
 import { Database } from '../../../../libs/database/src/database.ts';
+import { roles } from '../../src/access/permissions.ts';
 import { run } from '../../src/commands.ts';
 import { judge } from '../../src/database/check.ts';
 import { loadMigrations } from '../../src/database/migrations.ts';
@@ -130,7 +131,7 @@ test('a changed name or number is recorded by column, and a date of birth never 
   assert.equal((await imported(mine, aroha.replace('1990', '1991'))).status, 2);
   assert.deepEqual(await all(server, mine, "SELECT born::text FROM employees WHERE code = 'E1'"), [{ born: '1990-05-05' }]);
   assert.deepEqual(await imported(mine, aroha.replace('123', '321')), { status: 0, last: 'added 0, changed 1, unchanged 0' });
-  const changes = "SELECT changed FROM events WHERE kind = 'employee-changed' ORDER BY cardinality(changed)";
+  const changes = "SELECT changed FROM employee_events WHERE kind = 'employee-changed' ORDER BY cardinality(changed)";
   assert.deepEqual(await all(server, mine, changes), [{ changed: ['ird_last_digits'] }]);
   const renamed = wiremu.replace('Wiremu', 'Wiri').replace('4567,pay:def', '7654,pay:ghi');
   assert.equal((await imported(mine, renamed)).status, 0);
@@ -138,7 +139,7 @@ test('a changed name or number is recorded by column, and a date of birth never 
 });
 
 test('another tenant sees no employees, and the records cannot be removed or rewritten', async () => {
-  for (const table of ['employees', 'imports', 'events']) {
+  for (const table of ['employees', 'imports', 'employee_events']) {
     assert.equal(await count(theirs, table), 0, table);
     await assert.rejects(all(server, mine, `DELETE FROM ${table}`), /permission denied/, table);
     await assert.rejects(all(owner, mine, `DELETE FROM ${table}`), /is not allowed/, table);
@@ -148,11 +149,11 @@ test('another tenant sees no employees, and the records cannot be removed or rew
     await assert.rejects(all(owner, mine, `UPDATE employees SET ${set}`), /is not allowed/, set);
   }
   await assert.rejects(all(owner, mine, "UPDATE imports SET imported_by = 'someone'"), /is not allowed/);
-  await assert.rejects(all(owner, mine, "UPDATE events SET changed = '{}'"), /is not allowed/);
-  for (const table of ['employees', 'imports', 'events']) {
+  await assert.rejects(all(owner, mine, "UPDATE employee_events SET changed = '{}'"), /is not allowed/);
+  for (const table of ['employees', 'imports', 'employee_events']) {
     await assert.rejects(all(owner, mine, `TRUNCATE ${table} CASCADE`), new RegExp(`TRUNCATE on ${table} is not allowed`));
   }
-  await assert.rejects(all(server, mine, "UPDATE events SET kind = 'employee-added'"), /permission denied/);
+  await assert.rejects(all(server, mine, "UPDATE employee_events SET kind = 'employee-added'"), /permission denied/);
 });
 
 test('the same employee code in another tenant is another employee', async () => {
@@ -186,7 +187,7 @@ test('employments are imported, ended once, and kept', async () => {
   const events = await all(
     server,
     mine,
-    `SELECT v.kind, m.role FROM events v JOIN employments m ON m.id = v.employment_id ORDER BY v.kind, m.role`,
+    `SELECT v.kind, m.role FROM employee_events v JOIN employments m ON m.id = v.employment_id ORDER BY v.kind, m.role`,
   );
   assert.deepEqual(events, [
     { kind: 'employment-added', role: 'Chef' },
@@ -200,8 +201,8 @@ test('employments are imported, ended once, and kept', async () => {
     const rewritten = `UPDATE employments SET ${column} = ${column} WHERE role = 'Chef'`;
     await assert.rejects(all(owner, mine, rewritten), /is not allowed/, column);
   }
-  const repeated = `INSERT INTO events (tenant_id, import_id, employee_id, employment_id, kind, changed)
-    SELECT tenant_id, import_id, employee_id, employment_id, kind, changed FROM events`;
+  const repeated = `INSERT INTO employee_events (tenant_id, import_id, employee_id, employment_id, kind, changed)
+    SELECT tenant_id, import_id, employee_id, employment_id, kind, changed FROM employee_events`;
   await assert.rejects(all(server, mine, repeated), /duplicate key/);
   await assert.rejects(all(owner, mine, 'DELETE FROM employments'), /is not allowed/);
   await assert.rejects(all(owner, mine, 'TRUNCATE employments CASCADE'), /TRUNCATE on employments is not allowed/);
@@ -335,4 +336,33 @@ test('where leave stands is imported after the opening pay and kept', async () =
   await assert.rejects(all(server, mine, 'DELETE FROM opening_leave'), /permission denied/);
   await assert.rejects(all(owner, mine, 'DELETE FROM opening_leave'), /is not allowed/);
   await assert.rejects(all(owner, mine, 'TRUNCATE opening_leave'), /is not allowed/);
+});
+
+test('users are added in every role to a set-up employer, and another tenant sees none of them', async () => {
+  const add = (tenant: string, role: string) =>
+    ran(['users', 'add', '--tenant', tenant, '--by', 'Aroha', '--provider', 'google', '--name', 'Wiremu', '--role', role]);
+  assert.deepEqual(await add(randomUUID(), 'owner'), { status: 2, last: 'set up the employer first' });
+  for (const role of roles) assert.equal((await add(mine, role)).status, 0, role);
+  assert.match((await ran(['users', 'list', '--tenant', mine])).last!, / unlinked clerk google - Wiremu$/);
+  assert.deepEqual(await ran(['users', 'list', '--tenant', theirs]), { status: 0, last: 'there are no users' });
+  for (const table of ['users', 'identities', 'link_codes', 'sessions', 'events']) {
+    assert.deepEqual(await all(server, theirs, `SELECT * FROM ${table}`), [], table);
+  }
+  await assert.rejects(all(server, mine, "UPDATE users SET role = 'owner'"), /permission denied/);
+  await assert.rejects(all(owner, mine, "UPDATE events SET action = 'disabled'"), /is not allowed/);
+});
+
+test('a user gets a new code, and once disabled gets none', async () => {
+  const [{ id }] = await all(server, mine, "SELECT id FROM users WHERE role = 'clerk'");
+  const change = (verb: string, tenant = mine) => ran(['users', verb, '--tenant', tenant, '--by', 'Aroha', '--user', id]);
+  assert.deepEqual(await change('disable', theirs), { status: 2, last: 'there is no such user' });
+  assert.equal((await change('code')).status, 0);
+  const sessions = () => all(server, mine, 'SELECT user_id FROM sessions');
+  const session = 'INSERT INTO sessions (tenant_id, token_sha256, user_id, created_at, seen_at, expires_at)';
+  await all(server, mine, `${session} VALUES ($1, sha256('s'), $2, now(), now(), now())`, [mine, id]);
+  assert.equal((await sessions()).length, 1);
+  assert.deepEqual(await change('unlink'), { status: 2, last: 'the user is not linked' });
+  assert.deepEqual(await change('disable'), { status: 0, last: 'the user is disabled and signed out' });
+  assert.deepEqual(await sessions(), []);
+  assert.deepEqual(await change('code'), { status: 2, last: 'the user is disabled' });
 });

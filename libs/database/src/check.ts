@@ -9,6 +9,24 @@ export type Facts = { roles: Role[]; owned: string[]; creates: string[]; history
 const tenantOnly = '(tenant_id = ( SELECT current_tenant_id() AS current_tenant_id))';
 export const tenantPolicy = `tenant PERMISSIVE ALL {public} ${tenantOnly} ${tenantOnly}`;
 
+const unsetSeesNothing =
+  "(tenant_id = ( SELECT (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid AS \"nullif\"))";
+const wanted = "NULLIF(current_setting('app.lookup'::text, true), ''::text)";
+const wantedHash = `( SELECT decode(${wanted}, 'hex'::text) AS decode)`;
+
+function looked(rows: string): string[] {
+  return [
+    `lookup PERMISSIVE SELECT {public} (${rows})`,
+    `tenant PERMISSIVE ALL {public} ${unsetSeesNothing} ${unsetSeesNothing}`,
+  ];
+}
+
+export const lookedUp = {
+  identities: looked(`(unlinked_at IS NULL) AND (((issuer || ' '::text) || subject) = ( SELECT ${wanted} AS "nullif"))`),
+  linkCodes: looked(`(used_at IS NULL) AND (code_sha256 = ${wantedHash})`),
+  sessions: looked(`token_sha256 = ${wantedHash}`),
+};
+
 export function judge(facts: Facts, files: Migration[], expectedTables: Expected): string[] {
   const problems: string[] = [];
   for (const role of facts.roles) {
