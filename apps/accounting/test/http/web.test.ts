@@ -221,6 +221,7 @@ test('every route is listed with its permission', () => {
     ['GET /api/reports/trial-balance/export', 'reports.trial_balance.export'],
     ['GET /api/reports/account-lines', 'reports.account_lines.read'],
     ['GET /api/reports/account-lines/export', 'reports.account_lines.export'],
+    ['GET /api/reports/general-ledger/export', 'reports.general_ledger.export'],
     ['GET /api/reports/lines', 'reports.lines.read'],
     ['POST /api/reports/lines', 'reports.lines.update'],
     ['GET /api/reports/profit-and-loss', 'reports.profit_and_loss.read'],
@@ -235,6 +236,8 @@ test('every route is listed with its permission', () => {
     ['POST /api/tax/returns', 'tax.returns.file'],
     ['POST /api/bills/:id/supply-info', 'bills.supply_info.record'],
     ['POST /api/tax/returns/preview', 'tax.returns.read'],
+    ['GET /api/payroll/accounts', 'payroll.accounts.read'],
+    ['POST /api/payroll/accounts', 'payroll.accounts.update'],
   ]);
 });
 
@@ -487,9 +490,14 @@ test('a report reads the books of the tenant of the session, and needs a ledger'
     more = '';
     const exported = lines.replace('?', '/export?');
     assert.match((await send('GET', exported, session('v'))).body, /2026-03-31,100,Bank,k,e,NZD,0\.05,,/);
+    const whole = await send('GET', '/api/reports/general-ledger/export?from=2026-01-01&to=2026-03-31', session('f'));
+    assert.equal(whole.headers['content-disposition'], 'attachment; filename="general-ledger.csv"');
+    assert.match(whole.body, /\r\n2026-03-31,100,Bank,,,,0\.05,,NZD,0\.05,e,.*debits and credits differ.*\r\n/);
     more = 'again';
     const tooLarge = await send('GET', exported, session('w'));
     assert.deepEqual([...codeOf(tooLarge), tooLarge.headers['content-disposition']], [413, 'too_large', undefined]);
+    const tooLong = await send('GET', '/api/reports/general-ledger/export?from=2026-01-01&to=2026-03-31', session('g'));
+    assert.deepEqual(codeOf(tooLong), [413, 'too_large']);
 
     const profit = '/api/reports/profit-and-loss?from=2026-01-01&to=2026-03-31&compare=true';
     const found = JSON.parse((await send('GET', profit, session('y'))).body);

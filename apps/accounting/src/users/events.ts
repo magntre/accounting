@@ -28,7 +28,8 @@ export type Action =
   | 'line_excluded'
   | 'line_included'
   | 'report_line_set'
-  | 'gateway_set';
+  | 'gateway_set'
+  | 'payroll_account_set';
 
 export type Event = Written<Action>;
 

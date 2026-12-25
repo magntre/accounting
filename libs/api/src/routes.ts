@@ -23,6 +23,7 @@ export const routes = {
   trialBalanceExport: 'api/reports/trial-balance/export',
   accountLines: 'api/reports/account-lines',
   accountLinesExport: 'api/reports/account-lines/export',
+  generalLedgerExport: 'api/reports/general-ledger/export',
   owed: 'api/reports/owed',
   owedExport: 'api/reports/owed/export',
   reportLines: 'api/reports/lines',
@@ -39,6 +40,7 @@ export const routes = {
   taxReturns: 'api/tax/returns',
   taxReturn: 'api/tax/returns/:id',
   taxReturnExport: 'api/tax/returns/:id/export',
+  payrollAccounts: 'api/payroll/accounts',
 } as const;
 
 export type Providers = { providers: { name: string; label: string }[] };
@@ -470,3 +472,18 @@ export type TaxReturnPreview = {
   warnings: { code: string; message: string }[];
   unsettled: Unsettled;
 };
+
+export type PayrollRole =
+  | 'wages'
+  | 'employer_retirement'
+  | 'tax_payable'
+  | 'employer_contribution_tax_payable'
+  | 'retirement_payable'
+  | 'student_loan_payable'
+  | 'child_support_payable'
+  | 'other_deductions_payable'
+  | 'net_pay_payable';
+
+export type PayrollAccounts = { accounts: { role: PayrollRole; code: string | null }[] };
+
+export type PayrollAccountChosen = { changed: boolean };
