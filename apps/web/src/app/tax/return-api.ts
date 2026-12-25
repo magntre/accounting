@@ -1,5 +1,5 @@
 import { ApiError, type Api } from '../api.ts';
-import { routes, type Money, type TaxLateItem, type TaxReturnItem, type TaxReturnPreview } from '../../../../../libs/api/src/routes.ts';
+import { routes, type Money, type TaxLateItem, type TaxReturnFiling, type TaxReturnItem, type TaxReturnPreview, type TaxReturnRecord, type TaxReturns } from '../../../../../libs/api/src/routes.ts';
 
 export const boxNumbers = ['5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15'] as const;
 
@@ -12,7 +12,7 @@ const isText = (value: unknown) => typeof value === 'string';
 function isPreview(body: Partial<TaxReturnPreview> | undefined): body is TaxReturnPreview {
   if (!body) return false;
   const { currency, period } = body;
-  if (typeof currency !== 'string') return false;
+  if (typeof currency !== 'string' || !isText(body.id)) return false;
   const isItem = (item: TaxReturnItem) =>
     [item?.id, item?.date, item?.code].every(isText) &&
     [item.net, item.tax, item.gross].every((money) => isMoney(money, currency)) &&
@@ -43,4 +43,34 @@ export async function returnPreview(api: Api, periodEnd: string | undefined): Pr
   const body = (await api.post(`/${routes.taxReturnPreview}`, periodEnd === undefined ? {} : { periodEnd })) as Partial<TaxReturnPreview> | undefined;
   if (!isPreview(body) || (periodEnd !== undefined && body.period.end !== periodEnd)) throw new ApiError(502, 'bad_answer', '');
   return body;
+}
+
+const isTextOrNull = (value: unknown) => value === null || isText(value);
+
+const isPeriod = (period: Partial<TaxReturnRecord['period']> | undefined) => [period?.start, period?.end].every(isText);
+
+function isRecord(record: Partial<TaxReturnRecord> | undefined): record is TaxReturnRecord {
+  if (!record) return false;
+  return (
+    isText(record.id) &&
+    isPeriod(record.period) &&
+    (record.state === 'external'
+      ? record.boxes === null
+      : record.state === 'filed' && isText(record.filedOn) && boxNumbers.every((box) => isMoney(record.boxes?.[box], 'NZD'))) &&
+    [record.filedOn, record.reference, record.note].every(isTextOrNull)
+  );
+}
+
+function asReturns(body: unknown): TaxReturns {
+  const { returns, next } = (body ?? {}) as Partial<TaxReturns>;
+  if (!Array.isArray(returns) || !returns.every(isRecord) || next === undefined || (next !== null && !isPeriod(next))) throw new ApiError(502, 'bad_answer', '');
+  return { returns, next };
+}
+
+export async function taxReturns(api: Api): Promise<TaxReturns> {
+  return asReturns(await api.get(`/${routes.taxReturns}`));
+}
+
+export async function fileReturn(api: Api, filing: TaxReturnFiling): Promise<TaxReturns> {
+  return asReturns(await api.post(`/${routes.taxReturns}`, filing));
 }
