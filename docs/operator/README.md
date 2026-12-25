@@ -34,7 +34,7 @@ argument.
 | `outbox list --tenant T` | Lists what was saved for the ledger, with its state. |
 | `outbox deliver --tenant T` | Sends what is still pending. |
 | `outbox run --tenant-file F` | Keeps sending what is pending, for the tenant whose id the file holds, until `SIGTERM` or `SIGINT`. |
-| `outbox check --tenant T` | Exits with 1 when a posting has been pending for over 15 minutes. Changes nothing. |
+| `outbox check --tenant T` | Exits with 1 when a posting has been pending for over 10 minutes. Changes nothing. |
 | `outbox verify --tenant T` | Compares what was booked with the ledger, and changes nothing. |
 | `users add --tenant T --provider P --name N` | Adds a user and prints a one-time code. |
 | `users code --tenant T --user U` | Prints a new code for a user who is neither linked nor disabled. |
@@ -103,7 +103,7 @@ settings, here for `google` (a `-` in a name is `_` in its settings):
 | `ACCOUNTING_SIGNIN_GOOGLE_CLIENT_ID`, `..._CLIENT_SECRET_FILE` | What the provider gave when the server was registered there, the secret as a file. |
 | `ACCOUNTING_SIGNIN_GOOGLE_TENANTS` | Only for a provider whose tokens name the user's directory (`tid`): the directory ids allowed, separated by commas. |
 
-At each provider, register a confidential web application with the redirect
+At each [provider](sign-in-providers.md), register a confidential web application with the redirect
 address that `serve` prints at start, `<origin>/auth/callback`, and the scopes
 `openid email`. An issuer for several directories has `{tenantid}` in the
 address it publishes; then every token must carry a directory id and be signed

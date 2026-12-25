@@ -63,7 +63,7 @@ export async function send(context: Delivery, id: string, output: Output): Promi
   return report(sent, output);
 }
 
-const overdueMinutes = 15;
+const overdueMinutes = 10;
 
 function tenantIn(file: string): string {
   const tenant = readFileSync(file, 'utf8').trim();

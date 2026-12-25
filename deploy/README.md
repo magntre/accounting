@@ -1,8 +1,7 @@
 # Installation bundle
 
 One server running PostgreSQL, the core, the ledger and accounting in containers.
-**It is not ready for real books:** there are no backups yet, and nobody can sign
-in to the browser interface.
+**It is not ready for real books:** there are no backups yet.
 
 ## What you need
 
@@ -61,12 +60,19 @@ books setup --tenant "$(cat "$MAGNTRE_HOME/tenant")" --country NZ --currency NZD
 
 ## The web server
 
+People use it to sign in and keep the books. What it books is saved as pending,
+and the `accounting-outbox` service sends it to the ledger within seconds.
+
 It is started once `web.env` exists in `MAGNTRE_HOME`. Put a certificate a
 browser trusts, for the name people will use, in `web/server.pem` (with its
 chain) and its key in `web/server.key`, and write `web.env`:
 
 ```
 ACCOUNTING_WEB_ORIGIN=https://books.example
+ACCOUNTING_SIGNIN_PROVIDERS=google
+ACCOUNTING_SIGNIN_GOOGLE_ISSUER=https://accounts.google.com
+ACCOUNTING_SIGNIN_GOOGLE_CLIENT_ID=<client id>
+ACCOUNTING_SIGNIN_GOOGLE_CLIENT_SECRET_FILE=/web/google.secret
 ```
 
 | Variable in `web.env` | Meaning | Default |
@@ -74,7 +80,15 @@ ACCOUNTING_WEB_ORIGIN=https://books.example
 | `MAGNTRE_WEB_ADDRESS` | The address of this server the port is published on. | `127.0.0.1` |
 | `MAGNTRE_WEB_PORT` | The published port. If not 443, the origin names it too. | `443` |
 
-Then run `setup` again. After replacing the certificate, restart `accounting`.
+[Register the server at a sign-in provider](../docs/operator/sign-in-providers.md)
+and put the client secret it gives in the file named, here `web/google.secret`
+in `MAGNTRE_HOME`. The other [web settings](../docs/operator/README.md) go in
+`web.env` too.
+
+Then run `setup` again, also after changing `web.env`. After replacing the
+certificate or a client secret, restart `accounting`. Add each person with
+`books users add --tenant <tenant> --provider google --name <name>`, with
+`books` as under [Books](#books).
 A published port is not held back by most host firewall rules, so choose the
 address with that in mind. Add `--env-file "$MAGNTRE_HOME/web.env"` to the
 Compose commands above once it exists.
@@ -111,7 +125,8 @@ not edit. Add them, keeping the file's mode, and run `setup` once more.
 
 It names every certificate file (`.pem`) in `MAGNTRE_HOME` that has ended, ends
 within 30 days or cannot be read, the web server's among them, every service
-that is not running and a failed check of accounting's database. It does not
+that is not running, a failed check of accounting's database and a posting that
+has waited over 10 minutes for the ledger. It does not
 open `ca/`: the copies of the authorities' certificates that services trust tell
 when those end. It changes nothing and exits with 1 when something needs
 attention or could not be checked, so run it daily from a scheduler that tells
@@ -136,8 +151,8 @@ procedure yet for replacing an authority.
 ## What is reachable
 
 Only the web server's port is published. The web server is given accounting's
-database password and not its secret at the core, which only the `books` and
-`accounting-feed` services hold. The network of the database, the core
+database password and not its secret at the core, which only the `books`,
+`accounting-outbox` and `accounting-feed` services hold. The network of the database, the core
 and the ledger has no way out; the web server is also on an ordinary network,
 from which it can reach out. The database accepts only TLS 1.3 with the
 MLKEM1024 key exchange from another container, and only the two roles each of the

@@ -26,9 +26,10 @@ case "$*" in
   *" --no-deps migrate") [ "\${BROKEN:-}" != ledger ] || exit 1 ;;
   *" --no-deps accounting-migrate") [ "\${BROKEN:-}" != accounting ] || exit 1 ;;
   *" --no-deps books check") [ "\${BROKEN:-}" != check ] || exit 1 ;;
+  *" --no-deps books outbox check --tenant "?*) [ "\${BROKEN:-}" != waiting ] || exit 1 ;;
   "image inspect"* | "build "* | "pull "*) echo "sha256:$(printf %064d 1)" ;;
   *" --no-deps expiry") [ "\${BROKEN:-}" != certificates ] || exit 1 ;;
-  *" ps --status running --services") [ "\${BROKEN:-}" != docker ] || exit 1; printf '%s\\n' \${RUNNING-postgres core ledger accounting-feed accounting} ;;
+  *" ps --status running --services") [ "\${BROKEN:-}" != docker ] || exit 1; printf '%s\\n' \${RUNNING-postgres core ledger accounting-outbox accounting-feed accounting} ;;
   "inspect "*) echo 2026-01-01T00:00:00Z ;;
   *" ps -q ledger" | *" ps -q accounting-feed") echo ledger-container ;;
   *" logs "*)
@@ -36,7 +37,8 @@ case "$*" in
     [ -n "\${SILENT:-}\${UNREGISTERED:-}" ] || echo 'accepted the registration'
     [ -n "\${UNSERVING:-}" ] || echo 'serving https://books.example'
     [ -n "\${DEAF:-}" ] || echo '{"event":"listening"}'
-    [ -n "\${UNHEARD:-}" ] || echo '"msg":"target registered","caller":"accounting"' ;;
+    [ -n "\${UNHEARD:-}" ] || echo '"msg":"target registered","caller":"accounting"'
+    [ -n "\${IDLE:-}" ] || echo 'delivering what is pending for tenant' ;;
 esac
 `;
 
@@ -267,6 +269,7 @@ test('setup fails when the ledger does not register', (t) => {
   assert.equal(result.status, 1);
   assert.match(result.stderr, /did not register/);
   assert.match(setup(sandbox(t), { UNREGISTERED: '1' }).stderr, /did not register/);
+  assert.match(setup(sandbox(t), { IDLE: '1' }).stderr, /delivery to the ledger did not start/);
   for (const silent of [{ DEAF: '1' }, { UNHEARD: '1' }] as Record<string, string>[]) {
     assert.match(setup(sandbox(t), silent).stderr, /bank feed listener did not register/);
   }
@@ -285,6 +288,18 @@ test('only the web server is published, on this host unless told otherwise, and 
   assert.deepEqual(web.match(/(?<=\/)[\w.-]+(?=:\/(?:pki|web)\b)/g), ['database.password', 'database-ca.pem', 'web']);
   assert.doesNotMatch(web, /core\.secret|ACCOUNTING_CORE|ACCOUNTING_LEDGER/);
   assert.match(compose, /^x-offline: &offline\n  pull_policy: never$/m);
+});
+
+test('a service of its own sends to the ledger, and the web settings reach the web server and the commands', () => {
+  const compose = readFileSync(join(deploy, 'compose.yaml'), 'utf8');
+  const service = (name: string) => new RegExp(`^  ${name}:\\n(?: {4}.*\\n)+`, 'm').exec(compose)?.[0] ?? '';
+  const outbox = service('accounting-outbox');
+  assert.match(outbox, /command: \["outbox", "run", "--tenant-file", "\/tenant"\]/);
+  assert.match(outbox, /<<: \[\*books, \*ledger-calls\]/);
+  assert.match(outbox, /\/tenant:\/tenant:ro$/m);
+  assert.doesNotMatch(outbox, /ports:|networks:/);
+  assert.match(compose, /^x-web-settings: &web-settings\n  - path: \$\{MAGNTRE_HOME:\?\}\/web\.env\n    required: false$/m);
+  for (const name of ['accounting', 'books']) assert.match(service(name), /^    env_file: \*web-settings$/m, name);
 });
 
 test('the database takes only TLS with MLKEM1024, and the platform containers are locked down', (t) => {
@@ -307,7 +322,7 @@ test('the database takes only TLS with MLKEM1024, and the platform containers ar
   for (const name of ['core', 'migrate', 'ledger']) {
     assert.match(compose, new RegExp(`^  ${name}:\\n    <<: \\[\\*(service|offline), \\*hardened\\]$`, 'm'), name);
   }
-  for (const [name, base] of [['accounting-migrate', 'offline'], ['books', 'offline'], ['accounting-feed', 'service'], ['accounting', 'service']]) {
+  for (const [name, base] of [['accounting-migrate', 'offline'], ['books', 'offline'], ['accounting-feed', 'service'], ['accounting-outbox', 'service'], ['accounting', 'service']]) {
     assert.match(compose, new RegExp(`^  ${name}:\\n    <<: \\[\\*${base}, \\*hardened, \\*accounting\\]$`, 'm'), name);
   }
   assert.match(compose, /^  postgres:\n    <<: \*service$/m);
@@ -317,7 +332,7 @@ test('the database takes only TLS with MLKEM1024, and the platform containers ar
   }
   const lasting = [...compose.matchAll(/^  ([\w-]+):\n    <<: (?:\*service|\[\*service\b)/gm)].map((match) => match[1]);
   const checked = readFileSync(join(deploy, 'check'), 'utf8').match(/services="[^\n]*/g)?.join(' ') ?? '';
-  assert.equal(lasting.length, 5);
+  assert.equal(lasting.length, 6);
   for (const name of lasting) {
     assert.match(checked, new RegExp(`[" ]${name}[" ]`), name);
   }
@@ -354,15 +369,18 @@ test('check is quiet about a healthy installation, and names whatever needs atte
   const box = sandbox(t);
   assert.match(check(box).stderr, /run setup first/);
   assert.equal(setup(box).status, 0);
-  const healthy = check(box, { RUNNING: 'postgres core ledger accounting-feed' });
+  writeFileSync(join(box.bundle, 'tenant'), '00000000-0000-4000-8000-000000000000\n');
+  const healthy = check(box, { RUNNING: 'postgres core ledger accounting-outbox accounting-feed' });
   assert.equal(healthy.status, 0, healthy.stderr);
   assert.equal(healthy.stdout, 'check: nothing needs attention\n');
   writeFileSync(join(box.bundle, 'web.env'), '');
   for (const [extra, message] of [
     [{ BROKEN: 'certificates' }, /the certificates did not pass/],
     [{ BROKEN: 'check' }, /accounting's database did not pass its check/],
-    [{ RUNNING: 'postgres core ledger accounting-feed' }, /accounting is not running/],
-    [{ RUNNING: 'postgres core ledger accounting' }, /accounting-feed is not running/],
+    [{ RUNNING: 'postgres core ledger accounting-outbox accounting-feed' }, /accounting is not running/],
+    [{ RUNNING: 'postgres core ledger accounting-outbox accounting' }, /accounting-feed is not running/],
+    [{ RUNNING: 'postgres core ledger accounting-feed accounting' }, /accounting-outbox is not running/],
+    [{ BROKEN: 'waiting' }, /postings wait too long for the ledger/],
     [{ RUNNING: '' }, /ledger is not running/],
     [{ BROKEN: 'docker' }, /docker compose does not answer, so nothing was checked/],
   ] as const) {

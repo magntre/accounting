@@ -59,7 +59,7 @@ wait_until() {
     tries=$((tries + 1))
     if [ "$tries" -ge 60 ]; then
       echo "setup: $failure" >&2
-      compose logs --tail 20 core ledger accounting-feed accounting >&2
+      compose logs --tail 20 core ledger accounting-outbox accounting-feed accounting >&2
       exit 1
     fi
     sleep "${MAGNTRE_WAIT:-1}"
@@ -84,12 +84,14 @@ compose run --rm -T files
 compose run --rm -T --no-deps core check /etc/magntre-core/config.json
 compose up --detach --wait postgres
 compose exec -T -u postgres postgres psql -q -v ON_ERROR_STOP=1 -f - < "$here/accounting.sql" > /dev/null
-compose stop accounting accounting-feed ledger
+compose stop accounting accounting-outbox accounting-feed ledger
 before_start "migrating the ledger's database" "the ledger and accounting stay" migrate
 compose up --detach --force-recreate core ledger
 wait_until "the ledger did not register with the core" ledger_registered
 before_start "migrating accounting's database" "accounting stays" accounting-migrate
 before_start "checking accounting's database" "accounting stays" books check
+compose up --detach accounting-outbox
+wait_until "the delivery to the ledger did not start" has_said accounting-outbox 'delivering what is pending'
 
 if [ -f "$web" ]; then
   compose up --detach accounting
@@ -100,7 +102,7 @@ else
 fi
 compose up --detach accounting-feed
 wait_until "the bank feed listener did not register with the core" feed_registered
-echo "setup: core, ledger and the bank feed listener are running"
+echo "setup: core, ledger, the delivery to the ledger and the bank feed listener are running"
 if [ -e "$MAGNTRE_CA/server-ca.key" ]; then
   echo "setup: move $MAGNTRE_CA off this server and keep it; renewing a certificate needs it"
 fi

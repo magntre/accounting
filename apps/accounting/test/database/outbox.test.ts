@@ -153,12 +153,12 @@ function saved(owner: string, minutesAgo: number, booked = false) {
 
 test('outbox check fails once a posting has waited too long for the ledger', async () => {
   const [fresh, old, done] = [randomUUID(), randomUUID(), randomUUID()];
-  await saved(fresh, 14);
-  await saved(done, 16, true);
+  await saved(fresh, 9);
+  await saved(done, 11, true);
   assert.equal((await command('outbox check', '', done))[0], exit.done);
-  await saved(old, 16);
+  await saved(old, 11);
   assert.equal((await command('outbox check', '', fresh))[0], exit.done);
   const [code, said] = await command('outbox check', '', old);
   assert.equal(code, exit.failed);
-  assert.match(said.join(), /waiting over 15 minutes for the ledger: 1;/);
+  assert.match(said.join(), /waiting over 10 minutes for the ledger: 1;/);
 });
