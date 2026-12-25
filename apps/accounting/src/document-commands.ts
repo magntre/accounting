@@ -1,0 +1,62 @@
+import { exit, refuse, type Command, type Output } from './command.ts';
+import { openItemsFile } from './documents/items.ts';
+import { listItems, planItems, removeItem, saveItems, type Planned } from './documents/open-items.ts';
+import { formatAmount } from './money.ts';
+
+function describe({ added, known, totals, opening, currency }: Planned, { say }: Output): void {
+  const money = (minor: bigint) => formatAmount(minor, currency);
+  say(`documents: ${added.length} new, ${known} stored already`);
+  for (const [name, key] of [
+    ['receivable', 'receivable'],
+    ['payable', 'payable'],
+    ['tax pending', 'taxPending'],
+  ] as const) {
+    const [total, balance] = [totals[key], opening[key]];
+    say(`${name}: file ${money(total)}, opening balances ${money(balance)}, difference ${money(total - balance)}`);
+  }
+}
+
+const importItems: Command = {
+  required: ['tenant'],
+  flags: ['book'],
+  writes: true,
+  act: async ({ database }, { tenant, book, by }, output, host) => {
+    const bytes = await host.input(openItemsFile.maxBytes);
+    const planned = book
+      ? await saveItems(database, tenant!, bytes, { by: by ?? 'operator', now: new Date() })
+      : await planItems(database, tenant!, bytes);
+    if ('refused' in planned) return refuse(planned, output);
+    describe(planned, output);
+    output.say(book ? 'stored; nothing is posted to the ledger' : 'nothing is written; to store them, run this again with --book');
+    return exit.done;
+  },
+};
+
+const list: Command = {
+  required: ['tenant'],
+  act: async ({ database }, { tenant }, { say }) => {
+    const items = await listItems(database, tenant!);
+    for (const { id, kind, number, party, date, gross, currency } of items) {
+      say(`${id} ${kind} ${number} of ${date}: ${formatAmount(BigInt(gross), currency)} ${currency}, ${party}`);
+    }
+    if (!items.length) say('there are no open items');
+    return exit.done;
+  },
+};
+
+const remove: Command = {
+  required: ['tenant', 'document'],
+  writes: true,
+  act: async ({ database }, { tenant, document, by }, output) => {
+    const problem = await removeItem(database, tenant!, document!, { by: by ?? 'operator', now: new Date() });
+    if (problem) return refuse(problem, output);
+    output.say('the open item is removed');
+    return exit.done;
+  },
+};
+
+export const documentCommands: Record<string, Command> = {
+  'open-items import': importItems,
+  'open-items list': list,
+  'open-items remove': remove,
+};

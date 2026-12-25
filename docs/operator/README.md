@@ -28,6 +28,9 @@ argument.
 | `bank exclude --tenant T --line ID --reason R` | Marks a line as not counting; `bank include` undoes it. |
 | `bank code --tenant T --line ID` | Shows how a line would be booked from the parts on standard input, and with `--book` books it. |
 | `bank undo --tenant T --line ID` | Shows what would undo a coded line, and with `--book` books the reversal. |
+| `open-items import --tenant T` | Reads unpaid invoices and bills from standard input and shows their totals; with `--book` stores them. |
+| `open-items list --tenant T` | Lists them. |
+| `open-items remove --tenant T --document ID` | Marks one as removed. |
 | `outbox list --tenant T` | Lists what was saved for the ledger, with its state. |
 | `outbox deliver --tenant T` | Sends what is still pending. |
 | `outbox run --tenant-file F` | Keeps sending what is pending, for the tenant whose id the file holds, until `SIGTERM` or `SIGINT`. |
@@ -268,6 +271,43 @@ is shown by `--save` and by `bank lines`. Its lines stay in the database, marked
 longer count. `bank exclude` does that for one line that is not real money or is a
 duplicate, with a reason; an excluded line still makes an equal row `known`.
 
+## Open invoices and bills
+
+```sh
+docker run --rm -i <settings> accounting open-items import --tenant <tenant> --book < items.csv
+```
+
+The invoices and bills still unpaid at the opening date, entered after the opening
+balances. The file has one row for each line of a document, under exactly this
+header, and rows with the same kind, party and number are one document:
+
+```csv
+kind,number,party,date,account,code,gross,tax
+invoice,INV-7,Example Customer,2026-03-12,200,standard_sale,1150.00,150.00
+bill,B-31,Example Supplier,2026-03-20,400,standard_purchase,230.00,30.00
+```
+
+`kind` is `invoice` or `bill`. `date` is the document's own date, not after the
+opening date. `account` is a code of the chart, not of a bank account and without a
+role. A line may be negative, such as a discount, but a document totals more than
+zero. Where the books were registered for GST on the document's date, each line
+names a tax code from `tax show`. A code with tax takes `tax`, the document's own
+figure, which is kept as written. It is refused when it differs from the rate's
+figure by more than 1% of that figure and a cent, or by more than 1.00. A code
+without tax takes none. Before registration, `code` and `tax` are
+empty. Amounts are in the home currency of the books. A number has up to 50 characters and
+a party up to 200. A file has at most 1000 rows and 256 KiB.
+
+Nothing is posted to the ledger, because the opening balances already hold these
+amounts. The command shows the file's totals beside the opening balances of the
+accounts with the roles `receivable`, `payable` and `tax_pending`, with the
+difference. A difference is not refused. Without `--book` nothing is written. A
+document that is stored already is left alone, and one with the same number and
+other content is refused until `open-items remove` marks the stored one as removed.
+The order of a document's lines does not count. `open-items list` prints the ID that
+`remove` takes first on each line. A removal is not undone: importing the file again
+stores a new document.
+
 ## Coding a bank line
 
 ```sh
@@ -292,7 +332,7 @@ says whether the supply information is held: `"supplyInfo": "held"` or
 `"not_held"`. The tax is taken out of the amount and goes to the account with the
 role `tax`. That account itself is coded only with `outside`, for a payment to or
 from Inland Revenue. The `tax_pending`, `receivable` and `payable` accounts move
-only with documents, which are not built yet.
+only with documents. Coding a line against one is not built yet.
 
 A payout of a payment gateway, or a customer's payment of an invoice, is coded to
 a clearing account with `outside`, and not to sales: the sale and its GST are

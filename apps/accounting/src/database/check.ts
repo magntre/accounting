@@ -32,6 +32,8 @@ export const expectedTables: Expected = {
   bank_matches: { policies: [tenantPolicy], triggers: ['empty', 'keep', 'release'] },
   bank_uploads: { policies: [tenantPolicy], triggers: ['empty', 'keep', 'remove'] },
   books: { policies: [tenantPolicy], triggers: [] },
+  document_lines: { policies: [tenantPolicy], triggers: ['empty', 'keep'] },
+  documents: { policies: [tenantPolicy], triggers: ['empty', 'keep', 'remove'] },
   events: { policies: [tenantPolicy], triggers: ['empty', 'keep'] },
   identities: { policies: looked(`(unlinked_at IS NULL) AND (((issuer || ' '::text) || subject) = ( SELECT ${wanted} AS "nullif"))`), triggers: [] },
   link_codes: { policies: looked(`(used_at IS NULL) AND (code_sha256 = ${wantedHash})`), triggers: [] },
