@@ -1,15 +1,16 @@
 import { Component, computed, inject, input, type OnChanges } from '@angular/core';
-import { Router, RouterLink } from '@angular/router';
+import { Router } from '@angular/router';
 import { NoticeComponent } from '../notice.component.ts';
 import { API, SESSION } from '../services.ts';
 import { profitView } from './profit-view.ts';
 import { ReportStore } from './report-state.ts';
 import { periodAsked, reportProblem, today } from './report-texts.ts';
 import { profitAndLoss, profitExport, type ProfitAsked } from './reports-api.ts';
+import { StatementComponent } from './statement.component.ts';
 
 @Component({
   selector: 'app-profit',
-  imports: [NoticeComponent, RouterLink],
+  imports: [NoticeComponent, StatementComponent],
   template: `
     @let now = store.state();
     <h1 tabindex="-1">Profit and loss</h1>
@@ -54,37 +55,7 @@ import { profitAndLoss, profitExport, type ProfitAsked } from './reports-api.ts'
           <p>No income or expenses are booked in these days.</p>
         }
         @if (view.rows.length) {
-          <table class="rows statement" [class.compared]="view.compared" role="table">
-            <caption class="muted">{{ view.caption }}</caption>
-            <thead>
-              <tr role="row">
-                <th scope="col" role="columnheader" class="details">Account</th>
-                <th scope="col" role="columnheader" class="amount">{{ view.compared ? 'This period' : 'Amount' }}</th>
-                @if (view.compared) {
-                  <th scope="col" role="columnheader" class="amount">A year earlier</th>
-                  <th scope="col" role="columnheader" class="amount">Change</th>
-                }
-              </tr>
-            </thead>
-            <tbody>
-              @for (row of view.rows; track $index) {
-                <tr role="row" [class]="'row-' + row.kind">
-                  <td role="cell" class="details">
-                    @if (row.code) {
-                      <a routerLink="/reports/account-lines" [queryParams]="linesOf(row.code)">{{ row.name }}</a>
-                    } @else {
-                      {{ row.name }}
-                    }
-                  </td>
-                  <td role="cell" class="amount">{{ row.amount }}</td>
-                  @if (view.compared) {
-                    <td role="cell" class="amount">{{ row.earlier }}</td>
-                    <td role="cell" class="amount">{{ row.change }}</td>
-                  }
-                </tr>
-              }
-            </tbody>
-          </table>
+          <app-statement [rows]="view.rows" [caption]="view.caption" [compared]="view.compared" [headings]="[view.compared ? 'This period' : 'Amount', 'A year earlier']" [lines]="linesOf" />
         }
         @if (view.unconverted.length) {
           <h2>Not in these totals: other currencies</h2>
@@ -94,52 +65,14 @@ import { profitAndLoss, profitExport, type ProfitAsked } from './reports-api.ts'
             }
           </ul>
         }
-        <p class="no-print"><a [href]="file(asked)" download>Download CSV</a></p>
+        <p class="actions no-print">
+          <button type="button" (click)="print()">Print</button>
+          <a [href]="file(asked)" download>Download CSV</a>
+        </p>
       }
     }
   `,
-  styleUrl: './reports.css',
-  styles: `
-    h2 {
-      margin: 0;
-      font-size: var(--body);
-      font-weight: var(--strong);
-    }
-    .check {
-      flex-direction: row;
-      align-items: center;
-      align-self: end;
-      gap: var(--s2);
-    }
-    .row-section,
-    .row-total,
-    .row-result {
-      font-weight: var(--strong);
-    }
-    .row-line .details,
-    .row-account .details {
-      font-weight: 400;
-    }
-    .row-account .details {
-      padding-inline-start: var(--s6);
-    }
-    @media screen and (max-width: 700px) {
-      .statement tr > .details {
-        flex: 1 1 0;
-      }
-      .statement tr > .amount {
-        flex: 0 0 auto;
-        padding-top: var(--s2);
-      }
-      .statement.compared tr > .details {
-        flex-basis: 100%;
-      }
-      .statement.compared tr > .amount {
-        flex: 1 0 33%;
-        padding-top: 0;
-      }
-    }
-  `,
+  styleUrls: ['./reports.css', './statement-page.css'],
 })
 export class ProfitComponent implements OnChanges {
   readonly from = input<string>();
@@ -164,15 +97,19 @@ export class ProfitComponent implements OnChanges {
     void this.store.load(this.asked);
   }
 
-  protected linesOf(account: string) {
+  protected readonly linesOf = (account: string) => {
     const { from, to, compare } = this.asked;
     return { account, from, to, since: from, asOf: to, compare: compare ? 'true' : null };
-  }
+  };
 
   protected show(event: Event, from: string, to: string, compare: boolean): void {
     event.preventDefault();
     if (!from || !to) return;
     if (from === this.asked.from && to === this.asked.to && compare === this.asked.compare) void this.store.load(this.asked);
     else void this.#router.navigate([], { queryParams: { from, to, compare: compare ? 'true' : null } });
+  }
+
+  protected print(): void {
+    window.print();
   }
 }

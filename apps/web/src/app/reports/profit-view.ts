@@ -1,39 +1,15 @@
-import { formatAmount, formatDay } from '../format.ts';
-import type { Figure, ProfitAndLoss } from '../../../../../libs/api/src/routes.ts';
-import { figure, unsettledNotes } from './report-texts.ts';
+import { formatDay } from '../format.ts';
+import type { ProfitAndLoss } from '../../../../../libs/api/src/routes.ts';
+import { unsettledNotes } from './report-texts.ts';
+import { otherBalances, statementRows } from './statement.ts';
 
 const sections: Record<string, string> = { sales: 'Sales', direct_costs: 'Direct costs', other_income: 'Other income', expenses: 'Expenses', income_tax: 'Income tax' };
 
-export type ProfitRow = {
-  readonly kind: 'section' | 'line' | 'account' | 'total' | 'result';
-  readonly name: string;
-  readonly code: string;
-  readonly amount: string;
-  readonly earlier: string;
-  readonly change: string;
-};
-
 export function profitView(report: ProfitAndLoss, compare: boolean) {
   const decimals = report.decimals ?? 0;
-  const row = (kind: ProfitRow['kind'], name: string, given?: Figure, code = ''): ProfitRow => ({
-    kind,
-    name,
-    code,
-    amount: given ? figure(given.amount, decimals) : '',
-    earlier: given ? figure(given.earlier, decimals) : '',
-    change: given?.change ? formatAmount(given.change.amount, decimals) : '',
-  });
+  const { row, block: blockOf } = statementRows(decimals);
   const block = (key: string) =>
-    report.sections
-      .filter((section) => section.key === key && section.lines.length > 0)
-      .flatMap((section) => {
-        const name = sections[key] ?? key;
-        return [
-          row('section', name),
-          ...section.lines.flatMap((line) => [row('line', line.name, line), ...line.accounts.map((account) => row('account', account.name, account, account.code))]),
-          row('total', `Total ${name.toLowerCase()}`, section),
-        ];
-      });
+    report.sections.filter((section) => section.key === key && section.lines.length > 0).flatMap((section) => blockOf(sections[key] ?? key, section));
   const booked = report.sections.some((section) => section.lines.length > 0);
   const tax = block('income_tax');
   const rows = booked
@@ -65,16 +41,6 @@ export function profitView(report: ProfitAndLoss, compare: boolean) {
     caption: `Amounts in ${report.currency}${report.decimals === null ? ', in the smallest unit' : ''}`,
     empty: !booked && report.unconverted.length === 0,
     rows,
-    unconverted: report.unconverted.map((other) => ({
-      code: other.code,
-      name: `${other.code} ${other.name}${other.yearEarlier ? ', a year earlier' : ''}`,
-      balance: [
-        other.debit ? `${figure(other.debit, other.decimals)} ${other.currency} debit` : '',
-        other.credit ? `${figure(other.credit, other.decimals)} ${other.currency} credit` : '',
-      ]
-        .filter(Boolean)
-        .join(', '),
-      yearEarlier: other.yearEarlier,
-    })),
+    unconverted: otherBalances(report.unconverted, 'a year earlier'),
   };
 }
