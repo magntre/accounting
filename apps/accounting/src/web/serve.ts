@@ -7,6 +7,7 @@ import type { INestApplication } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import type { Database } from '../database/database.ts';
+import { SignIn } from '../signin/flow.ts';
 import { ApiError } from './errors.ts';
 import { addressKey, RateLimit, type Clock } from './limits.ts';
 import { sendError, type Response } from './response.ts';
@@ -69,7 +70,8 @@ export async function startWeb(
   log: Log,
   now: Clock = Date.now,
 ): Promise<Web> {
-  const app = await NestFactory.create<NestExpressApplication>(WebModule.register(database), {
+  const signIn = new SignIn(database, settings, now);
+  const app = await NestFactory.create<NestExpressApplication>(WebModule.register(database, signIn), {
     logger: false,
     abortOnError: false,
     bodyParser: false,

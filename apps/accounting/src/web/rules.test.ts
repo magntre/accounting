@@ -66,6 +66,6 @@ test('an error keeps only its code, and only a passing one is retryable', () => 
   assert.deepEqual(errorBody('internal', 'r'), { error: { code: 'internal', message: 'something went wrong', requestId: 'r' } });
   assert.deepEqual(
     Object.entries(errors).filter(([, entry]) => entry.retryable).map(([code]) => code),
-    ['too_many_requests', 'unavailable'],
+    ['too_many_requests', 'unavailable', 'provider_unavailable'],
   );
 });

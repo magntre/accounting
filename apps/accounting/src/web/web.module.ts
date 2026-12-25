@@ -5,7 +5,6 @@ import {
   Inject,
   Injectable,
   Module,
-  SetMetadata,
   type ArgumentsHost,
   type CanActivate,
   type DynamicModule,
@@ -14,12 +13,13 @@ import {
 } from '@nestjs/common';
 import { APP_FILTER, APP_GUARD } from '@nestjs/core';
 import { Database } from '../database/database.ts';
+import { SignIn } from '../signin/flow.ts';
 import { ApiError } from './errors.ts';
 import { shared } from './limits.ts';
-import { allowed, permissionKey, publicRoute, type Permission } from './permissions.ts';
+import { Needs } from './needs.ts';
+import { allowed, permissionKey, publicRoute } from './permissions.ts';
 import { sendError, type Response } from './response.ts';
-
-export const Needs = (permission: Permission) => SetMetadata(permissionKey, permission);
+import { SignInController } from './signin.controller.ts';
 
 @Controller('healthz')
 class HealthController {
@@ -58,12 +58,13 @@ class Errors implements ExceptionFilter {
 
 @Module({})
 export class WebModule {
-  static register(database: Database): DynamicModule {
+  static register(database: Database, signIn: SignIn): DynamicModule {
     return {
       module: WebModule,
-      controllers: [HealthController],
+      controllers: [HealthController, SignInController],
       providers: [
         { provide: Database, useValue: database },
+        { provide: SignIn, useValue: signIn },
         { provide: APP_GUARD, useClass: PermissionGuard },
         { provide: APP_FILTER, useClass: Errors },
       ],
