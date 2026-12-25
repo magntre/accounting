@@ -4,5 +4,6 @@ COPY package.json package-lock.json .npmrc ./
 RUN npm ci --no-audit
 COPY apps/web-e2e apps/web-e2e
 COPY apps/accounting/test/provider apps/accounting/test/provider
+COPY libs/signin/test libs/signin/test
 RUN mkdir /results /certificates /keys && chown pwuser:pwuser /results /certificates /keys
 USER pwuser

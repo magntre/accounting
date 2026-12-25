@@ -4,7 +4,7 @@ import { isIP } from 'node:net';
 import { join, relative, sep } from 'node:path';
 import { rateSettings, type RateSettings } from '../fx/settings.ts';
 import { addressSetting, SettingsError, type Env } from '../settings.ts';
-import { providerSettings, type ProviderSettings, type SessionLimits } from '../signin/settings.ts';
+import { providerSettings, type ProviderSettings, type SessionLimits } from '../../../../libs/signin/src/settings.ts';
 
 export type WebSettings = {
   cert: Buffer;
@@ -139,7 +139,7 @@ export function webSettings(env: Env, now = Date.now()): WebSettings {
     ...timeouts(env),
     signInPerAddress: count(env, 'ACCOUNTING_WEB_SIGNIN_PER_ADDRESS', 10),
     apiPerSession: count(env, 'ACCOUNTING_WEB_API_PER_SESSION', 300),
-    providers: providerSettings(env),
+    providers: providerSettings(env, 'ACCOUNTING'),
     sessions: sessionLimits(env),
     rates: rateSettings(env),
   };

@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { Database } from './database/database.ts';
-import { codeMinutes } from './user-commands.ts';
+import { exit } from './command.ts';
+import { codeMinutes, userCommands } from './user-commands.ts';
 import { addUser } from './users/users.ts';
 
 test('a code lasts 30 minutes unless set, from 1 to 1440', () => {
@@ -24,4 +25,18 @@ test('a bad name or provider is refused without touching the database', async ()
     const result = await addUser(operator, { name, provider, minutes: 30 });
     assert.equal('refused' in result && result.refused[0].code, code, JSON.stringify([name, provider]));
   }
+});
+
+test('a user is added only for a configured provider', async () => {
+  const warned: string[] = [];
+  const output = { say: () => {}, warn: (line: string) => void warned.push(line) };
+  const status = await userCommands['users add'].act(
+    { database: {} as Database },
+    { tenant: '6f1c9e2a-3b4d-4c5e-8f90-123456789abc', provider: 'other', name: 'Sam' },
+    output,
+    {} as never,
+    { ACCOUNTING_SIGNIN_PROVIDERS: 'google' },
+  );
+  assert.equal(status, exit.refusedInput);
+  assert.match(warned.join(), /google/);
 });

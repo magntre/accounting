@@ -5,6 +5,16 @@
 - `database/` is a plugin's own database: tenant transactions, numbered
   migrations, the check of roles and row-level security, and connection settings.
   Each plugin brings its own migrations, tables, roles and setting names.
+- `signin/` signs a person in at a provider and keeps the session: the provider
+  client, link codes, users, sessions and their events. An app gives it its
+  setting prefix, origin and cookie names and decides its own routes and
+  permissions. The provider returns to `/auth/callback` on that origin, and a
+  failed sign-in is sent to `/signin?error=`. The app keeps the tables `users`,
+  `identities`, `link_codes`, `sessions` and `events` in its own database, as
+  [accounting does](../apps/accounting/migrations/0002_users.sql), with the
+  lookups of [finding the tenant](../docs/adr/0004-finding-the-tenant.md). A test
+  provider is in `signin/test/`. Of the libraries here it imports only
+  `database/`.
 - `platform/` connects to the core and to other plugins: the TLS rules with a
   check of the whole certificate chain, gRPC calls, minting with a secret, and a
   token source. The token source reuses a token until fewer than 30 seconds of

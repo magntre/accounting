@@ -13,6 +13,8 @@ RUN NX_DAEMON=false npx --no-install nx build web
 FROM deps AS build
 COPY libs/api libs/api
 COPY libs/database libs/database
+COPY libs/signin/project.json libs/signin/tsconfig.json libs/signin/
+COPY libs/signin/src libs/signin/src
 COPY libs/platform libs/platform
 COPY libs/ledger libs/ledger
 COPY libs/platform-target libs/platform-target
