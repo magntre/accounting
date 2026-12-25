@@ -36,7 +36,7 @@ in base64url without padding, which the core's `secret-digest` command prints.
 |---|---|---|
 | `MAGNTRE_HOME` | Where keys, secrets and configuration are kept. | `/etc/magntre` |
 | `MAGNTRE_CA` | Where the three authorities are kept. | `ca/` in `MAGNTRE_HOME` |
-| `MAGNTRE_PROJECT` | The Compose project name. | `magntre` |
+| `MAGNTRE_PROJECT` | The Compose project name, and the tag of the accounting image built for it. | `magntre` |
 | `CORE_CONTEXT`, `LEDGER_CONTEXT` | A checkout of that commit to build from, instead of fetching it. | |
 
 Other Compose commands need the same two directories:
@@ -91,13 +91,61 @@ and put the client secret it gives in the file named, here `web/google.secret`
 in `MAGNTRE_HOME`. The other [web settings](../docs/operator/README.md) go in
 `web.env` too.
 
-Then run `setup` again, also after changing `web.env`. After replacing the
-certificate or a client secret, restart `accounting`. Add each person with
+Then run `setup` again, also after changing `web.env`. After replacing a client
+secret, restart `accounting`. Add each person with
 `books users add --tenant <tenant> --provider google --name <name>`, with
 `books` as under [Books](#books).
 A published port is not held back by most host firewall rules, so choose the
 address with that in mind. Add `--env-file "$MAGNTRE_HOME/web.env"` to the
 Compose commands above once it exists.
+
+### Renewing the web server's certificate
+
+The web server reads `web/server.pem` and `web/server.key` again every minute, so
+a renewed certificate needs no restart. It runs as user 1000, which has to be
+able to read both, and a renewal tool usually writes a key only root can read. Run
+something like this as the tool's renewal hook, with the paths the tool writes:
+
+```sh
+install -o 1000 -g 1000 -m 400 <new key> /etc/magntre/web/server.key
+install -o 1000 -g 1000 -m 444 <new certificate with its chain> /etc/magntre/web/server.pem
+```
+
+Replace the files, do not link to them: the container sees only the `web`
+directory. A pair that cannot be used is logged by `accounting` and the old
+certificate stays in use until it ends. [`check`](#checking-an-installation)
+fails when the certificate being served is not the one in `web/server.pem`,
+which it also does in the minute before a new one is taken up.
+
+### Putting it on the internet
+
+As set up, the web server answers only on the server itself. There are still no
+backups, so books kept here can be lost.
+
+- **Name.** Point the name in `ACCOUNTING_WEB_ORIGIN` at the server's public IPv4
+  address. A request for another host is answered 421. The bundle's networks are
+  IPv4 only, so over IPv6 every visitor would seem to be one, and would share the
+  limits by address.
+- **Certificate.** Use one for that name, [renewed by a
+  hook](#renewing-the-web-servers-certificate). The bundle gets none itself and
+  takes no plain HTTP: port 80 is free for a renewal tool that needs it, port 443
+  is not.
+- **Address.** In `web.env`, set `MAGNTRE_WEB_ADDRESS` to the server's address
+  the visitors reach, which behind address translation is its private one, or to
+  `0.0.0.0` for all of them, and run `setup` again.
+- **Firewall.** Let in the web port only, besides what you manage the server
+  with. A rule of the host's firewall may not apply to a published port: use a
+  firewall in front of the server, or Docker's `DOCKER-USER` chain. The web
+  server has to reach the sign-in provider over HTTPS.
+- **A proxy in front** that hides visitors' addresses makes all of them share
+  the limits by address, so one can keep the others from signing in. Before you
+  add one, read what the [operator
+  guide](../docs/operator/README.md#the-browser-interface) says about proxies.
+  It connects by TLS, accepts the certificate and sends the host of the origin
+  unchanged.
+
+Then run [`check`](#checking-an-installation), and open the origin from outside
+your network.
 
 ## A bank feed
 
@@ -124,7 +172,7 @@ the target to add to `callers` and `targets` in `core/config.json`, which it doe
 not edit. No secret that exists is changed. Add them, keeping the file's mode, and
 run `setup` once more. An installation whose reports answered 503 lacks the caller
 `accounting-web`. A target
-without the scope `accounting.invoices` is printed again: replace it, and
+without the scope `accounting.payroll` is printed again: replace it, and
 recreate `core`.
 
 ## Checking an installation
@@ -134,7 +182,8 @@ recreate `core`.
 ```
 
 It names every certificate file (`.pem`) in `MAGNTRE_HOME` that has ended, ends
-within 30 days or cannot be read, the web server's among them, every service
+within 30 days or cannot be read, the web server's among them, a web server that
+serves another certificate than `web/server.pem`, every service
 that is not running, a failed check of accounting's database, a posting that
 has waited over 10 minutes for the ledger and any other tenant that has books
 in accounting's database. Where the web server is set up, it reads a trial balance

@@ -5,7 +5,7 @@ import { bookOpening, chart, checkOpening, failure, readFile, readOpening, type 
 export type EntryState =
   | { readonly kind: 'loading' }
   | { readonly kind: 'failed'; readonly error: ApiError }
-  | { readonly kind: 'ready'; readonly entry: OpeningEntry | null; readonly names: ReadonlyMap<string, string> };
+  | { readonly kind: 'ready'; readonly entry: OpeningEntry | null; readonly sends: boolean; readonly names: ReadonlyMap<string, string> };
 
 export type BookingState =
   | { readonly kind: 'idle' }
@@ -67,8 +67,8 @@ export class OpeningStore {
   async #read(): Promise<void> {
     const read = ++this.#reads;
     try {
-      const [entry, accounts] = await Promise.all([readOpening(this.#api), chart(this.#api)]);
-      if (read === this.#reads) this.#entry.set({ kind: 'ready', entry, names: new Map(accounts.map(({ code, name }) => [code, name])) });
+      const [{ opening: entry, sends }, accounts] = await Promise.all([readOpening(this.#api), chart(this.#api)]);
+      if (read === this.#reads) this.#entry.set({ kind: 'ready', entry, sends, names: new Map(accounts.map(({ code, name }) => [code, name])) });
     } catch (error) {
       if (read === this.#reads) this.#entry.set({ kind: 'failed', error: failure(error) });
     }

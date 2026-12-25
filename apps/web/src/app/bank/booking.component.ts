@@ -1,6 +1,6 @@
 import { Component, input } from '@angular/core';
 import type { EntryLineView } from '../../../../../libs/api/src/routes.ts';
-import { formatFigure } from '../format.ts';
+import { formatFigure } from '../../../../../libs/web/src/format.ts';
 
 @Component({
   selector: 'app-booking',

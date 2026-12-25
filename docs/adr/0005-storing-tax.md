@@ -17,9 +17,18 @@ it was booked, and the general part of accounting knows no country.
   and again wherever it is read.
 - Taxable periods are computed by the country module from the settings. A period
   is stored once a return needs it, with the return.
+- A return is recorded as filed from a saved preview: the boxes and the dues it
+  listed. Each item keeps the day it was counted on. Where box 15 differs from
+  the tax of those dues, the difference is
+  posted between the accounts with the roles `tax` and `tax_rounding`.
 - A period filed elsewhere is stored with no figures and takes its dues, but
   no purchase whose supply information is not held. What is booked into it later
   is late.
+- A change to a recorded return is a new version of it, asked for and then
+  accepted or declined by Inland Revenue. A request reserves the dues it adds;
+  declining releases them. Only an accepted version counts, and its rounding is
+  posted then. No version is edited. For a period filed elsewhere, which has no
+  figures here, a version's boxes and entries are the change only.
 - Supply information held later is a dated record beside the bill, not a change
   to what was booked. Its tax counts from the later of the due and that day.
 - Codes, rates by date, rounding and periods are the country module's. General

@@ -7,11 +7,13 @@ COPY tsconfig.base.json ./
 FROM deps AS web
 COPY nx.json ./
 COPY libs/api libs/api
+COPY libs/web libs/web
 COPY apps/web apps/web
 RUN NX_DAEMON=false npx --no-install nx build web
 
 FROM deps AS build
 COPY libs/api libs/api
+COPY libs/web/src/routes.ts libs/web/src/errors.ts libs/web/src/
 COPY libs/database libs/database
 COPY libs/signin/project.json libs/signin/tsconfig.json libs/signin/
 COPY libs/signin/src libs/signin/src

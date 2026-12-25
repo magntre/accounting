@@ -106,6 +106,16 @@ export async function lockPostings(client: PoolClient, tenant: string): Promise<
   await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [tenant]);
 }
 
+export async function openingDate(client: PoolClient, tenant: string): Promise<string | undefined> {
+  const { rows } = await client.query<{ date: string }>(
+    `SELECT posting_date::text AS date FROM postings p WHERE p.tenant_id = $1 AND p.kind = 'opening'
+       AND p.state <> 'refused' AND NOT EXISTS (SELECT FROM postings r
+         WHERE r.tenant_id = p.tenant_id AND r.reverses_posting_id = p.id AND r.state = 'booked')`,
+    [tenant],
+  );
+  return rows.at(0)?.date;
+}
+
 export async function saveOpening(
   database: Database,
   tenant: string,
@@ -116,7 +126,10 @@ export async function saveOpening(
     await lockPostings(client, tenant);
     const standing = await standingOpening(client, tenant);
     if (standing) return sameOpening(standing, opening);
-    const unfitting = await bankDateProblem(client, tenant, opening.date);
+    const unfitting =
+      (await bankDateProblem(client, tenant, opening.date)) ??
+      (await payRunDateProblem(client, tenant, opening.date)) ??
+      (await journalDateProblem(client, tenant, opening.date));
     if (unfitting) return refused(unfitting);
     const covered = await client.query<{ end: string }>(
       `SELECT ends_on::text AS end FROM history_imports
@@ -159,6 +172,32 @@ async function bankDateProblem(client: PoolClient, tenant: string, date: string)
   if (!first || dayAfter(date) === first) return undefined;
   const message = `bank lines start on ${first}, so the opening balances are those at the end of the day before`;
   return { code: 'bank_first_date', message };
+}
+
+async function payRunDateProblem(client: PoolClient, tenant: string, date: string): Promise<Refusal | undefined> {
+  const { rows } = await client.query<{ first: string | null }>(
+    `SELECT min(posting_date)::text AS first FROM postings p WHERE p.tenant_id = $1 AND p.kind = 'pay_run'
+       AND p.state <> 'refused' AND p.posting_date <= $2 AND NOT EXISTS (SELECT FROM postings r
+         WHERE r.tenant_id = p.tenant_id AND r.reverses_posting_id = p.id AND r.state = 'booked')`,
+    [tenant, date],
+  );
+  const { first } = rows[0]!;
+  if (!first) return undefined;
+  const message = `a pay run paid on ${first} is in the journal, so the opening balances are those of an earlier day`;
+  return { code: 'pay_run_date', message };
+}
+
+async function journalDateProblem(client: PoolClient, tenant: string, date: string): Promise<Refusal | undefined> {
+  const { rows } = await client.query<{ first: string | null }>(
+    `SELECT min(posting_date)::text AS first FROM postings p WHERE p.tenant_id = $1 AND p.kind = 'journal'
+       AND p.state <> 'refused' AND NOT EXISTS (SELECT FROM postings r
+         WHERE r.tenant_id = p.tenant_id AND r.reverses_posting_id = p.id AND r.state = 'booked')`,
+    [tenant],
+  );
+  const { first } = rows[0];
+  if (!first || first > date) return undefined;
+  const message = `there is a journal dated ${first}: undo it or date the opening balances before it`;
+  return { code: 'journal_before_opening', message };
 }
 
 type Standing = { id: string; content: string; reversing: boolean };

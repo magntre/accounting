@@ -1,14 +1,6 @@
-export interface Page {
-  readonly path: string;
-  readonly label: string;
-  readonly permission: string;
-}
+import type { Page, Section } from '../../../../libs/web/src/sections.ts';
 
-export interface Section {
-  readonly id: string;
-  readonly label: string;
-  readonly pages: readonly Page[];
-}
+export type { Page, Section };
 
 const page = (section: string, id: string, label: string, permission = `${section}.read`): Page => ({
   path: `${section}/${id}`,
