@@ -1,15 +1,16 @@
 import { createPrivateKey, X509Certificate } from 'node:crypto';
 import { readFileSync, realpathSync } from 'node:fs';
+import type { Server } from 'node:https';
 import { isIP } from 'node:net';
 import { join, relative, sep } from 'node:path';
 import { rateSettings, type RateSettings } from '../fx/settings.ts';
 import { addressSetting, SettingsError, tenantIn, type Env } from '../settings.ts';
 import { providerSettings, type ProviderSettings, type SessionLimits } from '../../../../libs/signin/src/settings.ts';
 
-export type WebSettings = {
-  cert: Buffer;
-  key: Buffer;
-  expires: string;
+export type Certificate = { cert: Buffer; key: Buffer; expires: string };
+
+export type WebSettings = Certificate & {
+  reread: (now: number) => Certificate;
   host: string;
   port: number;
   origin: URL;
@@ -28,6 +29,7 @@ export type WebSettings = {
   warnings: string[];
 };
 
+const minute = 60_000;
 const day = 86_400_000;
 
 function required(env: Env, name: string): string {
@@ -69,13 +71,60 @@ export function expiryWarning(expires: string, now: number): string | undefined 
   return left < 14 * day ? `warning: ACCOUNTING_WEB_CERT expires on ${expires}` : undefined;
 }
 
-export function watchExpiry(expires: string, now: () => number, warn: (warning: string) => void): () => void {
-  const timer = setInterval(() => {
-    const warning = expiryWarning(expires, now());
+export const tlsOptions = ({ cert, key }: Certificate) => ({ cert, key, minVersion: 'TLSv1.3' as const });
+
+export function watchCertificate(
+  { cert, key, expires, reread }: Certificate & Pick<WebSettings, 'reread'>,
+  now: () => number,
+  apply: (renewed: Certificate) => void,
+  warn: (warning: string) => void,
+): () => void {
+  let current = { cert, key, expires };
+  let refused = '';
+  const reload = setInterval(() => {
+    try {
+      const next = reread(now());
+      if (!next.cert.equals(current.cert) || !next.key.equals(current.key)) {
+        apply(next);
+        current = next;
+      }
+      refused = '';
+    } catch (error) {
+      const reason =
+        error instanceof SettingsError
+          ? error.message
+          : `the new certificate could not be loaded (${(error as NodeJS.ErrnoException).code ?? 'unknown'})`;
+      if (reason !== refused) warn(`warning: ${reason}; the certificate in use is kept`);
+      refused = reason;
+    }
+  }, minute);
+  const daily = setInterval(() => {
+    const warning = expiryWarning(current.expires, now());
     if (warning) warn(warning);
   }, day);
-  timer.unref();
-  return () => clearInterval(timer);
+  reload.unref();
+  daily.unref();
+  return () => {
+    clearInterval(reload);
+    clearInterval(daily);
+  };
+}
+
+export function serveRenewals(
+  server: Pick<Server, 'setSecureContext'>,
+  settings: Certificate & Pick<WebSettings, 'reread'>,
+  now: () => number,
+  log: (line: string) => void,
+): () => void {
+  return watchCertificate(
+    settings,
+    now,
+    (renewed) => {
+      server.setSecureContext(tlsOptions(renewed));
+      log(JSON.stringify({ certificate: 'reloaded', expires: renewed.expires }));
+    },
+    (warning) => log(JSON.stringify({ warning })),
+  );
 }
 
 function certificate(env: Env, now: number): { cert: Buffer; key: Buffer; expires: string; warnings: string[] } {
@@ -127,12 +176,23 @@ function sessionLimits(env: Env): SessionLimits {
   return { idleMinutes, hours: count(env, 'ACCOUNTING_SESSION_HOURS', 12, 168) };
 }
 
+function servable(env: Env, now: number, url: URL, root: string): ReturnType<typeof certificate> {
+  const read = certificate(env, now);
+  covers(read.cert, url);
+  outside(env, 'ACCOUNTING_WEB_CERT', root);
+  outside(env, 'ACCOUNTING_WEB_KEY', root);
+  return read;
+}
+
 export function webSettings(env: Env, now = Date.now()): WebSettings {
   const root = required(env, 'ACCOUNTING_WEB_ROOT');
+  const read = certificate(env, now);
+  const url = origin(env);
   const settings = {
-    ...certificate(env, now),
+    ...read,
+    reread: (at: number) => servable(env, at, url, root),
     ...addressSetting(env, 'ACCOUNTING_WEB_LISTEN'),
-    origin: origin(env),
+    origin: url,
     root,
     index: file(env, 'index.html under ACCOUNTING_WEB_ROOT', join(root, 'index.html')).toString('utf8'),
     jsonBytes: count(env, 'ACCOUNTING_WEB_JSON_BYTES', 16 * 1024),
@@ -145,9 +205,7 @@ export function webSettings(env: Env, now = Date.now()): WebSettings {
     rates: rateSettings(env),
     tenant: env.ACCOUNTING_TENANT_FILE ? tenantIn(env.ACCOUNTING_TENANT_FILE) : null,
   };
-  covers(settings.cert, settings.origin);
-  outside(env, 'ACCOUNTING_WEB_CERT', root);
-  outside(env, 'ACCOUNTING_WEB_KEY', root);
+  servable(env, now, url, root);
   if (!settings.providers.length) settings.warnings.push('warning: ACCOUNTING_SIGNIN_PROVIDERS is not set');
   return settings;
 }

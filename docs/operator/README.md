@@ -91,8 +91,10 @@ everyone else from signing in.
 
 An expired certificate, or a key that is not its key, stops `serve` from
 starting; under 14 days left is warned about, at start and then once a day while
-it serves. A new certificate or a new build of
-the interface takes effect at the next start. `GET /healthz` answers 200 when the
+it serves. The certificate and key are read again every minute, so a renewed
+pair is served to new connections without a restart. A pair that cannot be read,
+does not match, has ended or is for another host is logged, and the certificate
+in use is kept. A new build of the interface takes effect at the next start. `GET /healthz` answers 200 when the
 database answers and 503 otherwise, probes arriving together share one database
 check, and like every request needs the host of the
 origin, so a health probe sends that name. On a stop signal, requests under way

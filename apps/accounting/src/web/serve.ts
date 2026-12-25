@@ -17,7 +17,7 @@ import { RateLimit } from '../../../../libs/signin/src/web/limits.ts';
 import { protect, serveInterface } from '../../../../libs/signin/src/web/serve.ts';
 import { noteFailure, sendError, type Response } from './response.ts';
 import { cookies } from '../signin/cookies.ts';
-import { watchExpiry, type WebSettings } from './settings.ts';
+import { serveRenewals, tlsOptions, type WebSettings } from './settings.ts';
 import { WebModule } from './web.module.ts';
 
 const mediaTypes = ['application/json', 'text/csv'];
@@ -67,9 +67,7 @@ export async function startWeb(
       abortOnError: false,
       bodyParser: false,
       httpsOptions: {
-        cert: settings.cert,
-        key: settings.key,
-        minVersion: 'TLSv1.3',
+        ...tlsOptions(settings),
         requestTimeout: settings.requestSeconds * 1000,
         headersTimeout: settings.headersSeconds * 1000,
         connectionsCheckingInterval: 1000,
@@ -93,7 +91,7 @@ export async function startWeb(
   app.useBodyParser('raw', { type: 'text/csv', limit: settings.csvBytes });
   await app.listen(settings.port, settings.host);
   const server = app.getHttpServer() as Server;
-  const unwatch = watchExpiry(settings.expires, now, (warning) => log(JSON.stringify({ warning })));
+  const unwatch = serveRenewals(server, settings, now, log);
   return {
     app,
     port: (server.address() as AddressInfo).port,
