@@ -40,7 +40,11 @@ Passkeys were left out for now.
 ## A code from an authenticator app
 
 Decided 2026-12-26, built in steps: storing and checking the codes first, then
-the routes and screens. Until those are in, "Confirming a change" above holds.
+the routes, then the screens. Until those are in, "Confirming a change" above holds.
+
+A refused code answers `refused` with a detail code of `AuthenticatorRefusal` in
+`libs/api`; `code_wait` carries the time the wait ends. Replacing an app signs
+the user out everywhere, the session that confirmed it too.
 
 A code is needed to unlock journals by hand for 15 minutes, to confirm a changed
 bank account and to allow an AI assistant one act. `libs/signin` checks it, and

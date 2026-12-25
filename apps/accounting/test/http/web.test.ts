@@ -67,6 +67,7 @@ const client = {
     if (text.startsWith('SELECT u.id, u.source')) return { rows: [] };
     if (text.startsWith('SELECT u.id')) return { rows: [{ user, name: 'Sam', role: 'owner', live: true }] };
     if (text.startsWith('SELECT time_zone')) return { rows: [{ zone: 'UTC' }] };
+    if (text.startsWith('SELECT a.sealed')) return { rows: [{ enrolled: true, linked: false, unlocked, wait: null }] };
     if (text.startsWith('SELECT country')) return { rows: [{ country: 'NZ', currency: 'NZD', timeZone: 'UTC', businessName: 'Example Trading' }] };
     if (text.startsWith('SELECT id, code')) return { rows: accounts };
     if (text.includes('AS taken')) {
@@ -92,6 +93,7 @@ const client = {
 };
 
 let reachable = true;
+let unlocked: Date | null = null;
 const database = {
   withLookup: async (_key: string, work: (given: typeof client) => unknown) => {
     lookups += 1;
@@ -105,7 +107,7 @@ const database = {
 const lines: string[] = [];
 let logged = () => {};
 let permissionKey: string;
-let start: (given: object, ledger?: object, delivers?: boolean, changed?: { jsonBytes?: number; tenant?: string; connectionsPerAddress?: number; apiPerAddress?: number; proxies?: object }) => Promise<typeof web>;
+let start: (given: object, ledger?: object, delivers?: boolean, changed?: { authenticatorKeys?: object; jsonBytes?: number; tenant?: string; connectionsPerAddress?: number; apiPerAddress?: number; proxies?: object }) => Promise<typeof web>;
 let web: {
   app: { get: (token: unknown) => ModulesContainer; getHttpServer: () => { requestTimeout: number; headersTimeout: number; maxConnections: number } };
   port: number;
@@ -202,6 +204,11 @@ test('every route is listed with its permission', () => {
     ['GET /auth/callback', 'public'],
     ['GET /api/session', 'session'],
     ['DELETE /api/session', 'session'],
+    ['GET /api/session/authenticator', 'authenticator.read'],
+    ['POST /api/session/authenticator/enrol', 'authenticator.enrol'],
+    ['POST /api/session/authenticator/confirm', 'authenticator.confirm'],
+    ['POST /api/session/unlock', 'journals.unlock'],
+    ['DELETE /api/session/unlock', 'journals.lock'],
     ['GET /api/accounts', 'accounts.read'],
     ['POST /api/accounts/import', 'accounts.import'],
     ['GET /api/opening', 'opening.read'],
@@ -260,6 +267,52 @@ test('every route is listed with its permission', () => {
     ['GET /api/payroll/accounts', 'payroll.accounts.read'],
     ['POST /api/payroll/accounts', 'payroll.accounts.update'],
   ]);
+});
+
+test('a route that books or undoes a journal by hand is refused while locked', async () => {
+  const { handler } = routes().find(({ path }) => path === '/api/journals')!;
+  const permission = Reflect.getMetadata(permissionKey, handler);
+  const own = { cookie: `__Host-session=${'u'.repeat(43)}` };
+  const again = { cookie: `__Host-session=${'v'.repeat(43)}` };
+  try {
+    for (const locked of ['journals.book', 'journals.undo']) {
+      Reflect.defineMetadata(permissionKey, locked, handler);
+      assert.deepEqual(codeOf(await send('GET', '/api/journals', own)), [403, 'locked']);
+    }
+    unlocked = new Date(Date.now() + 60_000);
+    assert.equal((await send('GET', '/api/journals', again)).status, 200);
+  } finally {
+    Reflect.defineMetadata(permissionKey, permission, handler);
+    unlocked = null;
+  }
+});
+
+test('an authenticator code is not asked for on a server without a key file', async () => {
+  const own = { ...json, cookie: `__Host-session=${'w'.repeat(43)}` };
+  const answer = await send('POST', '/api/session/unlock', own, '{"code":"123456"}');
+  assert.deepEqual(codeOf(answer), [400, 'refused']);
+  assert.deepEqual(JSON.parse(answer.body).error.details, [{ code: 'authenticator_not_set_up' }]);
+});
+
+test('enrolling answers the secret and the address of it', async () => {
+  const authenticatorKeys = [{ id: 'one', key: Buffer.alloc(32, 7) }];
+  const other = await start(database, undefined, undefined, { authenticatorKeys });
+  const before = web;
+  web = other;
+  try {
+    const answer = await send('POST', '/api/session/authenticator/enrol', { ...json, ...signedIn }, '{}');
+    assert.equal(answer.status, 200);
+    const { secret, uri } = JSON.parse(answer.body);
+    assert.match(secret, /^[A-Z2-7]{32}$/);
+    assert.ok(uri.startsWith(`otpauth://totp/Magntre%20Accounting:Sam?secret=${secret}&`));
+    for (const [name, body] of ['{"code":123456}', '{"code":""}', `{"code":"${'1'.repeat(65)}"}`].entries()) {
+      const own = { ...json, cookie: `__Host-session=${String(name).repeat(43)}` };
+      assert.deepEqual(codeOf(await send('POST', '/api/session/unlock', own, body)), [400, 'bad_request']);
+    }
+  } finally {
+    web = before;
+    await other.close();
+  }
 });
 
 test('a return preview is refused for a tenant that is not registered', async () => {

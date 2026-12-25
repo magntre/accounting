@@ -96,3 +96,13 @@ test('every wrong setting is refused by its name', () => {
     );
   }
 });
+
+test('the key that seals authenticator secrets is read from a file that is not served', () => {
+  const line = `one ${Buffer.alloc(32, 7).toString('base64')}\n`;
+  assert.equal(webSettings(env).authenticatorKeys, null);
+  const read = webSettings({ ...env, ACCOUNTING_AUTHENTICATOR_KEY_FILE: written('authenticator.key', line) });
+  assert.equal(read.authenticatorKeys?.[0].id, 'one');
+  for (const path of [join(directory, 'missing.key'), written('public/served.key', line)]) {
+    assert.throws(() => webSettings({ ...env, ACCOUNTING_AUTHENTICATOR_KEY_FILE: path }), SettingsError);
+  }
+});

@@ -19,11 +19,15 @@ export type Act = 'unlock' | 'bank_change' | 'assistant';
 export type Refusal = { refused: 'not_enrolled' | 'wrong' | 'session_ended' } | { refused: 'wait'; until: Date };
 export type Checked = 'accepted' | Refusal;
 export type Started = { secret: Buffer } | { refused: 'code_refused' };
+export type Unlocked = { until: Date } | Refusal;
+export type State = { enrolled: boolean; enrolWithoutCode: boolean; unlockedUntil: Date | null; waitUntil: Date | null };
 export type Finished = 'enrolled' | 'replaced' | { refused: 'not_started' | 'wrong' };
 
 const codeMinutes = 10;
 const codeTries = 5;
 const pendingMinutes = 10;
+const unlockMinutes = 15;
+const linkedMinutes = 15;
 
 const record = (client: PoolClient, event: Event<AuthenticatorAction | 'refused'>) =>
   write<AuthenticatorAction | 'refused'>(client, event);
@@ -74,30 +78,86 @@ async function countWrong(client: PoolClient, { tenant, user, token }: Session, 
   return { refused: 'session_ended' };
 }
 
-export function checkCode(
-  database: Database,
+async function check(
+  client: PoolClient,
   keys: Keys,
   session: Session,
   { code, act }: { code: string; act: Act },
   now: Date,
 ): Promise<Checked> {
   const { tenant, user } = session;
-  return database.withTenant(tenant, async (client) => {
-    const row = await held(client, session);
-    if (!row?.sealed) return { refused: 'not_enrolled' };
-    if (row.wait_until && row.wait_until > now) return { refused: 'wait', until: row.wait_until };
-    const secret = open(keys, session, { keyId: row.key_id!, sealed: row.sealed });
-    const step = matchingStep(secret, code, now, row.last_step === null ? undefined : Number(row.last_step));
-    if (step === undefined) {
-      await record(client, { tenant, at: now, by: { user }, action: 'refused', reason: `${act}_code` });
-      return countWrong(client, session, row.wrong, now);
-    }
-    await client.query(
-      'UPDATE authenticators SET last_step = $3, wrong = 0, wait_until = NULL WHERE tenant_id = $1 AND user_id = $2',
-      [tenant, user, step],
-    );
-    return 'accepted';
+  const row = await held(client, session);
+  if (!row?.sealed) return { refused: 'not_enrolled' };
+  if (row.wait_until && row.wait_until > now) return { refused: 'wait', until: row.wait_until };
+  const secret = open(keys, session, { keyId: row.key_id!, sealed: row.sealed });
+  const step = matchingStep(secret, code, now, row.last_step === null ? undefined : Number(row.last_step));
+  if (step === undefined) {
+    await record(client, { tenant, at: now, by: { user }, action: 'refused', reason: `${act}_code` });
+    return countWrong(client, session, row.wrong, now);
+  }
+  await client.query(
+    'UPDATE authenticators SET last_step = $3, wrong = 0, wait_until = NULL WHERE tenant_id = $1 AND user_id = $2',
+    [tenant, user, step],
+  );
+  return 'accepted';
+}
+
+export function checkCode(
+  database: Database,
+  keys: Keys,
+  session: Session,
+  asked: { code: string; act: Act },
+  now: Date,
+): Promise<Checked> {
+  return database.withTenant(session.tenant, (client) => check(client, keys, session, asked, now));
+}
+
+export function unlock(database: Database, keys: Keys, session: Session, code: string, now: Date): Promise<Unlocked> {
+  return database.withTenant(session.tenant, async (client) => {
+    const checked = await check(client, keys, session, { code, act: 'unlock' }, now);
+    if (checked !== 'accepted') return checked;
+    const until = later(now, unlockMinutes);
+    await client.query('UPDATE sessions SET unlocked_until = $3 WHERE tenant_id = $1 AND token_sha256 = $2', [
+      session.tenant,
+      session.token,
+      until,
+    ]);
+    return { until };
   });
+}
+
+export function lock(database: Database, { tenant, token }: Session): Promise<void> {
+  return database.withTenant(tenant, async (client) => {
+    await client.query('UPDATE sessions SET unlocked_until = NULL WHERE tenant_id = $1 AND token_sha256 = $2', [tenant, token]);
+  });
+}
+
+export function authenticatorState(database: Database, { tenant, user, token }: Session, now: Date): Promise<State> {
+  return database.withTenant(tenant, async (client) => {
+    const { rows } = await client.query<{ enrolled: boolean; linked: boolean; unlocked: Date | null; wait: Date | null }>(
+      `SELECT a.sealed IS NOT NULL AS enrolled, s.enrol_until > $4 AS linked,
+         CASE WHEN s.unlocked_until > $4 THEN s.unlocked_until END AS unlocked,
+         CASE WHEN a.wait_until > $4 THEN a.wait_until END AS wait
+       FROM sessions s LEFT JOIN authenticators a ON a.tenant_id = s.tenant_id AND a.user_id = s.user_id
+       WHERE s.tenant_id = $1 AND s.user_id = $2 AND s.token_sha256 = $3`,
+      [tenant, user, token, now],
+    );
+    const enrolled = rows[0]?.enrolled ?? false;
+    return {
+      enrolled,
+      enrolWithoutCode: !enrolled && Boolean(rows[0]?.linked),
+      unlockedUntil: rows[0]?.unlocked ?? null,
+      waitUntil: rows[0]?.wait ?? null,
+    };
+  });
+}
+
+export async function allowEnrolment(client: PoolClient, tenant: string, token: Buffer, now: Date): Promise<void> {
+  await client.query('UPDATE sessions SET enrol_until = $3 WHERE tenant_id = $1 AND token_sha256 = $2', [
+    tenant,
+    token,
+    later(now, linkedMinutes),
+  ]);
 }
 
 export function issueEnrolmentCode({ database, tenant, by, now }: Operator, user: string): Promise<Issued | Refused> {
@@ -122,34 +182,51 @@ export function issueEnrolmentCode({ database, tenant, by, now }: Operator, user
   });
 }
 
+async function codeAccepted(client: PoolClient, { tenant, user }: Session, code: string, now: Date): Promise<boolean> {
+  const { rows } = await client.query<{ code_sha256: Buffer }>(
+    `UPDATE authenticators SET code_tries = code_tries + 1
+     WHERE tenant_id = $1 AND user_id = $2 AND code_until > $3 AND code_tries < $4
+     RETURNING code_sha256`,
+    [tenant, user, now, codeTries],
+  );
+  if (!rows.length) return false;
+  if (timingSafeEqual(rows[0]!.code_sha256, hashCode(code))) return true;
+  await record(client, { tenant, at: now, by: { user }, action: 'refused', reason: 'enrolment_code' });
+  return false;
+}
+
 export function startEnrolment(
   database: Database,
   keys: Keys,
   session: Session,
-  code: string,
+  code: string | undefined,
   now: Date,
 ): Promise<Started> {
-  const { tenant, user } = session;
+  const { tenant, user, token } = session;
   return database.withTenant(tenant, async (client) => {
     await holdUser(client, tenant, user);
-    const { rows } = await client.query<{ code_sha256: Buffer }>(
-      `UPDATE authenticators SET code_tries = code_tries + 1
-       WHERE tenant_id = $1 AND user_id = $2 AND code_until > $3 AND code_tries < $4
-       RETURNING code_sha256`,
-      [tenant, user, now, codeTries],
-    );
-    if (!rows.length) return { refused: 'code_refused' };
-    if (!timingSafeEqual(rows[0]!.code_sha256, hashCode(code))) {
-      await record(client, { tenant, at: now, by: { user }, action: 'refused', reason: 'enrolment_code' });
-      return { refused: 'code_refused' };
-    }
+    if (code !== undefined && !(await codeAccepted(client, session, code, now))) return { refused: 'code_refused' };
     const secret = newSecret();
     const { keyId, sealed } = seal(keys, session, secret);
+    const until = later(now, pendingMinutes);
+    if (code === undefined) {
+      const { rowCount } = await client.query(
+        `INSERT INTO authenticators (tenant_id, user_id, pending_sealed, pending_key_id, pending_until)
+         SELECT tenant_id, user_id, $4::bytea, $5::text, $6::timestamptz FROM sessions
+         WHERE tenant_id = $1 AND user_id = $2 AND token_sha256 = $3 AND enrol_until > $7
+         ON CONFLICT (tenant_id, user_id) DO UPDATE
+         SET pending_sealed = excluded.pending_sealed, pending_key_id = excluded.pending_key_id,
+           pending_until = excluded.pending_until, code_sha256 = NULL, code_until = NULL, code_tries = 0
+         WHERE authenticators.sealed IS NULL`,
+        [tenant, user, token, sealed, keyId, until, now],
+      );
+      return rowCount ? { secret } : { refused: 'code_refused' };
+    }
     await client.query(
       `UPDATE authenticators SET code_sha256 = NULL, code_until = NULL, code_tries = 0,
          pending_sealed = $3, pending_key_id = $4, pending_until = $5
        WHERE tenant_id = $1 AND user_id = $2`,
-      [tenant, user, sealed, keyId, later(now, pendingMinutes)],
+      [tenant, user, sealed, keyId, until],
     );
     return { secret };
   });

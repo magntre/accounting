@@ -1,5 +1,10 @@
 export const publicRoute = 'public';
 export const useSession = 'session';
+export const readAuthenticator = 'authenticator.read';
+export const startAuthenticator = 'authenticator.enrol';
+export const confirmAuthenticator = 'authenticator.confirm';
+export const unlockJournals = 'journals.unlock';
+export const lockJournals = 'journals.lock';
 export const readAccounts = 'accounts.read';
 export const importChart = 'accounts.import';
 export const readOpening = 'opening.read';
@@ -49,6 +54,11 @@ export const undoJournals = 'journals.undo';
 
 const owner = [
   useSession,
+  readAuthenticator,
+  startAuthenticator,
+  confirmAuthenticator,
+  unlockJournals,
+  lockJournals,
   readAccounts,
   importChart,
   readOpening,
@@ -100,6 +110,8 @@ const owner = [
 export type Permission = typeof publicRoute | (typeof owner)[number];
 
 export const permissionKey = 'accounting:permission';
+
+export const needsUnlock: readonly Permission[] = [bookJournals, undoJournals];
 
 const roles: Record<string, readonly Permission[]> = { owner };
 

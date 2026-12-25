@@ -2,8 +2,18 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, before, test } from 'node:test';
 import pg from 'pg';
-import { checkCode, finishEnrolment, startEnrolment } from '../../../../libs/signin/src/authenticator.ts';
+import {
+  allowEnrolment,
+  authenticatorState,
+  checkCode,
+  finishEnrolment,
+  lock,
+  startEnrolment,
+  unlock,
+} from '../../../../libs/signin/src/authenticator.ts';
 import { readKeys } from '../../../../libs/signin/src/seal.ts';
+import { linkAndSignIn } from '../../../../libs/signin/src/arrive.ts';
+import { hashCode } from '../../../../libs/signin/src/code.ts';
 import { findSession, startSession, type Session } from '../../../../libs/signin/src/sessions.ts';
 import { stepAt, totpCode } from '../../../../libs/signin/src/totp.ts';
 import { Database } from '../../src/database/database.ts';
@@ -161,6 +171,46 @@ test('a replaced secret ends every session and a disabled user keeps none', asyn
     events.slice(-3).map((event) => [event.action, event.user_id ?? event.subject]),
     [['authenticator_code_issued', user], ['authenticator_replaced', user], ['authenticator_removed', user]],
   );
+});
+
+test('the session made by the link code may enrol for 15 minutes, until there is a secret', async () => {
+  const { user, code: linkCode } = (await addUser(operator(), { name: 'Sam', provider: 'test', minutes: 30 })) as Issued;
+  const identity = { issuer: 'https://issuer.test', subject: user, email: null, authenticatedAt: undefined };
+  const visit = { identity, provider: 'test', now: now(), limits };
+  const allow = (client: pg.PoolClient, of: string, token: Buffer, when: Date) => allowEnrolment(client, of, token, when);
+  const arrived = await linkAndSignIn(server, hashCode(linkCode), visit, allow);
+  assert.ok('token' in arrived);
+  const session = (await findSession(server, arrived.token, now(), limits))!;
+  const other = await signedIn(user);
+  assert.deepEqual(await startEnrolment(server, keys, other, undefined, now()), { refused: 'code_refused' });
+  minutes(15);
+  assert.equal((await authenticatorState(server, session, now())).enrolWithoutCode, false);
+  assert.deepEqual(await startEnrolment(server, keys, session, undefined, now()), { refused: 'code_refused' });
+  minutes(-15);
+  assert.equal((await authenticatorState(server, session, now())).enrolWithoutCode, true);
+  const started = await startEnrolment(server, keys, session, undefined, now());
+  assert.ok('secret' in started);
+  assert.equal(await finishEnrolment(server, keys, session, totpCode(started.secret, stepAt(now())), now()), 'enrolled');
+  assert.equal((await authenticatorState(server, session, now())).enrolWithoutCode, false);
+  assert.deepEqual(await startEnrolment(server, keys, session, undefined, now()), { refused: 'code_refused' });
+});
+
+test('a code unlocks one session for 15 minutes, until it locks', async () => {
+  const user = await linkedUser();
+  const [session, other] = [await signedIn(user), await signedIn(user)];
+  const code = await enrolled(session);
+  const unlockedUntil = async (of: Session) => (await authenticatorState(server, of, now())).unlockedUntil;
+  minutes(1);
+  assert.deepEqual(await unlock(server, keys, session, 'no', now()), { refused: 'wrong' });
+  assert.equal(await unlockedUntil(session), null);
+  const until = new Date(clock.now + 15 * 60_000);
+  assert.deepEqual(await unlock(server, keys, session, code(), now()), { until });
+  assert.deepEqual([await unlockedUntil(session), await unlockedUntil(other)], [until, null]);
+  minutes(15);
+  assert.equal(await unlockedUntil(session), null);
+  assert.deepEqual(await unlock(server, keys, session, code(), now()), { until: new Date(clock.now + 15 * 60_000) });
+  await lock(server, session);
+  assert.equal(await unlockedUntil(session), null);
 });
 
 test('unlinking a user removes the secret', async () => {
