@@ -216,7 +216,16 @@ select {
   }
 }
 
+.print-only {
+  display: none;
+}
+
 @media print {
+  .print-only {
+    display: block;
+    font-weight: var(--strong);
+  }
+
   body {
     background: var(--face);
   }

@@ -42,6 +42,14 @@ test('a line is coded by keyboard, then all lines are walked and older ones aske
   await expect(rows.first()).toContainText('Coded');
   await expect(page.getByText(/\d+ lines? to code/)).toHaveCount(0);
   await rows.first().focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: 'Close' })).toBeFocused();
+  await expect(page.getByRole('table', { name: 'What was booked' })).toContainText('160.26');
+  await page.getByRole('button', { name: 'Take back' }).press('Enter');
+  await expect(pays).toBeFocused();
+  await expect(rows.first()).not.toContainText('Coded');
+  await page.keyboard.press('Escape');
+  await expect(rows.first()).toBeFocused();
   await page.keyboard.press('ArrowDown');
   await expect(rows.nth(1)).toBeFocused();
   await page.keyboard.press('End');

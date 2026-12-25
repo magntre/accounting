@@ -4,9 +4,11 @@ import { after, before, test } from 'node:test';
 import pg from 'pg';
 import { readFacts } from '../../../../libs/database/src/check.ts';
 import { Database } from '../../../../libs/database/src/database.ts';
+import { parseDate } from '../../../../libs/payroll-nz/src/run/dates.ts';
 import { roles } from '../../src/access/permissions.ts';
 import { run } from '../../src/commands.ts';
 import { judge } from '../../src/database/check.ts';
+import { approveHours, enterHours, listHours } from '../../src/hours/store.ts';
 import { loadMigrations } from '../../src/database/migrations.ts';
 
 const name = `test_${randomUUID().replaceAll('-', '')}`;
@@ -365,4 +367,77 @@ test('a user gets a new code, and once disabled gets none', async () => {
   assert.deepEqual(await change('disable'), { status: 0, last: 'the user is disabled and signed out' });
   assert.deepEqual(await sessions(), []);
   assert.deepEqual(await change('code'), { status: 2, last: 'the user is disabled' });
+});
+
+test('hours are entered, corrected and approved as records that are kept', async () => {
+  const user = async (role: string, linked: boolean) => {
+    const id = randomUUID();
+    await all(server, mine, 'INSERT INTO users (tenant_id, id, name, role) VALUES ($1, $2, $3, $4)', [mine, id, 'Hana', role]);
+    if (linked) {
+      await all(server, mine, `INSERT INTO identities (tenant_id, id, user_id, provider, issuer, subject)
+        VALUES ($1, $2, $2, 'google', 'issuer', $3)`, [mine, id, randomUUID()]);
+    }
+    return { tenant: mine, user: id };
+  };
+  const [clerk, first, second] = [await user('clerk', true), await user('owner', true), await user('owner', false)];
+  const [{ id: employmentId }] = await all(server, mine, "SELECT id FROM employments WHERE role = 'Chef'");
+  const entry = { employmentId, date: parseDate('2025-06-02'), ordinaryHundredths: 750n, overtimeHundredths: 0n };
+  const refusal = (result: object | undefined) => (result && 'refused' in result ? (result.refused as { code: string }[])[0]!.code : undefined);
+  const entered = async (actor: typeof clerk, change: object = {}) => {
+    const result = await enterHours(server, actor, { ...entry, ...change });
+    assert.ok('id' in result, JSON.stringify(result));
+    return result.id;
+  };
+  const wrong = await entered(clerk);
+  assert.equal(refusal(await enterHours(server, clerk, entry)), 'already_entered');
+  assert.equal(refusal(await enterHours(server, { ...clerk, tenant: theirs }, entry)), 'not_allowed');
+  const right = await entered(clerk, { ordinaryHundredths: 800n, replaces: wrong });
+  assert.equal(refusal(await approveHours(server, clerk, [right])), 'not_allowed');
+  assert.equal(refusal(await approveHours(server, first, [wrong])), 'not_waiting');
+  const [disabled, unlinked] = [await user('owner', true), await user('owner', true)];
+  await all(server, mine, 'UPDATE users SET disabled_at = now() WHERE id = $1', [disabled.user]);
+  await all(server, mine, 'UPDATE identities SET unlinked_at = now() WHERE user_id = $1', [unlinked.user]);
+  const own = await entered(first, { date: parseDate('2025-06-03') });
+  assert.equal(await approveHours(server, first, [own]), undefined, 'no other linked user may approve');
+  const mineToo = await entered(second, { date: parseDate('2025-06-04') });
+  assert.equal(refusal(await approveHours(server, second, [right, mineToo])), 'own_entry');
+  assert.equal(refusal(await approveHours(server, second, [right, wrong])), 'not_waiting');
+  assert.equal(await approveHours(server, second, [right]), undefined, 'the refused lists approved nothing');
+  assert.equal(refusal(await approveHours(server, second, [right])), 'not_waiting');
+  assert.equal(refusal(await approveHours(server, second, [mineToo])), 'own_entry');
+  const stranger = { tenant: theirs, user: (await all(server, theirs, `INSERT INTO users (tenant_id, id, name, role)
+    VALUES ($1, gen_random_uuid(), 'Tama', 'owner') RETURNING id`, [theirs]))[0].id };
+  assert.equal(refusal(await enterHours(server, stranger, entry)), 'unknown_employment');
+  assert.equal(refusal(await approveHours(server, stranger, [mineToo])), 'not_waiting');
+  assert.deepEqual(await listHours(server, stranger, { from: entry.date, to: parseDate('2025-06-08') }), []);
+  const again = await entered(clerk, { ordinaryHundredths: 700n, replaces: right });
+  const copy = (replaces: string | null, hundredths: number) =>
+    all(server, mine, `INSERT INTO hours (tenant_id, id, employment_id, worked_on, replaces, ordinary_hundredths,
+      overtime_hundredths, entered_by) VALUES ($1, gen_random_uuid(), $2, $3, $4, $5, 0, $6)`,
+      [mine, employmentId, entry.date, replaces, hundredths, clerk.user]);
+  await assert.rejects(copy(null, 100), /hours_first_of_day/);
+  await assert.rejects(copy(right, 100), /duplicate key/);
+  await assert.rejects(copy(again, 2401), /check constraint/);
+  const week = await listHours(server, clerk, { from: parseDate('2025-06-02'), to: parseDate('2025-06-08') });
+  assert.ok(Array.isArray(week));
+  assert.deepEqual(
+    week.map(({ date, ordinaryHundredths, corrects, approvedBy }) => [date, ordinaryHundredths, corrects, approvedBy]),
+    [
+      ['2025-06-02', 700n, true, null],
+      ['2025-06-03', 750n, false, first.user],
+      ['2025-06-04', 750n, false, null],
+    ],
+  );
+  assert.deepEqual(
+    await all(server, mine, 'SELECT own_entry FROM hours_approvals ORDER BY own_entry'),
+    [{ own_entry: false }, { own_entry: true }],
+  );
+  for (const table of ['hours', 'hours_approvals']) {
+    assert.equal(await count(theirs, table), 0);
+    await assert.rejects(all(server, mine, `DELETE FROM ${table}`), /permission denied/);
+    await assert.rejects(all(server, mine, `UPDATE ${table} SET tenant_id = tenant_id`), /permission denied/);
+    await assert.rejects(all(owner, mine, `UPDATE ${table} SET tenant_id = tenant_id`), /is not allowed/);
+    await assert.rejects(all(owner, mine, `DELETE FROM ${table}`), /is not allowed/);
+    await assert.rejects(all(owner, mine, `TRUNCATE ${table} CASCADE`), /is not allowed/);
+  }
 });
