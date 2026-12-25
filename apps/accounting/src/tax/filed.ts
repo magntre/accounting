@@ -5,6 +5,8 @@ import { refused, type Refused } from '../refusal.ts';
 import { periodHolding, type FiledPeriod } from './return-preview.ts';
 import { settingsOn, type Registration } from './settings.ts';
 
+export const countsOn = "greatest(d.due_date, CASE WHEN t.supply_info <> 'held' THEN s.held_on END)";
+
 export type Filed = FiledPeriod & { start: Day };
 
 type Row = { start: Day; end: Day; boxes: Record<string, string> | null };
@@ -34,12 +36,13 @@ export async function filedReturns(client: PoolClient, tenant: string, found: Re
     [tenant, found.id],
   );
   const taken = await client.query<Taken>(
-    `SELECT d.due_date::text AS date, t.code, d.home_tax::text AS tax
+    `SELECT ${countsOn}::text AS date, t.code, d.home_tax::text AS tax
      FROM return_items i
      JOIN tax_returns f ON f.tenant_id = i.tenant_id AND f.id = i.return_id
      JOIN tax_dues d ON d.tenant_id = i.tenant_id AND d.id = i.due_id
      JOIN tax_rows t ON t.tenant_id = d.tenant_id AND t.id = d.tax_row_id
-     WHERE i.tenant_id = $1 AND d.due_date < f.period_start`,
+     LEFT JOIN supply_information s ON s.tenant_id = t.tenant_id AND s.document_id = t.document_id
+     WHERE i.tenant_id = $1 AND ${countsOn} < f.period_start`,
     [tenant],
   );
   return figuresOf(found, returns.rows, taken.rows);

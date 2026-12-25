@@ -6,7 +6,7 @@ import type { Database } from '../database/database.ts';
 import { today } from '../dates.ts';
 import type { Refused } from '../refusal.ts';
 import { books } from '../reports/reports.ts';
-import { filedReturns, periodToPreview } from './filed.ts';
+import { countsOn, filedReturns, periodToPreview } from './filed.ts';
 import { chosenPeriod, previewReturn, type Choice, type Preview, type TakeableDue } from './return-preview.ts';
 import { registration } from './settings.ts';
 
@@ -20,8 +20,11 @@ export type Asked = { periodEnd?: Day; late?: Choice[] };
 
 const listed = 100;
 
+export const supplyInfoNow = "CASE WHEN s.held_on IS NULL THEN t.supply_info ELSE 'held' END";
+
 export const booked = `SELECT count(*) OVER ()::int AS total, d.id, p.id AS posting, p.reverses_posting_id AS reverses,
-    d.due_date::text AS date, t.code, t.supply_info AS "supplyInfo", d.home_net::text AS net, d.home_tax::text AS tax,
+    ${countsOn}::text AS date, t.code,
+    ${supplyInfoNow} AS "supplyInfo", d.home_net::text AS net, d.home_tax::text AS tax,
     d.home_gross::text AS gross, m.line_id AS "bankLineId", v.description, c.id AS "documentId", c.kind AS "documentKind",
     c.number, c.party, c.document_date::text AS "documentDate"
   FROM tax_dues d
@@ -30,10 +33,11 @@ export const booked = `SELECT count(*) OVER ()::int AS total, d.id, p.id AS post
   LEFT JOIN bank_matches m ON m.tenant_id = d.tenant_id AND m.posting_id = coalesce(p.reverses_posting_id, p.id)
   LEFT JOIN bank_line_versions v ON v.tenant_id = m.tenant_id AND v.line_id = m.line_id AND v.number = m.line_version
   LEFT JOIN documents c ON c.tenant_id = t.tenant_id AND c.id = t.document_id
+  LEFT JOIN supply_information s ON s.tenant_id = t.tenant_id AND s.document_id = t.document_id
   WHERE d.tenant_id = $1
     AND NOT EXISTS (SELECT FROM return_items i WHERE i.tenant_id = d.tenant_id AND i.due_id = d.id)`;
 
-const inOrder = 'ORDER BY d.due_date, p.created_at, t.position, d.id';
+const inOrder = `ORDER BY ${countsOn}, p.created_at, t.position, d.id`;
 
 export function stored({ total, net, tax, gross, documentDate, ...row }: Row): StoredDue {
   return {
@@ -46,15 +50,15 @@ export function stored({ total, net, tax, gross, documentDate, ...row }: Row): S
   };
 }
 
-async function duesWithin(client: PoolClient, tenant: string, from: Day, to: Day): Promise<StoredDue[]> {
-  const query = `${booked} AND d.due_date BETWEEN $2 AND $3 ${inOrder}`;
+export async function duesWithin(client: PoolClient, tenant: string, from: Day, to: Day): Promise<StoredDue[]> {
+  const query = `${booked} AND ${countsOn} BETWEEN $2 AND $3 ${inOrder}`;
   return (await client.query<Row>(query, [tenant, from, to])).rows.map(stored);
 }
 
 async function duesBefore(client: PoolClient, tenant: string, day: Day): Promise<{ count: number; dues: StoredDue[] }> {
-  const query = `${booked} AND d.due_date < $2 AND p.reverses_posting_id IS NULL
+  const query = `${booked} AND ${countsOn} < $2 AND p.reverses_posting_id IS NULL
     AND NOT EXISTS (SELECT FROM tax_returns f
-      WHERE f.tenant_id = d.tenant_id AND d.due_date BETWEEN f.period_start AND f.period_end)
+      WHERE f.tenant_id = d.tenant_id AND ${countsOn} BETWEEN f.period_start AND f.period_end)
     AND NOT EXISTS (SELECT FROM postings r
       WHERE r.tenant_id = p.tenant_id AND r.reverses_posting_id = p.id AND r.state = 'booked')
     ${inOrder} LIMIT ${listed}`;

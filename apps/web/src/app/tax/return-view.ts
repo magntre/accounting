@@ -1,0 +1,86 @@
+import { formatDay, formatFigure } from '../format.ts';
+import { reportProblem, unsettledNotes } from '../reports/report-texts.ts';
+import type { ApiError } from '../api.ts';
+import type { TaxReturnItem, TaxReturnPreview } from '../../../../../libs/api/src/routes.ts';
+import { boxes, codeLabels } from './nz-boxes.ts';
+
+export type Entry = { readonly id: string; readonly date: string; readonly what: string; readonly kind: string; readonly amount: string };
+
+const counted = (number: number, one: string, many: string) => `${number} ${number === 1 ? one : many}`;
+
+export function returnView(report: TaxReturnPreview, decimals: number, today: string) {
+  const { period, currency, lines, unclaimed, unfiled, uncodedLines } = report;
+  const late = report.late.flatMap(({ period: original, items }) => items.map((item) => ({ ...item, original: original.end })));
+  const counting = [...lines, ...late.filter((item) => item.included)];
+  const leftOut = (advice: (typeof late)[number]['advice']) => late.filter((item) => !item.included && item.advice === advice);
+  const figure = (amount: string) => formatFigure(amount, decimals);
+  const kind = ({ code, original }: TaxReturnItem & { original?: string }) => `${codeLabels[code] ?? code}${original ? `. Late, from the period ending ${formatDay(original, 0)}` : ''}`;
+  const entry = (item: TaxReturnItem, taxOnly = false): Entry => ({
+    id: item.id,
+    date: formatDay(item.date, 0),
+    what: item.document ? `${item.document.kind} ${item.document.number}, ${item.document.party}` : (item.description ?? 'Entry'),
+    kind: kind(item),
+    amount: figure(taxOnly ? item.tax.amount : item.gross.amount),
+  });
+  const boxed = new Set(boxes.flatMap(({ codes }) => codes ?? []));
+  const toPay = BigInt(report.toPay.amount);
+  const size = figure(String(toPay < 0n ? -toPay : toPay));
+  const rounding = BigInt(report.rounding.amount);
+  return {
+    title: `${formatDay(period.start, 0)} to ${formatDay(period.end, 0)}. Due ${formatDay(period.due, 0)}.`,
+    end: period.end,
+    running: period.end >= today ? 'This period has not ended, so the figures will change.' : '',
+    empty: counting.length === 0 ? 'Nothing booked in this period.' : '',
+    result: toPay === 0n ? 'Nothing to pay.' : `${toPay < 0n ? 'Refund' : 'To pay'}: ${size} ${currency}`,
+    boxes: boxes.map(({ number, label, codes, taxOnly, working }) => ({
+      number,
+      label,
+      working: working ?? '',
+      amount: figure(report.boxes[number]!.amount),
+      entries: codes ? counting.filter((item) => codes.includes(item.code)).map((item) => entry(item, taxOnly)) : null,
+    })),
+    rounding: rounding === 0n ? '' : `Box 15 differs from the GST of the lines by ${figure(report.rounding.amount)}, from rounding.`,
+    warnings: report.warnings.map(({ message }) => message),
+    unsettled: unsettledNotes(report.unsettled),
+    heldBack:
+      unclaimed.length === 0
+        ? ''
+        : `${counted(unclaimed.length, 'purchase is', 'purchases are')} left out until the supply information is held, so the GST credit may be higher than shown.`,
+    uncoded: uncodedLines === 0 ? '' : `${counted(uncodedLines, 'bank line', 'bank lines')} up to ${formatDay(period.end, 0)} ${uncodedLines === 1 ? 'is' : 'are'} not coded, so not in these figures.`,
+    aside: [
+      {
+        title: `${counted(unclaimed.length, 'purchase', 'purchases')} without supply information, in no box`,
+        entries: unclaimed.map((item) => entry(item)),
+        total: unclaimed.length,
+      },
+      {
+        title: `${counted(unfiled.count, 'entry', 'entries')} dated before this period, in no box`,
+        entries: unfiled.items.map((item) => entry(item)),
+        total: unfiled.count,
+      },
+      ...[
+        { items: leftOut('amend'), one: 'amend the return it belongs to', many: 'amend the returns they belong to' },
+        { items: leftOut('reason_needed'), one: 'this screen cannot yet give the reason needed to count it', many: 'this screen cannot yet give the reason needed to count them' },
+        { items: leftOut('include'), one: 'left out by choice', many: 'left out by choice' },
+      ].map(({ items, one, many }) => ({
+        title: `${counted(items.length, 'late entry', 'late entries')} in no box: ${items.length === 1 ? one : many}`,
+        entries: items.map((item) => entry(item)),
+        total: items.length,
+      })),
+      {
+        title: 'Entries that belong in no box',
+        entries: counting.filter((item) => !boxed.has(item.code)).map((item) => entry(item)),
+        total: counting.filter((item) => !boxed.has(item.code)).length,
+      },
+    ].filter(({ total }) => total > 0),
+  };
+}
+
+export function returnProblem(error: ApiError): string {
+  const refused = (given: string) => error.details.some(({ code }) => code === given);
+  if (refused('not-registered')) return 'The business is not registered for GST, so there is no return. Whoever runs the server records the registration.';
+  if (refused('period')) return 'No GST period ends on that day. Choose the last day of a period, or leave the date empty for the latest one.';
+  if (refused('not-built')) return 'This return cannot be worked out here yet: something in the GST registration, or the currency, is not built. Whoever runs the server has the registration.';
+  if (refused('unknown-tax-code')) return 'An entry has a tax code this return does not know.';
+  return reportProblem(error);
+}

@@ -20,8 +20,11 @@ it was booked, and the general part of accounting knows no country.
 - A return is recorded as filed from a saved preview: the boxes and the dues it
   listed. Where box 15 differs from the tax of those dues, the difference is
   posted between the accounts with the roles `tax` and `tax_rounding`.
-- A period filed elsewhere is stored with no figures and takes its dues. What
-  is booked into it later is late.
+- A period filed elsewhere is stored with no figures and takes its dues, but
+  no purchase whose supply information is not held. What is booked into it later
+  is late.
+- Supply information held later is a dated record beside the bill, not a change
+  to what was booked. Its tax counts from the later of the due and that day.
 - Codes, rates by date, rounding and periods are the country module's. General
   code stores what the module returns as strings and amounts, and never
   recomputes an amount that is stored.
