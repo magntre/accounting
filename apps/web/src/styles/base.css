@@ -35,7 +35,8 @@ a {
 
 button,
 input,
-select {
+select,
+textarea {
   min-height: var(--control);
   border: 1px solid var(--rim);
   border-radius: var(--radius);
@@ -88,6 +89,11 @@ button:disabled {
 input {
   width: 100%;
   padding: 0 var(--s3);
+}
+
+textarea {
+  padding: var(--s2) var(--s3);
+  resize: vertical;
 }
 
 input[type='file'] {

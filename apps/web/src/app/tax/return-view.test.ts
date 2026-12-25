@@ -148,6 +148,7 @@ test('the preview is asked for the period named, and a half answer or another pe
     { unsettled: { count: 1 } },
     { unsettled: { count: 1, postings: [null] } },
     { period: { start: '2026-01-01', end: '2026-02-28' } },
+    { id: undefined },
     { late: [{ period: {}, items: [] }] },
     { late: [{ period: { end: '2025-12-31' }, items: [{ ...item('a', 'standard_sale', '115', '15'), advice: 'include' }] }] },
     { late: [{ period: { end: '2025-12-31' }, items: [{ ...item('a', 'standard_sale', '115', '15'), advice: 'skip', included: false }] }] },
