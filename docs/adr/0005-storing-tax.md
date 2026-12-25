@@ -1,0 +1,32 @@
+# 0005. Storing tax
+
+Status: accepted, 2026-12-25
+
+## Context
+
+Tax rules belong to a country and change by date. What was booked must stay as
+it was booked, and the general part of accounting knows no country.
+
+## Decision
+
+- A tenant has one registration for each country, and the registration has dated
+  settings: basis, filing frequency, cycle end month, balance month and
+  rounding method. Settings are only added. A row means registered;
+  cancellation needs a form of its own when it is built.
+- A setting that the country module cannot work is refused when it is written
+  and again wherever it is read.
+- Taxable periods are computed by the country module from the settings. A period
+  is stored once a return needs it, with the return.
+- Codes, rates by date, rounding and periods are the country module's. General
+  code stores what the module returns as strings and amounts, and never
+  recomputes an amount that is stored.
+- Accounts that serve a purpose are named by a role on the account, not by code
+  or name. A role can move only while the account holding it has no postings.
+
+## Consequences
+
+A second country is a module and needs no change to these tables. A new setting
+starts after the latest one, and may start in the past: a wrong `tax set` is
+repaired by a later setting, and a wrong first date cannot be moved earlier.
+Once tax can be booked, a setting must also not start on or before a date that
+has live tax.

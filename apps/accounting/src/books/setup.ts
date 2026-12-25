@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { Country } from '../countries/country.ts';
-import { newZealand } from '../countries/nz/index.ts';
+import { countries } from '../countries/countries.ts';
 import { isTenant, type Database } from '../database/database.ts';
 import { refused, type Refusal, type Refused } from '../refusal.ts';
 
@@ -8,8 +7,6 @@ export type BooksInput = { country: string; currency: string; timeZone: string }
 export type CreateLedger = (tenant: string, externalId: string) => Promise<string>;
 
 export const ledgerKey = 'acc:books';
-
-const countries: Country[] = [newZealand];
 
 export async function setupBooks(
   { database, createLedger }: { database: Database; createLedger: CreateLedger },

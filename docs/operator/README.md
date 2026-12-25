@@ -36,8 +36,8 @@ argument.
 
 Every command but `migrate` runs the checks of `check` first. `setup`, `accounts
 import`, `opening-balances`, `reverse`, `outbox deliver` and the `users` commands
-that change something accept `--by NAME`, as do the `bank` commands that change something. Only the `users` commands record it so
-far. New Zealand and NZD are the only country and
+that change something accept `--by NAME`, as do the `bank` commands that change something, `tax set` and `accounts role`.
+Only the `users` commands, `tax set` and `accounts role` record it so far. New Zealand and NZD are the only country and
 home currency so far. Running `setup` again with the same values does nothing;
 with others it is refused. The time zone is an IANA name, such as
 `Pacific/Auckland`. A `setup` that failed, for example because the core or the
@@ -203,6 +203,32 @@ A wrong upload is taken back whole with `bank remove-upload`; the upload's id
 is shown by `--save` and by `bank lines`. Its lines stay in the database, marked, and no
 longer count. `bank exclude` does that for one line that is not real money or is a
 duplicate, with a reason; an excluded line still makes an equal row `known`.
+
+## Tax registration and account roles
+
+```sh
+accounting tax set --tenant <tenant> --from 2026-04-01 --basis payments --filing-months 2 --cycle-end 3 --balance-month 3
+accounting tax show --tenant <tenant>
+accounting accounts role --tenant <tenant> --code 820 --role tax
+```
+
+`tax set` registers the books for GST from the date in `--from`, and later
+changes the setting from a date. `--filing-months` is 1, 2 or 6. `--cycle-end`
+is a month, 1 to 12, in which a taxable period ends, and `--balance-month` is
+the month of the balance date. A setting is never changed or removed, and a new
+one starts after the latest. A change of the filing frequency starts where a
+period ends and a period starts. The invoice and hybrid bases, a change of
+basis and cancelling a registration are not built yet and are refused.
+
+`tax show` lists the settings, the period that holds today with its due date,
+and the tax codes.
+
+`accounts role` says which account of the chart serves a purpose, so an imported
+chart keeps its own accounts and their opening balances. `tax` and
+`tax_pending` take a liability or asset account, `receivable` an asset account
+and `payable` a liability account. A bank account takes no role. An account has
+one role at most, and a role one account. A role moves to another account only
+while the one holding it has no postings. Nothing is booked with these roles yet.
 
 ## Delivery to the ledger
 

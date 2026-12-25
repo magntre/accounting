@@ -36,6 +36,8 @@ export const expectedTables: Expected = {
   posting_lines: { policies: [tenantPolicy], triggers: ['empty', 'keep', 'together'] },
   postings: { policies: [tenantPolicy], triggers: ['empty', 'keep', 'settle'] },
   sessions: { policies: looked(`token_sha256 = ${wantedHash}`), triggers: [], deletes: true },
+  tax_registrations: { policies: [tenantPolicy], triggers: ['empty', 'keep'] },
+  tax_settings: { policies: [tenantPolicy], triggers: ['empty', 'keep'] },
   users: { policies: [tenantPolicy], triggers: [] },
 };
 

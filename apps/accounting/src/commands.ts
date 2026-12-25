@@ -10,6 +10,7 @@ import { loadMigrations, migrate } from './database/migrations.ts';
 import { logged } from './ledger.ts';
 import { postingCommands } from './posting-commands.ts';
 import { connectionTimeout, databaseSettings, insecure, SettingsError, type Env } from './settings.ts';
+import { taxCommands } from './tax-commands.ts';
 import { userCommands } from './user-commands.ts';
 
 export { exit, type Host, type Output, type Services };
@@ -54,6 +55,7 @@ const commands: Record<string, Command> = {
   },
   ...postingCommands,
   ...bankCommands,
+  ...taxCommands,
   ...userCommands,
 };
 
@@ -70,6 +72,9 @@ const usage = `usage: accounting migrate | check | serve
        accounting bank remove-upload --tenant T --upload ID [--by NAME]
        accounting bank exclude --tenant T --line ID --reason R [--by NAME]
        accounting bank include --tenant T --line ID [--by NAME]
+       accounting accounts role --tenant T --code CODE --role tax|tax_pending|receivable|payable [--by NAME]
+       accounting tax set --tenant T --from D --basis payments --filing-months N --cycle-end M --balance-month M [--by NAME]
+       accounting tax show --tenant T
        accounting outbox deliver --tenant T [--by NAME]
        accounting outbox list | verify --tenant T
        accounting users add --tenant T --provider P --name N [--by NAME]
@@ -77,7 +82,7 @@ const usage = `usage: accounting migrate | check | serve
        accounting users list --tenant T`;
 
 function parse(argv: string[]): { name: string; values: Values } | undefined {
-  const words = ['accounts', 'bank', 'outbox', 'users'].includes(argv[0]) ? 2 : 1;
+  const words = ['accounts', 'bank', 'outbox', 'tax', 'users'].includes(argv[0]) ? 2 : 1;
   const name = argv.slice(0, words).join(' ');
   const command: Pick<Command, 'required' | 'optional' | 'flags' | 'writes'> | undefined =
     name === 'migrate' ? { required: [] } : Object.hasOwn(commands, name) ? commands[name] : undefined;

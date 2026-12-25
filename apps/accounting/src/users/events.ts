@@ -12,7 +12,9 @@ export type Action =
   | 'signed_out'
   | 'refused'
   | 'chart_imported'
-  | 'opening_submitted';
+  | 'opening_submitted'
+  | 'tax_set'
+  | 'role_set';
 
 export type Event = { tenant: string; at: Date; by: Actor; action: Action; subject?: string; reason?: string };
 
