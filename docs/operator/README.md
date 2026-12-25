@@ -139,7 +139,7 @@ refused at start.
 |---|---|
 | `GET /api/accounts`, `GET /api/opening`, `GET /api/bank/accounts`, `GET /api/postings/waiting` | Nothing. |
 | `GET /api/bank/accounts/{id}/lines` | `before`: the `next` of the page before, to read older lines; `open=true` for only the lines still to code, on each page. With `open=true` and no `before`, also answers `open`, how many there are. |
-| `GET /api/bank/lines/{line}/choices` | What a coding of the line may name: `accounts`, `taxCodes` with their reasons (none while not `registered` on the line's date) and `documents`, the open invoices for money in or bills for money out in the line's currency, one owing exactly the line's amount first, then the oldest, 200 at most. Invoices another system sent are left out: a bank line does not pay them. |
+| `GET /api/bank/lines/{line}/choices` | What a coding of the line may name: `accounts`, `taxCodes` with their reasons and whether a part with the code says `supplyInfo` (no codes while not `registered` on the line's date) and `documents`, the open invoices for money in or bills for money out in the line's currency, one owing exactly the line's amount first, then the oldest, 200 at most. Invoices another system sent are left out: a bank line does not pay them. |
 | `POST /api/bank/lines/{line}/coding/plan` | JSON `parts`, as [`bank code`](#coding-a-bank-line) takes them. Writes nothing and answers `plan`, what saving would book. An `amount` in `parts` is a decimal string such as `"-10.00"`; the answered amounts are in minor units. |
 | `POST /api/bank/lines/{line}/coding` | JSON `parts` and the `plan` of the dry run. Books only that: 409 with the detail `plan_changed` if it has changed (plan again), or `coded` if the line is coded, also by this same request sent before: `GET` shows that coding. |
 | `GET /api/bank/lines/{line}/coding` | Nothing: the coding of the line, with its state and the ledger's refusal. |
@@ -463,16 +463,17 @@ to it. Money in is positive:
 ]
 ```
 
-`account` is a code of the chart, and never a bank account: a transfer between own
-accounts is coded on each side to a transit account. Where the books are
-registered for GST on the line's date, each part names a tax code from `tax show`,
-and none is chosen for you. `zero_sale` also takes a `reason`. A purchase with tax
-says whether the supply information is held: `"supplyInfo": "held"` or
-`"not_held"`. The tax is taken out of the amount and goes to the account with the
-role `tax`. That account itself is coded only with `outside`, for a payment to or
-from Inland Revenue, and so is an account with the role `gateway_clearing`, for a
-payout or a customer's payment. The `tax_pending`, `receivable` and `payable` accounts move
-only with documents.
+`account` is a code of the chart, and never a bank account: a transfer between
+own accounts is coded on each side to a transit account. Where the books are
+registered for GST on the line's date, each part names a tax code from `tax
+show`, and none is chosen for you. `zero_sale` also takes a `reason`. A purchase
+with tax says whether the supply information is held: `"supplyInfo": "held"` or
+`"not_held"`; where its tax rounds to nothing it may, and nothing is recorded.
+The tax is taken out of the amount and goes to the account with the role `tax`.
+That account itself is coded only with `outside`, for a payment to or from
+Inland Revenue, and so is an account with the role `gateway_clearing`, for a
+payout or a customer's payment. The `tax_pending`, `receivable` and `payable`
+accounts move only with documents.
 
 A part that pays an open invoice or bill names it instead of an account, by the id
 that `open-items list` shows, and takes only `document` and `amount`:

@@ -343,6 +343,10 @@ test('a line that pays a bill stores what it paid and what fell due, until it is
     incoming.taxCodes.find(({ code }) => code === 'zero_sale')?.reasons[0],
     { code: 'exported_goods', label: 'Exported goods' },
   );
+  assert.deepEqual(
+    incoming.taxCodes.filter(({ supplyInfo }) => supplyInfo).map(({ code }) => code),
+    ['standard_purchase', 'import_tax'],
+  );
   await inTenant(`UPDATE documents SET removed_at = now() WHERE id = '${invoice}'`);
   await moneyOut(before, -4600, '2024-03-01');
   const unregistered = await choices(before);
