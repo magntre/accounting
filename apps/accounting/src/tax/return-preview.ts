@@ -44,7 +44,7 @@ export function chosenPeriod(found: Registration, today: Day, end?: Day): Period
   return periodHolding(found, dayBefore(running.start));
 }
 
-function standing<T extends TakeableDue>(dues: readonly T[]): T[] {
+export function standing<T extends TakeableDue>(dues: readonly T[]): T[] {
   const present = new Set(dues.map(({ posting }) => posting));
   const undone = new Set(dues.flatMap(({ reverses }) => (reverses && present.has(reverses) ? [reverses] : [])));
   return dues.filter(({ posting, reverses }) => !undone.has(posting) && !(reverses && undone.has(reverses)));

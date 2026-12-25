@@ -15,6 +15,9 @@ import type { TaxReturnRecord } from '../../../../../libs/api/src/routes.ts';
         @if (record.note) {
           <p>Note: {{ record.note }}</p>
         }
+        @if (record.changeOnly) {
+          <p>These figures are the change only.</p>
+        }
         @if (record.boxes) {
           <table [attr.aria-label]="'Boxes, ' + record.period">
             <tbody>
