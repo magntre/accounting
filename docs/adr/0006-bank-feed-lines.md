@@ -41,6 +41,11 @@ have been read from a file before.
   is marked gone, not removed. A gone line that is not coded is not coded
   later, and a coded one keeps its posting. An id that returns clears the mark.
   A file row like a gone line is still shown as a possible duplicate.
+- A pending set, when the request has one, replaces the account's. It is shown
+  only, counts in nothing and is not a booked fact. At most 500.
+- Of the balances sent, the one with the latest `as_of` is kept, the later
+  request's when equal. `as_of` is not more than 5 minutes ahead. Unbinding
+  removes the balance and the pending lines.
 - `pulled_at` may not be older than the last one applied, nor more than 5
   minutes ahead. Unbinding forgets it.
 - A refusal has a reason code, and names a line by its index and field, never by
@@ -57,4 +62,4 @@ more than three days away, was coded too. A day of more than 1,000 lines cannot
 be sent: a part of it would mark the rest gone.
 
 An upload of a file with a line that a feed's id now names is not removed.
-Pending lines and the balance are accepted by the contract and not yet kept.
+The balance at the bank is shown, and not yet compared with the books.

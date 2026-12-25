@@ -4,6 +4,7 @@ import { isTenant as isUuid, type Database } from '../database/database.ts';
 import { refused, type Refused } from '../refusal.ts';
 import { record } from '../users/events.ts';
 import {
+  refusedBalance,
   refusedFeed,
   refusedLine,
   sortPull,
@@ -35,9 +36,15 @@ async function lockedAccount(client: PoolClient, tenant: string, id: string): Pr
 export function refusedByAccount(pull: Pull, account: Account | undefined, caller: string): FeedRefusal | undefined {
   if (!account) return noAccount();
   if (account.subject !== caller) return precondition('NOT_BOUND', 'this feed is not bound to the bank account');
-  const foreign = pull.lines.find((line) => line.currency !== account.currency);
-  if (foreign) {
-    return refusedLine('FAILED_PRECONDITION', 'CURRENCY_MISMATCH', foreign.row, 'currency');
+  for (const [lines, reason] of [
+    [pull.lines, 'CURRENCY_MISMATCH'],
+    [pull.pending ?? [], 'PENDING_CURRENCY_MISMATCH'],
+  ] as const) {
+    const foreign = lines.find((line) => line.currency !== account.currency);
+    if (foreign) return refusedLine('FAILED_PRECONDITION', reason, foreign.row, 'currency');
+  }
+  if (pull.balance && pull.balance.currency !== account.currency) {
+    return refusedBalance('FAILED_PRECONDITION', 'CURRENCY_MISMATCH', 'currency');
   }
   if (account.pulledAt && pull.pulledAt < account.pulledAt) {
     return precondition('STALE_PULL', 'a later pull has been applied');
@@ -153,6 +160,30 @@ async function write(client: PoolClient, { tenant, sub }: Caller, { account }: P
   );
 }
 
+async function show(client: PoolClient, { tenant }: Caller, { account, pending, balance }: Pull) {
+  if (pending) {
+    await client.query('DELETE FROM bank_pending WHERE tenant_id = $1 AND bank_account_id = $2', [tenant, account]);
+    await client.query(
+      `INSERT INTO bank_pending (tenant_id, bank_account_id, number, line_date, amount, description)
+       SELECT $1, $2, * FROM unnest($3::int[], $4::date[], $5::bigint[], $6::text[])`,
+      [
+        tenant,
+        account,
+        pending.map((line) => line.row),
+        pending.map((line) => line.date),
+        pending.map((line) => String(line.amount)),
+        pending.map((line) => line.description),
+      ],
+    );
+  }
+  if (!balance) return;
+  await client.query(
+    `UPDATE bank_feeds SET balance = $3, balance_at = $4
+     WHERE tenant_id = $1 AND bank_account_id = $2 AND (balance_at IS NULL OR balance_at <= $4)`,
+    [tenant, account, String(balance.amount), balance.at],
+  );
+}
+
 export async function importPull(database: Database, caller: Caller, pull: Pull): Promise<Counts | FeedRefusal> {
   const { tenant, sub } = caller;
   if (!isUuid(tenant) || !isUuid(pull.account)) return noAccount();
@@ -165,6 +196,7 @@ export async function importPull(database: Database, caller: Caller, pull: Pull)
     const sorting = sortPull(pull, stored, account!.firstDate);
     await write(client, caller, pull, account!.currency, sorting);
     await mark(client, caller, pull, account!.currency, sorting);
+    await show(client, caller, pull);
     await client.query(
       'UPDATE bank_feeds SET pulled_at = $3 WHERE tenant_id = $1 AND bank_account_id = $2 AND pulled_at IS DISTINCT FROM $3',
       [tenant, pull.account, pull.pulledAt],
@@ -188,9 +220,14 @@ export async function bindFeed(
     await client.query(
       `INSERT INTO bank_feeds (tenant_id, bank_account_id, subject) VALUES ($1, $2, $3)
        ON CONFLICT (tenant_id, bank_account_id) DO UPDATE SET subject = excluded.subject,
-         pulled_at = CASE WHEN excluded.subject IS NULL THEN NULL ELSE bank_feeds.pulled_at END`,
+         pulled_at = CASE WHEN excluded.subject IS NULL THEN NULL ELSE bank_feeds.pulled_at END,
+         balance = CASE WHEN excluded.subject IS NULL THEN NULL ELSE bank_feeds.balance END,
+         balance_at = CASE WHEN excluded.subject IS NULL THEN NULL ELSE bank_feeds.balance_at END`,
       [tenant, account, sub],
     );
+    if (sub === null) {
+      await client.query('DELETE FROM bank_pending WHERE tenant_id = $1 AND bank_account_id = $2', [tenant, account]);
+    }
     await record(client, {
       tenant,
       at: new Date(),

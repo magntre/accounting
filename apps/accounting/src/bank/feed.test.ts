@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { refusedByAccount } from './feed-import.ts';
-import { mayBeSame, readPull, sortPull, type FeedLine, type ImportRequest, type Kept, type Pull } from './feed.ts';
+import { mayBeSame, readPull, sortPull, type FeedLine, type FeedRefusal, type ImportRequest, type Kept, type Pull } from './feed.ts';
 
 const now = new Date('2026-07-10T00:00:00Z');
 const money = (amount: string, currency = 'NZD') => ({ amount, currency });
@@ -64,6 +64,27 @@ test('a request is refused for its range, time, size or a repeated id', () => {
   assert.equal(reason({ lines: [given, given] }), 'SAME_ID_TWICE line 1: id');
 });
 
+test('pending lines and the balance are read, and refused by their place', () => {
+  const card = { date: '2026-08-01', amount: money('-5'), description: 'Card' };
+  const balance = { amount: money('0'), as_of: '2026-07-10T00:05:00Z' };
+  const read = readPull(request({ pending: { lines: [card] }, balance }), now);
+  assert.ok(!('refusal' in read));
+  assert.deepEqual(read.pending, [{ row: 0, date: '2026-08-01', amount: -5n, description: 'Card', currency: 'NZD' }]);
+  assert.deepEqual(read.balance, { amount: 0n, currency: 'NZD', at: new Date('2026-07-10T00:05:00Z') });
+  const refused = (change: Partial<ImportRequest>) => {
+    const { refusal } = readPull(request(change), now) as FeedRefusal;
+    return [refusal.reason, refusal.at?.line, refusal.at?.field];
+  };
+  for (const [change, field] of [[{ date: 'Card' }, 'date'], [{ amount: money('0') }, 'amount'], [{ description: 'a\nb' }, 'description']] as const) {
+    assert.deepEqual(refused({ pending: { lines: [card, { ...card, ...change }] } }), ['BAD_PENDING', 1, field]);
+  }
+  assert.deepEqual(refused({ pending: { lines: Array(501).fill(card) } }), ['TOO_MANY_LINES', undefined, undefined]);
+  assert.deepEqual(refused({ balance: { ...balance, amount: money('1.5') } }), ['BAD_BALANCE', undefined, 'amount']);
+  for (const as_of of ['2026-07-10', '2026-07-10T00:05:01Z']) {
+    assert.deepEqual(refused({ balance: { ...balance, as_of } }), ['BAD_BALANCE', undefined, 'as_of']);
+  }
+});
+
 test('a feed writes only to the account bound to it, in its currency and in order', () => {
   const pull = readPull(request(), now) as Pull;
   const account = { currency: 'NZD', firstDate: '2026-07-01', subject: 'feed', pulledAt: pull.pulledAt };
@@ -77,6 +98,9 @@ test('a feed writes only to the account bound to it, in its currency and in orde
   const foreign = refusedByAccount(pull, { ...account, currency: 'AUD' }, 'feed')?.refusal;
   assert.deepEqual([foreign?.message, foreign?.at], ['line 0: currency', { line: 0, field: 'currency' }]);
   assert.equal(why({ pulledAt: new Date(pull.pulledAt.getTime() + 1) }), 'STALE_PULL');
+  const card = { row: 0, date: '2026-07-02', amount: -5n, description: 'Card', currency: 'AUD' };
+  const held = refusedByAccount({ ...pull, pending: [card] }, account, 'feed')?.refusal;
+  assert.deepEqual([held?.reason, held?.at], ['PENDING_CURRENCY_MISMATCH', { line: 0, field: 'currency' }]);
 });
 
 const line = (id: string, more: Partial<FeedLine> = {}): FeedLine => ({
