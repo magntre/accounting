@@ -49,6 +49,7 @@ export const menu: readonly Section[] = [
     label: 'Settings',
     pages: [
       page('settings', 'chart', 'Chart of accounts'),
+      page('settings', 'opening', 'Opening balances'),
       page('settings', 'business', 'Business'),
       page('settings', 'users', 'Users', 'settings.users'),
     ],

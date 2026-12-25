@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { Api } from './api.ts';
 import { SessionStore } from './session-state.ts';
 
-const session = { user: { name: 'Sam Reed' }, books: { country: 'NZ', currency: 'NZD', decimals: 2, timeZone: 'Pacific/Auckland' } };
+const session = { user: { name: 'Sam Reed' }, country: 'NZ', currency: 'NZD', decimals: 2, timeZone: 'Pacific/Auckland' };
 
 function store(...answers: number[]) {
   let calls = 0;
