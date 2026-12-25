@@ -1,5 +1,5 @@
 import type { PoolClient } from 'pg';
-import { instantOf } from '../dates.ts';
+import { instantNotAhead } from '../dates.ts';
 
 export type ContactRequest = {
   source_id: string;
@@ -23,8 +23,6 @@ export type Contact = {
 
 export type ContactOutcome = 'STORED' | 'UNCHANGED' | 'STALE';
 
-const aheadNanos = 5n * 60n * 1_000_000_000n;
-
 const text = (least: number, most: number) => new RegExp(`^\\P{Cc}{${least},${most}}$`, 'u');
 const sourceId = /^[\x20-\x7e]{1,128}$/;
 const nameText = text(1, 200);
@@ -35,10 +33,8 @@ const taxNumber = text(0, 30);
 
 export function readContact(given: ContactRequest | null | undefined, now: Date): Contact | { field: string } {
   if (!given || !sourceId.test(given.source_id)) return { field: 'source_id' };
-  const changedAt = instantOf(given.changed_at);
-  if (changedAt === undefined || changedAt > BigInt(now.getTime()) * 1_000_000n + aheadNanos) {
-    return { field: 'changed_at' };
-  }
+  const changedAt = instantNotAhead(given.changed_at, now);
+  if (changedAt === undefined) return { field: 'changed_at' };
   if (!nameText.test(given.name)) return { field: 'name' };
   if (!emailText.test(given.email)) return { field: 'email' };
   if (!country.test(given.country)) return { field: 'country' };
