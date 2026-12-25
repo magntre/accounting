@@ -1,0 +1,98 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import type { BalanceSheet } from '../../../../../libs/api/src/routes.ts';
+import { Api } from '../api.ts';
+import { balanceSheetView } from './balance-sheet-view.ts';
+import { balanceSheet, balanceSheetExport } from './reports-api.ts';
+
+const money = (amount: string, currency = 'NZD') => ({ amount, currency });
+const figures = (amount: string) => ({ amount: money(amount), earlier: null, change: null });
+const report: BalanceSheet = {
+  date: '2026-03-31',
+  comparedWith: null,
+  currency: 'NZD',
+  decimals: 2,
+  sections: [
+    { key: 'assets', ...figures('100000'), lines: [{ key: 'bank', name: 'Bank', box: null, ...figures('100000'), accounts: [{ code: '1000', name: 'Everyday', ...figures('100000') }] }] },
+    { key: 'liabilities', ...figures('0'), lines: [] },
+    { key: 'equity', ...figures('100000'), lines: [{ key: 'year_earnings', name: 'Profit this year', box: null, ...figures('100000'), accounts: [] }] },
+  ],
+  difference: figures('0'),
+  unconverted: [],
+  oneMoment: true,
+  final: false,
+  changedWhileReading: false,
+  unsettled: { count: 0, postings: [] },
+};
+
+test('the three sections are listed with their lines, accounts and totals', () => {
+  const view = balanceSheetView(report, false);
+  assert.deepEqual(
+    view.rows.map((row) => [row.kind, row.name, row.amount, row.code].filter(Boolean).join(' ')),
+    [
+      'section Assets',
+      'line Bank 1,000.00',
+      'account Everyday 1,000.00 1000',
+      'total Total assets 1,000.00',
+      'section Liabilities',
+      'total Total liabilities 0.00',
+      'section Equity',
+      'line Profit this year 1,000.00',
+      'total Total equity 1,000.00',
+    ],
+  );
+  assert.equal(view.title, 'At 31 Mar 2026. These figures may still change.');
+  assert.deepEqual([view.warnings, view.notes, view.headings], [[], [], ['Amount', '']]);
+});
+
+test('a difference is shown and said, and so is what a comparison cannot give', () => {
+  const view = balanceSheetView({ ...report, difference: figures('-500') }, true);
+  assert.deepEqual([view.rows.at(-1)!.name, view.rows.at(-1)!.amount], ['Difference', '−5.00']);
+  assert.match(view.warnings[0]!, /not in the chart/);
+  assert.deepEqual(view.notes, ['The books have no earlier balance date to compare with.']);
+  const compared = balanceSheetView({ ...report, comparedWith: '2025-03-31' }, true);
+  assert.deepEqual(compared.headings, ['31 Mar 2026', '31 Mar 2025']);
+  assert.equal(balanceSheetView({ ...report, sections: [] }, false).empty, true);
+});
+
+test('a locked day, a change while reading and other currencies are said', () => {
+  const other = { code: '1010', name: 'Euro account', currency: 'EUR', decimals: 2, yearEarlier: true, debit: money('5000', 'EUR'), credit: null };
+  const view = balanceSheetView({ ...report, final: true, changedWhileReading: true, unconverted: [other] }, false);
+  assert.equal(view.title, 'At 31 Mar 2026. Final: the books are locked for this day.');
+  assert.match(view.warnings[0]!, /Press Show/);
+  assert.deepEqual(
+    view.unconverted.map((row) => `${row.name}: ${row.balance}`),
+    ['1010 Euro account, at the earlier date: 50.00 EUR debit'],
+  );
+});
+
+test('the sheet is asked with its day and comparison, and one not as agreed is a bad answer', async () => {
+  const asked = { date: report.date, compare: true };
+  const paths: string[] = [];
+  const read = (body: unknown) =>
+    balanceSheet(
+      new Api(async (path) => {
+        paths.push(path);
+        return Response.json(body);
+      }),
+      asked,
+    );
+  assert.equal((await read(report)).date, report.date);
+  assert.equal(paths[0], '/api/reports/balance-sheet?date=2026-03-31&compare=true');
+  assert.equal(balanceSheetExport(asked), '/api/reports/balance-sheet/export?date=2026-03-31&compare=true');
+  const wrong = [
+    { date: '2026-03-30' },
+    { comparedWith: undefined },
+    { comparedWith: 5 },
+    { sections: undefined },
+    { difference: undefined },
+    { difference: { ...report.difference, amount: money('1', 'EUR') } },
+    { unconverted: [{ code: '1' }] },
+    { unsettled: { count: 0 } },
+    { decimals: 9 },
+    { final: undefined },
+  ];
+  for (const change of wrong) {
+    await assert.rejects(read({ ...report, ...change }), { code: 'bad_answer' }, JSON.stringify(change));
+  }
+});
