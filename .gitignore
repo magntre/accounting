@@ -7,6 +7,7 @@
 node_modules/
 dist/
 .nx/
+.angular/
 coverage/
 
 # Local environment files and keys

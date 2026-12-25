@@ -1,0 +1,29 @@
+{
+  "name": "web",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "application",
+  "targets": {
+    "typecheck": {
+      "cache": true,
+      "inputs": ["{projectRoot}/**/*", "{workspaceRoot}/tsconfig.base.json", "{workspaceRoot}/package-lock.json"],
+      "executor": "nx:run-commands",
+      "options": {
+        "commands": ["ngc -p apps/web/tsconfig.app.json --noEmit", "tsc -p apps/web/tsconfig.json"],
+        "parallel": false
+      }
+    },
+    "test": {
+      "cache": true,
+      "inputs": ["{projectRoot}/**/*"],
+      "executor": "nx:run-commands",
+      "options": { "command": "node --test \"apps/web/*.test.ts\" \"apps/web/src/**/*.test.ts\"" }
+    },
+    "build": {
+      "cache": true,
+      "inputs": ["{projectRoot}/**/*", "{workspaceRoot}/tsconfig.base.json", "{workspaceRoot}/package-lock.json"],
+      "outputs": ["{workspaceRoot}/dist/apps/web"],
+      "executor": "nx:run-commands",
+      "options": { "cwd": "apps/web", "commands": ["ng build", "node check-output.ts ../../dist/apps/web"], "parallel": false }
+    }
+  }
+}

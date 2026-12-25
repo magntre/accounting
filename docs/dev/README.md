@@ -10,6 +10,17 @@ You need Git and Docker with the Compose plugin. Nothing else runs on the host.
 ./apps/accounting/test/run.sh
 ```
 
+The web app is `apps/web`. `./dev nx build web` writes static files to
+`dist/apps/web` and fails on the usual breaches of the content security policy:
+inline scripts, styles or handlers, a `base` element, a load from another origin
+or by a relative address. The policy itself stays the guard in the browser.
+
+The server that serves these files replaces every `__CSP_NONCE__` in
+`index.html` with a fresh nonce on each response, names the same nonce in
+`style-src`, and serves the files from the root of its origin. The initial load
+has a size budget in `apps/web/angular.json`; colours and sizes are in
+`apps/web/src/styles/tokens.css`.
+
 `./dev <service> <arguments>` runs `node`, `npm` or `nx` in a container with the
 repository mounted. `ci/database.sh` starts a throwaway PostgreSQL for the tests in
 `apps/accounting/test/database/`; CI runs it on every pull request.
