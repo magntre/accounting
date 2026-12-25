@@ -1,5 +1,5 @@
 import { ApiError, type Api } from '../api.ts';
-import { routes, type Money, type TaxLateItem, type TaxReturnFiling, type TaxReturnItem, type TaxReturnPreview, type TaxReturnRecord, type TaxReturns } from '../../../../../libs/api/src/routes.ts';
+import { routes, type Money, type TaxLateItem, type TaxReturn, type TaxReturnFiling, type TaxReturnItem, type TaxReturnPreview, type TaxReturnRecord, type TaxReturns } from '../../../../../libs/api/src/routes.ts';
 
 export const boxNumbers = ['5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15'] as const;
 
@@ -9,16 +9,22 @@ const advices: Record<TaxLateItem['advice'], true> = { include: true, amend: tru
 
 const isText = (value: unknown) => typeof value === 'string';
 
+function isItem(item: TaxReturnItem, currency: string): boolean {
+  return (
+    [item?.id, item?.date, item?.code].every(isText) &&
+    [item.net, item.tax, item.gross].every((money) => isMoney(money, currency)) &&
+    (item.description === null || isText(item.description)) &&
+    (item.document === null || [item.document?.kind, item.document?.number, item.document?.party].every(isText))
+  );
+}
+
+const areItems = (items: unknown, currency: string) => Array.isArray(items) && items.every((item) => isItem(item, currency));
+
 function isPreview(body: Partial<TaxReturnPreview> | undefined): body is TaxReturnPreview {
   if (!body) return false;
   const { currency, period } = body;
   if (typeof currency !== 'string' || !isText(body.id)) return false;
-  const isItem = (item: TaxReturnItem) =>
-    [item?.id, item?.date, item?.code].every(isText) &&
-    [item.net, item.tax, item.gross].every((money) => isMoney(money, currency)) &&
-    (item.description === null || isText(item.description)) &&
-    (item.document === null || [item.document?.kind, item.document?.number, item.document?.party].every(isText));
-  const isItems = (items: unknown) => Array.isArray(items) && items.every(isItem);
+  const isItems = (items: unknown) => areItems(items, currency);
   return (
     [period?.start, period?.end, period?.due].every(isText) &&
     boxNumbers.every((box) => isMoney(body.boxes?.[box], currency)) &&
@@ -49,34 +55,49 @@ const isTextOrNull = (value: unknown) => value === null || isText(value);
 
 const isPeriod = (period: Partial<TaxReturnRecord['period']> | undefined) => [period?.start, period?.end].every(isText);
 
-function hasState({ state, boxes, filedOn, requestedOn, decidedOn }: Partial<TaxReturnRecord>): boolean {
+function hasState({ state, boxes, filedOn, requestedOn, decidedOn }: Partial<TaxReturnRecord>, currency: string): boolean {
   if (state === 'external') return boxes === null;
-  if (!boxNumbers.every((box) => isMoney(boxes?.[box], 'NZD'))) return false;
+  if (!boxNumbers.every((box) => isMoney(boxes?.[box], currency))) return false;
   if (state === 'filed') return isText(filedOn);
   if (state === 'requested') return isText(requestedOn);
   return (state === 'accepted' || state === 'declined') && isText(requestedOn) && isText(decidedOn);
 }
 
-function isRecord(record: Partial<TaxReturnRecord> | undefined): record is TaxReturnRecord {
+function isRecord(record: Partial<TaxReturnRecord> | undefined, currency: string): record is TaxReturnRecord {
   if (!record) return false;
   return (
     isText(record.id) &&
     isPeriod(record.period) &&
-    hasState(record) &&
+    hasState(record, currency) &&
     [record.filedOn, record.reference, record.note].every(isTextOrNull)
   );
 }
 
-function asReturns(body: unknown): TaxReturns {
+function asReturns(body: unknown, currency: string): TaxReturns {
   const { returns, next } = (body ?? {}) as Partial<TaxReturns>;
-  if (!Array.isArray(returns) || !returns.every(isRecord) || next === undefined || (next !== null && !isPeriod(next))) throw new ApiError(502, 'bad_answer', '');
+  if (!Array.isArray(returns) || !returns.every((record) => isRecord(record, currency)) || next === undefined || (next !== null && !isPeriod(next))) throw new ApiError(502, 'bad_answer', '');
   return { returns, next };
 }
 
-export async function taxReturns(api: Api): Promise<TaxReturns> {
-  return asReturns(await api.get(`/${routes.taxReturns}`));
+export async function taxReturns(api: Api, currency: string): Promise<TaxReturns> {
+  return asReturns(await api.get(`/${routes.taxReturns}`), currency);
 }
 
-export async function fileReturn(api: Api, filing: TaxReturnFiling): Promise<TaxReturns> {
-  return asReturns(await api.post(`/${routes.taxReturns}`, filing));
+export async function fileReturn(api: Api, filing: TaxReturnFiling, currency: string): Promise<TaxReturns> {
+  return asReturns(await api.post(`/${routes.taxReturns}`, filing), currency);
+}
+
+const at = (route: string, id: string) => `/${route.replace(':id', encodeURIComponent(id))}`;
+
+export const taxReturnExportPath = (id: string) => at(routes.taxReturnExport, id);
+
+export async function taxReturn(api: Api, id: string, currency: string): Promise<TaxReturn> {
+  const body = (await api.get(at(routes.taxReturn, id))) as Partial<TaxReturn> | undefined;
+  const { lines, late } = body ?? {};
+  const listed =
+    areItems(lines, currency) &&
+    Array.isArray(late) &&
+    late.every((group) => isPeriod(group?.period) && areItems(group.items, currency) && group.items.every((item) => isTextOrNull(item.reason)));
+  if (!listed || !isRecord(body, currency) || body.id !== id) throw new ApiError(502, 'bad_answer', '');
+  return body as TaxReturn;
 }

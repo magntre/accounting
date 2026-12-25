@@ -1,9 +1,11 @@
 import { Component, computed, input } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { recordView } from './filing-view.ts';
 import type { TaxReturnRecord } from '../../../../../libs/api/src/routes.ts';
 
 @Component({
   selector: 'app-recorded-returns',
+  imports: [RouterLink],
   template: `
     <h2>Recorded returns</h2>
     @for (record of views(); track record.id) {
@@ -19,6 +21,7 @@ import type { TaxReturnRecord } from '../../../../../libs/api/src/routes.ts';
           <p>These figures are the change only.</p>
         }
         @if (record.boxes) {
+          <p><a [routerLink]="['/tax/returns', record.id]" [attr.aria-label]="'Open this return, ' + record.period">Open this return</a></p>
           <table [attr.aria-label]="'Boxes, ' + record.period">
             <tbody>
               @for (box of record.boxes; track box.number) {

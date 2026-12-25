@@ -17,6 +17,7 @@ const holds = (record: TaxReturnRecord, sent: TaxReturnFiling): boolean =>
 
 export class FilingStore {
   readonly #api: Api;
+  readonly #currency: () => string;
   readonly #recorded = signal<Recorded>({ kind: 'loading' });
   readonly #sending = signal(false);
   readonly #problem = signal<{ readonly end: string; readonly words: string } | undefined>(undefined);
@@ -28,14 +29,15 @@ export class FilingStore {
 
   #turn = 0;
 
-  constructor(api: Api) {
+  constructor(api: Api, currency: () => string) {
     this.#api = api;
+    this.#currency = currency;
   }
 
   async load(): Promise<void> {
     const turn = ++this.#turn;
     try {
-      const answer = await taxReturns(this.#api);
+      const answer = await taxReturns(this.#api, this.#currency());
       if (turn === this.#turn) this.#recorded.set({ kind: 'ready', ...answer });
     } catch (error) {
       if (!(error instanceof ApiError)) throw error;
@@ -61,7 +63,7 @@ export class FilingStore {
     this.#sending.set(true);
     this.forget();
     try {
-      const answer = await fileReturn(this.#api, filing);
+      const answer = await fileReturn(this.#api, filing, this.#currency());
       this.#turn++;
       this.#recorded.set({ kind: 'ready', ...answer });
       this.#confirm(end);

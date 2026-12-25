@@ -1,10 +1,11 @@
-import { Component, input, signal } from '@angular/core';
+import { ChangeDetectorRef, Component, inject, input, signal } from '@angular/core';
 import type { Entry } from './return-view.ts';
 
 const page = 200;
 
 @Component({
   selector: 'app-return-entries',
+  host: { '(window:beforeprint)': 'all()' },
   template: `
     <table class="rows" role="table">
       <thead>
@@ -28,7 +29,7 @@ const page = 200;
       </tbody>
     </table>
     @if (entries().length > shown()) {
-      <p><button type="button" (click)="more()">Show more entries</button></p>
+      <p class="no-print"><button type="button" (click)="more()">Show more entries</button></p>
     }
   `,
   styleUrl: '../reports/reports.css',
@@ -53,6 +54,12 @@ const page = 200;
 export class ReturnEntriesComponent {
   readonly entries = input.required<readonly Entry[]>();
   protected readonly shown = signal(page);
+  readonly #changes = inject(ChangeDetectorRef);
+
+  protected all(): void {
+    this.shown.set(this.entries().length);
+    this.#changes.detectChanges();
+  }
 
   protected more(): void {
     this.shown.update((count) => count + page);
