@@ -20,6 +20,10 @@ owns nothing. Both roles and the database are made by whoever runs the server.
 | `declarations list --tenant T` | writes them as the same CSV |
 | `terms import --tenant T --by NAME` | reads the terms of employments as CSV on standard input |
 | `terms list --tenant T` | writes them as the same CSV |
+| `opening-pay import --tenant T --by NAME --switch-date D` | reads the pay before the switch to this app as CSV on standard input |
+| `opening-pay list --tenant T` | writes it as the same CSV |
+| `opening-days import --tenant T --by NAME` | reads the days of work before the switch as CSV on standard input |
+| `opening-days list --tenant T` | writes them as the same CSV |
 
 Running `setup` again with the same values does nothing; with another time zone
 it is refused. A wrong tenant or time zone cannot be changed yet. Exit codes: `0`
@@ -137,6 +141,59 @@ in one form, which may not be the one imported.
 | `day_hours` | the hours agreed for a day, up to 24 with two decimals, or `none` |
 | `agreed_by`, `agreed_on` | who agreed them, in at most 100 characters, and the day, not after today in the employer's time zone; both are given when `week_days` or `day_hours` is, and both are `none` otherwise |
 | `holiday_region` | the [anniversary day](https://www.employment.govt.nz/leave-and-holidays/public-holidays/public-holidays-and-anniversary-dates) observed: `auckland`, `taranaki`, `hawkes-bay`, `wellington`, `marlborough`, `nelson`, `canterbury`, `canterbury-south`, `westland`, `otago`, `southland` or `chatham-islands` |
+
+### Opening pay
+
+What was earned before this app takes over. The switch date is the first day it
+does, at most tomorrow; the first import records it for the employer, and `opening-pay list` does not write it. The file has this first line
+and at most 2000 rows, one per payment or per day of earnings:
+
+```
+employee,role,start,period_start,period_end,earned_on,kind,amount,contractual,regular
+```
+
+| Column | Takes |
+|---|---|
+| `employee`, `role`, `start` | an employment as it is on record |
+| `period_start`, `period_end` | the pay period, ending before the switch date and not after today |
+| `earned_on` | the day earned, inside the period and the employment |
+| `kind` | `time-worked`, `paid-leave`, `other-pay`, `reimbursement`, `employer-superannuation`, `acc-weekly-compensation` or `cash-up` |
+| `amount` | dollars and cents, 0 to 9999999.99; take a reversal off the payment it corrects. A period with no pay is a row of 0 |
+| `contractual` | `yes` if the agreement requires the payment, else `no` |
+| `regular` | `yes` if it is a regular part of pay, else `no` |
+
+The pay periods of an employment follow each other without a gap or overlap,
+from 12 months before the switch date, or its start if that is later, up to the day
+before the switch date or its end. All of an employment's pay comes in one file,
+so more than 2000 rows go in several files, each holding whole employments. The
+same row twice is refused. If one employment has more rows than a file takes,
+add up its rows of one day that match in kind, contractual and regular before
+importing: the app does not add them up.
+Importing the same again changes nothing; correcting it is not built yet.
+
+### Opening days
+
+The days behind the opening pay, imported after it. The file has this first
+line and at most 2000 rows:
+
+```
+employee,role,start,date,day,hours
+```
+
+| Column | Takes |
+|---|---|
+| `employee`, `role`, `start` | an employment as it is on record |
+| `date` | a day inside the employment and inside a pay period of its opening pay |
+| `day` | `worked`, or `paid-leave` for a day paid and not worked |
+| `hours` | more than 0 and at most 24, with at most two decimals |
+
+A part day counts as a day. A date has at most one row of each sort, so add the
+hours of its shifts together. A day worked in part and on paid leave in part is
+two rows, at most 24 hours together in one employment. **A day not listed is taken as neither
+worked nor paid**, so list every one that was. All of an employment's days come
+in one file, so more than 2000 rows go in several files, each holding whole
+employments. Importing the same again changes nothing; correcting it is not
+built yet.
 
 ## Comparing past pay runs
 

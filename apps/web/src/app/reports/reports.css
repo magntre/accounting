@@ -1,0 +1,70 @@
+:host {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+}
+
+h1 {
+  margin: 0;
+}
+
+form,
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--s3);
+}
+
+.actions {
+  align-items: center;
+}
+
+form input {
+  width: auto;
+}
+
+tfoot th,
+tfoot td {
+  font-weight: var(--strong);
+}
+
+thead .details {
+  font-weight: 400;
+}
+
+@media screen and (max-width: 700px) {
+  thead,
+  tbody,
+  tfoot {
+    display: block;
+  }
+
+  tr {
+    display: flex;
+    flex-wrap: wrap;
+    border-bottom: 1px solid var(--line);
+  }
+
+  tr > * {
+    box-sizing: border-box;
+    border-bottom: 0;
+  }
+
+  tr > .day {
+    flex: 0 0 var(--day, 4rem);
+  }
+
+  tr > .details {
+    flex: 0 0 calc(100% - var(--day, 4rem));
+  }
+
+  tr > .amount {
+    flex: 0 0 50%;
+    padding-top: 0;
+  }
+
+  tfoot th {
+    flex: 0 0 100%;
+  }
+}

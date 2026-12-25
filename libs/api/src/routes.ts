@@ -15,6 +15,8 @@ export const routes = {
   reportLines: 'api/reports/lines',
   profitAndLoss: 'api/reports/profit-and-loss',
   profitAndLossExport: 'api/reports/profit-and-loss/export',
+  balanceSheet: 'api/reports/balance-sheet',
+  balanceSheetExport: 'api/reports/balance-sheet/export',
   rates: 'api/rates',
   ratesImport: 'api/rates/import',
 } as const;
@@ -166,6 +168,20 @@ export type ProfitAndLoss = {
   grossProfit: Figure;
   netProfit: Figure;
   netProfitAfterTax: Figure;
+  unconverted: Unconverted[];
+  oneMoment: boolean;
+  final: boolean;
+  changedWhileReading: boolean;
+  unsettled: Unsettled;
+};
+
+export type BalanceSheet = {
+  date: string;
+  comparedWith: string | null;
+  currency: string;
+  decimals: number | null;
+  sections: StatementSection[];
+  difference: Figure;
   unconverted: Unconverted[];
   oneMoment: boolean;
   final: boolean;

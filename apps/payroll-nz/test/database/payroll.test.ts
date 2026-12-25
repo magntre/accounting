@@ -251,3 +251,52 @@ test('terms are imported once and kept', async () => {
   await assert.rejects(all(owner, mine, 'UPDATE terms SET rate_cents = rate_cents'), /is not allowed/);
   await assert.rejects(all(owner, mine, 'TRUNCATE terms'), /is not allowed/);
 });
+
+test('opening pay is imported with its switch date and kept', async () => {
+  const header = 'employee,role,start,period_start,period_end,earned_on,kind,amount,contractual,regular';
+  const stored = 'E1,Chef,2025-04-01,2025-04-01,2025-05-31,2025-05-31,time-worked,8000.00,yes,yes';
+  const pay = async (switchDate: string, ...rows: string[]) => {
+    const lines: string[] = [];
+    const env = { ...insecure, PAYROLL_NZ_DATABASE: at('payroll_nz_server') };
+    const output = { say: (line: string) => lines.push(line), warn: (line: string) => lines.push(line) };
+    const argv = ['opening-pay', 'import', '--tenant', mine, '--by', 'operator', '--switch-date', switchDate];
+    const status = await run(argv, env, { ...output, read: async () => [header, ...rows].join('\n') });
+    return { status, last: lines.at(-1) };
+  };
+  assert.equal((await pay('2025-07-01', stored)).status, 2);
+  assert.equal(await count(mine, 'switches'), 0);
+  assert.deepEqual(await pay('2025-06-01', stored), { status: 0, last: 'added 1, unchanged 0' });
+  assert.deepEqual(await pay('2025-06-01', stored), { status: 0, last: 'added 0, unchanged 1' });
+  assert.equal((await pay('2025-06-02', stored)).status, 2);
+  const earlier = 'E1,Cook,2024-01-08,2024-06-01,2025-03-31,2025-03-31,time-worked,30000.00,yes,yes';
+  assert.deepEqual(await pay('2025-06-01', earlier), { status: 0, last: 'added 1, unchanged 0' });
+  assert.equal(await count(mine, 'switches'), 1);
+  assert.equal((await ran(['opening-pay', 'list', '--tenant', mine])).last, stored);
+  for (const table of ['opening_pay', 'switches']) {
+    assert.equal(await count(theirs, table), 0);
+    await assert.rejects(all(server, mine, `DELETE FROM ${table}`), /permission denied/);
+    await assert.rejects(all(owner, mine, `DELETE FROM ${table}`), /is not allowed/);
+    await assert.rejects(all(owner, mine, `TRUNCATE ${table}`), /is not allowed/);
+  }
+});
+
+test('days of work are imported inside the opening pay and kept', async () => {
+  const header = 'employee,role,start,date,day,hours';
+  const rows = ['E1,Chef,2025-04-01,2025-04-01,worked,7.5', 'E1,Chef,2025-04-01,2025-04-01,paid-leave,0.5'];
+  const days = async (...of: string[]) => {
+    const lines: string[] = [];
+    const env = { ...insecure, PAYROLL_NZ_DATABASE: at('payroll_nz_server') };
+    const output = { say: (line: string) => lines.push(line), warn: (line: string) => lines.push(line) };
+    const argv = ['opening-days', 'import', '--tenant', mine, '--by', 'operator'];
+    const status = await run(argv, env, { ...output, read: async () => [header, ...of].join('\n') });
+    return { status, last: lines.at(-1) };
+  };
+  assert.equal((await days('E1,Chef,2025-04-01,2025-06-01,worked,8')).status, 2);
+  assert.deepEqual(await days(...rows), { status: 0, last: 'added 2, unchanged 0' });
+  assert.deepEqual(await days(...rows), { status: 0, last: 'added 0, unchanged 2' });
+  assert.equal((await ran(['opening-days', 'list', '--tenant', mine])).last, rows[1]);
+  assert.equal(await count(theirs, 'opening_days'), 0);
+  await assert.rejects(all(server, mine, 'DELETE FROM opening_days'), /permission denied/);
+  await assert.rejects(all(owner, mine, 'DELETE FROM opening_days'), /is not allowed/);
+  await assert.rejects(all(owner, mine, 'TRUNCATE opening_days'), /is not allowed/);
+});
