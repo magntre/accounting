@@ -7,6 +7,7 @@ import { Database } from '../../src/database/database.ts';
 import { loadMigrations, migrate } from '../../src/database/migrations.ts';
 import { recordSupplyInfo } from '../../src/documents/supply-info.ts';
 import { postingStore } from '../../src/outbox/store.ts';
+import { decideAmendment, requestAmendment, untakenDues } from '../../src/tax/amendments.ts';
 import { filedReturns } from '../../src/tax/filed.ts';
 import { fileReturn, markExternal, postRoundingAgain, taxReturns } from '../../src/tax/filing.ts';
 import { setRole } from '../../src/tax/roles.ts';
@@ -187,7 +188,77 @@ test('a return is recorded once, in order, with its items taken and its rounding
   const left = await previewed('2026-03-31', [{ periodEnd: '2024-09-30', include: false }]);
   assert.equal(left.boxes['5'].amount, '0');
   assert.equal(left.unfiled.count, 0);
+
+  await amended(listed.returns[0].id, later);
 });
+
+async function amended(period: string, later: typeof recorder) {
+  const untaken = async () => {
+    const read = await untakenDues(server, mine, period);
+    assert.ok(read && 'items' in read, JSON.stringify(read));
+    return read.items.map(({ id }) => id);
+  };
+  await book(await coded('2025-03-02', ['0.04', '0.04', '0.04'], 'standard_sale'));
+  const missed = await untaken();
+  const asked = { dueIds: missed, requestedOn: '2025-10-20', note: 'checked' };
+  assert.equal(await untakenDues(server, theirs, period), undefined);
+  assert.equal(await untakenDues(server, mine, 'x'), undefined);
+  const ask = () => requestAmendment(server, mine, period, asked, later);
+  const counted = () => server.withTenant(mine, async (client) => {
+    const found = await registration(client, mine);
+    assert.ok(!('refused' in found));
+    return filedReturns(client, mine, found);
+  });
+  const before = await counted();
+  const answer = (id: string, outcome: 'accepted' | 'declined') =>
+    decideAmendment(server, null, mine, id, { outcome, decidedOn: '2025-10-20' }, later);
+  assert.equal(await requestAmendment(server, theirs, period, asked, later), undefined);
+
+  const first = await ask();
+  assert.ok(first && 'id' in first, JSON.stringify(first));
+  assert.deepEqual(await untaken(), []);
+  assert.deepEqual(await counted(), before);
+  assert.equal(code((await ask())!), 'requested');
+  const elsewhere = { outcome: 'declined' as const, decidedOn: '2025-10-20' };
+  assert.equal(await decideAmendment(server, null, theirs, first.id, elsewhere, later), undefined);
+  await assert.rejects(inTenant('UPDATE return_items SET released_at = now()'), /released only when/);
+  await assert.rejects(inTenant('UPDATE return_items SET late_reason = null'), /permission denied/);
+  assert.equal(code((await answer(first.id, 'declined'))!), 'done');
+  assert.deepEqual(await untaken(), missed);
+
+  const second = await ask();
+  assert.ok(second && 'id' in second, JSON.stringify(second));
+  const both = await Promise.all([answer(second.id, 'accepted'), answer(second.id, 'accepted')]);
+  assert.deepEqual(both.map((done) => code(done!)).sort(), ['decided', 'done']);
+  for (const change of ["UPDATE return_decisions SET outcome = 'declined'", 'DELETE FROM return_decisions']) {
+    await assert.rejects(inTenant(change), /permission denied/);
+  }
+  const listed = await taxReturns(server, mine);
+  assert.ok('returns' in listed);
+  const versions = listed.returns.filter(({ period }) => period.end === '2025-03-31');
+  assert.deepEqual(versions.map(({ version, state }) => `${version} ${state}`), ['3 accepted', '2 declined', '1 filed']);
+  assert.equal(BigInt(versions[0].boxes!['5'].amount), BigInt(versions[2].boxes!['5'].amount) + 2312n);
+  assert.deepEqual(await untaken(), []);
+  const held = async (id: string) => {
+    const { lines, late } = (await taxReturn(server, mine, id))!;
+    const ids = [...lines, ...late.flatMap(({ items }) => items)].map((item) => item.id);
+    return missed.filter((due) => ids.includes(due)).length;
+  };
+  assert.deepEqual(await Promise.all([versions[2].id, first.id, second.id].map(held)), [0, missed.length, missed.length]);
+  const rounded = await inTenant(`SELECT l.side, l.amount::text, a.code FROM postings p
+    JOIN posting_lines l ON l.tenant_id = p.tenant_id AND l.posting_id = p.id
+    JOIN accounts a ON a.tenant_id = l.tenant_id AND a.id = l.account_id
+    WHERE p.external_id = 'acc:ret/${second.id}' ORDER BY l.position`);
+  assert.deepEqual(rounded, [{ side: 'debit', amount: '1', code: '820' }, { side: 'credit', amount: '1', code: '490' }]);
+  const [sent] = await inTenant(`SELECT id FROM postings WHERE external_id = 'acc:ret/${second.id}'`);
+  await postingStore(server, mine).settle(sent.id, { state: 'refused', refusal: 'PERIOD_LOCKED' });
+  const resent = await postRoundingAgain(server, mine, '2025-03-31', recorder);
+  assert.ok('id' in resent, JSON.stringify(resent));
+  assert.deepEqual(await inTenant(`SELECT external_id FROM postings WHERE id = '${resent.id}'`),
+    [{ external_id: `acc:ret/${second.id}` }]);
+  await book(resent.id);
+  assert.equal(code((await ask())!), 'not_untaken');
+}
 
 async function paidBill(number: string, paidOn: string, supplyInfo = 'not_held', tax = 1500) {
   const [bill, line] = [randomUUID(), randomUUID()];
@@ -265,4 +336,14 @@ test('a bill paid before its tax invoice was held is claimed from the day it was
   assert.equal((await inTenant("SELECT FROM events WHERE action = 'supply_info_recorded'")).length, 4);
   assert.deepEqual(await inTenant('SELECT FROM supply_information', theirs), []);
   await assert.rejects(inTenant('DELETE FROM supply_information'), /permission denied/);
+  await book(await coded('2025-03-02', ['23.00'], 'standard_sale'));
+  const left = await untakenDues(server, mine, marked.id);
+  assert.ok(left && 'items' in left, JSON.stringify(left));
+  const dueIds = left.items.map(({ id }) => id).sort();
+  const asked = await requestAmendment(server, mine, marked.id, { dueIds, requestedOn: '2025-05-02' },
+    { ...recorder, now: new Date('2025-05-02T00:00:00Z') });
+  assert.ok(asked && 'id' in asked, JSON.stringify(asked));
+  const change = (await taxReturn(server, mine, asked.id))!;
+  const held = [...change.lines, ...change.late.flatMap(({ items }) => items)].map(({ id }) => id).sort();
+  assert.deepEqual([change.changeOnly, kept.changeOnly, held], [true, false, dueIds]);
 });

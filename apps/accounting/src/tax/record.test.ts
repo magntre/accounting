@@ -5,7 +5,7 @@ import { asReturn, type EntryRow, type RecordRow } from './record.ts';
 
 const header: RecordRow = {
   id: 'r', start: '2024-10-01', end: '2025-03-31', state: 'filed', boxes: { '15': '-2250' },
-  filedOn: '2025-04-20', reference: 'A1', note: null,
+  filedOn: '2025-04-20', reference: 'A1', note: null, version: 1, requestedOn: null, decidedOn: null, changeOnly: false,
 };
 
 const entry = (id: string, date: string, late: Partial<EntryRow> = {}): EntryRow => ({
@@ -25,12 +25,24 @@ test('a recorded return lists its entries, late ones under the period they belon
     [['2024-09-30', [['a', 'dispute']]]]);
 });
 
+test('an amended version is exported with when it was asked and decided', () => {
+  const amended = { ...header, version: 2, state: 'accepted' as const, requestedOn: '2025-05-01', decidedOn: '2025-06-01' };
+  const values = taxReturnCsv(asReturn(amended, [])).split('\r\n').map((row) => row.split(',').slice(0, 3).join());
+  for (const row of ['version,,2', 'state,,accepted', 'requested on,,2025-05-01', 'decided on,,2025-06-01']) {
+    assert.ok(values.includes(row), row);
+  }
+});
+
 test('a recorded return is exported with what it was made of', () => {
   assert.deepEqual(taxReturnCsv(found).split('\r\n').slice(0, -1), [
     'row,box,value,period start,period end,late reason,date,code,net,tax,gross,currency,document kind,number,party,'
       + 'description,entry id,document id,bank line id',
+    'version,,1,2024-10-01,2025-03-31,,,,,,,,,,,,,,',
     'state,,filed,2024-10-01,2025-03-31,,,,,,,,,,,,,,',
+    'change only,,no,2024-10-01,2025-03-31,,,,,,,,,,,,,,',
     'filed on,,2025-04-20,2024-10-01,2025-03-31,,,,,,,,,,,,,,',
+    'requested on,,,2024-10-01,2025-03-31,,,,,,,,,,,,,,',
+    'decided on,,,2024-10-01,2025-03-31,,,,,,,,,,,,,,',
     'reference,,A1,2024-10-01,2025-03-31,,,,,,,,,,,,,,',
     'note,,,2024-10-01,2025-03-31,,,,,,,,,,,,,,',
     'box,15,-22.50,2024-10-01,2025-03-31,,,,,,,NZD,,,,,,,',

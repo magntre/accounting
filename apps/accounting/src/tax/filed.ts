@@ -9,6 +9,18 @@ export const countsOn = "greatest(d.due_date, CASE WHEN t.supply_info <> 'held' 
 
 export const countedOn = `coalesce(i.counted_on, ${countsOn})`;
 
+export const counts = (f: string) => `(${f}.state <> 'requested' OR EXISTS (SELECT FROM return_decisions x
+  WHERE x.tenant_id = ${f}.tenant_id AND x.return_id = ${f}.id AND x.outcome = 'accepted'))`;
+
+export const latestBoxes = (versions: string) => `SELECT DISTINCT ON (r.period_end) r.period_start::text AS start,
+    r.period_end::text AS "end",
+    CASE WHEN EXISTS (SELECT FROM tax_returns o WHERE o.tenant_id = r.tenant_id
+      AND o.registration_id = r.registration_id AND o.period_end = r.period_end AND o.state = 'external')
+    THEN NULL ELSE r.boxes END AS boxes
+  FROM tax_returns r
+  WHERE r.tenant_id = $1 AND r.registration_id = $2 AND ${counts('r')} ${versions}
+  ORDER BY r.period_end, r.version DESC`;
+
 export type Filed = FiledPeriod & { start: Day };
 
 type Row = { start: Day; end: Day; boxes: Record<string, string> | null };
@@ -33,8 +45,7 @@ export function figuresOf(found: Registration, returns: readonly Row[], taken: r
 
 export async function filedReturns(client: PoolClient, tenant: string, found: Registration): Promise<Filed[]> {
   const returns = await client.query<Row>(
-    `SELECT period_start::text AS start, period_end::text AS "end", boxes FROM tax_returns
-     WHERE tenant_id = $1 AND registration_id = $2 ORDER BY period_end`,
+    latestBoxes(''),
     [tenant, found.id],
   );
   const taken = await client.query<Taken>(
@@ -44,7 +55,7 @@ export async function filedReturns(client: PoolClient, tenant: string, found: Re
      JOIN tax_dues d ON d.tenant_id = i.tenant_id AND d.id = i.due_id
      JOIN tax_rows t ON t.tenant_id = d.tenant_id AND t.id = d.tax_row_id
      LEFT JOIN supply_information s ON s.tenant_id = t.tenant_id AND s.document_id = t.document_id
-     WHERE i.tenant_id = $1 AND ${countedOn} < f.period_start`,
+     WHERE i.tenant_id = $1 AND i.released_at IS NULL AND ${counts('f')} AND ${countedOn} < f.period_start`,
     [tenant],
   );
   return figuresOf(found, returns.rows, taken.rows);

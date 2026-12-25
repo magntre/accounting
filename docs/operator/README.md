@@ -228,8 +228,9 @@ a `reason` out of `lateReasons`.
 got it, as `YYYY-MM-DD`: after the period ends and not after today in the books'
 time zone), and may take a `reference` of up to 100 characters and
 a `note` of up to 500. It records exactly what that preview listed and answers
-what `GET /api/tax/returns` does: each record with its `state`, `filed` or
-`external`, and for a filed one its `boxes`, `filedOn`, `reference` and `note`.
+what `GET /api/tax/returns` does: each record with its `state`, `filed`,
+`external` or, after an amendment, `requested`, `accepted` or `declined`, and
+unless it is `external` its `boxes`, `filedOn`, `reference` and `note`.
 A period is recorded once, after it has ended, earliest first,
 and if it starts after the opening balances, with every posting up to its end
 booked. When box 15 differs from the tax of the items, the difference is posted
@@ -245,8 +246,38 @@ It answers `refused`, status 400, with the code `no_preview` (preview again),
 (send a `note`), `filed_on` or `no_role` (give the roles). If an answer is lost,
 sending the request again is safe: a period is recorded once. A `filed` answer
 then means the period is recorded, not that your request is what recorded it:
-read `GET /api/tax/returns` to see what is there, and which period is `next`. A
-recorded return cannot yet be amended or withdrawn.
+read `GET /api/tax/returns` to see what is there, and which period is `next`.
+
+`GET /api/tax/returns` lists every version of every return and says which period
+is `next`. A period stands as its highest `version` whose `state` is `filed`,
+`external` or `accepted`.
+
+To change a recorded return you ask Inland Revenue to amend it, then record what
+they did. `GET /api/tax/returns/<id>/untaken` lists what no return has taken up
+to the end of that period, without purchases whose supply information is not
+held, which cannot be claimed yet. `POST /api/tax/returns/<id>/amendments` takes
+up to 1000 `dueIds` out of that list, `requestedOn` (the day you sent the request) and,
+like filing, `reference` and `note`. It stores a new version, `requested`, whose
+`boxes` are what you ask for; for a period filed elsewhere they, and its entries,
+are the change only, and the record says `changeOnly`. `POST /api/tax/returns/<id>/outcome`, with the `id` of that version, takes
+`outcome`, `accepted` or `declined`, and `decidedOn`. An accepted version counts
+from then on and its rounding is posted. Declining frees its items. Both need
+`tax.returns.file`; reading needs `tax.returns.read`. A period has one request
+waiting at a time. Both calls answer the whole list, where the new version is
+the one with the highest `version` of that period.
+
+`requestedOn` is after the period ends and `decidedOn` not before `requestedOn`,
+and neither is after today where the books are. An unknown id answers
+`not_found`. A refusal has one of these codes: `requested` (a request is
+waiting), `requested_on` or `decided_on` (the date is outside those bounds),
+`unsettled` (try again once the ledger has booked the postings), `not_untaken`
+(read the list again), `rounding` (send a `note`), `not_requested` (that version
+is not a request), `decided`, `no_role` (give the roles), and `not-registered`
+or `no_books` as for a preview. After a lost answer, `requested` or `decided`
+says only that a request or an outcome is recorded: read the list to
+see which one, also before asking again, because once a request is declined the
+same one would be recorded anew. A return cannot yet be withdrawn, and an
+amendment that Inland Revenue made differently cannot yet be recorded.
 
 A period you filed elsewhere, such as one before these books, is recorded with
 this command, earliest first, once it has ended and every posting up to its end
@@ -266,10 +297,12 @@ recorded period is not previewed: asking for it answers `refused` with the code
 `GET /api/tax/returns/<id>` (`tax.returns.read`) answers one recorded return
 with what it was made of: `lines`, and `late`, the items of earlier periods it
 took, under their `period`, each with the `reason` given or `null`. An item
-keeps the `date` it was counted on when the return was recorded.
+keeps the `date` it was counted on when the return was recorded. For an
+amended version they include the items of the versions that count before it.
 `GET /api/tax/returns/<id>/export` (`tax.returns.export`) answers the same as
 CSV. Its columns are named in its first row, and the column `row` says what each
-line is: `state`, `filed on`, `reference`, `note`, `box`, `entry` or
+line is: `version`, `state`, `change only`, `filed on`, `requested on`, `decided on`,
+`reference`, `note`, `box`, `entry` or
 `late entry`, whose `period start` and `period end` are those of the earlier
 period. Its amounts are in dollars with two decimals, not in cents as in the
 JSON. Both answer `not_found`, status 404, for an id that is no return of
