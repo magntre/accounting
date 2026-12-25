@@ -17,10 +17,14 @@ test('a request is admitted only with a permission, a session and a role that al
     ['good', undefined],
     [undefined, clerk],
     ['ended', clerk],
-    ['good', () => false],
+    ['ended', () => false],
   ] as const) {
     assert.deepEqual(await admit(signIn, limit, cookie, allows), { refused: 'unauthorized' });
   }
+});
+
+test('a signed-in person whose role does not allow the request is forbidden it', async () => {
+  assert.deepEqual(await admit(signIn, new RateLimit(10, () => 0), 'good', () => false), { refused: 'forbidden' });
 });
 
 test('a session over its limit is told how long to wait', async () => {

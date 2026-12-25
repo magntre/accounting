@@ -1,0 +1,76 @@
+import { formatDay, formatFigure } from '../format.ts';
+import { boxes } from './nz-boxes.ts';
+import type { ApiError } from '../api.ts';
+import type { TaxReturnFiling, TaxReturnRecord, TaxReturns } from '../../../../../libs/api/src/routes.ts';
+
+const refusals: Record<string, string> = {
+  no_preview: 'What this preview listed has changed. Check the figures below, then record it.',
+  period_open: 'This period has not ended yet.',
+  filed: 'A return for this period is already recorded. It is listed under Recorded returns.',
+  earlier_period: 'An earlier period’s return is recorded first.',
+  incomplete: 'This period starts before the books, so it cannot be recorded from here. Whoever runs the server can mark it as filed elsewhere.',
+  unsettled: 'A booking in this period is not in the ledger yet. Try again once it is.',
+  rounding: 'Box 15 differs from the GST of the lines by more than a cent a line. Add a note to accept it.',
+  filed_on: 'The date Inland Revenue got it must be after the period ends and not after today.',
+  no_role: 'The accounts for GST and GST rounding are not chosen yet. Whoever runs the server chooses them.',
+  no_books: 'The books are not set up yet.',
+  'not-registered': 'The business is not registered for GST. Whoever runs the server records the registration.',
+  'not-built': 'This return cannot be recorded here yet: something in the GST registration, or the currency, is not built.',
+  'unknown-tax-code': 'An entry has a tax code this return does not know.',
+  period: 'The GST periods have changed. Show the period again.',
+  date: 'This is not a date that can be recorded. Choose the date again.',
+  length: 'The reference or the note is too long.',
+};
+
+export function filingProblem(error: ApiError): string {
+  const known = error.details.find(({ code }) => Object.hasOwn(refusals, code));
+  if (known) return refusals[known.code]!;
+  if (error.status === 403) return 'You are not allowed to record a return.';
+  if (error.status === 401) return 'Sign in again, then record it.';
+  if (error.status === 0 || error.status >= 500) return 'No clear answer, so it may or may not be recorded. Press Record as filed again: a period is only recorded once.';
+  return 'The return was not recorded.';
+}
+
+export const withReference = (words: string, { requestId }: ApiError) => (requestId ? `${words} Reference: ${requestId}` : words);
+
+export function filingOf(previewId: string, filedOn: string, reference: string, note: string): TaxReturnFiling {
+  return { previewId, filedOn, ...(reference.trim() && { reference: reference.trim() }), ...(note.trim() && { note: note.trim() }) };
+}
+
+export type Standing = { readonly kind: 'open' | 'due' | 'none' } | { readonly kind: 'earlier'; readonly end: string; readonly ending: string };
+
+export function standingOf(next: TaxReturns['next'], end: string, today: string): Standing {
+  if (!next || next.end > end) return { kind: 'none' };
+  if (next.end < end && next.end < today) return { kind: 'earlier', end: next.end, ending: formatDay(next.end, 0) };
+  return { kind: end < today ? 'due' : 'open' };
+}
+
+export function dayAfter(day: string): string {
+  const next = new Date(`${day}T00:00:00Z`);
+  next.setUTCDate(next.getUTCDate() + 1);
+  return next.toISOString().slice(0, 10);
+}
+
+function stateWords({ state, filedOn, requestedOn, decidedOn }: TaxReturnRecord): string {
+  if (state === 'external') return 'Filed elsewhere';
+  const [words, day] = {
+    filed: ['Filed', filedOn],
+    requested: ['Amendment requested', requestedOn],
+    accepted: ['Amendment accepted', decidedOn],
+    declined: ['Amendment declined', decidedOn],
+  }[state];
+  return `${words} ${day ? formatDay(day, 0) : ''}`.trim();
+}
+
+export function recordView(record: TaxReturnRecord, decimals: number) {
+  const { period, changeOnly, reference, note, boxes: figures } = record;
+  return {
+    id: record.id,
+    period: `${formatDay(period.start, 0)} to ${formatDay(period.end, 0)}`,
+    state: stateWords(record),
+    changeOnly,
+    reference: reference ?? '',
+    note: note ?? '',
+    boxes: figures && boxes.map(({ number, label }) => ({ number, label, amount: formatFigure(figures[number]!.amount, decimals) })),
+  };
+}

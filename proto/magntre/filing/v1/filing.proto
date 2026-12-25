@@ -1,0 +1,184 @@
+syntax = "proto3";
+
+package magntre.filing.v1;
+
+service FilingService {
+  rpc RegisterPerson(RegisterPersonRequest) returns (RegisterPersonResponse);
+  rpc GetPeople(GetPeopleRequest) returns (GetPeopleResponse);
+  rpc PreparePersonFiling(PreparePersonFilingRequest) returns (PreparePersonFilingResponse);
+  rpc PreparePayFiling(PreparePayFilingRequest) returns (PreparePayFilingResponse);
+  rpc GetFiling(GetFilingRequest) returns (GetFilingResponse);
+  rpc CancelFiling(CancelFilingRequest) returns (CancelFilingResponse);
+}
+
+message RegisterPersonRequest {
+  string person_ref = 1;
+  string name = 2;
+}
+
+message RegisterPersonResponse {
+  Person person = 1;
+}
+
+message GetPeopleRequest {
+  repeated string person_refs = 1;
+}
+
+message GetPeopleResponse {
+  repeated Person people = 1;
+}
+
+message Person {
+  string person_ref = 1;
+  TaxNumberState tax_number_state = 2;
+  string number_ending = 3;
+  string revised_at = 4;
+  string page_url = 5;
+}
+
+enum TaxNumberState {
+  TAX_NUMBER_STATE_UNSPECIFIED = 0;
+  TAX_NUMBER_STATE_NOT_REGISTERED = 1;
+  TAX_NUMBER_STATE_NOT_GIVEN = 2;
+  TAX_NUMBER_STATE_GIVEN = 3;
+}
+
+message PreparePersonFilingRequest {
+  string external_id = 1;
+  repeated PersonDetails people = 2;
+  optional string replaces = 3;
+}
+
+message PersonDetails {
+  string person_ref = 1;
+  string name = 2;
+  string first_name = 3;
+  string middle_name = 4;
+  string last_name = 5;
+  string born_on = 6;
+  string started_on = 7;
+  string ended_on = 8;
+  repeated string withholding_codes = 9;
+  string retirement_status = 10;
+  string email = 11;
+  Phone mobile_phone = 12;
+  Phone daytime_phone = 13;
+  PostalAddress postal_address = 14;
+}
+
+message Phone {
+  string country = 1;
+  string number = 2;
+}
+
+message PostalAddress {
+  string country = 1;
+  string street = 2;
+  string district = 3;
+  string city = 4;
+  string postal_code = 5;
+}
+
+message PreparePersonFilingResponse {
+  Filing filing = 1;
+}
+
+message PreparePayFilingRequest {
+  string external_id = 1;
+  string pay_date = 2;
+  string due_on = 3;
+  bool final_return = 4;
+  bool nil_return = 5;
+  repeated PayLine lines = 6;
+  optional string replaces = 7;
+}
+
+message Money {
+  string amount = 1;
+  string currency = 2;
+}
+
+message PayLine {
+  string person_ref = 1;
+  string name = 2;
+  string started_on = 3;
+  string ended_on = 4;
+  string period_from = 5;
+  string period_to = 6;
+  PayCycle pay_cycle = 7;
+  optional uint32 minutes_paid = 8;
+  string withholding_code = 9;
+  bool one_off_taxed_at_lowest_rate = 10;
+  Money gross = 11;
+  Money tax_withheld = 12;
+  Money loan_repayment = 13;
+  Money employee_retirement_contribution = 14;
+  Money employer_retirement_contribution = 15;
+  Money tax_on_employer_contribution = 16;
+}
+
+enum PayCycle {
+  PAY_CYCLE_UNSPECIFIED = 0;
+  PAY_CYCLE_WEEKLY = 1;
+  PAY_CYCLE_FORTNIGHTLY = 2;
+  PAY_CYCLE_FOUR_WEEKLY = 3;
+  PAY_CYCLE_MONTHLY = 4;
+}
+
+message PreparePayFilingResponse {
+  Filing filing = 1;
+}
+
+message GetFilingRequest {
+  string external_id = 1;
+}
+
+message GetFilingResponse {
+  Filing filing = 1;
+}
+
+message CancelFilingRequest {
+  string external_id = 1;
+}
+
+message CancelFilingResponse {
+  Filing filing = 1;
+}
+
+message Filing {
+  string external_id = 1;
+  FilingKind kind = 2;
+  FilingState state = 3;
+  uint32 count = 4;
+  PayTotals pay_totals = 5;
+  string sent_at = 6;
+  string replaces = 7;
+  string replaced_by = 8;
+  string pay_date = 9;
+  string page_url = 10;
+  string newest_standing = 11;
+}
+
+enum FilingKind {
+  FILING_KIND_UNSPECIFIED = 0;
+  FILING_KIND_PERSON = 1;
+  FILING_KIND_PAY = 2;
+}
+
+enum FilingState {
+  FILING_STATE_UNSPECIFIED = 0;
+  FILING_STATE_READY = 1;
+  FILING_STATE_DOWNLOADED = 2;
+  FILING_STATE_SENT = 3;
+  FILING_STATE_SUPERSEDED = 4;
+  FILING_STATE_CANCELLED = 5;
+}
+
+message PayTotals {
+  Money gross = 1;
+  Money tax_withheld = 2;
+  Money loan_repayment = 3;
+  Money employee_retirement_contribution = 4;
+  Money employer_retirement_contribution = 5;
+  Money tax_on_employer_contribution = 6;
+}

@@ -6,12 +6,14 @@ import { AccountLinesStore } from './account-lines-state.ts';
 import { accountLinesView } from './account-lines-view.ts';
 import { periodAsked, reportProblem, today } from './report-texts.ts';
 import { accountLinesExport, type LinesAsked } from './reports-api.ts';
+import { BusinessNameComponent } from './business-name.component.ts';
 
 @Component({
   selector: 'app-account-lines',
-  imports: [NoticeComponent, RouterLink],
+  imports: [BusinessNameComponent, NoticeComponent, RouterLink],
   template: `
     @let now = store.state();
+    <app-business-name />
     <h1 tabindex="-1">Account lines</h1>
     <p class="no-print">
       @if (back() === 'balance-sheet') {

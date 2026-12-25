@@ -4,6 +4,7 @@ import { lockPostings } from '../books/opening-balances.ts';
 import { isTenant as isUuid, type Database } from '../database/database.ts';
 import type { State } from '../outbox/store.ts';
 import { refused, type Refused } from '../refusal.ts';
+import { supplyInfoNow } from '../tax/returns.ts';
 import { registration, settingsOn } from '../tax/settings.ts';
 import { record, type Actor } from '../users/events.ts';
 import type { Due, OpenDocument } from './allocation.ts';
@@ -82,13 +83,15 @@ async function openDocuments(client: PoolClient, tenant: string, parts: Part[]):
   const ids = named.filter(isUuid);
   if (!ids.length) return [];
   const { rows } = await client.query<DocumentRow>(
-    `SELECT d.id, d.kind, d.number, d.currency, t.id AS "taxRow", t.supply_info AS "supplyInfo",
+    `SELECT d.id, d.kind, d.number, d.currency, t.id AS "taxRow",
+       ${supplyInfoNow} AS "supplyInfo",
        l.gross::text AS gross, l.tax::text AS tax, coalesce(u.gross, 0)::text AS "dueGross",
        coalesce(u.tax, 0)::text AS "dueTax",
        ${paidFromBank}::text AS paid
      FROM documents d
      JOIN document_lines l ON l.tenant_id = d.tenant_id AND l.document_id = d.id
      LEFT JOIN tax_rows t ON t.tenant_id = l.tenant_id AND t.document_id = l.document_id AND t.position = l.position
+     LEFT JOIN supply_information s ON s.tenant_id = d.tenant_id AND s.document_id = d.id
      LEFT JOIN LATERAL (
        SELECT sum(x.gross) AS gross, sum(x.tax) AS tax FROM tax_dues x
        JOIN bank_matches m ON m.tenant_id = x.tenant_id AND m.posting_id = x.posting_id AND m.released_at IS NULL

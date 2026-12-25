@@ -1,0 +1,201 @@
+import { status } from '@grpc/grpc-js';
+import type { Money, TaxAccountCheck } from '../../../../libs/api/src/routes.ts';
+import { CallError } from '../../../../libs/platform-target/src/index.ts';
+import type { Day } from '../countries/tax.ts';
+import type { Database } from '../database/database.ts';
+import { refused, type Refused } from '../refusal.ts';
+import { books } from '../reports/reports.ts';
+import type { ChartAccount, Reads } from '../reports/trial-balance.ts';
+import { counts } from './filed.ts';
+
+const firstDay = '1900-01-01';
+const pageLines = 1000;
+export const mostLines = 100_000;
+export const mostReadMillis = 20_000;
+const currency = 'NZD';
+
+export type Line = { entryId: string; key: string; date: Day; currency: string; credit: bigint };
+export type Posted = {
+  entryId: string;
+  kind: string;
+  date: Day;
+  due: string;
+  bankLineId: string | null;
+  description: string | null;
+};
+export type Recorded = { start: Day; end: Day; toPay: string; items: string; entryIds: string[] };
+
+export type Read = {
+  date: Day;
+  account: { code: string; name: string };
+  lines: Line[];
+  posted: Posted[];
+  returns: Recorded[];
+  pending: { ledger: bigint; documents: bigint } | null;
+  unsettled: TaxAccountCheck['unsettled'];
+};
+
+const money = (amount: bigint, held = currency): Money => ({ amount: String(amount), currency: held });
+const total = (amounts: bigint[]) => amounts.reduce((sum, amount) => sum + amount, 0n);
+
+export function buildTaxAccountCheck({ date, account, lines, posted, returns, pending, unsettled }: Read): TaxAccountCheck {
+  const ours = new Set(posted.map(({ entryId }) => entryId));
+  const moved = new Map<string, bigint>();
+  for (const { entryId, credit } of lines.filter((line) => line.currency === currency)) {
+    moved.set(entryId, (moved.get(entryId) ?? 0n) + credit);
+  }
+  const of = (entryId: string) => moved.get(entryId) ?? 0n;
+  const opening = posted.filter(({ kind }) => kind === 'opening');
+  const rounding = posted.filter(({ kind }) => kind === 'return');
+  const rest = posted.filter(({ kind }) => kind !== 'opening' && kind !== 'return');
+  const movements = rest
+    .map((entry) => ({ ...entry, amount: of(entry.entryId) - BigInt(entry.due) }))
+    .filter(({ amount }) => amount !== 0n);
+  const others = lines.filter(({ entryId }) => !ours.has(entryId));
+  const spent = new Set<string>();
+  const settled = (end: Day, toPay: bigint) => {
+    const paid = movements.find(
+      ({ entryId, bankLineId, date, amount }) => bankLineId && date > end && amount === -toPay && !spent.has(entryId),
+    );
+    if (!paid) return null;
+    spent.add(paid.entryId);
+    return { date: paid.date, entryId: paid.entryId };
+  };
+  return {
+    date,
+    account,
+    balance: money(total([...moved.values()])),
+    opening: money(total(opening.map(({ entryId }) => of(entryId)))),
+    dues: money(total(rest.map(({ due }) => BigInt(due)))),
+    rounding: money(total(rounding.map(({ entryId }) => of(entryId)))),
+    coded: money(total(movements.map(({ amount }) => amount))),
+    movements: movements.map(({ date, entryId, bankLineId, description, amount }) => ({
+      date,
+      entryId,
+      bankLineId,
+      description,
+      amount: money(amount),
+    })),
+    others: others.map(({ date, entryId, key, currency, credit }) => ({ date, entryId, key, amount: money(credit, currency) })),
+    returns: returns.map(({ start, end, toPay, items, entryIds }) => ({
+      period: { start, end },
+      toPay: money(BigInt(toPay)),
+      difference: money(BigInt(toPay) - BigInt(items) - total(entryIds.map(of))),
+      settled: settled(end, BigInt(toPay)),
+    })),
+    pending: pending && {
+      ledger: money(pending.ledger),
+      documents: money(pending.documents),
+      difference: money(pending.ledger - pending.documents),
+    },
+    unsettled,
+  };
+}
+
+const signed = (amount: string) => `CASE t.direction WHEN 'purchase' THEN -${amount} ELSE ${amount} END`;
+
+const duesOf = `tax_dues d JOIN tax_rows t ON t.tenant_id = d.tenant_id AND t.id = d.tax_row_id`;
+
+const postedUpTo = `SELECT p.entry_id AS "entryId", coalesce(o.kind, p.kind) AS kind, p.posting_date::text AS date,
+    coalesce(u.due, 0)::text AS due,
+    CASE WHEN m.released_at IS NULL THEN m.line_id END AS "bankLineId", v.description
+  FROM postings p
+  LEFT JOIN postings o ON o.tenant_id = p.tenant_id AND o.id = p.reverses_posting_id
+  LEFT JOIN LATERAL (SELECT sum(${signed('d.home_tax')}) AS due FROM ${duesOf}
+    WHERE d.tenant_id = p.tenant_id AND d.posting_id = p.id) u ON true
+  LEFT JOIN bank_matches m ON m.tenant_id = p.tenant_id AND m.posting_id = coalesce(p.reverses_posting_id, p.id)
+  LEFT JOIN bank_line_versions v ON v.tenant_id = m.tenant_id AND v.line_id = m.line_id AND v.number = m.line_version
+  WHERE p.tenant_id = $1 AND p.state = 'booked' AND p.posting_date <= $2
+    AND (p.entry_id = ANY($3)
+      OR EXISTS (SELECT FROM tax_dues x WHERE x.tenant_id = p.tenant_id AND x.posting_id = p.id))
+  ORDER BY p.posting_date, p.created_at, p.id`;
+
+const returnsUpTo = `SELECT r.period_start::text AS start, r.period_end::text AS "end",
+    ((r.boxes ->> '15')::bigint - CASE WHEN EXISTS (SELECT FROM tax_returns e WHERE e.tenant_id = r.tenant_id
+        AND e.registration_id = r.registration_id AND e.period_end = r.period_end AND e.state = 'external') THEN 0
+      ELSE coalesce(lag((r.boxes ->> '15')::bigint)
+        OVER (PARTITION BY r.registration_id, r.period_end ORDER BY r.version), 0) END)::text AS "toPay",
+    coalesce((SELECT sum(${signed('d.home_tax')}) FROM return_items i
+      JOIN ${duesOf} ON d.tenant_id = i.tenant_id AND d.id = i.due_id
+      WHERE i.tenant_id = r.tenant_id AND i.return_id = r.id), 0)::text AS items,
+    ARRAY(SELECT p.entry_id FROM postings p WHERE p.tenant_id = r.tenant_id AND p.state = 'booked'
+      AND p.external_id = 'acc:ret/' || r.id::text) AS "entryIds"
+  FROM tax_returns r WHERE r.tenant_id = $1 AND r.period_end <= $2 AND r.boxes IS NOT NULL
+    AND ${counts('r')}
+  ORDER BY r.period_end, r.version`;
+
+const pendingUpTo = `SELECT coalesce(sum(${signed('(t.home_tax - coalesce(u.tax, 0))')}), 0)::text AS pending
+  FROM tax_rows t
+  JOIN documents c ON c.tenant_id = t.tenant_id AND c.id = t.document_id
+  LEFT JOIN LATERAL (SELECT sum(d.home_tax) AS tax FROM tax_dues d
+    JOIN postings p ON p.tenant_id = d.tenant_id AND p.id = d.posting_id AND p.state = 'booked' AND p.posting_date <= $2
+    WHERE d.tenant_id = t.tenant_id AND d.tax_row_id = t.id) u ON true
+  WHERE t.tenant_id = $1 AND c.removed_at IS NULL AND c.document_date <= $2`;
+
+type Account = ChartAccount & { role: string | null };
+
+const tooLarge = (message: string) => refused({ code: 'too_large', message });
+
+export async function allLines(
+  ledger: Reads,
+  { tenant, ledgerId, account, to }: { tenant: string; ledgerId: string; account: string; to: Day },
+  now: () => number = Date.now,
+): Promise<Line[] | Refused> {
+  const lines: Line[] = [];
+  const until = now() + mostReadMillis;
+  let page: string | undefined;
+  do {
+    const wanted = { from_date: firstDay, to_date: to, page_size: pageLines, page_token: page };
+    const read = await ledger.listAccountLines(tenant, ledgerId, account, wanted);
+    for (const { entry_id, entry_external_id, posting_date, side, amount, currency } of read.lines) {
+      const credit = side === 'SIDE_CREDIT' ? BigInt(amount) : -BigInt(amount);
+      lines.push({ entryId: entry_id, key: entry_external_id, date: posting_date, currency, credit });
+    }
+    page = read.next_page_token || undefined;
+    if (page && !read.lines.length) throw new CallError(status.UNAVAILABLE, 'a page without lines');
+    if (lines.length > mostLines) return tooLarge(`the tax account has more than ${mostLines} lines at this date`);
+    if (page && now() >= until) return tooLarge(`the tax account took over ${mostReadMillis / 1000} seconds to read at this date`);
+  } while (page);
+  return lines;
+}
+
+async function pendingBalance(ledger: Reads, tenant: string, ledgerId: string, account: string, date: Day) {
+  const { totals } = await ledger.getBalance(tenant, ledgerId, account, date);
+  const held = totals.find((given) => given.currency === currency);
+  return BigInt(held?.credits ?? 0) - BigInt(held?.debits ?? 0);
+}
+
+export async function taxAccountCheck(
+  database: Database,
+  ledger: Reads,
+  tenant: string,
+  date: Day,
+): Promise<TaxAccountCheck | Refused> {
+  const held = await books<Account>(database, tenant, date);
+  if ('refused' in held) return held;
+  const { ledgerId, chart, unsettled } = held;
+  const account = chart.find(({ role }) => role === 'tax');
+  if (!account) return refused({ code: 'no_role', message: 'give an account the role tax' });
+  const waiting = chart.find(({ role }) => role === 'tax_pending');
+  const lines = account.ledgerAccount ? await allLines(ledger, { tenant, ledgerId, account: account.ledgerAccount, to: date }) : [];
+  if ('refused' in lines) return lines;
+  const pendingHeld = waiting?.ledgerAccount
+    ? await pendingBalance(ledger, tenant, ledgerId, waiting.ledgerAccount, date)
+    : 0n;
+  const stored = await database.withTenant(tenant, async (client) => {
+    const entries = [...new Set(lines.map(({ entryId }) => entryId))];
+    const posted = await client.query<Posted>(postedUpTo, [tenant, date, entries]);
+    const returns = await client.query<Recorded>(returnsUpTo, [tenant, date]);
+    const documents = await client.query<{ pending: string }>(pendingUpTo, [tenant, date]);
+    return { posted: posted.rows, returns: returns.rows, documents: BigInt(documents.rows[0].pending) };
+  });
+  return buildTaxAccountCheck({
+    date,
+    account: { code: account.code, name: account.name },
+    lines,
+    posted: stored.posted,
+    returns: stored.returns,
+    pending: waiting ? { ledger: pendingHeld, documents: stored.documents } : null,
+    unsettled,
+  });
+}

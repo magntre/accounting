@@ -25,6 +25,6 @@ export const openingEntry: OpeningEntry = {
 };
 
 export async function standInBooks(page: Page, accounts: Account[] = chartAccounts): Promise<void> {
-  await page.route('**/api/opening', (route) => route.fulfill({ json: { opening: openingEntry } }));
+  await page.route('**/api/opening', (route) => route.fulfill({ json: { opening: openingEntry, sends: true } }));
   await page.route('**/api/accounts', (route) => route.fulfill({ json: { accounts } }));
 }

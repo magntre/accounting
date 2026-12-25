@@ -19,6 +19,22 @@ const listed = `bank_line_versions v JOIN bank_lines l ON l.tenant_id = v.tenant
 
 const uncoded = 'm.id IS NULL AND l.excluded_reason IS NULL AND NOT l.held AND l.gone_at IS NULL AND v.line_date >= b.first_date';
 
+const columns = `l.id, v.line_date::text AS date, v.amount::text AS amount, v.currency, v.description,
+  l.excluded_reason AS excluded, l.held, p.state AS coding`;
+
+const posted = 'LEFT JOIN postings p ON p.tenant_id = m.tenant_id AND p.id = m.posting_id';
+
+export async function linesById(database: Database, tenant: string, ids: string[]): Promise<ListedLine[]> {
+  return database.withTenant(tenant, async (client) => {
+    const { rows } = await client.query<ListedLine>(
+      `SELECT ${columns} FROM ${listed} ${posted}
+       WHERE v.tenant_id = $1 AND l.id = ANY($2::uuid[]) AND ${current} ORDER BY v.line_date, l.created_at, l.id`,
+      [tenant, ids],
+    );
+    return rows;
+  });
+}
+
 export async function linePage(
   database: Database,
   tenant: string,
@@ -31,10 +47,8 @@ export async function linePage(
     const found = await client.query('SELECT FROM bank_accounts WHERE tenant_id = $1 AND id = $2', [tenant, account]);
     if (!found.rows.length) return undefined;
     const { rows } = await client.query<ListedLine>(
-      `SELECT l.id, v.line_date::text AS date, v.amount::text AS amount, v.currency, v.description,
-         l.excluded_reason AS excluded, l.held, p.state AS coding
-       FROM ${listed}
-       LEFT JOIN postings p ON p.tenant_id = m.tenant_id AND p.id = m.posting_id
+      `SELECT ${columns}
+       FROM ${listed} ${posted}
        WHERE v.tenant_id = $1 AND v.bank_account_id = $2 AND l.removed_at IS NULL
          AND (NOT $6 OR ${uncoded})
          AND v.line_date <= coalesce($3::date, 'infinity')
