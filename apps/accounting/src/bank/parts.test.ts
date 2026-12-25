@@ -103,6 +103,13 @@ test('without registration a part has no code and no tax row', () => {
   assert.deepEqual([result.rows.length, result.lines.length], [0, 2]);
 });
 
+test('a clearing account takes a payout with the code outside, never as a sale', () => {
+  const clearing = [...accounts, account('630', 'gateway_clearing')];
+  const payout = { account: '630', amount: '115.00', tax: 'outside' };
+  assert.deepEqual(entry(11500n, [payout], { accounts: clearing }), ['debit 100 11500', 'credit 630 11500']);
+  assert.deepEqual(codes(11500n, [{ ...payout, tax: 'standard_sale' }], { accounts: clearing }), ['account']);
+});
+
 test('the tax account takes a payment to the tax office with the code outside', () => {
   assert.deepEqual(entry(-5000n, [{ account: '820', amount: '-50.00', tax: 'outside' }]), ['credit 100 5000', 'debit 820 5000']);
 });
