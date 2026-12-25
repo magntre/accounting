@@ -107,7 +107,7 @@ test('the core is given the digest of each secret, and accounting one tenant of 
     name: 'accounting',
     address: 'accounting-feed:8443',
     registeredBy: 'accounting',
-    scopes: ['accounting.bank_lines'],
+    scopes: ['accounting.bank_lines', 'accounting.invoices'],
   });
   assert.deepEqual(JSON.parse(read('core/config.json')).callers, [
     { name: 'ledger-service', secrets: [digest('ledger/core.secret')] },
@@ -138,6 +138,8 @@ test('an installation without accounting keeps its core config and is told what 
   assert.equal(half.status, 1);
   assert.doesNotMatch(half.stderr, /add this caller/);
   assert.match(half.stderr, /add this target/);
+  writeFileSync(config, `{ "callers": [${caller}], "targets": [{ "scopes": ["accounting.bank_lines"] }] }`);
+  assert.match(files(box).stderr, /add this target[^]*"accounting\.invoices"/);
 });
 
 test('database rules for accounting are added to an existing file once', (t) => {

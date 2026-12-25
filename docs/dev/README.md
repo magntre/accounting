@@ -12,9 +12,10 @@ You need Git and Docker with the Compose plugin. Nothing else runs on the host.
 ```
 
 `libs/ledger/proto/ledger.proto` is a copy from `magntre/contract-ledger`, and
-`proto/magntre/bank/v1/bank.proto` one from `magntre/contract-accounting`. A
-change is made there first, then copied, with the commit and hash in the
-`contract.test.ts` beside the copy's user.
+`proto/magntre/bank/v1/bank.proto` and `proto/magntre/invoices/v1/invoices.proto`
+are copies from `magntre/contract-accounting`. A change is made there first, then
+copied, with the commit and hash in the `contract.test.ts` beside the copy's
+user.
 
 The web app is `apps/web`. `./dev nx build web` writes static files to
 `dist/apps/web` and fails on the usual breaches of the content security policy:
