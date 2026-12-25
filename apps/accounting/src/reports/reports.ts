@@ -1,9 +1,9 @@
-import type { AccountLinesPage, TrialBalance, Unsettled } from '../../../../libs/api/src/routes.ts';
+import type { AccountLine, AccountLinesPage, TrialBalance, Unsettled } from '../../../../libs/api/src/routes.ts';
 import type { Database } from '../database/database.ts';
 import { decimalsOf } from '../money.ts';
 import { refused, type Refused } from '../refusal.ts';
 import { accountsWithLines } from './lines.ts';
-import { buildTrialBalance, readRows, type ChartAccount, type Reads } from './trial-balance.ts';
+import { buildTrialBalance, readRange, readRows, type ChartAccount, type Read, type Reads } from './trial-balance.ts';
 
 const listed = 100;
 export const pageLines = 200;
@@ -54,46 +54,89 @@ export async function trialBalance(
   return { ...buildTrialBalance(chart, read, { date, currency }), unsettled };
 }
 
-export type LinesAsked = { code: string; from: string; to: string; page?: string; size?: number };
+type Posted = { entryId: string; kind: string } & Pick<AccountLine, 'description' | 'bankLineId' | 'documents'>;
+
+const postedEntries = `SELECT p.entry_id AS "entryId", p.kind, m.line_id AS "bankLineId", v.description,
+    coalesce((SELECT json_agg(json_build_object('id', d.id, 'kind', d.kind, 'number', d.number, 'party', d.party)
+        ORDER BY a.position)
+      FROM allocations a JOIN documents d ON d.tenant_id = a.tenant_id AND d.id = a.document_id
+      WHERE a.tenant_id = m.tenant_id AND a.match_id = m.id), '[]') AS documents
+  FROM postings p
+  LEFT JOIN bank_matches m ON m.tenant_id = p.tenant_id AND m.posting_id = coalesce(p.reverses_posting_id, p.id)
+  LEFT JOIN bank_line_versions v ON v.tenant_id = m.tenant_id AND v.line_id = m.line_id AND v.number = m.line_version
+  WHERE p.tenant_id = $1 AND p.state = 'booked' AND p.entry_id = ANY($2)`;
+
+const balances = ({ rows }: Read) =>
+  rows.map((row) => {
+    const net = BigInt(row.debits) - BigInt(row.credits);
+    const money = { amount: String(net < 0n ? -net : net), currency: row.currency };
+    const sides = { debit: net < 0n ? null : money, credit: net < 0n ? money : null };
+    return { currency: row.currency, decimals: decimalsOf(row.currency) ?? null, ...sides };
+  });
+
+export type LinesAsked = { code: string; from: string; to: string; page?: string; size?: number; linesOnly?: boolean };
 
 export async function accountLines(
   database: Database,
   ledger: Reads,
   tenant: string,
-  { code, from, to, page, size = pageLines }: LinesAsked,
+  { code, from, to, page, size = pageLines, linesOnly = false }: LinesAsked,
 ): Promise<AccountLinesPage | Refused> {
   const held = await books(database, tenant, to);
   if ('refused' in held) return held;
+  const { ledgerId } = held;
   const account = held.chart.find((given) => given.code === code);
   if (!account) return refused({ code: 'no_account', message: 'there is no account with this code' });
   const view = { account: { code, name: account.name, type: account.type }, from, to, unsettled: held.unsettled };
-  if (!account.ledgerAccount) return { ...view, lines: [], next: null, final: false, lockedThrough: '' };
-  const read = await ledger.listAccountLines(tenant, held.ledgerId, account.ledgerAccount, {
+  const { ledgerAccount } = account;
+  if (!ledgerAccount) {
+    const nothing = { balanceBefore: [], balanceAtEnd: [], changedWhileReading: false };
+    return { ...view, ...nothing, lines: [], next: null, final: false, lockedThrough: '' };
+  }
+  const balance = async (date: string): Promise<Read> => {
+    const { totals, final, locked_through } = await ledger.getBalance(tenant, ledgerId, ledgerAccount, date);
+    const rows = totals.map((total) => ({ ...total, account_id: ledgerAccount, external_id: '' }));
+    return { rows, oneMoment: true, final, lockedThrough: locked_through };
+  };
+  const none = { rows: [], oneMoment: true, final: false, lockedThrough: '' };
+  const { start, end, changed } = linesOnly
+    ? { start: none, end: none, changed: false }
+    : await readRange(balance, { from, to });
+  const read = await ledger.listAccountLines(tenant, ledgerId, ledgerAccount, {
     from_date: from,
     to_date: to,
     page_size: size,
     page_token: page,
   });
   const entries = [...new Set(read.lines.map(({ entry_id }) => entry_id))];
-  const kinds = await database.withTenant(tenant, async (client) => {
-    const { rows } = await client.query<{ entryId: string; kind: string }>(
-      `SELECT entry_id AS "entryId", kind FROM postings
-       WHERE tenant_id = $1 AND state = 'booked' AND entry_id = ANY($2)`,
-      [tenant, entries],
-    );
-    return new Map(rows.map(({ entryId, kind }) => [entryId, kind]));
+  const ours = await database.withTenant(tenant, async (client) => {
+    const { rows } = await client.query<Posted>(postedEntries, [tenant, entries]);
+    return new Map(rows.map((posted) => [posted.entryId, posted]));
   });
   const lines = read.lines.map((line) => {
     const money = { amount: line.amount, currency: line.currency };
+    const posted = ours.get(line.entry_id);
     return {
       date: line.posting_date,
       entryId: line.entry_id,
       key: line.entry_external_id,
-      kind: kinds.get(line.entry_id) ?? null,
+      kind: posted?.kind ?? null,
+      description: posted?.description ?? null,
+      bankLineId: posted?.bankLineId ?? null,
+      documents: posted?.documents ?? [],
       decimals: decimalsOf(line.currency) ?? null,
       debit: line.side === 'SIDE_DEBIT' ? money : null,
       credit: line.side === 'SIDE_CREDIT' ? money : null,
     };
   });
-  return { ...view, lines, next: read.next_page_token || null, final: read.final, lockedThrough: read.locked_through };
+  return {
+    ...view,
+    balanceBefore: balances(start),
+    balanceAtEnd: balances(end),
+    changedWhileReading: changed,
+    lines,
+    next: read.next_page_token || null,
+    final: read.final,
+    lockedThrough: read.locked_through,
+  };
 }

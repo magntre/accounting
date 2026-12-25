@@ -41,9 +41,9 @@ export function accountLinesCsv(pages: AccountLinesPage[]): string {
   const { account } = pages[0];
   const note = notes(pages.at(-1)!);
   return writeCsv(
-    ['date', 'code', 'name', 'entry', 'entry id', 'currency', 'debit', 'credit', 'note'],
+    ['date', 'code', 'name', 'entry', 'entry id', 'currency', 'debit', 'credit', 'note', 'description'],
     pages.flatMap(({ lines }) =>
-      lines.map(({ date, key, entryId, debit, credit }) => [
+      lines.map(({ date, key, entryId, description, documents, debit, credit }) => [
         date,
         account.code,
         account.name,
@@ -53,6 +53,7 @@ export function accountLinesCsv(pages: AccountLinesPage[]): string {
         amount(debit),
         amount(credit),
         note,
+        [description, ...documents.map(({ kind, number, party }) => `${kind} ${number} ${party}`)].filter(Boolean).join('; '),
       ]),
     ),
   );

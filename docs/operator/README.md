@@ -188,6 +188,17 @@ read account by account: it says `oneMoment: false`, leaves out the ledger
 accounts that are not in the chart and answers `balanced: null`, as it cannot
 tell. A currency other than the home currency is not converted.
 
+Each line of an account carries `description` and `bankLineId`, the text and id
+of the bank line it or the entry it reverses was coded from, and `documents`,
+what that line paid: id, kind, number and party. They are read from accounting's
+own database and are never sent to the ledger. `balanceBefore` and
+`balanceAtEnd` are the account's balance before `from` and at the end of `to`,
+one per currency, none meaning nothing; `changedWhileReading: true` says
+something was booked before the range while they were read: ask again. They are
+read apart from the lines, so an entry booked meanwhile with a date in the range
+can be in one and not the other. The CSV of the lines has a last column
+`description`, the bank text and each document paid, and no balances.
+
 The profit and loss is the ledger's balance at the end of the range less the
 balance the day before it. Income and expense are both given as positive figures,
 and a profit is what is left of income after expense, a loss being negative. With
