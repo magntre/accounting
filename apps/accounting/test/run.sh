@@ -80,8 +80,16 @@ expect 0 "booked $entry" outbox deliver
 [ "$(query ledger 'SELECT count(*) FROM entries')" = 1 ] || fail 'the entry was booked twice'
 echo 'ok: sent again, booked once'
 
+expect 0 'acc:opening/1/void 2026-04-01 booked' reverse --posting acc:opening/1 --book
+[ "$(query ledger 'SELECT count(*) FROM (SELECT account_id FROM lines GROUP BY 1
+  HAVING sum(CASE side WHEN 1 THEN amount ELSE -amount END) <> 0) AS unsettled')" = 0 ] || fail 'the reversal left balances'
+opening 1500.00 | expect 0 'acc:opening/2 2026-04-01 booked' \
+  opening-balances --date 2026-04-01 --book --difference=1100.00
+expect 0 'is in the ledger' outbox verify
+echo 'ok: reversed, and booked anew'
+
 fresh_database
 opening 1600.00 | expect 1 "conflicted.*$entry" \
   opening-balances --date 2026-04-01 --book --difference=1200.00
-[ "$(query ledger 'SELECT count(*) FROM entries')" = 1 ] || fail 'the entry was booked twice'
+[ "$(query ledger 'SELECT count(*) FROM entries')" = 3 ] || fail 'the entry was booked twice'
 echo 'ok: the end-to-end test passed'

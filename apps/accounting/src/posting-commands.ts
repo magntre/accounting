@@ -1,4 +1,5 @@
 import { openingFile, planOpening, saveOpening, type Opening } from './books/opening-balances.ts';
+import { planReversal, saveReversal } from './books/reversal.ts';
 import { exit, refuse, type Command, type Output, type Services } from './command.ts';
 import { logged } from './ledger.ts';
 import { formatAmount } from './money.ts';
@@ -51,6 +52,12 @@ function describeOpening(opening: Opening, { say }: Output): void {
   }
 }
 
+async function send(context: Delivery, id: string, output: Output): Promise<number> {
+  const done = await deliverPending(context);
+  const sent = done.length ? done : (await context.store.postings()).filter((posting) => posting.id === id);
+  return report(sent, output);
+}
+
 const openingBalances: Command = {
   required: ['tenant', 'date'],
   optional: ['difference'],
@@ -74,10 +81,28 @@ const openingBalances: Command = {
     }
     const id = await saveOpening(services.database, tenant!, opening);
     if (typeof id !== 'string') return refuse(id, output);
-    const context = delivery(services, tenant!, 'opening-balances', output);
-    const done = await deliverPending(context);
-    const sent = done.length ? done : (await context.store.postings()).filter((posting) => posting.id === id);
-    return report(sent, output);
+    return send(delivery(services, tenant!, 'opening-balances', output), id, output);
+  },
+};
+
+const reverse: Command = {
+  required: ['tenant', 'posting'],
+  flags: ['book'],
+  writes: true,
+  ledger: ({ book }) => book !== undefined,
+  act: async (services, { tenant, posting, book }, output) => {
+    const missing = await noBooks(services, tenant!);
+    if (missing) return refuse(missing, output);
+    const original = await planReversal(services.database, tenant!, posting!);
+    if ('refused' in original) return refuse(original, output);
+    const { key, date, lines } = original;
+    output.say(`reversal of ${key}, dated ${date}: ${lines} lines with debit and credit swapped`);
+    if (!book) {
+      output.say('nothing is written; to book it, run this again with --book');
+      return exit.done;
+    }
+    const id = await saveReversal(services.database, tenant!, original);
+    return send(delivery(services, tenant!, 'reverse', output), id, output);
   },
 };
 
@@ -126,6 +151,7 @@ const verify: Command = {
 
 export const postingCommands: Record<string, Command> = {
   'opening-balances': openingBalances,
+  reverse,
   'outbox list': list,
   'outbox deliver': deliver,
   'outbox verify': verify,

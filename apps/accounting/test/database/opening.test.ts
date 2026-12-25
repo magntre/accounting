@@ -3,6 +3,8 @@ import { randomUUID } from 'node:crypto';
 import { after, before, test } from 'node:test';
 import { status } from '@grpc/grpc-js';
 import pg from 'pg';
+import type { Entry } from '../../../../libs/ledger/src/index.ts';
+import { planReversal, saveReversal } from '../../src/books/reversal.ts';
 import { exit, run, type Host } from '../../src/commands.ts';
 import { Database } from '../../src/database/database.ts';
 import { loadMigrations, migrate } from '../../src/database/migrations.ts';
@@ -94,4 +96,34 @@ test('opening balances are written only with --book and the difference, and only
     ['acc:opening/1 entry of acc:opening/1 is in the ledger'],
   ]);
   assert.match((await command(opening, file, randomUUID()))[1].join(), /books are not set up/);
+});
+
+test('a booked opening is reversed once with its sides swapped, and a new one gets the next key', async () => {
+  const reverse = 'reverse --posting acc:opening/1';
+  const voided = 'acc:opening/1/void 2026-04-01 booked entry of acc:opening/1/void';
+
+  assert.match((await command(reverse))[1].at(-1)!, /nothing is written/);
+  assert.match((await command('reverse --posting acc:opening/9 --book'))[1].join(), /no posting with this key/);
+  const server = new Database(new pg.Pool(at('accounting_server')));
+  const original = await planReversal(server, tenant, 'acc:opening/1');
+  assert.ok(!('refused' in original));
+  await saveReversal(server, tenant, original);
+  await server.close();
+  const early = await command('opening-balances --date 2026-04-01 --book --difference=1.00', 'code,debit,credit\n100,1,');
+  assert.match(early[1].join(), /reversal that is not booked/);
+  for (const _again of [1, 2]) {
+    const [code, out] = await command(`${reverse} --book`);
+    assert.deepEqual([code, out.at(-1)], [exit.done, voided]);
+  }
+  const sides = (key: string) => (entries.get(`entry of ${key}`) as Entry).lines.map(({ side }) => side);
+  assert.deepEqual(sides('acc:opening/1'), ['SIDE_DEBIT', 'SIDE_CREDIT']);
+  assert.deepEqual(sides('acc:opening/1/void'), ['SIDE_CREDIT', 'SIDE_DEBIT']);
+  assert.equal((entries.get('entry of acc:opening/1/void') as Entry).reverses_entry_id, 'entry of acc:opening/1');
+  assert.match((await command('reverse --posting acc:opening/1/void --book'))[1].join(), /a reversal is not reversed/);
+
+  const again = 'opening-balances --date 2026-04-01 --book --difference=2.00';
+  const [code, out] = await command(again, 'code,debit,credit\n100,2,');
+  assert.deepEqual([code, out.at(-1)], [exit.done, 'acc:opening/2 2026-04-01 booked entry of acc:opening/2']);
+  assert.equal((await command(again, 'code,debit,credit\n100,2,'))[1].at(-1), out.at(-1));
+  assert.equal((await command('outbox verify'))[0], exit.done);
 });

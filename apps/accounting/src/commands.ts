@@ -59,6 +59,7 @@ const usage = `usage: accounting migrate | check | serve
        accounting setup --tenant T --country NZ --currency NZD --time-zone Pacific/Auckland [--by NAME]
        accounting accounts import --tenant T [--by NAME] < chart.csv
        accounting opening-balances --tenant T --date D [--book [--difference=X]] [--by NAME] < balances.csv
+       accounting reverse --tenant T --posting KEY [--book] [--by NAME]
        accounting outbox deliver --tenant T [--by NAME]
        accounting outbox list | verify --tenant T
        accounting users add --tenant T --provider P --name N [--by NAME]
