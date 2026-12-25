@@ -8,6 +8,7 @@ import { test } from 'node:test';
 import * as grpc from '@grpc/grpc-js';
 import { channelCredentials, strictOptions } from '../../platform/src/index.ts';
 import { certificate, type Identity } from '../../platform/src/test-certificates.ts';
+import { checkOwnCertificate } from './certificates.ts';
 import { parseKeySet, type KeySource } from './key-set.ts';
 import { CallError, startListener, type ListenerOptions } from './listener.ts';
 import type { Handler } from './method-table.ts';
@@ -211,6 +212,7 @@ const bad: [string, Identity][] = [
   ['of another authority', certificate('stranger', 'ml-dsa-87', otherCa, false, ['client'])],
   ['under a classical authority', mixedCaller],
   ['that is an authority', certificate('second authority', 'ml-dsa-87', callerCa, true, ['client'])],
+  ['that is an authority which only signs', certificate('third authority', 'ml-dsa-87', callerCa, true, ['client'], { signsOnly: true })],
   ['with no extended key usage', certificate('unmarked', 'ml-dsa-87', callerCa)],
   ['for servers', certificate('a server', 'ml-dsa-87', callerCa, false, ['server'])],
   ['for both sides', certificate('both', 'ml-dsa-87', callerCa, false, ['client', 'server'])],
@@ -338,12 +340,20 @@ test('a connection over the limit is closed and counted', async (t) => {
   assert.equal(running.refusedConnections().TOO_MANY_CONNECTIONS, 1);
 });
 
+const leafWith = (constraints: Buffer) => certificate('s', 'ml-dsa-87', serverCa, false, ['server'], { constraints });
+
+test('a leaf that its basic constraints mark as no authority is accepted', () => {
+  for (const constraints of [[0x30, 0], [0x30, 3, 1, 1, 0]]) checkOwnCertificate(leafWith(Buffer.from(constraints)).cert);
+});
+
 const unfit: [string, RegExp, Identity][] = [
   ['a classical authority', /signed with ecdsa/, certificate('s', 'ml-dsa-87', classicalCa, false, ['server'])],
   ['an ML-DSA-65 key', /ml-dsa-65 key/, certificate('s', 'ml-dsa-65', serverCa, false, ['server'])],
   ['no extended key usage', /extended key usage/, certificate('s', 'ml-dsa-87', serverCa)],
   ['client authentication', /extended key usage/, caller],
   ['an authority as the leaf', /certificate authority/, certificate('s', 'ml-dsa-87', serverCa, true, ['server'])],
+  ['an authority which only signs as the leaf', /certificate authority/, certificate('s', 'ml-dsa-87', serverCa, true, ['server'], { signsOnly: true })],
+  ['a leaf with unreadable basic constraints', /cannot be read/, leafWith(Buffer.from([0x30, 0x80]))],
   ['no certificate', /holds no certificate/, { cert: Buffer.from(''), key: server.key }],
 ];
 

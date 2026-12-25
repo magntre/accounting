@@ -44,6 +44,7 @@ export function certificate(
   issuer?: Authority,
   ca = !issuer,
   usage: (keyof typeof usages)[] = [],
+  { signsOnly = false, constraints }: { signsOnly?: boolean; constraints?: Buffer } = {},
 ): Authority {
   const options = algorithm === 'ec' ? { namedCurve: 'P-384' } : undefined;
   const { publicKey, privateKey } = generateKeyPairSync(algorithm as 'ec', options as { namedCurve: string });
@@ -60,7 +61,15 @@ export function certificate(
     sequence(time(new Date(Date.now() - 3_600_000)), time(new Date(Date.now() + 86_400_000))),
     named(name),
     publicKey.export({ type: 'spki', format: 'der' }),
-    der(0xa3, sequence(purpose, ...(usage.length ? [extension('2.5.29.37', sequence(...usage.map((u) => oid(usages[u]))))] : []))),
+    der(
+      0xa3,
+      sequence(
+        purpose,
+        ...(constraints ? [extension('2.5.29.19', constraints)] : []),
+        ...(usage.length ? [extension('2.5.29.37', sequence(...usage.map((u) => oid(usages[u]))))] : []),
+        ...(signsOnly ? [extension('2.5.29.15', der(0x03, Buffer.from([7, 0x80])))] : []),
+      ),
+    ),
   );
   const signature = sign(signing.hash, body, issuer?.signer ?? privateKey);
   const encoded = sequence(body, identifier, bits(signature)).toString('base64');
