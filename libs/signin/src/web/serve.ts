@@ -1,8 +1,22 @@
 import { randomBytes } from 'node:crypto';
+import { readdirSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Clock } from '../clock.ts';
 import { addressKey, RateLimit } from './limits.ts';
-import { assetCaching, isCallback, isIndex, isPage, noncePlaceholder, refusal, securityHeaders, startsSignIn, type Refusal } from './rules.ts';
+import {
+  assetCaching,
+  compressedType,
+  encodingFor,
+  isCallback,
+  isIndex,
+  isPage,
+  noncePlaceholder,
+  refusal,
+  securityHeaders,
+  startsSignIn,
+  withoutEncoding,
+  type Refusal,
+} from './rules.ts';
 
 type Request = IncomingMessage & { path: string };
 type Response = ServerResponse & { locals: { nonce?: string } };
@@ -53,6 +67,24 @@ function page(index: string, only: (request: Request) => boolean): Middleware {
   };
 }
 
+function compressed(root: string): Middleware {
+  const files = new Set(readdirSync(root, { recursive: true, encoding: 'utf8' }).map((file) => `/${file}`));
+  return (request, response, next) => {
+    const { path } = request;
+    const type = compressedType(path);
+    if (!type || !isPage(request.method ?? '', path)) return next();
+    response.setHeader('Vary', 'Accept-Encoding');
+    const accepted = String(request.headers['accept-encoding'] ?? '');
+    const encoding = encodingFor(accepted, (suffix) => files.has(path + suffix));
+    if (encoding) {
+      response.setHeader('Content-Type', type);
+      response.setHeader('Content-Encoding', encoding.name);
+      request.url = path + encoding.suffix;
+    }
+    next();
+  };
+}
+
 export type StaticHost = {
   use(middleware: Middleware): unknown;
   useStaticAssets(
@@ -63,10 +95,11 @@ export type StaticHost = {
 
 export function serveInterface(host: StaticHost, { root, index }: { root: string; index: string }): void {
   host.use(page(index, (request) => isPage(request.method ?? '', request.path) && isIndex(request.path)));
+  host.use(compressed(root));
   host.useStaticAssets(root, {
     index: false,
     redirect: false,
-    setHeaders: (response, path) => response.setHeader('Cache-Control', assetCaching(path)),
+    setHeaders: (response, path) => response.setHeader('Cache-Control', assetCaching(withoutEncoding(path))),
   });
   host.use(page(index, (request) => isPage(request.method ?? '', request.path)));
 }

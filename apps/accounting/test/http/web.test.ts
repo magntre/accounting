@@ -21,6 +21,10 @@ writeFileSync(join(directory, 'key.pem'), leaf.key);
 mkdirSync(join(directory, 'public'));
 writeFileSync(join(directory, 'public', 'index.html'), '<app-root ngCspNonce="__CSP_NONCE__"></app-root>');
 writeFileSync(join(directory, 'public', 'main-ABCDEF12.js'), 'run()');
+writeFileSync(join(directory, 'public', 'main-ABCDEF12.js.br'), 'packed');
+writeFileSync(join(directory, 'public', 'main-ABCDEF12.js.gz'), 'zipped');
+mkdirSync(join(directory, 'public', 'api'));
+writeFileSync(join(directory, 'public', 'api', 'answer.js.br'), 'packed');
 
 const tenant = '6f1c9e2a-3b4d-4c5e-8f90-123456789abc';
 const user = '7a2d0f3b-4c5e-4d6f-9a01-23456789abcd';
@@ -323,6 +327,24 @@ test('a hashed file is served for good, with the same headers', async () => {
   assert.equal(answer.body, 'run()');
   assert.equal(answer.headers['cache-control'], 'public, max-age=31536000, immutable');
   assert.equal(answer.headers['x-content-type-options'], 'nosniff');
+});
+
+test('a file packed at build time goes out packed to a browser that takes it, and an answer of the API never', async () => {
+  const packed = await send('GET', '/main-ABCDEF12.js?v=1', { 'accept-encoding': 'gzip, br' });
+  assert.equal(packed.body, 'packed');
+  assert.equal(packed.headers['content-encoding'], 'br');
+  assert.equal(packed.headers['content-type'], 'text/javascript; charset=utf-8');
+  assert.equal(packed.headers['cache-control'], 'public, max-age=31536000, immutable');
+  assert.equal(packed.headers.vary, 'Accept-Encoding');
+  const zipped = await send('GET', '/main-ABCDEF12.js', { 'accept-encoding': 'gzip' });
+  assert.deepEqual([zipped.body, zipped.headers['content-encoding']], ['zipped', 'gzip']);
+  assert.equal(zipped.headers['content-type'], 'text/javascript; charset=utf-8');
+  const plain = await send('GET', '/main-ABCDEF12.js', { 'accept-encoding': 'identity' });
+  assert.deepEqual([plain.body, plain.headers['content-encoding'], plain.headers.vary], ['run()', undefined, 'Accept-Encoding']);
+  const underApi = await send('GET', '/api/answer.js', { 'accept-encoding': 'br' });
+  assert.equal(underApi.status, 404);
+  assert.notEqual(underApi.body, 'packed');
+  assert.equal(underApi.headers['content-encoding'], undefined);
 });
 
 test('no path leads out of the served directory', async () => {
