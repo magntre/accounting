@@ -4,6 +4,7 @@ import { writeCsv, type Cell } from '../csv.ts';
 import type { Database } from '../database/database.ts';
 import { record } from '../users/events.ts';
 import { zipper } from './archive.ts';
+import { plain } from './plain.ts';
 
 export const exportedTables = [
   'accounts',
@@ -112,7 +113,12 @@ async function* everything(client: PoolClient, tenant: string, began: Date): Asy
     } while (after);
     tables.push({ table, rows: count, files });
   }
-  const manifest = { format: 1, began: began.toISOString(), tables, leftOut: leftOutTables };
+  const readable = [];
+  for await (const { name, rows, data } of plain(client, tenant)) {
+    readable.push({ name, rows, sha256: createHash('sha256').update(data).digest('hex'), bytes: data.length });
+    yield await zip.entry(name, data);
+  }
+  const manifest = { format: 1, began: began.toISOString(), tables, plain: readable, leftOut: leftOutTables };
   yield await zip.entry('manifest.json', Buffer.from(JSON.stringify(manifest, null, 2)));
   yield zip.end();
 }
