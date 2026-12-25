@@ -676,10 +676,17 @@ one.
 
 `listen` also serves the [invoice contract](../../proto/magntre/invoices/v1/invoices.proto)
 under the scope `accounting.invoices`
-([why](../adr/0009-invoices-from-a-billing-system.md)). So far it takes contacts only:
-`UpsertContact` stores one per tenant and source id, and `ReceiveInvoice` answers
-`UNAVAILABLE`, so a sender keeps its invoices and tries again. A refused contact names the field in `magntre-field`, and no
-contact is logged.
+([why](../adr/0009-invoices-from-a-billing-system.md)). `UpsertContact` stores one
+contact per tenant and source id. A refused contact names the field in
+`magntre-field`, and no contact is logged.
+
+`ReceiveInvoice` books an invoice and its payments, or holds the delivery and says
+why. Before the billing system is pointed here, set up the books and the tax
+settings, give accounts the roles `receivable`, `sales` (an income account),
+`tax` and `tax_pending`, and map each gateway. A held delivery cannot yet be
+released here, and sending it again unchanged leaves it held. A missing role
+fails the call, and the sender tries again. The postings wait for `outbox run`
+or `outbox deliver`; one that the ledger refuses cannot yet be sent again.
 
 A payment a billing system reports will go to a clearing account, never
 straight to a bank account: the bank line that pays it out is coded to the same
