@@ -16,12 +16,13 @@ export const payRoles = [
   'net_pay_payable',
 ] as const;
 
-export type PayAccount = { role: (typeof payRoles)[number]; code: string | null };
+export type PayRole = (typeof payRoles)[number];
+export type PayAccount = { role: PayRole; code: string | null };
 export type Candidate = { id: string; type: AccountType; role: string | null; bank: boolean };
 
-const costs: PayAccount['role'][] = ['wages', 'employer_retirement'];
+const costs: PayRole[] = ['wages', 'employer_retirement'];
 
-function typesOf(role: PayAccount['role']): AccountType[] {
+function typesOf(role: PayRole): AccountType[] {
   if (costs.includes(role)) return ['expense'];
   return role === 'other_deductions_payable' ? ['liability', 'asset', 'income'] : ['liability'];
 }
@@ -33,7 +34,7 @@ export function judgePayAccount(role: string, account: Candidate | undefined): R
   if (!account) return refused({ code: 'no_account', message: 'no account has this code' });
   if (account.role) return refused({ code: 'role_taken', message: `the account already has the role ${account.role}` });
   if (account.bank) return refused({ code: 'bank_account', message: 'a payroll role is never booked to a bank account' });
-  const types = typesOf(role as PayAccount['role']);
+  const types = typesOf(role as PayRole);
   if (!types.includes(account.type)) {
     return refused({ code: 'role_type', message: `the role ${role} needs an account of type ${types.join(' or ')}` });
   }
