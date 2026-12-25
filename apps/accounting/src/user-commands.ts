@@ -2,7 +2,7 @@ import { exit, refuse, type Command, type Output, type Values } from './command.
 import type { Database } from './database/database.ts';
 import { refused } from './refusal.ts';
 import { SettingsError, type Env } from './settings.ts';
-import { providerNames } from './signin/settings.ts';
+import { providerNames } from '../../../libs/signin/src/settings.ts';
 import { addUser, disableUser, issueCode, listUsers, unlinkUser, type Issued, type Operator } from './users/users.ts';
 
 export function codeMinutes(env: Env): number {
@@ -28,7 +28,7 @@ const add: Command = {
   writes: true,
   act: async ({ database }, values, output, _host, env) => {
     const input = { name: values.name!, provider: values.provider!, minutes: codeMinutes(env) };
-    const names = providerNames(env);
+    const names = providerNames(env, 'ACCOUNTING');
     if (names.length && !names.includes(input.provider)) {
       return refuse(refused({ code: 'bad_provider', message: `the provider must be one of ${names.join(', ')}` }), output);
     }

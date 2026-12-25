@@ -1,5 +1,5 @@
 import * as openid from 'openid-client';
-import type { Clock } from '../web/limits.ts';
+import type { Clock } from './clock.ts';
 import type { ProviderSettings } from './settings.ts';
 
 export type Identity = { issuer: string; subject: string; email: string | null };

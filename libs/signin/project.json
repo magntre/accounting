@@ -1,0 +1,19 @@
+{
+  "name": "signin",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "library",
+  "targets": {
+    "typecheck": {
+      "cache": true,
+      "inputs": ["{workspaceRoot}/libs/**/*", "{workspaceRoot}/tsconfig.base.json"],
+      "executor": "nx:run-commands",
+      "options": { "command": "tsc -p libs/signin/tsconfig.json" }
+    },
+    "test": {
+      "cache": true,
+      "inputs": ["{workspaceRoot}/libs/**/*"],
+      "executor": "nx:run-commands",
+      "options": { "command": "node --test \"libs/signin/src/**/*.test.ts\"" }
+    }
+  }
+}

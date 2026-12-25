@@ -1,7 +1,7 @@
 import { Body, Controller, Get, HttpCode, Inject, Post, Req, Res } from '@nestjs/common';
 import type { IncomingMessage } from 'node:http';
 import { routes, type Providers, type SignInStart } from '../../../../libs/api/src/routes.ts';
-import { SignIn } from '../signin/flow.ts';
+import { SignIn } from '../../../../libs/signin/src/flow.ts';
 import { Needs } from './needs.ts';
 import { publicRoute } from './permissions.ts';
 import { noteFailure, type Response } from './response.ts';

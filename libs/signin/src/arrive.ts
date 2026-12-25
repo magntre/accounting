@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
-import type { Database } from '../database/database.ts';
-import { record } from '../users/events.ts';
+import type { Database } from '../../database/src/database.ts';
+import { record } from './events.ts';
 import type { Identity } from './provider.ts';
 import { startSession } from './sessions.ts';
 import type { SessionLimits } from './settings.ts';

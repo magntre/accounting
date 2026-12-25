@@ -14,7 +14,7 @@ import {
 import { APP_FILTER, APP_GUARD } from '@nestjs/core';
 import type { Send } from '../books/submit-opening.ts';
 import { Database } from '../database/database.ts';
-import { SignIn } from '../signin/flow.ts';
+import { SignIn } from '../../../../libs/signin/src/flow.ts';
 import { BankController } from './bank.controller.ts';
 import { BooksController, sendPending } from './books.controller.ts';
 import { ApiError } from './errors.ts';

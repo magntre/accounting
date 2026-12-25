@@ -6,7 +6,7 @@ import { exit, run, type Host } from '../../src/commands.ts';
 import { judge, readFacts } from '../../src/database/check.ts';
 import { Database } from '../../src/database/database.ts';
 import { loadMigrations, migrate } from '../../src/database/migrations.ts';
-import { hashCode } from '../../src/users/code.ts';
+import { hashCode } from '../../../../libs/signin/src/code.ts';
 
 const name = `test_${randomUUID().replaceAll('-', '')}`;
 const at = (user: string, database = name) => ({ connectionString: `postgres://${user}@postgres:5432/${database}` });

@@ -1,4 +1,5 @@
 import { errors, type ErrorBody, type ErrorCode, type ErrorDetail } from '../../../../libs/api/src/errors.ts';
+import { SignInError } from '../../../../libs/signin/src/flow.ts';
 import type { Refused } from '../refusal.ts';
 
 export { errors, type ErrorCode };
@@ -25,7 +26,7 @@ export function rejected({ refused }: Refused): ApiError {
 }
 
 export function codeFor(error: unknown): ErrorCode {
-  if (error instanceof ApiError) return error.code;
+  if (error instanceof ApiError || error instanceof SignInError) return error.code;
   const status = (error as { status?: unknown; getStatus?: () => unknown }) ?? {};
   const given = typeof status.getStatus === 'function' ? status.getStatus() : status.status;
   const known = Object.entries(errors).find(([, entry]) => entry.status === given);

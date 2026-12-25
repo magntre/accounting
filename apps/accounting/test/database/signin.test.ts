@@ -4,11 +4,12 @@ import { after, before, test } from 'node:test';
 import pg from 'pg';
 import { Database } from '../../src/database/database.ts';
 import { loadMigrations, migrate } from '../../src/database/migrations.ts';
-import { SignIn } from '../../src/signin/flow.ts';
+import { cookies } from '../../src/signin/cookies.ts';
+import { SignIn } from '../../../../libs/signin/src/flow.ts';
 import { addUser, disableUser, issueCode, unlinkUser, type Issued, type Operator } from '../../src/users/users.ts';
 import { exit } from '../../src/command.ts';
 import { userCommands } from '../../src/user-commands.ts';
-import { testProvider } from '../provider/provider.ts';
+import { testProvider } from '../../../../libs/signin/test/provider.ts';
 
 const name = `test_${randomUUID().replaceAll('-', '')}`;
 const at = (user: string, database = name) => ({ connectionString: `postgres://${user}@postgres:5432/${database}` });
@@ -58,7 +59,7 @@ before(async () => {
       client.query("INSERT INTO books VALUES ($1, 'ledger', 'NZ', 'NZD', 'UTC')", [tenant]),
     );
   }
-  const settings = { origin, sessions: { idleMinutes: 30, hours: 1 }, providers: [provider.settings] };
+  const settings = { origin, cookies, sessions: { idleMinutes: 30, hours: 1 }, providers: [provider.settings] };
   signIn = new SignIn(server, settings, () => clock.now, provider.fetch);
 });
 
