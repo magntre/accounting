@@ -222,3 +222,29 @@ test('the content is the invoice and what was paid, in any order', () => {
   assert.notEqual(read({ invoice: { ...invoice, lines: [...invoice.lines].reverse() }, payments: [payment, second] }).content.hash, hash);
   assert.notEqual(read({ payments: [payment, second], refunds: [refund] }).content.hash, hash);
 });
+
+test('a sound invoice is read as the sale it books', () => {
+  const zero = { ...free, treatment: 'TAX_TREATMENT_ZERO_RATED', zero_rating_ground: 'EXPORTED_SERVICES' };
+  const { sale } = read({ invoice: { ...invoice, lines: [line, zero] } });
+  assert.deepEqual(sale!.lines, [
+    { code: 'standard_sale', net: 1000n, tax: 150n },
+    { code: 'zero_sale', reason: 'service_to_non_resident', net: 300n, tax: 0n },
+  ]);
+  assert.deepEqual(sale!.payments, [
+    { key: '["card","p1"]', gateway: 'card', date: '2026-07-09', currency: 'NZD', applied: 1450n },
+  ]);
+  const treated = (change: object) => {
+    const { sale } = read({ invoice: { ...invoice, lines: [line, { ...free, ...change }] } as typeof invoice });
+    return [sale!.lines[1]!.code, sale!.lines[1]!.reason];
+  };
+  const grounded = (zero_rating_ground: string) => treated({ treatment: 'TAX_TREATMENT_ZERO_RATED', zero_rating_ground });
+  assert.deepEqual(['EXPORTED_GOODS', 'GOING_CONCERN', 'LAND'].map(grounded), [
+    ['zero_sale', 'exported_goods'],
+    ['zero_sale', 'going_concern'],
+    ['zero_sale', 'land'],
+  ]);
+  assert.deepEqual(treated({ treatment: 'TAX_TREATMENT_EXEMPT' }), ['exempt', undefined]);
+  assert.deepEqual(treated({ treatment: 'TAX_TREATMENT_OUTSIDE_SCOPE' }), ['outside', undefined]);
+  const held = read({ invoice: { ...invoice, total: nzd('1') } });
+  assert.deepEqual([held.held, held.sale], ['LINES_TOTAL', undefined]);
+});

@@ -47,12 +47,18 @@ export type HeldReason =
 
 export type Content = { hash: string; fields: string; closed: boolean; payments: Record<string, string> };
 
+export type TaxTreatment = { code: 'standard_sale' | 'zero_sale' | 'exempt' | 'outside'; reason?: string };
+export type SaleLine = TaxTreatment & { net: bigint; tax: bigint };
+export type SalePayment = { key: string; gateway: string; date: string; currency: string; applied: bigint };
+export type Sale = { date: string; currency: string; lines: SaleLine[]; payments: SalePayment[] };
+
 export type Delivery = {
   invoiceId: string;
   sentAt?: bigint;
   contact?: Contact;
   content: Content;
   held?: HeldReason;
+  sale?: Sale;
 };
 
 const identifier = /^[\x20-\x7e]{1,128}$/;
@@ -62,7 +68,13 @@ const invoiceNumber = /^\P{Cc}{1,50}$/u;
 const description = /^\P{Cc}{1,500}$/u;
 const wholeAmount = /^-?(0|[1-9][0-9]{0,14})$/;
 const currencyCode = /^[A-Z]{3}$/;
-const grounds = ['EXPORTED_SERVICES', 'EXPORTED_GOODS', 'GOING_CONCERN', 'LAND', 'OTHER'];
+const zeroReasons: Record<string, string> = {
+  EXPORTED_SERVICES: 'service_to_non_resident',
+  EXPORTED_GOODS: 'exported_goods',
+  GOING_CONCERN: 'going_concern',
+  LAND: 'land',
+};
+const grounds = [...Object.keys(zeroReasons), 'OTHER'];
 const treatments = ['TAX_TREATMENT_ZERO_RATED', 'TAX_TREATMENT_EXEMPT', 'TAX_TREATMENT_OUTSIDE_SCOPE'];
 const untreated = 'TAX_TREATMENT_UNSPECIFIED';
 
@@ -87,6 +99,7 @@ function withoutEndSpaces(text: string): string {
   return text.slice(start, end);
 }
 
+const paymentKey = ({ gateway, id }: Payment) => JSON.stringify([gateway, id]);
 const digest = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 
 function contentOf(request: DeliveryRequest, invoice: Invoice, number: string): Content {
@@ -99,7 +112,7 @@ function contentOf(request: DeliveryRequest, invoice: Invoice, number: string): 
     invoice.lines.map(lineKey),
   ];
   const payments = request.payments.map((p) => ({
-    key: JSON.stringify([p.gateway, p.id]),
+    key: paymentKey(p),
     terms: [p.date, amountKey(p.amount), amountKey(p.applied_amount ?? p.amount), amountKey(p.fee)],
   }));
   const hash = digest([
@@ -175,7 +188,7 @@ function heldReason(request: DeliveryRequest, invoice: Invoice, number: string, 
   const unexplained = ({ tax, treatment, zero_rating_ground: ground }: (typeof lines)[number]) =>
     tax === 0n && (treatment === untreated || (treatment === 'TAX_TREATMENT_ZERO_RATED' && ['', 'OTHER'].includes(ground)));
   if (lines.some(unexplained)) return 'NO_TAX_REASON';
-  if (new Set(payments.map(({ gateway, id }) => JSON.stringify([gateway, id]))).size < payments.length) {
+  if (new Set(payments.map(paymentKey)).size < payments.length) {
     return 'PAYMENT_ID_IN_USE';
   }
   if (payments.some((payment) => payment.amount!.currency !== currency && payment.applied_amount === null)) {
@@ -184,6 +197,27 @@ function heldReason(request: DeliveryRequest, invoice: Invoice, number: string, 
   const paid = sum(payments.map((payment) => minorOf(payment.applied_amount ?? payment.amount)!));
   if (paid > total) return 'OVERPAID';
   return invoice.closed && paid < total ? 'UNPAID_CLOSED' : undefined;
+}
+
+function treatmentOf({ tax, treatment, zero_rating_ground: ground }: Line): TaxTreatment {
+  if (minorOf(tax) !== 0n) return { code: 'standard_sale' };
+  if (treatment === 'TAX_TREATMENT_ZERO_RATED') return { code: 'zero_sale', reason: zeroReasons[ground] };
+  return { code: treatment === 'TAX_TREATMENT_EXEMPT' ? 'exempt' : 'outside' };
+}
+
+function saleOf(invoice: Invoice, payments: Payment[]): Sale {
+  return {
+    date: invoice.billing_date,
+    currency: invoice.total!.currency,
+    lines: invoice.lines.map((line) => ({ ...treatmentOf(line), net: minorOf(line.net)!, tax: minorOf(line.tax)! })),
+    payments: payments.map((payment) => ({
+      key: paymentKey(payment),
+      gateway: payment.gateway,
+      date: payment.date,
+      currency: payment.amount!.currency,
+      applied: minorOf(payment.applied_amount ?? payment.amount)!,
+    })),
+  };
 }
 
 export function readDelivery(request: DeliveryRequest, now: Date, latest: string): Delivery | { unreadable: true } {
@@ -195,5 +229,6 @@ export function readDelivery(request: DeliveryRequest, now: Date, latest: string
   if (sentAt === undefined) return { ...delivery, held: 'BAD_VALUE' };
   const contact = readContact(request.contact, now);
   if ('field' in contact) return { ...delivery, sentAt, held: 'BAD_VALUE' };
-  return { ...delivery, sentAt, contact, held: heldReason(request, invoice, number, latest) };
+  const held = heldReason(request, invoice, number, latest);
+  return { ...delivery, sentAt, contact, held, sale: held ? undefined : saleOf(invoice, request.payments) };
 }
