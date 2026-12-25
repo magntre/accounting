@@ -72,7 +72,7 @@ accounting_target() {
       "name": "accounting",
       "address": "accounting-feed:8443",
       "registeredBy": "accounting",
-      "scopes": ["accounting.bank_lines"]
+      "scopes": ["accounting.bank_lines", "accounting.invoices"]
     }
 TARGET
 }
@@ -197,8 +197,8 @@ grep -q "\"$(digest "$bundle/accounting/core.secret")\"" "$bundle/core/config.js
   accounting_caller >&2
   missing=1
 }
-grep -q '"registeredBy": *"accounting"' "$bundle/core/config.json" || {
-  echo "setup: add this target to \"targets\" in core/config.json and run setup again:" >&2
+grep -q '"accounting\.invoices"' "$bundle/core/config.json" || {
+  echo "setup: add this target to \"targets\" in core/config.json, in place of any for accounting, and run setup again:" >&2
   accounting_target >&2
   missing=1
 }

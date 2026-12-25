@@ -2,6 +2,7 @@ import type { Dated } from '../tax/settings.ts';
 import type { Country } from '../countries/country.ts';
 import type { Day, TaxCode } from '../countries/tax.ts';
 import { refused, type Refusal, type Refused } from '../refusal.ts';
+import { atMost } from '../money.ts';
 import { signedAmount } from './statement.ts';
 
 export const mostParts = 50;
@@ -104,7 +105,7 @@ export function judgeCoding(parts: Part[], { line, accounts, country, settings }
     const unfit = account && accountProblem(account, part.tax, settings !== undefined);
     if (unfit) bad('account', 'account', unfit);
     if (!amount) {
-      bad('amount', 'bad_amount', 'an amount is not zero: a sign if any, then digits with the decimals of the currency');
+      bad('amount', 'bad_amount', `an amount is not zero: a sign if any, then digits with the decimals of the currency, ${atMost(line.currency)}`);
       continue;
     }
     total += amount;

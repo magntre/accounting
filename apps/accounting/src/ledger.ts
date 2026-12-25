@@ -12,6 +12,9 @@ const methods = {
   createAccount: ['CreateAccount', 'ledger.accounts'],
   appendEntry: ['AppendEntry', 'ledger.post'],
   getEntry: ['GetEntry', 'ledger.read'],
+  getBalance: ['GetBalance', 'ledger.read'],
+  getTrialBalance: ['GetTrialBalance', 'ledger.read'],
+  listAccountLines: ['ListAccountLines', 'ledger.read'],
 } as const;
 
 export function logged(ledger: LedgerCalls, fields: string, log: (line: string) => void): LedgerCalls {
@@ -40,6 +43,9 @@ export function logged(ledger: LedgerCalls, fields: string, log: (line: string) 
     createAccount: wrap('createAccount', ledger.createAccount),
     appendEntry: wrap('appendEntry', ledger.appendEntry),
     getEntry: wrap('getEntry', ledger.getEntry),
+    getBalance: wrap('getBalance', ledger.getBalance),
+    getTrialBalance: wrap('getTrialBalance', ledger.getTrialBalance),
+    listAccountLines: wrap('listAccountLines', ledger.listAccountLines),
   };
 }
 

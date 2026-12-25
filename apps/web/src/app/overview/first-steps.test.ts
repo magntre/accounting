@@ -12,7 +12,7 @@ test('new books have both steps to do', () => {
   const steps = firstSteps([fromSetup], null);
   assert.deepEqual(steps.map((step) => step.state), ['To do', 'To do']);
   assert.equal(summaryLine(steps), 'First steps');
-  assert.equal(firstSteps([account, account, fromSetup], null)[0]?.state, 'Done: 2 accounts');
+  assert.equal(firstSteps([account, account, fromSetup], null)[0]?.state, 'Done: 3 accounts');
 });
 
 test('opening balances are done only once booked and not reversed', () => {

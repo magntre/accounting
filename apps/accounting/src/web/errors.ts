@@ -19,7 +19,7 @@ export class ApiError extends Error {
 const conflicts = ['no_books', 'opening_exists', 'reversal_pending', 'bank_first_date', 'difference'];
 
 export function rejected({ refused }: Refused): ApiError {
-  const details = refused.map(({ code, row, column }) => ({ code, row, column }));
+  const details = refused.map(({ code, row, column, value }) => ({ code, row, column, value }));
   if (refused.some(({ code }) => code === 'too_large')) return new ApiError('too_large', { details });
   const conflict = refused.some(({ code }) => conflicts.includes(code));
   return new ApiError(conflict ? 'conflict' : 'refused', { details });

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { formatAmount, parseAmount } from './money.ts';
+import { largestAmount } from '../../../libs/api/src/errors.ts';
+import { atMost, formatAmount, parseAmount } from './money.ts';
 
 test('text becomes minor units', () => {
   for (const [text, minor] of [
@@ -33,4 +34,8 @@ test('anything else is not an amount', () => {
 test('minor units are written with the decimals of the currency', () => {
   const written = [0n, 5n, 100n, -123456n].map((minor) => formatAmount(minor, 'NZD'));
   assert.deepEqual(written, ['0.00', '0.05', '1.00', '-1234.56']);
+});
+
+test('the largest amount the screens name is the largest the server takes', () => {
+  for (const currency of ['NZD', 'EUR', 'USD']) assert.equal(atMost(currency), `at most ${largestAmount}`);
 });

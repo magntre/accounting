@@ -12,7 +12,7 @@ export interface Step {
 const toDo = 'To do';
 
 export function firstSteps(accounts: readonly Account[], opening: OpeningEntry | null): readonly Step[] {
-  const count = ownAccounts(accounts).length;
+  const count = ownAccounts(accounts).length ? accounts.length : 0;
   const current = opening && !opening.reversed ? opening : null;
   return [
     {

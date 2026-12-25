@@ -3,7 +3,7 @@ import type { PoolClient } from 'pg';
 import { readCsv, type CsvRow } from '../csv.ts';
 import { isTenant, type Database } from '../database/database.ts';
 import { dayAfter, earliest, isDate, today } from '../dates.ts';
-import { parseAmount } from '../money.ts';
+import { atMost, parseAmount } from '../money.ts';
 import { refused, type Refusal, type Refused } from '../refusal.ts';
 import { record, type Actor } from '../users/events.ts';
 
@@ -40,13 +40,17 @@ export function judgeOpening(rows: CsvRow[], accounts: Account[], currency: stri
   for (const { row, fields } of rows) {
     const bad = (column: string, code: string, message: string) => problems.push({ code, row, column, message });
     const account = known.get(fields.code);
-    if (seen.has(fields.code)) bad('code', 'repeated_code', 'the code is in the file twice');
+    if (seen.has(fields.code)) {
+      const value = account && fields.code;
+      const message = value ? `the code ${value} is in the file twice` : 'the code is in the file twice';
+      problems.push({ code: 'repeated_code', row, column: 'code', message, value });
+    }
     else if (!account) bad('code', 'unknown_account', 'no account has this code');
     seen.add(fields.code);
     const amounts: { side: Side; amount: bigint }[] = [];
     for (const side of ['debit', 'credit'] as const) {
       const amount = fields[side] ? parseAmount(fields[side], currency) : 0n;
-      if (amount === undefined) bad(side, 'bad_amount', 'an amount is digits with at most the decimals of the currency');
+      if (amount === undefined) bad(side, 'bad_amount', `an amount is digits with at most the decimals of the currency, ${atMost(currency)}`);
       else if (amount) amounts.push({ side, amount });
     }
     if (amounts.length > 1) bad('credit', 'both_sides', 'a row has a debit or a credit, not both');
