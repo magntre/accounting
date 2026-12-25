@@ -9,15 +9,16 @@ import { API, SESSION } from '../services.ts';
 import { returnPreview } from './return-api.ts';
 import { FilingFormComponent } from './filing-form.component.ts';
 import { FilingStore } from './filing-state.ts';
-import { standingOf } from './filing-view.ts';
+import { problemWords, standingOf } from './filing-view.ts';
 import { RecordedReturnsComponent } from './recorded.component.ts';
+import { ReturnBoxesComponent } from './return-boxes.component.ts';
 import { ReturnEntriesComponent } from './return-entries.component.ts';
 import { returnProblem, returnView } from './return-view.ts';
 import type { TaxReturnFiling } from '../../../../../libs/api/src/routes.ts';
 
 @Component({
   selector: 'app-gst-return',
-  imports: [BusinessNameComponent, FilingFormComponent, NoticeComponent, RecordedReturnsComponent, ReturnEntriesComponent, RouterLink],
+  imports: [BusinessNameComponent, FilingFormComponent, NoticeComponent, RecordedReturnsComponent, ReturnBoxesComponent, ReturnEntriesComponent, RouterLink],
   template: `
     @let now = store.state();
     <app-business-name />
@@ -68,26 +69,7 @@ import type { TaxReturnFiling } from '../../../../../libs/api/src/routes.ts';
           @if (view.empty) {
             <p>{{ view.empty }}</p>
           }
-          <div class="boxes">
-            @for (box of view.boxes; track box.number) {
-              <details #part (toggle)="part.open">
-                <summary>
-                  <span class="number">{{ box.number }}</span>
-                  <span class="label">{{ box.label }}</span>
-                  <span class="amount">{{ box.amount }}</span>
-                </summary>
-                <div class="inside">
-                  @if (box.working) {
-                    <p class="muted">{{ box.working }}</p>
-                  } @else if (box.entries?.length && part.open) {
-                    <app-return-entries [entries]="box.entries!" />
-                  } @else if (!box.entries?.length) {
-                    <p class="muted">No entries in this box.</p>
-                  }
-                </div>
-              </details>
-            }
-          </div>
+          <app-return-boxes [boxes]="view.boxes" />
           @if (view.rounding) {
             <p class="muted">{{ view.rounding }}</p>
           }
@@ -107,9 +89,7 @@ import type { TaxReturnFiling } from '../../../../../libs/api/src/routes.ts';
           </p>
           <div class="no-print">
             @if (filing.problem(); as problem) {
-              @if (problem.end === view.end) {
-                <app-notice wrong>{{ problem.words }}</app-notice>
-              }
+              <app-notice wrong>{{ problemWords(problem, view.end) }}</app-notice>
             }
             @if (standing(); as at) {
               @switch (at.kind) {
@@ -152,38 +132,8 @@ import type { TaxReturnFiling } from '../../../../../libs/api/src/routes.ts';
       cursor: pointer;
       padding: var(--s2) 0;
     }
-    .boxes summary {
-      display: grid;
-      grid-template-columns: 2rem 1fr auto 1rem;
-      gap: var(--s2);
-      border-bottom: 1px solid var(--line);
-    }
-    .boxes summary::after {
-      content: '▸' / '';
-      color: var(--ink-2);
-    }
-    .boxes [open] summary::after {
-      content: '▾' / '';
-    }
-    .boxes .amount {
-      font-variant-numeric: tabular-nums;
-      text-align: end;
-    }
-    .inside {
-      padding-inline-start: var(--s6);
-    }
-    .inside > p {
-      margin: 0;
-      padding: var(--s2) 0;
-    }
-    .boxes,
     :host > details {
       max-width: 48rem;
-    }
-    @media (max-width: 700px) {
-      .inside {
-        padding-inline-start: 0;
-      }
     }
   `,
 })
@@ -200,7 +150,10 @@ export class ReturnComponent implements OnChanges {
     if (now.kind !== 'ready' || session.kind !== 'signed-in') return undefined;
     return returnView(now.report, session.session.decimals, today(session.session.timeZone));
   });
-  protected readonly filing = new FilingStore(this.#api);
+  protected readonly filing = new FilingStore(this.#api, () => {
+    const session = this.#session.state();
+    return session.kind === 'signed-in' ? session.session.currency : '';
+  });
   protected readonly today = computed(() => {
     const session = this.#session.state();
     return session.kind === 'signed-in' ? today(session.session.timeZone) : '';
@@ -217,6 +170,7 @@ export class ReturnComponent implements OnChanges {
   private readonly done = viewChild<ElementRef<HTMLElement>>('done');
   protected readonly ended = (end: string) => formatDay(end, 0);
   protected readonly problem = returnProblem;
+  protected readonly problemWords = problemWords;
   protected asked: string | undefined;
 
   constructor() {

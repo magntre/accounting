@@ -22,7 +22,7 @@ const listed = 100;
 
 export const supplyInfoNow = "CASE WHEN s.held_on IS NULL THEN t.supply_info ELSE 'held' END";
 
-export const booked = `SELECT count(*) OVER ()::int AS total, d.id, p.id AS posting, p.reverses_posting_id AS reverses,
+const posted = `SELECT count(*) OVER ()::int AS total, d.id, p.id AS posting, p.reverses_posting_id AS reverses,
     ${countsOn}::text AS date, t.code,
     ${supplyInfoNow} AS "supplyInfo", d.home_net::text AS net, d.home_tax::text AS tax,
     d.home_gross::text AS gross, m.line_id AS "bankLineId", v.description, c.id AS "documentId", c.kind AS "documentKind",
@@ -34,8 +34,10 @@ export const booked = `SELECT count(*) OVER ()::int AS total, d.id, p.id AS post
   LEFT JOIN bank_line_versions v ON v.tenant_id = m.tenant_id AND v.line_id = m.line_id AND v.number = m.line_version
   LEFT JOIN documents c ON c.tenant_id = t.tenant_id AND c.id = t.document_id
   LEFT JOIN supply_information s ON s.tenant_id = t.tenant_id AND s.document_id = t.document_id
-  WHERE d.tenant_id = $1
-    AND NOT EXISTS (SELECT FROM return_items i WHERE i.tenant_id = d.tenant_id AND i.due_id = d.id)`;
+  WHERE d.tenant_id = $1`;
+
+export const booked = `${posted}
+    AND NOT EXISTS (SELECT FROM return_items i WHERE i.tenant_id = d.tenant_id AND i.due_id = d.id AND i.released_at IS NULL)`;
 
 const inOrder = `ORDER BY ${countsOn}, p.created_at, t.position, d.id`;
 
@@ -68,6 +70,12 @@ export function returnItem(due: StoredDue): TaxReturnItem {
 export async function duesWithin(client: PoolClient, tenant: string, from: Day, to: Day): Promise<StoredDue[]> {
   const query = `${booked} AND ${countsOn} BETWEEN $2 AND $3 ${inOrder}`;
   return (await client.query<Row>(query, [tenant, from, to])).rows.map(stored);
+}
+
+export async function duesOf(client: PoolClient, tenant: string, id: string): Promise<StoredDue[]> {
+  const query = `${posted} AND EXISTS (SELECT FROM return_items i
+    WHERE i.tenant_id = d.tenant_id AND i.due_id = d.id AND i.return_id = $2)`;
+  return (await client.query<Row>(query, [tenant, id])).rows.map(stored);
 }
 
 async function duesBefore(client: PoolClient, tenant: string, day: Day): Promise<{ count: number; dues: StoredDue[] }> {

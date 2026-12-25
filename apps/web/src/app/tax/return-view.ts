@@ -1,30 +1,54 @@
 import { formatDay, formatFigure } from '../format.ts';
 import { reportProblem, unsettledNotes } from '../reports/report-texts.ts';
 import type { ApiError } from '../api.ts';
-import type { TaxReturnItem, TaxReturnPreview } from '../../../../../libs/api/src/routes.ts';
+import type { Money, TaxReturnItem, TaxReturnPreview } from '../../../../../libs/api/src/routes.ts';
 import { boxes, codeLabels } from './nz-boxes.ts';
 
 export type Entry = { readonly id: string; readonly date: string; readonly what: string; readonly kind: string; readonly amount: string };
 
 const counted = (number: number, one: string, many: string) => `${number} ${number === 1 ? one : many}`;
 
-export function returnView(report: TaxReturnPreview, decimals: number, today: string) {
-  const { period, currency, lines, unclaimed, unfiled, uncodedLines } = report;
-  const late = report.late.flatMap(({ period: original, items }) => items.map((item) => ({ ...item, original: original.end })));
-  const counting = [...lines, ...late.filter((item) => item.included)];
-  const leftOut = (advice: (typeof late)[number]['advice']) => late.filter((item) => !item.included && item.advice === advice);
-  const figure = (amount: string) => formatFigure(amount, decimals);
-  const kind = ({ code, original }: TaxReturnItem & { original?: string }) => `${codeLabels[code] ?? code}${original ? `. Late, from the period ending ${formatDay(original, 0)}` : ''}`;
-  const entry = (item: TaxReturnItem, taxOnly = false): Entry => ({
+export type Box = { readonly number: string; readonly label: string; readonly working: string; readonly amount: string; readonly entries: Entry[] | null };
+
+export type Counted = TaxReturnItem & { original?: string };
+
+export function entryOf(item: Counted, decimals: number, taxOnly = false): Entry {
+  const { code, original, document } = item;
+  return {
     id: item.id,
     date: formatDay(item.date, 0),
-    what: item.document ? `${item.document.kind} ${item.document.number}, ${item.document.party}` : (item.description ?? 'Entry'),
-    kind: kind(item),
-    amount: figure(taxOnly ? item.tax.amount : item.gross.amount),
-  });
+    what: document ? `${document.kind} ${document.number}, ${document.party}` : (item.description ?? 'Entry'),
+    kind: `${codeLabels[code] ?? code}${original ? `. Late, from the period ending ${formatDay(original, 0)}` : ''}`,
+    amount: formatFigure(taxOnly ? item.tax.amount : item.gross.amount, decimals),
+  };
+}
+
+export const lateItems = <Item extends TaxReturnItem>(late: readonly { period: { end: string }; items: readonly Item[] }[]) =>
+  late.flatMap(({ period, items }) => items.map((item) => ({ ...item, original: period.end })));
+
+export function boxViews(figures: Record<string, Money>, counting: readonly Counted[], decimals: number): Box[] {
+  return boxes.map(({ number, label, codes, taxOnly, working }) => ({
+    number,
+    label,
+    working: working ?? '',
+    amount: formatFigure(figures[number]!.amount, decimals),
+    entries: codes ? counting.filter((item) => codes.includes(item.code)).map((item) => entryOf(item, decimals, taxOnly)) : null,
+  }));
+}
+
+export function resultWords({ amount, currency }: Money, decimals: number): string {
+  const toPay = BigInt(amount);
+  if (toPay === 0n) return 'Nothing to pay.';
+  return `${toPay < 0n ? 'Refund' : 'To pay'}: ${formatFigure(String(toPay < 0n ? -toPay : toPay), decimals)} ${currency}`;
+}
+
+export function returnView(report: TaxReturnPreview, decimals: number, today: string) {
+  const { period, currency, lines, unclaimed, unfiled, uncodedLines } = report;
+  const late = lateItems(report.late);
+  const counting = [...lines, ...late.filter((item) => item.included)];
+  const leftOut = (advice: (typeof late)[number]['advice']) => late.filter((item) => !item.included && item.advice === advice);
+  const entry = (item: Counted): Entry => entryOf(item, decimals);
   const boxed = new Set(boxes.flatMap(({ codes }) => codes ?? []));
-  const toPay = BigInt(report.toPay.amount);
-  const size = figure(String(toPay < 0n ? -toPay : toPay));
   const rounding = BigInt(report.rounding.amount);
   return {
     id: report.id,
@@ -32,15 +56,9 @@ export function returnView(report: TaxReturnPreview, decimals: number, today: st
     end: period.end,
     running: period.end >= today ? 'This period has not ended, so the figures will change.' : '',
     empty: counting.length === 0 ? 'Nothing booked in this period.' : '',
-    result: toPay === 0n ? 'Nothing to pay.' : `${toPay < 0n ? 'Refund' : 'To pay'}: ${size} ${currency}`,
-    boxes: boxes.map(({ number, label, codes, taxOnly, working }) => ({
-      number,
-      label,
-      working: working ?? '',
-      amount: figure(report.boxes[number]!.amount),
-      entries: codes ? counting.filter((item) => codes.includes(item.code)).map((item) => entry(item, taxOnly)) : null,
-    })),
-    rounding: rounding === 0n ? '' : `Box 15 differs from the GST of the lines by ${figure(report.rounding.amount)}, from rounding.`,
+    result: resultWords(report.toPay, decimals),
+    boxes: boxViews(report.boxes, counting, decimals),
+    rounding: rounding === 0n ? '' : `Box 15 differs from the GST of the lines by ${formatFigure(report.rounding.amount, decimals)}, from rounding.`,
     warnings: report.warnings.map(({ message }) => message),
     unsettled: unsettledNotes(report.unsettled),
     heldBack:

@@ -55,7 +55,7 @@ export class SummaryComponent {
   protected readonly line = summaryLine;
   protected readonly steps = resource({
     loader: async () => {
-      const [accounts, opening, banks] = await Promise.all([chart(this.#api), readOpening(this.#api), bankAccounts(this.#api).then((held) => held.length, unread)]);
+      const [accounts, { opening }, banks] = await Promise.all([chart(this.#api), readOpening(this.#api), bankAccounts(this.#api).then((held) => held.length, unread)]);
       return firstSteps(accounts, opening, banks);
     },
   });

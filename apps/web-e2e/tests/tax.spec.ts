@@ -28,4 +28,13 @@ test('a box of the GST return opens from the keyboard to what it is made of', as
   await expect(page.getByRole('status').filter({ hasText: 'Recorded as filed' })).toBeFocused();
   await expect(page.locator('summary').filter({ hasText: 'Filed 5 Mar 2026' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Record as filed' })).toHaveCount(0);
+  await page.locator('summary').filter({ hasText: 'Filed 5 Mar 2026' }).press('Enter');
+  await page.getByRole('link', { name: /^Open this return/ }).press('Enter');
+  await expect(page.getByRole('heading', { name: 'Recorded GST return' })).toBeFocused();
+  await page.locator('summary').filter({ hasText: 'Purchases and expenses' }).press('Enter');
+  await expect(page.getByText('HARBOUR HARDWARE 4471')).toBeVisible();
+  await expect(page.getByText('Small purchase 199')).toHaveCount(0);
+  await page.evaluate(() => window.dispatchEvent(new Event('beforeprint')));
+  await expect(page.getByText('Small purchase 199')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Download CSV' })).toHaveAttribute('href', '/api/tax/returns/r/export');
 });
