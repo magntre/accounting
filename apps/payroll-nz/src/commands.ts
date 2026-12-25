@@ -4,6 +4,7 @@ import { readFacts } from '../../../libs/database/src/check.ts';
 import { Database } from '../../../libs/database/src/database.ts';
 import { connectionTimeout, SettingsError, type Env } from '../../../libs/database/src/settings.ts';
 import { judge } from './database/check.ts';
+import { importDeclarations, listDeclarations } from './declarations/store.ts';
 import { importEmployees, listEmployees } from './employees/store.ts';
 import { importEmployments, listEmployments } from './employments/store.ts';
 import { UnreadableInput } from './input.ts';
@@ -69,6 +70,25 @@ const commands: Record<string, Command> = {
       return exit.done;
     },
   },
+  'declarations import': {
+    options: ['tenant', 'by'],
+    act: async (database, values, { say, warn, read }) => {
+      const result = await importDeclarations(database, values.tenant!, values.by!, await read());
+      if ('refused' in result) {
+        for (const problem of result.refused) warn(problem);
+        return exit.refusedInput;
+      }
+      say(`added ${result.added}, unchanged ${result.unchanged}`);
+      return exit.done;
+    },
+  },
+  'declarations list': {
+    options: ['tenant'],
+    act: async (database, values, { say }) => {
+      for (const line of await listDeclarations(database, values.tenant!)) say(line);
+      return exit.done;
+    },
+  },
   'employees list': {
     options: ['tenant'],
     act: async (database, values, { say }) => {
@@ -83,7 +103,9 @@ const usage = `usage: payroll-nz migrate | check
        payroll-nz employees import --tenant T --by NAME < employees.csv
        payroll-nz employees list --tenant T
        payroll-nz employments import --tenant T --by NAME < employments.csv
-       payroll-nz employments list --tenant T`;
+       payroll-nz employments list --tenant T
+       payroll-nz declarations import --tenant T --by NAME < declarations.csv
+       payroll-nz declarations list --tenant T`;
 
 function parse([first = '', ...rest]: string[]): { name: string; values: Values } | undefined {
   const two = `${first} ${rest[0]}`;

@@ -16,6 +16,8 @@ owns nothing. Both roles and the database are made by whoever runs the server.
 | `employees list --tenant T` | writes them as the same CSV |
 | `employments import --tenant T --by NAME` | reads employments as CSV on standard input |
 | `employments list --tenant T` | writes them as the same CSV |
+| `declarations import --tenant T --by NAME` | reads tax and KiwiSaver declarations as CSV on standard input |
+| `declarations list --tenant T` | writes them as the same CSV |
 
 Running `setup` again with the same values does nothing; with another time zone
 it is refused. A wrong tenant or time zone cannot be changed yet. Exit codes: `0`
@@ -83,6 +85,28 @@ same words in another case or spacing are refused. An employment is continued by
 one other at most.
 Running a file again changes nothing, unless a later import ended one of its
 running employments: that file is then refused.
+
+### Declarations
+
+The file works as the employees file does, with this first line. The employees
+are imported first.
+
+```
+employee,dated,received,tax_code,kiwisaver,kiwisaver_rate,esct_amount
+```
+
+`dated` is the date on the declaration and `received` the day the employer got
+it: not before `dated`, not after today in the employer's time zone. One
+declaration of an employee is taken for a day received. It is never changed or
+removed: one received on another day is added beside it. Correcting a wrong one
+is not built yet, and which one a pay run applies is decided with pay runs.
+
+| Column | Takes |
+|---|---|
+| `tax_code` | the code from the IR330, such as `M`, `ME SL`, `SH` or `ND`; a tailored code (`STC`) is refused for now |
+| `kiwisaver` | `member`, `to-be-enrolled` or `not-a-member` |
+| `kiwisaver_rate` | `default`, `reduced`, `nothing` (no deduction from pay) or a percentage an employee can choose now; `none` for `not-a-member` |
+| `esct_amount` | the yearly amount the ESCT rate is worked from, in dollars and cents up to 9999999.99; `none` for `not-a-member` |
 
 ## Comparing past pay runs
 
