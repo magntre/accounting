@@ -24,6 +24,8 @@ owns nothing. Both roles and the database are made by whoever runs the server.
 | `opening-pay list --tenant T` | writes it as the same CSV |
 | `opening-days import --tenant T --by NAME` | reads the days of work before the switch as CSV on standard input |
 | `opening-days list --tenant T` | writes them as the same CSV |
+| `opening-leave import --tenant T --by NAME` | reads where each employment's leave stands as CSV on standard input |
+| `opening-leave list --tenant T` | writes it as the same CSV |
 
 Running `setup` again with the same values does nothing; with another time zone
 it is refused. A wrong tenant or time zone cannot be changed yet. Exit codes: `0`
@@ -194,6 +196,35 @@ worked nor paid**, so list every one that was. All of an employment's days come
 in one file, so more than 2000 rows go in several files, each holding whole
 employments. Importing the same again changes nothing; correcting it is not
 built yet.
+
+### Opening leave
+
+Where leave stands on the switch date, one row per employment, imported after
+the opening pay. The file has this first line and at most 500 rows:
+
+```
+employee,role,start,annual_since,annual_moved,annual_days,advance_days,cashed_up_days,sick_since,sick_moved,sick_days,alternative_days,unpaid_weeks_agreed,unpaid_weeks_other
+```
+
+| Column | Takes |
+|---|---|
+| `employee`, `role`, `start` | an employment as it is on record, started before the switch date |
+| `annual_since` | the last day annual holidays were earned (the entitlement date), or `none` if there has been none |
+| `annual_moved` | `none` if `annual_since` follows from the start date, else why not, such as a closedown or unpaid leave; a reason may leave the first date `none`, not a later one |
+| `annual_days` | days of earned holidays not taken, `all-taken`, or `none` with no `annual_since` |
+| `advance_days` | days taken in advance of the next entitlement, or `none` |
+| `cashed_up_days` | days paid out since `annual_since`, or `none` |
+| `sick_since`, `sick_moved` | the same for sick leave, first earned after six months |
+| `sick_days` | days of sick leave left, `all-taken`, or `none` with no `sick_since` |
+| `alternative_days` | alternative holidays not taken, or `none` |
+| `unpaid_weeks_agreed`, `unpaid_weeks_other` | weeks of unpaid leave in the last 12 months that were, or were not, agreed to count; whole weeks, or `none` |
+
+The start date is that of the first employment this one continues, if it continues
+any. Days take at most two decimals. A date the start date does not give is refused
+without a reason. Final pay reads all pay since `annual_since`: if that is more
+than 12 months before the switch date, the opening pay has to reach back to it,
+which the app does not check yet. Family violence leave is not recorded here.
+Importing the same again changes nothing; correcting it is not built yet.
 
 ## Comparing past pay runs
 

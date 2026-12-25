@@ -300,3 +300,31 @@ test('days of work are imported inside the opening pay and kept', async () => {
   await assert.rejects(all(owner, mine, 'DELETE FROM opening_days'), /is not allowed/);
   await assert.rejects(all(owner, mine, 'TRUNCATE opening_days'), /is not allowed/);
 });
+
+test('where leave stands is imported after the opening pay and kept', async () => {
+  const header =
+    'employee,role,start,annual_since,annual_moved,annual_days,advance_days,cashed_up_days,sick_since,sick_moved,sick_days,alternative_days,unpaid_weeks_agreed,unpaid_weeks_other';
+  const stored = 'E1,Cook,2024-01-08,2025-01-08,none,12.5,none,5,2024-07-08,none,all-taken,1,none,2';
+  const leave = async (row: string, tenant = mine) => {
+    const lines: string[] = [];
+    const env = { ...insecure, PAYROLL_NZ_DATABASE: at('payroll_nz_server') };
+    const output = { say: (line: string) => lines.push(line), warn: (line: string) => lines.push(line) };
+    const argv = ['opening-leave', 'import', '--tenant', tenant, '--by', 'operator'];
+    const status = await run(argv, env, { ...output, read: async () => `${header}\n${row}` });
+    return { status, last: lines.at(-1) };
+  };
+  assert.match((await leave(stored, theirs)).last!, /import the opening pay first/);
+  assert.deepEqual(await leave(stored), { status: 0, last: 'added 1, unchanged 0' });
+  assert.deepEqual(await leave(stored), { status: 0, last: 'added 0, unchanged 1' });
+  assert.equal((await ran(['opening-leave', 'list', '--tenant', mine])).last, stored);
+  assert.equal(await count(theirs, 'opening_leave'), 0);
+  await assert.rejects(
+    all(server, mine, `INSERT INTO opening_leave SELECT '${theirs}', employment_id, import_id, annual_since, annual_moved,
+      annual_hundredths, advance_hundredths, cashed_up_hundredths, sick_since, sick_moved, sick_hundredths,
+      alternative_hundredths, unpaid_weeks_agreed, unpaid_weeks_other FROM opening_leave`),
+    /row-level security/,
+  );
+  await assert.rejects(all(server, mine, 'DELETE FROM opening_leave'), /permission denied/);
+  await assert.rejects(all(owner, mine, 'DELETE FROM opening_leave'), /is not allowed/);
+  await assert.rejects(all(owner, mine, 'TRUNCATE opening_leave'), /is not allowed/);
+});
