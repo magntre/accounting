@@ -2,6 +2,7 @@ import * as shared from '../../../../libs/database/src/check.ts';
 import type { Migration } from '../../../../libs/database/src/migrations.ts';
 
 export const expectedTables: shared.Expected = {
+  declarations: { policies: [shared.tenantPolicy], triggers: ['empty', 'keep'] },
   employees: { policies: [shared.tenantPolicy], triggers: ['empty', 'keep', 'keys'] },
   employers: { policies: [shared.tenantPolicy], triggers: ['empty', 'keep'] },
   employments: { policies: [shared.tenantPolicy], triggers: ['empty', 'keep', 'keys', 'once'] },
