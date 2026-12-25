@@ -328,6 +328,12 @@ test('a report reads the books of the tenant of the session, and needs a ledger'
     assert.deepEqual([found.to, found.comparedWith.to], ['2026-03-31', '2025-03-31']);
     const sheet = await send('GET', profit.replace('?', '/export?'), session('z'));
     assert.equal(sheet.headers['content-disposition'], 'attachment; filename="profit-and-loss.csv"');
+    const monthly = JSON.parse((await send('GET', `${profit}&byMonth=true`, session('m'))).body);
+    assert.deepEqual([monthly.months.length, monthly.months[0].to], [3, '2026-01-31']);
+    const added = monthly.netProfit.months.reduce((all: bigint, { amount }: { amount: string }) => all + BigInt(amount), 0n);
+    assert.deepEqual([monthly.netProfit.months.length, String(added)], [3, monthly.netProfit.amount.amount]);
+    const long = profit.replace('to=2026-03-31', 'to=2027-01-31');
+    assert.match((await send('GET', `${long}&byMonth=true`, session('n'))).body, /"too_many_months"/);
     const balances = '/api/reports/balance-sheet?date=2026-03-31&compare=true';
     const position = JSON.parse((await send('GET', balances, session('x'))).body);
     assert.deepEqual([position.date, position.sections[0].amount.amount], ['2026-03-31', '5']);

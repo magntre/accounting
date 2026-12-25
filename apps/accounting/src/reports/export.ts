@@ -59,7 +59,12 @@ export function accountLinesCsv(pages: AccountLinesPage[]): string {
   );
 }
 
-function statementCsv(report: ProfitAndLoss | BalanceSheet, before: string, totals: [string, Figure][]): string {
+function statementCsv(
+  report: ProfitAndLoss | BalanceSheet,
+  before: string,
+  totals: [string, Figure][],
+  months: string[] = [],
+): string {
   const { sections, unconverted, currency, changedWhileReading, oneMoment } = report;
   const changed = changedWhileReading ? 'the books changed while they were read' : '';
   const note = [notes(report, oneMoment), changed].filter(Boolean).join('; ');
@@ -74,9 +79,10 @@ function statementCsv(report: ProfitAndLoss | BalanceSheet, before: string, tota
     amount(figure.earlier),
     amount(figure.change),
     note,
+    ...months.map((_, at) => amount(figure.months![at])),
   ];
   return writeCsv(
-    ['section', 'line', 'box', 'code', 'name', 'currency', 'amount', before, 'change', 'note'],
+    ['section', 'line', 'box', 'code', 'name', 'currency', 'amount', before, 'change', 'note', ...months],
     [
       ...sections.flatMap((section) => [
         ...section.lines.flatMap((line) => [
@@ -97,17 +103,20 @@ function statementCsv(report: ProfitAndLoss | BalanceSheet, before: string, tota
         held.yearEarlier ? amount(held.debit ?? held.credit) : '',
         '',
         `${held.debit ? 'debit' : 'credit'}, not in the totals`,
+        ...months.map(() => ''),
       ]),
     ],
   );
 }
 
 export function profitAndLossCsv(report: ProfitAndLoss): string {
-  return statementCsv(report, 'year earlier', [
+  const totals: [string, Figure][] = [
     ['Gross profit', report.grossProfit],
     ['Net profit before tax', report.netProfit],
     ['Net profit after tax', report.netProfitAfterTax],
-  ]);
+  ];
+  const months = report.months.map(({ from, to }) => `${from} to ${to}`);
+  return statementCsv(report, 'year earlier', totals, months);
 }
 
 export function balanceSheetCsv(report: BalanceSheet): string {
