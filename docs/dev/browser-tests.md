@@ -3,6 +3,10 @@
 `./dev e2e` runs `apps/web-e2e` in Docker. Arguments go to Playwright, for example `./dev e2e --project phone-light`.
 No browser runs on the host. CI runs them in the `browser` check.
 
+On a pull request `ci/browser.sh` first compares the checkout with `main`. When every changed path is one that
+`apps/web-e2e/unseen.sh` lists, the check passes without running them. On `main`, and whenever the comparison fails,
+they run. A new folder runs them until it is listed; list one only if neither image nor test reads it.
+
 The fixtures prove themselves against a few planted pages. `tests/app.spec.ts` drives the app: the image from
 `apps/accounting/Dockerfile` with a database made for the run. There is no sign-in yet, so the specs answer
 `/api/session` in the browser with an invented user, and nothing about signing in is proven.
