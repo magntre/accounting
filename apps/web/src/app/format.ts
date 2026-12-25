@@ -1,0 +1,16 @@
+const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+export function formatAmount(minor: string, decimals: number): string {
+  const value = BigInt(minor);
+  const digits = String(value < 0n ? -value : value).padStart(decimals + 1, '0');
+  const whole = digits.slice(0, digits.length - decimals).replace(/\B(?=(\d{3})+$)/g, ',');
+  const fraction = decimals > 0 ? `.${digits.slice(-decimals)}` : '';
+  const sign = value < 0n ? '−' : value > 0n ? '+' : '';
+  return `${sign}${whole}${fraction}`;
+}
+
+export function formatDay(date: string, thisYear: number): string {
+  const [year, month, day] = date.split('-').map(Number);
+  const short = `${day} ${months[(month ?? 1) - 1]}`;
+  return year === thisYear ? short : `${short} ${year}`;
+}

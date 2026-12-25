@@ -1,5 +1,5 @@
 import { inject } from '@angular/core';
-import { Router, type CanActivateFn, type Routes } from '@angular/router';
+import { Router, type CanActivateFn, type Route, type Routes } from '@angular/router';
 import { menu } from './menu.ts';
 import { NotBuiltComponent, NotFoundComponent } from './pages.component.ts';
 import { SESSION } from './services.ts';
@@ -18,6 +18,10 @@ const signedOut: CanActivateFn = async () => {
 
 const titled = (page: string) => `${page} – Accounting`;
 
+const built: Record<string, Pick<Route, 'loadComponent'>> = {
+  'bank/lines': { loadComponent: () => import('./bank/lines.component.ts').then((file) => file.BankLinesComponent) },
+};
+
 export const routes: Routes = [
   { path: 'signin', title: titled('Sign in'), canActivate: [signedOut], loadComponent: () => import('./sign-in.component.ts').then((file) => file.SignInComponent) },
   {
@@ -31,8 +35,7 @@ export const routes: Routes = [
         ...section.pages.map((page) => ({
           path: page.path,
           title: titled(page.label),
-          component: NotBuiltComponent,
-          data: { heading: page.label },
+          ...(built[page.path] ?? { component: NotBuiltComponent, data: { heading: page.label } }),
         })),
       ]),
       { path: '**', title: titled('Page not found'), component: NotFoundComponent },
