@@ -25,4 +25,6 @@ test('only a booked posting that is not itself a reversal is reversed, under its
 test('a bank posting is not reversed by hand, because its line would stay coded and its documents paid', () => {
   assert.equal(judgeReversalByHand({ kind: 'opening' }), undefined);
   assert.equal(judgeReversalByHand({ kind: 'bank' })?.refused[0].code, 'bank_posting');
+  assert.equal(judgeReversalByHand({ kind: 'invoice' })?.refused[0].code, 'sent_posting');
+  assert.equal(judgeReversalByHand({ kind: 'payment' })?.refused[0].code, 'sent_posting');
 });
