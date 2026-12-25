@@ -19,6 +19,15 @@ Read these in order:
 3. [Chart of accounts](chart-of-accounts.md)
 4. [Opening balances](opening-balances.md)
 
+## The bank and what you are owed
+
+- [Bank accounts](bank-accounts.md)
+- [Bank files](bank-files.md)
+- [Coding bank lines](coding-bank-lines.md)
+- [Paying invoices and bills from a bank line](paying-invoices-and-bills.md)
+- [Undoing coding](undoing-coding.md)
+- [Held invoices](held-invoices.md)
+
 ## Finding your way
 
 The menu is at the top of every page: Overview, Bank, Sales, Purchases, Tax,

@@ -32,3 +32,7 @@ When all three are done, the page says **Set-up is done**.
 If you are registered for GST, also tell the person running the server which
 account in your chart holds GST. They record that after you have imported the
 chart.
+
+If invoices or bills are still unpaid on your opening date, give that person the
+list once you have entered the opening balances. They load it, so that a bank
+line can later pay them.

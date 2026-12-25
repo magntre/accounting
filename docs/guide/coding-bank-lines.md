@@ -1,0 +1,62 @@
+# Coding bank lines
+
+**Coding** a bank line means saying what the money was for: which account in
+your chart it belongs to, and how GST applies. Until a line is coded it is not
+in your reports or your GST return.
+
+[Bring in a bank file](bank-files.md) first.
+
+## Code a line
+
+1. Open **Bank**, then **Lines to code**.
+2. Choose a line.
+3. In **Account or document**, type an account's code or name, such as `500` or
+   `Rent`, and pick it.
+4. If you are registered for GST, choose the **Tax code**.
+5. Press **Show what will be booked**. Read the two sides of the entry.
+6. Press **Book**.
+
+## Tax codes
+
+| Tax code | For |
+|---|---|
+| Sale with GST | What you sold and charged GST on |
+| Purchase with GST | What you bought that had GST in the price |
+| Zero-rated sale | A sale with GST at zero, such as exported goods. Choose the **Reason** |
+| Zero-rated purchase | A purchase with GST at zero |
+| Exempt | Something GST does not apply to, such as interest |
+| Outside GST | Money that is not a sale or a purchase, such as your own money put in |
+| GST on imported goods | GST paid at the border |
+
+Which code is right for a payment is a tax question. The software does not
+decide it for you; see [Inland Revenue](https://www.ird.govt.nz/gst) or ask your
+accountant.
+
+For a purchase with GST you must also say whether you hold the **Tax invoice**:
+**Held** or **Not held**. Its GST is not claimed while it is not held.
+
+## One payment for several things
+
+Press **Split** to divide a line into parts. Give each part its account, tax
+code and amount. Type each amount without a minus sign, whether the money came
+in or went out. Use a minus only for a part that goes the other way, such as a
+refund taken off a bill. The parts must add up to the line.
+
+## A line you do not want counted
+
+Open the line, open **Leave this line out instead**, write why and press **Leave
+out**. To undo that, untick **Only lines still to code**, open the line and press
+**Put it back**.
+
+## A line that may be a repeat
+
+This happens only with lines from a bank feed, not from files. A line **Held as a possible duplicate** is not counted until you decide. Open it
+and press **Same as this** beside the line it repeats, or **It is a different
+line**.
+
+## If Book does not answer
+
+If the page says it is not known whether the line was booked, press **Book**
+again: a line is never booked twice.
+
+Lines of a US dollar or euro account cannot be coded yet.

@@ -1,0 +1,18 @@
+# Undoing coding
+
+A booked entry is never changed or removed. To correct a coded line you **take it
+back**: the books add an opposite entry, and you code the line again.
+
+1. Open **Bank**, then **Lines to code**.
+2. Untick **Only lines still to code**.
+3. Choose the coded line.
+4. Press **Take back**. It acts at once, without asking you to confirm.
+5. The page says **Being taken back**. Press **Check again**, and once the form
+   is back, [code the line](coding-bank-lines.md) again.
+
+If the page says the line was **not** taken back, the coding still counts. Read
+the reason shown. If it says an administrator has to sort it out, tell the person
+who runs the server.
+
+Both entries stay in the books. An invoice or bill the line paid is owing again. A line that says **Coded, on its way to the
+ledger** can be taken back once it is booked; press **Check again**.
