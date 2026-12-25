@@ -1,0 +1,14 @@
+import { expect, test } from './fixtures.ts';
+
+test.use({ baseURL: 'https://accounting:8443', signsIn: true });
+
+test('the test provider signs a user in and the user signs out', async ({ page }) => {
+  await page.goto('/signin');
+  await page.getByRole('button', { name: 'Sign in with Test provider' }).click();
+  await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
+  await expect(page.getByText('Robin Vale')).toBeVisible();
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+  await page.goto('/overview/summary');
+  await expect(page).toHaveURL('/signin');
+});

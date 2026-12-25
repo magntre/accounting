@@ -57,3 +57,38 @@ test.describe('leaving the origin', () => {
     await left;
   });
 });
+
+test.describe('a signed-out answer where nobody signs in', () => {
+  test.use({ expectedProblems: [/^console: .*status of 401/] });
+
+  test('is noticed', async ({ page }) => {
+    const answered = page.waitForEvent('requestfinished', (request) => request.url().endsWith('/api/session'));
+    await page.goto('/signed-out');
+    await answered;
+  });
+});
+
+test.describe('a signed-out answer where a spec signs in', () => {
+  test.use({ signsIn: true });
+
+  test('is let through', async ({ page }) => {
+    const answered = page.waitForEvent('requestfinished', (request) => request.url().endsWith('/api/session'));
+    await page.goto('/signed-out');
+    await answered;
+  });
+});
+
+test.describe('a signed-out answer after a session', () => {
+  test.use({ signsIn: true, expectedProblems: [/^console: .*status of 401/] });
+
+  test('is noticed', async ({ page }) => {
+    await page.route('**/api/session', (route) => route.fulfill({ json: {} }));
+    const first = page.waitForEvent('requestfinished', (request) => request.url().endsWith('/api/session'));
+    await page.goto('/signed-out');
+    await first;
+    await page.unroute('**/api/session');
+    const second = page.waitForEvent('requestfinished', (request) => request.url().endsWith('/api/session'));
+    await page.reload();
+    await second;
+  });
+});

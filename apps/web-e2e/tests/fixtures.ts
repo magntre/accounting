@@ -1,19 +1,29 @@
 import { expect, test as base } from '@playwright/test';
 import { verdict } from '../src/verdict.ts';
 
-export const test = base.extend<{ expectedProblems: RegExp[]; watched: void }>({
+const testProvider = 'https://provider:8443';
+
+export const test = base.extend<{ expectedProblems: RegExp[]; signsIn: boolean; watched: void }>({
   expectedProblems: [[], { option: true }],
+  signsIn: [false, { option: true }],
   watched: [
-    async ({ context, baseURL, expectedProblems }, use) => {
-      const origin = new URL(baseURL ?? '').origin;
+    async ({ context, baseURL, expectedProblems, signsIn }, use) => {
+      const appOrigin = new URL(baseURL ?? '').origin;
+      const origins = signsIn ? [appOrigin, testProvider] : [appOrigin];
+      const sessionUrl = `${appOrigin}/api/session`;
       const problems: string[] = [];
+      let signedIn = false;
+      context.on('response', (response) => {
+        if (response.url() === sessionUrl && response.ok()) signedIn = response.request().method() === 'GET';
+      });
       context.on('console', (message) => {
-        if (message.type() === 'error') problems.push(`console: ${message.text()}`);
+        const signedOut = signsIn && !signedIn && message.location().url === sessionUrl && message.text().includes('status of 401');
+        if (message.type() === 'error' && !signedOut) problems.push(`console: ${message.text()}`);
       });
       context.on('weberror', (error) => problems.push(`page: ${error.error().message}`));
       context.on('request', (request) => {
         const url = new URL(request.url());
-        if (url.protocol !== 'data:' && url.origin !== origin) problems.push(`left the origin: ${url.origin}`);
+        if (url.protocol !== 'data:' && !origins.includes(url.origin)) problems.push(`left the origin: ${url.origin}`);
       });
       await use();
       const { unexpected, missing } = verdict(problems, expectedProblems);
