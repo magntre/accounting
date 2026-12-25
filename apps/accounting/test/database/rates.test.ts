@@ -126,3 +126,33 @@ test('rates are only added, the newest of a date is used, and a date looks back 
     }
   });
 });
+
+test('a booked row keeps a whole rate and whole home amounts, or none', async () => {
+  const id = randomUUID();
+  const document = `INSERT INTO documents (tenant_id, id, kind, number, party, document_date, currency, rate_quoted,
+    rate_quote, rate_date, rate_source) VALUES ('${mine}', '${id}', 'bill', '1', 'p', '2026-03-02', 'USD'`;
+  const account = randomUUID();
+  const line = `INSERT INTO document_lines (tenant_id, document_id, position, account_id, net, tax, gross, home_net,
+    home_tax, home_gross) VALUES ('${mine}', '${id}', 1, '${account}', 100, 0, 100`;
+  const run = (sql: string) => server.withTenant(mine, (client) => client.query(sql));
+  await run(`INSERT INTO accounts (tenant_id, id, code, name, type) VALUES ('${mine}', '${account}', '400', 'n', 'expense')`);
+  await assert.rejects(run(`${document}, 1.6, NULL, NULL, NULL)`), /documents_rate/);
+  const refused = async (insert: (rate: string) => Promise<unknown>) => {
+    await assert.rejects(insert(`0, 'home_per_foreign', '2026-03-02', 's'`), /rate_quoted_check/);
+    await assert.rejects(insert(`1.6, 'other', '2026-03-02', 's'`), /rate_quote_check/);
+    await assert.rejects(insert(`1.6, 'home_per_foreign', '2026-03-02', ''`), /rate_source_check/);
+  };
+  await refused((rate) => run(`${document}, ${rate})`));
+  await run(`${document}, 1.6, 'home_per_foreign', '2026-03-02', 's')`);
+  await assert.rejects(run(`${line}, 160, NULL, NULL)`), /document_lines_home/);
+  await assert.rejects(run(`${line}, 160, 0, 161)`), /document_lines_home/);
+  await run(`${line}, 160, 0, 160)`);
+  await run(`INSERT INTO tax_registrations (tenant_id, id, country) VALUES ('${mine}', '${account}', 'NZ')`);
+  const row = (rate: string) =>
+    run(`INSERT INTO tax_rows (tenant_id, id, document_id, registration_id, position, direction, code, currency, net,
+      tax, gross, home_net, home_tax, home_gross, rate_quoted, rate_quote, rate_date, rate_source)
+      VALUES ('${mine}', '${id}', '${id}', '${account}', 1, 'purchase', 'c', 'USD', 100, 0, 100, 160, 0, 160, ${rate})`);
+  await assert.rejects(row(`1.6, 'home_per_foreign', NULL, 's'`), /tax_rows_rate/);
+  await refused(row);
+  await row(`1.6, 'home_per_foreign', '2026-03-02', 's'`);
+});
