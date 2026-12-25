@@ -13,6 +13,8 @@ export type Action =
   | 'role_set'
   | 'feed_bound'
   | 'feed_unbound'
+  | 'bank_account_added'
+  | 'bank_mapping_changed'
   | 'coded'
   | 'undone'
   | 'items_imported'

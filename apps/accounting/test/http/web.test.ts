@@ -65,6 +65,10 @@ const client = {
     if (text.startsWith('SELECT time_zone')) return { rows: [{ zone: 'UTC' }] };
     if (text.startsWith('SELECT country')) return { rows: [{ country: 'NZ', currency: 'NZD', timeZone: 'UTC', businessName: 'Example Trading' }] };
     if (text.startsWith('SELECT id, code')) return { rows: accounts };
+    if (text.includes('AS taken')) {
+      const chart = { id: bankAccount.id, type: 'asset', role: null, currency: 'NZD', opened: '2026-03-31', shared: null, taken: false };
+      return { rows: values?.[1] === '100' ? [chart] : [] };
+    }
     if (text.startsWith('SELECT x.id')) return { rows: [{ ...bankAccount, mapping: bankMapping, timeZone: 'UTC' }] };
     if (text.startsWith('SELECT FROM bank_accounts')) return { rows: values?.[1] === bankAccount.id ? [{}] : [] };
     if (text.startsWith('SELECT l.id')) return { rows: [bankLine] };
@@ -110,7 +114,7 @@ before(async () => {
     ACCOUNTING_WEB_LISTEN: '127.0.0.1:0',
     ACCOUNTING_WEB_ORIGIN: 'https://localhost',
     ACCOUNTING_WEB_ROOT: join(directory, 'public'),
-    ACCOUNTING_WEB_JSON_BYTES: '64',
+    ACCOUNTING_WEB_JSON_BYTES: '128',
     ACCOUNTING_WEB_SIGNIN_PER_ADDRESS: '3',
     ACCOUNTING_WEB_API_PER_SESSION: '2',
   });
@@ -191,6 +195,10 @@ test('every route is listed with its permission', () => {
     ['GET /api/bank/lines/:line/held', 'bank.held.read'],
     ['POST /api/bank/lines/:line/held', 'bank.held.decide'],
     ['POST /api/bank/accounts/:id/uploads', 'bank.file.import'],
+    ['GET /api/bank/balances', 'bank.read'],
+    ['POST /api/bank/accounts', 'bank.accounts.add'],
+    ['GET /api/bank/accounts/:id/mapping', 'bank.read'],
+    ['POST /api/bank/accounts/:id/mapping', 'bank.accounts.change'],
     ['GET /api/bank/lines/:line/choices', 'bank.coding.read'],
     ['POST /api/bank/lines/:line/coding/plan', 'bank.coding.plan'],
     ['POST /api/bank/lines/:line/coding', 'bank.coding.save'],
@@ -316,6 +324,25 @@ test('a held line needs its decision, and a bank file is CSV, tried dry and then
   const saved = await send_('S', '');
   assert.match(saved.upload, /^[0-9a-f-]{36}$/);
   assert.deepEqual([recorded.at(-1)!.includes(user), recorded.at(-1)!.includes('file_imported')], [true, true]);
+});
+
+test('a bank account is added and its mapping changed by the signed-in person', async () => {
+  const post = (letter: string, path: string, body: object) =>
+    send('POST', path, { ...json, cookie: `__Host-session=${letter.repeat(43)}` }, JSON.stringify(body));
+  const mapping = `/api/bank/accounts/${bankAccount.id}/mapping`;
+  assert.equal((await send('GET', '/api/bank/balances', { cookie: `__Host-session=${'E'.repeat(43)}` })).status, 200);
+  const columns = { date: { column: 'D', format: 'YYYY-MM-DD' }, amount: 'A', description: ['P'] };
+  const added = await post('F', '/api/bank/accounts', { code: '100', label: 'x', mapping: columns });
+  const { id, firstDate } = JSON.parse(added.body);
+  assert.deepEqual([added.status, firstDate], [200, '2026-04-01']);
+  assert.deepEqual([user, 'bank_account_added', id].map((value) => recorded.at(-1)!.includes(value)), [true, true, true]);
+  assert.deepEqual(codeOf(await post('B', '/api/bank/accounts', { code: 100, label: 'x' })), [400, 'bad_request']);
+  const unmapped = await post('B', '/api/bank/accounts', { code: '1', label: 'x' });
+  assert.deepEqual([codeOf(unmapped), JSON.parse(unmapped.body).error.details[0].code], [[400, 'refused'], 'bad_mapping']);
+  assert.deepEqual(codeOf(await post('C', `/api/bank/accounts/${tenant}/mapping`, { mapping: columns })), [404, 'not_found']);
+  const changed = await post('D', mapping, { mapping: columns });
+  assert.deepEqual(JSON.parse(changed.body), { mapping: { skip: 0, ...columns } });
+  assert.deepEqual([recorded.at(-1)!.includes(user), recorded.at(-1)!.includes('bank_mapping_changed')], [true, true]);
 });
 
 test('a coding needs its parts and its plan, and a line of the tenant', async () => {
@@ -561,7 +588,7 @@ test('refusals have the error shape and reach nothing', async () => {
   assert.deepEqual(codeOf(await send('POST', '/api/x', { origin: 'https://localhost' })), [415, 'unsupported_media_type']);
   assert.deepEqual(codeOf(await send('GET', '/api/nothing')), [404, 'not_found']);
   assert.deepEqual(codeOf(await send('POST', '/api/x', json, '{')), [400, 'bad_request']);
-  assert.deepEqual(codeOf(await send('POST', '/api/x', json, `"${'a'.repeat(80)}"`)), [413, 'too_large']);
+  assert.deepEqual(codeOf(await send('POST', '/api/x', json, `"${'a'.repeat(160)}"`)), [413, 'too_large']);
   const csv = { ...json, 'content-type': 'text/csv' };
   assert.deepEqual(codeOf(await send('POST', '/api/x', csv, 'a'.repeat(300_000))), [413, 'too_large']);
 });

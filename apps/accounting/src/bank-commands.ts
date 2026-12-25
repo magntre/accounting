@@ -30,7 +30,7 @@ const add: Command = {
       firstDate: values['first-date'],
       kind: values.kind,
       mapping,
-    });
+    }, { operator: values.by ?? 'operator' });
     if ('refused' in result) return refuse(result, output);
     output.say(`the bank account is added: lines from ${result.firstDate}`);
     return exit.done;
@@ -40,12 +40,12 @@ const add: Command = {
 const mapping: Command = {
   required: ['tenant', 'account'],
   writes: true,
-  act: async ({ database }, { tenant, account }, output, host) => {
+  act: async ({ database }, { tenant, account, by }, output, host) => {
     const given = judgeMapping(await host.input(mappingBytes));
     if ('refused' in given) return refuse(given, output);
     const found = await named(database, tenant!, account!);
     if ('refused' in found) return refuse(found, output);
-    await changeMapping(database, tenant!, found.id, given);
+    await changeMapping(database, tenant!, found.id, given, { operator: by ?? 'operator' });
     output.say('the mapping is changed');
     return exit.done;
   },
