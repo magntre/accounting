@@ -6,6 +6,7 @@ COPY tsconfig.base.json ./
 
 FROM deps AS web
 COPY nx.json ./
+COPY libs/api libs/api
 COPY apps/web apps/web
 RUN NX_DAEMON=false npx --no-install nx build web
 

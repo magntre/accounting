@@ -1,11 +1,9 @@
-export interface Provider {
-  readonly name: string;
-  readonly label: string;
-}
+import type { ErrorBody } from '../../../../libs/api/src/errors.ts';
+import { routes, type Providers, type SessionView, type SignInStart } from '../../../../libs/api/src/routes.ts';
 
-export interface Session {
-  readonly user: { readonly name: string };
-}
+export type Provider = Providers['providers'][number];
+
+export type Session = Pick<SessionView, 'user'>;
 
 export class ApiError extends Error {
   readonly status: number;
@@ -39,7 +37,7 @@ export class Api {
   }
 
   async session(): Promise<Session> {
-    const body = (await this.#call('GET', '/api/session')) as Partial<Session> | undefined;
+    const body = (await this.#call('GET', `/${routes.session}`)) as Partial<Session> | undefined;
     if (typeof body?.user?.name !== 'string') throw badAnswer();
     return body as Session;
   }
@@ -49,20 +47,20 @@ export class Api {
   }
 
   async providers(): Promise<readonly Provider[]> {
-    const body = (await this.#call('GET', '/api/signin/providers')) as { providers?: Provider[] } | undefined;
+    const body = (await this.#call('GET', `/${routes.providers}`)) as Partial<Providers> | undefined;
     if (!Array.isArray(body?.providers)) throw badAnswer();
     return body.providers;
   }
 
   async startSignIn(provider: string, code: string): Promise<string> {
-    const body = (await this.#call('POST', '/api/signin', code === '' ? { provider } : { provider, code })) as { redirect?: unknown } | undefined;
+    const body = (await this.#call('POST', `/${routes.signIn}`, code === '' ? { provider } : { provider, code })) as Partial<SignInStart> | undefined;
     if (typeof body?.redirect !== 'string') throw badAnswer();
     if (!body.redirect.startsWith('https://')) throw new ApiError(0, 'bad_redirect', '');
     return body.redirect;
   }
 
   async signOut(): Promise<void> {
-    await this.#call('DELETE', '/api/session');
+    await this.#call('DELETE', `/${routes.session}`);
   }
 
   async #call(method: string, path: string, body?: object): Promise<unknown> {
@@ -78,7 +76,7 @@ export class Api {
     if (response.ok && typeof value === 'object' && value !== null) return value;
     if (response.ok) throw badAnswer();
     if (response.status === 401) this.onUnauthorized();
-    const error = (value as { error?: { code?: string; requestId?: string } } | undefined)?.error;
+    const error = (value as Partial<ErrorBody> | undefined)?.error;
     throw new ApiError(response.status, error?.code ?? 'unknown', error?.requestId ?? '');
   }
 }
