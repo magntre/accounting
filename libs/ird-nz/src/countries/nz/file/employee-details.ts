@@ -1,9 +1,8 @@
-import { ruleOn } from '../rules/dated.ts';
-import { fileLayouts } from '../rules/filing.ts';
-import { taxCodeText, type TaxCode } from '../calc/tax-code.ts';
+import type { CalendarDate } from '../../../../../nz-values/src/dates.ts';
 import { parseIrdNumber } from '../ird-number.ts';
-import type { CalendarDate } from '../../run/dates.ts';
+import { formVersionOn } from '../rules/filing.ts';
 import { date, email, line, placed, refuse, text } from './fields.ts';
+import { isMainTaxCode, taxCode } from './tax-code.ts';
 
 const kiwisaverCodes = {
   'auto-enrol': 'AE',
@@ -32,7 +31,7 @@ export type EmployeeDetails = {
   readonly bornOn: CalendarDate | null;
   readonly startedOn: CalendarDate;
   readonly endedOn: CalendarDate | null;
-  readonly taxCodes: readonly TaxCode[];
+  readonly taxCodes: readonly string[];
   readonly kiwisaver: keyof typeof kiwisaverCodes | null;
   readonly email: string | null;
   readonly mobile: PhoneNumber | null;
@@ -49,7 +48,7 @@ export type EmployeeDetailsFiling = {
 const noIrdNumber = '000000000';
 
 export function employeeDetailsFile({ employer, filedOn, employees }: EmployeeDetailsFiling): string {
-  ruleOn(fileLayouts, filedOn);
+  formVersionOn(filedOn);
   if (employees.length === 0) refuse('There is nobody to file: give the new and departing employees.');
   const header = line([
     'HED2',
@@ -91,10 +90,10 @@ function records(employee: EmployeeDetails): string {
 }
 
 function taxCodeFields({ irdNumber, taxCodes }: EmployeeDetails): readonly string[] {
-  const codes = taxCodes.map(taxCodeText);
+  const codes = taxCodes.map(taxCode);
   if (codes.length === 0) refuse('Give at least one tax code.');
   if (new Set(codes).size < codes.length) refuse('A tax code is given twice.');
-  if (taxCodes.filter(({ kind }) => kind === 'main').length > 1) refuse('Only one main income tax code, M or ME, can be given.');
+  if (codes.filter(isMainTaxCode).length > 1) refuse('Only one main income tax code, M or ME, can be given.');
   if (irdNumber === null && codes.some((code) => code !== 'ND')) refuse('With no IRD number the only tax code is ND.');
   return codes;
 }
