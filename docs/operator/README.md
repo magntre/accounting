@@ -174,7 +174,7 @@ without a ledger or when the ledger takes too long.
 |---|---|
 | `GET /api/reports/trial-balance` | `date`. |
 | `GET /api/reports/account-lines` | `code`, `from`, `to` (under ten years apart); `page`, the `next` of the answer before. |
-| `GET /api/reports/profit-and-loss` | `from`, `to` (under ten years apart); `compare=true` or `false` for the same range a year earlier. |
+| `GET /api/reports/profit-and-loss` | `from`, `to` (under ten years apart); `compare=true` or `false` for the same range a year earlier; `byMonth=true` for month columns. |
 | `GET /api/reports/balance-sheet` | `date`; `compare=true` or `false` for the previous balance date. |
 | `GET /api/reports/lines` | Nothing: the report lines of the country and the line of each account. |
 | `POST /api/reports/lines` | JSON `code` and `line`, both given; `line: null` goes back to the line by default. Answers `changed`, `false` when it was so already, so it can be repeated. |
@@ -218,6 +218,17 @@ other than the home currency is listed and left out of the totals, with
 `yearEarlier: true` where it is of the earlier range.
 `oneMoment: false` says the balances were read account by account.
 
+With `byMonth=true`, `months` lists the calendar months of the range as `from`
+and `to`, the first and last cut to it, and every figure carries `months`, one
+amount for each in the same order, adding up to its `amount`. Without it `months`
+is empty and no figure carries any. A range that touches more than twelve calendar
+months is refused as `too_many_months`. Where the books are too large for the
+ledger to give their trial balance whole, a range of two months or more is refused
+as `too_large_for_months`: ask without `byMonth`. The month ends are read one after
+another, so an entry booked meanwhile can show in a later month than its date;
+`changedWhileReading` does not cover that. The year earlier has no month columns.
+The CSV ends in one column per month.
+
 `changedWhileReading: true` says something was booked before the range while it
 was read: ask again. `final: true` says the period to the end is locked.
 `comparedWith: null` says there is no comparison, because none was asked for or
@@ -226,7 +237,9 @@ the books cannot give the earlier range.
 Refused by name: `before_opening`, a range that ends before the opening date;
 `opening_split`, a range that would split opening balances carrying income or
 expense, so start at the start of that financial year or after the opening date;
-`no_balance_date`, the same without a balance date to say when the year starts.
+`no_balance_date`, the same without a balance date to say when the year starts;
+`too_many_months`, month columns over more than twelve calendar months;
+`too_large_for_months`, month columns of books too large to read whole.
 These names are the `code` in the `details` of the error. Choosing a line is
 refused as `report_line` when it does not fit the account's type, `no_account`
 when no account has the code, and `no_books` before set-up.

@@ -148,7 +148,7 @@ export type ReportLineChoice = { code: string; line: string | null };
 
 export type ReportLineChosen = { changed: boolean };
 
-export type Figure = { amount: Money; earlier: Money | null; change: Money | null };
+export type Figure = { amount: Money; earlier: Money | null; change: Money | null; months?: Money[] };
 
 export type StatementAccount = Figure & { code: string; name: string };
 
@@ -170,6 +170,7 @@ export type ProfitAndLoss = {
   from: string;
   to: string;
   comparedWith: { from: string; to: string } | null;
+  months: { from: string; to: string }[];
   currency: string;
   decimals: number | null;
   sections: StatementSection[];
