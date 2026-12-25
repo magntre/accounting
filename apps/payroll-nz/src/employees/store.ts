@@ -1,10 +1,10 @@
-import { createHash, randomUUID } from 'node:crypto';
-import type { PoolClient } from 'pg';
+import { randomUUID } from 'node:crypto';
 import type { Database } from '../../../../libs/database/src/database.ts';
-import { parseDate, type CalendarDate } from '../../../../libs/payroll-nz/src/run/dates.ts';
+import { csvLine } from '../records/cells.ts';
+import { importing, type Refused } from '../records/import.ts';
 import { employeeColumns, readEmployees, type Employee, type HeldElsewhere } from './file.ts';
 
-export type Imported = { added: number; changed: number; unchanged: number } | { refused: readonly string[] };
+export type Imported = { added: number; changed: number; unchanged: number } | Refused;
 
 type Row = {
   id: string;
@@ -36,20 +36,8 @@ function valuesOf({ name, ird, bank }: Employee): (string | null)[] {
   return [name, ird.state, ird.lastDigits, ird.reference, bank.state, bank.lastDigits, bank.reference];
 }
 
-async function todayFor(client: PoolClient, tenant: string): Promise<CalendarDate | undefined> {
-  const { rows } = await client.query<{ today: string }>(
-    'SELECT (now() AT TIME ZONE time_zone)::date::text AS today FROM employers WHERE tenant_id = $1',
-    [tenant],
-  );
-  return rows[0] && parseDate(rows[0].today);
-}
-
-export async function importEmployees(database: Database, tenant: string, by: string, text: string): Promise<Imported> {
-  if (!/^[^\p{Cc}]{1,100}$/u.test(by)) return { refused: ['say who is importing, in at most 100 characters'] };
-  return database.withTenant(tenant, async (client) => {
-    await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [tenant]);
-    const today = await todayFor(client, tenant);
-    if (!today) return { refused: ['set up the employer first'] };
+export function importEmployees(database: Database, tenant: string, by: string, text: string): Promise<Imported> {
+  return importing(database, { tenant, by, kind: 'employees', text }, async ({ client, today, record }) => {
     const file = readEmployees(text, today);
     if ('refused' in file) return file;
     const stored = new Map((await client.query<Row>(select, [tenant])).rows.map((row) => [row.code, row]));
@@ -71,36 +59,27 @@ export async function importEmployees(database: Database, tenant: string, by: st
       changed: written.filter(({ row }) => row).length,
       unchanged: found.length - written.length,
     };
-    if (!written.length) return counts;
-
-    const importId = randomUUID();
-    await client.query('INSERT INTO imports (tenant_id, id, kind, sha256, imported_by) VALUES ($1, $2, $3, $4, $5)', [
-      tenant,
-      importId,
-      'employees',
-      createHash('sha256').update(text).digest('hex'),
-      by,
-    ]);
-    for (const { employee, row, values, changed } of written) {
-      const id = row?.id ?? randomUUID();
+    const ids = written.map(({ row }) => row?.id ?? randomUUID());
+    for (const [index, { employee, row, values }] of written.entries()) {
+      const id = ids[index]!;
       if (row) {
-        const set = changeable.map((column, index) => `${column} = $${index + 3}`).join(', ');
+        const set = changeable.map((column, at) => `${column} = $${at + 3}`).join(', ');
         await client.query(`UPDATE employees SET ${set} WHERE tenant_id = $1 AND id = $2`, [tenant, id, ...values]);
       } else {
         const columns = ['tenant_id', 'id', 'code', 'born', ...changeable];
         await client.query(
-          `INSERT INTO employees (${columns.join(', ')}) VALUES (${columns.map((_, index) => `$${index + 1}`).join(', ')})`,
+          `INSERT INTO employees (${columns.join(', ')}) VALUES (${columns.map((_, at) => `$${at + 1}`).join(', ')})`,
           [tenant, id, employee.code, employee.born, ...values],
         );
       }
-      await client.query('INSERT INTO events (tenant_id, import_id, employee_id, kind, changed) VALUES ($1, $2, $3, $4, $5)', [
-        tenant,
-        importId,
-        id,
-        row ? 'employee-changed' : 'employee-added',
-        changed,
-      ]);
     }
+    await record(
+      written.map(({ row, changed }, index) => ({
+        employee: ids[index]!,
+        kind: row ? 'employee-changed' : 'employee-added',
+        changed,
+      })),
+    );
     return counts;
   });
 }
@@ -110,7 +89,7 @@ export async function listEmployees(database: Database, tenant: string): Promise
   return [
     employeeColumns.join(),
     ...rows.map((row) =>
-      [
+      csvLine([
         row.code,
         row.name,
         row.born,
@@ -120,13 +99,7 @@ export async function listEmployees(database: Database, tenant: string): Promise
         row.bank_state,
         row.bank_last_digits,
         row.bank_reference,
-      ]
-        .map((value) => csvCell(value ?? 'none'))
-        .join(),
+      ]),
     ),
   ];
-}
-
-function csvCell(value: string): string {
-  return /[",\n]/.test(value) ? `"${value.replaceAll('"', '""')}"` : value;
 }

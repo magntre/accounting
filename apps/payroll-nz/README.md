@@ -14,6 +14,8 @@ owns nothing. Both roles and the database are made by whoever runs the server.
 | `setup --tenant T --time-zone Z` | records the employer of a tenant, once |
 | `employees import --tenant T --by NAME` | reads employees as CSV on standard input |
 | `employees list --tenant T` | writes them as the same CSV |
+| `employments import --tenant T --by NAME` | reads employments as CSV on standard input |
+| `employments list --tenant T` | writes them as the same CSV |
 
 Running `setup` again with the same values does nothing; with another time zone
 it is refused. A wrong tenant or time zone cannot be changed yet. Exit codes: `0`
@@ -57,6 +59,30 @@ punctuation are left out, is refused, in an `employee` code too. So is a name or
 code that starts with `=`, `+`, `-` or `@`, or holds a control character.
 `given-and-valid` is the sender's statement: payroll never sees the number, so
 whoever holds it checks it.
+
+### Employments
+
+Import the employees first. The file works as the employees file does: every row
+or none, 1 to 500 rows, `none` where there is nothing.
+
+| Column | Value |
+|---|---|
+| `employee` | the employee's code |
+| `role` | at most 100 characters; one employee may hold two roles at once |
+| `start`, `end` | YYYY-MM-DD; the first and the last day of the employment; `end` is `none` while it runs |
+| `end_reason` | at most 200 characters, given with an end |
+| `continues_role`, `continues_start` | both `none`, or the role and start of the employee's earlier, ended employment that this one continues |
+
+A start is not before the employee's date of birth.
+
+An employment is named by its employee, role and start. An import adds it, or
+ends one that was running; an end, once set, cannot be changed, and no
+employment is removed. Two employments of one employee in one role never overlap,
+so a new one starts after the last day of the old. A role is written one way: the
+same words in another case or spacing are refused. An employment is continued by
+one other at most.
+Running a file again changes nothing, unless a later import ended one of its
+running employments: that file is then refused.
 
 ## Comparing past pay runs
 

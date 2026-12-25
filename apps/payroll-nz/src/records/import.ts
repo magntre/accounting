@@ -1,0 +1,58 @@
+import { createHash, randomUUID } from 'node:crypto';
+import type { PoolClient } from 'pg';
+import type { Database } from '../../../../libs/database/src/database.ts';
+import { parseDate, type CalendarDate } from '../../../../libs/payroll-nz/src/run/dates.ts';
+
+export type Refused = { readonly refused: readonly string[] };
+
+export type Change = {
+  readonly employee: string;
+  readonly employment?: string;
+  readonly kind: 'employee-added' | 'employee-changed' | 'employment-added' | 'employment-ended';
+  readonly changed: readonly string[];
+};
+
+export type Importing = {
+  readonly client: PoolClient;
+  readonly today: CalendarDate;
+  readonly record: (changes: readonly Change[]) => Promise<void>;
+};
+
+async function todayFor(client: PoolClient, tenant: string): Promise<CalendarDate | undefined> {
+  const { rows } = await client.query<{ today: string }>(
+    'SELECT (now() AT TIME ZONE time_zone)::date::text AS today FROM employers WHERE tenant_id = $1',
+    [tenant],
+  );
+  return rows[0] && parseDate(rows[0].today);
+}
+
+export async function importing<Result>(
+  database: Database,
+  { tenant, by, kind, text }: { tenant: string; by: string; kind: 'employees' | 'employments'; text: string },
+  act: (importing: Importing) => Promise<Result>,
+): Promise<Result | Refused> {
+  if (!/^[^\p{Cc}]{1,100}$/u.test(by)) return { refused: ['say who is importing, in at most 100 characters'] };
+  return database.withTenant(tenant, async (client) => {
+    await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [tenant]);
+    const today = await todayFor(client, tenant);
+    if (!today) return { refused: ['set up the employer first'] };
+    const record = async (changes: readonly Change[]) => {
+      if (!changes.length) return;
+      const id = randomUUID();
+      await client.query('INSERT INTO imports (tenant_id, id, kind, sha256, imported_by) VALUES ($1, $2, $3, $4, $5)', [
+        tenant,
+        id,
+        kind,
+        createHash('sha256').update(text).digest('hex'),
+        by,
+      ]);
+      for (const change of changes) {
+        await client.query(
+          'INSERT INTO events (tenant_id, import_id, employee_id, employment_id, kind, changed) VALUES ($1, $2, $3, $4, $5, $6)',
+          [tenant, id, change.employee, change.employment ?? null, change.kind, change.changed],
+        );
+      }
+    };
+    return act({ client, today, record });
+  });
+}
