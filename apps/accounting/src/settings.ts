@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { isTenant } from './database/database.ts';
 import type { ClientConfig } from 'pg';
 import {
   connectionSettings,
@@ -73,4 +75,15 @@ export function bankFileBytes(env: Env): number {
   const text = env.ACCOUNTING_BANK_FILE_BYTES || String(1024 * 1024);
   if (!/^[1-9]\d{0,6}$/.test(text)) throw new SettingsError('ACCOUNTING_BANK_FILE_BYTES must be a number of bytes');
   return Number(text);
+}
+
+export function tenantIn(file: string): string {
+  let tenant: string;
+  try {
+    tenant = readFileSync(file, 'utf8').trim();
+  } catch (cause) {
+    throw new SettingsError(`${file} cannot be read`, { cause });
+  }
+  if (!isTenant(tenant)) throw new SettingsError(`${file} does not hold a tenant id`);
+  return tenant;
 }
