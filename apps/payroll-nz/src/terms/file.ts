@@ -3,7 +3,7 @@ import { parseNzd } from '../../../../libs/payroll-nz/src/run/money.ts';
 import type { CalendarDate } from '../../../../libs/payroll-nz/src/run/dates.ts';
 import type { PayRun } from '../../../../libs/payroll-nz/src/nz/calc/pay-run.ts';
 import type { PayFrequency } from '../../../../libs/payroll-nz/src/nz/rules/paye.ts';
-import { dateOf, decimalOf, none, readLines, textOf, type Line } from '../records/cells.ts';
+import { dateOf, decimalOf, none, readLines, textOf, within, type Line } from '../records/cells.ts';
 
 export const termsColumns = [
   'employee',
@@ -79,16 +79,6 @@ function rateOf({ cell, bad }: Line<Column>): bigint | undefined {
     bad('rate', error.message);
   }
   return undefined;
-}
-
-function within(text: string, most: bigint): bigint | undefined {
-  try {
-    const { minor } = parseNzd(text);
-    return minor > 0n && minor <= most * 100n ? minor : undefined;
-  } catch (error) {
-    if (!(error instanceof InvalidInput)) throw error;
-    return undefined;
-  }
 }
 
 function patternOf({ cell, bad }: Line<Column>): string | undefined {
