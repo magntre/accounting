@@ -12,6 +12,7 @@ export const routes = {
   codingPlan: 'api/bank/lines/:line/coding/plan',
   coding: 'api/bank/lines/:line/coding',
   codingUndo: 'api/bank/lines/:line/coding/undo',
+  billSupplyInfo: 'api/bills/:id/supply-info',
   heldLine: 'api/bank/lines/:line/held',
   bankUploads: 'api/bank/accounts/:id/uploads',
   trialBalance: 'api/reports/trial-balance',
@@ -26,6 +27,7 @@ export const routes = {
   rates: 'api/rates',
   ratesImport: 'api/rates/import',
   taxReturnPreview: 'api/tax/returns/preview',
+  taxReturns: 'api/tax/returns',
 } as const;
 
 export type Providers = { providers: { name: string; label: string }[] };
@@ -152,6 +154,10 @@ export type LineCoding = {
     undo: { state: CodingState; refusal: string | null } | null;
   } | null;
 };
+
+export type SupplyInfoRequest = { heldOn: string };
+
+export type SupplyInfoHeld = { documentId: string; heldOn: string };
 
 export type CodingUndoRequest = { key: string };
 
@@ -309,9 +315,23 @@ export type TaxReturnItem = {
 
 
 
-export type TaxReturnAsked = { periodEnd?: string };
+export type TaxLateChoice = { periodEnd: string; include: boolean; reason?: string };
+
+export type TaxReturnAsked = { periodEnd?: string; late?: TaxLateChoice[] };
+
+export type TaxLateItem = TaxReturnItem & {
+  advice: 'include' | 'amend' | 'reason_needed';
+  ground: string;
+  included: boolean;
+};
+
+export type TaxReturnRecord = { id: string; period: { start: string; end: string }; state: 'external' };
+
+export type TaxReturns = { returns: TaxReturnRecord[]; next: TaxPeriod | null };
 
 export type TaxReturnPreview = {
+  late: { period: TaxPeriod; items: TaxLateItem[] }[];
+  lateReasons: string[];
   period: TaxPeriod;
   currency: string;
   boxes: Record<string, Money>;

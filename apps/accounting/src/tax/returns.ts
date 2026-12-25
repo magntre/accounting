@@ -5,21 +5,27 @@ import type { Database } from '../database/database.ts';
 import { today } from '../dates.ts';
 import type { Refused } from '../refusal.ts';
 import { books } from '../reports/reports.ts';
-import { chosenPeriod, previewReturn, type TakeableDue } from './return-preview.ts';
+import { filedReturns, periodToPreview } from './filed.ts';
+import { chosenPeriod, previewReturn, type Choice, type TakeableDue } from './return-preview.ts';
 import { registration } from './settings.ts';
 
-type Row = { total: number } & Record<'id' | 'posting' | 'date' | 'code' | 'net' | 'tax' | 'gross', string> &
+export type Row = { total: number } & Record<'id' | 'posting' | 'date' | 'code' | 'net' | 'tax' | 'gross', string> &
   Record<'reverses' | 'supplyInfo' | 'bankLineId' | 'description', string | null> &
   Record<'documentId' | 'documentKind' | 'number' | 'party' | 'documentDate', string | null>;
 
 export type StoredDue = TakeableDue & Pick<Row, 'bankLineId' | 'description' | 'documentId' | 'documentKind' | 'number' | 'party'>;
 
-export type Asked = { periodEnd?: Day };
+export type Asked = { periodEnd?: Day; late?: Choice[] };
 
 const listed = 100;
 
-const booked = `SELECT count(*) OVER ()::int AS total, d.id, p.id AS posting, p.reverses_posting_id AS reverses,
-    d.due_date::text AS date, t.code, t.supply_info AS "supplyInfo", d.home_net::text AS net, d.home_tax::text AS tax,
+export const supplyInfoNow = "CASE WHEN s.held_on IS NULL THEN t.supply_info ELSE 'held' END";
+
+export const countsOn = "greatest(d.due_date, CASE WHEN t.supply_info <> 'held' THEN s.held_on END)";
+
+export const booked = `SELECT count(*) OVER ()::int AS total, d.id, p.id AS posting, p.reverses_posting_id AS reverses,
+    ${countsOn}::text AS date, t.code,
+    ${supplyInfoNow} AS "supplyInfo", d.home_net::text AS net, d.home_tax::text AS tax,
     d.home_gross::text AS gross, m.line_id AS "bankLineId", v.description, c.id AS "documentId", c.kind AS "documentKind",
     c.number, c.party, c.document_date::text AS "documentDate"
   FROM tax_dues d
@@ -28,11 +34,13 @@ const booked = `SELECT count(*) OVER ()::int AS total, d.id, p.id AS posting, p.
   LEFT JOIN bank_matches m ON m.tenant_id = d.tenant_id AND m.posting_id = coalesce(p.reverses_posting_id, p.id)
   LEFT JOIN bank_line_versions v ON v.tenant_id = m.tenant_id AND v.line_id = m.line_id AND v.number = m.line_version
   LEFT JOIN documents c ON c.tenant_id = t.tenant_id AND c.id = t.document_id
-  WHERE d.tenant_id = $1`;
+  LEFT JOIN supply_information s ON s.tenant_id = t.tenant_id AND s.document_id = t.document_id
+  WHERE d.tenant_id = $1
+    AND NOT EXISTS (SELECT FROM return_items i WHERE i.tenant_id = d.tenant_id AND i.due_id = d.id)`;
 
-const inOrder = 'ORDER BY d.due_date, p.created_at, t.position, d.id';
+const inOrder = `ORDER BY ${countsOn}, p.created_at, t.position, d.id`;
 
-function stored({ total, net, tax, gross, documentDate, ...row }: Row): StoredDue {
+export function stored({ total, net, tax, gross, documentDate, ...row }: Row): StoredDue {
   return {
     ...row,
     documentDate: documentDate ?? undefined,
@@ -43,13 +51,15 @@ function stored({ total, net, tax, gross, documentDate, ...row }: Row): StoredDu
   };
 }
 
-async function duesWithin(client: PoolClient, tenant: string, from: Day, to: Day): Promise<StoredDue[]> {
-  const query = `${booked} AND d.due_date BETWEEN $2 AND $3 ${inOrder}`;
+export async function duesWithin(client: PoolClient, tenant: string, from: Day, to: Day): Promise<StoredDue[]> {
+  const query = `${booked} AND ${countsOn} BETWEEN $2 AND $3 ${inOrder}`;
   return (await client.query<Row>(query, [tenant, from, to])).rows.map(stored);
 }
 
 async function duesBefore(client: PoolClient, tenant: string, day: Day): Promise<{ count: number; dues: StoredDue[] }> {
-  const query = `${booked} AND d.due_date < $2 AND p.reverses_posting_id IS NULL
+  const query = `${booked} AND ${countsOn} < $2 AND p.reverses_posting_id IS NULL
+    AND NOT EXISTS (SELECT FROM tax_returns f
+      WHERE f.tenant_id = d.tenant_id AND ${countsOn} BETWEEN f.period_start AND f.period_end)
     AND NOT EXISTS (SELECT FROM postings r
       WHERE r.tenant_id = p.tenant_id AND r.reverses_posting_id = p.id AND r.state = 'booked')
     ${inOrder} LIMIT ${listed}`;
@@ -75,22 +85,28 @@ async function uncodedLines(client: PoolClient, tenant: string, from: Day, to: D
 export async function taxReturnPreview(
   database: Database,
   tenant: string,
-  { periodEnd }: Asked,
+  { periodEnd, late: choices = [] }: Asked,
   now: Date,
 ): Promise<TaxReturnPreview | Refused> {
   const read = await database.withTenant(tenant, async (client) => {
     const found = await registration(client, tenant);
     if ('refused' in found) return found;
     const zone = await client.query<{ zone: string }>('SELECT time_zone AS zone FROM books WHERE tenant_id = $1', [tenant]);
-    const period = chosenPeriod(found, today(zone.rows[0].zone, now), periodEnd);
+    const chosen = chosenPeriod(found, today(zone.rows[0].zone, now), periodEnd);
+    if ('refused' in chosen) return chosen;
+    const filed = await filedReturns(client, tenant, found);
+    const period = periodToPreview(found, chosen, filed, periodEnd);
     if ('refused' in period) return period;
-    const preview = previewReturn(found, period, await duesWithin(client, tenant, period.start, period.end), []);
+    const from = filed.at(0)?.start ?? period.start;
+    const dues = await duesWithin(client, tenant, from < period.start ? from : period.start, period.end);
+    const preview = previewReturn(found, period, dues, filed, choices);
     if ('refused' in preview) return preview;
     const unfiled = await duesBefore(client, tenant, period.start);
-    return { preview, unfiled, uncoded: await uncodedLines(client, tenant, found.history[0].startsOn, period.end) };
+    const uncoded = await uncodedLines(client, tenant, found.history[0].startsOn, period.end);
+    return { preview, unfiled, uncoded, lateReasons: [...found.country.tax.lateReasons] };
   });
   if ('refused' in read) return read;
-  const { period, figures, current, unclaimed } = read.preview;
+  const { period, figures, current, late, unclaimed } = read.preview;
   const waiting = await books(database, tenant, period.end);
   if ('refused' in waiting) return waiting;
   const money = (amount: bigint): Money => ({ amount: String(amount), currency: figures.currency });
@@ -106,6 +122,11 @@ export async function taxReturnPreview(
     document: due.documentId ? { id: due.documentId, kind: due.documentKind!, number: due.number!, party: due.party! } : null,
   });
   return {
+    late: late.map((group) => ({
+      period: group.period,
+      items: group.items.map(({ due, advice, ground, included }) => ({ ...item(due), advice, ground, included })),
+    })),
+    lateReasons: read.lateReasons,
     period,
     currency: figures.currency,
     boxes: Object.fromEntries(Object.entries(figures.boxes).map(([box, amount]) => [box, money(amount)])),

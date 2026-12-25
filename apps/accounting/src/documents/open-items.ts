@@ -110,7 +110,7 @@ async function insert(client: PoolClient, tenant: string, item: Item, { currency
      VALUES ($1, $2, $3, $4, $5, $6, $7)`,
     [tenant, id, item.kind, item.number, item.party, item.date, currency],
   );
-  for (const [index, { account, code, direction, net, tax, gross }] of item.lines.entries()) {
+  for (const [index, { account, code, direction, net, tax, gross, supplyInfo }] of item.lines.entries()) {
     const position = index + 1;
     const amounts = [net, tax, gross].map(String);
     await client.query(
@@ -119,7 +119,6 @@ async function insert(client: PoolClient, tenant: string, item: Item, { currency
       [tenant, id, position, account, ...amounts],
     );
     if (code === null) continue;
-    const supplyInfo = direction === 'purchase' && tax !== 0n ? 'unknown' : null;
     await client.query(
       `INSERT INTO tax_rows (tenant_id, id, document_id, registration_id, position, direction, code, supply_info,
          currency, net, tax, gross, home_net, home_tax, home_gross)
