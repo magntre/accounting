@@ -3,7 +3,7 @@
 A credit note takes back part or all of a sales invoice: goods returned, a price
 reduced, a charge made by mistake. The invoice stays as it was, and the credit
 note is booked beside it. A supplier's credit note on one of your bills is
-entered [the same way](#a-suppliers-credit-note), against what is still unpaid.
+entered [the same way](#a-suppliers-credit-note).
 
 An invoice that is wrong: enter a credit note, or correct it where it was made.
 
@@ -144,22 +144,49 @@ no other credit note on a bill of that contact may have, whatever the capitals o
 spaces. `date` is not before the bill. A line of the bill is counted from 1 in the order
 `GET /api/purchases/bills/{id}` lists its lines.
 
-It takes back only what is not yet paid. What you owe drops by the credit, and
-later payments claim only the GST that is left. Nothing already claimed changes.
+A credit takes what you have not paid first. What you owe drops by it, later
+payments claim only the GST that is left, and nothing already claimed changes.
 The books debit the account payable and credit the line's account and the GST
 not yet paid.
+
+A credit can also take back money you have already paid. The bill then shows a
+negative amount owing: money the supplier owes you. On the payments basis you
+may by then have claimed more GST than the credit leaves on a line. You give the
+difference back in box 9 of the return for the day of the credit note, and the
+books move it from the GST not yet paid to your GST account. A bill of $1,150.00
+with $150.00 GST, credited by $230.00:
+
+| Paid before the credit | Box 9 | Supplier owes you |
+| --- | --- | --- |
+| $400.00 | nothing | nothing: you still owe $520.00 |
+| $1,000.00 | $10.43 | $80.00 |
+| $1,150.00 | $30.00 | $230.00 |
+
+When the supplier's money reaches your bank, open the line in Lines to code and
+choose the bill. The refund changes no GST.
+
+While the books have not yet booked a payment whose GST the credit would adjust,
+the credit is refused as `not_booked`: try again shortly.
 
 The refusals are those of a sales credit note, and two more: `open_item` for an
 open item from your old system, and `not_booked` for a bill the books do not
 hold, because the ledger refused it or holds something else for it: the bill shows
 which. A bill still waiting to be booked takes a credit note, as it takes a
-payment. A chart without a payable or tax pending account is `no_role`.
+payment. A chart without a payable or tax pending account, or
+without a tax account where the credit adjusts GST, is `no_role`.
 
 A bill with a credit note cannot be voided, and a credit note cannot be undone,
-so check it before you send it.
+so check it before you send it. A payment whose GST a credit note adjusted
+cannot be undone either.
 
-Not built yet: a credit note for more than is still unpaid on the bill, the
-supplier's refund of it, setting it off against another bill, and a date received
+Not built yet, and refused as `not-built`:
+
+- A credit that takes money you have paid while part of the bill is still unpaid
+  and not covered by the credit.
+- A credit that takes money you have paid on a line whose GST cannot be claimed
+  yet, for want of a tax invoice, or has been written off.
+
+Also not built: setting a credit off against another bill, and a date received
 that differs from the date of the credit note.
 
 ## What a sales credit note does to the GST return

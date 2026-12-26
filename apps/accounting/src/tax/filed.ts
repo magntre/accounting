@@ -1,3 +1,4 @@
+import { dueCode } from './adjustment.ts';
 import type { PoolClient } from 'pg';
 import type { Day, Period } from '../countries/tax.ts';
 import { dayAfter } from '../dates.ts';
@@ -58,7 +59,7 @@ export async function filedReturns(client: PoolClient, tenant: string, found: Re
     [tenant, found.id],
   );
   const taken = await client.query<Taken>(
-    `SELECT ${countedOn}::text AS date, t.code, d.home_tax::text AS tax
+    `SELECT ${countedOn}::text AS date, ${dueCode('d', 't')} AS code, d.home_tax::text AS tax
      FROM return_items i
      JOIN tax_returns f ON f.tenant_id = i.tenant_id AND f.id = i.return_id
      JOIN tax_dues d ON d.tenant_id = i.tenant_id AND d.id = i.due_id

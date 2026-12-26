@@ -35,6 +35,11 @@ it was booked, and the general part of accounting knows no country.
   tax account back to the line's account, one for each due. Its due stays as
   booked and no return takes it while the write-off stands. Only an undo of the
   write-off ends it, and until then the payment it came from is not undone.
+- A supplier's credit that leaves less tax on a bill line than was claimed adds
+  a due of its own kind, dated the credit, for the difference, and posts it from
+  tax pending to the tax account. The claimed due stays as booked, the return
+  takes the new one as an adjustment, and the payment that claimed the tax is
+  then not undone.
 - Codes, rates by date, rounding and periods are the country module's. General
   code stores what the module returns as strings and amounts, and never
   recomputes an amount that is stored.

@@ -7,6 +7,7 @@ import { reversible } from '../fx/carried.ts';
 import { heldIn } from '../fx/movements.ts';
 import { bookingDay, type Booking, type Late } from './first-open-day.ts';
 import { lockPostings } from './opening-balances.ts';
+import { adjustmentStands } from '../tax/adjustment.ts';
 import { writeOffStands } from '../tax/written-off.ts';
 
 export type Original = {
@@ -134,6 +135,15 @@ async function writtenOff(client: PoolClient, tenant: string, { id }: Original):
   return refused({ code: 'written_off', message, value: rows[0].id });
 }
 
+async function adjusted(client: PoolClient, tenant: string, { id }: Original): Promise<Refused | undefined> {
+  const { rows } = await client.query(
+    `SELECT d.id FROM tax_dues d WHERE d.tenant_id = $1 AND d.posting_id = $2 AND ${adjustmentStands('d')} LIMIT 1`,
+    [tenant, id],
+  );
+  if (!rows.length) return undefined;
+  return refused({ code: 'not-built', message: `tax of this was adjusted by a supplier's credit: undoing it is not built yet` });
+}
+
 async function movedSince(client: PoolClient, tenant: string, { id, key }: Original): Promise<Refused | undefined> {
   const { rows } = await client.query<{ account: string; currency: string; date: string; foreign: string; home: string }>(
     `SELECT m.account_id AS account, m.currency, m.moved_on::text AS date, m.foreign_amount::text AS foreign,
@@ -186,6 +196,7 @@ export async function saveReversal(
     if ('refused' in booking) return booking;
     const held =
       (await writtenOff(client, tenant, original)) ??
+      (await adjusted(client, tenant, original)) ??
       (await movedSince(client, tenant, original)) ??
       (await refundedSince(client, tenant, original));
     if (held) return held;

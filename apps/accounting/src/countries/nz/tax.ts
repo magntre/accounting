@@ -42,7 +42,7 @@ export function codes({ registered }: TaxSettings): readonly TaxCode[] {
 }
 
 export function directionOf(code: string): TaxCode['direction'] | undefined {
-  return codeList.find((candidate) => candidate.code === code)?.direction;
+  return code === 'input_adjustment' ? 'sale' : codeList.find((candidate) => candidate.code === code)?.direction;
 }
 
 function no<Code extends string>(code: Code, message: string): Refused<Code> {

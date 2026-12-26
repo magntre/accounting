@@ -11,6 +11,7 @@ import { isTenant as isUuid, type Database } from '../database/database.ts';
 import type { State } from '../outbox/store.ts';
 import { refused, type Refused } from '../refusal.ts';
 import { contactById, contactFromName, contactNamed } from '../invoices/contacts.ts';
+import { claimedTax } from '../tax/adjustment.ts';
 import { supplyInfoNow } from '../tax/returns.ts';
 import { registration, settingsOn } from '../tax/settings.ts';
 import { record, type Actor } from '../users/events.ts';
@@ -124,10 +125,14 @@ export async function openDocuments(client: PoolClient, tenant: string, parts: P
      LEFT JOIN tax_rows t ON t.tenant_id = l.tenant_id AND t.document_id = l.document_id AND t.position = l.position
      LEFT JOIN supply_information s ON s.tenant_id = d.tenant_id AND s.document_id = d.id
      LEFT JOIN LATERAL (
-       SELECT sum(x.gross) AS gross, sum(x.tax) AS tax, sum(x.home_gross) AS home_gross, sum(x.home_tax) AS home_tax
+       SELECT sum(x.gross) FILTER (WHERE x.kind = 'ordinary') AS gross, sum(${claimedTax('x', 'tax')}) AS tax,
+         sum(x.home_gross) FILTER (WHERE x.kind = 'ordinary') AS home_gross, sum(${claimedTax('x')}) AS home_tax
        FROM tax_dues x
-       JOIN bank_matches m ON m.tenant_id = x.tenant_id AND m.posting_id = x.posting_id AND m.released_at IS NULL
-       WHERE x.tenant_id = t.tenant_id AND x.tax_row_id = t.id) u ON true
+       WHERE x.tenant_id = t.tenant_id AND x.tax_row_id = t.id
+         AND CASE x.kind WHEN 'adjustment' THEN NOT EXISTS (SELECT FROM postings p
+             WHERE p.tenant_id = x.tenant_id AND p.id = x.posting_id AND p.state IN ('refused', 'conflicted'))
+           ELSE EXISTS (SELECT FROM bank_matches m
+             WHERE m.tenant_id = x.tenant_id AND m.posting_id = x.posting_id AND m.released_at IS NULL) END) u ON true
      WHERE d.tenant_id = $1 AND d.id = ANY($2::uuid[]) AND ${payableFromBank}
      ORDER BY d.id, l.position`,
     [tenant, ids],
