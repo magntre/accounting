@@ -59,7 +59,7 @@ export function mcpEndpoint(
     const [tenant, user] = held.account.split('.') as [string, string];
     const role = await roleOf(database, held.account);
     if (!role) return unauthorized(response);
-    return { tenant, user, role, scopes: held.scopes, connection: held.connection };
+    return { tenant, user, role, client: held.client!, scopes: held.scopes, connection: held.connection };
   };
 
   const answer = async (request: Request, response: Response) => {
