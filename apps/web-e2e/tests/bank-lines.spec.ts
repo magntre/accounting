@@ -4,7 +4,7 @@ import { expect, test } from './fixtures.ts';
 test.use({ baseURL: 'https://accounting:8443' });
 
 test.beforeEach(async ({ page }) => {
-  await page.route('**/api/session', (route) => route.fulfill({ json: { user: { name: 'Robin Vale' }, currency: 'NZD', decimals: 2, timeZone: 'Pacific/Auckland' } }));
+  await page.route('**/api/session', (route) => route.fulfill({ json: { user: { name: 'Robin Vale' }, currency: 'NZD', decimals: 2, timeZone: 'Pacific/Auckland', permissions: ['menu.read', 'files.read', 'bank.lines.files.add'] } }));
 });
 
 test('a line is coded by keyboard, then all lines are walked and older ones asked for', async ({ page }) => {
@@ -20,6 +20,8 @@ test('a line is coded by keyboard, then all lines are walked and older ones aske
   await page.keyboard.press('Enter');
   const pays = page.getByLabel('Account or document');
   await expect(pays).toBeFocused();
+  await page.getByLabel('Attach a file').setInputFiles({ name: 'gate hinges.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.7') });
+  await expect(page.getByRole('link', { name: 'gate hinges.pdf' })).toHaveAttribute('href', '/api/files/f');
   await pays.pressSequentially('4000');
   await page.getByLabel('Tax code').selectOption('standard_sale');
   await page.getByLabel('Received from').fill('Kowhai Cafe');

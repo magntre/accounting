@@ -64,12 +64,12 @@ export class Api {
     await this.call('DELETE', `/${signInRoutes.session}`);
   }
 
-  protected async call(method: string, path: string, body?: object | Blob): Promise<unknown> {
+  protected async call(method: string, path: string, body?: object | Blob, extra: Record<string, string> = {}, wait?: number): Promise<unknown> {
     const file = body instanceof Blob;
-    const headers: Record<string, string> = method === 'GET' ? {} : { 'Content-Type': file ? 'text/csv' : 'application/json' };
+    const headers: Record<string, string> = method === 'GET' ? {} : { 'Content-Type': file ? 'text/csv' : 'application/json', ...extra };
     let response: Response;
     try {
-      response = await this.#send(path, { method, headers, body: file ? body : body && JSON.stringify(body), credentials: 'same-origin', signal: AbortSignal.timeout(file ? uploading : patience) });
+      response = await this.#send(path, { method, headers, body: file ? body : body && JSON.stringify(body), credentials: 'same-origin', signal: AbortSignal.timeout(wait ?? (file ? uploading : patience)) });
     } catch {
       throw new ApiError(0, 'unreachable', '');
     }

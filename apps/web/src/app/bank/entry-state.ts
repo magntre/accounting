@@ -12,7 +12,7 @@ export type EntryState =
       readonly kind: 'ready';
       readonly choices: CodingChoices;
       readonly parts: readonly Entered[];
-      readonly payee: string;
+      readonly payee: string | undefined;
       readonly note: string;
       readonly plan: CodingPlan | undefined;
       readonly problems: readonly string[];
@@ -41,6 +41,13 @@ function annotation(payee: string, note: string): Annotation {
   return { ...(name && { contact: { name } }), ...(words && { note: words }) };
 }
 
+export function payeeName({ payee, parts, choices }: Pick<Extract<EntryState, { kind: 'ready' }>, 'payee' | 'parts' | 'choices'>): string {
+  if (payee !== undefined) return payee;
+  const paid = parts.flatMap(({ pays }) => (pays && 'document' in pays ? [choices.documents.find(({ id }) => id === pays.document)?.party ?? ''] : []));
+  if (!paid.length) return choices.last?.contact?.name ?? '';
+  return new Set(paid).size === 1 ? paid[0]! : '';
+}
+
 function failure(error: unknown): ApiError {
   if (error instanceof ApiError) return error;
   throw error;
@@ -62,7 +69,7 @@ export class EntryStore {
     const { amount, decimals, id } = this.#line;
     try {
       const choices = await codingChoices(this.#api, id);
-      this.#state.set({ kind: 'ready', choices, parts: [entered(amount < 0n ? -amount : amount, decimals)], payee: choices.last?.contact?.name ?? '', note: '', plan: undefined, problems: [], busy: false });
+      this.#state.set({ kind: 'ready', choices, parts: [entered(amount < 0n ? -amount : amount, decimals)], payee: undefined, note: '', plan: undefined, problems: [], busy: false });
     } catch (error) {
       this.#state.set({ kind: 'failed', problems: codingProblems(failure(error), false) });
     }
@@ -94,7 +101,7 @@ export class EntryStore {
       this.#state.set({ ...now, problems: [unfinishedText(parts, decimals)] });
       return 'stays';
     }
-    const about = annotation(now.payee, now.note);
+    const about = annotation(payeeName(now), now.note);
     this.#state.set({ ...now, problems: [], busy: true });
     try {
       if (now.plan) {

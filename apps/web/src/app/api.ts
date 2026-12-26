@@ -6,6 +6,8 @@ export { ApiError, type Provider, type Send } from '../../../../libs/web/src/api
 
 export type Session = Pick<SessionView, 'user' | 'businessName' | 'currency' | 'decimals' | 'timeZone'> & Partial<Pick<SessionView, 'permissions'>>;
 
+const attaching = 360_000;
+
 export class Api extends BrowserApi {
   async session(): Promise<Session> {
     const body = (await this.call('GET', `/${signInRoutes.session}`)) as Partial<Session> | undefined;
@@ -19,5 +21,9 @@ export class Api extends BrowserApi {
 
   postCsv(path: string, file: Blob): Promise<unknown> {
     return this.call('POST', path, file);
+  }
+
+  postFile(path: string, file: File, nameHeader: string): Promise<unknown> {
+    return this.call('POST', path, file, { 'Content-Type': file.type, [nameHeader]: encodeURIComponent(file.name) }, attaching);
   }
 }

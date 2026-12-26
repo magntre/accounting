@@ -50,9 +50,15 @@ const faults: Record<string, string> = {
   not_the_same: 'that line can no longer be the same one. Look again',
 };
 
+function shortRate(quoted: string): string {
+  const [whole, fraction = ''] = quoted.split('.');
+  return `${whole}.${fraction.replace(/0+$/, '').padEnd(4, '0')}`;
+}
+
 export function exchangeText({ quoted, quote, date, source }: AppliedRate, line: string, home: string | undefined, year: number): string {
   const [one, other] = quote === 'home_per_foreign' ? [line, home] : [home, line];
-  const rate = one && other ? `: 1 ${one} = ${quoted} ${other}` : ` ${quoted}`;
+  const shown = shortRate(quoted);
+  const rate = one && other ? `: 1 ${one} = ${shown} ${other}` : ` ${shown}`;
   return `Exchange rate of ${formatDay(date, year)}${rate} (${source}).`;
 }
 

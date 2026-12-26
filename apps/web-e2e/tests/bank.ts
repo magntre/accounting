@@ -95,6 +95,7 @@ const figures: MenuFigures = {
 export async function standIn(page: Page): Promise<void> {
   let undone = false;
   await page.route('**/api/menu/figures', (route) => route.fulfill({ json: figures }));
+  const attached: { id: string; name: string; type: string; bytes: number; addedAt: string }[] = [];
   await page.route('**/api/bank/**', (route) => {
     const { pathname, search } = new URL(route.request().url());
     const answers: Record<string, BankLines | typeof balances | typeof uploads | { accounts: BankAccount[] } | CodingChoices | CodingPlan | { coding: { key: string; state: 'pending' } }> = {
@@ -114,6 +115,11 @@ export async function standIn(page: Page): Promise<void> {
       '/api/bank/accounts/1010/lines': { lines: [], next: null, open: null, held: null, newer: false },
       '/api/bank/accounts/1010/lines?open=true': { lines: [], next: null, open: 0, held: 0, newer: false },
     };
+    if (pathname.endsWith('/files')) {
+      const request = route.request();
+      if (request.method() === 'POST') attached.push({ id: 'f', name: decodeURIComponent(request.headers()['file-name']!), type: 'application/pdf', bytes: 2400, addedAt: '2026-03-20T12:00:00Z' });
+      return route.fulfill({ json: { id: 'f', added: true, files: attached, storage: { usedBytes: 2400, quotaBytes: 1_000_000, nearlyFull: false } } });
+    }
     if (pathname === '/api/bank/lines/a/coding/undo') undone = true;
     if (pathname === '/api/bank/lines/d/excluded') return route.fulfill({ json: route.request().postDataJSON() });
     if (pathname === '/api/bank/lines/c/held') {
