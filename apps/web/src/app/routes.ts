@@ -92,6 +92,11 @@ export const routes: Routes = [
         loadComponent: () => import('./documents/document.component.ts').then((file) => file.DocumentComponent),
       },
       {
+        path: 'purchases/bills/drafts/:id',
+        title: titled('Draft bill'),
+        loadComponent: () => import('./documents/draft.component.ts').then((file) => file.DraftComponent),
+      },
+      {
         path: 'purchases/bills/:id',
         title: titled('Bill'),
         data: { kind: 'purchases' },

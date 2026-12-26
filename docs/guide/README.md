@@ -32,6 +32,7 @@ When you want one: [Authenticator](authenticator.md) and
 - [Paying invoices and bills from a bank line](paying-invoices-and-bills.md)
 - [Undoing coding](undoing-coding.md)
 - [Held invoices](held-invoices.md)
+- [Draft bills](draft-bills.md)
 - [Contacts](contacts.md)
 
 ## Entries made by hand

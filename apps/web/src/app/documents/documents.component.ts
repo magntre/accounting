@@ -4,98 +4,108 @@ import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts
 import { today } from '../reports/report-texts.ts';
 import { API, SESSION } from '../services.ts';
 import { documentShows, openOnes, type Kind } from './documents-api.ts';
+import { DraftsComponent } from './drafts.component.ts';
 import { DocumentsStore } from './documents-state.ts';
 import { askedFor, documentLine, documentsProblem, emptyList, pageWords, showWords, type Books } from './documents-view.ts';
 import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 
 @Component({
   selector: 'app-documents',
-  imports: [NoticeComponent, PageComponent, RouterLink],
+  imports: [DraftsComponent, NoticeComponent, PageComponent, RouterLink],
   template: `
     @let now = store.list();
     <app-page [heading]="words.heading">
-      <p say class="muted">{{ words.leads[asked.show] }}</p>
+      <p say class="muted">{{ drafts ? 'Bills not yet approved. They are not in the books.' : words.leads[asked.show] }}</p>
       <div bar class="bar">
         <nav class="shows" [attr.data-section]="section" [attr.aria-label]="'Which ' + words.many">
           @for (choice of shows; track choice) {
-            <a routerLink="." [queryParams]="{ show: choice === 'open' ? null : choice }" queryParamsHandling="merge" [attr.aria-current]="choice === asked.show ? 'true' : null">{{ showWords[choice] }}</a>
+            <a routerLink="." [queryParams]="{ show: choice === 'open' ? null : choice }" queryParamsHandling="merge" [attr.aria-current]="!drafts && choice === asked.show ? 'true' : null">{{ showWords[choice] }}</a>
+          }
+          @if (section === 'purchases') {
+            <a routerLink="." [queryParams]="{ show: 'drafts' }" [attr.aria-current]="drafts ? 'true' : null">Drafts</a>
           }
         </nav>
-        <form class="search" role="search" (submit)="find($event, box.value)">
-          <label>
-            Number or {{ words.party.toLowerCase() }}
-            <input #box type="search" maxlength="100" autocomplete="off" [value]="asked.search" />
-          </label>
-          <button type="submit">Search</button>
-        </form>
+        @if (!drafts) {
+          <form class="search" role="search" (submit)="find($event, box.value)">
+            <label>
+              Number or {{ words.party.toLowerCase() }}
+              <input #box type="search" maxlength="100" autocomplete="off" [value]="asked.search" />
+            </label>
+            <button type="submit">Search</button>
+          </form>
+        }
       </div>
-      @switch (now.kind) {
-        @case ('loading') {
-          <p class="muted" role="status">Loading {{ words.many }}…</p>
-        }
-        @case ('failed') {
-          <app-notice wrong>
-            {{ problem(now.error) }}
-            @if (now.error.requestId) {
-              Reference: {{ now.error.requestId }}
-            }
-          </app-notice>
-          <p><button type="button" (click)="store.load()">Try again</button></p>
-        }
-        @case ('ready') {
-          @if (now.documents.length) {
-            <table class="rows">
-              <thead>
-                <tr>
-                  <th scope="col" class="wide">Number</th>
-                  <th scope="col">
-                    <span class="wide-words">{{ words.party }}</span>
-                    <span class="narrow-only">{{ words.one }}</span>
-                  </th>
-                  <th scope="col" class="wide">Date</th>
-                  <th scope="col" class="wide">Due</th>
-                  <th scope="col" class="amount">Total</th>
-                  <th scope="col" class="amount">Owing</th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (line of lines(); track line.id) {
-                  <tr class="line" (click)="open($event, line.id)">
-                    <td class="wide nowrap">{{ line.number }}</td>
-                    <td class="details">
-                      <a class="name" [attr.data-document]="line.id" [routerLink]="[line.id]" queryParamsHandling="preserve">{{ line.name }}</a>
-                      <span class="muted narrow-only">{{ line.dated }}</span>
-                      <span class="narrow-only" [class]="line.late ? 'wrong' : 'muted'">{{ line.due }}</span>
-                      @if (line.notBooked) {
-                        <span class="wrong">{{ line.notBooked }}</span>
-                      }
-                    </td>
-                    <td class="wide nowrap">{{ line.day }}</td>
-                    <td class="wide nowrap due">
-                      {{ line.dueDay }}
-                      @if (line.overdue) {
-                        <span class="wrong">{{ line.overdue }}</span>
-                      }
-                    </td>
-                    <td class="amount">{{ line.total }}</td>
-                    <td class="amount">
-                      {{ line.owing }}
-                      @if (line.overpaid) {
-                        <span class="muted">Paid over</span>
-                      }
-                    </td>
-                  </tr>
-                }
-              </tbody>
-            </table>
-          } @else {
-            <p role="status">{{ empty(now.next !== null) }}</p>
+      @if (drafts) {
+        <app-drafts />
+      } @else {
+        @switch (now.kind) {
+          @case ('loading') {
+            <p class="muted" role="status">Loading {{ words.many }}…</p>
           }
-          @if (now.next !== null) {
-            @if (now.more !== 'idle' && now.more !== 'reading') {
-              <app-notice wrong>{{ problem(now.more) }}</app-notice>
+          @case ('failed') {
+            <app-notice wrong>
+              {{ problem(now.error) }}
+              @if (now.error.requestId) {
+                Reference: {{ now.error.requestId }}
+              }
+            </app-notice>
+            <p><button type="button" (click)="store.load()">Try again</button></p>
+          }
+          @case ('ready') {
+            @if (now.documents.length) {
+              <table class="rows">
+                <thead>
+                  <tr>
+                    <th scope="col" class="wide">Number</th>
+                    <th scope="col">
+                      <span class="wide-words">{{ words.party }}</span>
+                      <span class="narrow-only">{{ words.one }}</span>
+                    </th>
+                    <th scope="col" class="wide">Date</th>
+                    <th scope="col" class="wide">Due</th>
+                    <th scope="col" class="amount">Total</th>
+                    <th scope="col" class="amount">Owing</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (line of lines(); track line.id) {
+                    <tr class="line" (click)="open($event, line.id)">
+                      <td class="wide nowrap">{{ line.number }}</td>
+                      <td class="details">
+                        <a class="name" [attr.data-document]="line.id" [routerLink]="[line.id]" queryParamsHandling="preserve">{{ line.name }}</a>
+                        <span class="muted narrow-only">{{ line.dated }}</span>
+                        <span class="narrow-only" [class]="line.late ? 'wrong' : 'muted'">{{ line.due }}</span>
+                        @if (line.notBooked) {
+                          <span class="wrong">{{ line.notBooked }}</span>
+                        }
+                      </td>
+                      <td class="wide nowrap">{{ line.day }}</td>
+                      <td class="wide nowrap due">
+                        {{ line.dueDay }}
+                        @if (line.overdue) {
+                          <span class="wrong">{{ line.overdue }}</span>
+                        }
+                      </td>
+                      <td class="amount">{{ line.total }}</td>
+                      <td class="amount">
+                        {{ line.owing }}
+                        @if (line.overpaid) {
+                          <span class="muted">Paid over</span>
+                        }
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            } @else {
+              <p role="status">{{ empty(now.next !== null) }}</p>
             }
-            <p><button type="button" [disabled]="now.more === 'reading'" (click)="more()">Show more</button></p>
+            @if (now.next !== null) {
+              @if (now.more !== 'idle' && now.more !== 'reading') {
+                <app-notice wrong>{{ problem(now.more) }}</app-notice>
+              }
+              <p><button type="button" [disabled]="now.more === 'reading'" (click)="more()">Show more</button></p>
+            }
           }
         }
       }
@@ -174,6 +184,7 @@ export class DocumentsComponent implements OnChanges {
   readonly show = input<string>();
   readonly search = input<string>();
   protected asked = openOnes;
+  protected drafts = false;
   protected readonly shows = documentShows;
   protected readonly showWords = showWords;
   readonly #route = inject(ActivatedRoute);
@@ -199,8 +210,9 @@ export class DocumentsComponent implements OnChanges {
   });
 
   ngOnChanges(): void {
+    this.drafts = this.#kind === 'purchases' && this.show() === 'drafts';
     this.asked = askedFor(this.show(), this.search());
-    void this.store.load(this.asked);
+    if (!this.drafts) void this.store.load(this.asked);
   }
 
   protected find(event: Event, typed: string): void {
