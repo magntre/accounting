@@ -1,4 +1,4 @@
-import type { DocumentCredit, DocumentDetail, DocumentList, DocumentPayment, DocumentRow, DocumentShow, Money } from '../../../../libs/api/src/routes.ts';
+import type { DocumentCredit, DocumentDetail, DocumentList, DocumentPayment, DocumentRow, DocumentShow, Money, TaxWriteOffs } from '../../../../libs/api/src/routes.ts';
 import { cursorOf, placeOf } from '../bank/pages.ts';
 import { isTenant as isUuid, type Database } from '../database/database.ts';
 import { reversalKey } from '../books/reversal.ts';
@@ -9,10 +9,11 @@ import { openPage, type Stored } from '../reports/owed.ts';
 import { creditedOn, creditsHeld } from './credited.ts';
 import { creditable, owedBack, standing } from './credits.ts';
 import { historyOf } from './history.ts';
-import { addDocumentFiles, recordSupply, removeDocumentFiles, readFiles, undoCodings, voidBills, type Permission, readContacts, writeBillCredits, writeCredits } from '../web/permissions.ts';
+import { addDocumentFiles, recordSupply, removeDocumentFiles, readFiles, undoCodings, voidBills, type Permission, readContacts, writeBillCredits, writeCredits, writeOffBillTax } from '../web/permissions.ts';
 import type { Kind } from './items.ts';
 import { adjustmentStands } from '../tax/adjustment.ts';
 import { writeOffStands } from '../tax/written-off.ts';
+import { writeOffsOf } from '../tax/write-off.ts';
 
 const documentsAPage = 100;
 const documentsARequest = 1000;
@@ -73,6 +74,7 @@ type Payment = {
   other: string | null;
   taxHeld: boolean;
   undoing: boolean;
+  posting: string;
 };
 
 type Line = {
@@ -132,7 +134,7 @@ const paymentRows = `SELECT x.date::text AS date, x.amount::text AS amount, x.so
     x.line_id AS "lineId", x.account, x.line_date::text AS "lineDate", x.other,
     EXISTS (SELECT FROM tax_dues d WHERE d.tenant_id = p.tenant_id AND d.posting_id = p.id
       AND (${writeOffStands('d')} OR ${adjustmentStands('d')})) AS "taxHeld",
-    EXISTS (SELECT FROM postings r WHERE r.tenant_id = p.tenant_id AND r.reverses_posting_id = p.id AND r.state = 'pending') AS undoing
+    EXISTS (SELECT FROM postings r WHERE r.tenant_id = p.tenant_id AND r.reverses_posting_id = p.id AND r.state = 'pending') AS undoing, p.id AS posting
   FROM (
     SELECT q.posting_date AS date, a.amount, CASE WHEN m.line_id IS NULL THEN 'other' ELSE 'bank' END AS source, m.posting_id,
       v.line_id, v.bank_account_id AS account, v.line_date, CASE WHEN m.line_id IS NULL THEN m.id END AS other
@@ -148,7 +150,8 @@ const paymentRows = `SELECT x.date::text AS date, x.amount::text AS amount, x.so
   ORDER BY x.date, x.amount, x.posting_id`;
 
 const creditRows = `SELECT c.id, c.number, c.credit_date::text AS date, c.reason, sum(x.gross)::text AS amount, sum(x.tax)::text AS tax,
-    CASE WHEN p.state IN ('refused', 'conflicted') THEN 'not_booked' ELSE p.state END AS booked
+    CASE WHEN p.state IN ('refused', 'conflicted') THEN 'not_booked' ELSE p.state END AS booked,
+    c.posting_id AS posting
   FROM credit_notes c
   JOIN credit_lines x ON x.tenant_id = c.tenant_id AND x.credit_id = c.id
   JOIN postings p ON p.tenant_id = c.tenant_id AND p.id = c.posting_id
@@ -158,6 +161,14 @@ const creditRows = `SELECT c.id, c.number, c.credit_date::text AS date, c.reason
 const posting = `SELECT CASE state WHEN 'conflicted' THEN 'refused' ELSE state END AS state, refusal FROM postings
   WHERE tenant_id = $1 AND external_id = $2 AND kind = $3
   ORDER BY (state = 'refused'), created_at DESC, id DESC LIMIT 1`;
+
+export function writeOffActions(found: Iterable<TaxWriteOffs>): DocumentDetail['actions'] {
+  const all = [...found];
+  const actions: DocumentDetail['actions'] = [];
+  if (all.some(({ writable }) => writable.length)) actions.push('write_off_tax');
+  if (all.some(({ written }) => written.some(({ undoable }) => undoable))) actions.push('undo_write_off');
+  return actions;
+}
 
 export function actionsOf(
   may: (permission: Permission) => boolean,
@@ -197,7 +208,7 @@ export async function documentDetail(
     const { sourceId, supplyWanted, filed, contact, voidReason, voidedAt, ...held } = found.rows[0];
     const lines = (await client.query<Line>(lineRows, [tenant, id])).rows;
     const payments = (await client.query<Payment>(paymentRows, [tenant, id])).rows;
-    const credits = (await client.query<Record<'id' | 'number' | 'date' | 'reason' | 'amount' | 'tax', string> & Pick<DocumentCredit, 'booked'>>(
+    const credits = (await client.query<Record<'id' | 'number' | 'date' | 'reason' | 'amount' | 'tax', string> & Pick<DocumentCredit, 'booked'> & { posting: string }>(
       creditRows,
       [tenant, id],
     )).rows;
@@ -221,6 +232,8 @@ export async function documentDetail(
     const credited = credits.length > 0 && (await client.query(creditsOfBill, [tenant, id])).rowCount! > 0;
     const paidIn = (states: DocumentPayment['booked'][]) =>
       String(sum(payments.filter((payment) => states.includes(payment.booked)).map(({ amount }) => amount)));
+    const writeOffs = kind === 'bill' ? await writeOffsOf(client, tenant, id, may(writeOffBillTax)) : new Map<string, TaxWriteOffs>();
+    const writeOffsOn = (posting: string) => writeOffs.has(posting) ? { writeOffs: writeOffs.get(posting)! } : {};
     const history = await historyOf(client, { tenant, id, key: key ?? null, kind, currency, fileNames: may(readFiles) });
     return {
       history,
@@ -242,7 +255,7 @@ export async function documentDetail(
         gross: money(gross),
       })),
       linesKept: { descriptions: lines.some(({ description }) => description !== null), quantities: false },
-      payments: payments.map(({ date, amount, from, booked, refusal, lineId, account, lineDate, other, undoing }) => ({
+      payments: payments.map(({ date, amount, from, booked, refusal, lineId, account, lineDate, other, undoing, posting }) => ({
         date,
         amount: money(amount),
         from,
@@ -251,13 +264,18 @@ export async function documentDetail(
         bankLine: lineId === null ? null : { id: lineId, account: account!, date: lineDate! },
         ...(other && { id: other }),
         ...(undoing && { undoing: true as const }),
+        ...writeOffsOn(posting),
       })),
-      credits: credits.map(({ amount, tax, ...credit }) => ({ ...credit, amount: money(amount), tax: money(tax) })),
+      credits: credits.map(({ amount, tax, posting, ...credit }) =>
+        ({ ...credit, amount: money(amount), tax: money(tax), ...writeOffsOn(posting) })),
       booking,
       voided,
       actions: voided
         ? may(voidBills) && settled && rebookable(voided.booking) ? ['void'] : []
-        : actionsOf(may, payments.filter((payment) => !payment.taxHeld), supplyWanted, filed, approved && booking.state !== 'pending' && !paidNow && !credited, credit, !!standingNow && owedBack(standingNow)),
+        : [
+          ...actionsOf(may, payments.filter((payment) => !payment.taxHeld), supplyWanted, filed, approved && booking.state !== 'pending' && !paidNow && !credited, credit, !!standingNow && owedBack(standingNow)),
+          ...writeOffActions(writeOffs.values()),
+        ],
     };
   });
 }

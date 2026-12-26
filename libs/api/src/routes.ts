@@ -1044,6 +1044,13 @@ export type DocumentEvent = {
   amount: Money | null;
 };
 
+export type TaxToWriteOff = { line: number; amount: Money; decimals: number | null };
+
+export type TaxWriteOffs = {
+  writable: (TaxToWriteOff & { due: string })[];
+  written: (TaxToWriteOff & { id: string; day: string; reason: string; undoable: boolean })[];
+};
+
 export type DocumentDetail = DocumentRow & {
   contact: DocumentContact | null;
   reference: string | null;
@@ -1052,12 +1059,16 @@ export type DocumentDetail = DocumentRow & {
   tax: Money;
   lines: DocumentLine[];
   linesKept: { descriptions: boolean; quantities: boolean };
-  payments: (DocumentPayment & { bankLine: { id: string; account: string; date: string } | null; refusal: string | null })[];
-  credits: DocumentCredit[];
+  payments: (DocumentPayment & {
+    bankLine: { id: string; account: string; date: string } | null;
+    refusal: string | null;
+    writeOffs?: TaxWriteOffs;
+  })[];
+  credits: (DocumentCredit & { writeOffs?: TaxWriteOffs })[];
   booking: { state: 'booked' | 'pending' | 'refused' | 'none'; refusal: string | null };
   voided: { at: string; reason: string; booking: DocumentDetail['booking'] } | null;
   history: DocumentEvent[];
-  actions: ('void' | 'credit' | 'refund' | 'undo_payment' | 'supply_information' | 'add_file' | 'remove_file')[];
+  actions: ('void' | 'credit' | 'refund' | 'undo_payment' | 'write_off_tax' | 'undo_write_off' | 'supply_information' | 'add_file' | 'remove_file')[];
 };
 
 export type MenuFigures = {
