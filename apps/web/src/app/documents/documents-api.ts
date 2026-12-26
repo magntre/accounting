@@ -90,16 +90,17 @@ export async function voidBill(api: Api, id: string, asked: { reason: string; bo
   await api.post(`/${routes.purchaseBillVoid.replace(':id', encodeURIComponent(id))}`, asked);
 }
 
-const atInvoice = (id: string) => `/${routes.salesInvoice.replace(':id', encodeURIComponent(id))}`;
+const credited = { sales: routes.salesInvoice, purchases: routes.purchaseBill } satisfies Record<Kind, string>;
+const atCredited = (kind: Kind, id: string) => `/${credited[kind].replace(':id', encodeURIComponent(id))}`;
 
-export async function planCredit(api: Api, id: string, wanted: CreditPlanFields): Promise<CreditPlan> {
-  const body = (await api.post(`${atInvoice(id)}/credits/plan`, wanted)) as Partial<CreditPlan> | undefined;
+export async function planCredit(api: Api, kind: Kind, id: string, wanted: CreditPlanFields): Promise<CreditPlan> {
+  const body = (await api.post(`${atCredited(kind, id)}/credits/plan`, wanted)) as Partial<CreditPlan> | undefined;
   const entry = (each: Partial<CreditPlan['entries'][number]> | null) =>
     text(each?.account?.code) && text(each.account.name) && ['debit', 'credit'].includes(each.side as string) && isMoney(each.amount);
   if (!Array.isArray(body?.entries) || !body.entries.every(entry) || ![body.gross, body.tax].every(isMoney) || !isMoved(body.moved) || !Array.isArray(body.warnings) || !body.warnings.every((each) => [each?.code, each?.value, each?.message].every(text))) throw badAnswer();
   return body as CreditPlan;
 }
 
-export async function bookCredit(api: Api, id: string, note: CreditNoteFields, bookOn?: string): Promise<void> {
-  await api.post(`${atInvoice(id)}/credits${onDay(bookOn)}`, note);
+export async function bookCredit(api: Api, kind: Kind, id: string, note: CreditNoteFields, bookOn?: string): Promise<void> {
+  await api.post(`${atCredited(kind, id)}/credits${onDay(bookOn)}`, note);
 }

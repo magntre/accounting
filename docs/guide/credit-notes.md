@@ -151,8 +151,15 @@ nothing is booked twice.
 
 A supplier's credit note is entered against the one bill it takes back, which has
 to be a bill approved here. It needs the permission
-`purchases.credits.write`, which an owner has, and there is no screen for it yet:
-send `POST /api/purchases/bills/{id}/credits`, or
+`purchases.credits.write`, which an owner has. Open the bill and choose **Enter a
+credit note**. Give the supplier's number, its date, why it was given, and the
+amount with GST for each line it credits. The page shows what will be booked, and
+says how much the supplier will owe you when the credit takes back money you have
+paid. **Book it** asks once more, because a credit note cannot be voided.
+
+The page is offered for bills in your books' currency. For a bill in another
+currency, or from your own programs, send
+`POST /api/purchases/bills/{id}/credits`, or
 `POST /api/purchases/bills/{id}/credits/plan` to see what it would book. Both take
 what the calls for a sales invoice take, above. `number` is the supplier's, which
 no other credit note on a bill of that contact may have, whatever the capitals or
