@@ -18,7 +18,7 @@ const answering = (...answers: [status: number, body: unknown][]) => {
 };
 
 const money = (amount: string) => ({ amount, currency: 'NZD' });
-const plan = { entries: [{ account: { code: '4000', name: 'Sales' }, side: 'debit', amount: money('10000') }], gross: money('11500'), tax: money('1500') };
+const plan = { entries: [{ account: { code: '4000', name: 'Sales' }, side: 'debit', amount: money('10000') }], gross: money('11500'), tax: money('1500'), warnings: [] };
 const wanted = { date: '2026-07-31', lines: [{ line: 2, gross: '11500' }] };
 
 const filled = (api: Api) => {

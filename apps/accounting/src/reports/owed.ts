@@ -134,7 +134,7 @@ const payments = (only: (row: 'a' | 'i') => string) => `
       WHERE i.tenant_id = $1${only('i')} AND i.paid_on <= $2 AND NOT ${reversedBy('p')}`;
 
 const creditedBy = `(SELECT coalesce(sum(c.gross), 0) FROM (${creditsOf}) c
-  WHERE c.tenant_id = d.tenant_id AND c.document_id = d.id AND c.credit_date <= $2)`;
+  WHERE c.tenant_id = d.tenant_id AND c.document_id = d.id AND c.posting_date <= $2)`;
 
 const sums = `sum(amount) FILTER (WHERE booked) AS amount, sum(amount) FILTER (WHERE NOT booked) AS unbooked`;
 
