@@ -16,6 +16,8 @@ import { planJournal, submitJournal, undoJournal } from '../../src/books/submit-
 import { planReversal, saveReversal } from '../../src/books/reversal.ts';
 import { listItems, removeItem } from '../../src/documents/open-items.ts';
 import { exit, run, type Host } from '../../src/commands.ts';
+import { dated, menuFigures } from '../../src/menu/figures.ts';
+import { listRefused } from '../../src/menu/refused.ts';
 import { Database } from '../../src/database/database.ts';
 import { loadMigrations, migrate } from '../../src/database/migrations.ts';
 import type { Ledger } from '../../src/ledger.ts';
@@ -28,6 +30,7 @@ import { profitAndLoss } from '../../src/reports/profit-and-loss.ts';
 import { accountLines, postedByEntry, trialBalance } from '../../src/reports/reports.ts';
 import type { Reads } from '../../src/reports/trial-balance.ts';
 import { setBalanceDate } from '../../src/books/balance-date.ts';
+import { taxReturns } from '../../src/tax/filing.ts';
 import { taxReturnPreview } from '../../src/tax/returns.ts';
 import { setTax } from '../../src/tax/settings.ts';
 
@@ -63,6 +66,9 @@ async function saved() {
 
 const settle = (id: string, state: 'booked' | 'refused') =>
   postingStore(server, mine).settle(id, state === 'booked' ? { state, entryId: id } : { state, refusal: 'PERIOD_LOCKED' });
+
+const refusedList = async (tenant = mine) =>
+  (await server.withTenant(tenant, (client) => listRefused(client, tenant))).bookings;
 
 const reads = { getTrialBalance: async () => ({ rows: [], final: false, locked_through: '' }) } as unknown as Reads;
 
@@ -138,7 +144,15 @@ test('a line has one live match, ended only by a refused posting or a booked rev
 
   await settle(refusedOne.id, 'refused');
   assert.deepEqual(await unbooked(), [`${refusedOne.key} refused`]);
+  assert.deepEqual(await refusedList(), [{ key: refusedOne.key, date: '2025-05-01', what: 'Bank line: x', state: 'refused',
+    amounts: [{ total: { amount: '11500', currency: 'NZD' }, decimals: 2 }],
+    reason: 'The ledger refused it (PERIOD_LOCKED).', action: 'Code the bank line again.' }]);
+  assert.deepEqual(await refusedList(theirs), []);
+  await markLine(server, mine, line, 'not ours', { operator: 'test' });
+  assert.deepEqual(await refusedList(), []);
+  await markLine(server, mine, line, null, { operator: 'test' });
   const second = await saved();
+  assert.deepEqual(await refusedList(), []);
   assert.equal(second.key, `acc:bank/${line}/2`);
   assert.deepEqual(await unbooked(), [`${second.key} pending`]);
   await settle(second.id, 'booked');
@@ -726,4 +740,24 @@ test('a journal is booked once under its id, described in reports and reversed, 
   assert.deepEqual(sent, [mine, mine, mine]);
   const undone = await inTenant(`SELECT count(*)::int AS count FROM events WHERE user_id = '${user}' AND action = 'undone'`);
   assert.deepEqual(undone, [{ count: 1 }]);
+});
+
+test('every figure under the menu is what its own list holds', async () => {
+  const figures = await menuFigures(server, mine, () => true, new Date('2026-06-30T13:00:00Z'));
+  const returns = await taxReturns(server, mine);
+  assert.ok('next' in returns && returns.next);
+  assert.deepEqual(figures.gstReturn, dated(returns.next, '2026-07-01'));
+  const accounts = await bankAccounts(server, mine);
+  const listed = await Promise.all(accounts.map(async ({ id, label }) => {
+    const page = (await linePage(server, mine, id, undefined, true))!;
+    assert.equal(page.lines.length, page.open! + page.held!);
+    return { id, label, toCode: page.open, held: page.held };
+  }));
+  assert.deepEqual(figures.bankAccounts, listed);
+  assert.ok(listed.some(({ held }) => held));
+  assert.equal(figures.refusedBookings, (await refusedList()).length);
+  const [{ id }] = await inTenant(`SELECT id FROM postings WHERE external_id = 'acc:bank/${line}/3'`);
+  await postingStore(server, mine).settle(id, { state: 'conflicted' });
+  await inTenant(`UPDATE bank_lines SET gone_at = now() WHERE id = '${line}'`);
+  assert.equal((await refusedList()).filter(({ state }) => state === 'conflicted').length, 1);
 });

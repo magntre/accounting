@@ -1,5 +1,6 @@
 export const publicRoute = 'public';
 export const useSession = 'session';
+export const readMenu = 'menu.read';
 export const readAuthenticator = 'authenticator.read';
 export const startAuthenticator = 'authenticator.enrol';
 export const confirmAuthenticator = 'authenticator.confirm';
@@ -56,6 +57,7 @@ export const undoJournals = 'journals.undo';
 
 const owner = [
   useSession,
+  readMenu,
   readAuthenticator,
   startAuthenticator,
   confirmAuthenticator,

@@ -13,6 +13,8 @@ export const routes = {
   accountsImport: 'api/accounts/import',
   opening: 'api/opening',
   waitingPostings: 'api/postings/waiting',
+  refusedPostings: 'api/postings/refused',
+  menuFigures: 'api/menu/figures',
   bankAccounts: 'api/bank/accounts',
   bankBalances: 'api/bank/balances',
   bankMapping: 'api/bank/accounts/:id/mapping',
@@ -627,3 +629,23 @@ export type DocumentPayment = {
 };
 
 export type DocumentDetail = DocumentRow & { payments: DocumentPayment[] };
+
+export type MenuFigures = {
+  bankAccounts?: { id: string; label: string; toCode: number; held: number }[];
+  heldInvoices?: number;
+  refusedBookings?: number;
+  payRuns?: { held: number; notBooked: number };
+  gstReturn?: (TaxPeriod & { days: number }) | null;
+};
+
+export type RefusedBooking = {
+  key: string;
+  date: string;
+  what: string;
+  amounts: { total: Money; decimals: number | null }[];
+  state: 'refused' | 'conflicted';
+  reason: string;
+  action: string;
+};
+
+export type RefusedBookings = { total: number; bookings: RefusedBooking[] };

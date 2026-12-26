@@ -87,6 +87,14 @@ export function judgeNote(note: string): Refused | undefined {
   return refused({ code: 'note', message: 'a note is 1 to 500 characters on one line' });
 }
 
+export async function countHeld(client: PoolClient, tenant: string): Promise<number> {
+  const { rows } = await client.query<{ count: number }>(
+    `SELECT count(DISTINCT s.source_id)::int AS count ${heldDeliveries}`,
+    [tenant],
+  );
+  return rows[0]!.count;
+}
+
 export async function listHeld(
   database: Database,
   tenant: string,
