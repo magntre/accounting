@@ -23,6 +23,12 @@ export function dayToName(date: string, late: Late): string | undefined {
   return 'refused' in found ? found.refused[0].value : undefined;
 }
 
+export async function onFirstOpenDay<T extends object>(late: Late, run: (late: Late) => Promise<T | Refused>): Promise<T | Refused> {
+  const done = await run(late);
+  if (late.bookOn || !('refused' in done) || done.refused[0].code !== 'period_locked') return done;
+  return run({ ...late, bookOn: done.refused[0].value });
+}
+
 export function yearMoved({ date, trueDate }: Booking, result: boolean, history: readonly BalanceMonth[]) {
   if (!trueDate || !result || !history.length) return undefined;
   const [counts, not] = [yearEnd(date, history), yearEnd(trueDate, history)];

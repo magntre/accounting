@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { Delivered } from './deliver.ts';
-import { keepDelivering, pause } from './run.ts';
+import { hourly, keepDelivering, pause } from './run.ts';
 
 const posting = (state: Delivered['state'], why?: string) => ({ key: 'acc:opening/1', state, why }) as Delivered;
 
@@ -70,4 +70,20 @@ test('a stopped delivery sends nothing', async () => {
   const round = () => Promise.reject(new Error('must not send'));
   const unused = () => assert.fail('must not be called');
   await keepDelivering({ round, wait: unused, settled: unused, warn: unused }, AbortSignal.abort());
+});
+
+test('what runs beside the delivery runs at once and then once an hour, and its failure is only said', async () => {
+  let clock = 5;
+  let runs = 0;
+  const warned: string[] = [];
+  const work = async () => {
+    if (++runs === 2) throw new Error('unreachable');
+  };
+  const due = hourly(work, () => clock, (line) => warned.push(line));
+  for (const [at, expected] of [[5, 1], [3_600_004, 1], [3_600_005, 2], [3_600_006, 2], [7_200_005, 3]] as const) {
+    clock = at;
+    await due();
+    assert.equal(runs, expected, `at ${at}`);
+  }
+  assert.deepEqual(warned, ['repeating bills were not drafted: unreachable']);
 });

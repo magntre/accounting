@@ -43,7 +43,7 @@ The image is built with `docker build -f apps/accounting/Dockerfile .`.
 | `bills stop --tenant T --repeat ID` | Stops one; the drafts it made are kept. |
 | `outbox list --tenant T` | Lists what was saved for the ledger, with its state. |
 | `outbox deliver --tenant T` | Sends what is still pending. |
-| `outbox run --tenant-file F` | Keeps sending what is pending, for the tenant whose id the file holds, until `SIGTERM` or `SIGINT`. |
+| `outbox run --tenant-file F` | Keeps sending what is pending, for the tenant whose id the file holds, until `SIGTERM` or `SIGINT`, and makes the draft bills its [repeating bills](#repeating-bills) have due. |
 | `outbox check --tenant T` | Exits with 1 when a posting has been pending for over 10 minutes. Changes nothing. |
 | `outbox verify --tenant T` | Compares what was booked with the ledger, and changes nothing. |
 | `users add --tenant T --provider P --name N` | Adds a user and prints a one-time code. |
@@ -90,9 +90,10 @@ each draft, fills in the supplier's number and approves it. `bills repeat` reads
 `last` and `dueDays` may be `null`. Amounts are in cents. `reference` and `note` are optional and go on every draft. A day past the end of
 a month is its last day.
 
-Nothing runs by itself: `bills due` makes every draft due up to today, in the books' time zone, so a
-day missed while the server was off is made afterwards. Opening the list of draft bills in the
-browser does the same for someone who may write draft bills, and records that person. A template makes one draft a month at most,
+`outbox run` makes every draft due up to today, in the books' time zone, when it starts and then about
+once an hour, for the business whose id its file holds, and records `repeating bill` as who made it. A
+day missed while it was off is made afterwards. `bills due` does the same at once, for any business,
+and is the only way for a business that `outbox run` does not serve. A template makes one draft a month at most,
 and a discarded draft is not made again. A first date in the past needs `--past`, and may have at most
 60 drafts due, today's included. `bills repeats` shows each one with its JSON. To change one, send the whole JSON, edited, with the
 `--revision` shown: a field left out is empty. The drafts

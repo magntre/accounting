@@ -14,7 +14,7 @@ import { addUser, disableUser, type Issued } from '../../src/users/users.ts';
 import { bankAccounts } from '../../src/bank/accounts.ts';
 import { codingChoices } from '../../src/bank/choices.ts';
 import { saveCoding } from '../../src/bank/coding.ts';
-import { lineCoding, shownPlan, submitCoding, submitUndo } from '../../src/bank/submit-coding.ts';
+import { lineCoding, planCodingUndo, shownPlan, submitCoding, submitUndo } from '../../src/bank/submit-coding.ts';
 import { markLine, removeUpload } from '../../src/bank/lines.ts';
 import { bankUploadList } from '../../src/bank/uploads.ts';
 import { linePage } from '../../src/bank/views.ts';
@@ -1263,7 +1263,15 @@ test('a bank line dated in a locked period is coded on the first open day and ke
   const late = { lockedThrough: '2024-06-30', bookOn: '2024-07-01' };
   const unnamed = await saveCoding(server, mine, found, parts, { ...who, late: { lockedThrough: late.lockedThrough } });
   assert.equal('refused' in unnamed && unnamed.refused[0].code, 'period_locked');
-  const saved = await saveCoding(server, mine, found, parts, { ...who, late });
+  const asked = { tenant: mine, line: found, parts, maxAgeDays: 4 };
+  const shown = await shownPlan(server, { ...asked, late: { lockedThrough: late.lockedThrough } });
+  assert.ok(!('refused' in shown), JSON.stringify(shown));
+  assert.deepEqual(shown.moved, { bookedOn: '2024-07-01', gst: { periodEnd: '2024-09-30', filed: false } });
+  const outside = [{ account: '835', amount: '-115.00', tax: 'outside' }];
+  const untaxed = await shownPlan(server, { ...asked, parts: outside, late: { lockedThrough: late.lockedThrough } });
+  assert.ok(!('refused' in untaxed), JSON.stringify(untaxed));
+  assert.deepEqual(untaxed.moved, { bookedOn: '2024-07-01' });
+  const saved = await saveCoding(server, mine, found, parts, { ...who, late, seen: shown.plan });
   assert.ok('key' in saved, JSON.stringify(saved));
   assert.deepEqual(
     await inTenant(`SELECT p.posting_date::text AS booked, p.true_date::text AS dated, d.due_date::text AS due
@@ -1283,4 +1291,34 @@ test('a bank line dated in a locked period is coded on the first open day and ke
   assert.ok(taxed.some((row) => row.role === 'tax' && row.date === '2024-06-20'));
   await inTenant(`UPDATE postings SET state = 'conflicted' WHERE id = '${saved.id}'`);
   assert.deepEqual(await listed('2024-06-30'), []);
+});
+
+test('a coding booked late is undone on the first open day, after a dry run that says so', async () => {
+  const found = randomUUID();
+  await inTenant(`INSERT INTO bank_lines (tenant_id, id, bank_account_id, upload_id)
+    SELECT tenant_id, '${found}', bank_account_id, upload_id FROM bank_lines WHERE id = '${line}'`);
+  await inTenant(`INSERT INTO bank_line_versions (tenant_id, line_id, bank_account_id, number, line_date, amount, currency,
+      description) SELECT tenant_id, '${found}', bank_account_id, 1, '2024-06-20', -11500, 'NZD', 'x'
+      FROM bank_line_versions WHERE line_id = '${line}'`);
+  const late = { lockedThrough: '2024-06-30', bookOn: '2024-07-01' };
+  const saved = await saveCoding(server, mine, found, parts, { ...who, late });
+  assert.ok('key' in saved, JSON.stringify(saved));
+  await inTenant(`UPDATE postings SET state = 'booked', entry_id = 'late-line' WHERE id = '${saved.id}'`);
+  const undo = { tenant: mine, line: found, key: saved.key, late: { lockedThrough: '2024-07-31' } };
+  assert.deepEqual(await planCodingUndo(server, undo), {
+    moved: { bookedOn: '2024-08-01', gst: { periodEnd: '2024-09-30', filed: false } },
+  });
+  const user = randomUUID();
+  await inTenant(`INSERT INTO users (tenant_id, id, name) VALUES ('${mine}', '${user}', 'Ari')`);
+  const unnamedUndo = await submitUndo(server, { ...undo, user });
+  assert.equal(unnamedUndo && 'refused' in unnamedUndo && unnamedUndo.refused[0].code, 'period_locked');
+  const named = { ...undo, user, late: { ...undo.late, bookOn: '2024-08-01' } };
+  assert.deepEqual(await submitUndo(server, named), { undo: { state: 'pending' } });
+  assert.deepEqual(
+    await inTenant(`SELECT posting_date::text AS booked, true_date::text AS dated FROM postings
+      WHERE reverses_posting_id = '${saved.id}'`),
+    [{ booked: '2024-08-01', dated: '2024-07-01' }],
+  );
+  await inTenant(`UPDATE postings SET state = 'booked', entry_id = 'late-undo' WHERE reverses_posting_id = '${saved.id}'`);
+  assert.deepEqual(await planCodingUndo(server, undo), {});
 });

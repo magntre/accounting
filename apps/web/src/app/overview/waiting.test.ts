@@ -6,21 +6,23 @@ import { waitingRows } from './waiting.ts';
 
 const period = { start: '2026-01-01', end: '2026-02-28', due: '2026-03-28' };
 const account = (label: string, toCode: number, held: number) => ({ id: label, label, toCode, held });
-const rows = (...asked: Parameters<typeof waitingRows>) => waitingRows(...asked).map(({ label, detail, count, late, path, account }) => [label, detail, count, late, path, account]);
+const rows = (...asked: Parameters<typeof waitingRows>) => waitingRows(...asked).map(({ label, detail, count, late, path, query }) => [label, detail, count, late, path, query]);
 
 test('each kind that waits is one row with its count and where to go', () => {
   const figures = {
     bankAccounts: [account('Everyday', 0, 1), account('Savings', 3, 0), account('Card', 2, 0)],
     heldInvoices: 2,
+    draftBills: 1,
     refusedBookings: 1,
     payRuns: { held: 1, notBooked: 2 },
     gstReturn: { ...period, days: -5 },
   };
   assert.deepEqual(rows(figures, '2026-04-02'), [
     ['GST return, 1 Jan to 28 Feb', 'Late: was due 28 Mar', 1, true, '/tax/return', undefined],
-    ['Bank lines to code', '3 in Savings, 2 in Card', 5, false, '/bank/lines', 'Savings'],
-    ['Held bank line', 'In Everyday', 1, false, '/bank/lines', 'Everyday'],
+    ['Bank lines to code', '3 in Savings, 2 in Card', 5, false, '/bank/lines', { account: 'Savings' }],
+    ['Held bank line', 'In Everyday', 1, false, '/bank/lines', { account: 'Everyday' }],
     ['Held invoices', 'Waiting for your decision', 2, false, '/sales/held', undefined],
+    ['Draft bill to approve', 'Not in the books yet', 1, false, '/purchases/bills', { show: 'drafts' }],
     ['Booking the books refused', 'Why, and what to do', 1, false, '/overview/refused', undefined],
     ['Pay runs not booked', '1 held until its set-up is fixed, 2 not yet booked', 3, false, undefined, undefined],
   ]);
