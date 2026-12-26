@@ -52,7 +52,7 @@ MAGNTRE_HOME=/etc/magntre MAGNTRE_CA=/etc/magntre/ca \
 
 `setup` writes the installation's tenant id to `tenant` in `MAGNTRE_HOME` and
 grants accounting that tenant of the ledger. Create its books and run the other
-[commands](../docs/operator/README.md) in the `books` service:
+[commands](../docs/operator/commands.md) in the `books` service:
 
 ```sh
 export MAGNTRE_HOME=/etc/magntre MAGNTRE_CA=/etc/magntre/ca

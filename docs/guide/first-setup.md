@@ -16,7 +16,7 @@ Ask them to:
    it starts, how often you file and in which month a period ends. This version
    handles the payments basis only, which means GST counts when money is paid.
 
-The commands they use are in the [operator guide](../operator/README.md).
+The commands they use are in the [operator guide](../operator/commands.md).
 
 ## What you do
 
