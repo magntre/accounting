@@ -16,7 +16,7 @@ export type AuthenticatorAction =
   | 'authenticator_replaced'
   | 'authenticator_removed'
   | 'authenticator_resealed';
-export type Act = 'unlock' | 'bank_change' | 'assistant';
+export type Act = 'unlock' | 'bank_change' | 'assistant' | 'close';
 export type Refusal = { refused: 'not_enrolled' | 'wrong' | 'session_ended' } | { refused: 'wait'; until: Date };
 export type Checked = 'accepted' | Refusal;
 export type Started = { secret: Buffer } | { refused: 'code_refused' };
@@ -157,6 +157,7 @@ const codeReasons: Record<`${Act | 'enrolment'}_code`, true> = {
   unlock_code: true,
   bank_change_code: true,
   assistant_code: true,
+  close_code: true,
   enrolment_code: true,
 };
 

@@ -76,6 +76,8 @@ export const fileTaxReturns = 'tax.returns.file';
 export const readPayrollAccounts = 'payroll.accounts.read';
 export const changePayrollAccounts = 'payroll.accounts.update';
 export const readPayrollRuns = 'payroll.runs.read';
+export const readCloses = 'books.closes.read';
+export const closeTheBooks = 'books.close';
 export const readPostedJournals = 'journals.read';
 export const bookJournals = 'journals.book';
 export const undoJournals = 'journals.undo';
@@ -159,6 +161,8 @@ const owner = [
   readPostedJournals,
   bookJournals,
   undoJournals,
+  readCloses,
+  closeTheBooks,
 ] as const;
 
 shownPermissions satisfies readonly (typeof owner)[number][];
