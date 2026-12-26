@@ -326,6 +326,8 @@ under way, for up to `PAYROLL_NZ_WEB_REQUEST_SECONDS`, 30 unless set.
 | `POST api/hours/approvals`, `POST api/leave/approvals` with `{"ids"}` | 204 |
 | `GET api/working-day?employment=&day=` | whether the day would otherwise have been a working day: `proposal`, `answer` and `working` |
 | `POST api/working-days` with `{"employmentId","date","working","reason"}`, and if wanted `"payHundredths"` and `"averagePay"` | 201 `{"id"}` |
+| `GET api/holiday-pay-agreement?employment=` | `agreement`: the current record of the agreement under section 27(1)(a) that annual holidays are paid in the pay of the period, or null where none was ever recorded. Its `agreedOn` is null where it no longer stands. Owners only |
+| `POST api/holiday-pay-agreements` with `{"employmentId","agreedOn"}`, and `"replaces"` to change one | 201 `{"id"}`. `"agreedOn": null` records that the agreement no longer stands |
 | `GET api/pay-runs?before=` | 50 runs, newest period first, with how many each pays and its gross and net, and `next` |
 | `GET api/pay-run?id=` | the run, the employer’s name when it was calculated (`employerName`, or `null`), a payslip for each employment it pays and whom it leaves out |
 | `POST api/pay-runs` with `{"frequency","from","payDate","anniversaryDayInPeriod"}` | 201 `{"id"}` |
@@ -355,6 +357,11 @@ is also refused as `already_paid`, `unknown_run`, `not_current`,
 `other_period` or `would_drop` when calculated, and as `not_waiting`, `changed`
 or `own_entry` when approved. Neither call changes anything when sent again:
 `GET api/pay-runs` shows whether the first one took.
+
+The `agreement` of the `GET` has `id`, `agreedOn`, `recordedBy` and `recordedAt`, and `replaces` is its `id`. A `POST`
+is refused with `unknown_employment`, `already_recorded` (there is one: send `replaces`), `not_current` (`replaces` is
+not the current one), `no_agreement` (nothing to withdraw) or `not_yet` (`agreedOn` is after today in the employer's
+time zone). Sent twice, it is refused the second time: read the agreement again to see what is on record.
 
 A clerk's permissions are `employees.read`, `hours.read`, `hours.enter`,
 `leave.read` and `leave.enter`. An owner also has `hours.approve`,

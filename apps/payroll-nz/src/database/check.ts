@@ -16,6 +16,7 @@ export const expectedTables: shared.Expected = {
   leave: { policies: [tenantPolicy], triggers: ['empty', 'keep'] },
   leave_approvals: { policies: [tenantPolicy], triggers: ['empty', 'keep'] },
   working_day_answers: { policies: [tenantPolicy], triggers: ['empty', 'keep'] },
+  holiday_pay_agreements: { policies: [tenantPolicy], triggers: ['empty', 'keep'] },
   pay_runs: { policies: [tenantPolicy], triggers: ['empty', 'keep'] },
   pay_run_pays: { policies: [tenantPolicy], triggers: ['empty', 'keep'] },
   pay_run_approvals: { policies: [tenantPolicy], triggers: ['empty', 'keep'] },
