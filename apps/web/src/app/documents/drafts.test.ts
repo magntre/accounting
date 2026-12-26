@@ -129,7 +129,7 @@ test('every refusal approving can give has words of its own', () => {
   const codes = [
     'supplier', 'number', 'date', 'before_opening', 'due_date', 'lines', 'total', 'bill_exists', 'supply_info', 'account', 'amount',
     'not-registered', 'tax_code', 'unknown-tax-code', 'tax-reason', 'tax_amount', 'not-built', 'filing-months', 'month',
-    'no_chart', 'no_books', 'no_role', 'no_rate', 'too_large', 'likely_coded', 'likely_bill',
+    'no_chart', 'no_books', 'no_role', 'no_rate', 'too_large', 'likely_coded', 'likely_bill', 'period_locked', 'book_on',
   ];
   for (const code of codes) {
     const { said, twice } = notApproved(new ApiError(400, 'refused', 'r', [{ code }]), { currency: 'USD', dated: '3 Jul' });
@@ -207,6 +207,10 @@ test('a preview that cannot be made says why, without saying anything was tried'
     const asked = await store.look(lookedAt, '1 Jul');
     return [asked, store.preview()];
   };
+  const refusing = new ApproveStore({ post: () => Promise.reject(new ApiError(400, 'refused', 'r', [{ code: 'supply_info' }])) } as unknown as Api);
+  assert.equal(refusing.blocked(), false);
+  await refusing.look(lookedAt, '1 Jul');
+  assert.equal(refusing.blocked(), true);
   assert.deepEqual(await looked(new ApiError(400, 'refused', 'r', [{ code: 'supply_info' }])), ['here', { kind: 'refused', said: ['Say whether you hold the tax invoice.'] }]);
   assert.deepEqual(await looked(new ApiError(409, 'conflict', 'r')), ['here', { kind: 'changed' }]);
   assert.deepEqual(await looked(new ApiError(503, 'unavailable', 'r')), ['here', { kind: 'failed', reference: 'r' }]);
@@ -250,4 +254,32 @@ test('the tax of a bill in another currency names it', () => {
   const tax = (currency: string) => ({ row: 1, code: 'standard_purchase', net: { amount: '10000', currency }, tax: { amount: '1500', currency }, gross: { amount: '11500', currency } });
   assert.equal(taxed(tax('NZD'), 'NZD', 2), '15.00 tax on 100.00');
   assert.equal(taxed(tax('USD'), 'NZD', 2), 'USD 15.00 tax on USD 100.00');
+});
+
+test('a bill for a locked day is approved on the day the preview named', async () => {
+  const sent: [string, object][] = [];
+  const store = new ApproveStore({
+    post: (path: string, body: object) => {
+      sent.push([path, body]);
+      return Promise.resolve(path.endsWith('/plan') ? { ...planned, moved: { bookedOn: '2026-08-01' } } : { id: 'b' });
+    },
+  } as unknown as Api);
+  await store.look(lookedAt, '1 Jul');
+  assert.deepEqual(await store.approve(lookedAt, '1 Jul', false), { bill: 'b' });
+  assert.deepEqual(sent[1], [`/api/purchases/drafts/${lookedAt.id}/approve`, { revision: lookedAt.revision, bookOn: '2026-08-01' }]);
+});
+
+test('a lock that changed since the preview is said, and the preview is made again', async () => {
+  let locked = false;
+  const store = new ApproveStore({
+    post: (path: string) => {
+      if (path.endsWith('/plan')) return Promise.resolve(locked ? { ...planned, moved: { bookedOn: '2026-08-01' } } : planned);
+      locked = true;
+      return Promise.reject(new ApiError(400, 'refused', 'r', [{ code: 'period_locked', value: '2026-08-01' }]));
+    },
+  } as unknown as Api);
+  await store.look(lookedAt, '1 Jul');
+  assert.equal(await store.approve(lookedAt, '1 Jul', false), 'here');
+  assert.deepEqual(store.moved(), { bookedOn: '2026-08-01' });
+  assert.match(store.refusal()!.said[0]!, /now locked/);
 });

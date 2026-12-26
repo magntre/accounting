@@ -1,6 +1,6 @@
 import { routes, type CodingChoices, type CodingPlan, type CodingSaved, type CodingState, type CodingUndone, type LineCoding, type Moved, type WaitingProposal, type WaitingProposals } from '../../../../../libs/api/src/routes.ts';
 import { ApiError, type Api } from '../api.ts';
-import { onDay } from '../moved-words.ts';
+import { isMoved, onDay } from '../moved-words.ts';
 
 export type { CodingChoices, CodingPlan, Moved, WaitingProposal };
 export type Coding = NonNullable<LineCoding['coding']>;
@@ -16,8 +16,6 @@ const isMoney = (value: { amount?: unknown; currency?: unknown } | undefined) =>
 const all = <T>(list: readonly T[] | undefined, is: (each: T) => boolean) => Array.isArray(list) && list.every(is);
 
 export const linePath = (route: string, line: string) => `/${route.replace(':line', encodeURIComponent(line))}`;
-
-const isMoved = (value: { bookedOn?: unknown } | undefined) => value === undefined || typeof value?.bookedOn === 'string';
 
 const textOrNull = (value: unknown) => value === null || typeof value === 'string';
 

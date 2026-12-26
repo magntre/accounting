@@ -3,6 +3,8 @@ import { formatDay } from '../../../../libs/web/src/format.ts';
 
 export const onDay = (bookOn?: string) => (bookOn ? `?bookOn=${encodeURIComponent(bookOn)}` : '');
 
+export const isMoved = (value: { bookedOn?: unknown } | undefined) => value === undefined || typeof value?.bookedOn === 'string';
+
 export const movedDay = (bookedOn: string) => formatDay(bookedOn, 0);
 
 export function movedWords({ bookedOn, years, gst }: Moved, dated?: string): string[] {

@@ -32,6 +32,8 @@ const words: Readonly<Record<string, readonly [whole: string, line?: string]>> =
   'not-built': ['This kind of tax cannot be booked yet.', 'has a kind of tax that cannot be booked yet.'],
   no_chart: ['The chart of accounts has no account for bills to pay yet. An administrator sets it.'],
   no_books: ['The books are not set up yet.'],
+  period_locked: ['The books are now locked for this date. Check the day and approve again.'],
+  book_on: ['What is locked has changed since you looked. Check the day and approve again.'],
   no_role: ['The account for exchange between currencies is not set. An administrator sets it.'],
   too_large: ['The amounts are too large to book.', 'has an amount that is too large to book.'],
   'filing-months': ['The GST settings cannot be used on the bill date. Ask the person who runs the server.'],
@@ -72,6 +74,8 @@ export function notApproved(error: ApiError, looked: Looked): NotApproved {
 
 export const warned = (warnings: BillPlan['warnings']): Twice[] =>
   warnings.map(({ code, value, message }) => ({ text: Object.hasOwn(likely, code) ? likely[code]! : message, ...(code === 'likely_bill' && { bill: value }) }));
+
+export const lockChanged = (error: ApiError) => error.details.some(({ code }) => code === 'period_locked' || code === 'book_on');
 
 export function unplanned(error: ApiError, looked: Looked): Preview {
   if (!error.details.length && error.code === 'conflict') return { kind: 'changed' };

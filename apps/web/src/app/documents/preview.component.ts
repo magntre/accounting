@@ -102,10 +102,10 @@ export class PreviewComponent {
     return taxed(tax, this.#books().currency, this.decimals());
   }
 
-  protected booked({ date, dueDate, contact }: BillPlan): string {
+  protected booked({ date, dueDate, contact, moved }: BillPlan): string {
     const due = dueDate === null ? '' : `, due ${formatDay(dueDate, this.#year())}`;
     const added = contact.id === null ? ', who is added to contacts' : '';
-    return `Booked on ${formatDay(date, this.#year())}${due}. Supplier ${contact.name}${added}.`;
+    return `Booked on ${formatDay(moved?.bookedOn ?? date, this.#year())}${due}. Supplier ${contact.name}${added}.`;
   }
 
   protected rateText(rate: NonNullable<BillPlan['rate']>): string {
