@@ -1,0 +1,119 @@
+import { Component, inject, input, output } from '@angular/core';
+import { RouterLink } from '@angular/router';
+import { formatDay } from '../../../../../libs/web/src/format.ts';
+import { BookingComponent } from '../bank/booking.component.ts';
+import { exchangeText } from '../bank/coding-texts.ts';
+import { today } from '../reports/report-texts.ts';
+import { SESSION } from '../services.ts';
+import { codeLabels } from '../tax/nz-boxes.ts';
+import { taxed, warned, type Preview } from './approve-texts.ts';
+import type { BillPlan } from './drafts-api.ts';
+
+@Component({
+  selector: 'app-preview',
+  imports: [BookingComponent, RouterLink],
+  host: { 'aria-live': 'polite' },
+  template: `
+    @let now = preview();
+    @switch (now.kind) {
+      @case ('asking') {
+        <p class="muted" role="status">Working out what will be booked…</p>
+      }
+      @case ('ready') {
+        @let plan = now.plan;
+        <app-booking caption="What will be booked" [entry]="plan.entry" [decimals]="decimals()" />
+        <p class="muted">{{ booked(plan) }}</p>
+        @if (plan.rate; as rate) {
+          <p class="muted">{{ rateText(rate) }}</p>
+        }
+        @for (each of plan.tax; track $index) {
+          <p class="muted">{{ label(each.code) }}: {{ sum(each) }}</p>
+        }
+        @for (found of refused() ? [] : warnings(plan); track $index) {
+          <p>
+            {{ found.text }}
+            @if (found.bill) {
+              <a [routerLink]="['/purchases/bills', found.bill]">Open that bill</a>
+            }
+          </p>
+        }
+      }
+      @case ('refused') {
+        @if (!refused()) {
+          <p>This cannot be approved yet.</p>
+          @for (sentence of now.said; track sentence) {
+            <p class="muted">{{ sentence }}</p>
+          }
+        }
+      }
+      @case ('changed') {
+        <p>This draft has changed since you opened it.</p>
+        <button type="button" (click)="stale.emit()">Look again</button>
+      }
+      @case ('failed') {
+        <p>
+          We could not work out what will be booked.
+          @if (now.reference) {
+            Reference: {{ now.reference }}
+          }
+        </p>
+        <button type="button" (click)="again.emit()">Try again</button>
+      }
+    }
+  `,
+  styles: `
+    :host {
+      display: grid;
+      gap: var(--s2);
+      justify-items: start;
+      justify-self: stretch;
+    }
+    app-booking {
+      justify-self: stretch;
+    }
+    p {
+      margin: 0;
+    }
+  `,
+})
+export class PreviewComponent {
+  readonly preview = input.required<Preview>();
+  readonly currency = input.required<string | null>();
+  readonly refused = input.required<boolean>();
+  readonly again = output();
+  readonly stale = output();
+  readonly #session = inject(SESSION);
+  protected readonly warnings = (plan: BillPlan) => warned(plan.warnings);
+
+  #books() {
+    const now = this.#session.state();
+    return now.kind === 'signed-in' ? now.session : { currency: '', decimals: 2, timeZone: 'UTC' };
+  }
+
+  #year(): number {
+    return Number(today(this.#books().timeZone).slice(0, 4));
+  }
+
+  protected decimals(): number {
+    return this.#books().decimals;
+  }
+
+  protected sum(tax: BillPlan['tax'][number]): string {
+    return taxed(tax, this.#books().currency, this.decimals());
+  }
+
+  protected booked({ date, dueDate, contact }: BillPlan): string {
+    const due = dueDate === null ? '' : `, due ${formatDay(dueDate, this.#year())}`;
+    const added = contact.id === null ? ', who is added to contacts' : '';
+    return `Booked on ${formatDay(date, this.#year())}${due}. Supplier ${contact.name}${added}.`;
+  }
+
+  protected rateText(rate: NonNullable<BillPlan['rate']>): string {
+    const home = this.#books().currency;
+    return exchangeText(rate, this.currency() ?? home, home, this.#year());
+  }
+
+  protected label(code: string): string {
+    return codeLabels[code] ?? code;
+  }
+}
