@@ -1339,7 +1339,8 @@ test('a bank line dated in a locked period is coded on the first open day and ke
   const named = await server.withTenant(mine, (client) => seenReasons(client, mine, '2024-06-30', 'NZD', '2024-04-01'));
   assert.deepEqual(named.filter(({ key, code }) => key === saved.id && code === '100').map(({ what, of }) => [what, of]), [['later', 'bank entry of 2024-06-20']]);
   const links = await server.withTenant(mine, (client) => causeLinks(client, mine, [{ what: 'later', found: [{ key: saved.id, of: '' }], parts: [] }]));
-  assert.deepEqual([...links], [[saved.id, { to: 'line', id: found }]]);
+  const [{ account }] = await inTenant(`SELECT bank_account_id AS account FROM bank_lines WHERE id = '${found}'`);
+  assert.deepEqual([...links], [[saved.id, { to: 'line', id: found, account }]]);
   assert.deepEqual(await listed('2024-06-20'), [['2024-07-01', '-11500']]);
   assert.deepEqual([await listed('2024-06-19'), await listed('2024-07-01')], [[], []]);
   const again = await saveCoding(server, mine, found, parts, { ...who, late: { ...late, lockedThrough: '2024-07-31' } });

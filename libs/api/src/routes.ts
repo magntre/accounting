@@ -1117,7 +1117,8 @@ export type CompareSetup = { matching: CompareMatching | null; accounts: { code:
 
 export type CompareCauseKind = 'uncoded' | 'unbooked' | 'later' | 'draft' | 'held' | 'missing';
 export type CompareLink =
-  | { to: 'invoice' | 'bill' | 'draft' | 'journal' | 'line'; id: string }
+  | { to: 'invoice' | 'bill' | 'draft' | 'journal'; id: string }
+  | { to: 'line'; id: string; account: string }
   | { to: 'lines' | 'held' };
 export type CompareFound = { of: string | null; link: CompareLink | null };
 export type CompareAmount = { code: string; amount: string };
