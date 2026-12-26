@@ -994,6 +994,48 @@ test('a credit of money paid on a bill gives back the tax claimed beyond what is
   assert.ok((await server.withTenant(mine, (client) => duesWithin(client, mine, '2027-04-01', '2027-04-30')))
     .every((each) => each.documentId !== held || each.supplyInfo !== 'held'));
 
+  const meanwhileIn = (meanwhile: () => Promise<void>) => ({
+    withTenant: <T>(tenant: string, work: (client: pg.PoolClient) => Promise<T>) =>
+      server.withTenant(tenant, async (client) => {
+        await meanwhile();
+        return work(client);
+      }),
+  }) as Database;
+  const overlapping = async (number: string) => {
+    const id = randomUUID();
+    const standard = { account: '400', amount: '57500', taxCode: 'standard_purchase', tax: '7500' };
+    const all = [{ ...untaxed, amount: '57500' }, standard, standard];
+    await createDraft(server, mine, id, readFields({ supplier: 'Paid Then Credited', number, date: '2027-04-01', lines: all })!, context);
+    await approveDraft(server, null, mine, { id, revision: 1, supplyInfo: 'held', anyway: 'a bill of its own' }, context);
+    const pay = async (database: Database, amount: string) => {
+      const payment = { id: randomUUID(), date: '2027-04-02', account: '900', amount };
+      assert.deepEqual(await payOther(database, null, mine, id, payment, who), { id: payment.id });
+      await book();
+      return payment.id;
+    };
+    const lines = [{ line: 1, gross: '57500' }, { line: 2, gross: '5750' }];
+    const note = { id: randomUUID(), number: `PC-${number}`, date: '2027-04-02', reason: 'Returned', lines };
+    const creditIn = async (database: Database) => {
+      assert.equal(await addCredit(database, mine, 'bill', id, note, who), 'saved');
+      await book();
+    };
+    const unpay = async (payment: string) => {
+      const answer = await undoOtherPayment(server, null, mine, { document: id, payment }, who);
+      return answer && 'refused' in answer ? answer.refused[0].code : 'undone';
+    };
+    return { pay, creditIn, unpay };
+  };
+
+  const overtaken = await overlapping('p-first');
+  let inside = '';
+  await overtaken.creditIn(meanwhileIn(async () => void (inside = await overtaken.pay(server, '86250'))));
+  assert.equal(await overtaken.unpay(inside), 'not-built');
+
+  const later = await overlapping('p-later');
+  await later.pay(server, '86250');
+  const across = await later.pay(meanwhileIn(() => later.creditIn(server)), '10000');
+  assert.equal(await later.unpay(across), 'undone');
+
   const part = await paidBill('p1', '40000');
   await credit(part.id, 'PC-1', '23000');
   await payOther(server, null, mine, part.id, { id: randomUUID(), date: '2027-04-02', account: '900', amount: '52000' }, who);

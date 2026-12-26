@@ -44,6 +44,9 @@ it was booked, and the general part of accounting knows no country.
   money, the money pays those lines as a payment on the credit's day would: an
   ordinary due for each, under the credit's posting. This is our own reading of
   the payments basis, not confirmed by Inland Revenue.
+- A sales credit claims and releases nothing when it is saved. The next receipt
+  spreads what was paid over the lines again, and the last receipt brings the
+  total tax to what is left of the invoice.
 - Codes, rates by date, rounding and periods are the country module's. General
   code stores what the module returns as strings and amounts, and never
   recomputes an amount that is stored.
