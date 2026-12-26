@@ -63,6 +63,7 @@ export const exportedTables = [
   'tax_returns',
   'tax_rows',
   'tax_settings',
+  'tax_write_offs',
   'users',
 ];
 export const leftOutTables = ['assistant_tokens', 'authenticators', 'link_codes', 'sessions'];

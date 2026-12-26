@@ -7,11 +7,12 @@ import { reversible } from '../fx/carried.ts';
 import { heldIn } from '../fx/movements.ts';
 import { bookingDay, type Booking, type Late } from './first-open-day.ts';
 import { lockPostings } from './opening-balances.ts';
+import { writeOffStands } from '../tax/written-off.ts';
 
 export type Original = {
   id: string;
   key: string;
-  kind: 'opening' | 'reversal' | 'bank' | 'invoice' | 'payment' | 'return' | 'pay_run' | 'journal' | 'bill' | 'credit' | 'paid_other';
+  kind: 'opening' | 'reversal' | 'bank' | 'invoice' | 'payment' | 'return' | 'pay_run' | 'journal' | 'bill' | 'credit' | 'paid_other' | 'tax_writeoff';
   date: string;
   state: State;
   lines: number;
@@ -44,6 +45,7 @@ export function judgeReversalByHand({ kind }: Pick<Original, 'kind'>): Refused |
   }
   if (kind === 'bill') return refused({ code: 'bill_posting', message: 'a bill is not reversed by hand: it would stay owed' });
   if (kind === 'credit') return refused({ code: 'credit_posting', message: 'a credit note is not reversed by hand' });
+  if (kind === 'tax_writeoff') return refused({ code: 'write_off_posting', message: 'a write-off of tax is undone on the bill' });
   if (kind === 'pay_run') return refused({ code: 'pay_run_posting', message: 'a pay run is corrected by the payroll system' });
 }
 
@@ -112,6 +114,17 @@ export async function insertReversal(
   return { id, added: true };
 }
 
+async function writtenOff(client: PoolClient, tenant: string, { id }: Original): Promise<Refused | undefined> {
+  const { rows } = await client.query<{ id: string }>(
+    `SELECT o.id FROM tax_dues d JOIN tax_write_offs o ON o.tenant_id = d.tenant_id AND o.due_id = d.id
+     WHERE d.tenant_id = $1 AND d.posting_id = $2 AND ${writeOffStands('d')} ORDER BY o.created_at DESC LIMIT 1`,
+    [tenant, id],
+  );
+  if (!rows[0]) return undefined;
+  const message = `tax of this is written off: undo write-off ${rows[0].id} first`;
+  return refused({ code: 'written_off', message, value: rows[0].id });
+}
+
 async function movedSince(client: PoolClient, tenant: string, { id, key }: Original): Promise<Refused | undefined> {
   const { rows } = await client.query<{ account: string; currency: string; date: string; foreign: string; home: string }>(
     `SELECT m.account_id AS account, m.currency, m.moved_on::text AS date, m.foreign_amount::text AS foreign,
@@ -162,8 +175,11 @@ export async function saveReversal(
     if (done) return done;
     const booking = bookingDay(original.date, late);
     if ('refused' in booking) return booking;
-    const spent = (await movedSince(client, tenant, original)) ?? (await refundedSince(client, tenant, original));
-    if (spent) return spent;
+    const held =
+      (await writtenOff(client, tenant, original)) ??
+      (await movedSince(client, tenant, original)) ??
+      (await refundedSince(client, tenant, original));
+    if (held) return held;
     const { id, added } = await insertReversal(client, tenant, { ...original, ...booking });
     if (added) await also?.(client);
     return id;

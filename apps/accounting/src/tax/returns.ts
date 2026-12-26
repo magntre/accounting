@@ -9,6 +9,7 @@ import { books } from '../reports/reports.ts';
 import { countsOn, filedReturns, periodToPreview } from './filed.ts';
 import { chosenPeriod, previewReturn, type Choice, type Preview, type TakeableDue } from './return-preview.ts';
 import { registration } from './settings.ts';
+import { writeOffStands } from './written-off.ts';
 
 export type Row = { total: number } & Record<'id' | 'posting' | 'date' | 'code' | 'net' | 'tax' | 'gross', string> &
   Record<'reverses' | 'supplyInfo' | 'bankLineId' | 'description', string | null> &
@@ -38,7 +39,8 @@ const posted = `SELECT count(*) OVER ()::int AS total, d.id, p.id AS posting, p.
   WHERE d.tenant_id = $1`;
 
 export const booked = `${posted}
-    AND NOT EXISTS (SELECT FROM return_items i WHERE i.tenant_id = d.tenant_id AND i.due_id = d.id AND i.released_at IS NULL)`;
+    AND NOT EXISTS (SELECT FROM return_items i WHERE i.tenant_id = d.tenant_id AND i.due_id = d.id AND i.released_at IS NULL)
+    AND NOT ${writeOffStands('d')}`;
 
 const inOrder = `ORDER BY ${countsOn}, p.created_at, t.position, d.id`;
 
