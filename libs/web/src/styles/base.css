@@ -9,7 +9,8 @@ body {
   margin: 0;
   background: var(--ground);
   color: var(--ink);
-  font: 400 var(--body) / round(1.35em, 1px) var(--font);
+  font: 400 var(--body) / 1.35 var(--font);
+  line-height: round(1.35em, 1px);
   font-variant-numeric: tabular-nums lining-nums;
 }
 
@@ -102,14 +103,38 @@ textarea {
   resize: vertical;
 }
 
-label:has(> input[type='checkbox']) {
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--s3);
+  margin-top: var(--s3);
+}
+
+.bar input {
+  width: auto;
+}
+
+.bar .count {
+  align-self: center;
+  margin-left: auto;
+  color: var(--ink-2);
+  font-size: var(--label);
+}
+
+.body > button,
+.body > a {
+  align-self: flex-start;
+}
+
+label.check {
   flex-direction: row;
   align-items: center;
   gap: var(--s2);
   min-height: var(--control);
 }
 
-label > input[type='checkbox'] {
+label.check > input {
   flex: none;
   width: 1rem;
   height: 1rem;
@@ -248,6 +273,14 @@ select {
 @media (max-width: 700px) {
   .sheet {
     padding: var(--s3);
+  }
+
+  .bar label:not(.check) {
+    flex: 1 1 100%;
+  }
+
+  .bar label:not(.check) > * {
+    width: 100%;
   }
 
   .rows th,

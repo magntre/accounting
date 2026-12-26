@@ -7,130 +7,134 @@ import { accountLinesView } from './account-lines-view.ts';
 import { periodAsked, reportProblem, today } from './report-texts.ts';
 import { accountLinesExport, type LinesAsked } from './reports-api.ts';
 import { BusinessNameComponent } from './business-name.component.ts';
+import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 
 @Component({
   selector: 'app-account-lines',
-  imports: [BusinessNameComponent, NoticeComponent, RouterLink],
+  imports: [BusinessNameComponent, NoticeComponent, RouterLink, PageComponent],
   template: `
     @let now = store.state();
-    <app-business-name />
-    <h1 tabindex="-1">Account lines</h1>
-    <p class="no-print">
-      @if (back() === 'balance-sheet') {
-        <a routerLink="/reports/balance-sheet" [queryParams]="{ date: asOf() ?? to(), compare: compare() }">Back to the balance sheet</a>
-      } @else if (back() === 'owed-by-age') {
-        <a routerLink="/reports/owed-by-age" [queryParams]="{ date: asOf() ?? to() }">Back to owed by age</a>
-      } @else if (since()) {
-        <a routerLink="/reports/profit" [queryParams]="{ from: since(), to: asOf() ?? to(), compare: compare() }">Back to the profit and loss</a>
-      } @else {
-        <a routerLink="/reports/trial-balance" [queryParams]="{ date: asOf() ?? to() }">Back to the trial balance</a>
+    <app-page heading="Account lines">
+      <app-business-name />
+      <p say class="no-print">
+        @if (back() === 'balance-sheet') {
+          <a routerLink="/reports/balance-sheet" [queryParams]="{ date: asOf() ?? to(), compare: compare() }">Back to the balance sheet</a>
+        } @else if (back() === 'owed-by-age') {
+          <a routerLink="/reports/owed-by-age" [queryParams]="{ date: asOf() ?? to() }">Back to owed by age</a>
+        } @else if (since()) {
+          <a routerLink="/reports/profit" [queryParams]="{ from: since(), to: asOf() ?? to(), compare: compare() }">Back to the profit and loss</a>
+        } @else {
+          <a routerLink="/reports/trial-balance" [queryParams]="{ date: asOf() ?? to() }">Back to the trial balance</a>
+        }
+      </p>
+      @if (account()) {
+        <form bar class="bar no-print" (submit)="show($event, start.value, end.value)">
+          <label>
+            From
+            <input #start type="date" required [value]="asked.from" />
+          </label>
+          <label>
+            To
+            <input #end type="date" required [value]="asked.to" />
+          </label>
+          <button type="submit">Show</button>
+        </form>
       }
-    </p>
-    @if (!account()) {
-      <p>Choose an account in a report to see its lines.</p>
-    } @else {
-      <form class="no-print" (submit)="show($event, start.value, end.value)">
-        <label>
-          From
-          <input #start type="date" required [value]="asked.from" />
-        </label>
-        <label>
-          To
-          <input #end type="date" required [value]="asked.to" />
-        </label>
-        <button type="submit">Show</button>
-      </form>
-      @switch (now.kind) {
-        @case ('loading') {
-          <p class="muted" role="status">Reading the lines…</p>
-        }
-        @case ('failed') {
-          <app-notice wrong>
-            {{ problem(now.error) }}
-            @if (now.error.requestId) {
-              Reference: {{ now.error.requestId }}
-            }
-          </app-notice>
-          <p><button type="button" (click)="store.load(asked)">Try again</button></p>
-        }
-        @case ('ready') {
-          @let view = shown()!;
-          <h2>{{ view.account }}</h2>
-          <p>{{ view.title }}</p>
-          @if (view.changed) {
-            <p>{{ view.changed }}</p>
+      @if (!account()) {
+        <p>Choose an account in a report to see its lines.</p>
+      } @else {
+        @switch (now.kind) {
+          @case ('loading') {
+            <p class="muted" role="status">Reading the lines…</p>
           }
-          @if (view.unsummed) {
-            <p>{{ view.unsummed }}</p>
-          }
-          @if (view.refused) {
-            <app-notice wrong>{{ view.refused }}</app-notice>
-          }
-          @if (view.waiting) {
-            <p>{{ view.waiting }}</p>
-          }
-          @if (view.empty) {
-            <p>Nothing is booked on this account in these days.</p>
-          }
-          <table class="rows" role="table">
-            <caption class="muted">{{ view.caption }}</caption>
-            <thead>
-              <tr role="row">
-                <th scope="col" role="columnheader" class="day">Date</th>
-                <th scope="col" role="columnheader" class="details">What</th>
-                <th scope="col" role="columnheader" class="amount">Debit</th>
-                <th scope="col" role="columnheader" class="amount">Credit</th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (held of view.before; track $index) {
-                <tr role="row">
-                  <th scope="row" role="rowheader" colspan="2" class="balance">{{ held.label }}</th>
-                  <td role="cell" class="amount">{{ held.debit }}</td>
-                  <td role="cell" class="amount">{{ held.credit }}</td>
-                </tr>
-              }
-              @for (row of view.rows; track $index) {
-                <tr role="row">
-                  <td role="cell" class="day">{{ row.date }}</td>
-                  <td role="cell" class="details">
-                    {{ row.what }}
-                    @if (row.documents) {
-                      <div class="muted">{{ row.documents }}</div>
-                    }
-                  </td>
-                  <td role="cell" class="amount">{{ row.debit }}</td>
-                  <td role="cell" class="amount">{{ row.credit }}</td>
-                </tr>
-              }
-            </tbody>
-            <tfoot>
-              @for (held of view.atEnd; track $index) {
-                <tr role="row">
-                  <th scope="row" role="rowheader" colspan="2" class="balance">{{ held.label }}</th>
-                  <td role="cell" class="amount">{{ held.debit }}</td>
-                  <td role="cell" class="amount">{{ held.credit }}</td>
-                </tr>
-              }
-            </tfoot>
-          </table>
-          @if (now.more !== 'idle' && now.more !== 'loading') {
+          @case ('failed') {
             <app-notice wrong>
-              {{ problem(now.more) }}
-              @if (now.more.requestId) {
-                Reference: {{ now.more.requestId }}
+              {{ problem(now.error) }}
+              @if (now.error.requestId) {
+                Reference: {{ now.error.requestId }}
               }
             </app-notice>
+            <p><button type="button" (click)="store.load(asked)">Try again</button></p>
           }
-          <p class="actions no-print">
-            @if (now.page.next !== null) {
-              <button type="button" [disabled]="now.more === 'loading'" (click)="store.more()">Show more lines</button>
+          @case ('ready') {
+            @let view = shown()!;
+            <h2>{{ view.account }}</h2>
+            <p>{{ view.title }}</p>
+            @if (view.changed) {
+              <p>{{ view.changed }}</p>
             }
-            <a [href]="file(asked)" download>Download CSV</a>
-          </p>
+            @if (view.unsummed) {
+              <p>{{ view.unsummed }}</p>
+            }
+            @if (view.refused) {
+              <app-notice wrong>{{ view.refused }}</app-notice>
+            }
+            @if (view.waiting) {
+              <p>{{ view.waiting }}</p>
+            }
+            @if (view.empty) {
+              <p>Nothing is booked on this account in these days.</p>
+            }
+            <table class="rows" role="table">
+              <caption class="muted">{{ view.caption }}</caption>
+              <thead>
+                <tr role="row">
+                  <th scope="col" role="columnheader" class="day">Date</th>
+                  <th scope="col" role="columnheader" class="details">What</th>
+                  <th scope="col" role="columnheader" class="amount">Debit</th>
+                  <th scope="col" role="columnheader" class="amount">Credit</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (held of view.before; track $index) {
+                  <tr role="row">
+                    <th scope="row" role="rowheader" colspan="2" class="balance">{{ held.label }}</th>
+                    <td role="cell" class="amount">{{ held.debit }}</td>
+                    <td role="cell" class="amount">{{ held.credit }}</td>
+                  </tr>
+                }
+                @for (row of view.rows; track $index) {
+                  <tr role="row">
+                    <td role="cell" class="day">{{ row.date }}</td>
+                    <td role="cell" class="details">
+                      {{ row.what }}
+                      @if (row.documents) {
+                        <div class="muted">{{ row.documents }}</div>
+                      }
+                    </td>
+                    <td role="cell" class="amount">{{ row.debit }}</td>
+                    <td role="cell" class="amount">{{ row.credit }}</td>
+                  </tr>
+                }
+              </tbody>
+              <tfoot>
+                @for (held of view.atEnd; track $index) {
+                  <tr role="row">
+                    <th scope="row" role="rowheader" colspan="2" class="balance">{{ held.label }}</th>
+                    <td role="cell" class="amount">{{ held.debit }}</td>
+                    <td role="cell" class="amount">{{ held.credit }}</td>
+                  </tr>
+                }
+              </tfoot>
+            </table>
+            @if (now.more !== 'idle' && now.more !== 'loading') {
+              <app-notice wrong>
+                {{ problem(now.more) }}
+                @if (now.more.requestId) {
+                  Reference: {{ now.more.requestId }}
+                }
+              </app-notice>
+            }
+            <p class="actions no-print">
+              @if (now.page.next !== null) {
+                <button type="button" [disabled]="now.more === 'loading'" (click)="store.more()">Show more lines</button>
+              }
+              <a [href]="file(asked)" download>Download CSV</a>
+            </p>
+          }
         }
       }
-    }
+    </app-page>
   `,
   styleUrl: './reports.css',
   styles: `

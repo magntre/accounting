@@ -15,121 +15,123 @@ import { ReturnBoxesComponent } from './return-boxes.component.ts';
 import { ReturnEntriesComponent } from './return-entries.component.ts';
 import { returnProblem, returnView } from './return-view.ts';
 import type { TaxReturnFiling } from '../../../../../libs/api/src/routes.ts';
+import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 
 @Component({
   selector: 'app-gst-return',
-  imports: [BusinessNameComponent, FilingFormComponent, NoticeComponent, RecordedReturnsComponent, ReturnBoxesComponent, ReturnEntriesComponent, RouterLink],
+  imports: [BusinessNameComponent, FilingFormComponent, NoticeComponent, RecordedReturnsComponent, ReturnBoxesComponent, ReturnEntriesComponent, RouterLink, PageComponent],
   template: `
     @let now = store.state();
-    <app-business-name />
-    <h1 tabindex="-1">GST return</h1>
-    <p class="muted no-print">Nothing is sent to Inland Revenue from here: you file the return with them, then record it.</p>
-    <form class="no-print" (submit)="show($event, end.value)">
-      <label>
-        Period ending
-        <input #end type="date" [value]="shown()?.end ?? asked ?? ''" />
-      </label>
-      <button type="submit">Show</button>
-    </form>
-    @if (filing.filed(); as record) {
-      <p #done class="no-print" role="status" tabindex="-1">Recorded as filed: the return for the period ending {{ ended(record.period.end) }}.</p>
-    }
-    <div class="columns">
-      <div>
-        @switch (now.kind) {
-          @case ('loading') {
-            <p class="muted" role="status">Adding up…</p>
-          }
-          @case ('failed') {
-            <app-notice wrong>
-              {{ problem(now.error) }}
-              @if (now.error.requestId) {
-                Reference: {{ now.error.requestId }}
-              }
-            </app-notice>
-            <p><button type="button" (click)="store.load(asked)">Try again</button></p>
-          }
-          @case ('ready') {
-            @if (shown(); as view) {
-              <p>{{ view.title }} {{ view.running }}</p>
-              @if (view.unsettled.refused) {
-                <app-notice wrong>{{ view.unsettled.refused }}</app-notice>
-              }
-              @if (view.unsettled.waiting) {
-                <p>{{ view.unsettled.waiting }}</p>
-              }
-              @if (view.uncoded) {
-                <app-notice>{{ view.uncoded }} <a routerLink="/bank/lines">Code them</a></app-notice>
-              }
-              @if (view.heldBack) {
-                <app-notice>{{ view.heldBack }}</app-notice>
-              }
-              @for (warning of view.warnings; track warning) {
-                <app-notice>{{ warning }}</app-notice>
-              }
-              <p class="result">{{ view.result }}</p>
-              @if (view.empty) {
-                <p>{{ view.empty }}</p>
-              }
-              <app-return-boxes [boxes]="view.boxes" />
-              @if (view.rounding) {
-                <p class="muted">{{ view.rounding }}</p>
-              }
-              @for (group of view.aside; track group.title) {
-                <details #part (toggle)="part.open">
-                  <summary>{{ group.title }}</summary>
-                  @if (group.help) {
-                    <p class="muted">{{ group.help }}</p>
-                  }
-                  @if (part.open) {
-                    <app-return-entries [entries]="group.entries" />
-                  }
-                  @if (group.total > group.entries.length) {
-                    <p class="muted">The first {{ group.entries.length }} are listed.</p>
-                  }
-                </details>
-              }
-              <p class="actions no-print">
-                <button type="button" (click)="print()">Print</button>
-              </p>
+    <app-page heading="GST return">
+      <app-business-name />
+      <p say class="muted no-print">Nothing is sent to Inland Revenue from here: you file the return with them, then record it.</p>
+      <form bar class="bar no-print" (submit)="show($event, end.value)">
+        <label>
+          Period ending
+          <input #end type="date" [value]="shown()?.end ?? asked ?? ''" />
+        </label>
+        <button type="submit">Show</button>
+      </form>
+      @if (filing.filed(); as record) {
+        <p #done class="no-print" role="status" tabindex="-1">Recorded as filed: the return for the period ending {{ ended(record.period.end) }}.</p>
+      }
+      <div class="columns">
+        <div>
+          @switch (now.kind) {
+            @case ('loading') {
+              <p class="muted" role="status">Adding up…</p>
             }
-          }
-        }
-      </div>
-      <div class="side no-print">
-        @if (shown(); as view) {
-          @if (filing.problem(); as problem) {
-            <app-notice wrong>{{ problemWords(problem, view.end) }}</app-notice>
-          }
-          @if (standing(); as at) {
-            @switch (at.kind) {
-              @case ('due') {
-                <app-filing-form [preview]="view.id" [end]="view.end" [today]="today()" [sending]="filing.sending()" (filing)="record(view.end, $event)" />
-              }
-              @case ('open') {
-                <p class="muted">You can record it as filed once the period has ended.</p>
-              }
-              @case ('earlier') {
-                <p>Record the return for the period <a routerLink="." [queryParams]="{ periodEnd: at.end }">ending {{ at.ending }}</a> first.</p>
+            @case ('failed') {
+              <app-notice wrong>
+                {{ problem(now.error) }}
+                @if (now.error.requestId) {
+                  Reference: {{ now.error.requestId }}
+                }
+              </app-notice>
+              <p><button type="button" (click)="store.load(asked)">Try again</button></p>
+            }
+            @case ('ready') {
+              @if (shown(); as view) {
+                <p>{{ view.title }} {{ view.running }}</p>
+                @if (view.unsettled.refused) {
+                  <app-notice wrong>{{ view.unsettled.refused }}</app-notice>
+                }
+                @if (view.unsettled.waiting) {
+                  <p>{{ view.unsettled.waiting }}</p>
+                }
+                @if (view.uncoded) {
+                  <app-notice>{{ view.uncoded }} <a routerLink="/bank/lines">Code them</a></app-notice>
+                }
+                @if (view.heldBack) {
+                  <app-notice>{{ view.heldBack }}</app-notice>
+                }
+                @for (warning of view.warnings; track warning) {
+                  <app-notice>{{ warning }}</app-notice>
+                }
+                <p class="result">{{ view.result }}</p>
+                @if (view.empty) {
+                  <p>{{ view.empty }}</p>
+                }
+                <app-return-boxes [boxes]="view.boxes" />
+                @if (view.rounding) {
+                  <p class="muted">{{ view.rounding }}</p>
+                }
+                @for (group of view.aside; track group.title) {
+                  <details #part (toggle)="part.open">
+                    <summary>{{ group.title }}</summary>
+                    @if (group.help) {
+                      <p class="muted">{{ group.help }}</p>
+                    }
+                    @if (part.open) {
+                      <app-return-entries [entries]="group.entries" />
+                    }
+                    @if (group.total > group.entries.length) {
+                      <p class="muted">The first {{ group.entries.length }} are listed.</p>
+                    }
+                  </details>
+                }
+                <p class="actions no-print">
+                  <button type="button" (click)="print()">Print</button>
+                </p>
               }
             }
           }
-        }
-        @let recorded = filing.recorded();
-        @if (recorded.kind === 'ready') {
-          @if (recorded.stale) {
-            <div>
-              <app-notice wrong>The recorded returns could not be read again, so this list may be out of date.</app-notice>
-              <p><button type="button" (click)="filing.load()">Load them again</button></p>
-            </div>
+        </div>
+        <div class="side no-print">
+          @if (shown(); as view) {
+            @if (filing.problem(); as problem) {
+              <app-notice wrong>{{ problemWords(problem, view.end) }}</app-notice>
+            }
+            @if (standing(); as at) {
+              @switch (at.kind) {
+                @case ('due') {
+                  <app-filing-form [preview]="view.id" [end]="view.end" [today]="today()" [sending]="filing.sending()" (filing)="record(view.end, $event)" />
+                }
+                @case ('open') {
+                  <p class="muted">You can record it as filed once the period has ended.</p>
+                }
+                @case ('earlier') {
+                  <p>Record the return for the period <a routerLink="." [queryParams]="{ periodEnd: at.end }">ending {{ at.ending }}</a> first.</p>
+                }
+              }
+            }
           }
-          <app-recorded-returns [returns]="recorded.returns" [decimals]="decimals()" />
-        } @else if (recorded.kind === 'failed') {
-          <app-notice wrong>The recorded returns could not be loaded, so none can be recorded now.</app-notice>
-          <p><button type="button" (click)="filing.load()">Load them again</button></p>
-        }
+          @let recorded = filing.recorded();
+          @if (recorded.kind === 'ready') {
+            @if (recorded.stale) {
+              <div>
+                <app-notice wrong>The recorded returns could not be read again, so this list may be out of date.</app-notice>
+                <p><button type="button" (click)="filing.load()">Load them again</button></p>
+              </div>
+            }
+            <app-recorded-returns [returns]="recorded.returns" [decimals]="decimals()" />
+          } @else if (recorded.kind === 'failed') {
+            <app-notice wrong>The recorded returns could not be loaded, so none can be recorded now.</app-notice>
+            <p><button type="button" (click)="filing.load()">Load them again</button></p>
+          }
+        </div>
       </div>
-    </div>
+    </app-page>
   `,
   styleUrls: ['../reports/reports.css', './columns.css'],
   styles: `

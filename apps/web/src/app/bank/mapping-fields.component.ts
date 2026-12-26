@@ -93,7 +93,7 @@ import { columnsAt, fileRows, headingAt, headings, isLine, isUtf8, mostColumns, 
       <fieldset>
         <legend>Details columns, joined in the order ticked</legend>
         @for (name of view.names; track name) {
-          <label class="tick">
+          <label class="tick check">
             <input type="checkbox" [checked]="now.description.includes(name)" (change)="tick(name)" />
             {{ name }}
           </label>

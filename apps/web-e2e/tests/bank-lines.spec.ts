@@ -11,6 +11,7 @@ test('a line is coded by keyboard, then all lines are walked and older ones aske
   await page.clock.setFixedTime('2026-03-20T12:00:00Z');
   await standIn(page);
   await page.goto('/bank/lines');
+  await expect(page.getByRole('link', { name: 'Take in a bank file' })).toHaveAttribute('href', '/bank/imports');
   const rows = page.locator('tbody tr.line');
   await expect(rows).toHaveCount(3);
   await expect(page.getByText('2 lines to code, 1 held line waits for a decision')).toBeVisible();

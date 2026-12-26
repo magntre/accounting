@@ -40,7 +40,7 @@ const most = 1000;
           <fieldset>
             <legend>What the request adds</legend>
             @for (item of items(); track item.id) {
-              <label class="choice">
+              <label class="choice check">
                 <input type="checkbox" name="due" [value]="item.id" checked />
                 <span class="what">{{ item.date }} {{ item.what }}<span class="muted">{{ item.kind }}</span></span>
                 <span class="amount">{{ item.amount }}</span>
