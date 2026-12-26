@@ -13,11 +13,11 @@ export type SignInAction =
   | 'change_confirmed'
   | 'refused';
 
-export type Event<A extends string = SignInAction> = { tenant: string; at: Date; by: Actor; action: A; subject?: string; of?: string; reason?: string };
+export type Event<A extends string = SignInAction> = { tenant: string; at: Date; by: Actor; action: A; subject?: string; of?: string; assistant?: string; reason?: string };
 
 export async function record<A extends string = SignInAction>(
   client: PoolClient,
-  { tenant, at, by, action, subject, of, reason }: Event<NoInfer<A>>,
+  { tenant, at, by, action, subject, of, assistant, reason }: Event<NoInfer<A>>,
 ): Promise<void> {
   const row = {
     tenant_id: tenant,
@@ -29,6 +29,7 @@ export async function record<A extends string = SignInAction>(
     subject,
     reason,
     ...(of && { of_user: of }),
+    ...(assistant && { assistant_id: assistant }),
   };
   const values = Object.values(row);
   await client.query(

@@ -56,7 +56,7 @@ export async function startWeb(
   let open: Hosting['open'];
   if (served) {
     const signingIn = assistantEndpoints(served, access!, now);
-    const calling = mcpEndpoint(served, access!, database, toolbox(offeredTools(controllers), (type) => app.get(type)), now);
+    const calling = mcpEndpoint(served, access!, database, toolbox(offeredTools(controllers), (type) => app.get(type), now), now);
     open = (request, response, next) => signingIn(request, response, () => calling(request, response, next));
   }
   return listenWeb(app, settings, {

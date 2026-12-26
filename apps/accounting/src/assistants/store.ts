@@ -3,6 +3,7 @@ import { busy, type Gate } from '../../../../libs/signin/src/web/limits.ts';
 import { isTenant, type Database } from '../database/database.ts';
 import { record } from '../users/events.ts';
 import { assistantId } from './connections.ts';
+import { dropProposals } from './proposals.ts';
 
 export class LookupsBusy extends Error {}
 
@@ -68,6 +69,7 @@ export function assistantStore(database: Database, now: () => Date, lookups: Gat
            RETURNING kind, user_id AS "user", data->>'clientId' AS assistant`,
           [tenant, grant],
         );
+        await dropProposals(client, tenant, { connection: grant.toString('hex') });
         const ended = rows.find(({ kind }) => kind === 'Grant');
         if (!ended || !why) return;
         const { user, assistant } = ended;

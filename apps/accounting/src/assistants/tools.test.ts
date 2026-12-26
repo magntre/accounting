@@ -36,7 +36,7 @@ const tools = toolbox(
 );
 const failures: string[] = [];
 const served = (scopes: string[], role = 'owner') =>
-  tools({ tenant: 't', user: 'u', role, client: 'c', scopes }, (code) => failures.push(code));
+  tools({ tenant: 't', user: 'u', role, client: 'c', connection: 'n', scopes }, (code) => failures.push(code));
 const everything = ['books.reports', 'books.bank'];
 const names = (scopes: string[], role?: string) => served(scopes, role).tools.map(({ name }) => name);
 
@@ -54,7 +54,7 @@ test('only what the grant and the role allow is listed, and only that runs', asy
 test('the route is given the grant’s tenant and only arguments it declares', async () => {
   answer = {};
   await served(everything).call('list_accounts', { id: 'a', open: 'true' });
-  assert.deepEqual(given, [{ session: { tenant: 't', user: 'u', role: 'owner' }, pageLines: 100, assistant: 'c' }, 'a', 'true']);
+  assert.deepEqual(given, [{ session: { tenant: 't', user: 'u', role: 'owner' }, pageLines: 100, assistant: { client: 'c', connection: 'n' } }, 'a', 'true']);
   for (const args of [undefined, [], {}, { id: 1 }, { id: 'a', tenant: 'x' }, { id: 'a', open: 'yes' }, JSON.parse('{"id":"a","__proto__":""}')]) {
     given = [];
     const refused = await served(everything).call('list_accounts', args);
@@ -82,7 +82,7 @@ test('preparing needs both its ticks, and its route takes the whole body', async
     ],
     () => new Proposes(),
   );
-  const served = (scopes: string[]) => preparing({ tenant: 't', user: 'u', role: 'owner', client: 'c', scopes }, () => {});
+  const served = (scopes: string[]) => preparing({ tenant: 't', user: 'u', role: 'owner', client: 'c', connection: 'n', scopes }, () => {});
   assert.deepEqual(served(everything).tools, []);
   assert.deepEqual(served(['books.reports', 'books.prepare']).tools, []);
   const both = served(['books.bank', 'books.prepare']);
@@ -128,12 +128,22 @@ test('text others wrote is marked, or left out without access to bank lines', as
 
 test('what a coding is chosen from and prepared with is marked as written by others', async () => {
   const coding = toolbox([offered('coding_choices', readCoding), offered('prepare_coding', prepareCodings)], () => new Made());
-  const { call } = coding({ tenant: 't', user: 'u', role: 'owner', client: 'c', scopes: ['books.bank', 'books.prepare'] }, () => {});
+  const { call } = coding({ tenant: 't', user: 'u', role: 'owner', client: 'c', connection: 'n', scopes: ['books.bank', 'books.prepare'] }, () => {});
   answer = {};
   for (const [name, field] of [['coding_choices', 'documents[].party'], ['prepare_coding', 'contact.name']] as const) {
     const { outsideText } = (await call(name, { id: 'a' }))!.content as { outsideText: { fields: string[] } };
     assert.ok(outsideText.fields.includes(field), name);
   }
+});
+
+test('a connection prepares less often than it reads', async () => {
+  const coding = toolbox([offered('prepare_coding', prepareCodings)], () => new Made(), () => 0);
+  const by = (connection: string) =>
+    coding({ tenant: 't', user: 'u', role: 'owner', client: 'c', connection, scopes: ['books.bank', 'books.prepare'] }, () => {});
+  answer = {};
+  const call = async (connection: string) => (await by(connection).call('prepare_coding', { id: 'a' }))!.ok;
+  for (let time = 0; time < 30; time++) assert.equal(await call('slow'), true);
+  assert.deepEqual([await call('slow'), await call('other')], [false, true]);
 });
 
 test('text is cut to length, only the page’s own cursor is not', () => {

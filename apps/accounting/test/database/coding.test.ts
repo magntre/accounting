@@ -3,8 +3,12 @@ import { randomUUID } from 'node:crypto';
 import { after, before, test } from 'node:test';
 import { status as grpc } from '@grpc/grpc-js';
 import pg from 'pg';
+import { digestOf } from '../../../../libs/assistant-access/src/store.ts';
+import { gate } from '../../../../libs/signin/src/web/limits.ts';
+import { withdraw } from '../../src/assistants/connections.ts';
+import { assistantStore } from '../../src/assistants/store.ts';
 import { mostProposals, prepareProposal, proposalDays } from '../../src/assistants/proposals.ts';
-import { addUser, type Issued } from '../../src/users/users.ts';
+import { addUser, disableUser, type Issued } from '../../src/users/users.ts';
 import { bankAccounts } from '../../src/bank/accounts.ts';
 import { codingChoices } from '../../src/bank/choices.ts';
 import { saveCoding } from '../../src/bank/coding.ts';
@@ -922,6 +926,14 @@ test('a bill is likely coded already when parts of a line add up to it, and neve
   assert.deepEqual(await server.withTenant(mine, (client) => likelyTwice(client, mine, bill)), []);
 });
 
+const assistantTokens = () => assistantStore(server, () => who.now, gate(1, 1, 1000));
+
+async function allowed(user: string, name: string, expiresIn = 3600 * 24 * 90) {
+  const grant = digestOf(name);
+  await assistantTokens().keep('Grant', grant, { account: `${mine}.${user}`, grant, data: { clientId: 'c' }, expiresIn });
+  return { grant, assistant: { client: 'c', connection: grant.toString('hex') } };
+}
+
 test('a proposal books nothing, one a line, so many for each user, and goes when it expires', async () => {
   const operator = { database: server, tenant: mine, by: 'operator', now: who.now };
   const added = async (name: string) => ((await addUser(operator, { name, provider: 'test', minutes: 30 })) as Issued).user;
@@ -934,8 +946,12 @@ test('a proposal books nothing, one a line, so many for each user, and goes when
   await inTenant(`INSERT INTO bank_line_versions (tenant_id, line_id, bank_account_id, number, line_date, amount, currency,
     description) SELECT tenant_id, id, bank_account_id, 1, '2025-05-01', -11500, 'NZD', 'x' FROM bank_lines WHERE upload_id = '${sent}'`);
   const [first, extra, ...others] = (await inTenant(`SELECT id FROM bank_lines WHERE upload_id = '${sent}'`)).map((row) => row['id'] as string);
-  const prepare = (at: string, by = user, now = who.now, amount = '-115.00') =>
-    prepareProposal(server, { tenant: mine, user: by, assistant: 'c', line: at, parts: [{ ...parts[0]!, amount }], about: {}, maxAgeDays: 4, now });
+  const assistants = new Map([[user, (await allowed(user, 'sam')).assistant], [other, (await allowed(other, 'lee')).assistant]]);
+  const second = (await allowed(user, 'sam again')).assistant;
+  const prepare = (at: string, by = user, now = who.now, amount = '-115.00', note?: string, assistant = assistants.get(by)!) => {
+    const asked = { tenant: mine, user: by, assistant, line: at, parts: [{ ...parts[0]!, amount }], about: { note } };
+    return prepareProposal(server, { ...asked, maxAgeDays: 4, now });
+  };
   const count = async (table: string) => (await inTenant(`SELECT count(*)::int AS n FROM ${table}`))[0]!['n'] as number;
   const full = async (at: string) => {
     const over = await prepare(at);
@@ -946,10 +962,18 @@ test('a proposal books nothing, one a line, so many for each user, and goes when
   assert.ok('refused' in (await prepare(first!, user, who.now, '-1.00')));
   assert.equal(await count('assistant_proposals'), 0);
   assert.ok('entry' in (await prepare(first!)));
-  await inTenant(`INSERT INTO assistant_proposals (tenant_id, id, line_id, user_id, assistant_id, parts, plan, prepared_at, expires_at)
-    SELECT p.tenant_id, gen_random_uuid(), l.id, p.user_id, p.assistant_id, p.parts, p.plan, p.prepared_at, p.expires_at
+  await inTenant(`INSERT INTO assistant_proposals
+    (tenant_id, id, line_id, user_id, assistant_id, connection, parts, plan, prepared_at, expires_at)
+    SELECT p.tenant_id, gen_random_uuid(), l.id, p.user_id, p.assistant_id, p.connection, p.parts, p.plan, p.prepared_at, p.expires_at
     FROM assistant_proposals p, bank_lines l WHERE l.id IN (${others.map((id) => `'${id}'`).join()})`);
-  assert.ok('entry' in (await prepare(first!)));
+  const later = new Date(who.now.getTime() + 60_000);
+  const written = async () => count("events WHERE action = 'proposal_prepared' AND assistant_id IS NOT NULL");
+  const again = await prepare(first!, user, later);
+  assert.ok('expires' in again && again.expires === new Date(who.now.getTime() + proposalDays * 86_400_000).toISOString());
+  assert.equal(await written(), 1);
+  assert.ok('entry' in (await prepare(first!, user, later, '-115.00', undefined, second)));
+  assert.ok('entry' in (await prepare(first!, user, later, '-115.00', 'changed')));
+  assert.equal(await count("assistant_proposals WHERE note = 'changed'"), 1);
   await full(extra!);
   assert.ok('entry' in (await prepare(extra!, other)));
   await full(extra!);
@@ -959,5 +983,41 @@ test('a proposal books nothing, one a line, so many for each user, and goes when
   assert.ok('entry' in (await prepare(extra!, user, new Date(who.now.getTime() + proposalDays * 86_400_000))));
   assert.equal(await count('assistant_proposals'), 1);
   assert.equal(await count('postings'), booked);
-  assert.equal((await inTenant("SELECT 1 FROM events WHERE action = 'proposal_prepared'")).length, 5);
+  assert.equal(await written(), 6);
+});
+
+test('a proposal goes when the connection it came over ends', async () => {
+  const operator = { database: server, tenant: mine, by: 'operator', now: who.now };
+  const { user } = (await addUser(operator, { name: 'Kit', provider: 'test', minutes: 30 })) as Issued;
+  const [line] = (await inTenant('SELECT line_id FROM assistant_proposals')).map((row) => row['line_id'] as string);
+  await inTenant('DELETE FROM assistant_proposals');
+  const count = async () => (await inTenant('SELECT FROM assistant_proposals')).length;
+  const proposing = async (name: string) => {
+    const { grant, assistant } = await allowed(user, name);
+    const asked = { tenant: mine, user, assistant, line: line!, parts, about: {}, maxAgeDays: 4, now: who.now };
+    assert.ok('entry' in (await prepareProposal(server, asked)));
+    assert.equal(await count(), 1);
+    return { grant, id: assistant.connection };
+  };
+
+  const withdrawn = await proposing('withdrawn');
+  const why = { tenant: mine, by: { user }, now: who.now, why: 'by_user' as const };
+  assert.equal(await server.withTenant(mine, (client) => withdraw(client, why, { id: withdrawn.id })), 1);
+  assert.equal(await count(), 0);
+  const revoked = await allowed(user, 'revoked');
+  await assistantTokens().end(revoked.grant, 'revoked');
+  for (const { assistant } of [revoked, await allowed(user, 'run out', -1)]) {
+    const asked = { tenant: mine, user, assistant, line: line!, parts, about: {}, maxAgeDays: 4, now: who.now };
+    const refused = await prepareProposal(server, asked);
+    assert.ok('refused' in refused && refused.refused[0]!.code === 'connection_ended');
+  }
+  const { assistant } = await allowed(user, 'sam only');
+  const asked = { tenant: mine, user: randomUUID(), assistant, line: line!, parts, about: {}, maxAgeDays: 4, now: who.now };
+  const borrowed = await prepareProposal(server, asked);
+  assert.ok('refused' in borrowed && borrowed.refused[0]!.code === 'connection_ended');
+  await assistantTokens().end((await proposing('ended')).grant, 'reused');
+  assert.equal(await count(), 0);
+  await proposing('disabled');
+  assert.equal(await disableUser(operator, user), undefined);
+  assert.equal(await count(), 0);
 });
