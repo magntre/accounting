@@ -231,3 +231,34 @@ test('an export holds each file unchanged, and its tables without the bytes', as
   const [listed] = manifest.tables.find(({ table }: { table: string }) => table === 'files').files;
   assert.equal(found.get(listed.name)!.toString().split('\r\n')[0], 'tenant_id,id,sha256,media_type,size,name,added_at');
 });
+
+test('an upload for a target that has gone keeps nothing, and leaves a file the books already held', async () => {
+  const gone: Target = { kind: 'invoice', id: removedInvoice };
+  await added(mine, pdf);
+  const state = () => rows(mine, 'SELECT (SELECT count(*) FROM files) AS files, (SELECT count(*) FROM file_links) AS links, (SELECT count(*) FROM events) AS events');
+  const before = await state();
+  for (const content of [pdf, Buffer.from('%PDF-1.7\nanother receipt')])
+    assert.deepEqual(await addFile(server, mine, { name: 'late.pdf', content }, quota, context, gone), { refused: 'unknown_target' });
+  assert.deepEqual(await addFile(server, theirs, { name: 'theirs.pdf', content: pdf }, quota, context, { kind: 'invoice', id: invoice }), { refused: 'unknown_target' });
+  assert.deepEqual(await state(), before);
+});
+
+test('an upload stores a file and links it at once, also when the books already hold it', async () => {
+  const content = Buffer.from('%PDF-1.7\nlinked');
+  const result = await addFile(server, mine, { name: 'linked.pdf', content }, quota, context, { kind: 'invoice', id: invoice });
+  assert.ok('id' in result && result.added);
+  assert.deepEqual(await addFile(server, mine, { name: 'again.pdf', content }, quota, context, { kind: 'bill', id: document }), { id: result.id, added: false });
+  for (const target of [{ kind: 'invoice', id: invoice }, { kind: 'bill', id: document }] as const)
+    assert.ok((await linkedFiles(server, mine, target))!.some(({ id }) => id === result.id));
+});
+
+test('an upload whose link fails keeps no file either', async () => {
+  const state = () => rows(mine, 'SELECT (SELECT count(*) FROM files) AS files, (SELECT count(*) FROM events) AS events');
+  const before = await state();
+  const ddl = (text: string) => connected('postgres', (client) => client.query(text));
+  await ddl(`CREATE FUNCTION fail_link() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE 'no link'; END $$;
+    CREATE TRIGGER fail_link BEFORE INSERT ON file_links FOR EACH ROW EXECUTE FUNCTION fail_link()`);
+  const upload = addFile(server, mine, { name: 'lost.pdf', content: Buffer.from('%PDF-1.7\nlost') }, 1000, context, { kind: 'invoice', id: invoice });
+  await assert.rejects(upload, /no link/).finally(() => ddl('DROP TRIGGER fail_link ON file_links; DROP FUNCTION fail_link()'));
+  assert.deepEqual(await state(), before);
+});
