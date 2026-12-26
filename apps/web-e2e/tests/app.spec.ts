@@ -45,7 +45,7 @@ test('the menu and its second row work by keyboard', async ({ page }) => {
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL('/bank/lines');
   await expect(page.getByRole('heading', { name: 'Lines to code' })).toBeFocused();
-  for (const name of ['Imports', 'Accounts']) {
+  for (const name of ['Waiting for you', 'Imports', 'Accounts']) {
     await page.keyboard.press('Shift+Tab');
     await expect(bank.getByRole('link', { name })).toBeFocused();
   }
