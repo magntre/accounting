@@ -18,7 +18,14 @@ invoice:
    voided.
 
 The invoice then lists it under **Credit notes**. The link is not offered when
-nothing is left to credit, or for an invoice in a foreign currency.
+nothing is left to credit.
+
+A credit note on an invoice in another currency is written in that currency and
+takes back only what is not yet paid. It is booked at the exchange rate of the
+invoice, not of its own date, so it makes no gain or loss; a later payment does,
+on what is left. [How it is valued](../adr/0015-carrying-foreign-money.md#a-credit-note-on-a-document-in-another-currency)
+has an example. That GST is taken back at the invoice's rate is still to be
+confirmed with Inland Revenue.
 
 The same can be done through the API, with
 `POST /api/sales/invoices/{id}/credits`:
@@ -77,8 +84,8 @@ shown as owing. A pending credit note already counts against what is owed.
 A refusal says why in `details`. `credit_amount` gives in `value` the most
 that can be credited now, in cents, with `row` the line when one line's amount
 was refused. The other codes are `credit_lines`, a line
-that is missing, repeated or not on the invoice; `not-built`, a foreign
-currency or a credit that is [not built yet](#refunding-money-already-paid); `credit_date`, a date that does not fit; `credit_number`, a number
+that is missing, repeated or not on the invoice; `not-built`, a credit that is
+[not built yet](#refunding-money-already-paid); `credit_date`, a date that does not fit; `credit_number`, a number
 another credit note already has, for this invoice or any other; `credit_exists`, an `id` used for another credit note; and
 `no_role`, a chart where the person who runs the server has not yet set the
 receivable or tax pending account.
@@ -91,7 +98,8 @@ is held for you to look at.
 
 ## Refunding money already paid
 
-A credit note can be for more than is still owed. The invoice then shows a
+A credit note on an invoice in your books' currency can be for more than is
+still owed. In another currency it cannot yet. The invoice then shows a
 negative amount owing: money to give back. When the money leaves your bank, open
 the line in Lines to code and choose the invoice. It is listed with the amount to
 refund, and you can refund part of it. The refund shows on the invoice as a
@@ -135,7 +143,7 @@ nothing is booked twice.
 ## A supplier's credit note
 
 A supplier's credit note is entered against the one bill it takes back, which has
-to be a bill approved here, in your books' currency. It needs the permission
+to be a bill approved here. It needs the permission
 `purchases.credits.write`, which an owner has, and there is no screen for it yet:
 send `POST /api/purchases/bills/{id}/credits`, or
 `POST /api/purchases/bills/{id}/credits/plan` to see what it would book. Both take
@@ -144,7 +152,8 @@ no other credit note on a bill of that contact may have, whatever the capitals o
 spaces. `date` is not before the bill. A line of the bill is counted from 1 in the order
 `GET /api/purchases/bills/{id}` lists its lines.
 
-It takes back only what is not yet paid. What you owe drops by the credit, and
+It takes back only what is not yet paid, and on a bill in another currency it
+is booked at the bill's exchange rate. What you owe drops by the credit, and
 later payments claim only the GST that is left. Nothing already claimed changes.
 The books debit the account payable and credit the line's account and the GST
 not yet paid.
@@ -172,7 +181,8 @@ That treatment is still to be confirmed with Inland Revenue.
 ## Not built yet
 
 - Setting a credit off against another invoice.
-- A credit note in a foreign currency.
+- A credit note for money already paid on an invoice or bill in another
+  currency.
 - A credit note from the system that sends your invoices. An invoice that
   arrives with one, or with a refund, is still held.
 - Voiding a credit note. Check the amount before you send it.

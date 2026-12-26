@@ -208,6 +208,19 @@ test('a payment in home currency on a booked foreign invoice without a rate wait
   assert.deepEqual(reason({ payments: [{ ...later[0]!, currency: 'USD' }] }), 'NO_RATE');
 });
 
+test('a payment releases only what earlier payments and credits have not', () => {
+  const { lines } = bookInvoice('i1', inUsd, usd) as Booking;
+  const later = [{ ...payment('a', '2026-07-09', 115_00n), currency: 'USD' }];
+  const released = (before: bigint) => {
+    const found = bookPayments('USD', lines, 0n, later, { ...usd, settings: undefined }, before);
+    assert.deepEqual('reason' in found ? found.reason : undefined, undefined);
+    return 'booked' in found ? found.booked[0]!.released : undefined;
+  };
+  const whole = released(0n)!;
+  assert.equal(released(5n), whole - 5n);
+  assert.equal(released(whole + 1n), 0n);
+});
+
 test('a foreign invoice without its rate, or paid in another currency, waits', () => {
   assert.equal(reason({ currency: 'USD' }), 'NO_RATE');
   const other = payment('a', '2026-07-09', 115_00n);
