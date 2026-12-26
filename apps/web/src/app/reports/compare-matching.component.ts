@@ -1,5 +1,5 @@
-import { Component, computed, input, model, signal } from '@angular/core';
-import { toMatch, type Draft, type Theirs } from './compare-matching.ts';
+import { ChangeDetectorRef, Component, computed, inject, input, model, signal } from '@angular/core';
+import { choices, toMatch, type Draft, type Theirs } from './compare-matching.ts';
 
 @Component({
   selector: 'app-compare-matching',
@@ -51,9 +51,9 @@ import { toMatch, type Draft, type Theirs } from './compare-matching.ts';
         @for (account of listed(); track account.code) {
           <label>
             {{ account.code }} {{ account.name }}
-            <select (change)="match(account.code, value($event))">
+            <select (focus)="show(account.code)" (pointerdown)="show(account.code)" (change)="match(account.code, value($event))">
               <option value="">{{ codes().has(account.code) ? 'The same code here' : 'Not matched' }}</option>
-              @for (ours of accounts(); track ours.code) {
+              @for (ours of choices(accounts(), now.accounts[account.code] ?? '', opened() === account.code); track ours.code) {
                 <option [value]="ours.code" [selected]="ours.code === now.accounts[account.code]">{{ ours.code }} {{ ours.name }}</option>
               }
             </select>
@@ -67,9 +67,9 @@ import { toMatch, type Draft, type Theirs } from './compare-matching.ts';
       @for (kept of special; track kept.key) {
         <label>
           {{ kept.label }}
-          <select (change)="set(kept.key, value($event))">
+          <select (focus)="show(kept.key)" (pointerdown)="show(kept.key)" (change)="set(kept.key, value($event))">
             <option value="">None</option>
-            @for (ours of accounts(); track ours.code) {
+            @for (ours of choices(accounts(), now[kept.key], opened() === kept.key); track ours.code) {
               <option [value]="ours.code" [selected]="ours.code === now[kept.key]">{{ ours.code }} {{ ours.name }}</option>
             }
           </select>
@@ -83,9 +83,9 @@ import { toMatch, type Draft, type Theirs } from './compare-matching.ts';
           @for (code of group; track $index; let place = $index) {
             <label>
               Account {{ place + 1 }}
-              <select (change)="keep(at, place, value($event))">
+              <select (focus)="show(at + ':' + place)" (pointerdown)="show(at + ':' + place)" (change)="keep(at, place, value($event))">
                 <option value="">Choose one</option>
-                @for (ours of accounts(); track ours.code) {
+                @for (ours of choices(accounts(), code, opened() === at + ':' + place); track ours.code) {
                   <option [value]="ours.code" [selected]="ours.code === code">{{ ours.code }} {{ ours.name }}</option>
                 }
               </select>
@@ -154,6 +154,9 @@ export class CompareMatchingComponent {
   readonly theirs = input.required<readonly Theirs[]>();
   readonly accounts = input.required<readonly { code: string; name: string }[]>();
   protected readonly every = signal(false);
+  protected readonly opened = signal('');
+  protected readonly choices = choices;
+  readonly #view = inject(ChangeDetectorRef);
   protected readonly codes = computed(() => new Set(this.accounts().map(({ code }) => code)));
   protected readonly listed = computed(() => toMatch(this.theirs(), this.codes(), this.draft(), this.every()));
   protected readonly columns = computed(() => [
@@ -173,6 +176,11 @@ export class CompareMatchingComponent {
 
   protected value(event: Event): string {
     return (event.target as HTMLInputElement | HTMLSelectElement).value;
+  }
+
+  protected show(row: string): void {
+    this.opened.set(row);
+    this.#view.detectChanges();
   }
 
   protected set(key: 'code' | 'name' | 'amount' | 'debit' | 'credit' | 'totalText' | 'totalColumn' | 'retained' | 'unrealised', value: string): void {

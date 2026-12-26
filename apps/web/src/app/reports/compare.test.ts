@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { fileRows, headingAt } from '../bank/file-columns.ts';
 import { Api } from '../api.ts';
-import { changedSince, draftFor, matchingOf, ready, theirAccounts, toMatch } from './compare-matching.ts';
+import { changedSince, choices, draftFor, matchingOf, ready, theirAccounts, toMatch } from './compare-matching.ts';
 import { CompareStore } from './compare-state.ts';
 import { lastMonthEnd } from './report-texts.ts';
 import { comparisonView } from './compare-view.ts';
@@ -109,4 +109,11 @@ test('an answer with an amount that is not whole cents is refused', async () => 
     await store.compare(new Blob(['x']), '2026-03-31', { code: 'Code', amount: 'Amount' });
     assert.equal(store.run().kind, 'failed');
   }
+});
+
+test('a closed row holds no option list, and every open one shares the same', () => {
+  const accounts = [{ code: '100' }, { code: '200' }];
+  assert.deepEqual(choices(accounts, '', false), []);
+  assert.deepEqual(choices(accounts, '200', false), [{ code: '200' }]);
+  assert.equal(choices(accounts, '', true), accounts);
 });
