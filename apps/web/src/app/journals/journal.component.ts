@@ -1,11 +1,10 @@
 import { afterNextRender, Component, computed, ElementRef, inject, Injector, input, resource, signal, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { formatDay, formatFigure } from '../../../../../libs/web/src/format.ts';
+import { clock, formatDay, formatFigure } from '../../../../../libs/web/src/format.ts';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 import { ApiError } from '../api.ts';
 import { API } from '../services.ts';
-import { clock } from '../settings/authenticator-texts.ts';
 import { today } from '../reports/report-texts.ts';
 import { choices, journal, undoJournal } from './journals-api.ts';
 import { problems, stateWords, undoRefused } from './journals-texts.ts';

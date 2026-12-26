@@ -32,6 +32,7 @@ const detail = {
   credits: [],
   booking: { state: 'none', refusal: null },
   voided: null,
+  history: [{ at: '2026-07-02T00:00:00.000Z', what: 'approved', by: 'Sam Reed', name: null, amount: null }],
   actions: [],
 };
 
@@ -72,6 +73,7 @@ test('an invoice opens from its row by keyboard, to its lines and payments', asy
   await expect(page.getByText('115.00 NZD still owed to you, of 230.00.')).toBeVisible();
   await expect(page.getByRole('table', { name: 'Lines' })).toContainText('Catering');
   await expect(page.getByRole('table', { name: 'Payments' })).toContainText('Bank line of 10 Jul');
+  await expect(page.getByRole('list', { name: 'History' })).toContainText('Approved by Sam Reed');
   await expect(page.getByRole('link', { name: 'Bank line of 10 Jul' })).toHaveAttribute('href', '/bank/lines?account=1000&line=l&show=all');
   await expect(page).toHaveURL(`/sales/invoices/${invoice.id}?show=all&search=1042`);
   await page.getByRole('main').getByRole('link', { name: 'Invoices' }).press('Enter');

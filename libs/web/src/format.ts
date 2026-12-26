@@ -15,6 +15,10 @@ export function formatDay(date: string, thisYear: number): string {
   return year === thisYear ? short : `${short} ${year}`;
 }
 
+export function clock(instant: string, timeZone: string): string {
+  return new Intl.DateTimeFormat('en-NZ', { hour: 'numeric', minute: '2-digit', timeZone }).format(new Date(instant));
+}
+
 export function formatFigure(minor: string, decimals: number): string {
   return formatAmount(minor, decimals).replace('+', '');
 }

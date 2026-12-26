@@ -64,8 +64,9 @@ you void bills.
 
 - A bill that a bank line pays cannot be voided. Undo that first.
 - If the books are locked on the bill's date, the ledger does not take the
-  reversal and the bill's page says so. Choose **Void this bill** again: the page
+  reversal and the bill's page says so. Choose **Book the reversal**: the page
   names the first open day, and **Void it, booked on** that day books the
   reversal then.
-- If the ledger does not take the reversal, the bill's page says so. Void it
-  again before you leave the page: a void bill is no longer in the lists.
+- If the ledger does not take the reversal, the bill's page says so. Choose
+  **Book the reversal** before you leave the page: a void bill is no longer in
+  the lists.

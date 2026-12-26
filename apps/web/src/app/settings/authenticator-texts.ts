@@ -1,10 +1,6 @@
 import type { AuthenticatorRefusal } from '../../../../../libs/api/src/routes.ts';
-import { formatDay } from '../../../../../libs/web/src/format.ts';
+import { clock, formatDay } from '../../../../../libs/web/src/format.ts';
 import type { ApiError } from '../api.ts';
-
-export function clock(instant: string, timeZone: string): string {
-  return new Intl.DateTimeFormat('en-NZ', { hour: 'numeric', minute: '2-digit', timeZone }).format(new Date(instant));
-}
 
 export function refusedWords({ count, last }: { count: number; last: string }, timeZone: string, thisYear = new Date().getFullYear()): string {
   const day = formatDay(new Intl.DateTimeFormat('en-CA', { timeZone }).format(new Date(last)), thisYear);

@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { Api, ApiError } from '../api.ts';
 import { oneDocument, type DocumentDetail, type DocumentRow } from './documents-api.ts';
 import { documentView } from './document-view.ts';
-import { notVoided, VoidStore } from './void-state.ts';
+import { notVoided, voidLabel, VoidStore } from './void-state.ts';
 import { DocumentsStore, type DocumentsList } from './documents-state.ts';
 import { askedFor, documentLine, emptyList, paymentLines } from './documents-view.ts';
 
@@ -152,7 +152,8 @@ test('a page that fails or does not read as documents is said, and more can be a
 
 test('a document that does not read as one is refused', async () => {
   const payment = { date: '2026-07-22', amount: money('1'), from: 'bank', booked: 'booked', bankLine: null, refusal: null };
-  const wrongs = [{ payments: [null] }, { payments: [{ ...payment, date: 1 }] }, { payments: [{ ...payment, amount: money('1.5') }] }, { payments: [{ ...payment, booked: 'refused' }] }, { lines: [{ account: null }] }, { net: money('x') }, { booking: null }, { contact: {} }, { payments: [{ ...payment, bankLine: { id: 'l' } }] }];
+  const event = { at: '2026-07-20T00:00:00Z', what: 'booked', by: null, name: null, amount: null };
+  const wrongs = [{ payments: [null] }, { payments: [{ ...payment, date: 1 }] }, { payments: [{ ...payment, amount: money('1.5') }] }, { payments: [{ ...payment, booked: 'refused' }] }, { lines: [{ account: null }] }, { net: money('x') }, { booking: null }, { contact: {} }, { history: undefined }, { history: [{ ...event, what: 'x' }] }, { history: [{ ...event, by: 1 }] }, { history: [{ ...event, name: 1 }] }, { history: [{ ...event, amount: money('1') }] }, { history: [{ ...event, what: 'paid', amount: money('x') }] }, { history: [{ ...event, at: 'soon' }] }, { history: [{ ...event, what: 'paid' }] }, { history: [{ ...event, what: 'credited', amount: money('1') }] }, { payments: [{ ...payment, bankLine: { id: 'l' } }] }];
   for (const wrong of wrongs) {
     const { api } = server({ '/api/sales/invoices/a': { ...detail, ...wrong } });
     await assert.rejects(oneDocument(api, 'sales', 'a'), ApiError);
@@ -214,7 +215,7 @@ test('a void bill says why, owes nothing and says whether its reversal is in the
   assert.deepEqual([booked.voided?.state, booked.voided?.wrong], ['The reversal is in the books.', false]);
   const reversal = (state: 'refused' | 'none', refusal: string | null) => documentView({ ...detail, voided: { ...voided, booking: { state, refusal } } }, 'purchases', books).voided?.state;
   assert.deepEqual([reversal('refused', 'ALREADY_REVERSED'), reversal('none', null)], ['The reversal is in the books.', 'Nothing was in the books to reverse.']);
-  assert.match(reversal('refused', 'PERIOD_LOCKED through 2026-07-31')!, /Void it again/);
+  assert.match(reversal('refused', 'PERIOD_LOCKED through 2026-07-31')!, /Book the reversal to/);
   assert.equal(documentView({ ...detail, voided: { ...voided, booking: { state: 'pending', refusal: null } } }, 'purchases', books).voided?.state, 'The reversal is on its way to the ledger.');
 });
 
@@ -268,4 +269,30 @@ test('a void or actions the page cannot read is a bad answer', async () => {
     const { api } = server({ '/api/purchases/bills/a': { ...detail, ...bad } });
     await assert.rejects(oneDocument(api, 'purchases', 'a'), { code: 'bad_answer' });
   }
+});
+
+test('the history says when, what and who, in the time zone of the books', () => {
+  const event = { at: '2026-07-20T21:05:00.000Z', by: null, name: null, amount: null };
+  const history = [
+    { ...event, what: 'approved' as const, by: 'Robin Vale' },
+    { ...event, what: 'paid' as const, amount: money('11500') },
+    { ...event, what: 'file_added' as const },
+    { ...event, what: 'credited' as const, name: 'CN-1', amount: money('2300') },
+    { ...event, what: 'entered' as const },
+    { ...event, what: 'received' as const },
+    { ...event, what: 'booked' as const },
+    { ...event, what: 'file_removed' as const, name: 'a.pdf' },
+    { ...event, what: 'payment_undone' as const, amount: money('11500') },
+    { ...event, what: 'supply_information' as const },
+    { ...event, what: 'voided' as const },
+  ];
+  const shown = documentView({ ...detail, history }, 'sales', books).history;
+  assert.deepEqual(shown.map(({ what, by }) => [what, by]), [['Approved', 'by Robin Vale'], ['Paid 115.00', ''], ['File added', ''], ['Credit note CN-1: 23.00', ''], ['Entered', ''], ['Received from another system', ''], ['Booked in the books', ''], ['File removed: a.pdf', ''], ['Payment of 115.00 undone', ''], ['Supply information added', ''], ['Voided', '']]);
+  assert.match(shown[0]!.when, /^21 Jul, 9:05/);
+});
+
+test('the void button says what the press will do', () => {
+  assert.equal(voidLabel(''), 'Void this bill');
+  assert.equal(voidLabel('Entered twice'), 'Book the reversal');
+  assert.equal(voidLabel('Entered twice', '1 Aug'), 'Void it, booked on 1 Aug');
 });

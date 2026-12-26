@@ -1,8 +1,9 @@
 import { Component, computed, effect, inject, output } from '@angular/core';
+import { clock } from '../../../../../libs/web/src/format.ts';
 import { RouterLink } from '@angular/router';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { AuthenticatorStore } from '../settings/authenticator-state.ts';
-import { clock, codeProblem } from '../settings/authenticator-texts.ts';
+import { codeProblem } from '../settings/authenticator-texts.ts';
 import { API } from '../services.ts';
 import { journalSession } from './session.ts';
 
