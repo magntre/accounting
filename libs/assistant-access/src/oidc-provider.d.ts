@@ -14,6 +14,7 @@ declare module 'oidc-provider' {
   export default class Provider {
     constructor(issuer: string, configuration: object);
     proxy: boolean;
+    use(middleware: (ctx: { oidc?: { route?: string }; body: unknown }, next: () => Promise<void>) => Promise<void>): void;
     on(event: 'server_error', listener: (context: { res: ServerResponse }, error: Error) => void): void;
     callback(): (request: IncomingMessage, response: ServerResponse) => Promise<void>;
     interactionDetails(request: IncomingMessage, response: ServerResponse): Promise<{ uid: string; params: Record<string, string> }>;
