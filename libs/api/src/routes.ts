@@ -393,7 +393,8 @@ export type CodingPlan = {
   rate: AppliedRate | null;
   entry: EntryLineView[];
   tax: { row: number; code: string; net: Money; tax: Money; gross: Money }[];
-  paid: { row: number; kind: 'invoice' | 'bill'; number: string; amount: Money; tax: Money }[];
+  paid: { row: number; kind: 'invoice' | 'bill'; number: string; amount: Money; tax: Money; exchange?: Money }[];
+  exchange?: Money;
   contact: { id: string | null; name: string } | null;
   note: string | null;
   warnings: string[];
