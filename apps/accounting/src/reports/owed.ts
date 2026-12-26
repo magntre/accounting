@@ -123,20 +123,21 @@ export const reversedBy = (posting: string) => `EXISTS (SELECT FROM postings r W
 export const unbookedStates = `('refused', 'conflicted')`;
 
 const payments = (only: (row: 'a' | 'i') => string) => `
-    SELECT a.document_id, a.amount, p.state NOT IN ${unbookedStates} AS booked FROM allocations a
+    SELECT a.document_id, a.amount, p.state NOT IN ${unbookedStates} AS booked, false AS refused FROM allocations a
       JOIN bank_matches m ON m.tenant_id = a.tenant_id AND m.id = a.match_id
       JOIN postings p ON p.tenant_id = m.tenant_id AND p.id = m.posting_id
       WHERE a.tenant_id = $1${only('a')} AND p.posting_date <= $2 AND NOT ${reversedBy('p')}
         AND p.state <> 'refused'
     UNION ALL
-    SELECT i.document_id, i.amount, p.state NOT IN ${unbookedStates} FROM invoice_payments i
+    SELECT i.document_id, i.amount, p.state NOT IN ${unbookedStates}, NOT payment_not_refused(i) FROM invoice_payments i
       JOIN postings p ON p.tenant_id = i.tenant_id AND p.id = i.posting_id
       WHERE i.tenant_id = $1${only('i')} AND i.paid_on <= $2 AND NOT ${reversedBy('p')}`;
 
 const creditedBy = `(SELECT coalesce(sum(c.gross), 0) FROM (${creditsOf}) c
   WHERE c.tenant_id = d.tenant_id AND c.document_id = d.id AND c.posting_date <= $2)`;
 
-const sums = `sum(amount) FILTER (WHERE booked) AS amount, sum(amount) FILTER (WHERE NOT booked) AS unbooked`;
+const sums = `sum(amount) FILTER (WHERE booked) AS amount, sum(amount) FILTER (WHERE NOT booked) AS unbooked,
+  bool_or(NOT booked AND NOT refused) AS waiting`;
 
 const listed = `d.id, d.kind, d.number, d.party, d.document_date::text AS date, coalesce(s.due_date, d.due_date)::text AS "dueDate",
     d.currency`;
@@ -146,7 +147,7 @@ const sentBy = `LEFT JOIN sent_invoices s ON s.tenant_id = d.tenant_id AND s.sou
 const standing = (documents: string) => `SELECT ${listed}, d.source_id IS NOT NULL AS sent, coalesce(line.total, 0)::text AS total,
     credit.total::text AS credited,
     coalesce(paid.amount, 0)::text AS paid, coalesce(paid.unbooked, 0)::text AS "notBooked",
-    line.total IS NOT NULL AND (line.total - credit.total <> coalesce(paid.amount, 0) OR paid.unbooked IS NOT NULL) AS open
+    line.total IS NOT NULL AND (line.total - credit.total <> coalesce(paid.amount, 0) OR paid.waiting IS TRUE) AS open
   FROM (${documents}) d
   ${sentBy}
   CROSS JOIN LATERAL (SELECT sum(l.gross) AS total FROM document_lines l

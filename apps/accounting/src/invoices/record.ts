@@ -112,9 +112,6 @@ function rateColumns(rate: Stored | undefined): (string | null)[] {
   return rate ? [rate.quoted, rate.quote, rate.date, rate.source] : [null, null, null, null];
 }
 
-const notRefused = `NOT EXISTS (SELECT FROM postings p
-  WHERE p.tenant_id = i.tenant_id AND p.id = i.posting_id AND p.state = 'refused')`;
-
 async function standingOf(client: PoolClient, tenant: string, sourceId: string): Promise<Standing | undefined> {
   const { rows } = await client.query<{
     id: string;
@@ -145,12 +142,11 @@ async function standingOf(client: PoolClient, tenant: string, sourceId: string):
        coalesce(u.gross, 0)::text AS "dueGross", coalesce(u.tax, 0)::text AS "dueTax",
        coalesce(u.home_gross, 0)::text AS "homeDueGross", coalesce(u.home_tax, 0)::text AS "homeDueTax",
        ((SELECT coalesce(sum(i.amount), 0) FROM invoice_payments i
-        WHERE i.tenant_id = d.tenant_id AND i.document_id = d.id AND NOT EXISTS (SELECT FROM postings p
-          WHERE p.tenant_id = i.tenant_id AND p.id = i.posting_id AND p.state = 'refused')) + ${paidFromBank})::text AS paid,
+        WHERE i.tenant_id = d.tenant_id AND i.document_id = d.id AND payment_not_refused(i)) + ${paidFromBank})::text AS paid,
        (SELECT coalesce(sum(i.home_released), 0) FROM invoice_payments i WHERE i.tenant_id = d.tenant_id
-          AND i.document_id = d.id AND ${notRefused})::text AS released,
+          AND i.document_id = d.id AND payment_not_refused(i))::text AS released,
        (SELECT coalesce(sum(i.amount), 0) FROM invoice_payments i WHERE i.tenant_id = d.tenant_id
-          AND i.document_id = d.id AND i.home_released IS NULL AND ${notRefused})::text AS unvalued,
+          AND i.document_id = d.id AND i.home_released IS NULL AND payment_not_refused(i))::text AS unvalued,
        (sum(l.home_gross) OVER ())::text AS "bookedHome", coalesce(sum(l.gross) OVER (), 0)::text AS "bookedGross"
      FROM documents d
      LEFT JOIN document_lines l ON l.tenant_id = d.tenant_id AND l.document_id = d.id
