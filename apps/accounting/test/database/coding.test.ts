@@ -1120,3 +1120,71 @@ test('a person confirms a proposal as it was shown or rejects it, and only while
   assert.equal(await disableUser(operator, user), undefined);
   assert.equal(await count(`assistant_proposals WHERE user_id = '${user}'`), 1);
 });
+
+test('an item dated in a locked period keeps that date beside the first open day it is booked on, once', async () => {
+  const locked = { lockedThrough: '2024-06-30', bookOn: '2024-07-01' };
+  const journal = {
+    id: randomUUID(),
+    date: '2024-06-15',
+    reason: 'Found late',
+    lines: [
+      { account: '400', side: 'debit' as const, amount: '9.20', tax: 'standard_purchase', supplyInfo: 'held' },
+      { account: '820', side: 'credit' as const, amount: '9.20' },
+    ],
+  };
+  const by = { operator: 'sam' };
+  const book = (late: object) =>
+    bookJournal(server, { tenant: mine, by, journal, now: new Date(), save: true, late });
+  const unnamed = await book({ lockedThrough: locked.lockedThrough });
+  assert.equal('refused' in unnamed && unnamed.refused[0].code, 'period_locked');
+  const first = await book(locked);
+  assert.ok('posting' in first);
+  assert.equal(first.moved?.result, true);
+  const again = await book({ lockedThrough: '2024-07-31', bookOn: '2024-07-01' });
+  assert.ok('posting' in again);
+  assert.deepEqual([again.posting, again.moved], [first.posting, first.moved]);
+  await inTenant(`INSERT INTO accounts (tenant_id, id, code, name, type)
+    VALUES ('${mine}', '${randomUUID()}', '835', 'x', 'liability')`);
+  const between = journal.lines.map((entry) => ({ account: entry.side === 'debit' ? '835' : '820', side: entry.side, amount: '5.00' }));
+  between[1] = { ...between[1]!, tax: 'outside' } as (typeof between)[number];
+  const dry = await bookJournal(server, {
+    tenant: mine,
+    by,
+    journal: { ...journal, id: randomUUID(), date: '2024-06-20', lines: between },
+    now: new Date(),
+    save: false,
+    late: locked,
+  });
+  assert.ok(!('refused' in dry), JSON.stringify(dry, (_, value) => String(value)));
+  assert.deepEqual([dry.posting, dry.moved], [undefined, { booking: { date: '2024-07-01', trueDate: '2024-06-20' }, result: false }]);
+  const listed = await readJournals(server, mine);
+  const days = listed.map((entry) => entry.date);
+  assert.deepEqual(days, days.toSorted().reverse());
+  const ids = listed.map((entry) => entry.id);
+  const next = await readJournals(server, mine, { before: journal.id });
+  assert.deepEqual(next.map((entry) => entry.id), ids.slice(ids.indexOf(journal.id) + 1));
+  const key = journalKey(journal.id);
+  const dates = (external: string) =>
+    inTenant(`SELECT posting_date::text AS booked, true_date::text AS dated FROM postings WHERE external_id = '${external}'`);
+  assert.deepEqual(await dates(key), [{ booked: '2024-07-01', dated: '2024-06-15' }]);
+  assert.equal((await readJournals(server, mine, { id: journal.id }))[0].date, '2024-06-15');
+  await inTenant(`UPDATE postings SET state = 'booked', entry_id = 'late-entry' WHERE external_id = '${key}'`);
+  const original = await planReversal(server, mine, key);
+  assert.ok(!('refused' in original));
+  const undo = (late: object) => saveReversal(server, mine, original, undefined, late);
+  const unnamedUndo = await undo({ lockedThrough: '2024-07-31' });
+  assert.equal(typeof unnamedUndo !== 'string' && unnamedUndo.refused[0].code, 'period_locked');
+  const reversal = await undo({ lockedThrough: '2024-07-31', bookOn: '2024-08-01' });
+  assert.equal(typeof reversal, 'string');
+  assert.equal(await undo({ lockedThrough: '2024-08-31' }), reversal);
+  assert.deepEqual(await dates(`${key}/void`), [{ booked: '2024-08-01', dated: '2024-07-01' }]);
+  assert.deepEqual(
+    await inTenant(`SELECT d.due_date::text AS due, d.tax::text AS tax FROM tax_dues d JOIN postings p
+      ON p.tenant_id = d.tenant_id AND p.id = d.posting_id WHERE p.external_id LIKE '${key}%' ORDER BY d.tax`),
+    [{ due: '2024-06-15', tax: '-120' }, { due: '2024-06-15', tax: '120' }],
+  );
+  const same = `INSERT INTO postings (tenant_id, id, kind, external_id, posting_date, true_date)
+    VALUES ('${mine}', '${randomUUID()}', 'journal', 'same-day', '2024-07-01', '2024-07-01')`;
+  await assert.rejects(inTenant(same), /postings_true_date/);
+  await assert.rejects(inTenant(`UPDATE postings SET true_date = '2024-01-01' WHERE external_id = '${key}/void'`), /permission denied/);
+});

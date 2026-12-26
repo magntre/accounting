@@ -4,6 +4,7 @@ import { readNote } from '../bank/annotation.ts';
 import { placeOf } from '../bank/pages.ts';
 import type { Send } from '../books/submit-opening.ts';
 import { Database } from '../database/database.ts';
+import { isDate } from '../dates.ts';
 import type { Kind } from '../documents/items.ts';
 import { documentDetail, documentList } from '../documents/pages.ts';
 import { voidBill } from '../documents/void.ts';
@@ -53,10 +54,12 @@ export class DocumentsController {
   @Needs(voidBills)
   async void(@Req() request: SignedInRequest, @Param('id') id: string, @Body() body: unknown): Promise<object> {
     if (Buffer.isBuffer(body)) throw new ApiError('unsupported_media_type');
-    const reason = readNote((body as { reason?: unknown } | undefined)?.reason);
-    if (!reason) throw new ApiError('bad_request');
+    const asked = body as { reason?: unknown; bookOn?: unknown } | undefined;
+    const reason = readNote(asked?.reason);
+    const bookOn = asked?.bookOn;
+    if (!reason || (bookOn !== undefined && (typeof bookOn !== 'string' || !isDate(bookOn)))) throw new ApiError('bad_request');
     const { tenant, user } = request.session!;
-    const voided = await voidBill(this.#database, this.#send, tenant, { id, reason }, { by: { user }, now: new Date() });
+    const voided = await voidBill(this.#database, this.#send, tenant, { id, reason, bookOn }, { by: { user }, now: new Date() });
     if ('unknown' in voided) throw new ApiError('not_found');
     if ('refused' in voided) throw rejected(voided);
     return {};

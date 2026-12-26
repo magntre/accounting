@@ -106,8 +106,8 @@ const usage = `usage: accounting migrate | check | serve | listen
        accounting books export --tenant T --out FILE [--without-ledger] [--by NAME]
        accounting accounts import --tenant T [--mapping JSON] [--by NAME] < chart.csv
        accounting opening-balances --tenant T --date D [--mapping JSON] [--book [--difference=X]] [--by NAME] < balances.csv
-       accounting reverse --tenant T --posting KEY [--book] [--by NAME]
-       accounting journal book --tenant T [--book] [--by NAME] < journal.json
+       accounting reverse --tenant T --posting KEY [--book] [--book-on DAY] [--by NAME]
+       accounting journal book --tenant T [--book] [--book-on DAY] [--by NAME] < journal.json
        accounting bank add --tenant T --account CODE --label L [--currency C] [--first-date D] [--kind call|term] [--by NAME] < mapping.json
        accounting bank mapping --tenant T --account CODE [--by NAME] < mapping.json
        accounting bank feed --tenant T --account CODE --sub S | --unbind [--by NAME]
@@ -119,7 +119,7 @@ const usage = `usage: accounting migrate | check | serve | listen
        accounting bank include --tenant T --line ID [--by NAME]
        accounting bank code --tenant T --line ID [--book] [--by NAME] < parts.json
        accounting bank convert --tenant T --line ID --with ID [--apart] [--book] [--by NAME]
-       accounting bank undo --tenant T --line ID [--book] [--by NAME]
+       accounting bank undo --tenant T --line ID [--book] [--book-on DAY] [--by NAME]
        accounting open-items import --tenant T [--mapping JSON] [--book] [--by NAME] < items.csv
        accounting open-items list --tenant T
        accounting open-items remove --tenant T --document ID [--by NAME]

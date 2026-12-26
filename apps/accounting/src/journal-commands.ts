@@ -1,4 +1,5 @@
 import { bookJournal, journalBytes, journalFrom, type BookedTax, type Journal } from './books/journal.ts';
+import { lateFor, lateLedger, lateLines } from './books/late.ts';
 import { exit, refuse, type Command, type Output } from './command.ts';
 import { delivery, send } from './posting-commands.ts';
 import { formatAmount } from './money.ts';
@@ -23,19 +24,25 @@ function describe({ date, reason, lines }: Journal, rows: BookedTax[], { say }: 
 
 const book: Command = {
   required: ['tenant'],
+  optional: ['book-on'],
   flags: ['book'],
   writes: true,
-  ledger: ({ book }) => book !== undefined,
-  act: async (services, { tenant, book, by }, output, host) => {
+  ledger: lateLedger,
+  act: async (services, { tenant, book, by, 'book-on': bookOn }, output, host) => {
     const journal = read(await host.input(journalBytes));
     if ('refused' in journal) return refuse(journal, output);
     const save = book !== undefined;
     const actor = { operator: by ?? 'operator' };
-    const done = await bookJournal(services.database, { tenant: tenant!, by: actor, journal, now: new Date(), save });
+    const late = await lateFor(services, tenant!, bookOn, output.warn);
+    const done = await bookJournal(services.database, { tenant: tenant!, by: actor, journal, now: new Date(), save, late });
     if ('refused' in done) return refuse(done, output);
     describe(journal, done.rows ?? [], output);
+    if (done.moved) {
+      for (const line of await lateLines(services, tenant!, done.moved.booking, done.moved.result)) output.say(line);
+    }
     if (!save) {
-      output.say('nothing is written; to book it, run this again with --book');
+      const flag = done.moved ? ` and --book-on=${done.moved.booking.date}` : '';
+      output.say(`nothing is written; to book it, run this again with --book${flag}`);
       return exit.done;
     }
     return send(delivery(services, tenant!, 'journal-book', output), done.posting!, output);

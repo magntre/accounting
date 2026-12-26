@@ -1279,6 +1279,7 @@ test('a draft bill holds only fields that were checked, whatever the body also c
   for (const [index, reason] of [undefined, ' ', 'two\nlines', 1].entries()) {
     assert.equal(await undo(`void-reason-${index}`, { reason }), 400);
   }
+  assert.equal(await undo('void-day', { reason: 'entered twice', bookOn: '2027-02-30' }), 400);
   assert.equal(await undo('void-unknown', { reason: 'entered twice' }), 404);
 });
 

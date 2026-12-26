@@ -26,6 +26,7 @@ import type { Answer, Posting } from '../../src/journal/posting.ts';
 import { entries } from './export-zip.ts';
 import { listRuns, readRun } from '../../src/runs/read.ts';
 import { approveRun, calculateRun } from '../../src/runs/store.ts';
+import { answerWorkingDay, workingDay } from '../../src/working-days/store.ts';
 
 const name = `test_${randomUUID().replaceAll('-', '')}`;
 const at = (user: string, database = name) => `postgres://${user}@postgres:5432/${database}`;
@@ -519,6 +520,53 @@ test('family violence leave is an owner’s alone, and is kept like every other 
     await assert.rejects(all(owner, mine, `DELETE FROM ${table}`), /is not allowed/);
     await assert.rejects(all(owner, mine, `TRUNCATE ${table} CASCADE`), /is not allowed/);
   }
+});
+
+test('a confirmed working day is kept, changed only by another answer, and no other employer’s', async () => {
+  const id = randomUUID();
+  await all(server, mine, "INSERT INTO users (tenant_id, id, name, role) VALUES ($1, $2, 'Wiremu', 'owner')", [mine, id]);
+  const actor = { tenant: mine, user: id };
+  const [{ id: employmentId }] = await all(server, mine, "SELECT id FROM employments WHERE role = 'Chef'");
+  const monday = { employmentId, date: parseDate('2025-06-02') };
+  const read = async () => {
+    const day = await workingDay(server, actor, monday);
+    assert.ok(!('refused' in day), JSON.stringify(day));
+    return day;
+  };
+  assert.deepEqual(await read(), { proposal: { from: 'terms', working: true }, answer: null, working: true });
+  await all(server, mine, `INSERT INTO terms (tenant_id, employment_id, dated, import_id, pay_fixed_by, rate_cents, rate_per, pay_cycle,
+      work_pattern, holiday_region)
+    SELECT tenant_id, employment_id, '2025-06-03', import_id, pay_fixed_by, rate_cents, rate_per, pay_cycle, 'tue=8', holiday_region
+    FROM terms WHERE employment_id = $1`, [employmentId]);
+  const later = await workingDay(server, actor, { employmentId, date: parseDate('2025-06-09') });
+  assert.deepEqual('refused' in later ? later : [later.working, (await read()).working], [false, true]);
+
+  const first = await answerWorkingDay(server, actor, { ...monday, working: false, reason: ' swapped days ' });
+  assert.ok('id' in first, JSON.stringify(first));
+  const changed = await answerWorkingDay(server, actor, { ...monday, working: true, reason: 'not swapped', replaces: first.id });
+  assert.ok('id' in changed, JSON.stringify(changed));
+  const { answer, working } = await read();
+  assert.deepEqual([answer?.reason, answer?.confirmedBy, working], ['not swapped', 'Wiremu', true]);
+  assert.deepEqual((await readable(mine, '7-working-days')).map((row) => row.slice(3)), [
+    ['2025-06-02', 'yes', 'not swapped', 'Wiremu'],
+  ]);
+
+  const [{ id: stranger }] = await all(server, theirs, "SELECT id FROM users WHERE role = 'owner' LIMIT 1");
+  const elsewhere = await workingDay(server, { tenant: theirs, user: stranger }, monday);
+  assert.equal('refused' in elsewhere && elsewhere.refused[0]!.code, 'unknown_employment');
+  const written = await answerWorkingDay(server, { tenant: theirs, user: stranger }, { ...monday, working: true, reason: 'x' });
+  assert.equal('refused' in written && written.refused[0]!.code, 'unknown_employment');
+  assert.equal(await count(theirs, 'working_day_answers'), 0);
+  const copy = (replaces: string | null, reason = 'x', date = monday.date) =>
+    all(server, mine, `INSERT INTO working_day_answers (tenant_id, id, employment_id, day, replaces, working, reason, confirmed_by)
+      VALUES ($1, gen_random_uuid(), $2, $3, $4, true, $5, $6)`, [mine, employmentId, date, replaces, reason, id]);
+  for (const reason of ['', 'a\nb', 'a'.repeat(201)]) await assert.rejects(copy(null, reason, parseDate('2025-06-16')), /check constraint/);
+  await assert.rejects(all(owner, mine, 'DELETE FROM working_day_answers'), /is not allowed/);
+  await assert.rejects(copy(null), /working_day_answers_first/);
+  await assert.rejects(copy(first.id), /duplicate key/);
+  await assert.rejects(all(server, mine, 'DELETE FROM working_day_answers'), /permission denied/);
+  await assert.rejects(all(owner, mine, 'UPDATE working_day_answers SET tenant_id = tenant_id'), /is not allowed/);
+  await assert.rejects(all(owner, mine, 'TRUNCATE working_day_answers'), /is not allowed/);
 });
 
 test('a pay run is worked out from approved hours, approved as it stands, replaced by name and kept', async () => {

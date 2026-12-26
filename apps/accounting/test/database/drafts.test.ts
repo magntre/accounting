@@ -256,9 +256,10 @@ test('a voided bill is reversed once, stays readable with the reason, and frees 
   };
   const sent: string[] = [];
   const send = async (tenant: string) => void sent.push(tenant);
-  const undo = (id: string, tenant = mine, reason = 'wrong supplier') => voidBill(server, send, tenant, { id, reason }, context);
-  const refusal = async (id: string) => {
-    const answer = await undo(id);
+  const undo = (id: string, tenant = mine, reason = 'wrong supplier', bookOn?: string) =>
+    voidBill(server, send, tenant, { id, reason, bookOn }, context);
+  const refusal = async (id: string, bookOn?: string) => {
+    const answer = await undo(id, mine, 'wrong supplier', bookOn);
     return 'refused' in answer ? answer.refused[0]!.code : answer;
   };
   const state = (kind: 'bill' | 'reversal', to: string) =>
@@ -290,6 +291,9 @@ test('a voided bill is reversed once, stays readable with the reason, and frees 
   assert.ok(!(await documentList(server, mine, 'bill', { show: 'all' })).documents.some((bill) => bill.id === id));
   await state('reversal', 'refused');
   assert.deepEqual((await detail(id)).actions, ['void']);
+  assert.equal(await refusal(id), 'period_locked');
+  assert.equal(await refusal(id, '2027-05-02'), 'book_on');
+  assert.deepEqual(await undo(id, mine, 'wrong supplier', '2027-05-01'), { id });
   assert.deepEqual(await undo(id), { id });
   assert.deepEqual((await reversals(id)).map(({ state, date }) => `${state} ${date}`).sort(), ['pending 2027-05-01', 'refused 2027-04-01']);
   await server.withTenant(mine, (client) =>
