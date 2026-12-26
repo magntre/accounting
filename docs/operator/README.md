@@ -679,8 +679,10 @@ hash, and one table can have several, each with the heading row, to be read in
 the order listed. `format` is the version of this layout of files and manifest,
 not of the tables: a new key in the manifest or a new folder does not change it,
 and a reader passes over those it does not know. Columns are those of the database, may change from one version
-of accounting to the next, and are to be read by their headings. No attachments
-are stored yet.
+of accounting to the next, and are to be read by their headings. Each file the
+books keep is in `files/`, unchanged, named by its SHA-256 and its type, and
+listed under `files`; the table `files` gives its name, and `file_links` what it
+is joined to.
 
 The CSV is UTF-8 without a byte order mark, with CRLF after every row; a value
 with a comma, a double quote or a line break is in double quotes, with its own
