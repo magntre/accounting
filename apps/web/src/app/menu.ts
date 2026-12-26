@@ -42,6 +42,7 @@ export const menu: readonly Section[] = [
     pages: [
       page('settings', 'chart', 'Chart of accounts'),
       page('settings', 'opening', 'Opening balances'),
+      page('settings', 'authenticator', 'Authenticator'),
     ],
   },
 ];

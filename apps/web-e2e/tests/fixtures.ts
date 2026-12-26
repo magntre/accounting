@@ -16,6 +16,9 @@ export const test = base.extend<{ expectedProblems: RegExp[]; signsIn: boolean; 
       context.on('response', (response) => {
         if (response.url() === sessionUrl && response.ok()) signedIn = response.request().method() === 'GET';
       });
+      await context.route('**/api/session/authenticator', (route) =>
+        route.fulfill({ json: { setUp: false, enrolled: false, enrolWithoutCode: false, unlockedUntil: null, waitUntil: null, refusedCodes: null } }),
+      );
       context.on('console', (message) => {
         const signedOut = signsIn && !signedIn && message.location().url === sessionUrl && message.text().includes('status of 401');
         if (message.type() === 'error' && !signedOut) problems.push(`console: ${message.text()}`);

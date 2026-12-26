@@ -18,6 +18,8 @@ import { BusinessNameComponent } from './business-name.component.ts';
     <p class="no-print">
       @if (back() === 'balance-sheet') {
         <a routerLink="/reports/balance-sheet" [queryParams]="{ date: asOf() ?? to(), compare: compare() }">Back to the balance sheet</a>
+      } @else if (back() === 'owed-by-age') {
+        <a routerLink="/reports/owed-by-age" [queryParams]="{ date: asOf() ?? to() }">Back to owed by age</a>
       } @else if (since()) {
         <a routerLink="/reports/profit" [queryParams]="{ from: since(), to: asOf() ?? to(), compare: compare() }">Back to the profit and loss</a>
       } @else {
