@@ -12,6 +12,7 @@ written for commit `4f880071`, 2026-12-26.
 ## Pages
 
 - [Commands](commands.md)
+- [Updating, and going back](updating.md)
 - [The browser interface](browser-interface.md)
 - [Sign-in and users](sign-in-and-users.md)
 - [Routes for accounts, opening balances and bank lines](routes-accounts-and-bank.md)
