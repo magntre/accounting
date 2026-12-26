@@ -2,14 +2,15 @@ import type { Country } from '../countries/country.ts';
 import type { Day, TaxCode, TaxSettings } from '../countries/tax.ts';
 import type { CsvRow } from '../csv.ts';
 import { isDate } from '../dates.ts';
-import { atMost, formatAmount } from '../money.ts';
+import { carriedIn, type BookedOpening } from '../books/opening-balances.ts';
+import { atMost, foreignCurrencies, formatAmount } from '../money.ts';
 import { signedAmount } from '../bank/statement.ts';
 import { asksSupplyInfo, type SupplyInfo } from '../bank/parts.ts';
 import { refused, type Refusal, type Refused } from '../refusal.ts';
 
 export const openItemsFile = {
   header: ['kind', 'number', 'party', 'date', 'account', 'code', 'gross', 'tax', 'supply_info'],
-  optional: ['due_date'],
+  optional: ['due_date', 'currency', 'home_value'],
   maxBytes: 256 * 1024,
   maxRows: 1000,
 };
@@ -29,8 +30,18 @@ export type ItemLine = {
   tax: bigint;
   gross: bigint;
   supplyInfo: SupplyInfo | null;
+  home?: { net: bigint; tax: bigint; gross: bigint };
 };
-export type Item = { row: number; kind: Kind; number: string; party: string; date: Day; dueDate: Day | null; lines: ItemLine[] };
+export type Item = {
+  row: number;
+  kind: Kind;
+  number: string;
+  party: string;
+  date: Day;
+  dueDate: Day | null;
+  currency?: string;
+  lines: ItemLine[];
+};
 export type Account = { id: string; code: string; role: string | null; bank: boolean };
 export type Context = {
   currency: string;
@@ -39,19 +50,43 @@ export type Context = {
   country: Country;
   settingsAt: (day: Day) => TaxSettings | Refused | undefined;
 };
-export type Totals = { receivable: bigint; payable: bigint; taxPending: bigint };
+type Owed = { receivable: bigint; payable: bigint };
+export type ForeignTotals = Owed & { currency: string; receivableHome: bigint; payableHome: bigint };
+export type Totals = Owed & { taxPending: bigint; foreign: ForeignTotals[] };
 
 const size = (value: bigint) => (value < 0n ? -value : value);
 const plain = (text: string, longest: number) => new RegExp(`^\\P{Cc}{1,${longest}}$`, 'u').test(text);
 const sides: Record<Kind, TaxCode['direction']> = { invoice: 'sale', bill: 'purchase' };
 
-type Read = { row: number; kind: Kind; number: string; party: string; date: Day; fields: CsvRow['fields']; gross: bigint };
+type Read = {
+  row: number;
+  kind: Kind;
+  number: string;
+  party: string;
+  date: Day;
+  fields: CsvRow['fields'];
+  currency: string;
+  gross: bigint;
+  value?: bigint;
+};
 type Report = (column: string, code: string, message: string) => void;
 
 function readRow({ row, fields }: CsvRow, { currency, openingDate }: Context, bad: Report): Read | undefined {
   const { kind, date } = fields;
   const [number, party] = [fields.number.trim(), fields.party.trim()];
-  const gross = signedAmount(fields.gross, currency);
+  const own = fields.currency?.trim() || currency;
+  const foreign = own !== currency;
+  const unknown = foreign && !foreignCurrencies.includes(own);
+  if (unknown) {
+    bad('currency', 'currency', `write ${currency}, ${foreignCurrencies.join(' or ')} as the currency, or leave it empty for ${currency}`);
+  }
+  const gross = signedAmount(fields.gross, unknown ? currency : own);
+  const value = foreign ? signedAmount(fields.home_value ?? '', currency) : undefined;
+  const unvalued = foreign && (!value || (gross !== undefined && value > 0n !== gross > 0n));
+  if (unvalued && gross) {
+    bad('home_value', 'bad_amount', `the value in ${currency} from the old books is needed, with the sign of gross`);
+  }
+  if (!foreign && fields.home_value) bad('home_value', 'bad_amount', 'home_value is for a row in another currency');
   if (kind !== 'invoice' && kind !== 'bill') bad('kind', 'kind', 'the kind is invoice or bill');
   if (!plain(number, 50)) bad('number', 'number', 'a number is 1 to 50 characters');
   if (!plain(party, 200)) bad('party', 'party', 'a party is 1 to 200 characters');
@@ -61,9 +96,9 @@ function readRow({ row, fields }: CsvRow, { currency, openingDate }: Context, ba
   if (fields.due_date && (!isDate(fields.due_date) || fields.due_date < date)) {
     bad('due_date', 'bad_date', 'a due date is empty, or written YYYY-MM-DD and not before the date');
   }
-  if (!gross) bad('gross', 'bad_amount', `an amount is not zero: a sign if any, then digits with the decimals of the currency, ${atMost(currency)}`);
-  if ((kind !== 'invoice' && kind !== 'bill') || !gross) return undefined;
-  return { row, kind, number, party, date, fields, gross };
+  if (!gross) bad('gross', 'bad_amount', `an amount is not zero: a sign if any, then digits with the decimals of the currency, ${atMost(own)}`);
+  if ((kind !== 'invoice' && kind !== 'bill') || !gross || unvalued || unknown) return undefined;
+  return { row, kind, number, party, date, fields, currency: own, gross, value };
 }
 
 function judgeSupplyInfo({ kind, fields }: Read, tax: bigint, bad: Report): SupplyInfo | null | undefined {
@@ -77,37 +112,45 @@ function judgeSupplyInfo({ kind, fields }: Read, tax: bigint, bad: Report): Supp
 
 type Amounts = Omit<ItemLine, 'account' | 'supplyInfo'>;
 
+function shareOf(value: bigint, part: bigint, whole: bigint): bigint {
+  const share = (size(value) * size(part) * 2n + size(whole)) / (size(whole) * 2n);
+  return part < 0n ? -share : share;
+}
+
 function judgeTax(read: Read, documentGross: bigint, context: Context, bad: Report): Amounts | undefined {
-  const { fields, gross, date, kind } = read;
-  const { currency, country } = context;
+  const { fields, gross, date, kind, currency, value } = read;
+  const { country } = context;
   const tax = fields.tax.trim() ? signedAmount(fields.tax, currency) : 0n;
   if (tax === undefined) return void bad('tax', 'bad_amount', `an amount is digits with the decimals of the currency, ${atMost(currency)}`);
+  const home = (taxed: bigint) =>
+    value === undefined ? {} : { home: { net: value - shareOf(value, taxed, gross), tax: shareOf(value, taxed, gross), gross: value } };
   const settings = context.settingsAt(date);
   if (settings && 'refused' in settings) return void bad('date', settings.refused[0].code, settings.refused[0].message);
   if (!settings) {
-    if (!fields.code && !tax) return { code: null, direction: null, net: gross, tax, gross };
+    if (!fields.code && !tax) return { code: null, direction: null, net: gross, tax, gross, ...home(tax) };
     return void bad('code', 'not-registered', 'not registered for tax on this date, so leave code and tax empty');
   }
   const found = country.tax.codes(settings).find(({ code }) => code === fields.code);
   if (!found || (found.direction !== 'none' && found.direction !== sides[kind])) {
     return void bad('code', 'tax_code', `a ${kind} takes a tax code of a ${sides[kind]} or of neither side`);
   }
-  const money = { minor: gross, currency };
+  const money = { minor: value ?? gross, currency: context.currency };
   const computed = country.tax.split(
     { code: found.code, reason: found.reasons[0], gross: money, documentGross: { ...money, minor: documentGross }, date },
     settings,
   );
   if ('refused' in computed) return void bad('code', computed.refused[0].code, computed.refused[0].message);
+  const compared = value === undefined ? tax : shareOf(value, tax, gross);
   const fits = computed.tax
-    ? tax !== 0n && (tax > 0n) === (gross > 0n) && size(tax) <= size(gross) && size(tax - computed.tax) <= leewayFor(computed.tax)
+    ? tax !== 0n && (tax > 0n) === (gross > 0n) && size(tax) <= size(gross) && size(compared - computed.tax) <= leewayFor(computed.tax)
     : !tax;
   if (!fits) {
     const message = computed.tax
-      ? `this code takes the document's tax, within ${formatAmount(leewayFor(computed.tax), currency)} of ${formatAmount(computed.tax, currency)}`
+      ? `this code takes the document's tax, within ${formatAmount(leewayFor(computed.tax), context.currency)} of ${formatAmount(computed.tax, context.currency)}`
       : 'this code takes no tax';
     return void bad('tax', 'tax_amount', message);
   }
-  return { code: found.code, direction: found.direction, net: gross - tax, tax, gross };
+  return { code: found.code, direction: found.direction, net: gross - tax, tax, gross, ...home(tax) };
 }
 
 export function judgeItems(rows: CsvRow[], context: Context): Item[] | Refused {
@@ -117,7 +160,7 @@ export function judgeItems(rows: CsvRow[], context: Context): Item[] | Refused {
   const keyOf = ({ kind, number, party }: Read) => JSON.stringify([kind, party, number]);
   const reads = rows.flatMap((row) => readRow(row, context, report(row.row)) ?? []);
   const totals = new Map<string, bigint>();
-  for (const read of reads) totals.set(keyOf(read), (totals.get(keyOf(read)) ?? 0n) + read.gross);
+  for (const read of reads) totals.set(keyOf(read), (totals.get(keyOf(read)) ?? 0n) + (read.value ?? read.gross));
   const items = new Map<string, Item>();
   for (const read of reads) {
     const { row, kind, number, party, date, fields } = read;
@@ -128,8 +171,10 @@ export function judgeItems(rows: CsvRow[], context: Context): Item[] | Refused {
     }
     const amounts = judgeTax(read, totals.get(keyOf(read))!, context, bad);
     const supplyInfo = amounts && judgeSupplyInfo(read, amounts.tax, bad);
-    const item = items.get(keyOf(read)) ?? { row, kind, number, party, date, dueDate: fields.due_date || null, lines: [] };
+    const currency = read.value === undefined ? undefined : read.currency;
+    const item = items.get(keyOf(read)) ?? { row, kind, number, party, date, dueDate: fields.due_date || null, ...(currency && { currency }), lines: [] };
     items.set(keyOf(read), item);
+    if (item.currency !== currency) bad('currency', 'two_currencies', `the rows of one ${kind} have one currency`);
     if (item.date !== date) bad('date', 'two_dates', `the rows of one ${kind} have one date`);
     if (item.dueDate !== (fields.due_date || null)) bad('due_date', 'two_dates', `the rows of one ${kind} have one due date`);
     if (account && amounts && supplyInfo !== undefined) item.lines.push({ account: account.id, ...amounts, supplyInfo });
@@ -141,13 +186,47 @@ export function judgeItems(rows: CsvRow[], context: Context): Item[] | Refused {
   return problems.length ? refused(...problems) : [...items.values()];
 }
 
+const noneOwed = { receivable: 0n, payable: 0n };
+const noneForeign = { ...noneOwed, receivableHome: 0n, payableHome: 0n };
+const byCurrency = (totals: Map<string, ForeignTotals>) => [...totals.values()].sort((a, b) => a.currency.localeCompare(b.currency));
+
 export function totalsOf(items: Item[]): Totals {
-  const totals = { receivable: 0n, payable: 0n, taxPending: 0n };
-  for (const { kind, lines } of items) {
-    for (const { gross, tax } of lines) {
-      totals[kind === 'invoice' ? 'receivable' : 'payable'] += gross;
-      totals.taxPending += kind === 'invoice' ? tax : -tax;
+  const owed = { ...noneOwed };
+  let taxPending = 0n;
+  const foreign = new Map<string, ForeignTotals>();
+  for (const { kind, currency, lines } of items) {
+    const side = kind === 'invoice' ? 'receivable' : 'payable';
+    for (const { gross, tax, home } of lines) {
+      taxPending += kind === 'invoice' ? (home?.tax ?? tax) : -(home?.tax ?? tax);
+      if (!currency) {
+        owed[side] += gross;
+        continue;
+      }
+      const total = foreign.get(currency) ?? { currency, ...noneForeign };
+      total[side] += gross;
+      total[`${side}Home`] += home!.gross;
+      foreign.set(currency, total);
     }
   }
-  return totals;
+  return { ...owed, taxPending, foreign: byCurrency(foreign) };
+}
+
+export function openingTotals(lines: BookedOpening[], home: string): Totals {
+  const debit = (rows: BookedOpening[], role: string) =>
+    rows.reduce((sum, line) => (line.role !== role ? sum : line.side === 'debit' ? sum + line.amount : sum - line.amount), 0n);
+  const inHome = lines.filter(({ currency }) => currency === home);
+  const foreign = new Map<string, ForeignTotals>();
+  for (const { role, currency, amount, pairHome } of carriedIn(lines, home)) {
+    if (role !== 'receivable' && role !== 'payable') continue;
+    const total = foreign.get(currency) ?? { currency, ...noneForeign };
+    total[role] += amount;
+    total[`${role}Home`] += pairHome;
+    foreign.set(currency, total);
+  }
+  return {
+    receivable: debit(inHome, 'receivable'),
+    payable: -debit(inHome, 'payable'),
+    taxPending: -debit(inHome, 'tax_pending'),
+    foreign: byCurrency(foreign),
+  };
 }

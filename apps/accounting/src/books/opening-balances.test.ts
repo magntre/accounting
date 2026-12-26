@@ -123,3 +123,31 @@ test('the clearing account for other currencies takes no opening amount', () => 
     ['2 account'],
   );
 });
+
+test('money owed in another currency goes through the clearing account, one pair for each account', () => {
+  const owing = [
+    ...abroad,
+    { id: 'id-610', code: '610', role: 'receivable' },
+    { id: 'id-800', code: '800', role: 'payable' },
+  ];
+  const given = priced('610,100,,USD,160.00', '610,7,,,', '800,,50,USD,85.00', '190,10,,USD,17.00');
+  const { problems, lines } = judgeOpening(given, owing, 'NZD');
+  assert.deepEqual(problems, []);
+  assert.deepEqual(lines, [
+    { account: 'id-610', side: 'debit', amount: 10000n, currency: 'USD', held: { code: '610', home: 16000n, owed: true } },
+    { account: 'id-610', side: 'debit', amount: 700n },
+    { account: 'id-800', side: 'credit', amount: 5000n, currency: 'USD', held: { code: '800', home: 8500n, owed: true } },
+    { account: 'id-190', side: 'debit', amount: 1000n, currency: 'USD', held: { code: '190', home: 1700n } },
+    { account: 'id-830', side: 'credit', amount: 10000n, currency: 'USD' },
+    { account: 'id-830', side: 'debit', amount: 16000n },
+    { account: 'id-830', side: 'debit', amount: 5000n, currency: 'USD' },
+    { account: 'id-830', side: 'credit', amount: 8500n },
+    { account: 'id-830', side: 'credit', amount: 1000n, currency: 'USD' },
+    { account: 'id-830', side: 'debit', amount: 1700n },
+  ]);
+  const unusual = priced('610,,1,USD,9', '800,1,,USD,9');
+  assert.deepEqual(
+    judgeOpening(unusual, owing, 'NZD').problems.map(({ column, code }) => `${column} ${code}`),
+    ['credit not-built', 'debit not-built'],
+  );
+});
