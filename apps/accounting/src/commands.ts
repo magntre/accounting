@@ -143,7 +143,7 @@ const usage = `usage: accounting migrate | check | serve | listen
        accounting outbox run --tenant-file F
        accounting users add --tenant T --provider P --name N [--by NAME]
        accounting users code | authenticator | unlink | disable --tenant T --user U [--by NAME]
-       accounting users list --tenant T`;
+       accounting users list | reseal --tenant T`;
 
 function parse(argv: string[]): { name: string; values: Values } | undefined {
   const words = ['accounts', 'bank', 'books', 'gateways', 'held', 'history', 'journal', 'open-items', 'outbox', 'pay-runs', 'payroll-accounts', 'rates', 'tax', 'users'].includes(argv[0]) ? 2 : 1;

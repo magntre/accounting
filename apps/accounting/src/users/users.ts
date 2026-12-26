@@ -2,7 +2,7 @@ import { forgetAuthenticator } from '../../../../libs/signin/src/authenticator.t
 import { addUser as add, disableUser as disable, unlinkUser as unlink, type Issued, type Operator, type Ready } from '../../../../libs/signin/src/users.ts';
 import { refused, type Refused } from '../refusal.ts';
 
-export { issueEnrolmentCode } from '../../../../libs/signin/src/authenticator.ts';
+export { issueEnrolmentCode, resealAuthenticators } from '../../../../libs/signin/src/authenticator.ts';
 export { issueCode, listUsers } from '../../../../libs/signin/src/users.ts';
 export type { Issued, Listed, Operator } from '../../../../libs/signin/src/users.ts';
 
