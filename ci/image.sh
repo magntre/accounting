@@ -15,3 +15,4 @@ said=$(docker run --rm --network none magntre-payroll-nz 2>&1) && status=0 || st
 printf '%s\n' "$said"
 [ "$status" = 2 ]
 printf '%s\n' "$said" | grep -q '^usage: payroll-nz'
+E2E_ONLY=payroll ./dev e2e
