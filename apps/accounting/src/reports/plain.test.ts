@@ -85,7 +85,7 @@ test('each return with figures has its own file, a changed one numbered', async 
 });
 
 test('the read-me and the operator guide name every file and every column as written', async () => {
-  const guide = await readFile(new URL('../../../../docs/operator/README.md', import.meta.url), 'utf8');
+  const guide = await readFile(new URL('../../../../docs/operator/export.md', import.meta.url), 'utf8');
   const files = await written({});
   assert.equal(files.get('plain/0-read-me.txt'), readMe());
   for (const { name, columns } of [...plainFiles, returnFile, journalFile, trialBalanceFile]) {
