@@ -17,8 +17,8 @@ import { WidgetFrameComponent } from './frame.component.ts';
             <li>
               <div>
                 <a routerLink="/bank/lines" [queryParams]="{ account: row.id }">{{ row.label }}</a>
-                @if (row.asAt) {
-                  <span class="detail">At the bank {{ row.bank }} {{ row.asAt }}</span>
+                @if (row.atBank) {
+                  <span class="detail">{{ row.atBank }}</span>
                 }
               </div>
               <span class="balance">{{ row.books }}</span>
