@@ -297,6 +297,7 @@ test('every route is listed with its permission', () => {
     ['POST /api/journals/:id/undo', 'journals.undo'],
     ['GET /api/sales/invoices', 'sales.read'],
     ['GET /api/sales/invoices/:id', 'sales.read'],
+    ['POST /api/sales/invoices/:id/credits', 'sales.credits.write'],
     ['GET /api/purchases/bills', 'purchases.read'],
     ['GET /api/purchases/bills/:id', 'purchases.read'],
     ['GET /api/purchases/drafts', 'purchases.read'],
@@ -1278,6 +1279,15 @@ test('a draft bill holds only fields that were checked, whatever the body also c
   assert.equal(planned, 404);
   const unread = await send('POST', `/api/purchases/drafts/${randomUUID()}/approve/plan`, { ...asSession('plan-unread'), ...json }, '{}');
   assert.equal(unread.status, 400);
+});
+
+test('a credit note whose body is not read is refused', async () => {
+  const path = `/api/sales/invoices/${randomUUID()}/credits`;
+  const answer = await send('POST', path, { ...asSession('credit-bad'), ...json }, '{"number":"CN-1"}');
+  assert.deepEqual(codeOf(answer), [400, 'bad_request']);
+  const note = { id: randomUUID(), number: '1', date: '2026-07-10', reason: 'r', lines: [{ line: 1, gross: '1' }] };
+  const unknown = await send('POST', path, { ...asSession('credit-unknown'), ...json }, JSON.stringify(note));
+  assert.deepEqual(codeOf(unknown), [404, 'not_found']);
 });
 
 test('only a file that is on the line is taken off it', async () => {

@@ -73,7 +73,7 @@ export const plainFiles: PlainFile[] = [
       ['date', 'The date on the document.'],
       ['due date', 'When it is to be paid by. Empty when not known.'],
       ['currency', 'The currency of the three amounts.'],
-      ['total', 'The amount of the document, tax included.'],
+      ['total', 'The amount of the document, tax included, less its credit notes.'],
       ['paid', 'What has been paid and is in the books.'],
       ['still owed', 'Total less paid. Negative for a credit.'],
       ['payments not in the books', 'Payments of the document that the ledger did not take. They are not in paid.'],

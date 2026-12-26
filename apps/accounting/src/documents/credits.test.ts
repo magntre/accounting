@@ -1,0 +1,112 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { judgeCredit, readCredit, type Creditable, type CreditableLine } from './credits.ts';
+
+const line = (rest: Partial<CreditableLine> = {}): CreditableLine => ({
+  account: 'sales',
+  tax: 15000n,
+  gross: 115000n,
+  creditedTax: 0n,
+  creditedGross: 0n,
+  dueGross: 0n,
+  dueTax: 0n,
+  ...rest,
+});
+const invoice = (rest: Partial<Creditable> = {}): Creditable => ({
+  currency: 'NZD',
+  home: 'NZD',
+  date: '2026-07-01',
+  paid: 0n,
+  lines: [line()],
+  ...rest,
+});
+const when = { date: '2026-07-10', openedOn: '2026-03-31', today: '2026-08-10' };
+const credit = (gross: bigint, held = invoice(), given = when) => judgeCredit([{ line: 1, gross }], held, given);
+const refusedAs = (result: ReturnType<typeof judgeCredit>) => ('refused' in result ? result.refused[0].code : undefined);
+
+test('a credit takes its share of the tax of the line', () => {
+  assert.deepEqual(credit(23000n), [{ line: 1, account: 'sales', net: 20000n, tax: 3000n, gross: 23000n }]);
+  assert.deepEqual(credit(115000n), [{ line: 1, account: 'sales', net: 100000n, tax: 15000n, gross: 115000n }]);
+});
+
+test('a zero-rated line is credited without tax', () => {
+  const zero = invoice({ lines: [line({ tax: 0n, gross: 50000n })] });
+  assert.deepEqual(credit(10000n, zero), [{ line: 1, account: 'sales', net: 10000n, tax: 0n, gross: 10000n }]);
+});
+
+test('credits of one line round on what is left, so their tax adds up to the line', () => {
+  const small = line({ tax: 13n, gross: 100n });
+  let held = small;
+  const taxes = [33n, 33n, 34n].map((gross) => {
+    const made = credit(gross, invoice({ lines: [held] }));
+    assert.ok(!('refused' in made));
+    held = { ...held, creditedGross: held.creditedGross + gross, creditedTax: held.creditedTax + made[0]!.tax };
+    return made[0]!.tax;
+  });
+  assert.equal(taxes.reduce((sum, tax) => sum + tax, 0n), 13n);
+});
+
+test('a part paid invoice takes a credit of what is still owed, and no more', () => {
+  const part = invoice({ paid: 46000n, lines: [line({ dueGross: 46000n, dueTax: 6000n })] });
+  assert.ok(!('refused' in credit(23000n, part)));
+  assert.ok(!('refused' in credit(69000n, part)));
+  assert.equal(refusedAs(credit(69001n, part)), 'credit_amount');
+});
+
+test('a credit never takes tax that is already due', () => {
+  const small = invoice({ paid: 2n, lines: [line({ tax: 1n, gross: 4n, dueGross: 2n, dueTax: 1n })] });
+  assert.deepEqual(credit(2n, small), [{ line: 1, account: 'sales', net: 2n, tax: 0n, gross: 2n }]);
+});
+
+test('money paid that made no tax due still limits the credit', () => {
+  const plain = invoice({ paid: 100000n, lines: [line({ tax: 0n })] });
+  assert.equal(refusedAs(credit(15001n, plain)), 'credit_amount');
+  const overpaid = credit(100n, invoice({ paid: 120000n }));
+  assert.equal('refused' in overpaid && overpaid.refused[0].value, '0');
+  assert.ok(!('refused' in credit(15000n, plain)));
+});
+
+test('a line takes no more than it holds after earlier credits', () => {
+  const credited = invoice({ lines: [line({ creditedGross: 115000n, creditedTax: 15000n })] });
+  assert.equal(refusedAs(credit(1n, credited)), 'credit_amount');
+  assert.equal(refusedAs(credit(0n)), 'credit_amount');
+  assert.equal(refusedAs(credit(-1n)), 'credit_amount');
+});
+
+test('a refused amount names its line and the most it takes', () => {
+  const refusal = credit(115001n);
+  assert.ok('refused' in refusal);
+  assert.deepEqual([refusal.refused[0].row, refusal.refused[0].value], [1, '115000']);
+});
+
+test('the most a line takes is never more than what is still owed', () => {
+  const two = invoice({ paid: 100000n, lines: [line(), line({ tax: 0n, gross: 50000n })] });
+  const refusal = credit(115001n, two);
+  assert.ok('refused' in refusal);
+  assert.equal(refusal.refused[0].value, '65000');
+});
+
+test('a credit note is dated between the invoice, the opening date and today', () => {
+  const on = (date: string, openedOn = '2026-03-31') => refusedAs(credit(100n, invoice(), { ...when, date, openedOn }));
+  assert.equal(on('2026-06-30'), 'credit_date');
+  assert.equal(on('2026-08-11'), 'credit_date');
+  assert.equal(on('2026-07-10', '2026-07-10'), 'credit_date');
+  assert.equal(on('2026-07-01'), undefined);
+});
+
+test('a foreign invoice, a line that is not there and a line named twice are refused', () => {
+  assert.equal(refusedAs(credit(100n, invoice({ currency: 'AUD' }))), 'not-built');
+  for (const wanted of [[{ line: 2, gross: 1n }], [{ line: 1, gross: 1n }, { line: 1, gross: 1n }]]) {
+    const result = judgeCredit(wanted, invoice(), when);
+    assert.ok('refused' in result);
+    assert.deepEqual([result.refused[0].code, result.refused[0].row], ['credit_lines', wanted[0]!.line]);
+  }
+});
+
+test('a request is read only when every part of it is written as asked', () => {
+  const given = { id: '6f1c0f2e-9d5e-4f0f-8a57-1f2f0b7a1c11', number: 'CN-1', date: '2026-07-10', reason: 'Returned', lines: [{ line: 1, gross: '2300' }] };
+  assert.deepEqual(readCredit(given), given);
+  for (const wrong of [{ id: 'x' }, { number: '' }, { reason: 1 }, { date: '10/07/2026' }, { lines: [{ line: 0, gross: '1' }] }, { lines: [{ line: 1, gross: 23 }] }, { lines: [{ line: 1, gross: '0' }] }, { lines: [{ line: 1, gross: '023' }] }, { lines: [{ line: 1, gross: '1'.repeat(16) }] }]) {
+    assert.equal(readCredit({ ...given, ...wrong }), undefined);
+  }
+});

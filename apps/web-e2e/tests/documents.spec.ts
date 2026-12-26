@@ -15,6 +15,7 @@ const invoice = {
   decimals: 2,
   total: money('23000'),
   paid: money('11500'),
+  credited: money('0'),
   owing: money('11500'),
   notBooked: money('0'),
 };

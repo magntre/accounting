@@ -10,6 +10,7 @@ import { startListener } from '../../../../libs/platform-target/src/listener.ts'
 import { claims, NOW_SECONDS, testKey } from '../../../../libs/platform-target/src/test-tokens.ts';
 import { Database } from '../../src/database/database.ts';
 import { loadMigrations, migrate } from '../../src/database/migrations.ts';
+import { addCredit } from '../../src/documents/credits.ts';
 import { listItems, removeItem } from '../../src/documents/open-items.ts';
 import { dismissHeld, countHeld, listHeld, releaseHeld } from '../../src/invoices/held.ts';
 import { postingStore } from '../../src/outbox/store.ts';
@@ -606,6 +607,37 @@ test('a zero-rated invoice in US dollars waits for its rate, and its NZ value is
   }
   const after = await boxes();
   assert.deepEqual(after.map((amount, index) => amount - before[index]!), [23000n, 23000n, 0n]);
+});
+
+test('what a credit note takes off is not billed, paid or matched again', async () => {
+  const later = { billing_date: '2026-07-15' };
+  const credit = { date: '2026-07-16', reason: 'Returned', lines: [{ line: 1, gross: '23000' }] };
+  const add = async (number: string) => {
+    const [document] = await inTenant(`SELECT id FROM documents WHERE number = '${number}'`);
+    const note = { ...credit, id: randomUUID(), number: `CN-${number}` };
+    assert.equal(await addCredit(server, tenant, document.id, note, { by: { operator: 'test' }, now }), 'saved');
+    return document.id;
+  };
+  assert.equal((await send('credited', 'INV-CREDITED', [], later)).outcome, 'ACCEPTED');
+  const document = await add('INV-CREDITED');
+  const over = { ...payment('p-over', '92001'), date: '2026-07-17' };
+  assert.equal((await send('credited', 'INV-CREDITED', [over], later)).outcome, 'HELD');
+  const paid = { ...payment('p-credited', '92000'), date: '2026-07-17' };
+  assert.equal((await send('credited', 'INV-CREDITED', [paid], later)).outcome, 'ACCEPTED');
+  const dues = await inTenant(`SELECT sum(d.tax)::int AS tax, sum(d.gross)::int AS gross FROM tax_dues d
+    JOIN tax_rows t ON t.tenant_id = d.tenant_id AND t.id = d.tax_row_id WHERE t.document_id = '${document}'`);
+  assert.deepEqual(dues, [{ tax: 12000, gross: 92000 }]);
+
+  const item = randomUUID();
+  await inTenant(`INSERT INTO documents (tenant_id, id, kind, number, party, document_date, currency)
+    VALUES ('${tenant}', '${item}', 'invoice', 'INV-ITEM', 'Example Ltd', '2026-07-01', 'NZD')`);
+  await inTenant(`INSERT INTO document_lines (tenant_id, document_id, position, account_id, net, tax, gross)
+    SELECT tenant_id, '${item}', 1, id, 100000, 15000, 115000 FROM accounts WHERE code = '200'`);
+  await add('INV-ITEM');
+  assert.deepEqual(await send('matching', 'INV-ITEM', []), { outcome: 'HELD', reason: 'BEFORE_OPENING_UNMATCHED' });
+  await inTenant(`UPDATE postings p SET state = 'refused' FROM credit_notes n
+    WHERE p.tenant_id = n.tenant_id AND p.id = n.posting_id AND n.document_id = '${item}'`);
+  assert.equal((await send('matching-again', 'INV-ITEM', [])).outcome, 'ACCEPTED');
 });
 
 test('a delivery that meets a lock is answered as unavailable, and books once when sent again', async (t) => {

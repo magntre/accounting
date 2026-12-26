@@ -30,6 +30,7 @@ When you want one: [Authenticator](authenticator.md) and
 - [Bank files](bank-files.md)
 - [Coding bank lines](coding-bank-lines.md)
 - [Paying invoices and bills from a bank line](paying-invoices-and-bills.md)
+- [Credit notes](credit-notes.md)
 - [Undoing coding](undoing-coding.md)
 - [Held invoices](held-invoices.md)
 - [Draft bills](draft-bills.md)

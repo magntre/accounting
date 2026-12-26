@@ -19,11 +19,11 @@ import { loadBooks, loadOrder, type NewIds } from '../../src/restore/load.ts';
 const [from, into] = [0, 1].map(() => `test_${randomUUID().replaceAll('-', '')}`) as [string, string];
 const at = (user: string, database: string) => ({ connectionString: `postgres://${user}@postgres:5432/${database}` });
 const [original, restored, beside, rehearsed] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
-const [bank, sales, ann, bea, cal, posting, reversal, invoice, payment] = Array.from({ length: 9 }, () => randomUUID()) as string[];
+const [bank, sales, ann, bea, cal, posting, reversal, invoice, payment, credited, credit] = Array.from({ length: 11 }, () => randomUUID()) as string[];
 const ledger: NewIds = {
   books: 'new-ledger',
   accounts: new Map([[bank!, 'new-bank']]),
-  entries: new Map([[posting!, 'new-first'], [reversal!, 'new-reversal'], [payment!, 'new-paid']]),
+  entries: new Map([[posting!, 'new-first'], [reversal!, 'new-reversal'], [payment!, 'new-paid'], [credited!, 'new-credited']]),
 };
 const content = Buffer.from([37, 80, 68, 70, 0, 255]);
 let folder: string;
@@ -56,6 +56,7 @@ async function written(client: pg.ClientBase): Promise<void> {
     { id: posting!, kind: 'invoice', key: 'first', reverses: null },
     { id: reversal!, kind: 'reversal', key: 'reversal', reverses: posting! },
     { id: payment!, kind: 'payment', key: 'paid', reverses: null },
+    { id: credited!, kind: 'credit', key: 'credited', reverses: null },
   ]) {
     await add(
       `INSERT INTO postings (tenant_id, id, kind, external_id, posting_date, reverses_posting_id, after_posting_id)
@@ -82,6 +83,8 @@ async function written(client: pg.ClientBase): Promise<void> {
     sales,
   );
   await add("INSERT INTO invoice_payments VALUES ($1, 'example', 'p-1', $2, $3, '2027-04-03', 1150)", invoice, payment);
+  await add("INSERT INTO credit_notes VALUES ($1, $2, $3, $4, 'CN-1', '2027-04-04', 'Returned')", credit, invoice, credited);
+  await add('INSERT INTO credit_lines VALUES ($1, $2, $3, 1, 100, 15, 115)', credit, invoice);
   await add(
     'INSERT INTO files (tenant_id, id, sha256, media_type, size, name, content, added_at) VALUES ($1, $2, $3, $4, $5, $6, $7, now())',
     randomUUID(),
@@ -188,6 +191,7 @@ test('restored books hold what the export holds, under the new tenant and ledger
     'old-first': 'new-first',
     'old-reversal': 'new-reversal',
     'old-paid': 'new-paid',
+    'old-credited': 'new-credited',
   };
   for (const table of loadOrder) {
     const expected = (await rowsOf(archive, table)).map((row) => row.map((value) => (value === null ? null : (newIds[value] ?? value))));

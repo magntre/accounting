@@ -812,6 +812,7 @@ export type DocumentRow = {
   decimals: number | null;
   total: Money;
   paid: Money;
+  credited: Money;
   owing: Money;
   notBooked: Money;
 };
@@ -865,6 +866,18 @@ export type DocumentPayment = {
   booked: 'booked' | 'pending' | 'not_booked' | 'reversed';
 };
 
+export type DocumentCredit = {
+  id: string;
+  number: string;
+  date: string;
+  reason: string;
+  amount: Money;
+  tax: Money;
+  booked: 'booked' | 'pending' | 'not_booked';
+};
+
+export type CreditNoteFields = { id: string; number: string; date: string; reason: string; lines: { line: number; gross: string }[] };
+
 export type DocumentContact = { email: string; country: string; addressLines: string[]; taxNumber: string };
 
 export type DocumentLine = {
@@ -887,7 +900,7 @@ export type DocumentDetail = DocumentRow & {
   lines: DocumentLine[];
   linesKept: { descriptions: boolean; quantities: boolean };
   payments: (DocumentPayment & { bankLine: { id: string; account: string; date: string } | null; refusal: string | null })[];
-  credits: never[];
+  credits: DocumentCredit[];
   booking: { state: 'booked' | 'pending' | 'refused' | 'none'; refusal: string | null };
   actions: ('void' | 'undo_payment' | 'supply_information' | 'add_file' | 'remove_file')[];
 };

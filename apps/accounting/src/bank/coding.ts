@@ -1,5 +1,6 @@
 import { hash, randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
+import { creditedLine } from '../documents/credited.ts';
 import { bookingDay, type Late } from '../books/first-open-day.ts';
 import { lockPostings } from '../books/opening-balances.ts';
 import { released } from '../fx/carried.ts';
@@ -103,7 +104,8 @@ async function openDocuments(client: PoolClient, tenant: string, parts: Part[]):
   const { rows } = await client.query<DocumentRow>(
     `SELECT d.id, d.kind, d.number, d.currency, t.id AS "taxRow",
        ${supplyInfoNow} AS "supplyInfo",
-       l.gross::text AS gross, l.tax::text AS tax, coalesce(u.gross, 0)::text AS "dueGross",
+       (l.gross - ${creditedLine('gross', 'l')})::text AS gross, (l.tax - ${creditedLine('tax', 'l')})::text AS tax,
+       coalesce(u.gross, 0)::text AS "dueGross",
        coalesce(u.tax, 0)::text AS "dueTax",
        ${paidFromBank}::text AS paid
      FROM documents d

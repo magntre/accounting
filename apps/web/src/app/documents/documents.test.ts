@@ -21,6 +21,7 @@ const row = (id: string, rest: Partial<DocumentRow> = {}): DocumentRow => ({
   decimals: 2,
   total: money('23000'),
   paid: money('0'),
+  credited: money('0'),
   owing: money('23000'),
   notBooked: money('0'),
   ...rest,

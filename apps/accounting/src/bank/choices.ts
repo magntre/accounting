@@ -1,6 +1,7 @@
 import type { PoolClient } from 'pg';
 import type { CodingChoices } from '../../../../libs/api/src/routes.ts';
 import type { TaxRules, TaxSettings } from '../countries/tax.ts';
+import { creditedOn } from '../documents/credited.ts';
 import { isTenant as isUuid, type Database } from '../database/database.ts';
 import type { Refused } from '../refusal.ts';
 import { accountsOf, paidFromBank, payableFromBank, storedLine, taxOn } from './coding.ts';
@@ -20,7 +21,7 @@ async function documentsFor(
   const { rows } = await client.query<Document>(
     `SELECT id, kind, number, party, date, outstanding::text AS outstanding FROM (
        SELECT d.id, d.kind, d.number, d.party, d.document_date::text AS date,
-         sum(l.gross) - ${paidFromBank} AS outstanding
+         sum(l.gross) - ${creditedOn('d')} - ${paidFromBank} AS outstanding
        FROM documents d JOIN document_lines l ON l.tenant_id = d.tenant_id AND l.document_id = d.id
        WHERE d.tenant_id = $1 AND d.kind = $2 AND d.currency = $3 AND ${payableFromBank}
        GROUP BY d.tenant_id, d.id) open

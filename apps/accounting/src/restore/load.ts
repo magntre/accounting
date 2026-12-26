@@ -25,6 +25,8 @@ export const loadOrder = [
   'users',
   'bank_accounts',
   'document_lines',
+  'credit_notes',
+  'credit_lines',
   'events',
   'gateways',
   'history_balances',

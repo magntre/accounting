@@ -23,7 +23,7 @@ export const isRow = (row: Partial<DocumentRow>) =>
   (row.dueDate === null || text(row.dueDate)) &&
   typeof row.sent === 'boolean' &&
   (row.decimals === null || [0, 1, 2, 3, 4].includes(row.decimals as number)) &&
-  [row.total, row.paid, row.owing, row.notBooked].every(isMoney);
+  [row.total, row.paid, row.credited, row.owing, row.notBooked].every(isMoney);
 
 export async function documentPage(api: Api, kind: Kind, before: string | null, { show, search }: Asked = openOnes): Promise<DocumentList> {
   const asked = new URLSearchParams();

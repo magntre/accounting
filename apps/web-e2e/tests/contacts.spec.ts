@@ -47,7 +47,7 @@ test('another contact on the same page is read, and one from another system has 
   const detail = (id: string, name: string, fromSender: boolean) => ({ ...contact(id, name), fromSender, country: '', addressLines: [], taxNumber: '', changedAt: '2026-01-02T03:04:05.000Z', sales: [], purchases: [], more: false });
   await page.route('**/api/session', (route) => route.fulfill({ json: { user: { name: 'Robin Vale' }, businessName: 'Kowhai Joinery', currency: 'NZD', decimals: 2, timeZone: 'Pacific/Auckland' } }));
   const money = { amount: '100', currency: 'NZD' };
-  const owed = { id: 'i', number: 'INV-0042', party: 'Harbour Cafe', date: '2026-01-05', dueDate: null, currency: 'NZD', decimals: 2, sent: false, total: money, paid: money, owing: money, notBooked: { amount: '0', currency: 'NZD' } };
+  const owed = { id: 'i', number: 'INV-0042', party: 'Harbour Cafe', date: '2026-01-05', dueDate: null, currency: 'NZD', decimals: 2, sent: false, total: money, credited: { amount: '0', currency: 'NZD' }, paid: money, owing: money, notBooked: { amount: '0', currency: 'NZD' } };
   await page.route('**/api/contacts/a', (route) => route.fulfill({ json: { ...detail('a', 'Harbour Cafe', false), sales: [owed] } }));
   await page.route('**/api/contacts/b', (route) => route.fulfill({ json: detail('b', 'Harbour Marine', true) }));
   await page.goto('/sales/contacts/a');

@@ -26,6 +26,8 @@ export const exportedTables = [
   'bill_drafts',
   'books',
   'contacts',
+  'credit_lines',
+  'credit_notes',
   'deliveries',
   'document_lines',
   'documents',

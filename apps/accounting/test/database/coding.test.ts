@@ -401,6 +401,14 @@ test('a line that pays a bill stores what it paid and what fell due, until it is
     SELECT tenant_id, '${sent}', 1, id, 4600, 0, 4600 FROM accounts WHERE code = '400'`);
   const incoming = await choices(received);
   assert.deepEqual(incoming.documents.map(({ kind, number }) => [kind, number]), [['invoice', '7']]);
+  const [posting, note] = [randomUUID(), randomUUID()];
+  await inTenant(`INSERT INTO postings (tenant_id, id, kind, external_id, posting_date)
+    VALUES ('${mine}', '${posting}', 'credit', 'acc:credit/test/1', '2025-04-02')`);
+  await inTenant(`INSERT INTO credit_notes (tenant_id, id, document_id, posting_id, number, credit_date, reason)
+    VALUES ('${mine}', '${note}', '${invoice}', '${posting}', 'CN-7', '2025-04-02', 'x')`);
+  await inTenant(`INSERT INTO credit_lines (tenant_id, credit_id, document_id, position, net, tax, gross)
+    VALUES ('${mine}', '${note}', '${invoice}', 1, 600, 0, 600)`);
+  assert.deepEqual((await choices(received)).documents[0].outstanding, { amount: '4000', currency: 'NZD' });
   assert.deepEqual(
     incoming.taxCodes.find(({ code }) => code === 'zero_sale')?.reasons[0],
     { code: 'exported_goods', label: 'Exported goods' },
