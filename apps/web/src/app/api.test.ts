@@ -66,7 +66,7 @@ test('an answer that is not the app and a lost connection are still errors with 
 });
 
 test('a success without the expected body is an error', async () => {
-  for (const body of [undefined, 'a page', {}, { user: {} }, { user: { name: 'Sam Reed' } }, { user: { name: 'Sam Reed' }, decimals: -1 }, { user: { name: 'Sam Reed' }, decimals: 5 }, { user: { name: 'Sam Reed' }, decimals: 2 }, { user: { name: 'Sam Reed' }, decimals: 2, timeZone: 'UTC' }]) await assert.rejects(server(200, body).api.session(), { code: 'bad_answer' });
+  for (const body of [undefined, 'a page', {}, { user: {} }, { user: { name: 'Sam Reed' } }, { user: { name: 'Sam Reed' }, decimals: -1 }, { user: { name: 'Sam Reed' }, decimals: 5 }, { user: { name: 'Sam Reed' }, decimals: 2 }, { user: { name: 'Sam Reed' }, decimals: 2, timeZone: 'UTC' }, { user: { name: 'Sam Reed' }, permissions: 'bank.read', decimals: 2, timeZone: 'UTC', currency: 'NZD' }]) await assert.rejects(server(200, body).api.session(), { code: 'bad_answer' });
   for (const decimals of [0, 4]) assert.equal((await server(200, { user: { name: 'Sam Reed' }, decimals, timeZone: 'UTC', currency: 'NZD' }).api.session()).decimals, decimals);
   await assert.rejects(server(204).api.session(), { code: 'bad_answer' });
   await assert.rejects(server(204).api.providers(), { code: 'bad_answer' });

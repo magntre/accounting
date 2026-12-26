@@ -1,3 +1,5 @@
+import { shownPermissions } from '../../../../libs/api/src/routes.ts';
+
 export const publicRoute = 'public';
 export const useSession = 'session';
 export const readMenu = 'menu.read';
@@ -134,6 +136,8 @@ const owner = [
   bookJournals,
   undoJournals,
 ] as const;
+
+shownPermissions satisfies readonly (typeof owner)[number][];
 
 export type Permission = typeof publicRoute | (typeof owner)[number];
 

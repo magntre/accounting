@@ -3,12 +3,12 @@ import { badAnswer, Api as BrowserApi } from '../../../../libs/web/src/api.ts';
 
 export { ApiError, type Provider, type Send } from '../../../../libs/web/src/api.ts';
 
-export type Session = Pick<SessionView, 'user' | 'businessName' | 'currency' | 'decimals' | 'timeZone'>;
+export type Session = Pick<SessionView, 'user' | 'businessName' | 'currency' | 'decimals' | 'timeZone'> & Partial<Pick<SessionView, 'permissions'>>;
 
 export class Api extends BrowserApi {
   async session(): Promise<Session> {
     const body = (await this.call('GET', `/${routes.session}`)) as Partial<Session> | undefined;
-    if (typeof body?.user?.name !== 'string' || ![0, 1, 2, 3, 4].includes(body.decimals as number) || typeof body.timeZone !== 'string' || typeof body.currency !== 'string') throw badAnswer();
+    if (typeof body?.user?.name !== 'string' || !Array.isArray(body.permissions ?? []) || ![0, 1, 2, 3, 4].includes(body.decimals as number) || typeof body.timeZone !== 'string' || typeof body.currency !== 'string') throw badAnswer();
     return body as Session;
   }
 

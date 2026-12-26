@@ -83,8 +83,66 @@ export const routes = {
   payrollUnbooked: 'api/payroll/runs/unbooked',
 } as const;
 
+export const shownPermissions = [
+  'menu.read',
+  'bank.read',
+  'bank.accounts.add',
+  'bank.accounts.change',
+  'bank.file.import',
+  'bank.file.remove',
+  'bank.lines.exclude',
+  'bank.lines.files.add',
+  'bank.lines.files.remove',
+  'bank.coding.read',
+  'bank.coding.save',
+  'bank.coding.undo',
+  'bank.held.read',
+  'bank.held.decide',
+  'files.read',
+  'sales.read',
+  'invoices.held.read',
+  'invoices.held.release',
+  'invoices.held.dismiss',
+  'contacts.read',
+  'contacts.write',
+  'purchases.read',
+  'purchases.drafts.write',
+  'bills.supply_info.record',
+  'documents.files.add',
+  'documents.files.remove',
+  'tax.returns.read',
+  'tax.returns.export',
+  'tax.returns.file',
+  'reports.profit_and_loss.read',
+  'reports.profit_and_loss.export',
+  'reports.balance_sheet.read',
+  'reports.balance_sheet.export',
+  'reports.trial_balance.read',
+  'reports.trial_balance.export',
+  'reports.account_lines.read',
+  'reports.account_lines.export',
+  'reports.general_ledger.export',
+  'reports.owed.read',
+  'reports.owed.export',
+  'accounts.read',
+  'accounts.import',
+  'opening.read',
+  'opening.book',
+  'rates.read',
+  'rates.import',
+  'journals.read',
+  'journals.book',
+  'journals.undo',
+  'payroll.accounts.read',
+  'payroll.accounts.update',
+  'payroll.runs.read',
+] as const;
+
+export type ShownPermission = (typeof shownPermissions)[number];
+
 export type SessionView = {
   user: { name: string };
+  permissions: ShownPermission[];
   businessName: string | null;
   country: string;
   currency: string;
