@@ -77,6 +77,7 @@ export class PageFiles {
   toggle(): void {
     const open = !this.open();
     rememberOpen(this.#storage, this.#person(), open);
+    this.store().hush();
     this.open.set(open);
   }
 

@@ -90,8 +90,10 @@ export async function addFile(
   tenant: string,
   { name, content }: { name: string; content: Buffer },
   quota: number,
-  { by, now }: Context,
-): Promise<Added> {
+  context: Context,
+  to?: Target,
+): Promise<Added | { refused: 'unknown_target' }> {
+  const { by, now } = context;
   if (!content.byteLength) return { refused: 'file_empty' };
   if (content.byteLength > maxFileBytes) return { refused: 'too_large' };
   const type = mediaTypeOf(content);
@@ -100,8 +102,12 @@ export async function addFile(
   return database.withTenant(tenant, async (client) => {
     await client.query("SET LOCAL lock_timeout = '8s'");
     await lockFiles(client, tenant);
+    if (to && !(await holds(client, tenant, to))) return { refused: 'unknown_target' as const };
     const { rows: same } = await client.query<{ id: string }>('SELECT id FROM files WHERE tenant_id = $1 AND sha256 = $2', [tenant, sha256]);
-    if (same[0]) return { id: same[0].id, added: false };
+    if (same[0]) {
+      if (to) await link(client, tenant, same[0].id, to, context);
+      return { id: same[0].id, added: false };
+    }
     if ((await heldBytes(client, tenant)) + content.byteLength > quota) return { refused: 'file_quota' as const };
     const id = randomUUID();
     await client.query(
@@ -110,27 +116,34 @@ export async function addFile(
       [tenant, id, sha256, type, content.byteLength, cleanName(name), content, now],
     );
     await record(client, { tenant, at: now, by, action: 'file_added', subject: id });
+    if (to) await link(client, tenant, id, to, context);
     return { id, added: true };
   });
 }
 
 export type Linked = { changed: boolean } | { refused: 'unknown_file' | 'unknown_target' };
 
-export async function attachFile(database: Database, tenant: string, file: string, to: Target, { by, now }: Context): Promise<Linked> {
-  const { column, found } = targets[to.kind];
+const holds = async (client: PoolClient, tenant: string, to: Target) =>
+  Boolean((await client.query(`SELECT FROM ${targets[to.kind].found}`, [tenant, to.id])).rowCount);
+
+async function link(client: PoolClient, tenant: string, file: string, to: Target, { by, now }: Context): Promise<boolean> {
+  const { rowCount } = await client.query(
+    `INSERT INTO file_links (tenant_id, id, file_id, ${targets[to.kind].column}, linked_at) VALUES ($1, $2, $3, $4, $5)
+     ON CONFLICT DO NOTHING`,
+    [tenant, randomUUID(), file, to.id, now],
+  );
+  if (rowCount) await record(client, { tenant, at: now, by, action: 'file_attached', subject: file });
+  return Boolean(rowCount);
+}
+
+export async function attachFile(database: Database, tenant: string, file: string, to: Target, context: Context): Promise<Linked> {
   return database.withTenant(tenant, async (client) => {
     await client.query("SET LOCAL lock_timeout = '8s'");
     await lockFiles(client, tenant);
     const known = await client.query('SELECT FROM files WHERE tenant_id = $1 AND id = $2', [tenant, file]);
     if (!known.rowCount) return { refused: 'unknown_file' as const };
-    if (!(await client.query(`SELECT FROM ${found}`, [tenant, to.id])).rowCount) return { refused: 'unknown_target' as const };
-    const { rowCount } = await client.query(
-      `INSERT INTO file_links (tenant_id, id, file_id, ${column}, linked_at) VALUES ($1, $2, $3, $4, $5)
-       ON CONFLICT DO NOTHING`,
-      [tenant, randomUUID(), file, to.id, now],
-    );
-    if (rowCount) await record(client, { tenant, at: now, by, action: 'file_attached', subject: file });
-    return { changed: Boolean(rowCount) };
+    if (!(await holds(client, tenant, to))) return { refused: 'unknown_target' as const };
+    return { changed: await link(client, tenant, file, to, context) };
   });
 }
 

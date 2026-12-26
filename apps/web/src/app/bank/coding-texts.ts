@@ -48,6 +48,7 @@ const faults: Record<string, string> = {
   not_coded: 'this line is no longer coded this way',
   coding_pending: 'the coding is not booked yet. Take it back once it is',
   not_booked: 'the ledger holds a different booking, so there is nothing to take back here',
+  conflicted: 'nothing was taken back: the books hold another entry where the reversal would go. An administrator has to look, and trying again does not help',
   not_held: 'this line is no longer held',
   not_the_same: 'that line can no longer be the same one. Look again',
   proposal_changed: 'this proposal is no longer waiting',

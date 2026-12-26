@@ -45,6 +45,7 @@ When you want one: [Authenticator](authenticator.md) and
 - [Reports](reports.md)
 - [GST return](gst-return.md)
 - [Recording a return as filed](recording-as-filed.md)
+- [Closing the books](closing-the-books.md)
 
 ## Running beside your old system
 

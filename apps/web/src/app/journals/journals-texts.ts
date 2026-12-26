@@ -57,6 +57,7 @@ const faults: Record<string, string> = {
   journal_exists: 'this journal was already written with other lines. Open Journals to see it',
   no_books: 'the books are not set up yet. An administrator runs setup first',
   not_booked: 'only a journal that is in the books can be undone',
+  conflicted: 'nothing was undone: the books hold another entry where the reversal would go. An administrator has to look, and trying again does not help',
 };
 
 const sentence = (words: string) => `${words[0]!.toUpperCase()}${words.slice(1)}.`;

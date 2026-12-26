@@ -10,7 +10,8 @@ test('every page sits under its section, once, with a permission', () => {
     assert.ok(section.pages.length > 0, section.id);
     for (const page of section.pages) {
       assert.ok(page.path.startsWith(`${section.id}/`), page.path);
-      assert.equal(page.permission, page.path === 'settings/journals' ? 'journals.read' : `${section.id}.read`, page.path);
+      const own: Record<string, string> = { 'settings/journals': 'journals.read', 'settings/close': 'books.closes.read' };
+      assert.equal(page.permission, own[page.path] ?? `${section.id}.read`, page.path);
     }
   }
 });

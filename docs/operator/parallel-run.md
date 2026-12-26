@@ -42,11 +42,23 @@ nothing. Keep the file: it holds your list for the next month.
 - `unrealised` is the account their unrealised exchange difference is on.
   Without it ours is a line of its own.
 
-Under an account that differs are the bank lines not coded, the bookings and
-each draft bill that would account for it, and what is left over. On what
-customers or suppliers owe, where nothing else is seen, each invoice or bill
-open here for exactly the difference is named. Two accounts left out by the same amount, opposite
-ways, are named together at the end.
+The answer lists causes first, then what is left over account by account.
+
+A cause is something whose whole entry the books know: a draft bill, an unpaid
+invoice or bill the other system does not have, an entry not in the ledger yet
+or booked after the date. It is taken off every account it touches at once, and
+only when that brings each of them closer to agreeing, without going further
+than 0.05 past it. An invoice or bill is taken as missing from the other system
+only when what customers or suppliers owe then agrees. Of two that fit equally,
+both are named. A bank line not coded explains the bank account, and when one
+other account is left out by the same amount the other way it is named as the
+likely place.
+
+Under an account left over is what is not explained. On what customers or
+suppliers owe, where no cause touched it, each invoice or bill open here for
+exactly the difference is named. Two accounts with no cause, left out by the
+same amount in opposite ways, are named together at the end. With what looks
+like a month column, no cause is named.
 
 A file whose debits and credits differ is refused, and so are books without a
 balance date, and books with income or expense held in a foreign currency.
@@ -64,6 +76,7 @@ balance date, and books with income or expense held in a foreign currency.
 books compare gst-return --tenant <tenant> --period-end 2027-05-31 --boxes "5=11500.00,11=575.00,15=1425.00"
 ```
 
-The exit code is 0 when the boxes given agree, 4 when one differs, 2 when the
+Boxes that differ by 0.05 or less are listed apart, and our entries are listed
+only when a box differs by more. The exit code is 0 when the boxes given agree, 4 when one differs, 2 when the
 command refuses, and 1 when it could not run. The entries are printed without
 descriptions or names. The command reads the books and not the ledger.

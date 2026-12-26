@@ -3,6 +3,7 @@ import test from 'node:test';
 import { showComparison } from '../compare-commands.ts';
 import type { Row } from '../history/read.ts';
 import type { PlacedAccount } from '../reports/profit-and-loss.ts';
+import type { Seen, What } from './reasons.ts';
 import { judgeCompareMapping, type CompareMapping } from './mapping.ts';
 import { compareBalances, openOfTheSame, otherWayRound, unknownCodes, type Comparison, type Line, type Open, type Ours } from './trial-balance.ts';
 
@@ -129,47 +130,139 @@ test('the answer is the accounts that differ, then the small ones with their sum
   ]);
 });
 
-test('what is seen on an account adds to its difference, under the code it is compared as', () => {
-  const seen = (what: 'uncoded' | 'later', code: string, amount: bigint, earlierYear = false) => ({ what, code, amount, earlierYear });
-  const given = mapping({ together: [['820', '821']], retained: '960' });
-  const found = compareBalances(
-    chart,
-    'NZD',
-    ours({ '090': 877000n, '821': 100n }),
-    rows({ '090': 854000n, '404': 23000n, '820': 700n, '960': -400n }),
-    given,
-    [
-      seen('uncoded', '090', 22900n),
-      seen('later', '820', -200n),
-      seen('later', '821', -100n),
-      seen('later', '404', 400n, true),
-      seen('later', '469', -900n),
-      seen('later', '090', 100n, true),
-      seen('uncoded', '404', 0n),
-    ],
-  ) as Comparison;
-  assert.deepEqual(found.differences.map(({ code, seen: reasons }) => [code, reasons]), [
-    ['090', [{ what: 'uncoded', amount: 22900n }, { what: 'later', amount: 100n }]],
-    ['404', [{ what: 'uncoded', amount: 0n }]],
-    ['820 + 821', [{ what: 'later', amount: -300n }]],
-    ['960', [{ what: 'later', amount: 400n }]],
-  ]);
+const seen = (what: What, code: string, amount: bigint, key?: string, of?: string, earlierYear = false): Seen => ({ what, code, amount, earlierYear, key, of });
+const printed = (found: Comparison) => {
   const said: string[] = [];
-  showComparison({ ...found, date: '2027-05-31', currency: 'NZD', waiting: 0 }, { say: (line: string) => said.push(line), warn: () => {} });
-  assert.deepEqual(said.filter((line) => line.startsWith('  ')), [
-    '  bank lines not coded: 229.00',
-    '  entries booked after this date: 1.00',
-    '  explained',
-    '  not explained: -230.00',
-    '  entries booked after this date: -3.00',
-    '  seen, not explained: -3.00',
-    '  entries booked after this date: 4.00',
-    '  explained',
+  showComparison({ ...found, date: '2026-11-30', currency: 'NZD', waiting: 0 }, { say: (line: string) => said.push(line), warn: () => {} });
+  return said.slice(1);
+};
+
+const books = [
+  ['100', 'Cheque account', 'asset'],
+  ['210', 'Joinery sales', 'income'],
+  ['400', 'Timber', 'expense'],
+  ['440', 'Bank fees', 'expense'],
+  ['460', 'Vehicle costs', 'expense'],
+  ['470', 'Insurance', 'expense'],
+  ['480', 'Power', 'expense'],
+  ['620', 'Customers', 'asset'],
+  ['800', 'Suppliers', 'liability'],
+  ['820', 'GST', 'liability'],
+  ['825', 'GST pending', 'liability'],
+  ['900', 'Owner', 'equity'],
+  ['910', 'Drawings', 'equity'],
+].map(([code, name, type]) => account(code, name, type));
+books.find(({ code }) => code === '620')!.role = 'receivable';
+books.find(({ code }) => code === '800')!.role = 'payable';
+
+test('whole entries are taken off every account they touch, and what nobody can explain is left', () => {
+  const ourFigures = ours({ '100': 7658161n, '210': -9688000n, '400': 2128000n, '440': 10000n, '460': 82000n, '470': 100n, '480': 100n, '620': 847500n, '800': -73500n, '820': -390921n, '910': 4200000n });
+  const theirFigures = { '100': 7656661n, '210': -9518000n, '400': 2178002n, '440': 11500n, '460': 92000n, '470': 100n, '480': 100n, '620': 652000n, '800': -131000n, '820': -357923n, '910': 4190000n };
+  const found = compareBalances(books, 'NZD', ourFigures, rows(theirFigures), mapping({ together: [['820', '825']], retained: '900' }), [
+    seen('uncoded', '100', 1500n),
+    seen('draft', '400', -30000n, 'glass', 'G-42'),
+    seen('draft', '825', -4500n, 'glass', 'G-42'),
+    seen('draft', '800', 34500n, 'glass', 'G-42'),
+    seen('draft', '900', -30000n, 'old', 'G-41', true),
+    seen('draft', '825', -4500n, 'old', 'G-41', true),
+    seen('draft', '800', 34500n, 'old', 'G-41', true),
+    seen('draft', '400', -50000n, 'mill', 'Mill M-88'),
+    seen('draft', '825', -7500n, 'mill', 'Mill M-88'),
+    seen('draft', '800', 57500n, 'mill', 'Mill M-88'),
+    seen('missing', '620', 195500n, 's', 'invoice S-13'),
+    seen('missing', '210', -170000n, 's', 'invoice S-13'),
+    seen('missing', '825', -25500n, 's', 'invoice S-13'),
+  ]) as Comparison;
+  assert.deepEqual(printed(found), [
+    'causes found: 3',
+    '  draft bill Mill M-88 is not approved here: 500.00 on 400, 75.00 on 820 + 825, 575.00 on 800',
+    '  bank lines not coded: 15.00 on 100, likely 15.00 on 440',
+    '  invoice S-13 is not in the other system: 1955.00 on 620, 1700.00 on 210, 255.00 on 820 + 825',
+    'left over:',
+    '460 Vehicle costs: theirs 920.00, ours 820.00, difference -100.00',
+    '  not explained: -100.00',
+    '910 Drawings: theirs 41900.00, ours 42000.00, difference 100.00',
+    '  not explained: 100.00',
+    'small differences: 2, together 0.00',
+    '400 Timber: theirs 21780.02, ours 21280.00, difference -500.02',
+    '  left after the causes above: -0.02',
+    '820 + 825 GST + GST pending: theirs -3579.23, ours -3909.21, difference -329.98',
+    '  left after the causes above: 0.02',
+    'nothing here explains 100.00 between 460 Vehicle costs and 910 Drawings: look for one entry on those two',
   ]);
 });
 
+const net404 = (difference: bigint, given: Seen[]) => compareBalances(chart, 'NZD', ours({}), rows({ '404': -difference }), mapping({ retained: '960' }), given) as Comparison;
+
+test('an entry is a cause only when it brings every account it touches closer, without going past agreement', () => {
+  const waiting = (amount: bigint, key = 'a') => seen('unbooked', '404', amount, key, key);
+  assert.equal(net404(100n, [waiting(100n)]).causes.length, 1);
+  assert.equal(net404(100n, [waiting(106n)]).causes.length, 0);
+  assert.equal(net404(100n, [waiting(105n)]).causes.length, 1);
+  assert.equal(net404(100n, [waiting(-100n)]).causes.length, 0);
+  assert.equal(net404(100n, [waiting(40n)]).differences[0]!.explained, 40n);
+  assert.equal(net404(100n, [waiting(100n), seen('unbooked', '469', 100n, 'a', 'a')]).causes.length, 0);
+  assert.deepEqual(printed(net404(100n, [waiting(40n)])).slice(1), [
+    '  a is not in the ledger yet: 0.40 on 404',
+    'left over:',
+    '404 Bank fees: theirs -1.00, ours 0.00, difference 1.00',
+    '  taken by the causes above: 0.40',
+    '  not explained: 0.60',
+  ]);
+});
+
+test('the entry that takes off most goes first, and two alike that only one difference can hold are both named', () => {
+  const later = (amount: bigint, key: string) => seen('later', '404', amount, key, key);
+  assert.deepEqual(net404(100n, [later(30n, 'a'), later(100n, 'b')]).causes.map(({ found }) => found.map(({ of }) => of)), [['b']]);
+  assert.deepEqual(printed(net404(100n, [later(100n, 'a'), later(100n, 'b')]))[1], '  a or b was booked after this date: 1.00 on 404');
+  const named = (difference: bigint, given: Seen[]) => net404(difference, given).causes.map(({ found }) => found.map(({ of }) => of));
+  assert.deepEqual(named(200n, [later(100n, 'a'), later(100n, 'b')]), [['a'], ['b']]);
+  assert.deepEqual(named(100n, [later(40n, 'a')]), [['a']]);
+});
+
+test('an open invoice or bill is taken as missing there only when it makes what is owed agree', () => {
+  const missing = [seen('missing', '620', 100n, 'i', 'invoice 1'), seen('missing', '210', -100n, 'i', 'invoice 1')];
+  const found = (owed: bigint) => compareBalances(books, 'NZD', ours({ '620': owed, '210': -owed }), rows({}), mapping(), missing) as Comparison;
+  assert.equal(found(100n).causes.length, 1);
+  assert.equal(found(250n).causes.length, 0);
+});
+
+test('a bank line not coded names no likely place when two accounts could be it', () => {
+  const found = compareBalances(books, 'NZD', ours({ '100': 100n }), rows({ '440': 100n, '460': 100n }), mapping(), [seen('uncoded', '100', 100n)]) as Comparison;
+  assert.equal(found.causes[0]!.likely, undefined);
+  assert.equal(found.differences.length, 2);
+});
+
+test('a cause from an earlier year is taken off retained earnings on income and expense accounts only', () => {
+  const earlier = (code: string) => seen('later', code, 100n, 'a', 'a', true);
+  const found = compareBalances(chart, 'NZD', ours({}), rows({ '960': -100n, '090': -100n }), mapping({ retained: '960' }), [earlier('404'), seen('unbooked', '090', 100n, 'b', 'b', true)]) as Comparison;
+  assert.deepEqual(found.causes.map(({ parts }) => parts), [[{ line: '960', amount: 100n }], [{ line: '090', amount: 100n }]]);
+  assert.deepEqual(found.differences, []);
+});
+
+test('only a bank line not coded has a likely place', () => {
+  const found = net404(100n, [seen('unbooked', '404', 100n, 'a', 'a')]);
+  const other = compareBalances(chart, 'NZD', ours({}), rows({ '404': -100n, '469': 100n }), mapping({ retained: '960' }), [seen('unbooked', '404', 100n, 'a', 'a')]) as Comparison;
+  assert.deepEqual([found.causes[0]!.likely, other.causes[0]!.likely, other.differences.map(({ code }) => code)], [undefined, undefined, ['469']]);
+});
+
+test('lines of one entry on one account are added up, and entries of two kinds are not named as alike', () => {
+  const twice = net404(100n, [seen('draft', '404', 60n, 'd', 'd'), seen('draft', '404', 40n, 'd', 'd')]);
+  assert.deepEqual(twice.causes.map(({ parts }) => parts), [[{ line: '404', amount: 100n }]]);
+  const kinds = net404(100n, [seen('draft', '404', 100n, 'd', 'd'), seen('later', '404', 100n, 'l', 'l')]);
+  assert.deepEqual(kinds.causes.map(({ found }) => found.map(({ of }) => of)), [['d']]);
+});
+
+test('with a month column picked nothing is named as a cause', () => {
+  const found = compared(ours({ '200': -12000n, '404': 3000n, '469': 9000n }), { '200': -1000n, '404': 200n, '469': 800n });
+  const given = compareBalances(chart, 'NZD', ours({ '200': -12000n, '404': 3000n, '469': 9000n }), rows({ '200': -1000n, '404': 200n, '469': 800n }), mapping(), [
+    seen('draft', '404', 2800n, 'd', 'd'),
+  ]) as Comparison;
+  assert.deepEqual([found.monthColumn, given.causes], [true, []]);
+});
+
 const out = (code: string, difference: bigint, given: Partial<Line> = {}): Line =>
-  ({ code, name: code, theirs: 0n, ours: difference, foreign: false, seen: [], open: [], ...given });
+  ({ code, name: code, theirs: 0n, ours: difference, foreign: false, explained: 0n, open: [], ...given });
 const document = (kind: Open['kind'], number: string, total: string, paid = '0', currency = 'NZD') =>
   ({ kind, number, date: '2027-05-10', currency, total, paid }) as Open;
 
@@ -190,52 +283,33 @@ test('what is owed and left unexplained names each open document of exactly that
     ['invoice S-1 of 2027-05-10', 'invoice S-2 of 2027-05-10'],
     ['bill B-2 of 2027-05-10'],
   ]);
-  const drafted = [out('800', -575n, { seen: [{ what: 'draft', amount: -500n }] })];
+  const drafted = [out('800', -575n, { explained: -500n })];
   openOfTheSame(owing, 'NZD', drafted, [document('bill', 'B-1', '75')]);
   assert.deepEqual(drafted[0]!.open, []);
 });
 
-test('two accounts out by the same amount the other way, with no reason seen, are named together', () => {
+test('two accounts out by the same amount the other way, with no cause, are named together', () => {
   const pairs = (lines: Line[]) => otherWayRound(lines).map((pair) => pair.map(({ code }) => code));
   assert.deepEqual(pairs([out('404', -15n), out('469', -100n), out('820', 100n)]), [['469', '820']]);
   assert.deepEqual(pairs([out('469', -100n), out('820', -100n)]), []);
   assert.deepEqual(pairs([out('469', -100n), out('820', 100n), out('404', 100n)]), []);
-  assert.deepEqual(pairs([out('469', -100n), out('820', 100n, { seen: [{ what: 'later', amount: 1n }] })]), []);
+  assert.deepEqual(pairs([out('469', -100n), out('820', 101n, { explained: 1n })]), []);
   assert.deepEqual(pairs([out('469', -100n), out('820', 100n, { open: ['invoice S-2 of 2027-05-10'] })]), [['469', '820']]);
 });
 
-test('the output lists unmatched codes first, names each draft, the open document and the pair', () => {
-  const said: string[] = [];
-  showComparison(
-    {
-      differences: [
-        out('469', -10000n),
-        out('610', 195500n, { open: ['invoice S-2 of 2027-05-10'] }),
-        out('800', 57500n, { seen: [{ what: 'draft', amount: 57500n, of: 'Mill M-1 of 2027-05-02' }] }),
-        out('820', 10000n),
-      ],
-      small: [],
-      unmatched: [{ code: '6010', name: 'Charges', theirs: 1500n }],
-      monthColumn: false,
-      date: '2027-05-31',
-      currency: 'NZD',
-      waiting: 0,
-    },
-    { say: (line: string) => said.push(line), warn: () => {} },
-  );
-  assert.equal(said[1], 'no account of the chart for 6010 Charges: theirs 15.00');
-  assert.ok(said.includes('  draft bill not approved, Mill M-1 of 2027-05-02: 575.00'));
-  assert.ok(said.includes('  open here for exactly that: invoice S-2 of 2027-05-10'));
-  assert.equal(said.at(-1), 'nothing here explains 100.00 between 469 469 and 820 820: look for one entry on those two');
+test('unmatched codes are listed first and the open document under its account', () => {
+  const said = printed({
+    causes: [],
+    differences: [out('610', 195500n, { open: ['invoice S-2 of 2027-05-10'] })],
+    small: [],
+    unmatched: [{ code: '6010', name: 'Charges', theirs: 1500n }],
+    monthColumn: false,
+  });
+  assert.equal(said[0], 'no account of the chart for 6010 Charges: theirs 15.00');
+  assert.equal(said.at(-1), '  open here for exactly that: invoice S-2 of 2027-05-10');
 });
 
 test('accounts held as one are named for each of them', () => {
   const found = compared(ours({ '820': -30000n }), {}, { together: [['820', '821']] });
   assert.equal(found.differences[0]!.name, 'GST + GST pending');
-});
-
-test('two draft bills on one account are two reasons', () => {
-  const drafted = (of: string) => ({ what: 'draft' as const, code: '404', amount: -100n, earlierYear: false, of });
-  const found = compareBalances(chart, 'NZD', ours({}), rows({ '404': 200n }), mapping(), [drafted('A 1'), drafted('B 2')]) as Comparison;
-  assert.deepEqual(found.differences[0]!.seen.map(({ of }) => of), ['A 1', 'B 2']);
 });
