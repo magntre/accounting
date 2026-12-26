@@ -153,7 +153,7 @@ const database = {
 const lines: string[] = [];
 let logged = () => {};
 let permissionKey: string;
-let start: (given: object, ledger?: object, delivers?: boolean, changed?: { assistants?: object; authenticatorKeys?: object; jsonBytes?: number; tenant?: string; connectionsPerAddress?: number; apiPerAddress?: number; proxies?: object; requestSeconds?: number; fileQuotaBytes?: number }) => Promise<typeof web>;
+let start: (given: object, ledger?: object, delivers?: boolean, changed?: { assistants?: object; authenticatorKeys?: object; jsonBytes?: number; tenant?: string; connectionsPerAddress?: number; apiPerAddress?: number; proxies?: object; requestSeconds?: number; fileQuotaBytes?: number; apiPerSession?: number }) => Promise<typeof web>;
 let web: {
   app: { get: (token: unknown) => ModulesContainer; getHttpServer: () => { requestTimeout: number; headersTimeout: number; maxConnections: number } };
   port: number;
@@ -309,6 +309,10 @@ test('every route is listed with its permission', () => {
     ['POST /api/purchases/drafts/:id/approve/plan', 'purchases.drafts.approve'],
     ['POST /api/purchases/drafts/:id/approve', 'purchases.drafts.approve'],
     ['POST /api/purchases/drafts/:id/discard', 'purchases.drafts.write'],
+    ['GET /api/purchases/repeats', 'purchases.read'],
+    ['POST /api/purchases/repeats', 'purchases.drafts.write'],
+    ['POST /api/purchases/repeats/:id', 'purchases.drafts.write'],
+    ['POST /api/purchases/repeats/:id/stop', 'purchases.drafts.write'],
     ['GET /api/contacts', 'contacts.read'],
     ['GET /api/contacts/:id', 'contacts.read'],
     ['POST /api/contacts', 'contacts.write'],
@@ -679,6 +683,60 @@ test('invoices and bills are listed, and one is found only by its own id', async
     const other = session(letter === 'L' ? 'N' : 'O');
     assert.deepEqual(codeOf(await send('GET', `${path}/x`, other)), [404, 'not_found']);
     assert.deepEqual(codeOf(await send('GET', `${path}/${tenant}`, other)), [404, 'not_found']);
+  }
+});
+
+test('a repeating bill is stored, changed and stopped, and the first page of drafts makes what is due', async () => {
+  const id = '0b6a1d9e-8f3c-4a1b-9c2d-3e4f5a6b7c8d';
+  const other = '1b6a1d9e-8f3c-4a1b-9c2d-3e4f5a6b7c8d';
+  const fields = { supplier: 'Example Supplier', currency: 'NZD', lines: [{ account: '400', amount: '100' }], day: 1, everyMonths: 1 };
+  const recent = { ...fields, id, first: new Date(Date.now() - 100 * 86_400_000).toISOString().slice(0, 10) };
+  const stored = { ...recent, reference: null, note: null, last: null, dueDays: null, revision: 1, nextFrom: recent.first, stopped: false };
+  const stopped = '2b6a1d9e-8f3c-4a1b-9c2d-3e4f5a6b7c8d';
+  const now = new Date();
+  const monthsBack = (months: number) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - months, 1)).toISOString().slice(0, 10);
+  const repeats = {
+    query: async (text: string, values?: unknown[]) => {
+      if (values?.[1] === stopped) return { rows: [{ ...stored, id: stopped, stopped: true }] };
+      if (text.includes('FROM bill_repeats')) return { rows: values![1] === other ? [] : text.includes('FOR UPDATE') || text.includes('ORDER BY') ? [stored] : [], rowCount: 0 };
+      if (text.startsWith('UPDATE bill_repeats SET stopped_at')) return { rows: [], rowCount: values![1] === id ? 1 : 0 };
+      return client.query(text, values);
+    },
+  };
+  await web.close();
+  web = await start({ ...database, withTenant: async (_tenant: string, work: (given: typeof repeats) => unknown) => work(repeats) }, undefined, undefined, { jsonBytes: 1024, apiPerSession: 30 });
+  const post = (path: string, body: object) => send('POST', path, { ...signedIn, ...json }, JSON.stringify(body));
+  const details = (answer: Answer) => JSON.parse(answer.body).error.details.map(({ code }: { code: string }) => code);
+  const answered = (answer: Answer) => [answer.status, JSON.parse(answer.body).revision];
+  const drafted = () => recorded.filter((values) => values.includes('bill_drafted') && values.includes(user)).length;
+  try {
+    assert.deepEqual(codeOf(await post('/api/purchases/repeats', { ...recent, day: 32 })), [400, 'bad_request']);
+    assert.deepEqual(codeOf(await post('/api/purchases/repeats', { ...recent, past: 'yes' })), [400, 'bad_request']);
+    const unknown = { ...recent, id: other };
+    assert.deepEqual(details(await post('/api/purchases/repeats', unknown)), ['repeat_past']);
+    assert.deepEqual(details(await post('/api/purchases/repeats', { ...unknown, first: '2000-01-01' })), ['repeat_too_far']);
+    assert.deepEqual(details(await post('/api/purchases/repeats', { ...unknown, first: monthsBack(59) })), ['repeat_past']);
+    assert.deepEqual(details(await post('/api/purchases/repeats', { ...unknown, first: monthsBack(60) })), ['repeat_too_far']);
+    assert.deepEqual(answered(await post('/api/purchases/repeats', { ...unknown, past: true })), [200, 1]);
+    assert.deepEqual(codeOf(await post(`/api/purchases/repeats/${stopped}`, { ...recent, revision: 1 })), [409, 'conflict']);
+
+    const change = { ...recent, day: 2 };
+    assert.deepEqual(codeOf(await post(`/api/purchases/repeats/${id}`, change)), [400, 'bad_request']);
+    assert.deepEqual(codeOf(await post(`/api/purchases/repeats/${id}`, { ...change, revision: 1, past: true })), [400, 'bad_request']);
+    assert.deepEqual(codeOf(await post(`/api/purchases/repeats/${id}`, { ...change, revision: 2 })), [409, 'conflict']);
+    assert.deepEqual(answered(await post(`/api/purchases/repeats/${id}`, { ...change, revision: 1 })), [200, 2]);
+    assert.equal(JSON.parse((await send('GET', '/api/purchases/repeats', signedIn)).body).repeats[0].id, id);
+    assert.equal((await post(`/api/purchases/repeats/${id}/stop`, {})).status, 200);
+    assert.deepEqual(codeOf(await post(`/api/purchases/repeats/${other}/stop`, {})), [404, 'not_found']);
+
+    const before = drafted();
+    assert.equal((await send('GET', `/api/purchases/drafts?after=${id}`, signedIn)).status, 200);
+    assert.equal(drafted(), before);
+    assert.equal((await send('GET', '/api/purchases/drafts', signedIn)).status, 200);
+    assert.ok(drafted() > before);
+  } finally {
+    await web.close();
+    web = await start(database);
   }
 });
 

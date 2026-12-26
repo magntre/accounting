@@ -1,23 +1,16 @@
 import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import type { PoolClient } from 'pg';
-import type { BillDraftLine } from '../../../../libs/api/src/routes.ts';
+import type { BillRepeat, BillRepeatFields } from '../../../../libs/api/src/routes.ts';
 import { isTenant as isUuid, type Database } from '../database/database.ts';
 import { addDays, isDate, today } from '../dates.ts';
 import { record, type Action } from '../users/events.ts';
 import { insertDraft, readFields, type Context } from './drafts.ts';
-import { monthOf, occurrences, type Schedule } from './repeat-dates.ts';
+import { monthOf, occurrences } from './repeat-dates.ts';
 
-export type RepeatFields = Schedule & {
-  supplier: string;
-  currency: string;
-  reference: string | null;
-  note: string | null;
-  lines: BillDraftLine[];
-  dueDays: number | null;
-};
+export type RepeatFields = BillRepeatFields;
 
-export type Repeat = RepeatFields & { id: string; revision: number; stopped: boolean };
+export type Repeat = BillRepeat;
 
 const mostPast = 60;
 

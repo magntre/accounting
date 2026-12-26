@@ -91,9 +91,10 @@ each draft, fills in the supplier's number and approves it. `bills repeat` reads
 a month is its last day.
 
 Nothing runs by itself: `bills due` makes every draft due up to today, in the books' time zone, so a
-day missed while the server was off is made afterwards. A template makes one draft a month at most,
-and a discarded draft is not made again. A first date in the past needs `--past`, and may be at most
-60 drafts back. `bills repeats` shows each one with its JSON. To change one, send the whole JSON, edited, with the
+day missed while the server was off is made afterwards. Opening the list of draft bills in the
+browser does the same for someone who may write draft bills, and records that person. A template makes one draft a month at most,
+and a discarded draft is not made again. A first date in the past needs `--past`, and may have at most
+60 drafts due, today's included. `bills repeats` shows each one with its JSON. To change one, send the whole JSON, edited, with the
 `--revision` shown: a field left out is empty. The drafts
 already due are made first, as the repeating bill was, and the change applies from this month: a month
 that has its draft keeps it, and one without gets it on the new day, even a day already past. A stopped one is not changed. Accounts and tax
