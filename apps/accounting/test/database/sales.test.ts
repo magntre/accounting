@@ -245,7 +245,7 @@ test('an invoice and its payments are recorded once, and a number or a payment i
     INSERT INTO bank_line_versions (tenant_id, line_id, bank_account_id, number, line_date, amount, currency, description)
     VALUES ('${tenant}', '${bankLine}', '${bankAccount}', 1, '2026-08-01', 100, 'NZD', 'x');
     INSERT INTO bank_matches (tenant_id, id, line_id, line_version, posting_id)
-    SELECT '${tenant}', '${match}', '${bankLine}', 1, id FROM postings ORDER BY id LIMIT 1;
+    SELECT '${tenant}', '${match}', '${bankLine}', 1, posting_id FROM invoice_payments WHERE payment_id = 'p1';
     INSERT INTO allocations (tenant_id, match_id, position, document_id, amount)
     VALUES ('${tenant}', '${match}', 1, '${paidByBank}', 100)`);
   assert.deepEqual(await send('i13', 'INV-11', [before('p13', '50000')]), early);
