@@ -300,6 +300,7 @@ test('every route is listed with its permission', () => {
     ['POST /api/sales/invoices/:id/credits', 'sales.credits.write'],
     ['GET /api/purchases/bills', 'purchases.read'],
     ['GET /api/purchases/bills/:id', 'purchases.read'],
+    ['POST /api/purchases/bills/:id/void', 'purchases.bills.void'],
     ['GET /api/purchases/drafts', 'purchases.read'],
     ['GET /api/purchases/drafts/:id', 'purchases.read'],
     ['POST /api/purchases/drafts', 'purchases.drafts.write'],
@@ -1275,6 +1276,13 @@ test('a draft bill holds only fields that were checked, whatever the body also c
     assert.equal(await approve(`approve-note-${index}`, { revision: 1, anyway }), 400);
   }
   assert.equal(await approve('approve-unknown', { revision: 1 }), 404);
+  const undo = async (letter: string, body: object) =>
+    (await send('POST', `/api/purchases/bills/${randomUUID()}/void`, { ...asSession(letter), ...json }, JSON.stringify(body))).status;
+  for (const [index, reason] of [undefined, ' ', 'two\nlines', 1].entries()) {
+    assert.equal(await undo(`void-reason-${index}`, { reason }), 400);
+  }
+  assert.equal(await undo('void-day', { reason: 'entered twice', bookOn: '2027-02-30' }), 400);
+  assert.equal(await undo('void-unknown', { reason: 'entered twice' }), 404);
   const planned = (await send('POST', `/api/purchases/drafts/${randomUUID()}/approve/plan`, { ...asSession('plan-unknown'), ...json }, '{"revision":1}')).status;
   assert.equal(planned, 404);
   const unread = await send('POST', `/api/purchases/drafts/${randomUUID()}/approve/plan`, { ...asSession('plan-unread'), ...json }, '{}');

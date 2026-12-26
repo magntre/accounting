@@ -83,6 +83,13 @@ async function written(client: pg.ClientBase): Promise<void> {
     sales,
   );
   await add("INSERT INTO invoice_payments VALUES ($1, 'example', 'p-1', $2, $3, '2027-04-03', 1150)", invoice, payment);
+  const voided = randomUUID();
+  await add(
+    `INSERT INTO documents (tenant_id, id, kind, number, party, document_date, due_date, currency, removed_at)
+     VALUES ($1, $2, 'bill', 'B-1', 'Example Supplier', '2027-04-02', '2027-04-21', 'NZD', now())`,
+    voided,
+  );
+  await add("INSERT INTO document_voids VALUES ($1, $2, 'entered twice', now())", voided);
   await add("INSERT INTO credit_notes VALUES ($1, $2, $3, $4, 'CN-1', '2027-04-04', 'Returned')", credit, invoice, credited);
   await add('INSERT INTO credit_lines VALUES ($1, $2, $3, 1, 100, 15, 115)', credit, invoice);
   await add(
@@ -181,6 +188,7 @@ test('a rehearsal checks the whole load and leaves nothing behind', async () => 
 test('restored books hold what the export holds, under the new tenant and ledger ids', async () => {
   const archive = await exported(source, original);
   await connected('postgres', into, (client) => client.query("SELECT setval(pg_get_serial_sequence('events', 'seq'), 6, false)"));
+  assert.equal((await rowsOf(archive, 'document_voids')).length, 1);
   const done = await restore(archive, restored, ledger);
   assert.deepEqual(done, { withoutSignIn: [{ id: bea, name: 'Bea' }], someoneCanSignIn: true });
   const again = await exported(target, restored);

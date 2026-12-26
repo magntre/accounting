@@ -27,6 +27,7 @@ export const loadOrder = [
   'document_lines',
   'credit_notes',
   'credit_lines',
+  'document_voids',
   'events',
   'gateways',
   'history_balances',

@@ -39,6 +39,7 @@ const detail: DocumentDetail = {
   payments: [{ date: '2026-07-22', amount: money('11500'), from: 'bank', booked: 'booked', bankLine: { id: 'l', account: '1000', date: '2026-07-21' }, refusal: null }],
   credits: [],
   booking: { state: 'none', refusal: null },
+  voided: null,
   actions: [],
 };
 

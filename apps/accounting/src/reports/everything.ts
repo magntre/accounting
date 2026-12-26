@@ -30,6 +30,7 @@ export const exportedTables = [
   'credit_notes',
   'deliveries',
   'document_lines',
+  'document_voids',
   'documents',
   'events',
   'file_links',
