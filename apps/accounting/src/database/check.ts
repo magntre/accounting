@@ -26,6 +26,7 @@ export const expectedTables: shared.Expected = {
   contacts: { policies: [tenantPolicy], triggers: [] },
   deliveries: { policies: [tenantPolicy], triggers: ['empty', 'keep'] },
   document_lines: { policies: [tenantPolicy], triggers: ['empty', 'keep', 'mark'] },
+  document_voids: { policies: [tenantPolicy], triggers: ['empty', 'keep'] },
   documents: { policies: [tenantPolicy], triggers: ['empty', 'keep', 'remove'] },
   events: { policies: [tenantPolicy], triggers: ['empty', 'keep'] },
   file_links: { policies: [tenantPolicy], triggers: ['empty', 'keep', 'remove'] },

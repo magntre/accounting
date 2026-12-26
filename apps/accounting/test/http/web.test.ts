@@ -297,6 +297,7 @@ test('every route is listed with its permission', () => {
     ['GET /api/sales/invoices/:id', 'sales.read'],
     ['GET /api/purchases/bills', 'purchases.read'],
     ['GET /api/purchases/bills/:id', 'purchases.read'],
+    ['POST /api/purchases/bills/:id/void', 'purchases.bills.void'],
     ['GET /api/purchases/drafts', 'purchases.read'],
     ['GET /api/purchases/drafts/:id', 'purchases.read'],
     ['POST /api/purchases/drafts', 'purchases.drafts.write'],
@@ -1270,6 +1271,12 @@ test('a draft bill holds only fields that were checked, whatever the body also c
     assert.equal(await approve(`approve-note-${index}`, { revision: 1, anyway }), 400);
   }
   assert.equal(await approve('approve-unknown', { revision: 1 }), 404);
+  const undo = async (letter: string, body: object) =>
+    (await send('POST', `/api/purchases/bills/${randomUUID()}/void`, { ...asSession(letter), ...json }, JSON.stringify(body))).status;
+  for (const [index, reason] of [undefined, ' ', 'two\nlines', 1].entries()) {
+    assert.equal(await undo(`void-reason-${index}`, { reason }), 400);
+  }
+  assert.equal(await undo('void-unknown', { reason: 'entered twice' }), 404);
 });
 
 test('only a file that is on the line is taken off it', async () => {

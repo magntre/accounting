@@ -1,10 +1,12 @@
 import type { DocumentDetail, DocumentList, DocumentPayment, DocumentRow, DocumentShow, Money } from '../../../../libs/api/src/routes.ts';
 import { cursorOf, placeOf } from '../bank/pages.ts';
 import { isTenant as isUuid, type Database } from '../database/database.ts';
+import { reversalKey } from '../books/reversal.ts';
 import { billKey, keyOf } from '../invoices/booking.ts';
+import { disputedBooking, paidByBank } from './void.ts';
 import { decimalsOf } from '../money.ts';
 import { openPage, type Stored } from '../reports/owed.ts';
-import { addDocumentFiles, recordSupply, removeDocumentFiles, undoCodings, type Permission, readContacts } from '../web/permissions.ts';
+import { addDocumentFiles, recordSupply, removeDocumentFiles, undoCodings, voidBills, type Permission, readContacts } from '../web/permissions.ts';
 import type { Kind } from './items.ts';
 
 const documentsAPage = 100;
@@ -74,7 +76,14 @@ type Line = {
   gross: string;
 };
 
-type Facts = Held & { sourceId: string | null; supplyWanted: boolean; filed: boolean; contact: DocumentDetail['contact'] };
+type Facts = Held & {
+  sourceId: string | null;
+  supplyWanted: boolean;
+  filed: boolean;
+  contact: DocumentDetail['contact'];
+  voidReason: string | null;
+  voidedAt: Date | null;
+};
 
 const booked = `CASE
     WHEN EXISTS (SELECT FROM postings r WHERE r.tenant_id = p.tenant_id AND r.reverses_posting_id = p.id AND r.state = 'booked') THEN 'reversed'
@@ -88,16 +97,24 @@ const facts = `SELECT d.id, d.kind, d.number, d.party, d.document_date::text AS 
       AND NOT EXISTS (SELECT FROM supply_information i WHERE i.tenant_id = d.tenant_id AND i.document_id = d.id) AS "supplyWanted",
     (SELECT json_build_object('email', c.email, 'country', c.country, 'addressLines', c.address_lines, 'taxNumber', c.tax_number)
       FROM contacts c WHERE c.tenant_id = d.tenant_id AND c.id = d.contact_id) AS contact,
-    EXISTS (SELECT FROM file_links k WHERE k.tenant_id = d.tenant_id AND k.document_id = d.id AND k.removed_at IS NULL) AS filed
+    EXISTS (SELECT FROM file_links k WHERE k.tenant_id = d.tenant_id AND k.document_id = d.id AND k.removed_at IS NULL) AS filed,
+    v.reason AS "voidReason", v.voided_at AS "voidedAt"
   FROM documents d LEFT JOIN document_lines l ON l.tenant_id = d.tenant_id AND l.document_id = d.id
   LEFT JOIN sent_invoices s ON s.tenant_id = d.tenant_id AND s.source_id = d.source_id
-  WHERE d.tenant_id = $1 AND d.id = $2 AND d.kind = $3 AND d.removed_at IS NULL
-  GROUP BY d.tenant_id, d.id, s.due_date`;
+  LEFT JOIN document_voids v ON v.tenant_id = d.tenant_id AND v.document_id = d.id
+  WHERE d.tenant_id = $1 AND d.id = $2 AND d.kind = $3 AND (d.removed_at IS NULL OR v.document_id IS NOT NULL)
+  GROUP BY d.tenant_id, d.id, s.due_date, v.reason, v.voided_at`;
 
 const lineRows = `SELECT l.description, a.code, a.name, t.code AS "taxCode", l.net::text AS net, l.tax::text AS tax, l.gross::text AS gross
   FROM document_lines l JOIN accounts a ON a.tenant_id = l.tenant_id AND a.id = l.account_id
   LEFT JOIN tax_rows t ON t.tenant_id = l.tenant_id AND t.document_id = l.document_id AND t.position = l.position
   WHERE l.tenant_id = $1 AND l.document_id = $2 ORDER BY l.position`;
+
+const reversal = `SELECT CASE state WHEN 'conflicted' THEN 'refused' ELSE state END AS state, refusal FROM postings
+  WHERE tenant_id = $1 AND external_id = $2 AND kind = 'reversal'
+  ORDER BY (state = 'refused'), created_at DESC, id DESC LIMIT 1`;
+
+const approvedHere = 'SELECT FROM bill_drafts WHERE tenant_id = $1 AND id = $2 AND approved_at IS NOT NULL';
 
 const paymentRows = `SELECT x.date::text AS date, x.amount::text AS amount, x.source AS "from", ${booked} AS booked, p.refusal,
     x.line_id AS "lineId", x.account, x.line_date::text AS "lineDate"
@@ -123,8 +140,10 @@ export function actionsOf(
   payments: Pick<DocumentPayment, 'from' | 'booked'>[],
   supplyWanted: boolean,
   filed: boolean,
+  voidable = false,
 ): DocumentDetail['actions'] {
   const actions: DocumentDetail['actions'] = [];
+  if (may(voidBills) && voidable) actions.push('void');
   if (may(undoCodings) && payments.some((payment) => payment.from === 'bank' && payment.booked === 'booked')) {
     actions.push('undo_payment');
   }
@@ -133,6 +152,8 @@ export function actionsOf(
   if (may(removeDocumentFiles) && filed) actions.push('remove_file');
   return actions;
 }
+
+const rebookable = ({ state, refusal }: DocumentDetail['booking']) => state === 'refused' && !refusal?.startsWith('ALREADY_REVERSED');
 
 export async function documentDetail(
   database: Database,
@@ -145,11 +166,19 @@ export async function documentDetail(
   return database.withTenant(tenant, async (client) => {
     const found = await client.query<Facts>(facts, [tenant, id, kind]);
     if (!found.rows.length) return undefined;
-    const { sourceId, supplyWanted, filed, contact, ...held } = found.rows[0];
+    const { sourceId, supplyWanted, filed, contact, voidReason, voidedAt, ...held } = found.rows[0];
     const lines = (await client.query<Line>(lineRows, [tenant, id])).rows;
     const payments = (await client.query<Payment>(paymentRows, [tenant, id])).rows;
     const key = kind === 'bill' ? billKey(id) : sourceId === null ? undefined : keyOf('inv', sourceId);
     const posted = key === undefined ? undefined : (await client.query<DocumentDetail['booking']>(posting, [tenant, key, kind])).rows.at(0);
+    const booking = posted ?? { state: 'none' as const, refusal: null };
+    const settled = kind === 'bill' && !(await client.query(disputedBooking, [tenant, billKey(id), reversalKey(billKey(id))])).rowCount;
+    const approved = settled && (await client.query(approvedHere, [tenant, id])).rowCount! > 0;
+    const paidNow = approved && (await client.query(paidByBank, [tenant, id])).rowCount! > 0;
+    const undone = voidedAt === null ? undefined
+      : (await client.query<DocumentDetail['booking']>(reversal, [tenant, reversalKey(billKey(id))])).rows.at(0);
+    const voided = voidedAt === null ? null
+      : { at: voidedAt.toISOString(), reason: voidReason!, booking: undone ?? { state: 'none' as const, refusal: null } };
     const { currency } = held;
     const money = (amount: string | bigint): Money => ({ amount: String(amount), currency });
     const sum = (amounts: string[]) => amounts.reduce((total, amount) => total + BigInt(amount), 0n);
@@ -157,6 +186,7 @@ export async function documentDetail(
       String(sum(payments.filter((payment) => states.includes(payment.booked)).map(({ amount }) => amount)));
     return {
       ...shown({ ...held, paid: paidIn(['booked', 'pending']), notBooked: paidIn(['not_booked']) }),
+      ...(voided && { owing: money(0n) }),
       contact: may(readContacts) ? contact : null,
       reference: null,
       note: null,
@@ -182,8 +212,11 @@ export async function documentDetail(
         bankLine: lineId === null ? null : { id: lineId, account: account!, date: lineDate! },
       })),
       credits: [],
-      booking: posted ?? { state: 'none', refusal: null },
-      actions: actionsOf(may, payments, supplyWanted, filed),
+      booking,
+      voided,
+      actions: voided
+        ? may(voidBills) && settled && rebookable(voided.booking) ? ['void'] : []
+        : actionsOf(may, payments, supplyWanted, filed, approved && booking.state !== 'pending' && !paidNow),
     };
   });
 }

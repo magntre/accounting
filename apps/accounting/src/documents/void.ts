@@ -1,0 +1,77 @@
+import type { PoolClient } from 'pg';
+import { lockPostings } from '../books/opening-balances.ts';
+import { reversalKey, reverseWithin, type Original } from '../books/reversal.ts';
+import { isTenant as isUuid, type Database } from '../database/database.ts';
+import { billKey } from '../invoices/booking.ts';
+import type { Send } from '../books/submit-opening.ts';
+import { refused, type Refused } from '../refusal.ts';
+import { record, type Actor } from '../users/events.ts';
+
+type Booking = Pick<Original, 'id' | 'key' | 'date' | 'state'> & { reversedThere: boolean };
+
+export const paidByBank = `SELECT FROM allocations a
+  JOIN bank_matches m ON m.tenant_id = a.tenant_id AND m.id = a.match_id AND m.released_at IS NULL
+  WHERE a.tenant_id = $1 AND a.document_id = $2`;
+
+export const disputedBooking = `SELECT FROM postings WHERE tenant_id = $1 AND external_id IN ($2, $3) AND state = 'conflicted'`;
+
+export type Voided = { id: string } | Refused | { unknown: true };
+
+export async function voidBill(
+  database: Database,
+  send: Send | null,
+  tenant: string,
+  { id, reason }: { id: string; reason: string },
+  { by, now }: { by: Actor; now: Date },
+): Promise<Voided> {
+  if (!isUuid(id)) return { unknown: true };
+  const voided = await database.withTenant(tenant, async (client): Promise<Voided> => {
+    await client.query("SET LOCAL lock_timeout = '8s'");
+    await lockPostings(client, tenant);
+    const { rows } = await client.query<{ removed: boolean; before: boolean; approved: boolean; paid: boolean }>(
+      `SELECT d.removed_at IS NOT NULL AS removed,
+         EXISTS (SELECT FROM document_voids v WHERE v.tenant_id = d.tenant_id AND v.document_id = d.id) AS before,
+         EXISTS (SELECT FROM bill_drafts b WHERE b.tenant_id = d.tenant_id AND b.id = d.id AND b.approved_at IS NOT NULL) AS approved,
+         EXISTS (${paidByBank}) AS paid
+       FROM documents d WHERE d.tenant_id = $1 AND d.id = $2 AND d.kind = 'bill'`,
+      [tenant, id],
+    );
+    const bill = rows.at(0);
+    if (!bill || (bill.removed && !bill.before)) return { unknown: true };
+    if (bill.paid) return refused({ code: 'bill_paid', message: 'a bank line pays this bill: undo that first' });
+    if (!bill.approved) {
+      return refused({ code: 'open_item', message: 'this is an open item, not a bill approved here: an operator removes it' });
+    }
+    const undone = await reverse(client, tenant, id);
+    if (undone) return undone;
+    if (bill.before) return { id };
+    await client.query('INSERT INTO document_voids (tenant_id, document_id, reason, voided_at) VALUES ($1, $2, $3, $4)', [tenant, id, reason, now]);
+    await client.query('UPDATE documents SET removed_at = $3 WHERE tenant_id = $1 AND id = $2', [tenant, id, now]);
+    await record(client, { tenant, at: now, by, action: 'document_voided', subject: id });
+    return { id };
+  });
+  if ('id' in voided) await send?.(tenant);
+  return voided;
+}
+
+async function reverse(client: PoolClient, tenant: string, id: string): Promise<Refused | undefined> {
+  const { rows } = await client.query<Booking>(
+    `SELECT p.id, p.external_id AS key, p.state,
+       greatest(p.posting_date, (SELECT max(substring(r.refusal from 'through (\\d{4}-\\d{2}-\\d{2})')::date) + 1
+         FROM postings r WHERE r.tenant_id = p.tenant_id AND r.external_id = $3))::text AS date,
+       EXISTS (SELECT FROM postings r WHERE r.tenant_id = p.tenant_id AND r.external_id = $3
+         AND r.refusal LIKE 'ALREADY_REVERSED%') AS "reversedThere"
+     FROM postings p WHERE p.tenant_id = $1 AND p.external_id = $2 AND p.state <> 'refused'`,
+    [tenant, billKey(id), reversalKey(billKey(id))],
+  );
+  if ((await client.query(disputedBooking, [tenant, billKey(id), reversalKey(billKey(id))])).rowCount) {
+    return refused({ code: 'conflicted', message: 'the books hold another entry for this bill: an operator has to settle it first' });
+  }
+  const booking = rows.at(0);
+  if (!booking || booking.reversedThere) return undefined;
+  if (booking.state === 'pending') {
+    return refused({ code: 'not_booked', message: 'the books have not answered for this bill yet: try again shortly' });
+  }
+  const reversed = await reverseWithin(client, tenant, booking);
+  if ('refused' in reversed) return reversed;
+}

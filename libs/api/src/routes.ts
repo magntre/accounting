@@ -50,6 +50,7 @@ export const routes = {
   salesInvoiceFileRemove: 'api/sales/invoices/:id/files/:file/remove',
   purchaseBills: 'api/purchases/bills',
   purchaseBill: 'api/purchases/bills/:id',
+  purchaseBillVoid: 'api/purchases/bills/:id/void',
   purchaseBillFiles: 'api/purchases/bills/:id/files',
   purchaseBillFileRemove: 'api/purchases/bills/:id/files/:file/remove',
   purchaseDrafts: 'api/purchases/drafts',
@@ -872,6 +873,7 @@ export type DocumentDetail = DocumentRow & {
   payments: (DocumentPayment & { bankLine: { id: string; account: string; date: string } | null; refusal: string | null })[];
   credits: never[];
   booking: { state: 'booked' | 'pending' | 'refused' | 'none'; refusal: string | null };
+  voided: { at: string; reason: string; booking: DocumentDetail['booking'] } | null;
   actions: ('void' | 'undo_payment' | 'supply_information' | 'add_file' | 'remove_file')[];
 };
 

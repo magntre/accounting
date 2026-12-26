@@ -1,20 +1,27 @@
-import { Controller, Get, Inject, Param, Query, Req } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Inject, Param, Post, Query, Req } from '@nestjs/common';
 import { documentShows, routes, type DocumentDetail, type DocumentList, type DocumentShow } from '../../../../libs/api/src/routes.ts';
+import { readNote } from '../bank/annotation.ts';
 import { placeOf } from '../bank/pages.ts';
+import type { Send } from '../books/submit-opening.ts';
 import { Database } from '../database/database.ts';
 import type { Kind } from '../documents/items.ts';
 import { documentDetail, documentList } from '../documents/pages.ts';
-import { ApiError } from './errors.ts';
+import { voidBill } from '../documents/void.ts';
+import { sendPending } from './books.controller.ts';
+import { ApiError, rejected } from './errors.ts';
 import { Needs } from './needs.ts';
-import { allowed, readPurchases, readSales } from './permissions.ts';
+import { allowed, readPurchases, readSales, voidBills } from './permissions.ts';
 import type { SignedInRequest } from './session.controller.ts';
 
 @Controller()
 export class DocumentsController {
   #database: Database;
 
-  constructor(@Inject(Database) database: Database) {
+  #send: Send | null;
+
+  constructor(@Inject(Database) database: Database, @Inject(sendPending) send: Send | null) {
     this.#database = database;
+    this.#send = send;
   }
 
   @Get(routes.salesInvoices)
@@ -39,6 +46,20 @@ export class DocumentsController {
   @Needs(readPurchases)
   bill(@Req() request: SignedInRequest, @Param('id') id: string): Promise<DocumentDetail> {
     return this.#one(request, 'bill', id);
+  }
+
+  @Post(routes.purchaseBillVoid)
+  @HttpCode(200)
+  @Needs(voidBills)
+  async void(@Req() request: SignedInRequest, @Param('id') id: string, @Body() body: unknown): Promise<object> {
+    if (Buffer.isBuffer(body)) throw new ApiError('unsupported_media_type');
+    const reason = readNote((body as { reason?: unknown } | undefined)?.reason);
+    if (!reason) throw new ApiError('bad_request');
+    const { tenant, user } = request.session!;
+    const voided = await voidBill(this.#database, this.#send, tenant, { id, reason }, { by: { user }, now: new Date() });
+    if ('unknown' in voided) throw new ApiError('not_found');
+    if ('refused' in voided) throw rejected(voided);
+    return {};
   }
 
   async #list(request: SignedInRequest, kind: Kind, { before, show, search }: Record<string, unknown>): Promise<DocumentList> {

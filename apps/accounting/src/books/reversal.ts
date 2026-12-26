@@ -17,6 +17,8 @@ export type Original = {
   refusedAsReversed: string | null;
 };
 
+type Reversed = Pick<Original, 'id' | 'key' | 'date'>;
+
 export const reversalKey = (key: string) => `${key}/void`;
 
 export function judgeReversal(original: Original | undefined): Refused | undefined {
@@ -61,7 +63,7 @@ export async function planReversal(database: Database, tenant: string, key: stri
 export async function insertReversal(
   client: PoolClient,
   tenant: string,
-  original: Pick<Original, 'id' | 'key' | 'date'>,
+  original: Reversed,
 ): Promise<{ id: string; added: boolean }> {
   const key = reversalKey(original.key);
   const id = randomUUID();
@@ -100,7 +102,7 @@ export async function insertReversal(
   return { id, added: true };
 }
 
-async function movedSince(client: PoolClient, tenant: string, { id, key }: Original): Promise<Refused | undefined> {
+async function movedSince(client: PoolClient, tenant: string, { id, key }: Reversed): Promise<Refused | undefined> {
   const { rows } = await client.query<{ account: string; currency: string; date: string; foreign: string; home: string }>(
     `SELECT m.account_id AS account, m.currency, m.moved_on::text AS date, m.foreign_amount::text AS foreign,
        m.home_amount::text AS home
@@ -128,10 +130,17 @@ export async function saveReversal(
 ): Promise<string | Refused> {
   return database.withTenant(tenant, async (client) => {
     await lockPostings(client, tenant);
-    const spent = await movedSince(client, tenant, original);
-    if (spent) return spent;
-    const { id, added } = await insertReversal(client, tenant, original);
-    if (added) await also?.(client);
-    return id;
+    const reversed = await reverseWithin(client, tenant, original);
+    if ('refused' in reversed) return reversed;
+    if (reversed.added) await also?.(client);
+    return reversed.id;
   });
+}
+
+export async function reverseWithin(
+  client: PoolClient,
+  tenant: string,
+  original: Reversed,
+): Promise<{ id: string; added: boolean } | Refused> {
+  return (await movedSince(client, tenant, original)) ?? insertReversal(client, tenant, original);
 }

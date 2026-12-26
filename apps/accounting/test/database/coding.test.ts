@@ -40,6 +40,7 @@ import { taxReturns } from '../../src/tax/filing.ts';
 import { taxReturnPreview } from '../../src/tax/returns.ts';
 import { setTax } from '../../src/tax/settings.ts';
 import { likelyTwice } from '../../src/documents/likely.ts';
+import { voidBill } from '../../src/documents/void.ts';
 import { asTheLedger } from '../ledger-refusals.ts';
 
 const name = `test_${randomUUID().replaceAll('-', '')}`;
@@ -483,10 +484,14 @@ test('a line that pays a bill stores what it paid and what fell due, until it is
   };
   assert.equal(await run(['reverse', '--tenant', mine, '--posting', first.key], {}, output, host), exit.refusedInput);
   assert.match(said.join(), /bank undo/);
+  const voiding = await voidBill(server, null, mine, { id: document, reason: 'wrong' }, { by: { operator: 'Olive' }, now: new Date() });
+  assert.equal('refused' in voiding && voiding.refused[0]!.code, 'bill_paid');
   const original = await planReversal(server, mine, first.key);
   assert.ok(!('refused' in original));
   const reversal = (await saveReversal(server, mine, original)) as string;
   await settle(reversal, 'booked');
+  const unapproved = await voidBill(server, null, mine, { id: document, reason: 'wrong' }, { by: { operator: 'Olive' }, now: new Date() });
+  assert.equal('refused' in unapproved && unapproved.refused[0]!.code, 'open_item');
   await inTenant(`UPDATE accounts SET ledger_account_id = 'bank-ledger' WHERE code = '100' AND ledger_account_id IS NULL`);
   const books = asTheLedger({
     getBalance: async () => ({ totals: [], final: true, locked_through: '' }),
@@ -499,6 +504,8 @@ test('a line that pays a bill stores what it paid and what fell due, until it is
     VALUES ('${mine}', '${another}', 'bill', '2', 'Another', '2025-03-01', 'NZD')`);
   await inTenant(`INSERT INTO allocations (tenant_id, match_id, position, document_id, amount)
     SELECT tenant_id, id, 2, '${another}', 1 FROM bank_matches WHERE posting_id = '${first.id}'`);
+  await inTenant(`INSERT INTO bill_drafts (tenant_id, id, lines, created_at, approved_at)
+    VALUES ('${mine}', '${another}', '[]', now(), now())`);
   const view = await accountLines(server, books, mine, { code: '100', from: '2025-05-01', to: '2025-05-31' });
   assert.ok('lines' in view);
   const billed = { id: document, kind: 'bill', number: '1', party: 'Someone' };
@@ -513,6 +520,8 @@ test('a line that pays a bill stores what it paid and what fell due, until it is
   const bill = (await documentDetail(server, mine, 'bill', document, () => true))!;
   assert.ok(bill.payments.some(({ from, booked }) => from === 'bank' && booked === 'reversed'));
   assert.deepEqual([bill.paid.amount, bill.sent], ['0', false]);
+  const undone = (await documentDetail(server, mine, 'bill', another, () => true))!;
+  assert.ok(undone.payments.length > 0 && undone.actions.includes('void'));
   assert.deepEqual(bill.booking, { state: 'none', refusal: null });
   const from = bill.payments.find(({ bankLine }) => bankLine?.id === paying)!.bankLine!;
   const [version] = await inTenant(`SELECT bank_account_id AS account, line_date::text AS date FROM bank_line_versions
