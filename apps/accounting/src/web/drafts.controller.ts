@@ -1,5 +1,5 @@
 import { Body, Controller, Get, HttpCode, Inject, Param, Post, Query, Req } from '@nestjs/common';
-import { routes, type BillApproved, type BillPlan, type BillDraft, type BillDraftList } from '../../../../libs/api/src/routes.ts';
+import { routes, type BillApproved, type BillPlan, type BillDraft, type BillDraftDetail, type BillDraftList } from '../../../../libs/api/src/routes.ts';
 import { Database, isTenant as isUuid } from '../database/database.ts';
 import { approveDraft, planApproval } from '../documents/approve.ts';
 import { changeDraft, createDraft, discardDraft, findDraft, listDrafts, readFields, type Saved } from '../documents/drafts.ts';
@@ -64,7 +64,7 @@ export class DraftsController {
 
   @Get(routes.purchaseDraft)
   @Needs(readPurchases)
-  async one(@Req() request: SignedInRequest, @Param('id') id: string): Promise<BillDraft> {
+  async one(@Req() request: SignedInRequest, @Param('id') id: string): Promise<BillDraftDetail> {
     const found = await findDraft(this.#database, request.session!.tenant, id);
     if (!found) throw new ApiError('not_found');
     return found;

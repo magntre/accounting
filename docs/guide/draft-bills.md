@@ -50,6 +50,30 @@ in another foreign currency cannot be booked.
 Choose **Discard draft**, then **Discard it**. It cannot be brought back. You
 only see this button if your role lets you change drafts.
 
+## Repeating bills
+
+A repeating bill, such as rent, makes a draft bill once its date has come. Nothing
+is booked until you approve the draft. In a shorter month a bill for the 31st is
+dated on the last day.
+
+1. Choose **Purchases**, then **Bills**.
+2. Choose **Repeating**.
+
+The list shows each one's supplier, how often it comes, its total and whether it
+is stopped or has ended. A draft made from one says so on its page.
+
+To stop one, choose **Stop**, then **Stop it**. No more drafts are made, not even
+one that is due but not in **Drafts** yet. The server makes them about once an
+hour, so look there first. Those already made stay. It cannot be started again.
+You only see the button if your role lets you change drafts.
+
+Discarding a draft made from a repeating bill does not stop it: the next one
+still comes.
+
+Making or changing a repeating bill cannot be done on this page yet. The person
+who runs the server does it with the [`bills`
+commands](../operator/commands.md).
+
 ## Voiding an approved bill
 
 A bill that should not have been approved is voided. It is not removed.

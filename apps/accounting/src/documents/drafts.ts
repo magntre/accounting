@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
 import type { PoolClient } from 'pg';
-import type { BillDraft, BillDraftFields, BillDraftLine } from '../../../../libs/api/src/routes.ts';
+import type { BillDraftDetail, BillDraft, BillDraftFields, BillDraftLine } from '../../../../libs/api/src/routes.ts';
 import { isTenant as isUuid, type Database } from '../database/database.ts';
 import { isDate } from '../dates.ts';
 import { sameName } from '../invoices/contacts.ts';
@@ -72,9 +72,9 @@ export const fieldsOf = ({ id, revision, ...fields }: BillDraft): BillDraftField
 const supplying = `SELECT id FROM contacts WHERE tenant_id = $1 AND ${sameName('name')} = ${sameName('$3')}
   ORDER BY source_id NULLS FIRST, id LIMIT 1`;
 
-async function open(client: PoolClient, tenant: string, id: string, lock = ''): Promise<BillDraft | undefined> {
-  const { rows } = await client.query<BillDraft>(
-    `SELECT ${draftColumns} FROM bill_drafts WHERE tenant_id = $1 AND id = $2 AND discarded_at IS NULL AND approved_at IS NULL ${lock}`,
+async function open<Draft extends BillDraft = BillDraft>(client: PoolClient, tenant: string, id: string, lock = '', more = ''): Promise<Draft | undefined> {
+  const { rows } = await client.query<Draft>(
+    `SELECT ${draftColumns}${more} FROM bill_drafts WHERE tenant_id = $1 AND id = $2 AND discarded_at IS NULL AND approved_at IS NULL ${lock}`,
     [tenant, id],
   );
   return rows[0];
@@ -144,8 +144,9 @@ export async function discardDraft(database: Database, tenant: string, id: strin
   });
 }
 
-export async function findDraft(database: Database, tenant: string, id: string): Promise<BillDraft | undefined> {
-  return isUuid(id) ? database.withTenant(tenant, (client) => open(client, tenant, id)) : undefined;
+export async function findDraft(database: Database, tenant: string, id: string): Promise<BillDraftDetail | undefined> {
+  if (!isUuid(id)) return undefined;
+  return database.withTenant(tenant, (client) => open<BillDraftDetail>(client, tenant, id, '', ', repeat_id IS NOT NULL AS repeated'));
 }
 
 const waiting = 'discarded_at IS NULL AND approved_at IS NULL';

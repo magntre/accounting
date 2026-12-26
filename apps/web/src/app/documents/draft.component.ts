@@ -35,6 +35,9 @@ import { documentsProblem } from './documents-view.ts';
           <button type="button" (click)="draft.reload()">Try again</button>
         }
       } @else if (shown) {
+        @if (draft.value()?.repeated) {
+          <p class="repeated">Made from a repeating bill. <a routerLink="/purchases/bills" [queryParams]="{ show: 'repeats' }">Repeating bills</a></p>
+        }
         <section>
           <h2 id="lines">Lines</h2>
           <p class="muted">Amounts include any GST.</p>
@@ -103,6 +106,9 @@ import { documentsProblem } from './documents-view.ts';
     }
     h2 {
       margin: 0 0 var(--s2);
+    }
+    .repeated {
+      margin-bottom: var(--s4);
     }
     app-approve-draft,
     section + section {

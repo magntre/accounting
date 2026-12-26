@@ -66,7 +66,7 @@ test('a draft is made once, changed from the revision read, and gone once discar
   assert.deepEqual(await changeDraft(server, mine, id, 1, numbered, context), changed);
   assert.deepEqual(await changeDraft(server, mine, id, 1, numbered, context), changed);
   assert.deepEqual(await changeDraft(server, mine, id, 1, typed, context), { refused: 'changed' });
-  assert.deepEqual(await findDraft(server, mine, id), changed.draft);
+  assert.deepEqual(await findDraft(server, mine, id), { ...changed.draft, repeated: false });
 
   assert.equal(await findDraft(server, theirs, id), undefined);
   assert.deepEqual(await changeDraft(server, theirs, id, 2, typed, context), { refused: 'unknown' });
