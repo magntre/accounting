@@ -5,7 +5,7 @@
   "targets": {
     "typecheck": {
       "cache": true,
-      "inputs": ["{projectRoot}/**/*", "{workspaceRoot}/tsconfig.base.json"],
+      "inputs": ["{projectRoot}/**/*", "{workspaceRoot}/libs/signin/test/**/*", "{workspaceRoot}/tsconfig.base.json"],
       "executor": "nx:run-commands",
       "options": { "command": "tsc -p tools/demo/tsconfig.json" }
     },
