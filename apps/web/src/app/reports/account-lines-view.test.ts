@@ -4,7 +4,7 @@ import type { AccountLine, AccountLinesPage } from '../../../../../libs/api/src/
 import { accountLinesView } from './account-lines-view.ts';
 import { dayAsked, periodAsked, unsettledNotes, yearUpTo } from './report-texts.ts';
 
-const line = (changed: Partial<AccountLine>): AccountLine => ({ date: '2026-03-02', entryId: 'e', key: 'invoice:7', kind: null, description: null, bankLineId: null, documents: [], decimals: 2, debit: { amount: '100', currency: 'NZD' }, credit: null, ...changed });
+const line = (changed: Partial<AccountLine>): AccountLine => ({ date: '2026-03-02', entryId: 'e', key: 'invoice:7', kind: null, description: null, bankLineId: null, contact: null, note: null, documents: [], decimals: 2, debit: { amount: '100', currency: 'NZD' }, credit: null, ...changed });
 const page = (lines: AccountLine[], changed: Partial<AccountLinesPage> = {}): AccountLinesPage => ({
   account: { code: '1000', name: 'Everyday account', type: 'asset' },
   from: '2025-04-01',

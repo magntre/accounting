@@ -1,0 +1,23 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { proposed } from './choices.ts';
+
+const account = (code: string, role: string | null = null) => ({ code, role });
+const row = (code: string, reason: string | null = null) => ({ code, reason });
+
+test('the last coding proposes its one account and tax code, the tax account left aside', () => {
+  const entry = [account('400'), account('820', 'tax')];
+  assert.deepEqual(proposed(entry, [row('standard_purchase')]), { account: '400', tax: 'standard_purchase' });
+  assert.deepEqual(proposed([account('820', 'tax')], []), { account: '820' });
+  assert.deepEqual(proposed([account('400')], [row('zero_sale', 'exported')]), { account: '400', tax: 'zero_sale', reason: 'exported' });
+});
+
+test('a split coding proposes only what its parts share', () => {
+  assert.deepEqual(proposed([account('400'), account('401')], []), {});
+  assert.deepEqual(proposed([account('400'), account('400')], [row('standard_purchase'), row('exempt')]), { account: '400' });
+});
+
+test('a coding that paid documents proposes no account, and tax still to fall due is left aside', () => {
+  assert.deepEqual(proposed([account('400')], [row('standard_purchase')], true), {});
+  assert.deepEqual(proposed([account('200'), account('821', 'tax_pending')], []), { account: '200' });
+});

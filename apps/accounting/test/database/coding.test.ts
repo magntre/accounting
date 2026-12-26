@@ -711,7 +711,15 @@ test('a journal is booked once under its id, described in reports and reversed, 
   const late = await open();
   assert.equal(typeof late === 'string' ? late : codeOf(late), 'journal_before_opening');
   await inTenant(`UPDATE postings SET state = 'refused', refusal = 'PERIOD_LOCKED' WHERE external_id = '${journalKey(earliest.id)}'`);
+  const openings = async () => (await refusedList()).filter(({ what }) => what === 'Opening balances').map(({ key }) => key);
+  const entered = await open();
+  assert.ok(typeof entered === 'string');
+  await settle(entered, 'refused');
+  const stopped = await openings();
+  assert.equal(stopped.length, 1);
   assert.equal(typeof (await open()), 'string');
+  assert.deepEqual(await openings(), []);
+  assert.deepEqual(await inTenant(`SELECT count(*)::int AS count FROM postings WHERE external_id = '${stopped[0]}'`), [{ count: 2 }]);
   assert.equal(codeOf(await book({ id: randomUUID(), date: '2024-03-31' })), 'before_opening');
   const events = await inTenant(`SELECT action FROM events WHERE user_id = '${user}' ORDER BY action`);
   assert.deepEqual([...new Set(events.map(({ action }) => action))], ['journal_booked', 'opening_submitted']);
@@ -760,4 +768,80 @@ test('every figure under the menu is what its own list holds', async () => {
   await postingStore(server, mine).settle(id, { state: 'conflicted' });
   await inTenant(`UPDATE bank_lines SET gone_at = now() WHERE id = '${line}'`);
   assert.equal((await refusedList()).filter(({ state }) => state === 'conflicted').length, 1);
+});
+
+test('a coding keeps who was paid and what for, through undo, and proposes them next time', async () => {
+  const [first, next] = [randomUUID(), randomUUID()];
+  for (const id of [first, next]) {
+    await inTenant(`INSERT INTO bank_lines (tenant_id, id, bank_account_id, upload_id)
+      SELECT tenant_id, '${id}', bank_account_id, upload_id FROM bank_lines WHERE id = '${line}'`);
+    await inTenant(`INSERT INTO bank_line_versions (tenant_id, line_id, bank_account_id, number, line_date, amount, currency,
+        description) SELECT tenant_id, '${id}', bank_account_id, 1, line_date, amount, currency, 'EXAMPLE SUPPLIES'
+        FROM bank_line_versions WHERE line_id = '${line}'`);
+  }
+  const about = { contact: { name: 'Example Supplies' }, note: 'paper' };
+  const plan = await shownPlan(server, mine, first, parts, about);
+  assert.ok('plan' in plan);
+  assert.deepEqual([plan.contact, plan.note], [{ id: null, name: 'Example Supplies' }, 'paper']);
+  assert.deepEqual(await inTenant('SELECT FROM contacts'), []);
+  const changed = await saveCoding(server, mine, first, parts, { ...who, seen: plan.plan }, { ...about, note: 'ink' });
+  assert.equal('refused' in changed && changed.refused[0].code, 'plan_changed');
+  const swapped = await saveCoding(server, mine, first, parts, { ...who, seen: plan.plan }, { ...about, contact: { name: 'Other' } });
+  assert.equal('refused' in swapped && swapped.refused[0].code, 'plan_changed');
+  const coded = await saveCoding(server, mine, first, parts, { ...who, seen: plan.plan }, about);
+  assert.ok('id' in coded, JSON.stringify(coded));
+  const [{ id }] = await inTenant('SELECT id FROM contacts WHERE source_id IS NULL');
+  const contact = { id, name: 'Example Supplies' };
+  const kept = (await lineCoding(server, mine, first))?.coding;
+  assert.deepEqual([kept?.contact, kept?.note], [contact, 'paper']);
+  const proposal = { account: '400', tax: 'standard_purchase', contact };
+  const choices = async () => {
+    const found = await codingChoices(server, mine, next);
+    assert.ok(found && 'last' in found);
+    return found.last;
+  };
+  assert.deepEqual(await choices(), proposal);
+
+  await settle(coded.id, 'booked');
+  const posted = (await postedByEntry(server, mine, [{ entry_id: coded.id }])).get(coded.id);
+  assert.deepEqual([posted?.contact, posted?.note], ['Example Supplies', 'paper']);
+  const original = await planReversal(server, mine, coded.key);
+  assert.ok('kind' in original);
+  await settle(await saveReversal(server, mine, original), 'booked');
+  assert.deepEqual(await choices(), proposal);
+  await inTenant(`UPDATE contacts SET name = 'Renamed Supplies' WHERE id = '${id}'`);
+  const undone = (await postedByEntry(server, mine, [{ entry_id: coded.id }])).get(coded.id);
+  assert.deepEqual([undone?.contact, undone?.note], ['Example Supplies', 'paper']);
+  await inTenant(`UPDATE contacts SET name = 'Example Supplies' WHERE id = '${id}'`);
+
+  const again = await saveCoding(server, mine, next, parts, who, { contact: { name: 'example  SUPPLIES' } });
+  assert.ok('id' in again, JSON.stringify(again));
+  assert.equal((await inTenant('SELECT FROM contacts')).length, 1);
+  assert.deepEqual((await lineCoding(server, mine, next))?.coding?.contact, contact);
+  const unknown = await shownPlan(server, mine, first, parts, { contact: { id: randomUUID() } });
+  assert.equal('refused' in unknown && unknown.refused[0].code, 'no_contact');
+  const foreign = randomUUID();
+  await inTenant(
+    `INSERT INTO contacts (tenant_id, id, name, email, country, address_lines, tax_number, changed_at)
+     VALUES ('${theirs}', '${foreign}', 'Elsewhere', '', '', '{}', '', 1)`,
+    theirs,
+  );
+  const crossed = await shownPlan(server, mine, first, parts, { contact: { id: foreign } });
+  assert.equal('refused' in crossed && crossed.refused[0].code, 'no_contact');
+  const later = await saveCoding(server, mine, first, parts, who, { contact: { name: 'Second Payee' } });
+  assert.ok('id' in later, JSON.stringify(later));
+  assert.equal((await choices())?.contact?.name, 'Second Payee');
+  await settle(later.id, 'refused');
+  assert.equal((await choices())?.contact?.name, 'Example Supplies');
+  const picked = await saveCoding(server, mine, first, parts, who, { contact: { id } });
+  assert.ok('id' in picked, JSON.stringify(picked));
+  assert.deepEqual((await lineCoding(server, mine, first))?.coding?.contact, contact);
+  const received = randomUUID();
+  await inTenant(`INSERT INTO bank_lines (tenant_id, id, bank_account_id, upload_id)
+    SELECT tenant_id, '${received}', bank_account_id, upload_id FROM bank_lines WHERE id = '${line}'`);
+  await inTenant(`INSERT INTO bank_line_versions (tenant_id, line_id, bank_account_id, number, line_date, amount, currency,
+      description) SELECT tenant_id, '${received}', bank_account_id, 1, line_date, -amount, currency, 'EXAMPLE SUPPLIES'
+      FROM bank_line_versions WHERE line_id = '${first}'`);
+  const incoming = await codingChoices(server, mine, received);
+  assert.equal(incoming && 'last' in incoming ? incoming.last : 'no answer', null);
 });

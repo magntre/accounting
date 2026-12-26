@@ -110,6 +110,10 @@ test('a bank account is added, listed and reads a file, for its own tenant only'
     assert.ok(typeof unfitting !== 'string', date);
     assert.equal(unfitting.refused[0].code, 'bank_first_date');
   }
+  const bytes = Buffer.from('code,debit,credit\n100,1.00,');
+  const checked = await planOpening(server, mine, { date: '2026-04-01', bytes, now: new Date() });
+  assert.ok('refused' in checked);
+  assert.equal(checked.refused[0].code, 'bank_first_date');
   const fitting = await saveOpening(server, mine, opening('2026-03-31'), { operator: 'operator' });
   assert.ok(typeof fitting === 'string' || !('refused' in fitting), JSON.stringify(fitting));
   await connected('postgres', async (client) => {

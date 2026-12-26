@@ -3,6 +3,8 @@ import { test } from 'node:test';
 import { status } from '@grpc/grpc-js';
 import { servedMethods } from '../../../../libs/platform-target/src/method-table.ts';
 import type { Database } from '../database/database.ts';
+import { releaseHeld } from './held.ts';
+import { NoRoleAccount } from './record.ts';
 import { invoiceMethods, invoiceService } from './service.ts';
 
 const tenant = '6f1c9e2a-3b4d-4c5e-8f90-123456789abc';
@@ -69,6 +71,21 @@ test('an invoice without a usable id is refused, and one is not taken before the
     return true;
   });
   assert.deepEqual(logged, [['invoice refused', { tenant, sub: 'billing' }]]);
+});
+
+const lacksRole = {
+  withTenant: async () => {
+    throw new NoRoleAccount('sales');
+  },
+} as unknown as Database;
+
+test('a missing account role is named to the sender, to the log and to who releases', async () => {
+  const { methods, logged } = served(lacksRole);
+  const reason = 'no account has the role sales';
+  await assert.rejects(methods[1]!.handler({ invoice: null }, claims, () => {}), { code: status.UNAVAILABLE, message: reason });
+  assert.deepEqual(logged, [['invoice not taken', { tenant, sub: 'billing', invoice: undefined, reason }]]);
+  const released = await releaseHeld(lacksRole, tenant, 'i-1', 'hash', 'set', { by: 'test', now: new Date() });
+  assert.deepEqual(released, { refused: [{ code: 'no_role', value: 'sales', message: reason }], more: 0 });
 });
 
 test('a contact is kept for the tenant of the token, and the answer says what happened', async () => {

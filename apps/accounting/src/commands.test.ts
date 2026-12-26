@@ -165,7 +165,8 @@ test('a mapping reaches the chart import and the opening balances', async () => 
     { id: 'bank', code: '100', name: 'Bank', type: 'asset', role: null },
     { id: 'opening', code: '300', name: 'Opening balances', type: 'equity', role: 'opening_balances' },
   ];
-  const rows = (sql: string) => (sql.includes('FROM books') ? [books] : sql.includes('FROM accounts') ? accounts : []);
+  const rows = (sql: string) =>
+    sql.includes('min(') ? [{ first: null }] : sql.includes('FROM books') ? [books] : sql.includes('FROM accounts') ? accounts : [];
   const client = { query: async (sql: string) => ({ rows: rows(sql) }) };
   const say = async (command: string[], file: string) => {
     const { output, lines } = capture();

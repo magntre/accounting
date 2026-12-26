@@ -9,6 +9,7 @@ import {
   finishEnrolment,
   lock,
   refusedCodes,
+  resealAuthenticators,
   seeRefusedCodes,
   startEnrolment,
   unlock,
@@ -264,4 +265,26 @@ test('a code checked or issued while the user is disabled neither deadlocks nor 
     const left = await rows('SELECT user_id FROM authenticators WHERE tenant_id = $1');
     assert.equal(left.filter((row) => row.user_id === session.user).length, 0);
   }
+});
+
+test('resealing moves kept and pending secrets to the first key of the file', async () => {
+  const added = `two ${Buffer.alloc(32, 8).toString('base64')}`;
+  const both = readKeys(`${added}\none ${Buffer.alloc(32, 7).toString('base64')}`);
+  const newOnly = readKeys(added);
+  const session = await signedIn(await linkedUser());
+  const code = await enrolled(session);
+  const issued = (await issueEnrolmentCode(operator(), session.user)) as Issued;
+  const pending = await startEnrolment(server, keys, session, issued.code, now());
+  assert.ok('secret' in pending);
+
+  await assert.rejects(resealAuthenticators(newOnly, operator()), /no key named one/);
+  const count = await resealAuthenticators(both, operator());
+  assert.equal(await resealAuthenticators(both, operator()), 0);
+  const events = await rows("SELECT operator, subject FROM events WHERE tenant_id = $1 AND action = 'authenticator_resealed'");
+  assert.equal(events.length, count);
+  assert.ok(events.some((event) => event.subject === session.user && event.operator === 'operator'));
+
+  minutes(1);
+  assert.equal(await checkCode(server, newOnly, session, { code: code(), act: 'unlock' }, now()), 'accepted');
+  assert.equal(await finishEnrolment(server, newOnly, session, totpCode(pending.secret, stepAt(now())), now()), 'replaced');
 });

@@ -7,6 +7,7 @@ const project = join(import.meta.dirname, '..');
 const read = (path: string) => readFileSync(join(project, path), 'utf8');
 const sources = readdirSync(join(project, 'tests'), { recursive: true, encoding: 'utf8' }).filter((file) => file.endsWith('.ts'));
 const specs = sources.filter((file) => file.endsWith('.spec.ts'));
+const pictures = readdirSync(join(project, 'pictures'), { recursive: true, encoding: 'utf8' }).filter((file) => file.endsWith('.pictures.ts'));
 
 test('every spec takes test from the fixtures', () => {
   assert.notEqual(specs.length, 0);
@@ -14,6 +15,17 @@ test('every spec takes test from the fixtures', () => {
     const source = read(join('tests', spec));
     assert.match(source, /import \{[^}]*\btest\b[^}]*\} from '\.\/fixtures\.ts'/, spec);
     assert.doesNotMatch(source, /['"](@playwright\/test|playwright|playwright-core|@axe-core\/playwright)(\/[^'"]*)?['"]/, spec);
+  }
+});
+
+test('every picture is taken under the same watch as a spec', () => {
+  assert.notEqual(pictures.length, 0);
+  for (const file of pictures) {
+    const source = read(join('pictures', file));
+    assert.match(source, /import \{[^}]*\btest\b[^}]*\} from '\.\.\/tests\/fixtures\.ts'/, file);
+    const imported = source.replace(/^import type [^'"]*['"][^'"]*['"];$/gm, '');
+    assert.doesNotMatch(imported, /['"](@playwright\/test|playwright|playwright-core)(\/[^'"]*)?['"]/, file);
+    assert.doesNotMatch(source, /\bwatched\b|\bexpectedProblems\b|\btest(\.\w+)*\.(skip|fixme|fail)\b/, file);
   }
 });
 

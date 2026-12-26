@@ -58,6 +58,8 @@ import { RefusedCodesComponent } from './settings/refused-codes.component.ts';
       min-height: var(--control);
       margin-left: auto;
       color: var(--ink-2);
+      text-decoration-thickness: 1px;
+      text-underline-offset: 3px;
     }
     .who[aria-current] {
       color: var(--ink);
@@ -66,8 +68,11 @@ import { RefusedCodesComponent } from './settings/refused-codes.component.ts';
     main.page {
       display: flex;
       flex-direction: column;
-      gap: var(--s3);
+      gap: var(--s2);
       padding-top: var(--s2);
+    }
+    app-refused-codes:empty {
+      display: none;
     }
     .skip {
       position: absolute;

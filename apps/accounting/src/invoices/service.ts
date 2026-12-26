@@ -6,7 +6,7 @@ import type { Database } from '../database/database.ts';
 import { dayAfter, today } from '../dates.ts';
 import { keepContact, readContact, type ContactRequest } from './contacts.ts';
 import { readDelivery, type DeliveryRequest } from './delivery.ts';
-import { recordSale } from './record.ts';
+import { NoRoleAccount, recordSale } from './record.ts';
 import { keepDelivery } from './store.ts';
 
 const proto = new URL('../../../../proto/magntre/invoices/v1/invoices.proto', import.meta.url);
@@ -52,19 +52,26 @@ export function invoiceService(database: Database, log: Log, now = () => new Dat
       },
       ReceiveInvoice: async (request: DeliveryRequest, { tenant, sub }: Claims) => {
         sized('ReceiveInvoice', request);
-        const verdict = await database.withTenant(tenant, async (client) => {
+        let invoice: string | undefined;
+        const taken = database.withTenant(tenant, async (client) => {
           const at = now();
           const delivery = readDelivery(request, at, await latestDate(client, tenant, at));
           if ('unreadable' in delivery) {
             log('invoice refused', { tenant, sub });
             throw new CallError(status.INVALID_ARGUMENT, 'invoice.id', { 'magntre-refusal': 'BAD_REQUEST' });
           }
+          invoice = delivery.invoiceId;
           if (delivery.unusableDueDate) {
             log('invoice due date not kept', { tenant, sub, invoice: delivery.invoiceId, reason: delivery.unusableDueDate });
           }
           return keepDelivery(client, tenant, sub, delivery, JSON.stringify(request), (within, sent, payments) =>
             recordSale(within, tenant, sent, payments),
           );
+        });
+        const verdict = await taken.catch((error: unknown) => {
+          if (!(error instanceof NoRoleAccount)) throw error;
+          log('invoice not taken', { tenant, sub, invoice, reason: error.message });
+          throw new CallError(status.UNAVAILABLE, error.message);
         });
         const reason = verdict.outcome === 'HELD' ? verdict.reason : '';
         log('invoice taken', { tenant, sub, outcome: verdict.outcome, ...(reason && { reason }) });

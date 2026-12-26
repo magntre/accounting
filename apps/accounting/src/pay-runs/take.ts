@@ -4,7 +4,7 @@ import { lockPostings, openingDate } from '../books/opening-balances.ts';
 import { insertReversal } from '../books/reversal.ts';
 import type { Database } from '../database/database.ts';
 import type { PayRole } from './accounts.ts';
-import { chainOf, locked, payRunKey, payRunPrefix, retireReplaced, reversalTarget, standingReplacement, superseded, type Link } from './chain.ts';
+import { chainOf, chainsOf, locked, payRunKey, payRunPrefix, retireReplaced, reversalTarget, standingReplacement, standingReplacements, superseded, type Link } from './chain.ts';
 import { abandoned } from './locked.ts';
 import { contentHash, debitRoles, type PayRun } from './run.ts';
 
@@ -87,15 +87,20 @@ async function queue(client: PoolClient, tenant: string, run: PayRun): Promise<v
   }
 }
 
+async function standingsOf(client: PoolClient, tenant: string, runs: { id: string; beforeOpening: boolean }[]): Promise<Standing[]> {
+  const ids = runs.map(({ id }) => id);
+  const chains = await chainsOf(client, tenant, ids);
+  const replaced = await superseded(client, tenant, ids);
+  const waiting = await standingReplacements(client, tenant, ids);
+  return runs.map(({ id, beforeOpening }) => {
+    const [run, ...earlier] = chains.get(id)!;
+    return { run: run!, target: reversalTarget(earlier), superseded: replaced.has(id), waits: waiting.has(id), beforeOpening };
+  });
+}
+
 async function standingOf(client: PoolClient, tenant: string, id: string, beforeOpening: boolean): Promise<Standing> {
-  const [run, ...replaced] = await chainOf(client, tenant, id);
-  return {
-    run: run!,
-    target: reversalTarget(replaced),
-    superseded: await superseded(client, tenant, id),
-    waits: await standingReplacement(client, tenant, id),
-    beforeOpening,
-  };
+  const [standing] = await standingsOf(client, tenant, [{ id, beforeOpening }]);
+  return standing!;
 }
 
 async function replacementProblem(client: PoolClient, tenant: string, replaces: string): Promise<Refusal | undefined> {
@@ -171,9 +176,11 @@ export async function unbookedRuns(database: Database, tenant: string): Promise<
       [tenant, payRunPrefix],
     );
     const opened = await openingDate(client, tenant);
+    const runs = rows.map(({ id, payDate, lines }) => ({ id, payDate, beforeOpening: openingHolds(opened, payDate, lines) }));
+    const standings = await standingsOf(client, tenant, runs);
     const unbooked: Unbooked[] = [];
-    for (const { id, payDate, lines } of rows) {
-      const standing = await standingOf(client, tenant, id, openingHolds(opened, payDate, lines));
+    for (const [index, { id, payDate }] of runs.entries()) {
+      const standing = standings[index]!;
       const { state, reason } = answerOf(standing);
       if (state === 'SAVED') unbooked.push({ id, payDate, state, reason: notPosted(standing) ?? reason });
       if (state === 'HELD') unbooked.push({ id, payDate, state, reason });

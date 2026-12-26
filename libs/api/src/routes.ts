@@ -259,7 +259,9 @@ export type CodingPart =
   | { account: string; amount: string; tax?: string; reason?: string; supplyInfo?: 'held' | 'not_held' }
   | { document: string; amount: string };
 
-export type CodingPlanRequest = { parts: CodingPart[] };
+export type CodingContact = { id: string } | { name: string };
+
+export type CodingPlanRequest = { parts: CodingPart[]; contact?: CodingContact; note?: string };
 
 export type CodingSaveRequest = CodingPlanRequest & { plan: string };
 
@@ -272,6 +274,8 @@ export type CodingPlan = {
   entry: EntryLineView[];
   tax: { row: number; code: string; net: Money; tax: Money; gross: Money }[];
   paid: { row: number; kind: 'invoice' | 'bill'; number: string; amount: Money; tax: Money }[];
+  contact: { id: string | null; name: string } | null;
+  note: string | null;
   warnings: string[];
   hints: string[];
 };
@@ -287,6 +291,7 @@ export type CodingChoices = {
   }[];
   accounts: { code: string; name: string; type: string; role: string | null }[];
   documents: { id: string; kind: 'invoice' | 'bill'; number: string; party: string; date: string; outstanding: Money }[];
+  last: { account?: string; tax?: string; reason?: string; contact: { id: string; name: string } | null } | null;
 };
 
 export type CodingState = 'pending' | 'booked' | 'refused' | 'conflicted';
@@ -298,6 +303,8 @@ export type LineCoding = {
     key: string;
     state: CodingState;
     refusal: string | null;
+    contact: { id: string; name: string } | null;
+    note: string | null;
     entry: EntryLineView[];
     undo: { state: CodingState; refusal: string | null } | null;
   } | null;
@@ -354,6 +361,8 @@ export type AccountLine = {
   kind: string | null;
   description: string | null;
   bankLineId: string | null;
+  contact: string | null;
+  note: string | null;
   documents: { id: string; kind: string; number: string; party: string }[];
   debit: Money | null;
   credit: Money | null;

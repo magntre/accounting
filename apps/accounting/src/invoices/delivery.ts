@@ -49,7 +49,7 @@ export type HeldReason =
 export type Content = { hash: string; fields: string; closed: boolean; payments: Record<string, string> };
 
 export type TaxTreatment = { code: 'standard_sale' | 'zero_sale' | 'exempt' | 'outside'; reason?: string };
-export type SaleLine = TaxTreatment & { net: bigint; tax: bigint };
+export type SaleLine = TaxTreatment & { net: bigint; tax: bigint; description?: string };
 export type SalePayment = { key: string; id: string; gateway: string; date: string; currency: string; applied: bigint };
 export type Sale = { number: string; date: string; currency: string; lines: SaleLine[]; payments: SalePayment[] };
 
@@ -215,7 +215,12 @@ function saleOf(invoice: Invoice, number: string, payments: Payment[]): Sale {
     number,
     date: invoice.billing_date,
     currency: invoice.total!.currency,
-    lines: invoice.lines.map((line) => ({ ...treatmentOf(line), net: minorOf(line.net)!, tax: minorOf(line.tax)! })),
+    lines: invoice.lines.map((line) => ({
+      ...treatmentOf(line),
+      description: line.description,
+      net: minorOf(line.net)!,
+      tax: minorOf(line.tax)!,
+    })),
     payments: payments.map((payment) => ({
       key: paymentKey(payment),
       id: payment.id,

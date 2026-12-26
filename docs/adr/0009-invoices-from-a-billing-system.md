@@ -1,6 +1,6 @@
 # 0009. Invoices from a billing system
 
-Status: accepted, 2026-12-25
+Status: accepted, 2026-12-25, amended 2026-12-26
 
 ## Context
 
@@ -13,7 +13,9 @@ and their payments. The contract is `magntre.invoices.v1`, whose page is
 - Accounting implements the contract from a pinned copy, on the listener that
   serves bank feeds, under the scope `accounting.invoices`. The core grants a
   caller each scope on its own, so a feed gets no invoice call.
-- A contact is one row per tenant and source id. A request with an earlier
+- A sent contact is one row per tenant and source id. A contact named when a
+  bank line is coded has no source id, and every contact has an id of the books'
+  own. A request with an earlier
   `changed_at` than the stored one changes nothing, as the contract's page says.
   It is not a booked fact. Nothing of it is logged or sent to the ledger.
 - `ReceiveInvoice` books in the transaction that keeps the delivery and answers
@@ -25,7 +27,10 @@ and their payments. The contract is `magntre.invoices.v1`, whose page is
   with the role `sales` with the net and `tax_pending` with the tax. A payment
   debits the gateway's account, credits `receivable`, and moves its share of the
   tax to `tax`.
-- An invoice number, and a payment id for its gateway, is taken once.
+- An invoice number, and a payment id for its gateway, is taken once. The
+  number of an open item is taken too.
+- While an account role that a delivery needs has no account, the delivery is
+  answered `UNAVAILABLE` with the role named, and nothing of it is kept.
 - An invoice open at the opening date takes over the one open item that has its
   number, currency and open amount and that no bank line pays: the item gets the
   sender's id, its only change.

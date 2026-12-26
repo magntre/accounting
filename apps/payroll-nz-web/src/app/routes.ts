@@ -24,6 +24,7 @@ export const routes: Routes = [
     loadComponent: () => import('./shell.component.ts').then((file) => file.ShellComponent),
     children: [
       { path: '', pathMatch: 'full', title: titled('Hours'), loadComponent: () => import('./hours/hours.component.ts').then((file) => file.HoursComponent) },
+      { path: 'leave', title: titled('Leave'), loadComponent: () => import('./leave/leave.component.ts').then((file) => file.LeaveComponent) },
       { path: '**', title: titled('Page not found'), loadComponent: () => import('./not-found.component.ts').then((file) => file.NotFoundComponent) },
     ],
   },

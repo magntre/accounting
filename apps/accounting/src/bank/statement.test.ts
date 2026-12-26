@@ -41,6 +41,12 @@ test('lines are read by column name, and zero amounts and early dates are counte
   });
 });
 
+test('a day or a month may be written without its leading zero', () => {
+  const result = readStatement(Buffer.from('Date,Amount,Payee,Reference\n2/4/2026,1.00,A,x\n12/4/2026,1.00,B,x'), mapping, options);
+  assert.ok(!('refused' in result));
+  assert.deepEqual(result.lines.map(({ date }) => date), ['2026-04-02', '2026-04-12']);
+});
+
 test('columns are found by name in any order, and a date may be written year first', () => {
   const written: Mapping = { ...mapping, date: { column: 'Date', format: 'YYYY-MM-DD' } };
   const file = 'Reference,Amount,Payee,Date\r\nref 1,-2.00,Shop,2026-04-10';

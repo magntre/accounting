@@ -75,6 +75,29 @@ those secrets away, and keep a copy of it somewhere else. If it is lost, `setup`
 makes a key under a new name and everyone enrols an app again, each with a
 one-time code from the operator.
 
+To change the key, add a line above the old one: a name of up to 32 small
+letters, digits and `-`, a space and 32 new random bytes in base64, as
+`printf 'k-%s %s\n' "$(openssl rand -hex 4)" "$(openssl rand -base64 32)"`
+prints one. Then restart the web server so that it seals with the new key, and
+reseal what the old one sealed:
+
+```sh
+docker compose -p magntre --env-file "$MAGNTRE_HOME/images.env" -f deploy/compose.yaml \
+  restart accounting
+docker compose -p magntre --env-file "$MAGNTRE_HOME/images.env" -f deploy/compose.yaml \
+  run --rm -T \
+  -e ACCOUNTING_AUTHENTICATOR_KEY_FILE=/pki/authenticator.secret \
+  books users reseal --tenant "$(cat "$MAGNTRE_HOME/tenant")"
+```
+
+The run names the key it sealed under. If that is the old one, the new line is
+below it: move it above and start again. Run it a second time, and once for
+every other tenant whose users have an app. Only when each then prints `resealed
+0`, delete the old line and restart the web server again. Keep the old line with
+your copy of the key file while you keep a database backup made before the
+change, which only that key opens. Copy the new key file elsewhere, as you did
+the first one.
+
 It is started once `web.env` exists in `MAGNTRE_HOME`. Put a certificate a
 browser trusts, for the name people will use, in `web/server.pem` (with its
 chain) and its key in `web/server.key`, and write `web.env`:

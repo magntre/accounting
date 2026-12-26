@@ -43,6 +43,7 @@ test('a day-first date is read as one, and a date that is neither keeps what was
     return columnsAt(rows, 0, held && { skip: 0, date: { column: 'Date', format: held }, amount: 'Amount', description: [] }).date.format;
   };
   assert.deepEqual([format('12/03/2026', 'YYYY-MM-DD'), format('12 Mar 2026', 'YYYY-MM-DD'), format('12 Mar 2026')], ['DD/MM/YYYY', 'YYYY-MM-DD', 'DD/MM/YYYY']);
+  assert.equal(format('1/4/2026', 'YYYY-MM-DD'), 'DD/MM/YYYY');
 });
 
 test('a row of very many columns offers the first hundred', () => {

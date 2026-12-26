@@ -61,3 +61,10 @@ Remove it with `docker image rm` when the checkout goes.
 
 Each run makes a new server certificate. Chromium is told to accept that one public key
 (`--ignore-certificate-errors-spki-list`) and checks every other certificate as usual.
+
+## Pictures of the guide
+
+`./dev pictures` writes pictures for the [guide](../guide/README.md) to
+`docs/guide/pictures/`. It opens the real pages on invented figures, from
+`apps/web-e2e/pictures/data.ts`. Run it when a screen
+changes, and look at what changed before committing. It is not a required check.

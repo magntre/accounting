@@ -1,9 +1,8 @@
 # A demo of accounting on your own computer
 
-An invented New Zealand joinery business to click through, with its chart, a
-year-old opening position and the invoices and bills open at that date. Every
-person, address, number and amount is made up. The dates follow the day you make
-it.
+An invented New Zealand joinery business with about a year of books, to click
+through. Every person, address, number and amount is made up. The dates follow
+the day you make it.
 
 It runs the bundle in `deploy/` as its own Docker Compose project, reachable
 from this computer only, on ports 8743 and 9743.
@@ -30,5 +29,7 @@ demo mounts it from your checkout. Its files are in `~/.magntre-demo`.
 
 ## What to try
 
-- Look at the invoices and bills that are still open.
+- Code the bank lines still waiting.
+- Decide the held bank line and the held invoices.
+- Look at the GST return that is due, and record it as filed.
 - Open the reports, and follow a figure down to its entries.
