@@ -10,7 +10,7 @@ import { likelyTwice } from '../../src/documents/likely.ts';
 import { menuFigures } from '../../src/menu/figures.ts';
 import { documentDetail, documentList } from '../../src/documents/pages.ts';
 import { voidBill } from '../../src/documents/void.ts';
-import { payOther, undoOtherPayment, type OtherPayment } from '../../src/documents/paid-other.ts';
+import { payOther, planOtherPayment, undoOtherPayment, type OtherPayment } from '../../src/documents/paid-other.ts';
 import { payableFromBank, saveCoding } from '../../src/bank/coding.ts';
 import { exit, run, type Host } from '../../src/commands.ts';
 import { shownPlan } from '../../src/bank/submit-coding.ts';
@@ -558,7 +558,34 @@ test('a bill paid with other money is settled with its tax and history, listed w
     /bank_matches_line/,
   );
   assert.equal(await codeOf(pay({}, theirs)), undefined);
+  const plan = (given: typeof who & { lockedThrough?: string } = who, tenant = mine, change: Partial<OtherPayment> = {}) =>
+    planOtherPayment(server, tenant, bill, { ...asked, ...change }, given);
+  const nzd = (amount: string) => ({ amount, currency: 'NZD' });
+  const whole = await plan();
+  assert.ok(whole && !('refused' in whole));
+  assert.deepEqual(whole.entry.map(({ code, side, amount }) => `${code} ${side} ${amount.amount}`), [
+    '900 credit 4600', '800 debit 4600', '820 credit 600', '821 debit 600',
+  ]);
+  assert.equal(whole.entry[0]!.name, 'Own money');
+  assert.deepEqual(whole.tax, [{ row: 1, code: 'standard_purchase', net: nzd('4000'), tax: nzd('600'), gross: nzd('4600') }]);
+  assert.deepEqual([whole.date, whole.dueDay, whole.moved], ['2027-04-02', '2027-04-02', undefined]);
+  const late = await plan(locked);
+  assert.ok(late && !('refused' in late));
+  assert.deepEqual([late.moved?.bookedOn, typeof late.moved?.gst?.periodEnd, late.moved?.gst?.filed], ['2027-04-03', 'string', false]);
+  assert.equal(await plan(who, theirs), undefined);
+  const over = await plan(who, mine, { amount: '11501' });
+  assert.equal(over && 'refused' in over && over.refused[0]!.code, 'outstanding');
+  const written = () => server.withTenant(mine, async (client) =>
+    (await client.query<{ count: string }>(
+      `SELECT concat_ws(' ', (SELECT count(*) FROM postings), (SELECT count(*) FROM bank_matches),
+         (SELECT count(*) FROM allocations), (SELECT count(*) FROM tax_dues), (SELECT count(*) FROM events)) AS count`)).rows[0]!.count);
+  const before = await written();
+  await plan();
+  await plan(locked);
+  assert.equal(await written(), before);
   assert.deepEqual(await pay(), { id: asked.id });
+  const replanned = await plan();
+  assert.equal(replanned && 'refused' in replanned && replanned.refused[0]!.value, asked.id);
   assert.deepEqual(await pay(), { id: asked.id });
   assert.equal(await codeOf(pay({ amount: '1' })), 'payment_exists');
   assert.equal(await codeOf(pay({ date: '2027-04-01' })), 'payment_exists');
