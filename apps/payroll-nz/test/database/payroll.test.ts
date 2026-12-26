@@ -783,7 +783,8 @@ test('a pay run is worked out from approved hours, approved as it stands, replac
   assert.ok('pays' in earned);
   assert.deepEqual(earned.pays.map(({ alternativeDates, pay }) => [alternativeDates, pay.gross.minor]), [[[goodFriday], 36_000n]]);
   const easterMonday = { ...answer, date: parseDate('2027-03-29'), working: true, averagePay: true };
-  assert.ok('id' in (await answerWorkingDay(server, one!, easterMonday)));
+  const confirmed = await answerWorkingDay(server, one!, easterMonday);
+  assert.ok('id' in confirmed);
   const { employments } = await server.withTenant(tenant, (client) =>
     runFacts(client, tenant, parseDate('2027-03-29'), parseDate('2027-04-04')),
   );
@@ -801,6 +802,32 @@ test('a pay run is worked out from approved hours, approved as it stands, replac
   const average = averageOf({ ...past, records: past.records.filter(({ date }) => date !== '2027-03-04') }, of);
   assert.equal(typeof average === 'string' ? average : average.minor, 27_000n);
   assert.ok(past.records.some(({ id }) => paid.recordIds.includes(id)), 'the hours paid are among the records');
+  const away = async (date: string, kind: 'alternative') => {
+    const result = await enterLeave(server, one!, { employmentId, date: parseDate(date), hoursHundredths: 800n, kind });
+    assert.ok('id' in result, JSON.stringify(result));
+    assert.equal(await approveLeave(server, two!, [result.id]), undefined);
+    assert.ok('id' in (await answerWorkingDay(server, one!, { ...answer, date: parseDate(date), working: true, payHundredths: 800n })));
+    return result.id;
+  };
+  const stayed = await answerWorkingDay(server, one!, { ...easterMonday, working: false, averagePay: false, replaces: confirmed.id });
+  assert.ok('id' in stayed);
+  const dayOff = await away('2027-03-30', 'alternative');
+  const week = { ...request, from: parseDate('2027-03-29'), to: parseDate('2027-04-04'), payDate: parseDate('2027-04-07') };
+  const rested = await calculateRun(server, one!, week, parseDate('2027-04-05'));
+  assert.ok('id' in rested, JSON.stringify(rested));
+  assert.equal(await approveRun(server, two!, rested.id), undefined);
+  const removed = await enterLeave(server, one!, { employmentId, date: parseDate('2027-03-30'), hoursHundredths: 0n, kind: 'alternative', replaces: dayOff });
+  assert.ok('id' in removed, JSON.stringify(removed));
+  assert.equal(await approveLeave(server, two!, [removed.id]), undefined);
+  await away('2027-03-31', 'alternative');
+  const redone = await calculateRun(server, one!, { ...week, replaces: rested.id }, parseDate('2027-04-05'));
+  assert.ok('id' in redone, JSON.stringify(redone));
+  assert.equal(await approveRun(server, two!, redone.id), undefined);
+  await away('2027-04-13', 'alternative');
+  const next = await server.withTenant(tenant, (client) => runFacts(client, tenant, parseDate('2027-04-12'), parseDate('2027-04-18'), parseDate('2027-04-05')));
+  const balance = next.employments.find(({ id }) => id === employmentId)!;
+  assert.deepEqual([balance.taken, balance.earned], [[{ kind: 'alternative', date: '2027-03-31' }], [goodFriday]]);
+  assert.deepEqual(balance.leave.map(({ kind, hundredths }) => [kind, hundredths]), [['alternative', 800n]]);
   for (const table of ['pay_runs', 'pay_run_pays', 'pay_run_approvals', 'pay_run_postings', 'pay_run_posting_answers']) {
     assert.equal(await count(theirs, table), 0);
     await assert.rejects(all(server, tenant, `DELETE FROM ${table}`), /permission denied/);

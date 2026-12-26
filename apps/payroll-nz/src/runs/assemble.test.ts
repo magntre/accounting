@@ -67,7 +67,7 @@ test('the approved hours of a period are paid at the rate of the terms, with the
 test('anything waiting for approval or not worked out yet refuses the run and says who and why', () => {
   const [first] = cook.hours;
   assert.match(refusal({ hours: [{ ...first!, approved: false }] }), /E01 as Cook: has hours or leave waiting/);
-  assert.match(refusal({ leave: [{ id: 'l', date: day('2027-03-04'), kind: 'sick', approved: true }] }), /leave pay yet/);
+  assert.match(refusal({ leave: [{ id: 'l', date: day('2027-03-04'), kind: 'annual', approved: true }] }), /does not work those out yet/);
   assert.match(refusal({ leave: [{ id: 'l', date: day('2027-03-04'), kind: 'unpaid', approved: false }] }), /waiting for approval/);
   assert.match(refusal({ hours: [], terms: [{ ...cook.terms[0]!, ratePer: 'year' }] }), /not paid by the hour/);
   assert.match(refusal({ hours: [{ ...first!, overtimeHundredths: 100n }] }), /overtime/);
@@ -234,7 +234,7 @@ test('a public holiday not worked is paid from the pattern of the terms, one wor
   assert.deepEqual(overEaster({ leave: [entered] }).leaveIds, ['l']);
   assert.equal(overEaster({ answers: new Map([[goodFriday, { working: false }]]) }).gross, 96_000n);
   assert.equal(overEaster({ hours: [] }).gross, 24_000n);
-  assert.match(refusal({ hours: fourDays, leave: [{ ...entered, kind: 'sick' }] }, easter, { today: day('2027-03-29') }), /leave pay yet/);
+  assert.deepEqual(overEaster({ leave: [{ ...entered, kind: 'sick' }] }), { gross: 120_000n, alternativeDates: [], leaveIds: ['l'], lines: 2 });
 });
 
 test('without fixed days a public holiday needs a confirmed answer, and hours where the terms set none', () => {
@@ -311,4 +311,117 @@ test('a holiday on a weekend that would not be worked is paid on the following w
   );
   assert.match(refusal({ ...sinceLastYear, hours, terms: [{ ...sinceLastYear.terms[0]!, workPattern: 'not-specified' }] }, summer, facts), /say first whether 2026-12-26/);
   assert.match(refusal({}, { anniversaryDayInPeriod: true }), /anniversary day/);
+});
+
+const away = (date: string, kind: 'sick' | 'bereavement' | 'family-violence' | 'alternative' = 'sick') => ({ id: `l${date}`, date: day(date), kind, approved: true });
+
+const paid = (change: Partial<Employed>) => {
+  const result = run({ ...sinceLastYear, ...change }, {}, { switchesOn: day('2025-01-01') });
+  assert.ok('pays' in result, JSON.stringify('refused' in result && result.refused));
+  return result.pays[0]!.pay;
+};
+
+test('sick, bereavement and family violence days are paid as days of the terms, without hours worked', () => {
+  const pay = paid({ leave: [away('2027-03-04'), away('2027-03-05', 'family-violence')] });
+  assert.equal(pay.gross.minor, 72_000n + 2n * 24_000n);
+  const lines = pay.lines.flatMap((line) => (line.kind === 'leave' ? [[line.leave, line.takenOn, line.amount.minor]] : []));
+  assert.deepEqual(lines, [['sick', '2027-03-04', 24_000n], ['family-violence', '2027-03-05', 24_000n]]);
+  assert.equal(paid({ hours: [], leave: [away('2027-03-04', 'bereavement')] }).gross.minor, 24_000n);
+});
+
+test('a day not otherwise worked is paid nothing and uses no leave', () => {
+  const taken = Array.from({ length: 10 }, (_, index) => ({ kind: 'sick' as const, date: day(`2027-01-${String(index + 11)}`) }));
+  assert.equal(paid({ taken, leave: [away('2027-03-06')] }).gross.minor, 72_000n);
+  assert.match(refusal({ ...sinceLastYear, taken, leave: [away('2027-03-04')] }, {}, { switchesOn: day('2025-01-01') }), /more than is left/);
+});
+
+test('sick leave counts what was left at the switch, and needs it on record', () => {
+  const leave = [away('2027-03-04')];
+  const before = { switchesOn: day('2027-03-01') };
+  assert.match(refusal({ ...sinceLastYear, leave }, {}, before), /no opening leave/);
+  const left = (sickHundredths: bigint) => ({ ...sinceLastYear, leave, openingLeave: { sickSince: day('2026-07-01'), sickHundredths, alternativeHundredths: 0n } });
+  assert.ok('pays' in run(left(100n), {}, before));
+  assert.match(refusal(left(0n), {}, before), /more than is left/);
+  assert.match(refusal(left(150n), {}, before), /part day of sick leave/);
+});
+
+test('leave before six months, a part day worked and an unconfirmed day refuse the person', () => {
+  const leave = [away('2027-03-04', 'bereavement')];
+  assert.match(refusal({ leave }), /before it is earned/);
+  const since = { switchesOn: day('2025-01-01') };
+  assert.match(refusal({ ...sinceLastYear, leave: [away('2027-03-01')] }, {}, since), /part days/);
+  assert.match(refusal({ ...sinceLastYear, leave, continues: true }, {}, since), /earlier employment/);
+  assert.match(refusal({ ...sinceLastYear, leave: [{ ...leave[0]!, hundredths: 400n }] }, {}, since), /less than the day/);
+  const open = [{ ...sinceLastYear.terms[0]!, workPattern: 'not-specified' }];
+  assert.match(refusal({ ...sinceLastYear, terms: open, leave }, {}, since), /say first whether 2027-03-04/);
+});
+
+test('an alternative holiday is paid as the day and needs one that was earned or brought over', () => {
+  const leave = [away('2027-03-04', 'alternative')];
+  const since = { switchesOn: day('2025-01-01') };
+  assert.equal(paid({ leave, earned: [day('2027-01-01')] }).gross.minor, 96_000n);
+  assert.match(refusal({ ...sinceLastYear, leave }, {}, since), /more than is left/);
+  const used = { ...sinceLastYear, leave, earned: [day('2027-01-01')], taken: [{ kind: 'alternative' as const, date: day('2027-02-10') }] };
+  assert.match(refusal(used, {}, since), /more than is left/);
+  const openingLeave = { sickSince: null, sickHundredths: null, alternativeHundredths: 100n };
+  assert.ok('pays' in run({ ...sinceLastYear, leave, openingLeave }, {}, { switchesOn: day('2027-03-01') }));
+  assert.match(refusal({ ...sinceLastYear, leave }), /no opening leave/);
+});
+
+test('gross to net as IR335 works code M: 52 weeks through the bands with the 1.75% levy, KiwiSaver 4% of gross', () => {
+  const net = (change: Partial<Employed>) => {
+    const pay = paid(change);
+    return [pay.gross.minor, pay.paye.minor, pay.kiwisaverEmployee.minor, pay.net.minor];
+  };
+  const terms = sinceLastYear.terms[0]!;
+  const fixed = {
+    terms: [{ ...terms, rateCents: 2600n }],
+    hours: ['2027-03-01', '2027-03-02', '2027-03-03', '2027-03-05'].map((date) => shift(date)),
+    leave: [away('2027-03-04')],
+  };
+  assert.deepEqual(net(fixed), [104_000n, 18_059n, 4_160n, 81_781n]);
+  const varying = {
+    terms: [{ ...terms, rateCents: 2800n, workPattern: 'not-specified' }],
+    leave: [away('2027-03-04')],
+    answers: new Map([[day('2027-03-04'), { working: true, hundredths: 600n }]]),
+  };
+  assert.deepEqual(net(varying), [84_000n, 14_070n, 3_360n, 66_570n]);
+});
+
+test('leave taken away is ignored, and average daily pay chosen for a day is used and refused over a gap', () => {
+  const since = { switchesOn: day('2025-01-01') };
+  assert.equal(paid({ leave: [{ ...away('2027-03-04'), hundredths: 0n }] }).gross.minor, 72_000n);
+  const answers = new Map([[day('2027-03-04'), { working: true, average: true }]]);
+  assert.match(refusal({ ...sinceLastYear, leave: [away('2027-03-04')], answers }, {}, since), /no earnings to average/);
+});
+
+test('family violence leave has ten days a year of its own, and two alternative days need two earned', () => {
+  const since = { switchesOn: day('2025-01-01') };
+  const tenDays = Array.from({ length: 10 }, (_, index) => ({ kind: 'family-violence' as const, date: day(`2027-01-${index + 11}`) }));
+  const leave = [away('2027-03-04', 'family-violence')];
+  assert.match(refusal({ ...sinceLastYear, taken: tenDays, leave }, {}, since), /more than is left/);
+  assert.equal(paid({ taken: tenDays, leave: [away('2027-03-04')] }).gross.minor, 96_000n);
+  const two = [away('2027-03-04', 'alternative'), away('2027-03-05', 'alternative')];
+  assert.match(refusal({ ...sinceLastYear, leave: two, earned: [day('2027-01-01')] }, {}, since), /2027-03-05 .*more than is left/);
+  assert.equal(paid({ leave: two, earned: [day('2027-01-01'), day('2027-02-06')] }).gross.minor, 120_000n);
+});
+
+test('leave paid by a later run counts, and sick leave not earned on time at the switch refuses', () => {
+  const since = { switchesOn: day('2025-01-01') };
+  const later = Array.from({ length: 10 }, (_, index) => ({ kind: 'sick' as const, date: day(`2027-04-${index + 11}`) }));
+  const leave = [away('2027-03-04')];
+  assert.match(refusal({ ...sinceLastYear, taken: later, leave }, {}, since), /2027-03-04 .*more than is left/);
+  const alternative = { taken: [{ kind: 'alternative' as const, date: day('2027-04-12') }], leave: [away('2027-03-04', 'alternative')] };
+  assert.match(refusal({ ...sinceLastYear, ...alternative, earned: [day('2027-01-01')] }, {}, since), /more than is left/);
+  const openingLeave = { sickSince: null, sickHundredths: null, alternativeHundredths: 0n };
+  const before = { switchesOn: day('2027-03-01') };
+  assert.match(refusal({ ...sinceLastYear, leave, openingLeave }, {}, before), /earned no sick leave/);
+});
+
+test('six months completed only on the switch date leave no sick leave to bring over', () => {
+  const starts = day('2026-09-01');
+  const openingLeave = { sickSince: null, sickHundredths: null, alternativeHundredths: 0n };
+  const change = { ...sinceLastYear, starts, leave: [away('2027-03-04')], openingLeave };
+  assert.ok('pays' in run(change, {}, { switchesOn: day('2027-03-01') }));
+  assert.match(refusal({ ...change, starts: day('2026-08-28') }, {}, { switchesOn: day('2027-03-01') }), /earned no sick leave/);
 });
