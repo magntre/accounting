@@ -40,9 +40,10 @@ It is approved the same way. The books keep it in NZ dollars, at the exchange
 rate of the bill date, or of the latest of a few days before it when that date
 has none. Before the first one, ask the person who runs the server to add the
 rates and to set the account this needs ([operator
-guide](../operator/bank-accounts-and-coding.md#exchange-rates)). Such a bill
-cannot yet be paid from a bank line. A bill in another foreign currency cannot
-be booked.
+guide](../operator/bank-accounts-and-coding.md#exchange-rates)). The person who
+runs the server [pays such a bill from a bank
+line](../operator/bank-accounts-and-coding.md#paying-a-bill-in-eur-or-usd). A bill
+in another foreign currency cannot be booked.
 
 ## Discarding a draft
 

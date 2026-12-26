@@ -101,7 +101,8 @@ came in than on the day you paid it.
 - A payout of US dollars or euros into your NZ dollar account cannot be coded in
   the browser yet, and its fee is not a second part: the person who runs the
   server codes it from the command line.
-- An invoice or bill cannot be paid from these lines yet.
+- A bill in the account's currency is paid from these lines as from any other.
+  An invoice cannot be paid from them yet.
 
 ## Put a file on a line
 

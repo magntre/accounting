@@ -158,15 +158,16 @@ payout or a customer's payment. No part names an account with the role
 needs a second income account for its other sales.
 
 A part that pays an open invoice or bill names it instead of an account, by the id
-that `open-items list` shows, and takes only `document` and `amount`:
+that `open-items list` shows, and takes `document` and `amount`:
 
 ```json
 [{ "document": "<id>", "amount": "-400.00" }]
 ```
 
 The amount is signed as the line is: money in pays an invoice, money out a bill,
-at most what is outstanding, one part for each document, and in the document's own
-currency. Paying moves `receivable` or `payable` and, where the
+at most what is outstanding, one part for each document. It is in the line's
+currency, which is the document's own, except for
+[a bill in EUR or USD paid from a home currency account](#paying-a-bill-in-eur-or-usd). Paying moves `receivable` or `payable` and, where the
 document has tax, the share of it that now falls due from `tax_pending` to `tax`.
 A bill whose supply information is not held is
 warned about. The payment still moves the tax to the tax account, so hold the
@@ -221,9 +222,27 @@ makes no gain or loss. A fee kept from the payout is a second part with a minus
 amount, converted at the line's rate; only the difference between that and the
 value carried goes to `fx_result`. The payments have to be booked into the
 gateway account first: taking more than it holds is refused. Money put into a
-gateway account from such a line, a second gateway part, paying an invoice or
-bill, and a payout between two foreign currencies are not built and are
-refused.
+gateway account from such a line, a second gateway part, paying an invoice in EUR
+or USD, paying a document in another currency than the line's other than
+[a bill from a home currency account](#paying-a-bill-in-eur-or-usd), and a payout
+between two foreign currencies are not built and are refused.
+
+#### Paying a bill in EUR or USD
+
+An approved bill in EUR or USD is paid from a bank account in its currency, with
+`document` and `amount` as above, or from a home currency account. From the home
+currency account `amount` is what left it, and `settles` what that pays of the
+bill, in the bill's currency and with the same sign:
+
+```json
+[{ "document": "<id>", "amount": "-165.00", "settles": "-100.00" }]
+```
+
+The bill gives up its share of the home value it was booked at, worked over
+everything paid so far, so the payment that clears it gives up what is left. The
+difference from what was paid, or from the value the foreign currency account
+gives up, goes to `fx_result`. Tax that falls due on payment keeps the bill's
+rate.
 
 A payout into the home currency account is coded on that line with one part for
 each currency the gateway paid out. `amount` is what arrived for it, in the home

@@ -352,7 +352,7 @@ export type CodingPart =
       fee?: string;
       feeAccount?: string;
     }
-  | { document: string; amount: string };
+  | { document: string; amount: string; settles?: string };
 
 export type CodingContact = { id: string } | { name: string };
 

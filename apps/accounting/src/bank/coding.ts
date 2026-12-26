@@ -82,13 +82,18 @@ export async function storedLine(client: PoolClient, tenant: string, line: strin
   return rows[0];
 }
 
-type DocumentRow = Omit<OpenDocument, 'paid' | 'lines'> &
+type DocumentRow = Omit<OpenDocument, 'paid' | 'released' | 'lines'> &
   Pick<OpenDocument['lines'][number], 'taxRow' | 'supplyInfo'> & {
     paid: string;
     gross: string;
     tax: string;
     dueGross: string;
     dueTax: string;
+    released: string;
+    homeGross: string | null;
+    homeTax: string | null;
+    dueHomeGross: string;
+    dueHomeTax: string;
   };
 
 export const payableFromBank = `d.removed_at IS NULL AND d.source_id IS NULL AND NOT EXISTS (SELECT FROM postings u
@@ -107,13 +112,20 @@ async function openDocuments(client: PoolClient, tenant: string, parts: Part[]):
        (l.gross - ${creditedLine('gross', 'l')})::text AS gross, (l.tax - ${creditedLine('tax', 'l')})::text AS tax,
        coalesce(u.gross, 0)::text AS "dueGross",
        coalesce(u.tax, 0)::text AS "dueTax",
-       ${paidFromBank}::text AS paid
+       l.home_gross::text AS "homeGross", l.home_tax::text AS "homeTax",
+       coalesce(u.home_gross, 0)::text AS "dueHomeGross",
+       coalesce(u.home_tax, 0)::text AS "dueHomeTax",
+       ${paidFromBank}::text AS paid,
+       (SELECT coalesce(sum(a.home_released), 0) FROM allocations a
+        JOIN bank_matches m ON m.tenant_id = a.tenant_id AND m.id = a.match_id AND m.released_at IS NULL
+        WHERE a.tenant_id = d.tenant_id AND a.document_id = d.id)::text AS released
      FROM documents d
      JOIN document_lines l ON l.tenant_id = d.tenant_id AND l.document_id = d.id
      LEFT JOIN tax_rows t ON t.tenant_id = l.tenant_id AND t.document_id = l.document_id AND t.position = l.position
      LEFT JOIN supply_information s ON s.tenant_id = d.tenant_id AND s.document_id = d.id
      LEFT JOIN LATERAL (
-       SELECT sum(x.gross) AS gross, sum(x.tax) AS tax FROM tax_dues x
+       SELECT sum(x.gross) AS gross, sum(x.tax) AS tax, sum(x.home_gross) AS home_gross, sum(x.home_tax) AS home_tax
+       FROM tax_dues x
        JOIN bank_matches m ON m.tenant_id = x.tenant_id AND m.posting_id = x.posting_id AND m.released_at IS NULL
        WHERE x.tenant_id = t.tenant_id AND x.tax_row_id = t.id) u ON true
      WHERE d.tenant_id = $1 AND d.id = ANY($2::uuid[]) AND ${payableFromBank}
@@ -121,11 +133,22 @@ async function openDocuments(client: PoolClient, tenant: string, parts: Part[]):
     [tenant, ids],
   );
   const found = new Map<string, OpenDocument>();
-  for (const { id, kind, number, currency, paid, taxRow, supplyInfo, gross, tax, dueGross, dueTax } of rows) {
-    const document = found.get(id) ?? { id, kind, number, currency, paid: BigInt(paid), lines: [] };
+  for (const row of rows) {
+    const { id, kind, number, currency, taxRow, supplyInfo } = row;
+    const paid = BigInt(row.paid);
+    const document = found.get(id) ?? { id, kind, number, currency, paid, released: BigInt(row.released), lines: [] };
     found.set(id, document);
-    const amounts = { gross: BigInt(gross), tax: BigInt(tax), dueGross: BigInt(dueGross), dueTax: BigInt(dueTax) };
-    document.lines.push({ taxRow, supplyInfo, ...amounts });
+    const amounts = { gross: BigInt(row.gross), tax: BigInt(row.tax), dueGross: BigInt(row.dueGross), dueTax: BigInt(row.dueTax) };
+    const home =
+      row.homeGross === null
+        ? undefined
+        : {
+            gross: BigInt(row.homeGross),
+            tax: BigInt(row.homeTax!),
+            dueGross: BigInt(row.dueHomeGross),
+            dueTax: BigInt(row.dueHomeTax),
+          };
+    document.lines.push({ taxRow, supplyInfo, ...amounts, home });
   }
   return [...found.values()];
 }
@@ -409,12 +432,13 @@ async function saveMatch(
     );
     await saveDue(client, tenant, { taxRow: id, net: row.net, tax: row.tax, gross: row.gross }, posting, date, home);
   }
-  for (const { position, document, amount: allocated, dues } of paid) {
+  for (const { position, document, amount: allocated, released, dues } of paid) {
     await client.query(
-      'INSERT INTO allocations (tenant_id, match_id, position, document_id, amount) VALUES ($1, $2, $3, $4, $5)',
-      [tenant, match, position, document, String(allocated)],
+      `INSERT INTO allocations (tenant_id, match_id, position, document_id, amount, home_released)
+       VALUES ($1, $2, $3, $4, $5, $6)`,
+      [tenant, match, position, document, String(allocated), released === undefined ? null : String(released)],
     );
-    for (const due of dues) await saveDue(client, tenant, due, posting, date);
+    for (const due of dues) await saveDue(client, tenant, due, posting, date, due.home);
   }
 }
 

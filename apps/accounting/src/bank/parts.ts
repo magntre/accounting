@@ -22,7 +22,7 @@ export type CodedPart = {
   feeAccount?: string;
   document?: undefined;
 };
-export type DocumentPart = { document: string; amount: string; account?: undefined; tax?: undefined };
+export type DocumentPart = { document: string; amount: string; settles?: string; account?: undefined; tax?: undefined };
 export type Part = CodedPart | DocumentPart;
 export type Account = { id: string; code: string; role: string | null; bank: boolean };
 export type Side = 'debit' | 'credit';
@@ -52,7 +52,7 @@ export type Foreign = {
 export type Drawn = { account: string; currency: string; amount: bigint; value: bigint };
 export type Payouts = { clearing: string; result?: string; released: Map<number, bigint> };
 
-export type Paid = Allocation & { position: number };
+export type Paid = Allocation & { position: number; taxCurrency: string };
 export type Coding = {
   lines: EntryPart[];
   rows: TaxRow[];
@@ -75,15 +75,16 @@ export type Given = {
 
 const payoutFields = ['currency', 'taken', 'fee', 'feeAccount'];
 const fields = ['account', 'amount', 'tax', 'reason', 'supplyInfo', ...payoutFields];
-const documentFields = ['document', 'amount'];
+const documentFields = ['document', 'amount', 'settles'];
 
 const badParts = () =>
   refused({
     code: 'bad_parts',
     message:
       `the parts are a JSON array of 1 to ${mostParts} objects of texts: account and amount, ` +
-      'and tax, reason and supplyInfo, or document and amount; a payout from a gateway account in ' +
-      'another currency also has currency and taken, and, when the gateway kept a fee, fee and feeAccount',
+      'and tax, reason and supplyInfo, or document and amount, and settles when the document is in another ' +
+      'currency; a payout from a gateway account in another currency also has currency and taken, and, ' +
+      'when the gateway kept a fee, fee and feeAccount',
   });
 
 export function readParts(bytes: Uint8Array): Part[] | Refused {
@@ -130,19 +131,41 @@ export function accountProblem(account: Account, tax: string | undefined, regist
 }
 
 type Roles = { tax?: Account; taxPending?: Account; receivable?: Account; payable?: Account };
+type Moved = { settled: EntryPart[]; due: EntryPart[] };
 
 function allocate(
   { kind, tax }: Allocation,
   value: bigint,
   { receivable, payable, ...roles }: Roles,
-): EntryPart[] | Refusal {
+): Moved | Refusal {
   const settled = kind === 'invoice' ? receivable : payable;
   const needed = kind === 'invoice' ? 'receivable' : 'payable';
   const missing = !settled ? needed : tax && !roles.tax ? 'tax' : tax && !roles.taxPending ? 'tax_pending' : undefined;
-  if (missing) return { code: 'no_role', message: `no account has the role ${missing}: run accounts role first` };
+  if (missing) return noRole(missing);
   const due = kind === 'invoice' ? tax : -tax;
   const moved = due ? [...entryPart(roles.taxPending!.id, -due, 'credit'), ...entryPart(roles.tax!.id, due, 'credit')] : [];
-  return [...entryPart(settled!.id, value, 'credit'), ...moved];
+  return { settled: entryPart(settled!.id, value, 'credit'), due: moved };
+}
+
+const noRole = (role: string) => ({ code: 'no_role', message: `no account has the role ${role}: run accounts role first` });
+
+type Settling = { home: string; line: { amount: bigint; currency: string }; paid: bigint };
+type Settled = { amount: bigint; currency: string; paid: bigint };
+
+function settledBy(part: DocumentPart, { currency, kind }: OpenDocument, { home, line, paid }: Settling): Settled | Refusal & { column: string } {
+  const problem = (column: string, code: string, message: string) => ({ column, code, message });
+  const abroad = currency !== line.currency;
+  if (abroad && line.currency !== home) return problem('document', 'not-built', `the ${kind} is in another currency than the line`);
+  if (currency !== home && kind === 'invoice') {
+    return problem('document', 'not-built', 'paying an invoice in another currency than the home currency is not built yet');
+  }
+  if (!abroad) {
+    const unused = problem('settles', 'bad_parts', 'settles goes with a document in another currency than the line');
+    return part.settles === undefined ? { amount: paid, currency, paid } : unused;
+  }
+  const amount = signedAmount(part.settles ?? '', currency);
+  if (amount && amount > 0n === paid > 0n) return { amount, currency, paid };
+  return problem('settles', 'bad_amount', `say in settles what it settles in ${currency}, with the sign of the amount`);
 }
 
 export const asksSupplyInfo = (direction: TaxCode['direction'], taxed: boolean) => direction === 'purchase' && taxed;
@@ -236,6 +259,8 @@ export function judgeCoding(parts: Part[], given: Given): Coding | Refused {
   let converted = 0n;
   let valued = 0n;
   let drawn: Drawn | undefined;
+  let settledAbroad = 0n;
+  const settling: EntryPart[] = [];
   const taken: Drawn[] = [];
   const badAt = (row: number) => (column: string, code: string, message: string) => problems.push({ code, row, column, message });
   function judged(part: CodedPart, value: bigint, sold: bigint, position: number, foreignAmount?: bigint) {
@@ -321,10 +346,6 @@ export function judgeCoding(parts: Part[], given: Given): Coding | Refused {
       if (taxAccount) lines.push(...entryPart(taxAccount.id, tax, 'credit'));
       continue;
     }
-    if (part.document !== undefined && foreign) {
-      bad('document', 'not-built', 'paying a document from a foreign currency account is not built yet');
-      continue;
-    }
     if (part.document !== undefined) {
       const value = signedAmount(part.amount, line.currency);
       const document = open.get(part.document.toLowerCase());
@@ -332,12 +353,19 @@ export function judgeCoding(parts: Part[], given: Given): Coding | Refused {
       else total += value;
       if (!document) bad('document', 'unknown_document', 'there is no open item with this id');
       if (!value || !document) continue;
+      const settles = settledBy(part, document, { home: homeCurrency, line, paid: value });
+      if ('column' in settles) {
+        bad(settles.column, settles.code, settles.message);
+        continue;
+      }
       if (paid.some((earlier) => earlier.document === document.id)) {
         bad('document', 'twice', 'one part pays a document: add its amounts up');
         continue;
       }
-      const allocation = judgeAllocation(value, document, {
-        currency: line.currency,
+      const abroad = document.currency !== homeCurrency;
+      const inHome = abroad ? document : { ...document, lines: document.lines.map((each) => ({ ...each, home: undefined })) };
+      const allocation = judgeAllocation(settles.amount, inHome, {
+        currency: settles.currency,
         country,
         registered: settings !== undefined,
       });
@@ -345,14 +373,47 @@ export function judgeCoding(parts: Part[], given: Given): Coding | Refused {
         for (const { code, message } of allocation.refused) bad('document', code, message);
         continue;
       }
-      const moved = allocate(allocation, value, roles);
-      if (!Array.isArray(moved)) {
+      const moved = allocate(allocation, settles.amount, roles);
+      if ('code' in moved) {
         bad('document', moved.code, moved.message);
         continue;
       }
-      lines.push(...moved);
       warnings.push(...allocation.warnings.map((warning) => `part ${position}: ${warning}`));
-      paid.push({ ...allocation, position });
+      paid.push({ ...allocation, position, taxCurrency: homeCurrency });
+      if (settles.currency === homeCurrency) {
+        lines.push(...moved.settled, ...moved.due);
+        continue;
+      }
+      lines.push(...moved.due);
+      const clearing = holding('fx_clearing');
+      const { released } = allocation;
+      if (!clearing) {
+        const { code, message } = noRole('fx_clearing');
+        bad('document', code, message);
+        continue;
+      }
+      if (released === undefined) {
+        bad('document', 'not-built', 'this document carries no home value to release');
+        continue;
+      }
+      const inDocument = (each: EntryPart) => ({ ...each, currency: settles.currency });
+      const homeValue = -released;
+      settling.push(...moved.settled.map(inDocument));
+      lines.push(...entryPart(clearing.id, homeValue, 'credit'));
+      if (foreign) {
+        valued += homeValue;
+        settledAbroad += settles.amount;
+        continue;
+      }
+      const difference = homeValue - settles.paid;
+      const result = holding('fx_result');
+      if (difference && !result) {
+        const { code, message } = noRole('fx_result');
+        bad('document', code, message);
+        continue;
+      }
+      settling.push(...entryPart(clearing.id, settles.amount, 'debit').map(inDocument));
+      lines.push(...entryPart(result?.id ?? '', difference, 'debit'));
       continue;
     }
     const account = known.get(part.account);
@@ -407,13 +468,14 @@ export function judgeCoding(parts: Part[], given: Given): Coding | Refused {
     const money = [
       ...entryPart(line.bank, line.amount, 'debit'),
       ...(drawn ? entryPart(drawn.account, drawn.amount, 'credit') : []),
-      ...entryPart(clearing, line.amount - (drawn?.amount ?? 0n), 'credit'),
+      ...entryPart(clearing, line.amount - (drawn?.amount ?? 0n) - settledAbroad, 'credit'),
     ];
     const passed = carried - (drawn?.value ?? 0n);
     const home = [...entryPart(clearing, passed, 'debit'), ...lines, ...entryPart(result!, difference, 'credit')];
     lines.splice(0, lines.length, ...money.map((each) => ({ ...each, currency: line.currency })));
     lines.push(...home.map((each) => ({ ...each, currency })));
   }
+  lines.push(...settling);
   const sales = rows.some((row) => row.direction === 'sale' && row.gross > 0n);
   const hint = "a gateway payout or a customer's payment of an invoice goes to a clearing account with the code outside, not to sales";
   return { lines, rows, paid, warnings, hints: sales ? [hint] : [], carried, drawn: taken };
