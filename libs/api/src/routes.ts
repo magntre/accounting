@@ -337,10 +337,13 @@ export type CodingSaveRequest = CodingPlanRequest & { plan: string };
 
 export type EntryLineView = { code: string; name: string; side: 'debit' | 'credit'; amount: Money };
 
+export type AppliedRate = { quoted: string; quote: 'foreign_per_home' | 'home_per_foreign'; date: string; source: string };
+
 export type CodingPlan = {
   plan: string;
   date: string;
   amount: Money;
+  rate: AppliedRate | null;
   entry: EntryLineView[];
   tax: { row: number; code: string; net: Money; tax: Money; gross: Money }[];
   paid: { row: number; kind: 'invoice' | 'bill'; number: string; amount: Money; tax: Money }[];

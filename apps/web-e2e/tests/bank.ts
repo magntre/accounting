@@ -61,6 +61,7 @@ const plan: CodingPlan = {
   plan: 'seen',
   date: '2026-03-12',
   amount: money('241500'),
+  rate: null,
   entry: [
     { code: '1000', name: 'Everyday account', side: 'debit', amount: money('241500') },
     { code: '4000', name: 'Sales', side: 'credit', amount: money('210000') },
