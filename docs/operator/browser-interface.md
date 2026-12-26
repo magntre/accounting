@@ -74,7 +74,9 @@ its token. It takes no cookie, and no other route takes the token. It books noth
 
 `prepare_coding` checks a coding as saving would and keeps it as a proposal for seven days: one for
 a line, a newer one replacing it whoever prepared it, and at most 100 for a user. It writes no posting, and `events` gets
-`proposal_prepared`. The screen does not offer `books.prepare` yet, and there is none to confirm a
+`proposal_prepared` with the user, the line and the assistant. The same proposal sent again over the same connection
+writes nothing and one connection may prepare 30 times a minute. A proposal is dropped when its connection is withdrawn
+or ended; one whose connection only runs out stays for the rest of its seven days. The screen does not offer `books.prepare` yet, and there is none to confirm a
 proposal on. A books export leaves proposals out.
 
 `account_lines` gives descriptions, contacts, notes and documents only with `books.bank` too. A tool

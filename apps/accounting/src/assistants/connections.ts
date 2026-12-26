@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import { grantSeconds, pendingSeconds } from '../../../../libs/assistant-access/src/access.ts';
 import { record, type Actor } from '../users/events.ts';
+import { dropProposals } from './proposals.ts';
 
 export type Connection = { id: string; client: string; user: string; scopes: string[]; allowed: Date; ends: Date };
 export type Which = { user?: string; id?: string };
@@ -51,6 +52,7 @@ export async function withdraw(client: PoolClient, { tenant, by, now, why }: Wit
       [tenant, connection.id],
     );
     if (!rows[0]) continue;
+    await dropProposals(client, tenant, { connection: connection.id });
     const subject = await assistantId(client, tenant, connection.client);
     await record(client, { tenant, at: now, by, action: 'assistant_withdrawn', subject, of: rows[0].user, reason: why });
     withdrawn++;
@@ -60,5 +62,6 @@ export async function withdraw(client: PoolClient, { tenant, by, now, why }: Wit
 
 export async function endAll(client: PoolClient, withdrawal: Withdrawal, user: string): Promise<void> {
   await withdraw(client, withdrawal, { user });
+  await dropProposals(client, withdrawal.tenant, { user });
   await client.query('DELETE FROM assistant_tokens WHERE tenant_id = $1 AND user_id = $2', [withdrawal.tenant, user]);
 }

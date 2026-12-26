@@ -1,6 +1,6 @@
 import { Body, Controller, Get, HttpCode, Inject, Param, Post, Req } from '@nestjs/common';
 import { routes, type CodingChoices, type CodingPlan, type CodingProposal, type CodingSaved, type CodingUndone, type LineCoding } from '../../../../libs/api/src/routes.ts';
-import { prepareProposal } from '../assistants/proposals.ts';
+import { prepareProposal, type Preparing } from '../assistants/proposals.ts';
 import { readAnnotation, type Annotation } from '../bank/annotation.ts';
 import { codingChoices } from '../bank/choices.ts';
 import { mostParts, partsFrom, type Part } from '../bank/parts.ts';
@@ -101,7 +101,7 @@ export class CodingController {
       ['line', 'parts'],
     ),
   })
-  async prepare(@Req() request: SignedInRequest & { assistant?: string }, @Param('line') line: string, @Body() body: unknown): Promise<CodingProposal> {
+  async prepare(@Req() request: SignedInRequest & { assistant?: Preparing['assistant'] }, @Param('line') line: string, @Body() body: unknown): Promise<CodingProposal> {
     const { assistant, session } = request;
     if (!assistant) throw new ApiError('forbidden');
     const given = fields(body);

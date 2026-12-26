@@ -3,12 +3,14 @@ import type { Type } from '@nestjs/common';
 import { ROUTE_ARGS_METADATA } from '@nestjs/common/constants.js';
 import { RouteParamtypes } from '@nestjs/common/enums/route-paramtypes.enum.js';
 import type { AccountLinesPage, AssistantScope } from '../../../../libs/api/src/routes.ts';
+import type { Clock } from '../../../../libs/signin/src/clock.ts';
 import { ApiError, codeFor, errors, type ErrorCode } from '../../../../libs/signin/src/web/errors.ts';
+import { RateLimit } from '../../../../libs/signin/src/web/limits.ts';
 import type { Input, OfferedTool, Property } from '../web/offered.ts';
 import { allowed, prepareCodings, readBank, readCoding } from '../web/permissions.ts';
 import type { Served } from './protocol.ts';
 
-export type Caller = { tenant: string; user: string; role: string; client: string; scopes: string[] };
+export type Caller = { tenant: string; user: string; role: string; client: string; connection: string; scopes: string[] };
 
 export type Failed = (code: ErrorCode, error: unknown) => void;
 
@@ -16,6 +18,7 @@ export const assistantPageLines = 100;
 const smallerPageLines = 20;
 export const largestResult = 256 * 1024;
 const longestText = 500;
+const preparedPerConnection = 30;
 
 const bankScope = 'books.bank';
 
@@ -87,8 +90,9 @@ const refusal = (error: unknown, code: ErrorCode) => ({
   content: { code, message: errors[code].message, ...(error instanceof ApiError && { details: error.details }) },
 });
 
-export function toolbox(offered: OfferedTool[], controller: (type: Type<object>) => object) {
-  return ({ tenant, user, role, client, scopes }: Caller, failed: Failed): Served => {
+export function toolbox(offered: OfferedTool[], controller: (type: Type<object>) => object, now: Clock = Date.now) {
+  const prepared = new RateLimit(preparedPerConnection, now);
+  return ({ tenant, user, role, client, connection, scopes }: Caller, failed: Failed): Served => {
     const may = (tool: OfferedTool) => allowed(role, tool.permission) && scopesOf(tool).every((scope) => scopes.includes(scope));
     const refused = (code: ErrorCode, error: unknown) => {
       failed(code, error);
@@ -101,9 +105,12 @@ export function toolbox(offered: OfferedTool[], controller: (type: Type<object>)
         if (!found) return undefined;
         if (!may(found)) return refused('forbidden', new ApiError('forbidden'));
         if (!fits(found.input, args)) return refused('bad_request', new ApiError('bad_request'));
+        if (found.permission === prepareCodings && prepared.take(connection)) {
+          return refused('too_many_requests', new ApiError('too_many_requests'));
+        }
         try {
           for (const pageLines of [assistantPageLines, smallerPageLines]) {
-            const request = { session: { tenant, user, role }, pageLines, assistant: client };
+            const request = { session: { tenant, user, role }, pageLines, assistant: { client, connection } };
             const result = (await run(controller(found.controller), found, request, args)) as object;
             const content = shown(name, result, scopes.includes(bankScope));
             if (Buffer.byteLength(JSON.stringify(content)) <= largestResult) return { ok: true, content };
