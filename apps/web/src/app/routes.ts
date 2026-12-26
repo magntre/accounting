@@ -4,6 +4,14 @@ import { menu } from './menu.ts';
 import { NotFoundComponent } from './pages.component.ts';
 import { SESSION } from './services.ts';
 
+const contactPages = ['sales', 'purchases'].flatMap((section) =>
+  ['new', ':id'].map((path) => ({
+    path: `${section}/contacts/${path}`,
+    title: 'Contact – Accounting',
+    loadComponent: () => import('./contacts/contact.component.ts').then((file) => file.ContactComponent),
+  })),
+);
+
 const signedIn: CanActivateFn = async () => {
   const router = inject(Router);
   const state = await inject(SESSION).load();
@@ -87,6 +95,7 @@ export const routes: Routes = [
         loadComponent: () => import('./tax/filed.component.ts').then((file) => file.FiledReturnComponent),
       },
       { path: 'tax/returns/:id', redirectTo: 'tax/return/:id' },
+      ...contactPages,
       { path: '**', title: titled('Page not found'), component: NotFoundComponent },
     ],
   },

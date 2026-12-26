@@ -1,4 +1,5 @@
 import { Component, inject } from '@angular/core';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 import { API } from '../services.ts';
@@ -6,10 +7,11 @@ import { contactsProblem, ContactsStore } from './contacts-state.ts';
 
 @Component({
   selector: 'app-contacts',
-  imports: [NoticeComponent, PageComponent],
+  imports: [NoticeComponent, PageComponent, RouterLink],
   template: `
     @let now = store.list();
     <app-page heading="Contacts">
+      <button action type="button" class="go" (click)="add()">Add a contact</button>
       <p say class="muted">Your customers and suppliers, in one list.</p>
       <form bar class="bar" role="search" (submit)="find($event, search.value)">
         <label>
@@ -37,20 +39,24 @@ import { contactsProblem, ContactsStore } from './contacts-state.ts';
               <thead>
                 <tr>
                   <th scope="col">Name</th>
+                  <th scope="col" class="wide">Email</th>
+                  <th scope="col" class="wide">Source</th>
                 </tr>
               </thead>
               <tbody>
                 @for (contact of now.contacts; track contact.id) {
                   <tr>
                     <td class="details">
-                      {{ contact.name }}
+                      <a [routerLink]="contact.id">{{ contact.name }}</a>
                       @if (contact.email) {
-                        <span class="muted">{{ contact.email }}</span>
+                        <span class="muted small">{{ contact.email }}</span>
                       }
                       @if (contact.fromSender) {
-                        <span class="muted">From another system</span>
+                        <span class="muted small">From another system</span>
                       }
                     </td>
+                    <td class="wide email">{{ contact.email }}</td>
+                    <td class="wide muted">{{ contact.fromSender ? 'From another system' : '' }}</td>
                   </tr>
                 }
               </tbody>
@@ -83,14 +89,39 @@ import { contactsProblem, ContactsStore } from './contacts-state.ts';
       display: block;
       font-weight: 400;
     }
+    .email {
+      overflow-wrap: anywhere;
+    }
+    @media (min-width: 701px) {
+      .small {
+        display: none !important;
+      }
+      .rows .details {
+        width: 50%;
+      }
+      input[type='search'] {
+        width: 20rem;
+      }
+    }
+    @media (max-width: 700px) {
+      .wide {
+        display: none;
+      }
+    }
   `,
 })
 export class ContactsComponent {
   protected readonly store = new ContactsStore(inject(API));
   protected readonly problem = contactsProblem;
+  readonly #router = inject(Router);
+  readonly #route = inject(ActivatedRoute);
 
   constructor() {
     void this.store.load('');
+  }
+
+  protected add(): void {
+    void this.#router.navigate(['new'], { relativeTo: this.#route });
   }
 
   protected find(event: Event, search: string): void {

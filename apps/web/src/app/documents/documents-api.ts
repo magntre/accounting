@@ -15,7 +15,7 @@ const text = (value: unknown): value is string => typeof value === 'string';
 
 const isMoney = (money: Partial<Money> | undefined) => text(money?.amount) && /^-?\d{1,18}$/.test(money.amount) && text(money.currency);
 
-const isRow = (row: Partial<DocumentRow>) =>
+export const isRow = (row: Partial<DocumentRow>) =>
   [row?.id, row?.number, row?.party, row?.date, row?.currency].every(text) &&
   (row.dueDate === null || text(row.dueDate)) &&
   typeof row.sent === 'boolean' &&

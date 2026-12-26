@@ -120,8 +120,7 @@ import { documentsProblem, pageWords } from './documents-view.ts';
     </app-page>
   `,
   styles: `
-    p,
-    dd {
+    p {
       margin: 0;
     }
     h2 {
@@ -134,21 +133,17 @@ import { documentsProblem, pageWords } from './documents-view.ts';
       display: block;
       font-weight: 400;
     }
-    dl {
+    .totals dd {
+      margin: 0;
+    }
+    .totals {
       display: grid;
       gap: var(--s1) var(--s6);
       margin: var(--s2) 0 0;
-    }
-    .totals {
       grid-template-columns: auto auto;
       justify-content: end;
       padding-inline: var(--s3);
       text-align: right;
-    }
-    .about {
-      grid-template-columns: auto 1fr;
-      margin-top: 0;
-      overflow-wrap: anywhere;
     }
     .strong {
       font-weight: var(--strong);
