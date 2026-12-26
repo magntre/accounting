@@ -37,7 +37,8 @@ wait "$pulling" || echo "the database image was not fetched ahead; starting the 
 pulling=
 docker run --rm --network none --entrypoint ls "$E2E_APP_IMAGE" \
   dist/libs/platform/proto/token.proto dist/libs/ledger/proto/ledger.proto
-docker run --rm --network none --entrypoint sh "$E2E_APP_IMAGE" -c 'ls "$ACCOUNTING_WEB_ROOT/index.html"'
+docker run --rm --network none --entrypoint sh "$E2E_APP_IMAGE" -c \
+  'ls "$ACCOUNTING_WEB_ROOT/index.html" && found=$(find /app -path "*/apps/accounting/test" -o -path "*/libs/signin/test") && echo "test paths in the image: ${found:-none}" && test -z "$found"'
 tests=0
 if compose up --detach --wait --quiet-pull pages accounting; then
   compose run --rm -T browser "$@" || tests=$?
