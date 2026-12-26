@@ -29,6 +29,7 @@ updates:
     directories:
       - /apps/accounting
       - /apps/connection-test
+      - /apps/payroll-nz/test/end-to-end
       - /apps/web-e2e
     schedule:
       interval: monthly

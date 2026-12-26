@@ -1,0 +1,43 @@
+services:
+  pki:
+    volumes:
+      - ../accounting/test/pay-run-pki.sh:/pay-run-pki.sh:ro
+
+  postgres:
+    volumes:
+      - ../payroll-nz/test/roles.sql:/docker-entrypoint-initdb.d/payroll-nz.sql:ro
+
+  accounting-feed:
+    build:
+      context: ../..
+      dockerfile: apps/accounting/Dockerfile
+    command: ["listen"]
+    environment:
+      ACCOUNTING_DATABASE: postgres://accounting_server@postgres:5432/accounting
+      ACCOUNTING_INSECURE_DATABASE_CONNECTION: "1"
+      ACCOUNTING_LISTEN: 0.0.0.0:8443
+      ACCOUNTING_LISTEN_CERT: /pki/accounting-feed.pem
+      ACCOUNTING_LISTEN_KEY: /pki/accounting-feed.key
+      ACCOUNTING_LISTEN_CALLER_CA: /pki/caller-ca.pem
+      ACCOUNTING_CORE_ADDRESS: core:8443
+      ACCOUNTING_CORE_CA: /pki/core-ca.pem
+      ACCOUNTING_CORE_SECRET_FILE: /pki/core.secret
+      ACCOUNTING_CORE_ISSUER: core.example
+    volumes:
+      - client-pki:/pki:ro
+
+  payroll:
+    build:
+      context: ../..
+      dockerfile: apps/payroll-nz/test/end-to-end/Dockerfile
+    environment:
+      PAYROLL_NZ_MIGRATOR_DATABASE: ${PAYROLL_MIGRATOR_DATABASE:-}
+      PAYROLL_NZ_DATABASE: ${PAYROLL_DATABASE-postgres://payroll_nz_server@postgres:5432/payroll_nz}
+      PAYROLL_NZ_INSECURE_DATABASE_CONNECTION: "1"
+      PAYROLL_NZ_CORE_ADDRESS: core:8443
+      PAYROLL_NZ_CORE_CA: /pki/core-ca.pem
+      PAYROLL_NZ_CORE_SECRET_FILE: /pki/payroll.secret
+      PAYROLL_NZ_ACCOUNTING_ADDRESS: accounting-feed:8443
+      PAYROLL_NZ_ACCOUNTING_CA: /pki/server-ca.pem
+    volumes:
+      - client-pki:/pki:ro

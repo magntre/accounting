@@ -8,6 +8,8 @@ import { Database } from '../../src/database/database.ts';
 import { menuFigures } from '../../src/menu/figures.ts';
 import { loadMigrations, migrate } from '../../src/database/migrations.ts';
 import type { Refused } from '../../src/refusal.ts';
+import { patient } from '../../src/outbox/attempt.ts';
+import { deliverPending } from '../../src/outbox/deliver.ts';
 import { postingStore } from '../../src/outbox/store.ts';
 import { payRoles, setPayAccount } from '../../src/pay-runs/accounts.ts';
 import { readPayRun, type PayRun, type PayRunRequest } from '../../src/pay-runs/run.ts';
@@ -373,4 +375,27 @@ test('the runs that are held or not booked yet are listed, and no other', async 
   assert.deepEqual(await listed(randomUUID()), [exit.done, ['every pay run is booked or refused']]);
   await store.settle(await posting('waiting'), { state: 'refused', refusal: 'ABANDONED' });
   assert.equal((await figures()).refusedBookings, 2);
+});
+
+async function onePass(): Promise<string[]> {
+  const ledger = {
+    createLedger: async () => randomUUID(),
+    createAccount: async () => randomUUID(),
+    appendEntry: async () => randomUUID(),
+    getEntry: async () => assert.fail('nothing is read back'),
+    getBalance: async () => ({ totals: [], locked_through: '', final: false }),
+  };
+  const store = postingStore(server, fixing);
+  const delivered = await deliverPending({ tenant: fixing, store, ledger: () => ledger, clock: patient });
+  return delivered.map(({ key, state }) => `${key.replace('acc:pay-run/', '')} ${state}`);
+}
+
+test('one delivery books a reversal and then the replacement saved with it', async () => {
+  await onePass();
+  for (const run of ['p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'p7', 'p8']) {
+    assert.deepEqual(await fix(run, null, '100'), saved);
+    await onePass();
+    assert.deepEqual(await fix(`${run}-again`, run, '200'), saved);
+    assert.deepEqual(await onePass(), [`${run}/void booked`, `${run}-again booked`]);
+  }
 });
