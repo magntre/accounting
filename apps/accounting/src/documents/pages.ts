@@ -7,7 +7,8 @@ import { disputedBooking, paidByBank } from './void.ts';
 import { decimalsOf } from '../money.ts';
 import { openPage, type Stored } from '../reports/owed.ts';
 import { creditedOn } from './credited.ts';
-import { addDocumentFiles, recordSupply, removeDocumentFiles, undoCodings, voidBills, type Permission, readContacts } from '../web/permissions.ts';
+import { historyOf } from './history.ts';
+import { addDocumentFiles, recordSupply, removeDocumentFiles, readFiles, undoCodings, voidBills, type Permission, readContacts } from '../web/permissions.ts';
 import type { Kind } from './items.ts';
 
 const documentsAPage = 100;
@@ -199,7 +200,9 @@ export async function documentDetail(
     const sum = (amounts: string[]) => amounts.reduce((total, amount) => total + BigInt(amount), 0n);
     const paidIn = (states: DocumentPayment['booked'][]) =>
       String(sum(payments.filter((payment) => states.includes(payment.booked)).map(({ amount }) => amount)));
+    const history = await historyOf(client, { tenant, id, key: key ?? null, kind, currency, fileNames: may(readFiles) });
     return {
+      history,
       ...shown({ ...held, paid: paidIn(['booked', 'pending']), notBooked: paidIn(['not_booked']) }),
       ...(voided && { owing: money(0n) }),
       contact: may(readContacts) ? contact : null,

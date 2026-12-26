@@ -920,6 +920,25 @@ export type DocumentLine = {
   gross: Money;
 };
 
+export type DocumentEvent = {
+  at: string;
+  what:
+    | 'entered'
+    | 'received'
+    | 'approved'
+    | 'booked'
+    | 'file_added'
+    | 'file_removed'
+    | 'paid'
+    | 'payment_undone'
+    | 'credited'
+    | 'supply_information'
+    | 'voided';
+  by: string | null;
+  name: string | null;
+  amount: Money | null;
+};
+
 export type DocumentDetail = DocumentRow & {
   contact: DocumentContact | null;
   reference: string | null;
@@ -932,6 +951,7 @@ export type DocumentDetail = DocumentRow & {
   credits: DocumentCredit[];
   booking: { state: 'booked' | 'pending' | 'refused' | 'none'; refusal: string | null };
   voided: { at: string; reason: string; booking: DocumentDetail['booking'] } | null;
+  history: DocumentEvent[];
   actions: ('void' | 'undo_payment' | 'supply_information' | 'add_file' | 'remove_file')[];
 };
 

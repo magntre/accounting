@@ -4,7 +4,7 @@ import { after, before, test } from 'node:test';
 import pg from 'pg';
 import { Database } from '../../src/database/database.ts';
 import { loadMigrations, migrate } from '../../src/database/migrations.ts';
-import { addFile, attachFile, linkedFiles } from '../../src/files/store.ts';
+import { addFile, attachFile, detachFile, linkedFiles } from '../../src/files/store.ts';
 import { approveDraft, planApproval } from '../../src/documents/approve.ts';
 import { likelyTwice } from '../../src/documents/likely.ts';
 import { documentDetail, documentList } from '../../src/documents/pages.ts';
@@ -170,6 +170,12 @@ test('an approved draft becomes a bill once, with its posting and its file, and 
   const bill = (await documentDetail(server, mine, 'bill', id, () => false))!;
   assert.deepEqual([bill.number, bill.party, bill.total.amount, bill.booking.state], ['b 7', 'Example  Supplier', '11500', 'pending']);
   assert.deepEqual((await linkedFiles(server, mine, { kind: 'bill', id }))!.map((file) => file.id), [added.id]);
+  const files = async (may: boolean) => (await documentDetail(server, mine, 'bill', id, () => may))!.history
+    .filter(({ what }) => what.startsWith('file_')).map(({ what, by, name }) => `${what} ${by} ${name}`);
+  assert.deepEqual([await files(true), await files(false)], [['file_added Olive b7.pdf'], ['file_added Olive null']]);
+  await detachFile(server, mine, added.id, { kind: 'bill', id }, context);
+  assert.deepEqual(await files(true), ['file_added Olive b7.pdf', 'file_removed Olive b7.pdf']);
+  await attachFile(server, mine, added.id, { kind: 'bill', id }, context);
   await server.withTenant(mine, async (client) => {
     const { rows } = await client.query('SELECT p.kind, l.side, l.amount::int AS amount FROM postings p JOIN posting_lines l ON l.posting_id = p.id ORDER BY l.position');
     assert.deepEqual(rows, [{ kind: 'bill', side: 'debit', amount: 11500 }, { kind: 'bill', side: 'credit', amount: 11500 }]);
@@ -325,6 +331,9 @@ test('a voided bill is reversed once, stays readable with the reason, and frees 
   const events = await server.withTenant(mine, async (client) =>
     (await client.query(`SELECT FROM events WHERE action = 'document_voided' AND subject = $1`, [id])).rowCount);
   assert.equal(events, 1);
+  assert.ok((await detail(id)).history.some(({ what }) => what === 'booked'));
+  assert.deepEqual((await detail(id)).history.filter(({ what }) => what !== 'booked').map(({ what, by }) => `${what} ${by}`),
+    ['entered Olive', 'approved Olive', 'voided Olive']);
   const item = randomUUID();
   await server.withTenant(mine, (client) =>
     client.query(`INSERT INTO documents (tenant_id, id, kind, number, party, document_date, currency)

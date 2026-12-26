@@ -199,6 +199,7 @@ test('an invoice and its payments are recorded once, and a number or a payment i
   const [invoice] = await inTenant(`SELECT id FROM documents WHERE number = 'INV-1'`);
   const waiting = (await documentDetail(server, tenant, 'invoice', String(invoice!.id), () => true))!;
   assert.deepEqual([waiting.paid.amount, waiting.payments.map(({ booked }) => booked)], ['115000', ['pending', 'pending']]);
+  assert.deepEqual(waiting.history.map(({ what }) => what), ['received', 'paid', 'paid']);
   for (const [payment, state, sums] of [['p2', 'refused', ['50000', '65000']], ['p1', 'conflicted', ['0', '115000']]] as const) {
     const [held] = await inTenant(`SELECT posting_id FROM invoice_payments WHERE payment_id = '${payment}'`);
     await postingStore(server, tenant).settle(held!.posting_id, state === 'refused' ? { state, refusal: 'PERIOD_LOCKED' } : { state, entryId: '7' });
@@ -227,6 +228,7 @@ test('an invoice and its payments are recorded once, and a number or a payment i
   await postingStore(server, tenant).settle(waits!.id, { state: 'conflicted', entryId: '9' });
   const unbooked = (await documentDetail(server, tenant, 'invoice', row.id, () => true))!;
   assert.deepEqual(unbooked.booking, { state: 'refused', refusal: null });
+  assert.deepEqual(unbooked.history.map(({ what }) => what), ['received']);
   assert.deepEqual(payments.map(({ from, booked }) => [from, booked]), [['sender', 'not_booked'], ['sender', 'not_booked']]);
   assert.equal(await documentDetail(server, tenant, 'bill', row.id, () => true), undefined);
 
