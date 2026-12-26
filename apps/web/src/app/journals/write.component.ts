@@ -9,7 +9,7 @@ import { movedWords } from '../moved-words.ts';
 import type { JournalChoices } from './journals-api.ts';
 import { journalSession } from './session.ts';
 import { UnlockComponent } from './unlock.component.ts';
-import { WriteStore } from './write-state.ts';
+import { taxWords, WriteStore } from './write-state.ts';
 
 @Component({
   selector: 'app-write-journal',
@@ -121,8 +121,8 @@ import { WriteStore } from './write-state.ts';
                   <span>{{ words }}</span>
                 }
               }
-              @for (each of step.plan.tax; track $index) {
-                <span>Line {{ each.row }}: GST of {{ money(each.tax.amount) }} is booked on its own line.</span>
+              @for (words of taxLines(step.plan, now.choices); track $index) {
+                <span>{{ words }}</span>
               }
               <span>Nothing is booked yet. A written journal cannot be changed, only undone.</span>
             </app-notice>
@@ -244,6 +244,10 @@ export class WriteJournalComponent implements OnInit {
 
   protected figure(minor: bigint): string {
     return formatFigure(String(minor), this.session.decimals());
+  }
+
+  protected taxLines({ tax }: { tax: Parameters<typeof taxWords>[0] }, { taxCodes }: { taxCodes: Parameters<typeof taxWords>[1] }): string[] {
+    return taxWords(tax, taxCodes, (amount) => this.money(amount));
   }
 
   protected money(amount: string): string {
