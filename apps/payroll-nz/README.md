@@ -54,7 +54,7 @@ database.
 
 `export` writes a zip of CSV files, one or more for each table of the employer,
 and `manifest.json`. The folder `plain/` holds employees, employments, terms,
-pays, hours and leave for a person to read, by employee code and name;
+pays, hours, leave and the confirmed working days for a person to read, by employee code and name;
 `plain/0-read-me.txt` says what each column holds, and the manifest lists these
 files under `plain`, each with its `name`, `rows`, `sha256` and `bytes`. `restore` does not read them. Sessions and one-time codes are left out. All of it is read
 at one moment. The export is recorded as it starts, so one that then fails is
@@ -324,6 +324,8 @@ under way, for up to `PAYROLL_NZ_WEB_REQUEST_SECONDS`, 30 unless set.
 | `GET api/leave?day=` | the eight weeks from the day's Monday: each absence |
 | `POST api/leave` with `{"employmentId","date","kind","hoursHundredths"}` | 201 `{"id"}` |
 | `POST api/hours/approvals`, `POST api/leave/approvals` with `{"ids"}` | 204 |
+| `GET api/working-day?employment=&day=` | whether the day would otherwise have been a working day: `proposal`, `answer` and `working` |
+| `POST api/working-days` with `{"employmentId","date","working","reason"}` | 201 `{"id"}` |
 | `GET api/pay-runs?before=` | 50 runs, newest period first, with how many each pays and its gross and net, and `next` |
 | `GET api/pay-run?id=` | the run, the employer’s name when it was calculated (`employerName`, or `null`), a payslip for each employment it pays and whom it leaves out |
 | `POST api/pay-runs` with `{"frequency","from","payDate","anniversaryDayInPeriod"}` | 201 `{"id"}` |
@@ -354,6 +356,25 @@ or `own_entry` when approved. Neither call changes anything when sent again:
 A clerk's permissions are `employees.read`, `hours.read`, `hours.enter`,
 `leave.read` and `leave.enter`. An owner also has `hours.approve`,
 `leave.approve`, `leave.sensitive`, `pay.read`, `pay.run` and `pay.approve`.
+
+The two working day calls need `leave.approve`. A pay run does not read the
+answers yet: it still refuses public holidays and paid leave. `proposal.from` is
+`terms` when the terms in force fix the days worked, which answers without
+anyone confirming; `history` when they do not, and then `worked` of the last
+`weeks` same weekdays had approved hours, approved paid leave or an opening day,
+with `working` true for more than half; and `nothing` when there is no such week
+to look at. Looking back 13 weeks and taking more than half are this app's
+choice, not the Holidays Act's. `answer` is the last one confirmed, with
+`reason`, `confirmedBy` and `confirmedAt`, or `null`; `working` is that answer,
+else the one from the terms, else `null`. An owner confirms or changes an answer
+with a reason of one line of at most 200 characters, and `"replaces"` names the
+one changed. The reason is counted in characters. Only days before the one
+asked about are looked at, so hours worked on a public holiday itself do not
+make it a working day (section 12(4)); an earlier holiday that was worked counts
+as any other day. A call sent again adds nothing: it is refused as
+`already_answered`, or `not_current` for a change, and `GET` shows what is kept.
+The other refusals are `unknown_employment`, `not_employed`, `before_switch` and
+`bad_reason`; all answer 400 as above, with the code in `error.details`. Where employer and employee cannot agree, record nothing.
 
 `POST` and `DELETE` need the origin in `Origin` and
 `Content-Type: application/json`. A refusal answers

@@ -1,0 +1,66 @@
+import { addDays, weekday, type CalendarDate } from '../../../../libs/payroll-nz/src/run/dates.ts';
+import { refused, type Refused } from '../../../../libs/signin/src/refused.ts';
+
+export const weeksLookedAt = 13;
+const mostReasonLength = 200;
+const names = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+
+export type Pattern = {
+  readonly workPattern: string | undefined;
+  readonly starts: CalendarDate;
+  readonly today: CalendarDate;
+  readonly worked: ReadonlySet<CalendarDate>;
+};
+
+export type Proposal =
+  | { readonly from: 'terms'; readonly working: boolean }
+  | { readonly from: 'history'; readonly working: boolean; readonly worked: number; readonly weeks: number }
+  | { readonly from: 'nothing' };
+
+export const sameWeekdaysBefore = (date: CalendarDate) =>
+  Array.from({ length: weeksLookedAt }, (_, week) => addDays(date, -7 * (week + 1)));
+
+export function proposed(date: CalendarDate, { workPattern, starts, today, worked }: Pattern): Proposal {
+  if (workPattern !== undefined && workPattern !== 'not-specified') {
+    return { from: 'terms', working: workPattern.split(' ').some((part) => part.startsWith(`${names[weekday(date)]}=`)) };
+  }
+  const known = sameWeekdaysBefore(date).filter((day) => day >= starts && day < today);
+  if (known.length === 0) return { from: 'nothing' };
+  const count = known.filter((day) => worked.has(day)).length;
+  return { from: 'history', working: count * 2 > known.length, worked: count, weeks: known.length };
+}
+
+export function working(proposal: Proposal, recorded: boolean | undefined): boolean | undefined {
+  return recorded ?? (proposal.from === 'terms' ? proposal.working : undefined);
+}
+
+export type Answer = {
+  readonly employmentId: string;
+  readonly date: CalendarDate;
+  readonly working: boolean;
+  readonly reason: string;
+  readonly replaces?: string;
+};
+
+export type OnRecord = {
+  readonly switchesOn: CalendarDate | undefined;
+  readonly employment: { readonly starts: CalendarDate; readonly ends: CalendarDate | null } | undefined;
+  readonly current: string | undefined;
+};
+
+export function refusedAnswer({ date, reason, replaces }: Answer, { switchesOn, employment, current }: OnRecord): Refused | undefined {
+  if (!employment) return refused('unknown_employment', 'there is no such employment');
+  if (date < employment.starts || (employment.ends && date > employment.ends)) {
+    return refused('not_employed', 'the day is outside the employment');
+  }
+  if (switchesOn && date < switchesOn) return refused('before_switch', 'the day is before the switch');
+  if (!reason.trim() || [...reason].length > mostReasonLength || /\p{Cc}/u.test(reason)) {
+    return refused('bad_reason', `give the reason in one line of at most ${mostReasonLength} characters`);
+  }
+  if (replaces === undefined) {
+    if (current !== undefined) return refused('already_answered', 'the day has an answer already: change it instead');
+  } else if (replaces !== current) {
+    return refused('not_current', 'this has been changed since: look again');
+  }
+  return undefined;
+}

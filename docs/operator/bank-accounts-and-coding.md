@@ -178,7 +178,8 @@ a clearing account with `outside`, and not to sales: the sale and its GST are
 booked where the invoice is.
 
 Without `--book` the entry and its tax are shown and nothing is written. A booked
-line is never changed: `bank undo` books the reversal, and the line can be coded
+line is never changed: `bank undo` books the reversal
+([in a locked period](journals.md#in-a-locked-period) only with `--book-on`), and the line can be coded
 again once the ledger has taken it. A posting that the ledger refuses frees the
 line. A held line is not coded, and a coded line is neither excluded nor removed.
 A new tax setting starts after the last date with live tax or in a recorded

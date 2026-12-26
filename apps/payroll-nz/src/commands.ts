@@ -220,6 +220,7 @@ const usage = `usage: payroll-nz migrate | check | serve
        payroll-nz opening-leave import --tenant T --by NAME < opening-leave.csv
        payroll-nz opening-leave list --tenant T
        payroll-nz export --tenant T --by NAME --out FILE
+       payroll-nz restore --tenant T --by NAME --in FILE
        payroll-nz history show --tenant T --employee CODE
        payroll-nz journal send --tenant T
        payroll-nz users add --tenant T --by NAME --provider P --name NAME --role owner|clerk

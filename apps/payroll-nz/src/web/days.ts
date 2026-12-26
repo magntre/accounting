@@ -7,7 +7,8 @@ import { approveLeave, enterLeave, listLeave } from '../leave-days/store.ts';
 import { hoursPage, weekShown } from '../views/hours.ts';
 import { leavePage, periodShown } from '../views/leave.ts';
 import { viewingOf } from '../views/store.ts';
-import { date, dayAsked, done, fields, hundredths, id, ids, text } from './asked.ts';
+import { answerWorkingDay, workingDay } from '../working-days/store.ts';
+import { asked, date, dayAsked, done, fields, flag, hundredths, id, ids, text } from './asked.ts';
 import { json, type Request, type Route } from './routes.ts';
 
 const day = (body: Record<string, unknown>) => ({
@@ -73,6 +74,21 @@ export function dayRoutes(database: Database): Record<string, Route> {
         done(await approveLeave(database, session, ids(fields(request.body)['ids'])));
         response.statusCode = 204;
         response.end();
+      },
+    },
+    'GET /api/working-day': {
+      needs: 'leave.approve',
+      act: async (request, response, session) => {
+        const of = { employmentId: id(asked(request, 'employment')), date: date(asked(request, 'day')) };
+        json(response, done(await workingDay(database, session, of)));
+      },
+    },
+    'POST /api/working-days': {
+      needs: 'leave.approve',
+      act: async (request, response, session) => {
+        const body = fields(request.body);
+        const answer = { ...day(body), working: flag(body['working']), reason: text(body['reason']) };
+        json(response, done(await answerWorkingDay(database, session, answer)), 201);
       },
     },
   };

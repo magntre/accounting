@@ -5,6 +5,7 @@ import type { State } from '../outbox/store.ts';
 import { refused, type Refused } from '../refusal.ts';
 import { reversible } from '../fx/carried.ts';
 import { heldIn } from '../fx/movements.ts';
+import { bookingDay, type Booking, type Late } from './first-open-day.ts';
 import { lockPostings } from './opening-balances.ts';
 
 export type Original = {
@@ -15,6 +16,8 @@ export type Original = {
   state: State;
   lines: number;
   refusedAsReversed: string | null;
+  result?: boolean;
+  undone?: boolean;
 };
 
 export const reversalKey = (key: string) => `${key}/void`;
@@ -50,7 +53,11 @@ export async function planReversal(database: Database, tenant: string, key: stri
       `SELECT p.id, p.external_id AS key, p.kind, p.posting_date::text AS date, p.state,
          (SELECT count(*)::int FROM posting_lines l WHERE l.tenant_id = p.tenant_id AND l.posting_id = p.id) AS lines,
          (SELECT r.refusal FROM postings r WHERE r.tenant_id = p.tenant_id AND r.reverses_posting_id = p.id
-           AND r.refusal LIKE 'ALREADY_REVERSED%' LIMIT 1) AS "refusedAsReversed"
+           AND r.refusal LIKE 'ALREADY_REVERSED%' LIMIT 1) AS "refusedAsReversed",
+         EXISTS (SELECT FROM posting_lines l JOIN accounts a ON a.tenant_id = l.tenant_id AND a.id = l.account_id
+           WHERE l.tenant_id = p.tenant_id AND l.posting_id = p.id AND a.type IN ('income', 'expense')) AS result,
+         EXISTS (SELECT FROM postings r WHERE r.tenant_id = p.tenant_id AND r.reverses_posting_id = p.id
+           AND r.state <> 'refused') AS undone
        FROM postings p WHERE p.tenant_id = $1 AND p.external_id = $2 AND p.state <> 'refused'`,
       [tenant, key],
     );
@@ -59,22 +66,26 @@ export async function planReversal(database: Database, tenant: string, key: stri
   return judgeReversal(original) ?? original!;
 }
 
+async function liveId(client: PoolClient, tenant: string, key: string): Promise<string | undefined> {
+  const live = `SELECT id FROM postings WHERE tenant_id = $1 AND external_id = $2 AND state <> 'refused'`;
+  return (await client.query<{ id: string }>(live, [tenant, key])).rows.at(0)?.id;
+}
+
 export async function insertReversal(
   client: PoolClient,
   tenant: string,
-  original: Pick<Original, 'id' | 'key' | 'date'>,
+  original: Pick<Original, 'id' | 'key' | 'date'> & Partial<Pick<Booking, 'trueDate'>>,
 ): Promise<{ id: string; added: boolean }> {
   const key = reversalKey(original.key);
   const id = randomUUID();
   const { rowCount } = await client.query(
-    `INSERT INTO postings (tenant_id, id, kind, external_id, posting_date, reverses_posting_id)
-     VALUES ($1, $2, 'reversal', $3, $4, $5)
+    `INSERT INTO postings (tenant_id, id, kind, external_id, posting_date, reverses_posting_id, true_date)
+     VALUES ($1, $2, 'reversal', $3, $4, $5, $6)
      ON CONFLICT (tenant_id, external_id) WHERE state <> 'refused' DO NOTHING`,
-    [tenant, id, key, original.date, original.id],
+    [tenant, id, key, original.date, original.id, original.trueDate ?? null],
   );
   if (!rowCount) {
-    const live = `SELECT id FROM postings WHERE tenant_id = $1 AND external_id = $2 AND state <> 'refused'`;
-    return { id: (await client.query<{ id: string }>(live, [tenant, key])).rows[0].id, added: false };
+    return { id: (await liveId(client, tenant, key))!, added: false };
   }
   await client.query(
     `INSERT INTO posting_lines (tenant_id, posting_id, position, account_id, side, amount, currency)
@@ -93,10 +104,10 @@ export async function insertReversal(
   await client.query(
     `INSERT INTO money_movements (tenant_id, posting_id, account_id, currency, moved_on, foreign_amount, home_amount,
        rate_quoted, rate_quote, rate_date, rate_source)
-     SELECT tenant_id, $2, account_id, currency, moved_on, -foreign_amount, -home_amount,
+     SELECT tenant_id, $2, account_id, currency, $4, -foreign_amount, -home_amount,
        rate_quoted, rate_quote, rate_date, rate_source
      FROM money_movements WHERE tenant_id = $1 AND posting_id = $3`,
-    [tenant, id, original.id],
+    [tenant, id, original.id, original.date],
   );
   return { id, added: true };
 }
@@ -126,12 +137,17 @@ export async function saveReversal(
   tenant: string,
   original: Original,
   also?: (client: PoolClient) => Promise<void>,
+  late: Late = {},
 ): Promise<string | Refused> {
   return database.withTenant(tenant, async (client) => {
     await lockPostings(client, tenant);
+    const done = await liveId(client, tenant, reversalKey(original.key));
+    if (done) return done;
+    const booking = bookingDay(original.date, late);
+    if ('refused' in booking) return booking;
     const spent = await movedSince(client, tenant, original);
     if (spent) return spent;
-    const { id, added } = await insertReversal(client, tenant, original);
+    const { id, added } = await insertReversal(client, tenant, { ...original, ...booking });
     if (added) await also?.(client);
     return id;
   });

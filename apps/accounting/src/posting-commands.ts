@@ -1,6 +1,7 @@
 import { setTimeout } from 'node:timers/promises';
 import { judgeOpeningMapping, sayUnread } from './books/own-columns.ts';
 import { openingFile, planOpening, saveOpening, type Opening } from './books/opening-balances.ts';
+import { lateFor, lateLedger, previewUndo } from './books/late.ts';
 import { judgeReversalByHand, planReversal, saveReversal } from './books/reversal.ts';
 import { today } from './dates.ts';
 import { exit, refuse, type Command, type Output, type Services } from './command.ts';
@@ -100,10 +101,11 @@ const openingBalances: Command = {
 
 const reverse: Command = {
   required: ['tenant', 'posting'],
+  optional: ['book-on'],
   flags: ['book'],
   writes: true,
-  ledger: ({ book }) => book !== undefined,
-  act: async (services, { tenant, posting, book, by }, output) => {
+  ledger: lateLedger,
+  act: async (services, { tenant, posting, book, by, 'book-on': bookOn }, output) => {
     const missing = await noBooks(services, tenant!);
     if (missing) return refuse(missing, output);
     const original = await planReversal(services.database, tenant!, posting!);
@@ -112,12 +114,10 @@ const reverse: Command = {
     if (unfit) return refuse(unfit, output);
     const { key, date, lines } = original;
     output.say(`reversal of ${key}, dated ${date}: ${lines} lines with debit and credit swapped`);
-    if (!book) {
-      output.say('nothing is written; to book it, run this again with --book');
-      return exit.done;
-    }
+    const late = await lateFor(services, tenant!, bookOn, output.warn);
+    if (!book) return previewUndo(services, tenant!, original, late, output);
     const event = { tenant: tenant!, at: new Date(), by: { operator: by ?? 'operator' }, action: 'undone' as const, subject: original.id };
-    const id = await saveReversal(services.database, tenant!, original, (client) => record(client, event));
+    const id = await saveReversal(services.database, tenant!, original, (client) => record(client, event), late);
     if (typeof id !== 'string') return refuse(id, output);
     return send(delivery(services, tenant!, 'reverse', output), id, output);
   },
