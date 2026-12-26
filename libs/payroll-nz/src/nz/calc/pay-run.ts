@@ -28,6 +28,7 @@ export type Earning =
       readonly minutes: bigint;
       readonly takenOn?: CalendarDate;
       readonly worked?: boolean;
+      readonly asAt?: CalendarDate;
     }
   | {
       readonly kind: 'other-pay';

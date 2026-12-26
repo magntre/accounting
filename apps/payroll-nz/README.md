@@ -520,11 +520,19 @@ divide.
 
 A run is refused unless the agreement under section 27(1)(a) is on record, made
 by the first day of the holidays. It is also refused for any unpaid leave on
-record, for leave in an employment that continues another, for part days, for
-a period longer than four weeks where no hours are agreed, and for holidays that
-are one holiday with days another run paid: those with no working day between
-them that is not a public holiday. A break of more than two weeks is not looked
-into.
+record, for leave in an employment that continues another, for part days, and
+for a period longer than four weeks where no hours are agreed.
+
+Days of annual holidays with no working day between them that is not a public
+holiday are one holiday, also when another run paid some of them. A break of more
+than two weeks is not looked into. Section 21(2) takes both weekly figures at
+the start of a holiday, so the later run works the whole holiday out from the
+pay, the terms and the pay period of its start, and pays what that comes to
+less what the earlier runs paid. Its payslip line says the day it was worked out
+as at. A run for the start of a holiday whose later days are paid already is
+refused, and so is one where more has been paid than the whole now comes to.
+Where the later days were paid first, take them off the record and replace that
+run, approve the earlier one, then put them back and replace the later run again.
 
 ## A pay run on record
 

@@ -2,7 +2,7 @@ import type { PoolClient } from 'pg';
 import { addDays, parseDate, type CalendarDate } from '../../../../libs/payroll-nz/src/run/dates.ts';
 import type { CalculatedPay } from '../../../../libs/payroll-nz/src/nz/calc/pay-run.ts';
 import type { PaymentKind } from '../../../../libs/payroll-nz/src/nz/calc/earnings.ts';
-import type { Away, Declared, Employed, RunFacts, Terms, Worked } from './assemble.ts';
+import type { Away, Declared, Employed, RunFacts, Terms, Worked, Taken } from './assemble.ts';
 import type { Past } from './past.ts';
 import { readBack } from './stored.ts';
 import { isPaidByTheDay } from './paid-leave.ts';
@@ -54,7 +54,7 @@ export async function runFacts(client: PoolClient, tenant: string, from: Calenda
 
   const averaging = answers.filter(({ average }) => average).map(({ employmentId }) => employmentId);
   const holidaying = leave.filter(({ kind, length }) => kind === 'annual' && length > 0).map(({ employmentId }) => employmentId);
-  const past = await pastOf(rows, tenant, from, current, [...new Set([...averaging, ...holidaying])]);
+  const past = await pastOf(rows, tenant, from, current, [...new Set([...averaging, ...holidaying])], holidaying.length ? longestHolidayDays : 0);
   const agreements = await rows<{ employmentId: string; agreedOn: string | null }>(
     `SELECT a.employment_id AS "employmentId", a.agreed_on::text AS "agreedOn" FROM holiday_pay_agreements a
      WHERE a.tenant_id = $1
@@ -167,9 +167,10 @@ export async function runFacts(client: PoolClient, tenant: string, from: Calenda
 type Rows = <T>(text: string, values?: unknown[]) => Promise<T[]>;
 
 async function takenElsewhere(rows: Rows, tenant: string, from: CalendarDate, to: CalendarDate, employmentIds: string[]) {
-  const runs = await rows<{ employmentId: string; pay: string; earned: string[] }>(
+  const runs = await rows<{ employmentId: string; periodFrom: string; periodTo: string; pay: string; earned: string[] }>(
     `SELECT DISTINCT ON (p.employment_id, r.period_from, r.period_to)
-       p.employment_id AS "employmentId", p.pay::text AS pay, p.alternative_dates::text[] AS earned
+       p.employment_id AS "employmentId", r.period_from::text AS "periodFrom", r.period_to::text AS "periodTo",
+       p.pay::text AS pay, p.alternative_dates::text[] AS earned
      FROM pay_run_pays p
      JOIN pay_runs r ON r.tenant_id = p.tenant_id AND r.id = p.run_id
      JOIN pay_run_approvals a ON a.tenant_id = r.tenant_id AND a.run_id = r.id
@@ -177,17 +178,21 @@ async function takenElsewhere(rows: Rows, tenant: string, from: CalendarDate, to
      ORDER BY p.employment_id, r.period_from, r.period_to, a.approved_at DESC`,
     [tenant, from, to, employmentIds],
   );
-  return runs.map(({ employmentId, pay, earned }) => ({
+  return runs.map(({ employmentId, periodFrom, periodTo, pay, earned }) => ({
     employmentId,
     earned: earned.map(parseDate),
-    taken: readBack<CalculatedPay>(pay).lines.flatMap((line) =>
-      line.kind === 'leave' && line.takenOn && (isPaidByTheDay(line.leave) || line.leave === 'annual') ? [{ kind: line.leave, date: line.takenOn }] : [],
-    ),
+    taken: readBack<CalculatedPay>(pay).lines.flatMap((line): Taken[] => {
+      if (line.kind !== 'leave' || !line.takenOn) return [];
+      const { leave: kind, takenOn: date, amount } = line;
+      if (kind === 'annual') return [{ kind, date, cents: amount.minor, periodFrom: parseDate(periodFrom), periodTo: parseDate(periodTo) }];
+      return isPaidByTheDay(kind) ? [{ kind, date }] : [];
+    }),
   }));
 }
 type Current = (records: 'hours' | 'leave', day: 'worked_on' | 'taken_on', columns: string) => string;
 
 const longestPeriodDays = 31;
+const longestHolidayDays = 92;
 
 async function pastOf(
   rows: Rows,
@@ -195,10 +200,11 @@ async function pastOf(
   from: CalendarDate,
   current: Current,
   employmentIds: string[],
+  extraDays: number,
 ): Promise<(employmentId: string) => Past> {
   if (!employmentIds.length) return () => ({ opening: [], openingDays: [], runs: [], records: [] });
   const { dailyPayWindowDays } = leaveRulesFor({ employedSince: from, leavePayPeriodStartsOn: from });
-  const since = addDays(from, -dailyPayWindowDays);
+  const since = addDays(from, -dailyPayWindowDays - extraDays);
   const range = [tenant, since, addDays(from, -1), employmentIds];
   const withWholePeriods = [tenant, addDays(since, -longestPeriodDays), addDays(from, -1), employmentIds];
   const opening = await rows<{
