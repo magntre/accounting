@@ -1,3 +1,4 @@
+import type { PoolClient } from 'pg';
 import type { FxPosition, FxPositionKind, FxPositionRow, Money } from '../../../../libs/api/src/routes.ts';
 import type { Database } from '../database/database.ts';
 import type { Stored } from '../fx/guard.ts';
@@ -7,6 +8,7 @@ import { decimalsOf } from '../money.ts';
 import { refused, refusedAll, type Refusal, type Refused } from '../refusal.ts';
 import { openedOn, reversedBy, unbookedStates } from './owed.ts';
 import { books } from './reports.ts';
+import { billBookedAfter } from './booked-later.ts';
 
 export type Held = { kind: FxPositionKind; code: string; name: string; currency: string; balance: bigint; carried: bigint };
 
@@ -84,7 +86,7 @@ const moved = `SELECT a.code, a.name, m.currency, sum(m.foreign_amount)::text AS
   FROM money_movements m
   JOIN postings p ON p.tenant_id = m.tenant_id AND p.id = m.posting_id
   JOIN accounts a ON a.tenant_id = m.tenant_id AND a.id = m.account_id
-  WHERE m.tenant_id = $1 AND m.moved_on <= $2 AND p.state NOT IN ${unbookedStates}
+  WHERE m.tenant_id = $1 AND p.posting_date <= $2 AND p.state NOT IN ${unbookedStates}
   GROUP BY a.id, a.code, a.name, m.currency`;
 
 const standing = `p.posting_date <= $2 AND p.state NOT IN ${unbookedStates} AND NOT ${reversedBy('p')}`;
@@ -103,7 +105,25 @@ const open = `SELECT d.kind, d.currency, coalesce(line.total, 0)::text AS total,
     JOIN postings p ON p.tenant_id = i.tenant_id AND p.id = i.posting_id
     WHERE i.tenant_id = d.tenant_id AND i.document_id = d.id AND i.paid_on <= $2 AND ${standing}) gateway
   WHERE d.tenant_id = $1 AND d.removed_at IS NULL AND d.document_date <= $2 AND d.currency <> $3
-    AND (d.settled_on IS NULL OR d.settled_on > $2)`;
+    AND (d.settled_on IS NULL OR d.settled_on > $2) AND NOT ${billBookedAfter('d', '$2')}`;
+
+export async function heldAt(client: PoolClient, tenant: string, date: string, home: string): Promise<Held[]> {
+  const accounts = await client.query<Record<'code' | 'name' | 'currency' | 'balance' | 'carried', string>>(moved, [tenant, date]);
+  const roles = await client.query<Control>(
+    `SELECT role, code, name FROM accounts WHERE tenant_id = $1 AND role IN ('receivable', 'payable')`,
+    [tenant],
+  );
+  const documents = await client.query<ForeignDocument>(open, [tenant, date, home]);
+  return [
+    ...accounts.rows.map(({ balance, carried, ...account }) => ({
+      kind: 'account' as const,
+      ...account,
+      balance: BigInt(balance),
+      carried: BigInt(carried),
+    })),
+    ...documentBalances(documents.rows, roles.rows),
+  ];
+}
 
 export async function fxPosition(
   database: Database,
@@ -117,21 +137,7 @@ export async function fxPosition(
   return database.withTenant(tenant, async (client) => {
     const opened = (await client.query<{ date: string }>(openedOn, [tenant])).rows.at(0)?.date;
     if (opened && date < opened) return refused({ code: 'before_opening', message: `the books start on ${opened}` });
-    const accounts = await client.query<Record<'code' | 'name' | 'currency' | 'balance' | 'carried', string>>(moved, [tenant, date]);
-    const roles = await client.query<Control>(
-      `SELECT role, code, name FROM accounts WHERE tenant_id = $1 AND role IN ('receivable', 'payable')`,
-      [tenant],
-    );
-    const documents = await client.query<ForeignDocument>(open, [tenant, date, home]);
-    const held: Held[] = [
-      ...accounts.rows.map(({ balance, carried, ...account }) => ({
-        kind: 'account' as const,
-        ...account,
-        balance: BigInt(balance),
-        carried: BigInt(carried),
-      })),
-      ...documentBalances(documents.rows, roles.rows),
-    ];
+    const held = await heldAt(client, tenant, date, home);
     const rates = new Map<string, Stored>();
     const missing: Refusal[] = [];
     for (const currency of new Set(held.filter(standsOpen).map((each) => each.currency))) {
