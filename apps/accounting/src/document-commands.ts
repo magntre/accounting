@@ -18,6 +18,23 @@ function describe({ added, known, contacts, totals, opening, currency }: Planned
     const [total, balance] = [totals[key], opening[key]];
     say(`${name}: file ${money(total)}, opening balances ${money(balance)}, difference ${money(total - balance)}`);
   }
+  describeForeign({ totals, opening, currency }, say);
+}
+
+function describeForeign({ totals, opening, currency: home }: Pick<Planned, 'totals' | 'opening' | 'currency'>, say: Output['say']): void {
+  const currencies = new Set([...totals.foreign, ...opening.foreign].map(({ currency }) => currency));
+  for (const currency of [...currencies].sort()) {
+    const none = { receivable: 0n, payable: 0n, receivableHome: 0n, payableHome: 0n };
+    const [file, books] = [totals, opening].map(({ foreign }) => foreign.find((total) => total.currency === currency) ?? none);
+    for (const side of ['receivable', 'payable'] as const) {
+      if (!file![side] && !books![side]) continue;
+      const figures = (total: typeof none) =>
+        `${formatAmount(total[side], currency)} ${currency} carried at ${formatAmount(total[`${side}Home`], home)} ${home}`;
+      const difference = formatAmount(file![side] - books![side], currency);
+      const carried = formatAmount(file![`${side}Home`] - books![`${side}Home`], home);
+      say(`${side}: file ${figures(file!)}, opening balances ${figures(books!)}, difference ${difference} ${currency}, ${carried} ${home}`);
+    }
+  }
 }
 
 const importItems: Command = {

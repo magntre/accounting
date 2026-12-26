@@ -17,7 +17,7 @@ export const openingFile = {
 export const openingKey = (number: number) => `acc:opening/${number}`;
 
 export type Side = 'debit' | 'credit';
-export type Held = { code: string; home: bigint };
+export type Held = { code: string; home: bigint; owed?: true };
 export type OpeningLine = { account: string; side: Side; amount: bigint; currency?: string; held?: Held };
 export type Opening = {
   date: string;
@@ -57,21 +57,23 @@ function foreignRow(fields: Fields, account: Account, side: Side, home: string):
   if (account.foreignCurrency && currency !== account.foreignCurrency) {
     return no('currency', 'currency', inItsCurrency(account.foreignCurrency));
   }
-  if (!account.foreignCurrency && account.role !== 'gateway_clearing') {
+  const owed = account.role === 'receivable' || account.role === 'payable';
+  if (!account.foreignCurrency && !owed && account.role !== 'gateway_clearing') {
     return no('currency', 'currency', `this account is kept in ${home}`);
   }
   if (!foreignCurrencies.includes(currency)) {
     return no('currency', 'currency', `the currency is ${foreignCurrencies.join(' or ')}`);
   }
-  if (side === 'credit') {
-    return no('credit', 'not-built', 'an opening balance below zero in another currency is not built');
+  if (side !== (account.role === 'payable' ? 'credit' : 'debit')) {
+    return no(side, 'not-built', 'an opening balance below zero in another currency is not built');
   }
   const amount = parseAmount(fields[side], currency);
   if (amount === undefined) return no(side, 'bad_amount', `an amount is digits with at most the decimals of ${currency}, ${atMost(currency)}`);
   if (!amount) return {};
   const value = parseAmount(fields.home_value ?? '', home);
   if (!value) return no('home_value', 'bad_amount', `the value in ${home} from the old books is needed, above zero`);
-  return { line: { account: account.id, side, amount, currency, held: { code: account.code, home: value } } };
+  const held: Held = { code: account.code, home: value, ...(owed && { owed }) };
+  return { line: { account: account.id, side, amount, currency, held } };
 }
 
 function homeRow(fields: Fields, account: Account, home: string): Judged {
@@ -108,17 +110,33 @@ function judgeRow(fields: Fields, account: Account, home: string): Judged {
   return no('home_value', 'bad_amount', 'home_value is given on a row with no amount');
 }
 
+const pairOf = (account: string, currency: string, owed: boolean) => (owed ? `${account} ${currency}` : currency);
+
 function cleared(lines: OpeningLine[], clearing: string): OpeningLine[] {
-  const totals = new Map<string, { amount: bigint; home: bigint }>();
-  for (const { currency, amount, held } of lines) {
+  const pairs = new Map<string, { side: Side; currency: string; amount: bigint; home: bigint }>();
+  for (const { account, side, currency, amount, held } of lines) {
     if (!currency || !held) continue;
-    const total = totals.get(currency) ?? { amount: 0n, home: 0n };
-    totals.set(currency, { amount: total.amount + amount, home: total.home + held.home });
+    const key = pairOf(account, currency, !!held.owed);
+    const pair = pairs.get(key) ?? { side, currency, amount: 0n, home: 0n };
+    pairs.set(key, { ...pair, amount: pair.amount + amount, home: pair.home + held.home });
   }
-  return [...totals].flatMap(([currency, { amount, home }]): OpeningLine[] => [
-    { account: clearing, side: 'credit', amount, currency },
-    { account: clearing, side: 'debit', amount: home },
+  return [...pairs.values()].flatMap(({ side, currency, amount, home }): OpeningLine[] => [
+    { account: clearing, side: side === 'debit' ? 'credit' : 'debit', amount, currency },
+    { account: clearing, side, amount: home },
   ]);
+}
+
+export type BookedOpening = { account: string; role: string | null; side: Side; amount: bigint; currency: string };
+
+export function carriedIn(lines: BookedOpening[], home: string) {
+  const owed = (role: string | null) => role === 'receivable' || role === 'payable';
+  const foreign = lines.filter(({ role, currency }) => role !== 'fx_clearing' && currency !== home);
+  const keys = [...new Set(foreign.map(({ account, currency, role }) => pairOf(account, currency, owed(role))))];
+  const values = lines.filter(({ role, currency }) => role === 'fx_clearing' && currency === home);
+  return foreign.map((line) => ({
+    ...line,
+    pairHome: values[keys.indexOf(pairOf(line.account, line.currency, owed(line.role)))]!.amount,
+  }));
 }
 
 export function judgeOpening(rows: CsvRow[], accounts: Account[], currency: string) {
@@ -129,7 +147,8 @@ export function judgeOpening(rows: CsvRow[], accounts: Account[], currency: stri
   for (const { row, fields } of rows) {
     const bad = (column: string, code: string, message: string) => problems.push({ code, row, column, message });
     const account = known.get(fields.code);
-    const one = account?.role === 'gateway_clearing' ? `${fields.code} ${fields.currency || currency}` : fields.code;
+    const perCurrency = ['gateway_clearing', 'receivable', 'payable'].includes(account?.role ?? '');
+    const one = perCurrency ? `${fields.code} ${fields.currency || currency}` : fields.code;
     if (seen.has(one)) {
       const value = account && fields.code;
       const message = value ? `the code ${value} is in the file twice` : 'the code is in the file twice';
@@ -247,7 +266,7 @@ export async function saveOpening(
          VALUES ($1, $2, $3, $4, $5, $6, $7)`,
         [tenant, id, position + 1, account, side, String(amount), currency ?? opening.currency],
       );
-      if (!held) continue;
+      if (!held || held.owed) continue;
       await client.query(
         `INSERT INTO money_movements (tenant_id, posting_id, account_id, currency, moved_on, foreign_amount, home_amount)
          VALUES ($1, $2, $3, $4, $5, $6, $7)`,
@@ -353,7 +372,7 @@ function sameOpening(standing: Standing | undefined, opening: Opening): string |
   const given = opening.lines.map(
     ({ account, side, amount, currency }) => `${account} ${side} ${amount} ${currency ?? opening.currency}`,
   );
-  const values = opening.lines.flatMap(({ account, currency, held }) => (held ? [`${account} ${currency} ${held.home}`] : []));
+  const values = opening.lines.flatMap(({ account, currency, held }) => (held && !held.owed ? [`${account} ${currency} ${held.home}`] : []));
   const sameValues = standing?.held.toSorted().join() === values.toSorted().join();
   if (standing?.content === `${opening.date} ${given.join(' ')}` && sameValues) return standing.id;
   return refused({ code: 'opening_exists', message: 'there is an opening entry with another date or other lines' });

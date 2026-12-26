@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { countries } from '../countries/countries.ts';
 import { readCsv } from '../csv.ts';
-import { judgeItems, openItemsFile, totalsOf, type Context } from './items.ts';
+import { judgeItems, openingTotals, openItemsFile, totalsOf, type Context } from './items.ts';
 
 const context: Context = {
   currency: 'NZD',
@@ -52,7 +52,7 @@ test('rows with one kind, number and party are one document, which keeps its own
       ['bill', [[20000n, 3000n, 23000n]]],
     ],
   );
-  assert.deepEqual(totalsOf(items), { receivable: 110000n, payable: 23000n, taxPending: 12001n });
+  assert.deepEqual(totalsOf(items), { receivable: 110000n, payable: 23000n, taxPending: 12001n, foreign: [] });
 });
 
 test('a bill line with tax says whether its tax invoice is held, and nothing else does', () => {
@@ -137,7 +137,7 @@ test('the due date column may be left out, and is one date per document from its
     assert.ok('rows' in file);
     return judgeItems(file.rows, context);
   };
-  const columns = [...openItemsFile.header, ...openItemsFile.optional];
+  const columns = [...openItemsFile.header, 'due_date'];
   const row = (due: string) => `invoice,1,Someone,2026-03-01,200,standard_sale,115.00,15.00,,${due}`;
   for (const [given, dueDate] of [['2026-03-01', '2026-03-01'], ['2027-01-01', '2027-01-01'], ['', null]] as const) {
     const items = read(columns, row(given));
@@ -156,4 +156,100 @@ test('the due date column may be left out, and is one date per document from its
     assert.ok('refused' in result, rows.join());
     assert.deepEqual(result.refused.map(({ code, column }) => [code, column]), [[code, 'due_date']]);
   }
+});
+
+const abroad = (...rows: string[]) => {
+  const columns = [...openItemsFile.header, ...openItemsFile.optional];
+  const file = readCsv(Buffer.from([columns.join(), ...rows].join('\n')), openItemsFile);
+  assert.ok('rows' in file);
+  return judgeItems(file.rows, context);
+};
+
+test('a row in another currency takes its home value from the old books, and its tax in the same proportion', () => {
+  const items = abroad(
+    'invoice,1,Someone,2026-03-01,200,standard_sale,115.00,15.00,,,USD,200.00',
+    'invoice,2,Someone,2026-03-01,200,zero_sale,-10.00,,,,USD,-16.67',
+    'invoice,2,Someone,2026-03-01,200,zero_sale,30.00,,,,USD,50.00',
+    'bill,3,Someone,2026-03-01,400,standard_purchase,100.00,13.04,held,,EUR,190.00',
+    'bill,4,Someone,2026-03-01,400,standard_purchase,115.00,15.00,held,,,',
+  );
+  assert.ok(!('refused' in items));
+  assert.deepEqual(
+    items.map(({ currency, lines }) => [currency, lines.map(({ gross, tax, home }) => [gross, tax, home?.net, home?.tax, home?.gross])]),
+    [
+      ['USD', [[11500n, 1500n, 17391n, 2609n, 20000n]]],
+      ['USD', [[-1000n, 0n, -1667n, 0n, -1667n], [3000n, 0n, 5000n, 0n, 5000n]]],
+      ['EUR', [[10000n, 1304n, 16522n, 2478n, 19000n]]],
+      [undefined, [[11500n, 1500n, undefined, undefined, undefined]]],
+    ],
+  );
+  assert.deepEqual(totalsOf(items), {
+    receivable: 0n,
+    payable: 11500n,
+    taxPending: 2609n - 2478n - 1500n,
+    foreign: [
+      { currency: 'EUR', receivable: 0n, payable: 10000n, receivableHome: 0n, payableHome: 19000n },
+      { currency: 'USD', receivable: 13500n, payable: 0n, receivableHome: 23333n, payableHome: 0n },
+    ],
+  });
+});
+
+test('a row in another currency is refused without its value, with an unknown currency or beside another currency', () => {
+  const zero = (number: number, end: string) => `invoice,${number},Someone,2026-03-01,200,zero_sale,10.00,,,,${end}`;
+  for (const [rows, code] of [
+    [[zero(1, 'USD,')], 'bad_amount'],
+    [[zero(1, 'USD,-16.00')], 'bad_amount'],
+    [[zero(1, 'NZD,16.00')], 'bad_amount'],
+    [[zero(1, ',16.00')], 'bad_amount'],
+    [[zero(1, 'GBP,16.00')], 'currency'],
+    [[zero(1, 'USD,16.00'), zero(1, 'EUR,16.00')], 'two_currencies'],
+    [[zero(1, 'USD,16.00'), zero(1, ',')], 'two_currencies'],
+    [[zero(1, 'USD,0.00')], 'bad_amount'],
+  ] as const) {
+    const result = abroad(...rows);
+    assert.ok('refused' in result, rows.join());
+    assert.deepEqual(result.refused.map((problem) => problem.code), [code], rows.join());
+  }
+});
+
+test('the tax of a row in another currency is compared at its home value, and a credit keeps its sign', () => {
+  const taxed = (tax: string, gross: string, value: string) =>
+    abroad(`bill,1,Someone,2026-03-01,400,standard_purchase,${gross},${tax},held,,USD,${value}`);
+  const wrong = taxed('20.00', '115.00', '200.00');
+  assert.ok('refused' in wrong);
+  assert.deepEqual(wrong.refused.map(({ code }) => code), ['tax_amount']);
+  const items = abroad(
+    'bill,1,Someone,2026-03-01,400,standard_purchase,230.00,30.00,held,,USD,400.00',
+    'bill,1,Someone,2026-03-01,400,standard_purchase,-115.00,-15.00,held,,USD,-200.00',
+  );
+  assert.ok(!('refused' in items));
+  assert.deepEqual(items[0].lines[1].home, { net: -17391n, tax: -2609n, gross: -20000n });
+});
+
+test('the opening balances are summed by role, and another currency with the value each pair carries', () => {
+  const line = (account: string, role: string, side: 'debit' | 'credit', amount: bigint, currency = 'NZD') => ({
+    account,
+    role,
+    side,
+    amount,
+    currency,
+  });
+  const lines = [
+    line('owed', 'receivable', 'debit', 100n),
+    line('owed', 'receivable', 'debit', 13500n, 'USD'),
+    line('owing', 'payable', 'credit', 10000n, 'EUR'),
+    line('clearing', 'fx_clearing', 'credit', 13500n, 'USD'),
+    line('clearing', 'fx_clearing', 'debit', 23333n),
+    line('clearing', 'fx_clearing', 'debit', 10000n, 'EUR'),
+    line('clearing', 'fx_clearing', 'credit', 19000n),
+  ];
+  assert.deepEqual(openingTotals(lines, 'NZD'), {
+    receivable: 100n,
+    payable: 0n,
+    taxPending: 0n,
+    foreign: [
+      { currency: 'EUR', receivable: 0n, payable: 10000n, receivableHome: 0n, payableHome: 19000n },
+      { currency: 'USD', receivable: 13500n, payable: 0n, receivableHome: 23333n, payableHome: 0n },
+    ],
+  });
 });

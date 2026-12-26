@@ -35,7 +35,7 @@ before(async () => {
   await connected('postgres', (client) => client.query(`CREATE DATABASE ${name} OWNER accounting_migrator`), 'postgres');
   await connected('accounting_migrator', (client) => migrate(client, loadMigrations()));
   server = new Database(new pg.Pool(at('accounting_server')));
-  const [costs, payable, receivable, pending, sales, opening] = Array.from({ length: 6 }, () => randomUUID());
+  const [costs, payable, receivable, pending, sales, opening, clearing] = Array.from({ length: 7 }, () => randomUUID());
   await inTenant(`INSERT INTO books VALUES ('${mine}', 'ledger', 'NZ', 'NZD', 'Pacific/Auckland')`);
   await inTenant(`INSERT INTO balance_dates (tenant_id, starts_on, month) VALUES ('${mine}', '1900-01-01', 3)`);
   for (const [id, account, type, role] of [
@@ -44,6 +44,7 @@ before(async () => {
     [receivable, '610', 'asset', "'receivable'"],
     [pending, '830', 'liability', "'tax_pending'"],
     [sales, '200', 'income', 'NULL'],
+    [clearing, '840', 'liability', "'fx_clearing'"],
   ]) {
     await inTenant(`INSERT INTO accounts (tenant_id, id, code, name, type, role)
       VALUES ('${mine}', '${id}', '${account}', 'x', '${type}', ${role})`);
@@ -59,7 +60,10 @@ before(async () => {
         ('${mine}', '${opening}', 2, '${payable}', 'credit', 10000, 'NZD'),
         ('${mine}', '${opening}', 3, '${receivable}', 'debit', 23000, 'NZD'),
         ('${mine}', '${opening}', 4, '${pending}', 'credit', 3000, 'NZD'),
-        ('${mine}', '${opening}', 5, '${sales}', 'credit', 20000, 'NZD')`);
+        ('${mine}', '${opening}', 5, '${sales}', 'credit', 20000, 'NZD'),
+        ('${mine}', '${opening}', 6, '${receivable}', 'debit', 11500, 'USD'),
+        ('${mine}', '${opening}', 7, '${clearing}', 'credit', 11500, 'USD'),
+        ('${mine}', '${opening}', 8, '${clearing}', 'debit', 20000, 'NZD')`);
 });
 
 after(async () => {
@@ -141,8 +145,13 @@ test('an invoice is a sale, on the receivable side of the opening balances', asy
   );
   const saved = await saveItems(server, mine, invoice, who);
   assert.ok(!('refused' in saved));
-  assert.deepEqual(saved.totals, { receivable: 23000n, payable: 0n, taxPending: 3000n });
-  assert.deepEqual(saved.opening, { receivable: 23000n, payable: 10000n, taxPending: 3000n });
+  assert.deepEqual(saved.totals, { receivable: 23000n, payable: 0n, taxPending: 3000n, foreign: [] });
+  assert.deepEqual(saved.opening, {
+    receivable: 23000n,
+    payable: 10000n,
+    taxPending: 3000n,
+    foreign: [{ currency: 'USD', receivable: 11500n, payable: 0n, receivableHome: 20000n, payableHome: 0n }],
+  });
   assert.deepEqual(await inTenant("SELECT supply_info, tax FROM tax_rows WHERE direction = 'sale'"), [
     { supply_info: null, tax: '3000' },
   ]);
@@ -166,4 +175,23 @@ test('an invoice is a sale, on the receivable side of the opening balances', asy
   assert.equal(moved.refused[0].code, 'item_exists');
   const listed = await listItems(server, mine);
   assert.equal(listed.find(({ number }) => number === '10')?.dueDate, '2025-04-20');
+});
+
+test('an open invoice in another currency is stored with its home value and tax, and no rate', async () => {
+  const bytes = Buffer.from(
+    'kind,number,party,date,account,code,gross,tax,supply_info,due_date,currency,home_value\n' +
+      'invoice,F1,Someone,2025-03-01,200,standard_sale,115.00,15.00,,,USD,200.00',
+  );
+  const saved = await saveItems(server, mine, bytes, who);
+  assert.ok(!('refused' in saved));
+  assert.deepEqual(saved.opening.foreign, saved.totals.foreign);
+  const stored = await inTenant(`SELECT d.currency, d.rate_quoted, t.gross::text, t.home_tax::text, t.home_gross::text
+    FROM documents d JOIN tax_rows t ON t.tenant_id = d.tenant_id AND t.document_id = d.id WHERE d.number = 'F1'`);
+  assert.deepEqual(stored, [{ currency: 'USD', rate_quoted: null, gross: '11500', home_tax: '2609', home_gross: '20000' }]);
+  const again = await saveItems(server, mine, bytes, who);
+  assert.ok(!('refused' in again));
+  assert.deepEqual([again.added.length, again.known], [0, 1]);
+  const revalued = await saveItems(server, mine, Buffer.from(bytes.toString().replace('200.00', '201.00')), who);
+  assert.ok('refused' in revalued);
+  assert.equal(revalued.refused[0].code, 'item_exists');
 });
