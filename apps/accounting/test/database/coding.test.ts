@@ -12,6 +12,7 @@ import { bankUploadList } from '../../src/bank/uploads.ts';
 import { linePage } from '../../src/bank/views.ts';
 import { bookJournal, journalKey, readJournals } from '../../src/books/journal.ts';
 import { saveOpening } from '../../src/books/opening-balances.ts';
+import { planJournal, submitJournal, undoJournal } from '../../src/books/submit-journal.ts';
 import { planReversal, saveReversal } from '../../src/books/reversal.ts';
 import { listItems, removeItem } from '../../src/documents/open-items.ts';
 import { exit, run, type Host } from '../../src/commands.ts';
@@ -605,7 +606,7 @@ test('a coding is saved only as the person was shown it, once, and in their name
   assert.notEqual(retried, tried);
 });
 
-test('a journal is booked once under its id, described in reports and reversed by the operator, for its tenant only', async () => {
+test('a journal is booked once under its id, described in reports and reversed, for its tenant only', async () => {
   const user = randomUUID();
   await inTenant(`INSERT INTO users (tenant_id, id, name, role) VALUES ('${mine}', '${user}', 'Sam', 'owner')`);
   const journal = {
@@ -620,7 +621,7 @@ test('a journal is booked once under its id, described in reports and reversed b
   const codeOf = (result: object) => ('refused' in result ? (result.refused as { code: string }[])[0].code : undefined);
   const book = (change = {}, save = true) =>
     bookJournal(server, { tenant: mine, by: { user }, journal: { ...journal, ...change }, now: new Date(), save });
-  assert.deepEqual(await book({}, false), { rows: [] });
+  assert.deepEqual(await book({}, false), { rows: [], currency: 'NZD' });
   assert.deepEqual(await readJournals(server, mine), []);
   const first = await book();
   assert.ok('posting' in first, JSON.stringify(first));
@@ -630,7 +631,7 @@ test('a journal is booked once under its id, described in reports and reversed b
   assert.ok('posting' in (await book(spare)));
   await inTenant(`UPDATE postings SET state = 'refused', refusal = 'PERIOD_LOCKED' WHERE external_id = '${journalKey(spare.id)}'`);
   const [refused] = await inTenant(`SELECT id FROM postings WHERE external_id = '${journalKey(spare.id)}'`);
-  assert.deepEqual(await book(spare), { posting: refused.id, rows: [] });
+  assert.deepEqual(await book(spare), { posting: refused.id, rows: [], currency: 'NZD' });
   const posting = `external_id = '${journalKey(journal.id)}'`;
   await inTenant(`UPDATE postings SET state = 'booked', entry_id = 'journal-entry' WHERE ${posting}`);
   const posted = await postedByEntry(server, mine, [{ entry_id: 'journal-entry' }]);
@@ -700,4 +701,29 @@ test('a journal is booked once under its id, described in reports and reversed b
   assert.equal(codeOf(await book({ id: randomUUID(), date: '2024-03-31' })), 'before_opening');
   const events = await inTenant(`SELECT action FROM events WHERE user_id = '${user}' ORDER BY action`);
   assert.deepEqual([...new Set(events.map(({ action }) => action))], ['journal_booked', 'opening_submitted']);
+
+  const caller = { tenant: mine, user, now: new Date() };
+  const sent: string[] = [];
+  const send = async (tenant: string) => void sent.push(tenant);
+  const given = { ...journal, id: randomUUID() };
+  const taxed = { ...given.lines[0], tax: 'standard_purchase', supplyInfo: 'held' };
+  for (const [side, other, amount] of [['debit', 'credit', '163'], ['credit', 'debit', '-163']] as const) {
+    const lines = [{ ...taxed, side }, { ...given.lines[1], side: other }];
+    assert.deepEqual(await planJournal(server, caller, { ...given, lines }), {
+      date: given.date,
+      tax: [{ row: 1, code: 'standard_purchase', tax: { amount, currency: 'NZD' } }],
+    });
+  }
+  assert.equal((await readJournals(server, mine, { id: given.id })).length, 0);
+  const saved = await submitJournal(server, send, caller, given);
+  assert.ok('journal' in saved);
+  assert.deepEqual([saved.journal.id, saved.journal.state], [given.id, 'pending']);
+  const undo = (tenant = mine) => undoJournal(server, send, { ...caller, tenant }, given.id.toUpperCase());
+  assert.equal(codeOf((await undo())!), 'not_booked');
+  assert.equal(await undo(theirs), undefined);
+  await inTenant(`UPDATE postings SET state = 'booked', entry_id = 'sent-entry' WHERE external_id = '${journalKey(given.id)}'`);
+  for (const again of [await undo(), await undo()]) assert.equal(again && 'journal' in again && again.journal.undo, 'pending');
+  assert.deepEqual(sent, [mine, mine, mine]);
+  const undone = await inTenant(`SELECT count(*)::int AS count FROM events WHERE user_id = '${user}' AND action = 'undone'`);
+  assert.deepEqual(undone, [{ count: 1 }]);
 });

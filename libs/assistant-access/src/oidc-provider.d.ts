@@ -13,6 +13,7 @@ declare module 'oidc-provider' {
   export default class Provider {
     constructor(issuer: string, configuration: object);
     proxy: boolean;
+    on(event: 'server_error', listener: (context: { res: ServerResponse }, error: Error) => void): void;
     callback(): (request: IncomingMessage, response: ServerResponse) => Promise<void>;
     interactionDetails(request: IncomingMessage, response: ServerResponse): Promise<{ params: Record<string, string> }>;
     interactionFinished(request: IncomingMessage, response: ServerResponse, result: object): Promise<void>;

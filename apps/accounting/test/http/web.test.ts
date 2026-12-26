@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -111,7 +112,7 @@ const database = {
 const lines: string[] = [];
 let logged = () => {};
 let permissionKey: string;
-let start: (given: object, ledger?: object, delivers?: boolean, changed?: { authenticatorKeys?: object; jsonBytes?: number; tenant?: string; connectionsPerAddress?: number; apiPerAddress?: number; proxies?: object }) => Promise<typeof web>;
+let start: (given: object, ledger?: object, delivers?: boolean, changed?: { assistants?: object; authenticatorKeys?: object; jsonBytes?: number; tenant?: string; connectionsPerAddress?: number; apiPerAddress?: number; proxies?: object }) => Promise<typeof web>;
 let web: {
   app: { get: (token: unknown) => ModulesContainer; getHttpServer: () => { requestTimeout: number; headersTimeout: number; maxConnections: number } };
   port: number;
@@ -240,6 +241,8 @@ test('every route is listed with its permission', () => {
     ['POST /api/invoices/held/release', 'invoices.held.release'],
     ['POST /api/invoices/held/dismiss', 'invoices.held.dismiss'],
     ['GET /api/journals', 'journals.read'],
+    ['POST /api/journals', 'journals.book'],
+    ['POST /api/journals/:id/undo', 'journals.undo'],
     ['GET /api/sales/invoices', 'sales.read'],
     ['GET /api/sales/invoices/:id', 'sales.read'],
     ['GET /api/purchases/bills', 'purchases.read'],
@@ -288,19 +291,16 @@ test('refused codes are dismissed up to a time, written as the server writes tim
 });
 
 test('a route that books or undoes a journal by hand is refused while locked', async () => {
-  const { handler } = routes().find(({ path }) => path === '/api/journals')!;
-  const permission = Reflect.getMetadata(permissionKey, handler);
-  const own = { cookie: `__Host-session=${'u'.repeat(43)}` };
-  const again = { cookie: `__Host-session=${'v'.repeat(43)}` };
+  const own = { ...json, cookie: `__Host-session=${'u'.repeat(43)}` };
+  for (const path of ['/api/journals', `/api/journals/${randomUUID()}/undo`]) {
+    assert.deepEqual(codeOf(await send('POST', path, own, '{}')), [403, 'locked'], path);
+  }
+  unlocked = new Date(Date.now() + 60_000);
   try {
-    for (const locked of ['journals.book', 'journals.undo']) {
-      Reflect.defineMetadata(permissionKey, locked, handler);
-      assert.deepEqual(codeOf(await send('GET', '/api/journals', own)), [403, 'locked']);
-    }
-    unlocked = new Date(Date.now() + 60_000);
-    assert.equal((await send('GET', '/api/journals', again)).status, 200);
+    const again = { ...json, cookie: `__Host-session=${'v'.repeat(43)}` };
+    assert.deepEqual(codeOf(await send('POST', '/api/journals/no-id/undo', again, '{}')), [404, 'not_found']);
+    assert.deepEqual(codeOf(await send('POST', '/api/journals?dryRun=yes', again, '{}')), [400, 'bad_request']);
   } finally {
-    Reflect.defineMetadata(permissionKey, permission, handler);
     unlocked = null;
   }
 });
@@ -945,4 +945,37 @@ test('a request cut off before its answer is not logged as answered', { timeout:
   cut.on('error', () => {});
   cut.write('{', () => cut.destroy());
   assert.equal((await lineWith('aborted')).route, '/api/invoices/held/release');
+});
+
+test('the assistant endpoints are served only when switched on, without our origin and within their own limits', { timeout: 5000 }, async (context) => {
+  const form = { 'content-type': 'application/x-www-form-urlencoded' };
+  const metadata = '/.well-known/oauth-authorization-server';
+  assert.equal((await send('GET', metadata)).headers['content-type'], 'text/html; charset=utf-8');
+  assert.deepEqual(codeOf(await send('POST', '/oauth/token', form)), [403, 'wrong_origin']);
+  const usual = web;
+  const proxies = proxySettings({ A_WEB_TRUSTED_PROXIES: '127.0.0.1', A_WEB_CLIENT_HEADER: 'x-real-ip' }, 'A');
+  const on = await start(database, undefined, true, { assistants: { clientHosts: ['assistant.example'] }, apiPerAddress: 3, proxies });
+  web = on;
+  context.after(async () => {
+    web = usual;
+    await on.close();
+  });
+  const refusal = (answer: { status: number; body: string }) => [answer.status, JSON.parse(answer.body).error];
+  const busy = [429, 'temporarily_unavailable'];
+  const found = JSON.parse((await send('GET', metadata)).body);
+  assert.equal(found.token_endpoint, 'https://localhost/oauth/token');
+  assert.deepEqual(refusal(await send('GET', metadata, { host: 'other.example' })), [421, 'invalid_request']);
+  const token = await send('POST', '/oauth/token', form, 'grant_type=authorization_code');
+  assert.deepEqual(refusal(token), [400, 'invalid_request']);
+  assert.equal(token.headers['x-content-type-options'], 'nosniff');
+  assert.deepEqual(codeOf(await send('POST', '/oauth/token/', form)), [403, 'wrong_origin']);
+  assert.equal((await send('POST', '/oauth/revoke', form)).status, 400);
+  const over = await send('POST', '/oauth/token', form);
+  assert.deepEqual(refusal(over), busy);
+  assert.equal(over.headers['retry-after'], '60');
+  for (let start = 0; start < 3; start++) assert.equal((await send('GET', '/oauth/authorize')).status, 400);
+  assert.deepEqual(refusal(await send('GET', '/oauth/authorize/abc')), busy);
+  const from = (last: number) => send('GET', metadata, { 'x-real-ip': `10.0.0.${last}` });
+  for (let other = 1; other <= 27; other++) assert.equal((await from(other)).status, 200);
+  assert.deepEqual(refusal(await from(28)), busy);
 });

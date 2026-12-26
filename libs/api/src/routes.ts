@@ -48,6 +48,7 @@ export const routes = {
   rates: 'api/rates',
   ratesImport: 'api/rates/import',
   journals: 'api/journals',
+  journalUndo: 'api/journals/:id/undo',
   taxReturnPreview: 'api/tax/returns/preview',
   taxAccount: 'api/tax/account',
   taxReturns: 'api/tax/returns',
@@ -598,6 +599,8 @@ export type JournalEntry = {
   lines: { code: string; name: string; side: 'debit' | 'credit'; amount: Money }[];
 };
 export type JournalList = { journals: JournalEntry[]; next: string | null };
+export type JournalPlan = { date: string; tax: { row: number; code: string; tax: Money }[] };
+export type JournalSaved = { journal: JournalEntry };
 
 export type DocumentRow = {
   id: string;

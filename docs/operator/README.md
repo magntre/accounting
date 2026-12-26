@@ -90,6 +90,7 @@ proxy is named, as under [Behind a proxy](#behind-a-proxy).
 | `ACCOUNTING_SESSION_IDLE_MINUTES` | How long without a request before a session ends, to within a minute: 30, from 2 to 1440. |
 | `ACCOUNTING_SESSION_HOURS` | How long after sign-in a session ends: 12, at most 168. |
 | `ACCOUNTING_AUTHENTICATOR_KEY_FILE` | `serve`: the keys that seal authenticator app secrets, a line each of a name, a space and 32 random bytes in base64; the first seals. Keep it out of database backups; if it is lost everyone enrols again. Without it no app can be enrolled and journals by hand stay locked. |
+| `ACCOUNTING_ASSISTANTS`, `ACCOUNTING_ASSISTANT_HOSTS` | `serve`: `on` serves the sign-in addresses for AI assistants, see [AI assistants](#ai-assistants): off unless set. The hosts are those an assistant may name itself from, separated by commas: `claude.ai,chatgpt.com`. |
 
 A request body is read only once the
 request is admitted. Four sessions are looked up at a time and 200 more requests
@@ -110,6 +111,18 @@ get up to the request time to finish; give the service manager at least as long
 before it kills the process. Each request is logged as one line with a request id, the route, the
 status and the time taken, the tenant and user ids of a session, and for a failure its error class and codes, never
 its query, headers, body or an error's message.
+
+### AI assistants
+
+Not usable yet: no user can allow an assistant and there is nothing for one to call. Leave
+`ACCOUNTING_ASSISTANTS` unset. With `on`, `/oauth/authorize`, `/oauth/token`, `/oauth/revoke` and
+`/.well-known/oauth-authorization-server` answer. `/oauth/token` and `/oauth/revoke` are the only
+requests that change anything without coming from the interface's own origin. One address may ask
+`/oauth/authorize` as often as it may start a sign-in, and the others as often as `/api`; all
+addresses together get ten times that. These four refuse in OAuth's own shape, `temporarily_unavailable` for a 429. Their tokens are looked up two at a time, apart from the
+sign-in's own lookups; with 100 waiting, a further one fails and is logged as `LookupsBusy`. The server fetches the document an assistant names itself
+with, over HTTPS from the allowed hosts only, so it needs that way out. It does not start with
+`NODE_USE_ENV_PROXY`.
 
 ### Visitors' addresses in the log
 
@@ -332,7 +345,15 @@ In the browser, `GET /api/journals` lists them for who may read the books,
 newest date first, 100 to a page; `before` takes the `next` of the page before.
 Each has the `state` that `outbox list` shows, `refusal` with the ledger's
 reason, and `undo` with the state of its reversal or null.
-Booking and undoing one there is not yet possible.
+
+`POST /api/journals` books one, sent as the same JSON with the same rule for its
+`id`, and `POST
+/api/journals/{id}/undo` undoes a booked one. Both need the session unlocked
+with an authenticator code, and are refused with `locked` until then. With
+`dryRun=true` the first writes nothing and answers the date and the tax of each
+line that has a GST code, the line counted from 1 as `row`. The tax is positive
+for a sale code on a credit and a purchase code on a debit, and negative where
+it takes tax back.
 
 ## GST returns
 
@@ -679,8 +700,10 @@ hash, and one table can have several, each with the heading row, to be read in
 the order listed. `format` is the version of this layout of files and manifest,
 not of the tables: a new key in the manifest or a new folder does not change it,
 and a reader passes over those it does not know. Columns are those of the database, may change from one version
-of accounting to the next, and are to be read by their headings. No attachments
-are stored yet.
+of accounting to the next, and are to be read by their headings. Each file the
+books keep is in `files/`, unchanged, named by its SHA-256 and its type, and
+listed under `files`; the table `files` gives its name, and `file_links` what it
+is joined to.
 
 The CSV is UTF-8 without a byte order mark, with CRLF after every row; a value
 with a comma, a double quote or a line break is in double quotes, with its own

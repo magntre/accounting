@@ -2,6 +2,7 @@ import 'reflect-metadata';
 import type { INestApplication } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
+import { assistantEndpoints } from '../assistants/endpoints.ts';
 import type { Database } from '../database/database.ts';
 import { logged, type LedgerCalls } from '../ledger.ts';
 import { sender } from '../outbox/sender.ts';
@@ -50,5 +51,6 @@ export async function startWeb(
     log,
     now,
     mediaTypes,
+    open: settings.assistants ? assistantEndpoints({ ...settings, ...settings.assistants }, database, now) : undefined,
   });
 }

@@ -69,6 +69,12 @@ and the `accounting-outbox` service sends it to the ledger within seconds. For
 the reports the web server reads the ledger as the caller `accounting-web`, with
 its own secret, `accounting/web.core.secret`, and the scope `ledger.read` alone.
 
+`accounting/authenticator.secret` holds the key that seals the secrets of users'
+authenticator apps. Keep it out of database backups, which would otherwise give
+those secrets away, and keep a copy of it somewhere else. If it is lost, `setup`
+makes a key under a new name and everyone enrols an app again, each with a
+one-time code from the operator.
+
 It is started once `web.env` exists in `MAGNTRE_HOME`. Put a certificate a
 browser trusts, for the name people will use, in `web/server.pem` (with its
 chain) and its key in `web/server.key`, and write `web.env`:

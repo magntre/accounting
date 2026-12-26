@@ -1,8 +1,11 @@
 import type { Kind, Store } from '../../../../libs/assistant-access/src/store.ts';
+import { busy, type Gate } from '../../../../libs/signin/src/web/limits.ts';
 import { isTenant, type Database } from '../database/database.ts';
 
-export function assistantStore(database: Database, now: () => Date): Store {
-  const found = (digest: Buffer, kind: Kind) =>
+export class LookupsBusy extends Error {}
+
+export function assistantStore(database: Database, now: () => Date, lookups: Gate): Store {
+  const sought = (digest: Buffer, kind: Kind) =>
     database.withLookup(digest.toString('hex'), async (client) => {
       const { rows } = await client.query<{ tenant: string; data: Record<string, unknown>; used: boolean }>(
         `SELECT tenant_id AS tenant, data, used_at IS NOT NULL AS used FROM assistant_tokens
@@ -11,6 +14,12 @@ export function assistantStore(database: Database, now: () => Date): Store {
       );
       return rows[0];
     });
+
+  const found = async (digest: Buffer, kind: Kind) => {
+    const row = await lookups(() => sought(digest, kind));
+    if (row === busy) throw new LookupsBusy('too many lookups at once');
+    return row;
+  };
 
   const change = async (kind: Kind, digest: Buffer, text: string, values: unknown[] = []) => {
     const row = await found(digest, kind);
@@ -51,4 +60,16 @@ export function assistantStore(database: Database, now: () => Date): Store {
       await change('Grant', grant, 'DELETE FROM assistant_tokens WHERE tenant_id = $1 AND grant_sha256 = $2');
     },
   };
+}
+
+export async function mayAssist(database: Database, account: string): Promise<boolean> {
+  const [tenant, user] = account.split('.');
+  if (!tenant || !isTenant(tenant) || !user) return false;
+  return database.withTenant(tenant, async (client) => {
+    const { rows } = await client.query('SELECT 1 FROM users WHERE tenant_id = $1 AND id::text = $2 AND disabled_at IS NULL', [
+      tenant,
+      user,
+    ]);
+    return rows.length > 0;
+  });
 }

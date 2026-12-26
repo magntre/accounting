@@ -41,6 +41,9 @@ export const actions = [
   'authenticator_enrolled',
   'authenticator_replaced',
   'authenticator_removed',
+  'file_added',
+  'file_attached',
+  'file_detached',
 ] as const;
 export type Action = SignInAction | AuthenticatorAction | (typeof actions)[number];
 

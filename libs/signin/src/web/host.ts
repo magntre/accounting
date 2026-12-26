@@ -29,6 +29,7 @@ export type Hosting = {
   now: Clock;
   mediaTypes: readonly string[];
   routes?: Middleware<Response>;
+  open?: Middleware<Response>;
 };
 
 type Request = IncomingMessage & { path: string; route?: { path: string } };
@@ -114,9 +115,10 @@ type Served =
   | [settings: RenderedSettings, hosting: Hosting & Required<Pick<Hosting, 'routes'>>];
 
 export async function listenWeb<App extends Host>(app: App, ...[settings, hosting]: Served): Promise<Web<App>> {
-  const { log, now, mediaTypes, routes } = hosting;
+  const { log, now, mediaTypes, routes, open } = hosting;
   app.disable('x-powered-by');
   app.use(started(log, now, settings.proxies));
+  if (open) app.use(open);
   app.use(
     protect({
       origin: settings.origin,

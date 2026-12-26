@@ -17,7 +17,7 @@ COPY libs/web/src/routes.ts libs/web/src/errors.ts libs/web/src/
 COPY libs/database libs/database
 COPY libs/signin/project.json libs/signin/tsconfig.json libs/signin/
 COPY libs/signin/src libs/signin/src
-COPY libs/assistant-access/src/store.ts libs/assistant-access/src/
+COPY libs/assistant-access/src libs/assistant-access/src
 COPY libs/platform libs/platform
 COPY libs/ledger libs/ledger
 COPY libs/platform-target libs/platform-target

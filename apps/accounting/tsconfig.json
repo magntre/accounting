@@ -5,5 +5,5 @@
     "skipLibCheck": true,
     "rewriteRelativeImportExtensions": true
   },
-  "include": ["src/**/*.ts", "test/**/*.ts"]
+  "include": ["src/**/*.ts", "test/**/*.ts", "../../libs/assistant-access/src/oidc-provider.d.ts"]
 }

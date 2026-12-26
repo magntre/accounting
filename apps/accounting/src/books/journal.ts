@@ -167,9 +167,9 @@ async function bookedTax(client: PoolClient, tenant: string, posting: string): P
 export async function bookJournal(
   database: Database,
   { tenant, by, journal, now, save }: { tenant: string; by: Actor; journal: Journal; now: Date; save: boolean },
-): Promise<{ posting?: string; rows?: BookedTax[] } | Refused> {
+): Promise<{ posting?: string; rows: BookedTax[]; currency: string } | Refused> {
   return database.withTenant(tenant, async (client) => {
-    await lockPostings(client, tenant);
+    if (save) await lockPostings(client, tenant);
     const books = (
       await client.query<Books>(
         'SELECT home_currency AS currency, time_zone AS "timeZone" FROM books WHERE tenant_id = $1',
@@ -180,7 +180,7 @@ export async function bookJournal(
     const earlier = await standing(client, tenant, journal.id);
     if (earlier) {
       if (sameJournal(earlier, journal, books.currency)) {
-        return { posting: earlier.posting, rows: await bookedTax(client, tenant, earlier.posting) };
+        return { posting: earlier.posting, rows: await bookedTax(client, tenant, earlier.posting), currency: books.currency };
       }
       return refused({ code: 'journal_exists', message: 'there is a journal with this id and other content' });
     }
@@ -196,7 +196,7 @@ export async function bookJournal(
     const judged = judgeJournal(journal, accounts.rows, { ...books, opened, tax }, now);
     if ('refused' in judged) return judged;
     const { lines, rows } = judged;
-    if (!save) return { rows };
+    if (!save) return { rows, currency: books.currency };
     const posting = randomUUID();
     await client.query(
       `INSERT INTO postings (tenant_id, id, kind, external_id, posting_date) VALUES ($1, $2, 'journal', $3, $4)`,
@@ -216,7 +216,7 @@ export async function bookJournal(
     );
     await saveTaxRows(client, tenant, { posting, date: journal.date, currency: books.currency, rows, registration: tax.registration });
     await record(client, { tenant, at: now, by, action: 'journal_booked', subject: posting });
-    return { posting, rows };
+    return { posting, rows, currency: books.currency };
   });
 }
 
@@ -251,7 +251,7 @@ type Row = Omit<JournalEntry, 'lines' | 'writtenAt'> & {
 export async function readJournals(
   database: Database,
   tenant: string,
-  { before }: { before?: string } = {},
+  { id, before }: { id?: string; before?: string } = {},
 ): Promise<JournalEntry[]> {
   return database.withTenant(tenant, async (client) => {
     const { rows } = await client.query<Row>(
@@ -269,8 +269,9 @@ export async function readJournals(
        WHERE p.tenant_id = $1 AND ($2::text IS NULL OR (p.posting_date, p.created_at, p.id) <
            (SELECT b.posting_date, b.created_at, b.id FROM postings b
             WHERE b.tenant_id = $1 AND b.external_id = $2))
+         AND ($4::text IS NULL OR p.external_id = $4)
        ORDER BY p.posting_date DESC, p.created_at DESC, p.id DESC LIMIT $3`,
-      [tenant, before ? journalKey(before.toLowerCase()) : null, pageJournals],
+      [tenant, before ? journalKey(before.toLowerCase()) : null, pageJournals, id ? journalKey(id) : null],
     );
     return rows.map(({ lines, writtenAt, ...journal }) => ({
       ...journal,
