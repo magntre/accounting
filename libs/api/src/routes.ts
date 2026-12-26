@@ -71,6 +71,8 @@ export const routes = {
   rates: 'api/rates',
   ratesImport: 'api/rates/import',
   journals: 'api/journals',
+  journalChoices: 'api/journals/choices',
+  journal: 'api/journals/:id',
   journalUndo: 'api/journals/:id/undo',
   taxReturnPreview: 'api/tax/returns/preview',
   taxAccount: 'api/tax/account',
@@ -748,6 +750,15 @@ export type JournalEntry = {
 export type JournalList = { journals: JournalEntry[]; next: string | null };
 export type JournalPlan = { date: string; tax: { row: number; code: string; tax: Money }[] };
 export type JournalSaved = { journal: JournalEntry };
+export type JournalChoices = {
+  registered: boolean;
+  taxCodes: CodingChoices['taxCodes'];
+  accounts: CodingChoices['accounts'];
+};
+export type JournalDetail = {
+  journal: JournalEntry;
+  written: (Omit<JournalRequest['lines'][number], 'amount'> & { amount: Money })[];
+};
 
 export type DocumentRow = {
   id: string;
