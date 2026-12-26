@@ -8,6 +8,7 @@ import { CodedComponent } from './coded.component.ts';
 import { EntryComponent } from './entry.component.ts';
 import { HeldComponent } from './held.component.ts';
 import { LeaveOutComponent } from './leave-out.component.ts';
+import { LineFilesComponent } from './line-files.component.ts';
 import { LinesStore } from './lines-state.ts';
 import type { BankLine } from './bank-api.ts';
 import { rowInHand } from '../../../../../libs/web/src/row-in-hand.ts';
@@ -16,7 +17,7 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 
 @Component({
   selector: 'app-bank-lines',
-  imports: [CodedComponent, EntryComponent, HeldComponent, LeaveOutComponent, NoticeComponent, RouterLink, PageComponent],
+  imports: [CodedComponent, EntryComponent, HeldComponent, LeaveOutComponent, LineFilesComponent, NoticeComponent, RouterLink, PageComponent],
   template: `
     @let now = store.state();
     <app-page heading="Lines to code">
@@ -123,6 +124,7 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
                           }
                           <app-leave-out [line]="line" [marked]="marked" [gone]="gone" (closed)="close(line.id)" (keydown.escape)="close(line.id)" />
                         }
+                        <app-line-files [line]="line.id" (keydown.escape)="close(line.id)" />
                       </td>
                     </tr>
                   }

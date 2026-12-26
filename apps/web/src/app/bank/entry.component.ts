@@ -6,7 +6,7 @@ import { BookingComponent } from './booking.component.ts';
 import type { AppliedRate } from '../../../../../libs/api/src/routes.ts';
 import type { CodingPlan } from './coding-api.ts';
 import { exchangeText } from './coding-texts.ts';
-import { EntryStore, type Line } from './entry-state.ts';
+import { EntryStore, payeeName, type Line } from './entry-state.ts';
 import { fitting, found, named, options } from './find.ts';
 
 let entries = 0;
@@ -93,7 +93,7 @@ let entries = 0;
           <div class="about">
             <label class="pays">
               {{ payeeLabel() }}, if you want it kept
-              <input #payee maxlength="200" autocomplete="off" [disabled]="now.busy" [value]="now.payee" (input)="store.describe({ payee: payee.value })" />
+              <input #payee maxlength="200" autocomplete="off" [disabled]="now.busy" [value]="shownPayee(now)" (input)="store.describe({ payee: payee.value })" />
             </label>
             <label class="pays">
               Note, if any
@@ -236,6 +236,8 @@ export class EntryComponent implements OnInit {
     const home = plan.entry.find((each) => each.amount.currency !== line)?.amount.currency;
     return exchangeText(rate, line, home, new Date().getFullYear());
   }
+
+  protected readonly shownPayee = payeeName;
 
   protected payeeLabel(): string {
     return this.line().amount < 0n ? 'Paid to' : 'Received from';

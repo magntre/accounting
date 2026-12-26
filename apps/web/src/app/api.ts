@@ -1,10 +1,12 @@
-import type { SessionView } from '../../../../libs/api/src/routes.ts';
+import { fileNameHeader, type SessionView } from '../../../../libs/api/src/routes.ts';
 import { signInRoutes } from '../../../../libs/web/src/routes.ts';
 import { badAnswer, Api as BrowserApi } from '../../../../libs/web/src/api.ts';
 
 export { ApiError, type Provider, type Send } from '../../../../libs/web/src/api.ts';
 
 export type Session = Pick<SessionView, 'user' | 'businessName' | 'currency' | 'decimals' | 'timeZone'> & Partial<Pick<SessionView, 'permissions'>>;
+
+const attaching = 360_000;
 
 export class Api extends BrowserApi {
   async session(): Promise<Session> {
@@ -19,5 +21,9 @@ export class Api extends BrowserApi {
 
   postCsv(path: string, file: Blob): Promise<unknown> {
     return this.call('POST', path, file);
+  }
+
+  postFile(path: string, file: File): Promise<unknown> {
+    return this.call('POST', path, file, { 'Content-Type': file.type, [fileNameHeader]: encodeURIComponent(file.name) }, attaching);
   }
 }

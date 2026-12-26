@@ -17,7 +17,8 @@ the top of **Lines to code** leads there.
 5. If you want it kept with the line, type who was paid or who paid in **Paid
    to** or **Received from**, and a note. Both can be left empty. A name your
    contacts do not have is added to them when you book. The page fills in the
-   name from an earlier line that reads the same, so check it.
+   name from the invoice or bill you pick, or else from an earlier line that
+   reads the same, so check it. A name you type yourself stays.
 6. Press **Show what will be booked**. Read the two sides of the entry.
 7. Press **Book**.
 
@@ -101,3 +102,13 @@ came in than on the day you paid it.
   the browser yet, and its fee is not a second part: the person who runs the
   server codes it from the command line.
 - An invoice or bill cannot be paid from these lines yet.
+
+## Put a file on a line
+
+Open a line and choose **Attach a file**: a receipt, an invoice or a photo of
+one, as a PDF, JPEG or PNG of at most 20 MB. It works on a line that is coded or
+not, and the file stays on the line when a coding is taken back. Choose the
+file's name to download it, or **Remove** to take it off the line; the books
+keep the file.
+
+A photo is kept as it is, with anything it says about where it was taken.

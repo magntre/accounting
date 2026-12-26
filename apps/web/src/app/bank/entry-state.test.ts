@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Api } from '../api.ts';
 import { exchangeText } from './coding-texts.ts';
-import { EntryStore, type EntryState } from './entry-state.ts';
+import { EntryStore, payeeName, type EntryState } from './entry-state.ts';
 
 type Ready = Extract<EntryState, { kind: 'ready' }>;
 
@@ -128,7 +128,7 @@ test('a refused booking drops the plan, reads the choices again and says what ch
 test('a payee and a note are sent with both steps, filled in from a line that reads the same, and a change drops the plan', async () => {
   const last = { contact: { id: 'c', name: 'Harbour Supplies' } };
   const { entry, sent, ready } = await opened((path) => (path.endsWith('choices') ? [200, { ...choices, last }] : undefined));
-  assert.equal(ready().payee, 'Harbour Supplies');
+  assert.equal(payeeName(ready()), 'Harbour Supplies');
   entry.change(0, { pays: { account: '4000' } });
   await entry.go();
   entry.describe({ note: ' March ' });
@@ -137,6 +137,33 @@ test('a payee and a note are sent with both steps, filled in from a line that re
   await entry.go();
   const about = { parts: [{ account: '4000', amount: '5.00' }], contact: { name: 'Harbour Supplies' }, note: 'March' };
   assert.deepEqual(sent.slice(-2).map(([, body]) => body), [about, { ...about, plan: 'seen' }]);
+});
+
+test('paying a document takes its party, unless a name was typed', async () => {
+  const documents = [{ id: 'i', kind: 'invoice', number: 'INV-1', party: 'Kowhai Cafe', date: '2026-03-01', outstanding: money('500') }];
+  const last = { contact: { id: 'c', name: 'Harbour Supplies' } };
+  const { entry, sent, ready } = await opened((path) => (path.endsWith('choices') ? [200, { ...choices, documents, last }] : undefined));
+  entry.change(0, { pays: { document: 'i' } });
+  assert.equal(payeeName(ready()), 'Kowhai Cafe');
+  await entry.go();
+  assert.deepEqual((sent.at(-1)![1] as { contact: unknown }).contact, { name: 'Kowhai Cafe' });
+  entry.change(0, { pays: { account: '4000' } });
+  assert.equal(payeeName(ready()), 'Harbour Supplies');
+  entry.describe({ payee: '' });
+  await entry.go();
+  assert.equal((sent.at(-1)![1] as { contact?: unknown }).contact, undefined);
+  entry.describe({ payee: 'Someone else' });
+  entry.change(0, { pays: { document: 'i' } });
+  assert.equal(payeeName(ready()), 'Someone else');
+});
+
+test('parts paying different parties take no name', async () => {
+  const bill = (id: string, party: string) => ({ id, kind: 'bill', number: id, party, date: '2026-03-01', outstanding: money('200') });
+  const { entry, ready } = await opened((path) => (path.endsWith('choices') ? [200, { ...choices, documents: [bill('a', 'Kowhai Cafe'), bill('b', 'Harbour Supplies')] }] : undefined));
+  entry.change(0, { pays: { document: 'a' } });
+  entry.split();
+  entry.change(1, { pays: { document: 'b' } });
+  assert.equal(payeeName(ready()), '');
 });
 
 test('a name and a note left blank are not sent', async () => {
@@ -166,4 +193,7 @@ test('the rate is said the way round it was quoted', () => {
   const rate = { quoted: '0.5500', quote: 'foreign_per_home' as const, date: '2026-03-12', source: 'a source' };
   assert.equal(exchangeText(rate, 'EUR', 'NZD', 2026), 'Exchange rate of 12 Mar: 1 NZD = 0.5500 EUR (a source).');
   assert.equal(exchangeText({ ...rate, quote: 'home_per_foreign' }, 'EUR', 'NZD', 2026), 'Exchange rate of 12 Mar: 1 EUR = 0.5500 NZD (a source).');
+  for (const [quoted, shown] of [['1.09500000', '1.0950'], ['1.00000000', '1.0000'], ['0.58123400', '0.581234'], ['2', '2.0000']]) {
+    assert.ok(exchangeText({ ...rate, quoted: quoted! }, 'EUR', 'NZD', 2026).includes(`= ${shown} EUR`));
+  }
 });
