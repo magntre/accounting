@@ -6,7 +6,9 @@ import { balanceDates } from './balance-dates.ts';
 import { bookingDay, lateWords, type Booking, type Late } from './first-open-day.ts';
 import type { Original } from './reversal.ts';
 
-async function lockedThrough(database: Database, ledger: Ledger, tenant: string): Promise<string> {
+export type LockReader = { database: Database; ledger?: Pick<Ledger, 'getBalance'> | null };
+
+async function lockedThrough(database: Database, ledger: Pick<Ledger, 'getBalance'>, tenant: string): Promise<string> {
   const found = await database.withTenant(tenant, async (client) => {
     const { rows } = await client.query<{ ledger: string; account: string; timeZone: string }>(
       `SELECT b.ledger_id AS ledger, a.ledger_account_id AS account, b.time_zone AS "timeZone" FROM books b
@@ -22,7 +24,7 @@ async function lockedThrough(database: Database, ledger: Ledger, tenant: string)
 }
 
 export async function lateFor(
-  { database, ledger }: Services,
+  { database, ledger }: LockReader,
   tenant: string,
   bookOn: string | undefined,
   warn: (line: string) => void,

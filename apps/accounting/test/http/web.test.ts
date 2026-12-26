@@ -427,6 +427,71 @@ test('a return preview is refused for a tenant that is not registered', async ()
   assert.deepEqual(codeOf(await send('POST', '/api/tax/returns/preview', session, '{}')), [400, 'refused']);
 });
 
+test('a journal and its undo are judged by the ledger’s lock and the day named', async () => {
+  let reachable = true;
+  const saved: unknown[][] = [];
+  const written = { id: randomUUID(), date: '2026-03-28', reason: 'found later', state: 'booked', undo: null, writtenAt: new Date(0), lines: [] };
+  const original = { id: randomUUID(), key: 'journal/x', kind: 'journal', date: '2026-03-28', state: 'booked', lines: 2, result: false, undone: false };
+  const booking = {
+    ...database,
+    withTenant: async (_tenant: string, work: (client: object) => unknown) =>
+      work({
+        query: async (text: string, values?: unknown[]) => {
+          if (text.startsWith('SELECT b.ledger_id')) return { rows: [{ ledger: 'ledger', account: 'ledger-100', timeZone: 'UTC' }] };
+          if (text.startsWith('SELECT home_currency')) return { rows: [{ currency: 'NZD', timeZone: 'UTC' }] };
+          if (text.startsWith('SELECT a.id, a.code, a.type')) return { rows: [accounts[0], { id: 'a3', code: '600', type: 'expense', role: null }] };
+          if (text.startsWith('SELECT split_part')) return { rows: [written] };
+          if (text.startsWith('SELECT p.id, p.external_id')) return { rows: [original] };
+          if (text.startsWith('INSERT INTO postings')) saved.push(values!.slice(3));
+          if (text.startsWith('INSERT INTO')) return { rows: [], rowCount: 1 };
+          return client.query(text);
+        },
+      }),
+  };
+  const ledger = asTheLedger({
+    getBalance: async () => {
+      if (!reachable) throw Object.assign(new Error('no connection'), { code: 14 });
+      return { totals: [], final: false, locked_through: '2026-03-31' };
+    },
+  });
+  const journal = JSON.stringify({
+    id: randomUUID(),
+    date: '2026-03-28',
+    reason: 'found later',
+    lines: [{ account: '100', side: 'debit', amount: '1.00' }, { account: '600', side: 'credit', amount: '1.00' }],
+  });
+  const post = (letter: string, path: string) =>
+    send('POST', path, { ...json, cookie: `__Host-session=${letter.repeat(43)}` }, journal);
+  const details = (answer: Answer) => JSON.parse(answer.body).error.details;
+  const planned = { date: '2026-03-28', tax: [] };
+  const first = web;
+  web = await start(booking, ledger, false, { jsonBytes: 1024 });
+  unlocked = new Date(Date.now() + 60_000);
+  try {
+    const undo = `/api/journals/${written.id}/undo`;
+    assert.deepEqual(details(await post('a', '/api/journals?dryRun=true')), [{ code: 'period_locked', value: '2026-04-01' }]);
+    assert.deepEqual(JSON.parse((await post('a', '/api/journals?dryRun=true&bookOn=2026-04-01')).body), planned);
+    assert.equal((await post('b', '/api/journals?bookOn=2026-04-01')).status, 200);
+    assert.deepEqual(saved, [['2026-04-01', '2026-03-28']]);
+    assert.deepEqual(details(await post('b', undo)), [{ code: 'period_locked', value: '2026-04-01' }]);
+    assert.equal((await post('c', `${undo}?bookOn=2026-04-01`)).status, 200);
+    assert.deepEqual(codeOf(await post('c', '/api/journals?bookOn=soon')), [400, 'bad_request']);
+    reachable = false;
+    assert.deepEqual(JSON.parse((await post('d', '/api/journals?dryRun=true')).body), planned);
+    for (const [letter, path] of [['d', '/api/journals'], ['e', undo]]) {
+      assert.deepEqual(codeOf(await post(letter, `${path}?bookOn=2026-04-01`)), [503, 'unavailable'], path);
+    }
+    await web.close();
+    web = await start(booking, undefined, false, { jsonBytes: 1024 });
+    assert.deepEqual(details(await post('a', '/api/journals?dryRun=true&bookOn=2026-04-01')), [{ code: 'book_on' }]);
+    assert.deepEqual(JSON.parse((await post('a', '/api/journals?dryRun=true')).body), planned);
+  } finally {
+    unlocked = null;
+    await web.close();
+    web = first;
+  }
+});
+
 test('a session is read and ended, within its limit', { timeout: 5000 }, async () => {
   lines.length = 0;
   assert.deepEqual(codeOf(await send('GET', '/api/session')), [401, 'unauthorized']);

@@ -1,15 +1,19 @@
-import { Body, Controller, Get, HttpCode, Inject, Param, Post, Query, Req } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Inject, Logger, Param, Post, Query, Req } from '@nestjs/common';
 import { routes, type JournalChoices, type JournalDetail, type JournalList, type JournalPlan, type JournalSaved } from '../../../../libs/api/src/routes.ts';
 import { journalChoices, journalDetail, pageJournals, readJournals } from '../books/journal.ts';
+import { lateFor } from '../books/late.ts';
 import { planJournal, submitJournal, undoJournal } from '../books/submit-journal.ts';
 import type { Send } from '../books/submit-opening.ts';
 import { isDate } from '../dates.ts';
+import type { Reads } from '../reports/trial-balance.ts';
 import { Database, isTenant as isUuid } from '../database/database.ts';
 import { flag, sendPending } from './books.controller.ts';
 import { ApiError, rejected } from './errors.ts';
 import { Needs } from './needs.ts';
 import { bookJournals, readPostedJournals, undoJournals } from './permissions.ts';
+import { ledgerReads } from './reports.controller.ts';
 import type { SignedInRequest } from './session.controller.ts';
+import { ledgerFailure } from './report-queries.ts';
 
 const caller = ({ session }: SignedInRequest) => ({ tenant: session!.tenant, user: session!.user, now: new Date() });
 
@@ -18,15 +22,35 @@ function json(body: unknown): unknown {
   return body;
 }
 
+function day(value: unknown): string | undefined {
+  if (value !== undefined && (typeof value !== 'string' || !isDate(value))) throw new ApiError('bad_request');
+  return value;
+}
+
 @Controller()
 export class JournalsController {
   #database: Database;
 
   #send: Send | null;
 
-  constructor(@Inject(Database) database: Database, @Inject(sendPending) send: Send | null) {
+  #ledger: Reads | null;
+
+  constructor(
+    @Inject(Database) database: Database,
+    @Inject(sendPending) send: Send | null,
+    @Inject(ledgerReads) ledger: Reads | null,
+  ) {
     this.#database = database;
     this.#send = send;
+    this.#ledger = ledger;
+  }
+
+  #late({ session }: SignedInRequest, bookOn: unknown) {
+    const reader = { database: this.#database, ledger: this.#ledger };
+    const warn = (line: string) => new Logger(JournalsController.name).warn(`tenant ${session!.tenant}: ${line}`);
+    return lateFor(reader, session!.tenant, day(bookOn), warn).catch((error: unknown) => {
+      throw ledgerFailure(error);
+    });
   }
 
   @Get(routes.journals)
@@ -62,9 +86,10 @@ export class JournalsController {
     @Query() query: Record<string, unknown>,
     @Body() body: unknown,
   ): Promise<JournalSaved | JournalPlan> {
+    const late = await this.#late(request, query.bookOn);
     const booked = flag(query.dryRun)
-      ? await planJournal(this.#database, caller(request), json(body))
-      : await submitJournal(this.#database, this.#send, caller(request), json(body));
+      ? await planJournal(this.#database, caller(request), json(body), late)
+      : await submitJournal(this.#database, this.#send, caller(request), json(body), late);
     if ('refused' in booked) throw rejected(booked);
     return booked;
   }
@@ -72,8 +97,13 @@ export class JournalsController {
   @Post(routes.journalUndo)
   @HttpCode(200)
   @Needs(undoJournals)
-  async undo(@Req() request: SignedInRequest, @Param('id') id: string): Promise<JournalSaved> {
-    const undone = await undoJournal(this.#database, this.#send, caller(request), id);
+  async undo(
+    @Req() request: SignedInRequest,
+    @Query() query: Record<string, unknown>,
+    @Param('id') id: string,
+  ): Promise<JournalSaved> {
+    const late = await this.#late(request, query.bookOn);
+    const undone = await undoJournal(this.#database, this.#send, caller(request), id, late);
     if (!undone) throw new ApiError('not_found');
     if ('refused' in undone) throw rejected(undone);
     return undone;
