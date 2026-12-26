@@ -11,7 +11,7 @@
     },
     "test": {
       "cache": true,
-      "inputs": ["{projectRoot}/**/*", "{workspaceRoot}/compose.yaml", "{workspaceRoot}/apps/connection-test/compose.yaml"],
+      "inputs": ["{projectRoot}/**/*", "{workspaceRoot}/compose.yaml", "{workspaceRoot}/apps/connection-test/compose.yaml", "{workspaceRoot}/package.json", "{workspaceRoot}/package-lock.json", "{workspaceRoot}/docs/dev/licenses.md"],
       "executor": "nx:run-commands",
       "options": { "command": "node --test \"deploy/*.test.ts\"" }
     }
