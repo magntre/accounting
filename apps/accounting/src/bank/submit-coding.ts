@@ -8,16 +8,19 @@ import type { Part } from './parts.ts';
 
 const moneyIn = (currency: string) => (amount: bigint | string) => ({ amount: String(amount), currency });
 
-export async function shownPlan(database: Database, tenant: string, line: string, parts: Part[]): Promise<CodingPlan | Refused> {
-  const planned = await planCoding(database, tenant, line, parts);
+type Asked = { tenant: string; line: string; parts: Part[]; maxAgeDays: number };
+
+export async function shownPlan(database: Database, { tenant, line, parts, maxAgeDays }: Asked): Promise<CodingPlan | Refused> {
+  const planned = await planCoding(database, tenant, line, parts, maxAgeDays);
   if ('refused' in planned) return planned;
   const money = moneyIn(planned.currency);
   return {
     plan: planDigest(line, planned),
     date: planned.date,
     amount: money(planned.amount),
-    entry: planned.lines.map(({ account, side, amount }) => {
-      return { code: planned.codes.get(account)!, name: planned.names.get(account)!, side, amount: money(amount) };
+    entry: planned.lines.map(({ account, side, amount, currency = planned.currency }) => {
+      const value = moneyIn(currency)(amount);
+      return { code: planned.codes.get(account)!, name: planned.names.get(account)!, side, amount: value };
     }),
     tax: planned.rows.map(({ position, code, net, tax, gross }) => {
       return { row: position, code, net: money(net), tax: money(tax), gross: money(gross) };
@@ -30,13 +33,13 @@ export async function shownPlan(database: Database, tenant: string, line: string
   };
 }
 
-export type Submission = { tenant: string; user: string; line: string; parts: Part[]; seen: string };
+export type Submission = Asked & { user: string; seen: string };
 
 export async function submitCoding(
   database: Database,
-  { tenant, user, line, parts, seen }: Submission,
+  { tenant, user, line, parts, seen, maxAgeDays }: Submission,
 ): Promise<CodingSaved | Refused> {
-  const saved = await saveCoding(database, tenant, line, parts, { by: { user }, now: new Date(), seen });
+  const saved = await saveCoding(database, tenant, line, parts, { by: { user }, now: new Date(), seen, maxAgeDays });
   if ('refused' in saved) return saved;
   return { coding: { key: saved.key, state: 'pending' } };
 }
@@ -69,6 +72,7 @@ export async function submitUndo(database: Database, { tenant, user, line, key }
   if ('refused' in original) return original;
   const event = { tenant, at: new Date(), by: { user }, action: 'undone' as const, subject: line };
   const id = await saveReversal(database, tenant, original, (client) => record(client, event));
+  if (typeof id !== 'string') return id;
   return database.withTenant(tenant, async (client) => {
     const { rows } = await client.query<{ state: CodingState }>('SELECT state FROM postings WHERE tenant_id = $1 AND id = $2', [
       tenant,

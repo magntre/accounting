@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { moneyIn, moneyOut, type Held, type Movement } from './carried.ts';
+import { balancesFrom, moneyIn, moneyOut, type Held, type Movement, released, reversible } from './carried.ts';
 
 const held = (foreign: bigint, home: bigint): Held => ({ foreign, home });
 const atOneAndAHalf = (excess: bigint) => (excess * 3n) / 2n;
@@ -87,4 +87,36 @@ test('what is left of the carried value when a balance comes back to zero is giv
   });
   assert.equal(moneyIn(held(-3_000n, -4_500n), 3_000n, 4_200n).remainder, -300n);
   assert.deepEqual(moneyIn(held(-3_000n, -4_500n), 1_000n, 1_600n).after, held(-2_000n, -2_900n));
+});
+
+test('the balances from a date are the one it ends with and each later day', () => {
+  const day = (day: string, foreign: bigint, home: bigint) => ({ day, foreign, home });
+  const days = [day('2026-04-01', 800n, 1_200n), day('2026-04-02', -500n, -750n), day('2026-04-05', 600n, 900n)];
+  assert.deepEqual(balancesFrom(days, '2026-03-31'), [held(0n, 0n), held(800n, 1_200n), held(300n, 450n), held(900n, 1_350n)]);
+  assert.deepEqual(balancesFrom(days, '2026-04-02'), [held(300n, 450n), held(900n, 1_350n)]);
+  assert.deepEqual(balancesFrom([], '2026-04-02'), [held(0n, 0n)]);
+});
+
+test('a bank account gives up the average up to the date of the line, never more than it holds, nor all its value while money stays', () => {
+  assert.equal(released([held(800n, 1_200n)], 500n), 750n);
+  assert.equal(released([held(800n, 1_200n)], 801n), 'overdrawn');
+  assert.equal(released([held(400n, 600n), held(800n, 1_200n)], 500n), 'overdrawn');
+  assert.equal(released([held(800n, 1_200n), held(300n, 450n), held(900n, 1_400n)], 500n), 'overdrawn');
+  assert.equal(released([held(800n, 1_200n), held(500n, 900n)], 500n), 900n);
+  assert.equal(released([held(800n, 2_400n), held(600n, 500n)], 400n), 333n);
+  assert.equal(released([held(800n, 2_400n), held(600n, 500n)], 100n), 300n);
+});
+
+test('money is taken back only when what stays on every day is money with a value, or nothing at all', () => {
+  const stays = (balance: Held, undone: Held) => reversible([balance], undone);
+  assert.equal(stays(held(800n, 1_200n), held(800n, 1_200n)), true);
+  assert.equal(stays(held(900n, 1_100n), held(800n, 1_200n)), false);
+  assert.equal(stays(held(900n, 1_200n), held(800n, 1_200n)), false);
+  assert.equal(stays(held(900n, 1_300n), held(800n, 1_200n)), true);
+  assert.equal(stays(held(300n, 450n), held(800n, 1_200n)), false);
+  assert.equal(stays(held(100n, 75n), held(100n, 150n)), false);
+  assert.equal(stays(held(800n, 1_200n), held(800n, 1_100n)), false);
+  assert.equal(stays(held(1_000n, 1_200n), held(800n, 1_100n)), true);
+  const spentBetween = [held(1_000n, 1_500n), held(200n, 300n), held(1_200n, 1_800n)];
+  assert.equal(reversible(spentBetween, held(500n, 750n)), false);
 });

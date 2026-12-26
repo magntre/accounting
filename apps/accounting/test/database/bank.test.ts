@@ -8,11 +8,15 @@ import { decideHeld, heldCandidates } from '../../src/bank/held.ts';
 import { markLine, removeUpload } from '../../src/bank/lines.ts';
 import { bankUploadList } from '../../src/bank/uploads.ts';
 import { placeOf } from '../../src/bank/pages.ts';
+import { planCoding, planDigest, saveCoding } from '../../src/bank/coding.ts';
+import { submitUndo } from '../../src/bank/submit-coding.ts';
+import { planReversal, saveReversal } from '../../src/books/reversal.ts';
 import { linePage, linesById } from '../../src/bank/views.ts';
 import { planOpening, saveOpening, type Opening } from '../../src/books/opening-balances.ts';
 import { exit, run, type Host } from '../../src/commands.ts';
 import { Database } from '../../src/database/database.ts';
 import { loadMigrations, migrate } from '../../src/database/migrations.ts';
+import { postingStore } from '../../src/outbox/store.ts';
 
 const name = `test_${randomUUID().replaceAll('-', '')}`;
 const at = (user: string, database = name) => ({ connectionString: `postgres://${user}@postgres:5432/${database}` });
@@ -121,7 +125,7 @@ test('a bank account is added, listed and reads a file, for its own tenant only'
   });
 });
 
-test('a foreign currency account takes its lines in that currency, and nothing books on it yet', async () => {
+test('a foreign currency account takes its lines in that currency and carries the money at its value', async () => {
   const [tenant, account, posting, refused] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
   await server.withTenant(tenant, async (client) => {
     await client.query(`INSERT INTO books VALUES ('${tenant}', 'ledger', 'NZ', 'NZD', 'Pacific/Auckland')`);
@@ -144,13 +148,107 @@ test('a foreign currency account takes its lines in that currency, and nothing b
   assert.equal((await add('190'))[0], exit.done);
   assert.equal((await add('192'))[0], exit.done);
 
-  const file = 'Date,Amount,Payee\n02/04/2026,-5.00,Shop';
+  const file = 'Date,Amount,Payee\n02/04/2026,-5.00,Shop\n01/04/2026,8.00,Client';
   assert.equal((await command('bank import --account 190 --save', file, tenant))[0], exit.done);
-  const [{ line, currency }] = await inTenant(`SELECT line_id AS line, v.currency FROM bank_line_versions v
-    JOIN bank_accounts b ON b.tenant_id = v.tenant_id AND b.id = v.bank_account_id WHERE b.account_id = '${account}'`, tenant);
-  assert.equal(currency, 'USD');
-  const [code, said] = await command(`bank code --line ${line}`, '[{"account":"191","amount":"-5.00"}]', tenant);
-  assert.deepEqual([code, said.includes('foreign currency')], [exit.refusedInput, true], said);
+  const lines = await inTenant(`SELECT line_id AS line, v.currency FROM bank_line_versions v
+    JOIN bank_accounts b ON b.tenant_id = v.tenant_id AND b.id = v.bank_account_id
+    WHERE b.account_id = '${account}' ORDER BY v.line_date`, tenant);
+  assert.deepEqual(lines.map(({ currency }) => currency), ['USD', 'USD']);
+  const [client, shop] = lines.map(({ line }) => line as string);
+  const who = { by: { operator: 'tester' }, now: new Date(), maxAgeDays: 4 };
+  const parts = [{ account: '400', amount: '-5.00' }];
+  const spend = (seen?: string) => saveCoding(server, tenant, shop, parts, { ...who, seen });
+  const settle = (id: string) => postingStore(server, tenant).settle(id, { state: 'booked', entryId: id });
+  const refusalOf = (result: object) => ('refused' in result ? (result.refused as { code: string }[])[0].code : undefined);
+  const movements = () => inTenant(`SELECT sum(foreign_amount)::int AS usd, sum(home_amount)::int AS nzd FROM money_movements m
+    JOIN postings p ON p.tenant_id = m.tenant_id AND p.id = m.posting_id WHERE p.state <> 'refused'`, tenant);
+
+  assert.equal(refusalOf(await spend()), 'no_role');
+  await inTenant(`INSERT INTO accounts (tenant_id, id, code, name, type, role) VALUES
+    ('${tenant}', gen_random_uuid(), '400', 'Costs', 'expense', NULL), ('${tenant}', gen_random_uuid(), '200', 'Sales', 'income', NULL),
+    ('${tenant}', gen_random_uuid(), '830', 'FX clearing', 'liability', 'fx_clearing'),
+    ('${tenant}', gen_random_uuid(), '840', 'Exchange', 'expense', 'fx_result')`, tenant);
+  assert.equal(refusalOf(await spend()), 'no_rate');
+  await inTenant(`INSERT INTO rates (tenant_id, operator, currency, rate_date, number, quoted, quote, source)
+    VALUES ('${tenant}', 'tester', 'USD', '2026-04-01', 1, 1.5, 'home_per_foreign', 'typed'),
+      ('${tenant}', 'tester', 'USD', '2026-04-02', 1, 1.6, 'home_per_foreign', 'typed')`, tenant);
+  assert.equal(refusalOf(await spend()), 'overdrawn');
+  const received = await saveCoding(server, tenant, client, [{ account: '200', amount: '8.00' }], who);
+  assert.ok('id' in received, JSON.stringify(received));
+  assert.equal(refusalOf(await spend()), 'unsettled');
+  await command('bank import --account 190 --save', 'Date,Amount,Payee\n01/04/2026,-2.00,Same', tenant);
+  const [{ line: same }] = await inTenant(`SELECT line_id AS line FROM bank_line_versions WHERE amount = -200`, tenant);
+  const sameDay = () => planCoding(server, tenant, same as string, [{ account: '400', amount: '-2.00' }], 4);
+  assert.equal(refusalOf(await sameDay()), 'unsettled');
+  await settle(received.id);
+  const shown = await planCoding(server, tenant, shop, parts, 4);
+  assert.ok('lines' in shown);
+  await inTenant(`INSERT INTO rates (tenant_id, operator, currency, rate_date, number, quoted, quote, source)
+    VALUES ('${tenant}', 'tester', 'USD', '2026-04-02', 2, 1.7, 'home_per_foreign', 'typed')`, tenant);
+  assert.equal(refusalOf(await spend(planDigest(shop, shown))), 'plan_changed');
+  await inTenant(`INSERT INTO rates (tenant_id, operator, currency, rate_date, number, quoted, quote, source)
+    VALUES ('${tenant}', 'tester', 'USD', '2026-04-02', 3, 1.6, 'home_per_foreign', 'typed')`, tenant);
+  const lost = await spend();
+  assert.ok('id' in lost, JSON.stringify(lost));
+  await postingStore(server, tenant).settle(lost.id, { state: 'refused', refusal: 'PERIOD_LOCKED' });
+  const spent = await spend();
+  assert.ok('id' in spent, JSON.stringify(spent));
+  const submitted = await submitUndo(server, { tenant, user: randomUUID(), line: client, key: received.key });
+  assert.equal(refusalOf(submitted!), 'spent');
+  await settle(spent.id);
+  const booked = await inTenant(`SELECT concat_ws(' ', a.code, l.side, l.amount, l.currency) AS line FROM posting_lines l
+    JOIN accounts a ON a.tenant_id = l.tenant_id AND a.id = l.account_id
+    WHERE l.posting_id = '${spent.id}' ORDER BY l.position`, tenant);
+  assert.deepEqual(booked.map(({ line }) => line), [
+    '190 credit 500 USD',
+    '830 debit 500 USD',
+    '830 credit 750 NZD',
+    '400 debit 800 NZD',
+    '840 credit 50 NZD',
+  ]);
+  assert.deepEqual(await movements(), [{ usd: 300, nzd: 450 }]);
+  const rated = await inTenant(`SELECT concat_ws(' ', rate_quoted::float, rate_quote, rate_date, rate_source) AS rate
+    FROM money_movements WHERE posting_id = '${spent.id}'`, tenant);
+  assert.deepEqual(rated, [{ rate: '1.6 home_per_foreign 2026-04-02 typed' }]);
+  for (const [rate, broken] of [
+    [`0, 'home_per_foreign', '2026-04-02', 'typed'`, /money_movements_rate_quoted_check/],
+    [`1.6, 'backwards', '2026-04-02', 'typed'`, /money_movements_rate_quote_check/],
+    [`1.6, 'home_per_foreign', '2026-04-02', ''`, /money_movements_rate_source_check/],
+    [`1.6, 'home_per_foreign', NULL, 'typed'`, /money_movements_rate"/],
+  ] as const) {
+    await assert.rejects(inTenant(`INSERT INTO money_movements (tenant_id, posting_id, account_id, currency, moved_on,
+        foreign_amount, home_amount, rate_quoted, rate_quote, rate_date, rate_source)
+      SELECT tenant_id, '${spent.id}', id, 'USD', '2026-04-02', 1, 1, ${rate} FROM accounts WHERE code = '400'`, tenant), broken);
+  }
+
+  const undo = async (key: string) => {
+    const original = await planReversal(server, tenant, key);
+    assert.ok(!('refused' in original));
+    return saveReversal(server, tenant, original);
+  };
+  assert.equal(refusalOf((await undo(received.key)) as object), 'spent');
+  const [undoRefused, spentSaid] = await command(`bank undo --line ${client} --book`, '', tenant);
+  assert.deepEqual([undoRefused, spentSaid.includes('paid out')], [exit.refusedInput, true], spentSaid);
+  const back = await undo(spent.key);
+  assert.equal(typeof back, 'string');
+  assert.deepEqual(await inTenant(`SELECT concat_ws(' ', rate_quoted::float, rate_quote, rate_date, rate_source) AS rate
+    FROM money_movements WHERE posting_id = '${back}'`, tenant), rated);
+  assert.equal(refusalOf((await undo(received.key)) as object), 'spent');
+  await command('bank import --account 190 --save', 'Date,Amount,Payee\n03/04/2026,-3.00,Fee', tenant);
+  const [{ line: fee }] = await inTenant(`SELECT line_id AS line FROM bank_line_versions WHERE amount = -300`, tenant);
+  const feeWithin = (days: number) => planCoding(server, tenant, fee as string, [{ account: '400', amount: '-3.00' }], days);
+  assert.equal(refusalOf(await feeWithin(0)), 'no_rate');
+  assert.equal(refusalOf(await feeWithin(1)), 'unsettled');
+  assert.ok('lines' in (await sameDay()));
+  await settle(back as string);
+  assert.equal(typeof (await undo(received.key)), 'string');
+  assert.deepEqual(await movements(), [{ usd: 0, nzd: 0 }]);
+  await command('bank import --account 190 --save', 'Date,Amount,Payee\n02/04/2026,4.00,Clash', tenant);
+  const [{ line: clash }] = await inTenant(`SELECT line_id AS line FROM bank_line_versions WHERE amount = 400`, tenant);
+  const clashed = await saveCoding(server, tenant, clash as string, [{ account: '200', amount: '4.00' }], who);
+  assert.ok('id' in clashed, JSON.stringify(clashed));
+  await postingStore(server, tenant).settle(clashed.id, { state: 'conflicted', entryId: 'held' });
+  assert.equal(refusalOf(await feeWithin(4)), 'overdrawn');
 
   const opening = { date: '2026-03-31', currency: 'NZD', lines: [{ account, side: 'debit', amount: 100n }] } as unknown as Opening;
   const refusedOpening = await saveOpening(server, tenant, opening, { operator: 'operator' });

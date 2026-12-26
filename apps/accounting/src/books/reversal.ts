@@ -3,6 +3,8 @@ import type { PoolClient } from 'pg';
 import type { Database } from '../database/database.ts';
 import type { State } from '../outbox/store.ts';
 import { refused, type Refused } from '../refusal.ts';
+import { reversible } from '../fx/carried.ts';
+import { heldIn } from '../fx/movements.ts';
 import { lockPostings } from './opening-balances.ts';
 
 export type Original = {
@@ -86,7 +88,35 @@ export async function insertReversal(
      FROM tax_dues WHERE tenant_id = $1 AND posting_id = $3`,
     [tenant, id, original.id],
   );
+  await client.query(
+    `INSERT INTO money_movements (tenant_id, posting_id, account_id, currency, moved_on, foreign_amount, home_amount,
+       rate_quoted, rate_quote, rate_date, rate_source)
+     SELECT tenant_id, $2, account_id, currency, moved_on, -foreign_amount, -home_amount,
+       rate_quoted, rate_quote, rate_date, rate_source
+     FROM money_movements WHERE tenant_id = $1 AND posting_id = $3`,
+    [tenant, id, original.id],
+  );
   return { id, added: true };
+}
+
+async function movedSince(client: PoolClient, tenant: string, { id, key }: Original): Promise<Refused | undefined> {
+  const { rows } = await client.query<{ account: string; currency: string; date: string; foreign: string; home: string }>(
+    `SELECT m.account_id AS account, m.currency, m.moved_on::text AS date, m.foreign_amount::text AS foreign,
+       m.home_amount::text AS home
+     FROM money_movements m
+     WHERE m.tenant_id = $1 AND m.posting_id = $2 AND NOT EXISTS (SELECT FROM postings r
+       WHERE r.tenant_id = $1 AND r.external_id = $3 AND r.state <> 'refused')`,
+    [tenant, id, reversalKey(key)],
+  );
+  for (const movement of rows) {
+    const undone = { foreign: BigInt(movement.foreign), home: BigInt(movement.home) };
+    if (undone.foreign < 0n) continue;
+    const { balances } = await heldIn(client, tenant, movement);
+    if (!reversible(balances, undone)) {
+      const message = `${movement.currency} from this money has been paid out since: undo that first`;
+      return refused({ code: 'spent', message });
+    }
+  }
 }
 
 export async function saveReversal(
@@ -94,9 +124,11 @@ export async function saveReversal(
   tenant: string,
   original: Original,
   also?: (client: PoolClient) => Promise<void>,
-): Promise<string> {
+): Promise<string | Refused> {
   return database.withTenant(tenant, async (client) => {
     await lockPostings(client, tenant);
+    const spent = await movedSince(client, tenant, original);
+    if (spent) return spent;
     const { id, added } = await insertReversal(client, tenant, original);
     if (added) await also?.(client);
     return id;

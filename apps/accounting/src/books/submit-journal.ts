@@ -57,9 +57,10 @@ export async function undoJournal(
   }
   const original = await planReversal(database, tenant, journalKey(found.id));
   if ('refused' in original) return original;
-  await saveReversal(database, tenant, original, (client) =>
+  const reversal = await saveReversal(database, tenant, original, (client) =>
     record(client, { tenant, at: now, by: { user }, action: 'undone', subject: original.id }),
   );
+  if (typeof reversal !== 'string') return reversal;
   await send?.(tenant);
   return saved(database, tenant, found);
 }

@@ -40,7 +40,7 @@ async function connected(user: string, work: (client: pg.Client) => Promise<unkn
 const upload = randomUUID();
 let bank = '';
 const who = { by: 'tester', now: new Date('2025-05-01T00:00:00Z') };
-const recorder = { ...who, by: { operator: 'tester' } };
+const recorder = { ...who, by: { operator: 'tester' }, maxAgeDays: 4 };
 
 const inTenant = (text: string, tenant = mine) =>
   server.withTenant(tenant, async (client) => (await client.query(text)).rows);
@@ -478,7 +478,7 @@ test('a coded journal line is due on the journal date until the journal is undon
   assert.deepEqual(await due(), { dues: [[1500n, 'Private use']], last: date });
   const original = await planReversal(server, mine, journalKey(journal.id));
   assert.ok(!('refused' in original));
-  await book(await saveReversal(server, mine, original));
+  await book((await saveReversal(server, mine, original)) as string);
   const after = await due();
   assert.deepEqual(after.dues, [[1500n, 'Private use'], [-1500n, 'Private use']]);
   assert.equal(after.last, earlier);
