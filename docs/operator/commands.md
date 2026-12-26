@@ -17,6 +17,7 @@ The image is built with `docker build -f apps/accounting/Dockerfile .`.
 | `books ledger-check --tenant T` | Reads the books' trial balance from the ledger, to show that these settings can. Changes nothing. |
 | `books settled-check --tenant T` | Compares the day each invoice and bill is marked as paid in full with what its payments add up to, names up to 100 that differ and exits with 1 if any do. Changes nothing. |
 | `books export --tenant T --out F` | Writes everything the business owns to a new file. See [export everything](export.md#export-everything). |
+| `books restore --tenant T --from F` | Puts an export back into a tenant with no records. See [restore from an export](restore.md). |
 | `reverse --tenant T --posting KEY` | Shows what would undo a booked posting, and with `--book` sends it to the ledger. |
 | `bank add --tenant T --account CODE --label L` | Makes an account of the chart a bank account, with its file mapping read from standard input; `--currency EUR` or `USD` makes it a [foreign currency account](bank-accounts-and-coding.md#foreign-currency-accounts). |
 | `bank mapping --tenant T --account CODE` | Replaces that mapping. |
@@ -49,10 +50,10 @@ The image is built with `docker build -f apps/accounting/Dockerfile .`.
 | `assistants list --tenant T` | Lists the [assistant connections](browser-interface.md#ai-assistants). |
 | `assistants withdraw --tenant T --connection ID` | Ends one of them. |
 
-Every command but `migrate` runs the checks of `check` first. `setup`, `accounts
+Every command but `migrate` and `books restore` runs the checks of `check` first. `setup`, `accounts
 import`, `opening-balances`, `reverse`, `outbox deliver`, `tax post-rounding` and the `users` commands
-that change something accept `--by NAME`, as do `books export`, `books name`, the `bank` commands that change something, `open-items supply-info`, `tax set`, `tax mark-external`, `accounts role`, `gateways set` and `assistants withdraw`.
-Only the `users` commands, `assistants withdraw`, `setup` with `--name`, `books name`, `tax set`, `accounts role`, `gateways set`, `tax mark-external`, `tax post-rounding`, `open-items supply-info`, `books export`, `bank code`, `bank convert`, `bank undo`,
+that change something accept `--by NAME`, as do `books export`, `books restore`, `books name`, the `bank` commands that change something, `open-items supply-info`, `tax set`, `tax mark-external`, `accounts role`, `gateways set` and `assistants withdraw`.
+Only the `users` commands, `assistants withdraw`, `setup` with `--name`, `books name`, `tax set`, `accounts role`, `gateways set`, `tax mark-external`, `tax post-rounding`, `open-items supply-info`, `books export`, `books restore`, `bank code`, `bank convert`, `bank undo`,
 `bank import`, `bank remove-upload`, `bank exclude`, `bank include`, `bank same` and `bank different`
 record it so far. New Zealand and NZD are the only country and
 home currency so far. Running `setup` again with the same values does nothing;

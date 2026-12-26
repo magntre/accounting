@@ -47,6 +47,7 @@ export const readPurchases = 'purchases.read';
 export const writeDrafts = 'purchases.drafts.write';
 export const approveDrafts = 'purchases.drafts.approve';
 export const voidBills = 'purchases.bills.void';
+export const writeCredits = 'sales.credits.write';
 export const readContacts = 'contacts.read';
 export const writeContacts = 'contacts.write';
 export const readOwed = 'reports.owed.read';
@@ -121,6 +122,7 @@ const owner = [
   writeDrafts,
   approveDrafts,
   voidBills,
+  writeCredits,
   readContacts,
   writeContacts,
   readOwed,

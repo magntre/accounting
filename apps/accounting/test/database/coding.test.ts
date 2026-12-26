@@ -42,6 +42,8 @@ import { taxReturns } from '../../src/tax/filing.ts';
 import { taxReturnPreview } from '../../src/tax/returns.ts';
 import { setTax } from '../../src/tax/settings.ts';
 import { likelyTwice } from '../../src/documents/likely.ts';
+import { planApproval } from '../../src/documents/approve.ts';
+import { createDraft, readFields } from '../../src/documents/drafts.ts';
 import { voidBill } from '../../src/documents/void.ts';
 import { asTheLedger } from '../ledger-refusals.ts';
 import { entries } from '../zip-entries.ts';
@@ -400,6 +402,14 @@ test('a line that pays a bill stores what it paid and what fell due, until it is
     SELECT tenant_id, '${sent}', 1, id, 4600, 0, 4600 FROM accounts WHERE code = '400'`);
   const incoming = await choices(received);
   assert.deepEqual(incoming.documents.map(({ kind, number }) => [kind, number]), [['invoice', '7']]);
+  const [posting, note] = [randomUUID(), randomUUID()];
+  await inTenant(`INSERT INTO postings (tenant_id, id, kind, external_id, posting_date)
+    VALUES ('${mine}', '${posting}', 'credit', 'acc:credit/test/1', '2025-04-02')`);
+  await inTenant(`INSERT INTO credit_notes (tenant_id, id, document_id, posting_id, number, credit_date, reason)
+    VALUES ('${mine}', '${note}', '${invoice}', '${posting}', 'CN-7', '2025-04-02', 'x')`);
+  await inTenant(`INSERT INTO credit_lines (tenant_id, credit_id, document_id, position, net, tax, gross)
+    VALUES ('${mine}', '${note}', '${invoice}', 1, 600, 0, 600)`);
+  assert.deepEqual((await choices(received)).documents[0].outstanding, { amount: '4000', currency: 'NZD' });
   assert.deepEqual(
     incoming.taxCodes.find(({ code }) => code === 'zero_sale')?.reasons[0],
     { code: 'exported_goods', label: 'Exported goods' },
@@ -945,6 +955,17 @@ test('a bill is likely coded already when parts of a line add up to it, and neve
   const bill = { party: 'x', date: '2026-08-01', currency: 'NZD', lines: [{ gross: 11500n }] };
   const found = await server.withTenant(mine, (client) => likelyTwice(client, mine, bill));
   assert.deepEqual(found.map(({ code, value }) => [code, value]), [['likely_coded', lines[0][0]]]);
+  const draft = randomUUID();
+  const typed = readFields({ supplier: 'New Supplier', number: 'P1', date: '2026-08-01', lines: [{ account: '400', amount: '11500', taxCode: 'standard_purchase' }] })!;
+  await createDraft(server, mine, draft, typed, who);
+  const planned = await planApproval(server, mine, { id: draft, revision: 1, supplyInfo: 'held' }, { maxAgeDays: 4 });
+  assert.ok('entry' in planned, JSON.stringify(planned));
+  assert.deepEqual(planned.contact, { id: null, name: 'New Supplier' });
+  assert.deepEqual(planned.tax.map(({ row, net, tax }) => [row, net.amount, tax.amount]), [[1, '10000', '1500']]);
+  assert.deepEqual(planned.warnings.map(({ code, value }) => [code, value]), [['likely_coded', lines[0][0]]]);
+  const untold = await planApproval(server, mine, { id: draft, revision: 1 }, { maxAgeDays: 4 });
+  assert.deepEqual('refused' in untold && untold.refused.map(({ code }) => code), ['supply_info']);
+  assert.deepEqual(await inTenant(`SELECT id FROM documents WHERE id = '${draft}'`), []);
   assert.equal((await command(`bank undo --line ${lines[0][0]} --book --by someone`))[0], exit.done);
   assert.deepEqual(await server.withTenant(mine, (client) => likelyTwice(client, mine, bill)), []);
 });
@@ -1187,4 +1208,25 @@ test('an item dated in a locked period keeps that date beside the first open day
     VALUES ('${mine}', '${randomUUID()}', 'journal', 'same-day', '2024-07-01', '2024-07-01')`;
   await assert.rejects(inTenant(same), /postings_true_date/);
   await assert.rejects(inTenant(`UPDATE postings SET true_date = '2024-01-01' WHERE external_id = '${key}/void'`), /permission denied/);
+});
+
+test('a bank line dated in a locked period is coded on the first open day and keeps its date for GST', async () => {
+  const found = randomUUID();
+  await inTenant(`INSERT INTO bank_lines (tenant_id, id, bank_account_id, upload_id)
+    SELECT tenant_id, '${found}', bank_account_id, upload_id FROM bank_lines WHERE id = '${line}'`);
+  await inTenant(`INSERT INTO bank_line_versions (tenant_id, line_id, bank_account_id, number, line_date, amount, currency,
+      description) SELECT tenant_id, '${found}', bank_account_id, 1, '2024-06-20', -11500, 'NZD', 'x'
+      FROM bank_line_versions WHERE line_id = '${line}'`);
+  const late = { lockedThrough: '2024-06-30', bookOn: '2024-07-01' };
+  const unnamed = await saveCoding(server, mine, found, parts, { ...who, late: { lockedThrough: late.lockedThrough } });
+  assert.equal('refused' in unnamed && unnamed.refused[0].code, 'period_locked');
+  const saved = await saveCoding(server, mine, found, parts, { ...who, late });
+  assert.ok('key' in saved, JSON.stringify(saved));
+  assert.deepEqual(
+    await inTenant(`SELECT p.posting_date::text AS booked, p.true_date::text AS dated, d.due_date::text AS due
+      FROM postings p JOIN tax_dues d ON d.tenant_id = p.tenant_id AND d.posting_id = p.id WHERE p.id = '${saved.id}'`),
+    [{ booked: '2024-07-01', dated: '2024-06-20', due: '2024-06-20' }],
+  );
+  const again = await saveCoding(server, mine, found, parts, { ...who, late: { ...late, lockedThrough: '2024-07-31' } });
+  assert.equal('refused' in again && again.refused[0].code, 'coded');
 });

@@ -48,6 +48,7 @@ const names: Record<string, string> = {
   return: 'GST return',
   pay_run: 'Pay run',
   journal: 'Journal',
+  credit: 'Credit note',
 };
 
 const again: Record<string, string> = {
@@ -55,6 +56,7 @@ const again: Record<string, string> = {
   bank: 'Code the bank line again.',
   journal: 'Enter the journal again.',
   pay_run: 'Correct the pay run in the payroll system.',
+  credit: 'Enter the credit note again.',
 };
 
 const inWords = (day: string) =>
@@ -62,7 +64,8 @@ const inWords = (day: string) =>
 
 export function whatOf({ kind, reversal, line, journal, run, from, to, number, party }: Subject): string {
   const name = names[kind] ?? kind;
-  const invoice = number === null ? name : `${kind === 'payment' ? 'Payment for invoice' : name} ${number}, ${party}`;
+  const about = { payment: 'Payment for invoice', credit: 'Credit note on invoice' }[kind] ?? name;
+  const invoice = number === null ? name : `${about} ${number}, ${party}`;
   const what = line
     ? `${names.bank}: ${line}`
     : journal
@@ -83,6 +86,8 @@ const subjects = `WITH asked AS (
   paid AS (
     SELECT posting_id, document_id FROM invoice_payments
       WHERE tenant_id = $1 AND posting_id IN (SELECT posted FROM asked WHERE kind = 'payment')
+    UNION ALL SELECT posting_id, document_id FROM credit_notes
+      WHERE tenant_id = $1 AND posting_id IN (SELECT posted FROM asked WHERE kind = 'credit')
     UNION ALL SELECT a.posted, d.id FROM asked a JOIN documents d ON d.tenant_id = $1
       AND a.kind = 'invoice' AND d.kind = 'invoice' AND d.removed_at IS NULL AND d.document_date = a.day
       AND a.key = 'acc:inv/' || left(encode(sha256(convert_to(d.source_id, 'UTF8')), 'hex'), 32) || '/1'

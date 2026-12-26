@@ -48,6 +48,11 @@ and their payments. The contract is `magntre.invoices.v1`, whose page is
   except by the taking over above.
 - A sent invoice changes only through its sender. It is not paid from a bank
   line, removed as an open item or reversed by hand, and a delivery that changes
-  what was booked is held for a person, as the contract says.
+  what was booked is held for a person, as the contract says. A credit note may
+  be entered against it by hand: it is a new booked fact beside the invoice,
+  changes nothing that was sent, and is how a credit reaches the books while a
+  sender's own credit notes are held. Once a sender's credit notes are booked,
+  one that may repeat a credit entered by hand is held for a person, so that
+  nothing is credited twice.
 - A posting of it that the ledger refuses or finds in conflict stays on record as
   not posted; it is not given up.

@@ -59,6 +59,7 @@ export const routes = {
   purchaseDraft: 'api/purchases/drafts/:id',
   purchaseDraftDiscard: 'api/purchases/drafts/:id/discard',
   purchaseDraftApprove: 'api/purchases/drafts/:id/approve',
+  purchaseDraftApprovePlan: 'api/purchases/drafts/:id/approve/plan',
   purchaseDraftFiles: 'api/purchases/drafts/:id/files',
   purchaseDraftFileRemove: 'api/purchases/drafts/:id/files/:file/remove',
   contacts: 'api/contacts',
@@ -812,6 +813,7 @@ export type DocumentRow = {
   decimals: number | null;
   total: Money;
   paid: Money;
+  credited: Money;
   owing: Money;
   notBooked: Money;
 };
@@ -820,10 +822,12 @@ export const documentShows = ['open', 'paid', 'all'] as const;
 export type DocumentShow = (typeof documentShows)[number];
 export type DocumentList = { documents: DocumentRow[]; next: string | null };
 
+export type AmountWithTax = string;
+
 export type BillDraftLine = {
   description: string | null;
   account: string | null;
-  amount: string | null;
+  amount: AmountWithTax | null;
   taxCode: string | null;
   tax: string | null;
 };
@@ -842,6 +846,18 @@ export type BillDraftFields = {
 export type BillDraft = BillDraftFields & { id: string; revision: number };
 
 export type BillApproved = { id: string };
+
+export type BillPlan = {
+  date: string;
+  dueDate: string | null;
+  total: Money;
+  rate: AppliedRate | null;
+  contact: { id: string | null; name: string };
+  entry: EntryLineView[];
+  tax: { row: number; code: string; net: Money; tax: Money; gross: Money }[];
+  warnings: { code: string; value: string; message: string }[];
+};
+
 export type BillDraftList = { drafts: BillDraft[]; next: string | null };
 
 export type DocumentPayment = {
@@ -850,6 +866,18 @@ export type DocumentPayment = {
   from: 'bank' | 'sender';
   booked: 'booked' | 'pending' | 'not_booked' | 'reversed';
 };
+
+export type DocumentCredit = {
+  id: string;
+  number: string;
+  date: string;
+  reason: string;
+  amount: Money;
+  tax: Money;
+  booked: 'booked' | 'pending' | 'not_booked';
+};
+
+export type CreditNoteFields = { id: string; number: string; date: string; reason: string; lines: { line: number; gross: string }[] };
 
 export type DocumentContact = { email: string; country: string; addressLines: string[]; taxNumber: string };
 
@@ -873,7 +901,7 @@ export type DocumentDetail = DocumentRow & {
   lines: DocumentLine[];
   linesKept: { descriptions: boolean; quantities: boolean };
   payments: (DocumentPayment & { bankLine: { id: string; account: string; date: string } | null; refusal: string | null })[];
-  credits: never[];
+  credits: DocumentCredit[];
   booking: { state: 'booked' | 'pending' | 'refused' | 'none'; refusal: string | null };
   voided: { at: string; reason: string; booking: DocumentDetail['booking'] } | null;
   actions: ('void' | 'undo_payment' | 'supply_information' | 'add_file' | 'remove_file')[];

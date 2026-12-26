@@ -43,6 +43,7 @@ test('a refused booking is named by what it is about', () => {
     [
       named({ kind: 'invoice', number: 'INV-7', party: 'Harbour Cafe' }),
       named({ kind: 'payment', number: 'INV-7', party: 'Harbour Cafe' }),
+      named({ kind: 'credit', number: 'INV-7', party: 'Harbour Cafe' }),
       named({ kind: 'bank', line: 'Rent' }),
       named({ kind: 'journal', journal: 'Accrual' }),
       named({ kind: 'pay_run', run: 'w7' }),
@@ -54,6 +55,7 @@ test('a refused booking is named by what it is about', () => {
     [
       'Invoice INV-7, Harbour Cafe',
       'Payment for invoice INV-7, Harbour Cafe',
+      'Credit note on invoice INV-7, Harbour Cafe',
       'Bank line: Rent',
       'Journal: Accrual',
       'Pay run w7',

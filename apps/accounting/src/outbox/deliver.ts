@@ -1,7 +1,7 @@
 import { status, type ServiceError } from '@grpc/grpc-js';
 import type { LedgerCalls } from '../ledger.ts';
 import { attempt, type Clock } from './attempt.ts';
-import { entryLine, entryOf, type Posting, type PostingStore, type Settled } from './store.ts';
+import { accountKey, entryLine, entryOf, type Posting, type PostingStore, type Settled } from './store.ts';
 
 export type Posts = Pick<LedgerCalls, 'createLedger' | 'createAccount' | 'appendEntry' | 'getEntry' | 'getBalance'>;
 
@@ -48,7 +48,7 @@ async function deliver({ tenant, store, ledger, clock }: Delivery, posting: Post
     for (const line of await store.lines(posting.id)) {
       let account = line.ledgerAccount ?? opened.get(line.account);
       if (!account) {
-        const key = `acc:acct/${line.account}`;
+        const key = accountKey(line.account);
         account = await attempt(() => calls.createAccount(tenant, posting.ledger, key, 'BALANCE_RULE_NONE'), clock);
         await store.openAccount(line.account, account);
         opened.set(line.account, account);

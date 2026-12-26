@@ -59,6 +59,7 @@ async function written(change: (manifest: Manifest, kept: Map<string, Buffer>) =
   const manifest = {
     format: 2,
     migration: expected.migration,
+    began: '2027-04-01T00:00:00.000Z',
     ledger: { included: true, postingsNotBooked: 0 },
     tables: step.value,
     files: listed('files/'),
@@ -110,6 +111,7 @@ test('what does not fit is refused by name', async () => {
   const first = (manifest: Manifest) => manifest.tables[0];
   const cases: [RegExp, Parameters<typeof written>[0]][] = [
     [/^format: .*format 3/, (manifest) => (manifest.format = 3)],
+    [/^manifest: /, (manifest) => (manifest.began = 'soon')],
     [/^migration: .*0001_books.sql.*0002_last.sql/, (manifest) => (manifest.migration = '0001_books.sql')],
     [/^manifest: /, (manifest) => delete manifest.plain],
     [/^unknown_table: .*ghosts/, (manifest) => manifest.tables.push({ ...first(manifest), table: 'ghosts' })],

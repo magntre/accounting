@@ -11,7 +11,7 @@ import { lockPostings } from './opening-balances.ts';
 export type Original = {
   id: string;
   key: string;
-  kind: 'opening' | 'reversal' | 'bank' | 'invoice' | 'payment' | 'return' | 'pay_run' | 'journal' | 'bill';
+  kind: 'opening' | 'reversal' | 'bank' | 'invoice' | 'payment' | 'return' | 'pay_run' | 'journal' | 'bill' | 'credit';
   date: string;
   state: State;
   lines: number;
@@ -43,6 +43,7 @@ export function judgeReversalByHand({ kind }: Pick<Original, 'kind'>): Refused |
     return refused({ code: 'sent_posting', message: 'an invoice another system sent is corrected there' });
   }
   if (kind === 'bill') return refused({ code: 'bill_posting', message: 'a bill is not reversed by hand: it would stay owed' });
+  if (kind === 'credit') return refused({ code: 'credit_posting', message: 'a credit note is not reversed by hand' });
   if (kind === 'pay_run') return refused({ code: 'pay_run_posting', message: 'a pay run is corrected by the payroll system' });
 }
 

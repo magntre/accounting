@@ -76,6 +76,8 @@ after(async () => {
   await connected('postgres', (client) => client.query(`DROP DATABASE ${name}`), 'postgres');
 });
 
+const plain = (_: string, value: unknown) => (typeof value === 'bigint' ? String(value) : value);
+
 test('a bank account is added, listed and reads a file, for its own tenant only', async () => {
   const add = 'bank add --account 100 --label Cheque --first-date 2026-04-01';
   assert.deepEqual(await command(add, JSON.stringify(mapping)), [
@@ -313,6 +315,28 @@ test('a conversion codes one line of each account with one posting, and both are
   assert.ok('id' in receipt, JSON.stringify(receipt));
   assert.equal(await refusalOfSale(), 'unsettled');
   await settle(receipt.id);
+  const late = { lockedThrough: '2026-04-04', bookOn: '2026-04-05' };
+  const dearer = randomUUID();
+  await inTenant(`INSERT INTO postings (tenant_id, id, kind, external_id, posting_date)
+    VALUES ('${tenant}', '${dearer}', 'journal', 'acc:journal/dearer', '2026-04-05')`, tenant);
+  const hold = (posting: string, foreign: number, home: number) =>
+    inTenant(`INSERT INTO money_movements (tenant_id, posting_id, account_id, currency, moved_on, foreign_amount, home_amount)
+      SELECT '${tenant}', '${posting}', id, 'USD', '2026-04-05', ${foreign}, ${home} FROM accounts WHERE code = '190'`, tenant);
+  await hold(dearer, 1000, 3000);
+  await settle(dearer);
+  const paidOut = await planCoding(server, tenant, sold, [{ account: '200', amount: '-5.00' }], who.maxAgeDays, {}, late);
+  assert.ok(!('refused' in paidOut), JSON.stringify(paidOut, plain));
+  assert.deepEqual([paidOut.booked, paidOut.result, paidOut.valued?.carried], ['2026-04-05', true, -1189n]);
+  const locked = await planConversion(server, tenant, { out: sold, in: bought }, { ...who, late: { lockedThrough: late.lockedThrough } });
+  assert.equal('refused' in locked && locked.refused[0].code, 'period_locked');
+  const swapped = await planConversion(server, tenant, { out: sold, in: bought }, { ...who, late });
+  assert.ok(!('refused' in swapped), JSON.stringify(swapped, plain));
+  assert.deepEqual([swapped.booked, swapped.result, swapped.movements[0]?.home], ['2026-04-05', true, -1189n]);
+  const evened = randomUUID();
+  await inTenant(`INSERT INTO postings (tenant_id, id, kind, external_id, posting_date)
+    VALUES ('${tenant}', '${evened}', 'journal', 'acc:journal/evened', '2026-04-05')`, tenant);
+  await hold(evened, -1000, -3000);
+  await settle(evened);
   const forEuros = await planConversion(server, tenant, { out: sold, in: await lineOf(400) }, who);
   assert.ok(!('refused' in forEuros), JSON.stringify(forEuros, (_, value) => String(value)));
   assert.deepEqual(
@@ -331,7 +355,15 @@ test('a conversion codes one line of each account with one posting, and both are
   };
   const keys = () => Promise.all([sold, bought].map((line) =>
     server.withTenant(tenant, async (session) => (await liveMatch(session, tenant, line))?.key)));
-  await settle((await convert()).id, 'refused');
+  const lateOne = await saveConversion(server, tenant, { out: sold, in: bought }, { ...who, late });
+  assert.ok('id' in lateOne, JSON.stringify(lateOne));
+  assert.deepEqual(
+    await inTenant(`SELECT DISTINCT p.posting_date::text AS booked, p.true_date::text AS dated, m.moved_on::text AS moved
+      FROM postings p JOIN money_movements m ON m.tenant_id = p.tenant_id AND m.posting_id = p.id
+      WHERE p.id = '${lateOne.id}'`, tenant),
+    [{ booked: '2026-04-05', dated: '2026-04-04', moved: '2026-04-05' }],
+  );
+  await settle(lateOne.id, 'refused');
   assert.deepEqual(await keys(), [undefined, undefined]);
   const listed = await server.withTenant(tenant, (session) => listRefused(session, tenant));
   assert.equal(listed.bookings.length, 1);

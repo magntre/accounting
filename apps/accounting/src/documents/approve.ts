@@ -1,5 +1,5 @@
 import type { PoolClient } from 'pg';
-import type { BillApproved, BillDraft } from '../../../../libs/api/src/routes.ts';
+import type { BillApproved, BillDraft, BillPlan } from '../../../../libs/api/src/routes.ts';
 import { accountsOf } from '../bank/coding.ts';
 import type { SupplyInfo } from '../bank/parts.ts';
 import { lockPostings, openingDate } from '../books/opening-balances.ts';
@@ -8,10 +8,10 @@ import { isTenant as isUuid, type Database } from '../database/database.ts';
 import { toHome } from '../fx/rate.ts';
 import { rateOn } from '../fx/rates.ts';
 import { lockFiles } from '../files/store.ts';
-import { contactFromName, contactNamed, sameName, tidyName } from '../invoices/contacts.ts';
+import { contactById, contactFromName, contactNamed, sameName, tidyName } from '../invoices/contacts.ts';
 import { post } from '../invoices/record.ts';
 import { foreignCurrencies } from '../money.ts';
-import { refused, refusedAll, type Refused } from '../refusal.ts';
+import { refused, refusedAll, type Refusal, type Refused } from '../refusal.ts';
 import { registration, settingsOn } from '../tax/settings.ts';
 import { record } from '../users/events.ts';
 import { bookBill, type Bill, type ForeignBill } from './approval.ts';
@@ -19,9 +19,17 @@ import { draftColumns, fieldsOf, type Context } from './drafts.ts';
 import { likelyTwice } from './likely.ts';
 import { insertDocument } from './open-items.ts';
 
-export type Approval = BillApproved | Refused | { stale: 'unknown' | 'changed' };
+type Accounts = Awaited<ReturnType<typeof accountsOf>>;
+
+type Stale = { stale: 'unknown' | 'changed' };
+
+export type Approval = BillApproved | Refused | Stale;
+
+type Asked = { id: string; revision: number; supplyInfo?: SupplyInfo };
 
 type Held = BillDraft & { approved: boolean; contactId: string | null };
+
+type Sound = { bill: Bill; registration: string | undefined; accounts: Accounts; known: string | null; likely: Refusal[] };
 
 type Converting = { currency: string | null; date: string | null; home: string; clearing: string | undefined; maxAgeDays: number };
 
@@ -60,7 +68,7 @@ async function judged(client: PoolClient, tenant: string, draft: BillDraft, supp
     },
     control: { payable, taxPending },
   });
-  return 'refused' in bill ? bill : { bill, registration: found.id };
+  return 'refused' in bill ? bill : { bill, registration: found.id, accounts };
 }
 
 async function taken(client: PoolClient, tenant: string, id: string, { party, number }: Bill, contact: string | null): Promise<boolean> {
@@ -83,11 +91,63 @@ const moveFiles = (client: PoolClient, tenant: string, id: string, now: Date) =>
     [tenant, id, now],
   );
 
+async function held(client: PoolClient, tenant: string, { id, revision }: Asked, locked: '' | 'FOR UPDATE'): Promise<Held | Stale> {
+  const { rows } = await client.query<Held>(
+    `SELECT ${draftColumns}, approved_at IS NOT NULL AS approved, contact_id AS "contactId" FROM bill_drafts
+     WHERE tenant_id = $1 AND id = $2 AND discarded_at IS NULL ${locked}`,
+    [tenant, id],
+  );
+  if (!rows.length) return { stale: 'unknown' };
+  return rows[0]!.revision === revision ? rows[0]! : { stale: 'changed' };
+}
+
+async function considered(client: PoolClient, tenant: string, { contactId, approved, ...draft }: Held, { supplyInfo }: Asked, maxAgeDays: number): Promise<Sound | Refused> {
+  const result = await judged(client, tenant, draft, supplyInfo, maxAgeDays);
+  if ('refused' in result) return result;
+  const { bill, registration, accounts } = result;
+  const known = contactId ?? (await contactNamed(client, tenant, tidyName(bill.party)))?.id ?? null;
+  if (await taken(client, tenant, draft.id, bill, known)) {
+    return refused({ code: 'bill_exists', column: 'number', message: 'there is a bill of this supplier with this number, or the id is taken' });
+  }
+  return { bill, registration, accounts, known, likely: await likelyTwice(client, tenant, bill, known) };
+}
+
+export async function planApproval(database: Database, tenant: string, asked: Asked, { maxAgeDays }: { maxAgeDays: number }): Promise<BillPlan | Refused | Stale> {
+  if (!isUuid(asked.id)) return { stale: 'unknown' };
+  return database.withTenant(tenant, async (client) => {
+    await client.query('SET TRANSACTION READ ONLY');
+    const draft = await held(client, tenant, asked, '');
+    if ('stale' in draft) return draft;
+    if (draft.approved) return { stale: 'changed' };
+    const sound = await considered(client, tenant, draft, asked, maxAgeDays);
+    if ('refused' in sound) return sound;
+    const { bill, accounts, known, likely } = sound;
+    const money = (amount: bigint, currency = bill.currency) => ({ amount: String(amount), currency });
+    const named = new Map(accounts.map((account) => [account.id, account]));
+    const contact = known ? await contactById(client, tenant, known) : undefined;
+    return {
+      date: bill.date,
+      dueDate: bill.dueDate,
+      total: money(bill.lines.reduce((sum, { gross }) => sum + gross, 0n)),
+      rate: bill.rate ? { quoted: bill.rate.quoted, quote: bill.rate.quote, date: bill.rate.date, source: bill.rate.source } : null,
+      contact: contact ?? { id: null, name: tidyName(bill.party) },
+      entry: bill.entry.lines.map(({ account, side, amount, currency }) => {
+        const { code, name } = named.get(account)!;
+        return { code, name, side, amount: money(amount, currency) };
+      }),
+      tax: bill.lines.flatMap(({ code, net, tax, gross }, index) =>
+        code === null ? [] : [{ row: index + 1, code, net: money(net), tax: money(tax), gross: money(gross) }],
+      ),
+      warnings: refusedAll(likely).refused.flatMap(({ code, value, message }) => (value === undefined ? [] : [{ code, value, message }])),
+    };
+  });
+}
+
 export async function approveDraft(
   database: Database,
   send: Send | null,
   tenant: string,
-  asked: { id: string; revision: number; supplyInfo?: SupplyInfo; anyway?: string },
+  asked: Asked & { anyway?: string },
   { by, now, maxAgeDays }: Context & { maxAgeDays: number },
 ): Promise<Approval> {
   if (!isUuid(asked.id)) return { stale: 'unknown' };
@@ -95,24 +155,13 @@ export async function approveDraft(
     await client.query("SET LOCAL lock_timeout = '8s'");
     await lockPostings(client, tenant);
     await lockFiles(client, tenant);
-    const { rows } = await client.query<Held>(
-      `SELECT ${draftColumns}, approved_at IS NOT NULL AS approved, contact_id AS "contactId" FROM bill_drafts
-       WHERE tenant_id = $1 AND id = $2 AND discarded_at IS NULL FOR UPDATE`,
-      [tenant, asked.id],
-    );
-    if (!rows.length) return { stale: 'unknown' };
-    const { approved, contactId, ...draft } = rows[0]!;
-    if (draft.revision !== asked.revision) return { stale: 'changed' };
+    const draft = await held(client, tenant, asked, 'FOR UPDATE');
+    if ('stale' in draft) return draft;
     const { id } = draft;
-    if (approved) return { id };
-    const result = await judged(client, tenant, draft, asked.supplyInfo, maxAgeDays);
-    if ('refused' in result) return result;
-    const { bill, registration: registered } = result;
-    const known = contactId ?? (await contactNamed(client, tenant, tidyName(bill.party)))?.id ?? null;
-    if (await taken(client, tenant, id, bill, known)) {
-      return refused({ code: 'bill_exists', column: 'number', message: 'there is a bill of this supplier with this number, or the id is taken' });
-    }
-    const likely = await likelyTwice(client, tenant, bill, known);
+    if (draft.approved) return { id };
+    const sound = await considered(client, tenant, draft, asked, maxAgeDays);
+    if ('refused' in sound) return sound;
+    const { bill, registration: registered, known, likely } = sound;
     if (likely.length && !asked.anyway) return refusedAll(likely);
     const contact = known ?? (await contactFromName(client, tenant, bill.party, now));
     await insertDocument(client, tenant, id, { ...bill, kind: 'bill', contact }, { currency: bill.currency, registration: registered });

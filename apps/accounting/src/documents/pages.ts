@@ -1,4 +1,4 @@
-import type { DocumentDetail, DocumentList, DocumentPayment, DocumentRow, DocumentShow, Money } from '../../../../libs/api/src/routes.ts';
+import type { DocumentCredit, DocumentDetail, DocumentList, DocumentPayment, DocumentRow, DocumentShow, Money } from '../../../../libs/api/src/routes.ts';
 import { cursorOf, placeOf } from '../bank/pages.ts';
 import { isTenant as isUuid, type Database } from '../database/database.ts';
 import { reversalKey } from '../books/reversal.ts';
@@ -6,6 +6,7 @@ import { billKey, keyOf } from '../invoices/booking.ts';
 import { disputedBooking, paidByBank } from './void.ts';
 import { decimalsOf } from '../money.ts';
 import { openPage, type Stored } from '../reports/owed.ts';
+import { creditedOn } from './credited.ts';
 import { addDocumentFiles, recordSupply, removeDocumentFiles, undoCodings, voidBills, type Permission, readContacts } from '../web/permissions.ts';
 import type { Kind } from './items.ts';
 
@@ -13,9 +14,9 @@ const documentsAPage = 100;
 const documentsARequest = 1000;
 const everyDate = '9999-12-31';
 
-export type Held = Stored & { sent: boolean };
+export type Held = Stored & { sent: boolean; credited: string };
 
-export function shown({ id, number, party, date, dueDate, sent, currency, total, paid, notBooked }: Held): DocumentRow {
+export function shown({ id, number, party, date, dueDate, sent, currency, total, paid, credited, notBooked }: Held): DocumentRow {
   const money = (amount: bigint): Money => ({ amount: String(amount), currency });
   return {
     id,
@@ -28,7 +29,8 @@ export function shown({ id, number, party, date, dueDate, sent, currency, total,
     decimals: decimalsOf(currency) ?? null,
     total: money(BigInt(total)),
     paid: money(BigInt(paid)),
-    owing: money(BigInt(total) - BigInt(paid)),
+    credited: money(BigInt(credited)),
+    owing: money(BigInt(total) - BigInt(credited) - BigInt(paid)),
     notBooked: money(BigInt(notBooked)),
   };
 }
@@ -92,6 +94,7 @@ const booked = `CASE
 
 const facts = `SELECT d.id, d.kind, d.number, d.party, d.document_date::text AS date, coalesce(s.due_date, d.due_date)::text AS "dueDate",
     d.currency, d.source_id AS "sourceId", d.source_id IS NOT NULL AS sent, coalesce(sum(l.gross), 0)::text AS total,
+    ${creditedOn('d')}::text AS credited,
     d.kind = 'bill'
       AND EXISTS (SELECT FROM tax_rows t WHERE t.tenant_id = d.tenant_id AND t.document_id = d.id AND t.supply_info <> 'held')
       AND NOT EXISTS (SELECT FROM supply_information i WHERE i.tenant_id = d.tenant_id AND i.document_id = d.id) AS "supplyWanted",
@@ -131,6 +134,14 @@ const paymentRows = `SELECT x.date::text AS date, x.amount::text AS amount, x.so
   ) x JOIN postings p ON p.tenant_id = $1 AND p.id = x.posting_id
   ORDER BY x.date, x.amount, x.posting_id`;
 
+const creditRows = `SELECT c.id, c.number, c.credit_date::text AS date, c.reason, sum(x.gross)::text AS amount, sum(x.tax)::text AS tax,
+    CASE WHEN p.state IN ('refused', 'conflicted') THEN 'not_booked' ELSE p.state END AS booked
+  FROM credit_notes c
+  JOIN credit_lines x ON x.tenant_id = c.tenant_id AND x.credit_id = c.id
+  JOIN postings p ON p.tenant_id = c.tenant_id AND p.id = c.posting_id
+  WHERE c.tenant_id = $1 AND c.document_id = $2
+  GROUP BY c.tenant_id, c.id, p.state ORDER BY c.credit_date, c.created_at, c.id`;
+
 const posting = `SELECT CASE state WHEN 'conflicted' THEN 'refused' ELSE state END AS state, refusal FROM postings
   WHERE tenant_id = $1 AND external_id = $2 AND kind = $3
   ORDER BY (state = 'refused'), created_at DESC, id DESC LIMIT 1`;
@@ -169,6 +180,10 @@ export async function documentDetail(
     const { sourceId, supplyWanted, filed, contact, voidReason, voidedAt, ...held } = found.rows[0];
     const lines = (await client.query<Line>(lineRows, [tenant, id])).rows;
     const payments = (await client.query<Payment>(paymentRows, [tenant, id])).rows;
+    const credits = (await client.query<Record<'id' | 'number' | 'date' | 'reason' | 'amount' | 'tax', string> & Pick<DocumentCredit, 'booked'>>(
+      creditRows,
+      [tenant, id],
+    )).rows;
     const key = kind === 'bill' ? billKey(id) : sourceId === null ? undefined : keyOf('inv', sourceId);
     const posted = key === undefined ? undefined : (await client.query<DocumentDetail['booking']>(posting, [tenant, key, kind])).rows.at(0);
     const booking = posted ?? { state: 'none' as const, refusal: null };
@@ -211,7 +226,7 @@ export async function documentDetail(
         refusal,
         bankLine: lineId === null ? null : { id: lineId, account: account!, date: lineDate! },
       })),
-      credits: [],
+      credits: credits.map(({ amount, tax, ...credit }) => ({ ...credit, amount: money(amount), tax: money(tax) })),
       booking,
       voided,
       actions: voided

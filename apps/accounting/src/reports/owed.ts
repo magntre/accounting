@@ -1,3 +1,4 @@
+import { creditsOf } from '../documents/credited.ts';
 import type { AgeKey, Money, Owed, OwedDocument, OwedSide } from '../../../../libs/api/src/routes.ts';
 import type { Database } from '../database/database.ts';
 import type { Kind } from '../documents/items.ts';
@@ -123,6 +124,9 @@ const payments = (only: (row: 'a' | 'i') => string) => `
       JOIN postings p ON p.tenant_id = i.tenant_id AND p.id = i.posting_id
       WHERE i.tenant_id = $1${only('i')} AND i.paid_on <= $2 AND NOT ${reversedBy('p')}`;
 
+const creditedBy = `(SELECT coalesce(sum(c.gross), 0) FROM (${creditsOf}) c
+  WHERE c.tenant_id = d.tenant_id AND c.document_id = d.id AND c.credit_date <= $2)`;
+
 const sums = `sum(amount) FILTER (WHERE booked) AS amount, sum(amount) FILTER (WHERE NOT booked) AS unbooked`;
 
 const listed = `d.id, d.kind, d.number, d.party, d.document_date::text AS date, coalesce(s.due_date, d.due_date)::text AS "dueDate",
@@ -131,12 +135,14 @@ const listed = `d.id, d.kind, d.number, d.party, d.document_date::text AS date, 
 const sentBy = `LEFT JOIN sent_invoices s ON s.tenant_id = d.tenant_id AND s.source_id = d.source_id`;
 
 const standing = (documents: string) => `SELECT ${listed}, d.source_id IS NOT NULL AS sent, coalesce(line.total, 0)::text AS total,
+    credit.total::text AS credited,
     coalesce(paid.amount, 0)::text AS paid, coalesce(paid.unbooked, 0)::text AS "notBooked",
-    line.total IS NOT NULL AND (line.total <> coalesce(paid.amount, 0) OR paid.unbooked IS NOT NULL) AS open
+    line.total IS NOT NULL AND (line.total - credit.total <> coalesce(paid.amount, 0) OR paid.unbooked IS NOT NULL) AS open
   FROM (${documents}) d
   ${sentBy}
   CROSS JOIN LATERAL (SELECT sum(l.gross) AS total FROM document_lines l
     WHERE l.tenant_id = d.tenant_id AND l.document_id = d.id) line
+  CROSS JOIN LATERAL (SELECT ${creditedBy} AS total) credit
   CROSS JOIN LATERAL (SELECT ${sums}
     FROM (${payments((row) => ` AND ${row}.document_id = d.id`)}) own) paid
   ORDER BY d.document_date DESC, d.id DESC`;
@@ -144,7 +150,8 @@ const standing = (documents: string) => `SELECT ${listed}, d.source_id IS NOT NU
 const unsettled = `SELECT * FROM documents WHERE tenant_id = $1 AND removed_at IS NULL AND document_date <= $2
       AND (settled_on IS NULL OR settled_on > $2)`;
 
-export const everyOpenOn = `SELECT id, kind, number, party, date, "dueDate", currency, total, paid, "notBooked"
+export const everyOpenOn = `SELECT id, kind, number, party, date, "dueDate", currency,
+    (total::numeric - credited::numeric)::text AS total, paid, "notBooked"
   FROM (${standing(unsettled)}) d WHERE open`;
 
 export const openOn = `${everyOpenOn}

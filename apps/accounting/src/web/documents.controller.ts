@@ -5,13 +5,14 @@ import { placeOf } from '../bank/pages.ts';
 import type { Send } from '../books/submit-opening.ts';
 import { Database } from '../database/database.ts';
 import { isDate } from '../dates.ts';
+import { addCredit, readCredit } from '../documents/credits.ts';
 import type { Kind } from '../documents/items.ts';
 import { documentDetail, documentList } from '../documents/pages.ts';
 import { voidBill } from '../documents/void.ts';
 import { sendPending } from './books.controller.ts';
 import { ApiError, rejected } from './errors.ts';
 import { Needs } from './needs.ts';
-import { allowed, readPurchases, readSales, voidBills } from './permissions.ts';
+import { allowed, readPurchases, readSales, voidBills, writeCredits } from './permissions.ts';
 import type { SignedInRequest } from './session.controller.ts';
 
 @Controller()
@@ -34,6 +35,20 @@ export class DocumentsController {
   @Get(routes.salesInvoice)
   @Needs(readSales)
   invoice(@Req() request: SignedInRequest, @Param('id') id: string): Promise<DocumentDetail> {
+    return this.#one(request, 'invoice', id);
+  }
+
+  @Post(`${routes.salesInvoice}/credits`)
+  @HttpCode(200)
+  @Needs(writeCredits)
+  async credit(@Req() request: SignedInRequest, @Param('id') id: string, @Body() body: unknown): Promise<DocumentDetail> {
+    if (Buffer.isBuffer(body)) throw new ApiError('unsupported_media_type');
+    const fields = readCredit(body);
+    if (!fields) throw new ApiError('bad_request');
+    const { tenant, user } = request.session!;
+    const result = await addCredit(this.#database, tenant, id, fields, { by: { user }, now: new Date() });
+    if (result === undefined) throw new ApiError('not_found');
+    if (typeof result !== 'string') throw rejected(result);
     return this.#one(request, 'invoice', id);
   }
 

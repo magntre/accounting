@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
+import { bookingDay, type Late } from '../books/first-open-day.ts';
 import { lockPostings } from '../books/opening-balances.ts';
 import { isTenant as isUuid, type Database } from '../database/database.ts';
 import { released } from '../fx/carried.ts';
@@ -27,9 +28,10 @@ export type Exchange = {
   result?: string;
 };
 type Exchanged = { lines: Required<EntryPart>[]; movements: Moved[] };
-export type Conversion = Exchanged & { date: string; codes: Map<string, string>; out: Line; in: Line };
+export type Conversion = Exchanged &
+  { date: string; booked: string; result: boolean; codes: Map<string, string>; out: Line; in: Line };
 type Pair = { out: string; in: string };
-export type Terms = { maxAgeDays: number; apart?: boolean };
+export type Terms = { maxAgeDays: number; apart?: boolean; late?: Late };
 
 export function exchange({ home, sold, bought, released, rated, clearing, result }: Exchange): Exchanged | Refused {
   const carried = sold.currency === home ? sold.amount : released!;
@@ -71,7 +73,7 @@ export function pairProblem(out: Line, into: Line, apart = false): Refused | und
   }
 }
 
-async function plan(client: PoolClient, tenant: string, pair: Pair, { maxAgeDays, apart }: Terms): Promise<Conversion | Refused> {
+async function plan(client: PoolClient, tenant: string, pair: Pair, { maxAgeDays, apart, late = {} }: Terms): Promise<Conversion | Refused> {
   const out = await codableLine(client, tenant, pair.out);
   if ('refused' in out) return out;
   const into = await codableLine(client, tenant, pair.in);
@@ -84,6 +86,8 @@ async function plan(client: PoolClient, tenant: string, pair: Pair, { maxAgeDays
   if (!clearing) return refused({ code: 'no_role', message: 'no account has the role fx_clearing: run accounts role first' });
   const { home } = out;
   const date = out.date > into.date ? out.date : into.date;
+  const booking = bookingDay(date, late);
+  if ('refused' in booking) return booking;
   const sold = { account: out.bank, currency: out.currency, amount: -BigInt(out.amount) };
   const bought = { account: into.bank, currency: into.currency, amount: BigInt(into.amount) };
   let rated: Exchange['rated'];
@@ -97,14 +101,14 @@ async function plan(client: PoolClient, tenant: string, pair: Pair, { maxAgeDays
   }
   let given: bigint | undefined;
   if (sold.currency !== home) {
-    const { balances, waiting } = await heldIn(client, tenant, { account: sold.account, currency: sold.currency, date });
+    const { balances, waiting } = await heldIn(client, tenant, { account: sold.account, currency: sold.currency, date: booking.date });
     if (waiting) {
       const message = 'the ledger has not taken money that came into the account by this date: send it with outbox deliver first';
       return refused({ code: 'unsettled', message });
     }
     const held = released(balances, sold.amount);
     if (held === 'overdrawn') {
-      const message = `the account does not hold this much ${sold.currency} from ${date} on: code the money that came in first`;
+      const message = `the account does not hold this much ${sold.currency} from ${booking.date} on: code the money that came in first`;
       return refused({ code: 'overdrawn', message });
     }
     given = held;
@@ -112,7 +116,8 @@ async function plan(client: PoolClient, tenant: string, pair: Pair, { maxAgeDays
   const exchanged = exchange({ home, sold, bought, released: given, rated, clearing, result: holding('fx_result') });
   if ('refused' in exchanged) return exchanged;
   const codes = new Map(accounts.map((account) => [account.id, account.code]));
-  return { ...exchanged, date, codes, out, in: into };
+  const result = exchanged.lines.some(({ account }) => account === holding('fx_result'));
+  return { ...exchanged, date, booked: booking.date, result, codes, out, in: into };
 }
 
 const bothIds = ({ out, in: into }: Pair) => isUuid(out) && isUuid(into);
@@ -155,7 +160,7 @@ export async function saveConversion(
   });
 }
 
-async function savePosting(client: PoolClient, tenant: string, line: string, { date, lines, movements }: Conversion): Promise<Saved> {
+async function savePosting(client: PoolClient, tenant: string, line: string, { date, booked, lines, movements }: Conversion): Promise<Saved> {
   const earlier = await client.query<{ count: number }>(
     'SELECT count(*)::int AS count FROM bank_matches WHERE tenant_id = $1 AND line_id = $2',
     [tenant, line],
@@ -163,8 +168,8 @@ async function savePosting(client: PoolClient, tenant: string, line: string, { d
   const id = randomUUID();
   const key = bankKey(line, earlier.rows[0].count + 1);
   await client.query(
-    `INSERT INTO postings (tenant_id, id, kind, external_id, posting_date) VALUES ($1, $2, 'bank', $3, $4)`,
-    [tenant, id, key, date],
+    `INSERT INTO postings (tenant_id, id, kind, external_id, posting_date, true_date) VALUES ($1, $2, 'bank', $3, $4, $5)`,
+    [tenant, id, key, booked, booked === date ? null : date],
   );
   for (const [position, { account, side, amount, currency }] of lines.entries()) {
     await client.query(
@@ -179,7 +184,7 @@ async function savePosting(client: PoolClient, tenant: string, line: string, { d
          rate_quoted, rate_quote, rate_date, rate_source)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
       [
-        ...[tenant, id, account, currency, date, String(foreign), String(home)],
+        ...[tenant, id, account, currency, booked, String(foreign), String(home)],
         ...rateColumns({ valued: rate && { rate, carried: home, bank: account } }),
       ],
     );

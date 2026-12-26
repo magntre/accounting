@@ -1,3 +1,4 @@
+import { creditsOf } from '../documents/credited.ts';
 import { status } from '@grpc/grpc-js';
 import type { Money, TaxAccountCheck } from '../../../../libs/api/src/routes.ts';
 import { CallError } from '../../../../libs/platform-target/src/index.ts';
@@ -124,12 +125,15 @@ const returnsUpTo = `SELECT r.period_start::text AS start, r.period_end::text AS
     AND ${counts('r')}
   ORDER BY r.period_end, r.version`;
 
-const pendingUpTo = `SELECT coalesce(sum(${signed('(t.home_tax - coalesce(u.tax, 0))')}), 0)::text AS pending
+export const pendingUpTo = `SELECT coalesce(sum(${signed('(t.home_tax - coalesce(u.tax, 0) - coalesce(n.tax, 0))')}), 0)::text AS pending
   FROM tax_rows t
   JOIN documents c ON c.tenant_id = t.tenant_id AND c.id = t.document_id
   LEFT JOIN LATERAL (SELECT sum(d.home_tax) AS tax FROM tax_dues d
     JOIN postings p ON p.tenant_id = d.tenant_id AND p.id = d.posting_id AND p.state = 'booked' AND p.posting_date <= $2
     WHERE d.tenant_id = t.tenant_id AND d.tax_row_id = t.id) u ON true
+  LEFT JOIN LATERAL (SELECT sum(c.tax) AS tax FROM (${creditsOf}) c
+    JOIN postings p ON p.tenant_id = c.tenant_id AND p.id = c.posting_id AND p.state = 'booked' AND p.posting_date <= $2
+    WHERE c.tenant_id = t.tenant_id AND c.document_id = t.document_id AND c.position = t.position) n ON true
   WHERE t.tenant_id = $1 AND c.removed_at IS NULL AND c.document_date <= $2`;
 
 type Account = ChartAccount & { role: string | null };

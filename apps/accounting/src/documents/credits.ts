@@ -1,0 +1,216 @@
+import { isDeepStrictEqual } from 'node:util';
+import { randomUUID } from 'node:crypto';
+import type { PoolClient } from 'pg';
+import type { CreditNoteFields } from '../../../../libs/api/src/routes.ts';
+import { lockPostings, openingDate } from '../books/opening-balances.ts';
+import { isTenant as isUuid, type Database } from '../database/database.ts';
+import { isDate, today } from '../dates.ts';
+import { formatAmount } from '../money.ts';
+import { refused, type Refused } from '../refusal.ts';
+import { record, type Actor } from '../users/events.ts';
+import { creditsHeld } from './credited.ts';
+
+export type CreditableLine = { account: string; tax: bigint; gross: bigint; creditedTax: bigint; creditedGross: bigint; dueGross: bigint; dueTax: bigint };
+export type Creditable = { currency: string; home: string; date: string; paid: bigint; lines: CreditableLine[] };
+export type CreditedLine = { line: number; account: string; net: bigint; tax: bigint; gross: bigint };
+
+type Given = { date: string; openedOn?: string; today: string };
+
+const total = (amounts: bigint[]) => amounts.reduce((sum, amount) => sum + amount, 0n);
+const share = (part: bigint, of: bigint, whole: bigint) => (2n * part * of + whole) / (2n * whole);
+
+export function judgeCredit(
+  wanted: { line: number; gross: bigint }[],
+  { currency, home, date, paid, lines }: Creditable,
+  { date: creditDate, openedOn, today }: Given,
+): CreditedLine[] | Refused {
+  const no = (code: string, message: string, line?: number, most?: bigint) =>
+    refused({ code, message, ...(line && { row: line }), ...(most !== undefined && { value: String(most) }) });
+  if (currency !== home) return no('not-built', 'a credit note in a foreign currency is not built yet');
+  if (creditDate < date || creditDate > today || (openedOn !== undefined && creditDate <= openedOn)) {
+    const from = openedOn !== undefined && openedOn >= date ? `after the opening date ${openedOn}` : `not before the invoice date ${date}`;
+    return no('credit_date', `the date of a credit note is ${from}, and not after today`);
+  }
+  const seen = new Set<number>();
+  const twice = wanted.find(({ line }) => seen.size === seen.add(line).size);
+  if (!wanted.length || twice) {
+    return no('credit_lines', 'name each credited line once, with its amount', twice?.line);
+  }
+  const owing = total(lines.map((each) => each.gross - each.creditedGross)) - paid;
+  const open = owing > 0n ? owing : 0n;
+  const credited: CreditedLine[] = [];
+  for (const { line, gross } of wanted) {
+    const held = lines[line - 1];
+    if (!held) return no('credit_lines', `the invoice has no line ${line}`, line);
+    const left = held.gross - held.creditedGross - held.dueGross;
+    if (gross <= 0n || gross > left) {
+      const least = left < open ? left : open;
+      const most = least > 0n ? least : 0n;
+      const message = `line ${line} takes a credit of at most ${formatAmount(most, currency)}: what is paid on it needs a refund, which is not built yet`;
+      return no('credit_amount', message, line, most);
+    }
+    const tax = share(held.tax - held.creditedTax - held.dueTax, gross, left);
+    credited.push({ line, account: held.account, net: gross - tax, tax, gross });
+  }
+  if (total(credited.map(({ gross }) => gross)) > open) {
+    const message = `at most ${formatAmount(open, currency)} is still owed: the rest needs a refund, which is not built yet`;
+    return no('credit_amount', message, undefined, open);
+  }
+  return credited;
+}
+
+export type Saved = 'saved' | 'unchanged';
+
+const shown = (value: unknown, longest: number): value is string =>
+  typeof value === 'string' && new RegExp(`^\\P{Cc}{1,${longest}}$`, 'u').test(value);
+
+export function readCredit(given: unknown): CreditNoteFields | undefined {
+  const { id, number, date, reason, lines } = (given ?? {}) as Partial<Record<keyof CreditNoteFields, unknown>>;
+  if (typeof id !== 'string' || !isUuid(id) || !shown(number, 50) || !shown(reason, 500)) return undefined;
+  if (typeof date !== 'string' || !isDate(date) || !Array.isArray(lines) || lines.length > 1000) return undefined;
+  const read = (lines as Partial<Record<'line' | 'gross', unknown>>[]).map((each) => {
+    const { line, gross } = each ?? {};
+    const fits = Number.isInteger(line) && (line as number) > 0 && typeof gross === 'string' && /^[1-9][0-9]{0,14}$/.test(gross);
+    return fits ? { line: line as number, gross: gross as string } : undefined;
+  });
+  return read.every((line) => line !== undefined) ? { id, number, date, reason, lines: read } : undefined;
+}
+
+async function standing(client: PoolClient, tenant: string, document: string): Promise<Creditable | undefined> {
+  const { rows } = await client.query<Record<'currency' | 'home' | 'date' | 'paid', string>>(
+    `SELECT d.currency, b.home_currency AS home, d.document_date::text AS date,
+       ((SELECT coalesce(sum(a.amount), 0) FROM allocations a
+          JOIN bank_matches m ON m.tenant_id = a.tenant_id AND m.id = a.match_id AND m.released_at IS NULL
+          WHERE a.tenant_id = d.tenant_id AND a.document_id = d.id)
+        + (SELECT coalesce(sum(i.amount), 0) FROM invoice_payments i
+          WHERE i.tenant_id = d.tenant_id AND i.document_id = d.id AND NOT EXISTS (SELECT FROM postings p
+            WHERE p.tenant_id = i.tenant_id AND p.id = i.posting_id AND p.state = 'refused')
+          AND NOT EXISTS (SELECT FROM postings r
+            WHERE r.tenant_id = i.tenant_id AND r.reverses_posting_id = i.posting_id AND r.state = 'booked')))::text AS paid
+     FROM documents d JOIN books b ON b.tenant_id = d.tenant_id
+     WHERE d.tenant_id = $1 AND d.id = $2 AND d.kind = 'invoice' AND d.removed_at IS NULL`,
+    [tenant, document],
+  );
+  if (!rows.length) return undefined;
+  const lines = await client.query<Record<'account' | 'tax' | 'gross' | 'creditedTax' | 'creditedGross' | 'dueGross' | 'dueTax', string>>(
+    `SELECT l.account_id AS account, l.tax::text, l.gross::text, coalesce(c.tax, 0)::text AS "creditedTax",
+       coalesce(c.gross, 0)::text AS "creditedGross", coalesce(u.gross, 0)::text AS "dueGross",
+       coalesce(u.tax, 0)::text AS "dueTax"
+     FROM document_lines l
+     LEFT JOIN LATERAL (SELECT sum(c.tax) AS tax, sum(c.gross) AS gross FROM (${creditsHeld}) c
+       WHERE c.tenant_id = l.tenant_id AND c.document_id = l.document_id AND c.position = l.position) c ON true
+     LEFT JOIN LATERAL (SELECT sum(x.gross) AS gross, sum(x.tax) AS tax FROM tax_rows t
+       JOIN tax_dues x ON x.tenant_id = t.tenant_id AND x.tax_row_id = t.id
+       WHERE t.tenant_id = l.tenant_id AND t.document_id = l.document_id AND t.position = l.position
+         AND NOT EXISTS (SELECT FROM postings p WHERE p.tenant_id = x.tenant_id AND p.id = x.posting_id
+           AND p.state = 'refused' AND p.kind IN ('bank', 'reversal'))) u ON true
+     WHERE l.tenant_id = $1 AND l.document_id = $2 ORDER BY l.position`,
+    [tenant, document],
+  );
+  const { currency, home, date, paid } = rows[0]!;
+  return {
+    currency,
+    home,
+    date,
+    paid: BigInt(paid),
+    lines: lines.rows.map((line) => ({
+      account: line.account,
+      tax: BigInt(line.tax),
+      gross: BigInt(line.gross),
+      creditedTax: BigInt(line.creditedTax),
+      creditedGross: BigInt(line.creditedGross),
+      dueGross: BigInt(line.dueGross),
+      dueTax: BigInt(line.dueTax),
+    })),
+  };
+}
+
+async function contentOf(client: PoolClient, tenant: string, id: string) {
+  const { rows } = await client.query<{ content: unknown }>(
+    `SELECT json_build_array(c.document_id, c.number, c.credit_date, c.reason,
+       (SELECT json_agg(json_build_array(l.position, l.gross::text) ORDER BY l.position)
+        FROM credit_lines l WHERE l.tenant_id = c.tenant_id AND l.credit_id = c.id)) AS content
+     FROM credit_notes c WHERE c.tenant_id = $1 AND c.id = $2`,
+    [tenant, id],
+  );
+  return rows[0]?.content;
+}
+
+async function post(client: PoolClient, tenant: string, id: string, date: string, currency: string, lines: CreditedLine[]) {
+  const roles = await client.query<{ role: string; id: string }>(
+    `SELECT role, id FROM accounts WHERE tenant_id = $1 AND role IN ('receivable', 'tax_pending')`,
+    [tenant],
+  );
+  const account = (role: string) => roles.rows.find((row) => row.role === role)?.id;
+  const [receivable, taxPending] = [account('receivable'), account('tax_pending')];
+  const tax = total(lines.map((line) => line.tax));
+  if (!receivable || (tax && !taxPending)) return undefined;
+  const debits = new Map<string, bigint>();
+  for (const line of lines) debits.set(line.account, (debits.get(line.account) ?? 0n) + line.net);
+  const entries: [string, 'debit' | 'credit', bigint][] = [
+    ...[...debits].map(([sales, net]): [string, 'debit', bigint] => [sales, 'debit', net]),
+    ...(tax ? [[taxPending!, 'debit', tax] as [string, 'debit', bigint]] : []),
+    [receivable, 'credit', total(lines.map((line) => line.gross))],
+  ];
+  const posting = randomUUID();
+  await client.query(
+    `INSERT INTO postings (tenant_id, id, kind, external_id, posting_date) VALUES ($1, $2, 'credit', $3, $4)`,
+    [tenant, posting, `acc:credit/${id.replaceAll('-', '')}/1`, date],
+  );
+  for (const [index, [held, side, amount]] of entries.filter(([, , amount]) => amount !== 0n).entries()) {
+    await client.query(
+      `INSERT INTO posting_lines (tenant_id, posting_id, position, account_id, side, amount, currency)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+      [tenant, posting, index + 1, held, side, String(amount), currency],
+    );
+  }
+  return posting;
+}
+
+export async function addCredit(
+  database: Database,
+  tenant: string,
+  document: string,
+  { id, number, date, reason, lines }: CreditNoteFields,
+  { by, now }: { by: Actor; now: Date },
+): Promise<Saved | Refused | undefined> {
+  if (!isUuid(document)) return undefined;
+  return database.withTenant(tenant, async (client) => {
+    await lockPostings(client, tenant);
+    const wanted = lines.map(({ line, gross }) => ({ line, gross: BigInt(gross) })).toSorted((a, b) => a.line - b.line);
+    const stored = await contentOf(client, tenant, id);
+    if (stored !== undefined) {
+      const given = [document, number, date, reason, wanted.map(({ line, gross }) => [line, String(gross)])];
+      if (isDeepStrictEqual(stored, given)) return 'unchanged';
+      return refused({ code: 'credit_exists', message: 'a credit note with this id is stored with other content' });
+    }
+    const invoice = await standing(client, tenant, document);
+    if (!invoice) return undefined;
+    const { rowCount: taken } = await client.query(
+      `SELECT FROM (${creditsHeld}) c JOIN documents d ON d.tenant_id = c.tenant_id AND d.id = c.document_id AND d.kind = 'invoice'
+       WHERE c.tenant_id = $1 AND c.number = $2 LIMIT 1`,
+      [tenant, number],
+    );
+    if (taken) return refused({ code: 'credit_number', message: `there is a credit note with the number ${number} already` });
+    const zone = await client.query<{ zone: string }>('SELECT time_zone AS zone FROM books WHERE tenant_id = $1', [tenant]);
+    const given = { date, openedOn: await openingDate(client, tenant), today: today(zone.rows[0]!.zone, now) };
+    const credited = judgeCredit(wanted, invoice, given);
+    if ('refused' in credited) return credited;
+    const posting = await post(client, tenant, id, date, invoice.currency, credited);
+    if (!posting) return refused({ code: 'no_role', message: 'an account has no role receivable or tax_pending: run accounts role first' });
+    await client.query(
+      `INSERT INTO credit_notes (tenant_id, id, document_id, posting_id, number, credit_date, reason)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+      [tenant, id, document, posting, number, date, reason],
+    );
+    for (const { line, net, tax, gross } of credited) {
+      await client.query(
+        `INSERT INTO credit_lines (tenant_id, credit_id, document_id, position, net, tax, gross)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+        [tenant, id, document, line, String(net), String(tax), String(gross)],
+      );
+    }
+    await record(client, { tenant, at: now, by, action: 'credit_noted', subject: id });
+    return 'saved';
+  });
+}
