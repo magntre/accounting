@@ -1,4 +1,4 @@
-import { documentShows, routes, type BillPaymentPlan, type CreditNoteFields, type CreditPlan, type CreditPlanFields, type DocumentCredit, type DocumentDetail, type DocumentList, type DocumentPayment, type DocumentRow, type DocumentShow, type Money } from '../../../../../libs/api/src/routes.ts';
+import { documentShows, routes, type BillPaymentPlan, type CreditNoteFields, type CreditPlan, type CreditPlanFields, type DocumentCredit, type DocumentDetail, type DocumentList, type DocumentPayment, type DocumentRow, type DocumentShow, type Money, type SupplyInfoRequest } from '../../../../../libs/api/src/routes.ts';
 import { badAnswer } from '../../../../../libs/web/src/api.ts';
 import type { Api } from '../api.ts';
 import { isMoved, onDay } from '../moved-words.ts';
@@ -45,6 +45,11 @@ export async function writeOffTax(api: Api, bill: string, asked: { id: string; d
 
 export async function undoWriteOff(api: Api, bill: string, writeOff: string, bookOn?: string): Promise<void> {
   await api.post(`${atBill(routes.purchaseBillWriteOffUndo.replace(':writeOff', encodeURIComponent(writeOff)), bill)}${onDay(bookOn)}`, {});
+}
+
+export async function recordSupplyInfo(api: Api, bill: string, heldOn: string): Promise<void> {
+  const asked: SupplyInfoRequest = { heldOn };
+  await api.post(atBill(routes.billSupplyInfo, bill), asked);
 }
 
 export async function payOther(api: Api, id: string, paid: { id: string; date: string; account: string; amount: string }, bookOn?: string): Promise<void> {

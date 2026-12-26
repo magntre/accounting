@@ -42,14 +42,26 @@ back stays counted until the ledger has the reversal.
 A bill in another currency than your books cannot be paid this way. Pay it from
 a bank line.
 
+## A tax invoice that arrives later
+
+GST on a bill stays out of your returns while you do not hold its tax invoice
+(the law calls what it shows "supply information"). When you get it, open the
+bill, choose **I have the tax invoice now**, give the day you got it and choose
+**Record it**. Attaching the file does not record it.
+
+The GST is claimed in the return that holds the later of that day and the
+payment. If that return is already recorded as filed, the GST goes into a later
+one, marked **Late**; for a bill more than two years old it is listed below the
+boxes and not counted.
+
 ## GST you will not claim
 
-GST on a bill stays out of your returns while you do not hold its supply
-information. If you will never get it, open the bill. Under the payment or credit
+If you will never get the tax invoice, open the bill. Under the payment or credit
 note that shows the GST, choose **Write off GST**, say why, and confirm. The GST
 is added to the cost in the line's account, dated today, and leaves your returns.
 
-**Undo write-off** reverses it, and the GST waits for supply information again.
+**Undo write-off** reverses it, and the GST can be claimed once the tax invoice
+is recorded. If you get the tax invoice after all, undo the write-off first.
 While a write-off stands, its payment or coding cannot be taken back.
 
 Only an owner can write off GST. It cannot be done once a return recorded as
