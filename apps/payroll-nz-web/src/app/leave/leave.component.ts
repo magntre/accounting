@@ -14,13 +14,16 @@ import { kindName } from './leave.ts';
     <h1 tabindex="-1">Leave</h1>
     @let now = store.state();
     @if (now.kind === 'failed') {
+      @if (now.problem) {
+        <app-notice wrong>{{ now.problem }}</app-notice>
+      }
       <app-notice wrong>
         The leave could not be loaded.
         @if (now.reference) {
           Reference: {{ now.reference }}
         }
       </app-notice>
-      <button type="button" (click)="store.load()">Try again</button>
+      <button type="button" (click)="store.reload()">Try again</button>
     } @else if (now.kind === 'ready') {
       @let shown = now.view;
       @if (now.problem) {
