@@ -4,6 +4,7 @@ import type { Database } from '../database/database.ts';
 import { owedCsv } from './export.ts';
 import { ageOf, buildOwed, mostDocuments, owed, type Control, type Stored } from './owed.ts';
 import type { Read, Reads } from './trial-balance.ts';
+import { asTheLedger } from '../../test/ledger-refusals.ts';
 
 const chart: Control[] = [
   { id: '1', code: '610', name: 'Receivable', type: 'asset', ledgerAccount: 'ar', role: 'receivable' },
@@ -97,9 +98,9 @@ const answering = (opened: string | undefined, documents: Stored[]) =>
       }),
   }) as unknown as Database;
 
-const ledger = {
+const ledger = asTheLedger({
   getTrialBalance: async () => ({ rows: [], final: false, locked_through: '' }),
-} as unknown as Reads;
+}) as unknown as Reads;
 
 test('a date before the books start and a list too long to give are refused', async () => {
   const refusal = async (database: Database) => {

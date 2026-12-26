@@ -44,9 +44,13 @@ database without `WITH (FORCE)`: a closed pool's connections may still be leavin
 run after its last test.
 
 `apps/accounting/test/run.sh` books opening balances into a real ledger, stops and
-repeats delivery, and compares the trial balance with the file. It builds `core`
-and `ledger` as the [connection test](../../apps/connection-test/README.md) does,
-with the same settings, and is run by hand.
+repeats delivery, and compares the trial balance with the file. It then converts
+money into another currency and exports the books, and compares the export's
+journal with the ledger's lines. It builds `core` and `ledger` as the
+[connection test](../../apps/connection-test/README.md) does, with the same
+settings, and is run by hand. Run it after changing what accounting asks the
+ledger: unit tests use stand-ins, which `apps/accounting/test/ledger-refusals.ts`
+makes refuse the dates the ledger refuses, and nothing more.
 
 `apps/accounting/test/pay-run.sh` calculates and approves a pay run in payroll,
 sends it with `journal send` through a real token and listener, and compares the

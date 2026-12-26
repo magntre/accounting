@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { TrialBalanceRow } from '../../../../libs/ledger/src/index.ts';
 import { buildTrialBalance, readRows, type ChartAccount, type Reads } from './trial-balance.ts';
+import { asTheLedger } from '../../test/ledger-refusals.ts';
 
 const account = (code: string, ledgerAccount: string | null): ChartAccount => ({
   id: `id-${code}`,
@@ -84,7 +85,7 @@ const tooLong = () => {
 
 test('a trial balance too long for one call is read account by account, and says so', async () => {
   const asked: string[] = [];
-  const ledger = {
+  const ledger = asTheLedger({
     getTrialBalance: async () => {
       throw tooLong();
     },
@@ -93,7 +94,7 @@ test('a trial balance too long for one call is read account by account, and says
       const locked_through = id === 'ledger-200' ? '2026-03-31' : '2026-02-28';
       return { totals: [{ currency: 'NZD', debits: '3', credits: '1' }], final: id === 'ledger-100', locked_through };
     },
-  } as unknown as Reads;
+  }) as unknown as Reads;
   const found = await readRows(ledger, { tenant: 't', ledgerId: 'l', date: at.date, chart });
   assert.deepEqual(asked, ['ledger-200', 'ledger-100']);
   assert.deepEqual([found.oneMoment, found.final, found.lockedThrough], [false, false, '2026-02-28']);
@@ -105,18 +106,18 @@ test('another refusal of the ledger is passed on', async () => {
   const other = tooLong();
   other.metadata.set('magntre-refusal', 'PAGE_TOKEN_REFUSED');
   for (const refusal of [other, Object.assign(new Error('gone'), { code: status.UNAVAILABLE })]) {
-    const ledger = {
+    const ledger = asTheLedger({
       getTrialBalance: async () => {
         throw refusal;
       },
-    } as unknown as Reads;
+    }) as unknown as Reads;
     await assert.rejects(readRows(ledger, { tenant: 't', ledgerId: 'l', date: at.date, chart }), refusal);
   }
 });
 
 test('account by account reads every batch', async () => {
   const many = Array.from({ length: 19 }, (_, number) => account(String(number), `ledger-${number}`));
-  const ledger = {
+  const ledger = asTheLedger({
     getTrialBalance: async () => {
       throw tooLong();
     },
@@ -125,7 +126,7 @@ test('account by account reads every batch', async () => {
       final: false,
       locked_through: '',
     }),
-  } as unknown as Reads;
+  }) as unknown as Reads;
   const found = await readRows(ledger, { tenant: 't', ledgerId: 'l', date: at.date, chart: many });
   assert.deepEqual(
     found.rows.map(({ debits }) => Number(debits)),
@@ -134,11 +135,11 @@ test('account by account reads every batch', async () => {
 });
 
 test('a chart with no opened account is not said to be final when it is read account by account', async () => {
-  const ledger = {
+  const ledger = asTheLedger({
     getTrialBalance: async () => {
       throw tooLong();
     },
-  } as unknown as Reads;
+  }) as unknown as Reads;
   const read = await readRows(ledger, { tenant: 't', ledgerId: 'l', date: at.date, chart: [] });
   assert.deepEqual([read.final, read.lockedThrough, read.rows], [false, '', []]);
 });
@@ -153,19 +154,19 @@ test('rows and totals say the decimals of their currency, and nothing for one th
 });
 
 test('a report read account by account is final when every account of it is', async () => {
-  const ledger = {
+  const ledger = asTheLedger({
     getTrialBalance: async () => {
       throw tooLong();
     },
     getBalance: async () => ({ totals: [], final: true, locked_through: '2026-03-31' }),
-  } as unknown as Reads;
+  }) as unknown as Reads;
   const read = await readRows(ledger, { tenant: 't', ledgerId: 'l', date: at.date, chart });
   assert.deepEqual([read.oneMoment, read.final, read.lockedThrough], [false, true, '2026-03-31']);
 });
 
 test('a locked period answered in one call is final, up to the lock', async () => {
   const ledger = { getTrialBalance: async () => ({ rows: [], final: true, locked_through: '2026-03-31' }) };
-  const read = await readRows(ledger as unknown as Reads, { tenant: 't', ledgerId: 'l', date: at.date, chart });
+  const read = await readRows(asTheLedger(ledger) as unknown as Reads, { tenant: 't', ledgerId: 'l', date: at.date, chart });
   const { oneMoment, final, lockedThrough } = buildTrialBalance(chart, read, at);
   assert.deepEqual([oneMoment, final, lockedThrough], [true, true, '2026-03-31']);
 });

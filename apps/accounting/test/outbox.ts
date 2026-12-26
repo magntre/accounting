@@ -1,3 +1,4 @@
+import { asTheLedger } from './ledger-refusals.ts';
 import { Metadata, status } from '@grpc/grpc-js';
 import type { Entry } from '../../../libs/ledger/src/index.ts';
 import type { Delivery, Posts } from '../src/outbox/deliver.ts';
@@ -71,7 +72,7 @@ export function fake(keys = ['acc:opening/1']) {
   const delivery: Delivery = {
     tenant: 'tenant-a',
     store,
-    ledger: () => ledger,
+    ledger: () => asTheLedger(ledger),
     clock: { wait: async (milliseconds) => waits.push(milliseconds), random: () => 0.5 },
   };
   return { delivery, postings, lines, sent, waits, failures, entries };
