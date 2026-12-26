@@ -242,7 +242,9 @@ amount, converted at the line's rate; only the difference between that and the
 value carried goes to `fx_result`. A payout can hold part payments of invoices
 that are not closed yet, which the billing system has not sent, so it may take
 more than the gateway account holds. A payout that takes all it holds now, or
-more, takes all the value it carries. Beyond that the account goes below zero,
+more, takes all the value it carries. One that leaves money in the account never
+takes all its value: where it would, as a payout coded late can, it is valued at
+the average of what is held now. Beyond what is held the account goes below zero,
 the plan says so, and what was not held is valued at the payout's own rate: on a foreign
 line the line's rate, and in the home currency the rate the payout itself shows.
 When payments booked later bring the balance back to zero or above, the value

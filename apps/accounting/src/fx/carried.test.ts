@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { balancesFrom, coveredBy, moneyIn, moneyOut, type Held, type Movement, released, reversible } from './carried.ts';
+import { balancesFrom, coveredBy, drawnFrom, moneyIn, moneyOut, type Held, type Movement, released, reversible } from './carried.ts';
 
 const held = (foreign: bigint, home: bigint): Held => ({ foreign, home });
 const atOneAndAHalf = (excess: bigint) => (excess * 3n) / 2n;
@@ -122,14 +122,27 @@ test('money is taken back only when what stays on every day is money with a valu
 });
 
 test('a payout is covered by what was held on its date and on every day since', () => {
-  assert.deepEqual(coveredBy([held(1_000n, 1_600n)], 400n), { value: 640n, short: 0n });
-  assert.deepEqual(coveredBy([held(1_000n, 1_600n)], 1_400n), { value: 1_600n, short: 400n });
-  assert.deepEqual(coveredBy([held(0n, 0n)], 1_000n), { value: 0n, short: 1_000n });
-  assert.deepEqual(coveredBy([held(-500n, -800n)], 1_000n), { value: 0n, short: 1_000n });
-  assert.deepEqual(coveredBy([held(1_000n, 1_600n), held(200n, 320n)], 500n), { value: 320n, short: 300n });
-  assert.deepEqual(coveredBy([held(200n, 300n), held(1_200n, 1_900n)], 500n), { value: 300n, short: 300n });
-  assert.deepEqual(coveredBy([held(0n, 0n), held(115n, 287n)], 115n), { value: 287n, short: 0n });
-  assert.deepEqual(coveredBy([held(0n, 0n), held(115n, 287n)], 200n), { value: 287n, short: 85n });
+  const valued = (balances: Held[], amount: bigint) => {
+    const { value, short } = coveredBy(balances, amount);
+    return [value, short];
+  };
+  assert.deepEqual(valued([held(1_000n, 1_600n)], 400n), [640n, 0n]);
+  assert.deepEqual(valued([held(1_000n, 1_600n)], 1_400n), [1_600n, 400n]);
+  assert.deepEqual(valued([held(0n, 0n)], 1_000n), [0n, 1_000n]);
+  assert.deepEqual(valued([held(-500n, -800n)], 1_000n), [0n, 1_000n]);
+  assert.deepEqual(valued([held(1_000n, 1_600n), held(200n, 320n)], 500n), [320n, 300n]);
+  assert.deepEqual(valued([held(200n, 300n), held(1_200n, 1_900n)], 500n), [300n, 300n]);
+  assert.deepEqual(valued([held(0n, 0n), held(115n, 287n)], 115n), [287n, 0n]);
+  assert.deepEqual(valued([held(0n, 0n), held(115n, 287n)], 200n), [287n, 85n]);
+});
+
+test('a payout that leaves money behind never takes all its value', () => {
+  const late = coveredBy([held(0n, 0n), held(115n, 287n)], 100n);
+  assert.deepEqual(late.now, held(115n, 287n));
+  assert.deepEqual(drawnFrom(late, 100n, 200n), { value: 200n, below: false });
+  assert.deepEqual(drawnFrom(late, 100n, 287n), { value: 250n, below: false });
+  assert.deepEqual(drawnFrom(late, 100n, 300n), { value: 250n, below: false });
+  assert.deepEqual(drawnFrom(coveredBy([held(115n, 287n)], 200n), 200n, 220n), { value: 507n, below: true });
 });
 
 test('a value left on a zero balance is given as the remainder when money comes in again', () => {
