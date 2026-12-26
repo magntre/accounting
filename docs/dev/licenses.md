@@ -62,6 +62,30 @@ MPL-2.0 is accepted for these two alone: they check the screens and are never in
 | @axe-core/playwright | 4.14.1 | MPL-2.0 |
 | axe-core | 4.14.1 | MPL-2.0 |
 
+## Rehearsal with an assistant
+
+`tools/rehearsal` has its own `package.json` and lock file and is never shipped. It asks for two
+client libraries, so that the server is tried by code that is not ours; they are used by a person
+before a release, not in CI. These are the packages they bring that no other table names.
+
+| Package | Version | Licence |
+|---|---|---|
+| @hono/node-server | 2.2.0 | MIT |
+| @modelcontextprotocol/client | 2.6.0 | Apache-2.0 |
+| @modelcontextprotocol/sdk | 1.32.3 | MIT |
+| @opentelemetry/api | 1.9.1 | Apache-2.0 |
+| cross-spawn | 7.1.2 | MIT |
+| eventsource | 3.0.7 | MIT |
+| eventsource-parser | 3.1.1 | MIT |
+| express-rate-limit | 8.7.6 | MIT |
+| hono | 4.13.28 | MIT |
+| ip-address | 10.7.8 | MIT |
+| json-schema-typed | 8.0.2 | BSD-2-Clause |
+| pkce-challenge | 5.0.2 | MIT |
+| shebang-command | 2.0.0 | MIT |
+| shebang-regex | 3.0.0 | MIT |
+| zod-to-json-schema | 3.25.2 | ISC |
+
 ## Direct
 
 | Package | Version | Licence | Reason |

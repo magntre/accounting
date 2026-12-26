@@ -4,7 +4,7 @@ import { text } from 'node:stream/consumers';
 import { testProvider } from '../../libs/signin/test/provider.ts';
 
 const port = Number(process.env.DEMO_SIGNIN_PORT);
-const issuer = `https://localhost:${port}`;
+const issuer = process.env.DEMO_SIGNIN_ISSUER ?? `https://localhost:${port}`;
 const provider = testProvider(issuer);
 const user = { sub: 'demo-user', email: 'demo@demo.invalid' };
 const tls = { cert: readFileSync('/web/server.pem'), key: readFileSync('/web/server.key') };
