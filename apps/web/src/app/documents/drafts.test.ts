@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Api, ApiError } from '../api.ts';
-import { draftRow, draftView, mayDiscard } from './draft-view.ts';
-import { discardDraft, oneDraft, type BillDraft } from './drafts-api.ts';
+import type { ErrorDetail } from '../../../../../libs/web/src/errors.ts';
+import { notApproved } from './approve-texts.ts';
+import { draftRow, draftView, mayApprove, mayDiscard } from './draft-view.ts';
+import { approveDraft, approving, discardDraft, oneDraft, type BillDraft } from './drafts-api.ts';
 import { DraftsStore, type Drafts } from './drafts-state.ts';
 
 type Ready = Extract<Drafts, { kind: 'ready' }>;
@@ -82,4 +84,39 @@ test('discarding is offered only with the permission, and asks for the draft by 
   const { api, asked } = answering({});
   await discardDraft(api, 'a/b');
   assert.deepEqual(asked, ['/api/purchases/drafts/a%2Fb/discard']);
+});
+
+test('approving is offered only with its permission, and sends what was looked at', async () => {
+  assert.deepEqual([mayApprove(['purchases.drafts.approve']), mayApprove(['purchases.drafts.write']), mayApprove(undefined)], [true, false, false]);
+  const sent: unknown[] = [];
+  const api = new Api(async (path, init) => {
+    sent.push([String(path), JSON.parse(String(init.body))]);
+    return new Response(JSON.stringify(sent.length === 1 ? { id: 'b' } : {}), { headers: { 'content-type': 'application/json' } });
+  });
+  assert.equal(await approveDraft(api, 'd', approving(2, 'held', 'a second delivery')), 'b');
+  await assert.rejects(approveDraft(api, 'd', approving(3, '', null)), { code: 'bad_answer' });
+  assert.deepEqual(sent, [
+    ['/api/purchases/drafts/d/approve', { revision: 2, supplyInfo: 'held', anyway: 'a second delivery' }],
+    ['/api/purchases/drafts/d/approve', { revision: 3 }],
+  ]);
+});
+
+test('a refused approval is said in plain words', () => {
+  const refused = (code: string, details: ErrorDetail[] = [], status = 400) => notApproved(new ApiError(status, code, 'r', details));
+  const detail = (code: string, more: Partial<ErrorDetail> = {}) => ({ code, ...more }) as ErrorDetail;
+  assert.deepEqual(refused('refused', [detail('account', { row: 2 }), detail('supply_info'), detail('not-built', { column: 'currency' }), detail('new_one', { row: 1 })]).said, [
+    'Line 2 has no account a bill can use.',
+    'Say whether you hold the tax invoice.',
+    'A bill in a foreign currency cannot be approved yet.',
+    'Line 1 could not be accepted.',
+  ]);
+  assert.deepEqual(refused('refused', [detail('likely_coded', { value: 'l' }), detail('likely_bill', { value: 'b' })]).twice, [
+    { text: 'A bank line around this date is already coded as a purchase of the same amount.' },
+    { text: 'This supplier has another bill for the same amount.', bill: 'b' },
+  ]);
+  assert.deepEqual(refused('refused', [detail('supply_info'), detail('likely_bill', { value: 'b' })]), { changed: false, said: ['Say whether you hold the tax invoice.'], twice: [] });
+  assert.deepEqual(refused('conflict', [detail('bill_exists')], 409).said, ['This supplier already has a bill with this number.']);
+  assert.equal(refused('conflict', [], 409).changed, true);
+  assert.deepEqual(refused('forbidden', [], 403).said, ['You are not allowed to approve bills.']);
+  assert.deepEqual(refused('unavailable', [], 503).said, ['It may not have been approved. Press Approve again: a bill is only booked once.']);
 });
