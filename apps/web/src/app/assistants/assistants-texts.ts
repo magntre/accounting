@@ -17,10 +17,18 @@ export const offered: readonly { scope: AssistantScope; label: string; reads: st
     warning: 'Other people wrote much of this text. It can name people and bank accounts, and can hold instructions written to steer an assistant.',
     ticked: false,
   },
+  {
+    scope: 'books.prepare',
+    label: 'Prepare bookings for you to confirm',
+    reads: 'It can propose how a bank line is coded, with the open invoices and bills and the tax codes. Nothing is booked until you confirm it under Bank, Waiting for you. Needs the bank lines tick.',
+    ticked: false,
+  },
 ];
 
 export const mayRead = (scopes: readonly AssistantScope[]) =>
-  offered.filter(({ scope }) => scopes.includes(scope)).map(({ label }) => label).join('; ') || 'Nothing yet';
+  offered.filter(({ scope }) => scope !== 'books.prepare' && scopes.includes(scope)).map(({ label }) => label).join('; ') || 'Nothing yet';
+
+export const mayPrepare = (scopes: readonly AssistantScope[]) => scopes.includes('books.prepare');
 
 export const hostOf = (client: string) => (URL.canParse(client) ? new URL(client).host : client);
 

@@ -4,7 +4,7 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 import { ApiError } from '../api.ts';
 import { API, SESSION } from '../services.ts';
 import { connections, end } from './assistants-api.ts';
-import { dayOf, hostOf, mayRead } from './assistants-texts.ts';
+import { dayOf, hostOf, mayPrepare, mayRead } from './assistants-texts.ts';
 
 @Component({
   selector: 'app-assistants',
@@ -34,6 +34,9 @@ import { dayOf, hostOf, mayRead } from './assistants-texts.ts';
                   <td>
                     <strong>{{ host(connection.client) }}</strong>
                     <span>May read: {{ reads(connection.scopes) }}</span>
+                    @if (prepares(connection.scopes)) {
+                      <span>May prepare bookings for you to confirm</span>
+                    }
                     <span class="muted small">Allowed by {{ connection.user }} on {{ day(connection.allowed) }}, ends {{ day(connection.ends) }} or sooner if unused</span>
                   </td>
                   <td class="end">
@@ -92,6 +95,7 @@ export class AssistantsComponent {
   protected readonly failed = signal(false);
   protected readonly host = hostOf;
   protected readonly reads = mayRead;
+  protected readonly prepares = mayPrepare;
 
   protected day(instant: string): string {
     const state = this.#session.state();

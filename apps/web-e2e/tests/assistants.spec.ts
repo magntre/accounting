@@ -20,7 +20,8 @@ test('an assistant is allowed by keyboard with only what is ticked, and ended fr
   await page.goto('/assistants/allow/abc');
   await expect(page.getByLabel('Reports and the chart of accounts')).toBeChecked();
   await expect(page.getByLabel('Bank lines and the text on invoices and bills')).not.toBeChecked();
-  await expect(page.getByRole('checkbox')).toHaveCount(2);
+  await expect(page.getByLabel('Prepare bookings for you to confirm')).not.toBeChecked();
+  await expect(page.getByRole('checkbox')).toHaveCount(3);
   const allowed = page.waitForRequest('**/api/assistants/requests/abc/allow');
   await page.getByLabel('Code from your authenticator app').fill('123456');
   await page.getByLabel('Code from your authenticator app').press('Enter');
@@ -41,7 +42,7 @@ test('nothing ticked keeps the page, and Cancel leaves it', async ({ page }) => 
   await page.goto('/assistants/allow/abc');
   await page.getByLabel('Reports and the chart of accounts').uncheck();
   await page.getByRole('button', { name: 'Allow' }).click();
-  await expect(page.getByText('Tick what it may read, or press Cancel.')).toBeVisible();
+  await expect(page.getByText('Tick what it may do, or press Cancel.')).toBeVisible();
   await page.getByRole('button', { name: 'Cancel' }).click();
   await expect(page).toHaveURL('/settings/assistants');
 });

@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ApiError } from '../api.ts';
-import { consentProblem, dayOf, hostOf, mayRead, offered } from './assistants-texts.ts';
+import { consentProblem, dayOf, hostOf, mayPrepare, mayRead, offered } from './assistants-texts.ts';
 
-test('only reports are ticked to begin with, and preparing bookings is not offered', () => {
-  assert.deepEqual(offered.map(({ scope, ticked }) => [scope, ticked]), [['books.reports', true], ['books.bank', false]]);
+test('only reports are ticked to begin with, and preparing is said apart from reading', () => {
+  assert.deepEqual(offered.map(({ scope, ticked }) => [scope, ticked]), [['books.reports', true], ['books.bank', false], ['books.prepare', false]]);
   assert.equal(mayRead(['books.bank', 'books.prepare', 'books.reports']), 'Reports and the chart of accounts; Bank lines and the text on invoices and bills');
   assert.equal(mayRead(['books.prepare']), 'Nothing yet');
+  assert.equal(mayPrepare(['books.reports', 'books.bank']), false);
+  assert.equal(mayPrepare(['books.bank', 'books.prepare']), true);
 });
 
 test('an assistant is known by the host its name comes from', () => {

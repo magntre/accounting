@@ -1,8 +1,9 @@
 import { Body, Controller, Get, HttpCode, Inject, Param, Post, Req } from '@nestjs/common';
-import { routes, type CodingChoices, type CodingPlan, type CodingProposal, type CodingSaved, type CodingUndone, type LineCoding } from '../../../../libs/api/src/routes.ts';
+import { routes, type CodingChoices, type CodingPlan, type CodingProposal, type CodingSaved, type CodingUndone, type LineCoding, type WaitingProposals } from '../../../../libs/api/src/routes.ts';
 import { confirmProposal, rejectProposal } from '../assistants/deciding.ts';
 import type { Assistants } from '../assistants/endpoints.ts';
 import { prepareProposal, type Preparing } from '../assistants/proposals.ts';
+import { waitingProposals } from '../assistants/waiting.ts';
 import { readAnnotation, type Annotation } from '../bank/annotation.ts';
 import { codingChoices } from '../bank/choices.ts';
 import { mostParts, partsFrom, type Part } from '../bank/parts.ts';
@@ -122,6 +123,16 @@ export class CodingController {
     return prepared;
   }
 
+  readonly #permits = (assistant: string): boolean => this.#access?.permits(assistant) ?? false;
+
+  @Get(routes.proposals)
+  @Needs(saveCodings)
+  async proposals(@Req() request: SignedInRequest): Promise<WaitingProposals> {
+    const { tenant, user } = request.session!;
+    const asked = { tenant, user, permits: this.#permits, maxAgeDays: this.#maxAgeDays, now: new Date() };
+    return { proposals: await waitingProposals(this.#database, asked) };
+  }
+
   @Post(routes.proposalConfirm)
   @HttpCode(200)
   @Needs(saveCodings)
@@ -129,8 +140,7 @@ export class CodingController {
     const { tenant, user } = request.session!;
     const { plan } = fields(body);
     if (typeof plan !== 'string') throw new ApiError('bad_request');
-    const permits = (assistant: string) => this.#access?.permits(assistant) ?? false;
-    const asked = { tenant, user, proposal, seen: plan, permits, maxAgeDays: this.#maxAgeDays, now: new Date() };
+    const asked = { tenant, user, proposal, seen: plan, permits: this.#permits, maxAgeDays: this.#maxAgeDays, now: new Date() };
     const saved = await confirmProposal(this.#database, asked);
     if ('refused' in saved) throw rejected(saved);
     return saved;

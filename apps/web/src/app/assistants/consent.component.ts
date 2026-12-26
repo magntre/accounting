@@ -37,7 +37,7 @@ import { consentProblem, hostOf, offered } from './assistants-texts.ts';
         <p>Continue only if you started this yourself just now.</p>
         <form novalidate (submit)="answer($event)">
           <fieldset>
-            <legend>What it may read</legend>
+            <legend>What it may do</legend>
             @for (choice of choices(wanted.scopes); track choice.scope) {
               <label class="check">
                 <input type="checkbox" [name]="choice.scope" [checked]="choice.ticked" [attr.aria-describedby]="choice.scope" />
@@ -53,7 +53,7 @@ import { consentProblem, hostOf, offered } from './assistants-texts.ts';
               <p>It asks for nothing this server gives yet.</p>
             }
           </fieldset>
-          <p>It can read, and cannot change anything. What it reads leaves this server and goes to whoever runs the assistant.</p>
+          <p>It cannot book or change anything itself: what it prepares waits until you confirm it. What it reads leaves this server and goes to whoever runs the assistant.</p>
           <p>It lasts up to 90 days, and ends sooner if it is not used for 30 days. You can end it any time under Settings, Assistants.</p>
           @if (choices(wanted.scopes).length) {
             <label>Code from your authenticator app <input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="12" /></label>
@@ -100,7 +100,7 @@ import { consentProblem, hostOf, offered } from './assistants-texts.ts';
     }
     .about {
       padding-left: calc(1rem + var(--s2));
-      margin-top: calc(-1 * var(--s3));
+      margin-top: calc(-1 * var(--s3) - var(--s2));
       font-size: var(--label);
     }
     form > label:not(.check) {
@@ -136,7 +136,11 @@ export class ConsentComponent {
     const form = new FormData(event.target as HTMLFormElement);
     const ticked = offered.map(({ scope }) => scope).filter((scope) => form.has(scope));
     if (!ticked.length) {
-      this.problem.set('Tick what it may read, or press Cancel.');
+      this.problem.set('Tick what it may do, or press Cancel.');
+      return;
+    }
+    if (ticked.includes('books.prepare') && !ticked.includes('books.bank')) {
+      this.problem.set('Preparing bookings needs the bank lines ticked too.');
       return;
     }
     const code = String(form.get('code') ?? '');

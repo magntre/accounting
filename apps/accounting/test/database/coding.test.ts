@@ -9,6 +9,7 @@ import { withdraw } from '../../src/assistants/connections.ts';
 import { confirmProposal, rejectProposal, type Confirming } from '../../src/assistants/deciding.ts';
 import { assistantStore } from '../../src/assistants/store.ts';
 import { mostProposals, prepareProposal, proposalDays } from '../../src/assistants/proposals.ts';
+import { waitingProposals } from '../../src/assistants/waiting.ts';
 import { addUser, disableUser, type Issued } from '../../src/users/users.ts';
 import { bankAccounts } from '../../src/bank/accounts.ts';
 import { codingChoices } from '../../src/bank/choices.ts';
@@ -1042,8 +1043,8 @@ test('a person confirms a proposal as it was shown or rejects it, and only while
   const [first, second] = (await inTenant(`SELECT l.id FROM bank_lines l JOIN bank_uploads u ON u.tenant_id = l.tenant_id
     AND u.id = l.upload_id WHERE u.file_sha256 = sha256('proposals') LIMIT 2`)).map((row) => row['id'] as string);
   const count = async (table: string) => (await inTenant(`SELECT count(*)::int AS n FROM ${table}`))[0]!['n'] as number;
-  const prepare = async (line: string, assistant: { client: string; connection: string }, note?: string, now = who.now) => {
-    const asked = { tenant: mine, user, assistant, line, parts, about: { note }, maxAgeDays: 4, now };
+  const prepare = async (line: string, assistant: { client: string; connection: string }, note?: string, now = who.now, contact?: { name: string }) => {
+    const asked = { tenant: mine, user, assistant, line, parts, about: { note, contact }, maxAgeDays: 4, now };
     assert.ok('entry' in (await prepareProposal(server, asked)));
     const [row] = await inTenant(`SELECT id, plan FROM assistant_proposals WHERE line_id = '${line}' AND posting_id IS NULL`);
     return { proposal: row!['id'] as string, seen: row!['plan'] as string };
@@ -1067,10 +1068,35 @@ test('a person confirms a proposal as it was shown or rejects it, and only while
   const short = await allowed(user, 'jo for an hour', 3600);
   const used = { account: `${mine}.${user}`, grant: short.grant, data: {}, expiresIn: 3600 };
   await assistantTokens().keep('AccessToken', digestOf('jo uses it'), used);
-  const brief = await prepare(second!, short.assistant);
+  const brief = await prepare(second!, short.assistant, undefined, who.now, { name: 'Later Supplies' });
   assert.equal(await confirm({ ...brief, seen: 'other' }), 'plan_changed');
   assert.equal(await confirm(brief, { now: new Date(who.now.getTime() + 7_200_000) }), 'connection_ended');
   assert.equal(await count('postings'), booked);
+
+  const asked = { tenant: mine, user, maxAgeDays: 4, now: who.now, permits: () => true };
+  const listed = await waitingProposals(server, asked);
+  const whole = ({ proposal, seen }: typeof shown) => [proposal, seen, seen, 0];
+  assert.deepEqual(
+    listed.map(({ id, plan, coding, problems }) => [id, plan, coding?.plan, problems.length]).sort(),
+    [whole(shown), whole(brief)].sort(),
+  );
+  const mineShown = listed.find(({ id }) => id === shown.proposal)!;
+  assert.deepEqual([mineShown.assistant, mineShown.coding!.note, mineShown.line.id], [connection.assistant.client, 'replaced', first]);
+  assert.deepEqual(await waitingProposals(server, { ...asked, user: randomUUID() }), []);
+  assert.deepEqual(await waitingProposals(server, { ...asked, tenant: theirs }), []);
+  assert.deepEqual(await waitingProposals(server, { ...asked, now: new Date(who.now.getTime() + 8 * 86_400_000) }), []);
+  const blocked = async (more: object) => {
+    const found = await waitingProposals(server, { ...asked, ...more });
+    return found.find(({ id }) => id === brief.proposal)!.problems.map(({ code }) => code);
+  };
+  assert.deepEqual(await blocked({ now: new Date(who.now.getTime() + 7_200_000) }), ['connection_ended']);
+  assert.deepEqual(await blocked({ permits: () => false }), ['assistant_not_allowed']);
+
+  await inTenant(`INSERT INTO contacts (tenant_id, id, name, email, country, address_lines, tax_number, changed_at)
+    VALUES ('${mine}', '${randomUUID()}', 'Later Supplies', '', '', '{}', '', 1)`);
+  const moved = (await waitingProposals(server, asked)).find(({ id }) => id === brief.proposal)!;
+  assert.deepEqual([moved.plan, moved.problems.map(({ code }) => code)], [brief.seen, ['books_moved']]);
+  assert.equal(await confirm(brief), 'plan_changed');
 
   const rejected = { tenant: mine, user, proposal: brief.proposal, now: who.now };
   assert.equal((await rejectProposal(server, { ...rejected, user: randomUUID() }))?.refused[0]!.code, 'proposal_changed');
@@ -1079,6 +1105,7 @@ test('a person confirms a proposal as it was shown or rejects it, and only while
 
   const twice = await Promise.all([confirm(shown), confirm(shown)]);
   assert.deepEqual(twice.sort(), ['pending', 'proposal_changed']);
+  assert.deepEqual(await waitingProposals(server, asked), []);
   const kept = { tenant: mine, user, proposal: shown.proposal, now: who.now };
   assert.equal((await rejectProposal(server, kept))?.refused[0]!.code, 'proposal_changed');
   assert.equal(await count('postings'), booked + 1);
@@ -1097,6 +1124,11 @@ test('a person confirms a proposal as it was shown or rejects it, and only while
   const byHand = { by: { user }, now: who.now, maxAgeDays: 4 };
   assert.ok('key' in (await saveCoding(server, mine, second!, parts, byHand, {})));
   assert.equal(await confirm(overtaken), 'coded');
+  const still = await waitingProposals(server, { ...asked, now: later });
+  assert.deepEqual(
+    still.map(({ id, coding, problems }) => [id, coding, problems.map(({ code }) => code)]),
+    [[overtaken.proposal, null, ['coded', 'connection_ended']]],
+  );
   assert.equal(await count(`assistant_proposals WHERE id = '${overtaken.proposal}' AND posting_id IS NULL`), 1);
   const exported: Buffer[] = [];
   await snapshot(server, mine, who.now, async (chunks) => {

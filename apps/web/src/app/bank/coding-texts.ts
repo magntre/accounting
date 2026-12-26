@@ -48,6 +48,10 @@ const faults: Record<string, string> = {
   not_booked: 'the ledger holds a different booking, so there is nothing to take back here',
   not_held: 'this line is no longer held',
   not_the_same: 'that line can no longer be the same one. Look again',
+  proposal_changed: 'this proposal is no longer waiting',
+  connection_ended: 'the assistant’s connection has ended. Reject this, or code the line yourself',
+  assistant_not_allowed: 'this assistant is no longer allowed. Reject this, or code the line yourself',
+  books_moved: 'the books have changed since this was prepared. Reject it, or ask the assistant to prepare it again',
 };
 
 export function exchangeText({ quoted, quote, date, source }: AppliedRate, line: string, home: string | undefined, year: number): string {

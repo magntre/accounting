@@ -1,7 +1,8 @@
 # AI assistants
 
 You can let an AI assistant read your books, so that you can ask it about them.
-It can only read. It cannot change anything.
+You can also let it prepare how bank lines are coded. It cannot book or change
+anything itself.
 
 **What an assistant reads leaves your server.** It goes to whoever runs the
 assistant, and their terms apply to it.
@@ -19,7 +20,7 @@ need your own [authenticator](authenticator.md).
    to.
 4. Check what the page says about who is asking. An assistant chooses its own
    name, so look at where the name comes from and where the answer goes.
-5. Tick what it may read, type the code from your authenticator app and press
+5. Tick what it may do, type the code from your authenticator app and press
    **Allow**. **Cancel** allows nothing.
 
 Continue only if you started this yourself just now. If the page appears when
@@ -28,21 +29,37 @@ you did not, press **Cancel**.
 The page keeps a request for 10 minutes. After that, start again from the
 assistant.
 
-## What it may read
+## What it may do
 
-| Tick | What the assistant can read | To begin with |
+| Tick | What the assistant can do | To begin with |
 |---|---|---|
-| Reports and the chart of accounts | Profit and loss, balance sheet, trial balance, the accounts, and the dates and amounts on each account, without their text. | Ticked |
-| Bank lines and the text on invoices and bills | Bank accounts and their lines, and the descriptions, names and notes behind each amount. | Not ticked |
+| Reports and the chart of accounts | Read profit and loss, balance sheet, trial balance, the accounts, and the dates and amounts on each account, without their text. | Ticked |
+| Bank lines and the text on invoices and bills | Read bank accounts and their lines, and the descriptions, names and notes behind each amount. | Not ticked |
+| Prepare bookings for you to confirm | Propose how a bank line that is still to be coded is coded, with the open invoices and bills and the tax codes. Needs the second tick. | Not ticked |
+
+An assistant you allowed before the third tick existed does not get it. To give
+it, end that connection and connect again.
 
 Think before you tick the second one. Other people wrote much of that text. It
 can name people and bank accounts, and it can hold instructions written to
 steer an assistant.
 
+## Confirm what it prepared
+
+1. Open **Bank**, then **Waiting for you**. Each entry shows the bank line, what
+   would be booked to each account and as tax, and which assistant prepared it.
+2. Check it. Then press **Confirm and book**, or **Reject**.
+
+You see only what was prepared over your own connections. Nothing is booked
+before you press **Confirm and book**. If the books changed since it was
+prepared, the page says so and you can only reject it. A proposal you leave
+alone goes away after 7 days.
+
 ## End it
 
 Open **Settings**, then **Assistants**, and press **End** beside the assistant.
-It can read nothing more from then on. What it has already read stays with it.
+It can read nothing more from then on, and what it prepared and you have not
+confirmed is removed. What it has already read stays with it.
 
 A connection also ends by itself after 90 days, or after 30 days without use.
 You can have five at a time.
