@@ -4,7 +4,7 @@ import { showComparison } from '../compare-commands.ts';
 import type { Row } from '../history/read.ts';
 import type { PlacedAccount } from '../reports/profit-and-loss.ts';
 import { judgeCompareMapping, type CompareMapping } from './mapping.ts';
-import { compareBalances, unknownCodes, type Comparison, type Ours } from './trial-balance.ts';
+import { compareBalances, openOfTheSame, otherWayRound, unknownCodes, type Comparison, type Line, type Open, type Ours } from './trial-balance.ts';
 
 const account = (code: string, name: string, type: string) =>
   ({ id: code, code, name, type, ledgerAccount: `l${code}`, role: null, reportLine: null }) as unknown as PlacedAccount;
@@ -66,6 +66,7 @@ test('income is for the financial year, and earlier profit is in retained earnin
   assert.deepEqual(figures(compared(mine, theirs, { retained: '960' })), []);
   const without = compareBalances(chart, 'NZD', mine, rows(theirs), mapping(), []);
   assert.equal('refused' in without && without.refused[0].code, 'no_retained');
+  assert.match('refused' in without ? without.refused[0].message : '', /earlier years, -4\.00 with debits positive/);
 });
 
 test('an unrealised difference has a line of its own unless an account is named for it', () => {
@@ -165,4 +166,76 @@ test('what is seen on an account adds to its difference, under the code it is co
     '  entries booked after this date: 4.00',
     '  explained',
   ]);
+});
+
+const out = (code: string, difference: bigint, given: Partial<Line> = {}): Line =>
+  ({ code, name: code, theirs: 0n, ours: difference, foreign: false, seen: [], open: [], ...given });
+const document = (kind: Open['kind'], number: string, total: string, paid = '0', currency = 'NZD') =>
+  ({ kind, number, date: '2027-05-10', currency, total, paid }) as Open;
+
+test('what is owed and left unexplained names each open document of exactly that amount', () => {
+  const owing = [account('610', 'Customers', 'asset'), account('800', 'Suppliers', 'liability')];
+  owing[0]!.role = 'receivable';
+  owing[1]!.role = 'payable';
+  const lines = [out('610', 1955n), out('800', -575n)];
+  openOfTheSame(owing, 'NZD', lines, [
+    document('invoice', 'S-1', '2000', '45'),
+    document('invoice', 'S-2', '1955'),
+    document('invoice', 'S-3', '1955', '1'),
+    document('invoice', 'S-4', '1955', '0', 'AUD'),
+    document('bill', 'B-1', '75'),
+    document('bill', 'B-2', '575'),
+  ]);
+  assert.deepEqual(lines.map(({ open }) => open), [
+    ['invoice S-1 of 2027-05-10', 'invoice S-2 of 2027-05-10'],
+    ['bill B-2 of 2027-05-10'],
+  ]);
+  const drafted = [out('800', -575n, { seen: [{ what: 'draft', amount: -500n }] })];
+  openOfTheSame(owing, 'NZD', drafted, [document('bill', 'B-1', '75')]);
+  assert.deepEqual(drafted[0]!.open, []);
+});
+
+test('two accounts out by the same amount the other way, with no reason seen, are named together', () => {
+  const pairs = (lines: Line[]) => otherWayRound(lines).map((pair) => pair.map(({ code }) => code));
+  assert.deepEqual(pairs([out('404', -15n), out('469', -100n), out('820', 100n)]), [['469', '820']]);
+  assert.deepEqual(pairs([out('469', -100n), out('820', -100n)]), []);
+  assert.deepEqual(pairs([out('469', -100n), out('820', 100n), out('404', 100n)]), []);
+  assert.deepEqual(pairs([out('469', -100n), out('820', 100n, { seen: [{ what: 'later', amount: 1n }] })]), []);
+  assert.deepEqual(pairs([out('469', -100n), out('820', 100n, { open: ['invoice S-2 of 2027-05-10'] })]), [['469', '820']]);
+});
+
+test('the output lists unmatched codes first, names each draft, the open document and the pair', () => {
+  const said: string[] = [];
+  showComparison(
+    {
+      differences: [
+        out('469', -10000n),
+        out('610', 195500n, { open: ['invoice S-2 of 2027-05-10'] }),
+        out('800', 57500n, { seen: [{ what: 'draft', amount: 57500n, of: 'Mill M-1 of 2027-05-02' }] }),
+        out('820', 10000n),
+      ],
+      small: [],
+      unmatched: [{ code: '6010', name: 'Charges', theirs: 1500n }],
+      monthColumn: false,
+      date: '2027-05-31',
+      currency: 'NZD',
+      waiting: 0,
+    },
+    { say: (line: string) => said.push(line), warn: () => {} },
+  );
+  assert.equal(said[1], 'no account of the chart for 6010 Charges: theirs 15.00');
+  assert.ok(said.includes('  draft bill not approved, Mill M-1 of 2027-05-02: 575.00'));
+  assert.ok(said.includes('  open here for exactly that: invoice S-2 of 2027-05-10'));
+  assert.equal(said.at(-1), 'nothing here explains 100.00 between 469 469 and 820 820: look for one entry on those two');
+});
+
+test('accounts held as one are named for each of them', () => {
+  const found = compared(ours({ '820': -30000n }), {}, { together: [['820', '821']] });
+  assert.equal(found.differences[0]!.name, 'GST + GST pending');
+});
+
+test('two draft bills on one account are two reasons', () => {
+  const drafted = (of: string) => ({ what: 'draft' as const, code: '404', amount: -100n, earlierYear: false, of });
+  const found = compareBalances(chart, 'NZD', ours({}), rows({ '404': 200n }), mapping(), [drafted('A 1'), drafted('B 2')]) as Comparison;
+  assert.deepEqual(found.differences[0]!.seen.map(({ of }) => of), ['A 1', 'B 2']);
 });
