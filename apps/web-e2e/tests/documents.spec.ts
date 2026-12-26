@@ -458,19 +458,21 @@ test('a draft takes its first file and gives it up again only after being asked'
   await expect(attach).toBeFocused();
 });
 
-test('GST of a paid bill is written off and the write-off undone by keyboard', async ({ page }) => {
+test('GST of a paid bill is written off, undone and then claimed by keyboard', async ({ page }) => {
   const due = '1f0c0000-0000-4000-8000-000000000021';
   const tax = { line: 1, amount: money('1500'), decimals: 2 };
   let written: { id: string; reason: string } | undefined;
+  let held = false;
   await page.route('**/api/session', (route) => route.fulfill({ json: { user: { name: 'Robin Vale' }, currency: 'NZD', decimals: 2, timeZone: 'Pacific/Auckland' } }));
   await page.route(`**/api/purchases/bills/${invoice.id}`, (route) => route.fulfill({
     json: {
       ...detail,
+      actions: held ? [] : ['supply_information'],
       payments: [{
         date: '2026-07-10', amount: money('11500'), from: 'other', booked: 'booked', bankLine: null, refusal: null,
         writeOffs: written
           ? { writable: [], written: [{ ...tax, ...written, day: '2026-07-31', undoable: true }] }
-          : { writable: [{ ...tax, due }], written: [] },
+          : { writable: held ? [] : [{ ...tax, due }], written: [] },
       }],
     },
   }));
@@ -481,6 +483,10 @@ test('GST of a paid bill is written off and the write-off undone by keyboard', a
   await page.route(`**/api/purchases/bills/${invoice.id}/write-off/*/undo`, (route) => {
     written = undefined;
     return route.fulfill({ json: {} });
+  });
+  await page.route(`**/api/bills/${invoice.id}/supply-info`, (route) => {
+    held = true;
+    return route.fulfill({ json: { documentId: invoice.id, ...(route.request().postDataJSON() as { heldOn: string }) } });
   });
   await page.goto(`/purchases/bills/${invoice.id}`);
 
@@ -494,4 +500,10 @@ test('GST of a paid bill is written off and the write-off undone by keyboard', a
   await page.getByRole('button', { name: 'Undo write-off' }).press('Enter');
   await page.getByRole('button', { name: 'Undo it' }).press('Enter');
   await expect(page.getByRole('button', { name: 'Write off GST' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'I have the tax invoice now' }).press('Enter');
+  await expect(page.getByLabel('The day you got the tax invoice')).toBeFocused();
+  await page.getByRole('button', { name: 'Record it' }).press('Enter');
+  await expect(page.getByText('Tax invoice recorded. The GST is claimed')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'I have the tax invoice now' })).toHaveCount(0);
 });

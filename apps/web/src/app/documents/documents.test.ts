@@ -292,7 +292,7 @@ test('the history says when, what and who, in the time zone of the books', () =>
     { ...event, what: 'voided' as const },
   ];
   const shown = documentView({ ...detail, history }, 'sales', books).history;
-  assert.deepEqual(shown.map(({ what, by }) => [what, by]), [['Approved', 'by Robin Vale'], ['Paid 115.00', ''], ['File added', ''], ['Credit note CN-1: 23.00', ''], ['Entered', ''], ['Received from another system', ''], ['Booked in the books', ''], ['File removed: a.pdf', ''], ['Payment of 115.00 undone', ''], ['Supply information added', ''], ['Voided', '']]);
+  assert.deepEqual(shown.map(({ what, by }) => [what, by]), [['Approved', 'by Robin Vale'], ['Paid 115.00', ''], ['File added', ''], ['Credit note CN-1: 23.00', ''], ['Entered', ''], ['Received from another system', ''], ['Booked in the books', ''], ['File removed: a.pdf', ''], ['Payment of 115.00 undone', ''], ['Tax invoice recorded', ''], ['Voided', '']]);
   assert.match(shown[0]!.when, /^21 Jul, 9:05/);
 });
 

@@ -27,7 +27,7 @@ const happened: Record<DocumentDetail['history'][number]['what'], (name: string 
   paid: (_, amount) => `Paid ${amount}`,
   payment_undone: (_, amount) => `Payment of ${amount} undone`,
   credited: (name, amount) => `Credit note ${name}: ${amount}`,
-  supply_information: () => 'Supply information added',
+  supply_information: () => 'Tax invoice recorded',
   tax_written_off: (reason, amount) => `GST of ${amount} not claimed: ${reason}`,
   tax_write_off_undone: (_, amount) => `GST of ${amount} not claimed: undone`,
   voided: () => 'Voided',
@@ -59,8 +59,15 @@ export function taxItems(offered: DocumentDetail['payments'][number]['writeOffs'
   const figure = ({ amount, decimals }: { amount: DocumentDetail['total']; decimals: number | null }) => money(amount, decimals, home);
   return [
     ...offered.written.map((each) => ({ id: each.id, due: '', undo: each.undoable, said: `GST of ${figure(each)} on line ${each.line} written off on ${day(each.day)}: ${each.reason}` })),
-    ...offered.writable.map((each) => ({ id: each.due, due: each.due, undo: false, said: `GST of ${figure(each)} on line ${each.line} is not claimed yet: its supply information is missing.` })),
+    ...offered.writable.map((each) => ({ id: each.due, due: each.due, undo: false, said: `GST of ${figure(each)} on line ${each.line} is not claimed yet: its tax invoice is missing.` })),
   ];
+}
+
+export function invoiceAt(actions: DocumentDetail['actions'], items: readonly TaxItem[]): string | null {
+  if (!actions.includes('supply_information')) return null;
+  const waiting = items.find(({ due }) => due);
+  if (waiting) return waiting.id;
+  return items.length ? null : '';
 }
 
 export function documentView(document: DocumentDetail, kind: Kind, books: Books & { readonly timeZone: string }) {

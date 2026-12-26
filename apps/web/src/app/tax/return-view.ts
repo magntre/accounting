@@ -4,7 +4,7 @@ import type { ApiError } from '../api.ts';
 import type { Money, TaxReturnItem, TaxReturnPreview } from '../../../../../libs/api/src/routes.ts';
 import { boxes, codeLabels } from './nz-boxes.ts';
 
-export type Entry = { readonly id: string; readonly date: string; readonly what: string; readonly kind: string; readonly amount: string };
+export type Entry = { readonly id: string; readonly date: string; readonly what: string; readonly kind: string; readonly amount: string; readonly bill?: string };
 
 export const counted = (number: number, one: string, many: string) => `${number} ${number === 1 ? one : many}`;
 
@@ -65,12 +65,12 @@ export function returnView(report: TaxReturnPreview, decimals: number, today: st
     heldBack:
       unclaimed.length === 0
         ? ''
-        : `${counted(unclaimed.length, 'purchase is', 'purchases are')} left out until the supply information is held, so the GST credit may be higher than shown.`,
+        : `${counted(unclaimed.length, 'purchase is', 'purchases are')} left out until a tax invoice is recorded, so the GST credit may be higher than shown.`,
     uncoded: uncodedLines === 0 ? '' : `${counted(uncodedLines, 'bank line', 'bank lines')} up to ${formatDay(period.end, 0)} ${uncodedLines === 1 ? 'is' : 'are'} not coded, so not in these figures.`,
     aside: [
       {
-        title: `${counted(unclaimed.length, 'purchase', 'purchases')} without supply information, in no box`,
-        entries: unclaimed.map((item) => entry(item)),
+        title: `${counted(unclaimed.length, 'purchase', 'purchases')} without a tax invoice, in no box`,
+        entries: unclaimed.map((item): Entry => ({ ...entry(item), ...(item.document?.kind === 'bill' && { bill: item.document.id }) })),
         total: unclaimed.length,
       },
       {
