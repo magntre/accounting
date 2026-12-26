@@ -92,7 +92,7 @@ refused (Employment Leave Act 2026, Schedule 1, clause 6).
 
 ## Public holidays and other leave
 
-- Dates are entered for 2027 and 2028. Easter, the Monday holidays and Matariki
+- Dates are entered for 2026, 2027 and 2028. Easter, the Monday holidays and Matariki
   change each year. Matariki comes from Schedule 1 of Te Kāhui o Matariki Public
   Holiday Act 2022; the rest from section 44 of the Holidays Act 2003 and the
   calendar. A provincial anniversary is given by the employer.
