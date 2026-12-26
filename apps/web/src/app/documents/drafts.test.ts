@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { Api, ApiError } from '../api.ts';
 import type { ErrorDetail } from '../../../../../libs/web/src/errors.ts';
 import { ApproveStore } from './approve-state.ts';
-import { notApproved } from './approve-texts.ts';
+import { notApproved, warned } from './approve-texts.ts';
 import { draftRow, draftView, mayApprove, mayDiscard } from './draft-view.ts';
 import { approveDraft, approving, discardDraft, oneDraft, type BillDraft } from './drafts-api.ts';
 import { DraftsStore, type Drafts } from './drafts-state.ts';
@@ -171,4 +171,74 @@ test('the second press sends the note', async () => {
 test('a draft that is gone when approved is said to be gone', async () => {
   const api = new Api(async () => new Response(JSON.stringify({ error: { code: 'not_found', message: 'gone', requestId: 'r', details: [] } }), { status: 404, headers: { 'content-type': 'application/json' } }));
   assert.equal(await new ApproveStore(api).approve(lookedAt, '1 Jul', false), 'gone');
+});
+
+const planned = {
+  date: '2026-07-01',
+  dueDate: null,
+  total: { amount: '11500', currency: 'NZD' },
+  rate: null,
+  contact: { id: null, name: 'Harbour Supplies' },
+  entry: [{ code: '5000', name: 'Purchases', side: 'debit', amount: { amount: '10000', currency: 'NZD' } }],
+  tax: [],
+  warnings: [],
+};
+
+test('the preview asks what approving would book and books nothing', async () => {
+  const sent: unknown[] = [];
+  const store = new ApproveStore({
+    post: (path: string, body: object) => {
+      sent.push([path, body]);
+      return Promise.resolve(planned);
+    },
+  } as unknown as Api);
+  store.supply.set('held');
+  assert.equal(await store.look(lookedAt, '1 Jul'), 'here');
+  assert.deepEqual(sent, [[`/api/purchases/drafts/${lookedAt.id}/approve/plan`, { revision: lookedAt.revision, supplyInfo: 'held' }]]);
+  assert.deepEqual(store.preview(), { kind: 'ready', plan: planned });
+});
+
+test('a preview that cannot be made says why, without saying anything was tried', async () => {
+  const looked = async (answer: unknown) => {
+    const store = new ApproveStore({ post: () => (answer instanceof ApiError ? Promise.reject(answer) : Promise.resolve(answer)) } as unknown as Api);
+    const asked = await store.look(lookedAt, '1 Jul');
+    return [asked, store.preview()];
+  };
+  assert.deepEqual(await looked(new ApiError(400, 'refused', 'r', [{ code: 'supply_info' }])), ['here', { kind: 'refused', said: ['Say whether you hold the tax invoice.'] }]);
+  assert.deepEqual(await looked(new ApiError(409, 'conflict', 'r')), ['here', { kind: 'changed' }]);
+  assert.deepEqual(await looked(new ApiError(503, 'unavailable', 'r')), ['here', { kind: 'failed', reference: 'r' }]);
+  for (const amount of [11500, '115.00', '1e3']) {
+    const entry = [{ ...planned.entry[0], amount: { amount, currency: 'NZD' } }];
+    const [, shown] = await looked({ ...planned, entry });
+    assert.equal((shown as { kind: string }).kind, 'failed', String(amount));
+  }
+  assert.deepEqual(await looked(new ApiError(403, 'forbidden', 'r')), ['here', { kind: 'refused', said: [notApproved(new ApiError(403, 'forbidden', 'r'), { currency: null, dated: '1 Jul' }).said[0]] }]);
+  assert.equal((await looked(new ApiError(404, 'not_found', 'r')))[0], 'gone');
+});
+
+test('the warnings of a preview read as the questions approving would ask', () => {
+  assert.deepEqual(warned([{ code: 'likely_bill', value: 'b', message: 'm' }, { code: 'new_one', value: '', message: 'Check the rate.' }]), [
+    { text: 'This supplier has another bill for the same amount.', bill: 'b' },
+    { text: 'Check the rate.' },
+  ]);
+});
+
+test('an older answer does not replace a newer one', async () => {
+  const waiting: ((value: unknown) => void)[] = [];
+  const store = new ApproveStore({ post: () => new Promise((resolve) => waiting.push(resolve)) } as unknown as Api);
+  const first = store.look(lookedAt, '1 Jul');
+  const second = store.look(lookedAt, '1 Jul');
+  waiting[1]!(planned);
+  waiting[0]!({ ...planned, date: '2026-06-01' });
+  await Promise.all([first, second]);
+  assert.deepEqual(store.preview(), { kind: 'ready', plan: planned });
+});
+
+test('choosing about the tax invoice takes back what approving was refused for', async () => {
+  const store = new ApproveStore({ post: () => Promise.reject(new ApiError(400, 'refused', 'r', [{ code: 'supply_info' }])) } as unknown as Api);
+  await store.approve(lookedAt, '1 Jul', false);
+  assert.ok(store.refusal());
+  store.chose('held');
+  assert.equal(store.refusal(), null);
+  assert.equal(store.supply(), 'held');
 });

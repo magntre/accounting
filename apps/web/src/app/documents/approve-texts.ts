@@ -1,9 +1,15 @@
 import type { ErrorDetail } from '../../../../../libs/web/src/errors.ts';
 import type { ApiError } from '../api.ts';
+import type { BillPlan } from './drafts-api.ts';
 
 export type Twice = { text: string; bill?: string };
 export type NotApproved = { changed: boolean; said: string[]; twice: Twice[] };
 export type Looked = { readonly currency: string | null; readonly dated: string };
+export type Preview =
+  | { readonly kind: 'asking' | 'changed' }
+  | { readonly kind: 'failed'; readonly reference: string }
+  | { readonly kind: 'refused'; readonly said: string[] }
+  | { readonly kind: 'ready'; readonly plan: BillPlan };
 
 const words: Readonly<Record<string, readonly [whole: string, line?: string]>> = {
   supplier: ['The draft names no supplier.'],
@@ -61,4 +67,13 @@ export function notApproved(error: ApiError, looked: Looked): NotApproved {
   if (error.status === 403) return { ...nothing, said: ['You are not allowed to approve bills.'] };
   if (error.retryable) return { ...nothing, said: ['It may not have been approved. Press Approve again: a bill is only booked once.'] };
   return { ...nothing, said: ['It could not be approved. Nothing was booked.'] };
+}
+
+export const warned = (warnings: BillPlan['warnings']): Twice[] =>
+  warnings.map(({ code, value, message }) => ({ text: Object.hasOwn(likely, code) ? likely[code]! : message, ...(code === 'likely_bill' && { bill: value }) }));
+
+export function unplanned(error: ApiError, looked: Looked): Preview {
+  if (!error.details.length && error.code === 'conflict') return { kind: 'changed' };
+  if (!error.details.length && error.code !== 'too_large' && error.status !== 403) return { kind: 'failed', reference: error.requestId };
+  return { kind: 'refused', said: notApproved(error, looked).said };
 }

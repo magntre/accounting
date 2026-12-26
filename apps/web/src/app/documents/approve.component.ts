@@ -1,26 +1,28 @@
-import { afterNextRender, Component, computed, ElementRef, inject, Injector, input, output, viewChild } from '@angular/core';
+import { afterNextRender, Component, computed, ElementRef, inject, Injector, input, output, viewChild, type OnInit } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { API } from '../services.ts';
 import { ApproveStore } from './approve-state.ts';
 import type { BillDraft } from './drafts-api.ts';
+import { PreviewComponent } from './preview.component.ts';
 
 @Component({
   selector: 'app-approve-draft',
-  imports: [NoticeComponent, RouterLink],
+  imports: [NoticeComponent, PreviewComponent, RouterLink],
   template: `
     <h2>Approve</h2>
     <p class="muted">Approving puts this bill in the books.</p>
     @if (taxed()) {
       <label>
         Tax invoice
-        <select #invoice (change)="store.supply.set(invoice.value)">
+        <select #invoice (change)="said(invoice.value)">
           <option value="">Not said</option>
           <option value="held">Held</option>
           <option value="not_held">Not held</option>
         </select>
       </label>
     }
+    <app-preview [preview]="store.preview()" [currency]="draft().currency" [refused]="!!store.refusal()" (again)="look()" (stale)="stale.emit()" />
     @if (store.refusal(); as refusal) {
       @if (refusal.changed) {
         <app-notice wrong>This draft has changed since you opened it. Nothing was booked.</app-notice>
@@ -85,7 +87,7 @@ import type { BillDraft } from './drafts-api.ts';
     }
   `,
 })
-export class ApproveDraftComponent {
+export class ApproveDraftComponent implements OnInit {
   readonly draft = input.required<BillDraft>();
   readonly dated = input.required<string>();
   readonly stale = output();
@@ -94,6 +96,19 @@ export class ApproveDraftComponent {
   readonly #injector = inject(Injector);
   protected readonly store = new ApproveStore(inject(API));
   protected readonly taxed = computed(() => this.draft().lines.some((line) => line.taxCode !== null));
+
+  ngOnInit(): void {
+    void this.look();
+  }
+
+  protected said(supply: string): void {
+    this.store.chose(supply);
+    void this.look();
+  }
+
+  protected async look(): Promise<void> {
+    if ((await this.store.look(this.draft(), this.dated())) === 'gone') this.stale.emit();
+  }
 
   protected async approve(anyway: boolean): Promise<void> {
     const asked = await this.store.approve(this.draft(), this.dated(), anyway);

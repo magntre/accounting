@@ -15,17 +15,23 @@ draft can be unfinished, so the page says where something is missing.
 
 ## Approving a draft
 
+Where a line has a tax code, say under **Tax invoice** whether you hold the
+supplier's tax invoice. The page then shows **What will be booked**: the accounts
+with their debits and credits, the booking and due dates, the supplier, the tax
+and any exchange rate. Looking at it books nothing. If the bill cannot be
+approved yet, it says why instead.
+
 Look over the lines, then choose **Approve**. This books the bill, and you see
-it. If the books cannot take it, the bill's page says so. You only see this button
-if your role lets you approve bills. Where a line has a tax code, say under **Tax invoice** whether you hold
-the supplier's tax invoice.
+it. If the books cannot take it, the bill's page says so. You only see the
+preview and the button if your role lets you approve bills.
 
 If the draft cannot be approved, the page says why and nothing is booked. A draft
 cannot be changed on this page: if it is wrong, discard it and have it entered
 again.
 
 If the same purchase seems to be in your books already, the page says what it
-found. If it is a different purchase, write why and choose **Approve anyway**.
+found, above the button. If it is a different purchase, choose **Approve**, write
+why and choose **Approve anyway**.
 What you write is kept with the draft.
 
 ### A bill in US dollars or euros

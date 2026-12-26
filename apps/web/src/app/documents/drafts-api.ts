@@ -1,8 +1,9 @@
-import { routes, type BillDraft, type BillDraftLine, type BillDraftList } from '../../../../../libs/api/src/routes.ts';
+import type { BillDraft, BillDraftLine, BillDraftList, BillPlan, Money } from '../../../../../libs/api/src/routes.ts';
+import { routes } from '../../../../../libs/api/src/routes.ts';
 import { badAnswer } from '../../../../../libs/web/src/api.ts';
 import type { Api } from '../api.ts';
 
-export type { BillDraft, BillDraftList };
+export type { BillDraft, BillDraftList, BillPlan };
 
 const text = (value: unknown) => typeof value === 'string';
 const optional = (value: unknown) => value === null || text(value);
@@ -16,6 +17,19 @@ const isDraft = (draft: Partial<BillDraft> | undefined) =>
   [draft.supplier, draft.number, draft.date, draft.dueDate, draft.currency, draft.reference, draft.note].every(optional) &&
   Array.isArray(draft.lines) &&
   draft.lines.every(isLine);
+
+const money = (value: Partial<Money> | undefined) => typeof value?.amount === 'string' && /^-?\d{1,30}$/.test(value.amount) && text(value.currency);
+const all = <T>(list: readonly T[] | undefined, is: (each: Partial<T> | undefined) => boolean) => Array.isArray(list) && list.every(is);
+
+const isPlan = (plan: Partial<BillPlan> | undefined): plan is BillPlan =>
+  text(plan?.date) &&
+  optional(plan.dueDate) &&
+  (plan.rate === null || [plan.rate?.quoted, plan.rate?.quote, plan.rate?.date, plan.rate?.source].every(text)) &&
+  text(plan.contact?.name) &&
+  optional(plan.contact.id) &&
+  all(plan.entry, (each) => text(each?.code) && text(each.name) && (each.side === 'debit' || each.side === 'credit') && money(each.amount)) &&
+  all(plan.tax, (each) => text(each?.code) && money(each.net) && money(each.tax)) &&
+  all(plan.warnings, (each) => [each?.code, each?.value, each?.message].every(text));
 
 const path = (route: string, id: string) => `/${route.replace(':id', encodeURIComponent(id))}`;
 
@@ -44,6 +58,12 @@ export function approving(revision: number, supply: string, note: string | null)
     ...((supply === 'held' || supply === 'not_held') && { supplyInfo: supply }),
     ...(note !== null && { anyway: note }),
   };
+}
+
+export async function planDraft(api: Api, id: string, asked: Approving): Promise<BillPlan> {
+  const body = (await api.post(path(routes.purchaseDraftApprovePlan, id), asked)) as Partial<BillPlan> | undefined;
+  if (!isPlan(body)) throw badAnswer();
+  return body;
 }
 
 export async function approveDraft(api: Api, id: string, asked: Approving): Promise<string> {
