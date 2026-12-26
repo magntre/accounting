@@ -1,5 +1,6 @@
 import { afterNextRender, Component, ElementRef, inject, Injector, input, output, type OnInit } from '@angular/core';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
+import { movedDay, movedWords } from '../moved-words.ts';
 import { API } from '../services.ts';
 import { BookingComponent } from './booking.component.ts';
 import { CodedStore } from './coded-state.ts';
@@ -45,12 +46,19 @@ import type { Line } from './entry-state.ts';
             <app-notice wrong>Not taken back: the ledger already holds a different booking. An administrator has to sort this out.</app-notice>
           }
         </div>
+        @if (now.moved; as moved) {
+          <app-notice role="status">
+            @for (words of movedWords(moved); track $index) {
+              <span>{{ words }}</span>
+            }
+          </app-notice>
+        }
         @if (now.problems.length) {
           <app-notice wrong>{{ now.problems.join(' ') }}</app-notice>
         }
         <div class="actions">
           @if (coding.state === 'booked' && (!coding.undo || coding.undo.state === 'refused')) {
-            <button type="button" [disabled]="now.busy" (click)="takeBack()">Take back</button>
+            <button type="button" [disabled]="now.busy" (click)="takeBack()">{{ now.moved ? 'Take back, booked on ' + movedDay(now.moved.bookedOn) : 'Take back' }}</button>
           }
           @if (coding.state === 'pending' || coding.undo?.state === 'pending') {
             <button type="button" [disabled]="now.busy" (click)="load()">Check again</button>
@@ -70,6 +78,9 @@ import type { Line } from './entry-state.ts';
     }
     p {
       margin: 0;
+    }
+    app-notice span {
+      display: block;
     }
     .actions {
       display: flex;
@@ -94,6 +105,9 @@ export class CodedComponent implements OnInit {
     this.load();
   }
 
+  protected readonly movedWords = movedWords;
+  protected readonly movedDay = movedDay;
+
   protected payeeLabel(): string {
     return this.line().amount < 0n ? 'Paid to' : 'Received from';
   }
@@ -110,7 +124,8 @@ export class CodedComponent implements OnInit {
     const reopened = this.reopened();
     const { id } = this.line();
     void done.then(() => {
-      if (this.store.state().kind === 'open') return reopened(id);
+      const now = this.store.state();
+      if (now.kind === 'open') return reopened(id);
       const host = this.#host.nativeElement;
       afterNextRender(() => (host.querySelector<HTMLElement>('button.close') ?? host.querySelector('button'))?.focus(), { injector: this.#injector });
     });

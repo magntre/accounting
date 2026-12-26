@@ -163,6 +163,7 @@ test('a journal for a locked day is written and undone on the first open day, na
   await page.getByRole('button', { name: 'Undo this journal' }).press('Enter');
   await page.getByRole('button', { name: 'Undo journal' }).press('Enter');
   await expect(page.getByText('so the undo is booked on 1 Apr 2026')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Keep it' })).toBeFocused();
   expect(await accessibilityFaults(page)).toEqual([]);
   await page.screenshot({ path: '/results/pictures/2-undo-late.png', fullPage: true, animations: 'disabled' });
   await page.setViewportSize({ width: 390, height: 844 });
