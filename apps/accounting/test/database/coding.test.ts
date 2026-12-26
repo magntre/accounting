@@ -504,8 +504,8 @@ test('a line that pays a bill stores what it paid and what fell due, until it is
   assert.deepEqual(from, { id: paying, account: version!.account, date: version!.date });
   assert.deepEqual(bill.lines.map(({ account, gross }) => [account.code, gross.amount]), [['400', '11500']]);
   assert.equal(await documentDetail(server, theirs, 'bill', document, () => true), undefined);
-  const firstPage = await documentList(server, mine, 'bill', undefined, 1);
-  const secondPage = await documentList(server, mine, 'bill', firstPage.next!, 1);
+  const firstPage = await documentList(server, mine, 'bill', {}, 1);
+  const secondPage = await documentList(server, mine, 'bill', { before: firstPage.next! }, 1);
   assert.equal(secondPage.documents.length, 1);
   assert.notEqual(secondPage.documents[0].id, firstPage.documents[0].id);
   assert.deepEqual(await documentList(server, theirs, 'bill'), { documents: [], next: null });
@@ -522,18 +522,38 @@ test('a line that pays a bill stores what it paid and what fell due, until it is
   const many = await documentList(server, mine, 'bill');
   assert.equal(many.documents.length, 100);
   await inTenant(`UPDATE documents SET removed_at = now() WHERE id = '${many.documents.at(-1)!.id}'`);
-  const following = await documentList(server, mine, 'bill', many.next!);
+  const following = await documentList(server, mine, 'bill', { before: many.next! });
   assert.equal(following.documents.length, 100);
   assert.ok(following.documents.every(({ id }) => !many.documents.some((seen) => seen.id === id)));
   const reported = await server.withTenant(mine, async (client) => (await client.query(openOn, [mine, '9999-12-31'])).rows);
   const walked: string[] = [];
   let next: string | undefined;
   do {
-    const page = await documentList(server, mine, 'bill', next, 100, 7);
+    const page = await documentList(server, mine, 'bill', { before: next }, 100, 7);
     walked.push(...page.documents.map(({ id }) => id));
     next = page.next ?? undefined;
   } while (next);
   assert.deepEqual(walked.sort(), reported.filter(({ kind }) => kind === 'bill').map(({ id }) => id).sort());
+  await inTenant(`INSERT INTO documents (tenant_id, id, kind, number, party, document_date, currency)
+    VALUES ('${mine}', gen_random_uuid(), 'bill', 'Q-7%', 'Zed Supplies', '2025-04-02', 'NZD')`);
+  await inTenant(`INSERT INTO document_lines (tenant_id, document_id, position, account_id, net, tax, gross)
+    SELECT d.tenant_id, d.id, n, a.id, x, 0, x FROM documents d, accounts a, (VALUES (1, 100), (2, -100)) v(n, x)
+    WHERE d.number = 'Q-7%' AND a.code = '400'`);
+  const numbers = async (wanted: Parameters<typeof documentList>[3]) =>
+    (await documentList(server, mine, 'bill', wanted)).documents.map(({ number }) => number);
+  assert.deepEqual(await numbers({ search: 'q-7' }), []);
+  assert.deepEqual(await numbers({ search: 'q-7', show: 'paid' }), ['Q-7%']);
+  assert.deepEqual(await numbers({ search: 'zED sup', show: 'all' }), ['Q-7%']);
+  assert.deepEqual(await numbers({ search: '%', show: 'all' }), ['Q-7%']);
+  assert.deepEqual(await numbers({ search: 'many', show: 'paid' }), []);
+  const settled: string[] = [];
+  let cursor: string | undefined;
+  do {
+    const page = await documentList(server, mine, 'bill', { show: 'paid', before: cursor }, 100, 7);
+    settled.push(...page.documents.map(({ number }) => number));
+    cursor = page.next ?? undefined;
+  } while (cursor);
+  assert.ok(settled.includes('Q-7%') && !settled.some((number) => number.startsWith('M')));
 });
 
 test('a coding is saved only as the person was shown it, once, and in their name', async () => {

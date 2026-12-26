@@ -696,6 +696,8 @@ export type DocumentRow = {
   notBooked: Money;
 };
 
+export const documentShows = ['open', 'paid', 'all'] as const;
+export type DocumentShow = (typeof documentShows)[number];
 export type DocumentList = { documents: DocumentRow[]; next: string | null };
 
 export type BillDraftLine = {
