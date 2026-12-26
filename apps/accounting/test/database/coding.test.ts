@@ -34,6 +34,8 @@ import { taxReturns } from '../../src/tax/filing.ts';
 import { taxReturnPreview } from '../../src/tax/returns.ts';
 import { setTax } from '../../src/tax/settings.ts';
 import { likelyTwice } from '../../src/documents/likely.ts';
+import { planApproval } from '../../src/documents/approve.ts';
+import { createDraft, readFields } from '../../src/documents/drafts.ts';
 
 const name = `test_${randomUUID().replaceAll('-', '')}`;
 const at = (user: string, database = name) => ({ connectionString: `postgres://${user}@postgres:5432/${database}` });
@@ -915,6 +917,17 @@ test('a bill is likely coded already when parts of a line add up to it, and neve
   const bill = { party: 'x', date: '2026-08-01', currency: 'NZD', lines: [{ gross: 11500n }] };
   const found = await server.withTenant(mine, (client) => likelyTwice(client, mine, bill));
   assert.deepEqual(found.map(({ code, value }) => [code, value]), [['likely_coded', lines[0][0]]]);
+  const draft = randomUUID();
+  const typed = readFields({ supplier: 'New Supplier', number: 'P1', date: '2026-08-01', lines: [{ account: '400', amount: '11500', taxCode: 'standard_purchase' }] })!;
+  await createDraft(server, mine, draft, typed, who);
+  const planned = await planApproval(server, mine, { id: draft, revision: 1, supplyInfo: 'held' });
+  assert.ok('entry' in planned, JSON.stringify(planned));
+  assert.deepEqual(planned.contact, { id: null, name: 'New Supplier' });
+  assert.deepEqual(planned.tax.map(({ row, net, tax }) => [row, net.amount, tax.amount]), [[1, '10000', '1500']]);
+  assert.deepEqual(planned.warnings.map(({ code, value }) => [code, value]), [['likely_coded', lines[0][0]]]);
+  const untold = await planApproval(server, mine, { id: draft, revision: 1 });
+  assert.deepEqual('refused' in untold && untold.refused.map(({ code }) => code), ['supply_info']);
+  assert.deepEqual(await inTenant(`SELECT id FROM documents WHERE id = '${draft}'`), []);
   assert.equal((await command(`bank undo --line ${lines[0][0]} --book --by someone`))[0], exit.done);
   assert.deepEqual(await server.withTenant(mine, (client) => likelyTwice(client, mine, bill)), []);
 });
