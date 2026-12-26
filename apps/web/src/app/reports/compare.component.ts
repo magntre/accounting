@@ -6,11 +6,11 @@ import { fileRows, headingAt, headings, shownForWidth, type FileRow } from '../b
 import { largestFile } from '../books/books-api.ts';
 import { API, SESSION } from '../services.ts';
 import { CompareMatchingComponent } from './compare-matching.component.ts';
-import { draftFor, matchingOf, ready, theirAccounts, type Draft } from './compare-matching.ts';
+import { changedSince, draftFor, matchingOf, ready, theirAccounts, unmatched, type Draft } from './compare-matching.ts';
 import { CompareStore } from './compare-state.ts';
 import { compareProblem } from './compare-texts.ts';
 import { comparisonView } from './compare-view.ts';
-import { reportProblem, today } from './report-texts.ts';
+import { lastMonthEnd, reportProblem, today } from './report-texts.ts';
 
 type Chosen = { readonly file: File; readonly text: string; readonly rows: readonly FileRow[] };
 
@@ -45,21 +45,28 @@ type Chosen = { readonly file: File; readonly text: string; readonly rows: reado
                 Their trial balance (CSV)
                 <input type="file" accept=".csv,text/csv" (change)="read($event)" />
               </label>
-              <p class="muted">Nothing is booked, and the file is not kept. The matching below is remembered.</p>
+              <p class="muted">Nothing is booked, and the file is not kept. The columns and the matching are remembered.</p>
               @if (unread()) {
                 <app-notice wrong>That file could not be read as CSV in UTF-8 of at most {{ size }} KB.</app-notice>
               }
               @if (chosen(); as file) {
-                <label>
-                  Row with the headings
-                  <select (change)="headingsOn(+value($event))">
-                    @for (row of file.rows.slice(0, widest); track row.skip) {
-                      <option [value]="row.skip" [selected]="row.skip === draft()!.skip">{{ row.skip + 1 }}: {{ row.cells.join(', ').slice(0, 60) }}</option>
-                    }
-                  </select>
-                </label>
-                <app-compare-matching [draft]="draft()!" (draftChange)="change($event)" [names]="names()" [theirs]="theirs()" [accounts]="now.setup.accounts" />
-                <button type="submit" [disabled]="step.kind === 'comparing' || !complete()">Compare</button>
+                @if (folded()) {
+                  <p class="muted">Read with the remembered matching. <button type="button" class="quiet" (click)="unfold()">Change it</button></p>
+                } @else {
+                  @for (note of notes(); track note) {
+                    <app-notice wrong>{{ note }}</app-notice>
+                  }
+                  <label>
+                    Row with the headings
+                    <select (change)="headingsOn(+value($event))">
+                      @for (row of file.rows.slice(0, widest); track row.skip) {
+                        <option [value]="row.skip" [selected]="row.skip === draft()!.skip">{{ row.skip + 1 }}: {{ row.cells.join(', ').slice(0, 60) }}</option>
+                      }
+                    </select>
+                  </label>
+                  <app-compare-matching [draft]="draft()!" (draftChange)="change($event)" [names]="names()" [theirs]="theirs()" [accounts]="now.setup.accounts" />
+                }
+                <button type="submit" class="go" [disabled]="step.kind === 'comparing' || !complete()">Compare</button>
               }
             </fieldset>
           </form>
@@ -137,8 +144,13 @@ type Chosen = { readonly file: File; readonly text: string; readonly rows: reado
                               @if (line.foreign) {
                                 <span class="muted">Foreign: it may be the rate.</span>
                               }
-                              @if (line.open) {
-                                <span class="muted">{{ line.open }}</span>
+                              @if (line.open.length) {
+                                <span class="muted">
+                                  Open here for exactly that:
+                                  @for (link of line.open; track $index) {
+                                    <a [routerLink]="link.path">{{ link.label }}</a>
+                                  }
+                                </span>
                               }
                             </th>
                             <td class="amount" data-label="Theirs">{{ line.theirs }}</td>
@@ -197,7 +209,8 @@ type Chosen = { readonly file: File; readonly text: string; readonly rows: reado
     .causes li {
       margin-bottom: var(--s2);
     }
-    .causes a {
+    .causes a,
+    th a {
       display: inline-block;
       margin-left: var(--s2);
     }
@@ -240,6 +253,8 @@ export class CompareComponent {
   protected readonly chosen = signal<Chosen | null>(null);
   protected readonly draft = signal<Draft | null>(null);
   protected readonly unread = signal(false);
+  protected readonly folded = signal(false);
+  protected readonly notes = signal<readonly string[]>([]);
   readonly #host = inject<ElementRef<HTMLElement>>(ElementRef);
   readonly #injector = inject(Injector);
   protected readonly asked: string;
@@ -259,12 +274,13 @@ export class CompareComponent {
   });
   protected readonly shown = computed(() => {
     const step = this.store.run();
-    return step.kind === 'compared' ? comparisonView(step.answer) : undefined;
+    const now = this.store.setup();
+    return step.kind === 'compared' && now.kind === 'ready' ? comparisonView(step.answer, now.setup.accounts) : undefined;
   });
 
   constructor() {
     const session = inject(SESSION).state();
-    this.asked = today(session.kind === 'signed-in' ? session.session.timeZone : 'UTC');
+    this.asked = lastMonthEnd(today(session.kind === 'signed-in' ? session.session.timeZone : 'UTC'));
     void this.store.load();
   }
 
@@ -293,6 +309,18 @@ export class CompareComponent {
     const held = now.kind === 'ready' ? now.setup.matching : null;
     const at = rows.find(({ skip }) => skip === held?.skip) ?? rows[headingAt(rows)]!;
     this.draft.set(draftFor(at, held));
+    const notes = held && now.kind === 'ready' ? changedSince(held, at, this.theirs(), this.#codes(now.setup.accounts)) : [];
+    this.notes.set(notes);
+    this.folded.set(Boolean(held) && !notes.length && this.complete());
+  }
+
+  protected unfold(): void {
+    this.folded.set(false);
+    afterNextRender(() => this.#host.nativeElement.querySelector<HTMLElement>('form select')?.focus(), { injector: this.#injector });
+  }
+
+  #codes(accounts: readonly { code: string }[]): ReadonlySet<string> {
+    return new Set(accounts.map(({ code }) => code));
   }
 
   protected headingsOn(skip: number): void {
@@ -304,8 +332,13 @@ export class CompareComponent {
     event.preventDefault();
     const file = this.chosen();
     const draft = this.draft();
-    if (!file || !draft || !date || !ready(draft)) return;
-    await this.store.compare(file.file, date, matchingOf(draft));
+    const now = this.store.setup();
+    if (!file || !draft || now.kind !== 'ready' || !date || !ready(draft)) return;
+    const left = unmatched(this.theirs(), this.#codes(now.setup.accounts), draft).map(({ code }) => code);
+    await this.store.compare(file.file, date, matchingOf({ ...draft, left }));
+    const compared = this.store.run().kind === 'compared';
+    if (compared) this.notes.set([]);
+    this.folded.set(compared);
     afterNextRender(() => this.#host.nativeElement.querySelector<HTMLElement>('.outcome')?.focus(), { injector: this.#injector });
   }
 }

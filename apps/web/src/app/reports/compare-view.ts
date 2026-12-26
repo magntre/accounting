@@ -1,4 +1,4 @@
-import { formatFigure } from '../../../../../libs/web/src/format.ts';
+import { formatDay, formatFigure } from '../../../../../libs/web/src/format.ts';
 import type { CompareCause, CompareFound, CompareLine, CompareLink } from '../../../../../libs/api/src/routes.ts';
 import type { Comparison } from './compare-api.ts';
 
@@ -14,6 +14,8 @@ const words: Record<CompareCause['what'], (of: string) => string> = {
 };
 
 const size = (amount: string) => amount.replace('-', '');
+
+const dated = (text: string) => text.replace(/(?<= of )\d{4}-\d{2}-\d{2}(?= or |$)/g, (date) => formatDay(date, 0));
 
 function target(link: CompareLink, label: string): Target {
   switch (link.to) {
@@ -35,7 +37,7 @@ function target(link: CompareLink, label: string): Target {
 }
 
 const opened = (found: readonly CompareFound[]): Target[] =>
-  found.flatMap(({ of, link }) => (link ? [target(link, found.length > 1 && of ? of : 'Open it')] : []));
+  found.flatMap(({ of, link }) => (link ? [target(link, found.length > 1 && of ? dated(of) : 'Open it')] : []));
 
 function row(line: CompareLine, decimals: number) {
   const theirs = BigInt(line.theirs);
@@ -50,27 +52,30 @@ function row(line: CompareLine, decimals: number) {
     unexplained: figure(unexplained),
     left: unexplained,
     foreign: line.foreign,
-    open: line.open.length ? `Open here for exactly that: ${line.open.join(', ')}` : '',
+    open: line.open.map(({ of, link }) => target(link, dated(of))),
   };
 }
 
-export function comparisonView(answer: Comparison) {
+export function comparisonView(answer: Comparison, accounts: readonly { code: string; name: string }[]) {
   const { decimals } = answer;
   const figure = (minor: bigint | string) => formatFigure(String(minor), decimals);
   const differences = answer.differences.map((line) => row(line, decimals));
   const small = answer.small.map((line) => row(line, decimals));
-  const names = new Map(answer.differences.map((line) => [line.code, `${line.code} ${line.name}`]));
+  const names = new Map<string | null, string>(
+    [...accounts, ...answer.small, ...answer.differences].map(({ code, name }) => [code, [code, name].filter(Boolean).join(' ')]),
+  );
+  const on = ({ code, amount }: CompareCause['on'][number]) => `${figure(size(amount))} on ${names.get(code) ?? code}`;
   const unexplainedOf = new Map(answer.differences.map((line, at) => [line.code, differences[at]!.left]));
   return {
     agrees: !answer.causes.length && !differences.length && !small.length && !answer.unmatched.length,
     waiting: answer.waiting ? `Bookings not in the ledger yet, and not counted: ${answer.waiting}` : '',
     monthColumn: answer.monthColumn,
     causes: answer.causes.map((cause) => ({
-      text: words[cause.what](cause.found.map(({ of }) => of).filter(Boolean).join(' or ')),
+      text: words[cause.what](dated(cause.found.map(({ of }) => of).filter(Boolean).join(' or '))),
       links: opened(cause.found),
       on: [
-        ...cause.on.map(({ code, amount }) => `${figure(size(amount))} on ${code}`),
-        ...(cause.likely ? [`likely ${figure(size(cause.likely.amount))} on ${cause.likely.code}`] : []),
+        ...cause.on.map(on),
+        ...(cause.likely ? [`likely ${on(cause.likely)}`] : []),
       ].join(', '),
     })),
     differences,

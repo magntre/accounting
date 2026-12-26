@@ -25,7 +25,7 @@ import { toMatch, type Draft, type Theirs } from './compare-matching.ts';
         </label>
       }
       <label>
-        Text of their total row, if any
+        Text of the total row in their file, if any (such as Total)
         <input autocomplete="off" [value]="now.totalText" (input)="set('totalText', value($event))" />
       </label>
       @if (now.totalText) {
@@ -98,7 +98,10 @@ import { toMatch, type Draft, type Theirs } from './compare-matching.ts';
         </p>
       </fieldset>
     }
-    <button type="button" (click)="group()">Hold accounts as one</button>
+    <p class="muted">
+      <button type="button" class="quiet" (click)="group()">Hold accounts as one</button>
+      for an account the old system keeps as one and these books keep as several
+    </p>
   `,
   styles: `
     :host {

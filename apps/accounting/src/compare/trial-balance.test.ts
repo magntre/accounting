@@ -93,10 +93,13 @@ test('nearly all income and expense differing is said to look like a month colum
 });
 
 test('a mapping is refused by name, and so is a code the chart does not have', () => {
+  assert.ok(!('refused' in judgeCompareMapping(JSON.stringify({ code: 'Code', amount: 'Value', left: ['X9'] }))));
   const refusals: [object, RegExp][] = [
     [{ code: undefined }, /^code is/],
     [{ together: [['820']] }, /^together/],
     [{ together: [['820', '821'], ['821', '090']] }, /^together/],
+    [{ left: 'X9' }, /^left is/],
+    [{ left: [''] }, /^left is/],
     [{ date: {} }, /^the mapping is an object/],
   ];
   for (const [given, message] of refusals) {
@@ -263,6 +266,7 @@ test('with a month column picked nothing is named as a cause', () => {
 
 const out = (code: string, difference: bigint, given: Partial<Line> = {}): Line =>
   ({ code, name: code, theirs: 0n, ours: difference, foreign: false, explained: 0n, open: [], ...given });
+const open = { of: 'invoice S-2 of 2027-05-10', link: { to: 'invoice' as const, id: 'i2' } };
 const document = (kind: Open['kind'], number: string, total: string, paid = '0', currency = 'NZD') =>
   ({ kind, number, date: '2027-05-10', currency, total, paid }) as Open;
 
@@ -279,11 +283,12 @@ test('what is owed and left unexplained names each open document of exactly that
     document('bill', 'B-1', '75'),
     document('bill', 'B-2', '575'),
   ]);
-  assert.deepEqual(lines.map(({ open }) => open), [
+  assert.deepEqual(lines.map(({ open }) => open.map(({ of }) => of)), [
     ['invoice S-1 of 2027-05-10', 'invoice S-2 of 2027-05-10'],
     ['bill B-2 of 2027-05-10'],
   ]);
   const drafted = [out('800', -575n, { explained: -500n })];
+  assert.deepEqual(lines[1]!.open[0]!.link.to, 'bill');
   openOfTheSame(owing, 'NZD', drafted, [document('bill', 'B-1', '75')]);
   assert.deepEqual(drafted[0]!.open, []);
 });
@@ -294,13 +299,13 @@ test('two accounts out by the same amount the other way, with no cause, are name
   assert.deepEqual(pairs([out('469', -100n), out('820', -100n)]), []);
   assert.deepEqual(pairs([out('469', -100n), out('820', 100n), out('404', 100n)]), []);
   assert.deepEqual(pairs([out('469', -100n), out('820', 101n, { explained: 1n })]), []);
-  assert.deepEqual(pairs([out('469', -100n), out('820', 100n, { open: ['invoice S-2 of 2027-05-10'] })]), [['469', '820']]);
+  assert.deepEqual(pairs([out('469', -100n), out('820', 100n, { open: [open] })]), [['469', '820']]);
 });
 
 test('unmatched codes are listed first and the open document under its account', () => {
   const said = printed({
     causes: [],
-    differences: [out('610', 195500n, { open: ['invoice S-2 of 2027-05-10'] })],
+    differences: [out('610', 195500n, { open: [open] })],
     small: [],
     unmatched: [{ code: '6010', name: 'Charges', theirs: 1500n }],
     monthColumn: false,

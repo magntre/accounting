@@ -2,8 +2,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { fileRows, headingAt } from '../bank/file-columns.ts';
 import { Api } from '../api.ts';
-import { draftFor, matchingOf, ready, theirAccounts, toMatch } from './compare-matching.ts';
+import { changedSince, draftFor, matchingOf, ready, theirAccounts, toMatch } from './compare-matching.ts';
 import { CompareStore } from './compare-state.ts';
+import { lastMonthEnd } from './report-texts.ts';
 import { comparisonView } from './compare-view.ts';
 import type { Comparison, CompareMatching } from './compare-api.ts';
 
@@ -28,6 +29,22 @@ test('a remembered matching is kept and only what was chosen is sent back', () =
   assert.deepEqual(theirAccounts(text, { ...draft, ignore: [{ column: 'Account', text: 'Old' }] }).map(({ code }) => code), ['100', '4000']);
 });
 
+test('a remembered matching is shown again only for a missing column or a new account with no match', () => {
+  const held: CompareMatching = { skip: 1, code: 'Account Code', name: 'Account', debit: 'Debit', credit: 'Credit' };
+  const theirs = theirAccounts(text, draftFor(heading, held));
+  const ours = new Set(['100', '4000']);
+  assert.deepEqual(changedSince(held, heading, theirs, ours), ['New in this file, with no account here: X9 Old rent.']);
+  assert.deepEqual(changedSince({ ...held, left: ['X9'] }, heading, theirs, ours), []);
+  assert.deepEqual(changedSince({ ...held, accounts: { X9: '6100' } }, heading, theirs, ours), []);
+  assert.deepEqual(changedSince({ ...held, debit: 'Dr' }, heading, theirs, ours), ['The file has no column “Dr”.']);
+  assert.deepEqual(changedSince({ ...held, left: ['X9'], ignore: [{ column: 'Kind', text: 'Sub' }] }, heading, theirs, ours), ['The file has no column “Kind”.']);
+  assert.deepEqual(matchingOf({ ...draftFor(heading, held), left: ['X9'] }).left, ['X9']);
+});
+
+test('the day starts at the end of the month before', () => {
+  assert.deepEqual(['2026-04-01', '2026-01-31', '2028-03-15'].map(lastMonthEnd), ['2026-03-31', '2025-12-31', '2028-02-29']);
+});
+
 const answer: Comparison = {
   date: '2026-03-31',
   currency: 'NZD',
@@ -40,7 +57,7 @@ const answer: Comparison = {
     { what: 'uncoded', found: [{ of: null, link: { to: 'lines' } }], on: [{ code: '100', amount: '-2500' }], likely: { code: '6200', amount: '2500' } },
   ],
   differences: [
-    { code: '6100', name: 'Rent', theirs: '10000', ours: '500', explained: '-10000', foreign: false, open: ['17'] },
+    { code: '6100', name: 'Rent', theirs: '10000', ours: '500', explained: '-10000', foreign: false, open: [{ of: 'invoice 17 of 2026-03-02', link: { to: 'invoice', id: 'i1' } }] },
     { code: '6200', name: 'Power', theirs: '0', ours: '500', explained: '0', foreign: true, open: [] },
   ],
   small: [{ code: '2200', name: 'GST', theirs: '-103', ours: '-100', explained: '0', foreign: false, open: [] }],
@@ -49,17 +66,18 @@ const answer: Comparison = {
 };
 
 test('causes are worded with their pages, and what is left is shown ours less theirs', () => {
-  const view = comparisonView(answer);
+  const view = comparisonView(answer, [{ code: '100', name: 'Cheque account' }, { code: '6100', name: 'Rent' }, { code: '6200', name: 'Power' }]);
   assert.deepEqual(view.causes, [
-    { text: 'Draft bill Harbour Supplies 17 of 2026-03-20 is not approved here', links: [{ label: 'Open it', path: '/purchases/bills/drafts/d1' }], on: '100.00 on 6100' },
+    { text: 'Draft bill Harbour Supplies 17 of 20 Mar 2026 is not approved here', links: [{ label: 'Open it', path: '/purchases/bills/drafts/d1' }], on: '100.00 on 6100 Rent' },
     {
-      text: 'bank entry of 2026-03-30 was booked after this date',
+      text: 'bank entry of 30 Mar 2026 was booked after this date',
       links: [{ label: 'Open it', path: '/bank/lines', query: { account: 'b1', line: 'l1', show: 'all' } }],
-      on: '15.00 on 100',
+      on: '15.00 on 100 Cheque account',
     },
-    { text: 'Bank lines not coded', links: [{ label: 'Lines to code', path: '/bank/lines' }], on: '25.00 on 100, likely 25.00 on 6200' },
+    { text: 'Bank lines not coded', links: [{ label: 'Lines to code', path: '/bank/lines' }], on: '25.00 on 100 Cheque account, likely 25.00 on 6200 Power' },
   ]);
   assert.deepEqual([view.differences[0]!.difference, view.differences[0]!.unexplained], ['−95.00', '5.00']);
+  assert.deepEqual(view.differences[0]!.open, [{ label: 'invoice 17 of 2 Mar 2026', path: '/sales/invoices/i1' }]);
   assert.equal(view.smallSum, '0.03');
   assert.equal(view.pairs[0], 'Nothing here explains 5.00 between 6100 Rent and 6200 Power: look for one entry on those two.');
   assert.equal(view.agrees, false);
