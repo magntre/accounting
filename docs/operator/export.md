@@ -52,11 +52,13 @@ then it is an empty text. A cell that starts with `'` and then one of the charac
 is under `literal`: then the `'` belongs to the value. Either key can be there without the other, and neither is there
 when there is nothing to list.
 
-Every table is read from one snapshot of the database, so the export is of one
-moment, just after it `began`. It fails past 4 GiB or with more than 65,533 files of
-rows (about 13 million rows). Each export is noted in the events as `exported`,
-by the name in `--by`, when it starts, whether or not it finishes; the note is in
-the file too.
+Every table is read from one snapshot of the database, so the export is of one moment,
+just after it `began`. An archive past 4 GiB or with more than 65,534 entries is a
+ZIP64 archive, which some old unzip programs cannot open. One file in it can be at
+most 512 MiB, and so can its list of entries, which is enough for millions of files;
+past either, the export fails and says which. Each export is noted in the events as
+`exported`, by the name in `--by`, when it starts, whether or not it finishes; the
+note is in the file too.
 
 Until it ends, the database cannot clear away rows changed since it started, and
 an upgrade that changes a table fails and has to be run again. Do not run the two
