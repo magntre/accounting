@@ -1,10 +1,10 @@
 import { Body, Controller, Get, HttpCode, Inject, Param, Post, Query, Req } from '@nestjs/common';
-import { documentShows, routes, type DocumentDetail, type DocumentList, type DocumentShow } from '../../../../libs/api/src/routes.ts';
+import { documentShows, routes, type CreditPlan, type DocumentDetail, type DocumentList, type DocumentShow } from '../../../../libs/api/src/routes.ts';
 import { readNote } from '../bank/annotation.ts';
 import { placeOf } from '../bank/pages.ts';
 import type { Send } from '../books/submit-opening.ts';
 import { Database } from '../database/database.ts';
-import { addCredit, readCredit } from '../documents/credits.ts';
+import { addCredit, planCredit, readCredit, readCreditPlan } from '../documents/credits.ts';
 import type { Kind } from '../documents/items.ts';
 import { documentDetail, documentList } from '../documents/pages.ts';
 import { payOther, readOtherPayment, undoOtherPayment } from '../documents/paid-other.ts';
@@ -66,6 +66,19 @@ export class DocumentsController {
     if (result === undefined) throw new ApiError('not_found');
     if (typeof result !== 'string') throw rejected(result);
     return this.#one(request, 'invoice', id);
+  }
+
+  @Post(`${routes.salesInvoice}/credits/plan`)
+  @HttpCode(200)
+  @Needs(writeCredits)
+  async creditPlan(@Req() request: SignedInRequest, @Param('id') id: string, @Body() body: unknown): Promise<CreditPlan> {
+    if (Buffer.isBuffer(body)) throw new ApiError('unsupported_media_type');
+    const fields = readCreditPlan(body);
+    if (!fields) throw new ApiError('bad_request');
+    const result = await planCredit(this.#database, request.session!.tenant, id, fields, { now: new Date() });
+    if (result === undefined) throw new ApiError('not_found');
+    if ('refused' in result) throw rejected(result);
+    return result;
   }
 
   @Post(routes.purchaseBillPaidOther)

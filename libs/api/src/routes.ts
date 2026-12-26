@@ -969,6 +969,12 @@ export type DocumentCredit = {
 };
 
 export type CreditNoteFields = { id: string; number: string; date: string; reason: string; lines: { line: number; gross: string }[] };
+export type CreditPlanFields = Pick<CreditNoteFields, 'date' | 'lines'>;
+export type CreditPlan = {
+  entries: { account: { code: string; name: string }; side: 'debit' | 'credit'; amount: Money }[];
+  gross: Money;
+  tax: Money;
+};
 
 export type DocumentContact = { email: string; country: string; addressLines: string[]; taxNumber: string };
 
@@ -1015,7 +1021,7 @@ export type DocumentDetail = DocumentRow & {
   booking: { state: 'booked' | 'pending' | 'refused' | 'none'; refusal: string | null };
   voided: { at: string; reason: string; booking: DocumentDetail['booking'] } | null;
   history: DocumentEvent[];
-  actions: ('void' | 'undo_payment' | 'supply_information' | 'add_file' | 'remove_file')[];
+  actions: ('void' | 'credit' | 'undo_payment' | 'supply_information' | 'add_file' | 'remove_file')[];
 };
 
 export type MenuFigures = {

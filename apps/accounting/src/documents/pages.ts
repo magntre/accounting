@@ -7,8 +7,9 @@ import { disputedBooking, paidAlready } from './void.ts';
 import { decimalsOf } from '../money.ts';
 import { openPage, type Stored } from '../reports/owed.ts';
 import { creditedOn } from './credited.ts';
+import { creditable, standing } from './credits.ts';
 import { historyOf } from './history.ts';
-import { addDocumentFiles, recordSupply, removeDocumentFiles, readFiles, undoCodings, voidBills, type Permission, readContacts } from '../web/permissions.ts';
+import { addDocumentFiles, recordSupply, removeDocumentFiles, readFiles, undoCodings, voidBills, type Permission, readContacts, writeCredits } from '../web/permissions.ts';
 import type { Kind } from './items.ts';
 
 const documentsAPage = 100;
@@ -155,9 +156,11 @@ export function actionsOf(
   supplyWanted: boolean,
   filed: boolean,
   voidable = false,
+  credit = false,
 ): DocumentDetail['actions'] {
   const actions: DocumentDetail['actions'] = [];
   if (may(voidBills) && voidable) actions.push('void');
+  if (may(writeCredits) && credit) actions.push('credit');
   if (may(undoCodings) && payments.some((payment) => payment.from !== 'sender' && payment.booked === 'booked')) {
     actions.push('undo_payment');
   }
@@ -200,6 +203,7 @@ export async function documentDetail(
     const { currency } = held;
     const money = (amount: string | bigint): Money => ({ amount: String(amount), currency });
     const sum = (amounts: string[]) => amounts.reduce((total, amount) => total + BigInt(amount), 0n);
+    const credit = kind === 'invoice' && !voided && may(writeCredits) ? await standing(client, tenant, id) : undefined;
     const paidIn = (states: DocumentPayment['booked'][]) =>
       String(sum(payments.filter((payment) => states.includes(payment.booked)).map(({ amount }) => amount)));
     const history = await historyOf(client, { tenant, id, key: key ?? null, kind, currency, fileNames: may(readFiles) });
@@ -237,7 +241,7 @@ export async function documentDetail(
       voided,
       actions: voided
         ? may(voidBills) && settled && rebookable(voided.booking) ? ['void'] : []
-        : actionsOf(may, payments, supplyWanted, filed, approved && booking.state !== 'pending' && !paidNow),
+        : actionsOf(may, payments, supplyWanted, filed, approved && booking.state !== 'pending' && !paidNow, !!credit && creditable(credit)),
     };
   });
 }

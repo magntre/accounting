@@ -2,6 +2,11 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { actionsOf } from './pages.ts';
 
+test('crediting is offered to who may write credit notes, while something can be credited', () => {
+  assert.deepEqual(actionsOf(() => true, [], false, false, false, true), ['credit', 'add_file']);
+  assert.deepEqual(actionsOf((permission) => permission !== 'sales.credits.write', [], false, false, false, true), ['add_file']);
+});
+
 test('a document offers only what there is to do and the user may do', () => {
   const paid = [{ from: 'bank', booked: 'booked' }] as const;
   assert.deepEqual(actionsOf(() => true, [...paid], true, true), ['undo_payment', 'supply_information', 'add_file', 'remove_file']);
