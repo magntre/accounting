@@ -179,3 +179,40 @@ test('a repeating bill is stopped by keyboard, after being asked', async ({ page
   await expect(page.getByText('Stopped', { exact: true })).toBeFocused();
   expect(stops).toEqual([{}]);
 });
+
+test.describe('a repeating bill', () => {
+test.use({ asks: '/api/purchases/repeats' });
+
+test('is made by keyboard, and a past date is asked about first', async ({ page }) => {
+  const sent: unknown[] = [];
+  await draftBill(page);
+  await page.route('**/api/journals/choices', (route) =>
+    route.fulfill({ json: { registered: true, accounts: [{ code: '6100', name: 'Rent', type: 'expense', role: null }], taxCodes: [{ code: 'standard_purchase', label: 'GST 15%', direction: 'purchase', supplyInfo: false, reasons: [] }] } }),
+  );
+  await page.route('**/api/purchases/repeats', (route) => {
+    if (route.request().method() === 'GET') return route.fulfill({ json: { repeats: [] } });
+    sent.push(route.request().postDataJSON());
+    if (sent.length > 1) return route.fulfill({ json: {} });
+    return route.fulfill({ status: 400, json: { error: { code: 'refused', details: [{ code: 'repeat_past', value: '3' }] } } });
+  });
+  await page.goto('/purchases/bills?show=repeats');
+  await page.getByRole('link', { name: 'New repeating bill' }).press('Enter');
+  await page.getByLabel('Supplier').fill('Harbour Property');
+  await page.getByLabel('First date').fill('2026-01-01');
+  await page.getByLabel('First date').press('Tab');
+  await expect(page.getByLabel('Day of the month')).toHaveValue('1');
+  await page.getByLabel('Account').selectOption('6100');
+  await page.getByLabel('GST code').selectOption('standard_purchase');
+  await page.getByLabel('Amount', { exact: true }).fill('2,300.00');
+  await page.getByRole('button', { name: 'Save', exact: true }).press('Enter');
+  await expect(page.getByRole('button', { name: 'Change the dates' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByLabel('First date')).toBeFocused();
+  expect(sent).toHaveLength(1);
+  await page.getByLabel('First date').fill('2027-01-01');
+  await page.getByRole('button', { name: 'Save', exact: true }).press('Enter');
+  await expect(page).toHaveURL('/purchases/bills?show=repeats');
+  expect(sent[1]).toEqual(expect.objectContaining({ supplier: 'Harbour Property', first: '2027-01-01', day: 1, lines: [expect.objectContaining({ amount: '230000' })] }));
+  expect(sent[1]).not.toHaveProperty('past');
+});
+});

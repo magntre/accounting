@@ -8,6 +8,7 @@ import { today } from '../reports/report-texts.ts';
 import { API, SESSION } from '../services.ts';
 import { oneDocument, type Kind } from './documents-api.ts';
 import { documentView } from './document-view.ts';
+import { decimalsFor, mayDiscard } from './draft-view.ts';
 import { VoidBillComponent } from './void.component.ts';
 import { documentsProblem, pageWords } from './documents-view.ts';
 
@@ -125,6 +126,9 @@ import { documentsProblem, pageWords } from './documents-view.ts';
               <dd>{{ fact.value }}</dd>
             }
           </dl>
+          @if (repeatable()) {
+            <p class="repeat"><a routerLink="/purchases/bills/repeats/new" [queryParams]="{ from: id() }">Make this repeat</a></p>
+          }
         </section>
         @if (shown.history.length) {
           <section>
@@ -153,6 +157,9 @@ import { documentsProblem, pageWords } from './documents-view.ts';
     }
     h2 {
       margin: 0 0 var(--s2);
+    }
+    .repeat {
+      margin-top: var(--s3);
     }
     app-notice span {
       display: block;
@@ -228,6 +235,14 @@ export class DocumentComponent {
   protected readonly failure = computed(() => {
     const error = this.document.error();
     return error instanceof ApiError ? error : error && new ApiError(502, 'bad_answer', '');
+  });
+
+  protected readonly repeatable = computed(() => {
+    const now = this.#session.state();
+    if (this.#kind !== 'purchases' || !this.document.hasValue() || now.kind !== 'signed-in') return false;
+    const { currency, decimals, timeZone, permissions } = now.session;
+    const bill = this.document.value();
+    return !bill.voided && mayDiscard(permissions) && decimalsFor(bill.currency, { currency, decimals, today: today(timeZone) }) !== null;
   });
 
   protected voidedNow(): void {

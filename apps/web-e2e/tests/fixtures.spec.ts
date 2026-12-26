@@ -92,3 +92,25 @@ test.describe('a signed-out answer after a session', () => {
     await second;
   });
 });
+
+test.describe('a refusal where another address may ask', () => {
+  test.use({ asks: '/signed-out', expectedProblems: [/^console: .*status of 400/] });
+
+  test('is noticed', async ({ page }) => {
+    await page.route('**/asked', (route) => route.fulfill({ status: 400, contentType: 'text/html', body: '' }));
+    const answered = page.waitForEvent('requestfinished', (request) => request.url().endsWith('/asked'));
+    await page.goto('/asked');
+    await answered;
+  });
+});
+
+test.describe('a refusal where that address may ask', () => {
+  test.use({ asks: '/asked' });
+
+  test('is let through', async ({ page }) => {
+    await page.route('**/asked', (route) => route.fulfill({ status: 400, contentType: 'text/html', body: '' }));
+    const answered = page.waitForEvent('requestfinished', (request) => request.url().endsWith('/asked'));
+    await page.goto('/asked');
+    await answered;
+  });
+});

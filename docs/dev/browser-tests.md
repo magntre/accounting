@@ -29,7 +29,9 @@ the test. Specs that answer `/api/session` in the browser instead prove nothing 
 A console error, an uncaught error, a content policy violation or a request to another origin. Only the tests of this
 watch, in `fixtures.spec.ts`, may expect one: they name it in `expectedProblems`, and then fail if it does not happen. A
 spec does not name `fetch` either, so that none replaces it in the page. What a screen does with a refused request is
-tested in a unit test.
+tested in a unit test. Where the server asks a question by refusing, the browser test of where the focus goes names that
+address, as in `test.use({ asks: '/api/purchases/repeats' })`, which lets through the browser's report of a 400 from
+there and from nowhere else.
 
 `accessibilityFaults` checks a page against the WCAG 2.0 to 2.2 A and AA rules of axe, run in the page itself, which is
 far quicker than axe's default of finishing in a second page. A page with a frame of another origin would need that default. It finds only part of what

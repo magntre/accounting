@@ -1,4 +1,4 @@
-import type { BillRepeat, BillRepeatList } from '../../../../../libs/api/src/routes.ts';
+import type { BillRepeat, BillRepeatFields, BillRepeatList } from '../../../../../libs/api/src/routes.ts';
 import { routes } from '../../../../../libs/api/src/routes.ts';
 import { badAnswer } from '../../../../../libs/web/src/api.ts';
 import type { Api } from '../api.ts';
@@ -22,4 +22,12 @@ export async function repeatList(api: Api): Promise<BillRepeat[]> {
 
 export async function stopRepeat(api: Api, id: string): Promise<void> {
   await api.post(`/${routes.purchaseRepeatStop.replace(':id', encodeURIComponent(id))}`, {});
+}
+
+export async function makeRepeat(api: Api, id: string, fields: BillRepeatFields, past: boolean): Promise<void> {
+  await api.post(`/${routes.purchaseRepeats}`, { ...fields, id, ...(past ? { past: true } : {}) });
+}
+
+export async function changeRepeat(api: Api, id: string, revision: number, fields: BillRepeatFields): Promise<void> {
+  await api.post(`/${routes.purchaseRepeat.replace(':id', encodeURIComponent(id))}`, { ...fields, revision });
 }
