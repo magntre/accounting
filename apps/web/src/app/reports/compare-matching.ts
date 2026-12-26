@@ -76,6 +76,10 @@ export function toMatch(theirs: readonly Theirs[], ours: ReadonlySet<string>, dr
   return every ? theirs : theirs.filter(({ code }) => !ours.has(code) || draft.accounts[code]);
 }
 
+export function choices<Account extends { readonly code: string }>(accounts: readonly Account[], chosen: string, open: boolean): readonly Account[] {
+  return open ? accounts : accounts.filter(({ code }) => code === chosen);
+}
+
 export function unmatched(theirs: readonly Theirs[], ours: ReadonlySet<string>, draft: Draft): readonly Theirs[] {
   return theirs.filter(({ code }) => !ours.has(code) && !draft.accounts[code]);
 }
