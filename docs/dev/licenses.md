@@ -4,6 +4,11 @@ Every npm package, direct or transitive, has a record here before it lands in
 the repository. `package-lock.json` pins the exact versions, so this list can be
 checked against it. A package's licence is read from its own `package.json`.
 
+A test fails when a package that ships, or that `package.json` asks for, has no
+row with its licence, and when a row names a package that is gone or a licence
+it does not have. It does not compare versions, so that a dependency update
+stays green until it adds, removes or relicenses a package.
+
 ## Approved licences
 
 Apache-2.0, MIT, BSD-2-Clause, BSD-3-Clause, ISC, PostgreSQL. Anything else needs a decision first.
