@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { bookCommands } from './books-commands.ts';
 import type { Host, Services } from './command.ts';
+import { asTheLedger } from '../test/ledger-refusals.ts';
 
 const exporting = bookCommands['books export']!;
 
@@ -14,11 +15,11 @@ test('a ledger that does not answer fails the export by name, before any file', 
   const client = { query: async () => ({ rows: [{ name: 'Example', ledgerId: 'ledger', currency: 'NZD' }] }) };
   const services = {
     database: { withTenant: async (_tenant: string, work: (given: typeof client) => unknown) => work(client) },
-    ledger: {
+    ledger: asTheLedger({
       getTrialBalance: async () => {
         throw new Error('14 UNAVAILABLE');
       },
-    },
+    }),
   } as unknown as Services;
   const output = { say: () => {}, warn: () => {} };
   await assert.rejects(

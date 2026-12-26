@@ -3,6 +3,7 @@ import { test } from 'node:test';
 
 import type { Reads } from '../reports/trial-balance.ts';
 import { allLines, buildTaxAccountCheck, mostLines, mostReadMillis, type Line, type Posted, type Read } from './account-check.ts';
+import { asTheLedger } from '../../test/ledger-refusals.ts';
 
 const line = (entryId: string, credit: bigint, date = '2025-05-01', currency = 'NZD'): Line => ({
   entryId,
@@ -126,7 +127,7 @@ const paged = (pages: { count: number; next: string }[]) => {
     return { lines: Array.from({ length: count }, () => given), next_page_token: next };
   };
   const wanted = { tenant: 'tenant', ledgerId: 'ledger', account: 'account', to: '2025-12-31' };
-  const read = (perPage = 0) => allLines({ listAccountLines } as unknown as Reads, wanted, () => asked.length * perPage);
+  const read = (perPage = 0) => allLines(asTheLedger({ listAccountLines }) as unknown as Reads, wanted, () => asked.length * perPage);
   return { asked, read };
 };
 
