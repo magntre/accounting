@@ -21,7 +21,7 @@ export const pageJournals = 100;
 export const journalKey = (id: string) => `acc:journal/${id}`;
 
 type Line = JournalRequest['lines'][number];
-export type BookedTax = Pick<TaxRow, 'position' | 'code' | 'tax'>;
+export type BookedTax = Pick<TaxRow, 'position' | 'direction' | 'code' | 'tax'>;
 export type Journal = JournalRequest;
 export type Moved = { booking: Booking; result: boolean };
 export type Judged = { lines: EntryPart[]; rows: TaxRow[] };
@@ -164,8 +164,8 @@ export function sameJournal(
 }
 
 async function bookedTax(client: PoolClient, tenant: string, posting: string): Promise<BookedTax[]> {
-  const { rows } = await client.query<{ position: number; code: string; tax: string }>(
-    'SELECT position, code, tax::text AS tax FROM tax_rows WHERE tenant_id = $1 AND journal_posting_id = $2 ORDER BY position',
+  const { rows } = await client.query<Omit<BookedTax, 'tax'> & { tax: string }>(
+    'SELECT position, direction, code, tax::text AS tax FROM tax_rows WHERE tenant_id = $1 AND journal_posting_id = $2 ORDER BY position',
     [tenant, posting],
   );
   return rows.map(({ tax, ...row }) => ({ ...row, tax: BigInt(tax) }));

@@ -1,7 +1,7 @@
 import { largestAmount } from '../../../../../libs/api/src/errors.ts';
 import { formatDay, formatFigure } from '../../../../../libs/web/src/format.ts';
 import type { ApiError } from '../api.ts';
-import type { Journal } from './journals-api.ts';
+import type { Journal, Moved } from './journals-api.ts';
 
 export function total({ lines }: Journal, decimals: number): string {
   const debits = lines.reduce((sum, { side, amount }) => (side === 'debit' ? sum + BigInt(amount.amount) : sum), 0n);
@@ -35,6 +35,16 @@ export function stateWords({ state, undo, refusal }: Journal): { words: string; 
   return { words: refusal ? `Refused: ${refusalWords(refusal)}` : 'Refused', wrong: true };
 }
 
+export function movedWords({ bookedOn, years, gst }: Moved, dated?: string): string[] {
+  const day = (date: string) => formatDay(date, 0);
+  const first = `${day(bookedOn)}, the first day that is open. Reports up to the day before stay as they are.`;
+  const words = [dated ? `Dated ${day(dated)}. The books are locked for that day, so it is booked on ${first}` : `The books are locked for the day it was booked, so the undo is booked on ${first}`];
+  if (years) words.push(`It counts in the year to ${day(years.counts)}, not in the year to ${day(years.not)}.`);
+  if (gst?.filed) words.push(`GST: the return for the period ending ${day(gst.periodEnd)} is recorded as filed. This is counted in a later return or needs an amendment, and the GST return page shows which.`);
+  else if (gst) words.push(`GST: it counts in the return for the period ending ${day(gst.periodEnd)}.`);
+  return words;
+}
+
 export const chooseDate = 'Choose a date.';
 export const readAgain = 'The accounts and GST codes were read again for this date. Look them over, then press the button again.';
 
@@ -42,6 +52,7 @@ const faults: Record<string, string> = {
   bad_date: 'the date cannot be in the future',
   before_opening: 'the date must be after the opening balances',
   period_locked: 'the books are locked for this date',
+  book_on: 'what is locked has changed since you checked. Check it again',
   unknown_account: 'no account has this code',
   account: 'this account takes no journal',
   bad_amount: `enter an amount above zero, at most ${largestAmount}, with no more decimals than the currency has`,
@@ -69,7 +80,7 @@ export function problems(error: ApiError, sending: 'read' | 'write' | 'undo'): s
   }
   if (error.status === 403) return ['You are not allowed to do this.'];
   if (error.status === 429) return ['Too many tries. Wait a minute.'];
-  if (sending === 'write' && error.retryable) return [`It is not known whether the journal was written. Stay on this page and press Write journal again: it is never written twice.${error.requestId ? ` Reference: ${error.requestId}` : ''}`];
+  if (sending === 'write' && error.retryable) return [`It is not known whether the journal was written. Stay on this page and press the same button again: it is never written twice.${error.requestId ? ` Reference: ${error.requestId}` : ''}`];
   if (sending === 'undo' && error.retryable) return ['It is not known whether the journal was undone. Load the page again to see.'];
   if (error.status === 0) return ['The app is not answering. Check your connection.'];
   return [`That did not work. Try again.${error.requestId ? ` Reference: ${error.requestId}` : ''}`];

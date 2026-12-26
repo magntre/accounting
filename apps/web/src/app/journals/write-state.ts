@@ -149,7 +149,7 @@ export class WriteStore {
     const checked = step.kind === 'checked' ? step.plan : undefined;
     this.#step.set({ kind: 'sending' });
     try {
-      if (checked) return await writeJournal(this.#api, body);
+      if (checked) return await writeJournal(this.#api, body, checked.moved?.bookedOn);
       this.#step.set({ kind: 'checked', plan: await checkJournal(this.#api, body) });
     } catch (error) {
       const refused = failure(error);
