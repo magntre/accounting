@@ -66,6 +66,6 @@ export class RefusedBookingsComponent {
   }
 
   protected amounts({ amounts }: RefusedBooking): string {
-    return amounts.map(({ total, decimals }) => `${formatFigure(total.amount, decimals ?? 0)} ${total.currency}`).join(' and ');
+    return amounts.map(({ total, decimals }) => (decimals === null ? `an amount in ${total.currency}` : `${formatFigure(total.amount, decimals)} ${total.currency}`)).join(' and ');
   }
 }

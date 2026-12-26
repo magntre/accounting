@@ -80,6 +80,8 @@ test('a row of what waits opens the lines of its account', async ({ page }) => {
   await page.route(/\/api\/bank\/accounts\/1010\/lines\?open=true$/, (route) => route.fulfill({ json: { lines: [interest], next: null, open: 1, held: 0 } }));
   await page.goto('/overview/summary');
   await expect(page.getByRole('banner')).toContainText('Kowhai Joinery and Cabinet Makers Limited');
+  await expect(page.getByRole('region', { name: 'In the bank' })).toContainText(/Savings account\s*5,000\.00/);
+  await expect(page.getByRole('region', { name: 'Profit' })).toContainText(/Net profit\s*1,260,300\.00/);
   await page.getByRole('link', { name: 'Bank line to code' }).click();
   await expect(page.getByText('Interest paid')).toBeVisible();
 });

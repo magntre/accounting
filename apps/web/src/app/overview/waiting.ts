@@ -8,6 +8,7 @@ export interface Waiting {
   readonly late: boolean;
   readonly path?: string;
   readonly account?: string;
+  readonly parts?: readonly { readonly account: string; readonly text: string }[];
 }
 
 type Accounts = NonNullable<MenuFigures['bankAccounts']>;
@@ -26,8 +27,9 @@ function lineRow(accounts: Accounts, of: 'toCode' | 'held', one: string, many: s
   const [first] = waiting;
   if (!first) return [];
   const count = waiting.reduce((added, account) => added + account[of], 0);
-  const detail = waiting.length === 1 ? `In ${first.label}` : waiting.map((account) => `${account[of]} in ${account.label}`).join(', ');
-  return [{ path: '/bank/lines', account: first.id, label: count === 1 ? one : many, detail, count, late: false }];
+  const parts = waiting.length === 1 ? undefined : waiting.map((account) => ({ account: account.id, text: `${account[of]} in ${account.label}` }));
+  const detail = parts ? parts.map(({ text }) => text).join(', ') : `In ${first.label}`;
+  return [{ path: '/bank/lines', account: first.id, label: count === 1 ? one : many, detail, count, late: false, ...(parts && { parts }) }];
 }
 
 export function waitingRows({ gstReturn, bankAccounts = [], heldInvoices = 0, refusedBookings = 0, payRuns }: MenuFigures, today: string): Waiting[] {
