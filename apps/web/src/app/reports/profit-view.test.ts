@@ -72,7 +72,7 @@ test('tax adds its own rows, and a comparison shows the earlier figure and the s
   const net = taxed.rows.find((row) => row.name === 'Net profit before tax')!;
   assert.deepEqual([net.earlier, net.change], ['10.00', '−310.00']);
   assert.deepEqual(taxed.notes, ['Compared with 1 Apr 2024 to 31 Mar 2025.']);
-  assert.equal(taxed.title, '1 Apr 2025 to 31 Mar 2026. Final: the books are closed for this period.');
+  assert.equal(taxed.title, '1 Apr 2025 to 31 Mar 2026. Final: the ledger takes no more entries for this period.');
 });
 
 test('what is missing from the figures is said', () => {

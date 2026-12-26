@@ -34,8 +34,8 @@ before it. If a currency has none, the sheet lists every other-currency balance
 below, outside its totals, and shows what they were booked at on the exchange
 clearing account. With a comparison, each date is taken on its own, and where
 either holds money that cannot be converted, no change is shown. A sheet with
-money in another currency may still change, even for a closed period, since a
-rate can be added or corrected later. The downloaded file says which rate each
+money in another currency may still change, even when the ledger takes no more
+entries for its date, since a rate can be added or corrected later. The downloaded file says which rate each
 balance took.
 
 ## Check what is not in them

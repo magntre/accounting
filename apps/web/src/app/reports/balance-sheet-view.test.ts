@@ -79,7 +79,7 @@ test('a difference read in one moment calls the books wrong, whatever was booked
 test('a locked day, a change while reading and other currencies are said', () => {
   const other = { code: '1010', name: 'Euro account', currency: 'EUR', decimals: 2, yearEarlier: true, debit: money('5000', 'EUR'), credit: null };
   const view = balanceSheetView({ ...report, final: true, changedWhileReading: true, unconverted: [other] }, false);
-  assert.equal(view.title, 'At 31 Mar 2026. Final: the books are closed for this day.');
+  assert.equal(view.title, 'At 31 Mar 2026. Final: the ledger takes no more entries for this day.');
   assert.match(view.warnings[0]!, /Press Show/);
   assert.doesNotMatch(view.notes.join(), /one by one/);
   assert.match(balanceSheetView({ ...report, oneMoment: false }, false).notes.join(), /one by one/);

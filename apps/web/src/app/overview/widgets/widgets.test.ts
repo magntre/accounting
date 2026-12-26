@@ -36,7 +36,7 @@ test('nothing booked gives no rows, and what is left out is said', () => {
 test('figures that may be short of something say so', () => {
   const short = { ...report, decimals: null, final: true, oneMoment: false, changedWhileReading: true, unsettled: { count: 1, postings: [] } } as unknown as ProfitAndLoss;
   const summary = profitSummary(short);
-  assert.match(summary.period, /in the smallest unit\. Final: /);
+  assert.match(summary.period, /in the smallest unit\. Final: the ledger takes no more entries for this period\.$/);
   assert.equal(summary.notes.length, 3);
 });
 

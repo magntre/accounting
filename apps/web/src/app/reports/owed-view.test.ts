@@ -77,7 +77,7 @@ test('a balance in the books with no open documents is still shown, as is a miss
 
 test('a locked day, a change while reading and bookings not in the ledger are said, as is a list too long', () => {
   const view = owedView({ ...report, final: true, oneMoment: false, unsettled: { count: 2, postings: [{ key: 'a', state: 'refused' }, { key: 'b', state: 'pending' }] as Owed['unsettled']['postings'] } });
-  assert.match(view.title, /Final: the books are closed for this day/);
+  assert.match(view.title, /Final: the ledger takes no more entries for this day/);
   assert.match(view.warnings[1]!, /Show it again/);
   assert.match(view.warnings[0]!, /1 booking refused by the ledger is not in the books/);
   assert.match(view.waiting, /1 more booking is still on the way to the ledger and not in the books yet/);
