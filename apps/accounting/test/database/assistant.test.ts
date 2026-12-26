@@ -35,7 +35,7 @@ before(async () => {
 
 after(async () => {
   await server.close();
-  await connected('postgres', (client) => client.query(`DROP DATABASE ${name} WITH (FORCE)`), 'postgres');
+  await connected('postgres', (client) => client.query(`DROP DATABASE ${name}`), 'postgres');
 });
 
 test('a token is found by its digest, used once, and ends with its connection', async () => {
