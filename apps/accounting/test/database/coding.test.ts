@@ -681,10 +681,10 @@ test('a coding is saved only as the person was shown it, once, and in their name
   await submit(again.plan);
   const key = `acc:bank/${shown}/2`;
   const undo = (tenant = mine, given = key) => submitUndo(server, { tenant, user, line: shown, key: given });
-  const kept = async (given = key) => {
+  const kept = async (given = key, code = 'conflict') => {
     const result = await undo(mine, given);
     assert.ok(result && 'refused' in result);
-    assert.equal(rejected(result).code, 'conflict');
+    assert.equal(rejected(result).code, code);
     return result.refused[0].code;
   };
   assert.equal(await kept(), 'coding_pending');
@@ -715,6 +715,9 @@ test('a coding is saved only as the person was shown it, once, and in their name
   assert.deepEqual(await undo(mine, newest), { undo: { state: 'pending' } });
   const [{ id: retried }] = await voids();
   assert.notEqual(retried, tried);
+  await inTenant(`UPDATE postings SET state = 'conflicted' WHERE id = '${retried}'`);
+  assert.equal(await kept(newest, 'refused'), 'conflicted');
+  assert.equal((await voids()).length, 1);
 });
 
 test('a journal is booked once under its id, described in reports and reversed, for its tenant only', async () => {
@@ -876,6 +879,13 @@ test('a journal is booked once under its id, described in reports and reversed, 
     WHERE external_id = '${journalKey(given.id)}/void' AND state = 'pending'`);
   const [latest] = await readJournals(server, mine, { id: given.id });
   assert.equal(latest!.undoRefusal, 'PERIOD_LOCKED through 2026-07-31');
+  await undo();
+  const tried = () => inTenant(`SELECT state FROM postings WHERE external_id = '${journalKey(given.id)}/void' ORDER BY state`);
+  await inTenant(`UPDATE postings SET state = 'conflicted' WHERE external_id = '${journalKey(given.id)}/void' AND state = 'pending'`);
+  const made = await tried();
+  assert.equal(made.filter(({ state }) => state === 'conflicted').length, 1);
+  assert.equal(codeOf((await undo())!), 'conflicted');
+  assert.deepEqual(await tried(), made);
 });
 
 test('every figure under the menu is what its own list holds', async () => {
@@ -892,10 +902,12 @@ test('every figure under the menu is what its own list holds', async () => {
   assert.deepEqual(figures.bankAccounts, listed);
   assert.ok(listed.some(({ held }) => held));
   assert.equal(figures.refusedBookings, (await refusedList()).length);
+  const disputed = (await refusedList()).filter(({ state }) => state === 'conflicted').length;
   const [{ id }] = await inTenant(`SELECT id FROM postings WHERE external_id = 'acc:bank/${line}/3'`);
   await postingStore(server, mine).settle(id, { state: 'conflicted' });
   await inTenant(`UPDATE bank_lines SET gone_at = now() WHERE id = '${line}'`);
-  assert.equal((await refusedList()).filter(({ state }) => state === 'conflicted').length, 1);
+  assert.equal((await refusedList()).filter(({ state }) => state === 'conflicted').length, disputed);
+  assert.ok(disputed > 0);
 });
 
 test('a coding keeps who was paid and what for, through undo, and proposes them next time', async () => {

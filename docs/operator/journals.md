@@ -58,6 +58,12 @@ under a new `id`. A booked journal is undone with
 `reverse --posting acc:journal/{id}`, which books the opposite entry on the same
 date, or on the first open day when that date is locked.
 
+When the ledger already holds another entry under the key of a reversal, that
+reversal is `conflicted` and the books did not take it. Asking again to undo the
+same entry, by `reverse` or from any page or route, is refused with `conflicted`
+and books nothing, however often it is asked. No command settles it: the books
+have to be compared.
+
 ## In a locked period
 
 The ledger refuses an entry dated in a period it has locked. A journal, an undo,

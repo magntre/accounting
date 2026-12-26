@@ -157,7 +157,8 @@ export async function standing(client: PoolClient, tenant: string, document: str
        JOIN tax_dues x ON x.tenant_id = t.tenant_id AND x.tax_row_id = t.id
        WHERE t.tenant_id = l.tenant_id AND t.document_id = l.document_id AND t.position = l.position
          AND NOT EXISTS (SELECT FROM postings p WHERE p.tenant_id = x.tenant_id AND p.id = x.posting_id
-           AND p.state = 'refused' AND p.kind IN ('payment', 'bank', 'reversal', 'refund'))) u ON true
+           AND (p.state = 'refused' AND p.kind IN ('payment', 'bank', 'reversal', 'refund')
+             OR p.state = 'conflicted' AND p.kind = 'reversal'))) u ON true
      WHERE l.tenant_id = $1 AND l.document_id = $2 ORDER BY l.position`,
     [tenant, document],
   );

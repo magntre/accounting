@@ -11,7 +11,7 @@ import { claims, NOW_SECONDS, testKey } from '../../../../libs/platform-target/s
 import { Database } from '../../src/database/database.ts';
 import { loadMigrations, migrate } from '../../src/database/migrations.ts';
 import { addCredit } from '../../src/documents/credits.ts';
-import { refundThroughGateway } from '../../src/documents/paid-other.ts';
+import { refundThroughGateway, undoRefund } from '../../src/documents/paid-other.ts';
 import { listItems, removeItem } from '../../src/documents/open-items.ts';
 import { dismissHeld, countHeld, listHeld, releaseHeld } from '../../src/invoices/held.ts';
 import { postingStore } from '../../src/outbox/store.ts';
@@ -722,6 +722,30 @@ test('a sender payment after a refund counts the money paid back', async () => {
   const dues = await inTenant(`SELECT sum(d.gross)::int AS gross FROM tax_dues d
     JOIN tax_rows t ON t.tenant_id = d.tenant_id AND t.id = d.tax_row_id WHERE t.document_id = '${id}'`);
   assert.deepEqual(dues, [{ gross: 107000 }]);
+});
+
+test('a sender payment counts a refund whose undo the books did not take', async () => {
+  const free = { ...line, description: 'Freight', net: nzd('115000'), tax: nzd('0'), treatment: 'TAX_TREATMENT_ZERO_RATED', zero_rating_ground: 'EXPORTED_SERVICES' };
+  const later = { billing_date: '2026-07-15', total: nzd('230000'), lines: [line, free] };
+  const first = { ...payment('p-kept-1', '220000'), date: '2026-07-16' };
+  assert.deepEqual(await send('kept', 'INV-KEPT', [first], later), { outcome: 'ACCEPTED' });
+  const [{ id }] = await inTenant("SELECT id FROM documents WHERE number = 'INV-KEPT'");
+  const given = { by: { operator: 'test' }, now };
+  const note = { id: randomUUID(), number: 'CN-KEPT', date: '2026-07-16', reason: 'Returned', lines: [{ line: 1, gross: '23000' }] };
+  assert.equal(await addCredit(server, tenant, 'invoice', id, note, given), 'saved');
+  const back = { id: randomUUID(), date: '2026-07-18', account: '620', amount: '8000' };
+  assert.deepEqual(await refundThroughGateway(server, null, tenant, id, back, given), { id: back.id });
+  await inTenant(`UPDATE postings SET state = 'booked', entry_id = id::text WHERE kind = 'refund' AND state = 'pending'`);
+  assert.deepEqual(await undoRefund(server, null, tenant, { document: id, payment: back.id }, given), { id: back.id });
+  await inTenant(`UPDATE postings SET state = 'conflicted' WHERE kind = 'reversal' AND state = 'pending'`);
+  await inTenant(`UPDATE postings p SET state = 'refused' FROM credit_notes n
+    WHERE p.tenant_id = n.tenant_id AND p.id = n.posting_id AND n.document_id = '${id}'`);
+  const second = { ...payment('p-kept-2', '10000'), date: '2026-07-19' };
+  assert.deepEqual(await send('kept', 'INV-KEPT', [first, second], later), { outcome: 'ACCEPTED' });
+  const dues = await inTenant(`SELECT sum(d.tax)::int AS tax, sum(d.gross)::int AS gross FROM tax_dues d
+    JOIN tax_rows t ON t.tenant_id = d.tenant_id AND t.id = d.tax_row_id
+    WHERE t.document_id = '${id}' AND d.due_date = '2026-07-19'`);
+  assert.deepEqual(dues, [{ tax: 1165, gross: 10000 }]);
 });
 
 test('a delivery that meets a lock is answered as unavailable, and books once when sent again', async (t) => {
