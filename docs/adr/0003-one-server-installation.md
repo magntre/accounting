@@ -1,6 +1,6 @@
 # 0003. One server for an installation
 
-Status: accepted, 2026-12-25
+Status: accepted, 2026-12-25, amended 2026-12-26
 
 ## Context
 
@@ -24,7 +24,12 @@ operator needs a way to run them together, and later to restore them together.
 
 ## Consequences
 
-One tenant cannot be restored alone from a database backup
-([0019](0019-restoring-books.md) restores one from an export). A client that does not offer MLKEM1024
+One tenant cannot be restored alone from the database's backups. A plugin's own
+export and restore is another way, to move one tenant's records to another
+installation. It carries what the plugin saved, not the ledger's entries, and
+nothing saved after the export was made. Accounting's is in
+[ADR 0019](0019-restoring-books.md).
+
+A client that does not offer MLKEM1024
 cannot connect to the database, so tools for backups and administration work
 through the local socket inside its container.
