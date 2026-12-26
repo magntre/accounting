@@ -168,7 +168,8 @@ label {
   font-size: var(--label);
 }
 
-label input {
+label input,
+label textarea {
   color: var(--ink);
   font-size: var(--body);
 }
