@@ -192,6 +192,38 @@ test('a clerk enters hours and leave, an owner approves them, and no answer to a
   assert.deepEqual([approved.ordinaryHundredths, approved.corrects, approved.enteredBy, approved.approvedBy], ['800', true, 'Hana', 'Ari']);
   assert.equal((await asClerk('/api/leave?day=2025-06-04')).body.entries[0].leave.approvedBy, 'Ari');
 
+  const done = async (path: string, cookie: string, body: object) => {
+    const answer = await ask(path, { method: 'POST', cookie, body });
+    assert.ok(answer.status < 300, JSON.stringify(answer.body));
+    return answer.body?.id as string;
+  };
+  const monday = (date: string) => ({ employmentId, date, ordinaryHundredths: '800', overtimeHundredths: '0' });
+  const leaveOn = (date: string, kind: string) => ({ ...away, date, kind });
+  await done('/api/hours', clerk, monday('2025-05-26'));
+  const emptied = await done('/api/hours', clerk, monday('2025-05-05'));
+  const nothing = await done('/api/hours', clerk, { ...monday('2025-05-05'), ordinaryHundredths: '0', replaces: emptied });
+  await done('/api/hours/approvals', owner, { ids: [nothing, await done('/api/hours', clerk, monday('2025-06-09'))] });
+  const taken = [await done('/api/leave', clerk, leaveOn('2025-05-19', 'unpaid')), await done('/api/leave', clerk, leaveOn('2025-05-12', 'sick'))];
+  await done('/api/leave/approvals', owner, { ids: taken });
+  assert.equal((await ask('/api/pay-runs', { cookie: owner })).status, 200);
+
+  const asked = `/api/working-day?employment=${employmentId}&day=2025-06-09`;
+  const confirmed = { employmentId, date: '2025-06-09', working: true, reason: 'agreed on the day' };
+  assert.equal((await asClerk(asked)).status, 403);
+  assert.equal((await asClerk('/api/working-days', { method: 'POST', body: confirmed })).status, 403);
+  const suggested = (await ask(asked, { cookie: owner })).body;
+  assert.deepEqual(suggested, { proposal: { from: 'history', working: false, worked: 2, weeks: 13 }, answer: null, working: null });
+  const answered = await ask('/api/working-days', { method: 'POST', cookie: owner, body: confirmed });
+  assert.equal(answered.status, 201);
+  for (const body of [{ ...confirmed, working: 'yes' }, { ...confirmed, reason: undefined }, { ...confirmed, date: 'monday' }]) {
+    assert.equal((await ask('/api/working-days', { method: 'POST', cookie: owner, body })).status, 400, JSON.stringify(body));
+  }
+  const resent = await ask('/api/working-days', { method: 'POST', cookie: owner, body: confirmed });
+  assert.deepEqual([resent.status, resent.body.error.details], [400, [{ code: 'already_answered' }]]);
+  const { answer, working } = (await ask(asked, { cookie: owner })).body;
+  assert.deepEqual([answer.id, answer.confirmedBy, working], [answered.body.id, 'Ari', true]);
+  assert.equal((await ask('/api/working-day?day=2025-06-09', { cookie: owner })).status, 400);
+
   const telling = keysOf(answers).filter((key) => /pay|rate|amount|tax|wage|salary|gross|money|ird|bank|born/i.test(key));
   assert.deepEqual(telling, []);
   assert.ok(!JSON.stringify(answers).includes('family-violence'));
