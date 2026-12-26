@@ -87,6 +87,28 @@ test('part payments of 400, 400 and 350 move 52.17, 52.18 and 45.65', () => {
   assert.deepEqual(codes(1n, [{ document: 'inv', amount: '0.01' }], [document]), ['paid_already']);
 });
 
+test('part payments of a document in USD release its home value and tax, and the last one what is left', () => {
+  const [line] = invoice.lines;
+  const home = { gross: 183999n, tax: 24000n, dueGross: 0n, dueTax: 0n };
+  let document: OpenDocument = { ...invoice, kind: 'bill', currency: 'USD', lines: [{ ...line, home }] };
+  const moved = [-40000n, -40000n, -35000n].map((amount) => {
+    const result = judgeAllocation(amount, document, { currency: 'USD', country: newZealand, registered: true });
+    assert.ok('dues' in result);
+    const [due] = result.dues;
+    const [{ dueGross, dueTax, home }] = document.lines;
+    const dueHome = { dueGross: home!.dueGross + due.home!.gross, dueTax: home!.dueTax + due.home!.tax };
+    const next = { ...line, dueGross: dueGross + due.gross, dueTax: dueTax + due.tax, home: { ...home!, ...dueHome } };
+    const released = (document.released ?? 0n) + result.released!;
+    document = { ...document, paid: document.paid + result.amount, released, lines: [next] };
+    return [result.released, due.tax, due.home!.gross, due.home!.tax, result.tax];
+  });
+  assert.deepEqual(moved, [
+    [64000n, 5217n, 64000n, 8347n, 8347n],
+    [63999n, 5218n, 63999n, 8349n, 8349n],
+    [56000n, 4565n, 56000n, 7304n, 7304n],
+  ]);
+});
+
 test('a document without tax only leaves its account, and a bill warns before its tax is claimed', () => {
   const untaxed = { ...invoice, lines: [{ ...whole, taxRow: null, tax: 0n }] };
   assert.deepEqual(entry(115000n, [{ document: 'inv', amount: '1150.00' }], [untaxed]), [

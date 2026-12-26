@@ -14,7 +14,7 @@ function checked(amount: bigint, value = 0n): void {
   if (amount <= 0n || value < 0n) throw new RangeError('money moves as an amount above zero with a value of zero or more');
 }
 
-const share = (home: bigint, amount: bigint, foreign: bigint) =>
+export const share = (home: bigint, amount: bigint, foreign: bigint) =>
   home < 0n ? -halfDown(-home * amount, foreign) : halfDown(home * amount, foreign);
 
 export function moneyIn(held: Held, amount: bigint, value: bigint): Movement {

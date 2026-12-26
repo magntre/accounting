@@ -99,6 +99,7 @@ export class CodingController {
               account: 'An account code',
               document: 'The id of an open invoice or bill, in place of an account',
               amount: 'A decimal amount with the sign of the line, such as -115.00',
+              settles: 'Only for a bill in EUR or USD paid from a home currency account: what it pays of the bill in its currency, with the same sign',
               tax: 'A tax code',
               reason: 'The reason the tax code asks for',
               supplyInfo: 'held or not_held, where the tax code asks for it',

@@ -34,7 +34,7 @@ test('the digest of a plan changes with anything that was shown or would be book
     { warnings: ['check this'] },
     { hints: ['consider that'] },
     { lines: [{ account: 'bank', side: 'debit', amount: 11500n }] },
-    { paid: [{ position: 1, document: 'one', kind: 'bill', number: '1', amount: 1n, tax: 0n, dues: [], warnings: [] }] },
+    { paid: [{ position: 1, document: 'one', kind: 'bill', number: '1', amount: 1n, currency: 'NZD', tax: 0n, taxCurrency: 'NZD', dues: [], warnings: [] }] },
   ];
   for (const change of changed) assert.notEqual(planDigest('line', { ...planned, ...change }), digest);
   assert.notEqual(planDigest('other', planned), digest);

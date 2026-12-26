@@ -1,6 +1,7 @@
 import type { Country } from '../countries/country.ts';
 import type { TaxAmounts } from '../countries/tax.ts';
 import type { Kind } from '../documents/items.ts';
+import { share } from '../fx/carried.ts';
 import { formatAmount } from '../money.ts';
 import { refused, type Refused } from '../refusal.ts';
 import type { SupplyInfo } from './parts.ts';
@@ -11,6 +12,7 @@ export type OpenDocument = {
   number: string;
   currency: string;
   paid: bigint;
+  released?: bigint;
   lines: {
     taxRow: string | null;
     gross: bigint;
@@ -18,22 +20,45 @@ export type OpenDocument = {
     dueGross: bigint;
     dueTax: bigint;
     supplyInfo: SupplyInfo | 'unknown' | null;
+    home?: { gross: bigint; tax: bigint; dueGross: bigint; dueTax: bigint };
   }[];
 };
 
-export type Due = { taxRow: string; net: bigint; tax: bigint; gross: bigint };
+type Sums = { net: bigint; tax: bigint; gross: bigint };
+export type Due = { taxRow: string; net: bigint; tax: bigint; gross: bigint; home?: Sums };
 
 export type Allocation = {
   document: string;
   kind: Kind;
   number: string;
   amount: bigint;
+  currency: string;
+  released?: bigint;
   tax: bigint;
   dues: Due[];
   warnings: string[];
 };
 
 type Given = { currency: string; country: Country; registered: boolean };
+type Line = OpenDocument['lines'][number];
+
+const size = (value: bigint) => (value < 0n ? -value : value);
+
+const shareOf = (home: bigint, done: bigint, whole: bigint): bigint => (whole ? share(home, size(done), size(whole)) : 0n);
+
+function releasedBy({ lines, released = 0n }: OpenDocument, paidNow: bigint): bigint | undefined {
+  const homes = lines.flatMap(({ home }) => (home ? [home.gross] : []));
+  if (homes.length !== lines.length) return undefined;
+  const gross = lines.reduce((sum, line) => sum + line.gross, 0n);
+  const home = homes.reduce((sum, each) => sum + each, 0n);
+  return shareOf(home, paidNow, gross) - released;
+}
+
+function dueAtHome({ gross, tax, dueGross, dueTax }: Line, home: NonNullable<Line['home']>, moved: TaxAmounts): Sums {
+  const grossNow = shareOf(home.gross, dueGross + moved.gross, gross) - home.dueGross;
+  const taxNow = shareOf(home.tax, dueTax + moved.tax, tax) - home.dueTax;
+  return { net: grossNow - taxNow, tax: taxNow, gross: grossNow };
+}
 
 export function judgeAllocation(
   amount: bigint,
@@ -57,7 +82,8 @@ export function judgeAllocation(
   if (taxed.length && taxed.length !== lines.length) {
     return refused({ code: 'not-built', message: `paying a ${kind} with tax codes on some lines only is not built yet` });
   }
-  const paid = { document: document.id, kind, number, amount: paying };
+  const released = releasedBy(document, document.paid + paying);
+  const paid = { document: document.id, kind, number, amount: paying, currency, released };
   if (!taxed.length) return { ...paid, tax: 0n, dues: [], warnings: [] };
   if (!registered && taxed.some((line) => line.tax)) {
     return refused({ code: 'not-registered', message: 'not registered for tax on this date, so no tax can fall due' });
@@ -67,10 +93,13 @@ export function judgeAllocation(
     { minor: document.paid + paying, currency },
   );
   if ('refused' in moved) return moved;
-  const dues = moved.flatMap(({ net, tax, gross }: TaxAmounts, index) =>
-    gross || tax ? [{ taxRow: taxed[index].taxRow!, net, tax, gross }] : [],
-  );
+  const dues = moved.flatMap((amounts: TaxAmounts, index): Due[] => {
+    const line = taxed[index];
+    const home = line.home && dueAtHome(line, line.home, amounts);
+    const { net, tax, gross } = amounts;
+    return gross || tax || home?.gross || home?.tax ? [{ taxRow: line.taxRow!, net, tax, gross, home }] : [];
+  });
   const unheld = kind === 'bill' && taxed.some((line) => line.tax && line.supplyInfo !== 'held');
   const warnings = unheld ? [`hold the supply information of bill ${number} before claiming its tax`] : [];
-  return { ...paid, tax: dues.reduce((sum, due) => sum + due.tax, 0n), dues, warnings };
+  return { ...paid, tax: dues.reduce((sum, due) => sum + (due.home ?? due).tax, 0n), dues, warnings };
 }

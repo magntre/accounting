@@ -27,8 +27,8 @@ export async function shownPlan(database: Database, { tenant, line, parts, maxAg
     tax: planned.rows.map(({ position, code, net, tax, gross }) => {
       return { row: position, code, net: money(net), tax: money(tax), gross: money(gross) };
     }),
-    paid: planned.paid.map(({ position, kind, number, amount, tax }) => {
-      return { row: position, kind, number, amount: money(amount), tax: money(tax) };
+    paid: planned.paid.map(({ position, kind, number, amount, currency, tax, taxCurrency }) => {
+      return { row: position, kind, number, amount: moneyIn(currency)(amount), tax: moneyIn(taxCurrency)(tax) };
     }),
     contact: planned.contact ? { id: planned.contact.id ?? null, name: planned.contact.name } : null,
     note: planned.note ?? null,

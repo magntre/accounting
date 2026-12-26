@@ -23,8 +23,10 @@ function describe({ date, amount, currency, lines, rows, paid, warnings, hints, 
   for (const { position, code, net, tax, gross } of rows) {
     say(`part ${position}: ${code}, net ${money(net)}, tax ${money(tax)}, gross ${money(gross)}`);
   }
-  for (const { position, kind, number, amount, tax } of paid) {
-    say(`part ${position}: pays ${money(amount)} of ${kind} ${number}, tax falling due ${money(tax)}`);
+  for (const { position, kind, number, amount, currency: held, tax, taxCurrency } of paid) {
+    const settled = held === currency ? money(amount) : `${formatAmount(amount, held)} ${held}`;
+    const due = taxCurrency === currency ? money(tax) : `${formatAmount(tax, taxCurrency)} ${taxCurrency}`;
+    say(`part ${position}: pays ${settled} of ${kind} ${number}, tax falling due ${due}`);
   }
   for (const warning of warnings) say(`warning: ${warning}`);
   for (const hint of hints) say(`hint: ${hint}`);
