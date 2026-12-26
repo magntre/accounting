@@ -326,7 +326,7 @@ test('a voided bill is reversed once, stays readable with the reason, and frees 
     client.query(`UPDATE postings SET state = 'refused', refusal = 'ALREADY_REVERSED' WHERE kind = 'reversal' AND state = 'pending'`));
   assert.deepEqual((await detail(id)).actions, []);
   const settled = (await server.withTenant(mine, (client) => listRefused(client, mine))).bookings.find(({ bill }) => bill === id)!;
-  assert.notEqual(settled.action, 'Void the bill again.');
+  assert.equal(settled.action, 'Ask your operator: nothing is booked for it.');
   assert.deepEqual(await undo(id), { id });
   assert.equal((await reversals(id)).length, 2);
 

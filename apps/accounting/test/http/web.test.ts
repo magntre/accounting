@@ -452,6 +452,8 @@ test('a journal and its undo are judged by the ledger’s lock and the day named
           if (text.startsWith('SELECT p.id, p.external_id')) return { rows: [original] };
           if (text.startsWith('SELECT d.removed_at IS NOT NULL')) return { rows: [{ removed: false, before: false, approved: true, paid: false }] };
           if (text.startsWith('SELECT FROM postings WHERE tenant_id')) return { rows: [], rowCount: 0 };
+          if (text.startsWith('SELECT l.bank_account_id')) return { rows: [{}] };
+          if (text.startsWith('SELECT p.state, m.released_at')) return { rows: [{ state: 'booked', released: false, undone: false }] };
           if (text.startsWith('INSERT INTO postings')) saved.push(values!.slice(3));
           if (text.startsWith('INSERT INTO')) return { rows: [], rowCount: 1 };
           return client.query(text);
@@ -491,6 +493,13 @@ test('a journal and its undo are judged by the ledger’s lock and the day named
     original.date = '2026-04-02';
     assert.deepEqual(JSON.parse((await post('i', `${undo}?dryRun=true`)).body), {});
     original.date = '2026-03-28';
+    const lineUndo = async (letter: string, query: string) => {
+      const session = { ...json, cookie: `__Host-session=${letter.repeat(43)}` };
+      return send('POST', `/api/bank/lines/${bankAccount.id}/coding/undo${query}`, session, '{"key":"journal/x"}');
+    };
+    assert.deepEqual(JSON.parse((await lineUndo('j', '?dryRun=true')).body), { moved });
+    assert.deepEqual(codeOf(await lineUndo('j', '?dryRun=yes')), [400, 'bad_request']);
+    assert.deepEqual(codeOf(await lineUndo('k', '?bookOn=soon')), [400, 'bad_request']);
     assert.equal(saved.length, 0);
     assert.equal((await post('b', '/api/journals?bookOn=2026-04-01')).status, 200);
     assert.deepEqual(saved, [['2026-04-01', '2026-03-28']]);
@@ -499,9 +508,10 @@ test('a journal and its undo are judged by the ledger’s lock and the day named
     assert.deepEqual(codeOf(await post('c', '/api/journals?bookOn=soon')), [400, 'bad_request']);
     const voided = (letter: string, bookOn?: string) =>
       send('POST', `/api/purchases/bills/${randomUUID()}/void`, { ...json, cookie: `__Host-session=${letter.repeat(43)}` }, JSON.stringify({ reason: 'twice', bookOn }));
-    assert.deepEqual(details(await voided('j')), [{ code: 'period_locked', value: '2026-04-01' }]);
+    assert.deepEqual(details(await voided('l')), [{ code: 'period_locked', value: '2026-04-01' }]);
     reachable = false;
-    assert.deepEqual(codeOf(await voided('k', '2026-04-01')), [503, 'unavailable']);
+    assert.deepEqual(codeOf(await voided('m', '2026-04-01')), [503, 'unavailable']);
+    assert.equal((await voided('n')).status, 200);
     assert.deepEqual(JSON.parse((await post('d', '/api/journals?dryRun=true')).body), planned);
     for (const [letter, path] of [['d', '/api/journals'], ['e', undo]]) {
       assert.deepEqual(codeOf(await post(letter, `${path}?bookOn=2026-04-01`)), [503, 'unavailable'], path);
@@ -692,7 +702,7 @@ test('invoices and bills are listed, and one is found only by its own id', async
   }
 });
 
-test('a repeating bill is stored, changed and stopped, and the first page of drafts makes what is due', async () => {
+test('a repeating bill is stored, changed and stopped, and reading the drafts makes none', async () => {
   const id = '0b6a1d9e-8f3c-4a1b-9c2d-3e4f5a6b7c8d';
   const other = '1b6a1d9e-8f3c-4a1b-9c2d-3e4f5a6b7c8d';
   const fields = { supplier: 'Example Supplier', currency: 'NZD', lines: [{ account: '400', amount: '100' }], day: 1, everyMonths: 1 };
@@ -736,10 +746,9 @@ test('a repeating bill is stored, changed and stopped, and the first page of dra
     assert.deepEqual(codeOf(await post(`/api/purchases/repeats/${other}/stop`, {})), [404, 'not_found']);
 
     const before = drafted();
-    assert.equal((await send('GET', `/api/purchases/drafts?after=${id}`, signedIn)).status, 200);
-    assert.equal(drafted(), before);
+    assert.ok(before > 0);
     assert.equal((await send('GET', '/api/purchases/drafts', signedIn)).status, 200);
-    assert.ok(drafted() > before);
+    assert.equal(drafted(), before);
   } finally {
     await web.close();
     web = await start(database);
@@ -754,6 +763,9 @@ test('a coding needs its parts and its plan, and a line of the tenant', async ()
   };
   assert.deepEqual(codeOf(await post('Q', `${path}/plan`, '{"parts":[]}')), [400, 'refused']);
   const unplanned = '{"parts":[{"account":"1","amount":"1"}]}';
+  assert.deepEqual(codeOf(await post('Q', `${path}/plan?bookOn=soon`, unplanned)), [400, 'bad_request']);
+  const unbooked = '{"parts":[{"account":"1","amount":"1"}],"plan":"x"}';
+  assert.deepEqual(codeOf(await post('7', `${path}?bookOn=soon`, unbooked)), [400, 'bad_request']);
   assert.deepEqual(codeOf(await post('X', path, unplanned)), [400, 'bad_request']);
   assert.deepEqual(codeOf(await post('X', `/api/proposals/${randomUUID()}/confirm`, '{}')), [400, 'bad_request']);
   assert.deepEqual(codeOf(await post('Z', `${path}/plan`, 'a', 'text/csv')), [415, 'unsupported_media_type']);
