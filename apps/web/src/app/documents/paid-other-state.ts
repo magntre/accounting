@@ -55,19 +55,19 @@ function stopped(error: ApiError, year: number, { done, locked, unsure }: { done
 export const notPaid = (error: ApiError, year: number) =>
   stopped(error, year, {
     done: 'The payment was not recorded.',
-    locked: 'The books are locked on that day. The payment',
+    locked: 'The books are closed on that day. The payment',
     unsure: 'It may not have been recorded. Press the button again: it is only recorded once.',
   });
 
 const unplanned = 'What will be booked could not be worked out.';
 
 export const notPlanned = (error: ApiError, year: number) =>
-  stopped(error, year, { done: unplanned, locked: 'The books are locked on that day. The payment', unsure: `${unplanned} Press the button to try again.` });
+  stopped(error, year, { done: unplanned, locked: 'The books are closed on that day. The payment', unsure: `${unplanned} Press the button to try again.` });
 
 export const notTakenBack = (error: ApiError, year: number) =>
   stopped(error, year, {
     done: 'The payment was not taken back.',
-    locked: 'The books are locked on the day of this payment. The reversal',
+    locked: 'The books are closed on the day of this payment. The reversal',
     unsure: 'It may not have been taken back. Press the button again: it is only taken back once.',
   });
 

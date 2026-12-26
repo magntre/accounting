@@ -29,7 +29,7 @@ with the amount it accounts for on every account it touches:
   not have, only when what customers or suppliers owe then agrees;
 - an entry still waiting to reach the ledger, not one it refused or holds
   differently;
-- an entry dated by that day and booked after it, because the period was locked,
+- an entry dated by that day and booked after it, because the period was closed,
   unless undone since;
 - bank lines to that day that are not coded yet: they account for the bank
   account, and when one other account is out by the same amount the other way it

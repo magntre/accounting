@@ -74,7 +74,7 @@ test('reopening sends an earlier day or nothing at all, never a later one', asyn
   assert.equal(sent.length, 1);
   assert.equal(await store.reopen(null, '123456'), true);
   assert.deepEqual(sent[1], ['/api/books/closes/reopen', { through: null, code: '123456' }]);
-  assert.match(store.said(), /^The books are open again, as far as the ledger/);
+  assert.match(store.said(), /^The books are open again, except for days the ledger/);
 });
 
 test('refusals and history read as words', () => {

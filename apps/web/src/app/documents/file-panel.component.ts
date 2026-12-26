@@ -137,7 +137,7 @@ export class FilePanelComponent {
   }
 
   protected pick(event: Event): void {
-    this.files().picked.set((event.target as HTMLSelectElement).value);
+    this.files().pick((event.target as HTMLSelectElement).value);
   }
 
   protected ask(asking: boolean): void {

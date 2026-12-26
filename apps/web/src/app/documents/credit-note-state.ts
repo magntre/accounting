@@ -28,6 +28,8 @@ export function creditedLines(typed: readonly string[], decimals: number): Read 
 export const bookingLines = ({ entries }: Pick<CreditPlan, 'entries'>): EntryLineView[] =>
   entries.map(({ account, side, amount }) => ({ ...account, side, amount }));
 
+const relocked = 'What is closed has changed since this was worked out, so nothing was booked. Press the button again to see the day.';
+
 const words: Record<string, string> = {
   credit_date: 'Pick a day from the invoice date on, after your opening date, and not after today.',
   credit_number: 'A credit note has this number already. If it is this one, it is listed on the invoice. If not, use a different number.',
@@ -35,6 +37,8 @@ const words: Record<string, string> = {
   credit_lines: 'The lines of this invoice do not match. Load the page again.',
   'not-built': 'A credit of these amounts cannot be entered yet. See Credit notes in the guide.',
   no_role: 'The person who runs the server has not yet set the accounts a credit note needs.',
+  period_locked: relocked,
+  book_on: relocked,
 };
 
 export function creditStopped(error: ApiError, decimals: number, unsure: string, done: string): string {
@@ -131,15 +135,17 @@ export class CreditNoteStore {
 
   async book(invoice: string, decimals: number): Promise<'done' | 'here'> {
     const wanted = this.#wanted(decimals);
-    if (this.#step() !== 'asking' || 'problem' in wanted) return 'here';
+    const shown = this.#preview();
+    if (this.#step() !== 'asking' || shown.kind !== 'ready' || 'problem' in wanted) return 'here';
     this.#step.set('sending');
     try {
-      await bookCredit(this.#api, invoice, { id: this.#note, number: this.number().trim(), reason: this.reason().trim(), ...wanted });
+      await bookCredit(this.#api, invoice, { id: this.#note, number: this.number().trim(), reason: this.reason().trim(), ...wanted }, shown.plan.moved?.bookedOn);
       return 'done';
     } catch (error) {
       if (!(error instanceof ApiError)) throw error;
       const unsure = 'It may not have been booked. Press the button again without leaving this page: it is only booked once. If you do leave, look on the invoice before entering it again.';
       this.#stopped.set(creditStopped(error, decimals, unsure, 'The credit note was not booked.'));
+      if (error.details.some(({ code }) => code === 'period_locked' || code === 'book_on')) this.#preview.set({ kind: 'none' });
       return 'here';
     } finally {
       this.#step.set('writing');

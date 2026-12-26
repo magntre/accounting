@@ -26,8 +26,8 @@ export function periodAsked(from: string | undefined, to: string | undefined, fa
   return { from: dayAsked(from) ?? yearUpTo(end), to: end };
 }
 
-export function standing({ final, lockedThrough }: { final: boolean; lockedThrough: string }): string {
-  return final ? `Final: the books are locked to ${formatDay(lockedThrough, 0)}.` : 'These figures may still change.';
+export function standing({ final }: { final: boolean }, of: 'day' | 'period'): string {
+  return final ? `Final: the ledger takes no more entries for this ${of}.` : 'These figures may still change.';
 }
 
 export function unsettledNotes({ count, postings }: Unsettled, where = 'these figures'): { refused: string; waiting: string } {

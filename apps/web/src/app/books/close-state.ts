@@ -85,7 +85,7 @@ export class CloseStore {
       this.#problem.set('Choose a day before the one the books are closed through.');
       return false;
     }
-    const said = through ? `The books are now closed through ${day(through)} only.` : 'The books are open again, as far as the ledger’s own lock allows.';
+    const said = through ? `The books are now closed through ${day(through)} only.` : 'The books are open again, except for days the ledger itself keeps closed.';
     return this.#send(code, said, (typed) => reopen(this.#api, through, typed));
   }
 

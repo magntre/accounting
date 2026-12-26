@@ -15,7 +15,7 @@ export const closingWords = (through: string) => `After closing, nothing can be 
 
 export function reopeningWords(closed: string, to: string | null): string {
   const what = to ? (dayAfter(to) === closed ? day(closed) : `The days from ${day(dayAfter(to))} to ${day(closed)}`) : `Everything on or before ${day(closed)}`;
-  return `${what} can be booked on again, as far as the ledger’s own lock allows.`;
+  return `${what} can be booked on again, except for days the ledger itself keeps closed.`;
 }
 
 export function changeWords({ from, to }: BooksCloses['history'][number]): string {

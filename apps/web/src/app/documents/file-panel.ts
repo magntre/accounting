@@ -81,6 +81,11 @@ export class PageFiles {
     this.open.set(open);
   }
 
+  pick(id: string): void {
+    this.store().hush();
+    this.picked.set(id);
+  }
+
   async add(file: File): Promise<void> {
     const store = this.store();
     const added = await store.add(file);

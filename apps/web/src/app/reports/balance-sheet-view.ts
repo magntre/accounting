@@ -30,7 +30,7 @@ export function balanceSheetView(report: BalanceSheet, compare: boolean) {
     report.oneMoment ? '' : 'The accounts were read one by one, so something booked meanwhile may be in only part of these figures.',
   ];
   return {
-    title: `At ${day(report.date)}. ${report.final ? 'Final: the books are locked for this day.' : 'These figures may still change.'}`,
+    title: `At ${day(report.date)}. ${report.final ? 'Final: the ledger takes no more entries for this day.' : 'These figures may still change.'}`,
     warnings: warnings.filter(Boolean),
     notes: notes.filter(Boolean),
     compared: report.comparedWith !== null,

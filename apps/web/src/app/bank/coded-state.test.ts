@@ -88,7 +88,7 @@ test('a lost check says nothing was taken back, and a changed lock is checked ag
   await changed.store.takeBack();
   await changed.store.takeBack();
   assert.equal(changed.coded().moved, undefined);
-  assert.match(changed.coded().problems[0]!, /^What is locked has changed/);
+  assert.match(changed.coded().problems[0]!, /^What is closed has changed/);
 });
 
 test('a lock answered without a day is not undone', async () => {

@@ -13,7 +13,7 @@ export function bookingDay(date: string, { lockedThrough, bookOn }: Late): Booki
   const open = dayAfter(lockedThrough);
   if (bookOn === open) return { date: open, trueDate: date };
   const code = bookOn === undefined ? 'period_locked' : 'book_on';
-  const message = `the books are locked up to ${lockedThrough}: this is booked only when ${open}, the first open day, is named`;
+  const message = `the books are closed up to ${lockedThrough}: this is booked only when ${open}, the first open day, is named`;
   return refused({ code, message, value: open });
 }
 

@@ -493,6 +493,6 @@ export function judgeCoding(parts: Part[], given: Given): Coding | Refused {
   }
   lines.push(...settling);
   const sales = rows.some((row) => row.direction === 'sale' && row.gross > 0n);
-  const hint = "a gateway payout or a customer's payment of an invoice goes to a clearing account with the code outside, not to sales";
+  const hint = "A customer paying an invoice, or a payout from a payment gateway, is not a new sale, so do not use a sales account. Choose the invoice it pays. For a payout, or for an invoice another system sent, choose the gateway's clearing account.";
   return { lines, rows, paid, warnings, hints: sales ? [hint] : [], carried, drawn: taken };
 }

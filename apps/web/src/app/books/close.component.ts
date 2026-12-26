@@ -159,6 +159,9 @@ import { changeWords, closedWords, closingWords, count, day, reopeningWords } fr
       gap: var(--s3);
       max-width: 44rem;
     }
+    section {
+      margin-top: var(--s4);
+    }
     p,
     h2,
     ul {

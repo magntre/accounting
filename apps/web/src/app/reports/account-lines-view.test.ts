@@ -25,6 +25,7 @@ test('a line is named by its kind, and by its key when the kind is not known', (
   assert.deepEqual(view.rows.map(({ what }) => what), ['Bank line', 'invoice:7']);
   assert.equal(view.caption, 'Amounts in NZD');
   assert.equal(view.title, '1 Apr 2025 to 31 Mar 2026. These figures may still change.');
+  assert.match(accountLinesView(page([], { final: true })).title, /Final: the ledger takes no more entries for this period\.$/);
 });
 
 test('a line says what the bank said and which documents it paid', () => {

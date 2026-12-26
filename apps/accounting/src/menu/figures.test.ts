@@ -22,7 +22,7 @@ test('days to a return count from today, below zero once it is late', () => {
 test('a refused or conflicting booking says why and what can be done', () => {
   const said = (kind: string, state: 'refused' | 'conflicted', refusal: string | null) => Object.values(explain({ kind, state, refusal }));
   assert.deepEqual(said('journal', 'refused', 'PERIOD_LOCKED through 2026-03-31'), [
-    'The period is locked through 31 Mar 2026.',
+    'The period is closed through 31 Mar 2026.',
     'Enter the journal again.',
   ]);
   assert.deepEqual(said('reversal', 'refused', 'ALREADY_REVERSED by x'), [
