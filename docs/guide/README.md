@@ -37,5 +37,4 @@ Read these in order:
 ## Finding your way
 
 The menu is at the top of every page: Overview, Bank, Sales, Purchases, Tax,
-Reports and Settings. Some pages in the menu are not built yet and say so when
-you open them.
+Reports and Settings.

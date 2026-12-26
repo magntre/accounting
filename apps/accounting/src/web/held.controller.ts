@@ -37,9 +37,9 @@ export class HeldController {
     if (after !== undefined && typeof after !== 'string') throw new ApiError('bad_request');
     const page = await listHeld(this.#database, request.session!.tenant, { after });
     return {
-      invoices: page.invoices.map(({ invoiceId, content, number, date, total, currency, reason }) => {
+      invoices: page.invoices.map(({ invoiceId, content, number, customer, date, total, currency, reason }) => {
         const money = total === null ? null : { amount: total, currency };
-        return { invoiceId, content, number, date, total: money, decimals: money && decimalsOf(currency), reason };
+        return { invoiceId, content, number, customer, date, total: money, decimals: money && decimalsOf(currency), reason };
       }),
       next: page.next,
     };

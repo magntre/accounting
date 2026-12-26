@@ -35,6 +35,7 @@ test('each contact is summed by age, and each document says how late it is', () 
     ['Invoice INV-2', 'dated 1 Mar 2026, 1 to 30 days overdue', '15.00 of 40.00 paid', '25.00'],
   ]);
   assert.deepEqual([table!.totals, table!.matches, table!.differs], [{ ages: ['100.00', '25.00', '', '', ''], owing: '125.00' }, 'The total matches account 1200 in the books.', '']);
+  assert.equal(table!.account, undefined);
   assert.deepEqual([theirs!.heading, theirs!.nothing, theirs!.tables], ['You owe', 'You owe nothing at this day.', []]);
 });
 
@@ -42,6 +43,7 @@ test('a difference from the books is shown, and a payment the ledger does not ho
   const view = owedView({ ...report, receivable: { ...receivable, totals: [totals('12500', '1500')], control: [control('11000', '12500', '-1500')] } });
   const [table] = view.sides[0]!.tables;
   assert.match(table!.differs, /account 1200 holds 110\.00 NZD and these documents come to 125\.00: a difference of −15\.00/);
+  assert.equal(table!.account, '1200');
   assert.equal(table!.unbooked, 'Payments of 15.00 NZD are not in the books, so they are not taken off what is owed.');
   assert.equal(table!.matches, '');
 });
@@ -68,6 +70,7 @@ test('a balance in the books with no open documents is still shown, as is a miss
   const held = owedView({ ...report, payable: { code: '2000', contacts: [], totals: [], control: [control('500', '0', '500')] } }).sides[1]!;
   assert.match(held.tables[0]!.differs, /difference of 5\.00/);
   assert.equal(held.tables[0]!.totals, undefined);
+  assert.equal(held.tables[0]!.account, '2000');
   const unset = owedView({ ...report, receivable: { ...receivable, code: null, control: [control('0', '12500', '0')] } });
   assert.match(unset.sides[0]!.tables[0]!.unchecked, /not checked/);
 });

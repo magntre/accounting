@@ -7,10 +7,21 @@ const mostSkipped = 100;
 export const shownForWidth = 20;
 export const mostColumns = 100;
 
+const utf8 = (bytes: Uint8Array) => new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+
+export function isUtf8(bytes: Uint8Array): boolean {
+  try {
+    utf8(bytes);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function fileRows(bytes: Uint8Array): readonly FileRow[] | null {
   let text: string;
   try {
-    text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+    text = utf8(bytes);
   } catch {
     return null;
   }

@@ -9,7 +9,7 @@ const text = (value: unknown): value is string => typeof value === 'string';
 const isTotal = ({ total, decimals }: Partial<HeldInvoice>) =>
   total === null ? decimals === null : text(total?.amount) && /^-?\d{1,15}$/.test(total.amount) && text(total.currency) && [0, 1, 2, 3, 4].includes(decimals as number);
 
-const isHeld = (value: Partial<HeldInvoice>) => [value?.invoiceId, value?.content, value?.number, value?.date, value?.reason].every(text) && isTotal(value);
+const isHeld = (value: Partial<HeldInvoice>) => [value?.invoiceId, value?.content, value?.number, value?.customer, value?.date, value?.reason].every(text) && isTotal(value);
 
 export async function heldInvoices(api: Api, after: string | null): Promise<HeldInvoices> {
   const query = after === null ? '' : `?after=${encodeURIComponent(after)}`;

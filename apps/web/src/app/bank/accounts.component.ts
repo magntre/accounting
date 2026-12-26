@@ -149,6 +149,7 @@ import { MappingFieldsComponent } from './mapping-fields.component.ts';
           @case ('columns') {
             <form novalidate (submit)="sendColumns($event, form.id)">
               <h2 tabindex="-1">File columns of {{ label(form.id) }}</h2>
+              <p class="muted">These say how CSV files for this account are read from now on. Lines already read stay as they are.</p>
               <app-mapping-fields [mapping]="form.mapping" />
               @if (step.kind === 'invalid') {
                 <app-notice wrong>{{ step.problem }}</app-notice>

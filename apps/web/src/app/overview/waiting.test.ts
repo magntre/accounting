@@ -4,7 +4,7 @@ import { Api } from '../api.ts';
 import { returnRow, whatWaits } from './waiting.ts';
 
 const accounts = ['Everyday', 'Savings'].map((label) => ({ id: label, label, currency: 'NZD', decimals: 2 }));
-const invoice = { invoiceId: 'i', content: 'c', number: 'INV-1', date: '2026-03-02', reason: 'no rate', total: null, decimals: null };
+const invoice = { invoiceId: 'i', content: 'c', number: 'INV-1', customer: '', date: '2026-03-02', reason: 'no rate', total: null, decimals: null };
 const period = { start: '2026-01-01', end: '2026-02-28', due: '2026-03-28' };
 
 type Answer = readonly [number, unknown];

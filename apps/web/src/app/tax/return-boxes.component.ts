@@ -1,6 +1,6 @@
 import { ChangeDetectorRef, Component, ElementRef, inject, input, signal } from '@angular/core';
 import { ReturnEntriesComponent } from './return-entries.component.ts';
-import type { Box } from './return-view.ts';
+import { counted, type Box } from './return-view.ts';
 
 @Component({
   selector: 'app-return-boxes',
@@ -11,7 +11,12 @@ import type { Box } from './return-view.ts';
       <details #part (toggle)="part.open" [class.listed]="box.entries?.length">
         <summary>
           <span class="number">{{ box.number }}</span>
-          <span class="label">{{ box.label }}</span>
+          <span class="label">
+            {{ box.label }}
+            @if (box.entries?.length; as held) {
+              <span class="listing no-print">{{ counted(held, 'entry', 'entries') }}</span>
+            }
+          </span>
           <span class="amount">{{ box.amount }}</span>
         </summary>
         <div class="inside">
@@ -46,6 +51,12 @@ import type { Box } from './return-view.ts';
     [open] summary::after {
       content: '▾' / '';
     }
+    .listing {
+      display: block;
+      color: var(--ink-2);
+      font-size: var(--label);
+      text-decoration: underline;
+    }
     .amount {
       font-variant-numeric: tabular-nums;
       text-align: end;
@@ -67,6 +78,7 @@ import type { Box } from './return-view.ts';
 export class ReturnBoxesComponent {
   readonly boxes = input.required<readonly Box[]>();
   readonly printWhole = input(false);
+  protected readonly counted = counted;
   protected readonly printing = signal(false);
   readonly #host = inject<ElementRef<HTMLElement>>(ElementRef);
   readonly #changes = inject(ChangeDetectorRef);

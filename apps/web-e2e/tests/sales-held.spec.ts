@@ -6,6 +6,7 @@ const held = {
   invoiceId: 'inv-1',
   content: 'a'.repeat(64),
   number: 'INV-1042',
+  customer: 'Example Ltd',
   date: '2026-07-01',
   total: { amount: '23000', currency: 'NZD' },
   decimals: 2,
@@ -19,6 +20,7 @@ test('a held invoice is dismissed with a note, by keyboard', async ({ page }) =>
   await page.goto('/sales/held');
 
   await expect(page.getByText('Its lines do not add up to its total.')).toBeVisible();
+  await expect(page.getByText('Example Ltd')).toBeVisible();
   await page.getByRole('button', { name: 'Decide on INV-1042' }).press('Enter');
   await expect(page.getByRole('form', { name: 'Decide on INV-1042' }).getByLabel('Note')).toBeFocused();
   await page.keyboard.type('Sent again by the till');

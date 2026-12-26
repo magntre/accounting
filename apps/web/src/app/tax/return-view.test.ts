@@ -73,7 +73,7 @@ test('what is left out is said: uncoded lines, unclaimed and earlier entries', (
     one.aside.map(({ title, total }) => [title, total]),
     [
       ['1 purchase without supply information, in no box', 1],
-      ['140 entries dated before this period, in no box', 140],
+      ['140 entries from earlier periods not recorded as filed', 140],
     ],
   );
   assert.match(one.heldBack, /^1 purchase is left out/);

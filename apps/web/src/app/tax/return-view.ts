@@ -6,7 +6,7 @@ import { boxes, codeLabels } from './nz-boxes.ts';
 
 export type Entry = { readonly id: string; readonly date: string; readonly what: string; readonly kind: string; readonly amount: string };
 
-const counted = (number: number, one: string, many: string) => `${number} ${number === 1 ? one : many}`;
+export const counted = (number: number, one: string, many: string) => `${number} ${number === 1 ? one : many}`;
 
 export type Box = { readonly number: string; readonly label: string; readonly working: string; readonly amount: string; readonly entries: Entry[] | null };
 
@@ -73,7 +73,8 @@ export function returnView(report: TaxReturnPreview, decimals: number, today: st
         total: unclaimed.length,
       },
       {
-        title: `${counted(unfiled.count, 'entry', 'entries')} dated before this period, in no box`,
+        title: `${counted(unfiled.count, 'entry', 'entries')} from earlier periods not recorded as filed`,
+        help: 'They are not in this return. Show the period each one is dated in and record its return. For a period filed before these books, whoever runs the server can mark it as filed elsewhere.',
         entries: unfiled.items.map((item) => entry(item)),
         total: unfiled.count,
       },

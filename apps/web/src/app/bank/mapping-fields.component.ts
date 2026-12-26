@@ -1,7 +1,7 @@
 import { Component, computed, input, linkedSignal, signal } from '@angular/core';
 import { largestFile } from '../books/books-api.ts';
 import type { BankMapping } from './accounts-api.ts';
-import { columnsAt, fileRows, headingAt, headings, isLine, mostColumns, shownForWidth, type FileRow } from './file-columns.ts';
+import { columnsAt, fileRows, headingAt, headings, isLine, isUtf8, mostColumns, shownForWidth, type FileRow } from './file-columns.ts';
 
 @Component({
   selector: 'app-mapping-fields',
@@ -13,7 +13,9 @@ import { columnsAt, fileRows, headingAt, headings, isLine, mostColumns, shownFor
       <input #chooser type="file" accept=".csv,text/csv" (change)="read($event)" />
     </label>
     <p class="muted">The file is read here in your browser. It is not sent or kept.</p>
-    @if (unread()) {
+    @if (unread() === 'not-utf-8') {
+      <p role="alert">That file is not UTF-8 text. Save it again as UTF-8, or write the headings below instead.</p>
+    } @else if (unread()) {
       <p role="alert">That file could not be read as CSV of at most {{ size }} KB. Write the headings below instead.</p>
     }
     @if (view) {
@@ -164,7 +166,7 @@ export class MappingFieldsComponent {
   protected readonly chosen = linkedSignal<BankMapping>(() => this.mapping() ?? { skip: 0, date: { column: '', format: 'DD/MM/YYYY' }, amount: '', description: [] });
   protected readonly rows = signal<readonly FileRow[] | null>(null);
   protected readonly at = signal(0);
-  protected readonly unread = signal(false);
+  protected readonly unread = signal<'' | 'not-utf-8' | 'not-csv'>('');
   protected readonly shown = computed(() => {
     const rows = this.rows();
     if (!rows) return null;
@@ -201,7 +203,7 @@ export class MappingFieldsComponent {
     const bytes = file.size > largestFile ? null : await file.arrayBuffer().catch(() => null);
     const rows = bytes && fileRows(new Uint8Array(bytes));
     if (!rows) chooser.value = '';
-    this.unread.set(!rows);
+    this.unread.set(rows ? '' : bytes && !isUtf8(new Uint8Array(bytes)) ? 'not-utf-8' : 'not-csv');
     this.rows.set(rows);
     if (rows) this.headingsOn(rows[headingAt(rows)]!.skip);
   }

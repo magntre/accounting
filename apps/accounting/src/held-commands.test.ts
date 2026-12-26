@@ -4,7 +4,7 @@ import { exit } from './command.ts';
 import type { Host } from './command.ts';
 import { heldCommands } from './held-commands.ts';
 import type { Database } from './database/database.ts';
-import { judgeNote } from './invoices/held.ts';
+import { judgeNote, oneLine } from './invoices/held.ts';
 
 async function held(verb: string, answer: unknown) {
   const lines: string[] = [];
@@ -33,4 +33,11 @@ test('the held commands say what happened, and fail when nothing was taken', asy
 test('a note is 1 to 500 characters on one line', () => {
   assert.equal(judgeNote('x'.repeat(500)), undefined);
   for (const note of ['', 'x'.repeat(501), 'two\nlines', 'two\u2028lines', 'bell\u0007']) assert.ok(judgeNote(note), JSON.stringify(note));
+});
+
+test('a name shown in the list is one line, cut to its length, or nothing', () => {
+  assert.equal(oneLine('Example\n\u2028 Ltd', 100), 'Example Ltd');
+  assert.equal(oneLine('😀😀😀', 2), '😀😀');
+  assert.equal(oneLine(undefined, 100), '');
+  assert.equal(oneLine(7, 100), '');
 });

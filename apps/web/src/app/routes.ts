@@ -1,7 +1,7 @@
 import { inject } from '@angular/core';
 import { Router, type CanActivateFn, type Route, type Routes } from '@angular/router';
 import { menu } from './menu.ts';
-import { NotBuiltComponent, NotFoundComponent } from './pages.component.ts';
+import { NotFoundComponent } from './pages.component.ts';
 import { SESSION } from './services.ts';
 
 const signedIn: CanActivateFn = async () => {
@@ -48,7 +48,7 @@ export const routes: Routes = [
         ...section.pages.map((page) => ({
           path: page.path,
           title: titled(page.label),
-          ...(built[page.path] ?? { component: NotBuiltComponent, data: { heading: page.label } }),
+          ...built[page.path],
         })),
       ]),
       {

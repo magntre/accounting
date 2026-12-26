@@ -1,5 +1,5 @@
 import { Component, computed, inject, input, type OnChanges } from '@angular/core';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { API, SESSION } from '../services.ts';
 import { ages, owedView } from './owed-view.ts';
@@ -10,7 +10,7 @@ import { BusinessNameComponent } from './business-name.component.ts';
 
 @Component({
   selector: 'app-owed',
-  imports: [BusinessNameComponent, NoticeComponent],
+  imports: [RouterLink, BusinessNameComponent, NoticeComponent],
   template: `
     @let now = store.state();
     <app-business-name />
@@ -117,7 +117,12 @@ import { BusinessNameComponent } from './business-name.component.ts';
               <p class="muted">{{ table.matches }}</p>
             }
             @if (table.differs) {
-              <app-notice>{{ table.differs }}</app-notice>
+              <app-notice>
+                {{ table.differs }}
+                @if (table.account) {
+                  <a routerLink="/reports/account-lines" [queryParams]="{ account: table.account, to: now.report.date, asOf: now.report.date }">See the entries of account {{ table.account }}</a>
+                }
+              </app-notice>
             }
             @if (table.unchecked) {
               <p class="muted">{{ table.unchecked }}</p>

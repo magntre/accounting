@@ -18,7 +18,7 @@ test('every page sits under its section, once, with a permission', () => {
 test('a page without permission is not listed, and an emptied section goes with it', () => {
   const visible = visibleMenu((permission) => permission === 'settings.read');
   assert.deepEqual(visible.map((section) => section.id), ['settings']);
-  assert.deepEqual(visible[0]?.pages.map((page) => page.path), ['settings/chart', 'settings/opening', 'settings/business']);
+  assert.deepEqual(visible[0]?.pages.map((page) => page.path), ['settings/chart', 'settings/opening']);
 });
 
 test('the section of an address is its first segment', () => {
@@ -36,4 +36,14 @@ test('every section has its own colour and pale tint, light and dark', () => {
     }
     assert.match(tokens, new RegExp(`\\[data-section='${id}'\\] \\{\\s*--section: var\\(--${id}\\);\\s*--section-pale: var\\(--${id}-pale\\);`), id);
   }
+});
+
+test('every page in the menu has a screen', () => {
+  const routes = readFileSync(new URL('./routes.ts', import.meta.url), 'utf8');
+  for (const { path } of menu.flatMap((section) => section.pages)) assert.ok(routes.includes(`'${path}': {`), path);
+});
+
+test('a page is listed by its own permission, not by its section', () => {
+  const sections = [{ id: 'a', label: 'A', pages: [{ path: 'a/b', label: 'B', permission: 'a.read' }, { path: 'a/c', label: 'C', permission: 'a.other' }] }];
+  assert.deepEqual(visibleMenu((permission) => permission === 'a.other', sections)[0]?.pages.map((page) => page.label), ['C']);
 });
