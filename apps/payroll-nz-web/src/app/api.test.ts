@@ -39,3 +39,19 @@ test('hours are entered and approved as the server reads them', async () => {
   await api.approveHours(['a', 'b']);
   assert.deepEqual(sent, [['/api/hours', entry], ['/api/hours/approvals', { ids: ['a', 'b'] }]]);
 });
+
+test('leave is asked for, entered and approved on its own routes, and a period taken only whole', async () => {
+  const period = { from: '2026-12-21', to: '2027-02-14', entries: [], mayApprove: [] };
+  const asked: string[] = [];
+  const api = new Api(async (path, init) => {
+    asked.push(`${init.method} ${path}`);
+    return init.method === 'GET' ? Response.json(period) : new Response(null, { status: 204 });
+  });
+  assert.deepEqual(await api.leave('2026-12-14'), period);
+  await api.enterLeave({ employmentId: 'e', date: '2026-12-21', kind: 'sick', hoursHundredths: '800' });
+  await api.approveLeave(['l']);
+  assert.deepEqual(asked, ['GET /api/leave?day=2026-12-14', 'POST /api/leave', 'POST /api/leave/approvals']);
+  for (const missing of ['from', 'to', 'entries', 'mayApprove']) {
+    await assert.rejects(answering({ ...period, [missing]: undefined }).leave(), { code: 'bad_answer' });
+  }
+});

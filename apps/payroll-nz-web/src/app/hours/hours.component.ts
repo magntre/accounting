@@ -2,9 +2,10 @@ import { Component, computed, effect, inject, input, untracked, viewChild, type 
 import { RouterLink } from '@angular/router';
 import { formatDay } from '../../../../../libs/web/src/format.ts';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
+import { approvable, showHours, standing } from '../days.ts';
 import { API } from '../services.ts';
 import { editing, HoursStore } from './hours-state.ts';
-import { approvable, showHours, weekdays } from './hours.ts';
+import { weekdays } from './hours.ts';
 
 @Component({
   selector: 'app-hours',
@@ -21,7 +22,7 @@ import { approvable, showHours, weekdays } from './hours.ts';
       </app-notice>
       <button type="button" (click)="store.load()">Try again</button>
     } @else if (now.kind === 'ready') {
-      @let shown = now.week;
+      @let shown = now.view;
       @if (now.problem) {
         <app-notice wrong>{{ now.problem }}</app-notice>
       }
@@ -53,7 +54,7 @@ import { approvable, showHours, weekdays } from './hours.ts';
                         @if (record.overtimeHundredths !== '0') {
                           <div>+ {{ hours(record.overtimeHundredths) }} overtime</div>
                         }
-                        <div class="muted">{{ record.approvedBy === null ? 'Waiting' : 'Approved' }}</div>
+                        <div class="muted">{{ standing(record) }}</div>
                       }
                       @if (cell.mayEnter) {
                         <button class="quiet" type="button" [attr.aria-label]="(cell.record ? 'Change ' : 'Enter ') + row.name + ', ' + day(cell.date)" (click)="store.pick({ employmentId: row.employmentId, date: cell.date })">
@@ -126,6 +127,7 @@ export class HoursComponent {
   protected readonly weekdays = weekdays;
   protected readonly hours = showHours;
   protected readonly approvable = approvable;
+  protected readonly standing = standing;
   private readonly firstField = viewChild<ElementRef<HTMLInputElement>>('ordinary');
   readonly #year = new Date().getFullYear();
 

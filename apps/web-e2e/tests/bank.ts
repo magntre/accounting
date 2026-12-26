@@ -52,6 +52,7 @@ const choices: CodingChoices = {
   taxCodes: [{ code: 'standard_sale', label: 'GST on sales', direction: 'sale', reasons: [], supplyInfo: false }],
   accounts: [{ code: '4000', name: 'Sales', type: 'income', role: null }],
   documents: [{ id: 'd', kind: 'invoice', number: 'INV-0042', party: 'Kowhai Cafe', date: '2026-03-01', outstanding: { amount: '241500', currency: 'NZD' } }],
+  last: null,
 };
 
 const money = (amount: string) => ({ amount, currency: 'NZD' });
@@ -67,11 +68,13 @@ const plan: CodingPlan = {
   ],
   tax: [{ row: 1, code: 'standard_sale', net: money('210000'), tax: money('31500'), gross: money('241500') }],
   paid: [],
+  contact: null,
+  note: null,
   warnings: [],
   hints: [],
 };
 
-const coded: LineCoding = { coding: { key: 'bank:a:1', state: 'booked', refusal: null, undo: null, entry: [
+const coded: LineCoding = { coding: { key: 'bank:a:1', state: 'booked', refusal: null, contact: null, note: null, undo: null, entry: [
   { code: '1000', name: 'Everyday account', side: 'credit', amount: money('18430') },
   { code: '5100', name: 'Repairs', side: 'debit', amount: money('16026') },
   { code: '2200', name: 'GST', side: 'debit', amount: money('2404') },

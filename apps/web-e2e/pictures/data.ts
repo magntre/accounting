@@ -41,6 +41,7 @@ const choices: CodingChoices = {
   ],
   accounts: chart.map((account) => ({ ...account, role: null })),
   documents: [],
+  last: null,
 };
 
 const plan: CodingPlan = {
@@ -54,6 +55,8 @@ const plan: CodingPlan = {
   ],
   tax: [{ row: 1, code: 'standard_sale', net: money('210000'), tax: money('31500'), gross: money('241500') }],
   paid: [],
+  contact: null,
+  note: null,
   warnings: [],
   hints: [],
 };
