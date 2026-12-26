@@ -51,9 +51,8 @@ then has one row with only the note.
 ## Booked later
 
 Something dated in a locked period is booked on the first open day, so the
-balances of a day before that do not have it. **Owed by age** still lists such an
-invoice or bill under its own date, and so differs from its control account.
-The downloaded file of
+balances of a day before that do not have it, and a payment coded so does not yet
+lower what **Owed by age** shows as owing. The downloaded file of
 **Balance sheet** and of **Owed by age** lists what is dated on or before the
 report's date and booked after it, with both dates: on the balance sheet for
 each bank account, and on owed by age for what is owed to and by you. Bookings
