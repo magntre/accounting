@@ -52,6 +52,17 @@ export const waitingForLedger = ({ booking, voided, payments, credits }: Pick<Do
   payments.some((payment) => payment.booked === 'pending' || payment.undoing) ||
   credits.some((credit) => credit.booked === 'pending');
 
+export type TaxItem = { readonly id: string; readonly due: string; readonly undo: boolean; readonly said: string };
+
+export function taxItems(offered: DocumentDetail['payments'][number]['writeOffs'], home: string, day: (date: string) => string): TaxItem[] {
+  if (!offered) return [];
+  const figure = ({ amount, decimals }: { amount: DocumentDetail['total']; decimals: number | null }) => money(amount, decimals, home);
+  return [
+    ...offered.written.map((each) => ({ id: each.id, due: '', undo: each.undoable, said: `GST of ${figure(each)} on line ${each.line} written off on ${day(each.day)}: ${each.reason}` })),
+    ...offered.writable.map((each) => ({ id: each.due, due: each.due, undo: false, said: `GST of ${figure(each)} on line ${each.line} is not claimed yet: its supply information is missing.` })),
+  ];
+}
+
 export function documentView(document: DocumentDetail, kind: Kind, books: Books & { readonly timeZone: string }) {
   const side = sides[kind];
   const row = documentLine(document, kind, books);
@@ -94,14 +105,15 @@ export function documentView(document: DocumentDetail, kind: Kind, books: Books 
     tax: figure(document.tax),
     total: figure(document.total),
     payments: paymentLines(document, kind, books).map((payment, at) => {
-      const { bankLine, refusal } = document.payments[at]!;
-      return { ...payment, bankLine: bankLine && { id: bankLine.id, account: bankLine.account, label: `Bank line of ${day(bankLine.date)}` }, refusal };
+      const { bankLine, refusal, writeOffs } = document.payments[at]!;
+      return { ...payment, bankLine: bankLine && { id: bankLine.id, account: bankLine.account, label: `Bank line of ${day(bankLine.date)}` }, refusal, tax: taxItems(writeOffs, books.currency, day) };
     }),
     credits: document.credits.map((credit) => ({
       day: day(credit.date),
       number: credit.number,
       reason: credit.reason,
       amount: figure(credit.amount),
+      tax: taxItems(credit.writeOffs, books.currency, day),
       ...credits[credit.booked],
     })),
     left: voided ? null : owing < 0n ? { label: 'Paid over by', amount: figure(over) } : { label: side.left, amount: figure(document.owing) },

@@ -18,13 +18,14 @@ import { RefundComponent } from './refund.component.ts';
 import { TakeBackComponent } from './take-back.component.ts';
 import { decimalsFor, mayDiscard } from './draft-view.ts';
 import { VoidBillComponent } from './void.component.ts';
+import { WriteOffComponent } from './write-off.component.ts';
 import { documentsProblem, pageWords } from './documents-view.ts';
 
 const lookAgainAfter = [1000, 2000, 4000, 8000, 16000];
 
 @Component({
   selector: 'app-document',
-  imports: [FilePanelComponent, FilesLinkComponent, NoticeComponent, PageComponent, PaidOtherComponent, RefundComponent, RouterLink, TakeBackComponent, VoidBillComponent],
+  imports: [FilePanelComponent, FilesLinkComponent, NoticeComponent, PageComponent, PaidOtherComponent, RefundComponent, RouterLink, TakeBackComponent, VoidBillComponent, WriteOffComponent],
   template: `
     @let shown = view();
     <app-page [heading]="shown?.title ?? words.one">
@@ -120,6 +121,9 @@ const lookAgainAfter = [1000, 2000, 4000, 8000, 16000];
                         @if (payment.takeBack && mayTakeBack()) {
                           <app-take-back [document]="id()" [kind]="kind" [payment]="payment.takeBack" [amount]="payment.back!" (done)="changedNow()" />
                         }
+                        @for (item of payment.tax; track item.id) {
+                          <app-write-off [bill]="id()" [item]="item" (done)="changedNow()" />
+                        }
                       </td>
                       <td class="amount">{{ payment.amount }}</td>
                     </tr>
@@ -160,6 +164,9 @@ const lookAgainAfter = [1000, 2000, 4000, 8000, 16000];
                           <span class="muted">{{ credit.reason }}</span>
                           @if (credit.state) {
                             <span [class]="credit.wrong ? 'wrong' : 'muted'">{{ credit.state }}</span>
+                          }
+                          @for (item of credit.tax; track item.id) {
+                            <app-write-off [bill]="id()" [item]="item" (done)="changedNow()" />
                           }
                         </td>
                         <td class="amount">{{ credit.amount }}</td>

@@ -39,7 +39,8 @@ of the boxes. On a narrow one they are below.
 Look for notes above the figures, such as bank lines that are not coded.
 
 A purchase whose **Tax invoice** you did not mark as held is left out. This page
-calls that "supply information".
+calls that "supply information". If you will never have it, you can
+[write off the GST](paying-invoices-and-bills.md#gst-you-will-not-claim).
 
 Also look below the boxes, where entries that are in no box are listed.
 

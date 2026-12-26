@@ -39,6 +39,14 @@ export async function documentPage(api: Api, kind: Kind, before: string | null, 
 
 const atBill = (route: string, id: string, payment = '') => `/${route.replace(':id', encodeURIComponent(id)).replace(':payment', encodeURIComponent(payment))}`;
 
+export async function writeOffTax(api: Api, bill: string, asked: { id: string; due: string; reason: string }, bookOn?: string): Promise<void> {
+  await api.post(`${atBill(routes.purchaseBillWriteOff, bill)}${onDay(bookOn)}`, asked);
+}
+
+export async function undoWriteOff(api: Api, bill: string, writeOff: string, bookOn?: string): Promise<void> {
+  await api.post(`${atBill(routes.purchaseBillWriteOffUndo.replace(':writeOff', encodeURIComponent(writeOff)), bill)}${onDay(bookOn)}`, {});
+}
+
 export async function payOther(api: Api, id: string, paid: { id: string; date: string; account: string; amount: string }, bookOn?: string): Promise<void> {
   await api.post(`${atBill(routes.purchaseBillPaidOther, id)}${onDay(bookOn)}`, paid);
 }
@@ -68,12 +76,21 @@ const eventKinds = {
 
 const creditStates = { booked: true, pending: true, not_booked: true } satisfies Record<DocumentCredit['booked'], true>;
 
+type TaxWriteOffs = NonNullable<DocumentDetail['payments'][number]['writeOffs']>;
+
+function isWriteOffs(offered: Partial<TaxWriteOffs> | undefined): boolean {
+  if (offered === undefined) return true;
+  const item = (each: { line?: unknown; amount?: Money; decimals?: unknown }) => typeof each.line === 'number' && isMoney(each.amount) && (each.decimals === null || typeof each.decimals === 'number');
+  return Array.isArray(offered.writable) && offered.writable.every((each) => item(each) && text(each.due)) &&
+    Array.isArray(offered.written) && offered.written.every((each) => item(each) && [each.id, each.day, each.reason].every(text) && typeof each.undoable === 'boolean');
+}
+
 export async function oneDocument(api: Api, kind: Kind, id: string): Promise<DocumentDetail> {
   const body = (await api.get(`/${paths[kind].one.replace(':id', encodeURIComponent(id))}`)) as Partial<DocumentDetail> | undefined;
   const paid = (payment: Partial<DocumentDetail['payments'][number]> | null) =>
     text(payment?.date) && isMoney(payment.amount) && ['bank', 'sender', 'other'].includes(payment.from as string) && ['booked', 'pending', 'not_booked', 'reversed'].includes(payment.booked as string);
   const line = (each: Partial<DocumentDetail['lines'][number]> | null) => text(each?.account?.code) && text(each.account.name) && [each.net, each.tax, each.gross].every(isMoney);
-  if (!body || !isRow(body) || !Array.isArray(body.payments) || !body.payments.every(paid)) throw badAnswer();
+  if (!body || !isRow(body) || !Array.isArray(body.payments) || !body.payments.every(paid) || !body.payments.every(({ writeOffs }) => isWriteOffs(writeOffs))) throw badAnswer();
   const reached = body.contact === null || Array.isArray(body.contact?.addressLines);
   const banked = body.payments.every(({ bankLine }) => bankLine === null || (text(bankLine?.account) && text(bankLine.date)));
   if (!reached || !banked) throw badAnswer();
@@ -87,7 +104,7 @@ export async function oneDocument(api: Api, kind: Kind, id: string): Promise<Doc
   if (!voided || !Array.isArray(body.actions) || !body.actions.every(text)) throw badAnswer();
   const credited = (each: Partial<DocumentDetail['credits'][number]> | null) =>
     [each?.number, each?.date, each?.reason].every(text) && isMoney(each!.amount) && Object.hasOwn(creditStates, each!.booked as string);
-  if (!Array.isArray(body.credits) || !body.credits.every(credited)) throw badAnswer();
+  if (!Array.isArray(body.credits) || !body.credits.every(credited) || !body.credits.every(({ writeOffs }) => isWriteOffs(writeOffs))) throw badAnswer();
   if (!Array.isArray(body.lines) || !body.lines.every(line) || ![body.net, body.tax].every(isMoney) || !state(body.booking)) throw badAnswer();
   return body as DocumentDetail;
 }

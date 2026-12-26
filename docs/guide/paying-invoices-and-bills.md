@@ -42,6 +42,19 @@ back stays counted until the ledger has the reversal.
 A bill in another currency than your books cannot be paid this way. Pay it from
 a bank line.
 
+## GST you will not claim
+
+GST on a bill stays out of your returns while you do not hold its supply
+information. If you will never get it, open the bill. Under the payment or credit
+note that shows the GST, choose **Write off GST**, say why, and confirm. The GST
+is added to the cost in the line's account, dated today, and leaves your returns.
+
+**Undo write-off** reverses it, and the GST waits for supply information again.
+While a write-off stands, its payment or coding cannot be taken back.
+
+Only an owner can write off GST. It cannot be done once a return recorded as
+filed holds the GST: that needs an amendment.
+
 ## The files of a bill or an invoice
 
 **Attach a file** on a draft bill, a bill or an invoice adds a PDF, JPEG or PNG
