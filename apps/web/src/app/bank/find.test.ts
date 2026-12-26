@@ -18,6 +18,7 @@ const choices = {
   taxCodes: [],
   accounts: [account('4000', 'Sales'), account('4100', 'Sales of services'), account('6100', 'Rent')],
   documents: [open('a', 'INV-4', '100'), open('b', 'INV-42', '900'), open('c', 'INV-7', '2500')],
+  last: null,
 };
 
 const ids = (text: string, amount: bigint) => fitting(choices.documents, { amount, text }).map((each) => each.id);

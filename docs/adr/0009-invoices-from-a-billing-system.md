@@ -1,6 +1,6 @@
 # 0009. Invoices from a billing system
 
-Status: accepted, 2026-12-25
+Status: accepted, 2026-12-25, amended 2026-12-26
 
 ## Context
 
@@ -13,7 +13,9 @@ and their payments. The contract is `magntre.invoices.v1`, whose page is
 - Accounting implements the contract from a pinned copy, on the listener that
   serves bank feeds, under the scope `accounting.invoices`. The core grants a
   caller each scope on its own, so a feed gets no invoice call.
-- A contact is one row per tenant and source id. A request with an earlier
+- A sent contact is one row per tenant and source id. A contact named when a
+  bank line is coded has no source id, and every contact has an id of the books'
+  own. A request with an earlier
   `changed_at` than the stored one changes nothing, as the contract's page says.
   It is not a booked fact. Nothing of it is logged or sent to the ledger.
 - `ReceiveInvoice` books in the transaction that keeps the delivery and answers
