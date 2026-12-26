@@ -10,6 +10,8 @@ import { oneDocument, type Kind } from './documents-api.ts';
 import { offersCreditNote } from './credit-note-state.ts';
 import { documentView, waitingForLedger } from './document-view.ts';
 import { FilePanelComponent } from './file-panel.component.ts';
+import { FilesLinkComponent } from './files-link.component.ts';
+import { pageFiles } from './files-parts.ts';
 import { PaidOtherComponent } from './paid-other.component.ts';
 import { otherWay } from './paid-other-state.ts';
 import { TakeBackComponent } from './take-back.component.ts';
@@ -21,7 +23,7 @@ const lookAgainAfter = [1000, 2000, 4000, 8000, 16000];
 
 @Component({
   selector: 'app-document',
-  imports: [FilePanelComponent, NoticeComponent, PageComponent, PaidOtherComponent, RouterLink, TakeBackComponent, VoidBillComponent],
+  imports: [FilePanelComponent, FilesLinkComponent, NoticeComponent, PageComponent, PaidOtherComponent, RouterLink, TakeBackComponent, VoidBillComponent],
   template: `
     @let shown = view();
     <app-page [heading]="shown?.title ?? words.one">
@@ -57,7 +59,10 @@ const lookAgainAfter = [1000, 2000, 4000, 8000, 16000];
         <div class="beside">
           <div>
           <section>
-            <h2 id="lines">Lines</h2>
+            <div class="titled">
+              <h2 id="lines">Lines</h2>
+              <app-files-link [files]="files" />
+            </div>
             <table class="rows" aria-labelledby="lines">
               <thead>
                 <tr>
@@ -195,7 +200,7 @@ const lookAgainAfter = [1000, 2000, 4000, 8000, 16000];
             }
           }
           </div>
-          <app-file-panel [of]="kind" [id]="id()" />
+          <app-file-panel [files]="files" />
         </div>
       }
     </app-page>
@@ -277,7 +282,7 @@ export class DocumentComponent {
   readonly #api = inject(API);
   readonly #session = inject(SESSION);
   readonly #kind = inject(ActivatedRoute).snapshot.data['kind'] as Kind;
-  protected readonly kind = this.#kind;
+  protected readonly files = pageFiles(this.#kind, () => this.id());
   protected readonly words = pageWords[this.#kind];
   protected readonly list = this.#kind === 'sales' ? '/sales/invoices' : '/purchases/bills';
   protected readonly problem = documentsProblem;

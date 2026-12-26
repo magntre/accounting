@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { signal } from '@angular/core';
+import { routes } from '../../../../../libs/api/src/routes.ts';
 import type { Api } from '../api.ts';
-import { documentFiles, isImage, rememberedOpen, rememberOpen } from './file-panel.ts';
+import { filesAt } from '../files/files-api.ts';
+import { holderOf, isImage, mayWithFiles, PageFiles, rememberedOpen, rememberOpen } from './file-panel.ts';
 
 const held = () => {
   const kept = new Map<string, string>();
@@ -26,17 +29,73 @@ test('a browser that keeps nothing leaves the panel open and does not fail', () 
   assert.equal(rememberedOpen(refusing, 'Robin Vale'), true);
 });
 
+const png = { id: 'f', name: 'receipt.png', type: 'image/png' as const, bytes: 10, addedAt: '2026-07-01T00:00:00.000Z' };
+const storage = { usedBytes: 10, quotaBytes: 100, nearlyFull: false };
+const reader = () => ({ user: { name: 'Robin Vale' }, permissions: ['files.read'] as const });
+
 test('a file listed without its type is a bad answer, not a picture to guess at', async () => {
-  const file = { id: 'f', name: 'receipt.png', bytes: 10, addedAt: '2026-07-01T00:00:00.000Z' };
-  const api = { get: async () => ({ files: [file], storage: { usedBytes: 10, quotaBytes: 100, nearlyFull: false } }) } as unknown as Api;
-  await assert.rejects(documentFiles(api, 'sales', 'a'), { code: 'bad_answer' });
+  const api = { get: async () => ({ files: [{ ...png, type: undefined }], storage }) } as unknown as Api;
+  const files = new PageFiles(api, 'sales', () => 'a', reader, held());
+  await files.store().load();
+  assert.equal(files.store().state().kind, 'failed');
+  await assert.rejects(filesAt(api, holderOf('sales', 'a').list, 'a'), { code: 'bad_answer' });
 });
 
 test('each kind of document asks for its own files, and only pictures are previewed', async () => {
   const asked: string[] = [];
-  const file = { id: 'f', name: 'receipt.png', type: 'image/png' as const, bytes: 10, addedAt: '2026-07-01T00:00:00.000Z' };
-  const api = { get: async (path: string) => (asked.push(path), { files: [file], storage: { usedBytes: 10, quotaBytes: 100, nearlyFull: false } }) } as unknown as Api;
-  for (const kind of ['sales', 'purchases', 'draft'] as const) assert.deepEqual(await documentFiles(api, kind, 'a b'), [file]);
+  const api = { get: async (path: string) => (asked.push(path), { files: [png], storage }) } as unknown as Api;
+  for (const kind of ['sales', 'purchases', 'draft'] as const) {
+    const files = new PageFiles(api, kind, () => 'a b', reader, held());
+    await files.store().load();
+    assert.deepEqual(files.chosen(), png);
+  }
   assert.deepEqual(asked, ['/api/sales/invoices/a%20b/files', '/api/purchases/bills/a%20b/files', '/api/purchases/drafts/a%20b/files']);
-  assert.deepEqual((['image/png', 'image/jpeg', 'application/pdf'] as const).map((type) => isImage({ ...file, type })), [true, true, false]);
+  assert.deepEqual(
+    (['sales', 'purchases', 'draft'] as const).map((kind) => holderOf(kind, 'a').remove),
+    [routes.salesInvoiceFileRemove, routes.purchaseBillFileRemove, routes.purchaseDraftFileRemove],
+  );
+  assert.deepEqual((['image/png', 'image/jpeg', 'application/pdf'] as const).map((type) => isImage({ ...png, type })), [true, true, false]);
+});
+
+test('a draft takes files with the right to write drafts, a bill with the rights to files', () => {
+  const offered = (of: 'draft' | 'purchases', ...permissions: Parameters<typeof mayWithFiles>[1] & {}) => Object.values(mayWithFiles(of, permissions));
+  assert.deepEqual(offered('draft', 'files.read', 'purchases.drafts.write'), [true, true, true]);
+  assert.deepEqual(offered('purchases', 'files.read', 'purchases.drafts.write'), [true, false, false]);
+  assert.deepEqual(offered('purchases', 'files.read', 'documents.files.add'), [true, true, false]);
+  assert.deepEqual(offered('purchases', 'files.read', 'documents.files.remove'), [true, false, true]);
+  assert.deepEqual(offered('draft', 'documents.files.add'), [false, false, false]);
+});
+
+test('a file just attached is the one shown, with the panel open, and another page starts clean', async () => {
+  const other = { ...png, id: 'g', name: 'second.png' };
+  const files = [png];
+  const api = {
+    get: async () => ({ files: [...files], storage }),
+    postFile: async () => (files.push(other), { id: 'g' }),
+  } as unknown as Api;
+  const kept = held();
+  rememberOpen(kept, 'Robin Vale', false);
+  const source = signal('a');
+  const page = new PageFiles(api, 'purchases', source, reader, kept);
+  await page.store().load();
+  assert.deepEqual([page.open(), page.chosen()?.id], [false, 'f']);
+  await page.add(new File(['x'], 'second.png', { type: 'image/png' }));
+  assert.deepEqual([page.open(), page.chosen()?.id, rememberedOpen(kept, 'Robin Vale')], [true, 'g', false]);
+  source.set('b');
+  assert.deepEqual([page.ready(), page.picked()], [undefined, '']);
+});
+
+test('a file that arrives after another page was opened does not change that page', async () => {
+  let arrive = (_answer: unknown) => {};
+  const api = { get: async () => ({ files: [png], storage }), postFile: () => new Promise((resolve) => (arrive = resolve)) } as unknown as Api;
+  const source = signal('a');
+  const kept = held();
+  rememberOpen(kept, 'Robin Vale', false);
+  const page = new PageFiles(api, 'purchases', source, reader, kept);
+  await page.store().load();
+  const sent = page.add(new File(['x'], 'late.png', { type: 'image/png' }));
+  source.set('b');
+  arrive({ id: 'g' });
+  await sent;
+  assert.deepEqual([page.open(), page.picked()], [false, '']);
 });

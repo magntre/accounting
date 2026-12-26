@@ -348,6 +348,7 @@ test('an attached file stands beside the bill, another can be picked, and hiding
 
   const hide = page.getByRole('button', { name: 'Hide files (3)' });
   await expect(hide).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.getByRole('button', { name: /Attach a file|Remove/ })).toHaveCount(0);
   await expect(page.getByRole('img', { name: 'receipt.png' })).toHaveJSProperty('naturalWidth', 1);
   await page.getByRole('combobox', { name: 'File shown' }).selectOption('three');
   await expect(page.getByText('This picture cannot be previewed.')).toBeVisible();
@@ -356,7 +357,44 @@ test('an attached file stands beside the bill, another can be picked, and hiding
   await expect(page.getByRole('link', { name: 'terms.pdf' })).toHaveAttribute('download', 'terms.pdf');
   await hide.press('Enter');
   await expect(page.getByRole('link', { name: 'terms.pdf' })).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Show files (3)' })).toBeFocused();
 
   await page.reload();
   await expect(page.getByRole('button', { name: 'Show files (3)' })).toHaveAttribute('aria-expanded', 'false');
+});
+
+test('a draft takes its first file and gives it up again only after being asked', async ({ page }) => {
+  const listed: object[] = [];
+  const files = `**/api/purchases/drafts/${draft.id}/files`;
+  await draftBill(page);
+  await page.route('**/api/session', (route) => route.fulfill({ json: { user: { name: 'Robin Vale' }, permissions: ['files.read', 'purchases.drafts.write'], currency: 'NZD', decimals: 2, timeZone: 'Pacific/Auckland' } }));
+  await page.route(files, (route) => {
+    if (route.request().method() !== 'POST') return route.fulfill({ json: { files: listed, storage: { usedBytes: 0, quotaBytes: 100_000, nearlyFull: false } } });
+    listed.push({ id: 'one', name: 'receipt.pdf', type: 'application/pdf', bytes: 1200, addedAt: '2026-07-01T00:00:00.000Z' });
+    return route.fulfill({ json: { id: 'one' } });
+  });
+  let removals = 0;
+  await page.route(`${files}/one/remove`, (route) => {
+    removals++;
+    listed.pop();
+    return route.fulfill({ json: {} });
+  });
+  await page.goto(`/purchases/bills/drafts/${draft.id}`);
+
+  const attach = page.getByRole('button', { name: 'Attach a file' });
+  const chooser = page.waitForEvent('filechooser');
+  await attach.press('Enter');
+  await (await chooser).setFiles({ name: 'receipt.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4') });
+  await expect(page.getByRole('heading', { name: 'Files' })).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: 'Attached: receipt.pdf.' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Remove this file' }).press('Enter');
+  await expect(page.getByRole('button', { name: 'Keep it' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: 'Remove this file' })).toBeFocused();
+  expect(removals).toBe(0);
+  await page.keyboard.press('Enter');
+  await page.getByRole('button', { name: 'Remove it' }).press('Enter');
+  await expect(page.getByRole('heading', { name: 'Files' })).toBeHidden();
+  await expect(attach).toBeFocused();
 });

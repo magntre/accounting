@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Api } from '../api.ts';
-import { LineFilesStore, unfit, type LineFilesState } from './line-files-state.ts';
+import { FilesStore, lineHolder, unfit, type FilesState } from './files-state.ts';
 
-type Ready = Extract<LineFilesState, { kind: 'ready' }>;
+type Ready = Extract<FilesState, { kind: 'ready' }>;
 
-const file = { id: 'f', name: 'Kōwhai receipt.pdf', type: 'application/pdf', bytes: 2400, addedAt: '2026-03-20T12:00:00Z' };
+const file = { id: 'f', name: 'Kōwhai receipt.pdf', type: 'application/pdf' as const, bytes: 2400, addedAt: '2026-03-20T12:00:00Z' };
 const listed: [number, unknown] = [200, { files: [file], storage: { usedBytes: 2400, quotaBytes: 4000, nearlyFull: false } }];
 const refusal = (status: number, code: string, detail?: string): [number, unknown] => [status, { error: { code, requestId: 'r', details: detail ? [{ code: detail }] : [] } }];
 const upload = () => new File(['%PDF'], file.name, { type: 'application/pdf' });
@@ -17,7 +17,7 @@ async function opened(answer: [number, unknown] = [200, {}], read = listed) {
     const [status, body] = init.method === 'POST' ? answer : read;
     return new Response(JSON.stringify(body), { status });
   });
-  const store = new LineFilesStore(api, 'a b');
+  const store = new FilesStore(api, lineHolder('a b'));
   await store.load();
   return { store, sent, ready: () => store.state() as Ready };
 }
@@ -63,4 +63,38 @@ test('a refusal says what to do, and a lost answer shows what is on the line', a
 test('a list that cannot be read is said to have failed', async () => {
   const { store } = await opened([200, {}], [200, { files: [{ id: 1 }] }]);
   assert.equal(store.state().kind, 'failed');
+});
+
+test('a file the books already held is named as it is listed', async () => {
+  const { store, ready } = await opened([200, { id: 'f', added: false }]);
+  await store.add(new File(['%PDF'], 'again.pdf', { type: 'application/pdf' }));
+  assert.equal(ready().said, 'Attached: Kōwhai receipt.pdf. The books already held this file under that name.');
+});
+
+test('a list that cannot be read again after a file is sent still says it was attached', async () => {
+  let reads = 0;
+  const api = new Api(async (_path, init) => new Response(JSON.stringify(init.method === 'POST' ? {} : listed[1]), { status: init.method !== 'POST' && reads++ ? 503 : 200 }));
+  const store = new FilesStore(api, lineHolder('a'));
+  await store.load();
+  await store.add(upload());
+  assert.deepEqual(store.state(), { kind: 'failed', problem: 'Attached: Kōwhai receipt.pdf.' });
+});
+
+test('a removal reads the list again and says what was done, or why not, in the words of the page', async () => {
+  for (const [answer, said, problem] of [
+    [[200, {}], 'Taken off the bill: Kōwhai receipt.pdf.', ''],
+    [refusal(404, 'not_found'), '', 'That bill or file is no longer there.'],
+  ] as const) {
+    let reads = 0;
+    const api = new Api(async (_path, init) => {
+      if (init.method !== 'POST') reads++;
+      const [status, body] = init.method === 'POST' ? answer : listed;
+      return new Response(JSON.stringify(body), { status });
+    });
+    const store = new FilesStore(api, { ...lineHolder('a'), noun: 'bill' });
+    await store.load();
+    await store.remove(file);
+    const now = store.state() as Ready;
+    assert.deepEqual([reads, now.said, now.problem], [2, said, problem]);
+  }
 });

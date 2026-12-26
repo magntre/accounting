@@ -2,8 +2,8 @@ import { afterNextRender, Component, computed, ElementRef, inject, Injector, inp
 import type { ShownPermission } from '../../../../../libs/api/src/routes.ts';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { API, SESSION } from '../services.ts';
-import { contentPath, sizeText, type AttachedFile } from './line-files-api.ts';
-import { LineFilesStore } from './line-files-state.ts';
+import { contentPath, sizeText, type AttachedFile } from '../files/files-api.ts';
+import { FilesStore, lineHolder } from '../files/files-state.ts';
 
 @Component({
   selector: 'app-line-files',
@@ -91,11 +91,11 @@ export class LineFilesComponent implements OnInit {
     const now = this.#session.state();
     return now.kind === 'signed-in' ? (now.session.permissions ?? []) : [];
   });
-  protected store!: LineFilesStore;
+  protected store!: FilesStore;
   protected readonly path = contentPath;
 
   ngOnInit(): void {
-    this.store = new LineFilesStore(this.#api, this.line());
+    this.store = new FilesStore(this.#api, lineHolder(this.line()));
     if (this.may('files.read')) void this.store.load();
   }
 
