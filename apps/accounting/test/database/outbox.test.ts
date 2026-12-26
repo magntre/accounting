@@ -94,7 +94,7 @@ before(async () => {
 });
 
 after(async () => {
-  await connected('postgres', (client) => client.query(`DROP DATABASE ${name} WITH (FORCE)`), 'postgres');
+  await connected('postgres', (client) => client.query(`DROP DATABASE ${name}`), 'postgres');
 });
 
 test('the outbox commands list, send and verify what was saved', async (t) => {

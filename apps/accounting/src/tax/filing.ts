@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
-import type { TaxReturnRecord, TaxReturns } from '../../../../libs/api/src/routes.ts';
+import type { TaxPeriod, TaxReturnRecord, TaxReturns } from '../../../../libs/api/src/routes.ts';
 import { lockPostings } from '../books/opening-balances.ts';
 import type { Send } from '../books/submit-opening.ts';
 import type { Day, Period, ReturnFigures } from '../countries/tax.ts';
@@ -252,19 +252,22 @@ export async function markExternal(database: Database, tenant: string, end: Day,
   });
 }
 
+export async function nextReturn(client: PoolClient, tenant: string): Promise<TaxPeriod | null | Refused> {
+  const found = await registration(client, tenant);
+  if ('refused' in found) return found;
+  if (!found.history.length) return refused({ code: 'not-registered', message: 'not registered for tax' });
+  const next = nextToFile(found, await filedReturns(client, tenant, found));
+  return 'refused' in next ? null : next;
+}
+
 export async function taxReturns(database: Database, tenant: string): Promise<TaxReturns | Refused> {
   return database.withTenant(tenant, async (client) => {
-    const found = await registration(client, tenant);
-    if ('refused' in found) return found;
-    if (!found.history.length) return refused({ code: 'not-registered', message: 'not registered for tax' });
-    const next = nextToFile(found, await filedReturns(client, tenant, found));
+    const next = await nextReturn(client, tenant);
+    if (next && 'refused' in next) return next;
     const { rows } = await client.query<RecordRow>(
       `SELECT ${recordColumns} FROM ${recordedReturns} WHERE r.tenant_id = $1 ORDER BY r.period_end DESC, r.version DESC`,
       [tenant],
     );
-    return {
-      returns: rows.map(asRecord),
-      next: 'refused' in next ? null : next,
-    };
+    return { returns: rows.map(asRecord), next };
   });
 }

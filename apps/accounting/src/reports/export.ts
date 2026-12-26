@@ -32,10 +32,15 @@ function notes({ unsettled, final }: Noted, oneMoment = true, openBecause = 'the
   return [waiting, open, piecemeal].filter(Boolean).join('; ');
 }
 
+function noted(header: string[], rows: Cell[][], note: string): string {
+  const alone = header.map((column) => (column === 'note' ? note : ''));
+  return writeCsv(header, rows.length || !note ? rows : [alone]);
+}
+
 export function trialBalanceCsv(report: TrialBalance): string {
   const { accounts, totals, oneMoment } = report;
   const note = notes(report, oneMoment);
-  return writeCsv(
+  return noted(
     ['code', 'name', 'type', 'currency', 'debit', 'credit', 'note'],
     [
       ...accounts.map(({ code, name, type, ledgerKey, currency, debit, credit }) => [
@@ -49,13 +54,14 @@ export function trialBalanceCsv(report: TrialBalance): string {
       ]),
       ...totals.map(({ currency, debits, credits }) => ['', 'Total', '', currency, amount(debits), amount(credits), note]),
     ],
+    note,
   );
 }
 
 export function accountLinesCsv(pages: AccountLinesPage[]): string {
   const { account } = pages[0];
   const note = notes(pages.at(-1)!);
-  return writeCsv(
+  return noted(
     ['date', 'code', 'name', 'entry', 'entry id', 'currency', 'debit', 'credit', 'note', 'description'],
     pages.flatMap(({ lines }) =>
       lines.map(({ date, key, entryId, description, documents, debit, credit }) => [
@@ -71,6 +77,7 @@ export function accountLinesCsv(pages: AccountLinesPage[]): string {
         [description, ...documents.map(({ kind, number, party }) => `${kind} ${number} ${party}`)].filter(Boolean).join('; '),
       ]),
     ),
+    note,
   );
 }
 
@@ -96,7 +103,7 @@ export function generalLedgerCsv(report: GeneralLedger): string {
   const piecemeal = 'accounts of the chart only, read separately and not at one moment';
   const note = [notes(report), piecemeal, unbalanced].filter(Boolean).join('; ');
   const header = 'date,code,name,description,contact,document,debit,credit,currency,home amount,entry id,note';
-  return writeCsv(
+  return noted(
     header.split(','),
     report.lines.map(({ date, code, name, description, contacts, documents, side, amount: minor, currency, entryId }) => {
       const written = amount({ amount: minor, currency });
@@ -116,6 +123,7 @@ export function generalLedgerCsv(report: GeneralLedger): string {
         note,
       ];
     }),
+    note,
   );
 }
 
@@ -226,7 +234,7 @@ export function owedCsv(report: Owed): string {
     ),
   ]);
   const header = ['side', 'contact', 'number', 'date', 'due date', 'currency'];
-  return writeCsv([...header, 'not yet due', '1 to 30', '31 to 60', '61 to 90', 'over 90', 'owing', 'paid not booked', 'note'], rows);
+  return noted([...header, 'not yet due', '1 to 30', '31 to 60', '61 to 90', 'over 90', 'owing', 'paid not booked', 'note'], rows, note);
 }
 
 export function balanceSheetCsv(report: BalanceSheet): string {

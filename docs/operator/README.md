@@ -223,6 +223,8 @@ refused at start.
 | Route | Takes |
 |---|---|
 | `GET /api/accounts`, `GET /api/opening`, `GET /api/bank/accounts`, `GET /api/postings/waiting` | Nothing. |
+| `GET /api/menu/figures` | Nothing. What waits for somebody, each only for a person who may open its screen, and left out otherwise: `bankAccounts` with `toCode`, the lines still to code, and `held`, those waiting for a decision, `heldInvoices`, `refusedBookings`, `payRuns` with `held` and `notBooked`, and `gstReturn`, the next to file with `days` to its due date (negative once late, `null` with none or for a business not registered). |
+| `GET /api/postings/refused` | Nothing. The 100 oldest bookings the ledger refused or holds differently that nothing has taken over, as `bookings`, with how many there are in `total`: each with `key`, `date`, `what`, `amounts`, `state`, `reason` and `action`. `state` is `refused`, or `conflicted` when the ledger already holds a different entry under the same reference: sending it again does not help, the books have to be compared. |
 | `GET /api/bank/balances` | Nothing. Answers `date`, today in the books' time zone, and for each bank account `books`, the ledger's balance that day, debits less credits (`null` when this server is set up without the ledger), `bank`, the last balance a bank feed gave, with the sign the feed gave it, and when, and `pulledAt`. |
 | `POST /api/bank/accounts` | JSON `code`, `label`, `mapping` as in [Bank accounts and statement files](#bank-accounts-and-statement-files), and if wanted `currency`, `EUR` or `USD`, `firstDate` and `kind`, `call` or `term`. Answers the `id` and the `firstDate`. Sent again it is refused (`account_taken`); `GET /api/bank/accounts` shows the account. |
 | `GET /api/bank/accounts/{id}/mapping`, `POST` the same | `GET`: nothing. `POST`: JSON `mapping`, which replaces it as `bank mapping` does. |
@@ -350,7 +352,15 @@ In the browser, `GET /api/journals` lists them for who may read the books,
 newest date first, 100 to a page; `before` takes the `next` of the page before.
 Each has the `state` that `outbox list` shows, `refusal` with the ledger's
 reason, and `undo` with the state of its reversal or null.
-Booking and undoing one there is not yet possible.
+
+`POST /api/journals` books one, sent as the same JSON with the same rule for its
+`id`, and `POST
+/api/journals/{id}/undo` undoes a booked one. Both need the session unlocked
+with an authenticator code, and are refused with `locked` until then. With
+`dryRun=true` the first writes nothing and answers the date and the tax of each
+line that has a GST code, the line counted from 1 as `row`. The tax is positive
+for a sale code on a credit and a purchase code on a debit, and negative where
+it takes tax back.
 
 ## GST returns
 
@@ -546,6 +556,8 @@ long.
 | `POST /api/reports/lines` | JSON `code` and `line`, both given; `line: null` goes back to the line by default. Answers `changed`, `false` when it was so already, so it can be repeated. |
 | `GET .../export` of the reports above | The same, without `page`; answers CSV. Account lines over 10,000 are refused: ask for a shorter period. |
 | `GET /api/reports/general-ledger/export?from=…&to=…` | CSV of every line in the range of every account of the chart, by date and entry, with the columns `date`, `code`, `name`, `description`, `contact`, `document`, `debit`, `credit`, `currency`, `home amount` (empty for a line in a foreign currency), `entry id` and `note` (the same on every row). It has no opening balances: the trial balance of the day before has those. Over 10,000 lines are refused as `too_large`: ask for a shorter period. The accounts are read separately, not at one moment; the note column says so. |
+
+A CSV with nothing to list but something to say has one row with only its `note`.
 
 In JSON, amounts are in minor units; `decimals` beside them says how many places
 the currency has, or `null` for one this release does not know. A CSV writes them

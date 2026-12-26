@@ -62,7 +62,7 @@ before(async () => {
 });
 
 after(async () => {
-  await connected('postgres', (client) => client.query(`DROP DATABASE ${name} WITH (FORCE)`), 'postgres');
+  await connected('postgres', (client) => client.query(`DROP DATABASE ${name}`), 'postgres');
 });
 
 test('opening balances are written only with --book and the difference, and only once', async () => {

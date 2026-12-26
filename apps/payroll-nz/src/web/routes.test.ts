@@ -56,7 +56,9 @@ test('a route is served only to a role that has the permission it names', async 
   assert.deepEqual(await statuses('/pay'), [401, 403, 200, 403]);
   assert.deepEqual(await statuses('/mine'), [401, 200, 200, 403]);
   assert.deepEqual(await statuses('/unnamed'), [401, 401, 401, 401]);
-  assert.deepEqual(await statuses('/nothing'), [404, 404, 404, 404]);
+  assert.deepEqual(await statuses('/api/nothing'), [404, 404, 404, 404]);
+  assert.equal((await ask('/hours')).body, 'passed on');
+  assert.equal((await ask('/hours', {}, 'POST')).status, 404);
   assert.deepEqual(await statuses('/broken'), [500, 500, 500, 500]);
 });
 

@@ -120,7 +120,7 @@ import { BusinessNameComponent } from './business-name.component.ts';
               <app-notice>
                 {{ table.differs }}
                 @if (table.account) {
-                  <a routerLink="/reports/account-lines" [queryParams]="{ account: table.account, to: now.report.date, asOf: now.report.date }">See the entries of account {{ table.account }}</a>
+                  <a routerLink="/reports/account-lines" [queryParams]="{ account: table.account, to: now.report.date, asOf: now.report.date, back: 'owed-by-age' }">See the entries of account {{ table.account }}</a>
                 }
               </app-notice>
             }

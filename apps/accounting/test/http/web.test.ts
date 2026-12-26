@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -84,7 +85,7 @@ const client = {
     }
     if (text.startsWith('SELECT d.id, d.kind, d.number')) return { rows: [] };
     if (text.startsWith('SELECT l.id')) return { rows: [bankLine] };
-    if (text.startsWith('SELECT count(*) FILTER')) return { rows: [{ open: 4, held: 1 }] };
+    if (text.startsWith('SELECT account, sum(open)')) return { rows: [{ open: 4, held: 1 }] };
     if (text.startsWith('SELECT 1 FROM books')) return { rows: [] };
     if (text.startsWith('SELECT coalesce(sum(size)')) return { rows: [{ held: '900' }] };
     if (text.startsWith('SELECT id FROM files')) return { rows: [] };
@@ -249,6 +250,8 @@ test('every route is listed with its permission', () => {
     ['POST /api/invoices/held/release', 'invoices.held.release'],
     ['POST /api/invoices/held/dismiss', 'invoices.held.dismiss'],
     ['GET /api/journals', 'journals.read'],
+    ['POST /api/journals', 'journals.book'],
+    ['POST /api/journals/:id/undo', 'journals.undo'],
     ['GET /api/sales/invoices', 'sales.read'],
     ['GET /api/sales/invoices/:id', 'sales.read'],
     ['GET /api/purchases/bills', 'purchases.read'],
@@ -285,6 +288,8 @@ test('every route is listed with its permission', () => {
     ['GET /api/payroll/accounts', 'payroll.accounts.read'],
     ['GET /api/payroll/runs/unbooked', 'payroll.runs.read'],
     ['POST /api/payroll/accounts', 'payroll.accounts.update'],
+    ['GET /api/menu/figures', 'menu.read'],
+    ['GET /api/postings/refused', 'postings.read'],
   ]);
 });
 
@@ -301,19 +306,16 @@ test('refused codes are dismissed up to a time, written as the server writes tim
 });
 
 test('a route that books or undoes a journal by hand is refused while locked', async () => {
-  const { handler } = routes().find(({ path }) => path === '/api/journals')!;
-  const permission = Reflect.getMetadata(permissionKey, handler);
-  const own = { cookie: `__Host-session=${'u'.repeat(43)}` };
-  const again = { cookie: `__Host-session=${'v'.repeat(43)}` };
+  const own = { ...json, cookie: `__Host-session=${'u'.repeat(43)}` };
+  for (const path of ['/api/journals', `/api/journals/${randomUUID()}/undo`]) {
+    assert.deepEqual(codeOf(await send('POST', path, own, '{}')), [403, 'locked'], path);
+  }
+  unlocked = new Date(Date.now() + 60_000);
   try {
-    for (const locked of ['journals.book', 'journals.undo']) {
-      Reflect.defineMetadata(permissionKey, locked, handler);
-      assert.deepEqual(codeOf(await send('GET', '/api/journals', own)), [403, 'locked']);
-    }
-    unlocked = new Date(Date.now() + 60_000);
-    assert.equal((await send('GET', '/api/journals', again)).status, 200);
+    const again = { ...json, cookie: `__Host-session=${'v'.repeat(43)}` };
+    assert.deepEqual(codeOf(await send('POST', '/api/journals/no-id/undo', again, '{}')), [404, 'not_found']);
+    assert.deepEqual(codeOf(await send('POST', '/api/journals?dryRun=yes', again, '{}')), [400, 'bad_request']);
   } finally {
-    Reflect.defineMetadata(permissionKey, permission, handler);
     unlocked = null;
   }
 });
@@ -1031,6 +1033,15 @@ test('a file goes onto a bank line with its cleaned name, and is downloaded as a
   );
 });
 
+test('only a file that is on the line is taken off it', async () => {
+  const remove = (file: string) => send('POST', `${lineFiles()}/${file}/remove`, { ...asSession('file-remove'), ...json }, '{}');
+  const before = recorded.length;
+  assert.equal((await remove('c0000000-0000-4000-8000-000000000009')).status, 404);
+  assert.equal(recorded.length, before);
+  assert.equal((await remove(attached.id)).status, 200);
+  assert.equal(recorded.length, before + 1);
+});
+
 test('a file is refused before its bytes are read', { timeout: 5000 }, async () => {
   const path = lineFiles();
   const pdf = { 'content-type': 'application/pdf', 'content-length': '100', origin: 'https://localhost' };
@@ -1045,7 +1056,7 @@ test('a file is refused before its bytes are read', { timeout: 5000 }, async () 
   const before = web;
   web = full;
   try {
-    assert.equal(await unsent('POST', path, pdfTo('file-quota', 100)), 400);
+    for (const turn of ['file-quota', 'file-quota-2', 'file-quota-3']) assert.equal(await unsent('POST', path, pdfTo(turn, 100)), 400);
   } finally {
     web = before;
     await full.close();

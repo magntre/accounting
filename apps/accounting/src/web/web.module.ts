@@ -37,6 +37,7 @@ import { ledgerReads, ReportsController } from './reports.controller.ts';
 import { Needs } from './needs.ts';
 import { offeredTools } from './offered.ts';
 import { PayRunsController } from './pay-runs.controller.ts';
+import { MenuController } from './menu.controller.ts';
 import { takesFileKey, takesNoFile, Uploads } from './uploads.ts';
 import { allowed, needsUnlock, permissionKey, publicRoute, type Permission } from './permissions.ts';
 import { RatesController, ratesConfigured } from './rates.controller.ts';
@@ -151,6 +152,7 @@ const controllers = [
   ReportsController,
   TaxController,
   PayRunsController,
+  MenuController,
 ];
 
 @Module({})

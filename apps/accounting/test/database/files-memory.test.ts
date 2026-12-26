@@ -39,7 +39,7 @@ after(async () => {
 test('the most uploads allowed at once, at the largest size, stay far inside the memory of the server', async () => {
   const stored = await Promise.all(
     [0, 1, 2, 3].map(async (number) => {
-      const content = Buffer.alloc(maxFileBytes, number);
+      const content = Buffer.alloc(maxFileBytes - number, number);
       content.write('%PDF-');
       const tenant = tenants[number % 2]!;
       const added = await addFile(server, tenant, { name: 'large.pdf', content }, 3 * maxFileBytes, context);

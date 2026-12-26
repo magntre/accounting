@@ -12,6 +12,10 @@ export class Api extends BrowserApi {
     return body as Session;
   }
 
+  delete(path: string): Promise<unknown> {
+    return this.call('DELETE', path);
+  }
+
   postCsv(path: string, file: Blob): Promise<unknown> {
     return this.call('POST', path, file);
   }

@@ -13,6 +13,8 @@ export const routes = {
   accountsImport: 'api/accounts/import',
   opening: 'api/opening',
   waitingPostings: 'api/postings/waiting',
+  refusedPostings: 'api/postings/refused',
+  menuFigures: 'api/menu/figures',
   bankAccounts: 'api/bank/accounts',
   bankBalances: 'api/bank/balances',
   bankMapping: 'api/bank/accounts/:id/mapping',
@@ -51,6 +53,7 @@ export const routes = {
   rates: 'api/rates',
   ratesImport: 'api/rates/import',
   journals: 'api/journals',
+  journalUndo: 'api/journals/:id/undo',
   taxReturnPreview: 'api/tax/returns/preview',
   taxAccount: 'api/tax/account',
   taxReturns: 'api/tax/returns',
@@ -620,6 +623,8 @@ export type JournalEntry = {
   lines: { code: string; name: string; side: 'debit' | 'credit'; amount: Money }[];
 };
 export type JournalList = { journals: JournalEntry[]; next: string | null };
+export type JournalPlan = { date: string; tax: { row: number; code: string; tax: Money }[] };
+export type JournalSaved = { journal: JournalEntry };
 
 export type DocumentRow = {
   id: string;
@@ -646,3 +651,23 @@ export type DocumentPayment = {
 };
 
 export type DocumentDetail = DocumentRow & { payments: DocumentPayment[] };
+
+export type MenuFigures = {
+  bankAccounts?: { id: string; label: string; toCode: number; held: number }[];
+  heldInvoices?: number;
+  refusedBookings?: number;
+  payRuns?: { held: number; notBooked: number };
+  gstReturn?: (TaxPeriod & { days: number }) | null;
+};
+
+export type RefusedBooking = {
+  key: string;
+  date: string;
+  what: string;
+  amounts: { total: Money; decimals: number | null }[];
+  state: 'refused' | 'conflicted';
+  reason: string;
+  action: string;
+};
+
+export type RefusedBookings = { total: number; bookings: RefusedBooking[] };

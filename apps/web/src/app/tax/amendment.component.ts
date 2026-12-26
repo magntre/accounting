@@ -79,6 +79,7 @@ const most = 1000;
     form {
       display: grid;
       gap: var(--s4);
+      margin-top: var(--s3);
       justify-items: start;
     }
     fieldset {
@@ -109,7 +110,6 @@ const most = 1000;
       margin: 0;
     }
     legend {
-      margin-top: var(--s3);
       padding: 0;
       font-weight: 600;
     }

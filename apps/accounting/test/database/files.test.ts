@@ -68,7 +68,7 @@ before(async () => {
 
 after(async () => {
   await server.close();
-  await connected('postgres', (client) => client.query(`DROP DATABASE ${name} WITH (FORCE)`), 'postgres');
+  await connected('postgres', (client) => client.query(`DROP DATABASE ${name}`), 'postgres');
 });
 
 const add = (tenant: string, content: Buffer, given = 'receipt.pdf') =>

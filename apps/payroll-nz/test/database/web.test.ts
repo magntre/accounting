@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { request } from 'node:https';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -9,7 +9,7 @@ import pg from 'pg';
 import { Database } from '../../../../libs/database/src/database.ts';
 import { certificate } from '../../../../libs/platform/src/test-certificates.ts';
 import { testProvider } from '../../../../libs/signin/test/provider.ts';
-import { renderedSettings } from '../../../../libs/signin/src/web/settings.ts';
+import { webServerSettings } from '../../../../libs/signin/src/web/settings.ts';
 import { loadMigrations, migrate } from '../../src/database/migrations.ts';
 import { run } from '../../src/commands.ts';
 import { importEmployees } from '../../src/employees/store.ts';
@@ -45,12 +45,15 @@ before(async () => {
   const named = certificate('localhost', 'ec', authority);
   writeFileSync(join(directory, 'cert.pem'), named.cert);
   writeFileSync(join(directory, 'key.pem'), named.key);
-  const settings = renderedSettings(
+  mkdirSync(join(directory, 'pages'));
+  writeFileSync(join(directory, 'pages', 'index.html'), '<title>Payroll</title><app-root ngCspNonce="__CSP_NONCE__"></app-root>');
+  const settings = webServerSettings(
     {
       PAYROLL_NZ_WEB_CERT: join(directory, 'cert.pem'),
       PAYROLL_NZ_WEB_KEY: join(directory, 'key.pem'),
       PAYROLL_NZ_WEB_ORIGIN: 'https://localhost',
       PAYROLL_NZ_WEB_LISTEN: '127.0.0.1:0',
+      PAYROLL_NZ_WEB_ROOT: join(directory, 'pages'),
     },
     'PAYROLL_NZ',
     Date.now(),
@@ -83,7 +86,7 @@ function ask(path: string, { method = 'GET', cookie = '', origin = 'https://loca
             cookies: (response.headers['set-cookie'] ?? []).map((set) => set.split(';')[0]!),
             location: response.headers.location,
             caching: response.headers['cache-control'],
-            body: text && JSON.parse(text),
+            body: response.headers['content-type']?.startsWith('application/json') ? JSON.parse(text) : text,
           }),
         );
       },
@@ -111,6 +114,10 @@ test('a user added by the operator signs in, is told what their role may do, and
   assert.deepEqual(session.body, { user: { name: 'Sam' }, permissions, timeZone: 'Pacific/Auckland' });
   assert.equal(session.caching, 'no-store');
   assert.equal((await ask('/healthz')).status, 200);
+  const page = await ask('/hours', { cookie });
+  assert.equal(page.status, 200);
+  assert.ok(page.body.includes('<app-root') && !page.body.includes('__CSP_NONCE__'));
+  assert.equal((await ask('/api/nothing', { cookie })).body.error.code, 'not_found');
 
   const foreign = { method: 'DELETE', cookie, origin: 'https://elsewhere.example' };
   assert.equal((await ask('/api/session', foreign)).status, 403);
@@ -194,5 +201,5 @@ test('serve starts from the command line as the server, and names the setting it
   const lines: string[] = [];
   const env = { PAYROLL_NZ_INSECURE_DATABASE_CONNECTION: '1', PAYROLL_NZ_DATABASE: at('payroll_nz_server').connectionString };
   const status = await run(['serve'], env, { read: async () => '', say: (line) => lines.push(line), warn: (line) => lines.push(line) });
-  assert.deepEqual([status, lines.at(-1)], [2, 'PAYROLL_NZ_WEB_CERT is not set']);
+  assert.deepEqual([status, lines.at(-1)], [2, 'PAYROLL_NZ_WEB_ROOT is not set']);
 });
