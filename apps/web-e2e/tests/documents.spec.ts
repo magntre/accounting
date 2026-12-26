@@ -307,7 +307,7 @@ test('a credit note is shown, asked about and booked by keyboard', async ({ page
   await page.route('**/api/session', (route) => route.fulfill({ json: { user: { name: 'Robin Vale' }, currency: 'NZD', decimals: 2, timeZone: 'Pacific/Auckland' } }));
   await page.route(`**/api/sales/invoices/${invoice.id}`, (route) => route.fulfill({ json: { ...detail, actions: ['credit'], credits: booked.length ? [note] : [] } }));
   await page.route(`**/api/sales/invoices/${invoice.id}/credits/plan`, (route) =>
-    route.fulfill({ json: { entries: [{ account: { code: '4000', name: 'Sales' }, side: 'debit', amount: money('2000') }], gross: money('2300'), tax: money('300'), warnings: [] } }),
+    route.fulfill({ json: { entries: [{ account: { code: '4000', name: 'Sales' }, side: 'debit', amount: money('2000') }], gross: money('2300'), tax: money('300'), warnings: [{ code: 'likely_credit', value: 'CN-6', message: '' }] } }),
   );
   await page.route(`**/api/sales/invoices/${invoice.id}/credits`, (route) => {
     booked.push(route.request().postDataJSON());
@@ -324,6 +324,7 @@ test('a credit note is shown, asked about and booked by keyboard', async ({ page
   const keep = page.getByRole('button', { name: 'Keep editing' });
   await expect(keep).toBeFocused();
   await expect(page.getByRole('table', { name: 'What will be booked' })).toContainText('4000 Sales');
+  await expect(page.getByText('Credit note CN-6 of this invoice has the same lines and amounts.')).toBeVisible();
   await keep.press('Enter');
   await expect(page.getByRole('button', { name: 'Book the credit note' })).toBeFocused();
   expect(booked).toEqual([]);
