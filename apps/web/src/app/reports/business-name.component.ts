@@ -3,9 +3,10 @@ import { SESSION } from '../services.ts';
 
 @Component({
   selector: 'app-business-name',
+  host: { class: 'print-only' },
   template: `
     @if (name(); as name) {
-      <p class="print-only">{{ name }}</p>
+      <p>{{ name }}</p>
     }
   `,
 })
