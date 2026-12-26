@@ -2,8 +2,9 @@ import { exit, refuse, type Command, type Output, type Values } from './command.
 import type { Database } from './database/database.ts';
 import { refused } from './refusal.ts';
 import { SettingsError, type Env } from './settings.ts';
+import { authenticatorKeys } from './web/settings.ts';
 import { providerNames } from '../../../libs/signin/src/settings.ts';
-import { addUser, disableUser, issueCode, issueEnrolmentCode, listUsers, unlinkUser, type Issued, type Operator } from './users/users.ts';
+import { addUser, disableUser, issueCode, issueEnrolmentCode, listUsers, resealAuthenticators, unlinkUser, type Issued, type Operator } from './users/users.ts';
 
 export function codeMinutes(env: Env): number {
   const text = env.ACCOUNTING_LINK_CODE_MINUTES || '30';
@@ -55,6 +56,18 @@ const authenticator: Command = {
   },
 };
 
+const reseal: Command = {
+  required: ['tenant'],
+  writes: true,
+  act: async ({ database }, values, { say }, _host, env) => {
+    const keys = authenticatorKeys(env);
+    if (!keys) throw new SettingsError('ACCOUNTING_AUTHENTICATOR_KEY_FILE is needed to reseal');
+    const count = await resealAuthenticators(keys, operator(database, values));
+    say(`resealed ${count}; every authenticator secret of this tenant is under the key ${keys[0].id}`);
+    return exit.done;
+  },
+};
+
 function change(work: typeof unlinkUser, done: string): Command {
   return {
     required: ['tenant', 'user'],
@@ -85,6 +98,7 @@ export const userCommands: Record<string, Command> = {
   'users code': code,
   'users list': list,
   'users authenticator': authenticator,
+  'users reseal': reseal,
   'users unlink': change(unlinkUser, 'the user is unlinked and signed out'),
   'users disable': change(disableUser, 'the user is disabled and signed out'),
 };

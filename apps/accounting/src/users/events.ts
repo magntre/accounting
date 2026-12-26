@@ -41,6 +41,7 @@ export const actions = [
   'authenticator_enrolled',
   'authenticator_replaced',
   'authenticator_removed',
+  'authenticator_resealed',
   'file_added',
   'file_attached',
   'file_detached',

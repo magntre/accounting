@@ -47,6 +47,7 @@ argument.
 | `users list --tenant T` | Lists the users, and who linked. |
 | `users unlink --tenant T --user U` | Removes the link to the sign-in account and signs the user out. |
 | `users disable --tenant T --user U` | Shuts the user out for good. |
+| `users reseal --tenant T` | Seals the authenticator secrets under the first key of the key file, to [change the key](../../deploy/README.md#the-web-server). |
 
 Every command but `migrate` runs the checks of `check` first. `setup`, `accounts
 import`, `opening-balances`, `reverse`, `outbox deliver`, `tax post-rounding` and the `users` commands

@@ -40,3 +40,9 @@ test('a user is added only for a configured provider', async () => {
   assert.equal(status, exit.refusedInput);
   assert.match(warned.join(), /google/);
 });
+
+test('resealing is refused without the key file', async () => {
+  const output = { say: () => {}, warn: () => {} };
+  const run = userCommands['users reseal'].act({ database: {} as Database }, { tenant: '' }, output, {} as never, {});
+  await assert.rejects(run, /ACCOUNTING_AUTHENTICATOR_KEY_FILE is needed/);
+});
