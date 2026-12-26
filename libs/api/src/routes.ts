@@ -845,6 +845,13 @@ export type BillDraft = BillDraftFields & { id: string; revision: number };
 
 export type BillApproved = { id: string };
 
+export const billApprovalRefusals = [
+  'supplier', 'number', 'date', 'before_opening', 'due_date', 'lines', 'total', 'bill_exists',
+  'supply_info', 'account', 'amount', 'not-registered', 'tax_code', 'unknown-tax-code', 'tax-reason', 'tax_amount',
+  'not-built', 'filing-months', 'month', 'no_chart', 'no_books', 'no_role', 'no_rate', 'too_large',
+  'likely_coded', 'likely_bill',
+] as const;
+export type BillApprovalRefusal = (typeof billApprovalRefusals)[number];
 export type BillPlan = {
   date: string;
   dueDate: string | null;

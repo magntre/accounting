@@ -12,6 +12,7 @@ export type TaxSettings = {
   rounding: 'per_line' | 'per_total';
 };
 
+export type SplitRefusal = 'not-registered' | 'not-built' | 'unknown-tax-code' | 'tax-reason';
 export type TaxCode = {
   code: string;
   direction: 'sale' | 'purchase' | 'none';
@@ -45,7 +46,7 @@ export type TaxRules = {
   labels: Readonly<Record<string, string>>;
   codes(settings: TaxSettings): readonly TaxCode[];
   checkSettings(next: TaxSettings, change?: { from: TaxSettings; startsOn: Day }): Refused | undefined;
-  split(line: TaxLine, settings: TaxSettings): TaxAmounts | Refused;
+  split(line: TaxLine, settings: TaxSettings): TaxAmounts | Refused<SplitRefusal>;
   paidInPart(lines: readonly PaidLine[], paidToDate: Money): TaxAmounts[] | Refused;
   periodOf(day: Day, settings: TaxSettings, registeredOn: Day): Period | Refused;
   returnFigures(dues: readonly Due[], before?: ReturnFigures): ReturnFigures | Refused;

@@ -1,4 +1,4 @@
-import type { BillDraftFields, BillDraftLine } from '../../../../libs/api/src/routes.ts';
+import type { BillApprovalRefusal, BillDraftFields, BillDraftLine } from '../../../../libs/api/src/routes.ts';
 import type { TaxCode, TaxSettings } from '../countries/tax.ts';
 import { asksSupplyInfo, type SupplyInfo } from '../bank/parts.ts';
 import type { Stored } from '../fx/guard.ts';
@@ -28,15 +28,17 @@ export type Bill = {
   entry: Entry;
 };
 
+export type Stop = Refusal & { code: BillApprovalRefusal };
+
 const typingLeeway = 1n;
 
 const size = (value: bigint) => (value < 0n ? -value : value);
 
-type Report = (column: keyof BillDraftLine, code: string, message: string) => void;
+type Report = (column: keyof BillDraftLine, code: BillApprovalRefusal, message: string) => void;
 
-function judgeHeader({ supplier, number, date, dueDate, currency, lines }: BillDraftFields, context: BillContext): Refusal[] {
-  const problems: Refusal[] = [];
-  const bad = (column: string, code: string, message: string) => void problems.push({ code, column, message });
+function judgeHeader({ supplier, number, date, dueDate, currency, lines }: BillDraftFields, context: BillContext): Stop[] {
+  const problems: Stop[] = [];
+  const bad = (column: string, code: BillApprovalRefusal, message: string) => void problems.push({ code, column, message });
   if (!supplier?.trim()) bad('supplier', 'supplier', 'a bill names its supplier');
   if (!number?.trim()) bad('number', 'number', 'a bill has the number on the paper');
   if (!date) bad('date', 'date', 'a bill has a date');
@@ -114,7 +116,7 @@ export function bookBill(id: string, fields: BillDraftFields, supplyInfo: Supply
   const { payable, taxPending } = context.control;
   const { foreign } = context;
   const home = foreign && atHome(lines, foreign.toHome);
-  if (foreign && !home) return refused({ code: 'too_large', column: 'lines', message: 'the home value of the bill is too large' });
+  if (foreign && !home) return refused<BillApprovalRefusal>({ code: 'too_large', column: 'lines', message: 'the home value of the bill is too large' });
   const booked = home ? lines.map((line, index) => ({ ...line, home: home[index]! })) : lines;
   const costs = booked.map(({ account, net, home }): [string, bigint, string?] => [account, (home ?? { net }).net, foreign && context.currency]);
   const costed = costs.reduce((sum, [, net]) => sum + net, 0n);
