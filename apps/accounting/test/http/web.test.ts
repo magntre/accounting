@@ -280,6 +280,7 @@ test('every route is listed with its permission', () => {
     ['POST /api/bank/lines/:line/excluded', 'bank.lines.exclude'],
     ['GET /api/bank/lines/:line/choices', 'bank.coding.read'],
     ['POST /api/bank/lines/:line/coding/plan', 'bank.coding.plan'],
+    ['POST /api/bank/lines/:line/coding/proposal', 'bank.coding.prepare'],
     ['POST /api/bank/lines/:line/coding', 'bank.coding.save'],
     ['POST /api/bank/lines/:line/coding/undo', 'bank.coding.undo'],
     ['GET /api/bank/lines/:line/coding', 'bank.coding.read'],
@@ -854,7 +855,7 @@ test('a request to allow an assistant is forwarded to its page and answered only
   assert.equal(JSON.parse((await send('GET', '/api/assistants/connections', as('h'))).body).address, 'https://localhost/api/mcp');
 });
 
-test('the routes offered as tools only read', async () => {
+test('the routes offered as tools book nothing', async () => {
   const { offeredKey } = await built('web/offered.js');
   const offered = routes().flatMap(({ method, path, handler, type }) => {
     const offer = Reflect.getMetadata(offeredKey, handler) as { tool: string } | undefined;
@@ -862,7 +863,7 @@ test('the routes offered as tools only read', async () => {
     const declared = Object.keys((offer as unknown as { input: { properties: object } }).input.properties);
     for (const [key, { data }] of Object.entries(Reflect.getMetadata('__routeArguments__', type, handler.name) as Record<string, { data?: string }>)) {
       const kind = Number(key.split(':')[0]);
-      assert.ok(kind === 0 || kind === 4 || kind === 5, `${offer.tool} takes what a tool cannot give`);
+      assert.ok(kind === 0 || kind === 3 || kind === 4 || kind === 5, `${offer.tool} takes what a tool cannot give`);
       assert.ok(data === undefined || declared.includes(data), `${offer.tool} does not declare ${data}`);
     }
     return [[offer.tool, `${method} ${path}`]];
@@ -870,12 +871,19 @@ test('the routes offered as tools only read', async () => {
   assert.deepEqual(offered.sort(), [
     ['account_lines', 'GET /api/reports/account-lines'],
     ['balance_sheet', 'GET /api/reports/balance-sheet'],
+    ['coding_choices', 'GET /api/bank/lines/:line/choices'],
     ['list_accounts', 'GET /api/accounts'],
     ['list_bank_accounts', 'GET /api/bank/accounts'],
     ['list_bank_lines', 'GET /api/bank/accounts/:id/lines'],
+    ['prepare_coding', 'POST /api/bank/lines/:line/coding/proposal'],
     ['profit_and_loss', 'GET /api/reports/profit-and-loss'],
     ['trial_balance', 'GET /api/reports/trial-balance'],
   ]);
+});
+
+test('only an assistant prepares a coding', async () => {
+  const headers = { ...asSession('s'), 'content-type': 'application/json' };
+  assert.deepEqual(codeOf(await send('POST', `/api/bank/lines/${bankLine.id}/coding/proposal`, headers, '{}')), [403, 'forbidden']);
 });
 
 test('the server does not start with a public route offered', async () => {

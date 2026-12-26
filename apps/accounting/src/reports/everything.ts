@@ -59,7 +59,7 @@ export const exportedTables = [
   'tax_settings',
   'users',
 ];
-export const leftOutTables = ['assistant_tokens', 'authenticators', 'link_codes', 'sessions'];
+export const leftOutTables = ['assistant_proposals', 'assistant_tokens', 'authenticators', 'link_codes', 'sessions'];
 
 const batchOf: Record<string, number> = { history_files: 1 };
 const without: Record<string, string> = { files: 'content' };

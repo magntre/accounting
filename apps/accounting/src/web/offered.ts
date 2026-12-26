@@ -1,18 +1,25 @@
 import { SetMetadata, type Type } from '@nestjs/common';
 import {
   permissionKey,
+  prepareCodings,
   readAccountLines,
   readAccounts,
   readBalanceSheet,
   readBank,
+  readCoding,
   readProfitAndLoss,
   readTrialBalance,
   type Permission,
 } from './permissions.ts';
 
+type Text = { type: 'string'; description: string; enum?: string[] };
+type Texts = { type: 'object'; properties: Record<string, Text>; required: string[]; additionalProperties: false };
+
+export type Property = Text | (Texts & { description: string }) | { type: 'array'; description: string; items: Texts; maxItems: number };
+
 export type Input = {
   type: 'object';
-  properties: Record<string, { type: 'string'; description: string; enum?: string[] }>;
+  properties: Record<string, Property>;
   required: string[];
   additionalProperties: false;
 };
@@ -30,6 +37,8 @@ export const offerable: readonly Permission[] = [
   readProfitAndLoss,
   readBalanceSheet,
   readBank,
+  readCoding,
+  prepareCodings,
 ];
 
 export const Offered = (offer: Offer) => SetMetadata(offeredKey, offer);
@@ -41,6 +50,13 @@ export function input<const Name extends string = never>(
   return { type: 'object', properties, required, additionalProperties: false };
 }
 
+export const someTexts = (description: string, fields: Record<string, string>, required: string[] = []): Texts & { description: string } => ({
+  type: 'object',
+  description,
+  properties: Object.fromEntries(Object.entries(fields).map(([name, about]) => [name, { type: 'string', description: about }])),
+  required,
+  additionalProperties: false,
+});
 export const aDate = (description: string) => ({ type: 'string' as const, description: `${description}, as YYYY-MM-DD` });
 export const aString = (description: string) => ({ type: 'string' as const, description });
 export const aChoice = (description: string) => ({ type: 'string' as const, description, enum: ['true', 'false'] });
