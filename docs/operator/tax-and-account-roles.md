@@ -4,6 +4,9 @@ The commands use `books` and `$MAGNTRE_HOME` as set up under
 [Books](../../deploy/README.md#books) for the installation bundle. `<tenant>` is
 the id in `$MAGNTRE_HOME/tenant`.
 
+Run `setup` and [import the chart](chart-and-opening-balances.md#import-the-chart)
+first: roles and payroll accounts name accounts of the chart by their codes.
+
 ## Tax registration and account roles
 
 ```sh
@@ -15,8 +18,10 @@ books accounts role --tenant <tenant> --code 820 --role tax
 `tax set` registers the books for GST from the date in `--from`, and later
 changes the setting from a date. `--filing-months` is 1, 2 or 6. `--cycle-end`
 is a month, 1 to 12, in which a taxable period ends. It has to fit the month of
-the balance date of the books. A setting is never changed or removed, and a new
-one starts after the latest. A change of the filing frequency starts where a
+the balance date of the books: with a balance date in March, 2-monthly periods
+take an odd month, such as 3 or 5. A setting is never changed or removed, and a new
+one starts after the latest, and after the last date that tax is booked or a
+return is recorded for. A change of the filing frequency starts where a
 period ends and a period starts. The invoice and hybrid bases, a change of
 basis and cancelling a registration are not built yet and are refused.
 
@@ -34,7 +39,8 @@ or income account. `fx_clearing` is given only to an account without postings. A
 bank account takes no role. An account has
 one role at most. A role has one account, except `gateway_clearing`, which any
 number of asset accounts may hold. A role moves to another account only while
-the one holding it has no postings.
+the one holding it has no postings. Setting a role an account already has changes
+nothing.
 
 ## Payroll accounts
 
@@ -92,3 +98,6 @@ for the outbox. A run held with `BEFORE_OPENING` is dated on or before the
 opening balances and is not booked. `SAVED` with `NOT_POSTED` and the ledger's reason, or with
 `CONFLICTED`, will not be booked by waiting. A refused run is not listed: its
 answer is final.
+
+Tried on commit `f874cc0f`, 2026-12-27: the tax, role and payroll account
+commands, on empty books. No pay run was sent by a payroll system.
