@@ -126,7 +126,7 @@ export async function balanceSheet(
   const { opening, history, reportLines } = base;
   const found = await books<PlacedAccount>(database, tenant, date);
   if ('refused' in found) return found;
-  const { ledgerId, currency, chart, unsettled } = found;
+  const { ledgerId, currency, chart, unsettled, closedThrough } = found;
   const profit = chart.filter(({ type }) => type === 'income' || type === 'expense');
   const read = async (day: string) => {
     const at = (asked: string) =>
@@ -184,6 +184,7 @@ export async function balanceSheet(
     final: !byRate && !current.imported && !earlier?.imported && current.reads.at(-1)!.final,
     changedWhileReading: all.some(({ changed }) => changed),
     unsettled,
+    closedThrough,
     ...marksOf(current, earlier),
   };
 }

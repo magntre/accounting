@@ -1,6 +1,6 @@
 import type { AgeKey, Money, Owed, OwedSide } from '../../../../../libs/api/src/routes.ts';
 import { formatDay } from '../../../../../libs/web/src/format.ts';
-import { figure, unsettledNotes } from './report-texts.ts';
+import { closedNote, figure, unsettledNotes } from './report-texts.ts';
 
 export const ages: readonly { readonly key: AgeKey; readonly label: string; readonly late: string }[] = [
   { key: 'notDue', label: 'Not yet due', late: 'not yet due' },
@@ -78,6 +78,7 @@ export function owedView(report: Owed) {
     title: `As at the end of ${formatDay(report.date, 0)}. ${report.final ? 'Final: the ledger takes no more entries for this day.' : 'These figures may still change.'}`,
     warnings,
     waiting,
+    closed: closedNote(report),
     sides: [sideView(report.receivable, 'receivable'), sideView(report.payable, 'payable')],
   };
 }

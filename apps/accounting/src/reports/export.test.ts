@@ -21,6 +21,7 @@ test('a trial balance is written with its amounts, its foreign rows and its warn
     oneMoment: false,
     final: false,
     unsettled: { count: 2, postings: [held('pending'), held('pending')] },
+    closedThrough: null,
     totals: [{ currency: 'NZD', debits: money('110000'), credits: money('110000') }],
     accounts: [
       { ...account, code: '100', name: '+Bank', debit: money('110000') },
@@ -54,6 +55,7 @@ test('the lines of every page are written one after another', () => {
     ({
       account: { code: '100', name: 'Bank', type: 'asset' },
       unsettled,
+      closedThrough: null,
       final: true,
       lines: [{ ...described, key, debit: null, credit: null, [side]: money('5') }],
     }) as unknown as AccountLinesPage;
@@ -99,6 +101,7 @@ test('the month columns of a profit and loss end each row, under the range of th
     sections: [{ key: 'sales', ...figure, lines: [{ key: 's', name: 'Sales', box: null, ...figure, accounts: [{ code: '200', name: 'Fees', ...figure }] }] }],
     unconverted: [{ code: '210', name: 'Abroad', currency: 'AUD', decimals: 2, yearEarlier: false, debit: null, credit: { amount: '9', currency: 'AUD' } }],
     unsettled,
+    closedThrough: null,
     final: true,
     oneMoment: true,
     changedWhileReading: false,
@@ -150,4 +153,12 @@ test('a report with nothing to list still says what it waits for, in the note co
 test('a final report with nothing to list and nothing waiting is the header alone', () => {
   const empty = { unsettled, final: true, oneMoment: true, accounts: [], totals: [] } as unknown as TrialBalance;
   assert.equal(trialBalanceCsv(empty), 'code,name,type,currency,debit,credit,note\r\n');
+});
+
+test('a report inside a close says so, after what it still waits for', () => {
+  const report = { unsettled: { count: 1, postings: [held('refused')] }, final: false, closedThrough: '2026-09-30', oneMoment: true, accounts: [], totals: [] } as unknown as TrialBalance;
+  assert.equal(
+    trialBalanceCsv(report).split('\r\n')[1],
+    ',,,,,,1 posting up to this date was refused by the ledger; not final: the ledger can still take entries for this period; the books are closed through 2026-09-30; an owner can reopen them',
+  );
 });

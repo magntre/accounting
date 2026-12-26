@@ -5,7 +5,7 @@ import { trialBalanceView } from './trial-balance-view.ts';
 const money = (amount: string, currency = 'NZD') => ({ amount, currency });
 const row = { code: '1000', name: 'Everyday account', type: null, ledgerKey: 'a', currency: 'NZD', decimals: 2, debit: money('100'), credit: null };
 const total = { currency: 'NZD', decimals: 2, debits: money('100'), credits: money('100'), balanced: true, home: true };
-const report = { date: '2026-03-31', currency: 'NZD', oneMoment: true, final: false, lockedThrough: '', accounts: [row], totals: [total], unsettled: { count: 0, postings: [] } };
+const report = { date: '2026-03-31', currency: 'NZD', oneMoment: true, final: false, lockedThrough: '', accounts: [row], totals: [total], unsettled: { count: 0, postings: [] }, closedThrough: null };
 
 test('each currency has its own rows and total, and an account outside the chart is still listed', () => {
   const foreign = { ...row, code: null, name: null, ledgerKey: 'b', currency: 'XTS', decimals: null, debit: null, credit: money('1500', 'XTS') };
@@ -33,5 +33,6 @@ test('the report says what its figures depend on', () => {
   const onTheWay = trialBalanceView({ ...report, unsettled: { count: 1, postings: [{ key: 'k', date: '2026-03-30', state: 'pending', refusal: null }] } });
   assert.deepEqual(onTheWay.warnings, []);
   assert.match(onTheWay.waiting, /^1 booking is still on the way/);
+  assert.equal(trialBalanceView({ ...report, closedThrough: '2026-09-30' }).closed, 'The books are closed through 30 Sep 2026. An owner can reopen them.');
   assert.match(trialBalanceView({ ...report, final: true, lockedThrough: '2026-03-31' }).title, /Final: the ledger takes no more entries for this day/);
 });

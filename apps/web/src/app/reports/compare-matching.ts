@@ -17,6 +17,7 @@ export type Draft = {
   readonly retained: string;
   readonly unrealised: string;
   readonly together: readonly (readonly string[])[];
+  readonly left: readonly string[];
 };
 
 export type Theirs = { readonly code: string; readonly name: string };
@@ -48,6 +49,7 @@ export function draftFor(row: FileRow, held: CompareMatching | null): Draft {
     retained: held?.retained ?? '',
     unrealised: held?.unrealised ?? '',
     together: held?.together ?? [],
+    left: held?.left ?? [],
   };
 }
 
@@ -74,6 +76,20 @@ export function toMatch(theirs: readonly Theirs[], ours: ReadonlySet<string>, dr
   return every ? theirs : theirs.filter(({ code }) => !ours.has(code) || draft.accounts[code]);
 }
 
+export function unmatched(theirs: readonly Theirs[], ours: ReadonlySet<string>, draft: Draft): readonly Theirs[] {
+  return theirs.filter(({ code }) => !ours.has(code) && !draft.accounts[code]);
+}
+
+export function changedSince(held: CompareMatching, row: FileRow, theirs: readonly Theirs[], ours: ReadonlySet<string>): readonly string[] {
+  const names = headings(row);
+  const missing = [held.code, held.name, held.amount, held.debit, held.credit, held.total?.column, ...(held.ignore ?? []).map(({ column }) => column)]
+    .filter((column) => column && !names.includes(column))
+    .map((column) => `The file has no column “${column}”.`);
+  const added = missing.length ? [] : unmatched(theirs, ours, draftFor(row, held)).filter(({ code }) => !held.left?.includes(code));
+  const list = added.map(({ code, name }) => [code, name].filter(Boolean).join(' ')).join(', ');
+  return added.length ? [`New in this file, with no account here: ${list}.`] : missing;
+}
+
 export function matchingOf(draft: Draft): CompareMatching {
   const accounts = Object.fromEntries(Object.entries(draft.accounts).filter(([, code]) => code));
   const together = draft.together.map((codes) => codes.filter(Boolean)).filter((codes) => codes.length);
@@ -88,6 +104,7 @@ export function matchingOf(draft: Draft): CompareMatching {
     ...(together.length && { together: together as string[][] }),
     ...(draft.retained && { retained: draft.retained }),
     ...(draft.unrealised && { unrealised: draft.unrealised }),
+    ...(draft.left.length && { left: [...draft.left] }),
   };
 }
 

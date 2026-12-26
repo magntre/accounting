@@ -33,7 +33,7 @@ export function showComparison({ date, currency, causes, differences, small, unm
     line(given);
     if (given.explained) say(`  taken by the causes above: ${amount(given.explained)}`);
     say(`  not explained: ${amount(unexplained(given))}`);
-    if (given.open.length) say(`  open here for exactly that: ${given.open.join(', ')}`);
+    if (given.open.length) say(`  open here for exactly that: ${given.open.map(({ of }) => of).join(', ')}`);
   };
   say(`trial balance to ${date}, ${currency}, debits positive, difference is ours less theirs`);
   if (waiting) say(`bookings not in the ledger yet, and not counted: ${waiting}`);

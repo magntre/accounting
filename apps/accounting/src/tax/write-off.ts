@@ -29,6 +29,7 @@ export type Due = {
   account: string | null;
   tax: bigint;
   purchase: boolean;
+  adjustment: boolean;
   state: string;
   undone: boolean;
   supplyInfo: string | null;
@@ -39,7 +40,7 @@ export type Due = {
 export function judgeWriteOff(due: Due): Refused | undefined {
   const no = (code: string, message: string, value?: string) => refused({ code, message, value });
   if (!due.bill || !due.account) return no('not-built', 'only the tax of a bill entered here is written off so far');
-  if (!due.purchase || due.tax === 0n || due.undone) return no('no_tax', 'there is no tax to claim here');
+  if (!due.purchase || due.adjustment || due.tax === 0n || due.undone) return no('no_tax', 'there is no tax to claim here');
   if (due.state !== 'booked') return no('not_booked', 'the books have not booked this payment: try again shortly');
   if (due.written) return no('written_off', 'this tax is written off already', due.written);
   if (due.claimed) return no('claimed', 'a recorded return holds this tax: correcting it is a matter for an amendment');
@@ -48,7 +49,7 @@ export function judgeWriteOff(due: Due): Refused | undefined {
 
 async function dueOf(client: PoolClient, tenant: string, document: string, due: string): Promise<Due | undefined> {
   const { rows } = await client.query<Omit<Due, 'tax'> & { tax: string }>(
-    `SELECT c.kind = 'bill' AS bill, l.account_id AS account, d.home_tax::text AS tax, t.direction = 'purchase' AS purchase,
+    `SELECT c.kind = 'bill' AS bill, l.account_id AS account, d.home_tax::text AS tax, t.direction = 'purchase' AS purchase, d.kind = 'adjustment' AS adjustment,
        p.state, p.reverses_posting_id IS NOT NULL OR NOT ${notTakenBack('p')} AS undone,
        ${supplyInfoNow} AS "supplyInfo",
        EXISTS (SELECT FROM return_items i WHERE i.tenant_id = d.tenant_id AND i.due_id = d.id AND i.released_at IS NULL) AS claimed,

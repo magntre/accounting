@@ -123,3 +123,18 @@ test('the lines are listed without balances when summing them takes longer than 
   await new Promise(setImmediate);
   assert.equal(sums.length, 1);
 });
+
+test('a report says the books are closed only when its last day is within the close', async () => {
+  const client = {
+    query: async (text: string) =>
+      ({ rows: text.startsWith('SELECT ledger_id') ? [{ ledgerId: 'l', currency: 'NZD', closed: '2026-09-30' }] : [] }),
+  };
+  const database = { withTenant: async (_: string, work: (given: typeof client) => unknown) => work(client) };
+  const ledger = { getTrialBalance: async () => ({ rows: [], final: false, locked_through: '' }) };
+  const at = async (date: string) => {
+    const found = await trialBalance(database as unknown as Database, asTheLedger(ledger) as unknown as Reads, 't', date);
+    assert.ok('closedThrough' in found);
+    return found.closedThrough;
+  };
+  assert.deepEqual([await at('2026-09-30'), await at('2026-10-01')], ['2026-09-30', null]);
+});

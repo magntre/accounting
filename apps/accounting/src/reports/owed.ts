@@ -185,7 +185,7 @@ export const openedOn = `SELECT p.posting_date::text AS date FROM postings p WHE
 export async function owed(database: Database, ledger: Reads, tenant: string, date: string): Promise<Owed | Refused> {
   const held = await books<Control>(database, tenant, date);
   if ('refused' in held) return held;
-  const { ledgerId, currency, chart, unsettled } = held;
+  const { ledgerId, currency, chart, unsettled, closedThrough } = held;
   const { opened, stored, late } = await database.withTenant(tenant, async (client) => ({
     opened: (await client.query<{ date: string }>(openedOn, [tenant])).rows.at(0)?.date,
     stored: (await client.query<Stored>(openOn, [tenant, date])).rows,
@@ -202,5 +202,6 @@ export async function owed(database: Database, ledger: Reads, tenant: string, da
     final: read.final,
     ...buildOwed(stored, controls, read, date, late),
     unsettled,
+    closedThrough,
   };
 }

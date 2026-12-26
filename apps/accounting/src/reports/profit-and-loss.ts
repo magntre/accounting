@@ -220,7 +220,7 @@ export async function profitAndLoss(
   if ('refused' in months) return months;
   const found = await books<PlacedAccount>(database, tenant, to);
   if ('refused' in found) return found;
-  const { ledgerId, currency, chart, unsettled } = found;
+  const { ledgerId, currency, chart, unsettled, closedThrough } = found;
   const counted = { tenant, ledgerId, chart: chart.filter(({ type }) => type === 'income' || type === 'expense') };
   if (year && months.length) {
     return refused({ code: 'no_months_in_imported_year', message: 'an imported year has no month columns' });
@@ -264,6 +264,7 @@ export async function profitAndLoss(
     final: !year && !earlier?.imported && booked.end.final,
     changedWhileReading: reads.some(({ changed }) => changed),
     unsettled,
+    closedThrough,
     ...marksOf(current, earlier),
   };
 }

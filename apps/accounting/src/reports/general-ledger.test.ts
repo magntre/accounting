@@ -78,6 +78,7 @@ const report = (lines: GeneralLedgerLine[]): GeneralLedger => ({
   lines,
   homeCurrency: 'NZD',
   unsettled: { count: 0, postings: [] },
+  closedThrough: null,
   final: true,
 });
 

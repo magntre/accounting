@@ -95,7 +95,8 @@ export function judgeAllocation(
     { minor: document.paid + paying, currency },
   );
   if ('refused' in moved) return moved;
-  const dues = moved.flatMap((amounts: TaxAmounts, index): Due[] => {
+  const fallsDue = kind === 'bill' && refund ? [] : moved;
+  const dues = fallsDue.flatMap((amounts: TaxAmounts, index): Due[] => {
     const line = taxed[index];
     const home = line.home && dueAtHome(line, line.home, amounts);
     const { net, tax, gross } = amounts;

@@ -113,12 +113,12 @@ test('what the books see is put under the account that differs', async () => {
 });
 
 test('an open invoice of exactly what differs on what is owed is named, asked for the tenant and date', async () => {
-  const documents = [{ kind: 'invoice', number: 'S-1', date: '2027-05-10', currency: 'NZD', total: '100', paid: '0' }];
+  const documents = [{ id: 'i1', kind: 'invoice', number: 'S-1', date: '2027-05-10', currency: 'NZD', total: '100', paid: '0' }];
   const open: unknown[][] = [];
   const found = await compared('Code,Value\n090,9.00\n200,-3.00\n960,-6.00\n', database({ documents, open }));
   assert.ok(!('refused' in found));
   assert.deepEqual(open, [['tenant', '2027-05-31']]);
-  assert.deepEqual(found.differences[0]!.open, ['invoice S-1 of 2027-05-10']);
+  assert.deepEqual(found.differences[0]!.open, [{ of: 'invoice S-1 of 2027-05-10', link: { to: 'invoice', id: 'i1' } }]);
 });
 
 test('the booking of each unpaid open document is read, and one that fits is a cause', async () => {

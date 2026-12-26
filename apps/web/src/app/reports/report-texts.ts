@@ -10,6 +10,11 @@ export function today(timeZone: string, now = new Date()): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
 }
 
+export function lastMonthEnd(date: string): string {
+  const [year, month] = date.split('-').map(Number);
+  return new Date(Date.UTC(year!, month! - 1, 0)).toISOString().slice(0, 10);
+}
+
 export function yearUpTo(date: string): string {
   const [year, month, day] = date.split('-').map(Number);
   const next = new Date(Date.UTC(year!, month! - 1, day! + 1));
@@ -28,6 +33,10 @@ export function periodAsked(from: string | undefined, to: string | undefined, fa
 
 export function standing({ final }: { final: boolean }, of: 'day' | 'period'): string {
   return final ? `Final: the ledger takes no more entries for this ${of}.` : 'These figures may still change.';
+}
+
+export function closedNote({ closedThrough }: { closedThrough: string | null }): string {
+  return closedThrough ? `The books are closed through ${formatDay(closedThrough, 0)}. An owner can reopen them.` : '';
 }
 
 export function unsettledNotes({ count, postings }: Unsettled, where = 'these figures'): { refused: string; waiting: string } {

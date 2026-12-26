@@ -109,6 +109,7 @@ test('a foreign balance is listed and left out of the totals', () => {
     final: true,
     changedWhileReading: true,
     unsettled: { count: 0, postings: [] },
+    closedThrough: null,
   });
   assert.match(csv, /\r\n,,,,Net profit before tax,NZD,0\.00,,,the books changed while they were read\r\n/);
   assert.match(csv, /\r\nnot converted,,,400,Account 400,USD,9\.00,,,"credit, not in the totals"\r\n/);
