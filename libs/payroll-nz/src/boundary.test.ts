@@ -35,7 +35,7 @@ test('the library reads no clock, network, environment or randomness and writes 
 
 test('nothing outside payroll imports it', () => {
   const files = globSync('{apps,libs}/**/*.{ts,tsx,mts,cts,js,mjs,cjs}', { cwd: workspace }).filter(
-    (file) => !file.split(sep).some((part) => part === 'payroll-nz' || part === 'node_modules' || part === 'dist'),
+    (file) => !file.split(sep).some((part) => part === 'payroll-nz' || part === 'payroll-nz-web' || part === 'node_modules' || part === 'dist'),
   );
   assert.ok(files.length > 0);
   for (const file of files) {

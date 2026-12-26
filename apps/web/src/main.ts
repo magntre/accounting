@@ -1,7 +1,7 @@
 import { APP_BASE_HREF } from '@angular/common';
 import { bootstrapApplication } from '@angular/platform-browser';
 import { provideRouter, withComponentInputBinding } from '@angular/router';
-import { AppComponent } from './app/app.component.ts';
+import { AppComponent } from '../../../libs/web/src/app.component.ts';
 import { routes } from './app/routes.ts';
 import { services } from './app/services.ts';
 

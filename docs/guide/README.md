@@ -10,6 +10,8 @@ This guide is for the person who keeps the books. Someone also has to run the
 server it lives on. That may be you or someone who helps you, and their pages
 are the [operator guide](../operator/README.md).
 
+Payroll is kept apart from the books and has [its own page](payroll.md).
+
 ## Getting started
 
 Read these in order:
