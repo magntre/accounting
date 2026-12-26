@@ -1,9 +1,14 @@
 # Updating, and going back
 
 An update is `./deploy/setup`, run again from a newer checkout
-([setting up](../../deploy/README.md#setting-up)). Tried on 2026-12-26, updating
-from commit `edf2c54c` to `26fff634` with this advice added, with a migration
-made to fail.
+([setting up](../../deploy/README.md#setting-up)).
+
+Tried on 2026-12-27: the dump, the restore and the way back as written here,
+updating from commit `edf2c54c` to `142f8853` with a migration made to fail,
+once before any of accounting's migrations applied and once after nine had.
+The old version pinned an older ledger, so the ledger was updated too.
+Afterwards every table of both databases, and the debits and credits of every
+account in the ledger, matched what they were at the dump.
 
 ## Before you update
 
@@ -19,16 +24,20 @@ compose() {
 }
 git rev-parse HEAD
 compose stop accounting accounting-outbox accounting-feed ledger
-umask 077
 dumps=/root/magntre-dumps-$(date +%Y%m%d-%H%M%S)
-mkdir "$dumps" && echo "$dumps"
-compose exec -T -u postgres postgres pg_dump -Fc accounting > "$dumps/accounting.dump"
-compose exec -T -u postgres postgres pg_dump -Fc ledger > "$dumps/ledger.dump"
+(
+  umask 077
+  mkdir "$dumps" && echo "$dumps"
+  compose exec -T -u postgres postgres pg_dump -Fc accounting > "$dumps/accounting.dump"
+  compose exec -T -u postgres postgres pg_dump -Fc ledger > "$dumps/ledger.dump"
+)
 ```
 
 Go on only when both dumps ran without an error. They hold everything in the
 books, so keep them as safe as [an export](export.md#keep-the-file-safe), and
-note the folder's name. Then check out the new version and run `./deploy/setup`.
+note the folder's name. Then run `umask 022`, check out the new version and run
+`./deploy/setup`. Files checked out under `077` go into the images so that the
+programs cannot read them, and setup fails with `permission denied`.
 
 ## If setup stops at a migration
 
@@ -79,8 +88,9 @@ setup: 9 migrations were applied, the old version will not start; restore the du
 The same holds if `setup` says it cannot tell whether a migration was applied,
 or that the core or the ledger was updated too.
 Put both databases back from the dumps, with `dumps` set to their folder, then
-check out the commit you noted and
-run its `setup`. **This removes everything saved since the dumps were made.**
+check out the commit you noted and run its `setup`. In a new shell, first run the
+`export` line and the `compose` function [above](#before-you-update) again.
+**This removes everything saved since the dumps were made.**
 
 ```sh
 compose stop accounting accounting-outbox accounting-feed ledger
@@ -94,6 +104,7 @@ Go on only when both restores ran without an error. After a failed one the two
 databases may not match: put the cause right and run the loop again. Then:
 
 ```sh
+umask 022
 git checkout <commit>
 ./deploy/setup
 ```
