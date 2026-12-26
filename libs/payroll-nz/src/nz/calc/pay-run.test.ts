@@ -193,6 +193,12 @@ test('a payslip names sick, bereavement and family violence leave alike, and lea
   assert.doesNotMatch(JSON.stringify(slip, (_, value) => (typeof value === 'bigint' ? String(value) : value)), /violence|sick|bereave/i);
 });
 
+test('a payslip says the day a line of leave was worked out as at', () => {
+  const asAt = parseDate('2026-06-25');
+  const slip = payslipOf(calculatePay({ ...week, earnings: [{ kind: 'leave', leave: 'annual', amount: nzd(1_000n), minutes: 15n, asAt }] }));
+  assert.equal(slip.earnings[0]!.asAt, asAt);
+});
+
 test('a payslip lists the other deductions', () => {
   const fee = { name: 'Union fee', amount: nzd(1_000n) };
   const slip = payslipOf(calculatePay({ ...week, deductions: [{ ...fee, authority: 'written-consent' }] }));

@@ -61,6 +61,16 @@ export type Away = {
 
 export type Confirmed = { readonly working: boolean; readonly hundredths?: bigint; readonly average?: boolean };
 
+export type Taken =
+  | { readonly kind: PaidByTheDay; readonly date: CalendarDate }
+  | {
+      readonly kind: 'annual';
+      readonly date: CalendarDate;
+      readonly cents: bigint;
+      readonly periodFrom: CalendarDate;
+      readonly periodTo: CalendarDate;
+    };
+
 export type Employed = {
   readonly id: string;
   readonly employee: string;
@@ -85,7 +95,7 @@ export type Employed = {
   };
   readonly holidayPayAgreedOn?: CalendarDate | null;
   readonly hasUnpaidLeave?: boolean;
-  readonly taken?: readonly { readonly kind: PaidByTheDay | 'annual'; readonly date: CalendarDate }[];
+  readonly taken?: readonly Taken[];
   readonly earned?: readonly CalendarDate[];
 };
 

@@ -4,7 +4,7 @@ import { annualHolidayPay } from '../../../../libs/payroll-nz/src/nz/calc/annual
 import { roundedUp } from '../../../../libs/payroll-nz/src/nz/calc/earnings.ts';
 import { completedOn, leaveRulesFor } from '../../../../libs/payroll-nz/src/nz/calc/leave-timing.ts';
 import type { Earning } from '../../../../libs/payroll-nz/src/nz/calc/pay-run.ts';
-import type { Employed, Terms } from './assemble.ts';
+import type { Employed, Taken, Terms } from './assemble.ts';
 import { hoursOfTheDay, otherwiseWorking, timingOf, type Paying } from './day-pay.ts';
 import { holidayDates, type Holidays } from './holidays.ts';
 import { minutesOf } from './minutes.ts';
@@ -27,15 +27,34 @@ function oneHoliday(employed: Employed, earlier: CalendarDate, later: CalendarDa
   return open ? `say first whether ${open.date} would otherwise be a working day` : true;
 }
 
-function refusedAsOneHoliday(employed: Employed, days: readonly CalendarDate[], paying: Paying) {
-  const paid = (employed.taken ?? []).filter(({ kind }) => kind === 'annual').map(({ date }) => date);
-  for (const elsewhere of paid) {
-    const [earlier, later] = elsewhere < days[0]! ? [elsewhere, days[0]!] : [days.at(-1)!, elsewhere];
-    const joined = oneHoliday(employed, earlier, later, paying);
+type PaidBefore = Extract<Taken, { kind: 'annual' }>;
+
+const annualPaidElsewhere = (employed: Employed) =>
+  (employed.taken ?? []).filter((one) => one.kind === 'annual').sort((one, other) => one.date.localeCompare(other.date));
+
+function paidBefore(employed: Employed, days: readonly CalendarDate[], paying: Paying): readonly PaidBefore[] | string {
+  const chain: PaidBefore[] = [];
+  let next = days[0]!;
+  for (const one of annualPaidElsewhere(employed).reverse()) {
+    const later = one.date > days[0]!;
+    const joined = later ? oneHoliday(employed, days.at(-1)!, one.date, paying) : oneHoliday(employed, one.date, next, paying);
     if (typeof joined === 'string') return joined;
-    if (joined) return `takes annual holidays that are one holiday with those of ${elsewhere}, paid in another run: a run does not work that out yet`;
+    if (joined && later) return `takes annual holidays that are one holiday with those of ${one.date}, which a later run paid`;
+    if (later) continue;
+    if (!joined) break;
+    chain.push(one);
+    next = one.date;
   }
-  return undefined;
+  return chain.reverse();
+}
+
+function daysThatContinue(employed: Employed, days: readonly CalendarDate[], paying: Paying): number | string {
+  for (let count = 1; count < days.length; count += 1) {
+    const joined = oneHoliday(employed, days[count - 1]!, days[count]!, paying);
+    if (typeof joined === 'string') return joined;
+    if (!joined) return count;
+  }
+  return days.length;
 }
 
 function refusedBalance(employed: Employed, days: readonly CalendarDate[], weekDays: bigint, { switchesOn, request }: Paying) {
@@ -62,7 +81,9 @@ function refusedBalance(employed: Employed, days: readonly CalendarDate[], weekD
   return undefined;
 }
 
-const previousPeriod = ({ request: { frequency, from } }: Paying) => ({
+type Period = Pick<Paying['request'], 'frequency' | 'from'>;
+
+const previousPeriod = ({ frequency, from }: Period) => ({
   from: frequency === 'monthly' ? addMonths(from, -1) : addDays(from, { weekly: -7, fortnightly: -14, 'four-weekly': -28 }[frequency]),
   to: addDays(from, -1),
 });
@@ -72,9 +93,11 @@ const ordinaryWeekOf = ({ rateCents, agreedWeek }: Terms) =>
     ? nzd(roundedUp(rateCents * agreedWeek.daysInHundredths * agreedWeek.dayHundredths, 10_000n))
     : undefined;
 
+type Day = { readonly date: CalendarDate; readonly minutes: bigint };
+
 function annualDays(employed: Employed, holidays: Holidays, paying: Paying) {
   const { from, to } = paying.request;
-  const days: { date: CalendarDate; minutes: bigint }[] = [];
+  const days: Day[] = [];
   for (const { date, kind, hundredths } of employed.leave) {
     if (kind !== 'annual' || hundredths === 0n || date < from || date > to || holidays.dates.has(date)) continue;
     const answer = otherwiseWorking(employed, date, paying.today);
@@ -93,45 +116,82 @@ function annualDays(employed: Employed, holidays: Holidays, paying: Paying) {
   return days.sort((one, other) => one.date.localeCompare(other.date));
 }
 
+function holidayPay(employed: Employed, terms: Terms, count: number, start: Period, paying: Paying): bigint | string {
+  const ordinaryWeeklyPay = ordinaryWeekOf(terms);
+  const lastPayPeriod = previousPeriod(start);
+  const timing = timingOf(employed, { ...paying.request, ...start });
+  if (!ordinaryWeeklyPay && daysFromTo(lastPayPeriod.from, lastPayPeriod.to) > leaveRulesFor(timing).ordinaryPayWindowDays) {
+    return 'is paid for more than four weeks at a time with no agreed hours: a run does not work out its annual holidays yet';
+  }
+  const payments = holidayPayHistory(employed.past, { starts: employed.starts, switchesOn: paying.switchesOn, from: start.from });
+  if (typeof payments === 'string') return payments;
+  const { pay } = annualHolidayPay({
+    ...timing,
+    daysInHundredths: BigInt(count) * 100n,
+    week: terms.agreedWeek!,
+    lastPayPeriod,
+    payments,
+    ...(ordinaryWeeklyPay && { ordinaryWeeklyPay }),
+    unpaidLeaveWeeks: { agreedToCount: 0n, notAgreed: 0n },
+  });
+  return pay.minor;
+}
+
+function linesOf(days: readonly Day[], cents: bigint, asAt?: CalendarDate): Earning[] {
+  const share = cents / BigInt(days.length || 1);
+  return days.map(({ date, minutes }, index) => ({
+    kind: 'leave',
+    leave: 'annual',
+    takenOn: date,
+    minutes,
+    amount: nzd(index < days.length - 1 ? share : cents - share * BigInt(days.length - 1)),
+    ...(asAt && { asAt }),
+  }));
+}
+
+function restOfHoliday(employed: Employed, chain: readonly PaidBefore[], count: number, paying: Paying): bigint | string {
+  const [{ periodFrom, periodTo }] = chain as [PaidBefore];
+  const terms = employed.terms
+    .filter(({ dated }) => dated <= periodTo)
+    .sort((one, other) => one.dated.localeCompare(other.dated))
+    .at(-1);
+  if (!terms?.agreedWeek) return 'has a holiday that started when the terms agreed no working week: a run does not work that one out';
+  const whole = holidayPay(employed, terms, chain.length + count, { frequency: terms.payCycle, from: periodFrom }, paying);
+  if (typeof whole === 'string') return whole;
+  const rest = chain.reduce((left, { cents }) => left - cents, whole);
+  return rest < 0n ? 'has been paid more for the start of this holiday than the whole of it now comes to: check the pay on record' : rest;
+}
+
 export function annualLeaveOf(employed: Employed, terms: Terms, holidays: Holidays, paying: Paying): readonly Earning[] | string {
   const days = annualDays(employed, holidays, paying);
   if (typeof days === 'string' || !days.length) return typeof days === 'string' ? days : [];
   const dates = days.map(({ date }) => date);
   const { agreedWeek } = terms;
   if (employed.continues) return 'continues an earlier employment: a run does not work out its annual holidays yet';
-  if (!employed.holidayPayAgreedOn || employed.holidayPayAgreedOn > dates[0]!) {
-    return `has no agreement on record, made by ${dates[0]}, that annual holidays are paid in the pay of the period: record it first`;
+  const chain = paidBefore(employed, dates, paying);
+  if (typeof chain === 'string') return chain;
+  const firstDay = chain[0]?.date ?? dates[0]!;
+  if (!employed.holidayPayAgreedOn || employed.holidayPayAgreedOn > firstDay) {
+    return `has no agreement on record, made by ${firstDay}, that annual holidays are paid in the pay of the period: record it first`;
   }
   if (!agreedWeek) return 'has annual holidays and the terms agree no working week: give the days in it';
   if (employed.hasUnpaidLeave) {
     return 'has unpaid leave on record, which can change annual holidays: a run does not work that one out yet';
   }
-  const ordinaryWeeklyPay = ordinaryWeekOf(terms);
-  const lastPayPeriod = previousPeriod(paying);
-  const timing = timingOf(employed, paying.request);
-  if (!ordinaryWeeklyPay && daysFromTo(lastPayPeriod.from, lastPayPeriod.to) > leaveRulesFor(timing).ordinaryPayWindowDays) {
-    return 'is paid for more than four weeks at a time with no agreed hours: a run does not work out its annual holidays yet';
-  }
-  const refused =
-    refusedAsOneHoliday(employed, dates, paying) ?? refusedBalance(employed, dates, agreedWeek.daysInHundredths, paying);
+  const refused = refusedBalance(employed, dates, agreedWeek.daysInHundredths, paying);
   if (refused) return refused;
-  const payments = holidayPayHistory(employed.past, { starts: employed.starts, switchesOn: paying.switchesOn, from: paying.request.from });
-  if (typeof payments === 'string') return payments;
-  const { pay } = annualHolidayPay({
-    ...timing,
-    daysInHundredths: BigInt(days.length) * 100n,
-    week: agreedWeek,
-    lastPayPeriod,
-    payments,
-    ...(ordinaryWeeklyPay && { ordinaryWeeklyPay }),
-    unpaidLeaveWeeks: { agreedToCount: 0n, notAgreed: 0n },
-  });
-  const share = pay.minor / BigInt(days.length);
-  return days.map(({ date, minutes }, index) => ({
-    kind: 'leave',
-    leave: 'annual',
-    takenOn: date,
-    minutes,
-    amount: nzd(index < days.length - 1 ? share : pay.minor - share * BigInt(days.length - 1)),
-  }));
+  const continuing = chain.length ? daysThatContinue(employed, dates, paying) : 0;
+  if (typeof continuing === 'string') return continuing;
+  const lines: Earning[] = [];
+  if (continuing) {
+    const rest = restOfHoliday(employed, chain, continuing, paying);
+    if (typeof rest === 'string') return rest;
+    lines.push(...linesOf(days.slice(0, continuing), rest, firstDay));
+  }
+  if (continuing < days.length) {
+    const pay = holidayPay(employed, terms, days.length - continuing, paying.request, paying);
+    if (typeof pay === 'string') return pay;
+    lines.push(...linesOf(days.slice(continuing), pay));
+  }
+  return lines;
 }

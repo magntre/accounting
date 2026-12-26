@@ -105,8 +105,11 @@ agreed to that, and the agreement and its date have to be on record first.
 There is no page for recording it yet. Their terms also have to say how many
 days an agreed week is. A run is refused for holidays taken before they are
 earned, where the pay of the past year is not all on record, where there is
-unpaid leave on record, where the days of the agreed week have changed, and for
-one holiday that runs across two pay periods.
+unpaid leave on record and where the days of the agreed week have changed.
+
+A holiday that runs into the next pay period is worked out from the figures of
+its start, and the payslip says the date they are as at. Approve the runs in
+order: the earlier one first.
 
 A run that cannot be worked out says why for each person. It does not yet work
 out overtime, the regional anniversary day, final pay or pay that is not by the

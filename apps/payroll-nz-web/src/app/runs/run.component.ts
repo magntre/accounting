@@ -74,6 +74,9 @@ import { money, standingOf, worked } from './runs.ts';
                     @if (line.minutes && line.rate) {
                       <span class="muted">{{ hours(line.minutes) }} at {{ money(line.rate) }} an hour</span>
                     }
+                    @if (line.asAt) {
+                      <span class="muted">worked out as at {{ day(line.asAt) }}</span>
+                    }
                   </th>
                   <td class="amount">{{ money(line.amount) }}</td>
                 </tr>

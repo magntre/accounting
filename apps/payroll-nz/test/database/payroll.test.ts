@@ -914,7 +914,7 @@ test('a pay run is worked out from approved hours, approved as it stands, replac
   assert.deepEqual([holidayed.holidayPayAgreedOn, holidayed.hasUnpaidLeave], ['2026-12-01', true]);
   assert.deepEqual(holidayed.terms.find(({ dated }) => dated === '2027-04-12')!.agreedWeek,
     { daysInHundredths: 500n, dayHundredths: 800n, agreedBy: 'both', agreedOn: '2027-04-12' });
-  assert.deepEqual(holidayed.taken!.filter(({ kind }) => kind === 'annual'), [{ kind: 'annual', date: '2027-03-31' }]);
+  assert.deepEqual(holidayed.taken!.filter(({ kind }) => kind === 'annual'), [{ kind: 'annual', date: '2027-03-31', cents: 24000n, periodFrom: '2027-04-05', periodTo: '2027-04-11' }]);
   assert.ok(holidayed.past.runs.length, 'annual holidays need the past pay');
   await put(`INSERT INTO opening_leave (tenant_id, employment_id, import_id, advance_hundredths, cashed_up_hundredths,
     alternative_hundredths, unpaid_weeks_agreed, unpaid_weeks_other, annual_since, annual_hundredths)

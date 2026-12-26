@@ -80,6 +80,9 @@ const annual = (...dates: string[]) => dates.map((date) => ({ id: `l${date}`, da
 const shifts = (...dates: string[]) =>
   dates.map((date) => ({ id: `h${date}`, date: day(date), ordinaryHundredths: 800n, overtimeHundredths: 0n, approved: true }));
 
+const before = (date: string, cents = 0n, from = weekFrom(day('2026-03-02'))) =>
+  ({ kind: 'annual' as const, date: day(date), cents, periodFrom: from.from, periodTo: from.to });
+
 const run = (employed: Employed, request = june, switchesOn?: CalendarDate) =>
   assembleRun(request, { today: addDays(request.to, 1), switchesOn, employments: [employed] });
 
@@ -153,7 +156,7 @@ test('annual holidays need the agreement, an agreed week, the past pay and no un
 test('annual holidays beyond what was earned or brought over are refused', () => {
   assert.match(refusal({ ...threeDays, starts: day('2025-07-07'), past: history(june.from, steadyGross) }), /before they are earned/);
   const used = (count: number) =>
-    Array.from({ length: count }, (_, index) => ({ kind: 'annual' as const, date: day(`2026-03-${String(index + 2).padStart(2, '0')}`) }));
+    Array.from({ length: count }, (_, index) => before(`2026-03-${String(index + 2).padStart(2, '0')}`));
   assert.ok('pays' in run({ ...threeDays, taken: used(17) }), 'the last days left');
   assert.match(refusal({ ...threeDays, taken: used(18) }), /annual holidays on 2026-06-17 before they are earned, or more than are left/);
   const switched = day('2026-05-04');
@@ -166,11 +169,11 @@ test('annual holidays beyond what was earned or brought over are refused', () =>
   assert.match(refusal({ ...threeDays, openingLeave: { ...opening, annualHundredths: 2000n, advanceHundredths: 100n } }, june, switched), /in advance/);
 });
 
-test('annual holidays with only days off between them are one holiday, which another run cannot yet continue', () => {
-  const taken = (date: string) => [{ kind: 'annual' as const, date: day(date) }];
-  assert.match(refusal({ ...threeDays, taken: taken('2026-06-12') }), /one holiday with those of 2026-06-12/);
-  assert.match(refusal({ ...threeDays, taken: taken('2026-06-22'), leave: annual('2026-06-19'), hours: [] }), /one holiday with those of 2026-06-22/);
-  assert.ok('pays' in run({ ...threeDays, taken: taken('2026-06-11') }));
+test('annual holidays with only days off between them are one holiday, which an earlier run cannot join after a later one is paid', () => {
+  const taken = (date: string) => [before(date)];
+  assert.match(refusal({ ...threeDays, taken: taken('2026-06-22'), leave: annual('2026-06-19'), hours: [] }), /one holiday with those of 2026-06-22, which a later run paid/);
+  assert.deepEqual(asAtOf({ ...threeDays, taken: taken('2026-06-11') }), [undefined, undefined, undefined]);
+  assert.deepEqual(asAtOf({ ...threeDays, taken: taken('2026-07-06') }), [undefined, undefined, undefined]);
 });
 
 test('an amount that does not share out evenly leaves what is over on the last day', () => {
@@ -192,7 +195,7 @@ test('a day that may or may not be worked has to be answered first, also between
   const leave = annual('2026-06-15');
   assert.match(refusal({ ...varying, leave }), /say first whether 2026-06-15/);
   const answers = new Map([[day('2026-06-15'), { working: true, hundredths: 800n }]]);
-  const taken = [{ kind: 'annual' as const, date: day('2026-06-10') }];
+  const taken = [before('2026-06-10')];
   assert.match(refusal({ ...varying, leave, answers, taken }), /say first whether 2026-06-11/);
 });
 
@@ -208,9 +211,12 @@ test('a break of up to two weeks with no working day in it joins two holidays', 
     new Map(Array.from({ length: count }, (_, index) => [addDays(day(from), index), { working: false, hundredths: 0n }] as const));
   const leave = annual('2026-06-15');
   const answers = new Map([[day('2026-06-15'), { working: true, hundredths: 800n }], ...free('2026-05-31', 15)]);
-  const after = (date: string) => ({ ...varying, leave, answers, taken: [{ kind: 'annual' as const, date: day(date) }] });
-  assert.match(refusal(after('2026-05-31')), /one holiday with those of 2026-05-31/);
-  assert.ok('pays' in run(after('2026-05-30')), 'fifteen days apart are two holidays');
+  const may = weekFrom(day('2026-05-25'));
+  const past = history(june.from, varyingGross, 56);
+  const after = (date: string) => ({ ...varying, leave, answers, past, taken: [before(date, 0n, may)] });
+  assert.equal(paid(after('2026-05-31')).lines.length, 1);
+  assert.match(JSON.stringify(run(after('2026-05-31')), (_, value) => (typeof value === 'bigint' ? String(value) : value)), /"asAt":"2026-05-31"/);
+  assert.deepEqual(asAtOf(after('2026-05-30')), [undefined]);
 });
 
 test('opening pay counts towards the record only when it reaches back far enough', () => {
@@ -234,4 +240,86 @@ test('a week whose days have changed leaves a balance that is not worked out', (
   const later = (days: bigint) => ({ ...first!, dated: day('2026-03-02'), agreedWeek: { daysInHundredths: days, dayHundredths: 800n, ...agreed } });
   assert.match(refusal({ ...threeDays, terms: [first!, later(300n)] }), /days of the agreed week changed/);
   assert.ok('pays' in run({ ...threeDays, terms: [first!, later(500n)] }));
+});
+
+const fourthWeek = day('2026-06-22');
+const fifthWeek = weekFrom(day('2026-06-29'));
+const firstWeek = weekFrom(fourthWeek);
+const asAtOf = (...given: Parameters<typeof run>) => {
+  const result = run(...given);
+  assert.ok('pays' in result, JSON.stringify('refused' in result && result.refused));
+  return result.pays[0]!.pay.lines.flatMap((line) => (line.kind === 'leave' ? [line.asAt] : []));
+};
+const paidInFirstWeek = (dates: string[], cents: bigint) => dates.map((date) => before(date, cents, firstWeek));
+const gross = (weeksAt: number, recent: bigint, earlier: bigint) => (weeksBack: number) => (weeksBack <= weeksAt ? recent : earlier);
+
+const raised = { ...steady.terms[0]!, dated: fifthWeek.from, rateCents: 3000n };
+const second: Employed = {
+  ...steady,
+  terms: [...steady.terms, raised],
+  leave: annual('2026-06-29', '2026-06-30'),
+  hours: shifts('2026-07-01', '2026-07-02', '2026-07-03'),
+  past: history(fifthWeek.from, gross(12, 104_000n, 100_000n), 53),
+  taken: paidInFirstWeek(['2026-06-25', '2026-06-26'], 20_800n),
+};
+
+test('steady hours: the part of a holiday in the next pay period uses the figures of its start', () => {
+  const first = { ...steady, leave: annual('2026-06-25', '2026-06-26'), hours: [], past: history(fourthWeek, gross(11, 104_000n, 100_000n)) };
+  assert.deepEqual(paid(first, firstWeek).lines.map(([, , amount]) => amount), [20_800n, 20_800n]);
+  assert.deepEqual(paid(second, fifthWeek).lines.map(([, , amount]) => amount), [20_800n, 20_800n]);
+  assert.deepEqual(asAtOf(second, fifthWeek), ['2026-06-25', '2026-06-25']);
+});
+
+test('a holiday paid in two runs already takes its figures from the first of them', () => {
+  const third = {
+    ...second,
+    past: history(fifthWeek.from, gross(12, 104_000n, 100_000n), 54),
+    taken: [
+      ...paidInFirstWeek(['2026-06-22', '2026-06-23', '2026-06-24', '2026-06-25', '2026-06-26'], 20_800n),
+      before('2026-06-19', 20_800n, june),
+    ],
+  };
+  assert.deepEqual(paid(third, fifthWeek).lines.map(([, , amount]) => amount), [20_800n, 20_800n]);
+  assert.deepEqual(asAtOf(third, fifthWeek), ['2026-06-19', '2026-06-19']);
+});
+
+test('varying hours: a holiday split over two pay periods pays in all what it comes to as one', () => {
+  const answers = new Map(
+    ['2026-06-26', '2026-06-27', '2026-06-28', '2026-06-29'].map((date, index) => {
+      const working = index === 0 || index === 3;
+      return [day(date), { working, hundredths: working ? 800n : 0n }] as const;
+    }),
+  );
+  const earlier = (weeksBack: number) => (weeksBack === 1 ? 90_000n : weeksBack <= 5 ? 50_400n : 62_300n);
+  const later = { ...varying, answers, leave: annual('2026-06-29'), past: history(fifthWeek.from, earlier, 53), taken: paidInFirstWeek(['2026-06-26'], 20_462n) };
+  assert.deepEqual(paid(later, fifthWeek).lines, [['annual', '2026-06-29', 20_462n]]);
+  const uneven = { ...later, taken: paidInFirstWeek(['2026-06-26'], 20_461n) };
+  assert.deepEqual(paid(uneven, fifthWeek).lines, [['annual', '2026-06-29', 20_463n]]);
+});
+
+test('a day that may or may not be worked is answered before two days of a run count as one holiday', () => {
+  const answered = [['2026-06-27', false], ['2026-06-28', false], ['2026-06-29', true], ['2026-07-01', true]] as const;
+  const answers = new Map(answered.map(([date, working]) => [day(date), { working, hundredths: working ? 800n : 0n }] as const));
+  const later = { ...varying, answers, leave: annual('2026-06-29', '2026-07-01'), past: history(fifthWeek.from, varyingGross, 53), taken: paidInFirstWeek(['2026-06-26'], 20_462n) };
+  assert.match(refusal(later, fifthWeek), /say first whether 2026-06-30/);
+});
+
+test('a separate holiday in the same run as the end of an earlier one is paid on the figures of its own period', () => {
+  const both = { ...second, leave: annual('2026-06-29', '2026-07-02'), hours: shifts('2026-06-30', '2026-07-01', '2026-07-03') };
+  assert.deepEqual(asAtOf(both, fifthWeek), ['2026-06-25', undefined]);
+  assert.deepEqual(paid(both, fifthWeek).lines.map(([, , amount]) => amount), [20_800n, 24_000n]);
+});
+
+test('nothing is left to pay when the earlier days were paid the whole holiday', () => {
+  const all = { ...second, taken: paidInFirstWeek(['2026-06-25', '2026-06-26'], 41_600n) };
+  assert.deepEqual(paid(all, fifthWeek).lines.map(([, , amount]) => amount), [0n, 0n]);
+});
+
+test('the rest of a holiday is refused when the record does not carry it', () => {
+  assert.match(refusal({ ...second, holidayPayAgreedOn: day('2026-06-29') }, fifthWeek), /made by 2026-06-25/);
+  assert.match(refusal({ ...second, taken: paidInFirstWeek(['2026-06-25', '2026-06-26'], 50_000n) }, fifthWeek), /paid more for the start/);
+  const { agreedWeek: _, ...unagreed } = steady.terms[0]!;
+  const noWeek = [unagreed, raised];
+  assert.match(refusal({ ...second, terms: noWeek }, fifthWeek), /started when the terms agreed no working week/);
+  assert.match(refusal({ ...second, past: history(fifthWeek.from, gross(12, 104_000n, 100_000n), 51) }, fifthWeek), /does not go back to 2025-06-23/);
 });
