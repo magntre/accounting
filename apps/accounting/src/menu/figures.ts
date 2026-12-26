@@ -3,10 +3,11 @@ import { bankAccounts } from '../bank/accounts.ts';
 import { lineCounts } from '../bank/views.ts';
 import type { Database } from '../database/database.ts';
 import { today } from '../dates.ts';
+import { countDrafts } from '../documents/drafts.ts';
 import { countHeld } from '../invoices/held.ts';
 import { unbookedRuns } from '../pay-runs/take.ts';
 import { nextReturn } from '../tax/filing.ts';
-import { readBank, readHeld, readPayrollRuns, readPostings, readTaxReturns, type Permission } from '../web/permissions.ts';
+import { approveDrafts, readBank, readHeld, readPayrollRuns, readPostings, readTaxReturns, type Permission } from '../web/permissions.ts';
 import { countRefused } from './refused.ts';
 
 export function dated(next: TaxPeriod, day: string): TaxPeriod & { days: number } {
@@ -45,6 +46,7 @@ export async function menuFigures(
 ): Promise<MenuFigures> {
   const figures: MenuFigures = {};
   if (may(readBank)) figures.bankAccounts = await banks(database, tenant);
+  if (may(approveDrafts)) figures.draftBills = await database.withTenant(tenant, (client) => countDrafts(client, tenant));
   if (may(readHeld)) figures.heldInvoices = await database.withTenant(tenant, (client) => countHeld(client, tenant));
   if (may(readPostings)) {
     figures.refusedBookings = await database.withTenant(tenant, (client) => countRefused(client, tenant));
