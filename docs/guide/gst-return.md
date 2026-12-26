@@ -25,6 +25,9 @@ it is worked out.
 
 Box 9, adjustments, is not worked out here and is always zero.
 
+On a wide window, recording the return and the recorded returns are at the right
+of the boxes. On a narrow one they are below.
+
 ## Read the notes before you file
 
 Look for notes above the figures, such as bank lines that are not coded.

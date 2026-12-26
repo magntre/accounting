@@ -58,10 +58,11 @@ export const routes: Routes = [
         loadComponent: () => import('./reports/account-lines.component.ts').then((file) => file.AccountLinesComponent),
       },
       {
-        path: 'tax/returns/:id',
+        path: 'tax/return/:id',
         title: titled('Recorded GST return'),
         loadComponent: () => import('./tax/filed.component.ts').then((file) => file.FiledReturnComponent),
       },
+      { path: 'tax/returns/:id', redirectTo: 'tax/return/:id' },
       { path: '**', title: titled('Page not found'), component: NotFoundComponent },
     ],
   },

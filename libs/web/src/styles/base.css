@@ -20,6 +20,11 @@ h1 {
   font-weight: var(--strong);
 }
 
+h2 {
+  font-size: 1.0625rem;
+  font-weight: var(--strong);
+}
+
 p {
   margin: 0;
 }

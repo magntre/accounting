@@ -1,0 +1,24 @@
+.columns,
+.columns > div {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+  min-width: 0;
+}
+
+@media screen and (min-width: 64rem) {
+  .columns {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+    gap: var(--s6);
+    align-items: start;
+  }
+
+  .columns > .side {
+    gap: var(--s6);
+  }
+
+  .columns > .side > * {
+    margin-top: 0;
+  }
+}

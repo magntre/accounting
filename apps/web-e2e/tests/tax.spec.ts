@@ -53,6 +53,7 @@ test('a late entry is put in a request to amend a filed return, and the outcome 
   await page.route('**/api/session', (route) => route.fulfill({ json: { user: { name: 'Robin Vale' }, currency: 'NZD', decimals: 2, timeZone: 'Pacific/Auckland' } }));
   await standInAmendment(page);
   await page.goto('/tax/returns/r');
+  await expect(page.getByRole('navigation', { name: 'Tax', exact: true }).getByRole('link', { name: 'GST return' })).toHaveAttribute('aria-current', 'page');
   await page.getByRole('button', { name: 'List what can be added' }).press('Enter');
   await expect(page.getByRole('checkbox', { name: /Late sale/ })).toBeChecked();
   await page.getByLabel('Date Inland Revenue got the request').fill('2026-04-01');
