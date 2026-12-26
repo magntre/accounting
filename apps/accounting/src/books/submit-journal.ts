@@ -2,9 +2,10 @@ import type { JournalPlan, JournalSaved, JournalUndoPlan } from '../../../../lib
 import { isTenant as isUuid, type Database } from '../database/database.ts';
 import { refused, type Refused } from '../refusal.ts';
 import { record } from '../users/events.ts';
-import { bookingDay, dayToName, type Late } from './first-open-day.ts';
+import { onFirstOpenDay, type Late } from './first-open-day.ts';
 import { bookJournal, journalFrom, journalKey, readJournals, type Journal } from './journal.ts';
 import { movedPlan } from './late.ts';
+import { movedUndo } from './moved-undo.ts';
 import { planReversal, saveReversal } from './reversal.ts';
 import type { Send } from './submit-opening.ts';
 
@@ -27,10 +28,7 @@ export async function planJournal(
   body: unknown,
   late: Late = {},
 ): Promise<JournalPlan | Refused> {
-  let done = await judged(database, caller, body, false, late);
-  if ('refused' in done && done.refused[0].code === 'period_locked' && !late.bookOn) {
-    done = await judged(database, caller, body, false, { ...late, bookOn: done.refused[0].value });
-  }
+  const done = await onFirstOpenDay(late, (on) => judged(database, caller, body, false, on));
   if ('refused' in done) return done;
   const { journal, rows, currency, moved } = done;
   const tax = rows.map(({ position, code, tax: amount }) => ({
@@ -75,21 +73,7 @@ export async function planUndo(
 ): Promise<JournalUndoPlan | Refused | undefined> {
   const journal = await undoable(database, tenant, id);
   if (!journal || 'refused' in journal) return journal;
-  const { original } = journal;
-  if (original.undone) return {};
-  const booking = bookingDay(original.date, { ...late, bookOn: late.bookOn ?? dayToName(original.date, late) });
-  if ('refused' in booking) return booking;
-  if (!booking.trueDate) return {};
-  const due = await database.withTenant(tenant, async (client) => {
-    const { rows } = await client.query<{ day: string }>(
-      `SELECT d.due_date::text AS day FROM tax_dues d
-       JOIN tax_rows r ON r.tenant_id = d.tenant_id AND r.id = d.tax_row_id
-       WHERE d.tenant_id = $1 AND d.posting_id = $2 AND r.direction <> 'none' LIMIT 1`,
-      [tenant, original.id],
-    );
-    return rows.at(0)?.day;
-  });
-  return { moved: await movedPlan(database, tenant, booking, original.result!, due) };
+  return movedUndo(database, tenant, journal.original, late);
 }
 
 export async function undoJournal(

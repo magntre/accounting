@@ -376,6 +376,7 @@ export type CodingPlan = {
   note: string | null;
   warnings: string[];
   hints: string[];
+  moved?: Moved;
 };
 
 export type CodingChoices = {
