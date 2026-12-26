@@ -60,16 +60,17 @@ function asRunningTotal(amounts: bigint[], convert: (minor: bigint) => bigint | 
   return upTo.map((value, index) => value - (upTo[index - 1] ?? 0n));
 }
 
-function inHome(lines: SaleLine[], date: string, { foreign }: Books): BookedLine[] | undefined {
-  const convert = (minor: bigint) => (foreign ? foreign.toHome(minor, date) : minor);
-  const grosses = asRunningTotal(lines.map(({ net, tax }) => net + tax), convert);
-  const taxes = asRunningTotal(lines.map((line) => line.tax), convert);
+export function atHome(amounts: { net: bigint; tax: bigint }[], convert: (minor: bigint) => bigint | undefined): Amounts[] | undefined {
+  const grosses = asRunningTotal(amounts.map(({ net, tax }) => net + tax), convert);
+  const taxes = asRunningTotal(amounts.map(({ tax }) => tax), convert);
   if (!grosses || !taxes) return undefined;
+  return grosses.map((gross, index) => ({ net: gross - taxes[index]!, tax: taxes[index]!, gross }));
+}
+
+function inHome(lines: SaleLine[], date: string, { foreign }: Books): BookedLine[] | undefined {
+  const home = atHome(lines, (minor) => (foreign ? foreign.toHome(minor, date) : minor));
   const none = { dueGross: 0n, dueTax: 0n };
-  return lines.map((line, index) => {
-    const [gross, tax] = [grosses[index]!, taxes[index]!];
-    return { ...line, gross: line.net + line.tax, ...none, home: { net: gross - tax, tax, gross, ...none } };
-  });
+  return home && lines.map((line, index) => ({ ...line, gross: line.net + line.tax, ...none, home: { ...home[index]!, ...none } }));
 }
 
 export const suppliedOn = ({ date, payments }: Pick<Sale, 'date' | 'payments'>) =>

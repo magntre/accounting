@@ -62,7 +62,7 @@ function entries(bytes: Buffer): Map<string, Buffer> {
 }
 
 test('every table of a tenant is exported or left out by name', async () => {
-  assert.deepEqual(leftOutTables, ['assistant_tokens', 'authenticators', 'link_codes', 'sessions']);
+  assert.deepEqual(leftOutTables, ['assistant_proposals', 'assistant_tokens', 'authenticators', 'link_codes', 'sessions']);
   await connected('postgres', async (client) => {
     const { rows } = await client.query(
       "SELECT table_name AS name FROM information_schema.columns WHERE table_schema = 'public' AND column_name = 'tenant_id'",

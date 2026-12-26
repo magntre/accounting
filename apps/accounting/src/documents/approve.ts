@@ -5,13 +5,16 @@ import type { SupplyInfo } from '../bank/parts.ts';
 import { lockPostings, openingDate } from '../books/opening-balances.ts';
 import type { Send } from '../books/submit-opening.ts';
 import { isTenant as isUuid, type Database } from '../database/database.ts';
+import { toHome } from '../fx/rate.ts';
+import { rateOn } from '../fx/rates.ts';
 import { lockFiles } from '../files/store.ts';
 import { contactById, contactFromName, contactNamed, sameName, tidyName } from '../invoices/contacts.ts';
 import { post } from '../invoices/record.ts';
+import { foreignCurrencies } from '../money.ts';
 import { refused, refusedAll, type Refusal, type Refused } from '../refusal.ts';
 import { registration, settingsOn } from '../tax/settings.ts';
 import { record } from '../users/events.ts';
-import { bookBill, type Bill } from './approval.ts';
+import { bookBill, type Bill, type ForeignBill } from './approval.ts';
 import { draftColumns, fieldsOf, type Context } from './drafts.ts';
 import { likelyTwice } from './likely.ts';
 import { insertDocument } from './open-items.ts';
@@ -28,7 +31,18 @@ type Held = BillDraft & { approved: boolean; contactId: string | null };
 
 type Sound = { bill: Bill; registration: string | undefined; accounts: Accounts; known: string | null; likely: Refusal[] };
 
-async function judged(client: PoolClient, tenant: string, draft: BillDraft, supplyInfo: SupplyInfo | undefined) {
+type Converting = { currency: string | null; date: string | null; home: string; clearing: string | undefined; maxAgeDays: number };
+
+async function foreignOn(client: PoolClient, tenant: string, { currency, date, home, clearing, maxAgeDays }: Converting) {
+  if (!date || !currency || currency === home || !foreignCurrencies.includes(currency)) return undefined;
+  const rate = await rateOn(client, tenant, currency, date, maxAgeDays);
+  if ('refused' in rate) return undefined;
+  if (!clearing) return refused({ code: 'no_role', message: 'no account has the role fx_clearing: run accounts role first' });
+  const foreign: ForeignBill = { currency, rate, clearing, toHome: (minor) => toHome({ minor, currency }, rate, home)?.minor };
+  return foreign;
+}
+
+async function judged(client: PoolClient, tenant: string, draft: BillDraft, supplyInfo: SupplyInfo | undefined, maxAgeDays: number) {
   const found = await registration(client, tenant);
   if ('refused' in found) return found;
   const books = await client.query<{ currency: string }>('SELECT home_currency AS currency FROM books WHERE tenant_id = $1', [tenant]);
@@ -36,8 +50,14 @@ async function judged(client: PoolClient, tenant: string, draft: BillDraft, supp
   const payable = accounts.find(({ role }) => role === 'payable')?.id;
   const taxPending = accounts.find(({ role }) => role === 'tax_pending')?.id;
   if (!payable || !taxPending) return refused({ code: 'no_chart', message: 'the chart of accounts has no payable account yet' });
-  const bill = bookBill(draft.id, fieldsOf(draft), supplyInfo, {
-    currency: books.rows[0]!.currency,
+  const fields = fieldsOf(draft);
+  const home = books.rows[0]!.currency;
+  const clearing = accounts.find(({ role }) => role === 'fx_clearing')?.id;
+  const foreign = await foreignOn(client, tenant, { currency: fields.currency, date: fields.date, home, clearing, maxAgeDays });
+  if (foreign && 'refused' in foreign) return foreign;
+  const bill = bookBill(draft.id, fields, supplyInfo, {
+    currency: home,
+    foreign,
     openingDate: await openingDate(client, tenant),
     accounts,
     country: found.country,
@@ -81,8 +101,8 @@ async function held(client: PoolClient, tenant: string, { id, revision }: Asked,
   return rows[0]!.revision === revision ? rows[0]! : { stale: 'changed' };
 }
 
-async function considered(client: PoolClient, tenant: string, { contactId, approved, ...draft }: Held, supplyInfo: SupplyInfo | undefined): Promise<Sound | Refused> {
-  const result = await judged(client, tenant, draft, supplyInfo);
+async function considered(client: PoolClient, tenant: string, { contactId, approved, ...draft }: Held, { supplyInfo }: Asked, maxAgeDays: number): Promise<Sound | Refused> {
+  const result = await judged(client, tenant, draft, supplyInfo, maxAgeDays);
   if ('refused' in result) return result;
   const { bill, registration, accounts } = result;
   const known = contactId ?? (await contactNamed(client, tenant, tidyName(bill.party)))?.id ?? null;
@@ -92,28 +112,28 @@ async function considered(client: PoolClient, tenant: string, { contactId, appro
   return { bill, registration, accounts, known, likely: await likelyTwice(client, tenant, bill, known) };
 }
 
-export async function planApproval(database: Database, tenant: string, asked: Asked): Promise<BillPlan | Refused | Stale> {
+export async function planApproval(database: Database, tenant: string, asked: Asked, { maxAgeDays }: { maxAgeDays: number }): Promise<BillPlan | Refused | Stale> {
   if (!isUuid(asked.id)) return { stale: 'unknown' };
   return database.withTenant(tenant, async (client) => {
     await client.query('SET TRANSACTION READ ONLY');
     const draft = await held(client, tenant, asked, '');
     if ('stale' in draft) return draft;
     if (draft.approved) return { stale: 'changed' };
-    const sound = await considered(client, tenant, draft, asked.supplyInfo);
+    const sound = await considered(client, tenant, draft, asked, maxAgeDays);
     if ('refused' in sound) return sound;
     const { bill, accounts, known, likely } = sound;
-    const money = (amount: bigint) => ({ amount: String(amount), currency: bill.currency });
+    const money = (amount: bigint, currency = bill.currency) => ({ amount: String(amount), currency });
     const named = new Map(accounts.map((account) => [account.id, account]));
     const contact = known ? await contactById(client, tenant, known) : undefined;
     return {
       date: bill.date,
       dueDate: bill.dueDate,
       total: money(bill.lines.reduce((sum, { gross }) => sum + gross, 0n)),
-      rate: null,
+      rate: bill.rate ? { quoted: bill.rate.quoted, quote: bill.rate.quote, date: bill.rate.date, source: bill.rate.source } : null,
       contact: contact ?? { id: null, name: tidyName(bill.party) },
-      entry: bill.entry.lines.map(({ account, side, amount }) => {
+      entry: bill.entry.lines.map(({ account, side, amount, currency }) => {
         const { code, name } = named.get(account)!;
-        return { code, name, side, amount: money(amount) };
+        return { code, name, side, amount: money(amount, currency) };
       }),
       tax: bill.lines.flatMap(({ code, net, tax, gross }, index) =>
         code === null ? [] : [{ row: index + 1, code, net: money(net), tax: money(tax), gross: money(gross) }],
@@ -128,7 +148,7 @@ export async function approveDraft(
   send: Send | null,
   tenant: string,
   asked: Asked & { anyway?: string },
-  { by, now }: Context,
+  { by, now, maxAgeDays }: Context & { maxAgeDays: number },
 ): Promise<Approval> {
   if (!isUuid(asked.id)) return { stale: 'unknown' };
   const approval = await database.withTenant(tenant, async (client): Promise<Approval> => {
@@ -139,7 +159,7 @@ export async function approveDraft(
     if ('stale' in draft) return draft;
     const { id } = draft;
     if (draft.approved) return { id };
-    const sound = await considered(client, tenant, draft, asked.supplyInfo);
+    const sound = await considered(client, tenant, draft, asked, maxAgeDays);
     if ('refused' in sound) return sound;
     const { bill, registration: registered, known, likely } = sound;
     if (likely.length && !asked.anyway) return refusedAll(likely);

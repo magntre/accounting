@@ -6,10 +6,12 @@ import { changeDraft, createDraft, discardDraft, findDraft, listDrafts, readFiel
 import { readNote } from '../bank/annotation.ts';
 import type { SupplyInfo } from '../bank/parts.ts';
 import type { Send } from '../books/submit-opening.ts';
+import type { RateSettings } from '../fx/settings.ts';
 import { sendPending } from './books.controller.ts';
 import { ApiError, rejected } from './errors.ts';
 import { Needs } from './needs.ts';
 import { approveDrafts, readPurchases, writeDrafts } from './permissions.ts';
+import { ratesConfigured } from './rates.controller.ts';
 import type { SignedInRequest } from './session.controller.ts';
 
 function requested(body: unknown) {
@@ -41,9 +43,16 @@ export class DraftsController {
 
   #send: Send | null;
 
-  constructor(@Inject(Database) database: Database, @Inject(sendPending) send: Send | null) {
+  #maxAgeDays: number;
+
+  constructor(
+    @Inject(Database) database: Database,
+    @Inject(sendPending) send: Send | null,
+    @Inject(ratesConfigured) { maxAgeDays }: RateSettings,
+  ) {
     this.#database = database;
     this.#send = send;
+    this.#maxAgeDays = maxAgeDays;
   }
 
   @Get(routes.purchaseDrafts)
@@ -83,7 +92,7 @@ export class DraftsController {
   @HttpCode(200)
   @Needs(approveDrafts)
   async plan(@Req() request: SignedInRequest, @Param('id') id: string, @Body() body: unknown): Promise<BillPlan> {
-    const planned = await planApproval(this.#database, request.session!.tenant, { id, ...approval(body) });
+    const planned = await planApproval(this.#database, request.session!.tenant, { id, ...approval(body) }, { maxAgeDays: this.#maxAgeDays });
     if ('stale' in planned) throw new ApiError(planned.stale === 'unknown' ? 'not_found' : 'conflict');
     if ('refused' in planned) throw rejected(planned);
     return planned;
@@ -97,7 +106,7 @@ export class DraftsController {
     const note = anyway === undefined || anyway === null ? undefined : readNote(anyway);
     if (note === null) throw new ApiError('bad_request');
     const asked = { id, ...given, anyway: note };
-    const approved = await approveDraft(this.#database, this.#send, request.session!.tenant, asked, context(request));
+    const approved = await approveDraft(this.#database, this.#send, request.session!.tenant, asked, { ...context(request), maxAgeDays: this.#maxAgeDays });
     if ('stale' in approved) throw new ApiError(approved.stale === 'unknown' ? 'not_found' : 'conflict');
     if ('refused' in approved) throw rejected(approved);
     return approved;

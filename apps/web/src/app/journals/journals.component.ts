@@ -67,7 +67,7 @@ import { journalSession } from './session.ts';
         display: none !important;
       }
       .state {
-        display: inline-block;
+        display: block;
         min-width: 14em;
       }
     }

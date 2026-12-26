@@ -16,7 +16,7 @@ import { changeDraft, createDraft, discardDraft, findDraft, listDrafts, readFiel
 const name = `test_${randomUUID().replaceAll('-', '')}`;
 const at = (user: string, database = name) => ({ connectionString: `postgres://${user}@postgres:5432/${database}` });
 const [mine, theirs] = [randomUUID(), randomUUID()];
-const context = { by: { operator: 'Olive' }, now: new Date('2027-04-02T00:00:00Z') };
+const context = { by: { operator: 'Olive' }, now: new Date('2027-04-02T00:00:00Z'), maxAgeDays: 4 };
 const typed = readFields({
   supplier: 'Example Supplier',
   date: '2027-04-01',
@@ -211,16 +211,16 @@ test('an approved draft becomes a bill once, with its posting and its file, and 
 
   const twice = randomUUID();
   await createDraft(server, mine, twice, { ...fields, supplier: 'renamed supplier', number: 'b8' }, context);
-  const planned = await planApproval(server, mine, { id: twice, revision: 1 });
+  const planned = await planApproval(server, mine, { id: twice, revision: 1 }, context);
   assert.ok('entry' in planned, JSON.stringify(planned));
   assert.deepEqual(planned.warnings.map(({ code, value }) => [code, value]), [['likely_bill', id]]);
   assert.deepEqual([planned.date, planned.total.amount, planned.rate, planned.contact.name], ['2027-04-01', '11500', null, 'Renamed Supplier']);
   assert.match(planned.contact.id!, /^[0-9a-f-]{36}$/);
   assert.deepEqual(planned.entry.map(({ code, side, amount }) => [code, side, amount.amount]), [['400', 'debit', '11500'], ['800', 'credit', '11500']]);
   assert.deepEqual(planned.tax, []);
-  assert.deepEqual(await planApproval(server, mine, { id, revision: 1 }), { stale: 'changed' });
-  assert.deepEqual(await planApproval(server, mine, { id: twice, revision: 2 }), { stale: 'changed' });
-  assert.deepEqual(await planApproval(server, theirs, { id: twice, revision: 1 }), { stale: 'unknown' });
+  assert.deepEqual(await planApproval(server, mine, { id, revision: 1 }, context), { stale: 'changed' });
+  assert.deepEqual(await planApproval(server, mine, { id: twice, revision: 2 }, context), { stale: 'changed' });
+  assert.deepEqual(await planApproval(server, theirs, { id: twice, revision: 1 }, context), { stale: 'unknown' });
   const likely = await approve({ id: twice, revision: 1 });
   assert.deepEqual('refused' in likely && likely.refused.map(({ code, value }) => [code, value]), [['likely_bill', id]]);
   assert.deepEqual(await approveDraft(server, send, mine, { id: twice, revision: 1, anyway: 'two deliveries' }, context), { id: twice });
@@ -253,4 +253,52 @@ test('an approved draft becomes a bill once, with its posting and its file, and 
     [{ note: 'two deliveries', reason: 'despite_duplicate' }, { note: null, reason: null }],
   );
   assert.equal((await removeItem(server, mine, id, { by: 'Olive', now: context.now }))?.refused[0]!.code, 'item_booked');
+});
+
+test('a bill in dollars keeps its rate and the home value of its lines and tax', async () => {
+  await server.withTenant(mine, async (client) => {
+    await client.query("INSERT INTO tax_registrations (tenant_id, id, country) VALUES ($1, $1, 'NZ')", [mine]);
+    await client.query("INSERT INTO balance_dates (tenant_id, starts_on, month) VALUES ($1, '1900-01-01', 3)", [mine]);
+    await client.query("INSERT INTO tax_settings VALUES ($1, $1, '2024-04-01', 'payments', 2, 3, 'per_line')", [mine]);
+    await client.query(`INSERT INTO rates (tenant_id, operator, currency, rate_date, number, quoted, quote, source)
+      VALUES ($1, 'Olive', 'USD', '2027-03-31', 1, 0.5, 'foreign_per_home', 'typed')`, [mine]);
+  });
+  const id = randomUUID();
+  const lines = [{ account: '400', amount: '11500', taxCode: 'standard_purchase', tax: '1500' }];
+  await createDraft(server, mine, id, readFields({ supplier: 'Abroad', number: 'u1', date: '2027-04-01', currency: 'USD', lines })!, context);
+  const approve = () => approveDraft(server, null, mine, { id, revision: 1, supplyInfo: 'held' }, context);
+  const code = async () => {
+    const answer = await approve();
+    return 'refused' in answer ? answer.refused.map((refusal) => refusal.code) : answer;
+  };
+  assert.deepEqual(await code(), ['no_role']);
+  const unready = await planApproval(server, mine, { id, revision: 1, supplyInfo: 'held' }, context);
+  assert.deepEqual('refused' in unready && unready.refused.map((refusal) => refusal.code), ['no_role']);
+  await server.withTenant(mine, async (client) => {
+      await client.query(`INSERT INTO accounts (tenant_id, id, code, name, type, role)
+        VALUES ($1, gen_random_uuid(), '830', 'FX clearing', 'liability', 'fx_clearing')`, [mine]);
+  });
+  const planned = await planApproval(server, mine, { id, revision: 1, supplyInfo: 'held' }, context);
+  assert.ok('entry' in planned, JSON.stringify(planned));
+  assert.deepEqual([planned.total, planned.rate], [
+    { amount: '11500', currency: 'USD' }, { quoted: '0.5', quote: 'foreign_per_home', date: '2027-03-31', source: 'typed' },
+  ]);
+  const dollars = (amount: string) => ({ amount, currency: 'USD' });
+  assert.deepEqual(planned.tax, [{ row: 1, code: 'standard_purchase', net: dollars('10000'), tax: dollars('1500'), gross: dollars('11500') }]);
+  assert.deepEqual(
+    planned.entry.map(({ code, side, amount }) => `${code} ${side} ${amount.amount} ${amount.currency}`).sort(),
+    ['400 debit 20000 NZD', '800 credit 11500 USD', '820 debit 3000 NZD', '830 credit 23000 NZD', '830 debit 11500 USD'],
+  );
+  assert.deepEqual(await approve(), { id });
+  await server.withTenant(mine, async (client) => {
+    const { rows } = await client.query(
+      `SELECT d.currency, d.rate_date::text AS rated, l.gross::int, l.home_net::int, l.home_tax::int, l.home_gross::int,
+         t.home_gross::int AS "taxHome", t.rate_source AS source
+       FROM documents d JOIN document_lines l ON l.document_id = d.id JOIN tax_rows t ON t.document_id = d.id WHERE d.id = $1`,
+      [id],
+    );
+    assert.deepEqual(rows, [
+      { currency: 'USD', rated: '2027-03-31', gross: 11500, home_net: 20000, home_tax: 3000, home_gross: 23000, taxHome: 23000, source: 'typed' },
+    ]);
+  });
 });

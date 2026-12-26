@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -11,6 +11,8 @@ import { parseDate } from '../../../../libs/payroll-nz/src/run/dates.ts';
 import { roles } from '../../src/access/permissions.ts';
 import { run } from '../../src/commands.ts';
 import { parseCsv } from '../../src/csv.ts';
+import { plainFiles } from '../../src/export/plain.ts';
+import { plainParts } from '../../../../libs/database/src/export/plain.ts';
 import { judge } from '../../src/database/check.ts';
 import { approveHours, enterHours, listHours } from '../../src/hours/store.ts';
 import { leaveKinds } from '../../src/leave-days/rules.ts';
@@ -501,6 +503,13 @@ test('family violence leave is an owner’s alone, and is kept like every other 
   };
   assert.deepEqual(await shown(clerk), [['for-owner'], ['sick', 800n, null], ['annual', 800n, null]]);
   assert.deepEqual(await shown(second), [['family-violence', 800n, second.user], ['sick', 800n, null], ['annual', 800n, null]]);
+  const inExport = await readable(mine, '6-leave');
+  assert.deepEqual(inExport.map((row) => [row[4], row[5], row[6]]), [
+    ['family-violence', '8', 'yes'],
+    ['sick', '8', 'no'],
+    ['annual', '8', 'no'],
+    ...leaveKinds.map((kind) => [kind, '8', 'no']),
+  ]);
   for (const table of ['leave', 'leave_approvals']) {
     assert.equal(await count(theirs, table), 0);
     await assert.rejects(all(server, mine, `DELETE FROM ${table}`), /permission denied/);
@@ -678,6 +687,22 @@ test('a pay run is worked out from approved hours, approved as it stands, replac
     SELECT $1, run_id, $3, pay, '{}', '{}' FROM pay_run_pays WHERE tenant_id = $1 AND run_id = $2`, later, idle);
   const [summed] = (await listed()).runs;
   assert.deepEqual([summed!.id, summed!.paid, summed!.grossCents], [later, 2, '90000']);
+  await worked('2027-03-03', await worked('2027-03-03'), 0);
+  await worked('2027-03-04');
+  assert.deepEqual(
+    (await readable(tenant, '4-pays')).map((row) => [row[0], row[3], row[5], row[6], row[7], row[8]]),
+    [
+      ['2027-03-10', 'E1', 'Cook', 'no', 'yes', '240.00'],
+      ['2027-03-10', 'E1', 'Cook', 'yes', 'yes', '480.00'],
+      ['2027-03-10', 'E1', 'Cook', 'yes', 'yes', '450.00'],
+      ['2027-03-10', 'E1', 'Baker', 'yes', 'no', '450.00'],
+      ['2027-03-10', 'E1', 'Cook', 'yes', 'no', '450.00'],
+    ],
+  );
+  assert.deepEqual(
+    (await readable(tenant, '5-hours')).map((row) => [row[3], row[4], row[6]]),
+    [['2027-03-01', '7', 'yes'], ['2027-03-02', '8', 'yes'], ['2027-03-04', '8', 'no']],
+  );
   for (const table of ['pay_runs', 'pay_run_pays', 'pay_run_approvals', 'pay_run_postings', 'pay_run_posting_answers']) {
     assert.equal(await count(theirs, table), 0);
     await assert.rejects(all(server, tenant, `DELETE FROM ${table}`), /permission denied/);
@@ -686,6 +711,15 @@ test('a pay run is worked out from approved hours, approved as it stands, replac
     await assert.rejects(all(owner, tenant, `TRUNCATE ${table} CASCADE`), /is not allowed/);
   }
 });
+
+async function readable(tenant: string, name: string): Promise<string[][]> {
+  const files = plainFiles.filter((file) => file.name === `plain/${name}.csv`);
+  return server.withTenant(tenant, async (client) => {
+    const rows: string[][] = [];
+    for await (const { data } of plainParts(client, tenant, files)) rows.push(...parseCsv(String(data)).slice(1));
+    return rows;
+  });
+}
 
 test('an export holds every table of one employer, is for its owner alone, and is recorded', async () => {
   const withTenant = await all(owner, mine, "SELECT table_name AS name FROM information_schema.columns WHERE table_schema = 'public' AND column_name = 'tenant_id'");
@@ -700,6 +734,15 @@ test('an export holds every table of one employer, is for its owner alone, and i
     const files = entries(await readFile(out));
     const manifest = JSON.parse(files.get('manifest.json')!);
     assert.deepEqual([manifest.format, manifest.application], [2, 'payroll-nz']);
+    for (const { name, columns } of plainFiles) {
+      assert.equal(files.get(name)!.split('\r\n')[0], columns.map(([column]) => column).join(','));
+    }
+    assert.equal(manifest.plain.length, plainFiles.length + 1);
+    for (const { name, sha256, bytes } of manifest.plain) {
+      const data = Buffer.from(files.get(name)!);
+      assert.deepEqual([createHash('sha256').update(data).digest('hex'), data.length], [sha256, bytes], name);
+    }
+    assert.ok(files.get('plain/1-employees.csv')!.includes('E1,"Example, Aroha",1990-05-05,'));
     const kept = manifest.tables.find((table: { table: string }) => table.table === 'employees');
     const written = kept.files.flatMap((file: { name: string }) => parseCsv(files.get(file.name)!).slice(1));
     const employees = await all(server, mine, 'SELECT code, name FROM employees');

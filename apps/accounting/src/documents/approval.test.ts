@@ -92,7 +92,7 @@ test('a bill before registration has no tax codes and asks for no tax invoice', 
 });
 
 test('what a bill lacks is said at once, field by field', () => {
-  const empty = bill({ supplier: ' ', number: null, date: null, currency: 'USD', lines: [] });
+  const empty = bill({ supplier: ' ', number: null, date: null, currency: 'GBP', lines: [] });
   assert.deepEqual(problems(empty), [
     ['supplier', 0, 'supplier'],
     ['number', 0, 'number'],
@@ -114,4 +114,40 @@ test('what a bill lacks is said at once, field by field', () => {
   ]);
   assert.deepEqual(problems(bill(), null), [['supply_info', 0, 'supplyInfo']]);
   assert.deepEqual(problems(bill({ lines: [line(), line({ amount: '-11500' })] })), [['total', 0, 'lines']]);
+});
+
+const rate = { currency: 'USD', date: '2026-06-01', quoted: '0.6', quote: 'foreign_per_home' as const, source: 'typed' };
+const dollars: BillContext = {
+  ...context,
+  foreign: { currency: 'USD', rate, clearing: 'clearing', toHome: (minor) => (minor * 10n + 3n) / 6n },
+};
+
+test('a bill in dollars owes dollars and costs their home value, with clearing between them', () => {
+  const lines = [line({ amount: '10000' }), line({ account: '710', amount: '1500', taxCode: 'exempt' })];
+  const result = bookBill('d1', bill({ currency: 'USD', lines }), 'held', dollars);
+  assert.ok(!('refused' in result));
+  assert.equal(result.currency, 'USD');
+  assert.deepEqual(result.rate, rate);
+  assert.deepEqual(
+    result.lines.map(({ net, tax, gross, home }) => [net, tax, gross, home]),
+    [
+      [8696n, 1304n, 10000n, { net: 14494n, tax: 2173n, gross: 16667n }],
+      [1500n, 0n, 1500n, { net: 2500n, tax: 0n, gross: 2500n }],
+    ],
+  );
+  assert.deepEqual(result.entry.lines, [
+    { account: 'costs', side: 'debit', amount: 14494n, currency: 'NZD' },
+    { account: 'gear', side: 'debit', amount: 2500n, currency: 'NZD' },
+    { account: 'pending', side: 'debit', amount: 2173n, currency: 'NZD' },
+    { account: 'owing', side: 'credit', amount: 11500n },
+    { account: 'clearing', side: 'debit', amount: 11500n },
+    { account: 'clearing', side: 'credit', amount: 19167n, currency: 'NZD' },
+  ]);
+});
+
+test('a bill in a currency with no rate for its date is refused, as is a currency that is not built', () => {
+  assert.deepEqual(problems(bill({ currency: 'USD' })), [['no_rate', 0, 'currency']]);
+  assert.deepEqual(problems(bill({ currency: 'GBP' })), [['not-built', 0, 'currency']]);
+  const huge = bookBill('d1', bill({ currency: 'USD' }), 'held', { ...dollars, foreign: { ...dollars.foreign!, toHome: () => undefined } });
+  assert.deepEqual('refused' in huge && huge.refused.map(({ code }) => code), ['too_large']);
 });

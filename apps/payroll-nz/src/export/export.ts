@@ -1,8 +1,11 @@
+import { createHash } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import type { Database } from '../../../../libs/database/src/database.ts';
+import { plainParts } from '../../../../libs/database/src/export/plain.ts';
 import { dumpTables, inOneSnapshot } from '../../../../libs/database/src/export/tables.ts';
 import { zipper } from '../../../../libs/database/src/export/zip.ts';
 import { record } from '../../../../libs/signin/src/events.ts';
+import { plainFiles, readMe } from './plain.ts';
 
 export const exportedTables = [
   'declarations',
@@ -43,6 +46,13 @@ async function* everything(client: PoolClient, tenant: string, began: Date): Asy
   await client.query('SELECT set_config($1, $2, true)', ['app.tenant_id', tenant]);
   const zip = zipper(began);
   const tables = yield* dumpTables(client, tenant, zip, { tables: exportedTables });
+  const readable: { name: string; rows: number; sha256: string; bytes: number }[] = [];
+  const entry = async (name: string, rows: number, data: Buffer) => {
+    readable.push({ name, rows, sha256: createHash('sha256').update(data).digest('hex'), bytes: data.length });
+    return zip.entry(name, data);
+  };
+  yield await entry('plain/0-read-me.txt', 0, Buffer.from(readMe()));
+  for await (const { name, rows, data } of plainParts(client, tenant, plainFiles)) yield await entry(name, rows, data);
   const applied = await client.query<{ name: string }>('SELECT name FROM public.schema_migrations ORDER BY name DESC LIMIT 1');
   const manifest = {
     format: 2,
@@ -50,6 +60,7 @@ async function* everything(client: PoolClient, tenant: string, began: Date): Asy
     migration: applied.rows[0]!.name,
     began: began.toISOString(),
     tables,
+    plain: readable,
     leftOut: leftOutTables,
   };
   yield await zip.entry('manifest.json', Buffer.from(JSON.stringify(manifest, null, 2)));
