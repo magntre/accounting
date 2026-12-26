@@ -38,6 +38,8 @@ export type ReturnFigures = {
   warnings: { code: string; message: string }[];
 };
 
+export type ReturnBoxes = { all: readonly string[]; required: readonly string[]; blank: readonly string[] };
+
 export type EarlierReturn = { currency: string; toPay: bigint; outputTax: bigint; carried: bigint };
 
 export type LateAdvice<T> = { due: T; advice: 'include' | 'amend' | 'reason_needed'; ground: string };
@@ -51,6 +53,7 @@ export type TaxRules = {
   refundedInPart(lines: readonly PaidLine[], paidToDate: Money): TaxAmounts[] | Refused;
   periodOf(day: Day, settings: TaxSettings, registeredOn: Day): Period | Refused;
   returnFigures(dues: readonly Due[], before?: ReturnFigures): ReturnFigures | Refused;
+  returnBoxes: ReturnBoxes;
   lateReasons: readonly string[];
   lateAdvice<T extends Due>(
     dues: readonly T[],

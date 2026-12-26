@@ -126,25 +126,43 @@ async function savePreview(client: PoolClient, tenant: string, registration: str
   return id;
 }
 
+async function workedReturn(client: PoolClient, tenant: string, { periodEnd, late: choices = [] }: Asked, now: Date) {
+  const found = await registration(client, tenant);
+  if ('refused' in found) return found;
+  const zone = await client.query<{ zone: string }>('SELECT time_zone AS zone FROM books WHERE tenant_id = $1', [tenant]);
+  const chosen = chosenPeriod(found, today(zone.rows[0].zone, now), periodEnd);
+  if ('refused' in chosen) return chosen;
+  const filed = await filedReturns(client, tenant, found);
+  const period = periodToPreview(found, chosen, filed, periodEnd);
+  if ('refused' in period) return period;
+  const from = filed.at(0)?.start ?? period.start;
+  const dues = await duesWithin(client, tenant, from < period.start ? from : period.start, period.end);
+  const preview = previewReturn(found, period, dues, filed, choices);
+  return 'refused' in preview ? preview : { found, preview };
+}
+
+export async function returnAsItStands(database: Database, tenant: string, periodEnd: Day, now: Date) {
+  return database.withTenant(tenant, async (client) => {
+    const worked = await workedReturn(client, tenant, { periodEnd }, now);
+    if ('refused' in worked) return worked;
+    const { found, preview } = worked;
+    const unfiled = await duesBefore(client, tenant, preview.period.start);
+    const uncoded = await uncodedLines(client, tenant, found.history[0].startsOn, preview.period.end);
+    return { boxRules: found.country.tax.returnBoxes, preview, unfiled: unfiled.count, uncoded };
+  });
+}
+
 export async function taxReturnPreview(
   database: Database,
   tenant: string,
-  { periodEnd, late: choices = [] }: Asked,
+  asked: Asked,
   now: Date,
 ): Promise<TaxReturnPreview | Refused> {
   const read = await database.withTenant(tenant, async (client) => {
-    const found = await registration(client, tenant);
-    if ('refused' in found) return found;
-    const zone = await client.query<{ zone: string }>('SELECT time_zone AS zone FROM books WHERE tenant_id = $1', [tenant]);
-    const chosen = chosenPeriod(found, today(zone.rows[0].zone, now), periodEnd);
-    if ('refused' in chosen) return chosen;
-    const filed = await filedReturns(client, tenant, found);
-    const period = periodToPreview(found, chosen, filed, periodEnd);
-    if ('refused' in period) return period;
-    const from = filed.at(0)?.start ?? period.start;
-    const dues = await duesWithin(client, tenant, from < period.start ? from : period.start, period.end);
-    const preview = previewReturn(found, period, dues, filed, choices);
-    if ('refused' in preview) return preview;
+    const worked = await workedReturn(client, tenant, asked, now);
+    if ('refused' in worked) return worked;
+    const { found, preview } = worked;
+    const { period } = preview;
     const unfiled = await duesBefore(client, tenant, period.start);
     const uncoded = await uncodedLines(client, tenant, found.history[0].startsOn, period.end);
     const id = await savePreview(client, tenant, found.id!, preview, found.country.tax.lateReasons);

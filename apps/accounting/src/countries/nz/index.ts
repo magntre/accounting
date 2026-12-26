@@ -1,7 +1,7 @@
 import type { Country } from '../country.ts';
 import { checkSettings, periodOf } from './periods.ts';
 import { reportLines } from './report-lines.ts';
-import { lateAdvice, lateReasons, returnFigures } from './return.ts';
+import { lateAdvice, lateReasons, returnBoxes, returnFigures } from './return.ts';
 import { codes, labels, paidInPart, refundedInPart, split } from './tax.ts';
 
 export const newZealand: Country = {
@@ -10,5 +10,5 @@ export const newZealand: Country = {
   balanceMonth: 3,
   rateRanges: { USD: '1-3', EUR: '1.2-3' },
   reportLines,
-  tax: { labels, codes, checkSettings, split, paidInPart, refundedInPart, periodOf, returnFigures, lateReasons, lateAdvice },
+  tax: { labels, codes, checkSettings, split, paidInPart, refundedInPart, periodOf, returnFigures, returnBoxes, lateReasons, lateAdvice },
 };

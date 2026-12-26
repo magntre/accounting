@@ -50,3 +50,13 @@ balance date, and books with income or expense held in a foreign currency.
 | 4 | something differs, however little |
 | 2 | refused: the file, the mapping, the date, or books that changed while they were read |
 | 1 | the command could not run |
+
+## A GST return
+
+```sh
+books compare gst-return --tenant <tenant> --period-end 2027-05-31 --boxes "5=11500.00,11=575.00,15=1425.00"
+```
+
+The exit code is 0 when the boxes given agree, 4 when one differs, 2 when the
+command refuses, and 1 when it could not run. The entries are printed without
+descriptions or names. The command reads the books and not the ledger.

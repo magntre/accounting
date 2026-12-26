@@ -19,6 +19,7 @@ import { filedReturns, isFiled } from '../../src/tax/filed.ts';
 import { fileReturn, markExternal, postRoundingAgain, taxReturns } from '../../src/tax/filing.ts';
 import { setRole } from '../../src/tax/roles.ts';
 import { taxReturn } from '../../src/tax/record.ts';
+import { compareGstReturn } from '../../src/compare/gst-return.ts';
 import { duesWithin, taxReturnPreview } from '../../src/tax/returns.ts';
 import { lastTaxed, registration, setTax } from '../../src/tax/settings.ts';
 import { asTheLedger } from '../ledger-refusals.ts';
@@ -130,6 +131,16 @@ test('a return is recorded once, in order, with its items taken and its rounding
 
   const preview = await previewed('2025-03-31');
   assert.equal((await previewed('2025-03-31')).id, preview.id);
+  const stored = await inTenant('SELECT FROM return_previews');
+  const compared = await compareGstReturn(server, mine, '2025-03-31', '5=0,11=0,15=0', who.now);
+  assert.ok('differences' in compared);
+  assert.deepEqual(
+    compared.differences.map(({ box, ours }) => [box, ours]),
+    ['5', '11', '15'].map((box) => [box, BigInt(preview.boxes[box].amount)]).filter(([, ours]) => ours !== 0n),
+  );
+  assert.ok(compared.differences.length);
+  assert.equal(compared.items.length, preview.lines.length);
+  assert.equal((await inTenant('SELECT FROM return_previews')).length, stored.length);
   assert.equal(code(await file(preview.id)), 'no_role');
   assert.deepEqual(await inTenant("SELECT FROM tax_returns WHERE state = 'filed'"), []);
   await setRole(server, mine, { code: '490', role: 'tax_rounding' }, who);
@@ -143,6 +154,7 @@ test('a return is recorded once, in order, with its items taken and its rounding
     JOIN accounts a ON a.tenant_id = l.tenant_id AND a.id = l.account_id WHERE p.kind = 'return' ORDER BY l.position`);
   assert.deepEqual(lines, [{ side: 'debit', amount: '1', code: '820' }, { side: 'credit', amount: '1', code: '490' }]);
   assert.equal(code(await taxReturnPreview(server, mine, { periodEnd: '2025-03-31' }, who.now)), 'filed');
+  assert.equal(code(await compareGstReturn(server, mine, '2025-03-31', '5=0,11=0,15=0', who.now)), 'filed');
 
 
   const unregistered = randomUUID();
