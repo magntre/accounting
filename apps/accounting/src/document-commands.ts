@@ -1,6 +1,8 @@
+import { sayUnread } from './books/own-columns.ts';
 import { exit, refuse, type Command, type Output } from './command.ts';
 import { openItemsFile } from './documents/items.ts';
 import { listItems, planItems, removeItem, saveItems, type Planned } from './documents/open-items.ts';
+import { judgeItemsMapping } from './documents/own-items.ts';
 import { recordSupplyInfo } from './documents/supply-info.ts';
 import { formatAmount } from './money.ts';
 
@@ -19,14 +21,18 @@ function describe({ added, known, totals, opening, currency }: Planned, { say }:
 
 const importItems: Command = {
   required: ['tenant'],
+  optional: ['mapping'],
   flags: ['book'],
   writes: true,
-  act: async ({ database }, { tenant, book, by }, output, host) => {
+  act: async ({ database }, { tenant, mapping: written, book, by }, output, host) => {
+    const mapping = written === undefined ? undefined : judgeItemsMapping(written);
+    if (mapping && 'refused' in mapping) return refuse(mapping, output);
     const bytes = await host.input(openItemsFile.maxBytes);
     const planned = book
-      ? await saveItems(database, tenant!, bytes, { by: by ?? 'operator', now: new Date() })
-      : await planItems(database, tenant!, bytes);
+      ? await saveItems(database, tenant!, bytes, { by: by ?? 'operator', now: new Date(), mapping })
+      : await planItems(database, tenant!, bytes, mapping);
     if ('refused' in planned) return refuse(planned, output);
+    sayUnread(planned, output);
     describe(planned, output);
     output.say(book ? 'stored; nothing is posted to the ledger' : 'nothing is written; to store them, run this again with --book');
     return exit.done;

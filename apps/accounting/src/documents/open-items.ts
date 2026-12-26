@@ -1,12 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import { lockPostings } from '../books/opening-balances.ts';
-import { readCsv, type CsvRow } from '../csv.ts';
+import type { Read } from '../books/own-columns.ts';
+import { readCsv } from '../csv.ts';
 import { isTenant as isUuid, type Database } from '../database/database.ts';
 import { refused, type Refused } from '../refusal.ts';
 import { registration, settingsOn } from '../tax/settings.ts';
 import { record } from '../users/events.ts';
 import { judgeItems, openItemsFile, totalsOf, type Account, type Item, type Totals } from './items.ts';
+import { inCurrency, itemRows, type ItemsMapping } from './own-items.ts';
 
 export type Planned = {
   currency: string;
@@ -15,6 +17,8 @@ export type Planned = {
   known: number;
   totals: Totals;
   opening: Totals;
+  unused?: string[];
+  left?: number[];
 };
 export type By = { by: string; now: Date };
 export type Listed = { id: string; kind: string; number: string; party: string; date: string; dueDate: string | null; gross: string; paid: string; unbooked: string; currency: string };
@@ -56,7 +60,7 @@ async function storedContent(client: PoolClient, tenant: string, { kind, number,
   return { content: contentOf(rows[0].date, rows.map(({ fields }) => fields)), dueDate: rows[0].dueDate };
 }
 
-async function plan(client: PoolClient, tenant: string, rows: CsvRow[]): Promise<Planned | Refused> {
+async function plan(client: PoolClient, tenant: string, file: Read, own: boolean): Promise<Planned | Refused> {
   const found = await registration(client, tenant);
   if ('refused' in found) return found;
   const opening = await openingOf(client, tenant);
@@ -71,7 +75,7 @@ async function plan(client: PoolClient, tenant: string, rows: CsvRow[]): Promise
      FROM accounts a WHERE a.tenant_id = $1`,
     [tenant],
   );
-  const items = judgeItems(rows, {
+  const items = judgeItems(own ? inCurrency(file.rows, currency) : file.rows, {
     currency,
     openingDate: opening.date,
     accounts: accounts.rows,
@@ -97,13 +101,17 @@ async function plan(client: PoolClient, tenant: string, rows: CsvRow[]): Promise
     }
   }
   const known = items.length - added.length;
-  return { currency, registration: found.id, added, known, totals: totalsOf(items), opening: opening.balances };
+  const { unused, left } = file;
+  return { currency, registration: found.id, added, known, totals: totalsOf(items), opening: opening.balances, unused, left };
 }
 
-export async function planItems(database: Database, tenant: string, bytes: Uint8Array): Promise<Planned | Refused> {
-  const file = readCsv(bytes, openItemsFile);
+const fileOf = (bytes: Uint8Array, mapping?: ItemsMapping): Read | Refused =>
+  mapping ? itemRows(bytes, mapping) : readCsv(bytes, openItemsFile);
+
+export async function planItems(database: Database, tenant: string, bytes: Uint8Array, mapping?: ItemsMapping): Promise<Planned | Refused> {
+  const file = fileOf(bytes, mapping);
   if ('refused' in file) return file;
-  return database.withTenant(tenant, (client) => plan(client, tenant, file.rows));
+  return database.withTenant(tenant, (client) => plan(client, tenant, file, !!mapping));
 }
 
 async function insert(client: PoolClient, tenant: string, item: Item, { currency, registration }: Planned): Promise<void> {
@@ -131,12 +139,12 @@ async function insert(client: PoolClient, tenant: string, item: Item, { currency
   }
 }
 
-export async function saveItems(database: Database, tenant: string, bytes: Uint8Array, { by, now }: By): Promise<Planned | Refused> {
-  const file = readCsv(bytes, openItemsFile);
+export async function saveItems(database: Database, tenant: string, bytes: Uint8Array, { by, now, mapping }: By & { mapping?: ItemsMapping }): Promise<Planned | Refused> {
+  const file = fileOf(bytes, mapping);
   if ('refused' in file) return file;
   return database.withTenant(tenant, async (client) => {
     await lockPostings(client, tenant);
-    const planned = await plan(client, tenant, file.rows);
+    const planned = await plan(client, tenant, file, !!mapping);
     if ('refused' in planned || !planned.added.length) return planned;
     for (const item of planned.added) await insert(client, tenant, item, planned);
     await record(client, { tenant, at: now, by: { operator: by }, action: 'items_imported' });
