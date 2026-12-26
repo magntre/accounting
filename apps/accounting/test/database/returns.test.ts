@@ -8,6 +8,7 @@ import { planReversal, saveReversal } from '../../src/books/reversal.ts';
 import { submitUndo } from '../../src/bank/submit-coding.ts';
 import { Database } from '../../src/database/database.ts';
 import { loadMigrations, migrate } from '../../src/database/migrations.ts';
+import { documentDetail } from '../../src/documents/pages.ts';
 import { recordSupplyInfo } from '../../src/documents/supply-info.ts';
 import { postingStore } from '../../src/outbox/store.ts';
 import { decideAmendment, requestAmendment, untakenDues } from '../../src/tax/amendments.ts';
@@ -308,12 +309,16 @@ test('a bill paid before its tax invoice was held is claimed from the day it was
 
   const record = (document: string, heldOn: string, tenant = mine) =>
     recordSupplyInfo(server, tenant, { document, heldOn, by: recorder.by, now: who.now });
+  const offered = async () => (await documentDetail(server, mine, 'bill', heldLater, () => true))!.actions;
+  assert.ok((await offered()).includes('supply_information'));
   assert.equal(await record(heldLater, '2024-11-01', theirs), undefined);
   assert.equal(code((await record(heldLater, '2025-05-02'))!), 'bad_date');
   assert.equal(code((await record(heldLater, '2024-11-01'))!), 'done');
   assert.equal(code((await record(heldLater, '2024-11-01'))!), 'done');
   assert.equal(code((await record(heldLater, '2024-11-02'))!), 'held_already');
   assert.equal(code((await record(heldBefore, '2024-07-01'))!), 'done');
+
+  assert.ok(!(await offered()).includes('supply_information'));
 
   const preview = await previewed('2025-03-31');
   assert.deepEqual(numbers(preview.unclaimed), []);

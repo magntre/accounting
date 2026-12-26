@@ -401,7 +401,7 @@ test('a line that pays a bill stores what it paid and what fell due, until it is
   const first = await pay();
   assert.ok('id' in first, JSON.stringify(first));
   assert.equal(await paid(), '4600');
-  assert.equal((await documentDetail(server, mine, 'bill', document))!.paid.amount, '4600');
+  assert.equal((await documentDetail(server, mine, 'bill', document, () => true))!.paid.amount, '4600');
   assert.deepEqual((await choices()).documents.map(({ outstanding }) => outstanding.amount), ['6900']);
   const removal = await removeItem(server, mine, document, { by: 'tester', now: new Date() });
   assert.equal(removal?.refused[0].code, 'item_paid');
@@ -426,7 +426,7 @@ test('a line that pays a bill stores what it paid and what fell due, until it is
   assert.deepEqual((await choices()).documents, []);
   await settle(second.id, 'refused');
   assert.equal(await paid(), '4600');
-  const unpaid = (await documentDetail(server, mine, 'bill', document))!;
+  const unpaid = (await documentDetail(server, mine, 'bill', document, () => true))!;
   assert.deepEqual([unpaid.paid.amount, unpaid.payments.length], ['4600', 1]);
   const again = await saveCoding(server, mine, rest, [{ document, amount: '-69.00' }], who);
   assert.ok('id' in again, JSON.stringify(again));
@@ -494,10 +494,16 @@ test('a line that pays a bill stores what it paid and what fell due, until it is
   assert.equal(await paid(), '0');
   const [reversed] = await inTenant(`SELECT posting_date::text AS date FROM postings WHERE reverses_posting_id = '${first.id}'`);
   assert.equal(await paidBy(reversed!.date), '0');
-  const bill = (await documentDetail(server, mine, 'bill', document))!;
+  const bill = (await documentDetail(server, mine, 'bill', document, () => true))!;
   assert.ok(bill.payments.some(({ from, booked }) => from === 'bank' && booked === 'reversed'));
   assert.deepEqual([bill.paid.amount, bill.sent], ['0', false]);
-  assert.equal(await documentDetail(server, theirs, 'bill', document), undefined);
+  assert.deepEqual(bill.booking, { state: 'none', refusal: null });
+  const from = bill.payments.find(({ bankLine }) => bankLine?.id === paying)!.bankLine!;
+  const [version] = await inTenant(`SELECT bank_account_id AS account, line_date::text AS date FROM bank_line_versions
+    WHERE line_id = '${paying}' ORDER BY number DESC LIMIT 1`);
+  assert.deepEqual(from, { id: paying, account: version!.account, date: version!.date });
+  assert.deepEqual(bill.lines.map(({ account, gross }) => [account.code, gross.amount]), [['400', '11500']]);
+  assert.equal(await documentDetail(server, theirs, 'bill', document, () => true), undefined);
   const firstPage = await documentList(server, mine, 'bill', undefined, 1);
   const secondPage = await documentList(server, mine, 'bill', firstPage.next!, 1);
   assert.equal(secondPage.documents.length, 1);

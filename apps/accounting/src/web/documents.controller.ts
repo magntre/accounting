@@ -6,7 +6,7 @@ import type { Kind } from '../documents/items.ts';
 import { documentDetail, documentList } from '../documents/pages.ts';
 import { ApiError } from './errors.ts';
 import { Needs } from './needs.ts';
-import { readPurchases, readSales } from './permissions.ts';
+import { allowed, readPurchases, readSales } from './permissions.ts';
 import type { SignedInRequest } from './session.controller.ts';
 
 @Controller()
@@ -47,7 +47,8 @@ export class DocumentsController {
   }
 
   async #one(request: SignedInRequest, kind: Kind, id: string): Promise<DocumentDetail> {
-    const found = await documentDetail(this.#database, request.session!.tenant, kind, id);
+    const { tenant, role } = request.session!;
+    const found = await documentDetail(this.#database, tenant, kind, id, (permission) => allowed(role, permission));
     if (!found) throw new ApiError('not_found');
     return found;
   }

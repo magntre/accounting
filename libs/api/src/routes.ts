@@ -724,7 +724,32 @@ export type DocumentPayment = {
   booked: 'booked' | 'pending' | 'not_booked' | 'reversed';
 };
 
-export type DocumentDetail = DocumentRow & { payments: DocumentPayment[] };
+export type DocumentContact = { email: string; country: string; addressLines: string[]; taxNumber: string };
+
+export type DocumentLine = {
+  description: string | null;
+  quantity: string | null;
+  unitPrice: Money | null;
+  account: { code: string; name: string };
+  taxCode: string | null;
+  net: Money;
+  tax: Money;
+  gross: Money;
+};
+
+export type DocumentDetail = DocumentRow & {
+  contact: DocumentContact | null;
+  reference: string | null;
+  note: string | null;
+  net: Money;
+  tax: Money;
+  lines: DocumentLine[];
+  linesKept: { descriptions: boolean; quantities: boolean };
+  payments: (DocumentPayment & { bankLine: { id: string; account: string; date: string } | null; refusal: string | null })[];
+  credits: never[];
+  booking: { state: 'booked' | 'pending' | 'refused' | 'none'; refusal: string | null };
+  actions: ('void' | 'undo_payment' | 'supply_information' | 'add_file' | 'remove_file')[];
+};
 
 export type MenuFigures = {
   bankAccounts?: { id: string; label: string; toCode: number; held: number }[];
