@@ -168,3 +168,29 @@ test('each taxed line takes its own share, a held bill warns of nothing, and tax
   assert.ok('refused' in unregistered);
   assert.equal(unregistered.refused[0].code, 'not-registered');
 });
+
+const overpaid: OpenDocument = {
+  ...invoice,
+  paid: 115000n,
+  lines: [{ ...whole, gross: 92000n, tax: 12000n, dueGross: 115000n, dueTax: 15000n }],
+};
+
+test('money out refunds what an invoice was paid above what it holds, and takes its tax back', () => {
+  assert.deepEqual(entry(-23000n, [{ document: 'inv', amount: '-230.00' }], [overpaid]), [
+    'credit 100 23000',
+    'debit 610 23000',
+    'credit 830 3000',
+    'debit 820 3000',
+  ]);
+  assert.deepEqual(codes(-23001n, [{ document: 'inv', amount: '-230.01' }], [overpaid]), ['outstanding']);
+  assert.deepEqual(codes(100n, [{ document: 'inv', amount: '1.00' }], [overpaid]), ['outstanding']);
+  const unregistered = judgeAllocation(-23000n, overpaid, { currency: 'NZD', country: newZealand, registered: false });
+  assert.equal('refused' in unregistered && unregistered.refused[0].code, 'not-registered');
+  const dueOnly = { ...overpaid, lines: [{ ...overpaid.lines[0], tax: 0n }] };
+  const late = judgeAllocation(-23000n, dueOnly, { currency: 'NZD', country: newZealand, registered: false });
+  assert.equal('refused' in late && late.refused[0].code, 'not-registered');
+  const zero = { ...overpaid, paid: 50000n, lines: [{ ...whole, gross: 40000n, tax: 0n, dueGross: 50000n, dueTax: 0n }] };
+  const given = judgeAllocation(-10000n, zero, { currency: 'NZD', country: newZealand, registered: true });
+  assert.ok(!('refused' in given));
+  assert.deepEqual(given.dues, [{ taxRow: 'row', net: -10000n, tax: 0n, gross: -10000n, home: undefined }]);
+});

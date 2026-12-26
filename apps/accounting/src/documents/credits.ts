@@ -10,8 +10,8 @@ import { refused, type Refused } from '../refusal.ts';
 import { record, type Actor } from '../users/events.ts';
 import { creditsHeld } from './credited.ts';
 
-export type CreditableLine = { account: string; tax: bigint; gross: bigint; creditedTax: bigint; creditedGross: bigint; dueGross: bigint; dueTax: bigint };
-export type Creditable = { currency: string; home: string; date: string; paid: bigint; lines: CreditableLine[] };
+export type CreditableLine = { account: string; code: string; tax: bigint; gross: bigint; creditedTax: bigint; creditedGross: bigint; dueGross: bigint; dueTax: bigint };
+export type Creditable = { currency: string; home: string; date: string; paid: bigint; refundable: boolean; lines: CreditableLine[] };
 export type CreditedLine = { line: number; account: string; net: bigint; tax: bigint; gross: bigint };
 
 type Given = { date: string; openedOn?: string; today: string };
@@ -21,7 +21,7 @@ const share = (part: bigint, of: bigint, whole: bigint) => (2n * part * of + who
 
 export function judgeCredit(
   wanted: { line: number; gross: bigint }[],
-  { currency, home, date, paid, lines }: Creditable,
+  { currency, home, date, paid, refundable, lines }: Creditable,
   { date: creditDate, openedOn, today }: Given,
 ): CreditedLine[] | Refused {
   const no = (code: string, message: string, line?: number, most?: bigint) =>
@@ -42,21 +42,46 @@ export function judgeCredit(
   for (const { line, gross } of wanted) {
     const held = lines[line - 1];
     if (!held) return no('credit_lines', `the invoice has no line ${line}`, line);
-    const left = held.gross - held.creditedGross - held.dueGross;
-    if (gross <= 0n || gross > left) {
-      const least = left < open ? left : open;
-      const most = least > 0n ? least : 0n;
-      const message = `line ${line} takes a credit of at most ${formatAmount(most, currency)}: what is paid on it needs a refund, which is not built yet`;
+    const holds = held.gross - held.creditedGross;
+    const unpaid = holds - held.dueGross;
+    const takes = refundable ? holds : unpaid < open ? unpaid : open;
+    const most = takes > 0n ? takes : 0n;
+    if (gross <= 0n || gross > most) {
+      const why = refundable ? '' : ': money paid on an invoice another system sent is refunded there';
+      const message = `line ${line} takes a credit of at most ${formatAmount(most, currency)}${why}`;
       return no('credit_amount', message, line, most);
     }
-    const tax = share(held.tax - held.creditedTax - held.dueTax, gross, left);
+    const tax =
+      gross <= unpaid
+        ? share(held.tax - held.creditedTax - held.dueTax, gross, unpaid)
+        : share(held.tax - held.creditedTax, gross, holds);
     credited.push({ line, account: held.account, net: gross - tax, tax, gross });
   }
-  if (total(credited.map(({ gross }) => gross)) > open) {
-    const message = `at most ${formatAmount(open, currency)} is still owed: the rest needs a refund, which is not built yet`;
+  if (!refundable && total(credited.map(({ gross }) => gross)) > open) {
+    const message = `at most ${formatAmount(open, currency)} is still owed, and the rest is refunded by the system that sent the invoice`;
     return no('credit_amount', message, undefined, open);
   }
+  if (miscounts(lines, credited, paid)) {
+    const message = 'a credit that leaves nothing owed on this invoice, with other sales or tax due than it keeps, is not built yet';
+    return no('not-built', message);
+  }
   return credited;
+}
+
+function miscounts(lines: readonly CreditableLine[], credited: readonly CreditedLine[], paid: bigint): boolean {
+  const owing = total(lines.map((held) => held.gross - held.creditedGross)) - total(credited.map(({ gross }) => gross)) - paid;
+  if (owing !== 0n) return false;
+  const uncounted = new Map<string, { gross: bigint; tax: bigint }>();
+  for (const [index, held] of lines.entries()) {
+    if (!held.code) continue;
+    const taken = credited.find(({ line }) => line === index + 1);
+    const sum = uncounted.get(held.code) ?? { gross: 0n, tax: 0n };
+    uncounted.set(held.code, {
+      gross: sum.gross + held.gross - held.creditedGross - (taken?.gross ?? 0n) - held.dueGross,
+      tax: sum.tax + held.tax - held.creditedTax - (taken?.tax ?? 0n) - held.dueTax,
+    });
+  }
+  return [...uncounted.values()].some(({ gross, tax }) => gross !== 0n || tax !== 0n);
 }
 
 export type Saved = 'saved' | 'unchanged';
@@ -77,8 +102,8 @@ export function readCredit(given: unknown): CreditNoteFields | undefined {
 }
 
 async function standing(client: PoolClient, tenant: string, document: string): Promise<Creditable | undefined> {
-  const { rows } = await client.query<Record<'currency' | 'home' | 'date' | 'paid', string>>(
-    `SELECT d.currency, b.home_currency AS home, d.document_date::text AS date,
+  const { rows } = await client.query<Record<'currency' | 'home' | 'date' | 'paid', string> & { refundable: boolean }>(
+    `SELECT d.currency, b.home_currency AS home, d.document_date::text AS date, d.source_id IS NULL AS refundable,
        ((SELECT coalesce(sum(a.amount), 0) FROM allocations a
           JOIN bank_matches m ON m.tenant_id = a.tenant_id AND m.id = a.match_id AND m.released_at IS NULL
           WHERE a.tenant_id = d.tenant_id AND a.document_id = d.id)
@@ -92,8 +117,9 @@ async function standing(client: PoolClient, tenant: string, document: string): P
     [tenant, document],
   );
   if (!rows.length) return undefined;
-  const lines = await client.query<Record<'account' | 'tax' | 'gross' | 'creditedTax' | 'creditedGross' | 'dueGross' | 'dueTax', string>>(
-    `SELECT l.account_id AS account, l.tax::text, l.gross::text, coalesce(c.tax, 0)::text AS "creditedTax",
+  const lines = await client.query<Record<'account' | 'code' | 'tax' | 'gross' | 'creditedTax' | 'creditedGross' | 'dueGross' | 'dueTax', string>>(
+    `SELECT l.account_id AS account, coalesce((SELECT min(t.code) FROM tax_rows t WHERE t.tenant_id = l.tenant_id
+         AND t.document_id = l.document_id AND t.position = l.position), '') AS code, l.tax::text, l.gross::text, coalesce(c.tax, 0)::text AS "creditedTax",
        coalesce(c.gross, 0)::text AS "creditedGross", coalesce(u.gross, 0)::text AS "dueGross",
        coalesce(u.tax, 0)::text AS "dueTax"
      FROM document_lines l
@@ -107,14 +133,16 @@ async function standing(client: PoolClient, tenant: string, document: string): P
      WHERE l.tenant_id = $1 AND l.document_id = $2 ORDER BY l.position`,
     [tenant, document],
   );
-  const { currency, home, date, paid } = rows[0]!;
+  const { currency, home, date, paid, refundable } = rows[0]!;
   return {
     currency,
     home,
     date,
     paid: BigInt(paid),
+    refundable,
     lines: lines.rows.map((line) => ({
       account: line.account,
+      code: line.code,
       tax: BigInt(line.tax),
       gross: BigInt(line.gross),
       creditedTax: BigInt(line.creditedTax),

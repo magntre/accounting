@@ -77,6 +77,9 @@ export function split({ code, reason, gross, documentGross, date }: TaxLine, set
   return { currency: gross.currency, net: gross.minor - tax, tax, gross: gross.minor };
 }
 
+const holdsAstray = ({ gross, dueGross }: PaidLine) =>
+  dueGross < (gross < 0n ? gross : 0n) || dueGross > (gross > 0n ? gross : 0n);
+
 export function paidInPart(lines: readonly PaidLine[], { minor: paidToDate, currency }: Money): TaxAmounts[] | Refused {
   if (lines.some((line) => line.currency !== currency)) {
     return no('not-built', 'The amount paid and every line must be in one currency.');
@@ -87,15 +90,37 @@ export function paidInPart(lines: readonly PaidLine[], { minor: paidToDate, curr
   if (paidToDate < already || paidToDate > total) {
     return no('paid', 'The amount paid must be between what already fell due and the total.');
   }
-  const paying = paidToDate - already;
-  const unpaid = total - already || 1n;
+  const spread = lines.some(holdsAstray);
+  const sharing = spread ? paidToDate : paidToDate - already;
+  const whole = (spread ? total : total - already) || 1n;
   let upTo = 0n;
   return lines.map((line) => {
-    const before = share(upTo, paying, unpaid);
-    upTo += line.gross - line.dueGross;
-    const gross = share(upTo, paying, unpaid) - before;
+    const before = share(upTo, sharing, whole);
+    upTo += spread ? line.gross : line.gross - line.dueGross;
+    const gross = share(upTo, sharing, whole) - before - (spread ? line.dueGross : 0n);
     const due = line.gross === 0n ? 0n : share(line.tax, size(line.dueGross + gross), size(line.gross));
     const tax = due - line.dueTax;
+    return { currency, net: gross - tax, tax, gross };
+  });
+}
+
+export function refundedInPart(lines: readonly PaidLine[], { minor: paidToDate, currency }: Money): TaxAmounts[] | Refused {
+  if (lines.some((line) => line.currency !== currency)) {
+    return no('not-built', 'The amount paid and every line must be in one currency.');
+  }
+  const total = lines.reduce((sum, line) => sum + line.gross, 0n);
+  const already = lines.reduce((sum, line) => sum + line.dueGross, 0n);
+  if (paidToDate >= already || paidToDate < total) {
+    return no('paid', 'A refund gives back no more than was paid above what the document still holds.');
+  }
+  const returning = already - paidToDate;
+  const excess = already - total;
+  let upTo = 0n;
+  return lines.map((line) => {
+    const before = share(upTo, returning, excess);
+    upTo += line.gross - line.dueGross;
+    const gross = share(upTo, returning, excess) - before;
+    const tax = share(line.tax - line.dueTax, returning, excess);
     return { currency, net: gross - tax, tax, gross };
   });
 }

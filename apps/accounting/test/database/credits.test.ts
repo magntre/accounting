@@ -4,6 +4,11 @@ import { after, before, test } from 'node:test';
 import pg from 'pg';
 import { Database } from '../../src/database/database.ts';
 import { loadMigrations, migrate } from '../../src/database/migrations.ts';
+import { codingChoices } from '../../src/bank/choices.ts';
+import { saveCoding } from '../../src/bank/coding.ts';
+import { planReversal, saveReversal } from '../../src/books/reversal.ts';
+import { postingStore } from '../../src/outbox/store.ts';
+import { taxReturnPreview } from '../../src/tax/returns.ts';
 import { addCredit } from '../../src/documents/credits.ts';
 import { listItems, removeItem } from '../../src/documents/open-items.ts';
 import { documentDetail, documentList } from '../../src/documents/pages.ts';
@@ -114,14 +119,22 @@ test('a credit note is booked once, and what is owed is less by it from its date
   assert.deepEqual(await settled(), [{ day: null }]);
   assert.deepEqual(await open('2026-07-10'), [['92000', '0']]);
 
+});
+
+test('money paid on a sent invoice limits its credit until the payment is reversed', async () => {
+  const sent = randomUUID();
+  await inTenant(`INSERT INTO documents (tenant_id, id, kind, number, party, document_date, currency, source_id)
+    VALUES ('${tenant}', '${sent}', 'invoice', 'INV-S', 'Example Ltd', '2026-07-01', 'NZD', 'sent-1')`);
+  await inTenant(`INSERT INTO document_lines (tenant_id, document_id, position, account_id, net, tax, gross)
+    SELECT tenant_id, '${sent}', 1, account_id, net, tax, gross FROM document_lines WHERE document_id = '${invoice}'`);
   const [paid, undone] = [randomUUID(), randomUUID()];
   for (const [id, kind, reverses] of [[paid, 'payment', null], [undone, 'reversal', paid]]) {
     await inTenant(`INSERT INTO postings (tenant_id, id, kind, external_id, posting_date, reverses_posting_id)
       VALUES ('${tenant}', '${id}', '${kind}', 'acc:test/${id}', '2026-07-12', ${reverses ? `'${reverses}'` : 'NULL'})`);
   }
   await inTenant(`INSERT INTO invoice_payments (tenant_id, gateway, payment_id, document_id, posting_id, paid_on, amount)
-    VALUES ('${tenant}', 'card', 'p-1', '${invoice}', '${paid}', '2026-07-12', 92000)`);
-  const rest = () => add({ id: randomUUID(), number: 'CN-3', lines: [{ line: 1, gross: '92000' }] });
+    VALUES ('${tenant}', 'card', 'p-1', '${sent}', '${paid}', '2026-07-12', 92000)`);
+  const rest = () => addCredit(server, tenant, sent, { ...note, id: randomUUID(), number: 'CN-3', lines: [{ line: 1, gross: '92000' }] }, context);
   const refused = await rest();
   assert.ok(typeof refused === 'object' && refused.refused[0].code === 'credit_amount');
   await inTenant(`UPDATE postings SET state = 'booked', entry_id = id::text WHERE id IN ('${paid}', '${undone}')`);
@@ -151,3 +164,85 @@ test('an open item whose only credit note was not booked can be removed', async 
   assert.deepEqual([await again('CN-4'), await again('CN-5')], ['credit_number', 'credit_amount']);
   assert.equal((await remove())?.refused, undefined);
 });
+
+test('a paid and credited invoice is refunded from the bank, which takes its tax back', async () => {
+  const [sold, bank, bankAccount, upload] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
+  await inTenant(`INSERT INTO accounts (tenant_id, id, code, name, type, role) VALUES
+    ('${tenant}', '${bank}', '100', 'x', 'asset', NULL), ('${tenant}', '${randomUUID()}', '260', 'x', 'income', NULL), ('${tenant}', '${randomUUID()}', '820', 'x', 'liability', 'tax')`);
+  await inTenant(`INSERT INTO bank_accounts (tenant_id, id, account_id, label, currency, first_date, mapping)
+    VALUES ('${tenant}', '${bankAccount}', '${bank}', 'x', 'NZD', '2026-04-01', '{}')`);
+  await inTenant(`INSERT INTO bank_uploads (tenant_id, id, bank_account_id, source, file_sha256)
+    VALUES ('${tenant}', '${upload}', '${bankAccount}', 'file', sha256('x'))`);
+  const moved = async (amount: bigint) => {
+    const line = randomUUID();
+    await inTenant(`INSERT INTO bank_lines (tenant_id, id, bank_account_id, upload_id)
+      VALUES ('${tenant}', '${line}', '${bankAccount}', '${upload}')`);
+    await inTenant(`INSERT INTO bank_line_versions (tenant_id, line_id, bank_account_id, number, line_date, amount,
+        currency, description) VALUES ('${tenant}', '${line}', '${bankAccount}', 1, '2026-07-05', ${amount}, 'NZD', 'x')`);
+    return line;
+  };
+  await inTenant(`INSERT INTO documents (tenant_id, id, kind, number, party, document_date, currency)
+    VALUES ('${tenant}', '${sold}', 'invoice', 'INV-3', 'Example Ltd', '2026-07-01', 'NZD')`);
+  await inTenant(`INSERT INTO document_lines (tenant_id, document_id, position, account_id, net, tax, gross)
+    SELECT tenant_id, '${sold}', 1, account_id, net, tax, gross FROM document_lines WHERE document_id = '${invoice}'`);
+  await inTenant(`INSERT INTO tax_rows (tenant_id, id, document_id, registration_id, position, direction, code,
+      supply_info, currency, net, tax, gross, home_net, home_tax, home_gross)
+    SELECT tenant_id, '${randomUUID()}', '${sold}', registration_id, 1, direction, code, supply_info, currency, net,
+      tax, gross, home_net, home_tax, home_gross FROM tax_rows WHERE document_id = '${invoice}'`);
+  const who = { by: { operator: 'test' }, now: context.now, maxAgeDays: 40 };
+  const code = async (amount: bigint, part: object) => {
+    const result = await saveCoding(server, tenant, await moved(amount), [part] as never, who);
+    assert.ok('id' in result, JSON.stringify(result));
+    await postingStore(server, tenant).settle(result.id, { state: 'booked', entryId: result.id });
+    return result.id;
+  };
+  const deposit = await code(23000n, { document: sold, amount: '230.00' });
+  const paid = await code(92000n, { document: sold, amount: '920.00' });
+  const credited = { ...note, id: randomUUID(), number: 'CN-5', lines: [{ line: 1, gross: '23000' }] };
+  assert.equal(await addCredit(server, tenant, sold, credited, context), 'saved');
+  const offered = async (amount: bigint) => {
+    const choices = await codingChoices(server, tenant, await moved(amount));
+    assert.ok(choices && !('refused' in choices));
+    return choices.documents.filter(({ id }) => id === sold).map(({ outstanding }) => outstanding.amount);
+  };
+  assert.deepEqual([await offered(-23000n), await offered(23000n)], [['23000'], []]);
+  const refund = await code(-23000n, { document: sold, amount: '-230.00' });
+  await assert.rejects(
+    inTenant(`INSERT INTO allocations (tenant_id, match_id, position, document_id, amount)
+      VALUES ('${tenant}', '${randomUUID()}', 1, '${sold}', 0)`),
+    /allocations_amount_check/,
+  );
+  const due = () => inTenant(`SELECT sum(d.gross)::text AS gross, sum(d.tax)::text AS tax FROM tax_dues d
+    JOIN tax_rows t ON t.tenant_id = d.tenant_id AND t.id = d.tax_row_id WHERE t.document_id = '${sold}'`);
+  assert.deepEqual(await due(), [{ gross: '92000', tax: '12000' }]);
+  assert.equal((await documentDetail(server, tenant, 'invoice', sold, () => true))!.paid.amount, '92000');
+
+  const original = await planReversal(server, tenant, await keyOf(deposit));
+  assert.ok(!('refused' in original));
+  const undone = await saveReversal(server, tenant, original);
+  assert.equal(typeof undone === 'object' && undone.refused[0].code, 'refunded');
+  const undo = async (posting: string) => {
+    const planned = await planReversal(server, tenant, await keyOf(posting));
+    assert.ok(!('refused' in planned));
+    const id = await saveReversal(server, tenant, planned);
+    assert.ok(typeof id === 'string', JSON.stringify(id));
+    await postingStore(server, tenant).settle(id, { state: 'booked', entryId: id });
+  };
+
+  const before = await boxFive();
+  await code(-11500n, { account: '260', amount: '-115.00', tax: 'standard_sale' });
+  assert.equal((await boxFive()) - before, -11500n);
+  await undo(refund);
+  await undo(paid);
+  await undo(deposit);
+  assert.deepEqual(await due(), [{ gross: '0', tax: '0' }]);
+});
+
+const keyOf = async (posting: string) =>
+  (await inTenant(`SELECT external_id AS key FROM postings WHERE id = '${posting}'`))[0]!.key as string;
+
+async function boxFive() {
+  const preview = await taxReturnPreview(server, tenant, { periodEnd: '2026-07-31' }, context.now);
+  assert.ok('boxes' in preview, JSON.stringify(preview));
+  return BigInt(preview.boxes['5'].amount);
+}

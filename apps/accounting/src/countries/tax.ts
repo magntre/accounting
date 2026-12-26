@@ -48,6 +48,7 @@ export type TaxRules = {
   checkSettings(next: TaxSettings, change?: { from: TaxSettings; startsOn: Day }): Refused | undefined;
   split(line: TaxLine, settings: TaxSettings): TaxAmounts | Refused<SplitRefusal>;
   paidInPart(lines: readonly PaidLine[], paidToDate: Money): TaxAmounts[] | Refused;
+  refundedInPart(lines: readonly PaidLine[], paidToDate: Money): TaxAmounts[] | Refused;
   periodOf(day: Day, settings: TaxSettings, registeredOn: Day): Period | Refused;
   returnFigures(dues: readonly Due[], before?: ReturnFigures): ReturnFigures | Refused;
   lateReasons: readonly string[];
