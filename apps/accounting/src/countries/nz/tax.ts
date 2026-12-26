@@ -62,7 +62,9 @@ export function split({ code, reason, gross, documentGross, date }: TaxLine, set
     return no('tax-reason', `This tax code needs a reason: ${found.reasons.join(', ')}.`);
   }
   if (found.reasons.length === 0 && reason !== undefined) return no('tax-reason', 'This tax code takes no reason.');
-  if (gross.currency !== 'NZD' || documentGross.currency !== 'NZD') return no('not-built', 'Tax on a foreign currency amount is not built yet.');
+  if (gross.currency !== documentGross.currency || (found.direction === 'sale' && gross.currency !== 'NZD')) {
+    return no('not-built', 'Tax on a sale in a foreign currency is not built yet.');
+  }
   const rate = rates.findLast(({ from }) => from <= date);
   if (!rate) return no('not-built', 'GST before 1 October 2010 is not built.');
   if (found.direction === 'sale' && [gross, documentGross].some((amount) => size(amount.minor) > invoiceBasisAbove)) {
