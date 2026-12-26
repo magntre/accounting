@@ -54,6 +54,7 @@ const words: Record<string, string> = {
   'not-built': 'This bill cannot be paid this way yet: pay it from a bank line.',
   'not-registered': 'You were not registered for GST on that day, and this bill has GST. Pick another day.',
   not_booked: 'The books have not answered for this payment yet: try again shortly.',
+  written_off: 'GST of this payment is written off: undo the write-off first.',
   conflicted: 'Nothing was taken back: the books hold another entry where the reversal would go. An administrator has to look, and trying again does not help.',
 };
 
@@ -219,6 +220,8 @@ export class PaidOtherStore extends MoneyForm {
 
   async #look(bill: string, decimals: number, year: number): Promise<void> {
     const paid = this.paid(decimals);
+    const shown = this.#preview();
+    if (shown.kind === 'ready' && shown.asked === JSON.stringify(paid)) return;
     this.forget();
     if (!paid) return;
     const asked = this.#asked;
@@ -248,7 +251,10 @@ export class PaidOtherStore extends MoneyForm {
       lockChanged = error.details[0]?.code === 'book_on';
       return notPaid(error, year);
     });
-    if (lockChanged || (sent === 'here' && this.stopped()?.openDay)) await this.look(bill, decimals, year);
+    if (lockChanged || (sent === 'here' && this.stopped()?.openDay)) {
+      this.forget();
+      await this.look(bill, decimals, year);
+    }
     return sent;
   }
 }

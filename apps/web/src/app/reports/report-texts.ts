@@ -64,7 +64,10 @@ export function unsettledNotes({ count, postings }: Unsettled, where = 'these fi
 
 export function positionProblem(error: ApiError): string {
   const refused = (given: string) => error.details.find(({ code }) => code === given);
-  if (refused('no_rate')) return 'A currency held or owed has no exchange rate for this day or the few days before it. Choose another day, or ask the person who runs the server to add the rate.';
+  if (refused('no_rate')) {
+    const unrated = error.details.flatMap(({ code, value }) => (code === 'no_rate' && value ? [value] : []));
+    return `There is no exchange rate for ${unrated.join(' or ') || 'a currency held or owed'} on this day or the few days before it. Choose another day, or ask the person who runs the server to add the rate.`;
+  }
   if (refused('too_large')) return 'A value is too large to work out at this day. Ask the person who runs the server.';
   return reportProblem(error);
 }

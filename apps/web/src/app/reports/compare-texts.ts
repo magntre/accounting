@@ -21,7 +21,9 @@ const words: Words = {
   no_retained: 'There are profits of earlier years. Choose our account for them, and match theirs to it.',
   foreign_profit: 'An income or expense account holds a foreign currency, which cannot be compared.',
   no_rate: 'A foreign balance has no exchange rate for that day.',
+  too_large: 'A foreign balance is too large to value on that day.',
   changed_while_reading: 'The books changed while they were read. Compare again.',
 };
 
-export const compareProblem = (detail: ErrorDetail) => describe(detail, words);
+export const compareProblem = (detail: ErrorDetail) =>
+  detail.code === 'no_rate' && detail.value ? `A balance in ${detail.value} has no exchange rate for that day.` : describe(detail, words);

@@ -246,3 +246,12 @@ test('a refund is refused and taken back in the words of an invoice', async () =
   assert.equal(await new TakeBackStore(api).send(bill, id, 2026, 'sales'), 'done');
   assert.equal(sent[0]!.url, `/api/sales/invoices/${bill}/refunds/${id}/undo`);
 });
+
+test('leaving a field unchanged keeps the booking shown and asks nothing again', async () => {
+  const { api, sent } = answering([200, planned]);
+  const store = filled(api);
+  await store.look(bill, 2, 2026);
+  await store.look(bill, 2, 2026);
+  assert.equal(store.preview().kind, 'ready');
+  assert.equal(sent.length, 1);
+});

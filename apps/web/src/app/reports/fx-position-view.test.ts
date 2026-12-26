@@ -83,6 +83,7 @@ test('an answer that is not the report of the day asked is refused', async () =>
 
 test('a missing rate says what to do', () => {
   assert.match(positionProblem(new ApiError(400, 'refused', 'r', [{ code: 'no_rate' }])), /add the rate/);
+  assert.match(positionProblem(new ApiError(400, 'refused', 'r', [{ code: 'no_rate', value: 'USD' }, { code: 'no_rate', value: 'EUR' }])), /no exchange rate for USD or EUR/);
   assert.match(positionProblem(new ApiError(413, 'too_large', 'r', [{ code: 'too_large' }])), /value is too large/);
   assert.equal(positionProblem(new ApiError(403, 'forbidden', 'r')), 'You are not allowed to see this report.');
 });

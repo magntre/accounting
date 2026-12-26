@@ -129,6 +129,8 @@ export class CreditNoteStore {
 
   async look(document: string, decimals: number): Promise<void> {
     const wanted = this.#wanted(decimals);
+    const shown = this.#preview();
+    if (shown.kind === 'ready' && shown.asked === JSON.stringify(wanted)) return;
     this.forget();
     if ('problem' in wanted) return;
     const asked = this.#asked;

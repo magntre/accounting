@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { compareProblem } from './compare-texts.ts';
 import { fileRows, headingAt } from '../bank/file-columns.ts';
 import { Api } from '../api.ts';
 import { changedSince, choices, draftFor, matchingOf, ready, theirAccounts, toMatch } from './compare-matching.ts';
@@ -116,4 +117,9 @@ test('a closed row holds no option list, and every open one shares the same', ()
   assert.deepEqual(choices(accounts, '', false), []);
   assert.deepEqual(choices(accounts, '200', false), [{ code: '200' }]);
   assert.equal(choices(accounts, '', true), accounts);
+});
+
+test('a balance that cannot be valued says which rate is missing or that it is too large', () => {
+  assert.equal(compareProblem({ code: 'no_rate', value: 'USD' }), 'A balance in USD has no exchange rate for that day.');
+  assert.match(compareProblem({ code: 'too_large' }), /too large to value/);
 });

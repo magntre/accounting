@@ -386,7 +386,7 @@ test('a supplier’s credit note of money paid is booked on the bill', async ({ 
   await page.getByRole('textbox', { name: 'Supplier’s credit note number' }).fill('S-7');
   await page.getByRole('textbox', { name: 'Why is the credit given?' }).fill('Two trays returned');
   await page.getByRole('textbox', { name: 'Credit on line 1' }).fill('23');
-  await page.getByRole('button', { name: 'Book the credit note' }).click();
+  await page.getByRole('button', { name: 'Book the credit note' }).click({ delay: 200 });
   await expect(page.getByText('The supplier will then owe you 23.00 NZD.')).toBeVisible();
   await page.getByRole('button', { name: 'Book it' }).click();
   await expect(page).toHaveURL(`/purchases/bills/${invoice.id}`);
@@ -456,4 +456,42 @@ test('a draft takes its first file and gives it up again only after being asked'
   await page.getByRole('button', { name: 'Remove it' }).press('Enter');
   await expect(page.getByRole('heading', { name: 'Files' })).toBeHidden();
   await expect(attach).toBeFocused();
+});
+
+test('GST of a paid bill is written off and the write-off undone by keyboard', async ({ page }) => {
+  const due = '1f0c0000-0000-4000-8000-000000000021';
+  const tax = { line: 1, amount: money('1500'), decimals: 2 };
+  let written: { id: string; reason: string } | undefined;
+  await page.route('**/api/session', (route) => route.fulfill({ json: { user: { name: 'Robin Vale' }, currency: 'NZD', decimals: 2, timeZone: 'Pacific/Auckland' } }));
+  await page.route(`**/api/purchases/bills/${invoice.id}`, (route) => route.fulfill({
+    json: {
+      ...detail,
+      payments: [{
+        date: '2026-07-10', amount: money('11500'), from: 'other', booked: 'booked', bankLine: null, refusal: null,
+        writeOffs: written
+          ? { writable: [], written: [{ ...tax, ...written, day: '2026-07-31', undoable: true }] }
+          : { writable: [{ ...tax, due }], written: [] },
+      }],
+    },
+  }));
+  await page.route(`**/api/purchases/bills/${invoice.id}/write-off`, (route) => {
+    written = route.request().postDataJSON() as { id: string; reason: string };
+    return route.fulfill({ json: { id: written.id } });
+  });
+  await page.route(`**/api/purchases/bills/${invoice.id}/write-off/*/undo`, (route) => {
+    written = undefined;
+    return route.fulfill({ json: {} });
+  });
+  await page.goto(`/purchases/bills/${invoice.id}`);
+
+  await page.getByRole('button', { name: 'Write off GST' }).press('Enter');
+  const reason = page.getByRole('textbox', { name: 'Why will it not be claimed?' });
+  await expect(reason).toBeFocused();
+  await reason.fill('The supplier has closed');
+  await reason.press('Enter');
+  await expect(page.getByText('written off on 31 Jul: The supplier has closed')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Undo write-off' }).press('Enter');
+  await page.getByRole('button', { name: 'Undo it' }).press('Enter');
+  await expect(page.getByRole('button', { name: 'Write off GST' })).toBeVisible();
 });

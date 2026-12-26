@@ -221,3 +221,15 @@ test('a bill\u2019s refusals are said in the words of a bill', () => {
   assert.match(said('not_booked', 2), /^Line 2: .*Try again shortly/);
   assert.match(creditWarnings('purchases', { warnings: [{ code: 'likely_credit', value: 'S-1', message: '' }] })[0]!, /of this bill/);
 });
+
+test('a preview already shown for these amounts is not asked for again', async () => {
+  const { api, sent } = answering([200, plan], [200, plan]);
+  const store = filled(api);
+  await store.look(invoice, 2);
+  await store.look(invoice, 2);
+  assert.equal(store.preview().kind, 'ready');
+  assert.equal(sent.length, 1);
+  store.date.set('2026-01-02');
+  await store.look(invoice, 2);
+  assert.equal(sent.length, 2);
+});

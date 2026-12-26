@@ -109,7 +109,7 @@ const wordsOf = {
             </div>
           } @else {
             <div class="bar">
-              <button type="submit" class="go" data-check>Book the credit note</button>
+              <button type="submit" class="go" data-check (mousedown)="$event.preventDefault()">Book the credit note</button>
             </div>
           }
         </form>
