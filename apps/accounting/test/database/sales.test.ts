@@ -20,6 +20,8 @@ import type { DeliveryRequest } from '../../src/invoices/delivery.ts';
 import { invoiceMethods, invoiceService } from '../../src/invoices/service.ts';
 import { documentDetail, documentList } from '../../src/documents/pages.ts';
 import { openOn } from '../../src/reports/owed.ts';
+import { causeLinks } from '../../src/compare/answer.ts';
+import { savedMatching, saveMatching } from '../../src/compare/matching.ts';
 import { missingReasons } from '../../src/compare/reasons.ts';
 import { keyOf } from '../../src/invoices/booking.ts';
 import { listRefused } from '../../src/menu/refused.ts';
@@ -542,6 +544,29 @@ test('each recorded line keeps its own description', async () => {
     return missingReasons(client, tenant, '2026-07-15', 'NZD', '2026-04-01', open);
   });
   assert.deepEqual(whole.map(({ code, amount }) => [code, amount]).sort(), [['200', -100000n], ['610', 115000n], ['830', -15000n]]);
+  const document = whole[0]!.key!;
+  const cause = (what: 'missing' | 'later', key: string) => ({ what, found: [{ key, of: '' }], parts: [] });
+  const links = await server.withTenant(tenant, (client) => causeLinks(client, tenant, [cause('missing', document), cause('later', booking!.id)]));
+  const invoice = { to: 'invoice', id: document };
+  assert.deepEqual([...links], [[booking!.id, invoice], [document, invoice]]);
+  const stranger = randomUUID();
+  const none = await server.withTenant(stranger, (client) => causeLinks(client, stranger, [cause('missing', document), cause('later', booking!.id)]));
+  assert.equal(none.size, 0);
+});
+
+test('the matching of a comparison is kept for one set of books, replaced, and names only its accounts', async () => {
+  const user = randomUUID();
+  await inTenant(`INSERT INTO users (tenant_id, id, name) VALUES ('${tenant}', '${user}', 'Olive')`);
+  const matching = { code: 'Code', amount: 'Value', accounts: { Old: '200' } };
+  const save = (accounts: Record<string, string>) => saveMatching(server, tenant, user, { ...matching, accounts }, '2026-07-15');
+  assert.equal(await savedMatching(server, tenant), null);
+  assert.deepEqual(await save({ Old: '200' }), matching);
+  await save({ Old: '610' });
+  const unknown = await save({ Old: '000' });
+  assert.ok('refused' in unknown);
+  assert.equal(unknown.refused[0]!.code, 'unknown_code');
+  assert.deepEqual((await savedMatching(server, tenant))!.accounts, { Old: '610' });
+  assert.equal(await savedMatching(server, randomUUID()), null);
 });
 
 test('a zero-rated invoice in US dollars waits for its rate, and its NZ value is in the sales and zero-rated boxes', async () => {

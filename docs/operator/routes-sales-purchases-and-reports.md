@@ -121,6 +121,15 @@ long.
 | `GET /api/reports/general-ledger/export?from=…&to=…` | CSV of every line in the range of every account of the chart, by date and entry, with the columns `date`, `code`, `name`, `description`, `contact` (the coding's contact and the parties of documents), `document`, `debit`, `credit`, `currency`, `home amount` (empty for a line in a foreign currency), `entry id`, `note` (the same on every row) and `line note` (the coding's note). It has no opening balances: the trial balance of the day before has those. Over 10,000 lines are refused as `too_large`: ask for a shorter period. The accounts are read separately, not at one moment; the note column says so. |
 | `GET /api/fx/position` | `date`: what is held and owed in other currencies, [at the rate of that date](bank-accounts-and-coding.md#the-position-at-a-date). What was booked on a later day than `date`, because its own day was locked, is left out. `GET /api/fx/position/export` answers it as CSV. It needs no ledger settings. Refused (400 `refused`, the code in `error.details`) with `no_rate` when a currency has no rate on the date or within [the rate age](database-and-settings.md#settings) before it, and with `before_opening` for a date before the books start; 409 `conflict` with `no_books` before set-up; `too_large` when a value is too large. |
 
+The [comparison with an old system](parallel-run.md) is also answered here, to
+the owner. It needs the ledger settings and stores nothing but the matching.
+
+| Route | Takes and answers |
+|---|---|
+| `GET /api/reports/compare` | Nothing. Answers `matching`, the one remembered for these books or `null`, and `accounts`, each `code` and `name`, to match with. |
+| `POST /api/reports/compare/matching` | JSON: the mapping file of the command. It is checked as the command checks it (`bad_mapping`, `unknown_code`), remembered in place of the one before and answered. It is part of the export and restore of the books. |
+| `POST /api/reports/compare` | `date`, and the trial balance as `text/csv`, read with the remembered matching (`no_matching` when there is none). Answers `causes`, each `what`, `found` (`of` and a `link` of `to` and, for one page, `id`), `on` (`code`, signed `amount` in minor units) and `likely`; then `differences`, `small`, `unmatched`, `pairs`, `waiting`, `monthColumn`, `currency` and `decimals`. |
+
 A CSV with nothing to list but something to say has one row with only its `note`.
 
 In JSON, amounts are in minor units; `decimals` beside them says how many places
