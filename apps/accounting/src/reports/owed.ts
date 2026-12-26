@@ -117,10 +117,10 @@ export function buildOwed(
   return { receivable: side('invoice', stored, chart, read, date, late), payable: side('bill', stored, chart, read, date, late) };
 }
 
-const reversedBy = (posting: string) => `EXISTS (SELECT FROM postings r WHERE r.tenant_id = ${posting}.tenant_id
+export const reversedBy = (posting: string) => `EXISTS (SELECT FROM postings r WHERE r.tenant_id = ${posting}.tenant_id
   AND r.reverses_posting_id = ${posting}.id AND r.state = 'booked' AND r.posting_date <= $2)`;
 
-const unbookedStates = `('refused', 'conflicted')`;
+export const unbookedStates = `('refused', 'conflicted')`;
 
 const payments = (only: (row: 'a' | 'i') => string) => `
     SELECT a.document_id, a.amount, p.state NOT IN ${unbookedStates} AS booked FROM allocations a
@@ -177,7 +177,7 @@ export const openPage = standing(`${held} AND kind = $3
 export const openOfContact = `SELECT * FROM (${standing(`${held} AND contact_id = $3`)}) d
   WHERE open ORDER BY date DESC, id DESC LIMIT $4`;
 
-const openedOn = `SELECT p.posting_date::text AS date FROM postings p WHERE p.tenant_id = $1 AND p.kind = 'opening'
+export const openedOn = `SELECT p.posting_date::text AS date FROM postings p WHERE p.tenant_id = $1 AND p.kind = 'opening'
   AND p.state <> 'refused' AND NOT EXISTS (SELECT FROM postings r WHERE r.tenant_id = p.tenant_id
     AND r.reverses_posting_id = p.id AND r.state = 'booked')`;
 

@@ -78,6 +78,8 @@ export const routes = {
   profitAndLossExport: 'api/reports/profit-and-loss/export',
   balanceSheet: 'api/reports/balance-sheet',
   balanceSheetExport: 'api/reports/balance-sheet/export',
+  fxPosition: 'api/fx/position',
+  fxPositionExport: 'api/fx/position/export',
   heldInvoices: 'api/invoices/held',
   heldRelease: 'api/invoices/held/release',
   heldDismiss: 'api/invoices/held/dismiss',
@@ -134,6 +136,8 @@ export const shownPermissions = [
   'reports.profit_and_loss.export',
   'reports.balance_sheet.read',
   'reports.balance_sheet.export',
+  'reports.fx_position.read',
+  'reports.fx_position.export',
   'reports.trial_balance.read',
   'reports.trial_balance.export',
   'reports.account_lines.read',
@@ -654,6 +658,32 @@ export type Owed = {
   final: boolean;
   receivable: OwedSide;
   payable: OwedSide;
+  unsettled: Unsettled;
+};
+
+export type FxPositionKind = 'account' | 'receivable' | 'payable';
+
+export type FxPositionRow = {
+  kind: FxPositionKind;
+  code: string;
+  name: string;
+  currency: string;
+  decimals: number | null;
+  balance: Money;
+  carried: Money;
+  rate: string;
+  quote: AppliedRate['quote'];
+  rateDate: string;
+  source: string;
+  value: Money;
+  difference: Money;
+};
+
+export type FxPosition = {
+  date: string;
+  currency: string;
+  rows: FxPositionRow[];
+  difference: Money;
   unsettled: Unsettled;
 };
 

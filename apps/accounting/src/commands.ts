@@ -145,6 +145,7 @@ const usage = `usage: accounting migrate | check | serve | listen
        accounting rates import --tenant T [--confirm] [--by NAME] < rates.csv
        accounting rates add --tenant T --currency C --date D --quote Q --rate R --source S [--confirm] [--by NAME]
        accounting rates list --tenant T [--currency C [--date D]]
+       accounting fx position --tenant T --date D
        accounting compare trial-balance --tenant T --date D --mapping JSON < file.csv
        accounting history import --tenant T --kind tb|gl --year-end D --mapping JSON [--commit] [--by NAME] < file.csv
        accounting history list --tenant T
