@@ -29,3 +29,9 @@ do not say how many there are. Look under **Bank**, then **Lines to code**,
 first.
 
 A report does say when bookings are still on their way or were refused.
+
+## Who was paid, in the downloaded entries
+
+The downloaded entries of an account have a **contact** and a **line note**
+column. They hold who was paid and the note kept with a coded line, and are empty
+where none was given.

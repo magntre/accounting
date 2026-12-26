@@ -58,9 +58,10 @@ export async function trialBalance(
   return { ...buildTrialBalance(chart, read, { date, currency }), unsettled };
 }
 
-type Posted = { entryId: string; kind: string } & Pick<AccountLine, 'description' | 'bankLineId' | 'documents'>;
+type Posted = { entryId: string; kind: string } & Pick<AccountLine, 'description' | 'bankLineId' | 'contact' | 'note' | 'documents'>;
 
-const postedEntries = `SELECT p.entry_id AS "entryId", p.kind, m.line_id AS "bankLineId", coalesce(v.description, j.reason) AS description,
+const postedEntries = `SELECT p.entry_id AS "entryId", p.kind, m.line_id AS "bankLineId", coalesce(v.description, j.reason) AS description, m.note,
+    m.contact_name AS contact,
     coalesce((SELECT json_agg(json_build_object('id', d.id, 'kind', d.kind, 'number', d.number, 'party', d.party)
         ORDER BY a.position)
       FROM allocations a JOIN documents d ON d.tenant_id = a.tenant_id AND d.id = a.document_id
@@ -141,6 +142,8 @@ export async function accountLines(
       kind: posted?.kind ?? null,
       description: posted?.description ?? null,
       bankLineId: posted?.bankLineId ?? null,
+      contact: posted?.contact ?? null,
+      note: posted?.note ?? null,
       documents: posted?.documents ?? [],
       decimals: decimalsOf(line.currency) ?? null,
       debit: line.side === 'SIDE_DEBIT' ? money : null,

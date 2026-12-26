@@ -66,6 +66,7 @@ const written = (changes: Partial<GeneralLedgerLine>): GeneralLedgerLine => ({
   description: '',
   contacts: '',
   documents: '',
+  note: '',
   side: 'SIDE_DEBIT',
   amount: '1150',
   currency: 'NZD',
@@ -80,16 +81,16 @@ const report = (lines: GeneralLedgerLine[]): GeneralLedger => ({
 });
 
 test('each line has its side, its contact and document, and a home amount only in the home currency', () => {
-  const paid = written({ description: '=1+1', contacts: 'Someone', documents: 'invoice 7' });
+  const paid = written({ description: '=1+1', contacts: 'Someone', documents: 'invoice 7', note: '@paper' });
   const credit = written({ code: '400', name: 'Sales', side: 'SIDE_CREDIT' });
   const foreign = (side: GeneralLedgerLine['side']) => written({ currency: 'USD', amount: '200', side });
   const csv = generalLedgerCsv(report([paid, credit, foreign('SIDE_DEBIT'), foreign('SIDE_CREDIT')]));
   assert.deepEqual(csv.split('\r\n'), [
-    'date,code,name,description,contact,document,debit,credit,currency,home amount,entry id,note',
-    `2026-04-01,100,Bank,'=1+1,Someone,invoice 7,11.50,,NZD,11.50,e,"accounts of the chart only, read separately and not at one moment"`,
-    '2026-04-01,400,Sales,,,,,11.50,NZD,11.50,e,"accounts of the chart only, read separately and not at one moment"',
-    '2026-04-01,100,Bank,,,,2.00,,USD,,e,"accounts of the chart only, read separately and not at one moment"',
-    '2026-04-01,100,Bank,,,,,2.00,USD,,e,"accounts of the chart only, read separately and not at one moment"',
+    'date,code,name,description,contact,document,debit,credit,currency,home amount,entry id,note,line note',
+    `2026-04-01,100,Bank,'=1+1,Someone,invoice 7,11.50,,NZD,11.50,e,"accounts of the chart only, read separately and not at one moment",'@paper`,
+    '2026-04-01,400,Sales,,,,,11.50,NZD,11.50,e,"accounts of the chart only, read separately and not at one moment",',
+    '2026-04-01,100,Bank,,,,2.00,,USD,,e,"accounts of the chart only, read separately and not at one moment",',
+    '2026-04-01,100,Bank,,,,,2.00,USD,,e,"accounts of the chart only, read separately and not at one moment",',
     '',
   ]);
 });
@@ -124,7 +125,7 @@ test('the lines come by date, entry and account, with their bank text, contacts,
     query: async (text: string) => {
       if (text.startsWith('SELECT ledger_id')) return { rows: [{ ledgerId: 'l', currency: 'NZD' }] };
       if (text.startsWith('SELECT a.id')) return { rows: [account('200', 'two'), account('100', 'one')] };
-      if (text.startsWith('SELECT p.entry_id')) return { rows: [{ entryId: 'b', description: 'Paid', documents }] };
+      if (text.startsWith('SELECT p.entry_id')) return { rows: [{ entryId: 'b', description: 'Paid', contact: 'Payee', note: 'paper', documents }] };
       return { rows: [{ key: 'k', date: '2026-04-01', state: 'pending', refusal: null, count: 2 }] };
     },
   };
@@ -144,8 +145,8 @@ test('the lines come by date, entry and account, with their bank text, contacts,
     [
       ['z', '200', '', '', ''],
       ['a', '100', '', '', ''],
-      ['b', '100', 'Paid', 'Someone', 'invoice 7; invoice 8'],
-      ['b', '200', 'Paid', 'Someone', 'invoice 7; invoice 8'],
+      ['b', '100', 'Paid', 'Payee; Someone', 'invoice 7; invoice 8'],
+      ['b', '200', 'Paid', 'Payee; Someone', 'invoice 7; invoice 8'],
     ],
   );
   assert.match(generalLedgerCsv({ ...found, final: false }), /2 postings up to this date are not booked.*not final/);

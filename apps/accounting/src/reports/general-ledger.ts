@@ -19,6 +19,7 @@ export type GeneralLedgerLine = {
   description: string;
   contacts: string;
   documents: string;
+  note: string;
   side: LedgerLine['side'];
   amount: string;
   currency: string;
@@ -85,8 +86,9 @@ export async function generalLedger(
       name,
       entryId: line.entry_id,
       description: posted?.description ?? '',
-      contacts: listed(documents.map(({ party }) => party)),
+      contacts: listed([posted?.contact, ...documents.map(({ party }) => party)].filter((name) => typeof name === 'string')),
       documents: listed(documents.map(({ kind, number }) => `${kind} ${number}`)),
+      note: posted?.note ?? '',
       side: line.side,
       amount: line.amount,
       currency: line.currency,

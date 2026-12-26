@@ -3,13 +3,20 @@ import { planReversal, saveReversal } from '../books/reversal.ts';
 import { isTenant as isUuid, type Database } from '../database/database.ts';
 import { refused, type Refused } from '../refusal.ts';
 import { record } from '../users/events.ts';
+import type { Annotation } from './annotation.ts';
 import { planCoding, planDigest, saveCoding, storedLine } from './coding.ts';
 import type { Part } from './parts.ts';
 
 const moneyIn = (currency: string) => (amount: bigint | string) => ({ amount: String(amount), currency });
 
-export async function shownPlan(database: Database, tenant: string, line: string, parts: Part[]): Promise<CodingPlan | Refused> {
-  const planned = await planCoding(database, tenant, line, parts);
+export async function shownPlan(
+  database: Database,
+  tenant: string,
+  line: string,
+  parts: Part[],
+  about: Annotation = {},
+): Promise<CodingPlan | Refused> {
+  const planned = await planCoding(database, tenant, line, parts, about);
   if ('refused' in planned) return planned;
   const money = moneyIn(planned.currency);
   return {
@@ -25,18 +32,20 @@ export async function shownPlan(database: Database, tenant: string, line: string
     paid: planned.paid.map(({ position, kind, number, amount, tax }) => {
       return { row: position, kind, number, amount: money(amount), tax: money(tax) };
     }),
+    contact: planned.contact ? { id: planned.contact.id ?? null, name: planned.contact.name } : null,
+    note: planned.note ?? null,
     warnings: planned.warnings,
     hints: planned.hints,
   };
 }
 
-export type Submission = { tenant: string; user: string; line: string; parts: Part[]; seen: string };
+export type Submission = { tenant: string; user: string; line: string; parts: Part[]; seen: string; about?: Annotation };
 
 export async function submitCoding(
   database: Database,
-  { tenant, user, line, parts, seen }: Submission,
+  { tenant, user, line, parts, seen, about }: Submission,
 ): Promise<CodingSaved | Refused> {
-  const saved = await saveCoding(database, tenant, line, parts, { by: { user }, now: new Date(), seen });
+  const saved = await saveCoding(database, tenant, line, parts, { by: { user }, now: new Date(), seen }, about);
   if ('refused' in saved) return saved;
   return { coding: { key: saved.key, state: 'pending' } };
 }
@@ -78,7 +87,12 @@ export async function submitUndo(database: Database, { tenant, user, line, key }
   });
 }
 
-type Row = Omit<NonNullable<LineCoding['coding']>, 'entry' | 'undo'> & { id: string; released: boolean };
+type Row = Pick<NonNullable<LineCoding['coding']>, 'key' | 'state' | 'refusal' | 'note'> & {
+  id: string;
+  released: boolean;
+  contactId: string | null;
+  contactName: string | null;
+};
 
 export async function lineCoding(database: Database, tenant: string, line: string): Promise<LineCoding | undefined> {
   if (!isUuid(line)) return undefined;
@@ -89,7 +103,8 @@ export async function lineCoding(database: Database, tenant: string, line: strin
     ]);
     if (!found.rows.length) return undefined;
     const { rows } = await client.query<Row>(
-      `SELECT p.id, p.external_id AS key, p.state, p.refusal, m.released_at IS NOT NULL AS released
+      `SELECT p.id, p.external_id AS key, p.state, p.refusal, m.released_at IS NOT NULL AS released,
+         m.note, m.contact_id AS "contactId", m.contact_name AS "contactName"
        FROM bank_matches m JOIN postings p ON p.tenant_id = m.tenant_id AND p.id = m.posting_id
        WHERE m.tenant_id = $1 AND m.line_id = $2 ORDER BY p.created_at DESC, p.id DESC LIMIT 1`,
       [tenant, line],
@@ -107,12 +122,14 @@ export async function lineCoding(database: Database, tenant: string, line: strin
        ORDER BY created_at DESC, id DESC LIMIT 1`,
       [tenant, latest.id],
     );
-    const { key, state, refusal } = latest;
+    const { key, state, refusal, note, contactId, contactName } = latest;
     return {
       coding: {
         key,
         state,
         refusal,
+        contact: contactId === null ? null : { id: contactId, name: contactName! },
+        note,
         entry: entry.rows.map(({ currency, amount, ...line }) => ({ ...line, amount: moneyIn(currency)(amount) })),
         undo: undo.rows.at(0) ?? null,
       },

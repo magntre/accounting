@@ -41,6 +41,60 @@ export function taxCodes({ codes, labels }: TaxRules, settings: TaxSettings): Co
   }));
 }
 
+type Last = {
+  match: string;
+  posting: string;
+  bank: string;
+  contactId: string | null;
+  contactName: string | null;
+  paid: boolean;
+};
+
+const taxRoles = ['tax', 'tax_pending'];
+
+async function lastCoding(client: PoolClient, tenant: string, line: string): Promise<CodingChoices['last']> {
+  const { rows } = await client.query<Last>(
+    `WITH asked AS (SELECT description, amount FROM bank_line_versions
+       WHERE tenant_id = $1 AND line_id = $2 ORDER BY number DESC LIMIT 1)
+     SELECT m.id AS match, m.posting_id AS posting, b.account_id AS bank, c.id AS "contactId", c.name AS "contactName",
+       EXISTS (SELECT FROM allocations a WHERE a.tenant_id = m.tenant_id AND a.match_id = m.id) AS paid
+     FROM asked
+     JOIN bank_line_versions v ON v.tenant_id = $1 AND v.description = asked.description AND (v.amount > 0) = (asked.amount > 0)
+     JOIN bank_matches m ON m.tenant_id = v.tenant_id AND m.line_id = v.line_id AND m.line_version = v.number
+     JOIN postings p ON p.tenant_id = m.tenant_id AND p.id = m.posting_id AND p.state <> 'refused'
+     JOIN bank_accounts b ON b.tenant_id = v.tenant_id AND b.id = v.bank_account_id
+     LEFT JOIN contacts c ON c.tenant_id = m.tenant_id AND c.id = m.contact_id
+     WHERE asked.description <> ''
+     ORDER BY m.created_at DESC, m.id DESC LIMIT 1`,
+    [tenant, line],
+  );
+  const last = rows.at(0);
+  if (!last) return null;
+  const entry = await client.query<{ code: string; role: string | null }>(
+    `SELECT a.code, a.role FROM posting_lines l JOIN accounts a ON a.tenant_id = l.tenant_id AND a.id = l.account_id
+     WHERE l.tenant_id = $1 AND l.posting_id = $2 AND a.id <> $3`,
+    [tenant, last.posting, last.bank],
+  );
+  const taxed = await client.query<{ code: string; reason: string | null }>(
+    'SELECT code, reason FROM tax_rows WHERE tenant_id = $1 AND match_id = $2',
+    [tenant, last.match],
+  );
+  const contact = last.contactId === null ? null : { id: last.contactId, name: last.contactName! };
+  return { ...proposed(entry.rows, taxed.rows, last.paid), contact };
+}
+
+export function proposed(entry: { code: string; role: string | null }[], rows: { code: string; reason: string | null }[], paid = false) {
+  if (paid) return {};
+  const own = entry.filter(({ role }) => !taxRoles.includes(role ?? ''));
+  const accounts = new Set((own.length ? own : entry).map(({ code }) => code));
+  const [account] = accounts.size === 1 ? accounts : [];
+  const [row] = rows.length === 1 ? rows : [];
+  return {
+    ...(account === undefined ? {} : { account }),
+    ...(row && { tax: row.code, ...(row.reason === null ? {} : { reason: row.reason }) }),
+  };
+}
+
 export async function codingChoices(database: Database, tenant: string, id: string): Promise<CodingChoices | Refused | undefined> {
   if (!isUuid(id)) return undefined;
   return database.withTenant(tenant, async (client) => {
@@ -54,6 +108,7 @@ export async function codingChoices(database: Database, tenant: string, id: stri
       taxCodes: tax.settings ? taxCodes(tax.country.tax, tax.settings) : [],
       accounts: accounts.map(({ code, name, type, role }) => ({ code, name, type, role })),
       documents: await documentsFor(client, tenant, { amount: BigInt(line.amount), currency: line.currency }),
+      last: await lastCoding(client, tenant, id),
     };
   });
 }

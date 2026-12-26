@@ -56,6 +56,36 @@ export function readContact(given: ContactRequest | null | undefined, now: Date)
 const values = ({ name, email, country, addressLines, taxNumber }: Contact) =>
   JSON.stringify([name, email, country, addressLines, taxNumber]);
 
+export const tidyName = (name: string) => name.trim().replace(/\s+/g, ' ');
+
+export async function contactNamed(client: PoolClient, tenant: string, name: string) {
+  const { rows } = await client.query<{ id: string; name: string }>(
+    `SELECT id, name FROM contacts WHERE tenant_id = $1 AND lower(regexp_replace(btrim(name), '\\s+', ' ', 'g')) = lower($2)
+     ORDER BY source_id NULLS FIRST, id LIMIT 1`,
+    [tenant, tidyName(name)],
+  );
+  return rows.at(0);
+}
+
+export async function contactById(client: PoolClient, tenant: string, id: string) {
+  const { rows } = await client.query<{ id: string; name: string }>('SELECT id, name FROM contacts WHERE tenant_id = $1 AND id = $2', [
+    tenant,
+    id,
+  ]);
+  return rows.at(0);
+}
+
+export async function contactFromName(client: PoolClient, tenant: string, name: string, now: Date): Promise<string> {
+  const found = await contactNamed(client, tenant, name);
+  if (found) return found.id;
+  const { rows } = await client.query<{ id: string }>(
+    `INSERT INTO contacts (tenant_id, changed_at, name, email, country, address_lines, tax_number)
+     VALUES ($1, $2, $3, '', '', '{}', '') RETURNING id`,
+    [tenant, String(BigInt(now.getTime()) * 1_000_000n), tidyName(name)],
+  );
+  return rows[0]!.id;
+}
+
 export function judgeContact(stored: Contact, given: Contact): ContactOutcome {
   if (given.changedAt < stored.changedAt) return 'STALE';
   return values(given) === values(stored) ? 'UNCHANGED' : 'STORED';

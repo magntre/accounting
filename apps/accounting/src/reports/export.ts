@@ -56,9 +56,9 @@ export function accountLinesCsv(pages: AccountLinesPage[]): string {
   const { account } = pages[0];
   const note = notes(pages.at(-1)!);
   return writeCsv(
-    ['date', 'code', 'name', 'entry', 'entry id', 'currency', 'debit', 'credit', 'note', 'description'],
+    ['date', 'code', 'name', 'entry', 'entry id', 'currency', 'debit', 'credit', 'note', 'description', 'contact', 'line note'],
     pages.flatMap(({ lines }) =>
-      lines.map(({ date, key, entryId, description, documents, debit, credit }) => [
+      lines.map(({ date, key, entryId, description, contact, note: written, documents, debit, credit }) => [
         date,
         account.code,
         account.name,
@@ -69,6 +69,8 @@ export function accountLinesCsv(pages: AccountLinesPage[]): string {
         amount(credit),
         note,
         [description, ...documents.map(({ kind, number, party }) => `${kind} ${number} ${party}`)].filter(Boolean).join('; '),
+        contact ?? '',
+        written ?? '',
       ]),
     ),
   );
@@ -95,10 +97,10 @@ export function generalLedgerCsv(report: GeneralLedger): string {
     : 'debits and credits differ: the books changed during the export or an entry uses an account outside the chart';
   const piecemeal = 'accounts of the chart only, read separately and not at one moment';
   const note = [notes(report), piecemeal, unbalanced].filter(Boolean).join('; ');
-  const header = 'date,code,name,description,contact,document,debit,credit,currency,home amount,entry id,note';
+  const header = 'date,code,name,description,contact,document,debit,credit,currency,home amount,entry id,note,line note';
   return writeCsv(
     header.split(','),
-    report.lines.map(({ date, code, name, description, contacts, documents, side, amount: minor, currency, entryId }) => {
+    report.lines.map(({ date, code, name, description, contacts, documents, note: lineNote, side, amount: minor, currency, entryId }) => {
       const written = amount({ amount: minor, currency });
       const debit = side === 'SIDE_DEBIT';
       return [
@@ -114,6 +116,7 @@ export function generalLedgerCsv(report: GeneralLedger): string {
         currency === report.homeCurrency ? written : '',
         entryId,
         note,
+        lineNote,
       ];
     }),
   );
