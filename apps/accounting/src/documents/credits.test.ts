@@ -14,6 +14,7 @@ const line = (rest: Partial<CreditableLine> = {}): CreditableLine => ({
   ...rest,
 });
 const invoice = (rest: Partial<Creditable> = {}): Creditable => ({
+  of: 'invoice',
   currency: 'NZD',
   home: 'NZD',
   date: '2026-07-01',
@@ -29,6 +30,15 @@ const refusedAs = (result: ReturnType<typeof judgeCredit>) => ('refused' in resu
 test('a credit takes its share of the tax of the line', () => {
   assert.deepEqual(credit(23000n), [{ line: 1, account: 'sales', net: 20000n, tax: 3000n, gross: 23000n }]);
   assert.deepEqual(credit(115000n), [{ line: 1, account: 'sales', net: 100000n, tax: 15000n, gross: 115000n }]);
+});
+
+test('a bill takes a credit of what is still unpaid, and says why not in its own words', () => {
+  const bill = invoice({ of: 'bill', paid: 46000n, lines: [line({ dueGross: 46000n, dueTax: 6000n })] });
+  const said = (result: ReturnType<typeof judgeCredit>) => ('refused' in result ? result.refused[0].message : '');
+  assert.ok(!('refused' in credit(69000n, bill)));
+  assert.match(said(credit(69001n, bill)), /at most 690.00: crediting money already paid on a bill is not built yet/);
+  assert.match(said(credit(100n, bill, { ...when, date: '2026-06-30' })), /bill date/);
+  assert.match(said(judgeCredit([{ line: 2, gross: 1n }], bill, when)), /the bill has no line 2/);
 });
 
 test('a zero-rated line is credited without tax', () => {

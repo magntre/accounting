@@ -651,7 +651,7 @@ test('what a credit note takes off is not billed, paid or matched again', async 
   const add = async (number: string) => {
     const [document] = await inTenant(`SELECT id FROM documents WHERE number = '${number}'`);
     const note = { ...credit, id: randomUUID(), number: `CN-${number}` };
-    assert.equal(await addCredit(server, tenant, document.id, note, { by: { operator: 'test' }, now }), 'saved');
+    assert.equal(await addCredit(server, tenant, 'invoice', document.id, note, { by: { operator: 'test' }, now }), 'saved');
     return document.id;
   };
   assert.equal((await send('credited', 'INV-CREDITED', [], later)).outcome, 'ACCEPTED');

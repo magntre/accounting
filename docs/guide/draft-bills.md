@@ -119,6 +119,8 @@ have it entered and approve it again. You only see the button if your role lets
 you void bills.
 
 - A bill with a payment on it cannot be voided. Undo the payment first.
+- A bill with a [supplier's credit note](credit-notes.md#a-suppliers-credit-note)
+  on it cannot be voided.
 - If the books are locked on the bill's date, nothing is voided yet. The page
   names the first open day, and **Void it, booked on** that day voids the bill
   and books the reversal then. The cursor moves to **Keep it**, so pressing
