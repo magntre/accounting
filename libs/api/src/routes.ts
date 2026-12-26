@@ -971,6 +971,7 @@ export type RefusedBooking = {
   state: 'refused' | 'conflicted';
   reason: string;
   action: string;
+  bill?: string;
 };
 
 export type RefusedBookings = { total: number; bookings: RefusedBooking[] };

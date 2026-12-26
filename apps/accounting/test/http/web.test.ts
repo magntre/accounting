@@ -446,6 +446,8 @@ test('a journal and its undo are judged by the ledger’s lock and the day named
           if (text.startsWith('SELECT a.id, a.code, a.type')) return { rows: [accounts[0], { id: 'a3', code: '600', type: 'expense', role: null }] };
           if (text.startsWith('SELECT split_part')) return { rows: [written] };
           if (text.startsWith('SELECT p.id, p.external_id')) return { rows: [original] };
+          if (text.startsWith('SELECT d.removed_at IS NOT NULL')) return { rows: [{ removed: false, before: false, approved: true, paid: false }] };
+          if (text.startsWith('SELECT FROM postings WHERE tenant_id')) return { rows: [], rowCount: 0 };
           if (text.startsWith('INSERT INTO postings')) saved.push(values!.slice(3));
           if (text.startsWith('INSERT INTO')) return { rows: [], rowCount: 1 };
           return client.query(text);
@@ -480,7 +482,11 @@ test('a journal and its undo are judged by the ledger’s lock and the day named
     assert.deepEqual(details(await post('b', undo)), [{ code: 'period_locked', value: '2026-04-01' }]);
     assert.equal((await post('c', `${undo}?bookOn=2026-04-01`)).status, 200);
     assert.deepEqual(codeOf(await post('c', '/api/journals?bookOn=soon')), [400, 'bad_request']);
+    const voided = (letter: string, bookOn?: string) =>
+      send('POST', `/api/purchases/bills/${randomUUID()}/void`, { ...json, cookie: `__Host-session=${letter.repeat(43)}` }, JSON.stringify({ reason: 'twice', bookOn }));
+    assert.deepEqual(details(await voided('f')), [{ code: 'period_locked', value: '2026-04-01' }]);
     reachable = false;
+    assert.deepEqual(codeOf(await voided('g', '2026-04-01')), [503, 'unavailable']);
     assert.deepEqual(JSON.parse((await post('d', '/api/journals?dryRun=true')).body), planned);
     for (const [letter, path] of [['d', '/api/journals'], ['e', undo]]) {
       assert.deepEqual(codeOf(await post(letter, `${path}?bookOn=2026-04-01`)), [503, 'unavailable'], path);
