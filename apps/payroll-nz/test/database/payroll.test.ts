@@ -923,6 +923,10 @@ test('a pay run is worked out from approved hours, approved as it stands, replac
   const brought = await server.withTenant(tenant, (client) => runFacts(client, tenant, parseDate('2027-04-12'), parseDate('2027-04-18'), parseDate('2027-04-19')));
   const { hasUnpaidLeave, openingLeave: opening } = brought.employments.find(({ id }) => id === idle)!;
   assert.deepEqual([hasUnpaidLeave, opening!.annualSince, opening!.annualHundredths, opening!.advanceHundredths], [true, '2027-01-04', 1500n, 100n]);
+  await put(`UPDATE employments SET ends = '2027-04-14', end_reason = 'resigned' WHERE tenant_id = $1 AND id = $2`, employmentId);
+  const leaving = await server.withTenant(tenant, (client) => runFacts(client, tenant, parseDate('2027-04-12'), parseDate('2027-04-18')));
+  const [earliest] = leaving.employments.find(({ id }) => id === employmentId)!.past.runs.toSorted((a, b) => a.periodTo.localeCompare(b.periodTo));
+  assert.deepEqual([earliest!.paidOn, earliest!.extraCents], ['2027-03-10', 0n]);
   for (const table of ['pay_runs', 'pay_run_pays', 'pay_run_approvals', 'pay_run_postings', 'pay_run_posting_answers']) {
     assert.equal(await count(theirs, table), 0);
     await assert.rejects(all(server, tenant, `DELETE FROM ${table}`), /permission denied/);

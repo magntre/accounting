@@ -72,7 +72,6 @@ test('anything waiting for approval or not worked out yet refuses the run and sa
   assert.match(refusal({ hours: [], terms: [{ ...cook.terms[0]!, ratePer: 'year' }] }), /not paid by the hour/);
   assert.match(refusal({ hours: [{ ...first!, overtimeHundredths: 100n }] }), /overtime/);
   assert.match(refusal({ hours: [shift('2027-03-01', 733n)] }), /steps of 0\.05/);
-  assert.match(refusal({ ends: day('2027-03-07') }), /final pay/);
   assert.match(refusal({ terms: [...cook.terms, { ...cook.terms[0]!, dated: day('2027-03-03'), payCycle: 'monthly' }] }), /changes pay cycle within the period/);
   assert.match(refusal({ terms: [{ ...cook.terms[0]!, payCycle: 'monthly' }, { ...cook.terms[0]!, dated: day('2027-03-03') }] }), /changes pay cycle within the period/);
   assert.match(refusal({ starts: day('2027-03-03'), terms: [{ ...cook.terms[0]!, dated: day('2027-03-03') }] }), /before any terms/);
@@ -164,7 +163,7 @@ test('terms that change within the period apply from the day they are dated', ()
 });
 
 test('employment on the first or last day counts, later terms do not, and a period over new year sees both years', () => {
-  assert.match(refusal({ ends: week.from }), /final pay/);
+  assert.match(refusal({ ends: week.from }), /hours or leave after/);
   assert.match(refusal({ starts: week.to, hours: [], terms: [{ ...cook.terms[0]!, ratePer: 'year' }] }), /not paid by the hour/);
   assert.ok('pays' in run({ terms: [...cook.terms, { ...cook.terms[0]!, dated: day('2027-03-08'), payCycle: 'monthly' }] }));
   const newYear = run({ ...sinceLastYear, hours: [] }, { from: day('2026-12-29'), to: day('2027-01-04'), payDate: day('2027-01-05') }, { today: day('2027-01-05'), switchesOn: undefined });
@@ -292,7 +291,7 @@ test('a holiday is paid the confirmed hours at the rate, or average daily pay fr
   assert.equal(overEaster({ answers: said({ hundredths: 400n }) }).gross, 108_000n);
   const past = {
     ...cook.past,
-    runs: [{ periodFrom: day('2027-03-15'), periodTo: day('2027-03-21'), grossCents: 100_000n, recordIds: ['r'], leaveDays: [day('2027-03-19')] }],
+    runs: [{ periodFrom: day('2027-03-15'), periodTo: day('2027-03-21'), paidOn: day('2027-03-23'), grossCents: 100_000n, extraCents: 0n, recordIds: ['r'], leaveDays: [day('2027-03-19')] }],
     records: [{ id: 'r', date: day('2027-03-18') }],
   };
   const averaged = { terms: varying, answers: said({ hundredths: 800n, average: true }), past, starts: day('2027-03-01') };

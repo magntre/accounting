@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { parseDate as day } from '../../../../libs/payroll-nz/src/run/dates.ts';
-import { averageOf, type Past } from './past.ts';
+import { averageOf, holidayPayHistory, type Past } from './past.ts';
 
 const of = { starts: day('2020-01-06'), switchesOn: day('2027-03-01'), from: day('2027-03-22') };
 
@@ -30,7 +30,7 @@ const cents = (change: Partial<Past> = {}, when: Partial<typeof of> = {}) => {
 test('average daily pay is the gross of the year before the period over the days worked or on paid leave in it', () => {
   assert.equal(cents(), 456_000n);
   assert.equal(cents({ opening: [...past.opening, opening('2026-03-16', '2026-03-22', 999n)] }), 456_000n);
-  const run = { periodFrom: day('2027-03-15'), periodTo: day('2027-03-21'), grossCents: 8_000n, recordIds: ['h', 'l'], leaveDays: [day('2027-03-20')] };
+  const run = { periodFrom: day('2027-03-15'), periodTo: day('2027-03-21'), paidOn: day('2027-03-23'), grossCents: 8_000n, extraCents: 0n, recordIds: ['h', 'l'], leaveDays: [day('2027-03-20')] };
   const records = [
     { id: 'h', date: day('2027-03-19') },
     { id: 'l', date: day('2027-03-19') },
@@ -62,6 +62,17 @@ test('a gap in the past is refused and named', () => {
 });
 
 test('someone who started after the switch needs nothing from before it', () => {
-  const run = { periodFrom: day('2027-03-08'), periodTo: day('2027-03-14'), grossCents: 30_000n, recordIds: [], leaveDays: [day('2027-03-10'), day('2027-03-11')] };
+  const run = { periodFrom: day('2027-03-08'), periodTo: day('2027-03-14'), paidOn: day('2027-03-16'), grossCents: 30_000n, extraCents: 0n, recordIds: [], leaveDays: [day('2027-03-10'), day('2027-03-11')] };
   assert.equal(cents({ opening: [], openingDays: [], runs: [run] }, { starts: day('2027-03-08') }), 15_000n);
+});
+
+test('holiday pay history reaches back past the year when holidays came due before it', () => {
+  const longer = { ...past, opening: [opening('2026-02-02', '2026-02-08', 100n), opening('2026-03-16', '2026-03-29', 200n)], openingDays: ['2026-02-02', '2026-03-16'].map(day) };
+  const amounts = (reaching?: string) => {
+    const found = holidayPayHistory(longer, of, reaching ? day(reaching) : undefined);
+    return typeof found === 'string' ? found : found.map(({ amount }) => amount.minor);
+  };
+  assert.deepEqual(amounts(), [200n]);
+  assert.deepEqual(amounts('2026-02-02'), [100n, 200n]);
+  assert.match(String(amounts('2026-01-05')), /does not go back to 2026-01-05/);
 });

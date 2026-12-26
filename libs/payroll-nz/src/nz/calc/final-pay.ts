@@ -12,6 +12,7 @@ export type FinalPay = LeaveTiming & {
   readonly endsOn: CalendarDate;
   readonly lastEntitledOn?: CalendarDate | 'not-yet';
   readonly payments: readonly Payment[];
+  readonly earnedSinceEntitled?: readonly Payment[];
   readonly untakenHolidays: UntakenHolidays | 'all-taken' | null;
   readonly publicHolidaysInLeave: readonly { readonly on: CalendarDate; readonly dayPay: Money }[];
   readonly alternativeHolidays: { readonly wholeDays: bigint; readonly dayPay: Money };
@@ -37,7 +38,7 @@ export function finalHolidayPay(final: FinalPay): FinalHolidayPay {
   const publicHolidays = publicHolidaysInLeave.reduce((cents, { dayPay }) => cents + dayPay.minor, 0n);
   const since = entitledOn ?? employedSince;
   const beforeTax = alternative + (untaken?.pay.minor ?? 0n) + publicHolidays;
-  const earnings = total(grossBetween(payments, since, endsOn)) + beforeTax;
+  const earnings = total(grossBetween(final.earnedSinceEntitled ?? payments, since, endsOn)) + beforeTax;
   const eightPercent = roundedUp(earnings * 8n, 100n) - paidInAdvance.minor;
   if (eightPercent < 0n) throw new Refusal('leave-advance-above-final-pay');
   return {
