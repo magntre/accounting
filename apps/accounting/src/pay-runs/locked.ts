@@ -40,7 +40,7 @@ export async function requeueLocked(client: PoolClient, tenant: string, posting:
 async function dated(client: PoolClient, tenant: string, run: string, through: string): Promise<boolean> {
   const [, ...replaced] = await chainOf(client, tenant, run);
   if (replaced.length === 0) return false;
-  if ((await standingReplacement(client, tenant, run)) || (await superseded(client, tenant, run))) return false;
+  if ((await standingReplacement(client, tenant, run)) || (await superseded(client, tenant, [run])).size) return false;
   const target = reversalTarget(replaced);
   if (typeof target === 'object') return target.reversal?.state === 'booked';
   const { rowCount } = await client.query(

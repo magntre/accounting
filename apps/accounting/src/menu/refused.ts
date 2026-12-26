@@ -12,16 +12,18 @@ type Stopped = {
   line: string | null;
 };
 
-const attempted = (p: string) => `CASE WHEN ${p}.kind IN ('bank', 'opening')
-  THEN regexp_replace(${p}.external_id, '/[0-9]+$', '') ELSE ${p}.external_id END`;
+const nextAttempt = `CASE WHEN p.kind IN ('bank', 'opening')
+  THEN regexp_replace(p.external_id, '[0-9]+$', '') || (substring(p.external_id from '[0-9]+$')::int + 1)
+  ELSE p.external_id END`;
 
-const stopped = `postings p
+const stopped = `(SELECT p.*, ${nextAttempt} AS next_id FROM postings p
+    WHERE p.tenant_id = $1 AND p.state IN ('refused', 'conflicted') OFFSET 0) p
   LEFT JOIN bank_matches m ON m.tenant_id = p.tenant_id AND m.posting_id = p.id
   LEFT JOIN bank_lines l ON l.tenant_id = m.tenant_id AND l.id = m.line_id
-  WHERE p.tenant_id = $1 AND p.state IN ('refused', 'conflicted') AND coalesce(p.refusal, '') NOT IN ('ABANDONED', 'REPLACED')
+  WHERE coalesce(p.refusal, '') NOT IN ('ABANDONED', 'REPLACED')
     AND (p.state = 'conflicted' OR l.excluded_reason IS NULL AND l.gone_at IS NULL AND l.removed_at IS NULL)
-    AND NOT EXISTS (SELECT FROM postings q WHERE q.tenant_id = $1 AND ${attempted('q')} = ${attempted('p')}
-      AND (q.created_at, q.id) > (p.created_at, p.id))`;
+    AND NOT EXISTS (SELECT FROM postings q WHERE q.tenant_id = $1
+      AND q.external_id = ANY(ARRAY[p.external_id, p.next_id]) AND (q.created_at, q.id) > (p.created_at, p.id))`;
 
 const names: Record<string, string> = {
   opening: 'Opening balances',
