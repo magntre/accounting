@@ -84,12 +84,21 @@ test('a difference from the control account is shown, also in a currency with no
   );
 });
 
-const answering = (opened: string | undefined, documents: Stored[]) =>
+test('what was booked after the date is listed on its side only', () => {
+  const late = { account: 'a', role: 'payable', bank: false, code: '800', name: 'Payables', kind: 'bill', currency: 'NZD' };
+  const rows = [{ ...late, date: '2028-03-25', bookedOn: '2028-04-01', debit: '-57500' }];
+  const built = buildOwed([], chart, read(), '2028-03-31', rows);
+  assert.deepEqual(built.payable.bookedLater?.totals, [{ amount: '57500', currency: 'NZD' }]);
+  assert.equal('bookedLater' in built.receivable, false);
+});
+
+const answering = (opened: string | undefined, documents: Stored[], late: object[] = []) =>
   ({
     withTenant: async (_: string, work: (client: object) => unknown) =>
       work({
         query: async (text: string) => {
           if (text.startsWith('SELECT ledger_id')) return { rows: [{ ledgerId: 'ledger', currency: 'NZD' }] };
+          if (text.startsWith('SELECT a.id AS account')) return { rows: late };
           if (text.startsWith('SELECT a.id')) return { rows: chart };
           if (text.includes('WHERE open')) return { rows: documents };
           if (text.startsWith('SELECT p.posting_date')) return { rows: opened ? [{ date: opened }] : [] };
@@ -101,6 +110,13 @@ const answering = (opened: string | undefined, documents: Stored[]) =>
 const ledger = asTheLedger({
   getTrialBalance: async () => ({ rows: [], final: false, locked_through: '' }),
 }) as unknown as Reads;
+
+test('the report reads what was booked later and puts it on its side', async () => {
+  const late = { role: 'receivable', date: '2028-03-30', bookedOn: '2028-04-01', kind: 'invoice', currency: 'NZD', debit: '900' };
+  const found = await owed(answering('2028-03-31', [], [late]), ledger, 't', '2028-03-31');
+  assert.ok(!('refused' in found));
+  assert.deepEqual(found.receivable.bookedLater?.totals, [{ amount: '900', currency: 'NZD' }]);
+});
 
 test('a date before the books start and a list too long to give are refused', async () => {
   const refusal = async (database: Database) => {

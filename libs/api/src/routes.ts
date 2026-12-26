@@ -498,6 +498,7 @@ export type TaxAccountCheck = {
     settled: { date: string; entryId: string } | null;
   }[];
   pending: { ledger: Money; documents: Money; difference: Money } | null;
+  bookedLater?: BookedLater;
   unsettled: Unsettled;
 };
 
@@ -558,6 +559,7 @@ export type ProfitAndLoss = {
 
 export type BalanceSheet = {
   imported?: ImportedFigures;
+  bookedLater?: ({ code: string; name: string } & BookedLater)[];
   date: string;
   comparedWith: string | null;
   currency: string;
@@ -613,7 +615,13 @@ export type OwedControl = {
   difference: Money;
 };
 
+export type BookedLater = {
+  entries: { date: string; bookedOn: string; kind: string; amount: Money }[];
+  totals: Money[];
+};
+
 export type OwedSide = {
+  bookedLater?: BookedLater;
   code: string | null;
   contacts: { name: string; documents: OwedDocument[] }[];
   totals: OwedTotal[];

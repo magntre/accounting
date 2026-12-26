@@ -5,6 +5,7 @@ import { CallError } from '../../../../libs/platform-target/src/index.ts';
 import type { Day } from '../countries/tax.ts';
 import type { Database } from '../database/database.ts';
 import { refused, type Refused } from '../refusal.ts';
+import { bookedLater, lateRows, type LateRow } from '../reports/booked-later.ts';
 import { books } from '../reports/reports.ts';
 import type { ChartAccount, Reads } from '../reports/trial-balance.ts';
 import { counts } from './filed.ts';
@@ -33,13 +34,15 @@ export type Read = {
   posted: Posted[];
   returns: Recorded[];
   pending: { ledger: bigint; documents: bigint } | null;
+  late?: LateRow[];
   unsettled: TaxAccountCheck['unsettled'];
 };
 
 const money = (amount: bigint, held = currency): Money => ({ amount: String(amount), currency: held });
 const total = (amounts: bigint[]) => amounts.reduce((sum, amount) => sum + amount, 0n);
 
-export function buildTaxAccountCheck({ date, account, lines, posted, returns, pending, unsettled }: Read): TaxAccountCheck {
+export function buildTaxAccountCheck({ date, account, lines, posted, returns, pending, late = [], unsettled }: Read): TaxAccountCheck {
+  const later = bookedLater(late.filter(({ role }) => role === 'tax'), true);
   const ours = new Set(posted.map(({ entryId }) => entryId));
   const moved = new Map<string, bigint>();
   for (const { entryId, credit } of lines.filter((line) => line.currency === currency)) {
@@ -63,6 +66,7 @@ export function buildTaxAccountCheck({ date, account, lines, posted, returns, pe
     return { date: paid.date, entryId: paid.entryId };
   };
   return {
+    ...(later && { bookedLater: later }),
     date,
     account,
     balance: money(total([...moved.values()])),
@@ -191,7 +195,8 @@ export async function taxAccountCheck(
     const posted = await client.query<Posted>(postedUpTo, [tenant, date, entries]);
     const returns = await client.query<Recorded>(returnsUpTo, [tenant, date]);
     const documents = await client.query<{ pending: string }>(pendingUpTo, [tenant, date]);
-    return { posted: posted.rows, returns: returns.rows, documents: BigInt(documents.rows[0].pending) };
+    const late = await lateRows(client, tenant, date);
+    return { posted: posted.rows, returns: returns.rows, documents: BigInt(documents.rows[0].pending), late };
   });
   return buildTaxAccountCheck({
     date,
@@ -199,6 +204,7 @@ export async function taxAccountCheck(
     lines,
     posted: stored.posted,
     returns: stored.returns,
+    late: stored.late,
     pending: waiting ? { ledger: pendingHeld, documents: stored.documents } : null,
     unsettled,
   });
