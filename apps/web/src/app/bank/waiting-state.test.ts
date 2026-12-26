@@ -1,0 +1,72 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { Api } from '../api.ts';
+import { WaitingStore } from './waiting-state.ts';
+
+const waiting = { id: 'one', plan: 'a' } as Parameters<WaitingStore['confirm']>[0];
+
+function store(decided: () => Response) {
+  const sent: string[] = [];
+  const lists: ((response: Response) => void)[] = [];
+  const api = new Api(async (path, init) => {
+    sent.push(`${init.method} ${path}`);
+    if (init.method !== 'GET') return decided();
+    return new Promise<Response>((resolve) => lists.push(resolve));
+  });
+  const until = async (ready: () => boolean) => {
+    for (let turn = 0; !ready(); turn++) {
+      assert.ok(turn < 100, 'the request was not made');
+      await new Promise(setImmediate);
+    }
+  };
+  const answer = async (status = 200, proposals: unknown[] = []) => {
+    await until(() => lists.length > 0);
+    lists.shift()!(new Response(JSON.stringify({ proposals }), { status }));
+  };
+  return { waits: new WaitingStore(api), sent, answer, until };
+}
+
+test('no other decision is taken until the list has been read again', async () => {
+  const { waits, sent, answer, until } = store(() => new Response(null, { status: 204 }));
+  const first = waits.reject(waiting);
+  await until(() => sent.length === 2);
+  assert.equal(waits.state().busy, true);
+  assert.equal(await waits.reject(waiting), false);
+  assert.equal(sent.length, 2);
+  await answer();
+  assert.equal(await first, true);
+  assert.equal(waits.state().busy, false);
+  assert.equal(waits.state().notice, 'Rejected. Nothing was booked.');
+});
+
+test('a list that cannot be read again is not left on the page, and the decision is still told', async () => {
+  const { waits, answer } = store(() => new Response(null, { status: 204 }));
+  const loaded = waits.load();
+  await answer();
+  await loaded;
+  assert.deepEqual(waits.state().proposals, []);
+  const decided = waits.reject(waiting);
+  await answer(503);
+  await decided;
+  assert.equal(waits.state().notice, 'Rejected. Nothing was booked.');
+  assert.equal(waits.state().unread, true);
+  assert.equal(waits.state().proposals, undefined);
+});
+
+test('a refused decision says why', async () => {
+  const refusal = JSON.stringify({ error: { code: 'conflict', requestId: 'r', details: [{ code: 'proposal_changed' }] } });
+  const { waits, answer } = store(() => new Response(refusal, { status: 409 }));
+  const decided = waits.confirm(waiting);
+  await answer();
+  await decided;
+  assert.equal(waits.state().notice, '');
+  assert.deepEqual(waits.state().problems, ['This proposal is no longer waiting.']);
+});
+
+test('a confirm that may have reached the books is not told as refused', async () => {
+  const { waits, answer } = store(() => new Response(null, { status: 503 }));
+  const decided = waits.confirm(waiting);
+  await answer();
+  await decided;
+  assert.match(waits.state().problems.join(), /^It is not known whether that was done\./);
+});

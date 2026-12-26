@@ -31,6 +31,7 @@ export const routes = {
   coding: 'api/bank/lines/:line/coding',
   codingUndo: 'api/bank/lines/:line/coding/undo',
   codingProposal: 'api/bank/lines/:line/coding/proposal',
+  proposals: 'api/proposals',
   proposalConfirm: 'api/proposals/:proposal/confirm',
   proposalReject: 'api/proposals/:proposal/reject',
   billSupplyInfo: 'api/bills/:id/supply-info',
@@ -391,6 +392,18 @@ export type CodingChoices = {
 export type CodingState = 'pending' | 'booked' | 'refused' | 'conflicted';
 
 export type CodingProposal = Omit<CodingPlan, 'plan'> & { expires: string };
+
+export type WaitingProposal = {
+  id: string;
+  plan: string;
+  assistant: string;
+  expires: string;
+  line: { id: string; account: string; date: string; amount: Money; decimals: number; description: string };
+  coding: CodingPlan | null;
+  problems: { code: string; row?: number }[];
+};
+
+export type WaitingProposals = { proposals: WaitingProposal[] };
 
 export type CodingSaved = { coding: { key: string; state: CodingState } };
 

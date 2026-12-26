@@ -76,9 +76,11 @@ its token. It takes no cookie, and no other route takes the token. It books noth
 a line, a newer one replacing it whoever prepared it, and at most 100 for a user. It writes no posting, and `events` gets
 `proposal_prepared` with the user, the line and the assistant. The same proposal sent again over the same connection
 writes nothing and one connection may prepare 30 times a minute. A proposal is dropped when its connection is withdrawn
-or ended; one whose connection only runs out stays for the rest of its seven days. The screen does not offer `books.prepare` yet and shows no proposals, and no route lists them. A books export leaves open proposals out.
+or ended; one whose connection only runs out stays for the rest of its seven days. A books export leaves open proposals out. A connection allowed without `books.prepare` never gains it.
 
-The user a proposal was prepared for confirms or rejects it in the browser; no token reaches those routes. Confirming
+The user a proposal was prepared for lists, confirms and rejects it in the browser (**Bank**, **Waiting for you**);
+no token reaches those routes. An assistant that can also drive that user's browser could press **Confirm and book**
+there: do not give one both. Confirming
 books the coding only if it would still book what was shown, the connection has not ended or run out and the assistant
 is still on the list. A confirmed proposal stays with its entry, is in a books export and is never changed or removed.
 `events` gets `proposal_confirmed` beside `coded`, or `proposal_rejected`, with the user and the assistant.

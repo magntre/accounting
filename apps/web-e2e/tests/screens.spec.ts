@@ -33,10 +33,25 @@ test.beforeEach(async ({ page }) => {
 });
 
 test.beforeEach(async ({ page }) => {
-  const connection = { id: 'ab'.repeat(32), client: 'https://assistant.example/oauth/client.json', user: 'Robin Vale', scopes: ['books.reports', 'books.bank'], allowed: '2026-07-01T02:30:00Z', ends: '2026-09-29T02:30:00Z' };
+  const connection = { id: 'ab'.repeat(32), client: 'https://assistant.example/oauth/client.json', user: 'Robin Vale', scopes: ['books.reports', 'books.bank', 'books.prepare'], allowed: '2026-07-01T02:30:00Z', ends: '2026-09-29T02:30:00Z' };
   await page.route('**/api/assistants/connections', (route) => route.fulfill({ json: { address: 'https://books.example/api/mcp', connections: [connection] } }));
   const wanted = { client: connection.client, name: 'Kitchen Table Assistant', redirectHost: 'localhost:8765', local: true, scopes: ['books.reports', 'books.bank', 'books.prepare'] };
   await page.route('**/api/assistants/requests/abc/details', (route) => route.fulfill({ json: wanted }));
+  const nzd = (amount: string) => ({ amount, currency: 'NZD' });
+  const line = { id: 'l', account: 'Everyday account', date: '2026-07-14', amount: nzd('-48920'), decimals: 2, description: 'HARBOUR HARDWARE 4471' };
+  const coding = {
+    ...{ plan: 'a'.repeat(64), date: line.date, amount: line.amount, rate: null, paid: [], warnings: [], hints: [], note: 'Timber for the winter job' },
+    contact: { id: null, name: 'Harbour Hardware' },
+    entry: [
+      { code: '5100', name: 'Materials', side: 'debit', amount: nzd('42539') },
+      { code: '2200', name: 'GST', side: 'debit', amount: nzd('6381') },
+      { code: '1000', name: 'Everyday account', side: 'credit', amount: nzd('48920') },
+    ],
+    tax: [{ row: 1, code: 'standard_purchase', net: nzd('42539'), tax: nzd('6381'), gross: nzd('48920') }],
+  };
+  const waiting = { id: 'p', plan: coding.plan, assistant: connection.client, expires: '2026-07-21T00:00:00.000Z', line, coding, problems: [] };
+  const overtaken = { ...waiting, id: 'q', line: { ...line, description: 'Paper shop 114', amount: nzd('-11500') }, coding: null, problems: [{ code: 'coded' }] };
+  await page.route('**/api/proposals', (route) => route.fulfill({ json: { proposals: [waiting, overtaken] } }));
 });
 
 for (const [name, path, heading, value] of [
@@ -47,6 +62,7 @@ for (const [name, path, heading, value] of [
   ['sales-invoice', '/sales/invoices/a', 'Invoice INV-1042 Harbour Cafe', 'Still owed to you'],
   ['contacts', '/sales/contacts', 'Contacts', 'Harbour Cafe'],
   ['contact', '/sales/contacts/a', 'Harbour Cafe', 'INV-0042'],
+  ['bank-waiting', '/bank/waiting', 'Waiting for you', 'Prepared by assistant.example'],
   ['bank-accounts', '/bank/accounts', 'Bank accounts', 'Everyday account'],
   ['settings-chart', '/settings/chart', 'Chart of accounts', 'Everyday account'],
   ['account', '/account', 'Your account', 'Journals are'],

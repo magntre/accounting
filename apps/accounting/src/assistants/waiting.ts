@@ -1,0 +1,62 @@
+import type { WaitingProposal } from '../../../../libs/api/src/routes.ts';
+import type { Annotation } from '../bank/annotation.ts';
+import type { Part } from '../bank/parts.ts';
+import { shownPlan } from '../bank/submit-coding.ts';
+import type { Database } from '../database/database.ts';
+import { decimalsOf } from '../money.ts';
+import { held } from './connections.ts';
+
+type Asked = { tenant: string; user: string; maxAgeDays: number; now: Date; permits: (assistant: string) => boolean };
+
+type Row = {
+  id: string;
+  plan: string;
+  parts: Part[];
+  contact: Annotation['contact'] | null;
+  note: string | null;
+  assistant: string;
+  connection: string;
+  expires: Date;
+  line: string;
+  account: string;
+  date: string;
+  amount: string;
+  currency: string;
+  description: string;
+};
+
+export async function waitingProposals(database: Database, { tenant, user, maxAgeDays, now, permits }: Asked): Promise<WaitingProposal[]> {
+  const { rows, connected } = await database.withTenant(tenant, async (client) => {
+    const found = await client.query<Row>(
+      `SELECT p.id, p.plan, p.parts, p.contact, p.note, c.client AS assistant, p.connection, p.expires_at AS expires,
+         l.id AS line, b.label AS account, v.line_date::text AS date, v.amount::text AS amount, v.currency, v.description
+       FROM assistant_proposals p
+       JOIN assistant_clients c ON c.tenant_id = p.tenant_id AND c.id = p.assistant_id
+       JOIN bank_lines l ON l.tenant_id = p.tenant_id AND l.id = p.line_id
+       JOIN bank_accounts b ON b.tenant_id = l.tenant_id AND b.id = l.bank_account_id
+       JOIN LATERAL (SELECT line_date, amount, currency, description FROM bank_line_versions
+         WHERE tenant_id = l.tenant_id AND line_id = l.id ORDER BY number DESC LIMIT 1) v ON true
+       WHERE p.tenant_id = $1 AND p.user_id = $2 AND p.expires_at > $3 AND p.posting_id IS NULL
+       ORDER BY p.prepared_at, p.id`,
+      [tenant, user, now],
+    );
+    const connections = await held(client, tenant, now, { user });
+    return { rows: found.rows, connected: new Map(connections.map(({ id, client }) => [id, client])) };
+  });
+  const waiting: WaitingProposal[] = [];
+  for (const { id, plan, parts, contact, note, assistant, connection, expires, line, account, date, amount, currency, description } of rows) {
+    const about = { contact: contact ?? undefined, note: note ?? undefined };
+    const planned = await shownPlan(database, { tenant, line, parts, maxAgeDays, about });
+    const coding = 'refused' in planned ? null : planned;
+    const problems = 'refused' in planned ? planned.refused.map(({ code, row }) => ({ code, row })) : [];
+    if (coding && coding.plan !== plan) problems.push({ code: 'books_moved', row: undefined });
+    const client = connected.get(connection);
+    if (client === undefined) problems.push({ code: 'connection_ended', row: undefined });
+    else if (!permits(client)) problems.push({ code: 'assistant_not_allowed', row: undefined });
+    waiting.push({
+      ...{ id, plan, assistant, expires: expires.toISOString(), coding, problems },
+      line: { id: line, account, date, amount: { amount, currency }, decimals: decimalsOf(currency), description },
+    });
+  }
+  return waiting;
+}

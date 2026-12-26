@@ -38,7 +38,7 @@ export function mcpEndpoint(
   const running = new Map<string, number>();
   const read = bodyReader({ json: largestBody });
   const metadata = `${origin.origin}${metadataPath}${mcpPath}`;
-  const challenge = `Bearer resource_metadata="${metadata}", scope="books.reports books.bank"`;
+  const challenge = `Bearer resource_metadata="${metadata}", scope="books.reports books.bank books.prepare"`;
 
   const tooMany = (response: Response, wait: number): never => {
     response.setHeader('Retry-After', wait);

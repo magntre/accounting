@@ -282,6 +282,7 @@ test('every route is listed with its permission', () => {
     ['GET /api/bank/lines/:line/choices', 'bank.coding.read'],
     ['POST /api/bank/lines/:line/coding/plan', 'bank.coding.plan'],
     ['POST /api/bank/lines/:line/coding/proposal', 'bank.coding.prepare'],
+    ['GET /api/proposals', 'bank.coding.save'],
     ['POST /api/proposals/:proposal/confirm', 'bank.coding.save'],
     ['POST /api/proposals/:proposal/reject', 'bank.coding.save'],
     ['POST /api/bank/lines/:line/coding', 'bank.coding.save'],
@@ -1222,7 +1223,7 @@ test('an assistant calls the offered tools with its token, and nothing else take
   for (const headers of [{ 'content-type': 'application/json' }, { ...posted, authorization: 'Bearer other' }, { ...asSession('s'), 'content-type': 'application/json' }]) {
     const refused = await asked('tools/list', undefined, headers);
     assert.deepEqual([refused.status, refused.error.code], [401, 'unauthorized']);
-    assert.match(String(refused.headers['www-authenticate']), /^Bearer resource_metadata="https:\/\/localhost\/\.well-known\/oauth-protected-resource\/api\/mcp"/);
+    assert.match(String(refused.headers['www-authenticate']), /^Bearer resource_metadata="https:\/\/localhost\/\.well-known\/oauth-protected-resource\/api\/mcp", scope="books\.reports books\.bank books\.prepare"$/);
   }
   assert.equal((await send('GET', '/api/mcp', bearer)).status, 405);
   assert.equal((await asked('tools/list', undefined, { ...posted, origin: 'https://other.example' })).status, 403);

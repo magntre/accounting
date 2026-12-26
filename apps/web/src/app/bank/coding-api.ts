@@ -1,7 +1,7 @@
-import { routes, type CodingChoices, type CodingPlan, type CodingSaved, type CodingState, type CodingUndone, type LineCoding } from '../../../../../libs/api/src/routes.ts';
+import { routes, type CodingChoices, type CodingPlan, type CodingSaved, type CodingState, type CodingUndone, type LineCoding, type WaitingProposal, type WaitingProposals } from '../../../../../libs/api/src/routes.ts';
 import { ApiError, type Api } from '../api.ts';
 
-export type { CodingChoices, CodingPlan };
+export type { CodingChoices, CodingPlan, WaitingProposal };
 export type Coding = NonNullable<LineCoding['coding']>;
 
 const badAnswer = () => new ApiError(502, 'bad_answer', '');
@@ -35,7 +35,12 @@ export async function codingChoices(api: Api, line: string): Promise<CodingChoic
 
 export async function codingPlan(api: Api, line: string, parts: readonly object[], about: Annotation): Promise<CodingPlan> {
   const body = (await api.post(linePath(routes.codingPlan, line), { parts, ...about })) as CodingPlan | undefined;
-  const whole =
+  if (!isPlan(body)) throw badAnswer();
+  return body!;
+}
+
+function isPlan(body: CodingPlan | undefined): boolean {
+  return (
     texts(body, ['plan', 'date']) &&
     isMoney(body!.amount) &&
     all(body!.entry, (each) => texts(each, ['code', 'name']) && (each.side === 'debit' || each.side === 'credit') && isMoney(each.amount)) &&
@@ -45,9 +50,8 @@ export async function codingPlan(api: Api, line: string, parts: readonly object[
     all(body!.hints, (each) => typeof each === 'string') &&
     contactOrNull(body!.contact) &&
     textOrNull(body!.note) &&
-    (body!.rate === null || texts(body!.rate, ['quoted', 'quote', 'date', 'source']));
-  if (!whole) throw badAnswer();
-  return body!;
+    (body!.rate === null || texts(body!.rate, ['quoted', 'quote', 'date', 'source']))
+  );
 }
 
 export async function saveCoding(api: Api, line: string, parts: readonly object[], about: Annotation, plan: string): Promise<void> {
@@ -77,4 +81,32 @@ export async function lineCoding(api: Api, line: string): Promise<Coding | null>
 export async function undoCoding(api: Api, line: string, key: string): Promise<void> {
   const body = (await api.post(linePath(routes.codingUndo, line), { key })) as Partial<CodingUndone> | undefined;
   if (!states.includes(body?.undo?.state)) throw badAnswer();
+}
+
+export async function waitingProposals(api: Api): Promise<WaitingProposal[]> {
+  const body = (await api.get(`/${routes.proposals}`)) as Partial<WaitingProposals> | undefined;
+  const whole = all(
+    body?.proposals,
+    (each) =>
+      texts(each, ['id', 'plan', 'assistant', 'expires']) &&
+      texts(each.line, ['id', 'account', 'date', 'description']) &&
+      isMoney(each.line.amount) &&
+      Number.isInteger(each.line.decimals) &&
+      (each.coding === null || isPlan(each.coding)) &&
+      all(each.problems, (problem) => texts(problem, ['code'])),
+  );
+  if (!whole) throw badAnswer();
+  return body!.proposals!;
+}
+
+const proposalPath = (route: string, proposal: string) => `/${route.replace(':proposal', encodeURIComponent(proposal))}`;
+
+export async function confirmProposal(api: Api, proposal: string, plan: string): Promise<void> {
+  const body = (await api.post(proposalPath(routes.proposalConfirm, proposal), { plan })) as Partial<CodingSaved> | undefined;
+  const state = body?.coding?.state;
+  if (state !== 'pending' && state !== 'booked') throw badAnswer();
+}
+
+export async function rejectProposal(api: Api, proposal: string): Promise<void> {
+  await api.post(proposalPath(routes.proposalReject, proposal), {});
 }
