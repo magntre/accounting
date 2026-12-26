@@ -40,6 +40,10 @@ it was booked, and the general part of accounting knows no country.
   tax pending to the tax account. The claimed due stays as booked, the return
   takes the new one as an adjustment, and the payment that claimed the tax is
   then not undone.
+- Where that credit frees money on a bill line while other lines still wait for
+  money, the money pays those lines as a payment on the credit's day would: an
+  ordinary due for each, under the credit's posting. This is our own reading of
+  the payments basis, not confirmed by Inland Revenue.
 - Codes, rates by date, rounding and periods are the country module's. General
   code stores what the module returns as strings and amounts, and never
   recomputes an amount that is stored.
