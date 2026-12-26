@@ -102,11 +102,13 @@ The codes are `no_books`, `too_large`, `not_utf8`, `bad_quotes`, `bad_header`,
 `too_many_rows`, `field_count`, `bad_code`, `repeated_code`, `bad_name`,
 `bad_type`, `type_changed`, `bad_amount`, `unknown_account`, `both_sides`,
 `bad_date`, `future_date`, `long_description`, `bad_add`, `nothing_to_book`,
-`difference`, `opening_exists`, `reversal_pending`, `bank_first_date`, `pay_run_date`,
+`difference`, `opening_exists`, `opening_added` (an
+[added entry](chart-and-opening-balances.md#add-money-in-eur-or-usd-later) stands), `reversal_pending`, `bank_first_date`, `pay_run_date`,
 `journal_before_opening` and `history_covers` (an [imported year](earlier-years.md#earlier-years)
 ends after the opening date). `reversal_pending` passes once the reversal is booked.
 
-The entry answered has one of the states of
+The entry answered, and the one read, is the first opening entry: one added later
+is not in it. It has one of the states of
 [delivery to the ledger](ledger.md#delivery-to-the-ledger). Sending the same file, date
 and difference again books nothing new: it answers the same entry and sends it
 again if it is still pending, so a request with no answer can be repeated.

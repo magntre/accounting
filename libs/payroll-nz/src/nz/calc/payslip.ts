@@ -5,9 +5,9 @@ const leaveNames: Readonly<Record<LeaveKind, string>> = {
   annual: 'Annual holidays',
   'public-holiday': 'Public holiday',
   alternative: 'Alternative holiday',
-  sick: 'Sick leave',
-  bereavement: 'Bereavement leave',
-  'family-violence': 'Leave',
+  sick: 'Paid leave',
+  bereavement: 'Paid leave',
+  'family-violence': 'Paid leave',
 };
 
 export type PayslipLine = { readonly name: string; readonly amount: Money; readonly minutes?: bigint; readonly rate?: Money };

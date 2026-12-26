@@ -36,6 +36,17 @@ export async function documentPage(api: Api, kind: Kind, before: string | null, 
   return body as DocumentList;
 }
 
+const atBill = (route: string, id: string, payment = '') => `/${route.replace(':id', encodeURIComponent(id)).replace(':payment', encodeURIComponent(payment))}`;
+const named = (bookOn?: string) => (bookOn ? `?bookOn=${encodeURIComponent(bookOn)}` : '');
+
+export async function payOther(api: Api, id: string, paid: { id: string; date: string; account: string; amount: string }, bookOn?: string): Promise<void> {
+  await api.post(`${atBill(routes.purchaseBillPaidOther, id)}${named(bookOn)}`, paid);
+}
+
+export async function takeBackOther(api: Api, id: string, payment: string, bookOn?: string): Promise<void> {
+  await api.post(`${atBill(routes.purchaseBillPaidOtherUndo, id, payment)}${named(bookOn)}`, {});
+}
+
 const eventKinds = {
   entered: false, received: false, approved: false, booked: false, file_added: false, file_removed: false,
   paid: true, payment_undone: true, credited: true, supply_information: false, voided: false,

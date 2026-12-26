@@ -33,7 +33,7 @@ const contentOf = (date: string, lines: (string | null)[][]) =>
 
 async function openingOf(client: PoolClient, tenant: string, home: string): Promise<{ date: string; balances: Totals } | undefined> {
   const { rows } = await client.query<Omit<BookedOpening, 'amount'> & { date: string; amount: string }>(
-    `SELECT p.posting_date::text AS date, a.id AS account, a.role, l.side, l.amount::text AS amount, l.currency
+    `SELECT p.posting_date::text AS date, p.id AS entry, a.id AS account, a.role, l.side, l.amount::text AS amount, l.currency
      FROM postings p
      JOIN posting_lines l ON l.tenant_id = p.tenant_id AND l.posting_id = p.id
      JOIN accounts a ON a.tenant_id = l.tenant_id AND a.id = l.account_id

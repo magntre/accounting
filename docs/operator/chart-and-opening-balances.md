@@ -117,6 +117,37 @@ Where bank accounts exist, the date must be the day before their first date (see
 the date must be before it, or the command refuses with
 `journal_before_opening`.
 
+## Add money in EUR or USD later
+
+Books opened in home money only can take their balances in EUR or USD afterwards,
+at the same date. Give a file with only those rows, in
+[the form above](#the-balances-file):
+
+```csv
+code,debit,credit,currency,home_value
+190,1000.00,,USD,1600.00
+```
+
+```sh
+books opening add --tenant <tenant> < added.csv
+books opening add --tenant <tenant> --book --difference=<difference> < added.csv
+```
+
+The added entry is balanced to the opening balances account, so `--book` needs the `--difference` that the
+first run prints. What is booked
+already is not reopened, so take out of the file any amount the first entry holds
+in home money. A foreign currency account that has a posting, a receivable or
+payable account that has an opening balance in that currency, and a gateway
+clearing account that has any posting in that currency are refused with `opened`. Running the same file
+again with `--book` reports the entry that is there. Amounts owed that are added this way are entered as
+open items like the others.
+
+The opening balances screen shows the first entry only. The added entry has a key
+of its own, such as `acc:opening-added/1`: to correct it,
+[reverse](#reverse-the-entry) that key. Reversing the first entry leaves the added
+ones standing, so reverse them too: until then booking the first again is refused
+with `opening_added`.
+
 ## Reverse the entry
 
 To correct booked opening balances, reverse the entry and book them again.

@@ -70,3 +70,11 @@ test('a confirm that may have reached the books is not told as refused', async (
   await decided;
   assert.match(waits.state().problems.join(), /^It is not known whether that was done\./);
 });
+
+test('a proposal for a locked day is confirmed on the day the list named', async () => {
+  const { waits, sent, answer } = store(() => new Response(JSON.stringify({ coding: { state: 'pending' } })));
+  const decided = waits.confirm({ ...waiting, coding: { moved: { bookedOn: '2026-04-01' } } } as Parameters<WaitingStore['confirm']>[0]);
+  await answer();
+  await decided;
+  assert.equal(sent[0], 'POST /api/proposals/one/confirm?bookOn=2026-04-01');
+});

@@ -1,6 +1,6 @@
 import type { Account, OpeningEntry, OpeningLine } from '../../../../libs/api/src/routes.ts';
 import type { Database } from '../database/database.ts';
-import { carriedIn } from './opening-balances.ts';
+import { addedPrefix, carriedIn } from './opening-balances.ts';
 
 function owedIn(rows: Line[]) {
   const lines = rows.map(({ code, role, side, amount, currency }) => ({ account: code, role, side, amount: BigInt(amount), currency }));
@@ -28,9 +28,10 @@ export async function openingEntry(database: Database, tenant: string, posting?:
       `SELECT p.id, p.posting_date::text AS date, p.state, p.entry_id AS "entryId", p.refusal,
          EXISTS (SELECT FROM postings r WHERE r.tenant_id = p.tenant_id AND r.reverses_posting_id = p.id
            AND r.state = 'booked') AS reversed
-       FROM postings p WHERE p.tenant_id = $1 AND p.kind = 'opening' AND ($2::uuid IS NULL OR p.id = $2)
+       FROM postings p WHERE p.tenant_id = $1 AND p.kind = 'opening'
+         AND CASE WHEN $2::uuid IS NULL THEN NOT starts_with(p.external_id, $3) ELSE p.id = $2 END
        ORDER BY p.created_at DESC, p.id DESC LIMIT 1`,
-      [tenant, posting ?? null],
+      [tenant, posting ?? null, addedPrefix],
     );
     if (!found.rows.length) return null;
     const { id, ...entry } = found.rows[0];

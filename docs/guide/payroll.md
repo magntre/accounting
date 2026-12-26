@@ -89,8 +89,19 @@ Average daily pay is the gross earnings of the 52 weeks before the pay period,
 divided by the days worked or on paid leave in them. It is taken from the pay
 brought over and from approved runs, and is refused while either has a gap.
 
+Sick, bereavement, family violence and alternative days you have approved are
+paid for the days that would otherwise have been worked, which you confirm the
+same way for a person whose days are not fixed. A day that would not have been
+worked is paid nothing and uses no leave. The payslip calls sick, bereavement and
+family violence leave all **Paid leave** and shows no balance. A run is refused
+for leave that is more than is left or not yet earned, and for part days.
+
+The app does not count bereavements, so check how many days apply before you
+approve the leave. Family violence leave taken before you switched to this app is
+not counted either.
+
 A run that cannot be worked out says why for each person. It does not yet work
-out overtime, leave pay, the regional anniversary day, final
+out overtime, annual holidays, the regional anniversary day, final
 pay or pay that is not by the hour.
 
 If hours change after a run is calculated, open it and press **Calculate again**.

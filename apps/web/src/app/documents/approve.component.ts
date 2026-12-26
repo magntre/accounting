@@ -1,6 +1,7 @@
 import { afterNextRender, Component, computed, ElementRef, inject, Injector, input, output, viewChild, type OnInit } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
+import { movedDay, movedWords } from '../moved-words.ts';
 import { API } from '../services.ts';
 import { ApproveStore } from './approve-state.ts';
 import type { BillDraft } from './drafts-api.ts';
@@ -21,6 +22,13 @@ import { PreviewComponent } from './preview.component.ts';
           <option value="not_held">Not held</option>
         </select>
       </label>
+    }
+    @if (store.moved(); as late) {
+      <app-notice>
+        @for (words of movedWords(late, dayOf()); track $index) {
+          <span>{{ words }}</span>
+        }
+      </app-notice>
     }
     <app-preview [preview]="store.preview()" [currency]="draft().currency" [refused]="!!store.refusal()" (again)="look()" (stale)="stale.emit()" />
     @if (store.refusal(); as refusal) {
@@ -57,9 +65,9 @@ import { PreviewComponent } from './preview.component.ts';
       @if (store.unsaid()) {
         <app-notice wrong>Write why this is not the same purchase.</app-notice>
       }
-      <button type="button" class="go" [disabled]="store.sending()" (click)="approve(true)">Approve anyway</button>
+      <button type="button" class="go" [disabled]="store.sending() || store.blocked()" (click)="approve(true)">{{ store.moved() ? 'Approve anyway, booked on ' + movedDay(store.moved()!.bookedOn) : 'Approve anyway' }}</button>
     } @else {
-      <button type="button" class="go" [disabled]="store.sending()" (click)="approve(false)">Approve</button>
+      <button type="button" class="go" [disabled]="store.sending() || store.blocked()" (click)="approve(false)">{{ store.moved() ? 'Approve, booked on ' + movedDay(store.moved()!.bookedOn) : 'Approve' }}</button>
     }
   `,
   styles: `
@@ -95,6 +103,12 @@ export class ApproveDraftComponent implements OnInit {
   private readonly why = viewChild<ElementRef<HTMLInputElement>>('why');
   readonly #injector = inject(Injector);
   protected readonly store = new ApproveStore(inject(API));
+  protected readonly movedWords = movedWords;
+  protected readonly movedDay = movedDay;
+  protected readonly dayOf = computed(() => {
+    const shown = this.store.preview();
+    return shown.kind === 'ready' ? shown.plan.date : undefined;
+  });
   protected readonly taxed = computed(() => this.draft().lines.some((line) => line.taxCode !== null));
 
   ngOnInit(): void {

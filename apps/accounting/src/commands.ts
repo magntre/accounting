@@ -112,6 +112,7 @@ const usage = `usage: accounting migrate | check | serve | listen
        accounting books restore --tenant T --from FILE [--dry-run] [--by NAME]
        accounting accounts import --tenant T [--mapping JSON] [--by NAME] < chart.csv
        accounting opening-balances --tenant T --date D [--mapping JSON] [--book [--difference=X]] [--by NAME] < balances.csv
+       accounting opening add --tenant T [--book [--difference=X]] [--by NAME] < balances.csv
        accounting reverse --tenant T --posting KEY [--book] [--book-on DAY] [--by NAME]
        accounting journal book --tenant T [--book] [--book-on DAY] [--by NAME] < journal.json
        accounting bank add --tenant T --account CODE --label L [--currency C] [--first-date D] [--kind call|term] [--by NAME] < mapping.json
@@ -173,7 +174,7 @@ const outside: Record<string, Arguments> = {
 };
 
 function parse(argv: string[]): { name: string; values: Values } | undefined {
-  const words = ['accounts', 'assistants', 'bank', 'bills', 'books', 'compare', 'gateways', 'held', 'history', 'journal', 'open-items', 'outbox', 'pay-runs', 'payroll-accounts', 'rates', 'tax', 'users'].includes(argv[0]) ? 2 : 1;
+  const words = ['accounts', 'assistants', 'bank', 'bills', 'books', 'compare', 'gateways', 'held', 'history', 'journal', 'open-items', 'opening', 'outbox', 'pay-runs', 'payroll-accounts', 'rates', 'tax', 'users'].includes(argv[0]) ? 2 : 1;
   const name = argv.slice(0, words).join(' ');
   const command: Arguments | undefined =
     Object.hasOwn(outside, name) ? outside[name] : Object.hasOwn(commands, name) ? commands[name] : undefined;

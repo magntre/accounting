@@ -14,6 +14,7 @@ The image is built with `docker build -f apps/accounting/Dockerfile .`.
 | `books name --tenant T` | Shows the business name, and with `--name` changes it. |
 | `accounts import --tenant T` | Reads a chart of accounts from standard input. |
 | `opening-balances --tenant T --date D` | Reads opening balances from standard input, and with `--book` sends them to the ledger. |
+| `opening add --tenant T` | Adds balances in EUR or USD to books whose opening balances are booked, at the same date. With `--book` sends them to the ledger. |
 | `books ledger-check --tenant T` | Reads the books' trial balance from the ledger, to show that these settings can. Changes nothing. |
 | `books settled-check --tenant T` | Compares the day each invoice and bill is marked as paid in full with what its payments add up to, names up to 100 that differ and exits with 1 if any do. Changes nothing. |
 | `compare trial-balance --tenant T --date D --mapping JSON` | Compares the books with a trial balance of another system read from standard input. See [comparing a trial balance](parallel-run.md). |
@@ -58,7 +59,7 @@ The image is built with `docker build -f apps/accounting/Dockerfile .`.
 | `assistants withdraw --tenant T --connection ID` | Ends one of them. |
 
 Every command but `migrate` and `books restore` runs the checks of `check` first. `setup`, `accounts
-import`, `opening-balances`, `reverse`, `outbox deliver`, `tax post-rounding` and the `users` commands
+import`, `opening-balances`, `opening add`, `reverse`, `outbox deliver`, `tax post-rounding` and the `users` commands
 that change something accept `--by NAME`, as do `books export`, `books restore`, `books name`, the `bank` commands that change something, `open-items supply-info`, `tax set`, `tax mark-external`, `accounts role`, `gateways set`, `assistants withdraw` and the `bills` commands that change something.
 Only the `users` commands, `assistants withdraw`, `setup` with `--name`, `books name`, `tax set`, `accounts role`, `gateways set`, `tax mark-external`, `tax post-rounding`, `open-items supply-info`, `books export`, `books restore`, `bank code`, `bank convert`, `bank undo`,
 `bank import`, `bank remove-upload`, `bank exclude`, `bank include`, `bank same`, `bank different`, `bills repeat`, `bills due` and `bills stop`

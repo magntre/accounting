@@ -4,6 +4,7 @@ import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts
 import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 import { ApiError } from '../api.ts';
 import { hostOf } from '../assistants/assistants-texts.ts';
+import { movedDay, movedWords } from '../moved-words.ts';
 import { API } from '../services.ts';
 import { codeLabels } from '../tax/nz-boxes.ts';
 import { BookingComponent } from './booking.component.ts';
@@ -37,6 +38,13 @@ import { WaitingStore } from './waiting-state.ts';
             <h2 tabindex="-1">{{ day(each.line.date) }} · {{ each.line.description }} · {{ money(each, each.line.amount.amount) }} {{ each.line.amount.currency }}</h2>
             <p class="muted">{{ each.line.account }}. Prepared by {{ host(each.assistant) }}.</p>
             @if (each.coding; as coding) {
+              @if (coding.moved; as late) {
+                <app-notice>
+                  @for (words of movedWords(late, each.line.date); track $index) {
+                    <span>{{ words }}</span>
+                  }
+                </app-notice>
+              }
               <app-booking caption="What will be booked" [entry]="coding.entry" [decimals]="each.line.decimals" />
               @if (coding.rate; as rate) {
                 <p class="muted">{{ exchange(rate, each) }}</p>
@@ -65,7 +73,7 @@ import { WaitingStore } from './waiting-state.ts';
             }
             <p class="answers">
               @if (!each.problems.length) {
-                <button type="button" class="go" [disabled]="now.busy" (click)="confirm(each, $index)">Confirm and book</button>
+                <button type="button" class="go" [disabled]="now.busy" (click)="confirm(each, $index)">{{ each.coding?.moved ? 'Confirm and book on ' + movedDay(each.coding!.moved!.bookedOn) : 'Confirm and book' }}</button>
               }
               <button type="button" [disabled]="now.busy" (click)="reject(each, $index)">Reject</button>
             </p>
@@ -82,6 +90,9 @@ import { WaitingStore } from './waiting-state.ts';
     p,
     h2 {
       margin: 0;
+    }
+    span {
+      display: block;
     }
     h2 {
       font-size: inherit;
@@ -107,6 +118,8 @@ export class WaitingComponent {
   readonly #injector = inject(Injector);
   protected readonly store = new WaitingStore(inject(API));
   protected readonly host = hostOf;
+  protected readonly movedWords = movedWords;
+  protected readonly movedDay = movedDay;
 
   constructor() {
     void this.store.load();

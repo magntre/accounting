@@ -48,7 +48,10 @@ steer an assistant.
 
 1. Open **Bank**, then **Waiting for you**. Each entry shows the bank line, what
    would be booked to each account and as tax, and which assistant prepared it.
-2. Check it. Then press **Confirm and book**, or **Reject**.
+2. Check it. Then press **Confirm and book**, or **Reject**. If the books are
+   locked on the line's date, the entry says so, and the button reads **Confirm
+   and book on** the first open day. See [a date the books are locked
+   for](journals.md#a-date-the-books-are-locked-for).
 
 You see only what was prepared over your own connections. Nothing is booked
 before you press **Confirm and book**. If the books changed since it was
