@@ -1,8 +1,9 @@
 import { Body, Controller, Get, HttpCode, Inject, Param, Post, Query, Req } from '@nestjs/common';
-import { routes, type JournalList, type JournalPlan, type JournalSaved } from '../../../../libs/api/src/routes.ts';
-import { pageJournals, readJournals } from '../books/journal.ts';
+import { routes, type JournalChoices, type JournalDetail, type JournalList, type JournalPlan, type JournalSaved } from '../../../../libs/api/src/routes.ts';
+import { journalChoices, journalDetail, pageJournals, readJournals } from '../books/journal.ts';
 import { planJournal, submitJournal, undoJournal } from '../books/submit-journal.ts';
 import type { Send } from '../books/submit-opening.ts';
+import { isDate } from '../dates.ts';
 import { Database, isTenant as isUuid } from '../database/database.ts';
 import { flag, sendPending } from './books.controller.ts';
 import { ApiError, rejected } from './errors.ts';
@@ -34,6 +35,23 @@ export class JournalsController {
     if (before !== undefined && (typeof before !== 'string' || !isUuid(before))) throw new ApiError('bad_request');
     const journals = await readJournals(this.#database, request.session!.tenant, { before });
     return { journals, next: journals.length < pageJournals ? null : journals.at(-1)!.id };
+  }
+
+  @Get(routes.journalChoices)
+  @Needs(readPostedJournals)
+  async choices(@Req() request: SignedInRequest, @Query('date') date?: unknown): Promise<JournalChoices> {
+    if (date !== undefined && (typeof date !== 'string' || !isDate(date))) throw new ApiError('bad_request');
+    const found = await journalChoices(this.#database, request.session!.tenant, date, new Date());
+    if ('refused' in found) throw rejected(found);
+    return found;
+  }
+
+  @Get(routes.journal)
+  @Needs(readPostedJournals)
+  async one(@Req() request: SignedInRequest, @Param('id') id: string): Promise<JournalDetail> {
+    const found = isUuid(id.toLowerCase()) ? await journalDetail(this.#database, request.session!.tenant, id.toLowerCase()) : undefined;
+    if (!found) throw new ApiError('not_found');
+    return found;
   }
 
   @Post(routes.journals)

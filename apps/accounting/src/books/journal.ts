@@ -1,9 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
-import type { JournalEntry, JournalRequest } from '../../../../libs/api/src/routes.ts';
-import { taxOn } from '../bank/coding.ts';
-import { accountProblem, entryPart, judgeTax, type Account, type EntryPart, type TaxRow } from '../bank/parts.ts';
+import type { JournalChoices, JournalDetail, JournalEntry, JournalRequest } from '../../../../libs/api/src/routes.ts';
+import { taxCodes } from '../bank/choices.ts';
+import { accountsOf, taxOn } from '../bank/coding.ts';
+import { accountProblem, entryPart, judgeTax, nameable, type Account, type EntryPart, type TaxRow } from '../bank/parts.ts';
 import type { Country } from '../countries/country.ts';
+import { today } from '../dates.ts';
 import { isTenant as isUuid, type Database } from '../database/database.ts';
 import { atMost, parseAmount } from '../money.ts';
 import { refused, type Refusal, type Refused } from '../refusal.ts';
@@ -279,4 +281,38 @@ export async function readJournals(
       lines: lines.map(({ amount, currency, ...line }) => ({ ...line, amount: { amount, currency } })),
     }));
   });
+}
+
+export async function journalChoices(database: Database, tenant: string, asked: string | undefined, now: Date): Promise<JournalChoices | Refused> {
+  return database.withTenant(tenant, async (client) => {
+    const books = (await client.query<{ timeZone: string }>('SELECT time_zone AS "timeZone" FROM books WHERE tenant_id = $1', [tenant])).rows.at(0);
+    if (!books) return refused({ code: 'no_books', message: 'the books are not set up: run setup first' });
+    const tax = await taxOn(client, tenant, asked ?? today(books.timeZone, now));
+    if ('refused' in tax) return tax;
+    const accounts = (await accountsOf(client, tenant)).filter(nameable);
+    return {
+      registered: tax.settings !== undefined,
+      taxCodes: tax.settings ? taxCodes(tax.country.tax, tax.settings) : [],
+      accounts: accounts.map(({ code, name, type, role }) => ({ code, name, type, role })),
+    };
+  });
+}
+
+export async function journalDetail(database: Database, tenant: string, id: string): Promise<JournalDetail | undefined> {
+  const [journal] = await readJournals(database, tenant, { id });
+  if (!journal) return undefined;
+  const held = await database.withTenant(tenant, (client) => standing(client, tenant, id));
+  const [{ amount: { currency } }] = journal.lines as [JournalEntry['lines'][number]];
+  return { journal, written: writtenLines(held!.lines, currency) };
+}
+
+export function writtenLines(held: Content, currency: string): JournalDetail['written'] {
+  return held.map(([account, side, amount, tax, reason, supplyInfo]) => ({
+    account: account!,
+    side: side as Side,
+    amount: { amount: amount!, currency },
+    ...(tax != null && { tax }),
+    ...(reason != null && { reason }),
+    ...(supplyInfo != null && { supplyInfo }),
+  }));
 }

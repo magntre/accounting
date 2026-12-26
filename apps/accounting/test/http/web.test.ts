@@ -287,6 +287,8 @@ test('every route is listed with its permission', () => {
     ['POST /api/invoices/held/release', 'invoices.held.release'],
     ['POST /api/invoices/held/dismiss', 'invoices.held.dismiss'],
     ['GET /api/journals', 'journals.read'],
+    ['GET /api/journals/choices', 'journals.read'],
+    ['GET /api/journals/:id', 'journals.read'],
     ['POST /api/journals', 'journals.book'],
     ['POST /api/journals/:id/undo', 'journals.undo'],
     ['GET /api/sales/invoices', 'sales.read'],
@@ -374,6 +376,15 @@ test('a route that books or undoes a journal by hand is refused while locked', a
   } finally {
     unlocked = null;
   }
+});
+
+test('a bad date for the choices and a bad id of a journal are refused without an unlock', async () => {
+  const own = { cookie: `__Host-session=${'_'.repeat(43)}` };
+  for (const query of ['date=2024-02-30', 'date=2024-05-01&date=2024-05-02']) {
+    assert.deepEqual(codeOf(await send('GET', `/api/journals/choices?${query}`, own)), [400, 'bad_request'], query);
+  }
+  const other = { cookie: `__Host-session=${'-'.repeat(43)}` };
+  assert.deepEqual(codeOf(await send('GET', '/api/journals/no-id', other)), [404, 'not_found']);
 });
 
 test('an authenticator code is not asked for on a server without a key file', async () => {
