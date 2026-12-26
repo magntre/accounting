@@ -27,6 +27,7 @@ import { BankImportsController } from './bank-imports.controller.ts';
 import { BooksController, sendPending, servedTenant } from './books.controller.ts';
 import { CodingController } from './coding.controller.ts';
 import { DocumentsController } from './documents.controller.ts';
+import { ContactsController } from './contacts.controller.ts';
 import { DraftsController } from './drafts.controller.ts';
 import { fileQuota, FilesController } from './files.controller.ts';
 import { ApiError } from './errors.ts';
@@ -152,6 +153,7 @@ const controllers = [
   JournalsController,
   DocumentsController,
   DraftsController,
+  ContactsController,
   FilesController,
   RatesController,
   ReportsController,

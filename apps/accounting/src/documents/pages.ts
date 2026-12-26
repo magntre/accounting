@@ -9,9 +9,9 @@ const documentsAPage = 100;
 const documentsARequest = 1000;
 const everyDate = '9999-12-31';
 
-type Held = Stored & { sent: boolean };
+export type Held = Stored & { sent: boolean };
 
-function shown({ id, number, party, date, dueDate, sent, currency, total, paid, notBooked }: Held): DocumentRow {
+export function shown({ id, number, party, date, dueDate, sent, currency, total, paid, notBooked }: Held): DocumentRow {
   const money = (amount: bigint): Money => ({ amount: String(amount), currency });
   return {
     id,

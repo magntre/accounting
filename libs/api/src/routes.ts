@@ -49,6 +49,8 @@ export const routes = {
   purchaseDraftDiscard: 'api/purchases/drafts/:id/discard',
   purchaseDraftFiles: 'api/purchases/drafts/:id/files',
   purchaseDraftFileRemove: 'api/purchases/drafts/:id/files/:file/remove',
+  contacts: 'api/contacts',
+  contact: 'api/contacts/:id',
   owed: 'api/reports/owed',
   owedExport: 'api/reports/owed/export',
   reportLines: 'api/reports/lines',
@@ -466,6 +468,21 @@ export type BalanceSheet = {
   final: boolean;
   changedWhileReading: boolean;
   unsettled: Unsettled;
+};
+
+export type ContactRow = { id: string; name: string; email: string; fromSender: boolean };
+
+export type ContactList = { contacts: ContactRow[]; next: string | null };
+
+export type ContactDetails = { name: string; email: string; country: string; addressLines: string[]; taxNumber: string };
+
+export type ContactDetail = ContactDetails & {
+  id: string;
+  fromSender: boolean;
+  changedAt: string;
+  sales: DocumentRow[];
+  purchases: DocumentRow[];
+  more: boolean;
 };
 
 export type AgeKey = 'notDue' | 'to30' | 'to60' | 'to90' | 'over90';
