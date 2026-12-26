@@ -44,10 +44,10 @@ export class BooksController {
 
   @Get(routes.accounts)
   @Needs(readAccounts)
-  @Offered({ tool: 'list_accounts', description: 'The chart of accounts: code, name and type of each account.', input: input() })
+  @Offered({ tool: 'list_accounts', description: 'The chart of accounts: code, name and type of each account. One that a role or payroll takes has reserved true; others have no such field.', input: input() })
   async accounts(@Req() request: SignedInRequest): Promise<Accounts> {
     const accounts = await listAccounts(this.#database, request.session!.tenant);
-    return { accounts: accounts.map(({ code, name, type }) => ({ code, name, type })) };
+    return { accounts: accounts.map(({ code, name, type, reserved }) => ({ code, name, type, ...(reserved && { reserved }) })) };
   }
 
   @Post(routes.accountsImport)

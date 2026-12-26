@@ -4,7 +4,9 @@ import type { Database } from '../database/database.ts';
 export async function listAccounts(database: Database, tenant: string): Promise<(Account & { id: string })[]> {
   return database.withTenant(tenant, async (client) => {
     const { rows } = await client.query<Account & { id: string }>(
-      'SELECT id, code, name, type FROM accounts WHERE tenant_id = $1 ORDER BY code',
+      `SELECT id, code, name, type, role IS NOT NULL OR EXISTS (SELECT FROM payroll_accounts y
+         WHERE y.tenant_id = a.tenant_id AND y.account_id = a.id) AS reserved
+       FROM accounts a WHERE tenant_id = $1 ORDER BY code`,
       [tenant],
     );
     return rows;

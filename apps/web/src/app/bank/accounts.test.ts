@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import type { Account } from '../../../../../libs/api/src/routes.ts';
 import { Api, ApiError } from '../api.ts';
 import { accountViews, addAccount, balances, readMapping, type BankAccountView, type BankBalance, type BankMapping } from './accounts-api.ts';
 import { AccountsStore } from './accounts-state.ts';
@@ -34,7 +35,8 @@ test('what is missing from the form is said before anything is sent', () => {
 });
 
 test('only free asset and liability accounts are offered', () => {
-  const chart = [['1000', 'asset'], ['1010', 'asset'], ['2100', 'liability'], ['4000', 'income']].map(([code, type]) => ({ code: code!, name: code!, type: type! }));
+  const chart = [['1000', 'asset'], ['1010', 'asset'], ['2100', 'liability'], ['4000', 'income']].map(([code, type]): Account => ({ code: code!, name: code!, type: type! }));
+  chart.push({ code: '1200', name: 'Owed to us', type: 'asset', reserved: true }, { code: '2200', name: 'GST', type: 'liability', reserved: true });
   assert.deepEqual(freeAccounts(chart, [view]).map((account) => account.code), ['1010', '2100']);
 });
 

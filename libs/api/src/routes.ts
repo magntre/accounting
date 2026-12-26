@@ -105,7 +105,7 @@ export type Enrolled = { replaced: boolean };
 
 export type Unlock = { unlockedUntil: string };
 
-export type Account = { code: string; name: string; type: string };
+export type Account = { code: string; name: string; type: string; reserved?: boolean };
 
 export type Accounts = { accounts: Account[] };
 

@@ -40,7 +40,7 @@ const asked: unknown[] = [];
 const counted: unknown[] = [];
 const accounts = [
   { id: 'a1', code: '100', name: 'Bank', type: 'asset', role: null },
-  { id: 'a2', code: 'OPENING', name: 'Opening', type: 'equity', role: 'opening_balances' },
+  { id: 'a2', code: 'OPENING', name: 'Opening', type: 'equity', role: 'opening_balances', reserved: true },
 ];
 const bankAccount = {
   id: '8b3e1a4c-5d6f-4e70-9b12-3456789abcde',
@@ -387,7 +387,7 @@ test('the books API takes a CSV file and says why it refuses one', async () => {
   const detailed = (answer: Answer) => [...codeOf(answer), JSON.parse(answer.body).error.details];
   assert.deepEqual(codeOf(await send('GET', '/api/opening')), [401, 'unauthorized']);
   assert.deepEqual(JSON.parse((await send('GET', '/api/accounts', session('c'))).body), {
-    accounts: accounts.map(({ code, name, type }) => ({ code, name, type })),
+    accounts: [{ code: '100', name: 'Bank', type: 'asset' }, { code: 'OPENING', name: 'Opening', type: 'equity', reserved: true }],
   });
   assert.deepEqual(JSON.parse((await send('GET', '/api/opening', session('c'))).body), { opening: null, sends: true });
   const header = await post('d', '/api/accounts/import', 'code\n');

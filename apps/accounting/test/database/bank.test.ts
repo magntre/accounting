@@ -202,6 +202,23 @@ test('lines start the day after the opening entry, and no opening entry is booke
   assert.match(said, /bank lines start on 2026-04-01/);
 });
 
+test('a reversed opening entry gives no first day', async () => {
+  const [tenant, opening, reversal] = [randomUUID(), randomUUID(), randomUUID()];
+  await server.withTenant(tenant, async (client) => {
+    await client.query(`INSERT INTO books VALUES ('${tenant}', 'ledger', 'NZ', 'NZD', 'Pacific/Auckland')`);
+    await client.query(`INSERT INTO accounts (tenant_id, id, code, name, type)
+      VALUES ('${tenant}', gen_random_uuid(), '100', 'Bank', 'asset')`);
+    await client.query(`INSERT INTO postings (tenant_id, id, kind, external_id, posting_date, reverses_posting_id)
+      VALUES ('${tenant}', '${opening}', 'opening', 'acc:opening/1', '2026-03-31', NULL),
+             ('${tenant}', '${reversal}', 'reversal', 'acc:opening/1/void', '2026-03-31', '${opening}')`);
+    await client.query("UPDATE postings SET state = 'booked', entry_id = 'e' WHERE id = $1", [opening]);
+    await client.query("UPDATE postings SET state = 'booked', entry_id = 'r' WHERE id = $1", [reversal]);
+  });
+  const [code, said] = await command('bank add --account 100 --label Cheque', JSON.stringify(mapping), tenant);
+  assert.equal(code, exit.refusedInput);
+  assert.match(said, /no opening entry that stands/);
+});
+
 test('lines are stored once, marked and never deleted, and only for their tenant', async () => {
   const header = 'Date,Amount,Payee';
   const file = [header, '02/04/2026,-12.50,Rent', '02/04/2026,-12.50,Rent', '03/04/2026,100.00,Sale'].join('\n');
