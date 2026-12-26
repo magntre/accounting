@@ -1,4 +1,5 @@
 import type { ErrorDetail } from '../../../../../libs/web/src/errors.ts';
+import { formatFigure } from '../../../../../libs/web/src/format.ts';
 import type { ApiError } from '../api.ts';
 import type { BillPlan } from './drafts-api.ts';
 
@@ -76,4 +77,9 @@ export function unplanned(error: ApiError, looked: Looked): Preview {
   if (!error.details.length && error.code === 'conflict') return { kind: 'changed' };
   if (!error.details.length && error.code !== 'too_large' && error.status !== 403) return { kind: 'failed', reference: error.requestId };
   return { kind: 'refused', said: notApproved(error, looked).said };
+}
+
+export function taxed({ net, tax }: BillPlan['tax'][number], home: string, decimals: number): string {
+  const currency = net.currency === home ? '' : `${net.currency} `;
+  return `${currency}${formatFigure(tax.amount, decimals)} tax on ${currency}${formatFigure(net.amount, decimals)}`;
 }

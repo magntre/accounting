@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { Api, ApiError } from '../api.ts';
 import type { ErrorDetail } from '../../../../../libs/web/src/errors.ts';
 import { ApproveStore } from './approve-state.ts';
-import { notApproved, warned } from './approve-texts.ts';
+import { notApproved, taxed, warned } from './approve-texts.ts';
 import { draftRow, draftView, mayApprove, mayDiscard } from './draft-view.ts';
 import { approveDraft, approving, discardDraft, oneDraft, type BillDraft } from './drafts-api.ts';
 import { DraftsStore, type Drafts } from './drafts-state.ts';
@@ -241,4 +241,10 @@ test('choosing about the tax invoice takes back what approving was refused for',
   store.chose('held');
   assert.equal(store.refusal(), null);
   assert.equal(store.supply(), 'held');
+});
+
+test('the tax of a bill in another currency names it', () => {
+  const tax = (currency: string) => ({ row: 1, code: 'standard_purchase', net: { amount: '10000', currency }, tax: { amount: '1500', currency }, gross: { amount: '11500', currency } });
+  assert.equal(taxed(tax('NZD'), 'NZD', 2), '15.00 tax on 100.00');
+  assert.equal(taxed(tax('USD'), 'NZD', 2), 'USD 15.00 tax on USD 100.00');
 });

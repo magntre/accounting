@@ -1,12 +1,12 @@
 import { Component, inject, input, output } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { formatDay, formatFigure } from '../../../../../libs/web/src/format.ts';
+import { formatDay } from '../../../../../libs/web/src/format.ts';
 import { BookingComponent } from '../bank/booking.component.ts';
 import { exchangeText } from '../bank/coding-texts.ts';
 import { today } from '../reports/report-texts.ts';
 import { SESSION } from '../services.ts';
 import { codeLabels } from '../tax/nz-boxes.ts';
-import { warned, type Preview } from './approve-texts.ts';
+import { taxed, warned, type Preview } from './approve-texts.ts';
 import type { BillPlan } from './drafts-api.ts';
 
 @Component({
@@ -27,7 +27,7 @@ import type { BillPlan } from './drafts-api.ts';
           <p class="muted">{{ rateText(rate) }}</p>
         }
         @for (each of plan.tax; track $index) {
-          <p class="muted">{{ label(each.code) }}: {{ money(each.tax.amount) }} tax on {{ money(each.net.amount) }}</p>
+          <p class="muted">{{ label(each.code) }}: {{ sum(each) }}</p>
         }
         @for (found of refused() ? [] : warnings(plan); track $index) {
           <p>
@@ -98,8 +98,8 @@ export class PreviewComponent {
     return this.#books().decimals;
   }
 
-  protected money(amount: string): string {
-    return formatFigure(amount, this.decimals());
+  protected sum(tax: BillPlan['tax'][number]): string {
+    return taxed(tax, this.#books().currency, this.decimals());
   }
 
   protected booked({ date, dueDate, contact }: BillPlan): string {
