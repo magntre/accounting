@@ -191,7 +191,7 @@ test('an invoice and its payments are recorded once, and a number or a payment i
   const detail = (await documentDetail(server, tenant, 'invoice', row.id, () => true))!;
   const { payments } = detail;
   assert.deepEqual(Object.fromEntries(Object.keys(row).map((key) => [key, detail[key as keyof typeof row]])), row);
-  assert.deepEqual([detail.net.amount, detail.tax.amount, detail.booking.state, detail.actions], ['100000', '15000', 'pending', []]);
+  assert.deepEqual([detail.net.amount, detail.tax.amount, detail.booking.state, detail.actions], ['100000', '15000', 'pending', ['add_file']]);
   assert.deepEqual(payments.map(({ bankLine }) => bankLine), [null, null]);
   const refusals = payments.map(({ amount, refusal }) => [amount.amount, refusal]).sort();
   assert.deepEqual(refusals, [['50000', null], ['65000', 'PERIOD_LOCKED']]);

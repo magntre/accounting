@@ -63,7 +63,8 @@ again: a line is never booked twice.
 ## A line of a US dollar or euro account
 
 Code it the same way. Type amounts in the account's currency. Your other accounts
-are kept in NZ dollars, at the exchange rate of the line's date.
+are kept in NZ dollars, at the exchange rate of the line's date, or of the
+latest of a few days before it when that date has none.
 
 Before the first one, ask the person who runs the server to add the rates and to
 set the two accounts this needs ([operator

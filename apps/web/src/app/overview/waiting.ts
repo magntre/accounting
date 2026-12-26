@@ -1,67 +1,55 @@
-import type { TaxPeriod } from '../../../../../libs/api/src/routes.ts';
 import { formatDay } from '../../../../../libs/web/src/format.ts';
-import { ApiError, type Api } from '../api.ts';
-import { bankAccounts, bankLines, type BankAccount } from '../bank/bank-api.ts';
-import { failure } from '../books/books-api.ts';
-import { heldInvoices } from '../sales/held-api.ts';
-import { taxReturns } from '../tax/return-api.ts';
+import type { MenuFigures } from './figures-api.ts';
 
 export interface Waiting {
-  readonly path: string;
-  readonly account?: string;
-  readonly text: string;
+  readonly label: string;
+  readonly detail: string;
+  readonly count: number;
   readonly late: boolean;
+  readonly path?: string;
+  readonly account?: string;
 }
 
-export interface Summary {
-  readonly waiting: readonly Waiting[];
-  readonly unread: readonly string[];
-}
+type Accounts = NonNullable<MenuFigures['bankAccounts']>;
 
-const counted = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
-
-async function lineRows(api: Api, account: BankAccount): Promise<Waiting[]> {
-  const { open, held } = await bankLines(api, account, null, true);
-  const row = (text: string) => ({ path: '/bank/lines', account: account.id, text: `${text} in ${account.label}`, late: false });
-  return [
-    ...(open ? [row(`${counted(open, 'line', 'lines')} to code`)] : []),
-    ...(held ? [row(counted(held, 'held bank line waits for a decision', 'held bank lines wait for a decision'))] : []),
-  ];
-}
-
-async function invoiceRows(api: Api): Promise<Waiting[]> {
-  const { invoices, next } = await heldInvoices(api, null);
-  if (!invoices.length) return [];
-  const many = 'held invoices wait for a decision';
-  const text = next === null ? counted(invoices.length, 'held invoice waits for a decision', many) : `More than ${invoices.length} ${many}`;
-  return [{ path: '/sales/held', text, late: false }];
-}
-
-export function returnRow({ start, end, due }: TaxPeriod, today: string): Waiting[] {
-  if (end >= today) return [];
+function returnRow(next: MenuFigures['gstReturn'], today: string): Waiting[] {
+  if (!next || next.end >= today) return [];
   const day = (date: string) => formatDay(date, Number(today.slice(0, 4)));
-  const late = due < today;
-  return [{ path: '/tax/return', text: `GST return for ${day(start)} to ${day(end)} ${late ? 'was' : 'is'} due ${day(due)}`, late }];
+  const due = day(next.due);
+  const late = next.days < 0;
+  const left = next.days === 0 ? `Due today, ${due}` : `Due ${due}, in ${next.days} ${next.days === 1 ? 'day' : 'days'}`;
+  return [{ path: '/tax/return', label: `GST return, ${day(next.start)} to ${day(next.end)}`, detail: late ? `Late: was due ${due}` : left, count: 1, late }];
 }
 
-export async function whatWaits(api: Api, currency: string, today: string): Promise<Summary> {
-  const sources: readonly (readonly [string, () => Promise<Waiting[]>])[] = [
-    ['the bank lines', async () => (await Promise.all((await bankAccounts(api)).map((account) => lineRows(api, account)))).flat()],
-    ['the held invoices', () => invoiceRows(api)],
-    ['the GST returns', async () => {
-      const { next } = await taxReturns(api, currency);
-      return next ? returnRow(next, today) : [];
-    }],
+function lineRow(accounts: Accounts, of: 'toCode' | 'held', one: string, many: string): Waiting[] {
+  const waiting = accounts.filter((account) => account[of] > 0);
+  const [first] = waiting;
+  if (!first) return [];
+  const count = waiting.reduce((added, account) => added + account[of], 0);
+  const detail = waiting.length === 1 ? `In ${first.label}` : waiting.map((account) => `${account[of]} in ${account.label}`).join(', ');
+  return [{ path: '/bank/lines', account: first.id, label: count === 1 ? one : many, detail, count, late: false }];
+}
+
+export function waitingRows({ gstReturn, bankAccounts = [], heldInvoices = 0, refusedBookings = 0, payRuns }: MenuFigures, today: string): Waiting[] {
+  const { held = 0, notBooked = 0 } = payRuns ?? {};
+  const runs = held + notBooked;
+  return [
+    ...returnRow(gstReturn, today),
+    ...lineRow(bankAccounts, 'toCode', 'Bank line to code', 'Bank lines to code'),
+    ...lineRow(bankAccounts, 'held', 'Held bank line', 'Held bank lines'),
+    ...(heldInvoices
+      ? [{ path: '/sales/held', label: heldInvoices === 1 ? 'Held invoice' : 'Held invoices', detail: 'Waiting for your decision', count: heldInvoices, late: false }]
+      : []),
+    ...(refusedBookings
+      ? [{ path: '/overview/refused', label: refusedBookings === 1 ? 'Booking the books refused' : 'Bookings the books refused', detail: 'Why, and what to do', count: refusedBookings, late: false }]
+      : []),
+    ...(runs
+      ? [{
+          label: runs === 1 ? 'Pay run not booked' : 'Pay runs not booked',
+          detail: [...(held ? [`${held} held until its set-up is fixed`] : []), ...(notBooked ? [`${notBooked} not yet booked`] : [])].join(', '),
+          count: runs,
+          late: false,
+        }]
+      : []),
   ];
-  const unread: string[] = [];
-  const rows = await Promise.all(sources.map(async ([name, read]) => {
-    try {
-      return await read();
-    } catch (error) {
-      const { code, details }: ApiError = failure(error);
-      if (code !== 'forbidden' && !details.some((detail) => detail.code === 'not-registered')) unread.push(name);
-      return [];
-    }
-  }));
-  return { waiting: rows.flat(), unread };
 }

@@ -1,13 +1,14 @@
 import { Component, inject, resource } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { bankAccounts } from '../bank/bank-api.ts';
 import { chart, failure, readOpening } from '../books/books-api.ts';
-import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { today } from '../reports/report-texts.ts';
 import { API, SESSION } from '../services.ts';
-import { firstSteps, summaryLine } from './first-steps.ts';
-import { whatWaits } from './waiting.ts';
 import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
+import { menuFigures } from './figures-api.ts';
+import { firstSteps, unfinished } from './first-steps.ts';
+import { waitingRows } from './waiting.ts';
 
 const unread = (error: unknown) => {
   failure(error);
@@ -20,52 +21,57 @@ const unread = (error: unknown) => {
   template: `
     <app-page heading="Summary">
       <div class="start">
-        @if (waits.isLoading()) {
-          <p role="status">Looking for what waits…</p>
-        } @else if (waits.value(); as found) {
-          @for (name of found.unread; track name) {
-            <app-notice wrong>We could not read {{ name }}.</app-notice>
-          }
-          @if (found.unread.length) {
+        @if (steps.error()) {
+          <app-notice wrong>We could not read your first steps.</app-notice>
+          <button type="button" (click)="steps.reload()">Try again</button>
+        } @else if (unfinished(steps.value())) {
+          <section aria-labelledby="steps-heading">
+            <h2 id="steps-heading">First steps</h2>
+            <table class="rows fit" aria-labelledby="steps-heading">
+              <thead>
+                <tr>
+                  <th scope="col">Step</th>
+                  <th scope="col">State</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (step of steps.value(); track step.path) {
+                  <tr>
+                    <td class="details"><a [routerLink]="step.path">{{ step.label }}</a></td>
+                    <td>{{ step.state }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </section>
+        }
+        <section aria-labelledby="waits-heading">
+          <h2 id="waits-heading">What waits</h2>
+          @if (waits.isLoading()) {
+            <p role="status">Looking for what waits…</p>
+          } @else if (waits.error()) {
+            <app-notice wrong>We could not read what waits.</app-notice>
             <button type="button" (click)="waits.reload()">Try again</button>
-          }
-          @if (found.waiting.length) {
-            <ul aria-label="What waits">
-              @for (row of found.waiting; track row.text) {
-                <li [class.late]="row.late"><a [routerLink]="row.path" [queryParams]="row.account ? { account: row.account } : null">{{ row.text }}</a></li>
+          } @else if (waits.value()?.length) {
+            <ul aria-labelledby="waits-heading">
+              @for (row of waits.value(); track row.label) {
+                <li [class.late]="row.late">
+                  <div>
+                    @if (row.path) {
+                      <a [routerLink]="row.path" [queryParams]="row.account ? { account: row.account } : null">{{ row.label }}</a>
+                    } @else {
+                      <span>{{ row.label }}</span>
+                    }
+                    <span class="detail">{{ row.detail }}</span>
+                  </div>
+                  <span class="count">{{ row.count }}</span>
+                </li>
               }
             </ul>
-          } @else if (!found.unread.length) {
-            <p>No bank lines, held invoices or GST returns are waiting.</p>
+          } @else {
+            <p>Nothing is waiting.</p>
           }
-        } @else {
-          <app-notice wrong>We could not read what waits.</app-notice>
-          <button type="button" (click)="waits.reload()">Try again</button>
-        }
-        @if (steps.isLoading()) {
-          <p role="status">Loading…</p>
-        } @else if (steps.error()) {
-          <app-notice wrong>We could not load the summary.</app-notice>
-          <button type="button" (click)="steps.reload()">Try again</button>
-        } @else {
-          <table class="rows fit">
-            <caption class="muted">{{ line(steps.value() ?? []) }}</caption>
-            <thead>
-              <tr>
-                <th scope="col">Step</th>
-                <th scope="col">State</th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (step of steps.value(); track step.path) {
-                <tr>
-                  <td class="details"><a [routerLink]="step.path">{{ step.label }}</a></td>
-                  <td>{{ step.state }}</td>
-                </tr>
-              }
-            </tbody>
-          </table>
-        }
+        </section>
       </div>
     </app-page>
   `,
@@ -73,8 +79,12 @@ const unread = (error: unknown) => {
     .start {
       display: flex;
       flex-direction: column;
-      align-items: start;
-      gap: var(--s3);
+      gap: var(--s6);
+      max-width: 44rem;
+    }
+    h2 {
+      margin: 0 0 var(--s2);
+      font-size: var(--body);
     }
     ul {
       margin: 0;
@@ -82,22 +92,43 @@ const unread = (error: unknown) => {
       list-style: none;
     }
     li {
-      padding: var(--s1) 0;
+      display: flex;
+      justify-content: space-between;
+      align-items: start;
+      gap: var(--s4);
+      padding: var(--s2) 0;
+      border-bottom: 1px solid var(--line);
     }
-    .late a {
+    li:last-child {
+      border-bottom: 0;
+    }
+    li div {
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+    .detail {
+      display: block;
+      color: var(--ink-2);
+      font-size: var(--label);
+    }
+    .late .detail {
       color: var(--late);
+    }
+    .count {
+      font-size: var(--figure);
+      font-variant-numeric: tabular-nums;
     }
   `,
 })
 export class SummaryComponent {
   readonly #api = inject(API);
   readonly #session = inject(SESSION);
-  protected readonly line = summaryLine;
+  protected readonly unfinished = unfinished;
   protected readonly waits = resource({
     loader: async () => {
       const state = await this.#session.load();
-      if (state.kind !== 'signed-in') return undefined;
-      return whatWaits(this.#api, state.session.currency, today(state.session.timeZone));
+      if (state.kind !== 'signed-in') return [];
+      return waitingRows(await menuFigures(this.#api), today(state.session.timeZone));
     },
   });
   protected readonly steps = resource({

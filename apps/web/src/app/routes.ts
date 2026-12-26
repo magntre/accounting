@@ -58,6 +58,11 @@ export const routes: Routes = [
       },
       { path: 'settings/authenticator', redirectTo: 'account' },
       {
+        path: 'overview/refused',
+        title: titled('Refused bookings'),
+        loadComponent: () => import('./overview/refused.component.ts').then((file) => file.RefusedBookingsComponent),
+      },
+      {
         path: 'reports/account-lines',
         title: titled('Account lines'),
         loadComponent: () => import('./reports/account-lines.component.ts').then((file) => file.AccountLinesComponent),

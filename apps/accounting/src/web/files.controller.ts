@@ -6,7 +6,7 @@ import { addFile, attachFile, detachFile, fileParts, findFile, linkedFiles, used
 import { file } from './books.controller.ts';
 import { ApiError } from './errors.ts';
 import { Needs } from './needs.ts';
-import { addLineFiles, readFiles, removeLineFiles, writeDrafts } from './permissions.ts';
+import { addDocumentFiles, addLineFiles, readFiles, removeDocumentFiles, removeLineFiles, writeDrafts } from './permissions.ts';
 import { noteFailure, type Response } from './response.ts';
 import type { SignedInRequest } from './session.controller.ts';
 import { fileRefused, leavePlace, TakesFile } from './uploads.ts';
@@ -17,6 +17,8 @@ const nearly = 0.8;
 
 const onLine = (id: string): Target => ({ kind: 'bank_line', id });
 const onDraft = (id: string): Target => ({ kind: 'draft', id });
+const onInvoice = (id: string): Target => ({ kind: 'invoice', id });
+const onBill = (id: string): Target => ({ kind: 'bill', id });
 
 function named(header: unknown): string {
   try {
@@ -119,6 +121,48 @@ export class FilesController {
   @Needs(writeDrafts)
   removeFromDraft(@Req() request: SignedInRequest, @Param('id') draft: string, @Param('file') id: string): Promise<object> {
     return this.#remove(request, onDraft(draft), id);
+  }
+
+  @Get(routes.salesInvoiceFiles)
+  @Needs(readFiles)
+  invoiceFiles(@Req() request: SignedInRequest, @Param('id') id: string): Promise<LineFiles> {
+    return this.#list(request.session!.tenant, onInvoice(id));
+  }
+
+  @Post(routes.salesInvoiceFiles)
+  @HttpCode(200)
+  @Needs(addDocumentFiles)
+  @TakesFile()
+  addToInvoice(@Req() request: SignedInRequest, @Param('id') id: string, @Headers(fileNameHeader) header: unknown, @Body() body: unknown): Promise<FileAdded> {
+    return this.#add(request, onInvoice(id), header, body);
+  }
+
+  @Post(routes.salesInvoiceFileRemove)
+  @HttpCode(200)
+  @Needs(removeDocumentFiles)
+  removeFromInvoice(@Req() request: SignedInRequest, @Param('id') id: string, @Param('file') held: string): Promise<object> {
+    return this.#remove(request, onInvoice(id), held);
+  }
+
+  @Get(routes.purchaseBillFiles)
+  @Needs(readFiles)
+  billFiles(@Req() request: SignedInRequest, @Param('id') id: string): Promise<LineFiles> {
+    return this.#list(request.session!.tenant, onBill(id));
+  }
+
+  @Post(routes.purchaseBillFiles)
+  @HttpCode(200)
+  @Needs(addDocumentFiles)
+  @TakesFile()
+  addToBill(@Req() request: SignedInRequest, @Param('id') id: string, @Headers(fileNameHeader) header: unknown, @Body() body: unknown): Promise<FileAdded> {
+    return this.#add(request, onBill(id), header, body);
+  }
+
+  @Post(routes.purchaseBillFileRemove)
+  @HttpCode(200)
+  @Needs(removeDocumentFiles)
+  removeFromBill(@Req() request: SignedInRequest, @Param('id') id: string, @Param('file') held: string): Promise<object> {
+    return this.#remove(request, onBill(id), held);
   }
 
   @Get(routes.fileContent)

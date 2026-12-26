@@ -83,7 +83,7 @@ The interface reads the chart of accounts and the opening entry, imports a
 the same files as the commands, each also as a dry run that writes nothing. It
 also codes a bank line by the rules of `bank code`; that posting stays `pending`
 until `outbox run` or `outbox deliver` sends it. To
-book opening balances, `serve` needs the [ledger settings](#settings) the commands use and the
+book opening balances, `serve` needs the [ledger settings](database-and-settings.md#settings) the commands use and the
 scopes `ledger.accounts` and `ledger.post` (and `ledger.read` for the reversal of
 a pay run), and sends what is pending for the
 tenant when an opening entry is booked. With neither `ACCOUNTING_CORE_ADDRESS`
@@ -163,234 +163,17 @@ The codes are `no_books`, `too_large`, `not_utf8`, `bad_quotes`, `bad_header`,
 ends after the opening date). `reversal_pending` passes once the reversal is booked.
 
 The entry answered has one of the states of
-[delivery to the ledger](#delivery-to-the-ledger). Sending the same file, date
+[delivery to the ledger](ledger.md#delivery-to-the-ledger). Sending the same file, date
 and difference again books nothing new: it answers the same entry and sends it
 again if it is still pending, so a request with no answer can be repeated.
 
 ## Journals
 
-A journal is an entry made by hand, for year-end entries and residues. It is in
-the home currency, is dated after the opening entry if there is one, its debits
-equal its credits, and each of 2 to 50 lines names an account by `code`. Bank
-accounts, the opening balances account and accounts that move only with
-documents are refused. A line may name an account with the role `tax` or
-`gateway_clearing`.
-
-A line may carry a GST code in `tax`, with `reason` where the code asks for one,
-when the business is registered on the journal date. The codes are those of
-`tax show`, as for a bank line. The line's amount then includes
-GST: the tax is booked on the account with the role `tax` and the rest on the
-line's account. A sale code on a debit, or a purchase code on a credit, takes
-tax back. A line with a purchase code and tax says `supplyInfo`, `held` or
-`not_held`; tax marked `not_held` is not claimed, and to claim it later the
-journal is undone and booked again under a new id: the old id still names the
-journal that was undone. The tax is in the GST return of the journal date, on
-either basis, in the boxes of its code and not in box 9, and undoing the journal
-takes it out again. An account
-with the role `tax` or `gateway_clearing` takes only the code `outside`. A line
-without a code is in no GST return.
-
-How GST on a journal is treated is to be confirmed by Inland Revenue.
-
-```sh
-accounting journal book --tenant T < journal.json
-accounting journal book --tenant T --book --by NAME < journal.json
-```
-
-The first shows the journal and writes nothing. The file is JSON:
-
-```json
-{
-  "id": "1b4e28ba-2fa1-4d2b-883f-0016d3cca427",
-  "date": "2026-03-31",
-  "reason": "Year end accrual",
-  "lines": [
-    { "account": "400", "side": "debit", "amount": "115.00", "tax": "standard_purchase", "supplyInfo": "held" },
-    { "account": "820", "side": "credit", "amount": "115.00" }
-  ]
-}
-```
-
-`id` is a new UUID, `date` is in the books' time zone and `reason` is 1 to 200
-characters on one line. An `amount` is a positive number as text, with at most
-the currency's decimals. Who wrote a journal, when and why are kept with it.
-
-A journal is booked as `acc:journal/{id}` and sent at once; what the ledger did
-not take stays `pending` for `outbox deliver`. An `id` names one journal for
-good: the same content, its lines in the same order, books nothing more, so a
-command that did not finish can be run again; other content is refused. One the ledger refused is booked anew
-under a new `id`. A booked journal is undone with
-`reverse --posting acc:journal/{id}`, which books the opposite entry on the same
-date.
-
-In the browser, `GET /api/journals` lists them for who may read the books,
-newest date first, 100 to a page; `before` takes the `next` of the page before.
-Each has the `state` that `outbox list` shows, `refusal` with the ledger's
-reason, and `undo` with the state of its reversal or null.
-
-`POST /api/journals` books one, sent as the same JSON with the same rule for its
-`id`, and `POST
-/api/journals/{id}/undo` undoes a booked one. Both need the session unlocked
-with an authenticator code, and are refused with `locked` until then. With
-`dryRun=true` the first writes nothing and answers the date and the tax of each
-line that has a GST code, the line counted from 1 as `row`. The tax is positive
-for a sale code on a credit and a purchase code on a debit, and negative where
-it takes tax back.
+Moved to [Journals](journals.md).
 
 ## GST returns
 
-Nothing is sent to Inland Revenue from here: you file the return with them and
-then record it. `POST /api/tax/returns/preview` answers the boxes of a return and
-what is behind them. Each preview is kept, so that it can be filed by its `id`
-while its items are still booked. It needs the `tax.returns.read` permission. It takes JSON
-with `periodEnd`, the last day of a taxable period. Without it you get the last
-one that has ended by today in the books' time zone, or the running one while
-none has. A `periodEnd` that ends no period answers `refused` with the code
-`period`, books not registered for GST `not-registered`, and any unknown field
-`bad_request` with the code `field`.
-
-`late` lists, by the recorded period they belong to, items no return has taken.
-Each has the `advice` `include`, `amend` or `reason_needed`, and `included`. To
-change what is taken, send `late` with `periodEnd`, `include` and, where asked,
-a `reason` out of `lateReasons`.
-
-`POST /api/tax/returns` records the return as filed and needs
-`tax.returns.file`. It takes the `previewId`, which is the `id` of a preview, `filedOn` (the day Inland Revenue
-got it, as `YYYY-MM-DD`: after the period ends and not after today in the books'
-time zone), and may take a `reference` of up to 100 characters and
-a `note` of up to 500. It records exactly what that preview listed and answers
-what `GET /api/tax/returns` does: each record with its `state`, `filed`,
-`external` or, after an amendment, `requested`, `accepted` or `declined`, and
-unless it is `external` its `boxes`, `filedOn`, `reference` and `note`.
-A period is recorded once, after it has ended, earliest first,
-and if it starts after the opening balances, with every posting up to its end
-booked. When box 15 differs from the tax of the items, the difference is posted
-between the accounts with the roles `tax` and `tax_rounding`, dated the period
-end. A difference over one cent for each taxed item needs a `note`. If the ledger
-refuses that posting, no later return is recorded until the cause is fixed and
-`accounting tax post-rounding --tenant <tenant> --period <end>` has sent it again.
-
-It answers `refused`, status 400, with the code `no_preview` (preview again),
-`period_open` (wait until the period has ended), `filed`, `earlier_period`
-(record the earlier period first), `incomplete` (mark it as filed elsewhere),
-`unsettled` (send it again once the ledger has booked the postings), `rounding`
-(send a `note`), `filed_on` or `no_role` (give the roles). If an answer is lost,
-sending the request again is safe: a period is recorded once. A `filed` answer
-then means the period is recorded, not that your request is what recorded it:
-read `GET /api/tax/returns` to see what is there, and which period is `next`.
-
-`GET /api/tax/returns` lists every version of every return and says which period
-is `next`. A period stands as its highest `version` whose `state` is `filed`,
-`external` or `accepted`.
-
-To change a recorded return you ask Inland Revenue to amend it, then record what
-they did. `GET /api/tax/returns/<id>/untaken` lists what no return has taken up
-to the end of that period, without purchases whose supply information is not
-held, which cannot be claimed yet. `POST /api/tax/returns/<id>/amendments` takes
-up to 1000 `dueIds` out of that list, `requestedOn` (the day you sent the request) and,
-like filing, `reference` and `note`. It stores a new version, `requested`, whose
-`boxes` are what you ask for; for a period filed elsewhere they, and its entries,
-are the change only, and the record says `changeOnly`. `POST /api/tax/returns/<id>/outcome`, with the `id` of that version, takes
-`outcome`, `accepted` or `declined`, and `decidedOn`. An accepted version counts
-from then on and its rounding is posted. Declining frees its items. Both need
-`tax.returns.file`; reading needs `tax.returns.read`. A period has one request
-waiting at a time. Both calls answer the whole list, where the new version is
-the one with the highest `version` of that period.
-
-`requestedOn` is after the period ends and `decidedOn` not before `requestedOn`,
-and neither is after today where the books are. An unknown id answers
-`not_found`. A refusal has one of these codes: `requested` (a request is
-waiting), `requested_on` or `decided_on` (the date is outside those bounds),
-`unsettled` (try again once the ledger has booked the postings), `not_untaken`
-(read the list again), `rounding` (send a `note`), `not_requested` (that version
-is not a request), `decided`, `no_role` (give the roles), and `not-registered`
-or `no_books` as for a preview. After a lost answer, `requested` or `decided`
-says only that a request or an outcome is recorded: read the list to
-see which one, also before asking again, because once a request is declined the
-same one would be recorded anew. A return cannot yet be withdrawn, and an
-amendment that Inland Revenue made differently cannot yet be recorded.
-
-A period you filed elsewhere, such as one before these books, is recorded with
-this command, earliest first, once it has ended and every posting up to its end
-is booked. It stores no figures and takes what a preview of that period would
-count without choices: the items that count in it and the late items included
-by default. It leaves purchases whose supply information is not held:
-
-```sh
-accounting tax mark-external --tenant <tenant> --period 2024-09-30
-```
-
-It cannot yet be undone. `GET /api/tax/returns` lists what is recorded, newest first, and says
-which period is `next`, `null` when the registration has no further one. A
-recorded period is not previewed: asking for it answers `refused` with the code
-`filed`, and without `periodEnd` you get the next one instead.
-
-`GET /api/tax/returns/<id>` (`tax.returns.read`) answers one recorded return
-with what it was made of: `lines`, and `late`, the items of earlier periods it
-took, under their `period`, each with the `reason` given or `null`. An item
-keeps the `date` it was counted on when the return was recorded. For an
-amended version they include the items of the versions that count before it.
-`GET /api/tax/returns/<id>/export` (`tax.returns.export`) answers the same as
-CSV. Its columns are named in its first row, and the column `row` says what each
-line is: `version`, `state`, `change only`, `filed on`, `requested on`, `decided on`,
-`reference`, `note`, `box`, `entry` or
-`late entry`, whose `period start` and `period end` are those of the earlier
-period. Its amounts are in dollars with two decimals, not in cents as in the
-JSON. Both answer `not_found`, status 404, for an id that is no return of
-yours. Tax records must be kept for seven years: keep this file with the backups.
-
-An item booked into a recorded period afterwards is in `late` of a later
-preview, under its period, and no longer counts in `unfiled`. Each has an
-`advice`: `include`, `amend` or `reason_needed`, a `ground` saying why, and
-`included`. A period filed elsewhere has no figures here, so tax it raises is
-advised `amend` with the ground `no_figures`. To change what is taken, send
-`late`, a list of up to 100 choices, one for a period, with `periodEnd`,
-`include` and, where asked, a `reason` out of `lateReasons`; another reason
-answers `refused` with `late-reason`. An item asking for a reason stays out
-without one, and a choice for a period with no late items does nothing.
-
-`boxes` is keyed by the box numbers of the GST return, `5` to `15`, and `toPay`
-is box 15: below zero is a refund. `rounding` is box 15 less the tax of the
-lines, which were each rounded on their own. `period` has the `start`, `end`
-and `due` date of the return. `lines` are what is in the boxes: the `date` the
-tax counts (the day it fell due, or the later day a bill's tax invoice was held), the tax `code`, `net`, `tax`, `gross`, and the bank line and
-document it came from, where there is one. `warnings` carries the codes `negative-sales`
-and `negative-purchases` when refunds are more than sales or purchases. Showing
-a box 5 below zero as it stands, and measuring the late-item percentage on the
-output tax of the return that was wrong, and claiming a bill's tax from the day
-its tax invoice was held, are our readings and are still to be confirmed by
-Inland Revenue.
-
-It takes the tax of booked postings only; `unsettled` lists those that are not
-booked and `uncodedLines` counts the bank lines up to the end of the period that
-are not coded. A purchase with no supply information held is listed in
-`unclaimed` and is in no box; for a bill, see
-`open-items supply-info`. Tax of an earlier period that has no recorded
-return is in no box either: `unfiled.count` counts its booked entries, those
-with no tax too, and `unfiled.items` lists the first 100.
-
-`GET /api/tax/account?date=<date>` (`tax.returns.read`) sets the account with
-the role `tax`, as the ledger holds it at that date, against what these books
-put there. A positive amount is owed to Inland Revenue, so a payment to it is
-negative. `balance` is the NZD lines of the account, and is `opening` (the
-opening balances), plus `dues` (the tax of the transactions), plus `rounding`
-(of recorded returns), plus `coded` (what else our entries moved), plus the NZD
-lines in `others`. `movements` lists the entries behind `coded`: payments to
-Inland Revenue and refunds from it, and also any difference between the tax of
-an entry and what it moved on the account. `others` lists the lines that are no
-booked entry of these books, each with its ledger `key` and its own currency.
-`returns` lists each filed return and accepted amendment with figures whose
-period ended by the date: `toPay` is box 15, or for an amendment of a filed
-return the change of box 15, `settled` gives the date and entry of the first
-movement after the period with a bank line and exactly `toPay`, or is `null`
-(always for nil), and `difference` is `toPay` less the tax of its items and its
-booked rounding, zero unless the rounding is not booked. `pending` sets the
-account with the role `tax_pending` against the tax of unpaid invoices and
-bills, or is `null` without that role. A foreign invoice or bill paid at
-another rate can leave a difference there. It refuses with `no_books` (status
-409), `no_role` (400) or `too_large` (413: more than 100,000 lines on the
-account up to the date, or the ledger took over 20 seconds to give them; an
-earlier date has fewer). `unsettled` lists postings not booked.
+Moved to [GST returns](gst-returns.md).
 
 ## Sales and purchases in the browser interface
 
@@ -419,6 +202,33 @@ the ledger refused is not among them.
 Paid and owing mean what they mean in the report of what is owed, without a
 date: a payment on its way to the ledger counts as paid, one that is not booked
 or was reversed does not.
+
+## Contacts in the browser interface
+
+| Route | Takes and answers |
+| --- | --- |
+| `GET /api/contacts` | By name, up to 100 a page. `search`: part of a name, up to 200 characters, case ignored; `after`: the `next` of the page before (renaming that contact between two pages moves the position). Answers `contacts`, each with `id`, `name`, `email` and `fromSender` (another system sends it), and `next`: what to pass as `after`, `null` on the last page. |
+| `GET /api/contacts/{id}` | Also `country`, `addressLines`, `taxNumber`, `changedAt`, and `sales` and `purchases`: the open invoices and bills whose party has this name, case and spaces ignored, as the lists of sales and purchases give them, newest first. A request looks through the newest 1,000 of both kinds together, paid ones too; `more` says older ones were not looked at. |
+| `POST /api/contacts` | JSON `name` (1 to 200 characters, stored with outer spaces cut and runs of spaces made one) and any of `email` (up to 254), `country` (two capital letters, or empty), `addressLines` (up to six, 200 each) and `taxNumber` (up to 30). Answers `id`. 409 `contact_exists` when a contact has the name, with its `id` as `value`; a request repeated after a lost answer gets this too. So does a name already made another way, such as by coding a bank line, with other fields or none: read that contact before taking the request as stored. |
+| `POST /api/contacts/{id}` | All five fields and `changedAt`, the string exactly as read. 409 `contact_changed` when somebody changed it meanwhile (a change moves `changedAt`: read the contact again before the next one), `contact_exists` for another contact's name, `from_sender` for one another system sends; 404 for an id that is no contact. |
+
+A refusal's `error.code` is `conflict` (409) or `refused` (400). Its own name
+(`contact_exists`, `contact_changed`, `from_sender`, `bad_contact`) is the `code`
+in `error.details`, beside `value` and `column`. A change that is repeated with
+the values already stored answers `id` again, whatever its `changedAt`, unless
+another system sends the contact.
+
+The `GET` routes need `contacts.read` and the `POST` routes `contacts.write`,
+which the owner holds; without it the answer is 403. A contact's `sales` are
+empty without `sales.read`, its `purchases` without `purchases.read`. A refused
+field answers 400 `bad_contact` with its name as `column`; a `search` or `after`
+or `changedAt` that does not read answers `bad_request`, and an `after` that is
+no contact gives an empty page.
+
+A document keeps only the other party's name, so a renamed contact no longer
+shows the documents under its old name; they stay open in the lists of sales and
+purchases. Two contacts may share a name when another system sends them, and
+each then shows the same documents.
 
 ## Reports in the browser interface
 
@@ -615,7 +425,7 @@ Until it ends, the database cannot clear away rows changed since it started, and
 an upgrade that changes a table fails and has to be run again. Do not run the two
 together.
 
-The journal is kept by the ledger, so the command needs the [ledger and core settings](#settings) that posting
+The journal is kept by the ledger, so the command needs the [ledger and core settings](database-and-settings.md#settings) that posting
 needs, and the grant of `ledger.read`. It reads the journal just before the database, a page at a time, and checks that the
 balances of the ledger did not change meanwhile. If they did three times running, if an entry was booked before
 the database was read, or if the ledger does not answer, the command fails and leaves no file. `--without-ledger` writes the export without the journal and the trial
@@ -1060,7 +870,7 @@ other needs the file, the settings or the books put right.
 `GET /api/rates?currency=USD` lists the rates of a currency, newest first, 100 dates
 that have a rate at a time. `next`, when it is not null, is the `before` to ask for
 the older ones with. A currency or `before` it cannot read answers 400. No screen
-uses these yet. `serve` reads the rate settings below and does not start on one it
+uses these yet. `serve` reads the [rate settings](database-and-settings.md#settings) and does not start on one it
 cannot read.
 
 ## Earlier years
@@ -1145,335 +955,48 @@ change that would leave booked tax under such a setting is refused.
 
 ## Tax registration and account roles
 
-```sh
-accounting tax set --tenant <tenant> --from 2026-04-01 --basis payments --filing-months 2 --cycle-end 3
-accounting tax show --tenant <tenant>
-accounting accounts role --tenant <tenant> --code 820 --role tax
-```
-
-`tax set` registers the books for GST from the date in `--from`, and later
-changes the setting from a date. `--filing-months` is 1, 2 or 6. `--cycle-end`
-is a month, 1 to 12, in which a taxable period ends. It has to fit the month of
-the balance date of the books. A setting is never changed or removed, and a new
-one starts after the latest. A change of the filing frequency starts where a
-period ends and a period starts. The invoice and hybrid bases, a change of
-basis and cancelling a registration are not built yet and are refused.
-
-`tax show` lists the settings, the period that holds today with its due date,
-and the tax codes.
-
-`accounts role` says which account of the chart serves a purpose, so an imported
-chart keeps its own accounts and their opening balances. `tax` and
-`tax_pending` take a liability or asset account, `tax_rounding` an expense or
-income account, `receivable` an asset account, `payable` a liability account and
-`sales`, where the sales of invoices another system sends are booked, an income
-account. For money in other currencies, `fx_clearing` takes an asset or liability
-account and `fx_result`, where exchange gains and losses are booked, an expense
-or income account. `fx_clearing` is given only to an account without postings. A
-bank account takes no role. An account has
-one role at most. A role has one account, except `gateway_clearing`, which any
-number of asset accounts may hold. A role moves to another account only while
-the one holding it has no postings.
+Moved to [Tax registration, account roles and payroll accounts](tax-and-account-roles.md#tax-registration-and-account-roles).
 
 ## Payroll accounts
 
-A payroll system sends the totals of a pay run by role, and each role is booked
-to an account that the tenant's owner or the operator sets:
-
-```sh
-accounting payroll-accounts set --tenant <tenant> --role wages --code 477
-accounting payroll-accounts list --tenant <tenant>
-```
-
-The roles are `wages`, `employer_retirement`, `tax_payable`,
-`employer_contribution_tax_payable`, `retirement_payable`,
-`student_loan_payable`, `child_support_payable`, `other_deductions_payable` and
-`net_pay_payable`. Several roles may share an account. `wages` and
-`employer_retirement` take an expense account, `other_deductions_payable` a
-liability, asset or income account, and every other role a liability account.
-It cannot be a bank account or an account with a role of its own, and it takes
-neither afterwards.
-Setting a role again counts from then on; a role cannot be unset.
-
-`listen` takes the runs under the scope `accounting.payroll`
-([contract](../../proto/magntre/payroll/v1/payroll.proto),
-[why](../adr/0013-the-payroll-journal.md)). A run is saved as sent and never
-edited. It is queued for the ledger once every role of it has an account, when it
-is sent or sent again. Until then it answers `HELD` with `UNMAPPED_ROLE`, or
-`BEFORE_OPENING` when the opening balances set since hold it. A queued run waits
-for `outbox run` or `outbox deliver`; one the ledger refuses as locked answers
-`REFUSED` with `PERIOD_LOCKED`. A request refused with an error saves
-nothing, and says why in `magntre-refusal`. A run sent with `replaces` takes
-the place of another: what that one booked is reversed first, on its own date,
-and the new entry follows, so the books can show the reversal alone for a while.
-A run with no lines only reverses, and is `BOOKED` once the reversal is, or at
-once when there was nothing to reverse.
-A correction of a run whose day has been locked since is booked on the first open
-day instead, and the `BOOKED` answer gives the dates used. A run's day is the one
-it was booked on, or its `pay_date` while it is not booked. A correction with a
-locked `pay_date`, of a run whose day is open, answers `REFUSED` with `PERIOD_LOCKED` and nothing is
-reversed: the outbox reads the locked day from the ledger before it sends a
-reversal, and passes over one whose locked day it cannot read. The run it named still stands, and a new id can replace it. A replaced
-posting that was not sent yet is not sent, and its run answers `REFUSED` with the
-reason `REPLACED` once the replacement is booked. While
-one that was sent is not answered, the replacement answers `SAVED` with nothing
-queued: once the outbox has the answer, the payroll system's next send queues
-it. A run is not reversed by
-hand, so set the opening balances before runs are sent: they are refused,
-`pay_run_date`, at a date on or after the pay day of a run that is queued or
-booked.
-
-`accounting pay-runs list --tenant <tenant>` lists the runs that are held or not
-booked yet, by pay date: the id, the pay date, `HELD` or `SAVED`, and why a held
-one is held. A held run is queued when the payroll system sends it again, after
-`payroll-accounts set` for one held with `UNMAPPED_ROLE`, and a queued one waits
-for the outbox. A run held with `BEFORE_OPENING` is dated on or before the
-opening balances and is not booked. `SAVED` with `NOT_POSTED` and the ledger's reason, or with
-`CONFLICTED`, will not be booked by waiting. A refused run is not listed: its
-answer is final.
+Moved to [Tax registration, account roles and payroll accounts](tax-and-account-roles.md#payroll-accounts).
 
 ## A bank feed
 
-A bank feed is a separate program that sends a bank account's lines
-([contract](../../proto/magntre/bank/v1/bank.proto),
-[why](../adr/0006-bank-feed-lines.md)). Bind it before its first call:
-`bank feed --account 100 --sub <its caller name at the core>` prints the bank
-account id that the feed is configured with. One account takes one feed: to change
-it, unbind first.
-`--unbind` stops it and forgets the time of its last pull, its balance and its
-pending lines.
-
-`listen` serves the feeds. An answer counts the lines sent: `added`, `known`,
-`changed`, `before_start` and `held`, a line kept aside because a file, an earlier
-feed or a coded line now gone may be it. A `changed` line keeps the new amount,
-date or description beside the old ones. `gone` counts the lines this call marked
-gone: sent by this feed before, dated inside the request's range, and not in it.
-They are not removed, and the mark is cleared when the bank sends them again, which
-counts them as `known` or `changed`. It registers the target `accounting` at the core, with
-the scopes `accounting.bank_lines`, `accounting.invoices` and `accounting.payroll`, so the core's configuration names that target
-and lets this plugin register it, and grants each feed the scope for its tenant.
-Whoever can reach the port can use up its 16 connections and make the listener
-hold up to 256 MiB, before any token is checked, so it must not be reachable from
-untrusted hosts.
-
-A refused request says why in the `magntre-refusal` trailer:
-
-| Status | Reason |
-|---|---|
-| `INVALID_ARGUMENT` | `BAD_REQUEST`, `TOO_MANY_LINES`, `BAD_LINE`, `SAME_ID_TWICE`, `TOO_MANY_PENDING`, `BAD_PENDING_LINE`, `BAD_BALANCE` |
-| `NOT_FOUND` | `UNKNOWN_ACCOUNT` |
-| `FAILED_PRECONDITION` | `NOT_BOUND`, `CURRENCY_MISMATCH`, `STALE_PULL`, `CLOCK_AHEAD` |
-
-A refusal of one line also has `magntre-line`, counted from 0, and
-`magntre-field`. A feed with more than 1,000 lines sends them as shorter ranges
-of dates. A day of more than 1,000 lines cannot be sent: each part of it would
-mark the others gone. The same request is refused again until the feed or the books
-change: a `STALE_PULL` needs a newer pull, and a `CLOCK_AHEAD` a corrected
-clock. `BAD_PENDING_LINE` counts `magntre-line` in `pending.lines`, and
-`CURRENCY_MISMATCH` in `lines` or `pending.lines`; a refused balance has `magntre-field` and no `magntre-line`. A
-request holds at most 500 pending lines, whose amounts may be zero. One without `pending` leaves the last
-set, and an empty one clears it. A balance older than the one kept is ignored,
-and the call still succeeds. Each call is logged with the tenant, the feed's name
-and the counts or the reason.
-
-| Variable for `listen` | Meaning |
-|---|---|
-| `ACCOUNTING_LISTEN` | Address and port, such as `0.0.0.0:8443`. |
-| `ACCOUNTING_LISTEN_CERT`, `ACCOUNTING_LISTEN_KEY` | The listener's certificate and key. |
-| `ACCOUNTING_LISTEN_CALLER_CA` | The authority of a caller's certificate, where one is presented. |
-| `ACCOUNTING_CORE_ADDRESS`, `ACCOUNTING_CORE_CA`, `ACCOUNTING_CORE_SECRET_FILE` | The core, as for the commands that call the ledger. |
-| `ACCOUNTING_CORE_ISSUER` | The `issuer` of the core's configuration. |
-
-In `bank lines`, a line marked `[gone at the bank]` is no longer sent by the
-feed. It is not coded, and if it was coded before, it stays so until `bank undo`.
-A coded line marked `[changed at the bank]` has another amount or date than the
-one that was coded: undo it and code it again.
-
-A line marked `[held]` may be one already stored. Say which it is:
-
-- `bank same --line <held> --as <stored>`: the stored line has the same
-  amount and is a file's line or a coded line marked gone, dated at most 3 days
-  apart, or an earlier feed's line of the same date. The stored line stays, with
-  its coding, takes the feed's ids, date and description, and the held line is
-  removed. This is not undone.
-- `bank different --line <held>`: the line counts and can be coded.
-
-After the lines, `bank lines` shows the pending lines the feed last sent, the sum
-of the held ones, the balance at the bank and when the feed last pulled, marked
-when that is over two days ago. Pending lines and the balance count in nothing.
-
-An upload with a line that a feed sends too is not removed: exclude its lines
-instead. Lines a feed sent cannot be removed as an upload, only excluded one by
-one.
+Moved to [A bank feed and a billing system](bank-feed-and-billing.md#a-bank-feed).
 
 ## A billing system
 
-`listen` also serves the [invoice contract](../../proto/magntre/invoices/v1/invoices.proto)
-under the scope `accounting.invoices`
-([why](../adr/0009-invoices-from-a-billing-system.md)). `UpsertContact` stores one
-contact per tenant and source id. A refused contact names the field in
-`magntre-field`, and no contact is logged.
-
-`ReceiveInvoice` books an invoice and its payments, or holds the delivery and says
-why. Before the billing system is pointed here, set up the books and the tax
-settings, give accounts the roles `receivable`, `sales` (an income account),
-`tax` and `tax_pending`, and map each gateway. A missing role
-fails the call, and the sender tries again. The postings wait for `outbox run`
-or `outbox deliver`; one that the ledger refuses cannot yet be sent again.
-
-With opening balances booked, an invoice billed on or before the opening date is
-not booked again. One paid in full by that date is only kept. One open then must be
-among the [open items](#open-invoices-and-bills) under the same number and currency,
-with an open amount that
-is its total less what was paid by that date, and with no bank line paying it: its
-later payments are booked against that entry. Otherwise it is held.
-
-The lines recorded for a booked invoice keep their descriptions, and the export
-of everything carries them. A line of no amount is not recorded. An invoice
-matched to an open item has that item's lines, which have no description.
-
-A held delivery posts nothing, and sending it again unchanged leaves it held:
-
-```sh
-accounting held list --tenant <tenant>
-accounting held release --tenant <tenant> --invoice <id> --content <content> --note "gateway mapped" [--by <name>]
-accounting held dismiss --tenant <tenant> --invoice <id> --content <content> --note "a test invoice" [--by <name>]
-```
-
-`content`, as listed, names the delivery you looked at. When a different one is held
-by then, nothing is done: list again.
-
-Release it once the cause is fixed, for example a gateway that was not mapped: the
-kept delivery is taken in again, and stays held if the cause remains. Dismiss one
-whose content must never be booked: the sender is still answered that it is held, also
-when it sends the same content again. A different delivery of the invoice is
-judged on its own. `total` is an amount in the invoice's currency, and empty when
-it cannot be read. A release is not taken when a newer delivery of the invoice has
-arrived: dismiss the held one. The reason codes are those of the
-[invoice contract](../adr/0009-invoices-from-a-billing-system.md).
-
-The browser API offers the same three:
-
-- `GET /api/invoices/held` gives 100 invoices and `next`, which is passed as `after`
-  for the following ones.
-- `POST /api/invoices/held/release` with
-  `{ "invoice": <id>, "content": <content>, "note": <text> }` answers `released`, `held` with the reason that remains, or `stale` for that newer delivery.
-- `POST /api/invoices/held/dismiss` with the same body answers `dismissed`.
-
-A release or dismiss of an invoice with nothing held, also one sent a second time,
-answers 409 `conflict` with the detail `not_held`, and with `held_changed` when a
-different delivery is held than the one named. A note is 1 to 500 characters on one
-line.
-
-A payment a billing system reports will go to a clearing account, never
-straight to a bank account: the bank line that pays it out is coded to the same
-account. `gateways` says which account that is for each gateway code and
-currency:
-
-```sh
-accounting accounts role --tenant <tenant> --code 610 --role gateway_clearing
-accounting gateways set --tenant <tenant> --gateway <code> --currency NZD --code 610
-accounting gateways list --tenant <tenant> [--history]
-```
-
-The gateway code is the one the billing system sends. Setting it again moves
-later payments to the other account. No setting is changed or removed:
-`--history` lists each with its time and who set it, the latest first.
+Moved to [A bank feed and a billing system](bank-feed-and-billing.md#a-billing-system).
 
 ## Delivery to the ledger
 
-An entry is saved here first and then sent ([why](../adr/0002-posting-to-the-ledger.md)). Its state is one of:
-
-| State | Meaning |
-|---|---|
-| `booked` | The ledger has it, under the entry id shown. |
-| `pending` | The ledger has not answered, or refused this plugin. Fix the cause, then run `outbox deliver`. |
-| `refused` | The ledger refused the entry, for example in a locked period. Once the cause is fixed, run the command again. `ALREADY_REVERSED` is permanent: the entry shown already reverses it. |
-| `conflicted` | The ledger already has another entry under the same key, shown by its id. |
-
-`outbox deliver` sends what is pending, oldest first, and stops at the first that
-stays pending. `outbox run` does the same every five seconds, so `serve` can run
-without the ledger settings and the plugin's secret: it only saves, and a second
-process sends. While something stays pending it tries once a minute, after ten
-minutes once every ten, and says why when the reason changes. It never gives up.
-Sending twice books once. The browser interface's server answers
-`GET /api/postings/waiting` with how many postings have waited over 10 minutes,
-as `outbox check` counts them. `outbox verify` reports an entry that the
-ledger no longer has or holds differently, as after restoring an older ledger
-backup. It repairs nothing.
+Moved to [Core, ledger and delivery](ledger.md#delivery-to-the-ledger).
 
 ## Core and ledger
 
-The tenant is the one you name. The core must grant this plugin these scopes of
-the ledger for it: see the
-[tenant decision](../adr/0001-tenant-isolation.md).
-
-| Scope | Needed by |
-|---|---|
-| `ledger.ledgers` | `setup` |
-| `ledger.accounts`, `ledger.post` | `opening-balances --book`, `outbox deliver`, `outbox run`, `serve` |
-| `ledger.read` | `books export`, `outbox verify`, the reports of `serve`; `outbox deliver`, `outbox run` and `serve` to send the reversal of a pay run |
-
-Each call to the ledger is logged on standard error with the command, the tenant,
-the method and the status; `serve` logs it with its other lines, on standard output.
+Moved to [Core, ledger and delivery](ledger.md#core-and-ledger).
 
 ## Database
 
-PostgreSQL 19. Create two login roles and a database owned by the first:
-
-```sql
-CREATE ROLE accounting_migrator LOGIN;
-CREATE ROLE accounting_server LOGIN;
-CREATE DATABASE accounting OWNER accounting_migrator;
-```
-
-The server role must have these names, no special attributes, no membership that
-gives it any, and own nothing. `migrate` grants it what it needs.
+Moved to [Database, settings and backups](database-and-settings.md#database).
 
 ## Settings
 
-| Variable | Used by | Meaning |
-|---|---|---|
-| `ACCOUNTING_MIGRATOR_DATABASE` | `migrate` | `postgres://accounting_migrator@host:5432/accounting` |
-| `ACCOUNTING_DATABASE` | every other command | `postgres://accounting_server@host:5432/accounting` |
-| `ACCOUNTING_MIGRATOR_DATABASE_PASSWORD_FILE` | `migrate` | A file holding that role's password. |
-| `ACCOUNTING_DATABASE_PASSWORD_FILE` | every other command | A file holding that role's password. |
-| `ACCOUNTING_BANK_FILE_BYTES` | `bank import` | Largest statement file: 1048576 unless set. |
-| `ACCOUNTING_RATE_MAX_CHANGE_PERCENT` | `rates`, `bank code`, `serve` | The largest move from the previous date a rate may make without `--confirm`: 10. |
-| `ACCOUNTING_RATE_MAX_AGE_DAYS` | `rates list --date`, `bank code`, `serve` (coding a foreign line) | How many days back a date without a rate may look: 4. |
-| `ACCOUNTING_RATE_RANGES` | `rates`, `bank code`, `serve` | Plausible home value of one unit, such as `USD:1-3,EUR:1.2-3`, replacing the usual range of each currency named. |
-| `ACCOUNTING_CORE_ADDRESS` | commands that call the ledger, and `serve` | `host:port` of the core's token service. |
-| `ACCOUNTING_CORE_CA` | commands that call the ledger, and `serve` | A PEM file with the authority of the core's certificate. |
-| `ACCOUNTING_CORE_SECRET_FILE` | commands that call the ledger, and `serve` | A file holding this plugin's secret. |
-| `ACCOUNTING_LEDGER_ADDRESS` | commands that call the ledger, and `serve` | `host:port` of the ledger. |
-| `ACCOUNTING_LEDGER_CA` | commands that call the ledger, and `serve` | A PEM file with the authority of the ledger's certificate. |
-| `NODE_EXTRA_CA_CERTS` | all | The authority of the database's certificate, if it is not a public one. |
-| `ACCOUNTING_INSECURE_DATABASE_CONNECTION` | all | `1` sends everything unprotected. Every command warns. For a test database only. |
-
-A connection string names a role, a server and a database, and holds no password
-and no option: the connection is TLS 1.3 with the MLKEM1024 key exchange, which
-the database server must offer, with the certificate and the host name verified.
-Commands other than `migrate` refuse to start while
-`ACCOUNTING_MIGRATOR_DATABASE` is set.
+Moved to [Database, settings and backups](database-and-settings.md#settings).
 
 ## Migrations and backups
 
-`migrate` applies each new file in its own transaction and records its checksum.
-It refuses a database that has a migration this release does not have or one
-whose file has changed, a new file numbered before an applied one, a second
-`migrate` running at the same time, and a superuser or a role that bypasses
-row-level security.
-
-Nothing that was sent to the ledger is removed from this database. Keep its
-backups for as long as the ledger's go back.
-
-Migrations only go forward. Back up the database before `migrate`; rolling a
-release back means restoring that backup. Row-level security is forced on every
-table, so take the backup and restore it as a superuser or a role with
-`BYPASSRLS`, which neither of the two roles above has.
+Moved to [Database, settings and backups](database-and-settings.md#migrations-and-backups).
 
 ## Pages
 
 - [The browser interface](browser-interface.md)
 - [Sign-in and users](sign-in-and-users.md)
+- [Journals](journals.md)
+- [GST returns](gst-returns.md)
+- [Tax registration, account roles and payroll accounts](tax-and-account-roles.md)
+- [A bank feed and a billing system](bank-feed-and-billing.md)
+- [Core, ledger and delivery](ledger.md)
+- [Database, settings and backups](database-and-settings.md)
 - [Registering at a sign-in provider](sign-in-providers.md)
