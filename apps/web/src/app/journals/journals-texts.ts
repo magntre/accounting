@@ -1,7 +1,7 @@
 import { largestAmount } from '../../../../../libs/api/src/errors.ts';
 import { formatDay, formatFigure } from '../../../../../libs/web/src/format.ts';
 import type { ApiError } from '../api.ts';
-import type { Journal, Moved } from './journals-api.ts';
+import type { Journal } from './journals-api.ts';
 
 export function total({ lines }: Journal, decimals: number): string {
   const debits = lines.reduce((sum, { side, amount }) => (side === 'debit' ? sum + BigInt(amount.amount) : sum), 0n);
@@ -33,16 +33,6 @@ export function stateWords({ state, undo, refusal }: Journal): { words: string; 
   if (state === 'pending') return { words: 'On its way to the ledger', wrong: false };
   if (state === 'conflicted') return { words: 'Needs an administrator', wrong: true };
   return { words: refusal ? `Refused: ${refusalWords(refusal)}` : 'Refused', wrong: true };
-}
-
-export function movedWords({ bookedOn, years, gst }: Moved, dated?: string): string[] {
-  const day = (date: string) => formatDay(date, 0);
-  const first = `${day(bookedOn)}, the first day that is open. Reports up to the day before stay as they are.`;
-  const words = [dated ? `Dated ${day(dated)}. The books are locked for that day, so it is booked on ${first}` : `The books are locked for the day it was booked, so the undo is booked on ${first}`];
-  if (years) words.push(`It counts in the year to ${day(years.counts)}, not in the year to ${day(years.not)}.`);
-  if (gst?.filed) words.push(`GST: the return for the period ending ${day(gst.periodEnd)} is recorded as filed. This is counted in a later return or needs an amendment, and the GST return page shows which.`);
-  else if (gst) words.push(`GST: it counts in the return for the period ending ${day(gst.periodEnd)}.`);
-  return words;
 }
 
 export const chooseDate = 'Choose a date.';

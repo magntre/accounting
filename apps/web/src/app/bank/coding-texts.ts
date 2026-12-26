@@ -41,6 +41,8 @@ const faults: Record<string, string> = {
   'not-registered': 'no tax code applies on this date',
   no_role: 'an account needed for this booking has no role yet. An administrator sets it',
   no_tax_account: 'no account is set for tax. An administrator sets it',
+  period_locked: 'the books are locked for this date',
+  book_on: 'what is locked has changed since you checked. Check it again',
   plan_changed: 'what would be booked has changed. Look again before booking',
   reason: 'a reason is 1 to 200 characters',
   not_coded: 'this line is no longer coded this way',
@@ -111,10 +113,11 @@ export function leaveProblems(error: ApiError, leaving: boolean): string[] {
   return ['That could not be done. Try again.'];
 }
 
-export function undoProblems(error: ApiError): string[] {
+export function undoProblems(error: ApiError, sent = true): string[] {
   const faulted = listed(error);
   if (faulted.length) return faulted;
   if (error.status === 403) return ['You are not allowed to take a coding back.'];
+  if (error.retryable && !sent) return ['Nothing was taken back. Press Take back again.'];
   if (error.retryable) return ['It is not known whether it was taken back. Press Take back again: it is never taken back twice.'];
   if (error.status === 0) return ['The app is not answering. Check your connection.'];
   return ['The coding could not be taken back. Try again.'];

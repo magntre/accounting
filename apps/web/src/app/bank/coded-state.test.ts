@@ -8,11 +8,11 @@ type Coded = Extract<CodedState, { kind: 'coded' }>;
 const entry = [{ code: '4000', name: 'Sales', side: 'credit', amount: { amount: '500', currency: 'NZD' } }];
 const coding = (state = 'booked', undo: object | null = null) => ({ coding: { key: 'bank:b:1', state, refusal: null, contact: null, note: null, entry, undo } });
 
-async function opened(reads: unknown[], undo: [number, unknown] = [200, { undo: { state: 'pending' } }]) {
+async function opened(reads: unknown[], undo: [number, unknown] = [200, { undo: { state: 'pending' } }], check: [number, unknown] = [200, {}]) {
   const sent: [string, unknown][] = [];
   const api = new Api(async (path, init) => {
     sent.push([path, init.body ? JSON.parse(String(init.body)) : undefined]);
-    const [status, body] = path.endsWith('undo') ? undo : [200, reads.length > 1 ? reads.shift() : reads[0]];
+    const [status, body] = path.includes('/undo') ? (path.endsWith('dryRun=true') ? check : undo) : [200, reads.length > 1 ? reads.shift() : reads[0]];
     return new Response(JSON.stringify(body), { status });
   });
   const store = new CodedStore(api, 'b');
@@ -41,7 +41,8 @@ test('pressed twice it is asked once, and a lost or half answer can be pressed a
 test('a booked coding is taken back by its key, and the line is open once the reversal is booked', async () => {
   const { store, sent, coded } = await opened([coding(), coding('booked', { state: 'pending', refusal: null }), { coding: null }]);
   await store.takeBack();
-  assert.deepEqual(sent[1], ['/api/bank/lines/b/coding/undo', { key: 'bank:b:1' }]);
+  assert.deepEqual(sent[1], ['/api/bank/lines/b/coding/undo?dryRun=true', { key: 'bank:b:1' }]);
+  assert.deepEqual(sent[2], ['/api/bank/lines/b/coding/undo', { key: 'bank:b:1' }]);
   assert.equal(coded().coding.undo?.state, 'pending');
   await store.load();
   assert.equal(store.state().kind, 'open');
@@ -58,7 +59,7 @@ test('a coding that moved meanwhile is read again, and any other refusal keeps w
   const denied = await opened([coding()], [403, { error: { code: 'forbidden', requestId: 'r' } }]);
   await denied.store.takeBack();
   assert.deepEqual(denied.coded().problems, ['You are not allowed to take a coding back.']);
-  assert.equal(denied.sent.length, 2);
+  assert.equal(denied.sent.length, 3);
 });
 
 test('a refused coding leaves the line open, and a half answer is a failure', async () => {
@@ -66,4 +67,35 @@ test('a refused coding leaves the line open, and a half answer is a failure', as
   assert.equal((await opened([coding('booked', { state: 'booked', refusal: null })])).store.state().kind, 'open');
   assert.equal((await opened([{ coding: { key: 'k', state: 'booked' } }])).store.state().kind, 'failed');
   assert.equal((await opened([{ coding: { ...coding().coding, note: 5 } }])).store.state().kind, 'failed');
+});
+
+test('under a lock the day is shown first, and the second press names it', async () => {
+  const moved = { bookedOn: '2026-04-01' };
+  const { store, sent, coded } = await opened([coding(), { coding: null }], undefined, [200, { moved }]);
+  await store.takeBack();
+  assert.deepEqual(coded().moved, moved);
+  assert.equal(sent.length, 2);
+  await store.takeBack();
+  assert.deepEqual(sent[2], ['/api/bank/lines/b/coding/undo?bookOn=2026-04-01', { key: 'bank:b:1' }]);
+  assert.equal(store.state().kind, 'open');
+});
+
+test('a lost check says nothing was taken back, and a changed lock is checked again', async () => {
+  const lost = await opened([coding()], undefined, [503, {}]);
+  await lost.store.takeBack();
+  assert.deepEqual(lost.coded().problems, ['Nothing was taken back. Press Take back again.']);
+  const changed = await opened([coding()], refusal(400, 'book_on'), [200, { moved: { bookedOn: '2026-04-01' } }]);
+  await changed.store.takeBack();
+  await changed.store.takeBack();
+  assert.equal(changed.coded().moved, undefined);
+  assert.match(changed.coded().problems[0]!, /^What is locked has changed/);
+});
+
+test('a lock answered without a day is not undone', async () => {
+  for (const moved of [null, {}, { bookedOn: 5 }]) {
+    const { store, sent, coded } = await opened([coding()], undefined, [200, { moved }]);
+    await store.takeBack();
+    assert.equal(coded().problems.length, 1);
+    assert.equal(sent.length, 2);
+  }
 });
