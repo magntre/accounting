@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -240,6 +241,8 @@ test('every route is listed with its permission', () => {
     ['POST /api/invoices/held/release', 'invoices.held.release'],
     ['POST /api/invoices/held/dismiss', 'invoices.held.dismiss'],
     ['GET /api/journals', 'journals.read'],
+    ['POST /api/journals', 'journals.book'],
+    ['POST /api/journals/:id/undo', 'journals.undo'],
     ['GET /api/sales/invoices', 'sales.read'],
     ['GET /api/sales/invoices/:id', 'sales.read'],
     ['GET /api/purchases/bills', 'purchases.read'],
@@ -288,19 +291,16 @@ test('refused codes are dismissed up to a time, written as the server writes tim
 });
 
 test('a route that books or undoes a journal by hand is refused while locked', async () => {
-  const { handler } = routes().find(({ path }) => path === '/api/journals')!;
-  const permission = Reflect.getMetadata(permissionKey, handler);
-  const own = { cookie: `__Host-session=${'u'.repeat(43)}` };
-  const again = { cookie: `__Host-session=${'v'.repeat(43)}` };
+  const own = { ...json, cookie: `__Host-session=${'u'.repeat(43)}` };
+  for (const path of ['/api/journals', `/api/journals/${randomUUID()}/undo`]) {
+    assert.deepEqual(codeOf(await send('POST', path, own, '{}')), [403, 'locked'], path);
+  }
+  unlocked = new Date(Date.now() + 60_000);
   try {
-    for (const locked of ['journals.book', 'journals.undo']) {
-      Reflect.defineMetadata(permissionKey, locked, handler);
-      assert.deepEqual(codeOf(await send('GET', '/api/journals', own)), [403, 'locked']);
-    }
-    unlocked = new Date(Date.now() + 60_000);
-    assert.equal((await send('GET', '/api/journals', again)).status, 200);
+    const again = { ...json, cookie: `__Host-session=${'v'.repeat(43)}` };
+    assert.deepEqual(codeOf(await send('POST', '/api/journals/no-id/undo', again, '{}')), [404, 'not_found']);
+    assert.deepEqual(codeOf(await send('POST', '/api/journals?dryRun=yes', again, '{}')), [400, 'bad_request']);
   } finally {
-    Reflect.defineMetadata(permissionKey, permission, handler);
     unlocked = null;
   }
 });
