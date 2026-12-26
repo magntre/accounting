@@ -3,7 +3,8 @@ import { randomUUID } from 'node:crypto';
 import { after, before, test } from 'node:test';
 import pg from 'pg';
 import { digestOf } from '../../../../libs/assistant-access/src/store.ts';
-import { assistantStore } from '../../src/assistants/store.ts';
+import { gate } from '../../../../libs/signin/src/web/limits.ts';
+import { assistantStore, mayAssist } from '../../src/assistants/store.ts';
 import { Database } from '../../src/database/database.ts';
 import { loadMigrations, migrate } from '../../src/database/migrations.ts';
 import { addUser, type Issued } from '../../src/users/users.ts';
@@ -43,7 +44,7 @@ test('a token is found by its digest, used once, and ends with its connection', 
   );
   const operator = { database: server, tenant, by: 'operator', now: now() };
   const { user } = (await addUser(operator, { name: 'Sam', provider: 'test', minutes: 30 })) as Issued;
-  const store = assistantStore(server, now);
+  const store = assistantStore(server, now, gate(4, 0, 1));
   const [grant, access, refresh] = ['grant', 'access', 'refresh'].map(digestOf) as [Buffer, Buffer, Buffer];
   const kept = { account: `${tenant}.${user}`, grant, data: { grantId: 'grant' }, expiresIn: 60 };
   await store.keep('Grant', grant, { ...kept, expiresIn: 3600 });
@@ -76,6 +77,16 @@ test('a token is found by its digest, used once, and ends with its connection', 
   assert.equal(await rows(), 0);
 
   await store.keep('Grant', grant, kept);
+  await assert.rejects(assistantStore(server, now, gate(0, 0, 1)).find('Grant', grant), /too many lookups/);
   clock.now += 61_000;
   assert.equal(await store.find('Grant', grant), undefined);
+
+  assert.equal(await mayAssist(server, kept.account), true);
+  for (const other of [user, `${randomUUID()}.${user}`, `${tenant}.${randomUUID()}`]) {
+    assert.equal(await mayAssist(server, other), false, other);
+  }
+  await server.withTenant(tenant, (client) =>
+    client.query('UPDATE users SET disabled_at = now() WHERE tenant_id = $1 AND id = $2', [tenant, user]),
+  );
+  assert.equal(await mayAssist(server, kept.account), false);
 });

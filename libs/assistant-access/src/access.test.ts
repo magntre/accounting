@@ -28,7 +28,10 @@ const rows = new Map<string, Kept & Held>();
 const key = (kind: string, digest: Buffer) => `${kind} ${digest.toString('hex')}`;
 const store: Store = {
   keep: async (kind, digest, kept) => void rows.set(key(kind, digest), { ...kept, used: false }),
-  find: async (kind, digest) => rows.get(key(kind, digest)),
+  async find(kind, digest) {
+    if (broken) throw new TypeError('no database');
+    return rows.get(key(kind, digest));
+  },
   async use(kind, digest) {
     const row = rows.get(key(kind, digest));
     if (!row || row.used || overtaken) return false;
@@ -42,6 +45,8 @@ const store: Store = {
 };
 let disabled = false;
 let overtaken = false;
+let broken = false;
+const failures: string[] = [];
 
 const access = assistantAccess({
   issuer,
@@ -51,6 +56,7 @@ const access = assistantAccess({
   clientHosts: ['assistant.example'],
   store,
   active: async () => !disabled,
+  failed: (error) => void failures.push(error.name),
   fetch: async (url) => {
     fetched.push(String(url));
     const document = documents[String(url)];
@@ -275,4 +281,13 @@ test('one client cannot revoke the tokens of another', async () => {
   const refused = await post('/oauth/revoke', { client_id: local, token: issued.refresh_token! });
   assert.equal(refused.status, 200);
   assert.ok(await access.holder(issued.access_token!));
+});
+
+test('a failing store is told to the host', async (t) => {
+  t.after(() => void (broken = false));
+  broken = true;
+  failures.length = 0;
+  const answer = await post('/oauth/token', { grant_type: 'refresh_token', client_id: web, refresh_token: 'x'.repeat(43) });
+  assert.equal(answer.status, 500);
+  assert.deepEqual(failures, ['TypeError']);
 });

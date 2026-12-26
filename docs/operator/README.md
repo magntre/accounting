@@ -90,6 +90,7 @@ proxy is named, as under [Behind a proxy](#behind-a-proxy).
 | `ACCOUNTING_SESSION_IDLE_MINUTES` | How long without a request before a session ends, to within a minute: 30, from 2 to 1440. |
 | `ACCOUNTING_SESSION_HOURS` | How long after sign-in a session ends: 12, at most 168. |
 | `ACCOUNTING_AUTHENTICATOR_KEY_FILE` | `serve`: the keys that seal authenticator app secrets, a line each of a name, a space and 32 random bytes in base64; the first seals. Keep it out of database backups; if it is lost everyone enrols again. Without it no app can be enrolled and journals by hand stay locked. |
+| `ACCOUNTING_ASSISTANTS`, `ACCOUNTING_ASSISTANT_HOSTS` | `serve`: `on` serves the sign-in addresses for AI assistants, see [AI assistants](#ai-assistants): off unless set. The hosts are those an assistant may name itself from, separated by commas: `claude.ai,chatgpt.com`. |
 
 A request body is read only once the
 request is admitted. Four sessions are looked up at a time and 200 more requests
@@ -110,6 +111,18 @@ get up to the request time to finish; give the service manager at least as long
 before it kills the process. Each request is logged as one line with a request id, the route, the
 status and the time taken, the tenant and user ids of a session, and for a failure its error class and codes, never
 its query, headers, body or an error's message.
+
+### AI assistants
+
+Not usable yet: no user can allow an assistant and there is nothing for one to call. Leave
+`ACCOUNTING_ASSISTANTS` unset. With `on`, `/oauth/authorize`, `/oauth/token`, `/oauth/revoke` and
+`/.well-known/oauth-authorization-server` answer. `/oauth/token` and `/oauth/revoke` are the only
+requests that change anything without coming from the interface's own origin. One address may ask
+`/oauth/authorize` as often as it may start a sign-in, and the others as often as `/api`; all
+addresses together get ten times that. These four refuse in OAuth's own shape, `temporarily_unavailable` for a 429. Their tokens are looked up two at a time, apart from the
+sign-in's own lookups; with 100 waiting, a further one fails and is logged as `LookupsBusy`. The server fetches the document an assistant names itself
+with, over HTTPS from the allowed hosts only, so it needs that way out. It does not start with
+`NODE_USE_ENV_PROXY`.
 
 ### Visitors' addresses in the log
 

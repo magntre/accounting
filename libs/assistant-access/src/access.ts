@@ -13,6 +13,7 @@ export type Settings = {
   store: Store;
   active: (account: string) => Promise<boolean>;
   fetch?: typeof globalThis.fetch;
+  failed?: (error: Error, response: ServerResponse) => void;
 };
 
 const loopback = (uri: string) => {
@@ -116,6 +117,7 @@ export function assistantAccess(settings: Settings) {
     },
   });
   provider.proxy = true;
+  provider.on('server_error', ({ res }, error) => settings.failed?.(error, res));
   const serve = provider.callback();
   const here = (request: IncomingMessage) => {
     request.headers['x-forwarded-proto'] = origin.protocol.slice(0, -1);
