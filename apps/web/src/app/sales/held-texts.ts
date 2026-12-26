@@ -15,7 +15,7 @@ const reasons: Record<string, string> = {
   UNPAID_CLOSED: 'It is marked as closed, but its payments come to less than its total.',
   NUMBER_IN_USE: 'Another invoice already has this number.',
   UNKNOWN_GATEWAY: 'A payment came through a gateway that has no account here yet.',
-  NO_RATE: 'It, or a payment on it, is not in the currency of the books.',
+  NO_RATE: 'There is no exchange rate for it yet, or a payment on it is in another currency.',
   BEFORE_OPENING_UNMATCHED: 'It is dated before the opening balances and matches no invoice listed in them.',
   PAYMENT_REMOVED: 'A payment already booked is no longer on it.',
   CHANGED: 'It was changed after it was booked.',

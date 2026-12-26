@@ -187,6 +187,9 @@ test('paying more than the total, or a document of nothing, is refused', () => {
   assert.equal(refusal(paidInPart([{ ...lines[0]!, gross: -100n }], paidSoFar(0n))), 'not-built');
   assert.equal(refusal(paidInPart(lines, { minor: 1n, currency: 'USD' })), 'not-built');
   assert.equal(refusal(paidInPart([{ ...lines[0]!, currency: 'USD' }], paidSoFar(1n))), 'not-built');
+  assert.deepEqual(paidInPart([{ ...lines[0]!, currency: 'USD' }], { minor: 100n, currency: 'USD' }), [
+    { currency: 'USD', net: 87n, tax: 13n, gross: 100n },
+  ]);
 });
 
 test('every tax code and reason has a label, and nothing else does', () => {

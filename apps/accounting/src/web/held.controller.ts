@@ -7,11 +7,13 @@ import {
   type HeldRequest,
 } from '../../../../libs/api/src/routes.ts';
 import { Database } from '../database/database.ts';
+import type { RateSettings } from '../fx/settings.ts';
 import { dismissHeld, listHeld, releaseHeld } from '../invoices/held.ts';
 import { decimalsOf } from '../money.ts';
 import { ApiError, rejected } from './errors.ts';
 import { Needs } from './needs.ts';
 import { dismissHeldInvoice, readHeld, releaseHeldInvoice } from './permissions.ts';
+import { ratesConfigured } from './rates.controller.ts';
 import type { SignedInRequest } from './session.controller.ts';
 
 function requested(body: unknown): HeldRequest {
@@ -27,8 +29,11 @@ function requested(body: unknown): HeldRequest {
 export class HeldController {
   #database: Database;
 
-  constructor(@Inject(Database) database: Database) {
+  #maxAgeDays: number;
+
+  constructor(@Inject(Database) database: Database, @Inject(ratesConfigured) { maxAgeDays }: RateSettings) {
     this.#database = database;
+    this.#maxAgeDays = maxAgeDays;
   }
 
   @Get(routes.heldInvoices)
@@ -51,7 +56,7 @@ export class HeldController {
   async release(@Req() request: SignedInRequest, @Body() body: unknown): Promise<HeldReleased> {
     const { tenant, user } = request.session!;
     const { invoice, content, note } = requested(body);
-    const result = await releaseHeld(this.#database, tenant, invoice, content, note, { by: user, now: new Date() });
+    const result = await releaseHeld(this.#database, tenant, invoice, content, note, { by: user, now: new Date() }, this.#maxAgeDays);
     if ('refused' in result) throw rejected(result);
     if (result.outcome === 'HELD') return { outcome: 'held', reason: result.reason };
     return { outcome: result.outcome === 'STALE' ? 'stale' : 'released', reason: null };

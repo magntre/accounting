@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { paidInPart, split } from '../countries/nz/tax.ts';
-import { bookInvoice, type Books, type Booking, type Entry } from './booking.ts';
+import { bookInvoice, bookPayments, type Books, type Booking, type Entry } from './booking.ts';
 import type { Sale, SalePayment } from './delivery.ts';
 
 const books: Books = {
@@ -95,4 +95,108 @@ test('what cannot be booked names why', () => {
   assert.equal(reason({ lines: [{ code: 'standard_sale', net: 20_000_000n, tax: 3_000_000n }] }), 'BAD_VALUE');
   assert.equal(reason({ date: '2010-09-30' }), 'BAD_VALUE');
   assert.equal(reason({ payments: [payment('a', '2026-07-09', 145_001n)] }), 'BAD_VALUE');
+});
+
+const usd: Books = {
+  ...books,
+  gateway: () => 'clearing',
+  foreign: {
+    currency: 'USD',
+    clearing: 'fx',
+    result: 'gain',
+    toHome: (minor, date) => (date < '2026-07-09' ? minor * 2n : (minor * 25n) / 10n),
+  },
+};
+const inUsd: Sale = { ...sale, currency: 'USD', lines: [{ code: 'standard_sale', net: 100_00n, tax: 15_00n }] };
+const full = (entry?: Entry) =>
+  entry?.lines.map(({ account, side, amount, currency = 'USD' }) => `${side} ${account} ${currency} ${amount}`);
+
+test('a foreign invoice is booked at the rate of its date, against the clearing account in both currencies', () => {
+  const { invoice, lines } = bookInvoice('i1', inUsd, usd) as Booking;
+  assert.deepEqual(full(invoice), [
+    'debit receivable USD 11500',
+    'credit fx USD 11500',
+    'debit fx NZD 23000',
+    'credit sales NZD 20000',
+    'credit pending NZD 3000',
+  ]);
+  assert.deepEqual(lines[0]!.home, { net: 20000n, tax: 3000n, gross: 23000n, dueGross: 0n, dueTax: 0n });
+});
+
+test('a gateway payment holds its value of the day, releases the invoice value, and the difference is the gain', () => {
+  const paid = bookInvoice('i1', { ...inUsd, payments: [{ ...payment('a', '2026-07-09', 115_00n), currency: 'USD' }] }, usd) as Booking;
+  const { entry, dues, movement } = paid.payments[0]!;
+  assert.deepEqual(full(entry), [
+    'debit clearing USD 11500',
+    'credit receivable USD 11500',
+    'debit pending NZD 3000',
+    'credit tax NZD 3000',
+    'debit fx NZD 5750',
+    'credit gain NZD 5750',
+  ]);
+  assert.deepEqual(dues, [{ line: 0, net: 10000n, tax: 1500n, gross: 11500n, home: { net: 20000n, tax: 3000n, gross: 23000n } }]);
+  assert.deepEqual(movement, { account: 'clearing', date: '2026-07-09', foreign: 11500n, home: 28750n });
+});
+
+test('part payments release the invoice value to the cent', () => {
+  const odd: Sale = { ...inUsd, lines: [{ code: 'outside', net: 100n, tax: 0n }] };
+  const rate: Books = { ...usd, foreign: { ...usd.foreign!, toHome: (minor) => (minor * 5n) / 3n } };
+  const payments = [33n, 33n, 34n].map((applied, index) => ({ ...payment(`p${index}`, '2026-07-09', applied), currency: 'USD' }));
+  const { payments: booked } = bookInvoice('i1', { ...odd, payments }, rate) as Booking;
+  const released = booked.map(({ movement, entry }) => {
+    const gain = entry.lines.find(({ account }) => account === 'gain');
+    return movement!.home - (gain ? (gain.side === 'credit' ? gain.amount : -gain.amount) : 0n);
+  });
+  assert.deepEqual(released, [55n, 55n, 56n]);
+});
+
+test('a foreign amount whose home value is over the limit is refused, for a line or a payment', () => {
+  const limitedOn = (day: string): Books => ({
+    ...usd,
+    foreign: { ...usd.foreign!, toHome: (minor, date) => (date === day ? undefined : minor * 2n) },
+  });
+  const paid = { ...inUsd, payments: [{ ...payment('a', '2026-07-10', 115_00n), currency: 'USD' }] };
+  assert.deepEqual(bookInvoice('i1', paid, limitedOn(inUsd.date)), { reason: 'BAD_VALUE' });
+  assert.deepEqual(bookInvoice('i1', paid, limitedOn('2026-07-10')), { reason: 'BAD_VALUE' });
+  assert.ok('lines' in bookInvoice('i1', paid, limitedOn('2026-07-11')));
+});
+
+test('lines are converted as a running total, so an unchanged rate leaves no gain', () => {
+  const cents: Sale = { ...inUsd, lines: [1n, 2n, -1n].map((net) => ({ code: 'outside', net, tax: 0n })) };
+  const rate: Books = { ...usd, foreign: { ...usd.foreign!, toHome: (minor) => (minor * 3n) / 2n } };
+  const payments = [{ ...payment('a', '2026-07-09', 2n), currency: 'USD' }];
+  const booking = bookInvoice('i1', { ...cents, payments }, rate) as Booking;
+  assert.deepEqual(booking.lines.map(({ home }) => home.gross), [1n, 3n, -1n]);
+  assert.ok(!booking.payments[0]!.entry.lines.some(({ account }) => account === 'gain'));
+});
+
+test('a taxed invoice paid in two parts moves its tax at its own rate and its gain at each payment rate', () => {
+  const payments = [3300n, 8200n].map((applied, index) => ({ ...payment(`p${index}`, '2026-07-09', applied), currency: 'USD' }));
+  const { payments: booked } = bookInvoice('i1', { ...inUsd, payments }, usd) as Booking;
+  assert.deepEqual(booked.map(({ dues }) => dues.map(({ tax, home }) => [tax, home.gross, home.tax])), [
+    [[430n, 6600n, 861n]],
+    [[1070n, 16400n, 2139n]],
+  ]);
+  assert.deepEqual(booked.map(({ entry }) => entry.lines.find(({ account }) => account === 'gain')?.amount), [1650n, 4100n]);
+});
+
+test('a payment before the invoice date is the time of supply', () => {
+  const dated: Books = { ...usd, foreign: { ...usd.foreign!, toHome: (minor, date) => (date < inUsd.date ? minor * 3n : minor * 2n) } };
+  const early = { ...payment('a', '2026-06-30', 115_00n), currency: 'USD' };
+  const { invoice, payments } = bookInvoice('i1', { ...inUsd, payments: [early] }, dated) as Booking;
+  assert.ok(invoice!.lines.some(({ account, amount }) => account === 'sales' && amount === 30000n));
+  assert.ok(!payments[0]!.entry.lines.some(({ account }) => account === 'gain'));
+});
+
+test('a payment in home currency on a booked foreign invoice without a rate waits, and is not posted as foreign money', () => {
+  const { lines } = bookInvoice('i1', inUsd, usd) as Booking;
+  const later = [payment('a', '2026-07-09', 115_00n)];
+  assert.deepEqual(bookPayments('USD', lines, 0n, later, books), { reason: 'NO_RATE' });
+  assert.deepEqual(reason({ payments: [{ ...later[0]!, currency: 'USD' }] }), 'NO_RATE');
+});
+
+test('a foreign invoice without its rate, or paid in another currency, waits', () => {
+  assert.equal(reason({ currency: 'USD' }), 'NO_RATE');
+  const other = payment('a', '2026-07-09', 115_00n);
+  assert.deepEqual(bookInvoice('i1', { ...inUsd, payments: [other] }, usd), { reason: 'NO_RATE' });
 });

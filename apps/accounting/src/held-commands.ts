@@ -1,4 +1,5 @@
 import { exit, refuse, type Command } from './command.ts';
+import { rateSettings } from './fx/settings.ts';
 import { dismissHeld, listHeld, releaseHeld } from './invoices/held.ts';
 import { formatAmount } from './money.ts';
 
@@ -22,8 +23,10 @@ const list: Command = {
 const release: Command = {
   required: ['tenant', 'invoice', 'content', 'note'],
   writes: true,
-  act: async ({ database }, { tenant, invoice, content, note, by }, output) => {
-    const result = await releaseHeld(database, tenant!, invoice!, content!, note!, { by: by ?? 'operator', now: new Date() });
+  act: async ({ database }, { tenant, invoice, content, note, by }, output, _host, env) => {
+    const { maxAgeDays } = rateSettings(env);
+    const who = { by: by ?? 'operator', now: new Date() };
+    const result = await releaseHeld(database, tenant!, invoice!, content!, note!, who, maxAgeDays);
     if ('refused' in result) return refuse(result, output);
     if (result.outcome === 'HELD') {
       output.warn(`still held: ${result.reason}`);

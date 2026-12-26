@@ -83,6 +83,7 @@ test('the listener starts with the feed limits and stops', async (t) => {
       core: { address: '127.0.0.1:1', ca: serverCa.cert, secret: () => 'secret' },
       issuer: 'core',
     },
+    4,
     {} as Database,
     () => {},
   );

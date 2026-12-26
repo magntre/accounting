@@ -22,9 +22,9 @@ gives it any, and own nothing. `migrate` grants it what it needs.
 | `ACCOUNTING_MIGRATOR_DATABASE_PASSWORD_FILE` | `migrate` | A file holding that role's password. |
 | `ACCOUNTING_DATABASE_PASSWORD_FILE` | every other command | A file holding that role's password. |
 | `ACCOUNTING_BANK_FILE_BYTES` | `bank import` | Largest statement file: 1048576 unless set. |
-| `ACCOUNTING_RATE_MAX_CHANGE_PERCENT` | `rates`, `bank code`, `serve` | The largest move from the previous date a rate may make without `--confirm`: 10. |
-| `ACCOUNTING_RATE_MAX_AGE_DAYS` | `rates list --date`, `bank code`, `serve` (coding a foreign line) | How many days back a date without a rate may look: 4. |
-| `ACCOUNTING_RATE_RANGES` | `rates`, `bank code`, `serve` | Plausible home value of one unit, such as `USD:1-3,EUR:1.2-3`, replacing the usual range of each currency named. |
+| `ACCOUNTING_RATE_MAX_CHANGE_PERCENT` | `rates`, `bank code`, `serve` | The largest move from the previous date a rate may make without `--confirm`: 10. `listen` and `held release` also refuse to start on a malformed value. |
+| `ACCOUNTING_RATE_MAX_AGE_DAYS` | `rates list --date`, `bank code`, `serve` (coding a foreign line, releasing a held invoice), `listen`, `held release` | How many days back a date without a rate may look: 4. |
+| `ACCOUNTING_RATE_RANGES` | `rates`, `bank code`, `serve` | Plausible home value of one unit, such as `USD:1-3,EUR:1.2-3`, replacing the usual range of each currency named. `listen` and `held release` also refuse to start on a malformed value. |
 | `ACCOUNTING_CORE_ADDRESS` | commands that call the ledger, and `serve` | `host:port` of the core's token service. |
 | `ACCOUNTING_CORE_CA` | commands that call the ledger, and `serve` | A PEM file with the authority of the core's certificate. |
 | `ACCOUNTING_CORE_SECRET_FILE` | commands that call the ledger, and `serve` | A file holding this plugin's secret. |

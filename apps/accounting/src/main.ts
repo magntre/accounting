@@ -6,6 +6,7 @@ import { run } from './commands.ts';
 import { Database } from './database/database.ts';
 import { readBounded } from './input.ts';
 import { connect, Ledger } from './ledger.ts';
+import { rateSettings } from './fx/settings.ts';
 import { startFeedListener } from './listen.ts';
 import { ledgerDelivers, listenSettings } from './settings.ts';
 import { startWeb } from './web/serve.ts';
@@ -52,7 +53,7 @@ process.exitCode = await run(
     listen: async (database) => {
       const settings = listenSettings(process.env);
       const stopped = once(stopSignal(), 'abort');
-      const listener = await startFeedListener(settings, database, (event, fields) =>
+      const listener = await startFeedListener(settings, rateSettings(process.env).maxAgeDays, database, (event, fields) =>
         console.log(JSON.stringify({ event, ...fields })),
       );
       await stopped;

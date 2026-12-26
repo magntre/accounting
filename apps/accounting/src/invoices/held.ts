@@ -133,6 +133,7 @@ export async function releaseHeld(
   content: string,
   note: string,
   by: By,
+  maxAgeDays: number,
 ): Promise<Verdict | Refused> {
   const bad = judgeNote(note);
   if (bad) return bad;
@@ -141,7 +142,7 @@ export async function releaseHeld(
     const item = await itemOf(client, tenant, invoiceId, by.now);
     if (!item) return notHeld;
     if (item.content !== content) return heldChanged;
-    const book = (within: PoolClient, sent: Delivery, payments: string[]) => recordSale(within, tenant, sent, payments);
+    const book = (within: PoolClient, sent: Delivery, payments: string[]) => recordSale(within, tenant, sent, payments, maxAgeDays);
     const verdict = await keepDelivery(client, tenant, item.caller, item.delivery, item.body, book, { again: true });
     if (verdict.outcome === 'ACCEPTED' || verdict.outcome === 'UNCHANGED') {
       await resolve(client, tenant, item, 'released', note, by);

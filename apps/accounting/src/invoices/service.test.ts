@@ -12,7 +12,7 @@ const claims = { tenant, sub: 'billing' } as never;
 
 function served(database = {} as Database) {
   const logged: unknown[] = [];
-  const service = invoiceService(database, (event, fields) => logged.push([event, fields]));
+  const service = invoiceService(database, (event, fields) => logged.push([event, fields]), 4);
   const methods = servedMethods([service], invoiceMethods);
   return { methods, logged };
 }
@@ -84,7 +84,7 @@ test('a missing account role is named to the sender, to the log and to who relea
   const reason = 'no account has the role sales';
   await assert.rejects(methods[1]!.handler({ invoice: null }, claims, () => {}), { code: status.UNAVAILABLE, message: reason });
   assert.deepEqual(logged, [['invoice not taken', { tenant, sub: 'billing', invoice: undefined, reason }]]);
-  const released = await releaseHeld(lacksRole, tenant, 'i-1', 'hash', 'set', { by: 'test', now: new Date() });
+  const released = await releaseHeld(lacksRole, tenant, 'i-1', 'hash', 'set', { by: 'test', now: new Date() }, 4);
   assert.deepEqual(released, { refused: [{ code: 'no_role', value: 'sales', message: reason }], more: 0 });
 });
 
