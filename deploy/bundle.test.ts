@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
@@ -31,7 +31,8 @@ const fakeDocker = `#!/bin/sh
 echo "$*" >> "$CALLS"
 case "$*" in
   *" --no-deps migrate") [ "\${BROKEN:-}" != ledger ] || exit 1 ;;
-  *" --no-deps accounting-migrate") [ "\${BROKEN:-}" != accounting ] || exit 1 ;;
+  *" --no-deps accounting-migrate") echo "\${AFTER:-60}" > "$CALLS.applied"; [ "\${BROKEN:-}" != accounting ] || exit 1 ;;
+  *schema_migrations*) [ -z "\${UNREADABLE:-}" ] || exit 1; cat "$CALLS.applied" 2> /dev/null || echo 60 ;;
   *" --no-deps books check") [ "\${BROKEN:-}" != check ] || exit 1 ;;
   *" postgres psql -XAtq "*) [ "\${BROKEN:-}" != listing ] || exit 1; printf '%s\\n' \${TENANTS-} ;;
   *" --no-deps books outbox check --tenant "?*) [ "\${BROKEN:-}" != waiting ] || exit 1 ;;
@@ -251,6 +252,60 @@ test('a failed step says what stays stopped, and a failure of accounting leaves 
     assert.equal(/ up --detach --force-recreate core ledger$/m.test(calls), ledgerStarts, broken);
     assert.doesNotMatch(calls, / up --detach accounting$/m);
   }
+});
+
+test('a failed update says whether the old version still starts, and keeps its images', (t) => {
+  const box = sandbox(t);
+  mkdirSync(box.bundle);
+  writeFileSync(join(box.bundle, 'web.env'), '');
+  const images = join(box.bundle, 'images.env');
+  const first = setup(box, { BROKEN: 'accounting' });
+  assert.doesNotMatch(first.stderr, /old version|dump/);
+  assert.equal(setup(box).status, 0);
+  const old = readFileSync(images, 'utf8').replace(/^ACCOUNTING_IMAGE=.*$/m, 'ACCOUNTING_IMAGE=sha256:old');
+  writeFileSync(images, old);
+  writeFileSync(box.calls, '');
+  const unchanged = setup(box, { BROKEN: 'accounting', MAGNTRE_WEB_PORT: '9443' }).stderr;
+  assert.doesNotMatch(readFileSync(box.calls, 'utf8'), / up --detach .*accounting/m, 'setup starts nothing by itself');
+  assert.match(unchanged, /have a dump of both databases first/);
+  const home = box.bundle;
+  assert.ok(
+    unchanged.includes(
+      `nothing was changed, start the old version with:\ncp -p '${images}.previous' '${images}' && ` +
+        `MAGNTRE_HOME='${home}' MAGNTRE_CA='${home}/ca' MAGNTRE_WEB_PORT='9443' docker compose -p 'magntre' --env-file '${home}/web.env' ` +
+        `--env-file '${images}' -f '${join(deploy, 'compose.yaml')}' ` +
+        'up --detach --no-deps accounting-outbox accounting-feed accounting\n',
+    ),
+    unchanged,
+  );
+  for (const attempt of [1, 2]) {
+    const changed = setup(box, { BROKEN: 'check', AFTER: '69' }).stderr;
+    assert.match(changed, /9 migrations were applied, the old version will not start/, `attempt ${attempt}`);
+    assert.doesNotMatch(changed, /start the old version with/);
+  }
+  assert.equal(readFileSync(`${images}.previous`, 'utf8'), old);
+  assert.equal(setup(box).status, 0);
+  assert.ok(!existsSync(join(box.bundle, 'update.unfinished')));
+  const unreadable = setup(box, { BROKEN: 'accounting', UNREADABLE: '1' }).stderr;
+  assert.match(unreadable, /cannot tell whether a migration was applied/);
+  const readableAgain = setup(box, { BROKEN: 'accounting' }).stderr;
+  assert.match(readableAgain, /cannot tell whether a migration was applied/, 'a count read too late is not trusted');
+  assert.equal(setup(box).status, 0);
+  assert.match(setup(box, { BROKEN: 'accounting', AFTER: '50' }).stderr, /cannot tell whether a migration was applied/);
+  assert.doesNotMatch(setup(box, { BROKEN: 'ledger' }).stderr, /old version|restore the dumps/);
+  for (const name of ['CORE', 'LEDGER']) {
+    assert.equal(setup(box).status, 0);
+    const older = readFileSync(images, 'utf8').replace(new RegExp(`^${name}_COMMIT=.*$`, 'm'), `${name}_COMMIT=older`);
+    writeFileSync(images, older);
+    const moved = setup(box, { BROKEN: 'accounting' }).stderr;
+    assert.match(moved, /the core or the ledger was updated too/, name);
+    assert.doesNotMatch(moved, /start the old version with/);
+  }
+  assert.equal(setup(box).status, 0);
+  rmSync(join(box.bundle, 'web.env'));
+  const without = setup(box, { BROKEN: 'accounting' }).stderr;
+  assert.match(without, / up --detach --no-deps accounting-outbox accounting-feed$/m);
+  assert.doesNotMatch(without, /web\.env/);
 });
 
 test('the web server is started only where web.env exists', (t) => {

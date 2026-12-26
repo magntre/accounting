@@ -11,6 +11,7 @@ export type Journal = { lines: JournalLine[]; unchanged: () => Promise<boolean> 
 const last = '9999-12-31';
 const pageSize = 1_000;
 const attempts = 3;
+export const pageLimit = 2_000;
 
 const totalsOf = (rows: TrialBalanceRow[]) =>
   rows
@@ -31,16 +32,21 @@ function summed(lines: JournalLine[]): string {
   return totalsOf(rows);
 }
 
+const endless = (gave: string, account: string, ledgerId: string) =>
+  new Error(`the ledger gave ${gave} for account ${account} of ledger ${ledgerId}: the journal was not read`);
+
 async function linesOf(ledger: Reads, tenant: string, ledgerId: string, account: string): Promise<JournalLine[]> {
   const lines: JournalLine[] = [];
   let page = '';
-  do {
+  for (let pages = 0; pages < pageLimit; pages += 1) {
     const asked = { from_date: earliest, to_date: last, page_size: pageSize, page_token: page };
     const found = await ledger.listAccountLines(tenant, ledgerId, account, asked);
     for (const line of found.lines) lines.push({ ...line, account_id: account });
+    if (!found.next_page_token) return lines;
+    if (found.next_page_token === page) throw endless('the same page again', account, ledgerId);
     page = found.next_page_token;
-  } while (page);
-  return lines;
+  }
+  throw endless(`a next page ${pageLimit} times`, account, ledgerId);
 }
 
 export async function walkJournal(ledger: Reads, tenant: string, ledgerId: string, chart: ChartAccount[]): Promise<Journal> {

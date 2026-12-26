@@ -40,6 +40,7 @@ test('a page outside the second row marks the one it was reached from', () => {
   assert.equal(listedAt('/purchases/bills/9f?from=list'), 'purchases/bills');
   assert.equal(listedAt('/purchases/bills'), 'purchases/bills');
   assert.equal(listedAt('/settings/journals/9f'), 'settings/journals');
+  assert.equal(listedAt('/settings/journals/new?from=9f'), 'settings/journals');
 });
 
 test('every section has its own colour and pale tint, light and dark', () => {
@@ -54,7 +55,7 @@ test('every section has its own colour and pale tint, light and dark', () => {
 });
 
 test('every page in the menu has a screen', () => {
-  const routes = readFileSync(new URL('./routes.ts', import.meta.url), 'utf8');
+  const routes = readFileSync(new URL('./page-routes.ts', import.meta.url), 'utf8');
   for (const { path } of menu.flatMap((section) => section.pages)) assert.ok(routes.includes(`'${path}': {`), path);
 });
 

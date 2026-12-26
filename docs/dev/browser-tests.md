@@ -26,10 +26,13 @@ the test. Specs that answer `/api/session` in the browser instead prove nothing 
 
 ## What fails a test
 
-A console error, an uncaught error, a content policy violation or a request to another origin. A test that expects one
-names it in `expectedProblems`, and then fails if it does not happen.
+A console error, an uncaught error, a content policy violation or a request to another origin. Only the tests of this
+watch, in `fixtures.spec.ts`, may expect one: they name it in `expectedProblems`, and then fail if it does not happen. A
+spec does not name `fetch` either, so that none replaces it in the page. What a screen does with a refused request is
+tested in a unit test.
 
-`accessibilityFaults` checks a page against the WCAG 2.0 to 2.2 A and AA rules of axe. It finds only part of what
+`accessibilityFaults` checks a page against the WCAG 2.0 to 2.2 A and AA rules of axe, run in the page itself, which is
+far quicker than axe's default of finishing in a second page. A page with a frame of another origin would need that default. It finds only part of what
 makes a page hard to use, so a screen's test also checks that its important values are visible.
 
 Specs are `tests/**/*.spec.ts` and take `test` from `tests/fixtures.ts`. Nothing under `tests/` may skip a test, soften an
@@ -52,7 +55,9 @@ The network of the stack is internal, so a test cannot reach a real system.
 
 ## The image and the certificate
 
-The browsers come from Playwright's own image, pinned by digest in `apps/web-e2e/Dockerfile`. To update it, change the
+The browsers come from Playwright's own image, pinned by digest in `apps/web-e2e/Dockerfile`. Its packages are only
+those of Playwright and axe, copied from an `npm ci` stage written exactly as the app image's, so Docker runs it once.
+A spec that needs another package adds a `COPY` for it, and a unit test names one that is missing. To update the image, change the
 tag, the digest and `@playwright/test` together. A test checks that the tag matches the package; the digest is checked by
 whoever reviews the change.
 

@@ -16,6 +16,12 @@ const all = <T>(list: readonly T[] | undefined, is: (each: T) => boolean) => Arr
 
 export const linePath = (route: string, line: string) => `/${route.replace(':line', encodeURIComponent(line))}`;
 
+const textOrNull = (value: unknown) => value === null || typeof value === 'string';
+
+const contactOrNull = (value: { name?: unknown } | null | undefined) => value === null || typeof value?.name === 'string';
+
+export type Annotation = { readonly contact?: { readonly name: string }; readonly note?: string };
+
 export async function codingChoices(api: Api, line: string): Promise<CodingChoices> {
   const body = (await api.get(linePath(routes.codingChoices, line))) as CodingChoices | undefined;
   const whole =
@@ -27,8 +33,8 @@ export async function codingChoices(api: Api, line: string): Promise<CodingChoic
   return body;
 }
 
-export async function codingPlan(api: Api, line: string, parts: readonly object[]): Promise<CodingPlan> {
-  const body = (await api.post(linePath(routes.codingPlan, line), { parts })) as CodingPlan | undefined;
+export async function codingPlan(api: Api, line: string, parts: readonly object[], about: Annotation): Promise<CodingPlan> {
+  const body = (await api.post(linePath(routes.codingPlan, line), { parts, ...about })) as CodingPlan | undefined;
   const whole =
     texts(body, ['plan', 'date']) &&
     isMoney(body!.amount) &&
@@ -36,13 +42,16 @@ export async function codingPlan(api: Api, line: string, parts: readonly object[
     all(body!.tax, (each) => texts(each, ['code']) && isMoney(each.net) && isMoney(each.tax) && isMoney(each.gross)) &&
     all(body!.paid, (each) => texts(each, ['kind', 'number']) && isMoney(each.amount) && isMoney(each.tax)) &&
     all(body!.warnings, (each) => typeof each === 'string') &&
-    all(body!.hints, (each) => typeof each === 'string');
+    all(body!.hints, (each) => typeof each === 'string') &&
+    contactOrNull(body!.contact) &&
+    textOrNull(body!.note) &&
+    (body!.rate === null || texts(body!.rate, ['quoted', 'quote', 'date', 'source']));
   if (!whole) throw badAnswer();
   return body!;
 }
 
-export async function saveCoding(api: Api, line: string, parts: readonly object[], plan: string): Promise<void> {
-  const body = (await api.post(linePath(routes.coding, line), { parts, plan })) as Partial<CodingSaved> | undefined;
+export async function saveCoding(api: Api, line: string, parts: readonly object[], about: Annotation, plan: string): Promise<void> {
+  const body = (await api.post(linePath(routes.coding, line), { parts, ...about, plan })) as Partial<CodingSaved> | undefined;
   const state = body?.coding?.state;
   if (state !== 'pending' && state !== 'booked') throw badAnswer();
 }
@@ -57,6 +66,8 @@ export async function lineCoding(api: Api, line: string): Promise<Coding | null>
   const whole =
     typeof coding?.key === 'string' &&
     settled(coding) &&
+    contactOrNull(coding.contact) &&
+    textOrNull(coding.note) &&
     all(coding.entry, (each) => texts(each, ['code', 'name']) && (each.side === 'debit' || each.side === 'credit') && isMoney(each.amount)) &&
     (coding.undo === null || (typeof coding.undo === 'object' && settled(coding.undo)));
   if (!whole) throw badAnswer();

@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import { after, before, test } from 'node:test';
-import { inflateRawSync } from 'node:zlib';
 import pg from 'pg';
 import { Database } from '../../src/database/database.ts';
 import { loadMigrations, migrate } from '../../src/database/migrations.ts';
@@ -12,7 +11,9 @@ import { setTimeout } from 'node:timers/promises';
 import { run, type Host } from '../../src/commands.ts';
 import { readCsv } from '../../src/csv.ts';
 import { findContact } from '../../src/invoices/directory.ts';
-import { exportedTables, leftOutTables, snapshot } from '../../src/reports/everything.ts';
+import { expectedHere, exportedTables, leftOutTables, snapshot } from '../../src/reports/everything.ts';
+import { openArchive } from '../../src/restore/archive.ts';
+import { entries } from '../zip-entries.ts';
 
 const name = `test_${randomUUID().replaceAll('-', '')}`;
 const at = (user: string, database = name) => ({ connectionString: `postgres://${user}@postgres:5432/${database}` });
@@ -50,19 +51,8 @@ after(async () => {
   await connected('postgres', (client) => client.query(`DROP DATABASE ${name}`), 'postgres');
 });
 
-function entries(bytes: Buffer): Map<string, Buffer> {
-  const found = new Map<string, Buffer>();
-  for (let from = 0; bytes.readUInt32LE(from) === 0x04034b50; ) {
-    const [packed, length] = [bytes.readUInt32LE(from + 18), bytes.readUInt16LE(from + 26)];
-    const data = from + 30 + length;
-    found.set(bytes.toString('utf8', from + 30, data), inflateRawSync(bytes.subarray(data, data + packed)));
-    from = data + packed;
-  }
-  return found;
-}
-
 test('every table of a tenant is exported or left out by name', async () => {
-  assert.deepEqual(leftOutTables, ['assistant_proposals', 'assistant_tokens', 'authenticators', 'link_codes', 'sessions']);
+  assert.deepEqual(leftOutTables, ['assistant_tokens', 'authenticators', 'link_codes', 'sessions']);
   await connected('postgres', async (client) => {
     const { rows } = await client.query(
       "SELECT table_name AS name FROM information_schema.columns WHERE table_schema = 'public' AND column_name = 'tenant_id'",
@@ -101,6 +91,16 @@ test('an export holds every row of its own tenant, page by page, under the hashe
     assert.equal(rows.length, 1);
   });
   const bytes = await readFile(out);
+  const archive = await openArchive(out, await server.withTenant(mine, expectedHere));
+  assert.ok('rows' in archive, JSON.stringify(archive));
+  const read = async (table: string) => {
+    const rows: (string | null)[][] = [];
+    for await (const batch of archive.rows(table)) rows.push(...batch);
+    return rows;
+  };
+  assert.equal((await read('accounts')).length, 450);
+  assert.deepEqual((await read('history_files')).map((row) => row[3]).sort(), kept.map((file) => `\\x${file.toString('hex')}`).sort());
+  await archive.close();
   await rm(folder, { recursive: true });
   const found = entries(bytes);
   const manifest = JSON.parse(found.get('manifest.json')!.toString());

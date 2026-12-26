@@ -1,15 +1,31 @@
 # Export everything
 
+The export is one zip file with everything the business owns, to keep or to move
+elsewhere. Tried on commit `4f880071`, 2026-12-26.
+
+## Write the export
+
+The export is written into a folder of the server, so it takes the longer form of
+the `books` command under [Books](../../deploy/README.md#books), with the folder
+mounted. `<folder>` is the full path of a folder that exists and that the
+container's user (uid 1000) can write to, and `<tenant>` is the id in
+`$MAGNTRE_HOME/tenant`. `books` is written twice after the options: first the
+service, then the first word of the command's name.
+
 ```sh
-docker run --rm <settings> -v <folder>:/export accounting books export --tenant <tenant> --out /export/books.zip
+docker compose -p magntre --env-file "$MAGNTRE_HOME/images.env" -f deploy/compose.yaml \
+  run --rm -T -v <folder>:/export books books export --tenant <tenant> --out /export/books.zip
 ```
+
+## What is in the file
 
 `books export` writes a zip of CSV files of
 every table the business owns, and `manifest.json`, which gives the `format` of
 the archive (2), when it `began`, the last `migration` of the database (a name such as `0001_books.sql`; they are
 numbered in the order they ran), under `tables` each table's number of `rows`,
 its `columns` with their `name` and database `type`, and its `files` with their `name`, `sha256` and `bytes`, and under `leftOut` the
-tables not exported: sessions, sign-in codes, authenticators and assistant tokens. A table's file is named by its own
+tables not exported: sessions, sign-in codes, authenticators and assistant tokens. Of the proposals an assistant
+prepared, only confirmed ones are exported. A table's file is named by its own
 hash, and one table can have several, each with the heading row, to be read in
 the order listed. `format` is the version of this layout of files and manifest,
 not of the tables. It goes up when a reader can rely on something new: 2 promises `migration`, `columns`, `empty` and
@@ -49,10 +65,13 @@ together.
 The journal is kept by the ledger, so the command needs the [ledger and core settings](database-and-settings.md#settings) that posting
 needs, and the grant of `ledger.read`. It reads the journal just before the database, a page at a time, and checks that the
 balances of the ledger did not change meanwhile. If they did three times running, if an entry was booked before
-the database was read, or if the ledger does not answer, the command fails and leaves no file. `--without-ledger` writes the export without the journal and the trial
+the database was read, if the ledger does not answer, or if it gives the same page of an account again or a next page of one account 2,000
+times (two million lines at full pages), the command fails and leaves no file. `--without-ledger` writes the export without the journal and the trial
 balances, for when the ledger is gone. The manifest says under `ledger` whether they are `included`, and how many
 `postingsNotBooked` there are: bookings the books do not show as booked. The journal is what
 the ledger holds, so one of them is in it only if the ledger took it and the books have not heard yet.
+
+## Keep the file safe
 
 The command creates the file itself, readable by its owner alone, refuses to
 overwrite one, and removes it if the export fails or is stopped with `SIGINT` or
@@ -79,7 +98,8 @@ the name, accepted or not: see its status. It is the whole return again, except
 for a period filed elsewhere, where it is the change only and says `change only`.
 `plain/0-read-me.txt` says what every column holds,
 and `manifest.json` lists each under `plain` with its `name`, `rows`, `sha256`
-and `bytes`. Nothing reads the zip back in.
+and `bytes`. [A restore](restore.md) reads the tables and the kept files back, and `plain/`
+only to compare the trial balances.
 
 The journal is in `plain/7-journal.csv`, every entry of the ledger by date. `plain/8-trial-balances.csv` holds
 the balances at the end of each financial year and on the day of the export, added up from that journal; an

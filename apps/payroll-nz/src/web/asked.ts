@@ -57,9 +57,13 @@ export function frequency(value: unknown): PayFrequency {
   return cycle;
 }
 
+export function asked(request: Request, name: string): string | undefined {
+  return new URL(request.url ?? '/', 'https://unused').searchParams.get(name) ?? undefined;
+}
+
 export function dayAsked(request: Request): CalendarDate | undefined {
-  const day = new URL(request.url ?? '/', 'https://unused').searchParams.get('day');
-  return day === null ? undefined : date(day);
+  const day = asked(request, 'day');
+  return day === undefined ? undefined : date(day);
 }
 
 export function done<Result>(result: Result | Refused): Result {

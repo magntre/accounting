@@ -1,0 +1,64 @@
+import type { ErrorDetail } from '../../../../../libs/web/src/errors.ts';
+import type { ApiError } from '../api.ts';
+
+export type Twice = { text: string; bill?: string };
+export type NotApproved = { changed: boolean; said: string[]; twice: Twice[] };
+export type Looked = { readonly currency: string | null; readonly dated: string };
+
+const words: Readonly<Record<string, readonly [whole: string, line?: string]>> = {
+  supplier: ['The draft names no supplier.'],
+  number: ['The draft has no bill number.'],
+  date: ['The draft has no bill date.'],
+  before_opening: ['The bill is dated on or before the opening date of the books. An unpaid older bill is entered as an open item.'],
+  due_date: ['The due date is before the bill date.'],
+  lines: ['The draft has no lines.'],
+  total: ['A bill must total more than zero.'],
+  bill_exists: ['This supplier already has a bill with this number.'],
+  supply_info: ['Say whether you hold the tax invoice.'],
+  account: ['A line has no account a bill can use.', 'has no account a bill can use.'],
+  amount: ['A line has no amount.', 'has no amount, or an amount of zero.'],
+  'not-registered': ['The business is not registered for tax on the bill date.', 'has a tax code or tax, but the business is not registered for tax on the bill date.'],
+  tax_code: ['A line needs a tax code for a purchase.', 'needs a tax code for a purchase.'],
+  'unknown-tax-code': ['A line needs a tax code for a purchase.', 'needs a tax code for a purchase.'],
+  'tax-reason': ['A line has a tax code a bill cannot use.', 'has a tax code a bill cannot use.'],
+  tax_amount: ['A line has a tax amount that does not fit its tax code.', 'has a tax amount that does not fit its tax code.'],
+  'not-built': ['This kind of tax cannot be booked yet.', 'has a kind of tax that cannot be booked yet.'],
+  no_chart: ['The chart of accounts has no account for bills to pay yet. An administrator sets it.'],
+  no_books: ['The books are not set up yet.'],
+  no_role: ['The account for exchange between currencies is not set. An administrator sets it.'],
+  too_large: ['The amounts are too large to book.', 'has an amount that is too large to book.'],
+  'filing-months': ['The GST settings cannot be used on the bill date. Ask the person who runs the server.'],
+  month: ['The GST settings cannot be used on the bill date. Ask the person who runs the server.'],
+};
+
+const likely: Readonly<Record<string, string>> = {
+  likely_coded: 'A bank line around this date is already coded as a purchase of the same amount.',
+  likely_bill: 'This supplier has another bill for the same amount.',
+};
+
+function sentence({ code, row, column }: ErrorDetail, { currency, dated }: Looked): string {
+  if (code === 'no_rate') return `There is no exchange rate for ${currency} on ${dated}. An administrator loads the rates.`;
+  if (code === 'not-built' && column === 'currency') {
+    return `A bill in ${currency} cannot be booked. Bills in EUR, USD and the currency of your books can.`;
+  }
+  const known = Object.hasOwn(words, code) ? words[code] : undefined;
+  if (!known) return row ? `Line ${row} could not be accepted.` : 'This could not be accepted.';
+  const [whole, line] = known;
+  return row && line ? `Line ${row} ${line}` : whole;
+}
+
+export function notApproved(error: ApiError, looked: Looked): NotApproved {
+  const nothing = { changed: false, said: [], twice: [] };
+  if (error.details.length) {
+    const asks = ({ code }: ErrorDetail) => Object.hasOwn(likely, code);
+    if (error.details.every(asks)) {
+      return { ...nothing, twice: error.details.map(({ code, value }) => ({ text: likely[code]!, ...(code === 'likely_bill' && { bill: value }) })) };
+    }
+    return { ...nothing, said: [...new Set(error.details.filter((detail) => !asks(detail)).map((detail) => sentence(detail, looked)))] };
+  }
+  if (error.code === 'conflict') return { ...nothing, changed: true };
+  if (error.code === 'too_large') return { ...nothing, said: [words['too_large']![0]] };
+  if (error.status === 403) return { ...nothing, said: ['You are not allowed to approve bills.'] };
+  if (error.retryable) return { ...nothing, said: ['It may not have been approved. Press Approve again: a bill is only booked once.'] };
+  return { ...nothing, said: ['It could not be approved. Nothing was booked.'] };
+}

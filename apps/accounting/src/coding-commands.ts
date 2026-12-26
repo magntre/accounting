@@ -1,6 +1,7 @@
 import { liveMatch, planCoding, saveCoding, type Planned } from './bank/coding.ts';
 import { planConversion, saveConversion, type Conversion } from './bank/conversion.ts';
 import { partsBytes, readParts } from './bank/parts.ts';
+import { lateFor, lateLedger, previewUndo } from './books/late.ts';
 import { planReversal, saveReversal } from './books/reversal.ts';
 import { exit, refuse, type Command, type Output } from './command.ts';
 import { isTenant as isUuid } from './database/database.ts';
@@ -86,10 +87,11 @@ const convert: Command = {
 
 const undo: Command = {
   required: ['tenant', 'line'],
+  optional: ['book-on'],
   flags: ['book'],
   writes: true,
-  ledger: ({ book }) => book !== undefined,
-  act: async (services, { tenant, line, book, by }, output) => {
+  ledger: lateLedger,
+  act: async (services, { tenant, line, book, by, 'book-on': bookOn }, output) => {
     const { database } = services;
     const nothing = refused({ code: 'not_coded', message: 'there is no coded line with this id' });
     if (!isUuid(line!)) return refuse(nothing, output);
@@ -106,15 +108,17 @@ const undo: Command = {
       }
       if (match.state === 'pending') return exit.failed;
     }
+    const late = await lateFor(services, tenant!, bookOn, output.warn);
     if (!book) {
       output.say(`undo of ${match.key} (${match.state}): a reversal with debit and credit swapped`);
-      output.say('nothing is written; to book it, run this again with --book');
-      return exit.done;
+      const original = match.state === 'booked' ? await planReversal(database, tenant!, match.key) : undefined;
+      if (original && 'refused' in original) return refuse(original, output);
+      return previewUndo(services, tenant!, original, late, output);
     }
     const original = await planReversal(database, tenant!, match.key);
     if ('refused' in original) return refuse(original, output);
     const event = { tenant: tenant!, at: new Date(), by: { operator: by ?? 'operator' }, action: 'undone' as const, subject: line };
-    const id = await saveReversal(database, tenant!, original, (client) => record(client, event));
+    const id = await saveReversal(database, tenant!, original, (client) => record(client, event), late);
     if (typeof id !== 'string') return refuse(id, output);
     const sent = await send(delivery(services, tenant!, 'bank-undo', output), id, output);
     return delivered === exit.done ? sent : delivered;

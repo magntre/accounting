@@ -2,7 +2,7 @@ import { signal } from '@angular/core';
 import { ApiError, type Api } from '../api.ts';
 import { difference, emptyLine, copied, codesFor, proposed, request, totals, typedSide, type DraftLine, type Side } from './journal-draft.ts';
 import { checkJournal, choices, journal, writeJournal, type Journal, type JournalChoices, type JournalPlan } from './journals-api.ts';
-import { problems } from './journals-texts.ts';
+import { chooseDate, problems, readAgain } from './journals-texts.ts';
 
 export type Draft = { readonly date: string; readonly reason: string; readonly lines: readonly DraftLine[] };
 
@@ -77,7 +77,9 @@ export class WriteStore {
       this.#dated = date;
       this.#loaded.set({ kind: 'ready', choices: found });
     } catch (error) {
-      this.#step.set({ kind: 'failed', words: problems(failure(error), 'read') });
+      const refused = failure(error);
+      if (this.#draft().date !== date) return;
+      this.#step.set({ kind: 'failed', words: problems(refused, 'read') });
     }
   }
 
@@ -131,10 +133,16 @@ export class WriteStore {
   async send(): Promise<Journal | undefined> {
     const now = this.#loaded();
     const step = this.#step();
-    if (now.kind !== 'ready' || step.kind === 'sending' || !this.balanced()) return undefined;
+    if (now.kind !== 'ready' || step.kind === 'sending') return undefined;
     const { date, reason, lines } = this.#draft();
+    if (!date) {
+      this.#step.set({ kind: 'failed', words: [chooseDate] });
+      return undefined;
+    }
+    if (!this.balanced()) return undefined;
     if (date !== this.#dated) {
       await this.#choose(date);
+      if (this.#dated === date) this.#step.set({ kind: 'failed', words: [readAgain] });
       return undefined;
     }
     const body = request(this.#id, date, reason, lines, now.choices.registered, this.#decimals());

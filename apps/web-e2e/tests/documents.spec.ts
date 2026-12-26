@@ -1,3 +1,4 @@
+import { draft, draftBill } from './drafts.ts';
 import { expect, test } from './fixtures.ts';
 
 test.use({ baseURL: 'https://accounting:8443' });
@@ -73,40 +74,44 @@ test('an invoice opens from its row by keyboard, to its lines and payments', asy
   await expect(page).toHaveURL('/sales/invoices?show=all&search=1042');
 });
 
-test('a draft bill opens from the Bills list and is discarded only after asking', async ({ page }) => {
-  const draft = {
-    id: invoice.id,
-    revision: 1,
-    supplier: 'Harbour Supplies',
-    number: 'HS-77',
-    date: '2026-07-01',
-    dueDate: null,
-    currency: null,
-    reference: null,
-    note: null,
-    lines: [{ description: 'Paper', account: '5000', amount: '11500', taxCode: 'standard_purchase', tax: null }],
-  };
-  const drafts = [draft];
-  await page.route('**/api/session', (route) => route.fulfill({ json: { user: { name: 'Robin Vale' }, permissions: ['purchases.drafts.write'], currency: 'NZD', decimals: 2, timeZone: 'Pacific/Auckland' } }));
-  await page.route('**/api/accounts', (route) => route.fulfill({ json: { accounts: [{ code: '5000', name: 'Purchases', type: 'expense' }] } }));
+test('a draft bill is approved by keyboard', async ({ page }) => {
+  await draftBill(page);
+  const bill = '1f0c0000-0000-4000-8000-000000000002';
+  const approvals: unknown[] = [];
   await page.route('**/api/purchases/bills', (route) => route.fulfill({ json: { documents: [], next: null } }));
-  await page.route('**/api/purchases/drafts', (route) => route.fulfill({ json: { drafts, next: null } }));
-  await page.route(`**/api/purchases/drafts/${draft.id}`, (route) => route.fulfill({ json: draft }));
-  await page.route(`**/api/purchases/drafts/${draft.id}/discard`, (route) => {
-    drafts.length = 0;
-    return route.fulfill({ json: {} });
+  await page.route('**/api/purchases/drafts', (route) => route.fulfill({ json: { drafts: [draft], next: null } }));
+  await page.route(`**/api/purchases/drafts/${draft.id}/approve`, (route) => {
+    approvals.push(route.request().postDataJSON());
+    return route.fulfill({ json: { id: bill } });
   });
+  await page.route(`**/api/purchases/bills/${bill}`, (route) => route.fulfill({ json: { ...detail, id: bill, number: draft.number, party: draft.supplier, payments: [] } }));
   await page.goto('/purchases/bills');
 
   await page.getByRole('link', { name: 'Drafts' }).press('Enter');
   await page.getByRole('link', { name: 'Harbour Supplies' }).press('Enter');
   await expect(page.getByRole('table', { name: 'Lines' })).toContainText('5000 Purchases, Purchase with GST');
+  await page.getByRole('button', { name: 'Approve', exact: true }).press('Enter');
+  await expect(page.getByRole('heading', { name: 'Bill HS-77 Harbour Supplies', exact: true })).toBeVisible();
+  await expect(page).toHaveURL(`/purchases/bills/${bill}`);
+  expect(approvals).toEqual([{ revision: 1 }]);
+});
+
+test('a draft bill asks before it is discarded', async ({ page }) => {
+  const drafts = [draft];
+  await draftBill(page);
+  await page.route('**/api/purchases/drafts', (route) => route.fulfill({ json: { drafts, next: null } }));
+  await page.route(`**/api/purchases/drafts/${draft.id}/discard`, (route) => {
+    drafts.length = 0;
+    return route.fulfill({ json: {} });
+  });
+  await page.goto(`/purchases/bills/drafts/${draft.id}`);
+
   await page.getByRole('button', { name: 'Discard draft' }).press('Enter');
   await expect(page.getByRole('button', { name: 'Keep it' })).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('button', { name: 'Discard draft' })).toBeFocused();
   expect(drafts).toHaveLength(1);
-  await page.keyboard.press('Enter');
+  await page.getByRole('button', { name: 'Discard draft' }).press('Enter');
   await page.getByRole('button', { name: 'Discard it' }).press('Enter');
   await expect(page.getByText('No draft bills.')).toBeVisible();
   await expect(page).toHaveURL('/purchases/bills?show=drafts');

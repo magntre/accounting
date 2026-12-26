@@ -66,3 +66,12 @@ test('a foreign currency account takes no opening amount, and a row without one 
     ['2 not-built'],
   );
 });
+
+test('the clearing account for other currencies takes no opening amount', () => {
+  const held = [...accounts, { id: 'id-410', code: '410', role: 'fx_clearing' }];
+  assert.deepEqual(judgeOpening(rows('410,,', '100,1,'), held, 'NZD').problems, []);
+  assert.deepEqual(
+    judgeOpening(rows('410,5,'), held, 'NZD').problems.map(({ row, code }) => `${row} ${code}`),
+    ['2 account'],
+  );
+});

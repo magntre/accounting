@@ -14,8 +14,11 @@
       "inputs": [
         "{projectRoot}/**/*",
         "{workspaceRoot}/apps/accounting/Dockerfile",
+        "{workspaceRoot}/apps/accounting/test/provider/**/*",
+        "{workspaceRoot}/libs/signin/test/**/*",
         "{workspaceRoot}/ci/browser.sh",
-        "{workspaceRoot}/package.json"
+        "{workspaceRoot}/package.json",
+        "{workspaceRoot}/package-lock.json"
       ],
       "executor": "nx:run-commands",
       "options": { "command": "node --test \"apps/web-e2e/src/**/*.test.ts\"" }

@@ -56,12 +56,40 @@ good: the same content, its lines in the same order, books nothing more, so a
 command that did not finish can be run again; other content is refused. One the ledger refused is booked anew
 under a new `id`. A booked journal is undone with
 `reverse --posting acc:journal/{id}`, which books the opposite entry on the same
-date.
+date, or on the first open day when that date is locked.
+
+## In a locked period
+
+The ledger refuses an entry dated in a period it has locked. A journal or an undo
+dated there is booked on the first open day, the day after the lock, only when
+that day is named:
+
+```sh
+books journal book --tenant <tenant> --book --book-on 2026-04-01 < journal.json
+books reverse --tenant <tenant> --posting <key> --book --book-on 2026-04-01
+```
+
+Without `--book-on` the command refuses and says which day that is, and any other
+day is refused. `bank undo` takes it too; coding a bank line dated in a locked
+period does not yet. When the ledger does not answer, a command without
+`--book-on` says so and queues the entry as before, and the ledger refuses it if it
+is locked.
+
+A journal booked this way keeps the date written on it: the list shows that date
+and its GST follows it. Reports up to the day before the first open day do not
+change. When the two dates are in different financial years, the command says
+which year income and expense count in. An undo is booked on the day the entry
+it reverses was booked on while that day is open, so without `--book-on`,
+otherwise on the first open day. Its GST keeps the same date as the entry it takes
+out. Running a command again for what is already booked books nothing more, even
+when the lock has moved since.
 
 In the browser, `GET /api/journals` lists them for who may read the books,
 newest date first, 100 to a page; `before` takes the `next` of the page before.
 Each has the `state` that `outbox list` shows, `refusal` with the ledger's
-reason, and `undo` with the state of its reversal or null.
+reason, `undo` with the state of its reversal or null, and `undoRefusal`: the
+ledger's reason for refusing the last reversal, empty if it gave none. It is null
+when no reversal was refused, or once another is pending or booked.
 
 `POST /api/journals` books one, sent as the same JSON with the same rule for its
 `id`, and `POST

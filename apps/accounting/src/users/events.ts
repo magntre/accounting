@@ -1,4 +1,4 @@
-import type { PoolClient } from 'pg';
+import type { ClientBase } from 'pg';
 import type { AuthenticatorAction } from '../../../../libs/signin/src/authenticator.ts';
 import { record as write, type SignInAction, type Event as Written } from '../../../../libs/signin/src/events.ts';
 
@@ -56,9 +56,12 @@ export const actions = [
   'assistant_withdrawn',
   'assistant_reuse_seen',
   'proposal_prepared',
+  'proposal_confirmed',
+  'proposal_rejected',
+  'restored',
 ] as const;
 export type Action = SignInAction | AuthenticatorAction | (typeof actions)[number];
 
 export type Event = Written<Action>;
 
-export const record: (client: PoolClient, event: Event) => Promise<void> = write<Action>;
+export const record: (client: ClientBase, event: Event) => Promise<void> = write<Action>;

@@ -25,6 +25,8 @@ services:
       test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"]
       interval: 1s
       retries: 30
+      start_period: 10s
+      start_interval: 250ms
 
   migrate:
     <<: *app
@@ -86,6 +88,8 @@ services:
           .on('error', () => process.exit(1))
       interval: 1s
       retries: 30
+      start_period: 10s
+      start_interval: 250ms
 
   pages:
     <<: *image
@@ -99,6 +103,8 @@ services:
       test: ["CMD", "node", "apps/web-e2e/src/ready.ts"]
       interval: 1s
       retries: 30
+      start_period: 10s
+      start_interval: 250ms
 
   provider:
     <<: *image
@@ -122,10 +128,12 @@ services:
           .on('error', () => process.exit(1))
       interval: 1s
       retries: 30
+      start_period: 10s
+      start_interval: 250ms
 
   browser:
     <<: *image
-    entrypoint: ["npx", "--no-install", "playwright", "test", "--config", "apps/web-e2e/playwright.config.ts"]
+    entrypoint: ["node", "node_modules/@playwright/test/cli.js", "test", "--config", "apps/web-e2e/playwright.config.ts"]
     init: true
     shm_size: 1gb
     volumes:

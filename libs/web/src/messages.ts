@@ -5,6 +5,7 @@ const signIn: Readonly<Record<string, string>> = {
   signin_failed: 'That sign-in did not work. Start again.',
   provider_unavailable: 'The sign-in provider is not answering. Try again in a minute.',
   too_many_requests: 'Too many tries. Wait a minute.',
+  busy: 'The server was busy. Try again in a moment.',
   unreachable: 'The app is not answering. Check your connection and try again.',
 };
 

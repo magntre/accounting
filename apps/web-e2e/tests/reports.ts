@@ -90,6 +90,7 @@ const sheet = (date: string): BalanceSheet => {
     ],
     difference: nothing,
     unconverted: [],
+    converted: [],
     oneMoment: true,
     final: false,
     changedWhileReading: false,
