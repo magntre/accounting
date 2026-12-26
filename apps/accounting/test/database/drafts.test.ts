@@ -631,6 +631,8 @@ test('a bill paid with other money is settled with its tax and history, listed w
   assert.deepEqual(await undo(), { id: asked.id });
   assert.equal(await codeOf(pay()), 'payment_exists');
   assert.deepEqual(await undo(), { id: asked.id });
+  const going = await detail();
+  assert.deepEqual([going.payments[0]!.undoing, going.actions.includes('undo_payment')], [true, false]);
   await server.withTenant(mine, (client) =>
     client.query(`UPDATE postings SET state = 'booked', entry_id = id::text WHERE state = 'pending' AND reverses_posting_id IS NOT NULL`));
   assert.equal((await detail()).owing.amount, '11500');

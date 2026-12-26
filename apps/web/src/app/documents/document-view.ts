@@ -46,6 +46,12 @@ function reversalOf({ state, refusal }: DocumentDetail['booking']): keyof typeof
   return refusal?.startsWith('PERIOD_LOCKED') ? 'locked' : state;
 }
 
+export const waitingForLedger = ({ booking, voided, payments, credits }: Pick<DocumentDetail, 'booking' | 'voided' | 'payments' | 'credits'>) =>
+  booking.state === 'pending' ||
+  voided?.booking.state === 'pending' ||
+  payments.some((payment) => payment.booked === 'pending' || payment.undoing) ||
+  credits.some((credit) => credit.booked === 'pending');
+
 export function documentView(document: DocumentDetail, kind: Kind, books: Books & { readonly timeZone: string }) {
   const side = sides[kind];
   const row = documentLine(document, kind, books);

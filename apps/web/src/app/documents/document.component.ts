@@ -1,4 +1,4 @@
-import { Component, computed, inject, input, resource } from '@angular/core';
+import { Component, computed, effect, inject, input, linkedSignal, resource } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
@@ -8,13 +8,15 @@ import { today } from '../reports/report-texts.ts';
 import { API, SESSION } from '../services.ts';
 import { oneDocument, type Kind } from './documents-api.ts';
 import { offersCreditNote } from './credit-note-state.ts';
-import { documentView } from './document-view.ts';
+import { documentView, waitingForLedger } from './document-view.ts';
 import { PaidOtherComponent } from './paid-other.component.ts';
 import { otherWay } from './paid-other-state.ts';
 import { TakeBackComponent } from './take-back.component.ts';
 import { decimalsFor, mayDiscard } from './draft-view.ts';
 import { VoidBillComponent } from './void.component.ts';
 import { documentsProblem, pageWords } from './documents-view.ts';
+
+const lookAgainAfter = [1000, 2000, 4000, 8000, 16000];
 
 @Component({
   selector: 'app-document',
@@ -28,7 +30,7 @@ import { documentsProblem, pageWords } from './documents-view.ts';
           {{ shown.owed }} <span [class.wrong]="shown.late">{{ shown.due }}</span>
         }
       </p>
-      @if (document.isLoading()) {
+      @if (document.isLoading() && !(looked() > 0 && document.hasValue())) {
         <p class="muted" role="status">Loading…</p>
       } @else if (failure(); as error) {
         <app-notice wrong>
@@ -301,7 +303,27 @@ export class DocumentComponent {
     return otherWay(this.document.value(), now.session);
   });
 
+  protected readonly looked = linkedSignal({ source: () => this.id(), computation: () => 0 });
+
+  constructor() {
+    effect((onCleanup) => {
+      if (this.document.isLoading() || !this.document.hasValue()) return;
+      if (!waitingForLedger(this.document.value())) {
+        this.looked.set(0);
+        return;
+      }
+      const after = lookAgainAfter[this.looked()];
+      if (after === undefined) return;
+      const timer = setTimeout(() => {
+        this.looked.update((times) => times + 1);
+        this.document.reload();
+      }, after);
+      onCleanup(() => clearTimeout(timer));
+    });
+  }
+
   protected changedNow(): void {
+    this.looked.set(0);
     this.document.reload();
     focusHeading();
   }

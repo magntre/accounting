@@ -121,6 +121,7 @@ export class PaidOtherStore extends Sends {
   readonly date = signal('');
   readonly amount = signal('');
   #asked = 0;
+  #looking = Promise.resolve();
 
   constructor(api: Api, id: string = crypto.randomUUID()) {
     super(api);
@@ -150,7 +151,11 @@ export class PaidOtherStore extends Sends {
     return { id: this.#id, date: this.date(), account: this.account(), amount: String(minor) };
   }
 
-  async look(bill: string, decimals: number, year: number): Promise<void> {
+  look(bill: string, decimals: number, year: number): Promise<void> {
+    return (this.#looking = this.#look(bill, decimals, year));
+  }
+
+  async #look(bill: string, decimals: number, year: number): Promise<void> {
     const paid = this.#paid(decimals);
     this.forget();
     if (!paid) return;
@@ -175,7 +180,7 @@ export class PaidOtherStore extends Sends {
     if (!paid) return this.say('Write the amount paid, above zero.');
     const shown = this.#preview();
     if (shown.kind !== 'ready' || shown.asked !== JSON.stringify(paid)) {
-      await this.look(bill, decimals, year);
+      await (shown.kind === 'asking' ? this.#looking : this.look(bill, decimals, year));
       return this.#preview().kind === 'recorded' ? 'done' : 'here';
     }
     let lockChanged = false;

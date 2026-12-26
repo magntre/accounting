@@ -71,6 +71,7 @@ type Payment = {
   lineDate: string | null;
   other: string | null;
   writtenOff: boolean;
+  undoing: boolean;
 };
 
 type Line = {
@@ -128,7 +129,8 @@ const creditsOfBill = `SELECT FROM (${creditsHeld}) c WHERE c.tenant_id = $1 AND
 
 const paymentRows = `SELECT x.date::text AS date, x.amount::text AS amount, x.source AS "from", ${booked} AS booked, p.refusal,
     x.line_id AS "lineId", x.account, x.line_date::text AS "lineDate", x.other,
-    EXISTS (SELECT FROM tax_dues d WHERE d.tenant_id = p.tenant_id AND d.posting_id = p.id AND ${writeOffStands('d')}) AS "writtenOff"
+    EXISTS (SELECT FROM tax_dues d WHERE d.tenant_id = p.tenant_id AND d.posting_id = p.id AND ${writeOffStands('d')}) AS "writtenOff",
+    EXISTS (SELECT FROM postings r WHERE r.tenant_id = p.tenant_id AND r.reverses_posting_id = p.id AND r.state = 'pending') AS undoing
   FROM (
     SELECT q.posting_date AS date, a.amount, CASE WHEN m.line_id IS NULL THEN 'other' ELSE 'bank' END AS source, m.posting_id,
       v.line_id, v.bank_account_id AS account, v.line_date, CASE WHEN m.line_id IS NULL THEN m.id END AS other
@@ -157,7 +159,7 @@ const posting = `SELECT CASE state WHEN 'conflicted' THEN 'refused' ELSE state E
 
 export function actionsOf(
   may: (permission: Permission) => boolean,
-  payments: Pick<DocumentPayment, 'from' | 'booked'>[],
+  payments: (Pick<DocumentPayment, 'from' | 'booked'> & { undoing?: boolean })[],
   supplyWanted: boolean,
   filed: boolean,
   voidable = false,
@@ -168,7 +170,7 @@ export function actionsOf(
   if (may(voidBills) && voidable) actions.push('void');
   if (credit && may(credit)) actions.push('credit');
   if (may(writeCredits) && refund) actions.push('refund');
-  if (may(undoCodings) && payments.some((payment) => payment.from !== 'sender' && payment.booked === 'booked')) {
+  if (may(undoCodings) && payments.some((payment) => payment.from !== 'sender' && payment.booked === 'booked' && !payment.undoing)) {
     actions.push('undo_payment');
   }
   if (may(recordSupply) && supplyWanted) actions.push('supply_information');
@@ -238,7 +240,7 @@ export async function documentDetail(
         gross: money(gross),
       })),
       linesKept: { descriptions: lines.some(({ description }) => description !== null), quantities: false },
-      payments: payments.map(({ date, amount, from, booked, refusal, lineId, account, lineDate, other }) => ({
+      payments: payments.map(({ date, amount, from, booked, refusal, lineId, account, lineDate, other, undoing }) => ({
         date,
         amount: money(amount),
         from,
@@ -246,6 +248,7 @@ export async function documentDetail(
         refusal,
         bankLine: lineId === null ? null : { id: lineId, account: account!, date: lineDate! },
         ...(other && { id: other }),
+        ...(undoing && { undoing: true as const }),
       })),
       credits: credits.map(({ amount, tax, ...credit }) => ({ ...credit, amount: money(amount), tax: money(tax) })),
       booking,

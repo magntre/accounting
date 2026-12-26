@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Api, ApiError } from '../api.ts';
+import { waitingForLedger } from './document-view.ts';
 import { paymentLines } from './documents-view.ts';
 import { notPaid, notTakenBack, otherAccounts, otherWay, PaidOtherStore, TakeBackStore } from './paid-other-state.ts';
 
@@ -173,4 +174,36 @@ test('after a lost answer the same payment is sent again, and an amount that doe
   assert.equal(await store.send(bill, 2, 2026), 'done');
   assert.equal(sent.length, 3);
   assert.deepEqual(sent[1], sent[2]);
+});
+
+test('a press while the booking is still being worked out records nothing and asks no second time', async () => {
+  const { api, sent } = answering([200, planned], [200, { id }]);
+  const store = filled(api);
+  const looking = store.look(bill, 2, 2026);
+  assert.equal(await store.send(bill, 2, 2026), 'here');
+  assert.equal(store.preview().kind, 'ready');
+  await looking;
+  assert.equal(await store.send(bill, 2, 2026), 'done');
+  assert.equal(sent.length, 2);
+});
+
+test('a payment whose reversal is on its way says so and offers no second take back', () => {
+  const payments = [{ date: '2026-07-22', amount: { amount: '11500', currency: 'NZD' }, id, from: 'other' as const, booked: 'booked' as const, undoing: true as const }];
+  const [line] = paymentLines({ payments, decimals: 2 }, 'purchases', { currency: 'NZD', today: '2026-08-10' });
+  assert.equal(line!.takeBack, undefined);
+  assert.match(line!.state, /^Being taken back/);
+});
+
+test('a page is looked at again while the ledger has something of it to answer for', () => {
+  const settled = { booking: { state: 'booked' as const, refusal: null }, voided: null, payments: [], credits: [] };
+  const paid = { date: '2026-07-22', amount: { amount: '11500', currency: 'NZD' }, from: 'other' as const, bankLine: null, refusal: null };
+  assert.equal(waitingForLedger(settled), false);
+  assert.equal(waitingForLedger({ ...settled, payments: [{ ...paid, booked: 'booked' }] }), false);
+  assert.equal(waitingForLedger({ ...settled, payments: [{ ...paid, booked: 'pending' }] }), true);
+  assert.equal(waitingForLedger({ ...settled, payments: [{ ...paid, booked: 'booked', undoing: true }] }), true);
+  assert.equal(waitingForLedger({ ...settled, booking: { state: 'pending', refusal: null } }), true);
+  assert.equal(waitingForLedger({ ...settled, voided: { at: '2026-07-22T00:00:00Z', reason: 'Twice', booking: { state: 'pending', refusal: null } } }), true);
+  const nothing = { amount: '0', currency: 'NZD' };
+  const credit = { id, number: 'CN-1', date: '2026-07-22', reason: 'Returned', amount: nothing, tax: nothing, booked: 'pending' as const };
+  assert.equal(waitingForLedger({ ...settled, credits: [credit] }), true);
 });

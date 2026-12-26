@@ -127,7 +127,7 @@ const otherPlan = { date: '2026-07-10', dueDay: '2026-07-10', tax: [], entry: [{
 async function paidAnotherWay(page: Parameters<typeof draftBill>[0]) {
   await draftBill(page);
   await page.route('**/api/session', (route) => route.fulfill({ json: { user: { name: 'Robin Vale' }, permissions: ['purchases.bills.pay'], currency: 'NZD', decimals: 2, timeZone: 'Pacific/Auckland' } }));
-  const payments: { id: string; date: string; amount: { amount: string; currency: string }; from: 'other'; booked: 'booked'; bankLine: null; refusal: null }[] = [];
+  const payments: { id: string; date: string; amount: { amount: string; currency: string }; from: 'other'; booked: 'booked' | 'pending'; bankLine: null; refusal: null }[] = [];
   await page.route(`**/api/purchases/bills/${owedBill}`, (route) => route.fulfill({
     json: { ...detail, id: owedBill, number: draft.number, party: draft.supplier, payments, voided: null, actions: payments.length ? ['undo_payment'] : [] },
   }));
@@ -167,18 +167,54 @@ test('a bill is paid from other money and taken back by keyboard', async ({ page
 
 test('a locked day first seen as Record is pressed moves to Cancel, so Enter again records nothing', async ({ page }) => {
   await paidAnotherWay(page);
-  let looks = 0;
-  await page.route(`**/api/purchases/bills/${owedBill}/paid-other?dryRun=true`, (route) =>
-    ++looks === 1 ? undefined : route.fulfill({ json: { ...otherPlan, moved: { bookedOn: '2026-08-01' } } }));
+  const pressed = Promise.withResolvers<void>();
+  await page.route(`**/api/purchases/bills/${owedBill}/paid-other?dryRun=true`, async (route) => {
+    await pressed.promise;
+    await route.fulfill({ json: { ...otherPlan, moved: { bookedOn: '2026-08-01' } } });
+  });
   await page.goto(`/purchases/bills/${owedBill}`);
 
   await page.getByRole('button', { name: 'Paid another way' }).press('Enter');
   await page.getByLabel('From which account?').selectOption('900');
+  await expect(page.getByRole('button', { name: 'Record the payment' })).toHaveAttribute('aria-disabled', 'true');
   await page.getByRole('button', { name: 'Record the payment' }).press('Enter');
+  pressed.resolve();
   await expect(page.getByRole('button', { name: 'Cancel' })).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('button', { name: 'Paid another way' })).toBeFocused();
   await expect(page.getByText('No payments yet.')).toBeVisible();
+});
+
+test('a payment on its way to the ledger is looked at again, a few times, until Take back is offered', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-08-10T02:00:00Z') });
+  await paidAnotherWay(page);
+  let looks = 0;
+  let asked = 0;
+  page.on('request', (request) => {
+    if (request.url().endsWith(`/api/purchases/bills/${owedBill}`)) asked += 1;
+  });
+  let booked = 'pending';
+  await page.route(`**/api/purchases/bills/${owedBill}`, (route) => {
+    looks += 1;
+    const paid = { id: owedBill, date: `2026-07-${10 + looks}`, amount: detail.owing, from: 'other', booked, bankLine: null, refusal: null };
+    return route.fulfill({ json: { ...detail, id: owedBill, payments: [paid], voided: null, actions: booked === 'booked' ? ['undo_payment'] : [] } });
+  });
+  await page.goto(`/purchases/bills/${owedBill}`);
+  const payments = page.getByRole('table', { name: 'Payments' });
+
+  for (const [seen, wait] of [1000, 2000, 4000, 8000, 16000].entries()) {
+    await expect(payments).toContainText(`${seen + 11} Jul`);
+    await page.clock.runFor(wait);
+  }
+  await expect(payments).toContainText('16 Jul');
+  await expect(payments).toContainText('On its way to the ledger');
+  await page.clock.runFor(60_000);
+  await page.evaluate(() => 0);
+  expect(asked).toBe(6);
+
+  booked = 'booked';
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Take back' })).toBeVisible();
 });
 
 test('a draft bill asks before it is discarded', async ({ page }) => {
