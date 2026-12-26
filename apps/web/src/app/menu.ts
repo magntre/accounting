@@ -58,3 +58,13 @@ export function sectionAt(url: string, sections: readonly Section[] = menu): Sec
   const [first] = url.replace(/^\//, '').split(/[/?#]/);
   return sections.find((section) => section.id === first);
 }
+
+export function listedAt(url: string): string | undefined {
+  const [path, query] = url.replace(/^\//, '').split(/[?#]/);
+  if (path === 'overview/refused') return 'overview/summary';
+  if (path !== 'reports/account-lines') return path;
+  const asked = new URLSearchParams(query);
+  const back = asked.get('back');
+  if (back === 'balance-sheet' || back === 'owed-by-age') return `reports/${back}`;
+  return asked.get('since') ? 'reports/profit' : 'reports/trial-balance';
+}

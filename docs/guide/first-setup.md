@@ -20,14 +20,23 @@ The commands they use are in the [operator guide](../operator/README.md).
 
 ## What you do
 
-After signing in, open **Overview**, then **Summary**. It lists your first steps
-and shows which are done:
+After signing in, open **Overview**, then **Summary**. Until set-up is complete it
+lists your first steps at the top and shows which are done:
 
 1. [Import a chart of accounts](chart-of-accounts.md).
 2. [Enter opening balances](opening-balances.md).
 3. Add a bank account, under **Bank**, then **Accounts**.
 
-When all three are done, the page says **Set-up is done**.
+When all three are done, the list goes away.
+
+Below it, **What waits** counts what needs you: a GST return that has ended, bank
+lines to code, held bank lines and invoices, bookings the books refused and pay
+runs not yet booked. A late return is marked **Late**. A kind with nothing waiting
+is not listed. **Bookings the books refused** opens a list saying why each was
+refused and what to do.
+
+The top of every page shows the name of your business, once the person running
+the server has recorded it.
 
 If you are registered for GST, also tell the person running the server which
 account in your chart holds GST. They record that after you have imported the

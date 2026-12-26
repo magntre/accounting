@@ -1,69 +1,55 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Api } from '../api.ts';
-import { returnRow, whatWaits } from './waiting.ts';
+import { menuFigures, refusedBookings } from './figures-api.ts';
+import { waitingRows } from './waiting.ts';
 
-const accounts = ['Everyday', 'Savings'].map((label) => ({ id: label, label, currency: 'NZD', decimals: 2 }));
-const invoice = { invoiceId: 'i', content: 'c', number: 'INV-1', customer: '', date: '2026-03-02', reason: 'no rate', total: null, decimals: null };
 const period = { start: '2026-01-01', end: '2026-02-28', due: '2026-03-28' };
+const account = (label: string, toCode: number, held: number) => ({ id: label, label, toCode, held });
+const rows = (...asked: Parameters<typeof waitingRows>) => waitingRows(...asked).map(({ label, detail, count, late, path, account }) => [label, detail, count, late, path, account]);
 
-type Answer = readonly [number, unknown];
-
-const api = (answers: Record<string, Answer>) =>
-  new Api(async (path) => {
-    const [status, body] = answers[path] ?? [500, { error: { code: 'internal', requestId: 'r' } }];
-    return new Response(JSON.stringify(body), { status });
-  });
-
-const lines = (open: number, held: number): Answer => [200, { lines: [], next: null, open, held }];
-const refused = (status: number, code: string, ...reasons: string[]): Answer => [status, { error: { code, requestId: 'r', details: reasons.map((reason) => ({ code: reason })) } }];
-const quiet: Record<string, Answer> = {
-  '/api/bank/accounts': [200, { accounts }],
-  '/api/bank/accounts/Everyday/lines?open=true': lines(0, 0),
-  '/api/bank/accounts/Savings/lines?open=true': lines(0, 0),
-  '/api/invoices/held': [200, { invoices: [], next: null }],
-  '/api/tax/returns': [200, { returns: [], next: null }],
-};
-
-test('only what waits is listed, each with where to go', async () => {
-  const found = await whatWaits(
-    api({
-      ...quiet,
-      '/api/bank/accounts/Savings/lines?open=true': lines(2, 1),
-      '/api/invoices/held': [200, { invoices: [invoice], next: null }],
-      '/api/tax/returns': [200, { returns: [], next: period }],
-    }),
-    'NZD',
-    '2026-04-02',
-  );
-  assert.deepEqual(found.unread, []);
-  assert.deepEqual(found.waiting.map(({ path, account, text, late }) => [path, account, text, late]), [
-    ['/bank/lines', 'Savings', '2 lines to code in Savings', false],
-    ['/bank/lines', 'Savings', '1 held bank line waits for a decision in Savings', false],
-    ['/sales/held', undefined, '1 held invoice waits for a decision', false],
-    ['/tax/return', undefined, 'GST return for 1 Jan to 28 Feb was due 28 Mar', true],
+test('each kind that waits is one row with its count and where to go', () => {
+  const figures = {
+    bankAccounts: [account('Everyday', 0, 1), account('Savings', 3, 0), account('Card', 2, 0)],
+    heldInvoices: 2,
+    refusedBookings: 1,
+    payRuns: { held: 1, notBooked: 2 },
+    gstReturn: { ...period, days: -5 },
+  };
+  assert.deepEqual(rows(figures, '2026-04-02'), [
+    ['GST return, 1 Jan to 28 Feb', 'Late: was due 28 Mar', 1, true, '/tax/return', undefined],
+    ['Bank lines to code', '3 in Savings, 2 in Card', 5, false, '/bank/lines', 'Savings'],
+    ['Held bank line', 'In Everyday', 1, false, '/bank/lines', 'Everyday'],
+    ['Held invoices', 'Waiting for your decision', 2, false, '/sales/held', undefined],
+    ['Booking the books refused', 'Why, and what to do', 1, false, '/overview/refused', undefined],
+    ['Pay runs not booked', '1 held until its set-up is fixed, 2 not yet booked', 3, false, undefined, undefined],
   ]);
 });
 
-test('nothing is listed when everything is zero', async () => {
-  assert.deepEqual(await whatWaits(api(quiet), 'NZD', '2026-04-02'), { waiting: [], unread: [] });
+test('nothing waits when every figure is zero, absent or not yet due to be looked at', () => {
+  assert.deepEqual(rows({}, '2026-04-02'), []);
+  assert.deepEqual(rows({ bankAccounts: [account('Everyday', 0, 0)], heldInvoices: 0, refusedBookings: 0, payRuns: { held: 0, notBooked: 0 }, gstReturn: null }, '2026-04-02'), []);
+  assert.deepEqual(rows({ gstReturn: { ...period, days: 28 } }, '2026-02-28'), []);
 });
 
-test('when more held invoices follow the first page, the count says so', async () => {
-  const { waiting } = await whatWaits(api({ ...quiet, '/api/invoices/held': [200, { invoices: [invoice, invoice], next: 'n' }] }), 'NZD', '2026-04-02');
-  assert.deepEqual(waiting.map(({ text }) => text), ['More than 2 held invoices wait for a decision']);
+test('a return is late only after its day, in words', () => {
+  const said = (days: number) => waitingRows({ gstReturn: { ...period, days } }, '2026-03-27').map(({ detail, late }) => [detail, late]);
+  assert.deepEqual(said(1), [['Due 28 Mar, in 1 day', false]]);
+  assert.deepEqual(said(0), [['Due today, 28 Mar', false]]);
+  assert.deepEqual(said(-1), [['Late: was due 28 Mar', true]]);
 });
 
-test('a figure that cannot be read is named, one the user may not see or that does not apply is left out', async () => {
-  const found = await whatWaits(
-    api({ ...quiet, '/api/bank/accounts': refused(500, 'internal'), '/api/invoices/held': refused(403, 'forbidden'), '/api/tax/returns': refused(400, 'refused', 'not-registered') }),
-    'NZD',
-    '2026-04-02',
-  );
-  assert.deepEqual(found, { waiting: [], unread: ['the bank lines'] });
-});
-
-test('a return waits only once its period has ended, and is late only after its day', () => {
-  assert.deepEqual(returnRow(period, '2026-02-28'), []);
-  assert.deepEqual(returnRow(period, '2026-03-28').map(({ text, late }) => [text, late]), [['GST return for 1 Jan to 28 Feb is due 28 Mar', false]]);
+test('figures and refused bookings of another shape are not shown', async () => {
+  const answering = (body: unknown) => new Api(async () => new Response(JSON.stringify(body)));
+  assert.deepEqual(await menuFigures(answering({ heldInvoices: 1 })), { heldInvoices: 1 });
+  await assert.rejects(menuFigures(answering({ heldInvoices: '1' })), { code: 'bad_answer' });
+  await assert.rejects(menuFigures(answering({ refusedBookings: -1 })), { code: 'bad_answer' });
+  await assert.rejects(menuFigures(answering({ bankAccounts: [{ id: 'a' }] })), { code: 'bad_answer' });
+  await assert.rejects(menuFigures(answering({ gstReturn: { ...period, days: 1.5 } })), { code: 'bad_answer' });
+  const booking = { key: 'k', date: '2026-02-20', what: 'Invoice', reason: 'r', action: 'a', state: 'refused' };
+  const listed = (amount: string, currency?: string) => answering({ total: 1, bookings: [{ ...booking, amounts: [{ total: { amount, currency }, decimals: 2 }] }] });
+  assert.equal((await refusedBookings(listed('23000', 'NZD'))).total, 1);
+  await assert.rejects(refusedBookings(listed('1.5', 'NZD')), { code: 'bad_answer' });
+  await assert.rejects(refusedBookings(listed('23000')), { code: 'bad_answer' });
+  await assert.rejects(refusedBookings(answering({ total: 1, bookings: [{ key: 'k' }] })), { code: 'bad_answer' });
 });

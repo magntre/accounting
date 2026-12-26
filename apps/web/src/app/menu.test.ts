@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { menu, sectionAt, visibleMenu } from './menu.ts';
+import { listedAt, menu, sectionAt, visibleMenu } from './menu.ts';
 
 test('every page sits under its section, once, with a permission', () => {
   const paths = menu.flatMap((section) => section.pages.map((page) => page.path));
@@ -25,6 +25,15 @@ test('the section of an address is its first segment', () => {
   assert.equal(sectionAt('/bank/lines?line=3')?.id, 'bank');
   assert.equal(sectionAt('/banking'), undefined);
   assert.equal(sectionAt('/'), undefined);
+});
+
+test('a page outside the second row marks the one it was reached from', () => {
+  assert.equal(listedAt('/overview/refused'), 'overview/summary');
+  assert.equal(listedAt('/reports/account-lines?account=1000&to=2026-03-31'), 'reports/trial-balance');
+  assert.equal(listedAt('/reports/account-lines?account=1000&back=balance-sheet'), 'reports/balance-sheet');
+  assert.equal(listedAt('/reports/account-lines?account=1100&back=owed-by-age'), 'reports/owed-by-age');
+  assert.equal(listedAt('/reports/account-lines?account=4000&since=2025-04-01'), 'reports/profit');
+  assert.equal(listedAt('/bank/lines?line=3'), 'bank/lines');
 });
 
 test('every section has its own colour and pale tint, light and dark', () => {
