@@ -3,7 +3,7 @@
 ## Operator commands
 
 The commands are those of `apps/payroll-nz/src/commands.ts`. There is no deploy
-bundle yet, and no pages. The database is `payroll_nz`, on the installation's
+bundle yet. The database is `payroll_nz`, on the installation's
 server, owned by the role `payroll_nz_migrator`. The role `payroll_nz_server`
 owns nothing. Both roles and the database are made by whoever runs the server.
 
@@ -257,8 +257,9 @@ and out, and the commands above do not check a user's role
 
 ## Web server
 
-`serve` listens for browsers over TLS 1.3. There are no pages yet, so sign-in
-ends on an address that is not found. The sign-in provider returns to
+`serve` listens for browsers over TLS 1.3 and serves the pages of
+`apps/payroll-nz-web`, which so far hold sign-in only. The sign-in provider
+returns to
 `/auth/callback` under the origin. When stopped, it first finishes the requests
 under way, for up to `PAYROLL_NZ_WEB_REQUEST_SECONDS`, 30 unless set.
 
@@ -292,19 +293,21 @@ A clerk's permissions are `employees.read`, `hours.read`, `hours.enter`,
 `POST` and `DELETE` need the origin in `Origin` and
 `Content-Type: application/json`. A refusal answers
 `{"error":{"code","message","requestId"}}`: 401 when not signed in, 403 for a
-missing permission or another origin, 404 for any other request, and 429 with
-`Retry-After` when asked too often. No answer may be cached.
+missing permission or another origin, 404 for any other call under `/api`, and
+429 with `Retry-After` when asked too often. No answer under `/api` may be
+cached. Any other `GET` gets a built file or the first page.
 
 | Setting | Value |
 |---|---|
 | `PAYROLL_NZ_WEB_ORIGIN` | the address people use, such as `https://pay.example`, with no path |
 | `PAYROLL_NZ_WEB_LISTEN` | address and port to listen on, such as `0.0.0.0:8443` |
 | `PAYROLL_NZ_WEB_CERT`, `PAYROLL_NZ_WEB_KEY` | files with the certificate browsers see and its key |
+| `PAYROLL_NZ_WEB_ROOT` | the folder with the built pages, `dist/apps/payroll-nz-web` |
 | `PAYROLL_NZ_SIGNIN_<NAME>_ISSUER`, `_CLIENT_ID`, `_CLIENT_SECRET_FILE`, `_TENANTS`, `_LABEL` | each provider named in `PAYROLL_NZ_SIGNIN_PROVIDERS` |
 
 The limits, the session times and the settings for a proxy are those of the
 [accounting server](../../docs/operator/README.md) with `PAYROLL_NZ` as the
-prefix. `PAYROLL_NZ_WEB_ROOT` and `PAYROLL_NZ_WEB_CSV_BYTES` are not used.
+prefix. `PAYROLL_NZ_WEB_CSV_BYTES` is not used.
 
 ## Hours
 
@@ -313,7 +316,7 @@ the day is worked, inside the employment and from the switch date on. A record
 is never changed: a correction replaces it and waits for approval again, and a
 correction to no hours takes the day away. Approving several records takes all
 or none. The functions in `src/hours/` check the user's permission and the
-rules above; no page or command calls them yet.
+rules above; the web server calls them, and no page or command does yet.
 
 ## Leave
 
@@ -321,8 +324,8 @@ Leave is a day of an employment, its kind and its hours, and may be entered
 ahead. It is kept, corrected and approved as hours are, with one leave record a
 day. Family violence leave is entered, corrected and approved by a user who may
 see sensitive leave; anyone else is shown only that the day is for an owner to
-sort out. The functions are in `src/leave-days/`; no page or command calls them
-yet.
+sort out. The functions are in `src/leave-days/`; the web server calls them,
+and no page or command does yet.
 
 ## What the pages show
 

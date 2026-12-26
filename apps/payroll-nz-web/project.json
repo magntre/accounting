@@ -1,0 +1,34 @@
+{
+  "name": "payroll-nz-web",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "application",
+  "targets": {
+    "typecheck": {
+      "cache": true,
+      "inputs": ["{projectRoot}/**/*", "{workspaceRoot}/tsconfig.base.json", "{workspaceRoot}/apps/payroll-nz/src/views/**/*", "{workspaceRoot}/libs/payroll-nz/src/**/*", "{workspaceRoot}/libs/web/src/**/*", "{workspaceRoot}/package-lock.json"],
+      "executor": "nx:run-commands",
+      "options": {
+        "commands": ["ngc -p apps/payroll-nz-web/tsconfig.app.json --noEmit", "tsc -p apps/payroll-nz-web/tsconfig.json"],
+        "parallel": false
+      }
+    },
+    "test": {
+      "cache": true,
+      "inputs": ["{projectRoot}/**/*", "{workspaceRoot}/apps/payroll-nz/src/views/**/*", "{workspaceRoot}/libs/payroll-nz/src/**/*", "{workspaceRoot}/libs/web/src/**/*"],
+      "executor": "nx:run-commands",
+      "options": { "command": "node --test \"apps/payroll-nz-web/src/**/*.test.ts\"" }
+    },
+    "build": {
+      "cache": true,
+      "inputs": ["{projectRoot}/**/*", "{workspaceRoot}/tsconfig.base.json", "{workspaceRoot}/apps/payroll-nz/src/views/**/*", "{workspaceRoot}/libs/payroll-nz/src/**/*", "{workspaceRoot}/libs/web/src/**/*", "{workspaceRoot}/package-lock.json"],
+      "outputs": ["{workspaceRoot}/dist/apps/payroll-nz-web"],
+      "executor": "nx:run-commands",
+      "options": { "cwd": "apps/payroll-nz-web", "commands": [
+          "ng build",
+          "cp ../../node_modules/@fontsource/source-sans-3/LICENSE ../../dist/apps/payroll-nz-web/source-sans-3-licence.txt",
+          "node ../../libs/web/src/check-output.ts ../../dist/apps/payroll-nz-web",
+          "node ../../libs/web/src/compress.ts ../../dist/apps/payroll-nz-web"
+        ], "parallel": false }
+    }
+  }
+}

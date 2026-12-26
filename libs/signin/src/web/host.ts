@@ -130,7 +130,7 @@ export async function listenWeb<App extends Host>(app: App, ...[settings, hostin
     }),
   );
   if (routes) app.use(routes);
-  else if ('root' in settings) serveInterface(app, settings);
+  if ('root' in settings) serveInterface(app, settings);
   const server = app.getHttpServer() as Server;
   boundConnections(server, settings, log, now);
   await app.listen(settings.port, settings.host);

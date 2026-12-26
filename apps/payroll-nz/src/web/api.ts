@@ -4,10 +4,9 @@ import { ApiError } from '../../../../libs/signin/src/web/errors.ts';
 import { noteFailure } from '../../../../libs/signin/src/web/response.ts';
 import { signInRoutes, type Providers, type SignInStart } from '../../../../libs/web/src/routes.ts';
 import { permissionsOf } from '../access/permissions.ts';
+import type { SessionView } from '../views/session.ts';
 import { dayRoutes } from './days.ts';
 import { anyone, json, signedIn, type Route } from './routes.ts';
-
-export type SessionView = { user: { name: string }; permissions: readonly string[]; timeZone: string };
 
 export type Api = {
   signIn: Pick<SignIn, 'providers' | 'begin' | 'finish' | 'signOut'>;

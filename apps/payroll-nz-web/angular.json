@@ -1,0 +1,32 @@
+{
+  "$schema": "../../node_modules/@angular/cli/lib/config/schema.json",
+  "version": 1,
+  "cli": { "analytics": false, "cache": { "enabled": false } },
+  "projects": {
+    "payroll-nz-web": {
+      "projectType": "application",
+      "root": "",
+      "sourceRoot": "src",
+      "prefix": "app",
+      "architect": {
+        "build": {
+          "builder": "@angular/build:application",
+          "options": {
+            "browser": "src/main.ts",
+            "index": "src/index.html",
+            "tsConfig": "tsconfig.app.json",
+            "styles": ["../../libs/web/src/styles/tokens.css", "../../libs/web/src/styles/fonts.css", "../../libs/web/src/styles/base.css"],
+            "outputPath": { "base": "../../dist/apps/payroll-nz-web", "browser": "" },
+            "outputHashing": "all",
+            "deployUrl": "/",
+            "optimization": { "scripts": true, "styles": { "minify": true, "inlineCritical": false }, "fonts": false },
+            "budgets": [
+              { "type": "initial", "maximumError": "280kB" },
+              { "type": "anyComponentStyle", "maximumError": "3kB" }
+            ]
+          }
+        }
+      }
+    }
+  }
+}

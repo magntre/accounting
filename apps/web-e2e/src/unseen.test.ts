@@ -18,6 +18,7 @@ test('a change the browser cannot see skips the browser tests', () => {
     skipped(
       'libs/payroll-nz/src/pay.ts',
       'apps/payroll-nz/src/main.ts',
+      'apps/payroll-nz-web/src/main.ts',
       'apps/connection-test/src/main.ts',
       'deploy/compose.yaml',
       'docs/dev/README.md',

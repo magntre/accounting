@@ -9,7 +9,7 @@ import type { Fetch } from '../../../../libs/signin/src/provider.ts';
 import { bodyReader } from '../../../../libs/signin/src/web/bodies.ts';
 import { hostOptions, listenWeb, type Log, type Web } from '../../../../libs/signin/src/web/host.ts';
 import { gate, RateLimit, shared } from '../../../../libs/signin/src/web/limits.ts';
-import { renderedSettings, type RenderedSettings } from '../../../../libs/signin/src/web/settings.ts';
+import { webServerSettings, type ServerSettings } from '../../../../libs/signin/src/web/settings.ts';
 import type { Output } from '../command.ts';
 import { api } from './api.ts';
 import { dispatch } from './routes.ts';
@@ -21,7 +21,7 @@ const lookupsWaiting = 200;
 const lookupPatience = 5_000;
 
 export async function startWeb(
-  settings: RenderedSettings,
+  settings: ServerSettings,
   database: Database,
   log: Log,
   { now = Date.now, fetch }: { now?: Clock; fetch?: Fetch } = {},
@@ -42,7 +42,7 @@ export async function startWeb(
 }
 
 export async function serveWeb(database: Database, env: Env, { say, warn }: Output): Promise<void> {
-  const settings = renderedSettings(env, prefix, Date.now());
+  const settings = webServerSettings(env, prefix, Date.now());
   settings.warnings.forEach(warn);
   const stopping = new AbortController();
   const stop = () => stopping.abort();

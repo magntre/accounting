@@ -6,6 +6,7 @@ import { ApiError } from '../../../../libs/signin/src/web/errors.ts';
 import { admit } from '../../../../libs/signin/src/web/guard.ts';
 import type { Gate, RateLimit } from '../../../../libs/signin/src/web/limits.ts';
 import { sendError, type Response } from '../../../../libs/signin/src/web/response.ts';
+import { isPage } from '../../../../libs/signin/src/web/rules.ts';
 import type { Middleware } from '../../../../libs/signin/src/web/serve.ts';
 import { allowed, isRole, type Permission } from '../access/permissions.ts';
 
@@ -53,12 +54,12 @@ async function open({ signIn, limit, lookups, bodies }: Gatekeeper, route: Route
 }
 
 export function dispatch(gatekeeper: Gatekeeper, table: Record<string, Route>): Middleware<Response> {
-  return (incoming, response) => {
+  return (incoming, response, next) => {
     const request = incoming as Request;
     const { method = '', path } = request;
     const name = `${method === 'HEAD' ? 'GET' : method} ${path}`;
     const route = Object.hasOwn(table, name) ? table[name] : undefined;
-    if (!route) return sendError(response, new ApiError('not_found'));
+    if (!route) return isPage(method, path) ? next() : sendError(response, new ApiError('not_found'));
     request.route = { path };
     open(gatekeeper, route, request, response).catch((error) => sendError(response, error));
   };
