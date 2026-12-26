@@ -17,17 +17,16 @@ async function documentsFor(
   { amount, currency }: { amount: bigint; currency: string },
 ): Promise<CodingChoices['documents']> {
   if (!amount) return [];
-  const [kind, size] = amount > 0n ? ['invoice', amount] : ['bill', -amount];
   const { rows } = await client.query<Document>(
-    `SELECT id, kind, number, party, date, outstanding::text AS outstanding FROM (
+    `SELECT id, kind, number, party, date, abs(outstanding)::text AS outstanding FROM (
        SELECT d.id, d.kind, d.number, d.party, d.document_date::text AS date,
          sum(l.gross) - ${creditedOn('d')} - ${paidFromBank} AS outstanding
        FROM documents d JOIN document_lines l ON l.tenant_id = d.tenant_id AND l.document_id = d.id
-       WHERE d.tenant_id = $1 AND d.kind = $2 AND d.currency = $3 AND ${payableFromBank}
+       WHERE d.tenant_id = $1 AND d.settled_on IS NULL AND d.currency = $2 AND ${payableFromBank}
        GROUP BY d.tenant_id, d.id) open
-     WHERE outstanding > 0
-     ORDER BY outstanding <> $4, date, party, number LIMIT $5`,
-    [tenant, kind, currency, String(size), mostDocuments],
+     WHERE CASE kind WHEN 'invoice' THEN outstanding ELSE -outstanding END * sign($3::bigint) > 0
+     ORDER BY abs(outstanding) <> abs($3::bigint), date, party, number LIMIT $4`,
+    [tenant, currency, String(amount), mostDocuments],
   );
   return rows.map(({ outstanding, ...document }) => ({ ...document, outstanding: { amount: outstanding, currency } }));
 }

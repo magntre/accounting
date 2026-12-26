@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import type { PaidLine, TaxSettings } from '../tax.ts';
-import { codes, labels, paidInPart, split } from './tax.ts';
+import { codes, labels, paidInPart, refundedInPart, split } from './tax.ts';
 
 const settings: TaxSettings = {
   registered: true,
@@ -179,6 +179,50 @@ test('a discount line is paid with the rest and ends at its own tax', () => {
       [7_500n, -750n],
     ],
   );
+});
+
+test('a refund is shared over the lines that hold more than they should, and ends where they stand', () => {
+  const full = { currency: 'NZD', gross: 100n, tax: 13n, dueGross: 100n, dueTax: 13n };
+  const credited = { currency: 'NZD', gross: 40n, tax: 5n, dueGross: 100n, dueTax: 13n };
+  assert.deepEqual(refundedInPart([credited, full, credited], paidSoFar(240n)), [
+    { currency: 'NZD', net: -26n, tax: -4n, gross: -30n },
+    { currency: 'NZD', net: 0n, tax: 0n, gross: 0n },
+    { currency: 'NZD', net: -26n, tax: -4n, gross: -30n },
+  ]);
+  assert.deepEqual(refundedInPart([credited, full, credited], paidSoFar(180n)), [
+    { currency: 'NZD', net: -52n, tax: -8n, gross: -60n },
+    { currency: 'NZD', net: 0n, tax: 0n, gross: 0n },
+    { currency: 'NZD', net: -52n, tax: -8n, gross: -60n },
+  ]);
+});
+
+test('a refund also pays off a line that is still short, so no line is left part paid', () => {
+  const short = { currency: 'NZD', gross: 100n, tax: 0n, dueGross: 75n, dueTax: 0n };
+  const over = { currency: 'NZD', gross: 40n, tax: 0n, dueGross: 75n, dueTax: 0n };
+  assert.deepEqual(refundedInPart([short, over], paidSoFar(140n)), [
+    { currency: 'NZD', net: 25n, tax: 0n, gross: 25n },
+    { currency: 'NZD', net: -35n, tax: 0n, gross: -35n },
+  ]);
+});
+
+test('a refund of more than was paid over, or of nothing, is refused', () => {
+  const over = { currency: 'NZD', gross: 40n, tax: 5n, dueGross: 100n, dueTax: 13n };
+  assert.equal(refusal(refundedInPart([over], paidSoFar(39n))), 'paid');
+  assert.equal(refusal(refundedInPart([over], paidSoFar(100n))), 'paid');
+  assert.equal(refusal(refundedInPart([over], { minor: 50n, currency: 'USD' })), 'not-built');
+});
+
+test('a payment after a credit took back a part paid line moves what that line held to the others', () => {
+  const half = { currency: 'NZD', gross: 115000n, tax: 15000n, dueGross: 28750n, dueTax: 3750n };
+  const credited = { ...half, gross: 0n, tax: 0n };
+  assert.deepEqual(paidInPart([half, credited], paidSoFar(67500n)), [
+    { currency: 'NZD', net: 33696n, tax: 5054n, gross: 38750n },
+    { currency: 'NZD', net: -25000n, tax: -3750n, gross: -28750n },
+  ]);
+  const owed = { ...half, dueGross: 57500n, dueTax: 7500n };
+  const below = { ...credited, dueGross: -57500n, dueTax: -7500n };
+  const moved = paidInPart([owed, below], paidSoFar(10000n)) as { tax: bigint; gross: bigint }[];
+  assert.deepEqual(moved.map(({ gross, tax }) => [gross, tax]), [[-47500n, -6196n], [57500n, 7500n]]);
 });
 
 test('paying more than the total, or a document of nothing, is refused', () => {

@@ -72,10 +72,12 @@ export function judgeAllocation(
     return refused({ code: 'not-built', message: `the ${kind} is in another currency than the line` });
   }
   if (!outstanding) return refused({ code: 'paid_already', message: `the ${kind} is paid already` });
-  if (paying <= 0n || paying > outstanding) {
-    const sign = kind === 'invoice' ? 1n : -1n;
-    const most = formatAmount(sign * outstanding, currency);
-    const message = `a part paying this ${kind} has ${kind === 'invoice' ? 'money in' : 'money out'}, at most ${most}`;
+  const refund = outstanding < 0n;
+  if (refund ? paying >= 0n || paying < outstanding : paying <= 0n || paying > outstanding) {
+    const towards = (kind === 'invoice' ? 1n : -1n) * outstanding;
+    const most = formatAmount(towards, currency);
+    const does = refund ? 'refunding' : 'paying';
+    const message = `a part ${does} this ${kind} has ${towards > 0n ? 'money in' : 'money out'}, at most ${most}`;
     return refused({ code: 'outstanding', message });
   }
   const taxed = lines.filter((line) => line.taxRow !== null);
@@ -85,10 +87,10 @@ export function judgeAllocation(
   const released = releasedBy(document, document.paid + paying);
   const paid = { document: document.id, kind, number, amount: paying, currency, released };
   if (!taxed.length) return { ...paid, tax: 0n, dues: [], warnings: [] };
-  if (!registered && taxed.some((line) => line.tax)) {
+  if (!registered && taxed.some((line) => line.tax || line.dueTax)) {
     return refused({ code: 'not-registered', message: 'not registered for tax on this date, so no tax can fall due' });
   }
-  const moved = country.tax.paidInPart(
+  const moved = country.tax[refund ? 'refundedInPart' : 'paidInPart'](
     taxed.map(({ gross, tax, dueGross, dueTax }) => ({ currency, gross, tax, dueGross, dueTax })),
     { minor: document.paid + paying, currency },
   );

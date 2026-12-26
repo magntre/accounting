@@ -167,12 +167,18 @@ that `open-items list` shows, and takes `document` and `amount`:
 The amount is signed as the line is: money in pays an invoice, money out a bill,
 at most what is outstanding, one part for each document. It is in the line's
 currency, which is the document's own, except for
-[a bill in EUR or USD paid from a home currency account](#paying-a-bill-in-eur-or-usd). Paying moves `receivable` or `payable` and, where the
+[a bill in EUR or USD paid from a home currency account](#paying-a-bill-in-eur-or-usd). A sales invoice credited for
+more than was still owed has money to give back: money out names it, at most that
+amount, which takes back from `tax` the tax on what is returned. An invoice
+another system sent is refunded there.
+Paying moves `receivable` or `payable` and, where the
 document has tax, the share of it that now falls due from `tax_pending` to `tax`.
 A bill whose supply information is not held is
 warned about. The payment still moves the tax to the tax account, so hold the
 information before claiming it. `bank undo` takes the payment
-back. A paid document is not removed.
+back. A payment on a document refunded since is taken back only after the refund
+(`refunded`).
+A paid document is not removed.
 
 A payout of a payment gateway, or a customer's payment of an invoice, is coded to
 a clearing account with `outside`, and not to sales: the sale and its GST are

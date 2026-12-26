@@ -132,6 +132,23 @@ async function movedSince(client: PoolClient, tenant: string, { id, key }: Origi
   }
 }
 
+async function refundedSince(client: PoolClient, tenant: string, { id }: Original): Promise<Refused | undefined> {
+  const { rows } = await client.query<{ number: string }>(
+    `SELECT d.number FROM bank_matches m
+     JOIN allocations a ON a.tenant_id = m.tenant_id AND a.match_id = m.id AND a.amount > 0
+     JOIN documents d ON d.tenant_id = a.tenant_id AND d.id = a.document_id
+     WHERE m.tenant_id = $1 AND m.posting_id = $2 AND m.released_at IS NULL
+       AND EXISTS (SELECT FROM allocations x JOIN bank_matches n
+         ON n.tenant_id = x.tenant_id AND n.id = x.match_id AND n.released_at IS NULL
+         WHERE x.tenant_id = a.tenant_id AND x.document_id = a.document_id AND x.amount < 0)
+     LIMIT 1`,
+    [tenant, id],
+  );
+  if (rows.length) {
+    return refused({ code: 'refunded', message: `money paid on ${rows[0].number} has been refunded since: undo the refund first` });
+  }
+}
+
 export async function saveReversal(
   database: Database,
   tenant: string,
@@ -145,7 +162,7 @@ export async function saveReversal(
     if (done) return done;
     const booking = bookingDay(original.date, late);
     if ('refused' in booking) return booking;
-    const spent = await movedSince(client, tenant, original);
+    const spent = (await movedSince(client, tenant, original)) ?? (await refundedSince(client, tenant, original));
     if (spent) return spent;
     const { id, added } = await insertReversal(client, tenant, { ...original, ...booking });
     if (added) await also?.(client);

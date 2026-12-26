@@ -52,10 +52,10 @@ shown as owing. A pending credit note already counts against what is owed.
 
 A refusal says why in `details`. `credit_amount` gives in `value` the most
 that can be credited now, in cents, with `row` the line when one line's amount
-was refused. That most can be less than the line holds, because of what is
-still owed on the whole invoice. The other codes are `credit_lines`, a line
+was refused. On an invoice your invoicing system sent, that most can be less
+than the line holds, because what was paid on it is refunded there. The other codes are `credit_lines`, a line
 that is missing, repeated or not on the invoice; `not-built`, a foreign
-currency; `credit_date`, a date that does not fit; `credit_number`, a number
+currency or a credit that is [not built yet](#refunding-money-already-paid); `credit_date`, a date that does not fit; `credit_number`, a number
 another credit note already has, for this invoice or any other; `credit_exists`, an `id` used for another credit note; and
 `no_role`, a chart where the person who runs the server has not yet set the
 receivable or tax pending account.
@@ -66,15 +66,35 @@ item with a credit note cannot be removed (`item_credited`). A payment from the
 system that sends your invoices that is more than what is left after the credit
 is held for you to look at.
 
+## Refunding money already paid
+
+A credit note can be for more than is still owed. The invoice then shows a
+negative amount owing: money to give back. When the money leaves your bank, open
+the line in Lines to code and choose the invoice. It is listed with the amount to
+refund, and you can refund part of it. The refund shows on the invoice as a
+payment below zero.
+
+To undo the coding of the original payment after a refund, undo the refund first.
+
+One credit is not built yet: on an invoice with lines at different tax rates, one
+that leaves it exactly paid while GST is still due on what it takes back. It is
+refused as `not-built`.
+
+There is no invoice here for a sale from before your opening date. Code its
+refund to an income account other than the sales account, which moves only with
+documents, and choose Sale with GST, or the code the sale had.
+
 ## What it does to the GST return
 
-On the payments basis, nothing. GST is owed on money received, and a credit note
-on money not yet received takes none back.
+On the payments basis, a credit note on money not yet received takes nothing
+back: GST is owed on money received. GST you owed on money received is taken back
+when you refund it, in the period of the refund, in the same boxes as the sale.
+That treatment is still to be confirmed with Inland Revenue.
 
 ## Not built yet
 
-- A credit of money already paid, which needs a refund or setting it off against
-  another invoice.
+- A refund paid back by card through a payment gateway.
+- Setting a credit off against another invoice.
 - A credit note on a supplier's bill, or in a foreign currency.
 - A credit note from the system that sends your invoices. An invoice that
   arrives with one is still held.
