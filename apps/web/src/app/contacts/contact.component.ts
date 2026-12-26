@@ -18,7 +18,7 @@ import { contactProblem, ContactStore, type Typed } from './contact-state.ts';
       @if (now.kind === 'ready' && !now.contact.fromSender && !changing()) {
         <button action type="button" (click)="changing.set(true)">Change</button>
       }
-      <p say class="muted"><a routerLink="..">All contacts</a></p>
+      <a back routerLink=".."><span aria-hidden="true">‹</span> All contacts</a>
       @switch (now.kind) {
         @case ('loading') {
           <p class="muted" role="status">Loading the contact…</p>
@@ -103,6 +103,9 @@ import { contactProblem, ContactStore, type Typed } from './contact-state.ts';
     }
     h2 {
       margin: 0 0 var(--s2);
+    }
+    section + section {
+      margin-top: var(--s4);
     }
     .details > span,
     .amount span {

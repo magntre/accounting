@@ -37,7 +37,9 @@ export function documentLine(row: DocumentRow, kind: Kind, { currency, today }: 
   const owing = BigInt(row.owing.amount);
   const from = row.dueDate ?? row.date;
   const late = owing > 0n && from < today ? daysBetween(from, today) : 0;
-  const due = row.dueDate === null ? 'No due date' : `Due ${day(row.dueDate)}`;
+  const dueDay = row.dueDate === null ? 'No due date' : day(row.dueDate);
+  const due = row.dueDate === null ? dueDay : `Due ${dueDay}`;
+  const overdue = late ? `${late} ${late === 1 ? 'day' : 'days'} overdue${row.dueDate === null ? ' from its date' : ''}` : '';
   const number = row.number || `${pageWords[kind].one} with no number`;
   return {
     id: row.id,
@@ -45,7 +47,9 @@ export function documentLine(row: DocumentRow, kind: Kind, { currency, today }: 
     number,
     day: day(row.date),
     dated: `${number}, dated ${day(row.date)}`,
-    due: late ? `${due}, ${late} ${late === 1 ? 'day' : 'days'} overdue${row.dueDate === null ? ' from its date' : ''}` : due,
+    due: overdue ? `${due}, ${overdue}` : due,
+    dueDay,
+    overdue,
     late: late > 0,
     overpaid: owing < 0n,
     notBooked: BigInt(row.notBooked.amount) === 0n ? '' : `${money(row.notBooked, row.decimals, currency)} of payments is not in the books.`,
