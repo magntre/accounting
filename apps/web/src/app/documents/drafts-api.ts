@@ -35,3 +35,19 @@ export async function oneDraft(api: Api, id: string): Promise<BillDraft> {
 export async function discardDraft(api: Api, id: string): Promise<void> {
   await api.post(path(routes.purchaseDraftDiscard, id), {});
 }
+
+export type Approving = { revision: number; supplyInfo?: 'held' | 'not_held'; anyway?: string };
+
+export function approving(revision: number, supply: string, note: string | null): Approving {
+  return {
+    revision,
+    ...((supply === 'held' || supply === 'not_held') && { supplyInfo: supply }),
+    ...(note !== null && { anyway: note }),
+  };
+}
+
+export async function approveDraft(api: Api, id: string, asked: Approving): Promise<string> {
+  const body = (await api.post(path(routes.purchaseDraftApprove, id), asked)) as { id?: unknown } | undefined;
+  if (typeof body?.id !== 'string') throw badAnswer();
+  return body.id;
+}

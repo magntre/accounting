@@ -113,6 +113,7 @@ export const shownPermissions = [
   'contacts.write',
   'purchases.read',
   'purchases.drafts.write',
+  'purchases.drafts.approve',
   'bills.supply_info.record',
   'documents.files.add',
   'documents.files.remove',
