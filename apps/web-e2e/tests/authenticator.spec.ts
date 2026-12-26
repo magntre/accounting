@@ -18,6 +18,8 @@ test('journals are unlocked with a code by keyboard, and locked again', async ({
     return route.fulfill(unlockedUntil ? { json: { unlockedUntil } } : { status: 204 });
   });
   await page.goto('/settings/authenticator');
+  await expect(page).toHaveURL(/\/account$/);
+  await expect(page.getByRole('link', { name: 'Robin Vale' })).toHaveAttribute('aria-current', 'page');
 
   const seen = page.waitForRequest('**/api/session/authenticator/seen');
   await page.getByRole('button', { name: 'Dismiss' }).press('Enter');

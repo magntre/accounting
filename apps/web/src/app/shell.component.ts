@@ -1,6 +1,6 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { NavigationEnd, Router, RouterOutlet } from '@angular/router';
+import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter, map } from 'rxjs';
 import { ApiError } from './api.ts';
 import { MenuBarComponent } from '../../../../libs/web/src/menu-bar.component.ts';
@@ -11,14 +11,14 @@ import { RefusedCodesComponent } from './settings/refused-codes.component.ts';
 
 @Component({
   selector: 'app-shell',
-  imports: [MenuBarComponent, NoticeComponent, RefusedCodesComponent, RouterOutlet],
+  imports: [MenuBarComponent, NoticeComponent, RefusedCodesComponent, RouterLink, RouterLinkActive, RouterOutlet],
   template: `
     @let now = session.state();
     @if (now.kind === 'signed-in') {
       <a class="skip" href="#main" (click)="skip($event, main)">Skip to the page</a>
       <header class="page">
         <strong>Accounting</strong>
-        <span class="who">{{ now.session.user.name }}</span>
+        <a class="who" routerLink="/account" routerLinkActive ariaCurrentWhenActive="page" title="Your account">{{ now.session.user.name }}</a>
         <button class="quiet" type="button" (click)="signOut()">Sign out</button>
       </header>
       <app-menu-bar class="page" [sections]="sections" [currentId]="section()?.id" />
@@ -53,8 +53,15 @@ import { RefusedCodesComponent } from './settings/refused-codes.component.ts';
       font-size: var(--label);
     }
     .who {
+      display: flex;
+      align-items: center;
+      min-height: var(--control);
       margin-left: auto;
       color: var(--ink-2);
+    }
+    .who[aria-current] {
+      color: var(--ink);
+      font-weight: var(--strong);
     }
     main.page {
       display: flex;
