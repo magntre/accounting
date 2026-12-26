@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { generalLedgerCsv } from './export.ts';
 import type { Database } from '../database/database.ts';
 import { generalLedger, readGeneralLedger, type GeneralLedger, type GeneralLedgerLine } from './general-ledger.ts';
+import { asTheLedger } from '../../test/ledger-refusals.ts';
 
 const account = (code: string, ledgerAccount: string | null) => ({ id: code, code, name: code, type: 'asset', ledgerAccount });
 const line = (entry_id: string) => ({
@@ -30,7 +31,7 @@ function paged(pages: Record<string, string[][]>) {
       return { lines: pages[id][at].map(line), next_page_token: next, locked_through: '', final: id !== 'open' };
     },
   };
-  return { asked, ledger };
+  return { asked, ledger: asTheLedger(ledger) };
 }
 
 const range = { from: '2026-04-01', to: '2026-04-30', limit: 3 };

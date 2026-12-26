@@ -4,6 +4,7 @@ import { status } from '@grpc/grpc-js';
 import type { Database } from '../database/database.ts';
 import { accountLines, trialBalance, type LinesAsked } from './reports.ts';
 import type { Reads } from './trial-balance.ts';
+import { asTheLedger } from '../../test/ledger-refusals.ts';
 
 test('the count of unbooked postings is of all of them, not only of those listed', async () => {
   const waiting = { key: 'a', date: '2026-03-31', state: 'pending', refusal: null, count: 101 };
@@ -15,7 +16,7 @@ test('the count of unbooked postings is of all of them, not only of those listed
   };
   const database = { withTenant: async (_: string, work: (given: typeof client) => unknown) => work(client) };
   const ledger = { getTrialBalance: async () => ({ rows: [], final: false, locked_through: '' }) };
-  const found = await trialBalance(database as unknown as Database, ledger as unknown as Reads, 't', '2026-03-31');
+  const found = await trialBalance(database as unknown as Database, asTheLedger(ledger) as unknown as Reads, 't', '2026-03-31');
   assert.ok('unsettled' in found);
   assert.deepEqual([found.unsettled.count, found.unsettled.postings.length], [101, 1]);
 });
@@ -36,13 +37,13 @@ const database = (() => {
 
 async function asked(balances: [string, string][], given: Partial<LinesAsked> = {}) {
   const dates: string[] = [];
-  const ledger = {
+  const ledger = asTheLedger({
     getBalance: async (_: string, __: string, ___: string, date: string) => {
       const [debits, credits] = balances[dates.push(date) - 1];
       return { totals: [{ currency: 'NZD', debits, credits }], final: false, locked_through: '' };
     },
     listAccountLines: async () => ({ lines: [], next_page_token: '', final: false, locked_through: '' }),
-  } as unknown as Reads;
+  }) as unknown as Reads;
   const found = await accountLines(database, ledger, 'tenant', { code: '100', from: '2027-04-01', to: '2027-04-30', ...given });
   assert.ok(!('refused' in found), JSON.stringify(found));
   const sides = [found.balanceBefore, found.balanceAtEnd].map(
@@ -83,10 +84,10 @@ test('lines alone, or an account the ledger does not hold, read no balance', asy
 
 test('the lines of an account the ledger cannot sum are still listed, without balances', async () => {
   const failing = (code: number) => {
-    const ledger = {
+    const ledger = asTheLedger({
       getBalance: async () => Promise.reject(Object.assign(new Error('no sum'), { code })),
       listAccountLines: async () => ({ lines: [], next_page_token: '', final: false, locked_through: '' }),
-    } as unknown as Reads;
+    }) as unknown as Reads;
     return accountLines(database, ledger, 'tenant', { code: '100', from: '2027-04-01', to: '2027-04-30' });
   };
   for (const code of [status.UNAVAILABLE, status.DEADLINE_EXCEEDED]) {
@@ -101,13 +102,13 @@ test('the lines are listed without balances when summing them takes longer than 
   const sums: ((total: unknown) => void)[] = [];
   let listed = false;
   let answered = false;
-  const ledger = {
+  const ledger = asTheLedger({
     getBalance: () => new Promise((resolve) => sums.push(resolve)),
     listAccountLines: async () => {
       listed = true;
       return { lines: [], next_page_token: 'more', final: false, locked_through: '' };
     },
-  } as unknown as Reads;
+  }) as unknown as Reads;
   const asked = accountLines(database, ledger, 'tenant', { code: '100', from: '2027-04-01', to: '2027-04-30' });
   void asked.then(() => (answered = true));
   await new Promise(setImmediate);

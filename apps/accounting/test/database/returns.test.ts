@@ -21,6 +21,7 @@ import { setRole } from '../../src/tax/roles.ts';
 import { taxReturn } from '../../src/tax/record.ts';
 import { duesWithin, taxReturnPreview } from '../../src/tax/returns.ts';
 import { lastTaxed, registration, setTax } from '../../src/tax/settings.ts';
+import { asTheLedger } from '../ledger-refusals.ts';
 
 const name = `test_${randomUUID().replaceAll('-', '')}`;
 const at = (user: string, database = name) => ({ connectionString: `postgres://${user}@postgres:5432/${database}` });
@@ -396,7 +397,7 @@ const ledgerLines = (account: string, to: string) =>
     JOIN accounts a ON a.tenant_id = l.tenant_id AND a.id = l.account_id
     WHERE p.state = 'booked' AND a.ledger_account_id = '${account}' AND p.posting_date <= '${to}'`);
 
-const ledger = {
+const ledger = asTheLedger({
   async listAccountLines(_tenant: string, _ledger: string, account: string, { to_date }: { to_date: string }) {
     return { lines: await ledgerLines(account, to_date), next_page_token: '' };
   },
@@ -405,7 +406,7 @@ const ledger = {
     const of = (side: string) => String(lines.reduce((sum, line) => sum + (line.side === side ? BigInt(line.amount) : 0n), 0n));
     return { totals: [{ currency: 'NZD', debits: of('SIDE_DEBIT'), credits: of('SIDE_CREDIT') }] };
   },
-} as unknown as Reads;
+}) as unknown as Reads;
 
 test('the tax account is explained by dues and the payment of a return, and tax pending never claimed for a bill is listed', async () => {
   mine = randomUUID();

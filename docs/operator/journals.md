@@ -1,5 +1,9 @@
 # Journals
 
+The commands use `books` and `$MAGNTRE_HOME` as set up under
+[Books](../../deploy/README.md#books) for the installation bundle. `<tenant>` is
+the id in `$MAGNTRE_HOME/tenant`.
+
 A journal is an entry made by hand, for year-end entries and residues. It is in
 the home currency, is dated after the opening entry if there is one, its debits
 equal its credits, and each of 2 to 50 lines names an account by `code`. Bank
@@ -24,8 +28,8 @@ without a code is in no GST return.
 How GST on a journal is treated is to be confirmed by Inland Revenue.
 
 ```sh
-accounting journal book --tenant T < journal.json
-accounting journal book --tenant T --book --by NAME < journal.json
+books journal book --tenant <tenant> < journal.json
+books journal book --tenant <tenant> --book --by NAME < journal.json
 ```
 
 The first shows the journal and writes nothing. The file is JSON:
@@ -57,7 +61,9 @@ date.
 In the browser, `GET /api/journals` lists them for who may read the books,
 newest date first, 100 to a page; `before` takes the `next` of the page before.
 Each has the `state` that `outbox list` shows, `refusal` with the ledger's
-reason, and `undo` with the state of its reversal or null.
+reason, `undo` with the state of its reversal or null, and `undoRefusal`: the
+ledger's reason for refusing the last reversal, empty if it gave none. It is null
+when no reversal was refused, or once another is pending or booked.
 
 `POST /api/journals` books one, sent as the same JSON with the same rule for its
 `id`, and `POST

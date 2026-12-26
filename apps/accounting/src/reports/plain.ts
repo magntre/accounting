@@ -1,5 +1,14 @@
 import type { PoolClient } from 'pg';
-import { writeCsv, type Cell } from '../csv.ts';
+import type { Cell } from '../../../../libs/database/src/export/csv.ts';
+import {
+  part,
+  partRows,
+  plainParts,
+  readMe as describe,
+  type Described,
+  type PlainFile,
+  type Row,
+} from '../../../../libs/database/src/export/plain.ts';
 import { formatAmount, knownCurrency } from '../money.ts';
 import { recordHeader, recordRows } from '../tax/record-csv.ts';
 import { recordColumns, recordedReturns, returnOn } from '../tax/record.ts';
@@ -7,19 +16,7 @@ import { balanceDays, journalFacts, journalRows, trialBalanceRows } from './jour
 import type { JournalLine } from './journal-walk.ts';
 import { everyOpenOn } from './owed.ts';
 
-type Row = Record<string, string | string[] | null>;
-
-export type PlainFile = {
-  name: string;
-  about: string;
-  columns: [name: string, meaning: string][];
-  values: unknown[];
-  query: string;
-  row: (row: Row) => Cell[];
-};
-
 const ever = '9999-12-31';
-const partRows = 5000;
 
 const text = (value: Row[string]) => (value as string | null) ?? '';
 
@@ -75,7 +72,7 @@ export const plainFiles: PlainFile[] = [
       ['date', 'The date on the document.'],
       ['due date', 'When it is to be paid by. Empty when not known.'],
       ['currency', 'The currency of the three amounts.'],
-      ['total', 'The amount of the document, tax included.'],
+      ['total', 'The amount of the document, tax included, less its credit notes.'],
       ['paid', 'What has been paid and is in the books.'],
       ['still owed', 'Total less paid. Negative for a credit.'],
       ['payments not in the books', 'Payments of the document that the ledger did not take. They are not in paid.'],
@@ -219,38 +216,26 @@ export const trialBalanceFile = {
 };
 
 export function readMe(): string {
-  const files = [...plainFiles, returnFile, journalFile, trialBalanceFile].map(({ name, about, columns }) =>
-    [`${name}`, about, ...columns.map(([column, meaning]) => `  ${column}: ${meaning}`)].join('\n'),
+  return describe(
+    ['The journal and the trial balances come from the ledger: an export made without it does not have them.'],
+    [...plainFiles, returnFile, journalFile, trialBalanceFile],
   );
-  const about = [
-    'These files can be opened in a spreadsheet. Dates are year-month-day.',
-    `A file of more than ${partRows} rows goes on in files whose names end in -part-2, -part-3 and so on.`,
-    'The other files of this archive hold every record as the database keeps it.',
-    'The journal and the trial balances come from the ledger: an export made without it does not have them.',
-  ].join('\n');
-  return `${[about, ...files].join('\n\n')}\n`;
-}
-
-function part(name: string, number: number, columns: [string, string][], rows: Cell[][]) {
-  const data = writeCsv(columns.map(([column]) => column), rows);
-  const named = number === 1 ? name : name.replace('.csv', `-part-${number}.csv`);
-  return { name: named, rows: rows.length, data: Buffer.from(data) };
 }
 
 export type Booked = { lines: JournalLine[]; began: Date };
 
-function* parts(name: string, columns: [string, string][], rows: Cell[][]) {
+function* parts(file: Pick<Described, 'name' | 'columns'>, rows: Cell[][]) {
   for (let number = 1; number === 1 || (number - 1) * partRows < rows.length; number += 1) {
-    yield part(name, number, columns, rows.slice((number - 1) * partRows, number * partRows));
+    yield part(file, number, rows.slice((number - 1) * partRows, number * partRows));
   }
 }
 
 async function* fromLedger(client: PoolClient, tenant: string, { lines, began }: Booked) {
   const { accounts, said, today, history } = await journalFacts(client, tenant, lines, began);
-  yield* parts(journalFile.name, journalFile.columns, journalRows(lines, accounts, said, money, unit));
+  yield* parts(journalFile, journalRows(lines, accounts, said, money, unit));
   const first = lines.reduce((day, { posting_date }) => (posting_date < day ? posting_date : day), today);
   const balances = trialBalanceRows(lines, accounts, balanceDays(first, today, history), money, unit);
-  yield* parts(trialBalanceFile.name, trialBalanceFile.columns, balances);
+  yield* parts(trialBalanceFile, balances);
 }
 
 export async function* plain(
@@ -259,17 +244,7 @@ export async function* plain(
   booked?: Booked,
 ): AsyncGenerator<{ name: string; rows: number; data: Buffer }> {
   yield { name: 'plain/0-read-me.txt', rows: 0, data: Buffer.from(readMe()) };
-  await client.query("SET LOCAL statement_timeout = '5min'");
-  for (const { name, columns, values, query, row } of plainFiles) {
-    await client.query(`DECLARE readable NO SCROLL CURSOR FOR ${query}`, [tenant, ...values]);
-    for (let number = 1; ; number += 1) {
-      const { rows } = await client.query<Row>(`FETCH ${partRows} FROM readable`);
-      if (number > 1 && !rows.length) break;
-      yield part(name, number, columns, rows.map(row));
-      if (rows.length < partRows) break;
-    }
-    await client.query('CLOSE readable');
-  }
+  yield* plainParts(client, tenant, plainFiles);
   const recorded = await client.query<{ id: string; end: string; version: number }>(
     `SELECT id, period_end::text AS "end", version FROM tax_returns
      WHERE tenant_id = $1 AND boxes IS NOT NULL ORDER BY period_end, version`,
@@ -281,7 +256,7 @@ export async function* plain(
     const name = returnFile.name.replace('<period end>', `${end}${changed}`);
     const rows = recordRows(record);
     for (let from = 0; from < rows.length; from += partRows)
-      yield part(name, from / partRows + 1, returnFile.columns, rows.slice(from, from + partRows));
+      yield part({ name, columns: returnFile.columns }, from / partRows + 1, rows.slice(from, from + partRows));
   }
   if (booked) yield* fromLedger(client, tenant, booked);
 }

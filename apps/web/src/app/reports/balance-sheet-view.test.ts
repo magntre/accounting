@@ -19,6 +19,7 @@ const report: BalanceSheet = {
   ],
   difference: figures('0'),
   unconverted: [],
+  converted: [],
   oneMoment: true,
   final: false,
   changedWhileReading: false,

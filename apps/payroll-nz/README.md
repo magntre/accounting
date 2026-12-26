@@ -52,7 +52,10 @@ database.
 ### Export
 
 `export` writes a zip of CSV files, one or more for each table of the employer,
-and `manifest.json`. Sessions and one-time codes are left out. All of it is read
+and `manifest.json`. The folder `plain/` holds employees, employments, terms,
+pays, hours and leave for a person to read, by employee code and name;
+`plain/0-read-me.txt` says what each column holds, and the manifest lists these
+files under `plain`, each with its `name`, `rows`, `sha256` and `bytes`. Nothing reads them back. Sessions and one-time codes are left out. All of it is read
 at one moment. The export is recorded as it starts, so one that then fails is
 recorded too.
 

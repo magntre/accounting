@@ -2,8 +2,7 @@
 
 An authenticator app on your phone shows a new six-digit code every half
 minute. You type a code to allow an [AI assistant](assistants.md). A code also
-unlocks journals made by hand for 15 minutes, though this version has no
-journals screen yet.
+unlocks writing and undoing [journals](journals.md) made by hand for 15 minutes.
 
 Press your name at the top right of any page. The authenticator is on **Your
 account**.

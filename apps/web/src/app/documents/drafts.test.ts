@@ -1,0 +1,174 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { Api, ApiError } from '../api.ts';
+import type { ErrorDetail } from '../../../../../libs/web/src/errors.ts';
+import { ApproveStore } from './approve-state.ts';
+import { notApproved } from './approve-texts.ts';
+import { draftRow, draftView, mayApprove, mayDiscard } from './draft-view.ts';
+import { approveDraft, approving, discardDraft, oneDraft, type BillDraft } from './drafts-api.ts';
+import { DraftsStore, type Drafts } from './drafts-state.ts';
+
+type Ready = Extract<Drafts, { kind: 'ready' }>;
+
+const books = { currency: 'NZD', decimals: 2, today: '2026-08-10' };
+const line = { description: null, account: null, amount: null, taxCode: null, tax: null };
+const empty: BillDraft = { id: 'd', revision: 1, supplier: null, number: null, date: null, dueDate: null, currency: null, reference: null, note: null, lines: [] };
+const full: BillDraft = {
+  ...empty,
+  supplier: 'Harbour Supplies',
+  number: 'HS-77',
+  date: '2026-07-01',
+  lines: [
+    { ...line, account: '5000', amount: '11500', taxCode: 'standard_purchase', tax: '1500' },
+    { ...line, description: 'Delivery', account: '9999', amount: '-500' },
+    line,
+  ],
+};
+
+const answering = (...bodies: unknown[]) => {
+  const asked: string[] = [];
+  const api = new Api(async (path) => {
+    asked.push(String(path));
+    return new Response(JSON.stringify(bodies.shift()), { headers: { 'content-type': 'application/json' } });
+  });
+  return { api, asked };
+};
+
+test('a draft shows its lines with account names, tax words and a total of what is filled in', () => {
+  const shown = draftView(full, new Map([['5000', 'Purchases']]), books);
+  assert.equal(shown.title, 'Draft bill HS-77 Harbour Supplies');
+  assert.deepEqual([shown.totalName, shown.total], ['Total so far NZD', '110.00']);
+  assert.equal(draftView({ ...full, lines: full.lines.slice(0, 2) }, new Map(), books).totalName, 'Total NZD');
+  assert.deepEqual(shown.lines, [
+    { what: 'Purchases', under: '5000 Purchases, Purchase with GST, tax 15.00', amount: '115.00' },
+    { what: 'Delivery', under: '9999', amount: '−5.00' },
+    { what: 'No description', under: 'No account', amount: 'No amount' },
+  ]);
+  assert.deepEqual(shown.about.map(({ label, value }) => `${label}: ${value}`), ['Supplier: Harbour Supplies', 'Bill number: HS-77', 'Bill date: 1 Jul', 'Due: No due date']);
+});
+
+test('what a draft does not have yet is said, and a foreign total carries its currency', () => {
+  assert.deepEqual(draftRow(empty, books), { id: 'd', name: 'No supplier yet', number: 'No number', day: 'Not given', under: 'No number, no date', total: 'Not given' });
+  const foreign = { ...full, currency: 'USD' };
+  assert.equal(draftRow(foreign, books).total, '110.00 USD');
+  assert.equal(draftRow({ ...full, currency: 'XAU' }, books).total, 'Unreadable');
+});
+
+test('an answer that is not a draft is refused', async () => {
+  for (const wrong of [{ ...full, revision: '1' }, { ...full, lines: [{ ...line, amount: 115 }] }, { ...full, supplier: 4 }, { ...full, lines: [{ ...line, amount: '1.5' }] }, { ...full, lines: [{ ...line, tax: '1'.repeat(16) }] }, { ...full, lines: [{ ...line, amount: '1'.repeat(16) }] }, {}]) {
+    await assert.rejects(oneDraft(answering(wrong).api, 'd'), (error) => error instanceof ApiError && error.code === 'bad_answer');
+  }
+});
+
+test('more drafts are read after the ones shown, from where the last page stopped', async () => {
+  const { api, asked } = answering({ drafts: [full], next: 'a b' }, { drafts: [{ ...empty, id: 'e' }], next: null });
+  const store = new DraftsStore(api);
+  await store.load();
+  await store.more();
+  assert.deepEqual((store.list() as Ready).drafts.map(({ id }) => id), ['d', 'e']);
+  assert.deepEqual(asked, ['/api/purchases/drafts', '/api/purchases/drafts?after=a+b']);
+});
+
+test('a page that cannot be read says so, and keeps the drafts already shown', async () => {
+  const { api } = answering({}, { drafts: [full], next: 'n' }, {});
+  const store = new DraftsStore(api);
+  await store.load();
+  assert.equal(store.list().kind, 'failed');
+  await store.load();
+  await store.more();
+  const list = store.list() as Ready;
+  assert.deepEqual([list.drafts.length, list.next, (list.more as ApiError).code], [1, 'n', 'bad_answer']);
+});
+
+test('discarding is offered only with the permission, and asks for the draft by its id', async () => {
+  assert.deepEqual([mayDiscard(['purchases.drafts.write']), mayDiscard(['purchases.read']), mayDiscard(undefined)], [true, false, false]);
+  const { api, asked } = answering({});
+  await discardDraft(api, 'a/b');
+  assert.deepEqual(asked, ['/api/purchases/drafts/a%2Fb/discard']);
+});
+
+test('approving is offered only with its permission, and sends what was looked at', async () => {
+  assert.deepEqual([mayApprove(['purchases.drafts.approve']), mayApprove(['purchases.drafts.write']), mayApprove(undefined)], [true, false, false]);
+  const sent: unknown[] = [];
+  const api = new Api(async (path, init) => {
+    sent.push([String(path), JSON.parse(String(init.body))]);
+    return new Response(JSON.stringify(sent.length === 1 ? { id: 'b' } : {}), { headers: { 'content-type': 'application/json' } });
+  });
+  assert.equal(await approveDraft(api, 'd', approving(2, 'held', 'a second delivery')), 'b');
+  await assert.rejects(approveDraft(api, 'd', approving(3, '', null)), { code: 'bad_answer' });
+  assert.deepEqual(sent, [
+    ['/api/purchases/drafts/d/approve', { revision: 2, supplyInfo: 'held', anyway: 'a second delivery' }],
+    ['/api/purchases/drafts/d/approve', { revision: 3 }],
+  ]);
+});
+
+test('a refused approval is said in plain words', () => {
+  const refused = (code: string, details: ErrorDetail[] = [], status = 400) => notApproved(new ApiError(status, code, 'r', details), { currency: 'GBP', dated: '3 Jul' });
+  const detail = (code: string, more: Partial<ErrorDetail> = {}) => ({ code, ...more }) as ErrorDetail;
+  assert.deepEqual(refused('refused', [detail('account', { row: 2 }), detail('supply_info'), detail('not-built', { column: 'currency' }), detail('new_one', { row: 1 })]).said, [
+    'Line 2 has no account a bill can use.',
+    'Say whether you hold the tax invoice.',
+    'A bill in GBP cannot be booked. Bills in EUR, USD and the currency of your books can.',
+    'Line 1 could not be accepted.',
+  ]);
+  assert.deepEqual(refused('refused', [detail('likely_coded', { value: 'l' }), detail('likely_bill', { value: 'b' })]).twice, [
+    { text: 'A bank line around this date is already coded as a purchase of the same amount.' },
+    { text: 'This supplier has another bill for the same amount.', bill: 'b' },
+  ]);
+  assert.deepEqual(refused('refused', [detail('supply_info'), detail('likely_bill', { value: 'b' })]), { changed: false, said: ['Say whether you hold the tax invoice.'], twice: [] });
+  assert.deepEqual(refused('conflict', [detail('bill_exists')], 409).said, ['This supplier already has a bill with this number.']);
+  assert.equal(refused('conflict', [], 409).changed, true);
+  assert.deepEqual(refused('forbidden', [], 403).said, ['You are not allowed to approve bills.']);
+  assert.deepEqual(refused('unavailable', [], 503).said, ['It may not have been approved. Press Approve again: a bill is only booked once.']);
+});
+
+test('every refusal approving can give has words of its own', () => {
+  const codes = [
+    'supplier', 'number', 'date', 'before_opening', 'due_date', 'lines', 'total', 'bill_exists', 'supply_info', 'account', 'amount',
+    'not-registered', 'tax_code', 'unknown-tax-code', 'tax-reason', 'tax_amount', 'not-built', 'filing-months', 'month',
+    'no_chart', 'no_books', 'no_role', 'no_rate', 'too_large', 'likely_coded', 'likely_bill',
+  ];
+  for (const code of codes) {
+    const { said, twice } = notApproved(new ApiError(400, 'refused', 'r', [{ code }]), { currency: 'USD', dated: '3 Jul' });
+    assert.doesNotMatch([...said, ...twice.map(({ text }) => text)].join(), /^$|could not be accepted/, code);
+  }
+});
+
+test('a refusal over the exchange rate names the currency and the day', () => {
+  const error = new ApiError(400, 'refused', 'r', [{ code: 'no_rate', column: 'currency' }]);
+  assert.deepEqual(notApproved(error, { currency: 'USD', dated: '3 Jul' }).said, ['There is no exchange rate for USD on 3 Jul. An administrator loads the rates.']);
+});
+
+const lookedAt = { id: 'd', revision: 2, currency: null } as BillDraft;
+
+function twiceThen(sent: unknown[]) {
+  return new Api(async (_path, init) => {
+    sent.push(JSON.parse(String(init.body)));
+    const refused = { error: { code: 'refused', message: 'refused', requestId: 'r', details: [{ code: 'likely_bill', value: 'b' }] } };
+    return new Response(JSON.stringify(sent.length === 1 ? refused : { id: 'b2' }), { status: sent.length === 1 ? 400 : 200, headers: { 'content-type': 'application/json' } });
+  });
+}
+
+test('Approve anyway asks for a note and sends nothing without one', async () => {
+  const sent: unknown[] = [];
+  const store = new ApproveStore(twiceThen(sent));
+  assert.equal(await store.approve(lookedAt, '1 Jul', false), 'here');
+  assert.equal(store.refusal()?.twice.length, 1);
+  store.note.set('  ');
+  assert.equal(await store.approve(lookedAt, '1 Jul', true), 'here');
+  assert.deepEqual([store.unsaid(), sent.length], [true, 1]);
+});
+
+test('the second press sends the note', async () => {
+  const sent: unknown[] = [];
+  const store = new ApproveStore(twiceThen(sent));
+  await store.approve(lookedAt, '1 Jul', false);
+  store.note.set(' a second delivery ');
+  assert.deepEqual(await store.approve(lookedAt, '1 Jul', true), { bill: 'b2' });
+  assert.deepEqual(sent, [{ revision: 2 }, { revision: 2, anyway: 'a second delivery' }]);
+});
+
+test('a draft that is gone when approved is said to be gone', async () => {
+  const api = new Api(async () => new Response(JSON.stringify({ error: { code: 'not_found', message: 'gone', requestId: 'r', details: [] } }), { status: 404, headers: { 'content-type': 'application/json' } }));
+  assert.equal(await new ApproveStore(api).approve(lookedAt, '1 Jul', false), 'gone');
+});

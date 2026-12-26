@@ -137,6 +137,7 @@ function statementCsv(
   months: string[] = [],
 ): string {
   const { sections, unconverted, currency, changedWhileReading, oneMoment } = report;
+  const converted = 'converted' in report ? report.converted : [];
   const changed = changedWhileReading ? 'the books changed while they were read' : '';
   const why = report.imported?.amount || report.imported?.earlier ? 'an import can be withdrawn' : undefined;
   const note = [notes(report, oneMoment, why), changed, importedNote(report.imported, before)].filter(Boolean).join('; ');
@@ -164,6 +165,19 @@ function statementCsv(
         row(section.key, '', null, '', 'Section total', section),
       ]),
       ...totals.map(([name, figure]) => row('', '', null, '', name, figure)),
+      ...converted.map((held) => [
+        'converted at closing rate',
+        '',
+        '',
+        held.code,
+        held.name,
+        held.currency,
+        held.yearEarlier ? '' : amount(held.debit ?? held.credit),
+        held.yearEarlier ? amount(held.debit ?? held.credit) : '',
+        '',
+        `${held.debit ? 'debit' : 'credit'}, in its line at ${formatAmount(BigInt(held.value.amount), held.value.currency)} ${held.value.currency}, rate ${held.rate} ${held.quote} of ${held.rateDate}`,
+        ...months.map(() => ''),
+      ]),
       ...unconverted.map((held) => [
         'not converted',
         '',

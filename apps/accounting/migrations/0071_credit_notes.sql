@@ -12,8 +12,8 @@ ALTER TABLE events ADD CONSTRAINT events_action_check CHECK (action IN ('user_ad
   'history_imported', 'history_withdrawn',
   'authenticator_code_issued', 'authenticator_enrolled', 'authenticator_replaced', 'authenticator_removed', 'authenticator_resealed',
   'file_added', 'file_attached', 'file_detached',
-  'bill_drafted', 'bill_draft_changed', 'bill_draft_discarded', 'assistant_allowed', 'assistant_cancelled', 'credit_noted', 'contact_added', 'contact_changed', 'assistant_withdrawn', 'bill_approved',
-  'assistant_reuse_seen')) NOT VALID;
+  'bill_drafted', 'bill_draft_changed', 'bill_draft_discarded',
+  'assistant_allowed', 'assistant_cancelled', 'contact_added', 'contact_changed', 'assistant_withdrawn', 'bill_approved', 'assistant_reuse_seen', 'proposal_prepared', 'credit_noted')) NOT VALID;
 
 CREATE TABLE credit_notes (
   tenant_id uuid NOT NULL REFERENCES books,

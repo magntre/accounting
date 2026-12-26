@@ -56,6 +56,7 @@ export const actions = [
   'contact_changed',
   'assistant_withdrawn',
   'assistant_reuse_seen',
+  'proposal_prepared',
 ] as const;
 export type Action = SignInAction | AuthenticatorAction | (typeof actions)[number];
 

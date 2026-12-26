@@ -133,6 +133,12 @@ test('an open item whose only credit note was refused can be removed', async () 
     VALUES ('${tenant}', '${item}', 'invoice', 'INV-2', 'Example Ltd', '2026-07-01', 'NZD')`);
   await inTenant(`INSERT INTO document_lines (tenant_id, document_id, position, account_id, net, tax, gross)
     SELECT tenant_id, '${item}', 1, account_id, net, tax, gross FROM document_lines WHERE document_id = '${invoice}'`);
+  const lost = randomUUID();
+  await inTenant(`INSERT INTO postings (tenant_id, id, kind, external_id, posting_date)
+    VALUES ('${tenant}', '${lost}', 'payment', 'acc:test/${lost}', '2026-07-12')`);
+  await inTenant(`UPDATE postings SET state = 'refused' WHERE id = '${lost}'`);
+  await inTenant(`INSERT INTO invoice_payments (tenant_id, gateway, payment_id, document_id, posting_id, paid_on, amount)
+    VALUES ('${tenant}', 'card', 'p-2', '${item}', '${lost}', '2026-07-12', 115000)`);
   assert.equal(await addCredit(server, tenant, item, { ...note, id: randomUUID(), number: 'CN-4' }, context), 'saved');
   const remove = () => removeItem(server, tenant, item, { by: 'test', now: context.now });
   assert.equal((await remove())?.refused[0].code, 'item_credited');

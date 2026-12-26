@@ -26,8 +26,10 @@ the test. Specs that answer `/api/session` in the browser instead prove nothing 
 
 ## What fails a test
 
-A console error, an uncaught error, a content policy violation or a request to another origin. A test that expects one
-names it in `expectedProblems`, and then fails if it does not happen.
+A console error, an uncaught error, a content policy violation or a request to another origin. Only the tests of this
+watch, in `fixtures.spec.ts`, may expect one: they name it in `expectedProblems`, and then fail if it does not happen. A
+spec does not name `fetch` either, so that none replaces it in the page. What a screen does with a refused request is
+tested in a unit test.
 
 `accessibilityFaults` checks a page against the WCAG 2.0 to 2.2 A and AA rules of axe. It finds only part of what
 makes a page hard to use, so a screen's test also checks that its important values are visible.

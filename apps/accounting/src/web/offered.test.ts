@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import 'reflect-metadata';
 import { Needs } from './needs.ts';
 import { input, Offered, offerable, offeredTools } from './offered.ts';
-import { importChart, publicRoute, readAccounts, useSession, type Permission } from './permissions.ts';
+import { importChart, prepareCodings, publicRoute, readAccounts, useSession, type Permission } from './permissions.ts';
 
 function controller(...routes: [tool: string | null, permission: Permission | null][]) {
   class Made {}
@@ -28,7 +28,7 @@ test('a marked route outside the list, or with no permission, is refused', () =>
   for (const permission of [importChart, publicRoute, useSession, null] as const) {
     assert.throws(() => offeredTools([controller(['list', permission])]), /cannot be/);
   }
-  assert.ok(offerable.every((permission) => /\.read$/.test(permission)));
+  assert.deepEqual(offerable.filter((permission) => !/\.read$/.test(permission)), [prepareCodings]);
 });
 
 test('two tools cannot share a name', () => {

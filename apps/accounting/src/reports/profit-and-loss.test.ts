@@ -19,6 +19,7 @@ import {
 } from './profit-and-loss.ts';
 import { dayBefore, readRange } from './trial-balance.ts';
 import type { Read, Reads } from './trial-balance.ts';
+import { asTheLedger } from '../../test/ledger-refusals.ts';
 
 const account = (code: string, type: string, reportLine: string | null = null): PlacedAccount => ({
   id: code,
@@ -234,14 +235,14 @@ test('the month ends are read between the two ends of the range, and again when 
 test('month columns are refused where the trial balance comes only account by account', async () => {
   let perAccount = 0;
   const balance = { totals: [], final: false, locked_through: '' };
-  const ledger = {
+  const ledger = asTheLedger({
     getTrialBalance: async () => {
       const metadata = new Metadata();
       metadata.set('magntre-refusal', 'TOO_MANY_ROWS');
       throw Object.assign(new Error('too many rows'), { code: status.FAILED_PRECONDITION, metadata });
     },
     getBalance: async () => (perAccount++, balance),
-  } as unknown as Reads;
+  }) as unknown as Reads;
   const books = { tenant: 't', ledgerId: 'l', chart };
   const range = { from: '2027-04-01', to: '2027-05-31' };
   const refusal = await readColumns(ledger, books, range, [range, range]);
@@ -281,7 +282,7 @@ async function asksNoDates(now: string, opening?: { date: string; profit: boolea
   ];
   const query = async (text: string) => ({ rows: answers.find(([asked]) => asked.test(text))![1] });
   const books = { withTenant: async (_: string, work: (client: object) => unknown) => work({ query }) } as unknown as Database;
-  const ledger = { getTrialBalance: async () => ({ rows: [], final: false, locked_through: '' }) } as unknown as Reads;
+  const ledger = asTheLedger({ getTrialBalance: async () => ({ rows: [], final: false, locked_through: '' }) }) as unknown as Reads;
   const found = await profitAndLoss(books, ledger, 'tenant', { range: null, compare: false, now: new Date(now) });
   assert.ok(!('refused' in found), JSON.stringify(found));
   return [found.from, found.to];
@@ -314,7 +315,7 @@ async function imported(from: string, to: string, { opened = '2027-03-31', booke
     rows: text.startsWith('SELECT i.starts_on') ? (years[values[1]] ?? []) : answers.find(([asked]) => asked.test(text))![1],
   });
   const books = { withTenant: async (_: string, work: (client: object) => unknown) => work({ query }) } as unknown as Database;
-  const ledger = {
+  const ledger = asTheLedger({
     getTrialBalance: async (_: string, __: string, date: string) => ({
       rows: [
         ...(date >= to && booked ? [row('400', -booked)] : []),
@@ -325,7 +326,7 @@ async function imported(from: string, to: string, { opened = '2027-03-31', booke
       final: locked,
       locked_through: '',
     }),
-  } as unknown as Reads;
+  }) as unknown as Reads;
   return profitAndLoss(books, ledger, 'tenant', { range: { from, to }, compare: true, byMonth, now: new Date('2027-07-01') });
 }
 

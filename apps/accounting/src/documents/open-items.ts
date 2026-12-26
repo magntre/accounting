@@ -4,6 +4,8 @@ import { lockPostings } from '../books/opening-balances.ts';
 import type { Read } from '../books/own-columns.ts';
 import { readCsv } from '../csv.ts';
 import { isTenant as isUuid, type Database } from '../database/database.ts';
+import type { Stored } from '../fx/guard.ts';
+import type { Amounts } from '../invoices/booking.ts';
 import { contactFromName, unnamed } from '../invoices/contacts.ts';
 import { refused, type Refused } from '../refusal.ts';
 import { registration, settingsOn } from '../tax/settings.ts';
@@ -121,7 +123,8 @@ export async function planItems(database: Database, tenant: string, bytes: Uint8
 type Written = Pick<Item, 'number' | 'party' | 'date' | 'dueDate'> & {
   kind: string;
   contact: string;
-  lines: (Item['lines'][number] & { description?: string | null })[];
+  rate?: Stored;
+  lines: (Item['lines'][number] & { description?: string | null; home?: Amounts })[];
 };
 
 export async function insertDocument(
@@ -131,25 +134,34 @@ export async function insertDocument(
   item: Written,
   { currency, registration }: { currency: string; registration?: string },
 ): Promise<void> {
+  const rate = item.rate
+    ? [item.rate.quoted, item.rate.quote, item.rate.date, item.rate.source]
+    : [null, null, null, null];
   await client.query(
-    `INSERT INTO documents (tenant_id, id, kind, number, party, document_date, currency, due_date, contact_id)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-    [tenant, id, item.kind, item.number, item.party, item.date, currency, item.dueDate, item.contact],
+    `INSERT INTO documents (tenant_id, id, kind, number, party, document_date, currency, due_date, contact_id,
+       rate_quoted, rate_quote, rate_date, rate_source)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
+    [tenant, id, item.kind, item.number, item.party, item.date, currency, item.dueDate, item.contact, ...rate],
   );
-  for (const [index, { account, code, direction, net, tax, gross, supplyInfo, description }] of item.lines.entries()) {
+  for (const [index, { account, code, direction, net, tax, gross, supplyInfo, description, home }] of item.lines.entries()) {
     const position = index + 1;
     const amounts = [net, tax, gross].map(String);
+    const homeAmounts = home ? [home.net, home.tax, home.gross].map(String) : undefined;
     await client.query(
-      `INSERT INTO document_lines (tenant_id, document_id, position, account_id, net, tax, gross, description)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-      [tenant, id, position, account, ...amounts, description ?? null],
+      `INSERT INTO document_lines (tenant_id, document_id, position, account_id, net, tax, gross, description,
+         home_net, home_tax, home_gross)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+      [tenant, id, position, account, ...amounts, description ?? null, ...(homeAmounts ?? [null, null, null])],
     );
     if (code === null) continue;
     await client.query(
       `INSERT INTO tax_rows (tenant_id, id, document_id, registration_id, position, direction, code, supply_info,
-         currency, net, tax, gross, home_net, home_tax, home_gross)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $10, $11, $12)`,
-      [tenant, randomUUID(), id, registration, position, direction, code, supplyInfo, currency, ...amounts],
+         currency, net, tax, gross, home_net, home_tax, home_gross, rate_quoted, rate_quote, rate_date, rate_source)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)`,
+      [
+        ...[tenant, randomUUID(), id, registration, position, direction, code, supplyInfo, currency],
+        ...[...amounts, ...(homeAmounts ?? amounts), ...rate],
+      ],
     );
   }
 }

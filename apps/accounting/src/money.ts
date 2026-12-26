@@ -12,7 +12,9 @@ export const decimalsOf = (currency: string) => decimals.get(currency)!;
 
 export const knownCurrency = (currency: string) => decimals.has(currency);
 
-export const atMost = (currency: string) => `at most ${formatAmount(10n ** BigInt(maxDigits) - 1n, currency)}`;
+export const largest = 10n ** BigInt(maxDigits) - 1n;
+
+export const atMost = (currency: string) => `at most ${formatAmount(largest, currency)}`;
 
 export function parseAmount(text: string, currency: string): bigint | undefined {
   const places = decimals.get(currency);

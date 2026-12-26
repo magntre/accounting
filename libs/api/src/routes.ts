@@ -30,6 +30,7 @@ export const routes = {
   codingPlan: 'api/bank/lines/:line/coding/plan',
   coding: 'api/bank/lines/:line/coding',
   codingUndo: 'api/bank/lines/:line/coding/undo',
+  codingProposal: 'api/bank/lines/:line/coding/proposal',
   billSupplyInfo: 'api/bills/:id/supply-info',
   heldLine: 'api/bank/lines/:line/held',
   bankLineFiles: 'api/bank/lines/:line/files',
@@ -113,6 +114,7 @@ export const shownPermissions = [
   'contacts.write',
   'purchases.read',
   'purchases.drafts.write',
+  'purchases.drafts.approve',
   'bills.supply_info.record',
   'documents.files.add',
   'documents.files.remove',
@@ -332,7 +334,17 @@ export type BankUploadRemoved = { removed: number };
 export type LineExclusion = { reason: string | null };
 
 export type CodingPart =
-  | { account: string; amount: string; tax?: string; reason?: string; supplyInfo?: 'held' | 'not_held' }
+  | {
+      account: string;
+      amount: string;
+      tax?: string;
+      reason?: string;
+      supplyInfo?: 'held' | 'not_held';
+      currency?: string;
+      taken?: string;
+      fee?: string;
+      feeAccount?: string;
+    }
   | { document: string; amount: string };
 
 export type CodingContact = { id: string } | { name: string };
@@ -374,6 +386,8 @@ export type CodingChoices = {
 };
 
 export type CodingState = 'pending' | 'booked' | 'refused' | 'conflicted';
+
+export type CodingProposal = Omit<CodingPlan, 'plan'> & { expires: string };
 
 export type CodingSaved = { coding: { key: string; state: CodingState } };
 
@@ -511,6 +525,13 @@ export type Unconverted = {
   credit: Money | null;
 };
 
+export type Converted = Unconverted & {
+  value: Money;
+  rate: string;
+  quote: 'foreign_per_home' | 'home_per_foreign';
+  rateDate: string;
+};
+
 export type ImportedFigures = { amount: boolean; earlier: boolean; notAdded: boolean };
 
 export type ProfitAndLoss = {
@@ -541,6 +562,7 @@ export type BalanceSheet = {
   sections: StatementSection[];
   difference: Figure;
   unconverted: Unconverted[];
+  converted: Converted[];
   oneMoment: boolean;
   final: boolean;
   changedWhileReading: boolean;
@@ -761,6 +783,7 @@ export type JournalEntry = {
   entryId: string | null;
   refusal: string | null;
   undo: 'pending' | 'booked' | 'conflicted' | null;
+  undoRefusal: string | null;
   lines: { code: string; name: string; side: 'debit' | 'credit'; amount: Money }[];
 };
 export type JournalList = { journals: JournalEntry[]; next: string | null };

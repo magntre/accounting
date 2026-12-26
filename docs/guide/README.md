@@ -33,7 +33,12 @@ When you want one: [Authenticator](authenticator.md) and
 - [Credit notes](credit-notes.md)
 - [Undoing coding](undoing-coding.md)
 - [Held invoices](held-invoices.md)
+- [Draft bills](draft-bills.md)
 - [Contacts](contacts.md)
+
+## Entries made by hand
+
+- [Journals](journals.md)
 
 ## Reports and GST
 

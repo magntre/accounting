@@ -88,8 +88,39 @@ opening 1500.00 | expect 0 'acc:opening/2 2026-04-01 booked' \
 expect 0 'is in the ledger' outbox verify
 echo 'ok: reversed, and booked anew'
 
+printf 'code,name,type\n110,Dollars,asset\n900,Exchange clearing,asset\n' | expect 0 '2 added' accounts import
+expect 0 '900' accounts role --code 900 --role fx_clearing
+mapping='{"date":{"column":"Date","format":"YYYY-MM-DD"},"amount":"Amount","description":["Payee"]}'
+echo "$mapping" | expect 0 'bank account is added' bank add --account 100 --label Cheque --first-date 2026-04-02
+echo "$mapping" | expect 0 'bank account is added' bank add --account 110 --label Dollars --currency USD --first-date 2026-04-02
+for line in '100 -100.00' '110 60.00'; do
+  printf 'Date,Amount,Payee\n2026-04-02,%s,Dollars bought\n' "${line#* }" |
+    expect 0 '1' bank import --account "${line% *}" --save
+done
+line_of() {
+  query accounting "SELECT l.id FROM bank_lines l JOIN bank_accounts b ON b.tenant_id = l.tenant_id
+    AND b.id = l.bank_account_id JOIN accounts a ON a.tenant_id = b.tenant_id AND a.id = b.account_id WHERE a.code = '$1'"
+}
+expect 0 'booked' bank convert --line "$(line_of 100)" --with "$(line_of 110)" --book
+query accounting "INSERT INTO files SELECT tenant_id, gen_random_uuid(), sha256(content), 'application/pdf',
+  length(content), 'example.pdf', content, now() FROM books, (SELECT convert_to('%PDF-1.4 example', 'UTF8') AS content) f"
+
+mkdir -m 777 "$sources/export"
+in_export() {
+  compose run --rm -T -v "$sources/export:/export" "$@"
+}
+said=$(in_export accounting books export --tenant "$tenant" --out /export/books.zip 2>&1) || fail 'the export'
+in_export --no-deps --entrypoint cat accounting /export/books.zip > "$sources/books.zip"
+unzip -p "$sources/books.zip" manifest.json > "$sources/manifest"
+lines=$(query ledger 'SELECT count(*) FROM lines')
+grep -A1 '"name": "plain/7-journal.csv"' "$sources/manifest" | grep -q "\"rows\": $lines," ||
+  { said=$(cat "$sources/manifest"); fail "the export's journal is not the $lines lines of the ledger"; }
+unzip -p "$sources/books.zip" plain/7-journal.csv | grep -q USD || fail 'the export has no foreign line'
+unzip -Z1 "$sources/books.zip" | grep -q '^files/' || fail 'the export keeps no file'
+echo "ok: the export holds the $lines lines of the ledger, a foreign one among them, and a file"
+
 fresh_database
 opening 1600.00 | expect 1 "conflicted.*$entry" \
   opening-balances --date 2026-04-01 --book --difference=1200.00
-[ "$(query ledger 'SELECT count(*) FROM entries')" = 3 ] || fail 'the entry was booked twice'
+[ "$(query ledger 'SELECT count(*) FROM entries')" = 4 ] || fail 'the entry was booked twice'
 echo 'ok: the end-to-end test passed'

@@ -1,0 +1,59 @@
+# Journals
+
+A journal is an entry you make by hand, for what no bank line, invoice or bill
+says: an accrual at the end of the year, depreciation, private use of something
+the business owns. Each line puts an amount on one account, as a **debit** or a
+**credit**, and the debits must equal the credits.
+
+Journals are under **Settings**. The list shows the newest date first, with the
+reason, the total and whether each is in the books. Choose one to see its lines,
+who wrote it and when. A journal with GST also shows the entry as booked, with
+the GST on its own line.
+
+## Unlock first
+
+Writing and undoing a journal take a code from an
+[authenticator](authenticator.md) app. The page asks for it when it is needed
+and unlocks journals for 15 minutes. If the time runs out while you are typing,
+type a new code: what you have typed stays. The buttons that book appear while
+journals are unlocked.
+
+## Write one
+
+1. Press **Write a journal**.
+2. Set the **Date** and write the **Reason**. The date cannot be in the future,
+   and is after your opening balances.
+3. On each line choose the account, and type the amount in **Debit** or
+   **Credit**. Typing in one clears the other. From the second line on, choosing
+   the account fills in what is missing.
+4. **Add a line** as often as you need. The page says how much one side is short.
+5. Press **Check journal**, then **Write journal**. Nothing is booked before the
+   second press.
+
+Bank accounts, the opening balances account and accounts that move only with
+invoices and bills cannot be used.
+
+## GST
+
+When you are registered for GST on the date, each line can have a GST code. An
+account that takes only one code has it chosen for you. The
+amount you type then includes the GST, which is booked on the GST account and is
+in the return of that date. A purchase with GST also asks whether you hold the
+tax invoice. A line with no code is in no GST return.
+
+How GST on a journal is treated is still to be confirmed by Inland Revenue.
+
+## Undo one
+
+A written journal cannot be changed. Open it and press **Undo this journal**.
+That books the opposite entry on the same date, and both stay in the books. Then
+use **Copy into a new journal** if you want to write it again with a change.
+
+If the books do not take the opposite entry, the journal stays in the books and
+its page says why.
+
+## One that was refused
+
+If the books do not take a journal, for instance because the period is locked,
+the list says why. Open it and choose **Write it again with another date**: its
+lines are already filled in.

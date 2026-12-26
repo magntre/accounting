@@ -2,13 +2,15 @@ import 'reflect-metadata';
 import type { Type } from '@nestjs/common';
 import { ROUTE_ARGS_METADATA } from '@nestjs/common/constants.js';
 import { RouteParamtypes } from '@nestjs/common/enums/route-paramtypes.enum.js';
-import type { AccountLinesPage } from '../../../../libs/api/src/routes.ts';
+import type { AccountLinesPage, AssistantScope } from '../../../../libs/api/src/routes.ts';
+import type { Clock } from '../../../../libs/signin/src/clock.ts';
 import { ApiError, codeFor, errors, type ErrorCode } from '../../../../libs/signin/src/web/errors.ts';
-import type { Input, OfferedTool } from '../web/offered.ts';
-import { allowed, readBank } from '../web/permissions.ts';
+import { RateLimit } from '../../../../libs/signin/src/web/limits.ts';
+import type { Input, OfferedTool, Property } from '../web/offered.ts';
+import { allowed, prepareCodings, readBank, readCoding } from '../web/permissions.ts';
 import type { Served } from './protocol.ts';
 
-export type Caller = { tenant: string; user: string; role: string; scopes: string[] };
+export type Caller = { tenant: string; user: string; role: string; client: string; connection: string; scopes: string[] };
 
 export type Failed = (code: ErrorCode, error: unknown) => void;
 
@@ -16,33 +18,46 @@ export const assistantPageLines = 100;
 const smallerPageLines = 20;
 export const largestResult = 256 * 1024;
 const longestText = 500;
+const preparedPerConnection = 30;
 
 const bankScope = 'books.bank';
-const scopeOf = ({ permission }: OfferedTool) => (permission === readBank ? bankScope : 'books.reports');
+
+function scopesOf({ permission }: OfferedTool): AssistantScope[] {
+  if (permission === readCoding || permission === prepareCodings) return [bankScope, 'books.prepare'];
+  return [permission === readBank ? bankScope : 'books.reports'];
+}
 
 const outsideText: Record<string, string[]> = {
   list_bank_lines: ['lines[].description'],
   account_lines: ['lines[].description', 'lines[].contact', 'lines[].note', 'lines[].documents'],
+  coding_choices: ['documents[].number', 'documents[].party', 'last.contact.name'],
+  prepare_coding: ['paid[].number', 'contact.name'],
 };
 
-function fits({ properties, required }: Input, args: unknown): args is Record<string, string> {
+function typed(property: Property, value: unknown): boolean {
+  if (property.type === 'string') return typeof value === 'string' && (property.enum?.includes(value) ?? true);
+  if (property.type === 'array') return Array.isArray(value);
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function fits({ properties, required }: Input, args: unknown): args is Record<string, unknown> {
   if (typeof args !== 'object' || args === null || Array.isArray(args)) return false;
   const given = Object.entries(args);
   return (
     given.every(([name, value]) => {
       const property = Object.hasOwn(properties, name) ? properties[name] : undefined;
-      return property && typeof value === 'string' && (property.enum?.includes(value) ?? true);
+      return property && typed(property, value);
     }) && required.every((name) => Object.hasOwn(args, name))
   );
 }
 
-function run(controller: object, { controller: type, method }: OfferedTool, request: object, args: Record<string, string>) {
+function run(controller: object, { controller: type, method }: OfferedTool, request: object, args: Record<string, unknown>) {
   const taken = Reflect.getMetadata(ROUTE_ARGS_METADATA, type, method) as Record<string, { index: number; data?: string }>;
   const values: unknown[] = [];
   for (const [key, { index, data }] of Object.entries(taken)) {
     const kind = Number(key.split(':')[0]);
     if (kind === RouteParamtypes.REQUEST) values[index] = request;
-    else if (kind === RouteParamtypes.QUERY) values[index] = data ? args[data] : args;
+    else if (kind === RouteParamtypes.QUERY || kind === RouteParamtypes.BODY) values[index] = data ? args[data] : args;
     else if (kind === RouteParamtypes.PARAM) values[index] = args[data!];
     else throw new Error(`${type.name}.${method} takes what a tool cannot give`);
   }
@@ -75,9 +90,10 @@ const refusal = (error: unknown, code: ErrorCode) => ({
   content: { code, message: errors[code].message, ...(error instanceof ApiError && { details: error.details }) },
 });
 
-export function toolbox(offered: OfferedTool[], controller: (type: Type<object>) => object) {
-  return ({ tenant, user, role, scopes }: Caller, failed: Failed): Served => {
-    const may = (tool: OfferedTool) => allowed(role, tool.permission) && scopes.includes(scopeOf(tool));
+export function toolbox(offered: OfferedTool[], controller: (type: Type<object>) => object, now: Clock = Date.now) {
+  const prepared = new RateLimit(preparedPerConnection, now);
+  return ({ tenant, user, role, client, connection, scopes }: Caller, failed: Failed): Served => {
+    const may = (tool: OfferedTool) => allowed(role, tool.permission) && scopesOf(tool).every((scope) => scopes.includes(scope));
     const refused = (code: ErrorCode, error: unknown) => {
       failed(code, error);
       return refusal(error, code);
@@ -89,9 +105,12 @@ export function toolbox(offered: OfferedTool[], controller: (type: Type<object>)
         if (!found) return undefined;
         if (!may(found)) return refused('forbidden', new ApiError('forbidden'));
         if (!fits(found.input, args)) return refused('bad_request', new ApiError('bad_request'));
+        if (found.permission === prepareCodings && prepared.take(connection)) {
+          return refused('too_many_requests', new ApiError('too_many_requests'));
+        }
         try {
           for (const pageLines of [assistantPageLines, smallerPageLines]) {
-            const request = { session: { tenant, user, role }, pageLines };
+            const request = { session: { tenant, user, role }, pageLines, assistant: { client, connection } };
             const result = (await run(controller(found.controller), found, request, args)) as object;
             const content = shown(name, result, scopes.includes(bankScope));
             if (Buffer.byteLength(JSON.stringify(content)) <= largestResult) return { ok: true, content };

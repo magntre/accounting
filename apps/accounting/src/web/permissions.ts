@@ -26,6 +26,7 @@ export const removeBankFiles = 'bank.file.remove';
 export const excludeBankLines = 'bank.lines.exclude';
 export const readCoding = 'bank.coding.read';
 export const planCodings = 'bank.coding.plan';
+export const prepareCodings = 'bank.coding.prepare';
 export const saveCodings = 'bank.coding.save';
 export const undoCodings = 'bank.coding.undo';
 export const readHeldLines = 'bank.held.read';
@@ -99,6 +100,7 @@ const owner = [
   excludeBankLines,
   readCoding,
   planCodings,
+  prepareCodings,
   saveCodings,
   undoCodings,
   readHeldLines,

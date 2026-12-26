@@ -19,7 +19,7 @@ user who is an owner of the books (permission `sales.credits.write`), with
 ```
 
 - Send it as `application/json`.
-- `id` is a UUID you choose. If you get no answer, send the same credit note
+- `id` is a UUID you choose, in lower case. If you get no answer, send the same credit note
   again with the same `id`, which changes nothing. A new `id` is a new credit
   note. If one is shown as not booked, send it again with a new `id`.
 - `line` is the line of the invoice, counted from 1 in the order
@@ -47,13 +47,15 @@ was refused. That most can be less than the line holds, because of what is
 still owed on the whole invoice. The other codes are `credit_lines`, a line
 that is missing, repeated or not on the invoice; `not-built`, a foreign
 currency; `credit_date`, a date that does not fit; `credit_number`, a number
-already used; `credit_exists`, an `id` used for another credit note; and
+another credit note already has, for this invoice or any other; `credit_exists`, an `id` used for another credit note; and
 `no_role`, a chart where the person who runs the server has not yet set the
 receivable or tax pending account.
 
 The invoice list keeps the full total of a credited invoice. In the report of
 what is owed, its total is less the credit notes dated up to that day. An open
-item with a credit note cannot be removed (`item_credited`).
+item with a credit note cannot be removed (`item_credited`). A payment from the
+system that sends your invoices that is more than what is left after the credit
+is held for you to look at.
 
 ## What it does to the GST return
 

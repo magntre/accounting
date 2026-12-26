@@ -1,12 +1,16 @@
 # Earlier years and balance date
 
+The commands use `books` and `$MAGNTRE_HOME` as set up under
+[Books](../../deploy/README.md#books) for the installation bundle. `<tenant>` is
+the id in `$MAGNTRE_HOME/tenant`.
+
 ## Earlier years
 
 ```sh
-accounting history import --tenant <tenant> --kind tb --year-end 2025-03-31 --mapping "$(cat mapping.json)" < balances.csv
-accounting history import --tenant <tenant> --kind tb --year-end 2025-03-31 --mapping "$(cat mapping.json)" --commit < balances.csv
-accounting history list --tenant <tenant>
-accounting history withdraw --tenant <tenant> --import <id> --reason 'wrong file'
+books history import --tenant <tenant> --kind tb --year-end 2025-03-31 --mapping "$(cat mapping.json)" < balances.csv
+books history import --tenant <tenant> --kind tb --year-end 2025-03-31 --mapping "$(cat mapping.json)" --commit < balances.csv
+books history list --tenant <tenant>
+books history withdraw --tenant <tenant> --import <id> --reason 'wrong file'
 ```
 
 Years from before the books are kept beside them: nothing is sent to the ledger.
@@ -14,7 +18,7 @@ Years from before the books are kept beside them: nothing is sent to the ledger.
 ledger of one year. `--year-end` is a balance date of the books, on or before
 the opening date, or before the first entry of books that have no opening
 balances. Give the balance date of the old years with
-`books balance-date` first if it differed.
+[the balance date command](#balance-date) first if it differed.
 
 Without `--commit` nothing is stored. The command prints the business's name,
 the year, the rows read, kept and skipped, the columns it does not read, the
@@ -62,9 +66,12 @@ byte, so backups grow by its size, up to 20 MiB a file.
 
 ## Balance date
 
+`books` is written twice here: first the function, then the first word of the
+command's name.
+
 ```sh
-accounting books balance-date --tenant <tenant>
-accounting books balance-date --tenant <tenant> --from 2026-04-01 --month 6
+books books balance-date --tenant <tenant>
+books books balance-date --tenant <tenant> --from 2026-04-01 --month 6
 ```
 
 `setup` stores the month of the balance date, from `--balance-month` or else the

@@ -83,7 +83,9 @@ async function standing(client: PoolClient, tenant: string, document: string): P
           JOIN bank_matches m ON m.tenant_id = a.tenant_id AND m.id = a.match_id AND m.released_at IS NULL
           WHERE a.tenant_id = d.tenant_id AND a.document_id = d.id)
         + (SELECT coalesce(sum(i.amount), 0) FROM invoice_payments i
-          WHERE i.tenant_id = d.tenant_id AND i.document_id = d.id AND NOT EXISTS (SELECT FROM postings r
+          WHERE i.tenant_id = d.tenant_id AND i.document_id = d.id AND NOT EXISTS (SELECT FROM postings p
+            WHERE p.tenant_id = i.tenant_id AND p.id = i.posting_id AND p.state = 'refused')
+          AND NOT EXISTS (SELECT FROM postings r
             WHERE r.tenant_id = i.tenant_id AND r.reverses_posting_id = i.posting_id AND r.state = 'booked')))::text AS paid
      FROM documents d JOIN books b ON b.tenant_id = d.tenant_id
      WHERE d.tenant_id = $1 AND d.id = $2 AND d.kind = 'invoice' AND d.removed_at IS NULL`,

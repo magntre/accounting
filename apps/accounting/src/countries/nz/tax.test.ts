@@ -71,6 +71,9 @@ test('what is not built is refused', () => {
   assert.equal(refusal(line('standard_sale', 100n, undefined, '2027-05-20', 'USD')), 'not-built');
   assert.equal(refusal(line('standard_sale', 100n, undefined, '2010-09-30')), 'not-built');
   const gross = { minor: 100n, currency: 'NZD' };
+  const dollars = { minor: 11500n, currency: 'USD' };
+  const bought = split({ code: 'standard_purchase', gross: dollars, documentGross: dollars, date: '2027-05-20' }, settings);
+  assert.deepEqual(bought, { currency: 'USD', net: 10000n, tax: 1500n, gross: 11500n });
   const documentGross = { minor: 100n, currency: 'USD' };
   assert.equal(refusal(split({ code: 'exempt', gross, documentGross, date: '2027-05-20' }, settings)), 'not-built');
 });

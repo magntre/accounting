@@ -11,6 +11,7 @@ import type { LedgerCalls } from '../../src/ledger.ts';
 import { accountLines, trialBalance } from '../../src/reports/reports.ts';
 import type { Reads } from '../../src/reports/trial-balance.ts';
 import { sender } from '../../src/outbox/sender.ts';
+import { asTheLedger } from '../ledger-refusals.ts';
 
 const name = `test_${randomUUID().replaceAll('-', '')}`;
 const at = (user: string, database = name) => ({ connectionString: `postgres://${user}@postgres:5432/${database}` });
@@ -23,13 +24,13 @@ const dollars = (amount: string) => ({ amount, currency: 'NZD' });
 let server: Database;
 let granted = false;
 const logs: string[] = [];
-const ledger = {
+const ledger = asTheLedger({
   createAccount: async (_tenant: string, _ledger: string, key: string) => key,
   appendEntry: async () => {
     if (!granted) throw Object.assign(new Error('no grant'), { code: 7 });
     return 'entry-1';
   },
-} as unknown as LedgerCalls;
+}) as unknown as LedgerCalls;
 
 async function connected(role: string, work: (client: pg.Client) => Promise<unknown>, database = name) {
   const client = new pg.Client(at(role, database));
@@ -146,14 +147,14 @@ test('the reports list what is not booked up to the date and mark our entries, f
   const line = { entry_id: 'entry-1', posting_date: '2026-03-31', side: 'SIDE_DEBIT', amount: '5', currency: 'NZD' };
   const read = { lines: [line], next_page_token: '', locked_through: '', final: false };
   const wanted: unknown[] = [];
-  const reads = {
+  const reads = asTheLedger({
     listAccountLines: async (...call: unknown[]) => {
       wanted.push(call.slice(2));
       return read;
     },
     getTrialBalance: async () => ({ rows: [], final: false, locked_through: '' }),
     getBalance: async () => ({ totals: [], final: false, locked_through: '' }),
-  } as unknown as Reads;
+  }) as unknown as Reads;
   const asked = { code: '100', from: '2026-01-01', to: '2026-03-31' };
   const report = async (tenant: string, to = asked.to) => {
     const found = await accountLines(server, reads, tenant, { ...asked, to });

@@ -62,6 +62,9 @@ export function judgeOpening(rows: CsvRow[], accounts: Account[], currency: stri
     }
     if (amounts.length > 1) bad('credit', 'both_sides', 'a row has a debit or a credit, not both');
     else if (amounts.length && account?.foreignBank) bad('code', 'not-built', noForeignOpening);
+    else if (amounts.length && account?.role === 'fx_clearing') {
+      bad('code', 'account', 'the fx_clearing account takes no opening balance: it moves only with money in another currency');
+    }
     else if (amounts.length && account) lines.push({ account: account.id, ...amounts[0] });
   }
   return { problems, lines };

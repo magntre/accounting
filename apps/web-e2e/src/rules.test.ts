@@ -9,6 +9,8 @@ const sources = readdirSync(join(project, 'tests'), { recursive: true, encoding:
 const specs = sources.filter((file) => file.endsWith('.spec.ts'));
 const pictures = readdirSync(join(project, 'pictures'), { recursive: true, encoding: 'utf8' }).filter((file) => file.endsWith('.pictures.ts'));
 
+const namedFetch = /(?<!\broute\.)\bfetch\b/;
+
 test('every spec takes test from the fixtures', () => {
   assert.notEqual(specs.length, 0);
   for (const spec of specs) {
@@ -33,6 +35,7 @@ test('no spec loosens a check', () => {
   for (const file of sources) {
     const source = read(join('tests', file));
     assert.doesNotMatch(source, /\bdisableRules\b|\.exclude\(/, file);
+    assert.doesNotMatch(source, namedFetch, file);
     if (file !== 'fixtures.ts') assert.doesNotMatch(source, /\bwatched\b/, file);
     assert.doesNotMatch(source, /\btest(\.\w+)*\.(skip|fixme)\b|\bexpect\.(soft|configure)\b/, file);
     if (file !== 'fixtures.spec.ts') assert.doesNotMatch(source, /\btest\.fail\b/, file);
