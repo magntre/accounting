@@ -335,6 +335,31 @@ test('a credit note is shown, asked about and booked by keyboard', async ({ page
   expect(booked).toMatchObject([{ number: note.number, reason: note.reason, date: note.date, lines: [{ line: 1, gross: '2300' }] }]);
 });
 
+test('a supplier’s credit note of money paid is booked on the bill', async ({ page }) => {
+  const booked: unknown[] = [];
+  const paid = { ...detail, paid: money('115000'), owing: money('0'), actions: ['credit'] };
+  await page.route('**/api/session', (route) => route.fulfill({ json: { user: { name: 'Robin Vale' }, currency: 'NZD', decimals: 2, timeZone: 'Pacific/Auckland' } }));
+  await page.route(`**/api/purchases/bills/${invoice.id}`, (route) => route.fulfill({ json: paid }));
+  await page.route(`**/api/purchases/bills/${invoice.id}/credits/plan`, (route) =>
+    route.fulfill({ json: { entries: [{ account: { code: '800', name: 'Accounts payable' }, side: 'debit', amount: money('2300') }], gross: money('2300'), tax: money('300'), warnings: [] } }),
+  );
+  await page.route(`**/api/purchases/bills/${invoice.id}/credits`, (route) => {
+    booked.push(route.request().postDataJSON());
+    return route.fulfill({ json: {} });
+  });
+  await page.goto(`/purchases/bills/${invoice.id}`);
+
+  await page.getByRole('link', { name: 'Enter a credit note' }).click();
+  await page.getByRole('textbox', { name: 'Supplier’s credit note number' }).fill('S-7');
+  await page.getByRole('textbox', { name: 'Why is the credit given?' }).fill('Two trays returned');
+  await page.getByRole('textbox', { name: 'Credit on line 1' }).fill('23');
+  await page.getByRole('button', { name: 'Book the credit note' }).click();
+  await expect(page.getByText('The supplier will then owe you 23.00 NZD.')).toBeVisible();
+  await page.getByRole('button', { name: 'Book it' }).click();
+  await expect(page).toHaveURL(`/purchases/bills/${invoice.id}`);
+  expect(booked).toMatchObject([{ number: 'S-7', lines: [{ line: 1, gross: '2300' }] }]);
+});
+
 test('an attached file stands beside the bill, another can be picked, and hiding it is remembered', async ({ page }) => {
   const picture = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
   const file = (id: string, name: string, type: string) => ({ id, name, type, bytes: 1200, addedAt: '2026-07-01T00:00:00.000Z' });

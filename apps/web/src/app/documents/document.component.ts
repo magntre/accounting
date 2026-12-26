@@ -307,7 +307,12 @@ export class DocumentComponent {
 
   protected readonly mayTakeBack = computed(() => this.document.hasValue() && this.document.value().actions.includes('undo_payment'));
 
-  protected readonly mayCredit = computed(() => this.document.hasValue() && offersCreditNote(this.#kind, this.document.value().actions));
+  readonly #home = computed(() => {
+    const now = this.#session.state();
+    return now.kind === 'signed-in' ? now.session.currency : '';
+  });
+
+  protected readonly mayCredit = computed(() => this.document.hasValue() && offersCreditNote(this.#kind, this.document.value().actions, this.document.value().currency, this.#home()));
 
   protected readonly otherWay = computed(() => {
     const now = this.#session.state();
