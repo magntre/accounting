@@ -213,6 +213,9 @@ test('an invoice and its payments are recorded once, and a number or a payment i
   await openItem('INV-1', 'Third Ltd');
   await openItem('INV-9', 'Example Ltd');
   await openItem('INV-9', 'Other Ltd');
+  const taken = { outcome: 'HELD', reason: 'NUMBER_IN_USE' };
+  assert.deepEqual(await send('i17', 'INV-9', [], { billing_date: '2026-07-02' }), taken);
+  assert.equal((await inTenant(`SELECT FROM documents WHERE number = 'INV-9'`)).length, 2);
   assert.deepEqual(await send('i11', 'INV-9', [before('p11', '50000')]), early);
   assert.deepEqual(await send('i12', 'INV-1', [before('p12', '50000')]), { outcome: 'HELD', reason: 'NUMBER_IN_USE' });
   const paidByBank = await openItem('INV-11', 'Example Ltd');
@@ -296,6 +299,7 @@ test('an invoice and its payments are recorded once, and a number or a payment i
   await inTenant(`UPDATE documents SET removed_at = now() WHERE id = '${other}'`);
   assert.deepEqual(await send('i16', 'INV-10', [before('p16', '50000')]), early);
   await assert.rejects(inTenant(`UPDATE documents SET source_id = 'other' WHERE id = '${other}'`), /only a live invoice/);
+  assert.equal((await send('i18', 'INV-10', [], { billing_date: '2026-07-02' })).outcome, 'ACCEPTED');
 
   const extra = randomUUID();
   await inTenant(`INSERT INTO postings (tenant_id, id, kind, external_id, posting_date)
@@ -397,4 +401,31 @@ test('the due date of the newest delivery taken is what is owed by, and one with
   assert.deepEqual(await due(), ['2026-09-20', '2026-09-20']);
   assert.equal((await sent({}, '2026-07-09T03:00:00Z')).outcome, 'UNCHANGED');
   assert.deepEqual(await due(), [null, null]);
+});
+
+test('a delivery that lacks an account role keeps nothing, and the log names the role and the invoice', async () => {
+  const bare = randomUUID();
+  await server.withTenant(bare, (client) =>
+    client.query(`INSERT INTO books VALUES ($1, 'ledger', 'NZ', 'NZD', 'Pacific/Auckland')`, [bare]),
+  );
+  await server.withTenant(bare, (client) =>
+    client.query(`INSERT INTO balance_dates (tenant_id, starts_on, month) VALUES ($1, '1900-01-01', 3)`, [bare]),
+  );
+  const given = { from: '2025-04-01', basis: 'payments', filingMonths: '2', cycleEndMonth: '3' };
+  assert.equal(await setTax(server, bare, given, { by: 'test', now }), true);
+  const logged: unknown[] = [];
+  const service = invoiceService(server, (event, fields) => logged.push([event, fields]), () => now);
+  const request = {
+    contact: { source_id: 'c1', changed_at: '2026-07-01T00:00:00Z', name: 'Example Ltd', email: '', country: 'NZ', address_lines: [], tax_number: '' },
+    invoice: { id: 'b1', number: 'B-1', billing_date: '2026-07-01', total: nzd('115000'), tax_total: nzd('15000'), closed: false, lines: [line] },
+    payments: [], credit_notes: [], applied_credits: [], refunds: [], sent_at: '2026-07-09T00:00:00Z',
+  };
+  const reason = 'no account has the role receivable';
+  const receive = servedMethods([service], invoiceMethods)[1]!.handler;
+  await assert.rejects(receive(request, { tenant: bare, sub: 'billing' } as never, () => {}), { message: reason });
+  assert.deepEqual(logged, [['invoice not taken', { tenant: bare, sub: 'billing', invoice: 'b1', reason }]]);
+  const kept = await server.withTenant(bare, async (client) =>
+    (await client.query('SELECT FROM sent_invoices UNION ALL SELECT FROM documents UNION ALL SELECT FROM contacts')).rows,
+  );
+  assert.deepEqual(kept, []);
 });

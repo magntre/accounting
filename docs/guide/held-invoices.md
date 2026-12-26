@@ -13,6 +13,9 @@ When another system sends a sales invoice that the books cannot take, it is
    - **Dismiss**, to leave it out of the books. A changed version of it is looked
      at again.
 
+An invoice is also held when its number is already used, including by an
+invoice you listed with your opening balances.
+
 If a held invoice is itself wrong, correct it in the system that made it. The
 corrected copy is taken in when that system sends it, without pressing anything.
 
