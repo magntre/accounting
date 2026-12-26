@@ -70,3 +70,10 @@ test('what still stops a booking is named by its part and field', () => {
 test('amounts far past what a number holds keep every digit', () => {
   assert.equal(wireAmount(typedAmount('-90,071,992,547,409,931.23', 2)!, 2), '-90071992547409931.23');
 });
+
+test('a document in another currency also sends what it settles, the way the amount goes', () => {
+  const part = { ...coded('165'), pays: { document: 'u', currency: 'USD' } };
+  assert.deepEqual(sent(-16500n, [{ ...part, settles: '100' }], 2, true), [{ document: 'u', amount: '-165.00', settles: '-100.00' }]);
+  assert.deepEqual(sent(16500n, [{ ...part, settles: '100' }], 2, true), [{ document: 'u', amount: '165.00', settles: '100.00' }]);
+  for (const settles of ['', '0', 'x']) assert.deepEqual(sent(-16500n, [{ ...part, settles }], 2, true), { row: 1, field: 'settles' }, settles);
+});

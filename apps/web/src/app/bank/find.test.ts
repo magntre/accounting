@@ -21,12 +21,12 @@ const choices = {
   last: null,
 };
 
-const ids = (text: string, amount: bigint) => fitting(choices.documents, { amount, text }).map((each) => each.id);
+const ids = (text: string, amount: bigint) => fitting(choices, { amount, text }).map((each) => each.id);
 
 test('a document fits by the amount of the line or by its whole number in the text', () => {
   assert.deepEqual(ids('Payment inv-42 thanks', -2500n), ['b', 'c']);
   assert.deepEqual(ids('INV-420', 5n), []);
-  assert.deepEqual(fitting([open('d', 'A.1', '700')], { amount: 5n, text: 'AB1' }), []);
+  assert.deepEqual(fitting({ ...choices, documents: [open('d', 'A.1', '700')] }, { amount: 5n, text: 'AB1' }), []);
 });
 
 test('typing a code or part of a name finds the one choice it can mean', () => {
@@ -37,4 +37,14 @@ test('typing a code or part of a name finds the one choice it can mean', () => {
   assert.equal(found(all, 'rent')?.label, '6100 Rent');
   assert.equal(found(all, 'kowhai 42')?.label, 'Invoice INV-42 Kowhai Cafe, 9.00 open');
   for (const text of ['', 'sal', 'kowhai', 'nothing', '25', 'open']) assert.equal(found(all, text), undefined, text);
+});
+
+test('a document in another currency is named with it, and fits by its number only', () => {
+  const abroad = { ...open('u', 'US-9', '10000'), kind: 'bill' as const, outstanding: { amount: '10000', currency: 'USD' } };
+  const both = { ...choices, foreignDocuments: [abroad] };
+  assert.deepEqual(fitting(both, { amount: -10000n, text: 'Transfer' }), []);
+  assert.deepEqual(fitting(both, { amount: -16500n, text: 'Card US-9' }), [abroad]);
+  const all = options(both, [], 2);
+  assert.equal(found(all, 'US-9')?.label, 'Bill US-9 Kowhai Cafe, 100.00 USD open');
+  assert.deepEqual(found(all, 'US-9')?.pays, { document: 'u', currency: 'USD' });
 });

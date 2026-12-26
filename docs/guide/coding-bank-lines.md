@@ -109,9 +109,19 @@ came in than on the day you paid it.
 - An invoice or a bill in the account's currency is paid from these lines as
   from any other. A row for exchange gains and losses can appear: the money is
   worth more or less than when the invoice or bill was booked.
-- One in US dollars or euros paid to or from your NZ dollar account is not
-  offered in the browser: the person who runs the server codes it from the
-  command line.
+  **Show what will be booked** then says the exchange gain or loss, for each
+  invoice or bill, or once for the whole line.
+
+## An invoice or bill in US dollars or euros
+
+When your NZ dollar account paid it, or received its payment, choose it under
+**Account or document**: it is listed with what is open in its own currency.
+Then give two figures: the NZ dollars that left or reached your account, and in
+**Pays in USD** or **Pays in EUR** how much of the invoice or bill that paid.
+
+**Show what will be booked** says both amounts, the exchange rate that follows
+from them, and the exchange gain or loss against the value the invoice or bill
+was booked at. Check the rate before you book: a wrong figure shows there.
 
 ## Put a file on a line
 

@@ -1,6 +1,6 @@
 import { formatFigure } from '../../../../../libs/web/src/format.ts';
 import type { CodingChoices } from './coding-api.ts';
-import type { Entered } from './parts-draft.ts';
+import { foreignDecimals, type Entered } from './parts-draft.ts';
 
 export type Option = { readonly label: string; readonly words: string; readonly code?: string; readonly pays: NonNullable<Entered['pays']> };
 
@@ -13,19 +13,29 @@ function inText(text: string, number: string): boolean {
   return number !== '' && new RegExp(`(?<![\\p{L}\\p{N}])${escaped}(?![\\p{L}\\p{N}])`, 'iu').test(text);
 }
 
-export function fitting(documents: readonly Document[], line: { readonly amount: bigint; readonly text: string }): Document[] {
+export const documentsOf = ({ documents, foreignDocuments = [] }: CodingChoices): readonly Document[] => [...documents, ...foreignDocuments];
+
+export function fitting({ documents, foreignDocuments = [] }: CodingChoices, line: { readonly amount: bigint; readonly text: string }): Document[] {
   const size = line.amount < 0n ? -line.amount : line.amount;
-  return documents.filter((each) => BigInt(each.outstanding.amount) === size || inText(line.text, each.number));
+  return [
+    ...documents.filter((each) => BigInt(each.outstanding.amount) === size || inText(line.text, each.number)),
+    ...foreignDocuments.filter((each) => inText(line.text, each.number)),
+  ];
 }
 
 export function options(choices: CodingChoices, fits: readonly Document[], decimals: number): Option[] {
-  const documents = [...fits, ...choices.documents.filter((each) => !fits.includes(each))];
+  const foreign = new Set(choices.foreignDocuments);
+  const documents = [...fits, ...documentsOf(choices).filter((each) => !fits.includes(each))];
   return [
-    ...documents.map((each) => ({
-      label: `${named(each)}, ${formatFigure(each.outstanding.amount, decimals)} open`,
-      words: named(each),
-      pays: { document: each.id },
-    })),
+    ...documents.map((each) => {
+      const { amount, currency } = each.outstanding;
+      const abroad = foreign.has(each);
+      return {
+        label: `${named(each)}, ${formatFigure(amount, abroad ? foreignDecimals : decimals)}${abroad ? ` ${currency}` : ''} open`,
+        words: named(each),
+        pays: abroad ? { document: each.id, currency } : { document: each.id },
+      };
+    }),
     ...choices.accounts.map((each) => ({ label: `${each.code} ${each.name}`, words: `${each.code} ${each.name}`, code: each.code, pays: { account: each.code } })),
   ];
 }

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Api, ApiError } from '../api.ts';
-import { codingProblems, exchangeText } from './coding-texts.ts';
+import { codingProblems, differenceText, exchangeText, paidAbroadText, preparedPaidText } from './coding-texts.ts';
 import { EntryStore, payeeName, type EntryState } from './entry-state.ts';
 
 type Ready = Extract<EntryState, { kind: 'ready' }>;
@@ -17,7 +17,7 @@ async function opened(answer: (path: string) => [number, unknown] | undefined = 
     const [status, body] = answer(path) ?? [200, path.endsWith('choices') ? choices : path.endsWith('plan') ? plan : { coding: { state: 'pending' } }];
     return new Response(JSON.stringify(body), { status });
   });
-  const entry = new EntryStore(api, { id: 'b', amount, decimals: 2, text: 'Direct credit' });
+  const entry = new EntryStore(api, { id: 'b', amount, currency: 'NZD', decimals: 2, text: 'Direct credit' });
   await entry.load();
   return { entry, sent, ready: () => entry.state() as Ready };
 }
@@ -209,4 +209,51 @@ test('a line in a locked period is booked on the day that was shown', async () =
   await entry.go();
   assert.equal(await entry.go(), 'booked');
   assert.equal(sent.at(-1)![0], '/api/bank/lines/b/coding?bookOn=2026-04-01');
+});
+
+test('what a part pays in another currency is forgotten when another document is chosen', async () => {
+  const { entry, ready } = await opened();
+  entry.change(0, { pays: { document: 'u', currency: 'USD' } });
+  entry.change(0, { settles: '100' });
+  entry.change(0, { pays: { document: 'u', currency: 'USD' }, find: 'Bill US-9' });
+  assert.equal(ready().parts[0]?.settles, '100');
+  entry.change(0, { pays: { document: 'v', currency: 'EUR' } });
+  assert.equal(ready().parts[0]?.settles, '');
+});
+
+test('the rate that follows from both amounts is said with them, and none for nothing', () => {
+  const bill = { kind: 'bill', number: 'US-9' };
+  assert.equal(paidAbroadText(bill, -10000n, 'USD', -16500n, 'NZD', 2), 'Pays 100.00 USD of bill US-9 with 165.00 NZD: 1 USD = 1.6500 NZD.');
+  assert.equal(paidAbroadText(bill, 30000n, 'EUR', 50000n, 'NZD', 2), 'Pays 300.00 EUR of bill US-9 with 500.00 NZD: 1 EUR = 1.6667 NZD.');
+  assert.equal(paidAbroadText(bill, 0n, 'USD', 500n, 'NZD', 2), 'Pays 0.00 USD of bill US-9 with 5.00 NZD.');
+});
+
+test('an exchange difference is a gain or a loss in words, without a sign', () => {
+  assert.equal(differenceText({ amount: '1500', currency: 'NZD' }, 2), 'Exchange gain of 15.00 NZD');
+  assert.equal(differenceText({ amount: '-123456', currency: 'NZD' }, 2), 'Exchange loss of 1,234.56 NZD');
+});
+
+test('a plan is shown with an exchange difference in money and refused with one that is not', async () => {
+  const paid = { row: 1, kind: 'bill', number: 'US-9', amount: money('500'), tax: money('0') };
+  for (const [answer, shown] of [
+    [{ ...plan, paid: [{ ...paid, exchange: money('-3') }], exchange: money('0') }, true],
+    [{ ...plan, paid: [{ ...paid, exchange: '-3' }] }, false],
+    [{ ...plan, exchange: { amount: '1.50', currency: 'NZD' } }, false],
+  ] as const) {
+    const { entry, ready } = await opened((path) => (path.endsWith('plan') ? [200, answer] : undefined));
+    entry.change(0, { pays: { account: '4000' } });
+    await entry.go();
+    assert.equal(ready().plan !== undefined, shown);
+  }
+});
+
+test('what the books cannot do yet is said in words', () => {
+  const refused = new ApiError(400, 'refused', 'r', [{ code: 'not-built', row: 1 }]);
+  assert.deepEqual(codingProblems(refused, false), ['Part 1: this cannot be done yet.']);
+});
+
+test('a prepared coding names another currency and its exchange difference', () => {
+  const invoice = { kind: 'invoice', number: 'INV-7', amount: money('11500') };
+  assert.equal(preparedPaidText(invoice, 'NZD', 2), 'Pays 115.00 of invoice INV-7');
+  assert.equal(preparedPaidText({ ...invoice, amount: { amount: '10000', currency: 'USD' }, exchange: money('-250') }, 'NZD', 2), 'Pays 100.00 USD of invoice INV-7. Exchange loss of 2.50 NZD.');
 });
