@@ -2,7 +2,7 @@ import { Readable } from 'node:stream';
 import { Body, Controller, Get, Headers, HttpCode, Inject, Param, Post, Req, Res, StreamableFile } from '@nestjs/common';
 import { fileNameHeader, routes, type FileAdded, type FileStorage, type LineFiles } from '../../../../libs/api/src/routes.ts';
 import { Database } from '../database/database.ts';
-import { addFile, attachFile, detachFile, fileParts, findFile, linkedFiles, usedBytes, type Target } from '../files/store.ts';
+import { addFile, detachFile, fileParts, findFile, linkedFiles, usedBytes, type Target } from '../files/store.ts';
 import { file } from './books.controller.ts';
 import { ApiError } from './errors.ts';
 import { Needs } from './needs.ts';
@@ -64,10 +64,8 @@ export class FilesController {
       const context = { by: { user }, now: new Date() };
       const given = { name: named(header), content: file(body) };
       await this.#linked(tenant, target);
-      const added = await addFile(this.#database, tenant, given, this.#quota, context);
-      if ('refused' in added) throw fileRefused(added.refused);
-      const attached = await attachFile(this.#database, tenant, added.id, target, context);
-      if ('refused' in attached) throw new ApiError('not_found');
+      const added = await addFile(this.#database, tenant, given, this.#quota, context, target);
+      if ('refused' in added) throw added.refused === 'unknown_target' ? new ApiError('not_found') : fileRefused(added.refused);
       return { id: added.id, added: added.added, storage: await this.#storage(tenant) };
     } finally {
       leavePlace(request);
