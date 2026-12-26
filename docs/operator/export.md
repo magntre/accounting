@@ -64,7 +64,8 @@ together.
 The journal is kept by the ledger, so the command needs the [ledger and core settings](database-and-settings.md#settings) that posting
 needs, and the grant of `ledger.read`. It reads the journal just before the database, a page at a time, and checks that the
 balances of the ledger did not change meanwhile. If they did three times running, if an entry was booked before
-the database was read, or if the ledger does not answer, the command fails and leaves no file. `--without-ledger` writes the export without the journal and the trial
+the database was read, if the ledger does not answer, or if it gives the same page of an account again or a next page of one account 2,000
+times (two million lines at full pages), the command fails and leaves no file. `--without-ledger` writes the export without the journal and the trial
 balances, for when the ledger is gone. The manifest says under `ledger` whether they are `included`, and how many
 `postingsNotBooked` there are: bookings the books do not show as booked. The journal is what
 the ledger holds, so one of them is in it only if the ledger took it and the books have not heard yet.
