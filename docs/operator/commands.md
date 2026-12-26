@@ -17,6 +17,7 @@ The image is built with `docker build -f apps/accounting/Dockerfile .`.
 | `books ledger-check --tenant T` | Reads the books' trial balance from the ledger, to show that these settings can. Changes nothing. |
 | `books settled-check --tenant T` | Compares the day each invoice and bill is marked as paid in full with what its payments add up to, names up to 100 that differ and exits with 1 if any do. Changes nothing. |
 | `compare trial-balance --tenant T --date D --mapping JSON` | Compares the books with a trial balance of another system read from standard input. See [comparing a trial balance](parallel-run.md). |
+| `compare gst-return --tenant T --period-end D --boxes 5=N,11=N,15=N` | Compares the boxes of another system's GST return with what a preview here would show. Keeps and records nothing. See [a GST return](parallel-run.md#a-gst-return). |
 | `books export --tenant T --out F` | Writes everything the business owns to a new file. See [export everything](export.md#export-everything). |
 | `books restore --tenant T --from F` | Puts an export back into a tenant with no records. See [restore from an export](restore.md). |
 | `reverse --tenant T --posting KEY` | Shows what would undo a booked posting, and with `--book` sends it to the ledger. |

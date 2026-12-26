@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { judgeCredit, readCredit, type Creditable, type CreditableLine } from './credits.ts';
+import { creditable, judgeCredit, readCredit, readCreditPlan, type Creditable, type CreditableLine } from './credits.ts';
 
 const line = (rest: Partial<CreditableLine> = {}): CreditableLine => ({
   account: 'sales',
@@ -148,4 +148,28 @@ test('a request is read only when every part of it is written as asked', () => {
   for (const wrong of [{ id: 'x' }, { number: '' }, { reason: 1 }, { date: '10/07/2026' }, { lines: [{ line: 0, gross: '1' }] }, { lines: [{ line: 1, gross: 23 }] }, { lines: [{ line: 1, gross: '0' }] }, { lines: [{ line: 1, gross: '023' }] }, { lines: [{ line: 1, gross: '1'.repeat(16) }] }]) {
     assert.equal(readCredit({ ...given, ...wrong }), undefined);
   }
+});
+
+test('an invoice can be credited while a line holds something, a sent one only what is owed and unpaid', () => {
+  assert.ok(creditable(invoice()));
+  assert.ok(!creditable(invoice({ currency: 'AUD' })));
+  assert.ok(!creditable(invoice({ lines: [line({ creditedGross: 115000n })] })));
+  const paid = { paid: 115000n, lines: [line({ dueGross: 115000n, dueTax: 15000n })] };
+  assert.ok(creditable(invoice({ ...paid, refundable: true })));
+  assert.ok(!creditable(invoice(paid)));
+  assert.ok(!creditable(invoice({ refundable: true, lines: [line({ creditedGross: 115000n })] })));
+});
+
+test('a plan is read without a number or a reason', () => {
+  const lines = [{ line: 1, gross: '100' }];
+  assert.deepEqual(readCreditPlan({ date: '2026-07-10', lines }), { date: '2026-07-10', lines });
+  assert.equal(readCreditPlan({ date: '2026-07-10', lines: [{ line: 0, gross: '100' }] }), undefined);
+  assert.equal(readCreditPlan({ lines }), undefined);
+  for (const gross of ['0', '01', '-1', '1.5', '1'.repeat(16), 1]) {
+    assert.equal(readCreditPlan({ date: '2026-07-10', lines: [{ line: 1, gross }] }), undefined);
+  }
+  for (const line of ['1', 1.5]) {
+    assert.equal(readCreditPlan({ date: '2026-07-10', lines: [{ line, gross: '100' }] }), undefined);
+  }
+  assert.equal(readCreditPlan({ date: '2026-07-10', lines: Array(1001).fill(lines[0]) }), undefined);
 });

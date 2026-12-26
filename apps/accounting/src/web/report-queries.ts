@@ -83,16 +83,17 @@ export function asAmendment(body: unknown): TaxAmendmentAsked {
 }
 
 export function asDecision(body: unknown): TaxReturnDecision {
-  const { outcome, decidedOn } = fields(body, ['outcome', 'decidedOn']);
+  const { outcome, decidedOn, bookOn } = fields(body, ['outcome', 'decidedOn', 'bookOn']);
   if (outcome !== 'accepted' && outcome !== 'declined') throw new ApiError('bad_request');
-  return { outcome, decidedOn: asDate(decidedOn) };
+  return { outcome, decidedOn: asDate(decidedOn), ...(bookOn === undefined ? {} : { bookOn: asDate(bookOn) }) };
 }
 
 export function asFiling(body: unknown): TaxReturnFiling {
-  const { previewId, filedOn, reference, note } = fields(body, ['previewId', 'filedOn', 'reference', 'note']);
+  const { previewId, filedOn, reference, note, bookOn } = fields(body, ['previewId', 'filedOn', 'reference', 'note', 'bookOn']);
   const id = text(previewId);
   if (!isUuid(id)) throw new ApiError('bad_request');
-  return { previewId: id, filedOn: asDate(filedOn), reference: written(reference, 100), note: written(note, 500) };
+  const late = bookOn === undefined ? {} : { bookOn: asDate(bookOn) };
+  return { previewId: id, filedOn: asDate(filedOn), reference: written(reference, 100), note: written(note, 500), ...late };
 }
 
 export function ledgerFailure(error: unknown): unknown {

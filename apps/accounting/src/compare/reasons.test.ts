@@ -37,6 +37,8 @@ test('a draft bill of 575.00 would take 500.00 off the rent, 75.00 off the pendi
   assert.ok(!('refused' in bill));
   const seen = billReasons(bill, accounts, '2027-04-01').map(({ code, amount, earlierYear }) => [code, amount, earlierYear]);
   assert.deepEqual(seen, [['469', -50000n, false], ['821', -7500n, false], ['800', 57500n, false]]);
+  assert.equal(billReasons(bill, accounts, '2027-04-01')[0]!.of, 'Landlord of 2027-05-10');
+  assert.equal(billReasons(bill, accounts, '2027-04-01', 'R-1')[0]!.of, 'Landlord R-1 of 2027-05-10');
   assert.deepEqual(billReasons(bill, accounts, '2027-06-01').map(({ earlierYear }) => earlierYear), [true, true, true]);
 });
 

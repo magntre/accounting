@@ -80,6 +80,8 @@ export const routes = {
   profitAndLossExport: 'api/reports/profit-and-loss/export',
   balanceSheet: 'api/reports/balance-sheet',
   balanceSheetExport: 'api/reports/balance-sheet/export',
+  fxPosition: 'api/fx/position',
+  fxPositionExport: 'api/fx/position/export',
   heldInvoices: 'api/invoices/held',
   heldRelease: 'api/invoices/held/release',
   heldDismiss: 'api/invoices/held/dismiss',
@@ -97,6 +99,7 @@ export const routes = {
   taxReturnUntaken: 'api/tax/returns/:id/untaken',
   taxAmendments: 'api/tax/returns/:id/amendments',
   taxReturnOutcome: 'api/tax/returns/:id/outcome',
+  taxReturnOutcomePlan: 'api/tax/returns/:id/outcome/plan',
   payrollAccounts: 'api/payroll/accounts',
   payrollUnbooked: 'api/payroll/runs/unbooked',
 } as const;
@@ -136,6 +139,8 @@ export const shownPermissions = [
   'reports.profit_and_loss.export',
   'reports.balance_sheet.read',
   'reports.balance_sheet.export',
+  'reports.fx_position.read',
+  'reports.fx_position.export',
   'reports.trial_balance.read',
   'reports.trial_balance.export',
   'reports.account_lines.read',
@@ -659,6 +664,32 @@ export type Owed = {
   unsettled: Unsettled;
 };
 
+export type FxPositionKind = 'account' | 'receivable' | 'payable';
+
+export type FxPositionRow = {
+  kind: FxPositionKind;
+  code: string;
+  name: string;
+  currency: string;
+  decimals: number | null;
+  balance: Money;
+  carried: Money;
+  rate: string;
+  quote: AppliedRate['quote'];
+  rateDate: string;
+  source: string;
+  value: Money;
+  difference: Money;
+};
+
+export type FxPosition = {
+  date: string;
+  currency: string;
+  rows: FxPositionRow[];
+  difference: Money;
+  unsettled: Unsettled;
+};
+
 export type OwedSummarySide = {
   totals: {
     currency: string;
@@ -727,7 +758,7 @@ export type TaxLateItem = TaxReturnItem & {
   included: boolean;
 };
 
-export type TaxReturnFiling = { previewId: string; filedOn: string; reference?: string; note?: string };
+export type TaxReturnFiling = { previewId: string; filedOn: string; reference?: string; note?: string; bookOn?: string };
 
 export type TaxReturnRecord = {
   id: string;
@@ -751,7 +782,9 @@ export type TaxReturnUntaken = { items: TaxReturnItem[] };
 
 export type TaxAmendmentAsked = { dueIds: string[]; requestedOn: string; reference?: string; note?: string };
 
-export type TaxReturnDecision = { outcome: 'accepted' | 'declined'; decidedOn: string };
+export type TaxReturnDecision = { outcome: 'accepted' | 'declined'; decidedOn: string; bookOn?: string };
+
+export type TaxOutcomePlan = { moved?: Moved };
 
 export type TaxReturns = { returns: TaxReturnRecord[]; next: TaxPeriod | null };
 
@@ -764,6 +797,7 @@ export type TaxReturnPreview = {
   boxes: Record<string, Money>;
   toPay: Money;
   rounding: Money;
+  moved?: Moved;
   lines: TaxReturnItem[];
   unfiled: { count: number; items: TaxReturnItem[] };
   unclaimed: TaxReturnItem[];
@@ -826,6 +860,13 @@ export type Moved = {
 };
 export type JournalPlan = { date: string; tax: { row: number; code: string; tax: Money }[]; moved?: Moved };
 export type JournalUndoPlan = { moved?: Moved };
+export type BillPaymentPlan = {
+  date: string;
+  entry: EntryLineView[];
+  tax: { row: number; code: string; net: Money; tax: Money; gross: Money }[];
+  dueDay?: string;
+  moved?: Moved;
+};
 export type JournalSaved = { journal: JournalEntry };
 export type JournalChoices = {
   registered: boolean;
@@ -905,7 +946,7 @@ export const billApprovalRefusals = [
   'supplier', 'number', 'date', 'before_opening', 'due_date', 'lines', 'total', 'bill_exists',
   'supply_info', 'account', 'amount', 'not-registered', 'tax_code', 'unknown-tax-code', 'tax-reason', 'tax_amount',
   'not-built', 'filing-months', 'month', 'no_chart', 'no_books', 'no_role', 'no_rate', 'too_large',
-  'likely_coded', 'likely_bill',
+  'likely_coded', 'likely_bill', 'period_locked', 'book_on',
 ] as const;
 export type BillApprovalRefusal = (typeof billApprovalRefusals)[number];
 export type BillPlan = {
@@ -917,6 +958,7 @@ export type BillPlan = {
   entry: EntryLineView[];
   tax: { row: number; code: string; net: Money; tax: Money; gross: Money }[];
   warnings: { code: string; value: string; message: string }[];
+  moved?: Moved;
 };
 
 export type BillDraftList = { drafts: BillDraft[]; next: string | null };
@@ -940,6 +982,12 @@ export type DocumentCredit = {
 };
 
 export type CreditNoteFields = { id: string; number: string; date: string; reason: string; lines: { line: number; gross: string }[] };
+export type CreditPlanFields = Pick<CreditNoteFields, 'date' | 'lines'>;
+export type CreditPlan = {
+  entries: { account: { code: string; name: string }; side: 'debit' | 'credit'; amount: Money }[];
+  gross: Money;
+  tax: Money;
+};
 
 export type DocumentContact = { email: string; country: string; addressLines: string[]; taxNumber: string };
 
@@ -986,7 +1034,7 @@ export type DocumentDetail = DocumentRow & {
   booking: { state: 'booked' | 'pending' | 'refused' | 'none'; refusal: string | null };
   voided: { at: string; reason: string; booking: DocumentDetail['booking'] } | null;
   history: DocumentEvent[];
-  actions: ('void' | 'undo_payment' | 'supply_information' | 'add_file' | 'remove_file')[];
+  actions: ('void' | 'credit' | 'undo_payment' | 'supply_information' | 'add_file' | 'remove_file')[];
 };
 
 export type MenuFigures = {

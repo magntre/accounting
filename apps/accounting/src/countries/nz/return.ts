@@ -5,6 +5,12 @@ import { directionOf } from './tax.ts';
 
 export const lateReasons = ['no_information', 'price_dispute', 'thought_not_taxable', 'mistake'];
 
+export const returnBoxes = {
+  all: ['5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15'],
+  required: ['5', '11', '15'],
+  blank: ['6', '9', '13'],
+};
+
 const belowZero = 'Shown as it stands, to be confirmed by Inland Revenue: it may belong in box 13.';
 
 const signs = { sale: 1n, purchase: -1n, none: 0n };

@@ -1,4 +1,4 @@
-import type { AccountLinesPage, BalanceSheet, Figure, Money, Owed, ProfitAndLoss, TrialBalance, Unsettled } from '../../../../libs/api/src/routes.ts';
+import type { AccountLinesPage, BalanceSheet, Figure, FxPosition, Money, Owed, ProfitAndLoss, TrialBalance, Unsettled } from '../../../../libs/api/src/routes.ts';
 import { writeCsv, type Cell } from '../csv.ts';
 import { formatAmount, knownCurrency } from '../money.ts';
 import type { GeneralLedger } from './general-ledger.ts';
@@ -286,4 +286,30 @@ export function balanceSheetCsv(report: BalanceSheet): string {
     ]),
   );
   return statementCsv(report, 'previous balance date', [['Assets less liabilities and equity', report.difference]], [], late);
+}
+
+export function fxPositionCsv({ currency, rows, difference, unsettled }: FxPosition): string {
+  const note = unbooked(unsettled);
+  return noted(
+    ['kind', 'code', 'name', 'currency', 'balance', `carried ${currency}`, 'rate', 'quote', 'rate date', 'source', `value ${currency}`, `difference ${currency}`, 'note'],
+    [
+      ...rows.map((row) => [
+        row.kind,
+        row.code,
+        row.name,
+        row.currency,
+        amount(row.balance),
+        amount(row.carried),
+        { number: row.rate },
+        row.quote,
+        row.rateDate,
+        row.source,
+        amount(row.value),
+        amount(row.difference),
+        note,
+      ]),
+      ...(rows.length ? [['', '', 'Total', '', '', '', '', '', '', '', '', amount(difference), note]] : []),
+    ],
+    note,
+  );
 }

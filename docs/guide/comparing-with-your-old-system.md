@@ -3,6 +3,8 @@
 While your old system runs beside this one, you can check each month that the
 two agree. Nothing is booked or stored, and no report changes.
 
+For the GST return, see [below](#the-gst-return).
+
 There is no screen for this yet. The person who runs the server does it with a
 command.
 
@@ -52,3 +54,23 @@ A foreign account may differ only because the two systems used another rate.
 
 Bookings that have not reached the ledger yet are not counted, and the answer
 says how many there are.
+
+## The GST return
+
+Once for each return period, type the boxes of the old system's return and ask
+for them beside ours. Give boxes 5, 11 and 15. Boxes 6, 9 and 13 count as zero
+if you leave them out. The calculated boxes 7, 8, 10, 12 and 14 are compared
+only if you give them. A refund in box 15 has a minus.
+
+Our figures are those a [preview](gst-return.md) would show now before you
+choose anything about earlier items. You cannot choose them here: one that a
+preview leaves to you is listed as not in our boxes. No preview is kept and
+nothing is recorded. A period already recorded as filed here is
+refused.
+
+Each box that differs is listed, however small the difference. When one
+differs, the entries in our boxes follow, each with its date, tax code, amount
+and GST, to set beside the old system's list. Whether or not a box differs, the
+answer says what our boxes leave out, when there is any:
+bank lines not coded, earlier entries in no recorded return, bookings not yet in
+the ledger, and purchases without supply information.

@@ -35,6 +35,25 @@ end. A difference over one cent for each taxed item needs a `note`. If the ledge
 refuses that posting, no later return is recorded until the cause is fixed and
 `books tax post-rounding --tenant <tenant> --period <end>` has sent it again.
 
+When the books are locked for the period end, that difference is booked on the
+first open day, and the posting keeps the period end as its true date (ADR 0020).
+Recording the return, accepting an amendment and `post-rounding` do that only
+when that day is named: `bookOn` in the two requests, `--book-on` for the
+command. Without it they are refused with `period_locked`, whose `value` is the
+first open day, and nothing is written; any other day is refused with `book_on`.
+If the lock cannot be read and no day is named, the date goes to the ledger as it
+is and the ledger judges it; with a named day nothing is written and the request
+is answered as unavailable (503), to be sent again. With no difference to book, a
+named day need not be the first open day, but it still has to be a date, and the
+lock still has to be readable.
+A return without a difference, and a declined amendment, book nothing and need no
+day. Before anything is written, the preview answers `moved`, with `bookedOn` and,
+when the difference will count in another financial year, `years` (no `moved`
+when the lock cannot be read);
+`GET /api/tax/returns/<id>/outcome/plan` answers the same for an amendment that is
+waiting. A check of the tax account to a date before the booked day shows the
+difference in the return and lists the posting as booked later.
+
 It answers `refused`, status 400, with the code `no_preview` (preview again),
 `period_open` (wait until the period has ended), `filed`, `earlier_period`
 (record the earlier period first), `incomplete` (mark it as filed elsewhere),

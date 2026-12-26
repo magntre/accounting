@@ -176,12 +176,13 @@ export async function post(
   kind: 'invoice' | 'payment' | 'bill',
   { key, date, lines }: Entry,
   saleCurrency: string,
+  trueDate: string | null = null,
 ): Promise<string | undefined> {
   const id = randomUUID();
   const { rowCount } = await client.query(
-    `INSERT INTO postings (tenant_id, id, kind, external_id, posting_date) VALUES ($1, $2, $3, $4, $5)
+    `INSERT INTO postings (tenant_id, id, kind, external_id, posting_date, true_date) VALUES ($1, $2, $3, $4, $5, $6)
      ON CONFLICT (tenant_id, external_id) WHERE state <> 'refused' DO NOTHING`,
-    [tenant, id, kind, key, date],
+    [tenant, id, kind, key, date, trueDate],
   );
   if (!rowCount) return undefined;
   for (const [position, { account, side, amount, currency = saleCurrency }] of lines.entries()) {

@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from 'node:util';
 import { randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
-import type { CreditNoteFields } from '../../../../libs/api/src/routes.ts';
+import type { CreditNoteFields, CreditPlan, CreditPlanFields } from '../../../../libs/api/src/routes.ts';
 import { lockPostings, openingDate } from '../books/opening-balances.ts';
 import { isTenant as isUuid, type Database } from '../database/database.ts';
 import { isDate, today } from '../dates.ts';
@@ -84,24 +84,37 @@ function miscounts(lines: readonly CreditableLine[], credited: readonly Credited
   return [...uncounted.values()].some(({ gross, tax }) => gross !== 0n || tax !== 0n);
 }
 
+export function creditable({ currency, home, paid, refundable, lines }: Creditable): boolean {
+  if (currency !== home) return false;
+  if (refundable) return lines.some((held) => held.gross > held.creditedGross);
+  const owing = total(lines.map((held) => held.gross - held.creditedGross)) - paid;
+  return owing > 0n && lines.some((held) => held.gross - held.creditedGross > held.dueGross);
+}
+
 export type Saved = 'saved' | 'unchanged';
 
 const shown = (value: unknown, longest: number): value is string =>
   typeof value === 'string' && new RegExp(`^\\P{Cc}{1,${longest}}$`, 'u').test(value);
 
-export function readCredit(given: unknown): CreditNoteFields | undefined {
-  const { id, number, date, reason, lines } = (given ?? {}) as Partial<Record<keyof CreditNoteFields, unknown>>;
-  if (typeof id !== 'string' || !isUuid(id) || !shown(number, 50) || !shown(reason, 500)) return undefined;
+export function readCreditPlan(given: unknown): CreditPlanFields | undefined {
+  const { date, lines } = (given ?? {}) as Partial<Record<keyof CreditPlanFields, unknown>>;
   if (typeof date !== 'string' || !isDate(date) || !Array.isArray(lines) || lines.length > 1000) return undefined;
   const read = (lines as Partial<Record<'line' | 'gross', unknown>>[]).map((each) => {
     const { line, gross } = each ?? {};
     const fits = Number.isInteger(line) && (line as number) > 0 && typeof gross === 'string' && /^[1-9][0-9]{0,14}$/.test(gross);
     return fits ? { line: line as number, gross: gross as string } : undefined;
   });
-  return read.every((line) => line !== undefined) ? { id, number, date, reason, lines: read } : undefined;
+  return read.every((line) => line !== undefined) ? { date, lines: read } : undefined;
 }
 
-async function standing(client: PoolClient, tenant: string, document: string): Promise<Creditable | undefined> {
+export function readCredit(given: unknown): CreditNoteFields | undefined {
+  const { id, number, reason } = (given ?? {}) as Partial<Record<keyof CreditNoteFields, unknown>>;
+  if (typeof id !== 'string' || !isUuid(id) || !shown(number, 50) || !shown(reason, 500)) return undefined;
+  const planned = readCreditPlan(given);
+  return planned && { id, number, date: planned.date, reason, lines: planned.lines };
+}
+
+export async function standing(client: PoolClient, tenant: string, document: string): Promise<Creditable | undefined> {
   const { rows } = await client.query<Record<'currency' | 'home' | 'date' | 'paid', string> & { refundable: boolean }>(
     `SELECT d.currency, b.home_currency AS home, d.document_date::text AS date, d.source_id IS NULL AS refundable,
        ((SELECT coalesce(sum(a.amount), 0) FROM allocations a
@@ -164,7 +177,22 @@ async function contentOf(client: PoolClient, tenant: string, id: string) {
   return rows[0]?.content;
 }
 
-async function post(client: PoolClient, tenant: string, id: string, date: string, currency: string, lines: CreditedLine[]) {
+const ordered = (lines: CreditNoteFields['lines']) =>
+  lines.map(({ line, gross }) => ({ line, gross: BigInt(gross) })).toSorted((a, b) => a.line - b.line);
+
+async function judged(
+  client: PoolClient,
+  tenant: string,
+  invoice: Creditable,
+  wanted: { line: number; gross: bigint }[],
+  { date, now }: { date: string; now: Date },
+) {
+  const zone = await client.query<{ zone: string }>('SELECT time_zone AS zone FROM books WHERE tenant_id = $1', [tenant]);
+  const given = { date, openedOn: await openingDate(client, tenant), today: today(zone.rows[0]!.zone, now) };
+  return judgeCredit(wanted, invoice, given);
+}
+
+async function entriesOf(client: PoolClient, tenant: string, lines: CreditedLine[]) {
   const roles = await client.query<{ role: string; id: string }>(
     `SELECT role, id FROM accounts WHERE tenant_id = $1 AND role IN ('receivable', 'tax_pending')`,
     [tenant],
@@ -172,7 +200,9 @@ async function post(client: PoolClient, tenant: string, id: string, date: string
   const account = (role: string) => roles.rows.find((row) => row.role === role)?.id;
   const [receivable, taxPending] = [account('receivable'), account('tax_pending')];
   const tax = total(lines.map((line) => line.tax));
-  if (!receivable || (tax && !taxPending)) return undefined;
+  if (!receivable || (tax && !taxPending)) {
+    return refused({ code: 'no_role', message: 'an account has no role receivable or tax_pending: run accounts role first' });
+  }
   const debits = new Map<string, bigint>();
   for (const line of lines) debits.set(line.account, (debits.get(line.account) ?? 0n) + line.net);
   const entries: [string, 'debit' | 'credit', bigint][] = [
@@ -180,12 +210,52 @@ async function post(client: PoolClient, tenant: string, id: string, date: string
     ...(tax ? [[taxPending!, 'debit', tax] as [string, 'debit', bigint]] : []),
     [receivable, 'credit', total(lines.map((line) => line.gross))],
   ];
+  return entries.filter(([, , amount]) => amount !== 0n);
+}
+
+export async function planCredit(
+  database: Database,
+  tenant: string,
+  document: string,
+  { date, lines }: CreditPlanFields,
+  { now }: { now: Date },
+): Promise<CreditPlan | Refused | undefined> {
+  if (!isUuid(document)) return undefined;
+  return database.withTenant(tenant, async (client) => {
+    const invoice = await standing(client, tenant, document);
+    if (!invoice) return undefined;
+    const credited = await judged(client, tenant, invoice, ordered(lines), { date, now });
+    if ('refused' in credited) return credited;
+    const entries = await entriesOf(client, tenant, credited);
+    if ('refused' in entries) return entries;
+    const { rows } = await client.query<{ id: string; code: string; name: string }>(
+      'SELECT id, code, name FROM accounts WHERE tenant_id = $1 AND id = ANY($2)',
+      [tenant, entries.map(([account]) => account)],
+    );
+    const money = (amount: bigint) => ({ amount: String(amount), currency: invoice.currency });
+    return {
+      entries: entries.map(([id, side, amount]) => {
+        const { code, name } = rows.find((row) => row.id === id)!;
+        return { account: { code, name }, side, amount: money(amount) };
+      }),
+      gross: money(total(credited.map((line) => line.gross))),
+      tax: money(total(credited.map((line) => line.tax))),
+    };
+  });
+}
+
+async function post(
+  client: PoolClient,
+  tenant: string,
+  { id, date, currency }: { id: string; date: string; currency: string },
+  entries: [string, 'debit' | 'credit', bigint][],
+) {
   const posting = randomUUID();
   await client.query(
     `INSERT INTO postings (tenant_id, id, kind, external_id, posting_date) VALUES ($1, $2, 'credit', $3, $4)`,
     [tenant, posting, `acc:credit/${id.replaceAll('-', '')}/1`, date],
   );
-  for (const [index, [held, side, amount]] of entries.filter(([, , amount]) => amount !== 0n).entries()) {
+  for (const [index, [held, side, amount]] of entries.entries()) {
     await client.query(
       `INSERT INTO posting_lines (tenant_id, posting_id, position, account_id, side, amount, currency)
        VALUES ($1, $2, $3, $4, $5, $6, $7)`,
@@ -205,7 +275,7 @@ export async function addCredit(
   if (!isUuid(document)) return undefined;
   return database.withTenant(tenant, async (client) => {
     await lockPostings(client, tenant);
-    const wanted = lines.map(({ line, gross }) => ({ line, gross: BigInt(gross) })).toSorted((a, b) => a.line - b.line);
+    const wanted = ordered(lines);
     const stored = await contentOf(client, tenant, id);
     if (stored !== undefined) {
       const given = [document, number, date, reason, wanted.map(({ line, gross }) => [line, String(gross)])];
@@ -220,12 +290,11 @@ export async function addCredit(
       [tenant, number],
     );
     if (taken) return refused({ code: 'credit_number', message: `there is a credit note with the number ${number} already` });
-    const zone = await client.query<{ zone: string }>('SELECT time_zone AS zone FROM books WHERE tenant_id = $1', [tenant]);
-    const given = { date, openedOn: await openingDate(client, tenant), today: today(zone.rows[0]!.zone, now) };
-    const credited = judgeCredit(wanted, invoice, given);
+    const credited = await judged(client, tenant, invoice, wanted, { date, now });
     if ('refused' in credited) return credited;
-    const posting = await post(client, tenant, id, date, invoice.currency, credited);
-    if (!posting) return refused({ code: 'no_role', message: 'an account has no role receivable or tax_pending: run accounts role first' });
+    const entries = await entriesOf(client, tenant, credited);
+    if ('refused' in entries) return entries;
+    const posting = await post(client, tenant, { id, date, currency: invoice.currency }, entries);
     await client.query(
       `INSERT INTO credit_notes (tenant_id, id, document_id, posting_id, number, credit_date, reason)
        VALUES ($1, $2, $3, $4, $5, $6, $7)`,

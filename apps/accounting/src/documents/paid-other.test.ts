@@ -13,7 +13,7 @@ test('a payment with other money is read only with an id, a day, a code and whol
 });
 
 test('other money goes to equity or a plain liability, never a bank or an account with a role', () => {
-  const account = { id: 'a', code: '900', type: 'equity', role: null, bank: false };
+  const account = { id: 'a', code: '900', name: 'Own money', type: 'equity', role: null, bank: false };
   const code = (change: object) => judgeOtherAccount({ ...account, ...change })?.refused[0]!.code;
   assert.equal(code({}), undefined);
   assert.equal(code({ type: 'liability' }), undefined);

@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { after, before, test } from 'node:test';
 import pg from 'pg';
 import { bankAccounts } from '../../src/bank/accounts.ts';
+import { heldAt } from '../../src/reports/fx-position.ts';
 import { bankBalances } from '../../src/bank/balances.ts';
 import { decideHeld, heldCandidates } from '../../src/bank/held.ts';
 import { markLine, removeUpload } from '../../src/bank/lines.ts';
@@ -23,6 +24,7 @@ import { Database } from '../../src/database/database.ts';
 import { loadMigrations, migrate } from '../../src/database/migrations.ts';
 import { postingStore } from '../../src/outbox/store.ts';
 import { postedByEntry } from '../../src/reports/reports.ts';
+import { fxPosition } from '../../src/reports/fx-position.ts';
 
 const name = `test_${randomUUID().replaceAll('-', '')}`;
 const at = (user: string, database = name) => ({ connectionString: `postgres://${user}@postgres:5432/${database}` });
@@ -308,6 +310,15 @@ test('an opening balance in another currency is posted with its movement, and bo
   assert.equal(typeof other === 'string' ? other : other.refused[0].code, 'opening_exists');
   const held = () => inTenant(`SELECT sum(foreign_amount)::int AS usd, sum(home_amount)::int AS nzd FROM money_movements`, tenant);
   assert.deepEqual(await held(), [{ usd: 100000, nzd: 160000 }]);
+  const early = await fxPosition(server, tenant, '2026-03-30', 4);
+  assert.equal('refused' in early && early.refused[0].code, 'before_opening');
+  const unrated = await fxPosition(server, tenant, '2026-03-31', 4);
+  assert.equal('refused' in unrated && unrated.refused[0].code, 'no_rate');
+  await server.withTenant(tenant, (client) => client.query(`INSERT INTO rates (tenant_id, operator, currency, rate_date, number, quoted, quote, source)
+    VALUES ('${tenant}', 'tester', 'USD', '2026-03-31', 1, 1.8, 'home_per_foreign', 'typed')`));
+  const position = await fxPosition(server, tenant, '2026-03-31', 4);
+  assert.ok(!('refused' in position), JSON.stringify(position));
+  assert.deepEqual(position.rows.map(({ code, carried, difference }) => [code, carried.amount, difference.amount]), [['190', '160000', '20000']]);
   await postingStore(server, tenant).settle(id, { state: 'booked', entryId: 'opened' });
   const original = await planReversal(server, tenant, 'acc:opening/1');
   assert.ok(!('refused' in original), JSON.stringify(original));
@@ -356,11 +367,15 @@ test('a conversion codes one line of each account with one posting, and both are
   const dearer = randomUUID();
   await inTenant(`INSERT INTO postings (tenant_id, id, kind, external_id, posting_date)
     VALUES ('${tenant}', '${dearer}', 'journal', 'acc:journal/dearer', '2026-04-05')`, tenant);
-  const hold = (posting: string, foreign: number, home: number) =>
+  const heldBefore = () => server.withTenant(tenant, (client) => heldAt(client, tenant, '2026-04-04', 'NZD'));
+  const before = await heldBefore();
+  const hold = (posting: string, foreign: number, home: number, moved = '2026-04-05', code = '190') =>
     inTenant(`INSERT INTO money_movements (tenant_id, posting_id, account_id, currency, moved_on, foreign_amount, home_amount)
-      SELECT '${tenant}', '${posting}', id, 'USD', '2026-04-05', ${foreign}, ${home} FROM accounts WHERE code = '190'`, tenant);
+      SELECT '${tenant}', '${posting}', id, 'USD', '${moved}', ${foreign}, ${home} FROM accounts WHERE code = '${code}'`, tenant);
   await hold(dearer, 1000, 3000);
+  await hold(dearer, 100, 150, '2026-04-04', '620');
   await settle(dearer);
+  assert.deepEqual(await heldBefore(), before);
   const paidOut = await planCoding(server, tenant, sold, [{ account: '200', amount: '-5.00' }], who.maxAgeDays, {}, late);
   assert.ok(!('refused' in paidOut), JSON.stringify(paidOut, plain));
   assert.deepEqual([paidOut.booked, paidOut.result, paidOut.valued?.carried], ['2026-04-05', true, -1189n]);

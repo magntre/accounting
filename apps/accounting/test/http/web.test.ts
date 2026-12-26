@@ -301,6 +301,7 @@ test('every route is listed with its permission', () => {
     ['POST /api/sales/invoices/:id/credits', 'sales.credits.write'],
     ['POST /api/purchases/bills/:id/write-off', 'bills.tax.write_off'],
     ['POST /api/purchases/bills/:id/write-off/:writeOff/undo', 'bills.tax.write_off'],
+    ['POST /api/sales/invoices/:id/credits/plan', 'sales.credits.write'],
     ['POST /api/purchases/bills/:id/paid-other', 'purchases.bills.pay'],
     ['POST /api/purchases/bills/:id/paid-other/:payment/undo', 'bank.coding.undo'],
     ['GET /api/purchases/bills', 'purchases.read'],
@@ -348,6 +349,8 @@ test('every route is listed with its permission', () => {
     ['GET /api/reports/profit-and-loss/export', 'reports.profit_and_loss.export'],
     ['GET /api/reports/balance-sheet', 'reports.balance_sheet.read'],
     ['GET /api/reports/balance-sheet/export', 'reports.balance_sheet.export'],
+    ['GET /api/fx/position', 'reports.fx_position.read'],
+    ['GET /api/fx/position/export', 'reports.fx_position.export'],
     ['GET /api/reports/owed', 'reports.owed.read'],
     ['GET /api/reports/owed/summary', 'reports.owed.summary.read'],
     ['GET /api/reports/owed/export', 'reports.owed.export'],
@@ -358,6 +361,7 @@ test('every route is listed with its permission', () => {
     ['GET /api/tax/returns/:id/untaken', 'tax.returns.read'],
     ['POST /api/tax/returns/:id/amendments', 'tax.returns.file'],
     ['POST /api/tax/returns/:id/outcome', 'tax.returns.file'],
+    ['GET /api/tax/returns/:id/outcome/plan', 'tax.returns.file'],
     ['POST /api/bills/:id/supply-info', 'bills.supply_info.record'],
     ['POST /api/tax/returns/preview', 'tax.returns.read'],
     ['GET /api/payroll/accounts', 'payroll.accounts.read'],
@@ -444,6 +448,26 @@ test('a journal and its undo are judged by the ledger’s lock and the day named
   const saved: unknown[][] = [];
   const written = { id: randomUUID(), date: '2026-03-28', reason: 'found later', state: 'booked', undo: null, writtenAt: new Date(0), lines: [] };
   const original = { id: randomUUID(), key: 'journal/x', kind: 'journal', date: '2026-03-28', state: 'booked', lines: 2, result: false, undone: false };
+  const line = { account: '600', amount: '100', taxCode: null, tax: null, description: null };
+  const draft = { id: randomUUID(), revision: 1, supplier: 'Sample Supplies', number: '7', date: '2026-03-28', dueDate: null, currency: 'NZD', reference: null, note: null, lines: [line], approved: false, contactId: null };
+  const amendment = { registrationId: 'r1', start: '2025-10-01', end: '2026-03-31', version: 2, state: 'requested', requestedOn: '2026-04-02', outcome: null as string | null };
+  const registered = { id: 'r1', startsOn: '2024-04-01', registered: true, basis: 'payments', filingMonths: 6, cycleEndMonth: 3, rounding: 'per_line' };
+  const sale = { id: 'd1', date: '2026-03-01', documentDate: null, code: 'standard_sale', net: '3', tax: '1', gross: '4', total: '4', currency: 'NZD' };
+  const amending = (text: string): unknown[] | undefined => {
+    if (text.startsWith('SELECT r.registration_id AS "registrationId"')) return [amendment];
+    if (text.startsWith('SELECT country FROM books')) return [{ country: 'NZ' }];
+    if (text.startsWith('SELECT starts_on::text')) return [{ startsOn: '1900-01-01', balanceMonth: 3 }];
+    if (text.startsWith('SELECT r.id, s.starts_on')) return [registered];
+    if (text.includes('AND i.return_id = $2') || text.includes('BETWEEN $2 AND $3')) return [sale, sale, sale];
+    if (text.startsWith('SELECT "end", boxes')) return [];
+    if (text.includes('p.reverses_posting_id IS NULL')) return [];
+    if (text.startsWith('SELECT count(*)::int AS count FROM bank_lines')) return [{ count: 0 }];
+    if (text.startsWith('SELECT id FROM return_previews')) return [{ id: 'p1' }];
+    if (text.startsWith('SELECT ledger_id AS "ledgerId"')) return [{ ledgerId: 'ledger', currency: 'NZD' }];
+    if (text.startsWith('SELECT time_zone AS zone')) return [{ zone: 'UTC' }];
+    if (text.startsWith('SELECT id, role FROM accounts')) return [{ id: 'a4', role: 'tax' }, { id: 'a5', role: 'tax_rounding' }];
+  };
+  let taxing = false;
   const booking = {
     ...database,
     withTenant: async (_tenant: string, work: (client: object) => unknown) =>
@@ -451,13 +475,21 @@ test('a journal and its undo are judged by the ledger’s lock and the day named
         query: async (text: string, values?: unknown[]) => {
           if (text.startsWith('SELECT b.ledger_id')) return { rows: [{ ledger: 'ledger', account: 'ledger-100', timeZone: 'UTC' }] };
           if (text.startsWith('SELECT home_currency')) return { rows: [{ currency: 'NZD', timeZone: 'UTC' }] };
-          if (text.startsWith('SELECT a.id, a.code, a.type')) return { rows: [accounts[0], { id: 'a3', code: '600', type: 'expense', role: null }] };
+          if (/^SELECT a\.id, a\.code, (a\.name, )?a\.type/.test(text)) {
+            const control = ['payable', 'tax_pending'].map((role) => ({ id: role, code: role, name: role, type: 'liability', role }));
+            return { rows: [accounts[0], { id: 'a3', code: '600', name: 'Supplies', type: 'expense', role: null }, ...control] };
+          }
+          if (text.startsWith('SELECT id, revision')) return { rows: [draft] };
+          const tax = taxing ? amending(text) : undefined;
+          if (tax) return { rows: tax };
+          if (text.startsWith('SELECT FROM documents WHERE tenant_id = $1 AND (id = $2')) return { rows: [], rowCount: 0 };
           if (text.startsWith('SELECT split_part')) return { rows: [written] };
           if (text.startsWith('SELECT p.id, p.external_id')) return { rows: [original] };
           if (text.startsWith('SELECT d.removed_at IS NOT NULL')) return { rows: [{ removed: false, before: false, approved: true, paid: false }] };
           if (text.startsWith('SELECT FROM postings WHERE tenant_id')) return { rows: [], rowCount: 0 };
           if (text.startsWith('SELECT l.bank_account_id')) return { rows: [{}] };
           if (text.startsWith('SELECT p.state, m.released_at')) return { rows: [{ state: 'booked', released: false, undone: false }] };
+          if (text.startsWith('SELECT m.released_at IS NULL')) return { rows: [{ same: true, stands: true }] };
           if (text.startsWith('INSERT INTO postings')) saved.push(values!.slice(3));
           if (text.startsWith('INSERT INTO')) return { rows: [], rowCount: 1 };
           return client.query(text);
@@ -491,6 +523,13 @@ test('a journal and its undo are judged by the ledger’s lock and the day named
     assert.deepEqual(JSON.parse((await post('g', `${undo}?dryRun=true`)).body), { moved });
     assert.deepEqual(JSON.parse((await post('a', '/api/journals?dryRun=true&bookOn=2026-04-01')).body), { ...planned, moved });
     assert.deepEqual(JSON.parse((await post('f', `${undo}?dryRun=true&bookOn=2026-04-01`)).body), { moved });
+    const bill = await send('POST', `/api/purchases/drafts/${draft.id}/approve/plan`, { ...json, cookie: `__Host-session=${'p'.repeat(43)}` }, '{"revision":1}');
+    assert.deepEqual(JSON.parse(bill.body).moved, moved);
+    const paid = { id: randomUUID(), date: '2026-03-28', account: '900', amount: '4600' };
+    const payOther = (letter: string, query: string) =>
+      send('POST', `/api/purchases/bills/${randomUUID()}/paid-other${query}`, { ...json, cookie: `__Host-session=${letter.repeat(43)}` }, JSON.stringify(paid));
+    assert.deepEqual(details(await payOther('Q', '?dryRun=true')), [{ code: 'payment_exists', value: paid.id }]);
+    assert.deepEqual(JSON.parse((await payOther('R', '')).body), { id: paid.id });
     original.undone = true;
     assert.deepEqual(JSON.parse((await post('f', `${undo}?dryRun=true&bookOn=2026-04-01`)).body), {});
     original.undone = false;
@@ -513,8 +552,32 @@ test('a journal and its undo are judged by the ledger’s lock and the day named
     const voided = (letter: string, bookOn?: string) =>
       send('POST', `/api/purchases/bills/${randomUUID()}/void`, { ...json, cookie: `__Host-session=${letter.repeat(43)}` }, JSON.stringify({ reason: 'twice', bookOn }));
     assert.deepEqual(details(await voided('l')), [{ code: 'period_locked', value: '2026-04-01' }]);
+    taxing = true;
+    const outcome = `/api/tax/returns/${randomUUID()}/outcome`;
+    const owned = { ...json, cookie: `__Host-session=${'r'.repeat(43)}` };
+    assert.deepEqual(JSON.parse((await send('GET', `${outcome}/plan`, owned)).body), { moved: { ...moved, years: { counts: '2027-03-31', not: '2026-03-31' } } });
+    const accepted = (letter: string, bookOn?: string) =>
+      send('POST', outcome, { ...json, cookie: `__Host-session=${letter.repeat(43)}` }, JSON.stringify({ outcome: 'accepted', decidedOn: '2026-04-03', bookOn }));
+    assert.deepEqual(details(await accepted('r')), [{ code: 'period_locked', value: '2026-04-01' }]);
+    saved.length = 0;
+    await accepted('s', '2026-04-01');
+    assert.deepEqual(saved, [['2026-04-01', '2026-03-31']]);
+    const asked = (letter: string, path: string, body: object) =>
+      send('POST', path, { ...json, cookie: `__Host-session=${letter.repeat(43)}` }, JSON.stringify(body));
+    const preview = await asked('t', '/api/tax/returns/preview', { periodEnd: '2026-03-31' });
+    assert.deepEqual(JSON.parse(preview.body).moved?.bookedOn, '2026-04-01', preview.body);
+    assert.deepEqual(codeOf(await asked('x', outcome, { outcome: 'accepted', decidedOn: '2026-04-03', bookOn: 'soon' })), [400, 'bad_request']);
+    const filing = { previewId: randomUUID(), filedOn: '2026-04-03', bookOn: '2026-02-30' };
+    assert.deepEqual(codeOf(await asked('y', '/api/tax/returns', filing)), [400, 'bad_request']);
+    amendment.outcome = 'accepted';
+    assert.deepEqual(details(await send('GET', `${outcome}/plan`, { ...json, cookie: `__Host-session=${'z'.repeat(43)}` })), [{ code: 'decided' }]);
+    amendment.state = 'filed';
+    assert.deepEqual(details(await send('GET', `${outcome}/plan`, { ...json, cookie: `__Host-session=${'t'.repeat(43)}` })), [{ code: 'not_requested' }]);
+    taxing = false;
     reachable = false;
     assert.deepEqual(codeOf(await voided('m', '2026-04-01')), [503, 'unavailable']);
+    const approved = await send('POST', `/api/purchases/drafts/${randomUUID()}/approve`, { ...json, cookie: `__Host-session=${'o'.repeat(43)}` }, '{"revision":1,"bookOn":"2026-04-01"}');
+    assert.deepEqual(codeOf(approved), [503, 'unavailable']);
     assert.equal((await voided('n')).status, 200);
     assert.deepEqual(JSON.parse((await post('d', '/api/journals?dryRun=true')).body), planned);
     for (const [letter, path] of [['d', '/api/journals'], ['e', undo]]) {
@@ -1435,6 +1498,7 @@ test('a draft bill holds only fields that were checked, whatever the body also c
   for (const [index, anyway] of [' ', 'two\nlines', 1].entries()) {
     assert.equal(await approve(`approve-note-${index}`, { revision: 1, anyway }), 400);
   }
+  assert.equal(await approve('approve-day', { revision: 1, bookOn: 'soon' }), 400);
   assert.equal(await approve('approve-unknown', { revision: 1 }), 404);
   const undo = async (letter: string, body: object) =>
     (await send('POST', `/api/purchases/bills/${randomUUID()}/void`, { ...asSession(letter), ...json }, JSON.stringify(body))).status;
@@ -1454,6 +1518,7 @@ test('a draft bill holds only fields that were checked, whatever the body also c
   const payment = { id: randomUUID(), date: '2027-04-02', account: '900', amount: '4600' };
   assert.equal(await pay('pay-bad', { ...payment, amount: '46.00' }), 400);
   assert.equal(await pay('pay-day', payment, '?bookOn=soon'), 400);
+  assert.equal(await pay('pay-flag', payment, '?dryRun=yes'), 400);
   const planned = (await send('POST', `/api/purchases/drafts/${randomUUID()}/approve/plan`, { ...asSession('plan-unknown'), ...json }, '{"revision":1}')).status;
   assert.equal(planned, 404);
   const unread = await send('POST', `/api/purchases/drafts/${randomUUID()}/approve/plan`, { ...asSession('plan-unread'), ...json }, '{}');
@@ -1467,6 +1532,11 @@ test('a credit note whose body is not read is refused', async () => {
   const note = { id: randomUUID(), number: '1', date: '2026-07-10', reason: 'r', lines: [{ line: 1, gross: '1' }] };
   const unknown = await send('POST', path, { ...asSession('credit-unknown'), ...json }, JSON.stringify(note));
   assert.deepEqual(codeOf(unknown), [404, 'not_found']);
+  const plan = await send('POST', `${path}/plan`, { ...asSession('credit-plan'), ...json }, '{"date":"2026-07-10"}');
+  assert.deepEqual(codeOf(plan), [400, 'bad_request']);
+  const asked = JSON.stringify({ date: note.date, lines: note.lines });
+  const absent = await send('POST', `${path}/plan`, { ...asSession('credit-plan-unknown'), ...json }, asked);
+  assert.deepEqual(codeOf(absent), [404, 'not_found']);
 });
 
 test('only a file that is on the line is taken off it', async () => {

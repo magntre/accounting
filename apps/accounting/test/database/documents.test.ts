@@ -6,6 +6,7 @@ import { Database } from '../../src/database/database.ts';
 import { loadMigrations, migrate } from '../../src/database/migrations.ts';
 import { listItems, planItems, removeItem, saveItems } from '../../src/documents/open-items.ts';
 import { judgeItemsMapping, type ItemsMapping } from '../../src/documents/own-items.ts';
+import { fxPosition } from '../../src/reports/fx-position.ts';
 import { setTax } from '../../src/tax/settings.ts';
 
 const name = `test_${randomUUID().replaceAll('-', '')}`;
@@ -194,4 +195,12 @@ test('an open invoice in another currency is stored with its home value and tax,
   const revalued = await saveItems(server, mine, Buffer.from(bytes.toString().replace('200.00', '201.00')), who);
   assert.ok('refused' in revalued);
   assert.equal(revalued.refused[0].code, 'item_exists');
+  await inTenant(`INSERT INTO rates (tenant_id, operator, currency, rate_date, number, quoted, quote, source)
+    VALUES ('${mine}', 'tester', 'USD', '2026-04-01', 1, 1.6, 'home_per_foreign', 'typed')`);
+  const position = await fxPosition(server, mine, '2026-04-01', 4);
+  assert.ok(!('refused' in position), JSON.stringify(position));
+  assert.deepEqual(
+    position.rows.map(({ kind, balance, carried, value, difference }) => [kind, balance.amount, carried.amount, value.amount, difference.amount]),
+    [['receivable', '11500', '20000', '18400', '-1600']],
+  );
 });

@@ -10,7 +10,8 @@ import { likelyTwice } from '../../src/documents/likely.ts';
 import { menuFigures } from '../../src/menu/figures.ts';
 import { documentDetail, documentList } from '../../src/documents/pages.ts';
 import { voidBill } from '../../src/documents/void.ts';
-import { payOther, undoOtherPayment, type OtherPayment } from '../../src/documents/paid-other.ts';
+import { payOther, planOtherPayment, undoOtherPayment, type OtherPayment } from '../../src/documents/paid-other.ts';
+import { takeDues } from '../../src/tax/filing.ts';
 import { duesWithin } from '../../src/tax/returns.ts';
 import { undoWriteOff, writeOffTax } from '../../src/tax/write-off.ts';
 import { payableFromBank, saveCoding } from '../../src/bank/coding.ts';
@@ -18,6 +19,10 @@ import { exit, run, type Host } from '../../src/commands.ts';
 import { shownPlan } from '../../src/bank/submit-coding.ts';
 import { planReversal, saveReversal } from '../../src/books/reversal.ts';
 import { listRefused } from '../../src/menu/refused.ts';
+import { lateRows } from '../../src/reports/booked-later.ts';
+import { heldAt } from '../../src/reports/fx-position.ts';
+import { everyOpenOn } from '../../src/reports/owed.ts';
+import { pendingUpTo } from '../../src/tax/account-check.ts';
 import { removeItem } from '../../src/documents/open-items.ts';
 import { changeDraft, createDraft, discardDraft, findDraft, listDrafts, readFields } from '../../src/documents/drafts.ts';
 
@@ -415,6 +420,49 @@ test('a bill in dollars keeps its rate and the home value of its lines and tax',
   });
 });
 
+test('a bill dated in a locked period is booked on the first open day, and reports to the lock leave it for that day', async () => {
+  const id = randomUUID();
+  const lines = [{ account: '400', amount: '11500', taxCode: 'standard_purchase', tax: '1500' }];
+  await createDraft(server, mine, id, readFields({ supplier: 'Behind', number: 'l1', date: '2027-04-01', lines })!, context);
+  const asked = { id, revision: 1, supplyInfo: 'held' as const };
+  const lockedThrough = '2027-04-30';
+  const reports = (date: string) =>
+    server.withTenant(mine, async (client) => ({
+      owed: (await client.query<{ id: string }>(everyOpenOn, [mine, date])).rows.some((row) => row.id === id),
+      pending: BigInt((await client.query<{ pending: string }>(pendingUpTo, [mine, date])).rows[0]!.pending),
+      payable: (await heldAt(client, mine, date, 'USD')).reduce((sum, { kind, balance }) => sum + (kind === 'payable' ? balance : 0n), 0n),
+      late: (await lateRows(client, mine, date)).map(({ role, date: dated, bookedOn, debit }) => [role, dated, bookedOn, debit]),
+    }));
+  const before = await reports(lockedThrough);
+
+  const planned = await planApproval(server, mine, asked, { ...context, lockedThrough });
+  assert.ok('entry' in planned, JSON.stringify(planned));
+  assert.deepEqual([planned.date, planned.moved], ['2027-04-01', { bookedOn: '2027-05-01' }]);
+  const later = await planApproval(server, mine, asked, { ...context, lockedThrough: '2028-03-31' });
+  assert.deepEqual('entry' in later && later.moved, { bookedOn: '2028-04-01', years: { counts: '2029-03-31', not: '2028-03-31' } });
+  const refusal = async (bookOn?: string) => {
+    const answer = await approveDraft(server, null, mine, { ...asked, lockedThrough, bookOn }, context);
+    return 'refused' in answer ? [answer.refused[0]!.code, answer.refused[0]!.value] : answer;
+  };
+  assert.deepEqual(await refusal(), ['period_locked', '2027-05-01']);
+  assert.deepEqual(await refusal('2027-05-02'), ['book_on', '2027-05-01']);
+  assert.deepEqual(await refusal('2027-05-01'), { id });
+  assert.deepEqual(await approveDraft(server, null, mine, { ...asked, lockedThrough: '2027-05-31' }, context), { id });
+
+  assert.deepEqual(await reports(lockedThrough), { ...before, late: [...before.late, ['payable', '2027-04-01', '2027-05-01', '-11500']] });
+  const open = await reports('2027-05-01');
+  assert.deepEqual([open.owed, open.pending - before.pending, open.late], [true, -1500n, []]);
+  assert.equal(open.payable - before.payable, 11500n);
+
+  await server.withTenant(mine, (client) =>
+    client.query(`UPDATE postings SET state = 'booked', entry_id = id::text WHERE external_id = $1`, [`acc:bill/${id}/1`]));
+  assert.deepEqual(await voidBill(server, null, mine, { id, reason: 'wrong supplier', lockedThrough }, context), { id });
+  assert.deepEqual(await reports(lockedThrough), before);
+  await server.withTenant(mine, (client) =>
+    client.query(`UPDATE postings SET state = 'refused', refusal = 'PERIOD_LOCKED' WHERE external_id = $1`, [`acc:bill/${id}/1/void`]));
+  assert.deepEqual((await reports(lockedThrough)).late.at(-1), ['payable', '2027-04-01', '2027-05-01', '-11500']);
+});
+
 async function command(line: string, input: string) {
   const lines: string[] = [];
   const output = { say: (text: string) => lines.push(text), warn: (text: string) => lines.push(text) };
@@ -516,7 +564,34 @@ test('a bill paid with other money is settled with its tax and history, listed w
     /bank_matches_line/,
   );
   assert.equal(await codeOf(pay({}, theirs)), undefined);
+  const plan = (given: typeof who & { lockedThrough?: string } = who, tenant = mine, change: Partial<OtherPayment> = {}) =>
+    planOtherPayment(server, tenant, bill, { ...asked, ...change }, given);
+  const nzd = (amount: string) => ({ amount, currency: 'NZD' });
+  const whole = await plan();
+  assert.ok(whole && !('refused' in whole));
+  assert.deepEqual(whole.entry.map(({ code, side, amount }) => `${code} ${side} ${amount.amount}`), [
+    '900 credit 4600', '800 debit 4600', '820 credit 600', '821 debit 600',
+  ]);
+  assert.equal(whole.entry[0]!.name, 'Own money');
+  assert.deepEqual(whole.tax, [{ row: 1, code: 'standard_purchase', net: nzd('4000'), tax: nzd('600'), gross: nzd('4600') }]);
+  assert.deepEqual([whole.date, whole.dueDay, whole.moved], ['2027-04-02', '2027-04-02', undefined]);
+  const late = await plan(locked);
+  assert.ok(late && !('refused' in late));
+  assert.deepEqual([late.moved?.bookedOn, typeof late.moved?.gst?.periodEnd, late.moved?.gst?.filed], ['2027-04-03', 'string', false]);
+  assert.equal(await plan(who, theirs), undefined);
+  const over = await plan(who, mine, { amount: '11501' });
+  assert.equal(over && 'refused' in over && over.refused[0]!.code, 'outstanding');
+  const written = () => server.withTenant(mine, async (client) =>
+    (await client.query<{ count: string }>(
+      `SELECT concat_ws(' ', (SELECT count(*) FROM postings), (SELECT count(*) FROM bank_matches),
+         (SELECT count(*) FROM allocations), (SELECT count(*) FROM tax_dues), (SELECT count(*) FROM events)) AS count`)).rows[0]!.count);
+  const before = await written();
+  await plan();
+  await plan(locked);
+  assert.equal(await written(), before);
   assert.deepEqual(await pay(), { id: asked.id });
+  const replanned = await plan();
+  assert.equal(replanned && 'refused' in replanned && replanned.refused[0]!.value, asked.id);
   assert.deepEqual(await pay(), { id: asked.id });
   assert.equal(await codeOf(pay({ amount: '1' })), 'payment_exists');
   assert.equal(await codeOf(pay({ date: '2027-04-01' })), 'payment_exists');
@@ -602,6 +677,7 @@ test('tax that will not be claimed goes back to the line account, and holds the 
   assert.equal(await codeOf(writeOffTax(server, null, mine, bill, asked, { ...who, lockedThrough: '2027-04-02' })), 'period_locked');
   assert.deepEqual(await write(), { id: asked.id });
   assert.deepEqual(await write(), { id: asked.id });
+  assert.equal(await codeOf(undoWriteOff(server, null, mine, { document: bill, writeOff: asked.id }, who)), 'not_booked');
   assert.equal(await codeOf(write({ reason: 'another' })), 'write_off_exists');
   assert.equal(await codeOf(write({ due: randomUUID() })), 'write_off_exists');
   assert.equal(await codeOf(writeOffTax(server, null, mine, randomUUID(), asked, who)), 'write_off_exists');
@@ -625,6 +701,8 @@ test('tax that will not be claimed goes back to the line account, and holds the 
     ['400', '11500'], ['800', '0'], ['820', '0'], ['821', '0'], ['900', '-11500'],
   ]);
 
+  const offered = async () => (await documentDetail(server, mine, 'bill', bill, () => true))!.actions.includes('undo_payment');
+  assert.equal(await offered(), false);
   const unpay = () => undoOtherPayment(server, null, mine, { document: bill, payment: payment.id }, who);
   await book();
   const held = await unpay();
@@ -640,6 +718,8 @@ test('tax that will not be claimed goes back to the line account, and holds the 
   }
   assert.deepEqual(await unwrite(), { id: asked.id });
   assert.deepEqual(await unwrite(), { id: asked.id });
+  await book();
+  assert.equal(await offered(), true);
   assert.equal((await open()).length, 1);
   assert.equal(await codeOf(write()), 'write_off_exists');
   const history = (await documentDetail(server, mine, 'bill', bill, () => true))!.history;
@@ -657,7 +737,35 @@ test('tax that will not be claimed goes back to the line account, and holds the 
   await book();
   assert.deepEqual(await undoWriteOff(server, null, mine, { document: bill, writeOff: later }, who), { id: later });
   await book();
+  const dropped = randomUUID();
+  assert.deepEqual(await write({ id: dropped }), { id: dropped });
+  await server.withTenant(mine, (client) =>
+    client.query(`UPDATE postings SET state = 'refused', refusal = 'UNBALANCED'
+      WHERE id = (SELECT posting_id FROM tax_write_offs WHERE id = $1)`, [dropped]));
+  assert.equal((await open()).length, 1);
+  assert.equal(await codeOf(write({ id: dropped })), 'write_off_exists');
+  assert.deepEqual(await undoWriteOff(server, null, mine, { document: bill, writeOff: dropped }, who), { id: dropped });
   assert.deepEqual(await unpay(), { id: payment.id });
   await book();
   assert.equal(await codeOf(write({ id: randomUUID() })), 'no_tax');
+
+  const other = randomUUID();
+  await createDraft(server, mine, other, readFields({ supplier: 'No Paper Either', number: 'w2', date: '2027-04-01', lines })!, context);
+  assert.deepEqual(await approveDraft(server, null, mine, { id: other, revision: 1, supplyInfo: 'not_held' }, context), { id: other });
+  await payOther(server, null, mine, other, { ...payment, id: randomUUID() }, who);
+  await book();
+  const [unclaimed] = await server.withTenant(mine, async (client) =>
+    (await duesWithin(client, mine, '2027-04-01', '2027-04-30')).filter((each) => each.documentId === other));
+  const give = () => codeOf(writeOffTax(server, null, mine, other, { ...asked, id: randomUUID(), due: unclaimed!.id }, who));
+  await server.withTenant(mine, async (client) => {
+    await client.query(`INSERT INTO supply_information (tenant_id, document_id, held_on) VALUES ($1, $2, '2027-04-02')`, [mine, other]);
+  });
+  assert.equal(await give(), 'held_already');
+  await server.withTenant(mine, async (client) => {
+    const filed = randomUUID();
+    await client.query(`INSERT INTO tax_returns (tenant_id, id, registration_id, period_start, period_end, state)
+      VALUES ($1, $2, $1, '2027-04-01', '2027-04-30', 'external')`, [mine, filed]);
+    await takeDues(client, mine, filed, [unclaimed!.id], {});
+  });
+  assert.equal(await give(), 'claimed');
 });
