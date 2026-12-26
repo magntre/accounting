@@ -68,7 +68,7 @@ latest of a few days before it when that date has none.
 
 Before the first one, ask the person who runs the server to add the rates and to
 set the two accounts this needs ([operator
-guide](../operator/README.md#lines-in-a-foreign-currency)).
+guide](../operator/bank-accounts-and-coding.md#lines-in-a-foreign-currency)).
 
 **Show what will be booked** lists amounts in both currencies, and does not yet
 name which is which. The rows for the bank account are in its currency; the rows

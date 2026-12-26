@@ -91,7 +91,7 @@ or `outbox deliver`; one that the ledger refuses cannot yet be sent again.
 
 An invoice may be in EUR or USD. Give the roles `fx_clearing` and `fx_result`
 accounts too (`fx_clearing` takes only an account without postings), and add the
-[rates](README.md#exchange-rates) for the days it is billed and paid on. One held
+[rates](bank-accounts-and-coding.md#exchange-rates) for the days it is billed and paid on. One held
 with `NO_RATE` stays held until you release it: do so once its rates are there.
 It need not be sent again. A payment in another currency than its invoice stays
 held. Money a gateway holds in EUR or USD cannot yet be coded out of its account.
