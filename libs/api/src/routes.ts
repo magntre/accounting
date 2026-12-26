@@ -97,6 +97,7 @@ export const routes = {
   taxReturnUntaken: 'api/tax/returns/:id/untaken',
   taxAmendments: 'api/tax/returns/:id/amendments',
   taxReturnOutcome: 'api/tax/returns/:id/outcome',
+  taxReturnOutcomePlan: 'api/tax/returns/:id/outcome/plan',
   payrollAccounts: 'api/payroll/accounts',
   payrollUnbooked: 'api/payroll/runs/unbooked',
 } as const;
@@ -755,7 +756,7 @@ export type TaxLateItem = TaxReturnItem & {
   included: boolean;
 };
 
-export type TaxReturnFiling = { previewId: string; filedOn: string; reference?: string; note?: string };
+export type TaxReturnFiling = { previewId: string; filedOn: string; reference?: string; note?: string; bookOn?: string };
 
 export type TaxReturnRecord = {
   id: string;
@@ -779,7 +780,9 @@ export type TaxReturnUntaken = { items: TaxReturnItem[] };
 
 export type TaxAmendmentAsked = { dueIds: string[]; requestedOn: string; reference?: string; note?: string };
 
-export type TaxReturnDecision = { outcome: 'accepted' | 'declined'; decidedOn: string };
+export type TaxReturnDecision = { outcome: 'accepted' | 'declined'; decidedOn: string; bookOn?: string };
+
+export type TaxOutcomePlan = { moved?: Moved };
 
 export type TaxReturns = { returns: TaxReturnRecord[]; next: TaxPeriod | null };
 
@@ -792,6 +795,7 @@ export type TaxReturnPreview = {
   boxes: Record<string, Money>;
   toPay: Money;
   rounding: Money;
+  moved?: Moved;
   lines: TaxReturnItem[];
   unfiled: { count: number; items: TaxReturnItem[] };
   unclaimed: TaxReturnItem[];

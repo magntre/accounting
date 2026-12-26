@@ -37,9 +37,16 @@ nothing. Keep the file: it holds your list for the next month.
   has one. Point their code at any of them.
 - `retained` is our account of retained earnings. Income and expense are
   compared for the financial year, and the profit of earlier years is added to
-  this account. It is needed once there is such a profit.
+  this account. It is needed once there is such a profit. When the chart has no
+  such account, name an equity account here and map theirs to it in `accounts`.
 - `unrealised` is the account their unrealised exchange difference is on.
   Without it ours is a line of its own.
+
+Under an account that differs are the bank lines not coded, the bookings and
+each draft bill that would account for it, and what is left over. On what
+customers or suppliers owe, where nothing else is seen, each invoice or bill
+open here for exactly the difference is named. Two accounts left out by the same amount, opposite
+ways, are named together at the end.
 
 A file whose debits and credits differ is refused, and so are books without a
 balance date, and books with income or expense held in a foreign currency.

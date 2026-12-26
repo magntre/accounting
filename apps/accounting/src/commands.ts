@@ -141,11 +141,12 @@ const usage = `usage: accounting migrate | check | serve | listen
        accounting tax set --tenant T --from D --basis payments --filing-months N --cycle-end M [--by NAME]
        accounting tax show --tenant T
        accounting tax mark-external --tenant T --period D [--by NAME]
-       accounting tax post-rounding --tenant T --period D [--by NAME]
+       accounting tax post-rounding --tenant T --period D [--book-on DAY] [--by NAME]
        accounting rates import --tenant T [--confirm] [--by NAME] < rates.csv
        accounting rates add --tenant T --currency C --date D --quote Q --rate R --source S [--confirm] [--by NAME]
        accounting rates list --tenant T [--currency C [--date D]]
        accounting fx position --tenant T --date D
+       accounting fx check --tenant T --date D
        accounting compare trial-balance --tenant T --date D --mapping JSON < file.csv
        accounting compare gst-return --tenant T --period-end D --boxes 5=N,11=N,15=N
        accounting history import --tenant T --kind tb|gl --year-end D --mapping JSON [--commit] [--by NAME] < file.csv

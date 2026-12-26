@@ -12,7 +12,8 @@ import { documentDetail } from '../../src/documents/pages.ts';
 import { recordSupplyInfo } from '../../src/documents/supply-info.ts';
 import { listRefused } from '../../src/menu/refused.ts';
 import { postingStore } from '../../src/outbox/store.ts';
-import { decideAmendment, requestAmendment, untakenDues } from '../../src/tax/amendments.ts';
+import { roundingMoved } from '../../src/books/late.ts';
+import { acceptedRounding, decideAmendment, requestAmendment, untakenDues } from '../../src/tax/amendments.ts';
 import type { Reads } from '../../src/reports/trial-balance.ts';
 import { taxAccountCheck } from '../../src/tax/account-check.ts';
 import { filedReturns, isFiled } from '../../src/tax/filed.ts';
@@ -116,8 +117,8 @@ test('a return is recorded once, in order, with its items taken and its rounding
   const early = await coded('2024-05-01', ['115.00']);
   const waiting = await coded('2024-11-01', ['10.00', '10.00', '10.00']);
   let sent = 0;
-  const file = (previewId: string, tenant = mine) =>
-    fileReturn(server, async () => void sent++, tenant, { previewId, filedOn: '2025-04-20' }, recorder);
+  const file = (previewId: string, tenant = mine, late = {}) =>
+    fileReturn(server, async () => void sent++, tenant, { previewId, filedOn: '2025-04-20' }, recorder, late);
 
   assert.equal(code(await file((await previewed('2025-03-31')).id)), 'earlier_period');
   assert.equal(code(await markExternal(server, mine, '2024-09-29', recorder)), 'period');
@@ -146,13 +147,21 @@ test('a return is recorded once, in order, with its items taken and its rounding
   await setRole(server, mine, { code: '490', role: 'tax_rounding' }, who);
   assert.equal(code(await file(preview.id, theirs)), 'no_preview');
 
-  const both = await Promise.all([file(preview.id), file(preview.id)]);
+  assert.equal(code(await file(preview.id, mine, { bookOn: '2025-04-01' })), 'book_on');
+  const locked = { lockedThrough: '2025-03-31' };
+  assert.equal(code(await file(preview.id, mine, locked)), 'period_locked');
+  assert.equal(code(await file(preview.id, mine, { ...locked, bookOn: '2025-05-01' })), 'book_on');
+  assert.deepEqual(await inTenant("SELECT FROM tax_returns WHERE state = 'filed'"), []);
+  const named = { ...locked, bookOn: '2025-04-01' };
+  const both = await Promise.all([file(preview.id, mine, named), file(preview.id, mine, named)]);
   assert.deepEqual(both.map(code).sort(), ['done', 'filed']);
   assert.equal(sent, 1);
   const lines = await inTenant(`SELECT l.side, l.amount::text, a.code FROM postings p
     JOIN posting_lines l ON l.tenant_id = p.tenant_id AND l.posting_id = p.id
     JOIN accounts a ON a.tenant_id = l.tenant_id AND a.id = l.account_id WHERE p.kind = 'return' ORDER BY l.position`);
   assert.deepEqual(lines, [{ side: 'debit', amount: '1', code: '820' }, { side: 'credit', amount: '1', code: '490' }]);
+  assert.deepEqual(await inTenant("SELECT posting_date::text AS booked, true_date::text AS stands FROM postings WHERE kind = 'return'"),
+    [{ booked: '2025-04-01', stands: '2025-03-31' }]);
   assert.equal(code(await taxReturnPreview(server, mine, { periodEnd: '2025-03-31' }, who.now)), 'filed');
   assert.equal(code(await compareGstReturn(server, mine, '2025-03-31', '5=0,11=0,15=0', who.now)), 'filed');
 
@@ -183,8 +192,8 @@ test('a return is recorded once, in order, with its items taken and its rounding
   assert.equal(next.late[0].items.length, 1);
   const later = { ...recorder, now: new Date('2025-10-20T00:00:00Z') };
   const given = { previewId: next.id, filedOn: '2025-10-20' };
-  const again = () => fileReturn(server, null, mine, given, later).then(code);
-  const posted = () => postRoundingAgain(server, mine, '2025-03-31', recorder);
+  const again = () => fileReturn(server, null, mine, given, later, {}).then(code);
+  const posted = () => postRoundingAgain(server, mine, '2025-03-31', recorder, {});
   assert.equal(await again(), 'unsettled');
   assert.equal(code(await posted()), 'no_posting');
   const [rounding] = await inTenant("SELECT id FROM postings WHERE kind = 'return'");
@@ -237,8 +246,8 @@ async function amended(period: string, later: typeof recorder) {
     return filedReturns(client, mine, found);
   });
   const before = await counted();
-  const answer = (id: string, outcome: 'accepted' | 'declined') =>
-    decideAmendment(server, null, mine, id, { outcome, decidedOn: '2025-10-20' }, later);
+  const answer = (id: string, outcome: 'accepted' | 'declined', late = {}) =>
+    decideAmendment(server, null, mine, id, { outcome, decidedOn: '2025-10-20' }, later, late);
   assert.equal(await requestAmendment(server, theirs, period, asked, later), undefined);
 
   const first = await ask();
@@ -247,15 +256,24 @@ async function amended(period: string, later: typeof recorder) {
   assert.deepEqual(await counted(), before);
   assert.equal(code((await ask())!), 'requested');
   const elsewhere = { outcome: 'declined' as const, decidedOn: '2025-10-20' };
-  assert.equal(await decideAmendment(server, null, theirs, first.id, elsewhere, later), undefined);
+  assert.equal(await decideAmendment(server, null, theirs, first.id, elsewhere, later, {}), undefined);
   await assert.rejects(inTenant('UPDATE return_items SET released_at = now()'), /released only when/);
   await assert.rejects(inTenant('UPDATE return_items SET late_reason = null'), /permission denied/);
-  assert.equal(code((await answer(first.id, 'declined'))!), 'done');
+  assert.equal(code((await answer(first.id, 'declined', { lockedThrough: '2025-03-31' }))!), 'done');
   assert.deepEqual(await untaken(), missed);
 
   const second = await ask();
   assert.ok(second && 'id' in second, JSON.stringify(second));
-  const both = await Promise.all([answer(second.id, 'accepted'), answer(second.id, 'accepted')]);
+  const decided = await acceptedRounding(server, mine, second.id);
+  assert.ok(decided && 'end' in decided);
+  assert.equal(await roundingMoved(server, mine, decided.end, { lockedThrough: '2025-03-30' }), undefined);
+  assert.deepEqual(await roundingMoved(server, mine, decided.end, { lockedThrough: '2025-03-31' }),
+    { bookedOn: '2025-04-01', years: { counts: '2026-03-31', not: '2025-03-31' } });
+  const unnamed = await answer(second.id, 'accepted', { lockedThrough: '2025-03-31' });
+  assert.ok(unnamed && 'refused' in unnamed);
+  assert.deepEqual([unnamed.refused[0].code, unnamed.refused[0].value], ['period_locked', '2025-04-01']);
+  const named = { lockedThrough: '2025-03-31', bookOn: '2025-04-01' };
+  const both = await Promise.all([answer(second.id, 'accepted', named), answer(second.id, 'accepted', named)]);
   assert.deepEqual(both.map((done) => code(done!)).sort(), ['decided', 'done']);
   for (const change of ["UPDATE return_decisions SET outcome = 'declined'", 'DELETE FROM return_decisions']) {
     await assert.rejects(inTenant(change), /permission denied/);
@@ -277,10 +295,16 @@ async function amended(period: string, later: typeof recorder) {
     JOIN accounts a ON a.tenant_id = l.tenant_id AND a.id = l.account_id
     WHERE p.external_id = 'acc:ret/${second.id}' ORDER BY l.position`);
   assert.deepEqual(rounded, [{ side: 'debit', amount: '1', code: '820' }, { side: 'credit', amount: '1', code: '490' }]);
+  const dated = (id: string) =>
+    inTenant(`SELECT posting_date::text AS booked, true_date::text AS stands FROM postings WHERE id = '${id}'`);
   const [sent] = await inTenant(`SELECT id FROM postings WHERE external_id = 'acc:ret/${second.id}'`);
+  assert.deepEqual(await dated(sent.id), [{ booked: '2025-04-01', stands: '2025-03-31' }]);
   await postingStore(server, mine).settle(sent.id, { state: 'refused', refusal: 'PERIOD_LOCKED' });
-  const resent = await postRoundingAgain(server, mine, '2025-03-31', recorder);
+  const again = (late: object) => postRoundingAgain(server, mine, '2025-03-31', recorder, late);
+  assert.equal(code(await again({ lockedThrough: '2025-04-30' })), 'period_locked');
+  const resent = await again({ lockedThrough: '2025-04-30', bookOn: '2025-05-01' });
   assert.ok('id' in resent, JSON.stringify(resent));
+  assert.deepEqual(await dated(resent.id), [{ booked: '2025-05-01', stands: '2025-03-31' }]);
   assert.deepEqual(await inTenant(`SELECT external_id FROM postings WHERE id = '${resent.id}'`),
     [{ external_id: `acc:ret/${second.id}` }]);
   await book(resent.id);
@@ -392,7 +416,7 @@ test('a bill paid before its tax invoice was held is claimed from the day it was
   };
   const before = await listed();
   await decideAmendment(server, null, mine, asked.id, { outcome: 'accepted', decidedOn: '2025-05-20' },
-    { ...recorder, now: new Date('2025-05-20T00:00:00Z') });
+    { ...recorder, now: new Date('2025-05-20T00:00:00Z') }, {});
   const once = [...before, [change.boxes!['15'].amount, '0']];
   assert.deepEqual(await listed(), once);
   await book(await coded('2025-03-03', ['11.50'], 'standard_sale'));
@@ -403,7 +427,7 @@ test('a bill paid before its tax invoice was held is claimed from the day it was
     { ...recorder, now: new Date('2025-05-21T00:00:00Z') });
   assert.ok(again && 'id' in again, JSON.stringify(again));
   await decideAmendment(server, null, mine, again.id, { outcome: 'accepted', decidedOn: '2025-05-22' },
-    { ...recorder, now: new Date('2025-05-22T00:00:00Z') });
+    { ...recorder, now: new Date('2025-05-22T00:00:00Z') }, {});
   const second = (await taxReturn(server, mine, again.id))!;
   assert.deepEqual(await listed(), [...once, [second.boxes!['15'].amount, '0']]);
 });
@@ -439,7 +463,7 @@ test('the tax account is explained by dues and the payment of a return, and tax 
   await paidBill('2', '2025-01-15', 'held');
   const preview = await previewed('2024-09-30');
   const given = { previewId: preview.id, filedOn: '2024-10-20' };
-  assert.equal(code(await fileReturn(server, null, mine, given, recorder)), 'done');
+  assert.equal(code(await fileReturn(server, null, mine, given, recorder, {})), 'done');
   const line = randomUUID();
   await inTenant(`INSERT INTO bank_lines (tenant_id, id, bank_account_id, upload_id)
     VALUES ('${mine}', '${line}', '${bank}', '${upload}')`);

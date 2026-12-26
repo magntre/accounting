@@ -16,24 +16,26 @@ const chart = [
 ].map(([code, type]) => ({ id: code, code, name: code, type, ledgerAccount: code, role: null, reportLine: null }));
 const march = { startsOn: '2000-01-01', balanceMonth: 3 };
 
-function database({ history = [march] as object[], opened = '', tenants = new Set<string>(), rates = [] as object[], wanted = [] as unknown[][], seen = [] as object[], asked = [] as unknown[][] } = {}) {
+function database({ history = [march] as object[], opened = '', tenants = new Set<string>(), rates = [] as object[], wanted = [] as unknown[][], seen = [] as object[], asked = [] as unknown[][], documents = [] as object[], open = [] as unknown[][] } = {}) {
   const answers: [RegExp, object[]][] = [
     [/^SELECT country/, [{ country: 'NZ' }]],
     [/^SELECT starts_on/, history],
     [/^SELECT r\.id/, []],
     [/^SELECT p\.posting_date/, opened ? [{ date: opened, profit: false }] : []],
     [/^SELECT ledger_id/, [{ ledgerId: 'ledger', currency: 'NZD' }]],
-    [/^SELECT a\.id, a\.code/, chart],
+    [/^SELECT a\.id, a\.code/, documents.length ? chart.map((account) => (account.code === '090' ? { ...account, role: 'receivable' } : account)) : chart],
     [/^SELECT external_id/, []],
     [/FROM rates/, rates],
     [/FROM bill_drafts/, []],
     [/FROM sent_invoices/, []],
     [/^SELECT posting_date/, opened ? [{ date: opened }] : []],
     [/AS what/, seen],
+    [/WHERE open\s+LIMIT/, documents],
   ];
   const query = async (text: string, values: unknown[] = []) => {
     if (/FROM rates/.test(text)) wanted.push(values);
     if (/AS what/.test(text)) asked.push(values);
+    if (/WHERE open\s+LIMIT/.test(text)) open.push(values);
     return { rows: answers.find(([asked]) => asked.test(text))![1] };
   };
   return {
@@ -108,6 +110,22 @@ test('what the books see is put under the account that differs', async () => {
     ['090', [{ what: 'uncoded', amount: -100n }]],
     ['960', []],
   ]);
+});
+
+test('an open invoice of exactly what differs on what is owed is named, asked for the tenant and date', async () => {
+  const documents = [{ kind: 'invoice', number: 'S-1', date: '2027-05-10', currency: 'NZD', total: '100', paid: '0' }];
+  const open: unknown[][] = [];
+  const found = await compared('Code,Value\n090,9.00\n200,-3.00\n960,-6.00\n', database({ documents, open }));
+  assert.ok(!('refused' in found));
+  assert.deepEqual(open, [['tenant', '2027-05-31']]);
+  assert.deepEqual(found.differences[0]!.open, ['invoice S-1 of 2027-05-10']);
+});
+
+test('with more open documents than the limit none is named, as the list is not whole', async () => {
+  const documents = Array.from({ length: 10001 }, () => ({ kind: 'invoice', number: 'S-1', date: '2027-05-10', currency: 'NZD', total: '100', paid: '0' }));
+  const found = await compared('Code,Value\n090,9.00\n200,-3.00\n960,-6.00\n', database({ documents }));
+  assert.ok(!('refused' in found));
+  assert.deepEqual(found.differences[0]!.open, []);
 });
 
 test('on the first day of the year the year before ends the day earlier', async () => {
