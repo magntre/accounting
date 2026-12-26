@@ -63,13 +63,15 @@ export function accountRows(accounts: readonly BankAccountView[], held: readonly
   return accounts.map((account) => {
     const balance = held.find((each) => each.id === account.id);
     const amount = (money: { amount: string; currency: string }) => `${formatFigure(money.amount, account.decimals)} ${money.currency}`;
+    const asAt = balance?.bank ? `on ${day(balance.bank.at)}` : balance?.pulledAt ? `bank feed read ${day(balance.pulledAt)}` : '';
     return {
       id: account.id,
       label: account.label,
       about: [`Account ${account.code}`, account.kind === 'call' ? 'on call' : account.kind === 'term' ? 'term deposit' : '', `lines from ${formatDay(account.firstDate, year)}`].filter(Boolean).join(', '),
       books: balance?.books ? amount(balance.books) : 'Not read',
       bank: balance?.bank ? amount(balance.bank.amount) : balance ? (balance.pulledAt ? 'The feed gives none' : 'Only a bank feed gives it') : 'Not read',
-      asAt: balance?.bank ? `on ${day(balance.bank.at)}` : balance?.pulledAt ? `bank feed read ${day(balance.pulledAt)}` : '',
+      asAt,
+      atBank: balance?.bank ? `At the bank ${amount(balance.bank.amount)} ${asAt}` : '',
     };
   });
 }

@@ -42,16 +42,17 @@ test('only free asset and liability accounts are offered', () => {
 
 test('a row shows both balances, the bank’s as at the day in the books’ time zone', () => {
   const [row] = accountRows([view], [balance], 'Pacific/Auckland', 2026);
-  assert.deepEqual(row, { id: 'a', label: 'Everyday account', about: 'Account 1000, lines from 1 Apr 2025', books: '−125.50 NZD', bank: '1,000.00 NZD', asAt: 'on 12 Mar' });
+  assert.deepEqual(row, { id: 'a', label: 'Everyday account', about: 'Account 1000, lines from 1 Apr 2025', books: '−125.50 NZD', bank: '1,000.00 NZD', asAt: 'on 12 Mar', atBank: 'At the bank 1,000.00 NZD on 12 Mar' });
 });
 
 test('a balance that could not be read is not shown as nothing', () => {
   const none = accountRows([view], [], 'UTC', 2026)[0]!;
-  assert.deepEqual([none.books, none.bank, none.asAt], ['Not read', 'Not read', '']);
+  assert.deepEqual([none.books, none.bank, none.asAt, none.atBank], ['Not read', 'Not read', '', '']);
   const fed = accountRows([view], [{ id: 'a', books: null, bank: null, pulledAt: '2026-03-02T01:00:00Z' }], 'UTC', 2026)[0]!;
   assert.deepEqual([fed.books, fed.bank, fed.asAt], ['Not read', 'The feed gives none', 'bank feed read 2 Mar']);
+  assert.equal(fed.atBank, '');
   const unfed = accountRows([view], [{ id: 'a', books: null, bank: null, pulledAt: null }], 'UTC', 2026)[0]!;
-  assert.deepEqual([unfed.bank, unfed.asAt], ['Only a bank feed gives it', '']);
+  assert.deepEqual([unfed.bank, unfed.asAt, unfed.atBank], ['Only a bank feed gives it', '', '']);
 });
 
 test('a refusal is said in words, and a lost answer is not called a failure', () => {
