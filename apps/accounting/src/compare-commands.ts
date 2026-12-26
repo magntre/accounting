@@ -1,4 +1,5 @@
 import { exit, refuse, type Command, type Output } from './command.ts';
+import { compareGstReturn, type ComparedReturn } from './compare/gst-return.ts';
 import { judgeCompareMapping } from './compare/mapping.ts';
 import type { What } from './compare/reasons.ts';
 import { compareTrialBalance, type Compared, type Line } from './compare/trial-balance.ts';
@@ -60,4 +61,39 @@ const trialBalance: Command = {
   },
 };
 
-export const compareCommands = { 'compare trial-balance': trialBalance };
+export function showReturnComparison(result: ComparedReturn, { say }: Output) {
+  const { period, currency, differences, items, leftOut, unclaimed, unfiled, uncoded, waiting } = result;
+  const amount = (minor: bigint) => formatAmount(minor, currency);
+  const item = ({ date, code, gross, tax, number, bankLineId }: ComparedReturn['items'][number]) =>
+    say(`  ${date} ${code} ${amount(gross)}, GST ${amount(tax)}, ${number ?? (bankLineId ? 'bank line' : 'journal')}`);
+  say(`GST return ${period.start} to ${period.end}, ${currency}, difference is ours less theirs`);
+  for (const { box, theirs, ours } of differences) {
+    say(`box ${box}: theirs ${amount(theirs)}, ours ${amount(ours)}, difference ${amount(ours - theirs)}`);
+  }
+  if (!differences.length) say('the boxes you gave agree');
+  if (waiting) say(`bookings not in the ledger yet, and not counted: ${waiting}`);
+  if (uncoded) say(`bank lines to ${period.end} not coded yet, and not counted: ${uncoded}`);
+  if (unfiled) say(`entries before ${period.start} in no recorded return, and not counted: ${unfiled}`);
+  if (differences.length) {
+    say(`in our boxes: ${items.length}`);
+    items.forEach(item);
+  }
+  if (leftOut.length) say(`earlier items not in our boxes: ${leftOut.length}`);
+  leftOut.forEach(item);
+  if (unclaimed.length) say(`purchases with GST not claimed for want of supply information: ${unclaimed.length}`);
+  unclaimed.forEach(item);
+  return differences.length ? exit.differs : exit.done;
+}
+
+const gstReturn: Command = {
+  required: ['tenant', 'period-end', 'boxes'],
+  act: async ({ database }, values, output) => {
+    const periodEnd = values['period-end']!;
+    if (!isDate(periodEnd)) return refuse(refused({ code: 'bad_date', message: 'a date is written YYYY-MM-DD' }), output);
+    const result = await compareGstReturn(database, values.tenant!, periodEnd, values.boxes!, new Date());
+    if ('refused' in result) return refuse(result, output);
+    return showReturnComparison(result, output);
+  },
+};
+
+export const compareCommands = { 'compare trial-balance': trialBalance, 'compare gst-return': gstReturn };
