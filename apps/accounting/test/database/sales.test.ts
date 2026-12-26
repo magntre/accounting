@@ -2,6 +2,12 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, before, test } from 'node:test';
 import pg from 'pg';
+import { status } from '@grpc/grpc-js';
+import { channelCredentials, loadService, unary } from '../../../../libs/platform/src/index.ts';
+import { certificate } from '../../../../libs/platform/src/test-certificates.ts';
+import { parseKeySet } from '../../../../libs/platform-target/src/key-set.ts';
+import { startListener } from '../../../../libs/platform-target/src/listener.ts';
+import { claims, NOW_SECONDS, testKey } from '../../../../libs/platform-target/src/test-tokens.ts';
 import { Database } from '../../src/database/database.ts';
 import { loadMigrations, migrate } from '../../src/database/migrations.ts';
 import { addCredit } from '../../src/documents/credits.ts';
@@ -71,14 +77,14 @@ const line = { description: 'Consulting', net: nzd('100000'), tax: nzd('15000'),
 const payment = (id: string, amount: string) =>
   ({ id, gateway: 'card', date: '2026-07-09', amount: nzd(amount), applied_amount: null, fee: null });
 
-async function send(
+function delivery(
   invoiceId: string,
   number: string,
   payments: ReturnType<typeof payment>[],
   change: Partial<NonNullable<DeliveryRequest['invoice']>> = {},
   sentAt = '2026-07-09T00:00:00Z',
-) {
-  const request: DeliveryRequest = {
+): DeliveryRequest {
+  return {
     contact: {
       source_id: 'c1',
       changed_at: '2026-07-01T00:00:00Z',
@@ -104,6 +110,16 @@ async function send(
     refunds: [],
     sent_at: sentAt,
   };
+}
+
+async function send(
+  invoiceId: string,
+  number: string,
+  payments: ReturnType<typeof payment>[],
+  change: Partial<NonNullable<DeliveryRequest['invoice']>> = {},
+  sentAt = '2026-07-09T00:00:00Z',
+) {
+  const request = delivery(invoiceId, number, payments, change, sentAt);
   const service = invoiceService(server, () => {}, 4, () => now);
   const receive = servedMethods([service], invoiceMethods)[1]!.handler;
   const answer: any = await receive(request, { tenant, sub: 'billing' } as never, () => {});
@@ -622,4 +638,51 @@ test('what a credit note takes off is not billed, paid or matched again', async 
   await inTenant(`UPDATE postings p SET state = 'refused' FROM credit_notes n
     WHERE p.tenant_id = n.tenant_id AND p.id = n.posting_id AND n.document_id = '${item}'`);
   assert.equal((await send('matching-again', 'INV-ITEM', [])).outcome, 'ACCEPTED');
+});
+
+test('a delivery that meets a lock is answered as unavailable, and books once when sent again', async (t) => {
+  const path = '/magntre.invoices.v1.InvoiceService/ReceiveInvoice';
+  const authority = certificate('server authority', 'ml-dsa-87');
+  const callers = certificate('caller authority', 'ml-dsa-87');
+  const key = testKey();
+  const held = { keys: parseKeySet(JSON.stringify({ keys: [key.jwk] })), fetchStartedAt: 0 };
+  const listening = await startListener({
+    port: 0,
+    host: '127.0.0.1',
+    identity: certificate('server', 'ml-dsa-87', authority, false, ['server']),
+    callerCa: callers.cert,
+    tokens: {
+      issuer: 'core',
+      audience: 'target',
+      keys: { held: () => held, refetch: async () => {} },
+      wallClock: () => NOW_SECONDS * 1000,
+      monotonicClock: () => 0,
+    },
+    table: invoiceMethods,
+    services: [invoiceService(server, () => {}, 4, () => now)],
+    log: () => {},
+  });
+  t.after(() => listening.stop());
+  const InvoiceService = loadService(
+    new URL('../../../../proto/magntre/invoices/v1/invoices.proto', import.meta.url),
+    'magntre.invoices.v1.InvoiceService',
+  );
+  const client = new InvoiceService(`localhost:${listening.port}`, channelCredentials(authority.cert));
+  const holder = new pg.Client(at('accounting_migrator'));
+  t.after(async () => {
+    client.close();
+    await holder.end();
+  });
+  await holder.connect();
+  const receive = () =>
+    unary<{ outcome: string }>(client, 'ReceiveInvoice', delivery('busy', 'BUSY-1', [], { billing_date: '2026-07-20' }), key.token(claims({ tenant, methods: [path] })));
+  const kept = () => inTenant("SELECT count(*)::int AS count FROM documents WHERE number = 'BUSY-1'");
+
+  await holder.query('BEGIN; LOCK TABLE posting_lines IN SHARE ROW EXCLUSIVE MODE');
+  await assert.rejects(receive(), { code: status.UNAVAILABLE, details: 'try again in a moment' });
+  await holder.query('ROLLBACK');
+  assert.deepEqual(await kept(), [{ count: 0 }]);
+  assert.equal((await receive()).outcome, 'INVOICE_OUTCOME_ACCEPTED');
+  assert.equal((await receive()).outcome, 'INVOICE_OUTCOME_UNCHANGED');
+  assert.deepEqual(await kept(), [{ count: 1 }]);
 });

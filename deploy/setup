@@ -7,6 +7,8 @@ LEDGER_COMMIT=d7e793a07fcb0d2bea5491f6a5256665f7f20981
 here=$(cd "$(dirname "$0")" && pwd)
 . "$here/installation.sh"
 postgres=$(sed -n 's/.*image: &postgres //p' "$here/compose.yaml")
+previous="$images.previous"
+unfinished="$MAGNTRE_HOME/update.unfinished"
 
 built() {
   [ -f "$images" ] && grep -qx "$1_COMMIT=$2" "$images" &&
@@ -35,6 +37,10 @@ build() {
   accounting=$(image "magntre-accounting:${MAGNTRE_PROJECT:-magntre}" -f "$here/../apps/accounting/Dockerfile" "$here/..")
   printf 'CORE_COMMIT=%s\nCORE_IMAGE=%s\nLEDGER_COMMIT=%s\nLEDGER_IMAGE=%s\nACCOUNTING_IMAGE=%s\n' \
     "$CORE_COMMIT" "$core" "$LEDGER_COMMIT" "$ledger" "$accounting" > "$images.new"
+  if [ -f "$images" ] && [ ! -f "$unfinished" ]; then
+    cp -p "$images" "$previous"
+  fi
+  : >> "$unfinished"
   mv "$images.new" "$images"
 }
 
@@ -66,11 +72,57 @@ wait_until() {
   done
 }
 
+applied() {
+  compose exec -T -u postgres postgres psql -XAtq -d accounting \
+    -c 'SELECT count(*) FROM public.schema_migrations' < /dev/null 2> /dev/null
+}
+
+number() {
+  case $1 in '' | *[!0-9]*) return 1 ;; esac
+}
+
+note_applied() {
+  [ ! -s "$unfinished" ] || return 0
+  count=$(applied) && number "$count" || count=unknown
+  echo "$count" > "$unfinished"
+}
+
+platform_of() {
+  grep -E '^(CORE|LEDGER)_COMMIT=' "$1"
+}
+
+go_back() {
+  [ -f "$previous" ] || return 0
+  before=$(cat "$unfinished")
+  after=$(applied) || after=unknown
+  if ! number "$before" || ! number "$after" || [ "$after" -lt "$before" ]; then
+    echo "setup: cannot tell whether a migration was applied; restore the dumps: docs/operator/updating.md"
+  elif [ "$after" -gt "$before" ]; then
+    echo "setup: $((after - before)) migrations were applied, the old version will not start;" \
+      "restore the dumps: docs/operator/updating.md"
+  elif [ "$(platform_of "$previous")" != "$(platform_of "$images")" ]; then
+    echo "setup: the core or the ledger was updated too; restore the dumps: docs/operator/updating.md"
+  else
+    services='accounting-outbox accounting-feed'
+    settings=
+    if [ -f "$web" ]; then
+      services="$services accounting"
+      settings=" --env-file '$web'"
+    fi
+    echo "setup: nothing was changed, start the old version with:"
+    echo "cp -p '$previous' '$images' && MAGNTRE_HOME='$MAGNTRE_HOME' MAGNTRE_CA='$MAGNTRE_CA'" \
+      "${MAGNTRE_WEB_ADDRESS:+MAGNTRE_WEB_ADDRESS='$MAGNTRE_WEB_ADDRESS' }${MAGNTRE_WEB_PORT:+MAGNTRE_WEB_PORT='$MAGNTRE_WEB_PORT' }docker compose" \
+      "-p '${MAGNTRE_PROJECT:-magntre}'$settings --env-file '$images' -f '$here/compose.yaml'" \
+      "up --detach --no-deps $services"
+  fi >&2
+}
+
 before_start() {
   step=$1 stopped=$2
   shift 2
   compose run --rm -T --no-deps "$@" || {
     echo "setup: $step failed; $stopped stopped until setup succeeds" >&2
+    [ "$stopped" != 'accounting stays' ] || go_back
     exit 1
   }
 }
@@ -85,6 +137,9 @@ compose run --rm -T --no-deps core check /etc/magntre-core/config.json
 compose up --detach --wait postgres
 compose exec -T -u postgres postgres psql -q -v ON_ERROR_STOP=1 -f - < "$here/accounting.sql" > /dev/null
 compose stop accounting accounting-outbox accounting-feed ledger
+note_applied
+[ ! -f "$previous" ] ||
+  echo "setup: migrating next; have a dump of both databases first: docs/operator/updating.md" >&2
 before_start "migrating the ledger's database" "the ledger and accounting stay" migrate
 compose up --detach --force-recreate core ledger
 wait_until "the ledger did not register with the core" ledger_registered
@@ -102,6 +157,7 @@ else
 fi
 compose up --detach accounting-feed
 wait_until "the bank feed listener did not register with the core" feed_registered
+rm -f "$unfinished"
 echo "setup: core, ledger, the delivery to the ledger and the bank feed listener are running"
 if [ -e "$MAGNTRE_CA/server-ca.key" ]; then
   echo "setup: move $MAGNTRE_CA off this server and keep it; renewing a certificate needs it"

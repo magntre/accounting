@@ -34,7 +34,8 @@ export type Planned = Coding & {
   note?: string;
 };
 export type Saved = { id: string; key: string };
-export type By = { by: Actor; now: Date; maxAgeDays: number; seen?: string };
+type Within = (client: PoolClient) => Promise<Refused | ((posting: string) => Promise<void>)>;
+export type By = { by: Actor; now: Date; maxAgeDays: number; seen?: string; within?: Within };
 
 export type Line = {
   account: string;
@@ -303,12 +304,14 @@ export async function saveCoding(
   tenant: string,
   line: string,
   parts: Part[],
-  { by, now, seen, maxAgeDays }: By,
+  { by, now, seen, maxAgeDays, within }: By,
   about: Annotation = {},
 ): Promise<Saved | Refused> {
   if (!isUuid(line)) return unknown;
   return database.withTenant(tenant, async (client) => {
     await lockPostings(client, tenant);
+    const booked = await within?.(client);
+    if (booked && 'refused' in booked) return booked;
     const found = await storedLine(client, tenant, line);
     if (!found) return unknown;
     await lockBankAccount(client, tenant, found.account);
@@ -357,6 +360,7 @@ export async function saveCoding(
     const contactId = contact && (contact.id ?? (await contactFromName(client, tenant, contact.name, now)));
     await saveMatch(client, tenant, { line, posting: id, contactId, contactName: contact?.name, note }, planned);
     await record(client, { tenant, at: now, by, action: 'coded', subject: line });
+    await booked?.(id);
     return { id, key };
   });
 }

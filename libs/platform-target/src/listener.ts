@@ -18,6 +18,7 @@ const DRAIN_MS = 10_000;
 const CONNECTIONS = 256;
 const REQUEST_BYTES = 16 * 1024;
 const MOST_REQUEST_BYTES = 4 * 1024 * 1024;
+const LOCK_NOT_AVAILABLE = '55P03';
 const STREAMS = 100;
 const FEWEST_STREAMS = 4;
 const SERVER_OPTIONS = {
@@ -109,7 +110,11 @@ export async function startListener(options: ListenerOptions) {
       return { code: statusOf(error.refusal.reason), details: 'the token is refused', metadata };
     }
     if (error instanceof CallError) return { code: error.code, details: error.message, metadata: error.trailers };
-    log('call failed', { method, error: error instanceof Error ? error.name : typeof error });
+    const locked = (error as { code?: unknown } | null)?.code === LOCK_NOT_AVAILABLE;
+    log('call failed', { method, error: error instanceof Error ? error.name : typeof error, reason: locked ? 'lock' : undefined });
+    if (locked) {
+      return { code: grpc.status.UNAVAILABLE, details: 'try again in a moment' };
+    }
     return { code: grpc.status.INTERNAL, details: 'the call failed' };
   }
 

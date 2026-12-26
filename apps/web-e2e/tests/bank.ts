@@ -75,7 +75,7 @@ const plan: CodingPlan = {
   hints: [],
 };
 
-const coded: LineCoding = { coding: { key: 'bank:a:1', state: 'booked', refusal: null, contact: null, note: null, undo: null, entry: [
+const coded: LineCoding = { coding: { key: 'bank:a:1', state: 'booked', refusal: null, contact: { id: 'k', name: 'Harbour Hardware' }, note: 'Gate hinges', undo: null, entry: [
   { code: '1000', name: 'Everyday account', side: 'credit', amount: money('18430') },
   { code: '5100', name: 'Repairs', side: 'debit', amount: money('16026') },
   { code: '2200', name: 'GST', side: 'debit', amount: money('2404') },

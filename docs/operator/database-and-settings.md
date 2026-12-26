@@ -55,6 +55,7 @@ Nothing that was sent to the ledger is removed from this database. Keep its
 backups for as long as the ledger's go back.
 
 Migrations only go forward. Back up the database before `migrate`; rolling a
-release back means restoring that backup. Row-level security is forced on every
+release back means restoring that backup
+([updating, and going back](updating.md)). Row-level security is forced on every
 table, so take the backup and restore it as a superuser or a role with
 `BYPASSRLS`, which neither of the two roles above has.

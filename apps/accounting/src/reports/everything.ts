@@ -13,6 +13,7 @@ export const exportedTables = [
   'accounts',
   'allocations',
   'assistant_clients',
+  'assistant_proposals',
   'balance_dates',
   'bank_accounts',
   'bank_feeds',
@@ -62,8 +63,9 @@ export const exportedTables = [
   'tax_settings',
   'users',
 ];
-export const leftOutTables = ['assistant_proposals', 'assistant_tokens', 'authenticators', 'link_codes', 'sessions'];
+export const leftOutTables = ['assistant_tokens', 'authenticators', 'link_codes', 'sessions'];
 
+const only: Record<string, string> = { assistant_proposals: 'posting_id IS NOT NULL' };
 const batchOf: Record<string, number> = { history_files: 1 };
 const without: Record<string, string> = { files: 'content' };
 const extensions: Record<string, string> = { 'application/pdf': 'pdf', 'image/jpeg': 'jpg', 'image/png': 'png' };
@@ -85,7 +87,7 @@ async function* everything(client: PoolClient, tenant: string, began: Date, jour
     throw new Error('entries were booked while the export started: run it again');
   }
   const zip = zipper(began);
-  const tables = yield* dumpTables(client, tenant, zip, { tables: exportedTables, batchOf, without });
+  const tables = yield* dumpTables(client, tenant, zip, { tables: exportedTables, batchOf, without, only });
   const kept: { name: string; sha256: string; bytes: number }[] = [];
   const held = await client.query<{ id: string; sha256: string; type: string }>(
     `SELECT id, encode(sha256, 'hex') AS sha256, media_type AS type FROM files WHERE tenant_id = $1 ORDER BY id`,

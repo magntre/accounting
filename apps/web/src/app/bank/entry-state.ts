@@ -1,6 +1,6 @@
 import { signal } from '@angular/core';
 import { ApiError, type Api } from '../api.ts';
-import { codingChoices, codingPlan, saveCoding, type CodingChoices, type CodingPlan } from './coding-api.ts';
+import { codingChoices, codingPlan, saveCoding, type Annotation, type CodingChoices, type CodingPlan } from './coding-api.ts';
 import { codingProblems, outsideOnly, unfinishedText } from './coding-texts.ts';
 import { options } from './find.ts';
 import { entered, sent, split, type Entered } from './parts-draft.ts';
@@ -12,6 +12,8 @@ export type EntryState =
       readonly kind: 'ready';
       readonly choices: CodingChoices;
       readonly parts: readonly Entered[];
+      readonly payee: string;
+      readonly note: string;
       readonly plan: CodingPlan | undefined;
       readonly problems: readonly string[];
       readonly busy: boolean;
@@ -31,6 +33,12 @@ function relabelled(choices: CodingChoices, parts: readonly Entered[], decimals:
     const label = labels.find((each) => 'document' in each.pays && each.pays.document === pays.document)?.label;
     return label === undefined ? part : { ...part, find: label };
   });
+}
+
+function annotation(payee: string, note: string): Annotation {
+  const name = payee.trim();
+  const words = note.trim();
+  return { ...(name && { contact: { name } }), ...(words && { note: words }) };
 }
 
 function failure(error: unknown): ApiError {
@@ -54,7 +62,7 @@ export class EntryStore {
     const { amount, decimals, id } = this.#line;
     try {
       const choices = await codingChoices(this.#api, id);
-      this.#state.set({ kind: 'ready', choices, parts: [entered(amount < 0n ? -amount : amount, decimals)], plan: undefined, problems: [], busy: false });
+      this.#state.set({ kind: 'ready', choices, parts: [entered(amount < 0n ? -amount : amount, decimals)], payee: choices.last?.contact?.name ?? '', note: '', plan: undefined, problems: [], busy: false });
     } catch (error) {
       this.#state.set({ kind: 'failed', problems: codingProblems(failure(error), false) });
     }
@@ -62,6 +70,11 @@ export class EntryStore {
 
   change(index: number, patch: Partial<Entered>): void {
     this.#edit((parts) => parts.map((part, at) => (at === index ? { ...part, ...patch } : part)));
+  }
+
+  describe(about: { readonly payee?: string; readonly note?: string }): void {
+    const now = this.#state();
+    if (now.kind === 'ready' && !now.busy) this.#state.set({ ...now, ...about, plan: undefined, problems: [] });
   }
 
   split(): void {
@@ -81,13 +94,14 @@ export class EntryStore {
       this.#state.set({ ...now, problems: [unfinishedText(parts, decimals)] });
       return 'stays';
     }
+    const about = annotation(now.payee, now.note);
     this.#state.set({ ...now, problems: [], busy: true });
     try {
       if (now.plan) {
-        await saveCoding(this.#api, id, parts, now.plan.plan);
+        await saveCoding(this.#api, id, parts, about, now.plan.plan);
         return 'booked';
       }
-      const plan = await codingPlan(this.#api, id, parts);
+      const plan = await codingPlan(this.#api, id, parts, about);
       this.#state.set({ ...now, plan, problems: [], busy: false });
     } catch (error) {
       const found = failure(error);

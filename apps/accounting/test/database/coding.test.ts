@@ -6,6 +6,7 @@ import pg from 'pg';
 import { digestOf } from '../../../../libs/assistant-access/src/store.ts';
 import { gate } from '../../../../libs/signin/src/web/limits.ts';
 import { withdraw } from '../../src/assistants/connections.ts';
+import { confirmProposal, rejectProposal, type Confirming } from '../../src/assistants/deciding.ts';
 import { assistantStore } from '../../src/assistants/store.ts';
 import { mostProposals, prepareProposal, proposalDays } from '../../src/assistants/proposals.ts';
 import { addUser, disableUser, type Issued } from '../../src/users/users.ts';
@@ -29,6 +30,7 @@ import { loadMigrations, migrate } from '../../src/database/migrations.ts';
 import type { Ledger } from '../../src/ledger.ts';
 import { postingStore } from '../../src/outbox/store.ts';
 import { rejected } from '../../src/web/errors.ts';
+import { snapshot } from '../../src/reports/everything.ts';
 import { reportLineAccounts, setReportLine } from '../../src/reports/lines.ts';
 import { documentDetail, documentList } from '../../src/documents/pages.ts';
 import { openOn } from '../../src/reports/owed.ts';
@@ -41,6 +43,7 @@ import { taxReturnPreview } from '../../src/tax/returns.ts';
 import { setTax } from '../../src/tax/settings.ts';
 import { likelyTwice } from '../../src/documents/likely.ts';
 import { asTheLedger } from '../ledger-refusals.ts';
+import { entries } from '../zip-entries.ts';
 
 const name = `test_${randomUUID().replaceAll('-', '')}`;
 const at = (user: string, database = name) => ({ connectionString: `postgres://${user}@postgres:5432/${database}` });
@@ -1039,4 +1042,80 @@ test('a proposal goes when the connection it came over ends', async () => {
   await proposing('disabled');
   assert.equal(await disableUser(operator, user), undefined);
   assert.equal(await count(), 0);
+});
+
+test('a person confirms a proposal as it was shown or rejects it, and only while its connection holds', async () => {
+  const operator = { database: server, tenant: mine, by: 'operator', now: who.now };
+  const { user } = (await addUser(operator, { name: 'Jo', provider: 'test', minutes: 30 })) as Issued;
+  const [first, second] = (await inTenant(`SELECT l.id FROM bank_lines l JOIN bank_uploads u ON u.tenant_id = l.tenant_id
+    AND u.id = l.upload_id WHERE u.file_sha256 = sha256('proposals') LIMIT 2`)).map((row) => row['id'] as string);
+  const count = async (table: string) => (await inTenant(`SELECT count(*)::int AS n FROM ${table}`))[0]!['n'] as number;
+  const prepare = async (line: string, assistant: { client: string; connection: string }, note?: string, now = who.now) => {
+    const asked = { tenant: mine, user, assistant, line, parts, about: { note }, maxAgeDays: 4, now };
+    assert.ok('entry' in (await prepareProposal(server, asked)));
+    const [row] = await inTenant(`SELECT id, plan FROM assistant_proposals WHERE line_id = '${line}' AND posting_id IS NULL`);
+    return { proposal: row!['id'] as string, seen: row!['plan'] as string };
+  };
+  const confirm = async (shown: { proposal: string; seen: string }, more: Partial<Confirming> = {}) => {
+    const asked = { tenant: mine, user, ...shown, maxAgeDays: 4, now: who.now, permits: () => true, ...more };
+    const result = await confirmProposal(server, asked);
+    return 'refused' in result ? result.refused[0]!.code : result.coding.state;
+  };
+  const connection = await allowed(user, 'jo');
+  const booked = await count('postings');
+
+  const replaced = await prepare(first!, connection.assistant);
+  const shown = await prepare(first!, connection.assistant, 'replaced');
+  assert.equal(await confirm(replaced), 'proposal_changed');
+  assert.equal(await confirm({ ...shown, seen: replaced.seen }), 'plan_changed');
+  assert.equal(await confirm(shown, { user: randomUUID() }), 'proposal_changed');
+  assert.equal(await confirm(shown, { tenant: theirs }), 'proposal_changed');
+  assert.equal(await confirm(shown, { permits: () => false }), 'assistant_not_allowed');
+  assert.equal(await confirm(shown, { now: new Date(who.now.getTime() + 8 * 86_400_000) }), 'proposal_changed');
+  const short = await allowed(user, 'jo for an hour', 3600);
+  const used = { account: `${mine}.${user}`, grant: short.grant, data: {}, expiresIn: 3600 };
+  await assistantTokens().keep('AccessToken', digestOf('jo uses it'), used);
+  const brief = await prepare(second!, short.assistant);
+  assert.equal(await confirm({ ...brief, seen: 'other' }), 'plan_changed');
+  assert.equal(await confirm(brief, { now: new Date(who.now.getTime() + 7_200_000) }), 'connection_ended');
+  assert.equal(await count('postings'), booked);
+
+  const rejected = { tenant: mine, user, proposal: brief.proposal, now: who.now };
+  assert.equal((await rejectProposal(server, { ...rejected, user: randomUUID() }))?.refused[0]!.code, 'proposal_changed');
+  assert.equal(await rejectProposal(server, rejected), undefined);
+  assert.equal((await rejectProposal(server, rejected))?.refused[0]!.code, 'proposal_changed');
+
+  const twice = await Promise.all([confirm(shown), confirm(shown)]);
+  assert.deepEqual(twice.sort(), ['pending', 'proposal_changed']);
+  const kept = { tenant: mine, user, proposal: shown.proposal, now: who.now };
+  assert.equal((await rejectProposal(server, kept))?.refused[0]!.code, 'proposal_changed');
+  assert.equal(await count('postings'), booked + 1);
+  assert.equal(await count(`assistant_proposals WHERE id = '${shown.proposal}' AND posting_id IS NOT NULL`), 1);
+  assert.equal((await lineCoding(server, mine, first!))?.coding?.note, 'replaced');
+  for (const action of ['proposal_confirmed', 'proposal_rejected']) {
+    assert.equal(await count(`events WHERE action = '${action}' AND user_id = '${user}' AND assistant_id IS NOT NULL`), 1);
+  }
+  await assert.rejects(inTenant(`DELETE FROM assistant_proposals WHERE id = '${shown.proposal}'`), /on assistant_proposals is not allowed/);
+  await assert.rejects(inTenant(`UPDATE assistant_proposals SET posting_id = NULL, confirmed_at = NULL
+    WHERE id = '${shown.proposal}'`), /on assistant_proposals is not allowed/);
+  const later = new Date(who.now.getTime() + 8 * 86_400_000);
+  await prepare(second!, connection.assistant);
+  const overtaken = await prepare(second!, connection.assistant, 'after the first ran out', later);
+  assert.equal(await count(`assistant_proposals WHERE user_id = '${user}'`), 2);
+  const byHand = { by: { user }, now: who.now, maxAgeDays: 4 };
+  assert.ok('key' in (await saveCoding(server, mine, second!, parts, byHand, {})));
+  assert.equal(await confirm(overtaken), 'coded');
+  assert.equal(await count(`assistant_proposals WHERE id = '${overtaken.proposal}' AND posting_id IS NULL`), 1);
+  const exported: Buffer[] = [];
+  await snapshot(server, mine, who.now, async (chunks) => {
+    for await (const chunk of chunks) exported.push(chunk);
+  });
+  const zipped = entries(Buffer.concat(exported));
+  const manifest = JSON.parse(zipped.get('manifest.json')!.toString());
+  const proposals = manifest.tables.find((one: { table: string }) => one.table === 'assistant_proposals');
+  const csv = zipped.get(proposals.files[0].name)!.toString();
+  assert.equal(proposals.rows, 1);
+  assert.ok(csv.includes(shown.proposal) && !csv.includes(overtaken.proposal));
+  assert.equal(await disableUser(operator, user), undefined);
+  assert.equal(await count(`assistant_proposals WHERE user_id = '${user}'`), 1);
 });

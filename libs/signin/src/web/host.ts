@@ -51,6 +51,7 @@ const logsAddress: Record<ErrorCode, boolean> = {
   too_many_requests: true,
   internal: false,
   unavailable: false,
+  busy: false,
   reports_not_set_up: false,
   provider_unavailable: false,
 };
