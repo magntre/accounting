@@ -25,6 +25,7 @@ written for commit `4f880071`, 2026-12-26.
 - [Bank accounts and coding](bank-accounts-and-coding.md)
 - [Open invoices and bills](open-items.md)
 - [Earlier years and balance date](earlier-years.md)
+- [Comparing a trial balance](parallel-run.md)
 - [Tax registration, account roles and payroll accounts](tax-and-account-roles.md)
 - [A bank feed and a billing system](bank-feed-and-billing.md)
 - [Core, ledger and delivery](ledger.md)

@@ -151,7 +151,7 @@ test('nothing is read or written where check refuses', async () => {
 });
 
 test('a mapping that cannot be read refuses the import and the opening balances', async () => {
-  const commands = [['accounts', 'import'], ['opening-balances', '--date', '2026-04-01']];
+  const commands = [['accounts', 'import'], ['opening-balances', '--date', '2026-04-01'], ['compare', 'trial-balance', '--date', '2026-04-01']];
   for (const command of commands) {
     const { output, lines } = capture();
     const { host } = database(() => {});
