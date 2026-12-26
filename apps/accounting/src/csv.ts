@@ -1,23 +1,10 @@
 import { splitCsv } from '../../../libs/api/src/csv.ts';
 import { refused, refusedAll, type Refusal, type Refused } from './refusal.ts';
 
+export { writeCsv, type Cell } from '../../../libs/database/src/export/csv.ts';
+
 export type CsvOptions = { header: string[]; maxBytes: number; maxRows: number; skip?: number; optional?: string[] };
 export type CsvRow = { row: number; fields: Record<string, string> };
-
-export type Cell = string | { number: string };
-
-export function writeCsv(header: string[], rows: Cell[][]): string {
-  return [header, ...rows].map((row) => `${row.map(written).join(',')}\r\n`).join('');
-}
-
-function written(cell: Cell): string {
-  if (typeof cell !== 'string') {
-    if (!/^-?\d+(\.\d+)?$/.test(cell.number)) throw new Error('not a number');
-    return cell.number;
-  }
-  const safe = /^[=+\-@\t\r]/.test(cell) ? `'${cell}` : cell;
-  return /[",\r\n]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
-}
 
 export function readCsv(bytes: Uint8Array, options: CsvOptions): { rows: CsvRow[]; unused: string[] } | Refused {
   const { header, maxBytes, maxRows, skip, optional = [] } = options;

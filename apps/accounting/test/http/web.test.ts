@@ -1,10 +1,11 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { request } from 'node:https';
 import type { IncomingHttpHeaders } from 'node:http';
 import { connect as dial, type Socket } from 'node:net';
+import { setImmediate } from 'node:timers/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { connect } from 'node:tls';
@@ -73,8 +74,23 @@ const connection = {
   issued: 1_000,
   ends: new Date('2026-07-01T00:00:00Z'),
 };
+const presented = 'as-allowed';
+const reportsOnly = 'for-reports';
+let disabled = false;
+function issued(digest: Buffer, kind: string) {
+  const token = (scope: string) => ({ grantId: 'grant', aud: 'https://localhost/api/mcp', scope });
+  const all: [string, object][] = kind === 'Grant' ? [['grant', {}]] : [[presented, token('books.reports books.bank')], [reportsOnly, token('books.reports')]];
+  const found = all.find(([id]) => createHash('sha256').update(id).digest().equals(digest));
+  if (!found) return [];
+  const [, held] = found;
+  const data = { ...held, kind, accountId: `${tenant}.${user}`, clientId: connection.client, iat: 1, exp: 4_000_000_000 };
+  return [{ tenant, data, used: false }];
+}
+
 const client = {
   query: async (text: string, values?: unknown[]) => {
+    if (text.startsWith('SELECT tenant_id AS tenant, data')) return { rows: issued(values![0] as Buffer, values![1] as string) };
+    if (text.startsWith('SELECT role FROM users')) return { rows: disabled ? [] : [{ role: 'owner' }] };
     if (text.startsWith('SELECT encode(g.grant_sha256')) return { rows: values![4] && values![4] !== connection.id ? [] : [{ ...connection }] };
     if (text.startsWith('DELETE FROM assistant_tokens')) return { rows: [{ user }], rowCount: 1 };
     if (text.startsWith('SELECT id FROM assistant_clients')) return { rows: [{ id: bankAccount.id }] };
@@ -206,7 +222,7 @@ async function addressed(count: number): Promise<unknown[]> {
 const json = { origin: 'https://localhost', 'content-type': 'application/json' };
 const codeOf = (answer: Answer) => [answer.status, JSON.parse(answer.body).error.code];
 
-function routes(): { method: string; path: string; handler: object }[] {
+function routes(): { method: string; path: string; handler: { name: string }; type: object }[] {
   const controllers = [...web.app.get(ModulesContainer).values()].flatMap((module) => [...module.controllers.values()]);
   return controllers.flatMap(({ metatype }) => {
     const { prototype } = metatype as { prototype: Record<string, object> };
@@ -216,7 +232,7 @@ function routes(): { method: string; path: string; handler: object }[] {
         const parts = [Reflect.getMetadata('path', metatype as object), Reflect.getMetadata('path', prototype[name])];
         const method = RequestMethod[Reflect.getMetadata('method', prototype[name]) as number];
         const path = `/${parts.join('/')}`.replace(/\/+/g, '/').replace(/(.)\/$/, '$1');
-        return { method, path, handler: prototype[name] };
+        return { method, path, handler: prototype[name] as unknown as { name: string }, type: metatype as object };
       });
   });
 }
@@ -641,7 +657,7 @@ test('a report reads the books of the tenant of the session, and needs a ledger'
       if (text.startsWith('SELECT ledger_id')) return { rows: [{ ledgerId: 'ledger', currency: 'NZD' }] };
       if (text.startsWith('SELECT a.id, a.code')) return { rows: [{ ...accounts[0], ledgerAccount: 'ledger-100' }] };
       if (text.startsWith('SELECT country')) return { rows: [{ country: 'NZ' }] };
-      if (text.startsWith('WITH payments')) return { rows: [{ id: 'd', kind: 'invoice', number: 'INV-1', party: 'Someone', date: '2026-03-01', dueDate: null, currency: 'NZD', total: '300', paid: '100', notBooked: '0' }] };
+      if (text.includes('WHERE open')) return { rows: [{ id: 'd', kind: 'invoice', number: 'INV-1', party: 'Someone', date: '2026-03-01', dueDate: null, currency: 'NZD', total: '300', paid: '100', notBooked: '0' }] };
       if (text.startsWith('SELECT time_zone'))
         return { rows: [text.includes('AS "timeZone"') ? { timeZone: 'UTC' } : { zone: 'UTC' }] };
       if (text.startsWith('SELECT starts_on')) return { rows: [{ startsOn: '2000-01-01', balanceMonth: 3 }] };
@@ -822,9 +838,16 @@ test('a request to allow an assistant is forwarded to its page and answered only
 
 test('the routes offered as tools only read', async () => {
   const { offeredKey } = await built('web/offered.js');
-  const offered = routes().flatMap(({ method, path, handler }) => {
+  const offered = routes().flatMap(({ method, path, handler, type }) => {
     const offer = Reflect.getMetadata(offeredKey, handler) as { tool: string } | undefined;
-    return offer ? [[offer.tool, `${method} ${path}`]] : [];
+    if (!offer) return [];
+    const declared = Object.keys((offer as unknown as { input: { properties: object } }).input.properties);
+    for (const [key, { data }] of Object.entries(Reflect.getMetadata('__routeArguments__', type, handler.name) as Record<string, { data?: string }>)) {
+      const kind = Number(key.split(':')[0]);
+      assert.ok(kind === 0 || kind === 4 || kind === 5, `${offer.tool} takes what a tool cannot give`);
+      assert.ok(data === undefined || declared.includes(data), `${offer.tool} does not declare ${data}`);
+    }
+    return [[offer.tool, `${method} ${path}`]];
   });
   assert.deepEqual(offered.sort(), [
     ['account_lines', 'GET /api/reports/account-lines'],
@@ -1075,6 +1098,80 @@ test('the assistant endpoints are served only when switched on, without our orig
   const from = (last: number) => send('GET', metadata, { 'x-real-ip': `10.0.0.${last}` });
   for (let other = 1; other <= 27; other++) assert.equal((await from(other)).status, 200);
   assert.deepEqual(refusal(await from(28)), busy);
+});
+
+test('an assistant calls the offered tools with its token, and nothing else takes it', async (context) => {
+  const usual = web;
+  const bearer = { authorization: `Bearer ${presented}` };
+  const posted = { ...bearer, 'content-type': 'application/json' };
+  assert.deepEqual(codeOf(await send('POST', '/api/mcp', posted, '{}')), [403, 'wrong_origin']);
+  const on = await start(database, undefined, true, { assistants: { clientHosts: ['assistant.example'] }, apiPerAddress: 50 });
+  web = on;
+  const held: ReturnType<typeof request>[] = [];
+  context.after(async () => {
+    held.forEach((open) => open.destroy());
+    web = usual;
+    await on.close();
+  });
+  const asked = async (method: string, params?: object, headers: Record<string, string> = posted) => {
+    const answer = await send('POST', '/api/mcp', headers, JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }));
+    return { ...answer, ...(JSON.parse(answer.body) as { result?: any; error?: any }) };
+  };
+
+  const described = await send('GET', '/.well-known/oauth-protected-resource/api/mcp');
+  assert.equal(described.body, (await send('GET', '/.well-known/oauth-protected-resource')).body);
+  assert.equal(JSON.parse(described.body).resource, 'https://localhost/api/mcp');
+  for (const headers of [{ 'content-type': 'application/json' }, { ...posted, authorization: 'Bearer other' }, { ...asSession('s'), 'content-type': 'application/json' }]) {
+    const refused = await asked('tools/list', undefined, headers);
+    assert.deepEqual([refused.status, refused.error.code], [401, 'unauthorized']);
+    assert.match(String(refused.headers['www-authenticate']), /^Bearer resource_metadata="https:\/\/localhost\/\.well-known\/oauth-protected-resource\/api\/mcp"/);
+  }
+  assert.equal((await send('GET', '/api/mcp', bearer)).status, 405);
+  assert.equal((await asked('tools/list', undefined, { ...posted, origin: 'https://other.example' })).status, 403);
+  assert.equal((await send('GET', '/api/accounts', bearer)).status, 401);
+
+  const listed = (await asked('tools/list')).result.tools as { name: string; inputSchema: { required: string[] } }[];
+  assert.deepEqual(listed.map(({ name }) => name).sort(), ['account_lines', 'balance_sheet', 'list_accounts', 'list_bank_accounts', 'list_bank_lines', 'profit_and_loss', 'trial_balance']);
+  const given: Record<string, string> = { id: bankAccount.id, code: '100', date: '2026-04-02', from: '2026-04-01', to: '2026-04-02' };
+  for (const { name, inputSchema } of listed) {
+    const args = Object.fromEntries(inputSchema.required.map((property) => [property, given[property]!]));
+    const { result } = await asked('tools/call', { name, arguments: args });
+    const wanted = name.startsWith('list_') ? undefined : 'reports_not_set_up';
+    assert.equal(result.structuredContent ? undefined : JSON.parse(result.content[0].text).code, wanted, name);
+  }
+  const logged = lines.map((line) => JSON.parse(line)).find((line) => line.tool === 'list_bank_lines');
+  assert.deepEqual([logged.route, logged.tenant, logged.user, logged.connection.length], ['/api/mcp', tenant, user, 64]);
+  assert.ok(!lines.join().includes(presented));
+  const narrow = { ...posted, authorization: `Bearer ${reportsOnly}` };
+  assert.equal((await asked('tools/list', undefined, narrow)).result.tools.length, 5);
+  const bank = await asked('tools/call', { name: 'list_bank_accounts', arguments: {} }, narrow);
+  assert.equal(JSON.parse(bank.result.content[0].text).code, 'forbidden');
+
+  assert.equal((await send('POST', '/api/mcp', posted, 'x'.repeat(40_000))).status, 413);
+  assert.equal((await send('POST', '/api/mcp', posted, '{')).status, 400);
+  assert.equal((await send('POST', '/api/mcp', posted, 'null')).status, 400);
+  disabled = true;
+  assert.equal((await asked('tools/list')).status, 401);
+  disabled = false;
+  assert.equal((await send('POST', '/api/mcp', bearer, '{}')).status, 415);
+
+  const stranger = { ...posted, authorization: 'Bearer other' };
+  let strange = await asked('tools/list', undefined, stranger);
+  for (let tries = 0; strange.status === 401 && tries < 100; tries += 1) strange = await asked('tools/list', undefined, stranger);
+  assert.deepEqual([strange.status, (await asked('tools/list')).status], [429, 200]);
+
+  const options = { host: '127.0.0.1', port: web.port, servername: 'localhost', ca: authority.cert, agent: false, method: 'POST', path: '/api/mcp' };
+  for (const open of [1, 2].map(() => request({ ...options, headers: { host: 'localhost', ...posted, 'content-length': '2' } }))) {
+    held.push(open);
+    open.on('error', () => {});
+    open.flushHeaders();
+  }
+  let third = await asked('tools/list');
+  for (let tries = 1; third.status === 200 && tries < 20; tries += 1) {
+    await setImmediate();
+    third = await asked('tools/list');
+  }
+  assert.deepEqual([third.status, third.headers['retry-after']], [429, '1']);
 });
 
 const asSession = (letter: string) => ({ origin: 'https://localhost', cookie: `__Host-session=${letter.padEnd(43, '_')}` });

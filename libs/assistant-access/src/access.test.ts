@@ -159,7 +159,9 @@ test('a web assistant gets tokens, refreshes them, and a reused one ends the con
   const issued = (await (await post('/oauth/token', form)).json()) as Record<string, string>;
   assert.equal(issued.token_type, 'Bearer');
   assert.equal(issued.expires_in, 900 as unknown);
-  assert.deepEqual(await access.holder(issued.access_token!), { account: 'tenant.user', client: web, scopes: ['books.reports'] });
+  const { connection, ...holder } = (await access.holder(issued.access_token!))!;
+  assert.deepEqual(holder, { account: 'tenant.user', client: web, scopes: ['books.reports'] });
+  assert.match(connection, /^[0-9a-f]{64}$/);
   const everything = JSON.stringify([...rows]);
   for (const secret of [form.code, issued.access_token!, issued.refresh_token!]) assert.ok(!everything.includes(secret));
 
@@ -170,7 +172,7 @@ test('a web assistant gets tokens, refreshes them, and a reused one ends the con
   const refresh = { grant_type: 'refresh_token', client_id: web, refresh_token: issued.refresh_token! };
   const second = (await (await post('/oauth/token', refresh)).json()) as Record<string, string>;
   assert.notEqual(second.refresh_token, issued.refresh_token);
-  assert.ok(await access.holder(second.access_token!));
+  assert.equal((await access.holder(second.access_token!))!.connection, connection);
   ended.length = 0;
   const again = await post('/oauth/token', refresh);
   assert.equal(((await again.json()) as { error: string }).error, 'invalid_grant');
@@ -179,15 +181,17 @@ test('a web assistant gets tokens, refreshes them, and a reused one ends the con
 });
 
 test('a local program may use any port, gets the one resource unasked, and can revoke', async () => {
+  const connections = new Set<string>();
   for (const redirect of ['http://localhost:49152/callback', 'http://127.0.0.1:50000/callback']) {
     const { form } = await code(local, redirect);
     const issued = (await (await post('/oauth/token', form)).json()) as Record<string, string>;
-    assert.ok(await access.holder(issued.access_token!), redirect);
+    connections.add((await access.holder(issued.access_token!))!.connection);
     ended.length = 0;
     assert.equal((await post('/oauth/revoke', { client_id: local, token: issued.refresh_token! })).status, 200);
     assert.equal(await access.holder(issued.access_token!), undefined);
     assert.deepEqual(heard(), ['revoked']);
   }
+  assert.equal(connections.size, 2);
 });
 
 test('a code works once, and only with its verifier', async () => {

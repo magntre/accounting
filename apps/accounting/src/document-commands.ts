@@ -6,9 +6,10 @@ import { judgeItemsMapping } from './documents/own-items.ts';
 import { recordSupplyInfo } from './documents/supply-info.ts';
 import { formatAmount } from './money.ts';
 
-function describe({ added, known, totals, opening, currency }: Planned, { say }: Output): void {
+function describe({ added, known, contacts, totals, opening, currency }: Planned, { say }: Output): void {
   const money = (minor: bigint) => formatAmount(minor, currency);
   say(`documents: ${added.length} new, ${known} stored already`);
+  say(`contacts: ${contacts} new`);
   for (const [name, key] of [
     ['receivable', 'receivable'],
     ['payable', 'payable'],

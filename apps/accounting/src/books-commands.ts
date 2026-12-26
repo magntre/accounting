@@ -1,3 +1,4 @@
+import { writeNewFile } from '../../../libs/database/src/export/new-file.ts';
 import { listBalanceDates, setBalanceDate } from './books/balance-date.ts';
 import { booksName, setBooksName } from './books/name.ts';
 import { exit, refuse, type Command } from './command.ts';
@@ -5,8 +6,8 @@ import { earliest } from './dates.ts';
 import { logged } from './ledger.ts';
 import { refused } from './refusal.ts';
 import { noteExport, snapshot } from './reports/everything.ts';
-import { writeNewFile } from './reports/export-file.ts';
 import { ledgerJournal } from './reports/journal-walk.ts';
+import { settledCheck } from './reports/settled.ts';
 
 const balanceDate: Command = {
   required: ['tenant'],
@@ -50,6 +51,17 @@ const businessName: Command = {
   },
 };
 
+const settled: Command = {
+  required: ['tenant'],
+  act: async ({ database }, { tenant }, { say, warn }) => {
+    const found = await settledCheck(database, tenant!);
+    for (const { id, marked, day } of found) warn(`document ${id} is marked ${marked ?? 'open'} and adds up to ${day ?? 'open'}`);
+    if (found.length) return exit.failed;
+    say('every document is marked as its payments add up');
+    return exit.done;
+  },
+};
+
 const exportAll: Command = {
   required: ['tenant', 'out'],
   flags: ['without-ledger'],
@@ -84,5 +96,6 @@ const exportAll: Command = {
 export const bookCommands: Record<string, Command> = {
   'books balance-date': balanceDate,
   'books name': businessName,
+  'books settled-check': settled,
   'books export': exportAll,
 };

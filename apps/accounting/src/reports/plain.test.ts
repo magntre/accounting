@@ -25,7 +25,7 @@ const lines = (files: Map<string, string>, name: string) => files.get(name)!.tri
 test('unpaid documents carry their decimals, what is still owed, and credits as negative', async () => {
   const document = { number: 'INV-7', party: 'Example Customer', date: '2027-03-12', dueDate: null, currency: 'NZD' };
   const files = await written({
-    'WITH payments': [
+    'WHERE open': [
       { ...document, kind: 'invoice', total: '115000', paid: '40005', notBooked: '0' },
       { ...document, kind: 'bill', total: '-2300', paid: '0', notBooked: '5' },
       { ...document, kind: 'invoice', total: '9007199254740993', paid: '1', notBooked: '0' },

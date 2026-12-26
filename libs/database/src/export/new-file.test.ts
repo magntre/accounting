@@ -3,7 +3,7 @@ import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
-import { writeNewFile } from './export-file.ts';
+import { writeNewFile } from './new-file.ts';
 
 let folder: string;
 before(async () => {

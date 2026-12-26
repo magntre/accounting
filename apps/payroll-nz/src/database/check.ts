@@ -7,6 +7,7 @@ export const expectedTables: shared.Expected = {
   declarations: { policies: [tenantPolicy], triggers: ['empty', 'keep'] },
   employees: { policies: [tenantPolicy], triggers: ['empty', 'keep', 'keys'] },
   employers: { policies: [tenantPolicy], triggers: ['empty', 'keep'] },
+  employer_names: { policies: [tenantPolicy], triggers: ['empty', 'keep'] },
   employments: { policies: [tenantPolicy], triggers: ['empty', 'keep', 'keys', 'once'] },
   employee_events: { policies: [tenantPolicy], triggers: ['empty', 'keep'] },
   events: { policies: [tenantPolicy], triggers: ['empty', 'keep'] },

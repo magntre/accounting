@@ -4,7 +4,7 @@ import { Api } from '../api.ts';
 import { RunsStore, RunStore, type PayState } from './runs-state.ts';
 
 const list = { mayRun: true, runs: [], next: null };
-const one = { run: { id: 'r', frequency: 'weekly', from: '2027-03-01', payDate: '2027-03-10' }, pays: [], withoutHours: [] };
+const one = { run: { id: 'r', frequency: 'weekly', from: '2027-03-01', payDate: '2027-03-10' }, pays: [], withoutHours: [], employerName: null };
 const typed = { frequency: 'weekly', from: '2027-03-01', payDate: '2027-03-10', anniversaryDayInPeriod: false };
 
 function answering(view: object, refusal?: string) {

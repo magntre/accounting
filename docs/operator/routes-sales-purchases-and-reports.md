@@ -1,0 +1,210 @@
+# Routes for sales, purchases and reports
+
+## Sales and purchases in the browser interface
+
+| Route | Takes and answers |
+| --- | --- |
+| `GET /api/sales/invoices`, `GET /api/purchases/bills` | `show`: `open` (left out: the same), `paid` or `all`. Open means owing something, or with a payment that is not in the books; paid is every other one. `search`: up to 100 characters of the number, of the name on the document or of its contact's name, case ignored. `before`: the `next` of the page before, sent with the same `show` and `search`. Answers `documents`, newest document date first and up to 100 a page, each with `id`, `number`, `party`, `date`, `dueDate`, `sent` (another system sends it), `currency`, `decimals`, `total`, `paid`, `owing` and `notBooked`. |
+| `GET /api/sales/invoices/{id}`, `GET /api/purchases/bills/{id}` | The same fields, paid ones included, and `payments`: `date`, `amount`, `from` (`bank` for a coded bank line, `sender` for the system that sent the invoice) and `booked`: `booked`, `pending`, `not_booked` or `reversed`; also `lines`, `bankLine`, `refusal`, `booking` and `actions`, what the signed-in user can do with it now; and `contact`: the `email`, `country`, `addressLines` and `taxNumber` of the document's contact, `null` without one or without `contacts.read`. |
+| `POST`, `GET /api/sales/invoices/{id}/files`, `POST .../files/{file}/remove`, and the same under `/api/purchases/bills/{id}` | The files on an invoice or a bill, as [on a bank line](routes-accounts-and-bank.md#accounts-opening-balances-and-bank-lines-in-the-browser-interface). |
+| `POST /api/purchases/drafts` | Makes a draft bill, which posts nothing. JSON `id`, a new UUID of the sender's, and any of `supplier`, `number`, `date`, `dueDate`, `currency`, `reference`, `note` and `lines`, up to 100, each with any of `description`, `account`, `amount` and `tax`, in minor units as strings, and `taxCode`. Answers the draft with its `revision`. Sent again unchanged it answers the same until the draft is discarded or approved. 409 then, and for an `id` that is taken otherwise. |
+| `GET /api/purchases/drafts`, `GET /api/purchases/drafts/{id}` | The drafts neither discarded nor approved, newest made first and up to 100 a page; `after`: the `next` of the page before. One draft by its `id`, 404 once it is discarded or approved. |
+| `POST /api/purchases/drafts/{id}` | The whole draft again, with the `revision` that was read. 409 when somebody changed it meanwhile, 404 once it is discarded or approved. |
+| `POST /api/purchases/drafts/{id}/discard` | An empty JSON object. The draft is kept, hidden and not changed again. 404 also on a repeat and for an approved draft. |
+| `POST /api/purchases/drafts/{id}/approve` | JSON `revision`, the one that was read, and for a bill with tax `supplyInfo`, `held` or `not_held`. The draft becomes a bill of the same `id` and is posted to the ledger on its date, and its files move with it. The ledger answers later: `booking` in the bill's details says how. Needs `purchases.drafts.approve`, which the owner holds. Answers `id`, and the same when sent again, whatever `supplyInfo` then says. Refused with what is missing or wrong. 409 when the draft was changed meanwhile or `bill_exists`: the supplier, by name or contact, has a bill of that number, or the `id` is taken by another document, 404 for an unknown or discarded draft. A bill is not removed as an open item, and one the ledger refuses to post stays, listed as refused. |
+| `POST`, `GET /api/purchases/drafts/{id}/files`, `POST .../files/{file}/remove` | The files on a draft, as [on a bank line](routes-accounts-and-bank.md#accounts-opening-balances-and-bank-lines-in-the-browser-interface). |
+
+The sales routes need `sales.read` and the purchase routes `purchases.read`,
+which the owner holds; without it the answer is 403. The `POST` routes of
+draft bills need `purchases.drafts.write`, which the owner holds too, except
+`approve`, which needs `purchases.drafts.approve`. Listing the
+files of an invoice or a bill needs `files.read` instead, adding one
+`documents.files.add` and removing one `documents.files.remove`, all the owner's.
+`owing` is `total` less `paid`, below zero when more than the total was paid. A list refuses a `before`
+that does not read as a `next`, a `show` it does not know and a `search` that is
+too long or holds a control character with `bad_request` (400); the `next` of one list
+means nothing to the other. One request looks through at most
+1,000 invoices or bills, paid ones too, so a page can hold fewer than 100, even
+none, and still have a `next`: the list ends where `next` is `null`. An id that is no invoice, or no
+bill, of the business answers `not_found` (404). `decimals` is `null` for a
+currency these books do not know. `payments` come oldest first; a bank coding
+the ledger refused is not among them.
+
+Paid and owing mean what they mean in the report of what is owed, without a
+date: a payment on its way to the ledger counts as paid, one that is not booked
+or was reversed does not.
+
+## Contacts in the browser interface
+
+| Route | Takes and answers |
+| --- | --- |
+| `GET /api/contacts` | By name, up to 100 a page. `search`: part of a name, up to 200 characters, case ignored; `after`: the `next` of the page before (renaming that contact between two pages moves the position). Answers `contacts`, each with `id`, `name`, `email` and `fromSender` (another system sends it), and `next`: what to pass as `after`, `null` on the last page. |
+| `GET /api/contacts/{id}` | Also `country`, `addressLines`, `taxNumber`, `changedAt`, and `sales` and `purchases`: the open invoices and bills of this contact, as the lists of sales and purchases give them, newest first. A request answers at most 1,000 of both kinds together; `more` says there are older open ones. |
+| `POST /api/contacts` | JSON `name` (1 to 200 characters, stored with outer spaces cut and runs of spaces made one) and any of `email` (up to 254), `country` (two capital letters, or empty), `addressLines` (up to six, 200 each) and `taxNumber` (up to 30). Answers `id`. 409 `contact_exists` when a contact has the name, with its `id` as `value`; a request repeated after a lost answer gets this too. So does a name already made another way, such as by coding a bank line, with other fields or none: read that contact before taking the request as stored. |
+| `POST /api/contacts/{id}` | All five fields and `changedAt`, the string exactly as read. 409 `contact_changed` when somebody changed it meanwhile (a change moves `changedAt`: read the contact again before the next one), `contact_exists` for another contact's name, `from_sender` for one another system sends; 404 for an id that is no contact. |
+
+A refusal's `error.code` is `conflict` (409) or `refused` (400). Its own name
+(`contact_exists`, `contact_changed`, `from_sender`, `bad_contact`) is the `code`
+in `error.details`, beside `value` and `column`. A change that is repeated with
+the values already stored answers `id` again, whatever its `changedAt`, unless
+another system sends the contact.
+
+The `GET` routes need `contacts.read` and the `POST` routes `contacts.write`,
+which the owner holds; without it the answer is 403. A contact's `sales` are
+empty without `sales.read`, its `purchases` without `purchases.read`. A refused
+field answers 400 `bad_contact` with its name as `column`; a `search` or `after`
+or `changedAt` that does not read answers `bad_request`, and an `after` that is
+no contact gives an empty page.
+
+A document keeps the name written on it and its contact, so a renamed contact
+keeps its documents. A sent invoice takes its sender's contact; an imported
+open item takes the contact of its name, made if there is none, and a bill
+draft notes an existing one. An approved draft's bill takes the draft's
+contact, or else the contact of its name, made if there is none. A supplier's
+bill number is refused a second time under an earlier or a later name of the
+same contact. Of two contacts with one name, one that no other system sends is
+taken. The upgrade that brought this linked the documents already there the
+same way and added the missing contacts.
+
+## Reports in the browser interface
+
+`serve` needs the ledger settings and `ledger.read` for them. Without them it
+answers 503 `reports_not_set_up`, and 503 `unavailable` when the ledger takes too
+long.
+
+| Route | Takes |
+|---|---|
+| `GET /api/reports/trial-balance` | `date`. |
+| `GET /api/reports/account-lines` | `code`, `from`, `to` (under ten years apart); `page`, the `next` of the answer before. A line of a coded bank line has its `contact` (the name as booked) and `note`, otherwise `null`. |
+| `GET /api/reports/profit-and-loss` | `from`, `to` (under ten years apart); `compare=true` or `false` for the same range a year earlier (an end on the last day of a month stays the last day; a start keeps its day, 29 February becoming the 28th); `byMonth=true` for month columns. |
+| `GET /api/reports/balance-sheet` | `date`; `compare=true` or `false` for the previous balance date. |
+| `GET /api/reports/owed` | `date`: what is owed to and by the business, by age. |
+| `GET /api/reports/lines` | Nothing: the report lines of the country and the line of each account. |
+| `POST /api/reports/lines` | JSON `code` and `line`, both given; `line: null` goes back to the line by default. Answers `changed`, `false` when it was so already, so it can be repeated. |
+| `GET .../export` of the reports above | The same, without `page`; answers CSV. Account lines over 10,000 are refused: ask for a shorter period. |
+| `GET /api/reports/general-ledger/export?from=…&to=…` | CSV of every line in the range of every account of the chart, by date and entry, with the columns `date`, `code`, `name`, `description`, `contact` (the coding's contact and the parties of documents), `document`, `debit`, `credit`, `currency`, `home amount` (empty for a line in a foreign currency), `entry id`, `note` (the same on every row) and `line note` (the coding's note). It has no opening balances: the trial balance of the day before has those. Over 10,000 lines are refused as `too_large`: ask for a shorter period. The accounts are read separately, not at one moment; the note column says so. |
+
+A CSV with nothing to list but something to say has one row with only its `note`.
+
+In JSON, amounts are in minor units; `decimals` beside them says how many places
+the currency has, or `null` for one this release does not know. A CSV writes them
+with those places, and says `minor units` in the cell when it does not know them.
+
+Postings up to the date that are not booked in the ledger are counted, and the
+first 100 listed (the note in a CSV tells the refused from the waiting); in the lines of an account these are all of them, not only that
+account's. A refused posting is left out once it has been sent again. A ledger account that is not in the chart is shown, not
+dropped. A trial balance with more rows than the ledger answers in one call is
+read account by account: it says `oneMoment: false`, leaves out the ledger
+accounts that are not in the chart and answers `balanced: null`, as it cannot
+tell. A currency other than the home currency is not converted.
+
+Each line of an account carries `description` and `bankLineId`, the text and id
+of the bank line it or the entry it reverses was coded from, and `documents`,
+what that line paid: id, kind, number and party. They are read from accounting's
+own database and are never sent to the ledger. `balanceBefore` and
+`balanceAtEnd` are the account's balance before `from` and at the end of `to`,
+one per currency, none meaning nothing. They come with the first page only: they
+are null on a page asked with `page`, and when the ledger cannot sum the account
+within five seconds. `changedWhileReading: true` says something was booked before the range
+while they were read: ask again. They are read apart from the lines, so an entry
+booked meanwhile with a date in the range can be in one and not the other. The CSV of the lines has a last column
+`description`, the bank text and each document paid, and no balances.
+
+The profit and loss is the ledger's balance at the end of the range less the
+balance the day before it. Income and expense are both given as positive figures,
+and a profit is what is left of income after expense, a loss being negative. With
+a comparison, `earlier` is the figure a year earlier and `change` is `amount`
+less `earlier`. Each income and expense
+account is shown on a report line, taken from its type, role or bank account
+until another is chosen;
+`GET /api/reports/lines` gives the keys and the type each fits. `grossProfit` is
+the `sales` section less `direct_costs`, `netProfit` is that plus `other_income`
+less `expenses`, and `netProfitAfterTax` is that less `income_tax`. A currency
+other than the home currency is listed and left out of the totals, with
+`yearEarlier: true` where it is of the earlier range.
+`oneMoment: false` says the balances were read account by account.
+
+With `byMonth=true`, `months` lists the calendar months of the range as `from`
+and `to`, the first and last cut to it, and every figure carries `months`, one
+amount for each in the same order, adding up to its `amount`. Without it `months`
+is empty and no figure carries any. A range that touches more than twelve calendar
+months is refused as `too_many_months`. Where the books are too large for the
+ledger to give their trial balance whole, a range of two months or more is refused
+as `too_large_for_months`: ask without `byMonth`. The month ends are read one after
+another, so an entry booked meanwhile can show in a later month than its date;
+`changedWhileReading` does not cover that. The year earlier has no month columns.
+The CSV ends in one column per month.
+
+`changedWhileReading: true` says something was booked before the range while it
+was read: ask again. `final: true` says the period to the end is locked.
+`comparedWith: null` says there is no comparison, because none was asked for or
+the books cannot give the earlier range.
+
+With both `from` and `to` left out, the profit and loss is of the current
+financial year up to today in the books' time zone, and `from` and `to` in the
+answer say which dates that was. It starts no earlier than the opening date,
+unless the opening balances carry income or expense: then it starts with the
+financial year, which takes them in. Without a balance date it is refused as
+`no_balance_date`.
+
+Refused by name: `before_opening`, a range that ends before the opening date;
+`opening_split`, a range that would split opening balances carrying income or
+expense, so start at the start of that financial year or after the opening date;
+`no_balance_date`, the same without a balance date to say when the year starts;
+`too_many_months`, month columns over more than twelve calendar months;
+`too_large_for_months`, month columns of books too large to read whole.
+These names are the `code` in the `details` of the error. Choosing a line is
+refused as `report_line` when it does not fit the account's type, `no_account`
+when no account has the code, and `no_books` before set-up.
+
+The balance sheet is the ledger's balances at the date, in `assets`,
+`liabilities` and `equity`, each account on its report line. An overdrawn bank
+account, a tax balance or an owners' current account that has turned is shown on
+the other side. To equity are added `retained_earnings`, income less expense
+before the financial year of the date, and `year_earnings`, that of the year to
+the date; without a balance date to say when the year starts, one line `earnings`.
+`difference` is assets less liabilities less equity: it is zero unless the books
+are wrong or an account of the ledger is not in the chart, and is never made up.
+`comparedWith` is the balance date before the year of the date, or `null` without
+a comparison, and `earlier` the figures at it; `yearEarlier: true` marks an unconverted balance of that date.
+`changedWhileReading`, `final` and `before_opening` are as above.
+
+Both reports, and their CSV, also take whole financial years from the
+[imported](earlier-years.md#earlier-years) trial balances. The balance sheet does so at the end of
+an imported year, the profit and loss for a range that is exactly one, both as
+the figures asked for and as the comparison. A year on file comes from the file;
+amounts the books also hold for it are never added, and withdrawing the import
+shows them. `imported` is present when a file was used: `amount` and `earlier`
+say which figures came from one, and `notAdded` that the books also hold amounts
+for it. Figures from a file are never `final`: an import can be withdrawn. A
+year from a file with nothing before it, on file or in the books, is answered
+without a comparison. Nothing yet proves an imported year against the books. An
+imported year has no month columns (`no_months_in_imported_year`), and a balance
+sheet at one
+shows the year's income and expense as `year_earnings`, with whatever the old
+system held in retained earnings on its own account.
+
+What is owed lists under `receivable` and `payable`, by contact, each invoice and
+bill dated up to `date` with something still owing then, or with a payment that is
+not in the books (below): its `total`, `paid` and `owing`. A payment counts from the date it was paid, not the day it was typed,
+and no longer from the date of its reversal. A payment still waiting for the
+ledger counts. One whose posting the ledger refused or found in conflict is not
+in the books and does not count: `notBooked`, on the document and in `totals`,
+says how much that is. A refused coding of a bank line releases the line, so it is
+not counted at all. `age` counts from the due date, else
+the document date: `notDue`, `to30`, `to60`, `to90` or `over90` days past it.
+A due date is the one that came with the last delivery of the invoice that was
+accepted or unchanged, a held one only once it is released, else the one the
+open-items file gave. It is taken as it stands now, also for an earlier `date`. A
+document with neither ages from its own date, and on credit terms shows as days
+past before it is due.
+`totals` sums them per currency; no home currency total is converted.
+`control` sets the balance of the control account at the date, `ledger`, against
+the sum of the documents, `documents`; `difference` is the first less the second
+and is never hidden. It can be a journal to the control account, a payment made
+before its invoice, an opening balance with no items typed for it, or a posting
+that is not booked in the ledger. Dates before the opening date are refused as
+`before_opening`, and more than 10,000 open documents as `too_large`. The CSV
+has a row per document with its amount under its age and, in `paid not booked`,
+what `notBooked` gives, then the totals, control balance and difference of each
+side.

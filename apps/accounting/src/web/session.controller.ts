@@ -9,7 +9,7 @@ import { Needs } from './needs.ts';
 import { allowed, useSession } from './permissions.ts';
 import type { Response } from './response.ts';
 
-export type SignedInRequest = IncomingMessage & { session?: Session };
+export type SignedInRequest = IncomingMessage & { session?: Session; pageLines?: number };
 
 type Books = { businessName: string | null; country: string; currency: string; timeZone: string };
 

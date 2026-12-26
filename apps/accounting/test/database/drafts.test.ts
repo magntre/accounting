@@ -78,6 +78,31 @@ test('a draft is made once, changed from the revision read, and gone once discar
     }), { code: 'P0001' });
 });
 
+test('a draft takes the contact of its supplier name, of its own tenant only', async () => {
+  const contact = randomUUID();
+  await server.withTenant(mine, (client) =>
+    client.query(
+      `INSERT INTO contacts (tenant_id, id, changed_at, name, email, country, address_lines, tax_number)
+       VALUES ($1, $2, 1, 'EXAMPLE  supplier', '', '', '{}', '')`,
+      [mine, contact],
+    ),
+  );
+  const [id, other] = [randomUUID(), randomUUID()];
+  const linked = (tenant: string, draft: string) =>
+    server.withTenant(tenant, async (client) =>
+      (await client.query('SELECT contact_id FROM bill_drafts WHERE id = $1', [draft])).rows[0]!.contact_id,
+    );
+  await createDraft(server, mine, id, typed, context);
+  await createDraft(server, theirs, other, typed, context);
+  assert.deepEqual([await linked(mine, id), await linked(theirs, other)], [contact, null]);
+  await changeDraft(server, mine, id, 1, { ...typed, supplier: 'Nobody Known' }, context);
+  assert.equal(await linked(mine, id), null);
+  await changeDraft(server, mine, id, 2, typed, context);
+  assert.equal(await linked(mine, id), contact);
+  await discardDraft(server, mine, id, context);
+  await discardDraft(server, theirs, other, context);
+});
+
 test('a file is attached to a draft, and no more once it is discarded', async () => {
   const id = randomUUID();
   await createDraft(server, mine, id, typed, context);
@@ -169,5 +194,18 @@ test('an approved draft becomes a bill once, with its posting and its file, and 
   const taken = await approve({ id: again, revision: 2 });
   assert.equal('refused' in taken && taken.refused[0]!.code, 'bill_exists');
   assert.equal(sent.length, 2);
+
+  const contactOf = (document: string) =>
+    server.withTenant(mine, async (client) =>
+      (await client.query('SELECT c.name FROM documents d JOIN contacts c ON c.tenant_id = d.tenant_id AND c.id = d.contact_id WHERE d.id = $1', [document])).rows[0]!.name,
+    );
+  assert.equal(await contactOf(id), 'EXAMPLE  supplier');
+  await server.withTenant(mine, (client) => client.query("UPDATE contacts SET name = 'Renamed Supplier' WHERE name = 'EXAMPLE  supplier'"));
+  await changeDraft(server, mine, again, 2, { ...fields, supplier: 'renamed supplier', number: 'B7' }, context);
+  const renamed = await approve({ id: again, revision: 3 });
+  assert.equal('refused' in renamed && renamed.refused[0]!.code, 'bill_exists');
+  await changeDraft(server, mine, again, 3, { ...fields, supplier: 'New  Firm', number: 'B7' }, context);
+  assert.deepEqual(await approve({ id: again, revision: 4 }), { id: again });
+  assert.equal(await contactOf(again), 'New Firm');
   assert.equal((await removeItem(server, mine, id, { by: 'Olive', now: context.now }))?.refused[0]!.code, 'item_booked');
 });

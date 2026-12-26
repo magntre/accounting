@@ -35,6 +35,11 @@ test('the opening balances of a known day', () => {
   ].join('\n'));
 });
 
+test('every supplier with an open bill has a contact of its own', () => {
+  const owed = data.openItems('2025-11-30').filter((item) => item.kind === 'bill').map((item) => item.party);
+  assert.deepEqual(data.suppliers.map((supplier) => supplier.name), owed);
+});
+
 test('every bank line is in the past, on any day', () => {
   for (const day of days) {
     const dates = data.calendar(day);

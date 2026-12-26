@@ -82,6 +82,16 @@ test('money still owed is overdue only after the due day has passed', () => {
   assert.deepEqual(due(null, '0'), ['No due date', false]);
 });
 
+test('the due column says the day, and the days overdue apart from it', () => {
+  const column = (dueDate: string | null) => {
+    const { dueDay, overdue } = documentLine(row('a', { dueDate }), 'sales', books);
+    return [dueDay, overdue];
+  };
+  assert.deepEqual(column('2026-07-20'), ['20 Jul', '21 days overdue']);
+  assert.deepEqual(column('2026-08-10'), ['10 Aug', '']);
+  assert.deepEqual(column(null), ['No due date', '40 days overdue from its date']);
+});
+
 test('another currency is named, unknown decimals are not guessed, and a payment not in the books is said', () => {
   const shown = documentLine(row('a', { owing: money('-500', 'AUD'), notBooked: money('11500') }), 'sales', books);
   assert.equal(shown.owing, '−5.00 AUD');

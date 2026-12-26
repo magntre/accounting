@@ -16,6 +16,7 @@ import {
   type Entry,
 } from './booking.ts';
 import type { Delivery, Sale, SalePayment } from './delivery.ts';
+import type { Contact } from './contacts.ts';
 import type { BookReason } from './intake.ts';
 
 type Standing = { id: string; currency: string; lines: (BookedLine & { taxRow: string | null })[]; paid: bigint };
@@ -232,11 +233,13 @@ async function pay(
   return undefined;
 }
 
+const sender = (id: string) => `SELECT id FROM contacts WHERE tenant_id = $1 AND source_id = ${id}`;
+
 async function create(
   client: PoolClient,
   tenant: string,
   sourceId: string,
-  party: string,
+  contact: Contact,
   sale: Sale,
   maxAgeDays: number,
 ): Promise<BookReason | undefined> {
@@ -255,9 +258,9 @@ async function create(
   const rate = rateColumns(books.rates.get(supplied));
   const { rowCount } = await client.query(
     `INSERT INTO documents (tenant_id, id, kind, number, party, document_date, currency, source_id,
-       rate_quoted, rate_quote, rate_date, rate_source)
-     VALUES ($1, $2, 'invoice', $3, $4, $5, $6, $7, $8, $9, $10, $11) ON CONFLICT DO NOTHING`,
-    [tenant, id, sale.number, party, sale.date, sale.currency, sourceId, ...rate],
+       rate_quoted, rate_quote, rate_date, rate_source, contact_id)
+     VALUES ($1, $2, 'invoice', $3, $4, $5, $6, $7, $8, $9, $10, $11, (${sender('$12')})) ON CONFLICT DO NOTHING`,
+    [tenant, id, sale.number, contact.name, sale.date, sale.currency, sourceId, ...rate, contact.sourceId],
   );
   if (!rowCount) return 'NUMBER_IN_USE';
   const taxRows: (string | null)[] = [];
@@ -306,6 +309,7 @@ async function attach(
   client: PoolClient,
   tenant: string,
   sourceId: string,
+  contact: Contact,
   sale: Sale,
   open: bigint,
 ): Promise<BookReason | undefined> {
@@ -320,7 +324,10 @@ async function attach(
     [tenant, sale.number, sale.currency, String(open)],
   );
   if (rows.length !== 1) return 'BEFORE_OPENING_UNMATCHED';
-  await client.query('UPDATE documents SET source_id = $3 WHERE tenant_id = $1 AND id = $2', [tenant, rows[0]!.id, sourceId]);
+  await client.query(
+    `UPDATE documents SET source_id = $3, contact_id = coalesce((${sender('$4')}), contact_id) WHERE tenant_id = $1 AND id = $2`,
+    [tenant, rows[0]!.id, sourceId, contact.sourceId],
+  );
   return undefined;
 }
 
@@ -349,14 +356,14 @@ export async function recordSale(
       ]);
       return undefined;
     }
-    const reason = await attach(client, tenant, invoiceId, sale, open);
+    const reason = await attach(client, tenant, invoiceId, contact, sale, open);
     if (reason) return reason;
     added = added.filter(({ date }) => date > openedOn);
     standing = await standingOf(client, tenant, invoiceId);
   } else if (openedOn && added.some(({ date }) => date <= openedOn)) {
     return 'BEFORE_OPENING_UNMATCHED';
   }
-  if (!standing) return create(client, tenant, invoiceId, contact.name, { ...sale, payments: added }, maxAgeDays);
+  if (!standing) return create(client, tenant, invoiceId, contact, { ...sale, payments: added }, maxAgeDays);
   const dates = added.map(({ date }) => date);
   const books = await booksOn(client, tenant, sale.date, { currency: standing.currency, dates, maxAgeDays });
   const taxed = standing.lines.some(({ taxRow }) => taxRow !== null);

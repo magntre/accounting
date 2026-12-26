@@ -138,7 +138,7 @@ class Errors implements ExceptionFilter {
   }
 }
 
-const controllers = [
+export const controllers = [
   HealthController,
   SignInController,
   SessionController,

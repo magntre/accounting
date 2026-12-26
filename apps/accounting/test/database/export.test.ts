@@ -10,6 +10,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout } from 'node:timers/promises';
 import { run, type Host } from '../../src/commands.ts';
+import { readCsv } from '../../src/csv.ts';
+import { findContact } from '../../src/invoices/directory.ts';
 import { exportedTables, leftOutTables, snapshot } from '../../src/reports/everything.ts';
 
 const name = `test_${randomUUID().replaceAll('-', '')}`;
@@ -293,4 +295,74 @@ test('the readable files follow the books: names for ids, unpaid documents, the 
   const listed: { name: string; sha256: string }[] = manifest.plain;
   assert.deepEqual(listed.map(({ name }) => name), [...found.keys()].filter((name) => name.startsWith('plain/')));
   for (const { name, sha256 } of listed) assert.equal(createHash('sha256').update(found.get(name)!).digest('hex'), sha256);
+});
+
+test('a book loaded from its export gives the same contact pages', async () => {
+  const [tenant, account, sender] = [randomUUID(), randomUUID(), randomUUID()];
+  const local = randomUUID();
+  await server.withTenant(tenant, async (client) => {
+    const add = (text: string, ...values: unknown[]) => client.query(text, [tenant, ...values]);
+    await add("INSERT INTO books VALUES ($1, 'ledger', 'NZ', 'NZD', 'UTC')");
+    await add("INSERT INTO accounts (tenant_id, id, code, name, type) VALUES ($1, $2, '200', 'Sales', 'income')", account);
+    for (const [id, sourceId, name] of [[sender, 's-1', 'New Name'], [local, null, 'Local']])
+      await add(
+        `INSERT INTO contacts (tenant_id, id, source_id, changed_at, name, email, country, address_lines, tax_number)
+         VALUES ($1, $2, $3, 1, $4, '', 'NZ', '{1 Example Street,""}', '')`,
+        id,
+        sourceId,
+        name,
+      );
+    for (const [number, party, contact] of [['A-1', 'Old Name', sender], ['A-2', 'Local', local]]) {
+      const id = randomUUID();
+      await add(
+        `INSERT INTO documents (tenant_id, id, kind, number, party, document_date, currency, contact_id)
+         VALUES ($1, $2, 'invoice', $3, $4, '2027-04-01', 'NZD', $5)`,
+        id,
+        number,
+        party,
+        contact,
+      );
+      await add(
+        'INSERT INTO document_lines (tenant_id, document_id, position, account_id, net, tax, gross) VALUES ($1, $2, 1, $3, 1000, 150, 1150)',
+        id,
+        account,
+      );
+    }
+  });
+  const parts: Buffer[] = [];
+  await snapshot(server, tenant, new Date(), async (chunks) => {
+    for await (const part of chunks) parts.push(part);
+  });
+  const found = entries(Buffer.concat(parts));
+  const manifest = JSON.parse(found.get('manifest.json')!.toString());
+  const restored = `${name}_restored`;
+  await connected('postgres', (client) => client.query(`CREATE DATABASE ${restored} OWNER accounting_migrator`), 'postgres');
+  await connected('accounting_migrator', (client) => migrate(client, loadMigrations()), restored);
+  const loaded = new Database(new pg.Pool(at('accounting_server', restored)));
+  try {
+    for (const wanted of ['books', 'accounts', 'contacts', 'documents', 'document_lines']) {
+      const table = manifest.tables.find((one: { table: string }) => one.table === wanted);
+      const columns: string[] = table.columns.map((column: { name: string }) => column.name);
+      for (const file of table.files) {
+        const read = readCsv(found.get(file.name)!, { header: columns, maxBytes: 100_000, maxRows: 100 });
+        assert.ok('rows' in read);
+        for (const [index, { fields }] of read.rows.entries()) {
+          const values = columns.map((column) =>
+            fields[column] === '' && !file.empty?.[column]?.includes(index + 1) ? null : fields[column],
+          );
+          await loaded.withTenant(tenant, (client) =>
+            client.query(`INSERT INTO ${wanted} (${columns.join()}) VALUES (${columns.map((_, at) => `$${at + 1}`).join()})`, values),
+          );
+        }
+      }
+    }
+    for (const id of [sender, local]) {
+      const page = await findContact(server, tenant, id);
+      assert.equal(page!.sales.length, 1);
+      assert.deepEqual(await findContact(loaded, tenant, id), page);
+    }
+  } finally {
+    await loaded.close();
+    await connected('postgres', (client) => client.query(`DROP DATABASE ${restored}`), 'postgres');
+  }
 });

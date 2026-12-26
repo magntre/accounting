@@ -46,7 +46,7 @@ export const plainFiles: PlainFile[] = [
   {
     name: 'plain/2-contacts.csv',
     about:
-      'People and businesses sent by a connected system or typed when a bank line was coded. A name entered only on an invoice or bill is in the file of those.',
+      'People and businesses of the books: added by hand, sent by a connected system, or named on an invoice, a bill or a bank line.',
     columns: [
       ['name', 'The name.'],
       ['email', 'Email address.'],
@@ -81,7 +81,7 @@ export const plainFiles: PlainFile[] = [
       ['payments not in the books', 'Payments of the document that the ledger did not take. They are not in paid.'],
     ],
     values: [ever],
-    query: `${everyOpenOn} ORDER BY d.kind DESC, d.party, d.document_date, d.number`,
+    query: `${everyOpenOn} ORDER BY d.kind DESC, d.party, d.date, d.number`,
     row: ({ kind, number, party, date, dueDate, currency, total, paid, notBooked }) => {
       const code = text(currency);
       const [all, done, refused] = [total, paid, notBooked].map((amount) => BigInt(amount as string));
