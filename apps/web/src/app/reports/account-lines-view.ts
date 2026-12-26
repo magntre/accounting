@@ -1,6 +1,6 @@
 import type { AccountBalance, AccountLine, AccountLinesPage, Money } from '../../../../../libs/api/src/routes.ts';
 import { formatDay } from '../../../../../libs/web/src/format.ts';
-import { figure, standing, unsettledNotes } from './report-texts.ts';
+import { closedNote, figure, standing, unsettledNotes } from './report-texts.ts';
 
 const kinds: Record<string, string> = { opening: 'Opening balances', bank: 'Bank line', reversal: 'Reversal' };
 const documentKinds: Record<string, string> = { invoice: 'Invoice', bill: 'Bill' };
@@ -32,6 +32,7 @@ export function accountLinesView(page: AccountLinesPage) {
     account: `${page.account.code} ${page.account.name}`,
     title: `${formatDay(page.from, 0)} to ${formatDay(page.to, 0)}. ${standing(page, 'period')}`,
     ...unsettledNotes(page.unsettled, 'the books'),
+    closed: closedNote(page),
     before: balance(`Balance before ${formatDay(page.from, 0)}`, page.balanceBefore),
     atEnd: balance(`Balance at ${formatDay(page.to, 0)}`, page.balanceAtEnd).map((held) =>
       page.next === null ? held : { ...held, label: `${held.label} (lines in between are not shown yet)` },

@@ -22,6 +22,13 @@ after ticking.
 In the first three reports, choose an account's name to see the entries behind
 its figure.
 
+## Closed books
+
+A report whose last day is within [closed books](closing-the-books.md) says
+**The books are closed through** that day, under its title and in the downloaded
+file. An owner can reopen them, so this is not the same as **Final**, which a
+report says only when the ledger takes no more entries for its days.
+
 ## Money in other currencies
 
 The balance sheet shows an account in another currency at the rate of its date,

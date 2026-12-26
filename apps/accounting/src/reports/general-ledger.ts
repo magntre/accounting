@@ -30,6 +30,7 @@ export type GeneralLedger = {
   homeCurrency: string;
   unsettled: Unsettled;
   final: boolean;
+  closedThrough: string | null;
 };
 
 type Read = { account: ChartAccount; line: LedgerLine };
@@ -95,5 +96,5 @@ export async function generalLedger(
     };
   });
   lines.sort((a, b) => order(a.date, b.date) || order(a.entryId, b.entryId) || order(a.code, b.code));
-  return { lines, homeCurrency: held.currency, unsettled: held.unsettled, final: found.final };
+  return { lines, homeCurrency: held.currency, unsettled: held.unsettled, final: found.final, closedThrough: held.closedThrough };
 }

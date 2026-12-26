@@ -4,7 +4,7 @@ import { formatAmount, knownCurrency } from '../money.ts';
 import type { GeneralLedger } from './general-ledger.ts';
 import { ages } from './owed.ts';
 
-type Noted = { unsettled: Unsettled; final: boolean };
+type Noted = { unsettled: Unsettled; final: boolean; closedThrough: string | null };
 
 function amount(money: Money | null): Cell {
   if (!money) return '';
@@ -25,11 +25,13 @@ function unbooked({ count, postings }: Unsettled): string {
   return [`${count} postings up to this date are not booked in the ledger`, ...faults].filter(Boolean).join('; ');
 }
 
-function notes({ unsettled, final }: Noted, oneMoment = true, openBecause = 'the ledger can still take entries for this period'): string {
+const closedNote = (through: string | null) => (through ? `the books are closed through ${through}; an owner can reopen them` : '');
+
+function notes({ unsettled, final, closedThrough }: Noted, oneMoment = true, openBecause = 'the ledger can still take entries for this period'): string {
   const waiting = unbooked(unsettled);
   const open = final ? '' : `not final: ${openBecause}`;
   const piecemeal = oneMoment ? '' : 'accounts of the chart only, read one by one and not at one moment';
-  return [waiting, open, piecemeal].filter(Boolean).join('; ');
+  return [waiting, open, closedNote(closedThrough), piecemeal].filter(Boolean).join('; ');
 }
 
 function noted(header: string[], rows: Cell[][], note: string): string {
@@ -289,8 +291,8 @@ export function balanceSheetCsv(report: BalanceSheet): string {
   return statementCsv(report, 'previous balance date', [['Assets less liabilities and equity', report.difference]], [], late);
 }
 
-export function fxPositionCsv({ currency, rows, difference, unsettled }: FxPosition): string {
-  const note = unbooked(unsettled);
+export function fxPositionCsv({ currency, rows, difference, unsettled, closedThrough }: FxPosition): string {
+  const note = [unbooked(unsettled), closedNote(closedThrough)].filter(Boolean).join('; ');
   return noted(
     ['kind', 'code', 'name', 'currency', 'balance', `carried ${currency}`, 'rate', 'quote', 'rate date', 'source', `value ${currency}`, `difference ${currency}`, 'note'],
     [

@@ -28,6 +28,7 @@ const report = (date: string): TrialBalance => ({
   ],
   totals: [{ currency: 'NZD', decimals: 2, debits: money('123457101562'), credits: money('123457101562'), balanced: true, home: true }],
   unsettled: { count: 1, postings: [{ key: 'invoice:1', date: '2026-03-30', state: 'pending', refusal: null }] },
+  closedThrough: '2026-03-31',
 });
 
 const lines = (code: string, from: string, to: string): AccountLinesPage => ({
@@ -45,6 +46,7 @@ const lines = (code: string, from: string, to: string): AccountLinesPage => ({
   final: false,
   lockedThrough: '',
   unsettled: { count: 0, postings: [] },
+  closedThrough: null,
 });
 
 const figures = (amount: string, earlier: string, change: string) => ({ amount: money(amount), earlier: money(earlier), change: money(change) });
@@ -74,6 +76,7 @@ const profit = (from: string, to: string): ProfitAndLoss => ({
   final: false,
   changedWhileReading: false,
   unsettled: { count: 0, postings: [] },
+  closedThrough: null,
 });
 
 const sheet = (date: string): BalanceSheet => {
@@ -95,6 +98,7 @@ const sheet = (date: string): BalanceSheet => {
     final: false,
     changedWhileReading: false,
     unsettled: { count: 0, postings: [] },
+    closedThrough: null,
   };
 };
 

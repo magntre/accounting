@@ -22,10 +22,11 @@ const receivable: OwedSide = {
   totals: [totals('12500')],
   control: [control('12500', '12500', '0')],
 };
-const report: Owed = { date: '2026-03-31', currency: 'NZD', oneMoment: true, final: false, receivable, payable: nothing, unsettled: { count: 0, postings: [] } };
+const report: Owed = { date: '2026-03-31', currency: 'NZD', oneMoment: true, final: false, receivable, payable: nothing, unsettled: { count: 0, postings: [] }, closedThrough: null };
 
 test('each contact is summed by age, and each document says how late it is', () => {
   const view = owedView(report);
+  assert.equal(owedView({ ...report, closedThrough: '2026-09-30' }).closed, 'The books are closed through 30 Sep 2026. An owner can reopen them.');
   assert.equal(view.title, 'As at the end of 31 Mar 2026. These figures may still change.');
   const [ours, theirs] = view.sides;
   const [table] = ours!.tables;
