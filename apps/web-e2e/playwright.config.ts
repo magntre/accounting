@@ -29,7 +29,8 @@ export default defineConfig({
     },
   },
   projects: [
-    { name: 'laptop-light', use: { ...laptop, colorScheme: 'light' } },
+    { name: 'laptop-light', testIgnore: 'payroll.spec.ts', use: { ...laptop, colorScheme: 'light' } },
     { name: 'phone-light', testMatch: 'app.spec.ts', use: { ...devices['Pixel 7'], viewport: { width: 390, height: 844 }, colorScheme: 'light' } },
+    { name: 'payroll', testMatch: 'payroll.spec.ts', use: { ...laptop, colorScheme: 'light' } },
   ],
 });

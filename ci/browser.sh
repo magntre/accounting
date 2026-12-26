@@ -10,4 +10,4 @@ if [ "${GITHUB_EVENT_NAME:-}" = pull_request ] &&
   exit 0
 fi
 [ "${CI:-}" != true ] || chmod -R go-rwx apps/accounting/src apps/accounting/migrations proto
-./dev e2e
+E2E_ONLY=accounting ./dev e2e

@@ -10,6 +10,23 @@ project="accounting-e2e-$$-$(basename "$staging" | tr -dc 'a-z0-9')"
 checkout=$(printf %s "$root" | cksum | cut -d " " -f 1)
 export E2E_STAGING="$staging" E2E_IMAGE="accounting-web-e2e:$checkout"
 export E2E_APP_IMAGE="accounting-e2e-app:$checkout"
+export E2E_PAYROLL_IMAGE="accounting-e2e-payroll:$checkout"
+case ${E2E_ONLY:-} in
+  '') apps='accounting payroll' ;;
+  accounting)
+    apps=accounting
+    set -- --project=laptop-light --project=phone-light "$@"
+    ;;
+  payroll)
+    apps=payroll
+    set -- --project=payroll "$@"
+    ;;
+  *)
+    echo "E2E_ONLY is accounting or payroll" >&2
+    exit 2
+    ;;
+esac
+
 pulling=
 compose() {
   docker compose -p "$project" -f "$here/compose.yaml" "$@"
@@ -29,18 +46,20 @@ echo "accounting at $(git -C "$root" rev-parse --short HEAD)${dirty:+ with uncom
 docker compose -p "$project" -f "$here/compose.yaml" pull --quiet database &
 pulling=$!
 if [ -n "${CI:-}" ]; then
-  compose --progress plain build browser accounting
+  compose --progress plain build browser $apps
 else
-  compose build --quiet browser accounting
+  compose build --quiet browser $apps
 fi
 wait "$pulling" || echo "the database image was not fetched ahead; starting the stack tries again" >&2
 pulling=
-docker run --rm --network none --entrypoint ls "$E2E_APP_IMAGE" \
-  dist/libs/platform/proto/token.proto dist/libs/ledger/proto/ledger.proto
-docker run --rm --network none --entrypoint sh "$E2E_APP_IMAGE" -c \
-  'ls "$ACCOUNTING_WEB_ROOT/index.html" && found=$(find /app -path "*/apps/accounting/test" -o -path "*/libs/signin/test") && echo "test paths in the image: ${found:-none}" && test -z "$found"'
+if [ "$apps" != payroll ]; then
+  docker run --rm --network none --entrypoint ls "$E2E_APP_IMAGE" \
+    dist/libs/platform/proto/token.proto dist/libs/ledger/proto/ledger.proto
+  docker run --rm --network none --entrypoint sh "$E2E_APP_IMAGE" -c \
+    'ls "$ACCOUNTING_WEB_ROOT/index.html" && found=$(find /app -path "*/apps/accounting/test" -o -path "*/libs/signin/test") && echo "test paths in the image: ${found:-none}" && test -z "$found"'
+fi
 tests=0
-if compose up --detach --wait --quiet-pull pages accounting; then
+if compose up --detach --wait --quiet-pull pages $apps; then
   compose run --rm -T browser "$@" || tests=$?
 else
   tests=$?

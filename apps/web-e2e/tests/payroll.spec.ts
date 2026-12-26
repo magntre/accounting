@@ -1,0 +1,26 @@
+import { accessibilityFaults, expect, test } from './fixtures.ts';
+
+test.use({ baseURL: 'https://payroll:8443', signsIn: true });
+
+test('hours are entered and approved, and a pay run of them is calculated', async ({ page }) => {
+  await page.goto('/signin');
+  await page.getByRole('button', { name: 'Sign in with Test provider' }).click();
+  await expect(page.getByRole('heading', { name: 'Hours' })).toBeVisible();
+
+  await page.goto('/?day=2026-08-03');
+  await page.getByRole('button', { name: 'Enter Aroha Example, 3 Aug' }).click();
+  await page.getByLabel('Ordinary hours').fill('8');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await page.getByRole('button', { name: 'Approve 1 waiting' }).click();
+  await expect(page.getByRole('cell', { name: /^8(\.00)? Approved/i }).first()).toBeVisible();
+  expect(await accessibilityFaults(page)).toEqual([]);
+
+  await page.getByRole('link', { name: 'Pay runs' }).click();
+  await page.getByRole('button', { name: 'Calculate a run' }).click();
+  await page.getByLabel('First day of the period').fill('2026-08-03');
+  await page.getByLabel('Pay date').fill('2026-08-12');
+  await page.getByRole('button', { name: 'Calculate', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Aroha Example' })).toBeVisible();
+  await expect(page.getByRole('row', { name: 'Gross pay' }).getByRole('cell')).toHaveText('$240.00');
+  expect(await accessibilityFaults(page)).toEqual([]);
+});
