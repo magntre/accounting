@@ -1,12 +1,29 @@
-import { routes } from '../../../../../libs/api/src/routes.ts';
-import { filesAt, type AttachedFile } from '../bank/line-files-api.ts';
+import { computed, linkedSignal } from '@angular/core';
+import { routes, type ShownPermission } from '../../../../../libs/api/src/routes.ts';
 import type { Api } from '../api.ts';
+import type { AttachedFile } from '../files/files-api.ts';
+import { FilesStore, type Holder } from '../files/files-state.ts';
 
 export type FilesOf = 'sales' | 'purchases' | 'draft';
+export type Reader = { readonly user: { readonly name: string }; readonly permissions?: readonly ShownPermission[] } | undefined;
 
-const lists: Record<FilesOf, string> = { sales: routes.salesInvoiceFiles, purchases: routes.purchaseBillFiles, draft: routes.purchaseDraftFiles };
+const held: Record<FilesOf, Omit<Holder, 'id'>> = {
+  sales: { list: routes.salesInvoiceFiles, remove: routes.salesInvoiceFileRemove, noun: 'invoice' },
+  purchases: { list: routes.purchaseBillFiles, remove: routes.purchaseBillFileRemove, noun: 'bill' },
+  draft: { list: routes.purchaseDraftFiles, remove: routes.purchaseDraftFileRemove, noun: 'draft' },
+};
 
-export const documentFiles = async (api: Api, of: FilesOf, id: string) => (await filesAt(api, lists[of], id)).files;
+export const holderOf = (of: FilesOf, id: string): Holder => ({ ...held[of], id });
+
+export function mayWithFiles(of: FilesOf, permissions: readonly ShownPermission[] = []) {
+  const has = (permission: ShownPermission) => permissions.includes(permission);
+  const read = has('files.read');
+  return {
+    read,
+    add: read && has(of === 'draft' ? 'purchases.drafts.write' : 'documents.files.add'),
+    remove: read && has(of === 'draft' ? 'purchases.drafts.write' : 'documents.files.remove'),
+  };
+}
 
 export const isImage = ({ type }: AttachedFile) => type === 'image/jpeg' || type === 'image/png';
 
@@ -25,5 +42,49 @@ export function rememberOpen(store: () => Storage, person: string, open: boolean
     store().setItem(key(person), open ? 'open' : 'closed');
   } catch {
     return;
+  }
+}
+
+export class PageFiles {
+  readonly #person;
+  readonly #storage;
+  readonly may;
+  readonly noun;
+  readonly store;
+  readonly ready;
+  readonly open;
+  readonly picked;
+  readonly chosen;
+
+  constructor(api: Api, of: FilesOf, id: () => string, reader: () => Reader, storage: () => Storage) {
+    this.#storage = storage;
+    this.#person = computed(() => reader()?.user.name ?? '');
+    this.may = computed(() => mayWithFiles(of, reader()?.permissions));
+    this.noun = held[of].noun;
+    this.store = computed(() => new FilesStore(api, holderOf(of, id())));
+    this.ready = computed(() => {
+      const now = this.store().state();
+      return now.kind === 'ready' ? now : undefined;
+    });
+    this.open = linkedSignal(() => rememberedOpen(storage, this.#person()));
+    this.picked = linkedSignal({ source: this.store, computation: () => '' });
+    this.chosen = computed(() => {
+      const all = this.ready()?.files ?? [];
+      return all.find((file) => file.id === this.picked()) ?? all[0];
+    });
+  }
+
+  toggle(): void {
+    const open = !this.open();
+    rememberOpen(this.#storage, this.#person(), open);
+    this.open.set(open);
+  }
+
+  async add(file: File): Promise<void> {
+    const store = this.store();
+    const added = await store.add(file);
+    if (added === undefined || store !== this.store()) return;
+    this.picked.set(added);
+    this.open.set(true);
   }
 }

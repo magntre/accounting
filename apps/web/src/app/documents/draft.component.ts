@@ -12,10 +12,12 @@ import { draftView, mayApprove, mayDiscard } from './draft-view.ts';
 import { discardDraft, oneDraft } from './drafts-api.ts';
 import { documentsProblem } from './documents-view.ts';
 import { FilePanelComponent } from './file-panel.component.ts';
+import { FilesLinkComponent } from './files-link.component.ts';
+import { pageFiles } from './files-parts.ts';
 
 @Component({
   selector: 'app-draft',
-  imports: [ApproveDraftComponent, FilePanelComponent, NoticeComponent, PageComponent, RouterLink],
+  imports: [ApproveDraftComponent, FilePanelComponent, FilesLinkComponent, NoticeComponent, PageComponent, RouterLink],
   template: `
     @let shown = view();
     <app-page [heading]="shown?.title ?? 'Draft bill'">
@@ -42,7 +44,10 @@ import { FilePanelComponent } from './file-panel.component.ts';
         <div class="beside">
           <div>
           <section>
-            <h2 id="lines">Lines</h2>
+            <div class="titled">
+              <h2 id="lines">Lines</h2>
+              <app-files-link [files]="files" />
+            </div>
             <p class="muted">Amounts include any GST.</p>
             @if (shown.lines.length) {
               <table class="rows" aria-labelledby="lines">
@@ -101,7 +106,7 @@ import { FilePanelComponent } from './file-panel.component.ts';
             </section>
           }
           </div>
-          <app-file-panel of="draft" [id]="id()" />
+          <app-file-panel [files]="files" />
         </div>
       }
     </app-page>
@@ -158,6 +163,7 @@ export class DraftComponent {
   readonly #router = inject(Router);
   readonly #host = inject<ElementRef<HTMLElement>>(ElementRef);
   readonly #injector = inject(Injector);
+  protected readonly files = pageFiles('draft', () => this.id());
   protected readonly problem = documentsProblem;
   protected readonly asking = signal(false);
   protected readonly discarding = signal(false);
