@@ -1,5 +1,9 @@
 # GST returns
 
+The commands use `books` and `$MAGNTRE_HOME` as set up under
+[Books](../../deploy/README.md#books) for the installation bundle. `<tenant>` is
+the id in `$MAGNTRE_HOME/tenant`.
+
 Nothing is sent to Inland Revenue from here: you file the return with them and
 then record it. `POST /api/tax/returns/preview` answers the boxes of a return and
 what is behind them. Each preview is kept, so that it can be filed by its `id`
@@ -29,7 +33,7 @@ booked. When box 15 differs from the tax of the items, the difference is posted
 between the accounts with the roles `tax` and `tax_rounding`, dated the period
 end. A difference over one cent for each taxed item needs a `note`. If the ledger
 refuses that posting, no later return is recorded until the cause is fixed and
-`accounting tax post-rounding --tenant <tenant> --period <end>` has sent it again.
+`books tax post-rounding --tenant <tenant> --period <end>` has sent it again.
 
 It answers `refused`, status 400, with the code `no_preview` (preview again),
 `period_open` (wait until the period has ended), `filed`, `earlier_period`
@@ -78,7 +82,7 @@ count without choices: the items that count in it and the late items included
 by default. It leaves purchases whose supply information is not held:
 
 ```sh
-accounting tax mark-external --tenant <tenant> --period 2024-09-30
+books tax mark-external --tenant <tenant> --period 2024-09-30
 ```
 
 It cannot yet be undone. `GET /api/tax/returns` lists what is recorded, newest first, and says

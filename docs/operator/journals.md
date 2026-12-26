@@ -1,5 +1,9 @@
 # Journals
 
+The commands use `books` and `$MAGNTRE_HOME` as set up under
+[Books](../../deploy/README.md#books) for the installation bundle. `<tenant>` is
+the id in `$MAGNTRE_HOME/tenant`.
+
 A journal is an entry made by hand, for year-end entries and residues. It is in
 the home currency, is dated after the opening entry if there is one, its debits
 equal its credits, and each of 2 to 50 lines names an account by `code`. Bank
@@ -24,8 +28,8 @@ without a code is in no GST return.
 How GST on a journal is treated is to be confirmed by Inland Revenue.
 
 ```sh
-accounting journal book --tenant T < journal.json
-accounting journal book --tenant T --book --by NAME < journal.json
+books journal book --tenant <tenant> < journal.json
+books journal book --tenant <tenant> --book --by NAME < journal.json
 ```
 
 The first shows the journal and writes nothing. The file is JSON:
