@@ -51,6 +51,7 @@ export class BankController {
         id: aString('The id of the bank account'),
         before: aString('The `next` of the page before this one'),
         open: aChoice('Only the lines still to be coded, and the held ones'),
+        line: aString('A line’s id: answers the page that holds it, in place of `before`'),
       },
       ['id'],
     ),
@@ -60,12 +61,14 @@ export class BankController {
     @Param('id') account: string,
     @Query('before') before: unknown,
     @Query('open') open: unknown,
+    @Query('line') line: unknown,
   ): Promise<BankLines> {
     const place = typeof before === 'string' ? placeOf(before) : undefined;
     if (before !== undefined && !place) throw new ApiError('bad_request');
-    const page = await linePage(this.#database, request.session!.tenant, account, place, flag(open));
+    if (line !== undefined && (typeof line !== 'string' || place)) throw new ApiError('bad_request');
+    const page = await linePage(this.#database, request.session!.tenant, account, place, flag(open), line);
     if (!page) throw new ApiError('not_found');
-    return { lines: page.lines.map(shown), next: page.next, open: page.open, held: page.held };
+    return { lines: page.lines.map(shown), next: page.next, open: page.open, held: page.held, newer: page.newer };
   }
 
   @Get(routes.heldLine)

@@ -18,7 +18,7 @@ import { contactProblem, ContactStore, type Typed } from './contact-state.ts';
       @if (now.kind === 'ready' && !now.contact.fromSender && !changing()) {
         <button action type="button" (click)="changing.set(true)">Change</button>
       }
-      <a back routerLink=".."><span aria-hidden="true">‹</span> All contacts</a>
+      <a back routerLink=".."><span aria-hidden="true">‹</span> Contacts</a>
       @switch (now.kind) {
         @case ('loading') {
           <p class="muted" role="status">Loading the contact…</p>

@@ -426,9 +426,19 @@ test('lines are paged newest first, without removed uploads, for their own tenan
   assert.equal((await linePage(server, theirs, id, undefined))!.lines[1].description, 'Later upload');
   assert.equal(await linePage(server, mine, id, undefined), undefined);
   const elsewhere = { date: '2026-04-03', id: randomUUID() };
-  assert.deepEqual(await linePage(server, theirs, id, elsewhere), { lines: [], next: null, open: null, held: null });
+  assert.deepEqual(await linePage(server, theirs, id, elsewhere), { lines: [], next: null, open: null, held: null, newer: false });
+  const last = second.lines[0].id;
+  const holds = (await linePage(server, theirs, id, undefined, false, last))!;
+  assert.deepEqual([holds.newer, holds.lines.at(-1)!.id, holds.lines.length], [true, last, 2]);
+  assert.equal((await linePage(server, theirs, id, undefined, false, first.lines[5].id))!.newer, false);
+  assert.equal(await linePage(server, theirs, id, undefined, false, randomUUID()), undefined);
+  assert.equal(await linePage(server, mine, id, undefined, false, last), undefined);
+  const [own] = await bankAccounts(server, mine, '100');
+  assert.equal(await linePage(server, mine, own.id, undefined, false, last), undefined);
   const toCode = (await linePage(server, theirs, id, undefined, true))!;
   assert.deepEqual([first.open, second.open, toCode.open], [null, null, 101]);
+  const followed = (await linePage(server, theirs, id, undefined, true, last))!;
+  assert.deepEqual([followed.newer, followed.lines.map((line) => line.id), followed.open], [true, [last], 101]);
 
   const [excluded, held, gone, early] = second.lines.concat(first.lines.slice(-3)).map((line) => line.id);
   assert.equal((await command(`bank exclude --line ${excluded} --reason private`, '', theirs))[0], exit.done);
