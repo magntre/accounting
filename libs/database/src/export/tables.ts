@@ -20,9 +20,9 @@ async function keyOf(client: PoolClient, table: string): Promise<string[]> {
   return rows.map(({ name }) => name);
 }
 
-type Column = { name: string; type: string };
+export type Column = { name: string; type: string };
 
-async function columnsOf(client: PoolClient, table: string, without?: string): Promise<Column[]> {
+export async function columnsOf(client: PoolClient, table: string, without?: string): Promise<Column[]> {
   const { rows } = await client.query<Column>(
     `SELECT attname AS name, format_type(atttypid, atttypmod) AS type FROM pg_attribute
      WHERE attrelid = $1::regclass AND attnum > 0 AND NOT attisdropped ORDER BY attnum`,
