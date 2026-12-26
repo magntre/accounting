@@ -295,7 +295,7 @@ export type LineFiles = { files: AttachedFile[]; storage: FileStorage };
 
 export type FileAdded = { id: string; added: boolean; storage: FileStorage };
 
-export type BankLines = { lines: BankLine[]; next: string | null; open: number | null; held: number | null };
+export type BankLines = { lines: BankLine[]; next: string | null; open: number | null; held: number | null; newer: boolean };
 
 export type HeldLine = { candidates: BankLine[] };
 

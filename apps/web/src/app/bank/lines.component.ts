@@ -68,6 +68,9 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
           } @else if (!now.lines.length) {
             <p>No lines in {{ now.account.label }} yet. <a routerLink="/bank/imports">Take in a bank file</a> to start.</p>
           } @else {
+            @if (now.newer) {
+              <p><button type="button" (click)="newest()">Show the newest lines</button></p>
+            }
             <p class="muted">{{ store.onlyOpen() ? (now.held ? 'Choose a line to code it, or a held one to say what it is.' : 'Choose a line to code it.') : 'Choose a line to code it, a coded one to take it back, a held one to say what it is, or a left-out one to put it back.' }}</p>
             <table class="rows">
               <caption class="muted">{{ now.account.label }}, newest first</caption>
@@ -78,12 +81,15 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
                   <th scope="col" class="amount">Amount</th>
                 </tr>
               </thead>
-              <tbody (keydown)="move($event)" (focusin)="hold($event)">
+              <tbody data-section="bank" (keydown)="move($event)" (focusin)="hold($event)">
                 @for (line of now.lines; track line.id; let index = $index) {
-                  <tr class="line" [attr.data-line]="line.id" [tabindex]="index === held() ? 0 : -1" (click)="toggle(line)">
+                  <tr class="line" [class.asked]="line.id === now.asked" [attr.data-line]="line.id" [tabindex]="index === held() ? 0 : -1" (click)="toggle(line)">
                     <td class="day">{{ day(line.date) }}</td>
                     <td class="details">
                       {{ line.description }}
+                      @if (line.id === now.asked) {
+                        <span class="muted">The line you followed</span>
+                      }
                       @if (line.excluded !== null) {
                         <span class="muted">Left out: {{ line.excluded }}</span>
                       }
@@ -146,6 +152,12 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
     tr.line {
       cursor: pointer;
     }
+    tr.asked td {
+      background: var(--section-pale);
+    }
+    tr.asked td:first-child {
+      box-shadow: inset var(--mark) 0 0 var(--section);
+    }
     .details span {
       display: block;
       font-weight: 400;
@@ -155,7 +167,7 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 export class BankLinesComponent {
   readonly #location = inject(Location);
   readonly #query = inject(ActivatedRoute).snapshot.queryParamMap;
-  protected readonly store = new LinesStore(inject(API), this.#query.get('show') !== 'all', this.#query.get('account'));
+  protected readonly store = new LinesStore(inject(API), this.#query.get('show') !== 'all', this.#query.get('account'), this.#query.get('line'));
   protected readonly open = signal('');
   protected readonly held = signal(0);
   protected readonly notice = signal('');
@@ -166,7 +178,7 @@ export class BankLinesComponent {
   protected readonly amount = formatAmount;
 
   constructor() {
-    void this.store.load();
+    void this.store.load().then(() => this.#point());
   }
 
   protected day(date: string): string {
@@ -176,6 +188,22 @@ export class BankLinesComponent {
   protected counted(open: number, held: number | null): string {
     const toCode = `${open} ${open === 1 ? 'line' : 'lines'} to code`;
     return held ? `${toCode}, ${held} held ${held === 1 ? 'line waits' : 'lines wait'} for a decision` : toCode;
+  }
+
+  protected newest(): void {
+    this.held.set(0);
+    this.open.set('');
+    void this.store.load().then(() => this.#focus('h1'));
+  }
+
+  #point(): void {
+    const now = this.store.state();
+    if (now.kind !== 'ready') return;
+    if (now.lost) this.notice.set('That line is not in this list any more. The newest lines are shown.');
+    const index = now.lines.findIndex((line) => line.id === now.asked);
+    if (index < 0) return;
+    this.held.set(index);
+    this.#focus(`tr[data-line="${CSS.escape(now.asked)}"]`);
   }
 
   protected choose(id: string): void {
@@ -298,6 +326,10 @@ export class BankLinesComponent {
   }
 
   #focus(selector: string): void {
-    afterNextRender(() => this.#host.nativeElement.querySelector<HTMLElement>(selector)?.focus(), { injector: this.#injector });
+    afterNextRender(() => {
+      const found = this.#host.nativeElement.querySelector<HTMLElement>(selector);
+      found?.focus();
+      if (found?.matches('.asked')) found.scrollIntoView({ block: 'center' });
+    }, { injector: this.#injector });
   }
 }
