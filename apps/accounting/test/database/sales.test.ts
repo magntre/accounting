@@ -398,3 +398,15 @@ test('the due date of the newest delivery taken is what is owed by, and one with
   assert.equal((await sent({}, '2026-07-09T03:00:00Z')).outcome, 'UNCHANGED');
   assert.deepEqual(await due(), [null, null]);
 });
+
+test('each recorded line keeps its own description', async () => {
+  const lines = [
+    { ...line, description: 'Design', net: nzd('60000'), tax: nzd('9000') },
+    { ...line, description: 'Travel', net: nzd('40000'), tax: nzd('6000') },
+  ];
+  assert.deepEqual(await send('described', 'INV-DESCRIBED', [], { lines, billing_date: '2026-07-15' }), { outcome: 'ACCEPTED' });
+  const kept = await inTenant(`SELECT l.description FROM document_lines l
+    JOIN documents d ON d.tenant_id = l.tenant_id AND d.id = l.document_id
+    WHERE d.number = 'INV-DESCRIBED' ORDER BY l.position`);
+  assert.deepEqual(kept, [{ description: 'Design' }, { description: 'Travel' }]);
+});

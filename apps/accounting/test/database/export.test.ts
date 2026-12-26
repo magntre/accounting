@@ -165,7 +165,12 @@ test('the readable files follow the books: names for ids, unpaid documents, the 
         number,
         removedAt,
       );
-      await add('INSERT INTO document_lines VALUES ($1, $2, 1, $3, 1000, 150, 1150)', id, account);
+      await add(
+        `INSERT INTO document_lines (tenant_id, document_id, position, account_id, net, tax, gross, description)
+         VALUES ($1, $2, 1, $3, 1000, 150, 1150, 'Consulting')`,
+        id,
+        account,
+      );
     }
     await add(
       `INSERT INTO bank_accounts (tenant_id, id, account_id, label, currency, first_date, mapping)
@@ -247,7 +252,10 @@ test('the readable files follow the books: names for ids, unpaid documents, the 
   assert.ok(rows('6-gst-return-2027-05-31-version-2').some((row) => row.startsWith('state,,accepted,')));
   assert.ok(rows('6-gst-return-2027-05-31').some((row) => row.startsWith('box,15,1.50,')));
   assert.ok(!found.has('plain/6-gst-return-2027-03-31.csv'));
-  const listed: { name: string; sha256: string }[] = JSON.parse(found.get('manifest.json')!.toString()).plain;
+  const manifest = JSON.parse(found.get('manifest.json')!.toString());
+  const listed: { name: string; sha256: string }[] = manifest.plain;
+  const { files } = manifest.tables.find(({ table }: { table: string }) => table === 'document_lines');
+  assert.match(found.get(files[0].name)!.toString(), /,description\r\n[^\r]+,Consulting\r\n/);
   assert.deepEqual(listed.map(({ name }) => name), [...found.keys()].filter((name) => name.startsWith('plain/')));
   for (const { name, sha256 } of listed) assert.equal(createHash('sha256').update(found.get(name)!).digest('hex'), sha256);
 });

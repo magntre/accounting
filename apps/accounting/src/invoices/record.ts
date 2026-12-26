@@ -169,13 +169,13 @@ async function create(
   );
   if (!rowCount) return 'NUMBER_IN_USE';
   const taxRows: (string | null)[] = [];
-  for (const [index, { code, reason, net, tax, gross }] of booking.lines.entries()) {
+  for (const [index, { code, reason, description, net, tax, gross }] of booking.lines.entries()) {
     const position = index + 1;
     const amounts = [net, tax, gross].map(String);
     await client.query(
-      `INSERT INTO document_lines (tenant_id, document_id, position, account_id, net, tax, gross)
-       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-      [tenant, id, position, books.accounts.sales, ...amounts],
+      `INSERT INTO document_lines (tenant_id, document_id, position, account_id, net, tax, gross, description)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+      [tenant, id, position, books.accounts.sales, ...amounts, description],
     );
     const taxRow = books.settings ? randomUUID() : null;
     taxRows.push(taxRow);

@@ -1411,6 +1411,10 @@ with an open amount that
 is its total less what was paid by that date, and with no bank line paying it: its
 later payments are booked against that entry. Otherwise it is held.
 
+The lines recorded for a booked invoice keep their descriptions, and the export
+of everything carries them. A line of no amount is not recorded. An invoice
+matched to an open item has that item's lines, which have no description.
+
 A held delivery posts nothing, and sending it again unchanged leaves it held:
 
 ```sh
