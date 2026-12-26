@@ -1,3 +1,4 @@
+import type { PoolClient } from 'pg';
 import { isTenant as isUuid, type Database } from '../database/database.ts';
 import { pageOf, pageSize, type Place } from './pages.ts';
 
@@ -20,6 +21,18 @@ const listed = `bank_line_versions v JOIN bank_lines l ON l.tenant_id = v.tenant
 const uncoded = 'm.id IS NULL AND l.excluded_reason IS NULL AND NOT l.held AND l.gone_at IS NULL AND v.line_date >= b.first_date';
 
 const waiting = 'l.held AND l.gone_at IS NULL AND l.excluded_reason IS NULL AND v.line_date >= b.first_date';
+
+export async function lineCounts(client: PoolClient, tenant: string, account?: string) {
+  const counted = (condition: string, open: number) => `SELECT v.bank_account_id AS account, ${open} AS open FROM ${listed}
+    WHERE v.tenant_id = $1 AND ($2::uuid IS NULL OR v.bank_account_id = $2) AND l.removed_at IS NULL AND ${current}
+      AND ${condition}`;
+  const { rows } = await client.query<{ account: string; open: number; held: number }>(
+    `SELECT account, sum(open)::int AS open, sum(1 - open)::int AS held
+     FROM (${counted(uncoded, 1)} UNION ALL ${counted(waiting, 0)}) counted GROUP BY account`,
+    [tenant, account ?? null],
+  );
+  return rows;
+}
 
 const columns = `l.id, v.line_date::text AS date, v.amount::text AS amount, v.currency, v.description,
   l.excluded_reason AS excluded, l.held, p.state AS coding`;
@@ -61,13 +74,7 @@ export async function linePage(
        ORDER BY v.line_date DESC, l.created_at DESC, coalesce(l.position, l.file_row, 0) DESC, l.id DESC LIMIT $5`,
       [tenant, account, before?.date ?? null, before?.id ?? null, pageSize + 1, openOnly],
     );
-    const counted = !openOnly || before
-      ? undefined
-      : await client.query<{ open: number; held: number }>(
-          `SELECT count(*) FILTER (WHERE ${uncoded})::int AS open, count(*) FILTER (WHERE ${waiting})::int AS held FROM ${listed}
-           WHERE v.tenant_id = $1 AND v.bank_account_id = $2 AND l.removed_at IS NULL AND ${current}`,
-          [tenant, account],
-        );
-    return { ...pageOf(rows), open: counted?.rows[0].open ?? null, held: counted?.rows[0].held ?? null };
+    const counted = !openOnly || before ? undefined : (await lineCounts(client, tenant, account))[0] ?? { open: 0, held: 0 };
+    return { ...pageOf(rows), open: counted?.open ?? null, held: counted?.held ?? null };
   });
 }

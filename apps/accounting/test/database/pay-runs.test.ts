@@ -5,6 +5,7 @@ import pg from 'pg';
 import { saveOpening, type Opening } from '../../src/books/opening-balances.ts';
 import { exit, run, type Host } from '../../src/commands.ts';
 import { Database } from '../../src/database/database.ts';
+import { menuFigures } from '../../src/menu/figures.ts';
 import { loadMigrations, migrate } from '../../src/database/migrations.ts';
 import type { Refused } from '../../src/refusal.ts';
 import { postingStore } from '../../src/outbox/store.ts';
@@ -357,6 +358,9 @@ test('the runs that are held or not booked yet are listed, and no other', async 
   assert.equal(((await saveOpening(server, listing, opening, who.by)) as Partial<Refused>).refused, undefined);
   const before = { ...early, reason: 'BEFORE_OPENING' };
   assert.deepEqual(await unbookedRuns(server, listing), [before, refused, waiting, held]);
+  const may = ['payroll.runs.read', 'postings.read', 'tax.returns.read'];
+  const figures = () => menuFigures(server, listing, (permission) => may.includes(permission), new Date());
+  assert.deepEqual(await figures(), { payRuns: { held: 2, notBooked: 2 }, refusedBookings: 2, gstReturn: null });
   assert.deepEqual(await listed(listing), [
     exit.done,
     [
@@ -367,4 +371,6 @@ test('the runs that are held or not booked yet are listed, and no other', async 
     ],
   ]);
   assert.deepEqual(await listed(randomUUID()), [exit.done, ['every pay run is booked or refused']]);
+  await store.settle(await posting('waiting'), { state: 'refused', refusal: 'ABANDONED' });
+  assert.equal((await figures()).refusedBookings, 2);
 });

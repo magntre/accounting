@@ -82,7 +82,7 @@ const client = {
     }
     if (text.startsWith('SELECT d.id, d.kind, d.number')) return { rows: [] };
     if (text.startsWith('SELECT l.id')) return { rows: [bankLine] };
-    if (text.startsWith('SELECT count(*) FILTER')) return { rows: [{ open: 4, held: 1 }] };
+    if (text.startsWith('SELECT account, sum(open)')) return { rows: [{ open: 4, held: 1 }] };
     if (text.startsWith('SELECT 1 FROM books')) return { rows: [] };
     if (text.startsWith('SELECT r.id, r.pay_date')) return (counted.push(values![0]), { rows: [{ id: 'week-27', payDate: '2026-07-08', lines: 0 }] });
     if (text.includes('SELECT c.id')) return { rows: [{ id: 'week-27', lines: 1, posting: { state: 'pending', sent: false }, reversal: null }] };
@@ -272,6 +272,8 @@ test('every route is listed with its permission', () => {
     ['GET /api/payroll/accounts', 'payroll.accounts.read'],
     ['GET /api/payroll/runs/unbooked', 'payroll.runs.read'],
     ['POST /api/payroll/accounts', 'payroll.accounts.update'],
+    ['GET /api/menu/figures', 'menu.read'],
+    ['GET /api/postings/refused', 'postings.read'],
   ]);
 });
 

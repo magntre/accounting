@@ -5,7 +5,7 @@ import pg from 'pg';
 import { Database } from '../../src/database/database.ts';
 import { loadMigrations, migrate } from '../../src/database/migrations.ts';
 import { listItems, removeItem } from '../../src/documents/open-items.ts';
-import { dismissHeld, listHeld, releaseHeld } from '../../src/invoices/held.ts';
+import { dismissHeld, countHeld, listHeld, releaseHeld } from '../../src/invoices/held.ts';
 import { postingStore } from '../../src/outbox/store.ts';
 import { servedMethods } from '../../../../libs/platform-target/src/method-table.ts';
 import type { DeliveryRequest } from '../../src/invoices/delivery.ts';
@@ -351,6 +351,8 @@ test('a held invoice is released once its cause is fixed, or dismissed', async (
   assert.equal((stale as { refused: { code: string }[] }).refused[0]!.code, 'held_changed');
   assert.equal((await send('held-9', 'INV-99', [], wrong)).reason, 'TAX_RATE');
   const page = (after?: string) => listHeld(server, tenant, { after, limit: 1 });
+  const counted = await server.withTenant(tenant, (client) => countHeld(client, tenant));
+  assert.equal(counted, (await listHeld(server, tenant)).invoices.length);
   const first = await page('held-');
   assert.deepEqual([first.invoices[0]!.invoiceId, first.next], ['held-2', 'held-2']);
   const second = await page(first.next!);
