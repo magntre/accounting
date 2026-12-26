@@ -3,12 +3,12 @@ import type { Clock } from '../../../../libs/signin/src/clock.ts';
 import { bodyReader } from '../../../../libs/signin/src/web/bodies.ts';
 import { clientAddress } from '../../../../libs/signin/src/web/client.ts';
 import { ApiError } from '../../../../libs/signin/src/web/errors.ts';
-import { RateLimit } from '../../../../libs/signin/src/web/limits.ts';
 import { noteFailure, sendError, type Response } from '../../../../libs/signin/src/web/response.ts';
 import { hostAllowed, securityHeaders } from '../../../../libs/signin/src/web/rules.ts';
 import type { Middleware } from '../../../../libs/signin/src/web/serve.ts';
 import type { Database } from '../database/database.ts';
 import type { AssistantEndpoints, Assistants } from './endpoints.ts';
+import { callLimits } from './limits.ts';
 import { reply, unreadable, type Reply } from './protocol.ts';
 import { LookupsBusy, roleOf } from './store.ts';
 import type { Toolbox } from './tools.ts';
@@ -16,9 +16,7 @@ import type { Toolbox } from './tools.ts';
 export const mcpPath = '/api/mcp';
 const metadataPath = '/.well-known/oauth-protected-resource';
 const described = [metadataPath, `${metadataPath}${mcpPath}`];
-const perMinute = 60;
 const atOnce = 2;
-const inAll = 10;
 const largestBody = 32 * 1024;
 
 type Request = IncomingMessage & { path: string; body?: unknown; route?: { path: string } };
@@ -36,15 +34,13 @@ export function mcpEndpoint(
   toolbox: Toolbox,
   now: Clock,
 ): Middleware<Response> {
-  const addresses = new RateLimit(apiPerAddress, now);
-  const everybody = new RateLimit(apiPerAddress * inAll, now);
-  const connections = new RateLimit(perMinute, now);
+  const limits = callLimits(now, apiPerAddress);
   const running = new Map<string, number>();
   const read = bodyReader({ json: largestBody });
   const metadata = `${origin.origin}${metadataPath}${mcpPath}`;
   const challenge = `Bearer resource_metadata="${metadata}", scope="books.reports books.bank"`;
 
-  const tooMany = (response: Response, wait: number) => {
+  const tooMany = (response: Response, wait: number): never => {
     response.setHeader('Retry-After', wait);
     throw new ApiError('too_many_requests');
   };
@@ -56,13 +52,13 @@ export function mcpEndpoint(
 
   const holder = async (request: Request, response: Response) => {
     const token = /^Bearer ([A-Za-z0-9._~+/-]+=*)$/i.exec(request.headers.authorization ?? '')?.[1];
-    const held = token ? await access.holder(token) : undefined;
+    const admitted = await limits.admit(token, clientAddress(request, proxies), (value) => access.holder(value));
+    if ('wait' in admitted) return tooMany(response, admitted.wait);
+    const { held } = admitted;
     if (!held) return unauthorized(response);
-    const wait = connections.take(held.connection);
-    if (wait) tooMany(response, wait);
+    const [tenant, user] = held.account.split('.') as [string, string];
     const role = await roleOf(database, held.account);
     if (!role) return unauthorized(response);
-    const [tenant, user] = held.account.split('.') as [string, string];
     return { tenant, user, role, scopes: held.scopes, connection: held.connection };
   };
 
@@ -105,9 +101,11 @@ export function mcpEndpoint(
       noteFailure(response, 'bad_request', undefined);
       return send(response, { status: 405 });
     }
-    const wait = addresses.take(clientAddress(request, proxies)) || everybody.take('');
-    if (wait) tooMany(response, wait);
-    if (resource) return send(response, { status: 200, body: access.resourceMetadata });
+    if (resource) {
+      const wait = limits.stranger(clientAddress(request, proxies));
+      if (wait) tooMany(response, wait);
+      return send(response, { status: 200, body: access.resourceMetadata });
+    }
     await answer(request, response);
   };
 

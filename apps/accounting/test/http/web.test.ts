@@ -1155,6 +1155,11 @@ test('an assistant calls the offered tools with its token, and nothing else take
   disabled = false;
   assert.equal((await send('POST', '/api/mcp', bearer, '{}')).status, 415);
 
+  const stranger = { ...posted, authorization: 'Bearer other' };
+  let strange = await asked('tools/list', undefined, stranger);
+  for (let tries = 0; strange.status === 401 && tries < 100; tries += 1) strange = await asked('tools/list', undefined, stranger);
+  assert.deepEqual([strange.status, (await asked('tools/list')).status], [429, 200]);
+
   const options = { host: '127.0.0.1', port: web.port, servername: 'localhost', ca: authority.cert, agent: false, method: 'POST', path: '/api/mcp' };
   for (const open of [1, 2].map(() => request({ ...options, headers: { host: 'localhost', ...posted, 'content-length': '2' } }))) {
     held.push(open);
