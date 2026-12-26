@@ -35,6 +35,7 @@ const built: Record<string, Pick<Route, 'loadComponent' | 'data'>> = {
   'purchases/contacts': { loadComponent: () => import('./contacts/contacts.component.ts').then((file) => file.ContactsComponent) },
   'settings/chart': { loadComponent: () => import('./books/chart.component.ts').then((file) => file.ChartComponent) },
   'settings/opening': { loadComponent: () => import('./books/opening.component.ts').then((file) => file.OpeningComponent) },
+  'settings/journals': { loadComponent: () => import('./journals/journals.component.ts').then((file) => file.JournalsComponent) },
   'bank/accounts': { loadComponent: () => import('./bank/accounts.component.ts').then((file) => file.BankAccountsComponent) },
   'bank/imports': { loadComponent: () => import('./bank/upload.component.ts').then((file) => file.BankUploadComponent) },
   'bank/lines': { loadComponent: () => import('./bank/lines.component.ts').then((file) => file.BankLinesComponent) },
@@ -71,6 +72,11 @@ export const routes: Routes = [
         path: 'overview/refused',
         title: titled('Refused bookings'),
         loadComponent: () => import('./overview/refused.component.ts').then((file) => file.RefusedBookingsComponent),
+      },
+      {
+        path: 'settings/journals/:id',
+        title: titled('Journal'),
+        loadComponent: () => import('./journals/journal.component.ts').then((file) => file.JournalComponent),
       },
       {
         path: 'sales/invoices/:id',

@@ -10,7 +10,7 @@ test('every page sits under its section, once, with a permission', () => {
     assert.ok(section.pages.length > 0, section.id);
     for (const page of section.pages) {
       assert.ok(page.path.startsWith(`${section.id}/`), page.path);
-      assert.equal(page.permission, `${section.id}.read`, page.path);
+      assert.equal(page.permission, page.path === 'settings/journals' ? 'journals.read' : `${section.id}.read`, page.path);
     }
   }
 });
@@ -39,6 +39,7 @@ test('a page outside the second row marks the one it was reached from', () => {
   assert.equal(listedAt('/sales/invoices/9f'), 'sales/invoices');
   assert.equal(listedAt('/purchases/bills/9f?from=list'), 'purchases/bills');
   assert.equal(listedAt('/purchases/bills'), 'purchases/bills');
+  assert.equal(listedAt('/settings/journals/new?from=9f'), 'settings/journals');
 });
 
 test('every section has its own colour and pale tint, light and dark', () => {

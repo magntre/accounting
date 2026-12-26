@@ -33,6 +33,10 @@ When you want one: [Authenticator](authenticator.md).
 - [Held invoices](held-invoices.md)
 - [Contacts](contacts.md)
 
+## Entries made by hand
+
+- [Journals](journals.md)
+
 ## Reports and GST
 
 - [Reports](reports.md)
