@@ -162,5 +162,6 @@ export function reason(error: unknown): string {
 }
 
 export function dollars({ minor }: Money): string {
-  return `${minor / 100n}.${String(minor % 100n).padStart(2, '0')}`;
+  const size = minor < 0n ? -minor : minor;
+  return `${minor < 0n ? '-' : ''}${size / 100n}.${String(size % 100n).padStart(2, '0')}`;
 }

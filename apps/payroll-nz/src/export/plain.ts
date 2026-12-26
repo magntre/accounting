@@ -1,0 +1,171 @@
+import type { Cell } from '../../../../libs/database/src/export/csv.ts';
+import { readMe as describe, type PlainFile, type Row } from '../../../../libs/database/src/export/plain.ts';
+import type { CalculatedPay } from '../../../../libs/payroll-nz/src/nz/calc/pay-run.ts';
+import type { Money } from '../../../../libs/payroll-nz/src/run/money.ts';
+import { dollars } from '../compare.ts';
+import { decimalOf } from '../records/cells.ts';
+import { readBack } from '../runs/stored.ts';
+
+const text = (value: Row[string] | undefined) => (value as string | null) ?? '';
+const amount = (money: Money): Cell => ({ number: dollars(money) });
+const hours = (hundredths: Row[string] | undefined): Cell => ({ number: decimalOf(BigInt(text(hundredths))) });
+
+const latest = (table: 'hours' | 'leave') =>
+  `NOT EXISTS (SELECT FROM ${table} n WHERE n.tenant_id = t.tenant_id AND n.replaces = t.id)`;
+
+const ofEmployment = `JOIN employments m ON m.tenant_id = t.tenant_id AND m.id = t.employment_id
+  JOIN employees e ON e.tenant_id = m.tenant_id AND e.id = m.employee_id`;
+
+const who: PlainFile['columns'] = [
+  ['employee', 'The code of the employee.'],
+  ['name', 'Their name.'],
+  ['role', 'The role of the employment.'],
+];
+const named = ({ code, name, role }: Row) => [text(code), text(name), text(role)];
+
+export const plainFiles: PlainFile[] = [
+  {
+    name: 'plain/1-employees.csv',
+    about: 'Everyone on the books of the employer.',
+    columns: [
+      ['employee', 'The code of the employee.'],
+      ['name', 'Their name.'],
+      ['born', 'Date of birth.'],
+      ['IRD number ends', 'The last digits of the number. Empty when not given.'],
+      ['bank account ends', 'The last digits of the account. Empty when not given.'],
+    ],
+    values: [],
+    query: `SELECT code, name, born::text, ird_last_digits AS ird, bank_last_digits AS bank FROM employees
+      WHERE tenant_id = $1 ORDER BY code`,
+    row: ({ code, name, born, ird, bank }) => [text(code), text(name), text(born), text(ird), text(bank)],
+  },
+  {
+    name: 'plain/2-employments.csv',
+    about: 'Each employment of each employee, ended ones too.',
+    columns: [
+      ...who,
+      ['start', 'The first day.'],
+      ['end', 'The last day. Empty while it runs.'],
+      ['end reason', 'Why it ended.'],
+    ],
+    values: [],
+    query: `SELECT e.code, e.name, m.role, m.starts::text, m.ends::text, m.end_reason AS reason FROM employments m
+      JOIN employees e ON e.tenant_id = m.tenant_id AND e.id = m.employee_id
+      WHERE m.tenant_id = $1 ORDER BY e.code, m.starts, m.role`,
+    row: (row) => [...named(row), text(row['starts']), text(row['ends']), text(row['reason'])],
+  },
+  {
+    name: 'plain/3-terms.csv',
+    about: 'The terms of each employment, one line from each date they were set.',
+    columns: [
+      ...who,
+      ['from', 'The date the terms are of.'],
+      ['rate', 'Dollars.'],
+      ['per', 'What the rate is for: hour, day, week, fortnight, four-weeks, month or year.'],
+      ['pay cycle', 'weekly, fortnightly, four-weekly or monthly.'],
+      ['work pattern', 'The days worked, as given.'],
+      ['holiday region', 'Whose anniversary day is a public holiday.'],
+    ],
+    values: [],
+    query: `SELECT e.code, e.name, m.role, t.dated::text, t.rate_cents::text AS rate, t.rate_per AS per, t.pay_cycle AS cycle,
+        t.work_pattern AS pattern, t.holiday_region AS region FROM terms t ${ofEmployment}
+      WHERE t.tenant_id = $1 ORDER BY e.code, m.role, t.dated`,
+    row: (row) => [
+      ...named(row),
+      text(row['dated']),
+      { number: dollars({ minor: BigInt(text(row['rate'])), currency: 'NZD' }) },
+      text(row['per']),
+      text(row['cycle']),
+      text(row['pattern']),
+      text(row['region']),
+    ],
+  },
+  {
+    name: 'plain/4-pays.csv',
+    about: 'Every pay of every calculation here, unapproved and replaced ones too: choose by those columns before adding up.',
+    columns: [
+      ['pay date', 'The day of payment.'],
+      ['period from', 'The first day of the pay period.'],
+      ['period to', 'Its last day.'],
+      ...who,
+      ['approved', 'yes or no.'],
+      ['replaced', 'yes when a later calculation of the period took its place.'],
+      ['gross', 'Dollars, before deductions.'],
+      ['PAYE', 'Income tax and earners’ levy.'],
+      ['student loan', 'Student loan repayment.'],
+      ['KiwiSaver', 'The employee’s contribution.'],
+      ['other deductions', 'All other deductions, added up.'],
+      ['net', 'What the employee is paid.'],
+      ['employer KiwiSaver', 'The employer’s contribution, before its tax.'],
+      ['ESCT', 'The tax on the employer’s contribution.'],
+    ],
+    values: [],
+    query: `SELECT r.pay_date::text AS date, r.period_from::text AS "from", r.period_to::text AS "to", e.code, e.name, m.role,
+        CASE WHEN a.run_id IS NULL THEN 'no' ELSE 'yes' END AS approved,
+        CASE WHEN EXISTS (SELECT FROM pay_runs n WHERE n.tenant_id = r.tenant_id AND n.replaces = r.id)
+          THEN 'yes' ELSE 'no' END AS replaced, t.pay::text AS pay
+      FROM pay_run_pays t JOIN pay_runs r ON r.tenant_id = t.tenant_id AND r.id = t.run_id
+      LEFT JOIN pay_run_approvals a ON a.tenant_id = r.tenant_id AND a.run_id = r.id ${ofEmployment}
+      WHERE t.tenant_id = $1 ORDER BY r.pay_date, r.period_from, r.calculated_at, e.code, m.role, r.id, m.id`,
+    row: (row) => {
+      const pay = readBack<CalculatedPay>(text(row['pay']));
+      const other = pay.deductions.reduce((total, { amount }) => total + amount.minor, 0n);
+      return [
+        text(row['date']),
+        text(row['from']),
+        text(row['to']),
+        ...named(row),
+        text(row['approved']),
+        text(row['replaced']),
+        amount(pay.gross),
+        amount(pay.paye),
+        amount(pay.studentLoan),
+        amount(pay.kiwisaverEmployee),
+        amount({ minor: other, currency: 'NZD' }),
+        amount(pay.net),
+        amount(pay.kiwisaverEmployer),
+        amount(pay.esct),
+      ];
+    },
+  },
+  {
+    name: 'plain/5-hours.csv',
+    about: 'The hours of each day as they stand now. Earlier entries that were corrected are not listed.',
+    columns: [...who, ['date', 'The day worked.'], ['ordinary', 'Hours.'], ['overtime', 'Hours.'], ['approved', 'yes or no.']],
+    values: [],
+    query: `SELECT e.code, e.name, m.role, t.worked_on::text AS date, t.ordinary_hundredths::text AS ordinary,
+        t.overtime_hundredths::text AS overtime, CASE WHEN a.hours_id IS NULL THEN 'no' ELSE 'yes' END AS approved
+      FROM hours t ${ofEmployment}
+      LEFT JOIN hours_approvals a ON a.tenant_id = t.tenant_id AND a.hours_id = t.id
+      WHERE t.tenant_id = $1 AND t.ordinary_hundredths + t.overtime_hundredths > 0 AND ${latest('hours')}
+      ORDER BY t.worked_on, e.code, m.role, t.id`,
+    row: (row) => [...named(row), text(row['date']), hours(row['ordinary']), hours(row['overtime']), text(row['approved'])],
+  },
+  {
+    name: 'plain/6-leave.csv',
+    about: 'The leave of each day as it stands now. It names family violence leave: take care who sees it.',
+    columns: [
+      ...who,
+      ['date', 'The day of the leave.'],
+      ['kind', 'annual, public-holiday, alternative, sick, bereavement, family-violence or unpaid.'],
+      ['hours', 'Hours.'],
+      ['approved', 'yes or no.'],
+    ],
+    values: [],
+    query: `SELECT e.code, e.name, m.role, t.taken_on::text AS date, t.kind, t.hours_hundredths::text AS hours,
+        CASE WHEN a.leave_id IS NULL THEN 'no' ELSE 'yes' END AS approved
+      FROM leave t ${ofEmployment}
+      LEFT JOIN leave_approvals a ON a.tenant_id = t.tenant_id AND a.leave_id = t.id
+      WHERE t.tenant_id = $1 AND t.hours_hundredths > 0 AND ${latest('leave')}
+      ORDER BY t.taken_on, e.code, m.role, t.kind, t.id`,
+    row: (row) => [...named(row), text(row['date']), text(row['kind']), hours(row['hours']), text(row['approved'])],
+  },
+];
+
+export function readMe(): string {
+  const about = [
+    'Pay, hours and leave balances brought over from an earlier system are not in them.',
+    'They hold pay and personal details, unencrypted: keep them from anyone who may not see those.',
+  ];
+  return describe(about, plainFiles);
+}
