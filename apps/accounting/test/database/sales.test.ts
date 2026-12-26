@@ -24,7 +24,7 @@ import { keyOf } from '../../src/invoices/booking.ts';
 import { listRefused } from '../../src/menu/refused.ts';
 import { taxReturnPreview } from '../../src/tax/returns.ts';
 import { owedSummary } from '../../src/reports/owed-summary.ts';
-import { setTax } from '../../src/tax/settings.ts';
+import { lastTaxed, setTax } from '../../src/tax/settings.ts';
 import { fxPosition } from '../../src/reports/fx-position.ts';
 import { fxCheck } from '../../src/reports/fx-check.ts';
 
@@ -703,6 +703,38 @@ test('what a credit note takes off is not billed, paid or matched again', async 
   await inTenant(`UPDATE postings p SET state = 'refused' FROM credit_notes n
     WHERE p.tenant_id = n.tenant_id AND p.id = n.posting_id AND n.document_id = '${item}'`);
   assert.equal((await send('matching-again', 'INV-ITEM', [])).outcome, 'ACCEPTED');
+});
+
+test('a later payment does not count one the ledger refused as paid or as taxed', async () => {
+  const later = { billing_date: '2026-07-15' };
+  const taken = (id: string, amount: string, date = '2026-07-17') => ({ ...payment(id, amount), date });
+  const first = taken('p-kept', '50000');
+  const lost = taken('p-lost', '40000');
+  assert.equal((await send('relost', 'INV-LOST', [first, lost], later)).outcome, 'ACCEPTED');
+  const [held] = await inTenant("SELECT posting_id FROM invoice_payments WHERE payment_id = 'p-lost'");
+  await postingStore(server, tenant).settle(held!.posting_id, { state: 'refused', refusal: 'PERIOD_LOCKED' });
+  const taxedTo = () => server.withTenant(tenant, (client) => lastTaxed(client, tenant));
+  const kept = await taxedTo();
+  const ahead = randomUUID();
+  await inTenant(`INSERT INTO postings (tenant_id, id, kind, external_id, posting_date)
+    VALUES ('${tenant}', '${ahead}', 'payment', 'acc:test/${ahead}', '2026-09-30');
+    INSERT INTO invoice_payments (tenant_id, gateway, payment_id, document_id, posting_id, paid_on, amount)
+    SELECT tenant_id, 'card', 'p-ahead', document_id, '${ahead}', '2026-09-30', 100 FROM invoice_payments WHERE payment_id = 'p-lost';
+    INSERT INTO tax_dues (tenant_id, id, tax_row_id, posting_id, due_date, net, tax, gross, home_net, home_tax, home_gross)
+    SELECT tenant_id, '${randomUUID()}', tax_row_id, '${ahead}', '2026-09-30', net, tax, gross, home_net, home_tax, home_gross
+      FROM tax_dues WHERE posting_id = '${held!.posting_id}'`);
+  assert.equal(await taxedTo(), '2026-09-30');
+  await postingStore(server, tenant).settle(ahead, { state: 'refused', refusal: 'PERIOD_LOCKED' });
+  assert.equal(await taxedTo(), kept);
+  const [{ id }] = await inTenant("SELECT id FROM documents WHERE number = 'INV-LOST'");
+  const note = { id: randomUUID(), number: 'CN-LOST', date: '2026-07-18', reason: 'Returned', lines: [{ line: 1, gross: '40000' }] };
+  assert.equal(await addCredit(server, tenant, 'invoice', id, note, { by: { operator: 'test' }, now }), 'saved');
+  const again = [first, lost, taken('p-again', '25000', '2026-07-19')];
+  assert.deepEqual(await send('relost', 'INV-LOST', again, later), { outcome: 'ACCEPTED' });
+  const dues = await inTenant(`SELECT i.payment_id AS payment, d.tax::int AS tax FROM invoice_payments i
+    JOIN tax_dues d ON d.tenant_id = i.tenant_id AND d.posting_id = i.posting_id
+    WHERE i.payment_id IN ('p-kept', 'p-again') ORDER BY i.payment_id`);
+  assert.deepEqual(dues, [{ payment: 'p-again', tax: 3261 }, { payment: 'p-kept', tax: 6522 }]);
 });
 
 test('a sender payment after a refund counts the money paid back', async () => {
