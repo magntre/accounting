@@ -94,6 +94,13 @@ import { money, standingOf, worked } from './runs.ts';
               </tr>
             </tbody>
           </table>
+          @if (pay.alternativeHolidays.length) {
+            <p>Alternative holiday earned:
+              @for (date of pay.alternativeHolidays; track date) {
+                {{ day(date) }}{{ $last ? '.' : ', ' }}
+              }
+            </p>
+          }
           <p class="muted">The employer also pays KiwiSaver {{ money(slip.employer.kiwisaver) }}, of which tax {{ money(slip.employer.esct) }}.</p>
         </section>
       }

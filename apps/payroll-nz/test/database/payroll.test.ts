@@ -753,6 +753,19 @@ test('a pay run is worked out from approved hours, approved as it stands, replac
     (await readable(tenant, '5-hours')).map((row) => [row[3], row[4], row[6]]),
     [['2027-03-01', '7', 'yes'], ['2027-03-02', '8', 'yes'], ['2027-03-04', '8', 'no']],
   );
+  const goodFriday = parseDate('2027-03-26');
+  await approved(goodFriday);
+  const answer = { employmentId, date: goodFriday, working: false, reason: 'the usual roster' };
+  const mistaken = await answerWorkingDay(server, one!, answer);
+  assert.ok('id' in mistaken);
+  assert.ok('id' in (await answerWorkingDay(server, one!, { ...answer, working: true, replaces: mistaken.id })));
+  const easter = { ...request, from: parseDate('2027-03-22'), to: parseDate('2027-03-28'), payDate: parseDate('2027-03-31') };
+  const holiday = await calculateRun(server, one!, easter, parseDate('2027-03-29'));
+  assert.ok('id' in holiday, JSON.stringify(holiday));
+  assert.equal(await approveRun(server, two!, holiday.id), undefined);
+  const earned = await readRun(server, one!, holiday.id);
+  assert.ok('pays' in earned);
+  assert.deepEqual(earned.pays.map(({ alternativeDates, pay }) => [alternativeDates, pay.gross.minor]), [[[goodFriday], 36_000n]]);
   for (const table of ['pay_runs', 'pay_run_pays', 'pay_run_approvals', 'pay_run_postings', 'pay_run_posting_answers']) {
     assert.equal(await count(theirs, table), 0);
     await assert.rejects(all(server, tenant, `DELETE FROM ${table}`), /permission denied/);

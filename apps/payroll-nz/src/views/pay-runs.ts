@@ -34,9 +34,10 @@ export function runPage(viewing: Viewing, { run, pays, employerName }: Read) {
   return {
     employerName,
     run: summary(viewing, run),
-    pays: inOrder(pays, ({ employmentId }) => employmentId).map(({ employmentId, pay }) => ({
+    pays: inOrder(pays, ({ employmentId }) => employmentId).map(({ employmentId, pay, alternativeDates }) => ({
       ...person(employmentId),
       payslip: payslipOf(pay),
+      alternativeHolidays: alternativeDates,
     })),
     withoutHours: inOrder(run.withoutHours, (id) => id).map(person),
   };

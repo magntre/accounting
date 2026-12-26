@@ -63,11 +63,11 @@ export function calculateRun(database: Database, actor: Actor, request: Calculat
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, (SELECT name FROM employer_names WHERE tenant_id = $1 ORDER BY id DESC LIMIT 1))`,
       [tenant, id, frequency, from, to, payDate, replaces ?? null, run.withoutHours, run.on, user],
     );
-    for (const { employmentId, pay, hoursIds, leaveIds } of run.pays) {
+    for (const { employmentId, pay, hoursIds, leaveIds, alternativeDates } of run.pays) {
       await client.query(
-        `INSERT INTO pay_run_pays (tenant_id, run_id, employment_id, pay, hours_ids, leave_ids)
-         VALUES ($1, $2, $3, $4, $5, $6)`,
-        [tenant, id, employmentId, written(pay), hoursIds, leaveIds],
+        `INSERT INTO pay_run_pays (tenant_id, run_id, employment_id, pay, hours_ids, leave_ids, alternative_dates)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+        [tenant, id, employmentId, written(pay), hoursIds, leaveIds, alternativeDates],
       );
     }
     return { id, withoutHours: run.withoutHours };
@@ -82,8 +82,9 @@ const comparable = ({ pays, withoutHours }: Assembled) => ({
 });
 
 async function storedRun(client: PoolClient, tenant: string, id: string, withoutHours: string[]): Promise<Assembled> {
-  const { rows } = await client.query<{ employmentId: string; pay: string; hoursIds: string[]; leaveIds: string[] }>(
-    `SELECT employment_id AS "employmentId", pay::text AS pay, hours_ids::text[] AS "hoursIds", leave_ids::text[] AS "leaveIds"
+  const { rows } = await client.query<{ employmentId: string; pay: string; hoursIds: string[]; leaveIds: string[]; alternativeDates: CalendarDate[] }>(
+    `SELECT employment_id AS "employmentId", pay::text AS pay, hours_ids::text[] AS "hoursIds", leave_ids::text[] AS "leaveIds",
+       alternative_dates::text[] AS "alternativeDates"
      FROM pay_run_pays WHERE tenant_id = $1 AND run_id = $2`,
     [tenant, id],
   );

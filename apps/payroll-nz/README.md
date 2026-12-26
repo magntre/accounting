@@ -357,8 +357,8 @@ A clerk's permissions are `employees.read`, `hours.read`, `hours.enter`,
 `leave.read` and `leave.enter`. An owner also has `hours.approve`,
 `leave.approve`, `leave.sensitive`, `pay.read`, `pay.run` and `pay.approve`.
 
-The two working day calls need `leave.approve`. A pay run does not read the
-answers yet: it still refuses public holidays and paid leave. `proposal.from` is
+The two working day calls need `leave.approve`. A pay run reads the answers for
+public holidays. `proposal.from` is
 `terms` when the terms in force fix the days worked, which answers without
 anyone confirming; `history` when they do not, and then `worked` of the last
 `weeks` same weekdays had approved hours, approved paid leave or an opening day,
@@ -431,12 +431,26 @@ the run is worked out. An hourly employment with no hours in the period is not p
 the run lists it, so that whoever approves the run sees who is left out. The run
 is refused as a whole, saying why and, where it is one person’s case, who, while
 anything in it
-is waiting for approval or is not worked out yet: paid leave, public holidays,
-overtime, pay other than by the hour, final pay, a change of terms within the
+is waiting for approval or is not worked out yet: paid leave, the regional
+anniversary day, average daily pay, overtime, pay other than by the hour, final pay, a change of terms within the
 period, and hours that are not whole minutes. It takes no other deductions, and
 whoever asks for it says whether the regional anniversary day of anyone paid
 falls in the period. The employer’s KiwiSaver contribution is worked out on top
 of the pay: terms cannot yet say that it is included.
+
+### Public holidays
+
+The national holidays of the period are paid without a leave entry. Whether one
+would otherwise be a working day comes from the answer on record, else from the
+work pattern of the terms; a holiday on a weekend that would not is observed on
+the following weekday. With neither, the run is refused and names the day. A day
+not worked that would have been is paid the hours the pattern sets for it at the
+rate (relevant daily pay); where the pattern sets none, the run is refused, as
+average daily pay is not worked out yet. A day worked is paid its approved hours
+at time and a half, and earns an alternative holiday where it would otherwise have
+been worked. Penal rates are not kept, so none is compared. A person employed only
+for public holidays, who earns no alternative holiday, is not told apart. The run
+keeps the dates that earned one.
 
 ## A pay run on record
 

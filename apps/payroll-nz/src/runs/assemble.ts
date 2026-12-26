@@ -2,12 +2,13 @@ import { addDays, addMonths, type CalendarDate } from '../../../../libs/payroll-
 import { InvalidInput } from '../../../../libs/payroll-nz/src/run/invalid-input.ts';
 import { nzd } from '../../../../libs/payroll-nz/src/run/money.ts';
 import { calculatePay, type CalculatedPay, type LeaveKind } from '../../../../libs/payroll-nz/src/nz/calc/pay-run.ts';
-import { publicHolidaysFor, weekendHolidayDates } from '../../../../libs/payroll-nz/src/nz/calc/public-holidays.ts';
 import { parseTaxCode } from '../../../../libs/payroll-nz/src/nz/calc/tax-code.ts';
 import type { DeductionNotice, Membership } from '../../../../libs/payroll-nz/src/nz/calc/kiwisaver.ts';
 import { Refusal } from '../../../../libs/payroll-nz/src/nz/refusals.ts';
 import type { PayFrequency } from '../../../../libs/payroll-nz/src/nz/rules/paye.ts';
 import { within } from '../records/cells.ts';
+import { holidaysOf } from './holidays.ts';
+import { minutesOf } from './minutes.ts';
 
 export type RunRequest = {
   readonly frequency: PayFrequency;
@@ -22,6 +23,7 @@ export type Terms = {
   readonly rateCents: bigint;
   readonly ratePer: string;
   readonly payCycle: PayFrequency;
+  readonly workPattern: string;
 };
 
 export type Declared = {
@@ -58,6 +60,7 @@ export type Employed = {
   readonly declarations: readonly Declared[];
   readonly hours: readonly Worked[];
   readonly leave: readonly Away[];
+  readonly answers: ReadonlyMap<CalendarDate, boolean>;
 };
 
 export type RunFacts = {
@@ -72,6 +75,7 @@ export type Assembled = {
     readonly pay: CalculatedPay;
     readonly hoursIds: readonly string[];
     readonly leaveIds: readonly string[];
+    readonly alternativeDates: readonly CalendarDate[];
   }[];
   readonly withoutHours: readonly string[];
 };
@@ -88,27 +92,13 @@ const periodEnds: Readonly<Record<PayFrequency, (from: CalendarDate) => Calendar
 
 export const periodEnd = (frequency: PayFrequency, from: CalendarDate) => periodEnds[frequency](from);
 
-function nationalHolidays(year: number): readonly CalendarDate[] {
-  return [false, true].flatMap((otherwiseWorked) =>
-    publicHolidaysFor({
-      year,
-      weekendDaysOtherwiseWorked: new Map(weekendHolidayDates(year).map((date) => [date, otherwiseWorked])),
-      transferAgreed: false,
-    }).map(({ date }) => date),
-  );
-}
-
 function refusedPeriod({ frequency, from, to, payDate, anniversaryDayInPeriod }: RunRequest, { today, switchesOn }: RunFacts) {
   if (frequency === 'monthly' && Number(from.slice(8)) > 28) return 'a monthly period starts on one of the first 28 days of a month';
   if (periodEnd(frequency, from) !== to) return `a ${frequency} period that starts on ${from} ends on ${periodEnd(frequency, from)}`;
   if (to > today) return 'the period has not ended, so its hours are not all in';
   if (payDate < from) return 'the pay date is before the period';
   if (switchesOn && from < switchesOn) return `the period starts before the switch on ${switchesOn}`;
-  const years = new Set([from, to].map((date) => Number(date.slice(0, 4))));
-  const holiday = [...years].flatMap(nationalHolidays).find((date) => date >= from && date <= to);
-  if (holiday || anniversaryDayInPeriod) {
-    return `the period holds a public holiday${holiday ? ` (${holiday})` : ''}: a run does not work out holiday pay yet`;
-  }
+  if (anniversaryDayInPeriod) return 'the period holds a regional anniversary day: a run does not work that one out yet';
   return undefined;
 }
 
@@ -119,22 +109,23 @@ const notice = (rate: string): DeductionNotice['deduct'] => {
   return { basisPoints };
 };
 
-function minutesOf(hundredths: bigint): bigint {
-  if (hundredths % 5n) throw new InvalidInput('invalid-amount', 'hours have to be whole minutes: enter them in steps of 0.05');
-  return (hundredths * 60n) / 100n;
-}
+type PayWorkedOut = { readonly pay: CalculatedPay; readonly alternativeDates: readonly CalendarDate[] };
 
-function payOf(employed: Employed, terms: Terms, request: RunRequest, today: CalendarDate): CalculatedPay | string | undefined {
+function payOf(employed: Employed, terms: Terms, request: RunRequest, today: CalendarDate): PayWorkedOut | string | undefined {
   const { frequency, from, to, payDate } = request;
   const hours = inPeriod(employed.hours, request);
   const leave = inPeriod(employed.leave, request);
   if ([...hours, ...leave].some(({ approved }) => !approved)) return 'has hours or leave waiting for approval';
-  if (leave.some(({ kind }) => kind !== 'unpaid')) return 'has paid leave in the period: a run does not work out leave pay yet';
   if (hours.some(({ overtimeHundredths }) => overtimeHundredths > 0n)) return 'has overtime, and no rate for it is kept';
   if (employed.ends && employed.ends <= to) return 'ends in the period, and a run does not work out final pay yet';
   if (terms.ratePer !== 'hour') return 'is not paid by the hour, which is all a run works out yet';
-  const worked = hours.filter(({ ordinaryHundredths }) => ordinaryHundredths > 0n);
-  if (!worked.length) return undefined;
+  const holidays = holidaysOf(employed, terms.rateCents, request, today);
+  if (typeof holidays === 'string') return holidays;
+  if (leave.some(({ kind, date }) => kind !== 'unpaid' && !(kind === 'public-holiday' && holidays.dates.has(date)))) {
+    return 'has paid leave in the period: a run does not work out leave pay yet';
+  }
+  const worked = hours.filter(({ date, ordinaryHundredths }) => ordinaryHundredths > 0n && !holidays.dates.has(date));
+  if (!worked.length && !holidays.lines.length) return undefined;
   const declared = employed.declarations
     .filter(({ received }) => received <= payDate)
     .sort((one, other) => one.received.localeCompare(other.received))
@@ -143,7 +134,7 @@ function payOf(employed: Employed, terms: Terms, request: RunRequest, today: Cal
   const notices = employed.declarations.flatMap(({ received, rate }) =>
     rate === null ? [] : [{ receivedOn: received, deduct: notice(rate) }],
   );
-  return calculatePay({
+  const pay = calculatePay({
     payDate,
     calculatedOn: today,
     period: { from, to },
@@ -152,13 +143,16 @@ function payOf(employed: Employed, terms: Terms, request: RunRequest, today: Cal
     bornOn: employed.bornOn,
     minimumWage: 'adult',
     payFixedBy: 'hour-or-piece',
-    earnings: worked.map(({ date, ordinaryHundredths }) => ({
-      kind: 'time',
-      name: employed.role,
-      workedOn: date,
-      minutes: minutesOf(ordinaryHundredths),
-      rate: nzd(terms.rateCents),
-    })),
+    earnings: [
+      ...worked.map(({ date, ordinaryHundredths }) => ({
+        kind: 'time' as const,
+        name: employed.role,
+        workedOn: date,
+        minutes: minutesOf(ordinaryHundredths),
+        rate: nzd(terms.rateCents),
+      })),
+      ...holidays.lines,
+    ],
     endsEmployment: false,
     earlierPays: [],
     kiwisaver: {
@@ -170,18 +164,14 @@ function payOf(employed: Employed, terms: Terms, request: RunRequest, today: Cal
     esct: { thresholdAmount: nzd(declared.esctCents ?? 0n), pastEmployee: false },
     deductions: [],
   });
+  return { pay, alternativeDates: holidays.alternative };
 }
 
 const paidOn = ({ starts, ends }: Employed, { from, to }: RunRequest) => starts <= to && (!ends || ends >= from);
 
 export function assembleRun(request: RunRequest, facts: RunFacts): Assembled | { readonly refused: readonly string[] } {
-  try {
-    const period = refusedPeriod(request, facts);
-    if (period) return { refused: [period] };
-  } catch (error) {
-    if (!(error instanceof Refusal)) throw error;
-    return { refused: [error.message] };
-  }
+  const period = refusedPeriod(request, facts);
+  if (period) return { refused: [period] };
   const refused: string[] = [];
   const pays: Assembled['pays'][number][] = [];
   const withoutHours: string[] = [];
@@ -203,14 +193,14 @@ export function assembleRun(request: RunRequest, facts: RunFacts): Assembled | {
       continue;
     }
     try {
-      const pay = payOf(employed, terms, request, facts.today);
-      if (typeof pay === 'string') refused.push(`${name}: ${pay}`);
-      else if (!pay) {
+      const worked = payOf(employed, terms, request, facts.today);
+      if (typeof worked === 'string') refused.push(`${name}: ${worked}`);
+      else if (!worked) {
         withoutHours.push(employed.id);
         noHours.push(`${name}: has no hours in the period`);
       } else {
         const ids = (all: readonly { readonly id: string; readonly date: CalendarDate }[]) => inPeriod(all, request).map(({ id }) => id);
-        pays.push({ employmentId: employed.id, pay, hoursIds: ids(employed.hours), leaveIds: ids(employed.leave) });
+        pays.push({ employmentId: employed.id, ...worked, hoursIds: ids(employed.hours), leaveIds: ids(employed.leave) });
       }
     } catch (error) {
       if (!(error instanceof Refusal) && !(error instanceof InvalidInput)) throw error;
