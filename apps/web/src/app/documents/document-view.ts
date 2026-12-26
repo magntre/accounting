@@ -1,5 +1,5 @@
 import { today } from '../reports/report-texts.ts';
-import { formatDay } from '../../../../../libs/web/src/format.ts';
+import { clock, formatDay } from '../../../../../libs/web/src/format.ts';
 import { codeLabels } from '../tax/nz-boxes.ts';
 import type { DocumentDetail, Kind } from './documents-api.ts';
 import { documentLine, money, pageWords, paymentLines, type Books } from './documents-view.ts';
@@ -14,7 +14,21 @@ const reversals = {
   pending: { state: 'The reversal is on its way to the ledger.', wrong: false },
   refused: { state: 'The reversal is not in the books: the ledger did not take it.', wrong: true },
   none: { state: 'Nothing was in the books to reverse.', wrong: false },
-  locked: { state: 'The reversal is not in the books: they are locked on the bill\'s date. Void it again to book it on the first open day.', wrong: true },
+  locked: { state: 'The reversal is not in the books: they are locked on the bill\'s date. Book the reversal to have it on the first open day.', wrong: true },
+};
+
+const happened: Record<DocumentDetail['history'][number]['what'], (name: string | null, amount: string) => string> = {
+  entered: () => 'Entered',
+  received: () => 'Received from another system',
+  approved: () => 'Approved',
+  booked: () => 'Booked in the books',
+  file_added: (name) => (name ? `File added: ${name}` : 'File added'),
+  file_removed: (name) => (name ? `File removed: ${name}` : 'File removed'),
+  paid: (_, amount) => `Paid ${amount}`,
+  payment_undone: (_, amount) => `Payment of ${amount} undone`,
+  credited: (name, amount) => `Credit note ${name}: ${amount}`,
+  supply_information: () => 'Supply information added',
+  voided: () => 'Voided',
 };
 
 const inBooks = { booked: 'Yes', pending: 'On its way to the ledger', refused: '', none: '' };
@@ -72,6 +86,12 @@ export function documentView(document: DocumentDetail, kind: Kind, books: Books 
     left: voided ? null : owing < 0n ? { label: 'Paid over by', amount: figure(over) } : { label: side.left, amount: figure(document.owing) },
     refusal: document.booking.state === 'refused' ? (document.booking.refusal ?? 'the ledger did not take it') : '',
     notBooked: row.notBooked,
+    history: document.history.map(({ at, what, by, name, amount }) => ({
+      at,
+      when: `${day(today(books.timeZone, new Date(at)))}, ${clock(at, books.timeZone)}`,
+      what: happened[what](name, amount ? money(amount, document.decimals, books.currency) : ''),
+      by: by ? `by ${by}` : '',
+    })),
     about: [
       [side.party, document.party],
       ['GST number', contact?.taxNumber],

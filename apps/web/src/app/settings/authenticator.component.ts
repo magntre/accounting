@@ -1,9 +1,10 @@
 import { afterNextRender, Component, effect, ElementRef, inject, Injector } from '@angular/core';
+import { clock } from '../../../../../libs/web/src/format.ts';
 import { Router, RouterLink } from '@angular/router';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { API, SESSION } from '../services.ts';
 import { AuthenticatorStore } from './authenticator-state.ts';
-import { clock, codeProblem, grouped } from './authenticator-texts.ts';
+import { codeProblem, grouped } from './authenticator-texts.ts';
 import { QrComponent } from './qr.component.ts';
 import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 

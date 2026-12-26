@@ -3,7 +3,7 @@ import { formatDay } from '../../../../../libs/web/src/format.ts';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { today } from '../reports/report-texts.ts';
 import { API, SESSION } from '../services.ts';
-import { VoidStore } from './void-state.ts';
+import { VoidStore, voidLabel } from './void-state.ts';
 
 @Component({
   selector: 'app-void-bill',
@@ -13,7 +13,7 @@ import { VoidStore } from './void-state.ts';
       <form (submit)="send($event)">
         <p>
           @if (kept()) {
-            This bill is void, but its reversal is not in the books. Voiding it again books the reversal.
+            This bill is void, but its reversal is not in the books.
           } @else if (unbooked()) {
             The ledger did not take this bill, so there is nothing to reverse. Voiding takes it off what you owe. It cannot be undone.
           } @else {
@@ -33,12 +33,12 @@ import { VoidStore } from './void-state.ts';
           <app-notice wrong>{{ stopped.said }}</app-notice>
         }
         <div>
-          <button type="submit" [disabled]="store.sending()">{{ openDay() ? 'Void it, booked on ' + openDay() : 'Void this bill' }}</button>
+          <button type="submit" [disabled]="store.sending()">{{ label(kept(), openDay()) }}</button>
           <button type="button" class="quiet" [disabled]="store.sending()" (click)="ask(false)">Keep it</button>
         </div>
       </form>
     } @else {
-      <button type="button" class="quiet" data-ask (click)="ask(true)">Void this bill</button>
+      <button type="button" class="quiet" data-ask (click)="ask(true)">{{ label(kept()) }}</button>
     }
   `,
   styles: `
@@ -68,6 +68,7 @@ export class VoidBillComponent {
   readonly kept = input('');
   readonly unbooked = input(false);
   readonly done = output();
+  protected readonly label = voidLabel;
 
   readonly #session = inject(SESSION);
   readonly #host = inject<ElementRef<HTMLElement>>(ElementRef);

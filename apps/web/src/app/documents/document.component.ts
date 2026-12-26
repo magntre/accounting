@@ -126,6 +126,19 @@ import { documentsProblem, pageWords } from './documents-view.ts';
             }
           </dl>
         </section>
+        @if (shown.history.length) {
+          <section>
+            <h2 id="history">History</h2>
+            <ol class="history" aria-labelledby="history">
+              @for (event of shown.history; track $index) {
+                <li>
+                  <time class="muted" [attr.datetime]="event.at">{{ event.when }}</time>
+                  <span>{{ event.what }} <span class="muted">{{ event.by }}</span></span>
+                </li>
+              }
+            </ol>
+          </section>
+        }
         @if (document.value(); as loaded) {
           @if (loaded.actions.includes('void')) {
             <app-void-bill [id]="loaded.id" [total]="shown.total + ' ' + shown.currency" [day]="shown.day" [kept]="shown.voided?.reason ?? ''" [unbooked]="loaded.booking.state === 'refused'" (done)="voidedNow()" />
@@ -154,6 +167,18 @@ import { documentsProblem, pageWords } from './documents-view.ts';
     .details > span {
       display: block;
       font-weight: 400;
+    }
+    .history {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+    .history li {
+      display: grid;
+      grid-template-columns: 9rem minmax(0, 1fr);
+      gap: var(--s3);
+      padding-block: var(--s1);
+      overflow-wrap: anywhere;
     }
     .totals dd {
       margin: 0;

@@ -23,6 +23,8 @@ export function notVoided(error: ApiError, year: number): Stopped {
   return { said: `The bill was not voided.${error.requestId && ` Reference: ${error.requestId}`}` };
 }
 
+export const voidLabel = (kept: string, openDay = '') => (openDay ? `Void it, booked on ${openDay}` : kept ? 'Book the reversal' : 'Void this bill');
+
 export class VoidStore {
   readonly #api: Api;
   readonly #sending = signal(false);

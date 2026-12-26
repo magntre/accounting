@@ -36,6 +36,11 @@ export async function documentPage(api: Api, kind: Kind, before: string | null, 
   return body as DocumentList;
 }
 
+const eventKinds = {
+  entered: false, received: false, approved: false, booked: false, file_added: false, file_removed: false,
+  paid: true, payment_undone: true, credited: true, supply_information: false, voided: false,
+} satisfies Record<DocumentDetail['history'][number]['what'], boolean>;
+
 export async function oneDocument(api: Api, kind: Kind, id: string): Promise<DocumentDetail> {
   const body = (await api.get(`/${paths[kind].one.replace(':id', encodeURIComponent(id))}`)) as Partial<DocumentDetail> | undefined;
   const paid = (payment: Partial<DocumentDetail['payments'][number]> | null) =>
@@ -47,6 +52,11 @@ export async function oneDocument(api: Api, kind: Kind, id: string): Promise<Doc
   if (!reached || !banked) throw badAnswer();
   const state = (booking: Partial<DocumentDetail['booking']> | undefined) => ['booked', 'pending', 'refused', 'none'].includes(booking?.state as string);
   const voided = body.voided === null || (text(body.voided?.at) && !Number.isNaN(Date.parse(body.voided.at)) && text(body.voided.reason) && state(body.voided.booking));
+  const event = (each: Partial<DocumentDetail['history'][number]> | null) =>
+    text(each?.at) && !Number.isNaN(Date.parse(each.at)) && text(each.what) && Object.hasOwn(eventKinds, each.what) &&
+    [each.by, each.name].every((value) => value === null || text(value)) && (eventKinds[each.what] ? isMoney(each.amount ?? undefined) : each.amount === null) &&
+    (each.what !== 'credited' || text(each.name));
+  if (!Array.isArray(body.history) || !body.history.every(event)) throw badAnswer();
   if (!voided || !Array.isArray(body.actions) || !body.actions.every(text)) throw badAnswer();
   if (!Array.isArray(body.lines) || !body.lines.every(line) || ![body.net, body.tax].every(isMoney) || !state(body.booking)) throw badAnswer();
   return body as DocumentDetail;
