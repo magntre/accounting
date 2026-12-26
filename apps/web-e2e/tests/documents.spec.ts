@@ -165,6 +165,39 @@ test('a bill is paid from other money and taken back by keyboard', async ({ page
   await expect(page.getByText('No payments yet.')).toBeVisible();
 });
 
+test('a refund of money owed back is recorded on the invoice and taken back', async ({ page }) => {
+  await draftBill(page);
+  await page.route('**/api/session', (route) => route.fulfill({ json: { user: { name: 'Robin Vale' }, permissions: ['sales.credits.write', 'bank.coding.undo'], currency: 'NZD', decimals: 2, timeZone: 'Pacific/Auckland' } }));
+  const payments: unknown[] = [];
+  await page.route(`**/api/sales/invoices/${owedBill}`, (route) => route.fulfill({
+    json: { ...detail, id: owedBill, payments, voided: null, owing: { amount: payments.length ? '0' : '-5000', currency: 'NZD' }, actions: payments.length ? ['undo_payment'] : ['refund'] },
+  }));
+  await page.route('**/api/journals/choices', (route) => route.fulfill({
+    json: { registered: true, taxCodes: [], accounts: [{ code: '620', name: 'Card clearing', type: 'asset', role: 'gateway_clearing' }] },
+  }));
+  await page.route(`**/api/sales/invoices/${owedBill}/refunds`, (route) => {
+    const { id, date } = route.request().postDataJSON() as { id: string; date: string };
+    payments.push({ id, date, amount: { amount: '-5000', currency: 'NZD' }, from: 'other', booked: 'booked', bankLine: null, refusal: null });
+    return route.fulfill({ json: { id } });
+  });
+  await page.route(`**/api/sales/invoices/${owedBill}/refunds/*/undo`, (route) => {
+    payments.length = 0;
+    return route.fulfill({ json: { id: owedBill } });
+  });
+  await page.goto(`/sales/invoices/${owedBill}`);
+
+  await page.getByRole('button', { name: 'Record a refund' }).press('Enter');
+  await page.getByLabel('Out of which account?').selectOption('620');
+  await expect(page.getByLabel('Amount paid back')).toHaveValue('50.00');
+  await page.getByRole('button', { name: 'Record the refund' }).press('Enter');
+  await expect(page.getByRole('table', { name: 'Payments' })).toContainText('Refund through a gateway');
+
+  await page.getByRole('button', { name: 'Take back' }).press('Enter');
+  await expect(page.getByText('Take back this refund of 50.00?')).toBeVisible();
+  await page.getByRole('button', { name: 'Take it back' }).press('Enter');
+  await expect(page.getByText('No payments yet.')).toBeVisible();
+});
+
 test('a locked day first seen as Record is pressed moves to Cancel, so Enter again records nothing', async ({ page }) => {
   await paidAnotherWay(page);
   const pressed = Promise.withResolvers<void>();
