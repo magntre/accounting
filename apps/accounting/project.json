@@ -27,7 +27,7 @@
         "{workspaceRoot}/proto/**/*",
         "{workspaceRoot}/docs/guide/**/*",
         "{workspaceRoot}/apps/*/test/database/*.ts",
-        "{workspaceRoot}/docs/operator/README.md"
+        "{workspaceRoot}/docs/operator/**/*"
       ],
       "executor": "nx:run-commands",
       "options": {

@@ -53,7 +53,7 @@ with whether the IRD number is given, which today is none. The provider returns 
 | `IRD_NZ_SIGNIN_<NAME>_ISSUER`, `_CLIENT_ID`, `_CLIENT_SECRET_FILE`, `_TENANTS`, `_LABEL` | each provider named in `IRD_NZ_SIGNIN_PROVIDERS` |
 
 The limits and session times have the same names and defaults as
-[accounting's](../../docs/operator/README.md), under `IRD_NZ_` in place of
+[accounting's](../../docs/operator/browser-interface.md), under `IRD_NZ_` in place of
 `ACCOUNTING_`.
 
 ## Calls from other plugins

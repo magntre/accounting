@@ -321,7 +321,7 @@ cached. Any other `GET` gets a built file or the first page.
 | `PAYROLL_NZ_SIGNIN_<NAME>_ISSUER`, `_CLIENT_ID`, `_CLIENT_SECRET_FILE`, `_TENANTS`, `_LABEL` | each provider named in `PAYROLL_NZ_SIGNIN_PROVIDERS` |
 
 The limits, the session times and the settings for a proxy are those of the
-[accounting server](../../docs/operator/README.md) with `PAYROLL_NZ` as the
+[accounting server](../../docs/operator/browser-interface.md) with `PAYROLL_NZ` as the
 prefix. `PAYROLL_NZ_WEB_CSV_BYTES` is not used.
 
 ## Hours
