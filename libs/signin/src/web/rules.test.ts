@@ -91,7 +91,7 @@ test('only a file named by its content is cached for good', () => {
 
 test('the page answers reads outside the server paths, and starting a sign-in is told from its callback', () => {
   for (const path of ['/', '/accounts', '/apiary', '/signin']) assert.ok(isPage('GET', path), path);
-  for (const path of ['/api', '/API/x', '/auth/callback', '/healthz', '/healthz/']) assert.ok(!isPage('GET', path), path);
+  for (const path of ['/api', '/API/x', '/auth/callback', '/healthz', '/healthz/', '/.well-known/openid-configuration', '/.Well-Known/x']) assert.ok(!isPage('GET', path), path);
   assert.ok(!isPage('POST', '/accounts'));
   for (const path of ['/api/signin', '/API/SignIn/', '/auth/signin']) assert.ok(startsSignIn('POST', path), path);
   for (const path of ['/signin', '/api/session', '/api/signing']) assert.ok(!startsSignIn('POST', path), path);

@@ -50,7 +50,8 @@ Off unless `ACCOUNTING_ASSISTANTS=on`. Turning it on lets a signed-in user send 
 books to a company that runs an assistant, so agree that with whoever's books they are. What a user
 sees is in the [guide](../guide/assistants.md). With `on`, `/oauth/authorize`, `/oauth/token`, `/oauth/revoke`, `/api/mcp`,
 `/.well-known/oauth-authorization-server`, `/.well-known/oauth-protected-resource` and
-`/.well-known/oauth-protected-resource/api/mcp` answer. `/oauth/token`, `/oauth/revoke` and
+`/.well-known/oauth-protected-resource/api/mcp` answer, and `/oauth/jwks`, which the metadata
+names and no assistant needs. `/oauth/token`, `/oauth/revoke` and
 `/api/mcp` are the only requests taken without coming from the interface's own origin. At
 `/api/mcp` and its metadata the limits by address count only strangers: requests without a token the
 server has accepted before. Flooding by strangers therefore does not stop a token in use, though a

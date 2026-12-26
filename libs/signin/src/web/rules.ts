@@ -1,6 +1,6 @@
 export const noncePlaceholder = '__CSP_NONCE__';
 
-const reserved = /^\/(api|auth|healthz)(\/|$)/i;
+const reserved = /^\/(api|auth|healthz|\.well-known)(\/|$)/i;
 const limited = /^\/(api|healthz)(\/|$)/i;
 const starting = /^\/(api\/signin|auth)(\/|$)/i;
 const callback = /^\/auth\/callback\/?$/i;

@@ -37,8 +37,8 @@ assistant.
 | Bank lines and the text on invoices and bills | Read bank accounts and their lines, and the descriptions, names and notes behind each amount. | Not ticked |
 | Prepare bookings for you to confirm | Propose how a bank line that is still to be coded is coded, with the open invoices and bills and the tax codes. Needs the second tick. | Not ticked |
 
-An assistant you allowed before the third tick existed does not get it. To give
-it, end that connection and connect again.
+To change what an assistant may do, end that connection and connect again. One
+you allowed before the third tick existed does not have it.
 
 Think before you tick the second one. Other people wrote much of that text. It
 can name people and bank accounts, and it can hold instructions written to

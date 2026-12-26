@@ -76,7 +76,7 @@ const server = createServer((request, response) => {
   if (request.url!.startsWith('/assistant/consent/')) {
     const [id, refuse] = request.url!.split('/').at(-1)!.split('?');
     return void access
-      .allow(request, response, id!, 'tenant.user', ['books.reports', 'books.bank'], async () => {
+      .allow(request, response, id!, 'tenant.user', refuse === 'reports' ? ['books.reports'] : ['books.reports', 'books.bank'], async () => {
         if (refuse === 'fail') throw new Error('not recorded');
         return refuse !== 'refuse';
       })
@@ -150,6 +150,11 @@ test('the metadata names our own endpoints, S256 and no secret', async () => {
   assert.equal(metadata.client_id_metadata_document_supported, true);
   assert.equal(metadata.authorization_response_iss_parameter_supported, true);
   assert.equal(metadata.registration_endpoint, undefined);
+  assert.equal(metadata.pushed_authorization_request_endpoint, undefined);
+  assert.equal(metadata.dpop_signing_alg_values_supported, undefined);
+  assert.equal(metadata.jwks_uri, `${issuer}/oauth/jwks`);
+  const { keys } = (await (await fetch(`${base}/oauth/jwks`)).json()) as { keys: Record<string, string>[] };
+  assert.deepEqual(keys.map((key) => [key.kty, Object.keys(key).filter((part) => ['d', 'p', 'q'].includes(part))]), [['RSA', []]]);
   assert.deepEqual(access.resourceMetadata.authorization_servers, [issuer]);
 });
 
@@ -178,6 +183,20 @@ test('a web assistant gets tokens, refreshes them, and a reused one ends the con
   assert.equal(((await again.json()) as { error: string }).error, 'invalid_grant');
   assert.equal(await access.holder(second.access_token!), undefined);
   assert.deepEqual(heard(), ['reused']);
+});
+
+test('what was left unticked is refused, not asked for again', async () => {
+  for (const scope of ['books.reports books.bank offline_access', 'books.reports books.bank']) {
+    const visit = browser();
+    const { verifier, path } = ask(web, 'https://assistant.example/callback', { scope });
+    const consent = (await visit(path)).headers.get('location')!;
+    const resume = (await visit(`${consent}?reports`, 'POST')).headers.get('location')!;
+    const back = new URL((await visit(resume)).headers.get('location')!, issuer);
+    assert.equal(back.host, 'assistant.example');
+    const form = { grant_type: 'authorization_code', client_id: web, redirect_uri: 'https://assistant.example/callback', code: back.searchParams.get('code')!, code_verifier: verifier };
+    const issued = (await (await post('/oauth/token', form)).json()) as Record<string, string>;
+    assert.deepEqual((await access.holder(issued.access_token!))?.scopes, ['books.reports'], `${scope} ${JSON.stringify(issued)}`);
+  }
 });
 
 test('a local program may use any port, gets the one resource unasked, and can revoke', async () => {
