@@ -266,6 +266,9 @@ const step = async (what: string, work: () => Promise<unknown>) => {
 
 await step('the books, the chart and the opening balances', books);
 await step('the demo user', signIn);
+await step('supplier contacts', async () => {
+  for (const supplier of data.suppliers) await web('/api/contacts', supplier);
+});
 await step('bank statement files', async () => {
   await upload('100', lines.filter((line) => line.bank === '100'));
   await upload('110', lines.filter((line) => line.bank === '110'));
