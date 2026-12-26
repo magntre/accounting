@@ -4,6 +4,7 @@ import {
   type AccountLinesPage,
   type BalanceSheet,
   type Owed,
+  type OwedSummary,
   type ProfitAndLoss,
   type ReportLineAccounts,
   type ReportLineChoice,
@@ -17,6 +18,7 @@ import { accountLinesCsv, balanceSheetCsv, generalLedgerCsv, owedCsv, profitAndL
 import { balanceSheet } from '../reports/balance-sheet.ts';
 import { generalLedger } from '../reports/general-ledger.ts';
 import { owed } from '../reports/owed.ts';
+import { owedSummary } from '../reports/owed-summary.ts';
 import { reportLineAccounts, setReportLine } from '../reports/lines.ts';
 import { profitAndLoss } from '../reports/profit-and-loss.ts';
 import { accountLines, trialBalance, type LinesAsked } from '../reports/reports.ts';
@@ -37,6 +39,8 @@ import {
   readBalanceSheet,
   readProfitAndLoss,
   readOwed,
+  readOwedSummary,
+  allowed,
   readReportLines,
   readTaxReturns,
   readTrialBalance,
@@ -224,6 +228,13 @@ export class ReportsController {
   owed(@Req() request: SignedInRequest, @Query() query: Params): Promise<Owed> {
     const date = asDate(query.date);
     return this.#read((ledger) => owed(this.#database, ledger, request.session!.tenant, date));
+  }
+
+  @Get(routes.owedSummary)
+  @Needs(readOwedSummary)
+  owedSummary(@Req() request: SignedInRequest): Promise<OwedSummary> {
+    const { tenant, role } = request.session!;
+    return owedSummary(this.#database, tenant, (permission) => allowed(role, permission), new Date()).then((summary) => answered(summary));
   }
 
   @Get(routes.owedExport)
