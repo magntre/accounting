@@ -6,20 +6,20 @@ import { LinesStore, type Ready } from './lines-state.ts';
 const accounts = ['one', 'two'].map((id) => ({ id, label: id, currency: 'NZD', decimals: 2 }));
 const line = (id: string) => ({ id, date: '2026-02-03', amount: { amount: '-100', currency: 'NZD' }, description: id, excluded: null, held: false, coding: null });
 
-function store(answer: (path: string) => unknown, asked: string | null = null) {
+function store(answer: (path: string) => unknown, asked: string | null = null, holding: string | null = null) {
   const paths: string[] = [];
   const api = new Api(async (path) => {
     paths.push(path);
     const body = await answer(path);
     return new Response(JSON.stringify(body ?? { error: { code: 'not_found', requestId: 'r-9' } }), { status: body ? 200 : 404 });
   });
-  return { paths, lines: new LinesStore(api, false, asked) };
+  return { paths, lines: new LinesStore(api, false, asked, holding) };
 }
 
 const served = (path: string) => {
   if (path === '/api/bank/accounts') return { accounts };
   const [, account] = /accounts\/(\w+)\/lines/.exec(path) ?? [];
-  return path.includes('before=') ? { lines: [{ ...line(`${account}-old`), held: true }], next: null, open: null, held: null } : { lines: [line(account!)], next: 'a/b', open: path.includes('open=true') ? 7 : null, held: path.includes('open=true') ? 0 : null };
+  return path.includes('before=') ? { lines: [{ ...line(`${account}-old`), held: true }], next: null, open: null, held: null, newer: false } : { lines: [line(path.includes('line=x1') ? 'x1' : account!)], next: 'a/b', open: path.includes('open=true') ? 7 : null, held: path.includes('open=true') ? 0 : null, newer: false };
 };
 
 const ready = (lines: LinesStore) => lines.state() as Ready;
@@ -36,6 +36,43 @@ test('the first account is shown, older lines are added, and choosing starts aga
   assert.equal(paths.length, 3);
   await lines.choose('two');
   assert.deepEqual(ids(lines), ['two']);
+});
+
+test('a followed line is asked for once, and marked', async () => {
+  const { lines, paths } = store(served, 'two', 'x1');
+  await lines.load();
+  assert.deepEqual([paths.at(-1), ready(lines).asked, ready(lines).lost], ['/api/bank/accounts/two/lines?line=x1', 'x1', false]);
+  await lines.load();
+  assert.deepEqual([paths.at(-1), ready(lines).asked], ['/api/bank/accounts/two/lines', '']);
+});
+
+test('an answer that starts further down says newer lines come first', async () => {
+  const { lines } = store((path) => ({ ...(served(path) as object), newer: path.includes('line=') }), null, 'x1');
+  await lines.load();
+  assert.equal(ready(lines).newer, true);
+  await lines.load();
+  assert.equal(ready(lines).newer, false);
+});
+
+test('a followed line that the answer does not hold is said to be gone', async () => {
+  const { lines } = store(served, null, 'x2');
+  await lines.load();
+  assert.deepEqual([ids(lines), ready(lines).lost, ready(lines).asked], [['one'], true, '']);
+});
+
+test('a followed line that is gone gives the newest lines and says so', async () => {
+  const { lines } = store((path) => (path.includes('line=') ? undefined : served(path)), null, 'x1');
+  await lines.load();
+  assert.deepEqual([ids(lines), ready(lines).lost, ready(lines).asked], [['one'], true, '']);
+});
+
+test('a followed line that fails for another reason is not passed over', async () => {
+  const { lines } = store((path) => {
+    if (path.includes('line=')) throw new Error('offline');
+    return served(path);
+  }, null, 'x1');
+  await lines.load();
+  assert.equal(lines.state().kind, 'failed');
 });
 
 test('an answer for an account no longer chosen is dropped', async () => {
@@ -86,13 +123,15 @@ test('a line or account that is not as agreed is a bad answer', async () => {
     { id: 7 },
     { coding: undefined },
     { coding: { state: 'refused' } },
-  ].map((change) => ({ accounts, lines: [{ ...line('x'), ...change }], next: null, open: null as unknown, held: null as unknown }));
-  wrong.push({ accounts: [{ ...accounts[0]!, decimals: 9 }], lines: [], next: null, open: null, held: null });
-  wrong.push({ accounts, lines: [], next: 5 as unknown as null, open: null, held: null });
-  wrong.push({ accounts, lines: [], next: '' as unknown as null, open: null, held: null });
+  ].map((change) => ({ accounts, lines: [{ ...line('x'), ...change }], next: null, open: null as unknown, held: null as unknown, newer: false }));
+  wrong.push({ accounts: [{ ...accounts[0]!, decimals: 9 }], lines: [], next: null, open: null, held: null, newer: false });
+  wrong.push({ accounts, lines: [], next: 5 as unknown as null, open: null, held: null, newer: false });
+  wrong.push({ accounts, lines: [], next: '' as unknown as null, open: null, held: null, newer: false });
+  wrong.push({ accounts, lines: [], next: null, open: null, held: null } as unknown as (typeof wrong)[number]);
+  wrong.push({ accounts, lines: [], next: null, open: null, held: null, newer: 'yes' as unknown as boolean });
   for (const count of [undefined, -1, 1.5, '2']) {
-    wrong.push({ accounts, lines: [], next: null, open: count, held: null });
-    wrong.push({ accounts, lines: [], next: null, open: null, held: count });
+    wrong.push({ accounts, lines: [], next: null, open: count, held: null, newer: false });
+    wrong.push({ accounts, lines: [], next: null, open: null, held: count, newer: false });
   }
   for (const { accounts: listed, ...page } of wrong) {
     const { lines } = store((path) => (path === '/api/bank/accounts' ? { accounts: listed } : page));
@@ -105,7 +144,7 @@ test('a line or account that is not as agreed is a bad answer', async () => {
 test('thirty digits and four decimals are accepted', async () => {
   const amount = { amount: '-' + '9'.repeat(30), currency: 'NZD' };
   const { lines } = store((path) =>
-    path === '/api/bank/accounts' ? { accounts: [{ ...accounts[0]!, decimals: 4 }] } : { lines: [{ ...line('x'), amount }], next: null, open: null, held: null },
+    path === '/api/bank/accounts' ? { accounts: [{ ...accounts[0]!, decimals: 4 }] } : { lines: [{ ...line('x'), amount }], next: null, open: null, held: null, newer: false },
   );
   await lines.load();
   assert.equal(ready(lines).lines[0]?.amount.amount, amount.amount);
@@ -170,7 +209,7 @@ test('among lines still to code a booked one leaves and is counted off, and an e
   lines.booked('one');
   await new Promise((resolve) => setTimeout(resolve));
   assert.equal(paths.length, asked + 1);
-  const last = store(() => ({ accounts, lines: [line('x')], next: null, open: 1, held: 0 }));
+  const last = store(() => ({ accounts, lines: [line('x')], next: null, open: 1, held: 0, newer: false }));
   await last.lines.showOnlyOpen(true);
   await last.lines.load();
   last.lines.booked('x');
@@ -178,7 +217,7 @@ test('among lines still to code a booked one leaves and is counted off, and an e
 });
 
 test('a line left out or put back changes in its place, and leaves the lines still to code', async () => {
-  const { lines } = store(() => ({ accounts, lines: [line('one'), line('two')], next: null, open: 2, held: 0 }));
+  const { lines } = store(() => ({ accounts, lines: [line('one'), line('two')], next: null, open: 2, held: 0, newer: false }));
   await lines.load();
   for (const excluded of ['twice', null]) {
     lines.marked('one', excluded);
@@ -191,7 +230,7 @@ test('a line left out or put back changes in its place, and leaves the lines sti
 
 test('a held line is counted apart: one counted as different moves over, and one gone leaves only that count', async () => {
   const waiting = { ...line('h'), held: true };
-  const { lines } = store(() => ({ accounts, lines: [waiting, { ...line('g'), held: true }, line('x')], next: null, open: 1, held: 2 }));
+  const { lines } = store(() => ({ accounts, lines: [waiting, { ...line('g'), held: true }, line('x')], next: null, open: 1, held: 2, newer: false }));
   await lines.showOnlyOpen(true);
   await lines.load();
   lines.counted('h');

@@ -11,6 +11,9 @@ export interface Ready {
   readonly open: number | null;
   readonly held: number | null;
   readonly older: 'idle' | 'loading' | ApiError;
+  readonly newer: boolean;
+  readonly asked: string;
+  readonly lost: boolean;
 }
 
 export type LinesState = { readonly kind: 'loading' } | { readonly kind: 'failed'; readonly error: ApiError } | Ready;
@@ -34,9 +37,12 @@ export class LinesStore {
 
   readonly #asked: string | null;
 
-  constructor(api: Api, onlyOpen = false, asked: string | null = null) {
+  #holding: string | null;
+
+  constructor(api: Api, onlyOpen = false, asked: string | null = null, holding: string | null = null) {
     this.#api = api;
     this.#asked = asked;
+    this.#holding = holding;
     this.#onlyOpen.set(onlyOpen);
   }
 
@@ -110,14 +116,27 @@ export class LinesStore {
     }
   }
 
+  async #first(account: BankAccount, holding: string | null) {
+    try {
+      const page = await bankLines(this.#api, account, null, this.#onlyOpen(), holding);
+      return { page, lost: holding !== null && !page.lines.some((line) => line.id === holding) };
+    } catch (error) {
+      if (holding === null || failure(error).status !== 404) throw error;
+      return { page: await bankLines(this.#api, account, null, this.#onlyOpen()), lost: true };
+    }
+  }
+
   async #show(choose: () => Promise<void>): Promise<void> {
     const turn = ++this.#turn;
     this.#state.set({ kind: 'loading' });
     try {
       await choose();
       const account = this.#chosen;
-      const page = account ? await bankLines(this.#api, account, null, this.#onlyOpen()) : { lines: [], next: null, open: null, held: null };
-      if (turn === this.#turn) this.#state.set({ kind: 'ready', accounts: this.#accounts, account, ...page, older: 'idle' });
+      const holding = this.#holding;
+      const { page, lost } = account ? await this.#first(account, holding) : { page: { lines: [], next: null, open: null, held: null, newer: false }, lost: false };
+      if (turn !== this.#turn) return;
+      this.#holding = null;
+      this.#state.set({ kind: 'ready', accounts: this.#accounts, account, ...page, asked: lost ? '' : (holding ?? ''), lost, older: 'idle' });
     } catch (error) {
       if (turn === this.#turn) this.#state.set({ kind: 'failed', error: failure(error) });
     }

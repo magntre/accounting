@@ -144,6 +144,9 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
       color: var(--ink);
       font-weight: var(--strong);
     }
+    .bar {
+      column-gap: var(--s6);
+    }
     .nowrap {
       white-space: nowrap;
     }

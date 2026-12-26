@@ -19,6 +19,8 @@ const listed = `bank_line_versions v JOIN bank_lines l ON l.tenant_id = v.tenant
   JOIN bank_accounts b ON b.tenant_id = v.tenant_id AND b.id = v.bank_account_id
   LEFT JOIN bank_matches m ON m.tenant_id = l.tenant_id AND m.line_id = l.id AND m.released_at IS NULL`;
 
+const newestFirst = 'v.line_date DESC, l.created_at DESC, coalesce(l.position, l.file_row, 0) DESC, l.id DESC';
+
 const uncoded = 'm.id IS NULL AND l.excluded_reason IS NULL AND NOT l.held AND l.gone_at IS NULL AND v.line_date >= b.first_date';
 
 const waiting = 'l.held AND l.gone_at IS NULL AND l.excluded_reason IS NULL AND v.line_date >= b.first_date';
@@ -58,25 +60,39 @@ export async function linePage(
   account: string,
   before: Place | undefined,
   openOnly = false,
-): Promise<{ lines: ListedLine[]; next: string | null; open: number | null; held: number | null } | undefined> {
-  if (!isUuid(account)) return undefined;
+  holding?: string,
+): Promise<{ lines: ListedLine[]; next: string | null; open: number | null; held: number | null; newer: boolean } | undefined> {
+  if (!isUuid(account) || (holding !== undefined && !isUuid(holding))) return undefined;
   return database.withTenant(tenant, async (client) => {
     const found = await client.query('SELECT FROM bank_accounts WHERE tenant_id = $1 AND id = $2', [tenant, account]);
     if (!found.rows.length) return undefined;
+    const inList = `v.tenant_id = $1 AND v.bank_account_id = $2 AND l.removed_at IS NULL
+         AND ${current}`;
+    let skipped = 0;
+    if (holding !== undefined) {
+      const placed = await client.query<{ above: number }>(
+        `SELECT above FROM (
+           SELECT l.id, (row_number() OVER (ORDER BY ${newestFirst}) - 1)::int AS above
+           FROM ${listed} WHERE ${inList} AND (NOT $4 OR (${uncoded}) OR (${waiting}))
+         ) placed WHERE id = $3`,
+        [tenant, account, holding, openOnly],
+      );
+      if (!placed.rows.length) return undefined;
+      skipped = placed.rows[0].above - (placed.rows[0].above % pageSize);
+    }
     const { rows } = await client.query<ListedLine>(
       `SELECT ${columns}
        FROM ${listed} ${posted}
-       WHERE v.tenant_id = $1 AND v.bank_account_id = $2 AND l.removed_at IS NULL
+       WHERE ${inList}
          AND (NOT $6 OR (${uncoded}) OR (${waiting}))
          AND v.line_date <= coalesce($3::date, 'infinity')
          AND ($3::date IS NULL OR (v.line_date, l.created_at, coalesce(l.position, l.file_row, 0), l.id) <
            (SELECT $3::date, c.created_at, coalesce(c.position, c.file_row, 0), c.id
             FROM bank_lines c WHERE c.tenant_id = $1 AND c.id = $4::uuid))
-         AND ${current}
-       ORDER BY v.line_date DESC, l.created_at DESC, coalesce(l.position, l.file_row, 0) DESC, l.id DESC LIMIT $5`,
-      [tenant, account, before?.date ?? null, before?.id ?? null, pageSize + 1, openOnly],
+       ORDER BY ${newestFirst} LIMIT $5 OFFSET $7`,
+      [tenant, account, before?.date ?? null, before?.id ?? null, pageSize + 1, openOnly, skipped],
     );
     const counted = !openOnly || before ? undefined : (await lineCounts(client, tenant, account))[0] ?? { open: 0, held: 0 };
-    return { ...pageOf(rows), open: counted?.open ?? null, held: counted?.held ?? null };
+    return { ...pageOf(rows), open: counted?.open ?? null, held: counted?.held ?? null, newer: skipped > 0 };
   });
 }

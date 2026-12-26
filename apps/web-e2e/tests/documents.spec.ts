@@ -48,6 +48,7 @@ test('an invoice opens from its row by keyboard, to its lines and payments', asy
   await page.getByRole('searchbox', { name: 'Number or customer' }).fill('1042');
   await page.getByRole('searchbox').press('Enter');
   await expect(page).toHaveURL('/sales/invoices?show=paid&search=1042');
+  await expect(page.getByText('No paid invoice with that in its number or customer name.')).toBeVisible();
   await page.getByRole('link', { name: 'Open' }).press('Enter');
   await expect(page).toHaveURL('/sales/invoices?search=1042');
   await expect(page.getByText('No open invoice with that in its number or customer name.')).toBeVisible();
@@ -66,6 +67,7 @@ test('an invoice opens from its row by keyboard, to its lines and payments', asy
   await expect(page.getByText('115.00 NZD still owed to you, of 230.00.')).toBeVisible();
   await expect(page.getByRole('table', { name: 'Lines' })).toContainText('Catering');
   await expect(page.getByRole('table', { name: 'Payments' })).toContainText('Bank line of 10 Jul');
+  await expect(page.getByRole('link', { name: 'Bank line of 10 Jul' })).toHaveAttribute('href', '/bank/lines?account=1000&line=l&show=all');
   await expect(page).toHaveURL(`/sales/invoices/${invoice.id}?show=all&search=1042`);
   await page.getByRole('main').getByRole('link', { name: 'Invoices' }).press('Enter');
   await expect(page).toHaveURL('/sales/invoices?show=all&search=1042');

@@ -361,6 +361,35 @@ test('a conversion codes one line of each account with one posting, and both are
   await settle((await saveReversal(server, tenant, original)) as string);
   assert.deepEqual(await keys(), [undefined, undefined]);
   assert.deepEqual(await inTenant('SELECT sum(foreign_amount)::int AS usd, sum(home_amount)::int AS nzd FROM money_movements m JOIN postings p ON p.tenant_id = m.tenant_id AND p.id = m.posting_id WHERE p.state <> \'refused\'', tenant), [{ usd: 800, nzd: 1280 }]);
+
+  const paidIn = randomUUID();
+  await inTenant(`INSERT INTO accounts (tenant_id, id, code, name, type, role)
+    VALUES ('${tenant}', gen_random_uuid(), '620', 'Gateway', 'asset', 'gateway_clearing')`, tenant);
+  await inTenant(`INSERT INTO postings (tenant_id, id, kind, external_id, posting_date)
+    VALUES ('${tenant}', '${paidIn}', 'journal', 'acc:journal/paid-in', '2026-04-02')`, tenant);
+  await inTenant(`INSERT INTO money_movements (tenant_id, posting_id, account_id, currency, moved_on, foreign_amount, home_amount)
+    SELECT '${tenant}', '${paidIn}', id, 'USD', '2026-04-02', 1000, 1500 FROM accounts WHERE code = '620'`, tenant);
+  await command('bank import --account 190 --save', 'Date,Amount,Payee\n05/04/2026,9.50,Payout', tenant);
+  const fee = [{ account: '620', amount: '10.00' }, { account: '200', amount: '-0.50' }];
+  const refusalOfPayout = async (parts: typeof fee) => {
+    const planned = await planCoding(server, tenant, await lineOf(950), parts, 4);
+    return 'refused' in planned ? planned.refused[0].code : undefined;
+  };
+  assert.equal(await refusalOfPayout(fee), 'unsettled');
+  await settle(paidIn);
+  assert.equal(await refusalOfPayout([{ account: '620', amount: '20.00' }, { account: '200', amount: '-10.50' }]), 'overdrawn');
+  const payout = await saveCoding(server, tenant, await lineOf(950), fee, who);
+  assert.ok('id' in payout, JSON.stringify(payout));
+  await settle(payout.id);
+  const moved = () => inTenant(`SELECT concat_ws(' ', a.code, sum(m.foreign_amount), sum(m.home_amount)) AS held FROM money_movements m
+    JOIN accounts a ON a.tenant_id = m.tenant_id AND a.id = m.account_id
+    JOIN postings p ON p.tenant_id = m.tenant_id AND p.id = m.posting_id
+    WHERE p.state <> 'refused' AND a.code IN ('190', '620') GROUP BY a.code ORDER BY a.code`, tenant);
+  assert.deepEqual(await moved(), [{ held: '190 1750 2705' }, { held: '620 0 0' }]);
+  const undone = await planReversal(server, tenant, payout.key);
+  assert.ok(!('refused' in undone));
+  await settle((await saveReversal(server, tenant, undone)) as string);
+  assert.deepEqual(await moved(), [{ held: '190 800 1280' }, { held: '620 1000 1500' }]);
 });
 
 test('lines start the day after the opening entry, and no opening entry is booked over them', async () => {
@@ -516,9 +545,19 @@ test('lines are paged newest first, without removed uploads, for their own tenan
   assert.equal((await linePage(server, theirs, id, undefined))!.lines[1].description, 'Later upload');
   assert.equal(await linePage(server, mine, id, undefined), undefined);
   const elsewhere = { date: '2026-04-03', id: randomUUID() };
-  assert.deepEqual(await linePage(server, theirs, id, elsewhere), { lines: [], next: null, open: null, held: null });
+  assert.deepEqual(await linePage(server, theirs, id, elsewhere), { lines: [], next: null, open: null, held: null, newer: false });
+  const last = second.lines[0].id;
+  const holds = (await linePage(server, theirs, id, undefined, false, last))!;
+  assert.deepEqual([holds.newer, holds.lines.at(-1)!.id, holds.lines.length], [true, last, 2]);
+  assert.equal((await linePage(server, theirs, id, undefined, false, first.lines[5].id))!.newer, false);
+  assert.equal(await linePage(server, theirs, id, undefined, false, randomUUID()), undefined);
+  assert.equal(await linePage(server, mine, id, undefined, false, last), undefined);
+  const [own] = await bankAccounts(server, mine, '100');
+  assert.equal(await linePage(server, mine, own.id, undefined, false, last), undefined);
   const toCode = (await linePage(server, theirs, id, undefined, true))!;
   assert.deepEqual([first.open, second.open, toCode.open], [null, null, 101]);
+  const followed = (await linePage(server, theirs, id, undefined, true, last))!;
+  assert.deepEqual([followed.newer, followed.lines.map((line) => line.id), followed.open], [true, [last], 101]);
 
   const [excluded, held, gone, early] = second.lines.concat(first.lines.slice(-3)).map((line) => line.id);
   assert.equal((await command(`bank exclude --line ${excluded} --reason private`, '', theirs))[0], exit.done);

@@ -80,6 +80,7 @@ long.
 | `GET /api/reports/balance-sheet` | `date`; `compare=true` or `false` for the previous balance date. |
 | `GET /api/reports/owed` | `date`: what is owed to and by the business, by age. |
 | `GET /api/reports/owed/summary` | Nothing: per side and currency, what is owed as of today in the books' time zone and how much is past its due date (a document without one falls due on its own date, as in the report by age). A side needs `sales.read` or `purchases.read`. It needs no ledger settings and has no limit on the number of documents. Before set-up it is refused as `no_books`. |
+| `GET`, `POST /api/summary/layout` | How the signed-in person arranged the Summary page of these books. `widgets`, in page order, up to 50, each only `id` (a lower-case letter, then up to 39 of letters, digits and `-`, not repeated), `column` (1 or 2) and `hidden`. POST replaces the whole list and answers it; an id the books do not know is kept. An empty list goes back to the usual page, and GET then answers `widgets` as `null`, as it does before anything was saved. A list of any other shape is 400 `bad_request`. |
 | `GET /api/reports/lines` | Nothing: the report lines of the country and the line of each account. |
 | `POST /api/reports/lines` | JSON `code` and `line`, both given; `line: null` goes back to the line by default. Answers `changed`, `false` when it was so already, so it can be repeated. |
 | `GET .../export` of the reports above | The same, without `page`; answers CSV. Account lines over 10,000 are refused: ask for a shorter period. |

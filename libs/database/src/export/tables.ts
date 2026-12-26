@@ -51,7 +51,7 @@ async function pageOf(
   });
   const columns = fields.map(({ name }) => name);
   const last = rows.length === limit ? rows[limit - 1] : undefined;
-  return { columns, rows, next: last && keys.map((name) => last[columns.indexOf(name)]) };
+  return { columns, rows, next: last && keys.map((name) => last[columns.indexOf(name)]!) };
 }
 
 export function cell(value: string | null): Cell {

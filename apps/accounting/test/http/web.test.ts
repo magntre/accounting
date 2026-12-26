@@ -349,6 +349,8 @@ test('every route is listed with its permission', () => {
     ['POST /api/payroll/accounts', 'payroll.accounts.update'],
     ['GET /api/menu/figures', 'menu.read'],
     ['GET /api/postings/refused', 'postings.read'],
+    ['GET /api/summary/layout', 'summary.layout.read'],
+    ['POST /api/summary/layout', 'summary.layout.write'],
   ]);
 });
 
@@ -514,10 +516,12 @@ test('bank accounts and their lines are read, and an unknown account is not foun
   assert.deepEqual(JSON.parse((await get('g', '/api/bank/accounts')).body), { accounts: [{ ...bankAccount, decimals: 2 }] });
   const lines = `/api/bank/accounts/${bankAccount.id}/lines`;
   const { amount, currency, coding, ...line } = bankLine;
-  const listed = { lines: [{ ...line, amount: { amount, currency }, coding: { state: coding } }], next: null };
+  const listed = { lines: [{ ...line, amount: { amount, currency }, coding: { state: coding } }], next: null, newer: false };
   assert.deepEqual(JSON.parse((await get('g', lines)).body), { ...listed, open: null, held: null });
   assert.deepEqual(JSON.parse((await get('T', `${lines}?open=true`)).body), { ...listed, open: 4, held: 1 });
   assert.deepEqual(codeOf(await get('h', `${lines}?before=x`)), [400, 'bad_request']);
+  assert.deepEqual(codeOf(await get('y', `${lines}?line=x`)), [404, 'not_found']);
+  assert.deepEqual(codeOf(await get('z', `${lines}?line=${tenant}&before=${Buffer.from(`2026-04-02 ${tenant}`).toString('base64url')}`)), [400, 'bad_request']);
   assert.deepEqual(codeOf(await get('h', `/api/bank/accounts/${tenant}/lines`)), [404, 'not_found']);
   assert.deepEqual(codeOf(await get('U', `${lines}?open=yes`)), [400, 'bad_request']);
 });

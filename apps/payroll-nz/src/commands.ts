@@ -8,6 +8,7 @@ import { judge } from './database/check.ts';
 import { importDeclarations, listDeclarations } from './declarations/store.ts';
 import { importEmployees, listEmployees } from './employees/store.ts';
 import { importEmployments, listEmployments } from './employments/store.ts';
+import { exportCommand } from './export/command.ts';
 import { history } from './history/store.ts';
 import { importOpeningDays, listOpeningDays } from './opening-days/store.ts';
 import { importOpeningLeave, listOpeningLeave } from './opening-leave/store.ts';
@@ -25,6 +26,7 @@ import { setup } from './setup.ts';
 const commands: Record<string, Command> = {
   ...userCommands,
   ...journalCommands,
+  export: exportCommand,
   check: {
     options: [],
     act: async (_database, _values, { say }) => {
@@ -216,6 +218,7 @@ const usage = `usage: payroll-nz migrate | check | serve
        payroll-nz opening-days list --tenant T
        payroll-nz opening-leave import --tenant T --by NAME < opening-leave.csv
        payroll-nz opening-leave list --tenant T
+       payroll-nz export --tenant T --by NAME --out FILE
        payroll-nz history show --tenant T --employee CODE
        payroll-nz journal send --tenant T
        payroll-nz users add --tenant T --by NAME --provider P --name NAME --role owner|clerk

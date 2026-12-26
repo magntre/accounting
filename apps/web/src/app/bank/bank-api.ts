@@ -31,11 +31,11 @@ export async function bankAccounts(api: Api): Promise<readonly BankAccount[]> {
   return body.accounts;
 }
 
-export async function bankLines(api: Api, account: BankAccount, before: string | null, onlyOpen: boolean): Promise<BankLines> {
-  const asked = new URLSearchParams({ ...(onlyOpen && { open: 'true' }), ...(before !== null && { before }) });
+export async function bankLines(api: Api, account: BankAccount, before: string | null, onlyOpen: boolean, holding: string | null = null): Promise<BankLines> {
+  const asked = new URLSearchParams({ ...(onlyOpen && { open: 'true' }), ...(before !== null && { before }), ...(holding !== null && { line: holding }) });
   const query = asked.size ? `?${asked}` : '';
   const body = (await api.get(`/${routes.bankLines.replace(':id', encodeURIComponent(account.id))}${query}`)) as Partial<BankLines> | undefined;
-  if (!Array.isArray(body?.lines) || !body.lines.every((line) => isLine(line, account.currency)) || (body.next !== null && (typeof body.next !== 'string' || body.next === '')) || !isOpen(body.open) || !isOpen(body.held)) throw badAnswer();
+  if (!Array.isArray(body?.lines) || !body.lines.every((line) => isLine(line, account.currency)) || (body.next !== null && (typeof body.next !== 'string' || body.next === '')) || !isOpen(body.open) || !isOpen(body.held) || typeof body.newer !== 'boolean') throw badAnswer();
   return body as BankLines;
 }
 
