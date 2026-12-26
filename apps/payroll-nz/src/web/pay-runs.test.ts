@@ -1,0 +1,35 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { refused } from '../../../../libs/signin/src/refused.ts';
+import { calculationAsked, payRunRoutes, worked } from './pay-runs.ts';
+
+const asked = { frequency: 'fortnightly', from: '2027-03-01', payDate: '2027-03-17', anniversaryDayInPeriod: false };
+
+test('a run is asked for by its cycle and first day, and the last day follows', () => {
+  assert.deepEqual(calculationAsked(asked), { ...asked, to: '2027-03-14' });
+  assert.equal(calculationAsked({ ...asked, frequency: 'monthly' }).to, '2027-03-31');
+  assert.equal(calculationAsked({ ...asked, to: '2027-03-30' }).to, '2027-03-14');
+  const replaces = '11111111-1111-4111-8111-111111111111';
+  assert.equal(calculationAsked({ ...asked, replaces }).replaces, replaces);
+  for (const wrong of [{ frequency: 'daily' }, { frequency: 'constructor' }, { from: 'March' }, { anniversaryDayInPeriod: 'no' }, { replaces: 'r' }]) {
+    assert.throws(() => calculationAsked({ ...asked, ...wrong }), { code: 'bad_request' });
+  }
+});
+
+test('why a run is not worked out is told, and another refusal by its code alone', () => {
+  assert.throws(() => worked(refused('not_worked_out', 'E1 as Cook: has overtime')), {
+    code: 'refused',
+    details: [{ code: 'not_worked_out', value: 'E1 as Cook: has overtime' }],
+  });
+  assert.throws(() => worked(refused('already_paid', 'a run already pays some')), { details: [{ code: 'already_paid' }] });
+  assert.throws(() => worked(refused('not_allowed', 'no')), { code: 'forbidden' });
+});
+
+test('every pay run route names a permission to do with pay', () => {
+  assert.deepEqual(Object.fromEntries(Object.entries(payRunRoutes({} as never)).map(([route, { needs }]) => [route, needs])), {
+    'GET /api/pay-runs': 'pay.read',
+    'GET /api/pay-run': 'pay.read',
+    'POST /api/pay-runs': 'pay.run',
+    'POST /api/pay-runs/approvals': 'pay.approve',
+  });
+});

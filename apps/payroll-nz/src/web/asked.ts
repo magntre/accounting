@@ -1,4 +1,6 @@
 import { parseDate, type CalendarDate } from '../../../../libs/payroll-nz/src/run/dates.ts';
+import type { PayFrequency } from '../../../../libs/payroll-nz/src/nz/rules/paye.ts';
+import { payCycles } from '../terms/file.ts';
 import { InvalidInput } from '../../../../libs/payroll-nz/src/run/invalid-input.ts';
 import type { Refused } from '../../../../libs/signin/src/refused.ts';
 import { ApiError } from '../../../../libs/signin/src/web/errors.ts';
@@ -42,6 +44,17 @@ export function date(value: unknown): CalendarDate {
 export function hundredths(value: unknown): bigint {
   if (!/^\d{1,4}$/.test(text(value))) throw unreadable();
   return BigInt(value as string);
+}
+
+export function flag(value: unknown): boolean {
+  if (typeof value !== 'boolean') throw unreadable();
+  return value;
+}
+
+export function frequency(value: unknown): PayFrequency {
+  const cycle = payCycles.find((one) => one === value);
+  if (!cycle) throw unreadable();
+  return cycle;
 }
 
 export function dayAsked(request: Request): CalendarDate | undefined {

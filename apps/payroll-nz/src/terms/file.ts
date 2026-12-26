@@ -26,7 +26,7 @@ type Column = (typeof termsColumns)[number];
 
 const fixedBy: readonly PayRun['payFixedBy'][] = ['hour-or-piece', 'day', 'week', 'other'];
 const ratePers = ['hour', 'day', 'week', 'fortnight', 'four-weeks', 'month', 'year'] as const;
-const payCycles: readonly PayFrequency[] = ['weekly', 'fortnightly', 'four-weekly', 'monthly'];
+export const payCycles: readonly PayFrequency[] = ['weekly', 'fortnightly', 'four-weekly', 'monthly'];
 const holidayRegions = [
   'auckland',
   'taranaki',
