@@ -16,7 +16,7 @@ const chart = [
 ].map(([code, type]) => ({ id: code, code, name: code, type, ledgerAccount: code, role: null, reportLine: null }));
 const march = { startsOn: '2000-01-01', balanceMonth: 3 };
 
-function database({ history = [march] as object[], opened = '', tenants = new Set<string>(), rates = [] as object[], wanted = [] as unknown[][] } = {}) {
+function database({ history = [march] as object[], opened = '', tenants = new Set<string>(), rates = [] as object[], wanted = [] as unknown[][], seen = [] as object[], asked = [] as unknown[][] } = {}) {
   const answers: [RegExp, object[]][] = [
     [/^SELECT country/, [{ country: 'NZ' }]],
     [/^SELECT starts_on/, history],
@@ -26,9 +26,11 @@ function database({ history = [march] as object[], opened = '', tenants = new Se
     [/^SELECT a\.id, a\.code/, chart],
     [/^SELECT external_id/, []],
     [/FROM rates/, rates],
+    [/AS what/, seen],
   ];
   const query = async (text: string, values: unknown[] = []) => {
     if (/FROM rates/.test(text)) wanted.push(values);
+    if (/AS what/.test(text)) asked.push(values);
     return { rows: answers.find(([asked]) => asked.test(text))![1] };
   };
   return {
@@ -90,6 +92,18 @@ test('a foreign balance is compared at the rate of the day and marked', async ()
   assert.deepEqual(found.differences.map(({ code, theirs, ours, foreign }) => [code, theirs, ours, foreign]), [
     ['090', 1000n, 2000n, true],
     [null, 0n, -2000n, false],
+  ]);
+});
+
+test('what the books see is put under the account that differs', async () => {
+  const seen = [{ what: 'uncoded', code: '090', amount: '-100', earlierYear: false }];
+  const asked: unknown[][] = [];
+  const found = await compared('Code,Value\n090,11.00\n200,-3.00\n960,-8.00\n', database({ seen, asked }));
+  assert.deepEqual(asked, [['tenant', '2027-05-31', 'NZD', '2027-04-01']]);
+  assert.ok(!('refused' in found));
+  assert.deepEqual(found.differences.map(({ code, seen: reasons }) => [code, reasons]), [
+    ['090', [{ what: 'uncoded', amount: -100n }]],
+    ['960', []],
   ]);
 });
 
