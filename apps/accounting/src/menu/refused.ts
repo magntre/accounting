@@ -43,6 +43,7 @@ const names: Record<string, string> = {
   reversal: 'Reversal',
   bank: 'Bank line',
   invoice: 'Invoice',
+  bill: 'Bill',
   payment: 'Payment',
   return: 'GST return',
   pay_run: 'Pay run',
@@ -84,7 +85,9 @@ const subjects = `WITH asked AS (
       WHERE tenant_id = $1 AND posting_id IN (SELECT posted FROM asked WHERE kind = 'payment')
     UNION ALL SELECT a.posted, d.id FROM asked a JOIN documents d ON d.tenant_id = $1
       AND a.kind = 'invoice' AND d.kind = 'invoice' AND d.removed_at IS NULL AND d.document_date = a.day
-      AND a.key = 'acc:inv/' || left(encode(sha256(convert_to(d.source_id, 'UTF8')), 'hex'), 32) || '/1')
+      AND a.key = 'acc:inv/' || left(encode(sha256(convert_to(d.source_id, 'UTF8')), 'hex'), 32) || '/1'
+    UNION ALL SELECT a.posted, d.id FROM asked a JOIN documents d ON d.tenant_id = $1
+      AND a.kind = 'bill' AND a.key = 'acc:bill/' || d.id || '/1')
   SELECT a.id, a.kind, a.reversal, v.description AS line, j.reason AS journal, r.id AS run,
     t.period_start::text AS "from", t.period_end::text AS "to", d.number, d.party
   FROM asked a

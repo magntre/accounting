@@ -92,7 +92,8 @@ const saidOf = `WITH asked AS (
       JOIN allocations l ON l.tenant_id = m.tenant_id AND l.match_id = m.id WHERE m.tenant_id = $1
     UNION ALL SELECT posting_id, document_id FROM invoice_payments WHERE tenant_id = $1
     UNION ALL SELECT a.id, d.id FROM asked a JOIN documents d ON d.tenant_id = $1
-      AND a.external_id = 'acc:inv/' || left(encode(sha256(convert_to(d.source_id, 'UTF8')), 'hex'), 32) || '/1')
+      AND a.external_id = 'acc:inv/' || left(encode(sha256(convert_to(d.source_id, 'UTF8')), 'hex'), 32) || '/1'
+    UNION ALL SELECT a.id, d.id FROM asked a JOIN documents d ON d.tenant_id = $1 AND a.external_id = 'acc:bill/' || d.id || '/1')
   SELECT a.key,
     concat_ws(': ', CASE WHEN a.reversal THEN 'reversal' END, coalesce(v.description, j.reason, CASE a.kind
       WHEN 'opening' THEN 'opening balances' WHEN 'return' THEN 'GST return' ELSE a.kind END)) AS description,

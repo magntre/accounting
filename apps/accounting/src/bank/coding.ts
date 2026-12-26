@@ -85,7 +85,8 @@ type DocumentRow = Omit<OpenDocument, 'paid' | 'lines'> &
     dueTax: string;
   };
 
-export const payableFromBank = 'd.removed_at IS NULL AND d.source_id IS NULL';
+export const payableFromBank = `d.removed_at IS NULL AND d.source_id IS NULL AND NOT EXISTS (SELECT FROM postings u
+  WHERE u.tenant_id = d.tenant_id AND u.external_id = 'acc:bill/' || d.id || '/1' AND u.state IN ('refused', 'conflicted'))`;
 export const paidFromBank = `(SELECT coalesce(sum(a.amount), 0) FROM allocations a
   JOIN bank_matches m ON m.tenant_id = a.tenant_id AND m.id = a.match_id AND m.released_at IS NULL
   WHERE a.tenant_id = d.tenant_id AND a.document_id = d.id)`;

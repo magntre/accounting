@@ -48,6 +48,7 @@ export const actions = [
   'bill_drafted',
   'bill_draft_changed',
   'bill_draft_discarded',
+  'bill_approved',
   'assistant_allowed',
   'assistant_cancelled',
   'contact_added',

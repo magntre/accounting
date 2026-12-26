@@ -281,6 +281,7 @@ test('every route is listed with its permission', () => {
     ['GET /api/purchases/drafts/:id', 'purchases.read'],
     ['POST /api/purchases/drafts', 'purchases.drafts.write'],
     ['POST /api/purchases/drafts/:id', 'purchases.drafts.write'],
+    ['POST /api/purchases/drafts/:id/approve', 'purchases.drafts.approve'],
     ['POST /api/purchases/drafts/:id/discard', 'purchases.drafts.write'],
     ['GET /api/contacts', 'contacts.read'],
     ['GET /api/contacts/:id', 'contacts.read'],
@@ -1137,6 +1138,11 @@ test('a draft bill holds only fields that were checked, whatever the body also c
   assert.equal((await post('draft-typed', { id: randomUUID(), supplier: 7 })).status, 400);
   assert.equal((await post('draft-id', { id: 'one' })).status, 400);
   assert.equal((await send('GET', '/api/purchases/drafts?after=1', asSession('draft-after'))).status, 400);
+  const approve = async (letter: string, body: object) =>
+    (await send('POST', `/api/purchases/drafts/${randomUUID()}/approve`, { ...asSession(letter), ...json }, JSON.stringify(body))).status;
+  assert.equal(await approve('approve-text', { revision: '1' }), 400);
+  assert.equal(await approve('approve-supply', { revision: 1, supplyInfo: 'yes' }), 400);
+  assert.equal(await approve('approve-unknown', { revision: 1 }), 404);
 });
 
 test('only a file that is on the line is taken off it', async () => {

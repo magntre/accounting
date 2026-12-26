@@ -30,6 +30,7 @@ export type Booking = { lines: BookedLine[]; invoice?: Entry; payments: BookedPa
 export type Unbookable = { reason: BookReason | 'BAD_VALUE' };
 
 const total = (amounts: bigint[]) => amounts.reduce((sum, amount) => sum + amount, 0n);
+export const billKey = (id: string) => `acc:bill/${id}/1`;
 export const keyOf = (kind: 'inv' | 'pay', sender: string) =>
   `acc:${kind}/${createHash('sha256').update(sender).digest('hex').slice(0, 32)}/1`;
 
