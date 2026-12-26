@@ -5,6 +5,7 @@ import { Component, input } from '@angular/core';
   template: `
     <header class="sheet">
       <ng-content select="app-business-name" />
+      <div class="back no-print"><ng-content select="[back]" /></div>
       <div class="first">
         <h1 tabindex="-1">{{ heading() }}</h1>
         <ng-content select="[action]" />
@@ -25,6 +26,9 @@ import { Component, input } from '@angular/core';
         padding-block: var(--s4);
       }
     }
+    .back {
+      font-size: var(--label);
+    }
     .first {
       display: flex;
       flex-wrap: wrap;
@@ -41,6 +45,7 @@ import { Component, input } from '@angular/core';
       color: var(--ink-2);
       font-size: var(--label);
     }
+    .back:empty,
     .say:empty,
     .body:empty {
       display: none;

@@ -1,4 +1,5 @@
 import { Component, inject, resource } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { formatDay, formatFigure } from '../../../../../libs/web/src/format.ts';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { API } from '../services.ts';
@@ -7,9 +8,10 @@ import { refusedBookings, type RefusedBooking } from './figures-api.ts';
 
 @Component({
   selector: 'app-refused-bookings',
-  imports: [NoticeComponent, PageComponent],
+  imports: [NoticeComponent, PageComponent, RouterLink],
   template: `
     <app-page heading="Refused bookings">
+      <a back routerLink="/overview/summary"><span aria-hidden="true">‹</span> Summary</a>
       @if (refused.value()?.bookings?.length) {
         <p say>These are not in the books.</p>
       }

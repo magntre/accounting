@@ -16,17 +16,17 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
     @let now = store.state();
     <app-page heading="Account lines">
       <app-business-name />
-      <p say class="no-print">
+      <span back>
         @if (back() === 'balance-sheet') {
-          <a routerLink="/reports/balance-sheet" [queryParams]="{ date: asOf() ?? to(), compare: compare() }">Back to the balance sheet</a>
+          <a routerLink="/reports/balance-sheet" [queryParams]="{ date: asOf() ?? to(), compare: compare() }"><span aria-hidden="true">‹</span> Balance sheet</a>
         } @else if (back() === 'owed-by-age') {
-          <a routerLink="/reports/owed-by-age" [queryParams]="{ date: asOf() ?? to() }">Back to owed by age</a>
+          <a routerLink="/reports/owed-by-age" [queryParams]="{ date: asOf() ?? to() }"><span aria-hidden="true">‹</span> Owed by age</a>
         } @else if (since()) {
-          <a routerLink="/reports/profit" [queryParams]="{ from: since(), to: asOf() ?? to(), compare: compare() }">Back to the profit and loss</a>
+          <a routerLink="/reports/profit" [queryParams]="{ from: since(), to: asOf() ?? to(), compare: compare() }"><span aria-hidden="true">‹</span> Profit and loss</a>
         } @else {
-          <a routerLink="/reports/trial-balance" [queryParams]="{ date: asOf() ?? to() }">Back to the trial balance</a>
+          <a routerLink="/reports/trial-balance" [queryParams]="{ date: asOf() ?? to() }"><span aria-hidden="true">‹</span> Trial balance</a>
         }
-      </p>
+      </span>
       @if (account()) {
         <form bar class="bar no-print" (submit)="show($event, start.value, end.value)">
           <label>
