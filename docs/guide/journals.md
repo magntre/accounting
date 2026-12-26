@@ -19,7 +19,7 @@ A written journal cannot be changed, only undone.
 1. Open it and press **Undo this journal**.
 2. Type a code from your [authenticator](authenticator.md) app. It unlocks
    journals for 15 minutes.
-3. Press **Undo journal**.
+3. Press **Undo journal**, which appears once journals are unlocked.
 
 That books the opposite entry on the same date, and both stay in the books.
 

@@ -50,3 +50,10 @@ test('a refusal is said in words, and an unknown outcome of an undo says where t
   assert.match(problems(new ApiError(400, 'bad_request', 'abc'), 'undo')[0]!, /Reference: abc/);
   assert.deepEqual(problems(new ApiError(400, 'refused', 'r', [{ code: 'no_books' }]), 'read'), ['The books are not set up yet. An administrator runs setup first.']);
 });
+
+test('refusals name their line, and an unknown outcome says it is safe to press again', () => {
+  const refused = new ApiError(400, 'refused', 'r', [{ code: 'unknown_account', row: 2 }, { code: 'unbalanced' }]);
+  assert.deepEqual(problems(refused, 'read'), ['Line 2: no account has this code.', 'The debits and the credits are not equal.']);
+  assert.match(problems(new ApiError(0, 'unreachable', ''), 'write')[0]!, /never written twice/);
+  assert.match(problems(new ApiError(500, 'internal', 'abc'), 'read')[0]!, /Reference: abc/);
+});

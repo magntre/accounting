@@ -1,4 +1,4 @@
-import { Component, effect, inject, output } from '@angular/core';
+import { Component, computed, effect, inject, output } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { AuthenticatorStore } from '../settings/authenticator-state.ts';
@@ -56,6 +56,11 @@ export class UnlockComponent {
   readonly opened = output<void>();
   readonly #session = journalSession();
   protected readonly store = new AuthenticatorStore(inject(API), () => this.#session.timeZone());
+
+  readonly unlocked = computed(() => {
+    const now = this.store.view();
+    return now.kind === 'ready' && !!now.state.unlockedUntil;
+  });
 
   constructor() {
     void this.store.load();

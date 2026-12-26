@@ -32,6 +32,8 @@ test('a journal is found in the list and undone by keyboard after unlocking', as
   await expect(page.getByText('Refused: the period is locked, up to 31 Jan 2026').filter({ visible: true })).toBeVisible();
   await page.getByRole('link', { name: 'Year end accrual' }).press('Enter');
   await page.getByRole('button', { name: 'Undo this journal' }).press('Enter');
+  await expect(page.getByRole('button', { name: 'Keep it' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Undo journal' })).toHaveCount(0);
   await page.getByLabel('Code', { exact: true }).fill('123456');
   await page.getByLabel('Code', { exact: true }).press('Enter');
   await expect(page.getByRole('button', { name: 'Undo journal' })).toBeFocused();
