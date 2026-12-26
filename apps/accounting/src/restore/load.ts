@@ -46,6 +46,7 @@ export const loadOrder = [
   'bank_uploads',
   'return_decisions',
   'bank_lines',
+  'assistant_proposals',
   'bank_line_ids',
   'bank_line_versions',
   'file_links',

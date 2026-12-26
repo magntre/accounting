@@ -3,7 +3,7 @@ import { ApiError } from '../../../../libs/signin/src/web/errors.ts';
 
 export * from '../../../../libs/signin/src/web/errors.ts';
 
-const conflicts = ['no_books', 'opening_exists', 'reversal_pending', 'bank_first_date', 'pay_run_date', 'difference', 'coded', 'plan_changed', 'not_coded', 'coding_pending', 'not_held', 'held_changed', 'journal_before_opening', 'journal_exists', 'history_covers', 'contact_exists', 'contact_changed', 'from_sender', 'bill_exists'];
+const conflicts = ['no_books', 'opening_exists', 'reversal_pending', 'bank_first_date', 'pay_run_date', 'difference', 'coded', 'plan_changed', 'not_coded', 'coding_pending', 'not_held', 'held_changed', 'journal_before_opening', 'journal_exists', 'history_covers', 'contact_exists', 'contact_changed', 'from_sender', 'bill_exists', 'proposal_changed', 'connection_ended', 'assistant_not_allowed'];
 
 export function rejected({ refused }: Refused): ApiError {
   const details = refused.map(({ code, row, column, value }) => ({ code, row, column, value }));
