@@ -6,7 +6,7 @@ opening balances already hold these amounts.
 
 The commands use `books` and `$MAGNTRE_HOME` as set up under
 [Books](../../deploy/README.md#books) for the installation bundle. `<tenant>` is
-the id in `$MAGNTRE_HOME/tenant`.
+the id in `$MAGNTRE_HOME/tenant`. Tried on commit `4f880071`, 2026-12-26.
 
 ## Import them
 

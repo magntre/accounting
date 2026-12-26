@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { asTheLedger } from '../../test/ledger-refusals.ts';
-import { walkJournal } from './journal-walk.ts';
+import { pageLimit, walkJournal } from './journal-walk.ts';
 import type { Reads } from './trial-balance.ts';
 
 const line = (entry: string, side: 'SIDE_DEBIT' | 'SIDE_CREDIT', amount: string) => ({
@@ -76,4 +76,26 @@ test('a journal read before an entry was booked no longer counts as unchanged', 
   const journal = await walkJournal(ledger([before, before, before, after]), 'tenant', 'ledger', []);
   assert.equal(await journal.unchanged(), true);
   assert.equal(await journal.unchanged(), false);
+});
+
+function paging(next: (asked: number) => string) {
+  let asked = 0;
+  const given = asTheLedger({
+    getTrialBalance: async () => ({ rows: before, final: false, locked_through: '' }),
+    listAccountLines: async () => ({ lines: [], next_page_token: next((asked += 1)), final: false, locked_through: '' }),
+  } as unknown as Reads);
+  return { given, asked: () => asked };
+}
+
+test('an account whose pages never end is refused', async () => {
+  const endless = paging(String);
+  await assert.rejects(walked(endless.given), new RegExp(`next page ${pageLimit} times for account bank of ledger ledger:`));
+  assert.equal(endless.asked(), pageLimit);
+  assert.equal(pageLimit, 2_000);
+});
+
+test('a page that leads to itself is refused at once', async () => {
+  const stuck = paging(() => 'again');
+  await assert.rejects(walked(stuck.given), /the same page again for account bank of ledger ledger:/);
+  assert.equal(stuck.asked(), 2);
 });

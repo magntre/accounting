@@ -1,22 +1,32 @@
 # Chart of accounts and opening balances
 
+A new set of books needs its chart of accounts, then the balances of those
+accounts at the end of the day before you start. Both are read from CSV files.
+
 The commands use `books` and `$MAGNTRE_HOME` as set up under
 [Books](../../deploy/README.md#books) for the installation bundle. `<tenant>` is
-the id in `$MAGNTRE_HOME/tenant`.
+the id in `$MAGNTRE_HOME/tenant`. Tried on commit `4f880071`, 2026-12-26.
 
-## Chart of accounts
+## Import the chart
 
-```sh
-books accounts import --tenant <tenant> < chart.csv
-```
+1. Write [the chart file](#the-chart-file), or use one exported elsewhere with
+   [its own column names](#your-own-column-names).
+2. Import it:
+
+   ```sh
+   books accounts import --tenant <tenant> < chart.csv
+   ```
+
+A file with any mistake changes nothing, and the first 20 mistakes are listed.
+
+## The chart file
 
 A CSV file in UTF-8 of at most 500 rows and 256 KiB, with lines ending in LF or
 CRLF and the header `code,name,type`. A mistake names its row, counted from the
 header as row 1. A code is 1 to 20 ASCII letters, digits, points or hyphens, compared exactly; a name up
 to 100 characters without tabs or other control characters; a type `asset`, `liability`, `equity`, `income` or `expense`.
 A new code is added, a known one takes the new name, and accounts not in the file
-stay. An account keeps its type: a row with another is a mistake. A file with any mistake changes nothing, and the
-first 20 mistakes are listed.
+stay. An account keeps its type: a row with another is a mistake.
 
 In this file, and in every other CSV file read here, a row with nothing in any
 column, such as `,,`, is skipped as an empty line is.
@@ -55,48 +65,72 @@ zero one, is left out without its code being checked. The command lists the rows
 left out by number. The limits are those of the file without a
 mapping, and the browser interface takes only that file.
 
-## Opening balances
+## Book the opening balances
 
-```sh
-books opening-balances --tenant <tenant> --date 2026-04-01 < balances.csv
+1. Write [the balances file](#the-balances-file). The date is the day the
+   balances are at the end of.
+2. Try it. Nothing is written yet:
+
+   ```sh
+   books opening-balances --tenant <tenant> --date 2026-04-01 < balances.csv
+   ```
+
+   The command shows the totals and, if debits and credits differ, the line it
+   would book to `OPENING` to balance them.
+3. Book it by adding `--book`, and where there is a difference also
+   `--difference=<difference>` with the
+   figure the first run printed:
+
+   ```sh
+   books opening-balances --tenant <tenant> --date 2026-04-01 --book --difference=<difference> < balances.csv
+   ```
+
+A tenant has one opening entry that stands. Running the command again with the
+same date and file sends it if it is still pending, and reports it; another date
+or other lines are refused.
+
+## The balances file
+
+The date is a day from 1900-01-01 to today in the books' time zone. The file has
+the header `code,debit,credit`, with the same limits as the chart:
+
+```csv
+code,debit,credit
+620,1150.00,
+800,,230.00
 ```
 
-The balances are those at the end of the date, which is a day from 1900-01-01 to
-today in the books' time zone. The file has the header `code,debit,credit`, with
-the same limits as the chart. A code is one of the chart's, at most once, with an
-amount on one side. A row with no amount, or zero, adds nothing, but its code is
-checked like any other. The account with
-the role `fx_clearing` takes no amount: it moves only with money in another
-currency. An amount is
-digits with at most two decimals, such as `1234.50`: no sign, currency symbol or
-thousands separator.
-
-An amount has at most 15 digits counted in cents, so the largest is `9999999999999.99`. This holds for opening
-balances, statement files, open invoices and bills, and coding.
-
-Without `--book` nothing is written: the command shows the totals and, if debits
-and credits differ, the line it would book to `OPENING` to balance them. To book,
-run it again with `--book`, and with a difference also `--difference=X`, as the
-first run printed it.
+A code is one of the chart's, at most once, with an amount on one side. A row with
+no amount, or zero, adds nothing, but its code is checked like any other. The
+account with the role `fx_clearing` takes no amount: it moves only with money in
+another currency. An amount is digits with at most two decimals, such as `1234.50`: no sign, currency
+symbol or thousands separator. It has at most 15 digits counted in cents, so the
+largest is `9999999999999.99`. This holds for opening balances, statement files,
+open invoices and bills, and coding.
 
 Where bank accounts exist, the date must be the day before their first date (see
 [bank accounts](bank-accounts-and-coding.md#bank-accounts-and-statement-files)), or the command refuses with `bank_first_date`. Where a journal stands,
 the date must be before it, or the command refuses with
 `journal_before_opening`.
 
-A tenant has one opening entry that stands. Running the command again with the same date and
-file sends it if it is still pending, and reports it; another date or other lines
-are refused.
+## Reverse the entry
 
-## Reversing an entry
+To correct booked opening balances, reverse the entry and book them again.
 
-```sh
-books reverse --tenant <tenant> --posting acc:opening/1 --book
-```
+1. See what would be booked. Nothing is written yet:
+
+   ```sh
+   books reverse --tenant <tenant> --posting acc:opening/1
+   ```
+
+2. Book the reversal:
+
+   ```sh
+   books reverse --tenant <tenant> --posting acc:opening/1 --book
+   ```
 
 A booked entry is never changed. `reverse` books a second one, under the key of the
-first with `/void`, on the same date and with debit and credit swapped. Without
-`--book` it only says what it would book. It needs a ledger that accepts
+first with `/void`, on the same date and with debit and credit swapped. It needs a ledger that accepts
 `reverses_entry_id`. Once the reversal of an opening entry is booked,
 `opening-balances` books a new one, as `acc:opening/2`; while a reversal is
 saved and not booked it refuses; `outbox list` shows why. A reversal is not reversed,

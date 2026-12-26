@@ -1,12 +1,15 @@
 import { Body, Controller, Get, HttpCode, Inject, Param, Post, Req } from '@nestjs/common';
 import { routes, type CodingChoices, type CodingPlan, type CodingProposal, type CodingSaved, type CodingUndone, type LineCoding } from '../../../../libs/api/src/routes.ts';
-import { prepareProposal } from '../assistants/proposals.ts';
+import { confirmProposal, rejectProposal } from '../assistants/deciding.ts';
+import type { Assistants } from '../assistants/endpoints.ts';
+import { prepareProposal, type Preparing } from '../assistants/proposals.ts';
 import { readAnnotation, type Annotation } from '../bank/annotation.ts';
 import { codingChoices } from '../bank/choices.ts';
 import { mostParts, partsFrom, type Part } from '../bank/parts.ts';
 import { lineCoding, shownPlan, submitCoding, submitUndo } from '../bank/submit-coding.ts';
 import { Database } from '../database/database.ts';
 import type { RateSettings } from '../fx/settings.ts';
+import { allowedAssistants } from './assistants.controller.ts';
 import { ApiError, rejected } from './errors.ts';
 import { Needs } from './needs.ts';
 import { aString, input, Offered, someTexts } from './offered.ts';
@@ -38,8 +41,15 @@ export class CodingController {
 
   #maxAgeDays: number;
 
-  constructor(@Inject(Database) database: Database, @Inject(ratesConfigured) { maxAgeDays }: RateSettings) {
+  #access: Assistants | null;
+
+  constructor(
+    @Inject(Database) database: Database,
+    @Inject(ratesConfigured) { maxAgeDays }: RateSettings,
+    @Inject(allowedAssistants) access: Assistants | null,
+  ) {
     this.#database = database;
+    this.#access = access;
     this.#maxAgeDays = maxAgeDays;
   }
 
@@ -101,7 +111,7 @@ export class CodingController {
       ['line', 'parts'],
     ),
   })
-  async prepare(@Req() request: SignedInRequest & { assistant?: string }, @Param('line') line: string, @Body() body: unknown): Promise<CodingProposal> {
+  async prepare(@Req() request: SignedInRequest & { assistant?: Preparing['assistant'] }, @Param('line') line: string, @Body() body: unknown): Promise<CodingProposal> {
     const { assistant, session } = request;
     if (!assistant) throw new ApiError('forbidden');
     const given = fields(body);
@@ -110,6 +120,29 @@ export class CodingController {
     const prepared = await prepareProposal(this.#database, { ...asked, maxAgeDays: this.#maxAgeDays, now: new Date() });
     if ('refused' in prepared) throw rejected(prepared);
     return prepared;
+  }
+
+  @Post(routes.proposalConfirm)
+  @HttpCode(200)
+  @Needs(saveCodings)
+  async confirm(@Req() request: SignedInRequest, @Param('proposal') proposal: string, @Body() body: unknown): Promise<CodingSaved> {
+    const { tenant, user } = request.session!;
+    const { plan } = fields(body);
+    if (typeof plan !== 'string') throw new ApiError('bad_request');
+    const permits = (assistant: string) => this.#access?.permits(assistant) ?? false;
+    const asked = { tenant, user, proposal, seen: plan, permits, maxAgeDays: this.#maxAgeDays, now: new Date() };
+    const saved = await confirmProposal(this.#database, asked);
+    if ('refused' in saved) throw rejected(saved);
+    return saved;
+  }
+
+  @Post(routes.proposalReject)
+  @HttpCode(204)
+  @Needs(saveCodings)
+  async reject(@Req() request: SignedInRequest, @Param('proposal') proposal: string): Promise<void> {
+    const { tenant, user } = request.session!;
+    const stopped = await rejectProposal(this.#database, { tenant, user, proposal, now: new Date() });
+    if (stopped) throw rejected(stopped);
   }
 
   @Post(routes.coding)

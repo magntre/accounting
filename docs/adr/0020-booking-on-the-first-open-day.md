@@ -1,4 +1,4 @@
-# 0019. Booking on the first open day
+# 0020. Booking on the first open day
 
 Status: accepted, 2026-12-26
 

@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Api } from '../api.ts';
+import { exchangeText } from './coding-texts.ts';
 import { EntryStore, type EntryState } from './entry-state.ts';
 
 type Ready = Extract<EntryState, { kind: 'ready' }>;
 
 const money = (amount: string) => ({ amount, currency: 'NZD' });
 const choices = { registered: false, taxCodes: [], accounts: [{ code: '4000', name: 'Sales' }], documents: [] };
-const plan = { plan: 'seen', date: '2026-03-12', amount: money('500'), entry: [{ code: '4000', name: 'Sales', side: 'credit', amount: money('500') }], tax: [], paid: [], warnings: [], hints: [] };
+const plan = { plan: 'seen', date: '2026-03-12', amount: money('500'), entry: [{ code: '4000', name: 'Sales', side: 'credit', amount: money('500') }], tax: [], paid: [], warnings: [], hints: [], rate: null, contact: null, note: null };
 
 async function opened(answer: (path: string) => [number, unknown] | undefined = () => undefined, amount = 500n) {
   const sent: [string, unknown][] = [];
@@ -122,4 +123,47 @@ test('a refused booking drops the plan, reads the choices again and says what ch
   await entry.go();
   await entry.go();
   assert.deepEqual(ready().problems, ['Part 1: this account cannot be used here.']);
+});
+
+test('a payee and a note are sent with both steps, filled in from a line that reads the same, and a change drops the plan', async () => {
+  const last = { contact: { id: 'c', name: 'Harbour Supplies' } };
+  const { entry, sent, ready } = await opened((path) => (path.endsWith('choices') ? [200, { ...choices, last }] : undefined));
+  assert.equal(ready().payee, 'Harbour Supplies');
+  entry.change(0, { pays: { account: '4000' } });
+  await entry.go();
+  entry.describe({ note: ' March ' });
+  assert.equal(ready().plan, undefined);
+  await entry.go();
+  await entry.go();
+  const about = { parts: [{ account: '4000', amount: '5.00' }], contact: { name: 'Harbour Supplies' }, note: 'March' };
+  assert.deepEqual(sent.slice(-2).map(([, body]) => body), [about, { ...about, plan: 'seen' }]);
+});
+
+test('a name and a note left blank are not sent', async () => {
+  const { entry, sent } = await opened(() => undefined);
+  entry.change(0, { pays: { account: '4000' } });
+  entry.describe({ payee: '  ', note: ' ' });
+  await entry.go();
+  assert.deepEqual(sent.at(-1)![1], { parts: [{ account: '4000', amount: '5.00' }] });
+});
+
+test('a plan with a new payee and a rate is read, and one with a note that is not words is not', async () => {
+  const rate = { quoted: '1.0950', quote: 'home_per_foreign', date: '2026-03-12', source: 'a source' };
+  let answer: object = { ...plan, rate, contact: { id: null, name: 'A new name' } };
+  const { entry, ready } = await opened((path) => (path.endsWith('plan') ? [200, answer] : undefined));
+  entry.change(0, { pays: { account: '4000' } });
+  await entry.go();
+  assert.equal(ready().plan?.contact?.name, 'A new name');
+  assert.deepEqual(ready().plan?.rate, rate);
+  answer = { ...plan, note: 5 };
+  entry.describe({ note: 'March' });
+  await entry.go();
+  assert.equal(ready().plan, undefined);
+  assert.notDeepEqual(ready().problems, []);
+});
+
+test('the rate is said the way round it was quoted', () => {
+  const rate = { quoted: '0.5500', quote: 'foreign_per_home' as const, date: '2026-03-12', source: 'a source' };
+  assert.equal(exchangeText(rate, 'EUR', 'NZD', 2026), 'Exchange rate of 12 Mar: 1 NZD = 0.5500 EUR (a source).');
+  assert.equal(exchangeText({ ...rate, quote: 'home_per_foreign' }, 'EUR', 'NZD', 2026), 'Exchange rate of 12 Mar: 1 EUR = 0.5500 NZD (a source).');
 });

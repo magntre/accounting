@@ -87,7 +87,9 @@ when the lock has moved since.
 In the browser, `GET /api/journals` lists them for who may read the books,
 newest date first, 100 to a page; `before` takes the `next` of the page before.
 Each has the `state` that `outbox list` shows, `refusal` with the ledger's
-reason, and `undo` with the state of its reversal or null.
+reason, `undo` with the state of its reversal or null, and `undoRefusal`: the
+ledger's reason for refusing the last reversal, empty if it gave none. It is null
+when no reversal was refused, or once another is pending or booked.
 
 `POST /api/journals` books one, sent as the same JSON with the same rule for its
 `id`, and `POST

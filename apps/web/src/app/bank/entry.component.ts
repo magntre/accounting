@@ -3,6 +3,9 @@ import { formatFigure } from '../../../../../libs/web/src/format.ts';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { API } from '../services.ts';
 import { BookingComponent } from './booking.component.ts';
+import type { AppliedRate } from '../../../../../libs/api/src/routes.ts';
+import type { CodingPlan } from './coding-api.ts';
+import { exchangeText } from './coding-texts.ts';
 import { EntryStore, type Line } from './entry-state.ts';
 import { fitting, found, named, options } from './find.ts';
 
@@ -87,6 +90,16 @@ let entries = 0;
               }
             </fieldset>
           }
+          <div class="about">
+            <label class="pays">
+              {{ payeeLabel() }}, if you want it kept
+              <input #payee maxlength="200" autocomplete="off" [disabled]="now.busy" [value]="now.payee" (input)="store.describe({ payee: payee.value })" />
+            </label>
+            <label class="pays">
+              Note, if any
+              <input #note maxlength="500" autocomplete="off" [disabled]="now.busy" [value]="now.note" (input)="store.describe({ note: note.value })" />
+            </label>
+          </div>
           @if (now.problems.length) {
             <app-notice wrong>
               @for (problem of now.problems; track $index) {
@@ -96,6 +109,12 @@ let entries = 0;
           }
           @if (now.plan; as plan) {
             <app-booking caption="What will be booked" [entry]="plan.entry" [decimals]="line().decimals" aria-live="polite" />
+            @if (plan.rate; as rate) {
+              <p class="muted">{{ rateText(rate, plan) }}</p>
+            }
+            @if (plan.contact; as contact) {
+              <p class="muted">{{ payeeLabel() }} {{ contact.name }}{{ contact.id === null ? ', who is added to contacts' : '' }}.</p>
+            }
             @for (each of plan.tax; track $index) {
               <p class="muted">{{ label(each.code) }}: {{ money(each.tax.amount) }} tax on {{ money(each.net.amount) }}</p>
             }
@@ -130,7 +149,8 @@ let entries = 0;
       flex-direction: column;
       gap: var(--s3);
     }
-    fieldset {
+    fieldset,
+    .about {
       display: flex;
       flex-wrap: wrap;
       align-items: end;
@@ -209,6 +229,16 @@ export class EntryComponent implements OnInit {
     if (!(event.target instanceof HTMLSelectElement)) return;
     event.preventDefault();
     void this.go();
+  }
+
+  protected rateText(rate: AppliedRate, plan: CodingPlan): string {
+    const line = plan.amount.currency;
+    const home = plan.entry.find((each) => each.amount.currency !== line)?.amount.currency;
+    return exchangeText(rate, line, home, new Date().getFullYear());
+  }
+
+  protected payeeLabel(): string {
+    return this.line().amount < 0n ? 'Paid to' : 'Received from';
   }
 
   protected money(amount: string): string {

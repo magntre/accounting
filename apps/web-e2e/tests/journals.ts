@@ -24,6 +24,7 @@ const accrual: JournalEntry = {
   entryId: 'entry-9',
   refusal: null,
   undo: null,
+  undoRefusal: null,
   lines: [
     { code: '4000', name: 'Advertising', side: 'debit', amount: nzd('230000') },
     { code: '8200', name: 'Accrued expenses', side: 'credit', amount: nzd('230000') },

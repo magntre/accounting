@@ -29,6 +29,7 @@ owns nothing. Both roles and the database are made by whoever runs the server.
 | `opening-leave list --tenant T` | writes it as the same CSV |
 | `history show --tenant T --employee CODE` | writes one employee's history from before the switch |
 | `export --tenant T --by NAME --out FILE` | writes [everything about the employer](#export) to a new file |
+| `restore --tenant T --by NAME --in FILE` | loads an export into an installation that [has no such employer yet](#restore) |
 | `users add --tenant T --by NAME --provider P --name NAME --role owner\|clerk` | adds a user and writes a one-time code to link their account |
 | `users code\|unlink\|disable --tenant T --by NAME --user ID` | issues a new code, unlinks or disables a user |
 | `users list --tenant T` | lists the users and their roles |
@@ -55,7 +56,7 @@ database.
 and `manifest.json`. The folder `plain/` holds employees, employments, terms,
 pays, hours and leave for a person to read, by employee code and name;
 `plain/0-read-me.txt` says what each column holds, and the manifest lists these
-files under `plain`, each with its `name`, `rows`, `sha256` and `bytes`. Nothing reads them back. Sessions and one-time codes are left out. All of it is read
+files under `plain`, each with its `name`, `rows`, `sha256` and `bytes`. `restore` does not read them. Sessions and one-time codes are left out. All of it is read
 at one moment. The export is recorded as it starts, so one that then fails is
 recorded too.
 
@@ -75,8 +76,25 @@ in the rows that the file's `literal`, shaped as `empty` is, lists: there the
 **The file holds everyone's pay, dates of birth and leave, unencrypted.** A kind
 of `family-violence` in the leave table is family violence leave. The file is
 new, readable only by its owner, and never overwritten. Keep it where only the
-operator can read it, and remove it when it is no longer needed. It cannot be
-imported back yet.
+operator can read it, and remove it when it is no longer needed.
+
+### Restore
+
+`restore` loads an export into a database that has been migrated to the same
+last migration as the one it was made from, and has no employer with the tenant
+id given. Do not run `setup` first. The id may differ from the old one; journals
+already booked then stay in the old tenant's books. All is
+loaded in one transaction: a refused restore leaves nothing behind. It is
+recorded in the new installation.
+
+Users sign in as before if the sign-in providers are the same. Sessions and
+one-time codes are not in the export. Numbers that only order records are given
+anew, in the same order. Stop the old installation before you make the export:
+what it saves afterwards is not in the file, and both may send a journal that
+was waiting.
+
+A restore is for moving to another installation. It trusts the file: restore only
+an export you made. Backups of the database remain the way to recover.
 
 ### Employees
 

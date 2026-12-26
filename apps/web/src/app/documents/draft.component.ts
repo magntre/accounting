@@ -7,13 +7,14 @@ import { ApiError } from '../api.ts';
 import { chart } from '../books/books-api.ts';
 import { today } from '../reports/report-texts.ts';
 import { API, SESSION } from '../services.ts';
-import { draftView, mayDiscard } from './draft-view.ts';
+import { ApproveDraftComponent } from './approve.component.ts';
+import { draftView, mayApprove, mayDiscard } from './draft-view.ts';
 import { discardDraft, oneDraft } from './drafts-api.ts';
 import { documentsProblem } from './documents-view.ts';
 
 @Component({
   selector: 'app-draft',
-  imports: [NoticeComponent, PageComponent, RouterLink],
+  imports: [ApproveDraftComponent, NoticeComponent, PageComponent, RouterLink],
   template: `
     @let shown = view();
     <app-page [heading]="shown?.title ?? 'Draft bill'">
@@ -36,6 +37,7 @@ import { documentsProblem } from './documents-view.ts';
       } @else if (shown) {
         <section>
           <h2 id="lines">Lines</h2>
+          <p class="muted">Amounts include any GST.</p>
           @if (shown.lines.length) {
             <table class="rows" aria-labelledby="lines">
               <thead>
@@ -73,6 +75,9 @@ import { documentsProblem } from './documents-view.ts';
             }
           </dl>
         </section>
+        @if (mayApprove() && draft.value(); as loaded) {
+          <app-approve-draft [draft]="loaded" [dated]="shown.dated" (stale)="draft.reload()" />
+        }
         @if (mayDiscard()) {
           <section class="actions">
             @if (refused(); as error) {
@@ -99,6 +104,7 @@ import { documentsProblem } from './documents-view.ts';
     h2 {
       margin: 0 0 var(--s2);
     }
+    app-approve-draft,
     section + section {
       margin-top: var(--s4);
     }
@@ -122,6 +128,11 @@ import { documentsProblem } from './documents-view.ts';
     }
     .totals dd {
       margin: 0;
+    }
+    @media (max-width: 700px) {
+      .totals {
+        padding-inline: var(--s1);
+      }
     }
     .strong {
       font-weight: var(--strong);
@@ -155,6 +166,11 @@ export class DraftComponent {
     if (!this.draft.hasValue() || now.kind !== 'signed-in') return undefined;
     const { currency, decimals, timeZone } = now.session;
     return draftView(this.draft.value(), this.#names.value() ?? new Map(), { currency, decimals, today: today(timeZone) });
+  });
+
+  protected readonly mayApprove = computed(() => {
+    const now = this.#session.state();
+    return now.kind === 'signed-in' && mayApprove(now.session.permissions);
   });
 
   protected readonly mayDiscard = computed(() => {

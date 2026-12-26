@@ -277,6 +277,10 @@ export async function readJournals(
          p.entry_id AS "entryId", p.refusal,
          (SELECT r.state FROM postings r WHERE r.tenant_id = p.tenant_id AND r.reverses_posting_id = p.id
            AND r.state <> 'refused') AS undo,
+         (SELECT coalesce(r.refusal, '') FROM postings r WHERE r.tenant_id = p.tenant_id AND r.reverses_posting_id = p.id
+           AND r.state = 'refused' AND NOT EXISTS (SELECT FROM postings l WHERE l.tenant_id = p.tenant_id
+             AND l.reverses_posting_id = p.id AND l.state <> 'refused')
+           ORDER BY r.created_at DESC, r.id DESC LIMIT 1) AS "undoRefusal",
          (SELECT json_agg(json_build_object('code', a.code, 'name', a.name, 'side', l.side, 'amount', l.amount::text,
              'currency', l.currency) ORDER BY l.position)
            FROM posting_lines l JOIN accounts a ON a.tenant_id = l.tenant_id AND a.id = l.account_id

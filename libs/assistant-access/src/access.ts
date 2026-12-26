@@ -149,6 +149,7 @@ export function assistantAccess(settings: Settings) {
 
   return {
     resourceMetadata: metadata,
+    permits: allowed,
     handle: (request: IncomingMessage, response: ServerResponse) => serve(here(request), response),
     async asked(request: IncomingMessage, response: ServerResponse, id: string): Promise<Asked | undefined> {
       const details = await pending(request, response, id);

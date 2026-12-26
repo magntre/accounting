@@ -31,6 +31,8 @@ export const routes = {
   coding: 'api/bank/lines/:line/coding',
   codingUndo: 'api/bank/lines/:line/coding/undo',
   codingProposal: 'api/bank/lines/:line/coding/proposal',
+  proposalConfirm: 'api/proposals/:proposal/confirm',
+  proposalReject: 'api/proposals/:proposal/reject',
   billSupplyInfo: 'api/bills/:id/supply-info',
   heldLine: 'api/bank/lines/:line/held',
   bankLineFiles: 'api/bank/lines/:line/files',
@@ -113,6 +115,7 @@ export const shownPermissions = [
   'contacts.write',
   'purchases.read',
   'purchases.drafts.write',
+  'purchases.drafts.approve',
   'bills.supply_info.record',
   'documents.files.add',
   'documents.files.remove',
@@ -781,6 +784,7 @@ export type JournalEntry = {
   entryId: string | null;
   refusal: string | null;
   undo: 'pending' | 'booked' | 'conflicted' | null;
+  undoRefusal: string | null;
   lines: { code: string; name: string; side: 'debit' | 'credit'; amount: Money }[];
 };
 export type JournalList = { journals: JournalEntry[]; next: string | null };
