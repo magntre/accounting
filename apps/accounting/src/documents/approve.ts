@@ -1,6 +1,8 @@
 import type { PoolClient } from 'pg';
 import type { BillApprovalRefusal, BillApproved, BillDraft, BillPlan } from '../../../../libs/api/src/routes.ts';
 import { accountsOf } from '../bank/coding.ts';
+import { bookingDay, dayToName, type Late } from '../books/first-open-day.ts';
+import { movedPlan } from '../books/late.ts';
 import type { SupplyInfo } from '../bank/parts.ts';
 import { lockPostings, openingDate } from '../books/opening-balances.ts';
 import type { Send } from '../books/submit-opening.ts';
@@ -112,8 +114,9 @@ async function considered(client: PoolClient, tenant: string, { contactId, appro
   return { bill, registration, accounts, known, likely: await likelyTwice(client, tenant, bill, known) };
 }
 
-export async function planApproval(database: Database, tenant: string, asked: Asked, { maxAgeDays }: { maxAgeDays: number }): Promise<BillPlan | Refused | Stale> {
-  if (!isUuid(asked.id)) return { stale: 'unknown' };
+type Planned = { plan: BillPlan; result: boolean };
+
+async function planned(database: Database, tenant: string, asked: Asked, maxAgeDays: number): Promise<Planned | Refused | Stale> {
   return database.withTenant(tenant, async (client) => {
     await client.query('SET TRANSACTION READ ONLY');
     const draft = await held(client, tenant, asked, '');
@@ -125,7 +128,8 @@ export async function planApproval(database: Database, tenant: string, asked: As
     const money = (amount: bigint, currency = bill.currency) => ({ amount: String(amount), currency });
     const named = new Map(accounts.map((account) => [account.id, account]));
     const contact = known ? await contactById(client, tenant, known) : undefined;
-    return {
+    const result = bill.entry.lines.some(({ account }) => ['income', 'expense'].includes(named.get(account)!.type));
+    const plan: BillPlan = {
       date: bill.date,
       dueDate: bill.dueDate,
       total: money(bill.lines.reduce((sum, { gross }) => sum + gross, 0n)),
@@ -140,14 +144,30 @@ export async function planApproval(database: Database, tenant: string, asked: As
       ),
       warnings: refusedAll(likely).refused.flatMap(({ code, value, message }) => (value === undefined ? [] : [{ code, value, message }])),
     };
+    return { plan, result };
   });
+}
+
+export async function planApproval(
+  database: Database,
+  tenant: string,
+  asked: Asked,
+  { maxAgeDays, lockedThrough }: { maxAgeDays: number; lockedThrough?: string },
+): Promise<BillPlan | Refused | Stale> {
+  if (!isUuid(asked.id)) return { stale: 'unknown' };
+  const found = await planned(database, tenant, asked, maxAgeDays);
+  if (!('plan' in found)) return found;
+  const { plan, result } = found;
+  const bookedOn = dayToName(plan.date, { lockedThrough });
+  if (!bookedOn) return plan;
+  return { ...plan, moved: await movedPlan(database, tenant, { date: bookedOn, trueDate: plan.date }, result, undefined) };
 }
 
 export async function approveDraft(
   database: Database,
   send: Send | null,
   tenant: string,
-  asked: Asked & { anyway?: string },
+  asked: Asked & Late & { anyway?: string },
   { by, now, maxAgeDays }: Context & { maxAgeDays: number },
 ): Promise<Approval> {
   if (!isUuid(asked.id)) return { stale: 'unknown' };
@@ -162,10 +182,13 @@ export async function approveDraft(
     const sound = await considered(client, tenant, draft, asked, maxAgeDays);
     if ('refused' in sound) return sound;
     const { bill, registration: registered, known, likely } = sound;
+    const booking = bookingDay(bill.date, asked);
+    if ('refused' in booking) return booking;
     if (likely.length && !asked.anyway) return refusedAll(likely);
     const contact = known ?? (await contactFromName(client, tenant, bill.party, now));
     await insertDocument(client, tenant, id, { ...bill, kind: 'bill', contact }, { currency: bill.currency, registration: registered });
-    if (!(await post(client, tenant, 'bill', bill.entry, bill.currency))) throw new Error('the key of the bill entry is taken');
+    const dated = { ...bill.entry, date: booking.date };
+    if (!(await post(client, tenant, 'bill', dated, bill.currency, booking.trueDate))) throw new Error('the key of the bill entry is taken');
     await moveFiles(client, tenant, id, now);
     const note = likely.length ? asked.anyway : null;
     await client.query('UPDATE bill_drafts SET approved_at = $3, duplicate_note = $4 WHERE tenant_id = $1 AND id = $2', [tenant, id, now, note]);

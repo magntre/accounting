@@ -45,6 +45,10 @@ runs the server [pays such a bill from a bank
 line](../operator/bank-accounts-and-coding.md#paying-a-bill-in-eur-or-usd). A bill
 in another foreign currency cannot be booked.
 
+If the books are locked on the bill's date, nothing is approved yet: the refusal
+names the first open day. The bill keeps its date; only the entry in the books is
+made on that day. The page has no button for that day yet.
+
 ## Discarding a draft
 
 Choose **Discard draft**, then **Discard it**. It cannot be brought back. You

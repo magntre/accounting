@@ -901,7 +901,7 @@ export const billApprovalRefusals = [
   'supplier', 'number', 'date', 'before_opening', 'due_date', 'lines', 'total', 'bill_exists',
   'supply_info', 'account', 'amount', 'not-registered', 'tax_code', 'unknown-tax-code', 'tax-reason', 'tax_amount',
   'not-built', 'filing-months', 'month', 'no_chart', 'no_books', 'no_role', 'no_rate', 'too_large',
-  'likely_coded', 'likely_bill',
+  'likely_coded', 'likely_bill', 'period_locked', 'book_on',
 ] as const;
 export type BillApprovalRefusal = (typeof billApprovalRefusals)[number];
 export type BillPlan = {
@@ -913,6 +913,7 @@ export type BillPlan = {
   entry: EntryLineView[];
   tax: { row: number; code: string; net: Money; tax: Money; gross: Money }[];
   warnings: { code: string; value: string; message: string }[];
+  moved?: Moved;
 };
 
 export type BillDraftList = { drafts: BillDraft[]; next: string | null };

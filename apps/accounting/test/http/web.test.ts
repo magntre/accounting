@@ -511,6 +511,8 @@ test('a journal and its undo are judged by the ledger’s lock and the day named
     assert.deepEqual(details(await voided('l')), [{ code: 'period_locked', value: '2026-04-01' }]);
     reachable = false;
     assert.deepEqual(codeOf(await voided('m', '2026-04-01')), [503, 'unavailable']);
+    const approved = await send('POST', `/api/purchases/drafts/${randomUUID()}/approve`, { ...json, cookie: `__Host-session=${'o'.repeat(43)}` }, '{"revision":1,"bookOn":"2026-04-01"}');
+    assert.deepEqual(codeOf(approved), [503, 'unavailable']);
     assert.equal((await voided('n')).status, 200);
     assert.deepEqual(JSON.parse((await post('d', '/api/journals?dryRun=true')).body), planned);
     for (const [letter, path] of [['d', '/api/journals'], ['e', undo]]) {
@@ -1431,6 +1433,7 @@ test('a draft bill holds only fields that were checked, whatever the body also c
   for (const [index, anyway] of [' ', 'two\nlines', 1].entries()) {
     assert.equal(await approve(`approve-note-${index}`, { revision: 1, anyway }), 400);
   }
+  assert.equal(await approve('approve-day', { revision: 1, bookOn: 'soon' }), 400);
   assert.equal(await approve('approve-unknown', { revision: 1 }), 404);
   const undo = async (letter: string, body: object) =>
     (await send('POST', `/api/purchases/bills/${randomUUID()}/void`, { ...asSession(letter), ...json }, JSON.stringify(body))).status;
