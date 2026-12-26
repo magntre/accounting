@@ -27,7 +27,8 @@ operator needs a way to run them together, and later to restore them together.
 One tenant cannot be restored alone from the database's backups. A plugin's own
 export and restore is another way, to move one tenant's records to another
 installation. It carries what the plugin saved, not the ledger's entries, and
-nothing saved after the export was made.
+nothing saved after the export was made. Accounting's is in
+[ADR 0019](0019-restoring-books.md).
 
 A client that does not offer MLKEM1024
 cannot connect to the database, so tools for backups and administration work
