@@ -27,7 +27,7 @@ export type Subject = {
   ofBill?: boolean | null;
 };
 
-const nextAttempt = `CASE WHEN p.kind IN ('bank', 'opening', 'paid_other', 'refund') AND p.external_id ~ '/[0-9]+$'
+const nextAttempt = `CASE WHEN p.kind IN ('bank', 'opening', 'paid_other', 'refund', 'set_off') AND p.external_id ~ '/[0-9]+$'
   THEN regexp_replace(p.external_id, '[0-9]+$', '') || (substring(p.external_id from '[0-9]+$')::numeric + 1)
   ELSE p.external_id END`;
 
@@ -52,6 +52,7 @@ const names: Record<string, string> = {
   journal: 'Journal',
   credit: 'Credit note',
   paid_other: 'Bill payment',
+  set_off: 'Set-off',
   refund: 'Refund',
   tax_writeoff: 'GST not claimed',
 };
@@ -64,6 +65,7 @@ const again: Record<string, string> = {
   credit: 'Enter the credit note again.',
   void: 'Void the bill again.',
   paid_other: 'Record the payment on the bill again.',
+  set_off: 'Set the credit off against the bill again.',
   refund: 'Record the refund on the invoice again.',
   tax_writeoff: 'Write the tax off on the bill again.',
 };
@@ -74,7 +76,7 @@ const inWords = (day: string) =>
 export function whatOf({ kind, reversal, line, journal, run, from, to, number, party, ofBill }: Omit<Subject, 'document'>): string {
   const name = names[kind] ?? kind;
   const credit = `Credit note on ${ofBill ? 'bill' : 'invoice'}`;
-  const about = { payment: 'Payment for invoice', credit, paid_other: 'Payment of bill', refund: 'Refund of invoice' }[kind] ?? name;
+  const about = { payment: 'Payment for invoice', credit, paid_other: 'Payment of bill', set_off: 'Set-off on bill', refund: 'Refund of invoice' }[kind] ?? name;
   const invoice = number === null ? name : `${about} ${number}, ${party}`;
   const what = line
     ? `${names.bank}: ${line}`
@@ -99,8 +101,8 @@ const subjects = `WITH asked AS (
     UNION ALL SELECT posting_id, document_id FROM credit_notes
       WHERE tenant_id = $1 AND posting_id IN (SELECT posted FROM asked WHERE kind = 'credit')
     UNION ALL SELECT m.posting_id, l.document_id FROM asked a
-      JOIN bank_matches m ON m.tenant_id = $1 AND m.posting_id = a.posted AND a.kind IN ('paid_other', 'refund')
-      JOIN allocations l ON l.tenant_id = m.tenant_id AND l.match_id = m.id
+      JOIN bank_matches m ON m.tenant_id = $1 AND m.posting_id = a.posted AND a.kind IN ('paid_other', 'refund', 'set_off')
+      JOIN allocations l ON l.tenant_id = m.tenant_id AND l.match_id = m.id AND l.position = 1
     UNION ALL SELECT a.posted, d.id FROM asked a JOIN documents d ON d.tenant_id = $1
       AND a.kind = 'invoice' AND d.kind = 'invoice' AND d.removed_at IS NULL AND d.document_date = a.day
       AND a.key = 'acc:inv/' || left(encode(sha256(convert_to(d.source_id, 'UTF8')), 'hex'), 32) || '/1'

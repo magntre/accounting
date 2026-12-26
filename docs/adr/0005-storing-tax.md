@@ -44,6 +44,10 @@ it was booked, and the general part of accounting knows no country.
   money, the money pays those lines as a payment on the credit's day would: an
   ordinary due for each, under the credit's posting. This is our own reading of
   the payments basis, not confirmed by Inland Revenue.
+- A supplier's money owed back that is set off against another of their bills is
+  one posting within payable, and a payment of that bill alone: its tax falls due
+  that day. The credited bill gets no due. This is our own reading of the
+  payments basis, not confirmed by Inland Revenue.
 - A sales credit claims and releases nothing when it is saved. The next receipt
   spreads what was paid over the lines again, and the last receipt brings the
   total tax to what is left of the invoice.

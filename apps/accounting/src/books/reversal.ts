@@ -13,7 +13,7 @@ import { writeOffStands } from '../tax/written-off.ts';
 export type Original = {
   id: string;
   key: string;
-  kind: 'opening' | 'reversal' | 'bank' | 'invoice' | 'payment' | 'return' | 'pay_run' | 'journal' | 'bill' | 'credit' | 'paid_other' | 'refund' | 'tax_writeoff';
+  kind: 'opening' | 'reversal' | 'bank' | 'invoice' | 'payment' | 'return' | 'pay_run' | 'journal' | 'bill' | 'credit' | 'paid_other' | 'set_off' | 'refund' | 'tax_writeoff';
   date: string;
   state: State;
   lines: number;

@@ -8,6 +8,7 @@ import { addCredit, planCredit, readCredit, readCreditPlan } from '../documents/
 import type { Kind } from '../documents/items.ts';
 import { documentDetail, documentList } from '../documents/pages.ts';
 import { payOther, planOtherPayment, readOtherPayment, refundThroughGateway, undoOtherPayment, undoRefund } from '../documents/paid-other.ts';
+import { planSetOff, readSetOff, setOff } from '../documents/set-off.ts';
 import { voidBill } from '../documents/void.ts';
 import { readWriteOff, undoWriteOff, writeOffTax } from '../tax/write-off.ts';
 import type { Refused } from '../refusal.ts';
@@ -220,6 +221,26 @@ export class DocumentsController {
     const given = { by: { user }, now: new Date(), ...late };
     if (dryRun) return answered(await planOtherPayment(this.#database, tenant, id, asked, given));
     return answered(await payOther(this.#database, this.#send, tenant, id, asked, given));
+  }
+
+  @Post(routes.purchaseBillSetOffs)
+  @HttpCode(200)
+  @Needs(payBills)
+  async setOff(
+    @Req() request: SignedInRequest,
+    @Param('id') id: string,
+    @Query() query: Record<string, unknown>,
+    @Body() body: unknown,
+  ): Promise<{ id: string } | BillPaymentPlan> {
+    if (Buffer.isBuffer(body)) throw new ApiError('unsupported_media_type');
+    const dryRun = flag(query.dryRun);
+    const asked = readSetOff(body);
+    if (!asked) throw new ApiError('bad_request');
+    const { tenant, user } = request.session!;
+    const late = await requestedLate(this.#database, this.#ledger, tenant, query.bookOn);
+    const given = { by: { user }, now: new Date(), ...late };
+    if (dryRun) return answered(await planSetOff(this.#database, tenant, id, asked, given));
+    return answered(await setOff(this.#database, this.#send, tenant, id, asked, given));
   }
 
   @Post(routes.purchaseBillPaidOtherUndo)

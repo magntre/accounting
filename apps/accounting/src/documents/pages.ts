@@ -72,6 +72,7 @@ type Payment = {
   account: string | null;
   lineDate: string | null;
   other: string | null;
+  setOff: DocumentPayment['setOff'] | null;
   taxHeld: boolean;
   undoing: boolean;
   posting: string;
@@ -130,7 +131,12 @@ const approvedHere = 'SELECT FROM bill_drafts WHERE tenant_id = $1 AND id = $2 A
 
 const creditsOfBill = `SELECT FROM (${creditsHeld}) c WHERE c.tenant_id = $1 AND c.document_id = $2`;
 
-const paymentRows = `SELECT x.date::text AS date, x.amount::text AS amount, x.source AS "from", ${booked} AS booked, p.refusal,
+const setOffAgainst = `(SELECT json_build_object('bill', o.id, 'number', o.number) FROM bank_matches m
+    JOIN allocations b ON b.tenant_id = m.tenant_id AND b.match_id = m.id AND b.document_id <> $2
+    JOIN documents o ON o.tenant_id = b.tenant_id AND o.id = b.document_id
+    WHERE p.kind = 'set_off' AND m.tenant_id = p.tenant_id AND m.posting_id = p.id)`;
+
+const paymentRows = `SELECT ${setOffAgainst} AS "setOff", x.date::text AS date, x.amount::text AS amount, x.source AS "from", ${booked} AS booked, p.refusal,
     x.line_id AS "lineId", x.account, x.line_date::text AS "lineDate", x.other,
     EXISTS (SELECT FROM tax_dues d WHERE d.tenant_id = p.tenant_id AND d.posting_id = p.id
       AND (${writeOffStands('d')} OR ${adjustmentStands('d')})) AS "taxHeld",
@@ -255,7 +261,7 @@ export async function documentDetail(
         gross: money(gross),
       })),
       linesKept: { descriptions: lines.some(({ description }) => description !== null), quantities: false },
-      payments: payments.map(({ date, amount, from, booked, refusal, lineId, account, lineDate, other, undoing, posting }) => ({
+      payments: payments.map(({ date, amount, from, booked, refusal, lineId, account, lineDate, other, setOff, undoing, posting }) => ({
         date,
         amount: money(amount),
         from,
@@ -263,6 +269,7 @@ export async function documentDetail(
         refusal,
         bankLine: lineId === null ? null : { id: lineId, account: account!, date: lineDate! },
         ...(other && { id: other }),
+        ...(setOff && { setOff }),
         ...(undoing && { undoing: true as const }),
         ...writeOffsOn(posting),
       })),

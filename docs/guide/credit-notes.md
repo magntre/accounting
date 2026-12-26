@@ -210,6 +210,27 @@ the payments basis, still to be confirmed with Inland Revenue.
 When the supplier's money reaches your bank, open the line in Lines to code and
 choose the bill. The refund changes no GST.
 
+Instead of a refund you can set the money off against another bill of the same
+supplier. That pays the other bill: you owe that much less on it, and you claim
+its GST for the day of the set-off. No money account is touched. Credit
+$230.00 on a paid bill and set it off against a bill of $575.00: you claim
+$30.00 for that day, $345.00 is left to pay, and paying it claims $45.00. This is
+our reading of the payments basis, still to be confirmed with Inland Revenue. An owner
+of the books does this; there is no page for it yet, so a program sends
+`POST /api/purchases/bills/{id}/set-offs`, where `{id}` is the bill to pay:
+
+```json
+{ "id": "3f7a2b90-6d1e-4a55-b3c8-1d9e4f6a7b33", "date": "2026-07-15", "from": "c4d8e1f2-0a6b-4c9d-8e7f-5a4b3c2d1e0f", "amount": "23000" }
+```
+
+`from` is the `id` of the credited bill, and `amount` is in cents, at most what
+the supplier owes on it and what you owe on the other. `date` is not before the
+credit note and not after today. Both bills are in your books' currency. The two
+are of the same supplier when they have the same contact, or, where one has
+none, the same name, whatever the capitals or spaces. `?dryRun=true` shows the
+booking first. Each bill lists the set-off under **Payments**, below zero on the
+credited one, and **Take back** there undoes it on both.
+
 While the books have not yet booked a payment of the bill, a credit that would
 adjust or move money already claimed may be refused as `not_booked`: try again
 shortly.
@@ -233,7 +254,7 @@ Not built yet, and refused as `not-built`:
   where the GST counted and what the bill keeps under a tax code differ by a
   cent.
 
-Also not built: setting a credit off against another bill, and a date received
+Also not built: a date received
 that differs from the date of the credit note.
 
 ## What a sales credit note does to the GST return
