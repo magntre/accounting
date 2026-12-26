@@ -1,0 +1,64 @@
+import { formatDay, formatFigure } from '../../../../../libs/web/src/format.ts';
+import { codeLabels } from '../tax/nz-boxes.ts';
+import type { BillDraft } from './drafts-api.ts';
+import type { Books } from './documents-view.ts';
+
+export type DraftBooks = Books & { readonly decimals: number };
+
+const twoDecimals = ['NZD', 'EUR', 'USD'];
+
+function figures(draft: BillDraft, books: DraftBooks) {
+  const currency = draft.currency ?? books.currency;
+  const home = currency === books.currency;
+  const decimals = home ? books.decimals : twoDecimals.includes(currency) ? 2 : null;
+  const figure = (minor: string) => (decimals === null ? 'Unreadable' : home ? formatFigure(minor, decimals) : `${formatFigure(minor, decimals)} ${currency}`);
+  const amounts = draft.lines.flatMap(({ amount }) => (amount === null ? [] : [BigInt(amount)]));
+  const total = amounts.length ? figure(String(amounts.reduce((sum, amount) => sum + amount))) : 'Not given';
+  const partial = amounts.length > 0 && amounts.length < draft.lines.length;
+  return { currency, figure, total, partial };
+}
+
+export const mayDiscard = (permissions: readonly string[] | undefined) => permissions?.includes('purchases.drafts.write') ?? false;
+
+const dayIn = (books: Books) => (date: string | null) => (date === null ? 'Not given' : formatDay(date, Number(books.today.slice(0, 4))));
+
+export function draftRow(draft: BillDraft, books: DraftBooks) {
+  const day = dayIn(books)(draft.date);
+  const number = draft.number ?? 'No number';
+  return {
+    id: draft.id,
+    name: draft.supplier ?? 'No supplier yet',
+    number,
+    day,
+    under: `${number}, ${draft.date === null ? 'no date' : `dated ${day}`}`,
+    total: figures(draft, books).total,
+  };
+}
+
+export function draftView(draft: BillDraft, names: ReadonlyMap<string, string>, books: DraftBooks) {
+  const { currency, figure, total, partial } = figures(draft, books);
+  const day = dayIn(books);
+  return {
+    title: ['Draft bill', draft.number, draft.supplier].filter(Boolean).join(' '),
+    total,
+    totalName: partial ? `Total so far ${currency}` : `Total ${currency}`,
+    lines: draft.lines.map((line) => {
+      const account = line.account === null ? 'No account' : [line.account, names.get(line.account)].filter(Boolean).join(' ');
+      const code = line.taxCode === null ? '' : (codeLabels[line.taxCode] ?? line.taxCode);
+      const tax = line.tax === null ? '' : `tax ${figure(line.tax)}`;
+      return {
+        what: line.description ?? (line.account === null ? 'No description' : (names.get(line.account) ?? 'No description')),
+        under: [account, code, tax].filter(Boolean).join(', '),
+        amount: line.amount === null ? 'No amount' : figure(line.amount),
+      };
+    }),
+    about: [
+      ['Supplier', draft.supplier ?? 'Not given'],
+      ['Bill number', draft.number ?? 'Not given'],
+      ['Bill date', day(draft.date)],
+      ['Due', draft.dueDate === null ? 'No due date' : day(draft.dueDate)],
+      ['Reference', draft.reference],
+      ['Note', draft.note],
+    ].flatMap(([label, value]) => (value ? [{ label: label!, value }] : [])),
+  };
+}
