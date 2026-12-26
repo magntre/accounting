@@ -18,7 +18,7 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
     @let now = store.state();
     <app-page heading="Recorded GST return">
       <app-business-name />
-      <p say class="no-print"><a routerLink="/tax/return">Back to the GST return</a></p>
+      <a back routerLink="/tax/return"><span aria-hidden="true">‹</span> GST return</a>
       @if (recorded()?.id === id()) {
         <p class="no-print" role="status">{{ recorded()?.words }}</p>
       }

@@ -39,6 +39,11 @@ a {
   color: var(--act);
 }
 
+.back a {
+  display: inline-block;
+  padding-block: var(--s1);
+}
+
 :focus-visible {
   outline: 2px solid var(--act);
   outline-offset: 2px;

@@ -19,7 +19,7 @@ test('a row of the trial balance opens the lines of its account for that day', a
   await expect(page.getByRole('row', { name: 'Balance before 1 Apr 2025 4,250.00' })).toBeVisible();
   await expect(page.getByText('Bill B-204, Rimu Supplies')).toBeVisible();
   await expect(page).toHaveURL(/account-lines\?account=1000&to=2026-03-31&asOf=2026-03-31$/);
-  await page.getByRole('link', { name: 'Back to the trial balance' }).press('Enter');
+  await page.getByRole('main').getByRole('link', { name: 'Trial balance' }).press('Enter');
   await expect(page).toHaveURL(/trial-balance\?date=2026-03-31$/);
   await expect(page.locator('input[type=date]')).toHaveValue('2026-03-31');
 });
@@ -30,7 +30,7 @@ test('an account of the profit and loss opens its lines for the same period, and
   await page.goto('/reports/profit?from=2025-04-01&to=2026-03-31&compare=true');
   await page.getByRole('link', { name: 'Consulting fees' }).press('Enter');
   await expect(page).toHaveURL(/account-lines\?account=4000&from=2025-04-01&to=2026-03-31&since=2025-04-01&asOf=2026-03-31&compare=true$/);
-  await page.getByRole('link', { name: 'Back to the profit and loss' }).press('Enter');
+  await page.getByRole('main').getByRole('link', { name: 'Profit and loss' }).press('Enter');
   await expect(page).toHaveURL(/profit\?from=2025-04-01&to=2026-03-31&compare=true$/);
   await expect(page.getByRole('link', { name: 'Consulting fees' })).toBeVisible();
 });
@@ -42,7 +42,7 @@ test('an account of the balance sheet opens its lines up to that day, and leads 
   await page.getByRole('link', { name: 'Everyday account' }).press('Enter');
   await expect(page).toHaveURL(/account-lines\?account=1000&to=2026-03-31&asOf=2026-03-31&back=balance-sheet&compare=true$/);
   await expect(page.getByRole('navigation', { name: 'Reports' }).getByRole('link', { name: 'Balance sheet' })).toHaveClass(/marked/);
-  await page.getByRole('link', { name: 'Back to the balance sheet' }).press('Enter');
+  await page.getByRole('main').getByRole('link', { name: 'Balance sheet' }).press('Enter');
   await expect(page).toHaveURL(/balance-sheet\?date=2026-03-31&compare=true$/);
   await expect(page.getByRole('link', { name: 'Everyday account' })).toBeVisible();
 });

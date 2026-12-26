@@ -15,7 +15,7 @@ import { documentsProblem, pageWords } from './documents-view.ts';
   template: `
     @let shown = view();
     <app-page [heading]="shown?.title ?? words.one">
-      <a action [routerLink]="list">All {{ words.many }}</a>
+      <a back [routerLink]="list"><span aria-hidden="true">‹</span> {{ words.heading }}</a>
       <p say>
         @if (shown) {
           {{ shown.owed }} <span [class.wrong]="shown.late">{{ shown.due }}</span>
@@ -126,6 +126,9 @@ import { documentsProblem, pageWords } from './documents-view.ts';
     }
     h2 {
       margin: 0 0 var(--s2);
+    }
+    section + section {
+      margin-top: var(--s4);
     }
     .wrong {
       color: var(--late);

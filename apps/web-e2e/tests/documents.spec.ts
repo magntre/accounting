@@ -43,6 +43,6 @@ test('an invoice opens from its row by keyboard, to its lines and payments', asy
   await expect(page.getByText('115.00 NZD still owed to you, of 230.00.')).toBeVisible();
   await expect(page.getByRole('table', { name: 'Lines' })).toContainText('Catering');
   await expect(page.getByRole('table', { name: 'Payments' })).toContainText('Bank line of 10 Jul');
-  await page.getByRole('link', { name: 'All invoices' }).press('Enter');
+  await page.getByRole('main').getByRole('link', { name: 'Invoices' }).press('Enter');
   await expect(page).toHaveURL('/sales/invoices');
 });
