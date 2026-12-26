@@ -7,6 +7,7 @@ export const routes = {
   authenticator: 'api/session/authenticator',
   authenticatorEnrol: 'api/session/authenticator/enrol',
   authenticatorConfirm: 'api/session/authenticator/confirm',
+  authenticatorSeen: 'api/session/authenticator/seen',
   unlock: 'api/session/unlock',
   accounts: 'api/accounts',
   accountsImport: 'api/accounts/import',
@@ -74,9 +75,12 @@ export type Authenticator = {
   enrolWithoutCode: boolean;
   unlockedUntil: string | null;
   waitUntil: string | null;
+  refusedCodes: { count: number; last: string } | null;
 };
 
 export type Enrolment = { secret: string; uri: string };
+
+export type RefusedCodesSeen = { through: string };
 
 export type AuthenticatorRefusal =
   | 'authenticator_not_set_up'
