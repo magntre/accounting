@@ -33,7 +33,27 @@ for a short interruption.
 
 ```sh
 ./deploy/payroll-nz/payroll setup --tenant "$(cat /etc/magntre-payroll/tenant)" \
-  --time-zone Pacific/Auckland
+  --time-zone Pacific/Auckland --name "Example Ltd"
+```
+
+The name is printed on payslips. To change it, run the command again with the new
+one. A payslip keeps the name the employer had when its run was calculated;
+calculate a run again to give it a new one.
+
+## Export
+
+This writes [everything about the employer](../../apps/payroll-nz/README.md#export)
+to a new file in `/root/export`, readable only by the user the container runs as,
+and by root:
+
+```sh
+install -d -m 700 -o 1000 -g 1000 /root/export
+(
+  here=$PWD/deploy/payroll-nz
+  . "$here/installation.sh"
+  compose run --rm -T -v /root/export:/export payroll export --by operator \
+    --tenant "$(cat "$PAYROLL_HOME/tenant")" --out /export/payroll.zip
+)
 ```
 
 ## The web server

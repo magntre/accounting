@@ -31,7 +31,7 @@ const nextAttempt = `CASE WHEN p.kind IN ('bank', 'opening') AND p.external_id ~
 
 const stopped = `(SELECT p.*, ${nextAttempt} AS next_id FROM postings p
     WHERE p.tenant_id = $1 AND p.state IN ('refused', 'conflicted') OFFSET 0) p
-  LEFT JOIN bank_matches m ON m.tenant_id = p.tenant_id AND m.posting_id = p.id
+  LEFT JOIN bank_matches m ON m.tenant_id = p.tenant_id AND m.posting_id = p.id AND m.leg = 1
   LEFT JOIN bank_lines l ON l.tenant_id = m.tenant_id AND l.id = m.line_id
   WHERE coalesce(p.refusal, '') NOT IN ('ABANDONED', 'REPLACED')
     AND (p.state = 'conflicted' OR l.excluded_reason IS NULL AND l.gone_at IS NULL AND l.removed_at IS NULL)
@@ -96,7 +96,7 @@ const subjects = `WITH asked AS (
   SELECT a.id, a.kind, a.reversal, v.description AS line, j.reason AS journal, r.id AS run,
     t.period_start::text AS "from", t.period_end::text AS "to", d.number, d.party
   FROM asked a
-  LEFT JOIN bank_matches m ON m.tenant_id = $1 AND m.posting_id = a.posted
+  LEFT JOIN bank_matches m ON m.tenant_id = $1 AND m.posting_id = a.posted AND m.leg = 1
   LEFT JOIN bank_line_versions v ON v.tenant_id = $1 AND v.line_id = m.line_id AND v.number = m.line_version
   LEFT JOIN journals j ON j.tenant_id = $1 AND j.posting_id = a.posted
   LEFT JOIN pay_runs r ON r.tenant_id = $1 AND a.kind = 'pay_run' AND a.key = '${payRunPrefix}' || r.id

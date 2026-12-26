@@ -8,7 +8,10 @@ import { decideHeld, heldCandidates } from '../../src/bank/held.ts';
 import { markLine, removeUpload } from '../../src/bank/lines.ts';
 import { bankUploadList } from '../../src/bank/uploads.ts';
 import { placeOf } from '../../src/bank/pages.ts';
-import { planCoding, planDigest, saveCoding } from '../../src/bank/coding.ts';
+import { liveMatch, planCoding, planDigest, saveCoding } from '../../src/bank/coding.ts';
+import { planConversion, saveConversion } from '../../src/bank/conversion.ts';
+import { codingChoices } from '../../src/bank/choices.ts';
+import { listRefused } from '../../src/menu/refused.ts';
 import { shownPlan, submitUndo } from '../../src/bank/submit-coding.ts';
 import { planReversal, saveReversal } from '../../src/books/reversal.ts';
 import { linePage, linesById } from '../../src/bank/views.ts';
@@ -273,6 +276,122 @@ test('a foreign currency account takes its lines in that currency and carries th
   assert.deepEqual([planned.refused[0].code, planned.refused[0].row], ['not-built', 2]);
 });
 
+test('a conversion codes one line of each account with one posting, and both are freed together', async () => {
+  const tenant = randomUUID();
+  await server.withTenant(tenant, async (client) => {
+    await client.query(`INSERT INTO books VALUES ('${tenant}', 'ledger', 'NZ', 'NZD', 'Pacific/Auckland')`);
+    await client.query(`INSERT INTO accounts (tenant_id, id, code, name, type, role) VALUES
+      ('${tenant}', gen_random_uuid(), '100', 'Cheque', 'asset', NULL), ('${tenant}', gen_random_uuid(), '190', 'Dollars', 'asset', NULL),
+      ('${tenant}', gen_random_uuid(), '200', 'Sales', 'income', NULL),
+      ('${tenant}', gen_random_uuid(), '830', 'FX clearing', 'liability', 'fx_clearing'),
+      ('${tenant}', gen_random_uuid(), '840', 'Exchange', 'expense', 'fx_result')`);
+    await client.query(`INSERT INTO rates (tenant_id, operator, currency, rate_date, number, quoted, quote, source)
+      VALUES ('${tenant}', 'tester', 'USD', '2026-04-01', 1, 1.6, 'home_per_foreign', 'typed'),
+      ('${tenant}', 'tester', 'EUR', '2026-04-01', 1, 1.9, 'home_per_foreign', 'typed')`);
+    await client.query(`INSERT INTO accounts (tenant_id, id, code, name, type) VALUES ('${tenant}', gen_random_uuid(), '192', 'Euros', 'asset')`);
+  });
+  const add = (code: string, extra = '') =>
+    command(`bank add --account ${code} --label ${code} --first-date 2026-04-01${extra}`, JSON.stringify(mapping), tenant);
+  assert.equal((await add('100'))[0], exit.done);
+  assert.equal((await add('190', ' --currency USD'))[0], exit.done);
+  assert.equal((await add('192', ' --currency EUR'))[0], exit.done);
+  await command('bank import --account 192 --save', 'Date,Amount,Payee\n03/04/2026,4.00,Euros', tenant);
+  await command('bank import --account 190 --save', 'Date,Amount,Payee\n01/04/2026,8.00,Client\n03/04/2026,-5.00,Sold', tenant);
+  await command('bank import --account 100 --save', 'Date,Amount,Payee\n04/04/2026,8.50,Bought', tenant);
+  const lineOf = async (amount: number) =>
+    (await inTenant(`SELECT line_id AS line FROM bank_line_versions WHERE amount = ${amount}`, tenant))[0].line as string;
+  const [client, sold, bought] = [await lineOf(800), await lineOf(-500), await lineOf(850)];
+  const who = { by: { operator: 'tester' }, now: new Date(), maxAgeDays: 4 };
+  const settle = (id: string, state: 'booked' | 'refused' = 'booked') =>
+    postingStore(server, tenant).settle(id, state === 'booked' ? { state, entryId: id } : { state, refusal: 'PERIOD_LOCKED' });
+  const refusalOfSale = async () => {
+    const planned = await planConversion(server, tenant, { out: sold, in: bought }, who);
+    return 'refused' in planned ? planned.refused[0].code : undefined;
+  };
+  assert.equal(await refusalOfSale(), 'overdrawn');
+  const receipt = await saveCoding(server, tenant, client, [{ account: '200', amount: '8.00' }], who);
+  assert.ok('id' in receipt, JSON.stringify(receipt));
+  assert.equal(await refusalOfSale(), 'unsettled');
+  await settle(receipt.id);
+  const forEuros = await planConversion(server, tenant, { out: sold, in: await lineOf(400) }, who);
+  assert.ok(!('refused' in forEuros), JSON.stringify(forEuros, (_, value) => String(value)));
+  assert.deepEqual(
+    forEuros.movements.map(({ currency, foreign, home }) => [currency, foreign, home]),
+    [['USD', -500n, -800n], ['EUR', 400n, 760n]],
+  );
+  const stranger = await planConversion(server, theirs, { out: sold, in: bought }, who);
+  assert.equal('refused' in stranger && stranger.refused[0].code, 'no_line');
+
+  const [code, said] = await command(`bank convert --line ${sold} --with ${bought}`, '', tenant);
+  assert.deepEqual([code, said.includes('credit 840 0.50 NZD'), said.includes('nothing is written')], [exit.done, true, true], said);
+  const convert = async () => {
+    const saved = await saveConversion(server, tenant, { out: sold, in: bought }, who);
+    assert.ok('id' in saved, JSON.stringify(saved));
+    return saved;
+  };
+  const keys = () => Promise.all([sold, bought].map((line) =>
+    server.withTenant(tenant, async (session) => (await liveMatch(session, tenant, line))?.key)));
+  await settle((await convert()).id, 'refused');
+  assert.deepEqual(await keys(), [undefined, undefined]);
+  const listed = await server.withTenant(tenant, (session) => listRefused(session, tenant));
+  assert.equal(listed.bookings.length, 1);
+  const converted = await convert();
+  assert.deepEqual(await keys(), [converted.key, converted.key]);
+  await settle(converted.id);
+  assert.deepEqual(
+    await inTenant(`SELECT foreign_amount::int AS usd, home_amount::int AS nzd FROM money_movements WHERE posting_id = '${converted.id}'`, tenant),
+    [{ usd: -500, nzd: -800 }],
+  );
+  const dated = await inTenant(`SELECT posting_date::text AS date FROM postings WHERE id = '${converted.id}'`, tenant);
+  assert.deepEqual(dated, [{ date: '2026-04-04' }]);
+  const spare = await lineOf(400);
+  const another = (leg: number) =>
+    inTenant(`INSERT INTO bank_matches (tenant_id, id, line_id, line_version, posting_id, leg)
+      VALUES ('${tenant}', gen_random_uuid(), '${spare}', 1, '${converted.id}', ${leg})`, tenant);
+  await assert.rejects(another(2), /bank_matches_tenant_id_posting_id_leg_key/);
+  await assert.rejects(another(3), /bank_matches_leg_check/);
+  const posted = await postedByEntry(server, tenant, [{ entry_id: converted.id }]);
+  assert.equal(posted.get(converted.id)?.bankLineId, sold);
+  await command('bank import --account 100 --save', 'Date,Amount,Payee\n05/04/2026,3.00,Bought', tenant);
+  const choices = await codingChoices(server, tenant, await lineOf(300));
+  assert.ok(choices && 'last' in choices);
+  assert.equal(choices.last, null);
+  const original = await planReversal(server, tenant, converted.key);
+  assert.ok(!('refused' in original));
+  await settle((await saveReversal(server, tenant, original)) as string);
+  assert.deepEqual(await keys(), [undefined, undefined]);
+  assert.deepEqual(await inTenant('SELECT sum(foreign_amount)::int AS usd, sum(home_amount)::int AS nzd FROM money_movements m JOIN postings p ON p.tenant_id = m.tenant_id AND p.id = m.posting_id WHERE p.state <> \'refused\'', tenant), [{ usd: 800, nzd: 1280 }]);
+
+  const paidIn = randomUUID();
+  await inTenant(`INSERT INTO accounts (tenant_id, id, code, name, type, role)
+    VALUES ('${tenant}', gen_random_uuid(), '620', 'Gateway', 'asset', 'gateway_clearing')`, tenant);
+  await inTenant(`INSERT INTO postings (tenant_id, id, kind, external_id, posting_date)
+    VALUES ('${tenant}', '${paidIn}', 'journal', 'acc:journal/paid-in', '2026-04-02')`, tenant);
+  await inTenant(`INSERT INTO money_movements (tenant_id, posting_id, account_id, currency, moved_on, foreign_amount, home_amount)
+    SELECT '${tenant}', '${paidIn}', id, 'USD', '2026-04-02', 1000, 1500 FROM accounts WHERE code = '620'`, tenant);
+  await command('bank import --account 190 --save', 'Date,Amount,Payee\n05/04/2026,9.50,Payout', tenant);
+  const fee = [{ account: '620', amount: '10.00' }, { account: '200', amount: '-0.50' }];
+  const refusalOfPayout = async (parts: typeof fee) => {
+    const planned = await planCoding(server, tenant, await lineOf(950), parts, 4);
+    return 'refused' in planned ? planned.refused[0].code : undefined;
+  };
+  assert.equal(await refusalOfPayout(fee), 'unsettled');
+  await settle(paidIn);
+  assert.equal(await refusalOfPayout([{ account: '620', amount: '20.00' }, { account: '200', amount: '-10.50' }]), 'overdrawn');
+  const payout = await saveCoding(server, tenant, await lineOf(950), fee, who);
+  assert.ok('id' in payout, JSON.stringify(payout));
+  await settle(payout.id);
+  const moved = () => inTenant(`SELECT concat_ws(' ', a.code, sum(m.foreign_amount), sum(m.home_amount)) AS held FROM money_movements m
+    JOIN accounts a ON a.tenant_id = m.tenant_id AND a.id = m.account_id
+    JOIN postings p ON p.tenant_id = m.tenant_id AND p.id = m.posting_id
+    WHERE p.state <> 'refused' AND a.code IN ('190', '620') GROUP BY a.code ORDER BY a.code`, tenant);
+  assert.deepEqual(await moved(), [{ held: '190 1750 2705' }, { held: '620 0 0' }]);
+  const undone = await planReversal(server, tenant, payout.key);
+  assert.ok(!('refused' in undone));
+  await settle((await saveReversal(server, tenant, undone)) as string);
+  assert.deepEqual(await moved(), [{ held: '190 800 1280' }, { held: '620 1000 1500' }]);
+});
+
 test('lines start the day after the opening entry, and no opening entry is booked over them', async () => {
     const id = randomUUID();
   await inTenant(
@@ -426,9 +545,19 @@ test('lines are paged newest first, without removed uploads, for their own tenan
   assert.equal((await linePage(server, theirs, id, undefined))!.lines[1].description, 'Later upload');
   assert.equal(await linePage(server, mine, id, undefined), undefined);
   const elsewhere = { date: '2026-04-03', id: randomUUID() };
-  assert.deepEqual(await linePage(server, theirs, id, elsewhere), { lines: [], next: null, open: null, held: null });
+  assert.deepEqual(await linePage(server, theirs, id, elsewhere), { lines: [], next: null, open: null, held: null, newer: false });
+  const last = second.lines[0].id;
+  const holds = (await linePage(server, theirs, id, undefined, false, last))!;
+  assert.deepEqual([holds.newer, holds.lines.at(-1)!.id, holds.lines.length], [true, last, 2]);
+  assert.equal((await linePage(server, theirs, id, undefined, false, first.lines[5].id))!.newer, false);
+  assert.equal(await linePage(server, theirs, id, undefined, false, randomUUID()), undefined);
+  assert.equal(await linePage(server, mine, id, undefined, false, last), undefined);
+  const [own] = await bankAccounts(server, mine, '100');
+  assert.equal(await linePage(server, mine, own.id, undefined, false, last), undefined);
   const toCode = (await linePage(server, theirs, id, undefined, true))!;
   assert.deepEqual([first.open, second.open, toCode.open], [null, null, 101]);
+  const followed = (await linePage(server, theirs, id, undefined, true, last))!;
+  assert.deepEqual([followed.newer, followed.lines.map((line) => line.id), followed.open], [true, [last], 101]);
 
   const [excluded, held, gone, early] = second.lines.concat(first.lines.slice(-3)).map((line) => line.id);
   assert.equal((await command(`bank exclude --line ${excluded} --reason private`, '', theirs))[0], exit.done);

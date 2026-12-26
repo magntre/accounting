@@ -3,6 +3,7 @@ import { routes, type BillApproved, type BillDraft, type BillDraftList } from '.
 import { Database, isTenant as isUuid } from '../database/database.ts';
 import { approveDraft } from '../documents/approve.ts';
 import { changeDraft, createDraft, discardDraft, findDraft, listDrafts, readFields, type Saved } from '../documents/drafts.ts';
+import { readNote } from '../bank/annotation.ts';
 import type { SupplyInfo } from '../bank/parts.ts';
 import type { Send } from '../books/submit-opening.ts';
 import { sendPending } from './books.controller.ts';
@@ -75,10 +76,12 @@ export class DraftsController {
   @Needs(approveDrafts)
   async approve(@Req() request: SignedInRequest, @Param('id') id: string, @Body() body: unknown): Promise<BillApproved> {
     if (Buffer.isBuffer(body)) throw new ApiError('unsupported_media_type');
-    const { revision, supplyInfo } = (body ?? {}) as { revision?: unknown; supplyInfo?: unknown };
+    const { revision, supplyInfo, anyway } = (body ?? {}) as { revision?: unknown; supplyInfo?: unknown; anyway?: unknown };
     if (typeof revision !== 'number' || !Number.isInteger(revision)) throw new ApiError('bad_request');
     if (supplyInfo !== undefined && supplyInfo !== 'held' && supplyInfo !== 'not_held') throw new ApiError('bad_request');
-    const asked = { id, revision, supplyInfo: supplyInfo as SupplyInfo | undefined };
+    const note = anyway === undefined || anyway === null ? undefined : readNote(anyway);
+    if (note === null) throw new ApiError('bad_request');
+    const asked = { id, revision, supplyInfo: supplyInfo as SupplyInfo | undefined, anyway: note };
     const approval = await approveDraft(this.#database, this.#send, request.session!.tenant, asked, context(request));
     if ('stale' in approval) throw new ApiError(approval.stale === 'unknown' ? 'not_found' : 'conflict');
     if ('refused' in approval) throw rejected(approval);

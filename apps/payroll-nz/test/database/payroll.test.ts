@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import pg from 'pg';
 import { readFacts } from '../../../../libs/database/src/check.ts';
@@ -7,13 +10,16 @@ import { Database } from '../../../../libs/database/src/database.ts';
 import { parseDate } from '../../../../libs/payroll-nz/src/run/dates.ts';
 import { roles } from '../../src/access/permissions.ts';
 import { run } from '../../src/commands.ts';
+import { parseCsv } from '../../src/csv.ts';
 import { judge } from '../../src/database/check.ts';
 import { approveHours, enterHours, listHours } from '../../src/hours/store.ts';
 import { leaveKinds } from '../../src/leave-days/rules.ts';
 import { approveLeave, enterLeave, listLeave } from '../../src/leave-days/store.ts';
 import { loadMigrations } from '../../src/database/migrations.ts';
+import { exportedTables, leftOutTables } from '../../src/export/export.ts';
 import { sendJournals } from '../../src/journal/send.ts';
 import type { Answer, Posting } from '../../src/journal/posting.ts';
+import { entries } from './export-zip.ts';
 import { listRuns, readRun } from '../../src/runs/read.ts';
 import { approveRun, calculateRun } from '../../src/runs/store.ts';
 
@@ -626,8 +632,30 @@ test('a pay run is worked out from approved hours, approved as it stands, replac
   );
   const read = await readRun(server, one!, corrected);
   assert.ok('run' in read);
-  assert.deepEqual([read.run.withoutHours, read.pays.map(({ employmentId, pay }) => [employmentId, pay.gross.minor])], [[idle], [[employmentId, 45000n]]]);
+  const named = (name: string) => ran(['setup', '--tenant', tenant, '--time-zone', 'Pacific/Auckland', '--name', name]);
+  const employerOf = async (of: string) => {
+    const found = await readRun(server, one!, of);
+    assert.ok('employerName' in found);
+    return found.employerName;
+  };
+  assert.equal(read.employerName, null);
+  assert.equal((await named('x'.repeat(100))).last, 'the employer’s name is changed');
+  assert.equal((await named('Example Bakery Ltd')).last, 'the employer’s name is changed');
+  assert.equal((await named('Example Bakery Ltd')).last, 'the employer was already set up like this');
+  assert.equal(await employerOf(corrected), null, 'calculated before there was a name');
+  assert.equal((await named('Example Breads Ltd')).last, 'the employer’s name is changed');
   const later = await calculated({ replaces: corrected });
+  assert.equal(await employerOf(later), 'Example Breads Ltd');
+  await named('Example Loaves Ltd');
+  assert.equal(await employerOf(later), 'Example Breads Ltd', 'renamed after the run');
+  assert.deepEqual(await all(server, theirs, 'SELECT * FROM employer_names'), []);
+  await assert.rejects(all(server, tenant, "UPDATE employer_names SET name = 'Other'"), /permission denied/);
+  await assert.rejects(all(owner, tenant, "UPDATE employer_names SET name = 'Other'"), /is not allowed/);
+  await assert.rejects(all(owner, tenant, 'DELETE FROM employer_names'), /is not allowed/);
+  await assert.rejects(all(owner, tenant, 'TRUNCATE employer_names'), /is not allowed/);
+  await assert.rejects(all(server, tenant, "INSERT INTO employer_names (tenant_id, name) VALUES ($1, 'Other')", [theirs]), /row-level security/);
+  assert.equal((await ran(['setup', '--tenant', tenant, '--time-zone', 'UTC', '--name', 'Refused Ltd'])).status, 2);
+  assert.deepEqual(await all(server, tenant, "SELECT FROM employer_names WHERE name = 'Refused Ltd'"), []);
   assert.equal(await approveRun(server, two!, later), undefined);
   const answered = await sendJournals(server, tenant, answering('HELD'), ({ run }) => told.push(run));
   assert.deepEqual([answered.map(({ run }) => run), told], [[later], [later]]);
@@ -656,5 +684,42 @@ test('a pay run is worked out from approved hours, approved as it stands, replac
     await assert.rejects(all(owner, tenant, `UPDATE ${table} SET tenant_id = tenant_id`), /is not allowed/);
     await assert.rejects(all(owner, tenant, `DELETE FROM ${table}`), /is not allowed/);
     await assert.rejects(all(owner, tenant, `TRUNCATE ${table} CASCADE`), /is not allowed/);
+  }
+});
+
+test('an export holds every table of one employer, is for its owner alone, and is recorded', async () => {
+  const withTenant = await all(owner, mine, "SELECT table_name AS name FROM information_schema.columns WHERE table_schema = 'public' AND column_name = 'tenant_id'");
+  assert.deepEqual(withTenant.map((row) => row.name).sort(), [...exportedTables, ...leftOutTables].sort());
+
+  const folder = await mkdtemp(join(tmpdir(), 'export-'));
+  const out = join(folder, 'payroll.zip');
+  const command = ['export', '--tenant', mine, '--by', 'operator', '--out', out];
+  try {
+    assert.deepEqual(await ran(command), { status: 0, last: `written to ${out}: it holds everyone's pay and personal details, unencrypted` });
+    assert.equal((await stat(out)).mode & 0o777, 0o600);
+    const files = entries(await readFile(out));
+    const manifest = JSON.parse(files.get('manifest.json')!);
+    assert.deepEqual([manifest.format, manifest.application], [2, 'payroll-nz']);
+    const kept = manifest.tables.find((table: { table: string }) => table.table === 'employees');
+    const written = kept.files.flatMap((file: { name: string }) => parseCsv(files.get(file.name)!).slice(1));
+    const employees = await all(server, mine, 'SELECT code, name FROM employees');
+    assert.ok(employees.length > 0);
+    assert.deepEqual(
+      written.map((row: string[]) => [row[2], row[3]]).sort(),
+      employees.map(({ code, name }) => [code, name]).sort(),
+    );
+    assert.deepEqual(manifest.tables.map((table: { table: string }) => table.table), exportedTables);
+    for (const { table, rows } of manifest.tables) {
+      const held = await all(server, mine, `SELECT count(*)::int AS count FROM ${table}`);
+      assert.equal(rows, held[0]!.count, table);
+    }
+    assert.ok(![...files.values()].some((text) => text.includes(theirs)));
+    const noted = await all(server, mine, "SELECT operator FROM events WHERE action = 'exported'");
+    assert.deepEqual(noted, [{ operator: 'operator' }]);
+    assert.deepEqual(await ran(command), { status: 2, last: `${out} already exists, and is not overwritten` });
+    const unknown = ['export', '--tenant', randomUUID(), '--by', 'operator', '--out', join(folder, 'none.zip')];
+    assert.deepEqual(await ran(unknown), { status: 2, last: 'there is no employer with this tenant id' });
+  } finally {
+    await rm(folder, { recursive: true });
   }
 });

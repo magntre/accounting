@@ -1,4 +1,5 @@
 import { liveMatch, planCoding, saveCoding, type Planned } from './bank/coding.ts';
+import { planConversion, saveConversion, type Conversion } from './bank/conversion.ts';
 import { partsBytes, readParts } from './bank/parts.ts';
 import { planReversal, saveReversal } from './books/reversal.ts';
 import { exit, refuse, type Command, type Output } from './command.ts';
@@ -54,6 +55,35 @@ const code: Command = {
   },
 };
 
+function describeConversion({ date, lines, codes }: Conversion, { say }: Output): void {
+  say(`conversion of ${date}, booked as:`);
+  for (const { account, side, amount, currency } of lines) {
+    say(`${side} ${codes.get(account)} ${formatAmount(amount, currency)} ${currency}`);
+  }
+}
+
+const convert: Command = {
+  required: ['tenant', 'line', 'with'],
+  flags: ['apart', 'book'],
+  writes: true,
+  ledger: ({ book }) => book !== undefined,
+  act: async (services, { tenant, line, with: other, apart, book, by }, output, host, env) => {
+    const terms = { maxAgeDays: rateSettings(env).maxAgeDays, apart: apart !== undefined };
+    const pair = { out: line!, in: other! };
+    const planned = await planConversion(services.database, tenant!, pair, terms);
+    if ('refused' in planned) return refuse(planned, output);
+    describeConversion(planned, output);
+    if (!book) {
+      output.say('nothing is written; to book it, run this again with --book');
+      return exit.done;
+    }
+    const who = { by: { operator: by ?? 'operator' }, now: new Date() };
+    const saved = await saveConversion(services.database, tenant!, pair, { ...who, ...terms });
+    if ('refused' in saved) return refuse(saved, output);
+    return send(delivery(services, tenant!, 'bank-convert', output), saved.id, output);
+  },
+};
+
 const undo: Command = {
   required: ['tenant', 'line'],
   flags: ['book'],
@@ -91,4 +121,4 @@ const undo: Command = {
   },
 };
 
-export const codingCommands: Record<string, Command> = { 'bank code': code, 'bank undo': undo };
+export const codingCommands: Record<string, Command> = { 'bank code': code, 'bank convert': convert, 'bank undo': undo };

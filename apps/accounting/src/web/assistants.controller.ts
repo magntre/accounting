@@ -103,6 +103,7 @@ export class AssistantsController {
     const { tenant } = request.session!;
     const connections = await this.#database.withTenant(tenant, (client) => held(client, tenant, new Date()));
     return {
+      address: this.#access?.resourceMetadata.resource ?? null,
       connections: connections.map(({ scopes, allowed, ends, ...connection }) => ({
         ...connection,
         scopes: scopes as AssistantScope[],

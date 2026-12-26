@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
-import { creditedLine } from '../documents/credited.ts';
+import { creditedLine, creditsOf } from '../documents/credited.ts';
 import { lockPostings, openingDate } from '../books/opening-balances.ts';
 import type { Stored } from '../fx/guard.ts';
 import { toHome } from '../fx/rate.ts';
@@ -324,7 +324,7 @@ async function attach(
        AND NOT EXISTS (SELECT FROM allocations a
          JOIN bank_matches m ON m.tenant_id = a.tenant_id AND m.id = a.match_id AND m.released_at IS NULL
          WHERE a.tenant_id = d.tenant_id AND a.document_id = d.id)
-       AND NOT EXISTS (SELECT FROM credit_notes n WHERE n.tenant_id = d.tenant_id AND n.document_id = d.id)
+       AND NOT EXISTS (SELECT FROM (${creditsOf}) n WHERE n.tenant_id = d.tenant_id AND n.document_id = d.id)
      GROUP BY d.tenant_id, d.id HAVING sum(l.gross) = $4`,
     [tenant, sale.number, sale.currency, String(open)],
   );

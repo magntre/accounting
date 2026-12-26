@@ -48,7 +48,7 @@ test('a document page says what is still owed, in the words of its side', () => 
   assert.deepEqual([shown.owed, shown.due, shown.late], ['115.00 NZD still owed to you, of 230.00.', 'Due 20 Jul, 21 days overdue.', true]);
   assert.equal(shown.left.label, 'Still owed to you');
   assert.deepEqual(shown.lines, [{ what: 'Sales', under: 'Account 4000, Sale with GST', net: '200.00', tax: '30.00', gross: '230.00' }]);
-  assert.deepEqual(shown.payments[0]?.bankLine, { account: '1000', label: 'Bank line of 21 Jul' });
+  assert.deepEqual(shown.payments[0]?.bankLine, { id: 'l', account: '1000', label: 'Bank line of 21 Jul' });
   assert.deepEqual(shown.about.map(({ label }) => label), ['Customer', 'Email', 'Address', 'Invoice date', 'Due']);
   const bill = documentView({ ...detail, owing: money('0') }, 'purchases', books);
   assert.deepEqual([bill.owed, bill.due, bill.left.label], ['Paid in full, 230.00 NZD.', '', 'Still to pay']);

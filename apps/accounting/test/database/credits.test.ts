@@ -102,9 +102,40 @@ test('a credit note is booked once, and what is owed is less by it from its date
   assert.deepEqual([row!.total.amount, row!.credited.amount, row!.owing.amount], ['115000', '23000', '92000']);
   const detail = (await documentDetail(server, tenant, 'invoice', invoice, () => true))!;
   assert.deepEqual(detail.credits.map(({ number, amount, tax, booked }) => [number, amount.amount, tax.amount, booked]), [['CN-1', '23000', '3000', 'booked']]);
-  assert.deepEqual((await listItems(server, tenant)).map(({ gross }) => gross), ['92000']);
+  assert.deepEqual((await listItems(server, tenant)).map(({ gross, credited }) => [gross, credited]), [['115000', '23000']]);
   assert.equal((await removeItem(server, tenant, invoice, { by: 'test', now: context.now }))?.refused[0].code, 'item_credited');
 
   assert.equal(await add({ id: randomUUID(), number: 'CN-2', lines: [{ line: 1, gross: '92000' }] }), 'saved');
   assert.deepEqual(await open('2026-07-10'), []);
+  const settled = () => inTenant(`SELECT settled_on::text AS day FROM documents WHERE id = '${invoice}'`);
+  assert.deepEqual(await settled(), [{ day: '2026-07-10' }]);
+  await inTenant(`UPDATE postings SET state = 'refused' WHERE kind = 'credit' AND state = 'pending'`);
+  assert.deepEqual(await settled(), [{ day: null }]);
+  assert.deepEqual(await open('2026-07-10'), [['92000', '0']]);
+
+  const [paid, undone] = [randomUUID(), randomUUID()];
+  for (const [id, kind, reverses] of [[paid, 'payment', null], [undone, 'reversal', paid]]) {
+    await inTenant(`INSERT INTO postings (tenant_id, id, kind, external_id, posting_date, reverses_posting_id)
+      VALUES ('${tenant}', '${id}', '${kind}', 'acc:test/${id}', '2026-07-12', ${reverses ? `'${reverses}'` : 'NULL'})`);
+  }
+  await inTenant(`INSERT INTO invoice_payments (tenant_id, gateway, payment_id, document_id, posting_id, paid_on, amount)
+    VALUES ('${tenant}', 'card', 'p-1', '${invoice}', '${paid}', '2026-07-12', 92000)`);
+  const rest = () => add({ id: randomUUID(), number: 'CN-3', lines: [{ line: 1, gross: '92000' }] });
+  const refused = await rest();
+  assert.ok(typeof refused === 'object' && refused.refused[0].code === 'credit_amount');
+  await inTenant(`UPDATE postings SET state = 'booked', entry_id = id::text WHERE id IN ('${paid}', '${undone}')`);
+  assert.equal(await rest(), 'saved');
+});
+
+test('an open item whose only credit note was refused can be removed', async () => {
+  const item = randomUUID();
+  await inTenant(`INSERT INTO documents (tenant_id, id, kind, number, party, document_date, currency)
+    VALUES ('${tenant}', '${item}', 'invoice', 'INV-2', 'Example Ltd', '2026-07-01', 'NZD')`);
+  await inTenant(`INSERT INTO document_lines (tenant_id, document_id, position, account_id, net, tax, gross)
+    SELECT tenant_id, '${item}', 1, account_id, net, tax, gross FROM document_lines WHERE document_id = '${invoice}'`);
+  assert.equal(await addCredit(server, tenant, item, { ...note, id: randomUUID(), number: 'CN-4' }, context), 'saved');
+  const remove = () => removeItem(server, tenant, item, { by: 'test', now: context.now });
+  assert.equal((await remove())?.refused[0].code, 'item_credited');
+  await inTenant(`UPDATE postings SET state = 'refused' WHERE kind = 'credit' AND state = 'pending'`);
+  assert.equal((await remove())?.refused, undefined);
 });

@@ -6,6 +6,7 @@ import { Database } from '../../src/database/database.ts';
 import { loadMigrations, migrate } from '../../src/database/migrations.ts';
 import { addFile, attachFile, linkedFiles } from '../../src/files/store.ts';
 import { approveDraft } from '../../src/documents/approve.ts';
+import { likelyTwice } from '../../src/documents/likely.ts';
 import { documentDetail } from '../../src/documents/pages.ts';
 import { payableFromBank } from '../../src/bank/coding.ts';
 import { listRefused } from '../../src/menu/refused.ts';
@@ -207,5 +208,39 @@ test('an approved draft becomes a bill once, with its posting and its file, and 
   await changeDraft(server, mine, again, 3, { ...fields, supplier: 'New  Firm', number: 'B7' }, context);
   assert.deepEqual(await approve({ id: again, revision: 4 }), { id: again });
   assert.equal(await contactOf(again), 'New Firm');
+
+  const twice = randomUUID();
+  await createDraft(server, mine, twice, { ...fields, supplier: 'renamed supplier', number: 'b8' }, context);
+  const likely = await approve({ id: twice, revision: 1 });
+  assert.deepEqual('refused' in likely && likely.refused.map(({ code, value }) => [code, value]), [['likely_bill', id]]);
+  assert.deepEqual(await approveDraft(server, send, mine, { id: twice, revision: 1, anyway: 'two deliveries' }, context), { id: twice });
+  assert.deepEqual(
+    await server.withTenant(mine, async (client) =>
+      (await client.query('SELECT duplicate_note AS note FROM bill_drafts WHERE id = $1', [twice])).rows),
+    [{ note: 'two deliveries' }],
+  );
+  const named = await server.withTenant(mine, async (client) => {
+    const { rows } = await client.query(`SELECT d.party, d.document_date::text AS date, d.currency, sum(l.gross)::text AS gross
+      FROM documents d JOIN document_lines l ON l.tenant_id = d.tenant_id AND l.document_id = d.id
+      WHERE d.id = $1 GROUP BY d.tenant_id, d.id`, [id]);
+    const { party, date, currency, gross } = rows[0]!;
+    return likelyTwice(client, mine, { party: ` ${party.toUpperCase()} `, date, currency, lines: [{ gross: BigInt(gross) }] });
+  });
+  assert.ok(named.some(({ value }) => value === id));
+  await server.withTenant(mine, (client) => client.query("UPDATE documents SET removed_at = now() WHERE kind = 'bill'"));
+  const third = randomUUID();
+  await createDraft(server, mine, third, { ...fields, supplier: 'renamed supplier', number: 'b9' }, context);
+  await assert.rejects(
+    server.withTenant(mine, (client) => client.query("UPDATE bill_drafts SET duplicate_note = '' WHERE id = $1", [third])),
+    /bill_drafts_duplicate_note/,
+  );
+  assert.deepEqual(await approveDraft(server, send, mine, { id: third, revision: 1, anyway: 'not needed' }, context), { id: third });
+  assert.deepEqual(
+    await server.withTenant(mine, async (client) =>
+      (await client.query(`SELECT d.duplicate_note AS note, e.reason FROM bill_drafts d
+        JOIN events e ON e.tenant_id = d.tenant_id AND e.subject = d.id AND e.action = 'bill_approved'
+        WHERE d.id = ANY($1) ORDER BY e.seq`, [[twice, third]])).rows),
+    [{ note: 'two deliveries', reason: 'despite_duplicate' }, { note: null, reason: null }],
+  );
   assert.equal((await removeItem(server, mine, id, { by: 'Olive', now: context.now }))?.refused[0]!.code, 'item_booked');
 });

@@ -44,9 +44,9 @@ const list: Command = {
   required: ['tenant'],
   act: async ({ database }, { tenant }, { say }) => {
     const items = await listItems(database, tenant!);
-    for (const { id, kind, number, party, date, dueDate, gross, paid, unbooked, currency } of items) {
+    for (const { id, kind, number, party, date, dueDate, gross, credited, paid, unbooked, currency } of items) {
       const money = (minor: bigint) => formatAmount(minor, currency);
-      const outstanding = money(BigInt(gross) - BigInt(paid));
+      const outstanding = money(BigInt(gross) - BigInt(credited) - BigInt(paid));
       const line = `${id} ${kind} ${number} of ${date}, due ${dueDate ?? 'unknown'}: ${money(BigInt(gross))} ${currency}, outstanding ${outstanding}, ${party}`;
       const warning = `; a payment of ${money(BigInt(unbooked))} is not booked, outbox list shows why`;
       say(unbooked === '0' ? line : line + warning);

@@ -20,7 +20,7 @@ export const heldDays = 3;
 
 type Dated = { date: string; amount: bigint };
 
-const daysApart = (a: string, b: string) => Math.abs(Date.parse(a) - Date.parse(b)) / 86_400_000;
+export const daysApart = (a: string, b: string) => Math.abs(Date.parse(a) - Date.parse(b)) / 86_400_000;
 
 export const near = (wanted: Dated) => (line: Dated) =>
   line.amount === wanted.amount && daysApart(line.date, wanted.date) <= heldDays;

@@ -70,7 +70,7 @@ const postedEntries = `SELECT p.entry_id AS "entryId", p.kind, m.line_id AS "ban
        FROM credit_notes n JOIN documents d ON d.tenant_id = n.tenant_id AND d.id = n.document_id
        WHERE n.tenant_id = p.tenant_id AND n.posting_id = p.id), '[]') AS documents
   FROM postings p
-  LEFT JOIN bank_matches m ON m.tenant_id = p.tenant_id AND m.posting_id = coalesce(p.reverses_posting_id, p.id)
+  LEFT JOIN bank_matches m ON m.tenant_id = p.tenant_id AND m.posting_id = coalesce(p.reverses_posting_id, p.id) AND m.leg = 1
   LEFT JOIN bank_line_versions v ON v.tenant_id = m.tenant_id AND v.line_id = m.line_id AND v.number = m.line_version
   LEFT JOIN journals j ON j.tenant_id = p.tenant_id AND j.posting_id = coalesce(p.reverses_posting_id, p.id)
   WHERE p.tenant_id = $1 AND p.state = 'booked' AND p.entry_id = ANY($2)`;

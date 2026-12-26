@@ -3,6 +3,8 @@ import { shownPermissions } from '../../../../libs/api/src/routes.ts';
 export const publicRoute = 'public';
 export const useSession = 'session';
 export const readMenu = 'menu.read';
+export const readSummaryLayout = 'summary.layout.read';
+export const writeSummaryLayout = 'summary.layout.write';
 export const readAuthenticator = 'authenticator.read';
 export const startAuthenticator = 'authenticator.enrol';
 export const confirmAuthenticator = 'authenticator.confirm';
@@ -48,6 +50,7 @@ export const readContacts = 'contacts.read';
 export const writeContacts = 'contacts.write';
 export const readOwed = 'reports.owed.read';
 export const exportOwed = 'reports.owed.export';
+export const readOwedSummary = 'reports.owed.summary.read';
 export const readReportLines = 'reports.lines.read';
 export const changeReportLines = 'reports.lines.update';
 export const readProfitAndLoss = 'reports.profit_and_loss.read';
@@ -73,6 +76,8 @@ export const undoJournals = 'journals.undo';
 const owner = [
   useSession,
   readMenu,
+  readSummaryLayout,
+  writeSummaryLayout,
   readAuthenticator,
   startAuthenticator,
   confirmAuthenticator,
@@ -118,6 +123,7 @@ const owner = [
   writeContacts,
   readOwed,
   exportOwed,
+  readOwedSummary,
   readReportLines,
   changeReportLines,
   readProfitAndLoss,

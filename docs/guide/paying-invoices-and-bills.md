@@ -22,7 +22,8 @@ the others, and the search box finds one by its number or by the customer's or
 supplier's name among those shown. Choose one to open its page: what is still
 owed, its lines, the payments made against it and the rest of what is known
 about it. The way back returns to the list as you left it. A payment from a bank
-line links to that bank account's lines.
+line links to that line among the bank account's lines, where it is marked. When
+newer lines are not shown with it, **Show the newest lines** brings them back.
 
 Invoices and bills are not made on these screens. Those unpaid on your opening
 date are loaded by the person who runs the server, and a bank line can pay them.

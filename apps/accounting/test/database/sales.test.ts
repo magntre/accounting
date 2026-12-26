@@ -16,6 +16,7 @@ import { openOn } from '../../src/reports/owed.ts';
 import { keyOf } from '../../src/invoices/booking.ts';
 import { listRefused } from '../../src/menu/refused.ts';
 import { taxReturnPreview } from '../../src/tax/returns.ts';
+import { owedSummary } from '../../src/reports/owed-summary.ts';
 import { setTax } from '../../src/tax/settings.ts';
 
 const name = `test_${randomUUID().replaceAll('-', '')}`;
@@ -345,6 +346,43 @@ test('an invoice and its payments are recorded once, and a number or a payment i
     ['INV-8', 'INV-12'].map((number) => rows.find((row) => row.number === number)?.dueDate);
   assert.deepEqual(dueDates(open), ['2026-08-15', '2026-07-31']);
   assert.deepEqual(dueDates(await listItems(server, tenant)), ['2026-08-15', '2026-07-31']);
+
+  const rows = await server.withTenant(tenant, async (client) => (await client.query(openOn, [tenant, '2026-08-01'])).rows);
+  const owedOf = (some: typeof rows) => String(some.reduce((sum, { total, paid }) => sum + BigInt(total) - BigInt(paid), 0n));
+  const invoices = rows.filter(({ kind }) => kind === 'invoice');
+  const lateOn = (at: string) => invoices.filter(({ date, dueDate }) => (dueDate ?? date) < at);
+  const late = lateOn('2026-08-01');
+  const summary = await owedSummary(server, tenant, (permission) => permission === 'sales.read', new Date('2026-08-01T00:00:00Z'));
+  assert.ok('date' in summary && late.length > 0);
+  assert.deepEqual([summary.date, summary.payable], ['2026-08-01', undefined]);
+  assert.deepEqual(
+    summary.receivable!.totals.map(({ owing, count, overdue, overdueCount }) => [owing.amount, count, overdue.amount, overdueCount]),
+    [[owedOf(invoices), invoices.length, owedOf(late), late.length]],
+  );
+  const onTheDay = await owedSummary(server, tenant, () => true, new Date('2026-07-31T00:00:00Z'));
+  assert.ok('date' in onTheDay);
+  assert.equal(onTheDay.receivable!.totals[0]!.overdueCount, lateOn('2026-07-31').length);
+  assert.ok('refused' in (await owedSummary(server, randomUUID(), () => true, now)));
+
+  const [neighbour, account] = [randomUUID(), randomUUID()];
+  await server.withTenant(neighbour, async (client) => {
+    await client.query(`INSERT INTO books VALUES ($1, 'ledger', 'NZ', 'NZD', 'Pacific/Auckland')`, [neighbour]);
+    await client.query(`INSERT INTO accounts (tenant_id, id, code, name, type) VALUES ($1, $2, '200', 'x', 'income')`, [neighbour, account]);
+    for (const [number, date, gross] of [['N-1', '2026-07-01', 11500], ['N-2', '2026-08-01', 100]] as const) {
+      const document = randomUUID();
+      await client.query(`INSERT INTO documents (tenant_id, id, kind, number, party, document_date, currency)
+        VALUES ($1, $2, 'invoice', $3, 'Example Ltd', $4, 'NZD')`, [neighbour, document, number, date]);
+      await client.query(`INSERT INTO document_lines (tenant_id, document_id, position, account_id, net, tax, gross)
+        VALUES ($1, $2, 1, $3, $4, 0, $4)`, [neighbour, document, account, gross]);
+    }
+  });
+  const theirs = await owedSummary(server, neighbour, () => true, new Date('2026-08-01T00:00:00Z'));
+  assert.ok('date' in theirs);
+  assert.deepEqual(
+    theirs.receivable!.totals.map(({ owing, count, overdue, overdueCount }) => [owing.amount, count, overdue.amount, overdueCount]),
+    [['11600', 2, '11500', 1]],
+  );
+  assert.deepEqual(await owedSummary(server, tenant, (permission) => permission === 'sales.read', new Date('2026-08-01T00:00:00Z')), summary);
 });
 
 test('a held invoice is released once its cause is fixed, or dismissed', async () => {
@@ -566,6 +604,8 @@ test('what a credit note takes off is not billed, paid or matched again', async 
   };
   assert.equal((await send('credited', 'INV-CREDITED', [], later)).outcome, 'ACCEPTED');
   const document = await add('INV-CREDITED');
+  const over = { ...payment('p-over', '92001'), date: '2026-07-17' };
+  assert.equal((await send('credited', 'INV-CREDITED', [over], later)).outcome, 'HELD');
   const paid = { ...payment('p-credited', '92000'), date: '2026-07-17' };
   assert.equal((await send('credited', 'INV-CREDITED', [paid], later)).outcome, 'ACCEPTED');
   const dues = await inTenant(`SELECT sum(d.tax)::int AS tax, sum(d.gross)::int AS gross FROM tax_dues d
@@ -579,4 +619,7 @@ test('what a credit note takes off is not billed, paid or matched again', async 
     SELECT tenant_id, '${item}', 1, id, 100000, 15000, 115000 FROM accounts WHERE code = '200'`);
   await add('INV-ITEM');
   assert.deepEqual(await send('matching', 'INV-ITEM', []), { outcome: 'HELD', reason: 'BEFORE_OPENING_UNMATCHED' });
+  await inTenant(`UPDATE postings p SET state = 'refused' FROM credit_notes n
+    WHERE p.tenant_id = n.tenant_id AND p.id = n.posting_id AND n.document_id = '${item}'`);
+  assert.equal((await send('matching-again', 'INV-ITEM', [])).outcome, 'ACCEPTED');
 });

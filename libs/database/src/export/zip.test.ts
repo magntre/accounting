@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { crc32, inflateRawSync } from 'node:zlib';
-import { zipper } from './archive.ts';
+import { zipper } from './zip.ts';
 
 function unzip(bytes: Buffer): [string, string][] {
   const end = bytes.length - 22;

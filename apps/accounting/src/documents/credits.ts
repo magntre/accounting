@@ -10,7 +10,7 @@ import { refused, type Refused } from '../refusal.ts';
 import { record, type Actor } from '../users/events.ts';
 import { creditsOf } from './credited.ts';
 
-export type CreditableLine = { account: string; net: bigint; tax: bigint; gross: bigint; creditedTax: bigint; creditedGross: bigint; dueGross: bigint; dueTax: bigint };
+export type CreditableLine = { account: string; tax: bigint; gross: bigint; creditedTax: bigint; creditedGross: bigint; dueGross: bigint; dueTax: bigint };
 export type Creditable = { currency: string; home: string; date: string; paid: bigint; lines: CreditableLine[] };
 export type CreditedLine = { line: number; account: string; net: bigint; tax: bigint; gross: bigint };
 
@@ -31,14 +31,17 @@ export function judgeCredit(
     const from = openedOn !== undefined && openedOn >= date ? `after the opening date ${openedOn}` : `not before the invoice date ${date}`;
     return no('credit_date', `the date of a credit note is ${from}, and not after today`);
   }
-  if (!wanted.length || new Set(wanted.map(({ line }) => line)).size !== wanted.length) {
-    return no('credit_lines', 'name each credited line once, with its amount');
+  const seen = new Set<number>();
+  const twice = wanted.find(({ line }) => seen.size === seen.add(line).size);
+  if (!wanted.length || twice) {
+    return no('credit_lines', 'name each credited line once, with its amount', twice?.line);
   }
-  const open = total(lines.map((each) => each.gross - each.creditedGross)) - paid;
+  const owing = total(lines.map((each) => each.gross - each.creditedGross)) - paid;
+  const open = owing > 0n ? owing : 0n;
   const credited: CreditedLine[] = [];
   for (const { line, gross } of wanted) {
     const held = lines[line - 1];
-    if (!held) return no('credit_lines', `the invoice has no line ${line}`);
+    if (!held) return no('credit_lines', `the invoice has no line ${line}`, line);
     const left = held.gross - held.creditedGross - held.dueGross;
     if (gross <= 0n || gross > left) {
       const least = left < open ? left : open;
@@ -80,14 +83,15 @@ async function standing(client: PoolClient, tenant: string, document: string): P
           JOIN bank_matches m ON m.tenant_id = a.tenant_id AND m.id = a.match_id AND m.released_at IS NULL
           WHERE a.tenant_id = d.tenant_id AND a.document_id = d.id)
         + (SELECT coalesce(sum(i.amount), 0) FROM invoice_payments i
-          WHERE i.tenant_id = d.tenant_id AND i.document_id = d.id))::text AS paid
+          WHERE i.tenant_id = d.tenant_id AND i.document_id = d.id AND NOT EXISTS (SELECT FROM postings r
+            WHERE r.tenant_id = i.tenant_id AND r.reverses_posting_id = i.posting_id AND r.state = 'booked')))::text AS paid
      FROM documents d JOIN books b ON b.tenant_id = d.tenant_id
      WHERE d.tenant_id = $1 AND d.id = $2 AND d.kind = 'invoice' AND d.removed_at IS NULL`,
     [tenant, document],
   );
   if (!rows.length) return undefined;
-  const lines = await client.query<Record<'account' | 'net' | 'tax' | 'gross' | 'creditedTax' | 'creditedGross' | 'dueGross' | 'dueTax', string>>(
-    `SELECT l.account_id AS account, l.net::text, l.tax::text, l.gross::text, coalesce(c.tax, 0)::text AS "creditedTax",
+  const lines = await client.query<Record<'account' | 'tax' | 'gross' | 'creditedTax' | 'creditedGross' | 'dueGross' | 'dueTax', string>>(
+    `SELECT l.account_id AS account, l.tax::text, l.gross::text, coalesce(c.tax, 0)::text AS "creditedTax",
        coalesce(c.gross, 0)::text AS "creditedGross", coalesce(u.gross, 0)::text AS "dueGross",
        coalesce(u.tax, 0)::text AS "dueTax"
      FROM document_lines l
@@ -109,7 +113,6 @@ async function standing(client: PoolClient, tenant: string, document: string): P
     paid: BigInt(paid),
     lines: lines.rows.map((line) => ({
       account: line.account,
-      net: BigInt(line.net),
       tax: BigInt(line.tax),
       gross: BigInt(line.gross),
       creditedTax: BigInt(line.creditedTax),

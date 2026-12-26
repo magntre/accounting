@@ -287,6 +287,8 @@ test('every route is listed with its permission', () => {
     ['POST /api/invoices/held/release', 'invoices.held.release'],
     ['POST /api/invoices/held/dismiss', 'invoices.held.dismiss'],
     ['GET /api/journals', 'journals.read'],
+    ['GET /api/journals/choices', 'journals.read'],
+    ['GET /api/journals/:id', 'journals.read'],
     ['POST /api/journals', 'journals.book'],
     ['POST /api/journals/:id/undo', 'journals.undo'],
     ['GET /api/sales/invoices', 'sales.read'],
@@ -332,6 +334,7 @@ test('every route is listed with its permission', () => {
     ['GET /api/reports/balance-sheet', 'reports.balance_sheet.read'],
     ['GET /api/reports/balance-sheet/export', 'reports.balance_sheet.export'],
     ['GET /api/reports/owed', 'reports.owed.read'],
+    ['GET /api/reports/owed/summary', 'reports.owed.summary.read'],
     ['GET /api/reports/owed/export', 'reports.owed.export'],
     ['GET /api/tax/returns', 'tax.returns.read'],
     ['GET /api/tax/returns/:id', 'tax.returns.read'],
@@ -347,6 +350,8 @@ test('every route is listed with its permission', () => {
     ['POST /api/payroll/accounts', 'payroll.accounts.update'],
     ['GET /api/menu/figures', 'menu.read'],
     ['GET /api/postings/refused', 'postings.read'],
+    ['GET /api/summary/layout', 'summary.layout.read'],
+    ['POST /api/summary/layout', 'summary.layout.write'],
   ]);
 });
 
@@ -375,6 +380,15 @@ test('a route that books or undoes a journal by hand is refused while locked', a
   } finally {
     unlocked = null;
   }
+});
+
+test('a bad date for the choices and a bad id of a journal are refused without an unlock', async () => {
+  const own = { cookie: `__Host-session=${'_'.repeat(43)}` };
+  for (const query of ['date=2024-02-30', 'date=2024-05-01&date=2024-05-02']) {
+    assert.deepEqual(codeOf(await send('GET', `/api/journals/choices?${query}`, own)), [400, 'bad_request'], query);
+  }
+  const other = { cookie: `__Host-session=${'-'.repeat(43)}` };
+  assert.deepEqual(codeOf(await send('GET', '/api/journals/no-id', other)), [404, 'not_found']);
 });
 
 test('an authenticator code is not asked for on a server without a key file', async () => {
@@ -503,10 +517,12 @@ test('bank accounts and their lines are read, and an unknown account is not foun
   assert.deepEqual(JSON.parse((await get('g', '/api/bank/accounts')).body), { accounts: [{ ...bankAccount, decimals: 2 }] });
   const lines = `/api/bank/accounts/${bankAccount.id}/lines`;
   const { amount, currency, coding, ...line } = bankLine;
-  const listed = { lines: [{ ...line, amount: { amount, currency }, coding: { state: coding } }], next: null };
+  const listed = { lines: [{ ...line, amount: { amount, currency }, coding: { state: coding } }], next: null, newer: false };
   assert.deepEqual(JSON.parse((await get('g', lines)).body), { ...listed, open: null, held: null });
   assert.deepEqual(JSON.parse((await get('T', `${lines}?open=true`)).body), { ...listed, open: 4, held: 1 });
   assert.deepEqual(codeOf(await get('h', `${lines}?before=x`)), [400, 'bad_request']);
+  assert.deepEqual(codeOf(await get('y', `${lines}?line=x`)), [404, 'not_found']);
+  assert.deepEqual(codeOf(await get('z', `${lines}?line=${tenant}&before=${Buffer.from(`2026-04-02 ${tenant}`).toString('base64url')}`)), [400, 'bad_request']);
   assert.deepEqual(codeOf(await get('h', `/api/bank/accounts/${tenant}/lines`)), [404, 'not_found']);
   assert.deepEqual(codeOf(await get('U', `${lines}?open=yes`)), [400, 'bad_request']);
 });
@@ -658,7 +674,7 @@ test('a report reads the books of the tenant of the session, and needs a ledger'
       if (text.startsWith('SELECT ledger_id')) return { rows: [{ ledgerId: 'ledger', currency: 'NZD' }] };
       if (text.startsWith('SELECT a.id, a.code')) return { rows: [{ ...accounts[0], ledgerAccount: 'ledger-100' }] };
       if (text.startsWith('SELECT country')) return { rows: [{ country: 'NZ' }] };
-      if (text.startsWith('WITH payments')) return { rows: [{ id: 'd', kind: 'invoice', number: 'INV-1', party: 'Someone', date: '2026-03-01', dueDate: null, currency: 'NZD', total: '300', paid: '100', notBooked: '0' }] };
+      if (text.includes('WHERE open')) return { rows: [{ id: 'd', kind: 'invoice', number: 'INV-1', party: 'Someone', date: '2026-03-01', dueDate: null, currency: 'NZD', total: '300', paid: '100', notBooked: '0' }] };
       if (text.startsWith('SELECT time_zone'))
         return { rows: [text.includes('AS "timeZone"') ? { timeZone: 'UTC' } : { zone: 'UTC' }] };
       if (text.startsWith('SELECT starts_on')) return { rows: [{ startsOn: '2000-01-01', balanceMonth: 3 }] };
@@ -803,6 +819,7 @@ test('connections are listed and withdrawn by their id', async () => {
     const path = '/api/assistants/connections';
     const { resources, issued, ends, ...named } = connection;
     assert.deepEqual(JSON.parse((await send('GET', path, own)).body), {
+      address: null,
       connections: [{ ...named, scopes: ['books.reports', 'books.bank'], allowed: '1970-01-01T00:16:40.000Z', ends: ends.toISOString() }],
     });
     assert.equal((await send('DELETE', `${path}/${connection.id}`, { ...own, cookie: `__Host-session=${'S'.repeat(43)}` })).status, 204);
@@ -835,6 +852,7 @@ test('a request to allow an assistant is forwarded to its page and answered only
   assert.deepEqual(codeOf(await send('GET', `${asking}/details`, as('e'))), [404, 'not_found']);
   assert.deepEqual(codeOf(await send('POST', `${asking}/cancel`, as('f'), '{}')), [404, 'not_found']);
   assert.deepEqual(codeOf(await send('POST', `${asking}/allow`, as('g'), '{}')), [400, 'bad_request']);
+  assert.equal(JSON.parse((await send('GET', '/api/assistants/connections', as('h'))).body).address, 'https://localhost/api/mcp');
 });
 
 test('the routes offered as tools only read', async () => {
@@ -1156,6 +1174,11 @@ test('an assistant calls the offered tools with its token, and nothing else take
   disabled = false;
   assert.equal((await send('POST', '/api/mcp', bearer, '{}')).status, 415);
 
+  const stranger = { ...posted, authorization: 'Bearer other' };
+  let strange = await asked('tools/list', undefined, stranger);
+  for (let tries = 0; strange.status === 401 && tries < 100; tries += 1) strange = await asked('tools/list', undefined, stranger);
+  assert.deepEqual([strange.status, (await asked('tools/list')).status], [429, 200]);
+
   const options = { host: '127.0.0.1', port: web.port, servername: 'localhost', ca: authority.cert, agent: false, method: 'POST', path: '/api/mcp' };
   for (const open of [1, 2].map(() => request({ ...options, headers: { host: 'localhost', ...posted, 'content-length': '2' } }))) {
     held.push(open);
@@ -1235,6 +1258,9 @@ test('a draft bill holds only fields that were checked, whatever the body also c
     (await send('POST', `/api/purchases/drafts/${randomUUID()}/approve`, { ...asSession(letter), ...json }, JSON.stringify(body))).status;
   assert.equal(await approve('approve-text', { revision: '1' }), 400);
   assert.equal(await approve('approve-supply', { revision: 1, supplyInfo: 'yes' }), 400);
+  for (const [index, anyway] of [' ', 'two\nlines', 1].entries()) {
+    assert.equal(await approve(`approve-note-${index}`, { revision: 1, anyway }), 400);
+  }
   assert.equal(await approve('approve-unknown', { revision: 1 }), 404);
 });
 

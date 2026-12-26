@@ -136,7 +136,7 @@ export async function inventedBusiness(page: Page): Promise<void> {
     '/api/bank/accounts': { accounts: [{ id: '100', code: '100', label: 'Everyday account', currency: 'NZD', decimals: 2, firstDate: '2025-04-01', kind: null }] },
     '/api/bank/balances': { date: '2026-03-13', balances: [] },
     '/api/bank/accounts/100/uploads': { uploads: [], next: null },
-    '/api/bank/accounts/100/lines': { lines: bankLines, next: null, open: bankLines.length, held: 0 },
+    '/api/bank/accounts/100/lines': { lines: bankLines, next: null, open: bankLines.length, held: 0, newer: false },
     '/api/bank/lines/b/choices': choices,
     '/api/bank/lines/b/coding/plan': plan,
     '/api/reports/profit-and-loss': profit,

@@ -52,8 +52,9 @@ export class Api {
     return body.providers;
   }
 
-  async startSignIn(provider: string, code: string): Promise<string> {
-    const body = (await this.call('POST', `/${signInRoutes.signIn}`, code === '' ? { provider } : { provider, code })) as Partial<SignInStart> | undefined;
+  async startSignIn(provider: string, code: string, page?: string): Promise<string> {
+    const asked = { provider, ...(code === '' ? {} : { code }), ...(page ? { page } : {}) };
+    const body = (await this.call('POST', `/${signInRoutes.signIn}`, asked)) as Partial<SignInStart> | undefined;
     if (typeof body?.redirect !== 'string') throw badAnswer();
     if (!body.redirect.startsWith('https://')) throw new ApiError(0, 'bad_redirect', '');
     return body.redirect;

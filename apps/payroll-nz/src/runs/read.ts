@@ -63,7 +63,7 @@ export function readRun(
   database: Database,
   actor: Actor,
   id: string,
-): Promise<{ readonly run: StoredRun; readonly pays: readonly StoredPay[] } | Refused> {
+): Promise<{ readonly run: StoredRun; readonly pays: readonly StoredPay[]; readonly employerName: string | null } | Refused> {
   return database.withTenant(actor.tenant, async (client) => {
     const forbidden = await notAllowed(client, actor, 'pay.read');
     if (forbidden) return forbidden;
@@ -74,6 +74,14 @@ export function readRun(
       'SELECT employment_id AS "employmentId", pay::text AS pay FROM pay_run_pays WHERE tenant_id = $1 AND run_id = $2',
       [actor.tenant, id],
     );
-    return { run, pays: pays.rows.map(({ employmentId, pay }) => ({ employmentId, pay: readBack<CalculatedPay>(pay) })) };
+    const named = await client.query<{ employerName: string | null }>(
+      'SELECT employer_name AS "employerName" FROM pay_runs WHERE tenant_id = $1 AND id = $2',
+      [actor.tenant, id],
+    );
+    return {
+      run,
+      pays: pays.rows.map(({ employmentId, pay }) => ({ employmentId, pay: readBack<CalculatedPay>(pay) })),
+      employerName: named.rows[0]!.employerName,
+    };
   });
 }

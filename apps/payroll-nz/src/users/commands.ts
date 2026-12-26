@@ -29,7 +29,7 @@ function hand({ user, code, expires }: Issued, { say }: Output): number {
   return exit.done;
 }
 
-function named(by: string, { warn }: Output): boolean {
+export function named(by: string, { warn }: Output): boolean {
   if (/^[^\p{Cc}]{1,100}$/u.test(by)) return true;
   warn('say who is doing this, in at most 100 characters');
   return false;

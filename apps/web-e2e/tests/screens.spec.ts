@@ -32,6 +32,13 @@ test.beforeEach(async ({ page }) => {
   await page.route('**/api/sales/invoices/a', (route) => route.fulfill({ json: { ...owed, contact: reached, reference: null, note: null, net: money('20000'), tax: money('3000'), lines, payments, booking: { state: 'none', refusal: null } } }));
 });
 
+test.beforeEach(async ({ page }) => {
+  const connection = { id: 'ab'.repeat(32), client: 'https://assistant.example/oauth/client.json', user: 'Robin Vale', scopes: ['books.reports', 'books.bank'], allowed: '2026-07-01T02:30:00Z', ends: '2026-09-29T02:30:00Z' };
+  await page.route('**/api/assistants/connections', (route) => route.fulfill({ json: { address: 'https://books.example/api/mcp', connections: [connection] } }));
+  const wanted = { client: connection.client, name: 'Kitchen Table Assistant', redirectHost: 'localhost:8765', local: true, scopes: ['books.reports', 'books.bank', 'books.prepare'] };
+  await page.route('**/api/assistants/requests/abc/details', (route) => route.fulfill({ json: wanted }));
+});
+
 for (const [name, path, heading, value] of [
   ['overview', '/overview/summary', 'Summary', 'Bank lines to code'],
   ['overview-refused', '/overview/refused', 'Refused bookings', 'The period is locked'],
@@ -44,6 +51,8 @@ for (const [name, path, heading, value] of [
   ['settings-chart', '/settings/chart', 'Chart of accounts', 'Everyday account'],
   ['account', '/account', 'Your account', 'Journals are'],
   ['settings-opening', '/settings/opening', 'Opening balances', 'Everyday account'],
+  ['settings-assistants', '/settings/assistants', 'Assistants', 'assistant.example'],
+  ['assistant-allow', '/assistants/allow/abc', 'Allow an assistant?', 'Kitchen Table Assistant'],
   ['reports-trial-balance', '/reports/trial-balance', 'Trial balance', 'Everyday account'],
   ['reports-balance-sheet', '/reports/balance-sheet?date=2026-03-31&compare=true', 'Balance sheet', 'Everyday account'],
   ['reports-profit', '/reports/profit?from=2025-04-01&to=2026-03-31&compare=true', 'Profit and loss', 'Consulting fees'],
@@ -86,7 +95,7 @@ test('a row of what waits opens the lines of its account', async ({ page }) => {
   const interest = { ...newest[1], description: 'Interest paid' };
   const bankAccounts = [{ id: '1010', label: 'Savings account', toCode: 1, held: 0 }];
   await page.route('**/api/menu/figures', (route) => route.fulfill({ json: { bankAccounts } }));
-  await page.route(/\/api\/bank\/accounts\/1010\/lines\?open=true$/, (route) => route.fulfill({ json: { lines: [interest], next: null, open: 1, held: 0 } }));
+  await page.route(/\/api\/bank\/accounts\/1010\/lines\?open=true$/, (route) => route.fulfill({ json: { lines: [interest], next: null, open: 1, held: 0, newer: false } }));
   await page.goto('/overview/summary');
   await expect(page.getByRole('banner')).toContainText('Kowhai Joinery and Cabinet Makers Limited');
   await expect(page.getByRole('region', { name: 'In the bank' })).toContainText(/Savings account\s*5,000\.00/);

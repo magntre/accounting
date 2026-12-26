@@ -6,4 +6,4 @@ export const exit = { done: 0, failed: 1, refusedInput: 2, refusedByCheck: 3 } a
 export type Output = { say: (line: string) => void; warn: (line: string) => void; read: () => Promise<string> };
 
 export type Values = Record<string, string>;
-export type Command = { options: string[]; act: (database: Database, values: Values, output: Output, env: Env) => Promise<number> };
+export type Command = { options: string[]; optional?: string[]; act: (database: Database, values: Values, output: Output, env: Env) => Promise<number> };

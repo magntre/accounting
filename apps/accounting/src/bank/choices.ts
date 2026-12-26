@@ -66,6 +66,7 @@ async function lastCoding(client: PoolClient, tenant: string, line: string): Pro
      JOIN bank_accounts b ON b.tenant_id = v.tenant_id AND b.id = v.bank_account_id
      LEFT JOIN contacts c ON c.tenant_id = m.tenant_id AND c.id = m.contact_id
      WHERE asked.description <> ''
+       AND NOT EXISTS (SELECT FROM bank_matches o WHERE o.tenant_id = m.tenant_id AND o.posting_id = m.posting_id AND o.leg = 2)
      ORDER BY m.created_at DESC, m.id DESC LIMIT 1`,
     [tenant, line],
   );

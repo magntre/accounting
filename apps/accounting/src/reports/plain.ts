@@ -81,7 +81,7 @@ export const plainFiles: PlainFile[] = [
       ['payments not in the books', 'Payments of the document that the ledger did not take. They are not in paid.'],
     ],
     values: [ever],
-    query: `${everyOpenOn} ORDER BY d.kind DESC, d.party, d.document_date, d.number`,
+    query: `${everyOpenOn} ORDER BY d.kind DESC, d.party, d.date, d.number`,
     row: ({ kind, number, party, date, dueDate, currency, total, paid, notBooked }) => {
       const code = text(currency);
       const [all, done, refused] = [total, paid, notBooked].map((amount) => BigInt(amount as string));

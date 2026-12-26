@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readCsv, writeCsv } from '../csv.ts';
-import { cell, inexact } from './everything.ts';
+import { cell, inexact } from '../../../../libs/database/src/export/tables.ts';
 
 test('a negative amount stays a number, while text a spreadsheet would run is marked', () => {
   const values = ['-500', '12.5', '0600', '-A1', '=1+1', null];
