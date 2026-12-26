@@ -45,6 +45,7 @@ The image is built with `docker build -f apps/accounting/Dockerfile .`.
 | `users add --tenant T --provider P --name N` | Adds a user and prints a one-time code. |
 | `users code --tenant T --user U` | Prints a new code for a user who is neither linked nor disabled. |
 | `users list --tenant T` | Lists the users, and who linked. |
+| `users authenticator --tenant T --user U` | Prints a [set-up code](sign-in-and-users.md#set-up-codes-for-the-authenticator) for a linked user's authenticator app. |
 | `users unlink --tenant T --user U` | Removes the link to the sign-in account, signs the user out and ends their [assistant connections](browser-interface.md#ai-assistants). |
 | `users disable --tenant T --user U` | Shuts the user out for good, assistant connections included. |
 | `users reseal --tenant T` | Seals the authenticator secrets under the first key of the key file, to [change the key](../../deploy/README.md#the-web-server). |
