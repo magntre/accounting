@@ -345,7 +345,15 @@ In the browser, `GET /api/journals` lists them for who may read the books,
 newest date first, 100 to a page; `before` takes the `next` of the page before.
 Each has the `state` that `outbox list` shows, `refusal` with the ledger's
 reason, and `undo` with the state of its reversal or null.
-Booking and undoing one there is not yet possible.
+
+`POST /api/journals` books one, sent as the same JSON with the same rule for its
+`id`, and `POST
+/api/journals/{id}/undo` undoes a booked one. Both need the session unlocked
+with an authenticator code, and are refused with `locked` until then. With
+`dryRun=true` the first writes nothing and answers the date and the tax of each
+line that has a GST code, the line counted from 1 as `row`. The tax is positive
+for a sale code on a credit and a purchase code on a debit, and negative where
+it takes tax back.
 
 ## GST returns
 

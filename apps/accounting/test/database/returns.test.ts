@@ -468,7 +468,7 @@ test('a coded journal line is due on the journal date until the journal is undon
   const earlier = await reached();
   const first = await booking();
   assert.ok('posting' in first);
-  assert.deepEqual(await booking(), { posting: first.posting, rows: [{ position: 1, code: 'standard_purchase', tax: 1500n }] });
+  assert.deepEqual(await booking(), { posting: first.posting, rows: [{ position: 1, code: 'standard_purchase', tax: 1500n }], currency: 'NZD' });
   await book(first.posting!);
   const due = () =>
     server.withTenant(mine, async (client) => ({
