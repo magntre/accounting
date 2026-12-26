@@ -299,6 +299,9 @@ test('every route is listed with its permission', () => {
     ['POST /api/bank/lines/:line/coding', 'bank.coding.save'],
     ['POST /api/bank/lines/:line/coding/undo', 'bank.coding.undo'],
     ['GET /api/bank/lines/:line/coding', 'bank.coding.read'],
+    ['GET /api/reports/compare', 'reports.compare.read'],
+    ['POST /api/reports/compare/matching', 'reports.compare.matching.save'],
+    ['POST /api/reports/compare', 'reports.compare.run'],
     ['GET /api/invoices/held', 'invoices.held.read'],
     ['POST /api/invoices/held/release', 'invoices.held.release'],
     ['POST /api/invoices/held/dismiss', 'invoices.held.dismiss'],
@@ -897,6 +900,42 @@ test('a repeating bill is stored, changed and stopped, and reading the drafts ma
   } finally {
     await web.close();
     web = await start(database);
+  }
+});
+
+test('a comparison answers the matching and the accounts, and refuses what it cannot read', async () => {
+  const path = '/api/reports/compare';
+  const session = (letter: string) => ({ cookie: `__Host-session=${letter.repeat(43)}` });
+  const post = (letter: string, target: string, body: string, type = 'text/csv') =>
+    send('POST', target, { ...json, ...session(letter), 'content-type': type }, body);
+  assert.deepEqual(codeOf(await post('1', `${path}?date=2026-03-31`, 'a')), [503, 'reports_not_set_up']);
+  const matching = { code: 'Code', amount: 'Value' };
+  const held = {
+    query: async (text: string) => {
+      if (text.startsWith('SELECT matching')) return { rows: [{ matching }] };
+      if (text.startsWith('SELECT ledger_id')) return { rows: [{ ledgerId: 'ledger', currency: 'NZD' }] };
+      if (text.startsWith('SELECT a.id, a.code')) return { rows: [{ ...accounts[0], ledgerAccount: 'ledger-100' }] };
+      return client.query(text);
+    },
+  };
+  const first = web;
+  web = await start({ ...database, withTenant: async (_: string, work: (client: object) => unknown) => work(held) });
+  try {
+    assert.deepEqual(JSON.parse((await send('GET', path, session('2'))).body), { matching, accounts: [{ code: '100', name: 'Bank' }] });
+  } finally {
+    await web.close();
+  }
+  web = await start(database, asTheLedger({}));
+  try {
+    assert.deepEqual(codeOf(await post('3', `${path}/matching`, 'a')), [415, 'unsupported_media_type']);
+    assert.deepEqual(codeOf(await post('3', `${path}/matching`, '{}', 'application/json')), [400, 'refused']);
+    assert.deepEqual(codeOf(await post('4', `${path}?date=soon`, 'a')), [400, 'bad_request']);
+    assert.deepEqual(codeOf(await post('4', `${path}?date=2026-03-31`, '{}', 'application/json')), [415, 'unsupported_media_type']);
+    const unnamed = JSON.parse((await post('5', `${path}?date=2026-03-31`, 'a')).body).error;
+    assert.deepEqual(unnamed.details.map(({ code }: { code: string }) => code), ['no_matching']);
+  } finally {
+    await web.close();
+    web = first;
   }
 });
 

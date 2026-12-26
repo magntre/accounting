@@ -27,6 +27,7 @@ export const exportedTables = [
   'bill_repeats',
   'book_closes',
   'books',
+  'compare_matchings',
   'contacts',
   'credit_lines',
   'credit_notes',

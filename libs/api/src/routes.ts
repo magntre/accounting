@@ -77,6 +77,8 @@ export const routes = {
   owed: 'api/reports/owed',
   owedExport: 'api/reports/owed/export',
   owedSummary: 'api/reports/owed/summary',
+  compare: 'api/reports/compare',
+  compareMatching: 'api/reports/compare/matching',
   reportLines: 'api/reports/lines',
   profitAndLoss: 'api/reports/profit-and-loss',
   profitAndLossExport: 'api/reports/profit-and-loss/export',
@@ -154,6 +156,9 @@ export const shownPermissions = [
   'reports.general_ledger.export',
   'reports.owed.read',
   'reports.owed.export',
+  'reports.compare.read',
+  'reports.compare.run',
+  'reports.compare.matching.save',
   'accounts.read',
   'accounts.import',
   'opening.read',
@@ -1092,3 +1097,41 @@ export type BooksClosePlan = {
 export type BooksClosed = { closedThrough: string | null };
 
 export type BooksCloseRefusal = 'close_not_past' | 'close_not_later' | 'close_not_earlier' | 'close_pending';
+
+export type CompareMarker = { column: string; text: string };
+export type CompareMatching = {
+  skip?: number;
+  code: string;
+  name?: string;
+  amount?: string;
+  debit?: string;
+  credit?: string;
+  total?: CompareMarker;
+  ignore?: CompareMarker[];
+  accounts?: Record<string, string>;
+  together?: string[][];
+  retained?: string;
+  unrealised?: string;
+};
+export type CompareSetup = { matching: CompareMatching | null; accounts: { code: string; name: string }[] };
+
+export type CompareCauseKind = 'uncoded' | 'unbooked' | 'later' | 'draft' | 'held' | 'missing';
+export type CompareLink =
+  | { to: 'invoice' | 'bill' | 'draft' | 'journal' | 'line'; id: string }
+  | { to: 'lines' | 'held' };
+export type CompareFound = { of: string | null; link: CompareLink | null };
+export type CompareAmount = { code: string; amount: string };
+export type CompareCause = { what: CompareCauseKind; found: CompareFound[]; on: CompareAmount[]; likely: CompareAmount | null };
+export type CompareLine = { code: string | null; name: string; theirs: string; ours: string; explained: string; foreign: boolean; open: string[] };
+export type Comparison = {
+  date: string;
+  currency: string;
+  decimals: number;
+  waiting: number;
+  monthColumn: boolean;
+  causes: CompareCause[];
+  differences: CompareLine[];
+  small: CompareLine[];
+  unmatched: { code: string; name: string; theirs: string }[];
+  pairs: [string, string][];
+};

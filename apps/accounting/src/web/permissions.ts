@@ -55,6 +55,9 @@ export const writeContacts = 'contacts.write';
 export const readOwed = 'reports.owed.read';
 export const exportOwed = 'reports.owed.export';
 export const readOwedSummary = 'reports.owed.summary.read';
+export const readComparison = 'reports.compare.read';
+export const saveCompareMatching = 'reports.compare.matching.save';
+export const runComparison = 'reports.compare.run';
 export const readReportLines = 'reports.lines.read';
 export const changeReportLines = 'reports.lines.update';
 export const readProfitAndLoss = 'reports.profit_and_loss.read';
@@ -137,6 +140,9 @@ const owner = [
   readOwed,
   exportOwed,
   readOwedSummary,
+  readComparison,
+  saveCompareMatching,
+  runComparison,
   readReportLines,
   changeReportLines,
   readProfitAndLoss,

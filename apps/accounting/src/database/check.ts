@@ -25,6 +25,7 @@ export const expectedTables: shared.Expected = {
   bill_repeats: { policies: [tenantPolicy], triggers: ['empty', 'keep', 'remove'] },
   book_closes: { policies: [tenantPolicy], triggers: ['empty', 'keep'] },
   books: { policies: [tenantPolicy], triggers: [] },
+  compare_matchings: { policies: [tenantPolicy], triggers: [] },
   contacts: { policies: [tenantPolicy], triggers: [] },
   credit_lines: { policies: [tenantPolicy], triggers: ['empty', 'keep', 'mark'] },
   credit_notes: { policies: [tenantPolicy], triggers: ['empty', 'keep'] },
