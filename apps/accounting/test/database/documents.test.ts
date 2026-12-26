@@ -5,6 +5,7 @@ import pg from 'pg';
 import { Database } from '../../src/database/database.ts';
 import { loadMigrations, migrate } from '../../src/database/migrations.ts';
 import { listItems, planItems, removeItem, saveItems } from '../../src/documents/open-items.ts';
+import { judgeItemsMapping, type ItemsMapping } from '../../src/documents/own-items.ts';
 import { setTax } from '../../src/tax/settings.ts';
 
 const name = `test_${randomUUID().replaceAll('-', '')}`;
@@ -77,6 +78,13 @@ test('open items are stored once, with their tax and no posting, and are only ma
   const again = await saveItems(server, mine, file('115.00'), who);
   assert.ok(!('refused' in again));
   assert.deepEqual([again.added.length, again.known], [0, 1]);
+  const mapping = judgeItemsMapping(
+    '{"all":"bill","number":"No","party":"Who","date":{"column":"On"},"account":"A","code":"C","gross":"G","tax":"T","supply_info":"H"}',
+  ) as ItemsMapping;
+  const exported = Buffer.from('No,Who,On,A,C,G,T,H\n1,Someone,2025-03-01,400,standard_purchase,$115.00,$15.00,not_held');
+  const mapped = await planItems(server, mine, exported, mapping);
+  assert.ok(!('refused' in mapped));
+  assert.deepEqual([mapped.added.length, mapped.known], [0, 1]);
   const changed = await saveItems(server, mine, file('116.00'), who);
   assert.ok('refused' in changed);
   assert.equal(changed.refused[0].code, 'item_exists');

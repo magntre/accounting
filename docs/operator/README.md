@@ -944,7 +944,8 @@ docker run --rm -i <settings> accounting open-items import --tenant <tenant> --b
 ```
 
 The invoices and bills still unpaid at the opening date, entered after the opening
-balances. The file has one row for each line of a document, under exactly this
+balances. A file exported elsewhere can keep [its own column names](#your-own-column-names-for-open-items).
+Without them, the file has one row for each line of a document, under exactly this
 header, and rows with the same kind, party and number are one document:
 
 ```csv
@@ -996,6 +997,32 @@ was held. Where that day lies in a period already filed, it is a late item.
 A payment whose posting the ledger refused or found in conflict does not count as
 paid; one still waiting for the ledger does. `open-items list` says after such a document how much is not booked, and
 `outbox list` shows why.
+
+### Your own column names for open items
+
+`open-items import --mapping` takes JSON that names your columns, as for the
+[chart](#your-own-column-names):
+
+```sh
+docker run --rm -i <settings> accounting open-items import --tenant <tenant> \
+  --mapping '{"all":"invoice","number":"Invoice","party":"Customer","date":{"column":"Issued","format":"DD/MM/YYYY"},"account":"Account","gross":"Total","tax":"GST","code":"Tax rate","codes":{"GST on income":"standard_sale"}}' < unpaid.csv
+```
+
+| Key | Meaning |
+|---|---|
+| `number`, `party`, `account`, `gross` | The columns, all needed. |
+| `date` | `column`, and `format`: `YYYY-MM-DD` (when left out) or `DD/MM/YYYY`. `due_date` is read in the same format. |
+| `kind` or `all` | `kind` is the column that tells invoices from bills. For a file of one sort, `all` is `invoice` or `bill`. |
+| `due_date`, `tax`, `code`, `supply_info` | Columns, each optional. |
+| `kinds`, `accounts`, `codes`, `supplies` | What your file says, mapped to `invoice` or `bill`, to a code of the chart, to a tax code from `tax show`, and to `held` or `not_held`. A value the map does not name is read as written. A map needs the column it maps. |
+| `skip`, `ignore` | As for the chart. |
+
+A bill line with tax needs `supply_info`, as in the file below: where your file
+has no such column, add one. In your `kind` column `invoice` and `bill` are read in any case. Headings
+and maps are matched, and columns not named are listed, as for the chart. A `$` before the digits of `gross` and `tax` is read in NZD books. A
+mistake names our column, not yours. A date not in the format given is refused as
+a bad date. Everything else is judged as in the file below, and nothing is
+guessed: an unknown tax code or account is refused by name.
 
 ## Coding a bank line
 
