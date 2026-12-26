@@ -27,12 +27,67 @@ code, or sign in with another account.
 
 ## Users
 
-A user belongs to one tenant, whose books must be set up. `--provider` is the
-short name of the sign-in provider the user will use, such as `google`. The code
-`users add` prints links the user's account at that provider to the user, at
-the first sign-in that carries it. A code works once, a user has
-one at a time, and only its hash is stored, so a lost code is replaced with
-`users code`; do the same when `users add` ran but you did not see its output,
-with the user id from `users list`, which prints the id, the state, the
-provider, the email the provider gave or `-`, and the name. A code lasts `ACCOUNTING_LINK_CODE_MINUTES`, 30 unless set, at most
-1440. Give it to the user by a way only they can read.
+A user belongs to one tenant, whose books must be set up first. Every user can
+do everything in those books: there are no other roles yet. The commands run as
+under [Books](../../deploy/README.md#books), with the same `books`:
+
+```sh
+tenant=$(cat "$MAGNTRE_HOME/tenant")
+books users add --tenant "$tenant" --provider google --name "Sample Person"
+books users list --tenant "$tenant"
+```
+
+`--provider` is the short name of the sign-in provider the user will use. `add`
+prints the user id and a one-time code:
+
+```
+user: <user id>
+code: XXXX-XXXX-XXXX-XXXX (works once, until <time>)
+```
+
+The time is in UTC. Give the code to the user by a way only they can read. They
+type it with their [first sign-in](../guide/signing-in.md), which links their
+account at the provider to the user. A code lasts
+`ACCOUNTING_LINK_CODE_MINUTES`, 30 unless set in `web.env`, at most 1440.
+
+A user has one code at a time and only its hash is stored. If it is lost or has
+run out, or you did not see the output of `add`, make another:
+
+```sh
+books users code --tenant "$tenant" --user <user id>
+```
+
+`list` prints a line for each user: the id, `linked`, `unlinked` or `disabled`,
+the provider, the email the provider gave or `-`, and the name.
+
+### Removing access
+
+```sh
+books users unlink --tenant "$tenant" --user <user id>
+books users disable --tenant "$tenant" --user <user id>
+```
+
+Both sign the user out and end their
+[assistant connections](browser-interface.md#ai-assistants). Both also remove
+their authenticator app.
+
+- `unlink` takes away the link to the account at the provider. `users code`
+  then lets the user link again, with that account or another.
+- `disable` shuts the user out for good: nothing turns them on again. Their
+  account at the provider stays tied to the disabled user. To add that account
+  as a new user, `unlink` the disabled one first.
+
+### Set-up codes for the authenticator
+
+A user sets up an [authenticator app](../guide/authenticator.md) under Your
+account. Unless they have just signed in with a one-time code, it asks for a
+set-up code from you:
+
+```sh
+books users authenticator --tenant "$tenant" --user <user id>
+```
+
+The user must be linked and not disabled. The code lasts 10 minutes.
+
+Tried on commit `f874cc0f`, 2026-12-27, with the demo's test provider. No
+sign-in at Google or Microsoft has been tried.
