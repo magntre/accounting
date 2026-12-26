@@ -26,7 +26,7 @@ export async function latestDate(client: PoolClient, tenant: string, now: Date):
   return dayAfter(today(rows[0].timeZone, now));
 }
 
-export function invoiceService(database: Database, log: Log, now = () => new Date()): Service {
+export function invoiceService(database: Database, log: Log, maxAgeDays: number, now = () => new Date()): Service {
   const { service: definition } = loadService(proto, 'magntre.invoices.v1.InvoiceService');
   const sized = (method: 'UpsertContact' | 'ReceiveInvoice', request: object) => {
     if ((definition as any)[method].requestSerialize(request).length > mostBytes) {
@@ -65,7 +65,7 @@ export function invoiceService(database: Database, log: Log, now = () => new Dat
             log('invoice due date not kept', { tenant, sub, invoice: delivery.invoiceId, reason: delivery.unusableDueDate });
           }
           return keepDelivery(client, tenant, sub, delivery, JSON.stringify(request), (within, sent, payments) =>
-            recordSale(within, tenant, sent, payments),
+            recordSale(within, tenant, sent, payments, maxAgeDays),
           );
         });
         const verdict = await taken.catch((error: unknown) => {

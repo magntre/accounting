@@ -27,6 +27,14 @@ and their payments. The contract is `magntre.invoices.v1`, whose page is
   with the role `sales` with the net and `tax_pending` with the tax. A payment
   debits the gateway's account, credits `receivable`, and moves its share of the
   tax to `tax`.
+- An invoice in EUR or USD keeps its amounts in that currency. Its sales and tax
+  are converted at the rate of its time of supply, the earlier of its date and any
+  payment delivered with it when it is booked ([0007](0007-exchange-rates.md)). The role `fx_clearing` holds the
+  home side of what is receivable. A payment adds the money to the gateway's
+  account at the rate of its own date ([0015](0015-carrying-foreign-money.md)),
+  moves the tax at the invoice's rate, and books the difference to `fx_result`.
+  Without a rate, or with a payment in another currency, the delivery is held with
+  `NO_RATE`.
 - An invoice number, and a payment id for its gateway, is taken once. The
   number of an open item is taken too.
 - While an account role that a delivery needs has no account, the delivery is

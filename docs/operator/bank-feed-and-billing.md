@@ -89,6 +89,13 @@ settings, give accounts the roles `receivable`, `sales` (an income account),
 fails the call, and the sender tries again. The postings wait for `outbox run`
 or `outbox deliver`; one that the ledger refuses cannot yet be sent again.
 
+An invoice may be in EUR or USD. Give the roles `fx_clearing` and `fx_result`
+accounts too (`fx_clearing` takes only an account without postings), and add the
+[rates](README.md#exchange-rates) for the days it is billed and paid on. One held
+with `NO_RATE` stays held until you release it: do so once its rates are there.
+It need not be sent again. A payment in another currency than its invoice stays
+held. Money a gateway holds in EUR or USD cannot yet be coded out of its account.
+
 With opening balances booked, an invoice billed on or before the opening date is
 not booked again. One paid in full by that date is only kept. One open then must be
 among the [open items](README.md#open-invoices-and-bills) under the same number and currency,

@@ -5,7 +5,12 @@ import { invoiceMethods, invoiceService } from './invoices/service.ts';
 import { payRunMethods, payRunService } from './pay-runs/service.ts';
 import { listenSettings } from './settings.ts';
 
-export function startFeedListener(settings: ReturnType<typeof listenSettings>, database: Database, log: Log) {
+export function startFeedListener(
+  settings: ReturnType<typeof listenSettings>,
+  maxAgeDays: number,
+  database: Database,
+  log: Log,
+) {
   const { core, ...listening } = settings;
   return startTarget({
     ...listening,
@@ -20,7 +25,7 @@ export function startFeedListener(settings: ReturnType<typeof listenSettings>, d
     },
     random: Math.random,
     table: { ...bankMethods, ...invoiceMethods, ...payRunMethods },
-    services: [bankService(database, log), invoiceService(database, log), payRunService(database, log)],
+    services: [bankService(database, log), invoiceService(database, log, maxAgeDays), payRunService(database, log)],
     log,
   });
 }

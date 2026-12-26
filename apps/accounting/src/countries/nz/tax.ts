@@ -76,8 +76,8 @@ export function split({ code, reason, gross, documentGross, date }: TaxLine, set
 }
 
 export function paidInPart(lines: readonly PaidLine[], { minor: paidToDate, currency }: Money): TaxAmounts[] | Refused {
-  if (currency !== 'NZD' || lines.some((line) => line.currency !== 'NZD')) {
-    return no('not-built', 'Tax on a foreign currency amount is not built yet.');
+  if (lines.some((line) => line.currency !== currency)) {
+    return no('not-built', 'The amount paid and every line must be in one currency.');
   }
   const total = lines.reduce((sum, line) => sum + line.gross, 0n);
   if (total <= 0n) return no('not-built', 'Paying a document that does not total more than zero is not built yet.');

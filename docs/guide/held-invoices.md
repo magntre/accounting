@@ -13,6 +13,10 @@ When another system sends a sales invoice that the books cannot take, it is
    - **Dismiss**, to leave it out of the books. A changed version of it is looked
      at again.
 
+An invoice in US dollars or euro is held while there is no exchange rate for the
+day it was billed or paid, or for one of the few days before it. Once the person who runs the server has added the rate,
+press **Try to book it**. One paid in another currency than its own stays held.
+
 An invoice is also held when its number is already used, including by an
 invoice you listed with your opening balances.
 
