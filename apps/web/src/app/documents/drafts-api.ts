@@ -1,12 +1,12 @@
-import type { BillDraft, BillDraftLine, BillDraftList, BillPlan, Money } from '../../../../../libs/api/src/routes.ts';
+import type { BillDraft, BillDraftDetail, BillDraftLine, BillDraftList, BillPlan, Money } from '../../../../../libs/api/src/routes.ts';
 import { routes } from '../../../../../libs/api/src/routes.ts';
 import { badAnswer } from '../../../../../libs/web/src/api.ts';
 import type { Api } from '../api.ts';
 
-export type { BillDraft, BillDraftList, BillPlan };
+export type { BillDraft, BillDraftDetail, BillDraftList, BillPlan };
 
-const text = (value: unknown) => typeof value === 'string';
-const optional = (value: unknown) => value === null || text(value);
+export const text = (value: unknown) => typeof value === 'string';
+export const optional = (value: unknown) => value === null || text(value);
 const minor = (value: unknown) => value === null || (typeof value === 'string' && /^-?\d{1,15}$/.test(value));
 
 const isLine = (line: Partial<BillDraftLine> | null) => [line?.description, line?.account, line?.taxCode].every(optional) && [line?.amount, line?.tax].every(minor);
@@ -31,6 +31,8 @@ const isPlan = (plan: Partial<BillPlan> | undefined): plan is BillPlan =>
   all(plan.tax, (each) => text(each?.code) && money(each.net) && money(each.tax)) &&
   all(plan.warnings, (each) => [each?.code, each?.value, each?.message].every(text));
 
+export const draftLines = (lines: unknown) => Array.isArray(lines) && lines.every(isLine);
+
 const path = (route: string, id: string) => `/${route.replace(':id', encodeURIComponent(id))}`;
 
 export async function draftPage(api: Api, after: string | null): Promise<BillDraftList> {
@@ -40,10 +42,10 @@ export async function draftPage(api: Api, after: string | null): Promise<BillDra
   return body as BillDraftList;
 }
 
-export async function oneDraft(api: Api, id: string): Promise<BillDraft> {
-  const body = (await api.get(path(routes.purchaseDraft, id))) as Partial<BillDraft> | undefined;
-  if (!isDraft(body)) throw badAnswer();
-  return body as BillDraft;
+export async function oneDraft(api: Api, id: string): Promise<BillDraftDetail> {
+  const body = (await api.get(path(routes.purchaseDraft, id))) as Partial<BillDraftDetail> | undefined;
+  if (!isDraft(body) || typeof body!.repeated !== 'boolean') throw badAnswer();
+  return body as BillDraftDetail;
 }
 
 export async function discardDraft(api: Api, id: string): Promise<void> {

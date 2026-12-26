@@ -4,7 +4,7 @@ import { after, before, test } from 'node:test';
 import pg from 'pg';
 import { Database } from '../../src/database/database.ts';
 import { loadMigrations, migrate } from '../../src/database/migrations.ts';
-import { discardDraft, listDrafts } from '../../src/documents/drafts.ts';
+import { discardDraft, findDraft, listDrafts } from '../../src/documents/drafts.ts';
 import { repeatCommands } from '../../src/repeat-commands.ts';
 import { draftRepeats, listRepeats, readRepeat, setRepeat, stopRepeat } from '../../src/documents/repeats.ts';
 
@@ -68,6 +68,7 @@ test('each due day makes one draft, however often it is asked, until the bill is
     ['2027-02-28', '2027-03-14', null],
   ]);
   const [first] = (await listDrafts(server, mine)).drafts;
+  assert.equal((await findDraft(server, mine, first!.id))!.repeated, true);
   await discardDraft(server, mine, first!.id, on('2027-03-01'));
   assert.equal(await draftRepeats(server, mine, on('2027-03-30')), 0);
 

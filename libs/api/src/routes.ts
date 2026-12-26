@@ -875,6 +875,8 @@ export type BillDraftFields = {
 
 export type BillDraft = BillDraftFields & { id: string; revision: number };
 
+export type BillDraftDetail = BillDraft & { repeated: boolean };
+
 export type BillRepeatFields = {
   supplier: string;
   currency: string;
