@@ -33,6 +33,7 @@ import { setBalanceDate } from '../../src/books/balance-date.ts';
 import { taxReturns } from '../../src/tax/filing.ts';
 import { taxReturnPreview } from '../../src/tax/returns.ts';
 import { setTax } from '../../src/tax/settings.ts';
+import { likelyTwice } from '../../src/documents/likely.ts';
 
 const name = `test_${randomUUID().replaceAll('-', '')}`;
 const at = (user: string, database = name) => ({ connectionString: `postgres://${user}@postgres:5432/${database}` });
@@ -154,6 +155,14 @@ test('a line has one live match, ended only by a refused posting or a booked rev
   const second = await saved();
   assert.deepEqual(await refusedList(), []);
   assert.equal(second.key, `acc:bank/${line}/2`);
+  const warned = async (date: string, gross = 11500n, currency = 'NZD', tenant = mine) => {
+    const bill = { party: 'x', date, currency, lines: [{ gross }] };
+    return (await server.withTenant(tenant, (client) => likelyTwice(client, tenant, bill))).map(({ value }) => value);
+  };
+  assert.deepEqual(await Promise.all(['2025-01-31', '2025-05-15'].map((date) => warned(date))), [[line], [line]]);
+  assert.deepEqual(await Promise.all(['2025-01-30', '2025-05-16'].map((date) => warned(date))), [[], []]);
+  const others = [warned('2025-05-01', 11400n), warned('2025-05-01', 11500n, 'AUD'), warned('2025-05-01', 11500n, 'NZD', theirs)];
+  assert.deepEqual(await Promise.all(others), [[], [], []]);
   assert.deepEqual(await unbooked(), [`${second.key} pending`]);
   await settle(second.id, 'booked');
 
@@ -886,4 +895,26 @@ test('a coding keeps who was paid and what for, through undo, and proposes them 
       FROM bank_line_versions WHERE line_id = '${first}'`);
   const incoming = await codingChoices(server, mine, received);
   assert.equal(incoming && 'last' in incoming ? incoming.last : 'no answer', null);
+});
+
+test('a bill is likely coded already when parts of a line add up to it, and never by a sale', async () => {
+  const lines = [[randomUUID(), -11500], [randomUUID(), 11500]] as const;
+  for (const [id, amount] of lines) {
+    await inTenant(`INSERT INTO bank_lines (tenant_id, id, bank_account_id, upload_id)
+      SELECT tenant_id, '${id}', bank_account_id, upload_id FROM bank_lines WHERE id = '${line}'`);
+    await inTenant(`INSERT INTO bank_line_versions (tenant_id, line_id, bank_account_id, number, line_date, amount, currency,
+        description) SELECT tenant_id, '${id}', bank_account_id, 1, '2026-08-01', ${amount}, currency, description
+        FROM bank_line_versions WHERE line_id = '${line}'`);
+  }
+  const split = [{ ...parts[0]!, amount: '-100.00' }, { account: '400', amount: '-15.00', tax: 'zero_purchase' }];
+  const sale = [{ account: '400', amount: '115.00', tax: 'standard_sale' }];
+  for (const [index, coding] of [split, sale].entries()) {
+    const result = await saveCoding(server, mine, lines[index]![0], coding, who);
+    assert.ok('id' in result, JSON.stringify(result));
+  }
+  const bill = { party: 'x', date: '2026-08-01', currency: 'NZD', lines: [{ gross: 11500n }] };
+  const found = await server.withTenant(mine, (client) => likelyTwice(client, mine, bill));
+  assert.deepEqual(found.map(({ code, value }) => [code, value]), [['likely_coded', lines[0][0]]]);
+  assert.equal((await command(`bank undo --line ${lines[0][0]} --book --by someone`))[0], exit.done);
+  assert.deepEqual(await server.withTenant(mine, (client) => likelyTwice(client, mine, bill)), []);
 });

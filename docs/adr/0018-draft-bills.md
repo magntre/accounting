@@ -21,6 +21,8 @@ what is owed.
   file needs a draft.
 - Approving makes a document from the draft and posts it; the draft is then
   closed like a discarded one.
+- A bill that looks like a cost already in the books is approved only with a
+  note saying why it is not the same one. Without the note it is refused.
 
 ## Consequences
 

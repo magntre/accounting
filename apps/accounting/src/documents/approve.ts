@@ -8,11 +8,12 @@ import { isTenant as isUuid, type Database } from '../database/database.ts';
 import { lockFiles } from '../files/store.ts';
 import { contactFromName, contactNamed, sameName, tidyName } from '../invoices/contacts.ts';
 import { post } from '../invoices/record.ts';
-import { refused, type Refused } from '../refusal.ts';
+import { refused, refusedAll, type Refused } from '../refusal.ts';
 import { registration, settingsOn } from '../tax/settings.ts';
 import { record } from '../users/events.ts';
 import { bookBill, type Bill } from './approval.ts';
 import { draftColumns, fieldsOf, type Context } from './drafts.ts';
+import { likelyTwice } from './likely.ts';
 import { insertDocument } from './open-items.ts';
 
 export type Approval = BillApproved | Refused | { stale: 'unknown' | 'changed' };
@@ -66,7 +67,7 @@ export async function approveDraft(
   database: Database,
   send: Send | null,
   tenant: string,
-  asked: { id: string; revision: number; supplyInfo?: SupplyInfo },
+  asked: { id: string; revision: number; supplyInfo?: SupplyInfo; anyway?: string },
   { by, now }: Context,
 ): Promise<Approval> {
   if (!isUuid(asked.id)) return { stale: 'unknown' };
@@ -91,12 +92,15 @@ export async function approveDraft(
     if (await taken(client, tenant, id, bill, known)) {
       return refused({ code: 'bill_exists', column: 'number', message: 'there is a bill of this supplier with this number, or the id is taken' });
     }
+    const likely = await likelyTwice(client, tenant, bill, known);
+    if (likely.length && !asked.anyway) return refusedAll(likely);
     const contact = known ?? (await contactFromName(client, tenant, bill.party, now));
     await insertDocument(client, tenant, id, { ...bill, kind: 'bill', contact }, { currency: bill.currency, registration: registered });
     if (!(await post(client, tenant, 'bill', bill.entry, bill.currency))) throw new Error('the key of the bill entry is taken');
     await moveFiles(client, tenant, id, now);
-    await client.query('UPDATE bill_drafts SET approved_at = $3 WHERE tenant_id = $1 AND id = $2', [tenant, id, now]);
-    await record(client, { tenant, at: now, by, action: 'bill_approved', subject: id });
+    const note = likely.length ? asked.anyway : null;
+    await client.query('UPDATE bill_drafts SET approved_at = $3, duplicate_note = $4 WHERE tenant_id = $1 AND id = $2', [tenant, id, now, note]);
+    await record(client, { tenant, at: now, by, action: 'bill_approved', subject: id, reason: note ? 'despite_duplicate' : undefined });
     return { id };
   });
   if ('id' in approval) await send?.(tenant);
