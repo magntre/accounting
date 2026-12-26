@@ -9,6 +9,22 @@
       "executor": "nx:run-commands",
       "options": { "command": "tsc -p deploy/tsconfig.json" }
     },
+    "check-types": {
+      "cache": true,
+      "inputs": ["{workspaceRoot}/apps/**/*", "{workspaceRoot}/libs/**/*", "{workspaceRoot}/deploy/**/*", "{workspaceRoot}/tools/**/*", "{workspaceRoot}/tsconfig.base.json", "{workspaceRoot}/package-lock.json"],
+      "executor": "nx:run-commands",
+      "options": {
+        "commands": [
+          "tsc -p deploy/types/server.json",
+          "tsc -p deploy/types/unchecked-index.json",
+          "tsc -p deploy/types/skip-lib-check.json",
+          "tsc -p deploy/types/browser.json",
+          "tsc -p apps/accounting/tsconfig.json",
+          "tsc -p apps/payroll-nz/tsconfig.json"
+        ],
+        "parallel": false
+      }
+    },
     "test": {
       "cache": true,
       "inputs": ["{projectRoot}/**/*", "{workspaceRoot}/compose.yaml", "{workspaceRoot}/apps/connection-test/compose.yaml", "{workspaceRoot}/package.json", "{workspaceRoot}/package-lock.json", "{workspaceRoot}/docs/dev/licenses.md", "{workspaceRoot}/apps/payroll-nz/**/*", "{workspaceRoot}/libs/**/*", "{workspaceRoot}/proto/**/*"],

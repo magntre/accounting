@@ -1,0 +1,20 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "include": [
+    "../../apps/connection-test/src/**/*.ts",
+    "../../apps/web-e2e/*.ts",
+    "../../apps/web-e2e/src/**/*.ts",
+    "../../apps/web-e2e/tests/**/*.ts",
+    "../../apps/web-e2e/pictures/**/*.ts",
+    "../../deploy/*.test.ts",
+    "../../libs/api/src/**/*.ts",
+    "../../libs/assistant-access/src/**/*.ts",
+    "../../libs/database/src/**/*.ts",
+    "../../libs/ledger/src/**/*.ts",
+    "../../libs/platform/src/**/*.ts",
+    "../../libs/platform-target/src/**/*.ts",
+    "../../libs/signin/src/**/*.ts",
+    "../../libs/signin/test/**/*.ts",
+    "../../tools/demo/*.ts"
+  ]
+}
