@@ -356,6 +356,7 @@ test('every route is listed with its permission', () => {
     ['GET /api/tax/returns/:id/untaken', 'tax.returns.read'],
     ['POST /api/tax/returns/:id/amendments', 'tax.returns.file'],
     ['POST /api/tax/returns/:id/outcome', 'tax.returns.file'],
+    ['GET /api/tax/returns/:id/outcome/plan', 'tax.returns.file'],
     ['POST /api/bills/:id/supply-info', 'bills.supply_info.record'],
     ['POST /api/tax/returns/preview', 'tax.returns.read'],
     ['GET /api/payroll/accounts', 'payroll.accounts.read'],
@@ -444,6 +445,24 @@ test('a journal and its undo are judged by the ledger’s lock and the day named
   const original = { id: randomUUID(), key: 'journal/x', kind: 'journal', date: '2026-03-28', state: 'booked', lines: 2, result: false, undone: false };
   const line = { account: '600', amount: '100', taxCode: null, tax: null, description: null };
   const draft = { id: randomUUID(), revision: 1, supplier: 'Sample Supplies', number: '7', date: '2026-03-28', dueDate: null, currency: 'NZD', reference: null, note: null, lines: [line], approved: false, contactId: null };
+  const amendment = { registrationId: 'r1', start: '2025-10-01', end: '2026-03-31', version: 2, state: 'requested', requestedOn: '2026-04-02', outcome: null as string | null };
+  const registered = { id: 'r1', startsOn: '2024-04-01', registered: true, basis: 'payments', filingMonths: 6, cycleEndMonth: 3, rounding: 'per_line' };
+  const sale = { id: 'd1', date: '2026-03-01', documentDate: null, code: 'standard_sale', net: '3', tax: '1', gross: '4', total: '4', currency: 'NZD' };
+  const amending = (text: string): unknown[] | undefined => {
+    if (text.startsWith('SELECT r.registration_id AS "registrationId"')) return [amendment];
+    if (text.startsWith('SELECT country FROM books')) return [{ country: 'NZ' }];
+    if (text.startsWith('SELECT starts_on::text')) return [{ startsOn: '1900-01-01', balanceMonth: 3 }];
+    if (text.startsWith('SELECT r.id, s.starts_on')) return [registered];
+    if (text.includes('AND i.return_id = $2') || text.includes('BETWEEN $2 AND $3')) return [sale, sale, sale];
+    if (text.startsWith('SELECT "end", boxes')) return [];
+    if (text.includes('p.reverses_posting_id IS NULL')) return [];
+    if (text.startsWith('SELECT count(*)::int AS count FROM bank_lines')) return [{ count: 0 }];
+    if (text.startsWith('SELECT id FROM return_previews')) return [{ id: 'p1' }];
+    if (text.startsWith('SELECT ledger_id AS "ledgerId"')) return [{ ledgerId: 'ledger', currency: 'NZD' }];
+    if (text.startsWith('SELECT time_zone AS zone')) return [{ zone: 'UTC' }];
+    if (text.startsWith('SELECT id, role FROM accounts')) return [{ id: 'a4', role: 'tax' }, { id: 'a5', role: 'tax_rounding' }];
+  };
+  let taxing = false;
   const booking = {
     ...database,
     withTenant: async (_tenant: string, work: (client: object) => unknown) =>
@@ -456,6 +475,8 @@ test('a journal and its undo are judged by the ledger’s lock and the day named
             return { rows: [accounts[0], { id: 'a3', code: '600', name: 'Supplies', type: 'expense', role: null }, ...control] };
           }
           if (text.startsWith('SELECT id, revision')) return { rows: [draft] };
+          const tax = taxing ? amending(text) : undefined;
+          if (tax) return { rows: tax };
           if (text.startsWith('SELECT FROM documents WHERE tenant_id = $1 AND (id = $2')) return { rows: [], rowCount: 0 };
           if (text.startsWith('SELECT split_part')) return { rows: [written] };
           if (text.startsWith('SELECT p.id, p.external_id')) return { rows: [original] };
@@ -520,6 +541,28 @@ test('a journal and its undo are judged by the ledger’s lock and the day named
     const voided = (letter: string, bookOn?: string) =>
       send('POST', `/api/purchases/bills/${randomUUID()}/void`, { ...json, cookie: `__Host-session=${letter.repeat(43)}` }, JSON.stringify({ reason: 'twice', bookOn }));
     assert.deepEqual(details(await voided('l')), [{ code: 'period_locked', value: '2026-04-01' }]);
+    taxing = true;
+    const outcome = `/api/tax/returns/${randomUUID()}/outcome`;
+    const owned = { ...json, cookie: `__Host-session=${'r'.repeat(43)}` };
+    assert.deepEqual(JSON.parse((await send('GET', `${outcome}/plan`, owned)).body), { moved: { ...moved, years: { counts: '2027-03-31', not: '2026-03-31' } } });
+    const accepted = (letter: string, bookOn?: string) =>
+      send('POST', outcome, { ...json, cookie: `__Host-session=${letter.repeat(43)}` }, JSON.stringify({ outcome: 'accepted', decidedOn: '2026-04-03', bookOn }));
+    assert.deepEqual(details(await accepted('r')), [{ code: 'period_locked', value: '2026-04-01' }]);
+    saved.length = 0;
+    await accepted('s', '2026-04-01');
+    assert.deepEqual(saved, [['2026-04-01', '2026-03-31']]);
+    const asked = (letter: string, path: string, body: object) =>
+      send('POST', path, { ...json, cookie: `__Host-session=${letter.repeat(43)}` }, JSON.stringify(body));
+    const preview = await asked('t', '/api/tax/returns/preview', { periodEnd: '2026-03-31' });
+    assert.deepEqual(JSON.parse(preview.body).moved?.bookedOn, '2026-04-01', preview.body);
+    assert.deepEqual(codeOf(await asked('x', outcome, { outcome: 'accepted', decidedOn: '2026-04-03', bookOn: 'soon' })), [400, 'bad_request']);
+    const filing = { previewId: randomUUID(), filedOn: '2026-04-03', bookOn: '2026-02-30' };
+    assert.deepEqual(codeOf(await asked('y', '/api/tax/returns', filing)), [400, 'bad_request']);
+    amendment.outcome = 'accepted';
+    assert.deepEqual(details(await send('GET', `${outcome}/plan`, { ...json, cookie: `__Host-session=${'z'.repeat(43)}` })), [{ code: 'decided' }]);
+    amendment.state = 'filed';
+    assert.deepEqual(details(await send('GET', `${outcome}/plan`, { ...json, cookie: `__Host-session=${'t'.repeat(43)}` })), [{ code: 'not_requested' }]);
+    taxing = false;
     reachable = false;
     assert.deepEqual(codeOf(await voided('m', '2026-04-01')), [503, 'unavailable']);
     const approved = await send('POST', `/api/purchases/drafts/${randomUUID()}/approve`, { ...json, cookie: `__Host-session=${'o'.repeat(43)}` }, '{"revision":1,"bookOn":"2026-04-01"}');

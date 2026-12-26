@@ -141,7 +141,7 @@ const usage = `usage: accounting migrate | check | serve | listen
        accounting tax set --tenant T --from D --basis payments --filing-months N --cycle-end M [--by NAME]
        accounting tax show --tenant T
        accounting tax mark-external --tenant T --period D [--by NAME]
-       accounting tax post-rounding --tenant T --period D [--by NAME]
+       accounting tax post-rounding --tenant T --period D [--book-on DAY] [--by NAME]
        accounting rates import --tenant T [--confirm] [--by NAME] < rates.csv
        accounting rates add --tenant T --currency C --date D --quote Q --rate R --source S [--confirm] [--by NAME]
        accounting rates list --tenant T [--currency C [--date D]]

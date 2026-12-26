@@ -16,6 +16,14 @@ and check the figures.
 Periods are recorded in order. If an earlier one is waiting, the page links to
 it. If a booking in the period is still on its way, try again once it is booked.
 
+## When the books are locked for the period
+
+The difference between box 15 and the GST of the lines is booked in your books.
+If they are locked for the last day of the period, it has to be booked on the
+first day that is open. These pages cannot name that day yet, so **Record as
+filed**, and **Accepted** for an amendment, are refused when there is such a
+difference. Ask whoever runs the software for you.
+
 ## Look at it later
 
 **Recorded returns** at the foot of the page lists them. Open one, then **Open

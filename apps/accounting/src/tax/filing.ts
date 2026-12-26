@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import type { TaxPeriod, TaxReturnRecord, TaxReturns } from '../../../../libs/api/src/routes.ts';
+import { bookingDay, type Booking, type Late } from '../books/first-open-day.ts';
 import { lockPostings } from '../books/opening-balances.ts';
 import type { Send } from '../books/submit-opening.ts';
 import type { Day, Period, ReturnFigures } from '../countries/tax.ts';
@@ -98,8 +99,25 @@ export async function takeDues(client: PoolClient, tenant: string, id: string, d
   );
 }
 
-export async function saveRounding(client: PoolClient, tenant: string, id: string, date: Day, rounding: bigint): Promise<Refused | undefined> {
+async function insertPosting(client: PoolClient, tenant: string, key: string, { date, trueDate }: Booking): Promise<string> {
+  const id = randomUUID();
+  await client.query(
+    `INSERT INTO postings (tenant_id, id, kind, external_id, posting_date, true_date) VALUES ($1, $2, 'return', $3, $4, $5)`,
+    [tenant, id, key, date, trueDate],
+  );
+  return id;
+}
+
+export async function saveRounding(
+  client: PoolClient,
+  tenant: string,
+  id: string,
+  { end, rounding }: { end: Day; rounding: bigint },
+  late: Late,
+): Promise<Refused | undefined> {
   if (!rounding) return undefined;
+  const booking = bookingDay(end, late);
+  if ('refused' in booking) return booking;
   const { rows } = await client.query<{ id: string; role: string }>(
     `SELECT id, role FROM accounts WHERE tenant_id = $1 AND role IN ('tax', 'tax_rounding')`,
     [tenant],
@@ -109,11 +127,7 @@ export async function saveRounding(client: PoolClient, tenant: string, id: strin
   if (!tax || !difference) {
     return refused({ code: 'no_role', message: 'give accounts the roles tax and tax_rounding' });
   }
-  const posting = randomUUID();
-  await client.query(
-    `INSERT INTO postings (tenant_id, id, kind, external_id, posting_date) VALUES ($1, $2, 'return', $3, $4)`,
-    [tenant, posting, returnKey(id), date],
-  );
+  const posting = await insertPosting(client, tenant, returnKey(id), booking);
   const [debit, credit, amount] = roundingSides(rounding, tax, difference);
   await client.query(
     `INSERT INTO posting_lines (tenant_id, posting_id, position, account_id, side, amount, currency)
@@ -165,6 +179,7 @@ export async function fileReturn(
   tenant: string,
   { previewId, filedOn, reference, note }: Filing,
   { by, now }: Recorder,
+  late: Late,
 ): Promise<{ id: string } | Refused> {
   const done = await whole(database, tenant, async (client) => {
     const found = await registration(client, tenant);
@@ -193,7 +208,7 @@ export async function fileReturn(
     const boxes = Object.fromEntries(Object.entries(figures.boxes).map(([box, amount]) => [box, String(amount)]));
     const id = await insertReturn(client, tenant, found.id!, period, { boxes, filedOn, reference, note });
     await takeDues(client, tenant, id, preview.ids, preview.reasons);
-    const unposted = await saveRounding(client, tenant, id, period.end, figures.rounding);
+    const unposted = await saveRounding(client, tenant, id, { end: period.end, rounding: figures.rounding }, late);
     if (unposted) return unposted;
     await record(client, { tenant, at: now, by, action: 'tax_filed', subject: id });
     return { id };
@@ -202,7 +217,7 @@ export async function fileReturn(
   return done;
 }
 
-export async function postRoundingAgain(database: Database, tenant: string, end: Day, { by, now }: Recorder) {
+export async function postRoundingAgain(database: Database, tenant: string, end: Day, { by, now }: Recorder, late: Late) {
   return whole(database, tenant, async (client) => {
     const { rows } = await client.query<{ filed: string; old: string; key: string; state: string }>(
       `SELECT * FROM (SELECT DISTINCT ON (p.external_id) r.version, r.id AS filed, p.id AS old, p.external_id AS key, p.state
@@ -216,11 +231,9 @@ export async function postRoundingAgain(database: Database, tenant: string, end:
     if (!last) {
       return refused({ code: 'no_posting', message: 'that return has no refused rounding posting' });
     }
-    const id = randomUUID();
-    await client.query(
-      `INSERT INTO postings (tenant_id, id, kind, external_id, posting_date) VALUES ($1, $2, 'return', $3, $4)`,
-      [tenant, id, last.key, end],
-    );
+    const booking = bookingDay(end, late);
+    if ('refused' in booking) return booking;
+    const id = await insertPosting(client, tenant, last.key, booking);
     await client.query(
       `INSERT INTO posting_lines (tenant_id, posting_id, position, account_id, side, amount, currency)
        SELECT tenant_id, $3, position, account_id, side, amount, currency FROM posting_lines
@@ -228,7 +241,7 @@ export async function postRoundingAgain(database: Database, tenant: string, end:
       [tenant, last.old, id],
     );
     await record(client, { tenant, at: now, by, action: 'tax_filed', subject: last.filed, reason: 'rounding_again' });
-    return { id };
+    return { id, booking };
   });
 }
 
