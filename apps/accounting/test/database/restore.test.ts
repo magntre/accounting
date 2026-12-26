@@ -101,6 +101,17 @@ async function written(client: pg.ClientBase): Promise<void> {
     'receipt.pdf',
     content,
   );
+  const repeat = randomUUID();
+  await add(
+    `INSERT INTO bill_repeats (tenant_id, id, supplier, currency, lines, day, every_months, first_date, next_from, created_at)
+     VALUES ($1, $2, 'Example Supplier', 'NZD', '[{}]', 31, 1, '2027-04-30', '2027-04-30', now())`,
+    repeat,
+  );
+  await add(
+    `INSERT INTO bill_drafts (tenant_id, id, lines, created_at, repeat_id, repeat_month)
+     VALUES ($1, gen_random_uuid(), '[{}]', now(), $2, '2027-04-01')`,
+    repeat,
+  );
   for (const action of ['user_added', 'exported', 'exported', 'exported', 'exported', 'exported']) {
     await add("INSERT INTO events (tenant_id, id, at, operator, action) VALUES ($1, gen_random_uuid(), now(), 'Olive', $2)", action);
   }

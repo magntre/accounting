@@ -83,14 +83,26 @@ async function open(client: PoolClient, tenant: string, id: string, lock = ''): 
 const noted = (client: PoolClient, tenant: string, action: Action, subject: string, { by, now }: Context) =>
   record(client, { tenant, at: now, by, action, subject });
 
+export async function insertDraft(
+  client: PoolClient,
+  tenant: string,
+  id: string,
+  fields: BillDraftFields,
+  context: Context,
+  repeated: { id: string; month: string } | null = null,
+): Promise<void> {
+  const { rowCount } = await client.query(
+    `INSERT INTO bill_drafts (tenant_id, id, supplier, number, bill_date, due_date, currency, reference, note, lines, created_at, contact_id,
+       repeat_id, repeat_month)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, (${supplying}), $12, $13) ON CONFLICT DO NOTHING`,
+    [tenant, id, ...values(fields), context.now, repeated?.id ?? null, repeated?.month ?? null],
+  );
+  if (rowCount) await noted(client, tenant, 'bill_drafted', id, context);
+}
+
 export async function createDraft(database: Database, tenant: string, id: string, fields: BillDraftFields, context: Context): Promise<Saved> {
   return database.withTenant(tenant, async (client) => {
-    const { rowCount } = await client.query(
-      `INSERT INTO bill_drafts (tenant_id, id, supplier, number, bill_date, due_date, currency, reference, note, lines, created_at, contact_id)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, (${supplying})) ON CONFLICT DO NOTHING`,
-      [tenant, id, ...values(fields), context.now],
-    );
-    if (rowCount) await noted(client, tenant, 'bill_drafted', id, context);
+    await insertDraft(client, tenant, id, fields, context);
     const draft = await open(client, tenant, id);
     return draft && isDeepStrictEqual(fieldsOf(draft), fields) ? { draft } : { refused: 'changed' };
   });

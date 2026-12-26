@@ -21,6 +21,7 @@ import { loadMigrations, migrate } from './database/migrations.ts';
 import { logged } from './ledger.ts';
 import { postingCommands } from './posting-commands.ts';
 import { rateCommands } from './rate-commands.ts';
+import { repeatCommands } from './repeat-commands.ts';
 import { runRestore } from './restore/command.ts';
 import { connectionTimeout, databaseSettings, insecure, SettingsError, type Env } from './settings.ts';
 import { taxCommands } from './tax-commands.ts';
@@ -95,6 +96,7 @@ const commands: Record<string, Command> = {
   ...journalCommands,
   ...payRunCommands,
   ...rateCommands,
+  ...repeatCommands,
   ...taxCommands,
   ...userCommands,
   ...assistantCommands,
@@ -147,6 +149,10 @@ const usage = `usage: accounting migrate | check | serve | listen
        accounting history import --tenant T --kind tb|gl --year-end D --mapping JSON [--commit] [--by NAME] < file.csv
        accounting history list --tenant T
        accounting history withdraw --tenant T --import ID --reason R [--by NAME]
+       accounting bills repeat --tenant T --id ID [--revision N] [--past] [--by NAME] < repeat.json
+       accounting bills repeats --tenant T
+       accounting bills due --tenant T [--by NAME]
+       accounting bills stop --tenant T --repeat ID [--by NAME]
        accounting outbox deliver --tenant T [--by NAME]
        accounting outbox list | verify | check --tenant T
        accounting outbox run --tenant-file F
@@ -164,7 +170,7 @@ const outside: Record<string, Arguments> = {
 };
 
 function parse(argv: string[]): { name: string; values: Values } | undefined {
-  const words = ['accounts', 'assistants', 'bank', 'books', 'compare', 'gateways', 'held', 'history', 'journal', 'open-items', 'outbox', 'pay-runs', 'payroll-accounts', 'rates', 'tax', 'users'].includes(argv[0]) ? 2 : 1;
+  const words = ['accounts', 'assistants', 'bank', 'bills', 'books', 'compare', 'gateways', 'held', 'history', 'journal', 'open-items', 'outbox', 'pay-runs', 'payroll-accounts', 'rates', 'tax', 'users'].includes(argv[0]) ? 2 : 1;
   const name = argv.slice(0, words).join(' ');
   const command: Arguments | undefined =
     Object.hasOwn(outside, name) ? outside[name] : Object.hasOwn(commands, name) ? commands[name] : undefined;
