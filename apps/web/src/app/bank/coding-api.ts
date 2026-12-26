@@ -109,8 +109,8 @@ export async function waitingProposals(api: Api): Promise<WaitingProposal[]> {
 
 const proposalPath = (route: string, proposal: string) => `/${route.replace(':proposal', encodeURIComponent(proposal))}`;
 
-export async function confirmProposal(api: Api, proposal: string, plan: string): Promise<void> {
-  const body = (await api.post(proposalPath(routes.proposalConfirm, proposal), { plan })) as Partial<CodingSaved> | undefined;
+export async function confirmProposal(api: Api, proposal: string, plan: string, bookOn?: string): Promise<void> {
+  const body = (await api.post(`${proposalPath(routes.proposalConfirm, proposal)}${onDay(bookOn)}`, { plan })) as Partial<CodingSaved> | undefined;
   const state = body?.coding?.state;
   if (state !== 'pending' && state !== 'booked') throw badAnswer();
 }
