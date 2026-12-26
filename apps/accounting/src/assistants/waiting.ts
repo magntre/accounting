@@ -50,7 +50,7 @@ export async function waitingProposals(database: Database, { tenant, user, maxAg
     const about = { contact: contact ?? undefined, note: note ?? undefined };
     const planned = await shownPlan(database, { tenant, line, parts, maxAgeDays, about, late, digest: proposedDigest });
     const coding = 'refused' in planned ? null : planned;
-    const problems = 'refused' in planned ? planned.refused.map(({ code, row }) => ({ code, row })) : [];
+    const problems = 'refused' in planned ? planned.refused.map(({ code, row, value }) => ({ code, row, ...(value && { value }) })) : [];
     if (coding && coding.plan !== plan) problems.push({ code: 'books_moved', row: undefined });
     const client = connected.get(connection);
     if (client === undefined) problems.push({ code: 'connection_ended', row: undefined });

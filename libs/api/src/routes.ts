@@ -428,7 +428,7 @@ export type WaitingProposal = {
   expires: string;
   line: { id: string; account: string; date: string; amount: Money; decimals: number; description: string };
   coding: CodingPlan | null;
-  problems: { code: string; row?: number }[];
+  problems: { code: string; row?: number; value?: string }[];
 };
 
 export type WaitingProposals = { proposals: WaitingProposal[] };

@@ -56,17 +56,18 @@ const balances: Record<string, [string, bigint][]> = {
   '2027-03-31': [['200', -700n]],
 };
 
-const ledger = ({ abroad = '', asked = [] as string[], final = true, moving = false } = {}) =>
+const ledger = ({ abroad = '', also = '', scale = 1n, asked = [] as string[], final = true, moving = false } = {}) =>
   asTheLedger({
     getTrialBalance: async (tenant: string, _: string, date: string) => {
       asked.push(`${tenant} ${date}`);
-      const rows = (balances[date] ?? []).map(([code, net]) => ({
+      const rows = (balances[date] ?? []).map(([code, small]) => [code, small * scale] as const).map(([code, net]) => ({
         account_id: code,
         external_id: code,
         currency: code === abroad ? 'USD' : 'NZD',
         debits: String(net > 0n ? net : 0n),
         credits: String(net < 0n ? -net : 0n),
       }));
+      if (also) rows.push(...rows.filter((row) => row.account_id === abroad).map((row) => ({ ...row, currency: also })));
       if (moving && date === '2027-03-31') rows.forEach((row) => (row.credits = String(Number(row.credits) + asked.length)));
       return { rows, final, locked_through: date };
     },
@@ -156,7 +157,11 @@ test('what cannot be compared is refused by name', async () => {
   assert.equal(await code(compared(theirs, database({ opened: '2027-06-01' }))), 'before_opening');
   assert.equal(await code(compared(theirs, database({ history: [] }))), 'no_balance_date');
   assert.equal(await code(compared('Code,Value\n090,10.00\n')), 'unbalanced');
-  assert.equal(await code(compared(theirs, database(), ledger({ abroad: '090' }))), 'no_rate');
+  const unrated = await compared(theirs, database(), ledger({ abroad: '090', also: 'EUR' }));
+  assert.ok('refused' in unrated);
+  assert.deepEqual(unrated.refused.map(({ code, value }) => [code, value]), [['no_rate', 'USD'], ['no_rate', 'EUR']]);
+  const vast = { currency: 'USD', date: '2027-05-31', quoted: '1000000000', quote: 'home_per_foreign' };
+  assert.equal(await code(compared(theirs, database({ rates: [vast] }), ledger({ abroad: '090', scale: 10n ** 12n }))), 'too_large');
   assert.equal(await code(compared(theirs, database(), ledger({ final: false, moving: true }))), 'changed_while_reading');
   assert.equal(await code(compared(theirs, database(), ledger({ final: false }))), null);
   assert.equal(await code(compared(theirs, database(), ledger({ abroad: '200' }))), 'foreign_profit');

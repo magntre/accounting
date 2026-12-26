@@ -148,6 +148,8 @@ test('a bill in dollars owes dollars and costs their home value, with clearing b
 test('a bill in a currency with no rate for its date is refused, as is a currency that is not built', () => {
   assert.deepEqual(problems(bill({ currency: 'USD' })), [['no_rate', 0, 'currency']]);
   assert.deepEqual(problems(bill({ currency: 'GBP' })), [['not-built', 0, 'currency']]);
+  const unrated = bookBill('d1', bill({ currency: 'USD' }), 'held', context);
+  assert.deepEqual('refused' in unrated && unrated.refused.map(({ value }) => value), ['USD']);
   const huge = bookBill('d1', bill({ currency: 'USD' }), 'held', { ...dollars, foreign: { ...dollars.foreign!, toHome: () => undefined } });
   assert.deepEqual('refused' in huge && huge.refused.map(({ code }) => code), ['too_large']);
 });

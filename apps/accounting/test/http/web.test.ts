@@ -939,6 +939,56 @@ test('a comparison answers the matching and the accounts, and refuses what it ca
   }
 });
 
+test('a position without a rate names each currency that has none', async () => {
+  const moved = ['USD', 'EUR'].map((currency) => ({ code: '190', name: currency, currency, balance: '100', carried: '160' }));
+  const held = {
+    query: async (text: string) => {
+      if (text.startsWith('SELECT ledger_id')) return { rows: [{ ledgerId: 'ledger', currency: 'NZD' }] };
+      if (text.startsWith('SELECT a.code, a.name, m.currency')) return { rows: moved };
+      return client.query(text);
+    },
+  };
+  const first = web;
+  web = await start({ ...database, withTenant: async (_: string, work: (client: object) => unknown) => work(held) });
+  try {
+    const answer = await send('GET', '/api/fx/position?date=2026-03-31', signedIn);
+    assert.deepEqual(codeOf(answer), [400, 'refused']);
+    assert.deepEqual(JSON.parse(answer.body).error.details, [
+      { code: 'no_rate', value: 'USD' },
+      { code: 'no_rate', value: 'EUR' },
+    ]);
+  } finally {
+    await web.close();
+    web = first;
+  }
+});
+
+test('a coding plan and a waiting proposal name the currency that has no rate', async () => {
+  const line = { account: bankAccount.id, bank: 'a1', date: '2026-04-02', amount: '-300', currency: 'USD', version: 1, home: 'NZD', excluded: null };
+  const parts = [{ account: '100', amount: '-3.00' }];
+  const proposal = { id: 'p1', plan: 'x', parts, connection: connection.id, expires: connection.ends, line: bankLine.id, ...line };
+  const held = {
+    query: async (text: string, values?: unknown[]) => {
+      if (text.startsWith('SELECT l.bank_account_id AS account, b.account_id')) return { rows: [line] };
+      if (text.startsWith('SELECT p.id, p.plan')) return { rows: [proposal] };
+      if (text.startsWith('SELECT a.id, a.code, a.name')) return { rows: [...accounts, { id: 'a3', code: '800', name: 'Exchange', type: 'asset', role: 'fx_clearing' }] };
+      if (text.includes('FROM bank_matches')) return { rows: [] };
+      return client.query(text, values);
+    },
+  };
+  const first = web;
+  web = await start({ ...database, withTenant: async (_: string, work: (client: object) => unknown) => work(held) });
+  try {
+    const planned = await send('POST', `/api/bank/lines/${bankLine.id}/coding/plan`, { ...json, ...signedIn }, JSON.stringify({ parts }));
+    assert.deepEqual(JSON.parse(planned.body).error.details, [{ code: 'no_rate', value: 'USD' }]);
+    const waiting = await send('GET', '/api/proposals', signedIn);
+    assert.equal(JSON.parse(waiting.body).proposals[0].problems[0].value, 'USD', waiting.body);
+  } finally {
+    await web.close();
+    web = first;
+  }
+});
+
 test('a coding needs its parts and its plan, and a line of the tenant', async () => {
   const path = `/api/bank/lines/${bankAccount.id}/coding`;
   const post = (letter: string, path: string, body: string, type = 'application/json') => {
