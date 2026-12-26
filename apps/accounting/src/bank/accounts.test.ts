@@ -4,7 +4,7 @@ import { dayAfter, isDate, today } from '../dates.ts';
 import { judgeBankAccount, type NewBankAccount } from './accounts.ts';
 
 const none = null as unknown as string;
-const chart = { id: 'a', type: 'asset', role: null, currency: 'NZD', opened: '2026-03-31', shared: none, taken: false, payroll: false, used: false };
+const chart = { id: 'a', type: 'asset', role: null as string | null, currency: 'NZD', opened: '2026-03-31', shared: none, taken: false, payroll: false, used: false };
 const given: NewBankAccount = {
   code: '100',
   label: 'Cheque',
@@ -21,6 +21,7 @@ test('a bank account is an asset or liability account, once, with lines after th
   assert.deepEqual(codes({ firstDate: '2026-02-02' }, { opened: none, shared: '2026-02-01' }), ['first_date']);
   assert.deepEqual(codes({}, null), ['unknown_account']);
   assert.deepEqual(codes({}, { type: 'income' }), ['account_type']);
+  assert.deepEqual(codes({}, { role: 'tax' }), ['account_type']);
   assert.deepEqual(codes({}, { taken: true }), ['account_taken']);
   assert.deepEqual(codes({}, { payroll: true }), ['payroll_account']);
   assert.deepEqual(codes({ label: 'a\nb', kind: 'savings' }), ['label', 'kind']);

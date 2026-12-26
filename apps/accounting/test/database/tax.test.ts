@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, before, test } from 'node:test';
 import pg from 'pg';
+import { listAccounts } from '../../src/books/views.ts';
 import { exit, run, type Host } from '../../src/commands.ts';
 import { Database } from '../../src/database/database.ts';
 import { loadMigrations, migrate } from '../../src/database/migrations.ts';
@@ -11,6 +12,8 @@ const at = (user: string, database = name) => ({ connectionString: `postgres://$
 const [mine, theirs] = [randomUUID(), randomUUID()];
 
 let server: Database;
+
+const reserved = async (tenant = mine) => (await listAccounts(server, tenant)).filter((account) => account.reserved).map(({ code }) => code);
 
 async function connected(user: string, work: (client: pg.Client) => Promise<unknown>, database = name) {
   const client = new pg.Client(at(user, database));
@@ -104,6 +107,7 @@ test('a role names one fitting account and moves only while that account has no 
   const held = 'SELECT code, role FROM accounts WHERE role IS NOT NULL ORDER BY code';
   assert.deepEqual(await inTenant(held), [{ code: '600', role: 'receivable' }, { code: '820', role: 'tax' }]);
   assert.deepEqual(await inTenant(held, theirs), [{ code: '600', role: 'receivable' }]);
+  assert.deepEqual(await reserved(), ['600', '820']);
   const events = "SELECT reason FROM events WHERE action = 'role_set' ORDER BY seq";
   assert.deepEqual((await inTenant(events)).map(({ reason }) => reason), ['tax', 'receivable', 'tax_removed', 'tax']);
 
@@ -155,6 +159,7 @@ test('a payroll role is booked to an account that then takes no other role', asy
   assert.equal((await set('wages', '478'))[0], exit.done);
   assert.match((await command('payroll-accounts list'))[1], /^wages 478\n/);
   assert.deepEqual(await set('wages', '477'), [exit.done, 'wages is now booked to account 477']);
+  assert.deepEqual((await reserved()).filter((code) => code.startsWith('47')), ['477', '478']);
   await assert.rejects(inTenant('DELETE FROM payroll_accounts'), /permission denied/);
 });
 
