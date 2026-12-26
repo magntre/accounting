@@ -74,9 +74,11 @@ import { UnlockComponent } from './unlock.component.ts';
           @if (asking()) {
             <section aria-label="Undo this journal">
               <p>Undoing books a reversal of this journal. Both stay in the books.</p>
-              <app-unlock (opened)="focus('button.go.undo')" />
+              <app-unlock #lock (opened)="focus('button.go.undo')" />
               <div class="actions">
-                <button type="button" class="go undo" [disabled]="undoing()" (click)="undo(shown.journal.id)">Undo journal</button>
+                @if (lock.unlocked()) {
+                  <button type="button" class="go undo" [disabled]="undoing()" (click)="undo(shown.journal.id)">Undo journal</button>
+                }
                 <button type="button" (click)="asking.set(false)">Keep it</button>
               </div>
             </section>
