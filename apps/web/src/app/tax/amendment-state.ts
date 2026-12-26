@@ -1,8 +1,8 @@
 import { signal } from '@angular/core';
 import { ApiError, type Api } from '../api.ts';
 import { amendmentProblem, withReference } from './filing-view.ts';
-import { decideAmendment, requestAmendment, untakenDues } from './return-api.ts';
-import type { TaxAmendmentAsked, TaxReturnDecision, TaxReturnItem, TaxReturns } from '../../../../../libs/api/src/routes.ts';
+import { decideAmendment, outcomePlan, requestAmendment, untakenDues } from './return-api.ts';
+import type { Moved, TaxAmendmentAsked, TaxReturnDecision, TaxReturnItem, TaxReturns } from '../../../../../libs/api/src/routes.ts';
 
 export type Untaken = { readonly kind: 'unasked' | 'loading' } | { readonly kind: 'ready'; readonly items: readonly TaxReturnItem[] };
 
@@ -12,6 +12,8 @@ export class AmendmentStore {
   readonly #untaken = signal<Untaken>({ kind: 'unasked' });
   readonly #sending = signal(false);
   readonly #problem = signal('');
+  readonly #moved = signal<Moved | undefined>(undefined);
+  readonly moved = this.#moved.asReadonly();
   readonly untaken = this.#untaken.asReadonly();
   readonly sending = this.#sending.asReadonly();
   readonly problem = this.#problem.asReadonly();
@@ -49,8 +51,20 @@ export class AmendmentStore {
     return undefined;
   }
 
+  async plan(id: string): Promise<void> {
+    try {
+      this.#moved.set((await outcomePlan(this.#api, id)).moved);
+    } catch (error) {
+      if (!(error instanceof ApiError)) throw error;
+      this.#moved.set(undefined);
+    }
+  }
+
   async decide(id: string, decision: TaxReturnDecision): Promise<boolean> {
-    return (await this.#send(() => decideAmendment(this.#api, id, decision, this.#currency()))) !== undefined;
+    const bookOn = decision.outcome === 'accepted' ? this.#moved()?.bookedOn : undefined;
+    const answer = await this.#send(() => decideAmendment(this.#api, id, { ...decision, ...(bookOn && { bookOn }) }, this.#currency()));
+    if (!answer && this.#stale) await this.plan(id);
+    return answer !== undefined;
   }
 
   async #send(send: () => Promise<TaxReturns>): Promise<TaxReturns | undefined> {
@@ -70,7 +84,7 @@ export class AmendmentStore {
 
   #refuse(error: unknown): void {
     if (!(error instanceof ApiError)) throw error;
-    this.#stale = error.details.some(({ code }) => code === 'not_untaken');
+    this.#stale = error.details.some(({ code }) => ['not_untaken', 'period_locked', 'book_on'].includes(code));
     this.#problem.set(withReference(amendmentProblem(error), error));
   }
 }

@@ -103,3 +103,30 @@ test('entries in another currency are not listed', async () => {
   assert.deepEqual(store.untaken(), { kind: 'unasked' });
   assert.notEqual(store.problem(), '');
 });
+
+test('an accepted answer is booked on the day the plan named, and a declined one books nothing', async () => {
+  const done: [number, unknown] = [200, { returns: [], next: null }];
+  const { store, bodies } = answering([200, { moved: { bookedOn: '2026-04-01' } }], done, done);
+  await store.plan('new');
+  await store.decide('new', { outcome: 'accepted', decidedOn: '2026-04-09' });
+  await store.decide('new', { outcome: 'declined', decidedOn: '2026-04-09' });
+  assert.deepEqual(bodies, [
+    { outcome: 'accepted', decidedOn: '2026-04-09', bookOn: '2026-04-01' },
+    { outcome: 'declined', decidedOn: '2026-04-09' },
+  ]);
+});
+
+test('when the lock has changed, the day is asked again and the reason stays', async () => {
+  const { store } = answering(refused('period_locked'), [200, { moved: { bookedOn: '2026-05-01' } }]);
+  assert.equal(await store.decide('new', { outcome: 'accepted', decidedOn: '2026-04-09' }), false);
+  assert.equal(store.moved()?.bookedOn, '2026-05-01');
+  assert.match(store.problem(), /What is locked has changed/);
+});
+
+test('a plan that cannot be read names no day, and the answer is sent without one', async () => {
+  const { store, bodies } = answering([502, {}], [200, { returns: [], next: null }]);
+  await store.plan('new');
+  assert.equal(store.moved(), undefined);
+  assert.equal(await store.decide('new', { outcome: 'accepted', decidedOn: '2026-04-09' }), true);
+  assert.deepEqual(bodies, [{ outcome: 'accepted', decidedOn: '2026-04-09' }]);
+});

@@ -192,3 +192,14 @@ test('why a return was not recorded names its period once another is shown', () 
   assert.equal(problemWords(problem, '2026-02-28'), 'Not recorded.');
   assert.equal(problemWords(problem, '2026-04-30'), 'For the period ending 28 Feb 2026: Not recorded.');
 });
+
+test('a refusal for a changed lock asks for the preview again', async () => {
+  for (const code of ['period_locked', 'book_on']) {
+    const { api } = answering(refused(code), [200, { returns: [], next: period }]);
+    assert.equal(await new FilingStore(api, () => 'NZD').file(period.end, { ...filing, bookOn: '2026-04-01' }), 'stale');
+  }
+});
+
+test('the day the preview named is sent with the filing', () => {
+  assert.deepEqual(filingOf('p', '2026-03-05', '', '', '2026-04-01'), { previewId: 'p', filedOn: '2026-03-05', bookOn: '2026-04-01' });
+});
