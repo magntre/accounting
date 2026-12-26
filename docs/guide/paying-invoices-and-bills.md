@@ -24,7 +24,8 @@ the bill under **Purchases**, then **Bills**, and press **Paid another way**.
 2. Give the day it was paid, not after today, and the amount. The amount starts
    as what is still owed; a smaller one leaves the rest owing.
 3. Check **What will be booked**, then press **Record the payment**. When the
-   payment also counts GST, it is listed under the table.
+   payment also counts GST, it is listed under the table. The button is greyed
+   while the table is being worked out.
 
 The payment is listed on the bill as **Other money**. **Take back** beside it
 undoes it: the bill is owed again and the books get a reversing entry. If the
@@ -32,6 +33,11 @@ day is in a locked period, the page offers the first open day instead and the
 button says so. When the button changes to a later day after you pressed it,
 the cursor moves to **Cancel** or **Keep it**, so pressing Enter again books
 nothing.
+
+A payment, or its reversal, may take a moment to reach the ledger. The page says
+so and looks again by itself for about half a minute; after that, load it again.
+**Take back** appears once the payment is in the books. A payment being taken
+back stays counted until the ledger has the reversal.
 
 A bill in another currency than your books cannot be paid this way. Pay it from
 a bank line.

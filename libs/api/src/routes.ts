@@ -973,6 +973,7 @@ export type DocumentPayment = {
   from: 'bank' | 'sender' | 'other';
   id?: string;
   booked: 'booked' | 'pending' | 'not_booked' | 'reversed';
+  undoing?: true;
 };
 
 export type DocumentCredit = {

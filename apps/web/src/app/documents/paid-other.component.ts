@@ -71,7 +71,7 @@ import { PaidOtherStore } from './paid-other-state.ts';
         }
         <div>
           @if (accounts.kind === 'open' && accounts.accounts.length) {
-            <button type="submit" class="go" [disabled]="store.sending()">{{ openDay() ? 'Record it, booked on ' + openDay() : 'Record the payment' }}</button>
+            <button type="submit" class="go" [disabled]="store.sending()" [attr.aria-disabled]="store.preview().kind === 'asking' || null">{{ openDay() ? 'Record it, booked on ' + openDay() : 'Record the payment' }}</button>
           }
           <button type="button" class="quiet" data-close [disabled]="store.sending()" (click)="ask(false)">Cancel</button>
         </div>
@@ -92,6 +92,10 @@ import { PaidOtherStore } from './paid-other-state.ts';
     h3,
     p {
       margin: 0;
+    }
+    button[aria-disabled='true'] {
+      opacity: 0.6;
+      cursor: progress;
     }
     .preview {
       display: grid;
