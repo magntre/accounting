@@ -59,8 +59,8 @@ export function calculateRun(database: Database, actor: Actor, request: Calculat
     const { frequency, from, to, payDate, replaces } = request;
     await client.query(
       `INSERT INTO pay_runs (tenant_id, id, pay_cycle, period_from, period_to, pay_date, replaces, without_hours, calculated_on,
-         calculated_by)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+         calculated_by, employer_name)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, (SELECT name FROM employer_names WHERE tenant_id = $1 ORDER BY id DESC LIMIT 1))`,
       [tenant, id, frequency, from, to, payDate, replaces ?? null, run.withoutHours, run.on, user],
     );
     for (const { employmentId, pay, hoursIds, leaveIds } of run.pays) {

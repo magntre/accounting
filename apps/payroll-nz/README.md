@@ -12,7 +12,7 @@ owns nothing. Both roles and the database are made by whoever runs the server.
 | `migrate` | brings the database up to this release, as its owner |
 | `serve` | runs the [web server](#web-server) |
 | `check` | refuses a database or a role that could get round tenant isolation; every command but `migrate` runs it first |
-| `setup --tenant T --time-zone Z` | records the employer of a tenant, once |
+| `setup --tenant T --time-zone Z [--name NAME]` | records the employer of a tenant, and the name printed on payslips |
 | `employees import --tenant T --by NAME` | reads employees as CSV on standard input |
 | `employees list --tenant T` | writes them as the same CSV |
 | `employments import --tenant T --by NAME` | reads employments as CSV on standard input |
@@ -33,7 +33,9 @@ owns nothing. Both roles and the database are made by whoever runs the server.
 | `users list --tenant T` | lists the users and their roles |
 
 Running `setup` again with the same values does nothing; with another time zone
-it is refused. A wrong tenant or time zone cannot be changed yet. Exit codes: `0`
+it is refused. A wrong tenant or time zone cannot be changed yet. Another
+`--name` changes the name; spaces around it are dropped. A payslip shows the one the employer had when its run
+was calculated, and none if it had none then. Exit codes: `0`
 done, `1` failed, `2` input or settings refused, `3` the check refused the
 database.
 
@@ -275,7 +277,7 @@ under way, for up to `PAYROLL_NZ_WEB_REQUEST_SECONDS`, 30 unless set.
 | `POST api/leave` with `{"employmentId","date","kind","hoursHundredths"}` | 201 `{"id"}` |
 | `POST api/hours/approvals`, `POST api/leave/approvals` with `{"ids"}` | 204 |
 | `GET api/pay-runs?before=` | 50 runs, newest period first, with how many each pays and its gross and net, and `next` |
-| `GET api/pay-run?id=` | the run, a payslip for each employment it pays and whom it leaves out |
+| `GET api/pay-run?id=` | the run, the employer’s name when it was calculated (`employerName`, or `null`), a payslip for each employment it pays and whom it leaves out |
 | `POST api/pay-runs` with `{"frequency","from","payDate","anniversaryDayInPeriod"}` | 201 `{"id"}` |
 | `POST api/pay-runs/approvals` with `{"id"}` | 204 |
 

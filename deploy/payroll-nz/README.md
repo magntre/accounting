@@ -33,8 +33,12 @@ for a short interruption.
 
 ```sh
 ./deploy/payroll-nz/payroll setup --tenant "$(cat /etc/magntre-payroll/tenant)" \
-  --time-zone Pacific/Auckland
+  --time-zone Pacific/Auckland --name "Example Ltd"
 ```
+
+The name is printed on payslips. To change it, run the command again with the new
+one. A payslip keeps the name the employer had when its run was calculated;
+calculate a run again to give it a new one.
 
 ## The web server
 

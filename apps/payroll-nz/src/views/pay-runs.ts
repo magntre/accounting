@@ -21,7 +21,9 @@ export function runsPage(viewing: Viewing, { runs, next }: { readonly runs: read
   return { mayRun: allowed(viewing.viewer.role, 'pay.run'), runs: runs.map((run) => summary(viewing, run)), next };
 }
 
-export function runPage(viewing: Viewing, { run, pays }: { readonly run: StoredRun; readonly pays: readonly StoredPay[] }) {
+type Read = { readonly run: StoredRun; readonly pays: readonly StoredPay[]; readonly employerName: string | null };
+
+export function runPage(viewing: Viewing, { run, pays, employerName }: Read) {
   const byId = new Map(viewing.employments.map((employment) => [employment.id, employment]));
   const order = new Map(viewing.employments.map((employment, index) => [employment.id, index]));
   const person = (id: string) => {
@@ -30,6 +32,7 @@ export function runPage(viewing: Viewing, { run, pays }: { readonly run: StoredR
   };
   const inOrder = <T>(all: readonly T[], id: (one: T) => string) => [...all].sort((one, other) => order.get(id(one))! - order.get(id(other))!);
   return {
+    employerName,
     run: summary(viewing, run),
     pays: inOrder(pays, ({ employmentId }) => employmentId).map(({ employmentId, pay }) => ({
       ...person(employmentId),
