@@ -17,10 +17,9 @@ keep it for seven years or more.
 - A file is never changed or removed. A link joins it to a bank line, a document
   or a journal by hand. A link is only ever marked removed. A link to a bank
   line belongs to the line, not to one coding, so it stays through an undo.
-- Each tenant has a quota, 2 GiB by default and at most 3 GiB, and is warned from
-  80%. The limit is there because the export is one ZIP archive without ZIP64,
-  which ends at 4 GiB. When the export carries more, the quota becomes a plain
-  setting.
+- Each tenant has a quota, a plain setting of 2 GiB by default, and is warned
+  from 80%. It was capped at 3 GiB while the export was a ZIP archive without
+  ZIP64, which ends at 4 GiB.
 - The export holds each file, unchanged, as `files/<sha256>` with the extension
   of its type. The tables of files and links are in it as CSV without the bytes.
 - A file is uploaded as the whole body of a request. A refused session,

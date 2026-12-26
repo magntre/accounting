@@ -43,7 +43,7 @@ export function webSettings(env: Env, now = Date.now()): WebSettings {
     authenticatorKeys: authenticatorKeys(env),
     assistants: assistants(env),
     csvBytes: server.count(env, 'ACCOUNTING_WEB_CSV_BYTES', 256 * 1024),
-    fileQuotaBytes: server.count(env, 'ACCOUNTING_WEB_FILE_QUOTA_MIB', 2048, 3072) * 1024 * 1024,
+    fileQuotaBytes: server.count(env, 'ACCOUNTING_WEB_FILE_QUOTA_MIB', 2048) * 1024 * 1024,
     rates: rateSettings(env),
     tenant: env.ACCOUNTING_TENANT_FILE ? tenantIn(env.ACCOUNTING_TENANT_FILE) : null,
   };
