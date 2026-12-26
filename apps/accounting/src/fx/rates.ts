@@ -69,7 +69,7 @@ export async function rateOn(
   );
   if (rows.length) return rows[0];
   const message = `there is no ${currency} rate for ${date} or the ${maxAgeDays} days before it`;
-  return refused({ code: 'no_rate', message });
+  return refused({ code: 'no_rate', value: currency, message });
 }
 
 async function append(client: PoolClient, tenant: string, by: Actor, rows: RateRow[], stored: Numbered[]) {
