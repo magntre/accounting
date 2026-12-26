@@ -8,5 +8,7 @@
 !proto
 !apps/accounting
 !apps/web
+!apps/payroll-nz
+!apps/payroll-nz-web
 !nx.json
 !tsconfig.base.json

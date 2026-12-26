@@ -1,0 +1,144 @@
+x-offline: &offline
+  pull_policy: never
+  networks: [back]
+  logging:
+    driver: json-file
+    options:
+      max-size: 100m
+      max-file: "5"
+
+x-service: &service
+  <<: *offline
+  restart: unless-stopped
+
+x-hardened: &hardened
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+x-payroll: &payroll
+  image: ${PAYROLL_NZ_IMAGE:-magntre-payroll-nz:magntre-payroll}
+
+x-web-settings: &web-settings
+  - path: ${PAYROLL_HOME:?}/web.env
+    required: false
+
+x-database: &database
+  PAYROLL_NZ_DATABASE: postgres://payroll_nz_server@postgres:5432/payroll_nz
+  PAYROLL_NZ_DATABASE_PASSWORD_FILE: /pki/database.password
+  NODE_EXTRA_CA_CERTS: /pki/database-ca.pem
+
+services:
+  files:
+    image: &postgres postgres:19.0@sha256:a3b48114862b375a73475637947e96ac529f8833eb805f85e9b3c7257e5f03e8
+    pull_policy: never
+    profiles: [setup]
+    network_mode: none
+    entrypoint: ["sh", "/deploy/payroll-nz/files.sh"]
+    volumes:
+      - ../certificates.sh:/deploy/certificates.sh:ro
+      - ./files.sh:/deploy/payroll-nz/files.sh:ro
+      - ${PAYROLL_HOME:?}:/bundle
+      - ${PAYROLL_CA:?}:/ca
+
+  expiry:
+    <<: *hardened
+    image: *postgres
+    user: "65534:0"
+    pull_policy: never
+    profiles: [setup]
+    network_mode: none
+    entrypoint: ["sh", "/deploy/expiry.sh"]
+    volumes:
+      - ../expiry.sh:/deploy/expiry.sh:ro
+      - ${PAYROLL_HOME:?}:/bundle:ro
+
+  postgres:
+    <<: *service
+    image: *postgres
+    environment:
+      POSTGRES_PASSWORD_FILE: /etc/magntre-postgres/superuser.password
+    command:
+      - postgres
+      - -c
+      - ssl=on
+      - -c
+      - ssl_cert_file=/etc/magntre-postgres/server.pem
+      - -c
+      - ssl_key_file=/etc/magntre-postgres/server.key
+      - -c
+      - ssl_min_protocol_version=TLSv1.3
+      - -c
+      - ssl_groups=MLKEM1024
+      - -c
+      - ssl_tls13_ciphers=TLS_AES_256_GCM_SHA384
+      - -c
+      - hba_file=/etc/magntre-postgres/pg_hba.conf
+      - -c
+      - log_statement=none
+      - -c
+      - log_min_error_statement=panic
+      - -c
+      - log_error_verbosity=terse
+      - -c
+      - log_min_duration_statement=500ms
+      - -c
+      - log_parameter_max_length=0
+      - -c
+      - log_parameter_max_length_on_error=0
+    volumes:
+      - database:/var/lib/postgresql
+      - ${PAYROLL_HOME:?}/postgres:/etc/magntre-postgres:ro
+    healthcheck:
+      test: ["CMD-SHELL", "grep -qx postgres /proc/1/comm && gosu postgres pg_isready"]
+      interval: 2s
+      retries: 60
+
+  migrate:
+    <<: [*offline, *hardened, *payroll]
+    profiles: [setup]
+    command: ["migrate"]
+    environment:
+      PAYROLL_NZ_MIGRATOR_DATABASE: postgres://payroll_nz_migrator@postgres:5432/payroll_nz
+      PAYROLL_NZ_MIGRATOR_DATABASE_PASSWORD_FILE: /pki/database.password
+      NODE_EXTRA_CA_CERTS: /pki/database-ca.pem
+    volumes:
+      - ${PAYROLL_HOME:?}/migrator:/pki:ro
+
+  payroll:
+    <<: [*offline, *hardened, *payroll]
+    profiles: [setup]
+    env_file: *web-settings
+    environment: *database
+    volumes:
+      - ${PAYROLL_HOME:?}/app:/pki:ro
+
+  web:
+    <<: [*service, *hardened, *payroll]
+    profiles: [web]
+    command: ["serve"]
+    mem_limit: 1g
+    pids_limit: 256
+    networks: [back, front]
+    ports:
+      - "${PAYROLL_WEB_ADDRESS:-127.0.0.1}:${PAYROLL_WEB_PORT:-443}:8443"
+    env_file: *web-settings
+    environment:
+      <<: *database
+      PAYROLL_NZ_WEB_LISTEN: 0.0.0.0:8443
+      PAYROLL_NZ_WEB_CERT: /web/server.pem
+      PAYROLL_NZ_WEB_KEY: /web/server.key
+    volumes:
+      - ${PAYROLL_HOME:?}/app:/pki:ro
+      - ${PAYROLL_HOME:?}/web:/web:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+networks:
+  back:
+    internal: true
+  front:
+
+volumes:
+  database:
