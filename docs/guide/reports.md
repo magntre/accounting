@@ -9,6 +9,7 @@ and saved with **Download CSV**, which a spreadsheet can open.
 | Balance sheet | What the business has and owes, on one day |
 | Trial balance | Every account's balance on one day, debits against credits |
 | Owed by age | Who owes you and whom you owe, by how late |
+| Currency position | What you hold and owe in other currencies, and the gain or loss at a day's rate |
 
 ## Show one
 
@@ -44,6 +45,13 @@ either holds money that cannot be converted, no change is shown. A sheet with
 money in another currency may still change, even when the ledger takes no more
 entries for its date, since a rate can be added or corrected later. The downloaded file says which rate each
 balance took.
+
+**Currency position** lists each account in another currency, and what is owed
+to you and by you in each: the balance, the NZ dollars it was booked at, the
+exchange rate of the day with its own date and source, what it is worth at that
+rate, and the gain or loss between the two. Nothing is posted and no tax is
+worked out. A currency with no rate for the day or the few days before it stops
+the whole report. Ask the person who runs the server to add the rate.
 
 ## Check what is not in them
 

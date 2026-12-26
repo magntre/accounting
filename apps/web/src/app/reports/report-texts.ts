@@ -62,6 +62,13 @@ export function unsettledNotes({ count, postings }: Unsettled, where = 'these fi
   return { refused: '', waiting: count ? `${bookings(count)} ${be(count)} still on the way to the ledger and not in ${where} yet.` : '' };
 }
 
+export function positionProblem(error: ApiError): string {
+  const refused = (given: string) => error.details.find(({ code }) => code === given);
+  if (refused('no_rate')) return 'A currency held or owed has no exchange rate for this day or the few days before it. Choose another day, or ask the person who runs the server to add the rate.';
+  if (refused('too_large')) return 'A value is too large to work out at this day. Ask the person who runs the server.';
+  return reportProblem(error);
+}
+
 export function reportProblem(error: ApiError, chosen = true): string {
   const refused = (given: string) => error.details.some(({ code }) => code === given);
   if (refused('no_books')) return 'The books are not set up yet.';
