@@ -12,9 +12,9 @@ import type { Part } from './parts.ts';
 
 const moneyIn = (currency: string) => (amount: bigint | string) => ({ amount: String(amount), currency });
 
-type Asked = { tenant: string; line: string; parts: Part[]; maxAgeDays: number; about?: Annotation; late?: Late };
+type Asked = { tenant: string; line: string; parts: Part[]; maxAgeDays: number; about?: Annotation; late?: Late; digest?: typeof planDigest };
 
-export async function shownPlan(database: Database, { tenant, line, parts, maxAgeDays, about, late = {} }: Asked): Promise<CodingPlan | Refused> {
+export async function shownPlan(database: Database, { tenant, line, parts, maxAgeDays, about, late = {}, digest = planDigest }: Asked): Promise<CodingPlan | Refused> {
   const planned = await onFirstOpenDay(late, (on) => planCoding(database, tenant, line, parts, maxAgeDays, about, on));
   if ('refused' in planned) return planned;
   const { date, booked, result, rows, paid } = planned;
@@ -24,7 +24,7 @@ export async function shownPlan(database: Database, { tenant, line, parts, maxAg
   const moved = booked === date ? undefined : await movedPlan(database, tenant, booking, result, gstDay);
   const money = moneyIn(planned.currency);
   return {
-    plan: planDigest(line, planned),
+    plan: digest(line, planned),
     date: planned.date,
     amount: money(planned.amount),
     rate: planned.valued?.rate ?? null,

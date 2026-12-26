@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { planDigest, type Planned } from './coding.ts';
+import { planDigest, proposedDigest, type Planned } from './coding.ts';
 
 const planned: Planned = {
   date: '2026-05-01',
@@ -39,5 +39,6 @@ test('the digest of a plan changes with anything that was shown or would be book
   for (const change of changed) assert.notEqual(planDigest('line', { ...planned, ...change }), digest);
   assert.notEqual(planDigest('other', planned), digest);
   assert.equal(planDigest('line', { ...planned, booked: planned.date }), digest);
+  assert.equal(proposedDigest('line', { ...planned, booked: '2030-01-01' }), digest);
   assert.equal(planDigest('LINE', { ...planned, names: new Map([...planned.names, ['other', 'Other']]) }), digest);
 });

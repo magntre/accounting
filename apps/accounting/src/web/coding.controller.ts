@@ -148,19 +148,26 @@ export class CodingController {
   @Needs(saveCodings)
   async proposals(@Req() request: SignedInRequest): Promise<WaitingProposals> {
     const { tenant, user } = request.session!;
-    const asked = { tenant, user, permits: this.#permits, maxAgeDays: this.#maxAgeDays, now: new Date() };
+    const late = await this.#late(request, undefined);
+    const asked = { tenant, user, permits: this.#permits, maxAgeDays: this.#maxAgeDays, now: new Date(), late };
     return { proposals: await waitingProposals(this.#database, asked) };
   }
 
   @Post(routes.proposalConfirm)
   @HttpCode(200)
   @Needs(saveCodings)
-  async confirm(@Req() request: SignedInRequest, @Param('proposal') proposal: string, @Body() body: unknown): Promise<CodingSaved> {
+  async confirm(
+    @Req() request: SignedInRequest,
+    @Query() query: Record<string, unknown>,
+    @Param('proposal') proposal: string,
+    @Body() body: unknown,
+  ): Promise<CodingSaved> {
     const { tenant, user } = request.session!;
     const { plan } = fields(body);
     if (typeof plan !== 'string') throw new ApiError('bad_request');
     const asked = { tenant, user, proposal, seen: plan, permits: this.#permits, maxAgeDays: this.#maxAgeDays, now: new Date() };
-    const saved = await confirmProposal(this.#database, asked);
+    const late = await this.#late(request, query.bookOn);
+    const saved = await confirmProposal(this.#database, { ...asked, late });
     if ('refused' in saved) throw rejected(saved);
     return saved;
   }
