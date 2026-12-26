@@ -2,105 +2,107 @@ import { Component, effect, inject, input, signal, untracked } from '@angular/co
 import { Router, RouterLink } from '@angular/router';
 import { formatDay } from '../../../../../libs/web/src/format.ts';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
+import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 import { API } from '../services.ts';
 import { RunsStore } from './runs-state.ts';
 import { frequencyNames, money, standingOf } from './runs.ts';
 
 @Component({
   selector: 'app-runs',
-  imports: [NoticeComponent, RouterLink],
+  imports: [NoticeComponent, PageComponent, RouterLink],
   template: `
-    <h1 tabindex="-1">Pay runs</h1>
-    @let now = store.state();
-    @if (now.kind === 'failed') {
-      @if (now.problem) {
-        <app-notice wrong>{{ now.problem }}</app-notice>
-      }
-      <app-notice wrong>
-        The pay runs could not be loaded.
-        @if (now.reference) {
-          Reference: {{ now.reference }}
+    <app-page heading="Pay runs">
+      @let now = store.state();
+      @if (now.kind === 'failed') {
+        @if (now.problem) {
+          <app-notice wrong>{{ now.problem }}</app-notice>
         }
-      </app-notice>
-      <button type="button" (click)="store.reload()">Try again</button>
-    } @else if (now.kind === 'ready') {
-      @let shown = now.view;
-      @if (now.problem) {
         <app-notice wrong>
-          {{ now.problem }}
-          @for (reason of now.reasons; track $index) {
-            <div>{{ reason }}</div>
+          The pay runs could not be loaded.
+          @if (now.reference) {
+            Reference: {{ now.reference }}
           }
         </app-notice>
-      }
-      @if (shown.runs.length) {
-        <table class="rows">
-          <thead>
-            <tr>
-              <th scope="col">Period</th>
-              <th scope="col">Pay date</th>
-              <th scope="col">People</th>
-              <th scope="col" class="amount">Gross</th>
-              <th scope="col" class="amount">Net</th>
-              <th scope="col">Standing</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (run of shown.runs; track run.id) {
-              <tr>
-                <td><a routerLink="/pay-run" [queryParams]="{ id: run.id }">{{ day(run.from) }} to {{ day(run.to) }}</a> <span class="muted">{{ frequencies[run.frequency] }}</span></td>
-                <td class="day">{{ day(run.payDate) }}</td>
-                <td>{{ run.paid }}</td>
-                <td class="amount">{{ money(run.gross) }}</td>
-                <td class="amount">{{ money(run.net) }}</td>
-                <td>{{ standing(run) }}</td>
-              </tr>
+        <button type="button" (click)="store.reload()">Try again</button>
+      } @else if (now.kind === 'ready') {
+        @let shown = now.view;
+        @if (now.problem) {
+          <app-notice wrong>
+            {{ now.problem }}
+            @for (reason of now.reasons; track $index) {
+              <div>{{ reason }}</div>
             }
-          </tbody>
-        </table>
-      } @else {
-        <p>No pay runs here.</p>
-      }
-      <p class="pages">
-        @if (before()) {
-          <a routerLink=".">Newest runs</a>
+          </app-notice>
         }
-        @if (shown.next) {
-          <a routerLink="." [queryParams]="{ before: shown.next }">Older runs</a>
-        }
-      </p>
-      @if (shown.mayRun && !adding()) {
-        <p><button type="button" (click)="adding.set(true)">Calculate a run</button></p>
-      }
-      @if (adding()) {
-        <form class="pair" (submit)="calculate($event)">
-          <h2>Calculate a run</h2>
-          <label>
-            Pay cycle
-            <select name="frequency">
-              @for (cycle of cycles; track cycle[0]) {
-                <option [value]="cycle[0]">{{ cycle[1] }}</option>
+        @if (shown.runs.length) {
+          <table class="rows">
+            <thead>
+              <tr>
+                <th scope="col">Period</th>
+                <th scope="col">Pay date</th>
+                <th scope="col">People</th>
+                <th scope="col" class="amount">Gross</th>
+                <th scope="col" class="amount">Net</th>
+                <th scope="col">Standing</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (run of shown.runs; track run.id) {
+                <tr>
+                  <td><a routerLink="/pay-run" [queryParams]="{ id: run.id }">{{ day(run.from) }} to {{ day(run.to) }}</a>&ngsp;<span class="muted">{{ frequencies[run.frequency] }}</span></td>
+                  <td class="day">{{ day(run.payDate) }}</td>
+                  <td>{{ run.paid }}</td>
+                  <td class="amount">{{ money(run.gross) }}</td>
+                  <td class="amount">{{ money(run.net) }}</td>
+                  <td>{{ standing(run) }}</td>
+                </tr>
               }
-            </select>
-          </label>
-          <label>
-            First day of the period
-            <input name="from" type="date" />
-          </label>
-          <label>
-            Pay date
-            <input name="payDate" type="date" />
-          </label>
-          <label class="check"><input name="anniversary" type="checkbox" /> A regional anniversary day falls in the period</label>
-          <p>
-            <button class="go" type="submit" [disabled]="now.busy">Calculate</button>
-            <button type="button" (click)="adding.set(false)">Cancel</button>
-          </p>
-        </form>
+            </tbody>
+          </table>
+        } @else {
+          <p>No pay runs here.</p>
+        }
+        <p class="pages">
+          @if (before()) {
+            <a routerLink=".">Newest runs</a>
+          }
+          @if (shown.next) {
+            <a routerLink="." [queryParams]="{ before: shown.next }">Older runs</a>
+          }
+        </p>
+        @if (shown.mayRun && !adding()) {
+          <p><button type="button" (click)="adding.set(true)">Calculate a run</button></p>
+        }
+        @if (adding()) {
+          <form class="pair" (submit)="calculate($event)">
+            <h2>Calculate a run</h2>
+            <label>
+              Pay cycle
+              <select name="frequency">
+                @for (cycle of cycles; track cycle[0]) {
+                  <option [value]="cycle[0]">{{ cycle[1] }}</option>
+                }
+              </select>
+            </label>
+            <label>
+              First day of the period
+              <input name="from" type="date" />
+            </label>
+            <label>
+              Pay date
+              <input name="payDate" type="date" />
+            </label>
+            <label class="check"><input name="anniversary" type="checkbox" /> A regional anniversary day falls in the period</label>
+            <p>
+              <button class="go" type="submit" [disabled]="now.busy">Calculate</button>
+              <button type="button" (click)="adding.set(false)">Cancel</button>
+            </p>
+          </form>
+        }
+      } @else {
+        <p class="muted" role="status">Loading…</p>
       }
-    } @else {
-      <p class="muted" role="status">Loading…</p>
-    }
+    </app-page>
   `,
   styles: `
     .pages {

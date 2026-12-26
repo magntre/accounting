@@ -9,6 +9,7 @@ import { money, standingOf, worked } from './runs.ts';
 @Component({
   selector: 'app-run',
   imports: [NoticeComponent, RouterLink],
+  host: { class: 'sheet' },
   template: `
     <h1 class="no-print" tabindex="-1">Pay run</h1>
     @let now = store.state();
@@ -98,6 +99,9 @@ import { money, standingOf, worked } from './runs.ts';
     }
   `,
   styles: `
+    :host {
+      display: block;
+    }
     .about,
     .payslip {
       display: flex;

@@ -32,9 +32,7 @@ import { SESSION } from './services.ts';
             }
           </app-notice>
         }
-        <div class="sheet">
-          <router-outlet />
-        </div>
+        <router-outlet />
       </main>
     }
   `,
@@ -68,6 +66,9 @@ import { SESSION } from './services.ts';
       flex-direction: column;
       gap: var(--s3);
       padding-top: var(--s2);
+    }
+    router-outlet {
+      display: contents;
     }
     .skip {
       position: absolute;
