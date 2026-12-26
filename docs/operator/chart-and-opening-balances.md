@@ -74,7 +74,7 @@ run it again with `--book`, and with a difference also `--difference=X`, as the
 first run printed it.
 
 Where bank accounts exist, the date must be the day before their first date (see
-[bank accounts](README.md#bank-accounts-and-statement-files)), or the command refuses with `bank_first_date`. Where a journal stands,
+[bank accounts](bank-accounts-and-coding.md#bank-accounts-and-statement-files)), or the command refuses with `bank_first_date`. Where a journal stands,
 the date must be before it, or the command refuses with
 `journal_before_opening`.
 
