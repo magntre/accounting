@@ -48,6 +48,20 @@ A report does say when bookings are still on their way or were refused. The CSV
 says it in its **note** column, also when there is nothing else to list: the file
 then has one row with only the note.
 
+## Booked later
+
+Something dated in a locked period is booked on the first open day, so the
+balances of a day before that do not have it. **Owed by age** still lists such an
+invoice or bill under its own date, and so differs from its control account.
+The downloaded file of
+**Balance sheet** and of **Owed by age** lists what is dated on or before the
+report's date and booked after it, with both dates: on the balance sheet for
+each bank account, and on owed by age for what is owed to and by you. Bookings
+still on their way are listed too, refused and conflicted ones are not.
+
+An amount there has the sign of the figure it would add to: money into a bank
+account, or more owed to or by you, is positive.
+
 ## Who was paid, in the downloaded entries
 
 The downloaded entries of an account have a **contact** and a **line note**

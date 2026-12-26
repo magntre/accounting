@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import type { Database } from '../database/database.ts';
 import type { Reads } from '../reports/trial-balance.ts';
-import { allLines, buildTaxAccountCheck, mostLines, mostReadMillis, type Line, type Posted, type Read } from './account-check.ts';
+import { allLines, buildTaxAccountCheck, mostLines, mostReadMillis, taxAccountCheck, type Line, type Posted, type Read } from './account-check.ts';
 import { asTheLedger } from '../../test/ledger-refusals.ts';
 
 const line = (entryId: string, credit: bigint, date = '2025-05-01', currency = 'NZD'): Line => ({
@@ -144,4 +145,29 @@ test('every page of the account is read, up to a limit of lines and of time, and
   const late = await slow.read(mostReadMillis / 2);
   assert.equal('refused' in late && late.refused[0].code, 'too_large');
   assert.equal(slow.asked.length, 2);
+});
+
+test('tax booked after the date is listed, as more owed', () => {
+  const late = { account: 'a', role: 'tax', bank: false, code: '820', name: 'GST', kind: 'bank', currency: 'NZD' };
+  const rows = [{ ...late, date: '2025-05-30', bookedOn: '2025-06-01', debit: '-150000' }];
+  assert.deepEqual(buildTaxAccountCheck(read({ late: rows })).bookedLater?.totals, [{ amount: '150000', currency: 'NZD' }]);
+  assert.equal('bookedLater' in buildTaxAccountCheck(read({})), false);
+});
+
+test('the check reads what was booked later on the tax account', async () => {
+  const late = { role: 'tax', date: '2025-12-30', bookedOn: '2026-01-05', kind: 'coding', currency: 'NZD', debit: '-1500' };
+  const database = {
+    withTenant: async (_: string, work: (client: object) => unknown) =>
+      work({
+        query: async (text: string) => {
+          if (text.startsWith('SELECT ledger_id')) return { rows: [{ ledgerId: 'ledger', currency: 'NZD' }] };
+          if (text.startsWith('SELECT a.id AS account')) return { rows: [late] };
+          if (text.startsWith('SELECT a.id')) return { rows: [{ code: '820', name: 'GST', role: 'tax' }] };
+          return { rows: text.includes('AS pending') ? [{ pending: '0' }] : [] };
+        },
+      }),
+  } as unknown as Database;
+  const found = await taxAccountCheck(database, asTheLedger({}) as unknown as Reads, 't', '2025-12-31');
+  assert.ok(!('refused' in found));
+  assert.deepEqual(found.bookedLater?.totals, [{ amount: '1500', currency: 'NZD' }]);
 });

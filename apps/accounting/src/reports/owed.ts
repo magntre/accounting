@@ -4,6 +4,7 @@ import type { Database } from '../database/database.ts';
 import type { Kind } from '../documents/items.ts';
 import { decimalsOf } from '../money.ts';
 import { refused, type Refused } from '../refusal.ts';
+import { bookedLater, lateRows, type LateRow } from './booked-later.ts';
 import { books } from './reports.ts';
 import { readRows, type ChartAccount, type Read, type Reads } from './trial-balance.ts';
 
@@ -40,7 +41,7 @@ const compare = (left: string, right: string) => (left < right ? -1 : left > rig
 const money = (amount: bigint, currency: string): Money => ({ amount: String(amount), currency });
 const added = <Key>(sums: Map<Key, bigint>, key: Key, amount: bigint) => sums.set(key, (sums.get(key) ?? 0n) + amount);
 
-function side(kind: Kind, stored: Stored[], chart: Control[], read: Read, date: string): OwedSide {
+function side(kind: Kind, stored: Stored[], chart: Control[], read: Read, date: string, late: LateRow[]): OwedSide {
   const account = chart.find(({ role }) => role === roles[kind]);
   const open = stored
     .filter((document) => document.kind === kind)
@@ -77,7 +78,9 @@ function side(kind: Kind, stored: Stored[], chart: Control[], read: Read, date: 
     added(booked, row.currency, sign * (BigInt(row.debits) - BigInt(row.credits)));
   }
   const currencies = [...new Set([...sums.keys(), ...booked.keys()])].sort();
+  const later = bookedLater(late.filter(({ role }) => role === roles[kind]), kind === 'bill');
   return {
+    ...(later && { bookedLater: later }),
     code: account?.code ?? null,
     contacts: [...contacts].map(([name, held]) => ({ name, documents: held.map(({ document }) => document) })),
     totals: [...sums.keys()].sort().map((currency) => ({
@@ -104,8 +107,14 @@ function side(kind: Kind, stored: Stored[], chart: Control[], read: Read, date: 
   };
 }
 
-export function buildOwed(stored: Stored[], chart: Control[], read: Read, date: string): Pick<Owed, 'receivable' | 'payable'> {
-  return { receivable: side('invoice', stored, chart, read, date), payable: side('bill', stored, chart, read, date) };
+export function buildOwed(
+  stored: Stored[],
+  chart: Control[],
+  read: Read,
+  date: string,
+  late: LateRow[] = [],
+): Pick<Owed, 'receivable' | 'payable'> {
+  return { receivable: side('invoice', stored, chart, read, date, late), payable: side('bill', stored, chart, read, date, late) };
 }
 
 const reversedBy = (posting: string) => `EXISTS (SELECT FROM postings r WHERE r.tenant_id = ${posting}.tenant_id
@@ -176,9 +185,10 @@ export async function owed(database: Database, ledger: Reads, tenant: string, da
   const held = await books<Control>(database, tenant, date);
   if ('refused' in held) return held;
   const { ledgerId, currency, chart, unsettled } = held;
-  const { opened, stored } = await database.withTenant(tenant, async (client) => ({
+  const { opened, stored, late } = await database.withTenant(tenant, async (client) => ({
     opened: (await client.query<{ date: string }>(openedOn, [tenant])).rows.at(0)?.date,
     stored: (await client.query<Stored>(openOn, [tenant, date])).rows,
+    late: await lateRows(client, tenant, date),
   }));
   if (opened && date < opened) return refused({ code: 'before_opening', message: `the books start on ${opened}` });
   if (stored.length > mostDocuments) return refused({ code: 'too_large', message: 'too many documents are open to list' });
@@ -189,7 +199,7 @@ export async function owed(database: Database, ledger: Reads, tenant: string, da
     currency,
     oneMoment: read.oneMoment,
     final: read.final,
-    ...buildOwed(stored, controls, read, date),
+    ...buildOwed(stored, controls, read, date, late),
     unsettled,
   };
 }

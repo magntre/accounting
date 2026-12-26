@@ -45,6 +45,7 @@ import { likelyTwice } from '../../src/documents/likely.ts';
 import { planApproval } from '../../src/documents/approve.ts';
 import { createDraft, readFields } from '../../src/documents/drafts.ts';
 import { voidBill } from '../../src/documents/void.ts';
+import { lateRows } from '../../src/reports/booked-later.ts';
 import { asTheLedger } from '../ledger-refusals.ts';
 import { entries } from '../zip-entries.ts';
 
@@ -1227,6 +1228,17 @@ test('a bank line dated in a locked period is coded on the first open day and ke
       FROM postings p JOIN tax_dues d ON d.tenant_id = p.tenant_id AND d.posting_id = p.id WHERE p.id = '${saved.id}'`),
     [{ booked: '2024-07-01', dated: '2024-06-20', due: '2024-06-20' }],
   );
+  const listed = async (day: string) => {
+    const rows = await server.withTenant(mine, (client) => lateRows(client, mine, day));
+    return rows.filter((row) => row.bank && row.date === '2024-06-20').map((row) => [row.bookedOn, row.debit]);
+  };
+  assert.deepEqual(await listed('2024-06-30'), [['2024-07-01', '-11500']]);
+  assert.deepEqual(await listed('2024-06-20'), [['2024-07-01', '-11500']]);
+  assert.deepEqual([await listed('2024-06-19'), await listed('2024-07-01')], [[], []]);
   const again = await saveCoding(server, mine, found, parts, { ...who, late: { ...late, lockedThrough: '2024-07-31' } });
   assert.equal('refused' in again && again.refused[0].code, 'coded');
+  const taxed = await server.withTenant(mine, (client) => lateRows(client, mine, '2024-06-30'));
+  assert.ok(taxed.some((row) => row.role === 'tax' && row.date === '2024-06-20'));
+  await inTenant(`UPDATE postings SET state = 'conflicted' WHERE id = '${saved.id}'`);
+  assert.deepEqual(await listed('2024-06-30'), []);
 });

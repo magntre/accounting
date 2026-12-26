@@ -1,6 +1,7 @@
 import type { BalanceSheet, Figure, StatementSection } from '../../../../libs/api/src/routes.ts';
 import type { AccountType, ReportLines } from '../countries/report.ts';
 import type { Database } from '../database/database.ts';
+import { bankBookedLater, lateRows } from './booked-later.ts';
 import { holds, importedYear, marksOf, placedEverywhere } from './imported.ts';
 import type { Rate } from '../fx/rate.ts';
 import { rateOn } from '../fx/rates.ts';
@@ -171,7 +172,9 @@ export async function balanceSheet(
   const all = [current, earlier].filter((held) => held !== undefined);
   const built = buildBalanceSheet(placedEverywhere(chart), reportLines, currency, current.balances, earlier?.balances ?? null);
   const byRate = built.converted.length > 0 || built.unconverted.length > 0;
+  const banks = bankBookedLater(await database.withTenant(tenant, (client) => lateRows(client, tenant, date)));
   return {
+    ...(banks.length && { bookedLater: banks }),
     date,
     comparedWith: earlier ? previous : null,
     currency,

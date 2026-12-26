@@ -135,6 +135,7 @@ function statementCsv(
   before: string,
   totals: [string, Figure][],
   months: string[] = [],
+  after: Cell[][] = [],
 ): string {
   const { sections, unconverted, currency, changedWhileReading, oneMoment } = report;
   const converted = 'converted' in report ? report.converted : [];
@@ -191,6 +192,7 @@ function statementCsv(
         `${held.debit ? 'debit' : 'credit'}, not in the totals`,
         ...months.map(() => ''),
       ]),
+      ...after,
     ],
   );
 }
@@ -205,10 +207,12 @@ export function profitAndLossCsv(report: ProfitAndLoss): string {
   return statementCsv(report, 'year earlier', totals, months);
 }
 
+const bookedAfter = (bookedOn: string) => `booked on ${bookedOn}, after the date of this report`;
+
 export function owedCsv(report: Owed): string {
   const note = notes(report, report.oneMoment);
   const sides = [['owed to us', report.receivable], ['owed by us', report.payable]] as const;
-  const rows = sides.flatMap(([side, { contacts, totals, control }]) => [
+  const rows = sides.flatMap(([side, { contacts, totals, control, bookedLater }]) => [
     ...contacts.flatMap(({ name, documents }) =>
       documents.map(({ number, date, dueDate, age, currency, owing, notBooked }) => [
         side,
@@ -249,11 +253,37 @@ export function owedCsv(report: Owed): string {
         note,
       ]),
     ),
+    ...(bookedLater?.entries ?? []).map(({ date, bookedOn, kind, amount: late }) => [
+      side,
+      `Booked later: ${kind}`,
+      '',
+      date,
+      '',
+      late.currency,
+      ...ages.map(() => ''),
+      amount(late),
+      '',
+      bookedAfter(bookedOn),
+    ]),
   ]);
   const header = ['side', 'contact', 'number', 'date', 'due date', 'currency'];
   return noted([...header, 'not yet due', '1 to 30', '31 to 60', '61 to 90', 'over 90', 'owing', 'paid not booked', 'note'], rows, note);
 }
 
 export function balanceSheetCsv(report: BalanceSheet): string {
-  return statementCsv(report, 'previous balance date', [['Assets less liabilities and equity', report.difference]]);
+  const late = (report.bookedLater ?? []).flatMap(({ code, name, entries }) =>
+    entries.map(({ date, bookedOn, kind, amount: moved }) => [
+      'booked later',
+      `${kind} dated ${date}`,
+      '',
+      code,
+      name,
+      moved.currency,
+      amount(moved),
+      '',
+      '',
+      bookedAfter(bookedOn),
+    ]),
+  );
+  return statementCsv(report, 'previous balance date', [['Assets less liabilities and equity', report.difference]], [], late);
 }

@@ -145,7 +145,7 @@ test('a difference is shown, and a foreign balance is listed and left out', () =
 
 const march = { startsOn: '2000-01-01', balanceMonth: 3 };
 
-function books(history: object[], opened?: string, imports: Record<string, object[]> = {}, rates: object[] = [], wanted: unknown[][] = []) {
+function books(history: object[], opened?: string, imports: Record<string, object[]> = {}, rates: object[] = [], wanted: unknown[][] = [], late: object[] = []) {
   const answers: [RegExp, object[]][] = [
     [/^SELECT country/, [{ country: 'NZ' }]],
     [/^SELECT starts_on/, history],
@@ -155,6 +155,7 @@ function books(history: object[], opened?: string, imports: Record<string, objec
     [/^SELECT a\.id, a\.code/, chart],
     [/^SELECT external_id/, []],
     [/FROM rates/, rates],
+    [/^SELECT a\.id AS account/, late],
   ];
   const query = async (text: string, values: string[] = []) => {
     if (/FROM rates/.test(text)) wanted.push(values.slice(1));
@@ -180,6 +181,17 @@ async function asked(date: string, { compare = true, history = [march] as object
   assert.ok(!('refused' in found), JSON.stringify(found));
   return found;
 }
+
+test('the sheet lists what left a bank account before its date and was booked after it', async () => {
+  const row = { account: 'a', role: null, bank: true, code: '100', name: 'Cheque', kind: 'bank', currency: 'NZD' };
+  const late = [{ ...row, date: '2027-05-28', bookedOn: '2027-06-01', debit: '-23000' }];
+  const held = books([march], undefined, {}, [], [], late);
+  const wanted = { date: '2027-05-31', compare: false, maxAgeDays: 7 };
+  const found = await balanceSheet(held, ledger(() => [], ''), 'tenant', wanted);
+  assert.ok(!('refused' in found), JSON.stringify(found));
+  assert.deepEqual(found.bookedLater?.map(({ code, totals }) => [code, totals]), [['100', [{ amount: '-23000', currency: 'NZD' }]]]);
+  assert.equal('bookedLater' in (await asked('2027-05-31', { compare: false })), false);
+});
 
 test('the comparison is the balance date before the year, when asked for and within the books', async () => {
   const beside = await asked('2027-05-31');

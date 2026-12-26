@@ -229,3 +229,15 @@ that is not booked in the ledger. Dates before the opening date are refused as
 has a row per document with its amount under its age and, in `paid not booked`,
 what `notBooked` gives, then the totals, control balance and difference of each
 side.
+
+The balance sheet, what is owed and the GST account check also say what was
+booked later: entries dated on or before `date` and booked after it, because the
+period they are dated in was locked. `bookedLater` has `entries`, each with its
+`date`, the day it was `bookedOn`, the `kind` of posting and its `amount`, and
+`totals` per currency. The balance sheet gives a list of these, one for each bank
+account with its `code` and `name`; what is owed gives one for each side, and the
+check one for the tax account. An amount is positive when it adds to the figure
+it sits beside: money into a bank account, more owed to or by the business, more
+tax to pay. Bookings still waiting for the ledger are listed, refused and
+conflicted ones are not. `bookedLater` is left out when there is nothing to list.
+The CSV of the balance sheet and of what is owed has a row for each entry.
