@@ -107,6 +107,11 @@ test('another currency is named, unknown decimals are not guessed, and a payment
   assert.deepEqual(paymentLines({ ...row('a'), payments }, 'sales', books), [
     { day: '22 Jul', from: 'Bank line', state: 'Not in the books: the ledger did not take it', wrong: true, amount: '115.00' },
   ]);
+  const other = [{ date: '2026-07-22', amount: money('-800'), from: 'other' as const, booked: 'booked' as const, id: 'p' }];
+  const [refund] = paymentLines({ ...row('a'), payments: other }, 'sales', books);
+  assert.deepEqual([refund!.from, refund!.takeBack], ['Refund through a gateway', undefined]);
+  const [own] = paymentLines({ ...row('a'), payments: other }, 'purchases', books);
+  assert.deepEqual([own!.from, own!.takeBack], ['Other money', 'p']);
 });
 
 test('empty pages with more behind them are read past, and more are added after', async () => {

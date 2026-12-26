@@ -66,8 +66,7 @@ shown as owing. A pending credit note already counts against what is owed.
 
 A refusal says why in `details`. `credit_amount` gives in `value` the most
 that can be credited now, in cents, with `row` the line when one line's amount
-was refused. On an invoice your invoicing system sent, that most can be less
-than the line holds, because what was paid on it is refunded there. The other codes are `credit_lines`, a line
+was refused. The other codes are `credit_lines`, a line
 that is missing, repeated or not on the invoice; `not-built`, a foreign
 currency or a credit that is [not built yet](#refunding-money-already-paid); `credit_date`, a date that does not fit; `credit_number`, a number
 another credit note already has, for this invoice or any other; `credit_exists`, an `id` used for another credit note; and
@@ -86,7 +85,8 @@ A credit note can be for more than is still owed. The invoice then shows a
 negative amount owing: money to give back. When the money leaves your bank, open
 the line in Lines to code and choose the invoice. It is listed with the amount to
 refund, and you can refund part of it. The refund shows on the invoice as a
-payment below zero.
+payment below zero. An invoice your invoicing system sent is not listed there:
+see the next section.
 
 To undo the coding of the original payment after a refund, undo the refund first.
 
@@ -100,6 +100,28 @@ There is no invoice here for a sale from before your opening date. Code its
 refund to an income account other than the sales account, which moves only with
 documents, and choose Sale with GST, or the code the sale had.
 
+## Money paid back through a payment gateway
+
+When the money goes back by card, or on an invoice your invoicing system sent,
+record the refund on the invoice, after its credit note. Send
+`POST /api/sales/invoices/{id}/refunds` as an owner of the books:
+
+```json
+{ "id": "9b2f6c1e-3a57-4c8e-9d61-0f5a2f7b8c22", "date": "2026-07-15", "account": "620", "amount": "23000" }
+```
+
+`account` is the code of the gateway clearing account the money came out of, and
+`amount` is in cents, at most what the invoice owes back. `id` and `date` work as
+for a credit note, and `date` is the day the money went back. A sent invoice
+refunded by bank transfer is recorded the same way: record the refund here with
+a gateway clearing account, then code the money out on the bank line to that
+same account, not to the invoice.
+
+To undo one, send `POST /api/sales/invoices/{id}/refunds/{id of the refund}/undo`.
+
+If your invoicing system later sends the same refund, that delivery is held and
+nothing is booked twice.
+
 ## What it does to the GST return
 
 On the payments basis, a credit note on money not yet received takes nothing
@@ -109,9 +131,8 @@ That treatment is still to be confirmed with Inland Revenue.
 
 ## Not built yet
 
-- A refund paid back by card through a payment gateway.
 - Setting a credit off against another invoice.
 - A credit note on a supplier's bill, or in a foreign currency.
 - A credit note from the system that sends your invoices. An invoice that
-  arrives with one is still held.
+  arrives with one, or with a refund, is still held.
 - Voiding a credit note. Check the amount before you send it.

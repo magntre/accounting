@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
-import { judgeOtherAccount, judgeOtherDate, readOtherPayment } from './paid-other.ts';
+import { judgeClearingAccount, judgeOtherAccount, judgeOtherDate, judgeOwedBack, readOtherPayment } from './paid-other.ts';
 
 test('a payment with other money is read only with an id, a day, a code and whole cents above nothing', () => {
   const given = { id: randomUUID(), date: '2027-04-02', account: '900', amount: '4600' };
@@ -22,10 +22,27 @@ test('other money goes to equity or a plain liability, never a bank or an accoun
   assert.equal(judgeOtherAccount(undefined)?.refused[0]!.code, 'unknown_account');
 });
 
+test('a refund through a gateway comes out of a gateway clearing account and no other', () => {
+  const account = { id: 'a', code: '620', name: 'Clearing', type: 'asset', role: 'gateway_clearing', bank: false };
+  const code = (change: object) => judgeClearingAccount({ ...account, ...change })?.refused[0]!.code;
+  assert.equal(code({}), undefined);
+  for (const change of [{ bank: true }, { role: null }, { role: 'receivable' }]) assert.equal(code(change), 'account');
+  assert.equal(judgeClearingAccount(undefined)?.refused[0]!.code, 'unknown_account');
+});
+
 test('the day it was paid is after the opening date and not after today', () => {
   const code = (date: string, opened?: string) => judgeOtherDate(date, { opened, now: '2027-04-02' })?.refused[0]!.code;
   assert.equal(code('2027-04-02'), undefined);
   assert.equal(code('2027-04-03'), 'bad_date');
   assert.equal(code('2027-03-31', '2027-03-31'), 'bad_date');
   assert.equal(code('2027-04-01', '2027-03-31'), undefined);
+});
+
+test('a refund needs money owed back, and says when a foreign currency is what stops it', () => {
+  const held = { account: 'a', code: 'S', tax: 15n, gross: 115n, creditedTax: 15n, creditedGross: 115n, dueGross: 0n, dueTax: 0n };
+  const invoice = { currency: 'NZD', home: 'NZD', date: '2027-04-01', paid: 115n, lines: [held] };
+  const code = (change: object) => judgeOwedBack({ ...invoice, ...change })?.refused[0].code;
+  assert.equal(code({}), undefined);
+  assert.equal(code({ paid: 0n }), 'not_owed');
+  assert.equal(code({ currency: 'USD' }), 'not-built');
 });

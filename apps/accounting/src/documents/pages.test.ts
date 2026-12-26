@@ -4,7 +4,9 @@ import { actionsOf } from './pages.ts';
 
 test('crediting is offered to who may write credit notes, while something can be credited', () => {
   assert.deepEqual(actionsOf(() => true, [], false, false, false, true), ['credit', 'add_file']);
+  assert.deepEqual(actionsOf(() => true, [], false, false, false, false, true), ['refund', 'add_file']);
   assert.deepEqual(actionsOf((permission) => permission !== 'sales.credits.write', [], false, false, false, true), ['add_file']);
+  assert.deepEqual(actionsOf((permission) => permission !== 'sales.credits.write', [], false, false, false, false, true), ['add_file']);
 });
 
 test('a document offers only what there is to do and the user may do', () => {

@@ -182,7 +182,8 @@ currency, which is the document's own, except for
 [one in EUR or USD paid from a home currency account](#paying-a-document-in-eur-or-usd). A sales invoice credited for
 more than was still owed has money to give back: money out names it, at most that
 amount, which takes back from `tax` the tax on what is returned. An invoice
-another system sent is refunded there.
+another system sent is [refunded on the invoice](../guide/credit-notes.md#money-paid-back-through-a-payment-gateway), out of a gateway clearing
+account.
 Paying moves `receivable` or `payable` and, where the
 document has tax, the share of it that now falls due from `tax_pending` to `tax`.
 A bill whose supply information is not held is
