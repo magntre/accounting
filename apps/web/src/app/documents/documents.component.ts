@@ -16,7 +16,7 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
     <app-page [heading]="words.heading">
       <p say class="muted">{{ words.leads[asked.show] }}</p>
       <div bar class="bar">
-        <nav class="shows" [attr.aria-label]="'Which ' + words.many">
+        <nav class="shows" [attr.data-section]="section" [attr.aria-label]="'Which ' + words.many">
           @for (choice of shows; track choice) {
             <a routerLink="." [queryParams]="{ show: choice === 'open' ? null : choice }" queryParamsHandling="merge" [attr.aria-current]="choice === asked.show ? 'true' : null">{{ showWords[choice] }}</a>
           }
@@ -63,7 +63,7 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
                   <tr class="line" (click)="open($event, line.id)">
                     <td class="wide nowrap">{{ line.number }}</td>
                     <td class="details">
-                      <a class="name" [attr.data-document]="line.id" [routerLink]="[line.id]">{{ line.name }}</a>
+                      <a class="name" [attr.data-document]="line.id" [routerLink]="[line.id]" queryParamsHandling="preserve">{{ line.name }}</a>
                       <span class="muted narrow-only">{{ line.dated }}</span>
                       <span class="narrow-only" [class]="line.late ? 'wrong' : 'muted'">{{ line.due }}</span>
                       @if (line.notBooked) {
@@ -71,7 +71,12 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
                       }
                     </td>
                     <td class="wide nowrap">{{ line.day }}</td>
-                    <td class="wide nowrap" [class.wrong]="line.late">{{ line.due }}</td>
+                    <td class="wide nowrap due">
+                      {{ line.dueDay }}
+                      @if (line.overdue) {
+                        <span class="wrong">{{ line.overdue }}</span>
+                      }
+                    </td>
                     <td class="amount">{{ line.total }}</td>
                     <td class="amount">
                       {{ line.owing }}
@@ -107,6 +112,7 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
       color: inherit;
     }
     .details > span,
+    .due span,
     .amount span {
       display: block;
       font-weight: 400;
@@ -125,11 +131,17 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
       display: flex;
       align-items: center;
       min-height: var(--control);
-      padding-inline: var(--s2);
-      border-bottom: 2px solid transparent;
+      border-bottom: var(--mark) solid transparent;
+      color: var(--ink-2);
+      text-decoration: none;
+    }
+    .shows a:hover {
+      border-bottom-color: var(--rim);
+      color: var(--ink);
     }
     .shows a[aria-current] {
-      border-bottom-color: currentColor;
+      border-bottom-color: var(--section);
+      color: var(--ink);
       font-weight: var(--strong);
     }
     .nowrap {
@@ -169,6 +181,7 @@ export class DocumentsComponent implements OnChanges {
   readonly #injector = inject(Injector);
   protected readonly store = new DocumentsStore(inject(API), this.#kind);
   protected readonly words = pageWords[this.#kind];
+  protected readonly section = this.#kind;
   protected readonly problem = documentsProblem;
 
   readonly #books = computed<Books>(() => {
@@ -200,7 +213,7 @@ export class DocumentsComponent implements OnChanges {
 
   protected open(event: Event, id: string): void {
     if ((event.target as Element).closest('a')) return;
-    void this.#router.navigate([id], { relativeTo: this.#route });
+    void this.#router.navigate([id], { relativeTo: this.#route, queryParamsHandling: 'preserve' });
   }
 
   protected async more(): Promise<void> {

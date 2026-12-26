@@ -15,7 +15,7 @@ import { documentsProblem, pageWords } from './documents-view.ts';
   template: `
     @let shown = view();
     <app-page [heading]="shown?.title ?? words.one">
-      <a back [routerLink]="list"><span aria-hidden="true">‹</span> {{ words.heading }}</a>
+      <a back [routerLink]="list" queryParamsHandling="preserve"><span aria-hidden="true">‹</span> {{ words.heading }}</a>
       <p say>
         @if (shown) {
           {{ shown.owed }} <span [class.wrong]="shown.late">{{ shown.due }}</span>
