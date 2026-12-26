@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { Database } from '../database/database.ts';
 import { dated, menuFigures } from './figures.ts';
-import { explain } from './refused.ts';
+import { explain, whatOf, type Subject } from './refused.ts';
 
 test('a figure nobody may open is left out, not zero, and nothing is read for it', async () => {
   const untouched = { withTenant: () => Promise.reject(new Error('must not read')) } as unknown as Database;
@@ -22,7 +22,7 @@ test('days to a return count from today, below zero once it is late', () => {
 test('a refused or conflicting booking says why and what can be done', () => {
   const said = (kind: string, state: 'refused' | 'conflicted', refusal: string | null) => Object.values(explain({ kind, state, refusal }));
   assert.deepEqual(said('journal', 'refused', 'PERIOD_LOCKED through 2026-03-31'), [
-    'The period is locked through 2026-03-31.',
+    'The period is locked through 31 Mar 2026.',
     'Enter the journal again.',
   ]);
   assert.deepEqual(said('reversal', 'refused', 'ALREADY_REVERSED by x'), [
@@ -34,4 +34,33 @@ test('a refused or conflicting booking says why and what can be done', () => {
     'Ask your operator: nothing is booked for it.',
   ]);
   assert.match(said('bank', 'conflicted', null).join(' '), /different entry[^]*compare the books/);
+});
+
+test('a refused booking is named by what it is about', () => {
+  const none = { reversal: false, line: null, journal: null, run: null, from: null, to: null, number: null, party: null };
+  const named = (subject: Partial<Subject> & { kind: string }) => whatOf({ ...none, ...subject });
+  assert.deepEqual(
+    [
+      named({ kind: 'invoice', number: 'INV-7', party: 'Harbour Cafe' }),
+      named({ kind: 'payment', number: 'INV-7', party: 'Harbour Cafe' }),
+      named({ kind: 'bank', line: 'Rent' }),
+      named({ kind: 'journal', journal: 'Accrual' }),
+      named({ kind: 'pay_run', run: 'w7' }),
+      named({ kind: 'return', from: '2026-01-01', to: '2026-02-28' }),
+      named({ kind: 'return', reversal: true, from: '2026-01-01', to: '2026-02-28' }),
+      named({ kind: 'invoice', reversal: true, number: 'INV-7', party: 'Harbour Cafe' }),
+      named({ kind: 'opening' }),
+    ],
+    [
+      'Invoice INV-7, Harbour Cafe',
+      'Payment for invoice INV-7, Harbour Cafe',
+      'Bank line: Rent',
+      'Journal: Accrual',
+      'Pay run w7',
+      'GST return, 1 Jan 2026 to 28 Feb 2026',
+      'Reversal of GST return, 1 Jan 2026 to 28 Feb 2026',
+      'Reversal of invoice INV-7, Harbour Cafe',
+      'Opening balances',
+    ],
+  );
 });

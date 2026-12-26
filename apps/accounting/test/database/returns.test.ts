@@ -10,6 +10,7 @@ import { Database } from '../../src/database/database.ts';
 import { loadMigrations, migrate } from '../../src/database/migrations.ts';
 import { documentDetail } from '../../src/documents/pages.ts';
 import { recordSupplyInfo } from '../../src/documents/supply-info.ts';
+import { listRefused } from '../../src/menu/refused.ts';
 import { postingStore } from '../../src/outbox/store.ts';
 import { decideAmendment, requestAmendment, untakenDues } from '../../src/tax/amendments.ts';
 import type { Reads } from '../../src/reports/trial-balance.ts';
@@ -175,6 +176,7 @@ test('a return is recorded once, in order, with its items taken and its rounding
   assert.equal(code(await posted()), 'no_posting');
   const [rounding] = await inTenant("SELECT id FROM postings WHERE kind = 'return'");
   await postingStore(server, mine).settle(rounding.id, { state: 'refused', refusal: 'PERIOD_LOCKED' });
+  assert.ok((await server.withTenant(mine, (client) => listRefused(client, mine))).bookings.map(({ what }) => what).some((what) => /^GST return, .+ to 31 Mar 2025$/.test(what)));
   assert.equal(await again(), 'unsettled');
   const resent = await posted();
   assert.ok('id' in resent, JSON.stringify(resent));
@@ -475,6 +477,10 @@ test('a coded journal line is due on the journal date until the journal is undon
   assert.ok('posting' in first);
   assert.deepEqual(await booking(), { posting: first.posting, rows: [{ position: 1, code: 'standard_purchase', tax: 1500n }], currency: 'NZD' });
   await book(first.posting!);
+  const second = await bookJournal(server, { tenant: mine, by: recorder.by, journal: { ...journal, id: randomUUID(), reason: 'Refused one' }, now: new Date(), save: true });
+  assert.ok('posting' in second);
+  await postingStore(server, mine).settle(second.posting!, { state: 'refused', refusal: 'PERIOD_LOCKED' });
+  assert.ok((await server.withTenant(mine, (client) => listRefused(client, mine))).bookings.map(({ what }) => what).includes('Journal: Refused one'));
   const due = () =>
     server.withTenant(mine, async (client) => ({
       dues: (await duesWithin(client, mine, date, date)).map(({ tax, description }) => [tax, description]),
