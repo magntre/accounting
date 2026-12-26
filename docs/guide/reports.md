@@ -28,4 +28,6 @@ A line that is not [coded](coding-bank-lines.md) is in no report, and the report
 do not say how many there are. Look under **Bank**, then **Lines to code**,
 first.
 
-A report does say when bookings are still on their way or were refused.
+A report does say when bookings are still on their way or were refused. The CSV
+says it in its **note** column, also when there is nothing else to list: the file
+then has one row with only the note.

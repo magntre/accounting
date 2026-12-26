@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { AccountLinesPage, ProfitAndLoss, TrialBalance } from '../../../../libs/api/src/routes.ts';
+import type { AccountLinesPage, Owed, ProfitAndLoss, TrialBalance } from '../../../../libs/api/src/routes.ts';
 import { writeCsv } from '../csv.ts';
-import { accountLinesCsv, profitAndLossCsv, trialBalanceCsv } from './export.ts';
+import { accountLinesCsv, generalLedgerCsv, owedCsv, profitAndLossCsv, trialBalanceCsv } from './export.ts';
+import type { GeneralLedger } from './general-ledger.ts';
 
 const unsettled = { count: 0, postings: [] };
 const held = (state: 'pending' | 'refused' | 'conflicted') => ({ key: 'k', date: '2026-01-31', state, refusal: null });
@@ -128,4 +129,23 @@ test('the note tells a refused posting from a waiting one, and says when not all
     noteOf(101, 'refused', 'refused'),
     '101 postings up to this date are not booked in the ledger; at least 2 postings up to this date were refused by the ledger',
   );
+});
+
+test('a report with nothing to list still says what it waits for, in the note column', () => {
+  const waiting = { unsettled: { count: 1, postings: [held('pending')] }, final: true, oneMoment: true };
+  const note = '1 posting up to this date is waiting to be booked in the ledger';
+  const trial = { ...waiting, accounts: [], totals: [] } as unknown as TrialBalance;
+  assert.deepEqual(trialBalanceCsv(trial).split('\r\n'), ['code,name,type,currency,debit,credit,note', `,,,,,,${note}`, '']);
+  const lines = { ...waiting, account: { code: '100', name: 'Bank' }, lines: [] } as unknown as AccountLinesPage;
+  assert.equal(accountLinesCsv([lines]).split('\r\n')[1], `,,,,,,,,${note},`);
+  const side = { contacts: [], totals: [], control: [] };
+  const owed = { ...waiting, receivable: side, payable: side } as unknown as Owed;
+  assert.equal(owedCsv(owed).split('\r\n')[1], `,,,,,,,,,,,,,${note}`);
+  const ledger = { ...waiting, lines: [] } as unknown as GeneralLedger;
+  assert.match(generalLedgerCsv(ledger).split('\r\n')[1]!, /^,{11}"1 posting up to this date is waiting/);
+});
+
+test('a final report with nothing to list and nothing waiting is the header alone', () => {
+  const empty = { unsettled, final: true, oneMoment: true, accounts: [], totals: [] } as unknown as TrialBalance;
+  assert.equal(trialBalanceCsv(empty), 'code,name,type,currency,debit,credit,note\r\n');
 });
