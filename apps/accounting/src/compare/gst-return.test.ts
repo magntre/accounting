@@ -80,6 +80,17 @@ test('a difference is shown with our items, without descriptions or names', () =
   ]);
 });
 
+test('a box out by five cents or less is set apart, and our items are not listed for it', () => {
+  const item = { date: '2027-05-10', code: 'standard_purchase', gross: 11_500n, tax: 1500n, number: 'B-1', bankLineId: null };
+  const items = [item as unknown as ComparedReturn['items'][number]];
+  const close = [{ box: '15', theirs: 100n, ours: 105n }];
+  assert.deepEqual(shown({ ...compared, differences: close, items }).slice(1), [
+    'small differences: 1',
+    'box 15: theirs 1.00, ours 1.05, difference 0.05',
+  ]);
+  assert.equal(shown({ ...compared, differences: [{ box: '15', theirs: 100n, ours: 94n }], items }).at(-2), 'in our boxes: 1');
+});
+
 test('boxes that agree list only what our boxes leave out', () => {
   const item = { date: '2027-05-10', code: 'standard_purchase', gross: 11_500n, tax: 1500n, number: 'B-1', bankLineId: null };
   const items = [item as unknown as ComparedReturn['items'][number]];
