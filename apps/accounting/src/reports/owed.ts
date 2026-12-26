@@ -159,11 +159,12 @@ const held = 'SELECT * FROM documents WHERE tenant_id = $1 AND removed_at IS NUL
 
 export const openPage = standing(`${held} AND kind = $3
       AND (document_date, id) < (coalesce($4::date, 'infinity'), coalesce($5::uuid, 'ffffffff-ffff-ffff-ffff-ffffffffffff'))
-      AND ($7::text IS NULL OR strpos(lower(number), lower($7)) > 0 OR strpos(lower(party), lower($7)) > 0)
+      AND ($7::text IS NULL OR strpos(lower(number), lower($7)) > 0 OR strpos(lower(party), lower($7)) > 0
+        OR contact_id IN (SELECT c.id FROM contacts c WHERE c.tenant_id = $1 AND strpos(lower(c.name), lower($7)) > 0))
     ORDER BY document_date DESC, id DESC LIMIT $6`);
 
-export const newestOfParty = standing(`${held} AND party_key = lower($3)
-    ORDER BY document_date DESC, id DESC LIMIT $4`);
+export const openOfContact = `SELECT * FROM (${standing(`${held} AND contact_id = $3`)}) d
+  WHERE open ORDER BY date DESC, id DESC LIMIT $4`;
 
 const openedOn = `SELECT p.posting_date::text AS date FROM postings p WHERE p.tenant_id = $1 AND p.kind = 'opening'
   AND p.state <> 'refused' AND NOT EXISTS (SELECT FROM postings r WHERE r.tenant_id = p.tenant_id

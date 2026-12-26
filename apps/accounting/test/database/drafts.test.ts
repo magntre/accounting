@@ -73,6 +73,31 @@ test('a draft is made once, changed from the revision read, and gone once discar
     }), { code: 'P0001' });
 });
 
+test('a draft takes the contact of its supplier name, of its own tenant only', async () => {
+  const contact = randomUUID();
+  await server.withTenant(mine, (client) =>
+    client.query(
+      `INSERT INTO contacts (tenant_id, id, changed_at, name, email, country, address_lines, tax_number)
+       VALUES ($1, $2, 1, 'EXAMPLE  supplier', '', '', '{}', '')`,
+      [mine, contact],
+    ),
+  );
+  const [id, other] = [randomUUID(), randomUUID()];
+  const linked = (tenant: string, draft: string) =>
+    server.withTenant(tenant, async (client) =>
+      (await client.query('SELECT contact_id FROM bill_drafts WHERE id = $1', [draft])).rows[0]!.contact_id,
+    );
+  await createDraft(server, mine, id, typed, context);
+  await createDraft(server, theirs, other, typed, context);
+  assert.deepEqual([await linked(mine, id), await linked(theirs, other)], [contact, null]);
+  await changeDraft(server, mine, id, 1, { ...typed, supplier: 'Nobody Known' }, context);
+  assert.equal(await linked(mine, id), null);
+  await changeDraft(server, mine, id, 2, typed, context);
+  assert.equal(await linked(mine, id), contact);
+  await discardDraft(server, mine, id, context);
+  await discardDraft(server, theirs, other, context);
+});
+
 test('a file is attached to a draft, and no more once it is discarded', async () => {
   const id = randomUUID();
   await createDraft(server, mine, id, typed, context);

@@ -94,8 +94,8 @@ Moved to [GST returns](gst-returns.md).
 
 | Route | Takes and answers |
 | --- | --- |
-| `GET /api/sales/invoices`, `GET /api/purchases/bills` | `show`: `open` (left out: the same), `paid` or `all`. Open means owing something, or with a payment that is not in the books; paid is every other one. `search`: up to 100 characters of the number or of the name, case ignored. `before`: the `next` of the page before, sent with the same `show` and `search`. Answers `documents`, newest document date first and up to 100 a page, each with `id`, `number`, `party`, `date`, `dueDate`, `sent` (another system sends it), `currency`, `decimals`, `total`, `paid`, `owing` and `notBooked`. |
-| `GET /api/sales/invoices/{id}`, `GET /api/purchases/bills/{id}` | The same fields, paid ones included, and `payments`: `date`, `amount`, `from` (`bank` for a coded bank line, `sender` for the system that sent the invoice) and `booked`: `booked`, `pending`, `not_booked` or `reversed`; also `lines`, `bankLine`, `refusal`, `booking` and `actions`, what the signed-in user can do with it now. |
+| `GET /api/sales/invoices`, `GET /api/purchases/bills` | `show`: `open` (left out: the same), `paid` or `all`. Open means owing something, or with a payment that is not in the books; paid is every other one. `search`: up to 100 characters of the number, of the name on the document or of its contact's name, case ignored. `before`: the `next` of the page before, sent with the same `show` and `search`. Answers `documents`, newest document date first and up to 100 a page, each with `id`, `number`, `party`, `date`, `dueDate`, `sent` (another system sends it), `currency`, `decimals`, `total`, `paid`, `owing` and `notBooked`. |
+| `GET /api/sales/invoices/{id}`, `GET /api/purchases/bills/{id}` | The same fields, paid ones included, and `payments`: `date`, `amount`, `from` (`bank` for a coded bank line, `sender` for the system that sent the invoice) and `booked`: `booked`, `pending`, `not_booked` or `reversed`; also `lines`, `bankLine`, `refusal`, `booking` and `actions`, what the signed-in user can do with it now; and `contact`: the `email`, `country`, `addressLines` and `taxNumber` of the document's contact, `null` without one or without `contacts.read`. |
 | `POST`, `GET /api/sales/invoices/{id}/files`, `POST .../files/{file}/remove`, and the same under `/api/purchases/bills/{id}` | The files on an invoice or a bill, as on a bank line below. |
 | `POST /api/purchases/drafts` | Makes a draft bill, which posts nothing. JSON `id`, a new UUID of the sender's, and any of `supplier`, `number`, `date`, `dueDate`, `currency`, `reference`, `note` and `lines`, up to 100, each with any of `description`, `account`, `amount` and `tax`, in minor units as strings, and `taxCode`. Answers the draft with its `revision`. Sent again unchanged it answers the same; 409 for an `id` that is taken otherwise or discarded. |
 | `GET /api/purchases/drafts`, `GET /api/purchases/drafts/{id}` | The drafts not discarded, newest made first and up to 100 a page; `after`: the `next` of the page before. One draft by its `id`. |
@@ -127,7 +127,7 @@ or was reversed does not.
 | Route | Takes and answers |
 | --- | --- |
 | `GET /api/contacts` | By name, up to 100 a page. `search`: part of a name, up to 200 characters, case ignored; `after`: the `next` of the page before (renaming that contact between two pages moves the position). Answers `contacts`, each with `id`, `name`, `email` and `fromSender` (another system sends it), and `next`: what to pass as `after`, `null` on the last page. |
-| `GET /api/contacts/{id}` | Also `country`, `addressLines`, `taxNumber`, `changedAt`, and `sales` and `purchases`: the open invoices and bills whose party has this name, case and spaces ignored, as the lists of sales and purchases give them, newest first. A request looks through the newest 1,000 of both kinds together, paid ones too; `more` says older ones were not looked at. |
+| `GET /api/contacts/{id}` | Also `country`, `addressLines`, `taxNumber`, `changedAt`, and `sales` and `purchases`: the open invoices and bills of this contact, as the lists of sales and purchases give them, newest first. A request answers at most 1,000 of both kinds together; `more` says there are older open ones. |
 | `POST /api/contacts` | JSON `name` (1 to 200 characters, stored with outer spaces cut and runs of spaces made one) and any of `email` (up to 254), `country` (two capital letters, or empty), `addressLines` (up to six, 200 each) and `taxNumber` (up to 30). Answers `id`. 409 `contact_exists` when a contact has the name, with its `id` as `value`; a request repeated after a lost answer gets this too. So does a name already made another way, such as by coding a bank line, with other fields or none: read that contact before taking the request as stored. |
 | `POST /api/contacts/{id}` | All five fields and `changedAt`, the string exactly as read. 409 `contact_changed` when somebody changed it meanwhile (a change moves `changedAt`: read the contact again before the next one), `contact_exists` for another contact's name, `from_sender` for one another system sends; 404 for an id that is no contact. |
 
@@ -144,10 +144,12 @@ field answers 400 `bad_contact` with its name as `column`; a `search` or `after`
 or `changedAt` that does not read answers `bad_request`, and an `after` that is
 no contact gives an empty page.
 
-A document keeps only the other party's name, so a renamed contact no longer
-shows the documents under its old name; they stay open in the lists of sales and
-purchases. Two contacts may share a name when another system sends them, and
-each then shows the same documents.
+A document keeps the name written on it and its contact, so a renamed contact
+keeps its documents. A sent invoice takes its sender's contact; an imported open
+item takes the contact of its name, made if there is none, and a bill draft notes
+an existing one. Of two contacts with one name, one that no other system sends is taken.
+The upgrade that brought this linked the documents already there the same way and
+added the missing contacts.
 
 ## Reports in the browser interface
 

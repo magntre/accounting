@@ -193,6 +193,8 @@ test('an invoice and its payments are recorded once, and a number or a payment i
   assert.deepEqual([row.sent, row.total.amount, row.paid.amount, row.owing.amount, row.notBooked.amount], [true, '115000', '0', '115000', '115000']);
   const detail = (await documentDetail(server, tenant, 'invoice', row.id, () => true))!;
   const { payments } = detail;
+  assert.equal(detail.contact!.country, 'NZ');
+  assert.equal((await documentDetail(server, tenant, 'invoice', row.id, (permission) => permission !== 'contacts.read'))!.contact, null);
   assert.deepEqual(Object.fromEntries(Object.keys(row).map((key) => [key, detail[key as keyof typeof row]])), row);
   assert.deepEqual([detail.net.amount, detail.tax.amount, detail.booking.state, detail.actions], ['100000', '15000', 'pending', ['add_file']]);
   assert.deepEqual(payments.map(({ bankLine }) => bankLine), [null, null]);
@@ -307,6 +309,11 @@ test('an invoice and its payments are recorded once, and a number or a payment i
     await inTenant(`SELECT d.number, d.source_id AS source, p.payment_id AS payment, p.amount::int AS amount
       FROM documents d JOIN invoice_payments p ON p.tenant_id = d.tenant_id AND p.document_id = d.id WHERE d.id = '${item}'`),
     [{ number: 'INV-8', source: 'i9', payment: 'p10', amount: 65000 }],
+  );
+  assert.deepEqual(
+    await inTenant(`SELECT d.number, c.source_id AS sender FROM documents d
+      JOIN contacts c ON c.tenant_id = d.tenant_id AND c.id = d.contact_id WHERE d.number IN ('INV-1', 'INV-8') ORDER BY d.number`),
+    [{ number: 'INV-1', sender: 'c1' }, { number: 'INV-8', sender: 'c1' }],
   );
   assert.deepEqual(await inTenant(`SELECT sum(tax)::int AS tax FROM tax_dues`), [{ tax: 36521 }]);
   assert.deepEqual(await inTenant(`SELECT FROM documents WHERE number = 'INV-7'`), []);

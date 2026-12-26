@@ -4,6 +4,7 @@ import { lockPostings } from '../books/opening-balances.ts';
 import type { Read } from '../books/own-columns.ts';
 import { readCsv } from '../csv.ts';
 import { isTenant as isUuid, type Database } from '../database/database.ts';
+import { contactFromName, unnamed } from '../invoices/contacts.ts';
 import { refused, type Refused } from '../refusal.ts';
 import { registration, settingsOn } from '../tax/settings.ts';
 import { record } from '../users/events.ts';
@@ -15,6 +16,7 @@ export type Planned = {
   registration?: string;
   added: Item[];
   known: number;
+  contacts: number;
   totals: Totals;
   opening: Totals;
   unused?: string[];
@@ -102,7 +104,8 @@ async function plan(client: PoolClient, tenant: string, file: Read, own: boolean
   }
   const known = items.length - added.length;
   const { unused, left } = file;
-  return { currency, registration: found.id, added, known, totals: totalsOf(items), opening: opening.balances, unused, left };
+  const contacts = await unnamed(client, tenant, added.map(({ party }) => party));
+  return { currency, registration: found.id, added, known, contacts, totals: totalsOf(items), opening: opening.balances, unused, left };
 }
 
 const fileOf = (bytes: Uint8Array, mapping?: ItemsMapping): Read | Refused =>
@@ -114,12 +117,13 @@ export async function planItems(database: Database, tenant: string, bytes: Uint8
   return database.withTenant(tenant, (client) => plan(client, tenant, file, !!mapping));
 }
 
-async function insert(client: PoolClient, tenant: string, item: Item, { currency, registration }: Planned): Promise<void> {
+async function insert(client: PoolClient, tenant: string, item: Item, { currency, registration }: Planned, now: Date): Promise<void> {
   const id = randomUUID();
+  const contact = await contactFromName(client, tenant, item.party, now);
   await client.query(
-    `INSERT INTO documents (tenant_id, id, kind, number, party, document_date, currency, due_date)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-    [tenant, id, item.kind, item.number, item.party, item.date, currency, item.dueDate],
+    `INSERT INTO documents (tenant_id, id, kind, number, party, document_date, currency, due_date, contact_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+    [tenant, id, item.kind, item.number, item.party, item.date, currency, item.dueDate, contact],
   );
   for (const [index, { account, code, direction, net, tax, gross, supplyInfo }] of item.lines.entries()) {
     const position = index + 1;
@@ -146,7 +150,7 @@ export async function saveItems(database: Database, tenant: string, bytes: Uint8
     await lockPostings(client, tenant);
     const planned = await plan(client, tenant, file, !!mapping);
     if ('refused' in planned || !planned.added.length) return planned;
-    for (const item of planned.added) await insert(client, tenant, item, planned);
+    for (const item of planned.added) await insert(client, tenant, item, planned, now);
     await record(client, { tenant, at: now, by: { operator: by }, action: 'items_imported' });
     return planned;
   });
