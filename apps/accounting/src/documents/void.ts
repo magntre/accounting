@@ -1,6 +1,7 @@
 import type { PoolClient } from 'pg';
 import { bookingDay, type Late } from '../books/first-open-day.ts';
 import { lockPostings } from '../books/opening-balances.ts';
+import { laterLock } from '../books/closes.ts';
 import { insertReversal, reversalKey, type Original } from '../books/reversal.ts';
 import { isTenant as isUuid, type Database } from '../database/database.ts';
 import { billKey } from '../invoices/booking.ts';
@@ -74,7 +75,10 @@ async function reverse(client: PoolClient, tenant: string, id: string, late: Lat
   if (booked.state === 'pending') {
     return refused({ code: 'not_booked', message: 'the books have not answered for this bill yet: try again shortly' });
   }
-  const booking = bookingDay(booked.date, { ...late, lockedThrough: late.lockedThrough ?? booked.lockedThrough ?? undefined });
+  const lockedThrough = late.ledgerUnread
+    ? laterLock(late.lockedThrough ?? '', booked.lockedThrough ?? '')
+    : late.lockedThrough ?? booked.lockedThrough ?? undefined;
+  const booking = bookingDay(booked.date, { ...late, lockedThrough });
   if ('refused' in booking) return booking;
   await insertReversal(client, tenant, { id: booked.id, key: booked.key, ...booking });
 }

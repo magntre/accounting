@@ -30,6 +30,13 @@ test('the lock is read from the ledger, and only a named day needs the ledger to
   await assert.rejects(lateFor(services([books], down), 't', '2026-04-01', warn), /away/);
   assert.equal(warned.length, 1);
   assert.match(warned[0]!, /could not be read.*away/);
+  const closed = (through: string) => [{ ...books, through }];
+  assert.deepEqual(await lateFor(services(closed('2026-02-28'), locked), 't', undefined, warn), { lockedThrough: '2026-03-31', bookOn: undefined });
+  assert.deepEqual(await lateFor(services(closed('2026-04-01'), locked), 't', undefined, warn), { lockedThrough: '2026-04-01', bookOn: undefined });
+  assert.deepEqual(await lateFor(services(closed('2026-02-28'), down), 't', undefined, warn), { lockedThrough: '2026-02-28', ledgerUnread: true });
+  const alone = (rows: object[]) => lateFor({ database: services(rows, down).database }, 't', undefined, warn);
+  assert.deepEqual(await alone([books]), { bookOn: undefined });
+  assert.deepEqual(await alone(closed('2026-02-28')), { lockedThrough: '2026-02-28', ledgerUnread: true, bookOn: undefined });
 });
 
 test('a dry run of an undo says what would be booked, or that it is undone already', async () => {

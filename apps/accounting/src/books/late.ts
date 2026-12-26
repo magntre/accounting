@@ -5,6 +5,7 @@ import type { Database } from '../database/database.ts';
 import { today } from '../dates.ts';
 import type { Ledger } from '../ledger.ts';
 import { balanceDates } from './balance-dates.ts';
+import { closedThrough, laterLock } from './closes.ts';
 import { bookingDay, dayToName, lateWords, yearMoved, type Booking, type Late } from './first-open-day.ts';
 import type { Original } from './reversal.ts';
 import { isFiled } from '../tax/filed.ts';
@@ -34,13 +35,15 @@ export async function lateFor(
   bookOn: string | undefined,
   warn: (line: string) => void,
 ): Promise<Late> {
-  if (!ledger) return { bookOn };
+  const closed = await database.withTenant(tenant, (client) => closedThrough(client, tenant));
+  const unread: Late = closed ? { lockedThrough: closed, ledgerUnread: true } : {};
+  if (!ledger) return { ...unread, bookOn };
   try {
-    return { lockedThrough: await lockedThrough(database, ledger, tenant), bookOn };
+    return { lockedThrough: laterLock(closed, await lockedThrough(database, ledger, tenant)), bookOn };
   } catch (error) {
     if (bookOn !== undefined) throw error;
     warn(`the ledger's lock could not be read, so the ledger judges the date when it gets the entry: ${(error as Error).message}`);
-    return {};
+    return unread;
   }
 }
 

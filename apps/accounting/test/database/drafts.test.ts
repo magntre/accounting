@@ -323,6 +323,10 @@ test('a voided bill is reversed once, stays readable with the reason, and frees 
   assert.ok(!(await documentList(server, mine, 'bill', { show: 'all' })).documents.some((bill) => bill.id === id));
   await state('reversal', 'refused');
   assert.deepEqual((await detail(id)).actions, ['void']);
+  const closedEarlier = await undo(id, mine, 'wrong supplier', undefined, '2027-04-10');
+  assert.equal('refused' in closedEarlier && closedEarlier.refused[0]!.value, '2027-04-11');
+  const unread = await voidBill(server, send, mine, { id, reason: 'wrong supplier', lockedThrough: '2027-04-10', ledgerUnread: true }, context);
+  assert.equal('refused' in unread && unread.refused[0]!.value, '2027-05-01');
   const listed = (await server.withTenant(mine, (client) => listRefused(client, mine))).bookings.find(({ bill }) => bill === id)!;
   assert.deepEqual([listed.what, listed.action], ['Reversal of bill m1, Mistaken', 'Void the bill again.']);
   assert.equal(await refusal(id), 'period_locked');

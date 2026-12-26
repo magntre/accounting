@@ -24,6 +24,7 @@ export const loadOrder = [
   'postings',
   'tax_registrations',
   'users',
+  'book_closes',
   'bank_accounts',
   'document_lines',
   'credit_notes',
