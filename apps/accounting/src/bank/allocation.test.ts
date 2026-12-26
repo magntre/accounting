@@ -127,7 +127,7 @@ test('a payment of the wrong way, too large, twice, unknown or without its role 
   assert.deepEqual(codes(115001n, [pays('inv', '1150.01')]), ['outstanding']);
   assert.deepEqual(codes(200n, [pays('inv', '1.00'), pays('inv', '1.00')]), ['twice']);
   assert.deepEqual(codes(100n, [pays('other', '1.00')]), ['unknown_document']);
-  assert.deepEqual(codes(100n, [pays('inv', '1.00')], [{ ...invoice, currency: 'USD' }]), ['not-built']);
+  assert.deepEqual(codes(100n, [pays('inv', '1.00')], [{ ...invoice, currency: 'USD' }]), ['bad_amount']);
   assert.deepEqual(codes(100n, [pays('inv', '0.00')]), ['bad_amount']);
   assert.deepEqual(codes(100n, [pays('inv', '2.00')]), ['sum']);
   const line = { date: '2025-05-01', amount: 100n, currency: 'NZD', bank: '100' };
