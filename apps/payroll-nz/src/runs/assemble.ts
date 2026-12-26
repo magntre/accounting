@@ -6,10 +6,11 @@ import { parseTaxCode } from '../../../../libs/payroll-nz/src/nz/calc/tax-code.t
 import type { DeductionNotice, Membership } from '../../../../libs/payroll-nz/src/nz/calc/kiwisaver.ts';
 import { Refusal } from '../../../../libs/payroll-nz/src/nz/refusals.ts';
 import type { PayFrequency } from '../../../../libs/payroll-nz/src/nz/rules/paye.ts';
+import { annualLeaveOf } from './annual-leave.ts';
 import { within } from '../records/cells.ts';
 import { holidaysOf } from './holidays.ts';
 import { minutesOf } from './minutes.ts';
-import { isPaidByTheDay, paidLeaveOf, type PaidByTheDay } from './paid-leave.ts';
+import { paidLeaveOf, type PaidByTheDay } from './paid-leave.ts';
 import type { Past } from './past.ts';
 
 export type RunRequest = {
@@ -26,6 +27,12 @@ export type Terms = {
   readonly ratePer: string;
   readonly payCycle: PayFrequency;
   readonly workPattern: string;
+  readonly agreedWeek?: {
+    readonly daysInHundredths: bigint;
+    readonly dayHundredths: bigint | null;
+    readonly agreedBy: string;
+    readonly agreedOn: CalendarDate;
+  };
 };
 
 export type Declared = {
@@ -72,8 +79,13 @@ export type Employed = {
     readonly sickSince: CalendarDate | null;
     readonly sickHundredths: bigint | null;
     readonly alternativeHundredths: bigint;
+    readonly annualSince?: CalendarDate | null;
+    readonly annualHundredths?: bigint | null;
+    readonly advanceHundredths?: bigint;
   };
-  readonly taken?: readonly { readonly kind: PaidByTheDay; readonly date: CalendarDate }[];
+  readonly holidayPayAgreedOn?: CalendarDate | null;
+  readonly hasUnpaidLeave?: boolean;
+  readonly taken?: readonly { readonly kind: PaidByTheDay | 'annual'; readonly date: CalendarDate }[];
   readonly earned?: readonly CalendarDate[];
 };
 
@@ -137,13 +149,14 @@ function payOf(employed: Employed, terms: Terms, request: RunRequest, facts: Run
   const paying = { rateCents: terms.rateCents, request, today, switchesOn };
   const holidays = holidaysOf(employed, paying);
   if (typeof holidays === 'string') return holidays;
-  const notYet = ({ kind, date, hundredths }: Away) =>
-    hundredths !== 0n && kind !== 'unpaid' && !isPaidByTheDay(kind) && !(kind === 'public-holiday' && holidays.dates.has(date));
-  if (leave.some(notYet)) return 'has annual holidays in the period: a run does not work those out yet';
+  const stray = leave.find(({ kind, date, hundredths }) => kind === 'public-holiday' && hundredths !== 0n && !holidays.dates.has(date));
+  if (stray) return `has a public holiday entered on ${stray.date}, which is not one: correct the leave`;
+  const annualLeave = annualLeaveOf(employed, terms, holidays, paying);
+  if (typeof annualLeave === 'string') return annualLeave;
   const paidLeave = paidLeaveOf(employed, holidays, paying);
   if (typeof paidLeave === 'string') return paidLeave;
   const worked = hours.filter(({ date, ordinaryHundredths }) => ordinaryHundredths > 0n && !holidays.dates.has(date));
-  if (!worked.length && !holidays.lines.length && !paidLeave.length) return undefined;
+  if (!worked.length && !holidays.lines.length && !paidLeave.length && !annualLeave.length) return undefined;
   const declared = employed.declarations
     .filter(({ received }) => received <= payDate)
     .sort((one, other) => one.received.localeCompare(other.received))
@@ -171,6 +184,7 @@ function payOf(employed: Employed, terms: Terms, request: RunRequest, facts: Run
       })),
       ...holidays.lines,
       ...paidLeave,
+      ...annualLeave,
     ],
     endsEmployment: false,
     earlierPays: [],

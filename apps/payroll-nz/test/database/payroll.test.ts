@@ -889,6 +889,40 @@ test('a pay run is worked out from approved hours, approved as it stands, replac
   const balance = next.employments.find(({ id }) => id === employmentId)!;
   assert.deepEqual([balance.taken, balance.earned], [[{ kind: 'alternative', date: '2027-03-31' }], [goodFriday]]);
   assert.deepEqual(balance.leave.map(({ kind, hundredths }) => [kind, hundredths]), [['alternative', 800n]]);
+  await put(`INSERT INTO terms (tenant_id, employment_id, dated, import_id, pay_fixed_by, rate_cents, rate_per, pay_cycle,
+    work_pattern, holiday_region, week_day_hundredths, day_hour_hundredths, agreed_by, agreed_on)
+    VALUES ($1, $2, '2027-04-12', $3, 'hour-or-piece', 3000, 'hour', 'weekly', 'mon=8', 'otago', 500, 800, 'both', '2027-04-12')`,
+    employmentId, importId);
+  const mistyped = await recordHolidayPayAgreement(server, one!, { employmentId, agreedOn: parseDate('2026-11-01') });
+  assert.ok('id' in mistyped);
+  const agreedAgain = { employmentId, agreedOn: parseDate('2026-12-01'), replaces: mistyped.id };
+  assert.ok('id' in (await recordHolidayPayAgreement(server, one!, agreedAgain)));
+  await put(`INSERT INTO pay_runs (tenant_id, id, pay_cycle, period_from, period_to, pay_date, without_hours, calculated_on,
+    calculated_by) VALUES ($1, $2, 'weekly', '2027-04-05', '2027-04-11', '2027-04-14', '{}', '2027-04-12', $3)`, importId, first);
+  await put(`INSERT INTO pay_run_pays (tenant_id, run_id, employment_id, pay, hours_ids, leave_ids)
+    SELECT $1, $3, employment_id, replace(pay::text, '"alternative"', '"annual"')::jsonb, '{}', '{}' FROM pay_run_pays
+    WHERE tenant_id = $1 AND run_id = $2`, redone.id, importId);
+  await put('INSERT INTO pay_run_approvals (tenant_id, run_id, approved_by, own_entry) VALUES ($1, $2, $3, false)', importId, second);
+  const holidaying = async () => {
+    for (const [date, kind] of [['2027-04-14', 'annual'], ['2027-04-15', 'unpaid']] as const) {
+      await enterLeave(server, one!, { employmentId, date: parseDate(date), hoursHundredths: 800n, kind });
+    }
+    const facts = await server.withTenant(tenant, (client) => runFacts(client, tenant, parseDate('2027-04-12'), parseDate('2027-04-18'), parseDate('2027-04-19')));
+    return facts.employments.find(({ id }) => id === employmentId)!;
+  };
+  const holidayed = await holidaying();
+  assert.deepEqual([holidayed.holidayPayAgreedOn, holidayed.hasUnpaidLeave], ['2026-12-01', true]);
+  assert.deepEqual(holidayed.terms.find(({ dated }) => dated === '2027-04-12')!.agreedWeek,
+    { daysInHundredths: 500n, dayHundredths: 800n, agreedBy: 'both', agreedOn: '2027-04-12' });
+  assert.deepEqual(holidayed.taken!.filter(({ kind }) => kind === 'annual'), [{ kind: 'annual', date: '2027-03-31' }]);
+  assert.ok(holidayed.past.runs.length, 'annual holidays need the past pay');
+  await put(`INSERT INTO opening_leave (tenant_id, employment_id, import_id, advance_hundredths, cashed_up_hundredths,
+    alternative_hundredths, unpaid_weeks_agreed, unpaid_weeks_other, annual_since, annual_hundredths)
+    VALUES ($1, $2, $3, 100, 0, 0, 0, 2, '2027-01-04', 1500)`, idle, importId);
+  await enterLeave(server, one!, { employmentId: idle, date: parseDate('2027-04-14'), hoursHundredths: 800n, kind: 'annual' });
+  const brought = await server.withTenant(tenant, (client) => runFacts(client, tenant, parseDate('2027-04-12'), parseDate('2027-04-18'), parseDate('2027-04-19')));
+  const { hasUnpaidLeave, openingLeave: opening } = brought.employments.find(({ id }) => id === idle)!;
+  assert.deepEqual([hasUnpaidLeave, opening!.annualSince, opening!.annualHundredths, opening!.advanceHundredths], [true, '2027-01-04', 1500n, 100n]);
   for (const table of ['pay_runs', 'pay_run_pays', 'pay_run_approvals', 'pay_run_postings', 'pay_run_posting_answers']) {
     assert.equal(await count(theirs, table), 0);
     await assert.rejects(all(server, tenant, `DELETE FROM ${table}`), /permission denied/);

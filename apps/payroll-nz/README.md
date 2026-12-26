@@ -450,7 +450,7 @@ the run is worked out. An hourly employment with no hours in the period is not p
 the run lists it, so that whoever approves the run sees who is left out. The run
 is refused as a whole, saying why and, where it is one person’s case, who, while
 anything in it
-is waiting for approval or is not worked out yet: annual holidays, the regional
+is waiting for approval or is not worked out yet: the regional
 anniversary day, overtime, pay other than by the hour, final pay, a change of terms within the
 period, and hours that are not whole minutes. It takes no other deductions, and
 whoever asks for it says whether the regional anniversary day of anyone paid
@@ -500,6 +500,31 @@ does not count bereavements (section 70). Leave beyond the balance or before it
 is earned refuses the run, as do hours worked on a day of leave, leave for less
 than the day's hours, leave in an employment that continues another, and part of
 a day of sick leave brought over.
+
+### Annual holidays
+
+Each day of annual holidays that would otherwise have been worked is one day of
+leave; a public holiday among them is paid as a public holiday. Four weeks are
+earned at each anniversary, counted in the days of the agreed week of the terms
+(`week_days`), on top of what the opening leave brought over. A run is refused
+for days beyond that: holidays in advance are not worked out. It is refused too
+once the agreed week has had different numbers of days.
+
+The pay is worked out as section 21 sets out, from the pay of the 364 days before
+the period (52 pays of a weekly payroll), or since the employment started, which
+have to be on record in full.
+Ordinary weekly pay is the agreed week at the rate where the terms give both
+`week_days` and `day_hours`, else that of the last four weeks. The days share
+the amount equally, the last one taking what does not
+divide.
+
+A run is refused unless the agreement under section 27(1)(a) is on record, made
+by the first day of the holidays. It is also refused for any unpaid leave on
+record, for leave in an employment that continues another, for part days, for
+a period longer than four weeks where no hours are agreed, and for holidays that
+are one holiday with days another run paid: those with no working day between
+them that is not a public holiday. A break of more than two weeks is not looked
+into.
 
 ## A pay run on record
 

@@ -100,9 +100,17 @@ The app does not count bereavements, so check how many days apply before you
 approve the leave. Family violence leave taken before you switched to this app is
 not counted either.
 
+**Annual holidays** are paid in the pay of the period only for someone who has
+agreed to that, and the agreement and its date have to be on record first.
+There is no page for recording it yet. Their terms also have to say how many
+days an agreed week is. A run is refused for holidays taken before they are
+earned, where the pay of the past year is not all on record, where there is
+unpaid leave on record, where the days of the agreed week have changed, and for
+one holiday that runs across two pay periods.
+
 A run that cannot be worked out says why for each person. It does not yet work
-out overtime, annual holidays, the regional anniversary day, final
-pay or pay that is not by the hour.
+out overtime, the regional anniversary day, final pay or pay that is not by the
+hour.
 
 If hours change after a run is calculated, open it and press **Calculate again**.
 The new run replaces the old one, which is kept.

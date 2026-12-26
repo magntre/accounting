@@ -11,10 +11,12 @@ export type Holidays = {
   readonly alternative: readonly CalendarDate[];
 };
 
-const within = (employed: Employed, { from, to }: RunRequest, date: CalendarDate) =>
+type Span = Pick<RunRequest, 'from' | 'to'>;
+
+const within = (employed: Employed, { from, to }: Span, date: CalendarDate) =>
   date >= from && date <= to && date >= employed.starts;
 
-function holidayDates(employed: Employed, request: RunRequest, today: CalendarDate): readonly CalendarDate[] | string {
+export function holidayDates(employed: Employed, request: Span, today: CalendarDate): readonly CalendarDate[] | string {
   const years = new Set([request.from, request.to].map((date) => Number(date.slice(0, 4))));
   const found: CalendarDate[] = [];
   for (const year of years) {
