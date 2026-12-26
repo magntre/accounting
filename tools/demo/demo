@@ -97,6 +97,16 @@ serving() {
   done
 }
 
+caller() {
+  [ ! -f "$state/caller.loaded" ] || return 0
+  image=$(sed -n 's/^ACCOUNTING_IMAGE=//p' "$MAGNTRE_HOME/images.env")
+  docker run --rm --network none --user 0 --entrypoint node -v "$here:/demo/tools:ro" \
+    -v "$MAGNTRE_HOME/core:/core" -v "$MAGNTRE_HOME/tenant:/tenant:ro" -v "$state:/demo/state" \
+    "$image" /demo/tools/caller.ts
+  compose up --detach --force-recreate core ledger accounting-feed
+  touch "$state/caller.loaded"
+}
+
 start() {
   ours
   ports_free
@@ -108,6 +118,7 @@ start() {
   certificate
   settings
   trusted
+  caller
   compose up --detach --force-recreate --no-deps accounting provider
   serving
   compose up --detach accounting-outbox accounting-feed
@@ -132,10 +143,10 @@ remove() {
   printf 'Remove the demo and everything entered in it? Type yes: '
   read -r answer
   [ "$answer" = yes ] || die "nothing was removed"
-  project down --volumes --remove-orphans
-  ! docker volume inspect "$volume" > /dev/null 2>&1 || docker volume rm "$volume" > /dev/null
+  project down --volumes --remove-orphans || die "the demo did not stop; nothing more was removed"
+  ! docker volume inspect "$volume" > /dev/null 2>&1 || docker volume rm "$volume" > /dev/null || die "the volume $volume could not be removed"
   ! docker image inspect "magntre-accounting:$MAGNTRE_PROJECT" > /dev/null 2>&1 ||
-    docker image rm "magntre-accounting:$MAGNTRE_PROJECT" > /dev/null
+    docker image rm "magntre-accounting:$MAGNTRE_PROJECT" > /dev/null || die "the demo's image could not be removed"
   [ ! -f "$state/mark" ] || rm -rf "${MAGNTRE_HOME:?}"
 }
 

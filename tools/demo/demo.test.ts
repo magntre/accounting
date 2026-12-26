@@ -13,6 +13,7 @@ case "$*" in
   "volume inspect -f "*) echo "\${LABEL-1}" ;;
   "volume inspect "*) [ -n "\${VOLUME:-}" ] ;;
   "ps "*) printf %s "\${CONTAINERS:-}" ;;
+  *" down "*) [ -z "\${STUCK:-}" ] ;;
 esac
 `;
 
@@ -86,6 +87,14 @@ test('removes its containers, volume, image and home', (t) => {
     'docker image rm magntre-accounting:magntre-demo',
   ]);
   assert.ok(!existsSync(demo.data));
+});
+
+test('does not remove or start again when the demo will not stop', (t) => {
+  const demo = sandbox(t, 'ours');
+  const { status, changes } = demo.run('reset', { VOLUME: 'yes', STUCK: 'yes' });
+  assert.equal(status, 1);
+  assert.deepEqual(changes, ['docker compose -p magntre-demo down --volumes --remove-orphans']);
+  assert.ok(existsSync(demo.data));
 });
 
 test('says so when there is no demo to remove', (t) => {
