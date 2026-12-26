@@ -1,9 +1,13 @@
 # Chart of accounts and opening balances
 
+The commands use `books` and `$MAGNTRE_HOME` as set up under
+[Books](../../deploy/README.md#books) for the installation bundle. `<tenant>` is
+the id in `$MAGNTRE_HOME/tenant`.
+
 ## Chart of accounts
 
 ```sh
-docker run --rm -i <settings> accounting accounts import --tenant <tenant> < chart.csv
+books accounts import --tenant <tenant> < chart.csv
 ```
 
 A CSV file in UTF-8 of at most 500 rows and 256 KiB, with lines ending in LF or
@@ -23,7 +27,7 @@ A chart or opening balances exported elsewhere need not be retyped: give
 `--mapping` with JSON that names your columns.
 
 ```sh
-docker run --rm -i <settings> accounting accounts import --tenant <tenant> \
+books accounts import --tenant <tenant> \
   --mapping '{"code":"Account code","name":"Account","type":"Kind","types":{"Bank":"asset"}}' < chart.csv
 ```
 
@@ -54,7 +58,7 @@ mapping, and the browser interface takes only that file.
 ## Opening balances
 
 ```sh
-docker run --rm -i <settings> accounting opening-balances --tenant <tenant> --date 2026-04-01 < balances.csv
+books opening-balances --tenant <tenant> --date 2026-04-01 < balances.csv
 ```
 
 The balances are those at the end of the date, which is a day from 1900-01-01 to
@@ -85,7 +89,7 @@ are refused.
 ## Reversing an entry
 
 ```sh
-docker run --rm <settings> accounting reverse --tenant <tenant> --posting acc:opening/1 --book
+books reverse --tenant <tenant> --posting acc:opening/1 --book
 ```
 
 A booked entry is never changed. `reverse` books a second one, under the key of the
