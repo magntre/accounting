@@ -1,3 +1,4 @@
+import type { Entry, Week } from './hours/hours.ts';
 import type { SessionView } from '../../../payroll-nz/src/views/session.ts';
 import { badAnswer, Api as BrowserApi } from '../../../../libs/web/src/api.ts';
 import { signInRoutes } from '../../../../libs/web/src/routes.ts';
@@ -11,5 +12,20 @@ export class Api extends BrowserApi {
     const body = (await this.call('GET', `/${signInRoutes.session}`)) as Partial<Session> | undefined;
     if (typeof body?.user?.name !== 'string' || !Array.isArray(body.permissions) || typeof body.timeZone !== 'string') throw badAnswer();
     return body as Session;
+  }
+
+  async hours(day?: string): Promise<Week> {
+    const query = day === undefined ? '' : `?${new URLSearchParams({ day })}`;
+    const body = (await this.call('GET', `/api/hours${query}`)) as Partial<Week> | undefined;
+    if (typeof body?.from !== 'string' || !Array.isArray(body.days) || !Array.isArray(body.rows) || !Array.isArray(body.mayApprove)) throw badAnswer();
+    return body as Week;
+  }
+
+  async enterHours(entry: Entry): Promise<void> {
+    await this.post('/api/hours', entry);
+  }
+
+  async approveHours(ids: readonly string[]): Promise<void> {
+    await this.post('/api/hours/approvals', { ids });
   }
 }
