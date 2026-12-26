@@ -1,7 +1,7 @@
 import type { BillDraftFields, BillDraftLine } from '../../../../libs/api/src/routes.ts';
 import type { TaxCode, TaxSettings } from '../countries/tax.ts';
 import { asksSupplyInfo, type SupplyInfo } from '../bank/parts.ts';
-import { entry, type Entry } from '../invoices/booking.ts';
+import { billKey, entry, type Entry } from '../invoices/booking.ts';
 import { formatAmount } from '../money.ts';
 import { refused, refusedAll, type Refusal, type Refused } from '../refusal.ts';
 import type { Account, Context, ItemLine } from './items.ts';
@@ -105,7 +105,7 @@ export function bookBill(id: string, fields: BillDraftFields, supplyInfo: Supply
     dueDate: fields.dueDate,
     currency: context.currency,
     lines,
-    entry: entry(`acc:bill/${id}/1`, date, [
+    entry: entry(billKey(id), date, [
       ...lines.map(({ account, net }): [string, bigint] => [account, net]),
       [taxPending, documentGross - lines.reduce((sum, { net }) => sum + net, 0n)],
       [payable, -documentGross],

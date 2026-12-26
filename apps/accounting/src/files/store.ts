@@ -23,7 +23,7 @@ const targets = {
   invoice: { column: 'document_id', found: "documents WHERE tenant_id = $1 AND id = $2 AND kind = 'invoice' AND removed_at IS NULL" },
   bill: { column: 'document_id', found: "documents WHERE tenant_id = $1 AND id = $2 AND kind = 'bill' AND removed_at IS NULL" },
   journal: { column: 'journal_id', found: 'journals WHERE tenant_id = $1 AND posting_id = $2' },
-  draft: { column: 'draft_id', found: 'bill_drafts WHERE tenant_id = $1 AND id = $2 AND discarded_at IS NULL' },
+  draft: { column: 'draft_id', found: 'bill_drafts WHERE tenant_id = $1 AND id = $2 AND discarded_at IS NULL AND approved_at IS NULL' },
 } as const;
 
 export function mediaTypeOf(content: Buffer): MediaType | undefined {
@@ -80,7 +80,7 @@ export async function* fileParts(database: Database, tenant: string, id: string,
   }
 }
 
-const locked = (client: PoolClient, tenant: string) =>
+export const lockFiles = (client: PoolClient, tenant: string) =>
   client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`files ${tenant}`]);
 
 export type Added = { id: string; added: boolean } | { refused: 'file_empty' | 'too_large' | 'file_type' | 'file_quota' };
@@ -99,7 +99,7 @@ export async function addFile(
   const sha256 = createHash('sha256').update(content).digest();
   return database.withTenant(tenant, async (client) => {
     await client.query("SET LOCAL lock_timeout = '8s'");
-    await locked(client, tenant);
+    await lockFiles(client, tenant);
     const { rows: same } = await client.query<{ id: string }>('SELECT id FROM files WHERE tenant_id = $1 AND sha256 = $2', [tenant, sha256]);
     if (same[0]) return { id: same[0].id, added: false };
     if ((await heldBytes(client, tenant)) + content.byteLength > quota) return { refused: 'file_quota' as const };
@@ -119,6 +119,8 @@ export type Linked = { changed: boolean } | { refused: 'unknown_file' | 'unknown
 export async function attachFile(database: Database, tenant: string, file: string, to: Target, { by, now }: Context): Promise<Linked> {
   const { column, found } = targets[to.kind];
   return database.withTenant(tenant, async (client) => {
+    await client.query("SET LOCAL lock_timeout = '8s'");
+    await lockFiles(client, tenant);
     const known = await client.query('SELECT FROM files WHERE tenant_id = $1 AND id = $2', [tenant, file]);
     if (!known.rowCount) return { refused: 'unknown_file' as const };
     if (!(await client.query(`SELECT FROM ${found}`, [tenant, to.id])).rowCount) return { refused: 'unknown_target' as const };

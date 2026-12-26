@@ -53,6 +53,7 @@ export const routes = {
   purchaseDrafts: 'api/purchases/drafts',
   purchaseDraft: 'api/purchases/drafts/:id',
   purchaseDraftDiscard: 'api/purchases/drafts/:id/discard',
+  purchaseDraftApprove: 'api/purchases/drafts/:id/approve',
   purchaseDraftFiles: 'api/purchases/drafts/:id/files',
   purchaseDraftFileRemove: 'api/purchases/drafts/:id/files/:file/remove',
   contacts: 'api/contacts',
@@ -788,6 +789,7 @@ export type BillDraftFields = {
 
 export type BillDraft = BillDraftFields & { id: string; revision: number };
 
+export type BillApproved = { id: string };
 export type BillDraftList = { drafts: BillDraft[]; next: string | null };
 
 export type DocumentPayment = {
