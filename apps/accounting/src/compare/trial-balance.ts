@@ -10,11 +10,13 @@ import { foreignHeld, translate } from '../reports/translate.ts';
 import { dayBefore, readRange, readRows, type Reads } from '../reports/trial-balance.ts';
 import { yearStart } from '../reports/years.ts';
 import type { CompareMapping } from './mapping.ts';
+import { seenReasons, type Seen } from './reasons.ts';
 
 export const cents = 5n;
 
 export type Ours = { at: Net; yearBefore: Net; unrealised: bigint; converted: string[] };
-export type Line = { code: string | null; name: string; theirs: bigint; ours: bigint; foreign: boolean };
+export type Line = { code: string | null; name: string; theirs: bigint; ours: bigint; foreign: boolean; seen: Reason[] };
+export type Reason = Pick<Seen, 'what' | 'amount'>;
 export type Comparison = { differences: Line[]; small: Line[]; unmatched: { code: string; name: string; theirs: bigint }[]; monthColumn: boolean };
 
 const profit = ({ type }: PlacedAccount) => type === 'income' || type === 'expense';
@@ -34,13 +36,14 @@ export function compareBalances(
   ours: Ours,
   rows: Row[],
   mapping: CompareMapping,
+  seen: Seen[],
 ): Comparison | Refused {
   const lines = new Map<string, Line & { profit: boolean }>();
   const group = new Map(mapping.together.flatMap((codes) => codes.map((code) => [code, codes.join(' + ')])));
   const byCode = new Map(chart.map((account) => [account.code, account]));
   const lineOf = (code: string | null, name: string) => {
     const key = code === null ? `none ${name}` : (group.get(code) ?? code);
-    const found = lines.get(key) ?? { code: code === null ? null : key, name, theirs: 0n, ours: 0n, foreign: false, profit: false };
+    const found = lines.get(key) ?? { code: code === null ? null : key, name, theirs: 0n, ours: 0n, foreign: false, seen: [], profit: false };
     lines.set(key, found);
     return found;
   };
@@ -90,6 +93,16 @@ export function compareBalances(
     const line = lineOf(account.code, account.name);
     line.theirs += debit - credit;
     line.profit ||= profit(account);
+  }
+
+  for (const { what, code, amount, earlierYear } of seen) {
+    const account = byCode.get(code);
+    const counted = account && earlierYear && profit(account) ? mapping.retained : code;
+    const line = counted === undefined ? undefined : lines.get(group.get(counted) ?? counted);
+    if (!line) continue;
+    const reason = line.seen.find((found) => found.what === what);
+    if (reason) reason.amount += amount;
+    else line.seen.push({ what, amount });
   }
 
   const all = [...lines.values()].sort((left, right) => Number(left.code === null) - Number(right.code === null) || (left.code ?? '').localeCompare(right.code ?? '') || left.name.localeCompare(right.name));
@@ -159,6 +172,7 @@ export async function compareTrialBalance(
     unrealised: translated.difference,
     converted: translated.converted.map(({ code }) => code),
   };
-  const compared = compareBalances(chart, currency, ours, file.rows, mapping);
+  const seen = await database.withTenant(tenant, (client) => seenReasons(client, tenant, date, currency, yearStart(date, history)));
+  const compared = compareBalances(chart, currency, ours, file.rows, mapping, seen);
   return 'refused' in compared ? compared : { ...compared, date, currency, waiting: unsettled.count };
 }

@@ -22,6 +22,17 @@ Each account that differs is listed with their figure, ours, and ours less
 theirs. Debits are positive. An account on one side only counts as zero on the
 other. A row of their file that matches no account here is listed too.
 
+Under an account that differs is what these books can see that they have not
+counted the same way, with the amount each would take off the difference:
+
+- bank lines to that day that are not coded yet, on the bank account only;
+- entries that have not reached the ledger, except refused ones;
+- entries dated by that day and booked after it, because the period was locked.
+
+**Explained** means these add up to the difference exactly. Otherwise the answer
+says how much is not explained. They are likely causes, not findings: the old
+system's entries are not read. Drafts and held invoices are not listed yet.
+
 Differences of five cents or less are listed apart with their sum. They often
 come from tax rounded on each line in one system and on the whole invoice in the
 other.
