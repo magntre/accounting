@@ -169,7 +169,12 @@ test('the readable files follow the books: names for ids, unpaid documents, the 
         removedAt,
         removedAt ? null : 'S-1',
       );
-      await add('INSERT INTO document_lines VALUES ($1, $2, 1, $3, 1000, 150, 1150)', id, account);
+      await add(
+        `INSERT INTO document_lines (tenant_id, document_id, position, account_id, net, tax, gross, description)
+         VALUES ($1, $2, 1, $3, 1000, 150, 1150, 'Consulting')`,
+        id,
+        account,
+      );
     }
     await add(
       `INSERT INTO bank_accounts (tenant_id, id, account_id, label, currency, first_date, mapping)
@@ -269,13 +274,16 @@ test('the readable files follow the books: names for ids, unpaid documents, the 
   assert.ok(rows('6-gst-return-2027-05-31-version-2').some((row) => row.startsWith('state,,accepted,')));
   assert.ok(rows('6-gst-return-2027-05-31').some((row) => row.startsWith('box,15,1.50,')));
   assert.ok(!found.has('plain/6-gst-return-2027-03-31.csv'));
+  const manifest = JSON.parse(found.get('manifest.json')!.toString());
+  const { files } = manifest.tables.find(({ table }: { table: string }) => table === 'document_lines');
+  assert.match(found.get(files[0].name)!.toString(), /,description\r\n[^\r]+,Consulting\r\n/);
   const header = (name: string) => found.get(`plain/${name}.csv`)!.toString().split('\r\n')[0];
   assert.equal(header('7-journal'), 'date,entry,account code,account name,description,contact,document,currency,debit,credit');
   assert.equal(header('8-trial-balances'), 'date,account code,account name,currency,debit,credit');
-  assert.deepEqual(JSON.parse(found.get('manifest.json')!.toString()).ledger, { included: true, postingsNotBooked: 1 });
+  assert.deepEqual(manifest.ledger, { included: true, postingsNotBooked: 1 });
   assert.deepEqual(rows('7-journal'), ['2027-03-12,e1,100,Cheque,invoice,Example Customer,invoice INV-7,NZD,11.50,']);
   assert.deepEqual(rows('8-trial-balances'), ['2027-05-10,100,Cheque,NZD,11.50,']);
-  const listed: { name: string; sha256: string }[] = JSON.parse(found.get('manifest.json')!.toString()).plain;
+  const listed: { name: string; sha256: string }[] = manifest.plain;
   assert.deepEqual(listed.map(({ name }) => name), [...found.keys()].filter((name) => name.startsWith('plain/')));
   for (const { name, sha256 } of listed) assert.equal(createHash('sha256').update(found.get(name)!).digest('hex'), sha256);
 });

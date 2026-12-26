@@ -429,3 +429,15 @@ test('a delivery that lacks an account role keeps nothing, and the log names the
   );
   assert.deepEqual(kept, []);
 });
+
+test('each recorded line keeps its own description', async () => {
+  const lines = [
+    { ...line, description: 'Design', net: nzd('60000'), tax: nzd('9000') },
+    { ...line, description: 'Travel', net: nzd('40000'), tax: nzd('6000') },
+  ];
+  assert.deepEqual(await send('described', 'INV-DESCRIBED', [], { lines, billing_date: '2026-07-15' }), { outcome: 'ACCEPTED' });
+  const kept = await inTenant(`SELECT l.description FROM document_lines l
+    JOIN documents d ON d.tenant_id = l.tenant_id AND d.id = l.document_id
+    WHERE d.number = 'INV-DESCRIBED' ORDER BY l.position`);
+  assert.deepEqual(kept, [{ description: 'Design' }, { description: 'Travel' }]);
+});
