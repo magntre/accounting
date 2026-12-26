@@ -48,6 +48,8 @@ const handler: Handler = async (request, { tenant }, permit) => {
   if (request.fail === 'unsendable') {
     throw new CallError(grpc.status.NOT_FOUND, 'a detail', { 'magntre-refusal': 'two\nlines' });
   }
+  if (request.fail === 'locked') throw Object.assign(new Error('a detail'), { code: '55P03' });
+  if (request.fail === 'statement') throw Object.assign(new Error('a detail'), { code: '57014' });
   if (request.fail) throw new Error('a detail');
   return { tenant };
 };
@@ -190,11 +192,19 @@ test('calls are accepted or refused over the wire', async (t) => {
       refusal: 'NOT_NOW',
     });
     assert.equal((await ask([token()], { request: { fail: 'unsendable' } })).code, grpc.status.INTERNAL);
-    assert.deepEqual(await ask([token()], { request: { fail: 'unknown' } }), {
-      code: grpc.status.INTERNAL,
+    assert.deepEqual(await ask([token()], { request: { fail: 'locked' } }), {
+      code: grpc.status.UNAVAILABLE,
       reason: undefined,
-      details: 'the call failed',
+      details: 'try again in a moment',
     });
+    assert.equal(running.lines.findLast(([event]) => event === 'call failed')![1].reason, 'lock');
+    for (const fail of ['unknown', 'statement']) {
+      assert.deepEqual(await ask([token()], { request: { fail } }), {
+        code: grpc.status.INTERNAL,
+        reason: undefined,
+        details: 'the call failed',
+      });
+    }
   });
   await t.test('a request above 16 KiB is refused', async () => {
     const outcome = await ask([token()], { request: { filler: 'x'.repeat(17_000) } });
