@@ -130,7 +130,11 @@ It takes the tax of booked postings only; `unsettled` lists those that are not
 booked and `uncodedLines` counts the bank lines up to the end of the period that
 are not coded. A purchase with no supply information held is listed in
 `unclaimed` and is in no box; for a bill, see
-`open-items supply-info`. Tax of an earlier period that has no recorded
+`open-items supply-info`. The owner can give up such a claim for one payment of
+a bill, with `POST /api/purchases/bills/{id}/write-off`
+([the routes](routes-sales-purchases-and-reports.md)): it leaves `unclaimed`
+and every later return, also when the supply information is recorded afterwards,
+until the write-off is undone. Tax of an earlier period that has no recorded
 return is in no box either: `unfiled.count` counts its booked entries, those
 with no tax too, and `unfiled.items` lists the first 100.
 
@@ -142,7 +146,8 @@ opening balances), plus `dues` (the tax of the transactions), plus `rounding`
 (of recorded returns), plus `coded` (what else our entries moved), plus the NZD
 lines in `others`. `movements` lists the entries behind `coded`: payments to
 Inland Revenue and refunds from it, and also any difference between the tax of
-an entry and what it moved on the account. `others` lists the lines that are no
+an entry and what it moved on the account. A written-off claim is one such entry: `dues` still
+counts its tax and `coded` takes it off again. `others` lists the lines that are no
 booked entry of these books, each with its ledger `key` and its own currency.
 `returns` lists each filed return and accepted amendment with figures whose
 period ended by the date: `toPay` is box 15, or for an amendment of a filed

@@ -56,6 +56,8 @@ export const routes = {
   purchaseBillVoid: 'api/purchases/bills/:id/void',
   purchaseBillPaidOther: 'api/purchases/bills/:id/paid-other',
   purchaseBillPaidOtherUndo: 'api/purchases/bills/:id/paid-other/:payment/undo',
+  purchaseBillWriteOff: 'api/purchases/bills/:id/write-off',
+  purchaseBillWriteOffUndo: 'api/purchases/bills/:id/write-off/:writeOff/undo',
   purchaseBillFiles: 'api/purchases/bills/:id/files',
   purchaseBillFileRemove: 'api/purchases/bills/:id/files/:file/remove',
   purchaseRepeats: 'api/purchases/repeats',
@@ -964,7 +966,7 @@ export type DocumentEvent = {
     | 'paid'
     | 'payment_undone'
     | 'credited'
-    | 'supply_information'
+    | 'supply_information' | 'tax_written_off' | 'tax_write_off_undone'
     | 'voided';
   by: string | null;
   name: string | null;

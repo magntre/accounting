@@ -58,6 +58,7 @@ export const expectedTables: shared.Expected = {
   sessions: { policies: lookedUp.sessions, triggers: [], deletes: true },
   summary_layouts: { policies: [tenantPolicy], triggers: [] },
   supply_information: { policies: [tenantPolicy], triggers: ['empty', 'keep'] },
+  tax_write_offs: { policies: [tenantPolicy], triggers: ['empty', 'keep'] },
   tax_dues: { policies: [tenantPolicy], triggers: ['empty', 'keep', 'together'] },
   tax_registrations: { policies: [tenantPolicy], triggers: ['empty', 'keep'] },
   tax_returns: { policies: [tenantPolicy], triggers: ['empty', 'keep'] },

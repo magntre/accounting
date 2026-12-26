@@ -7,7 +7,8 @@ const log = `log AS MATERIALIZED (SELECT e.seq, e.at, e.action, e.subject,
     UNION SELECT file_id FROM file_links WHERE tenant_id = $1 AND (document_id = $2 OR draft_id = $2)
     UNION SELECT coalesce(m.line_id, m.id) FROM allocations a JOIN bank_matches m ON m.tenant_id = a.tenant_id AND m.id = a.match_id
       WHERE a.tenant_id = $1 AND a.document_id = $2
-    UNION SELECT id FROM credit_notes WHERE tenant_id = $1 AND document_id = $2))`;
+    UNION SELECT id FROM credit_notes WHERE tenant_id = $1 AND document_id = $2
+    UNION SELECT id FROM tax_write_offs WHERE tenant_id = $1 AND document_id = $2))`;
 
 const found = (action: string, subject: string, rest: string) => `LEFT JOIN LATERAL (SELECT e.by FROM log e
   WHERE e.action = '${action}' AND e.subject = ${subject} ${rest} LIMIT 1) e ON true`;
@@ -72,6 +73,17 @@ const rows = `WITH ${log} SELECT x.at, x.what, x.by, x.name, x.amount::text AS a
     JOIN postings p ON p.tenant_id = c.tenant_id AND p.id = c.posting_id AND p.${stands}
     ${found('credit_noted', 'c.id', 'ORDER BY e.seq')}
     WHERE c.tenant_id = $1 AND c.document_id = $2
+    UNION ALL
+    SELECT COALESCE(r.created_at, w.created_at), CASE WHEN r.id IS NULL THEN 'tax_written_off' ELSE 'tax_write_off_undone' END,
+      e.by, CASE WHEN r.id IS NULL THEN w.reason END, d.home_tax, CASE WHEN r.id IS NULL THEN 4 ELSE 5 END
+    FROM tax_write_offs w
+    JOIN tax_dues d ON d.tenant_id = w.tenant_id AND d.id = w.due_id
+    JOIN postings p ON p.tenant_id = w.tenant_id AND p.id = w.posting_id AND p.${stands}
+    CROSS JOIN LATERAL (VALUES (false), (true)) v(reversed)
+    LEFT JOIN postings r ON v.reversed AND r.tenant_id = p.tenant_id AND r.reverses_posting_id = p.id AND r.${stands}
+    LEFT JOIN LATERAL (SELECT e.by FROM log e WHERE e.subject = w.id
+      AND e.action = CASE WHEN v.reversed THEN 'undone' ELSE 'tax_written_off' END LIMIT 1) e ON true
+    WHERE w.tenant_id = $1 AND w.document_id = $2 AND (NOT v.reversed OR r.id IS NOT NULL)
   ) x ORDER BY x.at, x.rank, x.name, x.amount`;
 
 type Row = Pick<DocumentEvent, 'what' | 'by' | 'name'> & { at: Date; amount: string | null };

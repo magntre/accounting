@@ -9,12 +9,13 @@ import type { Kind } from '../documents/items.ts';
 import { documentDetail, documentList } from '../documents/pages.ts';
 import { payOther, readOtherPayment, undoOtherPayment } from '../documents/paid-other.ts';
 import { voidBill } from '../documents/void.ts';
+import { readWriteOff, undoWriteOff, writeOffTax } from '../tax/write-off.ts';
 import type { Reads } from '../reports/trial-balance.ts';
 import { sendPending } from './books.controller.ts';
 import { ApiError, rejected } from './errors.ts';
 import { Needs } from './needs.ts';
 import { requestedLate } from './late.ts';
-import { allowed, payBills, readPurchases, readSales, undoCodings, voidBills, writeCredits } from './permissions.ts';
+import { allowed, payBills, readPurchases, readSales, undoCodings, voidBills, writeCredits, writeOffBillTax } from './permissions.ts';
 import { ledgerReads } from './reports.controller.ts';
 import type { SignedInRequest } from './session.controller.ts';
 
@@ -66,6 +67,41 @@ export class DocumentsController {
     if (result === undefined) throw new ApiError('not_found');
     if (typeof result !== 'string') throw rejected(result);
     return this.#one(request, 'invoice', id);
+  }
+
+  @Post(routes.purchaseBillWriteOff)
+  @HttpCode(200)
+  @Needs(writeOffBillTax)
+  async writeOff(
+    @Req() request: SignedInRequest,
+    @Param('id') id: string,
+    @Query() query: Record<string, unknown>,
+    @Body() body: unknown,
+  ): Promise<{ id: string }> {
+    if (Buffer.isBuffer(body)) throw new ApiError('unsupported_media_type');
+    const asked = readWriteOff(body);
+    if (!asked) throw new ApiError('bad_request');
+    const { tenant, user } = request.session!;
+    const late = await requestedLate(this.#database, this.#ledger, tenant, query.bookOn);
+    const given = { by: { user }, now: new Date(), ...late };
+    return answered(await writeOffTax(this.#database, this.#send, tenant, id, asked, given));
+  }
+
+  @Post(routes.purchaseBillWriteOffUndo)
+  @HttpCode(200)
+  @Needs(writeOffBillTax)
+  async undoWriteOff(
+    @Req() request: SignedInRequest,
+    @Param('id') document: string,
+    @Param('writeOff') writeOff: string,
+    @Query() query: Record<string, unknown>,
+    @Body() body: unknown,
+  ): Promise<{ id: string }> {
+    if (Buffer.isBuffer(body)) throw new ApiError('unsupported_media_type');
+    const { tenant, user } = request.session!;
+    const late = await requestedLate(this.#database, this.#ledger, tenant, query.bookOn);
+    const asked = { document, writeOff, ...late };
+    return answered(await undoWriteOff(this.#database, this.#send, tenant, asked, { by: { user }, now: new Date() }));
   }
 
   @Post(routes.purchaseBillPaidOther)
