@@ -56,6 +56,9 @@ export const routes = {
   purchaseBillVoid: 'api/purchases/bills/:id/void',
   purchaseBillFiles: 'api/purchases/bills/:id/files',
   purchaseBillFileRemove: 'api/purchases/bills/:id/files/:file/remove',
+  purchaseRepeats: 'api/purchases/repeats',
+  purchaseRepeat: 'api/purchases/repeats/:id',
+  purchaseRepeatStop: 'api/purchases/repeats/:id/stop',
   purchaseDrafts: 'api/purchases/drafts',
   purchaseDraft: 'api/purchases/drafts/:id',
   purchaseDraftDiscard: 'api/purchases/drafts/:id/discard',
@@ -865,6 +868,23 @@ export type BillDraftFields = {
 };
 
 export type BillDraft = BillDraftFields & { id: string; revision: number };
+
+export type BillRepeatFields = {
+  supplier: string;
+  currency: string;
+  reference: string | null;
+  note: string | null;
+  lines: BillDraftLine[];
+  day: number;
+  everyMonths: number;
+  first: string;
+  last: string | null;
+  dueDays: number | null;
+};
+
+export type BillRepeat = BillRepeatFields & { id: string; revision: number; stopped: boolean };
+
+export type BillRepeatList = { repeats: BillRepeat[] };
 
 export type BillApproved = { id: string };
 

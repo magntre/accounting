@@ -29,6 +29,7 @@ import { CodingController } from './coding.controller.ts';
 import { DocumentsController } from './documents.controller.ts';
 import { ContactsController } from './contacts.controller.ts';
 import { DraftsController } from './drafts.controller.ts';
+import { RepeatsController } from './repeats.controller.ts';
 import { fileQuota, FilesController } from './files.controller.ts';
 import { ApiError } from './errors.ts';
 import { HeldController } from './held.controller.ts';
@@ -154,6 +155,7 @@ export const controllers = [
   JournalsController,
   DocumentsController,
   DraftsController,
+  RepeatsController,
   ContactsController,
   FilesController,
   RatesController,
