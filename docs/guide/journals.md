@@ -49,6 +49,9 @@ A written journal cannot be changed. Open it and press **Undo this journal**.
 That books the opposite entry on the same date, and both stay in the books. Then
 use **Copy into a new journal** if you want to write it again with a change.
 
+If the books do not take the opposite entry, the journal stays in the books and
+its page says why.
+
 ## One that was refused
 
 If the books do not take a journal, for instance because the period is locked,

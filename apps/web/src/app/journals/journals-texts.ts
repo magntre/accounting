@@ -20,6 +20,11 @@ export function refusalWords(refusal: string): string {
   return through ? `${words}, up to ${formatDay(through, 0)}` : words;
 }
 
+export function undoRefused(refusal: string): string {
+  const why = refusal ? ` (${refusalWords(refusal)})` : '';
+  return `The books did not take the reversal${why}, so the journal is still in the books.`;
+}
+
 export function stateWords({ state, undo, refusal }: Journal): { words: string; wrong: boolean } {
   if (undo === 'booked') return { words: 'Undone', wrong: false };
   if (undo === 'pending') return { words: 'Being undone', wrong: false };

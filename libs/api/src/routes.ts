@@ -781,6 +781,7 @@ export type JournalEntry = {
   entryId: string | null;
   refusal: string | null;
   undo: 'pending' | 'booked' | 'conflicted' | null;
+  undoRefusal: string | null;
   lines: { code: string; name: string; side: 'debit' | 'credit'; amount: Money }[];
 };
 export type JournalList = { journals: JournalEntry[]; next: string | null };
