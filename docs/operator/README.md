@@ -112,100 +112,15 @@ Moved to [Export everything](export.md).
 
 ## Chart of accounts
 
-```sh
-docker run --rm -i <settings> accounting accounts import --tenant <tenant> < chart.csv
-```
-
-A CSV file in UTF-8 of at most 500 rows and 256 KiB, with lines ending in LF or
-CRLF and the header `code,name,type`. A mistake names its row, counted from the
-header as row 1. A code is 1 to 20 ASCII letters, digits, points or hyphens, compared exactly; a name up
-to 100 characters without tabs or other control characters; a type `asset`, `liability`, `equity`, `income` or `expense`.
-A new code is added, a known one takes the new name, and accounts not in the file
-stay. An account keeps its type: a row with another is a mistake. A file with any mistake changes nothing, and the
-first 20 mistakes are listed.
-
-In this file, and in every other CSV file read here, a row with nothing in any
-column, such as `,,`, is skipped as an empty line is.
-
-### Your own column names
-
-A chart or opening balances exported elsewhere need not be retyped: give
-`--mapping` with JSON that names your columns.
-
-```sh
-docker run --rm -i <settings> accounting accounts import --tenant <tenant> \
-  --mapping '{"code":"Account code","name":"Account","type":"Kind","types":{"Bank":"asset"}}' < chart.csv
-```
-
-| Key | Meaning |
-|---|---|
-| `skip` | Rows above the heading row, 0 to 100. |
-| `code`, `name`, `type` | For a chart, the three columns. |
-| `types` | For a chart, the type each of your types is; our own five are read in any case. |
-| `code`, and `amount` or `debit` and `credit` | For opening balances. In an `amount` column a debit is positive and a credit negative. |
-| `accounts` | For opening balances, your account as written mapped to a code of the chart. |
-| `ignore` | A list of `{"column","text"}`: rows where the column starts with the text are left out, such as a total row. |
-
-Each heading you name must appear exactly once in the heading row, matched as
-written, spaces and case included; other columns
-are not read, and the command lists them. Spaces around a value are dropped. Amounts may have thousands
-separators, a leading sign and, in NZD books, a `$` before the digits. The keys
-of `types` and `accounts` are matched with their case, without the spaces around
-them; no key may be blank and no two may then be the same. An account or type the
-map does not name is read as written, as a code or as one of our types. The mapping is at most 64 KiB
-with at most 20 `ignore` entries, each text up to 100 characters. With a mapping,
-a mistake names its row counted from the top of the file, and our column rather
-than yours: `code`, `name`, `type`, `debit` or `credit`, where an `amount` that
-is not a number counts as `debit`. A row with no amount, or a
-zero one, is left out without its code being checked. The command lists the rows
-left out by number. The limits are those of the file without a
-mapping, and the browser interface takes only that file.
+Moved to [Chart of accounts and opening balances](chart-and-opening-balances.md#chart-of-accounts).
 
 ## Opening balances
 
-```sh
-docker run --rm -i <settings> accounting opening-balances --tenant <tenant> --date 2026-04-01 < balances.csv
-```
-
-The balances are those at the end of the date, which is a day from 1900-01-01 to
-today in the books' time zone. The file has the header `code,debit,credit`, with
-the same limits as the chart. A code is one of the chart's, at most once, with an
-amount on one side. A row with no amount, or zero, adds nothing, but its code is
-checked like any other. An amount is
-digits with at most two decimals, such as `1234.50`: no sign, currency symbol or
-thousands separator.
-
-An amount has at most 15 digits counted in cents, so the largest is `9999999999999.99`. This holds for opening
-balances, statement files, open invoices and bills, and coding.
-
-Without `--book` nothing is written: the command shows the totals and, if debits
-and credits differ, the line it would book to `OPENING` to balance them. To book,
-run it again with `--book`, and with a difference also `--difference=X`, as the
-first run printed it.
-
-Where bank accounts exist, the date must be the day before their first date (see
-below), or the command refuses with `bank_first_date`. Where a journal stands,
-the date must be before it, or the command refuses with
-`journal_before_opening`.
-
-A tenant has one opening entry that stands. Running the command again with the same date and
-file sends it if it is still pending, and reports it; another date or other lines
-are refused.
+Moved to [Chart of accounts and opening balances](chart-and-opening-balances.md#opening-balances).
 
 ## Reversing an entry
 
-```sh
-docker run --rm <settings> accounting reverse --tenant <tenant> --posting acc:opening/1 --book
-```
-
-A booked entry is never changed. `reverse` books a second one, under the key of the
-first with `/void`, on the same date and with debit and credit swapped. Without
-`--book` it only says what it would book. It needs a ledger that accepts
-`reverses_entry_id`. Once the reversal of an opening entry is booked,
-`opening-balances` books a new one, as `acc:opening/2`; while a reversal is
-saved and not booked it refuses; `outbox list` shows why. A reversal is not reversed,
-and a bank posting is undone with `bank undo`, not with this command.
-If the date is in a locked period, the ledger refuses the reversal.
+Moved to [Chart of accounts and opening balances](chart-and-opening-balances.md#reversing-an-entry).
 
 ## Bank accounts and statement files
 
@@ -282,90 +197,7 @@ duplicate, with a reason; an excluded line still makes an equal row `known`.
 
 ## Open invoices and bills
 
-```sh
-docker run --rm -i <settings> accounting open-items import --tenant <tenant> --book < items.csv
-```
-
-The invoices and bills still unpaid at the opening date, entered after the opening
-balances. A file exported elsewhere can keep [its own column names](#your-own-column-names-for-open-items).
-Without them, the file has one row for each line of a document, under exactly this
-header, and rows with the same kind, party and number are one document:
-
-```csv
-kind,number,party,date,account,code,gross,tax,supply_info
-invoice,INV-7,Example Customer,2026-03-12,200,standard_sale,1150.00,150.00,
-bill,B-31,Example Supplier,2026-03-20,400,standard_purchase,230.00,30.00,held
-```
-
-`kind` is `invoice` or `bill`. `date` is the document's own date, not after the
-opening date. `account` is a code of the chart, not of a bank account and without a
-role. A line may be negative, such as a discount, but a document totals more than
-zero. Where the books were registered for GST on the document's date, each line
-names a tax code from `tax show`. A code with tax takes `tax`, the document's own
-figure, which is kept as written. It is refused when it differs from the rate's
-figure by more than 1% of that figure and a cent, or by more than 1.00. A code
-without tax takes none. Before registration, `code` and `tax` are
-empty. A bill line with tax says in `supply_info` whether its tax invoice is held:
-`held` or `not_held`. It is empty on every other line. Amounts are in the home currency of the books. A number has up to 50 characters and
-a party up to 200. A file has at most 1000 rows and 256 KiB.
-
-The header may end in one more column, `due_date`: the day the document is to be
-paid by, written like `date` and not before it, the same on every row of a
-document. Where it is empty or the column is left out, the due date is unknown,
-and `open-items list` says so.
-
-Nothing is posted to the ledger, because the opening balances already hold these
-amounts. The command shows the file's totals beside the opening balances of the
-accounts with the roles `receivable`, `payable` and `tax_pending`, with the
-difference. A difference is not refused. Without `--book` nothing is written. A
-document that is stored already is left alone, and one with the same number and
-other content is refused until `open-items remove` marks the stored one as removed.
-A due date counts as content only where the file gives one.
-The order of a document's lines does not count. `open-items list` prints the ID that
-`remove` takes first on each line. A removal is not undone: importing the file again
-stores a new document. A stored bill keeps what it said about its tax invoice,
-whatever a later file says.
-
-When the tax invoice of a `not_held` bill arrives, record the day from which it is
-held, today or earlier:
-
-```sh
-docker run --rm <settings> accounting open-items supply-info --tenant <tenant> --document <id> --held-on 2026-05-04
-```
-
-The record is made once and is not changed, so check the day. In a return the tax
-of such a bill counts on the later of the day it was paid and the day the invoice
-was held. Where that day lies in a period already filed, it is a late item.
-
-A payment whose posting the ledger refused or found in conflict does not count as
-paid; one still waiting for the ledger does. `open-items list` says after such a document how much is not booked, and
-`outbox list` shows why.
-
-### Your own column names for open items
-
-`open-items import --mapping` takes JSON that names your columns, as for the
-[chart](#your-own-column-names):
-
-```sh
-docker run --rm -i <settings> accounting open-items import --tenant <tenant> \
-  --mapping '{"all":"invoice","number":"Invoice","party":"Customer","date":{"column":"Issued","format":"DD/MM/YYYY"},"account":"Account","gross":"Total","tax":"GST","code":"Tax rate","codes":{"GST on income":"standard_sale"}}' < unpaid.csv
-```
-
-| Key | Meaning |
-|---|---|
-| `number`, `party`, `account`, `gross` | The columns, all needed. |
-| `date` | `column`, and `format`: `YYYY-MM-DD` (when left out) or `DD/MM/YYYY`. `due_date` is read in the same format. |
-| `kind` or `all` | `kind` is the column that tells invoices from bills. For a file of one sort, `all` is `invoice` or `bill`. |
-| `due_date`, `tax`, `code`, `supply_info` | Columns, each optional. |
-| `kinds`, `accounts`, `codes`, `supplies` | What your file says, mapped to `invoice` or `bill`, to a code of the chart, to a tax code from `tax show`, and to `held` or `not_held`. A value the map does not name is read as written. A map needs the column it maps. |
-| `skip`, `ignore` | As for the chart. |
-
-A bill line with tax needs `supply_info`, as in the file below: where your file
-has no such column, add one. In your `kind` column `invoice` and `bill` are read in any case. Headings
-and maps are matched, and columns not named are listed, as for the chart. A `$` before the digits of `gross` and `tax` is read in NZD books. A
-mistake names our column, not yours. A date not in the format given is refused as
-a bad date. Everything else is judged as in the file below, and nothing is
-guessed: an unknown tax code or account is refused by name.
+Moved to [Open invoices and bills](open-items.md).
 
 ## Coding a bank line
 
@@ -554,6 +386,8 @@ Moved to [Database, settings and backups](database-and-settings.md#migrations-an
 - [Journals](journals.md)
 - [GST returns](gst-returns.md)
 - [Export everything](export.md)
+- [Chart of accounts and opening balances](chart-and-opening-balances.md)
+- [Open invoices and bills](open-items.md)
 - [Earlier years and balance date](earlier-years.md)
 - [Tax registration, account roles and payroll accounts](tax-and-account-roles.md)
 - [A bank feed and a billing system](bank-feed-and-billing.md)
