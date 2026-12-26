@@ -22,7 +22,7 @@ import type { Section } from './sections.ts';
       </ul>
     </nav>
     @if (current(); as section) {
-      <nav class="sub" [attr.aria-label]="section.label" [attr.data-section]="section.id" [style.--at]="sections().indexOf(section)" [style.--of]="sections().length">
+      <nav class="sub" [attr.aria-label]="section.label" [attr.data-section]="section.id">
         <ul>
           @for (page of section.pages; track page.path) {
             <li>
@@ -79,20 +79,10 @@ import type { Section } from './sections.ts';
     a:focus-visible {
       outline-offset: -3px;
     }
-    .sub {
-      display: flex;
-    }
-    .sub::before {
-      content: '';
-      flex: 0 1 calc(var(--at) * 100% / var(--of));
-    }
     .sub ul {
       display: flex;
-      flex: 0 0 auto;
       gap: var(--s6);
-      max-width: 100%;
       overflow-x: auto;
-      padding: 0 var(--s4);
     }
     .sub a {
       height: var(--sub);
@@ -117,12 +107,14 @@ import type { Section } from './sections.ts';
       .sections a {
         padding: 0 2px 0 var(--s3);
       }
-      .sub::before {
-        content: none;
-      }
       .sub ul {
         flex-wrap: wrap;
         column-gap: var(--s3);
+      }
+    }
+    @media (max-width: 700px) {
+      .sub ul {
+        padding: 0 var(--s3);
       }
     }
   `,

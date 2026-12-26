@@ -44,7 +44,6 @@ import type { TaxReturnRecord } from '../../../../../libs/api/src/routes.ts';
   styles: `
     :host {
       display: block;
-      max-width: 48rem;
     }
     summary {
       cursor: pointer;

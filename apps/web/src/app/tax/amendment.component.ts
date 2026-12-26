@@ -74,7 +74,6 @@ const most = 1000;
     :host {
       display: block;
       margin-top: var(--s6);
-      max-width: 48rem;
     }
     form {
       display: grid;

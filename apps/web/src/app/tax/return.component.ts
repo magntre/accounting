@@ -135,9 +135,6 @@ import type { TaxReturnFiling } from '../../../../../libs/api/src/routes.ts';
       cursor: pointer;
       padding: var(--s2) 0;
     }
-    :host > details {
-      max-width: 48rem;
-    }
   `,
 })
 export class ReturnComponent implements OnChanges {

@@ -79,7 +79,7 @@ import { ownAccounts } from './own-accounts.ts';
         </div>
       </details>
       @if (now.accounts.length) {
-        <table class="rows fit">
+        <table class="rows">
           <caption class="muted">{{ listCaption(now.accounts.length) }}</caption>
           <thead>
             <tr>
