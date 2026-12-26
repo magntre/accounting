@@ -177,7 +177,7 @@ test('a year that ends after the opening balances is refused, until they are rev
     server.withTenant(theirs, async (client) => {
       await client.query(
         `INSERT INTO postings (tenant_id, id, kind, external_id, posting_date, reverses_posting_id)
-         VALUES ($1, $2, $3, gen_random_uuid()::text, $4, $5)`,
+         VALUES ($1, $2, $3, gen_random_uuid()::text || ':test', $4, $5)`,
         [theirs, id, kind, date, reverses],
       );
       if (booked) await client.query(`UPDATE postings SET state = 'booked', entry_id = id::text WHERE id = $1`, [id]);
