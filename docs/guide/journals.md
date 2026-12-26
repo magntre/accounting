@@ -46,15 +46,30 @@ How GST on a journal is treated is still to be confirmed by Inland Revenue.
 ## Undo one
 
 A written journal cannot be changed. Open it and press **Undo this journal**.
-That books the opposite entry on the same date, and both stay in the books. Then
+That books the opposite entry on the same date, and both stay in the books. When
+the books are locked for that date, **Undo journal** books nothing yet: the page
+says so, and the button then names the day the opposite entry is booked on. Then
 use **Copy into a new journal** if you want to write it again with a change.
 
 If the books do not take the opposite entry, the journal stays in the books and
 its page says why.
 
+## A date the books are locked for
+
+You can still write a journal dated in a period that is locked. It is booked on
+the first day that is open, the day after the lock. **Check journal** says so, and
+the button then reads **Book on** with that day. The journal keeps the date you
+wrote, and reports up to the day before stay as they are.
+
+The page also says:
+
+- the financial year it counts in, when that differs from the year of your date
+  and a line is income or expense;
+- for a line with a GST code, the GST period of your date, and whether its return
+  is recorded as filed. When it is, the GST return page shows whether it is
+  counted in a later return or needs an amendment.
+
 ## One that was refused
 
-A date in a locked period is refused when you press the button, with "The books
-are locked for this date". If the books later do not take a journal, the list
-says why. Open it and choose **Write it again with another date**: its
-lines are already filled in.
+If the books later do not take a journal, the list says why. Open it and choose
+**Write it again with another date**: its lines are already filled in.

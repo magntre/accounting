@@ -1,10 +1,15 @@
+import type { PoolClient } from 'pg';
+import type { Moved } from '../../../../libs/api/src/routes.ts';
 import { exit, refuse, type Output, type Services } from '../command.ts';
 import type { Database } from '../database/database.ts';
 import { today } from '../dates.ts';
 import type { Ledger } from '../ledger.ts';
 import { balanceDates } from './balance-dates.ts';
-import { bookingDay, lateWords, type Booking, type Late } from './first-open-day.ts';
+import { bookingDay, lateWords, yearMoved, type Booking, type Late } from './first-open-day.ts';
 import type { Original } from './reversal.ts';
+import { isFiled } from '../tax/filed.ts';
+import { periodHolding } from '../tax/return-preview.ts';
+import { registration } from '../tax/settings.ts';
 
 export type LockReader = { database: Database; ledger?: Pick<Ledger, 'getBalance'> | null };
 
@@ -41,6 +46,28 @@ export async function lateFor(
 
 export async function lateLines({ database }: Services, tenant: string, booking: Booking, result: boolean): Promise<string[]> {
   return lateWords(booking, result, await database.withTenant(tenant, (client) => balanceDates(client, tenant)));
+}
+
+async function gstPeriod(client: PoolClient, tenant: string, day: string): Promise<Moved['gst']> {
+  const found = await registration(client, tenant);
+  if ('refused' in found) return undefined;
+  const period = periodHolding(found, day);
+  if ('refused' in period) return undefined;
+  return { periodEnd: period.end, filed: await isFiled(client, tenant, found, period.end) };
+}
+
+export async function movedPlan(
+  database: Database,
+  tenant: string,
+  booking: Booking,
+  result: boolean,
+  gstDay: string | undefined,
+): Promise<Moved> {
+  return database.withTenant(tenant, async (client) => {
+    const years = yearMoved(booking, result, await balanceDates(client, tenant));
+    const gst = gstDay === undefined ? undefined : await gstPeriod(client, tenant, gstDay);
+    return { bookedOn: booking.date, ...(years && { years }), ...(gst && { gst }) };
+  });
 }
 
 export async function previewUndo(

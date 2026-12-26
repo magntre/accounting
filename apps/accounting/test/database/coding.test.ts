@@ -19,7 +19,7 @@ import { bankUploadList } from '../../src/bank/uploads.ts';
 import { linePage } from '../../src/bank/views.ts';
 import { bookJournal, journalChoices, journalDetail, journalKey, readJournals } from '../../src/books/journal.ts';
 import { saveOpening } from '../../src/books/opening-balances.ts';
-import { planJournal, submitJournal, undoJournal } from '../../src/books/submit-journal.ts';
+import { planJournal, planUndo, submitJournal, undoJournal } from '../../src/books/submit-journal.ts';
 import { planReversal, saveReversal } from '../../src/books/reversal.ts';
 import { listItems, removeItem } from '../../src/documents/open-items.ts';
 import { exit, run, type Host } from '../../src/commands.ts';
@@ -816,6 +816,11 @@ test('a journal is booked once under its id, described in reports and reversed, 
       tax: [{ row: 1, code: 'standard_purchase', tax: { amount, currency: 'NZD' } }],
     });
   }
+  const locked = await planJournal(server, caller, { ...given, lines: [taxed, given.lines[1]] }, { lockedThrough: given.date });
+  assert.deepEqual('moved' in locked && locked.moved, { bookedOn: '2024-06-01', gst: { periodEnd: '2024-09-30', filed: false } });
+  const exempt = { ...given, lines: [{ ...given.lines[0], tax: 'exempt' }, given.lines[1]] };
+  const untaxed = await planJournal(server, caller, exempt, { lockedThrough: given.date });
+  assert.deepEqual('moved' in untaxed ? untaxed.moved : untaxed, { bookedOn: '2024-06-01' });
   assert.equal((await readJournals(server, mine, { id: given.id })).length, 0);
   const saved = await submitJournal(server, send, caller, given);
   assert.ok('journal' in saved);
@@ -1190,6 +1195,8 @@ test('an item dated in a locked period keeps that date beside the first open day
   assert.deepEqual(await dates(key), [{ booked: '2024-07-01', dated: '2024-06-15' }]);
   assert.equal((await readJournals(server, mine, { id: journal.id }))[0].date, '2024-06-15');
   await inTenant(`UPDATE postings SET state = 'booked', entry_id = 'late-entry' WHERE external_id = '${key}'`);
+  const previewed = await planUndo(server, mine, journal.id, { lockedThrough: '2024-07-31', bookOn: '2024-08-01' });
+  assert.deepEqual(previewed, { moved: { bookedOn: '2024-08-01', gst: { periodEnd: '2024-09-30', filed: false } } });
   const original = await planReversal(server, mine, key);
   assert.ok(!('refused' in original));
   const undo = (late: object) => saveReversal(server, mine, original, undefined, late);

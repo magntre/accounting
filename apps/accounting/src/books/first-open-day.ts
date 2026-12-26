@@ -17,9 +17,22 @@ export function bookingDay(date: string, { lockedThrough, bookOn }: Late): Booki
   return refused({ code, message, value: open });
 }
 
-export function lateWords({ date, trueDate }: Booking, result: boolean, history: readonly BalanceMonth[]): string[] {
+export function dayToName(date: string, late: Late): string | undefined {
+  if (late.bookOn) return undefined;
+  const found = bookingDay(date, late);
+  return 'refused' in found ? found.refused[0].value : undefined;
+}
+
+export function yearMoved({ date, trueDate }: Booking, result: boolean, history: readonly BalanceMonth[]) {
+  if (!trueDate || !result || !history.length) return undefined;
+  const [counts, not] = [yearEnd(date, history), yearEnd(trueDate, history)];
+  return counts === not ? undefined : { counts, not };
+}
+
+export function lateWords(booking: Booking, result: boolean, history: readonly BalanceMonth[]): string[] {
+  const { date, trueDate } = booking;
   if (!trueDate) return [];
   const moved = `dated ${trueDate}, booked on ${date}, the first open day: reports up to the day before stay as they are`;
-  if (!result || !history.length || yearEnd(trueDate, history) === yearEnd(date, history)) return [moved];
-  return [moved, `it counts in the year to ${yearEnd(date, history)}, not in the year to ${yearEnd(trueDate, history)}`];
+  const years = yearMoved(booking, result, history);
+  return years ? [moved, `it counts in the year to ${years.counts}, not in the year to ${years.not}`] : [moved];
 }

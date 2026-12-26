@@ -100,18 +100,25 @@ when no reversal was refused, or once another is pending or booked.
 `id`, and `POST
 /api/journals/{id}/undo` undoes a booked one. Both need the session unlocked
 with an authenticator code, and are refused with `locked` until then. With
-`dryRun=true` the first writes nothing and answers the date and the tax of each
-line that has a GST code, the line counted from 1 as `row`. The tax is positive
-for a sale code on a credit and a purchase code on a debit, and negative where
-it takes tax back.
+`dryRun=true` neither writes anything. The first answers the date and the tax of
+each line that has a GST code, the line counted from 1 as `row`. The tax is
+positive for a sale code on a credit and a purchase code on a debit, and
+negative where it takes tax back.
 
 For a date [in a locked period](#in-a-locked-period) both take `bookOn`, the
-first open day. Without it they are refused with `period_locked`, and the
-`value` of the refusal is that day. Any other `bookOn`, also one sent for a date
-that is open, is refused with `book_on`. When the ledger's lock cannot be read
-and no `bookOn` is sent, the date is judged as open and the entry is queued for
-the ledger to judge. With `bookOn` sent and no answer from the ledger, the
-answer is `unavailable` and nothing is written.
+first open day. Without it a write is refused with `period_locked`, and the
+`value` of the refusal is that day. A dry run needs no `bookOn`: it answers for
+that day, in `moved`: `bookedOn`; `years` when the entry counts in another
+financial year, with the year end it `counts` in and the one it does `not`; and
+`gst`, the `periodEnd` of the GST period of the true date and whether its return
+is `filed`. An open date has no `moved`. A dry run of an undo answers only `moved`,
+and `{}` when nothing moves or the journal is undone already.
+
+Any other `bookOn`, also one sent for a date that is open, is refused with
+`book_on`. When the ledger's lock cannot be read and no `bookOn` is sent, the
+date is judged as open and the entry is queued for the ledger to judge. With
+`bookOn` sent and no answer from the ledger, the answer is `unavailable` and
+nothing is written.
 
 `GET /api/journals/{id}` answers `journal`, as in the list, and `written`, its
 lines as they were written: `account`, `side`, `amount` (with its GST; in an

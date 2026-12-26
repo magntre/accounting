@@ -1,4 +1,4 @@
-import { afterNextRender, Component, computed, ElementRef, inject, Injector, input, resource, signal, viewChild } from '@angular/core';
+import { afterNextRender, Component, computed, ElementRef, inject, Injector, input, linkedSignal, resource, signal, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { formatDay, formatFigure } from '../../../../../libs/web/src/format.ts';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
@@ -7,8 +7,8 @@ import { ApiError } from '../api.ts';
 import { API } from '../services.ts';
 import { clock } from '../settings/authenticator-texts.ts';
 import { today } from '../reports/report-texts.ts';
-import { choices, journal, undoJournal } from './journals-api.ts';
-import { problems, stateWords, undoRefused } from './journals-texts.ts';
+import { checkUndo, choices, journal, undoJournal, type Moved } from './journals-api.ts';
+import { movedWords, problems, stateWords, undoRefused } from './journals-texts.ts';
 import { journalSession } from './session.ts';
 import { UnlockComponent } from './unlock.component.ts';
 
@@ -86,11 +86,18 @@ import { UnlockComponent } from './unlock.component.ts';
             <section aria-label="Undo this journal">
               <p>Undoing books a reversal of this journal. Both stay in the books.</p>
               <app-unlock #lock (opened)="focus('button.go.undo')" />
+              @if (moved(); as late) {
+                <app-notice>
+                  @for (words of movedWords(late); track $index) {
+                    <span>{{ words }}</span>
+                  }
+                </app-notice>
+              }
               <div class="actions">
                 @if (lock.unlocked()) {
-                  <button type="button" class="go undo" [disabled]="undoing()" (click)="undo(shown.journal.id)">Undo journal</button>
+                  <button type="button" class="go undo" [disabled]="undoing()" (click)="undo(shown.journal.id)">{{ moved() ? 'Undo, booked on ' + day(moved()!.bookedOn) : 'Undo journal' }}</button>
                 }
-                <button type="button" (click)="asking.set(false)">Keep it</button>
+                <button type="button" (click)="keep()">Keep it</button>
               </div>
             </section>
           } @else {
@@ -116,6 +123,9 @@ import { UnlockComponent } from './unlock.component.ts';
       flex-direction: column;
       gap: var(--s3);
     }
+    app-notice span {
+      display: block;
+    }
     .actions {
       display: flex;
       gap: var(--s3);
@@ -133,6 +143,8 @@ export class JournalComponent {
   protected readonly undoRefused = undoRefused;
   protected readonly asking = signal(false);
   protected readonly undoing = signal(false);
+  protected readonly movedWords = movedWords;
+  protected readonly moved = linkedSignal<string, Moved | undefined>({ source: () => this.id(), computation: () => undefined });
   protected readonly failed = signal<string[]>([]);
   protected readonly found = resource({
     params: () => this.id(),
@@ -177,20 +189,33 @@ export class JournalComponent {
     return formatFigure(amount, this.session.decimals());
   }
 
+  protected keep(): void {
+    this.asking.set(false);
+    this.moved.set(undefined);
+  }
+
   protected async undo(id: string): Promise<void> {
     if (this.undoing()) return;
     this.undoing.set(true);
     this.failed.set([]);
     try {
-      await undoJournal(this.#api, id);
-      this.asking.set(false);
+      if (!this.moved()) {
+        const late = await checkUndo(this.#api, id);
+        if (late) return this.moved.set(late);
+      }
+      await undoJournal(this.#api, id, this.moved()?.bookedOn);
+      this.keep();
       this.found.reload();
       this.focus('h1');
     } catch (error) {
       if (!(error instanceof ApiError)) throw error;
-      if (error.code === 'locked') await this.unlock()?.refresh();
-      this.failed.set(error.code === 'locked' ? [] : problems(error, 'undo'));
-      if (error.code === 'locked') this.focus('app-unlock input');
+      if (error.code === 'locked') {
+        await this.unlock()?.refresh();
+        this.focus('app-unlock input');
+        return;
+      }
+      if (!error.retryable) this.moved.set(undefined);
+      this.failed.set(problems(error, 'undo'));
     } finally {
       this.undoing.set(false);
     }

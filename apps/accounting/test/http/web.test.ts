@@ -472,8 +472,19 @@ test('a journal and its undo are judged by the ledger’s lock and the day named
   unlocked = new Date(Date.now() + 60_000);
   try {
     const undo = `/api/journals/${written.id}/undo`;
-    assert.deepEqual(details(await post('a', '/api/journals?dryRun=true')), [{ code: 'period_locked', value: '2026-04-01' }]);
-    assert.deepEqual(JSON.parse((await post('a', '/api/journals?dryRun=true&bookOn=2026-04-01')).body), planned);
+    const moved = { bookedOn: '2026-04-01' };
+    assert.deepEqual(details(await post('h', '/api/journals')), [{ code: 'period_locked', value: '2026-04-01' }]);
+    assert.deepEqual(JSON.parse((await post('h', '/api/journals?dryRun=true')).body), { ...planned, moved });
+    assert.deepEqual(JSON.parse((await post('g', `${undo}?dryRun=true`)).body), { moved });
+    assert.deepEqual(JSON.parse((await post('a', '/api/journals?dryRun=true&bookOn=2026-04-01')).body), { ...planned, moved });
+    assert.deepEqual(JSON.parse((await post('f', `${undo}?dryRun=true&bookOn=2026-04-01`)).body), { moved });
+    original.undone = true;
+    assert.deepEqual(JSON.parse((await post('f', `${undo}?dryRun=true&bookOn=2026-04-01`)).body), {});
+    original.undone = false;
+    original.date = '2026-04-02';
+    assert.deepEqual(JSON.parse((await post('i', `${undo}?dryRun=true`)).body), {});
+    original.date = '2026-03-28';
+    assert.equal(saved.length, 0);
     assert.equal((await post('b', '/api/journals?bookOn=2026-04-01')).status, 200);
     assert.deepEqual(saved, [['2026-04-01', '2026-03-28']]);
     assert.deepEqual(details(await post('b', undo)), [{ code: 'period_locked', value: '2026-04-01' }]);

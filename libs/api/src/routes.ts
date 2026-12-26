@@ -790,7 +790,13 @@ export type JournalEntry = {
   lines: { code: string; name: string; side: 'debit' | 'credit'; amount: Money }[];
 };
 export type JournalList = { journals: JournalEntry[]; next: string | null };
-export type JournalPlan = { date: string; tax: { row: number; code: string; tax: Money }[] };
+export type Moved = {
+  bookedOn: string;
+  years?: { counts: string; not: string };
+  gst?: { periodEnd: string; filed: boolean };
+};
+export type JournalPlan = { date: string; tax: { row: number; code: string; tax: Money }[]; moved?: Moved };
+export type JournalUndoPlan = { moved?: Moved };
 export type JournalSaved = { journal: JournalEntry };
 export type JournalChoices = {
   registered: boolean;

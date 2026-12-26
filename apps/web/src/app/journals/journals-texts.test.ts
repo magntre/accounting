@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ApiError } from '../api.ts';
 import type { Journal } from './journals-api.ts';
-import { problems, stateWords, total, undoRefused } from './journals-texts.ts';
+import { movedWords, problems, stateWords, total, undoRefused } from './journals-texts.ts';
 
 const nzd = (amount: string) => ({ amount, currency: 'NZD' });
 const journal: Journal = {
@@ -65,4 +65,17 @@ test('refusals name their line, and an unknown outcome says it is safe to press 
   assert.deepEqual(problems(refused, 'read'), ['Line 2: no account has this code.', 'The debits and the credits are not equal.']);
   assert.match(problems(new ApiError(0, 'unreachable', ''), 'write')[0]!, /never written twice/);
   assert.match(problems(new ApiError(500, 'internal', 'abc'), 'read')[0]!, /Reference: abc/);
+});
+
+test('the words before a late booking give the true date, the day booked, the year and the GST return', () => {
+  const booked = { bookedOn: '2026-04-01' };
+  assert.deepEqual(movedWords(booked, '2026-03-28'), [
+    'Dated 28 Mar 2026. The books are locked for that day, so it is booked on 1 Apr 2026, the first day that is open. Reports up to the day before stay as they are.',
+  ]);
+  const years = { counts: '2027-03-31', not: '2026-03-31' };
+  const [first, year, gst] = movedWords({ ...booked, years, gst: { periodEnd: '2026-03-31', filed: false } });
+  assert.match(first!, /^The books are locked for the day it was booked, so the undo is booked on 1 Apr 2026,/);
+  assert.equal(year, 'It counts in the year to 31 Mar 2027, not in the year to 31 Mar 2026.');
+  assert.equal(gst, 'GST: it counts in the return for the period ending 31 Mar 2026.');
+  assert.match(movedWords({ ...booked, gst: { periodEnd: '2026-03-31', filed: true } })[1]!, /is recorded as filed\. .*needs an amendment/);
 });
