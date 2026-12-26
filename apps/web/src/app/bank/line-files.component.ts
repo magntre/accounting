@@ -1,4 +1,4 @@
-import { afterNextRender, Component, computed, ElementRef, inject, Injector, input, output, type OnInit } from '@angular/core';
+import { afterNextRender, Component, computed, ElementRef, inject, Injector, input, type OnInit } from '@angular/core';
 import type { ShownPermission } from '../../../../../libs/api/src/routes.ts';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { API, SESSION } from '../services.ts';
@@ -73,6 +73,9 @@ import { LineFilesStore } from './line-files-state.ts';
     input {
       max-width: 100%;
     }
+    [role='status'] {
+      margin-top: var(--s3);
+    }
     [role='status']:empty {
       margin: 0;
     }
@@ -80,7 +83,6 @@ import { LineFilesStore } from './line-files-state.ts';
 })
 export class LineFilesComponent implements OnInit {
   readonly line = input.required<string>();
-  readonly closed = output<void>();
   readonly #api = inject(API);
   readonly #session = inject(SESSION);
   readonly #host = inject<ElementRef<HTMLElement>>(ElementRef);

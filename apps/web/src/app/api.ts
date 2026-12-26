@@ -1,4 +1,4 @@
-import { fileNameHeader, type SessionView } from '../../../../libs/api/src/routes.ts';
+import type { SessionView } from '../../../../libs/api/src/routes.ts';
 import { signInRoutes } from '../../../../libs/web/src/routes.ts';
 import { badAnswer, Api as BrowserApi } from '../../../../libs/web/src/api.ts';
 
@@ -23,7 +23,7 @@ export class Api extends BrowserApi {
     return this.call('POST', path, file);
   }
 
-  postFile(path: string, file: File): Promise<unknown> {
-    return this.call('POST', path, file, { 'Content-Type': file.type, [fileNameHeader]: encodeURIComponent(file.name) }, attaching);
+  postFile(path: string, file: File, nameHeader: string): Promise<unknown> {
+    return this.call('POST', path, file, { 'Content-Type': file.type, [nameHeader]: encodeURIComponent(file.name) }, attaching);
   }
 }
