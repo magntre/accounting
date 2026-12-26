@@ -115,11 +115,33 @@ const steps = [
 
 const open = async (date: string) => (await run(`${everyOpenOn} ORDER BY id`, [date])).map(({ id, paid }) => `${id} ${paid}`);
 
+async function paidAfterARefusal() {
+  const id = randomUUID();
+  await run(`INSERT INTO documents (tenant_id, id, kind, number, party, document_date, currency)
+    VALUES ($1, $2, 'invoice', $3, 'x', '2026-02-10', 'NZD')`, [id, id]);
+  await run(`INSERT INTO document_lines (tenant_id, document_id, position, account_id, net, tax, gross)
+    VALUES ($1, $2, 1, $3, 100, 0, 100)`, [id, account]);
+  for (const [date, state] of [['2026-03-01', 'refused'], ['2026-03-02', 'booked']] as const) {
+    const paid = await posting('payment', date);
+    await run(`INSERT INTO invoice_payments (tenant_id, gateway, payment_id, document_id, posting_id, paid_on, amount)
+      VALUES ($1, 'card', $2, $3, $4, $5, 100)`, [paid, id, paid, date]);
+    await run(`UPDATE postings SET state = $3, entry_id = $4, refusal = $5 WHERE tenant_id = $1 AND id = $2`,
+      [paid, state, state === 'booked' ? paid : null, state === 'booked' ? null : 'X']);
+  }
+  return id;
+}
+
 test('the mark is what the payments add up to after any series of changes, and hides nothing open', async () => {
   await steps[0]!();
+  let early = '';
   for (let step = 0; step < 200; step += 1) {
     await steps[below(steps.length)]!();
-    if (step === 99) await connected('accounting_migrator', (client) => migrate(client, loadMigrations()));
+    if (step === 99) {
+      early = await paidAfterARefusal();
+      await connected('accounting_migrator', (client) => migrate(client, loadMigrations()));
+      const [{ day }] = await run('SELECT settled_on::text AS day FROM documents WHERE tenant_id = $1 AND id = $2', [early]);
+      assert.equal(day, '2026-03-02', 'a document marked before the upgrade is marked again');
+    }
     if (step < 99 || step % 20 !== 19) continue;
     assert.deepEqual(await settledCheck(server, tenant), [], `after step ${step}`);
   }
@@ -158,4 +180,54 @@ test('an invoice stays listed until the day its payment is booked for, and a fur
   await line(2);
   assert.equal(await mark(), null);
   assert.equal(await listedOn('2026-04-02'), true);
+});
+
+test('a sender payment the ledger refused does not count towards the settled day', async () => {
+  const invoice = async () => {
+    const id = randomUUID();
+    await run(`INSERT INTO documents (tenant_id, id, kind, number, party, document_date, currency)
+      VALUES ($1, $2, 'invoice', $3, 'x', '2026-02-10', 'NZD')`, [id, id]);
+    await run(`INSERT INTO document_lines (tenant_id, document_id, position, account_id, net, tax, gross)
+      VALUES ($1, $2, 1, $3, 100, 0, 100)`, [id, account]);
+    return id;
+  };
+  const to = (id: string, state: string) =>
+    run(`UPDATE postings SET state = $3, entry_id = $4, refusal = $5 WHERE tenant_id = $1 AND id = $2`,
+      [id, state, state === 'booked' ? id : null, state === 'booked' ? null : 'X']);
+  const pay = async (document: string, date: string, state: string) => {
+    const id = await posting('payment', date);
+    await run(`INSERT INTO invoice_payments (tenant_id, gateway, payment_id, document_id, posting_id, paid_on, amount)
+      VALUES ($1, 'card', $2, $3, $4, $5, 100)`, [id, document, id, date]);
+    await to(id, state);
+    return id;
+  };
+  const mark = async (id: string) =>
+    (await run('SELECT settled_on::text AS day FROM documents WHERE tenant_id = $1 AND id = $2', [id]))[0].day;
+
+  const listed = async (id: string) => (await run(everyOpenOn, ['2026-05-01'])).some((row) => row.id === id);
+
+  const refused = await invoice();
+  await pay(refused, '2026-03-01', 'refused');
+  assert.deepEqual([await mark(refused), await listed(refused)], [null, true]);
+  const conflicted = await invoice();
+  await pay(conflicted, '2026-03-01', 'conflicted');
+  assert.deepEqual([await mark(conflicted), await listed(conflicted)], [null, true]);
+
+  const again = await invoice();
+  await pay(again, '2026-03-01', 'refused');
+  assert.equal(await mark(again), null);
+  const paid = await pay(again, '2026-03-02', 'booked');
+  assert.deepEqual([await mark(again), await listed(again)], ['2026-03-02', false]);
+  await to(await posting('reversal', '2026-03-05', paid), 'conflicted');
+  assert.equal(await mark(again), '2026-03-02');
+
+  const credited = await invoice();
+  await pay(credited, '2026-03-01', 'refused');
+  const [note, noted] = [randomUUID(), await posting('credit', '2026-04-01')];
+  await to(noted, 'booked');
+  await run(`INSERT INTO credit_notes (tenant_id, id, document_id, posting_id, number, credit_date, reason)
+    VALUES ($1, $2, $3, $4, 'CN', '2026-04-01', 'x')`, [note, credited, noted]);
+  await run(`INSERT INTO credit_lines (tenant_id, credit_id, document_id, position, net, tax, gross)
+    VALUES ($1, $2, $3, 1, 100, 0, 100)`, [note, credited]);
+  assert.equal(await mark(credited), '2026-04-01');
 });

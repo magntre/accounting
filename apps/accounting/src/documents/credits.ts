@@ -179,8 +179,7 @@ export function readCredit(given: unknown): CreditNoteFields | undefined {
   return planned && { id, number, date: planned.date, reason, lines: planned.lines };
 }
 
-const collected = `NOT EXISTS (SELECT FROM postings p
-    WHERE p.tenant_id = i.tenant_id AND p.id = i.posting_id AND p.state = 'refused')
+const collected = `payment_not_refused(i)
   AND NOT EXISTS (SELECT FROM postings r
     WHERE r.tenant_id = i.tenant_id AND r.reverses_posting_id = i.posting_id AND r.state = 'booked')`;
 
