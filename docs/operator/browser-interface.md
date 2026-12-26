@@ -66,8 +66,13 @@ cancelling are recorded in `events`, naming the assistant and the access.
 the address the assistant names itself by and the user's name. `assistants withdraw` ends one at
 once, and `GET /api/assistants/connections` and `DELETE /api/assistants/connections/<id>` do the
 same for a signed-in owner, over every connection of the tenant; there is no screen for them yet. Unlinking or disabling a user ends all of
-theirs. Each is recorded in `events` with who did it. A connection the assistant itself revokes at
-`/oauth/revoke` is not recorded.
+theirs. Each is recorded in `events` as `assistant_withdrawn`, with who did it, why and whose
+connection ended (`of_user`). An assistant that revokes its own at `/oauth/revoke` is recorded
+as `assistant`, with the reason `by_assistant`.
+
+A sign-in code or refresh token presented a second time may mean that somebody holds a copy. The
+whole connection ends and `events` gets `assistant_reuse_seen`; the user has to allow the assistant
+again. It ends even if the event cannot be written; the request then fails and is logged.
 
 ## Visitors' addresses in the log
 

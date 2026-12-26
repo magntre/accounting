@@ -2,7 +2,7 @@ import { generateKeyPairSync, randomBytes } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import Provider, { errors } from 'oidc-provider';
 import { adapters } from './adapters.ts';
-import type { Store } from './store.ts';
+import type { Ended, Store } from './store.ts';
 
 export type Settings = {
   issuer: string;
@@ -30,6 +30,8 @@ function applicationType(redirects: unknown) {
 export type Asked = { client: string; name: string | null; redirectHost: string; local: boolean; scopes: string[] };
 
 const oauth = (name: string) => `/oauth/${name}`;
+const endsAt: Record<string, Ended> = { token: 'reused', revocation: 'revoked' };
+const running = Provider as unknown as { ctx?: { oidc: { route: string } } };
 
 const minutes = 60;
 const days = 24 * 60 * minutes;
@@ -49,7 +51,7 @@ export function assistantAccess(settings: Settings) {
     return url?.protocol === 'https:' && clientHosts.includes(url.host);
   };
   const provider = new Provider(issuer, {
-    adapter: adapters(store),
+    adapter: adapters(store, () => endsAt[running.ctx?.oidc.route ?? '']),
     clientAuthMethods: ['none'],
     responseTypes: ['code'],
     scopes: ['offline_access'],
