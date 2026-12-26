@@ -1,31 +1,29 @@
 # Bank accounts and coding
 
+The commands use `books` and `$MAGNTRE_HOME` as set up under
+[Books](../../deploy/README.md#books) for the installation bundle. `<tenant>` is
+the id in `$MAGNTRE_HOME/tenant`.
+
 ## Bank accounts and statement files
 
+### Add a bank account
+
 ```sh
-docker run --rm -i <settings> accounting bank add --tenant <tenant> --account 100 --label Cheque < mapping.json
-docker run --rm -i <settings> accounting bank import --tenant <tenant> --account 100 < statement.csv
+books bank add --tenant <tenant> --account 100 --label Cheque < mapping.json
 ```
 
 A bank account is one asset account of the chart, or a liability account for a
 card, in the books' home currency unless `--currency` says `EUR` or `USD`. No
-account number is kept.
-
-A foreign currency account needs an account of the chart that has no postings.
-Its statements are read in its currency, and its lines are coded as
-[foreign money](#lines-in-a-foreign-currency). Entering its opening balance is
-not built yet, and is refused. Once it holds lines, do not go back to a version
-from before foreign currency accounts: that version would code them as home
-money. Once one of those lines is coded, do not go back to a version from before
-their coding either: its undo would leave the carried value behind.
+account number is kept. `--kind call` or `--kind term` may mark a deposit account;
+it is only listed so far.
 
 All bank accounts of the books start on the same first date, the first day whose
 lines count. Enter the opening balances first: that date is then the day after
 theirs, since the balances hold everything before. Books with no opening entry
 need `--first-date D` for their first bank account, and an opening entry booked
 later must be dated the day before D. The first date cannot be changed.
-`--kind call` or `--kind term` may mark a deposit account; it is only listed so
-far.
+
+### The mapping
 
 The mapping says how to read the bank's CSV file:
 
@@ -38,23 +36,55 @@ The mapping says how to read the bank's CSV file:
 }
 ```
 
-`skip` is the number of rows above the heading row, at most 100. Columns are found
-by their names in that row, and others are ignored. The date format is `DD/MM/YYYY`, where the
-day and the month may be one digit, or `YYYY-MM-DD`. The amount is one column: money in is positive, with or without `+`,
-and money out has a `-`; commas between thousands are allowed, and at most two
-decimals. The description is made of the 1 to 10 columns listed, in that order, at
-most 500 characters.
+| Key | What it says |
+|---|---|
+| `skip` | The number of rows above the heading row, at most 100. Columns are found by their names in that row, and others are ignored. |
+| `date` | The column, and its format: `DD/MM/YYYY`, where the day and the month may be one digit, or `YYYY-MM-DD`. |
+| `amount` | One column. Money in is positive, with or without `+`, and money out has a `-`. Commas between thousands are allowed, and at most two decimals. |
+| `description` | 1 to 10 columns, joined in that order, at most 500 characters. |
+
+To replace the mapping:
+
+```sh
+books bank mapping --tenant <tenant> --account 100 < mapping.json
+```
+
+### Foreign currency accounts
+
+A foreign currency account needs an account of the chart that has no postings.
+Its statements are read in its currency, and its lines are coded as
+[foreign money](#lines-in-a-foreign-currency). Entering its opening balance is
+not built yet, and is refused.
+
+Once it holds lines, do not go back to a version from before foreign currency
+accounts: that version would code them as home money. Once one of those lines is
+coded, do not go back to a version from before their coding either: its undo
+would leave the carried value behind.
+
+### Import a statement
+
+1. Read the file and check what it would add. Nothing is stored yet:
+
+   ```sh
+   books bank import --tenant <tenant> --account 100 < statement.csv
+   ```
+
+2. Store the `new` rows:
+
+   ```sh
+   books bank import --tenant <tenant> --account 100 --save < statement.csv
+   ```
 
 The file is UTF-8, of at most 5,000 rows and `ACCOUNTING_BANK_FILE_BYTES` (1048576
 unless set). Every row below the heading must be a line, so remove a footer first.
 Rows of zero and rows before the first date are counted and left out. A mistake
 names its row, and the column where one is at fault, never the value, and no line
-is shown.
+is shown. The file itself is not kept, only its SHA-256.
 
-`bank import` marks each row and stores nothing until `--save`, which stores the
-`new` ones. Lines have no id from the bank, so rows are matched by date, amount and
-description, ignoring case:
+Lines have no id from the bank, so rows are matched by date, amount and
+description, ignoring case. Each row is marked:
 
+- `new`: no stored line matches.
 - `known`: a stored line matches. If a file holds three such rows and two such
   lines are stored, two are known and one is new.
 - `possible duplicate`: only the date and amount match a stored line, or the row has
@@ -66,17 +96,40 @@ description, ignoring case:
 
 To store a known or possible row too, name it: `--save --add 4,7`. A named row
 already stored from this file is not added again, so the same command can be run
-twice. The file itself is not kept, only its SHA-256.
+twice.
 
-A wrong upload is taken back whole with `bank remove-upload`; the upload's id
-is shown by `--save` and by `bank lines`. Its lines stay in the database, marked, and no
-longer count. `bank exclude` does that for one line that is not real money or is a
-duplicate, with a reason; an excluded line still makes an equal row `known`.
+### Take lines back
+
+A wrong upload is taken back whole. The upload's id is shown by `--save` and by
+`bank lines`:
+
+```sh
+books bank remove-upload --tenant <tenant> --upload <id>
+```
+
+Its lines stay in the database, marked, and no longer count. The command refuses an
+upload with a coded line: take the coding back with
+[`bank undo`](#coding-a-bank-line) first. It also refuses one with a line that a
+feed sends too, whose lines are excluded one by one instead, and an upload that is
+removed already.
+
+One line that is not real money or is a duplicate is excluded, with a reason:
+
+```sh
+books bank exclude --tenant <tenant> --line <id> --reason "Test payment"
+```
+
+An excluded line still makes an equal row `known`. A coded line is not excluded
+until its coding is taken back. To undo an exclusion:
+
+```sh
+books bank include --tenant <tenant> --line <id>
+```
 
 ## Coding a bank line
 
 ```sh
-docker run --rm -i <settings> accounting bank code --tenant <tenant> --line <id> --book < parts.json
+books bank code --tenant <tenant> --line <id> --book < parts.json
 ```
 
 A line is booked as one entry, dated as the line, from 1 to 50 parts that add up
@@ -175,11 +228,11 @@ refused.
 EUR and USD rates come from a file you make or are typed. Nothing is fetched.
 
 ```sh
-docker run --rm -i <settings> accounting rates import --tenant <tenant> < rates.csv
-docker run --rm <settings> accounting rates add --tenant <tenant> --currency USD --date 2026-03-31 \
+books rates import --tenant <tenant> < rates.csv
+books rates add --tenant <tenant> --currency USD --date 2026-03-31 \
   --quote home_per_foreign --rate 1.6 --source 'typed from the statement'
-docker run --rm <settings> accounting rates list --tenant <tenant>
-docker run --rm <settings> accounting rates list --tenant <tenant> --currency USD --date 2026-04-02
+books rates list --tenant <tenant>
+books rates list --tenant <tenant> --currency USD --date 2026-04-02
 ```
 
 The file is UTF-8 CSV with the heading row `date,currency,quote,rate,source`, of at
