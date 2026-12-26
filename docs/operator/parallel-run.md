@@ -41,6 +41,8 @@ nothing. Keep the file: it holds your list for the next month.
   such account, name an equity account here and map theirs to it in `accounts`.
 - `unrealised` is the account their unrealised exchange difference is on.
   Without it ours is a line of its own.
+- `left` lists their codes left without an account of ours. The page writes it, so
+  that it asks only about new ones. The command takes it and does nothing with it.
 
 The answer lists causes first, then what is left over account by account.
 

@@ -6,7 +6,7 @@ export type { Comparison, CompareMatching, CompareSetup };
 const amounts = /^-?\d{1,30}$/;
 const isAmount = (value: unknown) => typeof value === 'string' && amounts.test(value);
 const isLine = (line: Comparison['differences'][number]) =>
-  typeof line?.name === 'string' && [line.theirs, line.ours, line.explained].every(isAmount) && Array.isArray(line.open);
+  typeof line?.name === 'string' && [line.theirs, line.ours, line.explained].every(isAmount) && Array.isArray(line.open) && line.open.every((found) => typeof found?.of === 'string' && typeof found.link?.to === 'string');
 
 const isComparison = (body: Partial<Comparison>, date: string) =>
   body.date === date &&

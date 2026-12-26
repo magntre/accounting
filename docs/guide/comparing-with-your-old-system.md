@@ -14,15 +14,20 @@ system. The person who runs the server can also do it with a
 1. In the old system, save the trial balance to the last day of the month as a
    CSV file of at most 256 KB. If it offers a column for the month and a column
    for the year to date, you want the year to date.
-2. On the page, give the same day and choose the file.
-3. Check the row with the headings and the columns that hold the account code,
-   and the debit and credit, or the one signed amount. If the file has a total
-   row, type its text and choose its column.
+2. On the page, check the day, which starts at the end of last month, and choose
+   the file.
+3. The first time, check the row with the headings and the columns that hold the
+   account code, and the debit and credit, or the one signed amount. If the file
+   has a total row, type its text and choose its column.
 4. An account with the same code here is matched by itself. Choose ours for the
    others. Choose our account for earlier years' profit, and, if you hold
    foreign money, the one for unrealised exchange. If the old system holds in
    one account what these books hold in several, choose Hold accounts as one.
-5. Press Compare. The columns and the matching are remembered for next month.
+5. Press Compare. The columns and the matching are remembered.
+
+After that they are folded away: choose the file and press Compare, or choose
+Change it. They open by themselves, and the page says why, when the file lacks a
+column or holds an account not seen before that has no account here.
 
 ## What the answer says
 
@@ -48,7 +53,7 @@ with the amount it accounts for on every account it touches:
 One is named only when it brings every account it touches closer to agreeing.
 They are likely causes, not findings: the old system's entries are not read.
 On the page each cause links to the draft, invoice, bill, journal or bank line
-it names.
+it names, and so does an open invoice or bill named under what is left over.
 
 Then come the accounts still left over, with their figure, ours, ours less
 theirs and how much is not explained. Debits are positive. An account on one

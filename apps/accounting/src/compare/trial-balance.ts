@@ -1,3 +1,4 @@
+import type { CompareLine } from '../../../../libs/api/src/routes.ts';
 import type { Database } from '../database/database.ts';
 import { readHistory, type Row } from '../history/read.ts';
 import { rateOn } from '../fx/rates.ts';
@@ -16,7 +17,7 @@ import type { CompareMapping } from './mapping.ts';
 import { missingReasons, seenReasons, type Seen } from './reasons.ts';
 
 export type Ours = { at: Net; yearBefore: Net; unrealised: bigint; converted: string[] };
-export type Line = { code: string | null; name: string; theirs: bigint; ours: bigint; foreign: boolean; explained: bigint; open: string[] };
+export type Line = { code: string | null; name: string; theirs: bigint; ours: bigint; foreign: boolean; explained: bigint; open: CompareLine['open'] };
 export type Open = { id: string; kind: 'invoice' | 'bill'; number: string; party: string; date: string; currency: string; total: string; paid: string };
 export type Comparison = { causes: Cause[]; differences: Line[]; small: Line[]; unmatched: { code: string; name: string; theirs: bigint }[]; monthColumn: boolean };
 
@@ -140,7 +141,7 @@ export function openOfTheSame(chart: PlacedAccount[], currency: string, lines: L
     const wanted = unexplained(line) * sign;
     line.open = documents
       .filter((document) => document.kind === kind && document.currency === currency && BigInt(document.total) - BigInt(document.paid) === wanted)
-      .map(({ number, date }) => `${kind} ${number} of ${date}`);
+      .map(({ id, number, date }) => ({ of: `${kind} ${number} of ${date}`, link: { to: kind, id } }));
   }
 }
 

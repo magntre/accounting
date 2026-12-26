@@ -1112,6 +1112,7 @@ export type CompareMatching = {
   together?: string[][];
   retained?: string;
   unrealised?: string;
+  left?: string[];
 };
 export type CompareSetup = { matching: CompareMatching | null; accounts: { code: string; name: string }[] };
 
@@ -1123,7 +1124,7 @@ export type CompareLink =
 export type CompareFound = { of: string | null; link: CompareLink | null };
 export type CompareAmount = { code: string; amount: string };
 export type CompareCause = { what: CompareCauseKind; found: CompareFound[]; on: CompareAmount[]; likely: CompareAmount | null };
-export type CompareLine = { code: string | null; name: string; theirs: string; ours: string; explained: string; foreign: boolean; open: string[] };
+export type CompareLine = { code: string | null; name: string; theirs: string; ours: string; explained: string; foreign: boolean; open: { of: string; link: CompareLink }[] };
 export type Comparison = {
   date: string;
   currency: string;
