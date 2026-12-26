@@ -814,6 +814,7 @@ test('connections are listed and withdrawn by their id', async () => {
     const path = '/api/assistants/connections';
     const { resources, issued, ends, ...named } = connection;
     assert.deepEqual(JSON.parse((await send('GET', path, own)).body), {
+      address: null,
       connections: [{ ...named, scopes: ['books.reports', 'books.bank'], allowed: '1970-01-01T00:16:40.000Z', ends: ends.toISOString() }],
     });
     assert.equal((await send('DELETE', `${path}/${connection.id}`, { ...own, cookie: `__Host-session=${'S'.repeat(43)}` })).status, 204);
@@ -846,6 +847,7 @@ test('a request to allow an assistant is forwarded to its page and answered only
   assert.deepEqual(codeOf(await send('GET', `${asking}/details`, as('e'))), [404, 'not_found']);
   assert.deepEqual(codeOf(await send('POST', `${asking}/cancel`, as('f'), '{}')), [404, 'not_found']);
   assert.deepEqual(codeOf(await send('POST', `${asking}/allow`, as('g'), '{}')), [400, 'bad_request']);
+  assert.equal(JSON.parse((await send('GET', '/api/assistants/connections', as('h'))).body).address, 'https://localhost/api/mcp');
 });
 
 test('the routes offered as tools only read', async () => {

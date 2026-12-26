@@ -46,8 +46,9 @@ its query, headers, body or an error's message.
 
 ## AI assistants
 
-Not usable yet: there is no screen to allow an assistant on. Leave `ACCOUNTING_ASSISTANTS` unset.
-With `on`, `/oauth/authorize`, `/oauth/token`, `/oauth/revoke`, `/api/mcp`,
+Off unless `ACCOUNTING_ASSISTANTS=on`. Turning it on lets a signed-in user send figures of the
+books to a company that runs an assistant, so agree that with whoever's books they are. What a user
+sees is in the [guide](../guide/assistants.md). With `on`, `/oauth/authorize`, `/oauth/token`, `/oauth/revoke`, `/api/mcp`,
 `/.well-known/oauth-authorization-server`, `/.well-known/oauth-protected-resource` and
 `/.well-known/oauth-protected-resource/api/mcp` answer. `/oauth/token`, `/oauth/revoke` and
 `/api/mcp` are the only requests taken without coming from the interface's own origin. At
@@ -78,6 +79,30 @@ most 256 KiB, so a page of account lines too large for that comes with 20. Text 
 characters replaced by spaces and is cut at 500 characters. Each request is logged with the tool, tenant, user, connection, status and time, without
 arguments or results.
 
+### Try it with a real assistant
+
+This has not been done yet. The assistant's servers call yours, so the server must be reachable from
+the internet at `ACCOUNTING_WEB_ORIGIN`, with a certificate from a public authority. A test on a
+machine or network nothing outside can reach will not work. Use books you do not mind an assistant
+reading, such as a set made for the test.
+
+1. Make the server reachable, behind a proxy or an access service if you use one, set up as below.
+2. Set `ACCOUNTING_ASSISTANTS=on` in `web.env`, run `setup` again and bring the services up, as
+   for any change there ([deploy](../../deploy/README.md)). A restart alone keeps the old setting.
+   The server must have `ACCOUNTING_AUTHENTICATOR_KEY_FILE`, which the bundle sets, and a way out
+   over HTTPS to the hosts of `ACCOUNTING_ASSISTANT_HOSTS`.
+3. Check from outside that `<origin>/.well-known/oauth-protected-resource/api/mcp` answers with JSON.
+4. Sign in, set up an authenticator under Your account, and follow the
+   [guide](../guide/assistants.md) in the assistant.
+5. Ask the assistant for the trial balance and compare it with the screen. With the bank tick off,
+   check that it cannot list bank lines.
+6. Press End under Settings, Assistants, and check that the assistant can read nothing more.
+7. If it cannot connect, look for refused requests in the log of `accounting` and of anything in
+   front of it.
+8. To turn it off again, end every connection first, under Settings, Assistants or with
+   `assistants list` and `assistants withdraw`, then unset `ACCOUNTING_ASSISTANTS` and apply it as
+   in step 2. A connection that is not ended works again if it is turned back on before it runs out.
+
 ### Behind an access service
 
 An access service that asks for its own login cannot let a web assistant in: the assistant's servers
@@ -99,7 +124,7 @@ look in its log when an assistant cannot connect. The list comes from the specif
 not been tried with a real assistant.
 
 An assistant's sign-in ends at `/api/assistants/requests/<id>`, which sends the browser to the
-screen that is still to come. Only a signed-in user can allow it, with a code from their
+screen where the user allows it, at `/assistants/allow/<id>`. Only a signed-in user can allow it, with a code from their
 authenticator app, so the server does not start with assistants on and no
 `ACCOUNTING_AUTHENTICATOR_KEY_FILE`. A user holds at most five connections. Allowing and
 cancelling are recorded in `events`, naming the assistant and the access.
@@ -107,7 +132,8 @@ cancelling are recorded in `events`, naming the assistant and the access.
 `assistants list` prints a line for each connection: its id, when it ends at the latest, the access,
 the address the assistant names itself by and the user's name. `assistants withdraw` ends one at
 once, and `GET /api/assistants/connections` and `DELETE /api/assistants/connections/<id>` do the
-same for a signed-in owner, over every connection of the tenant; there is no screen for them yet. Unlinking or disabling a user ends all of
+same for a signed-in owner, over every connection of the tenant, which Settings, Assistants shows. The
+list also gives `address`, the address to give an assistant, null while assistants are off. Unlinking or disabling a user ends all of
 theirs. Each is recorded in `events` as `assistant_withdrawn`, with who did it, why and whose
 connection ended (`of_user`). An assistant that revokes its own at `/oauth/revoke` is recorded
 as `assistant`, with the reason `by_assistant`.
