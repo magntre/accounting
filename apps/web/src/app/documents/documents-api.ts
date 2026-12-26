@@ -43,6 +43,10 @@ export async function payOther(api: Api, id: string, paid: { id: string; date: s
   await api.post(`${atBill(routes.purchaseBillPaidOther, id)}${onDay(bookOn)}`, paid);
 }
 
+export async function refundInvoice(api: Api, id: string, paid: { id: string; date: string; account: string; amount: string }, bookOn?: string): Promise<void> {
+  await api.post(`${atBill(routes.salesInvoiceRefunds, id)}${onDay(bookOn)}`, paid);
+}
+
 export async function planOtherPayment(api: Api, id: string, paid: { id: string; date: string; account: string; amount: string }): Promise<BillPaymentPlan> {
   const body = (await api.post(`${atBill(routes.purchaseBillPaidOther, id)}?dryRun=true`, paid)) as Partial<BillPaymentPlan> | undefined;
   if (!Array.isArray(body?.entry) || !body.entry.every((line) => text(line.code) && text(line.name) && isMoney(line.amount))) throw badAnswer();
@@ -50,8 +54,10 @@ export async function planOtherPayment(api: Api, id: string, paid: { id: string;
   return body as BillPaymentPlan;
 }
 
-export async function takeBackOther(api: Api, id: string, payment: string, bookOn?: string): Promise<void> {
-  await api.post(`${atBill(routes.purchaseBillPaidOtherUndo, id, payment)}${onDay(bookOn)}`, {});
+const undos = { sales: routes.salesInvoiceRefundUndo, purchases: routes.purchaseBillPaidOtherUndo };
+
+export async function takeBackPayment(api: Api, kind: Kind, id: string, payment: string, bookOn?: string): Promise<void> {
+  await api.post(`${atBill(undos[kind], id, payment)}${onDay(bookOn)}`, {});
 }
 
 const eventKinds = {

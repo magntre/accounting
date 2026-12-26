@@ -4,6 +4,7 @@ import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts
 import { focusAfterRender } from '../../../../../libs/web/src/focus.ts';
 import { today } from '../reports/report-texts.ts';
 import { API, SESSION } from '../services.ts';
+import type { Kind } from './documents-api.ts';
 import { TakeBackStore } from './paid-other-state.ts';
 
 @Component({
@@ -11,7 +12,11 @@ import { TakeBackStore } from './paid-other-state.ts';
   imports: [NoticeComponent],
   template: `
     @if (asking()) {
-      <p>Take back this payment of {{ amount() }}? The bill is owed again, and the books get a reversing entry.</p>
+      @if (kind() === 'sales') {
+        <p>Take back this refund of {{ amount() }}? The invoice owes that money back again, and the books get a reversing entry.</p>
+      } @else {
+        <p>Take back this payment of {{ amount() }}? The bill is owed again, and the books get a reversing entry.</p>
+      }
       @if (store.stopped(); as stopped) {
         <app-notice wrong>{{ stopped.said }}</app-notice>
       }
@@ -42,7 +47,8 @@ import { TakeBackStore } from './paid-other-state.ts';
   `,
 })
 export class TakeBackComponent {
-  readonly bill = input.required<string>();
+  readonly document = input.required<string>();
+  readonly kind = input<Kind>('purchases');
   readonly payment = input.required<string>();
   readonly amount = input.required<string>();
   readonly done = output();
@@ -69,7 +75,7 @@ export class TakeBackComponent {
 
   protected async send(): Promise<void> {
     const before = this.openDay();
-    if ((await this.store.send(this.bill(), this.payment(), this.#year())) === 'done') return this.done.emit();
+    if ((await this.store.send(this.document(), this.payment(), this.#year(), this.kind())) === 'done') return this.done.emit();
     if (this.openDay() && this.openDay() !== before) focusAfterRender(this.#host.nativeElement, '[data-keep]', this.#injector);
   }
 }

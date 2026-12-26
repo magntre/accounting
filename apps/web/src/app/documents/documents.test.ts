@@ -109,7 +109,7 @@ test('another currency is named, unknown decimals are not guessed, and a payment
   ]);
   const other = [{ date: '2026-07-22', amount: money('-800'), from: 'other' as const, booked: 'booked' as const, id: 'p' }];
   const [refund] = paymentLines({ ...row('a'), payments: other }, 'sales', books);
-  assert.deepEqual([refund!.from, refund!.takeBack], ['Refund through a gateway', undefined]);
+  assert.deepEqual([refund!.from, refund!.takeBack, refund!.back], ['Refund through a gateway', 'p', '8.00']);
   const [own] = paymentLines({ ...row('a'), payments: other }, 'purchases', books);
   assert.deepEqual([own!.from, own!.takeBack], ['Other money', 'p']);
 });

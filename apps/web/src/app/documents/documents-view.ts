@@ -72,7 +72,10 @@ export function paymentLines({ payments, decimals }: Paid, kind: Kind, { currenc
     day: formatDay(payment.date, Number(today.slice(0, 4))),
     from: payment.from === 'bank' ? 'Bank line' : payment.from === 'other' ? otherFrom[kind] : `Sent with the ${pageWords[kind].one.toLowerCase()}`,
     state: payment.undoing ? 'Being taken back: still counted until the ledger has the reversal' : states[payment.booked],
-    ...(kind === 'purchases' && payment.from === 'other' && payment.booked === 'booked' && !payment.undoing && { takeBack: payment.id }),
+    ...(payment.from === 'other' && payment.booked === 'booked' && !payment.undoing && {
+      takeBack: payment.id,
+      back: money(kind === 'sales' ? { ...payment.amount, amount: String(-BigInt(payment.amount.amount)) } : payment.amount, decimals, currency),
+    }),
     wrong: payment.booked === 'not_booked',
     amount: money(payment.amount, decimals, currency),
   }));

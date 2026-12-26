@@ -13,7 +13,8 @@ import { FilePanelComponent } from './file-panel.component.ts';
 import { FilesLinkComponent } from './files-link.component.ts';
 import { pageFiles } from './files-parts.ts';
 import { PaidOtherComponent } from './paid-other.component.ts';
-import { otherWay } from './paid-other-state.ts';
+import { otherWay, refundOwed } from './paid-other-state.ts';
+import { RefundComponent } from './refund.component.ts';
 import { TakeBackComponent } from './take-back.component.ts';
 import { decimalsFor, mayDiscard } from './draft-view.ts';
 import { VoidBillComponent } from './void.component.ts';
@@ -23,7 +24,7 @@ const lookAgainAfter = [1000, 2000, 4000, 8000, 16000];
 
 @Component({
   selector: 'app-document',
-  imports: [FilePanelComponent, FilesLinkComponent, NoticeComponent, PageComponent, PaidOtherComponent, RouterLink, TakeBackComponent, VoidBillComponent],
+  imports: [FilePanelComponent, FilesLinkComponent, NoticeComponent, PageComponent, PaidOtherComponent, RefundComponent, RouterLink, TakeBackComponent, VoidBillComponent],
   template: `
     @let shown = view();
     <app-page [heading]="shown?.title ?? words.one">
@@ -117,7 +118,7 @@ const lookAgainAfter = [1000, 2000, 4000, 8000, 16000];
                           <span class="wrong">{{ payment.refusal }}</span>
                         }
                         @if (payment.takeBack && mayTakeBack()) {
-                          <app-take-back [bill]="id()" [payment]="payment.takeBack" [amount]="payment.amount" (done)="changedNow()" />
+                          <app-take-back [document]="id()" [kind]="kind" [payment]="payment.takeBack" [amount]="payment.back!" (done)="changedNow()" />
                         }
                       </td>
                       <td class="amount">{{ payment.amount }}</td>
@@ -140,6 +141,9 @@ const lookAgainAfter = [1000, 2000, 4000, 8000, 16000];
               } @else {
                 <app-paid-other class="other" [bill]="id()" [owing]="other.owing" [decimals]="other.decimals" (done)="changedNow()" />
               }
+            }
+            @if (refundable(); as owed) {
+              <app-refund class="other" [invoice]="id()" [owed]="owed.amount" [decimals]="owed.decimals" [sent]="owed.sent" (done)="changedNow()" />
             }
           </section>
           @if (shown.credits.length || mayCredit()) {
@@ -282,6 +286,7 @@ export class DocumentComponent {
   readonly #api = inject(API);
   readonly #session = inject(SESSION);
   readonly #kind = inject(ActivatedRoute).snapshot.data['kind'] as Kind;
+  protected readonly kind = this.#kind;
   protected readonly files = pageFiles(this.#kind, () => this.id());
   protected readonly words = pageWords[this.#kind];
   protected readonly list = this.#kind === 'sales' ? '/sales/invoices' : '/purchases/bills';
@@ -318,6 +323,12 @@ export class DocumentComponent {
     const now = this.#session.state();
     if (this.#kind !== 'purchases' || !this.document.hasValue() || now.kind !== 'signed-in') return undefined;
     return otherWay(this.document.value(), now.session);
+  });
+
+  protected readonly refundable = computed(() => {
+    const now = this.#session.state();
+    if (this.#kind !== 'sales' || !this.document.hasValue() || now.kind !== 'signed-in') return undefined;
+    return refundOwed(this.document.value(), now.session);
   });
 
   protected readonly looked = linkedSignal({ source: () => this.id(), computation: () => 0 });

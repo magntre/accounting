@@ -128,8 +128,11 @@ documents, and choose Sale with GST, or the code the sale had.
 ## Money paid back through a payment gateway
 
 When the money goes back by card, or on an invoice your invoicing system sent,
-record the refund on the invoice, after its credit note. Send
-`POST /api/sales/invoices/{id}/refunds` as an owner of the books:
+record the refund on the invoice, after its credit note. While the invoice owes
+money back, its page has **Record a refund**: pick the gateway clearing account
+the money came out of, the day and the amount. An owner of the books can do
+this. A refund recorded this way is under Payments, and **Take back** there
+undoes it. A program sends `POST /api/sales/invoices/{id}/refunds`:
 
 ```json
 { "id": "9b2f6c1e-3a57-4c8e-9d61-0f5a2f7b8c22", "date": "2026-07-15", "account": "620", "amount": "23000" }
@@ -142,7 +145,8 @@ refunded by bank transfer is recorded the same way: record the refund here with
 a gateway clearing account, then code the money out on the bank line to that
 same account, not to the invoice.
 
-To undo one, send `POST /api/sales/invoices/{id}/refunds/{id of the refund}/undo`.
+A program undoes one with
+`POST /api/sales/invoices/{id}/refunds/{id of the refund}/undo`.
 
 If your invoicing system later sends the same refund, that delivery is held and
 nothing is booked twice.
