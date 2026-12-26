@@ -333,3 +333,30 @@ test('a credit note is shown, asked about and booked by keyboard', async ({ page
   await expect(page).toHaveURL(`/sales/invoices/${invoice.id}`);
   expect(booked).toMatchObject([{ number: note.number, reason: note.reason, date: note.date, lines: [{ line: 1, gross: '2300' }] }]);
 });
+
+test('an attached file stands beside the bill, another can be picked, and hiding it is remembered', async ({ page }) => {
+  const picture = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+  const file = (id: string, name: string, type: string) => ({ id, name, type, bytes: 1200, addedAt: '2026-07-01T00:00:00.000Z' });
+  await page.route('**/api/session', (route) => route.fulfill({ json: { user: { name: 'Robin Vale' }, permissions: ['files.read'], currency: 'NZD', decimals: 2, timeZone: 'Pacific/Auckland' } }));
+  await page.route(`**/api/purchases/bills/${invoice.id}`, (route) => route.fulfill({ json: detail }));
+  await page.route(`**/api/purchases/bills/${invoice.id}/files`, (route) =>
+    route.fulfill({ json: { files: [file('one', 'receipt.png', 'image/png'), file('two', 'terms.pdf', 'application/pdf'), file('three', 'torn.jpg', 'image/jpeg')], storage: { usedBytes: 2400, quotaBytes: 100_000, nearlyFull: false } } }),
+  );
+  await page.route('**/api/files/one', (route) => route.fulfill({ body: Buffer.from(picture, 'base64'), contentType: 'image/png', headers: { 'content-disposition': 'attachment' } }));
+  await page.route('**/api/files/three', (route) => route.fulfill({ body: 'not a picture', contentType: 'image/jpeg' }));
+  await page.goto(`/purchases/bills/${invoice.id}`);
+
+  const hide = page.getByRole('button', { name: 'Hide files (3)' });
+  await expect(hide).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.getByRole('img', { name: 'receipt.png' })).toHaveJSProperty('naturalWidth', 1);
+  await page.getByRole('combobox', { name: 'File shown' }).selectOption('three');
+  await expect(page.getByText('This picture cannot be previewed.')).toBeVisible();
+  await page.getByRole('combobox', { name: 'File shown' }).selectOption('two');
+  await expect(page.getByText('A PDF is not previewed here.')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'terms.pdf' })).toHaveAttribute('download', 'terms.pdf');
+  await hide.press('Enter');
+  await expect(page.getByRole('link', { name: 'terms.pdf' })).toBeHidden();
+
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Show files (3)' })).toHaveAttribute('aria-expanded', 'false');
+});

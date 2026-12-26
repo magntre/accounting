@@ -9,6 +9,7 @@ import { API, SESSION } from '../services.ts';
 import { oneDocument, type Kind } from './documents-api.ts';
 import { offersCreditNote } from './credit-note-state.ts';
 import { documentView, waitingForLedger } from './document-view.ts';
+import { FilePanelComponent } from './file-panel.component.ts';
 import { PaidOtherComponent } from './paid-other.component.ts';
 import { otherWay } from './paid-other-state.ts';
 import { TakeBackComponent } from './take-back.component.ts';
@@ -20,7 +21,7 @@ const lookAgainAfter = [1000, 2000, 4000, 8000, 16000];
 
 @Component({
   selector: 'app-document',
-  imports: [NoticeComponent, PageComponent, PaidOtherComponent, RouterLink, TakeBackComponent, VoidBillComponent],
+  imports: [FilePanelComponent, NoticeComponent, PageComponent, PaidOtherComponent, RouterLink, TakeBackComponent, VoidBillComponent],
   template: `
     @let shown = view();
     <app-page [heading]="shown?.title ?? words.one">
@@ -53,144 +54,149 @@ const lookAgainAfter = [1000, 2000, 4000, 8000, 16000];
             <span [class.wrong]="voided.wrong">{{ voided.state }}</span>
           </app-notice>
         }
-        <section>
-          <h2 id="lines">Lines</h2>
-          <table class="rows" aria-labelledby="lines">
-            <thead>
-              <tr>
-                <th scope="col">{{ shown.sold }}</th>
-                <th scope="col" class="amount wide">Net</th>
-                <th scope="col" class="amount wide">GST</th>
-                <th scope="col" class="amount">Amount</th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (line of shown.lines; track $index) {
+        <div class="beside">
+          <div>
+          <section>
+            <h2 id="lines">Lines</h2>
+            <table class="rows" aria-labelledby="lines">
+              <thead>
                 <tr>
-                  <td class="details">
-                    {{ line.what }}
-                    <span class="muted">{{ line.under }}</span>
-                    <span class="muted narrow-only">net {{ line.net }} + GST {{ line.tax }}</span>
-                  </td>
-                  <td class="amount wide">{{ line.net }}</td>
-                  <td class="amount wide">{{ line.tax }}</td>
-                  <td class="amount">{{ line.gross }}</td>
+                  <th scope="col">{{ shown.sold }}</th>
+                  <th scope="col" class="amount wide">Net</th>
+                  <th scope="col" class="amount wide">GST</th>
+                  <th scope="col" class="amount">Amount</th>
                 </tr>
-              }
-            </tbody>
-          </table>
-          <dl class="totals">
-            <dt>Net</dt>
-            <dd>{{ shown.net }}</dd>
-            <dt>GST</dt>
-            <dd>{{ shown.tax }}</dd>
-            <dt class="strong">Total {{ shown.currency }}</dt>
-            <dd class="strong">{{ shown.total }}</dd>
-          </dl>
-        </section>
-        <section>
-          <h2 id="payments">Payments</h2>
-          @if (shown.payments.length) {
-            <table class="rows" aria-labelledby="payments">
+              </thead>
               <tbody>
-                @for (payment of shown.payments; track $index) {
+                @for (line of shown.lines; track $index) {
                   <tr>
-                    <td class="day">{{ payment.day }}</td>
                     <td class="details">
-                      @if (payment.bankLine) {
-                        <a routerLink="/bank/lines" [queryParams]="{ account: payment.bankLine.account, line: payment.bankLine.id, show: 'all' }">{{ payment.bankLine.label }}</a>
-                      } @else {
-                        {{ payment.from }}
-                      }
-                      @if (payment.state) {
-                        <span [class]="payment.wrong ? 'wrong' : 'muted'">{{ payment.state }}</span>
-                      }
-                      @if (payment.refusal) {
-                        <span class="wrong">{{ payment.refusal }}</span>
-                      }
-                      @if (payment.takeBack && mayTakeBack()) {
-                        <app-take-back [bill]="id()" [payment]="payment.takeBack" [amount]="payment.amount" (done)="changedNow()" />
-                      }
+                      {{ line.what }}
+                      <span class="muted">{{ line.under }}</span>
+                      <span class="muted narrow-only">net {{ line.net }} + GST {{ line.tax }}</span>
                     </td>
-                    <td class="amount">{{ payment.amount }}</td>
+                    <td class="amount wide">{{ line.net }}</td>
+                    <td class="amount wide">{{ line.tax }}</td>
+                    <td class="amount">{{ line.gross }}</td>
                   </tr>
                 }
               </tbody>
             </table>
-          } @else {
-            <p class="muted">No payments yet.</p>
-          }
-          @if (shown.left; as left) {
             <dl class="totals">
-              <dt class="strong">{{ left.label }}</dt>
-              <dd class="strong">{{ left.amount }}</dd>
+              <dt>Net</dt>
+              <dd>{{ shown.net }}</dd>
+              <dt>GST</dt>
+              <dd>{{ shown.tax }}</dd>
+              <dt class="strong">Total {{ shown.currency }}</dt>
+              <dd class="strong">{{ shown.total }}</dd>
             </dl>
-          }
-          @if (otherWay(); as other) {
-            @if (other.kind === 'foreign') {
-              <p class="muted other">A bill in {{ other.currency }} is paid from a bank line.</p>
-            } @else {
-              <app-paid-other class="other" [bill]="id()" [owing]="other.owing" [decimals]="other.decimals" (done)="changedNow()" />
-            }
-          }
-        </section>
-        @if (shown.credits.length || mayCredit()) {
+          </section>
           <section>
-            <h2 id="credits">Credit notes</h2>
-            @if (shown.credits.length) {
-              <table class="rows" aria-labelledby="credits">
+            <h2 id="payments">Payments</h2>
+            @if (shown.payments.length) {
+              <table class="rows" aria-labelledby="payments">
                 <tbody>
-                  @for (credit of shown.credits; track $index) {
+                  @for (payment of shown.payments; track $index) {
                     <tr>
-                      <td class="day">{{ credit.day }}</td>
+                      <td class="day">{{ payment.day }}</td>
                       <td class="details">
-                        {{ credit.number }}
-                        <span class="muted">{{ credit.reason }}</span>
-                        @if (credit.state) {
-                          <span [class]="credit.wrong ? 'wrong' : 'muted'">{{ credit.state }}</span>
+                        @if (payment.bankLine) {
+                          <a routerLink="/bank/lines" [queryParams]="{ account: payment.bankLine.account, line: payment.bankLine.id, show: 'all' }">{{ payment.bankLine.label }}</a>
+                        } @else {
+                          {{ payment.from }}
+                        }
+                        @if (payment.state) {
+                          <span [class]="payment.wrong ? 'wrong' : 'muted'">{{ payment.state }}</span>
+                        }
+                        @if (payment.refusal) {
+                          <span class="wrong">{{ payment.refusal }}</span>
+                        }
+                        @if (payment.takeBack && mayTakeBack()) {
+                          <app-take-back [bill]="id()" [payment]="payment.takeBack" [amount]="payment.amount" (done)="changedNow()" />
                         }
                       </td>
-                      <td class="amount">{{ credit.amount }}</td>
+                      <td class="amount">{{ payment.amount }}</td>
                     </tr>
                   }
                 </tbody>
               </table>
+            } @else {
+              <p class="muted">No payments yet.</p>
             }
-            @if (mayCredit()) {
-              <p class="credit"><a routerLink="credit-note" queryParamsHandling="preserve">Enter a credit note</a></p>
+            @if (shown.left; as left) {
+              <dl class="totals">
+                <dt class="strong">{{ left.label }}</dt>
+                <dd class="strong">{{ left.amount }}</dd>
+              </dl>
             }
-          </section>
-        }
-        <section>
-          <h2>About this {{ words.one.toLowerCase() }}</h2>
-          <dl class="about">
-            @for (fact of shown.about; track fact.label) {
-              <dt class="muted">{{ fact.label }}</dt>
-              <dd>{{ fact.value }}</dd>
-            }
-          </dl>
-          @if (repeatable()) {
-            <p class="repeat"><a routerLink="/purchases/bills/repeats/new" [queryParams]="{ from: id() }">Make this repeat</a></p>
-          }
-        </section>
-        @if (shown.history.length) {
-          <section>
-            <h2 id="history">History</h2>
-            <ol class="history" aria-labelledby="history">
-              @for (event of shown.history; track $index) {
-                <li>
-                  <time class="muted" [attr.datetime]="event.at">{{ event.when }}</time>
-                  <span>{{ event.what }} <span class="muted">{{ event.by }}</span></span>
-                </li>
+            @if (otherWay(); as other) {
+              @if (other.kind === 'foreign') {
+                <p class="muted other">A bill in {{ other.currency }} is paid from a bank line.</p>
+              } @else {
+                <app-paid-other class="other" [bill]="id()" [owing]="other.owing" [decimals]="other.decimals" (done)="changedNow()" />
               }
-            </ol>
+            }
           </section>
-        }
-        @if (document.value(); as loaded) {
-          @if (loaded.actions.includes('void')) {
-            <app-void-bill [id]="loaded.id" [total]="shown.total + ' ' + shown.currency" [day]="shown.day" [kept]="shown.voided?.reason ?? ''" [unbooked]="loaded.booking.state === 'refused'" (done)="changedNow()" />
+          @if (shown.credits.length || mayCredit()) {
+            <section>
+              <h2 id="credits">Credit notes</h2>
+              @if (shown.credits.length) {
+                <table class="rows" aria-labelledby="credits">
+                  <tbody>
+                    @for (credit of shown.credits; track $index) {
+                      <tr>
+                        <td class="day">{{ credit.day }}</td>
+                        <td class="details">
+                          {{ credit.number }}
+                          <span class="muted">{{ credit.reason }}</span>
+                          @if (credit.state) {
+                            <span [class]="credit.wrong ? 'wrong' : 'muted'">{{ credit.state }}</span>
+                          }
+                        </td>
+                        <td class="amount">{{ credit.amount }}</td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              }
+              @if (mayCredit()) {
+                <p class="credit"><a routerLink="credit-note" queryParamsHandling="preserve">Enter a credit note</a></p>
+              }
+            </section>
           }
-        }
+          <section>
+            <h2>About this {{ words.one.toLowerCase() }}</h2>
+            <dl class="about">
+              @for (fact of shown.about; track fact.label) {
+                <dt class="muted">{{ fact.label }}</dt>
+                <dd>{{ fact.value }}</dd>
+              }
+            </dl>
+            @if (repeatable()) {
+              <p class="repeat"><a routerLink="/purchases/bills/repeats/new" [queryParams]="{ from: id() }">Make this repeat</a></p>
+            }
+          </section>
+          @if (shown.history.length) {
+            <section>
+              <h2 id="history">History</h2>
+              <ol class="history" aria-labelledby="history">
+                @for (event of shown.history; track $index) {
+                  <li>
+                    <time class="muted" [attr.datetime]="event.at">{{ event.when }}</time>
+                    <span>{{ event.what }} <span class="muted">{{ event.by }}</span></span>
+                  </li>
+                }
+              </ol>
+            </section>
+          }
+          @if (document.value(); as loaded) {
+            @if (loaded.actions.includes('void')) {
+              <app-void-bill [id]="loaded.id" [total]="shown.total + ' ' + shown.currency" [day]="shown.day" [kept]="shown.voided?.reason ?? ''" [unbooked]="loaded.booking.state === 'refused'" (done)="changedNow()" />
+            }
+          }
+          </div>
+          <app-file-panel [of]="kind" [id]="id()" />
+        </div>
       }
     </app-page>
   `,
@@ -271,6 +277,7 @@ export class DocumentComponent {
   readonly #api = inject(API);
   readonly #session = inject(SESSION);
   readonly #kind = inject(ActivatedRoute).snapshot.data['kind'] as Kind;
+  protected readonly kind = this.#kind;
   protected readonly words = pageWords[this.#kind];
   protected readonly list = this.#kind === 'sales' ? '/sales/invoices' : '/purchases/bills';
   protected readonly problem = documentsProblem;
