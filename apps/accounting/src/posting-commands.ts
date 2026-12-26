@@ -1,5 +1,6 @@
 import { setTimeout } from 'node:timers/promises';
 import { judgeOpeningMapping, sayUnread } from './books/own-columns.ts';
+import { planAddition, saveAddition } from './books/opening-add.ts';
 import { openingFile, planOpening, saveOpening, type Opening } from './books/opening-balances.ts';
 import { lateFor, lateLedger, previewUndo } from './books/late.ts';
 import { judgeReversalByHand, planReversal, saveReversal } from './books/reversal.ts';
@@ -72,6 +73,13 @@ export async function send(context: Delivery, id: string, output: Output): Promi
 }
 
 
+export function agreement({ difference, currency }: Pick<Opening, 'difference' | 'currency'>, given: string | undefined) {
+  const agreed = difference ? formatAmount(difference, currency) : undefined;
+  const flag = agreed ? ` --difference=${agreed}` : '';
+  const message = agreed ? `--book needs${flag}` : 'there is no difference, so leave --difference out';
+  return { flag, refusal: given === agreed ? undefined : refused({ code: 'difference', message }) };
+}
+
 const openingBalances: Command = {
   required: ['tenant', 'date'],
   optional: ['difference', 'mapping'],
@@ -86,20 +94,39 @@ const openingBalances: Command = {
     if ('refused' in opening) return refuse(opening, output);
     sayUnread(opening, output);
     describeOpening(opening, output);
-    const agreed = opening.difference ? formatAmount(opening.difference, opening.currency) : undefined;
-    const flag = agreed ? ` --difference=${agreed}` : '';
+    const { flag, refusal } = agreement(opening, difference);
     if (!book) {
       const kept = written === undefined ? '' : ' and the same --mapping';
       output.say(`nothing is written; to book it, run this again with --book${flag}${kept}`);
       return exit.done;
     }
-    if (difference !== agreed) {
-      const message = agreed ? `--book needs${flag}` : 'there is no difference, so leave --difference out';
-      return refuse(refused({ code: 'difference', message }), output);
-    }
+    if (refusal) return refuse(refusal, output);
     const id = await saveOpening(services.database, tenant!, opening, { operator: by ?? 'operator' });
     if (typeof id !== 'string') return refuse(id, output);
     return send(delivery(services, tenant!, 'opening-balances', output), id, output);
+  },
+};
+
+const openingAddition: Command = {
+  required: ['tenant'],
+  optional: ['difference'],
+  flags: ['book'],
+  writes: true,
+  ledger: ({ book }) => book !== undefined,
+  act: async (services, { tenant, book, difference, by }, output, host) => {
+    const bytes = await host.input(openingFile.maxBytes);
+    const addition = await planAddition(services.database, tenant!, bytes);
+    if ('refused' in addition) return refuse(addition, output);
+    describeOpening(addition, output);
+    const { flag, refusal } = agreement(addition, difference);
+    if (!book) {
+      output.say(`nothing is written; to book it, run this again with --book${flag}`);
+      return exit.done;
+    }
+    if (refusal) return refuse(refusal, output);
+    const id = await saveAddition(services.database, tenant!, addition, { operator: by ?? 'operator' });
+    if (typeof id !== 'string') return refuse(id, output);
+    return send(delivery(services, tenant!, 'opening add', output), id, output);
   },
 };
 
@@ -236,6 +263,7 @@ const overdue: Command = {
 export const postingCommands: Record<string, Command> = {
   'books ledger-check': ledgerCheck,
   'opening-balances': openingBalances,
+  'opening add': openingAddition,
   reverse,
   'outbox list': list,
   'outbox deliver': deliver,

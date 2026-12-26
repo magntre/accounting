@@ -253,3 +253,22 @@ test('the opening balances are summed by role, and another currency with the val
     ],
   });
 });
+
+test('each opening entry pairs its own foreign amounts with its own home values', () => {
+  const line = (entry: string, account: string, role: string | null, side: 'debit' | 'credit', amount: bigint, currency = 'NZD') =>
+    ({ entry, account, role, side, amount, currency });
+  const lines = [
+    line('a', 'gateway', 'gateway_clearing', 'debit', 5000n, 'USD'),
+    line('a', 'clearing', 'fx_clearing', 'credit', 5000n, 'USD'),
+    line('a', 'clearing', 'fx_clearing', 'debit', 8000n),
+    line('b', 'bank', null, 'debit', 100000n, 'USD'),
+    line('b', 'owed', 'receivable', 'debit', 10000n, 'USD'),
+    line('b', 'clearing', 'fx_clearing', 'credit', 100000n, 'USD'),
+    line('b', 'clearing', 'fx_clearing', 'debit', 160000n),
+    line('b', 'clearing', 'fx_clearing', 'credit', 10000n, 'USD'),
+    line('b', 'clearing', 'fx_clearing', 'debit', 17000n),
+  ];
+  assert.deepEqual(openingTotals(lines, 'NZD').foreign, [
+    { currency: 'USD', receivable: 10000n, payable: 0n, receivableHome: 17000n, payableHome: 0n },
+  ]);
+});

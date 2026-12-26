@@ -15,6 +15,7 @@ export const openingFile = {
   maxRows: 500,
 };
 export const openingKey = (number: number) => `acc:opening/${number}`;
+export const addedPrefix = 'acc:opening-added/';
 
 export type Side = 'debit' | 'credit';
 export type Held = { code: string; home: bigint; owed?: true };
@@ -33,8 +34,8 @@ export type Opening = {
   unused?: string[];
 };
 
-type Books = { country: string; currency: string; timeZone: string; ledger: string };
-type Account = { id: string; code: string; role: string | null; foreignCurrency?: string | null };
+export type Books = { country: string; currency: string; timeZone: string; ledger: string };
+export type Account = { id: string; code: string; role: string | null; foreignCurrency?: string | null };
 
 const foreignCurrency = `(SELECT x.currency FROM bank_accounts x JOIN books k ON k.tenant_id = x.tenant_id
   WHERE x.tenant_id = a.tenant_id AND x.account_id = a.id AND x.currency <> k.home_currency)`;
@@ -126,16 +127,17 @@ function cleared(lines: OpeningLine[], clearing: string): OpeningLine[] {
   ]);
 }
 
-export type BookedOpening = { account: string; role: string | null; side: Side; amount: bigint; currency: string };
+export type BookedOpening = { entry?: string; account: string; role: string | null; side: Side; amount: bigint; currency: string };
 
 export function carriedIn(lines: BookedOpening[], home: string) {
   const owed = (role: string | null) => role === 'receivable' || role === 'payable';
   const foreign = lines.filter(({ role, currency }) => role !== 'fx_clearing' && currency !== home);
-  const keys = [...new Set(foreign.map(({ account, currency, role }) => pairOf(account, currency, owed(role))))];
+  const keyOf = ({ entry, account, currency, role }: BookedOpening) => `${entry} ${pairOf(account, currency, owed(role))}`;
+  const keys = [...new Set(foreign.map(keyOf))];
   const values = lines.filter(({ role, currency }) => role === 'fx_clearing' && currency === home);
   return foreign.map((line) => ({
     ...line,
-    pairHome: values[keys.indexOf(pairOf(line.account, line.currency, owed(line.role)))]!.amount,
+    pairHome: values[keys.indexOf(keyOf(line))]!.amount,
   }));
 }
 
@@ -183,13 +185,8 @@ export function balance(lines: OpeningLine[], balancing: string) {
   return { lines: [...lines, last], debits, credits, difference };
 }
 
-export async function planOpening(
-  database: Database,
-  tenant: string,
-  { date, bytes, now, mapping }: { date: string; bytes: Uint8Array; now: Date; mapping?: OpeningMapping },
-): Promise<Opening | Refused> {
-  if (!isTenant(tenant)) return refused({ code: 'tenant', message: 'the tenant is not a tenant id' });
-  const { books, accounts } = await database.withTenant(tenant, async (client) => ({
+export async function openingChart(database: Database, tenant: string): Promise<{ books?: Books; accounts: Account[] }> {
+  return database.withTenant(tenant, async (client) => ({
     books: (
       await client.query<Books>(
         `SELECT country, home_currency AS currency, time_zone AS "timeZone", ledger_id AS ledger
@@ -197,13 +194,25 @@ export async function planOpening(
         [tenant],
       )
     ).rows[0],
-    accounts: (
-      await client.query<Account>(
-        `SELECT id, code, role, ${foreignCurrency} AS "foreignCurrency" FROM accounts a WHERE tenant_id = $1`,
-        [tenant],
-      )
-    ).rows,
+    accounts: await openingAccounts(client, tenant),
   }));
+}
+
+export async function openingAccounts(client: PoolClient, tenant: string): Promise<Account[]> {
+  const { rows } = await client.query<Account>(
+    `SELECT id, code, role, ${foreignCurrency} AS "foreignCurrency" FROM accounts a WHERE tenant_id = $1`,
+    [tenant],
+  );
+  return rows;
+}
+
+export async function planOpening(
+  database: Database,
+  tenant: string,
+  { date, bytes, now, mapping }: { date: string; bytes: Uint8Array; now: Date; mapping?: OpeningMapping },
+): Promise<Opening | Refused> {
+  if (!isTenant(tenant)) return refused({ code: 'tenant', message: 'the tenant is not a tenant id' });
+  const { books, accounts } = await openingChart(database, tenant);
   if (!books) return refused({ code: 'no_books', message: 'the books are not set up: run setup first' });
   const file: Read | Refused = mapping ? openingRows(bytes, mapping, books.currency, openingFile) : readCsv(bytes, openingFile);
   if ('refused' in file) return file;
@@ -215,7 +224,7 @@ export async function planOpening(
   }
   if (problems.length) return refused(...problems);
   const clash = await database.withTenant(tenant, async (client) =>
-    (await standingOpening(client, tenant)) ? undefined : dateProblem(client, tenant, date),
+    (await standingOpenings(client, tenant)).length ? undefined : dateProblem(client, tenant, date),
   );
   if (clash) return refused(clash);
   const balancing = accounts.find(({ role }) => role === 'opening_balances')!.id;
@@ -244,38 +253,55 @@ export async function saveOpening(
 ): Promise<string | Refused> {
   return database.withTenant(tenant, async (client) => {
     await lockPostings(client, tenant);
-    const standing = await standingOpening(client, tenant);
-    if (standing) return sameOpening(standing, opening);
+    const standing = await standingOpenings(client, tenant);
+    const first = standing.find(({ added }) => !added);
+    if (first) return sameOpening(first, opening);
+    if (standing.length) {
+      const message = 'an added opening entry stands: reverse it before the opening balances are booked again';
+      return refused({ code: 'opening_added', message });
+    }
     const unfitting =
       (await foreignBankProblem(client, tenant, opening.lines)) ?? (await dateProblem(client, tenant, opening.date));
     if (unfitting) return refused(unfitting);
-    const earlier = await client.query<{ count: number }>(
-      `SELECT count(*)::int AS count FROM postings WHERE tenant_id = $1 AND kind = 'opening' AND state <> 'refused'`,
-      [tenant],
-    );
-    const id = randomUUID();
-    const { rowCount } = await client.query(
-      `INSERT INTO postings (tenant_id, id, kind, external_id, posting_date) VALUES ($1, $2, 'opening', $3, $4)
-       ON CONFLICT (tenant_id, external_id) WHERE state <> 'refused' DO NOTHING`,
-      [tenant, id, openingKey(earlier.rows[0].count + 1), opening.date],
-    );
-    if (!rowCount) throw new Error('the key of the opening entry is taken');
-    for (const [position, { account, side, amount, currency, held }] of opening.lines.entries()) {
-      await client.query(
-        `INSERT INTO posting_lines (tenant_id, posting_id, position, account_id, side, amount, currency)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-        [tenant, id, position + 1, account, side, String(amount), currency ?? opening.currency],
-      );
-      if (!held || held.owed) continue;
-      await client.query(
-        `INSERT INTO money_movements (tenant_id, posting_id, account_id, currency, moved_on, foreign_amount, home_amount)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-        [tenant, id, account, currency, opening.date, String(amount), String(held.home)],
-      );
-    }
-    await record(client, { tenant, at: new Date(), by, action: 'opening_submitted', subject: id });
-    return id;
+    return insertOpening(client, tenant, opening, by);
   });
+}
+
+export async function insertOpening(
+  client: PoolClient,
+  tenant: string,
+  opening: Opening,
+  by: Actor,
+  added = false,
+): Promise<string> {
+  const earlier = await client.query<{ last: number }>(
+    `SELECT coalesce(max(substring(external_id from '[0-9]+$')::int), 0) AS last FROM postings WHERE tenant_id = $1 AND kind = 'opening' AND state <> 'refused'
+       AND starts_with(external_id, $2) = $3`,
+    [tenant, addedPrefix, added],
+  );
+  const id = randomUUID();
+  const number = earlier.rows[0].last + 1;
+  const { rowCount } = await client.query(
+    `INSERT INTO postings (tenant_id, id, kind, external_id, posting_date) VALUES ($1, $2, 'opening', $3, $4)
+     ON CONFLICT (tenant_id, external_id) WHERE state <> 'refused' DO NOTHING`,
+    [tenant, id, added ? `${addedPrefix}${number}` : openingKey(number), opening.date],
+  );
+  if (!rowCount) throw new Error('the key of the opening entry is taken');
+  for (const [position, { account, side, amount, currency, held }] of opening.lines.entries()) {
+    await client.query(
+      `INSERT INTO posting_lines (tenant_id, posting_id, position, account_id, side, amount, currency)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+      [tenant, id, position + 1, account, side, String(amount), currency ?? opening.currency],
+    );
+    if (!held || held.owed) continue;
+    await client.query(
+      `INSERT INTO money_movements (tenant_id, posting_id, account_id, currency, moved_on, foreign_amount, home_amount)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+      [tenant, id, account, currency, opening.date, String(amount), String(held.home)],
+    );
+  }
+  await record(client, { tenant, at: new Date(), by, action: 'opening_submitted', subject: id });
+  return id;
 }
 
 async function dateProblem(client: PoolClient, tenant: string, date: string): Promise<Refusal | undefined> {
@@ -345,11 +371,11 @@ async function journalDateProblem(client: PoolClient, tenant: string, date: stri
   return { code: 'journal_before_opening', message };
 }
 
-type Standing = { id: string; content: string; held: string[]; reversing: boolean };
+export type Standing = { id: string; date: string; state: string; added: boolean; content: string; held: string[]; reversing: boolean };
 
-async function standingOpening(client: PoolClient, tenant: string): Promise<Standing | undefined> {
+export async function standingOpenings(client: PoolClient, tenant: string): Promise<Standing[]> {
   const { rows } = await client.query<Standing>(
-    `SELECT p.id, p.posting_date::text || ' ' ||
+    `SELECT p.id, p.posting_date::text AS date, p.state, starts_with(p.external_id, $2) AS added, p.posting_date::text || ' ' ||
        string_agg(concat_ws(' ', l.account_id, l.side, l.amount, l.currency), ' ' ORDER BY l.position) AS content,
        ARRAY(SELECT concat_ws(' ', m.account_id, m.currency, m.home_amount) FROM money_movements m
          WHERE m.tenant_id = p.tenant_id AND m.posting_id = p.id) AS held,
@@ -358,22 +384,25 @@ async function standingOpening(client: PoolClient, tenant: string): Promise<Stan
      FROM postings p JOIN posting_lines l ON l.tenant_id = p.tenant_id AND l.posting_id = p.id
      WHERE p.tenant_id = $1 AND p.kind = 'opening' AND p.state <> 'refused' AND NOT EXISTS (
        SELECT FROM postings r WHERE r.tenant_id = p.tenant_id AND r.reverses_posting_id = p.id AND r.state = 'booked'
-     ) GROUP BY p.tenant_id, p.id`,
-    [tenant],
+     ) GROUP BY p.tenant_id, p.id ORDER BY p.created_at, p.id`,
+    [tenant, addedPrefix],
   );
-  return rows[0];
+  return rows;
 }
 
-function sameOpening(standing: Standing | undefined, opening: Opening): string | Refused {
-  if (standing?.reversing) {
-    const message = 'the opening entry has a reversal that is not booked: see outbox list';
-    return refused({ code: 'reversal_pending', message });
-  }
+export const reversalPending = () =>
+  refused({ code: 'reversal_pending', message: 'the opening entry has a reversal that is not booked: see outbox list' });
+
+export function hasContent(standing: Standing, opening: Opening): boolean {
   const given = opening.lines.map(
     ({ account, side, amount, currency }) => `${account} ${side} ${amount} ${currency ?? opening.currency}`,
   );
   const values = opening.lines.flatMap(({ account, currency, held }) => (held && !held.owed ? [`${account} ${currency} ${held.home}`] : []));
-  const sameValues = standing?.held.toSorted().join() === values.toSorted().join();
-  if (standing?.content === `${opening.date} ${given.join(' ')}` && sameValues) return standing.id;
+  return standing.content === `${opening.date} ${given.join(' ')}` && standing.held.toSorted().join() === values.toSorted().join();
+}
+
+function sameOpening(standing: Standing, opening: Opening): string | Refused {
+  if (standing.reversing) return reversalPending();
+  if (hasContent(standing, opening)) return standing.id;
   return refused({ code: 'opening_exists', message: 'there is an opening entry with another date or other lines' });
 }

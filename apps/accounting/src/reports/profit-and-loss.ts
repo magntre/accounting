@@ -1,4 +1,6 @@
+import type { PoolClient } from 'pg';
 import type { Figure, ProfitAndLoss, StatementSection, Unconverted } from '../../../../libs/api/src/routes.ts';
+import { addedPrefix } from '../books/opening-balances.ts';
 import type { ReportLines, Section } from '../countries/report.ts';
 import type { Database } from '../database/database.ts';
 import { today } from '../dates.ts';
@@ -166,21 +168,26 @@ export function buildProfitAndLoss(
   };
 }
 
-export async function held(database: Database, tenant: string) {
-  return database.withTenant(tenant, async (client) => {
-    const found = await registration(client, tenant);
-    if ('refused' in found) return found;
+export async function firstOpening(client: PoolClient, tenant: string): Promise<Opening> {
     const { rows } = await client.query<NonNullable<Opening>>(
       `SELECT p.posting_date::text AS date, EXISTS (SELECT FROM posting_lines l
            JOIN accounts a ON a.tenant_id = l.tenant_id AND a.id = l.account_id
            WHERE l.tenant_id = p.tenant_id AND l.posting_id = p.id AND a.type IN ('income', 'expense')) AS profit
        FROM postings p WHERE p.tenant_id = $1 AND p.kind = 'opening' AND p.state <> 'refused'
+         AND NOT starts_with(p.external_id, $2)
          AND NOT EXISTS (SELECT FROM postings r WHERE r.tenant_id = p.tenant_id AND r.reverses_posting_id = p.id
            AND r.state = 'booked')
        ORDER BY p.created_at DESC LIMIT 1`,
-      [tenant],
+      [tenant, addedPrefix],
     );
-    return { history: found.balances, reportLines: found.country.reportLines, opening: rows.at(0) };
+    return rows.at(0);
+}
+
+export async function held(database: Database, tenant: string) {
+  return database.withTenant(tenant, async (client) => {
+    const found = await registration(client, tenant);
+    if ('refused' in found) return found;
+    return { history: found.balances, reportLines: found.country.reportLines, opening: await firstOpening(client, tenant) };
   });
 }
 
