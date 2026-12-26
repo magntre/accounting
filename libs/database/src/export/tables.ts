@@ -38,12 +38,13 @@ async function pageOf(
   columnList: string,
   keys: string[],
   limit: number,
+  where: string,
   after?: (string | null)[],
 ): Promise<Page> {
   const key = keys.map((name) => `"${name}"`).join(', ');
   const places = keys.map((_, at) => `$${at + 2}`).join(', ');
   const { fields, rows } = await client.query<(string | null)[]>({
-    text: `SELECT ${columnList} FROM ${table} WHERE tenant_id = $1 ${after ? `AND (${key}) > (${places})` : ''}
+    text: `SELECT ${columnList} FROM ${table} WHERE tenant_id = $1 AND (${where}) ${after ? `AND (${key}) > (${places})` : ''}
            ORDER BY ${key} LIMIT ${limit}`,
     values: [tenant, ...(after ?? [])],
     rowMode: 'array',
@@ -81,13 +82,14 @@ export type Dumping = {
   readonly tables: readonly string[];
   readonly batchOf?: Record<string, number>;
   readonly without?: Record<string, string>;
+  readonly only?: Record<string, string>;
 };
 
 export async function* dumpTables(
   client: PoolClient,
   tenant: string,
   zip: ReturnType<typeof zipper>,
-  { tables, batchOf = {}, without = {} }: Dumping,
+  { tables, batchOf = {}, without = {}, only = {} }: Dumping,
 ): AsyncGenerator<Buffer, Dumped[]> {
   const dumped: Dumped[] = [];
   for (const table of tables) {
@@ -98,7 +100,7 @@ export async function* dumpTables(
     const held = await columnsOf(client, table, without[table]);
     const columnList = held.map(({ name }) => `"${name}"`).join(', ');
     do {
-      const { columns, rows, next } = await pageOf(client, tenant, table, columnList, keys, batchOf[table] ?? batch, after);
+      const { columns, rows, next } = await pageOf(client, tenant, table, columnList, keys, batchOf[table] ?? batch, only[table] ?? 'true', after);
       if (rows.length || !files.length) {
         const data = Buffer.from(writeCsv(columns, rows.map((row) => row.map(cell))));
         const sha256 = createHash('sha256').update(data).digest('hex');
