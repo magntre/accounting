@@ -407,10 +407,12 @@ card, in the books' home currency unless `--currency` says `EUR` or `USD`. No
 account number is kept.
 
 A foreign currency account needs an account of the chart that has no postings.
-Its statements are read in its currency. Coding its lines and entering its
-opening balance are not built yet, and are refused. Once it holds lines, do not
-go back to a version from before foreign currency accounts: that version would
-code them as home money.
+Its statements are read in its currency, and its lines are coded as
+[foreign money](#lines-in-a-foreign-currency). Entering its opening balance is
+not built yet, and is refused. Once it holds lines, do not go back to a version
+from before foreign currency accounts: that version would code them as home
+money. Once one of those lines is coded, do not go back to a version from before
+their coding either: its undo would leave the carried value behind.
 
 All bank accounts of the books start on the same first date, the first day whose
 lines count. Enter the opening balances first: that date is then the day after
@@ -612,6 +614,33 @@ A new tax setting starts after the last date with live tax or in a recorded
 period.
 If the ledger does not answer, the posting stays `pending` and `outbox deliver`
 sends it.
+
+### Lines in a foreign currency
+
+The parts of a line in EUR or USD are in that currency and add up to the line.
+The bank account keeps the currency, the other accounts are booked in the home
+currency, and the account with the role `fx_clearing` holds both sides. Set that
+role and `fx_result` first. The parts are converted at the
+[rate](#exchange-rates) of the line's date as a running total, so together they
+are worth exactly what the line is, and a part may differ by a cent from its own
+conversion. The tax is worked out on the home amounts.
+
+Money in is carried at that value. Money out gives up the average value of what
+the account holds up to the line's date, and the difference from the value of the
+parts goes to `fx_result`. A payment that empties the account takes all the value
+it still carries. If a line found late would, at the average up to its date, take
+all the value while money stays, it takes the average of what is held now. Code
+money in before what was paid from it: money out
+beyond what the account holds on the line's date or any day after is refused, as
+an overdraft is not built. Money out
+is also refused while money in, or the undo of a payment, dated up to the line's
+date still waits for the ledger, as the average is not yet known: `outbox deliver`
+sends it. Money the
+ledger refused, or holds differently (`conflicted` in `outbox list`), is not
+counted as held. `bank undo` of money in is refused when it would
+leave the account short on any day since, as it has been paid out: undo the
+payment first. Paying an invoice or bill, and coding to a gateway
+clearing account, are not built for these lines and are refused.
 
 ## Exchange rates
 

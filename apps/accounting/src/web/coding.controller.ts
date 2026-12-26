@@ -5,9 +5,11 @@ import { codingChoices } from '../bank/choices.ts';
 import { partsFrom, type Part } from '../bank/parts.ts';
 import { lineCoding, shownPlan, submitCoding, submitUndo } from '../bank/submit-coding.ts';
 import { Database } from '../database/database.ts';
+import type { RateSettings } from '../fx/settings.ts';
 import { ApiError, rejected } from './errors.ts';
 import { Needs } from './needs.ts';
 import { planCodings, readCoding, saveCodings, undoCodings } from './permissions.ts';
+import { ratesConfigured } from './rates.controller.ts';
 import type { SignedInRequest } from './session.controller.ts';
 
 function fields(body: unknown): { parts?: unknown; plan?: unknown; key?: unknown; contact?: unknown; note?: unknown } {
@@ -32,8 +34,11 @@ function annotationOf(given: { contact?: unknown; note?: unknown }): Annotation 
 export class CodingController {
   #database: Database;
 
-  constructor(@Inject(Database) database: Database) {
+  #maxAgeDays: number;
+
+  constructor(@Inject(Database) database: Database, @Inject(ratesConfigured) { maxAgeDays }: RateSettings) {
     this.#database = database;
+    this.#maxAgeDays = maxAgeDays;
   }
 
   @Get(routes.codingChoices)
@@ -51,7 +56,8 @@ export class CodingController {
   async plan(@Req() request: SignedInRequest, @Param('line') line: string, @Body() body: unknown): Promise<CodingPlan> {
     const given = fields(body);
     const { tenant } = request.session!;
-    const planned = await shownPlan(this.#database, tenant, line, partsOf(given.parts), annotationOf(given));
+    const asked = { tenant, line, parts: partsOf(given.parts), about: annotationOf(given) };
+    const planned = await shownPlan(this.#database, { ...asked, maxAgeDays: this.#maxAgeDays });
     if ('refused' in planned) throw rejected(planned);
     return planned;
   }
@@ -64,8 +70,8 @@ export class CodingController {
     const given = fields(body);
     const { parts, plan } = given;
     if (typeof plan !== 'string') throw new ApiError('bad_request');
-    const submission = { tenant, user, line, parts: partsOf(parts), seen: plan, about: annotationOf(given) };
-    const saved = await submitCoding(this.#database, submission);
+    const asked = { tenant, user, line, parts: partsOf(parts), seen: plan, about: annotationOf(given) };
+    const saved = await submitCoding(this.#database, { ...asked, maxAgeDays: this.#maxAgeDays });
     if ('refused' in saved) throw rejected(saved);
     return saved;
   }

@@ -30,3 +30,34 @@ export function moneyOut(held: Held, amount: bigint, valueExcess?: (excess: bigi
   const [covered, coveredValue] = held.foreign > 0n ? [held.foreign, held.home] : [0n, 0n];
   return moved(held, -amount, -(coveredValue + valueExcess(amount - covered)));
 }
+
+export function balancesFrom(days: (Held & { day: string })[], date: string): Held[] {
+  let running: Held = { foreign: 0n, home: 0n };
+  let byDate = running;
+  const later: Held[] = [];
+  for (const { day, foreign, home } of days) {
+    running = { foreign: running.foreign + foreign, home: running.home + home };
+    if (day <= date) byDate = running;
+    else later.push(running);
+  }
+  return [byDate, ...later];
+}
+
+export function released(balances: Held[], amount: bigint): bigint | 'overdrawn' {
+  if (balances.some(({ foreign }) => amount > foreign)) return 'overdrawn';
+  const now = balances[balances.length - 1];
+  if (amount === now.foreign) return now.home;
+  const dated = moneyOut(balances[0], amount);
+  if (dated === 'overdrawn') return 'overdrawn';
+  if (-dated.home < now.home) return -dated.home;
+  const latest = moneyOut(now, amount);
+  return latest === 'overdrawn' ? 'overdrawn' : -latest.home;
+}
+
+export function reversible(balances: Held[], undone: Held): boolean {
+  return balances.every((held) => {
+    const foreign = held.foreign - undone.foreign;
+    const home = held.home - undone.home;
+    return foreign > 0n ? home > 0n : foreign === 0n && home === 0n;
+  });
+}

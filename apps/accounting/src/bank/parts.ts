@@ -5,6 +5,7 @@ import { refused, type Refusal, type Refused } from '../refusal.ts';
 import { judgeAllocation, type Allocation, type OpenDocument } from './allocation.ts';
 import { atMost, type Money } from '../money.ts';
 import { signedAmount } from './statement.ts';
+import { halfDown } from '../fx/rate.ts';
 
 export const mostParts = 50;
 export const partsBytes = 32 * 1024;
@@ -21,7 +22,7 @@ export type DocumentPart = { document: string; amount: string; account?: undefin
 export type Part = CodedPart | DocumentPart;
 export type Account = { id: string; code: string; role: string | null; bank: boolean };
 export type Side = 'debit' | 'credit';
-export type EntryPart = { account: string; side: Side; amount: bigint };
+export type EntryPart = { account: string; side: Side; amount: bigint; currency?: string };
 export type SupplyInfo = 'held' | 'not_held';
 
 export type TaxRow = {
@@ -33,10 +34,26 @@ export type TaxRow = {
   tax: bigint;
   gross: bigint;
   supplyInfo: SupplyInfo | null;
+  home?: Amounts;
+};
+export type Amounts = { net: bigint; tax: bigint; gross: bigint };
+export type Foreign = {
+  currency: string;
+  toHome: (amount: bigint) => bigint | undefined;
+  carried?: bigint;
+  clearing: string;
+  result?: string;
 };
 
 export type Paid = Allocation & { position: number };
-export type Coding = { lines: EntryPart[]; rows: TaxRow[]; paid: Paid[]; warnings: string[]; hints: string[] };
+export type Coding = {
+  lines: EntryPart[];
+  rows: TaxRow[];
+  paid: Paid[];
+  warnings: string[];
+  hints: string[];
+  carried?: bigint;
+};
 
 export type Given = {
   line: { date: Day; amount: bigint; currency: string; bank: string };
@@ -44,6 +61,7 @@ export type Given = {
   documents?: OpenDocument[];
   country: Country;
   settings?: Dated;
+  foreign?: Foreign;
 };
 
 const fields = ['account', 'amount', 'tax', 'reason', 'supplyInfo'];
@@ -147,10 +165,19 @@ export function judgeTax(
   return { tax: split.tax, row: { direction, code: chosen, reason: reason ?? null, ...amounts, supplyInfo: held } };
 }
 
-export function judgeCoding(parts: Part[], { line, accounts, documents = [], country, settings }: Given): Coding | Refused {
+function inForeign({ net, tax, gross }: Amounts, foreignGross: bigint): Amounts & { home: Amounts } {
+  const share = gross ? halfDown(size(foreignGross) * size(tax), size(gross)) : 0n;
+  const signed = tax < 0n ? -share : share;
+  return { net: foreignGross - signed, tax: signed, gross: foreignGross, home: { net, tax, gross } };
+}
+
+export function judgeCoding(parts: Part[], given: Given): Coding | Refused {
+  const { line, accounts, documents = [], country, settings, foreign } = given;
+  const toHome: Foreign['toHome'] = foreign?.toHome ?? ((amount) => amount);
+  const homeCurrency = foreign?.currency ?? line.currency;
   const problems: Refusal[] = [];
   const rows: TaxRow[] = [];
-  const lines: EntryPart[] = entryPart(line.bank, line.amount, 'debit');
+  const lines: EntryPart[] = foreign ? [] : entryPart(line.bank, line.amount, 'debit');
   const warnings: string[] = [];
   const known = new Map(accounts.map((account) => [account.code, account]));
   const holding = (role: string) => accounts.find((account) => account.role === role);
@@ -172,9 +199,15 @@ export function judgeCoding(parts: Part[], { line, accounts, documents = [], cou
   );
   if (!line.amount) return refused({ code: 'no_amount', message: 'a line of zero moved no money, so it takes no coding' });
   let total = 0n;
+  let converted = 0n;
+  let valued = 0n;
   for (const [index, part] of parts.entries()) {
     const position = index + 1;
     const bad = (column: string, code: string, message: string) => problems.push({ code, row: position, column, message });
+    if (part.document !== undefined && foreign) {
+      bad('document', 'not-built', 'paying a document from a foreign currency account is not built yet');
+      continue;
+    }
     if (part.document !== undefined) {
       const value = signedAmount(part.amount, line.currency);
       const document = open.get(part.document.toLowerCase());
@@ -210,19 +243,33 @@ export function judgeCoding(parts: Part[], { line, accounts, documents = [], cou
     if (!account) bad('account', 'unknown_account', 'no account has this code');
     const unfit = account && accountProblem(account, part.tax, settings !== undefined);
     if (unfit) bad('account', 'account', unfit);
+    else if (foreign && account?.role === 'gateway_clearing') {
+      bad('account', 'not-built', 'a gateway clearing account takes no foreign currency yet');
+    }
     if (!amount) {
       bad('amount', 'bad_amount', `an amount is not zero: a sign if any, then digits with the decimals of the currency, ${atMost(line.currency)}`);
       continue;
     }
     total += amount;
+    const before = toHome(converted);
+    converted += amount;
+    const after = toHome(converted);
+    const soldValue = toHome(sold);
+    if (before === undefined || after === undefined || soldValue === undefined) {
+      bad('amount', 'too_large', 'the home value of the amount is too large');
+      continue;
+    }
+    const value = after - before;
+    valued += value;
     let tax = 0n;
     if (settings) {
       if (part.tax === undefined) {
         bad('tax', 'tax_code', 'a tax code is always chosen');
         continue;
       }
-      const money = { minor: amount, currency: line.currency };
-      const taxed = judgeTax(part, { gross: money, documentGross: { ...money, minor: sold }, date: line.date, country, settings });
+      const money = { minor: value, currency: homeCurrency };
+      const documentGross = { ...money, minor: soldValue };
+      const taxed = judgeTax(part, { gross: money, documentGross, date: line.date, country, settings });
       if ('refused' in taxed) {
         for (const { column, code, message } of taxed.refused) bad(column, code, message);
         continue;
@@ -231,20 +278,33 @@ export function judgeCoding(parts: Part[], { line, accounts, documents = [], cou
         warnings.push(`part ${position}: the tax is not claimed until the supply information is held`);
       }
       tax = taxed.tax;
-      rows.push({ position, ...taxed.row });
+      const booked = foreign ? inForeign(taxed.row, taxed.row.direction === 'purchase' ? -amount : amount) : {};
+      rows.push({ position, ...taxed.row, ...booked });
     } else if (part.tax !== undefined || part.reason !== undefined || part.supplyInfo !== undefined) {
       bad('tax', 'not-registered', 'not registered for tax on this date, so no tax code applies');
     }
     if (tax && !taxAccount) bad('tax', 'no_tax_account', 'no account has the role tax: run accounts role first');
     if (!account) continue;
-    lines.push(...entryPart(account.id, amount - tax, 'credit'));
+    lines.push(...entryPart(account.id, value - tax, 'credit'));
     if (taxAccount) lines.push(...entryPart(taxAccount.id, tax, 'credit'));
   }
   if (!problems.length && total !== line.amount) {
     problems.push({ code: 'sum', message: 'the parts do not add up to the amount of the line' });
   }
   if (problems.length) return refused(...problems);
+  const carried = foreign && (foreign.carried ?? valued);
+  if (foreign && carried !== undefined) {
+    const { clearing, result, currency } = foreign;
+    const difference = carried - valued;
+    if (difference && !result) {
+      return refused({ code: 'no_role', message: 'no account has the role fx_result: run accounts role first' });
+    }
+    const money = [...entryPart(line.bank, line.amount, 'debit'), ...entryPart(clearing, line.amount, 'credit')];
+    const home = [...entryPart(clearing, carried, 'debit'), ...lines, ...entryPart(result!, difference, 'credit')];
+    lines.splice(0, lines.length, ...money.map((each) => ({ ...each, currency: line.currency })));
+    lines.push(...home.map((each) => ({ ...each, currency })));
+  }
   const sales = rows.some((row) => row.direction === 'sale' && row.gross > 0n);
   const hint = "a gateway payout or a customer's payment of an invoice goes to a clearing account with the code outside, not to sales";
-  return { lines, rows, paid, warnings, hints: sales ? [hint] : [] };
+  return { lines, rows, paid, warnings, hints: sales ? [hint] : [], carried };
 }
