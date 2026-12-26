@@ -29,13 +29,15 @@ function failure(error: unknown): ApiError {
 
 const referenced = (words: string, { requestId }: ApiError) => (requestId ? `${words} Reference: ${requestId}` : words);
 
+export const focusAfterSave = (step: FormStep): string | undefined => (step.kind === 'asking' ? '[data-back]' : undefined);
+
 export function saveProblem(error: ApiError): string {
   const refusal = error.details[0];
   if (refusal?.code === 'repeat_too_far') return `${refusal.value} drafts would be due already, and at most 60 can be made at once. Choose a later first date.`;
   if (refusal?.code === 'no_books') return 'The books are not set up yet.';
   if (error.status === 409) return 'This was saved already, changed or stopped by someone else. Look at the list before saving again.';
   if (error.status === 403) return 'You are not allowed to change repeating bills.';
-  if (error.status === 0) return 'The app is not answering. It may or may not have been saved: saving again is safe.';
+  if (error.status === 0 || error.status >= 500) return referenced('The app did not answer as it should. It may or may not have been saved: saving again here is safe.', error);
   return referenced('This was not saved. Check what is written and save again.', error);
 }
 

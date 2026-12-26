@@ -5,7 +5,7 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 import { today } from '../reports/report-texts.ts';
 import { API, SESSION } from '../services.ts';
 import { mayDiscard } from './draft-view.ts';
-import { RepeatFormStore } from './repeat-form-state.ts';
+import { RepeatFormStore, focusAfterSave } from './repeat-form-state.ts';
 
 @Component({
   selector: 'app-repeat-form',
@@ -88,7 +88,7 @@ import { RepeatFormStore } from './repeat-form-state.ts';
             </div>
           } @else {
             <div class="bar">
-              <button type="submit" [disabled]="step.kind === 'sending'">{{ id() ? 'Save changes' : 'Save' }}</button>
+              <button class="go" type="submit" [disabled]="step.kind === 'sending'">{{ id() ? 'Save changes' : 'Save' }}</button>
             </div>
           }
         </form>
@@ -191,9 +191,10 @@ export class RepeatFormComponent implements OnInit {
   protected async save(past = false): Promise<void> {
     if (await this.store.save(past)) {
       await this.#router.navigate(['/purchases/bills'], { queryParams: { show: 'repeats' } });
-    } else if (this.store.step().kind === 'asking') {
-      this.#focus('[data-back]');
+      return;
     }
+    const next = focusAfterSave(this.store.step());
+    if (next) this.#focus(next);
   }
 
   #focus(selector: string): void {

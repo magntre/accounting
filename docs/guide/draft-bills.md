@@ -91,10 +91,11 @@ If the first date is past, the page first says how many drafts are due already.
 
 Choose **Change** in the list, edit, then **Save changes**. Drafts already made
 stay as they were. What was due before the change is made as it was before it,
-and moving the first date back makes no drafts for months already gone. A stopped
-one cannot be changed. One in a currency other than your books' own, NZD, EUR or
-USD is changed by the person who runs the server, with the [`bills`
-commands](../operator/commands.md).
+and moving the first date back makes no drafts for months already gone. If the
+changed bill was due earlier this month and this month has no draft yet, one is
+made within about an hour. A stopped one cannot be changed. One in a currency
+other than your books' own, NZD, EUR or USD is changed by the person who runs the
+server, with the [`bills` commands](../operator/commands.md).
 
 ## Voiding an approved bill
 

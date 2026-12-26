@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { Api } from '../api.ts';
 import type { DocumentDetail } from './documents-api.ts';
 import { changedLine, emptyText, fieldsFrom, fromBill, fromRepeat, withFirst, type Choices, type RepeatText } from './repeat-draft.ts';
-import { RepeatFormStore, saveProblem } from './repeat-form-state.ts';
+import { RepeatFormStore, saveProblem, focusAfterSave } from './repeat-form-state.ts';
 
 const choices: Choices = {
   registered: true,
@@ -137,8 +137,9 @@ test('a change is sent with the revision that was read, and a stopped one cannot
   const { api, asked } = answering([200, journalChoices], [200, { repeats: [stored] }], [200, {}]);
   const store = new RepeatFormStore(api);
   await store.load({ id: 'r' }, books);
+  store.change({ supplier: 'Harbour Holdings' });
   assert.equal(await store.save(), true);
-  assert.deepEqual(asked.at(-1), { path: '/api/purchases/repeats/r', body: { ...fields, revision: 3 } });
+  assert.deepEqual(asked.at(-1), { path: '/api/purchases/repeats/r', body: { ...fields, supplier: 'Harbour Holdings', revision: 3 } });
 
   const stopped = new RepeatFormStore(answering([200, journalChoices], [200, { repeats: [{ ...stored, stopped: true }] }]).api);
   await stopped.load({ id: 'r' }, books);
@@ -169,7 +170,12 @@ test('a refusal says what to do', async () => {
   const step = store.step();
   assert.match(step.kind === 'writing' ? step.problem! : '', /Look at the list/);
   const broken = { status: 500, requestId: 'req-7', details: [] } as unknown as Parameters<typeof saveProblem>[0];
-  assert.match(saveProblem(broken), /Reference: req-7$/);
+  assert.match(saveProblem(broken), /may or may not have been saved.*Reference: req-7$/);
   const far = { status: 400, details: [{ code: 'repeat_too_far', value: '72' }] } as unknown as Parameters<typeof saveProblem>[0];
   assert.match(saveProblem(far), /^72 drafts would be due already/);
+});
+
+test('the question about past drafts puts the focus on the answer that changes nothing', () => {
+  assert.equal(focusAfterSave({ kind: 'asking', drafts: 3 }), '[data-back]');
+  assert.equal(focusAfterSave({ kind: 'writing' }), undefined);
 });

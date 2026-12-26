@@ -3,12 +3,11 @@ import { verdict } from '../src/verdict.ts';
 
 const testProvider = 'https://provider:8443';
 
-export const test = base.extend<{ expectedProblems: RegExp[]; signsIn: boolean; asks: string; watched: void }>({
+export const test = base.extend<{ expectedProblems: RegExp[]; signsIn: boolean; watched: void }>({
   expectedProblems: [[], { option: true }],
   signsIn: [false, { option: true }],
-  asks: ['', { option: true }],
   watched: [
-    async ({ context, baseURL, expectedProblems, signsIn, asks }, use) => {
+    async ({ context, baseURL, expectedProblems, signsIn }, use) => {
       const appOrigin = new URL(baseURL ?? '').origin;
       const origins = signsIn ? [appOrigin, testProvider] : [appOrigin];
       const sessionUrl = `${appOrigin}/api/session`;
@@ -22,8 +21,7 @@ export const test = base.extend<{ expectedProblems: RegExp[]; signsIn: boolean; 
       );
       context.on('console', (message) => {
         const signedOut = signsIn && !signedIn && message.location().url === sessionUrl && message.text().includes('status of 401');
-        const question = asks !== '' && message.location().url === `${appOrigin}${asks}` && message.text().includes('status of 400');
-        if (message.type() === 'error' && !signedOut && !question) problems.push(`console: ${message.text()}`);
+        if (message.type() === 'error' && !signedOut) problems.push(`console: ${message.text()}`);
       });
       context.on('weberror', (error) => problems.push(`page: ${error.error().message}`));
       context.on('request', (request) => {
