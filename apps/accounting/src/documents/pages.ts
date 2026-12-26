@@ -6,10 +6,10 @@ import { billKey, keyOf } from '../invoices/booking.ts';
 import { disputedBooking, paidAlready } from './void.ts';
 import { decimalsOf } from '../money.ts';
 import { openPage, type Stored } from '../reports/owed.ts';
-import { creditedOn } from './credited.ts';
+import { creditedOn, creditsHeld } from './credited.ts';
 import { creditable, owedBack, standing } from './credits.ts';
 import { historyOf } from './history.ts';
-import { addDocumentFiles, recordSupply, removeDocumentFiles, readFiles, undoCodings, voidBills, type Permission, readContacts, writeCredits } from '../web/permissions.ts';
+import { addDocumentFiles, recordSupply, removeDocumentFiles, readFiles, undoCodings, voidBills, type Permission, readContacts, writeBillCredits, writeCredits } from '../web/permissions.ts';
 import type { Kind } from './items.ts';
 import { writeOffStands } from '../tax/written-off.ts';
 
@@ -124,6 +124,8 @@ const reversal = `SELECT CASE state WHEN 'conflicted' THEN 'refused' ELSE state 
 
 const approvedHere = 'SELECT FROM bill_drafts WHERE tenant_id = $1 AND id = $2 AND approved_at IS NOT NULL';
 
+const creditsOfBill = `SELECT FROM (${creditsHeld}) c WHERE c.tenant_id = $1 AND c.document_id = $2`;
+
 const paymentRows = `SELECT x.date::text AS date, x.amount::text AS amount, x.source AS "from", ${booked} AS booked, p.refusal,
     x.line_id AS "lineId", x.account, x.line_date::text AS "lineDate", x.other,
     EXISTS (SELECT FROM tax_dues d WHERE d.tenant_id = p.tenant_id AND d.posting_id = p.id AND ${writeOffStands('d')}) AS "writtenOff"
@@ -159,12 +161,12 @@ export function actionsOf(
   supplyWanted: boolean,
   filed: boolean,
   voidable = false,
-  credit = false,
+  credit?: typeof writeCredits | typeof writeBillCredits,
   refund = false,
 ): DocumentDetail['actions'] {
   const actions: DocumentDetail['actions'] = [];
   if (may(voidBills) && voidable) actions.push('void');
-  if (may(writeCredits) && credit) actions.push('credit');
+  if (credit && may(credit)) actions.push('credit');
   if (may(writeCredits) && refund) actions.push('refund');
   if (may(undoCodings) && payments.some((payment) => payment.from !== 'sender' && payment.booked === 'booked')) {
     actions.push('undo_payment');
@@ -208,7 +210,11 @@ export async function documentDetail(
     const { currency } = held;
     const money = (amount: string | bigint): Money => ({ amount: String(amount), currency });
     const sum = (amounts: string[]) => amounts.reduce((total, amount) => total + BigInt(amount), 0n);
-    const credit = kind === 'invoice' && !voided && may(writeCredits) ? await standing(client, tenant, id) : undefined;
+    const crediting = kind === 'bill' ? writeBillCredits : writeCredits;
+    const stands = !voided && may(crediting) ? await standing(client, tenant, id, kind) : undefined;
+    const standingNow = stands && !('refused' in stands) ? stands : undefined;
+    const credit = standingNow && creditable(standingNow) ? crediting : undefined;
+    const credited = credits.length > 0 && (await client.query(creditsOfBill, [tenant, id])).rowCount! > 0;
     const paidIn = (states: DocumentPayment['booked'][]) =>
       String(sum(payments.filter((payment) => states.includes(payment.booked)).map(({ amount }) => amount)));
     const history = await historyOf(client, { tenant, id, key: key ?? null, kind, currency, fileNames: may(readFiles) });
@@ -246,7 +252,7 @@ export async function documentDetail(
       voided,
       actions: voided
         ? may(voidBills) && settled && rebookable(voided.booking) ? ['void'] : []
-        : actionsOf(may, payments.filter((payment) => !payment.writtenOff), supplyWanted, filed, approved && booking.state !== 'pending' && !paidNow, !!credit && creditable(credit), !!credit && owedBack(credit)),
+        : actionsOf(may, payments.filter((payment) => !payment.writtenOff), supplyWanted, filed, approved && booking.state !== 'pending' && !paidNow && !credited, credit, !!standingNow && owedBack(standingNow)),
     };
   });
 }

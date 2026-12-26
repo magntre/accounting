@@ -299,6 +299,8 @@ test('every route is listed with its permission', () => {
     ['GET /api/sales/invoices', 'sales.read'],
     ['GET /api/sales/invoices/:id', 'sales.read'],
     ['POST /api/sales/invoices/:id/credits', 'sales.credits.write'],
+    ['POST /api/purchases/bills/:id/credits', 'purchases.credits.write'],
+    ['POST /api/purchases/bills/:id/credits/plan', 'purchases.credits.write'],
     ['POST /api/purchases/bills/:id/write-off', 'bills.tax.write_off'],
     ['POST /api/purchases/bills/:id/write-off/:writeOff/undo', 'bills.tax.write_off'],
     ['POST /api/sales/invoices/:id/credits/plan', 'sales.credits.write'],
@@ -1541,6 +1543,32 @@ test('a credit note whose body is not read is refused', async () => {
   const asked = JSON.stringify({ date: note.date, lines: note.lines });
   const absent = await send('POST', `${path}/plan`, { ...asSession('credit-plan-unknown'), ...json }, asked);
   assert.deepEqual(codeOf(absent), [404, 'not_found']);
+});
+
+test('a credit note on a bill that is not read or not there is refused, and is looked for among the bills', async () => {
+  const path = `/api/purchases/bills/${randomUUID()}/credits`;
+  const note = { id: randomUUID(), number: '1', date: '2026-07-10', reason: 'r', lines: [{ line: 1, gross: '1' }] };
+  const asked = async (to: string, user: string, body: string) => codeOf(await send('POST', to, { ...asSession(user), ...json }, body));
+  const kinds: unknown[] = [];
+  const watched = {
+    query: async (text: string, values?: unknown[]) => {
+      if (text.includes('AS "openItem"')) kinds.push(values![2]);
+      return client.query(text, values);
+    },
+  };
+  const first = web;
+  web = await start({ ...database, withTenant: async (_tenant: string, work: (given: typeof watched) => unknown) => work(watched) });
+  try {
+    assert.deepEqual(await asked(path, 'bill-credit-bad', '{"number":"CN-1"}'), [400, 'bad_request']);
+    assert.deepEqual(await asked(path, 'bill-credit-unknown', JSON.stringify(note)), [404, 'not_found']);
+    assert.deepEqual(await asked(`${path}/plan`, 'bill-credit-plan', '{"date":"2026-07-10"}'), [400, 'bad_request']);
+    const wanted = JSON.stringify({ date: note.date, lines: note.lines });
+    assert.deepEqual(await asked(`${path}/plan`, 'bill-credit-plan-unknown', wanted), [404, 'not_found']);
+    assert.deepEqual(kinds, ['bill', 'bill']);
+  } finally {
+    await web.close();
+    web = first;
+  }
 });
 
 test('only a file that is on the line is taken off it', async () => {

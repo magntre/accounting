@@ -24,6 +24,7 @@ export type Subject = {
   number: string | null;
   party: string | null;
   document: string | null;
+  ofBill?: boolean | null;
 };
 
 const nextAttempt = `CASE WHEN p.kind IN ('bank', 'opening', 'paid_other', 'refund') AND p.external_id ~ '/[0-9]+$'
@@ -70,9 +71,10 @@ const again: Record<string, string> = {
 const inWords = (day: string) =>
   new Intl.DateTimeFormat('en-NZ', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(day));
 
-export function whatOf({ kind, reversal, line, journal, run, from, to, number, party }: Omit<Subject, 'document'>): string {
+export function whatOf({ kind, reversal, line, journal, run, from, to, number, party, ofBill }: Omit<Subject, 'document'>): string {
   const name = names[kind] ?? kind;
-  const about = { payment: 'Payment for invoice', credit: 'Credit note on invoice', paid_other: 'Payment of bill', refund: 'Refund of invoice' }[kind] ?? name;
+  const credit = `Credit note on ${ofBill ? 'bill' : 'invoice'}`;
+  const about = { payment: 'Payment for invoice', credit, paid_other: 'Payment of bill', refund: 'Refund of invoice' }[kind] ?? name;
   const invoice = number === null ? name : `${about} ${number}, ${party}`;
   const what = line
     ? `${names.bank}: ${line}`
@@ -105,7 +107,7 @@ const subjects = `WITH asked AS (
     UNION ALL SELECT a.posted, d.id FROM asked a JOIN documents d ON d.tenant_id = $1
       AND a.kind = 'bill' AND a.key = 'acc:bill/' || d.id || '/1')
   SELECT a.id, a.kind, a.reversal, v.description AS line, j.reason AS journal, r.id AS run,
-    t.period_start::text AS "from", t.period_end::text AS "to", d.number, d.party, d.id AS document
+    t.period_start::text AS "from", t.period_end::text AS "to", d.number, d.party, d.id AS document, d.kind = 'bill' AS "ofBill"
   FROM asked a
   LEFT JOIN bank_matches m ON m.tenant_id = $1 AND m.posting_id = a.posted AND m.leg = 1
   LEFT JOIN bank_line_versions v ON v.tenant_id = $1 AND v.line_id = m.line_id AND v.number = m.line_version

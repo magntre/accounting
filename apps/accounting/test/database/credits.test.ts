@@ -70,17 +70,17 @@ after(async () => {
 });
 
 const note = { id: randomUUID(), number: 'CN-1', date: '2026-07-10', reason: 'Returned', lines: [{ line: 1, gross: '23000' }] };
-const add = (change: Partial<typeof note> = {}) => addCredit(server, tenant, invoice, { ...note, ...change }, context);
+const add = (change: Partial<typeof note> = {}) => addCredit(server, tenant, 'invoice', invoice, { ...note, ...change }, context);
 const open = async (date: string) =>
   server.withTenant(tenant, async (client) => (await client.query(openOn, [tenant, date])).rows.map(({ total, paid }) => [total, paid]));
 
 test('a credit note is booked once, and what is owed is less by it from its date', async () => {
   const written = () => inTenant(`SELECT (SELECT count(*) FROM postings)::int + (SELECT count(*) FROM posting_lines)::int + (SELECT count(*) FROM credit_notes)::int AS rows`);
   const unplanned = await written();
-  assert.equal(await planCredit(server, randomUUID(), invoice, note, context), undefined);
-  const over = await planCredit(server, tenant, invoice, { date: note.date, lines: [{ line: 1, gross: '115001' }] }, context);
+  assert.equal(await planCredit(server, randomUUID(), 'invoice', invoice, note, context), undefined);
+  const over = await planCredit(server, tenant, 'invoice', invoice, { date: note.date, lines: [{ line: 1, gross: '115001' }] }, context);
   assert.ok(over && 'refused' in over);
-  const planned = await planCredit(server, tenant, invoice, note, context);
+  const planned = await planCredit(server, tenant, 'invoice', invoice, note, context);
   assert.ok(planned && !('refused' in planned));
   assert.deepEqual(
     planned.entries.map(({ account, side, amount }) => `${side} ${account.code} ${amount.amount}`),
@@ -101,7 +101,7 @@ test('a credit note is booked once, and what is owed is less by it from its date
   const bill = randomUUID();
   await inTenant(`INSERT INTO documents (tenant_id, id, kind, number, party, document_date, currency)
     VALUES ('${tenant}', '${bill}', 'bill', 'B-1', 'Example Supplies', '2026-07-01', 'NZD')`);
-  assert.equal(await addCredit(server, tenant, bill, { ...note, id: randomUUID(), number: 'CN-B' }, context), undefined);
+  assert.equal(await addCredit(server, tenant, 'invoice', bill, { ...note, id: randomUUID(), number: 'CN-B' }, context), undefined);
 
   const posted = await inTenant(`SELECT a.code, l.side, l.amount::int FROM postings p
     JOIN posting_lines l ON l.tenant_id = p.tenant_id AND l.posting_id = p.id
@@ -174,7 +174,7 @@ test('a paid sent invoice is credited and refunded out of the gateway clearing a
   assert.equal(await refusal(), 'not_owed');
   const actions = async () => (await documentDetail(server, tenant, 'invoice', sent, () => true))!.actions;
   assert.ok(!(await actions()).includes('refund'));
-  assert.equal(await addCredit(server, tenant, sent, { ...note, id: randomUUID(), number: 'CN-3' }, context), 'saved');
+  assert.equal(await addCredit(server, tenant, 'invoice', sent, { ...note, id: randomUUID(), number: 'CN-3' }, context), 'saved');
   assert.ok((await actions()).includes('refund'));
   assert.equal(await refusal({ amount: '23001' }), 'outstanding');
   assert.equal(await refusal({ account: '200' }), 'account');
@@ -228,23 +228,23 @@ test('a credit note dated in a locked period is booked on the first open day, an
   const given = { ...note, id: randomUUID(), number: 'CN-L', date: '2026-07-12' };
   const late = { ...context, lockedThrough: '2026-07-15' };
   const plan = async () => {
-    const found = await planCredit(server, tenant, locked, given, late);
+    const found = await planCredit(server, tenant, 'invoice', locked, given, late);
     assert.ok(found && 'entries' in found, JSON.stringify(found));
     return found;
   };
   const before = await plan();
   assert.deepEqual([before.moved?.bookedOn, before.warnings], ['2026-07-16', []]);
-  const refusal = await addCredit(server, tenant, locked, given, late);
+  const refusal = await addCredit(server, tenant, 'invoice', locked, given, late);
   assert.ok(typeof refusal === 'object' && refusal.refused[0].code === 'period_locked', JSON.stringify(refusal));
-  assert.equal(await addCredit(server, tenant, locked, given, { ...late, bookOn: '2026-07-16' }), 'saved');
+  assert.equal(await addCredit(server, tenant, 'invoice', locked, given, { ...late, bookOn: '2026-07-16' }), 'saved');
   assert.deepEqual((await plan()).warnings.map(({ code, value }) => [code, value]), [['likely_credit', 'CN-L']]);
-  const other = await planCredit(server, tenant, locked, { date: given.date, lines: [{ line: 1, gross: '11500' }] }, late);
+  const other = await planCredit(server, tenant, 'invoice', locked, { date: given.date, lines: [{ line: 1, gross: '11500' }] }, late);
   assert.deepEqual(other && 'warnings' in other && other.warnings, []);
   const owed = async (date: string) =>
     (await server.withTenant(tenant, async (client) => (await client.query(openOn, [tenant, date])).rows)).find(({ id }) => id === locked)?.total;
   assert.deepEqual([await owed('2026-07-15'), await owed('2026-07-16')], ['115000', '92000']);
   const rest = { ...given, id: randomUUID(), number: 'CN-R', lines: [{ line: 1, gross: '92000' }] };
-  assert.equal(await addCredit(server, tenant, locked, rest, { ...late, bookOn: '2026-07-16' }), 'saved');
+  assert.equal(await addCredit(server, tenant, 'invoice', locked, rest, { ...late, bookOn: '2026-07-16' }), 'saved');
   assert.deepEqual([await owed('2026-07-15'), await owed('2026-07-16')], ['115000', undefined]);
   assert.deepEqual(await inTenant(`SELECT posting_date::text AS booked, true_date::text AS "trueDate" FROM postings
     WHERE id = (SELECT posting_id FROM credit_notes WHERE id = '${given.id}')`), [{ booked: '2026-07-16', trueDate: '2026-07-12' }]);
@@ -262,12 +262,12 @@ test('an open item whose only credit note was not booked can be removed', async 
   await inTenant(`UPDATE postings SET state = 'refused' WHERE id = '${lost}'`);
   await inTenant(`INSERT INTO invoice_payments (tenant_id, gateway, payment_id, document_id, posting_id, paid_on, amount)
     VALUES ('${tenant}', 'card', 'p-2', '${item}', '${lost}', '2026-07-12', 115000)`);
-  assert.equal(await addCredit(server, tenant, item, { ...note, id: randomUUID(), number: 'CN-4' }, context), 'saved');
+  assert.equal(await addCredit(server, tenant, 'invoice', item, { ...note, id: randomUUID(), number: 'CN-4' }, context), 'saved');
   const remove = () => removeItem(server, tenant, item, { by: 'test', now: context.now });
   assert.equal((await remove())?.refused[0].code, 'item_credited');
   await inTenant(`UPDATE postings SET state = 'conflicted' WHERE kind = 'credit' AND state = 'pending'`);
   const again = async (number: string) => {
-    const answer = await addCredit(server, tenant, item, { ...note, id: randomUUID(), number, lines: [{ line: 1, gross: '115000' }] }, context);
+    const answer = await addCredit(server, tenant, 'invoice', item, { ...note, id: randomUUID(), number, lines: [{ line: 1, gross: '115000' }] }, context);
     return typeof answer === 'object' ? answer.refused[0].code : answer;
   };
   assert.deepEqual([await again('CN-4'), await again('CN-5')], ['credit_number', 'credit_amount']);
@@ -309,7 +309,7 @@ test('a paid and credited invoice is refunded from the bank, which takes its tax
   const deposit = await code(23000n, { document: sold, amount: '230.00' });
   const paid = await code(92000n, { document: sold, amount: '920.00' });
   const credited = { ...note, id: randomUUID(), number: 'CN-5', lines: [{ line: 1, gross: '23000' }] };
-  assert.equal(await addCredit(server, tenant, sold, credited, context), 'saved');
+  assert.equal(await addCredit(server, tenant, 'invoice', sold, credited, context), 'saved');
   const offered = async (amount: bigint) => {
     const choices = await codingChoices(server, tenant, await moved(amount));
     assert.ok(choices && !('refused' in choices));

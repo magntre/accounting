@@ -7,6 +7,7 @@ import { billKey } from '../invoices/booking.ts';
 import type { Send } from '../books/submit-opening.ts';
 import { refused, type Refused } from '../refusal.ts';
 import { record, type Actor } from '../users/events.ts';
+import { creditsHeld } from './credited.ts';
 
 type Booked = Pick<Original, 'id' | 'key' | 'date' | 'state'> & { lockedThrough: string | null; reversed: boolean };
 
@@ -29,17 +30,19 @@ export async function voidBill(
   const voided = await database.withTenant(tenant, async (client): Promise<Voided> => {
     await client.query("SET LOCAL lock_timeout = '8s'");
     await lockPostings(client, tenant);
-    const { rows } = await client.query<{ removed: boolean; before: boolean; approved: boolean; paid: boolean }>(
+    const { rows } = await client.query<{ removed: boolean; before: boolean; approved: boolean; paid: boolean; credited: boolean }>(
       `SELECT d.removed_at IS NOT NULL AS removed,
          EXISTS (SELECT FROM document_voids v WHERE v.tenant_id = d.tenant_id AND v.document_id = d.id) AS before,
          EXISTS (SELECT FROM bill_drafts b WHERE b.tenant_id = d.tenant_id AND b.id = d.id AND b.approved_at IS NOT NULL) AS approved,
-         EXISTS (${paidAlready}) AS paid
+         EXISTS (${paidAlready}) AS paid,
+         EXISTS (SELECT FROM (${creditsHeld}) c WHERE c.tenant_id = d.tenant_id AND c.document_id = d.id) AS credited
        FROM documents d WHERE d.tenant_id = $1 AND d.id = $2 AND d.kind = 'bill'`,
       [tenant, id],
     );
     const bill = rows.at(0);
     if (!bill || (bill.removed && !bill.before)) return { unknown: true };
     if (bill.paid) return refused({ code: 'bill_paid', message: 'a payment is recorded on this bill: undo that first' });
+    if (bill.credited) return refused({ code: 'bill_credited', message: 'a credit note is recorded on this bill, so it cannot be voided' });
     if (!bill.approved) {
       return refused({ code: 'open_item', message: 'this is an open item, not a bill approved here: an operator removes it' });
     }

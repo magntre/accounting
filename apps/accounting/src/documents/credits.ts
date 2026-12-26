@@ -9,11 +9,13 @@ import { isTenant as isUuid, type Database } from '../database/database.ts';
 import { isDate, today } from '../dates.ts';
 import { formatAmount } from '../money.ts';
 import { refused, type Refused } from '../refusal.ts';
+import { billKey } from '../invoices/booking.ts';
 import { record, type Actor } from '../users/events.ts';
 import { creditsHeld } from './credited.ts';
 
 export type CreditableLine = { account: string; code: string; tax: bigint; gross: bigint; creditedTax: bigint; creditedGross: bigint; dueGross: bigint; dueTax: bigint };
-export type Creditable = { currency: string; home: string; date: string; paid: bigint; lines: CreditableLine[] };
+export type Credited = 'invoice' | 'bill';
+export type Creditable = { of: Credited; currency: string; home: string; date: string; paid: bigint; lines: CreditableLine[] };
 export type CreditedLine = { line: number; account: string; net: bigint; tax: bigint; gross: bigint };
 
 type Given = { date: string; openedOn?: string; today: string };
@@ -23,14 +25,14 @@ const share = (part: bigint, of: bigint, whole: bigint) => (2n * part * of + who
 
 export function judgeCredit(
   wanted: { line: number; gross: bigint }[],
-  { currency, home, date, paid, lines }: Creditable,
+  { of, currency, home, date, paid, lines }: Creditable,
   { date: creditDate, openedOn, today }: Given,
 ): CreditedLine[] | Refused {
   const no = (code: string, message: string, line?: number, most?: bigint) =>
     refused({ code, message, ...(line && { row: line }), ...(most !== undefined && { value: String(most) }) });
   if (currency !== home) return no('not-built', 'a credit note in a foreign currency is not built yet');
   if (creditDate < date || creditDate > today || (openedOn !== undefined && creditDate <= openedOn)) {
-    const from = openedOn !== undefined && openedOn >= date ? `after the opening date ${openedOn}` : `not before the invoice date ${date}`;
+    const from = openedOn !== undefined && openedOn >= date ? `after the opening date ${openedOn}` : `not before the ${of} date ${date}`;
     return no('credit_date', `the date of a credit note is ${from}, and not after today`);
   }
   const seen = new Set<number>();
@@ -38,15 +40,20 @@ export function judgeCredit(
   if (!wanted.length || twice) {
     return no('credit_lines', 'name each credited line once, with its amount', twice?.line);
   }
+  const owing = total(lines.map((each) => each.gross - each.creditedGross)) - paid;
+  const open = owing > 0n ? owing : 0n;
+  const notBuilt = 'crediting money already paid on a bill is not built yet';
   const credited: CreditedLine[] = [];
   for (const { line, gross } of wanted) {
     const held = lines[line - 1];
-    if (!held) return no('credit_lines', `the invoice has no line ${line}`, line);
+    if (!held) return no('credit_lines', `the ${of} has no line ${line}`, line);
     const holds = held.gross - held.creditedGross;
     const unpaid = holds - held.dueGross;
-    const most = holds > 0n ? holds : 0n;
+    const takes = of === 'invoice' ? holds : unpaid < open ? unpaid : open;
+    const most = takes > 0n ? takes : 0n;
     if (gross <= 0n || gross > most) {
-      const message = `line ${line} takes a credit of at most ${formatAmount(most, currency)}`;
+      const why = of === 'bill' ? `: ${notBuilt}` : '';
+      const message = `line ${line} takes a credit of at most ${formatAmount(most, currency)}${why}`;
       return no('credit_amount', message, line, most);
     }
     const tax =
@@ -55,8 +62,13 @@ export function judgeCredit(
         : share(held.tax - held.creditedTax, gross, holds);
     credited.push({ line, account: held.account, net: gross - tax, tax, gross });
   }
+  if (of === 'bill' && total(credited.map(({ gross }) => gross)) > open) {
+    const message = `at most ${formatAmount(open, currency)} is still owed, and ${notBuilt}`;
+    return no('credit_amount', message, undefined, open);
+  }
   if (miscounts(lines, credited, paid)) {
-    const message = 'a credit that leaves nothing owed on this invoice, with other sales or tax due than it keeps, is not built yet';
+    const kept = of === 'bill' ? 'purchases' : 'sales';
+    const message = `a credit that leaves nothing owed on this ${of}, with other ${kept} or tax due than it keeps, is not built yet`;
     return no('not-built', message);
   }
   return credited;
@@ -78,12 +90,15 @@ function miscounts(lines: readonly CreditableLine[], credited: readonly Credited
   return [...uncounted.values()].some(({ gross, tax }) => gross !== 0n || tax !== 0n);
 }
 
-export function creditable({ currency, home, lines }: Creditable): boolean {
-  return currency === home && lines.some((held) => held.gross > held.creditedGross);
+export function creditable({ of, currency, home, paid, lines }: Creditable): boolean {
+  if (currency !== home) return false;
+  if (of === 'invoice') return lines.some((held) => held.gross > held.creditedGross);
+  const owing = total(lines.map((held) => held.gross - held.creditedGross)) - paid;
+  return owing > 0n && lines.some((held) => held.gross - held.creditedGross > held.dueGross);
 }
 
-export const owedBack = ({ currency, home, paid, lines }: Creditable) =>
-  currency === home && paid > total(lines.map((held) => held.gross - held.creditedGross));
+export const owedBack = ({ of, currency, home, paid, lines }: Creditable) =>
+  of === 'invoice' && currency === home && paid > total(lines.map((held) => held.gross - held.creditedGross));
 
 export type Saved = 'saved' | 'unchanged';
 
@@ -108,9 +123,13 @@ export function readCredit(given: unknown): CreditNoteFields | undefined {
   return planned && { id, number, date: planned.date, reason, lines: planned.lines };
 }
 
-export async function standing(client: PoolClient, tenant: string, document: string): Promise<Creditable | undefined> {
-  const { rows } = await client.query<Record<'currency' | 'home' | 'date' | 'paid', string>>(
+export async function standing(client: PoolClient, tenant: string, document: string, of: Credited): Promise<Creditable | Refused | undefined> {
+  const { rows } = await client.query<Record<'currency' | 'home' | 'date' | 'paid', string> & Record<'openItem' | 'unbooked', boolean>>(
     `SELECT d.currency, b.home_currency AS home, d.document_date::text AS date,
+       d.kind = 'bill' AND NOT EXISTS (SELECT FROM bill_drafts a
+         WHERE a.tenant_id = d.tenant_id AND a.id = d.id AND a.approved_at IS NOT NULL) AS "openItem",
+       d.kind = 'bill' AND NOT EXISTS (SELECT FROM postings k
+         WHERE k.tenant_id = d.tenant_id AND k.external_id = $4 AND k.state IN ('pending', 'booked')) AS unbooked,
        ((SELECT coalesce(sum(a.amount), 0) FROM allocations a
           JOIN bank_matches m ON m.tenant_id = a.tenant_id AND m.id = a.match_id AND m.released_at IS NULL
           WHERE a.tenant_id = d.tenant_id AND a.document_id = d.id)
@@ -120,10 +139,12 @@ export async function standing(client: PoolClient, tenant: string, document: str
           AND NOT EXISTS (SELECT FROM postings r
             WHERE r.tenant_id = i.tenant_id AND r.reverses_posting_id = i.posting_id AND r.state = 'booked')))::text AS paid
      FROM documents d JOIN books b ON b.tenant_id = d.tenant_id
-     WHERE d.tenant_id = $1 AND d.id = $2 AND d.kind = 'invoice' AND d.removed_at IS NULL`,
-    [tenant, document],
+     WHERE d.tenant_id = $1 AND d.id = $2 AND d.kind = $3 AND d.removed_at IS NULL`,
+    [tenant, document, of, billKey(document)],
   );
   if (!rows.length) return undefined;
+  if (rows[0]!.openItem) return refused({ code: 'open_item', message: 'a credit note is taken only on a bill approved here' });
+  if (rows[0]!.unbooked) return refused({ code: 'not_booked', message: 'the books do not hold this bill: see how its booking stands' });
   const lines = await client.query<Record<'account' | 'code' | 'tax' | 'gross' | 'creditedTax' | 'creditedGross' | 'dueGross' | 'dueTax', string>>(
     `SELECT l.account_id AS account, coalesce((SELECT min(t.code) FROM tax_rows t WHERE t.tenant_id = l.tenant_id
          AND t.document_id = l.document_id AND t.position = l.position), '') AS code, l.tax::text, l.gross::text, coalesce(c.tax, 0)::text AS "creditedTax",
@@ -142,6 +163,7 @@ export async function standing(client: PoolClient, tenant: string, document: str
   );
   const { currency, home, date, paid } = rows[0]!;
   return {
+    of,
     currency,
     home,
     date,
@@ -173,62 +195,84 @@ async function contentOf(client: PoolClient, tenant: string, id: string) {
 const ordered = (lines: CreditNoteFields['lines']) =>
   lines.map(({ line, gross }) => ({ line, gross: BigInt(gross) })).toSorted((a, b) => a.line - b.line);
 
+const packed = (column: string) => `lower(regexp_replace(${column}, '\\s', '', 'g'))`;
+
+async function numbered(client: PoolClient, tenant: string, of: Credited, document: string, number: string): Promise<boolean> {
+  const same =
+    of === 'invoice'
+      ? 'c.number = $2'
+      : `${packed('c.number')} = ${packed('$2::text')} AND d.contact_id = mine.contact_id`;
+  const { rowCount } = await client.query(
+    `SELECT FROM (${creditsHeld}) c
+     JOIN documents d ON d.tenant_id = c.tenant_id AND d.id = c.document_id AND d.kind = $3
+     JOIN documents mine ON mine.tenant_id = c.tenant_id AND mine.id = $4
+     WHERE c.tenant_id = $1 AND ${same} LIMIT 1`,
+    [tenant, number, of, document],
+  );
+  return Boolean(rowCount);
+}
+
 async function judged(
   client: PoolClient,
   tenant: string,
-  invoice: Creditable,
+  held: Creditable,
   wanted: { line: number; gross: bigint }[],
   { date, now }: { date: string; now: Date },
 ) {
   const zone = await client.query<{ zone: string }>('SELECT time_zone AS zone FROM books WHERE tenant_id = $1', [tenant]);
   const given = { date, openedOn: await openingDate(client, tenant), today: today(zone.rows[0]!.zone, now) };
-  return judgeCredit(wanted, invoice, given);
+  return judgeCredit(wanted, held, given);
 }
 
-async function entriesOf(client: PoolClient, tenant: string, lines: CreditedLine[]) {
+type Entry = [string, 'debit' | 'credit', bigint];
+
+async function entriesOf(client: PoolClient, tenant: string, of: Credited, lines: CreditedLine[]) {
+  const named = of === 'bill' ? 'payable' : 'receivable';
   const roles = await client.query<{ role: string; id: string }>(
-    `SELECT role, id FROM accounts WHERE tenant_id = $1 AND role IN ('receivable', 'tax_pending')`,
-    [tenant],
+    `SELECT role, id FROM accounts WHERE tenant_id = $1 AND role IN ($2, 'tax_pending')`,
+    [tenant, named],
   );
   const account = (role: string) => roles.rows.find((row) => row.role === role)?.id;
-  const [receivable, taxPending] = [account('receivable'), account('tax_pending')];
+  const [control, taxPending] = [account(named), account('tax_pending')];
   const tax = total(lines.map((line) => line.tax));
-  if (!receivable || (tax && !taxPending)) {
-    return refused({ code: 'no_role', message: 'an account has no role receivable or tax_pending: run accounts role first' });
+  if (!control || (tax && !taxPending)) {
+    return refused({ code: 'no_role', message: `an account has no role ${named} or tax_pending: run accounts role first` });
   }
-  const debits = new Map<string, bigint>();
-  for (const line of lines) debits.set(line.account, (debits.get(line.account) ?? 0n) + line.net);
-  const entries: [string, 'debit' | 'credit', bigint][] = [
-    ...[...debits].map(([sales, net]): [string, 'debit', bigint] => [sales, 'debit', net]),
-    ...(tax ? [[taxPending!, 'debit', tax] as [string, 'debit', bigint]] : []),
-    [receivable, 'credit', total(lines.map((line) => line.gross))],
-  ];
+  const nets = new Map<string, bigint>();
+  for (const line of lines) nets.set(line.account, (nets.get(line.account) ?? 0n) + line.net);
+  const [undone, owed] = of === 'bill' ? (['credit', 'debit'] as const) : (['debit', 'credit'] as const);
+  const taken: Entry[] = [...nets].map(([held, net]) => [held, undone, net]);
+  if (tax) taken.push([taxPending!, undone, tax]);
+  const off: Entry = [control, owed, total(lines.map((line) => line.gross))];
+  const entries = of === 'bill' ? [off, ...taken] : [...taken, off];
   return entries.filter(([, , amount]) => amount !== 0n);
 }
 
 export async function planCredit(
   database: Database,
   tenant: string,
+  of: Credited,
   document: string,
   { date, lines }: CreditPlanFields,
   { now, ...late }: { now: Date } & Late,
 ): Promise<CreditPlan | Refused | undefined> {
   if (!isUuid(document)) return undefined;
   const planned = (late: Late) => database.withTenant(tenant, async (client) => {
-    const invoice = await standing(client, tenant, document);
-    if (!invoice) return { plan: undefined };
+    const held = await standing(client, tenant, document, of);
+    if (!held) return { plan: undefined };
+    if ('refused' in held) return held;
     const wanted = ordered(lines);
-    const credited = await judged(client, tenant, invoice, wanted, { date, now });
+    const credited = await judged(client, tenant, held, wanted, { date, now });
     if ('refused' in credited) return credited;
     const booking = bookingDay(date, late);
     if ('refused' in booking) return booking;
-    const entries = await entriesOf(client, tenant, credited);
+    const entries = await entriesOf(client, tenant, of, credited);
     if ('refused' in entries) return entries;
     const { rows } = await client.query<{ id: string; code: string; name: string }>(
       'SELECT id, code, name FROM accounts WHERE tenant_id = $1 AND id = ANY($2)',
       [tenant, entries.map(([account]) => account)],
     );
-    const money = (amount: bigint) => ({ amount: String(amount), currency: invoice.currency });
+    const money = (amount: bigint) => ({ amount: String(amount), currency: held.currency });
     const plan: CreditPlan = {
       entries: entries.map(([id, side, amount]) => {
         const { code, name } = rows.find((row) => row.id === id)!;
@@ -236,7 +280,7 @@ export async function planCredit(
       }),
       gross: money(total(credited.map((line) => line.gross))),
       tax: money(total(credited.map((line) => line.tax))),
-      warnings: await alike(client, tenant, document, wanted),
+      warnings: await alike(client, tenant, of, document, wanted),
     };
     return { plan, booking };
   });
@@ -248,7 +292,7 @@ export async function planCredit(
   return { ...plan, moved: await movedPlan(database, tenant, booking, true, undefined) };
 }
 
-async function alike(client: PoolClient, tenant: string, document: string, wanted: { line: number; gross: bigint }[]) {
+async function alike(client: PoolClient, tenant: string, of: Credited, document: string, wanted: { line: number; gross: bigint }[]) {
   const { rows } = await client.query<{ number: string }>(
     `SELECT c.number FROM (${creditsHeld}) c WHERE c.tenant_id = $1 AND c.document_id = $2
      GROUP BY c.id, c.number HAVING array_agg(c.position || ':' || c.gross ORDER BY c.position) = $3::text[]
@@ -258,7 +302,7 @@ async function alike(client: PoolClient, tenant: string, document: string, wante
   return rows.map(({ number }) => ({
     code: 'likely_credit',
     value: number,
-    message: `credit note ${number} of this invoice has the same lines and amounts`,
+    message: `credit note ${number} of this ${of} has the same lines and amounts`,
   }));
 }
 
@@ -266,7 +310,7 @@ async function post(
   client: PoolClient,
   tenant: string,
   { id, date, trueDate, currency }: { id: string; currency: string } & Booking,
-  entries: [string, 'debit' | 'credit', bigint][],
+  entries: Entry[],
 ) {
   const posting = randomUUID();
   await client.query(
@@ -286,6 +330,7 @@ async function post(
 export async function addCredit(
   database: Database,
   tenant: string,
+  of: Credited,
   document: string,
   { id, number, date, reason, lines }: CreditNoteFields,
   { by, now, ...late }: { by: Actor; now: Date } & Late,
@@ -300,21 +345,18 @@ export async function addCredit(
       if (isDeepStrictEqual(stored, given)) return 'unchanged';
       return refused({ code: 'credit_exists', message: 'a credit note with this id is stored with other content' });
     }
-    const invoice = await standing(client, tenant, document);
-    if (!invoice) return undefined;
-    const { rowCount: taken } = await client.query(
-      `SELECT FROM (${creditsHeld}) c JOIN documents d ON d.tenant_id = c.tenant_id AND d.id = c.document_id AND d.kind = 'invoice'
-       WHERE c.tenant_id = $1 AND c.number = $2 LIMIT 1`,
-      [tenant, number],
-    );
-    if (taken) return refused({ code: 'credit_number', message: `there is a credit note with the number ${number} already` });
-    const credited = await judged(client, tenant, invoice, wanted, { date, now });
+    const held = await standing(client, tenant, document, of);
+    if (!held || 'refused' in held) return held;
+    if (await numbered(client, tenant, of, document, number)) {
+      return refused({ code: 'credit_number', message: `there is a credit note with the number ${number} already` });
+    }
+    const credited = await judged(client, tenant, held, wanted, { date, now });
     if ('refused' in credited) return credited;
     const booking = bookingDay(date, late);
     if ('refused' in booking) return booking;
-    const entries = await entriesOf(client, tenant, credited);
+    const entries = await entriesOf(client, tenant, of, credited);
     if ('refused' in entries) return entries;
-    const posting = await post(client, tenant, { id, ...booking, currency: invoice.currency }, entries);
+    const posting = await post(client, tenant, { id, ...booking, currency: held.currency }, entries);
     await client.query(
       `INSERT INTO credit_notes (tenant_id, id, document_id, posting_id, number, credit_date, reason)
        VALUES ($1, $2, $3, $4, $5, $6, $7)`,

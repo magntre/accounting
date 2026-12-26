@@ -2,7 +2,8 @@
 
 A credit note takes back part or all of a sales invoice: goods returned, a price
 reduced, a charge made by mistake. The invoice stays as it was, and the credit
-note is booked beside it.
+note is booked beside it. A supplier's credit note on one of your bills is
+entered [the same way](#a-suppliers-credit-note), against what is still unpaid.
 
 An invoice that is wrong: enter a credit note, or correct it where it was made.
 
@@ -131,7 +132,37 @@ To undo one, send `POST /api/sales/invoices/{id}/refunds/{id of the refund}/undo
 If your invoicing system later sends the same refund, that delivery is held and
 nothing is booked twice.
 
-## What it does to the GST return
+## A supplier's credit note
+
+A supplier's credit note is entered against the one bill it takes back, which has
+to be a bill approved here, in your books' currency. It needs the permission
+`purchases.credits.write`, which an owner has, and there is no screen for it yet:
+send `POST /api/purchases/bills/{id}/credits`, or
+`POST /api/purchases/bills/{id}/credits/plan` to see what it would book. Both take
+what the calls for a sales invoice take, above. `number` is the supplier's, which
+no other credit note on a bill of that contact may have, whatever the capitals or
+spaces. `date` is not before the bill. A line of the bill is counted from 1 in the order
+`GET /api/purchases/bills/{id}` lists its lines.
+
+It takes back only what is not yet paid. What you owe drops by the credit, and
+later payments claim only the GST that is left. Nothing already claimed changes.
+The books debit the account payable and credit the line's account and the GST
+not yet paid.
+
+The refusals are those of a sales credit note, and two more: `open_item` for an
+open item from your old system, and `not_booked` for a bill the books do not
+hold, because the ledger refused it or holds something else for it: the bill shows
+which. A bill still waiting to be booked takes a credit note, as it takes a
+payment. A chart without a payable or tax pending account is `no_role`.
+
+A bill with a credit note cannot be voided, and a credit note cannot be undone,
+so check it before you send it.
+
+Not built yet: a credit note for more than is still unpaid on the bill, the
+supplier's refund of it, setting it off against another bill, and a date received
+that differs from the date of the credit note.
+
+## What a sales credit note does to the GST return
 
 On the payments basis, a credit note on money not yet received takes nothing
 back: GST is owed on money received. GST you owed on money received is taken back
@@ -141,7 +172,7 @@ That treatment is still to be confirmed with Inland Revenue.
 ## Not built yet
 
 - Setting a credit off against another invoice.
-- A credit note on a supplier's bill, or in a foreign currency.
+- A credit note in a foreign currency.
 - A credit note from the system that sends your invoices. An invoice that
   arrives with one, or with a refund, is still held.
 - Voiding a credit note. Check the amount before you send it.

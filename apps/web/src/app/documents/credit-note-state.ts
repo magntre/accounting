@@ -3,13 +3,15 @@ import type { CreditPlan, CreditPlanFields, EntryLineView } from '../../../../..
 import { formatFigure } from '../../../../../libs/web/src/format.ts';
 import { ApiError, type Api } from '../api.ts';
 import { typedAmount } from '../bank/parts-draft.ts';
-import { bookCredit, planCredit } from './documents-api.ts';
+import { bookCredit, planCredit, type Kind } from './documents-api.ts';
 
 export type CreditPreview =
   | { readonly kind: 'none' | 'asking' }
   | { readonly kind: 'ready'; readonly asked: string; readonly plan: CreditPlan };
 
 type Read = CreditPlanFields['lines'] | { readonly problem: string };
+
+export const offersCreditNote = (kind: Kind, actions: readonly string[]) => kind === 'sales' && actions.includes('credit');
 
 export function creditedLines(typed: readonly string[], decimals: number): Read {
   const lines: CreditPlanFields['lines'] = [];
