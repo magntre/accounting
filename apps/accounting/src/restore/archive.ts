@@ -18,6 +18,7 @@ type Table = { table: string; rows: number; columns: Column[]; files: (Hashed & 
 type Manifest = {
   format: number;
   migration: string;
+  began: string;
   ledger: { included: boolean; postingsNotBooked: number };
   tables: Table[];
   files: Hashed[];
@@ -26,6 +27,7 @@ type Manifest = {
 
 export type Archive = {
   migration: string;
+  began: Date;
   ledger: Manifest['ledger'];
   rows: (table: string) => AsyncGenerator<Value[][]>;
   file: (sha256: string, mediaType: string) => Promise<Buffer>;
@@ -71,6 +73,7 @@ function manifestOf(bytes: Buffer): Manifest {
   if (parsed.format !== format) throw new Unfit('format', `the archive has format ${parsed.format}, and only ${format} is read`);
   const whole =
     typeof parsed.migration === 'string' &&
+    !Number.isNaN(Date.parse(String(parsed.began))) &&
     typeof parsed.ledger?.included === 'boolean' &&
     listOf(parsed.tables, tabled) &&
     listOf(parsed.plain, hashed) &&
@@ -172,9 +175,10 @@ export async function openArchive(path: string, expected: Expected): Promise<Arc
   }
 }
 
-function archiveOf(zip: Zip, { migration, ledger, tables, files, plain }: Manifest): Archive {
+function archiveOf(zip: Zip, { migration, began, ledger, tables, files, plain }: Manifest): Archive {
   return {
     migration,
+    began: new Date(began),
     ledger,
     rows: (table) => rowsOf(zip, tables.find((held) => held.table === table)!),
     file: (sha256, mediaType) => {

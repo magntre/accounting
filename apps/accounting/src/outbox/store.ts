@@ -34,7 +34,9 @@ export function entryLine({ side, amount, currency }: Line, account: string): En
   return { account_id: account, side: side === 'debit' ? 'SIDE_DEBIT' : 'SIDE_CREDIT', amount, currency };
 }
 
-export function entryOf({ key, date, reverses }: Posting, lines: EntryLine[]): Entry {
+export const accountKey = (account: string) => `acc:acct/${account}`;
+
+export function entryOf({ key, date, reverses }: Pick<Posting, 'key' | 'date' | 'reverses'>, lines: EntryLine[]): Entry {
   return { external_id: key, posting_date: date, lines, ...(reverses ? { reverses_entry_id: reverses } : {}) };
 }
 

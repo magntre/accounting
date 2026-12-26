@@ -20,6 +20,7 @@ written for commit `4f880071`, 2026-12-26.
 - [Journals](journals.md)
 - [GST returns](gst-returns.md)
 - [Export everything](export.md)
+- [Restore from an export](restore.md)
 - [Chart of accounts and opening balances](chart-and-opening-balances.md)
 - [Bank accounts and coding](bank-accounts-and-coding.md)
 - [Open invoices and bills](open-items.md)

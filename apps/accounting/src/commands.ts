@@ -20,6 +20,7 @@ import { loadMigrations, migrate } from './database/migrations.ts';
 import { logged } from './ledger.ts';
 import { postingCommands } from './posting-commands.ts';
 import { rateCommands } from './rate-commands.ts';
+import { runRestore } from './restore/command.ts';
 import { connectionTimeout, databaseSettings, insecure, SettingsError, type Env } from './settings.ts';
 import { taxCommands } from './tax-commands.ts';
 import { userCommands } from './user-commands.ts';
@@ -104,6 +105,7 @@ const usage = `usage: accounting migrate | check | serve | listen
        accounting books ledger-check --tenant T
        accounting books settled-check --tenant T
        accounting books export --tenant T --out FILE [--without-ledger] [--by NAME]
+       accounting books restore --tenant T --from FILE [--dry-run] [--by NAME]
        accounting accounts import --tenant T [--mapping JSON] [--by NAME] < chart.csv
        accounting opening-balances --tenant T --date D [--mapping JSON] [--book [--difference=X]] [--by NAME] < balances.csv
        accounting reverse --tenant T --posting KEY [--book] [--book-on DAY] [--by NAME]
@@ -151,11 +153,18 @@ const usage = `usage: accounting migrate | check | serve | listen
        accounting assistants list --tenant T
        accounting assistants withdraw --tenant T --connection ID [--by NAME]`;
 
+type Arguments = Pick<Command, 'required' | 'optional' | 'flags' | 'writes'>;
+
+const outside: Record<string, Arguments> = {
+  migrate: { required: [] },
+  'books restore': { required: ['tenant', 'from'], flags: ['dry-run'], writes: true },
+};
+
 function parse(argv: string[]): { name: string; values: Values } | undefined {
   const words = ['accounts', 'assistants', 'bank', 'books', 'gateways', 'held', 'history', 'journal', 'open-items', 'outbox', 'pay-runs', 'payroll-accounts', 'rates', 'tax', 'users'].includes(argv[0]) ? 2 : 1;
   const name = argv.slice(0, words).join(' ');
-  const command: Pick<Command, 'required' | 'optional' | 'flags' | 'writes'> | undefined =
-    name === 'migrate' ? { required: [] } : Object.hasOwn(commands, name) ? commands[name] : undefined;
+  const command: Arguments | undefined =
+    Object.hasOwn(outside, name) ? outside[name] : Object.hasOwn(commands, name) ? commands[name] : undefined;
   if (!command) return undefined;
   const { required, optional = [], flags = [], writes } = command;
   const texts = [...required, ...optional, ...(writes ? ['by'] : [])];
@@ -202,6 +211,7 @@ export async function run(argv: string[], env: Env, output: Output, host: Host):
   try {
     if (env[insecure] === '1') output.warn(`warning: ${insecure}=1, the database connection is not protected`);
     if (parsed.name === 'migrate') return await runMigrate(env, output);
+    if (parsed.name === 'books restore') return await runRestore(parsed.values, env, output);
     const command = commands[parsed.name];
     const services = await host.open({ ledger: command.ledger?.(parsed.values) === true });
     try {
