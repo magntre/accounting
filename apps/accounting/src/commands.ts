@@ -102,6 +102,7 @@ const usage = `usage: accounting migrate | check | serve | listen
        accounting books balance-date --tenant T [--from D --month M] [--by NAME]
        accounting books name --tenant T [--name NAME] [--by NAME]
        accounting books ledger-check --tenant T
+       accounting books settled-check --tenant T
        accounting books export --tenant T --out FILE [--without-ledger] [--by NAME]
        accounting accounts import --tenant T [--mapping JSON] [--by NAME] < chart.csv
        accounting opening-balances --tenant T --date D [--mapping JSON] [--book [--difference=X]] [--by NAME] < balances.csv
