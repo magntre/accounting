@@ -1,10 +1,17 @@
 import type { PoolClient } from 'pg';
 import { current, listed, uncoded } from '../bank/views.ts';
 import type { Day } from '../countries/tax.ts';
+import { bookBill, type Bill } from '../documents/approval.ts';
+import { billBooks, taken } from '../documents/approve.ts';
+import { draftColumns, fieldsOf } from '../documents/drafts.ts';
+import { openingDate } from '../books/opening-balances.ts';
+import { contactNamed, tidyName } from '../invoices/contacts.ts';
+import { heldOwing } from '../invoices/held.ts';
+import type { BillDraft } from '../../../../libs/api/src/routes.ts';
 import { bookedAfter } from '../reports/booked-later.ts';
 import { unsettledTo } from '../reports/reports.ts';
 
-export type What = 'uncoded' | 'unbooked' | 'later';
+export type What = 'uncoded' | 'unbooked' | 'later' | 'draft' | 'held';
 export type Seen = { what: What; code: string; amount: bigint; earlierYear: boolean };
 
 const entries = (what: What, postings: string, dated: string, only = 'true') => `
@@ -32,7 +39,46 @@ const seenSql = `
   GROUP BY what, code, "earlierYear"
   ORDER BY what, code, "earlierYear"`;
 
+const waitingDrafts = `SELECT ${draftColumns}, contact_id AS "contactId" FROM bill_drafts
+  WHERE tenant_id = $1 AND discarded_at IS NULL AND approved_at IS NULL AND bill_date <= $2
+  ORDER BY bill_date, id`;
+
+export function billReasons({ date, entry }: Bill, accounts: { id: string; code: string }[], yearFrom: Day): Seen[] {
+  const codes = new Map(accounts.map(({ id, code }) => [id, code]));
+  return entry.lines.map(({ account, side, amount }) => ({
+    what: 'draft',
+    code: codes.get(account)!,
+    amount: side === 'debit' ? -amount : amount,
+    earlierYear: date < yearFrom,
+  }));
+}
+
+async function draftReasons(client: PoolClient, tenant: string, date: Day, currency: string, yearFrom: Day): Promise<Seen[]> {
+  const { rows } = await client.query<BillDraft & { contactId: string | null }>(waitingDrafts, [tenant, date]);
+  if (!rows.length) return [];
+  const books = await billBooks(client, tenant);
+  if ('refused' in books) return [];
+  const seen: Seen[] = [];
+  for (const { contactId, ...draft } of rows) {
+    const bill = bookBill(draft.id, fieldsOf(draft), 'held', books.context);
+    if ('refused' in bill || bill.currency !== currency) continue;
+    const known = contactId ?? (await contactNamed(client, tenant, tidyName(bill.party)))?.id ?? null;
+    if (await taken(client, tenant, draft.id, bill, known)) continue;
+    seen.push(...billReasons(bill, books.accounts, yearFrom));
+  }
+  return seen;
+}
+
+async function heldReasons(client: PoolClient, tenant: string, date: Day, currency: string): Promise<Seen[]> {
+  const owing = await heldOwing(client, tenant, date, currency, await openingDate(client, tenant));
+  if (!owing) return [];
+  const { rows } = await client.query<{ code: string }>("SELECT code FROM accounts WHERE tenant_id = $1 AND role = 'receivable'", [tenant]);
+  return rows.map(({ code }) => ({ what: 'held', code, amount: -owing, earlierYear: false }));
+}
+
 export async function seenReasons(client: PoolClient, tenant: string, date: Day, currency: string, yearFrom: Day): Promise<Seen[]> {
   const { rows } = await client.query<Omit<Seen, 'amount'> & { amount: string }>(seenSql, [tenant, date, currency, yearFrom]);
-  return rows.map((row) => ({ ...row, amount: BigInt(row.amount) }));
+  const booked = rows.map((row) => ({ ...row, amount: BigInt(row.amount) }));
+  const drafts = await draftReasons(client, tenant, date, currency, yearFrom);
+  return [...booked, ...drafts, ...(await heldReasons(client, tenant, date, currency))];
 }

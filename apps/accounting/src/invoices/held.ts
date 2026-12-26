@@ -87,6 +87,24 @@ export function judgeNote(note: string): Refused | undefined {
   return refused({ code: 'note', message: 'a note is 1 to 500 characters on one line' });
 }
 
+export function unpaidTotal(body: string, date: string, currency: string, openedOn: string | undefined): bigint {
+  const { invoice, payments, credit_notes, applied_credits, refunds } = JSON.parse(body) as DeliveryRequest;
+  const settled = [payments, credit_notes, applied_credits, refunds].some((given) => given.length);
+  if (!invoice || settled || invoice.billing_date > date || (openedOn && invoice.billing_date <= openedOn)) return 0n;
+  const total = invoice.total?.currency === currency ? readableTotal(invoice.total) : null;
+  return total ? BigInt(total) : 0n;
+}
+
+export async function heldOwing(client: PoolClient, tenant: string, date: string, currency: string, openedOn: string | undefined): Promise<bigint> {
+  const { rows } = await client.query<{ body: string }>(
+    `SELECT DISTINCT ON (s.source_id) d.body ${heldDeliveries}
+       AND s.held_reason NOT IN ('NUMBER_IN_USE', 'BEFORE_OPENING_UNMATCHED')
+       AND NOT EXISTS (SELECT FROM documents x WHERE x.tenant_id = s.tenant_id AND x.source_id = s.source_id)`,
+    [tenant],
+  );
+  return rows.reduce((sum, { body }) => sum + unpaidTotal(body, date, currency, openedOn), 0n);
+}
+
 export async function countHeld(client: PoolClient, tenant: string): Promise<number> {
   const { rows } = await client.query<{ count: number }>(
     `SELECT count(DISTINCT s.source_id)::int AS count ${heldDeliveries}`,

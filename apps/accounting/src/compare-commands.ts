@@ -13,6 +13,8 @@ const reasons: Record<What, string> = {
   uncoded: 'bank lines not coded',
   unbooked: 'entries not in the ledger yet',
   later: 'entries booked after this date',
+  draft: 'draft bills not approved',
+  held: 'held invoices not booked',
 };
 
 export function showComparison({ date, currency, differences, small, unmatched, monthColumn, waiting }: Compared, { say }: Output) {
