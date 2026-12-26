@@ -56,6 +56,24 @@ install -d -m 700 -o 1000 -g 1000 /root/export
 )
 ```
 
+## Restore
+
+This [loads an export](../../apps/payroll-nz/README.md#restore) into a new
+installation of the same version, before `setup --tenant` has been run there.
+**Stop the old installation before you make the export**: what it saves
+afterwards is not in the file, and both may send a journal that was waiting.
+
+```sh
+(
+  here=$PWD/deploy/payroll-nz
+  . "$here/installation.sh"
+  compose run --rm -T -v /root/export:/export payroll restore --by operator \
+    --tenant "$(cat "$PAYROLL_HOME/tenant")" --in /export/payroll.zip
+)
+```
+
+The export must be readable by the user the container runs as (1000).
+
 ## The web server
 
 Put the certificate that browsers will see, and its key, in `web/server.pem` and
