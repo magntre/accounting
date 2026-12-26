@@ -50,6 +50,9 @@ import { listProblem, reasonWords } from './held-texts.ts';
                 <tr>
                   <td class="details">
                     {{ invoice.number || 'No number' }}
+                    @if (invoice.customer) {
+                      <span>{{ invoice.customer }}</span>
+                    }
                     <span class="muted">{{ reason(invoice.reason) }}</span>
                     <button class="quiet" type="button" [attr.data-invoice]="invoice.invoiceId" [attr.aria-label]="'Decide on ' + (invoice.number || 'the invoice with no number')" [disabled]="busy" (click)="choose(invoice)">Decide</button>
                   </td>

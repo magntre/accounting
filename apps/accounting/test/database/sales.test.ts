@@ -325,7 +325,7 @@ test('a held invoice is released once its cause is fixed, or dismissed', async (
   const listed = async (id: string) => (await mine()).find(({ invoiceId }) => invoiceId === id)!.content;
   const held1 = await listed('held-1');
   assert.deepEqual(await mine(), [
-    { invoiceId: 'held-1', content: held1, number: 'INV-90', date: '2026-07-02', total: '115000', currency: 'NZD', reason: 'UNKNOWN_GATEWAY' },
+    { invoiceId: 'held-1', content: held1, number: 'INV-90', customer: 'Example Ltd', date: '2026-07-02', total: '115000', currency: 'NZD', reason: 'UNKNOWN_GATEWAY' },
   ]);
   const release = () => releaseHeld(server, tenant, 'held-1', held1, 'mapped', by);
   assert.deepEqual(await release(), { outcome: 'HELD', reason: 'UNKNOWN_GATEWAY', repeat: false });

@@ -47,7 +47,7 @@ test('a balance that could not be read is not shown as nothing', () => {
   const none = accountRows([view], [], 'UTC', 2026)[0]!;
   assert.deepEqual([none.books, none.bank, none.asAt], ['Not read', 'Not read', '']);
   const fed = accountRows([view], [{ id: 'a', books: null, bank: null, pulledAt: '2026-03-02T01:00:00Z' }], 'UTC', 2026)[0]!;
-  assert.deepEqual([fed.books, fed.bank, fed.asAt], ['Not read', 'Not given', 'bank feed read 2 Mar']);
+  assert.deepEqual([fed.books, fed.bank, fed.asAt], ['Not read', 'Only a bank feed gives it', 'bank feed read 2 Mar']);
 });
 
 test('a refusal is said in words, and a lost answer is not called a failure', () => {

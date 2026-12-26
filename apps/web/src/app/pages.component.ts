@@ -1,16 +1,5 @@
-import { Component, input } from '@angular/core';
+import { Component } from '@angular/core';
 import { RouterLink } from '@angular/router';
-
-@Component({
-  selector: 'app-not-built',
-  template: `
-    <h1 tabindex="-1">{{ heading() }}</h1>
-    <p class="muted">This page is not built yet.</p>
-  `,
-})
-export class NotBuiltComponent {
-  readonly heading = input.required<string>();
-}
 
 @Component({
   selector: 'app-not-found',

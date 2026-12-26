@@ -76,6 +76,9 @@ import type { TaxReturnFiling } from '../../../../../libs/api/src/routes.ts';
           @for (group of view.aside; track group.title) {
             <details #part (toggle)="part.open">
               <summary>{{ group.title }}</summary>
+              @if (group.help) {
+                <p class="muted">{{ group.help }}</p>
+              }
               @if (part.open) {
                 <app-return-entries [entries]="group.entries" />
               }

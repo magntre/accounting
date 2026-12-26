@@ -2,10 +2,10 @@ import type { Page, Section } from '../../../../libs/web/src/sections.ts';
 
 export type { Page, Section };
 
-const page = (section: string, id: string, label: string, permission = `${section}.read`): Page => ({
+const page = (section: string, id: string, label: string): Page => ({
   path: `${section}/${id}`,
   label,
-  permission,
+  permission: `${section}.read`,
 });
 
 export const menu: readonly Section[] = [
@@ -18,14 +18,14 @@ export const menu: readonly Section[] = [
   {
     id: 'sales',
     label: 'Sales',
-    pages: [page('sales', 'invoices', 'Invoices'), page('sales', 'contacts', 'Contacts'), page('sales', 'held', 'Held')],
+    pages: [page('sales', 'invoices', 'Invoices'), page('sales', 'held', 'Held')],
   },
   {
     id: 'purchases',
     label: 'Purchases',
-    pages: [page('purchases', 'bills', 'Bills'), page('purchases', 'suppliers', 'Suppliers')],
+    pages: [page('purchases', 'bills', 'Bills')],
   },
-  { id: 'tax', label: 'Tax', pages: [page('tax', 'return', 'GST return'), page('tax', 'periods', 'GST periods')] },
+  { id: 'tax', label: 'Tax', pages: [page('tax', 'return', 'GST return')] },
   {
     id: 'reports',
     label: 'Reports',
@@ -42,8 +42,6 @@ export const menu: readonly Section[] = [
     pages: [
       page('settings', 'chart', 'Chart of accounts'),
       page('settings', 'opening', 'Opening balances'),
-      page('settings', 'business', 'Business'),
-      page('settings', 'users', 'Users', 'settings.users'),
     ],
   },
 ];

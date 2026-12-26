@@ -464,6 +464,7 @@ export type HeldInvoice = {
   invoiceId: string;
   content: string;
   number: string;
+  customer: string;
   date: string;
   total: Money | null;
   decimals: number | null;

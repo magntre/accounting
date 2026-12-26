@@ -68,7 +68,7 @@ export function accountRows(accounts: readonly BankAccountView[], held: readonly
       label: account.label,
       about: [`Account ${account.code}`, account.kind === 'call' ? 'on call' : account.kind === 'term' ? 'term deposit' : '', `lines from ${formatDay(account.firstDate, year)}`].filter(Boolean).join(', '),
       books: balance?.books ? amount(balance.books) : 'Not read',
-      bank: balance?.bank ? amount(balance.bank.amount) : balance ? 'Not given' : 'Not read',
+      bank: balance?.bank ? amount(balance.bank.amount) : balance ? 'Only a bank feed gives it' : 'Not read',
       asAt: balance?.bank ? `on ${day(balance.bank.at)}` : balance?.pulledAt ? `bank feed read ${day(balance.pulledAt)}` : '',
     };
   });

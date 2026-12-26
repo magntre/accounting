@@ -14,6 +14,7 @@ export type Held = {
   invoiceId: string;
   content: string;
   number: string;
+  customer: string;
   date: string;
   total: string | null;
   currency: string;
@@ -77,6 +78,10 @@ function readableTotal(total: { amount: string; currency: string } | null): stri
   return total && knownCurrency(total.currency) && /^-?\d{1,15}$/.test(total.amount) ? total.amount : null;
 }
 
+export function oneLine(text: unknown, most: number): string {
+  return typeof text === 'string' ? Array.from(text.replace(/[\p{C}\u2028\u2029]/gu, '')).slice(0, most).join('') : '';
+}
+
 export function judgeNote(note: string): Refused | undefined {
   if (/^[^\p{Cc}\p{Zl}\p{Zp}]{1,500}$/u.test(note)) return undefined;
   return refused({ code: 'note', message: 'a note is 1 to 500 characters on one line' });
@@ -96,11 +101,13 @@ export async function listHeld(
       [tenant, after, limit + 1],
     );
     const invoices = rows.slice(0, limit).map(({ id, content, reason, body }) => {
-      const { number, billing_date: date, total } = (JSON.parse(body) as DeliveryRequest).invoice!;
+      const { contact, invoice } = JSON.parse(body) as DeliveryRequest;
+      const { number, billing_date: date, total } = invoice!;
       return {
         invoiceId: id,
         content,
-        number: Array.from(number.replace(/[\p{C}\u2028\u2029]/gu, '')).slice(0, 50).join(''),
+        number: oneLine(number, 50),
+        customer: oneLine(contact?.name, 100),
         date: isDate(date) ? date : '',
         total: readableTotal(total),
         currency: total && /^[A-Z]{3}$/.test(total.currency) ? total.currency : '',

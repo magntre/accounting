@@ -56,8 +56,9 @@ function table(side: OwedSide, currency: string, decimals: number | null, kind: 
     matches: control && account && !some(control.difference) ? `The total matches ${account} in the books.` : '',
     differs:
       control && some(control.difference)
-        ? `${account ? `In the books, ${account} holds` : 'The books hold'} ${figure(control.ledger, decimals)} ${currency} and these documents come to ${figure(control.documents, decimals)}: a difference of ${figure(control.difference, decimals)}. It can come from a journal to the account, a payment made before its document, an opening balance with no items typed for it, or a booking not yet in the ledger.`
+        ? `${account ? `In the books, ${account} holds` : 'The books hold'} ${figure(control.ledger, decimals)} ${currency} and these documents come to ${figure(control.documents, decimals)}: a difference of ${figure(control.difference, decimals)}. The cause is usually one of these: an amount entered on the account by hand, a payment made before its ${words[kind].document.toLowerCase()}, an opening balance with no ${words[kind].document.toLowerCase()}s typed in for it, or a booking still on its way to the books.`
         : '',
+    account: control && some(control.difference) ? side.code : undefined,
     unchecked: !account && total ? 'No account in the chart is set for this, so the total is not checked against the books.' : '',
   };
 }

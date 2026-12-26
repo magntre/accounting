@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { columnsAt, fileRows, headingAt, headings } from './file-columns.ts';
+import { columnsAt, fileRows, headingAt, headings, isUtf8 } from './file-columns.ts';
 import { mappingOf } from './accounts-texts.ts';
 
 const bytes = (text: string) => new TextEncoder().encode(text);
@@ -56,6 +56,7 @@ test('a heading the server could not find again is not offered', () => {
 
 test('what cannot be read as CSV in UTF-8 gives no rows', () => {
   assert.equal(fileRows(new Uint8Array([0xff, 0xfe, 0x41])), null);
+  assert.deepEqual([isUtf8(new Uint8Array([0x43, 0x61, 0x66, 0xe9])), isUtf8(bytes('Café'))], [false, true]);
   assert.equal(fileRows(bytes('Date,"Amount\n1,2\n')), null);
   assert.equal(fileRows(bytes('')), null);
 });
