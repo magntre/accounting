@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { PoolClient } from 'pg';
+import type { ClientBase, PoolClient } from 'pg';
 import type { Database } from '../database.ts';
 import { writeCsv, type Cell } from './csv.ts';
 import type { zipper } from './zip.ts';
@@ -22,7 +22,7 @@ async function keyOf(client: PoolClient, table: string): Promise<string[]> {
 
 export type Column = { name: string; type: string };
 
-export async function columnsOf(client: PoolClient, table: string, without?: string): Promise<Column[]> {
+export async function columnsOf(client: ClientBase, table: string, without?: string): Promise<Column[]> {
   const { rows } = await client.query<Column>(
     `SELECT attname AS name, format_type(atttypid, atttypmod) AS type FROM pg_attribute
      WHERE attrelid = $1::regclass AND attnum > 0 AND NOT attisdropped ORDER BY attnum`,

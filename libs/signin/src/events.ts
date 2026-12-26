@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { PoolClient } from 'pg';
+import type { ClientBase } from 'pg';
 
 export type Actor = { user: string } | { operator: string };
 export type SignInAction =
@@ -13,11 +13,11 @@ export type SignInAction =
   | 'change_confirmed'
   | 'refused';
 
-export type Event<A extends string = SignInAction> = { tenant: string; at: Date; by: Actor; action: A; subject?: string; of?: string; assistant?: string; reason?: string };
+export type Event<A extends string = SignInAction> = { tenant: string; at: Date; by: Actor; action: A; subject?: string; of?: string; assistant?: string; reason?: string; withoutSignIn?: number };
 
 export async function record<A extends string = SignInAction>(
-  client: PoolClient,
-  { tenant, at, by, action, subject, of, assistant, reason }: Event<NoInfer<A>>,
+  client: ClientBase,
+  { tenant, at, by, action, subject, of, assistant, reason, withoutSignIn }: Event<NoInfer<A>>,
 ): Promise<void> {
   const row = {
     tenant_id: tenant,
@@ -30,6 +30,7 @@ export async function record<A extends string = SignInAction>(
     reason,
     ...(of && { of_user: of }),
     ...(assistant && { assistant_id: assistant }),
+    ...(withoutSignIn !== undefined && { without_sign_in: withoutSignIn }),
   };
   const values = Object.values(row);
   await client.query(

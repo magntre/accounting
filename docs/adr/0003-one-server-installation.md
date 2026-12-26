@@ -24,6 +24,7 @@ operator needs a way to run them together, and later to restore them together.
 
 ## Consequences
 
-One tenant cannot be restored alone. A client that does not offer MLKEM1024
+One tenant cannot be restored alone from a database backup
+([0019](0019-restoring-books.md) restores one from an export). A client that does not offer MLKEM1024
 cannot connect to the database, so tools for backups and administration work
 through the local socket inside its container.
