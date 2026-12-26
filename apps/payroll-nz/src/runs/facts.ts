@@ -22,9 +22,10 @@ export async function runFacts(client: PoolClient, tenant: string, from: Calenda
      FROM employments m JOIN employees e ON e.tenant_id = m.tenant_id AND e.id = m.employee_id
      WHERE m.tenant_id = $1 ORDER BY e.code, m.starts, m.role`,
   );
-  const terms = await rows<{ employmentId: string; dated: string; rate: string; ratePer: string; payCycle: Terms['payCycle']; workPattern: string }>(
+  const terms = await rows<{ employmentId: string; dated: string; rate: string; ratePer: string; payCycle: Terms['payCycle']; workPattern: string; weekDays: number | null; dayHours: number | null; agreedBy: string | null; agreedOn: string | null }>(
     `SELECT employment_id AS "employmentId", dated::text AS dated, rate_cents::text AS rate, rate_per AS "ratePer",
-       pay_cycle AS "payCycle", work_pattern AS "workPattern" FROM terms WHERE tenant_id = $1`,
+       pay_cycle AS "payCycle", work_pattern AS "workPattern", week_day_hundredths AS "weekDays",
+       day_hour_hundredths AS "dayHours", agreed_by AS "agreedBy", agreed_on::text AS "agreedOn" FROM terms WHERE tenant_id = $1`,
   );
   const answers = await rows<{ employmentId: string; date: string; working: boolean; hundredths: number | null; average: boolean }>(
     `SELECT d.employment_id AS "employmentId", d.day::text AS date, d.working, d.pay_hundredths AS hundredths,
@@ -52,14 +53,37 @@ export async function runFacts(client: PoolClient, tenant: string, from: Calenda
   const leave = await rows<Dated<Away, 'date'> & { employmentId: string; length: number }>(current('leave', 'taken_on', 'r.kind, r.hours_hundredths AS length'), [tenant, from, to]);
 
   const averaging = answers.filter(({ average }) => average).map(({ employmentId }) => employmentId);
-  const past = await pastOf(rows, tenant, from, current, averaging);
+  const holidaying = leave.filter(({ kind, length }) => kind === 'annual' && length > 0).map(({ employmentId }) => employmentId);
+  const past = await pastOf(rows, tenant, from, current, [...new Set([...averaging, ...holidaying])]);
+  const agreements = await rows<{ employmentId: string; agreedOn: string | null }>(
+    `SELECT a.employment_id AS "employmentId", a.agreed_on::text AS "agreedOn" FROM holiday_pay_agreements a
+     WHERE a.tenant_id = $1
+       AND NOT EXISTS (SELECT FROM holiday_pay_agreements n WHERE n.tenant_id = a.tenant_id AND n.replaces = a.id)`,
+  );
+  const unpaid = await rows<{ employmentId: string }>(
+    `SELECT DISTINCT r.employment_id AS "employmentId" FROM leave r
+     WHERE r.tenant_id = $1 AND r.employment_id = ANY($2) AND r.kind = 'unpaid' AND r.hours_hundredths > 0
+       AND NOT EXISTS (SELECT FROM leave n WHERE n.tenant_id = r.tenant_id AND n.replaces = r.id)
+     UNION SELECT employment_id FROM opening_leave
+     WHERE tenant_id = $1 AND employment_id = ANY($2) AND unpaid_weeks_agreed + unpaid_weeks_other > 0`,
+    [tenant, holidaying],
+  );
 
-  const openingLeave = await rows<{ employmentId: string; sickSince: string | null; sickHundredths: number | null; alternativeHundredths: number }>(
+  const openingLeave = await rows<{
+    employmentId: string;
+    sickSince: string | null;
+    sickHundredths: number | null;
+    alternativeHundredths: number;
+    annualSince: string | null;
+    annualHundredths: number | null;
+    advanceHundredths: number;
+  }>(
     `SELECT employment_id AS "employmentId", sick_since::text AS "sickSince", sick_hundredths AS "sickHundredths",
-       alternative_hundredths AS "alternativeHundredths"
+       alternative_hundredths AS "alternativeHundredths", annual_since::text AS "annualSince",
+       annual_hundredths AS "annualHundredths", advance_hundredths AS "advanceHundredths"
      FROM opening_leave WHERE tenant_id = $1`,
   );
-  const taking = leave.filter(({ kind }) => isPaidByTheDay(kind)).map(({ employmentId }) => employmentId);
+  const taking = leave.filter(({ kind }) => isPaidByTheDay(kind) || kind === 'annual').map(({ employmentId }) => employmentId);
   const taken = taking.length ? await takenElsewhere(rows, tenant, from, to, taking) : [];
 
   return {
@@ -75,21 +99,36 @@ export async function runFacts(client: PoolClient, tenant: string, from: Calenda
       continues,
       openingLeave: openingLeave
         .filter((one) => one.employmentId === id)
-        .map(({ sickSince, sickHundredths, alternativeHundredths }) => ({
+        .map(({ sickSince, sickHundredths, alternativeHundredths, annualSince, annualHundredths, advanceHundredths }) => ({
+          annualSince: annualSince === null ? null : parseDate(annualSince),
+          annualHundredths: annualHundredths === null ? null : BigInt(annualHundredths),
+          advanceHundredths: BigInt(advanceHundredths),
           sickSince: sickSince === null ? null : parseDate(sickSince),
           sickHundredths: sickHundredths === null ? null : BigInt(sickHundredths),
           alternativeHundredths: BigInt(alternativeHundredths),
         }))[0],
+      holidayPayAgreedOn: agreements
+        .filter((one) => one.employmentId === id)
+        .map(({ agreedOn }) => (agreedOn === null ? null : parseDate(agreedOn)))[0],
+      hasUnpaidLeave: unpaid.some((one) => one.employmentId === id),
       taken: taken.flatMap((one) => (one.employmentId === id ? one.taken : [])),
       earned: taken.flatMap((one) => (one.employmentId === id ? one.earned : [])),
       terms: terms
         .filter((one) => one.employmentId === id)
-        .map(({ dated, rate, ratePer, payCycle, workPattern }) => ({
+        .map(({ dated, rate, ratePer, payCycle, workPattern, weekDays, dayHours, agreedBy, agreedOn }) => ({
           dated: parseDate(dated),
           rateCents: BigInt(rate),
           ratePer,
           payCycle,
           workPattern,
+          ...(weekDays !== null && {
+            agreedWeek: {
+              daysInHundredths: BigInt(weekDays),
+              dayHundredths: dayHours === null ? null : BigInt(dayHours),
+              agreedBy: agreedBy!,
+              agreedOn: parseDate(agreedOn!),
+            },
+          }),
         })),
       declarations: declarations
         .filter((one) => one.person === person)
@@ -142,7 +181,7 @@ async function takenElsewhere(rows: Rows, tenant: string, from: CalendarDate, to
     employmentId,
     earned: earned.map(parseDate),
     taken: readBack<CalculatedPay>(pay).lines.flatMap((line) =>
-      line.kind === 'leave' && line.takenOn && isPaidByTheDay(line.leave) ? [{ kind: line.leave, date: line.takenOn }] : [],
+      line.kind === 'leave' && line.takenOn && (isPaidByTheDay(line.leave) || line.leave === 'annual') ? [{ kind: line.leave, date: line.takenOn }] : [],
     ),
   }));
 }

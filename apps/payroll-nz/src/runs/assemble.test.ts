@@ -67,7 +67,7 @@ test('the approved hours of a period are paid at the rate of the terms, with the
 test('anything waiting for approval or not worked out yet refuses the run and says who and why', () => {
   const [first] = cook.hours;
   assert.match(refusal({ hours: [{ ...first!, approved: false }] }), /E01 as Cook: has hours or leave waiting/);
-  assert.match(refusal({ leave: [{ id: 'l', date: day('2027-03-04'), kind: 'annual', approved: true }] }), /does not work those out yet/);
+  assert.match(refusal({ leave: [{ id: 'l', date: day('2027-03-04'), kind: 'annual', approved: true }] }), /no agreement on record/);
   assert.match(refusal({ leave: [{ id: 'l', date: day('2027-03-04'), kind: 'unpaid', approved: false }] }), /waiting for approval/);
   assert.match(refusal({ hours: [], terms: [{ ...cook.terms[0]!, ratePer: 'year' }] }), /not paid by the hour/);
   assert.match(refusal({ hours: [{ ...first!, overtimeHundredths: 100n }] }), /overtime/);

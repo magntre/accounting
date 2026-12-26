@@ -40,10 +40,41 @@ function gap({ opening, openingDays, runs, records }: Past, { starts, switchesOn
   return unpaid && `the hours or leave of ${unpaid.date} are in no approved pay run`;
 }
 
+function paymentsOf({ opening, runs }: Past): Payment[] {
+  return [
+    ...opening.map(({ amountCents, periodEnd, kind, contractual, regular }) => ({
+      earnedOn: periodEnd,
+      amount: nzd(amountCents),
+      kind,
+      contractual,
+      regular,
+    })),
+    ...runs.map(({ periodTo, grossCents }) => ({
+      earnedOn: periodTo,
+      amount: nzd(grossCents),
+      kind: 'time-worked' as const,
+      contractual: true,
+      regular: true,
+    })),
+  ];
+}
+
+function windowOf({ starts, from }: PastOf) {
+  const window = addDays(from, -leaveRulesFor({ employedSince: starts, leavePayPeriodStartsOn: from }).dailyPayWindowDays);
+  return window > starts ? window : starts;
+}
+
+export function holidayPayHistory(past: Past, of: PastOf): readonly Payment[] | string {
+  const since = windowOf(of);
+  const starts = [...past.opening.map(({ periodStart }) => periodStart), ...past.runs.map(({ periodFrom }) => periodFrom)];
+  const missing = gap(past, of, since) ?? (starts.some((day) => day <= since) ? undefined : `the pay on record does not go back to ${since}`);
+  if (missing) return `holiday pay cannot be worked out: ${missing}`;
+  return paymentsOf(past).filter(({ earnedOn }) => earnedOn >= since);
+}
+
 export function averageOf(past: Past, of: PastOf): Money | string {
   const timing = { employedSince: of.starts, leavePayPeriodStartsOn: of.from };
-  const window = addDays(of.from, -leaveRulesFor(timing).dailyPayWindowDays);
-  const since = window > of.starts ? window : of.starts;
+  const since = windowOf(of);
   const missing = gap(past, of, since);
   if (missing) return `average daily pay cannot be worked out: ${missing}`;
   const paid = new Set(past.runs.flatMap(({ recordIds }) => recordIds));
@@ -59,26 +90,10 @@ export function averageOf(past: Past, of: PastOf): Money | string {
       ...past.runs.flatMap(({ leaveDays }) => leaveDays),
     ].filter((date) => date >= first && date < of.from),
   );
-  const payments: Payment[] = [
-    ...past.opening.map(({ amountCents, periodEnd, kind, contractual, regular }) => ({
-      earnedOn: periodEnd,
-      amount: nzd(amountCents),
-      kind,
-      contractual,
-      regular,
-    })),
-    ...past.runs.map(({ periodTo, grossCents }) => ({
-      earnedOn: periodTo,
-      amount: nzd(grossCents),
-      kind: 'time-worked' as const,
-      contractual: true,
-      regular: true,
-    })),
-  ];
   return averageDailyPay({
     ...timing,
     lastPayPeriodEnd: addDays(of.from, -1),
-    payments,
+    payments: paymentsOf(past),
     daysWorked: BigInt(days.size),
     because: 'daily-pay-cannot-be-determined',
   }).pay;
