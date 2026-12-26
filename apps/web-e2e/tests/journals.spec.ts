@@ -11,8 +11,11 @@ test('a journal is found in the list and undone by keyboard after unlocking', as
   await standInBooks(page);
   let until: string | null = null;
   const sent: unknown[] = [];
-  let undone = false;
-  const detail = () => ({ ...journalDetail, journal: { ...journalDetail.journal, undo: undone ? 'booked' : null } });
+  let tries = 0;
+  const detail = () => {
+    const undoRefusal = tries === 1 ? 'PERIOD_LOCKED through 2026-03-31' : null;
+    return { ...journalDetail, journal: { ...journalDetail.journal, undo: tries > 1 ? 'booked' : null, undoRefusal } };
+  };
   await page.route('**/api/session/authenticator', (route) => route.fulfill({ json: { ...locked, unlockedUntil: until } }));
   await page.route('**/api/session/unlock', (route) => {
     sent.push(route.request().postDataJSON());
@@ -24,7 +27,7 @@ test('a journal is found in the list and undone by keyboard after unlocking', as
   await page.route(`**/api/journals/${journalDetail.journal.id}`, (route) => route.fulfill({ json: detail() }));
   await page.route(`**/api/journals/${journalDetail.journal.id}/undo`, (route) => {
     sent.push('undo');
-    undone = true;
+    tries += 1;
     return route.fulfill({ json: { journal: detail().journal } });
   });
 
@@ -39,9 +42,12 @@ test('a journal is found in the list and undone by keyboard after unlocking', as
   await expect(page.getByRole('button', { name: 'Undo journal' })).toBeFocused();
   expect(await accessibilityFaults(page)).toEqual([]);
   await page.getByRole('button', { name: 'Undo journal' }).press('Enter');
+  await expect(page.getByText('The books did not take the reversal (the period is locked, up to 31 Mar 2026)')).toBeVisible();
+  await page.getByRole('button', { name: 'Undo this journal' }).press('Enter');
+  await page.getByRole('button', { name: 'Undo journal' }).press('Enter');
   await expect(page.getByText('Undone.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Undo this journal' })).toHaveCount(0);
-  expect(sent).toEqual([{ code: '123456' }, 'undo']);
+  expect(sent).toEqual([{ code: '123456' }, 'undo', 'undo']);
 });
 
 

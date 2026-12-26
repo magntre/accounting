@@ -802,6 +802,17 @@ test('a journal is booked once under its id, described in reports and reversed, 
   assert.deepEqual(sent, [mine, mine, mine]);
   const undone = await inTenant(`SELECT count(*)::int AS count FROM events WHERE user_id = '${user}' AND action = 'undone'`);
   assert.deepEqual(undone, [{ count: 1 }]);
+  await inTenant(`UPDATE postings SET state = 'refused', refusal = 'PERIOD_LOCKED through 2026-06-30'
+    WHERE external_id = '${journalKey(given.id)}/void'`);
+  const [kept] = await readJournals(server, mine, { id: given.id });
+  assert.deepEqual([kept!.undo, kept!.undoRefusal], [null, 'PERIOD_LOCKED through 2026-06-30']);
+  const retried = await undo();
+  assert.ok(retried && 'journal' in retried);
+  assert.deepEqual([retried.journal.undo, retried.journal.undoRefusal], ['pending', null]);
+  await inTenant(`UPDATE postings SET state = 'refused', refusal = 'PERIOD_LOCKED through 2026-07-31'
+    WHERE external_id = '${journalKey(given.id)}/void' AND state = 'pending'`);
+  const [latest] = await readJournals(server, mine, { id: given.id });
+  assert.equal(latest!.undoRefusal, 'PERIOD_LOCKED through 2026-07-31');
 });
 
 test('every figure under the menu is what its own list holds', async () => {

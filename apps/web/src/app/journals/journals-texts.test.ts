@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ApiError } from '../api.ts';
 import type { Journal } from './journals-api.ts';
-import { problems, stateWords, total } from './journals-texts.ts';
+import { problems, stateWords, total, undoRefused } from './journals-texts.ts';
 
 const nzd = (amount: string) => ({ amount, currency: 'NZD' });
 const journal: Journal = {
@@ -15,6 +15,7 @@ const journal: Journal = {
   entryId: 'e',
   refusal: null,
   undo: null,
+  undoRefusal: null,
   lines: [
     { code: '6100', name: 'Rent', side: 'debit', amount: nzd('100000') },
     { code: '2200', name: 'GST', side: 'debit', amount: nzd('15000') },
@@ -36,6 +37,14 @@ test('the state is said in words, a refusal with why', () => {
   assert.equal(stateWords({ ...journal, undo: 'booked' }).words, 'Undone');
   assert.equal(stateWords({ ...journal, state: 'refused', refusal: 'PERIOD_LOCKED through 2026-01-31' }).words, 'Refused: the period is locked, up to 31 Jan 2026');
   assert.equal(stateWords({ ...journal, state: 'refused', refusal: 'INTERNAL' }).words, 'Refused: the ledger did not take it (INTERNAL)');
+});
+
+test('a refused undo says why when the ledger gave a reason', () => {
+  assert.equal(
+    undoRefused('PERIOD_LOCKED through 2026-06-30'),
+    'The books did not take the reversal (the period is locked, up to 30 Jun 2026), so the journal is still in the books.',
+  );
+  assert.equal(undoRefused(''), 'The books did not take the reversal, so the journal is still in the books.');
 });
 
 test('a refusal is said in words, and an unknown outcome of an undo says where to look', () => {
