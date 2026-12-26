@@ -3,6 +3,8 @@ import { shownPermissions } from '../../../../libs/api/src/routes.ts';
 export const publicRoute = 'public';
 export const useSession = 'session';
 export const readMenu = 'menu.read';
+export const readSummaryLayout = 'summary.layout.read';
+export const writeSummaryLayout = 'summary.layout.write';
 export const readAuthenticator = 'authenticator.read';
 export const startAuthenticator = 'authenticator.enrol';
 export const confirmAuthenticator = 'authenticator.confirm';
@@ -73,6 +75,8 @@ export const undoJournals = 'journals.undo';
 const owner = [
   useSession,
   readMenu,
+  readSummaryLayout,
+  writeSummaryLayout,
   readAuthenticator,
   startAuthenticator,
   confirmAuthenticator,

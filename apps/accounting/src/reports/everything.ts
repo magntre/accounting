@@ -50,6 +50,7 @@ export const exportedTables = [
   'return_items',
   'return_previews',
   'sent_invoices',
+  'summary_layouts',
   'supply_information',
   'tax_dues',
   'tax_registrations',
