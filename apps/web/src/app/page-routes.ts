@@ -81,6 +81,16 @@ export const pageRoutes: Routes = [
     loadComponent: () => import('./documents/draft.component.ts').then((file) => file.DraftComponent),
   },
   {
+    path: 'purchases/bills/repeats/new',
+    title: titled('New repeating bill'),
+    loadComponent: () => import('./documents/repeat-form.component.ts').then((file) => file.RepeatFormComponent),
+  },
+  {
+    path: 'purchases/bills/repeats/:id',
+    title: titled('Change a repeating bill'),
+    loadComponent: () => import('./documents/repeat-form.component.ts').then((file) => file.RepeatFormComponent),
+  },
+  {
     path: 'purchases/bills/:id',
     title: titled('Bill'),
     data: { kind: 'purchases' },

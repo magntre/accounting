@@ -73,9 +73,32 @@ You only see the button if your role lets you change drafts.
 Discarding a draft made from a repeating bill does not stop it: the next one
 still comes.
 
-Making or changing a repeating bill cannot be done on this page yet. The person
-who runs the server does it with the [`bills`
-commands](../operator/commands.md).
+### Making one
+
+Choose **New repeating bill** above the list, or, on an approved bill's page,
+**Make this repeat**, which fills the form in from that bill. Check the dates
+before saving: from a bill, the first date is the next one that is not past.
+
+1. Write the supplier, how many months apart it comes, the first date and the day
+   of the month. A last date is only for a bill that ends.
+2. **Days to pay** sets each draft's due date. Leave it empty for none.
+3. For each line choose the account and, if the books have GST, the GST code, and
+   write the amount with its GST. **Add a line** for more than one.
+4. Choose **Save**.
+
+If the first date is past, the page first says how many drafts are due already.
+**Save, and make** them puts them in **Drafts** within about an hour;
+**Change the dates** goes back. No more than 60 can be made at once.
+
+### Changing one
+
+Choose **Change** in the list, edit, then **Save changes**. Drafts already made
+stay as they were. What was due before the change is made as it was before it,
+and moving the first date back makes no drafts for months already gone. If the
+changed bill was due earlier this month and this month has no draft yet, one is
+made within about an hour. A stopped one cannot be changed. One in a currency
+other than your books' own, NZD, EUR or USD is changed by the person who runs the
+server, with the [`bills` commands](../operator/commands.md).
 
 ## Voiding an approved bill
 

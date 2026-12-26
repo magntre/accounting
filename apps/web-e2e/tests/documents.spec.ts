@@ -179,3 +179,28 @@ test('a repeating bill is stopped by keyboard, after being asked', async ({ page
   await expect(page.getByText('Stopped', { exact: true })).toBeFocused();
   expect(stops).toEqual([{}]);
 });
+
+test('a repeating bill is made by keyboard', async ({ page }) => {
+  const sent: unknown[] = [];
+  await draftBill(page);
+  await page.route('**/api/journals/choices', (route) =>
+    route.fulfill({ json: { registered: true, accounts: [{ code: '6100', name: 'Rent', type: 'expense', role: null }], taxCodes: [{ code: 'standard_purchase', label: 'GST 15%', direction: 'purchase', supplyInfo: false, reasons: [] }] } }),
+  );
+  await page.route('**/api/purchases/repeats', (route) => {
+    if (route.request().method() === 'GET') return route.fulfill({ json: { repeats: [] } });
+    sent.push(route.request().postDataJSON());
+    return route.fulfill({ json: {} });
+  });
+  await page.goto('/purchases/bills?show=repeats');
+  await page.getByRole('link', { name: 'New repeating bill' }).press('Enter');
+  await page.getByLabel('Supplier').fill('Harbour Property');
+  await page.getByLabel('First date').fill('2030-01-01');
+  await page.getByLabel('First date').press('Tab');
+  await expect(page.getByLabel('Day of the month')).toHaveValue('1');
+  await page.getByLabel('Account').selectOption('6100');
+  await page.getByLabel('GST code').selectOption('standard_purchase');
+  await page.getByLabel('Amount', { exact: true }).fill('2,300.00');
+  await page.getByRole('button', { name: 'Save', exact: true }).press('Enter');
+  await expect(page).toHaveURL('/purchases/bills?show=repeats');
+  expect(sent).toEqual([expect.objectContaining({ supplier: 'Harbour Property', first: '2030-01-01', day: 1, lines: [expect.objectContaining({ amount: '230000' })] })]);
+});
