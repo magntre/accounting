@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { test, type TestContext } from 'node:test';
@@ -42,13 +42,13 @@ function sandbox(t: TestContext) {
   }
   const home = join(dir, 'home');
   const calls = join(dir, 'calls');
-  const run = (script: string, env: Record<string, string> = {}) =>
-    spawnSync('sh', [join(bundleFiles, script)], {
+  const run = (script: string, env: Record<string, string> = {}, directory = bundleFiles) =>
+    spawnSync('sh', [join(directory, script)], {
       env: { PATH: `${bin}:/usr/bin:/bin`, CALLS: calls, ...env },
       encoding: 'utf8',
       timeout: 30_000,
     });
-  return { home, authorities: join(dir, 'ca'), calls, run };
+  return { dir, home, authorities: join(dir, 'ca'), calls, run };
 }
 
 test('the files of a payroll installation are made once and hold separate passwords', (t) => {
@@ -102,6 +102,17 @@ test('the web server starts only after the database is migrated and checked, and
     assert.equal(broken.at(' up --detach web'), -1);
   }
   assert.equal(setup({ SILENT: '1' }).status, 1);
+});
+
+test('payroll setup makes what containers mount from an owner-only checkout readable', (t) => {
+  const { dir, home, run } = sandbox(t);
+  const copy = join(dir, 'checkout/deploy');
+  cpSync(import.meta.dirname, copy, { recursive: true });
+  const mounted = ['payroll-nz/files.sh', 'certificates.sh', 'expiry.sh'].map((name) => join(copy, name));
+  for (const path of mounted) chmodSync(path, statSync(path).mode & 0o700);
+  const result = run('setup', { PAYROLL_HOME: home, PAYROLL_WAIT: '0' }, join(copy, 'payroll-nz'));
+  assert.equal(result.status, 0, result.stderr);
+  for (const path of mounted) assert.ok(statSync(path).mode & 0o004, path);
 });
 
 test("payroll's database server runs with the same settings as accounting's", () => {

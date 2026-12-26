@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
@@ -83,8 +83,8 @@ function files({ bundle, authorities, env }: Sandbox) {
   });
 }
 
-function setup({ bundle, env }: Sandbox, extra: Record<string, string> = {}) {
-  return spawnSync('sh', [join(deploy, 'setup')], {
+function setup({ bundle, env }: Sandbox, extra: Record<string, string> = {}, directory = deploy) {
+  return spawnSync('sh', [join(directory, 'setup')], {
     env: { ...env, MAGNTRE_HOME: bundle, MAGNTRE_WAIT: '0', ...extra },
     encoding: 'utf8',
     timeout: 30_000,
@@ -347,6 +347,16 @@ test('setup builds the core and the ledger once, and accounting every time', (t)
   writeFileSync(box.calls, '');
   assert.equal(setup(box, { MAGNTRE_PROJECT: 'second' }).status, 0);
   assert.match(readFileSync(box.calls, 'utf8'), /^build -t magntre-accounting:second /m);
+});
+
+test('setup makes what containers mount from an owner-only checkout readable', (t) => {
+  const box = sandbox(t);
+  const copy = join(box.bundle, '../checkout/deploy');
+  cpSync(deploy, copy, { recursive: true });
+  const mounted = ['files.sh', 'certificates.sh', 'expiry.sh', 'database', 'database/ledger.sql'].map((name) => join(copy, name));
+  for (const path of mounted) chmodSync(path, statSync(path).mode & 0o700);
+  assert.equal(setup(box, {}, copy).status, 0);
+  for (const path of mounted) assert.ok(statSync(path).mode & 0o004, path);
 });
 
 test('setup fails when the ledger does not register', (t) => {

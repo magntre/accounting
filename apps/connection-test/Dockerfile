@@ -4,5 +4,6 @@ COPY package.json package-lock.json .npmrc ./
 RUN npm ci --omit=dev
 COPY libs libs
 COPY apps/connection-test apps/connection-test
+RUN chmod -R a+rX package.json package-lock.json .npmrc apps libs
 USER node
 ENTRYPOINT ["node", "apps/connection-test/src/check.ts"]

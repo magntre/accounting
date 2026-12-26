@@ -35,9 +35,7 @@ dumps=/root/magntre-dumps-$(date +%Y%m%d-%H%M%S)
 
 Go on only when both dumps ran without an error. They hold everything in the
 books, so keep them as safe as [an export](export.md#keep-the-file-safe), and
-note the folder's name. Then run `umask 022`, check out the new version and run
-`./deploy/setup`. Files checked out under `077` go into the images so that the
-programs cannot read them, and setup fails with `permission denied`.
+note the folder's name. Then check out the new version and run `./deploy/setup`.
 
 ## If setup stops at a migration
 
