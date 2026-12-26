@@ -60,9 +60,9 @@ date, or on the first open day when that date is locked.
 
 ## In a locked period
 
-The ledger refuses an entry dated in a period it has locked. A journal or an undo
-dated there is booked on the first open day, the day after the lock, only when
-that day is named:
+The ledger refuses an entry dated in a period it has locked. A journal, an undo,
+a coded bank line or a conversion dated there is booked on the first open day,
+the day after the lock, only when that day is named:
 
 ```sh
 books journal book --tenant <tenant> --book --book-on 2026-04-01 < journal.json
@@ -70,8 +70,7 @@ books reverse --tenant <tenant> --posting <key> --book --book-on 2026-04-01
 ```
 
 Without `--book-on` the command refuses and says which day that is, and any other
-day is refused. `bank undo` takes it too; coding a bank line dated in a locked
-period does not yet. When the ledger does not answer, a command without
+day is refused. `bank undo`, `bank code` and `bank convert` take it too. When the ledger does not answer, a command without
 `--book-on` says so and queues the entry as before, and the ledger refuses it if it
 is locked.
 
@@ -83,6 +82,12 @@ it reverses was booked on while that day is open, so without `--book-on`,
 otherwise on the first open day. Its GST keeps the same date as the entry it takes
 out. Running a command again for what is already booked books nothing more, even
 when the lock has moved since.
+
+A bank line booked late, and what it pays on a bill or an invoice, keeps the
+line's date for GST and for the foreign rate. Foreign money it takes from an
+account is valued as the account holds it on the booked day, so reports of the
+locked period do not change. A conversion is one entry dated the later of its two
+lines, and moves only when that day is locked.
 
 In the browser, `GET /api/journals` lists them for who may read the books,
 newest date first, 100 to a page; `before` takes the `next` of the page before.

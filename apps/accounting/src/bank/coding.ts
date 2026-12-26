@@ -1,5 +1,6 @@
 import { hash, randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
+import { bookingDay, type Late } from '../books/first-open-day.ts';
 import { lockPostings } from '../books/opening-balances.ts';
 import { released } from '../fx/carried.ts';
 import { heldIn, type Of } from '../fx/movements.ts';
@@ -22,6 +23,8 @@ export type Match = { key: string; state: State };
 export type Rated = { quoted: string; quote: Quote; date: string; source: string };
 export type Planned = Coding & {
   date: string;
+  booked: string;
+  result: boolean;
   amount: bigint;
   currency: string;
   version: number;
@@ -34,7 +37,7 @@ export type Planned = Coding & {
 };
 export type Saved = { id: string; key: string };
 type Within = (client: PoolClient) => Promise<Refused | ((posting: string) => Promise<void>)>;
-export type By = { by: Actor; now: Date; maxAgeDays: number; seen?: string; within?: Within };
+export type By = { by: Actor; now: Date; maxAgeDays: number; seen?: string; late?: Late; within?: Within };
 
 export type Line = {
   account: string;
@@ -145,9 +148,9 @@ export async function taxOn(client: PoolClient, tenant: string, date: string) {
 }
 
 type Accounts = Awaited<ReturnType<typeof accountsOf>>;
-type Valuing = { line: Line; accounts: Accounts; parts: Part[]; maxAgeDays: number };
+type Valuing = { line: Line; accounts: Accounts; parts: Part[]; maxAgeDays: number; heldOn: string };
 type Taking = Of & { amount: bigint; short: string };
-type Terms = { maxAgeDays: number; about: Annotation };
+type Terms = { maxAgeDays: number; about: Annotation; late?: Late };
 
 async function givenUp(client: PoolClient, tenant: string, { amount, short, ...of }: Taking) {
   const { balances, waiting } = await heldIn(client, tenant, of);
@@ -159,7 +162,7 @@ async function givenUp(client: PoolClient, tenant: string, { amount, short, ...o
   return given === 'overdrawn' ? refused({ code: 'overdrawn', message: short }) : given;
 }
 
-function gatewayPart({ line, accounts, parts }: Omit<Valuing, 'maxAgeDays'>) {
+function gatewayPart({ line, accounts, parts }: Omit<Valuing, 'maxAgeDays' | 'heldOn'>) {
   const gateways = new Map(accounts.filter(({ role }) => role === 'gateway_clearing').map(({ code, id }) => [code, id]));
   for (const part of parts) {
     const account = part.document === undefined ? gateways.get(part.account) : undefined;
@@ -169,28 +172,28 @@ function gatewayPart({ line, accounts, parts }: Omit<Valuing, 'maxAgeDays'>) {
   return undefined;
 }
 
-async function foreignValue(client: PoolClient, tenant: string, { line, accounts, parts, maxAgeDays }: Valuing) {
+async function foreignValue(client: PoolClient, tenant: string, { line, accounts, parts, maxAgeDays, heldOn }: Valuing) {
   const holding = (role: string) => accounts.find((account) => account.role === role)?.id;
   const clearing = holding('fx_clearing');
   if (!clearing) return refused({ code: 'no_role', message: 'no account has the role fx_clearing: run accounts role first' });
   const rate = await rateOn(client, tenant, line.currency, line.date, maxAgeDays);
   if ('refused' in rate) return rate;
-  const { currency, date } = line;
+  const { currency } = line;
   const amount = BigInt(line.amount);
   const converted = (minor: bigint) => toHome({ minor, currency }, rate, line.home)?.minor;
-  const from = `this much ${currency} from ${date} on`;
+  const from = `this much ${currency} from ${heldOn} on`;
   let carried: bigint | undefined;
   let drawn: Drawn | undefined;
   if (amount < 0n) {
     const short = `the account does not hold ${from}: code the money that came in first, and see outbox list for money the ledger did not take`;
-    const given = await givenUp(client, tenant, { account: line.bank, currency, date, amount: -amount, short });
+    const given = await givenUp(client, tenant, { account: line.bank, currency, date: heldOn, amount: -amount, short });
     if (typeof given !== 'bigint') return given;
     carried = -given;
   }
   const gateway = amount > 0n ? gatewayPart({ line, accounts, parts }) : undefined;
   if (gateway) {
     const short = `the gateway account does not hold ${from}: the payment into it has to be booked first`;
-    const value = await givenUp(client, tenant, { ...gateway, currency, date, short });
+    const value = await givenUp(client, tenant, { ...gateway, currency, date: heldOn, short });
     if (typeof value !== 'bigint') return value;
     drawn = { ...gateway, currency, value };
   }
@@ -199,7 +202,7 @@ async function foreignValue(client: PoolClient, tenant: string, { line, accounts
   return { ...foreign, result: holding('fx_result'), rate: { quoted, quote, date: rateDate, source } };
 }
 
-async function payoutValues(client: PoolClient, tenant: string, { line, accounts, parts }: Omit<Valuing, 'maxAgeDays'>) {
+async function payoutValues(client: PoolClient, tenant: string, { line, accounts, parts, heldOn }: Omit<Valuing, 'maxAgeDays'>) {
   const payouts = payoutsIn(parts);
   if (!payouts.length || line.currency !== line.home) return undefined;
   const holding = (role: string) => accounts.find((account) => account.role === role)?.id;
@@ -212,8 +215,8 @@ async function payoutValues(client: PoolClient, tenant: string, { line, accounts
       released.set(index, 0n);
       continue;
     }
-    const short = `the gateway account does not hold this much ${currency} on ${line.date}: the payment into it has to be booked first`;
-    const value = await givenUp(client, tenant, { account, currency, date: line.date, amount: taken, short });
+    const short = `the gateway account does not hold this much ${currency} on ${heldOn}: the payment into it has to be booked first`;
+    const value = await givenUp(client, tenant, { account, currency, date: heldOn, amount: taken, short });
     if (typeof value !== 'bigint') return value;
     released.set(index, value);
   }
@@ -241,9 +244,12 @@ export async function codableLine(client: PoolClient, tenant: string, id: string
   return line;
 }
 
-async function plan(client: PoolClient, tenant: string, id: string, parts: Part[], { maxAgeDays, about }: Terms): Promise<Planned | Refused> {
+async function plan(client: PoolClient, tenant: string, id: string, parts: Part[], { maxAgeDays, about, late = {} }: Terms): Promise<Planned | Refused> {
   const line = await codableLine(client, tenant, id);
   if ('refused' in line) return line;
+  const booking = bookingDay(line.date, late);
+  if ('refused' in booking) return booking;
+  const heldOn = booking.date;
   const accounts = await accountsOf(client, tenant);
   const tax = await taxOn(client, tenant, line.date);
   if ('refused' in tax) return tax;
@@ -251,9 +257,9 @@ async function plan(client: PoolClient, tenant: string, id: string, parts: Part[
   if (contact && 'refused' in contact) return contact;
   const amount = BigInt(line.amount);
   const foreign =
-    line.currency === line.home ? undefined : await foreignValue(client, tenant, { line, accounts, parts, maxAgeDays });
+    line.currency === line.home ? undefined : await foreignValue(client, tenant, { line, accounts, parts, maxAgeDays, heldOn });
   if (foreign && 'refused' in foreign) return foreign;
-  const payouts = await payoutValues(client, tenant, { line, accounts, parts });
+  const payouts = await payoutValues(client, tenant, { line, accounts, parts, heldOn });
   if (payouts && 'refused' in payouts) return payouts;
   const coding = judgeCoding(parts, {
     foreign,
@@ -270,18 +276,23 @@ async function plan(client: PoolClient, tenant: string, id: string, parts: Part[
   const names = new Map(accounts.map((account) => [account.id, account.name]));
   const valued = foreign && { rate: foreign.rate, carried: coding.carried!, bank: line.bank };
   const registration = tax.settings && tax.registration;
-  return { ...coding, date, amount, currency, version, registration, valued, codes, names, contact, note: about.note };
+  const results = new Set(accounts.filter(({ type }) => type === 'income' || type === 'expense').map(({ id }) => id));
+  const result = coding.lines.some(({ account }) => results.has(account));
+  return {
+    ...{ ...coding, date, booked: booking.date, result, amount, currency, version, registration, valued, codes, names },
+    ...{ contact, note: about.note },
+  };
 }
 
 export function planDigest(line: string, planned: Planned): string {
-  const { date, amount, currency, version, registration, lines, rows, paid, warnings, hints, valued } = planned;
+  const { date, booked, amount, currency, version, registration, lines, rows, paid, warnings, hints, valued } = planned;
   const shown = lines.map(({ account }) => [planned.codes.get(account), planned.names.get(account)]);
   const { note, contact } = planned;
-  const booked = {
+  const digested = {
     ...{ line: line.toLowerCase(), date, amount, currency, version, registration, lines, shown, rows, paid, warnings, hints, valued },
-    ...{ contact: contact && { id: contact.id, name: contact.name }, note },
+    ...{ contact: contact && { id: contact.id, name: contact.name }, note, booked: booked === date ? undefined : booked },
   };
-  const text = JSON.stringify(booked, (_, value) => (typeof value === 'bigint' ? String(value) : value));
+  const text = JSON.stringify(digested, (_, value) => (typeof value === 'bigint' ? String(value) : value));
   return hash('sha256', text, 'base64url');
 }
 
@@ -292,9 +303,10 @@ export async function planCoding(
   parts: Part[],
   maxAgeDays: number,
   about: Annotation = {},
+  late: Late = {},
 ): Promise<Planned | Refused> {
   if (!isUuid(line)) return unknown;
-  return database.withTenant(tenant, (client) => plan(client, tenant, line, parts, { maxAgeDays, about }));
+  return database.withTenant(tenant, (client) => plan(client, tenant, line, parts, { maxAgeDays, about, late }));
 }
 
 export async function saveCoding(
@@ -302,7 +314,7 @@ export async function saveCoding(
   tenant: string,
   line: string,
   parts: Part[],
-  { by, now, seen, maxAgeDays, within }: By,
+  { by, now, seen, maxAgeDays, late, within }: By,
   about: Annotation = {},
 ): Promise<Saved | Refused> {
   if (!isUuid(line)) return unknown;
@@ -313,7 +325,7 @@ export async function saveCoding(
     const found = await storedLine(client, tenant, line);
     if (!found) return unknown;
     await lockBankAccount(client, tenant, found.account);
-    const planned = await plan(client, tenant, line, parts, { maxAgeDays, about });
+    const planned = await plan(client, tenant, line, parts, { maxAgeDays, about, late });
     if ('refused' in planned) return planned;
     if (seen !== undefined && seen !== planDigest(line, planned)) {
       return refused({ code: 'plan_changed', message: 'the coding would no longer book what was shown: plan it again' });
@@ -325,8 +337,8 @@ export async function saveCoding(
     const id = randomUUID();
     const key = bankKey(line, earlier.rows[0].count + 1);
     await client.query(
-      `INSERT INTO postings (tenant_id, id, kind, external_id, posting_date) VALUES ($1, $2, 'bank', $3, $4)`,
-      [tenant, id, key, planned.date],
+      `INSERT INTO postings (tenant_id, id, kind, external_id, posting_date, true_date) VALUES ($1, $2, 'bank', $3, $4, $5)`,
+      [tenant, id, key, planned.booked, planned.booked === planned.date ? null : planned.date],
     );
     for (const [position, { account, side, amount, currency = planned.currency }] of planned.lines.entries()) {
       await client.query(
@@ -342,7 +354,7 @@ export async function saveCoding(
            rate_quoted, rate_quote, rate_date, rate_source)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
         [
-          ...[tenant, id, bank, planned.currency, planned.date, String(planned.amount), String(carried)],
+          ...[tenant, id, bank, planned.currency, planned.booked, String(planned.amount), String(carried)],
           ...rateColumns(planned),
         ],
       );
@@ -351,7 +363,7 @@ export async function saveCoding(
       await client.query(
         `INSERT INTO money_movements (tenant_id, posting_id, account_id, currency, moved_on, foreign_amount, home_amount)
          VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-        [tenant, id, account, currency, planned.date, String(-amount), String(-value)],
+        [tenant, id, account, currency, planned.booked, String(-amount), String(-value)],
       );
     }
     const { contact, note } = planned;

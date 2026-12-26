@@ -4,6 +4,8 @@ import { planDigest, type Planned } from './coding.ts';
 
 const planned: Planned = {
   date: '2026-05-01',
+  booked: '2026-05-01',
+  result: false,
   amount: -11500n,
   currency: 'NZD',
   version: 1,
@@ -21,6 +23,7 @@ test('the digest of a plan changes with anything that was shown or would be book
   const digest = planDigest('line', planned);
   const changed: Partial<Planned>[] = [
     { date: '2026-05-02' },
+    { booked: '2026-05-02' },
     { amount: -11501n },
     { currency: 'AUD' },
     { version: 2 },
@@ -35,5 +38,6 @@ test('the digest of a plan changes with anything that was shown or would be book
   ];
   for (const change of changed) assert.notEqual(planDigest('line', { ...planned, ...change }), digest);
   assert.notEqual(planDigest('other', planned), digest);
+  assert.equal(planDigest('line', { ...planned, booked: planned.date }), digest);
   assert.equal(planDigest('LINE', { ...planned, names: new Map([...planned.names, ['other', 'Other']]) }), digest);
 });
