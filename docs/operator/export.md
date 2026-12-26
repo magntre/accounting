@@ -98,7 +98,8 @@ the name, accepted or not: see its status. It is the whole return again, except
 for a period filed elsewhere, where it is the change only and says `change only`.
 `plain/0-read-me.txt` says what every column holds,
 and `manifest.json` lists each under `plain` with its `name`, `rows`, `sha256`
-and `bytes`. Nothing reads the zip back in.
+and `bytes`. [A restore](restore.md) reads the tables and the kept files back, and `plain/`
+only to compare the trial balances.
 
 The journal is in `plain/7-journal.csv`, every entry of the ledger by date. `plain/8-trial-balances.csv` holds
 the balances at the end of each financial year and on the day of the export, added up from that journal; an
