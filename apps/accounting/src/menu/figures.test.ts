@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { Database } from '../database/database.ts';
 import { dated, menuFigures } from './figures.ts';
-import { explain, whatOf, type Subject } from './refused.ts';
+import { explain, listRefused, whatOf, type Subject } from './refused.ts';
 
 test('a figure nobody may open is left out, not zero, and nothing is read for it', async () => {
   const untouched = { withTenant: () => Promise.reject(new Error('must not read')) } as unknown as Database;
@@ -63,4 +63,12 @@ test('a refused booking is named by what it is about', () => {
       'Opening balances',
     ],
   );
+});
+
+test('an amount in a currency the books do not know has no decimals, not a missing field', async () => {
+  const posting = { id: 'p', key: 'k', kind: 'bank', date: '2026-02-20', state: 'refused', refusal: null, total: 1 };
+  const answers = [[posting], [{ posting: 'p', currency: 'XXX', amount: '5' }], []];
+  const client = { query: async () => ({ rows: answers.shift() }) } as unknown as Parameters<typeof listRefused>[0];
+  const { bookings } = await listRefused(client, 'tenant');
+  assert.deepEqual(bookings[0]?.amounts, [{ total: { amount: '5', currency: 'XXX' }, decimals: null }]);
 });

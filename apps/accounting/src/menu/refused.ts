@@ -135,7 +135,7 @@ export async function listRefused(client: PoolClient, tenant: string): Promise<R
     const { id, key, date, state } = posting;
     const amounts = totals.rows
       .filter((total) => total.posting === id)
-      .map(({ currency, amount }) => ({ total: { amount, currency }, decimals: decimalsOf(currency) }));
+      .map(({ currency, amount }) => ({ total: { amount, currency }, decimals: decimalsOf(currency) ?? null }));
     const subject = about.get(id);
     const what = subject ? whatOf(subject) : (names[posting.kind] ?? posting.kind);
     return { key, date, what, amounts, state, ...explain(posting) };
