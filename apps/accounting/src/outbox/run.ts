@@ -3,6 +3,20 @@ import type { Delivered } from './deliver.ts';
 export const pause = { idle: 5_000, stuck: 60_000, long: 600_000 };
 
 const patience = 10 * pause.stuck;
+const hour = 3_600_000;
+
+export function hourly(work: () => Promise<unknown>, now: () => number, warn: (line: string) => void): () => Promise<void> {
+  let next = -Infinity;
+  return async () => {
+    if (now() < next) return;
+    next = now() + hour;
+    try {
+      await work();
+    } catch (error) {
+      warn(`repeating bills were not drafted: ${(error as Error).message}`);
+    }
+  };
+}
 
 export type Rounds = {
   round: () => Promise<Delivered[]>;

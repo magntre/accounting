@@ -1,10 +1,14 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, before, test } from 'node:test';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import pg from 'pg';
 import { Database } from '../../src/database/database.ts';
 import { loadMigrations, migrate } from '../../src/database/migrations.ts';
 import { discardDraft, listDrafts } from '../../src/documents/drafts.ts';
+import { postingCommands } from '../../src/posting-commands.ts';
 import { repeatCommands } from '../../src/repeat-commands.ts';
 import { draftRepeats, listRepeats, readRepeat, setRepeat, stopRepeat } from '../../src/documents/repeats.ts';
 
@@ -99,6 +103,52 @@ test('an identical request that races itself is stored once and answered alike, 
   const nobody = randomUUID();
   assert.deepEqual(await setRepeat(server, nobody, { id }, later, on('2027-01-01')), { refused: 'no_books' });
   assert.equal(await draftRepeats(server, nobody, on('2027-01-01')), 0);
+});
+
+test('two that draft at once make each draft once', async () => {
+  const tenant = randomUUID();
+  await server.withTenant(tenant, (client) =>
+    client.query("INSERT INTO books VALUES ($1, 'ledger', 'NZ', 'NZD', 'Pacific/Auckland')", [tenant]),
+  );
+  await setRepeat(server, tenant, { id: randomUUID() }, { ...fields, first: '2029-01-31' }, on('2027-01-01'));
+  const made = await Promise.all([1, 2].map(() => draftRepeats(server, tenant, on('2029-04-01'))));
+  assert.deepEqual(made.sort(), [0, 3]);
+});
+
+test('the outbox loop makes what is due, recorded as made by the repeating bill', async () => {
+  const [tenant, unserved] = [randomUUID(), randomUUID()];
+  const first = new Date().toISOString().slice(0, 8) + '01';
+  for (const business of [tenant, unserved]) {
+    await server.withTenant(business, (client) =>
+      client.query("INSERT INTO books VALUES ($1, 'ledger', 'NZ', 'NZD', 'Pacific/Auckland')", [business]),
+    );
+    await setRepeat(server, business, { id: randomUUID(), past: true }, { ...fields, day: 1, first, last: first }, on(first));
+  }
+  const folder = await mkdtemp(join(tmpdir(), 'tenant-'));
+  const stopping = new AbortController();
+  const said: string[] = [];
+  const say = (line: string) => {
+    said.push(line);
+    if (line.startsWith('repeating bills')) stopping.abort();
+  };
+  try {
+    await writeFile(join(folder, 'tenant'), tenant);
+    await postingCommands['outbox run']!.act(
+      { database: server, ledger: {} } as never,
+      { 'tenant-file': join(folder, 'tenant') },
+      { say, warn: say },
+      { stopSignal: () => AbortSignal.any([stopping.signal, AbortSignal.timeout(5_000)]) } as never,
+      {},
+    );
+  } finally {
+    await rm(folder, { recursive: true });
+  }
+  assert.ok(said.includes('repeating bills made 1 draft bills'));
+  const { rows } = await server.withTenant(tenant, (client) =>
+    client.query("SELECT operator FROM events WHERE tenant_id = $1 AND action = 'bill_drafted'", [tenant]),
+  );
+  assert.deepEqual(rows, [{ operator: 'repeating bill' }]);
+  assert.deepEqual(await drafted(unserved), []);
 });
 
 test('the command drafts the past when told to and lists what it stored, and no stopped bill is changed by any role', async () => {
