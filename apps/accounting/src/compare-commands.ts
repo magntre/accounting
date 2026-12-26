@@ -1,8 +1,9 @@
 import { exit, refuse, type Command, type Output } from './command.ts';
+import { cents, size, type Cause } from './compare/causes.ts';
 import { compareGstReturn, type ComparedReturn } from './compare/gst-return.ts';
 import { judgeCompareMapping } from './compare/mapping.ts';
 import type { What } from './compare/reasons.ts';
-import { compareTrialBalance, otherWayRound, size, unexplained, type Compared, type Line } from './compare/trial-balance.ts';
+import { compareTrialBalance, otherWayRound, unexplained, type Compared, type Line } from './compare/trial-balance.ts';
 import { isDate } from './dates.ts';
 import { fileBytes } from './history/read.ts';
 import { logged } from './ledger.ts';
@@ -10,39 +11,49 @@ import { formatAmount } from './money.ts';
 import { rateSettings } from './fx/settings.ts';
 import { refused } from './refusal.ts';
 
-const reasons: Record<What, string> = {
-  uncoded: 'bank lines not coded',
-  unbooked: 'entries not in the ledger yet',
-  later: 'entries booked after this date',
-  draft: 'draft bill not approved',
-  held: 'held invoices not booked',
+const reasons: Record<What, (of: string) => string> = {
+  uncoded: () => 'bank lines not coded',
+  held: () => 'held invoices not booked',
+  draft: (of) => `draft bill ${of} is not approved here`,
+  unbooked: (of) => `${of} is not in the ledger yet`,
+  later: (of) => `${of} was booked after this date`,
+  missing: (of) => `${of} is not in the other system`,
 };
 
-export function showComparison({ date, currency, differences, small, unmatched, monthColumn, waiting }: Compared, { say }: Output) {
+export function showComparison({ date, currency, causes, differences, small, unmatched, monthColumn, waiting }: Compared, { say }: Output) {
   const amount = (minor: bigint) => formatAmount(minor, currency);
   const line = ({ code, name, theirs, ours, foreign }: Line) =>
     say(`${code ?? '-'} ${name}: theirs ${amount(theirs)}, ours ${amount(ours)}, difference ${amount(ours - theirs)}${foreign ? ' (foreign: may be the rate)' : ''}`);
+  const cause = ({ what, found, parts, likely }: Cause) => {
+    const on = parts.map((part) => `${amount(size(part.amount))} on ${part.line}`);
+    if (likely) on.push(`likely ${amount(size(likely.amount))} on ${likely.line}`);
+    say(`  ${reasons[what](found.map(({ of }) => of).join(' or '))}: ${on.join(', ')}`);
+  };
   const detailed = (given: Line) => {
     line(given);
-    const seen = given.seen.filter((reason) => reason.amount !== 0n);
-    for (const { what, amount: part, of } of seen) say(`  ${[reasons[what], of].filter(Boolean).join(', ')}: ${amount(part)}`);
-    const rest = unexplained(given);
-    say(rest ? `  ${seen.length ? 'seen, ' : ''}not explained: ${amount(rest)}` : '  explained');
+    if (given.explained) say(`  taken by the causes above: ${amount(given.explained)}`);
+    say(`  not explained: ${amount(unexplained(given))}`);
     if (given.open.length) say(`  open here for exactly that: ${given.open.join(', ')}`);
   };
   say(`trial balance to ${date}, ${currency}, debits positive, difference is ours less theirs`);
   if (waiting) say(`bookings not in the ledger yet, and not counted: ${waiting}`);
   if (monthColumn) say('income and expense differ on nearly every account: the likely cause is a month column picked instead of year to date');
   for (const { code, name, theirs } of unmatched) say(`no account of the chart for ${[code, name].filter(Boolean).join(' ')}: theirs ${amount(theirs)}`);
+  if (causes.length) say(`causes found: ${causes.length}`);
+  causes.forEach(cause);
+  if (causes.length && differences.length) say('left over:');
   differences.forEach(detailed);
   if (small.length) {
-    say(`small differences: ${small.length}, together ${amount(small.reduce((all, { theirs, ours }) => all + ours - theirs, 0n))}`);
-    small.forEach(line);
+    say(`small differences: ${small.length}, together ${amount(small.reduce((all, given) => all + unexplained(given), 0n))}`);
+    for (const given of small) {
+      line(given);
+      if (given.explained) say(`  left after the causes above: ${amount(unexplained(given))}`);
+    }
   }
   for (const [first, second] of otherWayRound(differences)) {
     say(`nothing here explains ${amount(size(unexplained(first)))} between ${first.code} ${first.name} and ${second.code} ${second.name}: look for one entry on those two`);
   }
-  if (!differences.length && !small.length && !unmatched.length) say('the two agree');
+  if (!causes.length && !differences.length && !small.length && !unmatched.length) say('the two agree');
 }
 
 const trialBalance: Command = {
@@ -61,7 +72,7 @@ const trialBalance: Command = {
     });
     if ('refused' in result) return refuse(result, output);
     showComparison(result, output);
-    return result.differences.length || result.small.length || result.unmatched.length ? exit.differs : exit.done;
+    return result.causes.length || result.differences.length || result.small.length || result.unmatched.length ? exit.differs : exit.done;
   },
 };
 
@@ -71,14 +82,18 @@ export function showReturnComparison(result: ComparedReturn, { say }: Output) {
   const item = ({ date, code, gross, tax, number, bankLineId }: ComparedReturn['items'][number]) =>
     say(`  ${date} ${code} ${amount(gross)}, GST ${amount(tax)}, ${number ?? (bankLineId ? 'bank line' : 'journal')}`);
   say(`GST return ${period.start} to ${period.end}, ${currency}, difference is ours less theirs`);
-  for (const { box, theirs, ours } of differences) {
+  const small = differences.filter(({ theirs, ours }) => size(ours - theirs) <= cents);
+  const large = differences.filter((difference) => !small.includes(difference));
+  const box = ({ box, theirs, ours }: (typeof differences)[number]) =>
     say(`box ${box}: theirs ${amount(theirs)}, ours ${amount(ours)}, difference ${amount(ours - theirs)}`);
-  }
+  large.forEach(box);
+  if (small.length) say(`small differences: ${small.length}`);
+  small.forEach(box);
   if (!differences.length) say('the boxes you gave agree');
   if (waiting) say(`bookings not in the ledger yet, and not counted: ${waiting}`);
   if (uncoded) say(`bank lines to ${period.end} not coded yet, and not counted: ${uncoded}`);
   if (unfiled) say(`entries before ${period.start} in no recorded return, and not counted: ${unfiled}`);
-  if (differences.length) {
+  if (large.length) {
     say(`in our boxes: ${items.length}`);
     items.forEach(item);
   }

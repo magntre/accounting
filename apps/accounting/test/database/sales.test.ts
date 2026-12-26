@@ -20,6 +20,7 @@ import type { DeliveryRequest } from '../../src/invoices/delivery.ts';
 import { invoiceMethods, invoiceService } from '../../src/invoices/service.ts';
 import { documentDetail, documentList } from '../../src/documents/pages.ts';
 import { openOn } from '../../src/reports/owed.ts';
+import { missingReasons } from '../../src/compare/reasons.ts';
 import { keyOf } from '../../src/invoices/booking.ts';
 import { listRefused } from '../../src/menu/refused.ts';
 import { taxReturnPreview } from '../../src/tax/returns.ts';
@@ -533,6 +534,13 @@ test('each recorded line keeps its own description', async () => {
     JOIN documents d ON d.tenant_id = l.tenant_id AND d.id = l.document_id
     WHERE d.number = 'INV-DESCRIBED' ORDER BY l.position`);
   assert.deepEqual(kept, [{ description: 'Design' }, { description: 'Travel' }]);
+  const [booking] = await inTenant(`SELECT id FROM postings WHERE external_id = '${keyOf('inv', 'described')}'`);
+  await postingStore(server, tenant).settle(booking!.id, { state: 'booked', entryId: 'described' });
+  const whole = await server.withTenant(tenant, async (client) => {
+    const open = (await client.query(openOn, [tenant, '2026-07-15'])).rows.filter(({ number }) => number === 'INV-DESCRIBED');
+    return missingReasons(client, tenant, '2026-07-15', 'NZD', '2026-04-01', open);
+  });
+  assert.deepEqual(whole.map(({ code, amount }) => [code, amount]).sort(), [['200', -100000n], ['610', 115000n], ['830', -15000n]]);
 });
 
 test('a zero-rated invoice in US dollars waits for its rate, and its NZ value is in the sales and zero-rated boxes', async () => {

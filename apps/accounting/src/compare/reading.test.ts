@@ -16,7 +16,7 @@ const chart = [
 ].map(([code, type]) => ({ id: code, code, name: code, type, ledgerAccount: code, role: null, reportLine: null }));
 const march = { startsOn: '2000-01-01', balanceMonth: 3 };
 
-function database({ history = [march] as object[], opened = '', tenants = new Set<string>(), rates = [] as object[], wanted = [] as unknown[][], seen = [] as object[], asked = [] as unknown[][], documents = [] as object[], open = [] as unknown[][] } = {}) {
+function database({ history = [march] as object[], opened = '', tenants = new Set<string>(), rates = [] as object[], wanted = [] as unknown[][], seen = [] as object[], asked = [] as unknown[][], documents = [] as object[], open = [] as unknown[][], whole = [] as object[], entries = [] as unknown[][] } = {}) {
   const answers: [RegExp, object[]][] = [
     [/^SELECT country/, [{ country: 'NZ' }]],
     [/^SELECT starts_on/, history],
@@ -31,11 +31,13 @@ function database({ history = [march] as object[], opened = '', tenants = new Se
     [/^SELECT posting_date/, opened ? [{ date: opened }] : []],
     [/AS what/, seen],
     [/WHERE open\s+LIMIT/, documents],
+    [/FROM documents d\s+JOIN postings/, whole],
   ];
   const query = async (text: string, values: unknown[] = []) => {
     if (/FROM rates/.test(text)) wanted.push(values);
     if (/AS what/.test(text)) asked.push(values);
     if (/WHERE open\s+LIMIT/.test(text)) open.push(values);
+    if (/FROM documents d\s+JOIN postings/.test(text)) entries.push(values);
     return { rows: answers.find(([asked]) => asked.test(text))![1] };
   };
   return {
@@ -106,10 +108,8 @@ test('what the books see is put under the account that differs', async () => {
   const found = await compared('Code,Value\n090,11.00\n200,-3.00\n960,-8.00\n', database({ seen, asked }));
   assert.deepEqual(asked, [['tenant', '2027-05-31', 'NZD', '2027-04-01']]);
   assert.ok(!('refused' in found));
-  assert.deepEqual(found.differences.map(({ code, seen: reasons }) => [code, reasons]), [
-    ['090', [{ what: 'uncoded', amount: -100n }]],
-    ['960', []],
-  ]);
+  assert.deepEqual(found.causes.map(({ what, parts }) => [what, parts]), [['uncoded', [{ line: '090', amount: -100n }]]]);
+  assert.deepEqual(found.differences, []);
 });
 
 test('an open invoice of exactly what differs on what is owed is named, asked for the tenant and date', async () => {
@@ -121,11 +121,29 @@ test('an open invoice of exactly what differs on what is owed is named, asked fo
   assert.deepEqual(found.differences[0]!.open, ['invoice S-1 of 2027-05-10']);
 });
 
+test('the booking of each unpaid open document is read, and one that fits is a cause', async () => {
+  const documents = [
+    { id: 'a', kind: 'invoice', number: 'S-1', party: 'A', date: '2027-05-10', currency: 'NZD', total: '100', paid: '0' },
+    { id: 'b', kind: 'invoice', number: 'S-2', party: 'B', date: '2027-05-10', currency: 'NZD', total: '100', paid: '50' },
+  ];
+  const whole = [
+    { key: 'a', code: '090', role: 'receivable', earlierYear: false, amount: '100' },
+    { key: 'a', code: '200', role: null, earlierYear: false, amount: '-100' },
+  ];
+  const entries: unknown[][] = [];
+  const found = await compared('Code,Value\n090,9.00\n200,-2.00\n960,-7.00\n', database({ documents, whole, entries }));
+  assert.ok(!('refused' in found));
+  assert.deepEqual(entries, [['tenant', '2027-05-31', 'NZD', '2027-04-01', ['a']]]);
+  assert.deepEqual(found.causes.map(({ what, found: named }) => [what, named.map(({ of }) => of)]), [['missing', ['invoice S-1 of 2027-05-10']]]);
+  assert.deepEqual(found.differences, []);
+});
+
 test('with more open documents than the limit none is named, as the list is not whole', async () => {
   const documents = Array.from({ length: 10001 }, () => ({ kind: 'invoice', number: 'S-1', date: '2027-05-10', currency: 'NZD', total: '100', paid: '0' }));
-  const found = await compared('Code,Value\n090,9.00\n200,-3.00\n960,-6.00\n', database({ documents }));
+  const entries: unknown[][] = [];
+  const found = await compared('Code,Value\n090,9.00\n200,-3.00\n960,-6.00\n', database({ documents, entries }));
   assert.ok(!('refused' in found));
-  assert.deepEqual(found.differences[0]!.open, []);
+  assert.deepEqual([found.differences[0]!.open, entries], [[], []]);
 });
 
 test('on the first day of the year the year before ends the day earlier', async () => {
