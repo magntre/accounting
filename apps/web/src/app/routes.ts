@@ -24,6 +24,7 @@ const built: Record<string, Pick<Route, 'loadComponent' | 'data'>> = {
   'purchases/bills': { loadComponent: () => import('./documents/documents.component.ts').then((file) => file.DocumentsComponent), data: { kind: 'purchases' } },
   'sales/held': { loadComponent: () => import('./sales/held.component.ts').then((file) => file.HeldInvoicesComponent) },
   'settings/chart': { loadComponent: () => import('./books/chart.component.ts').then((file) => file.ChartComponent) },
+  'settings/authenticator': { loadComponent: () => import('./settings/authenticator.component.ts').then((file) => file.AuthenticatorComponent) },
   'settings/opening': { loadComponent: () => import('./books/opening.component.ts').then((file) => file.OpeningComponent) },
   'bank/accounts': { loadComponent: () => import('./bank/accounts.component.ts').then((file) => file.BankAccountsComponent) },
   'bank/imports': { loadComponent: () => import('./bank/upload.component.ts').then((file) => file.BankUploadComponent) },

@@ -13,6 +13,8 @@ test.beforeEach(async ({ page }) => {
   await standInBooks(page);
   await standInReports(page);
   await standInTax(page);
+  const enrolled = { setUp: true, enrolled: true, enrolWithoutCode: false, unlockedUntil: null, waitUntil: null, refusedCodes: null };
+  await page.route('**/api/session/authenticator', (route) => route.fulfill({ json: enrolled }));
   const money = (amount: string) => ({ amount, currency: 'NZD' });
   const owed: DocumentRow = { id: 'a', number: 'INV-1042', party: 'Harbour Cafe', date: '2026-07-01', dueDate: '2026-07-20', sent: false, currency: 'NZD', decimals: 2, total: money('23000'), paid: money('0'), owing: money('23000'), notBooked: money('11500') };
   await page.route('**/api/sales/invoices', (route) => route.fulfill({ json: { documents: [owed], next: null } }));
@@ -24,6 +26,7 @@ for (const [name, path, heading, value] of [
   ['sales-invoices', '/sales/invoices', 'Invoices', 'Harbour Cafe'],
   ['bank-accounts', '/bank/accounts', 'Bank accounts', 'Everyday account'],
   ['settings-chart', '/settings/chart', 'Chart of accounts', 'Everyday account'],
+  ['settings-authenticator', '/settings/authenticator', 'Authenticator', 'Journals are'],
   ['settings-opening', '/settings/opening', 'Opening balances', 'Everyday account'],
   ['reports-trial-balance', '/reports/trial-balance', 'Trial balance', 'Everyday account'],
   ['reports-balance-sheet', '/reports/balance-sheet?date=2026-03-31&compare=true', 'Balance sheet', 'Everyday account'],

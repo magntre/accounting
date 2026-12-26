@@ -7,10 +7,11 @@ import { MenuBarComponent } from '../../../../libs/web/src/menu-bar.component.ts
 import { sectionAt, visibleMenu } from './menu.ts';
 import { NoticeComponent } from '../../../../libs/web/src/notice.component.ts';
 import { SESSION } from './services.ts';
+import { RefusedCodesComponent } from './settings/refused-codes.component.ts';
 
 @Component({
   selector: 'app-shell',
-  imports: [MenuBarComponent, NoticeComponent, RouterOutlet],
+  imports: [MenuBarComponent, NoticeComponent, RefusedCodesComponent, RouterOutlet],
   template: `
     @let now = session.state();
     @if (now.kind === 'signed-in') {
@@ -30,6 +31,7 @@ import { SESSION } from './services.ts';
             }
           </app-notice>
         }
+        <app-refused-codes />
         <div class="sheet">
           <router-outlet />
         </div>
