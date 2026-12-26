@@ -23,6 +23,10 @@ test.beforeEach(async ({ page }) => {
   const long = { id: 'b', name: 'The Northern Waterfront Refrigeration and Commercial Kitchen Fitting Company of Aotearoa Limited', email: '', fromSender: true };
   await page.route('**/api/contacts', (route) => route.fulfill({ json: { contacts: [contact, long], next: 'b' } }));
   await page.route('**/api/sales/invoices', (route) => route.fulfill({ json: { documents: [owed], next: null } }));
+  const lines = [{ description: 'Catering for the winter opening, and the glassware that was hired with it', quantity: null, unitPrice: null, account: { code: '4000', name: 'Sales' }, taxCode: 'standard_sale', net: money('20000'), tax: money('3000'), gross: money('23000') }];
+  const payments = [{ date: '2026-07-22', amount: money('11500'), from: 'bank', booked: 'not_booked', bankLine: { id: 'l', account: '1000', date: '2026-07-21' }, refusal: 'The period is locked' }];
+  const reached = { email: 'accounts@harbour.example', country: 'NZ', addressLines: ['1 Quay Street', 'Harbourtown'], taxNumber: '' };
+  await page.route('**/api/sales/invoices/a', (route) => route.fulfill({ json: { ...owed, contact: reached, reference: null, note: null, net: money('20000'), tax: money('3000'), lines, payments, booking: { state: 'none', refusal: null } } }));
 });
 
 for (const [name, path, heading, value] of [
@@ -30,6 +34,7 @@ for (const [name, path, heading, value] of [
   ['overview-refused', '/overview/refused', 'Refused bookings', 'The period is locked'],
   ['bank-lines', '/bank/lines?show=all', 'Lines to code', 'HARBOUR HARDWARE 4471'],
   ['sales-invoices', '/sales/invoices', 'Invoices', 'Harbour Cafe'],
+  ['sales-invoice', '/sales/invoices/a', 'Invoice INV-1042 Harbour Cafe', 'Still owed to you'],
   ['contacts', '/sales/contacts', 'Contacts', 'Harbour Cafe'],
   ['bank-accounts', '/bank/accounts', 'Bank accounts', 'Everyday account'],
   ['settings-chart', '/settings/chart', 'Chart of accounts', 'Everyday account'],

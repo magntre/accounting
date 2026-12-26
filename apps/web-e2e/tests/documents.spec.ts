@@ -18,18 +18,31 @@ const invoice = {
   notBooked: money('0'),
 };
 
-test('an open invoice shows its payments under it, by keyboard', async ({ page }) => {
+const detail = {
+  ...invoice,
+  contact: null,
+  reference: null,
+  note: null,
+  net: money('20000'),
+  tax: money('3000'),
+  lines: [{ description: 'Catering', quantity: null, unitPrice: null, account: { code: '4000', name: 'Sales' }, taxCode: 'standard_sale', net: money('20000'), tax: money('3000'), gross: money('23000') }],
+  payments: [{ date: '2026-07-10', amount: money('11500'), from: 'bank', booked: 'booked', bankLine: { id: 'l', account: '1000', date: '2026-07-10' }, refusal: null }],
+  booking: { state: 'none', refusal: null },
+};
+
+test('an invoice opens from its row by keyboard, to its lines and payments', async ({ page }) => {
   await page.route('**/api/session', (route) => route.fulfill({ json: { user: { name: 'Robin Vale' }, currency: 'NZD', decimals: 2, timeZone: 'Pacific/Auckland' } }));
   await page.route('**/api/sales/invoices', (route) => route.fulfill({ json: { documents: [invoice], next: null } }));
-  await page.route(`**/api/sales/invoices/${invoice.id}`, (route) => route.fulfill({ json: { ...invoice, payments: [{ date: '2026-07-10', amount: money('11500'), from: 'bank', booked: 'booked' }] } }));
+  await page.route(`**/api/sales/invoices/${invoice.id}`, (route) => route.fulfill({ json: detail }));
   await page.clock.setFixedTime(new Date('2026-08-10T02:00:00Z'));
   await page.goto('/sales/invoices');
 
   await expect(page.getByText('Due 20 Jul, 21 days overdue')).toBeVisible();
-  const opener = page.getByRole('button', { name: 'Harbour Cafe' });
-  await opener.press('Enter');
-  await expect(page.getByRole('list', { name: 'Payments on INV-1042' })).toContainText('Bank line');
-  await page.keyboard.press('Escape');
-  await expect(page.getByRole('list', { name: 'Payments on INV-1042' })).toHaveCount(0);
-  await expect(opener).toBeFocused();
+  await page.getByRole('link', { name: 'Harbour Cafe' }).press('Enter');
+  await expect(page.getByRole('heading', { name: 'Invoice INV-1042 Harbour Cafe' })).toBeVisible();
+  await expect(page.getByText('115.00 NZD still owed to you, of 230.00.')).toBeVisible();
+  await expect(page.getByRole('table', { name: 'Lines' })).toContainText('Catering');
+  await expect(page.getByRole('table', { name: 'Payments' })).toContainText('Bank line of 10 Jul');
+  await page.getByRole('link', { name: 'All invoices' }).press('Enter');
+  await expect(page).toHaveURL('/sales/invoices');
 });
