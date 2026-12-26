@@ -114,9 +114,10 @@ export async function claimPayRunPosting(
   tenant: string,
   posting: string,
   through?: string,
-): Promise<boolean | 'judge'> {
-  const { rows } = await client.query<{ key: string; sent: boolean; waits: boolean }>(
-    `SELECT p.external_id AS key, p.sent_at IS NOT NULL AS sent, a.id IS NOT NULL AND NOT EXISTS (SELECT FROM postings b
+  closed = '',
+): Promise<boolean | 'judge' | 'closed'> {
+  const { rows } = await client.query<{ key: string; date: string; sent: boolean; waits: boolean }>(
+    `SELECT p.external_id AS key, p.posting_date::text AS date, p.sent_at IS NOT NULL AS sent, a.id IS NOT NULL AND NOT EXISTS (SELECT FROM postings b
        WHERE b.tenant_id = a.tenant_id AND b.external_id = a.external_id AND b.state = 'booked') AS waits
      FROM postings p LEFT JOIN postings a ON a.tenant_id = p.tenant_id AND a.id = p.after_posting_id
      WHERE p.tenant_id = $1 AND p.id = $2 AND p.state = 'pending'`,
@@ -130,6 +131,7 @@ export async function claimPayRunPosting(
     ? await replacementHeld(client, tenant, run!)
     : found.waits || (await standingReplacement(client, tenant, run!));
   if (held) return false;
+  if (found.date <= closed) return 'closed';
   if (reversal && through === undefined) return 'judge';
   if (through && (await refuseCorrection(client, tenant, posting, through))) return false;
   await client.query('UPDATE postings SET sent_at = now() WHERE tenant_id = $1 AND id = $2', [tenant, posting]);

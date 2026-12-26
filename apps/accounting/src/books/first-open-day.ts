@@ -2,7 +2,7 @@ import { dayAfter } from '../dates.ts';
 import { refused, type Refused } from '../refusal.ts';
 import { yearEnd, type BalanceMonth } from '../reports/years.ts';
 
-export type Late = { lockedThrough?: string; bookOn?: string };
+export type Late = { lockedThrough?: string; ledgerUnread?: true; bookOn?: string };
 export type Booking = { date: string; trueDate: string | null };
 
 export function bookingDay(date: string, { lockedThrough, bookOn }: Late): Booking | Refused {

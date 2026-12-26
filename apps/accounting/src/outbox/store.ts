@@ -2,6 +2,7 @@ import type { Entry, EntryLine } from '../../../../libs/ledger/src/index.ts';
 import { lockPostings } from '../books/opening-balances.ts';
 import type { Database } from '../database/database.ts';
 import { claimPayRunPosting, payRunPrefix, retireReplaced } from '../pay-runs/chain.ts';
+import { closedThrough, laterLock } from '../books/closes.ts';
 import { requeueLocked } from '../pay-runs/locked.ts';
 
 export type State = 'pending' | 'booked' | 'refused' | 'conflicted';
@@ -22,7 +23,7 @@ export type PostingStore = {
   postings: (wanted?: { state?: State }) => Promise<Posting[]>;
   lines: (posting: string) => Promise<Line[]>;
   openAccount: (account: string, ledgerAccount: string) => Promise<void>;
-  claim: (posting: Posting, lockedThrough: () => Promise<string>) => Promise<boolean>;
+  claim: (posting: Posting, lockedThrough: () => Promise<string>) => Promise<boolean | Settled>;
   settle: (posting: string, outcome: Settled) => Promise<Posting>;
 };
 
@@ -64,15 +65,24 @@ export function postingStore(database: Database, tenant: string): PostingStore {
         [account, ledgerAccount],
       );
     },
-    claim: async ({ id, key, reverses }, lockedThrough) => {
-      if (!key.startsWith(payRunPrefix)) return true;
-      const claim = (through?: string) =>
+    claim: async ({ id, key, date, reverses }, lockedThrough) => {
+      const refusal = (closed: string) => ({ state: 'refused' as const, refusal: `PERIOD_LOCKED through ${closed}` });
+      if (!key.startsWith(payRunPrefix)) {
+        const closed = await database.withTenant(tenant, (client) => closedThrough(client, tenant));
+        return date <= closed ? refusal(closed) : true;
+      }
+      const claim = (ledgerLock?: string) =>
         database.withTenant(tenant, async (client) => {
           await lockPostings(client, tenant);
-          return claimPayRunPosting(client, tenant, id, through);
+          const closed = await closedThrough(client, tenant);
+          const through = ledgerLock === undefined ? undefined : laterLock(closed, ledgerLock);
+          const claimed = await claimPayRunPosting(client, tenant, id, through, closed);
+          return claimed === 'closed' ? refusal(closed) : claimed;
         });
       const claimed = await claim(reverses ? undefined : '');
-      return claimed === 'judge' ? (await claim(await lockedThrough())) === true : claimed;
+      if (claimed !== 'judge') return claimed;
+      const judged = await claim(await lockedThrough());
+      return judged !== 'judge' && judged;
     },
     settle: (posting, { state, entryId, refusal }) =>
       database.withTenant(tenant, async (client) => {

@@ -11,7 +11,7 @@ import type { Refused } from '../../src/refusal.ts';
 import { patient } from '../../src/outbox/attempt.ts';
 import { deliverPending } from '../../src/outbox/deliver.ts';
 import { listRefused } from '../../src/menu/refused.ts';
-import { postingStore } from '../../src/outbox/store.ts';
+import { postingStore, type Posting } from '../../src/outbox/store.ts';
 import { payRoles, setPayAccount } from '../../src/pay-runs/accounts.ts';
 import { readPayRun, type PayRun, type PayRunRequest } from '../../src/pay-runs/run.ts';
 import { takePayRun, unbookedRuns } from '../../src/pay-runs/take.ts';
@@ -176,7 +176,7 @@ async function deliverable(lockDay = ''): Promise<string[]> {
   const store = postingStore(server, fixing);
   const keys: string[] = [];
   for (const posting of await store.postings({ state: 'pending' })) {
-    if (await store.claim(posting, async () => lockDay)) keys.push(posting.key.replace('acc:pay-run/', ''));
+    if ((await store.claim(posting, async () => lockDay)) === true) keys.push(posting.key.replace('acc:pay-run/', ''));
   }
   return keys.sort();
 }
@@ -401,4 +401,40 @@ test('one delivery books a reversal and then the replacement saved with it', asy
     assert.deepEqual(await fix(`${run}-again`, run, '200'), saved);
     assert.deepEqual(await onePass(), [`${run}/void booked`, `${run}-again booked`]);
   }
+});
+
+test('a run dated in closed books is refused as in a locked period, and a correction is booked on the first open day', async () => {
+  const user = randomUUID();
+  await inTenant(`INSERT INTO users (tenant_id, id, name) VALUES ('${fixing}', '${user}', 'Sam')`, fixing);
+  const close = (seq: number, from: string, to: string) =>
+    inTenant(`INSERT INTO book_closes (tenant_id, seq, from_date, to_date, user_id) VALUES ('${fixing}', ${seq}, ${from}, ${to}, '${user}')`, fixing);
+  await onePass();
+  assert.deepEqual(await fix('closed', null, '100'), saved);
+  await onePass();
+  await close(1, 'NULL', "'2026-07-15'");
+
+  assert.deepEqual(await fix('late', null, '100'), saved);
+  assert.deepEqual(await onePass(), ['late refused']);
+  assert.deepEqual(await fix('late', null, '100'), { state: 'REFUSED', reason: 'PERIOD_LOCKED' });
+
+  const journal = (date: string) =>
+    postingStore(server, fixing).claim({ id: randomUUID(), key: 'acc:journal/x', date } as Posting, async () => '');
+  assert.deepEqual(await journal('2026-07-15'), { state: 'refused', refusal: 'PERIOD_LOCKED through 2026-07-15' });
+  assert.equal(await journal('2026-07-16'), true);
+
+  assert.deepEqual(await fix('fixed', 'closed', '200'), saved);
+  assert.deepEqual(await onePass(), ['closed/void refused']);
+  assert.deepEqual(await onePass(), ['closed/void booked']);
+  assert.deepEqual(await onePass(), ['fixed refused']);
+  assert.deepEqual(await onePass(), ['fixed booked']);
+  assert.deepEqual(await fix('fixed', 'closed', '200'), {
+    state: 'BOOKED',
+    reason: '',
+    bookedDate: '2026-07-16',
+    reversalDate: '2026-07-16',
+  });
+
+  await close(2, "'2026-07-15'", 'NULL');
+  assert.deepEqual(await fix('open', null, '100'), saved);
+  assert.deepEqual(await onePass(), ['open booked']);
 });

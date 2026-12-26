@@ -25,7 +25,7 @@ export async function deliverPending(delivery: Delivery) {
       );
       return balance.locked_through;
     };
-    let claimed: boolean;
+    let claimed: boolean | Settled;
     try {
       claimed = await delivery.store.claim(posting, lockedThrough);
     } catch (error) {
@@ -33,16 +33,17 @@ export async function deliverPending(delivery: Delivery) {
       continue;
     }
     if (!claimed) continue;
-    const done = await deliver(delivery, posting);
+    const done = await deliver(delivery, posting, claimed);
     delivered.push(done);
     if (done.state === 'pending') break;
   }
   return delivered;
 }
 
-async function deliver({ tenant, store, ledger, clock }: Delivery, posting: Posting): Promise<Delivered> {
+async function deliver({ tenant, store, ledger, clock }: Delivery, posting: Posting, claimed: true | Settled): Promise<Delivered> {
   const calls = ledger(posting.id);
   try {
+    if (claimed !== true) return await store.settle(posting.id, claimed);
     const opened = new Map<string, string>();
     const lines = [];
     for (const line of await store.lines(posting.id)) {
