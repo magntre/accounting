@@ -643,6 +643,34 @@ test('a zero-rated invoice in US dollars waits for its rate, and its NZ value is
     checked.repriced.map(({ used, now }) => `${used}, now ${now}`),
     ['0.46 foreign_per_home, now 0.47 foreign_per_home', '0.46 foreign_per_home, now 0.47 foreign_per_home'],
   );
+
+  const moved = async (state: string, foreign: bigint, home: bigint) => {
+    const posting = randomUUID();
+    await inTenant(`INSERT INTO postings (tenant_id, id, kind, external_id, posting_date)
+      VALUES ('${tenant}', '${posting}', 'journal', 'acc:journal/${posting}', '2026-07-20')`);
+    await inTenant(`INSERT INTO money_movements (tenant_id, posting_id, account_id, currency, moved_on, foreign_amount, home_amount)
+      SELECT '${tenant}', '${posting}', id, 'USD', '2026-07-20', ${foreign}, ${home} FROM accounts WHERE code = '620'`);
+    await inTenant(`UPDATE postings SET state = '${state}' WHERE id = '${posting}'`);
+  };
+  await moved('pending', -22500n, -45000n);
+  await moved('pending', 1000n, 2000n);
+  await moved('refused', 90000n, 180000n);
+  const late = [{ ...payment('usd-p3', '11500'), amount: usd('11500') }];
+  assert.equal((await send('usd-2', 'INV-U2', late, abroad, '2026-07-09T04:00:00Z')).outcome, 'ACCEPTED');
+  const repaid = `FROM postings p JOIN %s x ON x.tenant_id = p.tenant_id AND x.posting_id = %s
+    WHERE p.external_id = '${keyOf('pay', '["card","usd-p3"]')}'`;
+  assert.deepEqual(
+    await inTenant(`SELECT x.home_amount::text AS home ${repaid.replace('%s', 'money_movements').replace('%s', 'p.id')}`),
+    [{ home: '21191' }],
+  );
+  assert.deepEqual(
+    await inTenant(`SELECT x.side, x.amount::text AS amount ${repaid.replace('%s', 'posting_lines').replace('%s', 'p.id')}
+      AND x.account_id = (SELECT id FROM accounts WHERE role = 'fx_result') ORDER BY x.side`),
+    [
+      { side: 'credit', amount: '1468' },
+      { side: 'debit', amount: '3277' },
+    ],
+  );
 });
 
 test('what a credit note takes off is not billed, paid or matched again', async () => {

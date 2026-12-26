@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { balancesFrom, moneyIn, moneyOut, type Held, type Movement, released, reversible } from './carried.ts';
+import { balancesFrom, coveredBy, moneyIn, moneyOut, type Held, type Movement, released, reversible } from './carried.ts';
 
 const held = (foreign: bigint, home: bigint): Held => ({ foreign, home });
 const atOneAndAHalf = (excess: bigint) => (excess * 3n) / 2n;
@@ -119,4 +119,24 @@ test('money is taken back only when what stays on every day is money with a valu
   assert.equal(stays(held(1_000n, 1_200n), held(800n, 1_100n)), true);
   const spentBetween = [held(1_000n, 1_500n), held(200n, 300n), held(1_200n, 1_800n)];
   assert.equal(reversible(spentBetween, held(500n, 750n)), false);
+});
+
+test('a payout is covered by what was held on its date and on every day since', () => {
+  assert.deepEqual(coveredBy([held(1_000n, 1_600n)], 400n), { value: 640n, short: 0n });
+  assert.deepEqual(coveredBy([held(1_000n, 1_600n)], 1_400n), { value: 1_600n, short: 400n });
+  assert.deepEqual(coveredBy([held(0n, 0n)], 1_000n), { value: 0n, short: 1_000n });
+  assert.deepEqual(coveredBy([held(-500n, -800n)], 1_000n), { value: 0n, short: 1_000n });
+  assert.deepEqual(coveredBy([held(1_000n, 1_600n), held(200n, 320n)], 500n), { value: 320n, short: 300n });
+  assert.deepEqual(coveredBy([held(200n, 300n), held(1_200n, 1_900n)], 500n), { value: 300n, short: 300n });
+  assert.deepEqual(coveredBy([held(0n, 0n), held(115n, 287n)], 115n), { value: 287n, short: 0n });
+  assert.deepEqual(coveredBy([held(0n, 0n), held(115n, 287n)], 200n), { value: 287n, short: 85n });
+});
+
+test('a value left on a zero balance is given as the remainder when money comes in again', () => {
+  assert.deepEqual(moneyIn(held(0n, -1_000n), 100n, 200n), {
+    after: held(100n, 200n),
+    foreign: 100n,
+    home: 1_200n,
+    remainder: -1_000n,
+  });
 });

@@ -238,12 +238,22 @@ currency is coded to that account, with the amount taken out of it. It is your
 own money moving, so it keeps the value the gateway account carries it at and
 makes no gain or loss. A fee kept from the payout is a second part with a minus
 amount, converted at the line's rate; only the difference between that and the
-value carried goes to `fx_result`. The payments have to be booked into the
-gateway account first: taking more than it holds is refused. Money put into a
-gateway account from such a line, a second gateway part, paying a document in another currency than the line's other than
-[a document from a home currency account](#paying-a-document-in-eur-or-usd), and a payout
-between two foreign currencies are not built and are refused. So is paying a
-document on a line that draws more from a gateway account than arrived.
+value carried goes to `fx_result`. A payout can hold part payments of invoices
+that are not closed yet, which the billing system has not sent, so it may take
+more than the gateway account holds. A payout that takes all it holds now, or
+more, takes all the value it carries. Beyond that the account goes below zero,
+the plan says so, and what was not held is valued at the payout's own rate: on a foreign
+line the line's rate, and in the home currency the rate the payout itself shows.
+When payments booked later bring the balance back to zero or above, the value
+left over goes to `fx_result`. A value left on a balance of zero, which a payment
+the ledger refused can leave behind, goes there with the next payment. This goes by the order they are booked in,
+whatever their dates: a payment the billing system sends late is often dated
+before the payout that held it. A payment the ledger has not taken yet still has
+to be sent first. Money put into a gateway account from such a line, a second
+gateway part, paying a document in another currency than the line's other than
+[a document from a home currency account](#paying-a-document-in-eur-or-usd), and
+a payout between two foreign currencies are not built and are refused. So is
+paying a document on a line that draws more from a gateway account than arrived.
 
 #### Paying a document in EUR or USD
 
