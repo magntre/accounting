@@ -349,6 +349,8 @@ test('every route is listed with its permission', () => {
     ['POST /api/payroll/accounts', 'payroll.accounts.update'],
     ['GET /api/menu/figures', 'menu.read'],
     ['GET /api/postings/refused', 'postings.read'],
+    ['GET /api/summary/layout', 'summary.layout.read'],
+    ['POST /api/summary/layout', 'summary.layout.write'],
   ]);
 });
 

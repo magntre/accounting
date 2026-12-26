@@ -21,6 +21,7 @@ export const routes = {
   waitingPostings: 'api/postings/waiting',
   refusedPostings: 'api/postings/refused',
   menuFigures: 'api/menu/figures',
+  summaryLayout: 'api/summary/layout',
   bankAccounts: 'api/bank/accounts',
   bankBalances: 'api/bank/balances',
   bankMapping: 'api/bank/accounts/:id/mapping',
@@ -870,3 +871,6 @@ export type RefusedBooking = {
 };
 
 export type RefusedBookings = { total: number; bookings: RefusedBooking[] };
+
+export type SummaryWidget = { id: string; column: 1 | 2; hidden: boolean };
+export type SummaryLayout = { widgets: SummaryWidget[] | null };
