@@ -296,3 +296,15 @@ test('the void button says what the press will do', () => {
   assert.equal(voidLabel('Entered twice'), 'Book the reversal');
   assert.equal(voidLabel('Entered twice', '1 Aug'), 'Void it, booked on 1 Aug');
 });
+
+test('each credit note says whether the books took it, and one that does not read is refused', async () => {
+  const credit = { id: 'c', number: 'CN-1', date: '2026-07-20', reason: 'Returned', amount: money('2300'), tax: money('300'), booked: 'booked' as const };
+  const credits = [credit, { ...credit, booked: 'pending' as const }, { ...credit, booked: 'not_booked' as const }];
+  assert.deepEqual(
+    documentView({ ...detail, credits }, 'sales', books).credits.map(({ state, wrong }) => [state, wrong]),
+    [['', false], ['On its way to the ledger', false], ['The ledger did not take it as sent', true]],
+  );
+  for (const bad of [{ ...credit, booked: 'lost' }, { ...credit, amount: { amount: '1' } }]) {
+    await assert.rejects(oneDocument(server({ '/api/sales/invoices/a': { ...detail, credits: [bad] } }).api, 'sales', 'a'), ApiError);
+  }
+});

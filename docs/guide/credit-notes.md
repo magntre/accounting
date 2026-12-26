@@ -6,8 +6,20 @@ note is booked beside it.
 
 An invoice that is wrong: enter a credit note, or correct it where it was made.
 
-There is no screen for this yet. It is entered through the API, by a signed-in
-user who is an owner of the books (permission `sales.credits.write`), with
+An owner of the books (permission `sales.credits.write`) enters one on the
+invoice:
+
+1. Open the invoice in **Invoices** and choose **Enter a credit note**.
+2. Give the number, the date and the reason, and write the amount taken off each
+   line, with GST. Leave a line empty to leave it as it is.
+3. **What will be booked** shows the accounts before anything is written.
+4. Choose **Book the credit note**, then **Book it**. A credit note cannot be
+   voided.
+
+The invoice then lists it under **Credit notes**. The link is not offered when
+nothing is left to credit, or for an invoice in a foreign currency.
+
+The same can be done through the API, with
 `POST /api/sales/invoices/{id}/credits`:
 
 ```json

@@ -1,4 +1,4 @@
-import { documentShows, routes, type BillPaymentPlan, type DocumentDetail, type DocumentList, type DocumentPayment, type DocumentRow, type DocumentShow, type Money } from '../../../../../libs/api/src/routes.ts';
+import { documentShows, routes, type BillPaymentPlan, type CreditNoteFields, type CreditPlan, type CreditPlanFields, type DocumentCredit, type DocumentDetail, type DocumentList, type DocumentPayment, type DocumentRow, type DocumentShow, type Money } from '../../../../../libs/api/src/routes.ts';
 import { badAnswer } from '../../../../../libs/web/src/api.ts';
 import type { Api } from '../api.ts';
 
@@ -60,6 +60,8 @@ const eventKinds = {
   tax_written_off: true, tax_write_off_undone: true,
 } satisfies Record<DocumentDetail['history'][number]['what'], boolean>;
 
+const creditStates = { booked: true, pending: true, not_booked: true } satisfies Record<DocumentCredit['booked'], true>;
+
 export async function oneDocument(api: Api, kind: Kind, id: string): Promise<DocumentDetail> {
   const body = (await api.get(`/${paths[kind].one.replace(':id', encodeURIComponent(id))}`)) as Partial<DocumentDetail> | undefined;
   const paid = (payment: Partial<DocumentDetail['payments'][number]> | null) =>
@@ -77,10 +79,27 @@ export async function oneDocument(api: Api, kind: Kind, id: string): Promise<Doc
     (each.what !== 'credited' || text(each.name));
   if (!Array.isArray(body.history) || !body.history.every(event)) throw badAnswer();
   if (!voided || !Array.isArray(body.actions) || !body.actions.every(text)) throw badAnswer();
+  const credited = (each: Partial<DocumentDetail['credits'][number]> | null) =>
+    [each?.number, each?.date, each?.reason].every(text) && isMoney(each!.amount) && Object.hasOwn(creditStates, each!.booked as string);
+  if (!Array.isArray(body.credits) || !body.credits.every(credited)) throw badAnswer();
   if (!Array.isArray(body.lines) || !body.lines.every(line) || ![body.net, body.tax].every(isMoney) || !state(body.booking)) throw badAnswer();
   return body as DocumentDetail;
 }
 
 export async function voidBill(api: Api, id: string, asked: { reason: string; bookOn?: string }): Promise<void> {
   await api.post(`/${routes.purchaseBillVoid.replace(':id', encodeURIComponent(id))}`, asked);
+}
+
+const atInvoice = (id: string) => `/${routes.salesInvoice.replace(':id', encodeURIComponent(id))}`;
+
+export async function planCredit(api: Api, id: string, wanted: CreditPlanFields): Promise<CreditPlan> {
+  const body = (await api.post(`${atInvoice(id)}/credits/plan`, wanted)) as Partial<CreditPlan> | undefined;
+  const entry = (each: Partial<CreditPlan['entries'][number]> | null) =>
+    text(each?.account?.code) && text(each.account.name) && ['debit', 'credit'].includes(each.side as string) && isMoney(each.amount);
+  if (!Array.isArray(body?.entries) || !body.entries.every(entry) || ![body.gross, body.tax].every(isMoney)) throw badAnswer();
+  return body as CreditPlan;
+}
+
+export async function bookCredit(api: Api, id: string, note: CreditNoteFields): Promise<void> {
+  await api.post(`${atInvoice(id)}/credits`, note);
 }
