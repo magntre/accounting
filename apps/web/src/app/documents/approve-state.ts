@@ -1,6 +1,6 @@
-import { signal } from '@angular/core';
+import { computed, signal } from '@angular/core';
 import { ApiError, type Api } from '../api.ts';
-import { notApproved, unplanned, type NotApproved, type Preview } from './approve-texts.ts';
+import { lockChanged, notApproved, unplanned, type NotApproved, type Preview } from './approve-texts.ts';
 import { approveDraft, approving, planDraft, type BillDraft } from './drafts-api.ts';
 
 export type Asked = { readonly bill: string } | 'gone' | 'here';
@@ -18,6 +18,13 @@ export class ApproveStore {
   readonly unsaid = this.#unsaid.asReadonly();
   readonly sending = this.#sending.asReadonly();
   readonly refusal = this.#refusal.asReadonly();
+
+  readonly moved = computed(() => {
+    const shown = this.#preview();
+    return shown.kind === 'ready' ? shown.plan.moved : undefined;
+  });
+
+  readonly blocked = computed(() => this.#preview().kind === 'refused');
 
   constructor(api: Api) {
     this.#api = api;
@@ -47,7 +54,7 @@ export class ApproveStore {
     const note = this.note().trim();
     this.#unsaid.set(anyway && !note);
     if (this.unsaid()) return 'here';
-    const asked = approving(draft.revision, this.supply(), anyway ? note : null);
+    const asked = approving(draft.revision, this.supply(), anyway ? note : null, this.moved()?.bookedOn);
     this.#sending.set(true);
     try {
       return { bill: await approveDraft(this.#api, draft.id, asked) };
@@ -55,7 +62,7 @@ export class ApproveStore {
       if (!(error instanceof ApiError)) throw error;
       if (error.status === 404) return 'gone';
       this.#refusal.set(notApproved(error, { currency: draft.currency, dated }));
-      return 'here';
+      return lockChanged(error) ? this.look(draft, dated) : 'here';
     } finally {
       this.#sending.set(false);
     }

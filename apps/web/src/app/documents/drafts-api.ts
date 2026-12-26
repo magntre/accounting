@@ -2,6 +2,7 @@ import type { BillDraft, BillDraftDetail, BillDraftLine, BillDraftList, BillPlan
 import { routes } from '../../../../../libs/api/src/routes.ts';
 import { badAnswer } from '../../../../../libs/web/src/api.ts';
 import type { Api } from '../api.ts';
+import { isMoved } from '../moved-words.ts';
 
 export type { BillDraft, BillDraftDetail, BillDraftList, BillPlan };
 
@@ -29,7 +30,8 @@ const isPlan = (plan: Partial<BillPlan> | undefined): plan is BillPlan =>
   optional(plan.contact.id) &&
   all(plan.entry, (each) => text(each?.code) && text(each.name) && (each.side === 'debit' || each.side === 'credit') && money(each.amount)) &&
   all(plan.tax, (each) => text(each?.code) && money(each.net) && money(each.tax)) &&
-  all(plan.warnings, (each) => [each?.code, each?.value, each?.message].every(text));
+  all(plan.warnings, (each) => [each?.code, each?.value, each?.message].every(text)) &&
+  isMoved(plan.moved);
 
 export const draftLines = (lines: unknown) => Array.isArray(lines) && lines.every(isLine);
 
@@ -52,13 +54,14 @@ export async function discardDraft(api: Api, id: string): Promise<void> {
   await api.post(path(routes.purchaseDraftDiscard, id), {});
 }
 
-export type Approving = { revision: number; supplyInfo?: 'held' | 'not_held'; anyway?: string };
+export type Approving = { revision: number; supplyInfo?: 'held' | 'not_held'; anyway?: string; bookOn?: string };
 
-export function approving(revision: number, supply: string, note: string | null): Approving {
+export function approving(revision: number, supply: string, note: string | null, bookOn?: string): Approving {
   return {
     revision,
     ...((supply === 'held' || supply === 'not_held') && { supplyInfo: supply }),
     ...(note !== null && { anyway: note }),
+    ...(bookOn && { bookOn }),
   };
 }
 
