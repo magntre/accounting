@@ -49,7 +49,7 @@ export function proposed(lines: readonly DraftLine[], key: number, decimals: num
   const { debit, credit } = totals(lines, decimals);
   if (debit === credit) return [...lines];
   const side: Side = debit > credit ? 'credit' : 'debit';
-  const amount = wireAmount(debit > credit ? debit - credit : credit - debit, decimals);
+  const amount = formatFigure(String(debit > credit ? debit - credit : credit - debit), decimals);
   return lines.with(index, { ...line, [side]: amount });
 }
 
@@ -84,6 +84,6 @@ export function request(id: string, date: string, reason: string, lines: readonl
 
 export function copied(written: JournalDetail['written'], decimals: number): DraftLine[] {
   return written.map(({ account, side, amount, tax = '', reason = '', supplyInfo = '' }, key) =>
-    typedSide({ ...emptyLine(key), account, tax, reason, supplyInfo }, side, wireAmount(BigInt(amount.amount), decimals)),
+    typedSide({ ...emptyLine(key), account, tax, reason, supplyInfo }, side, formatFigure(amount.amount, decimals)),
   );
 }

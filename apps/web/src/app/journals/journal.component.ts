@@ -32,6 +32,11 @@ import { UnlockComponent } from './unlock.component.ts';
         <app-notice wrong>{{ loadProblem() }}</app-notice>
         <button type="button" (click)="found.reload()">Try again</button>
       } @else if (shown) {
+        @if (shown.journal.state === 'refused' && session.may('journals.book')) {
+          <app-notice wrong>
+            It is not in the books. <a routerLink="/settings/journals/new" [queryParams]="{ from: shown.journal.id }">Write it again with another date</a>; its lines are filled in.
+          </app-notice>
+        }
         @if (shown.journal.state === 'pending' || shown.journal.undo === 'pending') {
           <button type="button" (click)="found.reload()">Look again</button>
         }
@@ -69,6 +74,9 @@ import { UnlockComponent } from './unlock.component.ts';
               }
             </tbody>
           </table>
+        }
+        @if (shown.journal.state === 'booked' && session.may('journals.book')) {
+          <p><a routerLink="/settings/journals/new" [queryParams]="{ from: shown.journal.id }">Copy into a new journal</a></p>
         }
         @if (shown.journal.state === 'booked' && !shown.journal.undo && !found.isLoading() && session.may('journals.undo')) {
           @if (asking()) {

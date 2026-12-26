@@ -14,6 +14,9 @@ import { journalSession } from './session.ts';
   imports: [NoticeComponent, PageComponent, RouterLink],
   template: `
     <app-page heading="Journals">
+      @if (session.may('journals.book')) {
+        <a action class="write" routerLink="new">Write a journal</a>
+      }
       <p say>Entries made by hand, newest first. Choose one to see its lines or undo it.</p>
       @if (list(); as all) {
         @if (all.length) {

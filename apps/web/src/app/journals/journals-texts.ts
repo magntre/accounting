@@ -30,6 +30,9 @@ export function stateWords({ state, undo, refusal }: Journal): { words: string; 
   return { words: refusal ? `Refused: ${refusalWords(refusal)}` : 'Refused', wrong: true };
 }
 
+export const chooseDate = 'Choose a date.';
+export const readAgain = 'The accounts and GST codes were read again for this date. Look them over, then press the button again.';
+
 const faults: Record<string, string> = {
   bad_date: 'the date cannot be in the future',
   before_opening: 'the date must be after the opening balances',

@@ -40,6 +40,7 @@ test('a page outside the second row marks the one it was reached from', () => {
   assert.equal(listedAt('/purchases/bills/9f?from=list'), 'purchases/bills');
   assert.equal(listedAt('/purchases/bills'), 'purchases/bills');
   assert.equal(listedAt('/settings/journals/9f'), 'settings/journals');
+  assert.equal(listedAt('/settings/journals/new?from=9f'), 'settings/journals');
 });
 
 test('every section has its own colour and pale tint, light and dark', () => {
