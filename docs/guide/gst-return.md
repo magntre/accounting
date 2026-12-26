@@ -27,6 +27,10 @@ Box 9, adjustments, holds GST you give back because a
 [supplier's credit note](credit-notes.md#a-suppliers-credit-note) left less on a
 bill than you had claimed. Nothing else is put there yet.
 
+If such a credit moved money you had paid from one line of a bill to another, the
+purchases total counts that money twice and box 9 puts the GST right, so another
+system may show a lower purchases total.
+
 On a wide window, recording the return and the recorded returns are at the right
 of the boxes. On a narrow one they are below.
 
