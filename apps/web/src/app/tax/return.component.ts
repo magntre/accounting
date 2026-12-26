@@ -1,4 +1,4 @@
-import { afterNextRender, Component, computed, inject, Injector, input, viewChild, type ElementRef, type OnChanges } from '@angular/core';
+import { afterNextRender, Component, computed, inject, Injector, input, signal, viewChild, type ElementRef, type OnChanges } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { formatDay } from '../../../../../libs/web/src/format.ts';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
@@ -7,6 +7,7 @@ import { dayAsked, today } from '../reports/report-texts.ts';
 import { ReportStore } from '../reports/report-state.ts';
 import { API, SESSION } from '../services.ts';
 import { returnPreview } from './return-api.ts';
+import { offeredDay } from '../books/close-api.ts';
 import { FilingFormComponent } from './filing-form.component.ts';
 import { FilingStore } from './filing-state.ts';
 import { problemWords, standingOf } from './filing-view.ts';
@@ -34,6 +35,9 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
       </form>
       @if (filing.filed(); as record) {
         <p #done class="no-print" role="status" tabindex="-1">Recorded as filed: the return for the period ending {{ ended(record.period.end) }}.</p>
+        @if (offer(); as through) {
+          <p class="no-print"><a routerLink="/settings/close" [queryParams]="{ through }">Close the books through {{ ended(through) }}</a>, so that these days do not change by accident.</p>
+        }
       }
       <div class="columns">
         <div>
@@ -180,6 +184,7 @@ export class ReturnComponent implements OnChanges {
   protected readonly problem = returnProblem;
   protected readonly problemWords = problemWords;
   protected asked: string | undefined;
+  protected readonly offer = signal<string | null>(null);
 
   constructor() {
     void this.filing.load();
@@ -204,7 +209,10 @@ export class ReturnComponent implements OnChanges {
 
   protected async record(end: string, filing: TaxReturnFiling): Promise<void> {
     const from = this.asked;
+    this.offer.set(null);
     const outcome = await this.filing.file(end, filing);
+    const session = this.#session.state();
+    if (outcome === 'filed' && session.kind === 'signed-in') void offeredDay(this.#api, session.session.permissions).then((day) => this.offer.set(day));
     if (this.asked !== from) return;
     if (outcome === 'filed') afterNextRender(() => this.done()?.nativeElement.focus(), { injector: this.#injector });
     if (outcome === 'filed' && this.asked !== undefined) void this.#router.navigate([], { queryParams: {} });
