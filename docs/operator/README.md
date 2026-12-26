@@ -83,7 +83,7 @@ The interface reads the chart of accounts and the opening entry, imports a
 the same files as the commands, each also as a dry run that writes nothing. It
 also codes a bank line by the rules of `bank code`; that posting stays `pending`
 until `outbox run` or `outbox deliver` sends it. To
-book opening balances, `serve` needs the [ledger settings](#settings) the commands use and the
+book opening balances, `serve` needs the [ledger settings](database-and-settings.md#settings) the commands use and the
 scopes `ledger.accounts` and `ledger.post` (and `ledger.read` for the reversal of
 a pay run), and sends what is pending for the
 tenant when an opening entry is booked. With neither `ACCOUNTING_CORE_ADDRESS`
@@ -163,7 +163,7 @@ The codes are `no_books`, `too_large`, `not_utf8`, `bad_quotes`, `bad_header`,
 ends after the opening date). `reversal_pending` passes once the reversal is booked.
 
 The entry answered has one of the states of
-[delivery to the ledger](#delivery-to-the-ledger). Sending the same file, date
+[delivery to the ledger](ledger.md#delivery-to-the-ledger). Sending the same file, date
 and difference again books nothing new: it answers the same entry and sends it
 again if it is still pending, so a request with no answer can be repeated.
 
@@ -425,7 +425,7 @@ Until it ends, the database cannot clear away rows changed since it started, and
 an upgrade that changes a table fails and has to be run again. Do not run the two
 together.
 
-The journal is kept by the ledger, so the command needs the [ledger and core settings](#settings) that posting
+The journal is kept by the ledger, so the command needs the [ledger and core settings](database-and-settings.md#settings) that posting
 needs, and the grant of `ledger.read`. It reads the journal just before the database, a page at a time, and checks that the
 balances of the ledger did not change meanwhile. If they did three times running, if an entry was booked before
 the database was read, or if the ledger does not answer, the command fails and leaves no file. `--without-ledger` writes the export without the journal and the trial
@@ -841,7 +841,7 @@ other needs the file, the settings or the books put right.
 `GET /api/rates?currency=USD` lists the rates of a currency, newest first, 100 dates
 that have a rate at a time. `next`, when it is not null, is the `before` to ask for
 the older ones with. A currency or `before` it cannot read answers 400. No screen
-uses these yet. `serve` reads the rate settings below and does not start on one it
+uses these yet. `serve` reads the [rate settings](database-and-settings.md#settings) and does not start on one it
 cannot read.
 
 ## Earlier years
@@ -942,95 +942,23 @@ Moved to [A bank feed and a billing system](bank-feed-and-billing.md#a-billing-s
 
 ## Delivery to the ledger
 
-An entry is saved here first and then sent ([why](../adr/0002-posting-to-the-ledger.md)). Its state is one of:
-
-| State | Meaning |
-|---|---|
-| `booked` | The ledger has it, under the entry id shown. |
-| `pending` | The ledger has not answered, or refused this plugin. Fix the cause, then run `outbox deliver`. |
-| `refused` | The ledger refused the entry, for example in a locked period. Once the cause is fixed, run the command again. `ALREADY_REVERSED` is permanent: the entry shown already reverses it. |
-| `conflicted` | The ledger already has another entry under the same key, shown by its id. |
-
-`outbox deliver` sends what is pending, oldest first, and stops at the first that
-stays pending. `outbox run` does the same every five seconds, so `serve` can run
-without the ledger settings and the plugin's secret: it only saves, and a second
-process sends. While something stays pending it tries once a minute, after ten
-minutes once every ten, and says why when the reason changes. It never gives up.
-Sending twice books once. The browser interface's server answers
-`GET /api/postings/waiting` with how many postings have waited over 10 minutes,
-as `outbox check` counts them. `outbox verify` reports an entry that the
-ledger no longer has or holds differently, as after restoring an older ledger
-backup. It repairs nothing.
+Moved to [Core, ledger and delivery](ledger.md#delivery-to-the-ledger).
 
 ## Core and ledger
 
-The tenant is the one you name. The core must grant this plugin these scopes of
-the ledger for it: see the
-[tenant decision](../adr/0001-tenant-isolation.md).
-
-| Scope | Needed by |
-|---|---|
-| `ledger.ledgers` | `setup` |
-| `ledger.accounts`, `ledger.post` | `opening-balances --book`, `outbox deliver`, `outbox run`, `serve` |
-| `ledger.read` | `books export`, `outbox verify`, the reports of `serve`; `outbox deliver`, `outbox run` and `serve` to send the reversal of a pay run |
-
-Each call to the ledger is logged on standard error with the command, the tenant,
-the method and the status; `serve` logs it with its other lines, on standard output.
+Moved to [Core, ledger and delivery](ledger.md#core-and-ledger).
 
 ## Database
 
-PostgreSQL 19. Create two login roles and a database owned by the first:
-
-```sql
-CREATE ROLE accounting_migrator LOGIN;
-CREATE ROLE accounting_server LOGIN;
-CREATE DATABASE accounting OWNER accounting_migrator;
-```
-
-The server role must have these names, no special attributes, no membership that
-gives it any, and own nothing. `migrate` grants it what it needs.
+Moved to [Database, settings and backups](database-and-settings.md#database).
 
 ## Settings
 
-| Variable | Used by | Meaning |
-|---|---|---|
-| `ACCOUNTING_MIGRATOR_DATABASE` | `migrate` | `postgres://accounting_migrator@host:5432/accounting` |
-| `ACCOUNTING_DATABASE` | every other command | `postgres://accounting_server@host:5432/accounting` |
-| `ACCOUNTING_MIGRATOR_DATABASE_PASSWORD_FILE` | `migrate` | A file holding that role's password. |
-| `ACCOUNTING_DATABASE_PASSWORD_FILE` | every other command | A file holding that role's password. |
-| `ACCOUNTING_BANK_FILE_BYTES` | `bank import` | Largest statement file: 1048576 unless set. |
-| `ACCOUNTING_RATE_MAX_CHANGE_PERCENT` | `rates`, `serve` | The largest move from the previous date a rate may make without `--confirm`: 10. |
-| `ACCOUNTING_RATE_MAX_AGE_DAYS` | `rates list --date` | How many days back a date without a rate may look: 4. |
-| `ACCOUNTING_RATE_RANGES` | `rates`, `serve` | Plausible home value of one unit, such as `USD:1-3,EUR:1.2-3`, replacing the usual range of each currency named. |
-| `ACCOUNTING_CORE_ADDRESS` | commands that call the ledger, and `serve` | `host:port` of the core's token service. |
-| `ACCOUNTING_CORE_CA` | commands that call the ledger, and `serve` | A PEM file with the authority of the core's certificate. |
-| `ACCOUNTING_CORE_SECRET_FILE` | commands that call the ledger, and `serve` | A file holding this plugin's secret. |
-| `ACCOUNTING_LEDGER_ADDRESS` | commands that call the ledger, and `serve` | `host:port` of the ledger. |
-| `ACCOUNTING_LEDGER_CA` | commands that call the ledger, and `serve` | A PEM file with the authority of the ledger's certificate. |
-| `NODE_EXTRA_CA_CERTS` | all | The authority of the database's certificate, if it is not a public one. |
-| `ACCOUNTING_INSECURE_DATABASE_CONNECTION` | all | `1` sends everything unprotected. Every command warns. For a test database only. |
-
-A connection string names a role, a server and a database, and holds no password
-and no option: the connection is TLS 1.3 with the MLKEM1024 key exchange, which
-the database server must offer, with the certificate and the host name verified.
-Commands other than `migrate` refuse to start while
-`ACCOUNTING_MIGRATOR_DATABASE` is set.
+Moved to [Database, settings and backups](database-and-settings.md#settings).
 
 ## Migrations and backups
 
-`migrate` applies each new file in its own transaction and records its checksum.
-It refuses a database that has a migration this release does not have or one
-whose file has changed, a new file numbered before an applied one, a second
-`migrate` running at the same time, and a superuser or a role that bypasses
-row-level security.
-
-Nothing that was sent to the ledger is removed from this database. Keep its
-backups for as long as the ledger's go back.
-
-Migrations only go forward. Back up the database before `migrate`; rolling a
-release back means restoring that backup. Row-level security is forced on every
-table, so take the backup and restore it as a superuser or a role with
-`BYPASSRLS`, which neither of the two roles above has.
+Moved to [Database, settings and backups](database-and-settings.md#migrations-and-backups).
 
 ## Pages
 
@@ -1040,4 +968,6 @@ table, so take the backup and restore it as a superuser or a role with
 - [GST returns](gst-returns.md)
 - [Tax registration, account roles and payroll accounts](tax-and-account-roles.md)
 - [A bank feed and a billing system](bank-feed-and-billing.md)
+- [Core, ledger and delivery](ledger.md)
+- [Database, settings and backups](database-and-settings.md)
 - [Registering at a sign-in provider](sign-in-providers.md)
