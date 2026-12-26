@@ -1,7 +1,7 @@
 import { formatDay, formatFigure } from '../../../../../libs/web/src/format.ts';
 import type { Money } from '../../../../../libs/api/src/routes.ts';
 import type { ApiError } from '../api.ts';
-import type { DocumentDetail, DocumentRow, Kind } from './documents-api.ts';
+import type { DocumentRow, Kind, Paid } from './documents-api.ts';
 
 export const pageWords = {
   sales: { heading: 'Invoices', one: 'Invoice', many: 'invoices', lead: 'Sales invoices still owed, or with a payment that is not in the books.' },
@@ -46,7 +46,7 @@ const states = {
   reversed: 'Reversed',
 };
 
-export function paymentLines({ payments, decimals }: DocumentDetail, kind: Kind, { currency, today }: Books) {
+export function paymentLines({ payments, decimals }: Paid, kind: Kind, { currency, today }: Books) {
   return payments.map((payment) => ({
     day: formatDay(payment.date, Number(today.slice(0, 4))),
     from: payment.from === 'bank' ? 'Bank line' : `Sent with the ${pageWords[kind].one.toLowerCase()}`,

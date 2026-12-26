@@ -176,7 +176,7 @@ test('an invoice and its payments are recorded once, and a number or a payment i
   const split = async () =>
     (await listItems(server, tenant)).filter(({ number }) => number === 'INV-1').map(({ paid, unbooked }) => [paid, unbooked]);
   const [invoice] = await inTenant(`SELECT id FROM documents WHERE number = 'INV-1'`);
-  const waiting = (await documentDetail(server, tenant, 'invoice', String(invoice!.id)))!;
+  const waiting = (await documentDetail(server, tenant, 'invoice', String(invoice!.id), () => true))!;
   assert.deepEqual([waiting.paid.amount, waiting.payments.map(({ booked }) => booked)], ['115000', ['pending', 'pending']]);
   for (const [payment, state, sums] of [['p2', 'refused', ['50000', '65000']], ['p1', 'conflicted', ['0', '115000']]] as const) {
     const [held] = await inTenant(`SELECT posting_id FROM invoice_payments WHERE payment_id = '${payment}'`);
@@ -188,10 +188,24 @@ test('an invoice and its payments are recorded once, and a number or a payment i
   const { documents } = await documentList(server, tenant, 'invoice');
   const row = documents.find(({ number }) => number === 'INV-1')!;
   assert.deepEqual([row.sent, row.total.amount, row.paid.amount, row.owing.amount, row.notBooked.amount], [true, '115000', '0', '115000', '115000']);
-  const { payments, ...detail } = (await documentDetail(server, tenant, 'invoice', row.id))!;
-  assert.deepEqual(detail, row);
+  const detail = (await documentDetail(server, tenant, 'invoice', row.id, () => true))!;
+  const { payments } = detail;
+  assert.deepEqual(Object.fromEntries(Object.keys(row).map((key) => [key, detail[key as keyof typeof row]])), row);
+  assert.deepEqual([detail.net.amount, detail.tax.amount, detail.booking.state, detail.actions], ['100000', '15000', 'pending', []]);
+  assert.deepEqual(payments.map(({ bankLine }) => bankLine), [null, null]);
+  const refusals = payments.map(({ amount, refusal }) => [amount.amount, refusal]).sort();
+  assert.deepEqual(refusals, [['50000', null], ['65000', 'PERIOD_LOCKED']]);
+  assert.deepEqual(detail.linesKept, { descriptions: true, quantities: false });
+  assert.deepEqual(
+    detail.lines.map(({ account, net, tax, gross, taxCode }) => [account.code, net.amount, tax.amount, gross.amount, taxCode]),
+    [['200', '100000', '15000', '115000', 'standard_sale']],
+  );
+  const [waits] = await inTenant(`SELECT id FROM postings WHERE kind = 'invoice' AND state = 'pending'`);
+  await postingStore(server, tenant).settle(waits!.id, { state: 'conflicted', entryId: '9' });
+  const unbooked = (await documentDetail(server, tenant, 'invoice', row.id, () => true))!;
+  assert.deepEqual(unbooked.booking, { state: 'refused', refusal: null });
   assert.deepEqual(payments.map(({ from, booked }) => [from, booked]), [['sender', 'not_booked'], ['sender', 'not_booked']]);
-  assert.equal(await documentDetail(server, tenant, 'bill', row.id), undefined);
+  assert.equal(await documentDetail(server, tenant, 'bill', row.id, () => true), undefined);
 
   const before = (id: string, amount: string) => ({ ...payment(id, amount), date: '2026-07-01' });
   assert.equal((await send('i7', 'INV-7', [before('p7', '115000')])).outcome, 'ACCEPTED');

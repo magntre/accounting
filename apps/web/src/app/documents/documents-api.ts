@@ -1,8 +1,9 @@
-import { routes, type DocumentDetail, type DocumentList, type DocumentRow, type Money } from '../../../../../libs/api/src/routes.ts';
+import { routes, type DocumentDetail, type DocumentList, type DocumentPayment, type DocumentRow, type Money } from '../../../../../libs/api/src/routes.ts';
 import { badAnswer } from '../../../../../libs/web/src/api.ts';
 import type { Api } from '../api.ts';
 
 export type { DocumentDetail, DocumentRow };
+export type Paid = Pick<DocumentDetail, 'decimals'> & { payments: DocumentPayment[] };
 export type Kind = 'sales' | 'purchases';
 
 const paths = {
