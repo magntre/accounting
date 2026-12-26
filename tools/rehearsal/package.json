@@ -1,0 +1,13 @@
+{
+  "name": "rehearsal",
+  "private": true,
+  "type": "module",
+  "license": "Apache-2.0",
+  "devDependencies": {
+    "@modelcontextprotocol/client": "2.6.0",
+    "@modelcontextprotocol/sdk": "1.32.3",
+    "@types/node": "26.6.12",
+    "playwright": "1.66.1",
+    "typescript": "6.0.3"
+  }
+}
