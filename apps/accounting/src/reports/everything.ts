@@ -79,15 +79,15 @@ async function keyOf(client: PoolClient, table: string): Promise<string[]> {
   return rows.map(({ name }) => name);
 }
 
-async function columnsOf(client: PoolClient, table: string): Promise<string> {
-  const apart = keptApart[table];
-  if (!apart) return '*';
-  const { rows } = await client.query<{ name: string }>(
-    `SELECT attname AS name FROM pg_attribute WHERE attrelid = $1::regclass AND attnum > 0 AND NOT attisdropped
-     AND attname <> $2 ORDER BY attnum`,
-    [table, apart],
+type Column = { name: string; type: string };
+
+async function columnsOf(client: PoolClient, table: string): Promise<Column[]> {
+  const { rows } = await client.query<Column>(
+    `SELECT attname AS name, format_type(atttypid, atttypmod) AS type FROM pg_attribute
+     WHERE attrelid = $1::regclass AND attnum > 0 AND NOT attisdropped ORDER BY attnum`,
+    [table],
   );
-  return rows.map(({ name }) => `"${name}"`).join(', ');
+  return rows.filter(({ name }) => name !== keptApart[table]);
 }
 
 async function pageOf(
@@ -118,6 +118,20 @@ export function cell(value: string | null): Cell {
   return numeral.test(value) ? { number: value } : value;
 }
 
+const likeAGuard = /^'[=+\-@\t\r]/;
+
+type Listed = Record<string, number[]> | undefined;
+
+export function inexact(columns: string[], rows: (string | null)[][]): { empty: Listed; literal: Listed } {
+  const where = (holds: (value: string | null) => boolean): Listed => {
+    const found = columns
+      .map((name, at) => [name, rows.flatMap((row, index) => (holds(row[at]!) ? [index + 1] : []))] as const)
+      .filter(([, numbers]) => numbers.length);
+    return found.length ? Object.fromEntries(found) : undefined;
+  };
+  return { empty: where((value) => value === ''), literal: where((value) => value !== null && likeAGuard.test(value)) };
+}
+
 async function* everything(client: PoolClient, tenant: string, began: Date, journal?: Journal): AsyncGenerator<Buffer> {
   await client.query('SELECT set_config($1, $2, true)', ['app.tenant_id', tenant]);
   if (journal && !(await journal.unchanged())) {
@@ -126,23 +140,24 @@ async function* everything(client: PoolClient, tenant: string, began: Date, jour
   const zip = zipper(began);
   const tables = [];
   for (const table of exportedTables) {
-    const files: { name: string; sha256: string; bytes: number }[] = [];
+    const files: ({ name: string; sha256: string; bytes: number } & ReturnType<typeof inexact>)[] = [];
     let count = 0;
     let after: (string | null)[] | undefined;
     const keys = await keyOf(client, table);
-    const columnList = await columnsOf(client, table);
+    const held = await columnsOf(client, table);
+    const columnList = held.map(({ name }) => `"${name}"`).join(', ');
     do {
       const { columns, rows, next } = await pageOf(client, tenant, table, columnList, keys, after);
       if (rows.length || !files.length) {
         const data = Buffer.from(writeCsv(columns, rows.map((row) => row.map(cell))));
         const sha256 = createHash('sha256').update(data).digest('hex');
-        files.push({ name: `${sha256}.csv`, sha256, bytes: data.length });
+        files.push({ name: `${sha256}.csv`, sha256, bytes: data.length, ...inexact(columns, rows) });
         yield await zip.entry(`${sha256}.csv`, data);
       }
       count += rows.length;
       after = next;
     } while (after);
-    tables.push({ table, rows: count, files });
+    tables.push({ table, rows: count, columns: held, files });
   }
   const kept: { name: string; sha256: string; bytes: number }[] = [];
   const held = await client.query<{ id: string; sha256: string; type: string }>(
@@ -162,7 +177,9 @@ async function* everything(client: PoolClient, tenant: string, began: Date, jour
   }
   const waiting = await client.query<{ count: number }>(`SELECT count(*)::int AS count ${unsettledTo}`, [tenant, '9999-12-31']);
   const ledger = { included: Boolean(journal), postingsNotBooked: waiting.rows[0]!.count };
-  const manifest = { format: 1, began: began.toISOString(), ledger, tables, files: kept, plain: readable, leftOut: leftOutTables };
+  const applied = await client.query<{ name: string }>('SELECT name FROM public.schema_migrations ORDER BY name DESC LIMIT 1');
+  const migration = applied.rows[0]!.name;
+  const manifest = { format: 2, migration, began: began.toISOString(), ledger, tables, files: kept, plain: readable, leftOut: leftOutTables };
   yield await zip.entry('manifest.json', Buffer.from(JSON.stringify(manifest, null, 2)));
   yield zip.end();
 }
