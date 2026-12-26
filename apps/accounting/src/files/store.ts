@@ -90,8 +90,8 @@ export async function addFile(
   quota: number,
   { by, now }: Context,
 ): Promise<Added> {
-  if (!content.length) return { refused: 'file_empty' };
-  if (content.length > maxFileBytes) return { refused: 'too_large' };
+  if (!content.byteLength) return { refused: 'file_empty' };
+  if (content.byteLength > maxFileBytes) return { refused: 'too_large' };
   const type = mediaTypeOf(content);
   if (!type) return { refused: 'file_type' };
   const sha256 = createHash('sha256').update(content).digest();
@@ -100,12 +100,12 @@ export async function addFile(
     await locked(client, tenant);
     const { rows: same } = await client.query<{ id: string }>('SELECT id FROM files WHERE tenant_id = $1 AND sha256 = $2', [tenant, sha256]);
     if (same[0]) return { id: same[0].id, added: false };
-    if ((await heldBytes(client, tenant)) + content.length > quota) return { refused: 'file_quota' as const };
+    if ((await heldBytes(client, tenant)) + content.byteLength > quota) return { refused: 'file_quota' as const };
     const id = randomUUID();
     await client.query(
       `INSERT INTO files (tenant_id, id, sha256, media_type, size, name, content, added_at)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-      [tenant, id, sha256, type, content.length, cleanName(name), content, now],
+      [tenant, id, sha256, type, content.byteLength, cleanName(name), content, now],
     );
     await record(client, { tenant, at: now, by, action: 'file_added', subject: id });
     return { id, added: true };

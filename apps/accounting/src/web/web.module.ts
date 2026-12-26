@@ -121,7 +121,7 @@ class PermissionGuard implements CanActivate {
     else {
       takesNoFile(request);
       await this.#intake.bodies(request);
-    };
+    }
     return true;
   }
 }
