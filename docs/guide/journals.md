@@ -54,6 +54,7 @@ its page says why.
 
 ## One that was refused
 
-If the books do not take a journal, for instance because the period is locked,
-the list says why. Open it and choose **Write it again with another date**: its
+A date in a locked period is refused when you press the button, with "The books
+are locked for this date". If the books later do not take a journal, the list
+says why. Open it and choose **Write it again with another date**: its
 lines are already filled in.

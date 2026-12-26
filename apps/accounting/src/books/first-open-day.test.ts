@@ -17,6 +17,8 @@ test('an open day is booked on itself, and no other day is taken for it', () => 
 
 test('a locked day is booked on the first open day only when exactly that day is named', () => {
   assert.equal(code('2026-03-31', locked), 'period_locked');
+  const unnamed = bookingDay('2026-03-31', locked);
+  assert.equal('refused' in unnamed && unnamed.refused[0].value, '2026-04-01');
   assert.equal(code('2026-03-28', { ...locked, bookOn: '2026-04-02' }), 'book_on');
   assert.equal(code('2026-03-28', { ...locked, bookOn: '2026-03-28' }), 'book_on');
   assert.deepEqual(code('2026-03-28', { ...locked, bookOn: '2026-04-01' }), { date: '2026-04-01', trueDate: '2026-03-28' });

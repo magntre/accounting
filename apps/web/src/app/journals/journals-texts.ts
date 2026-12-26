@@ -41,6 +41,7 @@ export const readAgain = 'The accounts and GST codes were read again for this da
 const faults: Record<string, string> = {
   bad_date: 'the date cannot be in the future',
   before_opening: 'the date must be after the opening balances',
+  period_locked: 'the books are locked for this date',
   unknown_account: 'no account has this code',
   account: 'this account takes no journal',
   bad_amount: `enter an amount above zero, at most ${largestAmount}, with no more decimals than the currency has`,

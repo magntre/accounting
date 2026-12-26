@@ -105,6 +105,14 @@ line that has a GST code, the line counted from 1 as `row`. The tax is positive
 for a sale code on a credit and a purchase code on a debit, and negative where
 it takes tax back.
 
+For a date [in a locked period](#in-a-locked-period) both take `bookOn`, the
+first open day. Without it they are refused with `period_locked`, and the
+`value` of the refusal is that day. Any other `bookOn`, also one sent for a date
+that is open, is refused with `book_on`. When the ledger's lock cannot be read
+and no `bookOn` is sent, the date is judged as open and the entry is queued for
+the ledger to judge. With `bookOn` sent and no answer from the ledger, the
+answer is `unavailable` and nothing is written.
+
 `GET /api/journals/{id}` answers `journal`, as in the list, and `written`, its
 lines as they were written: `account`, `side`, `amount` (with its GST; in an
 answer, minor units and `currency`, so 115.00 is `"11500"`), and
