@@ -40,11 +40,33 @@ It is approved the same way. The books keep it in NZ dollars, at the exchange
 rate of the bill date, or of the latest of a few days before it when that date
 has none. Before the first one, ask the person who runs the server to add the
 rates and to set the account this needs ([operator
-guide](../operator/bank-accounts-and-coding.md#exchange-rates)). Such a bill
-cannot yet be paid from a bank line. A bill in another foreign currency cannot
-be booked.
+guide](../operator/bank-accounts-and-coding.md#exchange-rates)). The person who
+runs the server [pays such a bill from a bank
+line](../operator/bank-accounts-and-coding.md#paying-a-bill-in-eur-or-usd). A bill
+in another foreign currency cannot be booked.
 
 ## Discarding a draft
 
 Choose **Discard draft**, then **Discard it**. It cannot be brought back. You
 only see this button if your role lets you change drafts.
+
+## Voiding an approved bill
+
+A bill that should not have been approved is voided. It is not removed.
+
+1. Open the bill and choose **Void this bill**, below **About this bill**.
+2. Under **Why is it void?**, write the reason. It is kept with the bill.
+3. Choose **Void this bill**.
+
+The bill is then no longer owed, leaves the lists of bills, and its reversal is
+booked on the bill's date. It cannot be undone: if the bill was right after all,
+have it entered and approve it again. You only see the button if your role lets
+you void bills.
+
+- A bill that a bank line pays cannot be voided. Undo that first.
+- If the books are locked on the bill's date, nothing is voided yet. The page
+  names the first open day, and **Void it, booked on** that day voids the bill
+  and books the reversal then.
+- If the ledger does not take the reversal, the bill's page says so. Choose
+  **Book the reversal** before you leave the page: a void bill is no longer in
+  the lists.

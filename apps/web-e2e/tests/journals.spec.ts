@@ -25,7 +25,8 @@ test('a journal is found in the list and undone by keyboard after unlocking', as
   await page.route('**/api/journals', (route) => route.fulfill({ json: { journals: journalList, next: null } }));
   await page.route('**/api/journals/choices?**', (route) => route.fulfill({ json: journalChoices }));
   await page.route(`**/api/journals/${journalDetail.journal.id}`, (route) => route.fulfill({ json: detail() }));
-  await page.route(`**/api/journals/${journalDetail.journal.id}/undo`, (route) => {
+  await page.route(/\/undo(\?.*)?$/, (route) => {
+    if (route.request().url().endsWith('?dryRun=true')) return route.fulfill({ json: {} });
     sent.push('undo');
     tries += 1;
     return route.fulfill({ json: { journal: detail().journal } });
@@ -115,4 +116,63 @@ test('a journal is written by keyboard, and nothing typed is lost when journals 
       { account: '8200', side: 'credit', amount: '2300.00', tax: 'outside' },
     ],
   });
+});
+
+test('a journal for a locked day is written and undone on the first open day, named on the button', async ({ page }) => {
+  await page.clock.setFixedTime('2026-04-20T01:00:00Z');
+  const session = { user: { name: 'Robin Vale' }, currency: 'NZD', decimals: 2, timeZone: 'Pacific/Auckland', permissions: ['journals.read', 'journals.book', 'journals.undo'] };
+  await page.route('**/api/session', (route) => route.fulfill({ json: session }));
+  await standInBooks(page);
+  await page.route('**/api/session/authenticator', (route) => route.fulfill({ json: { ...locked, unlockedUntil: '2026-04-20T01:15:00Z' } }));
+  await page.route('**/api/journals/choices?**', (route) => route.fulfill({ json: journalChoices }));
+  await page.route(`**/api/journals/${journalDetail.journal.id}`, (route) => route.fulfill({ json: journalDetail }));
+  const sent: string[] = [];
+  const moved = {
+    bookedOn: '2026-04-01',
+    years: { counts: '2027-03-31', not: '2026-03-31' },
+    gst: { periodEnd: '2026-03-31', filed: true },
+  };
+  const saved = { journal: journalDetail.journal };
+  const undone = { bookedOn: moved.bookedOn, years: moved.years };
+  const late = (address: string, plan: object) => {
+    const { search } = new URL(address);
+    sent.push(search);
+    return { json: search.startsWith('?dryRun') ? plan : saved };
+  };
+  await page.route(/\/api\/journals(\?.*)?$/, (route) => route.fulfill(late(route.request().url(), { date: '2026-03-28', tax: [], moved })));
+  await page.route(/\/undo(\?.*)?$/, (route) => route.fulfill(late(route.request().url(), { moved: undone })));
+
+  await page.goto('/settings/journals/new');
+  await page.getByLabel('Date', { exact: true }).fill('2026-03-28');
+  await page.getByLabel('Reason', { exact: true }).fill('Found after the lock');
+  const first = page.getByRole('group', { name: 'Line 1' });
+  const second = page.getByRole('group', { name: 'Line 2' });
+  await first.getByLabel('Account').selectOption('4000');
+  await first.getByLabel('GST code').selectOption('standard_purchase');
+  await first.getByLabel('Debit').fill('2,300.00');
+  await second.getByLabel('Account').selectOption('8200');
+  await second.getByLabel('GST code').selectOption('outside');
+  await page.getByRole('button', { name: 'Check journal' }).press('Enter');
+  await expect(page.getByText('it is booked on 1 Apr 2026, the first day that is open.')).toBeVisible();
+  await expect(page.getByText('not in the year to 31 Mar 2026')).toBeVisible();
+  expect(await accessibilityFaults(page)).toEqual([]);
+  await page.screenshot({ path: '/results/pictures/1-write-late.png', fullPage: true, animations: 'disabled' });
+  await page.getByRole('button', { name: 'Book on 1 Apr 2026' }).press('Enter');
+  await expect(page.getByRole('heading', { name: 'Year end accrual' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Undo this journal' }).press('Enter');
+  await page.getByRole('button', { name: 'Undo journal' }).press('Enter');
+  await expect(page.getByText('so the undo is booked on 1 Apr 2026')).toBeVisible();
+  expect(await accessibilityFaults(page)).toEqual([]);
+  await page.screenshot({ path: '/results/pictures/2-undo-late.png', fullPage: true, animations: 'disabled' });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.screenshot({ path: '/results/pictures/3-undo-late-phone.png', fullPage: true, animations: 'disabled' });
+  await page.getByRole('button', { name: 'Undo, booked on 1 Apr 2026' }).press('Enter');
+  await expect(page.getByRole('button', { name: 'Undo this journal' })).toBeVisible();
+  expect(sent).toEqual([
+    '?dryRun=true',
+    '?bookOn=2026-04-01',
+    '?dryRun=true',
+    '?bookOn=2026-04-01',
+  ]);
 });

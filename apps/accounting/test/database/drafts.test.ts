@@ -7,9 +7,13 @@ import { loadMigrations, migrate } from '../../src/database/migrations.ts';
 import { addFile, attachFile, detachFile, linkedFiles } from '../../src/files/store.ts';
 import { approveDraft, planApproval } from '../../src/documents/approve.ts';
 import { likelyTwice } from '../../src/documents/likely.ts';
+import { menuFigures } from '../../src/menu/figures.ts';
 import { documentDetail, documentList } from '../../src/documents/pages.ts';
 import { voidBill } from '../../src/documents/void.ts';
-import { payableFromBank } from '../../src/bank/coding.ts';
+import { payableFromBank, saveCoding } from '../../src/bank/coding.ts';
+import { exit, run, type Host } from '../../src/commands.ts';
+import { shownPlan } from '../../src/bank/submit-coding.ts';
+import { planReversal, saveReversal } from '../../src/books/reversal.ts';
 import { listRefused } from '../../src/menu/refused.ts';
 import { removeItem } from '../../src/documents/open-items.ts';
 import { changeDraft, createDraft, discardDraft, findDraft, listDrafts, readFields } from '../../src/documents/drafts.ts';
@@ -133,6 +137,7 @@ test('the newest drafts come first, a hundred at a time', async () => {
   const rest = await listDrafts(server, theirs, first.next!);
   assert.deepEqual(rest.drafts.map(({ id }) => id), [ids[0]]);
   assert.equal(rest.next, null);
+  assert.deepEqual(await menuFigures(server, theirs, (permission) => permission === 'purchases.drafts.approve', context.now), { draftBills: 101 });
   assert.deepEqual(await listDrafts(server, mine, first.next!), { drafts: [], next: null });
 });
 
@@ -158,7 +163,10 @@ test('an approved draft becomes a bill once, with its posting and its file, and 
   const approve = (asked: { id: string; revision: number }, tenant = mine) => approveDraft(server, send, tenant, asked, context);
   assert.deepEqual(await approve({ id, revision: 1 }, theirs), { stale: 'unknown' });
   assert.deepEqual(await approve({ id, revision: 2 }), { stale: 'changed' });
+  const waiting = async () => (await menuFigures(server, mine, (permission) => permission === 'purchases.drafts.approve', context.now)).draftBills!;
+  const before = await waiting();
   assert.deepEqual(await approve({ id, revision: 1 }), { id });
+  assert.equal(await waiting(), before - 1);
   assert.deepEqual(await approve({ id, revision: 1 }), { id });
   assert.deepEqual(sent, [mine, mine]);
 
@@ -400,6 +408,82 @@ test('a bill in dollars keeps its rate and the home value of its lines and tax',
     );
     assert.deepEqual(rows, [
       { currency: 'USD', rated: '2027-03-31', gross: 11500, home_net: 20000, home_tax: 3000, home_gross: 23000, taxHome: 23000, source: 'typed' },
+    ]);
+  });
+});
+
+async function command(line: string, input: string) {
+  const lines: string[] = [];
+  const output = { say: (text: string) => lines.push(text), warn: (text: string) => lines.push(text) };
+  const host: Host = {
+    open: async () => ({ database: new Database(new pg.Pool(at('accounting_server'))) }),
+    input: async () => Buffer.from(input),
+    serve: () => Promise.reject(new Error('must not serve')),
+    listen: () => Promise.reject(new Error('must not serve')),
+    stopSignal: () => AbortSignal.abort(),
+  };
+  assert.equal(await run([...line.split(' '), '--tenant', mine], {}, output, host), exit.done, lines.join('\n'));
+}
+
+test('the bill in dollars is paid from an NZD account in two parts, releasing its home value and the tax in NZD', async () => {
+  await server.withTenant(mine, (client) =>
+    client.query(`INSERT INTO accounts (tenant_id, id, code, name, type, role) VALUES
+      ($1, gen_random_uuid(), '100', 'Bank', 'asset', NULL),
+      ($1, gen_random_uuid(), '821', 'Tax', 'liability', 'tax'),
+      ($1, gen_random_uuid(), '840', 'FX result', 'expense', 'fx_result')`, [mine]));
+  const mapping = { date: { column: 'Date', format: 'DD/MM/YYYY' }, amount: 'Amount', description: ['Payee'] };
+  await command('bank add --account 100 --label Cheque --first-date 2026-04-01', JSON.stringify(mapping));
+  await command('bank import --account 100 --save', 'Date,Amount,Payee\n01/12/2026,-95.00,Abroad\n02/12/2026,-136.00,Abroad');
+  const [bill, lines] = await server.withTenant(mine, async (client) => [
+    (await client.query<{ id: string }>("SELECT id FROM documents WHERE number = 'u1'")).rows[0]!.id,
+    (await client.query<{ id: string }>('SELECT line_id AS id FROM bank_line_versions ORDER BY amount DESC')).rows,
+  ] as const);
+  const who = { by: { operator: 'Olive' }, now: context.now, maxAgeDays: 4 };
+  const parts = [{ document: bill, amount: '-95.00', settles: '-46.00' }];
+  const shown = await shownPlan(server, { tenant: mine, line: lines[0]!.id, parts, maxAgeDays: who.maxAgeDays });
+  assert.deepEqual('paid' in shown && shown.paid.map(({ amount, tax }) => [amount, tax]), [
+    [{ amount: '4600', currency: 'USD' }, { amount: '1200', currency: 'NZD' }],
+  ]);
+  for (const [index, amount, settles] of [[0, '-95.00', '-46.00'], [1, '-136.00', '-69.00']] as const) {
+    const saved = await saveCoding(server, mine, lines[index]!.id, [{ document: bill, amount, settles }], who);
+    assert.ok('key' in saved, JSON.stringify(saved));
+  }
+  const key = await server.withTenant(mine, async (client) => {
+    const { rows } = await client.query<{ key: string }>(
+      `UPDATE postings p SET state = 'booked', entry_id = p.id::text FROM bank_matches m
+       WHERE m.posting_id = p.id AND m.line_id = $1 RETURNING p.external_id AS key`, [lines[1]!.id]);
+    return rows[0]!.key;
+  });
+  const original = await planReversal(server, mine, key);
+  assert.ok('id' in original, JSON.stringify(original));
+  const reversal = await saveReversal(server, mine, original);
+  await server.withTenant(mine, (client) =>
+    client.query(`UPDATE postings SET state = 'booked', entry_id = id::text WHERE id = $1`, [reversal]));
+  const again = await saveCoding(server, mine, lines[1]!.id, [{ document: bill, amount: '-136.00', settles: '-69.00' }], who);
+  assert.ok('key' in again, JSON.stringify(again));
+  await server.withTenant(mine, async (client) => {
+    const { rows } = await client.query(
+      `SELECT a.amount::int, a.home_released::int AS released, u.tax::int, u.home_tax::int AS "homeTax",
+         (SELECT string_agg(c.code || ' ' || l.side || ' ' || l.amount || ' ' || l.currency, ', ' ORDER BY l.position)
+          FROM posting_lines l JOIN accounts c ON c.id = l.account_id WHERE l.posting_id = m.posting_id) AS entry
+       FROM allocations a JOIN bank_matches m ON m.id = a.match_id
+       JOIN tax_dues u ON u.posting_id = m.posting_id WHERE m.released_at IS NULL ORDER BY a.amount`,
+    );
+    assert.deepEqual(rows, [
+      {
+        amount: 4600,
+        released: 9200,
+        tax: 600,
+        homeTax: 1200,
+        entry: '100 credit 9500 NZD, 820 credit 1200 NZD, 821 debit 1200 NZD, 830 debit 9200 NZD, 840 debit 300 NZD, 800 debit 4600 USD, 830 credit 4600 USD',
+      },
+      {
+        amount: 6900,
+        released: 13800,
+        tax: 900,
+        homeTax: 1800,
+        entry: '100 credit 13600 NZD, 820 credit 1800 NZD, 821 debit 1800 NZD, 830 debit 13800 NZD, 840 credit 200 NZD, 800 debit 6900 USD, 830 credit 6900 USD',
+      },
     ]);
   });
 });

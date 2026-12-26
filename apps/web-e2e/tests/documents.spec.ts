@@ -29,7 +29,11 @@ const detail = {
   tax: money('3000'),
   lines: [{ description: 'Catering', quantity: null, unitPrice: null, account: { code: '4000', name: 'Sales' }, taxCode: 'standard_sale', net: money('20000'), tax: money('3000'), gross: money('23000') }],
   payments: [{ date: '2026-07-10', amount: money('11500'), from: 'bank', booked: 'booked', bankLine: { id: 'l', account: '1000', date: '2026-07-10' }, refusal: null }],
+  credits: [],
   booking: { state: 'none', refusal: null },
+  voided: null,
+  history: [{ at: '2026-07-02T00:00:00.000Z', what: 'approved', by: 'Sam Reed', name: null, amount: null }],
+  actions: [],
 };
 
 test('an invoice opens from its row by keyboard, to its lines and payments', async ({ page }) => {
@@ -69,13 +73,14 @@ test('an invoice opens from its row by keyboard, to its lines and payments', asy
   await expect(page.getByText('115.00 NZD still owed to you, of 230.00.')).toBeVisible();
   await expect(page.getByRole('table', { name: 'Lines' })).toContainText('Catering');
   await expect(page.getByRole('table', { name: 'Payments' })).toContainText('Bank line of 10 Jul');
+  await expect(page.getByRole('list', { name: 'History' })).toContainText('Approved by Sam Reed');
   await expect(page.getByRole('link', { name: 'Bank line of 10 Jul' })).toHaveAttribute('href', '/bank/lines?account=1000&line=l&show=all');
   await expect(page).toHaveURL(`/sales/invoices/${invoice.id}?show=all&search=1042`);
   await page.getByRole('main').getByRole('link', { name: 'Invoices' }).press('Enter');
   await expect(page).toHaveURL('/sales/invoices?show=all&search=1042');
 });
 
-test('a draft bill is approved by keyboard', async ({ page }) => {
+test('a draft bill is approved and then voided by keyboard', async ({ page }) => {
   await draftBill(page);
   const bill = '1f0c0000-0000-4000-8000-000000000002';
   const approvals: unknown[] = [];
@@ -85,7 +90,15 @@ test('a draft bill is approved by keyboard', async ({ page }) => {
     approvals.push(route.request().postDataJSON());
     return route.fulfill({ json: { id: bill } });
   });
-  await page.route(`**/api/purchases/bills/${bill}`, (route) => route.fulfill({ json: { ...detail, id: bill, number: draft.number, party: draft.supplier, payments: [] } }));
+  const voids: unknown[] = [];
+  const voided = { at: '2026-07-11T02:00:00.000Z', reason: 'Entered twice', booking: { state: 'pending', refusal: null } };
+  await page.route(`**/api/purchases/bills/${bill}`, (route) => route.fulfill({
+    json: { ...detail, id: bill, number: draft.number, party: draft.supplier, payments: [], voided: voids.length ? voided : null, actions: voids.length ? [] : ['void'] },
+  }));
+  await page.route(`**/api/purchases/bills/${bill}/void`, (route) => {
+    voids.push(route.request().postDataJSON());
+    return route.fulfill({ json: {} });
+  });
   await page.goto('/purchases/bills');
 
   await page.getByRole('link', { name: 'Drafts' }).press('Enter');
@@ -96,6 +109,15 @@ test('a draft bill is approved by keyboard', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Bill HS-77 Harbour Supplies', exact: true })).toBeVisible();
   await expect(page).toHaveURL(`/purchases/bills/${bill}`);
   expect(approvals).toEqual([{ revision: 1 }]);
+
+  await page.getByRole('button', { name: 'Void this bill' }).press('Enter');
+  await expect(page.getByLabel('Why is it void?')).toBeFocused();
+  await page.keyboard.type('Entered twice');
+  await page.keyboard.press('Enter');
+  await expect(page.getByText('Why it is void: Entered twice')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Bill HS-77 Harbour Supplies', exact: true })).toBeFocused();
+  await expect(page.getByRole('button', { name: 'Void this bill' })).toHaveCount(0);
+  expect(voids).toEqual([{ reason: 'Entered twice' }]);
 });
 
 test('a draft bill asks before it is discarded', async ({ page }) => {

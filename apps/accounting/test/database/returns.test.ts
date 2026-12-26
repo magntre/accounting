@@ -15,7 +15,7 @@ import { postingStore } from '../../src/outbox/store.ts';
 import { decideAmendment, requestAmendment, untakenDues } from '../../src/tax/amendments.ts';
 import type { Reads } from '../../src/reports/trial-balance.ts';
 import { taxAccountCheck } from '../../src/tax/account-check.ts';
-import { filedReturns } from '../../src/tax/filed.ts';
+import { filedReturns, isFiled } from '../../src/tax/filed.ts';
 import { fileReturn, markExternal, postRoundingAgain, taxReturns } from '../../src/tax/filing.ts';
 import { setRole } from '../../src/tax/roles.ts';
 import { taxReturn } from '../../src/tax/record.ts';
@@ -189,6 +189,12 @@ test('a return is recorded once, in order, with its items taken and its rounding
     return filedReturns(client, mine, found);
   });
   assert.deepEqual(filed.map(({ figures }) => figures?.carried), [undefined, 300n, 0n]);
+  const asked = await server.withTenant(mine, async (client) => {
+    const found = await registration(client, mine);
+    assert.ok(!('refused' in found));
+    return [await isFiled(client, mine, found, '2025-03-31'), await isFiled(client, mine, found, '2099-03-31')];
+  });
+  assert.deepEqual(asked, [true, false]);
 
   await book(await coded('2024-06-01', ['23.00'], 'standard_sale'));
   const included = await previewed('2026-03-31', [{ periodEnd: '2024-09-30', include: true }]);
@@ -476,7 +482,7 @@ test('a coded journal line is due on the journal date until the journal is undon
   const earlier = await reached();
   const first = await booking();
   assert.ok('posting' in first);
-  assert.deepEqual(await booking(), { posting: first.posting, rows: [{ position: 1, code: 'standard_purchase', tax: 1500n }], currency: 'NZD' });
+  assert.deepEqual(await booking(), { posting: first.posting, rows: [{ position: 1, code: 'standard_purchase', tax: 1500n, direction: 'purchase' }], currency: 'NZD' });
   await book(first.posting!);
   const second = await bookJournal(server, { tenant: mine, by: recorder.by, journal: { ...journal, id: randomUUID(), reason: 'Refused one' }, now: new Date(), save: true });
   assert.ok('posting' in second);

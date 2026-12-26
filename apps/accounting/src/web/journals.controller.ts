@@ -1,8 +1,8 @@
 import { Body, Controller, Get, HttpCode, Inject, Logger, Param, Post, Query, Req } from '@nestjs/common';
-import { routes, type JournalChoices, type JournalDetail, type JournalList, type JournalPlan, type JournalSaved } from '../../../../libs/api/src/routes.ts';
+import { routes, type JournalChoices, type JournalDetail, type JournalList, type JournalPlan, type JournalSaved, type JournalUndoPlan } from '../../../../libs/api/src/routes.ts';
 import { journalChoices, journalDetail, pageJournals, readJournals } from '../books/journal.ts';
 import { lateFor } from '../books/late.ts';
-import { planJournal, submitJournal, undoJournal } from '../books/submit-journal.ts';
+import { planJournal, planUndo, submitJournal, undoJournal } from '../books/submit-journal.ts';
 import type { Send } from '../books/submit-opening.ts';
 import { isDate } from '../dates.ts';
 import type { Reads } from '../reports/trial-balance.ts';
@@ -101,9 +101,11 @@ export class JournalsController {
     @Req() request: SignedInRequest,
     @Query() query: Record<string, unknown>,
     @Param('id') id: string,
-  ): Promise<JournalSaved> {
+  ): Promise<JournalSaved | JournalUndoPlan> {
     const late = await this.#late(request, query.bookOn);
-    const undone = await undoJournal(this.#database, this.#send, caller(request), id, late);
+    const undone = flag(query.dryRun)
+      ? await planUndo(this.#database, request.session!.tenant, id, late)
+      : await undoJournal(this.#database, this.#send, caller(request), id, late);
     if (!undone) throw new ApiError('not_found');
     if ('refused' in undone) throw rejected(undone);
     return undone;

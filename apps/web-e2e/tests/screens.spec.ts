@@ -29,7 +29,7 @@ test.beforeEach(async ({ page }) => {
   const lines = [{ description: 'Catering for the winter opening, and the glassware that was hired with it', quantity: null, unitPrice: null, account: { code: '4000', name: 'Sales' }, taxCode: 'standard_sale', net: money('20000'), tax: money('3000'), gross: money('23000') }];
   const payments = [{ date: '2026-07-22', amount: money('11500'), from: 'bank', booked: 'not_booked', bankLine: { id: 'l', account: '1000', date: '2026-07-21' }, refusal: 'The period is locked' }];
   const reached = { email: 'accounts@harbour.example', country: 'NZ', addressLines: ['1 Quay Street', 'Harbourtown'], taxNumber: '' };
-  await page.route('**/api/sales/invoices/a', (route) => route.fulfill({ json: { ...owed, contact: reached, reference: null, note: null, net: money('20000'), tax: money('3000'), lines, payments, booking: { state: 'none', refusal: null } } }));
+  await page.route('**/api/sales/invoices/a', (route) => route.fulfill({ json: { ...owed, contact: reached, reference: null, note: null, net: money('20000'), tax: money('3000'), lines, payments, credits: [], booking: { state: 'none', refusal: null }, voided: null, history: [], actions: [] } }));
 });
 
 test.beforeEach(async ({ page }) => {
@@ -110,12 +110,13 @@ for (const [name, path, heading, value] of [
 test('a row of what waits opens the lines of its account', async ({ page }) => {
   const interest = { ...newest[1], description: 'Interest paid' };
   const bankAccounts = [{ id: '1010', label: 'Savings account', toCode: 1, held: 0 }];
-  await page.route('**/api/menu/figures', (route) => route.fulfill({ json: { bankAccounts } }));
+  await page.route('**/api/menu/figures', (route) => route.fulfill({ json: { bankAccounts, draftBills: 2 } }));
   await page.route(/\/api\/bank\/accounts\/1010\/lines\?open=true$/, (route) => route.fulfill({ json: { lines: [interest], next: null, open: 1, held: 0, newer: false } }));
   await page.goto('/overview/summary');
   await expect(page.getByRole('banner')).toContainText('Kowhai Joinery and Cabinet Makers Limited');
   await expect(page.getByRole('region', { name: 'In the bank' })).toContainText(/Savings account\s*5,000\.00/);
   await expect(page.getByRole('region', { name: 'Profit' })).toContainText(/Net profit\s*1,260,300\.00/);
+  await expect(page.getByRole('link', { name: 'Draft bills to approve' })).toHaveAttribute('href', '/purchases/bills?show=drafts');
   await page.getByRole('link', { name: 'Bank line to code' }).click();
   await expect(page.getByText('Interest paid')).toBeVisible();
 });

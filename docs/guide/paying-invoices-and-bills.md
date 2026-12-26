@@ -24,6 +24,8 @@ owed, its lines, the payments made against it and the rest of what is known
 about it. The way back returns to the list as you left it. A payment from a bank
 line links to that line among the bank account's lines, where it is marked. When
 newer lines are not shown with it, **Show the newest lines** brings them back.
+**History** on the same page lists what happened to it, oldest first: when, what
+and who did it.
 
 Invoices and bills are not made on these screens. Those unpaid on your opening
 date are loaded by the person who runs the server, and a bank line can pay them.

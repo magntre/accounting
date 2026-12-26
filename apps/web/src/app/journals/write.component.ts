@@ -1,10 +1,11 @@
 import { afterNextRender, Component, ElementRef, inject, Injector, input, type OnInit, viewChild } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
-import { formatFigure } from '../../../../../libs/web/src/format.ts';
+import { formatDay, formatFigure } from '../../../../../libs/web/src/format.ts';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 import { API } from '../services.ts';
 import { codesFor } from './journal-draft.ts';
+import { movedWords } from './journals-texts.ts';
 import type { JournalChoices } from './journals-api.ts';
 import { journalSession } from './session.ts';
 import { UnlockComponent } from './unlock.component.ts';
@@ -115,6 +116,11 @@ import { WriteStore } from './write-state.ts';
               <app-notice wrong>{{ step.words.join(' ') }}</app-notice>
             }
             <app-notice>
+              @if (step.plan.moved; as moved) {
+                @for (words of movedWords(moved, step.plan.date); track $index) {
+                  <span>{{ words }}</span>
+                }
+              }
               @for (each of step.plan.tax; track $index) {
                 <span>Line {{ each.row }}: GST of {{ money(each.tax.amount) }} is booked on its own line.</span>
               }
@@ -122,7 +128,7 @@ import { WriteStore } from './write-state.ts';
             </app-notice>
           }
           @if (lock.unlocked()) {
-            <button type="submit" class="go" [disabled]="step.kind === 'sending' || !store.balanced()">{{ step.kind === 'checked' ? 'Write journal' : 'Check journal' }}</button>
+            <button type="submit" class="go" [disabled]="step.kind === 'sending' || !store.balanced()">{{ step.kind !== 'checked' ? 'Check journal' : step.plan.moved ? 'Book on ' + day(step.plan.moved.bookedOn) : 'Write journal' }}</button>
           }
         </form>
       }
@@ -222,6 +228,7 @@ export class WriteJournalComponent implements OnInit {
   protected readonly session = journalSession();
   protected readonly store = new WriteStore(this.#api, () => this.session.decimals());
   protected readonly codes = codesFor;
+  protected readonly movedWords = movedWords;
 
   ngOnInit(): void {
     this.load();
@@ -229,6 +236,10 @@ export class WriteJournalComponent implements OnInit {
 
   protected load(): void {
     void this.store.load(this.session.today(), this.from());
+  }
+
+  protected day(date: string): string {
+    return formatDay(date, 0);
   }
 
   protected figure(minor: bigint): string {

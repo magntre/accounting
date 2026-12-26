@@ -56,6 +56,9 @@ export const routes = {
   purchaseBillVoid: 'api/purchases/bills/:id/void',
   purchaseBillFiles: 'api/purchases/bills/:id/files',
   purchaseBillFileRemove: 'api/purchases/bills/:id/files/:file/remove',
+  purchaseRepeats: 'api/purchases/repeats',
+  purchaseRepeat: 'api/purchases/repeats/:id',
+  purchaseRepeatStop: 'api/purchases/repeats/:id/stop',
   purchaseDrafts: 'api/purchases/drafts',
   purchaseDraft: 'api/purchases/drafts/:id',
   purchaseDraftDiscard: 'api/purchases/drafts/:id/discard',
@@ -349,7 +352,7 @@ export type CodingPart =
       fee?: string;
       feeAccount?: string;
     }
-  | { document: string; amount: string };
+  | { document: string; amount: string; settles?: string };
 
 export type CodingContact = { id: string } | { name: string };
 
@@ -811,7 +814,13 @@ export type JournalEntry = {
   lines: { code: string; name: string; side: 'debit' | 'credit'; amount: Money }[];
 };
 export type JournalList = { journals: JournalEntry[]; next: string | null };
-export type JournalPlan = { date: string; tax: { row: number; code: string; tax: Money }[] };
+export type Moved = {
+  bookedOn: string;
+  years?: { counts: string; not: string };
+  gst?: { periodEnd: string; filed: boolean };
+};
+export type JournalPlan = { date: string; tax: { row: number; code: string; tax: Money }[]; moved?: Moved };
+export type JournalUndoPlan = { moved?: Moved };
 export type JournalSaved = { journal: JournalEntry };
 export type JournalChoices = {
   registered: boolean;
@@ -865,6 +874,23 @@ export type BillDraftFields = {
 };
 
 export type BillDraft = BillDraftFields & { id: string; revision: number };
+
+export type BillRepeatFields = {
+  supplier: string;
+  currency: string;
+  reference: string | null;
+  note: string | null;
+  lines: BillDraftLine[];
+  day: number;
+  everyMonths: number;
+  first: string;
+  last: string | null;
+  dueDays: number | null;
+};
+
+export type BillRepeat = BillRepeatFields & { id: string; revision: number; stopped: boolean };
+
+export type BillRepeatList = { repeats: BillRepeat[] };
 
 export type BillApproved = { id: string };
 
@@ -957,6 +983,7 @@ export type DocumentDetail = DocumentRow & {
 
 export type MenuFigures = {
   bankAccounts?: { id: string; label: string; toCode: number; held: number }[];
+  draftBills?: number;
   heldInvoices?: number;
   refusedBookings?: number;
   payRuns?: { held: number; notBooked: number };

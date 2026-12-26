@@ -83,14 +83,26 @@ async function open(client: PoolClient, tenant: string, id: string, lock = ''): 
 const noted = (client: PoolClient, tenant: string, action: Action, subject: string, { by, now }: Context) =>
   record(client, { tenant, at: now, by, action, subject });
 
+export async function insertDraft(
+  client: PoolClient,
+  tenant: string,
+  id: string,
+  fields: BillDraftFields,
+  context: Context,
+  repeated: { id: string; month: string } | null = null,
+): Promise<void> {
+  const { rowCount } = await client.query(
+    `INSERT INTO bill_drafts (tenant_id, id, supplier, number, bill_date, due_date, currency, reference, note, lines, created_at, contact_id,
+       repeat_id, repeat_month)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, (${supplying}), $12, $13) ON CONFLICT DO NOTHING`,
+    [tenant, id, ...values(fields), context.now, repeated?.id ?? null, repeated?.month ?? null],
+  );
+  if (rowCount) await noted(client, tenant, 'bill_drafted', id, context);
+}
+
 export async function createDraft(database: Database, tenant: string, id: string, fields: BillDraftFields, context: Context): Promise<Saved> {
   return database.withTenant(tenant, async (client) => {
-    const { rowCount } = await client.query(
-      `INSERT INTO bill_drafts (tenant_id, id, supplier, number, bill_date, due_date, currency, reference, note, lines, created_at, contact_id)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, (${supplying})) ON CONFLICT DO NOTHING`,
-      [tenant, id, ...values(fields), context.now],
-    );
-    if (rowCount) await noted(client, tenant, 'bill_drafted', id, context);
+    await insertDraft(client, tenant, id, fields, context);
     const draft = await open(client, tenant, id);
     return draft && isDeepStrictEqual(fieldsOf(draft), fields) ? { draft } : { refused: 'changed' };
   });
@@ -136,11 +148,21 @@ export async function findDraft(database: Database, tenant: string, id: string):
   return isUuid(id) ? database.withTenant(tenant, (client) => open(client, tenant, id)) : undefined;
 }
 
+const waiting = 'discarded_at IS NULL AND approved_at IS NULL';
+
+export async function countDrafts(client: PoolClient, tenant: string): Promise<number> {
+  const { rows } = await client.query<{ count: number }>(
+    `SELECT count(*)::int AS count FROM bill_drafts WHERE tenant_id = $1 AND ${waiting}`,
+    [tenant],
+  );
+  return rows[0]!.count;
+}
+
 export async function listDrafts(database: Database, tenant: string, after?: string): Promise<{ drafts: BillDraft[]; next: string | null }> {
   const { rows } = await database.withTenant(tenant, (client) =>
     client.query<BillDraft>(
       `SELECT ${draftColumns} FROM bill_drafts
-       WHERE tenant_id = $1 AND discarded_at IS NULL AND approved_at IS NULL AND ($2::uuid IS NULL OR (created_at, id) <
+       WHERE tenant_id = $1 AND ${waiting} AND ($2::uuid IS NULL OR (created_at, id) <
          (SELECT created_at, id FROM bill_drafts WHERE tenant_id = $1 AND id = $2))
        ORDER BY created_at DESC, id DESC LIMIT $3`,
       [tenant, after ?? null, most + 1],

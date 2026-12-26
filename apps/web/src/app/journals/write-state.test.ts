@@ -179,3 +179,12 @@ test('a copy takes the lines and the reason, and a refused journal asks for anot
     assert.equal(store.add(), 2);
   }
 });
+
+test('a journal for a locked date is written on the day its check named', async () => {
+  const moved = { bookedOn: '2026-04-01' };
+  const written = { journal: { id: 'new-id', date: '2026-03-31', lines: [] } };
+  const { store, sent } = await filled((path) => (path.includes('dryRun') ? { date: '2026-03-31', tax: [], moved } : written));
+  await store.send();
+  await store.send();
+  assert.deepEqual(sent.slice(-2), ['/api/journals?dryRun=true', '/api/journals?bookOn=2026-04-01']);
+});

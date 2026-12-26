@@ -3,6 +3,7 @@ import { routes, type BillApproved, type BillPlan, type BillDraft, type BillDraf
 import { Database, isTenant as isUuid } from '../database/database.ts';
 import { approveDraft, planApproval } from '../documents/approve.ts';
 import { changeDraft, createDraft, discardDraft, findDraft, listDrafts, readFields, type Saved } from '../documents/drafts.ts';
+import { draftRepeats } from '../documents/repeats.ts';
 import { readNote } from '../bank/annotation.ts';
 import type { SupplyInfo } from '../bank/parts.ts';
 import type { Send } from '../books/submit-opening.ts';
@@ -10,7 +11,7 @@ import type { RateSettings } from '../fx/settings.ts';
 import { sendPending } from './books.controller.ts';
 import { ApiError, rejected } from './errors.ts';
 import { Needs } from './needs.ts';
-import { approveDrafts, readPurchases, writeDrafts } from './permissions.ts';
+import { allowed, approveDrafts, readPurchases, writeDrafts } from './permissions.ts';
 import { ratesConfigured } from './rates.controller.ts';
 import type { SignedInRequest } from './session.controller.ts';
 
@@ -22,7 +23,7 @@ function requested(body: unknown) {
   return { id, revision, fields };
 }
 
-const context = ({ session }: SignedInRequest) => ({ by: { user: session!.user }, now: new Date() });
+export const context = ({ session }: SignedInRequest) => ({ by: { user: session!.user }, now: new Date() });
 
 function saved(result: Saved): BillDraft {
   if ('draft' in result) return result.draft;
@@ -57,9 +58,11 @@ export class DraftsController {
 
   @Get(routes.purchaseDrafts)
   @Needs(readPurchases)
-  list(@Req() request: SignedInRequest, @Query('after') after: unknown): Promise<BillDraftList> {
+  async list(@Req() request: SignedInRequest, @Query('after') after: unknown): Promise<BillDraftList> {
     if (after !== undefined && (typeof after !== 'string' || !isUuid(after))) throw new ApiError('bad_request');
-    return listDrafts(this.#database, request.session!.tenant, after);
+    const { tenant, role } = request.session!;
+    if (after === undefined && allowed(role, writeDrafts)) await draftRepeats(this.#database, tenant, context(request));
+    return listDrafts(this.#database, tenant, after);
   }
 
   @Get(routes.purchaseDraft)

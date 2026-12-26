@@ -1,7 +1,8 @@
 import { signal } from '@angular/core';
+import { clock } from '../../../../../libs/web/src/format.ts';
 import { ApiError, type Api } from '../api.ts';
 import { authenticator, confirm, enrol, lock, unlock, type Authenticator, type Enrolment } from './authenticator-api.ts';
-import { clock, codeProblem } from './authenticator-texts.ts';
+import { codeProblem } from './authenticator-texts.ts';
 
 export type AuthenticatorView =
   | { readonly kind: 'loading' }

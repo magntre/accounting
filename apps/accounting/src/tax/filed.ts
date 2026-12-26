@@ -43,6 +43,15 @@ export function figuresOf(found: Registration, returns: readonly Row[], taken: r
   });
 }
 
+export async function isFiled(client: PoolClient, tenant: string, found: Registration, end: Day): Promise<boolean> {
+  const { rows } = await client.query<{ filed: boolean }>(
+    `SELECT EXISTS(SELECT FROM tax_returns r
+       WHERE r.tenant_id = $1 AND r.registration_id = $2 AND r.period_end = $3 AND ${counts('r')}) AS filed`,
+    [tenant, found.id, end],
+  );
+  return rows[0].filed;
+}
+
 export async function filedReturns(client: PoolClient, tenant: string, found: Registration): Promise<Filed[]> {
   const returns = await client.query<Row>(
     latestBoxes(''),

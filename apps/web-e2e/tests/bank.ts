@@ -87,6 +87,7 @@ const figures: MenuFigures = {
     { id: '1010', label: 'Savings account', toCode: 0, held: 0 },
   ],
   heldInvoices: 2,
+  draftBills: 3,
   refusedBookings: 1,
   payRuns: { held: 1, notBooked: 0 },
   gstReturn: { start: '2026-01-01', end: '2026-02-28', due: '2026-03-30', days: -5 },

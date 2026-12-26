@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { Services } from '../command.ts';
 import { today } from '../dates.ts';
-import { lateFor, previewUndo } from './late.ts';
+import { lateFor, movedPlan, previewUndo } from './late.ts';
 
 const books = { ledger: 'l', account: 'a', timeZone: 'Pacific/Auckland' };
 
@@ -44,4 +44,24 @@ test('a dry run of an undo says what would be booked, or that it is undone alrea
   assert.match(said.at(-1)!, /--book and --book-on=2026-04-01$/);
   await preview({ date: '2026-05-01', undone: false });
   assert.match(said.at(-1)!, /name no other/);
+});
+
+test('a moved booking says the year it counts in and whether the GST return of its true date is filed', async () => {
+  const settings = { startsOn: '2025-04-01', registered: true, basis: 'payments', filingMonths: 2, cycleEndMonth: 3 };
+  const asked = async (result: boolean, registered: boolean, filed: boolean) => {
+    const query = async (text: string, values: unknown[]) => {
+      if (text.startsWith('SELECT country')) return { rows: [{ country: 'NZ' }] };
+      if (text.includes('FROM tax_registrations')) return { rows: registered ? [{ id: 'r', ...settings, rounding: 'per_line' }] : [] };
+      if (text.includes('FROM tax_returns r')) return { rows: [{ filed: filed && values[2] === '2026-03-31' }] };
+      return { rows: text.includes('FROM balance_dates') ? [{ startsOn: '2025-04-01', balanceMonth: 3 }] : [] };
+    };
+    const database = { withTenant: (_: string, work: (client: object) => unknown) => work({ query }) };
+    const booking = { date: '2026-04-01', trueDate: '2026-03-15' };
+    return movedPlan(database as unknown as Services['database'], 't', booking, result, '2026-03-15');
+  };
+  const bookedOn = '2026-04-01';
+  const gst = { periodEnd: '2026-03-31', filed: false };
+  assert.deepEqual(await asked(false, true, false), { bookedOn, gst });
+  assert.deepEqual(await asked(false, true, true), { bookedOn, gst: { ...gst, filed: true } });
+  assert.deepEqual(await asked(true, false, false), { bookedOn, years: { counts: '2027-03-31', not: '2026-03-31' } });
 });
