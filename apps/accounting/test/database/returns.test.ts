@@ -482,7 +482,7 @@ test('a coded journal line is due on the journal date until the journal is undon
   const earlier = await reached();
   const first = await booking();
   assert.ok('posting' in first);
-  assert.deepEqual(await booking(), { posting: first.posting, rows: [{ position: 1, code: 'standard_purchase', tax: 1500n }], currency: 'NZD' });
+  assert.deepEqual(await booking(), { posting: first.posting, rows: [{ position: 1, code: 'standard_purchase', tax: 1500n, direction: 'purchase' }], currency: 'NZD' });
   await book(first.posting!);
   const second = await bookJournal(server, { tenant: mine, by: recorder.by, journal: { ...journal, id: randomUUID(), reason: 'Refused one' }, now: new Date(), save: true });
   assert.ok('posting' in second);
