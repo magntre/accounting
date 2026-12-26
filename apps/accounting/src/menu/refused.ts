@@ -25,8 +25,8 @@ export type Subject = {
   party: string | null;
 };
 
-const nextAttempt = `CASE WHEN p.kind IN ('bank', 'opening')
-  THEN regexp_replace(p.external_id, '[0-9]+$', '') || (substring(p.external_id from '[0-9]+$')::int + 1)
+const nextAttempt = `CASE WHEN p.kind IN ('bank', 'opening') AND p.external_id ~ '/[0-9]+$'
+  THEN regexp_replace(p.external_id, '[0-9]+$', '') || (substring(p.external_id from '[0-9]+$')::numeric + 1)
   ELSE p.external_id END`;
 
 const stopped = `(SELECT p.*, ${nextAttempt} AS next_id FROM postings p
