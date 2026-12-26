@@ -2,6 +2,8 @@ import { routes, type JournalChoices, type JournalDetail, type JournalList, type
 import { badAnswer } from '../../../../../libs/web/src/api.ts';
 import type { Api } from '../api.ts';
 
+import { onDay } from '../moved-words.ts';
+
 export type { JournalChoices, JournalDetail, JournalPlan, JournalRequest, Moved };
 export type Journal = JournalDetail['journal'];
 
@@ -27,8 +29,6 @@ export async function choices(api: Api, date: string): Promise<JournalChoices> {
   return body as JournalChoices;
 }
 
-const named = (bookOn?: string) => (bookOn ? `?bookOn=${encodeURIComponent(bookOn)}` : '');
-
 export async function checkJournal(api: Api, request: JournalRequest): Promise<JournalPlan> {
   const body = (await api.post(`/${routes.journals}?dryRun=true`, request)) as Partial<JournalPlan> | undefined;
   if (!Array.isArray(body?.tax)) throw badAnswer();
@@ -42,7 +42,7 @@ async function saved(body: unknown): Promise<Journal> {
 }
 
 export async function writeJournal(api: Api, request: JournalRequest, bookOn?: string): Promise<Journal> {
-  return saved(await api.post(`/${routes.journals}${named(bookOn)}`, request));
+  return saved(await api.post(`/${routes.journals}${onDay(bookOn)}`, request));
 }
 
 export async function checkUndo(api: Api, id: string): Promise<Moved | undefined> {
@@ -52,5 +52,5 @@ export async function checkUndo(api: Api, id: string): Promise<Moved | undefined
 }
 
 export async function undoJournal(api: Api, id: string, bookOn?: string): Promise<Journal> {
-  return saved(await api.post(`${at(routes.journalUndo, id)}${named(bookOn)}`, {}));
+  return saved(await api.post(`${at(routes.journalUndo, id)}${onDay(bookOn)}`, {}));
 }

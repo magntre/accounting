@@ -33,8 +33,8 @@ export class WaitingStore {
     }
   }
 
-  confirm({ id, plan }: WaitingProposal): Promise<boolean> {
-    return this.#decide(() => confirmProposal(this.#api, id, plan), 'Confirmed. The booking is on its way to the ledger.');
+  confirm({ id, plan, coding }: WaitingProposal): Promise<boolean> {
+    return this.#decide(() => confirmProposal(this.#api, id, plan, coding?.moved?.bookedOn), 'Confirmed. The booking is on its way to the ledger.');
   }
 
   reject({ id }: WaitingProposal): Promise<boolean> {

@@ -1,5 +1,6 @@
 import { ApiError, type Api } from '../api.ts';
-import { routes, type Money, type TaxAmendmentAsked, type TaxLateItem, type TaxReturn, type TaxReturnDecision, type TaxReturnFiling, type TaxReturnItem, type TaxReturnPreview, type TaxReturnRecord, type TaxReturns } from '../../../../../libs/api/src/routes.ts';
+import { isMoved } from '../moved-words.ts';
+import { routes, type Money, type TaxAmendmentAsked, type TaxOutcomePlan, type TaxLateItem, type TaxReturn, type TaxReturnDecision, type TaxReturnFiling, type TaxReturnItem, type TaxReturnPreview, type TaxReturnRecord, type TaxReturns } from '../../../../../libs/api/src/routes.ts';
 
 export const boxNumbers = ['5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15'] as const;
 
@@ -30,6 +31,7 @@ function isPreview(body: Partial<TaxReturnPreview> | undefined): body is TaxRetu
     boxNumbers.every((box) => isMoney(body.boxes?.[box], currency)) &&
     isMoney(body.toPay, currency) &&
     isMoney(body.rounding, currency) &&
+    isMoved(body.moved) &&
     isItems(body.lines) &&
     Array.isArray(body.late) &&
     body.late.every((group) => isText(group?.period?.end) && isItems(group.items) && group.items.every((item) => typeof item.included === 'boolean' && Object.hasOwn(advices, item.advice))) &&
@@ -110,6 +112,12 @@ export async function untakenDues(api: Api, id: string, currency: string): Promi
 
 export async function requestAmendment(api: Api, id: string, asked: TaxAmendmentAsked, currency: string): Promise<TaxReturns> {
   return asReturns(await api.post(at(routes.taxAmendments, id), asked), currency);
+}
+
+export async function outcomePlan(api: Api, id: string): Promise<TaxOutcomePlan> {
+  const body = (await api.get(at(routes.taxReturnOutcomePlan, id))) as TaxOutcomePlan | undefined;
+  if (!body || !isMoved(body.moved)) throw new ApiError(502, 'bad_answer', '');
+  return body;
 }
 
 export async function decideAmendment(api: Api, id: string, decision: TaxReturnDecision, currency: string): Promise<TaxReturns> {

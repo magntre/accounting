@@ -1,0 +1,8 @@
+export const notReversed = (posting: string) => `NOT EXISTS (SELECT FROM postings u
+    WHERE u.tenant_id = ${posting}.tenant_id AND u.reverses_posting_id = ${posting}.id AND u.state <> 'refused')`;
+
+export const standingWriteOff = (due: string) => `SELECT w.id FROM tax_write_offs w
+  JOIN postings q ON q.tenant_id = w.tenant_id AND q.id = w.posting_id AND q.state <> 'refused'
+  WHERE w.tenant_id = ${due}.tenant_id AND w.due_id = ${due}.id AND ${notReversed('q')}`;
+
+export const writeOffStands = (due: string) => `EXISTS (${standingWriteOff(due)})`;

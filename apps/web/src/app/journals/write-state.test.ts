@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ApiError, type Api } from '../api.ts';
 import { chooseDate, readAgain } from './journals-texts.ts';
-import { WriteStore } from './write-state.ts';
+import { taxWords, WriteStore } from './write-state.ts';
 
 const choices = { registered: false, taxCodes: [], accounts: [{ code: '6100', name: 'Rent', type: 'expense', role: null }] };
 const nzd = (amount: string) => ({ amount, currency: 'NZD' });
@@ -187,4 +187,16 @@ test('a journal for a locked date is written on the day its check named', async 
   await store.send();
   await store.send();
   assert.deepEqual(sent.slice(-2), ['/api/journals?dryRun=true', '/api/journals?bookOn=2026-04-01']);
+});
+
+test('the tax of a line is told with the side it books on, a purchase signed the other way, and nothing for none', () => {
+  const codes = (['purchase', 'sale', 'none'] as const).map((direction) => ({ code: direction, label: direction, direction, reasons: [], supplyInfo: false }));
+  const row = (line: number, code: string, amount: string) => ({ row: line, code, tax: { amount, currency: 'NZD' } });
+  const rows = [row(1, 'purchase', '1500'), row(2, 'none', '0'), row(3, 'sale', '300'), row(4, 'sale', '-300'), row(5, 'purchase', '-200')];
+  assert.deepEqual(taxWords(rows, codes, (amount) => amount), [
+    'Line 1: GST of 1500 is booked on its own line, as a debit.',
+    'Line 3: GST of 300 is booked on its own line, as a credit.',
+    'Line 4: GST of 300 is booked on its own line, as a debit.',
+    'Line 5: GST of 200 is booked on its own line, as a credit.',
+  ]);
 });

@@ -7,7 +7,8 @@ import { ApiError } from '../api.ts';
 import { API } from '../services.ts';
 import { today } from '../reports/report-texts.ts';
 import { checkUndo, choices, journal, undoJournal, type Moved } from './journals-api.ts';
-import { movedWords, problems, stateWords, undoRefused } from './journals-texts.ts';
+import { problems, stateWords, undoRefused } from './journals-texts.ts';
+import { movedWords } from '../moved-words.ts';
 import { journalSession } from './session.ts';
 import { UnlockComponent } from './unlock.component.ts';
 
@@ -96,7 +97,7 @@ import { UnlockComponent } from './unlock.component.ts';
                 @if (lock.unlocked()) {
                   <button type="button" class="go undo" [disabled]="undoing()" (click)="undo(shown.journal.id)">{{ moved() ? 'Undo, booked on ' + day(moved()!.bookedOn) : 'Undo journal' }}</button>
                 }
-                <button type="button" (click)="keep()">Keep it</button>
+                <button type="button" class="keep" (click)="keep()">Keep it</button>
               </div>
             </section>
           } @else {
@@ -200,7 +201,11 @@ export class JournalComponent {
     try {
       if (!this.moved()) {
         const late = await checkUndo(this.#api, id);
-        if (late) return this.moved.set(late);
+        if (late) {
+          this.moved.set(late);
+          this.focus('button.keep');
+          return;
+        }
       }
       await undoJournal(this.#api, id, this.moved()?.bookedOn);
       this.keep();

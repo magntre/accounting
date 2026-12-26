@@ -105,7 +105,7 @@ export class EntryStore {
     this.#state.set({ ...now, problems: [], busy: true });
     try {
       if (now.plan) {
-        await saveCoding(this.#api, id, parts, about, now.plan.plan);
+        await saveCoding(this.#api, id, parts, about, now.plan.plan, now.plan.moved?.bookedOn);
         return 'booked';
       }
       const plan = await codingPlan(this.#api, id, parts, about);

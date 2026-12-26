@@ -197,3 +197,12 @@ test('the rate is said the way round it was quoted', () => {
     assert.ok(exchangeText({ ...rate, quoted: quoted! }, 'EUR', 'NZD', 2026).includes(`= ${shown} EUR`));
   }
 });
+
+test('a line in a locked period is booked on the day that was shown', async () => {
+  const moved = { bookedOn: '2026-04-01' };
+  const { entry, sent } = await opened((path) => (path.endsWith('plan') ? [200, { ...plan, moved }] : undefined));
+  entry.change(0, { pays: { account: '4000' } });
+  await entry.go();
+  assert.equal(await entry.go(), 'booked');
+  assert.equal(sent.at(-1)![0], '/api/bank/lines/b/coding?bookOn=2026-04-01');
+});

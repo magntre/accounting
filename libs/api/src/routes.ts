@@ -58,6 +58,8 @@ export const routes = {
   salesInvoiceRefunds: 'api/sales/invoices/:id/refunds',
   salesInvoiceRefundUndo: 'api/sales/invoices/:id/refunds/:payment/undo',
   purchaseBillPaidOtherUndo: 'api/purchases/bills/:id/paid-other/:payment/undo',
+  purchaseBillWriteOff: 'api/purchases/bills/:id/write-off',
+  purchaseBillWriteOffUndo: 'api/purchases/bills/:id/write-off/:writeOff/undo',
   purchaseBillFiles: 'api/purchases/bills/:id/files',
   purchaseBillFileRemove: 'api/purchases/bills/:id/files/:file/remove',
   purchaseRepeats: 'api/purchases/repeats',
@@ -99,6 +101,7 @@ export const routes = {
   taxReturnUntaken: 'api/tax/returns/:id/untaken',
   taxAmendments: 'api/tax/returns/:id/amendments',
   taxReturnOutcome: 'api/tax/returns/:id/outcome',
+  taxReturnOutcomePlan: 'api/tax/returns/:id/outcome/plan',
   payrollAccounts: 'api/payroll/accounts',
   payrollUnbooked: 'api/payroll/runs/unbooked',
 } as const;
@@ -128,6 +131,7 @@ export const shownPermissions = [
   'purchases.read',
   'purchases.drafts.write',
   'purchases.drafts.approve',
+  'purchases.bills.pay',
   'bills.supply_info.record',
   'documents.files.add',
   'documents.files.remove',
@@ -398,6 +402,7 @@ export type CodingChoices = {
   }[];
   accounts: { code: string; name: string; type: string; role: string | null }[];
   documents: { id: string; kind: 'invoice' | 'bill'; number: string; party: string; date: string; outstanding: Money }[];
+  foreignDocuments?: CodingChoices['documents'];
   last: { account?: string; tax?: string; reason?: string; contact: { id: string; name: string } | null } | null;
 };
 
@@ -757,7 +762,7 @@ export type TaxLateItem = TaxReturnItem & {
   included: boolean;
 };
 
-export type TaxReturnFiling = { previewId: string; filedOn: string; reference?: string; note?: string };
+export type TaxReturnFiling = { previewId: string; filedOn: string; reference?: string; note?: string; bookOn?: string };
 
 export type TaxReturnRecord = {
   id: string;
@@ -781,7 +786,9 @@ export type TaxReturnUntaken = { items: TaxReturnItem[] };
 
 export type TaxAmendmentAsked = { dueIds: string[]; requestedOn: string; reference?: string; note?: string };
 
-export type TaxReturnDecision = { outcome: 'accepted' | 'declined'; decidedOn: string };
+export type TaxReturnDecision = { outcome: 'accepted' | 'declined'; decidedOn: string; bookOn?: string };
+
+export type TaxOutcomePlan = { moved?: Moved };
 
 export type TaxReturns = { returns: TaxReturnRecord[]; next: TaxPeriod | null };
 
@@ -794,6 +801,7 @@ export type TaxReturnPreview = {
   boxes: Record<string, Money>;
   toPay: Money;
   rounding: Money;
+  moved?: Moved;
   lines: TaxReturnItem[];
   unfiled: { count: number; items: TaxReturnItem[] };
   unclaimed: TaxReturnItem[];
@@ -856,6 +864,13 @@ export type Moved = {
 };
 export type JournalPlan = { date: string; tax: { row: number; code: string; tax: Money }[]; moved?: Moved };
 export type JournalUndoPlan = { moved?: Moved };
+export type BillPaymentPlan = {
+  date: string;
+  entry: EntryLineView[];
+  tax: { row: number; code: string; net: Money; tax: Money; gross: Money }[];
+  dueDay?: string;
+  moved?: Moved;
+};
 export type JournalSaved = { journal: JournalEntry };
 export type JournalChoices = {
   registered: boolean;
@@ -1003,7 +1018,7 @@ export type DocumentEvent = {
     | 'paid'
     | 'payment_undone'
     | 'credited'
-    | 'supply_information'
+    | 'supply_information' | 'tax_written_off' | 'tax_write_off_undone'
     | 'voided';
   by: string | null;
   name: string | null;

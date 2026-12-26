@@ -1,4 +1,4 @@
-import { documentShows, routes, type DocumentDetail, type DocumentList, type DocumentPayment, type DocumentRow, type DocumentShow, type Money } from '../../../../../libs/api/src/routes.ts';
+import { documentShows, routes, type BillPaymentPlan, type DocumentDetail, type DocumentList, type DocumentPayment, type DocumentRow, type DocumentShow, type Money } from '../../../../../libs/api/src/routes.ts';
 import { badAnswer } from '../../../../../libs/web/src/api.ts';
 import type { Api } from '../api.ts';
 
@@ -36,9 +36,28 @@ export async function documentPage(api: Api, kind: Kind, before: string | null, 
   return body as DocumentList;
 }
 
+const atBill = (route: string, id: string, payment = '') => `/${route.replace(':id', encodeURIComponent(id)).replace(':payment', encodeURIComponent(payment))}`;
+const named = (bookOn?: string) => (bookOn ? `?bookOn=${encodeURIComponent(bookOn)}` : '');
+
+export async function payOther(api: Api, id: string, paid: { id: string; date: string; account: string; amount: string }, bookOn?: string): Promise<void> {
+  await api.post(`${atBill(routes.purchaseBillPaidOther, id)}${named(bookOn)}`, paid);
+}
+
+export async function planOtherPayment(api: Api, id: string, paid: { id: string; date: string; account: string; amount: string }): Promise<BillPaymentPlan> {
+  const body = (await api.post(`${atBill(routes.purchaseBillPaidOther, id)}?dryRun=true`, paid)) as Partial<BillPaymentPlan> | undefined;
+  if (!Array.isArray(body?.entry) || !body.entry.every((line) => text(line.code) && text(line.name) && isMoney(line.amount))) throw badAnswer();
+  if (!Array.isArray(body.tax) || !body.tax.every((row) => text(row.code) && isMoney(row.net) && isMoney(row.tax))) throw badAnswer();
+  return body as BillPaymentPlan;
+}
+
+export async function takeBackOther(api: Api, id: string, payment: string, bookOn?: string): Promise<void> {
+  await api.post(`${atBill(routes.purchaseBillPaidOtherUndo, id, payment)}${named(bookOn)}`, {});
+}
+
 const eventKinds = {
   entered: false, received: false, approved: false, booked: false, file_added: false, file_removed: false,
   paid: true, payment_undone: true, credited: true, supply_information: false, voided: false,
+  tax_written_off: true, tax_write_off_undone: true,
 } satisfies Record<DocumentDetail['history'][number]['what'], boolean>;
 
 export async function oneDocument(api: Api, kind: Kind, id: string): Promise<DocumentDetail> {

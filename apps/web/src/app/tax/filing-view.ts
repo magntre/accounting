@@ -4,6 +4,8 @@ import type { ApiError } from '../api.ts';
 import type { TaxReturnFiling, TaxReturnRecord, TaxReturns } from '../../../../../libs/api/src/routes.ts';
 
 const refusals: Record<string, string> = {
+  period_locked: 'What is locked has changed since you looked, so nothing was recorded. Check the day shown now, then record it again.',
+  book_on: 'What is locked has changed since you looked, so nothing was recorded. Check the day shown now, then record it again.',
   no_preview: 'What this preview listed has changed. Check the figures again, then record it.',
   period_open: 'This period has not ended yet.',
   filed: 'A return for this period is already recorded. It is listed under Recorded returns.',
@@ -21,6 +23,8 @@ const refusals: Record<string, string> = {
   date: 'This is not a date that can be recorded. Choose the date again.',
   length: 'The reference or the note is too long.',
 };
+
+export const roundingBooked = 'The difference between box 15 and the GST of the lines is booked with it.';
 
 export function filingProblem(error: ApiError): string {
   const known = error.details.find(({ code }) => Object.hasOwn(refusals, code));
@@ -56,8 +60,8 @@ export const problemWords = ({ end, words }: { readonly end: string; readonly wo
 
 export const withReference = (words: string, { requestId }: ApiError) => (requestId ? `${words} Reference: ${requestId}` : words);
 
-export function filingOf(previewId: string, filedOn: string, reference: string, note: string): TaxReturnFiling {
-  return { previewId, filedOn, ...(reference.trim() && { reference: reference.trim() }), ...(note.trim() && { note: note.trim() }) };
+export function filingOf(previewId: string, filedOn: string, reference: string, note: string, bookOn?: string): TaxReturnFiling {
+  return { previewId, filedOn, ...(bookOn && { bookOn }), ...(reference.trim() && { reference: reference.trim() }), ...(note.trim() && { note: note.trim() }) };
 }
 
 export type Standing = { readonly kind: 'open' | 'due' | 'none' } | { readonly kind: 'earlier'; readonly end: string; readonly ending: string };

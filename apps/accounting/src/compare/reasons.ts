@@ -12,7 +12,7 @@ import { bookedAfter } from '../reports/booked-later.ts';
 import { unsettledTo } from '../reports/reports.ts';
 
 export type What = 'uncoded' | 'unbooked' | 'later' | 'draft' | 'held';
-export type Seen = { what: What; code: string; amount: bigint; earlierYear: boolean };
+export type Seen = { what: What; code: string; amount: bigint; earlierYear: boolean; of?: string };
 
 const entries = (what: What, postings: string, dated: string, only = 'true') => `
   SELECT '${what}' AS what, a.code, ${dated} < $4 AS "earlierYear",
@@ -43,10 +43,11 @@ const waitingDrafts = `SELECT ${draftColumns}, contact_id AS "contactId" FROM bi
   WHERE tenant_id = $1 AND discarded_at IS NULL AND approved_at IS NULL AND bill_date <= $2
   ORDER BY bill_date, id`;
 
-export function billReasons({ date, entry }: Bill, accounts: { id: string; code: string }[], yearFrom: Day): Seen[] {
+export function billReasons({ date, entry, party }: Bill, accounts: { id: string; code: string }[], yearFrom: Day, number?: string | null): Seen[] {
   const codes = new Map(accounts.map(({ id, code }) => [id, code]));
   return entry.lines.map(({ account, side, amount }) => ({
     what: 'draft',
+    of: `${[party, number].filter(Boolean).join(' ')} of ${date}`,
     code: codes.get(account)!,
     amount: side === 'debit' ? -amount : amount,
     earlierYear: date < yearFrom,
@@ -64,7 +65,7 @@ async function draftReasons(client: PoolClient, tenant: string, date: Day, curre
     if ('refused' in bill || bill.currency !== currency) continue;
     const known = contactId ?? (await contactNamed(client, tenant, tidyName(bill.party)))?.id ?? null;
     if (await taken(client, tenant, draft.id, bill, known)) continue;
-    seen.push(...billReasons(bill, books.accounts, yearFrom));
+    seen.push(...billReasons(bill, books.accounts, yearFrom, draft.number));
   }
   return seen;
 }

@@ -60,6 +60,7 @@ export const loadOrder = [
   'allocations',
   'tax_rows',
   'tax_dues',
+  'tax_write_offs',
   'return_items',
 ];
 

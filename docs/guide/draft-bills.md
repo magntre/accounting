@@ -19,7 +19,7 @@ Where a line has a tax code, say under **Tax invoice** whether you hold the
 supplier's tax invoice. The page then shows **What will be booked**: the accounts
 with their debits and credits, the booking and due dates, the supplier, the tax
 and any exchange rate. Looking at it books nothing. If the bill cannot be
-approved yet, it says why instead.
+approved yet, it says why instead and **Approve** is off.
 
 Look over the lines, then choose **Approve**. This books the bill, and you see
 it. If the books cannot take it, the bill's page says so. You only see the
@@ -48,9 +48,10 @@ currency](coding-bank-lines.md#a-line-of-a-us-dollar-or-euro-account). A payment
 from your NZ dollar account cannot be coded in the browser yet: the person who
 runs the server [does that](../operator/bank-accounts-and-coding.md#paying-a-document-in-eur-or-usd).
 
-If the books are locked on the bill's date, nothing is approved yet: the refusal
-names the first open day. The bill keeps its date; only the entry in the books is
-made on that day. The page has no button for that day yet.
+If the books are locked on the bill's date, the page says so before anything is
+booked, and the button reads **Approve, booked on** the first open day. The bill
+keeps its date; only the entry in the books is made on that day. See [a date the
+books are locked for](journals.md#a-date-the-books-are-locked-for).
 
 ## Discarding a draft
 
@@ -120,7 +121,8 @@ you void bills.
 - A bill with a payment on it cannot be voided. Undo the payment first.
 - If the books are locked on the bill's date, nothing is voided yet. The page
   names the first open day, and **Void it, booked on** that day voids the bill
-  and books the reversal then.
+  and books the reversal then. The cursor moves to **Keep it**, so pressing
+  Enter again voids nothing.
 - If the ledger does not take the reversal, the bill's page says so. Choose
   **Book the reversal** before you leave the page: a void bill is no longer in
   the lists.

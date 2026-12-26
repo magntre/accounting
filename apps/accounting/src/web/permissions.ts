@@ -70,6 +70,7 @@ export const loadRates = 'rates.import';
 export const readTaxReturns = 'tax.returns.read';
 export const exportTaxReturns = 'tax.returns.export';
 export const recordSupply = 'bills.supply_info.record';
+export const writeOffBillTax = 'bills.tax.write_off';
 export const fileTaxReturns = 'tax.returns.file';
 export const readPayrollAccounts = 'payroll.accounts.read';
 export const changePayrollAccounts = 'payroll.accounts.update';
@@ -148,6 +149,7 @@ const owner = [
   readTaxReturns,
   exportTaxReturns,
   recordSupply,
+  writeOffBillTax,
   fileTaxReturns,
   readPayrollAccounts,
   changePayrollAccounts,

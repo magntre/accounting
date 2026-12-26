@@ -60,6 +60,7 @@ export async function standInAmendment(page: Page): Promise<void> {
   await page.route('**/api/tax/returns/r/untaken', (route) => route.fulfill({ json: { items: [item('late', '2026-02-20', 'standard_sale', '11500', '1500', 'Late sale')] } }));
   await page.route('**/api/tax/returns/r/amendments', (route) => route.fulfill({ json: answer() }));
   await page.route('**/api/tax/returns/a', (route) => route.fulfill({ json: { ...request, lines: [], late: [] } }));
+  await page.route('**/api/tax/returns/a/outcome/plan', (route) => route.fulfill({ json: {} }));
   await page.route('**/api/tax/returns/a/outcome', (route) => {
     request = { ...request, state: 'accepted', decidedOn: '2026-04-09' };
     return route.fulfill({ json: answer() });

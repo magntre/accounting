@@ -20,6 +20,16 @@ function failure(error: unknown): ApiError {
   throw error;
 }
 
+export function taxWords(rows: JournalPlan['tax'], codes: JournalChoices['taxCodes'], figure: (amount: string) => string): string[] {
+  return rows.flatMap(({ row, code, tax }) => {
+    const amount = BigInt(tax.amount);
+    if (!amount) return [];
+    const purchase = codes.some((each) => each.code === code && each.direction === 'purchase');
+    const side = amount < 0n === purchase ? 'credit' : 'debit';
+    return [`Line ${row}: GST of ${figure(String(amount < 0n ? -amount : amount))} is booked on its own line, as a ${side}.`];
+  });
+}
+
 function keptCode(allowed: JournalChoices['taxCodes'], chosen: string): string {
   const [only, ...others] = allowed;
   if (only && !others.length) return only.code;

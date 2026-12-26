@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import type { TaxAmendmentAsked, TaxReturnDecision, TaxReturnUntaken } from '../../../../libs/api/src/routes.ts';
+import type { Late } from '../books/first-open-day.ts';
 import type { Send } from '../books/submit-opening.ts';
 import type { Day, ReturnFigures } from '../countries/tax.ts';
 import { isTenant as isUuid, type Database } from '../database/database.ts';
@@ -34,9 +35,14 @@ export function judgeRequest({ end, today, requestedOn, open, waiting }: Asking)
   if (waiting) return refused({ code: 'unsettled', message: 'a posting of this period is not booked in the ledger' });
 }
 
+function judgeWaiting({ state, outcome }: Version): Refused | undefined {
+  if (state !== 'requested') return refused({ code: 'not_requested', message: 'that return is not a request' });
+  if (outcome) return refused({ code: 'decided', message: 'the outcome of that request is already recorded' });
+}
+
 export function judgeDecision(version: Version, decidedOn: Day, today: Day): Refused | undefined {
-  if (version.state !== 'requested') return refused({ code: 'not_requested', message: 'that return is not a request' });
-  if (version.outcome) return refused({ code: 'decided', message: 'the outcome of that request is already recorded' });
+  const settled = judgeWaiting(version);
+  if (settled) return settled;
   if (decidedOn < version.requestedOn! || decidedOn > today) {
     return refused({ code: 'decided_on', message: 'the date of the outcome is not before the request or in the future' });
   }
@@ -151,6 +157,22 @@ export async function requestAmendment(
   });
 }
 
+export async function acceptedRounding(
+  database: Database,
+  tenant: string,
+  id: string,
+): Promise<{ end: Day; rounding: bigint } | Refused | undefined> {
+  return database.withTenant(tenant, async (client) => {
+    const read = await known(client, tenant, id);
+    if (!read || 'refused' in read) return read;
+    const { version, found } = read;
+    const settled = judgeWaiting(version);
+    if (settled) return settled;
+    const figures = await figuresOn(client, tenant, found, version, await duesOf(client, tenant, id));
+    return 'refused' in figures ? figures : { end: version.end, rounding: figures.rounding };
+  });
+}
+
 export async function decideAmendment(
   database: Database,
   send: Send | null,
@@ -158,6 +180,7 @@ export async function decideAmendment(
   id: string,
   { outcome, decidedOn }: TaxReturnDecision,
   { by, now }: Recorder,
+  late: Late,
 ): Promise<{ id: string } | Refused | undefined> {
   const done = await whole(database, tenant, async (client) => {
     const read = await known(client, tenant, id);
@@ -175,7 +198,7 @@ export async function decideAmendment(
     } else {
       const figures = await figuresOn(client, tenant, found, version, await duesOf(client, tenant, id));
       if ('refused' in figures) return figures;
-      const unposted = await saveRounding(client, tenant, id, version.end, figures.rounding);
+      const unposted = await saveRounding(client, tenant, id, { end: version.end, rounding: figures.rounding }, late);
       if (unposted) return unposted;
     }
     await record(client, { tenant, at: now, by, action: `tax_amendment_${outcome}`, subject: id });

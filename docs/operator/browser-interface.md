@@ -62,7 +62,9 @@ all addresses together get ten times that. The `/oauth` paths and the first meta
 in OAuth's own shape, `temporarily_unavailable` for a 429. Tokens are looked up two at a time, apart
 from the sign-in's own lookups; with 100 waiting, a further one fails and is logged as
 `LookupsBusy`. The server fetches the document an assistant names itself with, over HTTPS from the
-allowed hosts only, so it needs that way out. It does not start with `NODE_USE_ENV_PROXY`.
+allowed hosts only, so it needs that way out. It does not start with `NODE_USE_ENV_PROXY`. The server is no identity
+provider: an assistant that asks for `openid` is answered as if it had not, and gets no identity
+token. The metadata does not name that scope.
 
 An allowed assistant calls `POST /api/mcp` (Model Context Protocol 2025-11-25 and 2026-07-28) with
 its token. It takes no cookie, and no other route takes the token. It books nothing:

@@ -121,6 +121,66 @@ test('a draft bill is approved and then voided by keyboard', async ({ page }) =>
   expect(voids).toEqual([{ reason: 'Entered twice' }]);
 });
 
+const owedBill = '1f0c0000-0000-4000-8000-000000000002';
+const otherPlan = { date: '2026-07-10', dueDay: '2026-07-10', tax: [], entry: [{ code: '900', name: 'Director loan', side: 'credit', amount: { amount: '11500', currency: 'NZD' } }] };
+
+async function paidAnotherWay(page: Parameters<typeof draftBill>[0]) {
+  await draftBill(page);
+  await page.route('**/api/session', (route) => route.fulfill({ json: { user: { name: 'Robin Vale' }, permissions: ['purchases.bills.pay'], currency: 'NZD', decimals: 2, timeZone: 'Pacific/Auckland' } }));
+  const payments: { id: string; date: string; amount: { amount: string; currency: string }; from: 'other'; booked: 'booked'; bankLine: null; refusal: null }[] = [];
+  await page.route(`**/api/purchases/bills/${owedBill}`, (route) => route.fulfill({
+    json: { ...detail, id: owedBill, number: draft.number, party: draft.supplier, payments, voided: null, actions: payments.length ? ['undo_payment'] : [] },
+  }));
+  await page.route('**/api/journals/choices', (route) => route.fulfill({
+    json: { registered: true, taxCodes: [], accounts: [{ code: '900', name: 'Director loan', type: 'liability', role: null }] },
+  }));
+  await page.route(`**/api/purchases/bills/${owedBill}/paid-other`, (route) => {
+    const { id, date, amount } = route.request().postDataJSON() as { id: string; date: string; amount: string };
+    payments.push({ id, date, amount: { amount, currency: detail.owing.currency }, from: 'other', booked: 'booked', bankLine: null, refusal: null });
+    return route.fulfill({ json: { id } });
+  });
+  await page.route(`**/api/purchases/bills/${owedBill}/paid-other/*/undo`, (route) => {
+    const id = route.request().url().split('/').at(-2);
+    payments.splice(0, payments.length, ...payments.filter((payment) => payment.id !== id));
+    return route.fulfill({ json: { id } });
+  });
+  await page.route(`**/api/purchases/bills/${owedBill}/paid-other?dryRun=true`, (route) => route.fulfill({ json: otherPlan }));
+}
+
+test('a bill is paid from other money and taken back by keyboard', async ({ page }) => {
+  await paidAnotherWay(page);
+  await page.goto(`/purchases/bills/${owedBill}`);
+
+  await page.getByRole('button', { name: 'Paid another way' }).press('Enter');
+  await expect(page.getByLabel('From which account?')).toBeFocused();
+  await page.getByLabel('From which account?').selectOption('900');
+  await expect(page.getByRole('table', { name: 'What will be booked' })).toContainText('900 Director loan');
+  await expect(page.getByRole('table', { name: 'What will be booked' })).toContainText('115.00');
+  await page.getByRole('button', { name: 'Record the payment' }).press('Enter');
+  await expect(page.getByRole('table', { name: 'Payments' })).toContainText('Other money');
+
+  await page.getByRole('button', { name: 'Take back' }).press('Enter');
+  await expect(page.getByRole('button', { name: 'Keep it' })).toBeFocused();
+  await page.getByRole('button', { name: 'Take it back' }).press('Enter');
+  await expect(page.getByText('No payments yet.')).toBeVisible();
+});
+
+test('a locked day first seen as Record is pressed moves to Cancel, so Enter again records nothing', async ({ page }) => {
+  await paidAnotherWay(page);
+  let looks = 0;
+  await page.route(`**/api/purchases/bills/${owedBill}/paid-other?dryRun=true`, (route) =>
+    ++looks === 1 ? undefined : route.fulfill({ json: { ...otherPlan, moved: { bookedOn: '2026-08-01' } } }));
+  await page.goto(`/purchases/bills/${owedBill}`);
+
+  await page.getByRole('button', { name: 'Paid another way' }).press('Enter');
+  await page.getByLabel('From which account?').selectOption('900');
+  await page.getByRole('button', { name: 'Record the payment' }).press('Enter');
+  await expect(page.getByRole('button', { name: 'Cancel' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: 'Paid another way' })).toBeFocused();
+  await expect(page.getByText('No payments yet.')).toBeVisible();
+});
+
 test('a draft bill asks before it is discarded', async ({ page }) => {
   const drafts = [draft];
   await draftBill(page, true);

@@ -61,6 +61,11 @@ export function assistantAccess(settings: Settings) {
     fetch: settings.fetch ?? globalThis.fetch,
     fetchResponseBodyLimits: { 'client_id metadata document': 5 * 1024 },
     pkce: { required: () => true },
+    extraParams: {
+      scope(ctx: { oidc: { params: { scope?: string } } }, asked?: string) {
+        ctx.oidc.params.scope = asked?.split(' ').filter((scope) => scope !== 'openid').join(' ') || undefined;
+      },
+    },
     extraClientMetadata: {
       properties: ['application_type'],
       validator: (_: unknown, __: string, ___: unknown, client: Record<string, unknown>) => {
@@ -126,6 +131,12 @@ export function assistantAccess(settings: Settings) {
     },
   });
   provider.proxy = true;
+  provider.use(async (ctx, next) => {
+    await next();
+    if (ctx.oidc?.route !== 'discovery') return;
+    const metadata = ctx.body as { scopes_supported: string[] };
+    ctx.body = { ...metadata, scopes_supported: metadata.scopes_supported.filter((scope) => scope !== 'openid') };
+  });
   provider.on('server_error', ({ res }, error) => settings.failed?.(error, res));
   const serve = provider.callback();
   const here = (request: IncomingMessage) => {

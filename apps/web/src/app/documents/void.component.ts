@@ -1,6 +1,7 @@
-import { afterNextRender, Component, computed, ElementRef, inject, Injector, input, output, signal } from '@angular/core';
+import { Component, computed, ElementRef, inject, Injector, input, output, signal } from '@angular/core';
 import { formatDay } from '../../../../../libs/web/src/format.ts';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
+import { focusAfterRender } from '../../../../../libs/web/src/focus.ts';
 import { today } from '../reports/report-texts.ts';
 import { API, SESSION } from '../services.ts';
 import { VoidStore, voidLabel } from './void-state.ts';
@@ -34,7 +35,7 @@ import { VoidStore, voidLabel } from './void-state.ts';
         }
         <div>
           <button type="submit" [disabled]="store.sending()">{{ label(kept(), openDay()) }}</button>
-          <button type="button" class="quiet" [disabled]="store.sending()" (click)="ask(false)">Keep it</button>
+          <button type="button" class="quiet" data-keep [disabled]="store.sending()" (click)="ask(false)">Keep it</button>
         </div>
       </form>
     } @else {
@@ -87,7 +88,7 @@ export class VoidBillComponent {
   protected ask(asking: boolean): void {
     this.asking.set(asking);
     this.store.forget();
-    afterNextRender(() => this.#host.nativeElement.querySelector<HTMLElement>(asking ? 'input, [type=submit]' : '[data-ask]')?.focus(), { injector: this.#injector });
+    focusAfterRender(this.#host.nativeElement, asking ? 'input, [type=submit]' : '[data-ask]', this.#injector);
   }
 
   protected write(event: Event): void {
@@ -96,6 +97,8 @@ export class VoidBillComponent {
 
   protected async send(event: Event): Promise<void> {
     event.preventDefault();
-    if ((await this.store.send(this.id(), this.#year(), this.kept())) === 'done') this.done.emit();
+    const before = this.openDay();
+    if ((await this.store.send(this.id(), this.#year(), this.kept())) === 'done') return this.done.emit();
+    if (this.openDay() && this.openDay() !== before) focusAfterRender(this.#host.nativeElement, '[data-keep]', this.#injector);
   }
 }

@@ -5,7 +5,7 @@ import type { Database } from '../database/database.ts';
 import { today } from '../dates.ts';
 import type { Ledger } from '../ledger.ts';
 import { balanceDates } from './balance-dates.ts';
-import { bookingDay, lateWords, yearMoved, type Booking, type Late } from './first-open-day.ts';
+import { bookingDay, dayToName, lateWords, yearMoved, type Booking, type Late } from './first-open-day.ts';
 import type { Original } from './reversal.ts';
 import { isFiled } from '../tax/filed.ts';
 import { periodHolding } from '../tax/return-preview.ts';
@@ -68,6 +68,16 @@ export async function movedPlan(
     const gst = gstDay === undefined ? undefined : await gstPeriod(client, tenant, gstDay);
     return { bookedOn: booking.date, ...(years && { years }), ...(gst && { gst }) };
   });
+}
+
+export async function roundingMoved(
+  database: Database,
+  tenant: string,
+  end: string,
+  late: Late,
+): Promise<Moved | undefined> {
+  const open = dayToName(end, late);
+  return open ? movedPlan(database, tenant, { date: open, trueDate: end }, true, undefined) : undefined;
 }
 
 export async function previewUndo(

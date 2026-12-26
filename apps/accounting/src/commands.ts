@@ -112,6 +112,7 @@ const usage = `usage: accounting migrate | check | serve | listen
        accounting books restore --tenant T --from FILE [--dry-run] [--by NAME]
        accounting accounts import --tenant T [--mapping JSON] [--by NAME] < chart.csv
        accounting opening-balances --tenant T --date D [--mapping JSON] [--book [--difference=X]] [--by NAME] < balances.csv
+       accounting opening add --tenant T [--book [--difference=X]] [--by NAME] < balances.csv
        accounting reverse --tenant T --posting KEY [--book] [--book-on DAY] [--by NAME]
        accounting journal book --tenant T [--book] [--book-on DAY] [--by NAME] < journal.json
        accounting bank add --tenant T --account CODE --label L [--currency C] [--first-date D] [--kind call|term] [--by NAME] < mapping.json
@@ -141,12 +142,14 @@ const usage = `usage: accounting migrate | check | serve | listen
        accounting tax set --tenant T --from D --basis payments --filing-months N --cycle-end M [--by NAME]
        accounting tax show --tenant T
        accounting tax mark-external --tenant T --period D [--by NAME]
-       accounting tax post-rounding --tenant T --period D [--by NAME]
+       accounting tax post-rounding --tenant T --period D [--book-on DAY] [--by NAME]
        accounting rates import --tenant T [--confirm] [--by NAME] < rates.csv
        accounting rates add --tenant T --currency C --date D --quote Q --rate R --source S [--confirm] [--by NAME]
        accounting rates list --tenant T [--currency C [--date D]]
        accounting fx position --tenant T --date D
+       accounting fx check --tenant T --date D
        accounting compare trial-balance --tenant T --date D --mapping JSON < file.csv
+       accounting compare gst-return --tenant T --period-end D --boxes 5=N,11=N,15=N
        accounting history import --tenant T --kind tb|gl --year-end D --mapping JSON [--commit] [--by NAME] < file.csv
        accounting history list --tenant T
        accounting history withdraw --tenant T --import ID --reason R [--by NAME]
@@ -171,7 +174,7 @@ const outside: Record<string, Arguments> = {
 };
 
 function parse(argv: string[]): { name: string; values: Values } | undefined {
-  const words = ['accounts', 'assistants', 'bank', 'bills', 'books', 'compare', 'gateways', 'held', 'history', 'journal', 'open-items', 'outbox', 'pay-runs', 'payroll-accounts', 'rates', 'tax', 'users'].includes(argv[0]) ? 2 : 1;
+  const words = ['accounts', 'assistants', 'bank', 'bills', 'books', 'compare', 'gateways', 'held', 'history', 'journal', 'open-items', 'opening', 'outbox', 'pay-runs', 'payroll-accounts', 'rates', 'tax', 'users'].includes(argv[0]) ? 2 : 1;
   const name = argv.slice(0, words).join(' ');
   const command: Arguments | undefined =
     Object.hasOwn(outside, name) ? outside[name] : Object.hasOwn(commands, name) ? commands[name] : undefined;

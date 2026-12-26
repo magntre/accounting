@@ -52,6 +52,7 @@ const names: Record<string, string> = {
   credit: 'Credit note',
   paid_other: 'Bill payment',
   refund: 'Refund',
+  tax_writeoff: 'GST not claimed',
 };
 
 const again: Record<string, string> = {
@@ -63,6 +64,7 @@ const again: Record<string, string> = {
   void: 'Void the bill again.',
   paid_other: 'Record the payment on the bill again.',
   refund: 'Record the refund on the invoice again.',
+  tax_writeoff: 'Write the tax off on the bill again.',
 };
 
 const inWords = (day: string) =>

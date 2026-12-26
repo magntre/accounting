@@ -2,8 +2,10 @@ import type { Database } from '../database/database.ts';
 import { readHistory, type Row } from '../history/read.ts';
 import { rateOn } from '../fx/rates.ts';
 import type { Rate } from '../fx/rate.ts';
+import { formatAmount } from '../money.ts';
 import { refused, refusedAll, type Refused } from '../refusal.ts';
 import { placedEverywhere } from '../reports/imported.ts';
+import { mostDocuments, openOn } from '../reports/owed.ts';
 import { held, movement, type Net, type PlacedAccount } from '../reports/profit-and-loss.ts';
 import { books } from '../reports/reports.ts';
 import { foreignHeld, translate } from '../reports/translate.ts';
@@ -15,12 +17,13 @@ import { seenReasons, type Seen } from './reasons.ts';
 export const cents = 5n;
 
 export type Ours = { at: Net; yearBefore: Net; unrealised: bigint; converted: string[] };
-export type Line = { code: string | null; name: string; theirs: bigint; ours: bigint; foreign: boolean; seen: Reason[] };
-export type Reason = Pick<Seen, 'what' | 'amount'>;
+export type Line = { code: string | null; name: string; theirs: bigint; ours: bigint; foreign: boolean; seen: Reason[]; open: string[] };
+export type Reason = Pick<Seen, 'what' | 'amount' | 'of'>;
+export type Open = { kind: 'invoice' | 'bill'; number: string; date: string; currency: string; total: string; paid: string };
 export type Comparison = { differences: Line[]; small: Line[]; unmatched: { code: string; name: string; theirs: bigint }[]; monthColumn: boolean };
 
 const profit = ({ type }: PlacedAccount) => type === 'income' || type === 'expense';
-const size = (amount: bigint) => (amount < 0n ? -amount : amount);
+export const size = (amount: bigint) => (amount < 0n ? -amount : amount);
 
 export function unknownCodes(chart: PlacedAccount[], { file, retained, unrealised, together }: CompareMapping): Refused | undefined {
   const known = new Set(chart.map(({ code }) => code));
@@ -43,7 +46,7 @@ export function compareBalances(
   const byCode = new Map(chart.map((account) => [account.code, account]));
   const lineOf = (code: string | null, name: string) => {
     const key = code === null ? `none ${name}` : (group.get(code) ?? code);
-    const found = lines.get(key) ?? { code: code === null ? null : key, name, theirs: 0n, ours: 0n, foreign: false, seen: [], profit: false };
+    const found = lines.get(key) ?? { code: code === null ? null : key, name, theirs: 0n, ours: 0n, foreign: false, seen: [], open: [], profit: false };
     lines.set(key, found);
     return found;
   };
@@ -73,7 +76,8 @@ export function compareBalances(
   if (earlier) {
     const retained = mapping.retained && byCode.get(mapping.retained);
     if (!retained) {
-      return refused({ code: 'no_retained', message: 'there are profits of earlier years: the mapping names retained, the account that holds them' });
+      const message = `there are profits of earlier years, ${formatAmount(earlier, currency)} with debits positive: name in retained an account of ours to hold them, an equity account when the chart has none for them, and map theirs to it in accounts`;
+      return refused({ code: 'no_retained', message });
     }
     add(retained, earlier);
   }
@@ -95,17 +99,21 @@ export function compareBalances(
     line.profit ||= profit(account);
   }
 
-  for (const { what, code, amount, earlierYear } of seen) {
+  for (const { what, code, amount, earlierYear, of } of seen) {
     const account = byCode.get(code);
     const counted = account && earlierYear && profit(account) ? mapping.retained : code;
     const line = counted === undefined ? undefined : lines.get(group.get(counted) ?? counted);
     if (!line) continue;
-    const reason = line.seen.find((found) => found.what === what);
+    const reason = line.seen.find((found) => found.what === what && found.of === of);
     if (reason) reason.amount += amount;
-    else line.seen.push({ what, amount });
+    else line.seen.push({ what, amount, ...(of && { of }) });
   }
 
   const all = [...lines.values()].sort((left, right) => Number(left.code === null) - Number(right.code === null) || (left.code ?? '').localeCompare(right.code ?? '') || left.name.localeCompare(right.name));
+  for (const line of all) {
+    const members = mapping.together.find((codes) => codes.join(' + ') === line.code);
+    if (members) line.name = members.map((code) => byCode.get(code)!.name).join(' + ');
+  }
   const differing = all.filter(({ theirs, ours: mine }) => theirs !== mine);
   const small = differing.filter(({ theirs, ours: mine }) => size(mine - theirs) <= cents);
   const earned = all.filter((line) => line.profit && (line.theirs || line.ours));
@@ -117,6 +125,27 @@ export function compareBalances(
     unmatched,
     monthColumn: earned.length >= 3 && off.length * 4 >= earned.length * 3,
   };
+}
+
+export const unexplained = ({ theirs, ours, seen }: Line) => seen.reduce((left, reason) => left - reason.amount, ours - theirs);
+
+export function openOfTheSame(chart: PlacedAccount[], currency: string, lines: Line[], documents: Open[]): void {
+  for (const [kind, role, sign] of [['invoice', 'receivable', 1n], ['bill', 'payable', -1n]] as const) {
+    const code = chart.find((account) => account.role === role)?.code;
+    const line = lines.find((found) => code !== undefined && found.code?.split(' + ').includes(code));
+    if (!line || line.seen.some(({ amount }) => amount)) continue;
+    const wanted = unexplained(line) * sign;
+    line.open = documents
+      .filter((document) => document.kind === kind && document.currency === currency && BigInt(document.total) - BigInt(document.paid) === wanted)
+      .map(({ number, date }) => `${kind} ${number} of ${date}`);
+  }
+}
+
+export function otherWayRound(lines: Line[]): (readonly [Line, Line])[] {
+  const bare = lines.filter((line) => line.code !== null && line.seen.every(({ amount }) => !amount));
+  return [...Map.groupBy(bare, (line) => size(unexplained(line))).values()].flatMap(([first, second, third]) =>
+    first && second && !third && unexplained(first) === -unexplained(second) ? [[first, second] as const] : [],
+  );
 }
 
 export type Compared = Comparison & { date: string; currency: string; waiting: number };
@@ -174,5 +203,8 @@ export async function compareTrialBalance(
   };
   const seen = await database.withTenant(tenant, (client) => seenReasons(client, tenant, date, currency, yearStart(date, history)));
   const compared = compareBalances(chart, currency, ours, file.rows, mapping, seen);
-  return 'refused' in compared ? compared : { ...compared, date, currency, waiting: unsettled.count };
+  if ('refused' in compared) return compared;
+  const { rows: documents } = await database.withTenant(tenant, (client) => client.query<Open>(openOn, [tenant, date]));
+  if (documents.length <= mostDocuments) openOfTheSame(chart, currency, compared.differences, documents);
+  return { ...compared, date, currency, waiting: unsettled.count };
 }

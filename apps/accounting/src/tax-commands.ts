@@ -1,6 +1,7 @@
 import { exit, refuse, type Command } from './command.ts';
 import { isDate, today } from './dates.ts';
 import { delivery, send } from './posting-commands.ts';
+import { lateFor, lateLines } from './books/late.ts';
 import { markExternal, postRoundingAgain } from './tax/filing.ts';
 import { refused } from './refusal.ts';
 import { setRole } from './tax/roles.ts';
@@ -72,13 +73,16 @@ const external: Command = {
 
 const rounding: Command = {
   required: ['tenant', 'period'],
+  optional: ['book-on'],
   writes: true,
   ledger: () => true,
-  act: async (services, { tenant, period, by }, output) => {
+  act: async (services, { tenant, period, by, 'book-on': bookOn }, output) => {
     if (!isDate(period!)) return refuse(refused({ code: 'date', message: '--period is the last day, as YYYY-MM-DD' }), output);
     const recorder = { by: { operator: by ?? 'operator' }, now: new Date() };
-    const result = await postRoundingAgain(services.database, tenant!, period!, recorder);
+    const late = await lateFor(services, tenant!, bookOn, output.warn);
+    const result = await postRoundingAgain(services.database, tenant!, period!, recorder, late);
     if ('refused' in result) return refuse(result, output);
+    for (const line of await lateLines(services, tenant!, result.booking, true)) output.say(line);
     return send(delivery(services, tenant!, 'tax-post-rounding', output), result.id, output);
   },
 };

@@ -10,7 +10,7 @@ import { planReversal, saveReversal } from '../../src/books/reversal.ts';
 import { postingStore } from '../../src/outbox/store.ts';
 import { taxReturnPreview } from '../../src/tax/returns.ts';
 import { addCredit, planCredit } from '../../src/documents/credits.ts';
-import { refundThroughGateway, undoOtherPayment } from '../../src/documents/paid-other.ts';
+import { refundThroughGateway, undoOtherPayment, undoRefund } from '../../src/documents/paid-other.ts';
 import { listItems, removeItem } from '../../src/documents/open-items.ts';
 import { documentDetail, documentList } from '../../src/documents/pages.ts';
 import { openOn } from '../../src/reports/owed.ts';
@@ -156,6 +156,14 @@ test('a paid sent invoice is credited and refunded out of the gateway clearing a
   INSERT INTO tax_dues (tenant_id, id, tax_row_id, posting_id, due_date, net, tax, gross, home_net, home_tax, home_gross)
     VALUES ('${tenant}', '${randomUUID()}', '${row}', '${paid}', '2026-07-12', 100000, 15000, 115000, 100000, 15000, 115000)`);
   await inTenant(`UPDATE postings SET state = 'booked', entry_id = 'p' WHERE id = '${paid}'`);
+  const gone = randomUUID();
+  await inTenant(`INSERT INTO postings (tenant_id, id, kind, external_id, posting_date)
+    VALUES ('${tenant}', '${gone}', 'payment', 'acc:test/${gone}', '2026-07-11');
+  INSERT INTO invoice_payments (tenant_id, gateway, payment_id, document_id, posting_id, paid_on, amount)
+    VALUES ('${tenant}', 'card', 'p-0', '${sent}', '${gone}', '2026-07-11', 115000);
+  INSERT INTO tax_dues (tenant_id, id, tax_row_id, posting_id, due_date, net, tax, gross, home_net, home_tax, home_gross)
+    VALUES ('${tenant}', '${randomUUID()}', '${row}', '${gone}', '2026-07-11', 100000, 15000, 115000, 100000, 15000, 115000)`);
+  await inTenant(`UPDATE postings SET state = 'refused' WHERE id = '${gone}'`);
 
   const back = { id: randomUUID(), date: '2026-07-15', account: '620', amount: '23000' };
   const refund = (change: Partial<typeof back> = {}) => refundThroughGateway(server, null, tenant, sent, { ...back, ...change }, context);
@@ -193,7 +201,9 @@ test('a paid sent invoice is credited and refunded out of the gateway clearing a
   await settle('refund');
   const detail = (await documentDetail(server, tenant, 'invoice', sent, () => true))!;
   const shown = detail.payments.find(({ from }) => from === 'other')!;
-  const undone = await undoOtherPayment(server, null, tenant, { document: sent, payment: shown.id! }, context);
+  const asked = { document: sent, payment: shown.id! };
+  assert.equal(await undoOtherPayment(server, null, tenant, asked, context), undefined);
+  const undone = await undoRefund(server, null, tenant, asked, context);
   assert.ok(undone && 'id' in undone, JSON.stringify(undone));
   await settle('reversal');
   assert.deepEqual(await due(), [{ gross: '115000', tax: '15000' }]);

@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
-import { bookingDay } from '../books/first-open-day.ts';
+import type { BillPaymentPlan } from '../../../../libs/api/src/routes.ts';
+import { bookingDay, onFirstOpenDay } from '../books/first-open-day.ts';
+import { movedPlan } from '../books/late.ts';
 import { lockPostings, openingDate } from '../books/opening-balances.ts';
 import { planReversal, saveReversal } from '../books/reversal.ts';
 import type { Send } from '../books/submit-opening.ts';
@@ -12,7 +14,7 @@ import { isDate, today } from '../dates.ts';
 import type { OpenDocument } from '../bank/allocation.ts';
 import { refused, type Refused } from '../refusal.ts';
 import { record, type Actor } from '../users/events.ts';
-import { owedBack, standing } from './credits.ts';
+import { owedBack, standing, type Creditable } from './credits.ts';
 
 export type OtherPayment = { id: string; date: string; account: string; amount: string };
 
@@ -28,7 +30,7 @@ export function readOtherPayment(given: unknown): OtherPayment | undefined {
   return { id, date, account, amount };
 }
 
-type Account = { id: string; code: string; type: string; role: string | null; bank: boolean };
+type Account = { id: string; code: string; name: string; type: string; role: string | null; bank: boolean };
 
 export function judgeOtherAccount(account: Account | undefined): Refused | undefined {
   const column = 'account';
@@ -55,6 +57,13 @@ export function judgeClearingAccount(account: Account | undefined): Refused | un
   }
 }
 
+export function judgeOwedBack(invoice: Creditable): Refused | undefined {
+  if (invoice.currency !== invoice.home) {
+    return refused({ code: 'not-built', message: 'a refund on an invoice in a foreign currency is not built yet' });
+  }
+  if (!owedBack(invoice)) return refused({ code: 'not_owed', message: 'no money is owed back on this invoice' });
+}
+
 type Way = {
   kind: 'paid_other' | 'refund';
   prefix: string;
@@ -79,7 +88,8 @@ const refundWay: Way = {
   open: async (client, tenant, document) => {
     const invoice = await standing(client, tenant, document);
     if (!invoice) return undefined;
-    if (!owedBack(invoice)) return refused({ code: 'not_owed', message: 'no money is owed back on this invoice' });
+    const unowed = judgeOwedBack(invoice);
+    if (unowed) return unowed;
     const { rows } = await client.query<{ number: string; taxRows: (string | null)[] }>(
       `SELECT d.number, array(SELECT t.id FROM document_lines l LEFT JOIN tax_rows t
            ON t.tenant_id = l.tenant_id AND t.document_id = l.document_id AND t.position = l.position
@@ -117,15 +127,14 @@ async function stored(client: PoolClient, tenant: string, document: string, aske
   return rows.at(0);
 }
 
-async function save(client: PoolClient, tenant: string, document: string, asked: OtherPayment, given: By, way: Way): Promise<Recorded> {
-  const earlier = await stored(client, tenant, document, asked, way);
-  if (earlier) {
-    if (earlier.same && earlier.stands) return { id: asked.id };
-    const message = earlier.same
-      ? 'the payment with this id was undone or refused by the books: record it with a new id'
-      : 'a payment with this id is stored with other content';
-    return refused({ code: 'payment_exists', message });
-  }
+function taken(id: string, { same, stands }: { same: boolean; stands: boolean }) {
+  let message = 'a payment with this id is stored with other content';
+  if (same) message = 'the payment with this id was undone or refused by the books: record it with a new id';
+  if (same && stands) message = 'this payment is recorded already';
+  return refused({ code: 'payment_exists', message, ...(same && stands && { value: id }) });
+}
+
+async function judged(client: PoolClient, tenant: string, document: string, asked: OtherPayment, given: By, way: Way) {
   const books = await client.query<Books>(
     'SELECT home_currency AS currency, time_zone AS zone FROM books WHERE tenant_id = $1',
     [tenant],
@@ -140,7 +149,7 @@ async function save(client: PoolClient, tenant: string, document: string, asked:
   const dated = judgeOtherDate(asked.date, { opened, now: today(zone, given.now) });
   if (dated) return dated;
   const accounts = await client.query<Account>(
-    `SELECT a.id, a.code, a.type, a.role,
+    `SELECT a.id, a.code, a.name, a.type, a.role,
        EXISTS (SELECT FROM bank_accounts b WHERE b.tenant_id = a.tenant_id AND b.account_id = a.id) AS bank
      FROM accounts a WHERE a.tenant_id = $1`,
     [tenant],
@@ -160,6 +169,15 @@ async function save(client: PoolClient, tenant: string, document: string, asked:
   const moved = allocate(allocation, value, roles);
   if ('code' in moved) return refused(moved);
   const lines = [...entryPart(account!.id, value, 'debit'), ...moved.settled, ...moved.due];
+  return { open, currency, accounts: accounts.rows, booking, lines, allocation };
+}
+
+async function save(client: PoolClient, tenant: string, document: string, asked: OtherPayment, given: By, way: Way): Promise<Recorded> {
+  const earlier = await stored(client, tenant, document, asked, way);
+  if (earlier) return earlier.same && earlier.stands ? { id: asked.id } : taken(asked.id, earlier);
+  const found = await judged(client, tenant, document, asked, given, way);
+  if (!found || 'refused' in found) return found;
+  const { open, currency, booking, lines, allocation } = found;
   const paid = await client.query<{ count: number }>(
     `SELECT count(*)::int AS count FROM postings WHERE tenant_id = $1 AND external_id LIKE $3 || $2 || '/%'
        AND reverses_posting_id IS NULL`,
@@ -185,6 +203,51 @@ async function save(client: PoolClient, tenant: string, document: string, asked:
   for (const due of allocation.dues) await saveDue(client, tenant, due, posting, asked.date);
   await record(client, { tenant, at: given.now, by: given.by, action: 'coded', subject: asked.id });
   return { id: asked.id };
+}
+
+async function planned(client: PoolClient, tenant: string, document: string, asked: OtherPayment, given: By) {
+  const earlier = await stored(client, tenant, document, asked, otherWay);
+  if (earlier) return taken(asked.id, earlier);
+  const found = await judged(client, tenant, document, asked, given, otherWay);
+  if (!found || 'refused' in found) return found;
+  const { currency, accounts, booking, lines, allocation } = found;
+  const money = (amount: bigint) => ({ amount: String(amount), currency });
+  const rows = await client.query<{ id: string; position: number; code: string }>(
+    'SELECT id, position, code FROM tax_rows WHERE tenant_id = $1 AND id = ANY($2::uuid[])',
+    [tenant, allocation.dues.map((due) => due.taxRow)],
+  );
+  const plan: BillPaymentPlan = {
+    date: asked.date,
+    entry: lines.map(({ account, side, amount }) => {
+      const { code, name } = accounts.find(({ id }) => id === account)!;
+      return { code, name, side, amount: money(amount) };
+    }),
+    tax: allocation.dues.map((due) => {
+      const { position: row, code } = rows.rows.find(({ id }) => id === due.taxRow)!;
+      return { row, code, net: money(due.net), tax: money(due.tax), gross: money(due.gross) };
+    }),
+    ...(allocation.dues.length && { dueDay: asked.date }),
+  };
+  return { plan, booking };
+}
+
+export async function planOtherPayment(
+  database: Database,
+  tenant: string,
+  document: string,
+  asked: OtherPayment,
+  given: By,
+): Promise<BillPaymentPlan | Refused | undefined> {
+  if (!isUuid(document)) return undefined;
+  const done = await onFirstOpenDay(given, async (late) => {
+    const found = await database.withTenant(tenant, (client) => planned(client, tenant, document, asked, { ...given, ...late }));
+    return found ?? { found };
+  });
+  if ('refused' in done) return done;
+  if (!('plan' in done)) return undefined;
+  const { plan, booking } = done;
+  if (!booking.trueDate) return plan;
+  return { ...plan, moved: await movedPlan(database, tenant, booking, false, plan.dueDay) };
 }
 
 export async function payOther(
@@ -221,6 +284,7 @@ export async function undoOtherPayment(
   tenant: string,
   { document, payment, bookOn, lockedThrough }: { document: string; payment: string; bookOn?: string; lockedThrough?: string },
   { by, now }: { by: Actor; now: Date },
+  way = otherWay,
 ): Promise<Recorded> {
   if (!isUuid(document) || !isUuid(payment)) return undefined;
   const found = await database.withTenant(tenant, async (client) => {
@@ -229,8 +293,8 @@ export async function undoOtherPayment(
        FROM bank_matches m
        JOIN allocations a ON a.tenant_id = m.tenant_id AND a.match_id = m.id AND a.document_id = $2
        JOIN postings p ON p.tenant_id = m.tenant_id AND p.id = m.posting_id
-       WHERE m.tenant_id = $1 AND m.id = $3 AND m.line_id IS NULL`,
-      [tenant, document, payment],
+       WHERE m.tenant_id = $1 AND m.id = $3 AND m.line_id IS NULL AND p.kind = $4`,
+      [tenant, document, payment, way.kind],
     );
     return rows.at(0);
   });
@@ -248,3 +312,11 @@ export async function undoOtherPayment(
   await send?.(tenant);
   return { id: payment };
 }
+
+export const undoRefund = (
+  database: Database,
+  send: Send | null,
+  tenant: string,
+  asked: Parameters<typeof undoOtherPayment>[3],
+  given: { by: Actor; now: Date },
+) => undoOtherPayment(database, send, tenant, asked, given, refundWay);
