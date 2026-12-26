@@ -553,6 +553,8 @@ long.
 | `GET .../export` of the reports above | The same, without `page`; answers CSV. Account lines over 10,000 are refused: ask for a shorter period. |
 | `GET /api/reports/general-ledger/export?from=…&to=…` | CSV of every line in the range of every account of the chart, by date and entry, with the columns `date`, `code`, `name`, `description`, `contact` (the coding's contact and the parties of documents), `document`, `debit`, `credit`, `currency`, `home amount` (empty for a line in a foreign currency), `entry id`, `note` (the same on every row) and `line note` (the coding's note). It has no opening balances: the trial balance of the day before has those. Over 10,000 lines are refused as `too_large`: ask for a shorter period. The accounts are read separately, not at one moment; the note column says so. |
 
+A CSV with nothing to list but something to say has one row with only its `note`.
+
 In JSON, amounts are in minor units; `decimals` beside them says how many places
 the currency has, or `null` for one this release does not know. A CSV writes them
 with those places, and says `minor units` in the cell when it does not know them.
