@@ -116,8 +116,17 @@ its start, and the payslip says the date they are as at. Approve the runs in
 order: the earlier one first.
 
 A run that cannot be worked out says why for each person. It does not yet work
-out overtime, the regional anniversary day, final pay or pay that is not by the
-hour.
+out overtime, the regional anniversary day or pay that is not by the hour.
+
+When someone leaves, the run of the period their last day is in works out their
+final pay: alternative holidays and annual holidays not taken, public holidays
+that fall within those holidays, and 8% of earnings since holidays last came due,
+or since they started. These are taxed as a lump sum. Check them before you
+approve. Where holidays came due partway through a pay period, its pay counts
+towards the 8% in the share of its days from then on. It is not worked out, and
+the run says so, where hours or leave are dated after the last day, where there
+is unpaid leave on record, where the terms set no working pattern to place the
+holidays left, or where too few earlier pays are on record.
 
 If hours change after a run is calculated, open it and press **Calculate again**.
 The new run replaces the old one, which is kept.

@@ -1,13 +1,14 @@
 import { addDays, addMonths, type CalendarDate } from '../../../../libs/payroll-nz/src/run/dates.ts';
 import { InvalidInput } from '../../../../libs/payroll-nz/src/run/invalid-input.ts';
 import { nzd } from '../../../../libs/payroll-nz/src/run/money.ts';
-import { calculatePay, type CalculatedPay, type LeaveKind } from '../../../../libs/payroll-nz/src/nz/calc/pay-run.ts';
+import { calculatePay, type CalculatedPay, type Earning, type LeaveKind, type PayRun } from '../../../../libs/payroll-nz/src/nz/calc/pay-run.ts';
 import { parseTaxCode } from '../../../../libs/payroll-nz/src/nz/calc/tax-code.ts';
 import type { DeductionNotice, Membership } from '../../../../libs/payroll-nz/src/nz/calc/kiwisaver.ts';
 import { Refusal } from '../../../../libs/payroll-nz/src/nz/refusals.ts';
 import type { PayFrequency } from '../../../../libs/payroll-nz/src/nz/rules/paye.ts';
 import { annualLeaveOf } from './annual-leave.ts';
 import { within } from '../records/cells.ts';
+import { finalPayOf } from './final-pay.ts';
 import { holidaysOf } from './holidays.ts';
 import { rateAt, termsAt } from './day-pay.ts';
 import { minutesOf } from './minutes.ts';
@@ -155,7 +156,6 @@ function payOf(employed: Employed, request: RunRequest, facts: RunFacts): PayWor
   const leave = inPeriod(employed.leave, request);
   if ([...hours, ...leave].some(({ approved }) => !approved)) return 'has hours or leave waiting for approval';
   if (hours.some(({ overtimeHundredths }) => overtimeHundredths > 0n)) return 'has overtime, and no rate for it is kept';
-  if (employed.ends && employed.ends <= to) return 'ends in the period, and a run does not work out final pay yet';
   if ([...employed.hours, ...employed.leave].some(({ date }) => !termsAt(employed, date))) {
     return 'has hours or leave dated before any terms of employment';
   }
@@ -169,7 +169,8 @@ function payOf(employed: Employed, request: RunRequest, facts: RunFacts): PayWor
   const paidLeave = paidLeaveOf(employed, holidays, paying);
   if (typeof paidLeave === 'string') return paidLeave;
   const worked = hours.filter(({ date, ordinaryHundredths }) => ordinaryHundredths > 0n && !holidays.dates.has(date));
-  if (!worked.length && !holidays.lines.length && !paidLeave.length && !annualLeave.length) return undefined;
+  const ends = employed.ends && employed.ends <= to ? employed.ends : undefined;
+  if (!ends && !worked.length && !holidays.lines.length && !paidLeave.length && !annualLeave.length) return undefined;
   const declared = employed.declarations
     .filter(({ received }) => received <= payDate)
     .sort((one, other) => one.received.localeCompare(other.received))
@@ -178,7 +179,19 @@ function payOf(employed: Employed, request: RunRequest, facts: RunFacts): PayWor
   const notices = employed.declarations.flatMap(({ received, rate }) =>
     rate === null ? [] : [{ receivedOn: received, deduct: notice(rate) }],
   );
-  const pay = calculatePay({
+  const earnings: readonly Earning[] = [
+    ...worked.map(({ date, ordinaryHundredths }) => ({
+      kind: 'time' as const,
+      name: employed.role,
+      workedOn: date,
+      minutes: minutesOf(ordinaryHundredths),
+      rate: rateAt(employed, date),
+    })),
+    ...holidays.lines,
+    ...paidLeave,
+    ...annualLeave,
+  ];
+  const run: Omit<PayRun, 'earnings' | 'endsEmployment' | 'earlierPays'> = {
     payDate,
     calculatedOn: today,
     period: { from, to },
@@ -187,20 +200,6 @@ function payOf(employed: Employed, request: RunRequest, facts: RunFacts): PayWor
     bornOn: employed.bornOn,
     minimumWage: 'adult',
     payFixedBy: 'hour-or-piece',
-    earnings: [
-      ...worked.map(({ date, ordinaryHundredths }) => ({
-        kind: 'time' as const,
-        name: employed.role,
-        workedOn: date,
-        minutes: minutesOf(ordinaryHundredths),
-        rate: rateAt(employed, date),
-      })),
-      ...holidays.lines,
-      ...paidLeave,
-      ...annualLeave,
-    ],
-    endsEmployment: false,
-    earlierPays: [],
     kiwisaver: {
       membership: declared.kiwisaver,
       notices,
@@ -209,7 +208,13 @@ function payOf(employed: Employed, request: RunRequest, facts: RunFacts): PayWor
     },
     esct: { thresholdAmount: nzd(declared.esctCents ?? 0n), pastEmployee: false },
     deductions: [],
-  });
+  };
+  const ordinary = calculatePay({ ...run, earnings, endsEmployment: false, earlierPays: [] });
+  if (!ends) return { pay: ordinary, alternativeDates: holidays.alternative };
+  const inThisPay = { lines: earnings, grossCents: ordinary.gross.minor, alternativeEarned: holidays.alternative.length };
+  const ending = finalPayOf(employed, ends, inThisPay, paying);
+  if (typeof ending === 'string') return ending;
+  const pay = calculatePay({ ...run, earnings: [...earnings, ...ending.lines], endsEmployment: true, earlierPays: ending.earlierPays });
   return { pay, alternativeDates: holidays.alternative };
 }
 

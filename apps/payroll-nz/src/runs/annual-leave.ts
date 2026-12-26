@@ -57,7 +57,7 @@ function daysThatContinue(employed: Employed, days: readonly CalendarDate[], pay
   return days.length;
 }
 
-function refusedBalance(employed: Employed, days: readonly CalendarDate[], weekDays: bigint, { switchesOn, request }: Paying) {
+export function annualBalance(employed: Employed, { switchesOn, request }: Paying) {
   const agreedDays = employed.terms.filter(({ dated }) => dated <= request.to).flatMap(({ agreedWeek }) => agreedWeek?.daysInHundredths ?? []);
   if (new Set(agreedDays).size > 1) return 'has had the days of the agreed week changed: a run does not work that balance out yet';
   const opening = switchesOn && employed.starts < switchesOn ? employed.openingLeave : undefined;
@@ -68,27 +68,38 @@ function refusedBalance(employed: Employed, days: readonly CalendarDate[], weekD
       return 'had earned no annual holidays at the switch although a year had passed: a run does not work that one out yet';
     }
   }
-  const since = opening?.annualSince ?? employed.starts;
-  const brought = opening?.annualHundredths ?? 0n;
+  return { since: opening?.annualSince ?? employed.starts, brought: opening?.annualHundredths ?? 0n, entitledAtSwitch: opening?.annualSince ?? null };
+}
+
+type Balance = Exclude<ReturnType<typeof annualBalance>, string>;
+
+export function entitlementsBy({ since }: Balance, date: CalendarDate) {
+  let years = 0;
+  while (completedOn(since, 12 * (years + 1)) <= date) years += 1;
+  return years;
+}
+
+export const daysLeftAt = (balance: Balance, date: CalendarDate, weekDays: bigint, taken: number) =>
+  balance.brought + BigInt(entitlementsBy(balance, date)) * weeksEarnedAYear * weekDays - BigInt(taken) * 100n;
+
+function refusedBalance(employed: Employed, days: readonly CalendarDate[], weekDays: bigint, paying: Paying) {
+  const balance = annualBalance(employed, paying);
+  if (typeof balance === 'string') return balance;
   const taken = [...(employed.taken ?? []).filter(({ kind }) => kind === 'annual').map(({ date }) => date), ...days].sort();
   for (const [index, date] of taken.entries()) {
-    let years = 0;
-    while (completedOn(since, 12 * (years + 1)) <= date) years += 1;
-    if (brought + BigInt(years) * weeksEarnedAYear * weekDays - BigInt(index + 1) * 100n < 0n) {
-      return `has annual holidays on ${date} before they are earned, or more than are left`;
-    }
+    if (daysLeftAt(balance, date, weekDays, index + 1) < 0n) return `has annual holidays on ${date} before they are earned, or more than are left`;
   }
   return undefined;
 }
 
 type Period = Pick<Paying['request'], 'frequency' | 'from'>;
 
-const previousPeriod = ({ frequency, from }: Period) => ({
+export const previousPeriod = ({ frequency, from }: Period) => ({
   from: frequency === 'monthly' ? addMonths(from, -1) : addDays(from, { weekly: -7, fortnightly: -14, 'four-weekly': -28 }[frequency]),
   to: addDays(from, -1),
 });
 
-const ordinaryWeekOf = ({ rateCents, agreedWeek }: Terms) =>
+export const ordinaryWeekOf = ({ rateCents, agreedWeek }: Terms) =>
   agreedWeek && agreedWeek.dayHundredths !== null
     ? nzd(roundedUp(rateCents * agreedWeek.daysInHundredths * agreedWeek.dayHundredths, 10_000n))
     : undefined;

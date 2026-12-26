@@ -17,7 +17,9 @@ const weeksBefore = (from: CalendarDate, gross: (weeksBack: number) => bigint, w
   Array.from({ length: weeks }, (_, index) => ({
     periodFrom: addDays(from, -7 * (index + 1)),
     periodTo: addDays(from, -7 * index - 1),
+    paidOn: addDays(from, -7 * index + 1),
     grossCents: gross(index + 1),
+    extraCents: 0n,
     recordIds: [],
     leaveDays: [],
   }));
