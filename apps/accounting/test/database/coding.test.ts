@@ -378,7 +378,7 @@ test('a line that pays a bill stores what it paid and what fell due, until it is
     VALUES ('${mine}', '${dollars}', 'bill', 'US1', 'Abroad', '2025-04-01', 'USD')`);
   await inTenant(`INSERT INTO document_lines (tenant_id, document_id, position, account_id, net, tax, gross)
     SELECT tenant_id, '${dollars}', 1, id, 4600, 0, 4600 FROM accounts WHERE code = '400'`);
-  const choices = async (of = paying) => {
+  const choices = async (of: string = paying) => {
     const found = await codingChoices(server, mine, of);
     assert.ok(found && !('refused' in found), JSON.stringify(found));
     return found;
@@ -389,11 +389,36 @@ test('a line that pays a bill stores what it paid and what fell due, until it is
     [true, ['400', '820'], ['9', '1']],
   );
   assert.deepEqual(offered.documents[1].outstanding, { amount: '11500', currency: 'NZD' });
+  assert.deepEqual(offered.foreignDocuments?.map(({ number, outstanding }) => [number, outstanding]), [['US1', { amount: '4600', currency: 'USD' }]]);
   assert.equal(await codingChoices(server, theirs, paying), undefined);
   await inTenant(`UPDATE documents SET removed_at = now() WHERE id = '${exact}'`);
   const [received, before] = [randomUUID(), randomUUID()];
   await moneyOut(received, 4600);
   assert.deepEqual((await choices(received)).documents, []);
+  assert.equal((await choices(received)).foreignDocuments, undefined);
+  const sold = randomUUID();
+  await inTenant(`INSERT INTO documents (tenant_id, id, kind, number, party, document_date, currency)
+    VALUES ('${mine}', '${sold}', 'invoice', 'US2', 'Abroad', '2025-04-01', 'USD')`);
+  await inTenant(`INSERT INTO document_lines (tenant_id, document_id, position, account_id, net, tax, gross)
+    SELECT tenant_id, '${sold}', 1, id, 500, 0, 500 FROM accounts WHERE code = '400'`);
+  const offeredAbroad = async (of: string) => (await choices(of)).foreignDocuments?.map(({ number }) => number);
+  assert.deepEqual([await offeredAbroad(received), await offeredAbroad(paying)], [['US2'], ['US1']]);
+  const inUsd = randomUUID();
+  await inTenant(`INSERT INTO bank_lines (tenant_id, id, bank_account_id, upload_id)
+    SELECT tenant_id, '${inUsd}', bank_account_id, upload_id FROM bank_lines WHERE id = '${received}'`);
+  await inTenant(`INSERT INTO bank_line_versions (tenant_id, line_id, bank_account_id, number, line_date, amount, currency,
+      description) SELECT tenant_id, '${inUsd}', bank_account_id, 1, line_date, amount, 'USD', 'x'
+      FROM bank_line_versions WHERE line_id = '${received}'`);
+  const dollarLine = await choices(inUsd);
+  assert.deepEqual([dollarLine.documents.map(({ number }) => number), dollarLine.foreignDocuments], [['US2'], undefined]);
+  const [overpaid, excess] = [randomUUID(), randomUUID()];
+  await inTenant(`INSERT INTO postings (tenant_id, id, kind, external_id, posting_date)
+    VALUES ('${mine}', '${overpaid}', 'credit', 'acc:credit/test/2', '2025-04-02')`);
+  await inTenant(`INSERT INTO credit_notes (tenant_id, id, document_id, posting_id, number, credit_date, reason)
+    VALUES ('${mine}', '${excess}', '${sold}', '${overpaid}', 'CN-US2', '2025-04-02', 'x')`);
+  await inTenant(`INSERT INTO credit_lines (tenant_id, credit_id, document_id, position, net, tax, gross)
+    VALUES ('${mine}', '${excess}', '${sold}', 1, 600, 0, 600)`);
+  assert.deepEqual([await offeredAbroad(received), await offeredAbroad(paying)], [undefined, ['US1']]);
   const invoice = randomUUID();
   await inTenant(`INSERT INTO documents (tenant_id, id, kind, number, party, document_date, currency)
     VALUES ('${mine}', '${invoice}', 'invoice', '7', 'Buyer', '2025-04-01', 'NZD')`);

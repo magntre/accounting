@@ -11,24 +11,27 @@ type Document = Omit<CodingChoices['documents'][number], 'outstanding'> & { outs
 
 const mostDocuments = 200;
 
+type Offered = { amount: bigint; currency: string; abroad?: boolean };
+
 async function documentsFor(
   client: PoolClient,
   tenant: string,
-  { amount, currency }: { amount: bigint; currency: string },
+  { amount, currency, abroad = false }: Offered,
 ): Promise<CodingChoices['documents']> {
   if (!amount) return [];
-  const { rows } = await client.query<Document>(
-    `SELECT id, kind, number, party, date, abs(outstanding)::text AS outstanding FROM (
-       SELECT d.id, d.kind, d.number, d.party, d.document_date::text AS date,
+  const { rows } = await client.query<Document & { currency: string }>(
+    `SELECT id, kind, number, party, date, abs(outstanding)::text AS outstanding, currency FROM (
+       SELECT d.id, d.kind, d.number, d.party, d.currency, d.document_date::text AS date,
          sum(l.gross) - ${creditedOn('d')} - ${paidFromBank} AS outstanding
        FROM documents d JOIN document_lines l ON l.tenant_id = d.tenant_id AND l.document_id = d.id
-       WHERE d.tenant_id = $1 AND d.settled_on IS NULL AND d.currency = $2 AND ${payableFromBank}
+       WHERE d.tenant_id = $1 AND d.settled_on IS NULL AND (d.currency = $2) <> $5 AND ${payableFromBank}
        GROUP BY d.tenant_id, d.id) open
      WHERE CASE kind WHEN 'invoice' THEN outstanding ELSE -outstanding END * sign($3::bigint) > 0
-     ORDER BY abs(outstanding) <> abs($3::bigint), date, party, number LIMIT $4`,
-    [tenant, currency, String(amount), mostDocuments],
+       AND (NOT $5 OR outstanding > 0)
+     ORDER BY NOT $5 AND abs(outstanding) <> abs($3::bigint), date, party, number LIMIT $4`,
+    [tenant, currency, String(amount), mostDocuments, abroad],
   );
-  return rows.map(({ outstanding, ...document }) => ({ ...document, outstanding: { amount: outstanding, currency } }));
+  return rows.map(({ outstanding, currency, ...document }) => ({ ...document, outstanding: { amount: outstanding, currency } }));
 }
 
 export function taxCodes({ codes, labels }: TaxRules, settings: TaxSettings): CodingChoices['taxCodes'] {
@@ -104,11 +107,14 @@ export async function codingChoices(database: Database, tenant: string, id: stri
     const tax = await taxOn(client, tenant, line.date);
     if ('refused' in tax) return tax;
     const accounts = (await accountsOf(client, tenant)).filter(nameable);
+    const offered = { amount: BigInt(line.amount), currency: line.currency };
+    const foreignDocuments = line.currency === line.home ? await documentsFor(client, tenant, { ...offered, abroad: true }) : [];
     return {
       registered: tax.settings !== undefined,
       taxCodes: tax.settings ? taxCodes(tax.country.tax, tax.settings) : [],
       accounts: accounts.map(({ code, name, type, role }) => ({ code, name, type, role })),
-      documents: await documentsFor(client, tenant, { amount: BigInt(line.amount), currency: line.currency }),
+      documents: await documentsFor(client, tenant, offered),
+      ...(foreignDocuments.length ? { foreignDocuments } : {}),
       last: await lastCoding(client, tenant, id),
     };
   });
