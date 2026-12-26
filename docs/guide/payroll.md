@@ -3,8 +3,8 @@
 Magntre Payroll is separate from the accounting part: it has its own address,
 its own users and its own sign-in. It runs without accounting.
 
-**It is not released yet.** So far its pages only sign you in and out. Hours,
-leave and pay runs have no pages.
+**It is not released yet.** So far its pages sign you in and out and keep hours.
+Leave and pay runs have no pages.
 
 ## Signing in
 
@@ -18,7 +18,28 @@ one-time code. It works once, and by default only for 30 minutes.
 
 After that, leave the code empty.
 
+## Hours
+
+The first page shows the hours of one week, Monday to Sunday, for everyone
+employed in it. **Earlier week** and **Later week** move between weeks.
+
+- **To enter a day**, press **Enter** in that person's column for the day, type
+  the ordinary and overtime hours, such as `8` or `7.5`, and press **Save**.
+- **To correct a day**, press **Change**. The new hours replace the old ones and
+  wait for approval again. To take a day's hours
+  away, save it with both boxes empty. It shows as 0 and is approved like any
+  other correction.
+- **To approve**, an owner checks the week and presses the **Approve** button
+  under it. The button says how many days it approves: those of that week that
+  are waiting and that you may approve, up to 500 at a time. While there is
+  another owner, you do not approve what you entered.
+
+A day can be entered once it has been worked, inside the person's employment,
+and from the day your payroll was switched to this system.
+
 ## If it does not work
+
+These are about signing in.
 
 | The page says | What to do |
 |---|---|
