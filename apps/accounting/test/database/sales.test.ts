@@ -11,6 +11,7 @@ import { claims, NOW_SECONDS, testKey } from '../../../../libs/platform-target/s
 import { Database } from '../../src/database/database.ts';
 import { loadMigrations, migrate } from '../../src/database/migrations.ts';
 import { addCredit } from '../../src/documents/credits.ts';
+import { refundThroughGateway } from '../../src/documents/paid-other.ts';
 import { listItems, removeItem } from '../../src/documents/open-items.ts';
 import { dismissHeld, countHeld, listHeld, releaseHeld } from '../../src/invoices/held.ts';
 import { postingStore } from '../../src/outbox/store.ts';
@@ -217,7 +218,7 @@ test('an invoice and its payments are recorded once, and a number or a payment i
   assert.equal(detail.contact!.country, 'NZ');
   assert.equal((await documentDetail(server, tenant, 'invoice', row.id, (permission) => permission !== 'contacts.read'))!.contact, null);
   assert.deepEqual(Object.fromEntries(Object.keys(row).map((key) => [key, detail[key as keyof typeof row]])), row);
-  assert.deepEqual([detail.net.amount, detail.tax.amount, detail.booking.state, detail.actions], ['100000', '15000', 'pending', ['add_file']]);
+  assert.deepEqual([detail.net.amount, detail.tax.amount, detail.booking.state, detail.actions], ['100000', '15000', 'pending', ['credit', 'add_file']]);
   assert.deepEqual(payments.map(({ bankLine }) => bankLine), [null, null]);
   const refusals = payments.map(({ amount, refusal }) => [amount.amount, refusal]).sort();
   assert.deepEqual(refusals, [['50000', null], ['65000', 'PERIOD_LOCKED']]);
@@ -643,6 +644,34 @@ test('a zero-rated invoice in US dollars waits for its rate, and its NZ value is
     checked.repriced.map(({ used, now }) => `${used}, now ${now}`),
     ['0.46 foreign_per_home, now 0.47 foreign_per_home', '0.46 foreign_per_home, now 0.47 foreign_per_home'],
   );
+
+  const moved = async (state: string, foreign: bigint, home: bigint) => {
+    const posting = randomUUID();
+    await inTenant(`INSERT INTO postings (tenant_id, id, kind, external_id, posting_date)
+      VALUES ('${tenant}', '${posting}', 'journal', 'acc:journal/${posting}', '2026-07-20')`);
+    await inTenant(`INSERT INTO money_movements (tenant_id, posting_id, account_id, currency, moved_on, foreign_amount, home_amount)
+      SELECT '${tenant}', '${posting}', id, 'USD', '2026-07-20', ${foreign}, ${home} FROM accounts WHERE code = '620'`);
+    await inTenant(`UPDATE postings SET state = '${state}' WHERE id = '${posting}'`);
+  };
+  await moved('pending', -22500n, -45000n);
+  await moved('pending', 1000n, 2000n);
+  await moved('refused', 90000n, 180000n);
+  const late = [{ ...payment('usd-p3', '11500'), amount: usd('11500') }];
+  assert.equal((await send('usd-2', 'INV-U2', late, abroad, '2026-07-09T04:00:00Z')).outcome, 'ACCEPTED');
+  const repaid = `FROM postings p JOIN %s x ON x.tenant_id = p.tenant_id AND x.posting_id = %s
+    WHERE p.external_id = '${keyOf('pay', '["card","usd-p3"]')}'`;
+  assert.deepEqual(
+    await inTenant(`SELECT x.home_amount::text AS home ${repaid.replace('%s', 'money_movements').replace('%s', 'p.id')}`),
+    [{ home: '21191' }],
+  );
+  assert.deepEqual(
+    await inTenant(`SELECT x.side, x.amount::text AS amount ${repaid.replace('%s', 'posting_lines').replace('%s', 'p.id')}
+      AND x.account_id = (SELECT id FROM accounts WHERE role = 'fx_result') ORDER BY x.side`),
+    [
+      { side: 'credit', amount: '1468' },
+      { side: 'debit', amount: '3277' },
+    ],
+  );
 });
 
 test('what a credit note takes off is not billed, paid or matched again', async () => {
@@ -674,6 +703,25 @@ test('what a credit note takes off is not billed, paid or matched again', async 
   await inTenant(`UPDATE postings p SET state = 'refused' FROM credit_notes n
     WHERE p.tenant_id = n.tenant_id AND p.id = n.posting_id AND n.document_id = '${item}'`);
   assert.equal((await send('matching-again', 'INV-ITEM', [])).outcome, 'ACCEPTED');
+});
+
+test('a sender payment after a refund counts the money paid back', async () => {
+  const later = { billing_date: '2026-07-15' };
+  const first = { ...payment('p-back-1', '100000'), date: '2026-07-16' };
+  assert.deepEqual(await send('back', 'INV-BACK', [first], later), { outcome: 'ACCEPTED' });
+  const [{ id }] = await inTenant("SELECT id FROM documents WHERE number = 'INV-BACK'");
+  const given = { by: { operator: 'test' }, now };
+  const note = { id: randomUUID(), number: 'CN-BACK', date: '2026-07-16', reason: 'Returned', lines: [{ line: 1, gross: '23000' }] };
+  assert.equal(await addCredit(server, tenant, 'invoice', id, note, given), 'saved');
+  const back = { id: randomUUID(), date: '2026-07-18', account: '620', amount: '8000' };
+  assert.deepEqual(await refundThroughGateway(server, null, tenant, id, back, given), { id: back.id });
+  await inTenant(`UPDATE postings p SET state = 'refused' FROM credit_notes n
+    WHERE p.tenant_id = n.tenant_id AND p.id = n.posting_id AND n.document_id = '${id}'`);
+  const second = { ...payment('p-back-2', '15000'), date: '2026-07-17' };
+  assert.deepEqual(await send('back', 'INV-BACK', [first, second], later), { outcome: 'ACCEPTED' });
+  const dues = await inTenant(`SELECT sum(d.gross)::int AS gross FROM tax_dues d
+    JOIN tax_rows t ON t.tenant_id = d.tenant_id AND t.id = d.tax_row_id WHERE t.document_id = '${id}'`);
+  assert.deepEqual(dues, [{ gross: 107000 }]);
 });
 
 test('a delivery that meets a lock is answered as unavailable, and books once when sent again', async (t) => {

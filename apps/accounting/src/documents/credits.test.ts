@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { creditable, judgeCredit, readCredit, readCreditPlan, type Creditable, type CreditableLine } from './credits.ts';
+import { creditable, owedBack, judgeCredit, readCredit, readCreditPlan, type Creditable, type CreditableLine } from './credits.ts';
 
 const line = (rest: Partial<CreditableLine> = {}): CreditableLine => ({
   account: 'sales',
@@ -19,7 +19,6 @@ const invoice = (rest: Partial<Creditable> = {}): Creditable => ({
   home: 'NZD',
   date: '2026-07-01',
   paid: 0n,
-  refundable: false,
   lines: [line()],
   ...rest,
 });
@@ -39,6 +38,10 @@ test('a bill takes a credit of what is still unpaid, and says why not in its own
   assert.match(said(credit(69001n, bill)), /at most 690.00: crediting money already paid on a bill is not built yet/);
   assert.match(said(credit(100n, bill, { ...when, date: '2026-06-30' })), /bill date/);
   assert.match(said(judgeCredit([{ line: 2, gross: 1n }], bill, when)), /the bill has no line 2/);
+  const two = invoice({ of: 'bill', paid: 100000n, lines: [line(), line()] });
+  const both = (second: bigint) => judgeCredit([{ line: 1, gross: 115000n }, { line: 2, gross: second }], two, when);
+  assert.ok(!('refused' in both(14000n)));
+  assert.match(said(both(15001n)), /at most 1,?300\.00 is still owed, and crediting money already paid/);
 });
 
 test('a zero-rated line is credited without tax', () => {
@@ -58,24 +61,16 @@ test('credits of one line round on what is left, so their tax adds up to the lin
   assert.equal(taxes.reduce((sum, tax) => sum + tax, 0n), 13n);
 });
 
-test('a part paid invoice takes a credit of what is still owed, and no more', () => {
+test('a part paid invoice takes a credit of the whole line, past what is still owed', () => {
   const part = invoice({ paid: 46000n, lines: [line({ dueGross: 46000n, dueTax: 6000n })] });
-  assert.ok(!('refused' in credit(23000n, part)));
-  assert.ok(!('refused' in credit(69000n, part)));
-  assert.equal(refusedAs(credit(69001n, part)), 'credit_amount');
+  assert.deepEqual(credit(69000n, part), [{ line: 1, account: 'sales', net: 60000n, tax: 9000n, gross: 69000n }]);
+  assert.ok(!('refused' in credit(115000n, part)));
+  assert.equal(refusedAs(credit(115001n, part)), 'credit_amount');
 });
 
 test('a credit never takes tax that is already due', () => {
   const small = invoice({ paid: 2n, lines: [line({ tax: 1n, gross: 4n, dueGross: 2n, dueTax: 1n })] });
   assert.deepEqual(credit(2n, small), [{ line: 1, account: 'sales', net: 2n, tax: 0n, gross: 2n }]);
-});
-
-test('money paid that made no tax due still limits the credit', () => {
-  const plain = invoice({ paid: 100000n, lines: [line({ code: '', tax: 0n })] });
-  assert.equal(refusedAs(credit(15001n, plain)), 'credit_amount');
-  const overpaid = credit(100n, invoice({ paid: 120000n }));
-  assert.equal('refused' in overpaid && overpaid.refused[0].value, '0');
-  assert.ok(!('refused' in credit(15000n, plain)));
 });
 
 test('a line takes no more than it holds after earlier credits', () => {
@@ -89,13 +84,6 @@ test('a refused amount names its line and the most it takes', () => {
   const refusal = credit(115001n);
   assert.ok('refused' in refusal);
   assert.deepEqual([refusal.refused[0].row, refusal.refused[0].value], [1, '115000']);
-});
-
-test('the most a line takes is never more than what is still owed', () => {
-  const two = invoice({ paid: 100000n, lines: [line(), line({ tax: 0n, gross: 50000n })] });
-  const refusal = credit(115001n, two);
-  assert.ok('refused' in refusal);
-  assert.equal(refusal.refused[0].value, '65000');
 });
 
 test('a credit note is dated between the invoice, the opening date and today', () => {
@@ -116,16 +104,16 @@ test('a foreign invoice, a line that is not there and a line named twice are ref
 });
 
 test('a credit of money already paid takes the rest of the tax, to be given back by a refund', () => {
-  const paid = invoice({ paid: 115000n, refundable: true, lines: [line({ dueGross: 115000n, dueTax: 15000n })] });
+  const paid = invoice({ paid: 115000n, lines: [line({ dueGross: 115000n, dueTax: 15000n })] });
   assert.deepEqual(credit(23000n, paid), [{ line: 1, account: 'sales', net: 20000n, tax: 3000n, gross: 23000n }]);
-  const part = invoice({ paid: 46000n, refundable: true, lines: [line({ dueGross: 46000n, dueTax: 6000n })] });
+  const part = invoice({ paid: 46000n, lines: [line({ dueGross: 46000n, dueTax: 6000n })] });
   assert.deepEqual(credit(92000n, part), [{ line: 1, account: 'sales', net: 80000n, tax: 12000n, gross: 92000n }]);
   assert.equal(refusedAs(credit(115001n, part)), 'credit_amount');
 });
 
 test('a second credit that passes what is unpaid ends with the tax of the whole line', () => {
   const after = line({ creditedGross: 46000n, creditedTax: 6000n, dueGross: 46000n, dueTax: 6000n });
-  const second = credit(69000n, invoice({ paid: 46000n, refundable: true, lines: [after] }));
+  const second = credit(69000n, invoice({ paid: 46000n, lines: [after] }));
   assert.deepEqual(second, [{ line: 1, account: 'sales', net: 60000n, tax: 9000n, gross: 69000n }]);
 });
 
@@ -133,13 +121,13 @@ test('a whole line is credited on a part paid invoice unless tax would stay due 
   const half = { dueGross: 57500n, dueTax: 7500n };
   const zero = { tax: 0n, dueTax: 0n };
   const paid = (second: Partial<CreditableLine>) =>
-    invoice({ paid: 115000n, refundable: true, lines: [line(half), line({ ...half, ...second })] });
+    invoice({ paid: 115000n, lines: [line(half), line({ ...half, ...second })] });
   const whole = (held: Creditable) => judgeCredit([{ line: 2, gross: 115000n }], held, when);
   assert.ok(!('refused' in whole(paid({}))));
-  const mixed = invoice({ paid: 115000n, refundable: true, lines: [line({ ...half, ...zero }), line(half)] });
+  const mixed = invoice({ paid: 115000n, lines: [line({ ...half, ...zero }), line(half)] });
   assert.equal(refusedAs(whole(mixed)), 'not-built');
   const rounded = line({ gross: 100n, tax: 13n, dueGross: 50n, dueTax: 6n });
-  const cent = invoice({ paid: 100n, refundable: true, lines: [rounded, rounded] });
+  const cent = invoice({ paid: 100n, lines: [rounded, rounded] });
   assert.equal(refusedAs(judgeCredit([{ line: 2, gross: 100n }], cent, when)), 'not-built');
   const discounted = [line(), line({ gross: 30000n, tax: 0n }), line({ gross: -11500n, tax: -1500n })];
   const sent = invoice({ lines: discounted });
@@ -148,7 +136,7 @@ test('a whole line is credited on a part paid invoice unless tax would stay due 
   const matched = [{ line: 1, gross: 103500n }, { line: 2, gross: 30000n }];
   assert.ok(!('refused' in judgeCredit(matched, sent, when)));
   const untaxed = (code: string) => line({ code, tax: 0n, gross: 100000n, dueGross: 50000n });
-  const untaxedPair = invoice({ paid: 100000n, refundable: true, lines: [untaxed('zero_sale'), untaxed('exempt')] });
+  const untaxedPair = invoice({ paid: 100000n, lines: [untaxed('zero_sale'), untaxed('exempt')] });
   assert.equal(refusedAs(judgeCredit([{ line: 2, gross: 100000n }], untaxedPair, when)), 'not-built');
 });
 
@@ -160,14 +148,21 @@ test('a request is read only when every part of it is written as asked', () => {
   }
 });
 
-test('an invoice can be credited while a line holds something, a sent one only what is owed and unpaid', () => {
+test('an invoice can be credited while a line holds something, and owes money back once paid past what it holds', () => {
   assert.ok(creditable(invoice()));
   assert.ok(!creditable(invoice({ currency: 'AUD' })));
   assert.ok(!creditable(invoice({ lines: [line({ creditedGross: 115000n })] })));
-  const paid = { paid: 115000n, lines: [line({ dueGross: 115000n, dueTax: 15000n })] };
-  assert.ok(creditable(invoice({ ...paid, refundable: true })));
-  assert.ok(!creditable(invoice(paid)));
-  assert.ok(!creditable(invoice({ refundable: true, lines: [line({ creditedGross: 115000n })] })));
+  assert.ok(creditable(invoice({ paid: 115000n, lines: [line({ dueGross: 115000n, dueTax: 15000n })] })));
+  const credited = [line({ creditedGross: 23000n })];
+  assert.ok(owedBack(invoice({ paid: 115000n, lines: credited })));
+  assert.ok(!owedBack(invoice({ paid: 92000n, lines: credited })));
+  assert.ok(!owedBack(invoice({ currency: 'AUD', paid: 115000n, lines: credited })));
+  assert.ok(!owedBack(invoice({ of: 'bill', paid: 115000n, lines: credited })));
+  const bill = (paid: bigint, dueGross = 0n) => creditable(invoice({ of: 'bill', paid, lines: [line({ dueGross })] }));
+  assert.ok(bill(0n));
+  assert.ok(bill(50000n, 50000n));
+  assert.ok(!bill(115000n));
+  assert.ok(!bill(50000n, 115000n));
 });
 
 test('a plan is read without a number or a reason', () => {

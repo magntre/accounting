@@ -185,6 +185,23 @@ export const plainFiles: PlainFile[] = [
       ORDER BY t.day, e.code, m.role, t.id`,
     row: (row) => [...named(row), text(row['date']), text(row['working']), text(row['reason']), text(row['confirmedBy']), row['length'] === null ? '' : hours(row['length']), text(row['average'])],
   },
+  {
+    name: 'plain/8-holiday-pay-agreements.csv',
+    about: 'The agreement that annual holidays are paid in the pay of the period (s 27(1)(a) of the Holidays Act 2003), as it stands now. Earlier records are not listed.',
+    columns: [
+      ...who,
+      ['agreed on', 'The day of the agreement, or empty where it no longer stands.'],
+      ['recorded by', 'Their name.'],
+    ],
+    values: [],
+    query: `SELECT e.code, e.name, m.role, t.agreed_on::text AS date, u.name AS "recordedBy"
+      FROM holiday_pay_agreements t ${ofEmployment}
+      JOIN users u ON u.tenant_id = t.tenant_id AND u.id = t.recorded_by
+      WHERE t.tenant_id = $1
+        AND NOT EXISTS (SELECT FROM holiday_pay_agreements n WHERE n.tenant_id = t.tenant_id AND n.replaces = t.id)
+      ORDER BY e.code, m.role, t.id`,
+    row: (row) => [...named(row), row['date'] === null ? '' : text(row['date']), text(row['recordedBy'])],
+  },
 ];
 
 export function readMe(): string {

@@ -28,6 +28,7 @@ export const exportedTables = [
   'leave',
   'leave_approvals',
   'working_day_answers',
+  'holiday_pay_agreements',
   'pay_runs',
   'pay_run_pays',
   'pay_run_approvals',

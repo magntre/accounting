@@ -93,8 +93,10 @@ has `currency`, `taken`, `fee` and `feeAccount`, and can be refused with
 has no fee but names `feeAccount`, `tax`, `reason` or `supplyInfo`. Its fee is
 in `currency`, its `amount` in the home currency. For the whole line,
 `unsettled` says that money taken into the gateway account has not reached the
-ledger yet, so send the same parts again later, and `overdrawn` that the account
-does not hold as much as `taken`.
+ledger yet, so send the same parts again later. Taking more than the gateway
+account holds is not refused: the account goes below zero, and the plan's
+`warnings` say so. `overdrawn` still refuses a line in USD or EUR that takes out
+more than its account holds.
 
 A refused file answers 400, 409 or 413 with `error.details`, each a `code` with
 its `row` and `column` where it has them, the first 20 only. Rows and columns are those of the file.

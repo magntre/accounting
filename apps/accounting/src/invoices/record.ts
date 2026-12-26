@@ -3,6 +3,7 @@ import type { PoolClient } from 'pg';
 import { creditedLine, creditsOf } from '../documents/credited.ts';
 import { lockPostings, openingDate } from '../books/opening-balances.ts';
 import type { Stored } from '../fx/guard.ts';
+import { heldOnEveryDay } from '../fx/movements.ts';
 import { toHome } from '../fx/rate.ts';
 import { rateOn } from '../fx/rates.ts';
 import { foreignCurrencies } from '../money.ts';
@@ -10,6 +11,7 @@ import { registration, settingsOn } from '../tax/settings.ts';
 import {
   bookInvoice,
   bookPayments,
+  repaying,
   suppliedOn,
   type BookedLine,
   type BookedPayment,
@@ -19,6 +21,7 @@ import {
 import type { Delivery, Sale, SalePayment } from './delivery.ts';
 import type { Contact } from './contacts.ts';
 import type { BookReason } from './intake.ts';
+import { paidFromBank } from '../bank/coding.ts';
 
 type Standing = { id: string; currency: string; lines: (BookedLine & { taxRow: string | null })[]; paid: bigint };
 type Given = Books & { registrationId?: string; rates: Map<string, Stored> };
@@ -133,8 +136,8 @@ async function standingOf(client: PoolClient, tenant: string, sourceId: string):
        (l.home_gross - ${creditedLine('gross', 'l')})::text AS "homeGross",
        coalesce(u.gross, 0)::text AS "dueGross", coalesce(u.tax, 0)::text AS "dueTax",
        coalesce(u.home_gross, 0)::text AS "homeDueGross", coalesce(u.home_tax, 0)::text AS "homeDueTax",
-       (SELECT coalesce(sum(p.amount), 0) FROM invoice_payments p
-        WHERE p.tenant_id = d.tenant_id AND p.document_id = d.id)::text AS paid
+       ((SELECT coalesce(sum(p.amount), 0) FROM invoice_payments p
+        WHERE p.tenant_id = d.tenant_id AND p.document_id = d.id) + ${paidFromBank})::text AS paid
      FROM documents d
      LEFT JOIN document_lines l ON l.tenant_id = d.tenant_id AND l.document_id = d.id
      LEFT JOIN tax_rows t ON t.tenant_id = l.tenant_id AND t.document_id = l.document_id AND t.position = l.position
@@ -142,7 +145,7 @@ async function standingOf(client: PoolClient, tenant: string, sourceId: string):
          sum(x.home_tax) AS home_tax FROM tax_dues x
        WHERE x.tenant_id = t.tenant_id AND x.tax_row_id = t.id AND NOT EXISTS (SELECT FROM postings p
          WHERE p.tenant_id = x.tenant_id AND p.id = x.posting_id AND p.state = 'refused'
-           AND p.kind IN ('bank', 'reversal'))) u ON true
+           AND p.kind IN ('bank', 'reversal', 'refund'))) u ON true
      WHERE d.tenant_id = $1 AND d.source_id = $2 ORDER BY l.position`,
     [tenant, sourceId],
   );
@@ -203,9 +206,12 @@ async function pay(
   payments: SalePayment[],
   booked: BookedPayment[],
   currency: string,
-  rates: Map<string, Stored>,
+  books: Given,
 ): Promise<BookReason | undefined> {
-  for (const { key, entry, dues, movement } of booked) {
+  for (const planned of booked) {
+    const account = planned.movement?.account;
+    const held = account && (await heldOnEveryDay(client, tenant, { account, currency }));
+    const { key, entry, dues, movement } = held ? repaying(held, planned, books) : planned;
     const payment = payments.find((candidate) => candidate.key === key)!;
     const posting = await post(client, tenant, 'payment', entry, currency);
     if (!posting) return 'PAYMENT_ID_IN_USE';
@@ -221,7 +227,7 @@ async function pay(
         `INSERT INTO money_movements (tenant_id, posting_id, account_id, currency, moved_on, foreign_amount, home_amount,
            rate_quoted, rate_quote, rate_date, rate_source)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
-        [tenant, posting, account, currency, date, String(foreign), String(home), ...rateColumns(rates.get(date))],
+        [tenant, posting, account, currency, date, String(foreign), String(home), ...rateColumns(books.rates.get(date))],
       );
     }
     for (const { line, net, tax, gross, home } of dues) {
@@ -298,7 +304,7 @@ async function create(
   if (booking.invoice && !(await post(client, tenant, 'invoice', booking.invoice, sale.currency))) {
     throw new Error('the key of the invoice entry is taken');
   }
-  return pay(client, tenant, id, taxRows, sale.payments, booking.payments, sale.currency, books.rates);
+  return pay(client, tenant, id, taxRows, sale.payments, booking.payments, sale.currency, books);
 }
 
 async function numberTaken(client: PoolClient, tenant: string, sourceId: string, number: string): Promise<boolean> {
@@ -376,5 +382,5 @@ export async function recordSale(
   const paid = bookPayments(standing.currency, standing.lines, standing.paid, added, { ...books, settings: taxed ? books.settings : undefined });
   if ('reason' in paid) return paid.reason;
   const taxRows = standing.lines.map(({ taxRow }) => taxRow);
-  return pay(client, tenant, standing.id, taxRows, added, paid.booked, sale.currency, books.rates);
+  return pay(client, tenant, standing.id, taxRows, added, paid.booked, sale.currency, books);
 }

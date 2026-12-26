@@ -538,7 +538,13 @@ test('a conversion codes one line of each account with one posting, and both are
   };
   assert.equal(await refusalOfPayout(fee), 'unsettled');
   await settle(paidIn);
-  assert.equal(await refusalOfPayout([{ account: '620', amount: '20.00' }, { account: '200', amount: '-10.50' }]), 'overdrawn');
+  const warned = async (line: number, parts: Parameters<typeof planCoding>[3]) => {
+    const planned = await planCoding(server, tenant, await lineOf(line), parts, 4);
+    assert.ok(!('refused' in planned), 'refused' in planned ? planned.refused[0].message : '');
+    return planned.warnings.some((warning) => warning.includes('goes below zero'));
+  };
+  assert.equal(await warned(950, [{ account: '620', amount: '20.00' }, { account: '200', amount: '-10.50' }]), true);
+  assert.equal(await warned(950, fee), false);
   const payout = await saveCoding(server, tenant, await lineOf(950), fee, who);
   assert.ok('id' in payout, JSON.stringify(payout));
   await settle(payout.id);
@@ -554,8 +560,7 @@ test('a conversion codes one line of each account with one posting, and both are
 
   await command('bank import --account 100 --save', 'Date,Amount,Payee\n05/04/2026,13.16,Payout', tenant);
   const home = [{ account: '620', amount: '13.16', currency: 'USD', taken: '10.00', fee: '0.60', feeAccount: '200' }];
-  const tooMuch = await saveCoding(server, tenant, await lineOf(1316), [{ ...home[0], taken: '10.01' }], who);
-  assert.ok('refused' in tooMuch && tooMuch.refused[0].message.includes('does not hold this much USD'), JSON.stringify(tooMuch));
+  assert.equal(await warned(1316, [{ ...home[0]!, taken: '10.01' }]), true);
   const arrived = await saveCoding(server, tenant, await lineOf(1316), home, who);
   assert.ok('id' in arrived, JSON.stringify(arrived));
   await settle(arrived.id);

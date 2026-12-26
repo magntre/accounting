@@ -3,7 +3,7 @@ import type { PoolClient } from 'pg';
 import { creditedLine } from '../documents/credited.ts';
 import { bookingDay, type Late } from '../books/first-open-day.ts';
 import { lockPostings } from '../books/opening-balances.ts';
-import { released } from '../fx/carried.ts';
+import { coveredBy, released } from '../fx/carried.ts';
 import { heldIn, type Of } from '../fx/movements.ts';
 import { toHome, type Quote } from '../fx/rate.ts';
 import { rateOn } from '../fx/rates.ts';
@@ -174,17 +174,15 @@ export async function taxOn(client: PoolClient, tenant: string, date: string) {
 
 type Accounts = Awaited<ReturnType<typeof accountsOf>>;
 type Valuing = { line: Line; accounts: Accounts; parts: Part[]; maxAgeDays: number; heldOn: string };
-type Taking = Of & { amount: bigint; short: string };
 type Terms = { maxAgeDays: number; about: Annotation; late?: Late };
 
-async function givenUp(client: PoolClient, tenant: string, { amount, short, ...of }: Taking) {
+async function settledBalances(client: PoolClient, tenant: string, of: Of) {
   const { balances, waiting } = await heldIn(client, tenant, of);
   if (waiting) {
     const message = 'the ledger has not taken money that came into the account by this date: send it with outbox deliver first';
     return refused({ code: 'unsettled', message });
   }
-  const given = released(balances, amount);
-  return given === 'overdrawn' ? refused({ code: 'overdrawn', message: short }) : given;
+  return balances;
 }
 
 function gatewayPart({ line, accounts, parts }: Omit<Valuing, 'maxAgeDays' | 'heldOn'>) {
@@ -211,16 +209,20 @@ async function foreignValue(client: PoolClient, tenant: string, { line, accounts
   let drawn: Drawn | undefined;
   if (amount < 0n) {
     const short = `the account does not hold ${from}: code the money that came in first, and see outbox list for money the ledger did not take`;
-    const given = await givenUp(client, tenant, { account: line.bank, currency, date: heldOn, amount: -amount, short });
-    if (typeof given !== 'bigint') return given;
+    const balances = await settledBalances(client, tenant, { account: line.bank, currency, date: heldOn });
+    if ('refused' in balances) return balances;
+    const given = released(balances, -amount);
+    if (given === 'overdrawn') return refused({ code: 'overdrawn', message: short });
     carried = -given;
   }
   const gateway = amount > 0n ? gatewayPart({ line, accounts, parts }) : undefined;
   if (gateway) {
-    const short = `the gateway account does not hold ${from}: the payment into it has to be booked first`;
-    const value = await givenUp(client, tenant, { ...gateway, currency, date: heldOn, short });
-    if (typeof value !== 'bigint') return value;
-    drawn = { ...gateway, currency, value };
+    const balances = await settledBalances(client, tenant, { account: gateway.account, currency, date: heldOn });
+    if ('refused' in balances) return balances;
+    const { value, short } = coveredBy(balances, gateway.amount);
+    const excess = short ? converted(short) : 0n;
+    if (excess === undefined) return refused({ code: 'too_large', message: 'the home value of the amount is too large' });
+    drawn = { ...gateway, currency, value: value + excess, below: short > 0n };
   }
   const foreign = { currency: line.home, toHome: converted, carried, drawn, clearing };
   const { quoted, quote, date: rateDate, source } = rate;
@@ -237,13 +239,12 @@ async function payoutValues(client: PoolClient, tenant: string, { line, accounts
   for (const { index, code, currency, taken } of payouts) {
     const account = accounts.find((each) => each.code === code && each.role === 'gateway_clearing')?.id;
     if (!account) {
-      released.set(index, 0n);
+      released.set(index, { value: 0n, short: 0n });
       continue;
     }
-    const short = `the gateway account does not hold this much ${currency} on ${heldOn}: the payment into it has to be booked first`;
-    const value = await givenUp(client, tenant, { account, currency, date: heldOn, amount: taken, short });
-    if (typeof value !== 'bigint') return value;
-    released.set(index, value);
+    const balances = await settledBalances(client, tenant, { account, currency, date: heldOn });
+    if ('refused' in balances) return balances;
+    released.set(index, coveredBy(balances, taken));
   }
   return { clearing, result: holding('fx_result'), released };
 }

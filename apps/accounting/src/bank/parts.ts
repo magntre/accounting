@@ -49,8 +49,8 @@ export type Foreign = {
   result?: string;
   drawn?: Drawn;
 };
-export type Drawn = { account: string; currency: string; amount: bigint; value: bigint };
-export type Payouts = { clearing: string; result?: string; released: Map<number, bigint> };
+export type Drawn = { account: string; currency: string; amount: bigint; value: bigint; below?: boolean };
+export type Payouts = { clearing: string; result?: string; released: Map<number, { value: bigint; short: bigint }> };
 
 export type Paid = Allocation & { position: number; taxCurrency: string };
 export type Coding = {
@@ -196,6 +196,9 @@ export function judgeTax(
   return { tax: split.tax, row: { direction, code: chosen, reason: reason ?? null, ...amounts, supplyInfo: held } };
 }
 
+const belowZero =
+  'more is taken out of the gateway account than it holds: it goes below zero until the payments into it are booked';
+
 function inForeign({ net, tax, gross }: Amounts, foreignGross: bigint): Amounts & { home: Amounts } {
   const share = gross ? halfDown(size(foreignGross) * size(tax), size(gross)) : 0n;
   const signed = tax < 0n ? -share : share;
@@ -304,8 +307,8 @@ export function judgeCoding(parts: Part[], given: Given): Coding | Refused {
       else if (!amount || amount < 0n) bad('taken', 'bad_amount', `what was taken is more than zero, ${atMost(currency)}`);
       else if (fee === undefined || fee < 0n || fee >= amount) bad('fee', 'bad_amount', 'the fee is zero or more and less than what was taken');
       if (!value || value < 0n || !amount || amount < 0n || fee === undefined || fee < 0n || fee >= amount) continue;
-      const released = payouts?.released.get(index);
-      if (released === undefined || !payouts) {
+      const held = payouts?.released.get(index);
+      if (held === undefined || !payouts) {
         bad('account', 'twice', 'one part takes each currency out of a gateway account');
         continue;
       }
@@ -314,6 +317,8 @@ export function judgeCoding(parts: Part[], given: Given): Coding | Refused {
         bad('fee', 'bad_amount', `the fee comes to too much, ${atMost(line.currency)}`);
         continue;
       }
+      const released = held.value + halfDown((value + feeHome) * held.short, amount);
+      if (held.short) warnings.push(`part ${position}: ${belowZero}`);
       const difference = released - value - feeHome;
       if (difference && !payouts.result) bad('account', 'no_role', 'no account has the role fx_result: run accounts role first');
       const own = [
@@ -453,6 +458,7 @@ export function judgeCoding(parts: Part[], given: Given): Coding | Refused {
     if (!account) continue;
     if (fromGateway) {
       drawn = fromGateway;
+      if (fromGateway.below) warnings.push(`part ${position}: ${belowZero}`);
       taken.push(fromGateway);
       continue;
     }

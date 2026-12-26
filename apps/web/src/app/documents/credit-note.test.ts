@@ -1,0 +1,158 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { Api, ApiError } from '../api.ts';
+import { bookingLines, creditedLines, CreditNoteStore, creditStopped, offersCreditNote } from './credit-note-state.ts';
+import { planCredit } from './documents-api.ts';
+
+const invoice = '1f0c0000-0000-4000-8000-000000000001';
+const note = '1f0c0000-0000-4000-8000-000000000009';
+
+const answering = (...answers: [status: number, body: unknown][]) => {
+  const sent: { url: string; body: unknown }[] = [];
+  const api = new Api(async (url, init) => {
+    sent.push({ url, body: init?.body && JSON.parse(String(init.body)) });
+    const [status, body] = answers.shift()!;
+    return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+  });
+  return { api, sent };
+};
+
+const money = (amount: string) => ({ amount, currency: 'NZD' });
+const plan = { entries: [{ account: { code: '4000', name: 'Sales' }, side: 'debit', amount: money('10000') }], gross: money('11500'), tax: money('1500') };
+const wanted = { date: '2026-07-31', lines: [{ line: 2, gross: '11500' }] };
+
+const filled = (api: Api) => {
+  const store = new CreditNoteStore(api, note);
+  store.number.set(' CN-1 ');
+  store.date.set('2026-07-31');
+  store.reason.set('Returned');
+  store.change(1, '115.00');
+  return store;
+};
+
+test('only lines with an amount are credited, by their number on the invoice', () => {
+  assert.deepEqual(creditedLines(['', '115', ' ', '0.50'], 2), [{ line: 2, gross: '11500' }, { line: 4, gross: '50' }]);
+  assert.deepEqual(creditedLines(['', '-1'], 2), { problem: 'Line 2: write the amount as a figure above zero, or leave it empty.' });
+  for (const bad of ['0.00', '0.505', 'abc']) assert.ok('problem' in creditedLines([bad], 2), bad);
+  assert.deepEqual(creditedLines(['9,999,999,999,999.99'], 2), [{ line: 1, gross: '999999999999999' }]);
+  assert.deepEqual(creditedLines(['10,000,000,000,000.00'], 2), { problem: 'Line 1: that amount is too large.' });
+  assert.deepEqual(creditedLines([''], 2), { problem: 'Write the amount to credit on at least one line.' });
+});
+
+test('the booking names each account', () => {
+  assert.deepEqual(bookingLines({ entries: [{ account: { code: '4000', name: 'Sales' }, side: 'debit', amount: money('10000') }] }), [
+    { code: '4000', name: 'Sales', side: 'debit', amount: money('10000') },
+  ]);
+});
+
+test('a credit note is booked only after what it books is shown and the question answered', async () => {
+  const { api, sent } = answering([200, plan], [200, {}]);
+  const store = filled(api);
+  assert.equal(await store.book(invoice, 2), 'here');
+  await store.check(invoice, 2);
+  assert.equal(store.step(), 'asking');
+  assert.equal(store.preview().kind, 'ready');
+  assert.equal(await store.book(invoice, 2), 'done');
+  assert.deepEqual(sent, [
+    { url: `/api/sales/invoices/${invoice}/credits/plan`, body: wanted },
+    { url: `/api/sales/invoices/${invoice}/credits`, body: { id: note, number: 'CN-1', reason: 'Returned', ...wanted } },
+  ]);
+});
+
+test('a missing number or reason is said before anything is asked', async () => {
+  const { api, sent } = answering();
+  const store = filled(api);
+  store.number.set('');
+  await store.check(invoice, 2);
+  assert.equal(store.stopped(), 'Give the credit note a number.');
+  store.number.set('CN-1');
+  store.reason.set(' ');
+  await store.check(invoice, 2);
+  assert.equal(store.stopped(), 'Say why the credit is given.');
+  assert.deepEqual(sent, []);
+});
+
+test('a changed amount drops the preview and the question', async () => {
+  const { api } = answering([200, plan]);
+  const store = filled(api);
+  await store.check(invoice, 2);
+  store.change(1, '10');
+  assert.equal(store.preview().kind, 'none');
+  assert.equal(store.step(), 'writing');
+});
+
+test('a refusal is said in words, and the same note is sent again', async () => {
+  const taken = { error: { code: 'conflict', details: [{ code: 'credit_number' }] } };
+  const { api, sent } = answering([200, plan], [409, taken], [200, plan], [200, {}]);
+  const store = filled(api);
+  await store.check(invoice, 2);
+  assert.equal(await store.book(invoice, 2), 'here');
+  assert.equal(store.stopped(), 'A credit note has this number already. If it is this one, it is listed on the invoice. If not, use a different number.');
+  store.number.set('CN-2');
+  await store.check(invoice, 2);
+  assert.equal(await store.book(invoice, 2), 'done');
+  assert.equal((sent.at(-1)!.body as { id: string }).id, note);
+});
+
+test('the most that can be credited is said as money', () => {
+  const most = (value: string, row?: number) => creditStopped(new ApiError(400, 'refused', '', [{ code: 'credit_amount', value, ...(row && { row }) }]), 2, '', 'fallback');
+  assert.equal(most('11500', 2), 'Line 2 takes a credit of at most 115.00.');
+  assert.equal(most('0', 2), 'Nothing can be credited on line 2.');
+  assert.equal(most('500'), 'At most 5.00 can be credited on this invoice now.');
+  assert.equal(most('lots'), 'fallback');
+});
+
+test('an unanswered send may be sent again, and another failure names its reference', () => {
+  assert.equal(creditStopped(new ApiError(0, 'unreachable', ''), 2, 'unsure', 'done'), 'unsure');
+  assert.equal(creditStopped(new ApiError(400, 'refused', 'r-1'), 2, 'unsure', 'done'), 'done Reference: r-1');
+});
+
+test('after a lost answer the same note is sent again', async () => {
+  const sent: { id?: string }[] = [];
+  let lost = true;
+  const api = new Api(async (url, init) => {
+    const body = JSON.parse(String(init?.body));
+    if (url.endsWith('/plan')) return new Response(JSON.stringify(plan), { headers: { 'content-type': 'application/json' } });
+    sent.push(body);
+    if (lost) throw new TypeError('offline');
+    return new Response('{}', { headers: { 'content-type': 'application/json' } });
+  });
+  const store = filled(api);
+  await store.check(invoice, 2);
+  assert.equal(await store.book(invoice, 2), 'here');
+  assert.equal(store.stopped(), 'It may not have been booked. Press the button again without leaving this page: it is only booked once. If you do leave, look on the invoice before entering it again.');
+  lost = false;
+  await store.check(invoice, 2);
+  assert.equal(await store.book(invoice, 2), 'done');
+  assert.deepEqual(sent.map(({ id }) => id), [note, note]);
+});
+
+test('a preview that answers after the amount changed is not shown', async () => {
+  let answer = (_: Response) => {};
+  const store = filled(new Api(() => new Promise<Response>((resolve) => (answer = resolve))));
+  const looking = store.look(invoice, 2);
+  store.change(1, '10');
+  answer(new Response(JSON.stringify(plan), { headers: { 'content-type': 'application/json' } }));
+  await looking;
+  assert.equal(store.preview().kind, 'none');
+});
+
+test('each refusal has words of its own', () => {
+  for (const code of ['credit_date', 'credit_number', 'credit_exists', 'credit_lines', 'not-built', 'no_role']) {
+    assert.notEqual(creditStopped(new ApiError(400, 'refused', '', [{ code }]), 2, '', 'fallback'), 'fallback', code);
+  }
+});
+
+test('a preview that does not read is refused', async () => {
+  const [first] = plan.entries;
+  const wanted = { date: '2026-07-20', lines: [{ line: 1, gross: '2300' }] };
+  for (const bad of [{ ...plan, entries: [{ ...first, side: 'both' }] }, { ...plan, gross: {} }, { ...plan, tax: undefined }]) {
+    await assert.rejects(planCredit(answering([200, bad]).api, invoice, wanted), ApiError);
+  }
+});
+
+test('the screen for a credit note is offered on a sales invoice alone, which is all it can read', () => {
+  assert.ok(offersCreditNote('sales', ['credit']));
+  assert.ok(!offersCreditNote('purchases', ['credit']));
+  assert.ok(!offersCreditNote('sales', ['add_file']));
+});

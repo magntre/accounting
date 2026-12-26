@@ -7,8 +7,20 @@ entered [the same way](#a-suppliers-credit-note), against what is still unpaid.
 
 An invoice that is wrong: enter a credit note, or correct it where it was made.
 
-There is no screen for this yet. It is entered through the API, by a signed-in
-user who is an owner of the books (permission `sales.credits.write`), with
+An owner of the books (permission `sales.credits.write`) enters one on the
+invoice:
+
+1. Open the invoice in **Invoices** and choose **Enter a credit note**.
+2. Give the number, the date and the reason, and write the amount taken off each
+   line, with GST. Leave a line empty to leave it as it is.
+3. **What will be booked** shows the accounts before anything is written.
+4. Choose **Book the credit note**, then **Book it**. A credit note cannot be
+   voided.
+
+The invoice then lists it under **Credit notes**. The link is not offered when
+nothing is left to credit, or for an invoice in a foreign currency.
+
+The same can be done through the API, with
 `POST /api/sales/invoices/{id}/credits`:
 
 ```json
@@ -55,8 +67,7 @@ shown as owing. A pending credit note already counts against what is owed.
 
 A refusal says why in `details`. `credit_amount` gives in `value` the most
 that can be credited now, in cents, with `row` the line when one line's amount
-was refused. On an invoice your invoicing system sent, that most can be less
-than the line holds, because what was paid on it is refunded there. The other codes are `credit_lines`, a line
+was refused. The other codes are `credit_lines`, a line
 that is missing, repeated or not on the invoice; `not-built`, a foreign
 currency or a credit that is [not built yet](#refunding-money-already-paid); `credit_date`, a date that does not fit; `credit_number`, a number
 another credit note already has, for this invoice or any other; `credit_exists`, an `id` used for another credit note; and
@@ -75,7 +86,8 @@ A credit note can be for more than is still owed. The invoice then shows a
 negative amount owing: money to give back. When the money leaves your bank, open
 the line in Lines to code and choose the invoice. It is listed with the amount to
 refund, and you can refund part of it. The refund shows on the invoice as a
-payment below zero.
+payment below zero. An invoice your invoicing system sent is not listed there:
+see the next section.
 
 To undo the coding of the original payment after a refund, undo the refund first.
 
@@ -88,6 +100,28 @@ discount line. It is refused as `not-built`.
 There is no invoice here for a sale from before your opening date. Code its
 refund to an income account other than the sales account, which moves only with
 documents, and choose Sale with GST, or the code the sale had.
+
+## Money paid back through a payment gateway
+
+When the money goes back by card, or on an invoice your invoicing system sent,
+record the refund on the invoice, after its credit note. Send
+`POST /api/sales/invoices/{id}/refunds` as an owner of the books:
+
+```json
+{ "id": "9b2f6c1e-3a57-4c8e-9d61-0f5a2f7b8c22", "date": "2026-07-15", "account": "620", "amount": "23000" }
+```
+
+`account` is the code of the gateway clearing account the money came out of, and
+`amount` is in cents, at most what the invoice owes back. `id` and `date` work as
+for a credit note, and `date` is the day the money went back. A sent invoice
+refunded by bank transfer is recorded the same way: record the refund here with
+a gateway clearing account, then code the money out on the bank line to that
+same account, not to the invoice.
+
+To undo one, send `POST /api/sales/invoices/{id}/refunds/{id of the refund}/undo`.
+
+If your invoicing system later sends the same refund, that delivery is held and
+nothing is booked twice.
 
 ## A supplier's credit note
 
@@ -128,9 +162,8 @@ That treatment is still to be confirmed with Inland Revenue.
 
 ## Not built yet
 
-- A refund paid back by card through a payment gateway.
 - Setting a credit off against another invoice.
 - A credit note in a foreign currency.
 - A credit note from the system that sends your invoices. An invoice that
-  arrives with one is still held.
+  arrives with one, or with a refund, is still held.
 - Voiding a credit note. Check the amount before you send it.

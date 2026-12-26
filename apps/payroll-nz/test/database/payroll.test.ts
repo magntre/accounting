@@ -28,6 +28,7 @@ import { listRuns, readRun } from '../../src/runs/read.ts';
 import { approveRun, calculateRun } from '../../src/runs/store.ts';
 import { runFacts } from '../../src/runs/facts.ts';
 import { averageOf } from '../../src/runs/past.ts';
+import { holidayPayAgreement, recordHolidayPayAgreement } from '../../src/holiday-pay-agreements/store.ts';
 import { answerWorkingDay, workingDay } from '../../src/working-days/store.ts';
 
 const name = `test_${randomUUID().replaceAll('-', '')}`;
@@ -583,6 +584,66 @@ test('a confirmed working day is kept, changed only by another answer, and no ot
   await assert.rejects(all(server, mine, 'DELETE FROM working_day_answers'), /permission denied/);
   await assert.rejects(all(owner, mine, 'UPDATE working_day_answers SET tenant_id = tenant_id'), /is not allowed/);
   await assert.rejects(all(owner, mine, 'TRUNCATE working_day_answers'), /is not allowed/);
+});
+
+test('the agreement on holiday pay is recorded by an owner, changed only by another record, and no other employer’s', async () => {
+  const [{ id }] = await all(server, mine, "SELECT id FROM users WHERE name = 'Wiremu'");
+  const actor = { tenant: mine, user: id };
+  const [{ id: employmentId }] = await all(server, mine, "SELECT id FROM employments WHERE role = 'Chef'");
+  const code = (result: object) => ('refused' in result ? (result as { refused: { code: string }[] }).refused[0]!.code : result);
+  const change = { employmentId, agreedOn: parseDate('2025-03-01') };
+  assert.deepEqual(await holidayPayAgreement(server, actor, employmentId), { agreement: null });
+  assert.equal(code(await recordHolidayPayAgreement(server, actor, { ...change, agreedOn: null })), 'no_agreement');
+  assert.equal(code(await recordHolidayPayAgreement(server, actor, { ...change, agreedOn: parseDate('2999-01-01') })), 'not_yet');
+  const first = await recordHolidayPayAgreement(server, actor, change);
+  assert.ok('id' in first, JSON.stringify(first));
+  assert.equal(code(await recordHolidayPayAgreement(server, actor, change)), 'already_recorded');
+  const withdrawn = await recordHolidayPayAgreement(server, actor, { ...change, agreedOn: null, replaces: first.id });
+  assert.ok('id' in withdrawn, JSON.stringify(withdrawn));
+  assert.equal(code(await recordHolidayPayAgreement(server, actor, { ...change, replaces: first.id })), 'not_current');
+  const read = async () => {
+    const held = await holidayPayAgreement(server, actor, employmentId);
+    assert.ok('agreement' in held);
+    return [held.agreement?.agreedOn, held.agreement?.recordedBy];
+  };
+  const exported = async () => (await readable(mine, '8-holiday-pay-agreements')).map((row) => row.slice(3));
+  assert.deepEqual(await read(), [null, 'Wiremu']);
+  assert.deepEqual(await exported(), [['', 'Wiremu']]);
+  const twice = { employmentId, agreedOn: null, replaces: withdrawn.id };
+  assert.equal(code(await recordHolidayPayAgreement(server, actor, twice)), 'no_agreement');
+  const clerk = { tenant: mine, user: randomUUID() };
+  await all(server, mine, "INSERT INTO users (tenant_id, id, name, role) VALUES ($1, $2, 'Aroha', 'clerk')", [mine, clerk.user]);
+  assert.equal(code(await holidayPayAgreement(server, clerk, employmentId)), 'not_allowed');
+  assert.equal(code(await recordHolidayPayAgreement(server, clerk, { ...change, replaces: withdrawn.id })), 'not_allowed');
+  const later = { employmentId, agreedOn: parseDate('2999-01-01'), replaces: withdrawn.id };
+  assert.equal(code(await recordHolidayPayAgreement(server, actor, later)), 'not_yet');
+  const [{ id: other }] = await all(server, mine, 'SELECT id FROM employments WHERE id <> $1 LIMIT 1', [employmentId]);
+  await assert.rejects(
+    all(server, mine, `INSERT INTO holiday_pay_agreements (tenant_id, id, employment_id, replaces, agreed_on, recorded_by)
+      VALUES ($1, gen_random_uuid(), $2, $3, '2025-03-01', $4)`, [mine, other, withdrawn.id, id]),
+    /foreign key/,
+  );
+  const [{ today }] = await all(server, mine, 'SELECT (now() AT TIME ZONE time_zone)::date::text AS today FROM employers WHERE tenant_id = $1', [mine]);
+  const again = await recordHolidayPayAgreement(server, actor, { employmentId, agreedOn: parseDate(today), replaces: withdrawn.id });
+  assert.ok('id' in again, JSON.stringify(again));
+  assert.deepEqual(await read(), [today, 'Wiremu']);
+  assert.deepEqual(await exported(), [[today, 'Wiremu']]);
+  const insert = (agreedOn: string | null, replaces: string | null) =>
+    all(server, mine, `INSERT INTO holiday_pay_agreements (tenant_id, id, employment_id, replaces, agreed_on, recorded_by)
+      VALUES ($1, gen_random_uuid(), $2, $3, $4, $5)`, [mine, employmentId, replaces, agreedOn, id]);
+  await assert.rejects(insert('2025-03-01', null), /holiday_pay_agreements_first/);
+  await assert.rejects(insert('2025-03-01', first.id), /duplicate key/);
+  await assert.rejects(insert(null, null), /check constraint/);
+
+  const [{ id: stranger }] = await all(server, theirs, "SELECT id FROM users WHERE role = 'owner' LIMIT 1");
+  const elsewhere = { tenant: theirs, user: stranger };
+  assert.equal(code(await holidayPayAgreement(server, elsewhere, employmentId)), 'unknown_employment');
+  assert.equal(code(await recordHolidayPayAgreement(server, elsewhere, change)), 'unknown_employment');
+  assert.equal(await count(theirs, 'holiday_pay_agreements'), 0);
+  await assert.rejects(all(server, mine, 'DELETE FROM holiday_pay_agreements'), /permission denied/);
+  await assert.rejects(all(owner, mine, 'UPDATE holiday_pay_agreements SET tenant_id = tenant_id'), /is not allowed/);
+  await assert.rejects(all(owner, mine, 'DELETE FROM holiday_pay_agreements'), /is not allowed/);
+  await assert.rejects(all(owner, mine, 'TRUNCATE holiday_pay_agreements'), /is not allowed/);
 });
 
 test('a pay run is worked out from approved hours, approved as it stands, replaced by name and kept', async () => {

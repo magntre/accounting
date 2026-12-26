@@ -231,6 +231,17 @@ test('a clerk enters hours and leave, an owner approves them, and no answer to a
   assert.deepEqual([stated.payHundredths, stated.averagePay], ['750', true]);
   assert.equal((await ask('/api/working-day?day=2025-06-09', { cookie: owner })).status, 400);
 
+  const agreement = `/api/holiday-pay-agreement?employment=${employmentId}`;
+  const agreed = { employmentId, agreedOn: '2025-03-01' };
+  assert.equal((await ask(agreement, { cookie: clerk })).status, 403);
+  assert.equal((await ask('/api/holiday-pay-agreements', { method: 'POST', cookie: clerk, body: agreed })).status, 403);
+  for (const body of [{ ...agreed, agreedOn: '2025-02-30' }, { ...agreed, agreedOn: undefined }, { ...agreed, employmentId: undefined }]) {
+    assert.equal((await ask('/api/holiday-pay-agreements', { method: 'POST', cookie: owner, body })).status, 400, JSON.stringify(body));
+  }
+  const recorded = await done('/api/holiday-pay-agreements', owner, agreed);
+  await done('/api/holiday-pay-agreements', owner, { employmentId, agreedOn: null, replaces: recorded });
+  assert.equal((await ask(agreement, { cookie: owner })).body.agreement.agreedOn, null);
+
   const telling = keysOf(answers).filter((key) => /pay|rate|amount|tax|wage|salary|gross|money|ird|bank|born/i.test(key));
   assert.deepEqual(telling, []);
   assert.ok(!JSON.stringify(answers).includes('family-violence'));

@@ -1,0 +1,148 @@
+import { signal } from '@angular/core';
+import type { CreditPlan, CreditPlanFields, EntryLineView } from '../../../../../libs/api/src/routes.ts';
+import { formatFigure } from '../../../../../libs/web/src/format.ts';
+import { ApiError, type Api } from '../api.ts';
+import { typedAmount } from '../bank/parts-draft.ts';
+import { bookCredit, planCredit, type Kind } from './documents-api.ts';
+
+export type CreditPreview =
+  | { readonly kind: 'none' | 'asking' }
+  | { readonly kind: 'ready'; readonly asked: string; readonly plan: CreditPlan };
+
+type Read = CreditPlanFields['lines'] | { readonly problem: string };
+
+export const offersCreditNote = (kind: Kind, actions: readonly string[]) => kind === 'sales' && actions.includes('credit');
+
+export function creditedLines(typed: readonly string[], decimals: number): Read {
+  const lines: CreditPlanFields['lines'] = [];
+  for (const [index, text] of typed.entries()) {
+    if (!text?.trim()) continue;
+    const minor = typedAmount(text, decimals);
+    if (minor === undefined || minor <= 0n) return { problem: `Line ${index + 1}: write the amount as a figure above zero, or leave it empty.` };
+    if (String(minor).length > 15) return { problem: `Line ${index + 1}: that amount is too large.` };
+    lines.push({ line: index + 1, gross: String(minor) });
+  }
+  return lines.length ? lines : { problem: 'Write the amount to credit on at least one line.' };
+}
+
+export const bookingLines = ({ entries }: Pick<CreditPlan, 'entries'>): EntryLineView[] =>
+  entries.map(({ account, side, amount }) => ({ ...account, side, amount }));
+
+const words: Record<string, string> = {
+  credit_date: 'Pick a day from the invoice date on, after your opening date, and not after today.',
+  credit_number: 'A credit note has this number already. If it is this one, it is listed on the invoice. If not, use a different number.',
+  credit_exists: 'A credit note was already sent from this form. Go back to the invoice to see it.',
+  credit_lines: 'The lines of this invoice do not match. Load the page again.',
+  'not-built': 'A credit of these amounts cannot be entered yet. See Credit notes in the guide.',
+  no_role: 'The person who runs the server has not yet set the accounts a credit note needs.',
+};
+
+export function creditStopped(error: ApiError, decimals: number, unsure: string, done: string): string {
+  const [first] = error.details;
+  if (first?.code === 'credit_amount' && first.value && /^\d+$/.test(first.value)) {
+    const most = formatFigure(first.value, decimals);
+    if (!first.row) return `At most ${most} can be credited on this invoice now.`;
+    return first.value === '0' ? `Nothing can be credited on line ${first.row}.` : `Line ${first.row} takes a credit of at most ${most}.`;
+  }
+  if (first && Object.hasOwn(words, first.code)) return words[first.code]!;
+  if (error.status === 403) return 'You are not allowed to enter credit notes.';
+  return `${error.retryable ? unsure : done}${error.requestId && ` Reference: ${error.requestId}`}`;
+}
+
+const unplanned = 'What will be booked could not be worked out.';
+
+export class CreditNoteStore {
+  readonly #api: Api;
+  readonly #note: string;
+  readonly #preview = signal<CreditPreview>({ kind: 'none' });
+  readonly #stopped = signal('');
+  readonly #step = signal<'writing' | 'asking' | 'sending'>('writing');
+  readonly preview = this.#preview.asReadonly();
+  readonly stopped = this.#stopped.asReadonly();
+  readonly step = this.#step.asReadonly();
+  readonly number = signal('');
+  readonly date = signal('');
+  readonly reason = signal('');
+  readonly typed = signal<readonly string[]>([]);
+  #asked = 0;
+
+  constructor(api: Api, note: string = crypto.randomUUID()) {
+    this.#api = api;
+    this.#note = note;
+  }
+
+  change(line: number, text: string): void {
+    const typed = [...this.typed()];
+    typed[line] = text;
+    this.typed.set(typed);
+    this.forget();
+  }
+
+  forget(): void {
+    this.#asked += 1;
+    this.#preview.set({ kind: 'none' });
+    this.#stopped.set('');
+    this.#step.set('writing');
+  }
+
+  #wanted(decimals: number): CreditPlanFields | { readonly problem: string } {
+    if (!this.date()) return { problem: 'Say the date of the credit note.' };
+    const lines = creditedLines(this.typed(), decimals);
+    return 'problem' in lines ? lines : { date: this.date(), lines };
+  }
+
+  async look(invoice: string, decimals: number): Promise<void> {
+    const wanted = this.#wanted(decimals);
+    this.forget();
+    if ('problem' in wanted) return;
+    const asked = this.#asked;
+    this.#preview.set({ kind: 'asking' });
+    try {
+      const plan = await planCredit(this.#api, invoice, wanted);
+      if (asked === this.#asked) this.#preview.set({ kind: 'ready', asked: JSON.stringify(wanted), plan });
+    } catch (error) {
+      if (!(error instanceof ApiError)) throw error;
+      if (asked !== this.#asked) return;
+      this.#preview.set({ kind: 'none' });
+      this.#stopped.set(creditStopped(error, decimals, `${unplanned} Press the button to try again.`, unplanned));
+    }
+  }
+
+  async check(invoice: string, decimals: number): Promise<void> {
+    if (this.#step() === 'sending') return;
+    const wanted = this.#wanted(decimals);
+    const missing = !this.number().trim() ? 'Give the credit note a number.' : !this.reason().trim() ? 'Say why the credit is given.' : '';
+    if (missing || 'problem' in wanted) {
+      this.#stopped.set(missing || (wanted as { problem: string }).problem);
+      return;
+    }
+    const shown = this.#preview();
+    if (shown.kind !== 'ready' || shown.asked !== JSON.stringify(wanted)) await this.look(invoice, decimals);
+    if (this.#preview().kind === 'ready') {
+      this.#stopped.set('');
+      this.#step.set('asking');
+    }
+  }
+
+  keep(): void {
+    this.#stopped.set('');
+    this.#step.set('writing');
+  }
+
+  async book(invoice: string, decimals: number): Promise<'done' | 'here'> {
+    const wanted = this.#wanted(decimals);
+    if (this.#step() !== 'asking' || 'problem' in wanted) return 'here';
+    this.#step.set('sending');
+    try {
+      await bookCredit(this.#api, invoice, { id: this.#note, number: this.number().trim(), reason: this.reason().trim(), ...wanted });
+      return 'done';
+    } catch (error) {
+      if (!(error instanceof ApiError)) throw error;
+      const unsure = 'It may not have been booked. Press the button again without leaving this page: it is only booked once. If you do leave, look on the invoice before entering it again.';
+      this.#stopped.set(creditStopped(error, decimals, unsure, 'The credit note was not booked.'));
+      return 'here';
+    } finally {
+      this.#step.set('writing');
+    }
+  }
+}

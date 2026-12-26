@@ -7,7 +7,7 @@ import { disputedBooking, paidAlready } from './void.ts';
 import { decimalsOf } from '../money.ts';
 import { openPage, type Stored } from '../reports/owed.ts';
 import { creditedOn, creditsHeld } from './credited.ts';
-import { creditable, standing } from './credits.ts';
+import { creditable, owedBack, standing } from './credits.ts';
 import { historyOf } from './history.ts';
 import { addDocumentFiles, recordSupply, removeDocumentFiles, readFiles, undoCodings, voidBills, type Permission, readContacts, writeBillCredits, writeCredits } from '../web/permissions.ts';
 import type { Kind } from './items.ts';
@@ -162,10 +162,12 @@ export function actionsOf(
   filed: boolean,
   voidable = false,
   credit?: typeof writeCredits | typeof writeBillCredits,
+  refund = false,
 ): DocumentDetail['actions'] {
   const actions: DocumentDetail['actions'] = [];
   if (may(voidBills) && voidable) actions.push('void');
   if (credit && may(credit)) actions.push('credit');
+  if (may(writeCredits) && refund) actions.push('refund');
   if (may(undoCodings) && payments.some((payment) => payment.from !== 'sender' && payment.booked === 'booked')) {
     actions.push('undo_payment');
   }
@@ -210,7 +212,8 @@ export async function documentDetail(
     const sum = (amounts: string[]) => amounts.reduce((total, amount) => total + BigInt(amount), 0n);
     const crediting = kind === 'bill' ? writeBillCredits : writeCredits;
     const stands = !voided && may(crediting) ? await standing(client, tenant, id, kind) : undefined;
-    const credit = stands && !('refused' in stands) && creditable(stands) ? crediting : undefined;
+    const standingNow = stands && !('refused' in stands) ? stands : undefined;
+    const credit = standingNow && creditable(standingNow) ? crediting : undefined;
     const credited = credits.length > 0 && (await client.query(creditsOfBill, [tenant, id])).rowCount! > 0;
     const paidIn = (states: DocumentPayment['booked'][]) =>
       String(sum(payments.filter((payment) => states.includes(payment.booked)).map(({ amount }) => amount)));
@@ -249,7 +252,7 @@ export async function documentDetail(
       voided,
       actions: voided
         ? may(voidBills) && settled && rebookable(voided.booking) ? ['void'] : []
-        : actionsOf(may, payments.filter((payment) => !payment.writtenOff), supplyWanted, filed, approved && booking.state !== 'pending' && !paidNow && !credited, credit),
+        : actionsOf(may, payments.filter((payment) => !payment.writtenOff), supplyWanted, filed, approved && booking.state !== 'pending' && !paidNow && !credited, credit, !!standingNow && owedBack(standingNow)),
     };
   });
 }

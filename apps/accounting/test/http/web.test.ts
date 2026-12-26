@@ -304,6 +304,8 @@ test('every route is listed with its permission', () => {
     ['POST /api/purchases/bills/:id/write-off', 'bills.tax.write_off'],
     ['POST /api/purchases/bills/:id/write-off/:writeOff/undo', 'bills.tax.write_off'],
     ['POST /api/sales/invoices/:id/credits/plan', 'sales.credits.write'],
+    ['POST /api/sales/invoices/:id/refunds', 'sales.credits.write'],
+    ['POST /api/sales/invoices/:id/refunds/:payment/undo', 'bank.coding.undo'],
     ['POST /api/purchases/bills/:id/paid-other', 'purchases.bills.pay'],
     ['POST /api/purchases/bills/:id/paid-other/:payment/undo', 'bank.coding.undo'],
     ['GET /api/purchases/bills', 'purchases.read'],
@@ -1521,6 +1523,8 @@ test('a draft bill holds only fields that were checked, whatever the body also c
   assert.equal(await pay('pay-bad', { ...payment, amount: '46.00' }), 400);
   assert.equal(await pay('pay-day', payment, '?bookOn=soon'), 400);
   assert.equal(await pay('pay-flag', payment, '?dryRun=yes'), 400);
+  const preview = await send('POST', `/api/sales/invoices/${randomUUID()}/refunds?dryRun=true`, { ...asSession('refund-flag'), ...json }, JSON.stringify(payment));
+  assert.deepEqual(codeOf(preview), [400, 'bad_request']);
   const planned = (await send('POST', `/api/purchases/drafts/${randomUUID()}/approve/plan`, { ...asSession('plan-unknown'), ...json }, '{"revision":1}')).status;
   assert.equal(planned, 404);
   const unread = await send('POST', `/api/purchases/drafts/${randomUUID()}/approve/plan`, { ...asSession('plan-unread'), ...json }, '{}');

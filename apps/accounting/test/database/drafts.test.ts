@@ -812,6 +812,7 @@ test('a supplier credit takes the unpaid part of a bill, so later payments claim
   assert.deepEqual(await codeOf(add(open, fresh)), ['open_item', undefined]);
   await sql(`UPDATE postings SET state = 'refused', refusal = 'UNBALANCED' WHERE external_id = $1`, `acc:bill/${unheld}/1`);
   assert.deepEqual(await codeOf(add(unheld, fresh)), ['not_booked', undefined]);
+  assert.ok(!(await documentDetail(server, mine, 'bill', unheld, () => true))!.actions.includes('credit'));
   const again = { id: randomUUID(), number: ' cr-1' };
   assert.deepEqual(await codeOf(add(second, again)), ['credit_number', undefined]);
   assert.equal(await add(another, again), 'saved');

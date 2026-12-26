@@ -7,6 +7,7 @@ import { ApiError } from '../api.ts';
 import { today } from '../reports/report-texts.ts';
 import { API, SESSION } from '../services.ts';
 import { oneDocument, type Kind } from './documents-api.ts';
+import { offersCreditNote } from './credit-note-state.ts';
 import { documentView } from './document-view.ts';
 import { PaidOtherComponent } from './paid-other.component.ts';
 import { otherWay } from './paid-other-state.ts';
@@ -131,6 +132,33 @@ import { documentsProblem, pageWords } from './documents-view.ts';
             }
           }
         </section>
+        @if (shown.credits.length || mayCredit()) {
+          <section>
+            <h2 id="credits">Credit notes</h2>
+            @if (shown.credits.length) {
+              <table class="rows" aria-labelledby="credits">
+                <tbody>
+                  @for (credit of shown.credits; track $index) {
+                    <tr>
+                      <td class="day">{{ credit.day }}</td>
+                      <td class="details">
+                        {{ credit.number }}
+                        <span class="muted">{{ credit.reason }}</span>
+                        @if (credit.state) {
+                          <span [class]="credit.wrong ? 'wrong' : 'muted'">{{ credit.state }}</span>
+                        }
+                      </td>
+                      <td class="amount">{{ credit.amount }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            }
+            @if (mayCredit()) {
+              <p class="credit"><a routerLink="credit-note" queryParamsHandling="preserve">Enter a credit note</a></p>
+            }
+          </section>
+        }
         <section>
           <h2>About this {{ words.one.toLowerCase() }}</h2>
           <dl class="about">
@@ -171,6 +199,7 @@ import { documentsProblem, pageWords } from './documents-view.ts';
     h2 {
       margin: 0 0 var(--s2);
     }
+    .credit,
     .repeat {
       margin-top: var(--s3);
     }
@@ -263,6 +292,8 @@ export class DocumentComponent {
   });
 
   protected readonly mayTakeBack = computed(() => this.document.hasValue() && this.document.value().actions.includes('undo_payment'));
+
+  protected readonly mayCredit = computed(() => this.document.hasValue() && offersCreditNote(this.#kind, this.document.value().actions));
 
   protected readonly otherWay = computed(() => {
     const now = this.#session.state();

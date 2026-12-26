@@ -40,6 +40,8 @@ account that takes only one code has it chosen for you. The
 amount you type then includes the GST, which is booked on the GST account and is
 in the return of that date. A purchase with GST also asks whether you hold the
 tax invoice. A line with no code is in no GST return.
+**Check journal** says for each line with GST how much is booked on the GST
+account, and whether as a debit or a credit.
 
 How GST on a journal is treated is still to be confirmed by Inland Revenue.
 

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { paidInPart, split } from '../countries/nz/tax.ts';
-import { bookInvoice, bookPayments, type Books, type Booking, type Entry } from './booking.ts';
+import { bookInvoice, bookPayments, repaying, type Books, type Booking, type Entry } from './booking.ts';
 import type { Sale, SalePayment } from './delivery.ts';
 
 const books: Books = {
@@ -136,6 +136,19 @@ test('a gateway payment holds its value of the day, releases the invoice value, 
   ]);
   assert.deepEqual(dues, [{ line: 0, net: 10000n, tax: 1500n, gross: 11500n, home: { net: 20000n, tax: 3000n, gross: 23000n } }]);
   assert.deepEqual(movement, { account: 'clearing', date: '2026-07-09', foreign: 11500n, home: 28750n });
+});
+
+test('a payment into a gateway account below zero books the value left over to the exchange result', () => {
+  const later = [{ ...payment('a', '2026-07-09', 115_00n), currency: 'USD' }];
+  const [paid] = (bookInvoice('i1', { ...inUsd, payments: later }, usd) as Booking).payments;
+  const cleared = repaying({ foreign: -115_00n, home: -30000n }, paid!, usd);
+  assert.equal(cleared.movement!.home, 30000n);
+  assert.deepEqual(shown(cleared.entry)!.slice(shown(paid!.entry)!.length), ['debit fx 1250', 'credit gain 1250']);
+  assert.deepEqual(shown(repaying({ foreign: -115_00n, home: -28000n }, paid!, usd).entry)!.slice(-2), ['credit fx 750', 'debit gain 750']);
+  assert.deepEqual(repaying({ foreign: -200_00n, home: -50000n }, paid!, usd), paid);
+  assert.equal(repaying({ foreign: 100n, home: 200n }, paid!, usd), paid);
+  assert.equal(repaying({ foreign: 0n, home: 0n }, paid!, usd), paid);
+  assert.deepEqual(shown(repaying({ foreign: 0n, home: -1000n }, paid!, usd).entry)!.slice(-2), ['debit fx 1000', 'credit gain 1000']);
 });
 
 test('part payments release the invoice value to the cent', () => {

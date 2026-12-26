@@ -33,6 +33,12 @@ const happened: Record<DocumentDetail['history'][number]['what'], (name: string 
   voided: () => 'Voided',
 };
 
+const credits = {
+  booked: { state: '', wrong: false },
+  pending: { state: 'On its way to the ledger', wrong: false },
+  not_booked: { state: 'The ledger did not take it as sent', wrong: true },
+};
+
 const inBooks = { booked: 'Yes', pending: 'On its way to the ledger', refused: '', none: '' };
 
 function reversalOf({ state, refusal }: DocumentDetail['booking']): keyof typeof reversals {
@@ -85,6 +91,13 @@ export function documentView(document: DocumentDetail, kind: Kind, books: Books 
       const { bankLine, refusal } = document.payments[at]!;
       return { ...payment, bankLine: bankLine && { id: bankLine.id, account: bankLine.account, label: `Bank line of ${day(bankLine.date)}` }, refusal };
     }),
+    credits: document.credits.map((credit) => ({
+      day: day(credit.date),
+      number: credit.number,
+      reason: credit.reason,
+      amount: figure(credit.amount),
+      ...credits[credit.booked],
+    })),
     left: voided ? null : owing < 0n ? { label: 'Paid over by', amount: figure(over) } : { label: side.left, amount: figure(document.owing) },
     refusal: document.booking.state === 'refused' ? (document.booking.refusal ?? 'the ledger did not take it') : '',
     notBooked: row.notBooked,
