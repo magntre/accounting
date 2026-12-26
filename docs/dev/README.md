@@ -38,7 +38,9 @@ question a browser test of that.
 
 `./dev <service> <arguments>` runs `node`, `npm` or `nx` in a container with the
 repository mounted. `ci/database.sh` starts a throwaway PostgreSQL for the tests in
-`apps/accounting/test/database/`; CI runs it on every pull request.
+`apps/accounting/test/database/`; CI runs it on every pull request. A test drops its
+database without `WITH (FORCE)`: a closed pool's connections may still be leaving, and forcing them out fails the
+run after its last test.
 
 `apps/accounting/test/run.sh` books opening balances into a real ledger, stops and
 repeats delivery, and compares the trial balance with the file. It builds `core`
