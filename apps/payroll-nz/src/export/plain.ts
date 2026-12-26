@@ -160,6 +160,26 @@ export const plainFiles: PlainFile[] = [
       ORDER BY t.taken_on, e.code, m.role, t.kind, t.id`,
     row: (row) => [...named(row), text(row['date']), text(row['kind']), hours(row['hours']), text(row['approved'])],
   },
+  {
+    name: 'plain/7-working-days.csv',
+    about: 'Whether a day would otherwise have been a working day, as last confirmed. Earlier answers are not listed. A reason may tell of sensitive leave: take care who sees it.',
+    columns: [
+      ...who,
+      ['date', 'The day.'],
+      ['working day', 'yes or no.'],
+      ['reason', 'Why, as written by who confirmed it.'],
+      ['confirmed by', 'Their name.'],
+    ],
+    values: [],
+    query: `SELECT e.code, e.name, m.role, t.day::text AS date, CASE WHEN t.working THEN 'yes' ELSE 'no' END AS working,
+        t.reason, u.name AS "confirmedBy"
+      FROM working_day_answers t ${ofEmployment}
+      JOIN users u ON u.tenant_id = t.tenant_id AND u.id = t.confirmed_by
+      WHERE t.tenant_id = $1
+        AND NOT EXISTS (SELECT FROM working_day_answers n WHERE n.tenant_id = t.tenant_id AND n.replaces = t.id)
+      ORDER BY t.day, e.code, m.role, t.id`,
+    row: (row) => [...named(row), text(row['date']), text(row['working']), text(row['reason']), text(row['confirmedBy'])],
+  },
 ];
 
 export function readMe(): string {

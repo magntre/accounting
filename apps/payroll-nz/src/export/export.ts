@@ -27,6 +27,7 @@ export const exportedTables = [
   'hours_approvals',
   'leave',
   'leave_approvals',
+  'working_day_answers',
   'pay_runs',
   'pay_run_pays',
   'pay_run_approvals',

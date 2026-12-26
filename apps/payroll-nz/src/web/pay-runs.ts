@@ -9,7 +9,7 @@ import { listRuns, readRun } from '../runs/read.ts';
 import { approveRun, calculateRun, type Calculation } from '../runs/store.ts';
 import { runPage, runsPage } from '../views/pay-runs.ts';
 import { viewingOf } from '../views/store.ts';
-import { date, done, fields, flag, frequency, id } from './asked.ts';
+import { asked, date, done, fields, flag, frequency, id } from './asked.ts';
 import { json, type Route } from './routes.ts';
 
 export function calculationAsked(body: unknown): Calculation {
@@ -34,8 +34,6 @@ export function worked<Result>(result: Result | Refused): Result {
   return done(result);
 }
 
-const asked = (url: string | undefined, name: string) => new URL(url ?? '/', 'https://unused').searchParams.get(name);
-
 const viewing = (database: Database, session: Session) => viewingOf(database, session, session.role as Role, ['pay.approve']);
 
 export function payRunRoutes(database: Database): Record<string, Route> {
@@ -43,15 +41,15 @@ export function payRunRoutes(database: Database): Record<string, Route> {
     'GET /api/pay-runs': {
       needs: 'pay.read',
       act: async (request, response, session) => {
-        const before = asked(request.url, 'before');
-        const listed = done(await listRuns(database, session, before === null ? undefined : id(before)));
+        const before = asked(request, 'before');
+        const listed = done(await listRuns(database, session, before === undefined ? undefined : id(before)));
         json(response, runsPage(await viewing(database, session), listed));
       },
     },
     'GET /api/pay-run': {
       needs: 'pay.read',
       act: async (request, response, session) => {
-        const run = done(await readRun(database, session, id(asked(request.url, 'id'))));
+        const run = done(await readRun(database, session, id(asked(request, 'id'))));
         json(response, runPage(await viewing(database, session), run));
       },
     },
