@@ -2,9 +2,11 @@ import { listBalanceDates, setBalanceDate } from './books/balance-date.ts';
 import { booksName, setBooksName } from './books/name.ts';
 import { exit, refuse, type Command } from './command.ts';
 import { earliest } from './dates.ts';
+import { logged } from './ledger.ts';
 import { refused } from './refusal.ts';
 import { noteExport, snapshot } from './reports/everything.ts';
 import { writeNewFile } from './reports/export-file.ts';
+import { ledgerJournal } from './reports/journal-walk.ts';
 
 const balanceDate: Command = {
   required: ['tenant'],
@@ -50,10 +52,18 @@ const businessName: Command = {
 
 const exportAll: Command = {
   required: ['tenant', 'out'],
+  flags: ['without-ledger'],
   writes: true,
-  act: async ({ database }, { tenant, out, by }, output, host) => {
+  ledger: (values) => !values['without-ledger'],
+  act: async ({ database, ledger }, { tenant, out, by }, output, host) => {
     const found = await booksName(database, tenant!);
     if ('refused' in found) return refuse(found, output);
+    const unread = (error: Error): never => {
+      throw new Error(`the journal cannot be read: ${error.message}. --without-ledger writes the export without it`, { cause: error });
+    };
+    const read =
+      ledger && (await ledgerJournal(database, logged(ledger, 'command=books-export', output.warn), tenant!).catch(unread));
+    const journal = read && { lines: read.lines, unchanged: () => read.unchanged().catch(unread) };
     const began = new Date();
     const stop = host.stopSignal();
     const written = await snapshot(database, tenant!, began, (chunks) => {
@@ -62,7 +72,7 @@ const exportAll: Command = {
         yield* chunks;
       }
       return writeNewFile(out!, noted(), stop);
-    });
+    }, journal);
     if (written === 'exists') {
       return refuse(refused({ code: 'file_exists', message: `${out} already exists, and is not overwritten` }), output);
     }

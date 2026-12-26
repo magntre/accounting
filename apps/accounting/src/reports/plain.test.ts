@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import type { PoolClient } from 'pg';
-import { plain, plainFiles, readMe, returnFile } from './plain.ts';
+import { journalFile, plain, plainFiles, readMe, returnFile, trialBalanceFile } from './plain.ts';
 
 async function written(answers: Record<string, object[]>) {
   let open: object[] = [];
@@ -88,9 +88,9 @@ test('the read-me and the operator guide name every file and every column as wri
   const guide = await readFile(new URL('../../../../docs/operator/README.md', import.meta.url), 'utf8');
   const files = await written({});
   assert.equal(files.get('plain/0-read-me.txt'), readMe());
-  for (const { name, columns } of [...plainFiles, returnFile]) {
+  for (const { name, columns } of [...plainFiles, returnFile, journalFile, trialBalanceFile]) {
     const header = columns.map(([column]) => column).join(',');
-    if (name !== returnFile.name) assert.equal(files.get(name), `${header}\r\n`);
+    if (plainFiles.some((file) => file.name === name)) assert.equal(files.get(name), `${header}\r\n`);
     assert.ok(guide.includes(`| \`${name}\` | \`${header}\` |`), `the guide lacks the columns of ${name}`);
     for (const [column] of columns) assert.ok(readMe().includes(`  ${column}: `));
   }
