@@ -7,6 +7,7 @@ import { loadMigrations, migrate } from '../../src/database/migrations.ts';
 import { addFile, attachFile, detachFile, linkedFiles } from '../../src/files/store.ts';
 import { approveDraft, planApproval } from '../../src/documents/approve.ts';
 import { likelyTwice } from '../../src/documents/likely.ts';
+import { menuFigures } from '../../src/menu/figures.ts';
 import { documentDetail, documentList } from '../../src/documents/pages.ts';
 import { voidBill } from '../../src/documents/void.ts';
 import { payableFromBank } from '../../src/bank/coding.ts';
@@ -133,6 +134,7 @@ test('the newest drafts come first, a hundred at a time', async () => {
   const rest = await listDrafts(server, theirs, first.next!);
   assert.deepEqual(rest.drafts.map(({ id }) => id), [ids[0]]);
   assert.equal(rest.next, null);
+  assert.deepEqual(await menuFigures(server, theirs, (permission) => permission === 'purchases.drafts.approve', context.now), { draftBills: 101 });
   assert.deepEqual(await listDrafts(server, mine, first.next!), { drafts: [], next: null });
 });
 
@@ -158,7 +160,10 @@ test('an approved draft becomes a bill once, with its posting and its file, and 
   const approve = (asked: { id: string; revision: number }, tenant = mine) => approveDraft(server, send, tenant, asked, context);
   assert.deepEqual(await approve({ id, revision: 1 }, theirs), { stale: 'unknown' });
   assert.deepEqual(await approve({ id, revision: 2 }), { stale: 'changed' });
+  const waiting = async () => (await menuFigures(server, mine, (permission) => permission === 'purchases.drafts.approve', context.now)).draftBills!;
+  const before = await waiting();
   assert.deepEqual(await approve({ id, revision: 1 }), { id });
+  assert.equal(await waiting(), before - 1);
   assert.deepEqual(await approve({ id, revision: 1 }), { id });
   assert.deepEqual(sent, [mine, mine]);
 

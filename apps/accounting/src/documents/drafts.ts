@@ -148,11 +148,21 @@ export async function findDraft(database: Database, tenant: string, id: string):
   return isUuid(id) ? database.withTenant(tenant, (client) => open(client, tenant, id)) : undefined;
 }
 
+const waiting = 'discarded_at IS NULL AND approved_at IS NULL';
+
+export async function countDrafts(client: PoolClient, tenant: string): Promise<number> {
+  const { rows } = await client.query<{ count: number }>(
+    `SELECT count(*)::int AS count FROM bill_drafts WHERE tenant_id = $1 AND ${waiting}`,
+    [tenant],
+  );
+  return rows[0]!.count;
+}
+
 export async function listDrafts(database: Database, tenant: string, after?: string): Promise<{ drafts: BillDraft[]; next: string | null }> {
   const { rows } = await database.withTenant(tenant, (client) =>
     client.query<BillDraft>(
       `SELECT ${draftColumns} FROM bill_drafts
-       WHERE tenant_id = $1 AND discarded_at IS NULL AND approved_at IS NULL AND ($2::uuid IS NULL OR (created_at, id) <
+       WHERE tenant_id = $1 AND ${waiting} AND ($2::uuid IS NULL OR (created_at, id) <
          (SELECT created_at, id FROM bill_drafts WHERE tenant_id = $1 AND id = $2))
        ORDER BY created_at DESC, id DESC LIMIT $3`,
       [tenant, after ?? null, most + 1],
