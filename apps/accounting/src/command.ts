@@ -3,7 +3,7 @@ import type { Ledger } from './ledger.ts';
 import { describe, type Refused } from './refusal.ts';
 import type { Env } from './settings.ts';
 
-export const exit = { done: 0, failed: 1, refusedInput: 2, refusedByCheck: 3 } as const;
+export const exit = { done: 0, failed: 1, refusedInput: 2, refusedByCheck: 3, differs: 4 } as const;
 
 export type Output = { say: (line: string) => void; warn: (line: string) => void };
 export type Services = { database: Database; ledger?: Ledger };

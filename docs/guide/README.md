@@ -45,6 +45,10 @@ When you want one: [Authenticator](authenticator.md) and
 - [GST return](gst-return.md)
 - [Recording a return as filed](recording-as-filed.md)
 
+## Running beside your old system
+
+- [Comparing with your old system](comparing-with-your-old-system.md)
+
 ## Finding your way
 
 The menu is at the top of every page: Overview, Bank, Sales, Purchases, Tax,

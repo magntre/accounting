@@ -6,6 +6,7 @@ import { chartFile, importAccounts } from './books/import-accounts.ts';
 import { judgeChartMapping, sayUnread } from './books/own-columns.ts';
 import { bookCommands } from './books-commands.ts';
 import { setupBooks } from './books/setup.ts';
+import { compareCommands } from './compare-commands.ts';
 import { codingCommands } from './coding-commands.ts';
 import { exit, refuse, type Command, type Host, type Output, type Services, type Values } from './command.ts';
 import { documentCommands } from './document-commands.ts';
@@ -85,6 +86,7 @@ const commands: Record<string, Command> = {
   ...postingCommands,
   ...bankCommands,
   ...codingCommands,
+  ...compareCommands,
   ...documentCommands,
   ...gatewayCommands,
   ...heldCommands,
@@ -139,6 +141,7 @@ const usage = `usage: accounting migrate | check | serve | listen
        accounting rates import --tenant T [--confirm] [--by NAME] < rates.csv
        accounting rates add --tenant T --currency C --date D --quote Q --rate R --source S [--confirm] [--by NAME]
        accounting rates list --tenant T [--currency C [--date D]]
+       accounting compare trial-balance --tenant T --date D --mapping JSON < file.csv
        accounting history import --tenant T --kind tb|gl --year-end D --mapping JSON [--commit] [--by NAME] < file.csv
        accounting history list --tenant T
        accounting history withdraw --tenant T --import ID --reason R [--by NAME]
@@ -152,7 +155,7 @@ const usage = `usage: accounting migrate | check | serve | listen
        accounting assistants withdraw --tenant T --connection ID [--by NAME]`;
 
 function parse(argv: string[]): { name: string; values: Values } | undefined {
-  const words = ['accounts', 'assistants', 'bank', 'books', 'gateways', 'held', 'history', 'journal', 'open-items', 'outbox', 'pay-runs', 'payroll-accounts', 'rates', 'tax', 'users'].includes(argv[0]) ? 2 : 1;
+  const words = ['accounts', 'assistants', 'bank', 'books', 'compare', 'gateways', 'held', 'history', 'journal', 'open-items', 'outbox', 'pay-runs', 'payroll-accounts', 'rates', 'tax', 'users'].includes(argv[0]) ? 2 : 1;
   const name = argv.slice(0, words).join(' ');
   const command: Pick<Command, 'required' | 'optional' | 'flags' | 'writes'> | undefined =
     name === 'migrate' ? { required: [] } : Object.hasOwn(commands, name) ? commands[name] : undefined;

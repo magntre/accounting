@@ -16,6 +16,7 @@ The image is built with `docker build -f apps/accounting/Dockerfile .`.
 | `opening-balances --tenant T --date D` | Reads opening balances from standard input, and with `--book` sends them to the ledger. |
 | `books ledger-check --tenant T` | Reads the books' trial balance from the ledger, to show that these settings can. Changes nothing. |
 | `books settled-check --tenant T` | Compares the day each invoice and bill is marked as paid in full with what its payments add up to, names up to 100 that differ and exits with 1 if any do. Changes nothing. |
+| `compare trial-balance --tenant T --date D --mapping JSON` | Compares the books with a trial balance of another system read from standard input. See [comparing a trial balance](parallel-run.md). |
 | `books export --tenant T --out F` | Writes everything the business owns to a new file. See [export everything](export.md#export-everything). |
 | `reverse --tenant T --posting KEY` | Shows what would undo a booked posting, and with `--book` sends it to the ledger. |
 | `bank add --tenant T --account CODE --label L` | Makes an account of the chart a bank account, with its file mapping read from standard input; `--currency EUR` or `USD` makes it a [foreign currency account](bank-accounts-and-coding.md#foreign-currency-accounts). |
@@ -66,4 +67,4 @@ is sent to the signed-in browser as `businessName` with the session, `null` unti
 one is given. A change records who made it and when, not the name before.
 
 Exit codes: `0` done, `1` failed or something is not booked, `2` input or settings refused, `3` the check
-refused the database.
+refused the database, `4` a comparison found a difference.
