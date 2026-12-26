@@ -199,6 +199,7 @@ test('the triggers hold the owner too', async () => {
     ["UPDATE postings SET state = 'refused', posting_date = '2026-05-01'", /only the outcome/],
     ["UPDATE postings SET entry_id = 'e'", /only the outcome/],
     ['UPDATE postings SET reverses_posting_id = id', /only the outcome/],
+    ["UPDATE postings SET true_date = '2024-01-01'", /only the outcome/],
     ["UPDATE postings SET state = 'refused', reverses_posting_id = id", /only the outcome/],
     ["UPDATE postings SET state = 'refused', after_posting_id = id", /only the outcome/],
   ];

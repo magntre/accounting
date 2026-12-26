@@ -11,6 +11,7 @@ import { atMost, parseAmount } from '../money.ts';
 import { refused, type Refusal, type Refused } from '../refusal.ts';
 import { record, type Actor } from '../users/events.ts';
 import type { Dated } from '../tax/settings.ts';
+import { bookingDay, type Booking, type Late } from './first-open-day.ts';
 import { judgeDate, lockPostings, openingDate, type Side } from './opening-balances.ts';
 
 export const journalBytes = 64 * 1024;
@@ -22,6 +23,7 @@ export const journalKey = (id: string) => `acc:journal/${id}`;
 type Line = JournalRequest['lines'][number];
 export type BookedTax = Pick<TaxRow, 'position' | 'code' | 'tax'>;
 export type Journal = JournalRequest;
+export type Moved = { booking: Booking; result: boolean };
 export type Judged = { lines: EntryPart[]; rows: TaxRow[] };
 type Books = { currency: string; timeZone: string; opened?: string; tax?: { country: Country; settings?: Dated } };
 
@@ -135,8 +137,11 @@ const content = ({ account, side, amount, tax, reason, supplyInfo }: Line, curre
 };
 
 async function standing(client: PoolClient, tenant: string, id: string) {
-  const { rows } = await client.query<{ posting: string; date: string; reason: string; lines: Content }>(
-    `SELECT p.id AS posting, p.posting_date::text AS date, j.reason,
+  const { rows } = await client.query<
+    { posting: string; date: string; booked: string; result: boolean; reason: string; lines: Content }
+  >(
+    `SELECT p.id AS posting, coalesce(p.true_date, p.posting_date)::text AS date, p.posting_date::text AS booked, j.reason,
+       bool_or(a.type IN ('income', 'expense')) AS result,
        coalesce(j.asked, json_agg(json_build_array(a.code, l.side, l.amount::text) ORDER BY l.position)::jsonb) AS lines
      FROM postings p
      JOIN journals j ON j.tenant_id = p.tenant_id AND j.posting_id = p.id
@@ -168,8 +173,9 @@ async function bookedTax(client: PoolClient, tenant: string, posting: string): P
 
 export async function bookJournal(
   database: Database,
-  { tenant, by, journal, now, save }: { tenant: string; by: Actor; journal: Journal; now: Date; save: boolean },
-): Promise<{ posting?: string; rows: BookedTax[]; currency: string } | Refused> {
+  { tenant, by, journal, now, save, late = {} }:
+    { tenant: string; by: Actor; journal: Journal; now: Date; save: boolean; late?: Late },
+): Promise<{ posting?: string; rows: BookedTax[]; currency: string; moved?: Moved } | Refused> {
   return database.withTenant(tenant, async (client) => {
     if (save) await lockPostings(client, tenant);
     const books = (
@@ -182,12 +188,14 @@ export async function bookJournal(
     const earlier = await standing(client, tenant, journal.id);
     if (earlier) {
       if (sameJournal(earlier, journal, books.currency)) {
-        return { posting: earlier.posting, rows: await bookedTax(client, tenant, earlier.posting), currency: books.currency };
+        const { posting, booked, date, result } = earlier;
+        const moved = booked === date ? {} : { moved: { booking: { date: booked, trueDate: date }, result } };
+        return { posting, rows: await bookedTax(client, tenant, posting), currency: books.currency, ...moved };
       }
       return refused({ code: 'journal_exists', message: 'there is a journal with this id and other content' });
     }
-    const accounts = await client.query<Account>(
-      `SELECT a.id, a.code, a.role,
+    const accounts = await client.query<Account & { type: string }>(
+      `SELECT a.id, a.code, a.type, a.role,
          EXISTS (SELECT FROM bank_accounts b WHERE b.tenant_id = a.tenant_id AND b.account_id = a.id) AS bank
        FROM accounts a WHERE a.tenant_id = $1`,
       [tenant],
@@ -198,11 +206,17 @@ export async function bookJournal(
     const judged = judgeJournal(journal, accounts.rows, { ...books, opened, tax }, now);
     if ('refused' in judged) return judged;
     const { lines, rows } = judged;
-    if (!save) return { rows, currency: books.currency };
+    const booking = bookingDay(journal.date, late);
+    if ('refused' in booking) return booking;
+    const used = new Set(lines.map(({ account }) => account));
+    const result = accounts.rows.some(({ id, type }) => used.has(id) && (type === 'income' || type === 'expense'));
+    const moved = booking.trueDate ? { moved: { booking, result } } : {};
+    if (!save) return { rows, currency: books.currency, ...moved };
     const posting = randomUUID();
     await client.query(
-      `INSERT INTO postings (tenant_id, id, kind, external_id, posting_date) VALUES ($1, $2, 'journal', $3, $4)`,
-      [tenant, posting, journalKey(journal.id), journal.date],
+      `INSERT INTO postings (tenant_id, id, kind, external_id, posting_date, true_date)
+       VALUES ($1, $2, 'journal', $3, $4, $5)`,
+      [tenant, posting, journalKey(journal.id), booking.date, booking.trueDate],
     );
     for (const [position, { account, side, amount }] of lines.entries()) {
       await client.query(
@@ -218,7 +232,7 @@ export async function bookJournal(
     );
     await saveTaxRows(client, tenant, { posting, date: journal.date, currency: books.currency, rows, registration: tax.registration });
     await record(client, { tenant, at: now, by, action: 'journal_booked', subject: posting });
-    return { posting, rows, currency: books.currency };
+    return { posting, rows, currency: books.currency, ...moved };
   });
 }
 
@@ -257,7 +271,7 @@ export async function readJournals(
 ): Promise<JournalEntry[]> {
   return database.withTenant(tenant, async (client) => {
     const { rows } = await client.query<Row>(
-      `SELECT split_part(p.external_id, '/', 2) AS id, p.posting_date::text AS date, j.reason, p.state,
+      `SELECT split_part(p.external_id, '/', 2) AS id, coalesce(p.true_date, p.posting_date)::text AS date, j.reason, p.state,
          coalesce((SELECT u.name FROM users u WHERE u.tenant_id = j.tenant_id AND u.id = j.user_id), j.operator)
            AS "writtenBy", p.created_at AS "writtenAt",
          p.entry_id AS "entryId", p.refusal,
@@ -268,11 +282,11 @@ export async function readJournals(
            FROM posting_lines l JOIN accounts a ON a.tenant_id = l.tenant_id AND a.id = l.account_id
            WHERE l.tenant_id = p.tenant_id AND l.posting_id = p.id) AS lines
        FROM postings p JOIN journals j ON j.tenant_id = p.tenant_id AND j.posting_id = p.id
-       WHERE p.tenant_id = $1 AND ($2::text IS NULL OR (p.posting_date, p.created_at, p.id) <
-           (SELECT b.posting_date, b.created_at, b.id FROM postings b
+       WHERE p.tenant_id = $1 AND ($2::text IS NULL OR (coalesce(p.true_date, p.posting_date), p.created_at, p.id) <
+           (SELECT coalesce(b.true_date, b.posting_date), b.created_at, b.id FROM postings b
             WHERE b.tenant_id = $1 AND b.external_id = $2))
          AND ($4::text IS NULL OR p.external_id = $4)
-       ORDER BY p.posting_date DESC, p.created_at DESC, p.id DESC LIMIT $3`,
+       ORDER BY coalesce(p.true_date, p.posting_date) DESC, p.created_at DESC, p.id DESC LIMIT $3`,
       [tenant, before ? journalKey(before.toLowerCase()) : null, pageJournals, id ? journalKey(id) : null],
     );
     return rows.map(({ lines, writtenAt, ...journal }) => ({
