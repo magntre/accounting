@@ -30,6 +30,10 @@ confirmed with Inland Revenue.
 When the books are closed for the date you give, the page says that it is booked
 on the first day that is open, and the button reads **Book it on** with that day.
 
+When a credit note of this invoice already has the same lines and amounts, the
+page says so and gives its number: check that you are not entering it twice. You
+can still book it.
+
 The same can be done through the API, with
 `POST /api/sales/invoices/{id}/credits`:
 

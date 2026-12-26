@@ -96,7 +96,7 @@ export async function planCredit(api: Api, id: string, wanted: CreditPlanFields)
   const body = (await api.post(`${atInvoice(id)}/credits/plan`, wanted)) as Partial<CreditPlan> | undefined;
   const entry = (each: Partial<CreditPlan['entries'][number]> | null) =>
     text(each?.account?.code) && text(each.account.name) && ['debit', 'credit'].includes(each.side as string) && isMoney(each.amount);
-  if (!Array.isArray(body?.entries) || !body.entries.every(entry) || ![body.gross, body.tax].every(isMoney) || !isMoved(body.moved)) throw badAnswer();
+  if (!Array.isArray(body?.entries) || !body.entries.every(entry) || ![body.gross, body.tax].every(isMoney) || !isMoved(body.moved) || !Array.isArray(body.warnings) || !body.warnings.every((each) => [each?.code, each?.value, each?.message].every(text))) throw badAnswer();
   return body as CreditPlan;
 }
 

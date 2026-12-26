@@ -10,7 +10,7 @@ import { BookingComponent } from '../bank/booking.component.ts';
 import { movedDay, movedWords } from '../moved-words.ts';
 import { today } from '../reports/report-texts.ts';
 import { API, SESSION } from '../services.ts';
-import { bookingLines, CreditNoteStore } from './credit-note-state.ts';
+import { bookingLines, creditWarnings, CreditNoteStore } from './credit-note-state.ts';
 import { oneDocument } from './documents-api.ts';
 import { documentsProblem, money } from './documents-view.ts';
 
@@ -69,6 +69,9 @@ import { documentsProblem, money } from './documents-view.ts';
                     <span>{{ words }}</span>
                   }
                 </app-notice>
+              }
+              @for (warning of warnings(preview.plan); track $index) {
+                <app-notice>{{ warning }}</app-notice>
               }
               <app-booking caption="What will be booked" [entry]="entry(preview.plan)" [decimals]="shown.decimals" />
               <p class="muted">A credit of {{ figure(preview.plan.gross.amount) }}, of which GST is {{ figure(preview.plan.tax.amount) }}.</p>
@@ -154,6 +157,7 @@ export class CreditNoteComponent {
   protected readonly movedWords = movedWords;
   protected readonly problem = documentsProblem;
   protected readonly entry = bookingLines;
+  protected readonly warnings = creditWarnings;
   protected readonly draft = linkedSignal({ source: () => this.id(), computation: () => new CreditNoteStore(this.#api) });
 
   protected readonly now = computed(() => {

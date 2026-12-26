@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Api, ApiError } from '../api.ts';
-import { bookingLines, creditedLines, CreditNoteStore, creditStopped, offersCreditNote } from './credit-note-state.ts';
+import { bookingLines, creditedLines, CreditNoteStore, creditStopped, creditWarnings, offersCreditNote } from './credit-note-state.ts';
 import { planCredit } from './documents-api.ts';
 
 const invoice = '1f0c0000-0000-4000-8000-000000000001';
@@ -171,7 +171,7 @@ test('each refusal has words of its own', () => {
 test('a preview that does not read is refused', async () => {
   const [first] = plan.entries;
   const wanted = { date: '2026-07-20', lines: [{ line: 1, gross: '2300' }] };
-  for (const bad of [{ ...plan, entries: [{ ...first, side: 'both' }] }, { ...plan, gross: {} }, { ...plan, tax: undefined }]) {
+  for (const bad of [{ ...plan, entries: [{ ...first, side: 'both' }] }, { ...plan, gross: {} }, { ...plan, tax: undefined }, { ...plan, warnings: undefined }, { ...plan, warnings: [{ code: 'likely_credit', value: 6, message: '' }] }]) {
     await assert.rejects(planCredit(answering([200, bad]).api, invoice, wanted), ApiError);
   }
 });
@@ -180,4 +180,9 @@ test('the screen for a credit note is offered on a sales invoice alone, which is
   assert.ok(offersCreditNote('sales', ['credit']));
   assert.ok(!offersCreditNote('purchases', ['credit']));
   assert.ok(!offersCreditNote('sales', ['add_file']));
+});
+
+test('a credit note like an earlier one is named, and any other warning is said as sent', () => {
+  const warnings = [{ code: 'likely_credit', value: 'CN-6', message: 'as sent' }, { code: 'other', value: '', message: 'as sent' }];
+  assert.deepEqual(creditWarnings({ warnings }), ['Credit note CN-6 of this invoice has the same lines and amounts. Check that you are not entering it twice.', 'as sent']);
 });

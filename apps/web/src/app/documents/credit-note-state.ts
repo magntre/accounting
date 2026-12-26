@@ -28,6 +28,9 @@ export function creditedLines(typed: readonly string[], decimals: number): Read 
 export const bookingLines = ({ entries }: Pick<CreditPlan, 'entries'>): EntryLineView[] =>
   entries.map(({ account, side, amount }) => ({ ...account, side, amount }));
 
+export const creditWarnings = ({ warnings }: Pick<CreditPlan, 'warnings'>): string[] =>
+  warnings.map(({ code, value, message }) => (code === 'likely_credit' ? `Credit note ${value} of this invoice has the same lines and amounts. Check that you are not entering it twice.` : message));
+
 const relocked = 'What is closed has changed since this was worked out, so nothing was booked. Press the button again to see the day.';
 
 const words: Record<string, string> = {
