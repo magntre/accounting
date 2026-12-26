@@ -110,7 +110,8 @@ test('a draft bill is approved by keyboard', async ({ page }) => {
   await page.getByRole('link', { name: 'Harbour Supplies' }).press('Enter');
   await expect(page.getByRole('table', { name: 'Lines' })).toContainText('5000 Purchases, Purchase with GST');
   await page.getByRole('button', { name: 'Approve', exact: true }).press('Enter');
-  await expect(page.getByRole('heading', { name: 'Bill HS-77 Harbour Supplies' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Bill HS-77 Harbour Supplies', exact: true })).toBeVisible();
+  await expect(page).toHaveURL(`/purchases/bills/${bill}`);
   expect(approvals).toEqual([{ revision: 1 }]);
 });
 
