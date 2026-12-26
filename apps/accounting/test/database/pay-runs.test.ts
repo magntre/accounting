@@ -10,6 +10,7 @@ import { loadMigrations, migrate } from '../../src/database/migrations.ts';
 import type { Refused } from '../../src/refusal.ts';
 import { patient } from '../../src/outbox/attempt.ts';
 import { deliverPending } from '../../src/outbox/deliver.ts';
+import { listRefused } from '../../src/menu/refused.ts';
 import { postingStore } from '../../src/outbox/store.ts';
 import { payRoles, setPayAccount } from '../../src/pay-runs/accounts.ts';
 import { readPayRun, type PayRun, type PayRunRequest } from '../../src/pay-runs/run.ts';
@@ -251,6 +252,7 @@ test('a run refused as locked is not replaced, and replaces nothing', async () =
   const store = postingStore(server, fixing);
   const posting = (await store.postings({ state: 'pending' })).find((one) => one.key === 'acc:pay-run/l')!;
   await store.settle(posting.id, { state: 'refused', refusal: 'PERIOD_LOCKED through 2026-07-10' });
+  assert.ok((await server.withTenant(fixing, (client) => listRefused(client, fixing))).bookings.map(({ what }) => what).includes('Pay run l'));
   assert.deepEqual(await take('l', early, fixing), { state: 'REFUSED', reason: 'PERIOD_LOCKED' });
   assert.deepEqual(await fix('m', 'l', '300'), { refusal: 'NOT_STANDING' });
   assert.ok((await deliverable()).includes('k'));
@@ -264,6 +266,7 @@ test('nothing takes over while the ledger has refused the reversal it needs', as
   const store = postingStore(server, fixing);
   const reversal = (await store.postings({ state: 'pending' })).find((one) => one.key === 'acc:pay-run/n/void')!;
   await store.settle(reversal.id, { state: 'refused', refusal: 'UNKNOWN_ACCOUNT' });
+  assert.ok((await server.withTenant(fixing, (client) => listRefused(client, fixing))).bookings.map(({ what }) => what).includes('Reversal of pay run n'));
   assert.deepEqual(await fix('p', 'o', '300'), saved);
   assert.ok(!(await store.postings({ state: 'pending' })).some((one) => one.key === 'acc:pay-run/p'));
   const sent = await deliverable();
