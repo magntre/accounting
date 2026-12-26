@@ -3,13 +3,14 @@ import { test } from 'node:test';
 import { Api, ApiError } from '../api.ts';
 import { oneDocument, type DocumentDetail, type DocumentRow } from './documents-api.ts';
 import { documentView } from './document-view.ts';
+import { notVoided, VoidStore } from './void-state.ts';
 import { DocumentsStore, type DocumentsList } from './documents-state.ts';
 import { askedFor, documentLine, emptyList, paymentLines } from './documents-view.ts';
 
 type Ready = Extract<DocumentsList, { kind: 'ready' }>;
 
 const money = (amount: string, currency = 'NZD') => ({ amount, currency });
-const books = { currency: 'NZD', today: '2026-08-10' };
+const books = { currency: 'NZD', today: '2026-08-10', timeZone: 'Pacific/Auckland' };
 const row = (id: string, rest: Partial<DocumentRow> = {}): DocumentRow => ({
   id,
   number: id.toUpperCase(),
@@ -47,12 +48,12 @@ test('a document page says what is still owed, in the words of its side', () => 
   const shown = documentView(detail, 'sales', books);
   assert.equal(shown.title, 'Invoice A Harbour Cafe');
   assert.deepEqual([shown.owed, shown.due, shown.late], ['115.00 NZD still owed to you, of 230.00.', 'Due 20 Jul, 21 days overdue.', true]);
-  assert.equal(shown.left.label, 'Still owed to you');
+  assert.equal(shown.left?.label, 'Still owed to you');
   assert.deepEqual(shown.lines, [{ what: 'Sales', under: 'Account 4000, Sale with GST', net: '200.00', tax: '30.00', gross: '230.00' }]);
   assert.deepEqual(shown.payments[0]?.bankLine, { id: 'l', account: '1000', label: 'Bank line of 21 Jul' });
   assert.deepEqual(shown.about.map(({ label }) => label), ['Customer', 'Email', 'Address', 'Invoice date', 'Due']);
   const bill = documentView({ ...detail, owing: money('0') }, 'purchases', books);
-  assert.deepEqual([bill.owed, bill.due, bill.left.label], ['Paid in full, 230.00 NZD.', '', 'Still to pay']);
+  assert.deepEqual([bill.owed, bill.due, bill.left?.label], ['Paid in full, 230.00 NZD.', '', 'Still to pay']);
   const over = documentView({ ...detail, owing: money('-500') }, 'purchases', books);
   assert.deepEqual([over.owed, over.left], ['Paid over by 5.00 NZD, on 230.00.', { label: 'Paid over by', amount: '5.00' }]);
   const counted = { ...detail.lines[0]!, description: 'Catering', quantity: '2', unitPrice: money('10000') };
@@ -201,3 +202,69 @@ test('older rows that arrive after the list was read again are not added to it',
   assert.deepEqual((store.list() as Ready).documents.map(({ id }) => id), ['a']);
 });
 
+
+test('a void bill says why, owes nothing and says whether its reversal is in the books', () => {
+  const voided = { at: '2026-08-01T23:00:00.000Z', reason: 'Entered twice', booking: { state: 'refused' as const, refusal: null } };
+  const shown = documentView({ ...detail, voided }, 'purchases', books);
+  assert.deepEqual([shown.owed, shown.due, shown.late, shown.left], ['Void since 2 Aug: nothing is owed on it.', '', false, null]);
+  assert.deepEqual(shown.voided, { reason: 'Entered twice', state: 'The reversal is not in the books: the ledger did not take it.', wrong: true });
+  assert.ok(!shown.about.some(({ label }) => label === 'In the books'));
+  const booked = documentView({ ...detail, voided: { ...voided, booking: { state: 'booked', refusal: null } } }, 'purchases', books);
+  assert.deepEqual([booked.voided?.state, booked.voided?.wrong], ['The reversal is in the books.', false]);
+  const reversal = (state: 'refused' | 'none', refusal: string | null) => documentView({ ...detail, voided: { ...voided, booking: { state, refusal } } }, 'purchases', books).voided?.state;
+  assert.deepEqual([reversal('refused', 'ALREADY_REVERSED'), reversal('none', null)], ['The reversal is in the books.', 'Nothing was in the books to reverse.']);
+  assert.match(reversal('refused', 'PERIOD_LOCKED through 2026-07-31')!, /Void it again/);
+  assert.equal(documentView({ ...detail, voided: { ...voided, booking: { state: 'pending', refusal: null } } }, 'purchases', books).voided?.state, 'The reversal is on its way to the ledger.');
+});
+
+test('voiding asks for a reason, and names the first open day only after the books ask for it', async () => {
+  const sent: unknown[] = [];
+  const locked = { error: { code: 'refused', message: 'locked', requestId: 'r', details: [{ code: 'period_locked', value: '2026-04-01' }] } };
+  const api = new Api(async (path, init) => {
+    sent.push([path, JSON.parse(String(init?.body))]);
+    return new Response(JSON.stringify(sent.length === 1 ? locked : {}), { status: sent.length === 1 ? 400 : 200, headers: { 'content-type': 'application/json' } });
+  });
+  const store = new VoidStore(api);
+  assert.equal(await store.send('a', 2026), 'here');
+  assert.deepEqual([store.unsaid(), sent], [true, []]);
+  store.reason.set(' Entered twice ');
+  assert.equal(await store.send('a', 2026), 'here');
+  assert.match(store.stopped()!.said, /booked on 1 Apr, the first open day/);
+  assert.equal(await store.send('a', 2026), 'done');
+  const path = '/api/purchases/bills/a/void';
+  assert.deepEqual(sent, [[path, { reason: 'Entered twice' }], [path, { reason: 'Entered twice', bookOn: '2026-04-01' }]]);
+});
+
+test('each refusal to void says what to do', () => {
+  const said = (code: string, status = 400) => notVoided(new ApiError(status, 'refused', 'r', code ? [{ code }] : []), 2026).said;
+  assert.equal(said('bill_paid'), 'A bank line pays this bill: undo that first.');
+  assert.equal(said('not_booked'), 'The books have not answered for this bill yet: try again shortly.');
+  assert.match(said('conflicted'), /operator has to settle/);
+  assert.match(said('open_item'), /an operator removes it/);
+  assert.match(said('', 503), /only voided once/);
+  assert.equal(said('', 403), 'You are not allowed to void bills.');
+  assert.deepEqual(notVoided(new ApiError(400, 'refused', 'r', [{ code: 'book_on', value: '2026-05-01' }]), 2026).openDay, '2026-05-01');
+  assert.equal(said('toString'), 'The bill was not voided. Reference: r');
+});
+
+test('voiding again sends the reason kept, once, and a bill that is gone is left to the page to say', async () => {
+  const sent: unknown[] = [];
+  let answer = (_: Response) => {};
+  const api = new Api((_path, init) => {
+    sent.push(JSON.parse(String(init?.body)));
+    return new Promise((resolve) => (answer = resolve));
+  });
+  const store = new VoidStore(api);
+  const first = store.send('a', 2026, 'Entered twice');
+  assert.equal(await store.send('a', 2026, 'Entered twice'), 'here');
+  answer(new Response(JSON.stringify({ error: { code: 'not_found', message: 'gone', requestId: 'r', details: [] } }), { status: 404, headers: { 'content-type': 'application/json' } }));
+  assert.equal(await first, 'done');
+  assert.deepEqual(sent, [{ reason: 'Entered twice' }]);
+});
+
+test('a void or actions the page cannot read is a bad answer', async () => {
+  for (const bad of [{ voided: undefined }, { voided: { at: 'soon', reason: 'y', booking: { state: 'booked' } } }, { voided: { at: '2026-08-02T01:00:00.000Z', reason: 'y', booking: { state: 'lost' } } }, { actions: undefined }]) {
+    const { api } = server({ '/api/purchases/bills/a': { ...detail, ...bad } });
+    await assert.rejects(oneDocument(api, 'purchases', 'a'), { code: 'bad_answer' });
+  }
+});

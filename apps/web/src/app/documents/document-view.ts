@@ -1,3 +1,4 @@
+import { today } from '../reports/report-texts.ts';
 import { formatDay } from '../../../../../libs/web/src/format.ts';
 import { codeLabels } from '../tax/nz-boxes.ts';
 import type { DocumentDetail, Kind } from './documents-api.ts';
@@ -8,9 +9,22 @@ const sides = {
   purchases: { party: 'Supplier', left: 'Still to pay', say: 'still to pay', sold: 'What was bought' },
 };
 
+const reversals = {
+  booked: { state: 'The reversal is in the books.', wrong: false },
+  pending: { state: 'The reversal is on its way to the ledger.', wrong: false },
+  refused: { state: 'The reversal is not in the books: the ledger did not take it.', wrong: true },
+  none: { state: 'Nothing was in the books to reverse.', wrong: false },
+  locked: { state: 'The reversal is not in the books: they are locked on the bill\'s date. Void it again to book it on the first open day.', wrong: true },
+};
+
 const inBooks = { booked: 'Yes', pending: 'On its way to the ledger', refused: '', none: '' };
 
-export function documentView(document: DocumentDetail, kind: Kind, books: Books) {
+function reversalOf({ state, refusal }: DocumentDetail['booking']): keyof typeof reversals {
+  if (refusal?.startsWith('ALREADY_REVERSED')) return 'booked';
+  return refusal?.startsWith('PERIOD_LOCKED') ? 'locked' : state;
+}
+
+export function documentView(document: DocumentDetail, kind: Kind, books: Books & { readonly timeZone: string }) {
   const side = sides[kind];
   const row = documentLine(document, kind, books);
   const figure = (value: DocumentDetail['total']) => money(value, document.decimals, books.currency);
@@ -18,8 +32,10 @@ export function documentView(document: DocumentDetail, kind: Kind, books: Books)
   const owing = BigInt(document.owing.amount);
   const over = { ...document.owing, amount: String(-owing) };
   const day = (date: string) => formatDay(date, Number(books.today.slice(0, 4)));
-  const owed =
-    owing > 0n
+  const { voided } = document;
+  const owed = voided
+    ? `Void since ${day(today(books.timeZone, new Date(voided.at)))}: nothing is owed on it.`
+    : owing > 0n
       ? `${full(document.owing)} ${side.say}, of ${figure(document.total)}.`
       : owing < 0n
         ? `Paid over by ${full(over)}, on ${figure(document.total)}.`
@@ -28,10 +44,12 @@ export function documentView(document: DocumentDetail, kind: Kind, books: Books)
   return {
     title: [pageWords[kind].one, document.number, document.party].filter(Boolean).join(' '),
     owed,
-    due: owing > 0n ? `${row.due}.` : '',
-    late: row.late,
+    due: owing > 0n && !voided ? `${row.due}.` : '',
+    late: row.late && !voided,
+    voided: voided ? { reason: voided.reason, ...reversals[reversalOf(voided.booking)] } : null,
     sold: side.sold,
     currency: document.currency,
+    day: day(document.date),
     lines: document.lines.map((line) => {
       const account = `${line.account.code} ${line.account.name}`;
       const count = line.quantity !== null && line.unitPrice !== null ? `${line.quantity} × ${figure(line.unitPrice)}` : '';
@@ -51,7 +69,7 @@ export function documentView(document: DocumentDetail, kind: Kind, books: Books)
       const { bankLine, refusal } = document.payments[at]!;
       return { ...payment, bankLine: bankLine && { id: bankLine.id, account: bankLine.account, label: `Bank line of ${day(bankLine.date)}` }, refusal };
     }),
-    left: owing < 0n ? { label: 'Paid over by', amount: figure(over) } : { label: side.left, amount: figure(document.owing) },
+    left: voided ? null : owing < 0n ? { label: 'Paid over by', amount: figure(over) } : { label: side.left, amount: figure(document.owing) },
     refusal: document.booking.state === 'refused' ? (document.booking.refusal ?? 'the ledger did not take it') : '',
     notBooked: row.notBooked,
     about: [
@@ -63,7 +81,7 @@ export function documentView(document: DocumentDetail, kind: Kind, books: Books)
       ['Due', document.dueDate === null ? 'No due date' : day(document.dueDate)],
       ['Reference', document.reference],
       ['Note', document.note],
-      ['In the books', inBooks[document.booking.state]],
+      ['In the books', voided ? '' : inBooks[document.booking.state]],
       ['Came from', document.sent ? 'Sent by another system' : ''],
     ].flatMap(([label, value]) => (value ? [{ label: label!, value }] : [])),
   };
