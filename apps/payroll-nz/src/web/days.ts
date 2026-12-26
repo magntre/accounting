@@ -1,6 +1,7 @@
 import type { Database } from '../../../../libs/database/src/database.ts';
 import type { Session } from '../../../../libs/signin/src/sessions.ts';
 import type { Permission, Role } from '../access/permissions.ts';
+import { holidayPayAgreement, recordHolidayPayAgreement } from '../holiday-pay-agreements/store.ts';
 import { approveHours, enterHours, listHours } from '../hours/store.ts';
 import type { Kind } from '../leave-days/rules.ts';
 import { approveLeave, enterLeave, listLeave } from '../leave-days/store.ts';
@@ -74,6 +75,24 @@ export function dayRoutes(database: Database): Record<string, Route> {
         done(await approveLeave(database, session, ids(fields(request.body)['ids'])));
         response.statusCode = 204;
         response.end();
+      },
+    },
+    'GET /api/holiday-pay-agreement': {
+      needs: 'pay.read',
+      act: async (request, response, session) => {
+        json(response, done(await holidayPayAgreement(database, session, id(asked(request, 'employment')))));
+      },
+    },
+    'POST /api/holiday-pay-agreements': {
+      needs: 'pay.approve',
+      act: async (request, response, session) => {
+        const body = fields(request.body);
+        const change = {
+          employmentId: id(body['employmentId']),
+          agreedOn: body['agreedOn'] === null ? null : date(body['agreedOn']),
+          ...(body['replaces'] !== undefined && { replaces: id(body['replaces']) }),
+        };
+        json(response, done(await recordHolidayPayAgreement(database, session, change)), 201);
       },
     },
     'GET /api/working-day': {
