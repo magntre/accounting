@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import { draft, draftBill } from './drafts.ts';
 import { expect, test } from './fixtures.ts';
 
 test.use({ baseURL: 'https://accounting:8443' });
@@ -73,25 +73,6 @@ test('an invoice opens from its row by keyboard, to its lines and payments', asy
   await page.getByRole('main').getByRole('link', { name: 'Invoices' }).press('Enter');
   await expect(page).toHaveURL('/sales/invoices?show=all&search=1042');
 });
-
-const draft = {
-  id: invoice.id,
-  revision: 1,
-  supplier: 'Harbour Supplies',
-  number: 'HS-77',
-  date: '2026-07-01',
-  dueDate: null,
-  currency: null,
-  reference: null,
-  note: null,
-  lines: [{ description: 'Paper', account: '5000', amount: '11500', taxCode: 'standard_purchase', tax: null }],
-};
-
-async function draftBill(page: Page): Promise<void> {
-  await page.route('**/api/session', (route) => route.fulfill({ json: { user: { name: 'Robin Vale' }, permissions: ['purchases.drafts.approve', 'purchases.drafts.write'], currency: 'NZD', decimals: 2, timeZone: 'Pacific/Auckland' } }));
-  await page.route('**/api/accounts', (route) => route.fulfill({ json: { accounts: [{ code: '5000', name: 'Purchases', type: 'expense' }] } }));
-  await page.route(`**/api/purchases/drafts/${draft.id}`, (route) => route.fulfill({ json: draft }));
-}
 
 test('a draft bill is approved by keyboard', async ({ page }) => {
   await draftBill(page);
