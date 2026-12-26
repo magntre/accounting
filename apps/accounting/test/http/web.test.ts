@@ -686,7 +686,7 @@ test('invoices and bills are listed, and one is found only by its own id', async
   }
 });
 
-test('a repeating bill is stored, changed and stopped, and the first page of drafts makes what is due', async () => {
+test('a repeating bill is stored, changed and stopped, and reading the drafts makes none', async () => {
   const id = '0b6a1d9e-8f3c-4a1b-9c2d-3e4f5a6b7c8d';
   const other = '1b6a1d9e-8f3c-4a1b-9c2d-3e4f5a6b7c8d';
   const fields = { supplier: 'Example Supplier', currency: 'NZD', lines: [{ account: '400', amount: '100' }], day: 1, everyMonths: 1 };
@@ -730,10 +730,9 @@ test('a repeating bill is stored, changed and stopped, and the first page of dra
     assert.deepEqual(codeOf(await post(`/api/purchases/repeats/${other}/stop`, {})), [404, 'not_found']);
 
     const before = drafted();
-    assert.equal((await send('GET', `/api/purchases/drafts?after=${id}`, signedIn)).status, 200);
-    assert.equal(drafted(), before);
+    assert.ok(before > 0);
     assert.equal((await send('GET', '/api/purchases/drafts', signedIn)).status, 200);
-    assert.ok(drafted() > before);
+    assert.equal(drafted(), before);
   } finally {
     await web.close();
     web = await start(database);
