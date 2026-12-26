@@ -233,6 +233,9 @@ ledger refused, or holds differently (`conflicted` in `outbox list`), is not
 counted as held. `bank undo` of money in is refused when it would
 leave the account short on any day since, as it has been paid out: undo the
 payment first.
+A line is marked in the lists of lines when what it books in a foreign currency
+account is dated before money that had already been taken out of that account when
+it was coded, whatever the line's own currency: what was booked earlier stays.
 
 A payout from a gateway clearing account into the bank account of the same
 currency is coded to that account, with the amount taken out of it. It is your

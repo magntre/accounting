@@ -1,4 +1,4 @@
-const creditsNot = (states: string) => `SELECT n.tenant_id, n.id, n.document_id, n.number, n.credit_date, n.reason, n.posting_id,
+const creditsNot = (states: string) => `SELECT n.tenant_id, n.id, n.document_id, n.number, n.credit_date, n.reason, n.posting_id, q.posting_date,
     x.position, x.net, x.tax, x.gross
   FROM credit_notes n
   JOIN credit_lines x ON x.tenant_id = n.tenant_id AND x.credit_id = n.id

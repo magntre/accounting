@@ -7,6 +7,7 @@ import { ApiError } from '../api.ts';
 import { today } from '../reports/report-texts.ts';
 import { API, SESSION } from '../services.ts';
 import { oneDocument, type Kind } from './documents-api.ts';
+import { offersCreditNote } from './credit-note-state.ts';
 import { documentView, waitingForLedger } from './document-view.ts';
 import { PaidOtherComponent } from './paid-other.component.ts';
 import { otherWay } from './paid-other-state.ts';
@@ -294,7 +295,7 @@ export class DocumentComponent {
 
   protected readonly mayTakeBack = computed(() => this.document.hasValue() && this.document.value().actions.includes('undo_payment'));
 
-  protected readonly mayCredit = computed(() => this.document.hasValue() && this.document.value().actions.includes('credit'));
+  protected readonly mayCredit = computed(() => this.document.hasValue() && offersCreditNote(this.#kind, this.document.value().actions));
 
   protected readonly otherWay = computed(() => {
     const now = this.#session.state();

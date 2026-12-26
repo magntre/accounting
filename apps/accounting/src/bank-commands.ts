@@ -138,6 +138,7 @@ const lines: Command = {
         excluded !== null && `excluded: ${excluded}`,
         coded !== null && `coded: ${coded}`,
         line.changed && 'changed at the bank',
+        line.late && 'dated before money already taken out',
       ].flatMap((text) => (text ? [` [${text}]`] : [])).join('');
       output.say(`${id} upload ${upload}: ${date} ${formatAmount(amount, found.currency)} ${description}${mark}`);
     }

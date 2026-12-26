@@ -307,7 +307,7 @@ test('a credit note is shown, asked about and booked by keyboard', async ({ page
   await page.route('**/api/session', (route) => route.fulfill({ json: { user: { name: 'Robin Vale' }, currency: 'NZD', decimals: 2, timeZone: 'Pacific/Auckland' } }));
   await page.route(`**/api/sales/invoices/${invoice.id}`, (route) => route.fulfill({ json: { ...detail, actions: ['credit'], credits: booked.length ? [note] : [] } }));
   await page.route(`**/api/sales/invoices/${invoice.id}/credits/plan`, (route) =>
-    route.fulfill({ json: { entries: [{ account: { code: '4000', name: 'Sales' }, side: 'debit', amount: money('2000') }], gross: money('2300'), tax: money('300') } }),
+    route.fulfill({ json: { entries: [{ account: { code: '4000', name: 'Sales' }, side: 'debit', amount: money('2000') }], gross: money('2300'), tax: money('300'), warnings: [] } }),
   );
   await page.route(`**/api/sales/invoices/${invoice.id}/credits`, (route) => {
     booked.push(route.request().postDataJSON());

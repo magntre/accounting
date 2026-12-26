@@ -86,8 +86,8 @@ const refundWay: Way = {
   prefix: 'acc:refund/',
   judgeAccount: judgeClearingAccount,
   open: async (client, tenant, document) => {
-    const invoice = await standing(client, tenant, document);
-    if (!invoice) return undefined;
+    const invoice = await standing(client, tenant, document, 'invoice');
+    if (!invoice || 'refused' in invoice) return invoice;
     const unowed = judgeOwedBack(invoice);
     if (unowed) return unowed;
     const { rows } = await client.query<{ number: string; taxRows: (string | null)[] }>(

@@ -295,7 +295,7 @@ export type BankLine = {
   description: string;
   excluded: string | null;
   held: boolean;
-  coding: { state: 'pending' | 'booked' | 'conflicted' } | null;
+  coding: { state: 'pending' | 'booked' | 'conflicted'; late?: true } | null;
   files: number;
 };
 
@@ -992,6 +992,8 @@ export type CreditPlan = {
   entries: { account: { code: string; name: string }; side: 'debit' | 'credit'; amount: Money }[];
   gross: Money;
   tax: Money;
+  warnings: { code: string; value: string; message: string }[];
+  moved?: Moved;
 };
 
 export type DocumentContact = { email: string; country: string; addressLines: string[]; taxNumber: string };

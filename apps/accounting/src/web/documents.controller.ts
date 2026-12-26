@@ -16,7 +16,7 @@ import { flag, sendPending } from './books.controller.ts';
 import { ApiError, rejected } from './errors.ts';
 import { Needs } from './needs.ts';
 import { requestedLate } from './late.ts';
-import { allowed, payBills, readPurchases, readSales, undoCodings, voidBills, writeCredits, writeOffBillTax } from './permissions.ts';
+import { allowed, payBills, readPurchases, readSales, undoCodings, voidBills, writeBillCredits, writeCredits, writeOffBillTax } from './permissions.ts';
 import { ledgerReads } from './reports.controller.ts';
 import type { SignedInRequest } from './session.controller.ts';
 
@@ -59,15 +59,61 @@ export class DocumentsController {
   @Post(`${routes.salesInvoice}/credits`)
   @HttpCode(200)
   @Needs(writeCredits)
-  async credit(@Req() request: SignedInRequest, @Param('id') id: string, @Body() body: unknown): Promise<DocumentDetail> {
+  async credit(
+    @Req() request: SignedInRequest,
+    @Param('id') id: string,
+    @Query() query: Record<string, unknown>,
+    @Body() body: unknown,
+  ): Promise<DocumentDetail> {
     if (Buffer.isBuffer(body)) throw new ApiError('unsupported_media_type');
     const fields = readCredit(body);
     if (!fields) throw new ApiError('bad_request');
     const { tenant, user } = request.session!;
-    const result = await addCredit(this.#database, tenant, id, fields, { by: { user }, now: new Date() });
+    const late = await requestedLate(this.#database, this.#ledger, tenant, query.bookOn);
+    const result = await addCredit(this.#database, tenant, 'invoice', id, fields, { by: { user }, now: new Date(), ...late });
     if (result === undefined) throw new ApiError('not_found');
     if (typeof result !== 'string') throw rejected(result);
     return this.#one(request, 'invoice', id);
+  }
+
+  @Post(`${routes.purchaseBill}/credits`)
+  @HttpCode(200)
+  @Needs(writeBillCredits)
+  async billCredit(
+    @Req() request: SignedInRequest,
+    @Param('id') id: string,
+    @Query() query: Record<string, unknown>,
+    @Body() body: unknown,
+  ): Promise<DocumentDetail> {
+    if (Buffer.isBuffer(body)) throw new ApiError('unsupported_media_type');
+    const fields = readCredit(body);
+    if (!fields) throw new ApiError('bad_request');
+    const { tenant, user } = request.session!;
+    const late = await requestedLate(this.#database, this.#ledger, tenant, query.bookOn);
+    const result = await addCredit(this.#database, tenant, 'bill', id, fields, { by: { user }, now: new Date(), ...late });
+    if (result === undefined) throw new ApiError('not_found');
+    if (typeof result !== 'string') throw rejected(result);
+    return this.#one(request, 'bill', id);
+  }
+
+  @Post(`${routes.purchaseBill}/credits/plan`)
+  @HttpCode(200)
+  @Needs(writeBillCredits)
+  async billCreditPlan(
+    @Req() request: SignedInRequest,
+    @Param('id') id: string,
+    @Query() query: Record<string, unknown>,
+    @Body() body: unknown,
+  ): Promise<CreditPlan> {
+    if (Buffer.isBuffer(body)) throw new ApiError('unsupported_media_type');
+    const fields = readCreditPlan(body);
+    if (!fields) throw new ApiError('bad_request');
+    const { tenant } = request.session!;
+    const late = await requestedLate(this.#database, this.#ledger, tenant, query.bookOn);
+    const result = await planCredit(this.#database, tenant, 'bill', id, fields, { now: new Date(), ...late });
+    if (result === undefined) throw new ApiError('not_found');
+    if ('refused' in result) throw rejected(result);
+    return result;
   }
 
   @Post(routes.purchaseBillWriteOff)
@@ -108,11 +154,18 @@ export class DocumentsController {
   @Post(`${routes.salesInvoice}/credits/plan`)
   @HttpCode(200)
   @Needs(writeCredits)
-  async creditPlan(@Req() request: SignedInRequest, @Param('id') id: string, @Body() body: unknown): Promise<CreditPlan> {
+  async creditPlan(
+    @Req() request: SignedInRequest,
+    @Param('id') id: string,
+    @Query() query: Record<string, unknown>,
+    @Body() body: unknown,
+  ): Promise<CreditPlan> {
     if (Buffer.isBuffer(body)) throw new ApiError('unsupported_media_type');
     const fields = readCreditPlan(body);
     if (!fields) throw new ApiError('bad_request');
-    const result = await planCredit(this.#database, request.session!.tenant, id, fields, { now: new Date() });
+    const { tenant } = request.session!;
+    const late = await requestedLate(this.#database, this.#ledger, tenant, query.bookOn);
+    const result = await planCredit(this.#database, tenant, 'invoice', id, fields, { now: new Date(), ...late });
     if (result === undefined) throw new ApiError('not_found');
     if ('refused' in result) throw rejected(result);
     return result;

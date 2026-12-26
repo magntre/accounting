@@ -680,7 +680,7 @@ test('what a credit note takes off is not billed, paid or matched again', async 
   const add = async (number: string) => {
     const [document] = await inTenant(`SELECT id FROM documents WHERE number = '${number}'`);
     const note = { ...credit, id: randomUUID(), number: `CN-${number}` };
-    assert.equal(await addCredit(server, tenant, document.id, note, { by: { operator: 'test' }, now }), 'saved');
+    assert.equal(await addCredit(server, tenant, 'invoice', document.id, note, { by: { operator: 'test' }, now }), 'saved');
     return document.id;
   };
   assert.equal((await send('credited', 'INV-CREDITED', [], later)).outcome, 'ACCEPTED');
@@ -712,7 +712,7 @@ test('a sender payment after a refund counts the money paid back', async () => {
   const [{ id }] = await inTenant("SELECT id FROM documents WHERE number = 'INV-BACK'");
   const given = { by: { operator: 'test' }, now };
   const note = { id: randomUUID(), number: 'CN-BACK', date: '2026-07-16', reason: 'Returned', lines: [{ line: 1, gross: '23000' }] };
-  assert.equal(await addCredit(server, tenant, id, note, given), 'saved');
+  assert.equal(await addCredit(server, tenant, 'invoice', id, note, given), 'saved');
   const back = { id: randomUUID(), date: '2026-07-18', account: '620', amount: '8000' };
   assert.deepEqual(await refundThroughGateway(server, null, tenant, id, back, given), { id: back.id });
   await inTenant(`UPDATE postings p SET state = 'refused' FROM credit_notes n

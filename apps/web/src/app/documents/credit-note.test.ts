@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Api, ApiError } from '../api.ts';
-import { bookingLines, creditedLines, CreditNoteStore, creditStopped } from './credit-note-state.ts';
+import { bookingLines, creditedLines, CreditNoteStore, creditStopped, offersCreditNote } from './credit-note-state.ts';
 import { planCredit } from './documents-api.ts';
 
 const invoice = '1f0c0000-0000-4000-8000-000000000001';
@@ -18,7 +18,7 @@ const answering = (...answers: [status: number, body: unknown][]) => {
 };
 
 const money = (amount: string) => ({ amount, currency: 'NZD' });
-const plan = { entries: [{ account: { code: '4000', name: 'Sales' }, side: 'debit', amount: money('10000') }], gross: money('11500'), tax: money('1500') };
+const plan = { entries: [{ account: { code: '4000', name: 'Sales' }, side: 'debit', amount: money('10000') }], gross: money('11500'), tax: money('1500'), warnings: [] };
 const wanted = { date: '2026-07-31', lines: [{ line: 2, gross: '11500' }] };
 
 const filled = (api: Api) => {
@@ -149,4 +149,10 @@ test('a preview that does not read is refused', async () => {
   for (const bad of [{ ...plan, entries: [{ ...first, side: 'both' }] }, { ...plan, gross: {} }, { ...plan, tax: undefined }]) {
     await assert.rejects(planCredit(answering([200, bad]).api, invoice, wanted), ApiError);
   }
+});
+
+test('the screen for a credit note is offered on a sales invoice alone, which is all it can read', () => {
+  assert.ok(offersCreditNote('sales', ['credit']));
+  assert.ok(!offersCreditNote('purchases', ['credit']));
+  assert.ok(!offersCreditNote('sales', ['add_file']));
 });
