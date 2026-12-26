@@ -1,13 +1,22 @@
 import type { BillDraftFields, BillDraftLine } from '../../../../libs/api/src/routes.ts';
 import type { TaxCode, TaxSettings } from '../countries/tax.ts';
 import { asksSupplyInfo, type SupplyInfo } from '../bank/parts.ts';
-import { billKey, entry, type Entry } from '../invoices/booking.ts';
-import { formatAmount } from '../money.ts';
+import type { Stored } from '../fx/guard.ts';
+import { atHome, billKey, entry, type Amounts, type Entry } from '../invoices/booking.ts';
+import { foreignCurrencies, formatAmount } from '../money.ts';
 import { refused, refusedAll, type Refusal, type Refused } from '../refusal.ts';
 import type { Account, Context, ItemLine } from './items.ts';
 
-export type BillContext = Omit<Context, 'openingDate'> & { openingDate?: string; control: { payable: string; taxPending: string } };
-export type BillLine = ItemLine & { description: string | null };
+export type BillContext = Omit<Context, 'openingDate'> & { openingDate?: string; control: { payable: string; taxPending: string };
+  foreign?: ForeignBill;
+};
+export type ForeignBill = {
+  currency: string;
+  rate: Stored;
+  toHome: (minor: bigint) => bigint | undefined;
+  clearing: string;
+};
+export type BillLine = ItemLine & { description: string | null; home?: Amounts };
 export type Bill = {
   party: string;
   number: string;
@@ -15,6 +24,7 @@ export type Bill = {
   dueDate: string | null;
   currency: string;
   lines: BillLine[];
+  rate?: Stored;
   entry: Entry;
 };
 
@@ -34,7 +44,10 @@ function judgeHeader({ supplier, number, date, dueDate, currency, lines }: BillD
     bad('date', 'before_opening', `a bill is dated after the opening date ${context.openingDate}: an unpaid older one is an open item`);
   }
   if (date && dueDate && dueDate < date) bad('dueDate', 'due_date', 'a due date is not before the date');
-  if (currency && currency !== context.currency) bad('currency', 'not-built', 'a bill in a foreign currency is not built yet');
+  if (currency && currency !== context.currency && currency !== context.foreign?.currency) {
+    if (!foreignCurrencies.includes(currency)) bad('currency', 'not-built', 'a bill in this currency is not built');
+    else if (date) bad('currency', 'no_rate', `there is no exchange rate for ${currency} on ${date}`);
+  }
   if (!lines.length) bad('lines', 'lines', 'a bill has at least one line');
   return problems;
 }
@@ -59,7 +72,8 @@ function judgeTax(line: BillDraftLine, gross: bigint, documentGross: bigint, dat
   }
   const found: TaxCode | undefined = context.country.tax.codes(settings).find(({ code }) => code === line.taxCode);
   if (!found || found.direction === 'sale') return void bad('taxCode', 'tax_code', 'a bill takes a tax code of a purchase or of neither side');
-  const money = (minor: bigint) => ({ minor, currency: context.currency });
+  const currency = context.foreign?.currency ?? context.currency;
+  const money = (minor: bigint) => ({ minor, currency });
   const computed = context.country.tax.split(
     { code: found.code, reason: found.reasons[0], gross: money(gross), documentGross: money(documentGross), date },
     settings,
@@ -69,7 +83,7 @@ function judgeTax(line: BillDraftLine, gross: bigint, documentGross: bigint, dat
   const leeway = computed.tax && computed.tax !== gross ? typingLeeway : 0n;
   const sameSign = !tax || tax > 0n === gross > 0n;
   if (!sameSign || size(tax) > size(gross) || size(tax - computed.tax) > leeway) {
-    return void bad('tax', 'tax_amount', `this code takes a tax of ${formatAmount(computed.tax, context.currency)}`);
+    return void bad('tax', 'tax_amount', `this code takes a tax of ${formatAmount(computed.tax, currency)}`);
   }
   return { code: found.code, direction: found.direction, net: gross - tax, tax, gross };
 }
@@ -98,17 +112,32 @@ export function bookBill(id: string, fields: BillDraftFields, supplyInfo: Supply
   if (documentGross <= 0n) problems.push({ code: 'total', column: 'lines', message: 'a bill totals more than zero' });
   if (problems.length) return refused(...problems);
   const { payable, taxPending } = context.control;
+  const { foreign } = context;
+  const home = foreign && atHome(lines, foreign.toHome);
+  if (foreign && !home) return refused({ code: 'too_large', column: 'lines', message: 'the home value of the bill is too large' });
+  const booked = home ? lines.map((line, index) => ({ ...line, home: home[index]! })) : lines;
+  const costs = booked.map(({ account, net, home }): [string, bigint, string?] => [account, (home ?? { net }).net, foreign && context.currency]);
+  const costed = costs.reduce((sum, [, net]) => sum + net, 0n);
+  const homeGross = home ? home.reduce((sum, { gross }) => sum + gross, 0n) : documentGross;
+  const paired: [string, bigint, string?][] = foreign
+    ? [
+        [foreign.clearing, documentGross],
+        [foreign.clearing, -homeGross, context.currency],
+      ]
+    : [];
   return {
     party: fields.supplier!.trim(),
     number: fields.number!.trim(),
     date,
     dueDate: fields.dueDate,
-    currency: context.currency,
-    lines,
+    currency: foreign?.currency ?? context.currency,
+    lines: booked,
+    rate: foreign?.rate,
     entry: entry(billKey(id), date, [
-      ...lines.map(({ account, net }): [string, bigint] => [account, net]),
-      [taxPending, documentGross - lines.reduce((sum, { net }) => sum + net, 0n)],
+      ...costs,
+      [taxPending, homeGross - costed, foreign && context.currency],
       [payable, -documentGross],
+      ...paired,
     ]),
   };
 }
