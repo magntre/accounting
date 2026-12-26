@@ -12,6 +12,7 @@ import { RequestMethod } from '@nestjs/common';
 import { ModulesContainer } from '@nestjs/core';
 import 'reflect-metadata';
 import test, { after, before } from 'node:test';
+import { shownPermissions } from '../../../../libs/api/src/routes.ts';
 import { certificate } from '../../../../libs/platform/src/test-certificates.ts';
 import { proxySettings } from '../../../../libs/signin/src/web/client.ts';
 
@@ -394,7 +395,7 @@ test('a session is read and ended, within its limit', { timeout: 5000 }, async (
   lines.length = 0;
   assert.deepEqual(codeOf(await send('GET', '/api/session')), [401, 'unauthorized']);
   const read = await send('GET', '/api/session', signedIn);
-  assert.deepEqual(JSON.parse(read.body), { user: { name: 'Sam' }, businessName: 'Example Trading', country: 'NZ', currency: 'NZD', decimals: 2, timeZone: 'UTC' });
+  assert.deepEqual(JSON.parse(read.body), { user: { name: 'Sam' }, permissions: [...shownPermissions], businessName: 'Example Trading', country: 'NZ', currency: 'NZD', decimals: 2, timeZone: 'UTC' });
   const ended = await send('DELETE', '/api/session', { ...json, ...signedIn });
   assert.equal(ended.status, 204);
   assert.match(String(ended.headers['set-cookie']), /^__Host-session=;.*Max-Age=0$/);
