@@ -153,6 +153,7 @@ test('the metadata names our own endpoints, S256 and no secret', async () => {
   assert.equal(metadata.pushed_authorization_request_endpoint, undefined);
   assert.equal(metadata.dpop_signing_alg_values_supported, undefined);
   assert.equal(metadata.jwks_uri, `${issuer}/oauth/jwks`);
+  assert.deepEqual(metadata.scopes_supported, ['offline_access']);
   const { keys } = (await (await fetch(`${base}/oauth/jwks`)).json()) as { keys: Record<string, string>[] };
   assert.deepEqual(keys.map((key) => [key.kty, Object.keys(key).filter((part) => ['d', 'p', 'q'].includes(part))]), [['RSA', []]]);
   assert.deepEqual(access.resourceMetadata.authorization_servers, [issuer]);
@@ -197,6 +198,19 @@ test('what was left unticked is refused, not asked for again', async () => {
     const issued = (await (await post('/oauth/token', form)).json()) as Record<string, string>;
     assert.deepEqual((await access.holder(issued.access_token!))?.scopes, ['books.reports'], `${scope} ${JSON.stringify(issued)}`);
   }
+});
+
+test('an identity asked for is left out, and no identity token is issued', async () => {
+  const visit = browser();
+  const { verifier, path } = ask(web, 'https://assistant.example/callback', { scope: 'openid books.reports books.bank offline_access' });
+  const consent = (await visit(path)).headers.get('location')!;
+  const resume = (await visit(consent, 'POST')).headers.get('location')!;
+  const back = new URL((await visit(resume)).headers.get('location')!, issuer);
+  assert.equal(back.host, 'assistant.example');
+  const form = { grant_type: 'authorization_code', client_id: web, redirect_uri: 'https://assistant.example/callback', code: back.searchParams.get('code')!, code_verifier: verifier };
+  const issued = (await (await post('/oauth/token', form)).json()) as Record<string, string>;
+  assert.equal(issued.id_token, undefined);
+  assert.equal(issued.scope, 'books.reports books.bank');
 });
 
 test('a local program may use any port, gets the one resource unasked, and can revoke', async () => {
