@@ -236,9 +236,9 @@ test('money from a gateway account keeps its carried value, and a fee kept from 
 test('what a payout takes beyond what the gateway holds is valued at the payout rate, with a warning', () => {
   const gateway = account('620', 'gateway_clearing');
   const part = { account: '620', amount: '1571.40', currency: 'USD', taken: '1000.00', fee: '30.00', feeAccount: '400', tax: 'exempt' };
-  const short = (value: bigint, short: bigint) => ({
+  const short = (value: bigint, short: bigint, now = { foreign: 0n, home: 0n }) => ({
     accounts: [...accounts, gateway],
-    payouts: { clearing: 'id-830', result: 'id-840', released: new Map([[0, { value, short }]]) },
+    payouts: { clearing: 'id-830', result: 'id-840', released: new Map([[0, { value, short, now }]]) },
   });
   assert.deepEqual(inCurrencies(157140n, [part], short(0n, 100000n)).slice(3), ['credit 830 162000 undefined', 'debit 400 4860 undefined']);
   assert.deepEqual(inCurrencies(157140n, [part], short(100000n, 40000n)).slice(3), [
@@ -248,6 +248,10 @@ test('what a payout takes beyond what the gateway holds is valued at the payout 
   ]);
   const coded = judged(157140n, [part], short(0n, 1n));
   assert.ok(!('refused' in coded) && coded.warnings.some((warning) => warning.includes('goes below zero')));
+  const late = short(0n, 100000n, { foreign: 200000n, home: 150000n });
+  assert.deepEqual(inCurrencies(157140n, [part], late).slice(3), ['credit 830 75000 undefined', 'credit 840 87000 undefined', 'debit 400 4860 undefined']);
+  const kept = judged(157140n, [part], late);
+  assert.ok(!('refused' in kept) && !kept.warnings.some((warning) => warning.includes('goes below zero')));
 });
 
 test('a payout into the home account releases what the gateway carried, with its fee and the difference', () => {
@@ -257,7 +261,7 @@ test('a payout into the home account releases what the gateway carried, with its
   };
   const given = (released: [number, bigint][]) => ({
     accounts: [...accounts, gateway],
-    payouts: { clearing: 'id-830', result: 'id-840', released: new Map(released.map(([index, value]) => [index, { value, short: 0n }])) },
+    payouts: { clearing: 'id-830', result: 'id-840', released: new Map(released.map(([index, value]) => [index, { value, short: 0n, now: { foreign: 10n ** 12n, home: 10n ** 12n } }])) },
   });
   const dollarsPaid = from('USD', '1571.40', '1000.00', '30.00');
   assert.deepEqual(inCurrencies(157140n, [dollarsPaid], given([[0, 164022n]])), [

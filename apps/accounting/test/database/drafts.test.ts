@@ -816,6 +816,18 @@ test('a supplier credit takes the unpaid part of a bill, so later payments claim
   const again = { id: randomUUID(), number: ' cr-1' };
   assert.deepEqual(await codeOf(add(second, again)), ['credit_number', undefined]);
   assert.equal(await add(another, again), 'saved');
+  const late = { ...who, lockedThrough: '2027-04-02' };
+  const held = { ...note, id: randomUUID(), number: 'CR-3' };
+  const moved = await planCredit(server, mine, 'bill', second, held, late);
+  assert.ok(moved && !('refused' in moved));
+  assert.equal(moved.moved?.bookedOn, '2027-04-03');
+  assert.deepEqual(await codeOf(addCredit(server, mine, 'bill', second, held, late)), ['period_locked', '2027-04-03']);
+  assert.equal(await addCredit(server, mine, 'bill', second, held, { ...late, bookOn: '2027-04-03' }), 'saved');
+  const booked = await server.withTenant(mine, async (client) =>
+    (await client.query<{ on: string; of: string }>(
+      'SELECT p.posting_date::text AS on, p.true_date::text AS of FROM credit_notes n JOIN postings p ON p.tenant_id = n.tenant_id AND p.id = n.posting_id WHERE n.id = $1',
+      [held.id])).rows);
+  assert.deepEqual(booked, [{ on: '2027-04-03', of: '2027-04-02' }]);
   assert.deepEqual(await codeOf(add(bill, { id: randomUUID(), number: 'CR-2', lines: [{ line: 1, gross: '3451' }] })), ['credit_amount', '3450']);
   await pay('3450');
   const claimed = await server.withTenant(mine, async (client) =>

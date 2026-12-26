@@ -2,6 +2,8 @@ import { isDeepStrictEqual } from 'node:util';
 import { randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import type { CreditNoteFields, CreditPlan, CreditPlanFields } from '../../../../libs/api/src/routes.ts';
+import { bookingDay, onFirstOpenDay, type Booking, type Late } from '../books/first-open-day.ts';
+import { movedPlan } from '../books/late.ts';
 import { lockPostings, openingDate } from '../books/opening-balances.ts';
 import { isTenant as isUuid, type Database } from '../database/database.ts';
 import { isDate, today } from '../dates.ts';
@@ -252,14 +254,18 @@ export async function planCredit(
   of: Credited,
   document: string,
   { date, lines }: CreditPlanFields,
-  { now }: { now: Date },
+  { now, ...late }: { now: Date } & Late,
 ): Promise<CreditPlan | Refused | undefined> {
   if (!isUuid(document)) return undefined;
-  return database.withTenant(tenant, async (client) => {
+  const planned = (late: Late) => database.withTenant(tenant, async (client) => {
     const held = await standing(client, tenant, document, of);
-    if (!held || 'refused' in held) return held;
-    const credited = await judged(client, tenant, held, ordered(lines), { date, now });
+    if (!held) return { plan: undefined };
+    if ('refused' in held) return held;
+    const wanted = ordered(lines);
+    const credited = await judged(client, tenant, held, wanted, { date, now });
     if ('refused' in credited) return credited;
+    const booking = bookingDay(date, late);
+    if ('refused' in booking) return booking;
     const entries = await entriesOf(client, tenant, of, credited);
     if ('refused' in entries) return entries;
     const { rows } = await client.query<{ id: string; code: string; name: string }>(
@@ -267,27 +273,49 @@ export async function planCredit(
       [tenant, entries.map(([account]) => account)],
     );
     const money = (amount: bigint) => ({ amount: String(amount), currency: held.currency });
-    return {
+    const plan: CreditPlan = {
       entries: entries.map(([id, side, amount]) => {
         const { code, name } = rows.find((row) => row.id === id)!;
         return { account: { code, name }, side, amount: money(amount) };
       }),
       gross: money(total(credited.map((line) => line.gross))),
       tax: money(total(credited.map((line) => line.tax))),
+      warnings: await alike(client, tenant, of, document, wanted),
     };
+    return { plan, booking };
   });
+  const done = await onFirstOpenDay(late, planned);
+  if ('refused' in done) return done;
+  if (!done.plan) return undefined;
+  const { plan, booking } = done;
+  if (!booking.trueDate) return plan;
+  return { ...plan, moved: await movedPlan(database, tenant, booking, true, undefined) };
+}
+
+async function alike(client: PoolClient, tenant: string, of: Credited, document: string, wanted: { line: number; gross: bigint }[]) {
+  const { rows } = await client.query<{ number: string }>(
+    `SELECT c.number FROM (${creditsHeld}) c WHERE c.tenant_id = $1 AND c.document_id = $2
+     GROUP BY c.id, c.number HAVING array_agg(c.position || ':' || c.gross ORDER BY c.position) = $3::text[]
+     ORDER BY c.number`,
+    [tenant, document, wanted.map(({ line, gross }) => `${line}:${gross}`)],
+  );
+  return rows.map(({ number }) => ({
+    code: 'likely_credit',
+    value: number,
+    message: `credit note ${number} of this ${of} has the same lines and amounts`,
+  }));
 }
 
 async function post(
   client: PoolClient,
   tenant: string,
-  { id, date, currency }: { id: string; date: string; currency: string },
+  { id, date, trueDate, currency }: { id: string; currency: string } & Booking,
   entries: Entry[],
 ) {
   const posting = randomUUID();
   await client.query(
-    `INSERT INTO postings (tenant_id, id, kind, external_id, posting_date) VALUES ($1, $2, 'credit', $3, $4)`,
-    [tenant, posting, `acc:credit/${id.replaceAll('-', '')}/1`, date],
+    `INSERT INTO postings (tenant_id, id, kind, external_id, posting_date, true_date) VALUES ($1, $2, 'credit', $3, $4, $5)`,
+    [tenant, posting, `acc:credit/${id.replaceAll('-', '')}/1`, date, trueDate],
   );
   for (const [index, [held, side, amount]] of entries.entries()) {
     await client.query(
@@ -305,7 +333,7 @@ export async function addCredit(
   of: Credited,
   document: string,
   { id, number, date, reason, lines }: CreditNoteFields,
-  { by, now }: { by: Actor; now: Date },
+  { by, now, ...late }: { by: Actor; now: Date } & Late,
 ): Promise<Saved | Refused | undefined> {
   if (!isUuid(document)) return undefined;
   return database.withTenant(tenant, async (client) => {
@@ -324,9 +352,11 @@ export async function addCredit(
     }
     const credited = await judged(client, tenant, held, wanted, { date, now });
     if ('refused' in credited) return credited;
+    const booking = bookingDay(date, late);
+    if ('refused' in booking) return booking;
     const entries = await entriesOf(client, tenant, of, credited);
     if ('refused' in entries) return entries;
-    const posting = await post(client, tenant, { id, date, currency: held.currency }, entries);
+    const posting = await post(client, tenant, { id, ...booking, currency: held.currency }, entries);
     await client.query(
       `INSERT INTO credit_notes (tenant_id, id, document_id, posting_id, number, credit_date, reason)
        VALUES ($1, $2, $3, $4, $5, $6, $7)`,

@@ -54,7 +54,16 @@ The same can be done through the API, with
 
 The GST of a credit note is its line's share. The amount the invoice still owes
 drops by the credit, in **Invoices**, in Lines to code and in the report of what
-is owed from the date of the credit note.
+is owed from the date of the credit note, or from the day it is booked when
+that is later.
+
+A `date` in a locked period is booked on the first open day, the day after the
+lock, and only when you name that day: the plan answers it in `moved.bookedOn`,
+and booking sends it as `?bookOn=`. The credit note keeps its own date, and what
+is owed changes from the day it is booked, so reports of the locked period stay
+as they are. A plan whose `warnings` hold `likely_credit` found a credit note of
+this invoice with the same lines and amounts: check that you are not entering it
+twice.
 
 The answer is the invoice with its credit notes in `credits`: `id`, `number`,
 `date`, `reason`, `amount` with GST, its `tax`, and `booked`, which is `pending`
