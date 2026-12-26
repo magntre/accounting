@@ -194,7 +194,7 @@ export type AssistantRefusal = 'too_many_connections';
 
 export type AssistantConnection = { id: string; client: string; user: string; scopes: AssistantScope[]; allowed: string; ends: string };
 
-export type AssistantConnections = { connections: AssistantConnection[] };
+export type AssistantConnections = { address: string | null; connections: AssistantConnection[] };
 
 export type Enrolled = { replaced: boolean };
 
