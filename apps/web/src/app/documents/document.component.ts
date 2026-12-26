@@ -8,13 +8,16 @@ import { today } from '../reports/report-texts.ts';
 import { API, SESSION } from '../services.ts';
 import { oneDocument, type Kind } from './documents-api.ts';
 import { documentView } from './document-view.ts';
+import { PaidOtherComponent } from './paid-other.component.ts';
+import { otherWay } from './paid-other-state.ts';
+import { TakeBackComponent } from './take-back.component.ts';
 import { decimalsFor, mayDiscard } from './draft-view.ts';
 import { VoidBillComponent } from './void.component.ts';
 import { documentsProblem, pageWords } from './documents-view.ts';
 
 @Component({
   selector: 'app-document',
-  imports: [NoticeComponent, PageComponent, RouterLink, VoidBillComponent],
+  imports: [NoticeComponent, PageComponent, PaidOtherComponent, RouterLink, TakeBackComponent, VoidBillComponent],
   template: `
     @let shown = view();
     <app-page [heading]="shown?.title ?? words.one">
@@ -102,6 +105,9 @@ import { documentsProblem, pageWords } from './documents-view.ts';
                       @if (payment.refusal) {
                         <span class="wrong">{{ payment.refusal }}</span>
                       }
+                      @if (payment.takeBack && mayTakeBack()) {
+                        <app-take-back [bill]="id()" [payment]="payment.takeBack" [amount]="payment.amount" (done)="changedNow()" />
+                      }
                     </td>
                     <td class="amount">{{ payment.amount }}</td>
                   </tr>
@@ -116,6 +122,13 @@ import { documentsProblem, pageWords } from './documents-view.ts';
               <dt class="strong">{{ left.label }}</dt>
               <dd class="strong">{{ left.amount }}</dd>
             </dl>
+          }
+          @if (otherWay(); as other) {
+            @if (other.kind === 'foreign') {
+              <p class="muted other">A bill in {{ other.currency }} is paid from a bank line.</p>
+            } @else {
+              <app-paid-other class="other" [bill]="id()" [supplier]="other.supplier" [owing]="other.owing" [decimals]="other.decimals" (done)="changedNow()" />
+            }
           }
         </section>
         <section>
@@ -145,7 +158,7 @@ import { documentsProblem, pageWords } from './documents-view.ts';
         }
         @if (document.value(); as loaded) {
           @if (loaded.actions.includes('void')) {
-            <app-void-bill [id]="loaded.id" [total]="shown.total + ' ' + shown.currency" [day]="shown.day" [kept]="shown.voided?.reason ?? ''" [unbooked]="loaded.booking.state === 'refused'" (done)="voidedNow()" />
+            <app-void-bill [id]="loaded.id" [total]="shown.total + ' ' + shown.currency" [day]="shown.day" [kept]="shown.voided?.reason ?? ''" [unbooked]="loaded.booking.state === 'refused'" (done)="changedNow()" />
           }
         }
       }
@@ -163,6 +176,10 @@ import { documentsProblem, pageWords } from './documents-view.ts';
     }
     app-notice span {
       display: block;
+    }
+    .other {
+      display: block;
+      margin-top: var(--s3);
     }
     app-void-bill,
     section + section {
@@ -245,7 +262,15 @@ export class DocumentComponent {
     return !bill.voided && mayDiscard(permissions) && decimalsFor(bill.currency, { currency, decimals, today: today(timeZone) }) !== null;
   });
 
-  protected voidedNow(): void {
+  protected readonly mayTakeBack = computed(() => this.document.hasValue() && this.document.value().actions.includes('undo_payment'));
+
+  protected readonly otherWay = computed(() => {
+    const now = this.#session.state();
+    if (this.#kind !== 'purchases' || !this.document.hasValue() || now.kind !== 'signed-in') return undefined;
+    return otherWay(this.document.value(), now.session);
+  });
+
+  protected changedNow(): void {
     this.document.reload();
     focusHeading();
   }

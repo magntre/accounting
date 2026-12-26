@@ -70,6 +70,7 @@ export function paymentLines({ payments, decimals }: Paid, kind: Kind, { currenc
     day: formatDay(payment.date, Number(today.slice(0, 4))),
     from: payment.from === 'bank' ? 'Bank line' : payment.from === 'other' ? 'Other money' : `Sent with the ${pageWords[kind].one.toLowerCase()}`,
     state: states[payment.booked],
+    ...(payment.from === 'other' && payment.booked === 'booked' && { takeBack: payment.id }),
     wrong: payment.booked === 'not_booked',
     amount: money(payment.amount, decimals, currency),
   }));

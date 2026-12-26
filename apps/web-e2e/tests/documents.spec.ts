@@ -121,6 +121,42 @@ test('a draft bill is approved and then voided by keyboard', async ({ page }) =>
   expect(voids).toEqual([{ reason: 'Entered twice' }]);
 });
 
+test('a bill is paid from other money and taken back by keyboard', async ({ page }) => {
+  await draftBill(page);
+  await page.route('**/api/session', (route) => route.fulfill({ json: { user: { name: 'Robin Vale' }, permissions: ['purchases.bills.pay'], currency: 'NZD', decimals: 2, timeZone: 'Pacific/Auckland' } }));
+  const bill = '1f0c0000-0000-4000-8000-000000000002';
+  const payments: { id: string; date: string; amount: { amount: string; currency: string }; from: 'other'; booked: 'booked'; bankLine: null; refusal: null }[] = [];
+  await page.route(`**/api/purchases/bills/${bill}`, (route) => route.fulfill({
+    json: { ...detail, id: bill, number: draft.number, party: draft.supplier, payments, voided: null, actions: payments.length ? ['undo_payment'] : [] },
+  }));
+  await page.route('**/api/journals/choices', (route) => route.fulfill({
+    json: { registered: true, taxCodes: [], accounts: [{ code: '900', name: 'Director loan', type: 'liability', role: null }] },
+  }));
+  await page.route(`**/api/purchases/bills/${bill}/paid-other`, (route) => {
+    const { id, date, amount } = route.request().postDataJSON() as { id: string; date: string; amount: string };
+    payments.push({ id, date, amount: { amount, currency: detail.owing.currency }, from: 'other', booked: 'booked', bankLine: null, refusal: null });
+    return route.fulfill({ json: { id } });
+  });
+  await page.route(`**/api/purchases/bills/${bill}/paid-other/*/undo`, (route) => {
+    const id = route.request().url().split('/').at(-2);
+    payments.splice(0, payments.length, ...payments.filter((payment) => payment.id !== id));
+    return route.fulfill({ json: { id } });
+  });
+  await page.goto(`/purchases/bills/${bill}`);
+
+  await page.getByRole('button', { name: 'Paid another way' }).press('Enter');
+  await expect(page.getByLabel('From which account?')).toBeFocused();
+  await page.getByLabel('From which account?').selectOption('900');
+  await expect(page.getByText('Takes 115.00 off what you owe Harbour Supplies and adds it to 900 Director loan')).toBeVisible();
+  await page.getByRole('button', { name: 'Record the payment' }).press('Enter');
+  await expect(page.getByRole('table', { name: 'Payments' })).toContainText('Other money');
+
+  await page.getByRole('button', { name: 'Take back' }).press('Enter');
+  await expect(page.getByRole('button', { name: 'Keep it' })).toBeFocused();
+  await page.getByRole('button', { name: 'Take it back' }).press('Enter');
+  await expect(page.getByText('No payments yet.')).toBeVisible();
+});
+
 test('a draft bill asks before it is discarded', async ({ page }) => {
   const drafts = [draft];
   await draftBill(page, true);
