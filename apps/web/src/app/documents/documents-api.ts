@@ -45,6 +45,13 @@ export async function oneDocument(api: Api, kind: Kind, id: string): Promise<Doc
   const reached = body.contact === null || Array.isArray(body.contact?.addressLines);
   const banked = body.payments.every(({ bankLine }) => bankLine === null || (text(bankLine?.account) && text(bankLine.date)));
   if (!reached || !banked) throw badAnswer();
-  if (!Array.isArray(body.lines) || !body.lines.every(line) || ![body.net, body.tax].every(isMoney) || !['booked', 'pending', 'refused', 'none'].includes(body.booking?.state as string)) throw badAnswer();
+  const state = (booking: Partial<DocumentDetail['booking']> | undefined) => ['booked', 'pending', 'refused', 'none'].includes(booking?.state as string);
+  const voided = body.voided === null || (text(body.voided?.at) && !Number.isNaN(Date.parse(body.voided.at)) && text(body.voided.reason) && state(body.voided.booking));
+  if (!voided || !Array.isArray(body.actions) || !body.actions.every(text)) throw badAnswer();
+  if (!Array.isArray(body.lines) || !body.lines.every(line) || ![body.net, body.tax].every(isMoney) || !state(body.booking)) throw badAnswer();
   return body as DocumentDetail;
+}
+
+export async function voidBill(api: Api, id: string, asked: { reason: string; bookOn?: string }): Promise<void> {
+  await api.post(`/${routes.purchaseBillVoid.replace(':id', encodeURIComponent(id))}`, asked);
 }

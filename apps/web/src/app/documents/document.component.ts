@@ -2,16 +2,18 @@ import { Component, computed, inject, input, resource } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
+import { focusHeading } from '../../../../../libs/web/src/focus.ts';
 import { ApiError } from '../api.ts';
 import { today } from '../reports/report-texts.ts';
 import { API, SESSION } from '../services.ts';
 import { oneDocument, type Kind } from './documents-api.ts';
 import { documentView } from './document-view.ts';
+import { VoidBillComponent } from './void.component.ts';
 import { documentsProblem, pageWords } from './documents-view.ts';
 
 @Component({
   selector: 'app-document',
-  imports: [NoticeComponent, PageComponent, RouterLink],
+  imports: [NoticeComponent, PageComponent, RouterLink, VoidBillComponent],
   template: `
     @let shown = view();
     <app-page [heading]="shown?.title ?? words.one">
@@ -37,6 +39,12 @@ import { documentsProblem, pageWords } from './documents-view.ts';
         }
         @if (shown.notBooked) {
           <app-notice wrong>{{ shown.notBooked }}</app-notice>
+        }
+        @if (shown.voided; as voided) {
+          <app-notice>
+            Why it is void: {{ voided.reason }}
+            <span [class.wrong]="voided.wrong">{{ voided.state }}</span>
+          </app-notice>
         }
         <section>
           <h2 id="lines">Lines</h2>
@@ -102,10 +110,12 @@ import { documentsProblem, pageWords } from './documents-view.ts';
           } @else {
             <p class="muted">No payments yet.</p>
           }
-          <dl class="totals">
-            <dt class="strong">{{ shown.left.label }}</dt>
-            <dd class="strong">{{ shown.left.amount }}</dd>
-          </dl>
+          @if (shown.left; as left) {
+            <dl class="totals">
+              <dt class="strong">{{ left.label }}</dt>
+              <dd class="strong">{{ left.amount }}</dd>
+            </dl>
+          }
         </section>
         <section>
           <h2>About this {{ words.one.toLowerCase() }}</h2>
@@ -116,6 +126,11 @@ import { documentsProblem, pageWords } from './documents-view.ts';
             }
           </dl>
         </section>
+        @if (document.value(); as loaded) {
+          @if (loaded.actions.includes('void')) {
+            <app-void-bill [id]="loaded.id" [total]="shown.total + ' ' + shown.currency" [day]="shown.day" [kept]="shown.voided?.reason ?? ''" [unbooked]="loaded.booking.state === 'refused'" (done)="voidedNow()" />
+          }
+        }
       }
     </app-page>
   `,
@@ -126,6 +141,10 @@ import { documentsProblem, pageWords } from './documents-view.ts';
     h2 {
       margin: 0 0 var(--s2);
     }
+    app-notice span {
+      display: block;
+    }
+    app-void-bill,
     section + section {
       margin-top: var(--s4);
     }
@@ -186,10 +205,15 @@ export class DocumentComponent {
     return error instanceof ApiError ? error : error && new ApiError(502, 'bad_answer', '');
   });
 
+  protected voidedNow(): void {
+    this.document.reload();
+    focusHeading();
+  }
+
   protected readonly view = computed(() => {
     const now = this.#session.state();
     if (!this.document.hasValue() || now.kind !== 'signed-in') return undefined;
     const { currency, timeZone } = now.session;
-    return documentView(this.document.value(), this.#kind, { currency, today: today(timeZone) });
+    return documentView(this.document.value(), this.#kind, { currency, timeZone, today: today(timeZone) });
   });
 }
