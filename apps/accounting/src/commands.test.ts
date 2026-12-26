@@ -114,7 +114,7 @@ test('outbox run sends for the tenant its file holds until stopped, and refuses 
   const file = join(folder, 'tenant');
   const tenant = '3f2b1c4a-9d8e-4f7a-b6c5-1a2b3c4d5e6f';
   const cases: [string, number, RegExp, string[]][] = [
-    [`${tenant}\n`, exit.done, /delivering what is pending for tenant 3f2b1c4a/, [tenant]],
+    [`${tenant}\n`, exit.done, /delivering what is pending for tenant 3f2b1c4a/, [tenant, tenant]],
     ['everyone\n', exit.refusedInput, /does not hold a tenant id/, []],
   ];
   for (const [held, code, message, looked] of cases) {

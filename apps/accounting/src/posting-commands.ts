@@ -7,9 +7,10 @@ import { today } from './dates.ts';
 import { exit, refuse, type Command, type Output, type Services } from './command.ts';
 import { logged } from './ledger.ts';
 import { formatAmount } from './money.ts';
+import { draftRepeats } from './documents/repeats.ts';
 import { patient } from './outbox/attempt.ts';
 import { deliverPending, type Delivered, type Delivery } from './outbox/deliver.ts';
-import { keepDelivering } from './outbox/run.ts';
+import { hourly, keepDelivering } from './outbox/run.ts';
 import { overdueMinutes, overduePostings, postingStore } from './outbox/store.ts';
 import { verifyBooked } from './outbox/verify.ts';
 import { refused, type Refused } from './refusal.ts';
@@ -195,9 +196,17 @@ const runDelivery: Command = {
     const tenant = tenantIn(values['tenant-file']!);
     const context = delivery(services, tenant, 'outbox-run', output);
     output.say(`delivering what is pending for tenant ${tenant}`);
+    const draftDue = hourly(
+      async () => {
+        const made = await draftRepeats(services.database, tenant, { by: { operator: 'repeating bill' }, now: new Date() });
+        if (made) output.say(`repeating bills made ${made} draft bills`);
+      },
+      () => performance.now(),
+      output.warn,
+    );
     await keepDelivering(
       {
-        round: () => deliverPending(context),
+        round: () => deliverPending(context).finally(draftDue),
         wait: (milliseconds, signal) => setTimeout(milliseconds, undefined, { signal }),
         settled: (posting) => output.say(outcome(posting)),
         warn: output.warn,

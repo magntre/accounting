@@ -63,9 +63,9 @@ The list shows each one's supplier, how often it comes, its total and whether it
 is stopped or has ended. A draft made from one says so on its page.
 
 To stop one, choose **Stop**, then **Stop it**. No more drafts are made, not even
-one that is due but not in **Drafts** yet: look there first. Those already made
-stay. It cannot be started again. You only see the button if your role lets you
-change drafts.
+one that is due but not in **Drafts** yet. The server makes them about once an
+hour, so look there first. Those already made stay. It cannot be started again.
+You only see the button if your role lets you change drafts.
 
 Discarding a draft made from a repeating bill does not stop it: the next one
 still comes.

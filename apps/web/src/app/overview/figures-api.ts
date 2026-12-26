@@ -8,9 +8,9 @@ const isCount = (value: unknown) => Number.isSafeInteger(value) && (value as num
 
 const isText = (value: unknown) => typeof value === 'string';
 
-const isFigures = ({ bankAccounts, heldInvoices, refusedBookings, payRuns, gstReturn }: MenuFigures) =>
+const isFigures = ({ bankAccounts, heldInvoices, draftBills, refusedBookings, payRuns, gstReturn }: MenuFigures) =>
   (bankAccounts === undefined || (Array.isArray(bankAccounts) && bankAccounts.every((each) => isText(each?.id) && isText(each.label) && isCount(each.toCode) && isCount(each.held)))) &&
-  [heldInvoices, refusedBookings].every((count) => count === undefined || isCount(count)) &&
+  [heldInvoices, draftBills, refusedBookings].every((count) => count === undefined || isCount(count)) &&
   (payRuns === undefined || (isCount(payRuns?.held) && isCount(payRuns.notBooked))) &&
   (!gstReturn || (isText(gstReturn.start) && isText(gstReturn.end) && isText(gstReturn.due) && Number.isSafeInteger(gstReturn.days)));
 
