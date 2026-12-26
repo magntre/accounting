@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { PoolClient } from 'pg';
+import type { ClientBase, PoolClient } from 'pg';
 import { columnsOf, dumpTables, inOneSnapshot } from '../../../../libs/database/src/export/tables.ts';
 import { zipper } from '../../../../libs/database/src/export/zip.ts';
 import type { Database } from '../database/database.ts';
@@ -70,12 +70,12 @@ const batchOf: Record<string, number> = { history_files: 1 };
 const without: Record<string, string> = { files: 'content' };
 const extensions: Record<string, string> = { 'application/pdf': 'pdf', 'image/jpeg': 'jpg', 'image/png': 'png' };
 
-async function latestMigration(client: PoolClient): Promise<string> {
+async function latestMigration(client: ClientBase): Promise<string> {
   const applied = await client.query<{ name: string }>('SELECT name FROM public.schema_migrations ORDER BY name DESC LIMIT 1');
   return applied.rows[0]!.name;
 }
 
-export async function expectedHere(client: PoolClient): Promise<Expected> {
+export async function expectedHere(client: ClientBase): Promise<Expected> {
   const tables: Expected['tables'] = {};
   for (const table of exportedTables) tables[table] = await columnsOf(client, table, without[table]);
   return { migration: await latestMigration(client), tables };

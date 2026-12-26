@@ -1,9 +1,9 @@
 import { liveMatch, planCoding, saveCoding, type Planned } from './bank/coding.ts';
 import { planConversion, saveConversion, type Conversion } from './bank/conversion.ts';
 import { partsBytes, readParts } from './bank/parts.ts';
-import { lateFor, lateLedger, previewUndo } from './books/late.ts';
+import { lateFor, lateLedger, lateLines, previewUndo } from './books/late.ts';
 import { planReversal, saveReversal } from './books/reversal.ts';
-import { exit, refuse, type Command, type Output } from './command.ts';
+import { exit, refuse, type Command, type Output, type Services } from './command.ts';
 import { isTenant as isUuid } from './database/database.ts';
 import { rateSettings } from './fx/settings.ts';
 import { formatAmount } from './money.ts';
@@ -30,26 +30,41 @@ function describe({ date, amount, currency, lines, rows, paid, warnings, hints, 
   for (const hint of hints) say(`hint: ${hint}`);
 }
 
+async function saidLate(
+  services: Services,
+  tenant: string,
+  { date, booked, result }: Pick<Planned, 'date' | 'booked' | 'result'>,
+  { say }: Output,
+): Promise<string> {
+  if (booked === date) return '';
+  for (const line of await lateLines(services, tenant, { date: booked, trueDate: date }, result)) say(line);
+  return ` and --book-on=${booked}`;
+}
+
 const code: Command = {
   required: ['tenant', 'line'],
+  optional: ['book-on'],
   flags: ['book'],
   writes: true,
-  ledger: ({ book }) => book !== undefined,
-  act: async (services, { tenant, line, book, by }, output, host, env) => {
+  ledger: lateLedger,
+  act: async (services, { tenant, line, book, by, 'book-on': bookOn }, output, host, env) => {
     const { maxAgeDays } = rateSettings(env);
     const parts = readParts(await host.input(partsBytes));
     if ('refused' in parts) return refuse(parts, output);
-    const planned = await planCoding(services.database, tenant!, line!, parts, maxAgeDays);
+    const late = await lateFor(services, tenant!, bookOn, output.warn);
+    const planned = await planCoding(services.database, tenant!, line!, parts, maxAgeDays, {}, late);
     if ('refused' in planned) return refuse(planned, output);
     describe(planned, output);
+    const flag = await saidLate(services, tenant!, planned, output);
     if (!book) {
-      output.say('nothing is written; to book it, run this again with --book');
+      output.say(`nothing is written; to book it, run this again with --book${flag}`);
       return exit.done;
     }
     const saved = await saveCoding(services.database, tenant!, line!, parts, {
       by: { operator: by ?? 'operator' },
       now: new Date(),
       maxAgeDays,
+      late,
     });
     if ('refused' in saved) return refuse(saved, output);
     return send(delivery(services, tenant!, 'bank-code', output), saved.id, output);
@@ -65,17 +80,20 @@ function describeConversion({ date, lines, codes }: Conversion, { say }: Output)
 
 const convert: Command = {
   required: ['tenant', 'line', 'with'],
+  optional: ['book-on'],
   flags: ['apart', 'book'],
   writes: true,
-  ledger: ({ book }) => book !== undefined,
-  act: async (services, { tenant, line, with: other, apart, book, by }, output, host, env) => {
-    const terms = { maxAgeDays: rateSettings(env).maxAgeDays, apart: apart !== undefined };
+  ledger: lateLedger,
+  act: async (services, { tenant, line, with: other, apart, book, by, 'book-on': bookOn }, output, host, env) => {
+    const late = await lateFor(services, tenant!, bookOn, output.warn);
+    const terms = { maxAgeDays: rateSettings(env).maxAgeDays, apart: apart !== undefined, late };
     const pair = { out: line!, in: other! };
     const planned = await planConversion(services.database, tenant!, pair, terms);
     if ('refused' in planned) return refuse(planned, output);
     describeConversion(planned, output);
+    const flag = await saidLate(services, tenant!, planned, output);
     if (!book) {
-      output.say('nothing is written; to book it, run this again with --book');
+      output.say(`nothing is written; to book it, run this again with --book${flag}`);
       return exit.done;
     }
     const who = { by: { operator: by ?? 'operator' }, now: new Date() };

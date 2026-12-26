@@ -1,0 +1,66 @@
+# Restore from an export
+
+`books restore` puts the books of [an export](export.md) back: every table, the
+kept files, and the journal, booked again in the ledger. It restores into a
+tenant that holds nothing, so never run `setup` for that tenant first. Why it
+works this way is [ADR 0019](../adr/0019-restoring-books.md). The end-to-end
+test runs it against a real core and ledger.
+
+## Before you start
+
+- The release must be the one that wrote the export: the database has to be at
+  the `migration` its `manifest.json` names. Install that release and run
+  `migrate`, restore, then update.
+- The ledger must not hold other entries of this tenant under the same keys, as
+  it does after the books were emptied and the ledger was not. Restore into a
+  new tenant, or into a ledger that holds nothing of this one.
+- Restore when nobody is booking. Until it ends, bookings of other books on the
+  same server can be refused for a moment, to be tried again.
+
+## Run it
+
+The command takes the form of the `books` command under
+[Books](../../deploy/README.md#books), with the folder that holds the file and
+the password of the database's owner, which no other command is given. The file
+must be readable by the container's user (uid 1000).
+
+```sh
+docker compose -p magntre --env-file "$MAGNTRE_HOME/images.env" -f deploy/compose.yaml \
+  run --rm -T -v <folder>:/export \
+  -v "$MAGNTRE_HOME/accounting-migrator/database.password:/migrator/database.password:ro" \
+  -e ACCOUNTING_MIGRATOR_DATABASE=postgres://accounting_migrator@postgres:5432/accounting \
+  -e ACCOUNTING_MIGRATOR_DATABASE_PASSWORD_FILE=/migrator/database.password \
+  books books restore --tenant <tenant> --from /export/books.zip --dry-run
+```
+
+`--dry-run` reads and checks the file, loads it and takes the load back: nothing
+is written in the database or the ledger, and the ledger is not asked. Run the
+same line without it to restore. Restoring, unlike the dry run, needs the
+[ledger and core settings](database-and-settings.md#settings) that posting needs,
+with the grants of `ledger.ledgers`, `ledger.accounts`, `ledger.post` and
+`ledger.read`. The
+owner's connection is for this command and `migrate` alone: the server does not
+start with it.
+
+The command checks the file first and names what does not fit. It then loads
+everything once and takes it back, books the entries in the ledger, compares the
+ledger's trial balances with those of the export, and only then loads for good.
+Nothing is kept in the database unless all of it is. If it stops after booking,
+run it again: the same entries are not booked twice. A restore that cannot
+finish says why, keeps nothing in the database and ends with 1 or 2.
+
+## What it says
+
+- Each posting that was `conflicted` is named and not booked again: the ledger
+  held another entry under its key. Its trial balances can differ for that.
+- Postings that were `pending` stay so, and `outbox deliver` books them.
+- A difference in a trial balance is named by date, account code and currency.
+  The books are restored all the same, and the command ends with 1.
+- An export made with `--without-ledger` has no trial balances to compare.
+- Sessions, sign-in codes, authenticators and assistant tokens are not in an
+  export: everyone signs in again. A sign-in already linked to other books on
+  this server is restored unlinked. Each user without a sign-in is listed with
+  the command that gives them a link code, and the command says so first if
+  nobody can sign in.
+
+The restore is noted in the events as `restored`, by the name in `--by`.

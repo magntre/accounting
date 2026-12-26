@@ -1,8 +1,10 @@
 import type { ClientBase } from 'pg';
 import { columnsOf } from '../../../../libs/database/src/export/tables.ts';
+import { balanceDates } from '../books/balance-dates.ts';
 import { refused, type Refused } from '../refusal.ts';
 import { record } from '../users/events.ts';
 import type { Archive, Value } from './archive.ts';
+import type { BalanceMonth } from '../reports/years.ts';
 
 export const loadOrder = [
   'books',
@@ -62,9 +64,25 @@ export const loadOrder = [
 const guarded = ['posting_lines', 'tax_dues'];
 const workedOut: Record<string, string> = { documents: 'settled_on' };
 
-export type Ledger = { books: string; accounts: ReadonlyMap<string, string>; entries: ReadonlyMap<string, string> };
-export type Restoring = { tenant: string; operator: string; at: Date; ledger: Ledger | 'rehearse' };
-export type Restored = { withoutSignIn: { id: string; name: string }[]; someoneCanSignIn: boolean };
+export type NewIds = { books: string; accounts: ReadonlyMap<string, string>; entries: ReadonlyMap<string, string> };
+export type Restoring = { tenant: string; operator: string; at: Date; ledger: NewIds | 'rehearse' };
+export type Restored = { withoutSignIn: { id: string; name: string }[]; someoneCanSignIn: boolean; toBook?: ToBook };
+export type Booked = {
+  id: string;
+  key: string;
+  date: string;
+  reverses: string | null;
+  lines: { account: string; side: 'debit' | 'credit'; amount: string; currency: string }[];
+};
+export type ToBook = {
+  books: { timeZone: string } | undefined;
+  accounts: string[];
+  chart: { id: string; code: string; name: string }[];
+  history: BalanceMonth[];
+  entries: Booked[];
+  conflicted: { key: string; date: string }[];
+  pending: number;
+};
 
 type Row = Record<string, Value | Buffer>;
 
@@ -87,7 +105,9 @@ async function rewrite(client: ClientBase, archive: Archive, table: string, row:
   if (ledger === 'rehearse') return;
   if (table === 'books') row.ledger_id = ledger.books;
   if (table === 'accounts' && row.ledger_account_id !== null) row.ledger_account_id = booked(ledger.accounts, String(row.id), 'account');
-  if (table === 'postings' && row.entry_id !== null) row.entry_id = booked(ledger.entries, String(row.id), 'posting');
+  if (table === 'postings' && row.entry_id !== null) {
+    row.entry_id = row.state === 'conflicted' ? null : booked(ledger.entries, String(row.id), 'posting');
+  }
 }
 
 async function insert(client: ClientBase, columns: string[], rows: Row[]): Promise<void> {
@@ -152,6 +172,35 @@ async function guard(client: ClientBase, on: boolean): Promise<void> {
   for (const table of guarded) await client.query(`ALTER TABLE ${table} ${on ? 'ENABLE' : 'DISABLE'} TRIGGER together`);
 }
 
+async function toBook(client: ClientBase, tenant: string): Promise<ToBook> {
+  const all = async <Found extends object>(text: string) => (await client.query<Found>(text, [tenant])).rows;
+  const [books] = await all<{ timeZone: string }>('SELECT time_zone AS "timeZone" FROM books WHERE tenant_id = $1');
+  const entries = await all<Booked>(
+    `SELECT p.id, p.external_id AS key, p.posting_date::text AS date, p.reverses_posting_id AS reverses,
+       json_agg(json_build_object('account', l.account_id, 'side', l.side, 'amount', l.amount::text,
+         'currency', l.currency) ORDER BY l.position) AS lines
+     FROM postings p JOIN posting_lines l ON l.tenant_id = p.tenant_id AND l.posting_id = p.id
+     WHERE p.tenant_id = $1 AND p.state = 'booked'
+     GROUP BY p.tenant_id, p.id ORDER BY p.created_at, p.after_posting_id IS NOT NULL, p.id`,
+  );
+  const chart = await all<{ id: string; code: string; name: string; opened: boolean }>(
+    'SELECT id, code, name, ledger_account_id IS NOT NULL AS opened FROM accounts WHERE tenant_id = $1 ORDER BY code',
+  );
+  const used = new Set(entries.flatMap(({ lines }) => lines.map(({ account }) => account)));
+  const [waiting] = await all<{ count: number }>("SELECT count(*)::int AS count FROM postings WHERE tenant_id = $1 AND state = 'pending'");
+  return {
+    books,
+    accounts: chart.filter(({ id, opened }) => opened || used.has(id)).map(({ id }) => id),
+    chart: chart.map(({ id, code, name }) => ({ id, code, name })),
+    history: await balanceDates(client, tenant),
+    entries,
+    conflicted: await all(
+      "SELECT external_id AS key, posting_date::text AS date FROM postings WHERE tenant_id = $1 AND state = 'conflicted' ORDER BY posting_date, external_id",
+    ),
+    pending: waiting!.count,
+  };
+}
+
 async function load(client: ClientBase, archive: Archive, restoring: Restoring): Promise<Restored | Refused> {
   const { tenant, operator, at } = restoring;
   await client.query('SELECT set_config($1, $2, true)', ['app.tenant_id', tenant]);
@@ -180,7 +229,8 @@ async function load(client: ClientBase, archive: Archive, restoring: Restoring):
   );
   const withoutSignIn = users.filter(({ linked }) => !linked).map(({ id, name }) => ({ id, name }));
   await record(client, { tenant, at, by: { operator }, action: 'restored', withoutSignIn: withoutSignIn.length });
-  return { withoutSignIn, someoneCanSignIn: withoutSignIn.length < users.length };
+  const restored = { withoutSignIn, someoneCanSignIn: withoutSignIn.length < users.length };
+  return restoring.ledger === 'rehearse' ? { ...restored, toBook: await toBook(client, tenant) } : restored;
 }
 
 export async function loadBooks(client: ClientBase, archive: Archive, restoring: Restoring): Promise<Restored | Refused> {

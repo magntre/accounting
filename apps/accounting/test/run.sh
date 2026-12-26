@@ -123,4 +123,24 @@ fresh_database
 opening 1600.00 | expect 1 "conflicted.*$entry" \
   opening-balances --date 2026-04-01 --book --difference=1200.00
 [ "$(query ledger 'SELECT count(*) FROM entries')" = 4 ] || fail 'the entry was booked twice'
+compose stop ledger > /dev/null
+query postgres 'DROP DATABASE ledger WITH (FORCE)'
+query postgres 'CREATE DATABASE ledger TEMPLATE template0 OWNER magntre_migrator'
+compose run --rm -T migrate
+compose start ledger > /dev/null
+query postgres 'DROP DATABASE accounting WITH (FORCE)'
+query postgres 'CREATE DATABASE accounting OWNER accounting_migrator'
+MIGRATOR_DATABASE=postgres://accounting_migrator@postgres:5432/accounting
+export MIGRATOR_DATABASE
+compose run --rm -T accounting migrate
+for _ in 1 2 3 4 5 6 7 8 9 10; do
+  said=$(in_export accounting books restore --tenant "$tenant" --from /export/books.zip 2>&1) && break
+  printf '%s' "$said" | grep -q UNAVAILABLE || break
+  sleep 1
+done
+printf '%s' "$said" | grep -q 'the trial balances are those of the export' || fail 'the restore'
+unset MIGRATOR_DATABASE
+[ "$(query ledger 'SELECT count(*) FROM lines')" = "$lines" ] || fail 'the restored ledger has other lines'
+expect 0 'is in the ledger' outbox verify
+echo 'ok: restored into an empty ledger, with the trial balances of the export'
 echo 'ok: the end-to-end test passed'

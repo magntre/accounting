@@ -1187,3 +1187,24 @@ test('an item dated in a locked period keeps that date beside the first open day
   await assert.rejects(inTenant(same), /postings_true_date/);
   await assert.rejects(inTenant(`UPDATE postings SET true_date = '2024-01-01' WHERE external_id = '${key}/void'`), /permission denied/);
 });
+
+test('a bank line dated in a locked period is coded on the first open day and keeps its date for GST', async () => {
+  const found = randomUUID();
+  await inTenant(`INSERT INTO bank_lines (tenant_id, id, bank_account_id, upload_id)
+    SELECT tenant_id, '${found}', bank_account_id, upload_id FROM bank_lines WHERE id = '${line}'`);
+  await inTenant(`INSERT INTO bank_line_versions (tenant_id, line_id, bank_account_id, number, line_date, amount, currency,
+      description) SELECT tenant_id, '${found}', bank_account_id, 1, '2024-06-20', -11500, 'NZD', 'x'
+      FROM bank_line_versions WHERE line_id = '${line}'`);
+  const late = { lockedThrough: '2024-06-30', bookOn: '2024-07-01' };
+  const unnamed = await saveCoding(server, mine, found, parts, { ...who, late: { lockedThrough: late.lockedThrough } });
+  assert.equal('refused' in unnamed && unnamed.refused[0].code, 'period_locked');
+  const saved = await saveCoding(server, mine, found, parts, { ...who, late });
+  assert.ok('key' in saved, JSON.stringify(saved));
+  assert.deepEqual(
+    await inTenant(`SELECT p.posting_date::text AS booked, p.true_date::text AS dated, d.due_date::text AS due
+      FROM postings p JOIN tax_dues d ON d.tenant_id = p.tenant_id AND d.posting_id = p.id WHERE p.id = '${saved.id}'`),
+    [{ booked: '2024-07-01', dated: '2024-06-20', due: '2024-06-20' }],
+  );
+  const again = await saveCoding(server, mine, found, parts, { ...who, late: { ...late, lockedThrough: '2024-07-31' } });
+  assert.equal('refused' in again && again.refused[0].code, 'coded');
+});

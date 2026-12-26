@@ -12,8 +12,9 @@ import {
 import { formatAmount, knownCurrency } from '../money.ts';
 import { recordHeader, recordRows } from '../tax/record-csv.ts';
 import { recordColumns, recordedReturns, returnOn } from '../tax/record.ts';
-import { balanceDays, journalFacts, journalRows, trialBalanceRows } from './journal-file.ts';
+import { balanceDays, journalFacts, journalRows, trialBalanceRows, type Account } from './journal-file.ts';
 import type { JournalLine } from './journal-walk.ts';
+import type { BalanceMonth } from './years.ts';
 import { everyOpenOn } from './owed.ts';
 
 const ever = '9999-12-31';
@@ -233,9 +234,12 @@ function* parts(file: Pick<Described, 'name' | 'columns'>, rows: Cell[][]) {
 async function* fromLedger(client: PoolClient, tenant: string, { lines, began }: Booked) {
   const { accounts, said, today, history } = await journalFacts(client, tenant, lines, began);
   yield* parts(journalFile, journalRows(lines, accounts, said, money, unit));
+  yield* trialBalanceParts(lines, accounts, today, history);
+}
+
+export function trialBalanceParts(lines: JournalLine[], accounts: Account[], today: string, history: readonly BalanceMonth[]) {
   const first = lines.reduce((day, { posting_date }) => (posting_date < day ? posting_date : day), today);
-  const balances = trialBalanceRows(lines, accounts, balanceDays(first, today, history), money, unit);
-  yield* parts(trialBalanceFile, balances);
+  return parts(trialBalanceFile, trialBalanceRows(lines, accounts, balanceDays(first, today, history), money, unit));
 }
 
 export async function* plain(

@@ -5,17 +5,22 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import pg from 'pg';
+import { memoryLedger } from '../memory-ledger.ts';
 import { Database } from '../../src/database/database.ts';
 import { loadMigrations, migrate } from '../../src/database/migrations.ts';
 import { expectedHere, leftOutTables, snapshot } from '../../src/reports/everything.ts';
+import { ledgerJournal, type Journal } from '../../src/reports/journal-walk.ts';
+import { bookAgain } from '../../src/restore/book.ts';
+import { runRestore } from '../../src/restore/command.ts';
+import { restoreBooks } from '../../src/restore/restore.ts';
 import { openArchive, type Archive, type Value } from '../../src/restore/archive.ts';
-import { loadBooks, loadOrder, type Ledger } from '../../src/restore/load.ts';
+import { loadBooks, loadOrder, type NewIds } from '../../src/restore/load.ts';
 
 const [from, into] = [0, 1].map(() => `test_${randomUUID().replaceAll('-', '')}`) as [string, string];
 const at = (user: string, database: string) => ({ connectionString: `postgres://${user}@postgres:5432/${database}` });
 const [original, restored, beside, rehearsed] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
 const [bank, sales, ann, bea, cal, posting, reversal, invoice, payment, credited, credit] = Array.from({ length: 11 }, () => randomUUID()) as string[];
-const ledger: Ledger = {
+const ledger: NewIds = {
   books: 'new-ledger',
   accounts: new Map([[bank!, 'new-bank']]),
   entries: new Map([[posting!, 'new-first'], [reversal!, 'new-reversal'], [payment!, 'new-paid'], [credited!, 'new-credited']]),
@@ -94,13 +99,18 @@ async function written(client: pg.ClientBase): Promise<void> {
   }
 }
 
-async function exported(database: Database, tenant: string): Promise<Archive> {
+async function exportedTo(database: Database, tenant: string, journal?: Journal): Promise<string> {
   const parts: Buffer[] = [];
   await snapshot(database, tenant, new Date(), async (chunks) => {
     for await (const part of chunks) parts.push(part);
-  });
+  }, journal);
   const path = join(folder, `${randomUUID()}.zip`);
   await writeFile(path, Buffer.concat(parts));
+  return path;
+}
+
+async function exported(database: Database, tenant: string, journal?: Journal): Promise<Archive> {
+  const path = await exportedTo(database, tenant, journal);
   const opened = await openArchive(path, await database.withTenant(tenant, expectedHere));
   assert.ok('rows' in opened, JSON.stringify(opened));
   return opened;
@@ -112,7 +122,7 @@ async function rowsOf(archive: Archive, table: string): Promise<Value[][]> {
   return found;
 }
 
-const restore = (archive: Archive, tenant: string, ids: Ledger | 'rehearse') =>
+const restore = (archive: Archive, tenant: string, ids: NewIds | 'rehearse') =>
   connected('accounting_migrator', into, (client) =>
     loadBooks(client, archive, { tenant, operator: 'Olive', at: new Date(), ledger: ids }),
   );
@@ -271,4 +281,133 @@ test('a load that fails or is killed while the rules are off keeps nothing and l
     await nothingLeftIn(tenant);
   }
   await archive.close();
+});
+
+async function restoredBy(archive: Archive, tenant: string, calls: ReturnType<typeof memoryLedger> | undefined) {
+  const said: string[] = [];
+  const output = { say: (line: string) => said.push(line), warn: (line: string) => said.push(line) };
+  const code = await connected('accounting_migrator', into, (client) =>
+    restoreBooks({ client, archive, ledger: calls, tenant, operator: 'Olive', at: new Date() }, output),
+  );
+  return { code, said: said.join('\n') };
+}
+
+test('a restore books the entries again and finds the trial balances of the export, or names what differs', async () => {
+  const [tenant, cash, income, sale, undo, kept, waiting, clash] = Array.from({ length: 8 }, () => randomUUID()) as string[];
+  const old = memoryLedger('old');
+  const oldBooks = await old.createLedger(tenant!, 'acc:books');
+  const held = await Promise.all([cash, income].map((id) => old.createAccount(tenant!, oldBooks, `acc:acct/${id}`, 'BALANCE_RULE_NONE')));
+  await source.withTenant(tenant!, async (client) => {
+    const add = (text: string, ...values: unknown[]) => client.query(text, [tenant, ...values]);
+    await add("INSERT INTO books VALUES ($1, $2, 'NZ', 'NZD', 'UTC')", oldBooks);
+    for (const [at, id] of [cash, income].entries()) {
+      await add(
+        "INSERT INTO accounts (tenant_id, id, code, name, type, ledger_account_id) VALUES ($1, $2, $3, 'A', 'asset', $4)",
+        id,
+        String(at),
+        held[at],
+      );
+    }
+    for (const [id, reverses] of [[sale, null], [undo, sale], [kept, null], [waiting, null]]) {
+      await add(
+        `INSERT INTO postings (tenant_id, id, kind, external_id, posting_date, reverses_posting_id)
+         VALUES ($1, $2, $3, $4, '2026-04-01', $5)`,
+        id,
+        reverses ? 'reversal' : 'opening',
+        `acc:${id}`,
+        reverses,
+      );
+      await add("INSERT INTO posting_lines VALUES ($1, $2, 1, $3, $4, 700, 'NZD')", id, cash, reverses ? 'credit' : 'debit');
+      await add("INSERT INTO posting_lines VALUES ($1, $2, 2, $3, $4, 700, 'NZD')", id, income, reverses ? 'debit' : 'credit');
+    }
+  });
+  const chart = [cash, income].map((id) => ({ account: id!, side: 'debit' as const, amount: '700', currency: 'NZD' }));
+  const lines = (back: boolean) => chart.map((line, at) => ({ ...line, side: (at === 0) === back ? ('credit' as const) : ('debit' as const) }));
+  const booked = await bookAgain(old, tenant!, {
+    books: { timeZone: 'UTC' },
+    accounts: [cash!, income!],
+    chart: [],
+    history: [],
+    entries: [
+      { id: sale!, key: `acc:${sale}`, date: '2026-04-01', reverses: null, lines: lines(false) },
+      { id: undo!, key: `acc:${undo}`, date: '2026-04-01', reverses: sale!, lines: lines(true) },
+      { id: kept!, key: `acc:${kept}`, date: '2026-04-01', reverses: null, lines: lines(false) },
+    ],
+    conflicted: [],
+    pending: 0,
+  });
+  await source.withTenant(tenant!, async (client) => {
+    for (const [id, entry] of booked.entries) {
+      await client.query("UPDATE postings SET state = 'booked', entry_id = $3 WHERE tenant_id = $1 AND id = $2", [tenant, id, entry]);
+    }
+  });
+  const clean = await exported(source, tenant!, await ledgerJournal(source, old, tenant!));
+  assert.match(String(await clean.plain('plain/8-trial-balances.csv')), /,0,A,NZD,7\.00,/);
+  const fresh = randomUUID();
+  const calls = memoryLedger();
+  const dry = await restoredBy(clean, fresh, undefined);
+  assert.deepEqual([dry.code, dry.said.includes('3 entries would be booked')], [0, true], dry.said);
+  await nothingLeftIn(fresh);
+  const done = await restoredBy(clean, fresh, calls);
+  assert.equal(done.code, 0, done.said);
+  assert.match(done.said, /1 postings were still pending/);
+  assert.match(done.said, /the trial balances are those of the export/);
+
+  const other = { external_id: `acc:${clash}`, posting_date: '2026-04-02', lines: old.entriesOf(oldBooks)[0]!.lines };
+  const otherId = await old.appendEntry(tenant!, oldBooks, other);
+  await source.withTenant(tenant!, async (client) => {
+    await client.query("INSERT INTO postings (tenant_id, id, kind, external_id, posting_date) VALUES ($1, $2, 'opening', $3, '2026-04-02')", [
+      tenant,
+      clash,
+      `acc:${clash}`,
+    ]);
+    await client.query("UPDATE postings SET state = 'conflicted', entry_id = $3 WHERE tenant_id = $1 AND id = $2", [tenant, clash, otherId]);
+  });
+  const conflicted = await exported(source, tenant!, await ledgerJournal(source, old, tenant!));
+  const differs = await restoredBy(conflicted, randomUUID(), memoryLedger());
+  assert.equal(differs.code, 1, differs.said);
+  assert.match(differs.said, /was conflicted/);
+  const kepts = await connected('postgres', into, (client) =>
+    client.query("SELECT entry_id FROM postings WHERE state = 'conflicted' AND external_id = $1", [`acc:${clash}`]),
+  );
+  assert.deepEqual(kepts.rows, [{ entry_id: null }]);
+  assert.match(differs.said, /trial balance differs at .*account 0, NZD: debit 14.00 in the export, debit 7.00 in the ledger now/);
+  const without = await exported(source, tenant!);
+  const unchecked = await restoredBy(without, randomUUID(), memoryLedger());
+  assert.equal(unchecked.code, 0, unchecked.said);
+  assert.match(unchecked.said, /the trial balances are not compared/);
+  await Promise.all([clean.close(), conflicted.close(), without.close()]);
+});
+
+async function command(tenant: string, from: string) {
+  const said: string[] = [];
+  const env = { ACCOUNTING_MIGRATOR_DATABASE: at('accounting_migrator', into).connectionString, ACCOUNTING_INSECURE_DATABASE_CONNECTION: '1' };
+  const output = { say: (line: string) => said.push(line), warn: (line: string) => said.push(line) };
+  const code = await runRestore({ tenant, from, 'dry-run': 'true' }, env, output);
+  return { code, said: said.join('\n') };
+}
+
+test('the command refuses a database behind the release and a file that is no archive', async () => {
+  const path = await exportedTo(source, original);
+  const tenant = randomUUID();
+  const sound = await command(tenant, path);
+  assert.equal(sound.code, 0, sound.said);
+  assert.match(sound.said, /nothing was changed/);
+  const text = join(folder, 'not-an-archive.txt');
+  await writeFile(text, 'not a zip');
+  assert.match((await command(tenant, text)).said, /this is not a books archive/);
+  const name = loadMigrations().at(-1)!.name;
+  const forget = (text: string) => connected('accounting_migrator', into, (client) => client.query(text, [name]));
+  const { rows } = await forget('DELETE FROM public.schema_migrations WHERE name = $1 RETURNING *');
+  try {
+    assert.match((await command(tenant, path)).said, /run migrate first/);
+  } finally {
+    const columns = Object.keys(rows[0]!);
+    await connected('accounting_migrator', into, (client) =>
+      client.query(
+        `INSERT INTO public.schema_migrations (${columns.join(', ')}) VALUES (${columns.map((_, i) => `$${i + 1}`).join(', ')})`,
+        Object.values(rows[0]!),
+      ),
+    );
+  }
 });
