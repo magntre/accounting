@@ -133,7 +133,7 @@ export function accountProblem(account: Account, tax: string | undefined, regist
 type Roles = { tax?: Account; taxPending?: Account; receivable?: Account; payable?: Account };
 type Moved = { settled: EntryPart[]; due: EntryPart[] };
 
-function allocate(
+export function allocate(
   { kind, tax }: Allocation,
   value: bigint,
   { receivable, payable, ...roles }: Roles,

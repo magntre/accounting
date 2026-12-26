@@ -299,6 +299,8 @@ test('every route is listed with its permission', () => {
     ['GET /api/sales/invoices', 'sales.read'],
     ['GET /api/sales/invoices/:id', 'sales.read'],
     ['POST /api/sales/invoices/:id/credits', 'sales.credits.write'],
+    ['POST /api/purchases/bills/:id/paid-other', 'purchases.bills.pay'],
+    ['POST /api/purchases/bills/:id/paid-other/:payment/undo', 'bank.coding.undo'],
     ['GET /api/purchases/bills', 'purchases.read'],
     ['GET /api/purchases/bills/:id', 'purchases.read'],
     ['POST /api/purchases/bills/:id/void', 'purchases.bills.void'],
@@ -1439,6 +1441,11 @@ test('a draft bill holds only fields that were checked, whatever the body also c
   }
   assert.equal(await undo('void-day', { reason: 'entered twice', bookOn: '2027-02-30' }), 400);
   assert.equal(await undo('void-unknown', { reason: 'entered twice' }), 404);
+  const pay = async (letter: string, body: object, query = '') =>
+    (await send('POST', `/api/purchases/bills/${randomUUID()}/paid-other${query}`, { ...asSession(letter), ...json }, JSON.stringify(body))).status;
+  const payment = { id: randomUUID(), date: '2027-04-02', account: '900', amount: '4600' };
+  assert.equal(await pay('pay-bad', { ...payment, amount: '46.00' }), 400);
+  assert.equal(await pay('pay-day', payment, '?bookOn=soon'), 400);
   const planned = (await send('POST', `/api/purchases/drafts/${randomUUID()}/approve/plan`, { ...asSession('plan-unknown'), ...json }, '{"revision":1}')).status;
   assert.equal(planned, 404);
   const unread = await send('POST', `/api/purchases/drafts/${randomUUID()}/approve/plan`, { ...asSession('plan-unread'), ...json }, '{}');

@@ -44,7 +44,7 @@ const eventKinds = {
 export async function oneDocument(api: Api, kind: Kind, id: string): Promise<DocumentDetail> {
   const body = (await api.get(`/${paths[kind].one.replace(':id', encodeURIComponent(id))}`)) as Partial<DocumentDetail> | undefined;
   const paid = (payment: Partial<DocumentDetail['payments'][number]> | null) =>
-    text(payment?.date) && isMoney(payment.amount) && ['bank', 'sender'].includes(payment.from as string) && ['booked', 'pending', 'not_booked', 'reversed'].includes(payment.booked as string);
+    text(payment?.date) && isMoney(payment.amount) && ['bank', 'sender', 'other'].includes(payment.from as string) && ['booked', 'pending', 'not_booked', 'reversed'].includes(payment.booked as string);
   const line = (each: Partial<DocumentDetail['lines'][number]> | null) => text(each?.account?.code) && text(each.account.name) && [each.net, each.tax, each.gross].every(isMoney);
   if (!body || !isRow(body) || !Array.isArray(body.payments) || !body.payments.every(paid)) throw badAnswer();
   const reached = body.contact === null || Array.isArray(body.contact?.addressLines);
