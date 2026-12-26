@@ -3,6 +3,7 @@ export const useSession = 'session';
 export const readAuthenticator = 'authenticator.read';
 export const startAuthenticator = 'authenticator.enrol';
 export const confirmAuthenticator = 'authenticator.confirm';
+export const dismissRefusedCodes = 'authenticator.dismiss';
 export const unlockJournals = 'journals.unlock';
 export const lockJournals = 'journals.lock';
 export const readAccounts = 'accounts.read';
@@ -58,6 +59,7 @@ const owner = [
   readAuthenticator,
   startAuthenticator,
   confirmAuthenticator,
+  dismissRefusedCodes,
   unlockJournals,
   lockJournals,
   readAccounts,

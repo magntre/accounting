@@ -269,6 +269,21 @@ under way, for up to `PAYROLL_NZ_WEB_REQUEST_SECONDS`, 30 unless set.
 | `POST api/signin` with `{"provider"}` | `{"redirect"}`, the provider's address; the first time also send `"code"`, the one-time code of `users add` |
 | `GET api/session` | `{"user":{"name"},"permissions","timeZone"}` |
 | `DELETE api/session` | 204, and signs out |
+| `GET api/hours?day=` | the week that holds the day: a row for each employment |
+| `POST api/hours` with `{"employmentId","date","ordinaryHundredths","overtimeHundredths"}` | 201 `{"id"}` |
+| `GET api/leave?day=` | the eight weeks from the day's Monday: each absence |
+| `POST api/leave` with `{"employmentId","date","kind","hoursHundredths"}` | 201 `{"id"}` |
+| `POST api/hours/approvals`, `POST api/leave/approvals` with `{"ids"}` | 204 |
+
+Without `day` it is today where the employer is. A date is `YYYY-MM-DD`.
+Hundredths of an hour are strings of up to four digits, and `ids` holds up to
+500. `kind` is one of `annual`, `public-holiday`, `alternative`, `sick`,
+`bereavement`, `family-violence` and `unpaid`. A correction sends `"replaces"`
+with the id it corrects. A request that cannot be read answers 400
+`bad_request`, and a user who may not do it 403. What the rules under Hours and
+Leave do not take answers 400 with `error.code` `refused` and the reason in
+`error.details`, such as `already_entered`: a day is entered once, so a request
+sent again adds nothing. None of these answers holds pay.
 
 A clerk's permissions are `employees.read`, `hours.read`, `hours.enter`,
 `leave.read` and `leave.enter`. An owner also has `hours.approve`,

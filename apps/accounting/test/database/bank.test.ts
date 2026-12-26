@@ -348,7 +348,8 @@ test('a held line is offered the lines it may be, and each decision and mark is 
   assert.equal('refused' in foreign && foreign.refused[0].code, 'no_line');
   const found = await heldCandidates(server, theirs, again);
   assert.ok(Array.isArray(found));
-  assert.deepEqual([...found].sort(), [filed, twin].sort());
+  const [{ id: dayBefore }] = await inTenant(`SELECT line_id AS id FROM bank_line_versions WHERE description = 'Day before'`, theirs);
+  assert.deepEqual([found.slice(0, 2).sort(), found.slice(2)], [[filed, twin].sort(), [dayBefore]]);
   const code = (result: unknown) => (result as { refused: { code: string }[] }).refused[0].code;
   assert.equal(code(await decideHeld(server, theirs, filed, null, by)), 'not_held');
   assert.deepEqual((await linesById(server, theirs, [filed])).map((line) => line.description), ['Filed']);

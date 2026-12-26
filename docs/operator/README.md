@@ -763,6 +763,40 @@ A new code is added, a known one takes the new name, and accounts not in the fil
 stay. An account keeps its type: a row with another is a mistake. A file with any mistake changes nothing, and the
 first 20 mistakes are listed.
 
+### Your own column names
+
+A chart or opening balances exported elsewhere need not be retyped: give
+`--mapping` with JSON that names your columns.
+
+```sh
+docker run --rm -i <settings> accounting accounts import --tenant <tenant> \
+  --mapping '{"code":"Account code","name":"Account","type":"Kind","types":{"Bank":"asset"}}' < chart.csv
+```
+
+| Key | Meaning |
+|---|---|
+| `skip` | Rows above the heading row, 0 to 100. |
+| `code`, `name`, `type` | For a chart, the three columns. |
+| `types` | For a chart, the type each of your types is; our own five are read in any case. |
+| `code`, and `amount` or `debit` and `credit` | For opening balances. In an `amount` column a debit is positive and a credit negative. |
+| `accounts` | For opening balances, your account as written mapped to a code of the chart. |
+| `ignore` | A list of `{"column","text"}`: rows where the column starts with the text are left out, such as a total row. |
+
+Each heading you name must appear exactly once in the heading row, matched as
+written, spaces and case included; other columns
+are not read, and the command lists them. Spaces around a value are dropped. Amounts may have thousands
+separators, a leading sign and, in NZD books, a `$` before the digits. The keys
+of `types` and `accounts` are matched with their case, without the spaces around
+them; no key may be blank and no two may then be the same. An account or type the
+map does not name is read as written, as a code or as one of our types. The mapping is at most 64 KiB
+with at most 20 `ignore` entries, each text up to 100 characters. With a mapping,
+a mistake names its row counted from the top of the file, and our column rather
+than yours: `code`, `name`, `type`, `debit` or `credit`, where an `amount` that
+is not a number counts as `debit`. A row with no amount, or a
+zero one, is left out without its code being checked. The command lists the rows
+left out by number. The limits are those of the file without a
+mapping, and the browser interface takes only that file.
+
 ## Opening balances
 
 ```sh
@@ -864,7 +898,10 @@ description, ignoring case:
 
 - `known`: a stored line matches. If a file holds three such rows and two such
   lines are stored, two are known and one is new.
-- `possible duplicate`: only the date and amount match a stored line.
+- `possible duplicate`: only the date and amount match a stored line, or the row has
+  the amount of a line a feed sent and is dated at most 3 days from it. That feed
+  line may be held. One that is gone at the bank and not coded is matched by the
+  same date only.
 - `stored from this file`: this file added this row before. It is not added again
   unless that upload is removed.
 
@@ -962,8 +999,11 @@ with tax says whether the supply information is held: `"supplyInfo": "held"` or
 The tax is taken out of the amount and goes to the account with the role `tax`.
 That account itself is coded only with `outside`, for a payment to or from
 Inland Revenue, and so is an account with the role `gateway_clearing`, for a
-payout or a customer's payment. The `tax_pending`, `receivable` and `payable`
-accounts move only with documents.
+payout or a customer's payment. No part names an account with the role
+`receivable`, `payable`, `sales`, `tax_pending`, `tax_rounding`, `fx_clearing` or
+`fx_result`, which only documents and the plugin's own postings move, or
+`opening_balances`. A business whose billing system books to the `sales` account
+needs a second income account for its other sales.
 
 A part that pays an open invoice or bill names it instead of an account, by the id
 that `open-items list` shows, and takes only `document` and `amount`:
@@ -1269,11 +1309,11 @@ one that was coded: undo it and code it again.
 
 A line marked `[held]` may be one already stored. Say which it is:
 
-- `bank same --line <held> --as <stored>`: the stored line is a file's or an
-  earlier feed's with the same date and amount, or a coded line marked gone with
-  the same amount, at most 3 days apart. The stored line stays, with its coding,
-  takes the feed's ids, date and description, and the held line is removed. This
-  is not undone.
+- `bank same --line <held> --as <stored>`: the stored line has the same
+  amount and is a file's line or a coded line marked gone, dated at most 3 days
+  apart, or an earlier feed's line of the same date. The stored line stays, with
+  its coding, takes the feed's ids, date and description, and the held line is
+  removed. This is not undone.
 - `bank different --line <held>`: the line counts and can be coded.
 
 After the lines, `bank lines` shows the pending lines the feed last sent, the sum

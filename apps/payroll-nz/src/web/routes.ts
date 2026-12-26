@@ -28,7 +28,7 @@ export type Gatekeeper = {
 export function json(response: Response, body: unknown, status = 200): void {
   response.statusCode = status;
   response.setHeader('Content-Type', 'application/json; charset=utf-8');
-  response.end(JSON.stringify(body));
+  response.end(JSON.stringify(body, (_key, value) => (typeof value === 'bigint' ? value.toString() : value)));
 }
 
 function allows(needs: typeof signedIn | Permission) {

@@ -30,7 +30,8 @@ or has spent, and a **credit** is what it owes, what the owners have in it or
 what it has earned. So money in the bank is a debit and a loan is a credit.
 
 Write amounts without a currency sign or commas, such as `1234.50`. The code must
-be one in your chart. Delete empty rows that a spreadsheet leaves as `,,`.
+be one in your chart. A balance for a US dollar or euro bank account cannot be
+entered yet. Delete empty rows that a spreadsheet leaves as `,,`.
 
 ## Check and book
 

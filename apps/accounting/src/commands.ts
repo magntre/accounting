@@ -2,6 +2,7 @@ import { parseArgs } from 'node:util';
 import pg from 'pg';
 import { bankCommands } from './bank-commands.ts';
 import { chartFile, importAccounts } from './books/import-accounts.ts';
+import { judgeChartMapping, sayUnread } from './books/own-columns.ts';
 import { bookCommands } from './books-commands.ts';
 import { setupBooks } from './books/setup.ts';
 import { codingCommands } from './coding-commands.ts';
@@ -64,12 +65,17 @@ const commands: Record<string, Command> = {
   },
   'accounts import': {
     required: ['tenant'],
+    optional: ['mapping'],
     writes: true,
     act: async ({ database }, values, output, host) => {
+      const mapping = values.mapping === undefined ? undefined : judgeChartMapping(values.mapping);
+      if (mapping && 'refused' in mapping) return refuse(mapping, output);
       const result = await importAccounts(database, values.tenant!, await host.input(chartFile.maxBytes), {
         by: { operator: values.by ?? 'operator' },
+        mapping,
       });
       if ('refused' in result) return refuse(result, output);
+      sayUnread(result, output);
       output.say(`accounts: ${result.added} added, ${result.renamed} renamed, ${result.unchanged} unchanged`);
       return exit.done;
     },
@@ -95,8 +101,8 @@ const usage = `usage: accounting migrate | check | serve | listen
        accounting books name --tenant T [--name NAME] [--by NAME]
        accounting books ledger-check --tenant T
        accounting books export --tenant T --out FILE [--by NAME]
-       accounting accounts import --tenant T [--by NAME] < chart.csv
-       accounting opening-balances --tenant T --date D [--book [--difference=X]] [--by NAME] < balances.csv
+       accounting accounts import --tenant T [--mapping JSON] [--by NAME] < chart.csv
+       accounting opening-balances --tenant T --date D [--mapping JSON] [--book [--difference=X]] [--by NAME] < balances.csv
        accounting reverse --tenant T --posting KEY [--book] [--by NAME]
        accounting journal book --tenant T [--book] [--by NAME] < journal.json
        accounting bank add --tenant T --account CODE --label L [--currency C] [--first-date D] [--kind call|term] [--by NAME] < mapping.json

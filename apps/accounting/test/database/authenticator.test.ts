@@ -8,12 +8,15 @@ import {
   checkCode,
   finishEnrolment,
   lock,
+  refusedCodes,
+  seeRefusedCodes,
   startEnrolment,
   unlock,
 } from '../../../../libs/signin/src/authenticator.ts';
 import { readKeys } from '../../../../libs/signin/src/seal.ts';
 import { linkAndSignIn } from '../../../../libs/signin/src/arrive.ts';
 import { hashCode } from '../../../../libs/signin/src/code.ts';
+import { record } from '../../../../libs/signin/src/events.ts';
 import { findSession, startSession, type Session } from '../../../../libs/signin/src/sessions.ts';
 import { stepAt, totpCode } from '../../../../libs/signin/src/totp.ts';
 import { Database } from '../../src/database/database.ts';
@@ -211,6 +214,33 @@ test('a code unlocks one session for 15 minutes, until it locks', async () => {
   assert.deepEqual(await unlock(server, keys, session, code(), now()), { until: new Date(clock.now + 15 * 60_000) });
   await lock(server, session);
   assert.equal(await unlockedUntil(session), null);
+});
+
+test('refused codes are counted for their user until seen', async () => {
+  const session = await signedIn(await linkedUser());
+  await enrolled(session);
+  const other = await signedIn(await linkedUser());
+  assert.equal(await refusedCodes(server, session), null);
+  for (const wait of [1, 1]) {
+    minutes(wait);
+    await check(session, 'no');
+  }
+  const last = now();
+  assert.deepEqual(await refusedCodes(server, session), { count: 2, last });
+  assert.equal(await refusedCodes(server, other), null);
+  minutes(1);
+  await seeRefusedCodes(server, session, new Date(last.getTime() - 1), now());
+  assert.deepEqual(await refusedCodes(server, session), { count: 1, last });
+  await seeRefusedCodes(server, session, last, now());
+  await seeRefusedCodes(server, session, new Date(last.getTime() - 1), now());
+  await server.withTenant(tenant, (client) =>
+    record(client, { tenant, at: now(), by: { user: session.user }, action: 'refused', reason: 'own_change' }),
+  );
+  assert.equal(await refusedCodes(server, session), null);
+  await seeRefusedCodes(server, session, new Date(clock.now + 3_600_000), now());
+  minutes(1);
+  await check(session, 'no');
+  assert.deepEqual(await refusedCodes(server, session), { count: 1, last: now() });
 });
 
 test('unlinking a user removes the secret', async () => {

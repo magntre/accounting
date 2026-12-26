@@ -6,6 +6,7 @@ import { dayAfter, earliest, isDate, today } from '../dates.ts';
 import { atMost, parseAmount } from '../money.ts';
 import { refused, type Refusal, type Refused } from '../refusal.ts';
 import { record, type Actor } from '../users/events.ts';
+import { openingRows, type OpeningMapping, type Read } from './own-columns.ts';
 
 export const openingFile = { header: ['code', 'debit', 'credit'], maxBytes: 256 * 1024, maxRows: 500 };
 export const openingKey = (number: number) => `acc:opening/${number}`;
@@ -22,6 +23,8 @@ export type Opening = {
   debits: bigint;
   credits: bigint;
   difference: bigint;
+  left?: number[];
+  unused?: string[];
 };
 
 type Books = { country: string; currency: string; timeZone: string; ledger: string };
@@ -80,11 +83,9 @@ export function balance(lines: OpeningLine[], balancing: string) {
 export async function planOpening(
   database: Database,
   tenant: string,
-  { date, bytes, now }: { date: string; bytes: Uint8Array; now: Date },
+  { date, bytes, now, mapping }: { date: string; bytes: Uint8Array; now: Date; mapping?: OpeningMapping },
 ): Promise<Opening | Refused> {
   if (!isTenant(tenant)) return refused({ code: 'tenant', message: 'the tenant is not a tenant id' });
-  const file = readCsv(bytes, openingFile);
-  if ('refused' in file) return file;
   const { books, accounts } = await database.withTenant(tenant, async (client) => ({
     books: (
       await client.query<Books>(
@@ -101,6 +102,8 @@ export async function planOpening(
     ).rows,
   }));
   if (!books) return refused({ code: 'no_books', message: 'the books are not set up: run setup first' });
+  const file: Read | Refused = mapping ? openingRows(bytes, mapping, books.currency, openingFile) : readCsv(bytes, openingFile);
+  if ('refused' in file) return file;
   const { problems, lines } = judgeOpening(file.rows, accounts, books.currency);
   const dated = judgeDate(date, books.timeZone, now);
   if (dated) problems.unshift(dated);
@@ -109,7 +112,7 @@ export async function planOpening(
   }
   if (problems.length) return refused(...problems);
   const balancing = accounts.find(({ role }) => role === 'opening_balances')!.id;
-  return { date, ...books, ...balance(lines, balancing) };
+  return { date, ...books, ...balance(lines, balancing), ...(mapping && { left: file.left, unused: file.unused }) };
 }
 
 export async function lockPostings(client: PoolClient, tenant: string): Promise<void> {

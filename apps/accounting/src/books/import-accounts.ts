@@ -3,10 +3,11 @@ import { readCsv, type CsvRow } from '../csv.ts';
 import { isTenant, type Database } from '../database/database.ts';
 import { refused, type Refusal, type Refused } from '../refusal.ts';
 import { record, type Actor } from '../users/events.ts';
+import { chartRows, type ChartMapping, type Read } from './own-columns.ts';
 
 export const chartFile = { header: ['code', 'name', 'type'], maxBytes: 256 * 1024, maxRows: 500 };
 
-export type Imported = { added: number; renamed: number; unchanged: number };
+export type Imported = { added: number; renamed: number; unchanged: number; left?: number[]; unused?: string[] };
 
 type Account = { code: string; name: string; type: string };
 
@@ -16,10 +17,10 @@ export async function importAccounts(
   database: Database,
   tenant: string,
   bytes: Uint8Array,
-  { by, dryRun = false }: { by: Actor; dryRun?: boolean },
+  { by, dryRun = false, mapping }: { by: Actor; dryRun?: boolean; mapping?: ChartMapping },
 ): Promise<Imported | Refused> {
   if (!isTenant(tenant)) return refused({ code: 'tenant', message: 'the tenant is not a tenant id' });
-  const file = readCsv(bytes, chartFile);
+  const file: Read | Refused = mapping ? chartRows(bytes, mapping, chartFile) : readCsv(bytes, chartFile);
   if ('refused' in file) return file;
   const problems = judgeChart(file.rows);
   return database.withTenant(tenant, async (client) => {
@@ -34,7 +35,8 @@ export async function importAccounts(
       }
     }
     if (problems.length) return refused(...problems.sort((a, b) => a.row! - b.row!));
-    const done = { added: 0, renamed: 0, unchanged: 0 };
+    const done: Imported = { added: 0, renamed: 0, unchanged: 0 };
+    if (mapping) Object.assign(done, { left: file.left, unused: file.unused });
     for (const { fields } of file.rows) {
       const { code, name, type } = fields;
       const current = known.get(code);

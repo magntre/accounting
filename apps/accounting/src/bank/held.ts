@@ -2,7 +2,9 @@ import type { PoolClient } from 'pg';
 import { isTenant as isUuid, type Database } from '../database/database.ts';
 import { refused, type Refused } from '../refusal.ts';
 import { record, type Actor } from '../users/events.ts';
-import { heldDays, mayBeSame, type Kept } from './feed.ts';
+import { heldDays } from './duplicates.ts';
+import { fileOnly } from './feed-import.ts';
+import { mayBeSame, type Kept } from './feed.ts';
 import { lockBankAccount } from './lines.ts';
 
 type Waiting = { account: string; feed: string; date: string; amount: string; currency: string; description: string; gone: boolean };
@@ -42,12 +44,13 @@ async function keptLines(client: PoolClient, tenant: string, { account, feed, da
        EXISTS (SELECT FROM bank_line_ids i
          WHERE i.tenant_id = $1 AND i.bank_account_id = $2 AND i.line_id = l.id AND i.feed = $3) AS own,
        EXISTS (SELECT FROM bank_matches m
-         WHERE m.tenant_id = $1 AND m.line_id = l.id AND m.released_at IS NULL) AS matched
+         WHERE m.tenant_id = $1 AND m.line_id = l.id AND m.released_at IS NULL) AS matched,
+       ${fileOnly}
      FROM bank_lines l JOIN bank_line_versions v ON v.tenant_id = l.tenant_id AND v.line_id = l.id
      WHERE l.tenant_id = $1 AND l.bank_account_id = $2 AND ($4::uuid IS NULL OR l.id = $4) AND l.removed_at IS NULL
        AND v.amount = $5 AND v.line_date BETWEEN $6::date - $7::int AND $6::date + $7::int AND NOT EXISTS (SELECT FROM bank_line_versions n
          WHERE n.tenant_id = v.tenant_id AND n.line_id = v.line_id AND n.number > v.number)
-     ORDER BY v.line_date, l.created_at, l.id`,
+     ORDER BY abs(v.line_date - $6::date), v.line_date, l.created_at, l.id`,
     [tenant, account, feed, line ?? null, amount, date, heldDays],
   );
   return rows.map((row) => ({ ...row, amount: BigInt(row.amount) }));
@@ -107,7 +110,7 @@ export async function decideHeld(
       if (!kept || !fits(waiting)(kept)) {
         return refused({
           code: 'not_the_same',
-          message: 'the held line can be a filed line of its date and amount, or a coded line gone at the bank of its amount, at most 3 days apart',
+          message: 'the held line can be a filed line of its amount: from a file or coded and gone at the bank at most 3 days apart, or from an earlier feed on its date',
         });
       }
       await join(client, tenant, line, waiting, kept);

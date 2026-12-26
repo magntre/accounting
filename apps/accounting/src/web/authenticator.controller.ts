@@ -5,12 +5,15 @@ import {
   type AuthenticatorRefusal,
   type Enrolled,
   type Enrolment,
+  type RefusedCodesSeen,
   type Unlock,
 } from '../../../../libs/api/src/routes.ts';
 import {
   authenticatorState,
   finishEnrolment,
   lock,
+  refusedCodes,
+  seeRefusedCodes,
   startEnrolment,
   unlock,
   type Refusal,
@@ -18,10 +21,12 @@ import {
 import type { Keys } from '../../../../libs/signin/src/seal.ts';
 import { base32, enrolmentUri } from '../../../../libs/signin/src/totp.ts';
 import { Database } from '../database/database.ts';
+import { instantOf } from '../dates.ts';
 import { ApiError } from './errors.ts';
 import { Needs } from './needs.ts';
 import {
   confirmAuthenticator,
+  dismissRefusedCodes,
   lockJournals,
   readAuthenticator,
   startAuthenticator,
@@ -42,6 +47,13 @@ function required(body: unknown): string {
   const code = typed(body);
   if (code === undefined) throw new ApiError('bad_request');
   return code;
+}
+
+function instant(body: unknown): Date {
+  if (Buffer.isBuffer(body)) throw new ApiError('unsupported_media_type');
+  const { through } = (body ?? {}) as Partial<Record<keyof RefusedCodesSeen, unknown>>;
+  if (typeof through !== 'string' || instantOf(through) === undefined) throw new ApiError('bad_request');
+  return new Date(through);
 }
 
 const because = (code: AuthenticatorRefusal, value?: string) => new ApiError('refused', { details: [{ code, value }] });
@@ -71,12 +83,14 @@ export class AuthenticatorController {
   @Needs(readAuthenticator)
   async state(@Req() request: SignedInRequest): Promise<Authenticator> {
     const state = await authenticatorState(this.#database, request.session!, new Date());
+    const refused = await refusedCodes(this.#database, request.session!);
     return {
       setUp: this.#keys !== null,
       enrolled: state.enrolled,
       enrolWithoutCode: state.enrolWithoutCode,
       unlockedUntil: state.unlockedUntil?.toISOString() ?? null,
       waitUntil: state.waitUntil?.toISOString() ?? null,
+      refusedCodes: refused && { count: refused.count, last: refused.last.toISOString() },
     };
   }
 
@@ -99,6 +113,13 @@ export class AuthenticatorController {
     const done = await finishEnrolment(this.#database, this.#sealing(), request.session!, code, new Date());
     if (typeof done !== 'string') throw because(done.refused === 'wrong' ? 'code_wrong' : done.refused);
     return { replaced: done === 'replaced' };
+  }
+
+  @Post(routes.authenticatorSeen)
+  @HttpCode(204)
+  @Needs(dismissRefusedCodes)
+  async seen(@Req() request: SignedInRequest, @Body() body: unknown): Promise<void> {
+    await seeRefusedCodes(this.#database, request.session!, instant(body), new Date());
   }
 
   @Post(routes.unlock)

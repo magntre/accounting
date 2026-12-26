@@ -68,6 +68,7 @@ const client = {
     if (text.startsWith('SELECT u.id')) return { rows: [{ user, name: 'Sam', role: 'owner', live: true }] };
     if (text.startsWith('SELECT time_zone')) return { rows: [{ zone: 'UTC' }] };
     if (text.startsWith('SELECT a.sealed')) return { rows: [{ enrolled: true, linked: false, unlocked, wait: null }] };
+    if (text.startsWith('SELECT count(*)::integer AS count, max(e.at)')) return { rows: [{ count: 2, last: new Date(0) }] };
     if (text.startsWith('SELECT country')) return { rows: [{ country: 'NZ', currency: 'NZD', timeZone: 'UTC', businessName: 'Example Trading' }] };
     if (text.startsWith('SELECT id, code')) return { rows: accounts };
     if (text.includes('AS taken')) {
@@ -210,6 +211,7 @@ test('every route is listed with its permission', () => {
     ['GET /api/session/authenticator', 'authenticator.read'],
     ['POST /api/session/authenticator/enrol', 'authenticator.enrol'],
     ['POST /api/session/authenticator/confirm', 'authenticator.confirm'],
+    ['POST /api/session/authenticator/seen', 'authenticator.dismiss'],
     ['POST /api/session/unlock', 'journals.unlock'],
     ['DELETE /api/session/unlock', 'journals.lock'],
     ['GET /api/accounts', 'accounts.read'],
@@ -271,6 +273,18 @@ test('every route is listed with its permission', () => {
     ['GET /api/payroll/runs/unbooked', 'payroll.runs.read'],
     ['POST /api/payroll/accounts', 'payroll.accounts.update'],
   ]);
+});
+
+test('refused codes are dismissed up to a time, written as the server writes times', async () => {
+  for (const [name, body] of ['{}', '{"through":"yesterday"}', '{"through":"2026-01-01"}'].entries()) {
+    const own = { ...json, cookie: `__Host-session=${String(name + 3).repeat(43)}` };
+    assert.deepEqual(codeOf(await send('POST', '/api/session/authenticator/seen', own, body)), [400, 'bad_request']);
+  }
+  const own = { ...json, cookie: `__Host-session=${'x'.repeat(43)}` };
+  const answer = await send('POST', '/api/session/authenticator/seen', own, '{"through":"2026-01-01T00:00:00Z"}');
+  assert.equal(answer.status, 204);
+  const state = await send('GET', '/api/session/authenticator', { cookie: `__Host-session=${'y'.repeat(43)}` });
+  assert.deepEqual(JSON.parse(state.body).refusedCodes, { count: 2, last: '1970-01-01T00:00:00.000Z' });
 });
 
 test('a route that books or undoes a journal by hand is refused while locked', async () => {
