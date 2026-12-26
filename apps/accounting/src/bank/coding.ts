@@ -2,7 +2,7 @@ import { hash, randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import { lockPostings } from '../books/opening-balances.ts';
 import { released } from '../fx/carried.ts';
-import { heldIn } from '../fx/movements.ts';
+import { heldIn, type Of } from '../fx/movements.ts';
 import { toHome, type Quote } from '../fx/rate.ts';
 import { rateOn } from '../fx/rates.ts';
 import { isTenant as isUuid, type Database } from '../database/database.ts';
@@ -15,7 +15,8 @@ import { record, type Actor } from '../users/events.ts';
 import type { Due, OpenDocument } from './allocation.ts';
 import type { Annotation } from './annotation.ts';
 import { lockBankAccount } from './lines.ts';
-import { judgeCoding, type Account, type Coding, type Part } from './parts.ts';
+import { signedAmount } from './statement.ts';
+import { judgeCoding, type Account, type Coding, type Drawn, type Part } from './parts.ts';
 
 export type Match = { key: string; state: State };
 export type Rated = { quoted: string; quote: Quote; date: string; source: string };
@@ -143,34 +144,58 @@ export async function taxOn(client: PoolClient, tenant: string, date: string) {
 }
 
 type Accounts = Awaited<ReturnType<typeof accountsOf>>;
-type Valuing = { line: Line; accounts: Accounts; maxAgeDays: number };
+type Valuing = { line: Line; accounts: Accounts; parts: Part[]; maxAgeDays: number };
+type Taking = Of & { amount: bigint; short: string };
 type Terms = { maxAgeDays: number; about: Annotation };
 
-async function foreignValue(client: PoolClient, tenant: string, { line, accounts, maxAgeDays }: Valuing) {
+async function givenUp(client: PoolClient, tenant: string, { amount, short, ...of }: Taking) {
+  const { balances, waiting } = await heldIn(client, tenant, of);
+  if (waiting) {
+    const message = 'the ledger has not taken money that came into the account by this date: send it with outbox deliver first';
+    return refused({ code: 'unsettled', message });
+  }
+  const given = released(balances, amount);
+  return given === 'overdrawn' ? refused({ code: 'overdrawn', message: short }) : given;
+}
+
+function gatewayPart({ line, accounts, parts }: Omit<Valuing, 'maxAgeDays'>) {
+  const gateways = new Map(accounts.filter(({ role }) => role === 'gateway_clearing').map(({ code, id }) => [code, id]));
+  for (const part of parts) {
+    const account = part.document === undefined ? gateways.get(part.account) : undefined;
+    const amount = account && signedAmount(part.amount, line.currency);
+    if (account && amount && amount > 0n) return { account, amount };
+  }
+  return undefined;
+}
+
+async function foreignValue(client: PoolClient, tenant: string, { line, accounts, parts, maxAgeDays }: Valuing) {
   const holding = (role: string) => accounts.find((account) => account.role === role)?.id;
   const clearing = holding('fx_clearing');
   if (!clearing) return refused({ code: 'no_role', message: 'no account has the role fx_clearing: run accounts role first' });
   const rate = await rateOn(client, tenant, line.currency, line.date, maxAgeDays);
   if ('refused' in rate) return rate;
+  const { currency, date } = line;
   const amount = BigInt(line.amount);
-  const converted = (minor: bigint) => toHome({ minor, currency: line.currency }, rate, line.home)?.minor;
+  const converted = (minor: bigint) => toHome({ minor, currency }, rate, line.home)?.minor;
+  const from = `this much ${currency} from ${date} on`;
   let carried: bigint | undefined;
+  let drawn: Drawn | undefined;
   if (amount < 0n) {
-    const { balances, waiting } = await heldIn(client, tenant, { account: line.bank, currency: line.currency, date: line.date });
-    if (waiting) {
-      const message = 'the ledger has not taken money that came into the account by this date: send it with outbox deliver first';
-      return refused({ code: 'unsettled', message });
-    }
-    const given = released(balances, -amount);
-    if (given === 'overdrawn') {
-      const message = `the account does not hold this much ${line.currency} from ${line.date} on: code the money that came in first, and see outbox list for money the ledger did not take`;
-      return refused({ code: 'overdrawn', message });
-    }
+    const short = `the account does not hold ${from}: code the money that came in first, and see outbox list for money the ledger did not take`;
+    const given = await givenUp(client, tenant, { account: line.bank, currency, date, amount: -amount, short });
+    if (typeof given !== 'bigint') return given;
     carried = -given;
   }
-  const foreign = { currency: line.home, toHome: converted, carried, clearing };
-  const { quoted, quote, date, source } = rate;
-  return { ...foreign, result: holding('fx_result'), rate: { quoted, quote, date, source } };
+  const gateway = amount > 0n ? gatewayPart({ line, accounts, parts }) : undefined;
+  if (gateway) {
+    const short = `the gateway account does not hold ${from}: the payment into it has to be booked first`;
+    const value = await givenUp(client, tenant, { ...gateway, currency, date, short });
+    if (typeof value !== 'bigint') return value;
+    drawn = { ...gateway, value };
+  }
+  const foreign = { currency: line.home, toHome: converted, carried, drawn, clearing };
+  const { quoted, quote, date: rateDate, source } = rate;
+  return { ...foreign, result: holding('fx_result'), rate: { quoted, quote, date: rateDate, source } };
 }
 
 async function contactOf(client: PoolClient, tenant: string, given: Annotation['contact']) {
@@ -204,7 +229,7 @@ async function plan(client: PoolClient, tenant: string, id: string, parts: Part[
   if (contact && 'refused' in contact) return contact;
   const amount = BigInt(line.amount);
   const foreign =
-    line.currency === line.home ? undefined : await foreignValue(client, tenant, { line, accounts, maxAgeDays });
+    line.currency === line.home ? undefined : await foreignValue(client, tenant, { line, accounts, parts, maxAgeDays });
   if (foreign && 'refused' in foreign) return foreign;
   const coding = judgeCoding(parts, {
     foreign,
@@ -285,6 +310,7 @@ export async function saveCoding(
     }
     if (planned.valued) {
       const { bank, carried } = planned.valued;
+      const { drawn } = planned;
       await client.query(
         `INSERT INTO money_movements (tenant_id, posting_id, account_id, currency, moved_on, foreign_amount, home_amount,
            rate_quoted, rate_quote, rate_date, rate_source)
@@ -294,6 +320,13 @@ export async function saveCoding(
           ...rateColumns(planned),
         ],
       );
+      if (drawn) {
+        await client.query(
+          `INSERT INTO money_movements (tenant_id, posting_id, account_id, currency, moved_on, foreign_amount, home_amount)
+           VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+          [tenant, id, drawn.account, planned.currency, planned.date, String(-drawn.amount), String(-drawn.value)],
+        );
+      }
     }
     const { contact, note } = planned;
     const contactId = contact && (contact.id ?? (await contactFromName(client, tenant, contact.name, now)));
