@@ -4,10 +4,11 @@ import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts
 import { API, SESSION } from '../services.ts';
 import { AuthenticatorStore } from './authenticator-state.ts';
 import { clock, codeProblem, grouped } from './authenticator-texts.ts';
+import { QrComponent } from './qr.component.ts';
 
 @Component({
   selector: 'app-authenticator',
-  imports: [NoticeComponent],
+  imports: [NoticeComponent, QrComponent],
   template: `
     @let now = store.view();
     @let step = store.step();
@@ -26,6 +27,8 @@ import { clock, codeProblem, grouped } from './authenticator-texts.ts';
       <p><button class="go" type="button" (click)="signInAgain()">Sign in again</button></p>
     } @else if (enrolment) {
       <h2>Add this to your app</h2>
+      <p>Scan this with the app’s camera:</p>
+      <app-qr [text]="enrolment.uri" label="QR code that adds this account to an authenticator app" />
       <p><a [href]="enrolment.uri">Open in an authenticator app on this device</a></p>
       <p>Or add an account in the app by hand, with this key, as a time-based code:</p>
       <p class="key">{{ grouped(enrolment.secret) }}</p>

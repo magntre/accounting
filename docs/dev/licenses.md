@@ -86,6 +86,7 @@ MPL-2.0 is accepted for these two alone: they check the screens and are never in
 | reflect-metadata | 0.2.2 | Apache-2.0 | Required peer of the framework. |
 | rxjs | 7.8.2 | Apache-2.0 | Required peer of the framework. |
 | typescript | 6.0.3 | Apache-2.0 | Type check. Pinned to 6, the newest this version of nx accepts. |
+| uqr | 0.1.3 | MIT | Draws the authenticator's QR code in the browser, so the secret goes nowhere else. No dependencies; bundled into the web files. |
 
 ## Transitive
 

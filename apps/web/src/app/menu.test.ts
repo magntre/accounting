@@ -10,7 +10,7 @@ test('every page sits under its section, once, with a permission', () => {
     assert.ok(section.pages.length > 0, section.id);
     for (const page of section.pages) {
       assert.ok(page.path.startsWith(`${section.id}/`), page.path);
-      assert.ok(page.permission.startsWith(`${section.id}.`), page.path);
+      assert.equal(page.permission, page.path === 'settings/authenticator' ? 'authenticator.read' : `${section.id}.read`, page.path);
     }
   }
 });
@@ -18,7 +18,8 @@ test('every page sits under its section, once, with a permission', () => {
 test('a page without permission is not listed, and an emptied section goes with it', () => {
   const visible = visibleMenu((permission) => permission === 'settings.read');
   assert.deepEqual(visible.map((section) => section.id), ['settings']);
-  assert.deepEqual(visible[0]?.pages.map((page) => page.path), ['settings/chart', 'settings/opening', 'settings/authenticator']);
+  assert.deepEqual(visible[0]?.pages.map((page) => page.path), ['settings/chart', 'settings/opening']);
+  assert.equal(visibleMenu((permission) => permission === 'authenticator.read')[0]?.pages[0]?.path, 'settings/authenticator');
 });
 
 test('the section of an address is its first segment', () => {

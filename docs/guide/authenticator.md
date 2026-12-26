@@ -13,12 +13,13 @@ Open **Settings**, then **Authenticator**.
    You do not need one in the first 15 minutes after signing in with a one-time
    code.
 2. Type it in **Set-up code** and press **Set up**.
-3. In your authenticator app, add an account by hand with the key the page
-   shows, as a time-based code. On the phone that has the app, you can press
-   **Open in an authenticator app on this device** instead.
+3. Scan the QR code with your authenticator app. On the phone that has the app,
+   press **Open in an authenticator app on this device** instead. You can also
+   add the account by hand with the key the page shows, as a time-based code.
 4. Type the code the app shows in **Code from the app** and press **Confirm**.
 
-The key is as private as a password. Do not send it to anyone.
+The QR code and the key are as private as a password. Do not send them to
+anyone.
 
 ## Unlock and lock
 
