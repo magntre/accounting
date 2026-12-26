@@ -1,5 +1,5 @@
-import { Body, Controller, Get, HttpCode, Inject, Param, Post, Req } from '@nestjs/common';
-import { routes, type CodingChoices, type CodingPlan, type CodingProposal, type CodingSaved, type CodingUndone, type LineCoding, type WaitingProposals } from '../../../../libs/api/src/routes.ts';
+import { Body, Controller, Get, HttpCode, Inject, Param, Post, Query, Req } from '@nestjs/common';
+import { routes, type CodingChoices, type CodingPlan, type CodingProposal, type CodingSaved, type CodingUndone, type JournalUndoPlan, type LineCoding, type WaitingProposals } from '../../../../libs/api/src/routes.ts';
 import { confirmProposal, rejectProposal } from '../assistants/deciding.ts';
 import type { Assistants } from '../assistants/endpoints.ts';
 import { prepareProposal, type Preparing } from '../assistants/proposals.ts';
@@ -7,15 +7,19 @@ import { waitingProposals } from '../assistants/waiting.ts';
 import { readAnnotation, type Annotation } from '../bank/annotation.ts';
 import { codingChoices } from '../bank/choices.ts';
 import { mostParts, partsFrom, type Part } from '../bank/parts.ts';
-import { lineCoding, shownPlan, submitCoding, submitUndo } from '../bank/submit-coding.ts';
+import { lineCoding, planCodingUndo, shownPlan, submitCoding, submitUndo } from '../bank/submit-coding.ts';
 import { Database } from '../database/database.ts';
 import type { RateSettings } from '../fx/settings.ts';
 import { allowedAssistants } from './assistants.controller.ts';
+import { flag } from './books.controller.ts';
 import { ApiError, rejected } from './errors.ts';
 import { Needs } from './needs.ts';
 import { aString, input, Offered, someTexts } from './offered.ts';
 import { planCodings, prepareCodings, readCoding, saveCodings, undoCodings } from './permissions.ts';
+import { requestedLate } from './late.ts';
 import { ratesConfigured } from './rates.controller.ts';
+import { ledgerReads } from './reports.controller.ts';
+import type { Reads } from '../reports/trial-balance.ts';
 import type { SignedInRequest } from './session.controller.ts';
 
 function fields(body: unknown): { parts?: unknown; plan?: unknown; key?: unknown; contact?: unknown; note?: unknown } {
@@ -44,14 +48,22 @@ export class CodingController {
 
   #access: Assistants | null;
 
+  #ledger: Reads | null;
+
   constructor(
     @Inject(Database) database: Database,
     @Inject(ratesConfigured) { maxAgeDays }: RateSettings,
     @Inject(allowedAssistants) access: Assistants | null,
+    @Inject(ledgerReads) ledger: Reads | null,
   ) {
+    this.#ledger = ledger;
     this.#database = database;
     this.#access = access;
     this.#maxAgeDays = maxAgeDays;
+  }
+
+  #late({ session }: SignedInRequest, bookOn: unknown) {
+    return requestedLate(this.#database, this.#ledger, session!.tenant, bookOn);
   }
 
   @Get(routes.codingChoices)
@@ -71,11 +83,17 @@ export class CodingController {
   @Post(routes.codingPlan)
   @HttpCode(200)
   @Needs(planCodings)
-  async plan(@Req() request: SignedInRequest, @Param('line') line: string, @Body() body: unknown): Promise<CodingPlan> {
+  async plan(
+    @Req() request: SignedInRequest,
+    @Query() query: Record<string, unknown>,
+    @Param('line') line: string,
+    @Body() body: unknown,
+  ): Promise<CodingPlan> {
     const given = fields(body);
     const { tenant } = request.session!;
     const asked = { tenant, line, parts: partsOf(given.parts), about: annotationOf(given) };
-    const planned = await shownPlan(this.#database, { ...asked, maxAgeDays: this.#maxAgeDays });
+    const late = await this.#late(request, query.bookOn);
+    const planned = await shownPlan(this.#database, { ...asked, maxAgeDays: this.#maxAgeDays, late });
     if ('refused' in planned) throw rejected(planned);
     return planned;
   }
@@ -159,13 +177,19 @@ export class CodingController {
   @Post(routes.coding)
   @HttpCode(200)
   @Needs(saveCodings)
-  async save(@Req() request: SignedInRequest, @Param('line') line: string, @Body() body: unknown): Promise<CodingSaved> {
+  async save(
+    @Req() request: SignedInRequest,
+    @Query() query: Record<string, unknown>,
+    @Param('line') line: string,
+    @Body() body: unknown,
+  ): Promise<CodingSaved> {
     const { tenant, user } = request.session!;
     const given = fields(body);
     const { parts, plan } = given;
     if (typeof plan !== 'string') throw new ApiError('bad_request');
     const asked = { tenant, user, line, parts: partsOf(parts), seen: plan, about: annotationOf(given) };
-    const saved = await submitCoding(this.#database, { ...asked, maxAgeDays: this.#maxAgeDays });
+    const late = await this.#late(request, query.bookOn);
+    const saved = await submitCoding(this.#database, { ...asked, maxAgeDays: this.#maxAgeDays, late });
     if ('refused' in saved) throw rejected(saved);
     return saved;
   }
@@ -173,11 +197,17 @@ export class CodingController {
   @Post(routes.codingUndo)
   @HttpCode(200)
   @Needs(undoCodings)
-  async undo(@Req() request: SignedInRequest, @Param('line') line: string, @Body() body: unknown): Promise<CodingUndone> {
+  async undo(
+    @Req() request: SignedInRequest,
+    @Query() query: Record<string, unknown>,
+    @Param('line') line: string,
+    @Body() body: unknown,
+  ): Promise<CodingUndone | JournalUndoPlan> {
     const { tenant, user } = request.session!;
     const { key } = fields(body);
     if (typeof key !== 'string') throw new ApiError('bad_request');
-    const undone = await submitUndo(this.#database, { tenant, user, line, key });
+    const asked = { tenant, user, line, key, late: await this.#late(request, query.bookOn) };
+    const undone = flag(query.dryRun) ? await planCodingUndo(this.#database, asked) : await submitUndo(this.#database, asked);
     if (!undone) throw new ApiError('not_found');
     if ('refused' in undone) throw rejected(undone);
     return undone;

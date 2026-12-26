@@ -450,6 +450,8 @@ test('a journal and its undo are judged by the ledger’s lock and the day named
           if (text.startsWith('SELECT a.id, a.code, a.type')) return { rows: [accounts[0], { id: 'a3', code: '600', type: 'expense', role: null }] };
           if (text.startsWith('SELECT split_part')) return { rows: [written] };
           if (text.startsWith('SELECT p.id, p.external_id')) return { rows: [original] };
+          if (text.startsWith('SELECT l.bank_account_id')) return { rows: [{}] };
+          if (text.startsWith('SELECT p.state, m.released_at')) return { rows: [{ state: 'booked', released: false, undone: false }] };
           if (text.startsWith('INSERT INTO postings')) saved.push(values!.slice(3));
           if (text.startsWith('INSERT INTO')) return { rows: [], rowCount: 1 };
           return client.query(text);
@@ -489,6 +491,13 @@ test('a journal and its undo are judged by the ledger’s lock and the day named
     original.date = '2026-04-02';
     assert.deepEqual(JSON.parse((await post('i', `${undo}?dryRun=true`)).body), {});
     original.date = '2026-03-28';
+    const lineUndo = async (letter: string, query: string) => {
+      const session = { ...json, cookie: `__Host-session=${letter.repeat(43)}` };
+      return send('POST', `/api/bank/lines/${bankAccount.id}/coding/undo${query}`, session, '{"key":"journal/x"}');
+    };
+    assert.deepEqual(JSON.parse((await lineUndo('j', '?dryRun=true')).body), { moved });
+    assert.deepEqual(codeOf(await lineUndo('j', '?dryRun=yes')), [400, 'bad_request']);
+    assert.deepEqual(codeOf(await lineUndo('k', '?bookOn=soon')), [400, 'bad_request']);
     assert.equal(saved.length, 0);
     assert.equal((await post('b', '/api/journals?bookOn=2026-04-01')).status, 200);
     assert.deepEqual(saved, [['2026-04-01', '2026-03-28']]);
@@ -747,6 +756,9 @@ test('a coding needs its parts and its plan, and a line of the tenant', async ()
   };
   assert.deepEqual(codeOf(await post('Q', `${path}/plan`, '{"parts":[]}')), [400, 'refused']);
   const unplanned = '{"parts":[{"account":"1","amount":"1"}]}';
+  assert.deepEqual(codeOf(await post('Q', `${path}/plan?bookOn=soon`, unplanned)), [400, 'bad_request']);
+  const unbooked = '{"parts":[{"account":"1","amount":"1"}],"plan":"x"}';
+  assert.deepEqual(codeOf(await post('7', `${path}?bookOn=soon`, unbooked)), [400, 'bad_request']);
   assert.deepEqual(codeOf(await post('X', path, unplanned)), [400, 'bad_request']);
   assert.deepEqual(codeOf(await post('X', `/api/proposals/${randomUUID()}/confirm`, '{}')), [400, 'bad_request']);
   assert.deepEqual(codeOf(await post('Z', `${path}/plan`, 'a', 'text/csv')), [415, 'unsupported_media_type']);

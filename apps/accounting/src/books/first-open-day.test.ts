@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { bookingDay, lateWords } from './first-open-day.ts';
+import { bookingDay, lateWords, onFirstOpenDay } from './first-open-day.ts';
 
 const locked = { lockedThrough: '2026-03-31' };
 const code = (date: string, late: Parameters<typeof bookingDay>[1]) => {
@@ -32,4 +32,19 @@ test('the words name the year only when income or expense lands in another finan
   assert.equal(lateWords(booking, true, []).length, 1);
   assert.equal(lateWords(booking, true, march)[1], 'it counts in the year to 2027-03-31, not in the year to 2026-03-31');
   assert.equal(lateWords({ date: '2026-06-01', trueDate: '2026-05-30' }, true, march).length, 1);
+});
+
+test('a dry run answers for the first open day only when a locked date came with no day named', async () => {
+  const lockedThrough = '2026-03-31';
+  const run = (bookOn?: string) => onFirstOpenDay({ lockedThrough, bookOn }, async (late) => bookingDay('2026-03-15', late));
+  assert.deepEqual(await run(), { date: '2026-04-01', trueDate: '2026-03-15' });
+  const other = await run('2026-04-02');
+  assert.equal('refused' in other && other.refused[0].code, 'book_on');
+  let asked = 0;
+  await onFirstOpenDay({ lockedThrough, bookOn: '2026-04-01' }, async () => {
+    asked += 1;
+    return { refused: [{ code: 'period_locked', message: 'locked', value: '2026-05-01' }] };
+  });
+  assert.equal(asked, 1);
+  assert.deepEqual(await onFirstOpenDay({}, async (late) => bookingDay('2026-03-15', late)), { date: '2026-03-15', trueDate: null });
 });

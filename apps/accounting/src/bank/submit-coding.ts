@@ -1,4 +1,7 @@
-import type { CodingPlan, CodingSaved, CodingState, CodingUndone, LineCoding } from '../../../../libs/api/src/routes.ts';
+import type { CodingPlan, CodingSaved, CodingState, CodingUndone, JournalUndoPlan, LineCoding } from '../../../../libs/api/src/routes.ts';
+import { onFirstOpenDay, type Late } from '../books/first-open-day.ts';
+import { movedPlan } from '../books/late.ts';
+import { movedUndo } from '../books/moved-undo.ts';
 import { planReversal, saveReversal } from '../books/reversal.ts';
 import { isTenant as isUuid, type Database } from '../database/database.ts';
 import { refused, type Refused } from '../refusal.ts';
@@ -9,11 +12,16 @@ import type { Part } from './parts.ts';
 
 const moneyIn = (currency: string) => (amount: bigint | string) => ({ amount: String(amount), currency });
 
-type Asked = { tenant: string; line: string; parts: Part[]; maxAgeDays: number; about?: Annotation };
+type Asked = { tenant: string; line: string; parts: Part[]; maxAgeDays: number; about?: Annotation; late?: Late };
 
-export async function shownPlan(database: Database, { tenant, line, parts, maxAgeDays, about }: Asked): Promise<CodingPlan | Refused> {
-  const planned = await planCoding(database, tenant, line, parts, maxAgeDays, about);
+export async function shownPlan(database: Database, { tenant, line, parts, maxAgeDays, about, late = {} }: Asked): Promise<CodingPlan | Refused> {
+  const planned = await onFirstOpenDay(late, (on) => planCoding(database, tenant, line, parts, maxAgeDays, about, on));
   if ('refused' in planned) return planned;
+  const { date, booked, result, rows, paid } = planned;
+  const taxed = rows.some(({ direction }) => direction !== 'none') || paid.some(({ dues }) => dues.length);
+  const gstDay = taxed ? date : undefined;
+  const booking = { date: booked, trueDate: date };
+  const moved = booked === date ? undefined : await movedPlan(database, tenant, booking, result, gstDay);
   const money = moneyIn(planned.currency);
   return {
     plan: planDigest(line, planned),
@@ -34,6 +42,7 @@ export async function shownPlan(database: Database, { tenant, line, parts, maxAg
     note: planned.note ?? null,
     warnings: planned.warnings,
     hints: planned.hints,
+    ...(moved && { moved }),
   };
 }
 
@@ -41,16 +50,16 @@ export type Submission = Asked & { user: string; seen: string };
 
 export async function submitCoding(
   database: Database,
-  { tenant, user, line, parts, seen, maxAgeDays, about }: Submission,
+  { tenant, user, line, parts, seen, maxAgeDays, about, late }: Submission,
 ): Promise<CodingSaved | Refused> {
-  const saved = await saveCoding(database, tenant, line, parts, { by: { user }, now: new Date(), seen, maxAgeDays }, about);
+  const saved = await saveCoding(database, tenant, line, parts, { by: { user }, now: new Date(), seen, maxAgeDays, late }, about);
   if ('refused' in saved) return saved;
   return { coding: { key: saved.key, state: 'pending' } };
 }
 
-type Undone = { tenant: string; user: string; line: string; key: string };
+type Undone = { tenant: string; user: string; line: string; key: string; late?: Late };
 
-export async function submitUndo(database: Database, { tenant, user, line, key }: Undone): Promise<CodingUndone | Refused | undefined> {
+async function undoableCoding(database: Database, { tenant, line, key }: Omit<Undone, 'user' | 'late'>) {
   if (!isUuid(line)) return undefined;
   const found = await database.withTenant(tenant, async (client) => {
     if (!(await storedLine(client, tenant, line))) return undefined;
@@ -65,7 +74,7 @@ export async function submitUndo(database: Database, { tenant, user, line, key }
   });
   if (!found) return undefined;
   const { coding } = found;
-  if (coding?.undone) return { undo: { state: 'booked' } };
+  if (coding?.undone) return { undone: true as const };
   if (!coding || coding.released) {
     return refused({ code: 'not_coded', message: 'the line has no coding with this key that counts' });
   }
@@ -73,9 +82,28 @@ export async function submitUndo(database: Database, { tenant, user, line, key }
     return refused({ code: 'coding_pending', message: 'the coding is not booked yet: undo it once it is' });
   }
   const original = await planReversal(database, tenant, key);
-  if ('refused' in original) return original;
+  return 'refused' in original ? original : { original };
+}
+
+export async function planCodingUndo(
+  database: Database,
+  { late = {}, ...asked }: Omit<Undone, 'user'>,
+): Promise<JournalUndoPlan | Refused | undefined> {
+  const found = await undoableCoding(database, asked);
+  if (!found || 'refused' in found) return found;
+  return 'undone' in found ? {} : movedUndo(database, asked.tenant, found.original, late);
+}
+
+export async function submitUndo(
+  database: Database,
+  { tenant, user, line, key, late }: Undone,
+): Promise<CodingUndone | Refused | undefined> {
+  const found = await undoableCoding(database, { tenant, line, key });
+  if (!found || 'refused' in found) return found;
+  if ('undone' in found) return { undo: { state: 'booked' } };
+  const { original } = found;
   const event = { tenant, at: new Date(), by: { user }, action: 'undone' as const, subject: line };
-  const id = await saveReversal(database, tenant, original, (client) => record(client, event));
+  const id = await saveReversal(database, tenant, original, (client) => record(client, event), late);
   if (typeof id !== 'string') return id;
   return database.withTenant(tenant, async (client) => {
     const { rows } = await client.query<{ state: CodingState }>('SELECT state FROM postings WHERE tenant_id = $1 AND id = $2', [

@@ -1,7 +1,6 @@
-import { Body, Controller, Get, HttpCode, Inject, Logger, Param, Post, Query, Req } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Inject, Param, Post, Query, Req } from '@nestjs/common';
 import { routes, type JournalChoices, type JournalDetail, type JournalList, type JournalPlan, type JournalSaved, type JournalUndoPlan } from '../../../../libs/api/src/routes.ts';
 import { journalChoices, journalDetail, pageJournals, readJournals } from '../books/journal.ts';
-import { lateFor } from '../books/late.ts';
 import { planJournal, planUndo, submitJournal, undoJournal } from '../books/submit-journal.ts';
 import type { Send } from '../books/submit-opening.ts';
 import { isDate } from '../dates.ts';
@@ -13,18 +12,13 @@ import { Needs } from './needs.ts';
 import { bookJournals, readPostedJournals, undoJournals } from './permissions.ts';
 import { ledgerReads } from './reports.controller.ts';
 import type { SignedInRequest } from './session.controller.ts';
-import { ledgerFailure } from './report-queries.ts';
+import { requestedLate } from './late.ts';
 
 const caller = ({ session }: SignedInRequest) => ({ tenant: session!.tenant, user: session!.user, now: new Date() });
 
 function json(body: unknown): unknown {
   if (Buffer.isBuffer(body)) throw new ApiError('unsupported_media_type');
   return body;
-}
-
-function day(value: unknown): string | undefined {
-  if (value !== undefined && (typeof value !== 'string' || !isDate(value))) throw new ApiError('bad_request');
-  return value;
 }
 
 @Controller()
@@ -46,11 +40,7 @@ export class JournalsController {
   }
 
   #late({ session }: SignedInRequest, bookOn: unknown) {
-    const reader = { database: this.#database, ledger: this.#ledger };
-    const warn = (line: string) => new Logger(JournalsController.name).warn(`tenant ${session!.tenant}: ${line}`);
-    return lateFor(reader, session!.tenant, day(bookOn), warn).catch((error: unknown) => {
-      throw ledgerFailure(error);
-    });
+    return requestedLate(this.#database, this.#ledger, session!.tenant, bookOn);
   }
 
   @Get(routes.journals)
