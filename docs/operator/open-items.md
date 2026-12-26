@@ -61,13 +61,38 @@ bill,B-31,Example Supplier,2026-03-20,400,standard_purchase,230.00,30.00,held
   when it differs from the rate's figure by more than 1% of that figure and a cent,
   or by more than 1.00. A code without tax takes none. Before registration, `code`
   and `tax` are empty.
-- Amounts are in the home currency of the books.
+- Amounts are in the home currency of the books, unless the row says
+  [another currency](#documents-in-another-currency).
 - A file has at most 1000 rows and 256 KiB.
 
-The header may end in one more column, `due_date`: the day the document is to be
-paid by, written like `date` and not before it, the same on every row of a
-document. Where it is empty or the column is left out, the due date is unknown,
-and `open-items list` says so.
+The header may end in up to three more columns, in this order:
+`due_date`, `currency` and `home_value`; the last ones may be left out.
+`due_date` is the day the document is to be paid by, written like `date` and not
+before it, the same on every row of a document. Where it is empty or the column
+is left out, the due date is unknown, and `open-items list` says so.
+
+### Documents in another currency
+
+```csv
+kind,number,party,date,account,code,gross,tax,supply_info,due_date,currency,home_value
+invoice,INV-8,Example Customer,2026-03-12,200,zero_sale,1000.00,,,,USD,1650.00
+```
+
+`currency` is `USD` or `EUR`, the same on every row of a document. `gross` and
+`tax` are then in that currency, and `home_value` is what the old books carried
+the line's `gross` at, at the document's original rate, with the same sign. Its
+tax in the home currency is taken in proportion. A revaluation booked at a
+balance date is not part of it. No exchange rate is stored.
+
+First give the opening balances of the `receivable` and `payable` accounts their
+amounts in each currency, as
+[for a foreign account](chart-and-opening-balances.md#book-the-opening-balances).
+The command then shows, for each currency, the file's totals and values beside
+the opening balances. A bill in another currency is paid from a bank line like
+any other; paying an invoice in another currency from a bank line is not built
+yet. A file with
+[your own column names](#your-own-column-names-for-open-items) holds home
+currency documents only.
 
 ## List them
 

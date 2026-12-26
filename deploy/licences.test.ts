@@ -27,7 +27,10 @@ const declared = (path: string): string => {
 const locked = new Map<string, Set<string>>();
 const manifest = json<Manifest>('package.json');
 const shipped = new Set(Object.keys({ ...manifest.dependencies, ...manifest.devDependencies }));
-for (const [path, entry] of Object.entries(json<{ packages: Record<string, Locked> }>('package-lock.json').packages)) {
+const lock = (folder: string) => Object.entries(json<{ packages: Record<string, Locked> }>(`${folder}package-lock.json`).packages);
+const rehearsal = 'tools/rehearsal/';
+Object.keys(json<Manifest>(`${rehearsal}package.json`).devDependencies ?? {}).forEach((name) => shipped.add(name));
+for (const [path, entry] of [...lock(''), ...lock(rehearsal)]) {
   if (!path.includes('node_modules/') || entry.link) continue;
   const name = path.slice(path.lastIndexOf('node_modules/') + 'node_modules/'.length);
   locked.set(name, (locked.get(name) ?? new Set()).add(entry.license ?? declared(path)));

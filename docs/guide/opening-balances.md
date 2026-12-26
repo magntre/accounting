@@ -52,8 +52,10 @@ code,debit,credit,currency,home_value
 
 The person who runs the server adds the account first. A payment gateway's
 clearing account that held US dollars or euros is entered the same way, with one
-row for each currency. A balance below zero in another currency cannot be
-entered yet, and neither can one in a file read with your own column names.
+row for each currency. So are money owed to you and money you owe in another
+currency, on the accounts for those, one row for each currency. A balance on the
+unusual side, such as an overdrawn account, cannot be entered yet in another
+currency, and neither can one in a file read with your own column names.
 
 **Check file** also shows lines on the foreign exchange clearing account that are
 not in your file: for each currency, the total in that currency and the same

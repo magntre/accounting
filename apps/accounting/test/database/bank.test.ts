@@ -282,12 +282,13 @@ test('an opening balance in another currency is posted with its movement, and bo
     await client.query(`INSERT INTO books VALUES ('${tenant}', 'ledger', 'NZ', 'NZD', 'Pacific/Auckland')`);
     await client.query(`INSERT INTO accounts (tenant_id, id, code, name, type, role) VALUES
       ('${tenant}', gen_random_uuid(), '190', 'Dollars', 'asset', NULL),
+      ('${tenant}', gen_random_uuid(), '610', 'Owed', 'asset', 'receivable'),
       ('${tenant}', gen_random_uuid(), '830', 'FX clearing', 'liability', 'fx_clearing'),
       ('${tenant}', gen_random_uuid(), '970', 'Opening', 'equity', 'opening_balances')`);
   });
   const add = 'bank add --account 190 --label D --currency USD --first-date 2026-04-01';
   assert.equal((await command(add, JSON.stringify(mapping), tenant))[0], exit.done);
-  const bytes = Buffer.from('code,debit,credit,currency,home_value\n190,1000.00,,USD,1600.00');
+  const bytes = Buffer.from('code,debit,credit,currency,home_value\n190,1000.00,,USD,1600.00\n610,100.00,,USD,170.00');
   const plan = await planOpening(server, tenant, { date: '2026-03-31', bytes, now: new Date() });
   assert.ok(!('refused' in plan));
   const [, said] = await command('opening-balances --date 2026-03-31', bytes.toString(), tenant);
@@ -301,7 +302,7 @@ test('an opening balance in another currency is posted with its movement, and bo
   const id = await saveOpening(server, tenant, plan, { operator: 'operator' });
   assert.ok(typeof id === 'string', JSON.stringify(id));
   assert.equal(await saveOpening(server, tenant, plan, { operator: 'operator' }), id);
-  assert.deepEqual((await openingEntry(server, tenant))?.lines.map(({ home }) => home?.amount), ['160000', undefined, undefined, undefined]);
+  assert.deepEqual((await openingEntry(server, tenant))?.lines.map(({ home }) => home?.amount), ['160000', '17000', undefined, undefined, undefined, undefined, undefined]);
   const revalued = { ...plan, lines: plan.lines.map((line) => (line.held ? { ...line, held: { ...line.held, home: 1n } } : line)) };
   const other = await saveOpening(server, tenant, revalued, { operator: 'operator' });
   assert.equal(typeof other === 'string' ? other : other.refused[0].code, 'opening_exists');

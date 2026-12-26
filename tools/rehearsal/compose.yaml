@@ -1,0 +1,60 @@
+services:
+  accounting:
+    ports: !reset []
+    networks: !override
+      back:
+      outside:
+        aliases: [accounting.test]
+    environment:
+      NODE_EXTRA_CA_CERTS: /rehearsal/trusted.pem
+    volumes:
+      - ${MAGNTRE_HOME:?}/rehearsal/trusted.pem:/rehearsal/trusted.pem:ro
+
+  provider:
+    image: ${ACCOUNTING_IMAGE:?}
+    pull_policy: never
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks:
+      outside:
+        aliases: [provider.test]
+    entrypoint: ["node", "/demo/tools/demo/provider.ts"]
+    environment:
+      DEMO_SIGNIN_PORT: "9443"
+      DEMO_SIGNIN_ISSUER: https://provider.test:9443
+    volumes:
+      - ../tools/demo:/demo/tools/demo:ro
+      - ../libs/signin/test:/demo/libs/signin/test:ro
+      - ${MAGNTRE_HOME:?}/web:/web:ro
+
+  seed:
+    extends:
+      file: ./compose.yaml
+      service: books
+    profiles: [rehearsal]
+    entrypoint: ["node", "/demo/tools/rehearsal/seed.ts"]
+    command: []
+    volumes:
+      - ../tools/rehearsal/seed.ts:/demo/tools/rehearsal/seed.ts:ro
+      - ${MAGNTRE_HOME:?}/tenant:/tenant:ro
+
+  rehearsal:
+    image: ${REHEARSAL_IMAGE:?}
+    pull_policy: never
+    profiles: [rehearsal]
+    networks:
+      outside:
+        aliases: [assistant.test]
+    environment:
+      NODE_EXTRA_CA_CERTS: /tls/ca.pem
+      SIGNIN_CODE: ${SIGNIN_CODE:-}
+    volumes:
+      - ${MAGNTRE_HOME:?}/tls:/tls:ro
+
+networks:
+  outside:
+    internal: true
+    ipam:
+      config:
+        - subnet: ${REHEARSAL_SUBNET:?}

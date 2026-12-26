@@ -15,6 +15,8 @@ export type LateRow = {
   debit: string;
 };
 
+export const bookedAfter = `p.true_date <= $2 AND p.posting_date > $2 AND p.state IN ('pending', 'booked')`;
+
 export const billBookedAfter = (document: string, day: string) => `EXISTS (SELECT FROM postings l
   WHERE l.tenant_id = ${document}.tenant_id AND l.external_id = 'acc:bill/' || ${document}.id || '/1'
     AND l.true_date <= ${day} AND l.posting_date > ${day} AND l.state IN ('pending', 'booked'))`;
@@ -28,7 +30,7 @@ export async function lateRows(client: PoolClient, tenant: string, date: Day): P
      JOIN posting_lines l ON l.tenant_id = p.tenant_id AND l.posting_id = p.id
      JOIN accounts a ON a.tenant_id = l.tenant_id AND a.id = l.account_id
      LEFT JOIN bank_accounts b ON b.tenant_id = a.tenant_id AND b.account_id = a.id
-     WHERE p.tenant_id = $1 AND p.true_date <= $2 AND p.posting_date > $2 AND p.state IN ('pending', 'booked')
+     WHERE p.tenant_id = $1 AND ${bookedAfter}
        AND (b.account_id IS NOT NULL OR a.role IN ('receivable', 'payable', 'tax'))
        AND NOT EXISTS (SELECT FROM postings r WHERE p.kind = 'bill' AND r.tenant_id = p.tenant_id AND r.reverses_posting_id = p.id
          AND r.state IN ('pending', 'booked'))

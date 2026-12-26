@@ -12,16 +12,16 @@ export type ListedLine = Place & {
   files: number;
 };
 
-const current = `NOT EXISTS (SELECT FROM bank_line_versions n
+export const current = `NOT EXISTS (SELECT FROM bank_line_versions n
   WHERE n.tenant_id = v.tenant_id AND n.line_id = v.line_id AND n.number > v.number)`;
 
-const listed = `bank_line_versions v JOIN bank_lines l ON l.tenant_id = v.tenant_id AND l.id = v.line_id
+export const listed = `bank_line_versions v JOIN bank_lines l ON l.tenant_id = v.tenant_id AND l.id = v.line_id
   JOIN bank_accounts b ON b.tenant_id = v.tenant_id AND b.id = v.bank_account_id
   LEFT JOIN bank_matches m ON m.tenant_id = l.tenant_id AND m.line_id = l.id AND m.released_at IS NULL`;
 
 const newestFirst = 'v.line_date DESC, l.created_at DESC, coalesce(l.position, l.file_row, 0) DESC, l.id DESC';
 
-const uncoded = 'm.id IS NULL AND l.excluded_reason IS NULL AND NOT l.held AND l.gone_at IS NULL AND v.line_date >= b.first_date';
+export const uncoded = 'm.id IS NULL AND l.excluded_reason IS NULL AND NOT l.held AND l.gone_at IS NULL AND v.line_date >= b.first_date';
 
 const waiting = 'l.held AND l.gone_at IS NULL AND l.excluded_reason IS NULL AND v.line_date >= b.first_date';
 

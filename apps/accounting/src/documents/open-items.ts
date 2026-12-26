@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
-import { lockPostings } from '../books/opening-balances.ts';
+import { lockPostings, type BookedOpening } from '../books/opening-balances.ts';
 import type { Read } from '../books/own-columns.ts';
 import { readCsv } from '../csv.ts';
 import { isTenant as isUuid, type Database } from '../database/database.ts';
@@ -11,7 +11,7 @@ import { refused, type Refused } from '../refusal.ts';
 import { registration, settingsOn } from '../tax/settings.ts';
 import { record } from '../users/events.ts';
 import { creditedOn, creditsOf } from './credited.ts';
-import { judgeItems, openItemsFile, totalsOf, type Account, type Item, type Totals } from './items.ts';
+import { judgeItems, openingTotals, openItemsFile, totalsOf, type Account, type Item, type Totals } from './items.ts';
 import { inCurrency, itemRows, type ItemsMapping } from './own-items.ts';
 
 export type Planned = {
@@ -31,35 +31,34 @@ export type Listed = { id: string; kind: string; number: string; party: string; 
 const contentOf = (date: string, lines: (string | null)[][]) =>
   JSON.stringify([date, lines.map((line) => JSON.stringify(line)).sort()]);
 
-async function openingOf(client: PoolClient, tenant: string): Promise<{ date: string; balances: Totals } | undefined> {
-  const { rows } = await client.query<{ date: string; role: string | null; debit: string }>(
-    `SELECT p.posting_date::text AS date, a.role,
-       sum(CASE l.side WHEN 'debit' THEN l.amount ELSE -l.amount END)::text AS debit
+async function openingOf(client: PoolClient, tenant: string, home: string): Promise<{ date: string; balances: Totals } | undefined> {
+  const { rows } = await client.query<Omit<BookedOpening, 'amount'> & { date: string; amount: string }>(
+    `SELECT p.posting_date::text AS date, a.id AS account, a.role, l.side, l.amount::text AS amount, l.currency
      FROM postings p
      JOIN posting_lines l ON l.tenant_id = p.tenant_id AND l.posting_id = p.id
      JOIN accounts a ON a.tenant_id = l.tenant_id AND a.id = l.account_id
      WHERE p.tenant_id = $1 AND p.kind = 'opening' AND p.state <> 'refused' AND NOT EXISTS (
        SELECT FROM postings r WHERE r.tenant_id = p.tenant_id AND r.reverses_posting_id = p.id AND r.state = 'booked')
-     GROUP BY p.posting_date, a.role`,
+     ORDER BY p.id, l.position`,
     [tenant],
   );
   if (!rows.length) return undefined;
-  const debit = (role: string) => BigInt(rows.find((row) => row.role === role)?.debit ?? 0);
-  const balances = { receivable: debit('receivable'), payable: -debit('payable'), taxPending: -debit('tax_pending') };
-  return { date: rows[0].date, balances };
+  const lines = rows.map((row) => ({ ...row, amount: BigInt(row.amount) }));
+  return { date: rows[0].date, balances: openingTotals(lines, home) };
 }
 
 type StoredContent = { content: string; dueDate: string | null };
 
-async function storedContent(client: PoolClient, tenant: string, { kind, number, party }: Item): Promise<StoredContent | undefined> {
+async function storedContent(client: PoolClient, tenant: string, { kind, number, party }: Item, home: string): Promise<StoredContent | undefined> {
   const { rows } = await client.query<{ date: string; dueDate: string | null; fields: (string | null)[] }>(
     `SELECT d.document_date::text AS date, d.due_date::text AS "dueDate",
-       ARRAY[l.account_id::text, t.code, l.tax::text, l.gross::text] AS fields
+       ARRAY[l.account_id::text, t.code, l.tax::text, l.gross::text, d.currency,
+         CASE WHEN d.currency <> $5 THEN l.home_gross::text END] AS fields
      FROM documents d
      JOIN document_lines l ON l.tenant_id = d.tenant_id AND l.document_id = d.id
      LEFT JOIN tax_rows t ON t.tenant_id = l.tenant_id AND t.document_id = l.document_id AND t.position = l.position
      WHERE d.tenant_id = $1 AND d.kind = $2 AND d.party = $3 AND d.number = $4 AND d.removed_at IS NULL`,
-    [tenant, kind, party, number],
+    [tenant, kind, party, number, home],
   );
   if (!rows.length) return undefined;
   return { content: contentOf(rows[0].date, rows.map(({ fields }) => fields)), dueDate: rows[0].dueDate };
@@ -68,12 +67,12 @@ async function storedContent(client: PoolClient, tenant: string, { kind, number,
 async function plan(client: PoolClient, tenant: string, file: Read, own: boolean): Promise<Planned | Refused> {
   const found = await registration(client, tenant);
   if ('refused' in found) return found;
-  const opening = await openingOf(client, tenant);
-  if (!opening) return refused({ code: 'no_opening', message: 'open items come after the opening balances' });
   const books = await client.query<{ currency: string }>('SELECT home_currency AS currency FROM books WHERE tenant_id = $1', [
     tenant,
   ]);
   const { currency } = books.rows[0];
+  const opening = await openingOf(client, tenant, currency);
+  if (!opening) return refused({ code: 'no_opening', message: 'open items come after the opening balances' });
   const accounts = await client.query<Account>(
     `SELECT a.id, a.code, a.role,
        EXISTS (SELECT FROM bank_accounts b WHERE b.tenant_id = a.tenant_id AND b.account_id = a.id) AS bank
@@ -94,10 +93,13 @@ async function plan(client: PoolClient, tenant: string, file: Read, own: boolean
   if ('refused' in items) return items;
   const added: Item[] = [];
   for (const item of items) {
-    const stored = await storedContent(client, tenant, item);
+    const stored = await storedContent(client, tenant, item, currency);
     const given = contentOf(
       item.date,
-      item.lines.map(({ account, code, tax, gross }) => [account, code, String(tax), String(gross)]),
+      item.lines.map(({ account, code, tax, gross, home }) => [
+        ...[account, code, String(tax), String(gross), item.currency ?? currency],
+        home ? String(home.gross) : null,
+      ]),
     );
     if (stored === undefined) added.push(item);
     else if (stored.content !== given || (item.dueDate && item.dueDate !== stored.dueDate)) {
@@ -123,6 +125,7 @@ export async function planItems(database: Database, tenant: string, bytes: Uint8
 type Written = Pick<Item, 'number' | 'party' | 'date' | 'dueDate'> & {
   kind: string;
   contact: string;
+  currency?: string;
   rate?: Stored;
   lines: (Item['lines'][number] & { description?: string | null; home?: Amounts })[];
 };
@@ -132,8 +135,10 @@ export async function insertDocument(
   tenant: string,
   id: string,
   item: Written,
-  { currency, registration }: { currency: string; registration?: string },
+  books: { currency: string; registration?: string },
 ): Promise<void> {
+  const { registration } = books;
+  const currency = item.currency ?? books.currency;
   const rate = item.rate
     ? [item.rate.quoted, item.rate.quote, item.rate.date, item.rate.source]
     : [null, null, null, null];

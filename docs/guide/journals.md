@@ -45,11 +45,12 @@ How GST on a journal is treated is still to be confirmed by Inland Revenue.
 
 ## Undo one
 
-A written journal cannot be changed. Open it and press **Undo this journal**.
-That books the opposite entry on the same date, and both stay in the books. When
-the books are locked for that date, **Undo journal** books nothing yet: the page
-says so, and the button then names the day the opposite entry is booked on. Then
-use **Copy into a new journal** if you want to write it again with a change.
+A written journal cannot be changed. Open it, press **Undo this journal**, then
+**Undo journal**. That books the opposite entry on the same date, and both stay
+in the books. When the books are locked for that date, **Undo journal** books
+nothing yet: the page says so, and the button then names the day the opposite
+entry is booked on. **Copy into a new journal** starts a new one with the same
+lines, to write it again with a change.
 
 If the books do not take the opposite entry, the journal stays in the books and
 its page says why.

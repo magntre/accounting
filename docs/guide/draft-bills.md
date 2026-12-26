@@ -40,10 +40,13 @@ It is approved the same way. The books keep it in NZ dollars, at the exchange
 rate of the bill date, or of the latest of a few days before it when that date
 has none. Before the first one, ask the person who runs the server to add the
 rates and to set the account this needs ([operator
-guide](../operator/bank-accounts-and-coding.md#exchange-rates)). The person who
-runs the server [pays such a bill from a bank
-line](../operator/bank-accounts-and-coding.md#paying-a-bill-in-eur-or-usd). A bill
-in another foreign currency cannot be booked.
+guide](../operator/bank-accounts-and-coding.md#exchange-rates)). A bill in another
+foreign currency cannot be booked.
+
+Pay it from a line of a [bank account in its
+currency](coding-bank-lines.md#a-line-of-a-us-dollar-or-euro-account). A payment
+from your NZ dollar account cannot be coded in the browser yet: the person who
+runs the server [does that](../operator/bank-accounts-and-coding.md#paying-a-bill-in-eur-or-usd).
 
 If the books are locked on the bill's date, nothing is approved yet: the refusal
 names the first open day. The bill keeps its date; only the entry in the books is

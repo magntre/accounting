@@ -43,8 +43,9 @@ export function readCsv(bytes: Uint8Array, options: CsvOptions): { rows: CsvRow[
 function headerProblem(names: string[], header: string[], optional: string[], skip: number | undefined): string | undefined {
   if (skip === undefined) {
     const given = JSON.stringify(names);
-    const exact = [header, [...header, ...optional]].some((allowed) => given === JSON.stringify(allowed));
-    const also = optional.length ? `, with or without ${optional.join()} after it` : '';
+    const allowed = [header, ...optional.map((_, last) => [...header, ...optional.slice(0, last + 1)])];
+    const exact = allowed.some((columns) => given === JSON.stringify(columns));
+    const also = optional.length ? `, and may go on with ${optional.join()} or the first of these, in that order` : '';
     return exact ? undefined : `the first row must be ${header.join()}${also}`;
   }
   const unfound = header.find((name) => names.filter((given) => given === name).length !== 1);

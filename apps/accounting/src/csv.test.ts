@@ -76,3 +76,9 @@ test('a very long quoted field is read or refused, not a crash', () => {
   assert.ok('refused' in open);
   assert.equal(open.refused[0].code, 'bad_quotes');
 });
+
+test('optional columns are given from the first, in order', () => {
+  const taken = (header: string) => 'rows' in readCsv(Buffer.from(`${header}\n`), { ...options, optional: ['a', 'b', 'c'] });
+  for (const header of ['code,name', 'code,name,a', 'code,name,a,b', 'code,name,a,b,c']) assert.ok(taken(header), header);
+  for (const header of ['code,name,b', 'code,name,b,a', 'code,name,a,c']) assert.ok(!taken(header), header);
+});

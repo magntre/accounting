@@ -29,7 +29,7 @@ const rows = (balances: Record<string, bigint>) =>
 const mapping = (given: object = {}) => judgeCompareMapping(JSON.stringify({ code: 'Code', amount: 'Value', ...given })) as CompareMapping;
 const ours = (at: Record<string, bigint>, rest: Partial<Ours> = {}): Ours => ({ at: net(at), yearBefore: new Map(), unrealised: 0n, converted: [], ...rest });
 const compared = (mine: Ours, theirs: Record<string, bigint>, given: object = {}) =>
-  compareBalances(chart, 'NZD', mine, rows(theirs), mapping(given)) as Comparison;
+  compareBalances(chart, 'NZD', mine, rows(theirs), mapping(given), []) as Comparison;
 const figures = ({ differences }: Comparison) => differences.map(({ code, theirs, ours: mine }) => [code, theirs, mine]);
 
 test('only the accounts that differ are listed, and an account on one side counts as zero on the other', () => {
@@ -64,7 +64,7 @@ test('income is for the financial year, and earlier profit is in retained earnin
   const mine = ours({ '090': 900n, '200': -1000n, '404': 100n }, { yearBefore: net({ '090': 400n, '200': -600n, '404': 200n }) });
   const theirs = { '090': 900n, '200': -400n, '404': -100n, '960': -400n };
   assert.deepEqual(figures(compared(mine, theirs, { retained: '960' })), []);
-  const without = compareBalances(chart, 'NZD', mine, rows(theirs), mapping());
+  const without = compareBalances(chart, 'NZD', mine, rows(theirs), mapping(), []);
   assert.equal('refused' in without && without.refused[0].code, 'no_retained');
 });
 
@@ -114,15 +114,55 @@ test('the answer is the accounts that differ, then the small ones with their sum
   const found = compared(ours({ '090': 877000n, '404': 103n }), { '090': 854000n, '404': 100n });
   showComparison({ ...found, date: '2027-05-31', currency: 'NZD', waiting: 0 }, output);
   showComparison({ ...found, differences: [], small: [], monthColumn: true, date: '2027-05-31', currency: 'NZD', waiting: 2 }, output);
-  assert.deepEqual(said.slice(4, 7).map((line) => line.split(':')[0]), [
+  assert.deepEqual(said.slice(5, 8).map((line) => line.split(':')[0]), [
     'trial balance to 2027-05-31, NZD, debits positive, difference is ours less theirs',
     'bookings not in the ledger yet, and not counted',
     'income and expense differ on nearly every account',
   ]);
-  assert.equal(said[5], 'bookings not in the ledger yet, and not counted: 2');
-  assert.deepEqual(said.slice(1, 4), [
+  assert.equal(said[6], 'bookings not in the ledger yet, and not counted: 2');
+  assert.deepEqual(said.slice(1, 5), [
     '090 Bank: theirs 8540.00, ours 8770.00, difference 230.00',
+    '  not explained: 230.00',
     'small differences: 1, together 0.03',
     '404 Bank fees: theirs 1.00, ours 1.03, difference 0.03',
+  ]);
+});
+
+test('what is seen on an account adds to its difference, under the code it is compared as', () => {
+  const seen = (what: 'uncoded' | 'later', code: string, amount: bigint, earlierYear = false) => ({ what, code, amount, earlierYear });
+  const given = mapping({ together: [['820', '821']], retained: '960' });
+  const found = compareBalances(
+    chart,
+    'NZD',
+    ours({ '090': 877000n, '821': 100n }),
+    rows({ '090': 854000n, '404': 23000n, '820': 700n, '960': -400n }),
+    given,
+    [
+      seen('uncoded', '090', 22900n),
+      seen('later', '820', -200n),
+      seen('later', '821', -100n),
+      seen('later', '404', 400n, true),
+      seen('later', '469', -900n),
+      seen('later', '090', 100n, true),
+      seen('uncoded', '404', 0n),
+    ],
+  ) as Comparison;
+  assert.deepEqual(found.differences.map(({ code, seen: reasons }) => [code, reasons]), [
+    ['090', [{ what: 'uncoded', amount: 22900n }, { what: 'later', amount: 100n }]],
+    ['404', [{ what: 'uncoded', amount: 0n }]],
+    ['820 + 821', [{ what: 'later', amount: -300n }]],
+    ['960', [{ what: 'later', amount: 400n }]],
+  ]);
+  const said: string[] = [];
+  showComparison({ ...found, date: '2027-05-31', currency: 'NZD', waiting: 0 }, { say: (line: string) => said.push(line), warn: () => {} });
+  assert.deepEqual(said.filter((line) => line.startsWith('  ')), [
+    '  bank lines not coded: 229.00',
+    '  entries booked after this date: 1.00',
+    '  explained',
+    '  not explained: -230.00',
+    '  entries booked after this date: -3.00',
+    '  seen, not explained: -3.00',
+    '  entries booked after this date: 4.00',
+    '  explained',
   ]);
 });
