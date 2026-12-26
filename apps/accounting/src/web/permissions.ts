@@ -47,6 +47,7 @@ export const readContacts = 'contacts.read';
 export const writeContacts = 'contacts.write';
 export const readOwed = 'reports.owed.read';
 export const exportOwed = 'reports.owed.export';
+export const readOwedSummary = 'reports.owed.summary.read';
 export const readReportLines = 'reports.lines.read';
 export const changeReportLines = 'reports.lines.update';
 export const readProfitAndLoss = 'reports.profit_and_loss.read';
@@ -116,6 +117,7 @@ const owner = [
   writeContacts,
   readOwed,
   exportOwed,
+  readOwedSummary,
   readReportLines,
   changeReportLines,
   readProfitAndLoss,
