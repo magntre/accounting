@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
@@ -11,6 +11,8 @@ import { parseDate } from '../../../../libs/payroll-nz/src/run/dates.ts';
 import { roles } from '../../src/access/permissions.ts';
 import { run } from '../../src/commands.ts';
 import { parseCsv } from '../../src/csv.ts';
+import { zipper } from '../../../../libs/database/src/export/zip.ts';
+import { readCsv } from '../../src/export/load.ts';
 import { plainFiles } from '../../src/export/plain.ts';
 import { plainParts } from '../../../../libs/database/src/export/plain.ts';
 import { judge } from '../../src/database/check.ts';
@@ -28,7 +30,7 @@ import { approveRun, calculateRun } from '../../src/runs/store.ts';
 const name = `test_${randomUUID().replaceAll('-', '')}`;
 const at = (user: string, database = name) => `postgres://${user}@postgres:5432/${database}`;
 const insecure = { PAYROLL_NZ_INSECURE_DATABASE_CONNECTION: '1' };
-const [mine, theirs] = [randomUUID(), randomUUID()];
+const [mine, theirs, paying] = [randomUUID(), randomUUID(), randomUUID()];
 
 let server: Database;
 let owner: Database;
@@ -43,10 +45,10 @@ async function admin(text: string) {
   }
 }
 
-async function ran(argv: string[], role: 'server' | 'migrator' = 'server') {
+async function ran(argv: string[], role: 'server' | 'migrator' = 'server', database = name) {
   const lines: string[] = [];
   const setting = role === 'server' ? 'PAYROLL_NZ_DATABASE' : 'PAYROLL_NZ_MIGRATOR_DATABASE';
-  const env = { ...insecure, [setting]: at(`payroll_nz_${role}`) };
+  const env = { ...insecure, [setting]: at(`payroll_nz_${role}`, database) };
   const status = await run(argv, env, { read: async () => '', say: (line) => lines.push(line), warn: (line) => lines.push(line) });
   return { status, last: lines.at(-1) };
 }
@@ -520,7 +522,7 @@ test('family violence leave is an owner’s alone, and is kept like every other 
 });
 
 test('a pay run is worked out from approved hours, approved as it stands, replaced by name and kept', async () => {
-  const tenant = randomUUID();
+  const tenant = paying;
   await setup(tenant, 'Pacific/Auckland');
   const id = () => randomUUID();
   const [importId, person, employmentId, clerk, first, second] = [id(), id(), id(), id(), id(), id()];
@@ -764,5 +766,84 @@ test('an export holds every table of one employer, is for its owner alone, and i
     assert.deepEqual(await ran(unknown), { status: 2, last: 'there is no employer with this tenant id' });
   } finally {
     await rm(folder, { recursive: true });
+  }
+});
+
+type Held = { table: string; rows: number; columns: { name: string }[]; files: { name: string }[] };
+
+async function altered(archive: Buffer, change: (manifest: { migration: string; tables: Held[] }) => void): Promise<Buffer> {
+  const files = entries(archive);
+  const manifest = JSON.parse(files.get('manifest.json')!) as { migration: string; tables: Held[] };
+  change(manifest);
+  files.set('manifest.json', JSON.stringify(manifest));
+  const zip = zipper(new Date());
+  const parts: Buffer[] = [];
+  for (const [file, data] of files) parts.push(await zip.entry(file, Buffer.from(data)));
+  return Buffer.concat([...parts, zip.end()]);
+}
+
+function exported(archive: Buffer) {
+  const files = entries(archive);
+  const manifest = JSON.parse(files.get('manifest.json')!) as { tables: Held[] };
+  return manifest.tables.map(({ table, columns, files: parts }) => {
+    const numbered = { employee_events: 'seq', events: 'seq', employer_names: 'id', pay_run_posting_answers: 'number' }[table];
+    const header = columns.map((column) => column.name);
+    const read = parts.flatMap((part) => readCsv(files.get(part.name)!).slice(1));
+    const at = header.indexOf(numbered ?? '');
+    if (at >= 0) read.sort((a, b) => Number(a[at]) - Number(b[at]));
+    const action = header.indexOf('action');
+    const rows = read
+      .filter((row) => table !== 'events' || !['exported', 'restored'].includes(row[action]!))
+      .map((row) => row.filter((_, index) => index !== at).join('\u0000'));
+    return { table, rows: numbered ? rows : rows.sort() };
+  });
+}
+
+test('an export is restored into an empty installation, and exports the same again', async () => {
+  const other = `${name}_restored`;
+  await admin(`CREATE DATABASE ${other} OWNER payroll_nz_migrator`);
+  const folder = await mkdtemp(join(tmpdir(), 'restore-'));
+  const restoredThere = new Database(new pg.Pool({ connectionString: at('payroll_nz_server', other) }));
+  const there = (argv: string[], role: 'server' | 'migrator' = 'server') => ran(argv, role, other);
+  const exportOf = (tenant: string, out: string) => ['export', '--tenant', tenant, '--by', 'operator', '--out', out];
+  const restoring = (tenant: string, from: string) => ['restore', '--tenant', tenant, '--by', 'operator', '--in', from];
+  try {
+    assert.equal((await there(['migrate'], 'migrator')).status, 0);
+    assert.equal((await ran(['setup', '--tenant', mine, '--time-zone', 'Pacific/Auckland', '--name', 'Example Ltd'])).status, 0);
+    const filled = new Set<string>();
+    for (const tenant of [mine, paying]) {
+      const moved = randomUUID();
+      const [first, second] = [join(folder, `${tenant}.zip`), join(folder, `${moved}.zip`)];
+      assert.equal((await ran(exportOf(tenant, first))).status, 0);
+      const restored = await there(restoring(moved, first));
+      assert.equal(restored.status, 0, restored.last);
+      const noted = `SELECT operator FROM events WHERE action = 'restored'`;
+      assert.deepEqual(await all(restoredThere, moved, noted), [{ operator: 'operator' }]);
+      assert.equal((await there(exportOf(moved, second))).status, 0);
+      const before = exported(await readFile(first)).map(({ table, rows }) => ({ table, rows: rows.map((row) => row.replaceAll(tenant, moved)) }));
+      const after = exported(await readFile(second));
+      assert.deepEqual(after.map(({ table, rows }) => ({ table, rows: rows.sort() })), before.map(({ table, rows }) => ({ table, rows: rows.sort() })));
+      for (const { table, rows } of before) if (rows.length) filled.add(table);
+      assert.deepEqual(await there(restoring(moved, first)), { status: 2, last: 'there is already an employer with this tenant id' });
+    }
+    assert.deepEqual(exportedTables.filter((table) => !filled.has(table)), []);
+
+    const good = await readFile(join(folder, `${mine}.zip`));
+    const copy = randomUUID();
+    const refused = async (change: (manifest: { migration: string; tables: Held[] }) => void, why: RegExp) => {
+      const from = join(folder, 'altered.zip');
+      await writeFile(from, await altered(good, change));
+      const answer = await there(restoring(copy, from));
+      assert.equal(answer.status, 2, answer.last);
+      assert.match(answer.last!, why);
+      assert.deepEqual(await all(restoredThere, copy, 'SELECT FROM employers'), []);
+    };
+    await refused((manifest) => (manifest.migration = '0001'), /is of a database at 0001/);
+    await refused((manifest) => (manifest.tables[0]!.rows += 1), /another number of rows/);
+    await refused(() => {}, /already signs in to another employer/);
+  } finally {
+    await rm(folder, { recursive: true });
+    await restoredThere.close();
+    await admin(`DROP DATABASE ${other}`);
   }
 });
