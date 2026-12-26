@@ -26,6 +26,9 @@ function database({ history = [march] as object[], opened = '', tenants = new Se
     [/^SELECT a\.id, a\.code/, chart],
     [/^SELECT external_id/, []],
     [/FROM rates/, rates],
+    [/FROM bill_drafts/, []],
+    [/FROM sent_invoices/, []],
+    [/^SELECT posting_date/, opened ? [{ date: opened }] : []],
     [/AS what/, seen],
   ];
   const query = async (text: string, values: unknown[] = []) => {

@@ -88,9 +88,9 @@ First give the opening balances of the `receivable` and `payable` accounts their
 amounts in each currency, as
 [for a foreign account](chart-and-opening-balances.md#book-the-opening-balances).
 The command then shows, for each currency, the file's totals and values beside
-the opening balances. A bill in another currency is paid from a bank line like
-any other; paying an invoice in another currency from a bank line is not built
-yet. A file with
+the opening balances. A document in another currency is
+[paid from a bank line](bank-accounts-and-coding.md#paying-a-document-in-eur-or-usd)
+like any other. A file with
 [your own column names](#your-own-column-names-for-open-items) holds home
 currency documents only.
 

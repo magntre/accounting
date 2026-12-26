@@ -3,7 +3,7 @@ import { cursorOf, placeOf } from '../bank/pages.ts';
 import { isTenant as isUuid, type Database } from '../database/database.ts';
 import { reversalKey } from '../books/reversal.ts';
 import { billKey, keyOf } from '../invoices/booking.ts';
-import { disputedBooking, paidByBank } from './void.ts';
+import { disputedBooking, paidAlready } from './void.ts';
 import { decimalsOf } from '../money.ts';
 import { openPage, type Stored } from '../reports/owed.ts';
 import { creditedOn } from './credited.ts';
@@ -67,6 +67,7 @@ type Payment = {
   lineId: string | null;
   account: string | null;
   lineDate: string | null;
+  other: string | null;
 };
 
 type Line = {
@@ -121,16 +122,17 @@ const reversal = `SELECT CASE state WHEN 'conflicted' THEN 'refused' ELSE state 
 const approvedHere = 'SELECT FROM bill_drafts WHERE tenant_id = $1 AND id = $2 AND approved_at IS NOT NULL';
 
 const paymentRows = `SELECT x.date::text AS date, x.amount::text AS amount, x.source AS "from", ${booked} AS booked, p.refusal,
-    x.line_id AS "lineId", x.account, x.line_date::text AS "lineDate"
+    x.line_id AS "lineId", x.account, x.line_date::text AS "lineDate", x.other
   FROM (
-    SELECT q.posting_date AS date, a.amount, 'bank' AS source, m.posting_id, v.line_id, v.bank_account_id AS account, v.line_date
+    SELECT q.posting_date AS date, a.amount, CASE WHEN m.line_id IS NULL THEN 'other' ELSE 'bank' END AS source, m.posting_id,
+      v.line_id, v.bank_account_id AS account, v.line_date, CASE WHEN m.line_id IS NULL THEN m.id END AS other
     FROM allocations a
     JOIN bank_matches m ON m.tenant_id = a.tenant_id AND m.id = a.match_id
-    JOIN bank_line_versions v ON v.tenant_id = m.tenant_id AND v.line_id = m.line_id AND v.number = m.line_version
+    LEFT JOIN bank_line_versions v ON v.tenant_id = m.tenant_id AND v.line_id = m.line_id AND v.number = m.line_version
     JOIN postings q ON q.tenant_id = m.tenant_id AND q.id = m.posting_id
     WHERE a.tenant_id = $1 AND a.document_id = $2 AND q.state <> 'refused'
     UNION ALL
-    SELECT i.paid_on, i.amount, 'sender', i.posting_id, NULL, NULL, NULL FROM invoice_payments i
+    SELECT i.paid_on, i.amount, 'sender', i.posting_id, NULL, NULL, NULL, NULL FROM invoice_payments i
     WHERE i.tenant_id = $1 AND i.document_id = $2
   ) x JOIN postings p ON p.tenant_id = $1 AND p.id = x.posting_id
   ORDER BY x.date, x.amount, x.posting_id`;
@@ -156,7 +158,7 @@ export function actionsOf(
 ): DocumentDetail['actions'] {
   const actions: DocumentDetail['actions'] = [];
   if (may(voidBills) && voidable) actions.push('void');
-  if (may(undoCodings) && payments.some((payment) => payment.from === 'bank' && payment.booked === 'booked')) {
+  if (may(undoCodings) && payments.some((payment) => payment.from !== 'sender' && payment.booked === 'booked')) {
     actions.push('undo_payment');
   }
   if (may(recordSupply) && supplyWanted) actions.push('supply_information');
@@ -190,7 +192,7 @@ export async function documentDetail(
     const booking = posted ?? { state: 'none' as const, refusal: null };
     const settled = kind === 'bill' && !(await client.query(disputedBooking, [tenant, billKey(id), reversalKey(billKey(id))])).rowCount;
     const approved = settled && (await client.query(approvedHere, [tenant, id])).rowCount! > 0;
-    const paidNow = approved && (await client.query(paidByBank, [tenant, id])).rowCount! > 0;
+    const paidNow = approved && (await client.query(paidAlready, [tenant, id])).rowCount! > 0;
     const undone = voidedAt === null ? undefined
       : (await client.query<DocumentDetail['booking']>(reversal, [tenant, reversalKey(billKey(id))])).rows.at(0);
     const voided = voidedAt === null ? null
@@ -221,13 +223,14 @@ export async function documentDetail(
         gross: money(gross),
       })),
       linesKept: { descriptions: lines.some(({ description }) => description !== null), quantities: false },
-      payments: payments.map(({ date, amount, from, booked, refusal, lineId, account, lineDate }) => ({
+      payments: payments.map(({ date, amount, from, booked, refusal, lineId, account, lineDate, other }) => ({
         date,
         amount: money(amount),
         from,
         booked,
         refusal,
         bankLine: lineId === null ? null : { id: lineId, account: account!, date: lineDate! },
+        ...(other && { id: other }),
       })),
       credits: credits.map(({ amount, tax, ...credit }) => ({ ...credit, amount: money(amount), tax: money(tax) })),
       booking,

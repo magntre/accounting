@@ -239,7 +239,7 @@ test('voiding asks for a reason, and names the first open day only after the boo
 
 test('each refusal to void says what to do', () => {
   const said = (code: string, status = 400) => notVoided(new ApiError(status, 'refused', 'r', code ? [{ code }] : []), 2026).said;
-  assert.equal(said('bill_paid'), 'A bank line pays this bill: undo that first.');
+  assert.equal(said('bill_paid'), 'A payment is recorded on this bill: undo that first.');
   assert.equal(said('not_booked'), 'The books have not answered for this bill yet: try again shortly.');
   assert.match(said('conflicted'), /operator has to settle/);
   assert.match(said('open_item'), /an operator removes it/);

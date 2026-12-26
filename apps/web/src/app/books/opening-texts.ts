@@ -5,7 +5,12 @@ import type { OpeningEntry, OpeningLine, OpeningPlan } from './books-api.ts';
 import { describe, fileProblem, type Words } from './file-texts.ts';
 
 const words: Words = {
-  bad_header: 'The first row must be code,debit,credit.',
+  bad_header: 'The first row must be code,debit,credit, or code,debit,credit,currency,home_value with money in another currency.',
+  field_count: 'This row does not have as many fields as the first row.',
+  currency: "The currency does not fit this account. Write USD or EUR for money held in one of them, and leave it empty for an account in your books' currency.",
+  no_role: 'No account is set aside for foreign exchange clearing. The person who runs the server has to set one.',
+  account: 'This account takes no opening balance.',
+  'not-built': 'A balance below zero in another currency cannot be entered yet.',
   repeated_code: 'This code is in the file twice.',
   unknown_account: 'No account has this code.',
   bad_amount: `Enter an amount such as 1234.50, at most ${largestAmount}, without commas or a minus sign.`,
@@ -21,7 +26,11 @@ const words: Words = {
   difference: 'The balancing amount has changed since you checked. Check the file again.',
 };
 
-export const rowProblem = (detail: ErrorDetail) => describe(detail, words);
+const homeValue: Words = {
+  bad_amount: "A row with a foreign amount needs its worth here, in your books' currency and above zero. Leave this empty on a row without one.",
+};
+
+export const rowProblem = (detail: ErrorDetail) => describe(detail, detail.column === 'home_value' ? { ...words, ...homeValue } : words);
 
 export const problem = (step: 'check' | 'book', error: ApiError) =>
   fileProblem(error, step === 'book', { done: 'booked', unsure: 'We could not tell whether the balances were booked. Reload the page to see what the books hold.' });

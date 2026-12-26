@@ -68,7 +68,7 @@ const states = {
 export function paymentLines({ payments, decimals }: Paid, kind: Kind, { currency, today }: Books) {
   return payments.map((payment) => ({
     day: formatDay(payment.date, Number(today.slice(0, 4))),
-    from: payment.from === 'bank' ? 'Bank line' : `Sent with the ${pageWords[kind].one.toLowerCase()}`,
+    from: payment.from === 'bank' ? 'Bank line' : payment.from === 'other' ? 'Other money' : `Sent with the ${pageWords[kind].one.toLowerCase()}`,
     state: states[payment.booked],
     wrong: payment.booked === 'not_booked',
     amount: money(payment.amount, decimals, currency),

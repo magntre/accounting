@@ -16,7 +16,7 @@ import { foreignCurrencies } from '../money.ts';
 import { refused, refusedAll, type Refusal, type Refused } from '../refusal.ts';
 import { registration, settingsOn } from '../tax/settings.ts';
 import { record } from '../users/events.ts';
-import { bookBill, type Bill, type ForeignBill } from './approval.ts';
+import { bookBill, type Bill, type BillContext, type ForeignBill } from './approval.ts';
 import { draftColumns, fieldsOf, type Context } from './drafts.ts';
 import { likelyTwice } from './likely.ts';
 import { insertDocument } from './open-items.ts';
@@ -44,7 +44,7 @@ async function foreignOn(client: PoolClient, tenant: string, { currency, date, h
   return foreign;
 }
 
-async function judged(client: PoolClient, tenant: string, draft: BillDraft, supplyInfo: SupplyInfo | undefined, maxAgeDays: number) {
+export async function billBooks(client: PoolClient, tenant: string) {
   const found = await registration(client, tenant);
   if ('refused' in found) return found;
   const books = await client.query<{ currency: string }>('SELECT home_currency AS currency FROM books WHERE tenant_id = $1', [tenant]);
@@ -52,14 +52,8 @@ async function judged(client: PoolClient, tenant: string, draft: BillDraft, supp
   const payable = accounts.find(({ role }) => role === 'payable')?.id;
   const taxPending = accounts.find(({ role }) => role === 'tax_pending')?.id;
   if (!payable || !taxPending) return refused<BillApprovalRefusal>({ code: 'no_chart', message: 'the chart of accounts has no payable account yet' });
-  const fields = fieldsOf(draft);
-  const home = books.rows[0]!.currency;
-  const clearing = accounts.find(({ role }) => role === 'fx_clearing')?.id;
-  const foreign = await foreignOn(client, tenant, { currency: fields.currency, date: fields.date, home, clearing, maxAgeDays });
-  if (foreign && 'refused' in foreign) return foreign;
-  const bill = bookBill(draft.id, fields, supplyInfo, {
-    currency: home,
-    foreign,
+  const context: Omit<BillContext, 'foreign'> = {
+    currency: books.rows[0]!.currency,
     openingDate: await openingDate(client, tenant),
     accounts,
     country: found.country,
@@ -69,11 +63,24 @@ async function judged(client: PoolClient, tenant: string, draft: BillDraft, supp
       return 'refused' in current ? current : current.settings;
     },
     control: { payable, taxPending },
-  });
-  return 'refused' in bill ? bill : { bill, registration: found.id, accounts };
+  };
+  return { context, registration: found.id, accounts };
 }
 
-async function taken(client: PoolClient, tenant: string, id: string, { party, number }: Bill, contact: string | null): Promise<boolean> {
+async function judged(client: PoolClient, tenant: string, draft: BillDraft, supplyInfo: SupplyInfo | undefined, maxAgeDays: number) {
+  const books = await billBooks(client, tenant);
+  if ('refused' in books) return books;
+  const { context, registration, accounts } = books;
+  const fields = fieldsOf(draft);
+  const home = context.currency;
+  const clearing = accounts.find(({ role }) => role === 'fx_clearing')?.id;
+  const foreign = await foreignOn(client, tenant, { currency: fields.currency, date: fields.date, home, clearing, maxAgeDays });
+  if (foreign && 'refused' in foreign) return foreign;
+  const bill = bookBill(draft.id, fields, supplyInfo, { ...context, foreign });
+  return 'refused' in bill ? bill : { bill, registration, accounts };
+}
+
+export async function taken(client: PoolClient, tenant: string, id: string, { party, number }: Bill, contact: string | null): Promise<boolean> {
   const { rowCount } = await client.query(
     `SELECT FROM documents WHERE tenant_id = $1 AND (id = $2 OR (kind = 'bill' AND removed_at IS NULL
        AND (contact_id = $5 OR ${sameName('party')} = ${sameName('$3::text')})

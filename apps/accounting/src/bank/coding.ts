@@ -102,7 +102,7 @@ export const paidFromBank = `(SELECT coalesce(sum(a.amount), 0) FROM allocations
   JOIN bank_matches m ON m.tenant_id = a.tenant_id AND m.id = a.match_id AND m.released_at IS NULL
   WHERE a.tenant_id = d.tenant_id AND a.document_id = d.id)`;
 
-async function openDocuments(client: PoolClient, tenant: string, parts: Part[]): Promise<OpenDocument[]> {
+export async function openDocuments(client: PoolClient, tenant: string, parts: Part[]): Promise<OpenDocument[]> {
   const named = parts.flatMap(({ document }) => (document === undefined ? [] : [document.toLowerCase()]));
   const ids = named.filter(isUuid);
   if (!ids.length) return [];
@@ -444,7 +444,7 @@ async function saveMatch(
   }
 }
 
-async function saveDue(
+export async function saveDue(
   client: PoolClient,
   tenant: string,
   due: Due,

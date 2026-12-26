@@ -1,23 +1,28 @@
-import { Body, Controller, Get, HttpCode, Inject, Logger, Param, Post, Query, Req } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Inject, Param, Post, Query, Req } from '@nestjs/common';
 import { documentShows, routes, type DocumentDetail, type DocumentList, type DocumentShow } from '../../../../libs/api/src/routes.ts';
 import { readNote } from '../bank/annotation.ts';
 import { placeOf } from '../bank/pages.ts';
-import { lateFor } from '../books/late.ts';
 import type { Send } from '../books/submit-opening.ts';
 import { Database } from '../database/database.ts';
-import { isDate } from '../dates.ts';
 import { addCredit, readCredit } from '../documents/credits.ts';
 import type { Kind } from '../documents/items.ts';
 import { documentDetail, documentList } from '../documents/pages.ts';
+import { payOther, readOtherPayment, undoOtherPayment } from '../documents/paid-other.ts';
 import { voidBill } from '../documents/void.ts';
 import type { Reads } from '../reports/trial-balance.ts';
 import { sendPending } from './books.controller.ts';
 import { ApiError, rejected } from './errors.ts';
 import { Needs } from './needs.ts';
-import { allowed, readPurchases, readSales, voidBills, writeCredits } from './permissions.ts';
-import { ledgerFailure } from './report-queries.ts';
+import { requestedLate } from './late.ts';
+import { allowed, payBills, readPurchases, readSales, undoCodings, voidBills, writeCredits } from './permissions.ts';
 import { ledgerReads } from './reports.controller.ts';
 import type { SignedInRequest } from './session.controller.ts';
+
+function answered(result: Awaited<ReturnType<typeof payOther>>): { id: string } {
+  if (result === undefined) throw new ApiError('not_found');
+  if ('refused' in result) throw rejected(result);
+  return result;
+}
 
 @Controller()
 export class DocumentsController {
@@ -63,6 +68,41 @@ export class DocumentsController {
     return this.#one(request, 'invoice', id);
   }
 
+  @Post(routes.purchaseBillPaidOther)
+  @HttpCode(200)
+  @Needs(payBills)
+  async payOther(
+    @Req() request: SignedInRequest,
+    @Param('id') id: string,
+    @Query() query: Record<string, unknown>,
+    @Body() body: unknown,
+  ): Promise<{ id: string }> {
+    if (Buffer.isBuffer(body)) throw new ApiError('unsupported_media_type');
+    const asked = readOtherPayment(body);
+    if (!asked) throw new ApiError('bad_request');
+    const { tenant, user } = request.session!;
+    const late = await requestedLate(this.#database, this.#ledger, tenant, query.bookOn);
+    const given = { by: { user }, now: new Date(), ...late };
+    return answered(await payOther(this.#database, this.#send, tenant, id, asked, given));
+  }
+
+  @Post(routes.purchaseBillPaidOtherUndo)
+  @HttpCode(200)
+  @Needs(undoCodings)
+  async undoOther(
+    @Req() request: SignedInRequest,
+    @Param('id') document: string,
+    @Param('payment') payment: string,
+    @Query() query: Record<string, unknown>,
+    @Body() body: unknown,
+  ): Promise<{ id: string }> {
+    if (Buffer.isBuffer(body)) throw new ApiError('unsupported_media_type');
+    const { tenant, user } = request.session!;
+    const late = await requestedLate(this.#database, this.#ledger, tenant, query.bookOn);
+    const asked = { document, payment, ...late };
+    return answered(await undoOtherPayment(this.#database, this.#send, tenant, asked, { by: { user }, now: new Date() }));
+  }
+
   @Get(routes.purchaseBills)
   @Needs(readPurchases)
   bills(@Req() request: SignedInRequest, @Query() query: Record<string, unknown>): Promise<DocumentList> {
@@ -82,13 +122,9 @@ export class DocumentsController {
     if (Buffer.isBuffer(body)) throw new ApiError('unsupported_media_type');
     const asked = body as { reason?: unknown; bookOn?: unknown } | undefined;
     const reason = readNote(asked?.reason);
-    const bookOn = asked?.bookOn;
-    if (!reason || (bookOn !== undefined && (typeof bookOn !== 'string' || !isDate(bookOn)))) throw new ApiError('bad_request');
+    if (!reason) throw new ApiError('bad_request');
     const { tenant, user } = request.session!;
-    const warn = (line: string) => new Logger(DocumentsController.name).warn(`tenant ${tenant}: ${line}`);
-    const late = await lateFor({ database: this.#database, ledger: this.#ledger }, tenant, bookOn, warn).catch((error: unknown) => {
-      throw ledgerFailure(error);
-    });
+    const late = await requestedLate(this.#database, this.#ledger, tenant, asked?.bookOn);
     const voided = await voidBill(this.#database, this.#send, tenant, { id, reason, ...late }, { by: { user }, now: new Date() });
     if ('unknown' in voided) throw new ApiError('not_found');
     if ('refused' in voided) throw rejected(voided);

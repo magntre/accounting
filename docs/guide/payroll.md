@@ -73,7 +73,17 @@ have been worked, also when hours were worked on it, and for a day not worked ho
 many hours it would have had. They can choose average daily pay instead. The law
 allows that only where the day's pay cannot be worked out from those hours or
 differs within the pay period, and the app leaves that judgement to you.
-There is no page for any of that yet.
+
+An owner confirms it under **Leave**, at **Would a day have been worked?**, which opens **Would the day have been
+worked?**:
+
+1. Choose who and which day, and press **Look up**. The app says what the terms,
+   or the last 13 of that weekday, suggest.
+2. Choose **Yes** or **No** and say why. Where the answer is yes but the day was
+   not actually worked, you can also give the hours it would have had, tick average
+   daily pay, or both. Press **Confirm**.
+
+To change an answer, look the day up again and state the whole answer.
 
 Average daily pay is the gross earnings of the 52 weeks before the pay period,
 divided by the days worked or on paid leave in them. It is taken from the pay

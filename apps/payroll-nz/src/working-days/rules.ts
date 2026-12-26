@@ -30,6 +30,22 @@ export function proposed(date: CalendarDate, { workPattern, starts, today, worke
   return { from: 'history', working: count * 2 > known.length, worked: count, weeks: known.length };
 }
 
+export type Recorded = {
+  readonly id: string;
+  readonly working: boolean;
+  readonly payHundredths: string | null;
+  readonly averagePay: boolean;
+  readonly reason: string;
+  readonly confirmedBy: string;
+  readonly confirmedAt: Date;
+};
+
+export type WorkingDay = {
+  readonly proposal: Proposal;
+  readonly answer: Recorded | null;
+  readonly working: boolean | null;
+};
+
 export function working(proposal: Proposal, recorded: boolean | undefined): boolean | undefined {
   return recorded ?? (proposal.from === 'terms' ? proposal.working : undefined);
 }

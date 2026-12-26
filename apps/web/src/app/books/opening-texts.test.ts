@@ -13,7 +13,7 @@ test('the difference names the side that balances the file, exactly', () => {
 });
 
 test('every refusal the server makes for an opening file has its own words', () => {
-  const codes = ['bad_header', 'repeated_code', 'unknown_account', 'bad_amount', 'both_sides', 'bad_date', 'nothing_to_book'];
+  const codes = ['bad_header', 'repeated_code', 'unknown_account', 'bad_amount', 'both_sides', 'bad_date', 'nothing_to_book', 'currency', 'no_role', 'account', 'not-built'];
   const more = ['opening_exists', 'reversal_pending', 'bank_first_date', 'pay_run_date', 'journal_before_opening', 'history_covers', 'difference', 'field_count', 'no_books'];
   for (const code of [...codes, ...more]) assert.notEqual(rowProblem({ code }), 'This could not be accepted.', code);
 });
@@ -50,4 +50,10 @@ test('lines in more than one currency name each, with the home value of a foreig
     { code: '970', debit: '', credit: '1,600.00 NZD' },
   ]);
   assert.deepEqual(lineFigures(lines.slice(1), 2), [{ code: '970', debit: '', credit: '1,600.00' }]);
+});
+
+test('a wrong home value is not worded as a wrong debit or credit', () => {
+  assert.match(rowProblem({ code: 'bad_amount', row: 3, column: 'home_value' }), /^Row 3, home_value: A row with a foreign amount needs its worth here/);
+  assert.match(rowProblem({ code: 'bad_amount', row: 3, column: 'debit' }), /^Row 3, debit: Enter an amount/);
+  assert.match(rowProblem({ code: 'field_count', row: 3 }), /as many fields as the first row/);
 });

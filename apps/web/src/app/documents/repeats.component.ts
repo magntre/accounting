@@ -1,4 +1,5 @@
 import { afterNextRender, Component, computed, ElementRef, inject, Injector } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { today } from '../reports/report-texts.ts';
 import { API, SESSION } from '../services.ts';
@@ -9,7 +10,7 @@ import { repeatRow } from './repeats-view.ts';
 
 @Component({
   selector: 'app-repeats',
-  imports: [NoticeComponent],
+  imports: [NoticeComponent, RouterLink],
   template: `
     @let now = store.list();
     @let stopping = store.stopping();
@@ -27,6 +28,9 @@ import { repeatRow } from './repeats-view.ts';
         <p><button type="button" (click)="store.load()">Try again</button></p>
       }
       @case ('ready') {
+        @if (mayStop()) {
+          <p class="new"><a routerLink="/purchases/bills/repeats/new">New repeating bill</a></p>
+        }
         @if (rows().length) {
           <ul>
             @for (row of rows(); track row.id) {
@@ -38,6 +42,9 @@ import { repeatRow } from './repeats-view.ts';
                 </div>
                 <span class="amount">{{ row.total }}</span>
                 <div class="state">
+                  @if (mayStop() && row.state !== 'Stopped' && stopping?.id !== row.id) {
+                    <a [routerLink]="['/purchases/bills/repeats', row.id]" [attr.aria-label]="'Change ' + row.name + ', ' + row.often">Change</a>
+                  }
                   @if (row.state) {
                     <span class="muted" tabindex="-1" [attr.data-state]="row.id">{{ row.state }}</span>
                   } @else if (mayStop() && stopping?.id !== row.id) {
@@ -74,7 +81,7 @@ import { repeatRow } from './repeats-view.ts';
     }
     li {
       display: grid;
-      grid-template-columns: 1fr auto 6rem;
+      grid-template-columns: 1fr auto 9rem;
       gap: var(--s2) var(--s4);
       align-items: center;
       padding: var(--s3);
@@ -85,6 +92,15 @@ import { repeatRow } from './repeats-view.ts';
     }
     .state {
       justify-self: end;
+      display: flex;
+      gap: var(--s3);
+      align-items: center;
+    }
+    .state a {
+      font-size: var(--label);
+    }
+    .new {
+      padding: 0 var(--s3) var(--s2);
     }
     .asking {
       grid-column: 1 / -1;

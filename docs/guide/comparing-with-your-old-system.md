@@ -29,11 +29,17 @@ counted the same way, with the amount each would take off the difference:
 - entries still waiting to reach the ledger, not ones it refused or holds
   differently;
 - entries dated by that day and booked after it, because the period was locked,
-  unless undone since.
+  unless undone since;
+- draft bills dated by that day, in the home currency, that are complete enough
+  to approve;
+- invoices held here, in the home currency, dated by that day and after the
+  opening date, with no payment, credit or refund sent with them: their total, on
+  the account owed to you only. One held because its number is taken, or because
+  it matches no opening item, is not counted.
 
 **Explained** means these add up to the difference exactly. Otherwise the answer
 says how much is not explained. They are likely causes, not findings: the old
-system's entries are not read. Drafts and held invoices are not listed yet.
+system's entries are not read.
 
 Differences of five cents or less are listed apart with their sum. They often
 come from tax rounded on each line in one system and on the whole invoice in the
