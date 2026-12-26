@@ -1,0 +1,90 @@
+# Tax registration, account roles and payroll accounts
+
+## Tax registration and account roles
+
+```sh
+accounting tax set --tenant <tenant> --from 2026-04-01 --basis payments --filing-months 2 --cycle-end 3
+accounting tax show --tenant <tenant>
+accounting accounts role --tenant <tenant> --code 820 --role tax
+```
+
+`tax set` registers the books for GST from the date in `--from`, and later
+changes the setting from a date. `--filing-months` is 1, 2 or 6. `--cycle-end`
+is a month, 1 to 12, in which a taxable period ends. It has to fit the month of
+the balance date of the books. A setting is never changed or removed, and a new
+one starts after the latest. A change of the filing frequency starts where a
+period ends and a period starts. The invoice and hybrid bases, a change of
+basis and cancelling a registration are not built yet and are refused.
+
+`tax show` lists the settings, the period that holds today with its due date,
+and the tax codes.
+
+`accounts role` says which account of the chart serves a purpose, so an imported
+chart keeps its own accounts and their opening balances. `tax` and
+`tax_pending` take a liability or asset account, `tax_rounding` an expense or
+income account, `receivable` an asset account, `payable` a liability account and
+`sales`, where the sales of invoices another system sends are booked, an income
+account. For money in other currencies, `fx_clearing` takes an asset or liability
+account and `fx_result`, where exchange gains and losses are booked, an expense
+or income account. `fx_clearing` is given only to an account without postings. A
+bank account takes no role. An account has
+one role at most. A role has one account, except `gateway_clearing`, which any
+number of asset accounts may hold. A role moves to another account only while
+the one holding it has no postings.
+
+## Payroll accounts
+
+A payroll system sends the totals of a pay run by role, and each role is booked
+to an account that the tenant's owner or the operator sets:
+
+```sh
+accounting payroll-accounts set --tenant <tenant> --role wages --code 477
+accounting payroll-accounts list --tenant <tenant>
+```
+
+The roles are `wages`, `employer_retirement`, `tax_payable`,
+`employer_contribution_tax_payable`, `retirement_payable`,
+`student_loan_payable`, `child_support_payable`, `other_deductions_payable` and
+`net_pay_payable`. Several roles may share an account. `wages` and
+`employer_retirement` take an expense account, `other_deductions_payable` a
+liability, asset or income account, and every other role a liability account.
+It cannot be a bank account or an account with a role of its own, and it takes
+neither afterwards.
+Setting a role again counts from then on; a role cannot be unset.
+
+`listen` takes the runs under the scope `accounting.payroll`
+([contract](../../proto/magntre/payroll/v1/payroll.proto),
+[why](../adr/0013-the-payroll-journal.md)). A run is saved as sent and never
+edited. It is queued for the ledger once every role of it has an account, when it
+is sent or sent again. Until then it answers `HELD` with `UNMAPPED_ROLE`, or
+`BEFORE_OPENING` when the opening balances set since hold it. A queued run waits
+for `outbox run` or `outbox deliver`; one the ledger refuses as locked answers
+`REFUSED` with `PERIOD_LOCKED`. A request refused with an error saves
+nothing, and says why in `magntre-refusal`. A run sent with `replaces` takes
+the place of another: what that one booked is reversed first, on its own date,
+and the new entry follows, so the books can show the reversal alone for a while.
+A run with no lines only reverses, and is `BOOKED` once the reversal is, or at
+once when there was nothing to reverse.
+A correction of a run whose day has been locked since is booked on the first open
+day instead, and the `BOOKED` answer gives the dates used. A run's day is the one
+it was booked on, or its `pay_date` while it is not booked. A correction with a
+locked `pay_date`, of a run whose day is open, answers `REFUSED` with `PERIOD_LOCKED` and nothing is
+reversed: the outbox reads the locked day from the ledger before it sends a
+reversal, and passes over one whose locked day it cannot read. The run it named still stands, and a new id can replace it. A replaced
+posting that was not sent yet is not sent, and its run answers `REFUSED` with the
+reason `REPLACED` once the replacement is booked. While
+one that was sent is not answered, the replacement answers `SAVED` with nothing
+queued: once the outbox has the answer, the payroll system's next send queues
+it. A run is not reversed by
+hand, so set the opening balances before runs are sent: they are refused,
+`pay_run_date`, at a date on or after the pay day of a run that is queued or
+booked.
+
+`accounting pay-runs list --tenant <tenant>` lists the runs that are held or not
+booked yet, by pay date: the id, the pay date, `HELD` or `SAVED`, and why a held
+one is held. A held run is queued when the payroll system sends it again, after
+`payroll-accounts set` for one held with `UNMAPPED_ROLE`, and a queued one waits
+for the outbox. A run held with `BEFORE_OPENING` is dated on or before the
+opening balances and is not booked. `SAVED` with `NOT_POSTED` and the ledger's reason, or with
+`CONFLICTED`, will not be booked by waiting. A refused run is not listed: its
+answer is final.

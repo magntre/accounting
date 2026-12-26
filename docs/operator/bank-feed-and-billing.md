@@ -1,0 +1,149 @@
+# A bank feed and a billing system
+
+## A bank feed
+
+A bank feed is a separate program that sends a bank account's lines
+([contract](../../proto/magntre/bank/v1/bank.proto),
+[why](../adr/0006-bank-feed-lines.md)). Bind it before its first call:
+`bank feed --account 100 --sub <its caller name at the core>` prints the bank
+account id that the feed is configured with. One account takes one feed: to change
+it, unbind first.
+`--unbind` stops it and forgets the time of its last pull, its balance and its
+pending lines.
+
+`listen` serves the feeds. An answer counts the lines sent: `added`, `known`,
+`changed`, `before_start` and `held`, a line kept aside because a file, an earlier
+feed or a coded line now gone may be it. A `changed` line keeps the new amount,
+date or description beside the old ones. `gone` counts the lines this call marked
+gone: sent by this feed before, dated inside the request's range, and not in it.
+They are not removed, and the mark is cleared when the bank sends them again, which
+counts them as `known` or `changed`. It registers the target `accounting` at the core, with
+the scopes `accounting.bank_lines`, `accounting.invoices` and `accounting.payroll`, so the core's configuration names that target
+and lets this plugin register it, and grants each feed the scope for its tenant.
+Whoever can reach the port can use up its 16 connections and make the listener
+hold up to 256 MiB, before any token is checked, so it must not be reachable from
+untrusted hosts.
+
+A refused request says why in the `magntre-refusal` trailer:
+
+| Status | Reason |
+|---|---|
+| `INVALID_ARGUMENT` | `BAD_REQUEST`, `TOO_MANY_LINES`, `BAD_LINE`, `SAME_ID_TWICE`, `TOO_MANY_PENDING`, `BAD_PENDING_LINE`, `BAD_BALANCE` |
+| `NOT_FOUND` | `UNKNOWN_ACCOUNT` |
+| `FAILED_PRECONDITION` | `NOT_BOUND`, `CURRENCY_MISMATCH`, `STALE_PULL`, `CLOCK_AHEAD` |
+
+A refusal of one line also has `magntre-line`, counted from 0, and
+`magntre-field`. A feed with more than 1,000 lines sends them as shorter ranges
+of dates. A day of more than 1,000 lines cannot be sent: each part of it would
+mark the others gone. The same request is refused again until the feed or the books
+change: a `STALE_PULL` needs a newer pull, and a `CLOCK_AHEAD` a corrected
+clock. `BAD_PENDING_LINE` counts `magntre-line` in `pending.lines`, and
+`CURRENCY_MISMATCH` in `lines` or `pending.lines`; a refused balance has `magntre-field` and no `magntre-line`. A
+request holds at most 500 pending lines, whose amounts may be zero. One without `pending` leaves the last
+set, and an empty one clears it. A balance older than the one kept is ignored,
+and the call still succeeds. Each call is logged with the tenant, the feed's name
+and the counts or the reason.
+
+| Variable for `listen` | Meaning |
+|---|---|
+| `ACCOUNTING_LISTEN` | Address and port, such as `0.0.0.0:8443`. |
+| `ACCOUNTING_LISTEN_CERT`, `ACCOUNTING_LISTEN_KEY` | The listener's certificate and key. |
+| `ACCOUNTING_LISTEN_CALLER_CA` | The authority of a caller's certificate, where one is presented. |
+| `ACCOUNTING_CORE_ADDRESS`, `ACCOUNTING_CORE_CA`, `ACCOUNTING_CORE_SECRET_FILE` | The core, as for the commands that call the ledger. |
+| `ACCOUNTING_CORE_ISSUER` | The `issuer` of the core's configuration. |
+
+In `bank lines`, a line marked `[gone at the bank]` is no longer sent by the
+feed. It is not coded, and if it was coded before, it stays so until `bank undo`.
+A coded line marked `[changed at the bank]` has another amount or date than the
+one that was coded: undo it and code it again.
+
+A line marked `[held]` may be one already stored. Say which it is:
+
+- `bank same --line <held> --as <stored>`: the stored line has the same
+  amount and is a file's line or a coded line marked gone, dated at most 3 days
+  apart, or an earlier feed's line of the same date. The stored line stays, with
+  its coding, takes the feed's ids, date and description, and the held line is
+  removed. This is not undone.
+- `bank different --line <held>`: the line counts and can be coded.
+
+After the lines, `bank lines` shows the pending lines the feed last sent, the sum
+of the held ones, the balance at the bank and when the feed last pulled, marked
+when that is over two days ago. Pending lines and the balance count in nothing.
+
+An upload with a line that a feed sends too is not removed: exclude its lines
+instead. Lines a feed sent cannot be removed as an upload, only excluded one by
+one.
+
+## A billing system
+
+`listen` also serves the [invoice contract](../../proto/magntre/invoices/v1/invoices.proto)
+under the scope `accounting.invoices`
+([why](../adr/0009-invoices-from-a-billing-system.md)). `UpsertContact` stores one
+contact per tenant and source id. A refused contact names the field in
+`magntre-field`, and no contact is logged.
+
+`ReceiveInvoice` books an invoice and its payments, or holds the delivery and says
+why. Before the billing system is pointed here, set up the books and the tax
+settings, give accounts the roles `receivable`, `sales` (an income account),
+`tax` and `tax_pending`, and map each gateway. A missing role
+fails the call, and the sender tries again. The postings wait for `outbox run`
+or `outbox deliver`; one that the ledger refuses cannot yet be sent again.
+
+With opening balances booked, an invoice billed on or before the opening date is
+not booked again. One paid in full by that date is only kept. One open then must be
+among the [open items](README.md#open-invoices-and-bills) under the same number and currency,
+with an open amount that
+is its total less what was paid by that date, and with no bank line paying it: its
+later payments are booked against that entry. Otherwise it is held.
+
+The lines recorded for a booked invoice keep their descriptions, and the export
+of everything carries them. A line of no amount is not recorded. An invoice
+matched to an open item has that item's lines, which have no description.
+
+A held delivery posts nothing, and sending it again unchanged leaves it held:
+
+```sh
+accounting held list --tenant <tenant>
+accounting held release --tenant <tenant> --invoice <id> --content <content> --note "gateway mapped" [--by <name>]
+accounting held dismiss --tenant <tenant> --invoice <id> --content <content> --note "a test invoice" [--by <name>]
+```
+
+`content`, as listed, names the delivery you looked at. When a different one is held
+by then, nothing is done: list again.
+
+Release it once the cause is fixed, for example a gateway that was not mapped: the
+kept delivery is taken in again, and stays held if the cause remains. Dismiss one
+whose content must never be booked: the sender is still answered that it is held, also
+when it sends the same content again. A different delivery of the invoice is
+judged on its own. `total` is an amount in the invoice's currency, and empty when
+it cannot be read. A release is not taken when a newer delivery of the invoice has
+arrived: dismiss the held one. The reason codes are those of the
+[invoice contract](../adr/0009-invoices-from-a-billing-system.md).
+
+The browser API offers the same three:
+
+- `GET /api/invoices/held` gives 100 invoices and `next`, which is passed as `after`
+  for the following ones.
+- `POST /api/invoices/held/release` with
+  `{ "invoice": <id>, "content": <content>, "note": <text> }` answers `released`, `held` with the reason that remains, or `stale` for that newer delivery.
+- `POST /api/invoices/held/dismiss` with the same body answers `dismissed`.
+
+A release or dismiss of an invoice with nothing held, also one sent a second time,
+answers 409 `conflict` with the detail `not_held`, and with `held_changed` when a
+different delivery is held than the one named. A note is 1 to 500 characters on one
+line.
+
+A payment a billing system reports will go to a clearing account, never
+straight to a bank account: the bank line that pays it out is coded to the same
+account. `gateways` says which account that is for each gateway code and
+currency:
+
+```sh
+accounting accounts role --tenant <tenant> --code 610 --role gateway_clearing
+accounting gateways set --tenant <tenant> --gateway <code> --currency NZD --code 610
+accounting gateways list --tenant <tenant> [--history]
+```
+
+The gateway code is the one the billing system sends. Setting it again moves
+later payments to the other account. No setting is changed or removed:
+`--history` lists each with its time and who set it, the latest first.
