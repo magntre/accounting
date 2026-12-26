@@ -55,6 +55,7 @@ export const routes = {
   purchaseBill: 'api/purchases/bills/:id',
   purchaseBillVoid: 'api/purchases/bills/:id/void',
   purchaseBillPaidOther: 'api/purchases/bills/:id/paid-other',
+  purchaseBillSetOffs: 'api/purchases/bills/:id/set-offs',
   salesInvoiceRefunds: 'api/sales/invoices/:id/refunds',
   salesInvoiceRefundUndo: 'api/sales/invoices/:id/refunds/:payment/undo',
   purchaseBillPaidOtherUndo: 'api/purchases/bills/:id/paid-other/:payment/undo',
@@ -989,6 +990,7 @@ export type DocumentPayment = {
   amount: Money;
   from: 'bank' | 'sender' | 'other';
   id?: string;
+  setOff?: { bill: string; number: string | null };
   booked: 'booked' | 'pending' | 'not_booked' | 'reversed';
   undoing?: true;
 };

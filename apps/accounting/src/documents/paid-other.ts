@@ -19,7 +19,7 @@ import { owedBack, standing, type Creditable } from './credits.ts';
 export type OtherPayment = { id: string; date: string; account: string; amount: string };
 
 type Books = { currency: string; zone: string };
-type By = { by: Actor; now: Date; lockedThrough?: string; bookOn?: string };
+export type By = { by: Actor; now: Date; lockedThrough?: string; bookOn?: string };
 export type Recorded = { id: string } | Refused | undefined;
 
 export function readOtherPayment(given: unknown): OtherPayment | undefined {
@@ -66,6 +66,7 @@ export function judgeOwedBack(invoice: Creditable): Refused | undefined {
 
 type Way = {
   kind: 'paid_other' | 'refund';
+  undone: string[];
   prefix: string;
   judgeAccount: (account: Account | undefined) => Refused | undefined;
   open: (client: PoolClient, tenant: string, document: string, amount: string) => Promise<OpenDocument | Refused | undefined>;
@@ -73,6 +74,7 @@ type Way = {
 
 const otherWay: Way = {
   kind: 'paid_other',
+  undone: ['paid_other', 'set_off'],
   prefix: 'acc:paid/',
   judgeAccount: judgeOtherAccount,
   open: async (client, tenant, document, amount) => {
@@ -83,6 +85,7 @@ const otherWay: Way = {
 
 const refundWay: Way = {
   kind: 'refund',
+  undone: ['refund'],
   prefix: 'acc:refund/',
   judgeAccount: judgeClearingAccount,
   open: async (client, tenant, document) => {
@@ -127,7 +130,7 @@ async function stored(client: PoolClient, tenant: string, document: string, aske
   return rows.at(0);
 }
 
-function taken(id: string, { same, stands }: { same: boolean; stands: boolean }) {
+export function taken(id: string, { same, stands }: { same: boolean; stands: boolean }) {
   let message = 'a payment with this id is stored with other content';
   if (same) message = 'the payment with this id was undone or refused by the books: record it with a new id';
   if (same && stands) message = 'this payment is recorded already';
@@ -293,8 +296,8 @@ export async function undoOtherPayment(
        FROM bank_matches m
        JOIN allocations a ON a.tenant_id = m.tenant_id AND a.match_id = m.id AND a.document_id = $2
        JOIN postings p ON p.tenant_id = m.tenant_id AND p.id = m.posting_id
-       WHERE m.tenant_id = $1 AND m.id = $3 AND m.line_id IS NULL AND p.kind = $4`,
-      [tenant, document, payment, way.kind],
+       WHERE m.tenant_id = $1 AND m.id = $3 AND m.line_id IS NULL AND p.kind = ANY($4)`,
+      [tenant, document, payment, way.undone],
     );
     return rows.at(0);
   });
