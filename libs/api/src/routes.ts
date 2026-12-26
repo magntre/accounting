@@ -795,10 +795,12 @@ export const documentShows = ['open', 'paid', 'all'] as const;
 export type DocumentShow = (typeof documentShows)[number];
 export type DocumentList = { documents: DocumentRow[]; next: string | null };
 
+export type AmountWithTax = string;
+
 export type BillDraftLine = {
   description: string | null;
   account: string | null;
-  amount: string | null;
+  amount: AmountWithTax | null;
   taxCode: string | null;
   tax: string | null;
 };
