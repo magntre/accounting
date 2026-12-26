@@ -50,7 +50,7 @@ export function returnFigures(dues: readonly Due[], before?: ReturnFigures): Ret
   const sales = added('5', ['standard_sale', 'zero_sale'], 'gross');
   const zeroRated = added('6', ['zero_sale'], 'gross');
   const salesTax = share(sales - zeroRated, 3n, 23n);
-  const adjustments = base['9'] ?? 0n;
+  const adjustments = added('9', ['input_adjustment'], 'tax');
   const purchases = added('11', ['standard_purchase'], 'gross');
   const purchaseTax = share(purchases, 3n, 23n);
   const credits = added('13', ['import_tax'], 'tax');

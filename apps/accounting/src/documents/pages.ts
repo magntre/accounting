@@ -11,6 +11,7 @@ import { creditable, owedBack, standing } from './credits.ts';
 import { historyOf } from './history.ts';
 import { addDocumentFiles, recordSupply, removeDocumentFiles, readFiles, undoCodings, voidBills, type Permission, readContacts, writeBillCredits, writeCredits } from '../web/permissions.ts';
 import type { Kind } from './items.ts';
+import { adjustmentStands } from '../tax/adjustment.ts';
 import { writeOffStands } from '../tax/written-off.ts';
 
 const documentsAPage = 100;
@@ -70,7 +71,7 @@ type Payment = {
   account: string | null;
   lineDate: string | null;
   other: string | null;
-  writtenOff: boolean;
+  taxHeld: boolean;
   undoing: boolean;
 };
 
@@ -129,7 +130,8 @@ const creditsOfBill = `SELECT FROM (${creditsHeld}) c WHERE c.tenant_id = $1 AND
 
 const paymentRows = `SELECT x.date::text AS date, x.amount::text AS amount, x.source AS "from", ${booked} AS booked, p.refusal,
     x.line_id AS "lineId", x.account, x.line_date::text AS "lineDate", x.other,
-    EXISTS (SELECT FROM tax_dues d WHERE d.tenant_id = p.tenant_id AND d.posting_id = p.id AND ${writeOffStands('d')}) AS "writtenOff",
+    EXISTS (SELECT FROM tax_dues d WHERE d.tenant_id = p.tenant_id AND d.posting_id = p.id
+      AND (${writeOffStands('d')} OR ${adjustmentStands('d')})) AS "taxHeld",
     EXISTS (SELECT FROM postings r WHERE r.tenant_id = p.tenant_id AND r.reverses_posting_id = p.id AND r.state = 'pending') AS undoing
   FROM (
     SELECT q.posting_date AS date, a.amount, CASE WHEN m.line_id IS NULL THEN 'other' ELSE 'bank' END AS source, m.posting_id,
@@ -255,7 +257,7 @@ export async function documentDetail(
       voided,
       actions: voided
         ? may(voidBills) && settled && rebookable(voided.booking) ? ['void'] : []
-        : actionsOf(may, payments.filter((payment) => !payment.writtenOff), supplyWanted, filed, approved && booking.state !== 'pending' && !paidNow && !credited, credit, !!standingNow && owedBack(standingNow)),
+        : actionsOf(may, payments.filter((payment) => !payment.taxHeld), supplyWanted, filed, approved && booking.state !== 'pending' && !paidNow && !credited, credit, !!standingNow && owedBack(standingNow)),
     };
   });
 }

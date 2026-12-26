@@ -23,7 +23,9 @@ The page gives the dates and due date, any notes, what is to pay or be refunded,
 then boxes 5 to 15 as on the return form. Open a box to see its entries, or how
 it is worked out.
 
-Box 9, adjustments, is not worked out here and is always zero.
+Box 9, adjustments, holds GST you give back because a
+[supplier's credit note](credit-notes.md#a-suppliers-credit-note) left less on a
+bill than you had claimed. Nothing else is put there yet.
 
 On a wide window, recording the return and the recorded returns are at the right
 of the boxes. On a narrow one they are below.

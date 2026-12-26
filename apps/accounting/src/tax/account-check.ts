@@ -1,4 +1,5 @@
 import { creditsOf } from '../documents/credited.ts';
+import { claimedTax } from './adjustment.ts';
 import { status } from '@grpc/grpc-js';
 import type { Money, TaxAccountCheck } from '../../../../libs/api/src/routes.ts';
 import { CallError } from '../../../../libs/platform-target/src/index.ts';
@@ -106,7 +107,7 @@ const postedUpTo = `SELECT p.entry_id AS "entryId", coalesce(o.kind, p.kind) AS 
     CASE WHEN m.released_at IS NULL THEN m.line_id END AS "bankLineId", v.description
   FROM postings p
   LEFT JOIN postings o ON o.tenant_id = p.tenant_id AND o.id = p.reverses_posting_id
-  LEFT JOIN LATERAL (SELECT sum(${signed('d.home_tax')}) AS due FROM ${duesOf}
+  LEFT JOIN LATERAL (SELECT sum(${signed(claimedTax('d'))}) AS due FROM ${duesOf}
     WHERE d.tenant_id = p.tenant_id AND d.posting_id = p.id) u ON true
   LEFT JOIN bank_matches m ON m.tenant_id = p.tenant_id AND m.posting_id = coalesce(p.reverses_posting_id, p.id) AND m.leg = 1
   LEFT JOIN bank_line_versions v ON v.tenant_id = m.tenant_id AND v.line_id = m.line_id AND v.number = m.line_version
@@ -120,7 +121,7 @@ const returnsUpTo = `SELECT r.period_start::text AS start, r.period_end::text AS
         AND e.registration_id = r.registration_id AND e.period_end = r.period_end AND e.state = 'external') THEN 0
       ELSE coalesce(lag((r.boxes ->> '15')::bigint)
         OVER (PARTITION BY r.registration_id, r.period_end ORDER BY r.version), 0) END)::text AS "toPay",
-    coalesce((SELECT sum(${signed('d.home_tax')}) FROM return_items i
+    coalesce((SELECT sum(${signed(claimedTax('d'))}) FROM return_items i
       JOIN ${duesOf} ON d.tenant_id = i.tenant_id AND d.id = i.due_id
       WHERE i.tenant_id = r.tenant_id AND i.return_id = r.id), 0)::text AS items,
     ARRAY(SELECT p.entry_id FROM postings p WHERE p.tenant_id = r.tenant_id AND p.state = 'booked'
@@ -132,7 +133,7 @@ const returnsUpTo = `SELECT r.period_start::text AS start, r.period_end::text AS
 export const pendingUpTo = `SELECT coalesce(sum(${signed('(t.home_tax - coalesce(u.tax, 0) - coalesce(n.tax, 0))')}), 0)::text AS pending
   FROM tax_rows t
   JOIN documents c ON c.tenant_id = t.tenant_id AND c.id = t.document_id
-  LEFT JOIN LATERAL (SELECT sum(d.home_tax) AS tax FROM tax_dues d
+  LEFT JOIN LATERAL (SELECT sum(${claimedTax('d')}) AS tax FROM tax_dues d
     JOIN postings p ON p.tenant_id = d.tenant_id AND p.id = d.posting_id AND p.state = 'booked' AND p.posting_date <= $2
     WHERE d.tenant_id = t.tenant_id AND d.tax_row_id = t.id) u ON true
   LEFT JOIN LATERAL (SELECT sum(coalesce(c.home_tax, c.tax)) AS tax FROM (${creditsOf}) c

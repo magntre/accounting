@@ -11,15 +11,17 @@ import { share as carriedShare } from '../fx/carried.ts';
 import { formatAmount } from '../money.ts';
 import { refused, type Refused } from '../refusal.ts';
 import { billKey } from '../invoices/booking.ts';
+import { claimedTax } from '../tax/adjustment.ts';
+import { writeOffStands } from '../tax/written-off.ts';
 import { record, type Actor } from '../users/events.ts';
 import { creditsHeld } from './credited.ts';
 
-export type CreditableLine = { account: string; code: string; tax: bigint; gross: bigint; creditedTax: bigint; creditedGross: bigint; dueGross: bigint; dueTax: bigint; home?: Home };
+export type CreditableLine = { account: string; code: string; tax: bigint; gross: bigint; creditedTax: bigint; creditedGross: bigint; dueGross: bigint; dueTax: bigint; claimable: boolean; pending: boolean; home?: Home };
 export type Home = Record<'tax' | 'gross' | 'creditedTax' | 'creditedGross' | 'dueGross' | 'dueTax', bigint>;
 export type Credited = 'invoice' | 'bill';
 export type Creditable = { of: Credited; currency: string; home: string; date: string; paid: bigint; released: bigint; lines: CreditableLine[] };
 export type Amounts = { net: bigint; tax: bigint; gross: bigint };
-export type CreditedLine = Amounts & { line: number; account: string; home?: Amounts };
+export type CreditedLine = Amounts & { line: number; account: string; excess: bigint; home?: Amounts };
 
 type Given = { date: string; openedOn?: string; today: string };
 
@@ -34,7 +36,6 @@ export function judgeCredit(
   const no = (code: string, message: string, line?: number, most?: bigint) =>
     refused({ code, message, ...(line && { row: line }), ...(most !== undefined && { value: String(most) }) });
   const foreign = currency !== home;
-  const unpaidOnly = foreign || of === 'bill';
   if (creditDate < date || creditDate > today || (openedOn !== undefined && creditDate <= openedOn)) {
     const from = openedOn !== undefined && openedOn >= date ? `after the opening date ${openedOn}` : `not before the ${of} date ${date}`;
     return no('credit_date', `the date of a credit note is ${from}, and not after today`);
@@ -49,18 +50,18 @@ export function judgeCredit(
   }
   const owing = total(lines.map((each) => each.gross - each.creditedGross)) - paid;
   const open = owing > 0n ? owing : 0n;
-  const paidOn = foreign ? 'in another currency' : 'on a bill';
-  const notBuilt = `crediting money already paid ${paidOn} is not built yet`;
+  const notBuilt = 'crediting money already paid in another currency is not built yet';
   const credited: CreditedLine[] = [];
+  let paidMoney = false;
   for (const { line, gross } of wanted) {
     const held = lines[line - 1];
     if (!held) return no('credit_lines', `the ${of} has no line ${line}`, line);
     const holds = held.gross - held.creditedGross;
     const unpaid = holds - held.dueGross;
-    const takes = !unpaidOnly ? holds : unpaid < open ? unpaid : open;
+    const takes = !foreign ? holds : unpaid < open ? unpaid : open;
     const most = takes > 0n ? takes : 0n;
     if (gross <= 0n || gross > most) {
-      const why = unpaidOnly ? `: ${notBuilt}` : '';
+      const why = foreign ? `: ${notBuilt}` : '';
       const message = `line ${line} takes a credit of at most ${formatAmount(most, currency)}${why}`;
       return no('credit_amount', message, line, most);
     }
@@ -68,13 +69,29 @@ export function judgeCredit(
       gross <= unpaid
         ? share(held.tax - held.creditedTax - held.dueTax, gross, unpaid)
         : share(held.tax - held.creditedTax, gross, holds);
-    credited.push({ line, account: held.account, net: gross - tax, tax, gross });
+    const claimed = held.dueTax - (held.tax - held.creditedTax - tax);
+    const excess = of === 'bill' && claimed > 0n ? claimed : 0n;
+    if (of === 'bill' && gross > unpaid) {
+      paidMoney = true;
+      if (held.tax && !held.claimable) {
+        const message = `line ${line} has tax that cannot be claimed yet or is written off: crediting money paid on it is not built yet`;
+        return no('not-built', message, line);
+      }
+    }
+    if (excess && held.pending) {
+      return no('not_booked', `the books have not booked a payment of line ${line}: try again shortly`, line);
+    }
+    credited.push({ line, account: held.account, net: gross - tax, tax, gross, excess });
   }
-  if (unpaidOnly && total(credited.map(({ gross }) => gross)) > open) {
+  const taken = total(credited.map(({ gross }) => gross));
+  if (foreign && taken > open) {
     const message = `at most ${formatAmount(open, currency)} is still owed, and ${notBuilt}`;
     return no('credit_amount', message, undefined, open);
   }
-  if (miscounts(lines, credited, paid)) {
+  if (of === 'bill' && (paidMoney || taken > open) && stillToFallDue(lines, credited, paid)) {
+    return no('not-built', 'a credit of money paid on a bill that still owes money is not built yet');
+  }
+  if (miscounts(of, lines, credited, paid)) {
     const kept = of === 'bill' ? 'purchases' : 'sales';
     const message = `a credit that leaves nothing owed on this ${of}, with other ${kept} or tax due than it keeps, is not built yet`;
     return no('not-built', message);
@@ -99,9 +116,20 @@ function atCarried(lines: readonly CreditableLine[], credited: readonly Credited
   return [...valued.slice(0, -1), { ...last, home: { ...home, net: home.net + over, gross: home.gross + over } }];
 }
 
-function miscounts(lines: readonly CreditableLine[], credited: readonly CreditedLine[], paid: bigint): boolean {
-  const owing = total(lines.map((held) => held.gross - held.creditedGross)) - total(credited.map(({ gross }) => gross)) - paid;
-  if (owing !== 0n) return false;
+const owingAfter = (lines: readonly CreditableLine[], credited: readonly CreditedLine[], paid: bigint) =>
+  total(lines.map((held) => held.gross - held.creditedGross)) - total(credited.map(({ gross }) => gross)) - paid;
+
+function stillToFallDue(lines: readonly CreditableLine[], credited: readonly CreditedLine[], paid: bigint): boolean {
+  if (owingAfter(lines, credited, paid) <= 0n) return false;
+  return lines.some((held, index) => {
+    const taken = credited.find(({ line }) => line === index + 1);
+    return held.gross - held.creditedGross - (taken?.gross ?? 0n) !== held.dueGross;
+  });
+}
+
+function miscounts(of: Credited, lines: readonly CreditableLine[], credited: readonly CreditedLine[], paid: bigint): boolean {
+  const owing = owingAfter(lines, credited, paid);
+  if (of === 'invoice' ? owing !== 0n : owing > 0n) return false;
   const uncounted = new Map<string, { gross: bigint; tax: bigint }>();
   for (const [index, held] of lines.entries()) {
     if (!held.code) continue;
@@ -109,18 +137,18 @@ function miscounts(lines: readonly CreditableLine[], credited: readonly Credited
     const sum = uncounted.get(held.code) ?? { gross: 0n, tax: 0n };
     uncounted.set(held.code, {
       gross: sum.gross + held.gross - held.creditedGross - (taken?.gross ?? 0n) - held.dueGross,
-      tax: sum.tax + held.tax - held.creditedTax - (taken?.tax ?? 0n) - held.dueTax,
+      tax: sum.tax + held.tax - held.creditedTax - (taken?.tax ?? 0n) - held.dueTax + (taken?.excess ?? 0n),
     });
   }
-  return [...uncounted.values()].some(({ gross, tax }) => gross !== 0n || tax !== 0n);
+  return [...uncounted.values()].some(({ gross, tax }) => tax !== 0n || (owing === 0n ? gross !== 0n : gross > 0n));
 }
 
 const unvalued = ({ currency, home, lines }: Pick<Creditable, 'currency' | 'home' | 'lines'>) =>
   currency !== home && lines.some((held) => !held.home);
 
-export function creditable({ of, currency, home, paid, lines }: Creditable): boolean {
+export function creditable({ currency, home, paid, lines }: Creditable): boolean {
   if (unvalued({ currency, home, lines })) return false;
-  if (of === 'invoice' && currency === home) return lines.some((held) => held.gross > held.creditedGross);
+  if (currency === home) return lines.some((held) => held.gross > held.creditedGross);
   const owing = total(lines.map((held) => held.gross - held.creditedGross)) - paid;
   return owing > 0n && lines.some((held) => held.gross - held.creditedGross > held.dueGross);
 }
@@ -183,23 +211,32 @@ export async function standing(client: PoolClient, tenant: string, document: str
   if (rows[0]!.openItem) return refused({ code: 'open_item', message: 'a credit note is taken only on a bill approved here' });
   if (rows[0]!.unbooked) return refused({ code: 'not_booked', message: 'the books do not hold this bill: see how its booking stands' });
   const lines = await client.query<Record<'account' | 'code' | 'tax' | 'gross' | 'creditedTax' | 'creditedGross' | 'dueGross' | 'dueTax', string>
-    & Record<'homeTax' | 'homeGross', string | null> & Record<'homeCreditedTax' | 'homeCreditedGross' | 'homeDueGross' | 'homeDueTax', string>>(
+    & Record<'homeTax' | 'homeGross', string | null> & Record<'homeCreditedTax' | 'homeCreditedGross' | 'homeDueGross' | 'homeDueTax', string>
+    & { claimable: boolean; pending: boolean }>(
     `SELECT l.account_id AS account, coalesce((SELECT min(t.code) FROM tax_rows t WHERE t.tenant_id = l.tenant_id
          AND t.document_id = l.document_id AND t.position = l.position), '') AS code, l.tax::text, l.gross::text, coalesce(c.tax, 0)::text AS "creditedTax",
        coalesce(c.gross, 0)::text AS "creditedGross", coalesce(u.gross, 0)::text AS "dueGross",
        coalesce(u.tax, 0)::text AS "dueTax", l.home_tax::text AS "homeTax", l.home_gross::text AS "homeGross",
        coalesce(c.home_tax, 0)::text AS "homeCreditedTax", coalesce(c.home_gross, 0)::text AS "homeCreditedGross",
-       coalesce(u.home_gross, 0)::text AS "homeDueGross", coalesce(u.home_tax, 0)::text AS "homeDueTax"
+       coalesce(u.home_gross, 0)::text AS "homeDueGross", coalesce(u.home_tax, 0)::text AS "homeDueTax",
+       coalesce(u.pending, false) AS pending, NOT EXISTS (SELECT FROM tax_rows t
+         LEFT JOIN supply_information s ON s.tenant_id = t.tenant_id AND s.document_id = t.document_id
+         WHERE t.tenant_id = l.tenant_id AND t.document_id = l.document_id AND t.position = l.position
+           AND (t.supply_info <> 'held' AND s.held_on IS NULL
+             OR EXISTS (SELECT FROM tax_dues g WHERE g.tenant_id = t.tenant_id AND g.tax_row_id = t.id
+               AND ${writeOffStands('g')}))) AS claimable
      FROM document_lines l
      LEFT JOIN LATERAL (SELECT sum(c.tax) AS tax, sum(c.gross) AS gross, sum(c.home_tax) AS home_tax,
        sum(c.home_gross) AS home_gross FROM (${creditsHeld}) c
        WHERE c.tenant_id = l.tenant_id AND c.document_id = l.document_id AND c.position = l.position) c ON true
-     LEFT JOIN LATERAL (SELECT sum(x.gross) AS gross, sum(x.tax) AS tax, sum(x.home_gross) AS home_gross,
-       sum(x.home_tax) AS home_tax FROM tax_rows t
+     LEFT JOIN LATERAL (SELECT sum(x.gross) FILTER (WHERE x.kind = 'ordinary') AS gross, sum(${claimedTax('x', 'tax')}) AS tax,
+        sum(x.home_gross) FILTER (WHERE x.kind = 'ordinary') AS home_gross, sum(${claimedTax('x')}) AS home_tax,
+        bool_or(EXISTS (SELECT FROM postings q WHERE q.tenant_id = x.tenant_id AND q.id = x.posting_id AND q.state <> 'booked')) AS pending
+      FROM tax_rows t
        JOIN tax_dues x ON x.tenant_id = t.tenant_id AND x.tax_row_id = t.id
        WHERE t.tenant_id = l.tenant_id AND t.document_id = l.document_id AND t.position = l.position
          AND NOT EXISTS (SELECT FROM postings p WHERE p.tenant_id = x.tenant_id AND p.id = x.posting_id
-           AND (p.state = 'refused' AND p.kind IN ('payment', 'bank', 'reversal', 'refund')
+           AND (p.state = 'refused' AND p.kind IN ('payment', 'bank', 'paid_other', 'reversal', 'refund', 'credit')
              OR p.state = 'conflicted' AND p.kind = 'reversal'))) u ON true
      WHERE l.tenant_id = $1 AND l.document_id = $2 ORDER BY l.position`,
     [tenant, document],
@@ -223,6 +260,8 @@ export async function standing(client: PoolClient, tenant: string, document: str
       creditedGross: BigInt(line.creditedGross),
       dueGross: BigInt(line.dueGross),
       dueTax: BigInt(line.dueTax),
+      claimable: line.claimable,
+      pending: line.pending,
       ...(line.homeGross !== null && {
         home: {
           tax: BigInt(line.homeTax!),
@@ -285,16 +324,17 @@ type Entry = [string, 'debit' | 'credit', bigint, string];
 async function entriesOf(client: PoolClient, tenant: string, { of, currency, home }: Creditable, lines: CreditedLine[]) {
   const named = of === 'bill' ? 'payable' : 'receivable';
   const roles = await client.query<{ role: string; id: string }>(
-    `SELECT role, id FROM accounts WHERE tenant_id = $1 AND role IN ($2, 'tax_pending', 'fx_clearing')`,
+    `SELECT role, id FROM accounts WHERE tenant_id = $1 AND role IN ($2, 'tax_pending', 'tax', 'fx_clearing')`,
     [tenant, named],
   );
   const account = (role: string) => roles.rows.find((row) => row.role === role)?.id;
   const [control, taxPending, clearing] = [account(named), account('tax_pending'), account('fx_clearing')];
   const valued = lines.map((line) => line.home ?? line);
   const tax = total(valued.map((line) => line.tax));
+  const excess = total(lines.map((line) => line.excess));
   const foreign = currency !== home;
-  if (!control || (tax && !taxPending) || (foreign && !clearing)) {
-    const message = `an account has no role ${named}, tax_pending or fx_clearing: run accounts role first`;
+  if (!control || ((tax || excess) && !taxPending) || (excess && !account('tax')) || (foreign && !clearing)) {
+    const message = `an account has no role ${named}, tax, tax_pending or fx_clearing: run accounts role first`;
     return refused({ code: 'no_role', message });
   }
   const nets = new Map<string, bigint>();
@@ -307,6 +347,7 @@ async function entriesOf(client: PoolClient, tenant: string, { of, currency, hom
   const across: Entry[] = foreign
     ? [[clearing!, undone, gross, currency], [clearing!, owed, total(valued.map((line) => line.gross)), home]]
     : [];
+  if (excess) taken.push([taxPending!, 'debit', excess, home], [account('tax')!, 'credit', excess, home]);
   const entries = of === 'bill' ? [off, ...across, ...taken] : [...taken, ...across, off];
   return entries.filter(([, , amount]) => amount !== 0n).map(flipped);
 }
@@ -393,6 +434,23 @@ async function post(
   return posting;
 }
 
+async function adjust(
+  client: PoolClient,
+  tenant: string,
+  { document, posting, date }: { document: string; posting: string; date: string },
+  credited: CreditedLine[],
+) {
+  for (const { line, excess } of credited) {
+    if (!excess) continue;
+    await client.query(
+      `INSERT INTO tax_dues (tenant_id, id, tax_row_id, posting_id, due_date, kind, net, tax, gross, home_net, home_tax, home_gross)
+       SELECT tenant_id, gen_random_uuid(), id, $4, $5, 'adjustment', 0, $6, $6, 0, $6, $6
+       FROM tax_rows WHERE tenant_id = $1 AND document_id = $2 AND position = $3`,
+      [tenant, document, line, posting, date, String(excess)],
+    );
+  }
+}
+
 export async function addCredit(
   database: Database,
   tenant: string,
@@ -428,6 +486,7 @@ export async function addCredit(
        VALUES ($1, $2, $3, $4, $5, $6, $7)`,
       [tenant, id, document, posting, number, date, reason],
     );
+    await adjust(client, tenant, { document, posting, date }, credited);
     for (const { line, net, tax, gross, home } of credited) {
       const inHome = home ? [home.net, home.tax, home.gross].map(String) : [null, null, null];
       await client.query(

@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { judgeWriteOff, readWriteOff, type Due } from './write-off.ts';
 
 const due: Due = {
-  bill: true, account: 'gear', tax: 600n, purchase: true, state: 'booked', undone: false,
+  bill: true, account: 'gear', tax: 600n, purchase: true, adjustment: false, state: 'booked', undone: false,
   supplyInfo: 'not_held', claimed: false, written: null,
 };
 
@@ -14,6 +14,7 @@ test('only the unclaimed tax of a booked bill payment is written off', () => {
     [{ bill: false }, 'not-built'],
     [{ account: null }, 'not-built'],
     [{ purchase: false }, 'no_tax'],
+    [{ adjustment: true }, 'no_tax'],
     [{ tax: 0n }, 'no_tax'],
     [{ undone: true }, 'no_tax'],
     [{ state: 'pending' }, 'not_booked'],

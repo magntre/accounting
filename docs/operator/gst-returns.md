@@ -19,6 +19,10 @@ Each has the `advice` `include`, `amend` or `reason_needed`, and `included`. To
 change what is taken, send `late` with `periodEnd`, `include` and, where asked,
 a `reason` out of `lateReasons`.
 
+Once a [supplier's credit note](../guide/credit-notes.md#a-suppliers-credit-note)
+has given back GST already claimed, do not go back to a version from before
+those credits: it would add the amount to box 11 instead of box 9.
+
 `POST /api/tax/returns` records the return as filed and needs
 `tax.returns.file`. It takes the `previewId`, which is the `id` of a preview, `filedOn` (the day Inland Revenue
 got it, as `YYYY-MM-DD`: after the period ends and not after today in the books'

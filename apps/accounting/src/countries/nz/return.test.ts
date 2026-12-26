@@ -74,6 +74,12 @@ test('TAA s 113: an amendment is worked on the boxes of the version before it', 
   assert.deepEqual(['9', '10', '15'].map((box) => adjusted.boxes[box]), [500n, 30_500n, 30_500n]);
 });
 
+test('GST Act s 25(2)(b): tax given back on a supplier credit is box 9, added to what is owed', () => {
+  const { boxes, toPay } = figures([due('standard_purchase', 115_000n, 15_000n), due('input_adjustment', 1_043n, 1_043n)]);
+  assert.deepEqual(['8', '9', '10', '11', '12', '15'].map((box) => boxes[box]), [0n, 1_043n, 1_043n, 115_000n, 15_000n, -13_957n]);
+  assert.equal(toPay, -13_957n);
+});
+
 test('TAA s 113A(3): $1,000 or less of omitted tax goes in the next return, counting what was carried', () => {
   assert.deepEqual(advice([due('standard_sale', 766_667n, 100_000n)]), ['include small']);
   assert.deepEqual(advice([due('standard_sale', 766_675n, 100_001n)], { ...earlier, outputTax: 0n }), ['amend material']);
