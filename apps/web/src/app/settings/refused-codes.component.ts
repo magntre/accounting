@@ -11,12 +11,25 @@ import { refusedWords } from './authenticator-texts.ts';
   template: `
     @if (refused(); as codes) {
       <app-notice wrong>
-        {{ words(codes) }}
-        @if (kept()) {
-          This notice could not be dismissed. Try again.
-        }
+        <span>
+          {{ words(codes) }}
+          @if (kept()) {
+            This notice could not be dismissed. Try again.
+          }
+        </span>
         <button type="button" (click)="dismiss(codes.last)">Dismiss</button>
       </app-notice>
+    }
+  `,
+  styles: `
+    app-notice {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--s2) var(--s3);
+    }
+    span {
+      flex: 1 1 20rem;
     }
   `,
 })
