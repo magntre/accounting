@@ -46,15 +46,32 @@ its query, headers, body or an error's message.
 
 ## AI assistants
 
-Not usable yet: there is no screen to allow an assistant on and nothing for one to call. Leave
-`ACCOUNTING_ASSISTANTS` unset. With `on`, `/oauth/authorize`, `/oauth/token`, `/oauth/revoke` and
-`/.well-known/oauth-authorization-server` answer. `/oauth/token` and `/oauth/revoke` are the only
-requests that change anything without coming from the interface's own origin. One address may ask
-`/oauth/authorize` as often as it may start a sign-in, and the others as often as `/api`; all
-addresses together get ten times that. These four refuse in OAuth's own shape, `temporarily_unavailable` for a 429. Their tokens are looked up two at a time, apart from the
-sign-in's own lookups; with 100 waiting, a further one fails and is logged as `LookupsBusy`. The server fetches the document an assistant names itself
-with, over HTTPS from the allowed hosts only, so it needs that way out. It does not start with
-`NODE_USE_ENV_PROXY`.
+Not usable yet: there is no screen to allow an assistant on. Leave `ACCOUNTING_ASSISTANTS` unset.
+With `on`, `/oauth/authorize`, `/oauth/token`, `/oauth/revoke`, `/api/mcp`,
+`/.well-known/oauth-authorization-server`, `/.well-known/oauth-protected-resource` and
+`/.well-known/oauth-protected-resource/api/mcp` answer. `/oauth/token`, `/oauth/revoke` and
+`/api/mcp` are the only requests taken without coming from the interface's own origin. One address
+may ask `/oauth/authorize` as often as it may start a sign-in, and the others as often as `/api`;
+all addresses together get ten times that. The `/oauth` paths and the first metadata address refuse
+in OAuth's own shape, `temporarily_unavailable` for a 429. Tokens are looked up two at a time, apart
+from the sign-in's own lookups; with 100 waiting, a further one fails and is logged as
+`LookupsBusy`. The server fetches the document an assistant names itself with, over HTTPS from the
+allowed hosts only, so it needs that way out. It does not start with `NODE_USE_ENV_PROXY`.
+
+An allowed assistant calls `POST /api/mcp` (Model Context Protocol 2025-11-25 and 2026-07-28) with
+its token. It takes no cookie, and no other route takes the token. It can only read:
+
+| Access | Tools |
+|---|---|
+| `books.reports` | `list_accounts`, `trial_balance`, `account_lines`, `profit_and_loss`, `balance_sheet` |
+| `books.bank` | `list_bank_accounts`, `list_bank_lines` |
+
+`account_lines` gives descriptions, contacts, notes and documents only with `books.bank` too. A tool
+needs both the access the user allowed and the permission of the user's role. One connection may make
+60 requests a minute, two at once, of at most 32 KiB; a list comes in pages of 100 and an answer is at
+most 256 KiB, so a page of account lines too large for that comes with 20. Text in an answer has control
+characters replaced by spaces and is cut at 500 characters. Each request is logged with the tool, tenant, user, connection, status and time, without
+arguments or results.
 
 An assistant's sign-in ends at `/api/assistants/requests/<id>`, which sends the browser to the
 screen that is still to come. Only a signed-in user can allow it, with a code from their

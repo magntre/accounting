@@ -91,14 +91,18 @@ export function assistantStore(database: Database, now: () => Date, lookups: Gat
   };
 }
 
-export async function mayAssist(database: Database, account: string): Promise<boolean> {
+export async function roleOf(database: Database, account: string): Promise<string | undefined> {
   const [tenant, user] = account.split('.');
-  if (!tenant || !isTenant(tenant) || !user) return false;
+  if (!tenant || !isTenant(tenant) || !user) return undefined;
   return database.withTenant(tenant, async (client) => {
-    const { rows } = await client.query('SELECT 1 FROM users WHERE tenant_id = $1 AND id::text = $2 AND disabled_at IS NULL', [
-      tenant,
-      user,
-    ]);
-    return rows.length > 0;
+    const { rows } = await client.query<{ role: string }>(
+      'SELECT role FROM users WHERE tenant_id = $1 AND id::text = $2 AND disabled_at IS NULL',
+      [tenant, user],
+    );
+    return rows[0]?.role;
   });
+}
+
+export async function mayAssist(database: Database, account: string): Promise<boolean> {
+  return (await roleOf(database, account)) !== undefined;
 }
