@@ -54,10 +54,12 @@ export type Drawn = { account: string; currency: string; amount: bigint; value: 
 export type Payouts = { clearing: string; result?: string; released: Map<number, Covered> };
 
 export type Paid = Allocation & { position: number; taxCurrency: string };
+export type Exchange = { currency: string; rows: Map<number, bigint>; line?: bigint };
 export type Coding = {
   lines: EntryPart[];
   rows: TaxRow[];
   paid: Paid[];
+  exchange: Exchange;
   warnings: string[];
   hints: string[];
   carried?: bigint;
@@ -248,6 +250,7 @@ export function judgeCoding(parts: Part[], given: Given): Coding | Refused {
   };
   const open = new Map(documents.map((document) => [document.id, document]));
   const paid: Paid[] = [];
+  const exchange: Exchange = { currency: homeCurrency, rows: new Map() };
   const saleCodes = new Set(
     settings && country.tax.codes(settings).filter(({ direction }) => direction === 'sale').map(({ code }) => code),
   );
@@ -412,6 +415,7 @@ export function judgeCoding(parts: Part[], given: Given): Coding | Refused {
           bad('amount', 'too_large', 'the home value of the amount is too large');
           continue;
         }
+        exchange.rows.set(position, after - before - homeValue);
         revalued = (revalued ?? 0n) + after - before - homeValue;
         valued += homeValue;
         settledAbroad += settles.amount;
@@ -426,6 +430,7 @@ export function judgeCoding(parts: Part[], given: Given): Coding | Refused {
       }
       settling.push(...entryPart(clearing.id, settles.amount, 'debit').map(inDocument));
       lines.push(...entryPart(result?.id ?? '', difference, 'debit'));
+      exchange.rows.set(position, -difference);
       continue;
     }
     const account = known.get(part.account);
@@ -486,6 +491,11 @@ export function judgeCoding(parts: Part[], given: Given): Coding | Refused {
       ...(drawn ? entryPart(drawn.account, drawn.amount, 'credit') : []),
       ...entryPart(clearing, line.amount - (drawn?.amount ?? 0n) - settledAbroad, 'credit'),
     ];
+    if (foreign.carried !== undefined || share !== undefined) {
+      exchange.rows.clear();
+      if (parts.length === 1 && paid.length) exchange.rows.set(paid[0]!.position, difference);
+      else exchange.line = difference;
+    }
     const passed = carried - (drawn?.value ?? 0n);
     const home = [...entryPart(clearing, passed, 'debit'), ...lines, ...entryPart(result!, difference, 'credit')];
     lines.splice(0, lines.length, ...money.map((each) => ({ ...each, currency: line.currency })));
@@ -494,5 +504,5 @@ export function judgeCoding(parts: Part[], given: Given): Coding | Refused {
   lines.push(...settling);
   const sales = rows.some((row) => row.direction === 'sale' && row.gross > 0n);
   const hint = "A customer paying an invoice, or a payout from a payment gateway, is not a new sale, so do not use a sales account. Choose the invoice it pays. For a payout, or for an invoice another system sent, choose the gateway's clearing account.";
-  return { lines, rows, paid, warnings, hints: sales ? [hint] : [], carried, drawn: taken };
+  return { lines, rows, paid, exchange, warnings, hints: sales ? [hint] : [], carried, drawn: taken };
 }

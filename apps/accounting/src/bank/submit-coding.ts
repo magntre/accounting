@@ -7,12 +7,23 @@ import { isTenant as isUuid, type Database } from '../database/database.ts';
 import { refused, type Refused } from '../refusal.ts';
 import { record } from '../users/events.ts';
 import type { Annotation } from './annotation.ts';
-import { planCoding, planDigest, saveCoding, storedLine } from './coding.ts';
+import { planCoding, planDigest, saveCoding, storedLine, type Planned } from './coding.ts';
 import type { Part } from './parts.ts';
 
 const moneyIn = (currency: string) => (amount: bigint | string) => ({ amount: String(amount), currency });
 
 type Asked = { tenant: string; line: string; parts: Part[]; maxAgeDays: number; about?: Annotation; late?: Late; digest?: typeof planDigest };
+
+export function settledOf({ paid, exchange }: Pick<Planned, 'paid' | 'exchange'>): Pick<CodingPlan, 'paid' | 'exchange'> {
+  const exchanged = (gain?: bigint) => (gain ? { exchange: moneyIn(exchange.currency)(gain) } : {});
+  return {
+    paid: paid.map(({ position, kind, number, amount, currency, tax, taxCurrency }) => {
+      const own = exchanged(exchange.rows.get(position));
+      return { row: position, kind, number, amount: moneyIn(currency)(amount), tax: moneyIn(taxCurrency)(tax), ...own };
+    }),
+    ...exchanged(exchange.line),
+  };
+}
 
 export async function shownPlan(database: Database, { tenant, line, parts, maxAgeDays, about, late = {}, digest = planDigest }: Asked): Promise<CodingPlan | Refused> {
   const planned = await onFirstOpenDay(late, (on) => planCoding(database, tenant, line, parts, maxAgeDays, about, on));
@@ -35,9 +46,7 @@ export async function shownPlan(database: Database, { tenant, line, parts, maxAg
     tax: planned.rows.map(({ position, code, net, tax, gross }) => {
       return { row: position, code, net: money(net), tax: money(tax), gross: money(gross) };
     }),
-    paid: planned.paid.map(({ position, kind, number, amount, currency, tax, taxCurrency }) => {
-      return { row: position, kind, number, amount: moneyIn(currency)(amount), tax: moneyIn(taxCurrency)(tax) };
-    }),
+    ...settledOf(planned),
     contact: planned.contact ? { id: planned.contact.id ?? null, name: planned.contact.name } : null,
     note: planned.note ?? null,
     warnings: planned.warnings,
