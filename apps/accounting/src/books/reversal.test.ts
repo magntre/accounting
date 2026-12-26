@@ -16,6 +16,7 @@ test('only a booked posting that is not itself a reversal is reversed, under its
   assert.equal(reversalKey(booked.key), 'acc:opening/1/void');
   assert.equal(judgeReversal(booked), undefined);
   const code = (original?: Original) => judgeReversal(original)!.refused[0].code;
+  assert.equal(code({ ...booked, undone: true, disputed: true }), 'conflicted');
   assert.equal(code(undefined), 'no_posting');
   assert.equal(code({ ...booked, kind: 'reversal' }), 'reversal');
   assert.equal(code({ ...booked, refusedAsReversed: 'ALREADY_REVERSED by theirs' }), 'already_reversed');

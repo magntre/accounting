@@ -10,7 +10,7 @@ import { today } from '../dates.ts';
 import { refused, type Refused } from '../refusal.ts';
 import { record, type Actor } from '../users/events.ts';
 import { supplyInfoNow } from './returns.ts';
-import { notReversed, standingWriteOff } from './written-off.ts';
+import { notTakenBack, standingWriteOff } from './written-off.ts';
 
 export type WriteOff = { id: string; due: string; reason: string };
 
@@ -49,7 +49,7 @@ export function judgeWriteOff(due: Due): Refused | undefined {
 async function dueOf(client: PoolClient, tenant: string, document: string, due: string): Promise<Due | undefined> {
   const { rows } = await client.query<Omit<Due, 'tax'> & { tax: string }>(
     `SELECT c.kind = 'bill' AS bill, l.account_id AS account, d.home_tax::text AS tax, t.direction = 'purchase' AS purchase,
-       p.state, p.reverses_posting_id IS NOT NULL OR NOT ${notReversed('p')} AS undone,
+       p.state, p.reverses_posting_id IS NOT NULL OR NOT ${notTakenBack('p')} AS undone,
        ${supplyInfoNow} AS "supplyInfo",
        EXISTS (SELECT FROM return_items i WHERE i.tenant_id = d.tenant_id AND i.due_id = d.id AND i.released_at IS NULL) AS claimed,
        (${standingWriteOff('d')}) AS written
@@ -67,7 +67,7 @@ async function dueOf(client: PoolClient, tenant: string, document: string, due: 
 
 async function save(client: PoolClient, tenant: string, document: string, asked: WriteOff, given: By): Promise<Written> {
   const earlier = await client.query<{ same: boolean }>(
-    `SELECT w.due_id = $3 AND w.document_id = $4 AND w.reason = $5 AND p.state <> 'refused' AND ${notReversed('p')} AS same
+    `SELECT w.due_id = $3 AND w.document_id = $4 AND w.reason = $5 AND p.state <> 'refused' AND ${notTakenBack('p')} AS same
      FROM tax_write_offs w JOIN postings p ON p.tenant_id = w.tenant_id AND p.id = w.posting_id
      WHERE w.tenant_id = $1 AND w.id = $2`,
     [tenant, asked.id, asked.due, document, asked.reason],
