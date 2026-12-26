@@ -31,6 +31,9 @@ function assistants(env: Env): WebSettings['assistants'] {
   if (!clientHosts.every((name) => host.test(name))) {
     throw new SettingsError('ACCOUNTING_ASSISTANT_HOSTS must be host names in lower case, separated by commas');
   }
+  if (!env.ACCOUNTING_AUTHENTICATOR_KEY_FILE) {
+    throw new SettingsError('ACCOUNTING_ASSISTANTS needs ACCOUNTING_AUTHENTICATOR_KEY_FILE');
+  }
   return { clientHosts };
 }
 

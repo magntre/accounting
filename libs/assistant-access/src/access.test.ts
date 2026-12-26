@@ -65,10 +65,20 @@ const access = assistantAccess({
 });
 
 const server = createServer((request, response) => {
-  if (request.url!.startsWith('/assistant/consent/') && request.method === 'POST') {
-    return void access.allow(request, response, 'tenant.user', ['books.reports', 'books.bank']).catch((error: Error) => {
-      response.writeHead(500).end(error.message);
-    });
+  if (request.url!.startsWith('/assistant/consent/') && request.method !== 'POST') {
+    const id = request.url!.split('/').at(-1)!;
+    const answer = request.method === 'PUT' ? access.cancel(request, response, id) : access.asked(request, response, id);
+    return void answer.then((found) => response.writeHead(found ? 200 : 404).end(JSON.stringify(found)));
+  }
+  if (request.url!.startsWith('/assistant/consent/')) {
+    const [id, refuse] = request.url!.split('/').at(-1)!.split('?');
+    return void access
+      .allow(request, response, id!, 'tenant.user', ['books.reports', 'books.bank'], async () => {
+        if (refuse === 'fail') throw new Error('not recorded');
+        return refuse !== 'refuse';
+      })
+      .then((redirect) => response.writeHead(redirect ? 303 : redirect === false ? 409 : 404, redirect ? { location: redirect } : {}).end())
+      .catch((error: Error) => void response.writeHead(500).end(error.message));
   }
   void access.handle(request, response);
 });
@@ -191,8 +201,47 @@ test('a user switched off before allowing gets no code', async (t) => {
   const consent = (await visit(ask(web, 'https://assistant.example/callback').path)).headers.get('location')!;
   const resume = (await visit(consent, 'POST')).headers.get('location')!;
   disabled = true;
-  const answer = await visit(resume);
-  assert.doesNotMatch(answer.headers.get('location') ?? '', /[?&]code=/);
+  failures.length = 0;
+  const back = new URL((await visit(resume)).headers.get('location')!);
+  assert.deepEqual([back.searchParams.get('error'), back.searchParams.get('code'), failures], ['access_denied', null, []]);
+});
+
+test('what is asked is told only to the browser that asked, by its own id', async () => {
+  const visit = browser();
+  const { path } = ask(web, 'https://assistant.example/callback', { scope: 'books.reports offline_access unknown' });
+  const consent = (await visit(path)).headers.get('location')!;
+  assert.deepEqual(await (await visit(consent)).json(), {
+    client: web,
+    name: 'An assistant',
+    redirectHost: 'assistant.example',
+    local: false,
+    scopes: ['books.reports'],
+  });
+  assert.equal((await visit('/assistant/consent/other')).status, 404);
+  assert.equal((await visit('/assistant/consent/other', 'POST')).status, 404);
+  assert.equal((await browser()(consent)).status, 404);
+  assert.equal((await browser()(consent, 'POST')).status, 404);
+});
+
+test('an allow that is not admitted leaves no grant and the request still open', async () => {
+  const visit = browser();
+  const consent = (await visit(ask(web, 'https://assistant.example/callback').path)).headers.get('location')!;
+  const held = rows.size;
+  assert.equal((await visit(`${consent}?refuse`, 'POST')).status, 409);
+  assert.equal(rows.size, held);
+  assert.equal((await visit(`${consent}?fail`, 'POST')).status, 500);
+  assert.equal(rows.size, held);
+  assert.equal((await visit(consent)).status, 200);
+});
+
+test('a cancelled request goes back without a code', async () => {
+  const visit = browser();
+  const consent = (await visit(ask(web, 'https://assistant.example/callback').path)).headers.get('location')!;
+  const { redirectHost } = (await (await visit(consent)).json()) as { redirectHost: string };
+  assert.equal(redirectHost, 'assistant.example');
+  const resume = (await (await visit(consent, 'PUT')).json()) as string;
+  const back = new URL((await visit(resume)).headers.get('location')!);
+  assert.deepEqual([back.searchParams.get('error'), back.searchParams.get('code'), back.searchParams.get('state')], ['access_denied', null, 's1']);
 });
 
 test('an environment proxy stops the start', (t) => {

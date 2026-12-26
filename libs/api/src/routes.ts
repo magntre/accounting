@@ -9,6 +9,10 @@ export const routes = {
   authenticatorConfirm: 'api/session/authenticator/confirm',
   authenticatorSeen: 'api/session/authenticator/seen',
   unlock: 'api/session/unlock',
+  assistantRequest: 'api/assistants/requests/:request',
+  assistantRequestDetails: 'api/assistants/requests/:request/details',
+  assistantRequestAllow: 'api/assistants/requests/:request/allow',
+  assistantRequestCancel: 'api/assistants/requests/:request/cancel',
   accounts: 'api/accounts',
   accountsImport: 'api/accounts/import',
   opening: 'api/opening',
@@ -100,6 +104,22 @@ export type AuthenticatorRefusal =
   | 'code_wait'
   | 'code_refused'
   | 'not_started';
+
+export type AssistantScope = 'books.reports' | 'books.bank' | 'books.prepare';
+
+export type AssistantRequest = {
+  client: string;
+  name: string | null;
+  redirectHost: string;
+  local: boolean;
+  scopes: AssistantScope[];
+};
+
+export type AssistantAllow = { code: string; ticked: AssistantScope[] };
+
+export type AssistantAnswer = { redirect: string };
+
+export type AssistantRefusal = 'too_many_connections';
 
 export type Enrolled = { replaced: boolean };
 

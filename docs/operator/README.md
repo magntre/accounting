@@ -116,7 +116,7 @@ its query, headers, body or an error's message.
 
 ### AI assistants
 
-Not usable yet: no user can allow an assistant and there is nothing for one to call. Leave
+Not usable yet: there is no screen to allow an assistant on and nothing for one to call. Leave
 `ACCOUNTING_ASSISTANTS` unset. With `on`, `/oauth/authorize`, `/oauth/token`, `/oauth/revoke` and
 `/.well-known/oauth-authorization-server` answer. `/oauth/token` and `/oauth/revoke` are the only
 requests that change anything without coming from the interface's own origin. One address may ask
@@ -125,6 +125,12 @@ addresses together get ten times that. These four refuse in OAuth's own shape, `
 sign-in's own lookups; with 100 waiting, a further one fails and is logged as `LookupsBusy`. The server fetches the document an assistant names itself
 with, over HTTPS from the allowed hosts only, so it needs that way out. It does not start with
 `NODE_USE_ENV_PROXY`.
+
+An assistant's sign-in ends at `/api/assistants/requests/<id>`, which sends the browser to the
+screen that is still to come. Only a signed-in user can allow it, with a code from their
+authenticator app, so the server does not start with assistants on and no
+`ACCOUNTING_AUTHENTICATOR_KEY_FILE`. A user holds at most five connections. Allowing and
+cancelling are recorded in `events`, naming the assistant and the access.
 
 ### Visitors' addresses in the log
 
