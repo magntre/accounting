@@ -24,6 +24,7 @@ import { listRefused } from '../../src/menu/refused.ts';
 import { taxReturnPreview } from '../../src/tax/returns.ts';
 import { owedSummary } from '../../src/reports/owed-summary.ts';
 import { setTax } from '../../src/tax/settings.ts';
+import { fxPosition } from '../../src/reports/fx-position.ts';
 
 const name = `test_${randomUUID().replaceAll('-', '')}`;
 const at = (user: string, database = name) => ({ connectionString: `postgres://${user}@postgres:5432/${database}` });
@@ -568,6 +569,14 @@ test('a zero-rated invoice in US dollars waits for its rate, and its NZ value is
   assert.equal((await send('usd-1', 'INV-U1', paid, abroad, '2026-07-09T02:00:00Z')).reason, 'NO_RATE');
   await rateOf('2026-07-09', '0.46');
   await release();
+  const position = async (date: string) => {
+    const found = await fxPosition(server, tenant, date, 30);
+    assert.ok(!('refused' in found), JSON.stringify(found));
+    return found.rows.map(({ kind, balance, carried, difference }) => [kind, balance.amount, carried.amount, difference.amount]);
+  };
+  assert.deepEqual(await position('2026-07-09'), [['account', '5000', '10870', '0'], ['receivable', '6500', '13000', '1130']]);
+  assert.deepEqual(await position('2026-07-08'), [['receivable', '11500', '23000', '0']]);
+  assert.deepEqual(await position('2026-07-01'), []);
   const rest = [...paid, { ...payment('usd-p2', '6500'), amount: usd('6500') }];
   assert.equal((await send('usd-1', 'INV-U1', rest, abroad, '2026-07-09T03:00:00Z')).outcome, 'ACCEPTED');
 

@@ -2,7 +2,7 @@ import { Body, Controller, Get, HttpCode, Inject, Post, Query, Req, Res } from '
 import {
   routes,
   type AccountLinesPage,
-  type BalanceSheet,
+  type BalanceSheet, type FxPosition,
   type Owed,
   type OwedSummary,
   type ProfitAndLoss,
@@ -15,8 +15,9 @@ import {
 import { Database } from '../database/database.ts';
 import type { RateSettings } from '../fx/settings.ts';
 import type { Refused } from '../refusal.ts';
-import { accountLinesCsv, balanceSheetCsv, generalLedgerCsv, owedCsv, profitAndLossCsv, trialBalanceCsv } from '../reports/export.ts';
+import { accountLinesCsv, balanceSheetCsv, fxPositionCsv, generalLedgerCsv, owedCsv, profitAndLossCsv, trialBalanceCsv } from '../reports/export.ts';
 import { balanceSheet } from '../reports/balance-sheet.ts';
+import { fxPosition } from '../reports/fx-position.ts';
 import { generalLedger } from '../reports/general-ledger.ts';
 import { owed } from '../reports/owed.ts';
 import { owedSummary } from '../reports/owed-summary.ts';
@@ -33,12 +34,14 @@ import {
   changeReportLines,
   exportAccountLines,
   exportBalanceSheet,
+  exportFxPosition,
   exportGeneralLedger,
   exportOwed,
   exportProfitAndLoss,
   exportTrialBalance,
   readAccountLines,
   readBalanceSheet,
+  readFxPosition,
   readProfitAndLoss,
   readOwed,
   readOwedSummary,
@@ -229,6 +232,22 @@ export class ReportsController {
   ): Promise<string> {
     const found = await this.balanceSheet(request, query);
     return download(response, 'balance-sheet.csv', balanceSheetCsv(found));
+  }
+
+  @Get(routes.fxPosition)
+  @Needs(readFxPosition)
+  async fxPosition(@Req() request: SignedInRequest, @Query() query: Params): Promise<FxPosition> {
+    return answered(await fxPosition(this.#database, request.session!.tenant, asDate(query.date), this.#rates.maxAgeDays));
+  }
+
+  @Get(routes.fxPositionExport)
+  @Needs(exportFxPosition)
+  async fxPositionExport(
+    @Req() request: SignedInRequest,
+    @Query() query: Params,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<string> {
+    return download(response, 'fx-position.csv', fxPositionCsv(await this.fxPosition(request, query)));
   }
 
   @Get(routes.owed)

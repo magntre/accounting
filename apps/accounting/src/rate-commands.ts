@@ -7,6 +7,8 @@ import { rateSettings } from './fx/settings.ts';
 import { isDate } from './dates.ts';
 import { foreignCurrencies } from './money.ts';
 import { refused } from './refusal.ts';
+import { fxPositionCsv } from './reports/export.ts';
+import { fxPosition } from './reports/fx-position.ts';
 import type { Env } from './settings.ts';
 
 type Run = { database: Database; tenant: string; by?: string; confirmed: boolean; env: Env };
@@ -83,4 +85,20 @@ const list: Command = {
   },
 };
 
-export const rateCommands: Record<string, Command> = { 'rates import': importFile, 'rates add': add, 'rates list': list };
+const position: Command = {
+  required: ['tenant', 'date'],
+  act: async ({ database }, { tenant, date }, output, _host, env) => {
+    if (!isDate(date!)) return refuse(refused({ code: 'bad_date', message: '--date is a day as YYYY-MM-DD' }), output);
+    const found = await fxPosition(database, tenant!, date!, rateSettings(env).maxAgeDays);
+    if ('refused' in found) return refuse(found, output);
+    output.say(fxPositionCsv(found).trimEnd());
+    return exit.done;
+  },
+};
+
+export const rateCommands: Record<string, Command> = {
+  'rates import': importFile,
+  'rates add': add,
+  'rates list': list,
+  'fx position': position,
+};

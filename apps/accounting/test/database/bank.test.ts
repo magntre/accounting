@@ -23,6 +23,7 @@ import { Database } from '../../src/database/database.ts';
 import { loadMigrations, migrate } from '../../src/database/migrations.ts';
 import { postingStore } from '../../src/outbox/store.ts';
 import { postedByEntry } from '../../src/reports/reports.ts';
+import { fxPosition } from '../../src/reports/fx-position.ts';
 
 const name = `test_${randomUUID().replaceAll('-', '')}`;
 const at = (user: string, database = name) => ({ connectionString: `postgres://${user}@postgres:5432/${database}` });
@@ -308,6 +309,15 @@ test('an opening balance in another currency is posted with its movement, and bo
   assert.equal(typeof other === 'string' ? other : other.refused[0].code, 'opening_exists');
   const held = () => inTenant(`SELECT sum(foreign_amount)::int AS usd, sum(home_amount)::int AS nzd FROM money_movements`, tenant);
   assert.deepEqual(await held(), [{ usd: 100000, nzd: 160000 }]);
+  const early = await fxPosition(server, tenant, '2026-03-30', 4);
+  assert.equal('refused' in early && early.refused[0].code, 'before_opening');
+  const unrated = await fxPosition(server, tenant, '2026-03-31', 4);
+  assert.equal('refused' in unrated && unrated.refused[0].code, 'no_rate');
+  await server.withTenant(tenant, (client) => client.query(`INSERT INTO rates (tenant_id, operator, currency, rate_date, number, quoted, quote, source)
+    VALUES ('${tenant}', 'tester', 'USD', '2026-03-31', 1, 1.8, 'home_per_foreign', 'typed')`));
+  const position = await fxPosition(server, tenant, '2026-03-31', 4);
+  assert.ok(!('refused' in position), JSON.stringify(position));
+  assert.deepEqual(position.rows.map(({ code, carried, difference }) => [code, carried.amount, difference.amount]), [['190', '160000', '20000']]);
   await postingStore(server, tenant).settle(id, { state: 'booked', entryId: 'opened' });
   const original = await planReversal(server, tenant, 'acc:opening/1');
   assert.ok(!('refused' in original), JSON.stringify(original));

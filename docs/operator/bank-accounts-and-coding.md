@@ -330,3 +330,28 @@ that have a rate at a time. `next`, when it is not null, is the `before` to ask 
 the older ones with. A currency or `before` it cannot read answers 400. No screen
 uses these yet. `serve` reads the [rate settings](database-and-settings.md#settings) and does not start on one it
 cannot read.
+
+## The position at a date
+
+```sh
+books fx position --tenant <tenant> --date 2026-03-31
+```
+
+It prints, as CSV, one line for each bank or gateway clearing account in another
+currency and each of receivables and payables per currency: the balance at the end
+of the date, the value the books carry it at in New Zealand dollars, the rate of
+that date with the day and source of the rate, the value at that rate, and the
+difference. A difference above zero is a gain and below zero a loss, so a payable
+that would now cost more is below zero. A last line totals the differences.
+What is owed to suppliers is shown as a positive balance, and a balance of zero
+that carries nothing has no line.
+
+Nothing is posted and no income tax is worked out. If income tax spreads the
+difference over years, the accountant does that from these figures. A currency with
+no rate for the date or the days before it refuses the whole report.
+
+The figures are read from accounting's own records, not from the ledger. A posting
+the ledger refused or holds differently is left out, and the note column counts the
+postings up to the date that are not booked. A posting still waiting for the ledger
+is in the figures. Open documents are those loaded or booked with a date up to the
+one asked.
