@@ -1,0 +1,73 @@
+import type { runPage, runsPage } from '../../../../payroll-nz/src/views/pay-runs.ts';
+import { formatFigure } from '../../../../../libs/web/src/format.ts';
+import type { Wire } from '../days.ts';
+
+export type Runs = Wire<ReturnType<typeof runsPage>>;
+export type Run = Wire<ReturnType<typeof runPage>>;
+export type Summary = Run['run'];
+
+export const frequencyNames: Readonly<Record<Summary['frequency'], string>> = {
+  weekly: 'Weekly',
+  fortnightly: 'Every two weeks',
+  'four-weekly': 'Every four weeks',
+  monthly: 'Monthly',
+};
+
+export type Calculation = {
+  frequency: string;
+  from: string;
+  payDate: string;
+  anniversaryDayInPeriod: boolean;
+  replaces?: string;
+};
+
+export function calculationOf(typed: Calculation): Calculation | string {
+  if (!typed.from) return 'Choose the first day of the period.';
+  return typed.payDate ? typed : 'Choose the pay date.';
+}
+
+export const again = ({ id, frequency, from, payDate }: Summary): Calculation => ({
+  frequency,
+  from,
+  payDate,
+  anniversaryDayInPeriod: false,
+  replaces: id,
+});
+
+export const money = ({ minor }: { minor: string }) => `$${formatFigure(minor, 2)}`;
+
+export function worked(minutes: string): string {
+  const value = BigInt(minutes);
+  const rest = value % 60n;
+  return rest ? `${value / 60n} h ${rest} min` : `${value / 60n} h`;
+}
+
+export function standingOf({ approvedBy, replaced }: Pick<Summary, 'approvedBy' | 'replaced'>): string {
+  if (replaced) return 'Replaced';
+  return approvedBy === null ? 'Waiting' : 'Approved';
+}
+
+const refusals: Readonly<Record<string, string>> = {
+  not_worked_out: 'This run cannot be worked out yet.',
+  already_paid: 'A run already pays some of these for those days. Open that run and calculate it again.',
+  unknown_run: 'There is no such run.',
+  not_current: 'This run has been replaced already. Look again.',
+  other_period: 'A run is replaced by one for the same pay cycle and period.',
+  would_drop: 'Someone the old run pays is not in the new one, and a run cannot take a pay back yet.',
+  not_waiting: 'This run no longer waits for approval. Look again.',
+  changed: 'The records have changed since this was calculated. Calculate it again.',
+  own_entry: 'Another owner has to approve a run you calculated.',
+  unreachable: 'The app is not answering. It may still have been done: look before you do it again.',
+  forbidden: 'Only an owner may see or do this.',
+};
+
+export type Problem = { readonly problem: string; readonly reasons: readonly string[] };
+
+type Failure = { code: string; details: readonly { code: string; value?: string }[]; requestId: string };
+
+export function payProblem({ code, details, requestId }: Failure): Problem {
+  const reason = details[0]?.code ?? code;
+  const reasons = details.flatMap(({ value }) => (value === undefined ? [] : [value]));
+  if (Object.hasOwn(refusals, reason)) return { problem: refusals[reason]!, reasons };
+  return { problem: requestId ? `That did not work. Try again. Reference: ${requestId}` : 'That did not work. Try again.', reasons };
+}

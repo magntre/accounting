@@ -1,5 +1,6 @@
 import type { Entry, Week } from './hours/hours.ts';
 import type { Entry as Leave, Period } from './leave/leave.ts';
+import type { Calculation, Run, Runs } from './runs/runs.ts';
 import type { SessionView } from '../../../payroll-nz/src/views/session.ts';
 import { badAnswer, Api as BrowserApi } from '../../../../libs/web/src/api.ts';
 import { signInRoutes } from '../../../../libs/web/src/routes.ts';
@@ -43,5 +44,28 @@ export class Api extends BrowserApi {
 
   async approveLeave(ids: readonly string[]): Promise<void> {
     await this.post('/api/leave/approvals', { ids });
+  }
+
+  async runs(before?: string): Promise<Runs> {
+    const query = before === undefined ? '' : `?${new URLSearchParams({ before })}`;
+    const body = (await this.call('GET', `/api/pay-runs${query}`)) as Partial<Runs> | undefined;
+    if (!Array.isArray(body?.runs)) throw badAnswer();
+    return body as Runs;
+  }
+
+  async run(id: string): Promise<Run> {
+    const body = (await this.call('GET', `/api/pay-run?${new URLSearchParams({ id })}`)) as Partial<Run> | undefined;
+    if (typeof body?.run?.id !== 'string' || !Array.isArray(body.pays) || !Array.isArray(body.withoutHours)) throw badAnswer();
+    return body as Run;
+  }
+
+  async calculate(asked: Calculation): Promise<string> {
+    const body = (await this.post('/api/pay-runs', asked)) as { id?: unknown } | undefined;
+    if (typeof body?.id !== 'string') throw badAnswer();
+    return body.id;
+  }
+
+  async approveRun(id: string): Promise<void> {
+    await this.post('/api/pay-runs/approvals', { id });
   }
 }

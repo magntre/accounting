@@ -55,3 +55,10 @@ test('leave is asked for, entered and approved on its own routes, and a period t
     await assert.rejects(answering({ ...period, [missing]: undefined }).leave(), { code: 'bad_answer' });
   }
 });
+
+test('pay runs are taken only whole, and a calculation only with the new run named', async () => {
+  const run = { run: { id: 'r' }, pays: [], withoutHours: [] };
+  await assert.rejects(answering({ next: null }).runs(), { code: 'bad_answer' });
+  for (const missing of ['run', 'pays', 'withoutHours']) await assert.rejects(answering({ ...run, [missing]: undefined }).run('r'), { code: 'bad_answer' });
+  await assert.rejects(answering({}).calculate({ frequency: 'weekly', from: '2027-03-01', payDate: '2027-03-10', anniversaryDayInPeriod: false }), { code: 'bad_answer' });
+});
