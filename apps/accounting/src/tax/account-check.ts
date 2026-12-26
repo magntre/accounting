@@ -5,7 +5,7 @@ import { CallError } from '../../../../libs/platform-target/src/index.ts';
 import type { Day } from '../countries/tax.ts';
 import type { Database } from '../database/database.ts';
 import { refused, type Refused } from '../refusal.ts';
-import { bookedLater, lateRows, type LateRow } from '../reports/booked-later.ts';
+import { billBookedAfter, bookedLater, lateRows, type LateRow } from '../reports/booked-later.ts';
 import { books } from '../reports/reports.ts';
 import type { ChartAccount, Reads } from '../reports/trial-balance.ts';
 import { counts } from './filed.ts';
@@ -138,7 +138,8 @@ export const pendingUpTo = `SELECT coalesce(sum(${signed('(t.home_tax - coalesce
   LEFT JOIN LATERAL (SELECT sum(c.tax) AS tax FROM (${creditsOf}) c
     JOIN postings p ON p.tenant_id = c.tenant_id AND p.id = c.posting_id AND p.state = 'booked' AND p.posting_date <= $2
     WHERE c.tenant_id = t.tenant_id AND c.document_id = t.document_id AND c.position = t.position) n ON true
-  WHERE t.tenant_id = $1 AND c.removed_at IS NULL AND c.document_date <= $2`;
+  WHERE t.tenant_id = $1 AND c.removed_at IS NULL AND c.document_date <= $2
+    AND NOT ${billBookedAfter('c', '$2')}`;
 
 type Account = ChartAccount & { role: string | null };
 

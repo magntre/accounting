@@ -48,6 +48,10 @@ currency](coding-bank-lines.md#a-line-of-a-us-dollar-or-euro-account). A payment
 from your NZ dollar account cannot be coded in the browser yet: the person who
 runs the server [does that](../operator/bank-accounts-and-coding.md#paying-a-document-in-eur-or-usd).
 
+If the books are locked on the bill's date, nothing is approved yet: the refusal
+names the first open day. The bill keeps its date; only the entry in the books is
+made on that day. The page has no button for that day yet.
+
 ## Discarding a draft
 
 Choose **Discard draft**, then **Discard it**. It cannot be brought back. You

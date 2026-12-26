@@ -4,7 +4,7 @@ import type { Database } from '../database/database.ts';
 import type { Kind } from '../documents/items.ts';
 import { decimalsOf } from '../money.ts';
 import { refused, type Refused } from '../refusal.ts';
-import { bookedLater, lateRows, type LateRow } from './booked-later.ts';
+import { billBookedAfter, bookedLater, lateRows, type LateRow } from './booked-later.ts';
 import { books } from './reports.ts';
 import { readRows, type ChartAccount, type Read, type Reads } from './trial-balance.ts';
 
@@ -157,7 +157,7 @@ const standing = (documents: string) => `SELECT ${listed}, d.source_id IS NOT NU
   ORDER BY d.document_date DESC, d.id DESC`;
 
 const unsettled = `SELECT * FROM documents WHERE tenant_id = $1 AND removed_at IS NULL AND document_date <= $2
-      AND (settled_on IS NULL OR settled_on > $2)`;
+      AND (settled_on IS NULL OR settled_on > $2) AND NOT ${billBookedAfter('documents', '$2')}`;
 
 export const everyOpenOn = `SELECT id, kind, number, party, date, "dueDate", currency,
     (total::numeric - credited::numeric)::text AS total, paid, "notBooked"

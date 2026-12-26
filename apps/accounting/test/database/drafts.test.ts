@@ -16,6 +16,9 @@ import { exit, run, type Host } from '../../src/commands.ts';
 import { shownPlan } from '../../src/bank/submit-coding.ts';
 import { planReversal, saveReversal } from '../../src/books/reversal.ts';
 import { listRefused } from '../../src/menu/refused.ts';
+import { lateRows } from '../../src/reports/booked-later.ts';
+import { everyOpenOn } from '../../src/reports/owed.ts';
+import { pendingUpTo } from '../../src/tax/account-check.ts';
 import { removeItem } from '../../src/documents/open-items.ts';
 import { changeDraft, createDraft, discardDraft, findDraft, listDrafts, readFields } from '../../src/documents/drafts.ts';
 
@@ -411,6 +414,47 @@ test('a bill in dollars keeps its rate and the home value of its lines and tax',
       { currency: 'USD', rated: '2027-03-31', gross: 11500, home_net: 20000, home_tax: 3000, home_gross: 23000, taxHome: 23000, source: 'typed' },
     ]);
   });
+});
+
+test('a bill dated in a locked period is booked on the first open day, and reports to the lock leave it for that day', async () => {
+  const id = randomUUID();
+  const lines = [{ account: '400', amount: '11500', taxCode: 'standard_purchase', tax: '1500' }];
+  await createDraft(server, mine, id, readFields({ supplier: 'Behind', number: 'l1', date: '2027-04-01', lines })!, context);
+  const asked = { id, revision: 1, supplyInfo: 'held' as const };
+  const lockedThrough = '2027-04-30';
+  const reports = (date: string) =>
+    server.withTenant(mine, async (client) => ({
+      owed: (await client.query<{ id: string }>(everyOpenOn, [mine, date])).rows.some((row) => row.id === id),
+      pending: BigInt((await client.query<{ pending: string }>(pendingUpTo, [mine, date])).rows[0]!.pending),
+      late: (await lateRows(client, mine, date)).map(({ role, date: dated, bookedOn, debit }) => [role, dated, bookedOn, debit]),
+    }));
+  const before = await reports(lockedThrough);
+
+  const planned = await planApproval(server, mine, asked, { ...context, lockedThrough });
+  assert.ok('entry' in planned, JSON.stringify(planned));
+  assert.deepEqual([planned.date, planned.moved], ['2027-04-01', { bookedOn: '2027-05-01' }]);
+  const later = await planApproval(server, mine, asked, { ...context, lockedThrough: '2028-03-31' });
+  assert.deepEqual('entry' in later && later.moved, { bookedOn: '2028-04-01', years: { counts: '2029-03-31', not: '2028-03-31' } });
+  const refusal = async (bookOn?: string) => {
+    const answer = await approveDraft(server, null, mine, { ...asked, lockedThrough, bookOn }, context);
+    return 'refused' in answer ? [answer.refused[0]!.code, answer.refused[0]!.value] : answer;
+  };
+  assert.deepEqual(await refusal(), ['period_locked', '2027-05-01']);
+  assert.deepEqual(await refusal('2027-05-02'), ['book_on', '2027-05-01']);
+  assert.deepEqual(await refusal('2027-05-01'), { id });
+  assert.deepEqual(await approveDraft(server, null, mine, { ...asked, lockedThrough: '2027-05-31' }, context), { id });
+
+  assert.deepEqual(await reports(lockedThrough), { ...before, late: [...before.late, ['payable', '2027-04-01', '2027-05-01', '-11500']] });
+  const open = await reports('2027-05-01');
+  assert.deepEqual([open.owed, open.pending - before.pending, open.late], [true, -1500n, []]);
+
+  await server.withTenant(mine, (client) =>
+    client.query(`UPDATE postings SET state = 'booked', entry_id = id::text WHERE external_id = $1`, [`acc:bill/${id}/1`]));
+  assert.deepEqual(await voidBill(server, null, mine, { id, reason: 'wrong supplier', lockedThrough }, context), { id });
+  assert.deepEqual(await reports(lockedThrough), before);
+  await server.withTenant(mine, (client) =>
+    client.query(`UPDATE postings SET state = 'refused', refusal = 'PERIOD_LOCKED' WHERE external_id = $1`, [`acc:bill/${id}/1/void`]));
+  assert.deepEqual((await reports(lockedThrough)).late.at(-1), ['payable', '2027-04-01', '2027-05-01', '-11500']);
 });
 
 async function command(line: string, input: string) {

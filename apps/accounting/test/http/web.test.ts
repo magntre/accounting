@@ -442,6 +442,8 @@ test('a journal and its undo are judged by the ledger’s lock and the day named
   const saved: unknown[][] = [];
   const written = { id: randomUUID(), date: '2026-03-28', reason: 'found later', state: 'booked', undo: null, writtenAt: new Date(0), lines: [] };
   const original = { id: randomUUID(), key: 'journal/x', kind: 'journal', date: '2026-03-28', state: 'booked', lines: 2, result: false, undone: false };
+  const line = { account: '600', amount: '100', taxCode: null, tax: null, description: null };
+  const draft = { id: randomUUID(), revision: 1, supplier: 'Sample Supplies', number: '7', date: '2026-03-28', dueDate: null, currency: 'NZD', reference: null, note: null, lines: [line], approved: false, contactId: null };
   const booking = {
     ...database,
     withTenant: async (_tenant: string, work: (client: object) => unknown) =>
@@ -449,7 +451,12 @@ test('a journal and its undo are judged by the ledger’s lock and the day named
         query: async (text: string, values?: unknown[]) => {
           if (text.startsWith('SELECT b.ledger_id')) return { rows: [{ ledger: 'ledger', account: 'ledger-100', timeZone: 'UTC' }] };
           if (text.startsWith('SELECT home_currency')) return { rows: [{ currency: 'NZD', timeZone: 'UTC' }] };
-          if (text.startsWith('SELECT a.id, a.code, a.type')) return { rows: [accounts[0], { id: 'a3', code: '600', type: 'expense', role: null }] };
+          if (/^SELECT a\.id, a\.code, (a\.name, )?a\.type/.test(text)) {
+            const control = ['payable', 'tax_pending'].map((role) => ({ id: role, code: role, name: role, type: 'liability', role }));
+            return { rows: [accounts[0], { id: 'a3', code: '600', name: 'Supplies', type: 'expense', role: null }, ...control] };
+          }
+          if (text.startsWith('SELECT id, revision')) return { rows: [draft] };
+          if (text.startsWith('SELECT FROM documents WHERE tenant_id = $1 AND (id = $2')) return { rows: [], rowCount: 0 };
           if (text.startsWith('SELECT split_part')) return { rows: [written] };
           if (text.startsWith('SELECT p.id, p.external_id')) return { rows: [original] };
           if (text.startsWith('SELECT d.removed_at IS NOT NULL')) return { rows: [{ removed: false, before: false, approved: true, paid: false }] };
@@ -489,6 +496,8 @@ test('a journal and its undo are judged by the ledger’s lock and the day named
     assert.deepEqual(JSON.parse((await post('g', `${undo}?dryRun=true`)).body), { moved });
     assert.deepEqual(JSON.parse((await post('a', '/api/journals?dryRun=true&bookOn=2026-04-01')).body), { ...planned, moved });
     assert.deepEqual(JSON.parse((await post('f', `${undo}?dryRun=true&bookOn=2026-04-01`)).body), { moved });
+    const bill = await send('POST', `/api/purchases/drafts/${draft.id}/approve/plan`, { ...json, cookie: `__Host-session=${'p'.repeat(43)}` }, '{"revision":1}');
+    assert.deepEqual(JSON.parse(bill.body).moved, moved);
     original.undone = true;
     assert.deepEqual(JSON.parse((await post('f', `${undo}?dryRun=true&bookOn=2026-04-01`)).body), {});
     original.undone = false;
@@ -513,6 +522,8 @@ test('a journal and its undo are judged by the ledger’s lock and the day named
     assert.deepEqual(details(await voided('l')), [{ code: 'period_locked', value: '2026-04-01' }]);
     reachable = false;
     assert.deepEqual(codeOf(await voided('m', '2026-04-01')), [503, 'unavailable']);
+    const approved = await send('POST', `/api/purchases/drafts/${randomUUID()}/approve`, { ...json, cookie: `__Host-session=${'o'.repeat(43)}` }, '{"revision":1,"bookOn":"2026-04-01"}');
+    assert.deepEqual(codeOf(approved), [503, 'unavailable']);
     assert.equal((await voided('n')).status, 200);
     assert.deepEqual(JSON.parse((await post('d', '/api/journals?dryRun=true')).body), planned);
     for (const [letter, path] of [['d', '/api/journals'], ['e', undo]]) {
@@ -1433,6 +1444,7 @@ test('a draft bill holds only fields that were checked, whatever the body also c
   for (const [index, anyway] of [' ', 'two\nlines', 1].entries()) {
     assert.equal(await approve(`approve-note-${index}`, { revision: 1, anyway }), 400);
   }
+  assert.equal(await approve('approve-day', { revision: 1, bookOn: 'soon' }), 400);
   assert.equal(await approve('approve-unknown', { revision: 1 }), 404);
   const undo = async (letter: string, body: object) =>
     (await send('POST', `/api/purchases/bills/${randomUUID()}/void`, { ...asSession(letter), ...json }, JSON.stringify(body))).status;

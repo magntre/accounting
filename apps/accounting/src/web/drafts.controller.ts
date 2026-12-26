@@ -7,11 +7,14 @@ import { readNote } from '../bank/annotation.ts';
 import type { SupplyInfo } from '../bank/parts.ts';
 import type { Send } from '../books/submit-opening.ts';
 import type { RateSettings } from '../fx/settings.ts';
+import type { Reads } from '../reports/trial-balance.ts';
 import { sendPending } from './books.controller.ts';
 import { ApiError, rejected } from './errors.ts';
 import { Needs } from './needs.ts';
+import { requestedLate } from './late.ts';
 import { approveDrafts, readPurchases, writeDrafts } from './permissions.ts';
 import { ratesConfigured } from './rates.controller.ts';
+import { ledgerReads } from './reports.controller.ts';
 import type { SignedInRequest } from './session.controller.ts';
 
 function requested(body: unknown) {
@@ -31,10 +34,10 @@ function saved(result: Saved): BillDraft {
 
 function approval(body: unknown) {
   if (Buffer.isBuffer(body)) throw new ApiError('unsupported_media_type');
-  const { revision, supplyInfo, anyway } = (body ?? {}) as { revision?: unknown; supplyInfo?: unknown; anyway?: unknown };
+  const { revision, supplyInfo, anyway, bookOn } = (body ?? {}) as Partial<Record<'revision' | 'supplyInfo' | 'anyway' | 'bookOn', unknown>>;
   if (typeof revision !== 'number' || !Number.isInteger(revision)) throw new ApiError('bad_request');
   if (supplyInfo !== undefined && supplyInfo !== 'held' && supplyInfo !== 'not_held') throw new ApiError('bad_request');
-  return { revision, supplyInfo: supplyInfo as SupplyInfo | undefined, anyway };
+  return { revision, supplyInfo: supplyInfo as SupplyInfo | undefined, anyway, bookOn };
 }
 
 @Controller()
@@ -45,14 +48,18 @@ export class DraftsController {
 
   #maxAgeDays: number;
 
+  #ledger: Reads | null;
+
   constructor(
     @Inject(Database) database: Database,
     @Inject(sendPending) send: Send | null,
     @Inject(ratesConfigured) { maxAgeDays }: RateSettings,
+    @Inject(ledgerReads) ledger: Reads | null,
   ) {
     this.#database = database;
     this.#send = send;
     this.#maxAgeDays = maxAgeDays;
+    this.#ledger = ledger;
   }
 
   @Get(routes.purchaseDrafts)
@@ -92,7 +99,10 @@ export class DraftsController {
   @HttpCode(200)
   @Needs(approveDrafts)
   async plan(@Req() request: SignedInRequest, @Param('id') id: string, @Body() body: unknown): Promise<BillPlan> {
-    const planned = await planApproval(this.#database, request.session!.tenant, { id, ...approval(body) }, { maxAgeDays: this.#maxAgeDays });
+    const { tenant } = request.session!;
+    const asked = { id, ...approval(body) };
+    const { lockedThrough } = await requestedLate(this.#database, this.#ledger, tenant, undefined);
+    const planned = await planApproval(this.#database, tenant, asked, { maxAgeDays: this.#maxAgeDays, lockedThrough });
     if ('stale' in planned) throw new ApiError(planned.stale === 'unknown' ? 'not_found' : 'conflict');
     if ('refused' in planned) throw rejected(planned);
     return planned;
@@ -102,11 +112,13 @@ export class DraftsController {
   @HttpCode(200)
   @Needs(approveDrafts)
   async approve(@Req() request: SignedInRequest, @Param('id') id: string, @Body() body: unknown): Promise<BillApproved> {
-    const { anyway, ...given } = approval(body);
+    const { anyway, bookOn, ...given } = approval(body);
     const note = anyway === undefined || anyway === null ? undefined : readNote(anyway);
     if (note === null) throw new ApiError('bad_request');
-    const asked = { id, ...given, anyway: note };
-    const approved = await approveDraft(this.#database, this.#send, request.session!.tenant, asked, { ...context(request), maxAgeDays: this.#maxAgeDays });
+    const { tenant } = request.session!;
+    const late = await requestedLate(this.#database, this.#ledger, tenant, bookOn ?? undefined);
+    const asked = { id, ...given, ...late, anyway: note };
+    const approved = await approveDraft(this.#database, this.#send, tenant, asked, { ...context(request), maxAgeDays: this.#maxAgeDays });
     if ('stale' in approved) throw new ApiError(approved.stale === 'unknown' ? 'not_found' : 'conflict');
     if ('refused' in approved) throw rejected(approved);
     return approved;
