@@ -264,3 +264,36 @@ test('a repeating bill is made by keyboard', async ({ page }) => {
   await expect(page).toHaveURL('/purchases/bills?show=repeats');
   expect(sent).toEqual([expect.objectContaining({ supplier: 'Harbour Property', first: '2030-01-01', day: 1, lines: [expect.objectContaining({ amount: '230000' })] })]);
 });
+
+test('a credit note is shown, asked about and booked by keyboard', async ({ page }) => {
+  const booked: unknown[] = [];
+  const note = { id: 'n', number: 'CN-7', date: '2026-08-10', reason: 'Two trays returned', amount: money('2300'), tax: money('300'), booked: 'pending' };
+  await page.route('**/api/session', (route) => route.fulfill({ json: { user: { name: 'Robin Vale' }, currency: 'NZD', decimals: 2, timeZone: 'Pacific/Auckland' } }));
+  await page.route(`**/api/sales/invoices/${invoice.id}`, (route) => route.fulfill({ json: { ...detail, actions: ['credit'], credits: booked.length ? [note] : [] } }));
+  await page.route(`**/api/sales/invoices/${invoice.id}/credits/plan`, (route) =>
+    route.fulfill({ json: { entries: [{ account: { code: '4000', name: 'Sales' }, side: 'debit', amount: money('2000') }], gross: money('2300'), tax: money('300') } }),
+  );
+  await page.route(`**/api/sales/invoices/${invoice.id}/credits`, (route) => {
+    booked.push(route.request().postDataJSON());
+    return route.fulfill({ json: {} });
+  });
+  await page.clock.setFixedTime(new Date('2026-08-10T02:00:00Z'));
+  await page.goto(`/sales/invoices/${invoice.id}`);
+
+  await page.getByRole('link', { name: 'Enter a credit note' }).press('Enter');
+  await page.getByRole('textbox', { name: 'Credit note number' }).fill(note.number);
+  await page.getByRole('textbox', { name: 'Why is the credit given?' }).fill(note.reason);
+  await page.getByRole('textbox', { name: 'Credit on line 1' }).fill('23');
+  await page.getByRole('textbox', { name: 'Credit on line 1' }).press('Enter');
+  const keep = page.getByRole('button', { name: 'Keep editing' });
+  await expect(keep).toBeFocused();
+  await expect(page.getByRole('table', { name: 'What will be booked' })).toContainText('4000 Sales');
+  await keep.press('Enter');
+  await expect(page.getByRole('button', { name: 'Book the credit note' })).toBeFocused();
+  expect(booked).toEqual([]);
+  await page.keyboard.press('Enter');
+  await page.getByRole('button', { name: 'Book it' }).press('Enter');
+  await expect(page.getByRole('table', { name: 'Credit notes' })).toContainText('On its way to the ledger');
+  await expect(page).toHaveURL(`/sales/invoices/${invoice.id}`);
+  expect(booked).toMatchObject([{ number: note.number, reason: note.reason, date: note.date, lines: [{ line: 1, gross: '2300' }] }]);
+});
