@@ -180,6 +180,7 @@ test('database rules for accounting are added to an existing file once', (t) => 
 test('secrets and keys are readable only by their owner, certificates by all', (t) => {
   const box = sandbox(t);
   files(box);
+  assert.match(readFileSync(join(box.bundle, 'accounting/authenticator.secret'), 'utf8'), /^k-[0-9a-f]{8} [A-Za-z0-9+/]{43}=\n$/);
   for (const [name, owner] of [
     ['core/signing.key', 65532],
     ['ledger/server.key', 1654],
@@ -187,6 +188,7 @@ test('secrets and keys are readable only by their owner, certificates by all', (
     ['postgres/server.key', 999],
     ['accounting/core.secret', 1000],
     ['accounting/web.core.secret', 1000],
+    ['accounting/authenticator.secret', 1000],
     ['accounting/database.password', 1000],
     ['accounting-migrator/database.password', 1000],
   ] as const) {
@@ -201,6 +203,7 @@ test('secrets and keys are readable only by their owner, certificates by all', (
     ['accounting-migrator/database.password', 0o400],
     ['accounting/core.secret', 0o400],
     ['accounting/web.core.secret', 0o400],
+    ['accounting/authenticator.secret', 0o400],
     ['core/signing.key', 0o400],
     ['core/config.json', 0o444],
     ['ledger/server.pem', 0o444],
@@ -316,6 +319,7 @@ test('only the web server is published, on this host unless told otherwise, and 
     'database.password',
     'database-ca.pem',
     'web.core.secret',
+    'authenticator.secret',
     'core-ca.pem',
     'server-ca.pem',
     'web',
@@ -323,6 +327,9 @@ test('only the web server is published, on this host unless told otherwise, and 
   assert.match(web, /^      <<: \[\*books, \*ledger-calls\]\n      ACCOUNTING_LEDGER_ACCESS: read$/m);
   assert.match(web, /\/accounting\/web\.core\.secret:\/pki\/core\.secret:ro$/m);
   assert.doesNotMatch(web, /\/accounting\/core\.secret/);
+  assert.match(web, /^      ACCOUNTING_AUTHENTICATOR_KEY_FILE: \/pki\/authenticator\.secret$/m);
+  assert.match(web, /\/accounting\/authenticator\.secret:\/pki\/authenticator\.secret:ro$/m);
+  assert.equal(compose.match(/authenticator\.secret/g)?.length, 3);
   assert.match(compose, /^x-offline: &offline\n  pull_policy: never$/m);
 });
 
