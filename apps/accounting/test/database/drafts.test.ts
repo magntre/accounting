@@ -17,6 +17,7 @@ import { shownPlan } from '../../src/bank/submit-coding.ts';
 import { planReversal, saveReversal } from '../../src/books/reversal.ts';
 import { listRefused } from '../../src/menu/refused.ts';
 import { lateRows } from '../../src/reports/booked-later.ts';
+import { heldAt } from '../../src/reports/fx-position.ts';
 import { everyOpenOn } from '../../src/reports/owed.ts';
 import { pendingUpTo } from '../../src/tax/account-check.ts';
 import { removeItem } from '../../src/documents/open-items.ts';
@@ -426,6 +427,7 @@ test('a bill dated in a locked period is booked on the first open day, and repor
     server.withTenant(mine, async (client) => ({
       owed: (await client.query<{ id: string }>(everyOpenOn, [mine, date])).rows.some((row) => row.id === id),
       pending: BigInt((await client.query<{ pending: string }>(pendingUpTo, [mine, date])).rows[0]!.pending),
+      payable: (await heldAt(client, mine, date, 'USD')).reduce((sum, { kind, balance }) => sum + (kind === 'payable' ? balance : 0n), 0n),
       late: (await lateRows(client, mine, date)).map(({ role, date: dated, bookedOn, debit }) => [role, dated, bookedOn, debit]),
     }));
   const before = await reports(lockedThrough);
@@ -447,6 +449,7 @@ test('a bill dated in a locked period is booked on the first open day, and repor
   assert.deepEqual(await reports(lockedThrough), { ...before, late: [...before.late, ['payable', '2027-04-01', '2027-05-01', '-11500']] });
   const open = await reports('2027-05-01');
   assert.deepEqual([open.owed, open.pending - before.pending, open.late], [true, -1500n, []]);
+  assert.equal(open.payable - before.payable, 11500n);
 
   await server.withTenant(mine, (client) =>
     client.query(`UPDATE postings SET state = 'booked', entry_id = id::text WHERE external_id = $1`, [`acc:bill/${id}/1`]));

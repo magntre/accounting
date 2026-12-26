@@ -354,4 +354,26 @@ The figures are read from accounting's own records, not from the ledger. A posti
 the ledger refused or holds differently is left out, and the note column counts the
 postings up to the date that are not booked. A posting still waiting for the ledger
 is in the figures. Open documents are those loaded or booked with a date up to the
-one asked.
+one asked. A bill, a bank line or a payment booked on a day after the one asked, because
+its own day was locked, is left out, as the ledger's balances leave it out.
+
+## Checking the clearing account
+
+```sh
+books fx check --tenant <tenant> --date 2026-03-31
+```
+
+Every amount in another currency is booked against the `fx_clearing` account, so
+at any date that account holds the other side of the foreign bank and gateway
+balances and of what is owed in each currency, and in New Zealand dollars the
+value the books carry them at. The command reads that account's balance from the
+ledger, compares it with accounting's own records and names each currency where
+they differ, ending with exit code 4. It changes nothing.
+
+It also lists what was booked at a rate that the table has since corrected, which
+is not a failure: a booked figure stays. A posting that is not booked yet is in
+the records and not in the ledger, so the command names those too. The ledger and
+the records are read one after the other: if something was being booked at that
+moment, run it again. Run it with
+today's date: something booked on a later day than its own can differ at the
+dates between.

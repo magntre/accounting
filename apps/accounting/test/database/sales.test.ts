@@ -25,6 +25,7 @@ import { taxReturnPreview } from '../../src/tax/returns.ts';
 import { owedSummary } from '../../src/reports/owed-summary.ts';
 import { setTax } from '../../src/tax/settings.ts';
 import { fxPosition } from '../../src/reports/fx-position.ts';
+import { fxCheck } from '../../src/reports/fx-check.ts';
 
 const name = `test_${randomUUID().replaceAll('-', '')}`;
 const at = (user: string, database = name) => ({ connectionString: `postgres://${user}@postgres:5432/${database}` });
@@ -554,8 +555,8 @@ test('a zero-rated invoice in US dollars waits for its rate, and its NZ value is
   };
   const before = await boxes();
   assert.equal((await send('usd-1', 'INV-U1', [], abroad, '2026-07-09T01:00:00Z')).reason, 'NO_RATE');
-  const rateOf = (date: string, quoted: string) => inTenant(`INSERT INTO rates (tenant_id, operator, currency, rate_date, number, quoted, quote, source)
-    VALUES ('${tenant}', 'test', 'USD', '${date}', 1, ${quoted}, 'foreign_per_home', 'the bank')`);
+  const rateOf = (date: string, quoted: string, number = 1) => inTenant(`INSERT INTO rates (tenant_id, operator, currency, rate_date, number, quoted, quote, source)
+    VALUES ('${tenant}', 'test', 'USD', '${date}', ${number}, ${quoted}, 'foreign_per_home', 'the bank')`);
   const release = async (outcome = 'ACCEPTED') => {
     const held = (await listHeld(server, tenant)).invoices.find(({ invoiceId }) => invoiceId === 'usd-1')!;
     const released = await releaseHeld(server, tenant, 'usd-1', held.content, 'rate imported', { by: 'test', now }, 4);
@@ -618,6 +619,30 @@ test('a zero-rated invoice in US dollars waits for its rate, and its NZ value is
   }
   const after = await boxes();
   assert.deepEqual(after.map((amount, index) => amount - before[index]!), [23000n, 23000n, 0n]);
+  const ledger = {
+    getBalance: async (_: string, __: string, account: string) => ({
+      totals: await inTenant(`SELECT l.currency, coalesce(sum(l.amount) FILTER (WHERE l.side = 'debit'), 0)::text AS debits,
+          coalesce(sum(l.amount) FILTER (WHERE l.side = 'credit'), 0)::text AS credits
+        FROM posting_lines l JOIN postings p ON p.tenant_id = l.tenant_id AND p.id = l.posting_id
+        JOIN accounts a ON a.tenant_id = l.tenant_id AND a.id = l.account_id
+        WHERE a.ledger_account_id = '${account}' AND p.state NOT IN ('refused', 'conflicted') GROUP BY l.currency`),
+      final: false,
+      locked_through: '',
+    }),
+  };
+  await inTenant(`UPDATE accounts SET ledger_account_id = '${randomUUID()}' WHERE role = 'fx_clearing' AND ledger_account_id IS NULL`);
+  await rateOf('2026-07-09', '0.47', 2);
+  const checked = await fxCheck(server, ledger, tenant, '2026-07-09');
+  assert.ok(!('refused' in checked), JSON.stringify(checked));
+  assert.deepEqual(checked.mismatches, []);
+  const nothing = { getBalance: async () => ({ totals: [], final: false, locked_through: '' }) };
+  const short = await fxCheck(server, nothing, tenant, '2026-07-09');
+  assert.ok(!('refused' in short));
+  assert.deepEqual(short.mismatches.map(({ currency, ledger, records }) => [currency, ledger, records]), [['NZD', 0n, 25000n], ['USD', 0n, -11500n]]);
+  assert.deepEqual(
+    checked.repriced.map(({ used, now }) => `${used}, now ${now}`),
+    ['0.46 foreign_per_home, now 0.47 foreign_per_home', '0.46 foreign_per_home, now 0.47 foreign_per_home'],
+  );
 });
 
 test('what a credit note takes off is not billed, paid or matched again', async () => {

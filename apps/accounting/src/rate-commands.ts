@@ -8,6 +8,7 @@ import { isDate } from './dates.ts';
 import { foreignCurrencies } from './money.ts';
 import { refused } from './refusal.ts';
 import { fxPositionCsv } from './reports/export.ts';
+import { fxCheck, fxCheckLines } from './reports/fx-check.ts';
 import { fxPosition } from './reports/fx-position.ts';
 import type { Env } from './settings.ts';
 
@@ -96,9 +97,22 @@ const position: Command = {
   },
 };
 
+const check: Command = {
+  required: ['tenant', 'date'],
+  ledger: () => true,
+  act: async ({ database, ledger }, { tenant, date }, output) => {
+    if (!isDate(date!)) return refuse(refused({ code: 'bad_date', message: '--date is a day as YYYY-MM-DD' }), output);
+    const found = await fxCheck(database, ledger!, tenant!, date!);
+    if ('refused' in found) return refuse(found, output);
+    for (const line of fxCheckLines(found)) output.say(line);
+    return found.mismatches.length ? exit.differs : exit.done;
+  },
+};
+
 export const rateCommands: Record<string, Command> = {
   'rates import': importFile,
   'rates add': add,
   'rates list': list,
   'fx position': position,
+  'fx check': check,
 };
