@@ -1,5 +1,11 @@
 # Database, settings and backups
 
+With the installation bundle there is nothing to create: `setup` makes the roles
+and the database described here. Tried on the
+bundle at commit `f30a9f84`, 2026-12-27: the roles, the refusals of a connection
+string and of a changed or unknown migration, and a dump and restore of the
+`accounting` database. No other certificate authority or rate setting was tried.
+
 ## Database
 
 PostgreSQL 19. Create two login roles and a database owned by the first:
@@ -59,3 +65,12 @@ release back means restoring that backup
 ([updating, and going back](updating.md)). Row-level security is forced on every
 table, so take the backup and restore it as a superuser or a role with
 `BYPASSRLS`, which neither of the two roles above has.
+
+The books are in two databases, this one and the ledger's. Before backing up or
+restoring, stop what writes to either: the web server, the delivery to the
+ledger, the bank feed listener and the ledger, and run no other command. Back up
+or restore both databases before starting any of them again, or the two may not
+match. For the
+installation bundle the commands are under
+[Before you update](updating.md#before-you-update) and
+[Migrations were applied](updating.md#migrations-were-applied).
