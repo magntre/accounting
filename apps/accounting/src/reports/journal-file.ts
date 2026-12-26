@@ -102,7 +102,7 @@ const saidOf = `WITH asked AS (
     UNION ALL SELECT a.id, d.id FROM asked a JOIN documents d ON d.tenant_id = $1 AND a.external_id = 'acc:bill/' || d.id || '/1')
   SELECT a.key,
     concat_ws(': ', CASE WHEN a.reversal THEN 'reversal' END, coalesce(v.description, j.reason, CASE a.kind
-      WHEN 'opening' THEN 'opening balances' WHEN 'return' THEN 'GST return' ELSE a.kind END)) AS description,
+      WHEN 'opening' THEN 'opening balances' WHEN 'return' THEN 'GST return' WHEN 'paid_other' THEN 'bill payment' ELSE a.kind END)) AS description,
     coalesce(string_agg(DISTINCT d.party, '; '), '') AS contacts,
     coalesce(string_agg(DISTINCT d.kind || ' ' || d.number, '; '), '') AS documents
   FROM asked a

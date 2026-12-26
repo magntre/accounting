@@ -5,7 +5,7 @@ const log = `log AS MATERIALIZED (SELECT e.seq, e.at, e.action, e.subject,
     coalesce((SELECT u.name FROM users u WHERE u.tenant_id = e.tenant_id AND u.id = e.user_id), e.operator) AS by
   FROM events e WHERE e.tenant_id = $1 AND e.subject IN (SELECT $2::uuid
     UNION SELECT file_id FROM file_links WHERE tenant_id = $1 AND (document_id = $2 OR draft_id = $2)
-    UNION SELECT m.line_id FROM allocations a JOIN bank_matches m ON m.tenant_id = a.tenant_id AND m.id = a.match_id
+    UNION SELECT coalesce(m.line_id, m.id) FROM allocations a JOIN bank_matches m ON m.tenant_id = a.tenant_id AND m.id = a.match_id
       WHERE a.tenant_id = $1 AND a.document_id = $2
     UNION SELECT id FROM credit_notes WHERE tenant_id = $1 AND document_id = $2))`;
 
@@ -14,7 +14,7 @@ const found = (action: string, subject: string, rest: string) => `LEFT JOIN LATE
 
 const stands = `state NOT IN ('refused', 'conflicted')`;
 
-const nth = (action: string, before: string) => found(action, 'm.line_id', `ORDER BY e.seq OFFSET (${before})`);
+const nth = (action: string, before: string) => found(action, 'coalesce(m.line_id, m.id)', `ORDER BY e.seq OFFSET (${before})`);
 
 const linked = `file_links k WHERE k.tenant_id = $1 AND (k.document_id = $2 OR k.draft_id = $2)`;
 

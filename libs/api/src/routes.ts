@@ -54,6 +54,8 @@ export const routes = {
   purchaseBills: 'api/purchases/bills',
   purchaseBill: 'api/purchases/bills/:id',
   purchaseBillVoid: 'api/purchases/bills/:id/void',
+  purchaseBillPaidOther: 'api/purchases/bills/:id/paid-other',
+  purchaseBillPaidOtherUndo: 'api/purchases/bills/:id/paid-other/:payment/undo',
   purchaseBillFiles: 'api/purchases/bills/:id/files',
   purchaseBillFileRemove: 'api/purchases/bills/:id/files/:file/remove',
   purchaseRepeats: 'api/purchases/repeats',
@@ -920,7 +922,8 @@ export type BillDraftList = { drafts: BillDraft[]; next: string | null };
 export type DocumentPayment = {
   date: string;
   amount: Money;
-  from: 'bank' | 'sender';
+  from: 'bank' | 'sender' | 'other';
+  id?: string;
   booked: 'booked' | 'pending' | 'not_booked' | 'reversed';
 };
 

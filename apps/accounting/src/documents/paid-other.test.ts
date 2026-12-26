@@ -1,0 +1,31 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { test } from 'node:test';
+import { judgeOtherAccount, judgeOtherDate, readOtherPayment } from './paid-other.ts';
+
+test('a payment with other money is read only with an id, a day, a code and whole cents above nothing', () => {
+  const given = { id: randomUUID(), date: '2027-04-02', account: '900', amount: '4600' };
+  assert.deepEqual(readOtherPayment({ ...given, more: 1 }), given);
+  for (const change of [{ id: 'x' }, { date: '2027-02-30' }, { account: '' }, { account: 900 }, { amount: '0' }, { amount: '-1' }, { amount: '1.00' }, { amount: '1000000000000000' }, { amount: 4600 }]) {
+    assert.equal(readOtherPayment({ ...given, ...change }), undefined, JSON.stringify(change));
+  }
+  assert.equal(readOtherPayment(undefined), undefined);
+});
+
+test('other money goes to equity or a plain liability, never a bank or an account with a role', () => {
+  const account = { id: 'a', code: '900', type: 'equity', role: null, bank: false };
+  const code = (change: object) => judgeOtherAccount({ ...account, ...change })?.refused[0]!.code;
+  assert.equal(code({}), undefined);
+  assert.equal(code({ type: 'liability' }), undefined);
+  for (const change of [{ bank: true }, { type: 'asset' }, { type: 'expense' }, { type: 'income' }]) assert.equal(code(change), 'account');
+  for (const role of ['tax', 'receivable', 'payable', 'tax_pending', 'fx_clearing']) assert.equal(code({ type: 'liability', role }), 'account', role);
+  assert.equal(judgeOtherAccount(undefined)?.refused[0]!.code, 'unknown_account');
+});
+
+test('the day it was paid is after the opening date and not after today', () => {
+  const code = (date: string, opened?: string) => judgeOtherDate(date, { opened, now: '2027-04-02' })?.refused[0]!.code;
+  assert.equal(code('2027-04-02'), undefined);
+  assert.equal(code('2027-04-03'), 'bad_date');
+  assert.equal(code('2027-03-31', '2027-03-31'), 'bad_date');
+  assert.equal(code('2027-04-01', '2027-03-31'), undefined);
+});

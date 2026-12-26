@@ -11,7 +11,7 @@ import { lockPostings } from './opening-balances.ts';
 export type Original = {
   id: string;
   key: string;
-  kind: 'opening' | 'reversal' | 'bank' | 'invoice' | 'payment' | 'return' | 'pay_run' | 'journal' | 'bill' | 'credit';
+  kind: 'opening' | 'reversal' | 'bank' | 'invoice' | 'payment' | 'return' | 'pay_run' | 'journal' | 'bill' | 'credit' | 'paid_other';
   date: string;
   state: State;
   lines: number;

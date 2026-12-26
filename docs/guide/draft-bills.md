@@ -87,7 +87,7 @@ booked on the bill's date. It cannot be undone: if the bill was right after all,
 have it entered and approve it again. You only see the button if your role lets
 you void bills.
 
-- A bill that a bank line pays cannot be voided. Undo that first.
+- A bill with a payment on it cannot be voided. Undo the payment first.
 - If the books are locked on the bill's date, nothing is voided yet. The page
   names the first open day, and **Void it, booked on** that day voids the bill
   and books the reversal then.

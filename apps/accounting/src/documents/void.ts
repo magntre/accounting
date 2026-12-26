@@ -10,7 +10,7 @@ import { record, type Actor } from '../users/events.ts';
 
 type Booked = Pick<Original, 'id' | 'key' | 'date' | 'state'> & { lockedThrough: string | null; reversed: boolean };
 
-export const paidByBank = `SELECT FROM allocations a
+export const paidAlready = `SELECT FROM allocations a
   JOIN bank_matches m ON m.tenant_id = a.tenant_id AND m.id = a.match_id AND m.released_at IS NULL
   WHERE a.tenant_id = $1 AND a.document_id = $2`;
 
@@ -33,13 +33,13 @@ export async function voidBill(
       `SELECT d.removed_at IS NOT NULL AS removed,
          EXISTS (SELECT FROM document_voids v WHERE v.tenant_id = d.tenant_id AND v.document_id = d.id) AS before,
          EXISTS (SELECT FROM bill_drafts b WHERE b.tenant_id = d.tenant_id AND b.id = d.id AND b.approved_at IS NOT NULL) AS approved,
-         EXISTS (${paidByBank}) AS paid
+         EXISTS (${paidAlready}) AS paid
        FROM documents d WHERE d.tenant_id = $1 AND d.id = $2 AND d.kind = 'bill'`,
       [tenant, id],
     );
     const bill = rows.at(0);
     if (!bill || (bill.removed && !bill.before)) return { unknown: true };
-    if (bill.paid) return refused({ code: 'bill_paid', message: 'a bank line pays this bill: undo that first' });
+    if (bill.paid) return refused({ code: 'bill_paid', message: 'a payment is recorded on this bill: undo that first' });
     if (!bill.approved) {
       return refused({ code: 'open_item', message: 'this is an open item, not a bill approved here: an operator removes it' });
     }
