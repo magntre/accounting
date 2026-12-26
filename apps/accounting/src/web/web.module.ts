@@ -25,6 +25,7 @@ import { BankImportsController } from './bank-imports.controller.ts';
 import { BooksController, sendPending, servedTenant } from './books.controller.ts';
 import { CodingController } from './coding.controller.ts';
 import { DocumentsController } from './documents.controller.ts';
+import { fileQuota, FilesController } from './files.controller.ts';
 import { ApiError } from './errors.ts';
 import { HeldController } from './held.controller.ts';
 import { JournalsController } from './journals.controller.ts';
@@ -36,6 +37,7 @@ import { ledgerReads, ReportsController } from './reports.controller.ts';
 import { Needs } from './needs.ts';
 import { offeredTools } from './offered.ts';
 import { PayRunsController } from './pay-runs.controller.ts';
+import { takesFileKey, takesNoFile, Uploads } from './uploads.ts';
 import { allowed, needsUnlock, permissionKey, publicRoute, type Permission } from './permissions.ts';
 import { RatesController, ratesConfigured } from './rates.controller.ts';
 import { sendError, type Response } from './response.ts';
@@ -66,7 +68,7 @@ class HealthController {
 const perSession = Symbol('api limit');
 const intake = Symbol('intake');
 
-export type Intake = { lookups: Gate; bodies: BodyReader };
+export type Intake = { lookups: Gate; bodies: BodyReader; fileQuota: number };
 
 @Injectable()
 class PermissionGuard implements CanActivate {
@@ -74,6 +76,7 @@ class PermissionGuard implements CanActivate {
   #limit: RateLimit;
   #intake: Intake;
   #database: Database;
+  #uploads: Uploads;
 
   constructor(
     @Inject(SignIn) signIn: SignIn,
@@ -85,6 +88,7 @@ class PermissionGuard implements CanActivate {
     this.#signIn = signIn;
     this.#limit = limit;
     this.#intake = taken;
+    this.#uploads = new Uploads(database, taken.fileQuota);
   }
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -113,7 +117,11 @@ class PermissionGuard implements CanActivate {
       const { unlockedUntil } = await authenticatorState(this.#database, session, new Date());
       if (!unlockedUntil) throw new ApiError('locked');
     }
-    await this.#intake.bodies(request);
+    if (Reflect.getMetadata(takesFileKey, context.getHandler())) await this.#uploads.receive(request, response, session.tenant);
+    else {
+      takesNoFile(request);
+      await this.#intake.bodies(request);
+    };
     return true;
   }
 }
@@ -138,6 +146,7 @@ const controllers = [
   HeldController,
   JournalsController,
   DocumentsController,
+  FilesController,
   RatesController,
   ReportsController,
   TaxController,
@@ -166,6 +175,7 @@ export class WebModule {
         { provide: SignIn, useValue: signIn },
         { provide: perSession, useValue: limit },
         { provide: intake, useValue: taken },
+        { provide: fileQuota, useValue: taken.fileQuota },
         { provide: sendPending, useValue: send },
         { provide: ledgerReads, useValue: reads },
         { provide: ratesConfigured, useValue: rates },

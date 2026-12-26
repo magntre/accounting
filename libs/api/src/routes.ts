@@ -23,6 +23,9 @@ export const routes = {
   codingUndo: 'api/bank/lines/:line/coding/undo',
   billSupplyInfo: 'api/bills/:id/supply-info',
   heldLine: 'api/bank/lines/:line/held',
+  bankLineFiles: 'api/bank/lines/:line/files',
+  bankLineFileRemove: 'api/bank/lines/:line/files/:file/remove',
+  fileContent: 'api/files/:id',
   bankUploads: 'api/bank/accounts/:id/uploads',
   bankUploadRemove: 'api/bank/uploads/:upload/remove',
   bankLineExcluded: 'api/bank/lines/:line/excluded',
@@ -168,7 +171,26 @@ export type BankLine = {
   excluded: string | null;
   held: boolean;
   coding: { state: 'pending' | 'booked' | 'conflicted' } | null;
+  files: number;
 };
+
+export const fileNameHeader = 'file-name';
+
+export const maxUploadBytes = 20 * 1024 * 1024;
+
+export type AttachedFile = {
+  id: string;
+  name: string;
+  type: 'application/pdf' | 'image/jpeg' | 'image/png';
+  bytes: number;
+  addedAt: string;
+};
+
+export type FileStorage = { usedBytes: number; quotaBytes: number; nearlyFull: boolean };
+
+export type LineFiles = { files: AttachedFile[]; storage: FileStorage };
+
+export type FileAdded = { id: string; added: boolean; storage: FileStorage };
 
 export type BankLines = { lines: BankLine[]; next: string | null; open: number | null; held: number | null };
 

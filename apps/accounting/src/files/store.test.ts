@@ -26,5 +26,5 @@ test('a file may be 20 MiB and no more', async () => {
     return addFile(database, 'tenant', { name: 'a.pdf', content }, 2 * maxFileBytes, { by: { operator: 'Olive' }, now: new Date() });
   };
   assert.deepEqual(await add(maxFileBytes), { id: 'kept', added: true });
-  assert.deepEqual(await add(maxFileBytes + 1), { refused: 'FILE_TOO_LARGE' });
+  assert.deepEqual(await add(maxFileBytes + 1), { refused: 'too_large' });
 });

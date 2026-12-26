@@ -8,6 +8,7 @@ export type ListedLine = Place & {
   excluded: string | null;
   held: boolean;
   coding: 'pending' | 'booked' | 'conflicted' | null;
+  files: number;
 };
 
 const current = `NOT EXISTS (SELECT FROM bank_line_versions n
@@ -22,7 +23,8 @@ const uncoded = 'm.id IS NULL AND l.excluded_reason IS NULL AND NOT l.held AND l
 const waiting = 'l.held AND l.gone_at IS NULL AND l.excluded_reason IS NULL AND v.line_date >= b.first_date';
 
 const columns = `l.id, v.line_date::text AS date, v.amount::text AS amount, v.currency, v.description,
-  l.excluded_reason AS excluded, l.held, p.state AS coding`;
+  l.excluded_reason AS excluded, l.held, p.state AS coding,
+  (SELECT count(*)::int FROM file_links f WHERE f.tenant_id = l.tenant_id AND f.bank_line_id = l.id AND f.removed_at IS NULL) AS files`;
 
 const posted = 'LEFT JOIN postings p ON p.tenant_id = m.tenant_id AND p.id = m.posting_id';
 

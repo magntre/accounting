@@ -30,6 +30,7 @@ const line = (id: string, date: string, amount: string, description: string, exc
   excluded,
   held,
   coding,
+  files: 0,
 });
 
 export const accounts = [account('1000', 'Everyday account'), account('1010', 'Savings account')];

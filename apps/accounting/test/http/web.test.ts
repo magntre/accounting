@@ -61,6 +61,8 @@ const bankLine = {
   coding: 'booked',
 };
 const rate = { currency: 'USD', date: '2026-04-02', quoted: '1.6', quote: 'home_per_foreign', source: 'typed', number: 1 };
+const attached = { id: 'c0000000-0000-4000-8000-000000000001', name: 'bill.pdf', type: 'application/pdf', bytes: 8, addedAt: '2026-04-02T00:00:00.000Z' };
+let inserted: unknown[] = [];
 const client = {
   query: async (text: string, values?: unknown[]) => {
     if (text.startsWith('SELECT tenant_id FROM sessions')) return { rows: [{ tenant_id: tenant }] };
@@ -84,12 +86,19 @@ const client = {
     if (text.startsWith('SELECT l.id')) return { rows: [bankLine] };
     if (text.startsWith('SELECT count(*) FILTER')) return { rows: [{ open: 4, held: 1 }] };
     if (text.startsWith('SELECT 1 FROM books')) return { rows: [] };
+    if (text.startsWith('SELECT coalesce(sum(size)')) return { rows: [{ held: '900' }] };
+    if (text.startsWith('SELECT id FROM files')) return { rows: [] };
+    if (text.startsWith('SELECT FROM bank_lines')) return { rows: [], rowCount: values?.[1] === bankLine.id ? 1 : 0 };
+    if (text.startsWith('SELECT f.id')) return { rows: [{ ...attached, addedAt: new Date(attached.addedAt) }] };
+    if (text.startsWith('SELECT name, media_type')) return { rows: [{ name: "a 'b'.pdf", type: 'application/pdf', bytes: 8 }] };
+    if (text.startsWith('SELECT substring')) return { rows: [{ part: Buffer.from('%PDF-1.7') }] };
     if (text.startsWith('SELECT r.id, r.pay_date')) return (counted.push(values![0]), { rows: [{ id: 'week-27', payDate: '2026-07-08', lines: 0 }] });
     if (text.includes('SELECT c.id')) return { rows: [{ id: 'week-27', lines: 1, posting: { state: 'pending', sent: false }, reversal: null }] };
     if (text.includes('FROM later r')) return { rows: [], rowCount: 0 };
     if (text.startsWith('SELECT count(*)::int AS count FROM postings')) return (counted.push(values), { rows: [{ count: 3 }] });
     if (text.startsWith('SELECT DISTINCT ON (rate_date)')) return (asked.push(values!.slice(1, 3)), { rows: [rate] });
     if (text.startsWith('SELECT DISTINCT ON (currency')) return { rows: [rate] };
+    if (text.startsWith('INSERT INTO files')) inserted = values!;
     if (text.startsWith('INSERT INTO events')) recorded.push(values!);
     if (text.startsWith('INSERT INTO') || text.startsWith('SELECT pg_advisory')) writes.push(text.split(' ', 3).join(' '));
     return { rows: [], rowCount: 1 };
@@ -111,7 +120,7 @@ const database = {
 const lines: string[] = [];
 let logged = () => {};
 let permissionKey: string;
-let start: (given: object, ledger?: object, delivers?: boolean, changed?: { assistants?: object; authenticatorKeys?: object; jsonBytes?: number; tenant?: string; connectionsPerAddress?: number; apiPerAddress?: number; proxies?: object }) => Promise<typeof web>;
+let start: (given: object, ledger?: object, delivers?: boolean, changed?: { assistants?: object; authenticatorKeys?: object; jsonBytes?: number; tenant?: string; connectionsPerAddress?: number; apiPerAddress?: number; proxies?: object; requestSeconds?: number; fileQuotaBytes?: number }) => Promise<typeof web>;
 let web: {
   app: { get: (token: unknown) => ModulesContainer; getHttpServer: () => { requestTimeout: number; headersTimeout: number; maxConnections: number } };
   port: number;
@@ -148,7 +157,7 @@ after(async () => {
 
 type Answer = { status: number; headers: IncomingHttpHeaders; body: string };
 
-function send(method: string, path: string, headers: Record<string, string> = {}, body?: string): Promise<Answer> {
+function send(method: string, path: string, headers: Record<string, string> = {}, body?: string | Buffer): Promise<Answer> {
   return new Promise((resolve, reject) => {
     const options = { host: '127.0.0.1', port: web.port, servername: 'localhost', ca: authority.cert, agent: false };
     const sent = request({ ...options, method, path, headers: { host: 'localhost', ...headers } }, (response) => {
@@ -244,6 +253,10 @@ test('every route is listed with its permission', () => {
     ['GET /api/sales/invoices/:id', 'sales.read'],
     ['GET /api/purchases/bills', 'purchases.read'],
     ['GET /api/purchases/bills/:id', 'purchases.read'],
+    ['GET /api/bank/lines/:line/files', 'files.read'],
+    ['POST /api/bank/lines/:line/files', 'bank.lines.files.add'],
+    ['POST /api/bank/lines/:line/files/:file/remove', 'bank.lines.files.remove'],
+    ['GET /api/files/:id', 'files.read'],
     ['GET /api/rates', 'rates.read'],
     ['POST /api/rates/import', 'rates.import'],
     ['GET /api/reports/trial-balance', 'reports.trial_balance.read'],
@@ -767,7 +780,7 @@ test('nothing older than TLS 1.3 is spoken, and slow requests are timed out', as
   });
   assert.match(refused, /PROTOCOL_VERSION/);
   const { requestTimeout, headersTimeout, maxConnections } = web.app.getHttpServer();
-  assert.deepEqual([requestTimeout, headersTimeout, maxConnections], [30_000, 10_000, 1000]);
+  assert.deepEqual([requestTimeout, headersTimeout, maxConnections], [365_000, 10_000, 1000]);
 });
 
 test('health follows the database and says nothing about it', { timeout: 5000 }, async () => {
@@ -978,4 +991,81 @@ test('the assistant endpoints are served only when switched on, without our orig
   const from = (last: number) => send('GET', metadata, { 'x-real-ip': `10.0.0.${last}` });
   for (let other = 1; other <= 27; other++) assert.equal((await from(other)).status, 200);
   assert.deepEqual(refusal(await from(28)), busy);
+});
+
+const asSession = (letter: string) => ({ origin: 'https://localhost', cookie: `__Host-session=${letter.padEnd(43, '_')}` });
+const pdfTo = (letter: string, length: number) => ({ ...asSession(letter), 'content-type': 'application/pdf', 'content-length': String(length) });
+const lineFiles = () => `/api/bank/lines/${bankLine.id}/files`;
+
+function unsent(method: string, path: string, headers: Record<string, string>): Promise<number | 'closed'> {
+  return new Promise((resolve) => {
+    const options = { host: '127.0.0.1', port: web.port, servername: 'localhost', ca: authority.cert, agent: false };
+    const sent = request({ ...options, method, path, headers: { host: 'localhost', ...headers } }, (response) => {
+      resolve(response.statusCode ?? 0);
+      sent.destroy();
+    });
+    sent.on('error', () => resolve('closed'));
+    sent.flushHeaders();
+  });
+}
+
+test('a file goes onto a bank line with its cleaned name, and is downloaded as a download', async () => {
+  const given = Buffer.from('%PDF-1.7');
+  const added = await send('POST', lineFiles(), { ...pdfTo('file-add', given.length), 'file-name': encodeURIComponent('receipt €.pdf') }, given);
+  assert.equal(added.status, 200);
+  assert.deepEqual([inserted[5], inserted[6]], ['receipt €.pdf', given]);
+  for (const turn of ['file-again', 'file-once-more'])
+    assert.equal((await send('POST', lineFiles(), pdfTo(turn, given.length), given)).status, 200);
+  const elsewhere = `/api/bank/lines/${attached.id}/files`;
+  assert.equal((await send('GET', elsewhere, asSession('file-elsewhere'))).status, 404);
+  assert.equal((await send('POST', elsewhere, pdfTo('file-elsewhere', given.length), given)).status, 404);
+  assert.deepEqual(JSON.parse(added.body).storage, { usedBytes: 900, quotaBytes: 2048 * 1024 * 1024, nearlyFull: false });
+  assert.deepEqual(JSON.parse((await send('GET', lineFiles(), asSession('file-list'))).body).files, [attached]);
+
+  const file = await send('GET', `/api/files/${attached.id}`, asSession('file-get'));
+  assert.equal(file.body, '%PDF-1.7');
+  const { headers } = file;
+  assert.deepEqual(
+    [headers['content-type'], headers['content-length'], headers['content-disposition'], headers['content-security-policy'], headers['x-content-type-options']],
+    ['application/pdf', '8', "attachment; filename*=UTF-8''a%20%27b%27.pdf", "default-src 'none'; frame-ancestors 'none'; sandbox", 'nosniff'],
+  );
+});
+
+test('a file is refused before its bytes are read', { timeout: 5000 }, async () => {
+  const path = lineFiles();
+  const pdf = { 'content-type': 'application/pdf', 'content-length': '100', origin: 'https://localhost' };
+  assert.equal(await unsent('POST', path, pdf), 401);
+  assert.equal(await unsent('POST', path, { ...pdfTo('file-origin', 100), origin: 'https://other.example' }), 403);
+  assert.equal(await unsent('POST', path, { ...pdfTo('file-type', 100), 'content-type': 'text/csv' }), 415);
+  assert.equal(await unsent('POST', path, pdfTo('file-large', 20 * 1024 * 1024 + 1)), 413);
+  assert.equal(await unsent('POST', path, pdfTo('file-empty', 0)), 400);
+  assert.equal(await unsent('POST', path, { ...pdfTo('file-packed', 100), 'content-encoding': 'gzip' }), 415);
+  assert.equal(await unsent('POST', '/api/invoices/held/release', pdfTo('file-elsewise', 100)), 415);
+  const full = await start(database, {}, true, { fileQuotaBytes: 999 });
+  const before = web;
+  web = full;
+  try {
+    assert.equal(await unsent('POST', path, pdfTo('file-quota', 100)), 400);
+  } finally {
+    web = before;
+    await full.close();
+  }
+});
+
+test('only an upload may take longer than other requests', { timeout: 10_000 }, async () => {
+  const quick = await start(database, {}, true, { requestSeconds: 1 });
+  const before = web;
+  web = quick;
+  try {
+    const stalled = unsent('POST', '/api/invoices/held/release', { ...asSession('file-stalled'), ...json, 'content-length': '10' });
+    let slow: number | 'closed' | 'open' = 'open';
+    const upload = unsent('POST', lineFiles(), pdfTo('file-slow', 100));
+    void upload.then((answer) => (slow = answer));
+    assert.equal(await stalled, 'closed');
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    assert.equal(slow, 'open');
+  } finally {
+    web = before;
+    await quick.close();
+  }
 });
