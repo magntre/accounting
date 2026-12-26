@@ -17,7 +17,7 @@ import { WidgetFrameComponent } from './frame.component.ts';
             <li [class.late]="row.late">
               <div>
                 @if (row.path) {
-                  <a [routerLink]="row.path" [queryParams]="row.account ? { account: row.account } : null">{{ row.label }}</a>
+                  <a [routerLink]="row.path" [queryParams]="row.query">{{ row.label }}</a>
                 } @else {
                   <span>{{ row.label }}</span>
                 }

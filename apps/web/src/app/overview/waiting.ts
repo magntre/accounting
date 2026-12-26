@@ -7,7 +7,7 @@ export interface Waiting {
   readonly count: number;
   readonly late: boolean;
   readonly path?: string;
-  readonly account?: string;
+  readonly query?: Readonly<Record<string, string>>;
   readonly parts?: readonly { readonly account: string; readonly text: string }[];
 }
 
@@ -29,10 +29,10 @@ function lineRow(accounts: Accounts, of: 'toCode' | 'held', one: string, many: s
   const count = waiting.reduce((added, account) => added + account[of], 0);
   const parts = waiting.length === 1 ? undefined : waiting.map((account) => ({ account: account.id, text: `${account[of]} in ${account.label}` }));
   const detail = parts ? parts.map(({ text }) => text).join(', ') : `In ${first.label}`;
-  return [{ path: '/bank/lines', account: first.id, label: count === 1 ? one : many, detail, count, late: false, ...(parts && { parts }) }];
+  return [{ path: '/bank/lines', query: { account: first.id }, label: count === 1 ? one : many, detail, count, late: false, ...(parts && { parts }) }];
 }
 
-export function waitingRows({ gstReturn, bankAccounts = [], heldInvoices = 0, refusedBookings = 0, payRuns }: MenuFigures, today: string): Waiting[] {
+export function waitingRows({ gstReturn, bankAccounts = [], heldInvoices = 0, draftBills = 0, refusedBookings = 0, payRuns }: MenuFigures, today: string): Waiting[] {
   const { held = 0, notBooked = 0 } = payRuns ?? {};
   const runs = held + notBooked;
   return [
@@ -41,6 +41,9 @@ export function waitingRows({ gstReturn, bankAccounts = [], heldInvoices = 0, re
     ...lineRow(bankAccounts, 'held', 'Held bank line', 'Held bank lines'),
     ...(heldInvoices
       ? [{ path: '/sales/held', label: heldInvoices === 1 ? 'Held invoice' : 'Held invoices', detail: 'Waiting for your decision', count: heldInvoices, late: false }]
+      : []),
+    ...(draftBills
+      ? [{ path: '/purchases/bills', query: { show: 'drafts' }, label: draftBills === 1 ? 'Draft bill to approve' : 'Draft bills to approve', detail: 'Not in the books yet', count: draftBills, late: false }]
       : []),
     ...(refusedBookings
       ? [{ path: '/overview/refused', label: refusedBookings === 1 ? 'Booking the books refused' : 'Bookings the books refused', detail: 'Why, and what to do', count: refusedBookings, late: false }]
