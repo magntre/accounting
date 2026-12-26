@@ -1,0 +1,161 @@
+import { Component, effect, inject, input, untracked } from '@angular/core';
+import { Router, RouterLink } from '@angular/router';
+import { formatDay } from '../../../../../libs/web/src/format.ts';
+import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
+import { API } from '../services.ts';
+import { RunStore } from './runs-state.ts';
+import { money, standingOf, worked } from './runs.ts';
+
+@Component({
+  selector: 'app-run',
+  imports: [NoticeComponent, RouterLink],
+  template: `
+    <h1 class="no-print" tabindex="-1">Pay run</h1>
+    @let now = store.state();
+    @if (now.kind === 'failed') {
+      @if (now.problem) {
+        <app-notice wrong>{{ now.problem }}</app-notice>
+      }
+      <app-notice wrong>
+        The run could not be loaded.
+        @if (now.reference) {
+          Reference: {{ now.reference }}
+        }
+      </app-notice>
+      <button type="button" (click)="store.reload()">Try again</button>
+    } @else if (now.kind === 'ready') {
+      @let run = now.view.run;
+      @if (now.problem) {
+        <app-notice wrong>
+          {{ now.problem }}
+          @for (reason of now.reasons; track $index) {
+            <div>{{ reason }}</div>
+          }
+        </app-notice>
+      }
+      <div class="no-print about">
+        <p><a routerLink="/pay-runs">All pay runs</a></p>
+        <p><strong>{{ day(run.from) }} to {{ day(run.to) }}</strong>, paid {{ day(run.payDate) }}. {{ standing(run) }}.</p>
+        <p class="muted">Calculated by {{ run.calculatedBy }}@if (run.approvedBy !== null) {, approved by {{ run.approvedBy }}}</p>
+        @if (now.view.withoutHours.length) {
+          <p>No hours, so not paid:
+            @for (person of now.view.withoutHours; track person.employmentId) {
+              {{ person.name }} ({{ person.role }}){{ $last ? '.' : ', ' }}
+            }
+          </p>
+        }
+        <p class="actions">
+          @if (run.mayApprove) {
+            <button class="go" type="button" [disabled]="now.busy" (click)="store.approve()">Approve this run</button>
+          }
+          @if (!run.replaced) {
+            <button type="button" [disabled]="now.busy" (click)="calculateAgain()">Calculate again</button>
+          }
+          <button type="button" (click)="print()">Print payslips</button>
+        </p>
+      </div>
+      @for (pay of now.view.pays; track pay.employmentId) {
+        @let slip = pay.payslip;
+        <section class="payslip">
+          <h2>{{ pay.name }} <span class="muted">{{ pay.role }}, {{ pay.employee }}</span></h2>
+          <p>{{ day(slip.period.from) }} to {{ day(slip.period.to) }}, paid {{ day(slip.payDate) }}</p>
+          @if (run.approvedBy === null || run.replaced) {
+            <p><strong>Not a final payslip: this run is {{ run.replaced ? 'replaced' : 'not approved' }}.</strong></p>
+          }
+          <table class="rows fit">
+            <tbody>
+              @for (line of slip.earnings; track $index) {
+                <tr>
+                  <th scope="row">{{ line.name }}
+                    @if (line.minutes && line.rate) {
+                      <span class="muted">{{ hours(line.minutes) }} at {{ money(line.rate) }} an hour</span>
+                    }
+                  </th>
+                  <td class="amount">{{ money(line.amount) }}</td>
+                </tr>
+              }
+              <tr>
+                <th scope="row"><strong>Gross pay</strong></th>
+                <td class="amount">{{ money(slip.gross) }}</td>
+              </tr>
+              @for (line of slip.deductions; track $index) {
+                <tr>
+                  <th scope="row">{{ line.name }}</th>
+                  <td class="amount">−{{ money(line.amount) }}</td>
+                </tr>
+              }
+              <tr>
+                <th scope="row"><strong>Paid to you</strong></th>
+                <td class="amount"><strong>{{ money(slip.net) }}</strong></td>
+              </tr>
+            </tbody>
+          </table>
+          <p class="muted">The employer also pays KiwiSaver {{ money(slip.employer.kiwisaver) }}, of which tax {{ money(slip.employer.esct) }}.</p>
+        </section>
+      }
+    } @else {
+      <p class="muted" role="status">Loading…</p>
+    }
+  `,
+  styles: `
+    .about,
+    .payslip {
+      display: flex;
+      flex-direction: column;
+      gap: var(--s2);
+    }
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--s3);
+    }
+    .payslip {
+      margin-top: var(--s6);
+    }
+    .payslip h2 {
+      margin: 0;
+    }
+    .rows th {
+      color: var(--ink);
+      font-size: var(--body);
+    }
+    @media print {
+      .payslip {
+        margin: 0;
+        break-inside: avoid;
+      }
+      .payslip ~ .payslip {
+        break-before: page;
+      }
+    }
+  `,
+})
+export class RunComponent {
+  readonly id = input<string | undefined>(undefined);
+  protected readonly store = new RunStore(inject(API));
+  protected readonly money = money;
+  protected readonly hours = worked;
+  protected readonly standing = standingOf;
+  readonly #router = inject(Router);
+  readonly #year = new Date().getFullYear();
+
+  constructor() {
+    effect(() => {
+      const id = this.id();
+      untracked(() => void this.store.load(id));
+    });
+  }
+
+  protected async calculateAgain(): Promise<void> {
+    const made = await this.store.calculateAgain();
+    if (made) await this.#router.navigate(['/pay-run'], { queryParams: { id: made } });
+  }
+
+  protected print(): void {
+    window.print();
+  }
+
+  protected day(date: string): string {
+    return formatDay(date, this.#year);
+  }
+}

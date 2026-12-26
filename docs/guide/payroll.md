@@ -3,8 +3,8 @@
 Magntre Payroll is separate from the accounting part: it has its own address,
 its own users and its own sign-in. It runs without accounting.
 
-**It is not released yet.** So far its pages sign you in and out and keep hours
-and leave. Pay runs have no pages.
+**It is not released yet.** So far its pages keep hours and leave and work out
+pay runs for simple hourly pay.
 
 ## Signing in
 
@@ -51,6 +51,28 @@ weeks** and **Later weeks** move between them.
 
 Family violence leave is entered and approved by an owner. A clerk sees only
 that the day is for an owner to sort out.
+
+## Pay runs
+
+Only an owner sees **Pay runs**. A run works out the pay of everyone paid on one
+cycle for one period, from hours that are approved.
+
+1. Press **Calculate a run**, choose the pay cycle, the first day of the period
+   and the pay date, and press **Calculate**. The period must have ended.
+2. Check the run that opens: each person's payslip, and anyone left out because
+   they have no hours.
+3. Another owner presses **Approve this run**. If you are the only owner, you
+   approve it yourself.
+
+A run that cannot be worked out says why for each person. It does not yet work
+out overtime, holiday or leave pay, public holidays, final pay or pay that is not
+by the hour.
+
+If hours change after a run is calculated, open it and press **Calculate again**.
+The new run replaces the old one, which is kept.
+
+**Print payslips** prints one payslip to a page, or saves them as a PDF from the
+print window. Hand them out yourself: nothing is sent by email.
 
 ## If it does not work
 
