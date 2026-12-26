@@ -1,22 +1,28 @@
 # Comparing with your old system
 
 While your old system runs beside this one, you can check each month that the
-two agree. Nothing is booked or stored, and no report changes.
+two agree. Nothing is booked, the file is not kept and no report changes.
 
 For the GST return, see [below](#the-gst-return).
 
-There is no screen for this yet. The person who runs the server does it with a
-command.
+The owner of the books compares on the page, under Reports, Compare with old
+system. The person who runs the server can also do it with a
+[command](../operator/parallel-run.md).
 
 ## What to do each month
 
 1. In the old system, save the trial balance to the last day of the month as a
-   CSV file. If it offers a column for the month and a column for the year to
-   date, you want the year to date.
-2. Note the headings of the columns that hold the account code, and the debit
-   and credit, or the one signed amount.
-3. Ask for the comparison to the same day, with the
-   [command](../operator/parallel-run.md).
+   CSV file of at most 256 KB. If it offers a column for the month and a column
+   for the year to date, you want the year to date.
+2. On the page, give the same day and choose the file.
+3. Check the row with the headings and the columns that hold the account code,
+   and the debit and credit, or the one signed amount. If the file has a total
+   row, type its text and choose its column.
+4. An account with the same code here is matched by itself. Choose ours for the
+   others. Choose our account for earlier years' profit, and, if you hold
+   foreign money, the one for unrealised exchange. If the old system holds in
+   one account what these books hold in several, choose Hold accounts as one.
+5. Press Compare. The columns and the matching are remembered for next month.
 
 ## What the answer says
 
@@ -41,6 +47,8 @@ with the amount it accounts for on every account it touches:
 
 One is named only when it brings every account it touches closer to agreeing.
 They are likely causes, not findings: the old system's entries are not read.
+On the page each cause links to the draft, invoice, bill, journal or bank line
+it names.
 
 Then come the accounts still left over, with their figure, ours, ours less
 theirs and how much is not explained. Debits are positive. An account on one
@@ -62,6 +70,7 @@ says how many there are.
 
 ## The GST return
 
+The GST return is compared by command only; the page does not do it yet.
 Once for each return period, type the boxes of the old system's return and ask
 for them beside ours. Give boxes 5, 11 and 15. Boxes 6, 9 and 13 count as zero
 if you leave them out. The calculated boxes 7, 8, 10, 12 and 14 are compared

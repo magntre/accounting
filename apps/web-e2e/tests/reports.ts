@@ -99,6 +99,7 @@ const sheet = (date: string): BalanceSheet => {
 };
 
 export async function standInReports(page: Page): Promise<void> {
+  await page.route('**/api/reports/compare', (route) => route.fulfill({ json: { matching: null, accounts: [{ code: '1000', name: 'Everyday account' }] } }));
   await page.route('**/api/reports/account-lines?*', (route) => {
     const asked = new URL(route.request().url()).searchParams;
     return route.fulfill({ json: lines(asked.get('code')!, asked.get('from')!, asked.get('to')!) });
