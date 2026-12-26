@@ -68,9 +68,11 @@ test('a week that cannot be read says its reference and can be asked for again',
   await store.load('2026-12-14');
   assert.deepEqual(store.state(), { kind: 'failed', reference: 'r1' });
   answers.read = () => Response.json(week);
-  await store.load();
+  await store.reload();
   assert.equal(store.state().kind, 'ready');
   assert.equal(reads.at(-1), '/api/hours?day=2026-12-14');
+  await store.load();
+  assert.equal(reads.at(-1), '/api/hours');
 });
 
 test('a late answer for an earlier week is not shown', async () => {
@@ -93,4 +95,29 @@ test('a day the week does not let be entered opens no form and sends nothing', a
   await store.save('8', '');
   assert.equal(editing(ready()), undefined);
   assert.deepEqual(sent, []);
+});
+
+test('a refusal that comes after moving to another week is not told there', async () => {
+  const held = Promise.withResolvers<Response>();
+  const { store, reads, ready } = await opened(() => held.promise as never);
+  store.pick(monday);
+  const saving = store.save('8', '');
+  await store.load('2026-12-28');
+  held.resolve(Response.json(refusal, { status: 409 }));
+  await saving;
+  assert.equal(ready().problem, '');
+  assert.deepEqual(reads, ['/api/hours?day=2026-12-21', '/api/hours?day=2026-12-28']);
+});
+
+test('that the app does not answer is still told when the week cannot be read either', async () => {
+  let down = false;
+  const { store, answers } = await opened(() => {
+    down = true;
+    throw new Error('down');
+  });
+  answers.read = () => (down ? Response.json({}, { status: 503 }) : Response.json(week));
+  store.pick(monday);
+  await store.save('8', '');
+  const state = store.state();
+  assert.match((state.kind === 'failed' && state.problem) || '', /not answering/);
 });

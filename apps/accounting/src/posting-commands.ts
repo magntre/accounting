@@ -118,6 +118,7 @@ const reverse: Command = {
     }
     const event = { tenant: tenant!, at: new Date(), by: { operator: by ?? 'operator' }, action: 'undone' as const, subject: original.id };
     const id = await saveReversal(services.database, tenant!, original, (client) => record(client, event));
+    if (typeof id !== 'string') return refuse(id, output);
     return send(delivery(services, tenant!, 'reverse', output), id, output);
   },
 };

@@ -1090,6 +1090,12 @@ function unsent(method: string, path: string, headers: Record<string, string>): 
   });
 }
 
+test('a list of documents is narrowed only by what it knows', async () => {
+  const listed = async (query: string) => (await send('GET', `/api/sales/invoices?${query}`, asSession(`list-${query.length}`))).status;
+  for (const query of ['show=all&search=acme', `search=${'y'.repeat(100)}`]) assert.equal(await listed(query), 200);
+  for (const query of ['show=due', 'show=all&show=paid', `search=${'x'.repeat(101)}`, 'search=%00']) assert.equal(await listed(query), 400);
+});
+
 test('the files of an invoice are sought among invoices, those of a bill among bills', async () => {
   for (const [path, kind] of [['sales/invoices', 'invoice'], ['purchases/bills', 'bill']] as const) {
     assert.equal((await send('GET', `/api/${path}/${attached.id}/files`, asSession(`files-of-${kind}`))).status, 200);

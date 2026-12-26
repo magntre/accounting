@@ -180,13 +180,13 @@ test('a coded line that is gone or changed stays coded and is marked', async () 
   const lineOf = async (external: string) =>
     (await inTenant(`SELECT line_id AS id FROM bank_line_ids WHERE external_id = '${external}'`, coded))[0].id;
   const [a, b] = [await lineOf('a'), await lineOf('b')];
-  const saved = await saveCoding(server, coded, a, [{ account: '400', amount: '-5.00' }], { by: { operator: 'me' }, now: new Date() });
+  const saved = await saveCoding(server, coded, a, [{ account: '400', amount: '-5.00' }], { by: { operator: 'me' }, now: new Date(), maxAgeDays: 4 });
   assert.ok(!('refused' in saved), JSON.stringify(saved));
 
   assert.deepEqual(await feed([]), { added: 0, known: 0, changed: 0, held: 0, before_start: 0, gone: 2 });
   assert.match(await listed(), /\[gone at the bank\] \[coded: /);
   assert.doesNotMatch(await listed(), /changed at the bank/);
-  assert.match(JSON.stringify(await planCoding(server, coded, b, [])), /"code":"gone"/);
+  assert.match(JSON.stringify(await planCoding(server, coded, b, [], 4)), /"code":"gone"/);
   const file = 'Date,Amount,Payee\n02/04/2026,-8.00,Payee';
   assert.match((await command('bank import --account 100', file, coded))[1], /possible duplicate/);
   const ranged = (lines: ReturnType<typeof line>[], from: string, to: string) =>
@@ -204,11 +204,11 @@ test('a coded line that is gone or changed stays coded and is marked', async () 
   assert.equal((await feed([line('again', '-550')]) as { added: number }).added, 1);
   const early = { ...line('a', '-550'), date: '2026-03-31' };
   await ranged([early], '2026-03-01', '2026-03-31');
-  assert.match(JSON.stringify(await planCoding(server, coded, a, [])), /"code":"before_start"/);
+  assert.match(JSON.stringify(await planCoding(server, coded, a, [], 4)), /"code":"before_start"/);
 
   await feed([line('s', '-900')]);
   const spent = await lineOf('s');
-  await saveCoding(server, coded, spent, [{ account: '400', amount: '-9.00' }], { by: { operator: 'me' }, now: new Date() });
+  await saveCoding(server, coded, spent, [{ account: '400', amount: '-9.00' }], { by: { operator: 'me' }, now: new Date(), maxAgeDays: 4 });
   await feed([{ ...line('r', '-900'), date: '2026-04-05' }]);
   assert.equal((await command(`bank same --line ${await lineOf('r')} --as ${spent}`, '', coded))[0], exit.done);
   assert.equal(await lineOf('r'), spent);

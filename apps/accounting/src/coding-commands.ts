@@ -3,6 +3,7 @@ import { partsBytes, readParts } from './bank/parts.ts';
 import { planReversal, saveReversal } from './books/reversal.ts';
 import { exit, refuse, type Command, type Output } from './command.ts';
 import { isTenant as isUuid } from './database/database.ts';
+import { rateSettings } from './fx/settings.ts';
 import { formatAmount } from './money.ts';
 import { deliverPending } from './outbox/deliver.ts';
 import { delivery, report, send } from './posting-commands.ts';
@@ -12,7 +13,11 @@ import { record } from './users/events.ts';
 function describe({ date, amount, currency, lines, rows, paid, warnings, hints, codes }: Planned, { say }: Output): void {
   const money = (minor: bigint) => formatAmount(minor, currency);
   say(`line of ${date}, ${money(amount)} ${currency}, booked as:`);
-  for (const { account, side, amount } of lines) say(`${side} ${codes.get(account)} ${money(amount)}`);
+  for (const line of lines) {
+    const other = line.currency && line.currency !== currency ? line.currency : undefined;
+    const booked = formatAmount(line.amount, line.currency ?? currency);
+    say(`${line.side} ${codes.get(line.account)} ${booked}${other ? ` ${other}` : ''}`);
+  }
   for (const { position, code, net, tax, gross } of rows) {
     say(`part ${position}: ${code}, net ${money(net)}, tax ${money(tax)}, gross ${money(gross)}`);
   }
@@ -28,17 +33,22 @@ const code: Command = {
   flags: ['book'],
   writes: true,
   ledger: ({ book }) => book !== undefined,
-  act: async (services, { tenant, line, book, by }, output, host) => {
+  act: async (services, { tenant, line, book, by }, output, host, env) => {
+    const { maxAgeDays } = rateSettings(env);
     const parts = readParts(await host.input(partsBytes));
     if ('refused' in parts) return refuse(parts, output);
-    const planned = await planCoding(services.database, tenant!, line!, parts);
+    const planned = await planCoding(services.database, tenant!, line!, parts, maxAgeDays);
     if ('refused' in planned) return refuse(planned, output);
     describe(planned, output);
     if (!book) {
       output.say('nothing is written; to book it, run this again with --book');
       return exit.done;
     }
-    const saved = await saveCoding(services.database, tenant!, line!, parts, { by: { operator: by ?? 'operator' }, now: new Date() });
+    const saved = await saveCoding(services.database, tenant!, line!, parts, {
+      by: { operator: by ?? 'operator' },
+      now: new Date(),
+      maxAgeDays,
+    });
     if ('refused' in saved) return refuse(saved, output);
     return send(delivery(services, tenant!, 'bank-code', output), saved.id, output);
   },
@@ -75,6 +85,7 @@ const undo: Command = {
     if ('refused' in original) return refuse(original, output);
     const event = { tenant: tenant!, at: new Date(), by: { operator: by ?? 'operator' }, action: 'undone' as const, subject: line };
     const id = await saveReversal(database, tenant!, original, (client) => record(client, event));
+    if (typeof id !== 'string') return refuse(id, output);
     const sent = await send(delivery(services, tenant!, 'bank-undo', output), id, output);
     return delivered === exit.done ? sent : delivered;
   },

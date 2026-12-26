@@ -144,7 +144,7 @@ export const everyOpenOn = `WITH payments AS (${payments(() => '')}
 export const openOn = `${everyOpenOn}
   LIMIT ${mostDocuments + 1}`;
 
-const standing = (documents: string) => `SELECT ${listed}, d.source_id IS NOT NULL AS sent, line.total::text AS total,
+const standing = (documents: string) => `SELECT ${listed}, d.source_id IS NOT NULL AS sent, coalesce(line.total, 0)::text AS total,
     coalesce(paid.amount, 0)::text AS paid, coalesce(paid.unbooked, 0)::text AS "notBooked",
     line.total IS NOT NULL AND (line.total <> coalesce(paid.amount, 0) OR paid.unbooked IS NOT NULL) AS open
   FROM (${documents}) d
@@ -159,6 +159,7 @@ const held = 'SELECT * FROM documents WHERE tenant_id = $1 AND removed_at IS NUL
 
 export const openPage = standing(`${held} AND kind = $3
       AND (document_date, id) < (coalesce($4::date, 'infinity'), coalesce($5::uuid, 'ffffffff-ffff-ffff-ffff-ffffffffffff'))
+      AND ($7::text IS NULL OR strpos(lower(number), lower($7)) > 0 OR strpos(lower(party), lower($7)) > 0)
     ORDER BY document_date DESC, id DESC LIMIT $6`);
 
 export const newestOfParty = standing(`${held} AND party_key = lower($3)

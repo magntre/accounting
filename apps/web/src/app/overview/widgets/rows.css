@@ -1,0 +1,29 @@
+ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+li {
+  display: flex;
+  justify-content: space-between;
+  align-items: start;
+  gap: var(--s4);
+  padding: var(--s2) 0;
+  border-bottom: 1px solid var(--line);
+}
+li:last-child {
+  border-bottom: 0;
+}
+li div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.detail {
+  display: block;
+  color: var(--ink-2);
+  font-size: var(--label);
+}
+.count {
+  font-size: var(--figure);
+  font-variant-numeric: tabular-nums;
+}

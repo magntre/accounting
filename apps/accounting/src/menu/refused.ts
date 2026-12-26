@@ -1,6 +1,8 @@
 import type { PoolClient } from 'pg';
 import type { RefusedBookings } from '../../../../libs/api/src/routes.ts';
 import { decimalsOf } from '../money.ts';
+import { payRunPrefix } from '../pay-runs/chain.ts';
+import { returnKey } from '../tax/filing.ts';
 
 type Stopped = {
   id: string;
@@ -9,7 +11,18 @@ type Stopped = {
   date: string;
   state: 'refused' | 'conflicted';
   refusal: string | null;
+};
+
+export type Subject = {
+  kind: string;
+  reversal: boolean;
   line: string | null;
+  journal: string | null;
+  run: string | null;
+  from: string | null;
+  to: string | null;
+  number: string | null;
+  party: string | null;
 };
 
 const nextAttempt = `CASE WHEN p.kind IN ('bank', 'opening')
@@ -43,6 +56,46 @@ const again: Record<string, string> = {
   pay_run: 'Correct the pay run in the payroll system.',
 };
 
+const inWords = (day: string) =>
+  new Intl.DateTimeFormat('en-NZ', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(day));
+
+export function whatOf({ kind, reversal, line, journal, run, from, to, number, party }: Subject): string {
+  const name = names[kind] ?? kind;
+  const invoice = number === null ? name : `${kind === 'payment' ? 'Payment for invoice' : name} ${number}, ${party}`;
+  const what = line
+    ? `${names.bank}: ${line}`
+    : journal
+      ? `${name}: ${journal}`
+      : run
+        ? `${name} ${run}`
+        : from && to
+          ? `${name}, ${inWords(from)} to ${inWords(to)}`
+          : invoice;
+  if (!reversal) return what;
+  return `Reversal of ${/^[A-Z][a-z]/.test(what) ? what[0]!.toLowerCase() + what.slice(1) : what}`;
+}
+
+const subjects = `WITH asked AS (
+    SELECT p.id, p.kind = 'reversal' AS reversal, o.id AS posted, o.kind, o.external_id AS key, o.posting_date AS day
+    FROM postings p JOIN postings o ON o.tenant_id = p.tenant_id AND o.id = coalesce(p.reverses_posting_id, p.id)
+    WHERE p.tenant_id = $1 AND p.id = ANY($2::uuid[])),
+  paid AS (
+    SELECT posting_id, document_id FROM invoice_payments
+      WHERE tenant_id = $1 AND posting_id IN (SELECT posted FROM asked WHERE kind = 'payment')
+    UNION ALL SELECT a.posted, d.id FROM asked a JOIN documents d ON d.tenant_id = $1
+      AND a.kind = 'invoice' AND d.kind = 'invoice' AND d.removed_at IS NULL AND d.document_date = a.day
+      AND a.key = 'acc:inv/' || left(encode(sha256(convert_to(d.source_id, 'UTF8')), 'hex'), 32) || '/1')
+  SELECT a.id, a.kind, a.reversal, v.description AS line, j.reason AS journal, r.id AS run,
+    t.period_start::text AS "from", t.period_end::text AS "to", d.number, d.party
+  FROM asked a
+  LEFT JOIN bank_matches m ON m.tenant_id = $1 AND m.posting_id = a.posted
+  LEFT JOIN bank_line_versions v ON v.tenant_id = $1 AND v.line_id = m.line_id AND v.number = m.line_version
+  LEFT JOIN journals j ON j.tenant_id = $1 AND j.posting_id = a.posted
+  LEFT JOIN pay_runs r ON r.tenant_id = $1 AND a.kind = 'pay_run' AND a.key = '${payRunPrefix}' || r.id
+  LEFT JOIN tax_returns t ON t.tenant_id = $1 AND a.kind = 'return' AND a.key = '${returnKey('')}' || t.id::text
+  LEFT JOIN paid k ON k.posting_id = a.posted
+  LEFT JOIN documents d ON d.tenant_id = $1 AND d.id = k.document_id`;
+
 export function explain({ kind, state, refusal }: Pick<Stopped, 'kind' | 'state' | 'refusal'>) {
   if (state === 'conflicted') {
     return {
@@ -52,7 +105,7 @@ export function explain({ kind, state, refusal }: Pick<Stopped, 'kind' | 'state'
   }
   const locked = /^PERIOD_LOCKED through (\d{4}-\d{2}-\d{2})/.exec(refusal ?? '')?.[1];
   const reason = locked
-    ? `The period is locked through ${locked}.`
+    ? `The period is locked through ${inWords(locked)}.`
     : refusal?.startsWith('ALREADY_REVERSED')
       ? 'The entry was already reversed in the ledger.'
       : `The ledger refused it (${refusal ?? 'no reason given'}).`;
@@ -66,9 +119,7 @@ export async function countRefused(client: PoolClient, tenant: string): Promise<
 
 export async function listRefused(client: PoolClient, tenant: string): Promise<RefusedBookings> {
   const { rows } = await client.query<Stopped & { total: number }>(
-    `SELECT count(*) OVER ()::int AS total, p.id, p.external_id AS key, p.kind, p.posting_date::text AS date, p.state, p.refusal,
-       (SELECT v.description FROM bank_line_versions v WHERE v.tenant_id = $1 AND v.line_id = l.id
-        ORDER BY v.number DESC LIMIT 1) AS line
+    `SELECT count(*) OVER ()::int AS total, p.id, p.external_id AS key, p.kind, p.posting_date::text AS date, p.state, p.refusal
      FROM ${stopped} ORDER BY p.posting_date, p.created_at, p.id LIMIT 100`,
     [tenant],
   );
@@ -78,12 +129,15 @@ export async function listRefused(client: PoolClient, tenant: string): Promise<R
      ORDER BY currency`,
     [tenant, rows.map(({ id }) => id)],
   );
+  const said = await client.query<Subject & { id: string }>(subjects, [tenant, rows.map(({ id }) => id)]);
+  const about = new Map(said.rows.map((subject) => [subject.id, subject]));
   const bookings = rows.map((posting) => {
-    const { id, key, kind, date, state, line } = posting;
+    const { id, key, date, state } = posting;
     const amounts = totals.rows
       .filter((total) => total.posting === id)
-      .map(({ currency, amount }) => ({ total: { amount, currency }, decimals: decimalsOf(currency) }));
-    const what = line ? `${names[kind]}: ${line}` : names[kind] ?? kind;
+      .map(({ currency, amount }) => ({ total: { amount, currency }, decimals: decimalsOf(currency) ?? null }));
+    const subject = about.get(id);
+    const what = subject ? whatOf(subject) : (names[posting.kind] ?? posting.kind);
     return { key, date, what, amounts, state, ...explain(posting) };
   });
   return { total: rows[0]?.total ?? 0, bookings };

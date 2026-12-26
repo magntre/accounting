@@ -1,5 +1,5 @@
 import { Controller, Get, Inject, Param, Query, Req } from '@nestjs/common';
-import { routes, type DocumentDetail, type DocumentList } from '../../../../libs/api/src/routes.ts';
+import { documentShows, routes, type DocumentDetail, type DocumentList, type DocumentShow } from '../../../../libs/api/src/routes.ts';
 import { placeOf } from '../bank/pages.ts';
 import { Database } from '../database/database.ts';
 import type { Kind } from '../documents/items.ts';
@@ -19,8 +19,8 @@ export class DocumentsController {
 
   @Get(routes.salesInvoices)
   @Needs(readSales)
-  invoices(@Req() request: SignedInRequest, @Query('before') before: unknown): Promise<DocumentList> {
-    return this.#list(request, 'invoice', before);
+  invoices(@Req() request: SignedInRequest, @Query() query: Record<string, unknown>): Promise<DocumentList> {
+    return this.#list(request, 'invoice', query);
   }
 
   @Get(routes.salesInvoice)
@@ -31,8 +31,8 @@ export class DocumentsController {
 
   @Get(routes.purchaseBills)
   @Needs(readPurchases)
-  bills(@Req() request: SignedInRequest, @Query('before') before: unknown): Promise<DocumentList> {
-    return this.#list(request, 'bill', before);
+  bills(@Req() request: SignedInRequest, @Query() query: Record<string, unknown>): Promise<DocumentList> {
+    return this.#list(request, 'bill', query);
   }
 
   @Get(routes.purchaseBill)
@@ -41,9 +41,11 @@ export class DocumentsController {
     return this.#one(request, 'bill', id);
   }
 
-  async #list(request: SignedInRequest, kind: Kind, before: unknown): Promise<DocumentList> {
+  async #list(request: SignedInRequest, kind: Kind, { before, show, search }: Record<string, unknown>): Promise<DocumentList> {
     if (before !== undefined && (typeof before !== 'string' || !placeOf(before))) throw new ApiError('bad_request');
-    return documentList(this.#database, request.session!.tenant, kind, before);
+    if (show !== undefined && !documentShows.includes(show as DocumentShow)) throw new ApiError('bad_request');
+    if (search !== undefined && (typeof search !== 'string' || !/^\P{Cc}{0,100}$/u.test(search))) throw new ApiError('bad_request');
+    return documentList(this.#database, request.session!.tenant, kind, { before, show: show as DocumentShow | undefined, search });
   }
 
   async #one(request: SignedInRequest, kind: Kind, id: string): Promise<DocumentDetail> {

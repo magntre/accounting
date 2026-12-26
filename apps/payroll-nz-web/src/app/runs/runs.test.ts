@@ -1,0 +1,31 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { again, calculationOf, money, payProblem, standingOf, worked, type Summary } from './runs.ts';
+
+const asked = { frequency: 'weekly', from: '2027-03-01', payDate: '2027-03-10', anniversaryDayInPeriod: false };
+
+test('a run is asked for with its first day and pay date', () => {
+  assert.equal(calculationOf(asked), asked);
+  assert.match(calculationOf({ ...asked, from: '' }) as string, /first day/);
+  assert.match(calculationOf({ ...asked, payDate: '' }) as string, /pay date/);
+});
+
+test('calculating again names the run it replaces and keeps its period', () => {
+  const run = { id: 'r', frequency: 'weekly', from: '2027-03-01', payDate: '2027-03-10' } as Summary;
+  assert.deepEqual(again(run), { ...asked, replaces: 'r' });
+});
+
+test('money, hours and standing are shown in words and figures', () => {
+  assert.deepEqual([money({ minor: '123456' }), money({ minor: '0' }), worked('460'), worked('2400')], ['$1,234.56', '$0.00', '7 h 40 min', '40 h']);
+  assert.deepEqual(
+    [standingOf({ approvedBy: null, replaced: false }), standingOf({ approvedBy: 'Ari', replaced: false }), standingOf({ approvedBy: 'Ari', replaced: true })],
+    ['Waiting', 'Approved', 'Replaced'],
+  );
+});
+
+test('why a run is refused is told in words, with each reason given', () => {
+  const failure = { code: 'refused', requestId: 'q', details: [{ code: 'not_worked_out', value: 'E1 as Cook: has overtime' }] };
+  assert.deepEqual(payProblem(failure), { problem: 'This run cannot be worked out yet.', reasons: ['E1 as Cook: has overtime'] });
+  assert.match(payProblem({ ...failure, details: [{ code: 'constructor' }] }).problem, /Reference: q/);
+  assert.match(payProblem({ code: 'forbidden', requestId: 'q', details: [] }).problem, /owner/);
+});

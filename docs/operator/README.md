@@ -19,7 +19,7 @@ argument.
 | `accounts import --tenant T` | Reads a chart of accounts from standard input. |
 | `opening-balances --tenant T --date D` | Reads opening balances from standard input, and with `--book` sends them to the ledger. |
 | `books ledger-check --tenant T` | Reads the books' trial balance from the ledger, to show that these settings can. Changes nothing. |
-| `books export --tenant T --out F` | Writes everything the business owns to a new file. See [export everything](#export-everything). |
+| `books export --tenant T --out F` | Writes everything the business owns to a new file. See [export everything](export.md#export-everything). |
 | `reverse --tenant T --posting KEY` | Shows what would undo a booked posting, and with `--book` sends it to the ledger. |
 | `bank add --tenant T --account CODE --label L` | Makes an account of the chart a bank account, with its file mapping read from standard input; `--currency EUR` or `USD` makes it a [foreign currency account](#bank-accounts-and-statement-files). |
 | `bank mapping --tenant T --account CODE` | Replaces that mapping. |
@@ -80,94 +80,7 @@ Moved to [Sign-in and users](sign-in-and-users.md#sign-in).
 
 ## Accounts, opening balances and bank lines in the browser interface
 
-The interface reads the chart of accounts and the opening entry, imports a
-[chart](#chart-of-accounts) and books [opening balances](#opening-balances) from
-the same files as the commands, each also as a dry run that writes nothing. It
-also codes a bank line by the rules of `bank code`; that posting stays `pending`
-until `outbox run` or `outbox deliver` sends it. To
-book opening balances, `serve` needs the [ledger settings](database-and-settings.md#settings) the commands use and the
-scopes `ledger.accounts` and `ledger.post` (and `ledger.read` for the reversal of
-a pay run), and sends what is pending for the
-tenant when an opening entry is booked. With neither `ACCOUNTING_CORE_ADDRESS`
-nor `ACCOUNTING_LEDGER_ADDRESS` set it warns at start, and bookings stay pending
-until `outbox run` or `outbox deliver`. With either set, it starts only with every ledger setting.
-With `ACCOUNTING_LEDGER_ACCESS=read` it reads the ledger for the reports and sends
-nothing, so `ledger.read` is enough and bookings stay pending until `outbox run`
-or `outbox deliver`. Unset or `post`, it sends as above; any other value is
-refused at start.
-
-| Route | Takes |
-|---|---|
-| `GET /api/accounts`, `GET /api/opening`, `GET /api/bank/accounts`, `GET /api/postings/waiting` | Nothing. In `accounts`, one that a role or payroll takes has `reserved` true and cannot become a bank account; others have no such field. |
-| `GET /api/menu/figures` | Nothing. What waits for somebody, each only for a person who may open its screen, and left out otherwise: `bankAccounts` with `toCode`, the lines still to code, and `held`, those waiting for a decision, `heldInvoices`, `refusedBookings`, `payRuns` with `held` and `notBooked`, and `gstReturn`, the next to file with `days` to its due date (negative once late, `null` with none or for a business not registered). |
-| `GET /api/postings/refused` | Nothing. The 100 oldest bookings the ledger refused or holds differently that nothing has taken over, as `bookings`, with how many there are in `total`: each with `key`, `date`, `what`, `amounts`, `state`, `reason` and `action`. `state` is `refused`, or `conflicted` when the ledger already holds a different entry under the same reference: sending it again does not help, the books have to be compared. |
-| `GET /api/bank/balances` | Nothing. Answers `date`, today in the books' time zone, and for each bank account `books`, the ledger's balance that day, debits less credits (`null` when this server is set up without the ledger), `bank`, the last balance a bank feed gave, with the sign the feed gave it, and when, and `pulledAt`. |
-| `POST /api/bank/accounts` | JSON `code`, `label`, `mapping` as in [Bank accounts and statement files](#bank-accounts-and-statement-files), and if wanted `currency`, `EUR` or `USD`, `firstDate` and `kind`, `call` or `term`. Answers the `id` and the `firstDate`. Sent again it is refused (`account_taken`); `GET /api/bank/accounts` shows the account. Without `firstDate`, books with no opening balances that stand and no bank account yet refuse it (`first_date`), as they refuse a date that does not fit them. |
-| `GET /api/bank/accounts/{id}/mapping`, `POST` the same | `GET`: nothing. `POST`: JSON `mapping`, which replaces it as `bank mapping` does. |
-| `GET /api/bank/accounts/{id}/lines` | `before`: the `next` of the page before, to read older lines; `open=true` for only the lines still to code and the held lines that wait for a decision (they are decided through the line's `held` route before they can be coded), on each page. Each line says in `files` how many files are on it. With `open=true` and no `before`, also answers `open`, how many are still to code, and `held`, how many wait. |
-| `GET /api/bank/lines/{line}/choices` | What a coding of the line may name: `accounts`, `taxCodes` with their reasons and whether a part with the code says `supplyInfo` (no codes while not `registered` on the line's date) and `documents`, the open invoices for money in or bills for money out in the line's currency, one owing exactly the line's amount first, then the oldest, 200 at most. Invoices another system sent are left out: a bank line does not pay them. `last` is what the latest coding of a line with the same bank text and direction used, or `null`: its `contact` (or `null`), and its `account`, `tax` and `reason` where it had exactly one and paid no document. Nothing is booked from it. |
-| `POST /api/bank/lines/{line}/coding/plan` | JSON `parts`, as [`bank code`](#coding-a-bank-line) takes them. If wanted `contact`, `{"id": …}` or `{"name": …}` (1 to 200 characters), and `note`, one line of at most 500 characters. Writes nothing and answers `plan`, what saving would book; in it a name that no contact has yet comes with `id: null`. An `amount` in `parts` is a decimal string such as `"-10.00"`; the answered amounts are in minor units. |
-| `POST /api/bank/lines/{line}/coding` | JSON `parts`, the `plan` of the dry run and the same `contact` and `note`: leaving one out or changing it is `plan_changed`. A `name` uses the contact with that name, ignoring case, spaces at the ends and repeated spaces (of several, one typed here before a sent one), or makes one. Books only that: 409 with the detail `plan_changed` if it has changed (plan again), or `coded` if the line is coded, also by this same request sent before: `GET` shows that coding. |
-| `GET /api/bank/lines/{line}/held` | Nothing: in `candidates`, the lines a held line may be. |
-| `POST /api/bank/lines/{line}/held` | JSON `same`, a candidate's `id` as `bank same --as`, or `null` as `bank different`. 409 if the line is not held (`not_held`), as when a decision is sent again; 400 if `same` is not a candidate (`not_the_same`). |
-| `POST /api/bank/accounts/{id}/uploads?dryRun=true\|false&add=2,5` | A bank file as `text/csv`, up to `ACCOUNTING_WEB_CSV_BYTES`, read as `bank import` reads it. With `dryRun=true` nothing is stored; without it the file is stored, its `new` rows and the `known` or `possible` rows whose `row` is named in `add` (the header is row 1). Answers each row with its `verdict` as `bank import` marks it and whether it is `chosen`, the counts `zero` (rows of zero) and `early` (rows before the first date), and `upload`, `null` when nothing was stored, as when a saved file is sent again. |
-| `GET /api/bank/accounts/{id}/uploads` | `before`: the `next` of the page before; an id that is no upload of this account answers an empty last page. Answers `uploads`, newest first and 50 a page, each with its `id`, the `{upload}` of the route that removes it, its `source` (`file` or `feed`), `at`, `removedAt`, how many `lines` it brought (without those since decided to be the same as another), how many of them are `excluded` or `coded`, and their first and last dates, `from` and `to`, both `null` without lines. |
-| `POST /api/bank/uploads/{upload}/remove` | An empty JSON object. Removes an uploaded file as [`bank remove-upload`](#bank-accounts-and-statement-files) does and answers how many lines went. 409 while one of them is coded; 400 for a feed's lines (`feed_line`) or a removed upload (`no_upload`), which is also what a repeat gets after an answer was lost. |
-| `POST /api/bank/lines/{line}/files` | One PDF, JPEG or PNG of at most 20 MiB as the body, with its `Content-Type` and `Content-Length`, and its name, percent encoded, in the header `file-name`. Stores the file and attaches it to the line, coded or not; the file stays on the line when a coding is undone. Answers its `id`, `added` (`false` when the books already held these bytes) and `storage`. 415 `unsupported_media_type` for another `Content-Type`, 413 `too_large` above 20 MiB, and 400 `refused` with the detail code `file_type` when the bytes are none of the three, `file_empty` or `file_quota`. Near the quota a repeat of an upload can be refused although the first one arrived; the line's list shows it. Two uploads at once for one set of books and four in all, the fourth only for books with none running; over that 429 with `Retry-After`. An upload slower than 64 KiB a second after the first 10 seconds is cut off. Photos are kept unchanged, with what they say about where they were taken. |
-| `GET /api/bank/lines/{line}/files` | The files on the line, oldest first, each with `id`, `name`, `type`, `bytes` and `addedAt`, and `storage`: `usedBytes`, `quotaBytes` and `nearlyFull`. |
-| `POST /api/bank/lines/{line}/files/{file}/remove` | An empty JSON object. Takes the file off the line; the file itself is kept. 404 when the line does not hold it, also on a repeat after a lost answer. |
-| `GET /api/files/{id}` | The file as it was uploaded, as a download. |
-| `POST /api/bank/lines/{line}/excluded` | JSON `reason`, 1 to 200 characters to leave the line out, or `null` to take it in again. 409 while the line is coded; 400 for an unknown line or one of a removed upload (`no_line`) or a reason that does not fit (`reason`). |
-| `GET /api/bank/lines/{line}/coding` | Nothing: the coding of the line, with its `contact` (`id` and `name` as booked) and `note`, its state and the ledger's refusal, and in `undo` the state and refusal of its latest reversal, if any. |
-| `POST /api/bank/lines/{line}/coding/undo` | JSON `key` of the coding. Books its reversal and answers `undo` with its state; sent again it books nothing more unless the ledger refused the reversal, which is then tried again, and for a coding whose reversal is booked it answers `booked` even if the line has been coded anew. A coding the ledger conflicted is refused with 400 (`not_booked`). 409 while the coding is `pending` (`coding_pending`) or if the line has no coding with this key that counts (`not_coded`). The line is coded again once the reversal is `booked`. |
-| `POST /api/bills/{id}/supply-info` | JSON `heldOn`: what `open-items supply-info` records, for the bill with this `document.id`. Sent again with the same day it answers the same; another day, or a bill already held, is refused with status 400 and the detail `held_already`. |
-| `POST /api/accounts/import` | The chart as `text/csv`; `dryRun=true` to write nothing. |
-| `POST /api/opening` | The balances as `text/csv`; `date`; `dryRun=true`, or else `difference`: the `difference.amount` the dry run returned, signed and in minor units, which may be left out when it is `0`. |
-
-A bank account is answered with its `currency`, that currency's `decimals`, the
-`firstDate` its lines start on and its `kind`: `call`, `term`, or `null` when
-none was given.
-
-The lines of a bank account come newest first, 100 to a page. A later upload of a
-day comes before an earlier one, and the lines of one upload keep the order of the
-file or feed request: the last is the newest, unless its first date is after its
-last, which makes the first the newest. A line keeps its place from when it was
-first stored. `amount.amount` is
-in minor units: money in is positive and money out negative. `{id}` is the
-account's `id`, not its `code`. An excluded line is listed with `excluded`, the
-reason as it was typed, otherwise `null`; lines of a removed upload are not
-listed. `held` is `true` for a line from a bank feed that waits as a possible
-duplicate and does not count. `next` is `null` on the last page, and belongs to
-the account it was answered for. A `before` that is no such value answers 400;
-an account the tenant does not have answers 404.
-
-`coding` is `null` for a line with no coding that counts, and otherwise holds the
-`state` of its posting: `pending`, `booked` or `conflicted`. A coding the ledger
-refused no longer counts: `GET /api/bank/lines/{line}/coding` still shows it.
-The plan and the save answer a refusal with the reasons `bank code` gives as
-`error.details`, with status 409 for `coded` and `plan_changed` and 400 for the
-rest. For the whole line: `bad_parts`, `no_line` for a line that is
-not there, `excluded`, `held`, `gone`, `before_start`, `no_amount`, `sum`,
-`bad_contact`, `bad_note` and `no_contact`. For
-one part, with its `row` and `column`: `bad_amount`, `unknown_account`,
-`account`, `unknown_document`, `twice`, `paid_already`, `outstanding`,
-`tax_code`, `unknown-tax-code`, `tax-reason`, `supply_info`, `not-registered`,
-`no_tax_account`, `no_role`, `paid` and `not-built`.
-
-A refused file answers 400, 409 or 413 with `error.details`, each a `code` with
-its `row` and `column` where it has them, the first 20 only. Rows and columns are those of the file.
-The codes are `no_books`, `too_large`, `not_utf8`, `bad_quotes`, `bad_header`,
-`too_many_rows`, `field_count`, `bad_code`, `repeated_code`, `bad_name`,
-`bad_type`, `type_changed`, `bad_amount`, `unknown_account`, `both_sides`,
-`bad_date`, `future_date`, `long_description`, `bad_add`, `nothing_to_book`,
-`difference`, `opening_exists`, `reversal_pending`, `bank_first_date`, `pay_run_date`,
-`journal_before_opening` and `history_covers` (an [imported year](#earlier-years)
-ends after the opening date). `reversal_pending` passes once the reversal is booked.
-
-The entry answered has one of the states of
-[delivery to the ledger](ledger.md#delivery-to-the-ledger). Sending the same file, date
-and difference again books nothing new: it answers the same entry and sends it
-again if it is still pending, so a request with no answer can be repeated.
+Moved to [Routes for accounts, opening balances and bank lines](routes-accounts-and-bank.md#accounts-opening-balances-and-bank-lines-in-the-browser-interface).
 
 ## Journals
 
@@ -181,19 +94,23 @@ Moved to [GST returns](gst-returns.md).
 
 | Route | Takes and answers |
 | --- | --- |
-| `GET /api/sales/invoices`, `GET /api/purchases/bills` | The open ones: owing something, or with a payment that is not in the books. `before`: the `next` of the page before. Answers `documents`, newest document date first and up to 100 a page, each with `id`, `number`, `party`, `date`, `dueDate`, `sent` (another system sends it), `currency`, `decimals`, `total`, `paid`, `owing` and `notBooked`. |
-| `GET /api/sales/invoices/{id}`, `GET /api/purchases/bills/{id}` | The same fields, paid ones included, and `payments`: `date`, `amount`, `from` (`bank` for a coded bank line, `sender` for the system that sent the invoice) and `booked`: `booked`, `pending`, `not_booked` or `reversed`. |
+| `GET /api/sales/invoices`, `GET /api/purchases/bills` | `show`: `open` (left out: the same), `paid` or `all`. Open means owing something, or with a payment that is not in the books; paid is every other one. `search`: up to 100 characters of the number or of the name, case ignored. `before`: the `next` of the page before, sent with the same `show` and `search`. Answers `documents`, newest document date first and up to 100 a page, each with `id`, `number`, `party`, `date`, `dueDate`, `sent` (another system sends it), `currency`, `decimals`, `total`, `paid`, `owing` and `notBooked`. |
+| `GET /api/sales/invoices/{id}`, `GET /api/purchases/bills/{id}` | The same fields, paid ones included, and `payments`: `date`, `amount`, `from` (`bank` for a coded bank line, `sender` for the system that sent the invoice) and `booked`: `booked`, `pending`, `not_booked` or `reversed`; also `lines`, `bankLine`, `refusal`, `booking` and `actions`, what the signed-in user can do with it now. |
+| `POST`, `GET /api/sales/invoices/{id}/files`, `POST .../files/{file}/remove`, and the same under `/api/purchases/bills/{id}` | The files on an invoice or a bill, as on a bank line below. |
 | `POST /api/purchases/drafts` | Makes a draft bill, which posts nothing. JSON `id`, a new UUID of the sender's, and any of `supplier`, `number`, `date`, `dueDate`, `currency`, `reference`, `note` and `lines`, up to 100, each with any of `description`, `account`, `amount` and `tax`, in minor units as strings, and `taxCode`. Answers the draft with its `revision`. Sent again unchanged it answers the same; 409 for an `id` that is taken otherwise or discarded. |
 | `GET /api/purchases/drafts`, `GET /api/purchases/drafts/{id}` | The drafts not discarded, newest made first and up to 100 a page; `after`: the `next` of the page before. One draft by its `id`. |
 | `POST /api/purchases/drafts/{id}` | The whole draft again, with the `revision` that was read. 409 when somebody changed it meanwhile. |
 | `POST /api/purchases/drafts/{id}/discard` | An empty JSON object. The draft is kept, hidden and not changed again. 404 also on a repeat. |
-| `POST`, `GET /api/purchases/drafts/{id}/files`, `POST .../files/{file}/remove` | The files on a draft, as on a bank line below. |
+| `POST`, `GET /api/purchases/drafts/{id}/files`, `POST .../files/{file}/remove` | The files on a draft, as [on a bank line](routes-accounts-and-bank.md#accounts-opening-balances-and-bank-lines-in-the-browser-interface). |
 
 The sales routes need `sales.read` and the purchase routes `purchases.read`,
 which the owner holds; without it the answer is 403. The `POST` routes of
-draft bills need `purchases.drafts.write`, which the owner holds too. `owing` is `total` less
-`paid`, below zero when more than the total was paid. A list refuses a `before`
-that does not read as a `next` with `bad_request` (400); the `next` of one list
+draft bills need `purchases.drafts.write`, which the owner holds too. Listing the
+files of an invoice or a bill needs `files.read` instead, adding one
+`documents.files.add` and removing one `documents.files.remove`, all the owner's.
+`owing` is `total` less `paid`, below zero when more than the total was paid. A list refuses a `before`
+that does not read as a `next`, a `show` it does not know and a `search` that is
+too long or holds a control character with `bad_request` (400); the `next` of one list
 means nothing to the other. One request looks through at most
 1,000 invoices or bills, paid ones too, so a page can hold fewer than 100, even
 none, and still have a `next`: the list ends where `next` is `null`. An id that is no invoice, or no
@@ -381,108 +298,7 @@ Moved to [Sign-in and users](sign-in-and-users.md#users).
 
 ## Export everything
 
-```sh
-docker run --rm <settings> -v <folder>:/export accounting books export --tenant <tenant> --out /export/books.zip
-```
-
-`books export` writes a zip of CSV files of
-every table the business owns, and `manifest.json`, which gives the `format` of
-the archive (2), when it `began`, the last `migration` of the database (a name such as `0001_books.sql`; they are
-numbered in the order they ran), under `tables` each table's number of `rows`,
-its `columns` with their `name` and database `type`, and its `files` with their `name`, `sha256` and `bytes`, and under `leftOut` the
-tables not exported: sessions, sign-in codes, authenticators and assistant tokens. A table's file is named by its own
-hash, and one table can have several, each with the heading row, to be read in
-the order listed. `format` is the version of this layout of files and manifest,
-not of the tables. It goes up when a reader can rely on something new: 2 promises `migration`, `columns`, `empty` and
-`literal`, with the CSV files written as in 1. Another new key or folder does not change it, and a reader passes over
-those it does not know. Columns are those of the database, may change from one version
-of accounting to the next, and are to be read by their headings. Each file the
-books keep is in `files/`, unchanged, named by its SHA-256 and its type, and
-listed under `files`; the table `files` gives its name, and `file_links` what it
-is joined to. That table has no `content` column: the bytes are the file in `files/` with the row's `sha256`.
-
-The CSV is UTF-8 without a byte order mark, with CRLF after every row; a value
-with a comma, a double quote or a line break is in double quotes, with its own
-doubled. It carries no types, so a code such as `0600` looks like a number and is to
-be read as text. Values are written as PostgreSQL writes them as text: money in minor units, a
-time with its offset, such as `2027-03-31 13:00:00+00`, true and false as `t` and `f`, a kept file as
-`\x` and then its bytes in hexadecimal, an absent value as an empty cell. Text that starts with `=`, `+`, `-`, `@`, a tab
-or a carriage return has a `'` added before it, so that a spreadsheet does not read it as a formula. Numbers, such as
-`-5`, are written as they are, and so is a text that itself started with `'`.
-
-To give back every value of a table exactly, use the lists of its file's entry under `tables` in the manifest (the
-files in `plain/` are for reading and have none): by column, the numbers of the rows of that file, counted from 1 after
-its heading. An empty cell is an absent value, unless its row is under `empty`:
-then it is an empty text. A cell that starts with `'` and then one of the characters above loses that `'`, unless its row
-is under `literal`: then the `'` belongs to the value. Either key can be there without the other, and neither is there
-when there is nothing to list.
-
-Every table is read from one snapshot of the database, so the export is of one
-moment, just after it `began`. It fails past 4 GiB or with more than 65,533 files of
-rows (about 13 million rows). Each export is noted in the events as `exported`,
-by the name in `--by`, when it starts, whether or not it finishes; the note is in
-the file too.
-
-Until it ends, the database cannot clear away rows changed since it started, and
-an upgrade that changes a table fails and has to be run again. Do not run the two
-together.
-
-The journal is kept by the ledger, so the command needs the [ledger and core settings](database-and-settings.md#settings) that posting
-needs, and the grant of `ledger.read`. It reads the journal just before the database, a page at a time, and checks that the
-balances of the ledger did not change meanwhile. If they did three times running, if an entry was booked before
-the database was read, or if the ledger does not answer, the command fails and leaves no file. `--without-ledger` writes the export without the journal and the trial
-balances, for when the ledger is gone. The manifest says under `ledger` whether they are `included`, and how many
-`postingsNotBooked` there are: bookings the books do not show as booked. The journal is what
-the ledger holds, so one of them is in it only if the ledger took it and the books have not heard yet.
-
-The command creates the file itself, readable by its owner alone, refuses to
-overwrite one, and removes it if the export fails or is stopped with `SIGINT` or
-`SIGTERM`. A killed process, or a second signal, can leave a part of a file, which does
-not open: delete it before running the command again. The
-folder must be writable by the image's user, uid 1000, and no one else should be
-able to read it. There is no download in the browser interface, so that a stolen
-session cannot take everything at once; the CSV of single reports stays there.
-
-The file holds everything: contacts, bank account numbers and transactions, and
-users' names and emails. It is not encrypted. Move it off the server only over an
-encrypted connection, keep it where the books' owner alone can read it, encrypted,
-and remove the copies no longer needed.
-
-### Readable files
-
-The folder `plain/` of the zip holds the same books for a person or another
-system: accounts by their code, names in place of ids, amounts with their
-decimals. An amount in a currency this release does not know is in minor units,
-and its `currency` says so. A file of more than 5,000 rows goes on in
-`-part-2`, `-part-3` and so on. A return with figures has a file of its own,
-holding what its download holds. A change of it has `-version-2` and so on in
-the name, accepted or not: see its status. It is the whole return again, except
-for a period filed elsewhere, where it is the change only and says `change only`.
-`plain/0-read-me.txt` says what every column holds,
-and `manifest.json` lists each under `plain` with its `name`, `rows`, `sha256`
-and `bytes`. Nothing reads the zip back in.
-
-The journal is in `plain/7-journal.csv`, every entry of the ledger by date. `plain/8-trial-balances.csv` holds
-the balances at the end of each financial year and on the day of the export, added up from that journal; an
-entry dated after that day is in the journal only.
-
-| File | Columns |
-|---|---|
-| `plain/1-accounts.csv` | `code,name,type,used for` |
-| `plain/2-contacts.csv` | `name,email,country,address,tax number` |
-| `plain/3-unpaid-invoices-and-bills.csv` | `kind,number,contact,date,due date,currency,total,paid,still owed,payments not in the books` |
-| `plain/4-bank-transactions.csv` | `account code,account name,date,description,currency,amount,left out because` |
-| `plain/5-gst-returns.csv` | `period start,period end,version,status,filed on,requested on,decided on,reference,note` |
-| `plain/6-gst-return-<period end>.csv` | `row,box,value,period start,period end,late reason,date,code,net,tax,gross,currency,document kind,number,party,description,entry id,document id,bank line id` |
-| `plain/7-journal.csv` | `date,entry,account code,account name,description,contact,document,currency,debit,credit` |
-| `plain/8-trial-balances.csv` | `date,account code,account name,currency,debit,credit` |
-
-For example, `plain/3-unpaid-invoices-and-bills.csv` with invented figures:
-
-```csv
-kind,number,contact,date,due date,currency,total,paid,still owed,payments not in the books
-invoice,INV-7,Example Customer,2027-03-12,2027-04-20,NZD,1150.00,400.00,750.00,0.00
-```
+Moved to [Export everything](export.md).
 
 ## Chart of accounts
 
@@ -593,10 +409,12 @@ card, in the books' home currency unless `--currency` says `EUR` or `USD`. No
 account number is kept.
 
 A foreign currency account needs an account of the chart that has no postings.
-Its statements are read in its currency. Coding its lines and entering its
-opening balance are not built yet, and are refused. Once it holds lines, do not
-go back to a version from before foreign currency accounts: that version would
-code them as home money.
+Its statements are read in its currency, and its lines are coded as
+[foreign money](#lines-in-a-foreign-currency). Entering its opening balance is
+not built yet, and is refused. Once it holds lines, do not go back to a version
+from before foreign currency accounts: that version would code them as home
+money. Once one of those lines is coded, do not go back to a version from before
+their coding either: its undo would leave the carried value behind.
 
 All bank accounts of the books start on the same first date, the first day whose
 lines count. Enter the opening balances first: that date is then the day after
@@ -799,6 +617,33 @@ period.
 If the ledger does not answer, the posting stays `pending` and `outbox deliver`
 sends it.
 
+### Lines in a foreign currency
+
+The parts of a line in EUR or USD are in that currency and add up to the line.
+The bank account keeps the currency, the other accounts are booked in the home
+currency, and the account with the role `fx_clearing` holds both sides. Set that
+role and `fx_result` first. The parts are converted at the
+[rate](#exchange-rates) of the line's date as a running total, so together they
+are worth exactly what the line is, and a part may differ by a cent from its own
+conversion. The tax is worked out on the home amounts.
+
+Money in is carried at that value. Money out gives up the average value of what
+the account holds up to the line's date, and the difference from the value of the
+parts goes to `fx_result`. A payment that empties the account takes all the value
+it still carries. If a line found late would, at the average up to its date, take
+all the value while money stays, it takes the average of what is held now. Code
+money in before what was paid from it: money out
+beyond what the account holds on the line's date or any day after is refused, as
+an overdraft is not built. Money out
+is also refused while money in, or the undo of a payment, dated up to the line's
+date still waits for the ledger, as the average is not yet known: `outbox deliver`
+sends it. Money the
+ledger refused, or holds differently (`conflicted` in `outbox list`), is not
+counted as held. `bank undo` of money in is refused when it would
+leave the account short on any day since, as it has been paid out: undo the
+payment first. Paying an invoice or bill, and coding to a gateway
+clearing account, are not built for these lines and are refused.
+
 ## Exchange rates
 
 EUR and USD rates come from a file you make or are typed. Nothing is fetched.
@@ -966,8 +811,10 @@ Moved to [Database, settings and backups](database-and-settings.md#migrations-an
 
 - [The browser interface](browser-interface.md)
 - [Sign-in and users](sign-in-and-users.md)
+- [Routes for accounts, opening balances and bank lines](routes-accounts-and-bank.md)
 - [Journals](journals.md)
 - [GST returns](gst-returns.md)
+- [Export everything](export.md)
 - [Tax registration, account roles and payroll accounts](tax-and-account-roles.md)
 - [A bank feed and a billing system](bank-feed-and-billing.md)
 - [Core, ledger and delivery](ledger.md)
