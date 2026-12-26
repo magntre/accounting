@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { readAnnotation } from './annotation.ts';
+import { readAnnotation, readNote } from './annotation.ts';
 
 const code = (given: { contact?: unknown; note?: unknown }) => {
   const read = readAnnotation(given);
@@ -28,4 +28,12 @@ test('a contact or note that cannot be kept is refused', () => {
 test('the longest contact name and note are taken', () => {
   const given = { contact: { name: 'a'.repeat(200) }, note: 'b'.repeat(500) };
   assert.deepEqual(code(given), given);
+});
+
+test('a note is one trimmed line of 1 to 500 characters', () => {
+  assert.equal(readNote(' two deliveries '), 'two deliveries');
+  assert.equal(readNote('a'.repeat(500)), 'a'.repeat(500));
+  for (const given of ['a'.repeat(501), ' ', 'two\nlines', 'two\u2028lines', 'turned \u202e round', 1, null]) {
+    assert.equal(readNote(given), null);
+  }
 });

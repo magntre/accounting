@@ -9,6 +9,11 @@ const text = (most: number) => new RegExp(`^[^\\p{Cc}\\p{Zl}\\p{Zp}\\u202a-\\u20
 const noteText = text(500);
 const nameText = text(200);
 
+export function readNote(given: unknown): string | null {
+  const trimmed = typeof given === 'string' ? given.trim() : '';
+  return noteText.test(trimmed) ? trimmed : null;
+}
+
 const badContact = () => refused({ code: 'bad_contact', message: 'the contact is an id, or a name of 1 to 200 characters' });
 
 function readContactGiven(given: unknown): ContactGiven | Refused {

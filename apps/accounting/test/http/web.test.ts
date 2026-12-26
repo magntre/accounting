@@ -1239,6 +1239,9 @@ test('a draft bill holds only fields that were checked, whatever the body also c
     (await send('POST', `/api/purchases/drafts/${randomUUID()}/approve`, { ...asSession(letter), ...json }, JSON.stringify(body))).status;
   assert.equal(await approve('approve-text', { revision: '1' }), 400);
   assert.equal(await approve('approve-supply', { revision: 1, supplyInfo: 'yes' }), 400);
+  for (const [index, anyway] of [' ', 'two\nlines', 1].entries()) {
+    assert.equal(await approve(`approve-note-${index}`, { revision: 1, anyway }), 400);
+  }
   assert.equal(await approve('approve-unknown', { revision: 1 }), 404);
 });
 
