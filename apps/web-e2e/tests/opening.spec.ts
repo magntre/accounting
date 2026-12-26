@@ -8,11 +8,12 @@ test('opening balances are checked, then booked', async ({ page }) => {
   await standInBooks(page);
   const money = (amount: string) => ({ amount, currency: 'NZD' });
   let booked = false;
+  const dollars = { code: '1020', side: 'debit', amount: { amount: '123456789', currency: 'USD' }, home: money('198765432') };
   await page.route('**/api/opening', (route) => route.fulfill({ json: { opening: booked ? openingEntry : null, sends: false } }));
   await page.route('**/api/opening?**', (route) => {
     const query = new URL(route.request().url()).searchParams;
     if (query.has('dryRun')) {
-      return route.fulfill({ json: { date: openingEntry.date, lines: openingEntry.lines, debits: money('1250000'), credits: money('184050'), difference: money('1065950') } });
+      return route.fulfill({ json: { date: openingEntry.date, lines: [...openingEntry.lines, dollars], debits: money('1250000'), credits: money('184050'), difference: money('1065950') } });
     }
     booked = query.get('difference') === '1065950';
     return route.fulfill({ json: { opening: openingEntry, sends: false } });
@@ -23,6 +24,10 @@ test('opening balances are checked, then booked', async ({ page }) => {
   await page.getByLabel('Balances file (CSV)').setInputFiles({ name: 'opening.csv', mimeType: 'text/csv', buffer: Buffer.from('code,debit,credit\n1000,12500.00,\n') });
   await page.getByRole('button', { name: 'Check file' }).press('Enter');
   await expect(page.getByText('10,659.50 credit')).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.getByText('1,234,567.89 USD (1,987,654.32 NZD)')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+  await page.screenshot({ path: '/results/shots/opening-mixed-phone-light.png', fullPage: true, animations: 'disabled' });
   await page.getByLabel('Balances as at the end of').fill('2026-03-30');
   await expect(page.getByRole('button', { name: 'Book opening balances' })).toBeHidden();
   await page.getByLabel('Balances as at the end of').fill(openingEntry.date);

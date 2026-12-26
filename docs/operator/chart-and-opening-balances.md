@@ -92,7 +92,9 @@ or other lines are refused.
 ## The balances file
 
 The date is a day from 1900-01-01 to today in the books' time zone. The file has
-the header `code,debit,credit`, with the same limits as the chart:
+the header `code,debit,credit`, with the same limits as the chart. Money in EUR
+or USD needs two more columns, `currency` and `home_value`
+(see [foreign currency accounts](bank-accounts-and-coding.md#foreign-currency-accounts)):
 
 ```csv
 code,debit,credit

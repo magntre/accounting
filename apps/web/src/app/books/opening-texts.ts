@@ -50,9 +50,20 @@ export function entryWords(entry: OpeningEntry, sends: boolean): string {
 
 export const mayEnter = (entry: OpeningEntry | null) => !entry || entry.reversed || entry.state === 'refused';
 
+const currenciesOf = (lines: readonly OpeningLine[]) => [...new Set(lines.map(({ amount }) => amount.currency))];
+
 export function lineCount(lines: readonly OpeningLine[]): string {
-  const [first] = lines;
-  if (!first) return 'No accounts';
+  if (!lines.length) return 'No accounts';
   const accounts = new Set(lines.map(({ code }) => code)).size;
-  return `${accounts} ${accounts === 1 ? 'account' : 'accounts'}, amounts in ${first.amount.currency}`;
+  return `${accounts} ${accounts === 1 ? 'account' : 'accounts'}, amounts in ${currenciesOf(lines).join(' and ')}`;
+}
+
+export function lineFigures(lines: readonly OpeningLine[], decimals: number) {
+  const mixed = currenciesOf(lines).length > 1;
+  const written = ({ amount, currency }: OpeningLine['amount']) =>
+    mixed ? `${formatFigure(amount, decimals)} ${currency}` : formatFigure(amount, decimals);
+  return lines.map(({ code, side, amount, home }) => {
+    const figure = home ? `${written(amount)} (${written(home)})` : written(amount);
+    return { code, debit: side === 'debit' ? figure : '', credit: side === 'credit' ? figure : '' };
+  });
 }
