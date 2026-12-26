@@ -11,7 +11,7 @@ import { isTenant as isUuid, type Database } from '../database/database.ts';
 import type { State } from '../outbox/store.ts';
 import { refused, type Refused } from '../refusal.ts';
 import { contactById, contactFromName, contactNamed } from '../invoices/contacts.ts';
-import { claimedTax } from '../tax/adjustment.ts';
+import { claimedTax, fromCredit } from '../tax/adjustment.ts';
 import { supplyInfoNow } from '../tax/returns.ts';
 import { registration, settingsOn } from '../tax/settings.ts';
 import { record, type Actor } from '../users/events.ts';
@@ -130,7 +130,7 @@ export async function openDocuments(client: PoolClient, tenant: string, parts: P
          sum(x.home_gross) FILTER (WHERE x.kind = 'ordinary') AS home_gross, sum(${claimedTax('x')}) AS home_tax
        FROM tax_dues x
        WHERE x.tenant_id = t.tenant_id AND x.tax_row_id = t.id
-         AND CASE x.kind WHEN 'adjustment' THEN NOT EXISTS (SELECT FROM postings p
+         AND CASE WHEN ${fromCredit('x')} THEN NOT EXISTS (SELECT FROM postings p
              WHERE p.tenant_id = x.tenant_id AND p.id = x.posting_id AND p.state IN ('refused', 'conflicted'))
            ELSE EXISTS (SELECT FROM bank_matches m
              WHERE m.tenant_id = x.tenant_id AND m.posting_id = x.posting_id AND m.released_at IS NULL) END) u ON true

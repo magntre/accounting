@@ -949,6 +949,51 @@ test('a credit of money paid on a bill gives back the tax claimed beyond what is
     await book();
   };
 
+  const two = randomUUID();
+  const lines = [0, 1].map(() => ({ account: '400', amount: '115000', taxCode: 'standard_purchase', tax: '15000' }));
+  await createDraft(server, mine, two, readFields({ supplier: 'Paid Then Credited', number: 'p0', date: '2027-04-01', lines })!, context);
+  await approveDraft(server, null, mine, { id: two, revision: 1, supplyInfo: 'held', anyway: 'a bill of its own' }, context);
+  const settle = async (amount: string) => {
+    const id = randomUUID();
+    await payOther(server, null, mine, two, { id, date: '2027-04-02', account: '900', amount }, who);
+    await book();
+    return id;
+  };
+  const first = await settle('46000');
+  await credit(two, 'PC-0A', '92000');
+  const middle = await settle('23000');
+  await credit(two, 'PC-0', '11500');
+  const spread = ['input_adjustment 1500 1500', 'standard_purchase 11500 1500', ...Array<string>(3).fill('standard_purchase 23000 3000')];
+  assert.deepEqual(await dues(two), spread);
+  const last = await settle('57500');
+  assert.deepEqual(await dues(two), [...spread, 'standard_purchase 57500 7500']);
+  const back = async (payment: string) => {
+    const answer = await undoOtherPayment(server, null, mine, { document: two, payment }, who);
+    return answer && 'refused' in answer ? answer.refused[0]!.code : 'undone';
+  };
+  assert.deepEqual([await back(first), await back(middle), await back(last)], ['not-built', 'undone', 'undone']);
+  await book();
+
+  const both = randomUUID();
+  await createDraft(server, mine, both, readFields({ supplier: 'Paid Then Credited', number: 'p-two', date: '2027-04-01', lines })!, context);
+  await approveDraft(server, null, mine, { id: both, revision: 1, supplyInfo: 'held', anyway: 'a bill of its own' }, context);
+  await payOther(server, null, mine, both, { id: randomUUID(), date: '2027-04-02', account: '900', amount: '155000' }, who);
+  await book();
+  await credit(both, 'PC-TWO', '115000');
+  assert.equal((await dues(both)).length, 4);
+  await refund(both, '400.00');
+
+  const held = randomUUID();
+  const untaxed = { account: '400', amount: '115000', taxCode: 'zero_purchase', tax: '0' };
+  await createDraft(server, mine, held, readFields({ supplier: 'Paid Then Credited', number: 'p-zero', date: '2027-04-01', lines: [untaxed, lines[1]!] })!, context);
+  await approveDraft(server, null, mine, { id: held, revision: 1, supplyInfo: 'not_held', anyway: 'a bill of its own' }, context);
+  await payOther(server, null, mine, held, { id: randomUUID(), date: '2027-04-02', account: '900', amount: '115000' }, who);
+  await book();
+  await credit(held, 'PC-ZERO', '115000');
+  assert.deepEqual(await dues(held), ['standard_purchase 57500 7500', 'standard_purchase 57500 7500', 'zero_purchase 57500 0']);
+  assert.ok((await server.withTenant(mine, (client) => duesWithin(client, mine, '2027-04-01', '2027-04-30')))
+    .every((each) => each.documentId !== held || each.supplyInfo !== 'held'));
+
   const part = await paidBill('p1', '40000');
   await credit(part.id, 'PC-1', '23000');
   await payOther(server, null, mine, part.id, { id: randomUUID(), date: '2027-04-02', account: '900', amount: '52000' }, who);

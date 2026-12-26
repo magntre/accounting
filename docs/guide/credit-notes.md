@@ -186,11 +186,29 @@ with $150.00 GST, credited by $230.00:
 | $1,000.00 | $10.43 | $80.00 |
 | $1,150.00 | $30.00 | $230.00 |
 
+A credit for more than is unpaid on its own line, on a bill where other lines
+still wait for money, moves the money over: it now pays those lines, and their
+GST is claimed for the day of the credit note. Take a bill of two lines of
+$1,150.00, $460.00 of it paid ($230.00 counted on each line), and a credit of
+$1,035.00 on the first line:
+
+- $115.00 is left of line 1, with $15.00 GST. You had claimed $30.00 on it, so
+  you give back $15.00 in box 9.
+- The other $115.00 you paid on line 1 now pays part of line 2, and you claim its
+  $15.00.
+- You still owe $805.00, and paying it claims the $105.00 left.
+
+The $115.00 that moved is in your return's purchases twice: once as paid on line
+1 and once as paid on line 2. The box 9 amount corrects the GST, not the total,
+and where line 1 carries no GST nothing corrects either. This is our reading of
+the payments basis, still to be confirmed with Inland Revenue.
+
 When the supplier's money reaches your bank, open the line in Lines to code and
 choose the bill. The refund changes no GST.
 
-While the books have not yet booked a payment whose GST the credit would adjust,
-the credit is refused as `not_booked`: try again shortly.
+While the books have not yet booked a payment of the bill, a credit that would
+adjust or move money already claimed may be refused as `not_booked`: try again
+shortly.
 
 The refusals are those of a sales credit note, and two more: `open_item` for an
 open item from your old system, and `not_booked` for a bill the books do not
@@ -201,14 +219,15 @@ without a tax account where the credit adjusts GST, is `no_role`.
 
 A bill with a credit note cannot be voided, and a credit note cannot be undone,
 so check it before you send it. A payment whose GST a credit note adjusted
-cannot be undone either.
+or moved cannot be undone either.
 
 Not built yet, and refused as `not-built`:
 
-- A credit that takes money you have paid while part of the bill is still unpaid
-  and not covered by the credit.
 - A credit that takes money you have paid on a line whose GST cannot be claimed
   yet, for want of a tax invoice, or has been written off.
+- The case under [Refunding money already paid](#refunding-money-already-paid)
+  where the GST counted and what the bill keeps under a tax code differ by a
+  cent.
 
 Also not built: setting a credit off against another bill, and a date received
 that differs from the date of the credit note.
