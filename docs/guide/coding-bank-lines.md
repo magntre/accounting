@@ -94,15 +94,19 @@ came in than on the day you paid it.
   | `no_rate` | There is no exchange rate for that date. Ask the person who runs the server to add it |
   | `unsettled` | Money that came in has not reached the ledger. Ask the person who runs the server |
   | `overdrawn` | The account, or the gateway account a payout comes from, does not hold that much. The money that came into it has to be booked first |
-  | `not-built` | This cannot be done with these lines yet, such as paying an invoice |
+  | `not-built` | This cannot be done with these lines yet |
 - **A payout from a payment gateway** into this account is coded to the
   gateway's clearing account, for the full amount taken out of it. A fee kept
   from it is a second part with a minus amount.
 - A payout of US dollars or euros into your NZ dollar account cannot be coded in
   the browser yet, and its fee is not a second part: the person who runs the
   server codes it from the command line.
-- A bill in the account's currency is paid from these lines as from any other.
-  An invoice cannot be paid from them yet.
+- An invoice or a bill in the account's currency is paid from these lines as
+  from any other. A row for exchange gains and losses can appear: the money is
+  worth more or less than when the invoice or bill was booked.
+- One in US dollars or euros paid to or from your NZ dollar account is not
+  offered in the browser: the person who runs the server codes it from the
+  command line.
 
 ## Put a file on a line
 

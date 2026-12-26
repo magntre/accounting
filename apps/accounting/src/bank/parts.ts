@@ -156,9 +156,6 @@ function settledBy(part: DocumentPart, { currency, kind }: OpenDocument, { home,
   const problem = (column: string, code: string, message: string) => ({ column, code, message });
   const abroad = currency !== line.currency;
   if (abroad && line.currency !== home) return problem('document', 'not-built', `the ${kind} is in another currency than the line`);
-  if (currency !== home && kind === 'invoice') {
-    return problem('document', 'not-built', 'paying an invoice in another currency than the home currency is not built yet');
-  }
   if (!abroad) {
     const unused = problem('settles', 'bad_parts', 'settles goes with a document in another currency than the line');
     return part.settles === undefined ? { amount: paid, currency, paid } : unused;
@@ -260,6 +257,7 @@ export function judgeCoding(parts: Part[], given: Given): Coding | Refused {
   let valued = 0n;
   let drawn: Drawn | undefined;
   let settledAbroad = 0n;
+  let revalued: bigint | undefined;
   const settling: EntryPart[] = [];
   const taken: Drawn[] = [];
   const badAt = (row: number) => (column: string, code: string, message: string) => problems.push({ code, row, column, message });
@@ -397,10 +395,18 @@ export function judgeCoding(parts: Part[], given: Given): Coding | Refused {
         continue;
       }
       const inDocument = (each: EntryPart) => ({ ...each, currency: settles.currency });
-      const homeValue = -released;
+      const homeValue = allocation.kind === 'invoice' ? released : -released;
       settling.push(...moved.settled.map(inDocument));
       lines.push(...entryPart(clearing.id, homeValue, 'credit'));
       if (foreign) {
+        const before = toHome(converted);
+        converted += settles.amount;
+        const after = toHome(converted);
+        if (before === undefined || after === undefined) {
+          bad('amount', 'too_large', 'the home value of the amount is too large');
+          continue;
+        }
+        revalued = (revalued ?? 0n) + after - before - homeValue;
         valued += homeValue;
         settledAbroad += settles.amount;
         continue;
@@ -458,7 +464,10 @@ export function judgeCoding(parts: Part[], given: Given): Coding | Refused {
   }
   if (problems.length) return refused(...problems);
   const share = drawn && line.amount < drawn.amount ? halfDown(drawn.value * line.amount, drawn.amount) : undefined;
-  const carried = foreign && (foreign.carried ?? share ?? valued);
+  if (share !== undefined && revalued !== undefined) {
+    return refused({ code: 'not-built', message: 'paying a document on a line that draws more from a gateway account than arrived is not built yet' });
+  }
+  const carried = foreign && (foreign.carried ?? share ?? valued + (revalued ?? 0n));
   if (foreign && carried !== undefined) {
     const { clearing, result, currency } = foreign;
     const difference = carried - valued;

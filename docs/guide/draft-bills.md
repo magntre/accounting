@@ -46,7 +46,7 @@ foreign currency cannot be booked.
 Pay it from a line of a [bank account in its
 currency](coding-bank-lines.md#a-line-of-a-us-dollar-or-euro-account). A payment
 from your NZ dollar account cannot be coded in the browser yet: the person who
-runs the server [does that](../operator/bank-accounts-and-coding.md#paying-a-bill-in-eur-or-usd).
+runs the server [does that](../operator/bank-accounts-and-coding.md#paying-a-document-in-eur-or-usd).
 
 ## Discarding a draft
 
