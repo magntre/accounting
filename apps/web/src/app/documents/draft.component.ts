@@ -11,10 +11,11 @@ import { ApproveDraftComponent } from './approve.component.ts';
 import { draftView, mayApprove, mayDiscard } from './draft-view.ts';
 import { discardDraft, oneDraft } from './drafts-api.ts';
 import { documentsProblem } from './documents-view.ts';
+import { FilePanelComponent } from './file-panel.component.ts';
 
 @Component({
   selector: 'app-draft',
-  imports: [ApproveDraftComponent, NoticeComponent, PageComponent, RouterLink],
+  imports: [ApproveDraftComponent, FilePanelComponent, NoticeComponent, PageComponent, RouterLink],
   template: `
     @let shown = view();
     <app-page [heading]="shown?.title ?? 'Draft bill'">
@@ -38,65 +39,70 @@ import { documentsProblem } from './documents-view.ts';
         @if (draft.value()?.repeated) {
           <p class="repeated">Made from a repeating bill. <a routerLink="/purchases/bills" [queryParams]="{ show: 'repeats' }">Repeating bills</a></p>
         }
-        <section>
-          <h2 id="lines">Lines</h2>
-          <p class="muted">Amounts include any GST.</p>
-          @if (shown.lines.length) {
-            <table class="rows" aria-labelledby="lines">
-              <thead>
-                <tr>
-                  <th scope="col">What was bought</th>
-                  <th scope="col" class="amount">Amount</th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (line of shown.lines; track $index) {
+        <div class="beside">
+          <div>
+          <section>
+            <h2 id="lines">Lines</h2>
+            <p class="muted">Amounts include any GST.</p>
+            @if (shown.lines.length) {
+              <table class="rows" aria-labelledby="lines">
+                <thead>
                   <tr>
-                    <td class="details">
-                      {{ line.what }}
-                      <span class="muted">{{ line.under }}</span>
-                    </td>
-                    <td class="amount">{{ line.amount }}</td>
+                    <th scope="col">What was bought</th>
+                    <th scope="col" class="amount">Amount</th>
                   </tr>
-                }
-              </tbody>
-            </table>
-          } @else {
-            <p class="muted">No lines yet.</p>
-          }
-          <dl class="totals">
-            <dt class="strong">{{ shown.totalName }}</dt>
-            <dd class="strong">{{ shown.total }}</dd>
-          </dl>
-        </section>
-        <section>
-          <h2>About this draft</h2>
-          <dl class="about">
-            @for (fact of shown.about; track fact.label) {
-              <dt class="muted">{{ fact.label }}</dt>
-              <dd>{{ fact.value }}</dd>
-            }
-          </dl>
-        </section>
-        @if (mayApprove() && draft.value(); as loaded) {
-          <app-approve-draft [draft]="loaded" [dated]="shown.dated" (stale)="draft.reload()" />
-        }
-        @if (mayDiscard()) {
-          <section class="actions">
-            @if (refused(); as error) {
-              <app-notice wrong>{{ problem(error) }}</app-notice>
-            }
-            @if (asking()) {
-              <p>Discard this draft? It cannot be brought back.</p>
-              <div class="bar">
-                <button type="button" [disabled]="discarding()" (click)="discard()">Discard it</button>
-                <button type="button" class="quiet" data-keep [disabled]="discarding()" (click)="ask(false)">Keep it</button>
-              </div>
+                </thead>
+                <tbody>
+                  @for (line of shown.lines; track $index) {
+                    <tr>
+                      <td class="details">
+                        {{ line.what }}
+                        <span class="muted">{{ line.under }}</span>
+                      </td>
+                      <td class="amount">{{ line.amount }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
             } @else {
-              <button type="button" class="quiet" data-ask (click)="ask(true)">Discard draft</button>
+              <p class="muted">No lines yet.</p>
             }
+            <dl class="totals">
+              <dt class="strong">{{ shown.totalName }}</dt>
+              <dd class="strong">{{ shown.total }}</dd>
+            </dl>
           </section>
-        }
+          <section>
+            <h2>About this draft</h2>
+            <dl class="about">
+              @for (fact of shown.about; track fact.label) {
+                <dt class="muted">{{ fact.label }}</dt>
+                <dd>{{ fact.value }}</dd>
+              }
+            </dl>
+          </section>
+          @if (mayApprove() && draft.value(); as loaded) {
+            <app-approve-draft [draft]="loaded" [dated]="shown.dated" (stale)="draft.reload()" />
+          }
+          @if (mayDiscard()) {
+            <section class="actions">
+              @if (refused(); as error) {
+                <app-notice wrong>{{ problem(error) }}</app-notice>
+              }
+              @if (asking()) {
+                <p>Discard this draft? It cannot be brought back.</p>
+                <div class="bar">
+                  <button type="button" [disabled]="discarding()" (click)="discard()">Discard it</button>
+                  <button type="button" class="quiet" data-keep [disabled]="discarding()" (click)="ask(false)">Keep it</button>
+                </div>
+              } @else {
+                <button type="button" class="quiet" data-ask (click)="ask(true)">Discard draft</button>
+              }
+            </section>
+          }
+          </div>
+          <app-file-panel of="draft" [id]="id()" />
+        </div>
       }
     </app-page>
   `,

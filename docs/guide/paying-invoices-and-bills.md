@@ -42,6 +42,15 @@ back stays counted until the ledger has the reversal.
 A bill in another currency than your books cannot be paid this way. Pay it from
 a bank line.
 
+## The files of a bill or an invoice
+
+A bill, a draft bill and an invoice that have files show them beside the
+details, or after them on a narrow screen. A picture is shown on the page; a
+PDF has its name and a link that downloads it. With several files, pick the one
+to look at under "File shown". "Hide file", or "Hide files" when there are
+several, closes the panel, and the page remembers that for you in this browser
+until you press "Show file" or "Show files". A page without files has no panel.
+
 ## What is still owed
 
 **Sales**, then **Invoices**, lists the sales invoices still owed, and

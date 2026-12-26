@@ -2,7 +2,7 @@ import { afterNextRender, Component, computed, ElementRef, inject, Injector, inp
 import type { ShownPermission } from '../../../../../libs/api/src/routes.ts';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { API, SESSION } from '../services.ts';
-import { contentPath, type AttachedFile } from './line-files-api.ts';
+import { contentPath, sizeText, type AttachedFile } from './line-files-api.ts';
 import { LineFilesStore } from './line-files-state.ts';
 
 @Component({
@@ -103,9 +103,7 @@ export class LineFilesComponent implements OnInit {
     return this.#permissions().includes(permission);
   }
 
-  protected size(bytes: number): string {
-    return bytes < 1_000_000 ? `${Math.ceil(bytes / 1000)} kB` : `${(bytes / 1_000_000).toFixed(1)} MB`;
-  }
+  protected readonly size = sizeText;
 
   protected add(event: Event): void {
     const chosen = event.target as HTMLInputElement;
