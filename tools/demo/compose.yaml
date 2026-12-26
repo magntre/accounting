@@ -1,0 +1,40 @@
+services:
+  accounting:
+    ports:
+      - "127.0.0.1:${DEMO_SIGNIN_PORT:?}:${DEMO_SIGNIN_PORT:?}"
+    environment:
+      NODE_EXTRA_CA_CERTS: /demo/trusted.pem
+    volumes:
+      - ${MAGNTRE_HOME:?}/demo/trusted.pem:/demo/trusted.pem:ro
+
+  seed:
+    extends:
+      file: ./compose.yaml
+      service: books
+    profiles: [demo]
+    entrypoint: ["node", "/demo/tools/demo/seed.ts"]
+    command: []
+    environment:
+      MAGNTRE_WEB_PORT: ${MAGNTRE_WEB_PORT:?}
+      DEMO_SIGNIN_PORT: ${DEMO_SIGNIN_PORT:?}
+    volumes:
+      - ../tools/demo:/demo/tools/demo:ro
+      - ${MAGNTRE_HOME:?}/demo/caller.secret:/demo/caller.secret:ro
+      - ${MAGNTRE_HOME:?}/web/server.pem:/web/server.pem:ro
+      - ${MAGNTRE_HOME:?}/tenant:/tenant:ro
+
+  provider:
+    image: ${ACCOUNTING_IMAGE:?}
+    pull_policy: never
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    network_mode: service:accounting
+    entrypoint: ["node", "/demo/tools/demo/provider.ts"]
+    environment:
+      DEMO_SIGNIN_PORT: ${DEMO_SIGNIN_PORT:?}
+    volumes:
+      - ../tools/demo:/demo/tools/demo:ro
+      - ../libs/signin/test:/demo/libs/signin/test:ro
+      - ${MAGNTRE_HOME:?}/web:/web:ro

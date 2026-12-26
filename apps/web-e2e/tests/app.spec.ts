@@ -33,6 +33,9 @@ test('the menu and its second row work by keyboard', async ({ page }) => {
   await page.keyboard.press('Tab');
   await expect(page.getByRole('link', { name: 'Skip to the page' })).toBeFocused();
   await page.keyboard.press('Tab');
+  await expect(page.locator('header').getByRole('link')).toBeFocused();
+  await expect(page.locator('header').getByRole('link')).toHaveAttribute('href', '/account');
+  await page.keyboard.press('Tab');
   await expect(page.getByRole('button', { name: 'Sign out' })).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(sections.getByRole('link', { name: 'Overview' })).toBeFocused();

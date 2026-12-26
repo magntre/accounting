@@ -43,7 +43,7 @@ function typed(body: unknown): string | undefined {
   return code;
 }
 
-function required(body: unknown): string {
+export function required(body: unknown): string {
   const code = typed(body);
   if (code === undefined) throw new ApiError('bad_request');
   return code;
@@ -56,9 +56,9 @@ function instant(body: unknown): Date {
   return new Date(through);
 }
 
-const because = (code: AuthenticatorRefusal, value?: string) => new ApiError('refused', { details: [{ code, value }] });
+export const because = (code: AuthenticatorRefusal, value?: string) => new ApiError('refused', { details: [{ code, value }] });
 
-function turnedDown(refusal: Refusal): ApiError {
+export function turnedDown(refusal: Refusal): ApiError {
   if (refusal.refused === 'session_ended') return new ApiError('unauthorized');
   if (refusal.refused === 'wait') return because('code_wait', refusal.until.toISOString());
   return because(refusal.refused === 'wrong' ? 'code_wrong' : 'not_enrolled');

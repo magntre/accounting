@@ -1,0 +1,74 @@
+import type { Database } from '../../../../libs/database/src/database.ts';
+import type { PayFrequency } from '../../../../libs/payroll-nz/src/nz/rules/paye.ts';
+import type { Refused } from '../../../../libs/signin/src/refused.ts';
+import type { Session } from '../../../../libs/signin/src/sessions.ts';
+import { ApiError } from '../../../../libs/signin/src/web/errors.ts';
+import type { Role } from '../access/permissions.ts';
+import { periodEnd } from '../runs/assemble.ts';
+import { listRuns, readRun } from '../runs/read.ts';
+import { approveRun, calculateRun, type Calculation } from '../runs/store.ts';
+import { runPage, runsPage } from '../views/pay-runs.ts';
+import { viewingOf } from '../views/store.ts';
+import { date, done, fields, flag, frequency, id } from './asked.ts';
+import { json, type Route } from './routes.ts';
+
+export function calculationAsked(body: unknown): Calculation {
+  const asked = fields(body);
+  const cycle: PayFrequency = frequency(asked['frequency']);
+  const from = date(asked['from']);
+  return {
+    frequency: cycle,
+    from,
+    to: periodEnd(cycle, from),
+    payDate: date(asked['payDate']),
+    anniversaryDayInPeriod: flag(asked['anniversaryDayInPeriod']),
+    ...(asked['replaces'] !== undefined && { replaces: id(asked['replaces']) }),
+  };
+}
+
+export function worked<Result>(result: Result | Refused): Result {
+  if (typeof result === 'object' && result !== null && 'refused' in result) {
+    const reasons = (result as Refused).refused.filter(({ code }) => code === 'not_worked_out');
+    if (reasons.length) throw new ApiError('refused', { details: reasons.map(({ code, message }) => ({ code, value: message })) });
+  }
+  return done(result);
+}
+
+const asked = (url: string | undefined, name: string) => new URL(url ?? '/', 'https://unused').searchParams.get(name);
+
+const viewing = (database: Database, session: Session) => viewingOf(database, session, session.role as Role, ['pay.approve']);
+
+export function payRunRoutes(database: Database): Record<string, Route> {
+  return {
+    'GET /api/pay-runs': {
+      needs: 'pay.read',
+      act: async (request, response, session) => {
+        const before = asked(request.url, 'before');
+        const listed = done(await listRuns(database, session, before === null ? undefined : id(before)));
+        json(response, runsPage(await viewing(database, session), listed));
+      },
+    },
+    'GET /api/pay-run': {
+      needs: 'pay.read',
+      act: async (request, response, session) => {
+        const run = done(await readRun(database, session, id(asked(request.url, 'id'))));
+        json(response, runPage(await viewing(database, session), run));
+      },
+    },
+    'POST /api/pay-runs': {
+      needs: 'pay.run',
+      act: async (request, response, session) => {
+        const { id: made } = worked(await calculateRun(database, session, calculationAsked(request.body)));
+        json(response, { id: made }, 201);
+      },
+    },
+    'POST /api/pay-runs/approvals': {
+      needs: 'pay.approve',
+      act: async (request, response, session) => {
+        worked(await approveRun(database, session, id(fields(request.body)['id'])));
+        response.statusCode = 204;
+        response.end();
+      },
+    },
+  };
+}

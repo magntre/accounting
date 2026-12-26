@@ -224,11 +224,11 @@ test('the content is the invoice and what was paid, in any order', () => {
 });
 
 test('a sound invoice is read as the sale it books', () => {
-  const zero = { ...free, treatment: 'TAX_TREATMENT_ZERO_RATED', zero_rating_ground: 'EXPORTED_SERVICES' };
+  const zero = { ...free, description: 'Export', treatment: 'TAX_TREATMENT_ZERO_RATED', zero_rating_ground: 'EXPORTED_SERVICES' };
   const { sale } = read({ invoice: { ...invoice, lines: [line, zero] } });
   assert.deepEqual(sale!.lines, [
-    { code: 'standard_sale', net: 1000n, tax: 150n },
-    { code: 'zero_sale', reason: 'service_to_non_resident', net: 300n, tax: 0n },
+    { code: 'standard_sale', description: 'Consulting', net: 1000n, tax: 150n },
+    { code: 'zero_sale', reason: 'service_to_non_resident', description: 'Export', net: 300n, tax: 0n },
   ]);
   assert.deepEqual(sale!.payments, [
     { key: '["card","p1"]', id: 'p1', gateway: 'card', date: '2026-07-09', currency: 'NZD', applied: 1450n },

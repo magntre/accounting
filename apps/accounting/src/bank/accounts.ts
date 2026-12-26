@@ -51,7 +51,7 @@ export function judgeBankAccount(given: NewBankAccount, chart: Chart | undefined
   if (given.firstDate !== undefined && !isDate(given.firstDate)) {
     bad('bad_date', 'the first date is written YYYY-MM-DD');
   } else if (given.firstDate === undefined && chart && !start) {
-    bad('first_date', 'there is no opening entry, so give --first-date');
+    bad('first_date', 'there is no opening entry that stands, so give --first-date');
   } else if (given.firstDate !== undefined && start && given.firstDate !== start) {
     bad('first_date', `bank lines start on ${start} in these books`);
   }

@@ -1,5 +1,6 @@
 import { Body, Controller, Get, HttpCode, Inject, Param, Post, Req } from '@nestjs/common';
 import { routes, type CodingChoices, type CodingPlan, type CodingSaved, type CodingUndone, type LineCoding } from '../../../../libs/api/src/routes.ts';
+import { readAnnotation, type Annotation } from '../bank/annotation.ts';
 import { codingChoices } from '../bank/choices.ts';
 import { partsFrom, type Part } from '../bank/parts.ts';
 import { lineCoding, shownPlan, submitCoding, submitUndo } from '../bank/submit-coding.ts';
@@ -11,7 +12,7 @@ import { planCodings, readCoding, saveCodings, undoCodings } from './permissions
 import { ratesConfigured } from './rates.controller.ts';
 import type { SignedInRequest } from './session.controller.ts';
 
-function fields(body: unknown): { parts?: unknown; plan?: unknown; key?: unknown } {
+function fields(body: unknown): { parts?: unknown; plan?: unknown; key?: unknown; contact?: unknown; note?: unknown } {
   if (Buffer.isBuffer(body)) throw new ApiError('unsupported_media_type');
   if (typeof body !== 'object' || body === null) throw new ApiError('bad_request');
   return body;
@@ -21,6 +22,12 @@ function partsOf(given: unknown): Part[] {
   const parts = partsFrom(given);
   if ('refused' in parts) throw rejected(parts);
   return parts;
+}
+
+function annotationOf(given: { contact?: unknown; note?: unknown }): Annotation {
+  const read = readAnnotation(given);
+  if ('refused' in read) throw rejected(read);
+  return read;
 }
 
 @Controller()
@@ -47,7 +54,9 @@ export class CodingController {
   @HttpCode(200)
   @Needs(planCodings)
   async plan(@Req() request: SignedInRequest, @Param('line') line: string, @Body() body: unknown): Promise<CodingPlan> {
-    const asked = { tenant: request.session!.tenant, line, parts: partsOf(fields(body).parts) };
+    const given = fields(body);
+    const { tenant } = request.session!;
+    const asked = { tenant, line, parts: partsOf(given.parts), about: annotationOf(given) };
     const planned = await shownPlan(this.#database, { ...asked, maxAgeDays: this.#maxAgeDays });
     if ('refused' in planned) throw rejected(planned);
     return planned;
@@ -58,10 +67,11 @@ export class CodingController {
   @Needs(saveCodings)
   async save(@Req() request: SignedInRequest, @Param('line') line: string, @Body() body: unknown): Promise<CodingSaved> {
     const { tenant, user } = request.session!;
-    const { parts, plan } = fields(body);
+    const given = fields(body);
+    const { parts, plan } = given;
     if (typeof plan !== 'string') throw new ApiError('bad_request');
-    const asked = { tenant, user, line, parts: partsOf(parts), seen: plan, maxAgeDays: this.#maxAgeDays };
-    const saved = await submitCoding(this.#database, asked);
+    const asked = { tenant, user, line, parts: partsOf(parts), seen: plan, about: annotationOf(given) };
+    const saved = await submitCoding(this.#database, { ...asked, maxAgeDays: this.#maxAgeDays });
     if ('refused' in saved) throw rejected(saved);
     return saved;
   }

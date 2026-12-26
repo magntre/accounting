@@ -12,162 +12,134 @@ import { LinesStore } from './lines-state.ts';
 import type { BankLine } from './bank-api.ts';
 import { rowInHand } from '../../../../../libs/web/src/row-in-hand.ts';
 import type { Line } from './entry-state.ts';
+import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 
 @Component({
   selector: 'app-bank-lines',
-  imports: [CodedComponent, EntryComponent, HeldComponent, LeaveOutComponent, NoticeComponent, RouterLink],
+  imports: [CodedComponent, EntryComponent, HeldComponent, LeaveOutComponent, NoticeComponent, RouterLink, PageComponent],
   template: `
     @let now = store.state();
-    <div class="head">
-      <h1 tabindex="-1">Lines to code</h1>
-      @if (now.kind === 'ready' && now.accounts.length > 1) {
-        <label>
-          Bank account
-          <select #account (change)="choose(account.value)">
-            @for (each of now.accounts; track each.id) {
-              <option [value]="each.id" [selected]="each.id === now.account?.id">{{ each.label }}</option>
+    <app-page heading="Lines to code">
+      <a action routerLink="/bank/imports">Take in a bank file</a>
+      @if (now.kind !== 'failed') {
+        <div bar class="bar">
+        @if (now.kind === 'ready' && now.accounts.length > 1) {
+          <label>
+            Bank account
+            <select #account (change)="choose(account.value)">
+              @for (each of now.accounts; track each.id) {
+                <option [value]="each.id" [selected]="each.id === now.account?.id">{{ each.label }}</option>
+              }
+            </select>
+          </label>
+        }
+          <label class="check">
+            <input #only type="checkbox" [checked]="store.onlyOpen()" (change)="showOnlyOpen(only.checked)" />
+            Only lines still to code
+          </label>
+          <span class="count" role="status">
+            @if (now.kind === 'ready' && now.open !== null) {
+              {{ counted(now.open, now.held) }}
             }
-          </select>
-        </label>
+          </span>
+        </div>
       }
-    </div>
-    @if (now.kind !== 'failed') {
-      <div class="filter">
-        <label>
-          <input #only type="checkbox" [checked]="store.onlyOpen()" (change)="showOnlyOpen(only.checked)" />
-          Only lines still to code
-        </label>
-        <span role="status">
-          @if (now.kind === 'ready' && now.open !== null) {
-            {{ counted(now.open, now.held) }}
-          }
-        </span>
-      </div>
-    }
-    @if (notice()) {
-      <app-notice role="status">{{ notice() }}</app-notice>
-    }
-    @switch (now.kind) {
-      @case ('loading') {
-        <p class="muted" role="status">Loading lines…</p>
+      @if (notice()) {
+        <app-notice role="status">{{ notice() }}</app-notice>
       }
-      @case ('failed') {
-        <app-notice wrong>
-          The lines could not be loaded. Nothing was changed.
-          @if (now.error.requestId) {
-            Reference: {{ now.error.requestId }}
-          }
-        </app-notice>
-        <p><button type="button" (click)="store.load()">Try again</button></p>
-      }
-      @case ('ready') {
-        @if (!now.account) {
-          <p>There is no bank account yet. <a routerLink="/bank/accounts">Add a bank account</a></p>
-        } @else if (!now.lines.length && store.onlyOpen()) {
-          <p>Nothing left to code in {{ now.account.label }}.</p>
-        } @else if (!now.lines.length) {
-          <p>No lines in {{ now.account.label }} yet. <a routerLink="/bank/imports">Take in a bank file</a> to start.</p>
-        } @else {
-          <p class="muted">{{ store.onlyOpen() ? (now.held ? 'Choose a line to code it, or a held one to say what it is.' : 'Choose a line to code it.') : 'Choose a line to code it, a coded one to take it back, a held one to say what it is, or a left-out one to put it back.' }}</p>
-          <table class="rows">
-            <caption class="muted">{{ now.account.label }}, newest first</caption>
-            <thead>
-              <tr>
-                <th scope="col">Date</th>
-                <th scope="col">Details</th>
-                <th scope="col" class="amount">Amount</th>
-              </tr>
-            </thead>
-            <tbody (keydown)="move($event)" (focusin)="hold($event)">
-              @for (line of now.lines; track line.id; let index = $index) {
-                <tr class="line" [attr.data-line]="line.id" [tabindex]="index === held() ? 0 : -1" (click)="toggle(line)">
-                  <td class="day">{{ day(line.date) }}</td>
-                  <td class="details">
-                    {{ line.description }}
-                    @if (line.excluded !== null) {
-                      <span class="muted">Left out: {{ line.excluded }}</span>
-                    }
-                    @switch (line.coding?.state) {
-                      @case ('booked') {
-                        <span class="muted">Coded</span>
-                      }
-                      @case ('pending') {
-                        <span class="muted">Coded, on its way to the ledger</span>
-                      }
-                      @case ('conflicted') {
-                        <span class="refused">Coding not booked: the ledger already holds a different booking</span>
-                      }
-                    }
-                    @if (line.held) {
-                      <span class="muted">Held as a possible duplicate, not counted</span>
-                    }
-                  </td>
-                  <td class="amount" [class.muted]="line.excluded !== null || line.held">{{ amount(line.amount.amount, now.account.decimals) }}</td>
+      @switch (now.kind) {
+        @case ('loading') {
+          <p class="muted" role="status">Loading lines…</p>
+        }
+        @case ('failed') {
+          <app-notice wrong>
+            The lines could not be loaded. Nothing was changed.
+            @if (now.error.requestId) {
+              Reference: {{ now.error.requestId }}
+            }
+          </app-notice>
+          <p><button type="button" (click)="store.load()">Try again</button></p>
+        }
+        @case ('ready') {
+          @if (!now.account) {
+            <p>There is no bank account yet. <a routerLink="/bank/accounts">Add a bank account</a></p>
+          } @else if (!now.lines.length && store.onlyOpen()) {
+            <p>Nothing left to code in {{ now.account.label }}.</p>
+          } @else if (!now.lines.length) {
+            <p>No lines in {{ now.account.label }} yet. <a routerLink="/bank/imports">Take in a bank file</a> to start.</p>
+          } @else {
+            <p class="muted">{{ store.onlyOpen() ? (now.held ? 'Choose a line to code it, or a held one to say what it is.' : 'Choose a line to code it.') : 'Choose a line to code it, a coded one to take it back, a held one to say what it is, or a left-out one to put it back.' }}</p>
+            <table class="rows">
+              <caption class="muted">{{ now.account.label }}, newest first</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Date</th>
+                  <th scope="col">Details</th>
+                  <th scope="col" class="amount">Amount</th>
                 </tr>
-                @if (open() === line.id) {
-                  <tr class="entry">
-                    <td colspan="3">
-                      @if (line.held) {
-                        <app-held [line]="line" [decimals]="now.account.decimals" [decided]="decided" [gone]="gone" (closed)="close(line.id)" (keydown.escape)="close(line.id)" />
-                      } @else if (line.coding) {
-                        <app-coded [line]="entryLine(line, now.account.decimals)" [reopened]="reopened" (closed)="close(line.id)" (keydown.escape)="close(line.id)" />
-                      } @else {
-                        @if (line.excluded === null) {
-                          <app-entry [line]="entryLine(line, now.account.decimals)" [booked]="booked" [gone]="gone" (closed)="close(line.id)" (keydown.escape)="close(line.id)" />
+              </thead>
+              <tbody (keydown)="move($event)" (focusin)="hold($event)">
+                @for (line of now.lines; track line.id; let index = $index) {
+                  <tr class="line" [attr.data-line]="line.id" [tabindex]="index === held() ? 0 : -1" (click)="toggle(line)">
+                    <td class="day">{{ day(line.date) }}</td>
+                    <td class="details">
+                      {{ line.description }}
+                      @if (line.excluded !== null) {
+                        <span class="muted">Left out: {{ line.excluded }}</span>
+                      }
+                      @switch (line.coding?.state) {
+                        @case ('booked') {
+                          <span class="muted">Coded</span>
                         }
-                        <app-leave-out [line]="line" [marked]="marked" [gone]="gone" (closed)="close(line.id)" (keydown.escape)="close(line.id)" />
+                        @case ('pending') {
+                          <span class="muted">Coded, on its way to the ledger</span>
+                        }
+                        @case ('conflicted') {
+                          <span class="refused">Coding not booked: the ledger already holds a different booking</span>
+                        }
+                      }
+                      @if (line.held) {
+                        <span class="muted">Held as a possible duplicate, not counted</span>
                       }
                     </td>
+                    <td class="amount" [class.muted]="line.excluded !== null || line.held">{{ amount(line.amount.amount, now.account.decimals) }}</td>
                   </tr>
+                  @if (open() === line.id) {
+                    <tr class="entry">
+                      <td colspan="3">
+                        @if (line.held) {
+                          <app-held [line]="line" [decimals]="now.account.decimals" [decided]="decided" [gone]="gone" (closed)="close(line.id)" (keydown.escape)="close(line.id)" />
+                        } @else if (line.coding) {
+                          <app-coded [line]="entryLine(line, now.account.decimals)" [reopened]="reopened" (closed)="close(line.id)" (keydown.escape)="close(line.id)" />
+                        } @else {
+                          @if (line.excluded === null) {
+                            <app-entry [line]="entryLine(line, now.account.decimals)" [booked]="booked" [gone]="gone" (closed)="close(line.id)" (keydown.escape)="close(line.id)" />
+                          }
+                          <app-leave-out [line]="line" [marked]="marked" [gone]="gone" (closed)="close(line.id)" (keydown.escape)="close(line.id)" />
+                        }
+                      </td>
+                    </tr>
+                  }
                 }
-              }
-            </tbody>
-          </table>
-          @if (now.older !== 'idle' && now.older !== 'loading') {
-            <app-notice wrong>
-              Older lines could not be loaded. Try again.
-              @if (now.older.requestId) {
-                Reference: {{ now.older.requestId }}
-              }
-            </app-notice>
-          }
-          @if (now.next !== null) {
-            <p><button type="button" [disabled]="now.older === 'loading'" (click)="older(now.lines.length)">Show older lines</button></p>
+              </tbody>
+            </table>
+            @if (now.older !== 'idle' && now.older !== 'loading') {
+              <app-notice wrong>
+                Older lines could not be loaded. Try again.
+                @if (now.older.requestId) {
+                  Reference: {{ now.older.requestId }}
+                }
+              </app-notice>
+            }
+            @if (now.next !== null) {
+              <p><button type="button" [disabled]="now.older === 'loading'" (click)="older(now.lines.length)">Show older lines</button></p>
+            }
           }
         }
       }
-    }
+    </app-page>
   `,
   styles: `
-    :host {
-      display: flex;
-      flex-direction: column;
-      gap: var(--s3);
-    }
-    .head {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: start;
-      justify-content: space-between;
-      gap: var(--s3);
-    }
-    h1 {
-      margin: 0;
-    }
-    .filter {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: var(--s4);
-    }
-    .filter label {
-      flex-direction: row;
-      align-items: center;
-      gap: var(--s2);
-    }
-    .filter input {
-      width: auto;
-    }
     .refused {
       color: var(--late);
     }

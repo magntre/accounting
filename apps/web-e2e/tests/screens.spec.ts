@@ -26,7 +26,7 @@ for (const [name, path, heading, value] of [
   ['sales-invoices', '/sales/invoices', 'Invoices', 'Harbour Cafe'],
   ['bank-accounts', '/bank/accounts', 'Bank accounts', 'Everyday account'],
   ['settings-chart', '/settings/chart', 'Chart of accounts', 'Everyday account'],
-  ['settings-authenticator', '/settings/authenticator', 'Authenticator', 'Journals are'],
+  ['account', '/account', 'Your account', 'Journals are'],
   ['settings-opening', '/settings/opening', 'Opening balances', 'Everyday account'],
   ['reports-trial-balance', '/reports/trial-balance', 'Trial balance', 'Everyday account'],
   ['reports-balance-sheet', '/reports/balance-sheet?date=2026-03-31&compare=true', 'Balance sheet', 'Everyday account'],

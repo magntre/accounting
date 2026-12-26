@@ -1,0 +1,7 @@
+*
+!package.json
+!package-lock.json
+!.npmrc
+!libs
+!proto
+!apps/payroll-nz

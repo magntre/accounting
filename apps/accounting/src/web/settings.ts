@@ -7,7 +7,7 @@ import * as server from '../../../../libs/signin/src/web/settings.ts';
 
 export type WebSettings = server.ServerSettings & { csvBytes: number; fileQuotaBytes: number; rates: RateSettings; tenant: string | null; authenticatorKeys: Keys | null; assistants: { clientHosts: string[] } | null };
 
-function keys(env: Env): Keys | null {
+export function authenticatorKeys(env: Env): Keys | null {
   const name = 'ACCOUNTING_AUTHENTICATOR_KEY_FILE';
   const path = env[name];
   if (!path) return null;
@@ -31,13 +31,16 @@ function assistants(env: Env): WebSettings['assistants'] {
   if (!clientHosts.every((name) => host.test(name))) {
     throw new SettingsError('ACCOUNTING_ASSISTANT_HOSTS must be host names in lower case, separated by commas');
   }
+  if (!env.ACCOUNTING_AUTHENTICATOR_KEY_FILE) {
+    throw new SettingsError('ACCOUNTING_ASSISTANTS needs ACCOUNTING_AUTHENTICATOR_KEY_FILE');
+  }
   return { clientHosts };
 }
 
 export function webSettings(env: Env, now = Date.now()): WebSettings {
   return {
     ...server.webServerSettings(env, 'ACCOUNTING', now),
-    authenticatorKeys: keys(env),
+    authenticatorKeys: authenticatorKeys(env),
     assistants: assistants(env),
     csvBytes: server.count(env, 'ACCOUNTING_WEB_CSV_BYTES', 256 * 1024),
     fileQuotaBytes: server.count(env, 'ACCOUNTING_WEB_FILE_QUOTA_MIB', 2048, 3072) * 1024 * 1024,

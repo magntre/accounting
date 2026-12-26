@@ -1,18 +1,22 @@
 import { Component, inject, signal } from '@angular/core';
-import { Router, RouterOutlet } from '@angular/router';
+import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { ApiError } from './api.ts';
 import { NoticeComponent } from '../../../../libs/web/src/notice.component.ts';
 import { SESSION } from './services.ts';
 
 @Component({
   selector: 'app-shell',
-  imports: [NoticeComponent, RouterOutlet],
+  imports: [NoticeComponent, RouterLink, RouterLinkActive, RouterOutlet],
   template: `
     @let now = session.state();
     @if (now.kind === 'signed-in') {
       <a class="skip" href="#main" (click)="skip($event, main)">Skip to the page</a>
       <header class="page">
         <strong>Payroll</strong>
+        <nav aria-label="Pages">
+          <a routerLink="/" routerLinkActive="current" ariaCurrentWhenActive="page" [routerLinkActiveOptions]="{ paths: 'exact', queryParams: 'ignored', fragment: 'ignored', matrixParams: 'ignored' }">Hours</a>
+          <a routerLink="/leave" routerLinkActive="current" ariaCurrentWhenActive="page">Leave</a>
+        </nav>
         <span class="who">{{ now.session.user.name }}</span>
         <button class="quiet" type="button" (click)="signOut()">Sign out</button>
       </header>
@@ -44,6 +48,13 @@ import { SESSION } from './services.ts';
       gap: var(--s4);
       min-height: var(--control);
       font-size: var(--label);
+    }
+    nav {
+      display: flex;
+      gap: var(--s4);
+    }
+    nav .current {
+      font-weight: var(--strong);
     }
     .who {
       margin-left: auto;

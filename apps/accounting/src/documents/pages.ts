@@ -1,17 +1,19 @@
 import type { DocumentDetail, DocumentList, DocumentPayment, DocumentRow, Money } from '../../../../libs/api/src/routes.ts';
 import { cursorOf, placeOf } from '../bank/pages.ts';
 import { isTenant as isUuid, type Database } from '../database/database.ts';
+import { keyOf } from '../invoices/booking.ts';
 import { decimalsOf } from '../money.ts';
 import { openPage, type Stored } from '../reports/owed.ts';
+import { recordSupply, undoCodings, type Permission } from '../web/permissions.ts';
 import type { Kind } from './items.ts';
 
 const documentsAPage = 100;
 const documentsARequest = 1000;
 const everyDate = '9999-12-31';
 
-type Held = Stored & { sent: boolean };
+export type Held = Stored & { sent: boolean };
 
-function shown({ id, number, party, date, dueDate, sent, currency, total, paid, notBooked }: Held): DocumentRow {
+export function shown({ id, number, party, date, dueDate, sent, currency, total, paid, notBooked }: Held): DocumentRow {
   const money = (amount: bigint): Money => ({ amount: String(amount), currency });
   return {
     id,
@@ -51,52 +53,132 @@ export async function documentList(
   return { documents: found.map(shown), next: looked < rows.length ? cursorOf(rows[looked - 1]) : null };
 }
 
-type Payment = { date: string; amount: string; from: DocumentPayment['from']; booked: DocumentPayment['booked'] };
+type Payment = {
+  date: string;
+  amount: string;
+  from: DocumentPayment['from'];
+  booked: DocumentPayment['booked'];
+  refusal: string | null;
+  lineId: string | null;
+  account: string | null;
+  lineDate: string | null;
+};
+
+type Line = {
+  description: string | null;
+  code: string;
+  name: string;
+  taxCode: string | null;
+  net: string;
+  tax: string;
+  gross: string;
+};
+
+type Facts = Held & { sourceId: string | null; supplyWanted: boolean };
 
 const booked = `CASE
     WHEN EXISTS (SELECT FROM postings r WHERE r.tenant_id = p.tenant_id AND r.reverses_posting_id = p.id AND r.state = 'booked') THEN 'reversed'
     WHEN p.state IN ('refused', 'conflicted') THEN 'not_booked'
     ELSE p.state END`;
 
+const facts = `SELECT d.id, d.kind, d.number, d.party, d.document_date::text AS date, coalesce(s.due_date, d.due_date)::text AS "dueDate",
+    d.currency, d.source_id AS "sourceId", d.source_id IS NOT NULL AS sent, coalesce(sum(l.gross), 0)::text AS total,
+    d.kind = 'bill'
+      AND EXISTS (SELECT FROM tax_rows t WHERE t.tenant_id = d.tenant_id AND t.document_id = d.id AND t.supply_info <> 'held')
+      AND NOT EXISTS (SELECT FROM supply_information i WHERE i.tenant_id = d.tenant_id AND i.document_id = d.id) AS "supplyWanted"
+  FROM documents d LEFT JOIN document_lines l ON l.tenant_id = d.tenant_id AND l.document_id = d.id
+  LEFT JOIN sent_invoices s ON s.tenant_id = d.tenant_id AND s.source_id = d.source_id
+  WHERE d.tenant_id = $1 AND d.id = $2 AND d.kind = $3 AND d.removed_at IS NULL
+  GROUP BY d.tenant_id, d.id, s.due_date`;
+
+const lineRows = `SELECT l.description, a.code, a.name, t.code AS "taxCode", l.net::text AS net, l.tax::text AS tax, l.gross::text AS gross
+  FROM document_lines l JOIN accounts a ON a.tenant_id = l.tenant_id AND a.id = l.account_id
+  LEFT JOIN tax_rows t ON t.tenant_id = l.tenant_id AND t.document_id = l.document_id AND t.position = l.position
+  WHERE l.tenant_id = $1 AND l.document_id = $2 ORDER BY l.position`;
+
+const paymentRows = `SELECT x.date::text AS date, x.amount::text AS amount, x.source AS "from", ${booked} AS booked, p.refusal,
+    x.line_id AS "lineId", x.account, x.line_date::text AS "lineDate"
+  FROM (
+    SELECT q.posting_date AS date, a.amount, 'bank' AS source, m.posting_id, v.line_id, v.bank_account_id AS account, v.line_date
+    FROM allocations a
+    JOIN bank_matches m ON m.tenant_id = a.tenant_id AND m.id = a.match_id
+    JOIN bank_line_versions v ON v.tenant_id = m.tenant_id AND v.line_id = m.line_id AND v.number = m.line_version
+    JOIN postings q ON q.tenant_id = m.tenant_id AND q.id = m.posting_id
+    WHERE a.tenant_id = $1 AND a.document_id = $2 AND q.state <> 'refused'
+    UNION ALL
+    SELECT i.paid_on, i.amount, 'sender', i.posting_id, NULL, NULL, NULL FROM invoice_payments i
+    WHERE i.tenant_id = $1 AND i.document_id = $2
+  ) x JOIN postings p ON p.tenant_id = $1 AND p.id = x.posting_id
+  ORDER BY x.date, x.amount, x.posting_id`;
+
+const invoicePosting = `SELECT CASE state WHEN 'conflicted' THEN 'refused' ELSE state END AS state, refusal FROM postings
+  WHERE tenant_id = $1 AND external_id = $2 AND kind = 'invoice'
+  ORDER BY (state = 'refused'), created_at DESC, id DESC LIMIT 1`;
+
+export function actionsOf(
+  may: (permission: Permission) => boolean,
+  payments: Pick<DocumentPayment, 'from' | 'booked'>[],
+  supplyWanted: boolean,
+): DocumentDetail['actions'] {
+  const actions: DocumentDetail['actions'] = [];
+  if (may(undoCodings) && payments.some((payment) => payment.from === 'bank' && payment.booked === 'booked')) {
+    actions.push('undo_payment');
+  }
+  if (may(recordSupply) && supplyWanted) actions.push('supply_information');
+  return actions;
+}
+
 export async function documentDetail(
   database: Database,
   tenant: string,
   kind: Kind,
   id: string,
+  may: (permission: Permission) => boolean,
 ): Promise<DocumentDetail | undefined> {
   if (!isUuid(id)) return undefined;
   return database.withTenant(tenant, async (client) => {
-    const found = await client.query<Held>(
-      `SELECT d.id, d.kind, d.number, d.party, d.document_date::text AS date, coalesce(s.due_date, d.due_date)::text AS "dueDate",
-         d.currency, d.source_id IS NOT NULL AS sent, coalesce(sum(l.gross), 0)::text AS total
-       FROM documents d LEFT JOIN document_lines l ON l.tenant_id = d.tenant_id AND l.document_id = d.id
-       LEFT JOIN sent_invoices s ON s.tenant_id = d.tenant_id AND s.source_id = d.source_id
-       WHERE d.tenant_id = $1 AND d.id = $2 AND d.kind = $3 AND d.removed_at IS NULL
-       GROUP BY d.tenant_id, d.id, s.due_date`,
-      [tenant, id, kind],
-    );
+    const found = await client.query<Facts>(facts, [tenant, id, kind]);
     if (!found.rows.length) return undefined;
-    const { rows } = await client.query<Payment>(
-      `SELECT x.date::text AS date, x.amount::text AS amount, x.source AS "from", ${booked} AS booked
-       FROM (
-         SELECT q.posting_date AS date, a.amount, 'bank' AS source, m.posting_id FROM allocations a
-         JOIN bank_matches m ON m.tenant_id = a.tenant_id AND m.id = a.match_id
-         JOIN postings q ON q.tenant_id = m.tenant_id AND q.id = m.posting_id
-         WHERE a.tenant_id = $1 AND a.document_id = $2 AND q.state <> 'refused'
-         UNION ALL
-         SELECT i.paid_on, i.amount, 'sender', i.posting_id FROM invoice_payments i
-         WHERE i.tenant_id = $1 AND i.document_id = $2
-       ) x JOIN postings p ON p.tenant_id = $1 AND p.id = x.posting_id
-       ORDER BY x.date, x.amount, x.posting_id`,
-      [tenant, id],
-    );
-    const sum = (states: DocumentPayment['booked'][]) =>
-      String(rows.filter((row) => states.includes(row.booked)).reduce((total, { amount }) => total + BigInt(amount), 0n));
-    const document = { ...found.rows[0], paid: sum(['booked', 'pending']), notBooked: sum(['not_booked']) };
-    const { currency } = document;
+    const { sourceId, supplyWanted, ...held } = found.rows[0];
+    const lines = (await client.query<Line>(lineRows, [tenant, id])).rows;
+    const payments = (await client.query<Payment>(paymentRows, [tenant, id])).rows;
+    const posted = sourceId === null || kind !== 'invoice'
+      ? undefined
+      : (await client.query<DocumentDetail['booking']>(invoicePosting, [tenant, keyOf('inv', sourceId)])).rows.at(0);
+    const { currency } = held;
+    const money = (amount: string | bigint): Money => ({ amount: String(amount), currency });
+    const sum = (amounts: string[]) => amounts.reduce((total, amount) => total + BigInt(amount), 0n);
+    const paidIn = (states: DocumentPayment['booked'][]) =>
+      String(sum(payments.filter((payment) => states.includes(payment.booked)).map(({ amount }) => amount)));
     return {
-      ...shown(document),
-      payments: rows.map(({ amount, ...payment }) => ({ ...payment, amount: { amount, currency } })),
+      ...shown({ ...held, paid: paidIn(['booked', 'pending']), notBooked: paidIn(['not_booked']) }),
+      contact: null,
+      reference: null,
+      note: null,
+      net: money(sum(lines.map(({ net }) => net))),
+      tax: money(sum(lines.map(({ tax }) => tax))),
+      lines: lines.map(({ description, code, name, taxCode, net, tax, gross }) => ({
+        description,
+        quantity: null,
+        unitPrice: null,
+        account: { code, name },
+        taxCode,
+        net: money(net),
+        tax: money(tax),
+        gross: money(gross),
+      })),
+      linesKept: { descriptions: lines.some(({ description }) => description !== null), quantities: false },
+      payments: payments.map(({ date, amount, from, booked, refusal, lineId, account, lineDate }) => ({
+        date,
+        amount: money(amount),
+        from,
+        booked,
+        refusal,
+        bankLine: lineId === null ? null : { id: lineId, account: account!, date: lineDate! },
+      })),
+      credits: [],
+      booking: posted ?? { state: 'none', refusal: null },
+      actions: actionsOf(may, payments, supplyWanted),
     };
   });
 }

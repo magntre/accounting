@@ -82,7 +82,7 @@ test('a late answer for an earlier week is not shown', async () => {
   await store.load('2026-12-14');
   held.resolve(Response.json({ ...week, from: 'earlier' }));
   await earlier;
-  assert.equal(ready().week.from, 'later');
+  assert.equal(ready().view.from, 'later');
 });
 
 test('a day the week does not let be entered opens no form and sends nothing', async () => {

@@ -1,0 +1,79 @@
+import type { Database } from '../../../../libs/database/src/database.ts';
+import type { CalendarDate } from '../../../../libs/payroll-nz/src/run/dates.ts';
+import type { CalculatedPay } from '../../../../libs/payroll-nz/src/nz/calc/pay-run.ts';
+import type { PayFrequency } from '../../../../libs/payroll-nz/src/nz/rules/paye.ts';
+import { refused, type Refused } from '../../../../libs/signin/src/refused.ts';
+import { notAllowed, type Actor } from '../access/actor.ts';
+import { readBack } from './stored.ts';
+
+export type StoredRun = {
+  readonly id: string;
+  readonly frequency: PayFrequency;
+  readonly from: CalendarDate;
+  readonly to: CalendarDate;
+  readonly payDate: CalendarDate;
+  readonly replaces: string | null;
+  readonly replaced: boolean;
+  readonly calculatedBy: string;
+  readonly approvedBy: string | null;
+  readonly withoutHours: readonly string[];
+  readonly paid: number;
+  readonly grossCents: string;
+  readonly netCents: string;
+};
+
+export type StoredPay = { readonly employmentId: string; readonly pay: CalculatedPay };
+
+const total = (field: 'gross' | 'net') => `coalesce(sum((p.pay->'${field}'->'minor'->>'$bigint')::numeric), 0)::text`;
+
+const newest = 'ORDER BY r.period_to DESC, r.calculated_at DESC, r.id DESC';
+
+const runs = (from: string) => `SELECT r.id, r.pay_cycle AS frequency, r.period_from::text AS "from", r.period_to::text AS "to",
+    r.pay_date::text AS "payDate", r.replaces,
+    EXISTS (SELECT FROM pay_runs n WHERE n.tenant_id = r.tenant_id AND n.replaces = r.id) AS replaced,
+    r.calculated_by AS "calculatedBy", a.approved_by AS "approvedBy", r.without_hours::text[] AS "withoutHours",
+    count(p.employment_id)::int AS paid, ${total('gross')} AS "grossCents", ${total('net')} AS "netCents"
+  FROM ${from} r
+  LEFT JOIN pay_run_approvals a ON a.tenant_id = r.tenant_id AND a.run_id = r.id
+  LEFT JOIN pay_run_pays p ON p.tenant_id = r.tenant_id AND p.run_id = r.id
+  WHERE r.tenant_id = $1`;
+
+const grouped = 'GROUP BY r.tenant_id, r.id, r.pay_cycle, r.period_from, r.period_to, r.pay_date, r.replaces, r.calculated_by, r.without_hours, a.approved_by';
+
+export function listRuns(
+  database: Database,
+  actor: Actor,
+  before?: string,
+  size = 50,
+): Promise<{ readonly runs: readonly StoredRun[]; readonly next: string | null } | Refused> {
+  return database.withTenant(actor.tenant, async (client) => {
+    const forbidden = await notAllowed(client, actor, 'pay.read');
+    if (forbidden) return forbidden;
+    const older = `AND (r.period_to, r.calculated_at, r.id) <
+      (SELECT b.period_to, b.calculated_at, b.id FROM pay_runs b WHERE b.tenant_id = $1 AND b.id = $3)`;
+    const listed = `(SELECT * FROM pay_runs r WHERE r.tenant_id = $1 ${before ? older : ''} ${newest} LIMIT $2)`;
+    const values = [actor.tenant, size + 1, ...(before ? [before] : [])];
+    const { rows } = await client.query<StoredRun>(`${runs(listed)} ${grouped}, r.period_to, r.calculated_at ${newest}`, values);
+    const shown = rows.slice(0, size);
+    return { runs: shown, next: rows.length > size ? shown.at(-1)!.id : null };
+  });
+}
+
+export function readRun(
+  database: Database,
+  actor: Actor,
+  id: string,
+): Promise<{ readonly run: StoredRun; readonly pays: readonly StoredPay[] } | Refused> {
+  return database.withTenant(actor.tenant, async (client) => {
+    const forbidden = await notAllowed(client, actor, 'pay.read');
+    if (forbidden) return forbidden;
+    const { rows } = await client.query<StoredRun>(`${runs('pay_runs')} AND r.id = $2 ${grouped}`, [actor.tenant, id]);
+    const [run] = rows;
+    if (!run) return refused('unknown_run', 'there is no such run');
+    const pays = await client.query<{ employmentId: string; pay: string }>(
+      'SELECT employment_id AS "employmentId", pay::text AS pay FROM pay_run_pays WHERE tenant_id = $1 AND run_id = $2',
+      [actor.tenant, id],
+    );
+    return { run, pays: pays.rows.map(({ employmentId, pay }) => ({ employmentId, pay: readBack<CalculatedPay>(pay) })) };
+  });
+}

@@ -3,8 +3,8 @@
 Magntre Payroll is separate from the accounting part: it has its own address,
 its own users and its own sign-in. It runs without accounting.
 
-**It is not released yet.** So far its pages sign you in and out and keep hours.
-Leave and pay runs have no pages.
+**It is not released yet.** So far its pages sign you in and out and keep hours
+and leave. Pay runs have no pages.
 
 ## Signing in
 
@@ -36,6 +36,21 @@ employed in it. **Earlier week** and **Later week** move between weeks.
 
 A day can be entered once it has been worked, inside the person's employment,
 and from the day your payroll was switched to this system.
+
+## Leave
+
+**Leave** at the top of the page lists the leave of eight weeks. **Earlier
+weeks** and **Later weeks** move between them.
+
+- **To add leave**, press **Add leave**, choose the person, the day, the kind of
+  leave and type the hours. Leave may be added ahead of the day. A record is one
+  day, and a day holds one kind of leave.
+- **To correct leave**, press **Change** on its line. To take it away, save it
+  with the hours empty. It shows as 0 hours and waits for approval.
+- **To approve**, an owner presses the **Approve** button, as for hours.
+
+Family violence leave is entered and approved by an owner. A clerk sees only
+that the day is for an owner to sort out.
 
 ## If it does not work
 

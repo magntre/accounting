@@ -26,8 +26,8 @@ export function reversalTarget(replaced: Link[]): Target | 'unanswered' | undefi
 }
 
 const replacedBy = `WITH RECURSIVE chain AS (
-  SELECT id, replaces, 0 AS depth FROM pay_runs WHERE tenant_id = $1 AND id = $2
-  UNION ALL SELECT r.id, r.replaces, c.depth + 1 FROM pay_runs r JOIN chain c ON r.id = c.replaces WHERE r.tenant_id = $1
+  SELECT id AS root, id, replaces, 0 AS depth FROM pay_runs WHERE tenant_id = $1 AND id = ANY($2)
+  UNION ALL SELECT c.root, r.id, r.replaces, c.depth + 1 FROM pay_runs r JOIN chain c ON r.id = c.replaces WHERE r.tenant_id = $1
 )`;
 
 const lockedRun = (run: string) => `(EXISTS (SELECT FROM postings x WHERE x.tenant_id = $1
@@ -35,9 +35,9 @@ const lockedRun = (run: string) => `(EXISTS (SELECT FROM postings x WHERE x.tena
   AND NOT EXISTS (SELECT FROM postings y WHERE y.tenant_id = $1
   AND y.external_id = '${payRunPrefix}' || ${run}.id AND y.state <> 'refused'))`;
 
-export async function chainOf(client: PoolClient, tenant: string, id: string): Promise<Link[]> {
-  const { rows } = await client.query<Link>(
-    `${replacedBy} SELECT c.id,
+export async function chainsOf(client: PoolClient, tenant: string, ids: string[]): Promise<Map<string, Link[]>> {
+  const { rows } = await client.query<Link & { root: string }>(
+    `${replacedBy} SELECT c.root, c.id,
        (SELECT count(*)::int FROM pay_run_lines l WHERE l.tenant_id = $1 AND l.run_id = c.id) AS lines,
        (SELECT json_build_object('id', p.id, 'state', p.state, 'date', p.posting_date, 'refusal', p.refusal,
           'sent', p.sent_at IS NOT NULL) FROM postings p
@@ -46,33 +46,47 @@ export async function chainOf(client: PoolClient, tenant: string, id: string): P
         WHERE v.tenant_id = $1 AND v.external_id = '${payRunPrefix}' || c.id || '/void'
         ORDER BY v.created_at DESC LIMIT 1) AS reversal
      FROM chain c ORDER BY c.depth`,
-    [tenant, id],
+    [tenant, ids],
   );
-  return rows;
+  const chains = new Map<string, Link[]>();
+  for (const { root, ...link } of rows) {
+    const chain = chains.get(root) ?? [];
+    chain.push(link);
+    chains.set(root, chain);
+  }
+  return chains;
+}
+
+export async function chainOf(client: PoolClient, tenant: string, id: string): Promise<Link[]> {
+  return (await chainsOf(client, tenant, [id])).get(id) ?? [];
+}
+
+export async function standingReplacements(client: PoolClient, tenant: string, ids: string[]): Promise<Set<string>> {
+  const { rows } = await client.query<{ id: string }>(
+    `SELECT DISTINCT r.replaces AS id FROM pay_runs r WHERE r.tenant_id = $1 AND r.replaces = ANY($2) AND NOT ${lockedRun('r')}`,
+    [tenant, ids],
+  );
+  return new Set(rows.map(({ id }) => id));
 }
 
 export async function standingReplacement(client: PoolClient, tenant: string, id: string): Promise<boolean> {
-  const { rowCount } = await client.query(
-    `SELECT FROM pay_runs r WHERE r.tenant_id = $1 AND r.replaces = $2 AND NOT ${lockedRun('r')}`,
-    [tenant, id],
-  );
-  return Boolean(rowCount);
+  return (await standingReplacements(client, tenant, [id])).has(id);
 }
 
 const successors = `WITH RECURSIVE later AS (
-  SELECT id FROM pay_runs WHERE tenant_id = $1 AND replaces = $2
-  UNION ALL SELECT r.id FROM pay_runs r JOIN later l ON r.replaces = l.id WHERE r.tenant_id = $1
+  SELECT replaces AS root, id FROM pay_runs WHERE tenant_id = $1 AND replaces = ANY($2)
+  UNION ALL SELECT l.root, r.id FROM pay_runs r JOIN later l ON r.replaces = l.id WHERE r.tenant_id = $1
 )`;
 
-export async function superseded(client: PoolClient, tenant: string, id: string): Promise<boolean> {
-  const { rowCount } = await client.query(
-    `${successors} SELECT FROM later r WHERE
+export async function superseded(client: PoolClient, tenant: string, ids: string[]): Promise<Set<string>> {
+  const { rows } = await client.query<{ id: string }>(
+    `${successors} SELECT DISTINCT r.root AS id FROM later r WHERE
        NOT EXISTS (SELECT FROM pay_run_lines l WHERE l.tenant_id = $1 AND l.run_id = r.id)
        OR EXISTS (SELECT FROM postings p WHERE p.tenant_id = $1 AND p.external_id = '${payRunPrefix}' || r.id
          AND p.state = 'booked')`,
-    [tenant, id],
+    [tenant, ids],
   );
-  return Boolean(rowCount);
+  return new Set(rows.map(({ id }) => id));
 }
 
 export async function retireReplaced(client: PoolClient, tenant: string, id: string): Promise<void> {
@@ -80,7 +94,7 @@ export async function retireReplaced(client: PoolClient, tenant: string, id: str
     `${replacedBy} UPDATE postings SET state = 'refused', refusal = 'REPLACED', updated_at = now()
      WHERE tenant_id = $1 AND state = 'pending' AND sent_at IS NULL
        AND external_id IN (SELECT '${payRunPrefix}' || id FROM chain WHERE depth > 0)`,
-    [tenant, id],
+    [tenant, [id]],
   );
 }
 
@@ -90,7 +104,7 @@ async function replacementHeld(client: PoolClient, tenant: string, id: string): 
        EXISTS (SELECT FROM pay_run_lines l WHERE l.tenant_id = $1 AND l.run_id = r.id)
        AND NOT EXISTS (SELECT FROM postings p WHERE p.tenant_id = $1 AND p.external_id = '${payRunPrefix}' || r.id)
        AND NOT EXISTS (SELECT FROM pay_runs n WHERE n.tenant_id = $1 AND n.replaces = r.id)`,
-    [tenant, id],
+    [tenant, [id]],
   );
   return Boolean(rowCount);
 }

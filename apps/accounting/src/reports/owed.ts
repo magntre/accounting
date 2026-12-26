@@ -144,18 +144,25 @@ export const everyOpenOn = `WITH payments AS (${payments(() => '')}
 export const openOn = `${everyOpenOn}
   LIMIT ${mostDocuments + 1}`;
 
-export const openPage = `SELECT ${listed}, d.source_id IS NOT NULL AS sent, line.total::text AS total,
+const standing = (documents: string) => `SELECT ${listed}, d.source_id IS NOT NULL AS sent, line.total::text AS total,
     coalesce(paid.amount, 0)::text AS paid, coalesce(paid.unbooked, 0)::text AS "notBooked",
     line.total IS NOT NULL AND (line.total <> coalesce(paid.amount, 0) OR paid.unbooked IS NOT NULL) AS open
-  FROM (SELECT * FROM documents WHERE tenant_id = $1 AND kind = $3 AND removed_at IS NULL AND document_date <= $2
-      AND (document_date, id) < (coalesce($4::date, 'infinity'), coalesce($5::uuid, 'ffffffff-ffff-ffff-ffff-ffffffffffff'))
-    ORDER BY document_date DESC, id DESC LIMIT $6) d
+  FROM (${documents}) d
   ${sentBy}
   CROSS JOIN LATERAL (SELECT sum(l.gross) AS total FROM document_lines l
     WHERE l.tenant_id = d.tenant_id AND l.document_id = d.id) line
   CROSS JOIN LATERAL (SELECT ${sums}
     FROM (${payments((row) => ` AND ${row}.document_id = d.id`)}) own) paid
   ORDER BY d.document_date DESC, d.id DESC`;
+
+const held = 'SELECT * FROM documents WHERE tenant_id = $1 AND removed_at IS NULL AND document_date <= $2';
+
+export const openPage = standing(`${held} AND kind = $3
+      AND (document_date, id) < (coalesce($4::date, 'infinity'), coalesce($5::uuid, 'ffffffff-ffff-ffff-ffff-ffffffffffff'))
+    ORDER BY document_date DESC, id DESC LIMIT $6`);
+
+export const newestOfParty = standing(`${held} AND party_key = lower($3)
+    ORDER BY document_date DESC, id DESC LIMIT $4`);
 
 const openedOn = `SELECT p.posting_date::text AS date FROM postings p WHERE p.tenant_id = $1 AND p.kind = 'opening'
   AND p.state <> 'refused' AND NOT EXISTS (SELECT FROM postings r WHERE r.tenant_id = p.tenant_id

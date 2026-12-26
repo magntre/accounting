@@ -9,6 +9,10 @@ export const routes = {
   authenticatorConfirm: 'api/session/authenticator/confirm',
   authenticatorSeen: 'api/session/authenticator/seen',
   unlock: 'api/session/unlock',
+  assistantRequest: 'api/assistants/requests/:request',
+  assistantRequestDetails: 'api/assistants/requests/:request/details',
+  assistantRequestAllow: 'api/assistants/requests/:request/allow',
+  assistantRequestCancel: 'api/assistants/requests/:request/cancel',
   accounts: 'api/accounts',
   accountsImport: 'api/accounts/import',
   opening: 'api/opening',
@@ -40,6 +44,13 @@ export const routes = {
   salesInvoice: 'api/sales/invoices/:id',
   purchaseBills: 'api/purchases/bills',
   purchaseBill: 'api/purchases/bills/:id',
+  purchaseDrafts: 'api/purchases/drafts',
+  purchaseDraft: 'api/purchases/drafts/:id',
+  purchaseDraftDiscard: 'api/purchases/drafts/:id/discard',
+  purchaseDraftFiles: 'api/purchases/drafts/:id/files',
+  purchaseDraftFileRemove: 'api/purchases/drafts/:id/files/:file/remove',
+  contacts: 'api/contacts',
+  contact: 'api/contacts/:id',
   owed: 'api/reports/owed',
   owedExport: 'api/reports/owed/export',
   reportLines: 'api/reports/lines',
@@ -96,11 +107,27 @@ export type AuthenticatorRefusal =
   | 'code_refused'
   | 'not_started';
 
+export type AssistantScope = 'books.reports' | 'books.bank' | 'books.prepare';
+
+export type AssistantRequest = {
+  client: string;
+  name: string | null;
+  redirectHost: string;
+  local: boolean;
+  scopes: AssistantScope[];
+};
+
+export type AssistantAllow = { code: string; ticked: AssistantScope[] };
+
+export type AssistantAnswer = { redirect: string };
+
+export type AssistantRefusal = 'too_many_connections';
+
 export type Enrolled = { replaced: boolean };
 
 export type Unlock = { unlockedUntil: string };
 
-export type Account = { code: string; name: string; type: string };
+export type Account = { code: string; name: string; type: string; reserved?: boolean };
 
 export type Accounts = { accounts: Account[] };
 
@@ -234,7 +261,9 @@ export type CodingPart =
   | { account: string; amount: string; tax?: string; reason?: string; supplyInfo?: 'held' | 'not_held' }
   | { document: string; amount: string };
 
-export type CodingPlanRequest = { parts: CodingPart[] };
+export type CodingContact = { id: string } | { name: string };
+
+export type CodingPlanRequest = { parts: CodingPart[]; contact?: CodingContact; note?: string };
 
 export type CodingSaveRequest = CodingPlanRequest & { plan: string };
 
@@ -247,6 +276,8 @@ export type CodingPlan = {
   entry: EntryLineView[];
   tax: { row: number; code: string; net: Money; tax: Money; gross: Money }[];
   paid: { row: number; kind: 'invoice' | 'bill'; number: string; amount: Money; tax: Money }[];
+  contact: { id: string | null; name: string } | null;
+  note: string | null;
   warnings: string[];
   hints: string[];
 };
@@ -262,6 +293,7 @@ export type CodingChoices = {
   }[];
   accounts: { code: string; name: string; type: string; role: string | null }[];
   documents: { id: string; kind: 'invoice' | 'bill'; number: string; party: string; date: string; outstanding: Money }[];
+  last: { account?: string; tax?: string; reason?: string; contact: { id: string; name: string } | null } | null;
 };
 
 export type CodingState = 'pending' | 'booked' | 'refused' | 'conflicted';
@@ -273,6 +305,8 @@ export type LineCoding = {
     key: string;
     state: CodingState;
     refusal: string | null;
+    contact: { id: string; name: string } | null;
+    note: string | null;
     entry: EntryLineView[];
     undo: { state: CodingState; refusal: string | null } | null;
   } | null;
@@ -329,6 +363,8 @@ export type AccountLine = {
   kind: string | null;
   description: string | null;
   bankLineId: string | null;
+  contact: string | null;
+  note: string | null;
   documents: { id: string; kind: string; number: string; party: string }[];
   debit: Money | null;
   credit: Money | null;
@@ -432,6 +468,21 @@ export type BalanceSheet = {
   final: boolean;
   changedWhileReading: boolean;
   unsettled: Unsettled;
+};
+
+export type ContactRow = { id: string; name: string; email: string; fromSender: boolean };
+
+export type ContactList = { contacts: ContactRow[]; next: string | null };
+
+export type ContactDetails = { name: string; email: string; country: string; addressLines: string[]; taxNumber: string };
+
+export type ContactDetail = ContactDetails & {
+  id: string;
+  fromSender: boolean;
+  changedAt: string;
+  sales: DocumentRow[];
+  purchases: DocumentRow[];
+  more: boolean;
 };
 
 export type AgeKey = 'notDue' | 'to30' | 'to60' | 'to90' | 'over90';
@@ -643,6 +694,29 @@ export type DocumentRow = {
 
 export type DocumentList = { documents: DocumentRow[]; next: string | null };
 
+export type BillDraftLine = {
+  description: string | null;
+  account: string | null;
+  amount: string | null;
+  taxCode: string | null;
+  tax: string | null;
+};
+
+export type BillDraftFields = {
+  supplier: string | null;
+  number: string | null;
+  date: string | null;
+  dueDate: string | null;
+  currency: string | null;
+  reference: string | null;
+  note: string | null;
+  lines: BillDraftLine[];
+};
+
+export type BillDraft = BillDraftFields & { id: string; revision: number };
+
+export type BillDraftList = { drafts: BillDraft[]; next: string | null };
+
 export type DocumentPayment = {
   date: string;
   amount: Money;
@@ -650,7 +724,32 @@ export type DocumentPayment = {
   booked: 'booked' | 'pending' | 'not_booked' | 'reversed';
 };
 
-export type DocumentDetail = DocumentRow & { payments: DocumentPayment[] };
+export type DocumentContact = { email: string; country: string; addressLines: string[]; taxNumber: string };
+
+export type DocumentLine = {
+  description: string | null;
+  quantity: string | null;
+  unitPrice: Money | null;
+  account: { code: string; name: string };
+  taxCode: string | null;
+  net: Money;
+  tax: Money;
+  gross: Money;
+};
+
+export type DocumentDetail = DocumentRow & {
+  contact: DocumentContact | null;
+  reference: string | null;
+  note: string | null;
+  net: Money;
+  tax: Money;
+  lines: DocumentLine[];
+  linesKept: { descriptions: boolean; quantities: boolean };
+  payments: (DocumentPayment & { bankLine: { id: string; account: string; date: string } | null; refusal: string | null })[];
+  credits: never[];
+  booking: { state: 'booked' | 'pending' | 'refused' | 'none'; refusal: string | null };
+  actions: ('void' | 'undo_payment' | 'supply_information' | 'add_file' | 'remove_file')[];
+};
 
 export type MenuFigures = {
   bankAccounts?: { id: string; label: string; toCode: number; held: number }[];

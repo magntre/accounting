@@ -31,3 +31,9 @@ first.
 A report does say when bookings are still on their way or were refused. The CSV
 says it in its **note** column, also when there is nothing else to list: the file
 then has one row with only the note.
+
+## Who was paid, in the downloaded entries
+
+The downloaded entries of an account have a **contact** and a **line note**
+column. They hold who was paid and the note kept with a coded line, and are empty
+where none was given.

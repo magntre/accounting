@@ -39,22 +39,25 @@ function refuse(response: Response, code: keyof typeof spoken): void {
   response.end(JSON.stringify({ error: spoken[code] }));
 }
 
-export function assistantEndpoints(
-  settings: AssistantEndpoints,
-  database: Database,
-  now: Clock,
-): Middleware<Response> {
-  const { origin, clientHosts, proxies, signInPerAddress, apiPerAddress } = settings;
-  const access = assistantAccess({
+export const consentPath = '/api/assistants/requests';
+
+export type Assistants = ReturnType<typeof assistantAccess>;
+
+export function assistants({ origin, clientHosts }: AssistantEndpoints, database: Database, now: Clock): Assistants {
+  return assistantAccess({
     issuer: origin.origin,
     resourcePath: '/api/mcp',
-    consentPath: '/api/assistants/requests',
+    consentPath,
     scopes: ['books.reports', 'books.bank', 'books.prepare'],
     clientHosts,
     store: assistantStore(database, () => new Date(now()), gate(lookupsAtOnce, lookupsWaiting, lookupPatience)),
     active: (account) => mayAssist(database, account),
     failed: (error, response) => noteFailure(response as Response, 'internal', error),
   });
+}
+
+export function assistantEndpoints(settings: AssistantEndpoints, access: Assistants, now: Clock): Middleware<Response> {
+  const { origin, proxies, signInPerAddress, apiPerAddress } = settings;
   const limits = (each: number) => ({ one: new RateLimit(each, now), all: new RateLimit(each * inAll, now) });
   const starting = limits(signInPerAddress);
   const other = limits(apiPerAddress);

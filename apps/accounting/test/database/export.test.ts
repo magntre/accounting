@@ -102,7 +102,9 @@ test('an export holds every row of its own tenant, page by page, under the hashe
   await rm(folder, { recursive: true });
   const found = entries(bytes);
   const manifest = JSON.parse(found.get('manifest.json')!.toString());
-  assert.equal(manifest.format, 1);
+  assert.equal(manifest.format, 2);
+  assert.match(manifest.migration, /^\d{4}_[a-z_]+\.sql$/);
+  assert.equal(manifest.ledger.included, false);
   const listed = manifest.tables.flatMap(({ files }: { files: { name: string; sha256: string }[] }) => files);
   for (const file of listed)
     assert.equal(createHash('sha256').update(found.get(file.name)!).digest('hex'), file.sha256);
@@ -111,6 +113,8 @@ test('an export holds every row of its own tenant, page by page, under the hashe
   const lines = table('accounts').files.flatMap((file: { name: string }) =>
     found.get(file.name)!.toString().trimEnd().split('\r\n').slice(1),
   );
+  assert.deepEqual(table('accounts').columns.slice(0, 2), [{ name: 'tenant_id', type: 'uuid' }, { name: 'id', type: 'uuid' }]);
+  assert.ok(!table('files').columns.some(({ name }: { name: string }) => name === 'content'));
   assert.equal(new Set(lines).size, 450);
   assert.ok(lines.some((line: string) => line.includes(`${mine},`) && line.includes(',7,Mine 7,asset')));
   const held = table('history_files').files.map((file: { name: string }) => found.get(file.name)!.toString().split('\r\n')[1]);
@@ -148,6 +152,8 @@ test('an export whose connection is cut between two pages fails, and the process
   await assert.rejects(read, /connection|terminating/i);
 });
 
+const invoiceKey = `acc:inv/${createHash('sha256').update('S-1').digest('hex').slice(0, 32)}/1`;
+
 test('the readable files follow the books: names for ids, unpaid documents, the latest version of a bank line', async () => {
   const [tenant, account, document, removed, bank, upload, line, excluded, gone, held, taken] = Array.from({ length: 11 }, () =>
     randomUUID(),
@@ -159,13 +165,19 @@ test('the readable files follow the books: names for ids, unpaid documents, the 
     await add("INSERT INTO contacts VALUES ($1, 'c1', 1, 'Example Customer', '', 'NZ', '{1 Example Street}', '')");
     for (const [id, number, removedAt] of [[document, 'INV-7', null], [removed, 'INV-8', '2027-03-13']]) {
       await add(
-        `INSERT INTO documents (tenant_id, id, kind, number, party, document_date, due_date, currency, removed_at)
-         VALUES ($1, $2, 'invoice', $3, 'Example Customer', '2027-03-12', '2027-04-20', 'NZD', $4)`,
+        `INSERT INTO documents (tenant_id, id, kind, number, party, document_date, due_date, currency, removed_at, source_id)
+         VALUES ($1, $2, 'invoice', $3, 'Example Customer', '2027-03-12', '2027-04-20', 'NZD', $4, $5)`,
         id,
         number,
         removedAt,
+        removedAt ? null : 'S-1',
       );
-      await add('INSERT INTO document_lines VALUES ($1, $2, 1, $3, 1000, 150, 1150)', id, account);
+      await add(
+        `INSERT INTO document_lines (tenant_id, document_id, position, account_id, net, tax, gross, description)
+         VALUES ($1, $2, 1, $3, 1000, 150, 1150, 'Consulting')`,
+        id,
+        account,
+      );
     }
     await add(
       `INSERT INTO bank_accounts (tenant_id, id, account_id, label, currency, first_date, mapping)
@@ -223,13 +235,35 @@ test('the readable files follow the books: names for ids, unpaid documents, the 
       registration,
     );
     await add("INSERT INTO return_decisions VALUES ($1, $2, 'accepted', '2027-07-02')", change);
+    await add(
+      `INSERT INTO postings (tenant_id, id, kind, external_id, posting_date)
+       VALUES ($1, gen_random_uuid(), 'invoice', $2, '2027-03-12')`,
+      invoiceKey,
+    );
+    await add('UPDATE accounts SET ledger_account_id = $2 WHERE tenant_id = $1', 'cheque');
+  });
+  const booked = (side: 'SIDE_DEBIT' | 'SIDE_CREDIT') => ({
+    account_id: 'cheque',
+    entry_id: 'e1',
+    entry_external_id: invoiceKey,
+    posting_date: '2027-03-12',
+    side,
+    amount: '1150',
+    currency: 'NZD',
   });
   const parts: Buffer[] = [];
-  await snapshot(server, tenant, new Date(), async (chunks) => {
+  const work = async (chunks: AsyncGenerator<Buffer>) => {
     for await (const part of chunks) parts.push(part);
-  });
+  };
+  const journal = { lines: [booked('SIDE_DEBIT')], unchanged: async () => true };
+  await assert.rejects(snapshot(server, tenant, new Date(), work, { ...journal, unchanged: async () => false }), /run it again/);
+  await snapshot(server, tenant, new Date('2027-05-10'), work, journal);
   const found = entries(Buffer.concat(parts));
   const rows = (name: string) => found.get(`plain/${name}.csv`)!.toString().trimEnd().split('\r\n').slice(1);
+  const tables: { table: string; files: { empty?: Record<string, number[]> }[] }[] = JSON.parse(
+    found.get('manifest.json')!.toString(),
+  ).tables;
+  assert.deepEqual(tables.find(({ table }) => table === 'contacts')!.files[0]!.empty?.['email'], [1]);
   assert.deepEqual(rows('1-accounts'), ['100,Cheque,asset,']);
   assert.deepEqual(rows('2-contacts'), ['Example Customer,,NZ,1 Example Street,']);
   assert.deepEqual(rows('3-unpaid-invoices-and-bills'), ['invoice,INV-7,Example Customer,2027-03-12,2027-04-20,NZD,11.50,0.00,11.50,0.00']);
@@ -247,7 +281,16 @@ test('the readable files follow the books: names for ids, unpaid documents, the 
   assert.ok(rows('6-gst-return-2027-05-31-version-2').some((row) => row.startsWith('state,,accepted,')));
   assert.ok(rows('6-gst-return-2027-05-31').some((row) => row.startsWith('box,15,1.50,')));
   assert.ok(!found.has('plain/6-gst-return-2027-03-31.csv'));
-  const listed: { name: string; sha256: string }[] = JSON.parse(found.get('manifest.json')!.toString()).plain;
+  const manifest = JSON.parse(found.get('manifest.json')!.toString());
+  const { files } = manifest.tables.find(({ table }: { table: string }) => table === 'document_lines');
+  assert.match(found.get(files[0].name)!.toString(), /,description\r\n[^\r]+,Consulting\r\n/);
+  const header = (name: string) => found.get(`plain/${name}.csv`)!.toString().split('\r\n')[0];
+  assert.equal(header('7-journal'), 'date,entry,account code,account name,description,contact,document,currency,debit,credit');
+  assert.equal(header('8-trial-balances'), 'date,account code,account name,currency,debit,credit');
+  assert.deepEqual(manifest.ledger, { included: true, postingsNotBooked: 1 });
+  assert.deepEqual(rows('7-journal'), ['2027-03-12,e1,100,Cheque,invoice,Example Customer,invoice INV-7,NZD,11.50,']);
+  assert.deepEqual(rows('8-trial-balances'), ['2027-05-10,100,Cheque,NZD,11.50,']);
+  const listed: { name: string; sha256: string }[] = manifest.plain;
   assert.deepEqual(listed.map(({ name }) => name), [...found.keys()].filter((name) => name.startsWith('plain/')));
   for (const { name, sha256 } of listed) assert.equal(createHash('sha256').update(found.get(name)!).digest('hex'), sha256);
 });

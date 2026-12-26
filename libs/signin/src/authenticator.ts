@@ -14,7 +14,8 @@ export type AuthenticatorAction =
   | 'authenticator_code_issued'
   | 'authenticator_enrolled'
   | 'authenticator_replaced'
-  | 'authenticator_removed';
+  | 'authenticator_removed'
+  | 'authenticator_resealed';
 export type Act = 'unlock' | 'bank_change' | 'assistant';
 export type Refusal = { refused: 'not_enrolled' | 'wrong' | 'session_ended' } | { refused: 'wait'; until: Date };
 export type Checked = 'accepted' | Refusal;
@@ -294,6 +295,33 @@ export function finishEnrolment(
     await record(client, { tenant, at: now, by: { user }, action: replaced ? 'authenticator_replaced' : 'authenticator_enrolled' });
     if (replaced) await client.query('DELETE FROM sessions WHERE tenant_id = $1 AND user_id = $2', [tenant, user]);
     return replaced ? 'replaced' : 'enrolled';
+  });
+}
+
+type Kept = Pick<Held, 'sealed' | 'key_id' | 'pending_sealed' | 'pending_key_id'> & { tenant_id: string; user_id: string };
+
+export function resealAuthenticators(keys: Keys, { database, tenant, by, now }: Operator): Promise<number> {
+  const [first] = keys;
+  return database.withTenant(tenant, async (client) => {
+    const { rows } = await client.query<Kept>(
+      `SELECT tenant_id, user_id, sealed, key_id, pending_sealed, pending_key_id FROM authenticators
+       WHERE tenant_id = $1 AND (key_id <> $2 OR pending_key_id <> $2) ORDER BY user_id FOR UPDATE`,
+      [tenant, first.id],
+    );
+    for (const row of rows) {
+      const owner = { tenant: row.tenant_id, user: row.user_id };
+      const again = (keyId: string | null, sealed: Buffer | null) =>
+        sealed ? seal(keys, owner, open(keys, owner, { keyId: keyId!, sealed })) : { keyId: null, sealed: null };
+      const kept = again(row.key_id, row.sealed);
+      const pending = again(row.pending_key_id, row.pending_sealed);
+      await client.query(
+        `UPDATE authenticators SET sealed = $3, key_id = $4, pending_sealed = $5, pending_key_id = $6
+         WHERE tenant_id = $1 AND user_id = $2`,
+        [owner.tenant, owner.user, kept.sealed, kept.keyId, pending.sealed, pending.keyId],
+      );
+      await record(client, { tenant, at: now, by: { operator: by }, action: 'authenticator_resealed', subject: owner.user });
+    }
+    return rows.length;
   });
 }
 

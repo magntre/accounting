@@ -4,11 +4,6 @@
   gap: var(--s3);
 }
 
-h1 {
-  margin: 0;
-}
-
-form,
 .actions {
   display: flex;
   flex-wrap: wrap;
@@ -18,10 +13,6 @@ form,
 
 .actions {
   align-items: center;
-}
-
-form input {
-  width: auto;
 }
 
 tfoot th,

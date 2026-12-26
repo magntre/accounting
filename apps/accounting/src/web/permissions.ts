@@ -5,6 +5,7 @@ export const readAuthenticator = 'authenticator.read';
 export const startAuthenticator = 'authenticator.enrol';
 export const confirmAuthenticator = 'authenticator.confirm';
 export const dismissRefusedCodes = 'authenticator.dismiss';
+export const allowAssistants = 'assistants.allow';
 export const unlockJournals = 'journals.unlock';
 export const lockJournals = 'journals.lock';
 export const readAccounts = 'accounts.read';
@@ -34,6 +35,9 @@ export const exportAccountLines = 'reports.account_lines.export';
 export const exportGeneralLedger = 'reports.general_ledger.export';
 export const readSales = 'sales.read';
 export const readPurchases = 'purchases.read';
+export const writeDrafts = 'purchases.drafts.write';
+export const readContacts = 'contacts.read';
+export const writeContacts = 'contacts.write';
 export const readOwed = 'reports.owed.read';
 export const exportOwed = 'reports.owed.export';
 export const readReportLines = 'reports.lines.read';
@@ -65,6 +69,7 @@ const owner = [
   startAuthenticator,
   confirmAuthenticator,
   dismissRefusedCodes,
+  allowAssistants,
   unlockJournals,
   lockJournals,
   readAccounts,
@@ -94,6 +99,9 @@ const owner = [
   exportGeneralLedger,
   readSales,
   readPurchases,
+  writeDrafts,
+  readContacts,
+  writeContacts,
   readOwed,
   exportOwed,
   readReportLines,

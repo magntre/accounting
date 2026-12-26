@@ -12,12 +12,14 @@ import {
   type ExecutionContext,
 } from '@nestjs/common';
 import { APP_FILTER, APP_GUARD } from '@nestjs/core';
+import type { Assistants } from '../assistants/endpoints.ts';
 import type { Send } from '../books/submit-opening.ts';
 import { Database } from '../database/database.ts';
 import type { RateSettings } from '../fx/settings.ts';
 import { SignIn } from '../../../../libs/signin/src/flow.ts';
 import { authenticatorState } from '../../../../libs/signin/src/authenticator.ts';
 import type { Keys } from '../../../../libs/signin/src/seal.ts';
+import { allowedAssistants, AssistantsController } from './assistants.controller.ts';
 import { AuthenticatorController, authenticatorKeys } from './authenticator.controller.ts';
 import { BankAccountsController } from './bank-accounts.controller.ts';
 import { BankController } from './bank.controller.ts';
@@ -25,6 +27,8 @@ import { BankImportsController } from './bank-imports.controller.ts';
 import { BooksController, sendPending, servedTenant } from './books.controller.ts';
 import { CodingController } from './coding.controller.ts';
 import { DocumentsController } from './documents.controller.ts';
+import { ContactsController } from './contacts.controller.ts';
+import { DraftsController } from './drafts.controller.ts';
 import { fileQuota, FilesController } from './files.controller.ts';
 import { ApiError } from './errors.ts';
 import { HeldController } from './held.controller.ts';
@@ -139,6 +143,7 @@ const controllers = [
   SignInController,
   SessionController,
   AuthenticatorController,
+  AssistantsController,
   BooksController,
   BankController,
   BankAccountsController,
@@ -147,6 +152,8 @@ const controllers = [
   HeldController,
   JournalsController,
   DocumentsController,
+  DraftsController,
+  ContactsController,
   FilesController,
   RatesController,
   ReportsController,
@@ -167,6 +174,7 @@ export class WebModule {
     rates: RateSettings,
     served: string | null,
     keys: Keys | null,
+    assistants: Assistants | null,
   ): DynamicModule {
     offeredTools(controllers);
     return {
@@ -183,6 +191,7 @@ export class WebModule {
         { provide: ratesConfigured, useValue: rates },
         { provide: servedTenant, useValue: served },
         { provide: authenticatorKeys, useValue: keys },
+        { provide: allowedAssistants, useValue: assistants },
         { provide: APP_GUARD, useClass: PermissionGuard },
         { provide: APP_FILTER, useClass: Errors },
       ],

@@ -86,6 +86,8 @@ const periodEnds: Readonly<Record<PayFrequency, (from: CalendarDate) => Calendar
   monthly: (from) => addDays(addMonths(from, 1), -1),
 };
 
+export const periodEnd = (frequency: PayFrequency, from: CalendarDate) => periodEnds[frequency](from);
+
 function nationalHolidays(year: number): readonly CalendarDate[] {
   return [false, true].flatMap((otherwiseWorked) =>
     publicHolidaysFor({
@@ -98,7 +100,7 @@ function nationalHolidays(year: number): readonly CalendarDate[] {
 
 function refusedPeriod({ frequency, from, to, payDate, anniversaryDayInPeriod }: RunRequest, { today, switchesOn }: RunFacts) {
   if (frequency === 'monthly' && Number(from.slice(8)) > 28) return 'a monthly period starts on one of the first 28 days of a month';
-  if (periodEnds[frequency](from) !== to) return `a ${frequency} period that starts on ${from} ends on ${periodEnds[frequency](from)}`;
+  if (periodEnd(frequency, from) !== to) return `a ${frequency} period that starts on ${from} ends on ${periodEnd(frequency, from)}`;
   if (to > today) return 'the period has not ended, so its hours are not all in';
   if (payDate < from) return 'the pay date is before the period';
   if (switchesOn && from < switchesOn) return `the period starts before the switch on ${switchesOn}`;

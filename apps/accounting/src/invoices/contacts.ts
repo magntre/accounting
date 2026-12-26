@@ -35,26 +35,63 @@ export function readContact(given: ContactRequest | null | undefined, now: Date)
   if (!given || !sourceId.test(given.source_id)) return { field: 'source_id' };
   const changedAt = instantNotAhead(given.changed_at, now);
   if (changedAt === undefined) return { field: 'changed_at' };
-  if (!nameText.test(given.name)) return { field: 'name' };
-  if (!emailText.test(given.email)) return { field: 'email' };
-  if (!country.test(given.country)) return { field: 'country' };
-  if (given.address_lines.length > 6 || !given.address_lines.every((line) => addressLine.test(line))) {
-    return { field: 'address_lines' };
-  }
-  if (!taxNumber.test(given.tax_number)) return { field: 'tax_number' };
-  return {
-    sourceId: given.source_id,
-    changedAt,
-    name: given.name,
-    email: given.email,
-    country: given.country,
-    addressLines: given.address_lines,
-    taxNumber: given.tax_number,
-  };
+  const { name, email, country, address_lines: addressLines, tax_number: taxNumber } = given;
+  const details = { name, email, country, addressLines, taxNumber };
+  const field = badDetail(details);
+  return field ? { field } : { sourceId: given.source_id, changedAt, ...details };
+}
+
+export type Details = Omit<Contact, 'sourceId' | 'changedAt'>;
+
+export function badDetail({ name, email, country: code, addressLines, taxNumber: number }: Details): string | undefined {
+  if (!nameText.test(name)) return 'name';
+  if (!emailText.test(email)) return 'email';
+  if (!country.test(code)) return 'country';
+  if (addressLines.length > 6 || !addressLines.every((line) => addressLine.test(line))) return 'address_lines';
+  return taxNumber.test(number) ? undefined : 'tax_number';
 }
 
 const values = ({ name, email, country, addressLines, taxNumber }: Contact) =>
   JSON.stringify([name, email, country, addressLines, taxNumber]);
+
+export const tidyName = (name: string) => name.trim().replace(/\s+/g, ' ');
+
+export const sameName = (column: string) => `lower(btrim(regexp_replace(${column}, '\\s+', ' ', 'g')))`;
+
+export async function lockContacts(client: PoolClient, tenant: string) {
+  await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1 || ' contacts', 0))", [tenant]);
+}
+
+export async function contactNamed(client: PoolClient, tenant: string, name: string) {
+  const { rows } = await client.query<{ id: string; name: string }>(
+    `SELECT id, name FROM contacts WHERE tenant_id = $1 AND ${sameName('name')} = lower($2)
+     ORDER BY source_id NULLS FIRST, id LIMIT 1`,
+    [tenant, tidyName(name)],
+  );
+  return rows.at(0);
+}
+
+export async function contactById(client: PoolClient, tenant: string, id: string) {
+  const { rows } = await client.query<{ id: string; name: string }>('SELECT id, name FROM contacts WHERE tenant_id = $1 AND id = $2', [
+    tenant,
+    id,
+  ]);
+  return rows.at(0);
+}
+
+export async function contactFromName(client: PoolClient, tenant: string, name: string, now: Date): Promise<string> {
+  const found = await contactNamed(client, tenant, name);
+  if (found) return found.id;
+  await lockContacts(client, tenant);
+  const made = await contactNamed(client, tenant, name);
+  if (made) return made.id;
+  const { rows } = await client.query<{ id: string }>(
+    `INSERT INTO contacts (tenant_id, changed_at, name, email, country, address_lines, tax_number)
+     VALUES ($1, $2, $3, '', '', '{}', '') RETURNING id`,
+    [tenant, String(BigInt(now.getTime()) * 1_000_000n), tidyName(name)],
+  );
+  return rows[0]!.id;
+}
 
 export function judgeContact(stored: Contact, given: Contact): ContactOutcome {
   if (given.changedAt < stored.changedAt) return 'STALE';

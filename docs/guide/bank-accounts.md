@@ -3,7 +3,9 @@
 Add each bank account and credit card of the business, so that its transactions
 can be brought in. [Import your chart](chart-of-accounts.md) first: the chart
 needs one account for each bank account. Use an `asset` account for money you
-hold and a `liability` account for a card you owe on.
+hold and a `liability` account for a card you owe on. Accounts the books use for
+something else, such as GST, money owed to or by you, or payroll, are not
+offered.
 
 ## Add an account
 
@@ -13,8 +15,8 @@ hold and a `liability` account for a card you owe on.
 4. Choose the **Kind**: everyday or card, on call, or term deposit.
 5. Leave **First day of its lines** empty if you have entered opening balances
    or already added a bank account. Give a date only for your first account when
-   there are no opening balances: the date of the first transaction you will
-   bring in.
+   there are no opening balances, or they have been reversed: the date of the
+   first transaction you will bring in.
 6. Set up the columns, as below, and press **Add account**.
 
 ## Tell it what the bank's file looks like

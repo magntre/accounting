@@ -8,10 +8,12 @@ import { rateOn } from '../fx/rates.ts';
 import { isTenant as isUuid, type Database } from '../database/database.ts';
 import type { State } from '../outbox/store.ts';
 import { refused, type Refused } from '../refusal.ts';
+import { contactById, contactFromName, contactNamed } from '../invoices/contacts.ts';
 import { supplyInfoNow } from '../tax/returns.ts';
 import { registration, settingsOn } from '../tax/settings.ts';
 import { record, type Actor } from '../users/events.ts';
 import type { Due, OpenDocument } from './allocation.ts';
+import type { Annotation } from './annotation.ts';
 import { lockBankAccount } from './lines.ts';
 import { judgeCoding, type Account, type Coding, type Part } from './parts.ts';
 
@@ -26,6 +28,8 @@ export type Planned = Coding & {
   valued?: { rate: Rated; carried: bigint; bank: string };
   codes: Map<string, string>;
   names: Map<string, string>;
+  contact?: { id?: string; name: string };
+  note?: string;
 };
 export type Saved = { id: string; key: string };
 export type By = { by: Actor; now: Date; maxAgeDays: number; seen?: string };
@@ -139,6 +143,7 @@ export async function taxOn(client: PoolClient, tenant: string, date: string) {
 
 type Accounts = Awaited<ReturnType<typeof accountsOf>>;
 type Valuing = { line: Line; accounts: Accounts; maxAgeDays: number };
+type Terms = { maxAgeDays: number; about: Annotation };
 
 async function foreignValue(client: PoolClient, tenant: string, { line, accounts, maxAgeDays }: Valuing) {
   const holding = (role: string) => accounts.find((account) => account.role === role)?.id;
@@ -167,7 +172,13 @@ async function foreignValue(client: PoolClient, tenant: string, { line, accounts
   return { ...foreign, result: holding('fx_result'), rate: { quoted, quote, date, source } };
 }
 
-async function plan(client: PoolClient, tenant: string, id: string, parts: Part[], maxAgeDays: number): Promise<Planned | Refused> {
+async function contactOf(client: PoolClient, tenant: string, given: Annotation['contact']) {
+  if (!given) return undefined;
+  if ('name' in given) return (await contactNamed(client, tenant, given.name)) ?? { id: undefined, name: given.name };
+  return (await contactById(client, tenant, given.id)) ?? refused({ code: 'no_contact', message: 'there is no such contact' });
+}
+
+async function plan(client: PoolClient, tenant: string, id: string, parts: Part[], { maxAgeDays, about }: Terms): Promise<Planned | Refused> {
   const line = await storedLine(client, tenant, id);
   if (!line) return unknown;
   if (line.excluded !== null) return refused({ code: 'excluded', message: 'the line is excluded' });
@@ -182,6 +193,8 @@ async function plan(client: PoolClient, tenant: string, id: string, parts: Part[
   const accounts = await accountsOf(client, tenant);
   const tax = await taxOn(client, tenant, line.date);
   if ('refused' in tax) return tax;
+  const contact = await contactOf(client, tenant, about.contact);
+  if (contact && 'refused' in contact) return contact;
   const amount = BigInt(line.amount);
   const foreign =
     line.currency === line.home ? undefined : await foreignValue(client, tenant, { line, accounts, maxAgeDays });
@@ -199,13 +212,18 @@ async function plan(client: PoolClient, tenant: string, id: string, parts: Part[
   const codes = new Map(accounts.map((account) => [account.id, account.code]));
   const names = new Map(accounts.map((account) => [account.id, account.name]));
   const valued = foreign && { rate: foreign.rate, carried: coding.carried!, bank: line.bank };
-  return { ...coding, date, amount, currency, version, registration: tax.settings && tax.registration, valued, codes, names };
+  const registration = tax.settings && tax.registration;
+  return { ...coding, date, amount, currency, version, registration, valued, codes, names, contact, note: about.note };
 }
 
 export function planDigest(line: string, planned: Planned): string {
   const { date, amount, currency, version, registration, lines, rows, paid, warnings, hints, valued } = planned;
   const shown = lines.map(({ account }) => [planned.codes.get(account), planned.names.get(account)]);
-  const booked = { line: line.toLowerCase(), date, amount, currency, version, registration, lines, shown, rows, paid, warnings, hints, valued };
+  const { note, contact } = planned;
+  const booked = {
+    ...{ line: line.toLowerCase(), date, amount, currency, version, registration, lines, shown, rows, paid, warnings, hints, valued },
+    ...{ contact: contact && { id: contact.id, name: contact.name }, note },
+  };
   const text = JSON.stringify(booked, (_, value) => (typeof value === 'bigint' ? String(value) : value));
   return hash('sha256', text, 'base64url');
 }
@@ -216,9 +234,10 @@ export async function planCoding(
   line: string,
   parts: Part[],
   maxAgeDays: number,
+  about: Annotation = {},
 ): Promise<Planned | Refused> {
   if (!isUuid(line)) return unknown;
-  return database.withTenant(tenant, (client) => plan(client, tenant, line, parts, maxAgeDays));
+  return database.withTenant(tenant, (client) => plan(client, tenant, line, parts, { maxAgeDays, about }));
 }
 
 export async function saveCoding(
@@ -227,6 +246,7 @@ export async function saveCoding(
   line: string,
   parts: Part[],
   { by, now, seen, maxAgeDays }: By,
+  about: Annotation = {},
 ): Promise<Saved | Refused> {
   if (!isUuid(line)) return unknown;
   return database.withTenant(tenant, async (client) => {
@@ -234,7 +254,7 @@ export async function saveCoding(
     const found = await storedLine(client, tenant, line);
     if (!found) return unknown;
     await lockBankAccount(client, tenant, found.account);
-    const planned = await plan(client, tenant, line, parts, maxAgeDays);
+    const planned = await plan(client, tenant, line, parts, { maxAgeDays, about });
     if ('refused' in planned) return planned;
     if (seen !== undefined && seen !== planDigest(line, planned)) {
       return refused({ code: 'plan_changed', message: 'the coding would no longer book what was shown: plan it again' });
@@ -268,7 +288,9 @@ export async function saveCoding(
         ],
       );
     }
-    await saveMatch(client, tenant, { line, posting: id }, planned);
+    const { contact, note } = planned;
+    const contactId = contact && (contact.id ?? (await contactFromName(client, tenant, contact.name, now)));
+    await saveMatch(client, tenant, { line, posting: id, contactId, contactName: contact?.name, note }, planned);
     await record(client, { tenant, at: now, by, action: 'coded', subject: line });
     return { id, key };
   });
@@ -282,13 +304,14 @@ function rateColumns({ valued }: Pick<Planned, 'valued'>): (string | number | nu
 async function saveMatch(
   client: PoolClient,
   tenant: string,
-  { line, posting }: { line: string; posting: string },
+  { line, posting, contactId, contactName, note }: { line: string; posting: string; contactId?: string; contactName?: string; note?: string },
   { version, rows, paid, registration, currency, date, valued }: Planned,
 ): Promise<void> {
   const match = randomUUID();
   await client.query(
-    'INSERT INTO bank_matches (tenant_id, id, line_id, line_version, posting_id) VALUES ($1, $2, $3, $4, $5)',
-    [tenant, match, line, version, posting],
+    `INSERT INTO bank_matches (tenant_id, id, line_id, line_version, posting_id, contact_id, contact_name, note)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+    [tenant, match, line, version, posting, contactId ?? null, contactName ?? null, note ?? null],
   );
   for (const row of rows) {
     const id = randomUUID();

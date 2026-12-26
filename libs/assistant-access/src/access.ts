@@ -27,12 +27,15 @@ function applicationType(redirects: unknown) {
   return ours && uris.some(loopback) ? 'native' : 'web';
 }
 
+export type Asked = { client: string; name: string | null; redirectHost: string; local: boolean; scopes: string[] };
+
 const oauth = (name: string) => `/oauth/${name}`;
 
 const minutes = 60;
 const days = 24 * 60 * minutes;
 const unused = 30 * days;
-const longest = 90 * days;
+export const grantSeconds = 90 * days;
+export const pendingSeconds = 10 * minutes;
 
 export function assistantAccess(settings: Settings) {
   const { issuer, scopes, clientHosts, store } = settings;
@@ -96,8 +99,10 @@ export function assistantAccess(settings: Settings) {
       const id = ctx.oidc.result?.consent?.grantId;
       return id ? ctx.oidc.provider.Grant.find(id) : undefined;
     },
-    findAccount: async (_: unknown, account: string) => {
-      return (await settings.active(account)) ? { accountId: account, claims: () => ({ sub: account }) } : undefined;
+    findAccount: async (ctx: { oidc?: { route?: string } }, account: string) => {
+      if (await settings.active(account)) return { accountId: account, claims: () => ({ sub: account }) };
+      if (ctx.oidc?.route === 'resume') throw new errors.AccessDenied();
+      return undefined;
     },
     issueRefreshToken: (_: unknown, client: { grantTypeAllowed(type: string): boolean }) => {
       return client.grantTypeAllowed('refresh_token');
@@ -107,12 +112,12 @@ export function assistantAccess(settings: Settings) {
     ttl: {
       AuthorizationCode: minutes,
       AccessToken: 15 * minutes,
-      Grant: longest,
-      Interaction: 10 * minutes,
+      Grant: grantSeconds,
+      Interaction: pendingSeconds,
       Session: 10 * minutes,
       RefreshToken: (_: unknown, token: { iiat?: number }) => {
         const age = token.iiat ? Math.floor(Date.now() / 1000) - token.iiat : 0;
-        return Math.max(1, Math.min(unused, longest - age));
+        return Math.max(1, Math.min(unused, grantSeconds - age));
       },
     },
   });
@@ -131,18 +136,60 @@ export function assistantAccess(settings: Settings) {
     bearer_methods_supported: ['header'],
   };
 
+  const pending = async (request: IncomingMessage, response: ServerResponse, id: string) => {
+    const details = await provider.interactionDetails(here(request), response).catch((error: unknown) => {
+      if (error instanceof errors.SessionNotFound) return undefined;
+      throw error;
+    });
+    return details?.uid === id ? details : undefined;
+  };
+  const askedScopes = (params: Record<string, string>) => (params.scope ?? '').split(' ');
+
   return {
     resourceMetadata: metadata,
     handle: (request: IncomingMessage, response: ServerResponse) => serve(here(request), response),
-    async allow(request: IncomingMessage, response: ServerResponse, account: string, ticked: string[]) {
-      const details = await provider.interactionDetails(here(request), response);
+    async asked(request: IncomingMessage, response: ServerResponse, id: string): Promise<Asked | undefined> {
+      const details = await pending(request, response, id);
+      const client = details && (await provider.Client.find(details.params.client_id!));
+      if (!details || !client) return undefined;
+      const redirect = details.params.redirect_uri ?? client.redirectUris[0]!;
+      return {
+        client: client.clientId,
+        name: client.clientName ?? null,
+        redirectHost: new URL(redirect).host,
+        local: loopback(redirect),
+        scopes: askedScopes(details.params).filter((scope) => scopes.includes(scope)),
+      };
+    },
+    async allow(
+      request: IncomingMessage,
+      response: ServerResponse,
+      id: string,
+      account: string,
+      ticked: string[],
+      admit: () => Promise<boolean> = async () => true,
+    ) {
+      const details = await pending(request, response, id);
+      if (!details) return undefined;
       const { params } = details;
       const grant = new provider.Grant({ accountId: account, clientId: params.client_id! });
-      const asked = (params.scope ?? '').split(' ');
+      const asked = askedScopes(params);
       grant.addResourceScope(resource, ticked.filter((scope) => scopes.includes(scope) && asked.includes(scope)).join(' '));
       if (asked.includes('offline_access')) grant.addOIDCScope('offline_access');
       const grantId = await grant.save();
-      await provider.interactionFinished(request, response, { login: { accountId: account }, consent: { grantId } });
+      const admitted = await admit().catch(async (error: unknown) => {
+        await grant.destroy();
+        throw error;
+      });
+      if (!admitted) {
+        await grant.destroy();
+        return false;
+      }
+      return provider.interactionResult(request, response, { login: { accountId: account }, consent: { grantId } });
+    },
+    async cancel(request: IncomingMessage, response: ServerResponse, id: string) {
+      if (!(await pending(request, response, id))) return undefined;
+      return provider.interactionResult(request, response, { error: 'access_denied' }, { mergeWithLastSubmission: false });
     },
     async holder(value: string) {
       const token = await provider.AccessToken.find(value);

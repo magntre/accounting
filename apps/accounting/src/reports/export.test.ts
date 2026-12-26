@@ -43,6 +43,8 @@ const described: Omit<AccountLinesPage['lines'][number], 'key' | 'debit' | 'cred
   kind: null,
   description: null,
   bankLineId: null,
+  contact: null,
+  note: null,
   documents: [],
   decimals: 2,
 };
@@ -56,19 +58,19 @@ test('the lines of every page are written one after another', () => {
       lines: [{ ...described, key, debit: null, credit: null, [side]: money('5') }],
     }) as unknown as AccountLinesPage;
   assert.deepEqual(accountLinesCsv([page('a', 'debit'), page('b', 'credit')]).split('\r\n'), [
-    'date,code,name,entry,entry id,currency,debit,credit,note,description',
-    '2026-04-01,100,Bank,a,e,NZD,0.05,,,',
-    '2026-04-01,100,Bank,b,e,NZD,,0.05,,',
+    'date,code,name,entry,entry id,currency,debit,credit,note,description,contact,line note',
+    '2026-04-01,100,Bank,a,e,NZD,0.05,,,,,',
+    '2026-04-01,100,Bank,b,e,NZD,,0.05,,,,',
     '',
   ]);
 });
 
 test('the description of a line is its bank text and what it paid, never run by a sheet', () => {
   const documents = [{ id: 'd', kind: 'bill', number: '7', party: 'Someone' }];
-  const line = { ...described, key: 'a', debit: money('5'), credit: null, description: '=1+1', documents };
+  const line = { ...described, key: 'a', debit: money('5'), credit: null, description: '=1+1', documents, contact: '@Paid', note: '+more' };
   const page = { account: { code: '100', name: 'Bank', type: 'asset' }, unsettled, final: true, lines: [line] };
   const [, row] = accountLinesCsv([page as unknown as AccountLinesPage]).split('\r\n');
-  assert.equal(row, "2026-04-01,100,Bank,a,e,NZD,0.05,,,'=1+1; bill 7 Someone");
+  assert.equal(row, "2026-04-01,100,Bank,a,e,NZD,0.05,,,'=1+1; bill 7 Someone,'@Paid,'+more");
 });
 
 test('the note of the account lines says what the last page says', () => {
@@ -76,7 +78,7 @@ test('the note of the account lines says what the last page says', () => {
   const page = (final: boolean) =>
     ({ account: { code: '100', name: 'Bank', type: 'asset' }, unsettled, final, lines: [line] }) as unknown as AccountLinesPage;
   const [, first] = accountLinesCsv([page(true), page(false)]).split('\r\n');
-  assert.ok(first.endsWith(',not final: the period is not locked,'), first);
+  assert.ok(first.endsWith(',not final: the period is not locked,,,'), first);
 });
 
 test('the month columns of a profit and loss end each row, under the range of the month', () => {
@@ -137,7 +139,7 @@ test('a report with nothing to list still says what it waits for, in the note co
   const trial = { ...waiting, accounts: [], totals: [] } as unknown as TrialBalance;
   assert.deepEqual(trialBalanceCsv(trial).split('\r\n'), ['code,name,type,currency,debit,credit,note', `,,,,,,${note}`, '']);
   const lines = { ...waiting, account: { code: '100', name: 'Bank' }, lines: [] } as unknown as AccountLinesPage;
-  assert.equal(accountLinesCsv([lines]).split('\r\n')[1], `,,,,,,,,${note},`);
+  assert.equal(accountLinesCsv([lines]).split('\r\n')[1], `,,,,,,,,${note},,,`);
   const side = { contacts: [], totals: [], control: [] };
   const owed = { ...waiting, receivable: side, payable: side } as unknown as Owed;
   assert.equal(owedCsv(owed).split('\r\n')[1], `,,,,,,,,,,,,,${note}`);

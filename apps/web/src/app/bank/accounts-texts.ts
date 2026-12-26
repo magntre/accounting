@@ -37,14 +37,14 @@ export function accountOf(fields: Fields): NewBankAccountRequest | string {
 }
 
 export const freeAccounts = (chart: readonly Account[], held: readonly BankAccountView[]) =>
-  chart.filter((account) => (account.type === 'asset' || account.type === 'liability') && !held.some((each) => each.code === account.code));
+  chart.filter((account) => (account.type === 'asset' || account.type === 'liability') && !account.reserved && !held.some((each) => each.code === account.code));
 
 const refusals: Readonly<Record<string, string>> = {
   unknown_account: 'The chart has no account with this code.',
   account_type: 'A bank account is an asset account, or a liability account for a card. An account the books use for something else cannot be one.',
   account_taken: 'This account in the chart is a bank account already.',
   label: 'The name is 1 to 100 characters.',
-  first_date: 'This first day does not fit these books. With opening balances or another bank account, leave it empty. Otherwise give the first day of its lines.',
+  first_date: 'This first day does not work for these books. Leave it empty to take it from the opening balances or your other bank accounts. With neither, give the first day of its lines; reversed opening balances do not count.',
   bad_date: 'The first day is not a date.',
   bad_mapping: 'The headings were not accepted. Each is at most 100 characters.',
 };

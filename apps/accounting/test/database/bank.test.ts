@@ -17,6 +17,7 @@ import { exit, run, type Host } from '../../src/commands.ts';
 import { Database } from '../../src/database/database.ts';
 import { loadMigrations, migrate } from '../../src/database/migrations.ts';
 import { postingStore } from '../../src/outbox/store.ts';
+import { postedByEntry } from '../../src/reports/reports.ts';
 
 const name = `test_${randomUUID().replaceAll('-', '')}`;
 const at = (user: string, database = name) => ({ connectionString: `postgres://${user}@postgres:5432/${database}` });
@@ -114,6 +115,10 @@ test('a bank account is added, listed and reads a file, for its own tenant only'
     assert.ok(typeof unfitting !== 'string', date);
     assert.equal(unfitting.refused[0].code, 'bank_first_date');
   }
+  const bytes = Buffer.from('code,debit,credit\n100,1.00,');
+  const checked = await planOpening(server, mine, { date: '2026-04-01', bytes, now: new Date() });
+  assert.ok('refused' in checked);
+  assert.equal(checked.refused[0].code, 'bank_first_date');
   const fitting = await saveOpening(server, mine, opening('2026-03-31'), { operator: 'operator' });
   assert.ok(typeof fitting === 'string' || !('refused' in fitting), JSON.stringify(fitting));
   await connected('postgres', async (client) => {
@@ -191,11 +196,16 @@ test('a foreign currency account takes its lines in that currency and carries th
   const lost = await spend();
   assert.ok('id' in lost, JSON.stringify(lost));
   await postingStore(server, tenant).settle(lost.id, { state: 'refused', refusal: 'PERIOD_LOCKED' });
-  const spent = await spend();
+  const about = { contact: { name: 'Example Supplies' }, note: 'paper' };
+  const named = await planCoding(server, tenant, shop, parts, 4, about);
+  assert.ok('lines' in named);
+  const spent = await saveCoding(server, tenant, shop, parts, { ...who, seen: planDigest(shop, named) }, about);
   assert.ok('id' in spent, JSON.stringify(spent));
   const submitted = await submitUndo(server, { tenant, user: randomUUID(), line: client, key: received.key });
   assert.equal(refusalOf(submitted!), 'spent');
   await settle(spent.id);
+  const posted = (await postedByEntry(server, tenant, [{ entry_id: spent.id }])).get(spent.id);
+  assert.deepEqual([posted?.contact, posted?.note], ['Example Supplies', 'paper']);
   const booked = await inTenant(`SELECT concat_ws(' ', a.code, l.side, l.amount, l.currency) AS line FROM posting_lines l
     JOIN accounts a ON a.tenant_id = l.tenant_id AND a.id = l.account_id
     WHERE l.posting_id = '${spent.id}' ORDER BY l.position`, tenant);
@@ -298,6 +308,23 @@ test('lines start the day after the opening entry, and no opening entry is booke
   );
   assert.equal(code, exit.refusedInput);
   assert.match(said, /bank lines start on 2026-04-01/);
+});
+
+test('a reversed opening entry gives no first day', async () => {
+  const [tenant, opening, reversal] = [randomUUID(), randomUUID(), randomUUID()];
+  await server.withTenant(tenant, async (client) => {
+    await client.query(`INSERT INTO books VALUES ('${tenant}', 'ledger', 'NZ', 'NZD', 'Pacific/Auckland')`);
+    await client.query(`INSERT INTO accounts (tenant_id, id, code, name, type)
+      VALUES ('${tenant}', gen_random_uuid(), '100', 'Bank', 'asset')`);
+    await client.query(`INSERT INTO postings (tenant_id, id, kind, external_id, posting_date, reverses_posting_id)
+      VALUES ('${tenant}', '${opening}', 'opening', 'acc:opening/1', '2026-03-31', NULL),
+             ('${tenant}', '${reversal}', 'reversal', 'acc:opening/1/void', '2026-03-31', '${opening}')`);
+    await client.query("UPDATE postings SET state = 'booked', entry_id = 'e' WHERE id = $1", [opening]);
+    await client.query("UPDATE postings SET state = 'booked', entry_id = 'r' WHERE id = $1", [reversal]);
+  });
+  const [code, said] = await command('bank add --account 100 --label Cheque', JSON.stringify(mapping), tenant);
+  assert.equal(code, exit.refusedInput);
+  assert.match(said, /no opening entry that stands/);
 });
 
 test('lines are stored once, marked and never deleted, and only for their tenant', async () => {

@@ -47,6 +47,7 @@ argument.
 | `users list --tenant T` | Lists the users, and who linked. |
 | `users unlink --tenant T --user U` | Removes the link to the sign-in account and signs the user out. |
 | `users disable --tenant T --user U` | Shuts the user out for good. |
+| `users reseal --tenant T` | Seals the authenticator secrets under the first key of the key file, to [change the key](../../deploy/README.md#the-web-server). |
 
 Every command but `migrate` runs the checks of `check` first. `setup`, `accounts
 import`, `opening-balances`, `reverse`, `outbox deliver`, `tax post-rounding` and the `users` commands
@@ -69,138 +70,11 @@ refused the database.
 
 ## The browser interface
 
-`serve` is one process that serves HTTPS itself, with TLS 1.3 and a certificate a
-browser trusts. It takes no plain HTTP. It trusts no proxy header unless the
-proxy is named, as under [Behind a proxy](#behind-a-proxy).
-
-| Variable | Meaning |
-|---|---|
-| `ACCOUNTING_WEB_ORIGIN` | The address people use, such as `https://books.example`, with no path. |
-| `ACCOUNTING_WEB_LISTEN` | Address and port to listen on, such as `0.0.0.0:8443`. |
-| `ACCOUNTING_WEB_CERT`, `ACCOUNTING_WEB_KEY` | PEM files with the certificate (and its chain) and its key. The certificate must be for the origin's host. |
-| `ACCOUNTING_WEB_ROOT` | The directory of the built interface, holding `index.html`. The image sets it to the interface it was built with. Everything in it is served; keep the certificate and key elsewhere. |
-| `ACCOUNTING_WEB_JSON_BYTES`, `ACCOUNTING_WEB_CSV_BYTES` | Largest request body: 16384 and 262144 unless set. A compressed body is refused. |
-| `ACCOUNTING_TENANT_FILE` | The file that names the one business whose bookings this installation delivers, the same as `outbox run --tenant-file` reads. The screens then say of any other business that nothing it books is sent. Unset, they say nothing of the kind. |
-| `ACCOUNTING_WEB_FILE_QUOTA_MIB` | What the files of one set of books may take together, in MiB: 2048 unless set, at most 3072 until the export can be larger. From four fifths of it the answers about files say it is nearly full. Files are kept and never deleted. |
-| `ACCOUNTING_WEB_REQUEST_SECONDS`, `ACCOUNTING_WEB_HEADERS_SECONDS` | Time to receive a request and its headers, at most 3600: 30 and 10. The second is not more than the first. A file upload is given longer, by its declared size. |
-| `ACCOUNTING_WEB_SIGNIN_PER_ADDRESS` | Sign-ins started a minute from one address (IPv6: one /64), which is also the most one-time codes that address can try: 10. Over it the answer is 429 with the seconds to wait in `Retry-After`. Returns from the provider have their own limit, six times this, and over that one the person is sent back to the sign-in page to wait a minute. |
-| `ACCOUNTING_WEB_API_PER_SESSION` | Requests a minute one signed-in session may make: 300. Over it the answer is 429 with the seconds to wait in `Retry-After`. |
-| `ACCOUNTING_WEB_API_PER_ADDRESS` | Requests under `/api` and `/healthz` a minute from one address, signed in or not: 1200. Everyone behind one office router shares it. Over it the answer is 429 with the seconds to wait in `Retry-After`. |
-| `ACCOUNTING_WEB_CONNECTIONS`, `ACCOUNTING_WEB_CONNECTIONS_PER_ADDRESS` | Connections open at once, in all and from one address: 1000 and 200. Over either, a new connection is closed unanswered. A trusted proxy has only the first. |
-| `ACCOUNTING_WEB_TRUSTED_PROXIES`, `ACCOUNTING_WEB_CLIENT_HEADER` | See [Behind a proxy](#behind-a-proxy). Unset, and no header is read. |
-| `ACCOUNTING_SESSION_IDLE_MINUTES` | How long without a request before a session ends, to within a minute: 30, from 2 to 1440. |
-| `ACCOUNTING_SESSION_HOURS` | How long after sign-in a session ends: 12, at most 168. |
-| `ACCOUNTING_AUTHENTICATOR_KEY_FILE` | `serve`: the keys that seal authenticator app secrets, a line each of a name, a space and 32 random bytes in base64; the first seals. Keep it out of database backups; if it is lost everyone enrols again. Without it no app can be enrolled and journals by hand stay locked. |
-| `ACCOUNTING_ASSISTANTS`, `ACCOUNTING_ASSISTANT_HOSTS` | `serve`: `on` serves the sign-in addresses for AI assistants, see [AI assistants](#ai-assistants): off unless set. The hosts are those an assistant may name itself from, separated by commas: `claude.ai,chatgpt.com`. |
-
-A request body is read only once the
-request is admitted. Four sessions are looked up at a time and 200 more requests
-wait their turn, for at most five seconds; beyond that the answer is 429 with `Retry-After: 1`. A
-connection that has not finished TLS in the headers time is closed. The bundle
-also bounds the memory and the processes of the web server.
-
-An expired certificate, or a key that is not its key, stops `serve` from
-starting; under 14 days left is warned about, at start and then once a day while
-it serves. The certificate and key are read again every minute, so a renewed
-pair is served to new connections without a restart. A pair that cannot be read,
-does not match, has ended or is for another host is logged, and the certificate
-in use is kept. A new build of the interface takes effect at the next start. `GET /healthz` answers 200 when the
-database answers and 503 otherwise, probes arriving together share one database
-check, and like every request needs the host of the
-origin, so a health probe sends that name. On a stop signal, requests under way
-get up to the request time to finish; give the service manager at least as long
-before it kills the process. Each request is logged as one line with a request id, the route, the
-status and the time taken, the tenant and user ids of a session, and for a failure its error class and codes, never
-its query, headers, body or an error's message.
-
-### AI assistants
-
-Not usable yet: no user can allow an assistant and there is nothing for one to call. Leave
-`ACCOUNTING_ASSISTANTS` unset. With `on`, `/oauth/authorize`, `/oauth/token`, `/oauth/revoke` and
-`/.well-known/oauth-authorization-server` answer. `/oauth/token` and `/oauth/revoke` are the only
-requests that change anything without coming from the interface's own origin. One address may ask
-`/oauth/authorize` as often as it may start a sign-in, and the others as often as `/api`; all
-addresses together get ten times that. These four refuse in OAuth's own shape, `temporarily_unavailable` for a 429. Their tokens are looked up two at a time, apart from the
-sign-in's own lookups; with 100 waiting, a further one fails and is logged as `LookupsBusy`. The server fetches the document an assistant names itself
-with, over HTTPS from the allowed hosts only, so it needs that way out. It does not start with
-`NODE_USE_ENV_PROXY`.
-
-### Visitors' addresses in the log
-
-A request's line also has the visitor's address (IPv6: its /64) in two cases
-only ([ADR 0015](../adr/0015-addresses-in-the-log.md)):
-
-- every sign-in started and every return from a provider, whether it works or
-  not;
-- a request refused as `unauthorized`, `forbidden`, `too_many_requests`,
-  `too_large`, `wrong_host`, `wrong_origin` or `unsupported_media_type`.
-
-A connection closed for being one too many from its address is logged as
-`{"refused":"connections","address":"…"}`, once a minute for an address. Other
-requests are logged without an address, and a failed TLS handshake is not logged.
-Behind a [trusted proxy](#behind-a-proxy) it is the address the proxy gives for
-the visitor.
-
-The addresses are there to see who is guessing or flooding, and to block them.
-The bundle keeps five log files of 100 MB a service and drops the oldest, so an
-address stays until that much has been written after it, however long that takes.
-A copy you make of the logs is yours to limit.
-
-To see the busiest addresses, and then block one on the server's firewall (Linux,
-with the port published by Docker):
-
-```
-docker compose -p magntre --env-file /etc/magntre/images.env -f deploy/compose.yaml logs --no-log-prefix accounting | grep -o '"address":"[^"]*"' | sort | uniq -c | sort -rn | head
-sudo iptables -I DOCKER-USER -s 203.0.113.7 -j DROP
-```
-
-Check first that the address is not your own proxy's: it is what gets logged when
-the proxy is not set as trusted or sends no visitor address. An IPv6 entry is
-already a range, such as `2001:db8:1:2::/64`; block it with `ip6tables`. Behind a
-proxy, block the address at the proxy instead. The rule is gone after a reboot;
-`sudo iptables -L DOCKER-USER -n` lists the rules, and the same command with `-D`
-in place of `-I` removes one.
-
-### Behind a proxy
-
-Behind a proxy or an access service every visitor comes from its address, and
-the limits by address would be one limit for everyone. Name it in
-`ACCOUNTING_WEB_TRUSTED_PROXIES`, as addresses or ranges with commas between,
-and in `ACCOUNTING_WEB_CLIENT_HEADER` the one header in which it gives the
-visitor's address, such as `X-Forwarded-For`. The header is read only on a
-connection from one of those addresses, and only its last address, which is the
-one that proxy added: the proxy must add or overwrite it, or visitors choose
-their own address. The proxy also has to limit the connections of one visitor,
-since its own are limited only in all. If the header is missing or holds no
-address, everyone is counted as the proxy and shares its limits. Name a range no wider than the proxy's own, because
-anyone inside it can claim to be anyone, and let nobody else reach the port.
-The proxy connects by TLS 1.3, accepts the certificate, and sends the host of
-`ACCOUNTING_WEB_ORIGIN` unchanged, or it is answered 421.
+Moved to [The browser interface](browser-interface.md).
 
 ## Sign-in
 
-People sign in at an OpenID Connect provider. `ACCOUNTING_SIGNIN_PROVIDERS`
-names the providers, such as `google,microsoft`, and each name has its own
-settings, here for `google` (a `-` in a name is `_` in its settings):
-
-| Setting | Value |
-|---|---|
-| `ACCOUNTING_SIGNIN_GOOGLE_LABEL` | What the sign-in page calls the provider, at most 40 characters: its name unless set. |
-| `ACCOUNTING_SIGNIN_GOOGLE_ISSUER` | The provider's https issuer address. |
-| `ACCOUNTING_SIGNIN_GOOGLE_CLIENT_ID`, `..._CLIENT_SECRET_FILE` | What the provider gave when the server was registered there, the secret as a file. |
-| `ACCOUNTING_SIGNIN_GOOGLE_TENANTS` | Only for a provider whose tokens name the user's directory (`tid`): the directory ids allowed, separated by commas. |
-
-At each [provider](sign-in-providers.md), register a confidential web application with the redirect
-address that `serve` prints at start, `<origin>/auth/callback`, and the scopes
-`openid email`. An issuer for several directories has `{tenantid}` in the
-address it publishes; then every token must carry a directory id and be signed
-by a key of that directory. `serve` reaches a provider over https when it is
-first used, waits 5 seconds, and after a failure to discover it does not try
-again for 30. A sign-in that fails ends on `/signin?error=` with `signin_failed`
-(start again), `provider_unavailable` or `unavailable` (try again shortly),
-`not_linked`, `link_refused` or `user_disabled`. A new code does not help an
-account that is already linked, which also gets `link_refused`: sign in without a
-code, or sign in with another account.
+Moved to [Sign-in and users](sign-in-and-users.md#sign-in).
 
 ## Accounts, opening balances and bank lines in the browser interface
 
@@ -222,16 +96,16 @@ refused at start.
 
 | Route | Takes |
 |---|---|
-| `GET /api/accounts`, `GET /api/opening`, `GET /api/bank/accounts`, `GET /api/postings/waiting` | Nothing. |
+| `GET /api/accounts`, `GET /api/opening`, `GET /api/bank/accounts`, `GET /api/postings/waiting` | Nothing. In `accounts`, one that a role or payroll takes has `reserved` true and cannot become a bank account; others have no such field. |
 | `GET /api/menu/figures` | Nothing. What waits for somebody, each only for a person who may open its screen, and left out otherwise: `bankAccounts` with `toCode`, the lines still to code, and `held`, those waiting for a decision, `heldInvoices`, `refusedBookings`, `payRuns` with `held` and `notBooked`, and `gstReturn`, the next to file with `days` to its due date (negative once late, `null` with none or for a business not registered). |
 | `GET /api/postings/refused` | Nothing. The 100 oldest bookings the ledger refused or holds differently that nothing has taken over, as `bookings`, with how many there are in `total`: each with `key`, `date`, `what`, `amounts`, `state`, `reason` and `action`. `state` is `refused`, or `conflicted` when the ledger already holds a different entry under the same reference: sending it again does not help, the books have to be compared. |
 | `GET /api/bank/balances` | Nothing. Answers `date`, today in the books' time zone, and for each bank account `books`, the ledger's balance that day, debits less credits (`null` when this server is set up without the ledger), `bank`, the last balance a bank feed gave, with the sign the feed gave it, and when, and `pulledAt`. |
-| `POST /api/bank/accounts` | JSON `code`, `label`, `mapping` as in [Bank accounts and statement files](#bank-accounts-and-statement-files), and if wanted `currency`, `EUR` or `USD`, `firstDate` and `kind`, `call` or `term`. Answers the `id` and the `firstDate`. Sent again it is refused (`account_taken`); `GET /api/bank/accounts` shows the account. |
+| `POST /api/bank/accounts` | JSON `code`, `label`, `mapping` as in [Bank accounts and statement files](#bank-accounts-and-statement-files), and if wanted `currency`, `EUR` or `USD`, `firstDate` and `kind`, `call` or `term`. Answers the `id` and the `firstDate`. Sent again it is refused (`account_taken`); `GET /api/bank/accounts` shows the account. Without `firstDate`, books with no opening balances that stand and no bank account yet refuse it (`first_date`), as they refuse a date that does not fit them. |
 | `GET /api/bank/accounts/{id}/mapping`, `POST` the same | `GET`: nothing. `POST`: JSON `mapping`, which replaces it as `bank mapping` does. |
 | `GET /api/bank/accounts/{id}/lines` | `before`: the `next` of the page before, to read older lines; `open=true` for only the lines still to code and the held lines that wait for a decision (they are decided through the line's `held` route before they can be coded), on each page. Each line says in `files` how many files are on it. With `open=true` and no `before`, also answers `open`, how many are still to code, and `held`, how many wait. |
-| `GET /api/bank/lines/{line}/choices` | What a coding of the line may name: `accounts`, `taxCodes` with their reasons and whether a part with the code says `supplyInfo` (no codes while not `registered` on the line's date) and `documents`, the open invoices for money in or bills for money out in the line's currency, one owing exactly the line's amount first, then the oldest, 200 at most. Invoices another system sent are left out: a bank line does not pay them. |
-| `POST /api/bank/lines/{line}/coding/plan` | JSON `parts`, as [`bank code`](#coding-a-bank-line) takes them. Writes nothing and answers `plan`, what saving would book. An `amount` in `parts` is a decimal string such as `"-10.00"`; the answered amounts are in minor units. |
-| `POST /api/bank/lines/{line}/coding` | JSON `parts` and the `plan` of the dry run. Books only that: 409 with the detail `plan_changed` if it has changed (plan again), or `coded` if the line is coded, also by this same request sent before: `GET` shows that coding. |
+| `GET /api/bank/lines/{line}/choices` | What a coding of the line may name: `accounts`, `taxCodes` with their reasons and whether a part with the code says `supplyInfo` (no codes while not `registered` on the line's date) and `documents`, the open invoices for money in or bills for money out in the line's currency, one owing exactly the line's amount first, then the oldest, 200 at most. Invoices another system sent are left out: a bank line does not pay them. `last` is what the latest coding of a line with the same bank text and direction used, or `null`: its `contact` (or `null`), and its `account`, `tax` and `reason` where it had exactly one and paid no document. Nothing is booked from it. |
+| `POST /api/bank/lines/{line}/coding/plan` | JSON `parts`, as [`bank code`](#coding-a-bank-line) takes them. If wanted `contact`, `{"id": …}` or `{"name": …}` (1 to 200 characters), and `note`, one line of at most 500 characters. Writes nothing and answers `plan`, what saving would book; in it a name that no contact has yet comes with `id: null`. An `amount` in `parts` is a decimal string such as `"-10.00"`; the answered amounts are in minor units. |
+| `POST /api/bank/lines/{line}/coding` | JSON `parts`, the `plan` of the dry run and the same `contact` and `note`: leaving one out or changing it is `plan_changed`. A `name` uses the contact with that name, ignoring case, spaces at the ends and repeated spaces (of several, one typed here before a sent one), or makes one. Books only that: 409 with the detail `plan_changed` if it has changed (plan again), or `coded` if the line is coded, also by this same request sent before: `GET` shows that coding. |
 | `GET /api/bank/lines/{line}/held` | Nothing: in `candidates`, the lines a held line may be. |
 | `POST /api/bank/lines/{line}/held` | JSON `same`, a candidate's `id` as `bank same --as`, or `null` as `bank different`. 409 if the line is not held (`not_held`), as when a decision is sent again; 400 if `same` is not a candidate (`not_the_same`). |
 | `POST /api/bank/accounts/{id}/uploads?dryRun=true\|false&add=2,5` | A bank file as `text/csv`, up to `ACCOUNTING_WEB_CSV_BYTES`, read as `bank import` reads it. With `dryRun=true` nothing is stored; without it the file is stored, its `new` rows and the `known` or `possible` rows whose `row` is named in `add` (the header is row 1). Answers each row with its `verdict` as `bank import` marks it and whether it is `chosen`, the counts `zero` (rows of zero) and `early` (rows before the first date), and `upload`, `null` when nothing was stored, as when a saved file is sent again. |
@@ -242,7 +116,7 @@ refused at start.
 | `POST /api/bank/lines/{line}/files/{file}/remove` | An empty JSON object. Takes the file off the line; the file itself is kept. 404 when the line does not hold it, also on a repeat after a lost answer. |
 | `GET /api/files/{id}` | The file as it was uploaded, as a download. |
 | `POST /api/bank/lines/{line}/excluded` | JSON `reason`, 1 to 200 characters to leave the line out, or `null` to take it in again. 409 while the line is coded; 400 for an unknown line or one of a removed upload (`no_line`) or a reason that does not fit (`reason`). |
-| `GET /api/bank/lines/{line}/coding` | Nothing: the coding of the line, with its state and the ledger's refusal, and in `undo` the state and refusal of its latest reversal, if any. |
+| `GET /api/bank/lines/{line}/coding` | Nothing: the coding of the line, with its `contact` (`id` and `name` as booked) and `note`, its state and the ledger's refusal, and in `undo` the state and refusal of its latest reversal, if any. |
 | `POST /api/bank/lines/{line}/coding/undo` | JSON `key` of the coding. Books its reversal and answers `undo` with its state; sent again it books nothing more unless the ledger refused the reversal, which is then tried again, and for a coding whose reversal is booked it answers `booked` even if the line has been coded anew. A coding the ledger conflicted is refused with 400 (`not_booked`). 409 while the coding is `pending` (`coding_pending`) or if the line has no coding with this key that counts (`not_coded`). The line is coded again once the reversal is `booked`. |
 | `POST /api/bills/{id}/supply-info` | JSON `heldOn`: what `open-items supply-info` records, for the bill with this `document.id`. Sent again with the same day it answers the same; another day, or a bill already held, is refused with status 400 and the detail `held_already`. |
 | `POST /api/accounts/import` | The chart as `text/csv`; `dryRun=true` to write nothing. |
@@ -271,7 +145,8 @@ refused no longer counts: `GET /api/bank/lines/{line}/coding` still shows it.
 The plan and the save answer a refusal with the reasons `bank code` gives as
 `error.details`, with status 409 for `coded` and `plan_changed` and 400 for the
 rest. For the whole line: `bad_parts`, `no_line` for a line that is
-not there, `excluded`, `held`, `gone`, `before_start`, `no_amount` and `sum`. For
+not there, `excluded`, `held`, `gone`, `before_start`, `no_amount`, `sum`,
+`bad_contact`, `bad_note` and `no_contact`. For
 one part, with its `row` and `column`: `bad_amount`, `unknown_account`,
 `account`, `unknown_document`, `twice`, `paid_already`, `outstanding`,
 `tax_code`, `unknown-tax-code`, `tax-reason`, `supply_info`, `not-registered`,
@@ -523,9 +398,15 @@ earlier date has fewer). `unsettled` lists postings not booked.
 | --- | --- |
 | `GET /api/sales/invoices`, `GET /api/purchases/bills` | The open ones: owing something, or with a payment that is not in the books. `before`: the `next` of the page before. Answers `documents`, newest document date first and up to 100 a page, each with `id`, `number`, `party`, `date`, `dueDate`, `sent` (another system sends it), `currency`, `decimals`, `total`, `paid`, `owing` and `notBooked`. |
 | `GET /api/sales/invoices/{id}`, `GET /api/purchases/bills/{id}` | The same fields, paid ones included, and `payments`: `date`, `amount`, `from` (`bank` for a coded bank line, `sender` for the system that sent the invoice) and `booked`: `booked`, `pending`, `not_booked` or `reversed`. |
+| `POST /api/purchases/drafts` | Makes a draft bill, which posts nothing. JSON `id`, a new UUID of the sender's, and any of `supplier`, `number`, `date`, `dueDate`, `currency`, `reference`, `note` and `lines`, up to 100, each with any of `description`, `account`, `amount` and `tax`, in minor units as strings, and `taxCode`. Answers the draft with its `revision`. Sent again unchanged it answers the same; 409 for an `id` that is taken otherwise or discarded. |
+| `GET /api/purchases/drafts`, `GET /api/purchases/drafts/{id}` | The drafts not discarded, newest made first and up to 100 a page; `after`: the `next` of the page before. One draft by its `id`. |
+| `POST /api/purchases/drafts/{id}` | The whole draft again, with the `revision` that was read. 409 when somebody changed it meanwhile. |
+| `POST /api/purchases/drafts/{id}/discard` | An empty JSON object. The draft is kept, hidden and not changed again. 404 also on a repeat. |
+| `POST`, `GET /api/purchases/drafts/{id}/files`, `POST .../files/{file}/remove` | The files on a draft, as on a bank line below. |
 
 The sales routes need `sales.read` and the purchase routes `purchases.read`,
-which the owner holds; without it the answer is 403. `owing` is `total` less
+which the owner holds; without it the answer is 403. The `POST` routes of
+draft bills need `purchases.drafts.write`, which the owner holds too. `owing` is `total` less
 `paid`, below zero when more than the total was paid. A list refuses a `before`
 that does not read as a `next` with `bad_request` (400); the `next` of one list
 means nothing to the other. One request looks through at most
@@ -548,14 +429,14 @@ long.
 | Route | Takes |
 |---|---|
 | `GET /api/reports/trial-balance` | `date`. |
-| `GET /api/reports/account-lines` | `code`, `from`, `to` (under ten years apart); `page`, the `next` of the answer before. |
+| `GET /api/reports/account-lines` | `code`, `from`, `to` (under ten years apart); `page`, the `next` of the answer before. A line of a coded bank line has its `contact` (the name as booked) and `note`, otherwise `null`. |
 | `GET /api/reports/profit-and-loss` | `from`, `to` (under ten years apart); `compare=true` or `false` for the same range a year earlier (an end on the last day of a month stays the last day; a start keeps its day, 29 February becoming the 28th); `byMonth=true` for month columns. |
 | `GET /api/reports/balance-sheet` | `date`; `compare=true` or `false` for the previous balance date. |
 | `GET /api/reports/owed` | `date`: what is owed to and by the business, by age. |
 | `GET /api/reports/lines` | Nothing: the report lines of the country and the line of each account. |
 | `POST /api/reports/lines` | JSON `code` and `line`, both given; `line: null` goes back to the line by default. Answers `changed`, `false` when it was so already, so it can be repeated. |
 | `GET .../export` of the reports above | The same, without `page`; answers CSV. Account lines over 10,000 are refused: ask for a shorter period. |
-| `GET /api/reports/general-ledger/export?from=…&to=…` | CSV of every line in the range of every account of the chart, by date and entry, with the columns `date`, `code`, `name`, `description`, `contact`, `document`, `debit`, `credit`, `currency`, `home amount` (empty for a line in a foreign currency), `entry id` and `note` (the same on every row). It has no opening balances: the trial balance of the day before has those. Over 10,000 lines are refused as `too_large`: ask for a shorter period. The accounts are read separately, not at one moment; the note column says so. |
+| `GET /api/reports/general-ledger/export?from=…&to=…` | CSV of every line in the range of every account of the chart, by date and entry, with the columns `date`, `code`, `name`, `description`, `contact` (the coding's contact and the parties of documents), `document`, `debit`, `credit`, `currency`, `home amount` (empty for a line in a foreign currency), `entry id`, `note` (the same on every row) and `line note` (the coding's note). It has no opening balances: the trial balance of the day before has those. Over 10,000 lines are refused as `too_large`: ask for a shorter period. The accounts are read separately, not at one moment; the note column says so. |
 
 A CSV with nothing to list but something to say has one row with only its `note`.
 
@@ -684,15 +565,7 @@ side.
 
 ## Users
 
-A user belongs to one tenant, whose books must be set up. `--provider` is the
-short name of the sign-in provider the user will use, such as `google`. The code
-`users add` prints links the user's account at that provider to the user, at
-the first sign-in that carries it. A code works once, a user has
-one at a time, and only its hash is stored, so a lost code is replaced with
-`users code`; do the same when `users add` ran but you did not see its output,
-with the user id from `users list`, which prints the id, the state, the
-provider, the email the provider gave or `-`, and the name. A code lasts `ACCOUNTING_LINK_CODE_MINUTES`, 30 unless set, at most
-1440. Give it to the user by a way only they can read.
+Moved to [Sign-in and users](sign-in-and-users.md#users).
 
 ## Export everything
 
@@ -702,31 +575,38 @@ docker run --rm <settings> -v <folder>:/export accounting books export --tenant 
 
 `books export` writes a zip of CSV files of
 every table the business owns, and `manifest.json`, which gives the `format` of
-the archive (1), when it `began`, under `tables` each table's number of `rows`
-and its `files` with their `name`, `sha256` and `bytes`, and under `leftOut` the
+the archive (2), when it `began`, the last `migration` of the database (a name such as `0001_books.sql`; they are
+numbered in the order they ran), under `tables` each table's number of `rows`,
+its `columns` with their `name` and database `type`, and its `files` with their `name`, `sha256` and `bytes`, and under `leftOut` the
 tables not exported: sessions, sign-in codes, authenticators and assistant tokens. A table's file is named by its own
 hash, and one table can have several, each with the heading row, to be read in
 the order listed. `format` is the version of this layout of files and manifest,
-not of the tables: a new key in the manifest or a new folder does not change it,
-and a reader passes over those it does not know. Columns are those of the database, may change from one version
+not of the tables. It goes up when a reader can rely on something new: 2 promises `migration`, `columns`, `empty` and
+`literal`, with the CSV files written as in 1. Another new key or folder does not change it, and a reader passes over
+those it does not know. Columns are those of the database, may change from one version
 of accounting to the next, and are to be read by their headings. Each file the
 books keep is in `files/`, unchanged, named by its SHA-256 and its type, and
 listed under `files`; the table `files` gives its name, and `file_links` what it
-is joined to.
+is joined to. That table has no `content` column: the bytes are the file in `files/` with the row's `sha256`.
 
 The CSV is UTF-8 without a byte order mark, with CRLF after every row; a value
 with a comma, a double quote or a line break is in double quotes, with its own
 doubled. It carries no types, so a code such as `0600` looks like a number and is to
 be read as text. Values are written as PostgreSQL writes them as text: money in minor units, a
 time with its offset, such as `2027-03-31 13:00:00+00`, true and false as `t` and `f`, a kept file as
-`\x` and then its bytes in hexadecimal, an absent value as an empty cell. Text that starts with `=`, `+`, `-`, `@`, a tab or a carriage
-return has a `'` added before it, so that a spreadsheet does not read it as a
-formula. Numbers, such as `-5`, are written as they are. A text that itself
-started with `'` is written unchanged, so the two cannot be told apart.
+`\x` and then its bytes in hexadecimal, an absent value as an empty cell. Text that starts with `=`, `+`, `-`, `@`, a tab
+or a carriage return has a `'` added before it, so that a spreadsheet does not read it as a formula. Numbers, such as
+`-5`, are written as they are, and so is a text that itself started with `'`.
+
+To give back every value of a table exactly, use the lists of its file's entry under `tables` in the manifest (the
+files in `plain/` are for reading and have none): by column, the numbers of the rows of that file, counted from 1 after
+its heading. An empty cell is an absent value, unless its row is under `empty`:
+then it is an empty text. A cell that starts with `'` and then one of the characters above loses that `'`, unless its row
+is under `literal`: then the `'` belongs to the value. Either key can be there without the other, and neither is there
+when there is nothing to list.
 
 Every table is read from one snapshot of the database, so the export is of one
-moment, just after it `began`. The ledger's own journal is kept by the ledger and
-is not in it. It fails past 4 GiB or with more than 65,533 files of
+moment, just after it `began`. It fails past 4 GiB or with more than 65,533 files of
 rows (about 13 million rows). Each export is noted in the events as `exported`,
 by the name in `--by`, when it starts, whether or not it finishes; the note is in
 the file too.
@@ -734,6 +614,14 @@ the file too.
 Until it ends, the database cannot clear away rows changed since it started, and
 an upgrade that changes a table fails and has to be run again. Do not run the two
 together.
+
+The journal is kept by the ledger, so the command needs the [ledger and core settings](#settings) that posting
+needs, and the grant of `ledger.read`. It reads the journal just before the database, a page at a time, and checks that the
+balances of the ledger did not change meanwhile. If they did three times running, if an entry was booked before
+the database was read, or if the ledger does not answer, the command fails and leaves no file. `--without-ledger` writes the export without the journal and the trial
+balances, for when the ledger is gone. The manifest says under `ledger` whether they are `included`, and how many
+`postingsNotBooked` there are: bookings the books do not show as booked. The journal is what
+the ledger holds, so one of them is in it only if the ledger took it and the books have not heard yet.
 
 The command creates the file itself, readable by its owner alone, refuses to
 overwrite one, and removes it if the export fails or is stopped with `SIGINT` or
@@ -760,8 +648,11 @@ the name, accepted or not: see its status. It is the whole return again, except
 for a period filed elsewhere, where it is the change only and says `change only`.
 `plain/0-read-me.txt` says what every column holds,
 and `manifest.json` lists each under `plain` with its `name`, `rows`, `sha256`
-and `bytes`. The journal
-has no readable file yet, and nothing reads the zip back in.
+and `bytes`. Nothing reads the zip back in.
+
+The journal is in `plain/7-journal.csv`, every entry of the ledger by date. `plain/8-trial-balances.csv` holds
+the balances at the end of each financial year and on the day of the export, added up from that journal; an
+entry dated after that day is in the journal only.
 
 | File | Columns |
 |---|---|
@@ -771,6 +662,8 @@ has no readable file yet, and nothing reads the zip back in.
 | `plain/4-bank-transactions.csv` | `account code,account name,date,description,currency,amount,left out because` |
 | `plain/5-gst-returns.csv` | `period start,period end,version,status,filed on,requested on,decided on,reference,note` |
 | `plain/6-gst-return-<period end>.csv` | `row,box,value,period start,period end,late reason,date,code,net,tax,gross,currency,document kind,number,party,description,entry id,document id,bank line id` |
+| `plain/7-journal.csv` | `date,entry,account code,account name,description,contact,document,currency,debit,credit` |
+| `plain/8-trial-balances.csv` | `date,account code,account name,currency,debit,credit` |
 
 For example, `plain/3-unpaid-invoices-and-bills.csv` with invented figures:
 
@@ -792,6 +685,9 @@ to 100 characters without tabs or other control characters; a type `asset`, `lia
 A new code is added, a known one takes the new name, and accounts not in the file
 stay. An account keeps its type: a row with another is a mistake. A file with any mistake changes nothing, and the
 first 20 mistakes are listed.
+
+In this file, and in every other CSV file read here, a row with nothing in any
+column, such as `,,`, is skipped as an empty line is.
 
 ### Your own column names
 
@@ -912,8 +808,8 @@ The mapping says how to read the bank's CSV file:
 ```
 
 `skip` is the number of rows above the heading row, at most 100. Columns are found
-by their names in that row, and others are ignored. The date format is `DD/MM/YYYY` or
-`YYYY-MM-DD`. The amount is one column: money in is positive, with or without `+`,
+by their names in that row, and others are ignored. The date format is `DD/MM/YYYY`, where the
+day and the month may be one digit, or `YYYY-MM-DD`. The amount is one column: money in is positive, with or without `+`,
 and money out has a `-`; commas between thousands are allowed, and at most two
 decimals. The description is made of the 1 to 10 columns listed, in that order, at
 most 500 characters.
@@ -1432,6 +1328,10 @@ with an open amount that
 is its total less what was paid by that date, and with no bank line paying it: its
 later payments are booked against that entry. Otherwise it is held.
 
+The lines recorded for a booked invoice keep their descriptions, and the export
+of everything carries them. A line of no amount is not recorded. An invoice
+matched to an open item has that item's lines, which have no description.
+
 A held delivery posts nothing, and sending it again unchanged leaves it held:
 
 ```sh
@@ -1512,7 +1412,7 @@ the ledger for it: see the
 |---|---|
 | `ledger.ledgers` | `setup` |
 | `ledger.accounts`, `ledger.post` | `opening-balances --book`, `outbox deliver`, `outbox run`, `serve` |
-| `ledger.read` | `outbox verify`, the reports of `serve`; `outbox deliver`, `outbox run` and `serve` to send the reversal of a pay run |
+| `ledger.read` | `books export`, `outbox verify`, the reports of `serve`; `outbox deliver`, `outbox run` and `serve` to send the reversal of a pay run |
 
 Each call to the ledger is logged on standard error with the command, the tenant,
 the method and the status; `serve` logs it with its other lines, on standard output.
@@ -1571,3 +1471,9 @@ Migrations only go forward. Back up the database before `migrate`; rolling a
 release back means restoring that backup. Row-level security is forced on every
 table, so take the backup and restore it as a superuser or a role with
 `BYPASSRLS`, which neither of the two roles above has.
+
+## Pages
+
+- [The browser interface](browser-interface.md)
+- [Sign-in and users](sign-in-and-users.md)
+- [Registering at a sign-in provider](sign-in-providers.md)

@@ -110,7 +110,9 @@ test('the key that seals authenticator secrets is read from a file that is not s
 test('assistants are off until switched on, and named hosts are plain host names', () => {
   assert.equal(webSettings(env).assistants, null);
   assert.equal(webSettings({ ...env, ACCOUNTING_ASSISTANTS: 'off' }).assistants, null);
-  const on = { ...env, ACCOUNTING_ASSISTANTS: 'on' };
+  const key = written('assistants.key', `one ${Buffer.alloc(32, 7).toString('base64')}\n`);
+  const on = { ...env, ACCOUNTING_ASSISTANTS: 'on', ACCOUNTING_AUTHENTICATOR_KEY_FILE: key };
+  assert.throws(() => webSettings({ ...env, ACCOUNTING_ASSISTANTS: 'on' }), /ACCOUNTING_AUTHENTICATOR_KEY_FILE/);
   assert.deepEqual(webSettings(on).assistants, { clientHosts: ['claude.ai', 'chatgpt.com'] });
   assert.deepEqual(webSettings({ ...on, ACCOUNTING_ASSISTANT_HOSTS: 'a.example, b.example' }).assistants, {
     clientHosts: ['a.example', 'b.example'],

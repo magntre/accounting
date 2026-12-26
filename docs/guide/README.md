@@ -41,4 +41,5 @@ When you want one: [Authenticator](authenticator.md).
 ## Finding your way
 
 The menu is at the top of every page: Overview, Bank, Sales, Purchases, Tax,
-Reports and Settings.
+Reports and Settings. Your name at the top right opens **Your account**, where
+you set up an [authenticator](authenticator.md).

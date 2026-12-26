@@ -100,7 +100,7 @@ const usage = `usage: accounting migrate | check | serve | listen
        accounting books balance-date --tenant T [--from D --month M] [--by NAME]
        accounting books name --tenant T [--name NAME] [--by NAME]
        accounting books ledger-check --tenant T
-       accounting books export --tenant T --out FILE [--by NAME]
+       accounting books export --tenant T --out FILE [--without-ledger] [--by NAME]
        accounting accounts import --tenant T [--mapping JSON] [--by NAME] < chart.csv
        accounting opening-balances --tenant T --date D [--mapping JSON] [--book [--difference=X]] [--by NAME] < balances.csv
        accounting reverse --tenant T --posting KEY [--book] [--by NAME]
@@ -143,7 +143,7 @@ const usage = `usage: accounting migrate | check | serve | listen
        accounting outbox run --tenant-file F
        accounting users add --tenant T --provider P --name N [--by NAME]
        accounting users code | authenticator | unlink | disable --tenant T --user U [--by NAME]
-       accounting users list --tenant T`;
+       accounting users list | reseal --tenant T`;
 
 function parse(argv: string[]): { name: string; values: Values } | undefined {
   const words = ['accounts', 'bank', 'books', 'gateways', 'held', 'history', 'journal', 'open-items', 'outbox', 'pay-runs', 'payroll-accounts', 'rates', 'tax', 'users'].includes(argv[0]) ? 2 : 1;

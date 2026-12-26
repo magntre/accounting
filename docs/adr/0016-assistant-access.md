@@ -19,7 +19,8 @@ a browser window with OAuth.
   from addresses the installation allows can ask. There are no personal tokens.
 - A token is random, checked in the database on every call, and stored only as a
   digest. A connection ends after 90 days, or after 30 unused, and can be
-  withdrawn at once. The tenant comes from the grant alone.
+  withdrawn at once. The tenant comes from the grant alone. A user holds at most
+  five.
 - A code or a refresh token used twice ends the connection. An assistant
   refreshes one request at a time and after `invalid_grant` asks the user again.
 - A callback is on an allowed host, or on the user's own computer.

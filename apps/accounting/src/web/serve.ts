@@ -2,7 +2,7 @@ import 'reflect-metadata';
 import type { INestApplication } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
-import { assistantEndpoints } from '../assistants/endpoints.ts';
+import { assistantEndpoints, assistants } from '../assistants/endpoints.ts';
 import type { Database } from '../database/database.ts';
 import { logged, type LedgerCalls } from '../ledger.ts';
 import { sender } from '../outbox/sender.ts';
@@ -33,7 +33,9 @@ export async function startWeb(
   log: Log,
   { now = Date.now, ledger, delivers = true }: { now?: Clock; ledger?: LedgerCalls; delivers?: boolean } = {},
 ): Promise<Web> {
-  const signIn = new SignIn(database, { ...settings, cookies, linked: allowEnrolment }, now);
+  const signIn = new SignIn(database, { ...settings, cookies, linked: allowEnrolment, pages: ['/assistants/allow/:request'] }, now);
+  const served = settings.assistants ? { ...settings, ...settings.assistants } : null;
+  const access = served ? assistants(served, database, now) : null;
   const ledgerLog = (line: string) => log(JSON.stringify({ ledger: line }));
   const module = WebModule.register(
     database,
@@ -45,6 +47,7 @@ export async function startWeb(
     settings.rates,
     settings.tenant,
     settings.authenticatorKeys,
+    access,
   );
   const app = await NestFactory.create<NestExpressApplication>(module, hostOptions(settings, longestUploadSeconds));
   return listenWeb(app, settings, {
@@ -52,7 +55,7 @@ export async function startWeb(
     log,
     now,
     mediaTypes,
-    open: settings.assistants ? assistantEndpoints({ ...settings, ...settings.assistants }, database, now) : undefined,
+    open: served ? assistantEndpoints(served, access!, now) : undefined,
     bounded: true,
   });
 }

@@ -1,0 +1,167 @@
+#!/bin/sh
+set -eu
+
+here=$(cd "$(dirname "$0")" && pwd)
+repo=$(cd "$here/../.." && pwd)
+
+export MAGNTRE_PROJECT=magntre-demo
+export MAGNTRE_HOME="$HOME/.magntre-demo"
+export MAGNTRE_CA="$MAGNTRE_HOME/ca"
+export MAGNTRE_WEB_ADDRESS=127.0.0.1
+export MAGNTRE_WEB_PORT=8743
+export DEMO_SIGNIN_PORT=9743
+export COMPOSE_IGNORE_ORPHANS=true
+
+mark=magntre.demo
+volume=${MAGNTRE_PROJECT}_database
+state=$MAGNTRE_HOME/demo
+
+die() {
+  echo "demo: $1" >&2
+  exit 1
+}
+
+compose() {
+  docker compose --profile web -p "$MAGNTRE_PROJECT" --env-file "$MAGNTRE_HOME/images.env" \
+    --env-file "$MAGNTRE_HOME/web.env" -f "$repo/deploy/compose.yaml" -f "$here/compose.yaml" "$@"
+}
+
+project() {
+  (cd / && docker compose -p "$MAGNTRE_PROJECT" "$@")
+}
+
+containers() {
+  docker ps "$@" -q --filter "label=com.docker.compose.project=$MAGNTRE_PROJECT"
+}
+
+ours() {
+  docker info > /dev/null 2>&1 || die "Docker is not running"
+  if [ -e "$MAGNTRE_HOME" ] && [ ! -f "$state/mark" ]; then
+    die "$MAGNTRE_HOME exists and the demo did not make it"
+  fi
+  if docker volume inspect "$volume" > /dev/null 2>&1; then
+    [ "$(docker volume inspect -f "{{index .Labels \"$mark\"}}" "$volume")" = 1 ] ||
+      die "the volume $volume exists and the demo did not make it"
+  elif [ -n "$(containers -a)" ]; then
+    die "the Compose project $MAGNTRE_PROJECT exists and the demo did not make it"
+  fi
+}
+
+ports_free() {
+  [ -z "$(containers)" ] || return 0
+  command -v lsof > /dev/null || return 0
+  for port in "$MAGNTRE_WEB_PORT" "$DEMO_SIGNIN_PORT"; do
+    ! lsof -nP -iTCP:"$port" -sTCP:LISTEN > /dev/null 2>&1 ||
+      die "port $port is in use by another program; stop it and start again"
+  done
+}
+
+certificate() {
+  [ -z "$(find "$MAGNTRE_HOME/web/server.pem" -mtime -360 2> /dev/null)" ] || return 0
+  postgres=$(sed -n 's/.*image: &postgres //p' "$repo/deploy/compose.yaml")
+  docker image inspect "$postgres" > /dev/null 2>&1 || docker pull "$postgres"
+  mkdir -p "$MAGNTRE_HOME/web"
+  docker run --rm --network none -v "$MAGNTRE_HOME/web:/web" --entrypoint sh "$postgres" -c '
+    set -eu
+    openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-384 -nodes -days 397 -subj /CN=localhost \
+      -addext subjectAltName=DNS:localhost -keyout /web/server.key -out /web/server.pem 2> /dev/null
+    printf %s test-secret > /web/test.secret
+    chown 1000:1000 /web/server.key /web/server.pem /web/test.secret
+    chmod 400 /web/server.key /web/test.secret
+    chmod 444 /web/server.pem'
+}
+
+settings() {
+  cat > "$MAGNTRE_HOME/web.env" <<SETTINGS
+ACCOUNTING_WEB_ORIGIN=https://localhost:$MAGNTRE_WEB_PORT
+ACCOUNTING_SIGNIN_PROVIDERS=test
+ACCOUNTING_SIGNIN_TEST_LABEL=Demo sign-in, no password
+ACCOUNTING_SIGNIN_TEST_ISSUER=https://localhost:$DEMO_SIGNIN_PORT
+ACCOUNTING_SIGNIN_TEST_CLIENT_ID=accounting
+ACCOUNTING_SIGNIN_TEST_CLIENT_SECRET_FILE=/web/test.secret
+SETTINGS
+}
+
+trusted() {
+  cat "$MAGNTRE_HOME/accounting/database-ca.pem" "$MAGNTRE_HOME/web/server.pem" > "$state/trusted.pem.new"
+  chmod 444 "$state/trusted.pem.new"
+  mv -f "$state/trusted.pem.new" "$state/trusted.pem"
+}
+
+serving() {
+  tries=0
+  until compose logs accounting 2>&1 | grep -q 'serving https:'; do
+    tries=$((tries + 1))
+    [ "$tries" -lt 60 ] || die "the web server did not start; see: docker compose -p $MAGNTRE_PROJECT logs"
+    sleep 1
+  done
+}
+
+caller() {
+  [ ! -f "$state/caller.loaded" ] || return 0
+  image=$(sed -n 's/^ACCOUNTING_IMAGE=//p' "$MAGNTRE_HOME/images.env")
+  docker run --rm --network none --user 0 --entrypoint node -v "$here:/demo/tools:ro" \
+    -v "$MAGNTRE_HOME/core:/core" -v "$MAGNTRE_HOME/tenant:/tenant:ro" -v "$state:/demo/state" \
+    "$image" /demo/tools/caller.ts
+  compose up --detach --force-recreate core ledger accounting-feed
+  touch "$state/caller.loaded"
+}
+
+start() {
+  ours
+  ports_free
+  mkdir -p "$state"
+  touch "$state/mark"
+  docker volume inspect "$volume" > /dev/null 2>&1 || docker volume create --label "$mark=1" \
+    --label "com.docker.compose.project=$MAGNTRE_PROJECT" --label com.docker.compose.volume=database "$volume" > /dev/null
+  "$repo/deploy/setup"
+  certificate
+  settings
+  trusted
+  caller
+  compose up --detach --force-recreate --no-deps accounting provider
+  serving
+  compose up --detach accounting-outbox accounting-feed
+  if [ ! -f "$state/seeded" ]; then
+    [ ! -f "$state/seeding" ] || die "an earlier start did not finish the invented data; run: tools/demo/demo reset"
+    touch "$state/seeding"
+    compose run --rm -T seed
+    mv "$state/seeding" "$state/seeded"
+  fi
+  cat <<DONE
+
+The demo is running: https://localhost:$MAGNTRE_WEB_PORT
+Sign in with "Demo sign-in, no password".
+The certificate is the demo's own, so the browser warns once for
+https://localhost:$MAGNTRE_WEB_PORT and once for the sign-in on port $DEMO_SIGNIN_PORT.
+DONE
+}
+
+remove() {
+  ours
+  [ -e "$state/mark" ] || docker volume inspect "$volume" > /dev/null 2>&1 || die "there is no demo to remove"
+  printf 'Remove the demo and everything entered in it? Type yes: '
+  read -r answer
+  [ "$answer" = yes ] || die "nothing was removed"
+  project down --volumes --remove-orphans || die "the demo did not stop; nothing more was removed"
+  ! docker volume inspect "$volume" > /dev/null 2>&1 || docker volume rm "$volume" > /dev/null || die "the volume $volume could not be removed"
+  ! docker image inspect "magntre-accounting:$MAGNTRE_PROJECT" > /dev/null 2>&1 ||
+    docker image rm "magntre-accounting:$MAGNTRE_PROJECT" > /dev/null || die "the demo's image could not be removed"
+  [ ! -f "$state/mark" ] || rm -rf "${MAGNTRE_HOME:?}"
+}
+
+update() {
+  [ "$(git -C "$repo" branch --show-current)" = main ] || die "update needs the checkout to be on main"
+  [ -z "$(git -C "$repo" status --porcelain)" ] || die "update needs a checkout without changes"
+  git -C "$repo" pull --ff-only origin main
+  exec "$here/demo" start
+}
+
+case ${1:-} in
+  start) start ;;
+  stop) ours && project stop ;;
+  update) update ;;
+  reset) remove && start ;;
+  remove) remove ;;
+  *) die "usage: tools/demo/demo start|stop|update|reset|remove" ;;
+esac

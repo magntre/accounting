@@ -40,7 +40,7 @@ const asked: unknown[] = [];
 const counted: unknown[] = [];
 const accounts = [
   { id: 'a1', code: '100', name: 'Bank', type: 'asset', role: null },
-  { id: 'a2', code: 'OPENING', name: 'Opening', type: 'equity', role: 'opening_balances' },
+  { id: 'a2', code: 'OPENING', name: 'Opening', type: 'equity', role: 'opening_balances', reserved: true },
 ];
 const bankAccount = {
   id: '8b3e1a4c-5d6f-4e70-9b12-3456789abcde',
@@ -72,6 +72,8 @@ const client = {
     if (text.startsWith('SELECT time_zone')) return { rows: [{ zone: 'UTC' }] };
     if (text.startsWith('SELECT a.sealed')) return { rows: [{ enrolled: true, linked: false, unlocked, wait: null }] };
     if (text.startsWith('SELECT count(*)::integer AS count, max(e.at)')) return { rows: [{ count: 2, last: new Date(0) }] };
+    if (text.includes(' AS first FROM ')) return { rows: [{ first: null }] };
+    if (text.startsWith('SELECT ends_on') || text.startsWith('SELECT p.id, p.posting_date')) return { rows: [] };
     if (text.startsWith('SELECT country')) return { rows: [{ country: 'NZ', currency: 'NZD', timeZone: 'UTC', businessName: 'Example Trading' }] };
     if (text.startsWith('SELECT id, code')) return { rows: accounts };
     if (text.includes('AS taken')) {
@@ -94,12 +96,12 @@ const client = {
     if (text.startsWith('SELECT name, media_type')) return { rows: [{ name: "a 'b'.pdf", type: 'application/pdf', bytes: 8 }] };
     if (text.startsWith('SELECT substring')) return { rows: [{ part: Buffer.from('%PDF-1.7') }] };
     if (text.startsWith('SELECT r.id, r.pay_date')) return (counted.push(values![0]), { rows: [{ id: 'week-27', payDate: '2026-07-08', lines: 0 }] });
-    if (text.includes('SELECT c.id')) return { rows: [{ id: 'week-27', lines: 1, posting: { state: 'pending', sent: false }, reversal: null }] };
+    if (text.includes('SELECT c.root')) return { rows: [{ root: 'week-27', id: 'week-27', lines: 1, posting: { state: 'pending', sent: false }, reversal: null }] };
     if (text.includes('FROM later r')) return { rows: [], rowCount: 0 };
     if (text.startsWith('SELECT count(*)::int AS count FROM postings')) return (counted.push(values), { rows: [{ count: 3 }] });
     if (text.startsWith('SELECT DISTINCT ON (rate_date)')) return (asked.push(values!.slice(1, 3)), { rows: [rate] });
     if (text.startsWith('SELECT DISTINCT ON (currency')) return { rows: [rate] };
-    if (text.startsWith('INSERT INTO files')) inserted = values!;
+    if (text.startsWith('INSERT INTO files') || text.startsWith('INSERT INTO bill_drafts')) inserted = values!;
     if (text.startsWith('INSERT INTO events')) recorded.push(values!);
     if (text.startsWith('INSERT INTO') || text.startsWith('SELECT pg_advisory')) writes.push(text.split(' ', 3).join(' '));
     return { rows: [], rowCount: 1 };
@@ -224,6 +226,10 @@ test('every route is listed with its permission', () => {
     ['POST /api/session/authenticator/seen', 'authenticator.dismiss'],
     ['POST /api/session/unlock', 'journals.unlock'],
     ['DELETE /api/session/unlock', 'journals.lock'],
+    ['GET /api/assistants/requests/:request', 'public'],
+    ['GET /api/assistants/requests/:request/details', 'assistants.allow'],
+    ['POST /api/assistants/requests/:request/allow', 'assistants.allow'],
+    ['POST /api/assistants/requests/:request/cancel', 'assistants.allow'],
     ['GET /api/accounts', 'accounts.read'],
     ['POST /api/accounts/import', 'accounts.import'],
     ['GET /api/opening', 'opening.read'],
@@ -256,9 +262,21 @@ test('every route is listed with its permission', () => {
     ['GET /api/sales/invoices/:id', 'sales.read'],
     ['GET /api/purchases/bills', 'purchases.read'],
     ['GET /api/purchases/bills/:id', 'purchases.read'],
+    ['GET /api/purchases/drafts', 'purchases.read'],
+    ['GET /api/purchases/drafts/:id', 'purchases.read'],
+    ['POST /api/purchases/drafts', 'purchases.drafts.write'],
+    ['POST /api/purchases/drafts/:id', 'purchases.drafts.write'],
+    ['POST /api/purchases/drafts/:id/discard', 'purchases.drafts.write'],
+    ['GET /api/contacts', 'contacts.read'],
+    ['GET /api/contacts/:id', 'contacts.read'],
+    ['POST /api/contacts', 'contacts.write'],
+    ['POST /api/contacts/:id', 'contacts.write'],
     ['GET /api/bank/lines/:line/files', 'files.read'],
     ['POST /api/bank/lines/:line/files', 'bank.lines.files.add'],
     ['POST /api/bank/lines/:line/files/:file/remove', 'bank.lines.files.remove'],
+    ['GET /api/purchases/drafts/:id/files', 'files.read'],
+    ['POST /api/purchases/drafts/:id/files', 'purchases.drafts.write'],
+    ['POST /api/purchases/drafts/:id/files/:file/remove', 'purchases.drafts.write'],
     ['GET /api/files/:id', 'files.read'],
     ['GET /api/rates', 'rates.read'],
     ['POST /api/rates/import', 'rates.import'],
@@ -379,7 +397,7 @@ test('the books API takes a CSV file and says why it refuses one', async () => {
   const detailed = (answer: Answer) => [...codeOf(answer), JSON.parse(answer.body).error.details];
   assert.deepEqual(codeOf(await send('GET', '/api/opening')), [401, 'unauthorized']);
   assert.deepEqual(JSON.parse((await send('GET', '/api/accounts', session('c'))).body), {
-    accounts: accounts.map(({ code, name, type }) => ({ code, name, type })),
+    accounts: [{ code: '100', name: 'Bank', type: 'asset' }, { code: 'OPENING', name: 'Opening', type: 'equity', reserved: true }],
   });
   assert.deepEqual(JSON.parse((await send('GET', '/api/opening', session('c'))).body), { opening: null, sends: true });
   const header = await post('d', '/api/accounts/import', 'code\n');
@@ -738,6 +756,26 @@ test('rates are read by currency, and a file is checked before anything is writt
   assert.deepEqual(codeOf(await post('l', '?confirm=yes', '')), [400, 'bad_request']);
 });
 
+test('a request to allow an assistant is forwarded to its page and answered only to its own browser', async (t) => {
+  const asking = '/api/assistants/requests/abc';
+  assert.deepEqual(codeOf(await send('GET', asking)), [404, 'not_found']);
+  const other = await start(database, undefined, undefined, { assistants: { clientHosts: ['assistant.example'] } });
+  const port = web.port;
+  t.after(async () => {
+    await other.close();
+    web.port = port;
+  });
+  web.port = other.port;
+  const forwarded = await send('GET', asking);
+  assert.deepEqual([forwarded.status, forwarded.headers.location], [302, '/assistants/allow/abc']);
+  assert.deepEqual(codeOf(await send('GET', '/api/assistants/requests/a.b')), [404, 'not_found']);
+  assert.deepEqual(codeOf(await send('GET', `${asking}/details`)), [401, 'unauthorized']);
+  const as = (letter: string) => ({ ...json, cookie: `__Host-session=${letter.repeat(43)}` });
+  assert.deepEqual(codeOf(await send('GET', `${asking}/details`, as('e'))), [404, 'not_found']);
+  assert.deepEqual(codeOf(await send('POST', `${asking}/cancel`, as('f'), '{}')), [404, 'not_found']);
+  assert.deepEqual(codeOf(await send('POST', `${asking}/allow`, as('g'), '{}')), [400, 'bad_request']);
+});
+
 test('the routes offered as tools only read', async () => {
   const { offeredKey } = await built('web/offered.js');
   const offered = routes().flatMap(({ method, path, handler }) => {
@@ -1031,6 +1069,18 @@ test('a file goes onto a bank line with its cleaned name, and is downloaded as a
     [headers['content-type'], headers['content-length'], headers['content-disposition'], headers['content-security-policy'], headers['x-content-type-options']],
     ['application/pdf', '8', "attachment; filename*=UTF-8''a%20%27b%27.pdf", "default-src 'none'; frame-ancestors 'none'; sandbox", 'nosniff'],
   );
+});
+
+test('a draft bill holds only fields that were checked, whatever the body also carries', async () => {
+  const post = (letter: string, body: object) =>
+    send('POST', '/api/purchases/drafts', { ...asSession(letter), ...json }, JSON.stringify(body));
+  const bad = { id: randomUUID(), fields: { supplier: 7 } };
+  await post('draft-extra', bad);
+  assert.equal(inserted.includes(7), false);
+  assert.equal(inserted[2], null);
+  assert.equal((await post('draft-typed', { id: randomUUID(), supplier: 7 })).status, 400);
+  assert.equal((await post('draft-id', { id: 'one' })).status, 400);
+  assert.equal((await send('GET', '/api/purchases/drafts?after=1', asSession('draft-after'))).status, 400);
 });
 
 test('only a file that is on the line is taken off it', async () => {

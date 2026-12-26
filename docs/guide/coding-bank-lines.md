@@ -4,7 +4,8 @@
 your chart it belongs to, and how GST applies. Until a line is coded it is not
 in your reports or your GST return.
 
-[Bring in a bank file](bank-files.md) first.
+[Bring in a bank file](bank-files.md) first. The **Take in a bank file** link at
+the top of **Lines to code** leads there.
 
 ## Code a line
 

@@ -274,16 +274,32 @@ under way, for up to `PAYROLL_NZ_WEB_REQUEST_SECONDS`, 30 unless set.
 | `GET api/leave?day=` | the eight weeks from the day's Monday: each absence |
 | `POST api/leave` with `{"employmentId","date","kind","hoursHundredths"}` | 201 `{"id"}` |
 | `POST api/hours/approvals`, `POST api/leave/approvals` with `{"ids"}` | 204 |
+| `GET api/pay-runs?before=` | 50 runs, newest period first, with how many each pays and its gross and net, and `next` |
+| `GET api/pay-run?id=` | the run, a payslip for each employment it pays and whom it leaves out |
+| `POST api/pay-runs` with `{"frequency","from","payDate","anniversaryDayInPeriod"}` | 201 `{"id"}` |
+| `POST api/pay-runs/approvals` with `{"id"}` | 204 |
 
-Without `day` it is today where the employer is. A date is `YYYY-MM-DD`.
+Without `day` it is today where the employer is. `before` takes the `next` of the
+last answer and gives the older runs; `next` is `null` when there are none. A date is `YYYY-MM-DD`.
 Hundredths of an hour are strings of up to four digits, and `ids` holds up to
 500. `kind` is one of `annual`, `public-holiday`, `alternative`, `sick`,
 `bereavement`, `family-violence` and `unpaid`. A correction sends `"replaces"`
 with the id it corrects. A request that cannot be read answers 400
 `bad_request`, and a user who may not do it 403. What the rules under Hours and
 Leave do not take answers 400 with `error.code` `refused` and the reason in
-`error.details`, such as `already_entered`: a day is entered once, so a request
-sent again adds nothing. None of these answers holds pay.
+`error.details`. A day is entered once and a record corrected once, so a request
+sent again adds nothing: it is refused as `already_entered`, or `not_current`
+for a correction. The hours and leave answers hold no pay. The pay run calls
+need an owner. Money is `{"currency","minor"}` with the cents as a string. The
+last day of a period follows from `frequency` and `from`.
+`anniversaryDayInPeriod` is `true` when the regional anniversary day of anyone
+paid falls in the period, which a run does not work out yet and so refuses.
+`"replaces"` names the run a new one corrects. A run that cannot be worked out is refused
+as `not_worked_out`, with each reason in the `value` of its detail. A pay run
+is also refused as `already_paid`, `unknown_run`, `not_current`,
+`other_period` or `would_drop` when calculated, and as `not_waiting`, `changed`
+or `own_entry` when approved. Neither call changes anything when sent again:
+`GET api/pay-runs` shows whether the first one took.
 
 A clerk's permissions are `employees.read`, `hours.read`, `hours.enter`,
 `leave.read` and `leave.enter`. An owner also has `hours.approve`,
@@ -305,7 +321,7 @@ cached. Any other `GET` gets a built file or the first page.
 | `PAYROLL_NZ_SIGNIN_<NAME>_ISSUER`, `_CLIENT_ID`, `_CLIENT_SECRET_FILE`, `_TENANTS`, `_LABEL` | each provider named in `PAYROLL_NZ_SIGNIN_PROVIDERS` |
 
 The limits, the session times and the settings for a proxy are those of the
-[accounting server](../../docs/operator/README.md) with `PAYROLL_NZ` as the
+[accounting server](../../docs/operator/browser-interface.md) with `PAYROLL_NZ` as the
 prefix. `PAYROLL_NZ_WEB_CSV_BYTES` is not used.
 
 ## Hours
@@ -323,8 +339,8 @@ Leave is a day of an employment, its kind and its hours, and may be entered
 ahead. It is kept, corrected and approved as hours are, with one leave record a
 day. Family violence leave is entered, corrected and approved by a user who may
 see sensitive leave; anyone else is shown only that the day is for an owner to
-sort out. The functions are in `src/leave-days/`; the web server calls them,
-and no page or command does yet.
+sort out. The functions are in `src/leave-days/`; the web server calls them for
+the leave page, and no command does.
 
 ## What the pages show
 
@@ -332,7 +348,7 @@ and no page or command does yet.
 eight weeks of leave. Each is a plain function of the records, the employments
 and the user looking, saying what that user may enter, correct and approve. It
 only decides what to offer: the functions that keep a record check again. The
-hours page is in `apps/payroll-nz-web`; no page draws leave yet.
+pages are in `apps/payroll-nz-web`.
 
 ## What a pay run works out
 
@@ -353,7 +369,8 @@ of the pay: terms cannot yet say that it is included.
 
 ## A pay run on record
 
-A run is calculated and approved by owners. It is stored with each pay as worked
+A run is calculated and approved by owners, through the web server; no command
+does, and no page yet. It is stored with each pay as worked
 out and the hours and unpaid leave it was worked out from, and is never changed or
 removed.
 

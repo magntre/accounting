@@ -148,3 +148,10 @@ test('a next page that fails keeps what was read and can be asked again', async 
   assert.equal(now.next, 'a');
   assert.ok(now.more !== 'idle' && now.more !== 'reading');
 });
+
+test('a release that lacks an account role says which', async () => {
+  const lacking = { error: { code: 'refused', requestId: 'r', details: [{ code: 'no_role', value: 'sales' }] } };
+  const { store, words } = await opened([400, lacking]);
+  await store.decide('release', 'again');
+  assert.match(words(), /no account has the role sales/);
+});
