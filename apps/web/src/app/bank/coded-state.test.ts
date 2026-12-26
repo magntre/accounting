@@ -6,7 +6,7 @@ import { CodedStore, type CodedState } from './coded-state.ts';
 type Coded = Extract<CodedState, { kind: 'coded' }>;
 
 const entry = [{ code: '4000', name: 'Sales', side: 'credit', amount: { amount: '500', currency: 'NZD' } }];
-const coding = (state = 'booked', undo: object | null = null) => ({ coding: { key: 'bank:b:1', state, refusal: null, entry, undo } });
+const coding = (state = 'booked', undo: object | null = null) => ({ coding: { key: 'bank:b:1', state, refusal: null, contact: null, note: null, entry, undo } });
 
 async function opened(reads: unknown[], undo: [number, unknown] = [200, { undo: { state: 'pending' } }]) {
   const sent: [string, unknown][] = [];
@@ -65,4 +65,5 @@ test('a refused coding leaves the line open, and a half answer is a failure', as
   assert.equal((await opened([coding('refused')])).store.state().kind, 'open');
   assert.equal((await opened([coding('booked', { state: 'booked', refusal: null })])).store.state().kind, 'open');
   assert.equal((await opened([{ coding: { key: 'k', state: 'booked' } }])).store.state().kind, 'failed');
+  assert.equal((await opened([{ coding: { ...coding().coding, note: 5 } }])).store.state().kind, 'failed');
 });

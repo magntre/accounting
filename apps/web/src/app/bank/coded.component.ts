@@ -24,6 +24,12 @@ import type { Line } from './entry-state.ts';
       @case ('coded') {
         @let coding = now.coding;
         <app-booking [caption]="coding.state === 'booked' ? 'What was booked' : 'What was to be booked'" [entry]="coding.entry" [decimals]="line().decimals" />
+        @if (coding.contact) {
+          <p class="muted">{{ payeeLabel() }} {{ coding.contact.name }}.</p>
+        }
+        @if (coding.note) {
+          <p class="muted">Note: {{ coding.note }}</p>
+        }
         <div role="status">
           @if (coding.state === 'pending') {
             <p class="muted">On its way to the ledger. It can be taken back once it is booked.</p>
@@ -62,6 +68,9 @@ import type { Line } from './entry-state.ts';
       padding-block: var(--s3);
       font-weight: 400;
     }
+    p {
+      margin: 0;
+    }
     .actions {
       display: flex;
       flex-wrap: wrap;
@@ -83,6 +92,10 @@ export class CodedComponent implements OnInit {
   ngOnInit(): void {
     this.store = new CodedStore(this.#api, this.line().id);
     this.load();
+  }
+
+  protected payeeLabel(): string {
+    return this.line().amount < 0n ? 'Paid to' : 'Received from';
   }
 
   protected load(): void {

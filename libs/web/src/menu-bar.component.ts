@@ -110,7 +110,10 @@ import type { Section } from './sections.ts';
       }
       .sub ul {
         flex-wrap: wrap;
-        column-gap: var(--s3);
+        gap: var(--s1) var(--s3);
+      }
+      .sub a {
+        height: calc(var(--sub) - var(--s2));
       }
     }
     @media (max-width: 700px) {
