@@ -303,6 +303,7 @@ test('every route is listed with its permission', () => {
     ['GET /api/purchases/drafts/:id', 'purchases.read'],
     ['POST /api/purchases/drafts', 'purchases.drafts.write'],
     ['POST /api/purchases/drafts/:id', 'purchases.drafts.write'],
+    ['POST /api/purchases/drafts/:id/approve/plan', 'purchases.drafts.approve'],
     ['POST /api/purchases/drafts/:id/approve', 'purchases.drafts.approve'],
     ['POST /api/purchases/drafts/:id/discard', 'purchases.drafts.write'],
     ['GET /api/contacts', 'contacts.read'],
@@ -1273,6 +1274,10 @@ test('a draft bill holds only fields that were checked, whatever the body also c
     assert.equal(await approve(`approve-note-${index}`, { revision: 1, anyway }), 400);
   }
   assert.equal(await approve('approve-unknown', { revision: 1 }), 404);
+  const planned = (await send('POST', `/api/purchases/drafts/${randomUUID()}/approve/plan`, { ...asSession('plan-unknown'), ...json }, '{"revision":1}')).status;
+  assert.equal(planned, 404);
+  const unread = await send('POST', `/api/purchases/drafts/${randomUUID()}/approve/plan`, { ...asSession('plan-unread'), ...json }, '{}');
+  assert.equal(unread.status, 400);
 });
 
 test('only a file that is on the line is taken off it', async () => {
