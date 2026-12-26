@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { createHash, randomBytes } from 'node:crypto';
-import { createServer } from 'node:http';
+import { createServer, request as send } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { after, before, test } from 'node:test';
 import { assistantAccess } from './access.ts';
-import type { Held, Kept, Store } from './store.ts';
+import type { Ended, Held, Kept, Store } from './store.ts';
 
 const issuer = 'https://books.example';
 const resource = `${issuer}/api/mcp`;
@@ -39,10 +39,13 @@ const store: Store = {
     return true;
   },
   remove: async (kind, digest) => void rows.delete(key(kind, digest)),
-  async end(grant) {
+  async end(grant, why) {
+    ended.push(why);
     for (const [name, row] of rows) if (row.grant.equals(grant)) rows.delete(name);
   },
 };
+const ended: (Ended | undefined)[] = [];
+const heard = () => [...new Set(ended.splice(0))];
 let disabled = false;
 let overtaken = false;
 let broken = false;
@@ -109,6 +112,14 @@ function browser() {
 const post = (path: string, form: Record<string, string>) =>
   fetch(base + path, { method: 'POST', body: new URLSearchParams(form) });
 
+const absolute = (path: string, form: Record<string, string>) =>
+  new Promise<number>((done, fail) => {
+    const headers = { 'content-type': 'application/x-www-form-urlencoded' };
+    send(base, { method: 'POST', path: `${issuer}${path}`, headers }, (response) => done(response.resume().statusCode!))
+      .on('error', fail)
+      .end(String(new URLSearchParams(form)));
+  });
+
 function ask(client: string, redirect: string, extra: Record<string, string> = {}) {
   const verifier = randomBytes(32).toString('base64url');
   const challenge = createHash('sha256').update(verifier).digest('base64url');
@@ -160,9 +171,11 @@ test('a web assistant gets tokens, refreshes them, and a reused one ends the con
   const second = (await (await post('/oauth/token', refresh)).json()) as Record<string, string>;
   assert.notEqual(second.refresh_token, issued.refresh_token);
   assert.ok(await access.holder(second.access_token!));
+  ended.length = 0;
   const again = await post('/oauth/token', refresh);
   assert.equal(((await again.json()) as { error: string }).error, 'invalid_grant');
   assert.equal(await access.holder(second.access_token!), undefined);
+  assert.deepEqual(heard(), ['reused']);
 });
 
 test('a local program may use any port, gets the one resource unasked, and can revoke', async () => {
@@ -170,18 +183,29 @@ test('a local program may use any port, gets the one resource unasked, and can r
     const { form } = await code(local, redirect);
     const issued = (await (await post('/oauth/token', form)).json()) as Record<string, string>;
     assert.ok(await access.holder(issued.access_token!), redirect);
+    ended.length = 0;
     assert.equal((await post('/oauth/revoke', { client_id: local, token: issued.refresh_token! })).status, 200);
     assert.equal(await access.holder(issued.access_token!), undefined);
+    assert.deepEqual(heard(), ['revoked']);
   }
 });
 
 test('a code works once, and only with its verifier', async () => {
   const first = await code(web, 'https://assistant.example/callback');
+  ended.length = 0;
   assert.equal((await post('/oauth/token', { ...first.form, code_verifier: 'x'.repeat(43) })).status, 400);
+  assert.deepEqual(heard(), []);
   const second = await code(web, 'https://assistant.example/callback');
   const issued = (await (await post('/oauth/token', second.form)).json()) as Record<string, string>;
+  ended.length = 0;
   assert.equal((await post('/oauth/token', second.form)).status, 400);
+  assert.deepEqual(heard(), ['reused']);
   assert.equal(await access.holder(issued.access_token!), undefined);
+  const third = await code(web, 'https://assistant.example/callback');
+  await post('/oauth/token', third.form);
+  ended.length = 0;
+  assert.equal(await absolute('/oauth/token', third.form), 400);
+  assert.deepEqual(heard(), ['reused']);
 });
 
 test('a code and a refresh token belong to one client and redirect', async () => {
@@ -227,10 +251,12 @@ test('an allow that is not admitted leaves no grant and the request still open',
   const visit = browser();
   const consent = (await visit(ask(web, 'https://assistant.example/callback').path)).headers.get('location')!;
   const held = rows.size;
+  ended.length = 0;
   assert.equal((await visit(`${consent}?refuse`, 'POST')).status, 409);
   assert.equal(rows.size, held);
   assert.equal((await visit(`${consent}?fail`, 'POST')).status, 500);
   assert.equal(rows.size, held);
+  assert.deepEqual(heard(), [undefined]);
   assert.equal((await visit(consent)).status, 200);
 });
 
@@ -318,10 +344,12 @@ test('a refresh that another request overtook ends the connection', async (t) =>
   const { form } = await code(web, 'https://assistant.example/callback');
   const issued = (await (await post('/oauth/token', form)).json()) as Record<string, string>;
   overtaken = true;
+  ended.length = 0;
   const lost = await post('/oauth/token', { grant_type: 'refresh_token', client_id: web, refresh_token: issued.refresh_token! });
   overtaken = false;
   assert.equal(((await lost.json()) as { error: string }).error, 'invalid_grant');
   assert.equal(await access.holder(issued.access_token!), undefined);
+  assert.deepEqual(heard(), ['reused']);
 });
 
 test('one client cannot revoke the tokens of another', async () => {

@@ -247,15 +247,50 @@ test('allowing takes a code, is refused at five connections, and is recorded', a
   assert.deepEqual(await listed(), []);
   const withdrawn = await server.withTenant(tenant, (client) =>
     client.query(
-      `SELECT reason, user_id, operator, client, count(*)::integer AS times FROM events
+      `SELECT reason, user_id, operator, of_user, client, count(*)::integer AS times FROM events
        JOIN assistant_clients ON assistant_clients.tenant_id = events.tenant_id AND assistant_clients.id = events.subject
-       WHERE action = 'assistant_withdrawn' GROUP BY reason, user_id, operator, client ORDER BY reason`,
+       WHERE action = 'assistant_withdrawn' GROUP BY reason, user_id, operator, of_user, client ORDER BY reason`,
     ),
   );
   assert.deepEqual(withdrawn.rows, [
-    { reason: 'by_operator', user_id: null, operator: 'operator', client: 'c', times: 1 },
-    { reason: 'by_user', user_id: user, operator: null, client: 'c', times: 1 },
-    { reason: 'user_disabled', user_id: null, operator: 'operator', client: 'c', times: rest.length },
-    { reason: 'user_unlinked', user_id: null, operator: 'operator', client: 'c', times: 1 },
+    { reason: 'by_operator', user_id: null, operator: 'operator', of_user: other.user, client: 'c', times: 1 },
+    { reason: 'by_user', user_id: user, operator: null, of_user: user, client: 'c', times: 1 },
+    { reason: 'user_disabled', user_id: null, operator: 'operator', of_user: user, client: 'c', times: rest.length },
+    { reason: 'user_unlinked', user_id: null, operator: 'operator', of_user: other.user, client: 'c', times: 1 },
   ]);
+});
+
+test('a connection ended by reuse or by its assistant is recorded, one dropped by the sign-in is not', async (t) => {
+  const at = randomUUID();
+  await server.withTenant(at, (client) => client.query("INSERT INTO books VALUES ($1, 'other', 'NZ', 'NZD', 'UTC')", [at]));
+  const { user } = (await addUser({ database: server, tenant: at, by: 'operator', now: now() }, { name: 'Ari', provider: 'test', minutes: 30 })) as Issued;
+  const store = assistantStore(server, now, gate(4, 0, 1));
+  const end = async (id: string, why?: 'reused' | 'revoked') => {
+    const grant = digestOf(id);
+    const kept = { account: `${at}.${user}`, grant, data: { clientId: id }, expiresIn: 60 };
+    await store.keep('Grant', grant, kept);
+    await store.keep('RefreshToken', digestOf(`${id} token`), kept);
+    await store.end(grant, why);
+    await store.end(grant, why);
+    assert.equal(await store.find('RefreshToken', digestOf(`${id} token`)), undefined);
+  };
+  await end('copied', 'reused');
+  await end('leaving', 'revoked');
+  await end('dropped');
+  const { rows } = await server.withTenant(at, (client) =>
+    client.query(
+      `SELECT action, reason, operator, of_user, client FROM events
+       JOIN assistant_clients ON assistant_clients.tenant_id = events.tenant_id AND assistant_clients.id = events.subject
+       WHERE events.tenant_id = $1 ORDER BY action`,
+      [at],
+    ),
+  );
+  assert.deepEqual(rows, [
+    { action: 'assistant_reuse_seen', reason: null, operator: 'assistant', of_user: user, client: 'copied' },
+    { action: 'assistant_withdrawn', reason: 'by_assistant', operator: 'assistant', of_user: user, client: 'leaving' },
+  ]);
+  await connected('accounting_migrator', (client) => client.query('REVOKE INSERT ON events FROM accounting_server'));
+  t.after(() => connected('accounting_migrator', (client) => client.query('GRANT INSERT ON events TO accounting_server')));
+  await assert.rejects(end('unrecorded', 'reused'), /permission denied/);
+  assert.equal(await store.find('RefreshToken', digestOf('unrecorded token')), undefined);
 });

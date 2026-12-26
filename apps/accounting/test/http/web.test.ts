@@ -75,6 +75,7 @@ const connection = {
 const client = {
   query: async (text: string, values?: unknown[]) => {
     if (text.startsWith('SELECT encode(g.grant_sha256')) return { rows: values![4] && values![4] !== connection.id ? [] : [{ ...connection }] };
+    if (text.startsWith('DELETE FROM assistant_tokens')) return { rows: [{ user }], rowCount: 1 };
     if (text.startsWith('SELECT id FROM assistant_clients')) return { rows: [{ id: bankAccount.id }] };
     if (text.startsWith('SELECT tenant_id FROM sessions')) return { rows: [{ tenant_id: tenant }] };
     if (text.startsWith('SELECT u.id, u.source')) return { rows: [] };
@@ -786,7 +787,7 @@ test('connections are listed and withdrawn by their id', async () => {
       connections: [{ ...named, scopes: ['books.reports', 'books.bank'], allowed: '1970-01-01T00:16:40.000Z', ends: ends.toISOString() }],
     });
     assert.equal((await send('DELETE', `${path}/${connection.id}`, { ...own, cookie: `__Host-session=${'S'.repeat(43)}` })).status, 204);
-    assert.deepEqual(recorded.at(-1)!.slice(3, 8), [user, null, 'assistant_withdrawn', bankAccount.id, 'by_user']);
+    assert.deepEqual(recorded.at(-1)!.slice(3, 9), [user, null, 'assistant_withdrawn', bankAccount.id, 'by_user', user]);
     for (const [name, id] of [['R', 'cd'.repeat(32)], ['Q', 'no-id']] as const) {
       const other = { ...own, cookie: `__Host-session=${name.repeat(43)}` };
       assert.deepEqual(codeOf(await send('DELETE', `${path}/${id}`, other)), [404, 'not_found'], id);

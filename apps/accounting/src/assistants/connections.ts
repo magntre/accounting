@@ -46,13 +46,13 @@ export async function assistantId(client: PoolClient, tenant: string, assistant:
 export async function withdraw(client: PoolClient, { tenant, by, now, why }: Withdrawal, which: Which): Promise<number> {
   let withdrawn = 0;
   for (const connection of await held(client, tenant, now, which)) {
-    const { rowCount } = await client.query(
-      "DELETE FROM assistant_tokens WHERE tenant_id = $1 AND grant_sha256 = decode($2, 'hex')",
+    const { rows } = await client.query<{ user: string }>(
+      `DELETE FROM assistant_tokens WHERE tenant_id = $1 AND grant_sha256 = decode($2, 'hex') RETURNING user_id AS "user"`,
       [tenant, connection.id],
     );
-    if (!rowCount) continue;
+    if (!rows[0]) continue;
     const subject = await assistantId(client, tenant, connection.client);
-    await record(client, { tenant, at: now, by, action: 'assistant_withdrawn', subject, reason: why });
+    await record(client, { tenant, at: now, by, action: 'assistant_withdrawn', subject, of: rows[0].user, reason: why });
     withdrawn++;
   }
   return withdrawn;
