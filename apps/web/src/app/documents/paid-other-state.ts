@@ -39,6 +39,7 @@ const words: Record<string, string> = {
   'not-built': 'This bill cannot be paid this way yet: pay it from a bank line.',
   'not-registered': 'You were not registered for GST on that day, and this bill has GST. Pick another day.',
   not_booked: 'The books have not answered for this payment yet: try again shortly.',
+  conflicted: 'Nothing was taken back: the books hold another entry where the reversal would go. An administrator has to look, and trying again does not help.',
 };
 
 function stopped(error: ApiError, year: number, { done, locked, unsure }: { done: string; locked: string; unsure: string }): Stopped {

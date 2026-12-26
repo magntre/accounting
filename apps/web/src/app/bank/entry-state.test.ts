@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Api } from '../api.ts';
-import { exchangeText } from './coding-texts.ts';
+import { Api, ApiError } from '../api.ts';
+import { codingProblems, exchangeText } from './coding-texts.ts';
 import { EntryStore, payeeName, type EntryState } from './entry-state.ts';
 
 type Ready = Extract<EntryState, { kind: 'ready' }>;
@@ -63,6 +63,10 @@ test('a changed plan is looked at again, and a save with no answer can be presse
   assert.equal(await entry.go(), 'stays');
   assert.equal(ready().plan?.plan, 'seen');
   assert.match(ready().problems[0]!, /a line is never booked twice/);
+});
+
+test('a reversal the books hold another entry for says nothing was taken back', () => {
+  assert.match(codingProblems(new ApiError(400, 'refused', 'r', [{ code: 'conflicted' }]), false)[0]!, /^Nothing was taken back/);
 });
 
 test('refusals name their part, and choices that are not as agreed stop the form', async () => {

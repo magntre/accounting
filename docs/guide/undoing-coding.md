@@ -16,6 +16,9 @@ back**: the books add an opposite entry, and you code the line again.
 If the page says the line was **not** taken back, the coding still counts. Read
 the reason shown. If it says an administrator has to sort it out, tell the person
 who runs the server.
+Do the same when it says an administrator has to look: the books hold another entry
+where the reversal would go, so nothing was taken back and trying again does not
+help. This goes for any undo, of a payment or a journal too.
 
 For a US dollar or euro account, money that came in cannot be taken back while
 that would leave the account short on any day since. Take back the payments made

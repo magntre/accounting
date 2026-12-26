@@ -72,11 +72,15 @@ export function standingOf(next: TaxReturns['next'], end: string, today: string)
   return { kind: end < today ? 'due' : 'open' };
 }
 
-export function dayAfter(day: string): string {
-  const next = new Date(`${day}T00:00:00Z`);
-  next.setUTCDate(next.getUTCDate() + 1);
-  return next.toISOString().slice(0, 10);
+function shifted(day: string, days: number): string {
+  const moved = new Date(`${day}T00:00:00Z`);
+  moved.setUTCDate(moved.getUTCDate() + days);
+  return moved.toISOString().slice(0, 10);
 }
+
+export const dayAfter = (day: string) => shifted(day, 1);
+
+export const dayBefore = (day: string) => shifted(day, -1);
 
 export function stateWords({ state, filedOn, requestedOn, decidedOn }: TaxReturnRecord): string {
   if (state === 'external') return 'Filed elsewhere';

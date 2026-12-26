@@ -4,7 +4,8 @@ import { standInAmendment, standInTax } from './tax.ts';
 test.use({ baseURL: 'https://accounting:8443' });
 
 test('a box of the GST return opens from the keyboard to what it is made of', async ({ page }) => {
-  await page.route('**/api/session', (route) => route.fulfill({ json: { user: { name: 'Robin Vale' }, businessName: 'Kowhai Joinery', currency: 'NZD', decimals: 2, timeZone: 'Pacific/Auckland' } }));
+  await page.route('**/api/session', (route) => route.fulfill({ json: { user: { name: 'Robin Vale' }, businessName: 'Kowhai Joinery', currency: 'NZD', decimals: 2, timeZone: 'Pacific/Auckland', permissions: ['books.close'] } }));
+  await page.route('**/api/books/closes', (route) => route.fulfill({ json: { closedThrough: null, offer: '2026-02-28', history: [] } }));
   await standInTax(page);
   await page.goto('/tax/return');
   await expect(page.getByText('To pay: 1,475.96 NZD')).toBeVisible();
@@ -26,6 +27,7 @@ test('a box of the GST return opens from the keyboard to what it is made of', as
   await page.getByRole('button', { name: 'Record as filed' }).press('Enter');
   expect((await sent).postDataJSON()).toEqual({ previewId: '00000000-0000-4000-8000-000000000001', filedOn: '2026-03-05' });
   await expect(page.getByRole('status').filter({ hasText: 'Recorded as filed' })).toBeFocused();
+  await expect(page.getByRole('link', { name: 'Close the books through 28 Feb 2026' })).toHaveAttribute('href', '/settings/close?through=2026-02-28');
   await expect(page.locator('summary').filter({ hasText: 'Filed 5 Mar 2026' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Record as filed' })).toHaveCount(0);
   await page.locator('summary').filter({ hasText: 'Filed 5 Mar 2026' }).press('Enter');
