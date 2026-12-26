@@ -65,7 +65,9 @@ The balances are those at the end of the date, which is a day from 1900-01-01 to
 today in the books' time zone. The file has the header `code,debit,credit`, with
 the same limits as the chart. A code is one of the chart's, at most once, with an
 amount on one side. A row with no amount, or zero, adds nothing, but its code is
-checked like any other. An amount is
+checked like any other. The account with
+the role `fx_clearing` takes no amount: it moves only with money in another
+currency. An amount is
 digits with at most two decimals, such as `1234.50`: no sign, currency symbol or
 thousands separator.
 

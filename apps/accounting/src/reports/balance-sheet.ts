@@ -2,15 +2,18 @@ import type { BalanceSheet, Figure, StatementSection } from '../../../../libs/ap
 import type { AccountType, ReportLines } from '../countries/report.ts';
 import type { Database } from '../database/database.ts';
 import { holds, importedYear, marksOf, placedEverywhere } from './imported.ts';
+import type { Rate } from '../fx/rate.ts';
+import { rateOn } from '../fx/rates.ts';
 import { decimalsOf } from '../money.ts';
 import { refused, type Refused } from '../refusal.ts';
 import { lineOf } from './lines.ts';
 import { held, movement, unconvertedOf, type Net, type PlacedAccount } from './profit-and-loss.ts';
 import { books } from './reports.ts';
+import { foreignHeld, translate, type Rates } from './translate.ts';
 import { dayBefore, readRange, readRows, type Reads } from './trial-balance.ts';
 import { yearStart } from './years.ts';
 
-export type Balances = { at: Net; yearBefore: Net | null };
+export type Balances = { at: Net; yearBefore: Net | null; rates?: Rates };
 
 const sides = [
   ['assets', 'asset'],
@@ -26,17 +29,19 @@ export function buildBalanceSheet(
   currency: string,
   current: Balances,
   earlier: Balances | null,
-): Pick<BalanceSheet, 'sections' | 'difference' | 'unconverted'> {
+): Pick<BalanceSheet, 'sections' | 'difference' | 'unconverted' | 'converted'> {
   const money = (amount: bigint) => ({ amount: String(amount), currency });
   const figure = ([amount, before]: readonly [bigint, bigint]): Figure => ({
     amount: money(amount),
     earlier: earlier ? money(before) : null,
-    change: earlier ? money(amount - before) : null,
+    change: earlier && !asBooked ? money(amount - before) : null,
   });
   const sum = (rows: { amounts: readonly [bigint, bigint] }[]) =>
     rows.reduce<[bigint, bigint]>((all, { amounts }) => [all[0] + amounts[0], all[1] + amounts[1]], [0n, 0n]);
   const lineAt = (key: string) => reportLines.lines.find((line) => line.key === key);
-  const columns = [current, earlier];
+  const translated = [current, earlier].map((column) => column?.rates && translate(chart, currency, column.at, column.rates));
+  const asBooked = [current, earlier].some((column, which) => column?.rates && !translated[which]);
+  const columns = [current, earlier].map((column, which) => column && { ...column, at: translated[which]?.at ?? column.at });
   const homeOf = (net: Net, { ledgerAccount }: PlacedAccount) => net.get(`${ledgerAccount} ${currency}`) ?? 0n;
   const opened = chart.filter(({ ledgerAccount }) => ledgerAccount);
 
@@ -66,7 +71,7 @@ export function buildBalanceSheet(
     const all = earned(column.at);
     return column.yearBefore ? { retained, year: all - retained, all: 0n } : { retained: 0n, year: 0n, all };
   });
-  const earnings = (
+  const earnings: { key: string; name: string; amounts: [bigint, bigint] }[] = (
     [
       ['retained_earnings', 'Retained earnings', 'retained'],
       ['year_earnings', 'Profit this year', 'year'],
@@ -76,6 +81,10 @@ export function buildBalanceSheet(
     const amounts: [bigint, bigint] = [split[0][part], split[1][part]];
     return amounts.some(Boolean) ? [{ key, name, amounts }] : [];
   });
+  const unrealised: [bigint, bigint] = [translated[0]?.difference ?? 0n, translated[1]?.difference ?? 0n];
+  if (unrealised.some(Boolean)) {
+    earnings.push({ key: 'unrealised_exchange', name: 'Unrealised exchange difference', amounts: unrealised });
+  }
 
   const totals: [bigint, bigint][] = [];
   const sections: StatementSection[] = sides.map(([section, type]) => {
@@ -98,7 +107,8 @@ export function buildBalanceSheet(
   return {
     sections,
     difference: figure([assets[0] - liabilities[0] - equity[0], assets[1] - liabilities[1] - equity[1]]),
-    unconverted: unconvertedOf(opened, currency, current.at, earlier?.at ?? null),
+    unconverted: unconvertedOf(opened, currency, columns[0]!.at, columns[1]?.at ?? null),
+    converted: translated.flatMap((column, which) => column?.converted.map((held) => ({ ...held, yearEarlier: which === 1 })) ?? []),
   };
 }
 
@@ -108,7 +118,7 @@ export async function balanceSheet(
   database: Database,
   ledger: Reads,
   tenant: string,
-  { date, compare }: { date: string; compare: boolean },
+  { date, compare, maxAgeDays }: { date: string; compare: boolean; maxAgeDays: number },
 ): Promise<BalanceSheet | Refused> {
   const base = await held(database, tenant);
   if ('refused' in base) return base;
@@ -128,6 +138,18 @@ export async function balanceSheet(
     const balances = { at: movement(nothing, end), yearBefore: movement(nothing, start) };
     return { reads: [start, end], changed, balances };
   };
+  const closing = async (day: string, net: Net): Promise<Rates> => {
+    const wanted = [...new Set(foreignHeld(chart, currency, net).map((balance) => balance.currency))];
+    if (!wanted.length) return new Map();
+    return database.withTenant(tenant, async (client) => {
+      const rates = new Map<string, Rate>();
+      for (const held of wanted) {
+        const rate = await rateOn(client, tenant, held, day, maxAgeDays);
+        if (!('refused' in rate)) rates.set(held, rate);
+      }
+      return rates;
+    });
+  };
   const column = async (day: string) => {
     const year = await importedYear(database, tenant, day);
     const booked = opening && day < opening.date ? undefined : await read(day);
@@ -137,7 +159,8 @@ export async function balanceSheet(
       return { reads: booked?.reads ?? [], changed: false, balances, imported: true, notAdded };
     }
     if (!booked) return undefined;
-    return { ...booked, imported: false, notAdded: false };
+    const rates = await closing(day, booked.balances.at);
+    return { ...booked, balances: { ...booked.balances, rates }, imported: false, notAdded: false };
   };
   const current = await column(date);
   if (!current) return refused({ code: 'before_opening', message: `the books start on ${opening?.date}` });
@@ -146,14 +169,16 @@ export async function balanceSheet(
   const blank = current.imported && before && !before.imported && !holds(before.balances.at);
   const earlier = blank ? undefined : before;
   const all = [current, earlier].filter((held) => held !== undefined);
+  const built = buildBalanceSheet(placedEverywhere(chart), reportLines, currency, current.balances, earlier?.balances ?? null);
+  const byRate = built.converted.length > 0 || built.unconverted.length > 0;
   return {
     date,
     comparedWith: earlier ? previous : null,
     currency,
     decimals: decimalsOf(currency) ?? null,
-    ...buildBalanceSheet(placedEverywhere(chart), reportLines, currency, current.balances, earlier?.balances ?? null),
+    ...built,
     oneMoment: all.every(({ reads }) => reads.every(({ oneMoment }) => oneMoment)),
-    final: !current.imported && !earlier?.imported && current.reads.at(-1)!.final,
+    final: !byRate && !current.imported && !earlier?.imported && current.reads.at(-1)!.final,
     changedWhileReading: all.some(({ changed }) => changed),
     unsettled,
     ...marksOf(current, earlier),

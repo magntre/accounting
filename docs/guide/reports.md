@@ -22,6 +22,22 @@ after ticking.
 In the first three reports, choose an account's name to see the entries behind
 its figure.
 
+## Money in other currencies
+
+The balance sheet shows an account in another currency at the rate of its date,
+on its usual line. **Unrealised exchange difference**, under equity, is what that
+rate makes of the money compared with what it was booked at. Nothing is posted:
+it moves with the rate until the money is paid out or exchanged.
+
+The rate is the one the books keep for that day or the last few days
+before it. If a currency has none, the sheet lists every other-currency balance
+below, outside its totals, and shows what they were booked at on the exchange
+clearing account. With a comparison, each date is taken on its own, and where
+either holds money that cannot be converted, no change is shown. A sheet with
+money in another currency may still change, even for a locked period, since a
+rate can be added or corrected later. The downloaded file says which rate each
+balance took.
+
 ## Check what is not in them
 
 A line that is not [coded](coding-bank-lines.md) is in no report, and the reports
