@@ -1,14 +1,18 @@
 import { Body, Controller, Get, HttpCode, Inject, Param, Post, Req, Res } from '@nestjs/common';
-import { routes, type SupplyInfoHeld, type TaxReturn, type TaxReturnPreview, type TaxReturns, type TaxReturnUntaken } from '../../../../libs/api/src/routes.ts';
+import { routes, type SupplyInfoHeld, type TaxOutcomePlan, type TaxReturn, type TaxReturnPreview, type TaxReturns, type TaxReturnUntaken } from '../../../../libs/api/src/routes.ts';
 import { Database } from '../database/database.ts';
+import { roundingMoved } from '../books/late.ts';
 import type { Send } from '../books/submit-opening.ts';
 import { recordSupplyInfo } from '../documents/supply-info.ts';
-import { decideAmendment, requestAmendment, untakenDues } from '../tax/amendments.ts';
+import type { Reads } from '../reports/trial-balance.ts';
+import { acceptedRounding, decideAmendment, requestAmendment, untakenDues } from '../tax/amendments.ts';
 import { fileReturn, taxReturns } from '../tax/filing.ts';
 import { taxReturnCsv } from '../tax/record-csv.ts';
 import { taxReturn } from '../tax/record.ts';
 import { taxReturnPreview } from '../tax/returns.ts';
 import { sendPending } from './books.controller.ts';
+import { requestedLate } from './late.ts';
+import { ledgerReads } from './reports.controller.ts';
 import { ApiError, rejected } from './errors.ts';
 import { Needs } from './needs.ts';
 import { exportTaxReturns, fileTaxReturns, readTaxReturns, recordSupply } from './permissions.ts';
@@ -22,9 +26,26 @@ export class TaxController {
 
   #send: Send | null;
 
-  constructor(@Inject(Database) database: Database, @Inject(sendPending) send: Send | null) {
+  #ledger: Reads | null;
+
+  constructor(
+    @Inject(Database) database: Database,
+    @Inject(sendPending) send: Send | null,
+    @Inject(ledgerReads) ledger: Reads | null,
+  ) {
     this.#database = database;
     this.#send = send;
+    this.#ledger = ledger;
+  }
+
+  #late({ session }: SignedInRequest, bookOn?: unknown) {
+    return requestedLate(this.#database, this.#ledger, session!.tenant, bookOn);
+  }
+
+  async #moved(request: SignedInRequest, end: string, rounding: bigint) {
+    if (!rounding) return {};
+    const moved = await roundingMoved(this.#database, request.session!.tenant, end, await this.#late(request));
+    return { ...(moved && { moved }) };
   }
 
   @Get(routes.taxReturns)
@@ -63,7 +84,9 @@ export class TaxController {
   @Needs(fileTaxReturns)
   async file(@Req() request: SignedInRequest, @Body() body: unknown): Promise<TaxReturns> {
     const { tenant, user } = request.session!;
-    const done = await fileReturn(this.#database, this.#send, tenant, asFiling(body), { by: { user }, now: new Date() });
+    const { bookOn, ...filing } = asFiling(body);
+    const late = await this.#late(request, bookOn);
+    const done = await fileReturn(this.#database, this.#send, tenant, filing, { by: { user }, now: new Date() }, late);
     if ('refused' in done) throw rejected(done);
     return this.list(request);
   }
@@ -94,10 +117,22 @@ export class TaxController {
   async outcome(@Req() request: SignedInRequest, @Param('id') id: string, @Body() body: unknown): Promise<TaxReturns> {
     const { tenant, user } = request.session!;
     const recorder = { by: { user }, now: new Date() };
-    const done = await decideAmendment(this.#database, this.#send, tenant, id, asDecision(body), recorder);
+    const { bookOn, ...decision } = asDecision(body);
+    const late = await this.#late(request, bookOn);
+    const done = await decideAmendment(this.#database, this.#send, tenant, id, decision, recorder, late);
     if (!done) throw new ApiError('not_found');
     if ('refused' in done) throw rejected(done);
     return this.list(request);
+  }
+
+  @Get(routes.taxReturnOutcomePlan)
+  @Needs(fileTaxReturns)
+  async outcomePlan(@Req() request: SignedInRequest, @Param('id') id: string): Promise<TaxOutcomePlan> {
+    const { tenant } = request.session!;
+    const found = await acceptedRounding(this.#database, tenant, id);
+    if (!found) throw new ApiError('not_found');
+    if ('refused' in found) throw rejected(found);
+    return this.#moved(request, found.end, found.rounding);
   }
 
   @Post(routes.billSupplyInfo)
@@ -118,6 +153,6 @@ export class TaxController {
   async preview(@Req() request: SignedInRequest, @Body() body: unknown): Promise<TaxReturnPreview> {
     const done = await taxReturnPreview(this.#database, request.session!.tenant, asReturnAsked(body), new Date());
     if ('refused' in done) throw rejected(done);
-    return done;
+    return { ...done, ...(await this.#moved(request, done.period.end, BigInt(done.rounding.amount))) };
   }
 }
