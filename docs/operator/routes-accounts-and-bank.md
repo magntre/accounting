@@ -76,6 +76,16 @@ one part, with its `row` and `column`: `bad_amount`, `unknown_account`,
 `tax_code`, `unknown-tax-code`, `tax-reason`, `supply_info`, `not-registered`,
 `no_tax_account`, `no_role`, `paid` and `not-built`.
 
+A part for a
+[payout from a gateway account](bank-accounts-and-coding.md) in USD or EUR also
+has `currency`, `taken`, `fee` and `feeAccount`, and can be refused with
+`bad_currency`, or with `bad_parts`, here with its `row` and `column`, when it
+has no fee but names `feeAccount`, `tax`, `reason` or `supplyInfo`. Its fee is
+in `currency`, its `amount` in the home currency. For the whole line,
+`unsettled` says that money taken into the gateway account has not reached the
+ledger yet, so send the same parts again later, and `overdrawn` that the account
+does not hold as much as `taken`.
+
 A refused file answers 400, 409 or 413 with `error.details`, each a `code` with
 its `row` and `column` where it has them, the first 20 only. Rows and columns are those of the file.
 The codes are `no_books`, `too_large`, `not_utf8`, `bad_quotes`, `bad_header`,

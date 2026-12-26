@@ -167,8 +167,27 @@ amount, converted at the line's rate; only the difference between that and the
 value carried goes to `fx_result`. The payments have to be booked into the
 gateway account first: taking more than it holds is refused. Money put into a
 gateway account from such a line, a second gateway part, paying an invoice or
-bill, and a payout into an account of another currency are not built and are
+bill, and a payout between two foreign currencies are not built and are
 refused.
+
+A payout into the home currency account is coded on that line with one part for
+each currency the gateway paid out. `amount` is what arrived for it, in the home
+currency, `currency`
+and `taken` what left the gateway account. `fee` is what the gateway kept of
+that, in the same currency. A part with a fee also has `feeAccount` and, when
+registered, `tax`, with `reason` and `supplyInfo` as that tax code needs them. A
+part for a payout without a fee leaves `fee` out and has none of those:
+
+```json
+[{ "account": "620", "amount": "1571.40", "currency": "USD",
+   "taken": "1000.00", "fee": "30.00", "feeAccount": "404", "tax": "exempt" }]
+```
+
+The fee is converted at the rate the payout itself shows, 1571.40 for 970.00, so
+30.00 is 48.60, rounded to the nearest cent with a half going down. What the gateway account carried for the 1,000.00, less what
+arrived and the fee, goes to `fx_result`. A part with a minus amount for a fee
+charged in the home currency is coded as on any line, and the parts add up to
+the line.
 
 ## Exchange rates
 

@@ -16,7 +16,7 @@ import type { Due, OpenDocument } from './allocation.ts';
 import type { Annotation } from './annotation.ts';
 import { lockBankAccount } from './lines.ts';
 import { signedAmount } from './statement.ts';
-import { judgeCoding, type Account, type Coding, type Drawn, type Part } from './parts.ts';
+import { judgeCoding, payoutsIn, type Account, type Coding, type Drawn, type Part, type Payouts } from './parts.ts';
 
 export type Match = { key: string; state: State };
 export type Rated = { quoted: string; quote: Quote; date: string; source: string };
@@ -191,11 +191,32 @@ async function foreignValue(client: PoolClient, tenant: string, { line, accounts
     const short = `the gateway account does not hold ${from}: the payment into it has to be booked first`;
     const value = await givenUp(client, tenant, { ...gateway, currency, date, short });
     if (typeof value !== 'bigint') return value;
-    drawn = { ...gateway, value };
+    drawn = { ...gateway, currency, value };
   }
   const foreign = { currency: line.home, toHome: converted, carried, drawn, clearing };
   const { quoted, quote, date: rateDate, source } = rate;
   return { ...foreign, result: holding('fx_result'), rate: { quoted, quote, date: rateDate, source } };
+}
+
+async function payoutValues(client: PoolClient, tenant: string, { line, accounts, parts }: Omit<Valuing, 'maxAgeDays'>) {
+  const payouts = payoutsIn(parts);
+  if (!payouts.length || line.currency !== line.home) return undefined;
+  const holding = (role: string) => accounts.find((account) => account.role === role)?.id;
+  const clearing = holding('fx_clearing');
+  if (!clearing) return refused({ code: 'no_role', message: 'no account has the role fx_clearing: run accounts role first' });
+  const released: Payouts['released'] = new Map();
+  for (const { index, code, currency, taken } of payouts) {
+    const account = accounts.find((each) => each.code === code && each.role === 'gateway_clearing')?.id;
+    if (!account) {
+      released.set(index, 0n);
+      continue;
+    }
+    const short = `the gateway account does not hold this much ${currency} on ${line.date}: the payment into it has to be booked first`;
+    const value = await givenUp(client, tenant, { account, currency, date: line.date, amount: taken, short });
+    if (typeof value !== 'bigint') return value;
+    released.set(index, value);
+  }
+  return { clearing, result: holding('fx_result'), released };
 }
 
 async function contactOf(client: PoolClient, tenant: string, given: Annotation['contact']) {
@@ -231,8 +252,11 @@ async function plan(client: PoolClient, tenant: string, id: string, parts: Part[
   const foreign =
     line.currency === line.home ? undefined : await foreignValue(client, tenant, { line, accounts, parts, maxAgeDays });
   if (foreign && 'refused' in foreign) return foreign;
+  const payouts = await payoutValues(client, tenant, { line, accounts, parts });
+  if (payouts && 'refused' in payouts) return payouts;
   const coding = judgeCoding(parts, {
     foreign,
+    payouts,
     line: { date: line.date, amount, currency: line.currency, bank: line.bank },
     accounts,
     documents: await openDocuments(client, tenant, parts),
@@ -310,7 +334,6 @@ export async function saveCoding(
     }
     if (planned.valued) {
       const { bank, carried } = planned.valued;
-      const { drawn } = planned;
       await client.query(
         `INSERT INTO money_movements (tenant_id, posting_id, account_id, currency, moved_on, foreign_amount, home_amount,
            rate_quoted, rate_quote, rate_date, rate_source)
@@ -320,13 +343,13 @@ export async function saveCoding(
           ...rateColumns(planned),
         ],
       );
-      if (drawn) {
-        await client.query(
-          `INSERT INTO money_movements (tenant_id, posting_id, account_id, currency, moved_on, foreign_amount, home_amount)
-           VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-          [tenant, id, drawn.account, planned.currency, planned.date, String(-drawn.amount), String(-drawn.value)],
-        );
-      }
+    }
+    for (const { account, currency, amount, value } of planned.drawn ?? []) {
+      await client.query(
+        `INSERT INTO money_movements (tenant_id, posting_id, account_id, currency, moved_on, foreign_amount, home_amount)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+        [tenant, id, account, currency, planned.date, String(-amount), String(-value)],
+      );
     }
     const { contact, note } = planned;
     const contactId = contact && (contact.id ?? (await contactFromName(client, tenant, contact.name, now)));
