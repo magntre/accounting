@@ -1,4 +1,5 @@
 import type { Entry, Week } from './hours/hours.ts';
+import type { Entry as Leave, Period } from './leave/leave.ts';
 import type { SessionView } from '../../../payroll-nz/src/views/session.ts';
 import { badAnswer, Api as BrowserApi } from '../../../../libs/web/src/api.ts';
 import { signInRoutes } from '../../../../libs/web/src/routes.ts';
@@ -27,5 +28,20 @@ export class Api extends BrowserApi {
 
   async approveHours(ids: readonly string[]): Promise<void> {
     await this.post('/api/hours/approvals', { ids });
+  }
+
+  async leave(day?: string): Promise<Period> {
+    const query = day === undefined ? '' : `?${new URLSearchParams({ day })}`;
+    const body = (await this.call('GET', `/api/leave${query}`)) as Partial<Period> | undefined;
+    if (typeof body?.from !== 'string' || typeof body.to !== 'string' || !Array.isArray(body.entries) || !Array.isArray(body.mayApprove)) throw badAnswer();
+    return body as Period;
+  }
+
+  async enterLeave(entry: Leave): Promise<void> {
+    await this.post('/api/leave', entry);
+  }
+
+  async approveLeave(ids: readonly string[]): Promise<void> {
+    await this.post('/api/leave/approvals', { ids });
   }
 }

@@ -282,8 +282,9 @@ Hundredths of an hour are strings of up to four digits, and `ids` holds up to
 with the id it corrects. A request that cannot be read answers 400
 `bad_request`, and a user who may not do it 403. What the rules under Hours and
 Leave do not take answers 400 with `error.code` `refused` and the reason in
-`error.details`, such as `already_entered`: a day is entered once, so a request
-sent again adds nothing. None of these answers holds pay.
+`error.details`. A day is entered once and a record corrected once, so a request
+sent again adds nothing: it is refused as `already_entered`, or `not_current`
+for a correction. None of these answers holds pay.
 
 A clerk's permissions are `employees.read`, `hours.read`, `hours.enter`,
 `leave.read` and `leave.enter`. An owner also has `hours.approve`,
@@ -323,8 +324,8 @@ Leave is a day of an employment, its kind and its hours, and may be entered
 ahead. It is kept, corrected and approved as hours are, with one leave record a
 day. Family violence leave is entered, corrected and approved by a user who may
 see sensitive leave; anyone else is shown only that the day is for an owner to
-sort out. The functions are in `src/leave-days/`; the web server calls them,
-and no page or command does yet.
+sort out. The functions are in `src/leave-days/`; the web server calls them for
+the leave page, and no command does.
 
 ## What the pages show
 
@@ -332,7 +333,7 @@ and no page or command does yet.
 eight weeks of leave. Each is a plain function of the records, the employments
 and the user looking, saying what that user may enter, correct and approve. It
 only decides what to offer: the functions that keep a record check again. The
-hours page is in `apps/payroll-nz-web`; no page draws leave yet.
+pages are in `apps/payroll-nz-web`.
 
 ## What a pay run works out
 
