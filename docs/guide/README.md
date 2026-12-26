@@ -19,6 +19,8 @@ Read these in order:
 3. [Chart of accounts](chart-of-accounts.md)
 4. [Opening balances](opening-balances.md)
 
+When you want one: [Authenticator](authenticator.md).
+
 ## The bank and what you are owed
 
 - [Bank accounts](bank-accounts.md)
