@@ -37,6 +37,10 @@ The image is built with `docker build -f apps/accounting/Dockerfile .`.
 | `open-items list --tenant T` | Lists them. |
 | `open-items remove --tenant T --document ID` | Marks one as removed. |
 | `open-items supply-info --tenant T --document ID --held-on D` | Records from which day the tax invoice of a bill is held. |
+| `bills repeat --tenant T --id ID` | Stores a [repeating bill](#repeating-bills) from standard input; with `--revision` changes one. |
+| `bills repeats --tenant T` | Lists them. |
+| `bills due --tenant T` | Makes the drafts that are due. |
+| `bills stop --tenant T --repeat ID` | Stops one; the drafts it made are kept. |
 | `outbox list --tenant T` | Lists what was saved for the ledger, with its state. |
 | `outbox deliver --tenant T` | Sends what is still pending. |
 | `outbox run --tenant-file F` | Keeps sending what is pending, for the tenant whose id the file holds, until `SIGTERM` or `SIGINT`. |
@@ -54,9 +58,9 @@ The image is built with `docker build -f apps/accounting/Dockerfile .`.
 
 Every command but `migrate` and `books restore` runs the checks of `check` first. `setup`, `accounts
 import`, `opening-balances`, `reverse`, `outbox deliver`, `tax post-rounding` and the `users` commands
-that change something accept `--by NAME`, as do `books export`, `books restore`, `books name`, the `bank` commands that change something, `open-items supply-info`, `tax set`, `tax mark-external`, `accounts role`, `gateways set` and `assistants withdraw`.
+that change something accept `--by NAME`, as do `books export`, `books restore`, `books name`, the `bank` commands that change something, `open-items supply-info`, `tax set`, `tax mark-external`, `accounts role`, `gateways set`, `assistants withdraw` and the `bills` commands that change something.
 Only the `users` commands, `assistants withdraw`, `setup` with `--name`, `books name`, `tax set`, `accounts role`, `gateways set`, `tax mark-external`, `tax post-rounding`, `open-items supply-info`, `books export`, `books restore`, `bank code`, `bank convert`, `bank undo`,
-`bank import`, `bank remove-upload`, `bank exclude`, `bank include`, `bank same` and `bank different`
+`bank import`, `bank remove-upload`, `bank exclude`, `bank include`, `bank same`, `bank different`, `bills repeat`, `bills due` and `bills stop`
 record it so far. New Zealand and NZD are the only country and
 home currency so far. Running `setup` again with the same values does nothing;
 with others it is refused. The time zone is an IANA name, such as
@@ -70,3 +74,27 @@ one is given. A change records who made it and when, not the name before.
 
 Exit codes: `0` done, `1` failed or something is not booked, `2` input or settings refused, `3` the check
 refused the database, `4` a comparison found a difference.
+
+## Repeating bills
+
+A repeating bill makes a draft bill on its day. It never approves or books anything: a person checks
+each draft, fills in the supplier's number and approves it. `bills repeat` reads JSON like this:
+
+```json
+{ "supplier": "Example Supplier", "currency": "NZD", "day": 31, "everyMonths": 1,
+  "first": "2027-01-31", "last": null, "dueDays": 14,
+  "lines": [{ "account": "400", "amount": "11500", "taxCode": "standard_purchase", "tax": "1500" }] }
+```
+
+`--id` is a new UUID that you choose, so that running the command again stores nothing twice.
+`last` and `dueDays` may be `null`. Amounts are in cents. `reference` and `note` are optional and go on every draft. A day past the end of
+a month is its last day.
+
+Nothing runs by itself: `bills due` makes every draft due up to today, in the books' time zone, so a
+day missed while the server was off is made afterwards. A template makes one draft a month at most,
+and a discarded draft is not made again. A first date in the past needs `--past`, and may be at most
+60 drafts back. `bills repeats` shows each one with its JSON. To change one, send the whole JSON, edited, with the
+`--revision` shown: a field left out is empty. The drafts
+already due are made first, as the repeating bill was, and the change applies from this month: a month
+that has its draft keeps it, and one without gets it on the new day, even a day already past. A stopped one is not changed. Accounts and tax
+codes are checked when a draft is approved, not when the repeating bill is stored.

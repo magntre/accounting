@@ -13,6 +13,7 @@ export const loadOrder = [
   'accounts',
   'assistant_clients',
   'balance_dates',
+  'bill_repeats',
   'bill_drafts',
   'deliveries',
   'documents',

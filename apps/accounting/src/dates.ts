@@ -27,6 +27,8 @@ export function today(timeZone: string, now: Date): string {
   return new Intl.DateTimeFormat('en-CA', parts).format(now);
 }
 
-export function dayAfter(date: string): string {
-  return new Date(Date.parse(`${date}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+export function addDays(date: string, days: number): string {
+  return new Date(Date.parse(`${date}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
 }
+
+export const dayAfter = (date: string): string => addDays(date, 1);

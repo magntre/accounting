@@ -24,6 +24,7 @@ export const exportedTables = [
   'bank_pending',
   'bank_uploads',
   'bill_drafts',
+  'bill_repeats',
   'books',
   'contacts',
   'credit_lines',
