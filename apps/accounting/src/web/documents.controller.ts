@@ -1,5 +1,5 @@
 import { Body, Controller, Get, HttpCode, Inject, Param, Post, Query, Req } from '@nestjs/common';
-import { documentShows, routes, type CreditPlan, type DocumentDetail, type DocumentList, type DocumentShow } from '../../../../libs/api/src/routes.ts';
+import { documentShows, routes, type BillPaymentPlan, type CreditPlan, type DocumentDetail, type DocumentList, type DocumentShow } from '../../../../libs/api/src/routes.ts';
 import { readNote } from '../bank/annotation.ts';
 import { placeOf } from '../bank/pages.ts';
 import type { Send } from '../books/submit-opening.ts';
@@ -7,10 +7,11 @@ import { Database } from '../database/database.ts';
 import { addCredit, planCredit, readCredit, readCreditPlan } from '../documents/credits.ts';
 import type { Kind } from '../documents/items.ts';
 import { documentDetail, documentList } from '../documents/pages.ts';
-import { payOther, readOtherPayment, undoOtherPayment } from '../documents/paid-other.ts';
+import { payOther, planOtherPayment, readOtherPayment, undoOtherPayment } from '../documents/paid-other.ts';
 import { voidBill } from '../documents/void.ts';
+import type { Refused } from '../refusal.ts';
 import type { Reads } from '../reports/trial-balance.ts';
-import { sendPending } from './books.controller.ts';
+import { flag, sendPending } from './books.controller.ts';
 import { ApiError, rejected } from './errors.ts';
 import { Needs } from './needs.ts';
 import { requestedLate } from './late.ts';
@@ -18,10 +19,10 @@ import { allowed, payBills, readPurchases, readSales, undoCodings, voidBills, wr
 import { ledgerReads } from './reports.controller.ts';
 import type { SignedInRequest } from './session.controller.ts';
 
-function answered(result: Awaited<ReturnType<typeof payOther>>): { id: string } {
+function answered<T extends object>(result: T | Refused | undefined): T {
   if (result === undefined) throw new ApiError('not_found');
   if ('refused' in result) throw rejected(result);
-  return result;
+  return result as T;
 }
 
 @Controller()
@@ -89,13 +90,15 @@ export class DocumentsController {
     @Param('id') id: string,
     @Query() query: Record<string, unknown>,
     @Body() body: unknown,
-  ): Promise<{ id: string }> {
+  ): Promise<{ id: string } | BillPaymentPlan> {
     if (Buffer.isBuffer(body)) throw new ApiError('unsupported_media_type');
+    const dryRun = flag(query.dryRun);
     const asked = readOtherPayment(body);
     if (!asked) throw new ApiError('bad_request');
     const { tenant, user } = request.session!;
     const late = await requestedLate(this.#database, this.#ledger, tenant, query.bookOn);
     const given = { by: { user }, now: new Date(), ...late };
+    if (dryRun) return answered(await planOtherPayment(this.#database, tenant, id, asked, given));
     return answered(await payOther(this.#database, this.#send, tenant, id, asked, given));
   }
 

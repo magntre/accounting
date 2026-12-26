@@ -858,6 +858,13 @@ export type Moved = {
 };
 export type JournalPlan = { date: string; tax: { row: number; code: string; tax: Money }[]; moved?: Moved };
 export type JournalUndoPlan = { moved?: Moved };
+export type BillPaymentPlan = {
+  date: string;
+  entry: EntryLineView[];
+  tax: { row: number; code: string; net: Money; tax: Money; gross: Money }[];
+  dueDay?: string;
+  moved?: Moved;
+};
 export type JournalSaved = { journal: JournalEntry };
 export type JournalChoices = {
   registered: boolean;

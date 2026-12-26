@@ -487,6 +487,7 @@ test('a journal and its undo are judged by the ledger’s lock and the day named
           if (text.startsWith('SELECT FROM postings WHERE tenant_id')) return { rows: [], rowCount: 0 };
           if (text.startsWith('SELECT l.bank_account_id')) return { rows: [{}] };
           if (text.startsWith('SELECT p.state, m.released_at')) return { rows: [{ state: 'booked', released: false, undone: false }] };
+          if (text.startsWith('SELECT m.released_at IS NULL')) return { rows: [{ same: true, stands: true }] };
           if (text.startsWith('INSERT INTO postings')) saved.push(values!.slice(3));
           if (text.startsWith('INSERT INTO')) return { rows: [], rowCount: 1 };
           return client.query(text);
@@ -522,6 +523,11 @@ test('a journal and its undo are judged by the ledger’s lock and the day named
     assert.deepEqual(JSON.parse((await post('f', `${undo}?dryRun=true&bookOn=2026-04-01`)).body), { moved });
     const bill = await send('POST', `/api/purchases/drafts/${draft.id}/approve/plan`, { ...json, cookie: `__Host-session=${'p'.repeat(43)}` }, '{"revision":1}');
     assert.deepEqual(JSON.parse(bill.body).moved, moved);
+    const paid = { id: randomUUID(), date: '2026-03-28', account: '900', amount: '4600' };
+    const payOther = (letter: string, query: string) =>
+      send('POST', `/api/purchases/bills/${randomUUID()}/paid-other${query}`, { ...json, cookie: `__Host-session=${letter.repeat(43)}` }, JSON.stringify(paid));
+    assert.deepEqual(details(await payOther('Q', '?dryRun=true')), [{ code: 'payment_exists', value: paid.id }]);
+    assert.deepEqual(JSON.parse((await payOther('R', '')).body), { id: paid.id });
     original.undone = true;
     assert.deepEqual(JSON.parse((await post('f', `${undo}?dryRun=true&bookOn=2026-04-01`)).body), {});
     original.undone = false;
@@ -1504,6 +1510,7 @@ test('a draft bill holds only fields that were checked, whatever the body also c
   const payment = { id: randomUUID(), date: '2027-04-02', account: '900', amount: '4600' };
   assert.equal(await pay('pay-bad', { ...payment, amount: '46.00' }), 400);
   assert.equal(await pay('pay-day', payment, '?bookOn=soon'), 400);
+  assert.equal(await pay('pay-flag', payment, '?dryRun=yes'), 400);
   const planned = (await send('POST', `/api/purchases/drafts/${randomUUID()}/approve/plan`, { ...asSession('plan-unknown'), ...json }, '{"revision":1}')).status;
   assert.equal(planned, 404);
   const unread = await send('POST', `/api/purchases/drafts/${randomUUID()}/approve/plan`, { ...asSession('plan-unread'), ...json }, '{}');
