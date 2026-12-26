@@ -6,7 +6,7 @@ import { refused, type Refused } from '../refusal.ts';
 import type { By } from '../tax/settings.ts';
 import { readDelivery, type Delivery, type DeliveryRequest } from './delivery.ts';
 import type { IntakeReason, Verdict } from './intake.ts';
-import { recordSale } from './record.ts';
+import { NoRoleAccount, recordSale } from './record.ts';
 import { latestDate } from './service.ts';
 import { keepDelivery, lockInvoice } from './store.ts';
 
@@ -134,21 +134,24 @@ export async function releaseHeld(
   note: string,
   by: By,
 ): Promise<Verdict | Refused> {
-  return (
-    judgeNote(note) ??
-    database.withTenant(tenant, async (client) => {
-      await lockInvoice(client, tenant, invoiceId);
-      const item = await itemOf(client, tenant, invoiceId, by.now);
-      if (!item) return notHeld;
-      if (item.content !== content) return heldChanged;
-      const book = (within: PoolClient, sent: Delivery, payments: string[]) => recordSale(within, tenant, sent, payments);
-      const verdict = await keepDelivery(client, tenant, item.caller, item.delivery, item.body, book, { again: true });
-      if (verdict.outcome === 'ACCEPTED' || verdict.outcome === 'UNCHANGED') {
-        await resolve(client, tenant, item, 'released', note, by);
-      }
-      return verdict;
-    })
-  );
+  const bad = judgeNote(note);
+  if (bad) return bad;
+  const released = database.withTenant(tenant, async (client) => {
+    await lockInvoice(client, tenant, invoiceId);
+    const item = await itemOf(client, tenant, invoiceId, by.now);
+    if (!item) return notHeld;
+    if (item.content !== content) return heldChanged;
+    const book = (within: PoolClient, sent: Delivery, payments: string[]) => recordSale(within, tenant, sent, payments);
+    const verdict = await keepDelivery(client, tenant, item.caller, item.delivery, item.body, book, { again: true });
+    if (verdict.outcome === 'ACCEPTED' || verdict.outcome === 'UNCHANGED') {
+      await resolve(client, tenant, item, 'released', note, by);
+    }
+    return verdict;
+  });
+  return released.catch((error: unknown) => {
+    if (!(error instanceof NoRoleAccount)) throw error;
+    return refused({ code: 'no_role', value: error.role, message: error.message });
+  });
 }
 
 export async function dismissHeld(

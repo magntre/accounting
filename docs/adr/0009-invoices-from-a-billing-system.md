@@ -27,7 +27,10 @@ and their payments. The contract is `magntre.invoices.v1`, whose page is
   with the role `sales` with the net and `tax_pending` with the tax. A payment
   debits the gateway's account, credits `receivable`, and moves its share of the
   tax to `tax`.
-- An invoice number, and a payment id for its gateway, is taken once.
+- An invoice number, and a payment id for its gateway, is taken once. The
+  number of an open item is taken too.
+- While an account role that a delivery needs has no account, the delivery is
+  answered `UNAVAILABLE` with the role named, and nothing of it is kept.
 - An invoice open at the opening date takes over the one open item that has its
   number, currency and open amount and that no bank line pays: the item gets the
   sender's id, its only change.

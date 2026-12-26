@@ -733,8 +733,7 @@ formula. Numbers, such as `-5`, are written as they are. A text that itself
 started with `'` is written unchanged, so the two cannot be told apart.
 
 Every table is read from one snapshot of the database, so the export is of one
-moment, just after it `began`. The ledger's own journal is kept by the ledger and
-is not in it. It fails past 4 GiB or with more than 65,533 files of
+moment, just after it `began`. It fails past 4 GiB or with more than 65,533 files of
 rows (about 13 million rows). Each export is noted in the events as `exported`,
 by the name in `--by`, when it starts, whether or not it finishes; the note is in
 the file too.
@@ -742,6 +741,14 @@ the file too.
 Until it ends, the database cannot clear away rows changed since it started, and
 an upgrade that changes a table fails and has to be run again. Do not run the two
 together.
+
+The journal is kept by the ledger, so the command needs the [ledger and core settings](#settings) that posting
+needs, and the grant of `ledger.read`. It reads the journal just before the database, a page at a time, and checks that the
+balances of the ledger did not change meanwhile. If they did three times running, if an entry was booked before
+the database was read, or if the ledger does not answer, the command fails and leaves no file. `--without-ledger` writes the export without the journal and the trial
+balances, for when the ledger is gone. The manifest says under `ledger` whether they are `included`, and how many
+`postingsNotBooked` there are: bookings the books do not show as booked. The journal is what
+the ledger holds, so one of them is in it only if the ledger took it and the books have not heard yet.
 
 The command creates the file itself, readable by its owner alone, refuses to
 overwrite one, and removes it if the export fails or is stopped with `SIGINT` or
@@ -768,8 +775,11 @@ the name, accepted or not: see its status. It is the whole return again, except
 for a period filed elsewhere, where it is the change only and says `change only`.
 `plain/0-read-me.txt` says what every column holds,
 and `manifest.json` lists each under `plain` with its `name`, `rows`, `sha256`
-and `bytes`. The journal
-has no readable file yet, and nothing reads the zip back in.
+and `bytes`. Nothing reads the zip back in.
+
+The journal is in `plain/7-journal.csv`, every entry of the ledger by date. `plain/8-trial-balances.csv` holds
+the balances at the end of each financial year and on the day of the export, added up from that journal; an
+entry dated after that day is in the journal only.
 
 | File | Columns |
 |---|---|
@@ -779,6 +789,8 @@ has no readable file yet, and nothing reads the zip back in.
 | `plain/4-bank-transactions.csv` | `account code,account name,date,description,currency,amount,left out because` |
 | `plain/5-gst-returns.csv` | `period start,period end,version,status,filed on,requested on,decided on,reference,note` |
 | `plain/6-gst-return-<period end>.csv` | `row,box,value,period start,period end,late reason,date,code,net,tax,gross,currency,document kind,number,party,description,entry id,document id,bank line id` |
+| `plain/7-journal.csv` | `date,entry,account code,account name,description,contact,document,currency,debit,credit` |
+| `plain/8-trial-balances.csv` | `date,account code,account name,currency,debit,credit` |
 
 For example, `plain/3-unpaid-invoices-and-bills.csv` with invented figures:
 
@@ -1495,7 +1507,7 @@ the ledger for it: see the
 |---|---|
 | `ledger.ledgers` | `setup` |
 | `ledger.accounts`, `ledger.post` | `opening-balances --book`, `outbox deliver`, `outbox run`, `serve` |
-| `ledger.read` | `outbox verify`, the reports of `serve`; `outbox deliver`, `outbox run` and `serve` to send the reversal of a pay run |
+| `ledger.read` | `books export`, `outbox verify`, the reports of `serve`; `outbox deliver`, `outbox run` and `serve` to send the reversal of a pay run |
 
 Each call to the ledger is logged on standard error with the command, the tenant,
 the method and the status; `serve` logs it with its other lines, on standard output.
