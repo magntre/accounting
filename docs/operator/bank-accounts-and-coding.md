@@ -157,8 +157,18 @@ sends it. Money the
 ledger refused, or holds differently (`conflicted` in `outbox list`), is not
 counted as held. `bank undo` of money in is refused when it would
 leave the account short on any day since, as it has been paid out: undo the
-payment first. Paying an invoice or bill, and coding to a gateway
-clearing account, are not built for these lines and are refused.
+payment first.
+
+A payout from a gateway clearing account into the bank account of the same
+currency is coded to that account, with the amount taken out of it. It is your
+own money moving, so it keeps the value the gateway account carries it at and
+makes no gain or loss. A fee kept from the payout is a second part with a minus
+amount, converted at the line's rate; only the difference between that and the
+value carried goes to `fx_result`. The payments have to be booked into the
+gateway account first: taking more than it holds is refused. Money put into a
+gateway account from such a line, a second gateway part, paying an invoice or
+bill, and a payout into an account of another currency are not built and are
+refused.
 
 ## Exchange rates
 
