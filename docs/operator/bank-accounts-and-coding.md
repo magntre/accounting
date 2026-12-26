@@ -2,7 +2,9 @@
 
 The commands use `books` and `$MAGNTRE_HOME` as set up under
 [Books](../../deploy/README.md#books) for the installation bundle. `<tenant>` is
-the id in `$MAGNTRE_HOME/tenant`.
+the id in `$MAGNTRE_HOME/tenant`. Tried on commit `7aede660`, 2026-12-27, with
+files and commands only: no payout from a gateway, no line from a bank feed and no
+locked period.
 
 ## Bank accounts and statement files
 
@@ -22,6 +24,14 @@ lines count. Enter the opening balances first: that date is then the day after
 theirs, since the balances hold everything before. Books with no opening entry
 need `--first-date D` for their first bank account, and an opening entry booked
 later must be dated the day before D. The first date cannot be changed.
+
+To see the accounts, and the lines of one with the id of each line and of its
+upload:
+
+```sh
+books bank list --tenant <tenant>
+books bank lines --tenant <tenant> --account 100
+```
 
 ### The mapping
 
@@ -145,7 +155,8 @@ to it. Money in is positive:
 `account` is a code of the chart, and never a bank account: a transfer between
 own accounts is coded on each side to a transit account. Where the books are
 registered for GST on the line's date, each part names a tax code from `tax
-show`, and none is chosen for you. `zero_sale` also takes a `reason`. A purchase
+show`, and none is chosen for you. `zero_sale` also takes a `reason`:
+`exported_goods`, `service_to_non_resident`, `going_concern` or `land`. A purchase
 with tax says whether the supply information is held: `"supplyInfo": "held"` or
 `"not_held"`; where its tax rounds to nothing it may, and nothing is recorded.
 The tax is taken out of the amount and goes to the account with the role `tax`.
