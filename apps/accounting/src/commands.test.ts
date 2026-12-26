@@ -230,3 +230,25 @@ test('the ledger check reads the books of the tenant from the ledger, and a refu
     assert.deepEqual(asked, expected);
   }
 });
+
+test('the settled check names each document marked wrongly and fails, and passes when none is', async () => {
+  const tenant = '3f2b1c4a-9d8e-4f7a-b6c5-1a2b3c4d5e6f';
+  const cases = [
+    [[], exit.done, /^every document is marked as its payments add up$/],
+    [[{ id: 'd1', marked: '2026-01-01', day: null }], exit.failed, /^document d1 is marked 2026-01-01 and adds up to open$/],
+  ] as const;
+  for (const [found, code, message] of cases) {
+    const { output, lines } = capture();
+    const fake = database(() => {});
+    const host: Host = {
+      ...fake.host,
+      open: async (needs) => {
+        const services = await fake.host.open(needs);
+        services.database.withTenant = async <T>() => found as T;
+        return services;
+      },
+    };
+    assert.equal(await run(['books', 'settled-check', '--tenant', tenant], {}, output, host), code);
+    assert.match(lines.join(), message);
+  }
+});

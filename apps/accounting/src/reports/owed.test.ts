@@ -90,7 +90,7 @@ const answering = (opened: string | undefined, documents: Stored[]) =>
         query: async (text: string) => {
           if (text.startsWith('SELECT ledger_id')) return { rows: [{ ledgerId: 'ledger', currency: 'NZD' }] };
           if (text.startsWith('SELECT a.id')) return { rows: chart };
-          if (text.startsWith('WITH payments')) return { rows: documents };
+          if (text.includes('WHERE open')) return { rows: documents };
           if (text.startsWith('SELECT p.posting_date')) return { rows: opened ? [{ date: opened }] : [] };
           return { rows: [] };
         },

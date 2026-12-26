@@ -130,20 +130,6 @@ const listed = `d.id, d.kind, d.number, d.party, d.document_date::text AS date, 
 
 const sentBy = `LEFT JOIN sent_invoices s ON s.tenant_id = d.tenant_id AND s.source_id = d.source_id`;
 
-export const everyOpenOn = `WITH payments AS (${payments(() => '')}
-  ), paid AS (SELECT document_id, ${sums} FROM payments GROUP BY document_id)
-  SELECT ${listed}, sum(l.gross)::text AS total, coalesce(paid.amount, 0)::text AS paid,
-    coalesce(paid.unbooked, 0)::text AS "notBooked"
-  FROM documents d JOIN document_lines l ON l.tenant_id = d.tenant_id AND l.document_id = d.id
-  LEFT JOIN paid ON paid.document_id = d.id
-  ${sentBy}
-  WHERE d.tenant_id = $1 AND d.removed_at IS NULL AND d.document_date <= $2
-  GROUP BY d.tenant_id, d.id, s.due_date, paid.amount, paid.unbooked
-  HAVING sum(l.gross) <> coalesce(paid.amount, 0) OR paid.unbooked IS NOT NULL`;
-
-export const openOn = `${everyOpenOn}
-  LIMIT ${mostDocuments + 1}`;
-
 const standing = (documents: string) => `SELECT ${listed}, d.source_id IS NOT NULL AS sent, coalesce(line.total, 0)::text AS total,
     coalesce(paid.amount, 0)::text AS paid, coalesce(paid.unbooked, 0)::text AS "notBooked",
     line.total IS NOT NULL AND (line.total <> coalesce(paid.amount, 0) OR paid.unbooked IS NOT NULL) AS open
@@ -154,6 +140,15 @@ const standing = (documents: string) => `SELECT ${listed}, d.source_id IS NOT NU
   CROSS JOIN LATERAL (SELECT ${sums}
     FROM (${payments((row) => ` AND ${row}.document_id = d.id`)}) own) paid
   ORDER BY d.document_date DESC, d.id DESC`;
+
+const unsettled = `SELECT * FROM documents WHERE tenant_id = $1 AND removed_at IS NULL AND document_date <= $2
+      AND (settled_on IS NULL OR settled_on > $2)`;
+
+export const everyOpenOn = `SELECT id, kind, number, party, date, "dueDate", currency, total, paid, "notBooked"
+  FROM (${standing(unsettled)}) d WHERE open`;
+
+export const openOn = `${everyOpenOn}
+  LIMIT ${mostDocuments + 1}`;
 
 const held = 'SELECT * FROM documents WHERE tenant_id = $1 AND removed_at IS NULL AND document_date <= $2';
 

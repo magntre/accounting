@@ -47,6 +47,10 @@ whose file has changed, a new file numbered before an applied one, a second
 `migrate` running at the same time, and a superuser or a role that bypasses
 row-level security.
 
+The migration that marks paid invoices and bills reads each of them once. Until it
+ends, invoices, bills, their payments, bank matches and bookings can be neither
+read nor written: about 25 seconds for 100,000 invoices and bills.
+
 Nothing that was sent to the ledger is removed from this database. Keep its
 backups for as long as the ledger's go back.
 
