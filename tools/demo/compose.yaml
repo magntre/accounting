@@ -19,6 +19,7 @@ services:
       DEMO_SIGNIN_PORT: ${DEMO_SIGNIN_PORT:?}
     volumes:
       - ../tools/demo:/demo/tools/demo:ro
+      - ${MAGNTRE_HOME:?}/demo/caller.secret:/demo/caller.secret:ro
       - ${MAGNTRE_HOME:?}/web/server.pem:/web/server.pem:ro
       - ${MAGNTRE_HOME:?}/tenant:/tenant:ro
 
