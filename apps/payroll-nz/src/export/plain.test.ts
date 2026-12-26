@@ -18,11 +18,12 @@ test('a pay is written by code and name, in dollars, with its other deductions a
     kiwisaverEmployer: nzd(3500n),
     esct: nzd(612n),
   });
-  const cells = row('4-pays', { date: '2027-04-09', from: '2027-04-01', to: '2027-04-07', approved: 'yes', replaced: 'no', pay });
+  const cells = row('4-pays', { date: '2027-04-09', from: '2027-04-01', to: '2027-04-07', approved: 'yes', replaced: 'no', pay, alternative: '2027-04-02' });
   assert.equal(cells.length, plainFiles[3]!.columns.length);
   assert.deepEqual(cells.slice(0, 8), ['2027-04-09', '2027-04-01', '2027-04-07', 'E1', 'Invented', 'Cook', 'yes', 'no']);
+  assert.equal(cells.at(-1), '2027-04-02');
   assert.deepEqual(
-    cells.slice(8).map((cell) => (cell as { number: string }).number),
+    cells.slice(8, -1).map((cell) => (cell as { number: string }).number),
     ['1000.05', '120.00', '0.00', '35.00', '10.05', '835.00', '35.00', '6.12'],
   );
 });

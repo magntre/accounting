@@ -22,7 +22,7 @@ export type StoredRun = {
   readonly netCents: string;
 };
 
-export type StoredPay = { readonly employmentId: string; readonly pay: CalculatedPay };
+export type StoredPay = { readonly employmentId: string; readonly pay: CalculatedPay; readonly alternativeDates: readonly string[] };
 
 const total = (field: 'gross' | 'net') => `coalesce(sum((p.pay->'${field}'->'minor'->>'$bigint')::numeric), 0)::text`;
 
@@ -70,8 +70,9 @@ export function readRun(
     const { rows } = await client.query<StoredRun>(`${runs('pay_runs')} AND r.id = $2 ${grouped}`, [actor.tenant, id]);
     const [run] = rows;
     if (!run) return refused('unknown_run', 'there is no such run');
-    const pays = await client.query<{ employmentId: string; pay: string }>(
-      'SELECT employment_id AS "employmentId", pay::text AS pay FROM pay_run_pays WHERE tenant_id = $1 AND run_id = $2',
+    const pays = await client.query<{ employmentId: string; pay: string; alternativeDates: string[] }>(
+      `SELECT employment_id AS "employmentId", pay::text AS pay, alternative_dates::text[] AS "alternativeDates"
+       FROM pay_run_pays WHERE tenant_id = $1 AND run_id = $2`,
       [actor.tenant, id],
     );
     const named = await client.query<{ employerName: string | null }>(
@@ -80,7 +81,7 @@ export function readRun(
     );
     return {
       run,
-      pays: pays.rows.map(({ employmentId, pay }) => ({ employmentId, pay: readBack<CalculatedPay>(pay) })),
+      pays: pays.rows.map(({ pay, ...rest }) => ({ ...rest, pay: readBack<CalculatedPay>(pay) })),
       employerName: named.rows[0]!.employerName,
     };
   });

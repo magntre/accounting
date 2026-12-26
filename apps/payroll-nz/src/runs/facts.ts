@@ -15,9 +15,15 @@ export async function runFacts(client: PoolClient, tenant: string, from: Calenda
      FROM employments m JOIN employees e ON e.tenant_id = m.tenant_id AND e.id = m.employee_id
      WHERE m.tenant_id = $1 ORDER BY e.code, m.starts, m.role`,
   );
-  const terms = await rows<{ employmentId: string; dated: string; rate: string; ratePer: string; payCycle: Terms['payCycle'] }>(
+  const terms = await rows<{ employmentId: string; dated: string; rate: string; ratePer: string; payCycle: Terms['payCycle']; workPattern: string }>(
     `SELECT employment_id AS "employmentId", dated::text AS dated, rate_cents::text AS rate, rate_per AS "ratePer",
-       pay_cycle AS "payCycle" FROM terms WHERE tenant_id = $1`,
+       pay_cycle AS "payCycle", work_pattern AS "workPattern" FROM terms WHERE tenant_id = $1`,
+  );
+  const answers = await rows<{ employmentId: string; date: string; working: boolean }>(
+    `SELECT d.employment_id AS "employmentId", d.day::text AS date, d.working FROM working_day_answers d
+     WHERE d.tenant_id = $1 AND d.day BETWEEN $2::date - 7 AND $3
+       AND NOT EXISTS (SELECT FROM working_day_answers n WHERE n.tenant_id = d.tenant_id AND n.replaces = d.id)`,
+    [tenant, from, to],
   );
   const declarations = await rows<Dated<Declared, 'received'> & { person: string; esct: string | null }>(
     `SELECT employee_id AS person, received::text AS received, tax_code AS "taxCode", kiwisaver, kiwisaver_rate AS rate,
@@ -48,7 +54,13 @@ export async function runFacts(client: PoolClient, tenant: string, from: Calenda
       bornOn: parseDate(born),
       terms: terms
         .filter((one) => one.employmentId === id)
-        .map(({ dated, rate, ratePer, payCycle }) => ({ dated: parseDate(dated), rateCents: BigInt(rate), ratePer, payCycle })),
+        .map(({ dated, rate, ratePer, payCycle, workPattern }) => ({
+          dated: parseDate(dated),
+          rateCents: BigInt(rate),
+          ratePer,
+          payCycle,
+          workPattern,
+        })),
       declarations: declarations
         .filter((one) => one.person === person)
         .map(({ received, taxCode, kiwisaver, rate, esct }) => ({
@@ -70,6 +82,7 @@ export async function runFacts(client: PoolClient, tenant: string, from: Calenda
       leave: leave
         .filter((one) => one.employmentId === id)
         .map(({ id: record, date, kind, approved }) => ({ id: record, date: parseDate(date), kind, approved })),
+      answers: new Map(answers.filter((one) => one.employmentId === id).map((one) => [parseDate(one.date), one.working])),
     })),
   };
 }
