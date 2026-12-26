@@ -1,6 +1,7 @@
 import { afterNextRender, Component, computed, ElementRef, inject, Injector, input, output, type OnInit } from '@angular/core';
 import { formatFigure } from '../../../../../libs/web/src/format.ts';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
+import { movedDay, movedWords } from '../moved-words.ts';
 import { API } from '../services.ts';
 import { BookingComponent } from './booking.component.ts';
 import type { AppliedRate } from '../../../../../libs/api/src/routes.ts';
@@ -108,6 +109,13 @@ let entries = 0;
             </app-notice>
           }
           @if (now.plan; as plan) {
+            @if (plan.moved; as moved) {
+              <app-notice>
+                @for (words of movedWords(moved, plan.date); track $index) {
+                  <span>{{ words }}</span>
+                }
+              </app-notice>
+            }
             <app-booking caption="What will be booked" [entry]="plan.entry" [decimals]="line().decimals" aria-live="polite" />
             @if (plan.rate; as rate) {
               <p class="muted">{{ rateText(rate, plan) }}</p>
@@ -129,7 +137,7 @@ let entries = 0;
             }
           }
           <div class="actions">
-            <button type="submit" class="go" [disabled]="now.busy">{{ now.plan ? 'Book' : 'Show what will be booked' }}</button>
+            <button type="submit" class="go" [disabled]="now.busy">{{ !now.plan ? 'Show what will be booked' : now.plan.moved ? 'Book on ' + movedDay(now.plan.moved.bookedOn) : 'Book' }}</button>
             <button type="button" [disabled]="now.busy" (click)="store.split()">Split</button>
             <button type="button" class="quiet" (click)="closed.emit()">Close</button>
           </div>
@@ -202,6 +210,8 @@ export class EntryComponent implements OnInit {
     return { fits, options: options(now.choices, fits, this.line().decimals) };
   });
   protected readonly named = named;
+  protected readonly movedWords = movedWords;
+  protected readonly movedDay = movedDay;
   readonly #api = inject(API);
   readonly #host = inject<ElementRef<HTMLElement>>(ElementRef);
   readonly #injector = inject(Injector);

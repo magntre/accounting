@@ -6,7 +6,10 @@ back**: the books add an opposite entry, and you code the line again.
 1. Open **Bank**, then **Lines to code**.
 2. Untick **Only lines still to code**.
 3. Choose the coded line.
-4. Press **Take back**. It acts at once, without asking you to confirm.
+4. Press **Take back**. It acts at once, without asking you to confirm, unless
+   the books are locked for the day the line was booked. Then nothing is taken
+   back yet: the page says so, and you press **Take back, booked on** the first
+   day that is open.
 5. The page says **Being taken back**. Press **Check again**, and once the form
    is back, [code the line](coding-bank-lines.md) again.
 

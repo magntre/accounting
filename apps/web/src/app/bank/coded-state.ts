@@ -1,13 +1,13 @@
 import { signal } from '@angular/core';
 import { ApiError, type Api } from '../api.ts';
-import { lineCoding, undoCoding, type Coding } from './coding-api.ts';
+import { checkCodingUndo, lineCoding, undoCoding, type Coding, type Moved } from './coding-api.ts';
 import { undoProblems } from './coding-texts.ts';
 
 export type CodedState =
   | { readonly kind: 'loading' }
   | { readonly kind: 'failed' }
   | { readonly kind: 'open' }
-  | { readonly kind: 'coded'; readonly coding: Coding; readonly problems: readonly string[]; readonly busy: boolean };
+  | { readonly kind: 'coded'; readonly coding: Coding; readonly moved?: Moved; readonly problems: readonly string[]; readonly busy: boolean };
 
 function failure(error: unknown): ApiError {
   if (error instanceof ApiError) return error;
@@ -27,7 +27,7 @@ export class CodedStore {
 
   async load(problems: readonly string[] = []): Promise<void> {
     const now = this.#state();
-    if (now.kind === 'coded') this.#state.set({ ...now, busy: true });
+    if (now.kind === 'coded') this.#state.set({ ...now, moved: undefined, busy: true });
     else this.#state.set({ kind: 'loading' });
     try {
       const coding = await lineCoding(this.#api, this.#line);
@@ -43,12 +43,19 @@ export class CodedStore {
     const now = this.#state();
     if (now.kind !== 'coded' || now.busy) return;
     this.#state.set({ ...now, problems: [], busy: true });
+    let { moved } = now;
+    let sent = false;
     try {
-      await undoCoding(this.#api, this.#line, now.coding.key);
+      if (!moved) {
+        moved = await checkCodingUndo(this.#api, this.#line, now.coding.key);
+        if (moved) return this.#state.set({ ...now, moved, problems: [], busy: false });
+      }
+      sent = true;
+      await undoCoding(this.#api, this.#line, now.coding.key, moved?.bookedOn);
     } catch (error) {
       const found = failure(error);
       if (found.details.length) return this.load(undoProblems(found));
-      this.#state.set({ ...now, problems: undoProblems(found), busy: false });
+      this.#state.set({ ...now, problems: undoProblems(found, sent), busy: false });
       return;
     }
     await this.load();

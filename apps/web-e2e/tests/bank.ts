@@ -121,14 +121,14 @@ export async function standIn(page: Page): Promise<void> {
       if (request.method() === 'POST') attached.push({ id: 'f', name: decodeURIComponent(request.headers()['file-name']!), type: 'application/pdf', bytes: 2400, addedAt: '2026-03-20T12:00:00Z' });
       return route.fulfill({ json: { id: 'f', added: true, files: attached, storage: { usedBytes: 2400, quotaBytes: 1_000_000, nearlyFull: false } } });
     }
-    if (pathname === '/api/bank/lines/a/coding/undo') undone = true;
+    if (pathname === '/api/bank/lines/a/coding/undo' && !search) undone = true;
     if (pathname === '/api/bank/lines/d/excluded') return route.fulfill({ json: route.request().postDataJSON() });
     if (pathname === '/api/bank/lines/c/held') {
       const candidates = [{ ...newest[2], id: 'g', date: '2026-03-11', description: 'ACCOUNT FEE MARCH', held: false }];
       return route.fulfill({ json: route.request().method() === 'GET' ? { candidates } : {} });
     }
     const json =
-      pathname === '/api/bank/lines/a/coding/undo' ? { undo: { state: 'booked' } } : pathname === '/api/bank/lines/a/coding' ? (undone ? { coding: null } : coded) : answers[pathname + search];
+      pathname === '/api/bank/lines/a/coding/undo' ? (search ? {} : { undo: { state: 'booked' } }) : pathname === '/api/bank/lines/a/coding' ? (undone ? { coding: null } : coded) : answers[pathname + search];
     return json ? route.fulfill({ json }) : route.fulfill({ status: 404 });
   });
 }

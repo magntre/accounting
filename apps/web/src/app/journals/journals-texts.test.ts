@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ApiError } from '../api.ts';
 import type { Journal } from './journals-api.ts';
-import { movedWords, problems, stateWords, total, undoRefused } from './journals-texts.ts';
+import { problems, stateWords, total, undoRefused } from './journals-texts.ts';
+import { movedWords } from '../moved-words.ts';
 
 const nzd = (amount: string) => ({ amount, currency: 'NZD' });
 const journal: Journal = {

@@ -106,3 +106,18 @@ test('a line is coded by keyboard, then all lines are walked and older ones aske
   await expect(rows.nth(5)).toContainText('30 Dec 2025');
   await expect(page.getByRole('button', { name: 'Show older lines' })).toHaveCount(0);
 });
+
+test('asked about a later day, Enter again takes nothing back', async ({ page }) => {
+  await standIn(page);
+  await page.route(/\/coding\/undo\?dryRun=true$/, (route) => route.fulfill({ json: { moved: { bookedOn: '2026-04-01' } } }));
+  await page.goto('/bank/lines');
+  await page.getByLabel('Only lines still to code').uncheck();
+  const first = page.locator('tbody tr.line').first();
+  await first.press('Enter');
+  await page.getByRole('button', { name: 'Take back' }).press('Enter');
+  await expect(page.getByRole('button', { name: 'Take back, booked on 1 Apr 2026' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Close' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(first).toBeFocused();
+  await expect(first).toContainText('Coded');
+});

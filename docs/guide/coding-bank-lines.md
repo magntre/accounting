@@ -24,6 +24,11 @@ the top of **Lines to code** leads there.
 
 Open a coded line to read what was booked, with its name and note.
 
+When the books are locked for the date of the line, **Show what will be booked**
+says so, and the button reads **Book on** with the first day that is open. The
+line keeps its date, and reports up to the day before stay as they are. The page
+says more about [a date the books are locked for](journals.md#a-date-the-books-are-locked-for).
+
 ## Tax codes
 
 | Tax code | For |

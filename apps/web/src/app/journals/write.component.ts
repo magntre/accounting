@@ -5,7 +5,7 @@ import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts
 import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 import { API } from '../services.ts';
 import { codesFor } from './journal-draft.ts';
-import { movedWords } from './journals-texts.ts';
+import { movedWords } from '../moved-words.ts';
 import type { JournalChoices } from './journals-api.ts';
 import { journalSession } from './session.ts';
 import { UnlockComponent } from './unlock.component.ts';
