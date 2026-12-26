@@ -54,6 +54,8 @@ export const routes = {
   purchaseBills: 'api/purchases/bills',
   purchaseBill: 'api/purchases/bills/:id',
   purchaseBillVoid: 'api/purchases/bills/:id/void',
+  purchaseBillPaidOther: 'api/purchases/bills/:id/paid-other',
+  purchaseBillPaidOtherUndo: 'api/purchases/bills/:id/paid-other/:payment/undo',
   purchaseBillFiles: 'api/purchases/bills/:id/files',
   purchaseBillFileRemove: 'api/purchases/bills/:id/files/:file/remove',
   purchaseRepeats: 'api/purchases/repeats',
@@ -218,7 +220,7 @@ export type Imported = { added: number; renamed: number; unchanged: number };
 
 export type Money = { amount: string; currency: string };
 
-export type OpeningLine = { code: string; side: 'debit' | 'credit'; amount: Money };
+export type OpeningLine = { code: string; side: 'debit' | 'credit'; amount: Money; home?: Money };
 
 export type OpeningPlan = { date: string; lines: OpeningLine[]; debits: Money; credits: Money; difference: Money };
 
@@ -876,6 +878,8 @@ export type BillDraftFields = {
 
 export type BillDraft = BillDraftFields & { id: string; revision: number };
 
+export type BillDraftDetail = BillDraft & { repeated: boolean };
+
 export type BillRepeatFields = {
   supplier: string;
   currency: string;
@@ -918,7 +922,8 @@ export type BillDraftList = { drafts: BillDraft[]; next: string | null };
 export type DocumentPayment = {
   date: string;
   amount: Money;
-  from: 'bank' | 'sender';
+  from: 'bank' | 'sender' | 'other';
+  id?: string;
   booked: 'booked' | 'pending' | 'not_booked' | 'reversed';
 };
 
@@ -999,6 +1004,7 @@ export type RefusedBooking = {
   state: 'refused' | 'conflicted';
   reason: string;
   action: string;
+  bill?: string;
 };
 
 export type RefusedBookings = { total: number; bookings: RefusedBooking[] };

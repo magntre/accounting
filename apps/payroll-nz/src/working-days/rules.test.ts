@@ -70,4 +70,8 @@ test('an answer needs an employed day after the switch, a reason, and replaces o
   assert.equal(code({}, { current: 'x' }), 'already_answered');
   assert.equal(code({ replaces: 'x' }, { current: 'x' }), undefined);
   assert.equal(code({ replaces: 'x' }, { current: 'y' }), 'not_current');
+  assert.equal(code({ working: false, averagePay: true }), 'not_working');
+  assert.equal(code({ working: false, payHundredths: 800n }), 'not_working');
+  for (const payHundredths of [5n, 2400n]) assert.equal(code({ payHundredths, averagePay: true }), undefined);
+  for (const payHundredths of [0n, 801n, 2405n]) assert.equal(code({ payHundredths }), 'bad_hours');
 });

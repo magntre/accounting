@@ -23,9 +23,10 @@ export type Subject = {
   to: string | null;
   number: string | null;
   party: string | null;
+  document: string | null;
 };
 
-const nextAttempt = `CASE WHEN p.kind IN ('bank', 'opening') AND p.external_id ~ '/[0-9]+$'
+const nextAttempt = `CASE WHEN p.kind IN ('bank', 'opening', 'paid_other') AND p.external_id ~ '/[0-9]+$'
   THEN regexp_replace(p.external_id, '[0-9]+$', '') || (substring(p.external_id from '[0-9]+$')::numeric + 1)
   ELSE p.external_id END`;
 
@@ -49,6 +50,7 @@ const names: Record<string, string> = {
   pay_run: 'Pay run',
   journal: 'Journal',
   credit: 'Credit note',
+  paid_other: 'Bill payment',
 };
 
 const again: Record<string, string> = {
@@ -57,14 +59,16 @@ const again: Record<string, string> = {
   journal: 'Enter the journal again.',
   pay_run: 'Correct the pay run in the payroll system.',
   credit: 'Enter the credit note again.',
+  void: 'Void the bill again.',
+  paid_other: 'Record the payment on the bill again.',
 };
 
 const inWords = (day: string) =>
   new Intl.DateTimeFormat('en-NZ', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(day));
 
-export function whatOf({ kind, reversal, line, journal, run, from, to, number, party }: Subject): string {
+export function whatOf({ kind, reversal, line, journal, run, from, to, number, party }: Omit<Subject, 'document'>): string {
   const name = names[kind] ?? kind;
-  const about = { payment: 'Payment for invoice', credit: 'Credit note on invoice' }[kind] ?? name;
+  const about = { payment: 'Payment for invoice', credit: 'Credit note on invoice', paid_other: 'Payment of bill' }[kind] ?? name;
   const invoice = number === null ? name : `${about} ${number}, ${party}`;
   const what = line
     ? `${names.bank}: ${line}`
@@ -88,13 +92,16 @@ const subjects = `WITH asked AS (
       WHERE tenant_id = $1 AND posting_id IN (SELECT posted FROM asked WHERE kind = 'payment')
     UNION ALL SELECT posting_id, document_id FROM credit_notes
       WHERE tenant_id = $1 AND posting_id IN (SELECT posted FROM asked WHERE kind = 'credit')
+    UNION ALL SELECT m.posting_id, l.document_id FROM asked a
+      JOIN bank_matches m ON m.tenant_id = $1 AND m.posting_id = a.posted AND a.kind = 'paid_other'
+      JOIN allocations l ON l.tenant_id = m.tenant_id AND l.match_id = m.id
     UNION ALL SELECT a.posted, d.id FROM asked a JOIN documents d ON d.tenant_id = $1
       AND a.kind = 'invoice' AND d.kind = 'invoice' AND d.removed_at IS NULL AND d.document_date = a.day
       AND a.key = 'acc:inv/' || left(encode(sha256(convert_to(d.source_id, 'UTF8')), 'hex'), 32) || '/1'
     UNION ALL SELECT a.posted, d.id FROM asked a JOIN documents d ON d.tenant_id = $1
       AND a.kind = 'bill' AND a.key = 'acc:bill/' || d.id || '/1')
   SELECT a.id, a.kind, a.reversal, v.description AS line, j.reason AS journal, r.id AS run,
-    t.period_start::text AS "from", t.period_end::text AS "to", d.number, d.party
+    t.period_start::text AS "from", t.period_end::text AS "to", d.number, d.party, d.id AS document
   FROM asked a
   LEFT JOIN bank_matches m ON m.tenant_id = $1 AND m.posting_id = a.posted AND m.leg = 1
   LEFT JOIN bank_line_versions v ON v.tenant_id = $1 AND v.line_id = m.line_id AND v.number = m.line_version
@@ -146,7 +153,10 @@ export async function listRefused(client: PoolClient, tenant: string): Promise<R
       .map(({ currency, amount }) => ({ total: { amount, currency }, decimals: decimalsOf(currency) ?? null }));
     const subject = about.get(id);
     const what = subject ? whatOf(subject) : (names[posting.kind] ?? posting.kind);
-    return { key, date, what, amounts, state, ...explain(posting) };
+    const bill = subject?.kind === 'bill' ? subject.document : null;
+    const voiding = bill && subject!.reversal && !posting.refusal?.startsWith('ALREADY_REVERSED');
+    const why = explain({ ...posting, kind: voiding ? 'void' : posting.kind });
+    return { key, date, what, amounts, state, ...why, ...(bill && { bill }) };
   });
   return { total: rows[0]?.total ?? 0, bookings };
 }

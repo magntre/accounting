@@ -6,6 +6,7 @@ import { publicHolidayEntitlement, publicHolidaysFor, weekendHolidayDates } from
 import { proposed, working } from '../working-days/rules.ts';
 import type { Employed, RunRequest } from './assemble.ts';
 import { minutesOf } from './minutes.ts';
+import { averageOf } from './past.ts';
 
 const names = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 
@@ -31,7 +32,7 @@ function patternHours(pattern: string | undefined, date: CalendarDate): bigint |
 const otherwiseWorking = (employed: Employed, date: CalendarDate, today: CalendarDate) =>
   working(
     proposed(date, { workPattern: patternAt(employed, date), starts: employed.starts, today, worked: new Set() }),
-    employed.answers.get(date),
+    employed.answers.get(date)?.working,
   );
 
 const within = (employed: Employed, { from, to }: RunRequest, date: CalendarDate) =>
@@ -61,7 +62,13 @@ function holidayDates(employed: Employed, request: RunRequest, today: CalendarDa
   return found;
 }
 
-export function holidaysOf(employed: Employed, rateCents: bigint, request: RunRequest, today: CalendarDate): Holidays | string {
+export function holidaysOf(
+  employed: Employed,
+  rateCents: bigint,
+  request: RunRequest,
+  today: CalendarDate,
+  switchesOn: CalendarDate | undefined,
+): Holidays | string {
   const found = holidayDates(employed, request, today);
   if (typeof found === 'string') return found;
   const lines: Earning[] = [];
@@ -73,16 +80,26 @@ export function holidaysOf(employed: Employed, rateCents: bigint, request: RunRe
     if (answer === undefined) return `say first whether ${date} would otherwise be a working day`;
     const worked = employed.hours.find((one) => one.date === date && one.ordinaryHundredths > 0n);
     if (!worked && !answer) continue;
-    const hundredths = worked ? worked.ordinaryHundredths : patternHours(patternAt(employed, date), date);
+    const said = employed.answers.get(date);
+    const hundredths = worked?.ordinaryHundredths ?? said?.hundredths ?? patternHours(patternAt(employed, date), date);
     if (hundredths === undefined) {
-      return `${date} would be a working day but the terms set no hours for it: average daily pay is not worked out yet`;
+      return `${date} would be a working day but the terms set no hours for it: say first what its hours would be`;
     }
     const minutes = minutesOf(hundredths);
+    let dayPay = nzd(0n);
+    if (said?.average) {
+      if (worked) return `${date} was worked and average daily pay is chosen for it: a run does not work that one out yet`;
+      const average = averageOf(employed.past, { starts: employed.starts, switchesOn, from: request.from });
+      if (typeof average === 'string') return average;
+      dayPay = average;
+    } else if (!worked) {
+      dayPay = relevantDailyPay(timing, onADay(date, minutes), nzd(0n));
+    }
     const { pay, alternativeHoliday } = publicHolidayEntitlement({
       ...timing,
       otherwiseWorking: answer,
       worksOnlyOnPublicHolidays: false,
-      dayPay: worked ? nzd(0n) : relevantDailyPay(timing, onADay(date, minutes), nzd(0n)),
+      dayPay,
       attendance: worked ? { kind: 'worked', time: onADay(date, minutes), otherPay: nzd(0n) } : { kind: 'did-not-work' },
     });
     lines.push({ kind: 'leave', leave: 'public-holiday', takenOn: date, worked: Boolean(worked), minutes, amount: pay });

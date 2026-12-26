@@ -10,7 +10,7 @@ import { refused, type Refused } from '../refusal.ts';
 import { record, type Actor } from '../users/events.ts';
 import { creditsHeld } from './credited.ts';
 
-export type CreditableLine = { account: string; tax: bigint; gross: bigint; creditedTax: bigint; creditedGross: bigint; dueGross: bigint; dueTax: bigint };
+export type CreditableLine = { account: string; code: string; tax: bigint; gross: bigint; creditedTax: bigint; creditedGross: bigint; dueGross: bigint; dueTax: bigint };
 export type Creditable = { currency: string; home: string; date: string; paid: bigint; refundable: boolean; lines: CreditableLine[] };
 export type CreditedLine = { line: number; account: string; net: bigint; tax: bigint; gross: bigint };
 
@@ -61,18 +61,27 @@ export function judgeCredit(
     const message = `at most ${formatAmount(open, currency)} is still owed, and the rest is refunded by the system that sent the invoice`;
     return no('credit_amount', message, undefined, open);
   }
-  if (refundable && strandsTax(lines, credited, paid)) {
-    const message = 'a credit that leaves this invoice exactly paid, with tax due on a line it takes back, is not built yet';
+  if (miscounts(lines, credited, paid)) {
+    const message = 'a credit that leaves nothing owed on this invoice, with other sales or tax due than it keeps, is not built yet';
     return no('not-built', message);
   }
   return credited;
 }
 
-function strandsTax(lines: readonly CreditableLine[], credited: readonly CreditedLine[], paid: bigint): boolean {
-  const taken = (amount: 'gross' | 'tax') => total(credited.map((each) => each[amount]));
-  const owing = total(lines.map((held) => held.gross - held.creditedGross)) - taken('gross') - paid;
-  const unmatched = total(lines.map((held) => held.dueTax - held.tax + held.creditedTax)) + taken('tax');
-  return owing === 0n && (unmatched < 0n ? -unmatched : unmatched) > BigInt(lines.length);
+function miscounts(lines: readonly CreditableLine[], credited: readonly CreditedLine[], paid: bigint): boolean {
+  const owing = total(lines.map((held) => held.gross - held.creditedGross)) - total(credited.map(({ gross }) => gross)) - paid;
+  if (owing !== 0n) return false;
+  const uncounted = new Map<string, { gross: bigint; tax: bigint }>();
+  for (const [index, held] of lines.entries()) {
+    if (!held.code) continue;
+    const taken = credited.find(({ line }) => line === index + 1);
+    const sum = uncounted.get(held.code) ?? { gross: 0n, tax: 0n };
+    uncounted.set(held.code, {
+      gross: sum.gross + held.gross - held.creditedGross - (taken?.gross ?? 0n) - held.dueGross,
+      tax: sum.tax + held.tax - held.creditedTax - (taken?.tax ?? 0n) - held.dueTax,
+    });
+  }
+  return [...uncounted.values()].some(({ gross, tax }) => gross !== 0n || tax !== 0n);
 }
 
 export type Saved = 'saved' | 'unchanged';
@@ -108,8 +117,9 @@ async function standing(client: PoolClient, tenant: string, document: string): P
     [tenant, document],
   );
   if (!rows.length) return undefined;
-  const lines = await client.query<Record<'account' | 'tax' | 'gross' | 'creditedTax' | 'creditedGross' | 'dueGross' | 'dueTax', string>>(
-    `SELECT l.account_id AS account, l.tax::text, l.gross::text, coalesce(c.tax, 0)::text AS "creditedTax",
+  const lines = await client.query<Record<'account' | 'code' | 'tax' | 'gross' | 'creditedTax' | 'creditedGross' | 'dueGross' | 'dueTax', string>>(
+    `SELECT l.account_id AS account, coalesce((SELECT min(t.code) FROM tax_rows t WHERE t.tenant_id = l.tenant_id
+         AND t.document_id = l.document_id AND t.position = l.position), '') AS code, l.tax::text, l.gross::text, coalesce(c.tax, 0)::text AS "creditedTax",
        coalesce(c.gross, 0)::text AS "creditedGross", coalesce(u.gross, 0)::text AS "dueGross",
        coalesce(u.tax, 0)::text AS "dueTax"
      FROM document_lines l
@@ -132,6 +142,7 @@ async function standing(client: PoolClient, tenant: string, document: string): P
     refundable,
     lines: lines.rows.map((line) => ({
       account: line.account,
+      code: line.code,
       tax: BigInt(line.tax),
       gross: BigInt(line.gross),
       creditedTax: BigInt(line.creditedTax),

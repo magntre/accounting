@@ -5,27 +5,34 @@ import { today } from '../reports/report-texts.ts';
 import { API, SESSION } from '../services.ts';
 import { documentShows, openOnes, type Kind } from './documents-api.ts';
 import { DraftsComponent } from './drafts.component.ts';
+import { RepeatsComponent } from './repeats.component.ts';
 import { DocumentsStore } from './documents-state.ts';
 import { askedFor, documentLine, documentsProblem, emptyList, pageWords, showWords, type Books } from './documents-view.ts';
 import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 
+const otherLeads = {
+  drafts: 'Bills not yet approved. They are not in the books.',
+  repeats: 'Each makes a draft bill once its date has come. Nothing is booked until you approve the draft.',
+};
+
 @Component({
   selector: 'app-documents',
-  imports: [DraftsComponent, NoticeComponent, PageComponent, RouterLink],
+  imports: [DraftsComponent, NoticeComponent, PageComponent, RepeatsComponent, RouterLink],
   template: `
     @let now = store.list();
     <app-page [heading]="words.heading">
-      <p say class="muted">{{ drafts ? 'Bills not yet approved. They are not in the books.' : words.leads[asked.show] }}</p>
+      <p say class="muted">{{ other ? otherLeads[other] : words.leads[asked.show] }}</p>
       <div bar class="bar">
         <nav class="shows" [attr.data-section]="section" [attr.aria-label]="'Which ' + words.many">
           @for (choice of shows; track choice) {
-            <a routerLink="." [queryParams]="{ show: choice === 'open' ? null : choice }" queryParamsHandling="merge" [attr.aria-current]="!drafts && choice === asked.show ? 'true' : null">{{ showWords[choice] }}</a>
+            <a routerLink="." [queryParams]="{ show: choice === 'open' ? null : choice }" queryParamsHandling="merge" [attr.aria-current]="!other && choice === asked.show ? 'true' : null">{{ showWords[choice] }}</a>
           }
           @if (section === 'purchases') {
-            <a routerLink="." [queryParams]="{ show: 'drafts' }" [attr.aria-current]="drafts ? 'true' : null">Drafts</a>
+            <a routerLink="." [queryParams]="{ show: 'drafts' }" [attr.aria-current]="other === 'drafts' ? 'true' : null">Drafts</a>
+            <a routerLink="." [queryParams]="{ show: 'repeats' }" [attr.aria-current]="other === 'repeats' ? 'true' : null">Repeating</a>
           }
         </nav>
-        @if (!drafts) {
+        @if (!other) {
           <form class="search" role="search" (submit)="find($event, box.value)">
             <label>
               Number or {{ words.party.toLowerCase() }}
@@ -35,8 +42,10 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
           </form>
         }
       </div>
-      @if (drafts) {
+      @if (other === 'drafts') {
         <app-drafts />
+      } @else if (other === 'repeats') {
+        <app-repeats />
       } @else {
         @switch (now.kind) {
           @case ('loading') {
@@ -184,7 +193,8 @@ export class DocumentsComponent implements OnChanges {
   readonly show = input<string>();
   readonly search = input<string>();
   protected asked = openOnes;
-  protected drafts = false;
+  protected other: keyof typeof otherLeads | null = null;
+  protected readonly otherLeads = otherLeads;
   protected readonly shows = documentShows;
   protected readonly showWords = showWords;
   readonly #route = inject(ActivatedRoute);
@@ -210,9 +220,10 @@ export class DocumentsComponent implements OnChanges {
   });
 
   ngOnChanges(): void {
-    this.drafts = this.#kind === 'purchases' && this.show() === 'drafts';
+    const show = this.show();
+    this.other = this.#kind === 'purchases' && (show === 'drafts' || show === 'repeats') ? show : null;
     this.asked = askedFor(this.show(), this.search());
-    if (!this.drafts) void this.store.load(this.asked);
+    if (!this.other) void this.store.load(this.asked);
   }
 
   protected find(event: Event, typed: string): void {

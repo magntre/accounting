@@ -7,10 +7,12 @@ export type DraftBooks = Books & { readonly decimals: number };
 
 const twoDecimals = ['NZD', 'EUR', 'USD'];
 
-function figures(draft: BillDraft, books: DraftBooks) {
+export const decimalsFor = (currency: string, books: DraftBooks): number | null => (currency === books.currency ? books.decimals : twoDecimals.includes(currency) ? 2 : null);
+
+export function figures(draft: Pick<BillDraft, 'currency' | 'lines'>, books: DraftBooks) {
   const currency = draft.currency ?? books.currency;
   const home = currency === books.currency;
-  const decimals = home ? books.decimals : twoDecimals.includes(currency) ? 2 : null;
+  const decimals = decimalsFor(currency, books);
   const figure = (minor: string) => (decimals === null ? 'Unreadable' : home ? formatFigure(minor, decimals) : `${formatFigure(minor, decimals)} ${currency}`);
   const amounts = draft.lines.flatMap(({ amount }) => (amount === null ? [] : [BigInt(amount)]));
   const total = amounts.length ? figure(String(amounts.reduce((sum, amount) => sum + amount))) : 'Not given';

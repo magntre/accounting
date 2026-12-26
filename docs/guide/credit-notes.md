@@ -76,9 +76,11 @@ payment below zero.
 
 To undo the coding of the original payment after a refund, undo the refund first.
 
-One credit is not built yet: on an invoice with lines at different tax rates, one
-that leaves it exactly paid while GST is still due on what it takes back. It is
-refused as `not-built`.
+One credit is not built yet: one that leaves nothing owed on the invoice while
+the sales and GST already counted for your return do not match, to the cent,
+what the invoice keeps under each tax code. It can happen when one line is
+credited past what is unpaid on it and another is not, or on an invoice with a
+discount line. It is refused as `not-built`.
 
 There is no invoice here for a sale from before your opening date. Code its
 refund to an income account other than the sales account, which moves only with

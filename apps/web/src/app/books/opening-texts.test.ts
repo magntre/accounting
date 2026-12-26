@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { OpeningEntry, OpeningPlan } from './books-api.ts';
-import { difference, entryWords, lineCount, mayEnter, rowProblem, stateWords } from './opening-texts.ts';
+import { difference, entryWords, lineCount, lineFigures, mayEnter, rowProblem, stateWords } from './opening-texts.ts';
 
 const owed = (amount: string) => ({ difference: { amount, currency: 'NZD' } }) as OpeningPlan;
 const entry = (state: OpeningEntry['state'], reversed = false) => ({ state, reversed }) as OpeningEntry;
@@ -36,4 +36,18 @@ test('the line above the table counts the accounts and names the currency', () =
   assert.equal(lineCount([]), 'No accounts');
   assert.equal(lineCount([line('1000'), line('1000')]), '1 account, amounts in NZD');
   assert.equal(lineCount([line('1000'), line('3000'), line('3000')]), '2 accounts, amounts in NZD');
+});
+
+test('lines in more than one currency name each, with the home value of a foreign one', () => {
+  const money = (amount: string, currency: string) => ({ amount, currency });
+  const lines: OpeningPlan['lines'] = [
+    { code: '190', side: 'debit', amount: money('100000', 'USD'), home: money('160000', 'NZD') },
+    { code: '970', side: 'credit', amount: money('160000', 'NZD') },
+  ];
+  assert.equal(lineCount(lines), '2 accounts, amounts in USD and NZD');
+  assert.deepEqual(lineFigures(lines, 2), [
+    { code: '190', debit: '1,000.00 USD (1,600.00 NZD)', credit: '' },
+    { code: '970', debit: '', credit: '1,600.00 NZD' },
+  ]);
+  assert.deepEqual(lineFigures(lines.slice(1), 2), [{ code: '970', debit: '', credit: '1,600.00' }]);
 });

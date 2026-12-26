@@ -299,6 +299,8 @@ test('every route is listed with its permission', () => {
     ['GET /api/sales/invoices', 'sales.read'],
     ['GET /api/sales/invoices/:id', 'sales.read'],
     ['POST /api/sales/invoices/:id/credits', 'sales.credits.write'],
+    ['POST /api/purchases/bills/:id/paid-other', 'purchases.bills.pay'],
+    ['POST /api/purchases/bills/:id/paid-other/:payment/undo', 'bank.coding.undo'],
     ['GET /api/purchases/bills', 'purchases.read'],
     ['GET /api/purchases/bills/:id', 'purchases.read'],
     ['POST /api/purchases/bills/:id/void', 'purchases.bills.void'],
@@ -450,6 +452,8 @@ test('a journal and its undo are judged by the ledger’s lock and the day named
           if (text.startsWith('SELECT a.id, a.code, a.type')) return { rows: [accounts[0], { id: 'a3', code: '600', type: 'expense', role: null }] };
           if (text.startsWith('SELECT split_part')) return { rows: [written] };
           if (text.startsWith('SELECT p.id, p.external_id')) return { rows: [original] };
+          if (text.startsWith('SELECT d.removed_at IS NOT NULL')) return { rows: [{ removed: false, before: false, approved: true, paid: false }] };
+          if (text.startsWith('SELECT FROM postings WHERE tenant_id')) return { rows: [], rowCount: 0 };
           if (text.startsWith('SELECT l.bank_account_id')) return { rows: [{}] };
           if (text.startsWith('SELECT p.state, m.released_at')) return { rows: [{ state: 'booked', released: false, undone: false }] };
           if (text.startsWith('INSERT INTO postings')) saved.push(values!.slice(3));
@@ -504,7 +508,12 @@ test('a journal and its undo are judged by the ledger’s lock and the day named
     assert.deepEqual(details(await post('b', undo)), [{ code: 'period_locked', value: '2026-04-01' }]);
     assert.equal((await post('c', `${undo}?bookOn=2026-04-01`)).status, 200);
     assert.deepEqual(codeOf(await post('c', '/api/journals?bookOn=soon')), [400, 'bad_request']);
+    const voided = (letter: string, bookOn?: string) =>
+      send('POST', `/api/purchases/bills/${randomUUID()}/void`, { ...json, cookie: `__Host-session=${letter.repeat(43)}` }, JSON.stringify({ reason: 'twice', bookOn }));
+    assert.deepEqual(details(await voided('l')), [{ code: 'period_locked', value: '2026-04-01' }]);
     reachable = false;
+    assert.deepEqual(codeOf(await voided('m', '2026-04-01')), [503, 'unavailable']);
+    assert.equal((await voided('n')).status, 200);
     assert.deepEqual(JSON.parse((await post('d', '/api/journals?dryRun=true')).body), planned);
     for (const [letter, path] of [['d', '/api/journals'], ['e', undo]]) {
       assert.deepEqual(codeOf(await post(letter, `${path}?bookOn=2026-04-01`)), [503, 'unavailable'], path);
@@ -761,6 +770,7 @@ test('a coding needs its parts and its plan, and a line of the tenant', async ()
   assert.deepEqual(codeOf(await post('7', `${path}?bookOn=soon`, unbooked)), [400, 'bad_request']);
   assert.deepEqual(codeOf(await post('X', path, unplanned)), [400, 'bad_request']);
   assert.deepEqual(codeOf(await post('X', `/api/proposals/${randomUUID()}/confirm`, '{}')), [400, 'bad_request']);
+  assert.deepEqual(codeOf(await post('8', `/api/proposals/${randomUUID()}/confirm?bookOn=soon`, '{"plan":"x"}')), [400, 'bad_request']);
   assert.deepEqual(codeOf(await post('Z', `${path}/plan`, 'a', 'text/csv')), [415, 'unsupported_media_type']);
   const unknown = await send('GET', path, { cookie: `__Host-session=${'V'.repeat(43)}` });
   assert.deepEqual(codeOf(unknown), [404, 'not_found']);
@@ -1249,7 +1259,7 @@ test('a request cut off before its answer is not logged as answered', { timeout:
 test('the assistant endpoints are served only when switched on, without our origin and within their own limits', { timeout: 5000 }, async (context) => {
   const form = { 'content-type': 'application/x-www-form-urlencoded' };
   const metadata = '/.well-known/oauth-authorization-server';
-  assert.equal((await send('GET', metadata)).headers['content-type'], 'text/html; charset=utf-8');
+  assert.deepEqual(codeOf(await send('GET', metadata)), [404, 'not_found']);
   assert.deepEqual(codeOf(await send('POST', '/oauth/token', form)), [403, 'wrong_origin']);
   const usual = web;
   const proxies = proxySettings({ A_WEB_TRUSTED_PROXIES: '127.0.0.1', A_WEB_CLIENT_HEADER: 'x-real-ip' }, 'A');
@@ -1263,6 +1273,8 @@ test('the assistant endpoints are served only when switched on, without our orig
   const busy = [429, 'temporarily_unavailable'];
   const found = JSON.parse((await send('GET', metadata)).body);
   assert.equal(found.token_endpoint, 'https://localhost/oauth/token');
+  assert.equal((await send('GET', '/oauth/jwks', { 'x-real-ip': '10.0.1.1' })).status, 200);
+  assert.deepEqual(codeOf(await send('GET', '/.well-known/openid-configuration')), [404, 'not_found']);
   assert.deepEqual(refusal(await send('GET', metadata, { host: 'other.example' })), [421, 'invalid_request']);
   const token = await send('POST', '/oauth/token', form, 'grant_type=authorization_code');
   assert.deepEqual(refusal(token), [400, 'invalid_request']);
@@ -1275,8 +1287,8 @@ test('the assistant endpoints are served only when switched on, without our orig
   for (let start = 0; start < 3; start++) assert.equal((await send('GET', '/oauth/authorize')).status, 400);
   assert.deepEqual(refusal(await send('GET', '/oauth/authorize/abc')), busy);
   const from = (last: number) => send('GET', metadata, { 'x-real-ip': `10.0.0.${last}` });
-  for (let other = 1; other <= 27; other++) assert.equal((await from(other)).status, 200);
-  assert.deepEqual(refusal(await from(28)), busy);
+  for (let other = 1; other <= 26; other++) assert.equal((await from(other)).status, 200);
+  assert.deepEqual(refusal(await from(27)), busy);
 });
 
 test('an assistant calls the offered tools with its token, and nothing else takes it', async (context) => {
@@ -1429,6 +1441,11 @@ test('a draft bill holds only fields that were checked, whatever the body also c
   }
   assert.equal(await undo('void-day', { reason: 'entered twice', bookOn: '2027-02-30' }), 400);
   assert.equal(await undo('void-unknown', { reason: 'entered twice' }), 404);
+  const pay = async (letter: string, body: object, query = '') =>
+    (await send('POST', `/api/purchases/bills/${randomUUID()}/paid-other${query}`, { ...asSession(letter), ...json }, JSON.stringify(body))).status;
+  const payment = { id: randomUUID(), date: '2027-04-02', account: '900', amount: '4600' };
+  assert.equal(await pay('pay-bad', { ...payment, amount: '46.00' }), 400);
+  assert.equal(await pay('pay-day', payment, '?bookOn=soon'), 400);
   const planned = (await send('POST', `/api/purchases/drafts/${randomUUID()}/approve/plan`, { ...asSession('plan-unknown'), ...json }, '{"revision":1}')).status;
   assert.equal(planned, 404);
   const unread = await send('POST', `/api/purchases/drafts/${randomUUID()}/approve/plan`, { ...asSession('plan-unread'), ...json }, '{}');

@@ -325,7 +325,7 @@ under way, for up to `PAYROLL_NZ_WEB_REQUEST_SECONDS`, 30 unless set.
 | `POST api/leave` with `{"employmentId","date","kind","hoursHundredths"}` | 201 `{"id"}` |
 | `POST api/hours/approvals`, `POST api/leave/approvals` with `{"ids"}` | 204 |
 | `GET api/working-day?employment=&day=` | whether the day would otherwise have been a working day: `proposal`, `answer` and `working` |
-| `POST api/working-days` with `{"employmentId","date","working","reason"}` | 201 `{"id"}` |
+| `POST api/working-days` with `{"employmentId","date","working","reason"}`, and if wanted `"payHundredths"` and `"averagePay"` | 201 `{"id"}` |
 | `GET api/pay-runs?before=` | 50 runs, newest period first, with how many each pays and its gross and net, and `next` |
 | `GET api/pay-run?id=` | the run, the employer’s name when it was calculated (`employerName`, or `null`), a payslip for each employment it pays and whom it leaves out |
 | `POST api/pay-runs` with `{"frequency","from","payDate","anniversaryDayInPeriod"}` | 201 `{"id"}` |
@@ -336,7 +336,10 @@ last answer and gives the older runs; `next` is `null` when there are none. A da
 Hundredths of an hour are strings of up to four digits, and `ids` holds up to
 500. `kind` is one of `annual`, `public-holiday`, `alternative`, `sick`,
 `bereavement`, `family-violence` and `unpaid`. A correction sends `"replaces"`
-with the id it corrects. A request that cannot be read answers 400
+with the id it corrects. A day that
+has an answer refuses another without it as `already_answered`, also when the
+same one is sent again after a lost reply: read the day to see what was
+recorded. A request that cannot be read answers 400
 `bad_request`, and a user who may not do it 403. What the rules under Hours and
 Leave do not take answers 400 with `error.code` `refused` and the reason in
 `error.details`. A day is entered once and a record corrected once, so a request
@@ -365,7 +368,7 @@ anyone confirming; `history` when they do not, and then `worked` of the last
 with `working` true for more than half; and `nothing` when there is no such week
 to look at. Looking back 13 weeks and taking more than half are this app's
 choice, not the Holidays Act's. `answer` is the last one confirmed, with
-`reason`, `confirmedBy` and `confirmedAt`, or `null`; `working` is that answer,
+`reason`, `payHundredths`, `averagePay`, `confirmedBy` and `confirmedAt`, or `null`; `working` is that answer,
 else the one from the terms, else `null`. An owner confirms or changes an answer
 with a reason of one line of at most 200 characters, and `"replaces"` names the
 one changed. The reason is counted in characters. Only days before the one
@@ -373,8 +376,17 @@ asked about are looked at, so hours worked on a public holiday itself do not
 make it a working day (section 12(4)); an earlier holiday that was worked counts
 as any other day. A call sent again adds nothing: it is refused as
 `already_answered`, or `not_current` for a change, and `GET` shows what is kept.
-The other refusals are `unknown_employment`, `not_employed`, `before_switch` and
-`bad_reason`; all answer 400 as above, with the code in `error.details`. Where employer and employee cannot agree, record nothing.
+For a day that would have been worked, `payHundredths` says the hours a public
+holiday not worked would have had, in place of any the terms set for that day,
+as a string of hundredths of an hour like those of `POST api/hours` (`"750"` is
+7.5 hours), from 5 to 2400 in steps of 5,
+and `averagePay` that average daily pay is paid for it, not worked, instead of the
+rate. A change states the whole answer: what it leaves out is not carried over.
+A `payHundredths` that is not such a string answers `bad_request`. `averagePay`
+is taken for any day that would have been worked: a pay run, not this call,
+refuses it for a holiday that was worked.
+The other refusals are `unknown_employment`, `not_employed`, `before_switch`,
+`not_working`, `bad_hours` and `bad_reason`; all answer 400 as above, with the code in `error.details`. Where employer and employee cannot agree, record nothing.
 
 `POST` and `DELETE` need the origin in `Origin` and
 `Content-Type: application/json`. A refusal answers
@@ -432,7 +444,7 @@ the run lists it, so that whoever approves the run sees who is left out. The run
 is refused as a whole, saying why and, where it is one person’s case, who, while
 anything in it
 is waiting for approval or is not worked out yet: paid leave, the regional
-anniversary day, average daily pay, overtime, pay other than by the hour, final pay, a change of terms within the
+anniversary day, overtime, pay other than by the hour, final pay, a change of terms within the
 period, and hours that are not whole minutes. It takes no other deductions, and
 whoever asks for it says whether the regional anniversary day of anyone paid
 falls in the period. The employer’s KiwiSaver contribution is worked out on top
@@ -445,12 +457,23 @@ would otherwise be a working day comes from the answer on record, else from the
 work pattern of the terms; a holiday on a weekend that would not is observed on
 the following weekday. With neither, the run is refused and names the day. A day
 not worked that would have been is paid the hours the pattern sets for it at the
-rate (relevant daily pay); where the pattern sets none, the run is refused, as
-average daily pay is not worked out yet. A day worked is paid its approved hours
+rate (relevant daily pay); where the pattern sets none, someone has first to say
+the day's hours with the answer, and may there choose average daily pay (section
+9A) in place of the rate for a day not worked; a holiday that was worked with that
+choice on record is refused. A day worked is paid its approved hours
 at time and a half, and earns an alternative holiday where it would otherwise have
 been worked. Penal rates are not kept, so none is compared. A person employed only
 for public holidays, who earns no alternative holiday, is not told apart. The run
 keeps the dates that earned one.
+
+Average daily pay is the gross earnings of the 364 days before the run's first
+day, or since the employment started, divided by the days in them worked or on
+paid leave. A pay period with pay in that year that began before it counts whole,
+its pay and its days. Before the switch both come from the opening pay and days, after it
+from approved runs and their hours and leave. The run is refused, naming the gap,
+where the opening pay is missing, a pay period of it with wages has no days, or
+hours or leave since then are in no approved run. The days brought over for a
+period are taken as all of them: with some left out, the average comes out high.
 
 ## A pay run on record
 

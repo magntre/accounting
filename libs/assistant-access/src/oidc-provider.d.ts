@@ -4,6 +4,7 @@ declare module 'oidc-provider' {
   export type Grant = {
     addResourceScope(resource: string, scope: string): void;
     addOIDCScope(scope: string): void;
+    rejectResourceScope(resource: string, scope: string): void;
     save(): Promise<string>;
     destroy(): Promise<void>;
   };

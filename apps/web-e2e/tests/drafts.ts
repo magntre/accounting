@@ -30,9 +30,9 @@ export const plan = {
   warnings: [],
 };
 
-export async function draftBill(page: Page): Promise<void> {
+export async function draftBill(page: Page, repeated = false): Promise<void> {
   await page.route('**/api/session', (route) => route.fulfill({ json: { user: { name: 'Robin Vale' }, permissions: ['purchases.drafts.approve', 'purchases.drafts.write'], currency: 'NZD', decimals: 2, timeZone: 'Pacific/Auckland' } }));
   await page.route('**/api/accounts', (route) => route.fulfill({ json: { accounts: [{ code: '5000', name: 'Purchases', type: 'expense' }] } }));
-  await page.route(`**/api/purchases/drafts/${draft.id}`, (route) => route.fulfill({ json: draft }));
+  await page.route(`**/api/purchases/drafts/${draft.id}`, (route) => route.fulfill({ json: { ...draft, repeated } }));
   await page.route(`**/api/purchases/drafts/${draft.id}/approve/plan`, (route) => route.fulfill({ json: plan }));
 }

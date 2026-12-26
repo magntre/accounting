@@ -1,7 +1,9 @@
 version: 2
 updates:
   - package-ecosystem: npm
-    directory: /
+    directories:
+      - /
+      - /tools/rehearsal
     schedule:
       interval: monthly
     cooldown:
@@ -13,10 +15,10 @@ updates:
         update-types: [version-update:semver-major]
     groups:
       playwright:
-        patterns: ["@playwright/test"]
+        patterns: ["@playwright/test", "playwright"]
       npm:
         patterns: ["*"]
-        exclude-patterns: ["@playwright/test"]
+        exclude-patterns: ["@playwright/test", "playwright"]
         update-types: [minor, patch]
       angular-major:
         patterns: ["@angular/*"]
@@ -31,6 +33,7 @@ updates:
       - /apps/connection-test
       - /apps/payroll-nz/test/end-to-end
       - /apps/web-e2e
+      - /tools/rehearsal
     schedule:
       interval: monthly
     cooldown:

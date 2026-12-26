@@ -1,7 +1,6 @@
 import { Component, computed, input } from '@angular/core';
-import { formatFigure } from '../../../../../libs/web/src/format.ts';
 import type { OpeningLine } from './books-api.ts';
-import { lineCount } from './opening-texts.ts';
+import { lineCount, lineFigures } from './opening-texts.ts';
 
 @Component({
   selector: 'app-opening-lines',
@@ -55,10 +54,5 @@ export class OpeningLinesComponent {
   readonly decimals = input.required<number>();
   readonly caption = input('');
   protected readonly count = computed(() => lineCount(this.lines()));
-  protected readonly shown = computed(() =>
-    this.lines().map(({ code, side, amount }) => {
-      const figure = formatFigure(amount.amount, this.decimals());
-      return { code, debit: side === 'debit' ? figure : '', credit: side === 'credit' ? figure : '' };
-    }),
-  );
+  protected readonly shown = computed(() => lineFigures(this.lines(), this.decimals()));
 }

@@ -56,6 +56,9 @@ test('what a draft does not have yet is said, and a foreign total carries its cu
 
 test('an answer that is not a draft is refused', async () => {
   for (const wrong of [{ ...full, revision: '1' }, { ...full, lines: [{ ...line, amount: 115 }] }, { ...full, supplier: 4 }, { ...full, lines: [{ ...line, amount: '1.5' }] }, { ...full, lines: [{ ...line, tax: '1'.repeat(16) }] }, { ...full, lines: [{ ...line, amount: '1'.repeat(16) }] }, {}]) {
+    await assert.rejects(oneDraft(answering({ repeated: false, ...wrong }).api, 'd'), (error) => error instanceof ApiError && error.code === 'bad_answer');
+  }
+  for (const wrong of [full, { ...full, repeated: 'yes' }]) {
     await assert.rejects(oneDraft(answering(wrong).api, 'd'), (error) => error instanceof ApiError && error.code === 'bad_answer');
   }
 });

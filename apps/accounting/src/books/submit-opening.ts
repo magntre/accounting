@@ -24,10 +24,15 @@ export type Submission = {
 
 async function described(database: Database, tenant: string, plan: Opening): Promise<OpeningPlan> {
   const codes = new Map((await listAccounts(database, tenant)).map(({ id, code }) => [id, code]));
-  const money = (amount: bigint) => ({ amount: String(amount), currency: plan.currency });
+  const money = (amount: bigint, currency = plan.currency) => ({ amount: String(amount), currency });
   return {
     date: plan.date,
-    lines: plan.lines.map(({ account, side, amount }) => ({ code: codes.get(account)!, side, amount: money(amount) })),
+    lines: plan.lines.map(({ account, side, amount, currency, held }) => ({
+      code: codes.get(account)!,
+      side,
+      amount: money(amount, currency),
+      ...(held && { home: money(held.home) }),
+    })),
     debits: money(plan.debits),
     credits: money(plan.credits),
     difference: money(plan.difference),

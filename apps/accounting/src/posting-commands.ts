@@ -51,9 +51,12 @@ export function report(postings: Delivered[], { say }: Output): number {
 
 function describeOpening(opening: Opening, { say }: Output): void {
   const { country, currency, timeZone, ledger, lines, debits, credits, difference } = opening;
-  const money = (amount: bigint) => `${formatAmount(amount, currency)} ${currency}`;
+  const money = (amount: bigint, held = currency) => `${formatAmount(amount, held)} ${held}`;
   say(`books: ${country}, ${currency}, ${timeZone}, ledger ${ledger}`);
   say(`opening balances as at the end of ${opening.date}: ${lines.length} lines`);
+  for (const { amount, currency: held, held: value } of lines) {
+    if (value) say(`${value.code}: ${money(amount, held)}, carried at ${money(value.home)}`);
+  }
   say(`debits in the file ${money(debits)}, credits ${money(credits)}`);
   if (difference) {
     const amount = difference > 0n ? difference : -difference;

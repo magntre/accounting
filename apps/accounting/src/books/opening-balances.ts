@@ -3,16 +3,22 @@ import type { PoolClient } from 'pg';
 import { readCsv, type CsvRow } from '../csv.ts';
 import { isTenant, type Database } from '../database/database.ts';
 import { dayAfter, earliest, isDate, today } from '../dates.ts';
-import { atMost, parseAmount } from '../money.ts';
+import { atMost, foreignCurrencies, parseAmount } from '../money.ts';
 import { refused, type Refusal, type Refused } from '../refusal.ts';
 import { record, type Actor } from '../users/events.ts';
 import { openingRows, type OpeningMapping, type Read } from './own-columns.ts';
 
-export const openingFile = { header: ['code', 'debit', 'credit'], maxBytes: 256 * 1024, maxRows: 500 };
+export const openingFile = {
+  header: ['code', 'debit', 'credit'],
+  optional: ['currency', 'home_value'],
+  maxBytes: 256 * 1024,
+  maxRows: 500,
+};
 export const openingKey = (number: number) => `acc:opening/${number}`;
 
 export type Side = 'debit' | 'credit';
-export type OpeningLine = { account: string; side: Side; amount: bigint };
+export type Held = { code: string; home: bigint; owed?: true };
+export type OpeningLine = { account: string; side: Side; amount: bigint; currency?: string; held?: Held };
 export type Opening = {
   date: string;
   country: string;
@@ -28,15 +34,109 @@ export type Opening = {
 };
 
 type Books = { country: string; currency: string; timeZone: string; ledger: string };
-type Account = { id: string; code: string; role: string | null; foreignBank?: boolean };
+type Account = { id: string; code: string; role: string | null; foreignCurrency?: string | null };
 
-const foreignBank = `EXISTS (SELECT FROM bank_accounts x JOIN books k ON k.tenant_id = x.tenant_id
+const foreignCurrency = `(SELECT x.currency FROM bank_accounts x JOIN books k ON k.tenant_id = x.tenant_id
   WHERE x.tenant_id = a.tenant_id AND x.account_id = a.id AND x.currency <> k.home_currency)`;
-const noForeignOpening = 'an opening balance of a foreign currency account is not built yet';
+const oneSide = 'a row has a debit or a credit, not both';
+const inItsCurrency = (currency: string) =>
+  `this account is in ${currency}: write ${currency} in the currency column and its value in home_value`;
 
 export function judgeDate(date: string, timeZone: string, now: Date): Refusal | undefined {
   if (isDate(date) && date <= today(timeZone, now)) return undefined;
   return { code: 'bad_date', message: `the date must be a date from ${earliest} to today, written YYYY-MM-DD` };
+}
+
+type Fields = CsvRow['fields'];
+type Wrong = { column: string; code: string; message: string };
+type Judged = { line?: OpeningLine; wrong?: Wrong[] };
+const no = (column: string, code: string, message: string): Judged => ({ wrong: [{ column, code, message }] });
+
+function foreignRow(fields: Fields, account: Account, side: Side, home: string): Judged {
+  const currency = fields.currency;
+  if (account.foreignCurrency && currency !== account.foreignCurrency) {
+    return no('currency', 'currency', inItsCurrency(account.foreignCurrency));
+  }
+  const owed = account.role === 'receivable' || account.role === 'payable';
+  if (!account.foreignCurrency && !owed && account.role !== 'gateway_clearing') {
+    return no('currency', 'currency', `this account is kept in ${home}`);
+  }
+  if (!foreignCurrencies.includes(currency)) {
+    return no('currency', 'currency', `the currency is ${foreignCurrencies.join(' or ')}`);
+  }
+  if (side !== (account.role === 'payable' ? 'credit' : 'debit')) {
+    return no(side, 'not-built', 'an opening balance below zero in another currency is not built');
+  }
+  const amount = parseAmount(fields[side], currency);
+  if (amount === undefined) return no(side, 'bad_amount', `an amount is digits with at most the decimals of ${currency}, ${atMost(currency)}`);
+  if (!amount) return {};
+  const value = parseAmount(fields.home_value ?? '', home);
+  if (!value) return no('home_value', 'bad_amount', `the value in ${home} from the old books is needed, above zero`);
+  const held: Held = { code: account.code, home: value, ...(owed && { owed }) };
+  return { line: { account: account.id, side, amount, currency, held } };
+}
+
+function homeRow(fields: Fields, account: Account, home: string): Judged {
+  const amounts: { side: Side; amount: bigint }[] = [];
+  const wrong: Wrong[] = [];
+  for (const side of ['debit', 'credit'] as const) {
+    const amount = fields[side] ? parseAmount(fields[side], home) : 0n;
+    const message = `an amount is digits with at most the decimals of the currency, ${atMost(home)}`;
+    if (amount === undefined) wrong.push({ column: side, code: 'bad_amount', message });
+    else if (amount) amounts.push({ side, amount });
+  }
+  if (amounts.length > 1) return { wrong: [...wrong, ...no('credit', 'both_sides', oneSide).wrong!] };
+  if (wrong.length || !amounts.length) return { wrong };
+  if (account.foreignCurrency) return no('currency', 'currency', inItsCurrency(account.foreignCurrency));
+  if (fields.home_value) return no('home_value', 'bad_amount', 'home_value is for a row in another currency');
+  if (account.role === 'fx_clearing') {
+    const message = 'the fx_clearing account takes no opening balance: it moves only with money in another currency';
+    return no('code', 'account', message);
+  }
+  return { line: { account: account.id, ...amounts[0]! } };
+}
+
+function amountRow(fields: Fields, account: Account, home: string): Judged {
+  if (!fields.currency || fields.currency === home) return homeRow(fields, account, home);
+  const sides = (['debit', 'credit'] as const).filter((side) => fields[side] && parseAmount(fields[side], home) !== 0n);
+  if (sides.length > 1) return no('credit', 'both_sides', oneSide);
+  return sides.length ? foreignRow(fields, account, sides[0]!, home) : {};
+}
+
+function judgeRow(fields: Fields, account: Account, home: string): Judged {
+  const judged = amountRow(fields, account, home);
+  const unused = fields.home_value && parseAmount(fields.home_value, home) !== 0n;
+  if (judged.line || judged.wrong?.length || !unused) return judged;
+  return no('home_value', 'bad_amount', 'home_value is given on a row with no amount');
+}
+
+const pairOf = (account: string, currency: string, owed: boolean) => (owed ? `${account} ${currency}` : currency);
+
+function cleared(lines: OpeningLine[], clearing: string): OpeningLine[] {
+  const pairs = new Map<string, { side: Side; currency: string; amount: bigint; home: bigint }>();
+  for (const { account, side, currency, amount, held } of lines) {
+    if (!currency || !held) continue;
+    const key = pairOf(account, currency, !!held.owed);
+    const pair = pairs.get(key) ?? { side, currency, amount: 0n, home: 0n };
+    pairs.set(key, { ...pair, amount: pair.amount + amount, home: pair.home + held.home });
+  }
+  return [...pairs.values()].flatMap(({ side, currency, amount, home }): OpeningLine[] => [
+    { account: clearing, side: side === 'debit' ? 'credit' : 'debit', amount, currency },
+    { account: clearing, side, amount: home },
+  ]);
+}
+
+export type BookedOpening = { account: string; role: string | null; side: Side; amount: bigint; currency: string };
+
+export function carriedIn(lines: BookedOpening[], home: string) {
+  const owed = (role: string | null) => role === 'receivable' || role === 'payable';
+  const foreign = lines.filter(({ role, currency }) => role !== 'fx_clearing' && currency !== home);
+  const keys = [...new Set(foreign.map(({ account, currency, role }) => pairOf(account, currency, owed(role))))];
+  const values = lines.filter(({ role, currency }) => role === 'fx_clearing' && currency === home);
+  return foreign.map((line) => ({
+    ...line,
+    pairHome: values[keys.indexOf(pairOf(line.account, line.currency, owed(line.role)))]!.amount,
+  }));
 }
 
 export function judgeOpening(rows: CsvRow[], accounts: Account[], currency: string) {
@@ -47,31 +147,31 @@ export function judgeOpening(rows: CsvRow[], accounts: Account[], currency: stri
   for (const { row, fields } of rows) {
     const bad = (column: string, code: string, message: string) => problems.push({ code, row, column, message });
     const account = known.get(fields.code);
-    if (seen.has(fields.code)) {
+    const perCurrency = ['gateway_clearing', 'receivable', 'payable'].includes(account?.role ?? '');
+    const one = perCurrency ? `${fields.code} ${fields.currency || currency}` : fields.code;
+    if (seen.has(one)) {
       const value = account && fields.code;
       const message = value ? `the code ${value} is in the file twice` : 'the code is in the file twice';
       problems.push({ code: 'repeated_code', row, column: 'code', message, value });
     }
     else if (!account) bad('code', 'unknown_account', 'no account has this code');
-    seen.add(fields.code);
-    const amounts: { side: Side; amount: bigint }[] = [];
-    for (const side of ['debit', 'credit'] as const) {
-      const amount = fields[side] ? parseAmount(fields[side], currency) : 0n;
-      if (amount === undefined) bad(side, 'bad_amount', `an amount is digits with at most the decimals of the currency, ${atMost(currency)}`);
-      else if (amount) amounts.push({ side, amount });
-    }
-    if (amounts.length > 1) bad('credit', 'both_sides', 'a row has a debit or a credit, not both');
-    else if (amounts.length && account?.foreignBank) bad('code', 'not-built', noForeignOpening);
-    else if (amounts.length && account?.role === 'fx_clearing') {
-      bad('code', 'account', 'the fx_clearing account takes no opening balance: it moves only with money in another currency');
-    }
-    else if (amounts.length && account) lines.push({ account: account.id, ...amounts[0] });
+    seen.add(one);
+    const { line, wrong = [] } = judgeRow(fields, account ?? { id: '', code: fields.code, role: null }, currency);
+    for (const { column, code, message } of wrong) bad(column, code, message);
+    if (line && account) lines.push(line);
+  }
+  const clearing = accounts.find(({ role }) => role === 'fx_clearing')?.id;
+  if (lines.some((line) => line.currency)) {
+    if (!clearing) {
+      problems.push({ code: 'no_role', message: 'no account has the role fx_clearing: run accounts role first' });
+    } else lines.push(...cleared(lines, clearing));
   }
   return { problems, lines };
 }
 
 export function balance(lines: OpeningLine[], balancing: string) {
-  const total = (side: Side) => lines.reduce((sum, line) => (line.side === side ? sum + line.amount : sum), 0n);
+  const home = lines.filter((line) => !line.currency);
+  const total = (side: Side) => home.reduce((sum, line) => (line.side === side ? sum + line.amount : sum), 0n);
   const debits = total('debit');
   const credits = total('credit');
   const difference = debits - credits;
@@ -99,7 +199,7 @@ export async function planOpening(
     ).rows[0],
     accounts: (
       await client.query<Account>(
-        `SELECT id, code, role, ${foreignBank} AS "foreignBank" FROM accounts a WHERE tenant_id = $1`,
+        `SELECT id, code, role, ${foreignCurrency} AS "foreignCurrency" FROM accounts a WHERE tenant_id = $1`,
         [tenant],
       )
     ).rows,
@@ -160,11 +260,17 @@ export async function saveOpening(
       [tenant, id, openingKey(earlier.rows[0].count + 1), opening.date],
     );
     if (!rowCount) throw new Error('the key of the opening entry is taken');
-    for (const [position, { account, side, amount }] of opening.lines.entries()) {
+    for (const [position, { account, side, amount, currency, held }] of opening.lines.entries()) {
       await client.query(
         `INSERT INTO posting_lines (tenant_id, posting_id, position, account_id, side, amount, currency)
          VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-        [tenant, id, position + 1, account, side, String(amount), opening.currency],
+        [tenant, id, position + 1, account, side, String(amount), currency ?? opening.currency],
+      );
+      if (!held || held.owed) continue;
+      await client.query(
+        `INSERT INTO money_movements (tenant_id, posting_id, account_id, currency, moved_on, foreign_amount, home_amount)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+        [tenant, id, account, currency, opening.date, String(amount), String(held.home)],
       );
     }
     await record(client, { tenant, at: new Date(), by, action: 'opening_submitted', subject: id });
@@ -204,11 +310,13 @@ async function bankDateProblem(client: PoolClient, tenant: string, date: string)
 }
 
 async function foreignBankProblem(client: PoolClient, tenant: string, lines: OpeningLine[]): Promise<Refusal | undefined> {
-  const { rowCount } = await client.query(
-    `SELECT FROM accounts a WHERE a.tenant_id = $1 AND a.id = ANY($2::uuid[]) AND ${foreignBank}`,
-    [tenant, lines.map(({ account }) => account)],
+  const { rows } = await client.query<{ currency: string }>(
+    `SELECT ${foreignCurrency} AS currency FROM accounts a
+     WHERE a.tenant_id = $1 AND a.id = ANY($2::uuid[]) AND ${foreignCurrency} IS NOT NULL`,
+    [tenant, lines.filter((line) => !line.currency).map(({ account }) => account)],
   );
-  return rowCount ? { code: 'not-built', message: noForeignOpening } : undefined;
+  const clashing = rows.at(0);
+  return clashing && { code: 'currency', message: inItsCurrency(clashing.currency) };
 }
 
 async function payRunDateProblem(client: PoolClient, tenant: string, date: string): Promise<Refusal | undefined> {
@@ -237,12 +345,14 @@ async function journalDateProblem(client: PoolClient, tenant: string, date: stri
   return { code: 'journal_before_opening', message };
 }
 
-type Standing = { id: string; content: string; reversing: boolean };
+type Standing = { id: string; content: string; held: string[]; reversing: boolean };
 
 async function standingOpening(client: PoolClient, tenant: string): Promise<Standing | undefined> {
   const { rows } = await client.query<Standing>(
     `SELECT p.id, p.posting_date::text || ' ' ||
        string_agg(concat_ws(' ', l.account_id, l.side, l.amount, l.currency), ' ' ORDER BY l.position) AS content,
+       ARRAY(SELECT concat_ws(' ', m.account_id, m.currency, m.home_amount) FROM money_movements m
+         WHERE m.tenant_id = p.tenant_id AND m.posting_id = p.id) AS held,
        EXISTS (SELECT FROM postings r WHERE r.tenant_id = p.tenant_id AND r.reverses_posting_id = p.id
          AND (r.state IN ('pending', 'conflicted') OR r.refusal LIKE 'ALREADY_REVERSED%')) AS reversing
      FROM postings p JOIN posting_lines l ON l.tenant_id = p.tenant_id AND l.posting_id = p.id
@@ -259,7 +369,11 @@ function sameOpening(standing: Standing | undefined, opening: Opening): string |
     const message = 'the opening entry has a reversal that is not booked: see outbox list';
     return refused({ code: 'reversal_pending', message });
   }
-  const given = opening.lines.map(({ account, side, amount }) => `${account} ${side} ${amount} ${opening.currency}`);
-  if (standing?.content === `${opening.date} ${given.join(' ')}`) return standing.id;
+  const given = opening.lines.map(
+    ({ account, side, amount, currency }) => `${account} ${side} ${amount} ${currency ?? opening.currency}`,
+  );
+  const values = opening.lines.flatMap(({ account, currency, held }) => (held && !held.owed ? [`${account} ${currency} ${held.home}`] : []));
+  const sameValues = standing?.held.toSorted().join() === values.toSorted().join();
+  if (standing?.content === `${opening.date} ${given.join(' ')}` && sameValues) return standing.id;
   return refused({ code: 'opening_exists', message: 'there is an opening entry with another date or other lines' });
 }

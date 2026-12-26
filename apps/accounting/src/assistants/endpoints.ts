@@ -21,6 +21,7 @@ export type AssistantEndpoints = {
 const served = [
   { method: 'GET', path: /^\/oauth\/authorize(\/[A-Za-z0-9_-]+)?$/, starts: true },
   { method: 'GET', path: /^\/\.well-known\/oauth-authorization-server$/, starts: false },
+  { method: 'GET', path: /^\/oauth\/jwks$/, starts: false },
   { method: 'POST', path: /^\/oauth\/token$/, starts: false },
   { method: 'POST', path: /^\/oauth\/revoke$/, starts: false },
 ];

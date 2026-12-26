@@ -383,14 +383,101 @@ test('paying a document in another currency is refused where it is not built', (
   const more = dollars(-10000n, 17n, -15500n);
   const given = { ...more, accounts: [...accounts, ...abroad] };
   assert.deepEqual(codes(-10000n, part, { ...given, documents: [euros] }), ['not-built']);
-  const sold = { ...usdBill, kind: 'invoice' as const };
-  assert.deepEqual(codes(-10000n, part, { ...given, documents: [sold] }), ['not-built']);
   const bare = { ...usdBill, lines: [{ ...usdBill.lines[0], home: undefined }] };
   assert.deepEqual(codes(-10000n, part, { ...given, documents: [bare] }), ['not-built']);
   assert.deepEqual(codes(-10000n, part, { ...given, documents: [{ ...usdBill, currency: 'NZD' }] }), ['not-built']);
 });
 
 const pendingTax = [account('810', 'tax_pending')];
+const usdInvoice: OpenDocument = { ...usdBill, kind: 'invoice', number: 'A-1' };
+const received = { accounts: [...accounts, ...abroad], documents: [usdInvoice] };
+const into = (amount: bigint, rate: bigint) => {
+  const more = dollars(amount, rate, 0n);
+  return { ...more, accounts: received.accounts, documents: [usdInvoice] };
+};
+
+test('an invoice in USD received in NZD releases its home value and books the difference', () => {
+  assert.deepEqual(inEach(16500n, [{ document: 'one', amount: '165.00', settles: '100.00' }], received), [
+    'debit 100 16500 NZD',
+    'credit 830 16000 NZD',
+    'credit 840 500 NZD',
+    'credit 610 10000 USD',
+    'debit 830 10000 USD',
+  ]);
+  assert.deepEqual(inEach(9000n, [{ document: 'one', amount: '90.00', settles: '60.00' }], received), [
+    'debit 100 9000 NZD',
+    'credit 830 9600 NZD',
+    'debit 840 600 NZD',
+    'credit 610 6000 USD',
+    'debit 830 6000 USD',
+  ]);
+});
+
+test('an invoice received into a USD account is carried at the rate of the day, and the difference is a gain or loss', () => {
+  const part = [{ document: 'one', amount: '100.00' }];
+  assert.deepEqual(inEach(10000n, part, into(10000n, 17n)), [
+    'debit 100 10000 USD',
+    'debit 830 17000 NZD',
+    'credit 830 16000 NZD',
+    'credit 840 1000 NZD',
+    'credit 610 10000 USD',
+  ]);
+  const result = judged(10000n, part, into(10000n, 15n));
+  assert.ok('lines' in result);
+  assert.equal(result.carried, 15000n);
+  assert.deepEqual(result.paid.map(({ released }) => released), [16000n]);
+});
+
+test('a bank fee taken from a receipt in USD leaves the account carrying what arrived at the rate of the day', () => {
+  const parts = [{ document: 'one', amount: '100.00' }, { account: '400', amount: '-5.00', tax: 'outside' }];
+  const result = judged(9500n, parts, into(9500n, 17n));
+  assert.ok('lines' in result, String('refused' in result && result.refused[0].message));
+  assert.equal(result.carried, 16150n);
+});
+
+test('two invoices received in one amount into a USD account are each revalued', () => {
+  const second = { ...usdInvoice, id: 'two', number: 'A-2' };
+  const given = { ...into(20000n, 17n), documents: [usdInvoice, second] };
+  const parts = [{ document: 'one', amount: '100.00' }, { document: 'two', amount: '100.00' }];
+  const result = judged(20000n, parts, given);
+  assert.ok('lines' in result, String('refused' in result && result.refused[0].message));
+  assert.equal(result.carried, 34000n);
+  assert.ok(result.lines.some(({ account, side, amount }) => account === 'id-840' && side === 'credit' && amount === 2000n));
+});
+
+test('a receipt whose value at the rate of the day is too large is refused', () => {
+  const [line] = usdBill.lines;
+  const large = { ...usdInvoice, lines: [{ ...line!, gross: 900000000000000n }] };
+  const given = { ...into(900000000000000n, 9999999n), documents: [large] };
+  assert.deepEqual(codes(900000000000000n, [{ document: 'one', amount: '9000000000000.00' }], given), ['too_large']);
+});
+
+test('a document is not paid on a line that draws more from a gateway account than arrived', () => {
+  const gateway = account('620', 'gateway_clearing');
+  const more = into(15000n, 17n);
+  const drawn = { account: gateway.id, currency: 'USD', amount: 11500n, value: 23000n };
+  const smaller = { ...into(10000n, 17n), accounts: [...received.accounts, gateway], foreign: { ...more.foreign, drawn } };
+  const parts = [
+    { account: '620', amount: '115.00', tax: 'outside' },
+    { document: 'one', amount: '100.00' },
+    { account: '400', amount: '-115.00', tax: 'exempt' },
+  ];
+  assert.deepEqual(codes(10000n, parts, smaller), ['not-built']);
+});
+
+test('a taxed invoice in USD has its tax fall due in NZD at the invoice rate', () => {
+  const [line] = usdBill.lines;
+  const taxed = { ...line!, taxRow: 'row', tax: 1500n, home: { gross: 16000n, tax: 2400n, dueGross: 0n, dueTax: 0n } };
+  const given = { ...into(10000n, 17n), accounts: [...received.accounts, ...pendingTax], documents: [{ ...usdInvoice, lines: [taxed] }] };
+  const result = judged(10000n, [{ document: 'one', amount: '100.00' }], given);
+  assert.ok('paid' in result, String('refused' in result && result.refused[0].message));
+  assert.deepEqual(result.paid.map(({ tax, taxCurrency }) => [tax, taxCurrency]), [[2400n, 'NZD']]);
+  assert.deepEqual(result.lines.filter((each) => each.account === 'id-810' || each.account === 'id-820').map(({ account, side, amount }) => `${side} ${account.slice(3)} ${amount}`), [
+    'debit 810 2400',
+    'credit 820 2400',
+  ]);
+});
+
 
 test('a USD account payment of a taxed bill has its tax fall due in NZD at the bill rate', () => {
   const [line] = usdBill.lines;

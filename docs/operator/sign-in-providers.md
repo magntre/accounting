@@ -4,6 +4,11 @@ Before anyone can sign in, the server is registered at each provider as a
 confidential web application. The provider then gives a client id and a client
 secret. The [settings](sign-in-and-users.md#sign-in) name them.
 
+Tried on commit `eaccd4f3`, 2026-12-27: accounting finds the sign-in endpoints
+from the Google issuer and from Microsoft's `organizations` issuer below. No
+application was registered at either and nobody signed in through them, so the
+steps in their consoles and what is said about confirming are not tried.
+
 Every provider needs:
 
 - the redirect address `<origin>/auth/callback`, exactly, where `<origin>` is

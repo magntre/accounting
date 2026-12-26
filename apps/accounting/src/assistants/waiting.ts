@@ -1,12 +1,14 @@
 import type { WaitingProposal } from '../../../../libs/api/src/routes.ts';
 import type { Annotation } from '../bank/annotation.ts';
 import type { Part } from '../bank/parts.ts';
+import { proposedDigest } from '../bank/coding.ts';
 import { shownPlan } from '../bank/submit-coding.ts';
+import type { Late } from '../books/first-open-day.ts';
 import type { Database } from '../database/database.ts';
 import { decimalsOf } from '../money.ts';
 import { held } from './connections.ts';
 
-type Asked = { tenant: string; user: string; maxAgeDays: number; now: Date; permits: (assistant: string) => boolean };
+type Asked = { tenant: string; user: string; maxAgeDays: number; now: Date; permits: (assistant: string) => boolean; late?: Late };
 
 type Row = {
   id: string;
@@ -25,7 +27,7 @@ type Row = {
   description: string;
 };
 
-export async function waitingProposals(database: Database, { tenant, user, maxAgeDays, now, permits }: Asked): Promise<WaitingProposal[]> {
+export async function waitingProposals(database: Database, { tenant, user, maxAgeDays, now, permits, late }: Asked): Promise<WaitingProposal[]> {
   const { rows, connected } = await database.withTenant(tenant, async (client) => {
     const found = await client.query<Row>(
       `SELECT p.id, p.plan, p.parts, p.contact, p.note, c.client AS assistant, p.connection, p.expires_at AS expires,
@@ -46,7 +48,7 @@ export async function waitingProposals(database: Database, { tenant, user, maxAg
   const waiting: WaitingProposal[] = [];
   for (const { id, plan, parts, contact, note, assistant, connection, expires, line, account, date, amount, currency, description } of rows) {
     const about = { contact: contact ?? undefined, note: note ?? undefined };
-    const planned = await shownPlan(database, { tenant, line, parts, maxAgeDays, about });
+    const planned = await shownPlan(database, { tenant, line, parts, maxAgeDays, about, late, digest: proposedDigest });
     const coding = 'refused' in planned ? null : planned;
     const problems = 'refused' in planned ? planned.refused.map(({ code, row }) => ({ code, row })) : [];
     if (coding && coding.plan !== plan) problems.push({ code: 'books_moved', row: undefined });

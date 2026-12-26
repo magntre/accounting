@@ -47,6 +47,7 @@ import { planApproval } from '../../src/documents/approve.ts';
 import { createDraft, readFields } from '../../src/documents/drafts.ts';
 import { voidBill } from '../../src/documents/void.ts';
 import { lateRows } from '../../src/reports/booked-later.ts';
+import { seenReasons } from '../../src/compare/reasons.ts';
 import { asTheLedger } from '../ledger-refusals.ts';
 import { entries } from '../zip-entries.ts';
 
@@ -1271,6 +1272,15 @@ test('a bank line dated in a locked period is coded on the first open day and ke
   const untaxed = await shownPlan(server, { ...asked, parts: outside, late: { lockedThrough: late.lockedThrough } });
   assert.ok(!('refused' in untaxed), JSON.stringify(untaxed));
   assert.deepEqual(untaxed.moved, { bookedOn: '2024-07-01' });
+  const seen = async (day: string, what: string, yearFrom = '2024-04-01') => {
+    const rows = await server.withTenant(mine, (client) => seenReasons(client, mine, day, 'NZD', yearFrom));
+    const bank = rows.filter((row) => row.code === '100' && row.what === what);
+    return bank.map((row) => [row.earlierYear, row.amount] as const);
+  };
+  const total = async (day: string, what: string) =>
+    (await seen(day, what)).reduce((sum, row) => sum + row[1], 0n);
+  const split = async (yearFrom: string, day = '2024-06-30') => (await seen(day, 'later', yearFrom)).map(([earlier]) => earlier);
+  const unbookedBefore = await total('2024-07-31', 'unbooked');
   const saved = await saveCoding(server, mine, found, parts, { ...who, late, seen: shown.plan });
   assert.ok('key' in saved, JSON.stringify(saved));
   assert.deepEqual(
@@ -1289,8 +1299,123 @@ test('a bank line dated in a locked period is coded on the first open day and ke
   assert.equal('refused' in again && again.refused[0].code, 'coded');
   const taxed = await server.withTenant(mine, (client) => lateRows(client, mine, '2024-06-30'));
   assert.ok(taxed.some((row) => row.role === 'tax' && row.date === '2024-06-20'));
+  assert.equal(await total('2024-07-31', 'unbooked'), unbookedBefore + 11500n);
+  const uncodedBefore = await total('2024-06-30', 'uncoded');
+  for (const [column, value] of [['position', 'NULL'], ['held', 'true'], ['excluded_reason', `'x'`], ['removed_at', 'now()'], ['gone_at', 'now()']]) {
+    const other = randomUUID();
+    await inTenant(`INSERT INTO bank_lines (tenant_id, id, bank_account_id, upload_id, ${column})
+      SELECT tenant_id, '${other}', bank_account_id, upload_id, ${value} FROM bank_lines WHERE id = '${line}'`);
+    await inTenant(`INSERT INTO bank_line_versions (tenant_id, line_id, bank_account_id, number, line_date, amount, currency,
+        description) SELECT tenant_id, '${other}', bank_account_id, 1, '2024-06-25', -700, 'NZD', 'x'
+        FROM bank_line_versions WHERE line_id = '${line}'`);
+    assert.equal(await total('2024-06-30', 'uncoded'), uncodedBefore + 700n, column);
+  }
+  const abroad = randomUUID();
+  await inTenant(`INSERT INTO bank_lines (tenant_id, id, bank_account_id, upload_id)
+    SELECT tenant_id, '${abroad}', bank_account_id, upload_id FROM bank_lines WHERE id = '${line}'`);
+  await inTenant(`INSERT INTO bank_line_versions (tenant_id, line_id, bank_account_id, number, line_date, amount, currency,
+      description) SELECT tenant_id, '${abroad}', bank_account_id, 1, '2024-06-25', -300, 'USD', 'x'
+      FROM bank_line_versions WHERE line_id = '${line}'`);
+  assert.equal(await total('2024-06-30', 'uncoded'), uncodedBefore + 700n);
+  const inDollars = await server.withTenant(mine, (client) => seenReasons(client, mine, '2024-06-30', 'USD', '2024-04-01'));
+  assert.deepEqual(inDollars, [{ what: 'uncoded', code: '100', earlierYear: false, amount: 300n }]);
+  assert.equal((await total('2024-06-25', 'uncoded')) - (await total('2024-06-24', 'uncoded')), 700n);
+  assert.deepEqual([await split('2024-04-01', '2024-06-19'), await split('2024-04-01', '2024-07-01')], [[], []]);
+  assert.deepEqual([await split('2024-04-01', '2024-06-20'), await split('2024-06-20', '2024-06-20')], [[false], [false]]);
+  const unbooked = async (yearFrom: string) => (await seen('2024-07-31', 'unbooked', yearFrom)).map(([earlier]) => earlier);
+  assert.deepEqual([await unbooked('2024-04-01'), await unbooked('2024-07-01')], [[false], [true]]);
+  const early = randomUUID();
+  await inTenant(`INSERT INTO bank_lines (tenant_id, id, bank_account_id, upload_id)
+    SELECT tenant_id, '${early}', bank_account_id, upload_id FROM bank_lines WHERE id = '${line}'`);
+  await inTenant(`INSERT INTO bank_line_versions (tenant_id, line_id, bank_account_id, number, line_date, amount, currency,
+      description) SELECT v.tenant_id, '${early}', v.bank_account_id, 1, b.first_date - 1, -900, 'NZD', 'x'
+      FROM bank_line_versions v JOIN bank_accounts b ON b.tenant_id = v.tenant_id AND b.id = v.bank_account_id
+      WHERE v.line_id = '${line}'`);
+  assert.equal(await total('2024-06-30', 'uncoded'), uncodedBefore + 700n);
+  const released = randomUUID();
+  await inTenant(`INSERT INTO bank_lines (tenant_id, id, bank_account_id, upload_id)
+    SELECT tenant_id, '${released}', bank_account_id, upload_id FROM bank_lines WHERE id = '${line}'`);
+  await inTenant(`INSERT INTO bank_line_versions (tenant_id, line_id, bank_account_id, number, line_date, amount, currency,
+      description) SELECT tenant_id, '${released}', bank_account_id, 1, '2024-06-26', -11500, 'NZD', 'x'
+      FROM bank_line_versions WHERE line_id = '${line}'`);
+  const coded = await saveCoding(server, mine, released, parts, { ...who, late });
+  assert.ok('id' in coded, JSON.stringify(coded));
+  assert.equal(await total('2024-06-30', 'uncoded'), uncodedBefore + 700n);
+  await settle(coded.id, 'refused');
+  assert.equal(await total('2024-06-30', 'uncoded'), uncodedBefore + 700n + 11500n);
+  assert.deepEqual([await split('2024-07-01'), await split('2024-04-01')], [[true], [false]]);
+  assert.deepEqual(await server.withTenant(theirs, (client) => seenReasons(client, theirs, '2024-06-30', 'NZD', '2024-04-01')), []);
+  const laterBefore = await total('2024-06-30', 'later');
+  const laterNextDay = await total('2024-07-01', 'later');
+  const undone = randomUUID();
+  await server.withTenant(mine, async (client) => {
+    await client.query(`INSERT INTO postings (tenant_id, id, kind, external_id, posting_date, true_date, reverses_posting_id)
+      VALUES ('${mine}', '${undone}', 'reversal', 'seen-undone', '2024-07-02', '2024-06-21', '${saved.id}')`);
+    await client.query(`INSERT INTO posting_lines SELECT (jsonb_populate_record(l, jsonb_build_object('posting_id',
+      '${undone}', 'side', CASE l.side WHEN 'debit' THEN 'credit' ELSE 'debit' END))).*
+      FROM posting_lines l WHERE l.posting_id = '${saved.id}'`);
+  });
+  assert.equal(await total('2024-06-30', 'later'), laterBefore - 11500n);
+  assert.equal(await total('2024-07-01', 'later'), laterNextDay - 11500n);
+  await settle(undone, 'refused');
+  assert.equal(await total('2024-06-30', 'later'), laterBefore);
+  for (const kind of ['bank', 'journal']) {
+    const refusedPosting = randomUUID();
+    await server.withTenant(mine, async (client) => {
+      await client.query(`INSERT INTO postings (tenant_id, id, kind, external_id, posting_date, true_date)
+        VALUES ('${mine}', '${refusedPosting}', '${kind}', 'seen-refused-${kind}', '2024-07-01', '2024-06-20')`);
+      await client.query(`INSERT INTO posting_lines SELECT (jsonb_populate_record(l, '{"posting_id": "${refusedPosting}"}')).*
+        FROM posting_lines l WHERE l.posting_id = '${saved.id}'`);
+    });
+    await settle(refusedPosting, 'refused');
+  }
+  assert.equal(await total('2024-07-31', 'unbooked'), unbookedBefore + 11500n);
   await inTenant(`UPDATE postings SET state = 'conflicted' WHERE id = '${saved.id}'`);
   assert.deepEqual(await listed('2024-06-30'), []);
+  const laterAfter = await total('2024-06-30', 'later');
+  assert.equal(laterAfter, laterBefore - 11500n);
+  assert.equal(await total('2024-07-31', 'unbooked'), unbookedBefore);
+  const corrected = randomUUID();
+  const uncoded = await total('2024-06-30', 'uncoded');
+  await inTenant(`INSERT INTO bank_lines (tenant_id, id, bank_account_id, upload_id)
+    SELECT tenant_id, '${corrected}', bank_account_id, upload_id FROM bank_lines WHERE id = '${line}'`);
+  for (const [number, day, amount] of [[1, '2024-06-26', -500], [2, '2024-06-26', -600], [3, '2024-07-01', -600]] as const) {
+    await inTenant(`INSERT INTO bank_line_versions (tenant_id, line_id, bank_account_id, number, line_date, amount, currency,
+        description) SELECT tenant_id, '${corrected}', bank_account_id, ${number}, '${day}', ${amount}, 'NZD', 'x'
+        FROM bank_line_versions WHERE line_id = '${line}' AND number = 1`);
+    assert.equal(await total('2024-06-30', 'uncoded'), uncoded + [500n, 600n, 0n][number - 1]!);
+  }
+});
+
+test('a proposal for a locked date lists the first open day and is confirmed only when that day is named', async () => {
+  const found = randomUUID();
+  await inTenant(`INSERT INTO bank_lines (tenant_id, id, bank_account_id, upload_id)
+    SELECT tenant_id, '${found}', bank_account_id, upload_id FROM bank_lines WHERE id = '${line}'`);
+  await inTenant(`INSERT INTO bank_line_versions (tenant_id, line_id, bank_account_id, number, line_date, amount, currency,
+      description) SELECT tenant_id, '${found}', bank_account_id, 1, '2024-06-20', -11500, 'NZD', 'x'
+      FROM bank_line_versions WHERE line_id = '${line}'`);
+  const operator = { database: server, tenant: mine, by: 'operator', now: who.now };
+  const { user } = (await addUser(operator, { name: 'Lou', provider: 'test', minutes: 30 })) as Issued;
+  const { assistant } = await allowed(user, 'lou');
+  const about = {};
+  assert.ok('entry' in (await prepareProposal(server, { tenant: mine, user, assistant, line: found, parts, about, maxAgeDays: 4, now: who.now })));
+  const asked = { tenant: mine, user, maxAgeDays: 4, now: who.now, permits: () => true };
+  const late = { lockedThrough: '2024-06-30' };
+  const [listed] = await waitingProposals(server, { ...asked, late });
+  assert.deepEqual([listed!.coding!.plan, listed!.problems], [listed!.plan, []]);
+  assert.equal(listed!.coding!.moved!.bookedOn, '2024-07-01');
+  const confirm = async (on: { bookOn?: string }) => {
+    const shown = { proposal: listed!.id, seen: listed!.plan, late: { ...late, ...on } };
+    const result = await confirmProposal(server, { ...asked, ...shown });
+    return 'refused' in result ? result.refused[0]!.code : result.coding.state;
+  };
+  assert.equal(await confirm({}), 'period_locked');
+  assert.equal(await confirm({ bookOn: '2024-07-01' }), 'pending');
+  assert.deepEqual(
+    await inTenant(`SELECT p.posting_date::text AS booked, p.true_date::text AS dated FROM postings p
+      JOIN assistant_proposals a ON a.tenant_id = p.tenant_id AND a.posting_id = p.id WHERE a.id = '${listed!.id}'`),
+    [{ booked: '2024-07-01', dated: '2024-06-20' }],
+  );
 });
 
 test('a coding booked late is undone on the first open day, after a dry run that says so', async () => {

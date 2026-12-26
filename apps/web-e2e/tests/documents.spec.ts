@@ -105,6 +105,7 @@ test('a draft bill is approved and then voided by keyboard', async ({ page }) =>
   await page.getByRole('link', { name: 'Harbour Supplies' }).press('Enter');
   await expect(page.getByRole('table', { name: 'Lines' })).toContainText('5000 Purchases, Purchase with GST');
   await expect(page.getByRole('table', { name: 'What will be booked' })).toContainText('2100 Bills to pay');
+  await expect(page.getByRole('link', { name: 'Repeating bills' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Approve', exact: true }).press('Enter');
   await expect(page.getByRole('heading', { name: 'Bill HS-77 Harbour Supplies', exact: true })).toBeVisible();
   await expect(page).toHaveURL(`/purchases/bills/${bill}`);
@@ -122,13 +123,14 @@ test('a draft bill is approved and then voided by keyboard', async ({ page }) =>
 
 test('a draft bill asks before it is discarded', async ({ page }) => {
   const drafts = [draft];
-  await draftBill(page);
+  await draftBill(page, true);
   await page.route('**/api/purchases/drafts', (route) => route.fulfill({ json: { drafts, next: null } }));
   await page.route(`**/api/purchases/drafts/${draft.id}/discard`, (route) => {
     drafts.length = 0;
     return route.fulfill({ json: {} });
   });
   await page.goto(`/purchases/bills/drafts/${draft.id}`);
+  await expect(page.getByRole('link', { name: 'Repeating bills' })).toBeVisible();
 
   await page.getByRole('button', { name: 'Discard draft' }).press('Enter');
   await expect(page.getByRole('button', { name: 'Keep it' })).toBeFocused();
@@ -139,4 +141,66 @@ test('a draft bill asks before it is discarded', async ({ page }) => {
   await page.getByRole('button', { name: 'Discard it' }).press('Enter');
   await expect(page.getByText('No draft bills.')).toBeVisible();
   await expect(page).toHaveURL('/purchases/bills?show=drafts');
+});
+
+test('a repeating bill is stopped by keyboard, after being asked', async ({ page }) => {
+  const rent = {
+    id: '1f0c0000-0000-4000-8000-000000000009',
+    revision: 1,
+    stopped: false,
+    supplier: 'Harbour Property',
+    currency: 'NZD',
+    reference: null,
+    note: null,
+    lines: [{ description: 'Rent', account: '6100', amount: '230000', taxCode: 'standard_purchase', tax: null }],
+    day: 1,
+    everyMonths: 1,
+    first: '2026-07-01',
+    last: null,
+    dueDays: 14,
+  };
+  const stops: unknown[] = [];
+  await draftBill(page);
+  await page.route('**/api/purchases/repeats', (route) => route.fulfill({ json: { repeats: [rent] } }));
+  await page.route(`**/api/purchases/repeats/${rent.id}/stop`, (route) => {
+    stops.push(route.request().postDataJSON());
+    return route.fulfill({ json: {} });
+  });
+  await page.goto('/purchases/bills?show=repeats');
+  await expect(page.getByText('Monthly on the 1st')).toBeVisible();
+
+  const stop = page.getByRole('button', { name: 'Stop Harbour Property, Monthly on the 1st' });
+  await stop.press('Enter');
+  await expect(page.getByRole('button', { name: 'Keep it' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(stop).toBeFocused();
+  await stop.press('Enter');
+  await page.getByRole('button', { name: 'Stop it' }).press('Enter');
+  await expect(page.getByText('Stopped', { exact: true })).toBeFocused();
+  expect(stops).toEqual([{}]);
+});
+
+test('a repeating bill is made by keyboard', async ({ page }) => {
+  const sent: unknown[] = [];
+  await draftBill(page);
+  await page.route('**/api/journals/choices', (route) =>
+    route.fulfill({ json: { registered: true, accounts: [{ code: '6100', name: 'Rent', type: 'expense', role: null }], taxCodes: [{ code: 'standard_purchase', label: 'GST 15%', direction: 'purchase', supplyInfo: false, reasons: [] }] } }),
+  );
+  await page.route('**/api/purchases/repeats', (route) => {
+    if (route.request().method() === 'GET') return route.fulfill({ json: { repeats: [] } });
+    sent.push(route.request().postDataJSON());
+    return route.fulfill({ json: {} });
+  });
+  await page.goto('/purchases/bills?show=repeats');
+  await page.getByRole('link', { name: 'New repeating bill' }).press('Enter');
+  await page.getByLabel('Supplier').fill('Harbour Property');
+  await page.getByLabel('First date').fill('2030-01-01');
+  await page.getByLabel('First date').press('Tab');
+  await expect(page.getByLabel('Day of the month')).toHaveValue('1');
+  await page.getByLabel('Account').selectOption('6100');
+  await page.getByLabel('GST code').selectOption('standard_purchase');
+  await page.getByLabel('Amount', { exact: true }).fill('2,300.00');
+  await page.getByRole('button', { name: 'Save', exact: true }).press('Enter');
+  await expect(page).toHaveURL('/purchases/bills?show=repeats');
+  expect(sent).toEqual([expect.objectContaining({ supplier: 'Harbour Property', first: '2030-01-01', day: 1, lines: [expect.objectContaining({ amount: '230000' })] })]);
 });

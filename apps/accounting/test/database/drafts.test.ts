@@ -10,6 +10,7 @@ import { likelyTwice } from '../../src/documents/likely.ts';
 import { menuFigures } from '../../src/menu/figures.ts';
 import { documentDetail, documentList } from '../../src/documents/pages.ts';
 import { voidBill } from '../../src/documents/void.ts';
+import { payOther, undoOtherPayment, type OtherPayment } from '../../src/documents/paid-other.ts';
 import { payableFromBank, saveCoding } from '../../src/bank/coding.ts';
 import { exit, run, type Host } from '../../src/commands.ts';
 import { shownPlan } from '../../src/bank/submit-coding.ts';
@@ -66,7 +67,7 @@ test('a draft is made once, changed from the revision read, and gone once discar
   assert.deepEqual(await changeDraft(server, mine, id, 1, numbered, context), changed);
   assert.deepEqual(await changeDraft(server, mine, id, 1, numbered, context), changed);
   assert.deepEqual(await changeDraft(server, mine, id, 1, typed, context), { refused: 'changed' });
-  assert.deepEqual(await findDraft(server, mine, id), changed.draft);
+  assert.deepEqual(await findDraft(server, mine, id), { ...changed.draft, repeated: false });
 
   assert.equal(await findDraft(server, theirs, id), undefined);
   assert.deepEqual(await changeDraft(server, theirs, id, 2, typed, context), { refused: 'unknown' });
@@ -280,8 +281,8 @@ test('a voided bill is reversed once, stays readable with the reason, and frees 
   };
   const sent: string[] = [];
   const send = async (tenant: string) => void sent.push(tenant);
-  const undo = (id: string, tenant = mine, reason = 'wrong supplier', bookOn?: string) =>
-    voidBill(server, send, tenant, { id, reason, bookOn }, context);
+  const undo = (id: string, tenant = mine, reason = 'wrong supplier', bookOn?: string, lockedThrough?: string) =>
+    voidBill(server, send, tenant, { id, reason, bookOn, lockedThrough }, context);
   const refusal = async (id: string, bookOn?: string) => {
     const answer = await undo(id, mine, 'wrong supplier', bookOn);
     return 'refused' in answer ? answer.refused[0]!.code : answer;
@@ -315,6 +316,8 @@ test('a voided bill is reversed once, stays readable with the reason, and frees 
   assert.ok(!(await documentList(server, mine, 'bill', { show: 'all' })).documents.some((bill) => bill.id === id));
   await state('reversal', 'refused');
   assert.deepEqual((await detail(id)).actions, ['void']);
+  const listed = (await server.withTenant(mine, (client) => listRefused(client, mine))).bookings.find(({ bill }) => bill === id)!;
+  assert.deepEqual([listed.what, listed.action], ['Reversal of bill m1, Mistaken', 'Void the bill again.']);
   assert.equal(await refusal(id), 'period_locked');
   assert.equal(await refusal(id, '2027-05-02'), 'book_on');
   assert.deepEqual(await undo(id, mine, 'wrong supplier', '2027-05-01'), { id });
@@ -323,8 +326,19 @@ test('a voided bill is reversed once, stays readable with the reason, and frees 
   await server.withTenant(mine, (client) =>
     client.query(`UPDATE postings SET state = 'refused', refusal = 'ALREADY_REVERSED' WHERE kind = 'reversal' AND state = 'pending'`));
   assert.deepEqual((await detail(id)).actions, []);
+  const settled = (await server.withTenant(mine, (client) => listRefused(client, mine))).bookings.find(({ bill }) => bill === id)!;
+  assert.equal(settled.action, 'Ask your operator: nothing is booked for it.');
   assert.deepEqual(await undo(id), { id });
   assert.equal((await reversals(id)).length, 2);
+
+  const shut = await approved();
+  await state('bill', 'booked');
+  const early = await undo(shut, mine, 'wrong supplier', undefined, '2027-04-30');
+  assert.equal('refused' in early && early.refused[0]!.code, 'period_locked');
+  assert.equal((await detail(shut)).voided, null);
+  assert.deepEqual(await reversals(shut), []);
+  assert.deepEqual(await undo(shut, mine, 'wrong supplier', '2027-05-01', '2027-04-30'), { id: shut });
+  assert.deepEqual((await reversals(shut)).map(({ date }) => date), ['2027-05-01']);
 
   const untaken = await approved();
   await state('bill', 'refused');
@@ -473,4 +487,90 @@ test('the bill in dollars is paid from an NZD account in two parts, releasing it
       },
     ]);
   });
+});
+
+test('a bill paid with other money is settled with its tax and history, listed when refused, and undone', async () => {
+  await server.withTenant(mine, (client) =>
+    client.query(`INSERT INTO accounts (tenant_id, id, code, name, type) VALUES ($1, gen_random_uuid(), '900', 'Own money', 'equity')`, [mine]));
+  const bill = randomUUID();
+  const lines = [{ account: '400', amount: '11500', taxCode: 'standard_purchase', tax: '1500' }];
+  await createDraft(server, mine, bill, readFields({ supplier: 'Own Pocket', number: 'o1', date: '2027-04-01', lines })!, context);
+  assert.deepEqual(await approveDraft(server, null, mine, { id: bill, revision: 1, supplyInfo: 'held' }, context), { id: bill });
+  const who = { by: { operator: 'Olive' }, now: context.now };
+  const asked: OtherPayment = { id: randomUUID(), date: '2027-04-02', account: '900', amount: '4600' };
+  const pay = (change: Partial<OtherPayment> = {}, tenant = mine) => payOther(server, null, tenant, bill, { ...asked, ...change }, who);
+  const codeOf = async (answer: ReturnType<typeof pay>) => {
+    const result = await answer;
+    return result && 'refused' in result ? result.refused[0]!.code : result;
+  };
+  assert.equal(await codeOf(pay({ account: '100' })), 'account');
+  assert.equal(await codeOf(pay({ date: '2027-04-03' })), 'bad_date');
+  const locked = { ...who, lockedThrough: '2027-04-02' };
+  assert.equal(await codeOf(payOther(server, null, mine, bill, asked, locked)), 'period_locked');
+  const abroad = (await server.withTenant(mine, (client) => client.query<{ id: string }>("SELECT id FROM documents WHERE number = 'u1'"))).rows[0]!.id;
+  assert.equal(await codeOf(payOther(server, null, mine, abroad, asked, who)), 'not-built');
+  await assert.rejects(
+    server.withTenant(mine, (client) => client.query('INSERT INTO bank_matches (tenant_id, id, posting_id, line_version) SELECT tenant_id, gen_random_uuid(), id, 1 FROM postings LIMIT 1')),
+    /bank_matches_line/,
+  );
+  assert.equal(await codeOf(pay({}, theirs)), undefined);
+  assert.deepEqual(await pay(), { id: asked.id });
+  assert.deepEqual(await pay(), { id: asked.id });
+  assert.equal(await codeOf(pay({ amount: '1' })), 'payment_exists');
+  assert.equal(await codeOf(pay({ date: '2027-04-01' })), 'payment_exists');
+  assert.equal(await codeOf(pay({ account: '100' })), 'payment_exists');
+  assert.equal(await codeOf(pay({ id: randomUUID(), amount: '6901' })), 'outstanding');
+
+  const detail = async () => (await documentDetail(server, mine, 'bill', bill, () => true))!;
+  const paid = await detail();
+  assert.deepEqual([paid.owing.amount, paid.payments.map(({ from, id, booked, amount }) => [from, id, booked, amount.amount])], [
+    '6900', [['other', asked.id, 'pending', '4600']],
+  ]);
+  assert.ok(paid.history.some(({ what }) => what === 'paid'));
+  const posted = () =>
+    server.withTenant(mine, async (client) =>
+      (await client.query<{ entry: string; due: string }>(
+        `SELECT (SELECT string_agg(c.code || ' ' || l.side || ' ' || l.amount, ', ' ORDER BY l.position)
+           FROM posting_lines l JOIN accounts c ON c.id = l.account_id WHERE l.posting_id = m.posting_id) AS entry,
+           (SELECT u.due_date || ' ' || u.tax FROM tax_dues u WHERE u.posting_id = m.posting_id) AS due
+         FROM bank_matches m WHERE m.id = $1`, [asked.id])).rows);
+  assert.deepEqual(await posted(), [{ entry: '900 credit 4600, 800 debit 4600, 820 credit 600, 821 debit 600', due: '2027-04-02 600' }]);
+
+  const undo = (tenant = mine) => undoOtherPayment(server, null, tenant, { document: bill, payment: asked.id }, who);
+  assert.equal(await codeOf(undo()), 'not_booked');
+  assert.equal(await codeOf(undo(theirs)), undefined);
+  const settle = (state: string, refusal: string | null) =>
+    server.withTenant(mine, (client) =>
+      client.query(`UPDATE postings SET state = $1, refusal = $2, entry_id = CASE $1 WHEN 'booked' THEN id::text END
+        WHERE state = 'pending' AND (id = (SELECT posting_id FROM bank_matches WHERE id = $3) OR external_id = $4)`,
+        [state, refusal, asked.id, `acc:bill/${bill}/1`]));
+  await settle('booked', null);
+  assert.ok((await detail()).actions.includes('undo_payment'));
+  const paying = await voidBill(server, null, mine, { id: bill, reason: 'paid by mistake' }, context);
+  assert.equal('refused' in paying && paying.refused[0]!.code, 'bill_paid');
+  const closed = { document: bill, payment: asked.id, lockedThrough: '2027-04-02' };
+  assert.equal(await codeOf(undoOtherPayment(server, null, mine, closed, who)), 'period_locked');
+  assert.deepEqual(await undo(), { id: asked.id });
+  assert.equal(await codeOf(pay()), 'payment_exists');
+  assert.deepEqual(await undo(), { id: asked.id });
+  await server.withTenant(mine, (client) =>
+    client.query(`UPDATE postings SET state = 'booked', entry_id = id::text WHERE state = 'pending' AND reverses_posting_id IS NOT NULL`));
+  assert.equal((await detail()).owing.amount, '11500');
+  assert.deepEqual(await voidBill(server, null, mine, { id: bill, reason: 'paid by mistake' }, context), { id: bill });
+
+  const other = randomUUID();
+  await createDraft(server, mine, other, readFields({ supplier: 'Own Pocket', number: 'o2', date: '2027-04-01', lines })!, context);
+  await approveDraft(server, null, mine, { id: other, revision: 1, supplyInfo: 'held' }, context);
+  const second = randomUUID();
+  assert.deepEqual(await payOther(server, null, mine, other, { ...asked, id: second, amount: '11500' }, who), { id: second });
+  await server.withTenant(mine, (client) =>
+    client.query(`UPDATE postings SET state = 'refused', refusal = 'UNBALANCED' WHERE id = (SELECT posting_id FROM bank_matches WHERE id = $1)`, [second]));
+  const listed = (await server.withTenant(mine, (client) => listRefused(client, mine))).bookings.find(({ what }) => what.startsWith('Payment of bill o2'));
+  assert.deepEqual([listed?.what, listed?.action], ['Payment of bill o2, Own Pocket', 'Record the payment on the bill again.']);
+  const dropped = (await documentDetail(server, mine, 'bill', other, () => true))!;
+  assert.deepEqual([dropped.owing.amount, dropped.payments], ['11500', []]);
+  const again = { ...asked, amount: '11500' };
+  assert.equal(await codeOf(payOther(server, null, mine, other, { ...again, id: second }, who)), 'payment_exists');
+  const third = randomUUID();
+  assert.deepEqual(await payOther(server, null, mine, other, { ...again, id: third }, who), { id: third });
 });

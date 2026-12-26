@@ -38,7 +38,7 @@ export type Planned = Coding & {
 };
 export type Saved = { id: string; key: string };
 type Within = (client: PoolClient) => Promise<Refused | ((posting: string) => Promise<void>)>;
-export type By = { by: Actor; now: Date; maxAgeDays: number; seen?: string; late?: Late; within?: Within };
+export type By = { by: Actor; now: Date; maxAgeDays: number; seen?: string; digest?: typeof planDigest; late?: Late; within?: Within };
 
 export type Line = {
   account: string;
@@ -102,7 +102,7 @@ export const paidFromBank = `(SELECT coalesce(sum(a.amount), 0) FROM allocations
   JOIN bank_matches m ON m.tenant_id = a.tenant_id AND m.id = a.match_id AND m.released_at IS NULL
   WHERE a.tenant_id = d.tenant_id AND a.document_id = d.id)`;
 
-async function openDocuments(client: PoolClient, tenant: string, parts: Part[]): Promise<OpenDocument[]> {
+export async function openDocuments(client: PoolClient, tenant: string, parts: Part[]): Promise<OpenDocument[]> {
   const named = parts.flatMap(({ document }) => (document === undefined ? [] : [document.toLowerCase()]));
   const ids = named.filter(isUuid);
   if (!ids.length) return [];
@@ -321,6 +321,8 @@ export function planDigest(line: string, planned: Planned): string {
   return hash('sha256', text, 'base64url');
 }
 
+export const proposedDigest = (line: string, planned: Planned) => planDigest(line, { ...planned, booked: planned.date });
+
 export async function planCoding(
   database: Database,
   tenant: string,
@@ -339,7 +341,7 @@ export async function saveCoding(
   tenant: string,
   line: string,
   parts: Part[],
-  { by, now, seen, maxAgeDays, late, within }: By,
+  { by, now, seen, digest = planDigest, maxAgeDays, late, within }: By,
   about: Annotation = {},
 ): Promise<Saved | Refused> {
   if (!isUuid(line)) return unknown;
@@ -352,7 +354,7 @@ export async function saveCoding(
     await lockBankAccount(client, tenant, found.account);
     const planned = await plan(client, tenant, line, parts, { maxAgeDays, about, late });
     if ('refused' in planned) return planned;
-    if (seen !== undefined && seen !== planDigest(line, planned)) {
+    if (seen !== undefined && seen !== digest(line, planned)) {
       return refused({ code: 'plan_changed', message: 'the coding would no longer book what was shown: plan it again' });
     }
     const earlier = await client.query<{ count: number }>(
@@ -442,7 +444,7 @@ async function saveMatch(
   }
 }
 
-async function saveDue(
+export async function saveDue(
   client: PoolClient,
   tenant: string,
   due: Due,

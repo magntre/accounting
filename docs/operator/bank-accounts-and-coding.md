@@ -63,8 +63,9 @@ books bank mapping --tenant <tenant> --account 100 < mapping.json
 
 A foreign currency account needs an account of the chart that has no postings.
 Its statements are read in its currency, and its lines are coded as
-[foreign money](#lines-in-a-foreign-currency). Entering its opening balance is
-not built yet, and is refused.
+[foreign money](#lines-in-a-foreign-currency). Its opening balance is a row of
+the opening balances file with `currency` and `home_value`, the value in home
+money from the old books; see [Opening balances](../guide/opening-balances.md#money-in-us-dollars-or-euros).
 
 Once it holds lines, do not go back to a version from before foreign currency
 accounts: that version would code them as home money. Once one of those lines is
@@ -178,7 +179,7 @@ that `open-items list` shows, and takes `document` and `amount`:
 The amount is signed as the line is: money in pays an invoice, money out a bill,
 at most what is outstanding, one part for each document. It is in the line's
 currency, which is the document's own, except for
-[a bill in EUR or USD paid from a home currency account](#paying-a-bill-in-eur-or-usd). A sales invoice credited for
+[one in EUR or USD paid from a home currency account](#paying-a-document-in-eur-or-usd). A sales invoice credited for
 more than was still owed has money to give back: money out names it, at most that
 amount, which takes back from `tax` the tax on what is returned. An invoice
 another system sent is refunded there.
@@ -239,27 +240,30 @@ makes no gain or loss. A fee kept from the payout is a second part with a minus
 amount, converted at the line's rate; only the difference between that and the
 value carried goes to `fx_result`. The payments have to be booked into the
 gateway account first: taking more than it holds is refused. Money put into a
-gateway account from such a line, a second gateway part, paying an invoice in EUR
-or USD, paying a document in another currency than the line's other than
-[a bill from a home currency account](#paying-a-bill-in-eur-or-usd), and a payout
-between two foreign currencies are not built and are refused.
+gateway account from such a line, a second gateway part, paying a document in another currency than the line's other than
+[a document from a home currency account](#paying-a-document-in-eur-or-usd), and a payout
+between two foreign currencies are not built and are refused. So is paying a
+document on a line that draws more from a gateway account than arrived.
 
-#### Paying a bill in EUR or USD
+#### Paying a document in EUR or USD
 
-An approved bill in EUR or USD is paid from a bank account in its currency, with
-`document` and `amount` as above, or from a home currency account. From the home
-currency account `amount` is what left it, and `settles` what that pays of the
-bill, in the bill's currency and with the same sign:
+An approved bill in EUR or USD, or an invoice in one of them loaded as an
+[open item](open-items.md#documents-in-another-currency), is paid from a bank
+account in its currency, with `document` and `amount` as above, or from a home
+currency account. From the home currency account `amount` is what left or
+reached it, and `settles` what that pays of the document, in the document's
+currency and with the same sign:
 
 ```json
 [{ "document": "<id>", "amount": "-165.00", "settles": "-100.00" }]
 ```
 
-The bill gives up its share of the home value it was booked at, worked over
+The document gives up its share of the home value it was booked at, worked over
 everything paid so far, so the payment that clears it gives up what is left. The
-difference from what was paid, or from the value the foreign currency account
-gives up, goes to `fx_result`. Tax that falls due on payment keeps the bill's
-rate.
+difference from what was paid or received goes to `fx_result`. From or into a
+foreign currency account that is the value the account gives up for a bill, and
+the value at the rate of the line's date for an invoice, which the account then
+carries. Tax that falls due on payment keeps the document's rate.
 
 A payout into the home currency account is coded on that line with one part for
 each currency the gateway paid out. `amount` is what arrived for it, in the home

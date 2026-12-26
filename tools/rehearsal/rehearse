@@ -1,0 +1,114 @@
+#!/bin/sh
+set -eu
+
+here=$(cd "$(dirname "$0")" && pwd)
+repo=$(cd "$here/../.." && pwd)
+
+export MAGNTRE_PROJECT="${REHEARSAL_PROJECT:-magntre-rehearsal}"
+export MAGNTRE_HOME="$HOME/.$MAGNTRE_PROJECT"
+export MAGNTRE_CA="$MAGNTRE_HOME/ca"
+export REHEARSAL_SUBNET="${REHEARSAL_SUBNET:-11.213.7.0/24}"
+export REHEARSAL_IMAGE="magntre-rehearsal:$MAGNTRE_PROJECT"
+export COMPOSE_IGNORE_ORPHANS=true
+
+die() {
+  echo "rehearsal: $1" >&2
+  exit 1
+}
+
+compose() {
+  docker compose --profile web -p "$MAGNTRE_PROJECT" --env-file "$MAGNTRE_HOME/images.env" \
+    --env-file "$MAGNTRE_HOME/web.env" -f "$repo/deploy/compose.yaml" -f "$here/compose.yaml" "$@"
+}
+
+remove() {
+  (cd / && docker compose --progress quiet -p "$MAGNTRE_PROJECT" down --volumes --remove-orphans) ||
+    die "could not remove the Compose project $MAGNTRE_PROJECT"
+  [ ! -f "$MAGNTRE_HOME/rehearsal/mark" ] || rm -rf "${MAGNTRE_HOME:?}"
+}
+
+ours() {
+  if [ -e "$MAGNTRE_HOME" ] && [ ! -f "$MAGNTRE_HOME/rehearsal/mark" ]; then
+    die "$MAGNTRE_HOME exists and the rehearsal did not make it"
+  fi
+  label="label=com.docker.compose.project=$MAGNTRE_PROJECT"
+  [ -e "$MAGNTRE_HOME" ] || [ -z "$(docker ps -aq --filter "$label")$(docker volume ls -q --filter "$label")" ] ||
+    die "the Compose project $MAGNTRE_PROJECT exists and the rehearsal did not make it"
+}
+
+certificates() {
+  mkdir -p "$MAGNTRE_HOME/web" "$MAGNTRE_HOME/tls"
+  postgres=$(sed -n 's/.*image: &postgres //p' "$repo/deploy/compose.yaml")
+  docker run --rm --network none -v "$MAGNTRE_HOME:/made" --entrypoint sh "$postgres" -c '
+    set -eu
+    cd /made
+    new="-newkey ec -pkeyopt ec_paramgen_curve:P-384 -nodes"
+    openssl req -x509 $new -days 30 -subj /CN=rehearsal -keyout /tmp/ca.key -out tls/ca.pem 2> /dev/null
+    for pair in "web/server accounting.test,DNS:provider.test" "tls/assistant assistant.test"; do
+      set -- $pair
+      openssl req $new -subj "/CN=rehearsal" -keyout "$1.key" -out /tmp/request 2> /dev/null
+      printf "subjectAltName=DNS:%s\nextendedKeyUsage=serverAuth\n" "$2" > /tmp/names
+      openssl x509 -req -in /tmp/request -CA tls/ca.pem -CAkey /tmp/ca.key -CAcreateserial -days 30 \
+        -extfile /tmp/names -out "$1.pem" 2> /dev/null
+    done
+    printf %s test-secret > web/test.secret
+    chown 1000:1000 web/server.key web/server.pem web/test.secret
+    chmod 400 web/server.key web/test.secret
+    chmod 444 web/server.pem tls/ca.pem tls/assistant.pem tls/assistant.key'
+}
+
+settings() {
+  cat > "$MAGNTRE_HOME/web.env" <<SETTINGS
+ACCOUNTING_WEB_ORIGIN=https://accounting.test:8443
+ACCOUNTING_SIGNIN_PROVIDERS=test
+ACCOUNTING_SIGNIN_TEST_LABEL=Test provider
+ACCOUNTING_SIGNIN_TEST_ISSUER=https://provider.test:9443
+ACCOUNTING_SIGNIN_TEST_CLIENT_ID=accounting
+ACCOUNTING_SIGNIN_TEST_CLIENT_SECRET_FILE=/web/test.secret
+ACCOUNTING_ASSISTANTS=on
+ACCOUNTING_ASSISTANT_HOSTS=assistant.test
+SETTINGS
+  cat "$MAGNTRE_HOME/accounting/database-ca.pem" "$MAGNTRE_HOME/tls/ca.pem" > "$MAGNTRE_HOME/rehearsal/trusted.pem"
+  chmod 444 "$MAGNTRE_HOME/rehearsal/trusted.pem"
+}
+
+finish() {
+  status=$?
+  if [ "$status" != 0 ] && [ -f "$MAGNTRE_HOME/web.env" ]; then
+    compose logs --tail 40 accounting provider >&2 || true
+  fi
+  if [ -z "${KEEP:-}" ]; then
+    remove
+  else
+    echo "rehearsal: kept; remove it with: REHEARSAL_PROJECT=$MAGNTRE_PROJECT $here/rehearse remove"
+  fi
+  exit "$status"
+}
+
+case ${1:-} in
+  remove) ours && remove ;;
+  '')
+    ours
+    remove
+    mkdir -p "$MAGNTRE_HOME/rehearsal"
+    touch "$MAGNTRE_HOME/rehearsal/mark"
+    trap finish EXIT
+    trap 'exit 130' INT TERM
+    docker build -q -t "$REHEARSAL_IMAGE" "$here" > /dev/null
+    "$repo/deploy/setup"
+    certificates
+    settings
+    compose up --detach accounting provider
+    tries=0
+    until compose logs accounting 2>&1 | grep -q 'serving https:'; do
+      tries=$((tries + 1))
+      [ "$tries" -lt 60 ] || die "the web server did not start"
+      sleep 1
+    done
+    compose up --detach accounting-outbox
+    SIGNIN_CODE=$(compose run --rm -T seed)
+    export SIGNIN_CODE
+    compose run --rm -T --use-aliases rehearsal
+    ;;
+  *) die "usage: tools/rehearsal/rehearse [remove]" ;;
+esac
