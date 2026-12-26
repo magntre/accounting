@@ -24,6 +24,9 @@ export const undoCodings = 'bank.coding.undo';
 export const readHeldLines = 'bank.held.read';
 export const decideHeldLines = 'bank.held.decide';
 export const importBankFile = 'bank.file.import';
+export const readFiles = 'files.read';
+export const addLineFiles = 'bank.lines.files.add';
+export const removeLineFiles = 'bank.lines.files.remove';
 export const readTrialBalance = 'reports.trial_balance.read';
 export const exportTrialBalance = 'reports.trial_balance.export';
 export const readAccountLines = 'reports.account_lines.read';
@@ -31,6 +34,7 @@ export const exportAccountLines = 'reports.account_lines.export';
 export const exportGeneralLedger = 'reports.general_ledger.export';
 export const readSales = 'sales.read';
 export const readPurchases = 'purchases.read';
+export const writeDrafts = 'purchases.drafts.write';
 export const readOwed = 'reports.owed.read';
 export const exportOwed = 'reports.owed.export';
 export const readReportLines = 'reports.lines.read';
@@ -81,6 +85,9 @@ const owner = [
   readHeldLines,
   decideHeldLines,
   importBankFile,
+  readFiles,
+  addLineFiles,
+  removeLineFiles,
   readTrialBalance,
   exportTrialBalance,
   readAccountLines,
@@ -88,6 +95,7 @@ const owner = [
   exportGeneralLedger,
   readSales,
   readPurchases,
+  writeDrafts,
   readOwed,
   exportOwed,
   readReportLines,

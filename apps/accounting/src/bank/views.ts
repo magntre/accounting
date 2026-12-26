@@ -9,6 +9,7 @@ export type ListedLine = Place & {
   excluded: string | null;
   held: boolean;
   coding: 'pending' | 'booked' | 'conflicted' | null;
+  files: number;
 };
 
 const current = `NOT EXISTS (SELECT FROM bank_line_versions n
@@ -35,7 +36,8 @@ export async function lineCounts(client: PoolClient, tenant: string, account?: s
 }
 
 const columns = `l.id, v.line_date::text AS date, v.amount::text AS amount, v.currency, v.description,
-  l.excluded_reason AS excluded, l.held, p.state AS coding`;
+  l.excluded_reason AS excluded, l.held, p.state AS coding,
+  (SELECT count(*)::int FROM file_links f WHERE f.tenant_id = l.tenant_id AND f.bank_line_id = l.id AND f.removed_at IS NULL) AS files`;
 
 const posted = 'LEFT JOIN postings p ON p.tenant_id = m.tenant_id AND p.id = m.posting_id';
 

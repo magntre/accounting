@@ -2,10 +2,10 @@ import type { Page, Section } from '../../../../libs/web/src/sections.ts';
 
 export type { Page, Section };
 
-const page = (section: string, id: string, label: string, permission = `${section}.read`): Page => ({
+const page = (section: string, id: string, label: string): Page => ({
   path: `${section}/${id}`,
   label,
-  permission,
+  permission: `${section}.read`,
 });
 
 export const menu: readonly Section[] = [
@@ -42,7 +42,6 @@ export const menu: readonly Section[] = [
     pages: [
       page('settings', 'chart', 'Chart of accounts'),
       page('settings', 'opening', 'Opening balances'),
-      page('settings', 'authenticator', 'Authenticator', 'authenticator.read'),
     ],
   },
 ];

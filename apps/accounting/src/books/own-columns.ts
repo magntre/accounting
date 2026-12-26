@@ -7,7 +7,7 @@ import { refused, type Refused } from '../refusal.ts';
 
 const mappingBytes = 64 * 1024;
 
-type Shared = { skip: number; ignore: { column: string; text: string }[] };
+export type Shared = { skip: number; ignore: { column: string; text: string }[] };
 export type ChartMapping = Shared & { code: string; name: string; type: string; types: Map<string, string> };
 export type OpeningMapping = Shared & {
   code: string;
@@ -24,10 +24,10 @@ export function sayUnread({ left, unused }: { left?: number[]; unused?: string[]
   if (unused?.length) say(`columns not read: ${unused.join(', ').replace(/\p{Cc}/gu, '?')}`);
 }
 
-const bad = (message: string) => refused({ code: 'bad_mapping', message });
-const distinct = (...columns: unknown[]) => new Set(columns).size === columns.length;
+export const bad = (message: string) => refused({ code: 'bad_mapping', message });
+export const distinct = (...columns: unknown[]) => new Set(columns).size === columns.length;
 
-function given(written: string, names: string[]): { read: Record<string, unknown> & Shared } | Refused {
+export function given(written: string, names: string[]): { read: Record<string, unknown> & Shared } | Refused {
   let read: unknown;
   try {
     if (Buffer.byteLength(written) > mappingBytes) return bad(`the mapping is over ${mappingBytes} bytes`);
@@ -47,7 +47,7 @@ function given(written: string, names: string[]): { read: Record<string, unknown
   return { read: { ...read, skip, ignore } };
 }
 
-function values(map: unknown): Map<string, string> | undefined {
+export function values(map: unknown): Map<string, string> | undefined {
   if (typeof map !== 'object' || map === null || Array.isArray(map) || !Object.values(map).every(text)) return undefined;
   const entries = Object.entries(map as Record<string, string>).map(([theirs, ours]) => [theirs.trim(), ours] as const);
   const found = new Map(entries);
@@ -83,7 +83,7 @@ export function judgeOpeningMapping(written: string): OpeningMapping | Refused {
   return { skip, ignore, code, amounts, accounts };
 }
 
-function ownRows(bytes: Uint8Array, mapping: Shared, columns: string[], limits: Limits): Own | Refused {
+export function ownRows(bytes: Uint8Array, mapping: Shared, columns: string[], limits: Limits): Own | Refused {
   const header = [...new Set([...columns, ...mapping.ignore.map(({ column }) => column)])];
   const { maxBytes, maxRows } = limits;
   const file = readCsv(bytes, { header, maxBytes, maxRows, skip: mapping.skip });
@@ -106,9 +106,12 @@ export function chartRows(bytes: Uint8Array, mapping: ChartMapping, limits: Limi
   return { ...file, rows };
 }
 
+export const bare = (written: string, currency: string) =>
+  currency === 'NZD' ? written.trim().replace(/^([+-]?)\$/, '$1') : written.trim();
+
 function plainAmount(written: string, currency: string): bigint | undefined {
-  const bare = currency === 'NZD' ? written.trim().replace(/^([+-]?)\$/, '$1') : written.trim();
-  return bare ? signedAmount(bare, currency) : 0n;
+  const plain = bare(written, currency);
+  return plain ? signedAmount(plain, currency) : 0n;
 }
 
 export function openingRows(bytes: Uint8Array, mapping: OpeningMapping, currency: string, limits: Limits): Own | Refused {

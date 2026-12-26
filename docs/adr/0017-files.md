@@ -23,11 +23,18 @@ keep it for seven years or more.
   setting.
 - The export holds each file, unchanged, as `files/<sha256>` with the extension
   of its type. The tables of files and links are in it as CSV without the bytes.
+- A file is uploaded as the whole body of a request. A refused session,
+  permission, origin, type, size or quota answers before the body is read. Two
+  uploads at once per tenant and four in all keep them within the server's
+  memory. The fourth place goes only to a tenant with no upload running, so two
+  tenants cannot shut out the rest. An upload may take longer than other
+  requests, and is cut off when it is slower than 64 KiB a second.
+- A download is read from the database a MiB at a time, so a slow reader holds
+  no whole file in the server.
 
 ## Consequences
 
-The store and the export come first. Uploading, the quota's setting and the
-warning come with the routes. The database grows with the files, and its backup with it. A photo may carry the
+The database grows with the files, and its backup with it. A photo may carry the
 place where it was taken, and a PDF may carry a script: both are kept unchanged.
 Files are not scanned for malware. Removing a file for good, when the law asks or
 its years have passed, is not built.

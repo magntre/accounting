@@ -14,7 +14,8 @@ import { QrComponent } from './qr.component.ts';
     @let step = store.step();
     @let enrolment = store.enrolment();
     @let busy = step.kind === 'sending';
-    <h1 tabindex="-1">Authenticator</h1>
+    <h1 tabindex="-1">Your account</h1>
+    <h2>Authenticator</h2>
     <p class="muted">An authenticator app on your phone shows a new six-digit code every half minute. A code unlocks journals made by hand for 15 minutes.</p>
     @if (step.kind === 'done') {
       <app-notice>{{ step.words }}</app-notice>
@@ -26,7 +27,7 @@ import { QrComponent } from './qr.component.ts';
       <app-notice>Your new authenticator is set up. Every sign-in of yours has ended, this one too.</app-notice>
       <p><button class="go" type="button" (click)="signInAgain()">Sign in again</button></p>
     } @else if (enrolment) {
-      <h2>Add this to your app</h2>
+      <h3>Add this to your app</h3>
       <p>Scan this with the app’s camera:</p>
       <app-qr [text]="enrolment.uri" label="QR code that adds this account to an authenticator app" />
       <p><a [href]="enrolment.uri">Open in an authenticator app on this device</a></p>
@@ -49,7 +50,7 @@ import { QrComponent } from './qr.component.ts';
           @if (!now.state.setUp) {
             <p>This server is not set up for authenticator codes. Ask whoever runs it.</p>
           } @else if (!now.state.enrolled) {
-            <h2>Set it up</h2>
+            <h3>Set it up</h3>
             <form novalidate (submit)="start($event)">
               @if (now.state.enrolWithoutCode) {
                 <p>You have just signed in with a one-time code, so no set-up code is needed.</p>
@@ -94,10 +95,11 @@ import { QrComponent } from './qr.component.ts';
     }
     h1,
     h2,
+    h3,
     p {
       margin: 0;
     }
-    h2 {
+    h3 {
       font-size: 1rem;
     }
     form {

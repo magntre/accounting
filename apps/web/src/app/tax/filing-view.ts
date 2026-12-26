@@ -4,7 +4,7 @@ import type { ApiError } from '../api.ts';
 import type { TaxReturnFiling, TaxReturnRecord, TaxReturns } from '../../../../../libs/api/src/routes.ts';
 
 const refusals: Record<string, string> = {
-  no_preview: 'What this preview listed has changed. Check the figures below, then record it.',
+  no_preview: 'What this preview listed has changed. Check the figures again, then record it.',
   period_open: 'This period has not ended yet.',
   filed: 'A return for this period is already recorded. It is listed under Recorded returns.',
   earlier_period: 'An earlier period’s return is recorded first.',

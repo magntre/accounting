@@ -34,7 +34,6 @@ import { counted, type Box } from './return-view.ts';
   styles: `
     :host {
       display: block;
-      max-width: 48rem;
     }
     summary {
       display: grid;

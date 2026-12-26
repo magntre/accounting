@@ -21,57 +21,65 @@ import { taxReturn, taxReturnExportPath } from './return-api.ts';
     @if (recorded()?.id === id()) {
       <p class="no-print" role="status">{{ recorded()?.words }}</p>
     }
-    @switch (now.kind) {
-      @case ('loading') {
-        <p class="muted" role="status">Reading the return…</p>
-      }
-      @case ('failed') {
-        <app-notice wrong>
-          {{ problem(now.error) }}
-          @if (now.error.requestId) {
-            Reference: {{ now.error.requestId }}
+    <div class="columns">
+      <div>
+        @switch (now.kind) {
+          @case ('loading') {
+            <p class="muted" role="status">Reading the return…</p>
           }
-        </app-notice>
-        <p><button type="button" (click)="store.load(id())">Try again</button></p>
-      }
-      @case ('ready') {
-        @if (shown(); as view) {
-          <p>{{ view.title }}</p>
-          @if (view.reference) {
-            <p>Reference: {{ view.reference }}</p>
+          @case ('failed') {
+            <app-notice wrong>
+              {{ problem(now.error) }}
+              @if (now.error.requestId) {
+                Reference: {{ now.error.requestId }}
+              }
+            </app-notice>
+            <p><button type="button" (click)="store.load(id())">Try again</button></p>
           }
-          @if (view.note) {
-            <p>Note: {{ view.note }}</p>
-          }
-          @if (view.changeOnly) {
-            <app-notice>These figures are the change only.</app-notice>
-          }
-          @if (view.boxes) {
-            <p class="result">{{ view.result }}</p>
-            <app-return-boxes [boxes]="view.boxes" [printWhole]="true" />
-            @if (view.reasons.length) {
-              <h2>Reasons given for late entries</h2>
-              <ul>
-                @for (reason of view.reasons; track reason.id) {
-                  <li>{{ reason.words }}</li>
+          @case ('ready') {
+            @if (shown(); as view) {
+              <p>{{ view.title }}</p>
+              @if (view.reference) {
+                <p>Reference: {{ view.reference }}</p>
+              }
+              @if (view.note) {
+                <p>Note: {{ view.note }}</p>
+              }
+              @if (view.changeOnly) {
+                <app-notice>These figures are the change only.</app-notice>
+              }
+              @if (view.boxes) {
+                <p class="result">{{ view.result }}</p>
+                <app-return-boxes [boxes]="view.boxes" [printWhole]="true" />
+                @if (view.reasons.length) {
+                  <h2>Reasons given for late entries</h2>
+                  <ul>
+                    @for (reason of view.reasons; track reason.id) {
+                      <li>{{ reason.words }}</li>
+                    }
+                  </ul>
                 }
-              </ul>
+                <p class="actions no-print">
+                  <button type="button" (click)="print()">Print</button>
+                  <a [href]="file()" download>Download CSV</a>
+                </p>
+              } @else {
+                <p class="muted">No figures are kept here.</p>
+              }
             }
-            <p class="actions no-print">
-              <button type="button" (click)="print()">Print</button>
-              <a [href]="file()" download>Download CSV</a>
-            </p>
-          } @else {
-            <p class="muted">No figures are kept here.</p>
-          }
-          @if (signedIn(); as session) {
-            <app-amendment class="no-print" [record]="now.report" [today]="todayIn(session.timeZone)" [currency]="session.currency" [decimals]="session.decimals" (recorded)="after($event)" />
           }
         }
-      }
-    }
+      </div>
+      <div class="side no-print">
+        @if (shown() && signedIn(); as session) {
+          @if (now.kind === 'ready') {
+            <app-amendment [record]="now.report" [today]="todayIn(session.timeZone)" [currency]="session.currency" [decimals]="session.decimals" (recorded)="after($event)" />
+          }
+        }
+      </div>
+    </div>
   `,
-  styleUrl: '../reports/reports.css',
+  styleUrls: ['../reports/reports.css', './columns.css'],
   styles: `
     .result {
       font-size: 1.25rem;
@@ -106,7 +114,7 @@ export class FiledReturnComponent implements OnChanges {
   protected after(done: { readonly id: string; readonly words: string }): void {
     this.recorded.set(done);
     if (done.id === this.id()) void this.store.load(done.id);
-    else void this.#router.navigate(['/tax/returns', done.id]);
+    else void this.#router.navigate(['/tax/return', done.id]);
   }
 
   protected print(): void {

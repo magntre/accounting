@@ -5,7 +5,7 @@ import { inflateRawSync } from 'node:zlib';
 import pg from 'pg';
 import { Database } from '../../src/database/database.ts';
 import { loadMigrations, migrate } from '../../src/database/migrations.ts';
-import { addFile, attachFile, detachFile, type Target } from '../../src/files/store.ts';
+import { addFile, attachFile, detachFile, findFile, linkedFiles, type Target } from '../../src/files/store.ts';
 import { snapshot } from '../../src/reports/everything.ts';
 
 const name = `test_${randomUUID().replaceAll('-', '')}`;
@@ -93,9 +93,9 @@ test('the same bytes are kept once for a tenant, and apart for another', async (
 });
 
 test('an empty file, another type and a file over the quota are refused and not kept', async () => {
-  assert.deepEqual(await add(mine, Buffer.alloc(0)), { refused: 'FILE_EMPTY' });
-  assert.deepEqual(await add(mine, Buffer.from('date,amount')), { refused: 'FILE_TYPE' });
-  assert.deepEqual(await add(mine, Buffer.from(`%PDF-${'x'.repeat(quota)}`)), { refused: 'FILE_QUOTA' });
+  assert.deepEqual(await add(mine, Buffer.alloc(0)), { refused: 'file_empty' });
+  assert.deepEqual(await add(mine, Buffer.from('date,amount')), { refused: 'file_type' });
+  assert.deepEqual(await add(mine, Buffer.from(`%PDF-${'x'.repeat(quota)}`)), { refused: 'file_quota' });
   assert.equal((await rows(mine, 'SELECT 1 FROM files')).length, 1);
 });
 
@@ -103,8 +103,29 @@ test('a file that fills the quota exactly is kept, and one byte more is not', as
   const filled = (length: number) => Buffer.from('%PDF-'.padEnd(length, 'y'));
   const [{ held }] = await rows<{ held: number }>(theirs, 'SELECT coalesce(sum(size), 0)::int AS held FROM files');
   const left = quota - held;
-  assert.deepEqual(await add(theirs, filled(left + 1)), { refused: 'FILE_QUOTA' });
+  assert.deepEqual(await add(theirs, filled(left + 1)), { refused: 'file_quota' });
   assert.ok('id' in (await add(theirs, filled(left))));
+});
+
+test('an upload waits for another of the same tenant longer than other work waits for a lock', async () => {
+  let waiting: Promise<unknown> | undefined;
+  let done = false;
+  await connected('accounting_server', async (client) => {
+    await client.query('BEGIN');
+    await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`files ${mine}`]);
+    waiting = add(mine, pdf).finally(() => (done = true));
+    await client.query('SELECT pg_sleep(2.2)');
+    assert.equal(done, false);
+    await client.query('COMMIT');
+  });
+  assert.ok('id' in ((await waiting) as object));
+});
+
+test('a tenant finds neither the files of another nor what is on its lines', async () => {
+  const file = await added(mine, pdf);
+  assert.ok(await findFile(server, mine, file));
+  assert.equal(await findFile(server, theirs, file), undefined);
+  assert.equal(await linkedFiles(server, theirs, { kind: 'bank_line', id: bankLine }), undefined);
 });
 
 test('a link is made once, is only marked removed, and can be made again; an unknown target is refused', async () => {
@@ -117,11 +138,11 @@ test('a link is made once, is only marked removed, and can be made again; an unk
   assert.deepEqual(await detachFile(server, mine, file, line, context), { changed: false });
   assert.deepEqual(await attachFile(server, mine, file, line, context), { changed: true });
   for (const target of [{ kind: 'bank_line', id: removedLine }, { kind: 'journal', id: randomUUID() }] as const)
-    assert.deepEqual(await attachFile(server, mine, file, target, context), { refused: 'UNKNOWN_TARGET' });
-  assert.deepEqual(await attachFile(server, theirs, file, line, context), { refused: 'UNKNOWN_FILE' });
+    assert.deepEqual(await attachFile(server, mine, file, target, context), { refused: 'unknown_target' });
+  assert.deepEqual(await attachFile(server, theirs, file, line, context), { refused: 'unknown_file' });
   const other = await added(theirs, pdf);
   for (const target of [line, { kind: 'document', id: document }, { kind: 'journal', id: journal }] as const)
-    assert.deepEqual(await attachFile(server, theirs, other, target, context), { refused: 'UNKNOWN_TARGET' });
+    assert.deepEqual(await attachFile(server, theirs, other, target, context), { refused: 'unknown_target' });
   assert.deepEqual(await attachFile(server, mine, file, { kind: 'journal', id: journal }, context), { changed: true });
   const links = await rows(mine, 'SELECT removed_at IS NULL AS live FROM file_links ORDER BY live');
   assert.deepEqual(links.map(({ live }) => live), [false, true, true, true]);

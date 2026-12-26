@@ -20,7 +20,7 @@ import type { TaxReturnRecord } from '../../../../../libs/api/src/routes.ts';
         @if (record.changeOnly) {
           <p>These figures are the change only.</p>
         }
-        <p><a [routerLink]="['/tax/returns', record.id]" [attr.aria-label]="'Open this return, ' + record.period">Open this return</a></p>
+        <p><a [routerLink]="['/tax/return', record.id]" [attr.aria-label]="'Open this return, ' + record.period">Open this return</a></p>
         @if (record.boxes) {
           <table [attr.aria-label]="'Boxes, ' + record.period">
             <tbody>
@@ -44,7 +44,6 @@ import type { TaxReturnRecord } from '../../../../../libs/api/src/routes.ts';
   styles: `
     :host {
       display: block;
-      max-width: 48rem;
     }
     summary {
       cursor: pointer;

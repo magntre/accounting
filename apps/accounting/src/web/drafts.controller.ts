@@ -1,0 +1,73 @@
+import { Body, Controller, Get, HttpCode, Inject, Param, Post, Query, Req } from '@nestjs/common';
+import { routes, type BillDraft, type BillDraftList } from '../../../../libs/api/src/routes.ts';
+import { Database, isTenant as isUuid } from '../database/database.ts';
+import { changeDraft, createDraft, discardDraft, findDraft, listDrafts, readFields, type Saved } from '../documents/drafts.ts';
+import { ApiError } from './errors.ts';
+import { Needs } from './needs.ts';
+import { readPurchases, writeDrafts } from './permissions.ts';
+import type { SignedInRequest } from './session.controller.ts';
+
+function requested(body: unknown) {
+  if (Buffer.isBuffer(body)) throw new ApiError('unsupported_media_type');
+  const fields = readFields(body);
+  if (!fields) throw new ApiError('bad_request');
+  const { id, revision } = body as { id?: unknown; revision?: unknown };
+  return { id, revision, fields };
+}
+
+const context = ({ session }: SignedInRequest) => ({ by: { user: session!.user }, now: new Date() });
+
+function saved(result: Saved): BillDraft {
+  if ('draft' in result) return result.draft;
+  throw new ApiError(result.refused === 'unknown' ? 'not_found' : 'conflict');
+}
+
+@Controller()
+export class DraftsController {
+  #database: Database;
+
+  constructor(@Inject(Database) database: Database) {
+    this.#database = database;
+  }
+
+  @Get(routes.purchaseDrafts)
+  @Needs(readPurchases)
+  list(@Req() request: SignedInRequest, @Query('after') after: unknown): Promise<BillDraftList> {
+    if (after !== undefined && (typeof after !== 'string' || !isUuid(after))) throw new ApiError('bad_request');
+    return listDrafts(this.#database, request.session!.tenant, after);
+  }
+
+  @Get(routes.purchaseDraft)
+  @Needs(readPurchases)
+  async one(@Req() request: SignedInRequest, @Param('id') id: string): Promise<BillDraft> {
+    const found = await findDraft(this.#database, request.session!.tenant, id);
+    if (!found) throw new ApiError('not_found');
+    return found;
+  }
+
+  @Post(routes.purchaseDrafts)
+  @HttpCode(200)
+  @Needs(writeDrafts)
+  async create(@Req() request: SignedInRequest, @Body() body: unknown): Promise<BillDraft> {
+    const { id, fields } = requested(body);
+    if (typeof id !== 'string' || !isUuid(id)) throw new ApiError('bad_request');
+    return saved(await createDraft(this.#database, request.session!.tenant, id, fields, context(request)));
+  }
+
+  @Post(routes.purchaseDraft)
+  @HttpCode(200)
+  @Needs(writeDrafts)
+  async change(@Req() request: SignedInRequest, @Param('id') id: string, @Body() body: unknown): Promise<BillDraft> {
+    const { revision, fields } = requested(body);
+    if (typeof revision !== 'number' || !Number.isInteger(revision)) throw new ApiError('bad_request');
+    return saved(await changeDraft(this.#database, request.session!.tenant, id, revision, fields, context(request)));
+  }
+
+  @Post(routes.purchaseDraftDiscard)
+  @HttpCode(200)
+  @Needs(writeDrafts)
+  async discard(@Req() request: SignedInRequest, @Param('id') id: string): Promise<object> {
+    if (!(await discardDraft(this.#database, request.session!.tenant, id, context(request)))) throw new ApiError('not_found');
+    return {};
+  }
+}

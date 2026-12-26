@@ -1,0 +1,19 @@
+{
+  "name": "demo",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "application",
+  "targets": {
+    "typecheck": {
+      "cache": true,
+      "inputs": ["{projectRoot}/**/*", "{workspaceRoot}/libs/signin/test/**/*", "{workspaceRoot}/tsconfig.base.json"],
+      "executor": "nx:run-commands",
+      "options": { "command": "tsc -p tools/demo/tsconfig.json" }
+    },
+    "test": {
+      "cache": true,
+      "inputs": ["{projectRoot}/**/*"],
+      "executor": "nx:run-commands",
+      "options": { "command": "node --test \"tools/demo/*.test.ts\"" }
+    }
+  }
+}

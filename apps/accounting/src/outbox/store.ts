@@ -45,7 +45,7 @@ export function postingStore(database: Database, tenant: string): PostingStore {
   return {
     postings: ({ state } = {}) =>
       query<Posting>(
-        `SELECT ${columns} WHERE p.tenant_id = $1 AND ($2::text IS NULL OR p.state = $2) ORDER BY p.created_at, p.id`,
+        `SELECT ${columns} WHERE p.tenant_id = $1 AND ($2::text IS NULL OR p.state = $2) ORDER BY p.created_at, p.after_posting_id IS NOT NULL, p.id`,
         [state ?? null],
       ),
     lines: (posting) =>

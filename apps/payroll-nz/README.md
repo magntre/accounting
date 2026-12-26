@@ -249,9 +249,8 @@ tax code, amount or reason for sensitive leave. An owner also approves, sees pay
 and alone enters and decides family violence leave. An owner does not approve
 their own entry while another linked, enabled owner may: when that person is
 away for long, `users disable` or `users unlink` them. Payroll keeps its own
-users and sessions: no accounting account or session works here. The pages
-that enter and approve are not built yet: the web server only signs a user in
-and out, and the commands above do not check a user's role
+users and sessions: no accounting account or session works here. The web server
+checks the user's role on every request. The commands above do not check it
 ([ADR 0005](../../docs/adr/0005-sign-in.md),
 [ADR 0011](../../docs/adr/0011-payroll-users.md)).
 
@@ -316,7 +315,7 @@ the day is worked, inside the employment and from the switch date on. A record
 is never changed: a correction replaces it and waits for approval again, and a
 correction to no hours takes the day away. Approving several records takes all
 or none. The functions in `src/hours/` check the user's permission and the
-rules above; the web server calls them, and no page or command does yet.
+rules above; the web server calls them for the hours page, and no command does.
 
 ## Leave
 
@@ -329,11 +328,11 @@ and no page or command does yet.
 
 ## What the pages show
 
-`src/views/` works out what the two pages will show: the hours of a week, and
+`src/views/` works out what two pages show: the hours of a week, and
 eight weeks of leave. Each is a plain function of the records, the employments
 and the user looking, saying what that user may enter, correct and approve. It
-only decides what to offer: the functions that keep a record check again. No
-page draws them yet.
+only decides what to offer: the functions that keep a record check again. The
+hours page is in `apps/payroll-nz-web`; no page draws leave yet.
 
 ## What a pay run works out
 
@@ -392,9 +391,8 @@ CNSA 2.0 TLS only, with a token of the core for `accounting.payroll`:
 | `PAYROLL_NZ_ACCOUNTING_ADDRESS`, `PAYROLL_NZ_ACCOUNTING_CA` | the same two for accounting |
 
 The core has to allow payroll as a caller of the target `accounting` with the
-scope `accounting.payroll` for the tenant. Accounting does not take a correction yet:
-it answers `UNIMPLEMENTED`, the run is not saved and is sent again. The command
-has not yet been run against accounting's side.
+scope `accounting.payroll` for the tenant. The command has not yet been run against
+accounting's side.
 
 ## Comparing past pay runs
 

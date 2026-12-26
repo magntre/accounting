@@ -23,8 +23,8 @@ export const routes: Routes = [
     canActivate: [signedIn],
     loadComponent: () => import('./shell.component.ts').then((file) => file.ShellComponent),
     children: [
-      { path: '', pathMatch: 'full', title: titled('Home'), loadComponent: () => import('./home.component.ts').then((file) => file.HomeComponent) },
-      { path: '**', title: titled('Page not found'), loadComponent: () => import('./home.component.ts').then((file) => file.NotFoundComponent) },
+      { path: '', pathMatch: 'full', title: titled('Hours'), loadComponent: () => import('./hours/hours.component.ts').then((file) => file.HoursComponent) },
+      { path: '**', title: titled('Page not found'), loadComponent: () => import('./not-found.component.ts').then((file) => file.NotFoundComponent) },
     ],
   },
 ];

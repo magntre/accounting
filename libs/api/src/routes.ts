@@ -25,6 +25,9 @@ export const routes = {
   codingUndo: 'api/bank/lines/:line/coding/undo',
   billSupplyInfo: 'api/bills/:id/supply-info',
   heldLine: 'api/bank/lines/:line/held',
+  bankLineFiles: 'api/bank/lines/:line/files',
+  bankLineFileRemove: 'api/bank/lines/:line/files/:file/remove',
+  fileContent: 'api/files/:id',
   bankUploads: 'api/bank/accounts/:id/uploads',
   bankUploadRemove: 'api/bank/uploads/:upload/remove',
   bankLineExcluded: 'api/bank/lines/:line/excluded',
@@ -37,6 +40,11 @@ export const routes = {
   salesInvoice: 'api/sales/invoices/:id',
   purchaseBills: 'api/purchases/bills',
   purchaseBill: 'api/purchases/bills/:id',
+  purchaseDrafts: 'api/purchases/drafts',
+  purchaseDraft: 'api/purchases/drafts/:id',
+  purchaseDraftDiscard: 'api/purchases/drafts/:id/discard',
+  purchaseDraftFiles: 'api/purchases/drafts/:id/files',
+  purchaseDraftFileRemove: 'api/purchases/drafts/:id/files/:file/remove',
   owed: 'api/reports/owed',
   owedExport: 'api/reports/owed/export',
   reportLines: 'api/reports/lines',
@@ -171,7 +179,26 @@ export type BankLine = {
   excluded: string | null;
   held: boolean;
   coding: { state: 'pending' | 'booked' | 'conflicted' } | null;
+  files: number;
 };
+
+export const fileNameHeader = 'file-name';
+
+export const maxUploadBytes = 20 * 1024 * 1024;
+
+export type AttachedFile = {
+  id: string;
+  name: string;
+  type: 'application/pdf' | 'image/jpeg' | 'image/png';
+  bytes: number;
+  addedAt: string;
+};
+
+export type FileStorage = { usedBytes: number; quotaBytes: number; nearlyFull: boolean };
+
+export type LineFiles = { files: AttachedFile[]; storage: FileStorage };
+
+export type FileAdded = { id: string; added: boolean; storage: FileStorage };
 
 export type BankLines = { lines: BankLine[]; next: string | null; open: number | null; held: number | null };
 
@@ -629,6 +656,29 @@ export type DocumentRow = {
 };
 
 export type DocumentList = { documents: DocumentRow[]; next: string | null };
+
+export type BillDraftLine = {
+  description: string | null;
+  account: string | null;
+  amount: string | null;
+  taxCode: string | null;
+  tax: string | null;
+};
+
+export type BillDraftFields = {
+  supplier: string | null;
+  number: string | null;
+  date: string | null;
+  dueDate: string | null;
+  currency: string | null;
+  reference: string | null;
+  note: string | null;
+  lines: BillDraftLine[];
+};
+
+export type BillDraft = BillDraftFields & { id: string; revision: number };
+
+export type BillDraftList = { drafts: BillDraft[]; next: string | null };
 
 export type DocumentPayment = {
   date: string;

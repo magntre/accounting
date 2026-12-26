@@ -81,7 +81,8 @@ proxy is named, as under [Behind a proxy](#behind-a-proxy).
 | `ACCOUNTING_WEB_ROOT` | The directory of the built interface, holding `index.html`. The image sets it to the interface it was built with. Everything in it is served; keep the certificate and key elsewhere. |
 | `ACCOUNTING_WEB_JSON_BYTES`, `ACCOUNTING_WEB_CSV_BYTES` | Largest request body: 16384 and 262144 unless set. A compressed body is refused. |
 | `ACCOUNTING_TENANT_FILE` | The file that names the one business whose bookings this installation delivers, the same as `outbox run --tenant-file` reads. The screens then say of any other business that nothing it books is sent. Unset, they say nothing of the kind. |
-| `ACCOUNTING_WEB_REQUEST_SECONDS`, `ACCOUNTING_WEB_HEADERS_SECONDS` | Time to receive a request and its headers, at most 3600: 30 and 10. The second is not more than the first. |
+| `ACCOUNTING_WEB_FILE_QUOTA_MIB` | What the files of one set of books may take together, in MiB: 2048 unless set, at most 3072 until the export can be larger. From four fifths of it the answers about files say it is nearly full. Files are kept and never deleted. |
+| `ACCOUNTING_WEB_REQUEST_SECONDS`, `ACCOUNTING_WEB_HEADERS_SECONDS` | Time to receive a request and its headers, at most 3600: 30 and 10. The second is not more than the first. A file upload is given longer, by its declared size. |
 | `ACCOUNTING_WEB_SIGNIN_PER_ADDRESS` | Sign-ins started a minute from one address (IPv6: one /64), which is also the most one-time codes that address can try: 10. Over it the answer is 429 with the seconds to wait in `Retry-After`. Returns from the provider have their own limit, six times this, and over that one the person is sent back to the sign-in page to wait a minute. |
 | `ACCOUNTING_WEB_API_PER_SESSION` | Requests a minute one signed-in session may make: 300. Over it the answer is 429 with the seconds to wait in `Retry-After`. |
 | `ACCOUNTING_WEB_API_PER_ADDRESS` | Requests under `/api` and `/healthz` a minute from one address, signed in or not: 1200. Everyone behind one office router shares it. Over it the answer is 429 with the seconds to wait in `Retry-After`. |
@@ -227,15 +228,19 @@ refused at start.
 | `GET /api/bank/balances` | Nothing. Answers `date`, today in the books' time zone, and for each bank account `books`, the ledger's balance that day, debits less credits (`null` when this server is set up without the ledger), `bank`, the last balance a bank feed gave, with the sign the feed gave it, and when, and `pulledAt`. |
 | `POST /api/bank/accounts` | JSON `code`, `label`, `mapping` as in [Bank accounts and statement files](#bank-accounts-and-statement-files), and if wanted `currency`, `EUR` or `USD`, `firstDate` and `kind`, `call` or `term`. Answers the `id` and the `firstDate`. Sent again it is refused (`account_taken`); `GET /api/bank/accounts` shows the account. |
 | `GET /api/bank/accounts/{id}/mapping`, `POST` the same | `GET`: nothing. `POST`: JSON `mapping`, which replaces it as `bank mapping` does. |
-| `GET /api/bank/accounts/{id}/lines` | `before`: the `next` of the page before, to read older lines; `open=true` for only the lines still to code and the held lines that wait for a decision (they are decided through the line's `held` route before they can be coded), on each page. With `open=true` and no `before`, also answers `open`, how many are still to code, and `held`, how many wait. |
+| `GET /api/bank/accounts/{id}/lines` | `before`: the `next` of the page before, to read older lines; `open=true` for only the lines still to code and the held lines that wait for a decision (they are decided through the line's `held` route before they can be coded), on each page. Each line says in `files` how many files are on it. With `open=true` and no `before`, also answers `open`, how many are still to code, and `held`, how many wait. |
 | `GET /api/bank/lines/{line}/choices` | What a coding of the line may name: `accounts`, `taxCodes` with their reasons and whether a part with the code says `supplyInfo` (no codes while not `registered` on the line's date) and `documents`, the open invoices for money in or bills for money out in the line's currency, one owing exactly the line's amount first, then the oldest, 200 at most. Invoices another system sent are left out: a bank line does not pay them. `last` is what the latest coding of a line with the same bank text and direction used, or `null`: its `contact` (or `null`), and its `account`, `tax` and `reason` where it had exactly one and paid no document. Nothing is booked from it. |
 | `POST /api/bank/lines/{line}/coding/plan` | JSON `parts`, as [`bank code`](#coding-a-bank-line) takes them. If wanted `contact`, `{"id": …}` or `{"name": …}` (1 to 200 characters), and `note`, one line of at most 500 characters. Writes nothing and answers `plan`, what saving would book; in it a name that no contact has yet comes with `id: null`. An `amount` in `parts` is a decimal string such as `"-10.00"`; the answered amounts are in minor units. |
-| `POST /api/bank/lines/{line}/coding` | JSON `parts`, the `plan` of the dry run and the same `contact` and `note`: leaving one out or changing it is `plan_changed`. A `name` uses the contact with that name, ignoring case and spaces (of several, one typed here before a sent one), or makes one. Books only that: 409 with the detail `plan_changed` if it has changed (plan again), or `coded` if the line is coded, also by this same request sent before: `GET` shows that coding. |
+| `POST /api/bank/lines/{line}/coding` | JSON `parts`, the `plan` of the dry run and the same `contact` and `note`: leaving one out or changing it is `plan_changed`. A `name` uses the contact with that name, ignoring case, spaces at the ends and repeated spaces (of several, one typed here before a sent one), or makes one. Books only that: 409 with the detail `plan_changed` if it has changed (plan again), or `coded` if the line is coded, also by this same request sent before: `GET` shows that coding. |
 | `GET /api/bank/lines/{line}/held` | Nothing: in `candidates`, the lines a held line may be. |
 | `POST /api/bank/lines/{line}/held` | JSON `same`, a candidate's `id` as `bank same --as`, or `null` as `bank different`. 409 if the line is not held (`not_held`), as when a decision is sent again; 400 if `same` is not a candidate (`not_the_same`). |
 | `POST /api/bank/accounts/{id}/uploads?dryRun=true\|false&add=2,5` | A bank file as `text/csv`, up to `ACCOUNTING_WEB_CSV_BYTES`, read as `bank import` reads it. With `dryRun=true` nothing is stored; without it the file is stored, its `new` rows and the `known` or `possible` rows whose `row` is named in `add` (the header is row 1). Answers each row with its `verdict` as `bank import` marks it and whether it is `chosen`, the counts `zero` (rows of zero) and `early` (rows before the first date), and `upload`, `null` when nothing was stored, as when a saved file is sent again. |
 | `GET /api/bank/accounts/{id}/uploads` | `before`: the `next` of the page before; an id that is no upload of this account answers an empty last page. Answers `uploads`, newest first and 50 a page, each with its `id`, the `{upload}` of the route that removes it, its `source` (`file` or `feed`), `at`, `removedAt`, how many `lines` it brought (without those since decided to be the same as another), how many of them are `excluded` or `coded`, and their first and last dates, `from` and `to`, both `null` without lines. |
 | `POST /api/bank/uploads/{upload}/remove` | An empty JSON object. Removes an uploaded file as [`bank remove-upload`](#bank-accounts-and-statement-files) does and answers how many lines went. 409 while one of them is coded; 400 for a feed's lines (`feed_line`) or a removed upload (`no_upload`), which is also what a repeat gets after an answer was lost. |
+| `POST /api/bank/lines/{line}/files` | One PDF, JPEG or PNG of at most 20 MiB as the body, with its `Content-Type` and `Content-Length`, and its name, percent encoded, in the header `file-name`. Stores the file and attaches it to the line, coded or not; the file stays on the line when a coding is undone. Answers its `id`, `added` (`false` when the books already held these bytes) and `storage`. 415 `unsupported_media_type` for another `Content-Type`, 413 `too_large` above 20 MiB, and 400 `refused` with the detail code `file_type` when the bytes are none of the three, `file_empty` or `file_quota`. Near the quota a repeat of an upload can be refused although the first one arrived; the line's list shows it. Two uploads at once for one set of books and four in all, the fourth only for books with none running; over that 429 with `Retry-After`. An upload slower than 64 KiB a second after the first 10 seconds is cut off. Photos are kept unchanged, with what they say about where they were taken. |
+| `GET /api/bank/lines/{line}/files` | The files on the line, oldest first, each with `id`, `name`, `type`, `bytes` and `addedAt`, and `storage`: `usedBytes`, `quotaBytes` and `nearlyFull`. |
+| `POST /api/bank/lines/{line}/files/{file}/remove` | An empty JSON object. Takes the file off the line; the file itself is kept. 404 when the line does not hold it, also on a repeat after a lost answer. |
+| `GET /api/files/{id}` | The file as it was uploaded, as a download. |
 | `POST /api/bank/lines/{line}/excluded` | JSON `reason`, 1 to 200 characters to leave the line out, or `null` to take it in again. 409 while the line is coded; 400 for an unknown line or one of a removed upload (`no_line`) or a reason that does not fit (`reason`). |
 | `GET /api/bank/lines/{line}/coding` | Nothing: the coding of the line, with its `contact` (`id` and `name` as booked) and `note`, its state and the ledger's refusal, and in `undo` the state and refusal of its latest reversal, if any. |
 | `POST /api/bank/lines/{line}/coding/undo` | JSON `key` of the coding. Books its reversal and answers `undo` with its state; sent again it books nothing more unless the ledger refused the reversal, which is then tried again, and for a coding whose reversal is booked it answers `booked` even if the line has been coded anew. A coding the ledger conflicted is refused with 400 (`not_booked`). 409 while the coding is `pending` (`coding_pending`) or if the line has no coding with this key that counts (`not_coded`). The line is coded again once the reversal is `booked`. |
@@ -519,9 +524,15 @@ earlier date has fewer). `unsettled` lists postings not booked.
 | --- | --- |
 | `GET /api/sales/invoices`, `GET /api/purchases/bills` | The open ones: owing something, or with a payment that is not in the books. `before`: the `next` of the page before. Answers `documents`, newest document date first and up to 100 a page, each with `id`, `number`, `party`, `date`, `dueDate`, `sent` (another system sends it), `currency`, `decimals`, `total`, `paid`, `owing` and `notBooked`. |
 | `GET /api/sales/invoices/{id}`, `GET /api/purchases/bills/{id}` | The same fields, paid ones included, and `payments`: `date`, `amount`, `from` (`bank` for a coded bank line, `sender` for the system that sent the invoice) and `booked`: `booked`, `pending`, `not_booked` or `reversed`. |
+| `POST /api/purchases/drafts` | Makes a draft bill, which posts nothing. JSON `id`, a new UUID of the sender's, and any of `supplier`, `number`, `date`, `dueDate`, `currency`, `reference`, `note` and `lines`, up to 100, each with any of `description`, `account`, `amount` and `tax`, in minor units as strings, and `taxCode`. Answers the draft with its `revision`. Sent again unchanged it answers the same; 409 for an `id` that is taken otherwise or discarded. |
+| `GET /api/purchases/drafts`, `GET /api/purchases/drafts/{id}` | The drafts not discarded, newest made first and up to 100 a page; `after`: the `next` of the page before. One draft by its `id`. |
+| `POST /api/purchases/drafts/{id}` | The whole draft again, with the `revision` that was read. 409 when somebody changed it meanwhile. |
+| `POST /api/purchases/drafts/{id}/discard` | An empty JSON object. The draft is kept, hidden and not changed again. 404 also on a repeat. |
+| `POST`, `GET /api/purchases/drafts/{id}/files`, `POST .../files/{file}/remove` | The files on a draft, as on a bank line below. |
 
 The sales routes need `sales.read` and the purchase routes `purchases.read`,
-which the owner holds; without it the answer is 403. `owing` is `total` less
+which the owner holds; without it the answer is 403. The `POST` routes of
+draft bills need `purchases.drafts.write`, which the owner holds too. `owing` is `total` less
 `paid`, below zero when more than the total was paid. A list refuses a `before`
 that does not read as a `next` with `bad_request` (400); the `next` of one list
 means nothing to the other. One request looks through at most
@@ -947,7 +958,8 @@ docker run --rm -i <settings> accounting open-items import --tenant <tenant> --b
 ```
 
 The invoices and bills still unpaid at the opening date, entered after the opening
-balances. The file has one row for each line of a document, under exactly this
+balances. A file exported elsewhere can keep [its own column names](#your-own-column-names-for-open-items).
+Without them, the file has one row for each line of a document, under exactly this
 header, and rows with the same kind, party and number are one document:
 
 ```csv
@@ -999,6 +1011,32 @@ was held. Where that day lies in a period already filed, it is a late item.
 A payment whose posting the ledger refused or found in conflict does not count as
 paid; one still waiting for the ledger does. `open-items list` says after such a document how much is not booked, and
 `outbox list` shows why.
+
+### Your own column names for open items
+
+`open-items import --mapping` takes JSON that names your columns, as for the
+[chart](#your-own-column-names):
+
+```sh
+docker run --rm -i <settings> accounting open-items import --tenant <tenant> \
+  --mapping '{"all":"invoice","number":"Invoice","party":"Customer","date":{"column":"Issued","format":"DD/MM/YYYY"},"account":"Account","gross":"Total","tax":"GST","code":"Tax rate","codes":{"GST on income":"standard_sale"}}' < unpaid.csv
+```
+
+| Key | Meaning |
+|---|---|
+| `number`, `party`, `account`, `gross` | The columns, all needed. |
+| `date` | `column`, and `format`: `YYYY-MM-DD` (when left out) or `DD/MM/YYYY`. `due_date` is read in the same format. |
+| `kind` or `all` | `kind` is the column that tells invoices from bills. For a file of one sort, `all` is `invoice` or `bill`. |
+| `due_date`, `tax`, `code`, `supply_info` | Columns, each optional. |
+| `kinds`, `accounts`, `codes`, `supplies` | What your file says, mapped to `invoice` or `bill`, to a code of the chart, to a tax code from `tax show`, and to `held` or `not_held`. A value the map does not name is read as written. A map needs the column it maps. |
+| `skip`, `ignore` | As for the chart. |
+
+A bill line with tax needs `supply_info`, as in the file below: where your file
+has no such column, add one. In your `kind` column `invoice` and `bill` are read in any case. Headings
+and maps are matched, and columns not named are listed, as for the chart. A `$` before the digits of `gross` and `tax` is read in NZD books. A
+mistake names our column, not yours. A date not in the format given is refused as
+a bad date. Everything else is judged as in the file below, and nothing is
+guessed: an unknown tax code or account is refused by name.
 
 ## Coding a bank line
 

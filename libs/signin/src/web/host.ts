@@ -30,6 +30,7 @@ export type Hosting = {
   mediaTypes: readonly string[];
   routes?: Middleware<Response>;
   open?: Middleware<Response>;
+  bounded?: boolean;
 };
 
 type Request = IncomingMessage & { path: string; route?: { path: string } };
@@ -72,14 +73,28 @@ function started(log: Log, now: Clock, proxies: Proxies | undefined) {
   };
 }
 
-export function hostOptions(settings: RenderedSettings) {
+const deadlines = new WeakMap<IncomingMessage, NodeJS.Timeout>();
+
+export function allow(request: IncomingMessage, response: { once(event: 'close', listener: () => void): unknown }, milliseconds: number): void {
+  clearTimeout(deadlines.get(request));
+  const timer = setTimeout(() => {
+    if (!request.complete) request.socket.destroy();
+  }, milliseconds);
+  timer.unref();
+  deadlines.set(request, timer);
+  response.once('close', () => {
+    if (request.complete) clearTimeout(timer);
+  });
+}
+
+export function hostOptions(settings: RenderedSettings, longerSeconds = 0) {
   return {
     logger: false as const,
     abortOnError: false,
     bodyParser: false,
     httpsOptions: {
       ...tlsOptions(settings),
-      requestTimeout: settings.requestSeconds * 1000,
+      requestTimeout: (settings.requestSeconds + longerSeconds) * 1000,
       headersTimeout: settings.headersSeconds * 1000,
       handshakeTimeout: settings.headersSeconds * 1000,
       connectionsCheckingInterval: 1000,
@@ -135,6 +150,9 @@ export async function listenWeb<App extends Host>(app: App, ...[settings, hostin
   if ('root' in settings) serveInterface(app, settings);
   const server = app.getHttpServer() as Server;
   boundConnections(server, settings, log, now);
+  if (hosting.bounded) {
+    server.prependListener('request', (request, response) => allow(request, response, settings.requestSeconds * 1000));
+  }
   await app.listen(settings.port, settings.host);
   const unwatch = serveRenewals(hosting.name, server, settings, now, log);
   return {
