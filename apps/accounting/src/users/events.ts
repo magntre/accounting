@@ -50,6 +50,8 @@ export const actions = [
   'bill_draft_discarded',
   'assistant_allowed',
   'assistant_cancelled',
+  'contact_added',
+  'contact_changed',
 ] as const;
 export type Action = SignInAction | AuthenticatorAction | (typeof actions)[number];
 

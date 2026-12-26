@@ -36,6 +36,8 @@ export const exportGeneralLedger = 'reports.general_ledger.export';
 export const readSales = 'sales.read';
 export const readPurchases = 'purchases.read';
 export const writeDrafts = 'purchases.drafts.write';
+export const readContacts = 'contacts.read';
+export const writeContacts = 'contacts.write';
 export const readOwed = 'reports.owed.read';
 export const exportOwed = 'reports.owed.export';
 export const readReportLines = 'reports.lines.read';
@@ -98,6 +100,8 @@ const owner = [
   readSales,
   readPurchases,
   writeDrafts,
+  readContacts,
+  writeContacts,
   readOwed,
   exportOwed,
   readReportLines,
