@@ -58,6 +58,9 @@ import { money, standingOf, worked } from './runs.ts';
       @for (pay of now.view.pays; track pay.employmentId) {
         @let slip = pay.payslip;
         <section class="payslip">
+          @if (now.view.employerName) {
+            <p><strong>{{ now.view.employerName }}</strong></p>
+          }
           <h2>{{ pay.name }} <span class="muted">{{ pay.role }}, {{ pay.employee }}</span></h2>
           <p>{{ day(slip.period.from) }} to {{ day(slip.period.to) }}, paid {{ day(slip.payDate) }}</p>
           @if (run.approvedBy === null || run.replaced) {

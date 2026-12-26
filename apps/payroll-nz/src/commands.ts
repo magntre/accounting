@@ -41,13 +41,15 @@ const commands: Record<string, Command> = {
   },
   setup: {
     options: ['tenant', 'time-zone'],
+    optional: ['name'],
     act: async (database, values, { say, warn }) => {
-      const result = await setup(database, values.tenant!, values['time-zone']!);
+      const result = await setup(database, values.tenant!, values['time-zone']!, values.name);
       if ('refused' in result) {
         for (const problem of result.refused) warn(problem);
         return exit.refusedInput;
       }
-      say(result.created ? 'the employer is set up' : 'the employer was already set up like this');
+      if (result.created) say('the employer is set up');
+      else say(result.renamed ? 'the employer’s name is changed' : 'the employer was already set up like this');
       return exit.done;
     },
   },
@@ -199,7 +201,7 @@ const commands: Record<string, Command> = {
 };
 
 const usage = `usage: payroll-nz migrate | check | serve
-       payroll-nz setup --tenant T --time-zone Pacific/Auckland
+       payroll-nz setup --tenant T --time-zone Pacific/Auckland [--name NAME]
        payroll-nz employees import --tenant T --by NAME < employees.csv
        payroll-nz employees list --tenant T
        payroll-nz employments import --tenant T --by NAME < employments.csv
@@ -228,7 +230,8 @@ function parse([first = '', ...rest]: string[]): { name: string; values: Values 
   const names = name === 'migrate' ? [] : Object.hasOwn(commands, name) ? commands[name]!.options : undefined;
   if (!names) return undefined;
   try {
-    const options = Object.fromEntries(names.map((option) => [option, { type: 'string' as const }]));
+    const optional = commands[name]?.optional ?? [];
+    const options = Object.fromEntries([...names, ...optional].map((option) => [option, { type: 'string' as const }]));
     const { values } = parseArgs({ args, options, strict: true, allowPositionals: false });
     return names.every((option) => values[option] !== undefined) ? { name, values: values as Values } : undefined;
   } catch {

@@ -74,6 +74,9 @@ The new run replaces the old one, which is kept.
 **Print payslips** prints one payslip to a page, or saves them as a PDF from the
 print window. Hand them out yourself: nothing is sent by email.
 
+Each payslip shows the employer's name. The person who runs your server sets it,
+and changes it.
+
 ## If it does not work
 
 These are about signing in.
