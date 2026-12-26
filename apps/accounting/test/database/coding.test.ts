@@ -711,7 +711,15 @@ test('a journal is booked once under its id, described in reports and reversed, 
   const late = await open();
   assert.equal(typeof late === 'string' ? late : codeOf(late), 'journal_before_opening');
   await inTenant(`UPDATE postings SET state = 'refused', refusal = 'PERIOD_LOCKED' WHERE external_id = '${journalKey(earliest.id)}'`);
+  const openings = async () => (await refusedList()).filter(({ what }) => what === 'Opening balances').map(({ key }) => key);
+  const entered = await open();
+  assert.ok(typeof entered === 'string');
+  await settle(entered, 'refused');
+  const stopped = await openings();
+  assert.equal(stopped.length, 1);
   assert.equal(typeof (await open()), 'string');
+  assert.deepEqual(await openings(), []);
+  assert.deepEqual(await inTenant(`SELECT count(*)::int AS count FROM postings WHERE external_id = '${stopped[0]}'`), [{ count: 2 }]);
   assert.equal(codeOf(await book({ id: randomUUID(), date: '2024-03-31' })), 'before_opening');
   const events = await inTenant(`SELECT action FROM events WHERE user_id = '${user}' ORDER BY action`);
   assert.deepEqual([...new Set(events.map(({ action }) => action))], ['journal_booked', 'opening_submitted']);

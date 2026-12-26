@@ -94,7 +94,7 @@ const client = {
     if (text.startsWith('SELECT name, media_type')) return { rows: [{ name: "a 'b'.pdf", type: 'application/pdf', bytes: 8 }] };
     if (text.startsWith('SELECT substring')) return { rows: [{ part: Buffer.from('%PDF-1.7') }] };
     if (text.startsWith('SELECT r.id, r.pay_date')) return (counted.push(values![0]), { rows: [{ id: 'week-27', payDate: '2026-07-08', lines: 0 }] });
-    if (text.includes('SELECT c.id')) return { rows: [{ id: 'week-27', lines: 1, posting: { state: 'pending', sent: false }, reversal: null }] };
+    if (text.includes('SELECT c.root')) return { rows: [{ root: 'week-27', id: 'week-27', lines: 1, posting: { state: 'pending', sent: false }, reversal: null }] };
     if (text.includes('FROM later r')) return { rows: [], rowCount: 0 };
     if (text.startsWith('SELECT count(*)::int AS count FROM postings')) return (counted.push(values), { rows: [{ count: 3 }] });
     if (text.startsWith('SELECT DISTINCT ON (rate_date)')) return (asked.push(values!.slice(1, 3)), { rows: [rate] });
