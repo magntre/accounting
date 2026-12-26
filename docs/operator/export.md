@@ -1,5 +1,10 @@
 # Export everything
 
+The export is one zip file with everything the business owns, to keep or to move
+elsewhere. Tried on commit `4f880071`, 2026-12-26.
+
+## Write the export
+
 The export is written into a folder of the server, so it takes the longer form of
 the `books` command under [Books](../../deploy/README.md#books), with the folder
 mounted. `<folder>` is the full path of a folder that exists and that the
@@ -11,6 +16,8 @@ service, then the first word of the command's name.
 docker compose -p magntre --env-file "$MAGNTRE_HOME/images.env" -f deploy/compose.yaml \
   run --rm -T -v <folder>:/export books books export --tenant <tenant> --out /export/books.zip
 ```
+
+## What is in the file
 
 `books export` writes a zip of CSV files of
 every table the business owns, and `manifest.json`, which gives the `format` of
@@ -58,10 +65,13 @@ together.
 The journal is kept by the ledger, so the command needs the [ledger and core settings](database-and-settings.md#settings) that posting
 needs, and the grant of `ledger.read`. It reads the journal just before the database, a page at a time, and checks that the
 balances of the ledger did not change meanwhile. If they did three times running, if an entry was booked before
-the database was read, or if the ledger does not answer, the command fails and leaves no file. `--without-ledger` writes the export without the journal and the trial
+the database was read, if the ledger does not answer, or if it gives the same page of an account again or a next page of one account 2,000
+times (two million lines at full pages), the command fails and leaves no file. `--without-ledger` writes the export without the journal and the trial
 balances, for when the ledger is gone. The manifest says under `ledger` whether they are `included`, and how many
 `postingsNotBooked` there are: bookings the books do not show as booked. The journal is what
 the ledger holds, so one of them is in it only if the ledger took it and the books have not heard yet.
+
+## Keep the file safe
 
 The command creates the file itself, readable by its owner alone, refuses to
 overwrite one, and removes it if the export fails or is stopped with `SIGINT` or

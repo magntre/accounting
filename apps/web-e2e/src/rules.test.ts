@@ -64,3 +64,29 @@ test('the browser image matches the package version', () => {
   const version = JSON.parse(read('../../package.json')).devDependencies['@playwright/test'];
   assert.match(read('Dockerfile'), new RegExp(`^FROM \\S+:v${version.replaceAll('.', '\\.')}-noble@sha256:[0-9a-f]{64}$`, 'm'));
 });
+
+test('the browser image takes its packages from the same install as the app image', () => {
+  const stage = (path: string) => read(path).split('\n\n')[0]!.split('\n');
+  const app = stage('../accounting/Dockerfile');
+  const install = app.findIndex((line) => line.startsWith('RUN npm ci')) + 1;
+  assert.deepEqual(stage('Dockerfile'), app.slice(0, install));
+  for (const line of app.slice(install)) assert.match(line, /^COPY /);
+});
+
+test('the browser image holds every package its code imports, and theirs', () => {
+  const copied = [...read('Dockerfile').matchAll(/^COPY --from=deps \/work\/node_modules\/(\S+) /gm)].map(([, name]) => name!);
+  const { packages } = JSON.parse(read('../../package-lock.json'));
+  const needed = copied.flatMap((name) => {
+    const { dependencies, peerDependencies } = packages[`node_modules/${name}`];
+    return Object.keys({ ...dependencies, ...peerDependencies });
+  });
+  const folders = ['.', '../accounting/test/provider', '../../libs/signin/test'];
+  const imported = folders.flatMap((folder) =>
+    readdirSync(join(project, folder), { recursive: true, encoding: 'utf8' })
+      .filter((file) => file.endsWith('.ts'))
+      .flatMap((file) => [...read(join(folder, file)).matchAll(/(?:^(?:import|export)\b[^;'"]*?\bfrom\s*|^import\s*|\bimport\(\s*)['"]((?!\.|node:)[^'"]+)['"]/gm)])
+      .map(([, name]) => name!),
+  );
+  assert.notEqual(imported.length, 0);
+  for (const name of [...needed, ...imported]) assert.ok(copied.includes(name), name);
+});

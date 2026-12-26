@@ -48,6 +48,10 @@ set, and an empty one clears it. A balance older than the one kept is ignored,
 and the call still succeeds. Each call is logged with the tenant, the feed's name
 and the counts or the reason.
 
+Any call to this listener that waited too long for a lock in the database is
+answered `UNAVAILABLE`: nothing of it was kept, so send it again in a moment.
+The log line of it says `call failed` with the reason `lock`.
+
 | Variable for `listen` | Meaning |
 |---|---|
 | `ACCOUNTING_LISTEN` | Address and port, such as `0.0.0.0:8443`. |

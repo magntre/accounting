@@ -17,6 +17,7 @@ export class ApiError extends Error {
 
 export function codeFor(error: unknown): ErrorCode {
   if (error instanceof ApiError || error instanceof SignInError) return error.code;
+  if ((error as { code?: unknown } | null)?.code === '55P03') return 'busy';
   const status = (error as { status?: unknown; getStatus?: () => unknown }) ?? {};
   const given = typeof status.getStatus === 'function' ? status.getStatus() : status.status;
   const known = Object.entries(errors).find(([, entry]) => entry.status === given);

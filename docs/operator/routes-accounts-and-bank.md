@@ -3,7 +3,7 @@
 ## Accounts, opening balances and bank lines in the browser interface
 
 The interface reads the chart of accounts and the opening entry, imports a
-[chart](chart-and-opening-balances.md#chart-of-accounts) and books [opening balances](chart-and-opening-balances.md#opening-balances) from
+[chart](chart-and-opening-balances.md#import-the-chart) and books [opening balances](chart-and-opening-balances.md#book-the-opening-balances) from
 the same files as the commands, each also as a dry run that writes nothing. It
 also codes a bank line by the rules of `bank code`; that posting stays `pending`
 until `outbox run` or `outbox deliver` sends it. To

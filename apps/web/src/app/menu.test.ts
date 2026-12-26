@@ -55,7 +55,7 @@ test('every section has its own colour and pale tint, light and dark', () => {
 });
 
 test('every page in the menu has a screen', () => {
-  const routes = readFileSync(new URL('./routes.ts', import.meta.url), 'utf8');
+  const routes = readFileSync(new URL('./page-routes.ts', import.meta.url), 'utf8');
   for (const { path } of menu.flatMap((section) => section.pages)) assert.ok(routes.includes(`'${path}': {`), path);
 });
 

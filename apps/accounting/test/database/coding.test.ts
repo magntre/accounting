@@ -1102,8 +1102,12 @@ test('a person confirms a proposal as it was shown or rejects it, and only while
   await snapshot(server, mine, who.now, async (chunks) => {
     for await (const chunk of chunks) exported.push(chunk);
   });
-  const manifest = JSON.parse(entries(Buffer.concat(exported)).get('manifest.json')!.toString());
-  assert.equal(manifest.tables.find((one: { table: string }) => one.table === 'assistant_proposals').rows, 1);
+  const zipped = entries(Buffer.concat(exported));
+  const manifest = JSON.parse(zipped.get('manifest.json')!.toString());
+  const proposals = manifest.tables.find((one: { table: string }) => one.table === 'assistant_proposals');
+  const csv = zipped.get(proposals.files[0].name)!.toString();
+  assert.equal(proposals.rows, 1);
+  assert.ok(csv.includes(shown.proposal) && !csv.includes(overtaken.proposal));
   assert.equal(await disableUser(operator, user), undefined);
   assert.equal(await count(`assistant_proposals WHERE user_id = '${user}'`), 1);
 });

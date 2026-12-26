@@ -9,7 +9,7 @@ ALTER TABLE events ADD CONSTRAINT events_action_check CHECK (action IN ('user_ad
   'authenticator_code_issued', 'authenticator_enrolled', 'authenticator_replaced', 'authenticator_removed', 'authenticator_resealed',
   'file_added', 'file_attached', 'file_detached',
   'bill_drafted', 'bill_draft_changed', 'bill_draft_discarded',
-  'assistant_allowed', 'assistant_cancelled', 'contact_added', 'contact_changed', 'assistant_withdrawn', 'bill_approved', 'assistant_reuse_seen', 'proposal_prepared', 'proposal_confirmed', 'proposal_rejected')) NOT VALID;
+  'assistant_allowed', 'assistant_cancelled', 'contact_added', 'contact_changed', 'assistant_withdrawn', 'bill_approved', 'assistant_reuse_seen', 'proposal_prepared', 'restored', 'proposal_confirmed', 'proposal_rejected')) NOT VALID;
 
 ALTER TABLE assistant_proposals ADD COLUMN confirmed_at timestamptz;
 ALTER TABLE assistant_proposals ADD COLUMN posting_id uuid;
