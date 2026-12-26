@@ -57,7 +57,7 @@ export function assistantAccess(settings: Settings) {
     scopes: ['offline_access'],
     cookies: { keys: [randomBytes(32).toString('base64url')] },
     jwks: { keys: [generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey.export({ format: 'jwk' })] },
-    routes: { authorization: oauth('authorize'), token: oauth('token'), revocation: oauth('revoke') },
+    routes: { authorization: oauth('authorize'), token: oauth('token'), revocation: oauth('revoke'), jwks: oauth('jwks') },
     fetch: settings.fetch ?? globalThis.fetch,
     fetchResponseBodyLimits: { 'client_id metadata document': 5 * 1024 },
     pkce: { required: () => true },
@@ -71,6 +71,8 @@ export function assistantAccess(settings: Settings) {
       devInteractions: { enabled: false },
       userinfo: { enabled: false },
       rpInitiatedLogout: { enabled: false },
+      pushedAuthorizationRequests: { enabled: false },
+      dPoP: { enabled: false },
       revocation: {
         enabled: true,
         allowedPolicy: (_: unknown, client: { clientId: string }, held: { clientId?: string }) => held.clientId === client.clientId,
@@ -177,7 +179,10 @@ export function assistantAccess(settings: Settings) {
       const { params } = details;
       const grant = new provider.Grant({ accountId: account, clientId: params.client_id! });
       const asked = askedScopes(params);
-      grant.addResourceScope(resource, ticked.filter((scope) => scopes.includes(scope) && asked.includes(scope)).join(' '));
+      const wanted = asked.filter((scope) => scopes.includes(scope));
+      grant.addResourceScope(resource, wanted.filter((scope) => ticked.includes(scope)).join(' '));
+      const refused = wanted.filter((scope) => !ticked.includes(scope));
+      if (refused.length) grant.rejectResourceScope(resource, refused.join(' '));
       if (asked.includes('offline_access')) grant.addOIDCScope('offline_access');
       const grantId = await grant.save();
       const admitted = await admit().catch(async (error: unknown) => {
