@@ -16,6 +16,7 @@ import test, { after, before } from 'node:test';
 import { shownPermissions } from '../../../../libs/api/src/routes.ts';
 import { certificate } from '../../../../libs/platform/src/test-certificates.ts';
 import { proxySettings } from '../../../../libs/signin/src/web/client.ts';
+import { asTheLedger } from '../ledger-refusals.ts';
 
 const built = (file: string) => import(new URL(`../../../../dist/apps/accounting/src/${file}`, import.meta.url).href);
 
@@ -694,7 +695,7 @@ test('a report reads the books of the tenant of the session, and needs a ledger'
   let more = '';
   const paged: (string | undefined)[] = [];
   const first = web;
-  web = await start(reading, {
+  web = await start(reading, asTheLedger({
     getBalance: async (given: string) => {
       asked.push(given);
       return { totals: [{ currency: 'NZD', debits: '2', credits: '7' }], final: false, locked_through: '' };
@@ -708,7 +709,7 @@ test('a report reads the books of the tenant of the session, and needs a ledger'
       paged.push(wanted.page_token);
       return { lines: [{ ...line, amount: '5', currency: 'NZD' }], next_page_token: more, final: true };
     },
-  });
+  }));
   try {
     const balance = JSON.parse((await send('GET', path, session('s'))).body);
     assert.deepEqual([balance.accounts[0].code, balance.totals[0].debits.amount], ['100', '5']);

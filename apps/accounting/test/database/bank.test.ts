@@ -390,6 +390,19 @@ test('a conversion codes one line of each account with one posting, and both are
   assert.ok(!('refused' in undone));
   await settle((await saveReversal(server, tenant, undone)) as string);
   assert.deepEqual(await moved(), [{ held: '190 800 1280' }, { held: '620 1000 1500' }]);
+
+  await command('bank import --account 100 --save', 'Date,Amount,Payee\n05/04/2026,13.16,Payout', tenant);
+  const home = [{ account: '620', amount: '13.16', currency: 'USD', taken: '10.00', fee: '0.60', feeAccount: '200' }];
+  const tooMuch = await saveCoding(server, tenant, await lineOf(1316), [{ ...home[0], taken: '10.01' }], who);
+  assert.ok('refused' in tooMuch && tooMuch.refused[0].message.includes('does not hold this much USD'), JSON.stringify(tooMuch));
+  const arrived = await saveCoding(server, tenant, await lineOf(1316), home, who);
+  assert.ok('id' in arrived, JSON.stringify(arrived));
+  await settle(arrived.id);
+  assert.deepEqual(await moved(), [{ held: '190 800 1280' }, { held: '620 0 0' }]);
+  const back = await planReversal(server, tenant, arrived.key);
+  assert.ok(!('refused' in back));
+  await settle((await saveReversal(server, tenant, back)) as string);
+  assert.deepEqual(await moved(), [{ held: '190 800 1280' }, { held: '620 1000 1500' }]);
 });
 
 test('lines start the day after the opening entry, and no opening entry is booked over them', async () => {

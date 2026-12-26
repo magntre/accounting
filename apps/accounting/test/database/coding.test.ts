@@ -36,6 +36,7 @@ import { setTax } from '../../src/tax/settings.ts';
 import { likelyTwice } from '../../src/documents/likely.ts';
 import { planApproval } from '../../src/documents/approve.ts';
 import { createDraft, readFields } from '../../src/documents/drafts.ts';
+import { asTheLedger } from '../ledger-refusals.ts';
 
 const name = `test_${randomUUID().replaceAll('-', '')}`;
 const at = (user: string, database = name) => ({ connectionString: `postgres://${user}@postgres:5432/${database}` });
@@ -73,7 +74,7 @@ const settle = (id: string, state: 'booked' | 'refused') =>
 const refusedList = async (tenant = mine) =>
   (await server.withTenant(tenant, (client) => listRefused(client, tenant))).bookings;
 
-const reads = { getTrialBalance: async () => ({ rows: [], final: false, locked_through: '' }) } as unknown as Reads;
+const reads = asTheLedger({ getTrialBalance: async () => ({ rows: [], final: false, locked_through: '' }) }) as unknown as Reads;
 
 async function unbooked() {
   const report = await trialBalance(server, reads, mine, '2025-12-31');
@@ -226,13 +227,13 @@ test('a report line is kept for an account, and the profit and loss asks the boo
   assert.equal('refused' in theirChoice && theirChoice.refused[0].code, 'no_books');
   await inTenant(`UPDATE accounts SET ledger_account_id = 'ledger-400' WHERE code = '400'`);
   const row = { account_id: 'ledger-400', external_id: 'k', currency: 'NZD', debits: '700', credits: '0' };
-  const booked = {
+  const booked = asTheLedger({
     getTrialBalance: async (_: string, __: string, date: string) => ({
       rows: date < '2025-04-01' ? [] : [row],
       final: false,
       locked_through: '',
     }),
-  } as unknown as Reads;
+  }) as unknown as Reads;
   const report = await profitAndLoss(server, booked, mine, { range: { from: '2025-04-01', to: '2025-12-31' }, compare: true, now: new Date() });
   assert.ok('netProfit' in report);
   assert.equal(report.netProfit.amount.amount, '-700');
@@ -483,12 +484,12 @@ test('a line that pays a bill stores what it paid and what fell due, until it is
   const reversal = (await saveReversal(server, mine, original)) as string;
   await settle(reversal, 'booked');
   await inTenant(`UPDATE accounts SET ledger_account_id = 'bank-ledger' WHERE code = '100' AND ledger_account_id IS NULL`);
-  const books = {
+  const books = asTheLedger({
     getBalance: async () => ({ totals: [], final: true, locked_through: '' }),
     listAccountLines: async () => ({
       lines: [first.id, reversal, 'elsewhere'].map((entry_id) => ({ entry_id, currency: 'NZD', amount: '4600' })),
     }),
-  } as unknown as Reads;
+  }) as unknown as Reads;
   const another = randomUUID();
   await inTenant(`INSERT INTO documents (tenant_id, id, kind, number, party, document_date, currency)
     VALUES ('${mine}', '${another}', 'bill', '2', 'Another', '2025-03-01', 'NZD')`);

@@ -1,11 +1,15 @@
 # Tax registration, account roles and payroll accounts
 
+The commands use `books` and `$MAGNTRE_HOME` as set up under
+[Books](../../deploy/README.md#books) for the installation bundle. `<tenant>` is
+the id in `$MAGNTRE_HOME/tenant`.
+
 ## Tax registration and account roles
 
 ```sh
-accounting tax set --tenant <tenant> --from 2026-04-01 --basis payments --filing-months 2 --cycle-end 3
-accounting tax show --tenant <tenant>
-accounting accounts role --tenant <tenant> --code 820 --role tax
+books tax set --tenant <tenant> --from 2026-04-01 --basis payments --filing-months 2 --cycle-end 3
+books tax show --tenant <tenant>
+books accounts role --tenant <tenant> --code 820 --role tax
 ```
 
 `tax set` registers the books for GST from the date in `--from`, and later
@@ -38,8 +42,8 @@ A payroll system sends the totals of a pay run by role, and each role is booked
 to an account that the tenant's owner or the operator sets:
 
 ```sh
-accounting payroll-accounts set --tenant <tenant> --role wages --code 477
-accounting payroll-accounts list --tenant <tenant>
+books payroll-accounts set --tenant <tenant> --role wages --code 477
+books payroll-accounts list --tenant <tenant>
 ```
 
 The roles are `wages`, `employer_retirement`, `tax_payable`,
@@ -80,7 +84,7 @@ hand, so set the opening balances before runs are sent: they are refused,
 `pay_run_date`, at a date on or after the pay day of a run that is queued or
 booked.
 
-`accounting pay-runs list --tenant <tenant>` lists the runs that are held or not
+`books pay-runs list --tenant <tenant>` lists the runs that are held or not
 booked yet, by pay date: the id, the pay date, `HELD` or `SAVED`, and why a held
 one is held. A held run is queued when the payroll system sends it again, after
 `payroll-accounts set` for one held with `UNMAPPED_ROLE`, and a queued one waits

@@ -332,7 +332,17 @@ export type BankUploadRemoved = { removed: number };
 export type LineExclusion = { reason: string | null };
 
 export type CodingPart =
-  | { account: string; amount: string; tax?: string; reason?: string; supplyInfo?: 'held' | 'not_held' }
+  | {
+      account: string;
+      amount: string;
+      tax?: string;
+      reason?: string;
+      supplyInfo?: 'held' | 'not_held';
+      currency?: string;
+      taken?: string;
+      fee?: string;
+      feeAccount?: string;
+    }
   | { document: string; amount: string };
 
 export type CodingContact = { id: string } | { name: string };

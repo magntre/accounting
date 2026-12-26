@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { asTheLedger } from '../../test/ledger-refusals.ts';
 import { walkJournal } from './journal-walk.ts';
 import type { Reads } from './trial-balance.ts';
 
@@ -29,14 +30,14 @@ const pages = {
 
 function ledger(totals: (typeof before)[], held: Record<string, ReturnType<typeof line>[]> = pages) {
   let read = 0;
-  return {
+  return asTheLedger({
     getTrialBalance: async () => ({ rows: totals[Math.min(read++, totals.length - 1)], final: false, locked_through: '' }),
     listAccountLines: async (_tenant: string, _ledger: string, account: string, { page_token }: { page_token: string }) => {
       const at = Number(page_token);
       const next = at + 1 < held[account]!.length ? String(at + 1) : '';
       return { lines: held[account]!.slice(at, at + 1), next_page_token: next, final: false, locked_through: '' };
     },
-  } as unknown as Reads;
+  } as unknown as Reads);
 }
 
 const walked = async (given: Reads) =>

@@ -206,7 +206,7 @@ test('money from a gateway account keeps its carried value, and a fee kept from 
   const fromGateway = { account: '620', amount: '115.00', tax: 'outside' };
   const holding = (amount: bigint, value = 23000n) => {
     const more = dollars(amount, 16n, 0n);
-    const drawn = { account: gateway.id, amount: 11500n, value };
+    const drawn = { account: gateway.id, currency: 'USD', amount: 11500n, value };
     return { ...more, accounts: [...accounts, gateway], foreign: { ...more.foreign, drawn } };
   };
   assert.deepEqual(inCurrencies(11500n, [fromGateway], holding(11500n)), ['debit 100 11500 USD', 'credit 620 11500 USD']);
@@ -231,6 +231,71 @@ test('money from a gateway account keeps its carried value, and a fee kept from 
   assert.deepEqual(codes(23000n, [fromGateway, fromGateway], holding(23000n)), ['not-built']);
   const back = { ...fromGateway, amount: '-15.00' };
   assert.deepEqual(codes(10000n, [back, fromGateway], holding(10000n)), ['not-built']);
+});
+
+test('a payout into the home account releases what the gateway carried, with its fee and the difference', () => {
+  const gateway = account('620', 'gateway_clearing');
+  const from = (currency: string, amount: string, taken: string, fee: string) => {
+    return { account: '620', amount, currency, taken, fee, feeAccount: '400', tax: 'exempt' };
+  };
+  const given = (released: [number, bigint][]) => ({
+    accounts: [...accounts, gateway],
+    payouts: { clearing: 'id-830', result: 'id-840', released: new Map(released) },
+  });
+  const dollarsPaid = from('USD', '1571.40', '1000.00', '30.00');
+  assert.deepEqual(inCurrencies(157140n, [dollarsPaid], given([[0, 164022n]])), [
+    'debit 100 157140 undefined',
+    'credit 620 100000 USD',
+    'debit 830 100000 USD',
+    'credit 830 164022 undefined',
+    'debit 840 2022 undefined',
+    'debit 400 4860 undefined',
+  ]);
+  const euros = from('EUR', '690.64', '400.00', '12.00');
+  const both = inCurrencies(226204n, [dollarsPaid, euros], given([[0, 164022n], [1, 72000n]]));
+  assert.deepEqual(both.slice(-3), ['credit 830 72000 undefined', 'debit 840 800 undefined', 'debit 400 2136 undefined']);
+  const twice = [dollarsPaid, dollarsPaid];
+  assert.deepEqual(codes(314280n, twice, given([[0, 164022n]])), ['twice']);
+  assert.deepEqual(codes(157140n, [{ ...dollarsPaid, fee: '1000.00' }], given([[0, 164022n]])), ['bad_amount']);
+  assert.deepEqual(codes(157140n, [{ ...dollarsPaid, currency: 'CHF' }], given([])), ['bad_currency']);
+  const released = given([[0, 164022n]]);
+  for (const wrong of [{ fee: '-1.00' }, { taken: '-1000.00' }, { taken: '0.00' }]) {
+    assert.deepEqual(codes(157140n, [{ ...dollarsPaid, ...wrong }], released), ['bad_amount']);
+  }
+  const noResult = { ...released, payouts: { ...released.payouts, result: undefined } };
+  assert.deepEqual(codes(157140n, [dollarsPaid], noResult), ['no_role']);
+  assert.deepEqual(codes(157140n, [{ ...dollarsPaid, feeAccount: undefined }], released), ['unknown_account']);
+  assert.deepEqual(codes(157140n, [{ ...dollarsPaid, fee: '0.00' }], released), ['bad_parts']);
+  const tiny = { ...dollarsPaid, amount: '0.40', taken: '1.00', fee: '0.01' };
+  assert.deepEqual(inCurrencies(40n, [tiny], given([[0, 40n]])), [
+    'debit 100 40 undefined',
+    'credit 620 100 USD',
+    'debit 830 100 USD',
+    'credit 830 40 undefined',
+  ]);
+  assert.deepEqual(inCurrencies(157140n, [dollarsPaid], given([[0, 160000n]])).at(-2), 'credit 840 2000 undefined');
+  const half = { ...dollarsPaid, amount: '1.00', taken: '0.03', fee: '0.01' };
+  assert.deepEqual(inCurrencies(101n, [{ ...half, amount: '1.01' }], given([[0, 152n]])).at(-1), 'debit 400 50 undefined');
+  for (const wrong of [{ account: '200' }, { account: '999' }, { feeAccount: '820' }]) {
+    assert.deepEqual(codes(157140n, [{ ...dollarsPaid, ...wrong }], released), ['account']);
+  }
+  for (const taken of ['abc', '10.005', '']) {
+    assert.deepEqual(codes(157140n, [{ ...dollarsPaid, taken }], released), ['bad_amount']);
+    assert.deepEqual(codes(157140n, [{ ...dollarsPaid, fee: taken }], released), ['bad_amount']);
+  }
+  const huge = { ...dollarsPaid, amount: '1000000000000.00', taken: '1.00', fee: '0.99' };
+  assert.deepEqual(codes(100000000000000n, [huge], given([[0, 100n]])), ['bad_amount']);
+  for (const amount of ['0.00', '-1.00']) {
+    assert.deepEqual(codes(157140n, [{ ...dollarsPaid, amount }, { account: '200', amount: '1571.40', tax: 'exempt' }], released), ['bad_amount']);
+  }
+  const { fee, feeAccount, tax, ...free } = dollarsPaid;
+  assert.deepEqual(inCurrencies(157140n, [free], released).slice(-2), ['credit 830 164022 undefined', 'debit 840 6882 undefined']);
+  assert.deepEqual(codes(157140n, [{ ...dollarsPaid, tax: undefined }], released), ['tax_code']);
+  const onForeignLine = { foreign: { currency: 'NZD', clearing: 'id-830', toHome: (minor: bigint) => minor } };
+  assert.deepEqual(codes(157140n, [dollarsPaid], onForeignLine), ['not-built']);
+  assert.deepEqual(codes(157140n, [{ ...dollarsPaid, tax: 'standard_sale' }], released), ['tax_code']);
+  const taxed = { ...dollarsPaid, tax: 'standard_purchase', supplyInfo: 'held' };
+  assert.deepEqual(inCurrencies(157140n, [taxed], released).slice(-2), ['debit 400 4226 undefined', 'debit 820 634 undefined']);
 });
 
 test('the parts of a line add up to its converted value, so only money paid out makes a gain or loss', () => {

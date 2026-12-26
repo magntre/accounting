@@ -1,13 +1,13 @@
 import type { AccountLine } from '../../../../libs/ledger/src/ledger.ts';
 import type { TrialBalanceRow } from '../../../../libs/ledger/src/index.ts';
 import type { Database } from '../database/database.ts';
+import { earliest } from '../dates.ts';
 import { books } from './reports.ts';
 import { readRows, type ChartAccount, type Reads } from './trial-balance.ts';
 
 export type JournalLine = AccountLine & { account_id: string };
 export type Journal = { lines: JournalLine[]; unchanged: () => Promise<boolean> };
 
-const first = '0001-01-01';
 const last = '9999-12-31';
 const pageSize = 1_000;
 const attempts = 3;
@@ -35,7 +35,7 @@ async function linesOf(ledger: Reads, tenant: string, ledgerId: string, account:
   const lines: JournalLine[] = [];
   let page = '';
   do {
-    const asked = { from_date: first, to_date: last, page_size: pageSize, page_token: page };
+    const asked = { from_date: earliest, to_date: last, page_size: pageSize, page_token: page };
     const found = await ledger.listAccountLines(tenant, ledgerId, account, asked);
     for (const line of found.lines) lines.push({ ...line, account_id: account });
     page = found.next_page_token;

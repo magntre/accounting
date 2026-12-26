@@ -7,6 +7,7 @@ import { expectedTables, type Facts } from './database/check.ts';
 import { loadMigrations } from './database/migrations.ts';
 import { exit, run, type Host, type Services } from './commands.ts';
 import type { Database } from './database/database.ts';
+import { asTheLedger } from '../test/ledger-refusals.ts';
 
 function capture() {
   const lines: string[] = [];
@@ -222,7 +223,7 @@ test('the ledger check reads the books of the tenant from the ledger, and a refu
         assert.deepEqual(needs, { ledger: true });
         const services = await fake.host.open(needs);
         services.database.withTenant = async <T>() => held as T;
-        return { ...services, ledger: ledger as unknown as Services['ledger'] };
+        return { ...services, ledger: asTheLedger(ledger) as unknown as Services['ledger'] };
       },
     };
     assert.equal(await run(['books', 'ledger-check', '--tenant', tenant], {}, output, host), code);

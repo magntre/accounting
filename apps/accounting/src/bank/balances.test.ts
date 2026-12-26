@@ -3,6 +3,7 @@ import test from 'node:test';
 import type { Database } from '../database/database.ts';
 import type { Reads } from '../reports/trial-balance.ts';
 import { bankBalances } from './balances.ts';
+import { asTheLedger } from '../../test/ledger-refusals.ts';
 
 const books = { ledgerId: 'l', timeZone: 'Pacific/Auckland' };
 const account = { ...books, currency: 'NZD', balance: null, at: null, pulledAt: null };
@@ -11,13 +12,13 @@ const holding = (rows: object[]) =>
 const asked: unknown[][] = [];
 const row = (account_id: string, external_id: string, currency: string, debits: string, credits: string) =>
   ({ account_id, external_id, currency, debits, credits });
-const ledger = {
+const ledger = asTheLedger({
   getTrialBalance: async (...given: unknown[]) => {
     asked.push(given);
     const rows = [row('c', '', 'NZD', '100', '350'), row('c', '', 'USD', '7', '0'), row('n', 'acc:acct/new', 'NZD', '5', '0')];
     return { rows, final: false, locked_through: '' };
   },
-} as unknown as Reads;
+}) as unknown as Reads;
 const now = new Date('2026-04-01T12:30:00Z');
 
 test('a balance is debits less credits in the account’s own currency today, and nothing posted is zero', async () => {

@@ -91,4 +91,7 @@ came in than on the day you paid it.
 - **A payout from a payment gateway** into this account is coded to the
   gateway's clearing account, for the full amount taken out of it. A fee kept
   from it is a second part with a minus amount.
+- A payout of US dollars or euros into your NZ dollar account cannot be coded in
+  the browser yet, and its fee is not a second part: the person who runs the
+  server codes it from the command line.
 - An invoice or bill cannot be paid from these lines yet.

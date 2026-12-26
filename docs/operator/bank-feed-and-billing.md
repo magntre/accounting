@@ -1,5 +1,9 @@
 # A bank feed and a billing system
 
+The commands use `books` and `$MAGNTRE_HOME` as set up under
+[Books](../../deploy/README.md#books) for the installation bundle. `<tenant>` is
+the id in `$MAGNTRE_HOME/tenant`.
+
 ## A bank feed
 
 A bank feed is a separate program that sends a bank account's lines
@@ -110,9 +114,9 @@ matched to an open item has that item's lines, which have no description.
 A held delivery posts nothing, and sending it again unchanged leaves it held:
 
 ```sh
-accounting held list --tenant <tenant>
-accounting held release --tenant <tenant> --invoice <id> --content <content> --note "gateway mapped" [--by <name>]
-accounting held dismiss --tenant <tenant> --invoice <id> --content <content> --note "a test invoice" [--by <name>]
+books held list --tenant <tenant>
+books held release --tenant <tenant> --invoice <id> --content <content> --note "gateway mapped" [--by <name>]
+books held dismiss --tenant <tenant> --invoice <id> --content <content> --note "a test invoice" [--by <name>]
 ```
 
 `content`, as listed, names the delivery you looked at. When a different one is held
@@ -146,9 +150,9 @@ account. `gateways` says which account that is for each gateway code and
 currency:
 
 ```sh
-accounting accounts role --tenant <tenant> --code 610 --role gateway_clearing
-accounting gateways set --tenant <tenant> --gateway <code> --currency NZD --code 610
-accounting gateways list --tenant <tenant> [--history]
+books accounts role --tenant <tenant> --code 610 --role gateway_clearing
+books gateways set --tenant <tenant> --gateway <code> --currency NZD --code 610
+books gateways list --tenant <tenant> [--history]
 ```
 
 The gateway code is the one the billing system sends. Setting it again moves

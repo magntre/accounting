@@ -7,6 +7,7 @@ import { balanceSheet, buildBalanceSheet, type Balances } from './balance-sheet.
 import { balanceSheetCsv } from './export.ts';
 import type { PlacedAccount } from './profit-and-loss.ts';
 import type { Reads } from './trial-balance.ts';
+import { asTheLedger } from '../../test/ledger-refusals.ts';
 
 const account = (code: string, type: string, role: string | null = null, reportLine: string | null = null) =>
   ({ id: code, code, name: `Account ${code}`, type, role, bank: false, reportLine, ledgerAccount: code }) as PlacedAccount;
@@ -160,13 +161,13 @@ function books(history: object[], opened?: string, imports: Record<string, objec
 }
 
 const ledger = (rows: (date: string) => [string, string][], locked: string) =>
-  ({
+  asTheLedger(({
     getTrialBalance: async (_: string, __: string, date: string) => ({
       rows: rows(date).map(([code, debits]) => ({ account_id: code, external_id: code, currency: 'NZD', debits, credits: '0' })),
       final: date <= locked,
       locked_through: locked,
     }),
-  }) as unknown as Reads;
+  })) as unknown as Reads;
 
 async function asked(date: string, { compare = true, history = [march] as object[], opened = '', locked = '' } = {}) {
   const read = ledger((day) => [['100', day.replaceAll('-', '')]], locked);

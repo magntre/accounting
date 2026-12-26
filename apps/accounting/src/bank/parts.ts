@@ -3,7 +3,7 @@ import type { Country } from '../countries/country.ts';
 import type { Day, TaxCode } from '../countries/tax.ts';
 import { refused, type Refusal, type Refused } from '../refusal.ts';
 import { judgeAllocation, type Allocation, type OpenDocument } from './allocation.ts';
-import { atMost, type Money } from '../money.ts';
+import { atMost, foreignCurrencies, largest, type Money } from '../money.ts';
 import { signedAmount } from './statement.ts';
 import { halfDown } from '../fx/rate.ts';
 
@@ -16,6 +16,10 @@ export type CodedPart = {
   tax?: string;
   reason?: string;
   supplyInfo?: string;
+  currency?: string;
+  taken?: string;
+  fee?: string;
+  feeAccount?: string;
   document?: undefined;
 };
 export type DocumentPart = { document: string; amount: string; account?: undefined; tax?: undefined };
@@ -45,7 +49,8 @@ export type Foreign = {
   result?: string;
   drawn?: Drawn;
 };
-export type Drawn = { account: string; amount: bigint; value: bigint };
+export type Drawn = { account: string; currency: string; amount: bigint; value: bigint };
+export type Payouts = { clearing: string; result?: string; released: Map<number, bigint> };
 
 export type Paid = Allocation & { position: number };
 export type Coding = {
@@ -55,7 +60,7 @@ export type Coding = {
   warnings: string[];
   hints: string[];
   carried?: bigint;
-  drawn?: Drawn;
+  drawn?: Drawn[];
 };
 
 export type Given = {
@@ -65,9 +70,11 @@ export type Given = {
   country: Country;
   settings?: Dated;
   foreign?: Foreign;
+  payouts?: Payouts;
 };
 
-const fields = ['account', 'amount', 'tax', 'reason', 'supplyInfo'];
+const payoutFields = ['currency', 'taken', 'fee', 'feeAccount'];
+const fields = ['account', 'amount', 'tax', 'reason', 'supplyInfo', ...payoutFields];
 const documentFields = ['document', 'amount'];
 
 const badParts = () =>
@@ -75,7 +82,8 @@ const badParts = () =>
     code: 'bad_parts',
     message:
       `the parts are a JSON array of 1 to ${mostParts} objects of texts: account and amount, ` +
-      'and tax, reason and supplyInfo, or document and amount',
+      'and tax, reason and supplyInfo, or document and amount; a payout from a gateway account in ' +
+      'another currency also has currency and taken, and, when the gateway kept a fee, fee and feeAccount',
   });
 
 export function readParts(bytes: Uint8Array): Part[] | Refused {
@@ -174,8 +182,31 @@ function inForeign({ net, tax, gross }: Amounts, foreignGross: bigint): Amounts 
   return { net: foreignGross - signed, tax: signed, gross: foreignGross, home: { net, tax, gross } };
 }
 
+const payoutOf = (part: Part): CodedPart | undefined =>
+  part.document === undefined && payoutFields.some((field) => field in part) ? part : undefined;
+
+function payoutTerms(part: CodedPart) {
+  const { currency = '' } = part;
+  const known = foreignCurrencies.includes(currency);
+  const taken = known && part.taken !== undefined ? signedAmount(part.taken, currency) : undefined;
+  const fee = !known ? undefined : part.fee === undefined ? 0n : signedAmount(part.fee, currency);
+  return { currency, known, taken, fee };
+}
+
+export function payoutsIn(parts: Part[]) {
+  const found = new Map<string, { index: number; code: string; currency: string; taken: bigint }>();
+  for (const [index, part] of parts.entries()) {
+    const payout = payoutOf(part);
+    if (!payout) continue;
+    const { currency, taken } = payoutTerms(payout);
+    const key = `${payout.account} ${currency}`;
+    if (taken && taken > 0n && !found.has(key)) found.set(key, { index, code: payout.account, currency, taken });
+  }
+  return [...found.values()];
+}
+
 export function judgeCoding(parts: Part[], given: Given): Coding | Refused {
-  const { line, accounts, documents = [], country, settings, foreign } = given;
+  const { line, accounts, documents = [], country, settings, foreign, payouts } = given;
   const toHome: Foreign['toHome'] = foreign?.toHome ?? ((amount) => amount);
   const homeCurrency = foreign?.currency ?? line.currency;
   const problems: Refusal[] = [];
@@ -205,9 +236,91 @@ export function judgeCoding(parts: Part[], given: Given): Coding | Refused {
   let converted = 0n;
   let valued = 0n;
   let drawn: Drawn | undefined;
+  const taken: Drawn[] = [];
+  const badAt = (row: number) => (column: string, code: string, message: string) => problems.push({ code, row, column, message });
+  function judged(part: CodedPart, value: bigint, sold: bigint, position: number, foreignAmount?: bigint) {
+    const bad = badAt(position);
+    let tax = 0n;
+    if (settings) {
+      if (part.tax === undefined) return void bad('tax', 'tax_code', 'a tax code is always chosen');
+      const money = { minor: value, currency: homeCurrency };
+      const documentGross = { ...money, minor: sold };
+      const taxed = judgeTax(part, { gross: money, documentGross, date: line.date, country, settings });
+      if ('refused' in taxed) return void taxed.refused.forEach(({ column, code, message }) => bad(column, code, message));
+      if (taxed.row.supplyInfo === 'not_held') {
+        warnings.push(`part ${position}: the tax is not claimed until the supply information is held`);
+      }
+      tax = taxed.tax;
+      const booked =
+        foreign && foreignAmount !== undefined
+          ? inForeign(taxed.row, taxed.row.direction === 'purchase' ? -foreignAmount : foreignAmount)
+          : {};
+      rows.push({ position, ...taxed.row, ...booked });
+    } else if (part.tax !== undefined || part.reason !== undefined || part.supplyInfo !== undefined) {
+      bad('tax', 'not-registered', 'not registered for tax on this date, so no tax code applies');
+    }
+    if (tax && !taxAccount) bad('tax', 'no_tax_account', 'no account has the role tax: run accounts role first');
+    return tax;
+  }
   for (const [index, part] of parts.entries()) {
     const position = index + 1;
-    const bad = (column: string, code: string, message: string) => problems.push({ code, row: position, column, message });
+    const bad = badAt(position);
+    const payout = payoutOf(part);
+    if (payout) {
+      if (foreign) {
+        bad('currency', 'not-built', 'a payout into another currency than the home currency is not built yet');
+        continue;
+      }
+      const value = signedAmount(payout.amount, line.currency);
+      const { currency, known: supported, taken: amount, fee } = payoutTerms(payout);
+      const gateway = known.get(payout.account);
+      if (!value || value < 0n) bad('amount', 'bad_amount', 'what arrived from a payout is more than zero');
+      else total += value;
+      if (gateway?.role !== 'gateway_clearing') bad('account', 'account', 'a payout comes from a gateway clearing account');
+      if (!supported) bad('currency', 'bad_currency', `currency is ${foreignCurrencies.join(' or ')}`);
+      else if (!amount || amount < 0n) bad('taken', 'bad_amount', `what was taken is more than zero, ${atMost(currency)}`);
+      else if (fee === undefined || fee < 0n || fee >= amount) bad('fee', 'bad_amount', 'the fee is zero or more and less than what was taken');
+      if (!value || value < 0n || !amount || amount < 0n || fee === undefined || fee < 0n || fee >= amount) continue;
+      const released = payouts?.released.get(index);
+      if (released === undefined || !payouts) {
+        bad('account', 'twice', 'one part takes each currency out of a gateway account');
+        continue;
+      }
+      const feeHome = halfDown(fee * value, amount - fee);
+      if (feeHome > largest) {
+        bad('fee', 'bad_amount', `the fee comes to too much, ${atMost(line.currency)}`);
+        continue;
+      }
+      const difference = released - value - feeHome;
+      if (difference && !payouts.result) bad('account', 'no_role', 'no account has the role fx_result: run accounts role first');
+      const own = [
+        ...entryPart(gateway?.id ?? '', amount, 'credit'),
+        ...entryPart(payouts.clearing, amount, 'debit'),
+      ].map((each) => ({ ...each, currency }));
+      lines.push(...own, ...entryPart(payouts.clearing, released, 'credit'));
+      lines.push(...entryPart(payouts.result ?? '', difference, 'debit'));
+      taken.push({ account: gateway?.id ?? '', currency, amount, value: released });
+      if (!fee) {
+        const stray = (['feeAccount', 'tax', 'reason', 'supplyInfo'] as const).find((field) => payout[field] !== undefined);
+        if (stray) bad(stray, 'bad_parts', 'feeAccount, tax, reason and supplyInfo go with a fee');
+        continue;
+      }
+      const account = payout.feeAccount === undefined ? undefined : known.get(payout.feeAccount);
+      if (!account) {
+        const missing = payout.feeAccount === undefined ? 'a fee needs feeAccount, the account it goes to' : 'no account has this code';
+        bad('feeAccount', 'unknown_account', missing);
+        continue;
+      }
+      const unfit = account.role ? 'a fee goes to an account without a role' : accountProblem(account, payout.tax, false);
+      if (unfit) bad('feeAccount', 'account', unfit);
+      if (!feeHome) continue;
+      const tax = judged(payout, -feeHome, feeHome, position);
+      if (tax === undefined) continue;
+      if (rows.some((row) => row.position === position && row.direction === 'sale')) bad('tax', 'tax_code', 'a fee takes a purchase tax code');
+      lines.push(...entryPart(account.id, -feeHome - tax, 'credit'));
+      if (taxAccount) lines.push(...entryPart(taxAccount.id, tax, 'credit'));
+      continue;
+    }
     if (part.document !== undefined && foreign) {
       bad('document', 'not-built', 'paying a document from a foreign currency account is not built yet');
       continue;
@@ -268,32 +381,12 @@ export function judgeCoding(parts: Part[], given: Given): Coding | Refused {
     }
     const value = after - before;
     valued += value;
-    let tax = 0n;
-    if (settings) {
-      if (part.tax === undefined) {
-        bad('tax', 'tax_code', 'a tax code is always chosen');
-        continue;
-      }
-      const money = { minor: value, currency: homeCurrency };
-      const documentGross = { ...money, minor: soldValue };
-      const taxed = judgeTax(part, { gross: money, documentGross, date: line.date, country, settings });
-      if ('refused' in taxed) {
-        for (const { column, code, message } of taxed.refused) bad(column, code, message);
-        continue;
-      }
-      if (taxed.row.supplyInfo === 'not_held') {
-        warnings.push(`part ${position}: the tax is not claimed until the supply information is held`);
-      }
-      tax = taxed.tax;
-      const booked = foreign ? inForeign(taxed.row, taxed.row.direction === 'purchase' ? -amount : amount) : {};
-      rows.push({ position, ...taxed.row, ...booked });
-    } else if (part.tax !== undefined || part.reason !== undefined || part.supplyInfo !== undefined) {
-      bad('tax', 'not-registered', 'not registered for tax on this date, so no tax code applies');
-    }
-    if (tax && !taxAccount) bad('tax', 'no_tax_account', 'no account has the role tax: run accounts role first');
+    const tax = judged(part, value, soldValue, position, amount);
+    if (tax === undefined) continue;
     if (!account) continue;
     if (fromGateway) {
       drawn = fromGateway;
+      taken.push(fromGateway);
       continue;
     }
     lines.push(...entryPart(account.id, value - tax, 'credit'));
@@ -323,5 +416,5 @@ export function judgeCoding(parts: Part[], given: Given): Coding | Refused {
   }
   const sales = rows.some((row) => row.direction === 'sale' && row.gross > 0n);
   const hint = "a gateway payout or a customer's payment of an invoice goes to a clearing account with the code outside, not to sales";
-  return { lines, rows, paid, warnings, hints: sales ? [hint] : [], carried, drawn };
+  return { lines, rows, paid, warnings, hints: sales ? [hint] : [], carried, drawn: taken };
 }
