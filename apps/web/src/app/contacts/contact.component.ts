@@ -87,10 +87,10 @@ import { contactProblem, ContactStore, type Typed } from './contact-state.ts';
                 </table>
               </section>
             } @empty {
-              <p>No open invoices or bills under this name.</p>
+              <p>No open invoices or bills for this contact.</p>
             }
             @if (now.contact.more) {
-              <p class="muted">Only the newest invoices and bills were looked at. There may be older ones.</p>
+              <p class="muted">Only the newest open invoices and bills are listed. There are older ones.</p>
             }
           }
         }

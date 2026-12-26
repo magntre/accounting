@@ -16,7 +16,7 @@ import type { Problem, Typed } from './contact-state.ts';
         <input #name required maxlength="200" autocomplete="off" [value]="was?.name ?? ''" />
       </label>
       @if (was) {
-        <p class="muted">Invoices and bills are matched by name. After a new name, the earlier ones no longer show here.</p>
+        <p class="muted">Invoices and bills already made keep the name written on them, and stay with this contact.</p>
       }
       <label>
         Email
