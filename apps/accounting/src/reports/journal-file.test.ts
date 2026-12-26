@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { balanceDays, journalRows, trialBalanceRows } from './journal-file.ts';
+import { balanceDays, journalOrder, journalRows, trialBalanceRows } from './journal-file.ts';
 import type { JournalLine } from './journal-walk.ts';
 
 const money = (minor: bigint) => String(minor);
@@ -27,7 +27,7 @@ const lines = [
 
 test('the journal is by date, the debit of an entry first, with names and what was said of it', () => {
   const said = [{ key: 'acc:2027-03-31', description: 'deposit', contacts: 'Example Customer', documents: 'invoice INV-7' }];
-  assert.deepEqual(journalRows(lines, accounts, said, money, unit).slice(0, 3), [
+  assert.deepEqual(journalRows(journalOrder(lines, accounts), accounts, said, money, unit).slice(0, 3), [
     ['2027-03-31', '2027-03-31', '100', 'Bank', 'deposit', 'Example Customer', 'invoice INV-7', 'NZD', '500', ''],
     ['2027-03-31', '2027-03-31', '400', 'Sales', 'deposit', 'Example Customer', 'invoice INV-7', 'NZD', '', '500'],
     ['2027-04-02', '2027-04-02', '100', 'Bank', '', '', '', 'NZD', '200', ''],

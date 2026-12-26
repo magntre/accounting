@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import type { PoolClient } from 'pg';
+import { partRows } from '../../../../libs/database/src/export/plain.ts';
 import { journalFile, plain, plainFiles, readMe, returnFile, trialBalanceFile } from './plain.ts';
 
 async function written(answers: Record<string, object[]>) {
@@ -94,4 +95,40 @@ test('the read-me and the operator guide name every file and every column as wri
     assert.ok(guide.includes(`| \`${name}\` | \`${header}\` |`), `the guide lacks the columns of ${name}`);
     for (const [column] of columns) assert.ok(readMe().includes(`  ${column}: `));
   }
+});
+
+test('a long journal is put in order, written part by part, and what was posted is looked up a block at a time', async () => {
+  const asked: string[][] = [];
+  const client = {
+    async query(text: string, values?: unknown[]) {
+      if (!text.startsWith('WITH asked')) return { rows: text.includes('time_zone') ? [{ timeZone: 'Pacific/Auckland' }] : [] };
+      const keys = values![1] as string[];
+      asked.push(keys);
+      return { rows: keys.map((key) => ({ key, description: `about ${key}`, contacts: '', documents: '' })) };
+    },
+  } as unknown as PoolClient;
+  const count = 10 * partRows + 1;
+  const lines = Array.from({ length: count }, (_, at) => count - 1 - at).map((number) => ({
+    entry_id: String(number).padStart(6, '0'),
+    entry_external_id: `key-${number}`,
+    posting_date: '2027-05-10',
+    side: 'SIDE_DEBIT' as const,
+    amount: '100',
+    currency: 'NZD',
+    account_id: 'account',
+  }));
+  const written: [string, number, string][] = [];
+  const described: string[] = [];
+  for await (const { name, rows, data } of plain(client, 'tenant', { lines, began: new Date('2027-05-10T00:00:00Z') })) {
+    if (!name.startsWith('plain/7-')) continue;
+    const [, entry, , , description] = data.toString().split('\r\n')[1]!.split(',');
+    written.push([name, rows, entry!]);
+    described.push(description!);
+  }
+  assert.deepEqual(described, Array.from({ length: 11 }, (_, at) => `about key-${at * partRows}`));
+  assert.equal(written.length, 11);
+  assert.deepEqual(written[0], ['plain/7-journal.csv', partRows, '000000']);
+  assert.deepEqual(written[10], ['plain/7-journal-part-11.csv', 1, String(count - 1).padStart(6, '0')]);
+  assert.deepEqual(asked.map((keys) => keys.length), [10 * partRows, 1]);
+  assert.equal(asked[1]![0], `key-${count - 1}`);
 });

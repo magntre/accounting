@@ -47,6 +47,10 @@ const walked = async (given: Reads) =>
 
 test('every page of every account with a balance is read', async () => {
   assert.deepEqual(await walked(ledger([before])), ['bank e1 300', 'bank e2 200', 'sales e1 300', 'sales e2 200']);
+  assert.deepEqual(
+    (await walkJournal(ledger([before]), 'tenant', 'ledger', [])).lines,
+    Object.entries(pages).flatMap(([account_id, held]) => held.map((found) => ({ ...found, account_id }))),
+  );
 });
 
 test('a journal that grew while it was read is read again', async () => {
