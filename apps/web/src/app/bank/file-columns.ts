@@ -57,7 +57,7 @@ export function columnsAt(rows: readonly FileRow[], at: number, now: BankMapping
   };
   const date = pick(now?.date.column, 'date');
   const written = rows[at + 1]?.cells[row.cells.indexOf(date)]?.trim() ?? '';
-  const format = /^\d{4}-\d{2}-\d{2}$/.test(written) ? 'YYYY-MM-DD' : /^\d{2}\/\d{2}\/\d{4}$/.test(written) ? 'DD/MM/YYYY' : (now?.date.format ?? 'DD/MM/YYYY');
+  const format = /^\d{4}-\d{2}-\d{2}$/.test(written) ? 'YYYY-MM-DD' : /^\d{1,2}\/\d{1,2}\/\d{4}$/.test(written) ? 'DD/MM/YYYY' : (now?.date.format ?? 'DD/MM/YYYY');
   return {
     skip: row.skip,
     date: { column: date, format },

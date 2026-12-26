@@ -14,7 +14,7 @@ test('the difference names the side that balances the file, exactly', () => {
 
 test('every refusal the server makes for an opening file has its own words', () => {
   const codes = ['bad_header', 'repeated_code', 'unknown_account', 'bad_amount', 'both_sides', 'bad_date', 'nothing_to_book'];
-  const more = ['opening_exists', 'reversal_pending', 'bank_first_date', 'difference', 'field_count', 'no_books'];
+  const more = ['opening_exists', 'reversal_pending', 'bank_first_date', 'pay_run_date', 'journal_before_opening', 'history_covers', 'difference', 'field_count', 'no_books'];
   for (const code of [...codes, ...more]) assert.notEqual(rowProblem({ code }), 'This could not be accepted.', code);
 });
 

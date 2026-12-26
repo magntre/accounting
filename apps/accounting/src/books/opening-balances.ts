@@ -111,6 +111,10 @@ export async function planOpening(
     problems.push({ code: 'nothing_to_book', message: 'the file has no amount to book' });
   }
   if (problems.length) return refused(...problems);
+  const clash = await database.withTenant(tenant, async (client) =>
+    (await standingOpening(client, tenant)) ? undefined : dateProblem(client, tenant, date),
+  );
+  if (clash) return refused(clash);
   const balancing = accounts.find(({ role }) => role === 'opening_balances')!.id;
   return { date, ...books, ...balance(lines, balancing), ...(mapping && { left: file.left, unused: file.unused }) };
 }
@@ -140,20 +144,8 @@ export async function saveOpening(
     const standing = await standingOpening(client, tenant);
     if (standing) return sameOpening(standing, opening);
     const unfitting =
-      (await bankDateProblem(client, tenant, opening.date)) ??
-      (await foreignBankProblem(client, tenant, opening.lines)) ??
-      (await payRunDateProblem(client, tenant, opening.date)) ??
-      (await journalDateProblem(client, tenant, opening.date));
+      (await foreignBankProblem(client, tenant, opening.lines)) ?? (await dateProblem(client, tenant, opening.date));
     if (unfitting) return refused(unfitting);
-    const covered = await client.query<{ end: string }>(
-      `SELECT ends_on::text AS end FROM history_imports
-       WHERE tenant_id = $1 AND withdrawn_at IS NULL AND ends_on > $2 ORDER BY ends_on DESC LIMIT 1`,
-      [tenant, opening.date],
-    );
-    if (covered.rows.length) {
-      const message = `an earlier year is imported up to ${covered.rows[0].end}: withdraw it, or open on or after that day`;
-      return refused({ code: 'history_covers', message });
-    }
     const earlier = await client.query<{ count: number }>(
       `SELECT count(*)::int AS count FROM postings WHERE tenant_id = $1 AND kind = 'opening' AND state <> 'refused'`,
       [tenant],
@@ -177,6 +169,26 @@ export async function saveOpening(
   });
 }
 
+async function dateProblem(client: PoolClient, tenant: string, date: string): Promise<Refusal | undefined> {
+  return (
+    (await bankDateProblem(client, tenant, date)) ??
+    (await payRunDateProblem(client, tenant, date)) ??
+    (await journalDateProblem(client, tenant, date)) ??
+    (await historyProblem(client, tenant, date))
+  );
+}
+
+async function historyProblem(client: PoolClient, tenant: string, date: string): Promise<Refusal | undefined> {
+  const { rows } = await client.query<{ end: string }>(
+    `SELECT ends_on::text AS end FROM history_imports
+     WHERE tenant_id = $1 AND withdrawn_at IS NULL AND ends_on > $2 ORDER BY ends_on DESC LIMIT 1`,
+    [tenant, date],
+  );
+  if (!rows.length) return undefined;
+  const message = `an earlier year is imported up to ${rows[0].end}: withdraw it, or open on or after that day`;
+  return { code: 'history_covers', message };
+}
+
 async function bankDateProblem(client: PoolClient, tenant: string, date: string): Promise<Refusal | undefined> {
   const { rows } = await client.query<{ first: string | null }>(
     'SELECT min(first_date)::text AS first FROM bank_accounts WHERE tenant_id = $1',
@@ -184,7 +196,7 @@ async function bankDateProblem(client: PoolClient, tenant: string, date: string)
   );
   const { first } = rows[0];
   if (!first || dayAfter(date) === first) return undefined;
-  const message = `bank lines start on ${first}, so the opening balances are those at the end of the day before`;
+  const message = `a bank account starts on ${first}, so the opening balances are those at the end of the day before`;
   return { code: 'bank_first_date', message };
 }
 
