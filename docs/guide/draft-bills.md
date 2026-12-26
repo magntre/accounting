@@ -121,7 +121,8 @@ you void bills.
 - A bill with a payment on it cannot be voided. Undo the payment first.
 - If the books are locked on the bill's date, nothing is voided yet. The page
   names the first open day, and **Void it, booked on** that day voids the bill
-  and books the reversal then.
+  and books the reversal then. The cursor moves to **Keep it**, so pressing
+  Enter again voids nothing.
 - If the ledger does not take the reversal, the bill's page says so. Choose
   **Book the reversal** before you leave the page: a void bill is no longer in
   the lists.

@@ -23,13 +23,15 @@ the bill under **Purchases**, then **Bills**, and press **Paid another way**.
    chart, for example a director's loan account. A bank account is not offered.
 2. Give the day it was paid, not after today, and the amount. The amount starts
    as what is still owed; a smaller one leaves the rest owing.
-3. Read the sentence that says what moves, then press **Record the payment**.
-   If you account for GST when you pay, its GST counts from that day.
+3. Check **What will be booked**, then press **Record the payment**. When the
+   payment also counts GST, it is listed under the table.
 
 The payment is listed on the bill as **Other money**. **Take back** beside it
 undoes it: the bill is owed again and the books get a reversing entry. If the
-day is in a locked period, the page offers the first open day instead, and the
-button says so.
+day is in a locked period, the page offers the first open day instead and the
+button says so. When the button changes to a later day after you pressed it,
+the cursor moves to **Cancel** or **Keep it**, so pressing Enter again books
+nothing.
 
 A bill in another currency than your books cannot be paid this way. Pay it from
 a bank line.

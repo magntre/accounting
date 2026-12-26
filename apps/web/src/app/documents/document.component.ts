@@ -127,7 +127,7 @@ import { documentsProblem, pageWords } from './documents-view.ts';
             @if (other.kind === 'foreign') {
               <p class="muted other">A bill in {{ other.currency }} is paid from a bank line.</p>
             } @else {
-              <app-paid-other class="other" [bill]="id()" [supplier]="other.supplier" [owing]="other.owing" [decimals]="other.decimals" (done)="changedNow()" />
+              <app-paid-other class="other" [bill]="id()" [owing]="other.owing" [decimals]="other.decimals" (done)="changedNow()" />
             }
           }
         </section>

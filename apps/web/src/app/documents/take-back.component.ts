@@ -1,6 +1,7 @@
-import { afterNextRender, Component, computed, ElementRef, inject, Injector, input, output, signal } from '@angular/core';
+import { Component, computed, ElementRef, inject, Injector, input, output, signal } from '@angular/core';
 import { formatDay } from '../../../../../libs/web/src/format.ts';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
+import { focusAfterRender } from '../../../../../libs/web/src/focus.ts';
 import { today } from '../reports/report-texts.ts';
 import { API, SESSION } from '../services.ts';
 import { TakeBackStore } from './paid-other-state.ts';
@@ -63,10 +64,12 @@ export class TakeBackComponent {
   protected ask(asking: boolean): void {
     this.asking.set(asking);
     this.store.forget();
-    afterNextRender(() => this.#host.nativeElement.querySelector<HTMLElement>(asking ? '[data-keep]' : '[data-ask]')?.focus(), { injector: this.#injector });
+    focusAfterRender(this.#host.nativeElement, asking ? '[data-keep]' : '[data-ask]', this.#injector);
   }
 
   protected async send(): Promise<void> {
-    if ((await this.store.send(this.bill(), this.payment(), this.#year())) === 'done') this.done.emit();
+    const before = this.openDay();
+    if ((await this.store.send(this.bill(), this.payment(), this.#year())) === 'done') return this.done.emit();
+    if (this.openDay() && this.openDay() !== before) focusAfterRender(this.#host.nativeElement, '[data-keep]', this.#injector);
   }
 }
