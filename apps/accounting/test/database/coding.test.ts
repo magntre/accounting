@@ -43,11 +43,12 @@ import { taxReturns } from '../../src/tax/filing.ts';
 import { taxReturnPreview } from '../../src/tax/returns.ts';
 import { setTax } from '../../src/tax/settings.ts';
 import { likelyTwice } from '../../src/documents/likely.ts';
-import { planApproval } from '../../src/documents/approve.ts';
+import { approveDraft, planApproval } from '../../src/documents/approve.ts';
 import { createDraft, readFields } from '../../src/documents/drafts.ts';
 import { voidBill } from '../../src/documents/void.ts';
 import { lateRows } from '../../src/reports/booked-later.ts';
 import { seenReasons } from '../../src/compare/reasons.ts';
+import { keepDelivery } from '../../src/invoices/store.ts';
 import { asTheLedger } from '../ledger-refusals.ts';
 import { entries } from '../zip-entries.ts';
 
@@ -1446,4 +1447,51 @@ test('a coding booked late is undone on the first open day, after a dry run that
   );
   await inTenant(`UPDATE postings SET state = 'booked', entry_id = 'late-undo' WHERE reverses_posting_id = '${saved.id}'`);
   assert.deepEqual(await planCodingUndo(server, undo), {});
+});
+
+test('a waiting draft bill and a held invoice are seen, and no other draft or delivery', async () => {
+  const tenant = randomUUID();
+  await inTenant(`INSERT INTO books VALUES ('${tenant}', 'drafted', 'NZ', 'NZD', 'Pacific/Auckland')`, tenant);
+  await inTenant(`INSERT INTO balance_dates (tenant_id, starts_on, month) VALUES ('${tenant}', '1900-01-01', 3)`, tenant);
+  for (const [account, type, role] of [['400', 'expense', 'NULL'], ['610', 'asset', "'receivable'"], ['800', 'liability', "'payable'"], ['821', 'liability', "'tax_pending'"]]) {
+    await inTenant(`INSERT INTO accounts (tenant_id, id, code, name, type, role)
+      VALUES ('${tenant}', gen_random_uuid(), '${account}', 'x', '${type}', ${role})`, tenant);
+  }
+  assert.equal(await setTax(server, tenant, given, { by: 'tester', now: new Date() }), true);
+  const draft = async (number: string, change: object = {}) => {
+    const id = randomUUID();
+    const lines = [{ account: '400', amount: '57500', taxCode: 'standard_purchase' }];
+    const fields = readFields({ supplier: 'Landlord', number, date: '2024-06-10', lines, ...change });
+    assert.ok('draft' in (await createDraft(server, tenant, id, fields!, who)));
+    return id;
+  };
+  await draft('1');
+  await draft('2', { date: '2024-07-01' });
+  await draft('3', { lines: [{ amount: '100' }] });
+  await draft('4', { currency: 'USD' });
+  const discarded = await draft('5');
+  await inTenant(`UPDATE bill_drafts SET discarded_at = now() WHERE id = '${discarded}'`, tenant);
+  const held = async (invoiceId: string, reason: 'UNKNOWN_GATEWAY' | 'NUMBER_IN_USE' = 'UNKNOWN_GATEWAY') => {
+    const body = { invoice: { total: { amount: '23000', currency: 'NZD' }, billing_date: '2024-06-15' }, payments: [], credit_notes: [], applied_credits: [], refunds: [] };
+    const content = { hash: invoiceId, fields: 'f', closed: false, payments: {} };
+    await server.withTenant(tenant, (client) =>
+      keepDelivery(client, tenant, 'caller', { invoiceId, sentAt: 1n, contact: { sourceId: 'c', changedAt: 1n, name: 'x', email: '', country: 'NZ', addressLines: [], taxNumber: '' }, content }, JSON.stringify(body), async () => reason),
+    );
+  };
+  await held('held-1');
+  await held('held-2', 'NUMBER_IN_USE');
+  const approved = await draft('A-9', { supplier: 'Power', date: '2024-06-11' });
+  assert.deepEqual(await approveDraft(server, null, tenant, { id: approved, revision: 1, supplyInfo: 'held' }, who), { id: approved });
+  await draft('a-9', { supplier: 'Power' });
+  await held('held-3');
+  await inTenant(`INSERT INTO documents SELECT (jsonb_populate_record(d, '{"id": "${randomUUID()}", "kind": "invoice",
+    "source_id": "held-3"}')).* FROM documents d WHERE d.id = '${approved}'`, tenant);
+  const seen = await server.withTenant(tenant, (client) => seenReasons(client, tenant, '2024-06-30', 'NZD', '2024-04-01'));
+  const waiting = seen.filter(({ what }) => what !== 'unbooked');
+  assert.deepEqual(waiting.map(({ what, code, amount }) => `${what} ${code} ${amount}`), [
+    'draft 400 -50000',
+    'draft 821 -7500',
+    'draft 800 57500',
+    'held 610 -23000',
+  ]);
 });
