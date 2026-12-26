@@ -20,6 +20,11 @@ export function refusalWords(refusal: string): string {
   return through ? `${words}, up to ${formatDay(through, 0)}` : words;
 }
 
+export function undoRefused(refusal: string): string {
+  const why = refusal ? ` (${refusalWords(refusal)})` : '';
+  return `The books did not take the reversal${why}, so the journal is still in the books.`;
+}
+
 export function stateWords({ state, undo, refusal }: Journal): { words: string; wrong: boolean } {
   if (undo === 'booked') return { words: 'Undone', wrong: false };
   if (undo === 'pending') return { words: 'Being undone', wrong: false };
@@ -29,6 +34,9 @@ export function stateWords({ state, undo, refusal }: Journal): { words: string; 
   if (state === 'conflicted') return { words: 'Needs an administrator', wrong: true };
   return { words: refusal ? `Refused: ${refusalWords(refusal)}` : 'Refused', wrong: true };
 }
+
+export const chooseDate = 'Choose a date.';
+export const readAgain = 'The accounts and GST codes were read again for this date. Look them over, then press the button again.';
 
 const faults: Record<string, string> = {
   bad_date: 'the date cannot be in the future',

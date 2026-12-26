@@ -101,8 +101,9 @@ code,debit,credit
 ```
 
 A code is one of the chart's, at most once, with an amount on one side. A row with
-no amount, or zero, adds nothing, but its code is checked like any other. An
-amount is digits with at most two decimals, such as `1234.50`: no sign, currency
+no amount, or zero, adds nothing, but its code is checked like any other. The
+account with the role `fx_clearing` takes no amount: it moves only with money in
+another currency. An amount is digits with at most two decimals, such as `1234.50`: no sign, currency
 symbol or thousands separator. It has at most 15 digits counted in cents, so the
 largest is `9999999999999.99`. This holds for opening balances, statement files,
 open invoices and bills, and coding.

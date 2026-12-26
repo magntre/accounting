@@ -523,6 +523,13 @@ export type Unconverted = {
   credit: Money | null;
 };
 
+export type Converted = Unconverted & {
+  value: Money;
+  rate: string;
+  quote: 'foreign_per_home' | 'home_per_foreign';
+  rateDate: string;
+};
+
 export type ImportedFigures = { amount: boolean; earlier: boolean; notAdded: boolean };
 
 export type ProfitAndLoss = {
@@ -553,6 +560,7 @@ export type BalanceSheet = {
   sections: StatementSection[];
   difference: Figure;
   unconverted: Unconverted[];
+  converted: Converted[];
   oneMoment: boolean;
   final: boolean;
   changedWhileReading: boolean;
@@ -773,6 +781,7 @@ export type JournalEntry = {
   entryId: string | null;
   refusal: string | null;
   undo: 'pending' | 'booked' | 'conflicted' | null;
+  undoRefusal: string | null;
   lines: { code: string; name: string; side: 'debit' | 'credit'; amount: Money }[];
 };
 export type JournalList = { journals: JournalEntry[]; next: string | null };

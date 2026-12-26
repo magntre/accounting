@@ -168,8 +168,24 @@ the date; without a balance date to say when the year starts, one line `earnings
 `difference` is assets less liabilities less equity: it is zero unless the books
 are wrong or an account of the ledger is not in the chart, and is never made up.
 `comparedWith` is the balance date before the year of the date, or `null` without
-a comparison, and `earlier` the figures at it; `yearEarlier: true` marks an unconverted balance of that date.
-`changedWhileReading`, `final` and `before_opening` are as above.
+a comparison, and `earlier` the figures at it; `yearEarlier: true` marks a
+converted or unconverted balance of that date.
+
+Balances in other currencies are translated at the rate kept for the date of
+their column, or for the days before it that a rate is good for. `converted[]`
+lists each with its `code`, `name`, `currency`, `debit` or `credit`, the `value`
+in the home currency and the `rate`, `quote` and `rateDate` used. `value` is
+unsigned, on the same side as the balance. The exchange clearing account is then
+left out, and `unrealised_exchange`, in `equity`, is the
+translated balances less what they carry. When a currency has no rate, or an
+income or expense account holds another currency, nothing in that column is
+translated: the balances are in `unconverted[]` and the clearing account shows
+what they carry. The two columns are judged apart, so one may be translated and
+the other not. Where either cannot be translated, every `change`
+is `null`.
+`changedWhileReading`, `final` and `before_opening` are as above, except that a
+sheet with a balance in another currency is never `final`: a rate added or
+corrected later changes it.
 
 Both reports, and their CSV, also take whole financial years from the
 [imported](earlier-years.md#earlier-years) trial balances. The balance sheet does so at the end of

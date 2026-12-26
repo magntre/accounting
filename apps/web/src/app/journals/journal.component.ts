@@ -8,7 +8,7 @@ import { API } from '../services.ts';
 import { clock } from '../settings/authenticator-texts.ts';
 import { today } from '../reports/report-texts.ts';
 import { choices, journal, undoJournal } from './journals-api.ts';
-import { problems, stateWords } from './journals-texts.ts';
+import { problems, stateWords, undoRefused } from './journals-texts.ts';
 import { journalSession } from './session.ts';
 import { UnlockComponent } from './unlock.component.ts';
 
@@ -32,6 +32,14 @@ import { UnlockComponent } from './unlock.component.ts';
         <app-notice wrong>{{ loadProblem() }}</app-notice>
         <button type="button" (click)="found.reload()">Try again</button>
       } @else if (shown) {
+        @if (shown.journal.state === 'refused' && session.may('journals.book')) {
+          <app-notice wrong>
+            It is not in the books. <a routerLink="/settings/journals/new" [queryParams]="{ from: shown.journal.id }">Write it again with another date</a>; its lines are filled in.
+          </app-notice>
+        }
+        @if (shown.journal.undoRefusal !== null) {
+          <app-notice wrong>{{ undoRefused(shown.journal.undoRefusal) }}</app-notice>
+        }
         @if (shown.journal.state === 'pending' || shown.journal.undo === 'pending') {
           <button type="button" (click)="found.reload()">Look again</button>
         }
@@ -69,6 +77,9 @@ import { UnlockComponent } from './unlock.component.ts';
               }
             </tbody>
           </table>
+        }
+        @if (shown.journal.state === 'booked' && session.may('journals.book')) {
+          <p><a routerLink="/settings/journals/new" [queryParams]="{ from: shown.journal.id }">Copy into a new journal</a></p>
         }
         @if (shown.journal.state === 'booked' && !shown.journal.undo && !found.isLoading() && session.may('journals.undo')) {
           @if (asking()) {
@@ -119,6 +130,7 @@ export class JournalComponent {
   private readonly unlock = viewChild(UnlockComponent);
   protected readonly session = journalSession();
   protected readonly stateWords = stateWords;
+  protected readonly undoRefused = undoRefused;
   protected readonly asking = signal(false);
   protected readonly undoing = signal(false);
   protected readonly failed = signal<string[]>([]);
@@ -170,8 +182,7 @@ export class JournalComponent {
     this.undoing.set(true);
     this.failed.set([]);
     try {
-      const after = await undoJournal(this.#api, id);
-      if (!after.undo) this.failed.set(['The books did not take the reversal, so the journal is still in the books.']);
+      await undoJournal(this.#api, id);
       this.asking.set(false);
       this.found.reload();
       this.focus('h1');
