@@ -27,3 +27,30 @@ new_secret() {
   openssl rand -base64 32 | tr '+/' '-_' | tr -d '=\n' > "$1.new"
   mv "$1.new" "$1"
 }
+
+authority() {
+  [ -e "$authorities/$1.key" ] || {
+    if [ -n "$(find "$bundle" -name "$1.pem")" ]; then
+      echo "setup: the key of $1 is not here; bring the authorities back to issue what is missing" >&2
+      exit 1
+    fi
+    new_key "$authorities/$1.key"
+  }
+  [ -e "$authorities/$1.pem" ] || self_sign "$authorities" "$1" 1095
+}
+
+trust() {
+  [ -e "$2" ] && return
+  authority "$1"
+  cp "$authorities/$1.pem" "$2.new"
+  mv "$2.new" "$2"
+}
+
+server_certificate() {
+  host=$1 ca=$2 key=$3 certificate=$4
+  shift 4
+  [ -e "$certificate" ] && return
+  authority "$ca"
+  [ -e "$key" ] || new_key "$key" "$@"
+  issue "$key" "$certificate" "$authorities" "$ca" serverAuth "$host" 397
+}

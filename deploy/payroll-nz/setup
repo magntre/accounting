@@ -1,0 +1,52 @@
+#!/bin/sh
+set -eu
+
+here=$(cd "$(dirname "$0")" && pwd)
+. "$here/installation.sh"
+postgres=$(sed -n 's/.*image: &postgres //p' "$here/compose.yaml")
+
+serving() {
+  since=$(docker inspect -f '{{.State.StartedAt}}' "$(compose ps -q web)")
+  compose logs --since "$since" web 2>&1 | grep -q 'serves at https:'
+}
+
+step() {
+  what=$1
+  shift
+  compose run --rm -T --no-deps "$@" || {
+    echo "setup: $what failed; the web server stays stopped until setup succeeds" >&2
+    exit 1
+  }
+}
+
+mkdir -p "$PAYROLL_HOME" "$PAYROLL_CA"
+chmod 755 "$PAYROLL_HOME"
+chmod 700 "$PAYROLL_CA"
+docker build -t "$PAYROLL_NZ_IMAGE" -f "$here/../../apps/payroll-nz/Dockerfile" "$here/../.."
+docker image inspect "$postgres" > /dev/null 2>&1 || docker pull "$postgres"
+compose run --rm -T files
+compose up --detach --wait postgres
+compose exec -T -u postgres postgres psql -q -v ON_ERROR_STOP=1 -f - < "$here/payroll.sql" > /dev/null
+compose stop web
+step "migrating the database" migrate
+step "checking the database" payroll check
+
+if [ -f "$web" ]; then
+  compose up --detach web
+  tries=0
+  until serving; do
+    tries=$((tries + 1))
+    if [ "$tries" -ge 60 ]; then
+      echo "setup: the web server did not start" >&2
+      compose logs --tail 20 web >&2
+      exit 1
+    fi
+    sleep "${PAYROLL_WAIT:-1}"
+  done
+  echo "setup: the web server is running"
+else
+  echo "setup: the web server is not started: $web does not exist"
+fi
+if [ -e "$PAYROLL_CA/server-ca.key" ]; then
+  echo "setup: move $PAYROLL_CA off this server and keep it; renewing a certificate needs it"
+fi

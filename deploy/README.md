@@ -3,6 +3,8 @@
 One server running PostgreSQL, the core, the ledger and accounting in containers.
 **It is not ready for real books:** there are no backups yet.
 
+For payroll without accounting there is [a bundle of its own](payroll-nz/README.md).
+
 **One installation holds one business.** It delivers to the ledger only the
 tenant named in `tenant` in `MAGNTRE_HOME`: what is booked for another tenant is
 saved and never sent. [`check`](#checking-an-installation) names such a tenant.

@@ -2,8 +2,8 @@
 
 ## Operator commands
 
-The commands are those of `apps/payroll-nz/src/commands.ts`. There is no deploy
-bundle yet. The database is `payroll_nz`, on the installation's
+The commands are those of `apps/payroll-nz/src/commands.ts`. To run payroll on
+its own server, use [the payroll bundle](../../deploy/payroll-nz/README.md). The database is `payroll_nz`, on the installation's
 server, owned by the role `payroll_nz_migrator`. The role `payroll_nz_server`
 owns nothing. Both roles and the database are made by whoever runs the server.
 
