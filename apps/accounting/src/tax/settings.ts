@@ -39,6 +39,7 @@ export async function lastTaxed(client: PoolClient, tenant: string): Promise<str
         JOIN tax_dues d ON d.tenant_id = m.tenant_id AND d.posting_id = m.posting_id
         WHERE m.tenant_id = $1 AND m.released_at IS NULL),
        (SELECT max(d.due_date) FROM invoice_payments p
+        JOIN postings q ON q.tenant_id = p.tenant_id AND q.id = p.posting_id AND q.state <> 'refused'
         JOIN tax_dues d ON d.tenant_id = p.tenant_id AND d.posting_id = p.posting_id
         WHERE p.tenant_id = $1),
        (SELECT max(d.due_date) FROM journals j

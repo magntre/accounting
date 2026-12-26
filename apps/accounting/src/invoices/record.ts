@@ -136,8 +136,9 @@ async function standingOf(client: PoolClient, tenant: string, sourceId: string):
        (l.home_gross - ${creditedLine('gross', 'l')})::text AS "homeGross",
        coalesce(u.gross, 0)::text AS "dueGross", coalesce(u.tax, 0)::text AS "dueTax",
        coalesce(u.home_gross, 0)::text AS "homeDueGross", coalesce(u.home_tax, 0)::text AS "homeDueTax",
-       ((SELECT coalesce(sum(p.amount), 0) FROM invoice_payments p
-        WHERE p.tenant_id = d.tenant_id AND p.document_id = d.id) + ${paidFromBank})::text AS paid
+       ((SELECT coalesce(sum(i.amount), 0) FROM invoice_payments i
+        WHERE i.tenant_id = d.tenant_id AND i.document_id = d.id AND NOT EXISTS (SELECT FROM postings p
+          WHERE p.tenant_id = i.tenant_id AND p.id = i.posting_id AND p.state = 'refused')) + ${paidFromBank})::text AS paid
      FROM documents d
      LEFT JOIN document_lines l ON l.tenant_id = d.tenant_id AND l.document_id = d.id
      LEFT JOIN tax_rows t ON t.tenant_id = l.tenant_id AND t.document_id = l.document_id AND t.position = l.position
@@ -145,7 +146,7 @@ async function standingOf(client: PoolClient, tenant: string, sourceId: string):
          sum(x.home_tax) AS home_tax FROM tax_dues x
        WHERE x.tenant_id = t.tenant_id AND x.tax_row_id = t.id AND NOT EXISTS (SELECT FROM postings p
          WHERE p.tenant_id = x.tenant_id AND p.id = x.posting_id
-           AND (p.state = 'refused' AND p.kind IN ('bank', 'reversal', 'refund')
+           AND (p.state = 'refused' AND p.kind IN ('payment', 'bank', 'reversal', 'refund')
              OR p.state = 'conflicted' AND p.kind = 'reversal'))) u ON true
      WHERE d.tenant_id = $1 AND d.source_id = $2 ORDER BY l.position`,
     [tenant, sourceId],
