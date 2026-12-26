@@ -1,5 +1,5 @@
 import type { PoolClient } from 'pg';
-import { bookingDay } from '../books/first-open-day.ts';
+import { bookingDay, type Late } from '../books/first-open-day.ts';
 import { lockPostings } from '../books/opening-balances.ts';
 import { insertReversal, reversalKey, type Original } from '../books/reversal.ts';
 import { isTenant as isUuid, type Database } from '../database/database.ts';
@@ -22,7 +22,7 @@ export async function voidBill(
   database: Database,
   send: Send | null,
   tenant: string,
-  { id, reason, bookOn }: { id: string; reason: string; bookOn?: string },
+  { id, reason, ...late }: { id: string; reason: string } & Late,
   { by, now }: { by: Actor; now: Date },
 ): Promise<Voided> {
   if (!isUuid(id)) return { unknown: true };
@@ -43,7 +43,7 @@ export async function voidBill(
     if (!bill.approved) {
       return refused({ code: 'open_item', message: 'this is an open item, not a bill approved here: an operator removes it' });
     }
-    const undone = await reverse(client, tenant, id, bookOn);
+    const undone = await reverse(client, tenant, id, late);
     if (undone) return undone;
     if (bill.before) return { id };
     await client.query('INSERT INTO document_voids (tenant_id, document_id, reason, voided_at) VALUES ($1, $2, $3, $4)', [tenant, id, reason, now]);
@@ -55,7 +55,7 @@ export async function voidBill(
   return voided;
 }
 
-async function reverse(client: PoolClient, tenant: string, id: string, bookOn: string | undefined): Promise<Refused | undefined> {
+async function reverse(client: PoolClient, tenant: string, id: string, late: Late): Promise<Refused | undefined> {
   const keys = [tenant, billKey(id), reversalKey(billKey(id))];
   if ((await client.query(disputedBooking, keys)).rowCount) {
     return refused({ code: 'conflicted', message: 'the books hold another entry for this bill: an operator has to settle it first' });
@@ -74,7 +74,7 @@ async function reverse(client: PoolClient, tenant: string, id: string, bookOn: s
   if (booked.state === 'pending') {
     return refused({ code: 'not_booked', message: 'the books have not answered for this bill yet: try again shortly' });
   }
-  const booking = bookingDay(booked.date, { lockedThrough: booked.lockedThrough ?? undefined, bookOn });
+  const booking = bookingDay(booked.date, { ...late, lockedThrough: late.lockedThrough ?? booked.lockedThrough ?? undefined });
   if ('refused' in booking) return booking;
   await insertReversal(client, tenant, { id: booked.id, key: booked.key, ...booking });
 }

@@ -280,8 +280,8 @@ test('a voided bill is reversed once, stays readable with the reason, and frees 
   };
   const sent: string[] = [];
   const send = async (tenant: string) => void sent.push(tenant);
-  const undo = (id: string, tenant = mine, reason = 'wrong supplier', bookOn?: string) =>
-    voidBill(server, send, tenant, { id, reason, bookOn }, context);
+  const undo = (id: string, tenant = mine, reason = 'wrong supplier', bookOn?: string, lockedThrough?: string) =>
+    voidBill(server, send, tenant, { id, reason, bookOn, lockedThrough }, context);
   const refusal = async (id: string, bookOn?: string) => {
     const answer = await undo(id, mine, 'wrong supplier', bookOn);
     return 'refused' in answer ? answer.refused[0]!.code : answer;
@@ -315,6 +315,8 @@ test('a voided bill is reversed once, stays readable with the reason, and frees 
   assert.ok(!(await documentList(server, mine, 'bill', { show: 'all' })).documents.some((bill) => bill.id === id));
   await state('reversal', 'refused');
   assert.deepEqual((await detail(id)).actions, ['void']);
+  const listed = (await server.withTenant(mine, (client) => listRefused(client, mine))).bookings.find(({ bill }) => bill === id)!;
+  assert.deepEqual([listed.what, listed.action], ['Reversal of bill m1, Mistaken', 'Void the bill again.']);
   assert.equal(await refusal(id), 'period_locked');
   assert.equal(await refusal(id, '2027-05-02'), 'book_on');
   assert.deepEqual(await undo(id, mine, 'wrong supplier', '2027-05-01'), { id });
@@ -323,8 +325,19 @@ test('a voided bill is reversed once, stays readable with the reason, and frees 
   await server.withTenant(mine, (client) =>
     client.query(`UPDATE postings SET state = 'refused', refusal = 'ALREADY_REVERSED' WHERE kind = 'reversal' AND state = 'pending'`));
   assert.deepEqual((await detail(id)).actions, []);
+  const settled = (await server.withTenant(mine, (client) => listRefused(client, mine))).bookings.find(({ bill }) => bill === id)!;
+  assert.equal(settled.action, 'Ask your operator: nothing is booked for it.');
   assert.deepEqual(await undo(id), { id });
   assert.equal((await reversals(id)).length, 2);
+
+  const shut = await approved();
+  await state('bill', 'booked');
+  const early = await undo(shut, mine, 'wrong supplier', undefined, '2027-04-30');
+  assert.equal('refused' in early && early.refused[0]!.code, 'period_locked');
+  assert.equal((await detail(shut)).voided, null);
+  assert.deepEqual(await reversals(shut), []);
+  assert.deepEqual(await undo(shut, mine, 'wrong supplier', '2027-05-01', '2027-04-30'), { id: shut });
+  assert.deepEqual((await reversals(shut)).map(({ date }) => date), ['2027-05-01']);
 
   const untaken = await approved();
   await state('bill', 'refused');
