@@ -657,6 +657,25 @@ test('a bill paid with other money is settled with its tax and history, listed w
   assert.equal(await codeOf(payOther(server, null, mine, other, { ...again, id: second }, who)), 'payment_exists');
   const third = randomUUID();
   assert.deepEqual(await payOther(server, null, mine, other, { ...again, id: third }, who), { id: third });
+  await server.withTenant(mine, (client) =>
+    client.query(`UPDATE postings SET state = 'booked', entry_id = id::text WHERE state = 'pending'`));
+  const [{ key }] = await server.withTenant(mine, async (client) =>
+    (await client.query(`SELECT external_id AS key FROM postings WHERE id = (SELECT posting_id FROM bank_matches WHERE id = $1)`,
+      [third])).rows);
+  const planned = await planReversal(server, mine, key);
+  assert.ok('lines' in planned);
+  const untake = () => undoOtherPayment(server, null, mine, { document: other, payment: third }, who);
+  assert.deepEqual(await untake(), { id: third });
+  await server.withTenant(mine, (client) =>
+    client.query(`UPDATE postings SET state = 'conflicted' WHERE state = 'pending' AND kind = 'reversal'`));
+  const reversals = () => server.withTenant(mine, async (client) =>
+    (await client.query(`SELECT count(*)::int AS n FROM postings WHERE kind = 'reversal'`)).rows);
+  const made = await reversals();
+  assert.equal(await codeOf(untake()), 'conflicted');
+  const saved = await saveReversal(server, mine, planned);
+  assert.ok(typeof saved !== 'string');
+  assert.equal(saved.refused[0]!.code, 'conflicted');
+  assert.deepEqual(await reversals(), made);
 });
 
 test('tax that will not be claimed goes back to the line account, and holds the payment until that is undone', async () => {
@@ -775,6 +794,40 @@ test('tax that will not be claimed goes back to the line account, and holds the 
     await takeDues(client, mine, filed, [unclaimed!.id], {});
   });
   assert.equal(await give(), 'claimed');
+
+  const kept = randomUUID();
+  await createDraft(server, mine, kept, readFields({ supplier: 'No Paper Yet', number: 'w3', date: '2027-04-01', lines })!, context);
+  await approveDraft(server, null, mine, { id: kept, revision: 1, supplyInfo: 'not_held' }, context);
+  const paid = { ...payment, id: randomUUID() };
+  await payOther(server, null, mine, kept, paid, who);
+  await book();
+  const [unpaid] = await server.withTenant(mine, async (client) =>
+    (await duesWithin(client, mine, '2027-04-01', '2027-04-30')).filter((each) => each.documentId === kept));
+  const given = randomUUID();
+  await writeOffTax(server, null, mine, kept, { ...asked, id: given, due: unpaid!.id }, who);
+  await book();
+  const takeBack = () => undoWriteOff(server, null, mine, { document: kept, writeOff: given }, who);
+  assert.deepEqual(await takeBack(), { id: given });
+  await server.withTenant(mine, (client) =>
+    client.query(`UPDATE postings SET state = 'conflicted' WHERE state = 'pending' AND kind = 'reversal'`));
+  assert.equal(await codeOf(takeBack()), 'conflicted');
+  assert.deepEqual(await writeOffTax(server, null, mine, kept, { ...asked, id: given, due: unpaid!.id }, who), { id: given });
+  assert.equal(await codeOf(undoOtherPayment(server, null, mine, { document: kept, payment: paid.id }, who)), 'written_off');
+
+  const stuck = randomUUID();
+  await createDraft(server, mine, stuck, readFields({ supplier: 'No Paper Yet', number: 'w4', date: '2027-04-01', lines })!, context);
+  const own = { id: stuck, revision: 1, supplyInfo: 'not_held' as const, anyway: 'a bill of its own' };
+  assert.deepEqual(await approveDraft(server, null, mine, own, context), { id: stuck });
+  const disputed = { ...payment, id: randomUUID() };
+  await payOther(server, null, mine, stuck, disputed, who);
+  await book();
+  const [stillPaid] = await server.withTenant(mine, async (client) =>
+    (await duesWithin(client, mine, '2027-04-01', '2027-04-30')).filter((each) => each.documentId === stuck));
+  await undoOtherPayment(server, null, mine, { document: stuck, payment: disputed.id }, who);
+  await server.withTenant(mine, (client) =>
+    client.query(`UPDATE postings SET state = 'conflicted' WHERE state = 'pending' AND kind = 'reversal'`));
+  const claim = { ...asked, id: randomUUID(), due: stillPaid!.id };
+  assert.deepEqual(await writeOffTax(server, null, mine, stuck, claim, who), { id: claim.id });
 });
 
 test('a supplier credit takes the unpaid part of a bill, so later payments claim the tax that is left', async () => {

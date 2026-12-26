@@ -19,6 +19,7 @@ export type Original = {
   refusedAsReversed: string | null;
   result?: boolean;
   undone?: boolean;
+  disputed?: boolean;
 };
 
 export const reversalKey = (key: string) => `${key}/void`;
@@ -35,6 +36,12 @@ export function judgeReversal(original: Original | undefined): Refused | undefin
   if (original.state !== 'booked') {
     return refused({ code: 'not_booked', message: `only a booked posting is reversed, and this one is ${original.state}` });
   }
+  if (original.disputed) return disputedReversal();
+}
+
+function disputedReversal(): Refused {
+  const message = 'the books did not take its reversal, as they hold another entry under that key: an operator has to settle it';
+  return refused({ code: 'conflicted', message });
 }
 
 export function judgeReversalByHand({ kind }: Pick<Original, 'kind'>): Refused | undefined {
@@ -59,7 +66,9 @@ export async function planReversal(database: Database, tenant: string, key: stri
          EXISTS (SELECT FROM posting_lines l JOIN accounts a ON a.tenant_id = l.tenant_id AND a.id = l.account_id
            WHERE l.tenant_id = p.tenant_id AND l.posting_id = p.id AND a.type IN ('income', 'expense')) AS result,
          EXISTS (SELECT FROM postings r WHERE r.tenant_id = p.tenant_id AND r.reverses_posting_id = p.id
-           AND r.state <> 'refused') AS undone
+           AND r.state <> 'refused') AS undone,
+         EXISTS (SELECT FROM postings r WHERE r.tenant_id = p.tenant_id AND r.reverses_posting_id = p.id
+           AND r.state = 'conflicted') AS disputed
        FROM postings p WHERE p.tenant_id = $1 AND p.external_id = $2 AND p.state <> 'refused'`,
       [tenant, key],
     );
@@ -68,9 +77,9 @@ export async function planReversal(database: Database, tenant: string, key: stri
   return judgeReversal(original) ?? original!;
 }
 
-async function liveId(client: PoolClient, tenant: string, key: string): Promise<string | undefined> {
-  const live = `SELECT id FROM postings WHERE tenant_id = $1 AND external_id = $2 AND state <> 'refused'`;
-  return (await client.query<{ id: string }>(live, [tenant, key])).rows.at(0)?.id;
+async function livePosting(client: PoolClient, tenant: string, key: string): Promise<{ id: string; state: string } | undefined> {
+  const live = `SELECT id, state FROM postings WHERE tenant_id = $1 AND external_id = $2 AND state <> 'refused'`;
+  return (await client.query<{ id: string; state: string }>(live, [tenant, key])).rows.at(0);
 }
 
 export async function insertReversal(
@@ -87,7 +96,7 @@ export async function insertReversal(
     [tenant, id, key, original.date, original.id, original.trueDate ?? null],
   );
   if (!rowCount) {
-    return { id: (await liveId(client, tenant, key))!, added: false };
+    return { id: (await livePosting(client, tenant, key))!.id, added: false };
   }
   await client.query(
     `INSERT INTO posting_lines (tenant_id, posting_id, position, account_id, side, amount, currency)
@@ -171,8 +180,8 @@ export async function saveReversal(
 ): Promise<string | Refused> {
   return database.withTenant(tenant, async (client) => {
     await lockPostings(client, tenant);
-    const done = await liveId(client, tenant, reversalKey(original.key));
-    if (done) return done;
+    const done = await livePosting(client, tenant, reversalKey(original.key));
+    if (done) return done.state === 'conflicted' ? disputedReversal() : done.id;
     const booking = bookingDay(original.date, late);
     if ('refused' in booking) return booking;
     const held =

@@ -217,6 +217,24 @@ test('a paid sent invoice is credited and refunded out of the gateway clearing a
   const again = { id: randomUUID() };
   assert.deepEqual(await refund(again), again);
   assert.deepEqual(await due(), [{ gross: '92000', tax: '12000' }]);
+
+  await inTenant(`UPDATE postings SET state = 'booked', entry_id = id::text WHERE kind = 'refund' AND state = 'pending'`);
+  const takeBack = () => undoRefund(server, null, tenant, { document: sent, payment: again.id }, context);
+  const first = await takeBack();
+  assert.ok(first && 'id' in first, JSON.stringify(first));
+  await inTenant(`UPDATE postings SET state = 'conflicted' WHERE kind = 'reversal' AND state = 'pending'`);
+  const reversals = () => inTenant(`SELECT count(*)::int AS n FROM postings WHERE kind = 'reversal'`);
+  const made = await reversals();
+  const second = await takeBack();
+  assert.ok(second && 'refused' in second, JSON.stringify(second));
+  assert.equal(second.refused[0]!.code, 'conflicted');
+  assert.deepEqual(await reversals(), made);
+  const further = { ...note, id: randomUUID(), number: 'CN-9', date: '2026-07-16' };
+  assert.equal(await addCredit(server, tenant, 'invoice', sent, further, context), 'saved');
+  const next = { id: randomUUID() };
+  assert.deepEqual(await refund(next), next);
+  assert.deepEqual(await inTenant(`SELECT sum(x.tax)::int AS tax FROM tax_dues x JOIN postings p ON p.id = x.posting_id
+    WHERE p.kind = 'refund' AND p.state = 'pending'`), [{ tax: -3000 }]);
 });
 
 test('a credit note dated in a locked period is booked on the first open day, and a like one is pointed out', async () => {

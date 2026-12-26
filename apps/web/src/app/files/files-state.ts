@@ -1,9 +1,13 @@
 import { signal } from '@angular/core';
-import { maxUploadBytes } from '../../../../../libs/api/src/routes.ts';
+import { maxUploadBytes, routes } from '../../../../../libs/api/src/routes.ts';
 import { ApiError, type Api } from '../api.ts';
-import { attach, lineFiles, takeOff, type AttachedFile, type LineFiles } from './line-files-api.ts';
+import { attach, filesAt, takeOff, type AttachedFile, type LineFiles } from './files-api.ts';
 
-export type LineFilesState =
+export type Holder = { readonly list: string; readonly remove: string; readonly id: string; readonly noun: 'line' | 'bill' | 'invoice' | 'draft' };
+
+export const lineHolder = (id: string): Holder => ({ list: routes.bankLineFiles, remove: routes.bankLineFileRemove, id, noun: 'line' });
+
+export type FilesState =
   | { readonly kind: 'loading' }
   | { readonly kind: 'failed'; readonly problem: string }
   | ({ readonly kind: 'ready'; readonly said: string; readonly problem: string; readonly busy: '' | 'attaching' | 'removing' } & LineFiles);
@@ -28,45 +32,53 @@ export function unfit(file: Pick<File, 'type' | 'size'>): string {
   return file.size > maxUploadBytes ? refusals['too_large']! : '';
 }
 
-function refusal(error: ApiError): string {
-  if (error.status === 403) return 'You do not have permission to change the files on a line. An administrator can give it.';
-  if (error.status === 404) return 'That line or file is no longer there.';
+function refusal(error: ApiError, noun: Holder['noun']): string {
+  if (error.status === 403) return `You do not have permission to change the files on ${noun === 'invoice' ? 'an' : 'a'} ${noun}. An administrator can give it.`;
+  if (error.status === 404) return `That ${noun} or file is no longer there.`;
   if (error.status === 429) return 'Other files are being attached. Try again in a moment.';
   const known = [error.code, ...error.details.map(({ code }) => code)].find((code) => Object.hasOwn(refusals, code));
   if (known) return refusals[known]!;
-  const outcome = error.retryable || error.status < 400 ? 'We could not tell whether that was done. The list shows what is on the line.' : 'That was refused. Nothing was changed.';
+  const outcome = error.retryable || error.status < 400 ? `We could not tell whether that was done. The list shows what is on the ${noun}.` : 'That was refused. Nothing was changed.';
   return `${outcome}${error.requestId ? ` Reference: ${error.requestId}` : ''}`;
 }
 
-export class LineFilesStore {
+export class FilesStore {
   readonly #api: Api;
-  readonly #line: string;
-  readonly #state = signal<LineFilesState>({ kind: 'loading' });
+  readonly #holder: Holder;
+  readonly #state = signal<FilesState>({ kind: 'loading' });
   readonly state = this.#state.asReadonly();
 
-  constructor(api: Api, line: string) {
+  constructor(api: Api, holder: Holder) {
     this.#api = api;
-    this.#line = line;
+    this.#holder = holder;
   }
 
   async load(said = '', problem = ''): Promise<void> {
     if (this.#state().kind === 'failed') this.#state.set({ kind: 'loading' });
     try {
-      const found = await lineFiles(this.#api, this.#line);
+      const found = await filesAt(this.#api, this.#holder.list, this.#holder.id);
       this.#state.set({ kind: 'ready', ...found, said, problem, busy: '' });
     } catch (error) {
       failure(error);
-      this.#state.set({ kind: 'failed', problem });
+      this.#state.set({ kind: 'failed', problem: problem || said });
     }
   }
 
-  async add(file: File): Promise<void> {
-    const problem = unfit(file);
-    await this.#change('attaching', problem, `Attached: ${file.name}.`, () => attach(this.#api, this.#line, file));
+  async add(file: File): Promise<string | undefined> {
+    const { list, id } = this.#holder;
+    let added: string | undefined;
+    await this.#change('attaching', unfit(file), `Attached: ${file.name}.`, async () => {
+      added = await attach(this.#api, list, id, file);
+    });
+    const now = this.#state();
+    const kept = now.kind === 'ready' && now.files.find((each) => each.id === added);
+    if (kept && kept.name !== file.name) this.#state.set({ ...now, said: `Attached: ${kept.name}. The books already held this file under that name.` });
+    return added;
   }
 
-  async remove({ id, name }: AttachedFile): Promise<void> {
-    await this.#change('removing', '', `Taken off the line: ${name}.`, () => takeOff(this.#api, this.#line, id));
+  async remove({ id: file, name }: AttachedFile): Promise<void> {
+    const { remove, id, noun } = this.#holder;
+    await this.#change('removing', '', `Taken off the ${noun}: ${name}.`, () => takeOff(this.#api, remove, id, file));
   }
 
   async #change(busy: 'attaching' | 'removing', problem: string, said: string, send: () => Promise<void>): Promise<void> {
@@ -77,7 +89,7 @@ export class LineFilesStore {
     try {
       await send();
     } catch (error) {
-      return this.load('', refusal(failure(error)));
+      return this.load('', refusal(failure(error), this.#holder.noun));
     }
     await this.load(said);
   }

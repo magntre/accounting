@@ -31,6 +31,24 @@ h2:first-child {
   margin-top: 0;
 }
 
+.titled {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  column-gap: var(--s3);
+  margin-bottom: var(--s2);
+}
+
+.titled > h2:first-child {
+  margin: 0;
+}
+
+.titled button.quiet {
+  min-height: 1.5rem;
+  margin-left: auto;
+}
+
 p {
   margin: 0;
 }

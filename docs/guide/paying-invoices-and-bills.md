@@ -44,12 +44,21 @@ a bank line.
 
 ## The files of a bill or an invoice
 
-A bill, a draft bill and an invoice that have files show them beside the
-details, or after them on a narrow screen. A picture is shown on the page; a
-PDF has its name and a link that downloads it. With several files, pick the one
-to look at under "File shown". "Hide file", or "Hide files" when there are
-several, closes the panel, and the page remembers that for you in this browser
-until you press "Show file" or "Show files". A page without files has no panel.
+**Attach a file** on a draft bill, a bill or an invoice adds a PDF, JPEG or PNG
+of at most 20 MB: the supplier's own invoice, a receipt or a photo of one. With
+no file yet, it stands at the top of the page.
+
+A page with files shows them beside the details, or after them on a narrow
+screen. A picture is shown on the page; a PDF has its name and a link that
+downloads it. With several files, pick the one to look at under "File shown".
+**Remove this file** takes the file shown off the page, after asking; the books
+keep the file.
+
+"Hide file", or "Hide files" when there are several, closes the panel, and the
+page remembers that for you in this browser until you press "Show file" or
+"Show files". Attaching a file opens the panel for that page.
+
+A photo is kept as it is, with anything it says about where it was taken.
 
 ## What is still owed
 
