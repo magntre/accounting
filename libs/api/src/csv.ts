@@ -21,7 +21,7 @@ export function splitCsv(text: string, skip: number, maxRows: number): { records
     fields.push(value.startsWith('"') ? value.slice(1, -1).replaceAll('""', '"') : value);
     at = separator.lastIndex;
     if (next[0] === ',') continue;
-    const blank = fields.length === 1 && fields[0] === '';
+    const blank = fields.every((field) => field === '');
     if (row === skip + 1 || (row > skip && !blank)) records.push({ fields, row });
     fields = [];
     row += 1;

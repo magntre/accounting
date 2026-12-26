@@ -813,6 +813,9 @@ A new code is added, a known one takes the new name, and accounts not in the fil
 stay. An account keeps its type: a row with another is a mistake. A file with any mistake changes nothing, and the
 first 20 mistakes are listed.
 
+In this file, and in every other CSV file read here, a row with nothing in any
+column, such as `,,`, is skipped as an empty line is.
+
 ### Your own column names
 
 A chart or opening balances exported elsewhere need not be retyped: give
@@ -930,8 +933,8 @@ The mapping says how to read the bank's CSV file:
 ```
 
 `skip` is the number of rows above the heading row, at most 100. Columns are found
-by their names in that row, and others are ignored. The date format is `DD/MM/YYYY` or
-`YYYY-MM-DD`. The amount is one column: money in is positive, with or without `+`,
+by their names in that row, and others are ignored. The date format is `DD/MM/YYYY`, where the
+day and the month may be one digit, or `YYYY-MM-DD`. The amount is one column: money in is positive, with or without `+`,
 and money out has a `-`; commas between thousands are allowed, and at most two
 decimals. The description is made of the 1 to 10 columns listed, in that order, at
 most 500 characters.

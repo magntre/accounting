@@ -28,8 +28,8 @@ code,name,type
   - `income`: what it earns.
   - `expense`: what it spends to earn that.
 
-Save it as **CSV UTF-8**. A file can hold up to 500 accounts. Delete empty rows
-that a spreadsheet leaves as `,,`, as they count as mistakes.
+Save it as **CSV UTF-8**. A file can hold up to 500 accounts. Empty rows,
+including those a spreadsheet saves as `,,`, are skipped.
 
 ## Import it
 

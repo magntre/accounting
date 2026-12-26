@@ -14,6 +14,7 @@ test('rows are read with their numbers, quotes and both line ends', () => {
       { row: 4, fields: { code: '2', name: '' } },
     ],
   });
+  assert.deepEqual(read('code,name\n,\n"",""\n1,\n,\n'), { unused: [], rows: [{ row: 4, fields: { code: '1', name: '' } }] });
   assert.deepEqual(read('code,name\n1,'), { unused: [], rows: [{ row: 2, fields: { code: '1', name: '' } }] });
 });
 

@@ -10,8 +10,8 @@ them once, from a CSV file.
 
 The balances are those at the end of one day. If you will bring in bank
 transactions from 1 April, use 31 March. If you have already added a bank
-account, the date has to be the day before the first day of its lines. **Check
-file** does not test this; **Book** does, and books nothing if the date is wrong.
+account, the date has to be the day before the first day of its lines.
+**Check file** refuses a date that does not fit, and nothing is booked.
 
 ## Make the file
 
@@ -31,7 +31,7 @@ what it has earned. So money in the bank is a debit and a loan is a credit.
 
 Write amounts without a currency sign or commas, such as `1234.50`. The code must
 be one in your chart. A balance for a US dollar or euro bank account cannot be
-entered yet. Delete empty rows that a spreadsheet leaves as `,,`.
+entered yet. Empty rows, including those a spreadsheet saves as `,,`, are skipped.
 
 ## Check and book
 

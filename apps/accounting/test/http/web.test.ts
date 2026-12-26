@@ -72,6 +72,8 @@ const client = {
     if (text.startsWith('SELECT time_zone')) return { rows: [{ zone: 'UTC' }] };
     if (text.startsWith('SELECT a.sealed')) return { rows: [{ enrolled: true, linked: false, unlocked, wait: null }] };
     if (text.startsWith('SELECT count(*)::integer AS count, max(e.at)')) return { rows: [{ count: 2, last: new Date(0) }] };
+    if (text.includes(' AS first FROM ')) return { rows: [{ first: null }] };
+    if (text.startsWith('SELECT ends_on') || text.startsWith('SELECT p.id, p.posting_date')) return { rows: [] };
     if (text.startsWith('SELECT country')) return { rows: [{ country: 'NZ', currency: 'NZD', timeZone: 'UTC', businessName: 'Example Trading' }] };
     if (text.startsWith('SELECT id, code')) return { rows: accounts };
     if (text.includes('AS taken')) {

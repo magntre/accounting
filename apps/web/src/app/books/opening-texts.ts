@@ -14,8 +14,10 @@ const words: Words = {
   nothing_to_book: 'The file has no amount to book.',
   opening_exists: 'Opening balances are already booked with other figures. They cannot be changed; a correction is a new entry.',
   reversal_pending: 'An earlier opening entry is still being reversed. An administrator has to finish that first.',
-  bank_first_date: 'Bank lines are already imported, so the date must be the day before the first of them.',
+  bank_first_date: 'A bank account starts on another day, so the date must be the day before its first day.',
   pay_run_date: 'A pay run is already booked on or before this date, so the date must be earlier than its pay day.',
+  journal_before_opening: 'A journal is dated on or before this date, so the date must be earlier than it.',
+  history_covers: 'An earlier year is imported beyond this date, so the date cannot be before the end of that year.',
   difference: 'The balancing amount has changed since you checked. Check the file again.',
 };
 
