@@ -50,10 +50,10 @@ The image is built with `docker build -f apps/accounting/Dockerfile .`.
 | `assistants list --tenant T` | Lists the [assistant connections](browser-interface.md#ai-assistants). |
 | `assistants withdraw --tenant T --connection ID` | Ends one of them. |
 
-Every command but `migrate` runs the checks of `check` first. `setup`, `accounts
+Every command but `migrate` and `books restore` runs the checks of `check` first. `setup`, `accounts
 import`, `opening-balances`, `reverse`, `outbox deliver`, `tax post-rounding` and the `users` commands
-that change something accept `--by NAME`, as do `books export`, `books name`, the `bank` commands that change something, `open-items supply-info`, `tax set`, `tax mark-external`, `accounts role`, `gateways set` and `assistants withdraw`.
-Only the `users` commands, `assistants withdraw`, `setup` with `--name`, `books name`, `tax set`, `accounts role`, `gateways set`, `tax mark-external`, `tax post-rounding`, `open-items supply-info`, `books export`, `bank code`, `bank convert`, `bank undo`,
+that change something accept `--by NAME`, as do `books export`, `books restore`, `books name`, the `bank` commands that change something, `open-items supply-info`, `tax set`, `tax mark-external`, `accounts role`, `gateways set` and `assistants withdraw`.
+Only the `users` commands, `assistants withdraw`, `setup` with `--name`, `books name`, `tax set`, `accounts role`, `gateways set`, `tax mark-external`, `tax post-rounding`, `open-items supply-info`, `books export`, `books restore`, `bank code`, `bank convert`, `bank undo`,
 `bank import`, `bank remove-upload`, `bank exclude`, `bank include`, `bank same` and `bank different`
 record it so far. New Zealand and NZD are the only country and
 home currency so far. Running `setup` again with the same values does nothing;
