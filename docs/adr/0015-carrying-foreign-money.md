@@ -32,6 +32,29 @@ currency, and money leaving it gives up part of that value
   taken from that movement's home value in the same posting.
 - A clearing account takes its role only before anything is booked to it.
 
+## A credit note on a document in another currency
+
+A credit corrects the sale or purchase, so it takes the rate kept on the invoice
+or bill, never the rate of its own date. Only money moving makes a gain or loss.
+
+- The sales or purchases and their GST are taken back at the rate kept on the
+  document. That reading of the GST is our own until Inland Revenue confirms it.
+- A credit of money still owed gives up the home value carried, in proportion,
+  as a payment does. The credit or payment that leaves nothing owed takes all
+  that is left, so no cent stays behind.
+- Only what is still unpaid can be credited. Crediting money already paid is not
+  built.
+
+An example with invented rates, in USD for one NZD:
+
+| Date | What happens | NZD |
+|---|---|---|
+| 10 March | Invoice of USD 230.00 with GST of USD 30.00, at 0.6000 | 383.33: sales 333.33, GST 50.00 |
+| 5 April | Credit of USD 69.00; the day's rate of 0.5800 is not used | sales 100.00 and GST 15.00 taken back, 115.00 given up |
+| 20 April | The USD 161.00 left is paid into a USD account, at 0.5700 | 282.46 received, 268.33 given up, a gain of 14.13 |
+
+The GST return holds sales with GST of 268.33, and GST of 35.00.
+
 ## Consequences
 
 First in, first out is not supported. Nothing is revalued at a period end: no

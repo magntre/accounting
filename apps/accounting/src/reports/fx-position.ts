@@ -1,6 +1,7 @@
 import type { PoolClient } from 'pg';
 import type { FxPosition, FxPositionKind, FxPositionRow, Money } from '../../../../libs/api/src/routes.ts';
 import type { Database } from '../database/database.ts';
+import { creditsOf } from '../documents/credited.ts';
 import type { Stored } from '../fx/guard.ts';
 import { halfDown, toHome } from '../fx/rate.ts';
 import { rateOn } from '../fx/rates.ts';
@@ -12,7 +13,7 @@ import { billBookedAfter } from './booked-later.ts';
 
 export type Held = { kind: FxPositionKind; code: string; name: string; currency: string; balance: bigint; carried: bigint };
 
-export type ForeignDocument = Record<'total' | 'home' | 'paid' | 'released' | 'collected', string> & {
+export type ForeignDocument = Record<'total' | 'home' | 'paid' | 'released' | 'collected' | 'unvalued' | 'credited' | 'creditedHome', string> & {
   kind: 'invoice' | 'bill';
   currency: string;
 };
@@ -28,14 +29,13 @@ export function documentBalances(documents: ForeignDocument[], accounts: Control
   for (const document of documents) {
     const { kind, role } = controls[document.kind];
     const { currency } = document;
-    const [total, home, paid, released, collected] = (['total', 'home', 'paid', 'released', 'collected'] as const).map(
-      (column) => BigInt(document[column]),
-    );
+    const columns = ['total', 'home', 'paid', 'released', 'collected', 'unvalued', 'credited', 'creditedHome'] as const;
+    const [total, home, paid, released, collected, unvalued, credited, creditedHome] = columns.map((column) => BigInt(document[column]));
     const account = accounts.find((control) => control.role === role);
     const key = `${kind} ${currency}`;
     const sum = sums.get(key) ?? { kind, code: account?.code ?? '', name: account?.name ?? role, currency, balance: 0n, carried: 0n };
-    sum.balance += total - paid - collected;
-    sum.carried += home - released - (total && halfDown(home * collected, total));
+    sum.balance += total! - paid! - collected! - credited!;
+    sum.carried += home! - released! - creditedHome! - (total! && halfDown(home! * unvalued!, total!));
     sums.set(key, sum);
   }
   return [...sums.values()];
@@ -92,8 +92,9 @@ const moved = `SELECT a.code, a.name, m.currency, sum(m.foreign_amount)::text AS
 const standing = `p.posting_date <= $2 AND p.state NOT IN ${unbookedStates} AND NOT ${reversedBy('p')}`;
 
 const open = `SELECT d.kind, d.currency, coalesce(line.total, 0)::text AS total, coalesce(line.home, 0)::text AS home,
-    coalesce(bank.paid, 0)::text AS paid, coalesce(bank.released, 0)::text AS released,
-    coalesce(gateway.collected, 0)::text AS collected
+    coalesce(bank.paid, 0)::text AS paid, (coalesce(bank.released, 0) + coalesce(gateway.released, 0))::text AS released,
+    coalesce(gateway.collected, 0)::text AS collected, coalesce(gateway.unvalued, 0)::text AS unvalued,
+    coalesce(credit.gross, 0)::text AS credited, coalesce(credit.home, 0)::text AS "creditedHome"
   FROM documents d
   CROSS JOIN LATERAL (SELECT sum(l.gross) AS total, sum(l.home_gross) AS home FROM document_lines l
     WHERE l.tenant_id = d.tenant_id AND l.document_id = d.id) line
@@ -101,9 +102,12 @@ const open = `SELECT d.kind, d.currency, coalesce(line.total, 0)::text AS total,
     JOIN bank_matches m ON m.tenant_id = a.tenant_id AND m.id = a.match_id
     JOIN postings p ON p.tenant_id = m.tenant_id AND p.id = m.posting_id
     WHERE a.tenant_id = d.tenant_id AND a.document_id = d.id AND ${standing}) bank
-  CROSS JOIN LATERAL (SELECT sum(i.amount) AS collected FROM invoice_payments i
+  CROSS JOIN LATERAL (SELECT sum(i.amount) AS collected, sum(i.home_released) AS released,
+      sum(i.amount) FILTER (WHERE i.home_released IS NULL) AS unvalued FROM invoice_payments i
     JOIN postings p ON p.tenant_id = i.tenant_id AND p.id = i.posting_id
     WHERE i.tenant_id = d.tenant_id AND i.document_id = d.id AND i.paid_on <= $2 AND ${standing}) gateway
+  CROSS JOIN LATERAL (SELECT sum(c.gross) AS gross, sum(c.home_gross) AS home FROM (${creditsOf}) c
+    WHERE c.tenant_id = d.tenant_id AND c.document_id = d.id AND c.posting_date <= $2) credit
   WHERE d.tenant_id = $1 AND d.removed_at IS NULL AND d.document_date <= $2 AND d.currency <> $3
     AND (d.settled_on IS NULL OR d.settled_on > $2) AND NOT ${billBookedAfter('d', '$2')}`;
 

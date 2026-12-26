@@ -1,5 +1,5 @@
 const creditsNot = (states: string) => `SELECT n.tenant_id, n.id, n.document_id, n.number, n.credit_date, n.reason, n.posting_id, q.posting_date,
-    x.position, x.net, x.tax, x.gross
+    x.position, x.net, x.tax, x.gross, x.home_net, x.home_tax, x.home_gross
   FROM credit_notes n
   JOIN credit_lines x ON x.tenant_id = n.tenant_id AND x.credit_id = n.id
   JOIN postings q ON q.tenant_id = n.tenant_id AND q.id = n.posting_id AND q.state NOT IN (${states})`;
@@ -10,5 +10,5 @@ export const creditsHeld = creditsNot(`'refused'`);
 export const creditedOn = (document: string) => `(SELECT coalesce(sum(c.gross), 0) FROM (${creditsOf}) c
   WHERE c.tenant_id = ${document}.tenant_id AND c.document_id = ${document}.id)`;
 
-export const creditedLine = (column: 'net' | 'tax' | 'gross', line: string) => `(SELECT coalesce(sum(c.${column}), 0) FROM (${creditsOf}) c
+export const creditedLine = (column: 'net' | 'tax' | 'gross' | 'home_net' | 'home_tax' | 'home_gross', line: string) => `(SELECT coalesce(sum(c.${column}), 0) FROM (${creditsOf}) c
   WHERE c.tenant_id = ${line}.tenant_id AND c.document_id = ${line}.document_id AND c.position = ${line}.position)`;
