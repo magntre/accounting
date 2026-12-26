@@ -32,9 +32,7 @@ import { RefusedCodesComponent } from './settings/refused-codes.component.ts';
           </app-notice>
         }
         <app-refused-codes />
-        <div class="sheet">
-          <router-outlet />
-        </div>
+        <router-outlet />
       </main>
     }
   `,

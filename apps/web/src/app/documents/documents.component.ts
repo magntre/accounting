@@ -6,113 +6,109 @@ import { API, SESSION } from '../services.ts';
 import type { Kind } from './documents-api.ts';
 import { DocumentsStore } from './documents-state.ts';
 import { documentLine, documentsProblem, pageWords, paymentLines, type Books } from './documents-view.ts';
+import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 
 @Component({
   selector: 'app-documents',
-  imports: [NoticeComponent],
+  imports: [NoticeComponent, PageComponent],
   template: `
     @let now = store.list();
     @let open = store.open();
-    <h1 tabindex="-1">{{ words.heading }}</h1>
-    <p class="muted">{{ words.lead }}</p>
-    @switch (now.kind) {
-      @case ('loading') {
-        <p class="muted" role="status">Loading {{ words.many }}…</p>
-      }
-      @case ('failed') {
-        <app-notice wrong>
-          {{ problem(now.error) }}
-          @if (now.error.requestId) {
-            Reference: {{ now.error.requestId }}
-          }
-        </app-notice>
-        <p><button type="button" (click)="store.load()">Try again</button></p>
-      }
-      @case ('ready') {
-        @if (now.documents.length) {
-          <table class="rows">
-            <thead>
-              <tr>
-                <th scope="col">{{ words.one }}</th>
-                <th scope="col" class="amount">Total</th>
-                <th scope="col" class="amount">Owing</th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (line of lines(); track line.id) {
-                <tr class="line" (click)="toggle(line.id)" (keydown.escape)="open?.id === line.id && close(line.id)">
-                  <td class="details">
-                    <button type="button" class="name" [attr.data-document]="line.id" [attr.aria-expanded]="open?.id === line.id">{{ line.name }}</button>
-                    <span class="muted">{{ line.dated }}</span>
-                    <span [class]="line.late ? 'wrong' : 'muted'">{{ line.due }}</span>
-                    @if (line.notBooked) {
-                      <span class="wrong">{{ line.notBooked }}</span>
-                    }
-                  </td>
-                  <td class="amount">{{ line.total }}</td>
-                  <td class="amount">
-                    {{ line.owing }}
-                    @if (line.overpaid) {
-                      <span class="muted">Paid over</span>
-                    }
-                  </td>
+    <app-page [heading]="words.heading">
+      <p say class="muted">{{ words.lead }}</p>
+      @switch (now.kind) {
+        @case ('loading') {
+          <p class="muted" role="status">Loading {{ words.many }}…</p>
+        }
+        @case ('failed') {
+          <app-notice wrong>
+            {{ problem(now.error) }}
+            @if (now.error.requestId) {
+              Reference: {{ now.error.requestId }}
+            }
+          </app-notice>
+          <p><button type="button" (click)="store.load()">Try again</button></p>
+        }
+        @case ('ready') {
+          @if (now.documents.length) {
+            <table class="rows">
+              <thead>
+                <tr>
+                  <th scope="col">{{ words.one }}</th>
+                  <th scope="col" class="amount">Total</th>
+                  <th scope="col" class="amount">Owing</th>
                 </tr>
-                @if (open && open.id === line.id) {
-                  <tr>
-                    <td colspan="3" (keydown.escape)="close(line.id)">
-                      @switch (open.kind) {
-                        @case ('loading') {
-                          <p class="muted" role="status">Loading payments…</p>
-                        }
-                        @case ('failed') {
-                          <app-notice wrong>{{ problem(open.error) }}</app-notice>
-                        }
-                        @case ('ready') {
-                          <ul [attr.aria-label]="'Payments on ' + line.number">
-                            @for (payment of payments(); track $index) {
-                              <li>
-                                <span class="day">{{ payment.day }}</span>
-                                <span>
-                                  {{ payment.from }}
-                                  @if (payment.state) {
-                                    <span [class]="payment.wrong ? 'wrong' : 'muted'">{{ payment.state }}</span>
-                                  }
-                                </span>
-                                <span class="figure">{{ payment.amount }}</span>
-                              </li>
-                            } @empty {
-                              <li class="muted">No payments yet.</li>
-                            }
-                          </ul>
-                        }
+              </thead>
+              <tbody>
+                @for (line of lines(); track line.id) {
+                  <tr class="line" (click)="toggle(line.id)" (keydown.escape)="open?.id === line.id && close(line.id)">
+                    <td class="details">
+                      <button type="button" class="name" [attr.data-document]="line.id" [attr.aria-expanded]="open?.id === line.id">{{ line.name }}</button>
+                      <span class="muted">{{ line.dated }}</span>
+                      <span [class]="line.late ? 'wrong' : 'muted'">{{ line.due }}</span>
+                      @if (line.notBooked) {
+                        <span class="wrong">{{ line.notBooked }}</span>
+                      }
+                    </td>
+                    <td class="amount">{{ line.total }}</td>
+                    <td class="amount">
+                      {{ line.owing }}
+                      @if (line.overpaid) {
+                        <span class="muted">Paid over</span>
                       }
                     </td>
                   </tr>
+                  @if (open && open.id === line.id) {
+                    <tr>
+                      <td colspan="3" (keydown.escape)="close(line.id)">
+                        @switch (open.kind) {
+                          @case ('loading') {
+                            <p class="muted" role="status">Loading payments…</p>
+                          }
+                          @case ('failed') {
+                            <app-notice wrong>{{ problem(open.error) }}</app-notice>
+                          }
+                          @case ('ready') {
+                            <ul [attr.aria-label]="'Payments on ' + line.number">
+                              @for (payment of payments(); track $index) {
+                                <li>
+                                  <span class="day">{{ payment.day }}</span>
+                                  <span>
+                                    {{ payment.from }}
+                                    @if (payment.state) {
+                                      <span [class]="payment.wrong ? 'wrong' : 'muted'">{{ payment.state }}</span>
+                                    }
+                                  </span>
+                                  <span class="figure">{{ payment.amount }}</span>
+                                </li>
+                              } @empty {
+                                <li class="muted">No payments yet.</li>
+                              }
+                            </ul>
+                          }
+                        }
+                      </td>
+                    </tr>
+                  }
                 }
-              }
-            </tbody>
-          </table>
-        } @else if (now.next === null) {
-          <p>No open {{ words.many }}.</p>
-        } @else {
-          <p>No open {{ words.many }} found yet. Show more looks further back.</p>
-        }
-        @if (now.next !== null) {
-          @if (now.more !== 'idle' && now.more !== 'reading') {
-            <app-notice wrong>{{ problem(now.more) }}</app-notice>
+              </tbody>
+            </table>
+          } @else if (now.next === null) {
+            <p>No open {{ words.many }}.</p>
+          } @else {
+            <p>No open {{ words.many }} found yet. Show more looks further back.</p>
           }
-          <p><button type="button" [disabled]="now.more === 'reading'" (click)="more()">Show more</button></p>
+          @if (now.next !== null) {
+            @if (now.more !== 'idle' && now.more !== 'reading') {
+              <app-notice wrong>{{ problem(now.more) }}</app-notice>
+            }
+            <p><button type="button" [disabled]="now.more === 'reading'" (click)="more()">Show more</button></p>
+          }
         }
       }
-    }
+    </app-page>
   `,
   styles: `
-    :host {
-      display: flex;
-      flex-direction: column;
-      gap: var(--s3);
-    }
-    h1,
     p,
     ul {
       margin: 0;

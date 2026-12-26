@@ -5,104 +5,100 @@ import { API, SESSION } from '../services.ts';
 import type { HeldInvoice } from './held-api.ts';
 import { HeldInvoicesStore, type Decision } from './held-state.ts';
 import { listProblem, reasonWords } from './held-texts.ts';
+import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 
 @Component({
   selector: 'app-held-invoices',
-  imports: [NoticeComponent],
+  imports: [NoticeComponent, PageComponent],
   template: `
     @let now = store.list();
     @let chosen = store.chosen();
     @let step = store.step();
     @let busy = step.kind === 'sending';
-    <h1 tabindex="-1">Held invoices</h1>
-    <p class="muted">Sales invoices that were sent here and are not in the books. Each says why.</p>
-    @if (step.kind === 'done') {
-      <app-notice>{{ step.words }}</app-notice>
-    }
-    @if (step.kind === 'refused' && !chosen) {
-      <app-notice wrong>{{ step.words }}</app-notice>
-    }
-    @switch (now.kind) {
-      @case ('loading') {
-        <p class="muted" role="status">Loading held invoices…</p>
+    <app-page heading="Held invoices">
+      <p say class="muted">Sales invoices that were sent here and are not in the books. Each says why.</p>
+      @if (step.kind === 'done') {
+        <app-notice>{{ step.words }}</app-notice>
       }
-      @case ('failed') {
-        <app-notice wrong>
-          {{ problem(now.error) }}
-          @if (now.error.requestId) {
-            Reference: {{ now.error.requestId }}
-          }
-        </app-notice>
-        <p><button type="button" (click)="store.load()">Try again</button></p>
+      @if (step.kind === 'refused' && !chosen) {
+        <app-notice wrong>{{ step.words }}</app-notice>
       }
-      @case ('ready') {
-        @if (now.invoices.length) {
-          <table class="rows">
-            <thead>
-              <tr>
-                <th scope="col">Invoice</th>
-                <th scope="col">Date</th>
-                <th scope="col" class="amount">Total</th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (invoice of now.invoices; track invoice.invoiceId) {
+      @switch (now.kind) {
+        @case ('loading') {
+          <p class="muted" role="status">Loading held invoices…</p>
+        }
+        @case ('failed') {
+          <app-notice wrong>
+            {{ problem(now.error) }}
+            @if (now.error.requestId) {
+              Reference: {{ now.error.requestId }}
+            }
+          </app-notice>
+          <p><button type="button" (click)="store.load()">Try again</button></p>
+        }
+        @case ('ready') {
+          @if (now.invoices.length) {
+            <table class="rows">
+              <thead>
                 <tr>
-                  <td class="details">
-                    {{ invoice.number || 'No number' }}
-                    @if (invoice.customer) {
-                      <span>{{ invoice.customer }}</span>
-                    }
-                    <span class="muted">{{ reason(invoice.reason) }}</span>
-                    <button class="quiet" type="button" [attr.data-invoice]="invoice.invoiceId" [attr.aria-label]="'Decide on ' + (invoice.number || 'the invoice with no number')" [disabled]="busy" (click)="choose(invoice)">Decide</button>
-                  </td>
-                  <td class="day">{{ day(invoice.date) }}</td>
-                  <td class="amount">{{ total(invoice) }}</td>
+                  <th scope="col">Invoice</th>
+                  <th scope="col">Date</th>
+                  <th scope="col" class="amount">Total</th>
                 </tr>
-                @if (chosen?.invoiceId === invoice.invoiceId) {
+              </thead>
+              <tbody>
+                @for (invoice of now.invoices; track invoice.invoiceId) {
                   <tr>
-                    <td colspan="3">
-                      <form novalidate [attr.aria-label]="'Decide on ' + (chosen!.number || 'the invoice with no number')" (submit)="decide($event, 'release')" (keydown.escape)="close()">
-                        <label>
-                          Note
-                          <input name="note" autocomplete="off" maxlength="500" aria-describedby="note-help" />
-                        </label>
-                        <p class="muted" id="note-help">Say what you checked or why. It is kept with your name.</p>
-                        <p class="muted">Try to book it once the cause is put right. Dismiss it to leave it out of the books; a changed version is looked at afresh.</p>
-                        @if (step.kind === 'refused') {
-                          <app-notice wrong>{{ step.words }}</app-notice>
-                        }
-                        <p class="actions">
-                          <button class="go" type="submit" [disabled]="busy">Try to book it</button>
-                          <button type="button" [disabled]="busy" (click)="decide($event, 'dismiss')">Dismiss</button>
-                          <button type="button" class="quiet" [disabled]="busy" (click)="close()">Close</button>
-                        </p>
-                      </form>
+                    <td class="details">
+                      {{ invoice.number || 'No number' }}
+                      @if (invoice.customer) {
+                        <span>{{ invoice.customer }}</span>
+                      }
+                      <span class="muted">{{ reason(invoice.reason) }}</span>
+                      <button class="quiet" type="button" [attr.data-invoice]="invoice.invoiceId" [attr.aria-label]="'Decide on ' + (invoice.number || 'the invoice with no number')" [disabled]="busy" (click)="choose(invoice)">Decide</button>
                     </td>
+                    <td class="day">{{ day(invoice.date) }}</td>
+                    <td class="amount">{{ total(invoice) }}</td>
                   </tr>
+                  @if (chosen?.invoiceId === invoice.invoiceId) {
+                    <tr>
+                      <td colspan="3">
+                        <form novalidate [attr.aria-label]="'Decide on ' + (chosen!.number || 'the invoice with no number')" (submit)="decide($event, 'release')" (keydown.escape)="close()">
+                          <label>
+                            Note
+                            <input name="note" autocomplete="off" maxlength="500" aria-describedby="note-help" />
+                          </label>
+                          <p class="muted" id="note-help">Say what you checked or why. It is kept with your name.</p>
+                          <p class="muted">Try to book it once the cause is put right. Dismiss it to leave it out of the books; a changed version is looked at afresh.</p>
+                          @if (step.kind === 'refused') {
+                            <app-notice wrong>{{ step.words }}</app-notice>
+                          }
+                          <p class="actions">
+                            <button class="go" type="submit" [disabled]="busy">Try to book it</button>
+                            <button type="button" [disabled]="busy" (click)="decide($event, 'dismiss')">Dismiss</button>
+                            <button type="button" class="quiet" [disabled]="busy" (click)="close()">Close</button>
+                          </p>
+                        </form>
+                      </td>
+                    </tr>
+                  }
                 }
-              }
-            </tbody>
-          </table>
-        } @else if (now.next === null) {
-          <p>Nothing is held. Every invoice sent here is in the books or was dismissed.</p>
-        }
-        @if (now.next !== null) {
-          @if (now.more !== 'idle' && now.more !== 'reading') {
-            <app-notice wrong>{{ problem(now.more) }}</app-notice>
+              </tbody>
+            </table>
+          } @else if (now.next === null) {
+            <p>Nothing is held. Every invoice sent here is in the books or was dismissed.</p>
           }
-          <p><button type="button" [disabled]="now.more === 'reading'" (click)="store.more()">Show more</button></p>
+          @if (now.next !== null) {
+            @if (now.more !== 'idle' && now.more !== 'reading') {
+              <app-notice wrong>{{ problem(now.more) }}</app-notice>
+            }
+            <p><button type="button" [disabled]="now.more === 'reading'" (click)="store.more()">Show more</button></p>
+          }
         }
       }
-    }
+    </app-page>
   `,
   styles: `
-    :host {
-      display: flex;
-      flex-direction: column;
-      gap: var(--s3);
-    }
-    h1,
     p {
       margin: 0;
     }

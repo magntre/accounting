@@ -8,67 +8,69 @@ import { dayAsked, reportProblem, today } from './report-texts.ts';
 import { balanceSheet, balanceSheetExport, type SheetAsked } from './reports-api.ts';
 import { StatementComponent } from './statement.component.ts';
 import { BusinessNameComponent } from './business-name.component.ts';
+import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 
 @Component({
   selector: 'app-balance-sheet',
-  imports: [BusinessNameComponent, NoticeComponent, StatementComponent],
+  imports: [BusinessNameComponent, NoticeComponent, StatementComponent, PageComponent],
   template: `
     @let now = store.state();
-    <app-business-name />
-    <h1 tabindex="-1">Balance sheet</h1>
-    <form class="no-print" (submit)="show($event, day.value, earlier.checked)">
-      <label>
-        At
-        <input #day type="date" required [value]="asked.date" />
-      </label>
-      <label class="check">
-        <input #earlier type="checkbox" [checked]="asked.compare" />
-        Compare with the last balance date
-      </label>
-      <button type="submit">Show</button>
-    </form>
-    @switch (now.kind) {
-      @case ('loading') {
-        <p class="muted" role="status">Adding up…</p>
-      }
-      @case ('failed') {
-        <app-notice wrong>
-          {{ problem(now.error) }}
-          @if (now.error.requestId) {
-            Reference: {{ now.error.requestId }}
-          }
-        </app-notice>
-        <p><button type="button" (click)="store.load(asked)">Try again</button></p>
-      }
-      @case ('ready') {
-        @let view = shown()!;
-        <p>{{ view.title }}</p>
-        @for (warning of view.warnings; track warning) {
-          <app-notice wrong>{{ warning }}</app-notice>
+    <app-page heading="Balance sheet">
+      <app-business-name />
+      <form bar class="bar no-print" (submit)="show($event, day.value, earlier.checked)">
+        <label>
+          At
+          <input #day type="date" required [value]="asked.date" />
+        </label>
+        <label class="check">
+          <input #earlier type="checkbox" [checked]="asked.compare" />
+          Compare with the last balance date
+        </label>
+        <button type="submit">Show</button>
+      </form>
+      @switch (now.kind) {
+        @case ('loading') {
+          <p class="muted" role="status">Adding up…</p>
         }
-        @for (note of view.notes; track note) {
-          <p>{{ note }}</p>
-        }
-        @if (view.empty) {
-          <p>Nothing is booked up to this day.</p>
-        }
-        @if (view.rows.length) {
-          <app-statement [rows]="view.rows" [caption]="view.caption" [compared]="view.compared" [headings]="view.headings" [lines]="linesOf" />
-        }
-        @if (view.unconverted.length) {
-          <h2>Not in these totals: other currencies</h2>
-          <ul>
-            @for (other of view.unconverted; track other.code + other.yearEarlier) {
-              <li>{{ other.name }}: {{ other.balance }}</li>
+        @case ('failed') {
+          <app-notice wrong>
+            {{ problem(now.error) }}
+            @if (now.error.requestId) {
+              Reference: {{ now.error.requestId }}
             }
-          </ul>
+          </app-notice>
+          <p><button type="button" (click)="store.load(asked)">Try again</button></p>
         }
-        <p class="actions no-print">
-          <button type="button" (click)="print()">Print</button>
-          <a [href]="file(asked)" download>Download CSV</a>
-        </p>
+        @case ('ready') {
+          @let view = shown()!;
+          <p>{{ view.title }}</p>
+          @for (warning of view.warnings; track warning) {
+            <app-notice wrong>{{ warning }}</app-notice>
+          }
+          @for (note of view.notes; track note) {
+            <p>{{ note }}</p>
+          }
+          @if (view.empty) {
+            <p>Nothing is booked up to this day.</p>
+          }
+          @if (view.rows.length) {
+            <app-statement [rows]="view.rows" [caption]="view.caption" [compared]="view.compared" [headings]="view.headings" [lines]="linesOf" />
+          }
+          @if (view.unconverted.length) {
+            <h2>Not in these totals: other currencies</h2>
+            <ul>
+              @for (other of view.unconverted; track other.code + other.yearEarlier) {
+                <li>{{ other.name }}: {{ other.balance }}</li>
+              }
+            </ul>
+          }
+          <p class="actions no-print">
+            <button type="button" (click)="print()">Print</button>
+            <a [href]="file(asked)" download>Download CSV</a>
+          </p>
+        }
       }
-    }
+    </app-page>
   `,
   styleUrls: ['./reports.css', './statement-page.css'],
 })

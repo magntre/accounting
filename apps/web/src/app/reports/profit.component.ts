@@ -9,72 +9,74 @@ import type { ApiError } from '../api.ts';
 import { profitAndLoss, profitExport, type ProfitAsked } from './reports-api.ts';
 import { StatementComponent } from './statement.component.ts';
 import { BusinessNameComponent } from './business-name.component.ts';
+import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 
 @Component({
   selector: 'app-profit',
-  imports: [BusinessNameComponent, NoticeComponent, StatementComponent],
+  imports: [BusinessNameComponent, NoticeComponent, StatementComponent, PageComponent],
   template: `
     @let now = store.state();
     @let period = dates();
-    <app-business-name />
-    <h1 tabindex="-1">Profit and loss</h1>
-    <form class="no-print" (submit)="show($event, start.value, end.value, earlier.checked)">
-      <label>
-        From
-        <input #start type="date" required [value]="period.from" />
-      </label>
-      <label>
-        To
-        <input #end type="date" required [value]="period.to" />
-      </label>
-      <label class="check">
-        <input #earlier type="checkbox" [checked]="asked.compare" />
-        Compare with a year earlier
-      </label>
-      <button type="submit">Show</button>
-    </form>
-    @switch (now.kind) {
-      @case ('loading') {
-        <p class="muted" role="status">Adding up…</p>
-      }
-      @case ('failed') {
-        <app-notice wrong>
-          {{ problem(now.error) }}
-          @if (now.error.requestId) {
-            Reference: {{ now.error.requestId }}
-          }
-        </app-notice>
-        <p><button type="button" (click)="store.load(asked)">Try again</button></p>
-      }
-      @case ('ready') {
-        @let view = shown()!;
-        <p>{{ view.title }}</p>
-        @for (warning of view.warnings; track warning) {
-          <app-notice wrong>{{ warning }}</app-notice>
+    <app-page heading="Profit and loss">
+      <app-business-name />
+      <form bar class="bar no-print" (submit)="show($event, start.value, end.value, earlier.checked)">
+        <label>
+          From
+          <input #start type="date" required [value]="period.from" />
+        </label>
+        <label>
+          To
+          <input #end type="date" required [value]="period.to" />
+        </label>
+        <label class="check">
+          <input #earlier type="checkbox" [checked]="asked.compare" />
+          Compare with a year earlier
+        </label>
+        <button type="submit">Show</button>
+      </form>
+      @switch (now.kind) {
+        @case ('loading') {
+          <p class="muted" role="status">Adding up…</p>
         }
-        @for (note of view.notes; track note) {
-          <p>{{ note }}</p>
-        }
-        @if (view.empty) {
-          <p>No income or expenses are booked in these days.</p>
-        }
-        @if (view.rows.length) {
-          <app-statement [rows]="view.rows" [caption]="view.caption" [compared]="view.compared" [headings]="[view.compared ? 'This period' : 'Amount', 'A year earlier']" [lines]="linesOf" />
-        }
-        @if (view.unconverted.length) {
-          <h2>Not in these totals: other currencies</h2>
-          <ul>
-            @for (other of view.unconverted; track other.code + other.yearEarlier) {
-              <li>{{ other.name }}: {{ other.balance }}</li>
+        @case ('failed') {
+          <app-notice wrong>
+            {{ problem(now.error) }}
+            @if (now.error.requestId) {
+              Reference: {{ now.error.requestId }}
             }
-          </ul>
+          </app-notice>
+          <p><button type="button" (click)="store.load(asked)">Try again</button></p>
         }
-        <p class="actions no-print">
-          <button type="button" (click)="print()">Print</button>
-          <a [href]="file(period)" download>Download CSV</a>
-        </p>
+        @case ('ready') {
+          @let view = shown()!;
+          <p>{{ view.title }}</p>
+          @for (warning of view.warnings; track warning) {
+            <app-notice wrong>{{ warning }}</app-notice>
+          }
+          @for (note of view.notes; track note) {
+            <p>{{ note }}</p>
+          }
+          @if (view.empty) {
+            <p>No income or expenses are booked in these days.</p>
+          }
+          @if (view.rows.length) {
+            <app-statement [rows]="view.rows" [caption]="view.caption" [compared]="view.compared" [headings]="[view.compared ? 'This period' : 'Amount', 'A year earlier']" [lines]="linesOf" />
+          }
+          @if (view.unconverted.length) {
+            <h2>Not in these totals: other currencies</h2>
+            <ul>
+              @for (other of view.unconverted; track other.code + other.yearEarlier) {
+                <li>{{ other.name }}: {{ other.balance }}</li>
+              }
+            </ul>
+          }
+          <p class="actions no-print">
+            <button type="button" (click)="print()">Print</button>
+            <a [href]="file(period)" download>Download CSV</a>
+          </p>
+        }
       }
-    }
+    </app-page>
   `,
   styleUrls: ['./reports.css', './statement-page.css'],
 })

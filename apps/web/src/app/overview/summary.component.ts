@@ -7,6 +7,7 @@ import { today } from '../reports/report-texts.ts';
 import { API, SESSION } from '../services.ts';
 import { firstSteps, summaryLine } from './first-steps.ts';
 import { whatWaits } from './waiting.ts';
+import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 
 const unread = (error: unknown) => {
   failure(error);
@@ -15,58 +16,61 @@ const unread = (error: unknown) => {
 
 @Component({
   selector: 'app-summary',
-  imports: [NoticeComponent, RouterLink],
+  imports: [NoticeComponent, RouterLink, PageComponent],
   template: `
-    <h1 tabindex="-1">Summary</h1>
-    @if (waits.isLoading()) {
-      <p role="status">Looking for what waits…</p>
-    } @else if (waits.value(); as found) {
-      @for (name of found.unread; track name) {
-        <app-notice wrong>We could not read {{ name }}.</app-notice>
-      }
-      @if (found.unread.length) {
-        <button type="button" (click)="waits.reload()">Try again</button>
-      }
-      @if (found.waiting.length) {
-        <ul aria-label="What waits">
-          @for (row of found.waiting; track row.text) {
-            <li [class.late]="row.late"><a [routerLink]="row.path" [queryParams]="row.account ? { account: row.account } : null">{{ row.text }}</a></li>
+    <app-page heading="Summary">
+      <div class="start">
+        @if (waits.isLoading()) {
+          <p role="status">Looking for what waits…</p>
+        } @else if (waits.value(); as found) {
+          @for (name of found.unread; track name) {
+            <app-notice wrong>We could not read {{ name }}.</app-notice>
           }
-        </ul>
-      } @else if (!found.unread.length) {
-        <p>No bank lines, held invoices or GST returns are waiting.</p>
-      }
-    } @else {
-      <app-notice wrong>We could not read what waits.</app-notice>
-      <button type="button" (click)="waits.reload()">Try again</button>
-    }
-    @if (steps.isLoading()) {
-      <p role="status">Loading…</p>
-    } @else if (steps.error()) {
-      <app-notice wrong>We could not load the summary.</app-notice>
-      <button type="button" (click)="steps.reload()">Try again</button>
-    } @else {
-      <table class="rows fit">
-        <caption class="muted">{{ line(steps.value() ?? []) }}</caption>
-        <thead>
-          <tr>
-            <th scope="col">Step</th>
-            <th scope="col">State</th>
-          </tr>
-        </thead>
-        <tbody>
-          @for (step of steps.value(); track step.path) {
-            <tr>
-              <td class="details"><a [routerLink]="step.path">{{ step.label }}</a></td>
-              <td>{{ step.state }}</td>
-            </tr>
+          @if (found.unread.length) {
+            <button type="button" (click)="waits.reload()">Try again</button>
           }
-        </tbody>
-      </table>
-    }
+          @if (found.waiting.length) {
+            <ul aria-label="What waits">
+              @for (row of found.waiting; track row.text) {
+                <li [class.late]="row.late"><a [routerLink]="row.path" [queryParams]="row.account ? { account: row.account } : null">{{ row.text }}</a></li>
+              }
+            </ul>
+          } @else if (!found.unread.length) {
+            <p>No bank lines, held invoices or GST returns are waiting.</p>
+          }
+        } @else {
+          <app-notice wrong>We could not read what waits.</app-notice>
+          <button type="button" (click)="waits.reload()">Try again</button>
+        }
+        @if (steps.isLoading()) {
+          <p role="status">Loading…</p>
+        } @else if (steps.error()) {
+          <app-notice wrong>We could not load the summary.</app-notice>
+          <button type="button" (click)="steps.reload()">Try again</button>
+        } @else {
+          <table class="rows fit">
+            <caption class="muted">{{ line(steps.value() ?? []) }}</caption>
+            <thead>
+              <tr>
+                <th scope="col">Step</th>
+                <th scope="col">State</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (step of steps.value(); track step.path) {
+                <tr>
+                  <td class="details"><a [routerLink]="step.path">{{ step.label }}</a></td>
+                  <td>{{ step.state }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        }
+      </div>
+    </app-page>
   `,
   styles: `
-    :host {
+    .start {
       display: flex;
       flex-direction: column;
       align-items: start;
