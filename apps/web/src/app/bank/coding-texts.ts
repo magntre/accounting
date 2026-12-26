@@ -82,7 +82,7 @@ export function preparedPaidText({ kind, number, amount, exchange }: Paid & { re
   return `Pays ${figure} of ${kind} ${number}${difference}`;
 }
 
-function shortRate(quoted: string): string {
+export function shortRate(quoted: string): string {
   const [whole, fraction = ''] = quoted.split('.');
   return `${whole}.${fraction.replace(/0+$/, '').padEnd(4, '0')}`;
 }
