@@ -1,4 +1,4 @@
-import type { DocumentDetail, DocumentList, DocumentPayment, DocumentRow, Money } from '../../../../libs/api/src/routes.ts';
+import type { DocumentDetail, DocumentList, DocumentPayment, DocumentRow, DocumentShow, Money } from '../../../../libs/api/src/routes.ts';
 import { cursorOf, placeOf } from '../bank/pages.ts';
 import { isTenant as isUuid, type Database } from '../database/database.ts';
 import { keyOf } from '../invoices/booking.ts';
@@ -35,19 +35,19 @@ export async function documentList(
   database: Database,
   tenant: string,
   kind: Kind,
-  before?: string,
+  { before, show = 'open', search }: { before?: string; show?: DocumentShow; search?: string } = {},
   size = documentsAPage,
   most = documentsARequest,
 ): Promise<DocumentList> {
   const from = before === undefined ? undefined : placeOf(before);
   const rows = await database.withTenant(tenant, async (client) => {
-    const found = await client.query<Held & { open: boolean }>(openPage, [tenant, everyDate, kind, from?.date ?? null, from?.id ?? null, most + 1]);
+    const found = await client.query<Held & { open: boolean }>(openPage, [tenant, everyDate, kind, from?.date ?? null, from?.id ?? null, most + 1, search || null]);
     return found.rows;
   });
   const found: Held[] = [];
   let looked = 0;
   while (looked < Math.min(rows.length, most) && found.length < size) {
-    if (rows[looked].open) found.push(rows[looked]);
+    if (show === 'all' || rows[looked].open === (show === 'open')) found.push(rows[looked]);
     looked += 1;
   }
   return { documents: found.map(shown), next: looked < rows.length ? cursorOf(rows[looked - 1]) : null };
