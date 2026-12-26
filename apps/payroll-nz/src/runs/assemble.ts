@@ -9,6 +9,7 @@ import type { PayFrequency } from '../../../../libs/payroll-nz/src/nz/rules/paye
 import { within } from '../records/cells.ts';
 import { holidaysOf } from './holidays.ts';
 import { minutesOf } from './minutes.ts';
+import { isPaidByTheDay, paidLeaveOf, type PaidByTheDay } from './paid-leave.ts';
 import type { Past } from './past.ts';
 
 export type RunRequest = {
@@ -44,6 +45,7 @@ export type Worked = {
 };
 
 export type Away = {
+  readonly hundredths?: bigint;
   readonly id: string;
   readonly date: CalendarDate;
   readonly kind: LeaveKind | 'unpaid';
@@ -65,6 +67,14 @@ export type Employed = {
   readonly leave: readonly Away[];
   readonly answers: ReadonlyMap<CalendarDate, Confirmed>;
   readonly past: Past;
+  readonly continues?: boolean;
+  readonly openingLeave?: {
+    readonly sickSince: CalendarDate | null;
+    readonly sickHundredths: bigint | null;
+    readonly alternativeHundredths: bigint;
+  };
+  readonly taken?: readonly { readonly kind: PaidByTheDay; readonly date: CalendarDate }[];
+  readonly earned?: readonly CalendarDate[];
 };
 
 export type RunFacts = {
@@ -124,13 +134,16 @@ function payOf(employed: Employed, terms: Terms, request: RunRequest, facts: Run
   if (hours.some(({ overtimeHundredths }) => overtimeHundredths > 0n)) return 'has overtime, and no rate for it is kept';
   if (employed.ends && employed.ends <= to) return 'ends in the period, and a run does not work out final pay yet';
   if (terms.ratePer !== 'hour') return 'is not paid by the hour, which is all a run works out yet';
-  const holidays = holidaysOf(employed, terms.rateCents, request, today, switchesOn);
+  const paying = { rateCents: terms.rateCents, request, today, switchesOn };
+  const holidays = holidaysOf(employed, paying);
   if (typeof holidays === 'string') return holidays;
-  if (leave.some(({ kind, date }) => kind !== 'unpaid' && !(kind === 'public-holiday' && holidays.dates.has(date)))) {
-    return 'has paid leave in the period: a run does not work out leave pay yet';
-  }
+  const notYet = ({ kind, date, hundredths }: Away) =>
+    hundredths !== 0n && kind !== 'unpaid' && !isPaidByTheDay(kind) && !(kind === 'public-holiday' && holidays.dates.has(date));
+  if (leave.some(notYet)) return 'has annual holidays in the period: a run does not work those out yet';
+  const paidLeave = paidLeaveOf(employed, holidays, paying);
+  if (typeof paidLeave === 'string') return paidLeave;
   const worked = hours.filter(({ date, ordinaryHundredths }) => ordinaryHundredths > 0n && !holidays.dates.has(date));
-  if (!worked.length && !holidays.lines.length) return undefined;
+  if (!worked.length && !holidays.lines.length && !paidLeave.length) return undefined;
   const declared = employed.declarations
     .filter(({ received }) => received <= payDate)
     .sort((one, other) => one.received.localeCompare(other.received))
@@ -157,6 +170,7 @@ function payOf(employed: Employed, terms: Terms, request: RunRequest, facts: Run
         rate: nzd(terms.rateCents),
       })),
       ...holidays.lines,
+      ...paidLeave,
     ],
     endsEmployment: false,
     earlierPays: [],

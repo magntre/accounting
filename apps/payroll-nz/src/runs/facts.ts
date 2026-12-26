@@ -5,6 +5,7 @@ import type { PaymentKind } from '../../../../libs/payroll-nz/src/nz/calc/earnin
 import type { Away, Declared, Employed, RunFacts, Terms, Worked } from './assemble.ts';
 import type { Past } from './past.ts';
 import { readBack } from './stored.ts';
+import { isPaidByTheDay } from './paid-leave.ts';
 import { leaveRulesFor } from '../../../../libs/payroll-nz/src/nz/calc/leave-timing.ts';
 
 type Dated<T, K extends keyof T> = Omit<T, K> & Record<K, string>;
@@ -15,8 +16,9 @@ export async function runFacts(client: PoolClient, tenant: string, from: Calenda
     `SELECT (now() AT TIME ZONE e.time_zone)::date::text AS today, s.switches_on::text AS switches
      FROM employers e LEFT JOIN switches s ON s.tenant_id = e.tenant_id WHERE e.tenant_id = $1`,
   );
-  const employments = await rows<{ id: string; person: string; employee: string; role: string; starts: string; ends: string | null; born: string }>(
-    `SELECT m.id, e.id AS person, e.code AS employee, m.role, m.starts::text AS starts, m.ends::text AS ends, e.born::text AS born
+  const employments = await rows<{ id: string; person: string; employee: string; role: string; starts: string; ends: string | null; born: string; continues: boolean }>(
+    `SELECT m.id, e.id AS person, e.code AS employee, m.role, m.starts::text AS starts, m.ends::text AS ends, e.born::text AS born,
+       m.continues_id IS NOT NULL AS continues
      FROM employments m JOIN employees e ON e.tenant_id = m.tenant_id AND e.id = m.employee_id
      WHERE m.tenant_id = $1 ORDER BY e.code, m.starts, m.role`,
   );
@@ -47,21 +49,39 @@ export async function runFacts(client: PoolClient, tenant: string, from: Calenda
     current('hours', 'worked_on', 'r.ordinary_hundredths AS ordinary, r.overtime_hundredths AS overtime'),
     [tenant, from, to],
   );
-  const leave = await rows<Dated<Away, 'date'> & { employmentId: string }>(current('leave', 'taken_on', 'r.kind'), [tenant, from, to]);
+  const leave = await rows<Dated<Away, 'date'> & { employmentId: string; length: number }>(current('leave', 'taken_on', 'r.kind, r.hours_hundredths AS length'), [tenant, from, to]);
 
   const averaging = answers.filter(({ average }) => average).map(({ employmentId }) => employmentId);
   const past = await pastOf(rows, tenant, from, current, averaging);
 
+  const openingLeave = await rows<{ employmentId: string; sickSince: string | null; sickHundredths: number | null; alternativeHundredths: number }>(
+    `SELECT employment_id AS "employmentId", sick_since::text AS "sickSince", sick_hundredths AS "sickHundredths",
+       alternative_hundredths AS "alternativeHundredths"
+     FROM opening_leave WHERE tenant_id = $1`,
+  );
+  const taking = leave.filter(({ kind }) => isPaidByTheDay(kind)).map(({ employmentId }) => employmentId);
+  const taken = taking.length ? await takenElsewhere(rows, tenant, from, to, taking) : [];
+
   return {
     today: on ?? parseDate(employer!.today),
     switchesOn: employer!.switches ? parseDate(employer!.switches) : undefined,
-    employments: employments.map(({ id, person, employee, role, starts, ends, born }): Employed => ({
+    employments: employments.map(({ id, person, employee, role, starts, ends, born, continues }): Employed => ({
       id,
       employee,
       role,
       starts: parseDate(starts),
       ends: ends ? parseDate(ends) : null,
       bornOn: parseDate(born),
+      continues,
+      openingLeave: openingLeave
+        .filter((one) => one.employmentId === id)
+        .map(({ sickSince, sickHundredths, alternativeHundredths }) => ({
+          sickSince: sickSince === null ? null : parseDate(sickSince),
+          sickHundredths: sickHundredths === null ? null : BigInt(sickHundredths),
+          alternativeHundredths: BigInt(alternativeHundredths),
+        }))[0],
+      taken: taken.flatMap((one) => (one.employmentId === id ? one.taken : [])),
+      earned: taken.flatMap((one) => (one.employmentId === id ? one.earned : [])),
       terms: terms
         .filter((one) => one.employmentId === id)
         .map(({ dated, rate, ratePer, payCycle, workPattern }) => ({
@@ -91,7 +111,7 @@ export async function runFacts(client: PoolClient, tenant: string, from: Calenda
         })),
       leave: leave
         .filter((one) => one.employmentId === id)
-        .map(({ id: record, date, kind, approved }) => ({ id: record, date: parseDate(date), kind, approved })),
+        .map(({ id: record, date, kind, approved, length }) => ({ id: record, date: parseDate(date), kind, approved, hundredths: BigInt(length) })),
       answers: new Map(
         answers
           .filter((one) => one.employmentId === id)
@@ -106,6 +126,26 @@ export async function runFacts(client: PoolClient, tenant: string, from: Calenda
 }
 
 type Rows = <T>(text: string, values?: unknown[]) => Promise<T[]>;
+
+async function takenElsewhere(rows: Rows, tenant: string, from: CalendarDate, to: CalendarDate, employmentIds: string[]) {
+  const runs = await rows<{ employmentId: string; pay: string; earned: string[] }>(
+    `SELECT DISTINCT ON (p.employment_id, r.period_from, r.period_to)
+       p.employment_id AS "employmentId", p.pay::text AS pay, p.alternative_dates::text[] AS earned
+     FROM pay_run_pays p
+     JOIN pay_runs r ON r.tenant_id = p.tenant_id AND r.id = p.run_id
+     JOIN pay_run_approvals a ON a.tenant_id = r.tenant_id AND a.run_id = r.id
+     WHERE p.tenant_id = $1 AND (r.period_to < $2 OR r.period_from > $3) AND p.employment_id = ANY($4)
+     ORDER BY p.employment_id, r.period_from, r.period_to, a.approved_at DESC`,
+    [tenant, from, to, employmentIds],
+  );
+  return runs.map(({ employmentId, pay, earned }) => ({
+    employmentId,
+    earned: earned.map(parseDate),
+    taken: readBack<CalculatedPay>(pay).lines.flatMap((line) =>
+      line.kind === 'leave' && line.takenOn && isPaidByTheDay(line.leave) ? [{ kind: line.leave, date: line.takenOn }] : [],
+    ),
+  }));
+}
 type Current = (records: 'hours' | 'leave', day: 'worked_on' | 'taken_on', columns: string) => string;
 
 const longestPeriodDays = 31;

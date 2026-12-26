@@ -174,7 +174,7 @@ test('a payslip carries the pay, its deductions and what the employer adds', () 
   });
 });
 
-test('a payslip names each kind of leave but family violence leave, and leaves out empty deductions', () => {
+test('a payslip names sick, bereavement and family violence leave alike, and leaves out empty deductions', () => {
   const pay = calculatePay({
     ...week,
     earnings: [
@@ -186,11 +186,11 @@ test('a payslip names each kind of leave but family violence leave, and leaves o
   const slip = payslipOf(pay);
   assert.deepEqual(slip.earnings, [
     { name: 'Ordinary', minutes: 60n, rate: nzd(3_000n), amount: nzd(3_000n) },
-    { name: 'Leave', amount: nzd(24_000n) },
-    { name: 'Sick leave', amount: nzd(24_000n) },
+    { name: 'Paid leave', amount: nzd(24_000n) },
+    { name: 'Paid leave', amount: nzd(24_000n) },
   ]);
   assert.deepEqual(slip.deductions.map(({ name }) => name), ['PAYE', 'KiwiSaver']);
-  assert.doesNotMatch(JSON.stringify(slip, (_, value) => (typeof value === 'bigint' ? String(value) : value)), /violence/i);
+  assert.doesNotMatch(JSON.stringify(slip, (_, value) => (typeof value === 'bigint' ? String(value) : value)), /violence|sick|bereave/i);
 });
 
 test('a payslip lists the other deductions', () => {
@@ -202,7 +202,7 @@ test('a payslip lists the other deductions', () => {
 test('a payslip has a name for every other kind of leave', () => {
   const kinds: LeaveKind[] = ['annual', 'public-holiday', 'alternative', 'bereavement'];
   const slip = payslipOf(calculatePay({ ...week, earnings: kinds.map((leave) => ({ kind: 'leave', leave, amount: nzd(1_000n), minutes: 15n, ...(leave === 'public-holiday' && { worked: false }) })) }));
-  assert.deepEqual(slip.earnings.map(({ name }) => name), ['Annual holidays', 'Public holiday', 'Alternative holiday', 'Bereavement leave']);
+  assert.deepEqual(slip.earnings.map(({ name }) => name), ['Annual holidays', 'Public holiday', 'Alternative holiday', 'Paid leave']);
 });
 
 test('time alone is held to the minimum wage of the day worked', () => {

@@ -443,7 +443,7 @@ the run is worked out. An hourly employment with no hours in the period is not p
 the run lists it, so that whoever approves the run sees who is left out. The run
 is refused as a whole, saying why and, where it is one person’s case, who, while
 anything in it
-is waiting for approval or is not worked out yet: paid leave, the regional
+is waiting for approval or is not worked out yet: annual holidays, the regional
 anniversary day, overtime, pay other than by the hour, final pay, a change of terms within the
 period, and hours that are not whole minutes. It takes no other deductions, and
 whoever asks for it says whether the regional anniversary day of anyone paid
@@ -474,6 +474,25 @@ from approved runs and their hours and leave. The run is refused, naming the gap
 where the opening pay is missing, a pay period of it with wages has no days, or
 hours or leave since then are in no approved run. The days brought over for a
 period are taken as all of them: with some left out, the average comes out high.
+
+### Leave taken
+
+Sick, bereavement, family violence and alternative days are paid for each day
+that would otherwise have been worked, decided as for a public holiday, at
+relevant daily pay, or average daily pay where the answer on record chooses it. A
+day that would not have been worked is paid nothing and uses no leave. A public
+holiday is paid as one, whatever leave is entered on it. A payslip calls sick,
+bereavement and family violence leave all `Paid leave`, and shows no balance.
+
+Balances are what the opening leave brought over, plus what approved runs of
+any other period earned, less what they paid. Sick leave is earned as the Act sets out from the last day it
+was earned before the switch. Family violence leave is counted from the switch
+only: it is not in the opening leave, so what was taken before is not seen.
+Bereavement leave is paid as the owner approved it, after six months: the app
+does not count bereavements (section 70). Leave beyond the balance or before it
+is earned refuses the run, as do hours worked on a day of leave, leave for less
+than the day's hours, leave in an employment that continues another, and part of
+a day of sick leave brought over.
 
 ## A pay run on record
 
