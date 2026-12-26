@@ -64,6 +64,10 @@ cycle for one period, from hours that are approved.
 3. Another owner presses **Approve this run**. If you are the only owner, you
    approve it yourself.
 
+Where a rate changes within the period, each day is paid at the rate dated on or
+before it, and annual holidays at the terms of their first day. A change of pay
+cycle within a period is not worked out.
+
 A pay run works out public holidays where the terms fix the person's days and
 hours. A holiday not worked is paid the usual hours of that day at the ordinary
 rate. A holiday worked is paid at time and a half, and earns an alternative
