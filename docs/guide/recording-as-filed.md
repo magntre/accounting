@@ -1,0 +1,34 @@
+# Recording a GST return as filed
+
+After you have filed the return with Inland Revenue, record it, so that the books
+remember which figures you sent.
+
+**A recorded return is never edited, and cannot yet be withdrawn**, so file first
+and check the figures.
+
+1. Open **Tax**, then **GST return**, and show the period. It must have ended.
+2. Under **Record it as filed**, set the **Date Inland Revenue got it**.
+3. Add a **Reference** or **Note** if you want. If the page says box 15 differs
+   from the GST of the lines by more than a cent a line, you must add a note to
+   accept the difference.
+4. Press **Record as filed**.
+
+Periods are recorded in order. If an earlier one is waiting, the page links to
+it. If a booking in the period is still on its way, try again once it is booked.
+
+## Look at it later
+
+**Recorded returns** at the foot of the page lists them. Open one, then **Open
+this return**, to see it again, print it or download it.
+
+## Ask for an amendment
+
+If later entries need an amendment of a return you have recorded:
+
+1. Ask Inland Revenue to amend the return first.
+2. Open it from **Recorded returns** and choose **Open this return**.
+3. Press **List what can be added**.
+4. All entries are ticked. Untick any that were not in your request.
+5. Set **Date Inland Revenue got the request** and press **Record the request**.
+6. When they answer, choose **Accepted** or **Declined**, set **Date of the
+   answer** and press **Record the outcome**.

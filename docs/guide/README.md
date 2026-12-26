@@ -28,6 +28,12 @@ Read these in order:
 - [Undoing coding](undoing-coding.md)
 - [Held invoices](held-invoices.md)
 
+## Reports and GST
+
+- [Reports](reports.md)
+- [GST return](gst-return.md)
+- [Recording a return as filed](recording-as-filed.md)
+
 ## Finding your way
 
 The menu is at the top of every page: Overview, Bank, Sales, Purchases, Tax,
