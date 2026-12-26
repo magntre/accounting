@@ -12,10 +12,11 @@ const contactPages = ['sales', 'purchases'].flatMap((section) =>
   })),
 );
 
-const signedIn: CanActivateFn = async () => {
+const signedIn: CanActivateFn = async (_, { url }) => {
   const router = inject(Router);
   const state = await inject(SESSION).load();
-  return state.kind === 'signed-out' ? router.parseUrl('/signin') : true;
+  if (state.kind !== 'signed-out') return true;
+  return router.createUrlTree(['/signin'], url.startsWith('/assistants/allow/') ? { queryParams: { page: url } } : {});
 };
 
 const signedOut: CanActivateFn = async () => {
@@ -36,6 +37,7 @@ const built: Record<string, Pick<Route, 'loadComponent' | 'data'>> = {
   'settings/chart': { loadComponent: () => import('./books/chart.component.ts').then((file) => file.ChartComponent) },
   'settings/opening': { loadComponent: () => import('./books/opening.component.ts').then((file) => file.OpeningComponent) },
   'settings/journals': { loadComponent: () => import('./journals/journals.component.ts').then((file) => file.JournalsComponent) },
+  'settings/assistants': { loadComponent: () => import('./assistants/assistants.component.ts').then((file) => file.AssistantsComponent) },
   'bank/accounts': { loadComponent: () => import('./bank/accounts.component.ts').then((file) => file.BankAccountsComponent) },
   'bank/imports': { loadComponent: () => import('./bank/upload.component.ts').then((file) => file.BankUploadComponent) },
   'bank/lines': { loadComponent: () => import('./bank/lines.component.ts').then((file) => file.BankLinesComponent) },
@@ -68,6 +70,11 @@ export const routes: Routes = [
         loadComponent: () => import('./settings/authenticator.component.ts').then((file) => file.AuthenticatorComponent),
       },
       { path: 'settings/authenticator', redirectTo: 'account' },
+      {
+        path: 'assistants/allow/:id',
+        title: titled('Allow an assistant'),
+        loadComponent: () => import('./assistants/consent.component.ts').then((file) => file.ConsentComponent),
+      },
       {
         path: 'overview/refused',
         title: titled('Refused bookings'),

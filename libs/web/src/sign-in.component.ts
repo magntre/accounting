@@ -58,6 +58,7 @@ import { API, SESSION } from './services.ts';
 export class SignInComponent {
   readonly app = input.required<string>();
   readonly error = input<string>();
+  readonly page = input<string>();
   protected readonly session = inject(SESSION);
   private readonly firstChoice = viewChild<ElementRef<HTMLButtonElement>>('choice');
   protected readonly busy = signal(false);
@@ -79,7 +80,7 @@ export class SignInComponent {
     this.busy.set(true);
     this.problem.set(undefined);
     try {
-      location.assign(await this.#api.startSignIn(provider, code.trim()));
+      location.assign(await this.#api.startSignIn(provider, code.trim(), this.page()));
     } catch (error) {
       this.problem.set(error instanceof ApiError ? error.code : 'unknown');
       this.reference.set(error instanceof ApiError ? error.requestId : '');

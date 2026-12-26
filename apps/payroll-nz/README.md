@@ -28,6 +28,7 @@ owns nothing. Both roles and the database are made by whoever runs the server.
 | `opening-leave import --tenant T --by NAME` | reads where each employment's leave stands as CSV on standard input |
 | `opening-leave list --tenant T` | writes it as the same CSV |
 | `history show --tenant T --employee CODE` | writes one employee's history from before the switch |
+| `export --tenant T --by NAME --out FILE` | writes [everything about the employer](#export) to a new file |
 | `users add --tenant T --by NAME --provider P --name NAME --role owner\|clerk` | adds a user and writes a one-time code to link their account |
 | `users code\|unlink\|disable --tenant T --by NAME --user ID` | issues a new code, unlinks or disables a user |
 | `users list --tenant T` | lists the users and their roles |
@@ -47,6 +48,32 @@ database.
 | `PAYROLL_NZ_INSECURE_DATABASE_CONNECTION` | `1` turns TLS off, for tests only |
 | `PAYROLL_NZ_SIGNIN_PROVIDERS` | the provider names `users add` accepts; any name when not set |
 | `PAYROLL_NZ_LINK_CODE_MINUTES` | how long a one-time code works, 30 by default |
+
+### Export
+
+`export` writes a zip of CSV files, one or more for each table of the employer,
+and `manifest.json`. Sessions and one-time codes are left out. All of it is read
+at one moment. The export is recorded as it starts, so one that then fails is
+recorded too.
+
+The manifest gives the `format` of the archive (2), the `application`
+(`payroll-nz`), when it `began`, the last `migration` of the database, the
+tables `leftOut`, and `tables`, a list. Each entry names its `table` and gives
+its number of `rows`, its `columns` with their `name` and database `type`, and
+its `files` with their `name`, `sha256` and `bytes`. A table can have several
+files, each with the heading row, to be read in the order listed. CSV is UTF-8
+with CRLF line ends. An empty value is absent from the database, unless it is
+empty text: the file then has `empty`, such as `{"note": [2]}`, giving for each
+column by name the numbers of those rows, counted from 1 after the heading.
+Text that a spreadsheet would run as a formula starts with an added `'`, except
+in the rows that the file's `literal`, shaped as `empty` is, lists: there the
+`'` is the value's own.
+
+**The file holds everyone's pay, dates of birth and leave, unencrypted.** A kind
+of `family-violence` in the leave table is family violence leave. The file is
+new, readable only by its owner, and never overwritten. Keep it where only the
+operator can read it, and remove it when it is no longer needed. It cannot be
+imported back yet.
 
 ### Employees
 

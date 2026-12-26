@@ -349,6 +349,8 @@ test('every route is listed with its permission', () => {
     ['POST /api/payroll/accounts', 'payroll.accounts.update'],
     ['GET /api/menu/figures', 'menu.read'],
     ['GET /api/postings/refused', 'postings.read'],
+    ['GET /api/summary/layout', 'summary.layout.read'],
+    ['POST /api/summary/layout', 'summary.layout.write'],
   ]);
 });
 
@@ -514,10 +516,12 @@ test('bank accounts and their lines are read, and an unknown account is not foun
   assert.deepEqual(JSON.parse((await get('g', '/api/bank/accounts')).body), { accounts: [{ ...bankAccount, decimals: 2 }] });
   const lines = `/api/bank/accounts/${bankAccount.id}/lines`;
   const { amount, currency, coding, ...line } = bankLine;
-  const listed = { lines: [{ ...line, amount: { amount, currency }, coding: { state: coding } }], next: null };
+  const listed = { lines: [{ ...line, amount: { amount, currency }, coding: { state: coding } }], next: null, newer: false };
   assert.deepEqual(JSON.parse((await get('g', lines)).body), { ...listed, open: null, held: null });
   assert.deepEqual(JSON.parse((await get('T', `${lines}?open=true`)).body), { ...listed, open: 4, held: 1 });
   assert.deepEqual(codeOf(await get('h', `${lines}?before=x`)), [400, 'bad_request']);
+  assert.deepEqual(codeOf(await get('y', `${lines}?line=x`)), [404, 'not_found']);
+  assert.deepEqual(codeOf(await get('z', `${lines}?line=${tenant}&before=${Buffer.from(`2026-04-02 ${tenant}`).toString('base64url')}`)), [400, 'bad_request']);
   assert.deepEqual(codeOf(await get('h', `/api/bank/accounts/${tenant}/lines`)), [404, 'not_found']);
   assert.deepEqual(codeOf(await get('U', `${lines}?open=yes`)), [400, 'bad_request']);
 });
@@ -814,6 +818,7 @@ test('connections are listed and withdrawn by their id', async () => {
     const path = '/api/assistants/connections';
     const { resources, issued, ends, ...named } = connection;
     assert.deepEqual(JSON.parse((await send('GET', path, own)).body), {
+      address: null,
       connections: [{ ...named, scopes: ['books.reports', 'books.bank'], allowed: '1970-01-01T00:16:40.000Z', ends: ends.toISOString() }],
     });
     assert.equal((await send('DELETE', `${path}/${connection.id}`, { ...own, cookie: `__Host-session=${'S'.repeat(43)}` })).status, 204);
@@ -846,6 +851,7 @@ test('a request to allow an assistant is forwarded to its page and answered only
   assert.deepEqual(codeOf(await send('GET', `${asking}/details`, as('e'))), [404, 'not_found']);
   assert.deepEqual(codeOf(await send('POST', `${asking}/cancel`, as('f'), '{}')), [404, 'not_found']);
   assert.deepEqual(codeOf(await send('POST', `${asking}/allow`, as('g'), '{}')), [400, 'bad_request']);
+  assert.equal(JSON.parse((await send('GET', '/api/assistants/connections', as('h'))).body).address, 'https://localhost/api/mcp');
 });
 
 test('the routes offered as tools only read', async () => {

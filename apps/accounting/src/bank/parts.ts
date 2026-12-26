@@ -43,7 +43,9 @@ export type Foreign = {
   carried?: bigint;
   clearing: string;
   result?: string;
+  drawn?: Drawn;
 };
+export type Drawn = { account: string; amount: bigint; value: bigint };
 
 export type Paid = Allocation & { position: number };
 export type Coding = {
@@ -53,6 +55,7 @@ export type Coding = {
   warnings: string[];
   hints: string[];
   carried?: bigint;
+  drawn?: Drawn;
 };
 
 export type Given = {
@@ -201,6 +204,7 @@ export function judgeCoding(parts: Part[], given: Given): Coding | Refused {
   let total = 0n;
   let converted = 0n;
   let valued = 0n;
+  let drawn: Drawn | undefined;
   for (const [index, part] of parts.entries()) {
     const position = index + 1;
     const bad = (column: string, code: string, message: string) => problems.push({ code, row: position, column, message });
@@ -243,17 +247,20 @@ export function judgeCoding(parts: Part[], given: Given): Coding | Refused {
     if (!account) bad('account', 'unknown_account', 'no account has this code');
     const unfit = account && accountProblem(account, part.tax, settings !== undefined);
     if (unfit) bad('account', 'account', unfit);
-    else if (foreign && account?.role === 'gateway_clearing') {
-      bad('account', 'not-built', 'a gateway clearing account takes no foreign currency yet');
+    const taking = !drawn && account?.id === foreign?.drawn?.account && amount === foreign?.drawn?.amount;
+    const fromGateway = taking ? foreign?.drawn : undefined;
+    if (foreign && account?.role === 'gateway_clearing' && !fromGateway) {
+      const message = 'only one part takes foreign money out of a gateway clearing account, and none puts it in yet';
+      bad('account', 'not-built', message);
     }
     if (!amount) {
       bad('amount', 'bad_amount', `an amount is not zero: a sign if any, then digits with the decimals of the currency, ${atMost(line.currency)}`);
       continue;
     }
     total += amount;
-    const before = toHome(converted);
-    converted += amount;
-    const after = toHome(converted);
+    const before = fromGateway ? 0n : toHome(converted);
+    if (!fromGateway) converted += amount;
+    const after = fromGateway ? fromGateway.value : toHome(converted);
     const soldValue = toHome(sold);
     if (before === undefined || after === undefined || soldValue === undefined) {
       bad('amount', 'too_large', 'the home value of the amount is too large');
@@ -285,6 +292,10 @@ export function judgeCoding(parts: Part[], given: Given): Coding | Refused {
     }
     if (tax && !taxAccount) bad('tax', 'no_tax_account', 'no account has the role tax: run accounts role first');
     if (!account) continue;
+    if (fromGateway) {
+      drawn = fromGateway;
+      continue;
+    }
     lines.push(...entryPart(account.id, value - tax, 'credit'));
     if (taxAccount) lines.push(...entryPart(taxAccount.id, tax, 'credit'));
   }
@@ -292,19 +303,25 @@ export function judgeCoding(parts: Part[], given: Given): Coding | Refused {
     problems.push({ code: 'sum', message: 'the parts do not add up to the amount of the line' });
   }
   if (problems.length) return refused(...problems);
-  const carried = foreign && (foreign.carried ?? valued);
+  const share = drawn && line.amount < drawn.amount ? halfDown(drawn.value * line.amount, drawn.amount) : undefined;
+  const carried = foreign && (foreign.carried ?? share ?? valued);
   if (foreign && carried !== undefined) {
     const { clearing, result, currency } = foreign;
     const difference = carried - valued;
     if (difference && !result) {
       return refused({ code: 'no_role', message: 'no account has the role fx_result: run accounts role first' });
     }
-    const money = [...entryPart(line.bank, line.amount, 'debit'), ...entryPart(clearing, line.amount, 'credit')];
-    const home = [...entryPart(clearing, carried, 'debit'), ...lines, ...entryPart(result!, difference, 'credit')];
+    const money = [
+      ...entryPart(line.bank, line.amount, 'debit'),
+      ...(drawn ? entryPart(drawn.account, drawn.amount, 'credit') : []),
+      ...entryPart(clearing, line.amount - (drawn?.amount ?? 0n), 'credit'),
+    ];
+    const passed = carried - (drawn?.value ?? 0n);
+    const home = [...entryPart(clearing, passed, 'debit'), ...lines, ...entryPart(result!, difference, 'credit')];
     lines.splice(0, lines.length, ...money.map((each) => ({ ...each, currency: line.currency })));
     lines.push(...home.map((each) => ({ ...each, currency })));
   }
   const sales = rows.some((row) => row.direction === 'sale' && row.gross > 0n);
   const hint = "a gateway payout or a customer's payment of an invoice goes to a clearing account with the code outside, not to sales";
-  return { lines, rows, paid, warnings, hints: sales ? [hint] : [], carried };
+  return { lines, rows, paid, warnings, hints: sales ? [hint] : [], carried, drawn };
 }

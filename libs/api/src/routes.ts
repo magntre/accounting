@@ -21,6 +21,7 @@ export const routes = {
   waitingPostings: 'api/postings/waiting',
   refusedPostings: 'api/postings/refused',
   menuFigures: 'api/menu/figures',
+  summaryLayout: 'api/summary/layout',
   bankAccounts: 'api/bank/accounts',
   bankBalances: 'api/bank/balances',
   bankMapping: 'api/bank/accounts/:id/mapping',
@@ -193,7 +194,7 @@ export type AssistantRefusal = 'too_many_connections';
 
 export type AssistantConnection = { id: string; client: string; user: string; scopes: AssistantScope[]; allowed: string; ends: string };
 
-export type AssistantConnections = { connections: AssistantConnection[] };
+export type AssistantConnections = { address: string | null; connections: AssistantConnection[] };
 
 export type Enrolled = { replaced: boolean };
 
@@ -294,7 +295,7 @@ export type LineFiles = { files: AttachedFile[]; storage: FileStorage };
 
 export type FileAdded = { id: string; added: boolean; storage: FileStorage };
 
-export type BankLines = { lines: BankLine[]; next: string | null; open: number | null; held: number | null };
+export type BankLines = { lines: BankLine[]; next: string | null; open: number | null; held: number | null; newer: boolean };
 
 export type HeldLine = { candidates: BankLine[] };
 
@@ -870,3 +871,6 @@ export type RefusedBooking = {
 };
 
 export type RefusedBookings = { total: number; bookings: RefusedBooking[] };
+
+export type SummaryWidget = { id: string; column: 1 | 2; hidden: boolean };
+export type SummaryLayout = { widgets: SummaryWidget[] | null };

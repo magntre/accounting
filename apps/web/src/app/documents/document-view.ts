@@ -49,7 +49,7 @@ export function documentView(document: DocumentDetail, kind: Kind, books: Books)
     total: figure(document.total),
     payments: paymentLines(document, kind, books).map((payment, at) => {
       const { bankLine, refusal } = document.payments[at]!;
-      return { ...payment, bankLine: bankLine && { account: bankLine.account, label: `Bank line of ${day(bankLine.date)}` }, refusal };
+      return { ...payment, bankLine: bankLine && { id: bankLine.id, account: bankLine.account, label: `Bank line of ${day(bankLine.date)}` }, refusal };
     }),
     left: owing < 0n ? { label: 'Paid over by', amount: figure(over) } : { label: side.left, amount: figure(document.owing) },
     refusal: document.booking.state === 'refused' ? (document.booking.refusal ?? 'the ledger did not take it') : '',

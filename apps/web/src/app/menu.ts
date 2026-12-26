@@ -43,6 +43,7 @@ export const menu: readonly Section[] = [
       page('settings', 'chart', 'Chart of accounts'),
       page('settings', 'opening', 'Opening balances'),
       { path: 'settings/journals', label: 'Journals', permission: 'journals.read' },
+      page('settings', 'assistants', 'Assistants'),
     ],
   },
 ];

@@ -18,7 +18,7 @@ test('every page sits under its section, once, with a permission', () => {
 test('a page without permission is not listed, and an emptied section goes with it', () => {
   const visible = visibleMenu((permission) => permission === 'settings.read');
   assert.deepEqual(visible.map((section) => section.id), ['settings']);
-  assert.deepEqual(visible[0]?.pages.map((page) => page.path), ['settings/chart', 'settings/opening']);
+  assert.deepEqual(visible[0]?.pages.map((page) => page.path), ['settings/chart', 'settings/opening', 'settings/assistants']);
 });
 
 test('the section of an address is its first segment', () => {
@@ -39,7 +39,7 @@ test('a page outside the second row marks the one it was reached from', () => {
   assert.equal(listedAt('/sales/invoices/9f'), 'sales/invoices');
   assert.equal(listedAt('/purchases/bills/9f?from=list'), 'purchases/bills');
   assert.equal(listedAt('/purchases/bills'), 'purchases/bills');
-  assert.equal(listedAt('/settings/journals/new?from=9f'), 'settings/journals');
+  assert.equal(listedAt('/settings/journals/9f'), 'settings/journals');
 });
 
 test('every section has its own colour and pale tint, light and dark', () => {

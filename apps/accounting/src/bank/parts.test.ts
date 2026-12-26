@@ -191,13 +191,46 @@ test('money paid out gives up what it was carried at, and the difference is a ga
   assert.deepEqual(rows.rows[0].home, { net: 3400n, tax: 510n, gross: 3910n });
 });
 
-test('a foreign line pays no document and no gateway clearing yet, and a difference needs its account', () => {
+test('a foreign line pays no document and puts nothing into a gateway account yet, and a difference needs its account', () => {
   const more = dollars(-2300n, 17n, -3680n);
   const gateway = { ...more, accounts: [...accounts, account('620', 'gateway_clearing')] };
   assert.deepEqual(codes(-2300n, [{ account: '620', amount: '-23.00', tax: 'outside' }], gateway), ['not-built']);
   assert.deepEqual(codes(-2300n, [{ document: 'one', amount: '-23.00' }], more), ['not-built']);
   const lacking = { ...more, foreign: { ...more.foreign, result: undefined } };
   assert.deepEqual(codes(-2300n, [{ ...purchase, amount: '-23.00' }], lacking), ['no_role']);
+});
+
+test('money from a gateway account keeps its carried value, and a fee kept from it is at the rate of the day', () => {
+  const gateway = account('620', 'gateway_clearing');
+  const fee = { account: '400', amount: '-2.50', tax: 'exempt' };
+  const fromGateway = { account: '620', amount: '115.00', tax: 'outside' };
+  const holding = (amount: bigint, value = 23000n) => {
+    const more = dollars(amount, 16n, 0n);
+    const drawn = { account: gateway.id, amount: 11500n, value };
+    return { ...more, accounts: [...accounts, gateway], foreign: { ...more.foreign, drawn } };
+  };
+  assert.deepEqual(inCurrencies(11500n, [fromGateway], holding(11500n)), ['debit 100 11500 USD', 'credit 620 11500 USD']);
+  assert.deepEqual(inCurrencies(11250n, [fromGateway, fee], holding(11250n)), [
+    'debit 100 11250 USD',
+    'credit 620 11500 USD',
+    'debit 830 250 USD',
+    'credit 830 500 NZD',
+    'debit 400 400 NZD',
+    'debit 840 100 NZD',
+  ]);
+  const uneven = inCurrencies(11250n, [fromGateway, fee], holding(11250n, 23001n));
+  assert.deepEqual(uneven.slice(3), ['credit 830 500 NZD', 'debit 400 400 NZD', 'debit 840 100 NZD']);
+  const interest = { account: '200', amount: '1.00', tax: 'outside' };
+  assert.deepEqual(inCurrencies(11600n, [fromGateway, interest], holding(11600n)), [
+    'debit 100 11600 USD',
+    'credit 620 11500 USD',
+    'credit 830 100 USD',
+    'debit 830 160 NZD',
+    'credit 200 160 NZD',
+  ]);
+  assert.deepEqual(codes(23000n, [fromGateway, fromGateway], holding(23000n)), ['not-built']);
+  const back = { ...fromGateway, amount: '-15.00' };
+  assert.deepEqual(codes(10000n, [back, fromGateway], holding(10000n)), ['not-built']);
 });
 
 test('the parts of a line add up to its converted value, so only money paid out makes a gain or loss', () => {

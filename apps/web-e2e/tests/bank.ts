@@ -108,11 +108,11 @@ export async function standIn(page: Page): Promise<void> {
       '/api/bank/balances': balances,
       '/api/bank/accounts/1000/uploads': uploads,
       '/api/bank/accounts/1010/uploads': { uploads: [], next: null },
-      '/api/bank/accounts/1000/lines': { lines: newest, next: 'older', open: null, held: null },
-      '/api/bank/accounts/1000/lines?open=true': { lines: newest.filter((line) => line.held || (line.excluded === null && !line.coding)), next: null, open: 2, held: 1 },
-      '/api/bank/accounts/1000/lines?before=older': { lines: older, next: null, open: null, held: null },
-      '/api/bank/accounts/1010/lines': { lines: [], next: null, open: null, held: null },
-      '/api/bank/accounts/1010/lines?open=true': { lines: [], next: null, open: 0, held: 0 },
+      '/api/bank/accounts/1000/lines': { lines: newest, next: 'older', open: null, held: null, newer: false },
+      '/api/bank/accounts/1000/lines?open=true': { lines: newest.filter((line) => line.held || (line.excluded === null && !line.coding)), next: null, open: 2, held: 1, newer: false },
+      '/api/bank/accounts/1000/lines?before=older': { lines: older, next: null, open: null, held: null, newer: false },
+      '/api/bank/accounts/1010/lines': { lines: [], next: null, open: null, held: null, newer: false },
+      '/api/bank/accounts/1010/lines?open=true': { lines: [], next: null, open: 0, held: 0, newer: false },
     };
     if (pathname === '/api/bank/lines/a/coding/undo') undone = true;
     if (pathname === '/api/bank/lines/d/excluded') return route.fulfill({ json: route.request().postDataJSON() });

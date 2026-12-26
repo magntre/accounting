@@ -1,5 +1,5 @@
 import { afterNextRender, Component, effect, ElementRef, inject, Injector } from '@angular/core';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { API, SESSION } from '../services.ts';
 import { AuthenticatorStore } from './authenticator-state.ts';
@@ -9,7 +9,7 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 
 @Component({
   selector: 'app-authenticator',
-  imports: [NoticeComponent, QrComponent, PageComponent],
+  imports: [NoticeComponent, QrComponent, PageComponent, RouterLink],
   template: `
     @let now = store.view();
     @let step = store.step();
@@ -17,7 +17,7 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
     @let busy = step.kind === 'sending';
     <app-page heading="Your account">
       <h2>Authenticator</h2>
-      <p class="muted">An authenticator app on your phone shows a new six-digit code every half minute. A code unlocks journals made by hand for 15 minutes.</p>
+      <p class="muted">An authenticator app on your phone shows a new six-digit code every half minute. A code unlocks journals made by hand for 15 minutes, and one is asked for when you allow an assistant.</p>
       @if (step.kind === 'done') {
         <app-notice>{{ step.words }}</app-notice>
       }
@@ -87,6 +87,8 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
           }
         }
       }
+      <h2>Assistants</h2>
+      <p><a routerLink="/settings/assistants">See and end what AI assistants may read</a></p>
     </app-page>
   `,
   styles: `

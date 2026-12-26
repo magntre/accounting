@@ -83,7 +83,7 @@ import { documentsProblem, pageWords } from './documents-view.ts';
                     <td class="day">{{ payment.day }}</td>
                     <td class="details">
                       @if (payment.bankLine) {
-                        <a routerLink="/bank/lines" [queryParams]="{ account: payment.bankLine.account, show: 'all' }">{{ payment.bankLine.label }}</a>
+                        <a routerLink="/bank/lines" [queryParams]="{ account: payment.bankLine.account, line: payment.bankLine.id, show: 'all' }">{{ payment.bankLine.label }}</a>
                       } @else {
                         {{ payment.from }}
                       }
