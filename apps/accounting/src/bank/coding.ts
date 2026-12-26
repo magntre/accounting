@@ -3,7 +3,7 @@ import type { PoolClient } from 'pg';
 import { creditedLine } from '../documents/credited.ts';
 import { bookingDay, type Late } from '../books/first-open-day.ts';
 import { lockPostings } from '../books/opening-balances.ts';
-import { coveredBy, released } from '../fx/carried.ts';
+import { coveredBy, drawnFrom, released } from '../fx/carried.ts';
 import { heldIn, type Of } from '../fx/movements.ts';
 import { toHome, type Quote } from '../fx/rate.ts';
 import { rateOn } from '../fx/rates.ts';
@@ -219,10 +219,10 @@ async function foreignValue(client: PoolClient, tenant: string, { line, accounts
   if (gateway) {
     const balances = await settledBalances(client, tenant, { account: gateway.account, currency, date: heldOn });
     if ('refused' in balances) return balances;
-    const { value, short } = coveredBy(balances, gateway.amount);
-    const excess = short ? converted(short) : 0n;
+    const covered = coveredBy(balances, gateway.amount);
+    const excess = covered.short ? converted(covered.short) : 0n;
     if (excess === undefined) return refused({ code: 'too_large', message: 'the home value of the amount is too large' });
-    drawn = { ...gateway, currency, value: value + excess, below: short > 0n };
+    drawn = { ...gateway, currency, ...drawnFrom(covered, gateway.amount, excess) };
   }
   const foreign = { currency: line.home, toHome: converted, carried, drawn, clearing };
   const { quoted, quote, date: rateDate, source } = rate;
@@ -239,7 +239,7 @@ async function payoutValues(client: PoolClient, tenant: string, { line, accounts
   for (const { index, code, currency, taken } of payouts) {
     const account = accounts.find((each) => each.code === code && each.role === 'gateway_clearing')?.id;
     if (!account) {
-      released.set(index, { value: 0n, short: 0n });
+      released.set(index, { value: 0n, short: 0n, now: { foreign: 0n, home: 0n } });
       continue;
     }
     const balances = await settledBalances(client, tenant, { account, currency, date: heldOn });

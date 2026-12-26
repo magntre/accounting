@@ -5,6 +5,7 @@ import { refused, type Refusal, type Refused } from '../refusal.ts';
 import { judgeAllocation, type Allocation, type OpenDocument } from './allocation.ts';
 import { atMost, foreignCurrencies, largest, type Money } from '../money.ts';
 import { signedAmount } from './statement.ts';
+import { drawnFrom, type Covered } from '../fx/carried.ts';
 import { halfDown } from '../fx/rate.ts';
 
 export const mostParts = 50;
@@ -50,7 +51,7 @@ export type Foreign = {
   drawn?: Drawn;
 };
 export type Drawn = { account: string; currency: string; amount: bigint; value: bigint; below?: boolean };
-export type Payouts = { clearing: string; result?: string; released: Map<number, { value: bigint; short: bigint }> };
+export type Payouts = { clearing: string; result?: string; released: Map<number, Covered> };
 
 export type Paid = Allocation & { position: number; taxCurrency: string };
 export type Coding = {
@@ -317,8 +318,8 @@ export function judgeCoding(parts: Part[], given: Given): Coding | Refused {
         bad('fee', 'bad_amount', `the fee comes to too much, ${atMost(line.currency)}`);
         continue;
       }
-      const released = held.value + halfDown((value + feeHome) * held.short, amount);
-      if (held.short) warnings.push(`part ${position}: ${belowZero}`);
+      const { value: released, below } = drawnFrom(held, amount, halfDown((value + feeHome) * held.short, amount));
+      if (below) warnings.push(`part ${position}: ${belowZero}`);
       const difference = released - value - feeHome;
       if (difference && !payouts.result) bad('account', 'no_role', 'no account has the role fx_result: run accounts role first');
       const own = [

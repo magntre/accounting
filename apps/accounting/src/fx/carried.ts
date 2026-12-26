@@ -54,14 +54,22 @@ export function released(balances: Held[], amount: bigint): bigint | 'overdrawn'
   return latest === 'overdrawn' ? 'overdrawn' : -latest.home;
 }
 
-export function coveredBy(balances: Held[], amount: bigint): { value: bigint; short: bigint } {
+export type Covered = { value: bigint; short: bigint; now: Held };
+
+export function drawnFrom({ value, now }: Covered, amount: bigint, excess: bigint): { value: bigint; below: boolean } {
+  const whole = value + excess;
+  const all = amount < now.foreign && whole >= now.home;
+  return { value: all ? share(now.home, amount, now.foreign) : whole, below: amount > now.foreign };
+}
+
+export function coveredBy(balances: Held[], amount: bigint): Covered {
   const now = balances[balances.length - 1]!;
-  if (now.foreign > 0n && amount >= now.foreign) return { value: now.home, short: amount - now.foreign };
+  if (now.foreign > 0n && amount >= now.foreign) return { value: now.home, short: amount - now.foreign, now };
   const least = balances.reduce((lowest, { foreign }) => (foreign < lowest ? foreign : lowest), amount);
   const covered = least > 0n ? least : 0n;
   const value = covered ? released(balances, covered) : 0n;
   if (value === 'overdrawn') throw new RangeError('a covered amount is held on every day');
-  return { value, short: amount - covered };
+  return { value, short: amount - covered, now };
 }
 
 export function reversible(balances: Held[], undone: Held): boolean {
