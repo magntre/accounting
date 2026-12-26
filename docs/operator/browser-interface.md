@@ -50,7 +50,11 @@ Not usable yet: there is no screen to allow an assistant on. Leave `ACCOUNTING_A
 With `on`, `/oauth/authorize`, `/oauth/token`, `/oauth/revoke`, `/api/mcp`,
 `/.well-known/oauth-authorization-server`, `/.well-known/oauth-protected-resource` and
 `/.well-known/oauth-protected-resource/api/mcp` answer. `/oauth/token`, `/oauth/revoke` and
-`/api/mcp` are the only requests taken without coming from the interface's own origin. One address
+`/api/mcp` are the only requests taken without coming from the interface's own origin. At
+`/api/mcp` and its metadata the limits by address count only strangers: requests without a token the
+server has accepted before. Flooding by strangers therefore does not stop a token in use, though a
+new one, as after a refresh, waits with them until the minute ends. The server remembers the last
+10,000 accepted tokens until it restarts. One address
 may ask `/oauth/authorize` as often as it may start a sign-in, and the others as often as `/api`;
 all addresses together get ten times that. The `/oauth` paths and the first metadata address refuse
 in OAuth's own shape, `temporarily_unavailable` for a 429. Tokens are looked up two at a time, apart
@@ -68,10 +72,31 @@ its token. It takes no cookie, and no other route takes the token. It can only r
 
 `account_lines` gives descriptions, contacts, notes and documents only with `books.bank` too. A tool
 needs both the access the user allowed and the permission of the user's role. One connection may make
-60 requests a minute, two at once, of at most 32 KiB; a list comes in pages of 100 and an answer is at
+60 requests a minute, two at once, of at most 32 KiB, and all the connections of one assistant in a
+tenant 600 a minute. A 429 gives the seconds to wait in `Retry-After`; a list comes in pages of 100 and an answer is at
 most 256 KiB, so a page of account lines too large for that comes with 20. Text in an answer has control
 characters replaced by spaces and is cut at 500 characters. Each request is logged with the tool, tenant, user, connection, status and time, without
 arguments or results.
+
+### Behind an access service
+
+An access service that asks for its own login cannot let a web assistant in: the assistant's servers
+have nobody to sign in there. Let these exact paths through without that login, and nothing wider:
+
+- `/.well-known/oauth-protected-resource` and `/.well-known/oauth-protected-resource/api/mcp`
+- `/.well-known/oauth-authorization-server`
+- `/oauth/token`, `/oauth/revoke` and `/api/mcp`
+
+`/oauth/authorize`, the screens and sign-in are opened by the user's own browser and can stay behind
+it. The metadata holds no data, a token needs a code that a signed-in user allowed, and every call
+needs a live token. A vendor's published address ranges can filter these paths further, never instead
+of the token. Name the service as under [Behind a proxy](#behind-a-proxy). An assistant's servers
+come from few addresses, so everyone using one vendor's assistant shares the limit of each at
+`/oauth/token` and `/oauth/revoke`, and for a token's first call:
+`ACCOUNTING_WEB_API_PER_ADDRESS`, for all tenants together. A refusal is logged as
+`too_many_requests` with the address. A request the access service stops is not logged here at all:
+look in its log when an assistant cannot connect. The list comes from the specifications and has
+not been tried with a real assistant.
 
 An assistant's sign-in ends at `/api/assistants/requests/<id>`, which sends the browser to the
 screen that is still to come. Only a signed-in user can allow it, with a code from their
