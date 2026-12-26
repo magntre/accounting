@@ -76,7 +76,7 @@ import { documentsProblem } from './documents-view.ts';
           </dl>
         </section>
         @if (mayApprove() && draft.value(); as loaded) {
-          <app-approve-draft [draft]="loaded" (stale)="draft.reload()" />
+          <app-approve-draft [draft]="loaded" [dated]="shown.dated" (stale)="draft.reload()" />
         }
         @if (mayDiscard()) {
           <section class="actions">

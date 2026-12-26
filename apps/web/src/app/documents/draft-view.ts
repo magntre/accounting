@@ -41,6 +41,7 @@ export function draftView(draft: BillDraft, names: ReadonlyMap<string, string>, 
   const day = dayIn(books);
   return {
     title: ['Draft bill', draft.number, draft.supplier].filter(Boolean).join(' '),
+    dated: day(draft.date),
     total,
     totalName: partial ? `Total so far ${currency}` : `Total ${currency}`,
     lines: draft.lines.map((line) => {

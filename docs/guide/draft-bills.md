@@ -28,6 +28,16 @@ If the same purchase seems to be in your books already, the page says what it
 found. If it is a different purchase, write why and choose **Approve anyway**.
 What you write is kept with the draft.
 
+### A bill in US dollars or euros
+
+It is approved the same way. The books keep it in NZ dollars, at the exchange
+rate of the bill date, or of the latest of a few days before it when that date
+has none. Before the first one, ask the person who runs the server to add the
+rates and to set the account this needs ([operator
+guide](../operator/bank-accounts-and-coding.md#exchange-rates)). Such a bill
+cannot yet be paid from a bank line. A bill in another foreign currency cannot
+be booked.
+
 ## Discarding a draft
 
 Choose **Discard draft**, then **Discard it**. It cannot be brought back. You

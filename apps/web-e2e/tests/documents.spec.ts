@@ -73,7 +73,7 @@ test('an invoice opens from its row by keyboard, to its lines and payments', asy
   await expect(page).toHaveURL('/sales/invoices?show=all&search=1042');
 });
 
-test('a draft bill asks before approving what looks entered twice, and before discarding', async ({ page }) => {
+test('a draft bill is approved by keyboard, and asks before it is discarded', async ({ page }) => {
   const draft = {
     id: invoice.id,
     revision: 1,
@@ -96,34 +96,28 @@ test('a draft bill asks before approving what looks entered twice, and before di
     drafts.length = 0;
     return route.fulfill({ json: {} });
   });
-  await page.addInitScript((bill) => {
-    const send = window.fetch.bind(window);
-    window.fetch = async (input, init) => {
-      if (!String(input).endsWith('/approve')) return send(input, init);
-      const root = document.documentElement;
-      root.dataset['approvals'] = String(Number(root.dataset['approvals'] ?? 0) + 1);
-      const error = { code: 'refused', message: 'refused', requestId: 'r', details: [{ code: 'likely_bill', value: bill }] };
-      return new Response(JSON.stringify({ error }), { status: 400, headers: { 'content-type': 'application/json' } });
-    };
-  }, '1f0c0000-0000-4000-8000-000000000002');
+  const bill = '1f0c0000-0000-4000-8000-000000000002';
+  const approvals: unknown[] = [];
+  await page.route(`**/api/purchases/drafts/${draft.id}/approve`, (route) => {
+    approvals.push(route.request().postDataJSON());
+    return route.fulfill({ json: { id: bill } });
+  });
+  await page.route(`**/api/purchases/bills/${bill}`, (route) => route.fulfill({ json: { ...detail, id: bill, number: draft.number, party: draft.supplier, payments: [] } }));
   await page.goto('/purchases/bills');
 
   await page.getByRole('link', { name: 'Drafts' }).press('Enter');
   await page.getByRole('link', { name: 'Harbour Supplies' }).press('Enter');
   await expect(page.getByRole('table', { name: 'Lines' })).toContainText('5000 Purchases, Purchase with GST');
-  await page.getByRole('button', { name: 'Approve', exact: true }).press('Enter');
-  await expect(page.getByRole('textbox', { name: 'Why this is not the same purchase' })).toBeFocused();
-  await page.keyboard.press('Enter');
-  await page.getByRole('button', { name: 'Approve anyway' }).press('Enter');
-  await expect(page.getByText('Write why this is not the same purchase.')).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Open that bill' })).toHaveAttribute('href', '/purchases/bills/1f0c0000-0000-4000-8000-000000000002');
-  await expect(page.locator('html')).toHaveAttribute('data-approvals', '1');
   await page.getByRole('button', { name: 'Discard draft' }).press('Enter');
   await expect(page.getByRole('button', { name: 'Keep it' })).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('button', { name: 'Discard draft' })).toBeFocused();
   expect(drafts).toHaveLength(1);
-  await page.keyboard.press('Enter');
+  await page.getByRole('button', { name: 'Approve', exact: true }).press('Enter');
+  await expect(page.getByRole('heading', { name: 'Bill HS-77 Harbour Supplies' })).toBeVisible();
+  expect(approvals).toEqual([{ revision: 1 }]);
+  await page.goBack();
+  await page.getByRole('button', { name: 'Discard draft' }).press('Enter');
   await page.getByRole('button', { name: 'Discard it' }).press('Enter');
   await expect(page.getByText('No draft bills.')).toBeVisible();
   await expect(page).toHaveURL('/purchases/bills?show=drafts');

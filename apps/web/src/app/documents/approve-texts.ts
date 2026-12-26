@@ -3,6 +3,7 @@ import type { ApiError } from '../api.ts';
 
 export type Twice = { text: string; bill?: string };
 export type NotApproved = { changed: boolean; said: string[]; twice: Twice[] };
+export type Looked = { readonly currency: string | null; readonly dated: string };
 
 const words: Readonly<Record<string, readonly [whole: string, line?: string]>> = {
   supplier: ['The draft names no supplier.'],
@@ -24,6 +25,10 @@ const words: Readonly<Record<string, readonly [whole: string, line?: string]>> =
   'not-built': ['This kind of tax cannot be booked yet.', 'has a kind of tax that cannot be booked yet.'],
   no_chart: ['The chart of accounts has no account for bills to pay yet. An administrator sets it.'],
   no_books: ['The books are not set up yet.'],
+  no_role: ['The account for exchange between currencies is not set. An administrator sets it.'],
+  too_large: ['The amounts are too large to book.', 'has an amount that is too large to book.'],
+  'filing-months': ['The GST settings cannot be used on the bill date. Ask the person who runs the server.'],
+  month: ['The GST settings cannot be used on the bill date. Ask the person who runs the server.'],
 };
 
 const likely: Readonly<Record<string, string>> = {
@@ -31,25 +36,28 @@ const likely: Readonly<Record<string, string>> = {
   likely_bill: 'This supplier has another bill for the same amount.',
 };
 
-function sentence({ code, row, column }: ErrorDetail): string {
-  if (code === 'not-built' && column === 'currency') return 'A bill in a foreign currency cannot be approved yet.';
+function sentence({ code, row, column }: ErrorDetail, { currency, dated }: Looked): string {
+  if (code === 'no_rate') return `There is no exchange rate for ${currency} on ${dated}. An administrator loads the rates.`;
+  if (code === 'not-built' && column === 'currency') {
+    return `A bill in ${currency} cannot be booked. Bills in EUR, USD and the currency of your books can.`;
+  }
   const known = Object.hasOwn(words, code) ? words[code] : undefined;
   if (!known) return row ? `Line ${row} could not be accepted.` : 'This could not be accepted.';
   const [whole, line] = known;
   return row && line ? `Line ${row} ${line}` : whole;
 }
 
-export function notApproved(error: ApiError): NotApproved {
+export function notApproved(error: ApiError, looked: Looked): NotApproved {
   const nothing = { changed: false, said: [], twice: [] };
   if (error.details.length) {
     const asks = ({ code }: ErrorDetail) => Object.hasOwn(likely, code);
     if (error.details.every(asks)) {
       return { ...nothing, twice: error.details.map(({ code, value }) => ({ text: likely[code]!, ...(code === 'likely_bill' && { bill: value }) })) };
     }
-    return { ...nothing, said: [...new Set(error.details.filter((detail) => !asks(detail)).map(sentence))] };
+    return { ...nothing, said: [...new Set(error.details.filter((detail) => !asks(detail)).map((detail) => sentence(detail, looked)))] };
   }
   if (error.code === 'conflict') return { ...nothing, changed: true };
-  if (error.code === 'too_large') return { ...nothing, said: ['The amounts are too large to book.'] };
+  if (error.code === 'too_large') return { ...nothing, said: [words['too_large']![0]] };
   if (error.status === 403) return { ...nothing, said: ['You are not allowed to approve bills.'] };
   if (error.retryable) return { ...nothing, said: ['It may not have been approved. Press Approve again: a bill is only booked once.'] };
   return { ...nothing, said: ['It could not be approved. Nothing was booked.'] };

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Api, ApiError } from '../api.ts';
 import type { ErrorDetail } from '../../../../../libs/web/src/errors.ts';
+import { ApproveStore } from './approve-state.ts';
 import { notApproved } from './approve-texts.ts';
 import { draftRow, draftView, mayApprove, mayDiscard } from './draft-view.ts';
 import { approveDraft, approving, discardDraft, oneDraft, type BillDraft } from './drafts-api.ts';
@@ -102,12 +103,12 @@ test('approving is offered only with its permission, and sends what was looked a
 });
 
 test('a refused approval is said in plain words', () => {
-  const refused = (code: string, details: ErrorDetail[] = [], status = 400) => notApproved(new ApiError(status, code, 'r', details));
+  const refused = (code: string, details: ErrorDetail[] = [], status = 400) => notApproved(new ApiError(status, code, 'r', details), { currency: 'GBP', dated: '3 Jul' });
   const detail = (code: string, more: Partial<ErrorDetail> = {}) => ({ code, ...more }) as ErrorDetail;
   assert.deepEqual(refused('refused', [detail('account', { row: 2 }), detail('supply_info'), detail('not-built', { column: 'currency' }), detail('new_one', { row: 1 })]).said, [
     'Line 2 has no account a bill can use.',
     'Say whether you hold the tax invoice.',
-    'A bill in a foreign currency cannot be approved yet.',
+    'A bill in GBP cannot be booked. Bills in EUR, USD and the currency of your books can.',
     'Line 1 could not be accepted.',
   ]);
   assert.deepEqual(refused('refused', [detail('likely_coded', { value: 'l' }), detail('likely_bill', { value: 'b' })]).twice, [
@@ -119,4 +120,55 @@ test('a refused approval is said in plain words', () => {
   assert.equal(refused('conflict', [], 409).changed, true);
   assert.deepEqual(refused('forbidden', [], 403).said, ['You are not allowed to approve bills.']);
   assert.deepEqual(refused('unavailable', [], 503).said, ['It may not have been approved. Press Approve again: a bill is only booked once.']);
+});
+
+test('every refusal approving can give has words of its own', () => {
+  const codes = [
+    'supplier', 'number', 'date', 'before_opening', 'due_date', 'lines', 'total', 'bill_exists', 'supply_info', 'account', 'amount',
+    'not-registered', 'tax_code', 'unknown-tax-code', 'tax-reason', 'tax_amount', 'not-built', 'filing-months', 'month',
+    'no_chart', 'no_books', 'no_role', 'no_rate', 'too_large', 'likely_coded', 'likely_bill',
+  ];
+  for (const code of codes) {
+    const { said, twice } = notApproved(new ApiError(400, 'refused', 'r', [{ code }]), { currency: 'USD', dated: '3 Jul' });
+    assert.doesNotMatch([...said, ...twice.map(({ text }) => text)].join(), /^$|could not be accepted/, code);
+  }
+});
+
+test('a refusal over the exchange rate names the currency and the day', () => {
+  const error = new ApiError(400, 'refused', 'r', [{ code: 'no_rate', column: 'currency' }]);
+  assert.deepEqual(notApproved(error, { currency: 'USD', dated: '3 Jul' }).said, ['There is no exchange rate for USD on 3 Jul. An administrator loads the rates.']);
+});
+
+const lookedAt = { id: 'd', revision: 2, currency: null } as BillDraft;
+
+function twiceThen(sent: unknown[]) {
+  return new Api(async (_path, init) => {
+    sent.push(JSON.parse(String(init.body)));
+    const refused = { error: { code: 'refused', message: 'refused', requestId: 'r', details: [{ code: 'likely_bill', value: 'b' }] } };
+    return new Response(JSON.stringify(sent.length === 1 ? refused : { id: 'b2' }), { status: sent.length === 1 ? 400 : 200, headers: { 'content-type': 'application/json' } });
+  });
+}
+
+test('Approve anyway asks for a note and sends nothing without one', async () => {
+  const sent: unknown[] = [];
+  const store = new ApproveStore(twiceThen(sent));
+  assert.equal(await store.approve(lookedAt, '1 Jul', false), 'here');
+  assert.equal(store.refusal()?.twice.length, 1);
+  store.note.set('  ');
+  assert.equal(await store.approve(lookedAt, '1 Jul', true), 'here');
+  assert.deepEqual([store.unsaid(), sent.length], [true, 1]);
+});
+
+test('the second press sends the note', async () => {
+  const sent: unknown[] = [];
+  const store = new ApproveStore(twiceThen(sent));
+  await store.approve(lookedAt, '1 Jul', false);
+  store.note.set(' a second delivery ');
+  assert.deepEqual(await store.approve(lookedAt, '1 Jul', true), { bill: 'b2' });
+  assert.deepEqual(sent, [{ revision: 2 }, { revision: 2, anyway: 'a second delivery' }]);
+});
+
+test('a draft that is gone when approved is said to be gone', async () => {
+  const api = new Api(async () => new Response(JSON.stringify({ error: { code: 'not_found', message: 'gone', requestId: 'r', details: [] } }), { status: 404, headers: { 'content-type': 'application/json' } }));
+  assert.equal(await new ApproveStore(api).approve(lookedAt, '1 Jul', false), 'gone');
 });
