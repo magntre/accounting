@@ -106,3 +106,17 @@ test('the key that seals authenticator secrets is read from a file that is not s
     assert.throws(() => webSettings({ ...env, ACCOUNTING_AUTHENTICATOR_KEY_FILE: path }), SettingsError);
   }
 });
+
+test('assistants are off until switched on, and named hosts are plain host names', () => {
+  assert.equal(webSettings(env).assistants, null);
+  assert.equal(webSettings({ ...env, ACCOUNTING_ASSISTANTS: 'off' }).assistants, null);
+  const on = { ...env, ACCOUNTING_ASSISTANTS: 'on' };
+  assert.deepEqual(webSettings(on).assistants, { clientHosts: ['claude.ai', 'chatgpt.com'] });
+  assert.deepEqual(webSettings({ ...on, ACCOUNTING_ASSISTANT_HOSTS: 'a.example, b.example' }).assistants, {
+    clientHosts: ['a.example', 'b.example'],
+  });
+  assert.throws(() => webSettings({ ...env, ACCOUNTING_ASSISTANTS: 'yes' }), SettingsError);
+  for (const hosts of ['https://a.example', 'a.example/path', 'a.example,', '*.example', 'localhost', 'A.example', 'a.example:8443']) {
+    assert.throws(() => webSettings({ ...on, ACCOUNTING_ASSISTANT_HOSTS: hosts }), SettingsError, hosts);
+  }
+});

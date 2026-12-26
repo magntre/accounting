@@ -6,6 +6,6 @@
     "rootDir": "../..",
     "outDir": "../../dist"
   },
-  "include": ["src/**/*.ts"],
+  "include": ["src/**/*.ts", "../../libs/assistant-access/src/oidc-provider.d.ts"],
   "exclude": ["src/**/*.test.ts"]
 }
