@@ -30,4 +30,5 @@ test('a bank posting is not reversed by hand, because its line would stay coded 
   assert.equal(judgeReversalByHand({ kind: 'pay_run' })?.refused[0].code, 'pay_run_posting');
   assert.equal(judgeReversalByHand({ kind: 'bill' })?.refused[0].code, 'bill_posting');
   assert.equal(judgeReversalByHand({ kind: 'return' })?.refused[0].code, 'return_posting');
+  assert.equal(judgeReversalByHand({ kind: 'credit' })?.refused[0].code, 'credit_posting');
 });

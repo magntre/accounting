@@ -8,6 +8,7 @@ import { contactFromName, unnamed } from '../invoices/contacts.ts';
 import { refused, type Refused } from '../refusal.ts';
 import { registration, settingsOn } from '../tax/settings.ts';
 import { record } from '../users/events.ts';
+import { creditedOn } from './credited.ts';
 import { judgeItems, openItemsFile, totalsOf, type Account, type Item, type Totals } from './items.ts';
 import { inCurrency, itemRows, type ItemsMapping } from './own-items.ts';
 
@@ -173,7 +174,7 @@ export async function listItems(database: Database, tenant: string): Promise<Lis
   return database.withTenant(tenant, async (client) => {
     const { rows } = await client.query<Listed>(
       `SELECT d.id, d.kind, d.number, d.party, d.document_date::text AS date,
-         coalesce(i.due_date, d.due_date)::text AS "dueDate", sum(l.gross)::text AS gross, d.currency,
+         coalesce(i.due_date, d.due_date)::text AS "dueDate", (sum(l.gross) - ${creditedOn('d')})::text AS gross, d.currency,
          s.paid::text, s.unbooked::text
        FROM documents d
        CROSS JOIN LATERAL (
@@ -214,6 +215,8 @@ export async function removeItem(database: Database, tenant: string, id: string,
     if ((await client.query('SELECT FROM bill_drafts WHERE tenant_id = $1 AND id = $2 AND approved_at IS NOT NULL', [tenant, id])).rowCount) {
       return refused({ code: 'item_booked', message: 'this is an approved bill, not an open item: its booking stands' });
     }
+    const credited = await client.query('SELECT FROM credit_notes WHERE tenant_id = $1 AND document_id = $2', [tenant, id]);
+    if (credited.rowCount) return refused({ code: 'item_credited', message: 'a credit note is on this open item, so it stays' });
     const { rowCount } = await client.query(
       'UPDATE documents SET removed_at = $3 WHERE tenant_id = $1 AND id = $2 AND removed_at IS NULL AND source_id IS NULL',
       [tenant, id, now],

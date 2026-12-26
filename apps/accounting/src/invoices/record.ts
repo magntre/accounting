@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
+import { creditedLine } from '../documents/credited.ts';
 import { lockPostings, openingDate } from '../books/opening-balances.ts';
 import type { Stored } from '../fx/guard.ts';
 import { toHome } from '../fx/rate.ts';
@@ -125,8 +126,11 @@ async function standingOf(client: PoolClient, tenant: string, sourceId: string):
     dueTax: string;
     paid: string;
   }>(
-    `SELECT d.id, d.currency, l.net::text, l.tax::text, l.gross::text, t.id AS "taxRow", t.code,
-       l.home_net::text AS "homeNet", l.home_tax::text AS "homeTax", l.home_gross::text AS "homeGross",
+    `SELECT d.id, d.currency, (l.net - ${creditedLine('net', 'l')})::text AS net,
+       (l.tax - ${creditedLine('tax', 'l')})::text AS tax, (l.gross - ${creditedLine('gross', 'l')})::text AS gross,
+       t.id AS "taxRow", t.code, (l.home_net - ${creditedLine('net', 'l')})::text AS "homeNet",
+       (l.home_tax - ${creditedLine('tax', 'l')})::text AS "homeTax",
+       (l.home_gross - ${creditedLine('gross', 'l')})::text AS "homeGross",
        coalesce(u.gross, 0)::text AS "dueGross", coalesce(u.tax, 0)::text AS "dueTax",
        coalesce(u.home_gross, 0)::text AS "homeDueGross", coalesce(u.home_tax, 0)::text AS "homeDueTax",
        (SELECT coalesce(sum(p.amount), 0) FROM invoice_payments p
@@ -320,6 +324,7 @@ async function attach(
        AND NOT EXISTS (SELECT FROM allocations a
          JOIN bank_matches m ON m.tenant_id = a.tenant_id AND m.id = a.match_id AND m.released_at IS NULL
          WHERE a.tenant_id = d.tenant_id AND a.document_id = d.id)
+       AND NOT EXISTS (SELECT FROM credit_notes n WHERE n.tenant_id = d.tenant_id AND n.document_id = d.id)
      GROUP BY d.tenant_id, d.id HAVING sum(l.gross) = $4`,
     [tenant, sale.number, sale.currency, String(open)],
   );

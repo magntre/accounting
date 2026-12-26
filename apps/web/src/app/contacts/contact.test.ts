@@ -121,7 +121,7 @@ test('each refusal says what to do', () => {
 
 test('a contact with an open invoice is read', async () => {
   const money = { amount: '100', currency: 'NZD' };
-  const open = { id: 'i', number: 'INV-1', party: 'Harbour Cafe', date: '2026-01-05', dueDate: '2026-02-20', currency: 'NZD', decimals: 2, sent: false, total: money, paid: { amount: '0', currency: 'NZD' }, owing: money, notBooked: { amount: '0', currency: 'NZD' } };
+  const open = { id: 'i', number: 'INV-1', party: 'Harbour Cafe', date: '2026-01-05', dueDate: '2026-02-20', currency: 'NZD', decimals: 2, sent: false, total: money, credited: { amount: '0', currency: 'NZD' }, paid: { amount: '0', currency: 'NZD' }, owing: money, notBooked: { amount: '0', currency: 'NZD' } };
   const store = new ContactStore(server(() => [200, { ...contact, sales: [open] }]).api, 'a');
   await store.load();
   assert.equal(store.now().kind, 'ready');

@@ -65,7 +65,10 @@ const postedEntries = `SELECT p.entry_id AS "entryId", p.kind, m.line_id AS "ban
     coalesce((SELECT json_agg(json_build_object('id', d.id, 'kind', d.kind, 'number', d.number, 'party', d.party)
         ORDER BY a.position)
       FROM allocations a JOIN documents d ON d.tenant_id = a.tenant_id AND d.id = a.document_id
-      WHERE a.tenant_id = m.tenant_id AND a.match_id = m.id), '[]') AS documents
+      WHERE a.tenant_id = m.tenant_id AND a.match_id = m.id),
+      (SELECT json_agg(json_build_object('id', d.id, 'kind', d.kind, 'number', d.number, 'party', d.party))
+       FROM credit_notes n JOIN documents d ON d.tenant_id = n.tenant_id AND d.id = n.document_id
+       WHERE n.tenant_id = p.tenant_id AND n.posting_id = p.id), '[]') AS documents
   FROM postings p
   LEFT JOIN bank_matches m ON m.tenant_id = p.tenant_id AND m.posting_id = coalesce(p.reverses_posting_id, p.id)
   LEFT JOIN bank_line_versions v ON v.tenant_id = m.tenant_id AND v.line_id = m.line_id AND v.number = m.line_version

@@ -51,6 +51,7 @@ export const actions = [
   'bill_approved',
   'assistant_allowed',
   'assistant_cancelled',
+  'credit_noted',
   'contact_added',
   'contact_changed',
   'assistant_withdrawn',
