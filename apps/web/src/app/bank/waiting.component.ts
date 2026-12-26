@@ -1,4 +1,4 @@
-import { Component, inject, resource, signal } from '@angular/core';
+import { afterNextRender, Component, ElementRef, inject, Injector } from '@angular/core';
 import { formatDay, formatFigure } from '../../../../../libs/web/src/format.ts';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
@@ -7,8 +7,9 @@ import { hostOf } from '../assistants/assistants-texts.ts';
 import { API } from '../services.ts';
 import { codeLabels } from '../tax/nz-boxes.ts';
 import { BookingComponent } from './booking.component.ts';
-import { confirmProposal, rejectProposal, waitingProposals, type WaitingProposal } from './coding-api.ts';
+import type { WaitingProposal } from './coding-api.ts';
 import { codingProblems, exchangeText } from './coding-texts.ts';
+import { WaitingStore } from './waiting-state.ts';
 
 @Component({
   selector: 'app-waiting',
@@ -16,34 +17,35 @@ import { codingProblems, exchangeText } from './coding-texts.ts';
   template: `
     <app-page heading="Waiting for you">
       <p say class="muted">What your assistants have prepared. Nothing is booked until you confirm it.</p>
-      @if (notice()) {
-        <app-notice role="status">{{ notice() }}</app-notice>
+      @let now = store.state();
+      @if (now.notice) {
+        <app-notice class="said" tabindex="-1">{{ now.notice }}</app-notice>
       }
-      @if (problems().length) {
-        <app-notice wrong>
-          @for (problem of problems(); track $index) {
+      @if (now.problems.length) {
+        <app-notice wrong class="said" tabindex="-1">
+          @for (problem of now.problems; track $index) {
             <span>{{ problem }}</span>
           }
         </app-notice>
       }
-      @if (list.error()) {
-        <app-notice wrong>We could not load what is waiting. Nothing was changed.</app-notice>
-        <button type="button" (click)="list.reload()">Try again</button>
-      } @else if (list.hasValue()) {
-        @for (each of list.value(); track each.id) {
+      @if (now.unread) {
+        <app-notice wrong>We could not load what is waiting.</app-notice>
+        <button type="button" (click)="store.load()">Try again</button>
+      } @else if (now.proposals) {
+        @for (each of now.proposals; track each.id) {
           <section [attr.aria-label]="day(each.line.date) + ', ' + each.line.description">
-            <h2>{{ day(each.line.date) }} · {{ each.line.description }} · {{ money(each, each.line.amount.amount) }} {{ each.line.amount.currency }}</h2>
+            <h2 tabindex="-1">{{ day(each.line.date) }} · {{ each.line.description }} · {{ money(each, each.line.amount.amount) }} {{ each.line.amount.currency }}</h2>
             <p class="muted">{{ each.line.account }}. Prepared by {{ host(each.assistant) }}.</p>
             @if (each.coding; as coding) {
               <app-booking caption="What will be booked" [entry]="coding.entry" [decimals]="each.line.decimals" />
               @if (coding.rate; as rate) {
                 <p class="muted">{{ exchange(rate, each) }}</p>
               }
-              @if (coding.contact; as contact) {
-                <p class="muted">{{ contact.name }}{{ contact.id === null ? ', who is added to contacts' : '' }}</p>
+              @if (coding.contact) {
+                <p class="muted">{{ payee(each) }}</p>
               }
               @if (coding.note) {
-                <p class="muted">Note: {{ coding.note }}</p>
+                <p class="muted">Note from the assistant: {{ coding.note }}</p>
               }
               @for (row of coding.tax; track $index) {
                 <p class="muted">{{ taxName(row.code) }}: {{ money(each, row.tax.amount) }} tax on {{ money(each, row.net.amount) }}</p>
@@ -54,15 +56,18 @@ import { codingProblems, exchangeText } from './coding-texts.ts';
               @for (warning of coding.warnings; track $index) {
                 <app-notice>{{ warning }}</app-notice>
               }
+              @for (hint of coding.hints; track $index) {
+                <p class="muted">{{ hint }}</p>
+              }
             }
             @for (problem of why(each); track $index) {
               <app-notice wrong>{{ problem }}</app-notice>
             }
             <p class="answers">
               @if (!each.problems.length) {
-                <button type="button" class="go" [disabled]="busy()" (click)="confirm(each)">Confirm and book</button>
+                <button type="button" class="go" [disabled]="now.busy" (click)="confirm(each, $index)">Confirm and book</button>
               }
-              <button type="button" [disabled]="busy()" (click)="reject(each)">Reject</button>
+              <button type="button" [disabled]="now.busy" (click)="reject(each, $index)">Reject</button>
             </p>
           </section>
         } @empty {
@@ -98,12 +103,14 @@ import { codingProblems, exchangeText } from './coding-texts.ts';
   `,
 })
 export class WaitingComponent {
-  readonly #api = inject(API);
-  protected readonly list = resource({ loader: () => waitingProposals(this.#api) });
-  protected readonly busy = signal(false);
-  protected readonly notice = signal('');
-  protected readonly problems = signal<readonly string[]>([]);
+  readonly #host = inject<ElementRef<HTMLElement>>(ElementRef);
+  readonly #injector = inject(Injector);
+  protected readonly store = new WaitingStore(inject(API));
   protected readonly host = hostOf;
+
+  constructor() {
+    void this.store.load();
+  }
 
   protected taxName(code: string): string {
     return codeLabels[code] ?? code;
@@ -126,25 +133,29 @@ export class WaitingComponent {
     return problems.length ? codingProblems(new ApiError(409, 'conflict', '', problems), false) : [];
   }
 
-  protected confirm({ id, plan }: WaitingProposal): Promise<void> {
-    return this.#decide(() => confirmProposal(this.#api, id, plan), 'Confirmed. The booking is on its way to the ledger.');
+  protected payee({ line, coding }: WaitingProposal): string {
+    const contact = coding!.contact!;
+    const label = BigInt(line.amount.amount) < 0n ? 'Paid to' : 'Received from';
+    return `${label} ${contact.name}${contact.id === null ? ', who is added to contacts' : ''}.`;
   }
 
-  protected reject({ id }: WaitingProposal): Promise<void> {
-    return this.#decide(() => rejectProposal(this.#api, id), 'Rejected. Nothing was booked.');
+  protected async confirm(proposal: WaitingProposal, at: number): Promise<void> {
+    if (await this.store.confirm(proposal)) this.#focus(at);
   }
 
-  async #decide(send: () => Promise<void>, done: string): Promise<void> {
-    this.busy.set(true);
-    this.notice.set('');
-    this.problems.set([]);
-    try {
-      await send();
-      this.notice.set(done);
-    } catch (error) {
-      this.problems.set(error instanceof ApiError ? codingProblems(error, false) : ['That did not work. Try again.']);
-    }
-    this.list.reload();
-    this.busy.set(false);
+  protected async reject(proposal: WaitingProposal, at: number): Promise<void> {
+    if (await this.store.reject(proposal)) this.#focus(at);
+  }
+
+  #focus(at: number): void {
+    afterNextRender(
+      () => {
+        const headings = this.#host.nativeElement.querySelectorAll<HTMLElement>('section h2');
+        const notice = this.#host.nativeElement.querySelector<HTMLElement>('app-notice.said');
+        const next = this.store.state().problems.length ? notice : (headings[Math.min(at, headings.length - 1)] ?? notice);
+        next?.focus();
+      },
+      { injector: this.#injector },
+    );
   }
 }

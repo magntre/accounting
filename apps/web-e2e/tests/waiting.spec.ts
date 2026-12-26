@@ -18,7 +18,7 @@ const coding = {
   contact: { id: null, name: 'Paper Shop' },
   note: 'July paper',
   warnings: [],
-  hints: [],
+  hints: ['Money from the clearing account is a transfer, not a sale.'],
 };
 const proposal = (id: string, description: string, more: object = {}) => ({
   id,
@@ -52,11 +52,15 @@ test('one proposal is confirmed as shown, and one that no longer holds is only r
   const rejected = page.waitForRequest('**/api/proposals/two/reject');
   await stale.getByRole('button', { name: 'Reject' }).press('Enter');
   await rejected;
-  await expect(page.getByText('Note: August paper')).toBeVisible();
+  await expect(page.getByText('Note from the assistant: August paper')).toBeVisible();
+  await expect(page.getByText('Paid to Paper Shop, who is added to contacts.')).toBeVisible();
+  await expect(page.getByText('Money from the clearing account is a transfer, not a sale.')).toBeVisible();
+  await expect(page.getByRole('heading', { name: /PAPER SHOP 114/ })).toBeFocused();
 
   const confirmed = page.waitForRequest('**/api/proposals/one/confirm');
   await page.getByRole('button', { name: 'Confirm and book' }).press('Enter');
   expect((await confirmed).postDataJSON()).toEqual({ plan: 'b'.repeat(64) });
   await expect(page.getByText('Confirmed. The booking is on its way to the ledger.')).toBeVisible();
   await expect(page.getByText('Nothing is waiting for you.')).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: 'Confirmed.' })).toBeFocused();
 });

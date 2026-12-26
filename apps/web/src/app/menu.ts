@@ -13,7 +13,7 @@ export const menu: readonly Section[] = [
   {
     id: 'bank',
     label: 'Bank',
-    pages: [page('bank', 'lines', 'Lines to code'), page('bank', 'waiting', 'Waiting for you'), page('bank', 'accounts', 'Accounts'), page('bank', 'imports', 'Imports')],
+    pages: [page('bank', 'lines', 'Lines to code'), page('bank', 'accounts', 'Accounts'), page('bank', 'imports', 'Imports'), page('bank', 'waiting', 'Waiting for you')],
   },
   {
     id: 'sales',
