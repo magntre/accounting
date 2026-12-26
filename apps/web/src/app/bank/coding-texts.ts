@@ -1,5 +1,6 @@
 import type { ApiError } from '../api.ts';
-import { formatFigure } from '../../../../../libs/web/src/format.ts';
+import type { AppliedRate } from '../../../../../libs/api/src/routes.ts';
+import { formatDay, formatFigure } from '../../../../../libs/web/src/format.ts';
 import type { CodingChoices } from './coding-api.ts';
 import type { Entered, Unfinished } from './parts-draft.ts';
 
@@ -24,6 +25,9 @@ const faults: Record<string, string> = {
   no_line: 'this line is no longer there',
   before_start: 'this line is dated before the bank account starts in the books',
   no_amount: 'a line of zero takes no coding',
+  bad_contact: 'the name is 1 to 200 ordinary characters',
+  bad_note: 'the note is one line of at most 500 ordinary characters',
+  no_contact: 'there is no such contact',
   unknown_account: 'no account has this code',
   account: 'this account cannot be used here',
   unknown_document: 'this document is no longer open',
@@ -45,6 +49,12 @@ const faults: Record<string, string> = {
   not_held: 'this line is no longer held',
   not_the_same: 'that line can no longer be the same one. Look again',
 };
+
+export function exchangeText({ quoted, quote, date, source }: AppliedRate, line: string, home: string | undefined, year: number): string {
+  const [one, other] = quote === 'home_per_foreign' ? [line, home] : [home, line];
+  const rate = one && other ? `: 1 ${one} = ${quoted} ${other}` : ` ${quoted}`;
+  return `Exchange rate of ${formatDay(date, year)}${rate} (${source}).`;
+}
 
 const coded = new Set(['tax', 'gateway_clearing']);
 

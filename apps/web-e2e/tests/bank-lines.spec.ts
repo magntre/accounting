@@ -22,12 +22,13 @@ test('a line is coded by keyboard, then all lines are walked and older ones aske
   await expect(pays).toBeFocused();
   await pays.pressSequentially('4000');
   await page.getByLabel('Tax code').selectOption('standard_sale');
+  await page.getByLabel('Received from').fill('Kowhai Cafe');
   await page.getByLabel('Tax code').press('Enter');
   await expect(page.getByRole('table', { name: 'What will be booked' })).toContainText('2,100.00');
   await expect(page.getByRole('button', { name: 'Book' })).toBeFocused();
   const booked = page.waitForRequest('**/api/bank/lines/b/coding');
   await page.keyboard.press('Enter');
-  expect((await booked).postDataJSON()).toEqual({ plan: 'seen', parts: [{ account: '4000', amount: '2415.00', tax: 'standard_sale' }] });
+  expect((await booked).postDataJSON()).toEqual({ plan: 'seen', parts: [{ account: '4000', amount: '2415.00', tax: 'standard_sale' }], contact: { name: 'Kowhai Cafe' } });
   await expect(page.getByText('1 line to code, 1 held line waits for a decision')).toBeVisible();
   await expect(rows).toHaveCount(2);
   await expect(pays).toBeFocused();
@@ -81,6 +82,8 @@ test('a line is coded by keyboard, then all lines are walked and older ones aske
   await page.keyboard.press('Enter');
   await expect(page.getByRole('button', { name: 'Close' })).toBeFocused();
   await expect(page.getByRole('table', { name: 'What was booked' })).toContainText('160.26');
+  await expect(page.getByText('Paid to Harbour Hardware.')).toBeVisible();
+  await expect(page.getByText('Note: Gate hinges')).toBeVisible();
   await page.getByRole('button', { name: 'Take back' }).press('Enter');
   await expect(pays).toBeFocused();
   await expect(rows.first()).not.toContainText('Coded');
