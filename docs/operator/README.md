@@ -420,6 +420,33 @@ Paid and owing mean what they mean in the report of what is owed, without a
 date: a payment on its way to the ledger counts as paid, one that is not booked
 or was reversed does not.
 
+## Contacts in the browser interface
+
+| Route | Takes and answers |
+| --- | --- |
+| `GET /api/contacts` | By name, up to 100 a page. `search`: part of a name, up to 200 characters, case ignored; `after`: the `next` of the page before (renaming that contact between two pages moves the position). Answers `contacts`, each with `id`, `name`, `email` and `fromSender` (another system sends it), and `next`: what to pass as `after`, `null` on the last page. |
+| `GET /api/contacts/{id}` | Also `country`, `addressLines`, `taxNumber`, `changedAt`, and `sales` and `purchases`: the open invoices and bills whose party has this name, case and spaces ignored, as the lists of sales and purchases give them, newest first. A request looks through the newest 1,000 of both kinds together, paid ones too; `more` says older ones were not looked at. |
+| `POST /api/contacts` | JSON `name` (1 to 200 characters, stored with outer spaces cut and runs of spaces made one) and any of `email` (up to 254), `country` (two capital letters, or empty), `addressLines` (up to six, 200 each) and `taxNumber` (up to 30). Answers `id`. 409 `contact_exists` when a contact has the name, with its `id` as `value`; a request repeated after a lost answer gets this too. So does a name already made another way, such as by coding a bank line, with other fields or none: read that contact before taking the request as stored. |
+| `POST /api/contacts/{id}` | All five fields and `changedAt`, the string exactly as read. 409 `contact_changed` when somebody changed it meanwhile (a change moves `changedAt`: read the contact again before the next one), `contact_exists` for another contact's name, `from_sender` for one another system sends; 404 for an id that is no contact. |
+
+A refusal's `error.code` is `conflict` (409) or `refused` (400). Its own name
+(`contact_exists`, `contact_changed`, `from_sender`, `bad_contact`) is the `code`
+in `error.details`, beside `value` and `column`. A change that is repeated with
+the values already stored answers `id` again, whatever its `changedAt`, unless
+another system sends the contact.
+
+The `GET` routes need `contacts.read` and the `POST` routes `contacts.write`,
+which the owner holds; without it the answer is 403. A contact's `sales` are
+empty without `sales.read`, its `purchases` without `purchases.read`. A refused
+field answers 400 `bad_contact` with its name as `column`; a `search` or `after`
+or `changedAt` that does not read answers `bad_request`, and an `after` that is
+no contact gives an empty page.
+
+A document keeps only the other party's name, so a renamed contact no longer
+shows the documents under its old name; they stay open in the lists of sales and
+purchases. Two contacts may share a name when another system sends them, and
+each then shows the same documents.
+
 ## Reports in the browser interface
 
 `serve` needs the ledger settings and `ledger.read` for them. Without them it
