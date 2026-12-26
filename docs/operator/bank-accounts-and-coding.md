@@ -63,8 +63,9 @@ books bank mapping --tenant <tenant> --account 100 < mapping.json
 
 A foreign currency account needs an account of the chart that has no postings.
 Its statements are read in its currency, and its lines are coded as
-[foreign money](#lines-in-a-foreign-currency). Entering its opening balance is
-not built yet, and is refused.
+[foreign money](#lines-in-a-foreign-currency). Its opening balance is a row of
+the opening balances file with `currency` and `home_value`, the value in home
+money from the old books; see [Opening balances](../guide/opening-balances.md#money-in-us-dollars-or-euros).
 
 Once it holds lines, do not go back to a version from before foreign currency
 accounts: that version would code them as home money. Once one of those lines is

@@ -14,7 +14,7 @@ export async function listAccounts(database: Database, tenant: string): Promise<
 }
 
 type Found = Omit<OpeningEntry, 'lines'> & { id: string };
-type Line = { code: string; side: OpeningLine['side']; amount: string; currency: string };
+type Line = { code: string; side: OpeningLine['side']; amount: string; currency: string; home: string | null; homeCurrency: string };
 
 export async function openingEntry(database: Database, tenant: string, posting?: string): Promise<OpeningEntry | null> {
   return database.withTenant(tenant, async (client) => {
@@ -29,12 +29,21 @@ export async function openingEntry(database: Database, tenant: string, posting?:
     if (!found.rows.length) return null;
     const { id, ...entry } = found.rows[0];
     const { rows } = await client.query<Line>(
-      `SELECT a.code, l.side, l.amount::text AS amount, l.currency FROM posting_lines l
+      `SELECT a.code, l.side, l.amount::text AS amount, l.currency, m.home_amount::text AS home,
+         b.home_currency AS "homeCurrency" FROM posting_lines l
        JOIN accounts a ON a.tenant_id = l.tenant_id AND a.id = l.account_id
+       JOIN books b ON b.tenant_id = l.tenant_id
+       LEFT JOIN money_movements m ON m.tenant_id = l.tenant_id AND m.posting_id = l.posting_id
+         AND m.account_id = l.account_id AND m.currency = l.currency
        WHERE l.tenant_id = $1 AND l.posting_id = $2 ORDER BY l.position`,
       [tenant, id],
     );
-    const lines = rows.map(({ code, side, amount, currency }) => ({ code, side, amount: { amount, currency } }));
+    const lines = rows.map(({ code, side, amount, currency, home, homeCurrency }) => ({
+      code,
+      side,
+      amount: { amount, currency },
+      ...(home && { home: { amount: home, currency: homeCurrency } }),
+    }));
     return { ...entry, lines };
   });
 }

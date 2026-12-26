@@ -218,7 +218,7 @@ export type Imported = { added: number; renamed: number; unchanged: number };
 
 export type Money = { amount: string; currency: string };
 
-export type OpeningLine = { code: string; side: 'debit' | 'credit'; amount: Money };
+export type OpeningLine = { code: string; side: 'debit' | 'credit'; amount: Money; home?: Money };
 
 export type OpeningPlan = { date: string; lines: OpeningLine[]; debits: Money; credits: Money; difference: Money };
 

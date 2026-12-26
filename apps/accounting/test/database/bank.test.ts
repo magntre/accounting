@@ -13,7 +13,9 @@ import { planConversion, saveConversion } from '../../src/bank/conversion.ts';
 import { codingChoices } from '../../src/bank/choices.ts';
 import { listRefused } from '../../src/menu/refused.ts';
 import { shownPlan, submitUndo } from '../../src/bank/submit-coding.ts';
+import { submitOpening } from '../../src/books/submit-opening.ts';
 import { planReversal, saveReversal } from '../../src/books/reversal.ts';
+import { openingEntry } from '../../src/books/views.ts';
 import { linePage, linesById } from '../../src/bank/views.ts';
 import { planOpening, saveOpening, type Opening } from '../../src/books/opening-balances.ts';
 import { exit, run, type Host } from '../../src/commands.ts';
@@ -271,11 +273,45 @@ test('a foreign currency account takes its lines in that currency and carries th
   const opening = { date: '2026-03-31', currency: 'NZD', lines: [{ account, side: 'debit', amount: 100n }] } as unknown as Opening;
   const refusedOpening = await saveOpening(server, tenant, opening, { operator: 'operator' });
   assert.ok(typeof refusedOpening !== 'string');
-  assert.equal(refusedOpening.refused[0].code, 'not-built');
-  const bytes = Buffer.from('code,debit,credit\n190,1.00,');
-  const planned = await planOpening(server, tenant, { date: '2026-03-31', bytes, now: new Date() });
-  assert.ok('refused' in planned);
-  assert.deepEqual([planned.refused[0].code, planned.refused[0].row], ['not-built', 2]);
+  assert.equal(refusedOpening.refused[0].code, 'currency');
+});
+
+test('an opening balance in another currency is posted with its movement, and both are reversed', async () => {
+  const tenant = randomUUID();
+  await server.withTenant(tenant, async (client) => {
+    await client.query(`INSERT INTO books VALUES ('${tenant}', 'ledger', 'NZ', 'NZD', 'Pacific/Auckland')`);
+    await client.query(`INSERT INTO accounts (tenant_id, id, code, name, type, role) VALUES
+      ('${tenant}', gen_random_uuid(), '190', 'Dollars', 'asset', NULL),
+      ('${tenant}', gen_random_uuid(), '830', 'FX clearing', 'liability', 'fx_clearing'),
+      ('${tenant}', gen_random_uuid(), '970', 'Opening', 'equity', 'opening_balances')`);
+  });
+  const add = 'bank add --account 190 --label D --currency USD --first-date 2026-04-01';
+  assert.equal((await command(add, JSON.stringify(mapping), tenant))[0], exit.done);
+  const bytes = Buffer.from('code,debit,credit,currency,home_value\n190,1000.00,,USD,1600.00');
+  const plan = await planOpening(server, tenant, { date: '2026-03-31', bytes, now: new Date() });
+  assert.ok(!('refused' in plan));
+  const [, said] = await command('opening-balances --date 2026-03-31', bytes.toString(), tenant);
+  assert.match(said, /190: 1000\.00 USD, carried at 1600\.00 NZD/);
+  const submission = { tenant, user: 'user', date: '2026-03-31', bytes, difference: undefined, dryRun: true };
+  const shown = await submitOpening(server, null, submission);
+  assert.ok('lines' in shown);
+  assert.deepEqual(shown.lines[0], {
+    code: '190', side: 'debit', amount: { amount: '100000', currency: 'USD' }, home: { amount: '160000', currency: 'NZD' },
+  });
+  const id = await saveOpening(server, tenant, plan, { operator: 'operator' });
+  assert.ok(typeof id === 'string', JSON.stringify(id));
+  assert.equal(await saveOpening(server, tenant, plan, { operator: 'operator' }), id);
+  assert.deepEqual((await openingEntry(server, tenant))?.lines.map(({ home }) => home?.amount), ['160000', undefined, undefined, undefined]);
+  const revalued = { ...plan, lines: plan.lines.map((line) => (line.held ? { ...line, held: { ...line.held, home: 1n } } : line)) };
+  const other = await saveOpening(server, tenant, revalued, { operator: 'operator' });
+  assert.equal(typeof other === 'string' ? other : other.refused[0].code, 'opening_exists');
+  const held = () => inTenant(`SELECT sum(foreign_amount)::int AS usd, sum(home_amount)::int AS nzd FROM money_movements`, tenant);
+  assert.deepEqual(await held(), [{ usd: 100000, nzd: 160000 }]);
+  await postingStore(server, tenant).settle(id, { state: 'booked', entryId: 'opened' });
+  const original = await planReversal(server, tenant, 'acc:opening/1');
+  assert.ok(!('refused' in original), JSON.stringify(original));
+  assert.equal(typeof (await saveReversal(server, tenant, original)), 'string');
+  assert.deepEqual(await held(), [{ usd: 0, nzd: 0 }]);
 });
 
 test('a conversion codes one line of each account with one posting, and both are freed together', async () => {
