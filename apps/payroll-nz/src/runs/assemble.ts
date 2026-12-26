@@ -9,6 +9,7 @@ import type { PayFrequency } from '../../../../libs/payroll-nz/src/nz/rules/paye
 import { annualLeaveOf } from './annual-leave.ts';
 import { within } from '../records/cells.ts';
 import { holidaysOf } from './holidays.ts';
+import { rateAt, termsAt } from './day-pay.ts';
 import { minutesOf } from './minutes.ts';
 import { paidLeaveOf, type PaidByTheDay } from './paid-leave.ts';
 import type { Past } from './past.ts';
@@ -147,7 +148,7 @@ const notice = (rate: string): DeductionNotice['deduct'] => {
 
 type PayWorkedOut = { readonly pay: CalculatedPay; readonly alternativeDates: readonly CalendarDate[] };
 
-function payOf(employed: Employed, terms: Terms, request: RunRequest, facts: RunFacts): PayWorkedOut | string | undefined {
+function payOf(employed: Employed, request: RunRequest, facts: RunFacts): PayWorkedOut | string | undefined {
   const { frequency, from, to, payDate } = request;
   const { today, switchesOn } = facts;
   const hours = inPeriod(employed.hours, request);
@@ -155,13 +156,15 @@ function payOf(employed: Employed, terms: Terms, request: RunRequest, facts: Run
   if ([...hours, ...leave].some(({ approved }) => !approved)) return 'has hours or leave waiting for approval';
   if (hours.some(({ overtimeHundredths }) => overtimeHundredths > 0n)) return 'has overtime, and no rate for it is kept';
   if (employed.ends && employed.ends <= to) return 'ends in the period, and a run does not work out final pay yet';
-  if (terms.ratePer !== 'hour') return 'is not paid by the hour, which is all a run works out yet';
-  const paying = { rateCents: terms.rateCents, request, today, switchesOn };
+  if ([...employed.hours, ...employed.leave].some(({ date }) => !termsAt(employed, date))) {
+    return 'has hours or leave dated before any terms of employment';
+  }
+  const paying = { request, today, switchesOn };
   const holidays = holidaysOf(employed, paying);
   if (typeof holidays === 'string') return holidays;
   const stray = leave.find(({ kind, date, hundredths }) => kind === 'public-holiday' && hundredths !== 0n && !holidays.dates.has(date));
   if (stray) return `has a public holiday entered on ${stray.date}, which is not one: correct the leave`;
-  const annualLeave = annualLeaveOf(employed, terms, holidays, paying);
+  const annualLeave = annualLeaveOf(employed, holidays, paying);
   if (typeof annualLeave === 'string') return annualLeave;
   const paidLeave = paidLeaveOf(employed, holidays, paying);
   if (typeof paidLeave === 'string') return paidLeave;
@@ -190,7 +193,7 @@ function payOf(employed: Employed, terms: Terms, request: RunRequest, facts: Run
         name: employed.role,
         workedOn: date,
         minutes: minutesOf(ordinaryHundredths),
-        rate: nzd(terms.rateCents),
+        rate: rateAt(employed, date),
       })),
       ...holidays.lines,
       ...paidLeave,
@@ -221,22 +224,29 @@ export function assembleRun(request: RunRequest, facts: RunFacts): Assembled | {
   const noHours: string[] = [];
   for (const employed of facts.employments.filter((one) => paidOn(one, request))) {
     const known = employed.terms.filter(({ dated }) => dated <= request.to).sort((one, other) => one.dated.localeCompare(other.dated));
-    const terms = known.at(-1);
     const opening = employed.starts > request.from ? employed.starts : request.from;
     const changes = known.filter(({ dated }) => dated > opening);
     const during = [...known.filter(({ dated }) => dated <= opening).slice(-1), ...changes];
     const name = `${employed.employee} as ${employed.role}`;
-    if (!terms) {
+    if (!known.length) {
       refused.push(`${name}: has no terms of employment on record`);
       continue;
     }
     if (during.every(({ payCycle }) => payCycle !== request.frequency)) continue;
-    if (changes.length) {
-      refused.push(`${name}: has terms that change within the period`);
+    if (changes.length === known.length) {
+      refused.push(`${name}: has no terms of employment on record for the start of the period`);
+      continue;
+    }
+    if (during.some(({ payCycle }) => payCycle !== request.frequency)) {
+      refused.push(`${name}: changes pay cycle within the period: a run does not work that one out yet`);
+      continue;
+    }
+    if (during.some(({ ratePer }) => ratePer !== 'hour')) {
+      refused.push(`${name}: is not paid by the hour, which is all a run works out yet`);
       continue;
     }
     try {
-      const worked = payOf(employed, terms, request, facts);
+      const worked = payOf(employed, request, facts);
       if (typeof worked === 'string') refused.push(`${name}: ${worked}`);
       else if (!worked) {
         withoutHours.push(employed.id);

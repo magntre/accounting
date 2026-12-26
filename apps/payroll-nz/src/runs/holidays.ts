@@ -41,7 +41,7 @@ export function holidayDates(employed: Employed, request: Span, today: CalendarD
 }
 
 export function holidaysOf(employed: Employed, paying: Paying): Holidays | string {
-  const { request, today, rateCents } = paying;
+  const { request, today } = paying;
   const found = holidayDates(employed, request, today);
   if (typeof found === 'string') return found;
   const lines: Earning[] = [];
@@ -64,7 +64,7 @@ export function holidaysOf(employed: Employed, paying: Paying): Holidays | strin
       otherwiseWorking: answer,
       worksOnlyOnPublicHolidays: false,
       dayPay,
-      attendance: worked ? { kind: 'worked', time: dayAt(date, minutes, rateCents), otherPay: nzd(0n) } : { kind: 'did-not-work' },
+      attendance: worked ? { kind: 'worked', time: dayAt(employed, date, minutes), otherPay: nzd(0n) } : { kind: 'did-not-work' },
     });
     lines.push({ kind: 'leave', leave: 'public-holiday', takenOn: date, worked: Boolean(worked), minutes, amount: pay });
     if (alternativeHoliday) alternative.push(date);

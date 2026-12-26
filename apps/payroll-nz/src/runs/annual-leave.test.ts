@@ -182,6 +182,18 @@ test('an amount that does not share out evenly leaves what is over on the last d
   assert.deepEqual(lines.map(([, , amount]) => amount), [18_857n, 18_857n, 18_859n]);
 });
 
+test('each holiday is paid on the terms in force on its first day', () => {
+  const terms = [...steady.terms, { ...steady.terms[0]!, dated: day('2026-06-16'), rateCents: 3000n }];
+  const apart = { ...threeDays, terms, leave: annual('2026-06-15', '2026-06-18'), hours: shifts('2026-06-16', '2026-06-17', '2026-06-19') };
+  assert.deepEqual(paid(apart).lines.map(([, , amount]) => amount), [20_800n, 24_000n]);
+  assert.equal(paid(apart).gross, 20_800n + 24_000n * 4n);
+  const together = { ...apart, leave: annual('2026-06-15', '2026-06-16'), hours: shifts('2026-06-17', '2026-06-18', '2026-06-19') };
+  assert.deepEqual(paid(together).lines.map(([, , amount]) => amount), [20_800n, 20_800n]);
+  const { agreedWeek, ...unagreed } = terms[1]!;
+  assert.match(refusal({ ...apart, terms: [steady.terms[0]!, unagreed] }), /agree no working week/);
+  assert.deepEqual(paid({ ...threeDays, terms }).lines.map(([, , amount]) => amount), [20_800n, 20_800n, 20_800n]);
+});
+
 test('only whole days of annual holidays within the period are paid', () => {
   const [other] = annual('2026-06-18');
   const leave = [...threeDays.leave, { ...other!, hundredths: 0n }, ...annual('2026-06-22')];
@@ -270,6 +282,11 @@ test('steady hours: the part of a holiday in the next pay period uses the figure
   assert.deepEqual(asAtOf(second, fifthWeek), ['2026-06-25', '2026-06-25']);
 });
 
+test('the rest of a holiday keeps the terms of its first day when they change before that period ends', () => {
+  const terms = [...steady.terms, { ...raised, dated: day('2026-06-27') }];
+  assert.deepEqual(paid({ ...second, terms }, fifthWeek).lines.map(([, , amount]) => amount), [20_800n, 20_800n]);
+});
+
 test('a holiday paid in two runs already takes its figures from the first of them', () => {
   const third = {
     ...second,
@@ -320,6 +337,6 @@ test('the rest of a holiday is refused when the record does not carry it', () =>
   assert.match(refusal({ ...second, taken: paidInFirstWeek(['2026-06-25', '2026-06-26'], 50_000n) }, fifthWeek), /paid more for the start/);
   const { agreedWeek: _, ...unagreed } = steady.terms[0]!;
   const noWeek = [unagreed, raised];
-  assert.match(refusal({ ...second, terms: noWeek }, fifthWeek), /started when the terms agreed no working week/);
+  assert.match(refusal({ ...second, terms: noWeek }, fifthWeek), /agree no working week/);
   assert.match(refusal({ ...second, past: history(fifthWeek.from, gross(12, 104_000n, 100_000n), 51) }, fifthWeek), /does not go back to 2025-06-23/);
 });

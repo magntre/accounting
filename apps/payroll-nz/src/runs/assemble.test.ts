@@ -73,9 +73,10 @@ test('anything waiting for approval or not worked out yet refuses the run and sa
   assert.match(refusal({ hours: [{ ...first!, overtimeHundredths: 100n }] }), /overtime/);
   assert.match(refusal({ hours: [shift('2027-03-01', 733n)] }), /steps of 0\.05/);
   assert.match(refusal({ ends: day('2027-03-07') }), /final pay/);
-  for (const payCycle of ['weekly', 'monthly'] as const) {
-    assert.match(refusal({ terms: [...cook.terms, { ...cook.terms[0]!, dated: day('2027-03-03'), payCycle }] }), /change within/);
-  }
+  assert.match(refusal({ terms: [...cook.terms, { ...cook.terms[0]!, dated: day('2027-03-03'), payCycle: 'monthly' }] }), /changes pay cycle within the period/);
+  assert.match(refusal({ terms: [{ ...cook.terms[0]!, payCycle: 'monthly' }, { ...cook.terms[0]!, dated: day('2027-03-03') }] }), /changes pay cycle within the period/);
+  assert.match(refusal({ starts: day('2027-03-03'), terms: [{ ...cook.terms[0]!, dated: day('2027-03-03') }] }), /before any terms/);
+  assert.match(refusal({ terms: [...cook.terms, { ...cook.terms[0]!, dated: day('2027-03-03'), ratePer: 'year' }] }), /not paid by the hour/);
   assert.match(refusal({ terms: [{ ...cook.terms[0]!, ratePer: 'year' }] }), /by the hour/);
   assert.match(refusal({ terms: [] }), /no terms/);
   assert.match(refusal({ declarations: [] }), /no tax code declaration/);
@@ -150,13 +151,16 @@ test('the first and last day of the period are in it, and what waits outside it 
   assert.deepEqual(result.pays[0]!.hoursIds, ['h2027-03-01', 'h2027-03-07']);
 });
 
-test('terms from the first day of the period apply to it, and terms from its last day change within it', () => {
+test('terms that change within the period apply from the day they are dated', () => {
   const from = (dated: string) => run({ terms: [...cook.terms, { ...cook.terms[0]!, dated: day(dated), rateCents: 3100n }] });
   const first = from('2027-03-01');
   assert.ok('pays' in first, JSON.stringify('refused' in first && first.refused));
   assert.equal(first.pays[0]!.pay.gross.minor, 74_400n);
-  const last = from('2027-03-07');
-  assert.match('refused' in last ? last.refused.join() : '', /change within/);
+  for (const [dated, gross] of [['2027-03-02', 73_600n], ['2027-03-03', 72_800n], ['2027-03-07', 72_000n]] as const) {
+    const changed = from(dated);
+    assert.ok('pays' in changed, dated);
+    assert.equal(changed.pays[0]!.pay.gross.minor, gross, dated);
+  }
 });
 
 test('employment on the first or last day counts, later terms do not, and a period over new year sees both years', () => {
@@ -174,7 +178,39 @@ test('the first terms of someone who starts within the period are not a change w
     run({ starts: day('2027-03-03'), terms: [{ ...cook.terms[0]!, dated: day(dated) }], hours: [shift('2027-03-03')] });
   for (const dated of ['2027-03-02', '2027-03-03']) assert.ok('pays' in starter(dated), dated);
   const later = starter('2027-03-04');
-  assert.match('refused' in later ? later.refused.join() : '', /change within/);
+  assert.match('refused' in later ? later.refused.join() : '', /no terms of employment on record for the start/);
+});
+
+test('a day of paid leave is paid at the rate of the terms in force on it', () => {
+  const [terms] = sinceLastYear.terms;
+  const changed = [terms!, { ...terms!, dated: day('2027-03-03'), rateCents: 3100n }];
+  const sick = run(
+    { ...sinceLastYear, terms: changed, hours: [shift('2027-03-01')], leave: ['2027-03-02', '2027-03-04'].map((date) => ({ id: `l${date}`, date: day(date), kind: 'sick' as const, approved: true, hundredths: 800n })) },
+    {},
+    { switchesOn: undefined },
+  );
+  assert.ok('pays' in sick, JSON.stringify('refused' in sick && sick.refused));
+  assert.deepEqual(sick.pays[0]!.pay.lines.flatMap((line) => (line.kind === 'leave' && line.leave === 'sick' ? [line.amount.minor] : [])), [24_000n, 24_800n]);
+});
+
+test('a day of leave takes the hours of the work pattern in force on it', () => {
+  const [terms] = sinceLastYear.terms;
+  const changed = [terms!, { ...terms!, dated: day('2027-03-03'), workPattern: 'mon=8 tue=8 wed=8 thu=4 fri=8' }];
+  const sick = run(
+    { ...sinceLastYear, terms: changed, hours: [shift('2027-03-01')], leave: ['2027-03-02', '2027-03-04'].map((date) => ({ id: `l${date}`, date: day(date), kind: 'sick' as const, approved: true })) },
+    {},
+    { switchesOn: undefined },
+  );
+  assert.ok('pays' in sick, JSON.stringify('refused' in sick && sick.refused));
+  assert.deepEqual(sick.pays[0]!.pay.lines.flatMap((line) => (line.kind === 'leave' && line.leave === 'sick' ? [line.amount.minor] : [])), [24_000n, 12_000n]);
+});
+
+test('a public holiday is paid at the rate of the terms in force on it', () => {
+  const [terms] = sinceLastYear.terms;
+  const changed = [terms!, { ...terms!, dated: day('2027-01-02'), rateCents: 3100n }];
+  const newYear = run({ ...sinceLastYear, terms: changed, hours: [] }, { from: day('2026-12-29'), to: day('2027-01-04'), payDate: day('2027-01-05') }, { today: day('2027-01-05'), switchesOn: undefined });
+  assert.ok('pays' in newYear, JSON.stringify('refused' in newYear && newYear.refused));
+  assert.deepEqual(newYear.pays[0]!.pay.lines.flatMap((line) => (line.kind === 'leave' ? [line.amount.minor] : [])), [24_000n, 24_800n]);
 });
 
 test('a run with nobody to pay says who has no hours, and a rate of nought per cent cannot be read', () => {

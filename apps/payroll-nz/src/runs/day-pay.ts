@@ -9,17 +9,16 @@ import { averageOf } from './past.ts';
 const names = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 
 export type Paying = {
-  readonly rateCents: bigint;
   readonly request: RunRequest;
   readonly today: CalendarDate;
   readonly switchesOn: CalendarDate | undefined;
 };
 
-const patternAt = ({ terms }: Employed, date: CalendarDate) =>
+export const termsAt = ({ terms }: Employed, date: CalendarDate) =>
   terms
     .filter(({ dated }) => dated <= date)
     .sort((one, other) => one.dated.localeCompare(other.dated))
-    .at(-1)?.workPattern;
+    .at(-1);
 
 function patternHours(pattern: string | undefined, date: CalendarDate): bigint | undefined {
   const part = pattern?.split(' ').find((one) => one.startsWith(`${names[weekday(date)]}=`));
@@ -30,24 +29,26 @@ function patternHours(pattern: string | undefined, date: CalendarDate): bigint |
 
 export const otherwiseWorking = (employed: Employed, date: CalendarDate, today: CalendarDate) =>
   working(
-    proposed(date, { workPattern: patternAt(employed, date), starts: employed.starts, today, worked: new Set() }),
+    proposed(date, { workPattern: termsAt(employed, date)?.workPattern, starts: employed.starts, today, worked: new Set() }),
     employed.answers.get(date)?.working,
   );
 
 export const timingOf = (employed: Employed, { from }: RunRequest) => ({ employedSince: employed.starts, leavePayPeriodStartsOn: from });
 
-export const dayAt = (date: CalendarDate, minutes: bigint, rateCents: bigint) => ({
+export const rateAt = (employed: Employed, date: CalendarDate) => nzd(termsAt(employed, date)!.rateCents);
+
+export const dayAt = (employed: Employed, date: CalendarDate, minutes: bigint) => ({
   date,
-  hours: [{ minutes, rate: nzd(rateCents), penalRate: nzd(0n) }],
+  hours: [{ minutes, rate: rateAt(employed, date), penalRate: nzd(0n) }],
 });
 
 export function hoursOfTheDay(employed: Employed, date: CalendarDate, worked?: bigint): bigint | string {
-  const hundredths = worked ?? employed.answers.get(date)?.hundredths ?? patternHours(patternAt(employed, date), date);
+  const hundredths = worked ?? employed.answers.get(date)?.hundredths ?? patternHours(termsAt(employed, date)?.workPattern, date);
   if (hundredths !== undefined) return minutesOf(hundredths);
   return `${date} would be a working day but the terms set no hours for it: say first what its hours would be`;
 }
 
-export function dayNotWorked(employed: Employed, date: CalendarDate, minutes: bigint, { rateCents, request, switchesOn }: Paying): Money | string {
+export function dayNotWorked(employed: Employed, date: CalendarDate, minutes: bigint, { request, switchesOn }: Paying): Money | string {
   if (employed.answers.get(date)?.average) return averageOf(employed.past, { starts: employed.starts, switchesOn, from: request.from });
-  return relevantDailyPay(timingOf(employed, request), dayAt(date, minutes, rateCents), nzd(0n));
+  return relevantDailyPay(timingOf(employed, request), dayAt(employed, date, minutes), nzd(0n));
 }
