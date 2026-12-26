@@ -1,16 +1,18 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { shownPermissions } from '../../../../libs/api/src/routes.ts';
 import { listedAt, menu, sectionAt, visibleMenu } from './menu.ts';
 
 test('every page sits under its section, once, with a permission', () => {
   const paths = menu.flatMap((section) => section.pages.map((page) => page.path));
   assert.equal(new Set(paths).size, paths.length);
+  const own: Record<string, string> = { 'settings/journals': 'journals.read', 'settings/close': 'books.closes.read', 'reports/compare': 'reports.compare.read', 'reports/currency-position': 'reports.fx_position.read' };
+  for (const permission of Object.values(own)) assert.ok((shownPermissions as readonly string[]).includes(permission), permission);
   for (const section of menu) {
     assert.ok(section.pages.length > 0, section.id);
     for (const page of section.pages) {
       assert.ok(page.path.startsWith(`${section.id}/`), page.path);
-      const own: Record<string, string> = { 'settings/journals': 'journals.read', 'settings/close': 'books.closes.read', 'reports/compare': 'reports.compare.read' };
       assert.equal(page.permission, own[page.path] ?? `${section.id}.read`, page.path);
     }
   }

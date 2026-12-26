@@ -57,7 +57,7 @@ const faults: Record<string, string> = {
   books_moved: 'the books have changed since this was prepared. Reject it, or ask the assistant to prepare it again',
 };
 
-function shortRate(quoted: string): string {
+export function shortRate(quoted: string): string {
   const [whole, fraction = ''] = quoted.split('.');
   return `${whole}.${fraction.replace(/0+$/, '').padEnd(4, '0')}`;
 }
