@@ -5,7 +5,7 @@ import type { ContactDetail, ContactDetails, ContactList, ContactRow, DocumentRo
 import { isTenant as isUuid, type Database } from '../database/database.ts';
 import { shown, type Held } from '../documents/pages.ts';
 import { refused, type Refused } from '../refusal.ts';
-import { newestOfParty } from '../reports/owed.ts';
+import { openOfContact } from '../reports/owed.ts';
 import { record, type Actor } from '../users/events.ts';
 import { readPurchases, readSales, type Permission } from '../web/permissions.ts';
 import { badDetail, contactNamed, lockContacts, tidyName } from './contacts.ts';
@@ -67,18 +67,20 @@ async function stored(client: PoolClient, tenant: string, id: string, lock = '')
   return rows.at(0);
 }
 
-export async function findContact(database: Database, tenant: string, id: string): Promise<ContactDetail | undefined> {
+export async function findContact(
+  database: Database,
+  tenant: string,
+  id: string,
+  most = documentsAContact,
+): Promise<ContactDetail | undefined> {
   if (!isUuid(id)) return undefined;
   return database.withTenant(tenant, async (client) => {
     const found = await stored(client, tenant, id);
     if (!found) return undefined;
-    const { rows } = await client.query<Held & { open: boolean }>(
-      newestOfParty,
-      [tenant, everyDate, tidyName(found.name), documentsAContact + 1],
-    );
-    const listed = rows.slice(0, documentsAContact).filter((row) => row.open);
+    const { rows } = await client.query<Held>(openOfContact, [tenant, everyDate, id, most + 1]);
+    const listed = rows.slice(0, most);
     const of = (kind: Held['kind']): DocumentRow[] => listed.filter((row) => row.kind === kind).map(shown);
-    return { id, ...found, sales: of('invoice'), purchases: of('bill'), more: rows.length > documentsAContact };
+    return { id, ...found, sales: of('invoice'), purchases: of('bill'), more: rows.length > most };
   });
 }
 

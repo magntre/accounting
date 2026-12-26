@@ -70,14 +70,16 @@ after(async () => {
 test('open items are stored once, with their tax and no posting, and are only marked as removed', async () => {
   const shown = await planItems(server, mine, file('115.00'));
   assert.ok(!('refused' in shown));
-  assert.deepEqual([shown.added.length, shown.totals.payable, shown.opening.payable], [1, 11500n, 10000n]);
+  assert.deepEqual([shown.added.length, shown.totals.payable, shown.opening.payable, shown.contacts], [1, 11500n, 10000n, 1]);
   assert.deepEqual(await listItems(server, mine), []);
 
   const saved = await saveItems(server, mine, file('115.00'), who);
   assert.ok(!('refused' in saved));
   const again = await saveItems(server, mine, file('115.00'), who);
   assert.ok(!('refused' in again));
-  assert.deepEqual([again.added.length, again.known], [0, 1]);
+  assert.deepEqual([again.added.length, again.known, again.contacts], [0, 1, 0]);
+  const linked = 'SELECT c.name FROM documents d JOIN contacts c ON c.tenant_id = d.tenant_id AND c.id = d.contact_id';
+  assert.deepEqual(await inTenant(linked), [{ name: 'Someone' }]);
   const mapping = judgeItemsMapping(
     '{"all":"bill","number":"No","party":"Who","date":{"column":"On"},"account":"A","code":"C","gross":"G","tax":"T","supply_info":"H"}',
   ) as ItemsMapping;

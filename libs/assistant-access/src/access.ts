@@ -2,7 +2,7 @@ import { generateKeyPairSync, randomBytes } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import Provider, { errors } from 'oidc-provider';
 import { adapters } from './adapters.ts';
-import type { Ended, Store } from './store.ts';
+import { digestOf, type Ended, type Store } from './store.ts';
 
 export type Settings = {
   issuer: string;
@@ -197,7 +197,8 @@ export function assistantAccess(settings: Settings) {
       const token = await provider.AccessToken.find(value);
       if (!token || token.aud !== resource || !(await settings.active(token.accountId))) return undefined;
       if (!(await provider.Grant.find(token.grantId))) return undefined;
-      return { account: token.accountId, client: token.clientId, scopes: (token.scope ?? '').split(' ') };
+      const connection = digestOf(token.grantId).toString('hex');
+      return { account: token.accountId, client: token.clientId, scopes: (token.scope ?? '').split(' '), connection };
     },
   };
 }

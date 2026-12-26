@@ -4,21 +4,24 @@ CREATE INDEX invoice_payments_of_posting ON invoice_payments (tenant_id, posting
 
 CREATE OR REPLACE FUNCTION remove_document() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
-  IF NEW.settled_on IS DISTINCT FROM OLD.settled_on
-    AND to_jsonb(NEW) - 'settled_on' - 'party_key' = to_jsonb(OLD) - 'settled_on' - 'party_key'
-  THEN
+  IF NEW.settled_on IS DISTINCT FROM OLD.settled_on AND to_jsonb(NEW) - 'settled_on' = to_jsonb(OLD) - 'settled_on' THEN
     IF NEW.settled_on IS DISTINCT FROM settled_day(OLD) THEN
       RAISE EXCEPTION 'the settled day of a document is what its payments add up to';
     END IF;
     RETURN NEW;
   END IF;
   IF OLD.source_id IS NULL AND NEW.source_id IS NOT NULL THEN
-    IF OLD.kind <> 'invoice' OR OLD.removed_at IS NOT NULL
-      OR to_jsonb(NEW) - 'source_id' - 'party_key' IS DISTINCT FROM to_jsonb(OLD) - 'source_id' - 'party_key'
+    IF OLD.kind <> 'invoice' OR OLD.removed_at IS NOT NULL OR (OLD.contact_id IS NOT NULL AND NEW.contact_id IS NULL)
+      OR to_jsonb(NEW) - 'source_id' - 'contact_id' IS DISTINCT FROM to_jsonb(OLD) - 'source_id' - 'contact_id'
     THEN
       RAISE EXCEPTION 'only a live invoice takes the id of its sender';
     END IF;
-  ELSIF to_jsonb(NEW) - 'removed_at' - 'party_key' IS DISTINCT FROM to_jsonb(OLD) - 'removed_at' - 'party_key' OR OLD.removed_at IS NOT NULL THEN
+  ELSIF OLD.contact_id IS NULL AND NEW.contact_id IS NOT NULL THEN
+    IF to_jsonb(NEW) - 'contact_id' IS DISTINCT FROM to_jsonb(OLD) - 'contact_id' THEN
+      RAISE EXCEPTION 'a document takes its contact once, and nothing else with it';
+    END IF;
+    RETURN NEW;
+  ELSIF to_jsonb(NEW) - 'removed_at' IS DISTINCT FROM to_jsonb(OLD) - 'removed_at' OR OLD.removed_at IS NOT NULL THEN
     RAISE EXCEPTION 'a document is only marked as removed, once';
   END IF;
   IF EXISTS (SELECT FROM allocations a

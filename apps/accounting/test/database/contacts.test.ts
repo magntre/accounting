@@ -5,6 +5,8 @@ import pg from 'pg';
 import { Database } from '../../src/database/database.ts';
 import { loadMigrations, migrate } from '../../src/database/migrations.ts';
 import { contactFromName, keepContact, type Contact } from '../../src/invoices/contacts.ts';
+import { openOfContact } from '../../src/reports/owed.ts';
+import { documentList } from '../../src/documents/pages.ts';
 import { addContact, changeContact, findContact, listContacts, readDetails, type By } from '../../src/invoices/directory.ts';
 
 const name = `test_${randomUUID().replaceAll('-', '')}`;
@@ -94,8 +96,8 @@ test('a contact is added once by name, found with its open documents, and change
     );
     for (const [id, number, party] of [[other, 'B-2', 'another'], [removed, 'B-3', 'Sample Supplies'], [sale, 'I-1', 'Sample Supplies'], [settled, 'B-4', 'Sample Supplies']]) {
       await client.query(
-        "INSERT INTO documents (tenant_id, id, kind, number, party, document_date, currency, removed_at) VALUES ($1, $2, $6, $3, $4, '2027-04-01', 'NZD', $5)",
-        [tenant, id, number, party, id === removed ? by.now : null, id === sale ? 'invoice' : 'bill'],
+        "INSERT INTO documents (tenant_id, id, kind, number, party, document_date, currency, removed_at) VALUES ($1, $2, $6, $3, $4, $7, 'NZD', $5)",
+        [tenant, id, number, party, id === removed ? by.now : null, id === sale ? 'invoice' : 'bill', id === settled ? '2027-04-02' : '2027-04-01'],
       );
       if (id === settled) continue;
       await client.query(
@@ -103,9 +105,14 @@ test('a contact is added once by name, found with its open documents, and change
         [tenant, id, account],
       );
     }
+    await client.query("UPDATE documents SET contact_id = $2 WHERE tenant_id = $1 AND party <> 'another'", [tenant, made.id]);
+    const newest = await client.query(openOfContact, [tenant, '9999-12-31', made.id, 1]);
+    assert.deepEqual(newest.rows.map((row) => row.id), [[bill, sale].sort()[1]]);
   });
   const found = (await findContact(server, tenant, made.id))!;
   assert.deepEqual([found.sales.map((row) => row.id), found.purchases.map((row) => [row.id, row.owing.amount])], [[sale], [[bill, '11500']]]);
+  const capped = (await findContact(server, tenant, made.id, 1))!;
+  assert.deepEqual([capped.sales.length + capped.purchases.length, capped.more, found.more], [1, true, false]);
   assert.equal(await findContact(server, randomUUID(), made.id), undefined);
 
   const change = { seen: found.changedAt, details: { ...details('Sample Supplies'), email: 'accounts@example.com' } };
@@ -126,4 +133,9 @@ test('a contact is added once by name, found with its open documents, and change
   await server.withTenant(tenant, (client) => keepContact(client, tenant, { sourceId: 'c-9', changedAt: 1n, ...details('From elsewhere') }));
   const sent = (await listContacts(server, tenant, { search: 'elsewhere' })).contacts[0]!;
   assert.equal(await refusal(tenant, sent.id, 'Third'), 'from_sender');
+
+  const seen = { seen: changed.changedAt, details: details('Renamed Goods') };
+  assert.deepEqual(await changeContact(server, tenant, made.id, seen, by), { id: made.id });
+  const searched = await documentList(server, tenant, 'bill', { search: 'renamed g' });
+  assert.deepEqual(searched.documents.map((row) => row.id), [bill]);
 });

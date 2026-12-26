@@ -3,6 +3,7 @@ import type { PoolClient } from 'pg';
 import type { BillDraft, BillDraftFields, BillDraftLine } from '../../../../libs/api/src/routes.ts';
 import { isTenant as isUuid, type Database } from '../database/database.ts';
 import { isDate } from '../dates.ts';
+import { sameName } from '../invoices/contacts.ts';
 import { record, type Action, type Actor } from '../users/events.ts';
 
 export type Context = { by: Actor; now: Date };
@@ -68,6 +69,9 @@ export const fieldsOf = ({ id, revision, ...fields }: BillDraft): BillDraftField
   lines: fields.lines.map((line) => read(line, lineShapes)!),
 });
 
+const supplying = `SELECT id FROM contacts WHERE tenant_id = $1 AND ${sameName('name')} = ${sameName('$3')}
+  ORDER BY source_id NULLS FIRST, id LIMIT 1`;
+
 async function open(client: PoolClient, tenant: string, id: string, lock = ''): Promise<BillDraft | undefined> {
   const { rows } = await client.query<BillDraft>(
     `SELECT ${draftColumns} FROM bill_drafts WHERE tenant_id = $1 AND id = $2 AND discarded_at IS NULL AND approved_at IS NULL ${lock}`,
@@ -82,8 +86,8 @@ const noted = (client: PoolClient, tenant: string, action: Action, subject: stri
 export async function createDraft(database: Database, tenant: string, id: string, fields: BillDraftFields, context: Context): Promise<Saved> {
   return database.withTenant(tenant, async (client) => {
     const { rowCount } = await client.query(
-      `INSERT INTO bill_drafts (tenant_id, id, supplier, number, bill_date, due_date, currency, reference, note, lines, created_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) ON CONFLICT DO NOTHING`,
+      `INSERT INTO bill_drafts (tenant_id, id, supplier, number, bill_date, due_date, currency, reference, note, lines, created_at, contact_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, (${supplying})) ON CONFLICT DO NOTHING`,
       [tenant, id, ...values(fields), context.now],
     );
     if (rowCount) await noted(client, tenant, 'bill_drafted', id, context);
@@ -108,7 +112,7 @@ export async function changeDraft(
     if (draft.revision !== revision) return { refused: 'changed' };
     await client.query(
       `UPDATE bill_drafts SET revision = revision + 1, supplier = $3, number = $4, bill_date = $5, due_date = $6,
-         currency = $7, reference = $8, note = $9, lines = $10 WHERE tenant_id = $1 AND id = $2`,
+         currency = $7, reference = $8, note = $9, lines = $10, contact_id = (${supplying}) WHERE tenant_id = $1 AND id = $2`,
       [tenant, id, ...values(fields)],
     );
     await noted(client, tenant, 'bill_draft_changed', id, context);

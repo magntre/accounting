@@ -46,7 +46,7 @@ export const plainFiles: PlainFile[] = [
   {
     name: 'plain/2-contacts.csv',
     about:
-      'People and businesses sent by a connected system or typed when a bank line was coded. A name entered only on an invoice or bill is in the file of those.',
+      'People and businesses of the books: added by hand, sent by a connected system, or named on an invoice, a bill or a bank line.',
     columns: [
       ['name', 'The name.'],
       ['email', 'Email address.'],

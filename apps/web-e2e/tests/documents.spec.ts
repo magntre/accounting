@@ -36,8 +36,9 @@ test('an invoice opens from its row by keyboard, to its lines and payments', asy
   await page.route(`**/api/sales/invoices/${invoice.id}`, (route) => route.fulfill({ json: detail }));
   const asked: string[] = [];
   await page.route('**/api/sales/invoices?*', (route) => {
-    asked.push(new URL(route.request().url()).search);
-    return route.fulfill({ json: { documents: [], next: null } });
+    const { search } = new URL(route.request().url());
+    asked.push(search);
+    return route.fulfill({ json: { documents: search.startsWith('?show=all') ? [invoice] : [], next: null } });
   });
   await page.clock.setFixedTime(new Date('2026-08-10T02:00:00Z'));
   await page.goto('/sales/invoices');
@@ -54,12 +55,18 @@ test('an invoice opens from its row by keyboard, to its lines and payments', asy
   await page.getByRole('searchbox').fill('');
   await page.getByRole('searchbox').press('Enter');
   await expect(page).toHaveURL('/sales/invoices');
-  await expect(page.getByRole('cell', { name: 'Due 20 Jul, 21 days overdue' })).toBeVisible();
+  await expect(page.getByRole('cell', { name: '20 Jul 21 days overdue' })).toBeVisible();
+  await page.getByRole('link', { name: 'All' }).press('Enter');
+  await expect(page.getByRole('link', { name: 'All' })).toHaveAttribute('aria-current', 'true');
+  await page.getByRole('searchbox').fill('1042');
+  await page.getByRole('searchbox').press('Enter');
+  await expect(page).toHaveURL('/sales/invoices?show=all&search=1042');
   await page.getByRole('link', { name: 'Harbour Cafe' }).press('Enter');
   await expect(page.getByRole('heading', { name: 'Invoice INV-1042 Harbour Cafe' })).toBeVisible();
   await expect(page.getByText('115.00 NZD still owed to you, of 230.00.')).toBeVisible();
   await expect(page.getByRole('table', { name: 'Lines' })).toContainText('Catering');
   await expect(page.getByRole('table', { name: 'Payments' })).toContainText('Bank line of 10 Jul');
+  await expect(page).toHaveURL(`/sales/invoices/${invoice.id}?show=all&search=1042`);
   await page.getByRole('main').getByRole('link', { name: 'Invoices' }).press('Enter');
-  await expect(page).toHaveURL('/sales/invoices');
+  await expect(page).toHaveURL('/sales/invoices?show=all&search=1042');
 });

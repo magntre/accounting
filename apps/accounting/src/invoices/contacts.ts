@@ -93,6 +93,15 @@ export async function contactFromName(client: PoolClient, tenant: string, name: 
   return rows[0]!.id;
 }
 
+export async function unnamed(client: PoolClient, tenant: string, names: string[]): Promise<number> {
+  const { rows } = await client.query<{ count: number }>(
+    `SELECT count(*)::int AS count FROM (SELECT DISTINCT ${sameName('n')} AS key FROM unnest($2::text[]) n) given
+     WHERE NOT EXISTS (SELECT FROM contacts c WHERE c.tenant_id = $1 AND ${sameName('c.name')} = given.key)`,
+    [tenant, names],
+  );
+  return rows[0]!.count;
+}
+
 export function judgeContact(stored: Contact, given: Contact): ContactOutcome {
   if (given.changedAt < stored.changedAt) return 'STALE';
   return values(given) === values(stored) ? 'UNCHANGED' : 'STORED';
