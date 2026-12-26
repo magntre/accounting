@@ -295,7 +295,7 @@ export type BankLine = {
   description: string;
   excluded: string | null;
   held: boolean;
-  coding: { state: 'pending' | 'booked' | 'conflicted' } | null;
+  coding: { state: 'pending' | 'booked' | 'conflicted'; late?: true } | null;
   files: number;
 };
 

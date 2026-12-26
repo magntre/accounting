@@ -67,7 +67,13 @@ the account it was answered for. A `before` that is no such value answers 400;
 an account the tenant does not have answers 404.
 
 `coding` is `null` for a line with no coding that counts, and otherwise holds the
-`state` of its posting: `pending`, `booked` or `conflicted`. A coding the ledger
+`state` of its posting: `pending`, `booked` or `conflicted`. It also has `late`,
+`true`, when what it books in a foreign currency account is dated before money
+that had already been taken out of that account when it was coded; otherwise the
+key is absent. A line of a home currency account has it too where its coding
+takes money from a foreign currency account. It goes when the posting that took
+the money out is undone, refused or conflicted.
+A coding the ledger
 refused no longer counts: `GET /api/bank/lines/{line}/coding` still shows it.
 The plan and the save answer a refusal with the reasons `bank code` gives as
 `error.details`, with status 409 for `coded` and `plan_changed` and 400 for the

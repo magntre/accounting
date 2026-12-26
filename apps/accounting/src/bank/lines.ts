@@ -6,6 +6,7 @@ import { record, type Actor } from '../users/events.ts';
 import type { BankAccount } from './accounts.ts';
 import { classify, heldDays, type Stored, type Verdict } from './duplicates.ts';
 import { positionIn, type Line } from './statement.ts';
+import { markLate } from './views.ts';
 
 export type Sorted = Line & { verdict: Verdict; chosen: boolean };
 export type Imported = { lines: Sorted[]; upload?: string };
@@ -21,6 +22,7 @@ export type StoredLine = {
   gone: boolean;
   changed: boolean;
   coded: string | null;
+  late: boolean;
 };
 
 const current = `bank_lines l
@@ -116,7 +118,7 @@ export async function importStatement(
 
 export async function storedLines(database: Database, tenant: string, account: string): Promise<StoredLine[]> {
   return database.withTenant(tenant, async (client) => {
-    const { rows } = await client.query<Omit<StoredLine, 'amount'> & { amount: string }>(
+    const { rows } = await client.query<Omit<StoredLine, 'amount' | 'late'> & { amount: string }>(
       `SELECT l.id, l.upload_id AS upload, v.line_date::text AS date, v.amount::text AS amount, v.description,
          l.excluded_reason AS excluded, l.held, l.gone_at IS NOT NULL AS gone,
          EXISTS (SELECT FROM bank_matches m JOIN bank_line_versions c
@@ -130,7 +132,7 @@ export async function storedLines(database: Database, tenant: string, account: s
        ORDER BY v.line_date, l.created_at, coalesce(l.position, l.file_row, 0), l.id`,
       [tenant, account],
     );
-    return rows.map((row) => ({ ...row, amount: BigInt(row.amount) }));
+    return markLate(client, tenant, rows.map((row) => ({ ...row, amount: BigInt(row.amount) })));
   });
 }
 

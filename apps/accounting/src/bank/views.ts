@@ -9,6 +9,7 @@ export type ListedLine = Place & {
   excluded: string | null;
   held: boolean;
   coding: 'pending' | 'booked' | 'conflicted' | null;
+  late: boolean;
   files: number;
 };
 
@@ -18,6 +19,36 @@ export const current = `NOT EXISTS (SELECT FROM bank_line_versions n
 export const listed = `bank_line_versions v JOIN bank_lines l ON l.tenant_id = v.tenant_id AND l.id = v.line_id
   JOIN bank_accounts b ON b.tenant_id = v.tenant_id AND b.id = v.bank_account_id
   LEFT JOIN bank_matches m ON m.tenant_id = l.tenant_id AND m.line_id = l.id AND m.released_at IS NULL`;
+
+const datedBeforeTaken = `WITH mine AS (
+    SELECT m.line_id AS line, v.account_id AS account, v.currency, v.moved_on AS day, p.created_at AS at
+    FROM bank_matches m
+    JOIN money_movements v ON v.tenant_id = m.tenant_id AND v.posting_id = m.posting_id
+    JOIN postings p ON p.tenant_id = m.tenant_id AND p.id = m.posting_id
+    WHERE m.tenant_id = $1 AND m.line_id = ANY($2::uuid[]) AND m.released_at IS NULL),
+  oldest AS (SELECT account, currency, min(day) AS day FROM mine GROUP BY account, currency),
+  moves AS (
+    SELECT account, currency, day, false AS taken, line, at FROM mine
+    UNION ALL
+    SELECT v.account_id, v.currency, v.moved_on, true, NULL, p.created_at
+    FROM oldest o
+    JOIN money_movements v ON v.tenant_id = $1 AND v.account_id = o.account AND v.currency = o.currency AND v.moved_on > o.day
+    JOIN postings p ON p.tenant_id = v.tenant_id AND p.id = v.posting_id
+    WHERE v.foreign_amount < 0
+      AND p.kind <> 'reversal' AND p.state NOT IN ('refused', 'conflicted')
+      AND NOT EXISTS (SELECT FROM postings undone WHERE undone.tenant_id = p.tenant_id
+        AND undone.reverses_posting_id = p.id AND undone.state NOT IN ('refused', 'conflicted')))
+  SELECT DISTINCT line AS id FROM (
+    SELECT line, taken, at,
+      min(at) FILTER (WHERE taken) OVER (PARTITION BY account, currency ORDER BY day DESC, taken) AS first_taken
+    FROM moves) ordered
+  WHERE NOT taken AND first_taken < at`;
+
+export async function markLate<Row extends { id: string }>(client: PoolClient, tenant: string, lines: Row[]) {
+  const { rows } = await client.query<{ id: string }>(datedBeforeTaken, [tenant, lines.map(({ id }) => id)]);
+  const late = new Set(rows.map(({ id }) => id));
+  return lines.map((line) => ({ ...line, late: late.has(line.id) }));
+}
 
 const newestFirst = 'v.line_date DESC, l.created_at DESC, coalesce(l.position, l.file_row, 0) DESC, l.id DESC';
 
@@ -45,12 +76,12 @@ const posted = 'LEFT JOIN postings p ON p.tenant_id = m.tenant_id AND p.id = m.p
 
 export async function linesById(database: Database, tenant: string, ids: string[]): Promise<ListedLine[]> {
   return database.withTenant(tenant, async (client) => {
-    const { rows } = await client.query<ListedLine>(
+    const { rows } = await client.query<Omit<ListedLine, 'late'>>(
       `SELECT ${columns} FROM ${listed} ${posted}
        WHERE v.tenant_id = $1 AND l.id = ANY($2::uuid[]) AND ${current} ORDER BY v.line_date, l.created_at, l.id`,
       [tenant, ids],
     );
-    return rows;
+    return markLate(client, tenant, rows);
   });
 }
 
@@ -80,7 +111,7 @@ export async function linePage(
       if (!placed.rows.length) return undefined;
       skipped = placed.rows[0].above - (placed.rows[0].above % pageSize);
     }
-    const { rows } = await client.query<ListedLine>(
+    const { rows } = await client.query<Omit<ListedLine, 'late'>>(
       `SELECT ${columns}
        FROM ${listed} ${posted}
        WHERE ${inList}
@@ -93,6 +124,6 @@ export async function linePage(
       [tenant, account, before?.date ?? null, before?.id ?? null, pageSize + 1, openOnly, skipped],
     );
     const counted = !openOnly || before ? undefined : (await lineCounts(client, tenant, account))[0] ?? { open: 0, held: 0 };
-    return { ...pageOf(rows), open: counted?.open ?? null, held: counted?.held ?? null, newer: skipped > 0 };
+    return { ...pageOf(await markLate(client, tenant, rows)), open: counted?.open ?? null, held: counted?.held ?? null, newer: skipped > 0 };
   });
 }

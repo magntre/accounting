@@ -245,6 +245,19 @@ test('a foreign currency account takes its lines in that currency and carries th
       SELECT tenant_id, '${spent.id}', id, 'USD', '2026-04-02', 1, 1, ${rate} FROM accounts WHERE code = '400'`, tenant), broken);
   }
 
+  const backdated = await saveCoding(server, tenant, same as string, [{ account: '400', amount: '-2.00' }], who);
+  assert.ok('id' in backdated, JSON.stringify(backdated));
+  const [, listing] = await command('bank lines --account 190', '', tenant);
+  assert.deepEqual(listing.split('\n').filter((row) => row.includes('taken out')).map((row) => row.split(' ')[0]), [same]);
+  await command('bank import --account 190 --save', 'Date,Amount,Payee\n02/04/2026,-1.00,Level', tenant);
+  const [{ line: level }] = await inTenant(`SELECT line_id AS line FROM bank_line_versions WHERE amount = -100`, tenant);
+  const sameDate = await saveCoding(server, tenant, level as string, [{ account: '400', amount: '-1.00' }], who);
+  assert.ok('id' in sameDate, JSON.stringify(sameDate));
+  const marked = await linesById(server, tenant, [same as string, level as string, shop, client]);
+  assert.deepEqual(marked.filter((line) => line.late).map((line) => line.id), [same]);
+  for (const { id } of [sameDate, backdated]) await postingStore(server, tenant).settle(id, { state: 'refused', refusal: 'PERIOD_LOCKED' });
+  assert.deepEqual((await linesById(server, tenant, [same as string])).map((line) => line.late), [false]);
+
   const undo = async (key: string) => {
     const original = await planReversal(server, tenant, key);
     assert.ok(!('refused' in original));
@@ -265,6 +278,10 @@ test('a foreign currency account takes its lines in that currency and carries th
   assert.equal(refusalOf(await feeWithin(1)), 'unsettled');
   assert.ok('lines' in (await sameDay()));
   await settle(back as string);
+  const afterUndo = await saveCoding(server, tenant, same as string, [{ account: '400', amount: '-2.00' }], who);
+  assert.ok('id' in afterUndo, JSON.stringify(afterUndo));
+  assert.deepEqual((await linesById(server, tenant, [same as string])).map((line) => line.late), [false]);
+  await postingStore(server, tenant).settle(afterUndo.id, { state: 'refused', refusal: 'PERIOD_LOCKED' });
   assert.equal(typeof (await undo(received.key)), 'string');
   assert.deepEqual(await movements(), [{ usd: 0, nzd: 0 }]);
   await command('bank import --account 190 --save', 'Date,Amount,Payee\n02/04/2026,4.00,Clash', tenant);
@@ -273,6 +290,21 @@ test('a foreign currency account takes its lines in that currency and carries th
   assert.ok('id' in clashed, JSON.stringify(clashed));
   await postingStore(server, tenant).settle(clashed.id, { state: 'conflicted', entryId: 'held' });
   assert.equal(refusalOf(await feeWithin(4)), 'overdrawn');
+
+  const uncounted = [randomUUID(), randomUUID()];
+  await inTenant(`INSERT INTO postings (tenant_id, id, kind, external_id, posting_date, reverses_posting_id)
+    VALUES ('${tenant}', '${uncounted[0]}', 'journal', 'acc:journal/held', '2026-04-03', NULL),
+      ('${tenant}', '${uncounted[1]}', 'reversal', 'acc:journal/back', '2026-04-03', '${posting}')`, tenant);
+  await inTenant(`UPDATE postings SET state = 'conflicted' WHERE id = '${uncounted[0]}'`, tenant);
+  for (const id of uncounted) {
+    await inTenant(`INSERT INTO money_movements (tenant_id, posting_id, account_id, currency, moved_on, foreign_amount, home_amount)
+      SELECT tenant_id, '${id}', id, 'USD', '2026-04-03', -1, -1 FROM accounts WHERE code = '190'`, tenant);
+  }
+  await command('bank import --account 190 --save', 'Date,Amount,Payee\n02/04/2026,6.00,Later', tenant);
+  const [{ line: later }] = await inTenant(`SELECT line_id AS line FROM bank_line_versions WHERE amount = 600`, tenant);
+  const counted = await saveCoding(server, tenant, later as string, [{ account: '200', amount: '6.00' }], who);
+  assert.ok('id' in counted, JSON.stringify(counted));
+  assert.deepEqual((await linesById(server, tenant, [later as string])).map((line) => line.late), [false]);
 
   const opening = { date: '2026-03-31', currency: 'NZD', lines: [{ account, side: 'debit', amount: 100n }] } as unknown as Opening;
   const refusedOpening = await saveOpening(server, tenant, opening, { operator: 'operator' });
