@@ -18,6 +18,7 @@ export const exportedTables = [
   'bank_matches',
   'bank_pending',
   'bank_uploads',
+  'bill_drafts',
   'books',
   'contacts',
   'deliveries',

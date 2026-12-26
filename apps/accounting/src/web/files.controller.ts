@@ -6,7 +6,7 @@ import { addFile, attachFile, detachFile, fileParts, findFile, linkedFiles, used
 import { file } from './books.controller.ts';
 import { ApiError } from './errors.ts';
 import { Needs } from './needs.ts';
-import { addLineFiles, readFiles, removeLineFiles } from './permissions.ts';
+import { addLineFiles, readFiles, removeLineFiles, writeDrafts } from './permissions.ts';
 import { noteFailure, type Response } from './response.ts';
 import type { SignedInRequest } from './session.controller.ts';
 import { fileRefused, leavePlace, TakesFile } from './uploads.ts';
@@ -16,6 +16,7 @@ export const fileQuota = Symbol('file quota');
 const nearly = 0.8;
 
 const onLine = (id: string): Target => ({ kind: 'bank_line', id });
+const onDraft = (id: string): Target => ({ kind: 'draft', id });
 
 function named(header: unknown): string {
   try {
@@ -45,37 +46,25 @@ export class FilesController {
     return { usedBytes: used, quotaBytes: this.#quota, nearlyFull: used >= this.#quota * nearly };
   }
 
-  async #linked(tenant: string, line: string) {
-    const files = await linkedFiles(this.#database, tenant, onLine(line));
+  async #linked(tenant: string, target: Target) {
+    const files = await linkedFiles(this.#database, tenant, target);
     if (!files) throw new ApiError('not_found');
     return files;
   }
 
-  @Get(routes.bankLineFiles)
-  @Needs(readFiles)
-  async list(@Req() request: SignedInRequest, @Param('line') line: string): Promise<LineFiles> {
-    const { tenant } = request.session!;
-    return { files: await this.#linked(tenant, line), storage: await this.#storage(tenant) };
+  async #list(tenant: string, target: Target): Promise<LineFiles> {
+    return { files: await this.#linked(tenant, target), storage: await this.#storage(tenant) };
   }
 
-  @Post(routes.bankLineFiles)
-  @HttpCode(200)
-  @Needs(addLineFiles)
-  @TakesFile()
-  async add(
-    @Req() request: SignedInRequest,
-    @Param('line') line: string,
-    @Headers(fileNameHeader) header: unknown,
-    @Body() body: unknown,
-  ): Promise<FileAdded> {
+  async #add(request: SignedInRequest, target: Target, header: unknown, body: unknown): Promise<FileAdded> {
     try {
       const { tenant, user } = request.session!;
       const context = { by: { user }, now: new Date() };
       const given = { name: named(header), content: file(body) };
-      await this.#linked(tenant, line);
+      await this.#linked(tenant, target);
       const added = await addFile(this.#database, tenant, given, this.#quota, context);
       if ('refused' in added) throw fileRefused(added.refused);
-      const attached = await attachFile(this.#database, tenant, added.id, onLine(line), context);
+      const attached = await attachFile(this.#database, tenant, added.id, target, context);
       if ('refused' in attached) throw new ApiError('not_found');
       return { id: added.id, added: added.added, storage: await this.#storage(tenant) };
     } finally {
@@ -83,14 +72,53 @@ export class FilesController {
     }
   }
 
+  async #remove(request: SignedInRequest, target: Target, id: string): Promise<object> {
+    const { tenant, user } = request.session!;
+    if (!(await this.#linked(tenant, target)).some((found) => found.id === id)) throw new ApiError('not_found');
+    await detachFile(this.#database, tenant, id, target, { by: { user }, now: new Date() });
+    return {};
+  }
+
+  @Get(routes.bankLineFiles)
+  @Needs(readFiles)
+  list(@Req() request: SignedInRequest, @Param('line') line: string): Promise<LineFiles> {
+    return this.#list(request.session!.tenant, onLine(line));
+  }
+
+  @Post(routes.bankLineFiles)
+  @HttpCode(200)
+  @Needs(addLineFiles)
+  @TakesFile()
+  add(@Req() request: SignedInRequest, @Param('line') line: string, @Headers(fileNameHeader) header: unknown, @Body() body: unknown): Promise<FileAdded> {
+    return this.#add(request, onLine(line), header, body);
+  }
+
   @Post(routes.bankLineFileRemove)
   @HttpCode(200)
   @Needs(removeLineFiles)
-  async remove(@Req() request: SignedInRequest, @Param('line') line: string, @Param('file') id: string): Promise<object> {
-    const { tenant, user } = request.session!;
-    if (!(await this.#linked(tenant, line)).some((found) => found.id === id)) throw new ApiError('not_found');
-    await detachFile(this.#database, tenant, id, onLine(line), { by: { user }, now: new Date() });
-    return {};
+  remove(@Req() request: SignedInRequest, @Param('line') line: string, @Param('file') id: string): Promise<object> {
+    return this.#remove(request, onLine(line), id);
+  }
+
+  @Get(routes.purchaseDraftFiles)
+  @Needs(readFiles)
+  draftFiles(@Req() request: SignedInRequest, @Param('id') draft: string): Promise<LineFiles> {
+    return this.#list(request.session!.tenant, onDraft(draft));
+  }
+
+  @Post(routes.purchaseDraftFiles)
+  @HttpCode(200)
+  @Needs(writeDrafts)
+  @TakesFile()
+  addToDraft(@Req() request: SignedInRequest, @Param('id') draft: string, @Headers(fileNameHeader) header: unknown, @Body() body: unknown): Promise<FileAdded> {
+    return this.#add(request, onDraft(draft), header, body);
+  }
+
+  @Post(routes.purchaseDraftFileRemove)
+  @HttpCode(200)
+  @Needs(writeDrafts)
+  removeFromDraft(@Req() request: SignedInRequest, @Param('id') draft: string, @Param('file') id: string): Promise<object> {
+    return this.#remove(request, onDraft(draft), id);
   }
 
   @Get(routes.fileContent)

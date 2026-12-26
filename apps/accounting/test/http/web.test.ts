@@ -99,7 +99,7 @@ const client = {
     if (text.startsWith('SELECT count(*)::int AS count FROM postings')) return (counted.push(values), { rows: [{ count: 3 }] });
     if (text.startsWith('SELECT DISTINCT ON (rate_date)')) return (asked.push(values!.slice(1, 3)), { rows: [rate] });
     if (text.startsWith('SELECT DISTINCT ON (currency')) return { rows: [rate] };
-    if (text.startsWith('INSERT INTO files')) inserted = values!;
+    if (text.startsWith('INSERT INTO files') || text.startsWith('INSERT INTO bill_drafts')) inserted = values!;
     if (text.startsWith('INSERT INTO events')) recorded.push(values!);
     if (text.startsWith('INSERT INTO') || text.startsWith('SELECT pg_advisory')) writes.push(text.split(' ', 3).join(' '));
     return { rows: [], rowCount: 1 };
@@ -256,9 +256,17 @@ test('every route is listed with its permission', () => {
     ['GET /api/sales/invoices/:id', 'sales.read'],
     ['GET /api/purchases/bills', 'purchases.read'],
     ['GET /api/purchases/bills/:id', 'purchases.read'],
+    ['GET /api/purchases/drafts', 'purchases.read'],
+    ['GET /api/purchases/drafts/:id', 'purchases.read'],
+    ['POST /api/purchases/drafts', 'purchases.drafts.write'],
+    ['POST /api/purchases/drafts/:id', 'purchases.drafts.write'],
+    ['POST /api/purchases/drafts/:id/discard', 'purchases.drafts.write'],
     ['GET /api/bank/lines/:line/files', 'files.read'],
     ['POST /api/bank/lines/:line/files', 'bank.lines.files.add'],
     ['POST /api/bank/lines/:line/files/:file/remove', 'bank.lines.files.remove'],
+    ['GET /api/purchases/drafts/:id/files', 'files.read'],
+    ['POST /api/purchases/drafts/:id/files', 'purchases.drafts.write'],
+    ['POST /api/purchases/drafts/:id/files/:file/remove', 'purchases.drafts.write'],
     ['GET /api/files/:id', 'files.read'],
     ['GET /api/rates', 'rates.read'],
     ['POST /api/rates/import', 'rates.import'],
@@ -1031,6 +1039,18 @@ test('a file goes onto a bank line with its cleaned name, and is downloaded as a
     [headers['content-type'], headers['content-length'], headers['content-disposition'], headers['content-security-policy'], headers['x-content-type-options']],
     ['application/pdf', '8', "attachment; filename*=UTF-8''a%20%27b%27.pdf", "default-src 'none'; frame-ancestors 'none'; sandbox", 'nosniff'],
   );
+});
+
+test('a draft bill holds only fields that were checked, whatever the body also carries', async () => {
+  const post = (letter: string, body: object) =>
+    send('POST', '/api/purchases/drafts', { ...asSession(letter), ...json }, JSON.stringify(body));
+  const bad = { id: randomUUID(), fields: { supplier: 7 } };
+  await post('draft-extra', bad);
+  assert.equal(inserted.includes(7), false);
+  assert.equal(inserted[2], null);
+  assert.equal((await post('draft-typed', { id: randomUUID(), supplier: 7 })).status, 400);
+  assert.equal((await post('draft-id', { id: 'one' })).status, 400);
+  assert.equal((await send('GET', '/api/purchases/drafts?after=1', asSession('draft-after'))).status, 400);
 });
 
 test('only a file that is on the line is taken off it', async () => {

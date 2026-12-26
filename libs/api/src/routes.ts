@@ -40,6 +40,11 @@ export const routes = {
   salesInvoice: 'api/sales/invoices/:id',
   purchaseBills: 'api/purchases/bills',
   purchaseBill: 'api/purchases/bills/:id',
+  purchaseDrafts: 'api/purchases/drafts',
+  purchaseDraft: 'api/purchases/drafts/:id',
+  purchaseDraftDiscard: 'api/purchases/drafts/:id/discard',
+  purchaseDraftFiles: 'api/purchases/drafts/:id/files',
+  purchaseDraftFileRemove: 'api/purchases/drafts/:id/files/:file/remove',
   owed: 'api/reports/owed',
   owedExport: 'api/reports/owed/export',
   reportLines: 'api/reports/lines',
@@ -642,6 +647,29 @@ export type DocumentRow = {
 };
 
 export type DocumentList = { documents: DocumentRow[]; next: string | null };
+
+export type BillDraftLine = {
+  description: string | null;
+  account: string | null;
+  amount: string | null;
+  taxCode: string | null;
+  tax: string | null;
+};
+
+export type BillDraftFields = {
+  supplier: string | null;
+  number: string | null;
+  date: string | null;
+  dueDate: string | null;
+  currency: string | null;
+  reference: string | null;
+  note: string | null;
+  lines: BillDraftLine[];
+};
+
+export type BillDraft = BillDraftFields & { id: string; revision: number };
+
+export type BillDraftList = { drafts: BillDraft[]; next: string | null };
 
 export type DocumentPayment = {
   date: string;

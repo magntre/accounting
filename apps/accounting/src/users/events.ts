@@ -44,6 +44,9 @@ export const actions = [
   'file_added',
   'file_attached',
   'file_detached',
+  'bill_drafted',
+  'bill_draft_changed',
+  'bill_draft_discarded',
 ] as const;
 export type Action = SignInAction | AuthenticatorAction | (typeof actions)[number];
 
