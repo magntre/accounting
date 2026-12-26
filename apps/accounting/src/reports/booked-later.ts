@@ -15,6 +15,8 @@ export type LateRow = {
   debit: string;
 };
 
+export const bookedAfter = `p.true_date <= $2 AND p.posting_date > $2 AND p.state IN ('pending', 'booked')`;
+
 export async function lateRows(client: PoolClient, tenant: string, date: Day): Promise<LateRow[]> {
   const { rows } = await client.query<LateRow>(
     `SELECT a.id AS account, a.role, b.account_id IS NOT NULL AS bank, a.code, a.name,
@@ -24,7 +26,7 @@ export async function lateRows(client: PoolClient, tenant: string, date: Day): P
      JOIN posting_lines l ON l.tenant_id = p.tenant_id AND l.posting_id = p.id
      JOIN accounts a ON a.tenant_id = l.tenant_id AND a.id = l.account_id
      LEFT JOIN bank_accounts b ON b.tenant_id = a.tenant_id AND b.account_id = a.id
-     WHERE p.tenant_id = $1 AND p.true_date <= $2 AND p.posting_date > $2 AND p.state IN ('pending', 'booked')
+     WHERE p.tenant_id = $1 AND ${bookedAfter}
        AND (b.account_id IS NOT NULL OR a.role IN ('receivable', 'payable', 'tax'))
      GROUP BY a.tenant_id, a.id, b.account_id, p.tenant_id, p.id, l.currency
      ORDER BY a.code, p.true_date, p.posting_date, p.created_at, p.id, l.currency`,
