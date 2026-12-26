@@ -171,16 +171,19 @@ export const plainFiles: PlainFile[] = [
       ['working day', 'yes or no.'],
       ['reason', 'Why, as written by who confirmed it.'],
       ['confirmed by', 'Their name.'],
+      ['hours of the day', 'The hours said to be paid for it, or empty where none were said.'],
+      ['average daily pay', 'yes when average daily pay was chosen for it, otherwise no.'],
     ],
     values: [],
     query: `SELECT e.code, e.name, m.role, t.day::text AS date, CASE WHEN t.working THEN 'yes' ELSE 'no' END AS working,
+        t.pay_hundredths AS length, CASE WHEN t.average_pay THEN 'yes' ELSE 'no' END AS average,
         t.reason, u.name AS "confirmedBy"
       FROM working_day_answers t ${ofEmployment}
       JOIN users u ON u.tenant_id = t.tenant_id AND u.id = t.confirmed_by
       WHERE t.tenant_id = $1
         AND NOT EXISTS (SELECT FROM working_day_answers n WHERE n.tenant_id = t.tenant_id AND n.replaces = t.id)
       ORDER BY t.day, e.code, m.role, t.id`,
-    row: (row) => [...named(row), text(row['date']), text(row['working']), text(row['reason']), text(row['confirmedBy'])],
+    row: (row) => [...named(row), text(row['date']), text(row['working']), text(row['reason']), text(row['confirmedBy']), row['length'] === null ? '' : hours(row['length']), text(row['average'])],
   },
 ];
 

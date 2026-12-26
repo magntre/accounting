@@ -1,6 +1,11 @@
 import type { PoolClient } from 'pg';
-import { parseDate, type CalendarDate } from '../../../../libs/payroll-nz/src/run/dates.ts';
+import { addDays, parseDate, type CalendarDate } from '../../../../libs/payroll-nz/src/run/dates.ts';
+import type { CalculatedPay } from '../../../../libs/payroll-nz/src/nz/calc/pay-run.ts';
+import type { PaymentKind } from '../../../../libs/payroll-nz/src/nz/calc/earnings.ts';
 import type { Away, Declared, Employed, RunFacts, Terms, Worked } from './assemble.ts';
+import type { Past } from './past.ts';
+import { readBack } from './stored.ts';
+import { leaveRulesFor } from '../../../../libs/payroll-nz/src/nz/calc/leave-timing.ts';
 
 type Dated<T, K extends keyof T> = Omit<T, K> & Record<K, string>;
 
@@ -19,8 +24,10 @@ export async function runFacts(client: PoolClient, tenant: string, from: Calenda
     `SELECT employment_id AS "employmentId", dated::text AS dated, rate_cents::text AS rate, rate_per AS "ratePer",
        pay_cycle AS "payCycle", work_pattern AS "workPattern" FROM terms WHERE tenant_id = $1`,
   );
-  const answers = await rows<{ employmentId: string; date: string; working: boolean }>(
-    `SELECT d.employment_id AS "employmentId", d.day::text AS date, d.working FROM working_day_answers d
+  const answers = await rows<{ employmentId: string; date: string; working: boolean; hundredths: number | null; average: boolean }>(
+    `SELECT d.employment_id AS "employmentId", d.day::text AS date, d.working, d.pay_hundredths AS hundredths,
+       d.average_pay AS average
+     FROM working_day_answers d
      WHERE d.tenant_id = $1 AND d.day BETWEEN $2::date - 7 AND $3
        AND NOT EXISTS (SELECT FROM working_day_answers n WHERE n.tenant_id = d.tenant_id AND n.replaces = d.id)`,
     [tenant, from, to],
@@ -41,6 +48,9 @@ export async function runFacts(client: PoolClient, tenant: string, from: Calenda
     [tenant, from, to],
   );
   const leave = await rows<Dated<Away, 'date'> & { employmentId: string }>(current('leave', 'taken_on', 'r.kind'), [tenant, from, to]);
+
+  const averaging = answers.filter(({ average }) => average).map(({ employmentId }) => employmentId);
+  const past = await pastOf(rows, tenant, from, current, averaging);
 
   return {
     today: on ?? parseDate(employer!.today),
@@ -82,7 +92,106 @@ export async function runFacts(client: PoolClient, tenant: string, from: Calenda
       leave: leave
         .filter((one) => one.employmentId === id)
         .map(({ id: record, date, kind, approved }) => ({ id: record, date: parseDate(date), kind, approved })),
-      answers: new Map(answers.filter((one) => one.employmentId === id).map((one) => [parseDate(one.date), one.working])),
+      answers: new Map(
+        answers
+          .filter((one) => one.employmentId === id)
+          .map(({ date, working, hundredths, average }) => [
+            parseDate(date),
+            { working, average, ...(hundredths !== null && { hundredths: BigInt(hundredths) }) },
+          ]),
+      ),
+      past: past(id),
     })),
+  };
+}
+
+type Rows = <T>(text: string, values?: unknown[]) => Promise<T[]>;
+type Current = (records: 'hours' | 'leave', day: 'worked_on' | 'taken_on', columns: string) => string;
+
+const longestPeriodDays = 31;
+
+async function pastOf(
+  rows: Rows,
+  tenant: string,
+  from: CalendarDate,
+  current: Current,
+  employmentIds: string[],
+): Promise<(employmentId: string) => Past> {
+  if (!employmentIds.length) return () => ({ opening: [], openingDays: [], runs: [], records: [] });
+  const { dailyPayWindowDays } = leaveRulesFor({ employedSince: from, leavePayPeriodStartsOn: from });
+  const since = addDays(from, -dailyPayWindowDays);
+  const range = [tenant, since, addDays(from, -1), employmentIds];
+  const withWholePeriods = [tenant, addDays(since, -longestPeriodDays), addDays(from, -1), employmentIds];
+  const opening = await rows<{
+    employmentId: string;
+    periodStart: string;
+    periodEnd: string;
+    earnedOn: string;
+    kind: PaymentKind;
+    amount: string;
+    contractual: boolean;
+    regular: boolean;
+  }>(
+    `SELECT employment_id AS "employmentId", period_start::text AS "periodStart", period_end::text AS "periodEnd",
+       earned_on::text AS "earnedOn", kind, amount_cents::text AS amount, contractual, regular
+     FROM opening_pay WHERE tenant_id = $1 AND period_end BETWEEN $2 AND $3 AND employment_id = ANY($4)`,
+    range,
+  );
+  const openingDays = await rows<{ employmentId: string; date: string }>(
+    `SELECT employment_id AS "employmentId", worked_on::text AS date FROM opening_days
+     WHERE tenant_id = $1 AND worked_on BETWEEN $2 AND $3 AND employment_id = ANY($4)`,
+    withWholePeriods,
+  );
+  const runs = await rows<{ employmentId: string; periodFrom: string; periodTo: string; pay: string; hoursIds: string[]; leaveIds: string[] }>(
+    `SELECT p.employment_id AS "employmentId", r.period_from::text AS "periodFrom", r.period_to::text AS "periodTo",
+       p.pay::text AS pay,
+       p.hours_ids::text[] AS "hoursIds", p.leave_ids::text[] AS "leaveIds"
+     FROM pay_run_pays p
+     JOIN pay_runs r ON r.tenant_id = p.tenant_id AND r.id = p.run_id
+     JOIN pay_run_approvals a ON a.tenant_id = r.tenant_id AND a.run_id = r.id
+     WHERE p.tenant_id = $1 AND r.period_to BETWEEN $2 AND $3 AND p.employment_id = ANY($4)
+       AND NOT EXISTS (SELECT FROM pay_runs n WHERE n.tenant_id = r.tenant_id AND n.replaces = r.id)`,
+    range,
+  );
+  const records = await rows<{ employmentId: string; id: string; date: string }>(
+    `SELECT id, "employmentId", date FROM (
+       SELECT id, "employmentId", date FROM (${current('hours', 'worked_on', 'r.ordinary_hundredths + r.overtime_hundredths AS length')}) h
+         WHERE length > 0
+       UNION ALL SELECT id, "employmentId", date FROM (${current('leave', 'taken_on', "r.hours_hundredths AS length, r.kind")}) l
+         WHERE length > 0 AND kind <> 'unpaid'
+     ) worked WHERE "employmentId" = ANY($4)`,
+    withWholePeriods,
+  );
+  const byEmployment = <T extends { employmentId: string }>(all: T[]) => Map.groupBy(all, (one) => one.employmentId);
+  const [openingOf, daysOf, runsOf, recordsOf] = [
+    byEmployment(opening),
+    byEmployment(openingDays),
+    byEmployment(runs),
+    byEmployment(records),
+  ] as const;
+  return (id) => {
+    return {
+      opening: (openingOf.get(id) ?? []).map(({ periodStart, periodEnd, earnedOn, kind, amount, contractual, regular }) => ({
+        periodStart: parseDate(periodStart),
+        periodEnd: parseDate(periodEnd),
+        earnedOn: parseDate(earnedOn),
+        kind,
+        amountCents: BigInt(amount),
+        contractual,
+        regular,
+      })),
+      openingDays: (daysOf.get(id) ?? []).map(({ date }) => parseDate(date)),
+      runs: (runsOf.get(id) ?? []).map(({ periodFrom, periodTo, pay, hoursIds, leaveIds }) => {
+        const { gross, lines } = readBack<CalculatedPay>(pay);
+        return {
+          periodFrom: parseDate(periodFrom),
+          periodTo: parseDate(periodTo),
+          grossCents: gross.minor,
+          recordIds: [...hoursIds, ...leaveIds],
+          leaveDays: lines.flatMap((line) => (line.kind === 'leave' && line.takenOn && line.amount.minor > 0n ? [line.takenOn] : [])),
+        };
+      }),
+      records: (recordsOf.get(id) ?? []).map(({ id: record, date }) => ({ id: record, date: parseDate(date) })),
+    };
   };
 }

@@ -87,7 +87,13 @@ export function dayRoutes(database: Database): Record<string, Route> {
       needs: 'leave.approve',
       act: async (request, response, session) => {
         const body = fields(request.body);
-        const answer = { ...day(body), working: flag(body['working']), reason: text(body['reason']) };
+        const answer = {
+          ...day(body),
+          working: flag(body['working']),
+          reason: text(body['reason']),
+          ...(body['payHundredths'] !== undefined && { payHundredths: hundredths(body['payHundredths']) }),
+          ...(body['averagePay'] !== undefined && { averagePay: flag(body['averagePay']) }),
+        };
         json(response, done(await answerWorkingDay(database, session, answer)), 201);
       },
     },

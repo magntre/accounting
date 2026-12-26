@@ -1,0 +1,67 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { parseDate as day } from '../../../../libs/payroll-nz/src/run/dates.ts';
+import { averageOf, type Past } from './past.ts';
+
+const of = { starts: day('2020-01-06'), switchesOn: day('2027-03-01'), from: day('2027-03-22') };
+
+const opening = (periodStart: string, periodEnd: string, amountCents: bigint) => ({
+  periodStart: day(periodStart),
+  periodEnd: day(periodEnd),
+  earnedOn: day(periodEnd),
+  amountCents,
+  kind: 'time-worked' as const,
+  contractual: true,
+  regular: true,
+});
+
+const past: Past = {
+  opening: [opening('2026-06-01', '2026-06-07', 3_192_000n)],
+  openingDays: Array.from({ length: 7 }, (_, index) => day(`2026-06-0${index + 1}`)),
+  runs: [],
+  records: [],
+};
+
+const cents = (change: Partial<Past> = {}, when: Partial<typeof of> = {}) => {
+  const result = averageOf({ ...past, ...change }, { ...of, ...when });
+  return typeof result === 'string' ? result : result.minor;
+};
+
+test('average daily pay is the gross of the year before the period over the days worked or on paid leave in it', () => {
+  assert.equal(cents(), 456_000n);
+  assert.equal(cents({ opening: [...past.opening, opening('2026-03-16', '2026-03-22', 999n)] }), 456_000n);
+  const run = { periodFrom: day('2027-03-15'), periodTo: day('2027-03-21'), grossCents: 8_000n, recordIds: ['h', 'l'], leaveDays: [day('2027-03-20')] };
+  const records = [
+    { id: 'h', date: day('2027-03-19') },
+    { id: 'l', date: day('2027-03-19') },
+  ];
+  assert.equal(cents({ runs: [run], records }), 355_556n);
+});
+
+test('a pay period that began before the year counts whole, its pay and its days', () => {
+  const straddling = {
+    opening: [opening('2026-03-16', '2026-03-29', 10_000n)],
+    openingDays: ['2026-03-16', '2026-03-24'].map(day),
+  };
+  assert.equal(cents(straddling), 5_000n);
+  const earnedBefore = { ...straddling, opening: [{ ...straddling.opening[0]!, earnedOn: day('2026-03-20') }] };
+  assert.equal(cents(earnedBefore), 5_000n);
+});
+
+test('a gap in the past is refused and named', () => {
+  assert.match(String(cents({ opening: [] })), /no pay from before the switch/);
+  assert.match(String(cents({ openingDays: [] })), /no days of work behind the pay of the period to 2026-06-07/);
+  const also = (change: object) => ({ opening: [...past.opening, { ...opening('2026-07-06', '2026-07-12', 100n), ...change }] });
+  assert.match(String(cents(also({ kind: 'paid-leave' }))), /no days of work behind the pay of the period to 2026-07-12/);
+  assert.equal(cents(also({ amountCents: 0n })), 456_000n);
+  assert.equal(typeof cents(also({ kind: 'other-pay' })), 'bigint');
+  assert.match(String(cents({ records: [{ id: 'h', date: day('2027-03-02') }] })), /2027-03-02 are in no approved pay run/);
+  assert.equal(cents({ records: [{ id: 'h', date: day('2026-03-22') }] }), 456_000n);
+  assert.match(String(cents({ records: [{ id: 'h', date: day('2026-03-23') }] })), /in no approved pay run/);
+  assert.throws(() => cents({}, { starts: day('2027-03-24') }), /no earnings to average/);
+});
+
+test('someone who started after the switch needs nothing from before it', () => {
+  const run = { periodFrom: day('2027-03-08'), periodTo: day('2027-03-14'), grossCents: 30_000n, recordIds: [], leaveDays: [day('2027-03-10'), day('2027-03-11')] };
+  assert.equal(cents({ opening: [], openingDays: [], runs: [run] }, { starts: day('2027-03-08') }), 15_000n);
+});
