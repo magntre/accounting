@@ -282,6 +282,8 @@ test('every route is listed with its permission', () => {
     ['GET /api/bank/lines/:line/choices', 'bank.coding.read'],
     ['POST /api/bank/lines/:line/coding/plan', 'bank.coding.plan'],
     ['POST /api/bank/lines/:line/coding/proposal', 'bank.coding.prepare'],
+    ['POST /api/proposals/:proposal/confirm', 'bank.coding.save'],
+    ['POST /api/proposals/:proposal/reject', 'bank.coding.save'],
     ['POST /api/bank/lines/:line/coding', 'bank.coding.save'],
     ['POST /api/bank/lines/:line/coding/undo', 'bank.coding.undo'],
     ['GET /api/bank/lines/:line/coding', 'bank.coding.read'],
@@ -610,6 +612,7 @@ test('a coding needs its parts and its plan, and a line of the tenant', async ()
   assert.deepEqual(codeOf(await post('Q', `${path}/plan`, '{"parts":[]}')), [400, 'refused']);
   const unplanned = '{"parts":[{"account":"1","amount":"1"}]}';
   assert.deepEqual(codeOf(await post('X', path, unplanned)), [400, 'bad_request']);
+  assert.deepEqual(codeOf(await post('X', `/api/proposals/${randomUUID()}/confirm`, '{}')), [400, 'bad_request']);
   assert.deepEqual(codeOf(await post('Z', `${path}/plan`, 'a', 'text/csv')), [415, 'unsupported_media_type']);
   const unknown = await send('GET', path, { cookie: `__Host-session=${'V'.repeat(43)}` });
   assert.deepEqual(codeOf(unknown), [404, 'not_found']);

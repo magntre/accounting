@@ -58,7 +58,7 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
               Reference: {{ now.error.requestId }}
             }
           </app-notice>
-          <p><button type="button" (click)="store.load()">Try again</button></p>
+          <p><button type="button" (click)="load()">Try again</button></p>
         }
         @case ('ready') {
           @if (!now.account) {
@@ -178,6 +178,10 @@ export class BankLinesComponent {
   protected readonly amount = formatAmount;
 
   constructor() {
+    this.load();
+  }
+
+  protected load(): void {
     void this.store.load().then(() => this.#point());
   }
 

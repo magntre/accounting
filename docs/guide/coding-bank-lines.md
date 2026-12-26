@@ -14,8 +14,14 @@ the top of **Lines to code** leads there.
 3. In **Account or document**, type an account's code or name, such as `500` or
    `Rent`, and pick it.
 4. If you are registered for GST, choose the **Tax code**.
-5. Press **Show what will be booked**. Read the two sides of the entry.
-6. Press **Book**.
+5. If you want it kept with the line, type who was paid or who paid in **Paid
+   to** or **Received from**, and a note. Both can be left empty. A name your
+   contacts do not have is added to them when you book. The page fills in the
+   name from an earlier line that reads the same, so check it.
+6. Press **Show what will be booked**. Read the two sides of the entry.
+7. Press **Book**.
+
+Open a coded line to read what was booked, with its name and note.
 
 ## Tax codes
 
@@ -70,8 +76,8 @@ Before the first one, ask the person who runs the server to add the rates and to
 set the two accounts this needs ([operator
 guide](../operator/bank-accounts-and-coding.md#lines-in-a-foreign-currency)).
 
-**Show what will be booked** lists amounts in both currencies, and does not yet
-name which is which. The rows for the bank account are in its currency; the rows
+**Show what will be booked** names the currency of each row and gives the
+exchange rate used. The rows for the bank account are in its currency; the rows
 for the accounts you chose are in NZ dollars, and a clearing account appears in
 both. When money goes out, a row for
 exchange gains and losses can appear: the money was worth more or less when it

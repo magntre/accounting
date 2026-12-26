@@ -30,6 +30,7 @@ applied: it never overwrites a key, a secret or `config.json`. To `pg_hba.conf`
 it only adds the lines for accounting when they are missing. Each
 run stops accounting and the ledger and recreates the core, so plan for a short
 interruption.
+Before an update, read [updating, and going back](../docs/operator/updating.md).
 
 The core's `config.json` holds each caller's secret only as its SHA-384 digest
 in base64url without padding, which the core's `secret-digest` command prints.
@@ -52,7 +53,7 @@ MAGNTRE_HOME=/etc/magntre MAGNTRE_CA=/etc/magntre/ca \
 
 `setup` writes the installation's tenant id to `tenant` in `MAGNTRE_HOME` and
 grants accounting that tenant of the ledger. Create its books and run the other
-[commands](../docs/operator/README.md) in the `books` service:
+[commands](../docs/operator/commands.md) in the `books` service:
 
 ```sh
 export MAGNTRE_HOME=/etc/magntre MAGNTRE_CA=/etc/magntre/ca

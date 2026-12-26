@@ -9,7 +9,7 @@ export const expectedTables: shared.Expected = {
   accounts: { policies: [tenantPolicy], triggers: ['keep'] },
   allocations: { policies: [tenantPolicy], triggers: ['empty', 'keep', 'mark'] },
   assistant_clients: { policies: [tenantPolicy], triggers: ['empty', 'keep'] },
-  assistant_proposals: { policies: [tenantPolicy], triggers: [], deletes: true },
+  assistant_proposals: { policies: [tenantPolicy], triggers: ['empty', 'keep'], deletes: true },
   assistant_tokens: { policies: lookedUp.sessions, triggers: [], deletes: true },
   authenticators: { policies: [tenantPolicy], triggers: [], deletes: true },
   balance_dates: { policies: [tenantPolicy], triggers: ['empty', 'keep'] },
