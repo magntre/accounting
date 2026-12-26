@@ -30,7 +30,7 @@ export class DocumentsController {
     return this.#one(request, 'invoice', id);
   }
 
-  @Post(routes.salesInvoiceCredits)
+  @Post(`${routes.salesInvoice}/credits`)
   @HttpCode(200)
   @Needs(writeCredits)
   async credit(@Req() request: SignedInRequest, @Param('id') id: string, @Body() body: unknown): Promise<DocumentDetail> {

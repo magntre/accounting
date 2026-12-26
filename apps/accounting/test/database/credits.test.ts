@@ -127,7 +127,7 @@ test('a credit note is booked once, and what is owed is less by it from its date
   assert.equal(await rest(), 'saved');
 });
 
-test('an open item whose only credit note was refused can be removed', async () => {
+test('an open item whose only credit note was not booked can be removed', async () => {
   const item = randomUUID();
   await inTenant(`INSERT INTO documents (tenant_id, id, kind, number, party, document_date, currency)
     VALUES ('${tenant}', '${item}', 'invoice', 'INV-2', 'Example Ltd', '2026-07-01', 'NZD')`);
@@ -142,6 +142,11 @@ test('an open item whose only credit note was refused can be removed', async () 
   assert.equal(await addCredit(server, tenant, item, { ...note, id: randomUUID(), number: 'CN-4' }, context), 'saved');
   const remove = () => removeItem(server, tenant, item, { by: 'test', now: context.now });
   assert.equal((await remove())?.refused[0].code, 'item_credited');
-  await inTenant(`UPDATE postings SET state = 'refused' WHERE kind = 'credit' AND state = 'pending'`);
+  await inTenant(`UPDATE postings SET state = 'conflicted' WHERE kind = 'credit' AND state = 'pending'`);
+  const again = async (number: string) => {
+    const answer = await addCredit(server, tenant, item, { ...note, id: randomUUID(), number, lines: [{ line: 1, gross: '115000' }] }, context);
+    return typeof answer === 'object' ? answer.refused[0].code : answer;
+  };
+  assert.deepEqual([await again('CN-4'), await again('CN-5')], ['credit_number', 'credit_amount']);
   assert.equal((await remove())?.refused, undefined);
 });

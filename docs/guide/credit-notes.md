@@ -21,7 +21,10 @@ user who is an owner of the books (permission `sales.credits.write`), with
 - Send it as `application/json`.
 - `id` is a UUID you choose, in lower case. If you get no answer, send the same credit note
   again with the same `id`, which changes nothing. A new `id` is a new credit
-  note. If one is shown as not booked, send it again with a new `id`.
+  note. If one is shown as not booked, send it again with a new `id` and the
+  same `number`. If that is refused as `credit_number` or `credit_amount`, the ledger may hold an entry for
+  the first one, which still counts: ask the person who runs the server to compare
+  the books.
 - `line` is the line of the invoice, counted from 1 in the order
   `GET /api/sales/invoices/{id}` lists its lines, and `gross` the amount
   taken off it with GST, in cents.
@@ -39,7 +42,11 @@ is owed from the date of the credit note.
 The answer is the invoice with its credit notes in `credits`: `id`, `number`,
 `date`, `reason`, `amount` with GST, its `tax`, and `booked`, which is `pending`
 until the ledger has taken it, then `booked`, or `not_booked` when the ledger
-did not take it. A pending credit note already counts against what is owed.
+did not take it as sent. Either the ledger refused it, which frees its number and
+its amount, or it already holds another entry for it. In the second case the
+credit note is not taken off what the invoice owes, but keeps its number and
+still counts against what can be credited, so a refusal can give less than is
+shown as owing. A pending credit note already counts against what is owed.
 
 A refusal says why in `details`. `credit_amount` gives in `value` the most
 that can be credited now, in cents, with `row` the line when one line's amount

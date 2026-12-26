@@ -8,7 +8,7 @@ import { isDate, today } from '../dates.ts';
 import { formatAmount } from '../money.ts';
 import { refused, type Refused } from '../refusal.ts';
 import { record, type Actor } from '../users/events.ts';
-import { creditsOf } from './credited.ts';
+import { creditsHeld } from './credited.ts';
 
 export type CreditableLine = { account: string; tax: bigint; gross: bigint; creditedTax: bigint; creditedGross: bigint; dueGross: bigint; dueTax: bigint };
 export type Creditable = { currency: string; home: string; date: string; paid: bigint; lines: CreditableLine[] };
@@ -97,7 +97,7 @@ async function standing(client: PoolClient, tenant: string, document: string): P
        coalesce(c.gross, 0)::text AS "creditedGross", coalesce(u.gross, 0)::text AS "dueGross",
        coalesce(u.tax, 0)::text AS "dueTax"
      FROM document_lines l
-     LEFT JOIN LATERAL (SELECT sum(c.tax) AS tax, sum(c.gross) AS gross FROM (${creditsOf}) c
+     LEFT JOIN LATERAL (SELECT sum(c.tax) AS tax, sum(c.gross) AS gross FROM (${creditsHeld}) c
        WHERE c.tenant_id = l.tenant_id AND c.document_id = l.document_id AND c.position = l.position) c ON true
      LEFT JOIN LATERAL (SELECT sum(x.gross) AS gross, sum(x.tax) AS tax FROM tax_rows t
        JOIN tax_dues x ON x.tenant_id = t.tenant_id AND x.tax_row_id = t.id
@@ -187,7 +187,7 @@ export async function addCredit(
     const invoice = await standing(client, tenant, document);
     if (!invoice) return undefined;
     const { rowCount: taken } = await client.query(
-      `SELECT FROM (${creditsOf}) c JOIN documents d ON d.tenant_id = c.tenant_id AND d.id = c.document_id AND d.kind = 'invoice'
+      `SELECT FROM (${creditsHeld}) c JOIN documents d ON d.tenant_id = c.tenant_id AND d.id = c.document_id AND d.kind = 'invoice'
        WHERE c.tenant_id = $1 AND c.number = $2 LIMIT 1`,
       [tenant, number],
     );

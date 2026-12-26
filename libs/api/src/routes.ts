@@ -46,7 +46,6 @@ export const routes = {
   generalLedgerExport: 'api/reports/general-ledger/export',
   salesInvoices: 'api/sales/invoices',
   salesInvoice: 'api/sales/invoices/:id',
-  salesInvoiceCredits: 'api/sales/invoices/:id/credits',
   salesInvoiceFiles: 'api/sales/invoices/:id/files',
   salesInvoiceFileRemove: 'api/sales/invoices/:id/files/:file/remove',
   purchaseBills: 'api/purchases/bills',
