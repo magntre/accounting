@@ -15,6 +15,8 @@ import 'reflect-metadata';
 import test, { after, before } from 'node:test';
 import { shownPermissions } from '../../../../libs/api/src/routes.ts';
 import { certificate } from '../../../../libs/platform/src/test-certificates.ts';
+import { readKeys, seal } from '../../../../libs/signin/src/seal.ts';
+import { stepAt, totpCode } from '../../../../libs/signin/src/totp.ts';
 import { proxySettings } from '../../../../libs/signin/src/web/client.ts';
 import { asTheLedger } from '../ledger-refusals.ts';
 
@@ -99,6 +101,8 @@ const client = {
     if (text.startsWith('SELECT tenant_id FROM sessions')) return { rows: [{ tenant_id: tenant }] };
     if (text.startsWith('SELECT u.id, u.source')) return { rows: [] };
     if (text.startsWith('SELECT u.id')) return { rows: [{ user, name: 'Sam', role: 'owner', live: true }] };
+    if (text.startsWith('SELECT sealed')) return { rows: authenticator ? [authenticator] : [] };
+    if (text.startsWith('UPDATE sessions SET wrong_codes')) return { rows: [{ wrong_codes: 1 }] };
     if (text.startsWith('SELECT time_zone')) return { rows: [{ zone: 'UTC' }] };
     if (text.startsWith('SELECT a.sealed')) return { rows: [{ enrolled: true, linked: false, unlocked, wait: null }] };
     if (text.startsWith('SELECT count(*)::integer AS count, max(e.at)')) return { rows: [{ count: 2, last: new Date(0) }] };
@@ -142,6 +146,7 @@ const client = {
 
 let reachable = true;
 let unlocked: Date | null = null;
+let authenticator: object | undefined;
 const database = {
   withLookup: async (_key: string, work: (given: typeof client) => unknown) => {
     lookups += 1;
@@ -269,6 +274,10 @@ test('every route is listed with its permission', () => {
     ['GET /api/opening', 'opening.read'],
     ['GET /api/postings/waiting', 'postings.read'],
     ['POST /api/opening', 'opening.book'],
+    ['GET /api/books/closes', 'books.closes.read'],
+    ['POST /api/books/closes/plan', 'books.close'],
+    ['POST /api/books/closes', 'books.close'],
+    ['POST /api/books/closes/reopen', 'books.close'],
     ['GET /api/bank/accounts', 'bank.read'],
     ['GET /api/bank/accounts/:id/lines', 'bank.read'],
     ['GET /api/bank/lines/:line/held', 'bank.held.read'],
@@ -421,6 +430,66 @@ test('an authenticator code is not asked for on a server without a key file', as
   const answer = await send('POST', '/api/session/unlock', own, '{"code":"123456"}');
   assert.deepEqual(codeOf(answer), [400, 'refused']);
   assert.deepEqual(JSON.parse(answer.body).error.details, [{ code: 'authenticator_not_set_up' }]);
+});
+
+test('the books are neither closed nor reopened without a code that is checked', async () => {
+  const authenticatorKeys = [{ id: 'one', key: Buffer.alloc(32, 7) }];
+  const other = await start(database, undefined, undefined, { authenticatorKeys });
+  const before = web;
+  web = other;
+  const written = writes.length;
+  try {
+    let asked = 0;
+    const post = async (path: string, body: object) => {
+      const own = { ...json, cookie: `__Host-session=${`close${asked++}`.padEnd(43, '_')}` };
+      const answer = await send('POST', path, own, JSON.stringify(body));
+      return [...codeOf(answer), JSON.parse(answer.body).error.details?.[0].code];
+    };
+    for (const [path, through] of [
+      ['/api/books/closes', '2026-01-31'],
+      ['/api/books/closes/reopen', '2026-01-31'],
+      ['/api/books/closes/reopen', null],
+    ]) {
+      assert.deepEqual(await post(path!, { through }), [400, 'bad_request', undefined]);
+      assert.deepEqual(await post(path!, { through, code: '123456' }), [400, 'refused', 'not_enrolled']);
+    }
+    assert.deepEqual(await post('/api/books/closes/reopen', { code: '123456' }), [400, 'bad_request', undefined]);
+    assert.deepEqual(await post('/api/books/closes', { through: null, code: '123456' }), [400, 'bad_request', undefined]);
+    assert.ok(!writes.slice(written).includes('INSERT INTO book_closes'));
+  } finally {
+    web = before;
+    await other.close();
+  }
+});
+
+test('a code that is right reaches the books, and a wrong one does not', async () => {
+  const authenticatorKeys = readKeys(`one ${Buffer.alloc(32, 7).toString('base64')}`);
+  const secret = Buffer.alloc(20, 1);
+  const asks = counted.length;
+  const { keyId, sealed } = seal(authenticatorKeys, { tenant, user }, secret);
+  authenticator = { sealed, key_id: keyId, last_step: null, wrong: 0, wait_until: null };
+  const other = await start(database, undefined, undefined, { authenticatorKeys });
+  const before = web;
+  web = other;
+  try {
+    let asked = 0;
+    const post = async (path: string, through: string | null, code: string) => {
+      const own = { ...json, cookie: `__Host-session=${`proven${asked++}`.padEnd(43, '_')}` };
+      const answer = await send('POST', path, own, JSON.stringify({ through, code }));
+      const { error, ...body } = JSON.parse(answer.body);
+      return [answer.status, error ? error.details[0].code : body];
+    };
+    const right = () => totpCode(secret, stepAt(new Date()));
+    const wrong = () => totpCode(secret, stepAt(new Date()) + 100);
+    assert.deepEqual(await post('/api/books/closes', '2026-01-31', wrong()), [400, 'code_wrong']);
+    assert.deepEqual(await post('/api/books/closes', '2026-01-31', right()), [400, 'close_pending']);
+    assert.deepEqual(await post('/api/books/closes/reopen', null, right()), [200, { closedThrough: null }]);
+  } finally {
+    authenticator = undefined;
+    counted.length = asks;
+    web = before;
+    await other.close();
+  }
 });
 
 test('enrolling answers the secret and the address of it', async () => {

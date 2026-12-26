@@ -95,6 +95,9 @@ export const routes = {
   journalUndo: 'api/journals/:id/undo',
   taxReturnPreview: 'api/tax/returns/preview',
   taxAccount: 'api/tax/account',
+  closes: 'api/books/closes',
+  closePlan: 'api/books/closes/plan',
+  closeReopen: 'api/books/closes/reopen',
   taxReturns: 'api/tax/returns',
   taxReturn: 'api/tax/returns/:id',
   taxReturnExport: 'api/tax/returns/:id/export',
@@ -163,6 +166,8 @@ export const shownPermissions = [
   'payroll.accounts.read',
   'payroll.accounts.update',
   'payroll.runs.read',
+  'books.closes.read',
+  'books.close',
 ] as const;
 
 export type ShownPermission = (typeof shownPermissions)[number];
@@ -1068,3 +1073,22 @@ export type RefusedBookings = { total: number; bookings: RefusedBooking[] };
 
 export type SummaryWidget = { id: string; column: 1 | 2; hidden: boolean };
 export type SummaryLayout = { widgets: SummaryWidget[] | null };
+
+export type BooksCloses = {
+  closedThrough: string | null;
+  offer: string | null;
+  history: { from: string | null; to: string | null; by: string; at: string }[];
+};
+
+export type BooksClosePlan = {
+  pending: number;
+  lines: { id: string; bankAccount: string; date: string; amount: string; currency: string; description: string }[];
+  lineCount: number;
+  drafts: { id: string; supplier: string | null; number: string | null; date: string }[];
+  draftCount: number;
+  unfiled: { start: string; end: string }[];
+};
+
+export type BooksClosed = { closedThrough: string | null };
+
+export type BooksCloseRefusal = 'close_not_past' | 'close_not_later' | 'close_not_earlier' | 'close_pending';

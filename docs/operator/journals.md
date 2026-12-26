@@ -60,6 +60,9 @@ date, or on the first open day when that date is locked.
 
 ## In a locked period
 
+A period [closed in accounting](routes-sales-purchases-and-reports.md#closing-the-books)
+counts as locked here, and where both apply the later day decides.
+
 The ledger refuses an entry dated in a period it has locked. A journal, an undo,
 a coded bank line or a conversion dated there is booked on the first open day,
 the day after the lock, only when that day is named:
@@ -115,8 +118,9 @@ is `filed`. An open date has no `moved`. A dry run of an undo answers only `move
 and `{}` when nothing moves or the journal is undone already.
 
 Any other `bookOn`, also one sent for a date that is open, is refused with
-`book_on`. When the ledger's lock cannot be read and no `bookOn` is sent, the
-date is judged as open and the entry is queued for the ledger to judge. With
+`book_on`. When the ledger's lock cannot be read and no `bookOn` is sent, a
+date after the closed books is judged as open and the entry is queued for the ledger to judge; one
+on or before them is still refused with `period_locked`. With
 `bookOn` sent and no answer from the ledger, the answer is `unavailable` and
 nothing is written.
 

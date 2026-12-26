@@ -41,8 +41,9 @@ Recording the return, accepting an amendment and `post-rounding` do that only
 when that day is named: `bookOn` in the two requests, `--book-on` for the
 command. Without it they are refused with `period_locked`, whose `value` is the
 first open day, and nothing is written; any other day is refused with `book_on`.
-If the lock cannot be read and no day is named, the date goes to the ledger as it
-is and the ledger judges it; with a named day nothing is written and the request
+If the lock cannot be read and no day is named, a date after the closed books goes
+to the ledger as it is and the ledger judges it, while one on or before them is
+still refused; with a named day nothing is written and the request
 is answered as unavailable (503), to be sent again. With no difference to book, a
 named day need not be the first open day, but it still has to be a date, and the
 lock still has to be readable.
