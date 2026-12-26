@@ -45,14 +45,16 @@ argument.
 | `users add --tenant T --provider P --name N` | Adds a user and prints a one-time code. |
 | `users code --tenant T --user U` | Prints a new code for a user who is neither linked nor disabled. |
 | `users list --tenant T` | Lists the users, and who linked. |
-| `users unlink --tenant T --user U` | Removes the link to the sign-in account and signs the user out. |
-| `users disable --tenant T --user U` | Shuts the user out for good. |
+| `users unlink --tenant T --user U` | Removes the link to the sign-in account, signs the user out and ends their [assistant connections](browser-interface.md#ai-assistants). |
+| `users disable --tenant T --user U` | Shuts the user out for good, assistant connections included. |
 | `users reseal --tenant T` | Seals the authenticator secrets under the first key of the key file, to [change the key](../../deploy/README.md#the-web-server). |
+| `assistants list --tenant T` | Lists the [assistant connections](browser-interface.md#ai-assistants). |
+| `assistants withdraw --tenant T --connection ID` | Ends one of them. |
 
 Every command but `migrate` runs the checks of `check` first. `setup`, `accounts
 import`, `opening-balances`, `reverse`, `outbox deliver`, `tax post-rounding` and the `users` commands
-that change something accept `--by NAME`, as do `books export`, `books name`, the `bank` commands that change something, `open-items supply-info`, `tax set`, `tax mark-external`, `accounts role` and `gateways set`.
-Only the `users` commands, `setup` with `--name`, `books name`, `tax set`, `accounts role`, `gateways set`, `tax mark-external`, `tax post-rounding`, `open-items supply-info`, `books export`, `bank code`, `bank undo`,
+that change something accept `--by NAME`, as do `books export`, `books name`, the `bank` commands that change something, `open-items supply-info`, `tax set`, `tax mark-external`, `accounts role`, `gateways set` and `assistants withdraw`.
+Only the `users` commands, `assistants withdraw`, `setup` with `--name`, `books name`, `tax set`, `accounts role`, `gateways set`, `tax mark-external`, `tax post-rounding`, `open-items supply-info`, `books export`, `bank code`, `bank undo`,
 `bank import`, `bank remove-upload`, `bank exclude`, `bank include`, `bank same` and `bank different`
 record it so far. New Zealand and NZD are the only country and
 home currency so far. Running `setup` again with the same values does nothing;

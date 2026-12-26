@@ -62,6 +62,13 @@ authenticator app, so the server does not start with assistants on and no
 `ACCOUNTING_AUTHENTICATOR_KEY_FILE`. A user holds at most five connections. Allowing and
 cancelling are recorded in `events`, naming the assistant and the access.
 
+`assistants list` prints a line for each connection: its id, when it ends at the latest, the access,
+the address the assistant names itself by and the user's name. `assistants withdraw` ends one at
+once, and `GET /api/assistants/connections` and `DELETE /api/assistants/connections/<id>` do the
+same for a signed-in owner, over every connection of the tenant; there is no screen for them yet. Unlinking or disabling a user ends all of
+theirs. Each is recorded in `events` with who did it. A connection the assistant itself revokes at
+`/oauth/revoke` is not recorded.
+
 ## Visitors' addresses in the log
 
 A request's line also has the visitor's address (IPv6: its /64) in two cases

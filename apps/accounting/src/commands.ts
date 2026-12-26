@@ -1,5 +1,6 @@
 import { parseArgs } from 'node:util';
 import pg from 'pg';
+import { assistantCommands } from './assistant-commands.ts';
 import { bankCommands } from './bank-commands.ts';
 import { chartFile, importAccounts } from './books/import-accounts.ts';
 import { judgeChartMapping, sayUnread } from './books/own-columns.ts';
@@ -93,6 +94,7 @@ const commands: Record<string, Command> = {
   ...rateCommands,
   ...taxCommands,
   ...userCommands,
+  ...assistantCommands,
 };
 
 const usage = `usage: accounting migrate | check | serve | listen
@@ -143,10 +145,12 @@ const usage = `usage: accounting migrate | check | serve | listen
        accounting outbox run --tenant-file F
        accounting users add --tenant T --provider P --name N [--by NAME]
        accounting users code | authenticator | unlink | disable --tenant T --user U [--by NAME]
-       accounting users list | reseal --tenant T`;
+       accounting users list | reseal --tenant T
+       accounting assistants list --tenant T
+       accounting assistants withdraw --tenant T --connection ID [--by NAME]`;
 
 function parse(argv: string[]): { name: string; values: Values } | undefined {
-  const words = ['accounts', 'bank', 'books', 'gateways', 'held', 'history', 'journal', 'open-items', 'outbox', 'pay-runs', 'payroll-accounts', 'rates', 'tax', 'users'].includes(argv[0]) ? 2 : 1;
+  const words = ['accounts', 'assistants', 'bank', 'books', 'gateways', 'held', 'history', 'journal', 'open-items', 'outbox', 'pay-runs', 'payroll-accounts', 'rates', 'tax', 'users'].includes(argv[0]) ? 2 : 1;
   const name = argv.slice(0, words).join(' ');
   const command: Pick<Command, 'required' | 'optional' | 'flags' | 'writes'> | undefined =
     name === 'migrate' ? { required: [] } : Object.hasOwn(commands, name) ? commands[name] : undefined;
