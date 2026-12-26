@@ -267,7 +267,11 @@ const step = async (what: string, work: () => Promise<unknown>) => {
 await step('the books, the chart and the opening balances', books);
 await step('the demo user', signIn);
 await step('supplier contacts', async () => {
-  for (const supplier of data.suppliers) await web('/api/contacts', supplier);
+  for (const supplier of data.suppliers) {
+    const { contacts } = await web(`/api/contacts?search=${encodeURIComponent(supplier.name)}`);
+    const { changedAt } = await web(`/api/contacts/${contacts[0].id}`);
+    await web(`/api/contacts/${contacts[0].id}`, { ...supplier, taxNumber: '', changedAt });
+  }
 });
 await step('bank statement files', async () => {
   await upload('100', lines.filter((line) => line.bank === '100'));

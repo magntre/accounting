@@ -4,7 +4,7 @@ import { isTenant as isUuid, type Database } from '../database/database.ts';
 import { billKey, keyOf } from '../invoices/booking.ts';
 import { decimalsOf } from '../money.ts';
 import { openPage, type Stored } from '../reports/owed.ts';
-import { addDocumentFiles, recordSupply, removeDocumentFiles, undoCodings, type Permission } from '../web/permissions.ts';
+import { addDocumentFiles, recordSupply, removeDocumentFiles, undoCodings, type Permission, readContacts } from '../web/permissions.ts';
 import type { Kind } from './items.ts';
 
 const documentsAPage = 100;
@@ -74,7 +74,7 @@ type Line = {
   gross: string;
 };
 
-type Facts = Held & { sourceId: string | null; supplyWanted: boolean; filed: boolean };
+type Facts = Held & { sourceId: string | null; supplyWanted: boolean; filed: boolean; contact: DocumentDetail['contact'] };
 
 const booked = `CASE
     WHEN EXISTS (SELECT FROM postings r WHERE r.tenant_id = p.tenant_id AND r.reverses_posting_id = p.id AND r.state = 'booked') THEN 'reversed'
@@ -86,6 +86,8 @@ const facts = `SELECT d.id, d.kind, d.number, d.party, d.document_date::text AS 
     d.kind = 'bill'
       AND EXISTS (SELECT FROM tax_rows t WHERE t.tenant_id = d.tenant_id AND t.document_id = d.id AND t.supply_info <> 'held')
       AND NOT EXISTS (SELECT FROM supply_information i WHERE i.tenant_id = d.tenant_id AND i.document_id = d.id) AS "supplyWanted",
+    (SELECT json_build_object('email', c.email, 'country', c.country, 'addressLines', c.address_lines, 'taxNumber', c.tax_number)
+      FROM contacts c WHERE c.tenant_id = d.tenant_id AND c.id = d.contact_id) AS contact,
     EXISTS (SELECT FROM file_links k WHERE k.tenant_id = d.tenant_id AND k.document_id = d.id AND k.removed_at IS NULL) AS filed
   FROM documents d LEFT JOIN document_lines l ON l.tenant_id = d.tenant_id AND l.document_id = d.id
   LEFT JOIN sent_invoices s ON s.tenant_id = d.tenant_id AND s.source_id = d.source_id
@@ -143,7 +145,7 @@ export async function documentDetail(
   return database.withTenant(tenant, async (client) => {
     const found = await client.query<Facts>(facts, [tenant, id, kind]);
     if (!found.rows.length) return undefined;
-    const { sourceId, supplyWanted, filed, ...held } = found.rows[0];
+    const { sourceId, supplyWanted, filed, contact, ...held } = found.rows[0];
     const lines = (await client.query<Line>(lineRows, [tenant, id])).rows;
     const payments = (await client.query<Payment>(paymentRows, [tenant, id])).rows;
     const key = kind === 'bill' ? billKey(id) : sourceId === null ? undefined : keyOf('inv', sourceId);
@@ -155,7 +157,7 @@ export async function documentDetail(
       String(sum(payments.filter((payment) => states.includes(payment.booked)).map(({ amount }) => amount)));
     return {
       ...shown({ ...held, paid: paidIn(['booked', 'pending']), notBooked: paidIn(['not_booked']) }),
-      contact: null,
+      contact: may(readContacts) ? contact : null,
       reference: null,
       note: null,
       net: money(sum(lines.map(({ net }) => net))),

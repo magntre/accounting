@@ -6,6 +6,7 @@ import { lockPostings, openingDate } from '../books/opening-balances.ts';
 import type { Send } from '../books/submit-opening.ts';
 import { isTenant as isUuid, type Database } from '../database/database.ts';
 import { lockFiles } from '../files/store.ts';
+import { contactFromName, contactNamed, sameName, tidyName } from '../invoices/contacts.ts';
 import { post } from '../invoices/record.ts';
 import { refused, type Refused } from '../refusal.ts';
 import { registration, settingsOn } from '../tax/settings.ts';
@@ -16,7 +17,7 @@ import { insertDocument } from './open-items.ts';
 
 export type Approval = BillApproved | Refused | { stale: 'unknown' | 'changed' };
 
-type Held = BillDraft & { approved: boolean };
+type Held = BillDraft & { approved: boolean; contactId: string | null };
 
 async function judged(client: PoolClient, tenant: string, draft: BillDraft, supplyInfo: SupplyInfo | undefined) {
   const found = await registration(client, tenant);
@@ -41,12 +42,12 @@ async function judged(client: PoolClient, tenant: string, draft: BillDraft, supp
   return 'refused' in bill ? bill : { bill, registration: found.id };
 }
 
-async function taken(client: PoolClient, tenant: string, id: string, { party, number }: Bill): Promise<boolean> {
+async function taken(client: PoolClient, tenant: string, id: string, { party, number }: Bill, contact: string | null): Promise<boolean> {
   const { rowCount } = await client.query(
     `SELECT FROM documents WHERE tenant_id = $1 AND (id = $2 OR (kind = 'bill' AND removed_at IS NULL
-       AND party_key = lower(btrim(regexp_replace($3, '\\s+', ' ', 'g')))
+       AND (contact_id = $5 OR ${sameName('party')} = ${sameName('$3::text')})
        AND lower(regexp_replace(number, '\\s', '', 'g')) = lower(regexp_replace($4, '\\s', '', 'g'))))`,
-    [tenant, id, party, number],
+    [tenant, id, party, number, contact],
   );
   return Boolean(rowCount);
 }
@@ -74,22 +75,24 @@ export async function approveDraft(
     await lockPostings(client, tenant);
     await lockFiles(client, tenant);
     const { rows } = await client.query<Held>(
-      `SELECT ${draftColumns}, approved_at IS NOT NULL AS approved FROM bill_drafts
+      `SELECT ${draftColumns}, approved_at IS NOT NULL AS approved, contact_id AS "contactId" FROM bill_drafts
        WHERE tenant_id = $1 AND id = $2 AND discarded_at IS NULL FOR UPDATE`,
       [tenant, asked.id],
     );
     if (!rows.length) return { stale: 'unknown' };
-    const { approved, ...draft } = rows[0]!;
+    const { approved, contactId, ...draft } = rows[0]!;
     if (draft.revision !== asked.revision) return { stale: 'changed' };
     const { id } = draft;
     if (approved) return { id };
     const result = await judged(client, tenant, draft, asked.supplyInfo);
     if ('refused' in result) return result;
     const { bill, registration: registered } = result;
-    if (await taken(client, tenant, id, bill)) {
+    const known = contactId ?? (await contactNamed(client, tenant, tidyName(bill.party)))?.id ?? null;
+    if (await taken(client, tenant, id, bill, known)) {
       return refused({ code: 'bill_exists', column: 'number', message: 'there is a bill of this supplier with this number, or the id is taken' });
     }
-    await insertDocument(client, tenant, id, { ...bill, kind: 'bill' }, { currency: bill.currency, registration: registered });
+    const contact = known ?? (await contactFromName(client, tenant, bill.party, now));
+    await insertDocument(client, tenant, id, { ...bill, kind: 'bill', contact }, { currency: bill.currency, registration: registered });
     if (!(await post(client, tenant, 'bill', bill.entry, bill.currency))) throw new Error('the key of the bill entry is taken');
     await moveFiles(client, tenant, id, now);
     await client.query('UPDATE bill_drafts SET approved_at = $3 WHERE tenant_id = $1 AND id = $2', [tenant, id, now]);
