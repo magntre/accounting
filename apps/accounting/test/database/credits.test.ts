@@ -5,7 +5,7 @@ import pg from 'pg';
 import { Database } from '../../src/database/database.ts';
 import { loadMigrations, migrate } from '../../src/database/migrations.ts';
 import { codingChoices } from '../../src/bank/choices.ts';
-import { saveCoding } from '../../src/bank/coding.ts';
+import { openDocuments, saveCoding } from '../../src/bank/coding.ts';
 import { planReversal, saveReversal } from '../../src/books/reversal.ts';
 import { postingStore } from '../../src/outbox/store.ts';
 import { taxReturnPreview } from '../../src/tax/returns.ts';
@@ -374,3 +374,20 @@ async function boxFive() {
   assert.ok('boxes' in preview, JSON.stringify(preview));
   return BigInt(preview.boxes['5'].amount);
 }
+
+test('a credit on a foreign invoice needs the clearing account, and leaves less to match at the bank', async () => {
+  const abroad = randomUUID();
+  await inTenant(`INSERT INTO documents (tenant_id, id, kind, number, party, document_date, currency)
+    VALUES ('${tenant}', '${abroad}', 'invoice', 'INV-USD', 'Example Ltd', '2026-07-01', 'USD')`);
+  await inTenant(`INSERT INTO document_lines (tenant_id, document_id, position, account_id, net, tax, gross, home_net, home_tax, home_gross)
+    SELECT tenant_id, '${abroad}', 1, id, 10000, 0, 10000, 16667, 0, 16667 FROM accounts WHERE code = '200'`);
+  const credit = { ...note, id: randomUUID(), number: 'CN-USD', lines: [{ line: 1, gross: '1111' }] };
+  const refusal = await planCredit(server, tenant, 'invoice', abroad, credit, context);
+  assert.ok(refusal && 'refused' in refusal);
+  assert.equal(refusal.refused[0].code, 'no_role');
+  await inTenant(`INSERT INTO accounts (tenant_id, id, code, name, type, role)
+    VALUES ('${tenant}', '${randomUUID()}', '630', 'x', 'asset', 'fx_clearing')`);
+  assert.equal(await addCredit(server, tenant, 'invoice', abroad, credit, context), 'saved');
+  const [found] = await server.withTenant(tenant, (client) => openDocuments(client, tenant, [{ amount: '1', document: abroad }]));
+  assert.deepEqual(found!.lines.map(({ gross, home }) => [gross, home!.gross]), [[8889n, 14815n]]);
+});

@@ -534,6 +534,13 @@ refused, and so is one where more has been paid than the whole now comes to.
 Where the later days were paid first, take them off the record and replace that
 run, approve the earlier one, then put them back and replace the later run again.
 
+## Terms that change within a period
+
+Each day is paid on the terms dated on or before it: hours at that rate, and a
+public holiday or a day of leave as that day. Annual holidays take the terms of
+their first day. A run is refused where the pay cycle changes within the period,
+and where no terms are on record for its start.
+
 ## A pay run on record
 
 A run is calculated and approved by owners, on the web pages; no command does.

@@ -48,10 +48,10 @@ currency](coding-bank-lines.md#a-line-of-a-us-dollar-or-euro-account). A payment
 from your NZ dollar account cannot be coded in the browser yet: the person who
 runs the server [does that](../operator/bank-accounts-and-coding.md#paying-a-document-in-eur-or-usd).
 
-If the books are locked on the bill's date, the page says so before anything is
+If the books are closed on the bill's date, the page says so before anything is
 booked, and the button reads **Approve, booked on** the first open day. The bill
 keeps its date; only the entry in the books is made on that day. See [a date the
-books are locked for](journals.md#a-date-the-books-are-locked-for).
+books are closed for](journals.md#a-date-the-books-are-closed-for).
 
 ## Discarding a draft
 
@@ -121,7 +121,7 @@ you void bills.
 - A bill with a payment on it cannot be voided. Undo the payment first.
 - A bill with a [supplier's credit note](credit-notes.md#a-suppliers-credit-note)
   on it cannot be voided.
-- If the books are locked on the bill's date, nothing is voided yet. The page
+- If the books are closed on the bill's date, nothing is voided yet. The page
   names the first open day, and **Void it, booked on** that day voids the bill
   and books the reversal then. The cursor moves to **Keep it**, so pressing
   Enter again voids nothing.

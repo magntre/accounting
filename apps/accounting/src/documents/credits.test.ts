@@ -20,6 +20,7 @@ const invoice = (rest: Partial<Creditable> = {}): Creditable => ({
   home: 'NZD',
   date: '2026-07-01',
   paid: 0n,
+  released: 0n,
   lines: [line()],
   ...rest,
 });
@@ -187,6 +188,35 @@ test('an invoice can be credited while a line holds something, and owes money ba
   assert.ok(bill(50000n, 50000n));
   assert.ok(bill(115000n, 115000n));
   assert.ok(!creditable(invoice({ of: 'bill', lines: [line({ creditedGross: 115000n })] })));
+});
+
+const valued = (gross: bigint, tax: bigint, home: bigint, homeTax: bigint, rest: Partial<CreditableLine> = {}) =>
+  line({ gross, tax, home: { gross: home, tax: homeTax, creditedGross: 0n, creditedTax: 0n, dueGross: 0n, dueTax: 0n }, ...rest });
+const abroad = (rest: Partial<Creditable> = {}) =>
+  invoice({ currency: 'USD', released: 0n, lines: [valued(23000n, 3000n, 38333n, 5000n)], ...rest });
+
+test('a foreign credit takes the value the invoice was booked at, in proportion to what is unpaid', () => {
+  assert.deepEqual(credit(6900n, abroad()), [
+    { line: 1, account: 'sales', net: 6000n, tax: 900n, gross: 6900n, excess: 0n, home: { net: 10000n, tax: 1500n, gross: 11500n } },
+  ]);
+  assert.ok(creditable(abroad()));
+  assert.ok(!creditable(abroad({ paid: 23000n })));
+  assert.equal(refusedAs(credit(6901n, abroad({ paid: 16100n }))), 'credit_amount');
+});
+
+test('the credit that leaves nothing owed takes all the value still carried, to the cent', () => {
+  const gross = 100n;
+  let held = valued(gross, 0n, 167n, 0n);
+  let released = 0n;
+  const taken = [33n, 33n, 34n].map((part, index) => {
+    const made = credit(part, abroad({ released, lines: [held] }));
+    assert.ok(!('refused' in made));
+    const home = made[0]!.home!;
+    held = { ...held, creditedGross: held.creditedGross + part, home: { ...held.home!, creditedGross: held.home!.creditedGross + home.gross } };
+    if (index === 0) released = 1n;
+    return home.gross;
+  });
+  assert.equal(taken.reduce((sum, value) => sum + value, released), 167n);
 });
 
 test('a plan is read without a number or a reason', () => {

@@ -136,7 +136,7 @@ export const pendingUpTo = `SELECT coalesce(sum(${signed('(t.home_tax - coalesce
   LEFT JOIN LATERAL (SELECT sum(${claimedTax('d')}) AS tax FROM tax_dues d
     JOIN postings p ON p.tenant_id = d.tenant_id AND p.id = d.posting_id AND p.state = 'booked' AND p.posting_date <= $2
     WHERE d.tenant_id = t.tenant_id AND d.tax_row_id = t.id) u ON true
-  LEFT JOIN LATERAL (SELECT sum(c.tax) AS tax FROM (${creditsOf}) c
+  LEFT JOIN LATERAL (SELECT sum(coalesce(c.home_tax, c.tax)) AS tax FROM (${creditsOf}) c
     JOIN postings p ON p.tenant_id = c.tenant_id AND p.id = c.posting_id AND p.state = 'booked' AND p.posting_date <= $2
     WHERE c.tenant_id = t.tenant_id AND c.document_id = t.document_id AND c.position = t.position) n ON true
   WHERE t.tenant_id = $1 AND c.removed_at IS NULL AND c.document_date <= $2

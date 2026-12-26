@@ -45,6 +45,7 @@ export const loadOrder = [
   'rates',
   'return_previews',
   'summary_layouts',
+  'compare_matchings',
   'supply_information',
   'tax_returns',
   'tax_settings',

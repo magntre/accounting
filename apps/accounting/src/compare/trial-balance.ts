@@ -11,19 +11,16 @@ import { books } from '../reports/reports.ts';
 import { foreignHeld, translate } from '../reports/translate.ts';
 import { dayBefore, readRange, readRows, type Reads } from '../reports/trial-balance.ts';
 import { yearStart } from '../reports/years.ts';
+import { candidatesOf, cents, explain, size, type Cause } from './causes.ts';
 import type { CompareMapping } from './mapping.ts';
-import { seenReasons, type Seen } from './reasons.ts';
-
-export const cents = 5n;
+import { missingReasons, seenReasons, type Seen } from './reasons.ts';
 
 export type Ours = { at: Net; yearBefore: Net; unrealised: bigint; converted: string[] };
-export type Line = { code: string | null; name: string; theirs: bigint; ours: bigint; foreign: boolean; seen: Reason[]; open: string[] };
-export type Reason = Pick<Seen, 'what' | 'amount' | 'of'>;
-export type Open = { kind: 'invoice' | 'bill'; number: string; date: string; currency: string; total: string; paid: string };
-export type Comparison = { differences: Line[]; small: Line[]; unmatched: { code: string; name: string; theirs: bigint }[]; monthColumn: boolean };
+export type Line = { code: string | null; name: string; theirs: bigint; ours: bigint; foreign: boolean; explained: bigint; open: string[] };
+export type Open = { id: string; kind: 'invoice' | 'bill'; number: string; party: string; date: string; currency: string; total: string; paid: string };
+export type Comparison = { causes: Cause[]; differences: Line[]; small: Line[]; unmatched: { code: string; name: string; theirs: bigint }[]; monthColumn: boolean };
 
 const profit = ({ type }: PlacedAccount) => type === 'income' || type === 'expense';
-export const size = (amount: bigint) => (amount < 0n ? -amount : amount);
 
 export function unknownCodes(chart: PlacedAccount[], { file, retained, unrealised, together }: CompareMapping): Refused | undefined {
   const known = new Set(chart.map(({ code }) => code));
@@ -46,7 +43,7 @@ export function compareBalances(
   const byCode = new Map(chart.map((account) => [account.code, account]));
   const lineOf = (code: string | null, name: string) => {
     const key = code === null ? `none ${name}` : (group.get(code) ?? code);
-    const found = lines.get(key) ?? { code: code === null ? null : key, name, theirs: 0n, ours: 0n, foreign: false, seen: [], open: [], profit: false };
+    const found = lines.get(key) ?? { code: code === null ? null : key, name, theirs: 0n, ours: 0n, foreign: false, explained: 0n, open: [], profit: false };
     lines.set(key, found);
     return found;
   };
@@ -99,41 +96,47 @@ export function compareBalances(
     line.profit ||= profit(account);
   }
 
-  for (const { what, code, amount, earlierYear, of } of seen) {
-    const account = byCode.get(code);
-    const counted = account && earlierYear && profit(account) ? mapping.retained : code;
-    const line = counted === undefined ? undefined : lines.get(group.get(counted) ?? counted);
-    if (!line) continue;
-    const reason = line.seen.find((found) => found.what === what && found.of === of);
-    if (reason) reason.amount += amount;
-    else line.seen.push({ what, amount, ...(of && { of }) });
-  }
-
   const all = [...lines.values()].sort((left, right) => Number(left.code === null) - Number(right.code === null) || (left.code ?? '').localeCompare(right.code ?? '') || left.name.localeCompare(right.name));
   for (const line of all) {
     const members = mapping.together.find((codes) => codes.join(' + ') === line.code);
     if (members) line.name = members.map((code) => byCode.get(code)!.name).join(' + ');
   }
-  const differing = all.filter(({ theirs, ours: mine }) => theirs !== mine);
-  const small = differing.filter(({ theirs, ours: mine }) => size(mine - theirs) <= cents);
   const earned = all.filter((line) => line.profit && (line.theirs || line.ours));
   const off = earned.filter(({ theirs, ours: mine }) => size(mine - theirs) > cents);
+  const monthColumn = earned.length >= 3 && off.length * 4 >= earned.length * 3;
+
+  const lineAt = (code: string) => group.get(code) ?? code;
+  const candidates = candidatesOf(monthColumn ? [] : seen, ({ code, earlierYear }) => {
+    const account = byCode.get(code);
+    const counted = account && earlierYear && profit(account) ? mapping.retained : code;
+    return counted === undefined ? undefined : lineAt(counted);
+  });
+  const controls = new Set(chart.filter(({ role }) => role === 'receivable' || role === 'payable').map(({ code }) => lineAt(code)));
+  const left = new Map(all.flatMap(({ code, theirs, ours: mine }) => (code === null ? [] : [[code, mine - theirs] as const])));
+  const causes = explain(candidates, left, controls);
+  for (const line of all) {
+    const rest = line.code === null ? undefined : left.get(line.code);
+    if (rest !== undefined) line.explained = line.ours - line.theirs - rest;
+  }
+
+  const small = all.filter((line) => unexplained(line) !== 0n && size(unexplained(line)) <= cents);
   const shown = ({ profit: _, ...line }: Line & { profit: boolean }) => line;
   return {
-    differences: differing.filter((line) => !small.includes(line)).map(shown),
+    causes,
+    differences: all.filter((line) => size(unexplained(line)) > cents).map(shown),
     small: small.map(shown),
     unmatched,
-    monthColumn: earned.length >= 3 && off.length * 4 >= earned.length * 3,
+    monthColumn,
   };
 }
 
-export const unexplained = ({ theirs, ours, seen }: Line) => seen.reduce((left, reason) => left - reason.amount, ours - theirs);
+export const unexplained = ({ theirs, ours, explained }: Line) => ours - theirs - explained;
 
 export function openOfTheSame(chart: PlacedAccount[], currency: string, lines: Line[], documents: Open[]): void {
   for (const [kind, role, sign] of [['invoice', 'receivable', 1n], ['bill', 'payable', -1n]] as const) {
     const code = chart.find((account) => account.role === role)?.code;
     const line = lines.find((found) => code !== undefined && found.code?.split(' + ').includes(code));
-    if (!line || line.seen.some(({ amount }) => amount)) continue;
+    if (!line || line.explained) continue;
     const wanted = unexplained(line) * sign;
     line.open = documents
       .filter((document) => document.kind === kind && document.currency === currency && BigInt(document.total) - BigInt(document.paid) === wanted)
@@ -142,7 +145,7 @@ export function openOfTheSame(chart: PlacedAccount[], currency: string, lines: L
 }
 
 export function otherWayRound(lines: Line[]): (readonly [Line, Line])[] {
-  const bare = lines.filter((line) => line.code !== null && line.seen.every(({ amount }) => !amount));
+  const bare = lines.filter((line) => line.code !== null && !line.explained);
   return [...Map.groupBy(bare, (line) => size(unexplained(line))).values()].flatMap(([first, second, third]) =>
     first && second && !third && unexplained(first) === -unexplained(second) ? [[first, second] as const] : [],
   );
@@ -201,10 +204,15 @@ export async function compareTrialBalance(
     unrealised: translated.difference,
     converted: translated.converted.map(({ code }) => code),
   };
-  const seen = await database.withTenant(tenant, (client) => seenReasons(client, tenant, date, currency, yearStart(date, history)));
+  const yearFrom = yearStart(date, history);
+  const { documents, seen } = await database.withTenant(tenant, async (client) => {
+    const { rows } = await client.query<Open>(openOn, [tenant, date]);
+    const documents = rows.length > mostDocuments ? [] : rows;
+    const known = await seenReasons(client, tenant, date, currency, yearFrom);
+    return { documents, seen: [...known, ...(await missingReasons(client, tenant, date, currency, yearFrom, documents))] };
+  });
   const compared = compareBalances(chart, currency, ours, file.rows, mapping, seen);
   if ('refused' in compared) return compared;
-  const { rows: documents } = await database.withTenant(tenant, (client) => client.query<Open>(openOn, [tenant, date]));
-  if (documents.length <= mostDocuments) openOfTheSame(chart, currency, compared.differences, documents);
+  openOfTheSame(chart, currency, compared.differences, documents);
   return { ...compared, date, currency, waiting: unsettled.count };
 }

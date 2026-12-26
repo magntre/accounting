@@ -15,7 +15,7 @@ export function profitSummary(report: ProfitAndLoss) {
     report.unconverted.length ? 'Some accounts in other currencies are not in these figures.' : '',
   ];
   return {
-    period: `${formatDay(report.from, 0)} to ${formatDay(report.to, 0)}, in ${report.currency}${report.decimals === null ? ', in the smallest unit' : ''}. ${report.final ? 'Final: the books are locked for this period.' : 'These figures may still change.'}`,
+    period: `${formatDay(report.from, 0)} to ${formatDay(report.to, 0)}, in ${report.currency}${report.decimals === null ? ', in the smallest unit' : ''}. ${report.final ? 'Final: the ledger takes no more entries for this period.' : 'These figures may still change.'}`,
     rows: booked ? [...(sales ? [row('Sales', sales)] : []), row('Net profit', report.netProfit)] : [],
     notes: notes.filter(Boolean),
   };

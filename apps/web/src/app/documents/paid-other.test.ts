@@ -129,6 +129,7 @@ test('a refusal is put in words, and an answer that never came can be sent again
   assert.match(notPaid(new ApiError(0, 'unreachable', ''), 2026).said, /only recorded once/);
   assert.match(notTakenBack(new ApiError(0, 'unreachable', ''), 2026).said, /only taken back once/);
   assert.match(notTakenBack(refused('not_booked'), 2026).said, /try again shortly/);
+  assert.match(notTakenBack(refused('conflicted'), 2026).said, /trying again does not help/);
 });
 
 test('a payment is taken back by its id, and only a booked one of your own money offers it', async () => {

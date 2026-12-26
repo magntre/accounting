@@ -75,7 +75,7 @@ export function owedView(report: Owed) {
   if (refused) warnings.push(refused);
   if (!report.oneMoment) warnings.push('Bookings were made while this was read, so the figures may not match each other. Show it again.');
   return {
-    title: `As at the end of ${formatDay(report.date, 0)}. ${report.final ? 'Final: the books are locked for this day.' : 'These figures may still change.'}`,
+    title: `As at the end of ${formatDay(report.date, 0)}. ${report.final ? 'Final: the ledger takes no more entries for this day.' : 'These figures may still change.'}`,
     warnings,
     waiting,
     sides: [sideView(report.receivable, 'receivable'), sideView(report.payable, 'payable')],

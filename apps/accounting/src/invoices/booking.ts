@@ -26,7 +26,7 @@ export type Shares = Amounts & { dueGross: bigint; dueTax: bigint };
 export type BookedLine = SaleLine & Shares & { home: Shares };
 export type Due = Amounts & { line: number; home: Amounts };
 export type Movement = { account: string; date: string; foreign: bigint; home: bigint };
-export type BookedPayment = { key: string; entry: Entry; dues: Due[]; movement?: Movement };
+export type BookedPayment = { key: string; entry: Entry; dues: Due[]; movement?: Movement; released?: bigint };
 export type Booking = { lines: BookedLine[]; invoice?: Entry; payments: BookedPayment[] };
 export type Unbookable = { reason: BookReason | 'BAD_VALUE' };
 
@@ -126,6 +126,7 @@ export function bookPayments(
   paidBefore: bigint,
   payments: SalePayment[],
   books: Books,
+  releasedBefore?: bigint,
 ): { lines: BookedLine[]; booked: BookedPayment[] } | Unbookable {
   const { currency, foreign } = books;
   const gross = total(standing.map((line) => line.gross));
@@ -135,19 +136,22 @@ export function bookPayments(
   if (payments.length && saleCurrency !== bookable) return { reason: 'NO_RATE' };
   let lines = standing;
   let paid = paidBefore;
+  let carriedOff = releasedBefore ?? releasedAt(paidBefore);
   const booked: BookedPayment[] = [];
   for (const payment of payments.toSorted((a, b) => a.date.localeCompare(b.date) || a.key.localeCompare(b.key))) {
     if (payment.currency !== bookable) return { reason: 'NO_RATE' };
     const clearing = books.gateway(payment.gateway, payment.currency);
     if (!clearing) return { reason: 'UNKNOWN_GATEWAY' };
-    const released = releasedAt(paid + payment.applied) - releasedAt(paid);
     paid += payment.applied;
+    const upTo = releasedAt(paid) > carriedOff ? releasedAt(paid) : carriedOff;
+    const released = upTo - carriedOff;
+    carriedOff = upTo;
     const value = foreign ? foreign.toHome(payment.applied, payment.date) : released;
     if (value === undefined) return { reason: 'BAD_VALUE' };
     let dues: Due[] = [];
     if (books.settings) {
       const moved = movedBy(lines, paid, bookable, books);
-      const movedHome = foreign ? movedBy(lines.map((line) => line.home), releasedAt(paid), currency, books) : moved;
+      const movedHome = foreign ? movedBy(lines.map((line) => line.home), carriedOff, currency, books) : moved;
       if (!moved || !movedHome) return { reason: 'BAD_VALUE' };
       dues = moved.flatMap(({ net, tax, gross }, line) => {
         const home = movedHome[line]!;
@@ -169,6 +173,7 @@ export function bookPayments(
       key: payment.key,
       dues,
       movement: foreign && { account: clearing, date: payment.date, foreign: payment.applied, home: value },
+      ...(foreign && { released }),
       entry: entry(keyOf('pay', payment.key), payment.date, [
         [clearing, payment.applied],
         [receivable, -payment.applied],

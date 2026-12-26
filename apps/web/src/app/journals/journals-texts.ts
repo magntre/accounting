@@ -9,7 +9,7 @@ export function total({ lines }: Journal, decimals: number): string {
 }
 
 const ledgerSays: Record<string, string> = {
-  PERIOD_LOCKED: 'the period is locked',
+  PERIOD_LOCKED: 'the period is closed',
   ALREADY_REVERSED: 'it was already undone',
 };
 
@@ -41,8 +41,8 @@ export const readAgain = 'The accounts and GST codes were read again for this da
 const faults: Record<string, string> = {
   bad_date: 'the date cannot be in the future',
   before_opening: 'the date must be after the opening balances',
-  period_locked: 'the books are locked for this date',
-  book_on: 'what is locked has changed since you checked. Check it again',
+  period_locked: 'the books are closed for this date',
+  book_on: 'what is closed has changed since you checked. Check it again',
   unknown_account: 'no account has this code',
   account: 'this account takes no journal',
   bad_amount: `enter an amount above zero, at most ${largestAmount}, with no more decimals than the currency has`,
@@ -57,6 +57,7 @@ const faults: Record<string, string> = {
   journal_exists: 'this journal was already written with other lines. Open Journals to see it',
   no_books: 'the books are not set up yet. An administrator runs setup first',
   not_booked: 'only a journal that is in the books can be undone',
+  conflicted: 'nothing was undone: the books hold another entry where the reversal would go. An administrator has to look, and trying again does not help',
 };
 
 const sentence = (words: string) => `${words[0]!.toUpperCase()}${words.slice(1)}.`;

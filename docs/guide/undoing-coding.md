@@ -7,7 +7,7 @@ back**: the books add an opposite entry, and you code the line again.
 2. Untick **Only lines still to code**.
 3. Choose the coded line.
 4. Press **Take back**. It acts at once, without asking you to confirm, unless
-   the books are locked for the day the line was booked. Then nothing is taken
+   the books are closed for the day the line was booked. Then nothing is taken
    back yet: the page says so, and you press **Take back, booked on** the first
    day that is open.
 5. The page says **Being taken back**. Press **Check again**, and once the form
@@ -16,6 +16,9 @@ back**: the books add an opposite entry, and you code the line again.
 If the page says the line was **not** taken back, the coding still counts. Read
 the reason shown. If it says an administrator has to sort it out, tell the person
 who runs the server.
+Do the same when it says an administrator has to look: the books hold another entry
+where the reversal would go, so nothing was taken back and trying again does not
+help. This goes for any undo, of a payment or a journal too.
 
 For a US dollar or euro account, money that came in cannot be taken back while
 that would leave the account short on any day since. Take back the payments made

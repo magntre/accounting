@@ -81,6 +81,13 @@ test('a file just attached is the one shown, with the panel open, and another pa
   assert.deepEqual([page.open(), page.chosen()?.id], [false, 'f']);
   await page.add(new File(['x'], 'second.png', { type: 'image/png' }));
   assert.deepEqual([page.open(), page.chosen()?.id, rememberedOpen(kept, 'Robin Vale')], [true, 'g', false]);
+  const said = () => page.ready()?.said;
+  assert.equal(said(), 'Attached: second.png.');
+  page.toggle();
+  assert.equal(said(), '');
+  await page.add(new File(['x'], 'second.png', { type: 'image/png' }));
+  page.pick('f');
+  assert.deepEqual([said(), page.chosen()?.id], ['', 'f']);
   source.set('b');
   assert.deepEqual([page.ready(), page.picked()], [undefined, '']);
 });

@@ -281,5 +281,5 @@ test('a lock that changed since the preview is said, and the preview is made aga
   await store.look(lookedAt, '1 Jul');
   assert.equal(await store.approve(lookedAt, '1 Jul', false), 'here');
   assert.deepEqual(store.moved(), { bookedOn: '2026-08-01' });
-  assert.match(store.refusal()!.said[0]!, /now locked/);
+  assert.match(store.refusal()!.said[0]!, /now closed/);
 });

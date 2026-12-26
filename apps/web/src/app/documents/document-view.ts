@@ -14,7 +14,7 @@ const reversals = {
   pending: { state: 'The reversal is on its way to the ledger.', wrong: false },
   refused: { state: 'The reversal is not in the books: the ledger did not take it.', wrong: true },
   none: { state: 'Nothing was in the books to reverse.', wrong: false },
-  locked: { state: 'The reversal is not in the books: they are locked on the bill\'s date. Book the reversal to have it on the first open day.', wrong: true },
+  locked: { state: 'The reversal is not in the books: they are closed on the bill\'s date. Book the reversal to have it on the first open day.', wrong: true },
 };
 
 const happened: Record<DocumentDetail['history'][number]['what'], (name: string | null, amount: string) => string> = {

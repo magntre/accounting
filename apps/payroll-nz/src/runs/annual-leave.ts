@@ -5,7 +5,7 @@ import { roundedUp } from '../../../../libs/payroll-nz/src/nz/calc/earnings.ts';
 import { completedOn, leaveRulesFor } from '../../../../libs/payroll-nz/src/nz/calc/leave-timing.ts';
 import type { Earning } from '../../../../libs/payroll-nz/src/nz/calc/pay-run.ts';
 import type { Employed, Taken, Terms } from './assemble.ts';
-import { hoursOfTheDay, otherwiseWorking, timingOf, type Paying } from './day-pay.ts';
+import { hoursOfTheDay, otherwiseWorking, timingOf, type Paying, termsAt } from './day-pay.ts';
 import { holidayDates, type Holidays } from './holidays.ts';
 import { minutesOf } from './minutes.ts';
 import { holidayPayHistory } from './past.ts';
@@ -150,27 +150,38 @@ function linesOf(days: readonly Day[], cents: bigint, asAt?: CalendarDate): Earn
 }
 
 function restOfHoliday(employed: Employed, chain: readonly PaidBefore[], count: number, paying: Paying): bigint | string {
-  const [{ periodFrom, periodTo }] = chain as [PaidBefore];
-  const terms = employed.terms
-    .filter(({ dated }) => dated <= periodTo)
-    .sort((one, other) => one.dated.localeCompare(other.dated))
-    .at(-1);
-  if (!terms?.agreedWeek) return 'has a holiday that started when the terms agreed no working week: a run does not work that one out';
+  const [{ periodFrom }] = chain as [PaidBefore];
+  const terms = termsAt(employed, chain[0]!.date)!;
   const whole = holidayPay(employed, terms, chain.length + count, { frequency: terms.payCycle, from: periodFrom }, paying);
   if (typeof whole === 'string') return whole;
   const rest = chain.reduce((left, { cents }) => left - cents, whole);
   return rest < 0n ? 'has been paid more for the start of this holiday than the whole of it now comes to: check the pay on record' : rest;
 }
 
-export function annualLeaveOf(employed: Employed, terms: Terms, holidays: Holidays, paying: Paying): readonly Earning[] | string {
+function holidaysByTerms(employed: Employed, days: readonly Day[], paying: Paying) {
+  const groups: { terms: Terms; days: Day[] }[] = [];
+  let previous: CalendarDate | undefined;
+  for (const day of days) {
+    const joined = previous ? oneHoliday(employed, previous, day.date, paying) : false;
+    if (typeof joined === 'string') return joined;
+    const group = groups.at(-1);
+    const terms = joined ? group!.terms : termsAt(employed, day.date)!;
+    if (group?.terms === terms) group.days.push(day);
+    else groups.push({ terms, days: [day] });
+    previous = day.date;
+  }
+  return groups;
+}
+
+export function annualLeaveOf(employed: Employed, holidays: Holidays, paying: Paying): readonly Earning[] | string {
   const days = annualDays(employed, holidays, paying);
   if (typeof days === 'string' || !days.length) return typeof days === 'string' ? days : [];
   const dates = days.map(({ date }) => date);
-  const { agreedWeek } = terms;
   if (employed.continues) return 'continues an earlier employment: a run does not work out its annual holidays yet';
   const chain = paidBefore(employed, dates, paying);
   if (typeof chain === 'string') return chain;
   const firstDay = chain[0]?.date ?? dates[0]!;
+  const agreedWeek = termsAt(employed, firstDay)?.agreedWeek;
   if (!employed.holidayPayAgreedOn || employed.holidayPayAgreedOn > firstDay) {
     return `has no agreement on record, made by ${firstDay}, that annual holidays are paid in the pay of the period: record it first`;
   }
@@ -188,10 +199,13 @@ export function annualLeaveOf(employed: Employed, terms: Terms, holidays: Holida
     if (typeof rest === 'string') return rest;
     lines.push(...linesOf(days.slice(0, continuing), rest, firstDay));
   }
-  if (continuing < days.length) {
-    const pay = holidayPay(employed, terms, days.length - continuing, paying.request, paying);
+  const fresh = holidaysByTerms(employed, days.slice(continuing), paying);
+  if (typeof fresh === 'string') return fresh;
+  for (const { terms, days: together } of fresh) {
+    if (!terms.agreedWeek) return 'has annual holidays and the terms agree no working week: give the days in it';
+    const pay = holidayPay(employed, terms, together.length, paying.request, paying);
     if (typeof pay === 'string') return pay;
-    lines.push(...linesOf(days.slice(continuing), pay));
+    lines.push(...linesOf(together, pay));
   }
   return lines;
 }

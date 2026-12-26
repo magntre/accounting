@@ -4,7 +4,7 @@ import type { Stored } from '../fx/guard.ts';
 import { fxPositionCsv } from './export.ts';
 import { buildPosition, documentBalances, type Held } from './fx-position.ts';
 
-const none = { paid: '0', released: '0', collected: '0' };
+const none = { paid: '0', released: '0', collected: '0', unvalued: '0', credited: '0', creditedHome: '0' };
 const controls = [
   { role: 'receivable', code: '610', name: 'Owed to us' },
   { role: 'payable', code: '800', name: 'We owe' },
@@ -28,7 +28,7 @@ test('open documents keep what their payments have not released, per side and cu
   const held = documentBalances(
     [
       { kind: 'invoice', currency: 'USD', total: '11500', home: '20000', ...none, paid: '2300', released: '4000' },
-      { kind: 'invoice', currency: 'USD', total: '1000', home: '1501', ...none, collected: '500' },
+      { kind: 'invoice', currency: 'USD', total: '1000', home: '1501', ...none, collected: '500', unvalued: '500' },
       { kind: 'bill', currency: 'EUR', total: '400', home: '760', ...none },
     ],
     controls,

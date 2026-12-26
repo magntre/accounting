@@ -40,7 +40,7 @@ test('the day it was paid is after the opening date and not after today', () => 
 
 test('a refund needs money owed back, and says when a foreign currency is what stops it', () => {
   const held = { account: 'a', code: 'S', tax: 15n, gross: 115n, creditedTax: 15n, creditedGross: 115n, dueGross: 0n, dueTax: 0n, claimable: true, pending: false };
-  const invoice = { of: 'invoice' as const, currency: 'NZD', home: 'NZD', date: '2027-04-01', paid: 115n, lines: [held] };
+  const invoice = { of: 'invoice' as const, currency: 'NZD', home: 'NZD', date: '2027-04-01', paid: 115n, released: 0n, lines: [held] };
   const code = (change: object) => judgeOwedBack({ ...invoice, ...change })?.refused[0].code;
   assert.equal(code({}), undefined);
   assert.equal(code({ paid: 0n }), 'not_owed');

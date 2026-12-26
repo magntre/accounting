@@ -64,6 +64,10 @@ export class FilesStore {
     }
   }
 
+  hush(): void {
+    this.#state.update((now) => (now.kind === 'ready' ? { ...now, said: '' } : now));
+  }
+
   async add(file: File): Promise<string | undefined> {
     const { list, id } = this.#holder;
     let added: string | undefined;

@@ -47,7 +47,8 @@ import { approveDraft, planApproval } from '../../src/documents/approve.ts';
 import { createDraft, readFields } from '../../src/documents/drafts.ts';
 import { voidBill } from '../../src/documents/void.ts';
 import { lateRows } from '../../src/reports/booked-later.ts';
-import { seenReasons } from '../../src/compare/reasons.ts';
+import { causeLinks } from '../../src/compare/answer.ts';
+import { missingReasons, seenReasons } from '../../src/compare/reasons.ts';
 import { keepDelivery } from '../../src/invoices/store.ts';
 import { asTheLedger } from '../ledger-refusals.ts';
 import { entries } from '../zip-entries.ts';
@@ -759,6 +760,10 @@ test('a journal is booked once under its id, described in reports and reversed, 
     [[spare.id, 'Sam', 'refused', null], [journal.id, 'Sam', 'booked', 'pending']],
   );
   assert.deepEqual((await readJournals(server, mine, { before: spare.id.toUpperCase() })).map(({ id }) => id), [journal.id]);
+  const both = await inTenant(`SELECT id FROM postings WHERE ${posting} OR reverses_posting_id IN (SELECT id FROM postings WHERE ${posting})`);
+  const undoable = [{ what: 'later' as const, found: both.map(({ id }) => ({ key: id as string, of: '' })), parts: [] }];
+  const linked = await server.withTenant(mine, (client) => causeLinks(client, mine, undoable));
+  assert.deepEqual([...linked.values()], [{ to: 'journal', id: journal.id }, { to: 'journal', id: journal.id }]);
   assert.deepEqual(await readJournals(server, theirs), []);
   const one = await journalDetail(server, mine, journal.id);
   assert.deepEqual(one!.written, journal.lines.map((line) => ({ ...line, amount: { amount: '1250', currency: 'NZD' } })));
@@ -1331,6 +1336,10 @@ test('a bank line dated in a locked period is coded on the first open day and ke
     return rows.filter((row) => row.bank && row.date === '2024-06-20').map((row) => [row.bookedOn, row.debit]);
   };
   assert.deepEqual(await listed('2024-06-30'), [['2024-07-01', '-11500']]);
+  const named = await server.withTenant(mine, (client) => seenReasons(client, mine, '2024-06-30', 'NZD', '2024-04-01'));
+  assert.deepEqual(named.filter(({ key, code }) => key === saved.id && code === '100').map(({ what, of }) => [what, of]), [['later', 'bank entry of 2024-06-20']]);
+  const links = await server.withTenant(mine, (client) => causeLinks(client, mine, [{ what: 'later', found: [{ key: saved.id, of: '' }], parts: [] }]));
+  assert.deepEqual([...links], [[saved.id, { to: 'line', id: found }]]);
   assert.deepEqual(await listed('2024-06-20'), [['2024-07-01', '-11500']]);
   assert.deepEqual([await listed('2024-06-19'), await listed('2024-07-01')], [[], []]);
   const again = await saveCoding(server, mine, found, parts, { ...who, late: { ...late, lockedThrough: '2024-07-31' } });
@@ -1531,4 +1540,18 @@ test('a waiting draft bill and a held invoice are seen, and no other draft or de
     'draft 800 57500',
     'held 610 -23000',
   ]);
+  const unpaid = (to = '2024-06-30') => server.withTenant(tenant, async (client) => {
+    const open = (await client.query(openOn, [tenant, '2024-06-30'])).rows.filter(({ id }) => id === approved);
+    return (await missingReasons(client, tenant, to, 'NZD', '2024-04-01', open)).map(({ code, amount }) => `${code} ${amount}`);
+  });
+  assert.deepEqual(await unpaid(), []);
+  const [booking] = await inTenant(`SELECT id FROM postings WHERE external_id = 'acc:bill/${approved}/1'`, tenant);
+  await postingStore(server, tenant).settle(booking!.id, { state: 'booked', entryId: 'approved-bill' });
+  assert.deepEqual(await unpaid(), ['400 50000', '800 -57500', '821 7500']);
+  assert.deepEqual(await unpaid('2024-06-10'), []);
+  const reversal = randomUUID();
+  await inTenant(`INSERT INTO postings (tenant_id, id, kind, external_id, posting_date, reverses_posting_id)
+    VALUES ('${tenant}', '${reversal}', 'reversal', 'acc:bill/${approved}/1/void', '2024-06-20', '${booking!.id}')`, tenant);
+  await postingStore(server, tenant).settle(reversal, { state: 'booked', entryId: 'undone-bill' });
+  assert.deepEqual(await unpaid(), []);
 });

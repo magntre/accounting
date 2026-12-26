@@ -1,0 +1,88 @@
+import type { Seen, What } from './reasons.ts';
+
+export const cents = 5n;
+export const size = (amount: bigint) => (amount < 0n ? -amount : amount);
+
+export type Part = { line: string; amount: bigint };
+export type Candidate = { what: What; key?: string; of: string; parts: Part[] };
+export type Cause = { what: What; found: { key?: string; of: string }[]; parts: Part[]; likely?: Part };
+
+export function candidatesOf(seen: Seen[], lineOf: (reason: Seen) => string | undefined): Candidate[] {
+  const candidates = new Map<string, Candidate>();
+  for (const reason of seen) {
+    const line = lineOf(reason);
+    if (line === undefined) continue;
+    const id = `${reason.what} ${reason.key ?? reason.code}`;
+    const candidate = candidates.get(id) ?? { what: reason.what, key: reason.key, of: reason.of ?? '', parts: [] };
+    candidates.set(id, candidate);
+    const part = candidate.parts.find((found) => found.line === line);
+    if (part) part.amount += reason.amount;
+    else candidate.parts.push({ line, amount: reason.amount });
+  }
+  return [...candidates.values()].map((candidate) => ({ ...candidate, parts: candidate.parts.filter(({ amount }) => amount !== 0n) }));
+}
+
+function gain({ what, parts }: Candidate, left: ReadonlyMap<string, bigint>, controls: ReadonlySet<string>): bigint {
+  let total = 0n;
+  for (const { line, amount } of parts) {
+    const before = left.get(line) ?? 0n;
+    const after = before - amount;
+    const rounding = size(after) <= cents;
+    if (size(after) >= size(before) || (after * before < 0n && !rounding)) return 0n;
+    if (what === 'missing' && controls.has(line) && !rounding) return 0n;
+    total += size(before) - size(after);
+  }
+  return total;
+}
+
+const sameParts = (one: Candidate, other: Candidate) =>
+  one.what === other.what &&
+  one.parts.length === other.parts.length &&
+  one.parts.every(({ line, amount }) => other.parts.some((part) => part.line === line && part.amount === amount));
+
+function takeOff(candidates: Candidate[], left: Map<string, bigint>, controls: ReadonlySet<string>): Cause[] {
+  const causes: Cause[] = [];
+  let unused = candidates;
+  for (;;) {
+    let best: Candidate | undefined;
+    let most = 0n;
+    for (const candidate of unused) {
+      const found = gain(candidate, left, controls);
+      if (found > most) [best, most] = [candidate, found];
+    }
+    if (!best) return causes;
+    const chosen = best;
+    for (const { line, amount } of chosen.parts) left.set(line, left.get(line)! - amount);
+    const alike = unused.filter((other) => other === chosen || (sameParts(chosen, other) && gain(other, left, controls) === 0n));
+    unused = unused.filter((candidate) => candidate !== chosen);
+    causes.push({ what: chosen.what, found: alike.map(({ key, of }) => ({ key, of })), parts: chosen.parts });
+  }
+}
+
+function likelyPlaces(causes: Cause[], left: Map<string, bigint>) {
+  for (const cause of causes) {
+    if (cause.what !== 'uncoded' || cause.parts.length !== 1) continue;
+    const [{ amount }] = cause.parts;
+    const places = [...left].filter(([, rest]) => rest === -amount);
+    if (places.length !== 1) continue;
+    const [line] = places[0];
+    cause.likely = { line, amount: -amount };
+    left.set(line, 0n);
+  }
+}
+
+export function explain(candidates: Candidate[], left: Map<string, bigint>, controls: ReadonlySet<string>): Cause[] {
+  const known = takeOff(
+    candidates.filter(({ what }) => what !== 'missing'),
+    left,
+    controls,
+  );
+  const missing = takeOff(
+    candidates.filter(({ what }) => what === 'missing'),
+    left,
+    controls,
+  );
+  const causes = [...known, ...missing];
+  likelyPlaces(causes, left);
+  return causes;
+}

@@ -16,7 +16,7 @@ const words: Record<string, string> = {
 export function notVoided(error: ApiError, year: number): Stopped {
   const [first] = error.details;
   if (first && (first.code === 'period_locked' || first.code === 'book_on') && first.value) {
-    return { said: `The books are locked on the bill's date. The reversal can be booked on ${formatDay(first.value, year)}, the first open day.`, openDay: first.value };
+    return { said: `The books are closed on the bill's date. The reversal can be booked on ${formatDay(first.value, year)}, the first open day.`, openDay: first.value };
   }
   if (first && Object.hasOwn(words, first.code)) return { said: words[first.code]! };
   if (error.status === 403) return { said: 'You are not allowed to void bills.' };

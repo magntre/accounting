@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { countries } from '../countries/countries.ts';
 import { bookBill, type BillContext } from '../documents/approval.ts';
 import { unpaidTotal } from '../invoices/held.ts';
-import { billReasons } from './reasons.ts';
+import { billReasons, missingReasons, wholeEntries } from './reasons.ts';
 
 const accounts = [
   { id: 'rent', code: '469', role: null, bank: false },
@@ -40,6 +40,33 @@ test('a draft bill of 575.00 would take 500.00 off the rent, 75.00 off the pendi
   assert.equal(billReasons(bill, accounts, '2027-04-01')[0]!.of, 'Landlord of 2027-05-10');
   assert.equal(billReasons(bill, accounts, '2027-04-01', 'R-1')[0]!.of, 'Landlord R-1 of 2027-05-10');
   assert.deepEqual(billReasons(bill, accounts, '2027-06-01').map(({ earlierYear }) => earlierYear), [true, true, true]);
+});
+
+test('an unpaid document is known whole only when its booking puts its whole total on what is owed', () => {
+  const invoice = { id: 'i', kind: 'invoice' as const, number: 'S-1', party: 'Someone', date: '2027-05-10', currency: 'NZD', total: '115', paid: '0' };
+  const bill = { ...invoice, id: 'b', kind: 'bill' as const, number: 'B-1', party: 'Mill' };
+  const line = (key: string, code: string, role: string | null, amount: string) => ({ key, code, role, earlierYear: false, amount });
+  const lines = [line('i', '610', 'receivable', '115'), line('i', '200', null, '-115'), line('b', '469', null, '115'), line('b', '800', 'payable', '-115')];
+  const whole = wholeEntries([invoice, bill], lines).map(({ what, of, code, amount }) => [what, of, code, amount]);
+  assert.deepEqual(whole, [
+    ['missing', 'invoice S-1 of 2027-05-10', '610', 115n],
+    ['missing', 'invoice S-1 of 2027-05-10', '200', -115n],
+    ['missing', 'bill Mill B-1 of 2027-05-10', '469', 115n],
+    ['missing', 'bill Mill B-1 of 2027-05-10', '800', -115n],
+  ]);
+  assert.deepEqual(wholeEntries([{ ...invoice, total: '100' }], lines), []);
+  assert.deepEqual(wholeEntries([{ ...invoice, id: 'none' }], lines), []);
+});
+
+test('only an unpaid document in the currency compared can be missing as a whole', async () => {
+  const asked: unknown[][] = [];
+  const client = { query: async (_: string, values: unknown[]) => (asked.push(values), { rows: [] }) } as unknown as Parameters<typeof missingReasons>[0];
+  const invoice = { id: 'i', kind: 'invoice' as const, number: 'S-1', party: 'Someone', date: '2027-05-10', currency: 'NZD', total: '115', paid: '0' };
+  const open = [invoice, { ...invoice, id: 'part', paid: '1' }, { ...invoice, id: 'usd', currency: 'USD' }];
+  await missingReasons(client, 't', '2027-05-31', 'NZD', '2027-04-01', open);
+  assert.deepEqual(asked.map((values) => values[4]), [['i']]);
+  assert.deepEqual(await missingReasons(client, 't', '2027-05-31', 'NZD', '2027-04-01', open.slice(1)), []);
+  assert.equal(asked.length, 1);
 });
 
 const body = (given: object = {}, invoice: object = {}) =>

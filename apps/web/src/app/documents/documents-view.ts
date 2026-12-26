@@ -39,7 +39,7 @@ export function documentLine(row: DocumentRow, kind: Kind, { currency, today }: 
   const late = owing > 0n && from < today ? daysBetween(from, today) : 0;
   const dueDay = row.dueDate === null ? 'No due date' : day(row.dueDate);
   const due = row.dueDate === null ? dueDay : `Due ${dueDay}`;
-  const overdue = late ? `${late} ${late === 1 ? 'day' : 'days'} overdue${row.dueDate === null ? ' from its date' : ''}` : '';
+  const overdue = late ? `${late} ${late === 1 ? 'day' : 'days'} overdue` : '';
   const number = row.number || `${pageWords[kind].one} with no number`;
   return {
     id: row.id,
@@ -47,7 +47,7 @@ export function documentLine(row: DocumentRow, kind: Kind, { currency, today }: 
     number,
     day: day(row.date),
     dated: `${number}, dated ${day(row.date)}`,
-    due: overdue ? `${due}, ${overdue}` : due,
+    due: !overdue ? due : row.dueDate === null ? `${dueDay}, so counted from its date: ${overdue}` : `${due}, ${overdue}`,
     dueDay,
     overdue,
     late: late > 0,

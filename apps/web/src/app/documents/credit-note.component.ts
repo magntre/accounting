@@ -7,6 +7,7 @@ import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts
 import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 import { ApiError } from '../api.ts';
 import { BookingComponent } from '../bank/booking.component.ts';
+import { movedDay, movedWords } from '../moved-words.ts';
 import { today } from '../reports/report-texts.ts';
 import { API, SESSION } from '../services.ts';
 import { bookingLines, CreditNoteStore } from './credit-note-state.ts';
@@ -62,6 +63,13 @@ import { documentsProblem, money } from './documents-view.ts';
             @if (preview.kind === 'asking') {
               <p class="muted" role="status">Working out what will be booked…</p>
             } @else if (preview.kind === 'ready') {
+              @if (preview.plan.moved; as moved) {
+                <app-notice>
+                  @for (words of movedWords(moved, store.date()); track $index) {
+                    <span>{{ words }}</span>
+                  }
+                </app-notice>
+              }
               <app-booking caption="What will be booked" [entry]="entry(preview.plan)" [decimals]="shown.decimals" />
               <p class="muted">A credit of {{ figure(preview.plan.gross.amount) }}, of which GST is {{ figure(preview.plan.tax.amount) }}.</p>
             }
@@ -73,7 +81,7 @@ import { documentsProblem, money } from './documents-view.ts';
             <div class="asking" role="group" aria-label="Book the credit note">
               <p>A credit note cannot be voided. Book {{ figure(preview.plan.gross.amount) }} {{ shown.currency }} off this invoice?</p>
               <div class="bar">
-                <button type="button" class="go" [disabled]="store.step() === 'sending'" (click)="book()">Book it</button>
+                <button type="button" class="go" [disabled]="store.step() === 'sending'" (click)="book()">{{ preview.plan.moved ? 'Book it on ' + movedDay(preview.plan.moved.bookedOn) : 'Book it' }}</button>
                 <button type="button" class="quiet" data-keep [disabled]="store.step() === 'sending'" (click)="keep()">Keep editing</button>
               </div>
             </div>
@@ -89,6 +97,9 @@ import { documentsProblem, money } from './documents-view.ts';
   styles: `
     p {
       margin: 0;
+    }
+    app-notice span {
+      display: block;
     }
     form,
     .bare,
@@ -139,6 +150,8 @@ export class CreditNoteComponent {
   readonly #router = inject(Router);
   readonly #host = inject<ElementRef<HTMLElement>>(ElementRef);
   readonly #injector = inject(Injector);
+  protected readonly movedDay = movedDay;
+  protected readonly movedWords = movedWords;
   protected readonly problem = documentsProblem;
   protected readonly entry = bookingLines;
   protected readonly draft = linkedSignal({ source: () => this.id(), computation: () => new CreditNoteStore(this.#api) });
