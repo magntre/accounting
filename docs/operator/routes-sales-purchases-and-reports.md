@@ -128,7 +128,7 @@ the owner. It needs the ledger settings and stores nothing but the matching.
 |---|---|
 | `GET /api/reports/compare` | Nothing. Answers `matching`, the one remembered for these books or `null`, and `accounts`, each `code` and `name`, to match with. |
 | `POST /api/reports/compare/matching` | JSON: the mapping file of the command. It is checked as the command checks it (`bad_mapping`, `unknown_code`), remembered in place of the one before and answered. It is part of the export and restore of the books. |
-| `POST /api/reports/compare` | `date`, and the trial balance as `text/csv`, read with the remembered matching (`no_matching` when there is none). Answers `causes`, each `what`, `found` (`of` and a `link` of `to` and, for one page, `id`), `on` (`code`, signed `amount` in minor units) and `likely`; then `differences`, `small`, `unmatched`, `pairs`, `waiting`, `monthColumn`, `currency` and `decimals`. |
+| `POST /api/reports/compare` | `date`, and the trial balance as `text/csv`, read with the remembered matching (`no_matching` when there is none). Answers `causes`, each `what`, `found` (`of` and a `link` of `to` and, for one page, `id`; a bank line also has its `account`), `on` (`code`, signed `amount` in minor units) and `likely`; then `differences`, `small`, `unmatched`, `pairs`, `waiting`, `monthColumn`, `currency` and `decimals`. |
 
 A CSV with nothing to list but something to say has one row with only its `note`.
 
