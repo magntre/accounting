@@ -1,13 +1,19 @@
-import { afterNextRender, Component, computed, ElementRef, inject, Injector, input, output, signal, type WritableSignal } from '@angular/core';
+import { Component, computed, ElementRef, inject, Injector, input, output, signal, type WritableSignal } from '@angular/core';
+import type { BillPaymentPlan } from '../../../../../libs/api/src/routes.ts';
 import { formatDay, formatFigure } from '../../../../../libs/web/src/format.ts';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
+import { focusAfterRender } from '../../../../../libs/web/src/focus.ts';
+import { BookingComponent } from '../bank/booking.component.ts';
+import { movedWords } from '../moved-words.ts';
 import { today } from '../reports/report-texts.ts';
 import { API, SESSION } from '../services.ts';
-import { PaidOtherStore, whatItDoes } from './paid-other-state.ts';
+import { codeLabels } from '../tax/nz-boxes.ts';
+import { taxed } from './approve-texts.ts';
+import { PaidOtherStore } from './paid-other-state.ts';
 
 @Component({
   selector: 'app-paid-other',
-  imports: [NoticeComponent],
+  imports: [BookingComponent, NoticeComponent],
   template: `
     @if (asking()) {
       @let accounts = store.accounts();
@@ -23,7 +29,7 @@ import { PaidOtherStore, whatItDoes } from './paid-other-state.ts';
         } @else {
           <label>
             From which account?
-            <select name="account" (change)="write(store.account, $event)">
+            <select name="account" (change)="write(store.account, $event); look()">
               <option value="" [selected]="!store.account()">Pick an account</option>
               @for (account of accounts.accounts; track account.code) {
                 <option [value]="account.code" [selected]="account.code === store.account()">{{ account.label }}</option>
@@ -32,17 +38,30 @@ import { PaidOtherStore, whatItDoes } from './paid-other-state.ts';
           </label>
           <label>
             Which day was it paid?
-            <input name="date" type="date" [max]="now().today" [value]="store.date()" (input)="write(store.date, $event)" />
+            <input name="date" type="date" [max]="now().today" [value]="store.date()" (input)="write(store.date, $event)" (change)="look()" />
           </label>
           <label>
             Amount paid
-            <input name="amount" class="amount" inputmode="decimal" autocomplete="off" [value]="store.amount()" (input)="write(store.amount, $event)" />
+            <input name="amount" class="amount" inputmode="decimal" autocomplete="off" [value]="store.amount()" (input)="write(store.amount, $event)" (change)="look()" />
           </label>
-          <div class="effect" aria-live="polite">
-            @if (effect(); as said) {
-              <p>{{ said }}</p>
-              @if (accounts.registered) {
-                <p class="muted">If you account for GST when you pay, its GST counts from that day.</p>
+          <div class="preview" aria-live="polite">
+            @let preview = store.preview();
+            @if (preview.kind === 'asking') {
+              <p class="muted" role="status">Working out what will be booked…</p>
+            } @else if (preview.kind === 'recorded') {
+              <app-notice>This payment is already recorded. Press Cancel and load the page again.</app-notice>
+            } @else if (preview.kind === 'ready') {
+              @let plan = preview.plan;
+              <app-booking caption="What will be booked" [entry]="plan.entry" [decimals]="decimals()" />
+              @if (plan.moved; as moved) {
+                @for (words of movedWords(moved, plan.date); track $index) {
+                  <p>{{ words }}</p>
+                }
+              } @else {
+                <p class="muted">{{ booked(plan) }}</p>
+              }
+              @for (row of plan.tax; track $index) {
+                <p class="muted">{{ gst(row, plan.dueDay) }}</p>
               }
             }
           </div>
@@ -74,7 +93,7 @@ import { PaidOtherStore, whatItDoes } from './paid-other-state.ts';
     p {
       margin: 0;
     }
-    .effect {
+    .preview {
       display: grid;
       align-items: stretch;
       gap: var(--s2);
@@ -89,7 +108,6 @@ import { PaidOtherStore, whatItDoes } from './paid-other-state.ts';
 })
 export class PaidOtherComponent {
   readonly bill = input.required<string>();
-  readonly supplier = input.required<string>();
   readonly owing = input.required<string>();
   readonly decimals = input.required<number>();
   readonly done = output();
@@ -104,16 +122,27 @@ export class PaidOtherComponent {
     const day = state.kind === 'signed-in' ? today(state.session.timeZone) : '';
     return { today: day, year: Number(day.slice(0, 4)) };
   });
-  protected readonly effect = computed(() => {
-    const accounts = this.store.accounts();
-    const picked = accounts.kind === 'open' ? accounts.accounts.find(({ code }) => code === this.store.account()) : undefined;
-    const day = this.store.date() ? formatDay(this.store.date(), this.now().year) : '';
-    return whatItDoes(this.store.amount(), picked, this.supplier(), day, this.decimals(), this.openDay());
-  });
   protected readonly openDay = computed(() => {
-    const day = this.store.stopped()?.openDay;
+    const preview = this.store.preview();
+    const day = this.store.stopped()?.openDay ?? (preview.kind === 'ready' ? preview.plan.moved?.bookedOn : undefined);
     return day ? formatDay(day, this.now().year) : '';
   });
+  protected readonly movedWords = movedWords;
+
+  protected booked({ date }: BillPaymentPlan): string {
+    return `Booked on ${formatDay(date, this.now().year)}.`;
+  }
+
+  protected gst(row: BillPaymentPlan['tax'][number], dueDay: string | undefined): string {
+    const state = this.#session.state();
+    const home = state.kind === 'signed-in' ? state.session.currency : '';
+    const counted = dueDay ? `, counted on ${formatDay(dueDay, this.now().year)}` : '';
+    return `${codeLabels[row.code] ?? row.code}: ${taxed(row, home, this.decimals())}${counted}`;
+  }
+
+  protected look(): void {
+    void this.store.look(this.bill(), this.decimals(), this.now().year);
+  }
 
   protected async ask(asking: boolean): Promise<void> {
     this.asking.set(asking);
@@ -122,8 +151,9 @@ export class PaidOtherComponent {
       this.store.date.set(this.now().today);
       this.store.amount.set(formatFigure(this.owing(), this.decimals()));
       await this.store.load();
+      this.look();
     }
-    afterNextRender(() => this.#host.nativeElement.querySelector<HTMLElement>(asking ? 'select, [data-close]' : '[data-ask]')?.focus(), { injector: this.#injector });
+    focusAfterRender(this.#host.nativeElement, asking ? 'select, [data-close]' : '[data-ask]', this.#injector);
   }
 
   protected write(field: WritableSignal<string>, event: Event): void {
@@ -133,6 +163,8 @@ export class PaidOtherComponent {
 
   protected async send(event: Event): Promise<void> {
     event.preventDefault();
-    if ((await this.store.send(this.bill(), this.decimals(), this.now().year)) === 'done') this.done.emit();
+    const before = this.openDay();
+    if ((await this.store.send(this.bill(), this.decimals(), this.now().year)) === 'done') return this.done.emit();
+    if (this.openDay() && this.openDay() !== before) focusAfterRender(this.#host.nativeElement, '[data-close]', this.#injector);
   }
 }

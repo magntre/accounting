@@ -1,4 +1,4 @@
-import { documentShows, routes, type DocumentDetail, type DocumentList, type DocumentPayment, type DocumentRow, type DocumentShow, type Money } from '../../../../../libs/api/src/routes.ts';
+import { documentShows, routes, type BillPaymentPlan, type DocumentDetail, type DocumentList, type DocumentPayment, type DocumentRow, type DocumentShow, type Money } from '../../../../../libs/api/src/routes.ts';
 import { badAnswer } from '../../../../../libs/web/src/api.ts';
 import type { Api } from '../api.ts';
 
@@ -41,6 +41,13 @@ const named = (bookOn?: string) => (bookOn ? `?bookOn=${encodeURIComponent(bookO
 
 export async function payOther(api: Api, id: string, paid: { id: string; date: string; account: string; amount: string }, bookOn?: string): Promise<void> {
   await api.post(`${atBill(routes.purchaseBillPaidOther, id)}${named(bookOn)}`, paid);
+}
+
+export async function planOtherPayment(api: Api, id: string, paid: { id: string; date: string; account: string; amount: string }): Promise<BillPaymentPlan> {
+  const body = (await api.post(`${atBill(routes.purchaseBillPaidOther, id)}?dryRun=true`, paid)) as Partial<BillPaymentPlan> | undefined;
+  if (!Array.isArray(body?.entry) || !body.entry.every((line) => text(line.code) && text(line.name) && isMoney(line.amount))) throw badAnswer();
+  if (!Array.isArray(body.tax) || !body.tax.every((row) => text(row.code) && isMoney(row.net) && isMoney(row.tax))) throw badAnswer();
+  return body as BillPaymentPlan;
 }
 
 export async function takeBackOther(api: Api, id: string, payment: string, bookOn?: string): Promise<void> {
