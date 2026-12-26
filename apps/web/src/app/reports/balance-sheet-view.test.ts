@@ -24,10 +24,12 @@ const report: BalanceSheet = {
   final: false,
   changedWhileReading: false,
   unsettled: { count: 0, postings: [] },
+  closedThrough: null,
 };
 
 test('the three sections are listed with their lines, accounts and totals', () => {
   const view = balanceSheetView(report, false);
+  assert.ok(balanceSheetView({ ...report, closedThrough: '2026-09-30' }, false).notes.includes('The books are closed through 30 Sep 2026. An owner can reopen them.'));
   assert.deepEqual(
     view.rows.map((row) => [row.kind, row.name, row.amount, row.code].filter(Boolean).join(' ')),
     [

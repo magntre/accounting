@@ -488,6 +488,7 @@ export type TrialBalance = {
   accounts: TrialBalanceAccount[];
   totals: TrialBalanceTotal[];
   unsettled: Unsettled;
+  closedThrough: string | null;
 };
 
 export type AccountLine = {
@@ -519,6 +520,7 @@ export type AccountLinesPage = {
   final: boolean;
   lockedThrough: string;
   unsettled: Unsettled;
+  closedThrough: string | null;
 };
 
 export type TaxAccountCheck = {
@@ -595,6 +597,7 @@ export type ProfitAndLoss = {
   final: boolean;
   changedWhileReading: boolean;
   unsettled: Unsettled;
+  closedThrough: string | null;
 };
 
 export type BalanceSheet = {
@@ -612,6 +615,7 @@ export type BalanceSheet = {
   final: boolean;
   changedWhileReading: boolean;
   unsettled: Unsettled;
+  closedThrough: string | null;
 };
 
 export type ContactRow = { id: string; name: string; email: string; fromSender: boolean };
@@ -676,6 +680,7 @@ export type Owed = {
   receivable: OwedSide;
   payable: OwedSide;
   unsettled: Unsettled;
+  closedThrough: string | null;
 };
 
 export type FxPositionKind = 'account' | 'receivable' | 'payable';
@@ -702,6 +707,7 @@ export type FxPosition = {
   rows: FxPositionRow[];
   difference: Money;
   unsettled: Unsettled;
+  closedThrough: string | null;
 };
 
 export type OwedSummarySide = {

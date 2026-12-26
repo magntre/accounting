@@ -1,6 +1,6 @@
 import { formatDay } from '../../../../../libs/web/src/format.ts';
 import type { BalanceSheet } from '../../../../../libs/api/src/routes.ts';
-import { unsettledNotes } from './report-texts.ts';
+import { closedNote, unsettledNotes } from './report-texts.ts';
 import { otherBalances, statementRows } from './statement.ts';
 
 const sections: Record<string, string> = { assets: 'Assets', liabilities: 'Liabilities', equity: 'Equity' };
@@ -26,6 +26,7 @@ export function balanceSheetView(report: BalanceSheet, compare: boolean) {
   const notes = [
     unsure ? `Assets less liabilities and equity do not come to nothing. ${again} If the difference stays, the books are wrong, or an account of the ledger is not in the chart.` : '',
     unsettledNotes(report.unsettled).waiting,
+    closedNote(report),
     report.comparedWith ? `Compared with ${day(report.comparedWith)}.` : compare ? 'The books have no earlier balance date to compare with.' : '',
     report.oneMoment ? '' : 'The accounts were read one by one, so something booked meanwhile may be in only part of these figures.',
   ];

@@ -1,6 +1,6 @@
 import type { TrialBalance } from '../../../../../libs/api/src/routes.ts';
 import { formatDay } from '../../../../../libs/web/src/format.ts';
-import { figure, standing, unsettledNotes } from './report-texts.ts';
+import { closedNote, figure, standing, unsettledNotes } from './report-texts.ts';
 
 export function trialBalanceView(report: TrialBalance) {
   const warnings: string[] = [];
@@ -11,6 +11,7 @@ export function trialBalanceView(report: TrialBalance) {
     title: `As at the end of ${formatDay(report.date, 0)}. ${standing(report, 'day')}`,
     warnings,
     waiting,
+    closed: closedNote(report),
     empty: report.accounts.length === 0,
     tables: report.totals.map((total) => ({
       currency: total.currency,

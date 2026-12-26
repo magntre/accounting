@@ -17,10 +17,12 @@ const page = (lines: AccountLine[], changed: Partial<AccountLinesPage> = {}): Ac
   final: false,
   lockedThrough: '',
   unsettled: { count: 0, postings: [] },
+  closedThrough: null,
   ...changed,
 });
 
 test('a line is named by its kind, and by its key when the kind is not known', () => {
+  assert.equal(accountLinesView(page([], { closedThrough: '2026-09-30' })).closed, 'The books are closed through 30 Sep 2026. An owner can reopen them.');
   const view = accountLinesView(page([line({ kind: 'bank' }), line({ entryId: 'f' })]));
   assert.deepEqual(view.rows.map(({ what }) => what), ['Bank line', 'invoice:7']);
   assert.equal(view.caption, 'Amounts in NZD');

@@ -1,6 +1,7 @@
 import { status, type ServiceError } from '@grpc/grpc-js';
 import type { AccountLine, AccountLinesPage, TrialBalance, Unsettled } from '../../../../libs/api/src/routes.ts';
 import type { Database } from '../database/database.ts';
+import { latestClose } from '../books/closes.ts';
 import { decimalsOf } from '../money.ts';
 import { refused, type Refused } from '../refusal.ts';
 import { accountsWithLines } from './lines.ts';
@@ -10,7 +11,7 @@ const listed = 100;
 export const pageLines = 200;
 const summingLimit = 5_000;
 
-type Books<Account> = { ledgerId: string; currency: string; chart: Account[]; unsettled: Unsettled };
+type Books<Account> = { ledgerId: string; currency: string; chart: Account[]; unsettled: Unsettled; closedThrough: string | null };
 
 export const unsettledTo = `FROM postings p WHERE p.tenant_id = $1 AND p.state <> 'booked' AND p.posting_date <= $2
   AND NOT EXISTS (SELECT FROM postings r WHERE r.tenant_id = p.tenant_id AND r.external_id = p.external_id
@@ -26,8 +27,8 @@ export async function books<Account extends ChartAccount>(
   to: string,
 ): Promise<Books<Account> | Refused> {
   const found = await database.withTenant(tenant, async (client) => {
-    const held = await client.query<{ ledgerId: string; currency: string }>(
-      'SELECT ledger_id AS "ledgerId", home_currency AS currency FROM books WHERE tenant_id = $1',
+    const held = await client.query<{ ledgerId: string; currency: string; closed: string | null }>(
+      `SELECT ledger_id AS "ledgerId", home_currency AS currency, (${latestClose}) AS closed FROM books WHERE tenant_id = $1`,
       [tenant],
     );
     if (!held.rows.length) return undefined;
@@ -40,7 +41,9 @@ export async function books<Account extends ChartAccount>(
     );
     const count = waiting.rows[0]?.count ?? 0;
     const postings = waiting.rows.map(({ key, date, state, refusal }) => ({ key, date, state, refusal }));
-    return { ...held.rows[0], chart: chart.rows, unsettled: { count, postings } };
+    const { ledgerId, currency, closed } = held.rows[0]!;
+    const closedThrough = closed && to <= closed ? closed : null;
+    return { ledgerId, currency, chart: chart.rows, unsettled: { count, postings }, closedThrough };
   });
   return found ?? refused({ code: 'no_books', message: 'the books are not set up' });
 }
@@ -53,9 +56,9 @@ export async function trialBalance(
 ): Promise<TrialBalance | Refused> {
   const held = await books(database, tenant, date);
   if ('refused' in held) return held;
-  const { ledgerId, currency, chart, unsettled } = held;
+  const { ledgerId, currency, chart, unsettled, closedThrough } = held;
   const read = await readRows(ledger, { tenant, ledgerId, date, chart });
-  return { ...buildTrialBalance(chart, read, { date, currency }), unsettled };
+  return { ...buildTrialBalance(chart, read, { date, currency }), unsettled, closedThrough };
 }
 
 type Posted = { entryId: string; kind: string } & Pick<AccountLine, 'description' | 'bankLineId' | 'contact' | 'note' | 'documents'>;
@@ -116,7 +119,7 @@ export async function accountLines(
   const { ledgerId } = held;
   const account = held.chart.find((given) => given.code === code);
   if (!account) return refused({ code: 'no_account', message: 'there is no account with this code' });
-  const view = { account: { code, name: account.name, type: account.type }, from, to, unsettled: held.unsettled };
+  const view = { account: { code, name: account.name, type: account.type }, from, to, unsettled: held.unsettled, closedThrough: held.closedThrough };
   const { ledgerAccount } = account;
   if (!ledgerAccount) {
     const nothing = { balanceBefore: [], balanceAtEnd: [], changedWhileReading: false };

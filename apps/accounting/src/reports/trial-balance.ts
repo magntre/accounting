@@ -48,7 +48,7 @@ export function buildTrialBalance(
   chart: ChartAccount[],
   read: Read,
   { date, currency }: { date: string; currency: string },
-): Omit<TrialBalance, 'unsettled'> {
+): Omit<TrialBalance, 'unsettled' | 'closedThrough'> {
   const byLedgerAccount = new Map(chart.flatMap((account) => (account.ledgerAccount ? [[account.ledgerAccount, account]] : [])));
   const byKey = new Map(chart.map((account) => [`acc:acct/${account.id}`, account]));
   const sums = new Map<string, { debits: bigint; credits: bigint }>();

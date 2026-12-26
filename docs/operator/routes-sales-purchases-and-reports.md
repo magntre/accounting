@@ -186,6 +186,12 @@ was read: ask again. `final: true` says the period to the end is locked.
 `comparedWith: null` says there is no comparison, because none was asked for or
 the books cannot give the earlier range.
 
+The trial balance, account lines, profit and loss, balance sheet, owed and currency
+position answers carry `closedThrough`: the day the books are closed through, when
+the report's last day is on or before it, else `null`. An owner can reopen closed
+books, so this does not make a report `final`. Their CSV files, and the general
+ledger's, say the same in the note column.
+
 With both `from` and `to` left out, the profit and loss is of the current
 financial year up to today in the books' time zone, and `from` and `to` in the
 answer say which dates that was. It starts no earlier than the opening date,
