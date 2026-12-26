@@ -1,5 +1,6 @@
 import type { Entry, Week } from './hours/hours.ts';
 import type { Entry as Leave, Period } from './leave/leave.ts';
+import type { Answer, Asked, Found } from './working-day/working-day.ts';
 import type { Calculation, Run, Runs } from './runs/runs.ts';
 import type { SessionView } from '../../../payroll-nz/src/views/session.ts';
 import { badAnswer, Api as BrowserApi } from '../../../../libs/web/src/api.ts';
@@ -44,6 +45,17 @@ export class Api extends BrowserApi {
 
   async approveLeave(ids: readonly string[]): Promise<void> {
     await this.post('/api/leave/approvals', { ids });
+  }
+
+  async workingDay({ employmentId, date }: Asked): Promise<Found> {
+    const query = new URLSearchParams({ employment: employmentId, day: date });
+    const body = (await this.call('GET', `/api/working-day?${query}`)) as Partial<Found> | undefined;
+    if (typeof body?.proposal?.from !== 'string' || body.answer === undefined) throw badAnswer();
+    return body as Found;
+  }
+
+  async answerWorkingDay(answer: Answer): Promise<void> {
+    await this.post('/api/working-days', answer);
   }
 
   async runs(before?: string): Promise<Runs> {
