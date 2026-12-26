@@ -175,7 +175,7 @@ test('a run with nobody to pay says who has no hours, and a rate of nought per c
 });
 
 test('a period in a year without holiday dates is refused, not thrown', () => {
-  const early = { from: day('2026-03-02'), to: day('2026-03-08'), payDate: day('2026-03-10') };
+  const early = { from: day('2025-03-03'), to: day('2025-03-09'), payDate: day('2025-03-11') };
   assert.match(refusal({}, early, { switchesOn: undefined }), /no public holiday dates entered/i);
 });
 

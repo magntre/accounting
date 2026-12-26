@@ -166,10 +166,10 @@ async function standingOf(client: PoolClient, tenant: string, sourceId: string):
   };
 }
 
-async function post(
+export async function post(
   client: PoolClient,
   tenant: string,
-  kind: 'invoice' | 'payment',
+  kind: 'invoice' | 'payment' | 'bill',
   { key, date, lines }: Entry,
   saleCurrency: string,
 ): Promise<string | undefined> {

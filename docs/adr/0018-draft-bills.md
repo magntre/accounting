@@ -19,7 +19,8 @@ what is owed.
 - A draft that is not wanted is discarded: kept, hidden, not changed again.
 - Files are attached to a draft as to a bank line. No draft needs a file, and no
   file needs a draft.
-- Approving, not built yet, makes a document from the draft and posts it.
+- Approving makes a document from the draft and posts it; the draft is then
+  closed like a discarded one.
 
 ## Consequences
 

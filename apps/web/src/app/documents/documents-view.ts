@@ -1,12 +1,26 @@
 import { formatDay, formatFigure } from '../../../../../libs/web/src/format.ts';
 import type { Money } from '../../../../../libs/api/src/routes.ts';
 import type { ApiError } from '../api.ts';
-import type { DocumentRow, Kind, Paid } from './documents-api.ts';
+import { documentShows, type Asked, type DocumentRow, type DocumentShow, type Kind, type Paid } from './documents-api.ts';
 
 export const pageWords = {
-  sales: { heading: 'Invoices', one: 'Invoice', many: 'invoices', lead: 'Sales invoices still owed, or with a payment that is not in the books.' },
-  purchases: { heading: 'Bills', one: 'Bill', many: 'bills', lead: 'Bills still to pay, or with a payment that is not in the books.' },
+  sales: { heading: 'Invoices', one: 'Invoice', many: 'invoices', party: 'Customer', leads: { open: 'Sales invoices still owed, or with a payment that is not in the books.', paid: 'Sales invoices with nothing left to pay.', all: 'All your sales invoices.' } },
+  purchases: { heading: 'Bills', one: 'Bill', many: 'bills', party: 'Supplier', leads: { open: 'Bills still to pay, or with a payment that is not in the books.', paid: 'Bills with nothing left to pay.', all: 'All your bills.' } },
 };
+
+export const showWords: Record<DocumentShow, string> = { open: 'Open', paid: 'Paid', all: 'All' };
+
+export function askedFor(show: unknown, search: unknown): Asked {
+  const [first] = [search].flat();
+  return { show: documentShows.find((each) => each === show) ?? 'open', search: typeof first === 'string' ? first.trim().slice(0, 100) : '' };
+}
+
+export function emptyList(kind: Kind, { show, search }: Asked, more: boolean): string {
+  const { one, many, party } = pageWords[kind];
+  const which = show === 'all' ? '' : `${show} `;
+  if (search) return `No ${which}${one.toLowerCase()} ${more ? 'found yet ' : ''}with that in its number or ${party.toLowerCase()} name.`;
+  return `No ${which}${many}${more ? ' found yet. Show more looks further back' : ''}.`;
+}
 
 export type Books = { readonly currency: string; readonly today: string };
 
@@ -29,6 +43,7 @@ export function documentLine(row: DocumentRow, kind: Kind, { currency, today }: 
     id: row.id,
     name: row.party || number,
     number,
+    day: day(row.date),
     dated: `${number}, dated ${day(row.date)}`,
     due: late ? `${due}, ${late} ${late === 1 ? 'day' : 'days'} overdue${row.dueDate === null ? ' from its date' : ''}` : due,
     late: late > 0,

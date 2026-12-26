@@ -19,6 +19,7 @@ export async function shownPlan(database: Database, { tenant, line, parts, maxAg
     plan: planDigest(line, planned),
     date: planned.date,
     amount: money(planned.amount),
+    rate: planned.valued?.rate ?? null,
     entry: planned.lines.map(({ account, side, amount, currency = planned.currency }) => {
       const value = moneyIn(currency)(amount);
       return { code: planned.codes.get(account)!, name: planned.names.get(account)!, side, amount: value };

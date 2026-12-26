@@ -1,7 +1,7 @@
 import type { DocumentDetail, DocumentList, DocumentPayment, DocumentRow, DocumentShow, Money } from '../../../../libs/api/src/routes.ts';
 import { cursorOf, placeOf } from '../bank/pages.ts';
 import { isTenant as isUuid, type Database } from '../database/database.ts';
-import { keyOf } from '../invoices/booking.ts';
+import { billKey, keyOf } from '../invoices/booking.ts';
 import { decimalsOf } from '../money.ts';
 import { openPage, type Stored } from '../reports/owed.ts';
 import { addDocumentFiles, recordSupply, removeDocumentFiles, undoCodings, type Permission, readContacts } from '../web/permissions.ts';
@@ -114,8 +114,8 @@ const paymentRows = `SELECT x.date::text AS date, x.amount::text AS amount, x.so
   ) x JOIN postings p ON p.tenant_id = $1 AND p.id = x.posting_id
   ORDER BY x.date, x.amount, x.posting_id`;
 
-const invoicePosting = `SELECT CASE state WHEN 'conflicted' THEN 'refused' ELSE state END AS state, refusal FROM postings
-  WHERE tenant_id = $1 AND external_id = $2 AND kind = 'invoice'
+const posting = `SELECT CASE state WHEN 'conflicted' THEN 'refused' ELSE state END AS state, refusal FROM postings
+  WHERE tenant_id = $1 AND external_id = $2 AND kind = $3
   ORDER BY (state = 'refused'), created_at DESC, id DESC LIMIT 1`;
 
 export function actionsOf(
@@ -148,9 +148,8 @@ export async function documentDetail(
     const { sourceId, supplyWanted, filed, contact, ...held } = found.rows[0];
     const lines = (await client.query<Line>(lineRows, [tenant, id])).rows;
     const payments = (await client.query<Payment>(paymentRows, [tenant, id])).rows;
-    const posted = sourceId === null || kind !== 'invoice'
-      ? undefined
-      : (await client.query<DocumentDetail['booking']>(invoicePosting, [tenant, keyOf('inv', sourceId)])).rows.at(0);
+    const key = kind === 'bill' ? billKey(id) : sourceId === null ? undefined : keyOf('inv', sourceId);
+    const posted = key === undefined ? undefined : (await client.query<DocumentDetail['booking']>(posting, [tenant, key, kind])).rows.at(0);
     const { currency } = held;
     const money = (amount: string | bigint): Money => ({ amount: String(amount), currency });
     const sum = (amounts: string[]) => amounts.reduce((total, amount) => total + BigInt(amount), 0n);

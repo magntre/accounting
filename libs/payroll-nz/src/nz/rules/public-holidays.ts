@@ -27,6 +27,7 @@ function movable(goodFriday: string, easterMonday: string, sovereignsBirthday: s
 export const movableHolidays: DatedTable<MovableHolidays> = {
   missing: 'public-holidays-not-entered',
   rows: [
+    yearRow(2026, holidaysAct, movable('2026-04-03', '2026-04-06', '2026-06-01', '2026-10-26')),
     yearRow(2027, holidaysAct, movable('2027-03-26', '2027-03-29', '2027-06-07', '2027-10-25')),
     yearRow(2028, holidaysAct, movable('2028-04-14', '2028-04-17', '2028-06-05', '2028-10-23')),
   ],
@@ -34,5 +35,5 @@ export const movableHolidays: DatedTable<MovableHolidays> = {
 
 export const matariki: DatedTable<CalendarDate> = {
   missing: 'public-holidays-not-entered',
-  rows: [yearRow(2027, matarikiAct, parseDate('2027-06-25')), yearRow(2028, matarikiAct, parseDate('2028-07-14'))],
+  rows: [yearRow(2026, matarikiAct, parseDate('2026-07-10')), yearRow(2027, matarikiAct, parseDate('2027-06-25')), yearRow(2028, matarikiAct, parseDate('2028-07-14'))],
 };

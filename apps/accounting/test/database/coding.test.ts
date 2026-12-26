@@ -566,6 +566,7 @@ test('a coding is saved only as the person was shown it, once, and in their name
   await inTenant(`INSERT INTO users (tenant_id, id, name) VALUES ('${mine}', '${user}', 'Sam')`);
   const plan = await shownPlan(server, { tenant: mine, line: shown, parts, maxAgeDays: 4 });
   assert.ok('plan' in plan, JSON.stringify(plan));
+  assert.equal(plan.rate, null);
   assert.deepEqual(plan.entry.map(({ code, side, amount }) => `${code} ${side} ${amount.amount}`), [
     '100 credit 11500',
     '400 debit 10000',

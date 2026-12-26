@@ -51,7 +51,7 @@ export function readFields(given: unknown): BillDraftFields | undefined {
   return found.every((line) => line !== undefined) ? { ...header, lines: found } : undefined;
 }
 
-const columns = `id, revision, supplier, number, bill_date::text AS date, due_date::text AS "dueDate", currency, reference, note, lines`;
+export const draftColumns = `id, revision, supplier, number, bill_date::text AS date, due_date::text AS "dueDate", currency, reference, note, lines`;
 
 const values = ({ supplier, number, date, dueDate, currency, reference, note, lines }: BillDraftFields) => [
   supplier,
@@ -64,7 +64,7 @@ const values = ({ supplier, number, date, dueDate, currency, reference, note, li
   JSON.stringify(lines),
 ];
 
-const fieldsOf = ({ id, revision, ...fields }: BillDraft): BillDraftFields => ({
+export const fieldsOf = ({ id, revision, ...fields }: BillDraft): BillDraftFields => ({
   ...fields,
   lines: fields.lines.map((line) => read(line, lineShapes)!),
 });
@@ -74,7 +74,7 @@ const supplying = `SELECT id FROM contacts WHERE tenant_id = $1 AND ${sameName('
 
 async function open(client: PoolClient, tenant: string, id: string, lock = ''): Promise<BillDraft | undefined> {
   const { rows } = await client.query<BillDraft>(
-    `SELECT ${columns} FROM bill_drafts WHERE tenant_id = $1 AND id = $2 AND discarded_at IS NULL ${lock}`,
+    `SELECT ${draftColumns} FROM bill_drafts WHERE tenant_id = $1 AND id = $2 AND discarded_at IS NULL AND approved_at IS NULL ${lock}`,
     [tenant, id],
   );
   return rows[0];
@@ -124,7 +124,7 @@ export async function discardDraft(database: Database, tenant: string, id: strin
   if (!isUuid(id)) return false;
   return database.withTenant(tenant, async (client) => {
     const { rowCount } = await client.query(
-      'UPDATE bill_drafts SET discarded_at = $3 WHERE tenant_id = $1 AND id = $2 AND discarded_at IS NULL',
+      'UPDATE bill_drafts SET discarded_at = $3 WHERE tenant_id = $1 AND id = $2 AND discarded_at IS NULL AND approved_at IS NULL',
       [tenant, id, context.now],
     );
     if (rowCount) await noted(client, tenant, 'bill_draft_discarded', id, context);
@@ -139,8 +139,8 @@ export async function findDraft(database: Database, tenant: string, id: string):
 export async function listDrafts(database: Database, tenant: string, after?: string): Promise<{ drafts: BillDraft[]; next: string | null }> {
   const { rows } = await database.withTenant(tenant, (client) =>
     client.query<BillDraft>(
-      `SELECT ${columns} FROM bill_drafts
-       WHERE tenant_id = $1 AND discarded_at IS NULL AND ($2::uuid IS NULL OR (created_at, id) <
+      `SELECT ${draftColumns} FROM bill_drafts
+       WHERE tenant_id = $1 AND discarded_at IS NULL AND approved_at IS NULL AND ($2::uuid IS NULL OR (created_at, id) <
          (SELECT created_at, id FROM bill_drafts WHERE tenant_id = $1 AND id = $2))
        ORDER BY created_at DESC, id DESC LIMIT $3`,
       [tenant, after ?? null, most + 1],

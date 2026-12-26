@@ -83,7 +83,7 @@ The codes are `no_books`, `too_large`, `not_utf8`, `bad_quotes`, `bad_header`,
 `bad_type`, `type_changed`, `bad_amount`, `unknown_account`, `both_sides`,
 `bad_date`, `future_date`, `long_description`, `bad_add`, `nothing_to_book`,
 `difference`, `opening_exists`, `reversal_pending`, `bank_first_date`, `pay_run_date`,
-`journal_before_opening` and `history_covers` (an [imported year](README.md#earlier-years)
+`journal_before_opening` and `history_covers` (an [imported year](earlier-years.md#earlier-years)
 ends after the opening date). `reversal_pending` passes once the reversal is booked.
 
 The entry answered has one of the states of

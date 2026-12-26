@@ -1,5 +1,5 @@
 import { errors } from 'oidc-provider';
-import { digestOf, kinds, type Kind, type Store } from './store.ts';
+import { digestOf, kinds, type Ended, type Kind, type Store } from './store.ts';
 
 const stored = (kind: string): kind is Kind => (kinds as readonly string[]).includes(kind);
 
@@ -31,7 +31,8 @@ function pending() {
   };
 }
 
-function kept(kind: Kind, store: Store) {
+function kept(kind: Kind, store: Store, why: () => Ended | undefined) {
+  const end = (grant: string) => store.end(digestOf(grant), why());
   return {
     async upsert(id: string, payload: Record<string, unknown>, expiresIn: number) {
       const { jti: _, ...data } = payload;
@@ -48,18 +49,18 @@ function kept(kind: Kind, store: Store) {
     async consume(id: string) {
       if (await store.use(kind, digestOf(id))) return;
       const found = await store.find(kind, digestOf(id));
-      if (found) await store.end(digestOf(String(found.data.grantId)));
+      if (found) await end(String(found.data.grantId));
       throw new errors.InvalidGrant('already used');
     },
-    destroy: (id: string) => (kind === 'Grant' ? store.end(digestOf(id)) : store.remove(kind, digestOf(id))),
-    revokeByGrantId: (grant: string) => store.end(digestOf(grant)),
+    destroy: (id: string) => (kind === 'Grant' ? end(id) : store.remove(kind, digestOf(id))),
+    revokeByGrantId: end,
   };
 }
 
-export function adapters(store: Store) {
+export function adapters(store: Store, why: () => Ended | undefined) {
   const made = new Map<string, ReturnType<typeof pending>>();
   return (kind: string) => {
-    if (stored(kind)) return kept(kind, store);
+    if (stored(kind)) return kept(kind, store, why);
     const adapter = made.get(kind) ?? pending();
     made.set(kind, adapter);
     return adapter;

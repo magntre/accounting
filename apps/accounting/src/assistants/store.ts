@@ -1,6 +1,8 @@
 import type { Kind, Store } from '../../../../libs/assistant-access/src/store.ts';
 import { busy, type Gate } from '../../../../libs/signin/src/web/limits.ts';
 import { isTenant, type Database } from '../database/database.ts';
+import { record } from '../users/events.ts';
+import { assistantId } from './connections.ts';
 
 export class LookupsBusy extends Error {}
 
@@ -56,8 +58,35 @@ export function assistantStore(database: Database, now: () => Date, lookups: Gat
     async remove(kind, digest) {
       await change(kind, digest, 'DELETE FROM assistant_tokens WHERE tenant_id = $1 AND token_sha256 = $2');
     },
-    async end(grant) {
-      await change('Grant', grant, 'DELETE FROM assistant_tokens WHERE tenant_id = $1 AND grant_sha256 = $2');
+    async end(grant, why) {
+      const row = await found(grant, 'Grant');
+      if (!row) return;
+      const { tenant } = row;
+      const unrecorded = await database.withTenant(tenant, async (client) => {
+        const { rows } = await client.query<{ kind: Kind; user: string; assistant: string }>(
+          `DELETE FROM assistant_tokens WHERE tenant_id = $1 AND grant_sha256 = $2
+           RETURNING kind, user_id AS "user", data->>'clientId' AS assistant`,
+          [tenant, grant],
+        );
+        const ended = rows.find(({ kind }) => kind === 'Grant');
+        if (!ended || !why) return;
+        const { user, assistant } = ended;
+        await client.query('SAVEPOINT ended');
+        try {
+          const subject = await assistantId(client, tenant, assistant);
+          const event = { tenant, at: now(), by: { operator: 'assistant' }, subject, of: user };
+          await record(
+            client,
+            why === 'reused'
+              ? { ...event, action: 'assistant_reuse_seen' }
+              : { ...event, action: 'assistant_withdrawn', reason: 'by_assistant' },
+          );
+        } catch (error) {
+          await client.query('ROLLBACK TO SAVEPOINT ended');
+          return { error };
+        }
+      });
+      if (unrecorded) throw unrecorded.error;
     },
   };
 }

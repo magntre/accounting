@@ -1,11 +1,11 @@
-import { afterNextRender, Component, computed, ElementRef, inject, Injector } from '@angular/core';
+import { afterNextRender, Component, computed, ElementRef, inject, Injector, input, type OnChanges } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { today } from '../reports/report-texts.ts';
 import { API, SESSION } from '../services.ts';
-import type { Kind } from './documents-api.ts';
+import { documentShows, openOnes, type Kind } from './documents-api.ts';
 import { DocumentsStore } from './documents-state.ts';
-import { documentLine, documentsProblem, pageWords, type Books } from './documents-view.ts';
+import { askedFor, documentLine, documentsProblem, emptyList, pageWords, showWords, type Books } from './documents-view.ts';
 import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 
 @Component({
@@ -14,7 +14,21 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
   template: `
     @let now = store.list();
     <app-page [heading]="words.heading">
-      <p say class="muted">{{ words.lead }}</p>
+      <p say class="muted">{{ words.leads[asked.show] }}</p>
+      <div bar class="bar">
+        <nav class="shows" [attr.aria-label]="'Which ' + words.many">
+          @for (choice of shows; track choice) {
+            <a routerLink="." [queryParams]="{ show: choice === 'open' ? null : choice }" queryParamsHandling="merge" [attr.aria-current]="choice === asked.show ? 'true' : null">{{ showWords[choice] }}</a>
+          }
+        </nav>
+        <form class="search" role="search" (submit)="find($event, box.value)">
+          <label>
+            Number or {{ words.party.toLowerCase() }}
+            <input #box type="search" maxlength="100" autocomplete="off" [value]="asked.search" />
+          </label>
+          <button type="submit">Search</button>
+        </form>
+      </div>
       @switch (now.kind) {
         @case ('loading') {
           <p class="muted" role="status">Loading {{ words.many }}…</p>
@@ -33,7 +47,13 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
             <table class="rows">
               <thead>
                 <tr>
-                  <th scope="col">{{ words.one }}</th>
+                  <th scope="col" class="wide">Number</th>
+                  <th scope="col">
+                    <span class="wide-words">{{ words.party }}</span>
+                    <span class="narrow-only">{{ words.one }}</span>
+                  </th>
+                  <th scope="col" class="wide">Date</th>
+                  <th scope="col" class="wide">Due</th>
                   <th scope="col" class="amount">Total</th>
                   <th scope="col" class="amount">Owing</th>
                 </tr>
@@ -41,14 +61,17 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
               <tbody>
                 @for (line of lines(); track line.id) {
                   <tr class="line" (click)="open($event, line.id)">
+                    <td class="wide nowrap">{{ line.number }}</td>
                     <td class="details">
                       <a class="name" [attr.data-document]="line.id" [routerLink]="[line.id]">{{ line.name }}</a>
-                      <span class="muted">{{ line.dated }}</span>
-                      <span [class]="line.late ? 'wrong' : 'muted'">{{ line.due }}</span>
+                      <span class="muted narrow-only">{{ line.dated }}</span>
+                      <span class="narrow-only" [class]="line.late ? 'wrong' : 'muted'">{{ line.due }}</span>
                       @if (line.notBooked) {
                         <span class="wrong">{{ line.notBooked }}</span>
                       }
                     </td>
+                    <td class="wide nowrap">{{ line.day }}</td>
+                    <td class="wide nowrap" [class.wrong]="line.late">{{ line.due }}</td>
                     <td class="amount">{{ line.total }}</td>
                     <td class="amount">
                       {{ line.owing }}
@@ -60,10 +83,8 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
                 }
               </tbody>
             </table>
-          } @else if (now.next === null) {
-            <p>No open {{ words.many }}.</p>
           } @else {
-            <p>No open {{ words.many }} found yet. Show more looks further back.</p>
+            <p role="status">{{ empty(now.next !== null) }}</p>
           }
           @if (now.next !== null) {
             @if (now.more !== 'idle' && now.more !== 'reading') {
@@ -93,9 +114,53 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
     .wrong {
       color: var(--late);
     }
+    .shows,
+    .search {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: end;
+      gap: var(--s3);
+    }
+    .shows a {
+      display: flex;
+      align-items: center;
+      min-height: var(--control);
+      padding-inline: var(--s2);
+      border-bottom: 2px solid transparent;
+    }
+    .shows a[aria-current] {
+      border-bottom-color: currentColor;
+      font-weight: var(--strong);
+    }
+    .nowrap {
+      white-space: nowrap;
+    }
+    @media screen and (min-width: 701px) {
+      .narrow-only {
+        display: none !important;
+      }
+    }
+    @media screen and (max-width: 700px) {
+      .wide,
+      .wide-words {
+        display: none !important;
+      }
+      .search,
+      .search label {
+        flex: 1 1 100%;
+      }
+      .search label {
+        flex: 1 1 10rem;
+      }
+    }
   `,
 })
-export class DocumentsComponent {
+export class DocumentsComponent implements OnChanges {
+  readonly show = input<string>();
+  readonly search = input<string>();
+  protected asked = openOnes;
+  protected readonly shows = documentShows;
+  protected readonly showWords = showWords;
   readonly #route = inject(ActivatedRoute);
   readonly #router = inject(Router);
   readonly #kind = this.#route.snapshot.data['kind'] as Kind;
@@ -117,8 +182,20 @@ export class DocumentsComponent {
     return now.kind === 'ready' ? now.documents.map((row) => documentLine(row, this.#kind, this.#books())) : [];
   });
 
-  constructor() {
-    void this.store.load();
+  ngOnChanges(): void {
+    this.asked = askedFor(this.show(), this.search());
+    void this.store.load(this.asked);
+  }
+
+  protected find(event: Event, typed: string): void {
+    event.preventDefault();
+    const search = typed.trim();
+    if (search === this.asked.search) void this.store.load(this.asked);
+    else void this.#router.navigate([], { relativeTo: this.#route, queryParams: { search: search || null }, queryParamsHandling: 'merge' });
+  }
+
+  protected empty(more: boolean): string {
+    return emptyList(this.#kind, this.asked, more);
   }
 
   protected open(event: Event, id: string): void {

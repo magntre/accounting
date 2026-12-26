@@ -5,6 +5,11 @@ import pg from 'pg';
 import { Database } from '../../src/database/database.ts';
 import { loadMigrations, migrate } from '../../src/database/migrations.ts';
 import { addFile, attachFile, linkedFiles } from '../../src/files/store.ts';
+import { approveDraft } from '../../src/documents/approve.ts';
+import { documentDetail } from '../../src/documents/pages.ts';
+import { payableFromBank } from '../../src/bank/coding.ts';
+import { listRefused } from '../../src/menu/refused.ts';
+import { removeItem } from '../../src/documents/open-items.ts';
 import { changeDraft, createDraft, discardDraft, findDraft, listDrafts, readFields } from '../../src/documents/drafts.ts';
 
 const name = `test_${randomUUID().replaceAll('-', '')}`;
@@ -127,4 +132,80 @@ test('the newest drafts come first, a hundred at a time', async () => {
   assert.deepEqual(rest.drafts.map(({ id }) => id), [ids[0]]);
   assert.equal(rest.next, null);
   assert.deepEqual(await listDrafts(server, mine, first.next!), { drafts: [], next: null });
+});
+
+test('an approved draft becomes a bill once, with its posting and its file, and is no draft any more', async () => {
+  const sent: string[] = [];
+  const send = async (tenant: string) => void sent.push(tenant);
+  const early = randomUUID();
+  await createDraft(server, mine, early, readFields({ supplier: 'Early', number: '1', date: '2027-04-01', lines: [{ amount: '1' }] })!, context);
+  const chartless = await approveDraft(server, send, mine, { id: early, revision: 1 }, context);
+  assert.equal('refused' in chartless && chartless.refused[0]!.code, 'no_chart');
+  await server.withTenant(mine, (client) =>
+    client.query(`INSERT INTO accounts (tenant_id, id, code, name, type, role) VALUES
+      ($1, gen_random_uuid(), '400', 'Supplies', 'expense', NULL),
+      ($1, gen_random_uuid(), '800', 'Payable', 'liability', 'payable'),
+      ($1, gen_random_uuid(), '820', 'Tax pending', 'liability', 'tax_pending')`, [mine]));
+  const id = randomUUID();
+  const fields = readFields({ supplier: 'Example  Supplier', number: 'b 7', date: '2027-04-01', lines: [{ account: '400', amount: '11500' }] })!;
+  await createDraft(server, mine, id, fields, context);
+  const added = await addFile(server, mine, { name: 'b7.pdf', content: Buffer.from('%PDF-1.7\nbill seven') }, 1000, context);
+  assert.ok('id' in added);
+  await attachFile(server, mine, added.id, { kind: 'draft', id }, context);
+
+  const approve = (asked: { id: string; revision: number }, tenant = mine) => approveDraft(server, send, tenant, asked, context);
+  assert.deepEqual(await approve({ id, revision: 1 }, theirs), { stale: 'unknown' });
+  assert.deepEqual(await approve({ id, revision: 2 }), { stale: 'changed' });
+  assert.deepEqual(await approve({ id, revision: 1 }), { id });
+  assert.deepEqual(await approve({ id, revision: 1 }), { id });
+  assert.deepEqual(sent, [mine, mine]);
+
+  assert.equal(await findDraft(server, mine, id), undefined);
+  assert.deepEqual(await createDraft(server, mine, id, fields, context), { refused: 'changed' });
+  assert.equal(await discardDraft(server, mine, id, context), false);
+  assert.equal(await linkedFiles(server, mine, { kind: 'draft', id }), undefined);
+  assert.deepEqual(await attachFile(server, mine, added.id, { kind: 'draft', id }, context), { refused: 'unknown_target' });
+  const bill = (await documentDetail(server, mine, 'bill', id, () => false))!;
+  assert.deepEqual([bill.number, bill.party, bill.total.amount, bill.booking.state], ['b 7', 'Example  Supplier', '11500', 'pending']);
+  assert.deepEqual((await linkedFiles(server, mine, { kind: 'bill', id }))!.map((file) => file.id), [added.id]);
+  await server.withTenant(mine, async (client) => {
+    const { rows } = await client.query('SELECT p.kind, l.side, l.amount::int AS amount FROM postings p JOIN posting_lines l ON l.posting_id = p.id ORDER BY l.position');
+    assert.deepEqual(rows, [{ kind: 'bill', side: 'debit', amount: 11500 }, { kind: 'bill', side: 'credit', amount: 11500 }]);
+  });
+
+  await assert.rejects(connected('accounting_migrator', async (client) => {
+    await client.query(`SELECT set_config('app.tenant_id', '${mine}', false)`);
+    await client.query("UPDATE bill_drafts SET note = 'late'");
+  }), { code: 'P0001' });
+  const payable = () => server.withTenant(mine, async (client) =>
+    (await client.query(`SELECT FROM documents d WHERE d.tenant_id = $1 AND d.id = $2 AND ${payableFromBank}`, [mine, id])).rowCount);
+  assert.equal(await payable(), 1);
+  await server.withTenant(mine, (client) => client.query("UPDATE postings SET state = 'refused', refusal = 'PERIOD_LOCKED' WHERE kind = 'bill'"));
+  assert.equal(await payable(), 0);
+  const [refusedOne] = (await server.withTenant(mine, (client) => listRefused(client, mine))).bookings;
+  assert.equal(refusedOne!.what, 'Bill b 7, Example  Supplier');
+
+  const again = randomUUID();
+  await createDraft(server, mine, again, { ...fields, number: null }, context);
+  const unnumbered = await approve({ id: again, revision: 1 });
+  assert.equal('refused' in unnumbered && unnumbered.refused[0]!.code, 'number');
+  assert.ok(await findDraft(server, mine, again));
+  await changeDraft(server, mine, again, 1, { ...fields, supplier: 'example supplier', number: 'B7' }, context);
+  const taken = await approve({ id: again, revision: 2 });
+  assert.equal('refused' in taken && taken.refused[0]!.code, 'bill_exists');
+  assert.equal(sent.length, 2);
+
+  const contactOf = (document: string) =>
+    server.withTenant(mine, async (client) =>
+      (await client.query('SELECT c.name FROM documents d JOIN contacts c ON c.tenant_id = d.tenant_id AND c.id = d.contact_id WHERE d.id = $1', [document])).rows[0]!.name,
+    );
+  assert.equal(await contactOf(id), 'EXAMPLE  supplier');
+  await server.withTenant(mine, (client) => client.query("UPDATE contacts SET name = 'Renamed Supplier' WHERE name = 'EXAMPLE  supplier'"));
+  await changeDraft(server, mine, again, 2, { ...fields, supplier: 'renamed supplier', number: 'B7' }, context);
+  const renamed = await approve({ id: again, revision: 3 });
+  assert.equal('refused' in renamed && renamed.refused[0]!.code, 'bill_exists');
+  await changeDraft(server, mine, again, 3, { ...fields, supplier: 'New  Firm', number: 'B7' }, context);
+  assert.deepEqual(await approve({ id: again, revision: 4 }), { id: again });
+  assert.equal(await contactOf(again), 'New Firm');
+  assert.equal((await removeItem(server, mine, id, { by: 'Olive', now: context.now }))?.refused[0]!.code, 'item_booked');
 });

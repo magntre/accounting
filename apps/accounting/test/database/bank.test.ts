@@ -9,7 +9,7 @@ import { markLine, removeUpload } from '../../src/bank/lines.ts';
 import { bankUploadList } from '../../src/bank/uploads.ts';
 import { placeOf } from '../../src/bank/pages.ts';
 import { planCoding, planDigest, saveCoding } from '../../src/bank/coding.ts';
-import { submitUndo } from '../../src/bank/submit-coding.ts';
+import { shownPlan, submitUndo } from '../../src/bank/submit-coding.ts';
 import { planReversal, saveReversal } from '../../src/books/reversal.ts';
 import { linePage, linesById } from '../../src/bank/views.ts';
 import { planOpening, saveOpening, type Opening } from '../../src/books/opening-balances.ts';
@@ -199,6 +199,9 @@ test('a foreign currency account takes its lines in that currency and carries th
   const about = { contact: { name: 'Example Supplies' }, note: 'paper' };
   const named = await planCoding(server, tenant, shop, parts, 4, about);
   assert.ok('lines' in named);
+  const answered = await shownPlan(server, { tenant, line: shop, parts, maxAgeDays: 4 });
+  assert.ok('entry' in answered);
+  assert.deepEqual(answered.rate, { quoted: '1.6', quote: 'home_per_foreign', date: '2026-04-02', source: 'typed' });
   const spent = await saveCoding(server, tenant, shop, parts, { ...who, seen: planDigest(shop, named) }, about);
   assert.ok('id' in spent, JSON.stringify(spent));
   const submitted = await submitUndo(server, { tenant, user: randomUUID(), line: client, key: received.key });

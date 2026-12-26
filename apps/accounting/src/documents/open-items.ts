@@ -117,21 +117,31 @@ export async function planItems(database: Database, tenant: string, bytes: Uint8
   return database.withTenant(tenant, (client) => plan(client, tenant, file, !!mapping));
 }
 
-async function insert(client: PoolClient, tenant: string, item: Item, { currency, registration }: Planned, now: Date): Promise<void> {
-  const id = randomUUID();
-  const contact = await contactFromName(client, tenant, item.party, now);
+type Written = Pick<Item, 'number' | 'party' | 'date' | 'dueDate'> & {
+  kind: string;
+  contact: string;
+  lines: (Item['lines'][number] & { description?: string | null })[];
+};
+
+export async function insertDocument(
+  client: PoolClient,
+  tenant: string,
+  id: string,
+  item: Written,
+  { currency, registration }: { currency: string; registration?: string },
+): Promise<void> {
   await client.query(
     `INSERT INTO documents (tenant_id, id, kind, number, party, document_date, currency, due_date, contact_id)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-    [tenant, id, item.kind, item.number, item.party, item.date, currency, item.dueDate, contact],
+    [tenant, id, item.kind, item.number, item.party, item.date, currency, item.dueDate, item.contact],
   );
-  for (const [index, { account, code, direction, net, tax, gross, supplyInfo }] of item.lines.entries()) {
+  for (const [index, { account, code, direction, net, tax, gross, supplyInfo, description }] of item.lines.entries()) {
     const position = index + 1;
     const amounts = [net, tax, gross].map(String);
     await client.query(
-      `INSERT INTO document_lines (tenant_id, document_id, position, account_id, net, tax, gross)
-       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-      [tenant, id, position, account, ...amounts],
+      `INSERT INTO document_lines (tenant_id, document_id, position, account_id, net, tax, gross, description)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+      [tenant, id, position, account, ...amounts, description ?? null],
     );
     if (code === null) continue;
     await client.query(
@@ -150,7 +160,10 @@ export async function saveItems(database: Database, tenant: string, bytes: Uint8
     await lockPostings(client, tenant);
     const planned = await plan(client, tenant, file, !!mapping);
     if ('refused' in planned || !planned.added.length) return planned;
-    for (const item of planned.added) await insert(client, tenant, item, planned, now);
+    for (const item of planned.added) {
+      const contact = await contactFromName(client, tenant, item.party, now);
+      await insertDocument(client, tenant, randomUUID(), { ...item, contact }, planned);
+    }
     await record(client, { tenant, at: now, by: { operator: by }, action: 'items_imported' });
     return planned;
   });
@@ -197,6 +210,9 @@ export async function removeItem(database: Database, tenant: string, id: string,
     );
     if (allocated.rowCount) {
       return refused({ code: 'item_paid', message: 'a bank line pays this open item: see bank undo first' });
+    }
+    if ((await client.query('SELECT FROM bill_drafts WHERE tenant_id = $1 AND id = $2 AND approved_at IS NOT NULL', [tenant, id])).rowCount) {
+      return refused({ code: 'item_booked', message: 'this is an approved bill, not an open item: its booking stands' });
     }
     const { rowCount } = await client.query(
       'UPDATE documents SET removed_at = $3 WHERE tenant_id = $1 AND id = $2 AND removed_at IS NULL AND source_id IS NULL',

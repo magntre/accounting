@@ -53,6 +53,7 @@ export const routes = {
   purchaseDrafts: 'api/purchases/drafts',
   purchaseDraft: 'api/purchases/drafts/:id',
   purchaseDraftDiscard: 'api/purchases/drafts/:id/discard',
+  purchaseDraftApprove: 'api/purchases/drafts/:id/approve',
   purchaseDraftFiles: 'api/purchases/drafts/:id/files',
   purchaseDraftFileRemove: 'api/purchases/drafts/:id/files/:file/remove',
   contacts: 'api/contacts',
@@ -337,10 +338,13 @@ export type CodingSaveRequest = CodingPlanRequest & { plan: string };
 
 export type EntryLineView = { code: string; name: string; side: 'debit' | 'credit'; amount: Money };
 
+export type AppliedRate = { quoted: string; quote: 'foreign_per_home' | 'home_per_foreign'; date: string; source: string };
+
 export type CodingPlan = {
   plan: string;
   date: string;
   amount: Money;
+  rate: AppliedRate | null;
   entry: EntryLineView[];
   tax: { row: number; code: string; net: Money; tax: Money; gross: Money }[];
   paid: { row: number; kind: 'invoice' | 'bill'; number: string; amount: Money; tax: Money }[];
@@ -785,6 +789,7 @@ export type BillDraftFields = {
 
 export type BillDraft = BillDraftFields & { id: string; revision: number };
 
+export type BillApproved = { id: string };
 export type BillDraftList = { drafts: BillDraft[]; next: string | null };
 
 export type DocumentPayment = {

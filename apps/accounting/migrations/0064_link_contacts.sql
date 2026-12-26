@@ -33,7 +33,7 @@ WITH named AS (
     AND n.key = lower(btrim(regexp_replace(d.party, '\s+', ' ', 'g')))
 )
 UPDATE bill_drafts b SET contact_id = n.id FROM named n
-WHERE b.contact_id IS NULL AND b.discarded_at IS NULL AND n.tenant_id = b.tenant_id
+WHERE b.contact_id IS NULL AND b.discarded_at IS NULL AND b.approved_at IS NULL AND n.tenant_id = b.tenant_id
   AND n.key = lower(btrim(regexp_replace(b.supplier, '\s+', ' ', 'g')));
 
 ALTER TABLE documents VALIDATE CONSTRAINT documents_tenant_id_contact_id_fkey;

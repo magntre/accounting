@@ -1,10 +1,14 @@
 import { Body, Controller, Get, HttpCode, Inject, Param, Post, Query, Req } from '@nestjs/common';
-import { routes, type BillDraft, type BillDraftList } from '../../../../libs/api/src/routes.ts';
+import { routes, type BillApproved, type BillDraft, type BillDraftList } from '../../../../libs/api/src/routes.ts';
 import { Database, isTenant as isUuid } from '../database/database.ts';
+import { approveDraft } from '../documents/approve.ts';
 import { changeDraft, createDraft, discardDraft, findDraft, listDrafts, readFields, type Saved } from '../documents/drafts.ts';
-import { ApiError } from './errors.ts';
+import type { SupplyInfo } from '../bank/parts.ts';
+import type { Send } from '../books/submit-opening.ts';
+import { sendPending } from './books.controller.ts';
+import { ApiError, rejected } from './errors.ts';
 import { Needs } from './needs.ts';
-import { readPurchases, writeDrafts } from './permissions.ts';
+import { approveDrafts, readPurchases, writeDrafts } from './permissions.ts';
 import type { SignedInRequest } from './session.controller.ts';
 
 function requested(body: unknown) {
@@ -26,8 +30,11 @@ function saved(result: Saved): BillDraft {
 export class DraftsController {
   #database: Database;
 
-  constructor(@Inject(Database) database: Database) {
+  #send: Send | null;
+
+  constructor(@Inject(Database) database: Database, @Inject(sendPending) send: Send | null) {
     this.#database = database;
+    this.#send = send;
   }
 
   @Get(routes.purchaseDrafts)
@@ -61,6 +68,21 @@ export class DraftsController {
     const { revision, fields } = requested(body);
     if (typeof revision !== 'number' || !Number.isInteger(revision)) throw new ApiError('bad_request');
     return saved(await changeDraft(this.#database, request.session!.tenant, id, revision, fields, context(request)));
+  }
+
+  @Post(routes.purchaseDraftApprove)
+  @HttpCode(200)
+  @Needs(approveDrafts)
+  async approve(@Req() request: SignedInRequest, @Param('id') id: string, @Body() body: unknown): Promise<BillApproved> {
+    if (Buffer.isBuffer(body)) throw new ApiError('unsupported_media_type');
+    const { revision, supplyInfo } = (body ?? {}) as { revision?: unknown; supplyInfo?: unknown };
+    if (typeof revision !== 'number' || !Number.isInteger(revision)) throw new ApiError('bad_request');
+    if (supplyInfo !== undefined && supplyInfo !== 'held' && supplyInfo !== 'not_held') throw new ApiError('bad_request');
+    const asked = { id, revision, supplyInfo: supplyInfo as SupplyInfo | undefined };
+    const approval = await approveDraft(this.#database, this.#send, request.session!.tenant, asked, context(request));
+    if ('stale' in approval) throw new ApiError(approval.stale === 'unknown' ? 'not_found' : 'conflict');
+    if ('refused' in approval) throw rejected(approval);
+    return approval;
   }
 
   @Post(routes.purchaseDraftDiscard)
