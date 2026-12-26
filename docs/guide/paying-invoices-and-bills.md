@@ -14,6 +14,26 @@ One payment for several documents is [split](coding-bank-lines.md) into one part
 for each. A part payment is fine: if the bank line is less than what is owing,
 code it as it is and the rest stays owing. If it is more, split it.
 
+## A bill paid another way
+
+A bill you paid from your own money or with a card is not on a bank line. Open
+the bill under **Purchases**, then **Bills**, and press **Paid another way**.
+
+1. In **From which account?**, pick an equity or liability account from your
+   chart, for example a director's loan account. A bank account is not offered.
+2. Give the day it was paid, not after today, and the amount. The amount starts
+   as what is still owed; a smaller one leaves the rest owing.
+3. Read the sentence that says what moves, then press **Record the payment**.
+   If you account for GST when you pay, its GST counts from that day.
+
+The payment is listed on the bill as **Other money**. **Take back** beside it
+undoes it: the bill is owed again and the books get a reversing entry. If the
+day is in a locked period, the page offers the first open day instead, and the
+button says so.
+
+A bill in another currency than your books cannot be paid this way. Pay it from
+a bank line.
+
 ## What is still owed
 
 **Sales**, then **Invoices**, lists the sales invoices still owed, and

@@ -1,0 +1,72 @@
+import { afterNextRender, Component, computed, ElementRef, inject, Injector, input, output, signal } from '@angular/core';
+import { formatDay } from '../../../../../libs/web/src/format.ts';
+import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
+import { today } from '../reports/report-texts.ts';
+import { API, SESSION } from '../services.ts';
+import { TakeBackStore } from './paid-other-state.ts';
+
+@Component({
+  selector: 'app-take-back',
+  imports: [NoticeComponent],
+  template: `
+    @if (asking()) {
+      <p>Take back this payment of {{ amount() }}? The bill is owed again, and the books get a reversing entry.</p>
+      @if (store.stopped(); as stopped) {
+        <app-notice wrong>{{ stopped.said }}</app-notice>
+      }
+      <div>
+        <button type="button" [disabled]="store.sending()" (click)="send()">{{ openDay() ? 'Take it back, booked on ' + openDay() : 'Take it back' }}</button>
+        <button type="button" class="quiet" data-keep [disabled]="store.sending()" (click)="ask(false)">Keep it</button>
+      </div>
+    } @else {
+      <button type="button" class="quiet" data-ask (click)="ask(true)">Take back</button>
+    }
+  `,
+  styles: `
+    :host {
+      display: grid;
+      gap: var(--s2);
+      justify-items: start;
+      font-weight: 400;
+    }
+    p {
+      margin: 0;
+    }
+    div {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--s4);
+      align-items: center;
+    }
+  `,
+})
+export class TakeBackComponent {
+  readonly bill = input.required<string>();
+  readonly payment = input.required<string>();
+  readonly amount = input.required<string>();
+  readonly done = output();
+
+  readonly #session = inject(SESSION);
+  readonly #host = inject<ElementRef<HTMLElement>>(ElementRef);
+  readonly #injector = inject(Injector);
+  protected readonly store = new TakeBackStore(inject(API));
+  protected readonly asking = signal(false);
+  readonly #year = computed(() => {
+    const now = this.#session.state();
+    return now.kind === 'signed-in' ? Number(today(now.session.timeZone).slice(0, 4)) : 0;
+  });
+  protected readonly openDay = computed(() => {
+    const day = this.store.stopped()?.openDay;
+    return day ? formatDay(day, this.#year()) : '';
+  });
+
+  protected ask(asking: boolean): void {
+    this.asking.set(asking);
+    this.store.forget();
+    afterNextRender(() => this.#host.nativeElement.querySelector<HTMLElement>(asking ? '[data-keep]' : '[data-ask]')?.focus(), { injector: this.#injector });
+  }
+
+  protected async send(): Promise<void> {
+    if ((await this.store.send(this.bill(), this.payment(), this.#year())) === 'done') this.done.emit();
+  }
+}
