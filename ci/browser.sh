@@ -9,4 +9,5 @@ if [ "${GITHUB_EVENT_NAME:-}" = pull_request ] &&
   echo "browser tests skipped: the change touches nothing that a browser sees"
   exit 0
 fi
+[ "${CI:-}" != true ] || chmod -R go-rwx apps/accounting/src apps/accounting/migrations proto
 ./dev e2e

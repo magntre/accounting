@@ -11,7 +11,7 @@ COPY libs/database libs/database
 COPY libs/nz-values libs/nz-values
 COPY libs/signin/src libs/signin/src
 COPY apps/payroll-nz-web apps/payroll-nz-web
-RUN NX_DAEMON=false npx --no-install nx build payroll-nz-web
+RUN NX_DAEMON=false npx --no-install nx build payroll-nz-web && chmod -R a+rX dist
 
 FROM node:26@sha256:92161bd46fb90ae229ff170d73c37f231bb152f52d2264b72b8ac5d00c760f21
 WORKDIR /app
@@ -28,6 +28,7 @@ COPY proto/magntre/payroll proto/magntre/payroll
 COPY apps/payroll-nz/src apps/payroll-nz/src
 COPY apps/payroll-nz/migrations apps/payroll-nz/migrations
 COPY --from=web /work/dist/apps/payroll-nz-web dist/apps/payroll-nz-web
+RUN chmod -R a+rX package.json package-lock.json .npmrc apps libs proto
 ENV PAYROLL_NZ_WEB_ROOT=/app/dist/apps/payroll-nz-web
 USER node
 ENTRYPOINT ["node", "apps/payroll-nz/src/main.ts"]

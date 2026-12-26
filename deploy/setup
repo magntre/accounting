@@ -5,6 +5,7 @@ CORE_COMMIT=2597e3657c3d6547df19762fc79cf6d392bd9a2ce387fb929d3ddd9f7429e07c
 LEDGER_COMMIT=d7e793a07fcb0d2bea5491f6a5256665f7f20981
 
 here=$(cd "$(dirname "$0")" && pwd)
+find "$here/database" "$here"/*.sh ! -perm -004 -exec chmod a+rX {} +
 . "$here/installation.sh"
 postgres=$(sed -n 's/.*image: &postgres //p' "$here/compose.yaml")
 previous="$images.previous"

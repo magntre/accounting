@@ -9,7 +9,7 @@ COPY nx.json ./
 COPY libs/api libs/api
 COPY libs/web libs/web
 COPY apps/web apps/web
-RUN NX_DAEMON=false npx --no-install nx build web
+RUN NX_DAEMON=false npx --no-install nx build web && chmod -R a+rX dist
 
 FROM deps AS build
 COPY libs/api libs/api
@@ -28,12 +28,13 @@ RUN npx --no-install tsc -p apps/accounting/tsconfig.build.json && cp -R apps/ac
   && cp -R proto dist/ \
   && cp -R libs/platform-target/proto dist/libs/platform-target/ \
   && cp -R libs/platform/proto dist/libs/platform/ \
-  && cp -R libs/ledger/proto dist/libs/ledger/
+  && cp -R libs/ledger/proto dist/libs/ledger/ \
+  && chmod -R a+rX dist
 
 FROM node:26@sha256:92161bd46fb90ae229ff170d73c37f231bb152f52d2264b72b8ac5d00c760f21
 WORKDIR /app
 COPY package.json package-lock.json .npmrc ./
-RUN npm ci --omit=dev
+RUN chmod a+r package.json package-lock.json .npmrc && npm ci --omit=dev
 COPY --from=build /work/dist dist
 COPY --from=web /work/dist/apps/web dist/apps/web
 ENV ACCOUNTING_WEB_ROOT=/app/dist/apps/web

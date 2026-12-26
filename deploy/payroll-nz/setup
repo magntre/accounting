@@ -2,6 +2,7 @@
 set -eu
 
 here=$(cd "$(dirname "$0")" && pwd)
+find "$here/files.sh" "$here/../certificates.sh" "$here/../expiry.sh" ! -perm -004 -exec chmod a+r {} +
 . "$here/installation.sh"
 postgres=$(sed -n 's/.*image: &postgres //p' "$here/compose.yaml")
 
