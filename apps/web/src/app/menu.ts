@@ -18,12 +18,12 @@ export const menu: readonly Section[] = [
   {
     id: 'sales',
     label: 'Sales',
-    pages: [page('sales', 'invoices', 'Invoices'), page('sales', 'held', 'Held')],
+    pages: [page('sales', 'invoices', 'Invoices'), page('sales', 'held', 'Held'), page('sales', 'contacts', 'Contacts')],
   },
   {
     id: 'purchases',
     label: 'Purchases',
-    pages: [page('purchases', 'bills', 'Bills')],
+    pages: [page('purchases', 'bills', 'Bills'), page('purchases', 'contacts', 'Contacts')],
   },
   { id: 'tax', label: 'Tax', pages: [page('tax', 'return', 'GST return')] },
   {

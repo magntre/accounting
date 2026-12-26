@@ -89,6 +89,7 @@ const client = {
     if (text.startsWith('SELECT l.id')) return { rows: [bankLine] };
     if (text.startsWith('SELECT account, sum(open)')) return { rows: [{ open: 4, held: 1 }] };
     if (text.startsWith('SELECT 1 FROM books')) return { rows: [] };
+    if (text.startsWith('SELECT FROM documents')) asked.push([/kind = '(\w+)'/.exec(text)![1]]);
     if (text.startsWith('SELECT coalesce(sum(size)')) return { rows: [{ held: '900' }] };
     if (text.startsWith('SELECT id FROM files')) return { rows: [] };
     if (text.startsWith('SELECT FROM bank_lines')) return { rows: [], rowCount: values?.[1] === bankLine.id ? 1 : 0 };
@@ -277,6 +278,12 @@ test('every route is listed with its permission', () => {
     ['GET /api/purchases/drafts/:id/files', 'files.read'],
     ['POST /api/purchases/drafts/:id/files', 'purchases.drafts.write'],
     ['POST /api/purchases/drafts/:id/files/:file/remove', 'purchases.drafts.write'],
+    ['GET /api/sales/invoices/:id/files', 'files.read'],
+    ['POST /api/sales/invoices/:id/files', 'documents.files.add'],
+    ['POST /api/sales/invoices/:id/files/:file/remove', 'documents.files.remove'],
+    ['GET /api/purchases/bills/:id/files', 'files.read'],
+    ['POST /api/purchases/bills/:id/files', 'documents.files.add'],
+    ['POST /api/purchases/bills/:id/files/:file/remove', 'documents.files.remove'],
     ['GET /api/files/:id', 'files.read'],
     ['GET /api/rates', 'rates.read'],
     ['POST /api/rates/import', 'rates.import'],
@@ -1048,6 +1055,13 @@ function unsent(method: string, path: string, headers: Record<string, string>): 
     sent.flushHeaders();
   });
 }
+
+test('the files of an invoice are sought among invoices, those of a bill among bills', async () => {
+  for (const [path, kind] of [['sales/invoices', 'invoice'], ['purchases/bills', 'bill']] as const) {
+    assert.equal((await send('GET', `/api/${path}/${attached.id}/files`, asSession(`files-of-${kind}`))).status, 200);
+    assert.deepEqual(asked.at(-1), [kind]);
+  }
+});
 
 test('a file goes onto a bank line with its cleaned name, and is downloaded as a download', async () => {
   const given = Buffer.from('%PDF-1.7');

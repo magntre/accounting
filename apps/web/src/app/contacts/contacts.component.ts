@@ -1,0 +1,100 @@
+import { Component, inject } from '@angular/core';
+import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
+import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
+import { API } from '../services.ts';
+import { contactsProblem, ContactsStore } from './contacts-state.ts';
+
+@Component({
+  selector: 'app-contacts',
+  imports: [NoticeComponent, PageComponent],
+  template: `
+    @let now = store.list();
+    <app-page heading="Contacts">
+      <p say class="muted">Your customers and suppliers, in one list.</p>
+      <form bar class="bar" role="search" (submit)="find($event, search.value)">
+        <label>
+          Search by name
+          <input #search type="search" maxlength="200" autocomplete="off" />
+        </label>
+        <button type="submit">Search</button>
+      </form>
+      @switch (now.kind) {
+        @case ('loading') {
+          <p class="muted" role="status">Loading contacts…</p>
+        }
+        @case ('failed') {
+          <app-notice wrong>
+            {{ problem(now.error) }}
+            @if (now.error.requestId) {
+              Reference: {{ now.error.requestId }}
+            }
+          </app-notice>
+          <p><button type="button" (click)="store.load()">Try again</button></p>
+        }
+        @case ('ready') {
+          @if (now.contacts.length) {
+            <table class="rows">
+              <thead>
+                <tr>
+                  <th scope="col">Name</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (contact of now.contacts; track contact.id) {
+                  <tr>
+                    <td class="details">
+                      {{ contact.name }}
+                      @if (contact.email) {
+                        <span class="muted">{{ contact.email }}</span>
+                      }
+                      @if (contact.fromSender) {
+                        <span class="muted">From another system</span>
+                      }
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          } @else if (now.search) {
+            <p role="status">No contact has that in its name.</p>
+          } @else {
+            <p>No contacts yet.</p>
+          }
+          @if (now.next !== null) {
+            @if (now.more !== 'idle' && now.more !== 'reading') {
+              <app-notice wrong>
+                {{ problem(now.more) }}
+                @if (now.more.requestId) {
+                  Reference: {{ now.more.requestId }}
+                }
+              </app-notice>
+            }
+            <p><button type="button" [disabled]="now.more === 'reading'" (click)="store.more()">Show more</button></p>
+          }
+        }
+      }
+    </app-page>
+  `,
+  styles: `
+    p {
+      margin: 0;
+    }
+    .details > span {
+      display: block;
+      font-weight: 400;
+    }
+  `,
+})
+export class ContactsComponent {
+  protected readonly store = new ContactsStore(inject(API));
+  protected readonly problem = contactsProblem;
+
+  constructor() {
+    void this.store.load('');
+  }
+
+  protected find(event: Event, search: string): void {
+    event.preventDefault();
+    void this.store.load(search.trim());
+  }
+}

@@ -5,12 +5,14 @@ import { inflateRawSync } from 'node:zlib';
 import pg from 'pg';
 import { Database } from '../../src/database/database.ts';
 import { loadMigrations, migrate } from '../../src/database/migrations.ts';
+import { documentDetail } from '../../src/documents/pages.ts';
 import { addFile, attachFile, detachFile, findFile, linkedFiles, type Target } from '../../src/files/store.ts';
 import { snapshot } from '../../src/reports/everything.ts';
 
 const name = `test_${randomUUID().replaceAll('-', '')}`;
 const at = (user: string, database = name) => ({ connectionString: `postgres://${user}@postgres:5432/${database}` });
 const [mine, theirs, bankLine, removedLine, document, journal] = Array.from({ length: 6 }, () => randomUUID());
+const [invoice, removedInvoice] = [randomUUID(), randomUUID()];
 const context = { by: { operator: 'Olive' }, now: new Date('2027-04-02T00:00:00Z') };
 const pdf = Buffer.from('%PDF-1.7\nan example receipt');
 const quota = 100;
@@ -56,6 +58,13 @@ before(async () => {
       `INSERT INTO documents (tenant_id, id, kind, number, party, document_date, currency)
        VALUES ($1, $2, 'bill', 'B-1', 'Example Supplier', '2027-04-01', 'NZD')`,
       document,
+    );
+    await add(
+      `INSERT INTO documents (tenant_id, id, kind, number, party, document_date, currency, removed_at)
+       VALUES ($1, $2, 'invoice', 'I-1', 'Example Customer', '2027-04-01', 'NZD', NULL),
+         ($1, $3, 'invoice', 'I-2', 'Example Customer', '2027-04-01', 'NZD', now())`,
+      invoice,
+      removedInvoice,
     );
     await add(
       `INSERT INTO postings (tenant_id, id, kind, external_id, posting_date)
@@ -133,23 +142,29 @@ test('a link is made once, is only marked removed, and can be made again; an unk
   const line: Target = { kind: 'bank_line', id: bankLine };
   assert.deepEqual(await attachFile(server, mine, file, line, context), { changed: true });
   assert.deepEqual(await attachFile(server, mine, file, line, context), { changed: false });
-  assert.deepEqual(await attachFile(server, mine, file, { kind: 'document', id: document }, context), { changed: true });
+  assert.deepEqual(await attachFile(server, mine, file, { kind: 'bill', id: document }, context), { changed: true });
+  assert.ok((await documentDetail(server, mine, 'bill', document, () => true))!.actions.includes('remove_file'));
+  await detachFile(server, mine, file, { kind: 'bill', id: document }, context);
+  assert.ok(!(await documentDetail(server, mine, 'bill', document, () => true))!.actions.includes('remove_file'));
   assert.deepEqual(await detachFile(server, mine, file, line, context), { changed: true });
   assert.deepEqual(await detachFile(server, mine, file, line, context), { changed: false });
   assert.deepEqual(await attachFile(server, mine, file, line, context), { changed: true });
-  for (const target of [{ kind: 'bank_line', id: removedLine }, { kind: 'journal', id: randomUUID() }] as const)
+  assert.equal(await linkedFiles(server, mine, { kind: 'invoice', id: document }), undefined);
+  assert.deepEqual(await attachFile(server, mine, file, { kind: 'invoice', id: invoice }, context), { changed: true });
+  assert.equal((await linkedFiles(server, mine, { kind: 'invoice', id: invoice }))!.length, 1);
+  for (const target of [{ kind: 'invoice', id: document }, { kind: 'invoice', id: removedInvoice }, { kind: 'bank_line', id: removedLine }, { kind: 'journal', id: randomUUID() }] as const)
     assert.deepEqual(await attachFile(server, mine, file, target, context), { refused: 'unknown_target' });
   assert.deepEqual(await attachFile(server, theirs, file, line, context), { refused: 'unknown_file' });
   const other = await added(theirs, pdf);
-  for (const target of [line, { kind: 'document', id: document }, { kind: 'journal', id: journal }] as const)
+  for (const target of [line, { kind: 'bill', id: document }, { kind: 'journal', id: journal }] as const)
     assert.deepEqual(await attachFile(server, theirs, other, target, context), { refused: 'unknown_target' });
   assert.deepEqual(await attachFile(server, mine, file, { kind: 'journal', id: journal }, context), { changed: true });
   const links = await rows(mine, 'SELECT removed_at IS NULL AS live FROM file_links ORDER BY live');
-  assert.deepEqual(links.map(({ live }) => live), [false, true, true, true]);
+  assert.deepEqual(links.map(({ live }) => live), [false, false, true, true, true]);
   const events = await rows(mine, "SELECT action FROM events WHERE action LIKE 'file\\_%' ORDER BY seq");
   assert.deepEqual(
     events.map(({ action }) => action),
-    ['file_added', 'file_attached', 'file_attached', 'file_detached', 'file_attached', 'file_attached'],
+    ['file_added', 'file_attached', 'file_attached', 'file_detached', 'file_detached', 'file_attached', 'file_attached', 'file_attached'],
   );
 });
 

@@ -1,0 +1,56 @@
+# Database, settings and backups
+
+## Database
+
+PostgreSQL 19. Create two login roles and a database owned by the first:
+
+```sql
+CREATE ROLE accounting_migrator LOGIN;
+CREATE ROLE accounting_server LOGIN;
+CREATE DATABASE accounting OWNER accounting_migrator;
+```
+
+The server role must have these names, no special attributes, no membership that
+gives it any, and own nothing. `migrate` grants it what it needs.
+
+## Settings
+
+| Variable | Used by | Meaning |
+|---|---|---|
+| `ACCOUNTING_MIGRATOR_DATABASE` | `migrate` | `postgres://accounting_migrator@host:5432/accounting` |
+| `ACCOUNTING_DATABASE` | every other command | `postgres://accounting_server@host:5432/accounting` |
+| `ACCOUNTING_MIGRATOR_DATABASE_PASSWORD_FILE` | `migrate` | A file holding that role's password. |
+| `ACCOUNTING_DATABASE_PASSWORD_FILE` | every other command | A file holding that role's password. |
+| `ACCOUNTING_BANK_FILE_BYTES` | `bank import` | Largest statement file: 1048576 unless set. |
+| `ACCOUNTING_RATE_MAX_CHANGE_PERCENT` | `rates`, `serve` | The largest move from the previous date a rate may make without `--confirm`: 10. |
+| `ACCOUNTING_RATE_MAX_AGE_DAYS` | `rates list --date` | How many days back a date without a rate may look: 4. |
+| `ACCOUNTING_RATE_RANGES` | `rates`, `serve` | Plausible home value of one unit, such as `USD:1-3,EUR:1.2-3`, replacing the usual range of each currency named. |
+| `ACCOUNTING_CORE_ADDRESS` | commands that call the ledger, and `serve` | `host:port` of the core's token service. |
+| `ACCOUNTING_CORE_CA` | commands that call the ledger, and `serve` | A PEM file with the authority of the core's certificate. |
+| `ACCOUNTING_CORE_SECRET_FILE` | commands that call the ledger, and `serve` | A file holding this plugin's secret. |
+| `ACCOUNTING_LEDGER_ADDRESS` | commands that call the ledger, and `serve` | `host:port` of the ledger. |
+| `ACCOUNTING_LEDGER_CA` | commands that call the ledger, and `serve` | A PEM file with the authority of the ledger's certificate. |
+| `NODE_EXTRA_CA_CERTS` | all | The authority of the database's certificate, if it is not a public one. |
+| `ACCOUNTING_INSECURE_DATABASE_CONNECTION` | all | `1` sends everything unprotected. Every command warns. For a test database only. |
+
+A connection string names a role, a server and a database, and holds no password
+and no option: the connection is TLS 1.3 with the MLKEM1024 key exchange, which
+the database server must offer, with the certificate and the host name verified.
+Commands other than `migrate` refuse to start while
+`ACCOUNTING_MIGRATOR_DATABASE` is set.
+
+## Migrations and backups
+
+`migrate` applies each new file in its own transaction and records its checksum.
+It refuses a database that has a migration this release does not have or one
+whose file has changed, a new file numbered before an applied one, a second
+`migrate` running at the same time, and a superuser or a role that bypasses
+row-level security.
+
+Nothing that was sent to the ledger is removed from this database. Keep its
+backups for as long as the ledger's go back.
+
+Migrations only go forward. Back up the database before `migrate`; rolling a
+release back means restoring that backup. Row-level security is forced on every
+table, so take the backup and restore it as a superuser or a role with
+`BYPASSRLS`, which neither of the two roles above has.

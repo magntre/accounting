@@ -448,7 +448,7 @@ MPL-2.0 is accepted for these two alone: they check the screens and are never in
 | ignore | 7.0.12 | MIT | development |
 | immutable | 5.2.1 | MIT | development |
 | import-meta-resolve | 4.2.0 | MIT | development |
-| inherits | 2.0.4 | ISC | development |
+| inherits | 2.0.4 | ISC | runtime |
 | ipaddr.js | 1.9.1 | MIT | runtime |
 | is-extglob | 2.1.1 | MIT | development |
 | is-fullwidth-code-point | 3.0.0 | MIT | runtime |
@@ -522,7 +522,7 @@ MPL-2.0 is accepted for these two alone: they check the screens and are never in
 | object-inspect | 1.14.0 | MIT | runtime |
 | obug | 3.0.0 | MIT | development |
 | on-finished | 2.4.2 | MIT | runtime |
-| once | 1.4.0 | ISC | development |
+| once | 1.4.0 | ISC | runtime |
 | onetime | 7.0.0 | MIT | development |
 | ora | 10.0.0 | MIT | development |
 | ordered-binary | 1.6.3 | MIT | development |
@@ -652,7 +652,7 @@ MPL-2.0 is accepted for these two alone: they check the screens and are never in
 | wrap-ansi | 7.0.0 | MIT | runtime |
 | wrap-ansi | 9.0.2 | MIT | development |
 | wrap-ansi | 10.0.2 | MIT | development |
-| wrappy | 1.0.2 | ISC | development |
+| wrappy | 1.0.2 | ISC | runtime |
 | xtend | 4.0.2 | MIT | runtime |
 | xxhash-wasm | 1.1.0 | MIT | development |
 | y18n | 5.0.8 | ISC | runtime |

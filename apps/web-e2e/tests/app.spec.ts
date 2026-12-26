@@ -1,5 +1,6 @@
 import { standIn } from './bank.ts';
 import { standInBooks } from './books.ts';
+import { standInReports } from './reports.ts';
 import { standInTax } from './tax.ts';
 import { expect, test } from './fixtures.ts';
 
@@ -9,6 +10,7 @@ test.beforeEach(async ({ page }) => {
   await page.route('**/api/session', (route) => route.fulfill({ json: { user: { name: 'Robin Vale' }, currency: 'NZD', decimals: 2, timeZone: 'Pacific/Auckland' } }));
   await standIn(page);
   await standInBooks(page);
+  await standInReports(page);
   await standInTax(page);
 });
 

@@ -83,7 +83,7 @@ The interface reads the chart of accounts and the opening entry, imports a
 the same files as the commands, each also as a dry run that writes nothing. It
 also codes a bank line by the rules of `bank code`; that posting stays `pending`
 until `outbox run` or `outbox deliver` sends it. To
-book opening balances, `serve` needs the [ledger settings](#settings) the commands use and the
+book opening balances, `serve` needs the [ledger settings](database-and-settings.md#settings) the commands use and the
 scopes `ledger.accounts` and `ledger.post` (and `ledger.read` for the reversal of
 a pay run), and sends what is pending for the
 tenant when an opening entry is booked. With neither `ACCOUNTING_CORE_ADDRESS`
@@ -163,7 +163,7 @@ The codes are `no_books`, `too_large`, `not_utf8`, `bad_quotes`, `bad_header`,
 ends after the opening date). `reversal_pending` passes once the reversal is booked.
 
 The entry answered has one of the states of
-[delivery to the ledger](#delivery-to-the-ledger). Sending the same file, date
+[delivery to the ledger](ledger.md#delivery-to-the-ledger). Sending the same file, date
 and difference again books nothing new: it answers the same entry and sends it
 again if it is still pending, so a request with no answer can be repeated.
 
@@ -425,7 +425,7 @@ Until it ends, the database cannot clear away rows changed since it started, and
 an upgrade that changes a table fails and has to be run again. Do not run the two
 together.
 
-The journal is kept by the ledger, so the command needs the [ledger and core settings](#settings) that posting
+The journal is kept by the ledger, so the command needs the [ledger and core settings](database-and-settings.md#settings) that posting
 needs, and the grant of `ledger.read`. It reads the journal just before the database, a page at a time, and checks that the
 balances of the ledger did not change meanwhile. If they did three times running, if an entry was booked before
 the database was read, or if the ledger does not answer, the command fails and leaves no file. `--without-ledger` writes the export without the journal and the trial
@@ -841,7 +841,7 @@ other needs the file, the settings or the books put right.
 `GET /api/rates?currency=USD` lists the rates of a currency, newest first, 100 dates
 that have a rate at a time. `next`, when it is not null, is the `before` to ask for
 the older ones with. A currency or `before` it cannot read answers 400. No screen
-uses these yet. `serve` reads the rate settings below and does not start on one it
+uses these yet. `serve` reads the [rate settings](database-and-settings.md#settings) and does not start on one it
 cannot read.
 
 ## Earlier years
@@ -926,332 +926,39 @@ change that would leave booked tax under such a setting is refused.
 
 ## Tax registration and account roles
 
-```sh
-accounting tax set --tenant <tenant> --from 2026-04-01 --basis payments --filing-months 2 --cycle-end 3
-accounting tax show --tenant <tenant>
-accounting accounts role --tenant <tenant> --code 820 --role tax
-```
-
-`tax set` registers the books for GST from the date in `--from`, and later
-changes the setting from a date. `--filing-months` is 1, 2 or 6. `--cycle-end`
-is a month, 1 to 12, in which a taxable period ends. It has to fit the month of
-the balance date of the books. A setting is never changed or removed, and a new
-one starts after the latest. A change of the filing frequency starts where a
-period ends and a period starts. The invoice and hybrid bases, a change of
-basis and cancelling a registration are not built yet and are refused.
-
-`tax show` lists the settings, the period that holds today with its due date,
-and the tax codes.
-
-`accounts role` says which account of the chart serves a purpose, so an imported
-chart keeps its own accounts and their opening balances. `tax` and
-`tax_pending` take a liability or asset account, `tax_rounding` an expense or
-income account, `receivable` an asset account, `payable` a liability account and
-`sales`, where the sales of invoices another system sends are booked, an income
-account. For money in other currencies, `fx_clearing` takes an asset or liability
-account and `fx_result`, where exchange gains and losses are booked, an expense
-or income account. `fx_clearing` is given only to an account without postings. A
-bank account takes no role. An account has
-one role at most. A role has one account, except `gateway_clearing`, which any
-number of asset accounts may hold. A role moves to another account only while
-the one holding it has no postings.
+Moved to [Tax registration, account roles and payroll accounts](tax-and-account-roles.md#tax-registration-and-account-roles).
 
 ## Payroll accounts
 
-A payroll system sends the totals of a pay run by role, and each role is booked
-to an account that the tenant's owner or the operator sets:
-
-```sh
-accounting payroll-accounts set --tenant <tenant> --role wages --code 477
-accounting payroll-accounts list --tenant <tenant>
-```
-
-The roles are `wages`, `employer_retirement`, `tax_payable`,
-`employer_contribution_tax_payable`, `retirement_payable`,
-`student_loan_payable`, `child_support_payable`, `other_deductions_payable` and
-`net_pay_payable`. Several roles may share an account. `wages` and
-`employer_retirement` take an expense account, `other_deductions_payable` a
-liability, asset or income account, and every other role a liability account.
-It cannot be a bank account or an account with a role of its own, and it takes
-neither afterwards.
-Setting a role again counts from then on; a role cannot be unset.
-
-`listen` takes the runs under the scope `accounting.payroll`
-([contract](../../proto/magntre/payroll/v1/payroll.proto),
-[why](../adr/0013-the-payroll-journal.md)). A run is saved as sent and never
-edited. It is queued for the ledger once every role of it has an account, when it
-is sent or sent again. Until then it answers `HELD` with `UNMAPPED_ROLE`, or
-`BEFORE_OPENING` when the opening balances set since hold it. A queued run waits
-for `outbox run` or `outbox deliver`; one the ledger refuses as locked answers
-`REFUSED` with `PERIOD_LOCKED`. A request refused with an error saves
-nothing, and says why in `magntre-refusal`. A run sent with `replaces` takes
-the place of another: what that one booked is reversed first, on its own date,
-and the new entry follows, so the books can show the reversal alone for a while.
-A run with no lines only reverses, and is `BOOKED` once the reversal is, or at
-once when there was nothing to reverse.
-A correction of a run whose day has been locked since is booked on the first open
-day instead, and the `BOOKED` answer gives the dates used. A run's day is the one
-it was booked on, or its `pay_date` while it is not booked. A correction with a
-locked `pay_date`, of a run whose day is open, answers `REFUSED` with `PERIOD_LOCKED` and nothing is
-reversed: the outbox reads the locked day from the ledger before it sends a
-reversal, and passes over one whose locked day it cannot read. The run it named still stands, and a new id can replace it. A replaced
-posting that was not sent yet is not sent, and its run answers `REFUSED` with the
-reason `REPLACED` once the replacement is booked. While
-one that was sent is not answered, the replacement answers `SAVED` with nothing
-queued: once the outbox has the answer, the payroll system's next send queues
-it. A run is not reversed by
-hand, so set the opening balances before runs are sent: they are refused,
-`pay_run_date`, at a date on or after the pay day of a run that is queued or
-booked.
-
-`accounting pay-runs list --tenant <tenant>` lists the runs that are held or not
-booked yet, by pay date: the id, the pay date, `HELD` or `SAVED`, and why a held
-one is held. A held run is queued when the payroll system sends it again, after
-`payroll-accounts set` for one held with `UNMAPPED_ROLE`, and a queued one waits
-for the outbox. A run held with `BEFORE_OPENING` is dated on or before the
-opening balances and is not booked. `SAVED` with `NOT_POSTED` and the ledger's reason, or with
-`CONFLICTED`, will not be booked by waiting. A refused run is not listed: its
-answer is final.
+Moved to [Tax registration, account roles and payroll accounts](tax-and-account-roles.md#payroll-accounts).
 
 ## A bank feed
 
-A bank feed is a separate program that sends a bank account's lines
-([contract](../../proto/magntre/bank/v1/bank.proto),
-[why](../adr/0006-bank-feed-lines.md)). Bind it before its first call:
-`bank feed --account 100 --sub <its caller name at the core>` prints the bank
-account id that the feed is configured with. One account takes one feed: to change
-it, unbind first.
-`--unbind` stops it and forgets the time of its last pull, its balance and its
-pending lines.
-
-`listen` serves the feeds. An answer counts the lines sent: `added`, `known`,
-`changed`, `before_start` and `held`, a line kept aside because a file, an earlier
-feed or a coded line now gone may be it. A `changed` line keeps the new amount,
-date or description beside the old ones. `gone` counts the lines this call marked
-gone: sent by this feed before, dated inside the request's range, and not in it.
-They are not removed, and the mark is cleared when the bank sends them again, which
-counts them as `known` or `changed`. It registers the target `accounting` at the core, with
-the scopes `accounting.bank_lines`, `accounting.invoices` and `accounting.payroll`, so the core's configuration names that target
-and lets this plugin register it, and grants each feed the scope for its tenant.
-Whoever can reach the port can use up its 16 connections and make the listener
-hold up to 256 MiB, before any token is checked, so it must not be reachable from
-untrusted hosts.
-
-A refused request says why in the `magntre-refusal` trailer:
-
-| Status | Reason |
-|---|---|
-| `INVALID_ARGUMENT` | `BAD_REQUEST`, `TOO_MANY_LINES`, `BAD_LINE`, `SAME_ID_TWICE`, `TOO_MANY_PENDING`, `BAD_PENDING_LINE`, `BAD_BALANCE` |
-| `NOT_FOUND` | `UNKNOWN_ACCOUNT` |
-| `FAILED_PRECONDITION` | `NOT_BOUND`, `CURRENCY_MISMATCH`, `STALE_PULL`, `CLOCK_AHEAD` |
-
-A refusal of one line also has `magntre-line`, counted from 0, and
-`magntre-field`. A feed with more than 1,000 lines sends them as shorter ranges
-of dates. A day of more than 1,000 lines cannot be sent: each part of it would
-mark the others gone. The same request is refused again until the feed or the books
-change: a `STALE_PULL` needs a newer pull, and a `CLOCK_AHEAD` a corrected
-clock. `BAD_PENDING_LINE` counts `magntre-line` in `pending.lines`, and
-`CURRENCY_MISMATCH` in `lines` or `pending.lines`; a refused balance has `magntre-field` and no `magntre-line`. A
-request holds at most 500 pending lines, whose amounts may be zero. One without `pending` leaves the last
-set, and an empty one clears it. A balance older than the one kept is ignored,
-and the call still succeeds. Each call is logged with the tenant, the feed's name
-and the counts or the reason.
-
-| Variable for `listen` | Meaning |
-|---|---|
-| `ACCOUNTING_LISTEN` | Address and port, such as `0.0.0.0:8443`. |
-| `ACCOUNTING_LISTEN_CERT`, `ACCOUNTING_LISTEN_KEY` | The listener's certificate and key. |
-| `ACCOUNTING_LISTEN_CALLER_CA` | The authority of a caller's certificate, where one is presented. |
-| `ACCOUNTING_CORE_ADDRESS`, `ACCOUNTING_CORE_CA`, `ACCOUNTING_CORE_SECRET_FILE` | The core, as for the commands that call the ledger. |
-| `ACCOUNTING_CORE_ISSUER` | The `issuer` of the core's configuration. |
-
-In `bank lines`, a line marked `[gone at the bank]` is no longer sent by the
-feed. It is not coded, and if it was coded before, it stays so until `bank undo`.
-A coded line marked `[changed at the bank]` has another amount or date than the
-one that was coded: undo it and code it again.
-
-A line marked `[held]` may be one already stored. Say which it is:
-
-- `bank same --line <held> --as <stored>`: the stored line has the same
-  amount and is a file's line or a coded line marked gone, dated at most 3 days
-  apart, or an earlier feed's line of the same date. The stored line stays, with
-  its coding, takes the feed's ids, date and description, and the held line is
-  removed. This is not undone.
-- `bank different --line <held>`: the line counts and can be coded.
-
-After the lines, `bank lines` shows the pending lines the feed last sent, the sum
-of the held ones, the balance at the bank and when the feed last pulled, marked
-when that is over two days ago. Pending lines and the balance count in nothing.
-
-An upload with a line that a feed sends too is not removed: exclude its lines
-instead. Lines a feed sent cannot be removed as an upload, only excluded one by
-one.
+Moved to [A bank feed and a billing system](bank-feed-and-billing.md#a-bank-feed).
 
 ## A billing system
 
-`listen` also serves the [invoice contract](../../proto/magntre/invoices/v1/invoices.proto)
-under the scope `accounting.invoices`
-([why](../adr/0009-invoices-from-a-billing-system.md)). `UpsertContact` stores one
-contact per tenant and source id. A refused contact names the field in
-`magntre-field`, and no contact is logged.
-
-`ReceiveInvoice` books an invoice and its payments, or holds the delivery and says
-why. Before the billing system is pointed here, set up the books and the tax
-settings, give accounts the roles `receivable`, `sales` (an income account),
-`tax` and `tax_pending`, and map each gateway. A missing role
-fails the call, and the sender tries again. The postings wait for `outbox run`
-or `outbox deliver`; one that the ledger refuses cannot yet be sent again.
-
-With opening balances booked, an invoice billed on or before the opening date is
-not booked again. One paid in full by that date is only kept. One open then must be
-among the [open items](#open-invoices-and-bills) under the same number and currency,
-with an open amount that
-is its total less what was paid by that date, and with no bank line paying it: its
-later payments are booked against that entry. Otherwise it is held.
-
-The lines recorded for a booked invoice keep their descriptions, and the export
-of everything carries them. A line of no amount is not recorded. An invoice
-matched to an open item has that item's lines, which have no description.
-
-A held delivery posts nothing, and sending it again unchanged leaves it held:
-
-```sh
-accounting held list --tenant <tenant>
-accounting held release --tenant <tenant> --invoice <id> --content <content> --note "gateway mapped" [--by <name>]
-accounting held dismiss --tenant <tenant> --invoice <id> --content <content> --note "a test invoice" [--by <name>]
-```
-
-`content`, as listed, names the delivery you looked at. When a different one is held
-by then, nothing is done: list again.
-
-Release it once the cause is fixed, for example a gateway that was not mapped: the
-kept delivery is taken in again, and stays held if the cause remains. Dismiss one
-whose content must never be booked: the sender is still answered that it is held, also
-when it sends the same content again. A different delivery of the invoice is
-judged on its own. `total` is an amount in the invoice's currency, and empty when
-it cannot be read. A release is not taken when a newer delivery of the invoice has
-arrived: dismiss the held one. The reason codes are those of the
-[invoice contract](../adr/0009-invoices-from-a-billing-system.md).
-
-The browser API offers the same three:
-
-- `GET /api/invoices/held` gives 100 invoices and `next`, which is passed as `after`
-  for the following ones.
-- `POST /api/invoices/held/release` with
-  `{ "invoice": <id>, "content": <content>, "note": <text> }` answers `released`, `held` with the reason that remains, or `stale` for that newer delivery.
-- `POST /api/invoices/held/dismiss` with the same body answers `dismissed`.
-
-A release or dismiss of an invoice with nothing held, also one sent a second time,
-answers 409 `conflict` with the detail `not_held`, and with `held_changed` when a
-different delivery is held than the one named. A note is 1 to 500 characters on one
-line.
-
-A payment a billing system reports will go to a clearing account, never
-straight to a bank account: the bank line that pays it out is coded to the same
-account. `gateways` says which account that is for each gateway code and
-currency:
-
-```sh
-accounting accounts role --tenant <tenant> --code 610 --role gateway_clearing
-accounting gateways set --tenant <tenant> --gateway <code> --currency NZD --code 610
-accounting gateways list --tenant <tenant> [--history]
-```
-
-The gateway code is the one the billing system sends. Setting it again moves
-later payments to the other account. No setting is changed or removed:
-`--history` lists each with its time and who set it, the latest first.
+Moved to [A bank feed and a billing system](bank-feed-and-billing.md#a-billing-system).
 
 ## Delivery to the ledger
 
-An entry is saved here first and then sent ([why](../adr/0002-posting-to-the-ledger.md)). Its state is one of:
-
-| State | Meaning |
-|---|---|
-| `booked` | The ledger has it, under the entry id shown. |
-| `pending` | The ledger has not answered, or refused this plugin. Fix the cause, then run `outbox deliver`. |
-| `refused` | The ledger refused the entry, for example in a locked period. Once the cause is fixed, run the command again. `ALREADY_REVERSED` is permanent: the entry shown already reverses it. |
-| `conflicted` | The ledger already has another entry under the same key, shown by its id. |
-
-`outbox deliver` sends what is pending, oldest first, and stops at the first that
-stays pending. `outbox run` does the same every five seconds, so `serve` can run
-without the ledger settings and the plugin's secret: it only saves, and a second
-process sends. While something stays pending it tries once a minute, after ten
-minutes once every ten, and says why when the reason changes. It never gives up.
-Sending twice books once. The browser interface's server answers
-`GET /api/postings/waiting` with how many postings have waited over 10 minutes,
-as `outbox check` counts them. `outbox verify` reports an entry that the
-ledger no longer has or holds differently, as after restoring an older ledger
-backup. It repairs nothing.
+Moved to [Core, ledger and delivery](ledger.md#delivery-to-the-ledger).
 
 ## Core and ledger
 
-The tenant is the one you name. The core must grant this plugin these scopes of
-the ledger for it: see the
-[tenant decision](../adr/0001-tenant-isolation.md).
-
-| Scope | Needed by |
-|---|---|
-| `ledger.ledgers` | `setup` |
-| `ledger.accounts`, `ledger.post` | `opening-balances --book`, `outbox deliver`, `outbox run`, `serve` |
-| `ledger.read` | `books export`, `outbox verify`, the reports of `serve`; `outbox deliver`, `outbox run` and `serve` to send the reversal of a pay run |
-
-Each call to the ledger is logged on standard error with the command, the tenant,
-the method and the status; `serve` logs it with its other lines, on standard output.
+Moved to [Core, ledger and delivery](ledger.md#core-and-ledger).
 
 ## Database
 
-PostgreSQL 19. Create two login roles and a database owned by the first:
-
-```sql
-CREATE ROLE accounting_migrator LOGIN;
-CREATE ROLE accounting_server LOGIN;
-CREATE DATABASE accounting OWNER accounting_migrator;
-```
-
-The server role must have these names, no special attributes, no membership that
-gives it any, and own nothing. `migrate` grants it what it needs.
+Moved to [Database, settings and backups](database-and-settings.md#database).
 
 ## Settings
 
-| Variable | Used by | Meaning |
-|---|---|---|
-| `ACCOUNTING_MIGRATOR_DATABASE` | `migrate` | `postgres://accounting_migrator@host:5432/accounting` |
-| `ACCOUNTING_DATABASE` | every other command | `postgres://accounting_server@host:5432/accounting` |
-| `ACCOUNTING_MIGRATOR_DATABASE_PASSWORD_FILE` | `migrate` | A file holding that role's password. |
-| `ACCOUNTING_DATABASE_PASSWORD_FILE` | every other command | A file holding that role's password. |
-| `ACCOUNTING_BANK_FILE_BYTES` | `bank import` | Largest statement file: 1048576 unless set. |
-| `ACCOUNTING_RATE_MAX_CHANGE_PERCENT` | `rates`, `serve` | The largest move from the previous date a rate may make without `--confirm`: 10. |
-| `ACCOUNTING_RATE_MAX_AGE_DAYS` | `rates list --date` | How many days back a date without a rate may look: 4. |
-| `ACCOUNTING_RATE_RANGES` | `rates`, `serve` | Plausible home value of one unit, such as `USD:1-3,EUR:1.2-3`, replacing the usual range of each currency named. |
-| `ACCOUNTING_CORE_ADDRESS` | commands that call the ledger, and `serve` | `host:port` of the core's token service. |
-| `ACCOUNTING_CORE_CA` | commands that call the ledger, and `serve` | A PEM file with the authority of the core's certificate. |
-| `ACCOUNTING_CORE_SECRET_FILE` | commands that call the ledger, and `serve` | A file holding this plugin's secret. |
-| `ACCOUNTING_LEDGER_ADDRESS` | commands that call the ledger, and `serve` | `host:port` of the ledger. |
-| `ACCOUNTING_LEDGER_CA` | commands that call the ledger, and `serve` | A PEM file with the authority of the ledger's certificate. |
-| `NODE_EXTRA_CA_CERTS` | all | The authority of the database's certificate, if it is not a public one. |
-| `ACCOUNTING_INSECURE_DATABASE_CONNECTION` | all | `1` sends everything unprotected. Every command warns. For a test database only. |
-
-A connection string names a role, a server and a database, and holds no password
-and no option: the connection is TLS 1.3 with the MLKEM1024 key exchange, which
-the database server must offer, with the certificate and the host name verified.
-Commands other than `migrate` refuse to start while
-`ACCOUNTING_MIGRATOR_DATABASE` is set.
+Moved to [Database, settings and backups](database-and-settings.md#settings).
 
 ## Migrations and backups
 
-`migrate` applies each new file in its own transaction and records its checksum.
-It refuses a database that has a migration this release does not have or one
-whose file has changed, a new file numbered before an applied one, a second
-`migrate` running at the same time, and a superuser or a role that bypasses
-row-level security.
-
-Nothing that was sent to the ledger is removed from this database. Keep its
-backups for as long as the ledger's go back.
-
-Migrations only go forward. Back up the database before `migrate`; rolling a
-release back means restoring that backup. Row-level security is forced on every
-table, so take the backup and restore it as a superuser or a role with
-`BYPASSRLS`, which neither of the two roles above has.
+Moved to [Database, settings and backups](database-and-settings.md#migrations-and-backups).
 
 ## Pages
 
@@ -1259,4 +966,8 @@ table, so take the backup and restore it as a superuser or a role with
 - [Sign-in and users](sign-in-and-users.md)
 - [Journals](journals.md)
 - [GST returns](gst-returns.md)
+- [Tax registration, account roles and payroll accounts](tax-and-account-roles.md)
+- [A bank feed and a billing system](bank-feed-and-billing.md)
+- [Core, ledger and delivery](ledger.md)
+- [Database, settings and backups](database-and-settings.md)
 - [Registering at a sign-in provider](sign-in-providers.md)

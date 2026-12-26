@@ -14,13 +14,14 @@ const signatures = [
 
 export type MediaType = (typeof signatures)[number][0];
 
-export type Target = { kind: 'bank_line' | 'document' | 'journal' | 'draft'; id: string };
+export type Target = { kind: 'bank_line' | 'invoice' | 'bill' | 'journal' | 'draft'; id: string };
 
 export type Context = { by: Actor; now: Date };
 
 const targets = {
   bank_line: { column: 'bank_line_id', found: 'bank_lines WHERE tenant_id = $1 AND id = $2 AND removed_at IS NULL' },
-  document: { column: 'document_id', found: 'documents WHERE tenant_id = $1 AND id = $2' },
+  invoice: { column: 'document_id', found: "documents WHERE tenant_id = $1 AND id = $2 AND kind = 'invoice' AND removed_at IS NULL" },
+  bill: { column: 'document_id', found: "documents WHERE tenant_id = $1 AND id = $2 AND kind = 'bill' AND removed_at IS NULL" },
   journal: { column: 'journal_id', found: 'journals WHERE tenant_id = $1 AND posting_id = $2' },
   draft: { column: 'draft_id', found: 'bill_drafts WHERE tenant_id = $1 AND id = $2 AND discarded_at IS NULL' },
 } as const;
