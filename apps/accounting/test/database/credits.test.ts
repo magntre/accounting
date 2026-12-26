@@ -9,7 +9,7 @@ import { saveCoding } from '../../src/bank/coding.ts';
 import { planReversal, saveReversal } from '../../src/books/reversal.ts';
 import { postingStore } from '../../src/outbox/store.ts';
 import { taxReturnPreview } from '../../src/tax/returns.ts';
-import { addCredit } from '../../src/documents/credits.ts';
+import { addCredit, planCredit } from '../../src/documents/credits.ts';
 import { listItems, removeItem } from '../../src/documents/open-items.ts';
 import { documentDetail, documentList } from '../../src/documents/pages.ts';
 import { openOn } from '../../src/reports/owed.ts';
@@ -74,6 +74,20 @@ const open = async (date: string) =>
   server.withTenant(tenant, async (client) => (await client.query(openOn, [tenant, date])).rows.map(({ total, paid }) => [total, paid]));
 
 test('a credit note is booked once, and what is owed is less by it from its date', async () => {
+  const written = () => inTenant(`SELECT (SELECT count(*) FROM postings)::int + (SELECT count(*) FROM posting_lines)::int + (SELECT count(*) FROM credit_notes)::int AS rows`);
+  const unplanned = await written();
+  assert.equal(await planCredit(server, randomUUID(), invoice, note, context), undefined);
+  const over = await planCredit(server, tenant, invoice, { date: note.date, lines: [{ line: 1, gross: '115001' }] }, context);
+  assert.ok(over && 'refused' in over);
+  const planned = await planCredit(server, tenant, invoice, note, context);
+  assert.ok(planned && !('refused' in planned));
+  assert.deepEqual(
+    planned.entries.map(({ account, side, amount }) => `${side} ${account.code} ${amount.amount}`),
+    ['debit 200 20000', 'debit 830 3000', 'credit 610 23000'],
+  );
+  assert.deepEqual([planned.gross.amount, planned.tax.amount], ['23000', '3000']);
+  assert.deepEqual(await written(), unplanned);
+  assert.ok((await documentDetail(server, tenant, 'invoice', invoice, () => true))!.actions.includes('credit'));
   assert.equal(await add(), 'saved');
   assert.equal(await add(), 'unchanged');
   const changed = await add({ reason: 'Other' });

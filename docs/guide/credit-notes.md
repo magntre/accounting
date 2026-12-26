@@ -20,6 +20,8 @@ user who is an owner of the books (permission `sales.credits.write`), with
 }
 ```
 
+- To see what it would book first, send `date` and `lines` alone to
+  `POST /api/sales/invoices/{id}/credits/plan`, which writes nothing.
 - Send it as `application/json`.
 - `id` is a UUID you choose, in lower case. If you get no answer, send the same credit note
   again with the same `id`, which changes nothing. A new `id` is a new credit
