@@ -58,7 +58,10 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
               Balances file (CSV)
               <input #chosen type="file" accept=".csv,text/csv" [disabled]="busy" (change)="store.forget()" />
             </label>
-            <p class="muted">The first row is <code>code,debit,credit</code>. Checking changes nothing.</p>
+            <p class="muted">
+              The first row is <code>code,debit,credit</code>, or <code>code,debit,credit,currency,home_value</code> with money in US dollars or euros.
+              Checking changes nothing.
+            </p>
             <button type="submit" [disabled]="busy">Check file</button>
           </form>
         }
