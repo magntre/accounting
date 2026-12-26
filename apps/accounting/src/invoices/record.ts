@@ -9,6 +9,15 @@ import type { BookReason } from './intake.ts';
 type Standing = { id: string; lines: (BookedLine & { taxRow: string | null })[]; paid: bigint };
 type Given = Books & { registrationId?: string };
 
+export class NoRoleAccount extends Error {
+  readonly role: string;
+
+  constructor(role: string) {
+    super(`no account has the role ${role}`);
+    this.role = role;
+  }
+}
+
 async function booksOn(client: PoolClient, tenant: string, date: string): Promise<Given> {
   const found = await registration(client, tenant);
   if ('refused' in found) throw new Error('the books are not set up');
@@ -23,7 +32,7 @@ async function booksOn(client: PoolClient, tenant: string, date: string): Promis
   );
   const account = (role: string) => {
     const held = roles.rows.find((row) => row.role === role);
-    if (!held) throw new Error(`no account has the role ${role}`);
+    if (!held) throw new NoRoleAccount(role);
     return held.id;
   };
   const gateways = await client.query<{ gateway: string; currency: string; account: string }>(
@@ -161,6 +170,12 @@ async function create(
   const books = await booksOn(client, tenant, sale.date);
   const booking = bookInvoice(sourceId, sale, books);
   if ('reason' in booking) return booking.reason;
+  const open = await client.query(
+    `SELECT FROM documents WHERE tenant_id = $1 AND kind = 'invoice' AND number = $2
+       AND source_id IS NULL AND removed_at IS NULL`,
+    [tenant, sale.number],
+  );
+  if (open.rowCount) return 'NUMBER_IN_USE';
   const id = randomUUID();
   const { rowCount } = await client.query(
     `INSERT INTO documents (tenant_id, id, kind, number, party, document_date, currency, source_id)
