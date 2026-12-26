@@ -26,6 +26,8 @@ import type { Answer, Posting } from '../../src/journal/posting.ts';
 import { entries } from './export-zip.ts';
 import { listRuns, readRun } from '../../src/runs/read.ts';
 import { approveRun, calculateRun } from '../../src/runs/store.ts';
+import { runFacts } from '../../src/runs/facts.ts';
+import { averageOf } from '../../src/runs/past.ts';
 import { answerWorkingDay, workingDay } from '../../src/working-days/store.ts';
 
 const name = `test_${randomUUID().replaceAll('-', '')}`;
@@ -543,12 +545,18 @@ test('a confirmed working day is kept, changed only by another answer, and no ot
 
   const first = await answerWorkingDay(server, actor, { ...monday, working: false, reason: ' swapped days ' });
   assert.ok('id' in first, JSON.stringify(first));
-  const changed = await answerWorkingDay(server, actor, { ...monday, working: true, reason: 'not swapped', replaces: first.id });
+  const worked = { ...monday, working: true, reason: 'not swapped', replaces: first.id };
+  for (const [change, code] of [[{ working: false, averagePay: true }, 'not_working'], [{ payHundredths: 2_405n }, 'bad_hours']] as const) {
+    const refusedAnswer = await answerWorkingDay(server, actor, { ...worked, ...change });
+    assert.equal('refused' in refusedAnswer && refusedAnswer.refused[0]!.code, code);
+  }
+  const changed = await answerWorkingDay(server, actor, { ...worked, payHundredths: 750n, averagePay: true });
   assert.ok('id' in changed, JSON.stringify(changed));
   const { answer, working } = await read();
   assert.deepEqual([answer?.reason, answer?.confirmedBy, working], ['not swapped', 'Wiremu', true]);
+  assert.deepEqual([answer?.payHundredths, answer?.averagePay], ['750', true]);
   assert.deepEqual((await readable(mine, '7-working-days')).map((row) => row.slice(3)), [
-    ['2025-06-02', 'yes', 'not swapped', 'Wiremu'],
+    ['2025-06-02', 'yes', 'not swapped', 'Wiremu', '7.5', 'yes'],
   ]);
 
   const [{ id: stranger }] = await all(server, theirs, "SELECT id FROM users WHERE role = 'owner' LIMIT 1");
@@ -561,6 +569,14 @@ test('a confirmed working day is kept, changed only by another answer, and no ot
     all(server, mine, `INSERT INTO working_day_answers (tenant_id, id, employment_id, day, replaces, working, reason, confirmed_by)
       VALUES ($1, gen_random_uuid(), $2, $3, $4, true, $5, $6)`, [mine, employmentId, date, replaces, reason, id]);
   for (const reason of ['', 'a\nb', 'a'.repeat(201)]) await assert.rejects(copy(null, reason, parseDate('2025-06-16')), /check constraint/);
+  for (const [worked, hundredths, average] of [[true, 0, false], [true, 2401, false], [false, 800, false], [false, null, true]]) {
+    await assert.rejects(
+      all(server, mine, `INSERT INTO working_day_answers (tenant_id, id, employment_id, day, working, reason, confirmed_by,
+          pay_hundredths, average_pay) VALUES ($1, gen_random_uuid(), $2, '2025-06-16', $3, 'x', $4, $5, $6)`,
+        [mine, employmentId, worked, id, hundredths, average]),
+      /check constraint/,
+    );
+  }
   await assert.rejects(all(owner, mine, 'DELETE FROM working_day_answers'), /is not allowed/);
   await assert.rejects(copy(null), /working_day_answers_first/);
   await assert.rejects(copy(first.id), /duplicate key/);
@@ -766,6 +782,25 @@ test('a pay run is worked out from approved hours, approved as it stands, replac
   const earned = await readRun(server, one!, holiday.id);
   assert.ok('pays' in earned);
   assert.deepEqual(earned.pays.map(({ alternativeDates, pay }) => [alternativeDates, pay.gross.minor]), [[[goodFriday], 36_000n]]);
+  const easterMonday = { ...answer, date: parseDate('2027-03-29'), working: true, averagePay: true };
+  assert.ok('id' in (await answerWorkingDay(server, one!, easterMonday)));
+  const { employments } = await server.withTenant(tenant, (client) =>
+    runFacts(client, tenant, parseDate('2027-03-29'), parseDate('2027-04-04')),
+  );
+  const { past } = employments.find(({ id }) => id === employmentId)!;
+  assert.deepEqual(
+    past.runs.map(({ periodTo }) => periodTo).sort(),
+    ['2027-03-07', '2027-03-28'],
+    'runs replaced or not approved are not past pay',
+  );
+  const paid = past.runs.find(({ periodTo }) => periodTo === '2027-03-28')!;
+  assert.deepEqual([paid.grossCents, paid.leaveDays, paid.recordIds.length], [36_000n, [goodFriday], 1]);
+  const { starts } = employments.find(({ id }) => id === employmentId)!;
+  const of = { starts, switchesOn: undefined, from: parseDate('2027-03-29') };
+  assert.match(String(averageOf(past, of)), /2027-03-04 are in no approved pay run/);
+  const average = averageOf({ ...past, records: past.records.filter(({ date }) => date !== '2027-03-04') }, of);
+  assert.equal(typeof average === 'string' ? average : average.minor, 27_000n);
+  assert.ok(past.records.some(({ id }) => paid.recordIds.includes(id)), 'the hours paid are among the records');
   for (const table of ['pay_runs', 'pay_run_pays', 'pay_run_approvals', 'pay_run_postings', 'pay_run_posting_answers']) {
     assert.equal(await count(theirs, table), 0);
     await assert.rejects(all(server, tenant, `DELETE FROM ${table}`), /permission denied/);

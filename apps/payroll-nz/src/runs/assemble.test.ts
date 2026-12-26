@@ -31,6 +31,7 @@ const cook: Employed = {
   hours: ['2027-03-01', '2027-03-02', '2027-03-03'].map((date) => shift(date)),
   leave: [],
   answers: new Map(),
+  past: { opening: [], openingDays: [], runs: [], records: [] },
 };
 
 const sinceLastYear = {
@@ -231,22 +232,43 @@ test('a public holiday not worked is paid from the pattern of the terms, one wor
   });
   const entered = { id: 'l', date: goodFriday, kind: 'public-holiday' as const, approved: true };
   assert.deepEqual(overEaster({ leave: [entered] }).leaveIds, ['l']);
-  assert.equal(overEaster({ answers: new Map([[goodFriday, false]]) }).gross, 96_000n);
+  assert.equal(overEaster({ answers: new Map([[goodFriday, { working: false }]]) }).gross, 96_000n);
   assert.equal(overEaster({ hours: [] }).gross, 24_000n);
   assert.match(refusal({ hours: fourDays, leave: [{ ...entered, kind: 'sick' }] }, easter, { today: day('2027-03-29') }), /leave pay yet/);
 });
 
-test('without fixed days a public holiday needs a confirmed answer, and average daily pay is not worked out yet', () => {
+test('without fixed days a public holiday needs a confirmed answer, and hours where the terms set none', () => {
   const refusedFor = (change: Partial<Employed>) =>
     refusal({ hours: fourDays, terms: varying, ...change }, easter, { today: day('2027-03-29') });
   assert.match(refusedFor({}), /E01 as Cook: say first whether 2027-03-26/);
-  assert.match(refusedFor({ answers: new Map([[goodFriday, true]]) }), /average daily pay/);
+  assert.match(refusedFor({ answers: new Map([[goodFriday, { working: true }]]) }), /say first what its hours would be/);
   const fridaysOff = [{ ...cook.terms[0]!, workPattern: 'mon=8 tue=8 wed=8 thu=8' }];
-  assert.match(refusedFor({ terms: fridaysOff, answers: new Map([[goodFriday, true]]) }), /average daily pay/);
-  assert.equal(overEaster({ terms: varying, answers: new Map([[goodFriday, false]]) }).gross, 96_000n);
+  assert.match(refusedFor({ terms: fridaysOff, answers: new Map([[goodFriday, { working: true }]]) }), /say first what its hours would be/);
+  assert.equal(overEaster({ terms: varying, answers: new Map([[goodFriday, { working: false }]]) }).gross, 96_000n);
   const worked = { terms: varying, hours: [...fourDays, shift('2027-03-26')] };
-  assert.deepEqual(overEaster({ ...worked, answers: new Map([[goodFriday, false]]) }).alternativeDates, []);
-  assert.deepEqual(overEaster({ ...worked, answers: new Map([[goodFriday, true]]) }).alternativeDates, [goodFriday]);
+  assert.deepEqual(overEaster({ ...worked, answers: new Map([[goodFriday, { working: false }]]) }).alternativeDates, []);
+  assert.deepEqual(overEaster({ ...worked, answers: new Map([[goodFriday, { working: true }]]) }).alternativeDates, [goodFriday]);
+});
+
+test('a holiday is paid the confirmed hours at the rate, or average daily pay from the year before the period', () => {
+  const said = (answer: { hundredths?: bigint; average?: boolean }) => new Map([[goodFriday, { working: true, ...answer }]]);
+  assert.equal(overEaster({ terms: varying, answers: said({ hundredths: 400n }) }).gross, 108_000n);
+  assert.equal(overEaster({ answers: said({ hundredths: 400n }) }).gross, 108_000n);
+  const past = {
+    ...cook.past,
+    runs: [{ periodFrom: day('2027-03-15'), periodTo: day('2027-03-21'), grossCents: 100_000n, recordIds: ['r'], leaveDays: [day('2027-03-19')] }],
+    records: [{ id: 'r', date: day('2027-03-18') }],
+  };
+  const averaged = { terms: varying, answers: said({ hundredths: 800n, average: true }), past, starts: day('2027-03-01') };
+  assert.equal(overEaster(averaged).gross, 146_000n);
+  const worked = { ...averaged, hours: [...fourDays, shift('2027-03-26')] };
+  assert.match(refusal(worked, easter, { today: day('2027-03-29') }), /worked and average daily pay is chosen/);
+  assert.match(
+    refusal({ ...averaged, hours: fourDays, past: { ...past, records: [...past.records, { id: 'x', date: day('2027-03-17') }] } }, easter, {
+      today: day('2027-03-29'),
+    }),
+    /average daily pay cannot be worked out: the hours or leave of 2027-03-17 are in no approved pay run/,
+  );
 });
 
 test('a public holiday before the employment starts is not paid, one on its first day is', () => {

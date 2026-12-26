@@ -40,6 +40,8 @@ export type Answer = {
   readonly working: boolean;
   readonly reason: string;
   readonly replaces?: string;
+  readonly payHundredths?: bigint;
+  readonly averagePay?: boolean;
 };
 
 export type OnRecord = {
@@ -48,12 +50,18 @@ export type OnRecord = {
   readonly current: string | undefined;
 };
 
-export function refusedAnswer({ date, reason, replaces }: Answer, { switchesOn, employment, current }: OnRecord): Refused | undefined {
+export function refusedAnswer({ date, reason, replaces, working: worked, payHundredths, averagePay }: Answer, { switchesOn, employment, current }: OnRecord): Refused | undefined {
   if (!employment) return refused('unknown_employment', 'there is no such employment');
   if (date < employment.starts || (employment.ends && date > employment.ends)) {
     return refused('not_employed', 'the day is outside the employment');
   }
   if (switchesOn && date < switchesOn) return refused('before_switch', 'the day is before the switch');
+  if (!worked && (averagePay || payHundredths !== undefined)) {
+    return refused('not_working', 'say how a day is paid only when it would have been worked');
+  }
+  if (payHundredths !== undefined && (payHundredths < 5n || payHundredths > 2400n || payHundredths % 5n)) {
+    return refused('bad_hours', 'the hours of a day are up to 24, in steps of 0.05');
+  }
   if (!reason.trim() || [...reason].length > mostReasonLength || /\p{Cc}/u.test(reason)) {
     return refused('bad_reason', `give the reason in one line of at most ${mostReasonLength} characters`);
   }

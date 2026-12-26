@@ -9,6 +9,7 @@ import type { PayFrequency } from '../../../../libs/payroll-nz/src/nz/rules/paye
 import { within } from '../records/cells.ts';
 import { holidaysOf } from './holidays.ts';
 import { minutesOf } from './minutes.ts';
+import type { Past } from './past.ts';
 
 export type RunRequest = {
   readonly frequency: PayFrequency;
@@ -49,6 +50,8 @@ export type Away = {
   readonly approved: boolean;
 };
 
+export type Confirmed = { readonly working: boolean; readonly hundredths?: bigint; readonly average?: boolean };
+
 export type Employed = {
   readonly id: string;
   readonly employee: string;
@@ -60,7 +63,8 @@ export type Employed = {
   readonly declarations: readonly Declared[];
   readonly hours: readonly Worked[];
   readonly leave: readonly Away[];
-  readonly answers: ReadonlyMap<CalendarDate, boolean>;
+  readonly answers: ReadonlyMap<CalendarDate, Confirmed>;
+  readonly past: Past;
 };
 
 export type RunFacts = {
@@ -111,15 +115,16 @@ const notice = (rate: string): DeductionNotice['deduct'] => {
 
 type PayWorkedOut = { readonly pay: CalculatedPay; readonly alternativeDates: readonly CalendarDate[] };
 
-function payOf(employed: Employed, terms: Terms, request: RunRequest, today: CalendarDate): PayWorkedOut | string | undefined {
+function payOf(employed: Employed, terms: Terms, request: RunRequest, facts: RunFacts): PayWorkedOut | string | undefined {
   const { frequency, from, to, payDate } = request;
+  const { today, switchesOn } = facts;
   const hours = inPeriod(employed.hours, request);
   const leave = inPeriod(employed.leave, request);
   if ([...hours, ...leave].some(({ approved }) => !approved)) return 'has hours or leave waiting for approval';
   if (hours.some(({ overtimeHundredths }) => overtimeHundredths > 0n)) return 'has overtime, and no rate for it is kept';
   if (employed.ends && employed.ends <= to) return 'ends in the period, and a run does not work out final pay yet';
   if (terms.ratePer !== 'hour') return 'is not paid by the hour, which is all a run works out yet';
-  const holidays = holidaysOf(employed, terms.rateCents, request, today);
+  const holidays = holidaysOf(employed, terms.rateCents, request, today, switchesOn);
   if (typeof holidays === 'string') return holidays;
   if (leave.some(({ kind, date }) => kind !== 'unpaid' && !(kind === 'public-holiday' && holidays.dates.has(date)))) {
     return 'has paid leave in the period: a run does not work out leave pay yet';
@@ -193,7 +198,7 @@ export function assembleRun(request: RunRequest, facts: RunFacts): Assembled | {
       continue;
     }
     try {
-      const worked = payOf(employed, terms, request, facts.today);
+      const worked = payOf(employed, terms, request, facts);
       if (typeof worked === 'string') refused.push(`${name}: ${worked}`);
       else if (!worked) {
         withoutHours.push(employed.id);

@@ -222,6 +222,13 @@ test('a clerk enters hours and leave, an owner approves them, and no answer to a
   assert.deepEqual([resent.status, resent.body.error.details], [400, [{ code: 'already_answered' }]]);
   const { answer, working } = (await ask(asked, { cookie: owner })).body;
   assert.deepEqual([answer.id, answer.confirmedBy, working], [answered.body.id, 'Ari', true]);
+  const change = { ...confirmed, replaces: answer.id };
+  for (const body of [{ ...change, payHundredths: 750 }, { ...change, payHundredths: '7.5' }, { ...change, payHundredths: '2405' }, { ...change, averagePay: 'yes' }]) {
+    assert.equal((await ask('/api/working-days', { method: 'POST', cookie: owner, body })).status, 400, JSON.stringify(body));
+  }
+  await done('/api/working-days', owner, { ...change, payHundredths: '750', averagePay: true });
+  const stated = (await ask(asked, { cookie: owner })).body.answer;
+  assert.deepEqual([stated.payHundredths, stated.averagePay], ['750', true]);
   assert.equal((await ask('/api/working-day?day=2025-06-09', { cookie: owner })).status, 400);
 
   const telling = keysOf(answers).filter((key) => /pay|rate|amount|tax|wage|salary|gross|money|ird|bank|born/i.test(key));

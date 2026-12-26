@@ -69,10 +69,18 @@ hours. A holiday not worked is paid the usual hours of that day at the ordinary
 rate. A holiday worked is paid at time and a half, and earns an alternative
 holiday, which the run shows, if it would otherwise have been a working day. For a
 person whose days are not fixed, someone has first to confirm whether the day would
-have been worked, also when hours were worked on it; there is no page for that yet.
+have been worked, also when hours were worked on it, and for a day not worked how
+many hours it would have had. They can choose average daily pay instead. The law
+allows that only where the day's pay cannot be worked out from those hours or
+differs within the pay period, and the app leaves that judgement to you.
+There is no page for any of that yet.
+
+Average daily pay is the gross earnings of the 52 weeks before the pay period,
+divided by the days worked or on paid leave in them. It is taken from the pay
+brought over and from approved runs, and is refused while either has a gap.
 
 A run that cannot be worked out says why for each person. It does not yet work
-out overtime, leave pay, the regional anniversary day, average daily pay, final
+out overtime, leave pay, the regional anniversary day, final
 pay or pay that is not by the hour.
 
 If hours change after a run is calculated, open it and press **Calculate again**.
