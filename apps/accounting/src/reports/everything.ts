@@ -9,6 +9,7 @@ import { plain } from './plain.ts';
 export const exportedTables = [
   'accounts',
   'allocations',
+  'assistant_clients',
   'balance_dates',
   'bank_accounts',
   'bank_feeds',

@@ -224,6 +224,10 @@ test('every route is listed with its permission', () => {
     ['POST /api/session/authenticator/seen', 'authenticator.dismiss'],
     ['POST /api/session/unlock', 'journals.unlock'],
     ['DELETE /api/session/unlock', 'journals.lock'],
+    ['GET /api/assistants/requests/:request', 'public'],
+    ['GET /api/assistants/requests/:request/details', 'assistants.allow'],
+    ['POST /api/assistants/requests/:request/allow', 'assistants.allow'],
+    ['POST /api/assistants/requests/:request/cancel', 'assistants.allow'],
     ['GET /api/accounts', 'accounts.read'],
     ['POST /api/accounts/import', 'accounts.import'],
     ['GET /api/opening', 'opening.read'],
@@ -744,6 +748,26 @@ test('rates are read by currency, and a file is checked before anything is writt
   const wild = await post('k', '?confirm=true', '2026-04-02,USD,home_per_foreign,16,a');
   assert.deepEqual(JSON.parse(wild.body).error.details, [{ code: 'rate_range', row: 2, column: 'rate' }]);
   assert.deepEqual(codeOf(await post('l', '?confirm=yes', '')), [400, 'bad_request']);
+});
+
+test('a request to allow an assistant is forwarded to its page and answered only to its own browser', async (t) => {
+  const asking = '/api/assistants/requests/abc';
+  assert.deepEqual(codeOf(await send('GET', asking)), [404, 'not_found']);
+  const other = await start(database, undefined, undefined, { assistants: { clientHosts: ['assistant.example'] } });
+  const port = web.port;
+  t.after(async () => {
+    await other.close();
+    web.port = port;
+  });
+  web.port = other.port;
+  const forwarded = await send('GET', asking);
+  assert.deepEqual([forwarded.status, forwarded.headers.location], [302, '/assistants/allow/abc']);
+  assert.deepEqual(codeOf(await send('GET', '/api/assistants/requests/a.b')), [404, 'not_found']);
+  assert.deepEqual(codeOf(await send('GET', `${asking}/details`)), [401, 'unauthorized']);
+  const as = (letter: string) => ({ ...json, cookie: `__Host-session=${letter.repeat(43)}` });
+  assert.deepEqual(codeOf(await send('GET', `${asking}/details`, as('e'))), [404, 'not_found']);
+  assert.deepEqual(codeOf(await send('POST', `${asking}/cancel`, as('f'), '{}')), [404, 'not_found']);
+  assert.deepEqual(codeOf(await send('POST', `${asking}/allow`, as('g'), '{}')), [400, 'bad_request']);
 });
 
 test('the routes offered as tools only read', async () => {
