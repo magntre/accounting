@@ -11,11 +11,11 @@ test('a box of the GST return opens from the keyboard to what it is made of', as
   await expect(page.getByText('HARBOUR HARDWARE 4471')).toBeHidden();
   await page.locator('summary').filter({ hasText: 'Purchases and expenses' }).press('Enter');
   await expect(page.getByText('HARBOUR HARDWARE 4471')).toBeVisible();
-  await expect(page.getByText('Kowhai Joinery')).toBeHidden();
+  await expect(page.locator('#main').getByText('Kowhai Joinery')).toBeHidden();
   await expect(page.getByLabel('Period ending')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Print' })).toBeVisible();
   await page.emulateMedia({ media: 'print' });
-  await expect(page.getByText('Kowhai Joinery')).toBeVisible();
+  await expect(page.locator('#main').getByText('Kowhai Joinery')).toBeVisible();
   await expect(page.getByText('HARBOUR HARDWARE 4471')).toBeVisible();
   await expect(page.getByLabel('Period ending')).toBeHidden();
   await expect(page.getByRole('button', { name: 'Print' })).toBeHidden();

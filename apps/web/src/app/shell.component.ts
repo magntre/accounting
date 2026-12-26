@@ -4,7 +4,7 @@ import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } fro
 import { filter, map } from 'rxjs';
 import { ApiError } from './api.ts';
 import { MenuBarComponent } from '../../../../libs/web/src/menu-bar.component.ts';
-import { sectionAt, visibleMenu } from './menu.ts';
+import { listedAt, sectionAt, visibleMenu } from './menu.ts';
 import { NoticeComponent } from '../../../../libs/web/src/notice.component.ts';
 import { SESSION } from './services.ts';
 import { RefusedCodesComponent } from './settings/refused-codes.component.ts';
@@ -17,11 +17,11 @@ import { RefusedCodesComponent } from './settings/refused-codes.component.ts';
     @if (now.kind === 'signed-in') {
       <a class="skip" href="#main" (click)="skip($event, main)">Skip to the page</a>
       <header class="page">
-        <strong>Accounting</strong>
+        <strong>{{ now.session.businessName ?? 'Accounting' }}</strong>
         <a class="who" routerLink="/account" routerLinkActive ariaCurrentWhenActive="page" title="Your account">{{ now.session.user.name }}</a>
         <button class="quiet" type="button" (click)="signOut()">Sign out</button>
       </header>
-      <app-menu-bar class="page" [sections]="sections" [currentId]="section()?.id" />
+      <app-menu-bar class="page" [sections]="sections" [currentId]="section()?.id" [mark]="listed()" />
       <main #main id="main" class="page" tabindex="-1">
         @if (signOutFailure(); as failure) {
           <app-notice wrong>
@@ -31,7 +31,7 @@ import { RefusedCodesComponent } from './settings/refused-codes.component.ts';
             }
           </app-notice>
         }
-        <app-refused-codes />
+        <app-refused-codes class="no-print" />
         <router-outlet />
       </main>
     }
@@ -50,7 +50,18 @@ import { RefusedCodesComponent } from './settings/refused-codes.component.ts';
       min-height: var(--control);
       font-size: var(--label);
     }
+    strong {
+      min-width: 0;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+    button {
+      flex-shrink: 0;
+      white-space: nowrap;
+    }
     .who {
+      flex-shrink: 0;
       display: flex;
       align-items: center;
       min-height: var(--control);
@@ -103,6 +114,7 @@ export class ShellComponent {
     { initialValue: this.#router.url },
   );
   protected readonly section = computed(() => sectionAt(this.#url(), this.sections));
+  protected readonly listed = computed(() => listedAt(this.#url()));
 
   protected skip(event: Event, main: HTMLElement): void {
     event.preventDefault();

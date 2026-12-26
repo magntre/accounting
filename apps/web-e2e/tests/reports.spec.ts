@@ -7,9 +7,9 @@ test('a row of the trial balance opens the lines of its account for that day', a
   await page.route('**/api/session', (route) => route.fulfill({ json: { user: { name: 'Robin Vale' }, businessName: 'Kowhai Joinery', currency: 'NZD', decimals: 2, timeZone: 'Pacific/Auckland' } }));
   await standInReports(page);
   await page.goto('/reports/trial-balance');
-  await expect(page.getByText('Kowhai Joinery')).toBeHidden();
+  await expect(page.locator('#main').getByText('Kowhai Joinery')).toBeHidden();
   await page.emulateMedia({ media: 'print' });
-  await expect(page.getByText('Kowhai Joinery')).toBeVisible();
+  await expect(page.locator('#main').getByText('Kowhai Joinery')).toBeVisible();
   await page.screenshot({ path: '/results/shots/printed-trial-balance.png', fullPage: true });
   await page.emulateMedia({ media: null });
   await page.locator('input[type=date]').fill('2026-03-31');
@@ -41,6 +41,7 @@ test('an account of the balance sheet opens its lines up to that day, and leads 
   await page.goto('/reports/balance-sheet?date=2026-03-31&compare=true');
   await page.getByRole('link', { name: 'Everyday account' }).press('Enter');
   await expect(page).toHaveURL(/account-lines\?account=1000&to=2026-03-31&asOf=2026-03-31&back=balance-sheet&compare=true$/);
+  await expect(page.getByRole('navigation', { name: 'Reports' }).getByRole('link', { name: 'Balance sheet' })).toHaveClass(/marked/);
   await page.getByRole('link', { name: 'Back to the balance sheet' }).press('Enter');
   await expect(page).toHaveURL(/balance-sheet\?date=2026-03-31&compare=true$/);
   await expect(page.getByRole('link', { name: 'Everyday account' })).toBeVisible();

@@ -26,7 +26,7 @@ import type { Section } from './sections.ts';
         <ul>
           @for (page of section.pages; track page.path) {
             <li>
-              <a [routerLink]="'/' + page.path" routerLinkActive="current" ariaCurrentWhenActive="page">{{ page.label }}</a>
+              <a [routerLink]="'/' + page.path" routerLinkActive="current" ariaCurrentWhenActive="page" [class.marked]="page.path === mark()">{{ page.label }}</a>
             </li>
           }
         </ul>
@@ -94,7 +94,8 @@ import type { Section } from './sections.ts';
       border-bottom-color: var(--rim);
       color: var(--ink);
     }
-    .sub a.current {
+    .sub a.current,
+    .sub a.marked {
       border-bottom-color: var(--section);
       color: var(--ink);
       font-weight: var(--strong);
@@ -122,5 +123,6 @@ import type { Section } from './sections.ts';
 export class MenuBarComponent {
   readonly sections = input.required<readonly Section[]>();
   readonly currentId = input<string>();
+  readonly mark = input<string>();
   protected readonly current = computed(() => this.sections().find((section) => section.id === this.currentId()));
 }

@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import type { BankLine, BankLines, CodingChoices, CodingPlan, LineCoding } from '../../../libs/api/src/routes.ts';
+import type { BankLine, BankLines, CodingChoices, CodingPlan, LineCoding, MenuFigures } from '../../../libs/api/src/routes.ts';
 import type { BankAccount } from '../../web/src/app/bank/bank-api.ts';
 
 const account = (id: string, label: string): BankAccount => ({ id, label, currency: 'NZD', decimals: 2 });
@@ -80,8 +80,20 @@ const coded: LineCoding = { coding: { key: 'bank:a:1', state: 'booked', refusal:
   { code: '2200', name: 'GST', side: 'debit', amount: money('2404') },
 ] } };
 
+const figures: MenuFigures = {
+  bankAccounts: [
+    { id: '1000', label: 'Everyday account', toCode: 2, held: 1 },
+    { id: '1010', label: 'Savings account', toCode: 0, held: 0 },
+  ],
+  heldInvoices: 2,
+  refusedBookings: 1,
+  payRuns: { held: 1, notBooked: 0 },
+  gstReturn: { start: '2026-01-01', end: '2026-02-28', due: '2026-03-30', days: -5 },
+};
+
 export async function standIn(page: Page): Promise<void> {
   let undone = false;
+  await page.route('**/api/menu/figures', (route) => route.fulfill({ json: figures }));
   await page.route('**/api/bank/**', (route) => {
     const { pathname, search } = new URL(route.request().url());
     const answers: Record<string, BankLines | typeof balances | typeof uploads | { accounts: BankAccount[] } | CodingChoices | CodingPlan | { coding: { key: string; state: 'pending' } }> = {

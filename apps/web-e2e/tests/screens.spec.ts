@@ -8,12 +8,14 @@ import { accessibilityFaults, expect, test } from './fixtures.ts';
 test.use({ baseURL: 'https://accounting:8443' });
 
 test.beforeEach(async ({ page }) => {
-  await page.route('**/api/session', (route) => route.fulfill({ json: { user: { name: 'Robin Vale' }, currency: 'NZD', decimals: 2, timeZone: 'Pacific/Auckland' } }));
+  await page.route('**/api/session', (route) => route.fulfill({ json: { user: { name: 'Robin Vale' }, businessName: 'Kowhai Joinery and Cabinet Makers Limited', currency: 'NZD', decimals: 2, timeZone: 'Pacific/Auckland' } }));
   await standIn(page);
   await standInBooks(page);
   await standInReports(page);
   await standInTax(page);
   const enrolled = { setUp: true, enrolled: true, enrolWithoutCode: false, unlockedUntil: null, waitUntil: null, refusedCodes: null };
+  const refused = { key: 'invoice:1', date: '2026-02-20', what: 'Invoice', amounts: [{ total: { amount: '23000', currency: 'NZD' }, decimals: 2 }], state: 'refused', reason: 'The period is locked through 2026-02-28.', action: 'Ask your operator: nothing is booked for it.' };
+  await page.route('**/api/postings/refused', (route) => route.fulfill({ json: { total: 1, bookings: [refused] } }));
   await page.route('**/api/session/authenticator', (route) => route.fulfill({ json: enrolled }));
   const money = (amount: string) => ({ amount, currency: 'NZD' });
   const owed: DocumentRow = { id: 'a', number: 'INV-1042', party: 'Harbour Cafe', date: '2026-07-01', dueDate: '2026-07-20', sent: false, currency: 'NZD', decimals: 2, total: money('23000'), paid: money('0'), owing: money('23000'), notBooked: money('11500') };
@@ -21,7 +23,8 @@ test.beforeEach(async ({ page }) => {
 });
 
 for (const [name, path, heading, value] of [
-  ['overview', '/overview/summary', 'Summary', 'lines to code in'],
+  ['overview', '/overview/summary', 'Summary', 'Bank lines to code'],
+  ['overview-refused', '/overview/refused', 'Refused bookings', 'The period is locked'],
   ['bank-lines', '/bank/lines?show=all', 'Lines to code', 'HARBOUR HARDWARE 4471'],
   ['sales-invoices', '/sales/invoices', 'Invoices', 'Harbour Cafe'],
   ['bank-accounts', '/bank/accounts', 'Bank accounts', 'Everyday account'],
@@ -68,9 +71,11 @@ for (const [name, path, heading, value] of [
 
 test('a row of what waits opens the lines of its account', async ({ page }) => {
   const interest = { ...newest[1], description: 'Interest paid' };
+  const bankAccounts = [{ id: '1010', label: 'Savings account', toCode: 1, held: 0 }];
+  await page.route('**/api/menu/figures', (route) => route.fulfill({ json: { bankAccounts } }));
   await page.route(/\/api\/bank\/accounts\/1010\/lines\?open=true$/, (route) => route.fulfill({ json: { lines: [interest], next: null, open: 1, held: 0 } }));
   await page.goto('/overview/summary');
-  await expect(page.getByText('Set-up is done.')).toBeVisible();
-  await page.getByRole('link', { name: '1 line to code in Savings account' }).click();
+  await expect(page.getByRole('banner')).toContainText('Kowhai Joinery and Cabinet Makers Limited');
+  await page.getByRole('link', { name: 'Bank line to code' }).click();
   await expect(page.getByText('Interest paid')).toBeVisible();
 });
