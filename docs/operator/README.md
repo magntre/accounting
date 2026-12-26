@@ -710,27 +710,35 @@ docker run --rm <settings> -v <folder>:/export accounting books export --tenant 
 
 `books export` writes a zip of CSV files of
 every table the business owns, and `manifest.json`, which gives the `format` of
-the archive (1), when it `began`, under `tables` each table's number of `rows`
-and its `files` with their `name`, `sha256` and `bytes`, and under `leftOut` the
+the archive (2), when it `began`, the last `migration` of the database (a name such as `0001_books.sql`; they are
+numbered in the order they ran), under `tables` each table's number of `rows`,
+its `columns` with their `name` and database `type`, and its `files` with their `name`, `sha256` and `bytes`, and under `leftOut` the
 tables not exported: sessions, sign-in codes, authenticators and assistant tokens. A table's file is named by its own
 hash, and one table can have several, each with the heading row, to be read in
 the order listed. `format` is the version of this layout of files and manifest,
-not of the tables: a new key in the manifest or a new folder does not change it,
-and a reader passes over those it does not know. Columns are those of the database, may change from one version
+not of the tables. It goes up when a reader can rely on something new: 2 promises `migration`, `columns`, `empty` and
+`literal`, with the CSV files written as in 1. Another new key or folder does not change it, and a reader passes over
+those it does not know. Columns are those of the database, may change from one version
 of accounting to the next, and are to be read by their headings. Each file the
 books keep is in `files/`, unchanged, named by its SHA-256 and its type, and
 listed under `files`; the table `files` gives its name, and `file_links` what it
-is joined to.
+is joined to. That table has no `content` column: the bytes are the file in `files/` with the row's `sha256`.
 
 The CSV is UTF-8 without a byte order mark, with CRLF after every row; a value
 with a comma, a double quote or a line break is in double quotes, with its own
 doubled. It carries no types, so a code such as `0600` looks like a number and is to
 be read as text. Values are written as PostgreSQL writes them as text: money in minor units, a
 time with its offset, such as `2027-03-31 13:00:00+00`, true and false as `t` and `f`, a kept file as
-`\x` and then its bytes in hexadecimal, an absent value as an empty cell. Text that starts with `=`, `+`, `-`, `@`, a tab or a carriage
-return has a `'` added before it, so that a spreadsheet does not read it as a
-formula. Numbers, such as `-5`, are written as they are. A text that itself
-started with `'` is written unchanged, so the two cannot be told apart.
+`\x` and then its bytes in hexadecimal, an absent value as an empty cell. Text that starts with `=`, `+`, `-`, `@`, a tab
+or a carriage return has a `'` added before it, so that a spreadsheet does not read it as a formula. Numbers, such as
+`-5`, are written as they are, and so is a text that itself started with `'`.
+
+To give back every value of a table exactly, use the lists of its file's entry under `tables` in the manifest (the
+files in `plain/` are for reading and have none): by column, the numbers of the rows of that file, counted from 1 after
+its heading. An empty cell is an absent value, unless its row is under `empty`:
+then it is an empty text. A cell that starts with `'` and then one of the characters above loses that `'`, unless its row
+is under `literal`: then the `'` belongs to the value. Either key can be there without the other, and neither is there
+when there is nothing to list.
 
 Every table is read from one snapshot of the database, so the export is of one
 moment, just after it `began`. It fails past 4 GiB or with more than 65,533 files of

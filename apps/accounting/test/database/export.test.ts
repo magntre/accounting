@@ -102,7 +102,8 @@ test('an export holds every row of its own tenant, page by page, under the hashe
   await rm(folder, { recursive: true });
   const found = entries(bytes);
   const manifest = JSON.parse(found.get('manifest.json')!.toString());
-  assert.equal(manifest.format, 1);
+  assert.equal(manifest.format, 2);
+  assert.match(manifest.migration, /^\d{4}_[a-z_]+\.sql$/);
   assert.equal(manifest.ledger.included, false);
   const listed = manifest.tables.flatMap(({ files }: { files: { name: string; sha256: string }[] }) => files);
   for (const file of listed)
@@ -112,6 +113,8 @@ test('an export holds every row of its own tenant, page by page, under the hashe
   const lines = table('accounts').files.flatMap((file: { name: string }) =>
     found.get(file.name)!.toString().trimEnd().split('\r\n').slice(1),
   );
+  assert.deepEqual(table('accounts').columns.slice(0, 2), [{ name: 'tenant_id', type: 'uuid' }, { name: 'id', type: 'uuid' }]);
+  assert.ok(!table('files').columns.some(({ name }: { name: string }) => name === 'content'));
   assert.equal(new Set(lines).size, 450);
   assert.ok(lines.some((line: string) => line.includes(`${mine},`) && line.includes(',7,Mine 7,asset')));
   const held = table('history_files').files.map((file: { name: string }) => found.get(file.name)!.toString().split('\r\n')[1]);
@@ -252,6 +255,10 @@ test('the readable files follow the books: names for ids, unpaid documents, the 
   await snapshot(server, tenant, new Date('2027-05-10'), work, journal);
   const found = entries(Buffer.concat(parts));
   const rows = (name: string) => found.get(`plain/${name}.csv`)!.toString().trimEnd().split('\r\n').slice(1);
+  const tables: { table: string; files: { empty?: Record<string, number[]> }[] }[] = JSON.parse(
+    found.get('manifest.json')!.toString(),
+  ).tables;
+  assert.deepEqual(tables.find(({ table }) => table === 'contacts')!.files[0]!.empty?.['email'], [1]);
   assert.deepEqual(rows('1-accounts'), ['100,Cheque,asset,']);
   assert.deepEqual(rows('2-contacts'), ['Example Customer,,NZ,1 Example Street,']);
   assert.deepEqual(rows('3-unpaid-invoices-and-bills'), ['invoice,INV-7,Example Customer,2027-03-12,2027-04-20,NZD,11.50,0.00,11.50,0.00']);
