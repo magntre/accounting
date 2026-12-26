@@ -91,6 +91,13 @@ export function calendar(today: string) {
   return { today, opening, registeredFrom: inMonth(opening, -1, 1), periods };
 }
 
+export const suppliers = ['Example Timber Supplies', 'Sample Hardware', 'Invented Glass Works'].map((name) => ({
+  name,
+  email: `${name.toLowerCase().replaceAll(' ', '-')}@example.invalid`,
+  country: 'NZ',
+  addressLines: ['2 Example Street', 'Invented Town'],
+}));
+
 export function openItems(opening: string) {
   const item = (kind: 'invoice' | 'bill', number: string, party: string, cents: bigint) => ({
     kind,
