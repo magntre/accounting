@@ -4,7 +4,7 @@ import { Api, ApiError } from '../api.ts';
 import { oneDocument, type DocumentDetail, type DocumentRow } from './documents-api.ts';
 import { documentView } from './document-view.ts';
 import { DocumentsStore, type DocumentsList } from './documents-state.ts';
-import { documentLine, paymentLines } from './documents-view.ts';
+import { askedFor, documentLine, emptyList, paymentLines } from './documents-view.ts';
 
 type Ready = Extract<DocumentsList, { kind: 'ready' }>;
 
@@ -144,6 +144,36 @@ test('a document that does not read as one is refused', async () => {
     await assert.rejects(oneDocument(api, 'sales', 'a'), ApiError);
   }
   assert.equal((await oneDocument(server({ '/api/sales/invoices/a': detail }).api, 'sales', 'a')).id, 'a');
+});
+
+test('the chosen filter and search go with every read, older ones too', async () => {
+  const { api, asked } = server({
+    '/api/sales/invoices?show=paid&search=cafe+%26+co': { documents: [row('a')], next: 'p1' },
+    '/api/sales/invoices?show=paid&search=cafe+%26+co&before=p1': { documents: [row('b')], next: null },
+  });
+  const store = new DocumentsStore(api, 'sales');
+  await store.load({ show: 'paid', search: 'cafe & co' });
+  await store.more();
+  assert.equal((store.list() as Ready).documents.length, 2);
+  await store.load();
+  assert.equal(asked[2], asked[0]);
+  await store.load({ show: 'all', search: '' });
+  await store.load({ show: 'open', search: 'a' });
+  assert.deepEqual(asked.slice(3), ['/api/sales/invoices?show=all', '/api/sales/invoices?search=a']);
+});
+
+test('what the address asks for is read with care', () => {
+  assert.deepEqual(askedFor(undefined, undefined), { show: 'open', search: '' });
+  assert.deepEqual(askedFor('paid', '  cafe '), { show: 'paid', search: 'cafe' });
+  assert.deepEqual(askedFor('gone', ['a', 'b']), { show: 'open', search: 'a' });
+  assert.equal(askedFor(['all', 'paid'], 'x'.repeat(150)).search.length, 100);
+});
+
+test('an empty list says what was looked for', () => {
+  assert.equal(emptyList('sales', { show: 'open', search: '' }, false), 'No open invoices.');
+  assert.equal(emptyList('purchases', { show: 'all', search: '' }, true), 'No bills found yet. Show more looks further back.');
+  assert.equal(emptyList('sales', { show: 'paid', search: 'x' }, false), 'No paid invoice with that in its number or customer name.');
+  assert.equal(emptyList('purchases', { show: 'all', search: 'x' }, true), 'No bill found yet with that in its number or supplier name.');
 });
 
 test('older rows that arrive after the list was read again are not added to it', async () => {

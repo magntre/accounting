@@ -34,10 +34,27 @@ test('an invoice opens from its row by keyboard, to its lines and payments', asy
   await page.route('**/api/session', (route) => route.fulfill({ json: { user: { name: 'Robin Vale' }, currency: 'NZD', decimals: 2, timeZone: 'Pacific/Auckland' } }));
   await page.route('**/api/sales/invoices', (route) => route.fulfill({ json: { documents: [invoice], next: null } }));
   await page.route(`**/api/sales/invoices/${invoice.id}`, (route) => route.fulfill({ json: detail }));
+  const asked: string[] = [];
+  await page.route('**/api/sales/invoices?*', (route) => {
+    asked.push(new URL(route.request().url()).search);
+    return route.fulfill({ json: { documents: [], next: null } });
+  });
   await page.clock.setFixedTime(new Date('2026-08-10T02:00:00Z'));
   await page.goto('/sales/invoices');
 
-  await expect(page.getByText('Due 20 Jul, 21 days overdue')).toBeVisible();
+  await page.getByRole('link', { name: 'Paid' }).press('Enter');
+  await expect(page.getByText('No paid invoices.')).toBeVisible();
+  await page.getByRole('searchbox', { name: 'Number or customer' }).fill('1042');
+  await page.getByRole('searchbox').press('Enter');
+  await expect(page).toHaveURL('/sales/invoices?show=paid&search=1042');
+  await page.getByRole('link', { name: 'Open' }).press('Enter');
+  await expect(page).toHaveURL('/sales/invoices?search=1042');
+  await expect(page.getByText('No open invoice with that in its number or customer name.')).toBeVisible();
+  expect(asked).toEqual(['?show=paid', '?show=paid&search=1042', '?search=1042']);
+  await page.getByRole('searchbox').fill('');
+  await page.getByRole('searchbox').press('Enter');
+  await expect(page).toHaveURL('/sales/invoices');
+  await expect(page.getByRole('cell', { name: 'Due 20 Jul, 21 days overdue' })).toBeVisible();
   await page.getByRole('link', { name: 'Harbour Cafe' }).press('Enter');
   await expect(page.getByRole('heading', { name: 'Invoice INV-1042 Harbour Cafe' })).toBeVisible();
   await expect(page.getByText('115.00 NZD still owed to you, of 230.00.')).toBeVisible();

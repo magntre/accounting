@@ -1,6 +1,6 @@
 import { signal } from '@angular/core';
 import { ApiError, type Api } from '../api.ts';
-import { documentPage, type DocumentRow, type Kind } from './documents-api.ts';
+import { documentPage, openOnes, type Asked, type DocumentRow, type Kind } from './documents-api.ts';
 
 export type DocumentsList =
   | { readonly kind: 'loading' }
@@ -19,6 +19,7 @@ export class DocumentsStore {
   readonly #of: Kind;
   readonly #list = signal<DocumentsList>({ kind: 'loading' });
   #loads = 0;
+  #asked = openOnes;
   readonly list = this.#list.asReadonly();
 
   constructor(api: Api, of: Kind) {
@@ -26,7 +27,8 @@ export class DocumentsStore {
     this.#of = of;
   }
 
-  async load(): Promise<void> {
+  async load(asked: Asked = this.#asked): Promise<void> {
+    this.#asked = asked;
     const loads = ++this.#loads;
     this.#list.set({ kind: 'loading' });
     try {
@@ -52,9 +54,10 @@ export class DocumentsStore {
 
   async #found(before: string | null): Promise<{ documents: DocumentRow[]; next: string | null }> {
     const loads = this.#loads;
-    let page = await documentPage(this.#api, this.#of, before);
+    const asked = this.#asked;
+    let page = await documentPage(this.#api, this.#of, before, asked);
     for (let read = 1; read < emptyPagesAtOnce && loads === this.#loads && !page.documents.length && page.next !== null; read += 1) {
-      page = await documentPage(this.#api, this.#of, page.next);
+      page = await documentPage(this.#api, this.#of, page.next, asked);
     }
     return page;
   }

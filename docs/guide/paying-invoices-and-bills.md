@@ -17,8 +17,9 @@ code it as it is and the rest stays owing. If it is more, split it.
 ## What is still owed
 
 **Sales**, then **Invoices**, lists the sales invoices still owed, and
-**Purchases**, then **Bills**, the bills still to pay. Choose one to open its
-page: what is still owed, its lines, the payments made against it and the rest
+**Purchases**, then **Bills**, the bills still to pay. **Paid** and **All** show
+the others, and the search box finds one by its number or by the customer's or
+supplier's name among those shown. Choose one to open its page: what is still owed, its lines, the payments made against it and the rest
 of what is known about it. A payment from a bank line links to that bank
 account's lines.
 
