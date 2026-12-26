@@ -7,7 +7,7 @@ import { Database } from '../database/database.ts';
 import { addCredit, planCredit, readCredit, readCreditPlan } from '../documents/credits.ts';
 import type { Kind } from '../documents/items.ts';
 import { documentDetail, documentList } from '../documents/pages.ts';
-import { payOther, readOtherPayment, undoOtherPayment } from '../documents/paid-other.ts';
+import { payOther, readOtherPayment, refundThroughGateway, undoOtherPayment } from '../documents/paid-other.ts';
 import { voidBill } from '../documents/void.ts';
 import type { Reads } from '../reports/trial-balance.ts';
 import { sendPending } from './books.controller.ts';
@@ -81,6 +81,31 @@ export class DocumentsController {
     return result;
   }
 
+  @Post(routes.salesInvoiceRefunds)
+  @HttpCode(200)
+  @Needs(writeCredits)
+  async refund(
+    @Req() request: SignedInRequest,
+    @Param('id') id: string,
+    @Query() query: Record<string, unknown>,
+    @Body() body: unknown,
+  ): Promise<{ id: string }> {
+    return this.#record(refundThroughGateway, request, id, query, body);
+  }
+
+  @Post(routes.salesInvoiceRefundUndo)
+  @HttpCode(200)
+  @Needs(undoCodings)
+  async undoRefund(
+    @Req() request: SignedInRequest,
+    @Param('id') document: string,
+    @Param('payment') payment: string,
+    @Query() query: Record<string, unknown>,
+    @Body() body: unknown,
+  ): Promise<{ id: string }> {
+    return this.undoOther(request, document, payment, query, body);
+  }
+
   @Post(routes.purchaseBillPaidOther)
   @HttpCode(200)
   @Needs(payBills)
@@ -90,13 +115,7 @@ export class DocumentsController {
     @Query() query: Record<string, unknown>,
     @Body() body: unknown,
   ): Promise<{ id: string }> {
-    if (Buffer.isBuffer(body)) throw new ApiError('unsupported_media_type');
-    const asked = readOtherPayment(body);
-    if (!asked) throw new ApiError('bad_request');
-    const { tenant, user } = request.session!;
-    const late = await requestedLate(this.#database, this.#ledger, tenant, query.bookOn);
-    const given = { by: { user }, now: new Date(), ...late };
-    return answered(await payOther(this.#database, this.#send, tenant, id, asked, given));
+    return this.#record(payOther, request, id, query, body);
   }
 
   @Post(routes.purchaseBillPaidOtherUndo)
@@ -114,6 +133,22 @@ export class DocumentsController {
     const late = await requestedLate(this.#database, this.#ledger, tenant, query.bookOn);
     const asked = { document, payment, ...late };
     return answered(await undoOtherPayment(this.#database, this.#send, tenant, asked, { by: { user }, now: new Date() }));
+  }
+
+  async #record(
+    record: typeof refundThroughGateway,
+    request: SignedInRequest,
+    id: string,
+    query: Record<string, unknown>,
+    body: unknown,
+  ): Promise<{ id: string }> {
+    if (Buffer.isBuffer(body)) throw new ApiError('unsupported_media_type');
+    const asked = readOtherPayment(body);
+    if (!asked) throw new ApiError('bad_request');
+    const { tenant, user } = request.session!;
+    const late = await requestedLate(this.#database, this.#ledger, tenant, query.bookOn);
+    const given = { by: { user }, now: new Date(), ...late };
+    return answered(await record(this.#database, this.#send, tenant, id, asked, given));
   }
 
   @Get(routes.purchaseBills)

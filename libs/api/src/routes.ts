@@ -55,6 +55,8 @@ export const routes = {
   purchaseBill: 'api/purchases/bills/:id',
   purchaseBillVoid: 'api/purchases/bills/:id/void',
   purchaseBillPaidOther: 'api/purchases/bills/:id/paid-other',
+  salesInvoiceRefunds: 'api/sales/invoices/:id/refunds',
+  salesInvoiceRefundUndo: 'api/sales/invoices/:id/refunds/:payment/undo',
   purchaseBillPaidOtherUndo: 'api/purchases/bills/:id/paid-other/:payment/undo',
   purchaseBillFiles: 'api/purchases/bills/:id/files',
   purchaseBillFileRemove: 'api/purchases/bills/:id/files/:file/remove',
@@ -1021,7 +1023,7 @@ export type DocumentDetail = DocumentRow & {
   booking: { state: 'booked' | 'pending' | 'refused' | 'none'; refusal: string | null };
   voided: { at: string; reason: string; booking: DocumentDetail['booking'] } | null;
   history: DocumentEvent[];
-  actions: ('void' | 'credit' | 'undo_payment' | 'supply_information' | 'add_file' | 'remove_file')[];
+  actions: ('void' | 'credit' | 'refund' | 'undo_payment' | 'supply_information' | 'add_file' | 'remove_file')[];
 };
 
 export type MenuFigures = {

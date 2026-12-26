@@ -1,6 +1,6 @@
 # 0009. Invoices from a billing system
 
-Status: accepted, 2026-12-25, amended 2026-12-26
+Status: accepted, 2026-12-25, amended 2026-12-27
 
 ## Context
 
@@ -54,5 +54,10 @@ and their payments. The contract is `magntre.invoices.v1`, whose page is
   sender's own credit notes are held. Once a sender's credit notes are booked,
   one that may repeat a credit entered by hand is held for a person, so that
   nothing is credited twice.
+- Money such a credit leaves owing back may be recorded by hand in the same way,
+  as a refund out of a gateway clearing account, and undone by hand. A
+  delivery with a refund of the sender's own is held, since booking those is not
+  built. Once it is, one that may repeat a refund entered by hand stays held for
+  a person.
 - A posting of it that the ledger refuses or finds in conflict stays on record as
   not posted; it is not given up.

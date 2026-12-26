@@ -7,7 +7,7 @@ import { disputedBooking, paidAlready } from './void.ts';
 import { decimalsOf } from '../money.ts';
 import { openPage, type Stored } from '../reports/owed.ts';
 import { creditedOn } from './credited.ts';
-import { creditable, standing } from './credits.ts';
+import { creditable, owedBack, standing } from './credits.ts';
 import { historyOf } from './history.ts';
 import { addDocumentFiles, recordSupply, removeDocumentFiles, readFiles, undoCodings, voidBills, type Permission, readContacts, writeCredits } from '../web/permissions.ts';
 import type { Kind } from './items.ts';
@@ -157,10 +157,12 @@ export function actionsOf(
   filed: boolean,
   voidable = false,
   credit = false,
+  refund = false,
 ): DocumentDetail['actions'] {
   const actions: DocumentDetail['actions'] = [];
   if (may(voidBills) && voidable) actions.push('void');
   if (may(writeCredits) && credit) actions.push('credit');
+  if (may(writeCredits) && refund) actions.push('refund');
   if (may(undoCodings) && payments.some((payment) => payment.from !== 'sender' && payment.booked === 'booked')) {
     actions.push('undo_payment');
   }
@@ -241,7 +243,7 @@ export async function documentDetail(
       voided,
       actions: voided
         ? may(voidBills) && settled && rebookable(voided.booking) ? ['void'] : []
-        : actionsOf(may, payments, supplyWanted, filed, approved && booking.state !== 'pending' && !paidNow, !!credit && creditable(credit)),
+        : actionsOf(may, payments, supplyWanted, filed, approved && booking.state !== 'pending' && !paidNow, !!credit && creditable(credit), !!credit && owedBack(credit)),
     };
   });
 }

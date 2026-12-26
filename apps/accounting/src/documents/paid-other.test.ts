@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
-import { judgeOtherAccount, judgeOtherDate, readOtherPayment } from './paid-other.ts';
+import { judgeClearingAccount, judgeOtherAccount, judgeOtherDate, readOtherPayment } from './paid-other.ts';
 
 test('a payment with other money is read only with an id, a day, a code and whole cents above nothing', () => {
   const given = { id: randomUUID(), date: '2027-04-02', account: '900', amount: '4600' };
@@ -20,6 +20,14 @@ test('other money goes to equity or a plain liability, never a bank or an accoun
   for (const change of [{ bank: true }, { type: 'asset' }, { type: 'expense' }, { type: 'income' }]) assert.equal(code(change), 'account');
   for (const role of ['tax', 'receivable', 'payable', 'tax_pending', 'fx_clearing']) assert.equal(code({ type: 'liability', role }), 'account', role);
   assert.equal(judgeOtherAccount(undefined)?.refused[0]!.code, 'unknown_account');
+});
+
+test('a refund through a gateway comes out of a gateway clearing account and no other', () => {
+  const account = { id: 'a', code: '620', type: 'asset', role: 'gateway_clearing', bank: false };
+  const code = (change: object) => judgeClearingAccount({ ...account, ...change })?.refused[0]!.code;
+  assert.equal(code({}), undefined);
+  for (const change of [{ bank: true }, { role: null }, { role: 'receivable' }]) assert.equal(code(change), 'account');
+  assert.equal(judgeClearingAccount(undefined)?.refused[0]!.code, 'unknown_account');
 });
 
 test('the day it was paid is after the opening date and not after today', () => {

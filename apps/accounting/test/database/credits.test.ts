@@ -10,6 +10,7 @@ import { planReversal, saveReversal } from '../../src/books/reversal.ts';
 import { postingStore } from '../../src/outbox/store.ts';
 import { taxReturnPreview } from '../../src/tax/returns.ts';
 import { addCredit, planCredit } from '../../src/documents/credits.ts';
+import { refundThroughGateway, undoOtherPayment } from '../../src/documents/paid-other.ts';
 import { listItems, removeItem } from '../../src/documents/open-items.ts';
 import { documentDetail, documentList } from '../../src/documents/pages.ts';
 import { openOn } from '../../src/reports/owed.ts';
@@ -135,24 +136,77 @@ test('a credit note is booked once, and what is owed is less by it from its date
 
 });
 
-test('money paid on a sent invoice limits its credit until the payment is reversed', async () => {
-  const sent = randomUUID();
+test('a paid sent invoice is credited and refunded out of the gateway clearing account, and the refund undone', async () => {
+  const [sent, paid] = [randomUUID(), randomUUID()];
+  await inTenant(`INSERT INTO accounts (tenant_id, id, code, name, type, role)
+    VALUES ('${tenant}', '${randomUUID()}', '620', 'x', 'asset', 'gateway_clearing'), ('${tenant}', '${randomUUID()}', '820', 'x', 'liability', 'tax')`);
   await inTenant(`INSERT INTO documents (tenant_id, id, kind, number, party, document_date, currency, source_id)
     VALUES ('${tenant}', '${sent}', 'invoice', 'INV-S', 'Example Ltd', '2026-07-01', 'NZD', 'sent-1')`);
   await inTenant(`INSERT INTO document_lines (tenant_id, document_id, position, account_id, net, tax, gross)
     SELECT tenant_id, '${sent}', 1, account_id, net, tax, gross FROM document_lines WHERE document_id = '${invoice}'`);
-  const [paid, undone] = [randomUUID(), randomUUID()];
-  for (const [id, kind, reverses] of [[paid, 'payment', null], [undone, 'reversal', paid]]) {
-    await inTenant(`INSERT INTO postings (tenant_id, id, kind, external_id, posting_date, reverses_posting_id)
-      VALUES ('${tenant}', '${id}', '${kind}', 'acc:test/${id}', '2026-07-12', ${reverses ? `'${reverses}'` : 'NULL'})`);
-  }
-  await inTenant(`INSERT INTO invoice_payments (tenant_id, gateway, payment_id, document_id, posting_id, paid_on, amount)
-    VALUES ('${tenant}', 'card', 'p-1', '${sent}', '${paid}', '2026-07-12', 92000)`);
-  const rest = () => addCredit(server, tenant, sent, { ...note, id: randomUUID(), number: 'CN-3', lines: [{ line: 1, gross: '92000' }] }, context);
-  const refused = await rest();
-  assert.ok(typeof refused === 'object' && refused.refused[0].code === 'credit_amount');
-  await inTenant(`UPDATE postings SET state = 'booked', entry_id = id::text WHERE id IN ('${paid}', '${undone}')`);
-  assert.equal(await rest(), 'saved');
+  const row = randomUUID();
+  await inTenant(`INSERT INTO tax_rows (tenant_id, id, document_id, registration_id, position, direction, code,
+      supply_info, currency, net, tax, gross, home_net, home_tax, home_gross)
+    SELECT tenant_id, '${row}', '${sent}', registration_id, 1, direction, code, supply_info, currency, net,
+      tax, gross, home_net, home_tax, home_gross FROM tax_rows WHERE document_id = '${invoice}'`);
+  await inTenant(`INSERT INTO postings (tenant_id, id, kind, external_id, posting_date)
+    VALUES ('${tenant}', '${paid}', 'payment', 'acc:test/${paid}', '2026-07-12');
+  INSERT INTO invoice_payments (tenant_id, gateway, payment_id, document_id, posting_id, paid_on, amount)
+    VALUES ('${tenant}', 'card', 'p-1', '${sent}', '${paid}', '2026-07-12', 115000);
+  INSERT INTO tax_dues (tenant_id, id, tax_row_id, posting_id, due_date, net, tax, gross, home_net, home_tax, home_gross)
+    VALUES ('${tenant}', '${randomUUID()}', '${row}', '${paid}', '2026-07-12', 100000, 15000, 115000, 100000, 15000, 115000)`);
+  await inTenant(`UPDATE postings SET state = 'booked', entry_id = 'p' WHERE id = '${paid}'`);
+
+  const back = { id: randomUUID(), date: '2026-07-15', account: '620', amount: '23000' };
+  const refund = (change: Partial<typeof back> = {}) => refundThroughGateway(server, null, tenant, sent, { ...back, ...change }, context);
+  const refusal = async (change: Partial<typeof back> = {}) => {
+    const answer = await refund(change);
+    return answer && 'refused' in answer ? answer.refused[0]!.code : answer;
+  };
+  assert.equal(await refusal(), 'not_owed');
+  const actions = async () => (await documentDetail(server, tenant, 'invoice', sent, () => true))!.actions;
+  assert.ok(!(await actions()).includes('refund'));
+  assert.equal(await addCredit(server, tenant, sent, { ...note, id: randomUUID(), number: 'CN-3' }, context), 'saved');
+  assert.ok((await actions()).includes('refund'));
+  assert.equal(await refusal({ amount: '23001' }), 'outstanding');
+  assert.equal(await refusal({ account: '200' }), 'account');
+  const booked = await refund();
+  assert.ok(booked && 'id' in booked, JSON.stringify(booked));
+  assert.deepEqual(await refund(), booked);
+  assert.equal(await refusal({ amount: '100' }), 'payment_exists');
+
+  const lines = await inTenant(`SELECT a.code, l.side, l.amount::int FROM postings p
+    JOIN posting_lines l ON l.tenant_id = p.tenant_id AND l.posting_id = p.id
+    JOIN accounts a ON a.tenant_id = l.tenant_id AND a.id = l.account_id
+    WHERE p.kind = 'refund' ORDER BY a.code`);
+  assert.deepEqual(lines.map(({ code, side, amount }) => `${side} ${code} ${amount}`),
+    ['debit 610 23000', 'credit 620 23000', 'debit 820 3000', 'credit 830 3000']);
+  const due = () => inTenant(`SELECT sum(gross)::text AS gross, sum(tax)::text AS tax FROM tax_dues x
+    WHERE tax_row_id = '${row}' AND NOT EXISTS (SELECT FROM postings p WHERE p.id = x.posting_id AND p.state = 'refused')`);
+  assert.deepEqual(await due(), [{ gross: '92000', tax: '12000' }]);
+  assert.ok(!(await actions()).includes('refund'));
+
+  const settle = async (kind: string) => {
+    const [{ id }] = await inTenant(`SELECT id FROM postings WHERE kind = '${kind}' AND state = 'pending' AND external_id LIKE '%' || '${sent}' || '%'`);
+    await postingStore(server, tenant).settle(id, { state: 'booked', entryId: id });
+  };
+  await settle('refund');
+  const detail = (await documentDetail(server, tenant, 'invoice', sent, () => true))!;
+  const shown = detail.payments.find(({ from }) => from === 'other')!;
+  const undone = await undoOtherPayment(server, null, tenant, { document: sent, payment: shown.id! }, context);
+  assert.ok(undone && 'id' in undone, JSON.stringify(undone));
+  await settle('reversal');
+  assert.deepEqual(await due(), [{ gross: '115000', tax: '15000' }]);
+  assert.ok((await actions()).includes('refund'));
+
+  const lost = { id: randomUUID() };
+  assert.deepEqual(await refund(lost), lost);
+  await inTenant(`UPDATE postings SET state = 'refused' WHERE kind = 'refund' AND state = 'pending'`);
+  assert.equal(await refusal(lost), 'payment_exists');
+  assert.ok((await actions()).includes('refund'));
+  const again = { id: randomUUID() };
+  assert.deepEqual(await refund(again), again);
+  assert.deepEqual(await due(), [{ gross: '92000', tax: '12000' }]);
 });
 
 test('an open item whose only credit note was not booked can be removed', async () => {
@@ -182,7 +236,8 @@ test('an open item whose only credit note was not booked can be removed', async 
 test('a paid and credited invoice is refunded from the bank, which takes its tax back', async () => {
   const [sold, bank, bankAccount, upload] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
   await inTenant(`INSERT INTO accounts (tenant_id, id, code, name, type, role) VALUES
-    ('${tenant}', '${bank}', '100', 'x', 'asset', NULL), ('${tenant}', '${randomUUID()}', '260', 'x', 'income', NULL), ('${tenant}', '${randomUUID()}', '820', 'x', 'liability', 'tax')`);
+    ('${tenant}', '${bank}', '100', 'x', 'asset', NULL), ('${tenant}', '${randomUUID()}', '260', 'x', 'income', NULL),
+    ('${tenant}', '${randomUUID()}', '820', 'x', 'liability', 'tax') ON CONFLICT DO NOTHING`);
   await inTenant(`INSERT INTO bank_accounts (tenant_id, id, account_id, label, currency, first_date, mapping)
     VALUES ('${tenant}', '${bankAccount}', '${bank}', 'x', 'NZD', '2026-04-01', '{}')`);
   await inTenant(`INSERT INTO bank_uploads (tenant_id, id, bank_account_id, source, file_sha256)
