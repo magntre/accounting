@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto';
 import type { PoolClient } from 'pg';
-import { dumpTables, inOneSnapshot } from '../../../../libs/database/src/export/tables.ts';
+import { columnsOf, dumpTables, inOneSnapshot } from '../../../../libs/database/src/export/tables.ts';
 import { zipper } from '../../../../libs/database/src/export/zip.ts';
 import type { Database } from '../database/database.ts';
+import type { Expected } from '../restore/archive.ts';
 import { record } from '../users/events.ts';
 import type { Journal } from './journal-walk.ts';
 import { plain } from './plain.ts';
@@ -65,6 +66,17 @@ const batchOf: Record<string, number> = { history_files: 1 };
 const without: Record<string, string> = { files: 'content' };
 const extensions: Record<string, string> = { 'application/pdf': 'pdf', 'image/jpeg': 'jpg', 'image/png': 'png' };
 
+async function latestMigration(client: PoolClient): Promise<string> {
+  const applied = await client.query<{ name: string }>('SELECT name FROM public.schema_migrations ORDER BY name DESC LIMIT 1');
+  return applied.rows[0]!.name;
+}
+
+export async function expectedHere(client: PoolClient): Promise<Expected> {
+  const tables: Expected['tables'] = {};
+  for (const table of exportedTables) tables[table] = await columnsOf(client, table, without[table]);
+  return { migration: await latestMigration(client), tables };
+}
+
 async function* everything(client: PoolClient, tenant: string, began: Date, journal?: Journal): AsyncGenerator<Buffer> {
   await client.query('SELECT set_config($1, $2, true)', ['app.tenant_id', tenant]);
   if (journal && !(await journal.unchanged())) {
@@ -90,8 +102,7 @@ async function* everything(client: PoolClient, tenant: string, began: Date, jour
   }
   const waiting = await client.query<{ count: number }>(`SELECT count(*)::int AS count ${unsettledTo}`, [tenant, '9999-12-31']);
   const ledger = { included: Boolean(journal), postingsNotBooked: waiting.rows[0]!.count };
-  const applied = await client.query<{ name: string }>('SELECT name FROM public.schema_migrations ORDER BY name DESC LIMIT 1');
-  const migration = applied.rows[0]!.name;
+  const migration = await latestMigration(client);
   const manifest = { format: 2, migration, began: began.toISOString(), ledger, tables, files: kept, plain: readable, leftOut: leftOutTables };
   yield await zip.entry('manifest.json', Buffer.from(JSON.stringify(manifest, null, 2)));
   yield zip.end();
