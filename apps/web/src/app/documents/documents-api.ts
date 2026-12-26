@@ -1,8 +1,11 @@
-import { routes, type DocumentDetail, type DocumentList, type DocumentPayment, type DocumentRow, type Money } from '../../../../../libs/api/src/routes.ts';
+import { documentShows, routes, type DocumentDetail, type DocumentList, type DocumentPayment, type DocumentRow, type DocumentShow, type Money } from '../../../../../libs/api/src/routes.ts';
 import { badAnswer } from '../../../../../libs/web/src/api.ts';
 import type { Api } from '../api.ts';
 
-export type { DocumentDetail, DocumentRow };
+export { documentShows };
+export type { DocumentDetail, DocumentRow, DocumentShow };
+export type Asked = { readonly show: DocumentShow; readonly search: string };
+export const openOnes: Asked = { show: 'open', search: '' };
 export type Paid = Pick<DocumentDetail, 'decimals'> & { payments: DocumentPayment[] };
 export type Kind = 'sales' | 'purchases';
 
@@ -22,8 +25,12 @@ export const isRow = (row: Partial<DocumentRow>) =>
   (row.decimals === null || [0, 1, 2, 3, 4].includes(row.decimals as number)) &&
   [row.total, row.paid, row.owing, row.notBooked].every(isMoney);
 
-export async function documentPage(api: Api, kind: Kind, before: string | null): Promise<DocumentList> {
-  const query = before === null ? '' : `?before=${encodeURIComponent(before)}`;
+export async function documentPage(api: Api, kind: Kind, before: string | null, { show, search }: Asked = openOnes): Promise<DocumentList> {
+  const asked = new URLSearchParams();
+  if (show !== 'open') asked.set('show', show);
+  if (search) asked.set('search', search);
+  if (before !== null) asked.set('before', before);
+  const query = asked.size ? `?${asked}` : '';
   const body = (await api.get(`/${paths[kind].list}${query}`)) as Partial<DocumentList> | undefined;
   if (!Array.isArray(body?.documents) || !body.documents.every(isRow) || !(body.next === null || text(body.next))) throw badAnswer();
   return body as DocumentList;
