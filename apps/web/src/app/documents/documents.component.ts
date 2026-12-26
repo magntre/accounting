@@ -1,19 +1,18 @@
 import { afterNextRender, Component, computed, ElementRef, inject, Injector } from '@angular/core';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { today } from '../reports/report-texts.ts';
 import { API, SESSION } from '../services.ts';
 import type { Kind } from './documents-api.ts';
 import { DocumentsStore } from './documents-state.ts';
-import { documentLine, documentsProblem, pageWords, paymentLines, type Books } from './documents-view.ts';
+import { documentLine, documentsProblem, pageWords, type Books } from './documents-view.ts';
 import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 
 @Component({
   selector: 'app-documents',
-  imports: [NoticeComponent, PageComponent],
+  imports: [NoticeComponent, PageComponent, RouterLink],
   template: `
     @let now = store.list();
-    @let open = store.open();
     <app-page [heading]="words.heading">
       <p say class="muted">{{ words.lead }}</p>
       @switch (now.kind) {
@@ -41,9 +40,9 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
               </thead>
               <tbody>
                 @for (line of lines(); track line.id) {
-                  <tr class="line" (click)="toggle(line.id)" (keydown.escape)="open?.id === line.id && close(line.id)">
+                  <tr class="line" (click)="open($event, line.id)">
                     <td class="details">
-                      <button type="button" class="name" [attr.data-document]="line.id" [attr.aria-expanded]="open?.id === line.id">{{ line.name }}</button>
+                      <a class="name" [attr.data-document]="line.id" [routerLink]="[line.id]">{{ line.name }}</a>
                       <span class="muted">{{ line.dated }}</span>
                       <span [class]="line.late ? 'wrong' : 'muted'">{{ line.due }}</span>
                       @if (line.notBooked) {
@@ -58,38 +57,6 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
                       }
                     </td>
                   </tr>
-                  @if (open && open.id === line.id) {
-                    <tr>
-                      <td colspan="3" (keydown.escape)="close(line.id)">
-                        @switch (open.kind) {
-                          @case ('loading') {
-                            <p class="muted" role="status">Loading payments…</p>
-                          }
-                          @case ('failed') {
-                            <app-notice wrong>{{ problem(open.error) }}</app-notice>
-                          }
-                          @case ('ready') {
-                            <ul [attr.aria-label]="'Payments on ' + line.number">
-                              @for (payment of payments(); track $index) {
-                                <li>
-                                  <span class="day">{{ payment.day }}</span>
-                                  <span>
-                                    {{ payment.from }}
-                                    @if (payment.state) {
-                                      <span [class]="payment.wrong ? 'wrong' : 'muted'">{{ payment.state }}</span>
-                                    }
-                                  </span>
-                                  <span class="figure">{{ payment.amount }}</span>
-                                </li>
-                              } @empty {
-                                <li class="muted">No payments yet.</li>
-                              }
-                            </ul>
-                          }
-                        }
-                      </td>
-                    </tr>
-                  }
                 }
               </tbody>
             </table>
@@ -109,21 +76,14 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
     </app-page>
   `,
   styles: `
-    p,
-    ul {
+    p {
       margin: 0;
     }
     tr.line {
       cursor: pointer;
     }
     .name {
-      height: auto;
-      padding: 0;
-      border: 0;
-      background: none;
       color: inherit;
-      font-weight: var(--strong);
-      text-align: left;
     }
     .details > span,
     .amount span {
@@ -133,28 +93,12 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
     .wrong {
       color: var(--late);
     }
-    ul {
-      padding: 0;
-      list-style: none;
-    }
-    li {
-      display: flex;
-      gap: var(--s3);
-    }
-    .day {
-      white-space: nowrap;
-    }
-    li span span {
-      display: block;
-    }
-    .figure {
-      margin-left: auto;
-      white-space: nowrap;
-    }
   `,
 })
 export class DocumentsComponent {
-  readonly #kind = inject(ActivatedRoute).snapshot.data['kind'] as Kind;
+  readonly #route = inject(ActivatedRoute);
+  readonly #router = inject(Router);
+  readonly #kind = this.#route.snapshot.data['kind'] as Kind;
   readonly #session = inject(SESSION);
   readonly #host = inject<ElementRef<HTMLElement>>(ElementRef);
   readonly #injector = inject(Injector);
@@ -173,22 +117,13 @@ export class DocumentsComponent {
     return now.kind === 'ready' ? now.documents.map((row) => documentLine(row, this.#kind, this.#books())) : [];
   });
 
-  protected readonly payments = computed(() => {
-    const open = this.store.open();
-    return open?.kind === 'ready' ? paymentLines(open.document, this.#kind, this.#books()) : [];
-  });
-
   constructor() {
     void this.store.load();
   }
 
-  protected toggle(id: string): void {
-    void this.store.toggle(id);
-  }
-
-  protected close(id: string): void {
-    this.store.close();
-    this.#host.nativeElement.querySelector<HTMLElement>(`[data-document="${CSS.escape(id)}"]`)?.focus();
+  protected open(event: Event, id: string): void {
+    if ((event.target as Element).closest('a')) return;
+    void this.#router.navigate([id], { relativeTo: this.#route });
   }
 
   protected async more(): Promise<void> {

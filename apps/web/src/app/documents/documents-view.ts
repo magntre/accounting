@@ -10,7 +10,7 @@ export const pageWords = {
 
 export type Books = { readonly currency: string; readonly today: string };
 
-function money({ amount, currency }: Money, decimals: number | null, home: string): string {
+export function money({ amount, currency }: Money, decimals: number | null, home: string): string {
   if (decimals === null) return 'Unreadable';
   const figure = formatFigure(amount, decimals);
   return currency === home ? figure : `${figure} ${currency}`;

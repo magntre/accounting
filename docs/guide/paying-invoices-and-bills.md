@@ -17,8 +17,10 @@ code it as it is and the rest stays owing. If it is more, split it.
 ## What is still owed
 
 **Sales**, then **Invoices**, lists the sales invoices still owed, and
-**Purchases**, then **Bills**, the bills still to pay. Choose one to see its
-payments.
+**Purchases**, then **Bills**, the bills still to pay. Choose one to open its
+page: what is still owed, its lines, the payments made against it and the rest
+of what is known about it. A payment from a bank line links to that bank
+account's lines.
 
 Invoices and bills are not made on these screens. Those unpaid on your opening
 date are loaded by the person who runs the server, and a bank line can pay them.
