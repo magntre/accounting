@@ -67,3 +67,20 @@ with an authenticator code, and are refused with `locked` until then. With
 line that has a GST code, the line counted from 1 as `row`. The tax is positive
 for a sale code on a credit and a purchase code on a debit, and negative where
 it takes tax back.
+
+`GET /api/journals/{id}` answers `journal`, as in the list, and `written`, its
+lines as they were written: `account`, `side`, `amount` (with its GST; in an
+answer, minor units and `currency`, so 115.00 is `"11500"`), and
+`tax`, `reason` and `supplyInfo` (the tax invoice) where they were said. An id
+with no journal answers `not_found`.
+
+`GET /api/journals/choices?date=YYYY-MM-DD` answers `accounts`, those a journal
+may name, and `taxCodes`, those of the date; without `date` it is today in the
+books' time zone.
+`registered` is false and `taxCodes` empty when the business is not registered
+for GST on that date. An account with a `role` of the GST or clearing accounts
+takes only the code `outside` while the business is registered. An empty date,
+one before 1900 or one that is no day answers `bad_request`, and a tenant whose books are not set up is refused
+with `no_books`.
+
+Both are for who may read the books and need no unlock.

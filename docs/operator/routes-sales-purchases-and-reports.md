@@ -79,6 +79,7 @@ long.
 | `GET /api/reports/profit-and-loss` | `from`, `to` (under ten years apart); `compare=true` or `false` for the same range a year earlier (an end on the last day of a month stays the last day; a start keeps its day, 29 February becoming the 28th); `byMonth=true` for month columns. |
 | `GET /api/reports/balance-sheet` | `date`; `compare=true` or `false` for the previous balance date. |
 | `GET /api/reports/owed` | `date`: what is owed to and by the business, by age. |
+| `GET /api/reports/owed/summary` | Nothing: per side and currency, what is owed as of today in the books' time zone and how much is past its due date (a document without one falls due on its own date, as in the report by age). A side needs `sales.read` or `purchases.read`. It needs no ledger settings and has no limit on the number of documents. Before set-up it is refused as `no_books`. |
 | `GET /api/reports/lines` | Nothing: the report lines of the country and the line of each account. |
 | `POST /api/reports/lines` | JSON `code` and `line`, both given; `line: null` goes back to the line by default. Answers `changed`, `false` when it was so already, so it can be repeated. |
 | `GET .../export` of the reports above | The same, without `page`; answers CSV. Account lines over 10,000 are refused: ask for a shorter period. |

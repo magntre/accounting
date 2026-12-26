@@ -10,7 +10,7 @@ import { lineCoding, shownPlan, submitCoding, submitUndo } from '../../src/bank/
 import { markLine, removeUpload } from '../../src/bank/lines.ts';
 import { bankUploadList } from '../../src/bank/uploads.ts';
 import { linePage } from '../../src/bank/views.ts';
-import { bookJournal, journalKey, readJournals } from '../../src/books/journal.ts';
+import { bookJournal, journalChoices, journalDetail, journalKey, readJournals } from '../../src/books/journal.ts';
 import { saveOpening } from '../../src/books/opening-balances.ts';
 import { planJournal, submitJournal, undoJournal } from '../../src/books/submit-journal.ts';
 import { planReversal, saveReversal } from '../../src/books/reversal.ts';
@@ -696,6 +696,21 @@ test('a journal is booked once under its id, described in reports and reversed, 
   );
   assert.deepEqual((await readJournals(server, mine, { before: spare.id.toUpperCase() })).map(({ id }) => id), [journal.id]);
   assert.deepEqual(await readJournals(server, theirs), []);
+  const one = await journalDetail(server, mine, journal.id);
+  assert.deepEqual(one!.written, journal.lines.map((line) => ({ ...line, amount: { amount: '1250', currency: 'NZD' } })));
+  assert.equal(await journalDetail(server, theirs, journal.id), undefined);
+  const choices = await journalChoices(server, mine, undefined, new Date());
+  assert.ok(!('refused' in choices));
+  const offered = choices.accounts.map(({ code }) => code);
+  assert.deepEqual(['400', '820', '100'].map((code) => offered.includes(code)), [true, true, false]);
+  const offeredOn = async (date: string) => {
+    const found = await journalChoices(server, mine, date, new Date());
+    assert.ok(!('refused' in found), JSON.stringify(found));
+    return [found.registered, found.taxCodes.some(({ code }) => code === 'outside')];
+  };
+  assert.deepEqual(await offeredOn('2024-05-31'), [true, true]);
+  assert.deepEqual(await offeredOn('2000-01-01'), [false, false]);
+  assert.equal(codeOf(await journalChoices(server, randomUUID(), undefined, new Date())), 'no_books');
   const banked = { id: randomUUID(), lines: [{ ...journal.lines[0], account: '100' }, journal.lines[1]] };
   assert.equal(codeOf(await book(banked)), 'account');
   const earliest = { id: randomUUID(), date: '2024-03-31' };

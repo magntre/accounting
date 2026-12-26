@@ -34,7 +34,7 @@ export type Planned = Coding & {
 export type Saved = { id: string; key: string };
 export type By = { by: Actor; now: Date; maxAgeDays: number; seen?: string };
 
-type Line = {
+export type Line = {
   account: string;
   bank: string;
   date: string;
@@ -179,7 +179,7 @@ async function contactOf(client: PoolClient, tenant: string, given: Annotation['
   return (await contactById(client, tenant, given.id)) ?? refused({ code: 'no_contact', message: 'there is no such contact' });
 }
 
-async function plan(client: PoolClient, tenant: string, id: string, parts: Part[], { maxAgeDays, about }: Terms): Promise<Planned | Refused> {
+export async function codableLine(client: PoolClient, tenant: string, id: string): Promise<Line | Refused> {
   const line = await storedLine(client, tenant, id);
   if (!line) return unknown;
   if (line.excluded !== null) return refused({ code: 'excluded', message: 'the line is excluded' });
@@ -191,6 +191,12 @@ async function plan(client: PoolClient, tenant: string, id: string, parts: Part[
     const next = match.state === 'pending' ? 'send it with outbox deliver' : 'undo it first';
     return refused({ code: 'coded', message: `the line is coded already, as ${match.key} (${match.state}): ${next}` });
   }
+  return line;
+}
+
+async function plan(client: PoolClient, tenant: string, id: string, parts: Part[], { maxAgeDays, about }: Terms): Promise<Planned | Refused> {
+  const line = await codableLine(client, tenant, id);
+  if ('refused' in line) return line;
   const accounts = await accountsOf(client, tenant);
   const tax = await taxOn(client, tenant, line.date);
   if ('refused' in tax) return tax;
@@ -297,7 +303,7 @@ export async function saveCoding(
   });
 }
 
-function rateColumns({ valued }: Pick<Planned, 'valued'>): (string | number | null)[] {
+export function rateColumns({ valued }: Pick<Planned, 'valued'>): (string | number | null)[] {
   const { quoted = null, quote = null, date = null, source = null } = valued?.rate ?? {};
   return [quoted, quote, date, source];
 }

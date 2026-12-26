@@ -33,6 +33,7 @@ argument.
 | `bank same --tenant T --line ID --as ID` | Says that a held line is one already stored, the `--as` line. |
 | `bank different --tenant T --line ID` | Says that a held line is its own, so that it counts. |
 | `bank code --tenant T --line ID` | Shows how a line would be booked from the parts on standard input, and with `--book` books it. |
+| `bank convert --tenant T --line ID --with ID` | Shows how money taken from one account and put into another of another currency would be booked, and with `--book` books it. `--line` is the line the money left, `--with` the line it arrived on. The booking is dated the later of the two lines, and between two foreign currencies it is valued at the rate of that date for the currency bought. `--apart` allows lines more than 5 days apart. `bank undo` on either line reverses the whole conversion and frees both. The booking is keyed by the line the money left, and both lines show that key. |
 | `bank undo --tenant T --line ID` | Shows what would undo a coded line, and with `--book` books the reversal. |
 | `open-items import --tenant T` | Reads unpaid invoices and bills from standard input and shows their totals; with `--book` stores them. |
 | `open-items list --tenant T` | Lists them. |
@@ -55,7 +56,7 @@ argument.
 Every command but `migrate` runs the checks of `check` first. `setup`, `accounts
 import`, `opening-balances`, `reverse`, `outbox deliver`, `tax post-rounding` and the `users` commands
 that change something accept `--by NAME`, as do `books export`, `books name`, the `bank` commands that change something, `open-items supply-info`, `tax set`, `tax mark-external`, `accounts role`, `gateways set` and `assistants withdraw`.
-Only the `users` commands, `assistants withdraw`, `setup` with `--name`, `books name`, `tax set`, `accounts role`, `gateways set`, `tax mark-external`, `tax post-rounding`, `open-items supply-info`, `books export`, `bank code`, `bank undo`,
+Only the `users` commands, `assistants withdraw`, `setup` with `--name`, `books name`, `tax set`, `accounts role`, `gateways set`, `tax mark-external`, `tax post-rounding`, `open-items supply-info`, `books export`, `bank code`, `bank convert`, `bank undo`,
 `bank import`, `bank remove-upload`, `bank exclude`, `bank include`, `bank same` and `bank different`
 record it so far. New Zealand and NZD are the only country and
 home currency so far. Running `setup` again with the same values does nothing;

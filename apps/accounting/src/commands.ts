@@ -118,6 +118,7 @@ const usage = `usage: accounting migrate | check | serve | listen
        accounting bank exclude --tenant T --line ID --reason R [--by NAME]
        accounting bank include --tenant T --line ID [--by NAME]
        accounting bank code --tenant T --line ID [--book] [--by NAME] < parts.json
+       accounting bank convert --tenant T --line ID --with ID [--apart] [--book] [--by NAME]
        accounting bank undo --tenant T --line ID [--book] [--by NAME]
        accounting open-items import --tenant T [--mapping JSON] [--book] [--by NAME] < items.csv
        accounting open-items list --tenant T
