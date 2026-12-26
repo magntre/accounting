@@ -70,144 +70,11 @@ refused the database.
 
 ## The browser interface
 
-`serve` is one process that serves HTTPS itself, with TLS 1.3 and a certificate a
-browser trusts. It takes no plain HTTP. It trusts no proxy header unless the
-proxy is named, as under [Behind a proxy](#behind-a-proxy).
-
-| Variable | Meaning |
-|---|---|
-| `ACCOUNTING_WEB_ORIGIN` | The address people use, such as `https://books.example`, with no path. |
-| `ACCOUNTING_WEB_LISTEN` | Address and port to listen on, such as `0.0.0.0:8443`. |
-| `ACCOUNTING_WEB_CERT`, `ACCOUNTING_WEB_KEY` | PEM files with the certificate (and its chain) and its key. The certificate must be for the origin's host. |
-| `ACCOUNTING_WEB_ROOT` | The directory of the built interface, holding `index.html`. The image sets it to the interface it was built with. Everything in it is served; keep the certificate and key elsewhere. |
-| `ACCOUNTING_WEB_JSON_BYTES`, `ACCOUNTING_WEB_CSV_BYTES` | Largest request body: 16384 and 262144 unless set. A compressed body is refused. |
-| `ACCOUNTING_TENANT_FILE` | The file that names the one business whose bookings this installation delivers, the same as `outbox run --tenant-file` reads. The screens then say of any other business that nothing it books is sent. Unset, they say nothing of the kind. |
-| `ACCOUNTING_WEB_FILE_QUOTA_MIB` | What the files of one set of books may take together, in MiB: 2048 unless set, at most 3072 until the export can be larger. From four fifths of it the answers about files say it is nearly full. Files are kept and never deleted. |
-| `ACCOUNTING_WEB_REQUEST_SECONDS`, `ACCOUNTING_WEB_HEADERS_SECONDS` | Time to receive a request and its headers, at most 3600: 30 and 10. The second is not more than the first. A file upload is given longer, by its declared size. |
-| `ACCOUNTING_WEB_SIGNIN_PER_ADDRESS` | Sign-ins started a minute from one address (IPv6: one /64), which is also the most one-time codes that address can try: 10. Over it the answer is 429 with the seconds to wait in `Retry-After`. Returns from the provider have their own limit, six times this, and over that one the person is sent back to the sign-in page to wait a minute. |
-| `ACCOUNTING_WEB_API_PER_SESSION` | Requests a minute one signed-in session may make: 300. Over it the answer is 429 with the seconds to wait in `Retry-After`. |
-| `ACCOUNTING_WEB_API_PER_ADDRESS` | Requests under `/api` and `/healthz` a minute from one address, signed in or not: 1200. Everyone behind one office router shares it. Over it the answer is 429 with the seconds to wait in `Retry-After`. |
-| `ACCOUNTING_WEB_CONNECTIONS`, `ACCOUNTING_WEB_CONNECTIONS_PER_ADDRESS` | Connections open at once, in all and from one address: 1000 and 200. Over either, a new connection is closed unanswered. A trusted proxy has only the first. |
-| `ACCOUNTING_WEB_TRUSTED_PROXIES`, `ACCOUNTING_WEB_CLIENT_HEADER` | See [Behind a proxy](#behind-a-proxy). Unset, and no header is read. |
-| `ACCOUNTING_SESSION_IDLE_MINUTES` | How long without a request before a session ends, to within a minute: 30, from 2 to 1440. |
-| `ACCOUNTING_SESSION_HOURS` | How long after sign-in a session ends: 12, at most 168. |
-| `ACCOUNTING_AUTHENTICATOR_KEY_FILE` | `serve`: the keys that seal authenticator app secrets, a line each of a name, a space and 32 random bytes in base64; the first seals. Keep it out of database backups; if it is lost everyone enrols again. Without it no app can be enrolled and journals by hand stay locked. |
-| `ACCOUNTING_ASSISTANTS`, `ACCOUNTING_ASSISTANT_HOSTS` | `serve`: `on` serves the sign-in addresses for AI assistants, see [AI assistants](#ai-assistants): off unless set. The hosts are those an assistant may name itself from, separated by commas: `claude.ai,chatgpt.com`. |
-
-A request body is read only once the
-request is admitted. Four sessions are looked up at a time and 200 more requests
-wait their turn, for at most five seconds; beyond that the answer is 429 with `Retry-After: 1`. A
-connection that has not finished TLS in the headers time is closed. The bundle
-also bounds the memory and the processes of the web server.
-
-An expired certificate, or a key that is not its key, stops `serve` from
-starting; under 14 days left is warned about, at start and then once a day while
-it serves. The certificate and key are read again every minute, so a renewed
-pair is served to new connections without a restart. A pair that cannot be read,
-does not match, has ended or is for another host is logged, and the certificate
-in use is kept. A new build of the interface takes effect at the next start. `GET /healthz` answers 200 when the
-database answers and 503 otherwise, probes arriving together share one database
-check, and like every request needs the host of the
-origin, so a health probe sends that name. On a stop signal, requests under way
-get up to the request time to finish; give the service manager at least as long
-before it kills the process. Each request is logged as one line with a request id, the route, the
-status and the time taken, the tenant and user ids of a session, and for a failure its error class and codes, never
-its query, headers, body or an error's message.
-
-### AI assistants
-
-Not usable yet: there is no screen to allow an assistant on and nothing for one to call. Leave
-`ACCOUNTING_ASSISTANTS` unset. With `on`, `/oauth/authorize`, `/oauth/token`, `/oauth/revoke` and
-`/.well-known/oauth-authorization-server` answer. `/oauth/token` and `/oauth/revoke` are the only
-requests that change anything without coming from the interface's own origin. One address may ask
-`/oauth/authorize` as often as it may start a sign-in, and the others as often as `/api`; all
-addresses together get ten times that. These four refuse in OAuth's own shape, `temporarily_unavailable` for a 429. Their tokens are looked up two at a time, apart from the
-sign-in's own lookups; with 100 waiting, a further one fails and is logged as `LookupsBusy`. The server fetches the document an assistant names itself
-with, over HTTPS from the allowed hosts only, so it needs that way out. It does not start with
-`NODE_USE_ENV_PROXY`.
-
-An assistant's sign-in ends at `/api/assistants/requests/<id>`, which sends the browser to the
-screen that is still to come. Only a signed-in user can allow it, with a code from their
-authenticator app, so the server does not start with assistants on and no
-`ACCOUNTING_AUTHENTICATOR_KEY_FILE`. A user holds at most five connections. Allowing and
-cancelling are recorded in `events`, naming the assistant and the access.
-
-### Visitors' addresses in the log
-
-A request's line also has the visitor's address (IPv6: its /64) in two cases
-only ([ADR 0015](../adr/0015-addresses-in-the-log.md)):
-
-- every sign-in started and every return from a provider, whether it works or
-  not;
-- a request refused as `unauthorized`, `forbidden`, `too_many_requests`,
-  `too_large`, `wrong_host`, `wrong_origin` or `unsupported_media_type`.
-
-A connection closed for being one too many from its address is logged as
-`{"refused":"connections","address":"…"}`, once a minute for an address. Other
-requests are logged without an address, and a failed TLS handshake is not logged.
-Behind a [trusted proxy](#behind-a-proxy) it is the address the proxy gives for
-the visitor.
-
-The addresses are there to see who is guessing or flooding, and to block them.
-The bundle keeps five log files of 100 MB a service and drops the oldest, so an
-address stays until that much has been written after it, however long that takes.
-A copy you make of the logs is yours to limit.
-
-To see the busiest addresses, and then block one on the server's firewall (Linux,
-with the port published by Docker):
-
-```
-docker compose -p magntre --env-file /etc/magntre/images.env -f deploy/compose.yaml logs --no-log-prefix accounting | grep -o '"address":"[^"]*"' | sort | uniq -c | sort -rn | head
-sudo iptables -I DOCKER-USER -s 203.0.113.7 -j DROP
-```
-
-Check first that the address is not your own proxy's: it is what gets logged when
-the proxy is not set as trusted or sends no visitor address. An IPv6 entry is
-already a range, such as `2001:db8:1:2::/64`; block it with `ip6tables`. Behind a
-proxy, block the address at the proxy instead. The rule is gone after a reboot;
-`sudo iptables -L DOCKER-USER -n` lists the rules, and the same command with `-D`
-in place of `-I` removes one.
-
-### Behind a proxy
-
-Behind a proxy or an access service every visitor comes from its address, and
-the limits by address would be one limit for everyone. Name it in
-`ACCOUNTING_WEB_TRUSTED_PROXIES`, as addresses or ranges with commas between,
-and in `ACCOUNTING_WEB_CLIENT_HEADER` the one header in which it gives the
-visitor's address, such as `X-Forwarded-For`. The header is read only on a
-connection from one of those addresses, and only its last address, which is the
-one that proxy added: the proxy must add or overwrite it, or visitors choose
-their own address. The proxy also has to limit the connections of one visitor,
-since its own are limited only in all. If the header is missing or holds no
-address, everyone is counted as the proxy and shares its limits. Name a range no wider than the proxy's own, because
-anyone inside it can claim to be anyone, and let nobody else reach the port.
-The proxy connects by TLS 1.3, accepts the certificate, and sends the host of
-`ACCOUNTING_WEB_ORIGIN` unchanged, or it is answered 421.
+Moved to [The browser interface](browser-interface.md).
 
 ## Sign-in
 
-People sign in at an OpenID Connect provider. `ACCOUNTING_SIGNIN_PROVIDERS`
-names the providers, such as `google,microsoft`, and each name has its own
-settings, here for `google` (a `-` in a name is `_` in its settings):
-
-| Setting | Value |
-|---|---|
-| `ACCOUNTING_SIGNIN_GOOGLE_LABEL` | What the sign-in page calls the provider, at most 40 characters: its name unless set. |
-| `ACCOUNTING_SIGNIN_GOOGLE_ISSUER` | The provider's https issuer address. |
-| `ACCOUNTING_SIGNIN_GOOGLE_CLIENT_ID`, `..._CLIENT_SECRET_FILE` | What the provider gave when the server was registered there, the secret as a file. |
-| `ACCOUNTING_SIGNIN_GOOGLE_TENANTS` | Only for a provider whose tokens name the user's directory (`tid`): the directory ids allowed, separated by commas. |
-
-At each [provider](sign-in-providers.md), register a confidential web application with the redirect
-address that `serve` prints at start, `<origin>/auth/callback`, and the scopes
-`openid email`. An issuer for several directories has `{tenantid}` in the
-address it publishes; then every token must carry a directory id and be signed
-by a key of that directory. `serve` reaches a provider over https when it is
-first used, waits 5 seconds, and after a failure to discover it does not try
-again for 30. A sign-in that fails ends on `/signin?error=` with `signin_failed`
-(start again), `provider_unavailable` or `unavailable` (try again shortly),
-`not_linked`, `link_refused` or `user_disabled`. A new code does not help an
-account that is already linked, which also gets `link_refused`: sign in without a
-code, or sign in with another account.
+Moved to [Sign-in and users](sign-in-and-users.md#sign-in).
 
 ## Accounts, opening balances and bank lines in the browser interface
 
@@ -698,15 +565,7 @@ side.
 
 ## Users
 
-A user belongs to one tenant, whose books must be set up. `--provider` is the
-short name of the sign-in provider the user will use, such as `google`. The code
-`users add` prints links the user's account at that provider to the user, at
-the first sign-in that carries it. A code works once, a user has
-one at a time, and only its hash is stored, so a lost code is replaced with
-`users code`; do the same when `users add` ran but you did not see its output,
-with the user id from `users list`, which prints the id, the state, the
-provider, the email the provider gave or `-`, and the name. A code lasts `ACCOUNTING_LINK_CODE_MINUTES`, 30 unless set, at most
-1440. Give it to the user by a way only they can read.
+Moved to [Sign-in and users](sign-in-and-users.md#users).
 
 ## Export everything
 
@@ -1575,3 +1434,9 @@ Migrations only go forward. Back up the database before `migrate`; rolling a
 release back means restoring that backup. Row-level security is forced on every
 table, so take the backup and restore it as a superuser or a role with
 `BYPASSRLS`, which neither of the two roles above has.
+
+## Pages
+
+- [The browser interface](browser-interface.md)
+- [Sign-in and users](sign-in-and-users.md)
+- [Registering at a sign-in provider](sign-in-providers.md)

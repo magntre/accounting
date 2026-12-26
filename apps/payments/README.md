@@ -53,7 +53,7 @@ with whether the bank account is given, which today is none. The provider return
 | `PAYMENTS_SIGNIN_<NAME>_ISSUER`, `_CLIENT_ID`, `_CLIENT_SECRET_FILE`, `_TENANTS`, `_LABEL` | each provider named in `PAYMENTS_SIGNIN_PROVIDERS` |
 
 The limits and session times have the same names and defaults as
-[accounting's](../../docs/operator/README.md), under `PAYMENTS_` in place of
+[accounting's](../../docs/operator/browser-interface.md), under `PAYMENTS_` in place of
 `ACCOUNTING_`.
 
 ## Calls from other plugins

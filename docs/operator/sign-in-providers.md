@@ -2,7 +2,7 @@
 
 Before anyone can sign in, the server is registered at each provider as a
 confidential web application. The provider then gives a client id and a client
-secret. The [settings](README.md#sign-in) name them.
+secret. The [settings](sign-in-and-users.md#sign-in) name them.
 
 Every provider needs:
 
@@ -67,4 +67,4 @@ change. Accounting has no such command.
 
 Registering lets nobody in by itself. Each person is added with `users add` and
 links their account with the code it prints, as under
-[sign-in](README.md#sign-in).
+[sign-in](sign-in-and-users.md#sign-in).

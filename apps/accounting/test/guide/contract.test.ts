@@ -56,3 +56,18 @@ test('the first page of the guide lists every other page', () => {
     assert.ok(first.includes(`](${file})`), `${file} is not listed in README.md`);
   }
 });
+
+test('the operator pages keep the page contract and the first one lists the others', () => {
+  const operator = path.join(guide, '../operator');
+  const listed = readdirSync(operator, { withFileTypes: true });
+  assert.deepEqual(listed.filter((entry) => entry.isSymbolicLink()).map((entry) => entry.name), []);
+  const pages = listed.map((entry) => entry.name);
+  for (const page of pages) assert.match(page, /^(?:README|[a-z0-9][a-z0-9-]*)\.md$/);
+  const first = readFileSync(path.join(operator, 'README.md'), 'utf8');
+  const found = pages.flatMap((page) => {
+    if (page !== 'README.md') assert.ok(first.includes(`](${page})`), `${page} is not listed in README.md`);
+    const text = readFileSync(path.join(operator, page), 'utf8');
+    return pageProblems(text, { page, folder: 'docs/operator', files: new Set(pages), inRepository });
+  });
+  assert.deepEqual(found, []);
+});

@@ -117,7 +117,7 @@ ACCOUNTING_SIGNIN_GOOGLE_CLIENT_SECRET_FILE=/web/google.secret
 
 [Register the server at a sign-in provider](../docs/operator/sign-in-providers.md)
 and put the client secret it gives in the file named, here `web/google.secret`
-in `MAGNTRE_HOME`. The other [web settings](../docs/operator/README.md) go in
+in `MAGNTRE_HOME`. The other [web settings](../docs/operator/browser-interface.md) go in
 `web.env` too.
 
 Then run `setup` again, also after changing `web.env`. After replacing a client
@@ -169,7 +169,7 @@ backups, so books kept here can be lost.
 - **A proxy in front** that hides visitors' addresses makes all of them share
   the limits by address, so one can keep the others from signing in. Before you
   add one, read what the [operator
-  guide](../docs/operator/README.md#the-browser-interface) says about proxies.
+  guide](../docs/operator/browser-interface.md#behind-a-proxy) says about proxies.
   It connects by TLS, accepts the certificate and sends the host of the origin
   unchanged.
 
