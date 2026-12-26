@@ -8,6 +8,7 @@ You need Git and Docker with the Compose plugin. Nothing else runs on the host.
 ./ci/database.sh
 ./apps/connection-test/run.sh
 ./apps/accounting/test/run.sh
+./apps/accounting/test/pay-run.sh
 ./dev e2e
 ```
 
@@ -46,6 +47,13 @@ run after its last test.
 repeats delivery, and compares the trial balance with the file. It builds `core`
 and `ledger` as the [connection test](../../apps/connection-test/README.md) does,
 with the same settings, and is run by hand.
+
+`apps/accounting/test/pay-run.sh` calculates and approves a pay run in payroll,
+sends it with `journal send` through a real token and listener, and compares the
+entry in accounting and the balances in the ledger with figures worked out by
+hand: first held for a missing account, then booked, then replaced. It is run by
+hand too. Payroll has no command that calculates a run yet, so
+`apps/payroll-nz/test/end-to-end/driver.ts` does that step.
 
 A migration takes the next free number and runs in one transaction. The build
 refuses a new one that is not numbered above every one on main in its folder, as
