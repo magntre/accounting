@@ -1,6 +1,6 @@
 import type { Money } from '../../money.ts';
 import { refused, type Refused } from '../../refusal.ts';
-import type { PaidLine, TaxAmounts, TaxCode, TaxLine, TaxSettings } from '../tax.ts';
+import type { PaidLine, SplitRefusal, TaxAmounts, TaxCode, TaxLine, TaxSettings } from '../tax.ts';
 import { share } from './rounding.ts';
 
 const zeroReasons = ['exported_goods', 'service_to_non_resident', 'going_concern', 'land'];
@@ -45,7 +45,7 @@ export function directionOf(code: string): TaxCode['direction'] | undefined {
   return codeList.find((candidate) => candidate.code === code)?.direction;
 }
 
-function no(code: string, message: string): Refused {
+function no<Code extends string>(code: Code, message: string): Refused<Code> {
   return refused({ code, message });
 }
 
@@ -53,7 +53,7 @@ function size(minor: bigint): bigint {
   return minor < 0n ? -minor : minor;
 }
 
-export function split({ code, reason, gross, documentGross, date }: TaxLine, settings: TaxSettings): TaxAmounts | Refused {
+export function split({ code, reason, gross, documentGross, date }: TaxLine, settings: TaxSettings): TaxAmounts | Refused<SplitRefusal> {
   if (!settings.registered) return no('not-registered', 'Not registered for GST on this date, so no tax code applies.');
   if (code === 'reverse_charge') return no('not-built', 'The reverse charge is not built yet.');
   const found = codeList.find((candidate) => candidate.code === code);

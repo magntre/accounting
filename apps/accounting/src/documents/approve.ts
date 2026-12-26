@@ -1,5 +1,5 @@
 import type { PoolClient } from 'pg';
-import type { BillApproved, BillDraft, BillPlan } from '../../../../libs/api/src/routes.ts';
+import type { BillApprovalRefusal, BillApproved, BillDraft, BillPlan } from '../../../../libs/api/src/routes.ts';
 import { accountsOf } from '../bank/coding.ts';
 import type { SupplyInfo } from '../bank/parts.ts';
 import { lockPostings, openingDate } from '../books/opening-balances.ts';
@@ -37,7 +37,7 @@ async function foreignOn(client: PoolClient, tenant: string, { currency, date, h
   if (!date || !currency || currency === home || !foreignCurrencies.includes(currency)) return undefined;
   const rate = await rateOn(client, tenant, currency, date, maxAgeDays);
   if ('refused' in rate) return undefined;
-  if (!clearing) return refused({ code: 'no_role', message: 'no account has the role fx_clearing: run accounts role first' });
+  if (!clearing) return refused<BillApprovalRefusal>({ code: 'no_role', message: 'no account has the role fx_clearing: run accounts role first' });
   const foreign: ForeignBill = { currency, rate, clearing, toHome: (minor) => toHome({ minor, currency }, rate, home)?.minor };
   return foreign;
 }
@@ -49,7 +49,7 @@ async function judged(client: PoolClient, tenant: string, draft: BillDraft, supp
   const accounts = await accountsOf(client, tenant);
   const payable = accounts.find(({ role }) => role === 'payable')?.id;
   const taxPending = accounts.find(({ role }) => role === 'tax_pending')?.id;
-  if (!payable || !taxPending) return refused({ code: 'no_chart', message: 'the chart of accounts has no payable account yet' });
+  if (!payable || !taxPending) return refused<BillApprovalRefusal>({ code: 'no_chart', message: 'the chart of accounts has no payable account yet' });
   const fields = fieldsOf(draft);
   const home = books.rows[0]!.currency;
   const clearing = accounts.find(({ role }) => role === 'fx_clearing')?.id;
@@ -107,7 +107,7 @@ async function considered(client: PoolClient, tenant: string, { contactId, appro
   const { bill, registration, accounts } = result;
   const known = contactId ?? (await contactNamed(client, tenant, tidyName(bill.party)))?.id ?? null;
   if (await taken(client, tenant, draft.id, bill, known)) {
-    return refused({ code: 'bill_exists', column: 'number', message: 'there is a bill of this supplier with this number, or the id is taken' });
+    return refused<BillApprovalRefusal>({ code: 'bill_exists', column: 'number', message: 'there is a bill of this supplier with this number, or the id is taken' });
   }
   return { bill, registration, accounts, known, likely: await likelyTwice(client, tenant, bill, known) };
 }
