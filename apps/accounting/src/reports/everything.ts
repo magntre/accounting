@@ -4,7 +4,9 @@ import { writeCsv, type Cell } from '../csv.ts';
 import type { Database } from '../database/database.ts';
 import { record } from '../users/events.ts';
 import { zipper } from './archive.ts';
+import type { Journal } from './journal-walk.ts';
 import { plain } from './plain.ts';
+import { unsettledTo } from './reports.ts';
 
 export const exportedTables = [
   'accounts',
@@ -115,8 +117,11 @@ export function cell(value: string | null): Cell {
   return numeral.test(value) ? { number: value } : value;
 }
 
-async function* everything(client: PoolClient, tenant: string, began: Date): AsyncGenerator<Buffer> {
+async function* everything(client: PoolClient, tenant: string, began: Date, journal?: Journal): AsyncGenerator<Buffer> {
   await client.query('SELECT set_config($1, $2, true)', ['app.tenant_id', tenant]);
+  if (journal && !(await journal.unchanged())) {
+    throw new Error('entries were booked while the export started: run it again');
+  }
   const zip = zipper(began);
   const tables = [];
   for (const table of exportedTables) {
@@ -150,11 +155,13 @@ async function* everything(client: PoolClient, tenant: string, began: Date): Asy
     yield await zip.entry(name, rows[0]!.content);
   }
   const readable = [];
-  for await (const { name, rows, data } of plain(client, tenant)) {
+  for await (const { name, rows, data } of plain(client, tenant, journal && { lines: journal.lines, began })) {
     readable.push({ name, rows, sha256: createHash('sha256').update(data).digest('hex'), bytes: data.length });
     yield await zip.entry(name, data);
   }
-  const manifest = { format: 1, began: began.toISOString(), tables, files: kept, plain: readable, leftOut: leftOutTables };
+  const waiting = await client.query<{ count: number }>(`SELECT count(*)::int AS count ${unsettledTo}`, [tenant, '9999-12-31']);
+  const ledger = { included: Boolean(journal), postingsNotBooked: waiting.rows[0]!.count };
+  const manifest = { format: 1, began: began.toISOString(), ledger, tables, files: kept, plain: readable, leftOut: leftOutTables };
   yield await zip.entry('manifest.json', Buffer.from(JSON.stringify(manifest, null, 2)));
   yield zip.end();
 }
@@ -166,11 +173,12 @@ export function snapshot<T>(
   tenant: string,
   began: Date,
   work: (chunks: AsyncGenerator<Buffer>) => Promise<T>,
+  journal?: Journal,
 ): Promise<T> {
   return database.read(async (client) => {
     client.off('error', leftForTheNextQueryToFail).on('error', leftForTheNextQueryToFail);
     await client.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY');
-    return work(everything(client, tenant, began));
+    return work(everything(client, tenant, began, journal));
   });
 }
 
