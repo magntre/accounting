@@ -15,9 +15,10 @@ import { bodyReader } from '../../../../libs/signin/src/web/bodies.ts';
 import { gate, RateLimit } from '../../../../libs/signin/src/web/limits.ts';
 import { cookies } from '../signin/cookies.ts';
 import type { WebSettings } from './settings.ts';
+import { fileTypes, longestUploadSeconds } from './uploads.ts';
 import { WebModule } from './web.module.ts';
 
-const mediaTypes = ['application/json', 'text/csv'];
+const mediaTypes = ['application/json', 'text/csv', ...fileTypes];
 const lookupsAtOnce = 4;
 const lookupsWaiting = 200;
 const lookupPatience = 5_000;
@@ -38,19 +39,20 @@ export async function startWeb(
     database,
     signIn,
     new RateLimit(settings.apiPerSession, now),
-    { lookups: gate(lookupsAtOnce, lookupsWaiting, lookupPatience), bodies: bodyReader({ json: settings.jsonBytes, raw: { 'text/csv': settings.csvBytes } }) },
+    { lookups: gate(lookupsAtOnce, lookupsWaiting, lookupPatience), bodies: bodyReader({ json: settings.jsonBytes, raw: { 'text/csv': settings.csvBytes } }), fileQuota: settings.fileQuotaBytes },
     ledger && delivers ? onlyFor(settings.tenant, sender(database, ledger, ledgerLog)) : null,
     ledger ? logged(ledger, 'command=serve', ledgerLog) : null,
     settings.rates,
     settings.tenant,
     settings.authenticatorKeys,
   );
-  const app = await NestFactory.create<NestExpressApplication>(module, hostOptions(settings));
+  const app = await NestFactory.create<NestExpressApplication>(module, hostOptions(settings, longestUploadSeconds));
   return listenWeb(app, settings, {
     name: 'ACCOUNTING',
     log,
     now,
     mediaTypes,
     open: settings.assistants ? assistantEndpoints({ ...settings, ...settings.assistants }, database, now) : undefined,
+    bounded: true,
   });
 }

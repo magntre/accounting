@@ -17,8 +17,8 @@ import { aChoice, aString, input, Offered } from './offered.ts';
 import { decideHeldLines, importBankFile, readBank, readHeldLines } from './permissions.ts';
 import type { SignedInRequest } from './session.controller.ts';
 
-function shown({ id, date, amount, currency, description, excluded, held, coding }: ListedLine): BankLine {
-  return { id, date, amount: { amount, currency }, description, excluded, held, coding: coding && { state: coding } };
+function shown({ id, date, amount, currency, description, excluded, held, coding, files }: ListedLine): BankLine {
+  return { id, date, amount: { amount, currency }, description, excluded, held, coding: coding && { state: coding }, files };
 }
 
 @Controller()

@@ -46,3 +46,31 @@ export function bodyReader({ json: jsonLimit, raw = {} }: BodyLimits) {
 }
 
 export type BodyReader = ReturnType<typeof bodyReader>;
+
+export type Pace = { bytesPerSecond: number; graceSeconds: number };
+
+export function steadyBytes(request: Request, length: number, { bytesPerSecond, graceSeconds }: Pace, now = Date.now): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    const bytes = Buffer.allocUnsafe(length);
+    const from = now();
+    let size = 0;
+    const settle = (outcome: () => void) => {
+      clearInterval(watch);
+      outcome();
+    };
+    const fail = (status: number) => settle(() => reject(failed(status)));
+    const watch = setInterval(() => {
+      if (size < ((now() - from) / 1000 - graceSeconds) * bytesPerSecond) {
+        fail(408);
+        request.destroy();
+      }
+    }, 1000);
+    request.on('data', (chunk: Buffer) => {
+      if (size + chunk.length > length) return fail(413);
+      size += chunk.copy(bytes, size);
+    });
+    request.on('end', () => (size === length ? settle(() => resolve(bytes)) : fail(400)));
+    request.on('error', () => fail(400));
+    request.on('close', () => fail(400));
+  });
+}

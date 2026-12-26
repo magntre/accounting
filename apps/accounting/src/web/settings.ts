@@ -5,7 +5,7 @@ import { readKeys, type Keys } from '../../../../libs/signin/src/seal.ts';
 import { SettingsError } from '../../../../libs/database/src/settings.ts';
 import * as server from '../../../../libs/signin/src/web/settings.ts';
 
-export type WebSettings = server.ServerSettings & { csvBytes: number; rates: RateSettings; tenant: string | null; authenticatorKeys: Keys | null; assistants: { clientHosts: string[] } | null };
+export type WebSettings = server.ServerSettings & { csvBytes: number; fileQuotaBytes: number; rates: RateSettings; tenant: string | null; authenticatorKeys: Keys | null; assistants: { clientHosts: string[] } | null };
 
 function keys(env: Env): Keys | null {
   const name = 'ACCOUNTING_AUTHENTICATOR_KEY_FILE';
@@ -40,6 +40,7 @@ export function webSettings(env: Env, now = Date.now()): WebSettings {
     authenticatorKeys: keys(env),
     assistants: assistants(env),
     csvBytes: server.count(env, 'ACCOUNTING_WEB_CSV_BYTES', 256 * 1024),
+    fileQuotaBytes: server.count(env, 'ACCOUNTING_WEB_FILE_QUOTA_MIB', 2048, 3072) * 1024 * 1024,
     rates: rateSettings(env),
     tenant: env.ACCOUNTING_TENANT_FILE ? tenantIn(env.ACCOUNTING_TENANT_FILE) : null,
   };
