@@ -100,7 +100,7 @@ const saidOf = `WITH asked AS (
     coalesce(string_agg(DISTINCT d.party, '; '), '') AS contacts,
     coalesce(string_agg(DISTINCT d.kind || ' ' || d.number, '; '), '') AS documents
   FROM asked a
-  LEFT JOIN bank_matches m ON m.tenant_id = a.tenant_id AND m.posting_id = a.id
+  LEFT JOIN bank_matches m ON m.tenant_id = a.tenant_id AND m.posting_id = a.id AND m.leg = 1
   LEFT JOIN bank_line_versions v ON v.tenant_id = m.tenant_id AND v.line_id = m.line_id AND v.number = m.line_version
   LEFT JOIN journals j ON j.tenant_id = a.tenant_id AND j.posting_id = a.id
   LEFT JOIN linked k ON k.posting_id = a.id

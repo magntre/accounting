@@ -103,7 +103,7 @@ const postedUpTo = `SELECT p.entry_id AS "entryId", coalesce(o.kind, p.kind) AS 
   LEFT JOIN postings o ON o.tenant_id = p.tenant_id AND o.id = p.reverses_posting_id
   LEFT JOIN LATERAL (SELECT sum(${signed('d.home_tax')}) AS due FROM ${duesOf}
     WHERE d.tenant_id = p.tenant_id AND d.posting_id = p.id) u ON true
-  LEFT JOIN bank_matches m ON m.tenant_id = p.tenant_id AND m.posting_id = coalesce(p.reverses_posting_id, p.id)
+  LEFT JOIN bank_matches m ON m.tenant_id = p.tenant_id AND m.posting_id = coalesce(p.reverses_posting_id, p.id) AND m.leg = 1
   LEFT JOIN bank_line_versions v ON v.tenant_id = m.tenant_id AND v.line_id = m.line_id AND v.number = m.line_version
   WHERE p.tenant_id = $1 AND p.state = 'booked' AND p.posting_date <= $2
     AND (p.entry_id = ANY($3)
