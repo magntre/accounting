@@ -5,6 +5,7 @@ import { lockPostings, openingDate } from '../books/opening-balances.ts';
 import type { Stored } from '../fx/guard.ts';
 import { heldOnEveryDay } from '../fx/movements.ts';
 import { toHome } from '../fx/rate.ts';
+import { share } from '../fx/carried.ts';
 import { rateOn } from '../fx/rates.ts';
 import { foreignCurrencies } from '../money.ts';
 import { registration, settingsOn } from '../tax/settings.ts';
@@ -23,7 +24,7 @@ import type { Contact } from './contacts.ts';
 import type { BookReason } from './intake.ts';
 import { paidFromBank } from '../bank/coding.ts';
 
-type Standing = { id: string; currency: string; lines: (BookedLine & { taxRow: string | null })[]; paid: bigint };
+type Standing = { id: string; currency: string; lines: (BookedLine & { taxRow: string | null })[]; paid: bigint; released?: bigint };
 type Given = Books & { registrationId?: string; rates: Map<string, Stored> };
 type Needed = { currency: string; dates: string[]; maxAgeDays: number };
 
@@ -111,6 +112,9 @@ function rateColumns(rate: Stored | undefined): (string | null)[] {
   return rate ? [rate.quoted, rate.quote, rate.date, rate.source] : [null, null, null, null];
 }
 
+const notRefused = `NOT EXISTS (SELECT FROM postings p
+  WHERE p.tenant_id = i.tenant_id AND p.id = i.posting_id AND p.state = 'refused')`;
+
 async function standingOf(client: PoolClient, tenant: string, sourceId: string): Promise<Standing | undefined> {
   const { rows } = await client.query<{
     id: string;
@@ -128,17 +132,26 @@ async function standingOf(client: PoolClient, tenant: string, sourceId: string):
     dueGross: string;
     dueTax: string;
     paid: string;
+    released: string;
+    unvalued: string;
+    bookedHome: string | null;
+    bookedGross: string;
   }>(
     `SELECT d.id, d.currency, (l.net - ${creditedLine('net', 'l')})::text AS net,
        (l.tax - ${creditedLine('tax', 'l')})::text AS tax, (l.gross - ${creditedLine('gross', 'l')})::text AS gross,
-       t.id AS "taxRow", t.code, (l.home_net - ${creditedLine('net', 'l')})::text AS "homeNet",
-       (l.home_tax - ${creditedLine('tax', 'l')})::text AS "homeTax",
-       (l.home_gross - ${creditedLine('gross', 'l')})::text AS "homeGross",
+       t.id AS "taxRow", t.code, (l.home_net - ${creditedLine('home_net', 'l')})::text AS "homeNet",
+       (l.home_tax - ${creditedLine('home_tax', 'l')})::text AS "homeTax",
+       (l.home_gross - ${creditedLine('home_gross', 'l')})::text AS "homeGross",
        coalesce(u.gross, 0)::text AS "dueGross", coalesce(u.tax, 0)::text AS "dueTax",
        coalesce(u.home_gross, 0)::text AS "homeDueGross", coalesce(u.home_tax, 0)::text AS "homeDueTax",
        ((SELECT coalesce(sum(i.amount), 0) FROM invoice_payments i
         WHERE i.tenant_id = d.tenant_id AND i.document_id = d.id AND NOT EXISTS (SELECT FROM postings p
-          WHERE p.tenant_id = i.tenant_id AND p.id = i.posting_id AND p.state = 'refused')) + ${paidFromBank})::text AS paid
+          WHERE p.tenant_id = i.tenant_id AND p.id = i.posting_id AND p.state = 'refused')) + ${paidFromBank})::text AS paid,
+       (SELECT coalesce(sum(i.home_released), 0) FROM invoice_payments i WHERE i.tenant_id = d.tenant_id
+          AND i.document_id = d.id AND ${notRefused})::text AS released,
+       (SELECT coalesce(sum(i.amount), 0) FROM invoice_payments i WHERE i.tenant_id = d.tenant_id
+          AND i.document_id = d.id AND i.home_released IS NULL AND ${notRefused})::text AS unvalued,
+       (sum(l.home_gross) OVER ())::text AS "bookedHome", coalesce(sum(l.gross) OVER (), 0)::text AS "bookedGross"
      FROM documents d
      LEFT JOIN document_lines l ON l.tenant_id = d.tenant_id AND l.document_id = d.id
      LEFT JOIN tax_rows t ON t.tenant_id = l.tenant_id AND t.document_id = l.document_id AND t.position = l.position
@@ -152,7 +165,9 @@ async function standingOf(client: PoolClient, tenant: string, sourceId: string):
     [tenant, sourceId],
   );
   if (!rows.length) return undefined;
+  const { bookedHome, bookedGross, released, unvalued } = rows[0]!;
   return {
+    ...(bookedHome !== null && { released: BigInt(released) + share(BigInt(bookedHome), BigInt(unvalued), BigInt(bookedGross) || 1n) }),
     id: rows[0]!.id,
     currency: rows[0]!.currency,
     paid: BigInt(rows[0]!.paid),
@@ -214,13 +229,14 @@ async function pay(
     const account = planned.movement?.account;
     const held = account && (await heldOnEveryDay(client, tenant, { account, currency }));
     const { key, entry, dues, movement } = held ? repaying(held, planned, books) : planned;
+    const home = planned.released === undefined ? null : String(planned.released);
     const payment = payments.find((candidate) => candidate.key === key)!;
     const posting = await post(client, tenant, 'payment', entry, currency);
     if (!posting) return 'PAYMENT_ID_IN_USE';
     const { rowCount } = await client.query(
-      `INSERT INTO invoice_payments (tenant_id, gateway, payment_id, document_id, posting_id, paid_on, amount)
-       VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT DO NOTHING`,
-      [tenant, payment.gateway, payment.id, document, posting, payment.date, String(payment.applied)],
+      `INSERT INTO invoice_payments (tenant_id, gateway, payment_id, document_id, posting_id, paid_on, amount, home_released)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8) ON CONFLICT DO NOTHING`,
+      [tenant, payment.gateway, payment.id, document, posting, payment.date, String(payment.applied), home],
     );
     if (!rowCount) return 'PAYMENT_ID_IN_USE';
     if (movement) {
@@ -381,7 +397,7 @@ export async function recordSale(
   const dates = added.map(({ date }) => date);
   const books = await booksOn(client, tenant, sale.date, { currency: standing.currency, dates, maxAgeDays });
   const taxed = standing.lines.some(({ taxRow }) => taxRow !== null);
-  const paid = bookPayments(standing.currency, standing.lines, standing.paid, added, { ...books, settings: taxed ? books.settings : undefined });
+  const paid = bookPayments(standing.currency, standing.lines, standing.paid, added, { ...books, settings: taxed ? books.settings : undefined }, standing.released);
   if ('reason' in paid) return paid.reason;
   const taxRows = standing.lines.map(({ taxRow }) => taxRow);
   return pay(client, tenant, standing.id, taxRows, added, paid.booked, sale.currency, books);
