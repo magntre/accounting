@@ -179,7 +179,7 @@ your network.
 ## A bank feed
 
 The `accounting-feed` service takes the lines of a
-[bank feed](../docs/operator/README.md#a-bank-feed). Its port is not published: a
+[bank feed](../docs/operator/bank-feed-and-billing.md#a-bank-feed). Its port is not published: a
 feed runs on this server and joins the network `magntre_back`, where it finds
 `core:8443` and `accounting-feed:8443` and trusts `accounting/core-ca.pem` and
 `accounting/server-ca.pem`. Give it a secret of its own, 32 random bytes as 43
