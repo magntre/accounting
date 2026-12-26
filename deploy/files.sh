@@ -151,6 +151,12 @@ for caller in ledger accounting; do
   [ -e "$bundle/$caller/core.secret" ] || new_secret "$bundle/$caller/core.secret"
 done
 [ -e "$bundle/accounting/web.core.secret" ] || new_secret "$bundle/accounting/web.core.secret"
+[ -e "$bundle/accounting/authenticator.secret" ] || {
+  name=$(openssl rand -hex 4)
+  key=$(openssl rand -base64 32)
+  printf 'k-%s %s\n' "$name" "$key" > "$bundle/accounting/authenticator.secret.new"
+  mv "$bundle/accounting/authenticator.secret.new" "$bundle/accounting/authenticator.secret"
+}
 for password in superuser migrator server accounting_migrator accounting_server; do
   [ -e "$bundle/postgres/$password.password" ] || new_secret "$bundle/postgres/$password.password"
 done

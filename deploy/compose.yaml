@@ -230,10 +230,12 @@ services:
       ACCOUNTING_WEB_LISTEN: 0.0.0.0:8443
       ACCOUNTING_WEB_CERT: /web/server.pem
       ACCOUNTING_WEB_KEY: /web/server.key
+      ACCOUNTING_AUTHENTICATOR_KEY_FILE: /pki/authenticator.secret
     volumes:
       - ${MAGNTRE_HOME:?}/accounting/database.password:/pki/database.password:ro
       - ${MAGNTRE_HOME:?}/accounting/database-ca.pem:/pki/database-ca.pem:ro
       - ${MAGNTRE_HOME:?}/accounting/web.core.secret:/pki/core.secret:ro
+      - ${MAGNTRE_HOME:?}/accounting/authenticator.secret:/pki/authenticator.secret:ro
       - ${MAGNTRE_HOME:?}/accounting/core-ca.pem:/pki/core-ca.pem:ro
       - ${MAGNTRE_HOME:?}/accounting/server-ca.pem:/pki/server-ca.pem:ro
       - ${MAGNTRE_HOME:?}/web:/web:ro
