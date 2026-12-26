@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ApiError, type Api } from '../api.ts';
+import { chooseDate, readAgain } from './journals-texts.ts';
 import { WriteStore } from './write-state.ts';
 
 const choices = { registered: false, taxCodes: [], accounts: [{ code: '6100', name: 'Rent', type: 'expense', role: null }] };
@@ -131,6 +132,30 @@ test('a date whose accounts were not read is read again before anything is sent'
   const before = sent.length;
   assert.equal(await store.send(), undefined);
   assert.deepEqual(sent.slice(before), ['/api/journals/choices?date=2026-03-30']);
+  assert.deepEqual(store.step(), { kind: 'failed', words: [readAgain] });
+  await store.send();
+  assert.equal(sent.at(-1), '/api/journals?dryRun=true');
+});
+
+test('an emptied date is asked for and nothing is sent', async () => {
+  const { store, sent } = await filled(() => ({ date: '2026-03-31', tax: [] }));
+  await store.date('');
+  const before = sent.length;
+  await store.send();
+  assert.deepEqual(store.step(), { kind: 'failed', words: [chooseDate] });
+  assert.equal(sent.length, before);
+});
+
+test('a late failure for an earlier date says nothing about the newer one', async () => {
+  let fail = () => {};
+  const { api } = stand((path) => (path.endsWith('2026-03-29') ? new Promise((_, reject) => (fail = () => reject(new ApiError(0, 'unreachable', '')))) : choices));
+  const store = new WriteStore(api, () => 2, 'new-id');
+  await store.load('2026-03-31');
+  const earlier = store.date('2026-03-29');
+  await store.date('2026-03-30');
+  fail();
+  await earlier;
+  assert.equal(store.step().kind, 'idle');
 });
 
 test('a locked answer keeps everything typed', async () => {

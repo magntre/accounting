@@ -81,6 +81,11 @@ export const routes: Routes = [
         loadComponent: () => import('./overview/refused.component.ts').then((file) => file.RefusedBookingsComponent),
       },
       {
+        path: 'settings/journals/new',
+        title: titled('Write a journal'),
+        loadComponent: () => import('./journals/write.component.ts').then((file) => file.WriteJournalComponent),
+      },
+      {
         path: 'settings/journals/:id',
         title: titled('Journal'),
         loadComponent: () => import('./journals/journal.component.ts').then((file) => file.JournalComponent),
