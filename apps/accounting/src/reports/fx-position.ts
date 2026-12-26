@@ -137,7 +137,7 @@ export async function fxPosition(
 ): Promise<FxPosition | Refused> {
   const found = await books(database, tenant, date);
   if ('refused' in found) return found;
-  const { currency: home, unsettled } = found;
+  const { currency: home, unsettled, closedThrough } = found;
   return database.withTenant(tenant, async (client) => {
     const opened = (await client.query<{ date: string }>(openedOn, [tenant])).rows.at(0)?.date;
     if (opened && date < opened) return refused({ code: 'before_opening', message: `the books start on ${opened}` });
@@ -151,6 +151,6 @@ export async function fxPosition(
     }
     if (missing.length) return refusedAll(missing);
     const built = buildPosition(held, rates, home);
-    return 'refused' in built ? built : { date, currency: home, ...built, unsettled };
+    return 'refused' in built ? built : { date, currency: home, ...built, unsettled, closedThrough };
   });
 }

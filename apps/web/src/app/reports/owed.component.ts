@@ -45,6 +45,9 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
           @if (view.waiting) {
             <p>{{ view.waiting }}</p>
           }
+          @if (view.closed) {
+            <p>{{ view.closed }}</p>
+          }
           @for (side of view.sides; track side.key) {
             <h2>{{ side.heading }}</h2>
             @if (side.nothing) {

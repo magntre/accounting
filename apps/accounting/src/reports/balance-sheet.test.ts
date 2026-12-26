@@ -137,6 +137,7 @@ test('a difference is shown, and a foreign balance is listed and left out', () =
     final: false,
     changedWhileReading: false,
     unsettled: { count: 0, postings: [] },
+    closedThrough: null,
   });
   assert.match(csv, /^section,line,box,code,name,currency,amount,previous balance date,change,note\r\n/);
   assert.match(csv, /\r\n,,,,Assets less liabilities and equity,NZD,4\.00,,,not final: a rate can be added or corrected later\r\n/);
@@ -440,6 +441,7 @@ test('each column is translated at its own rates, and the file says which', () =
     final: true,
     changedWhileReading: false,
     unsettled: { count: 0, postings: [] },
+    closedThrough: null,
   });
   const usd = file.split('\n').filter((row) => row.includes('converted at closing rate') && row.includes('USD'));
   assert.equal(usd.length, 2);

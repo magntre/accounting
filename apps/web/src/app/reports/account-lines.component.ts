@@ -72,6 +72,9 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
             @if (view.waiting) {
               <p>{{ view.waiting }}</p>
             }
+            @if (view.closed) {
+              <p>{{ view.closed }}</p>
+            }
             @if (view.empty) {
               <p>Nothing is booked on this account in these days.</p>
             }

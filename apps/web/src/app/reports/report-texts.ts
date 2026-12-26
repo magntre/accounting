@@ -35,6 +35,10 @@ export function standing({ final }: { final: boolean }, of: 'day' | 'period'): s
   return final ? `Final: the ledger takes no more entries for this ${of}.` : 'These figures may still change.';
 }
 
+export function closedNote({ closedThrough }: { closedThrough: string | null }): string {
+  return closedThrough ? `The books are closed through ${formatDay(closedThrough, 0)}. An owner can reopen them.` : '';
+}
+
 export function unsettledNotes({ count, postings }: Unsettled, where = 'these figures'): { refused: string; waiting: string } {
   const inState = (wanted: string) => postings.filter(({ state }) => state === wanted).length;
   const refused = inState('refused');
