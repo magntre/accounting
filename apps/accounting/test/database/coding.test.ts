@@ -1293,6 +1293,37 @@ test('a bank line dated in a locked period is coded on the first open day and ke
   assert.deepEqual(await listed('2024-06-30'), []);
 });
 
+test('a proposal for a locked date lists the first open day and is confirmed only when that day is named', async () => {
+  const found = randomUUID();
+  await inTenant(`INSERT INTO bank_lines (tenant_id, id, bank_account_id, upload_id)
+    SELECT tenant_id, '${found}', bank_account_id, upload_id FROM bank_lines WHERE id = '${line}'`);
+  await inTenant(`INSERT INTO bank_line_versions (tenant_id, line_id, bank_account_id, number, line_date, amount, currency,
+      description) SELECT tenant_id, '${found}', bank_account_id, 1, '2024-06-20', -11500, 'NZD', 'x'
+      FROM bank_line_versions WHERE line_id = '${line}'`);
+  const operator = { database: server, tenant: mine, by: 'operator', now: who.now };
+  const { user } = (await addUser(operator, { name: 'Lou', provider: 'test', minutes: 30 })) as Issued;
+  const { assistant } = await allowed(user, 'lou');
+  const about = {};
+  assert.ok('entry' in (await prepareProposal(server, { tenant: mine, user, assistant, line: found, parts, about, maxAgeDays: 4, now: who.now })));
+  const asked = { tenant: mine, user, maxAgeDays: 4, now: who.now, permits: () => true };
+  const late = { lockedThrough: '2024-06-30' };
+  const [listed] = await waitingProposals(server, { ...asked, late });
+  assert.deepEqual([listed!.coding!.plan, listed!.problems], [listed!.plan, []]);
+  assert.equal(listed!.coding!.moved!.bookedOn, '2024-07-01');
+  const confirm = async (on: { bookOn?: string }) => {
+    const shown = { proposal: listed!.id, seen: listed!.plan, late: { ...late, ...on } };
+    const result = await confirmProposal(server, { ...asked, ...shown });
+    return 'refused' in result ? result.refused[0]!.code : result.coding.state;
+  };
+  assert.equal(await confirm({}), 'period_locked');
+  assert.equal(await confirm({ bookOn: '2024-07-01' }), 'pending');
+  assert.deepEqual(
+    await inTenant(`SELECT p.posting_date::text AS booked, p.true_date::text AS dated FROM postings p
+      JOIN assistant_proposals a ON a.tenant_id = p.tenant_id AND a.posting_id = p.id WHERE a.id = '${listed!.id}'`),
+    [{ booked: '2024-07-01', dated: '2024-06-20' }],
+  );
+});
+
 test('a coding booked late is undone on the first open day, after a dry run that says so', async () => {
   const found = randomUUID();
   await inTenant(`INSERT INTO bank_lines (tenant_id, id, bank_account_id, upload_id)

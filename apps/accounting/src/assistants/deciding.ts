@@ -1,8 +1,9 @@
 import type { PoolClient } from 'pg';
 import type { CodingSaved } from '../../../../libs/api/src/routes.ts';
 import type { Annotation } from '../bank/annotation.ts';
-import { saveCoding } from '../bank/coding.ts';
+import { proposedDigest, saveCoding } from '../bank/coding.ts';
 import type { Part } from '../bank/parts.ts';
+import type { Late } from '../books/first-open-day.ts';
 import { lockPostings } from '../books/opening-balances.ts';
 import { isTenant as isUuid, type Database } from '../database/database.ts';
 import { refused, type Refused } from '../refusal.ts';
@@ -10,7 +11,7 @@ import { record } from '../users/events.ts';
 import { held } from './connections.ts';
 
 type Asked = { tenant: string; user: string; proposal: string; now: Date };
-export type Confirming = Asked & { seen: string; maxAgeDays: number; permits: (assistant: string) => boolean };
+export type Confirming = Asked & { seen: string; maxAgeDays: number; permits: (assistant: string) => boolean; late?: Late };
 
 type Open = {
   line: string;
@@ -52,7 +53,7 @@ async function mayBook(client: PoolClient, asked: Confirming, found: Open): Prom
 }
 
 export async function confirmProposal(database: Database, asked: Confirming): Promise<CodingSaved | Refused> {
-  const { tenant, user, proposal, seen, maxAgeDays, now } = asked;
+  const { tenant, user, proposal, seen, maxAgeDays, now, late } = asked;
   const found = await database.withTenant(tenant, (client) => open(client, asked));
   if (!found) return gone;
   const { line, parts, contact, note, plan, assistant } = found;
@@ -72,7 +73,7 @@ export async function confirmProposal(database: Database, asked: Confirming): Pr
     };
   };
   const about = { contact: contact ?? undefined, note: note ?? undefined };
-  const saved = await saveCoding(database, tenant, line, parts, { by: { user }, now, seen, maxAgeDays, within }, about);
+  const saved = await saveCoding(database, tenant, line, parts, { by: { user }, now, seen, digest: proposedDigest, maxAgeDays, late, within }, about);
   if ('refused' in saved) return saved;
   return { coding: { key: saved.key, state: 'pending' } };
 }
