@@ -60,4 +60,32 @@ line**.
 If the page says it is not known whether the line was booked, press **Book**
 again: a line is never booked twice.
 
-Lines of a US dollar or euro account cannot be coded yet.
+## A line of a US dollar or euro account
+
+Code it the same way. Type amounts in the account's currency. Your other accounts
+are kept in NZ dollars, at the exchange rate of the line's date, or of the
+latest of a few days before it when that date has none.
+
+Before the first one, ask the person who runs the server to add the rates and to
+set the two accounts this needs ([operator
+guide](../operator/README.md#lines-in-a-foreign-currency)).
+
+**Show what will be booked** lists amounts in both currencies, and does not yet
+name which is which. The rows for the bank account are in its currency; the rows
+for the accounts you chose are in NZ dollars, and a clearing account appears in
+both. When money goes out, a row for
+exchange gains and losses can appear: the money was worth more or less when it
+came in than on the day you paid it.
+
+- **Code money that came in before what was paid from it.** You cannot code a
+  payment of more than the account holds on its date or any day after.
+- If the page says **the books do not take this**, the word after it says why:
+
+  | Word | What to do |
+  |---|---|
+  | `no_role` | The two accounts this needs are not set. Ask the person who runs the server |
+  | `no_rate` | There is no exchange rate for that date. Ask the person who runs the server to add it |
+  | `unsettled` | Money that came in has not reached the ledger. Ask the person who runs the server |
+  | `overdrawn` | The account does not hold that much. Code the money that came in first |
+  | `not-built` | This cannot be done with these lines yet, such as paying an invoice |
+- An invoice or bill cannot be paid from these lines yet.

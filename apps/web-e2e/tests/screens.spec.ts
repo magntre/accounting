@@ -26,6 +26,10 @@ test.beforeEach(async ({ page }) => {
   const detail = { ...contact, country: 'NZ', addressLines: ['12 Wharf Road', 'Napier 4110'], taxNumber: 'TAX-0001', changedAt: '2026-01-02T03:04:05.000Z', sales: [open], purchases: [], more: false };
   await page.route('**/api/contacts/a', (route) => route.fulfill({ json: detail }));
   await page.route('**/api/sales/invoices', (route) => route.fulfill({ json: { documents: [owed], next: null } }));
+  const lines = [{ description: 'Catering for the winter opening, and the glassware that was hired with it', quantity: null, unitPrice: null, account: { code: '4000', name: 'Sales' }, taxCode: 'standard_sale', net: money('20000'), tax: money('3000'), gross: money('23000') }];
+  const payments = [{ date: '2026-07-22', amount: money('11500'), from: 'bank', booked: 'not_booked', bankLine: { id: 'l', account: '1000', date: '2026-07-21' }, refusal: 'The period is locked' }];
+  const reached = { email: 'accounts@harbour.example', country: 'NZ', addressLines: ['1 Quay Street', 'Harbourtown'], taxNumber: '' };
+  await page.route('**/api/sales/invoices/a', (route) => route.fulfill({ json: { ...owed, contact: reached, reference: null, note: null, net: money('20000'), tax: money('3000'), lines, payments, booking: { state: 'none', refusal: null } } }));
 });
 
 for (const [name, path, heading, value] of [
@@ -33,6 +37,7 @@ for (const [name, path, heading, value] of [
   ['overview-refused', '/overview/refused', 'Refused bookings', 'The period is locked'],
   ['bank-lines', '/bank/lines?show=all', 'Lines to code', 'HARBOUR HARDWARE 4471'],
   ['sales-invoices', '/sales/invoices', 'Invoices', 'Harbour Cafe'],
+  ['sales-invoice', '/sales/invoices/a', 'Invoice INV-1042 Harbour Cafe', 'Still owed to you'],
   ['contacts', '/sales/contacts', 'Contacts', 'Harbour Cafe'],
   ['contact', '/sales/contacts/a', 'Harbour Cafe', 'INV-0042'],
   ['bank-accounts', '/bank/accounts', 'Bank accounts', 'Everyday account'],
@@ -84,6 +89,8 @@ test('a row of what waits opens the lines of its account', async ({ page }) => {
   await page.route(/\/api\/bank\/accounts\/1010\/lines\?open=true$/, (route) => route.fulfill({ json: { lines: [interest], next: null, open: 1, held: 0 } }));
   await page.goto('/overview/summary');
   await expect(page.getByRole('banner')).toContainText('Kowhai Joinery and Cabinet Makers Limited');
+  await expect(page.getByRole('region', { name: 'In the bank' })).toContainText(/Savings account\s*5,000\.00/);
+  await expect(page.getByRole('region', { name: 'Profit' })).toContainText(/Net profit\s*1,260,300\.00/);
   await page.getByRole('link', { name: 'Bank line to code' }).click();
   await expect(page.getByText('Interest paid')).toBeVisible();
 });

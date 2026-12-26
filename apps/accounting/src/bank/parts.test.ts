@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { newZealand } from '../countries/nz/index.ts';
+import { toHome } from '../fx/rate.ts';
 import type { Dated } from '../tax/settings.ts';
 import { judgeCoding, readParts, type Account, type Given, type Part } from './parts.ts';
 
@@ -134,4 +135,84 @@ test('the parts file is a short array of known text fields', () => {
   assert.ok('refused' in read(JSON.stringify(Array(51).fill(sale))));
   assert.ok(Array.isArray(read(JSON.stringify(Array(50).fill(sale)))));
   assert.ok('refused' in read(JSON.stringify([{ ...sale, reason: 'x'.repeat(32 * 1024) }])));
+});
+
+const dollars = (amount: bigint, rate: bigint, carried: bigint) => ({
+  line: { date: '2025-05-01', amount, currency: 'USD', bank: 'id-100' },
+  foreign: {
+    currency: 'NZD',
+    toHome: (minor: bigint) => {
+      const quoted = `${rate / 10n}.${rate % 10n}`;
+      const at = { currency: 'USD', date: '2025-05-01', quoted, quote: 'home_per_foreign' as const };
+      return toHome({ minor, currency: 'USD' }, at, 'NZD')?.minor;
+    },
+    carried: amount < 0n ? carried : undefined,
+    clearing: 'id-830',
+    result: 'id-840',
+  },
+});
+
+const inCurrencies = (amount: bigint, parts: Part[], more: Partial<Given>) => {
+  const result = judged(amount, parts, more);
+  assert.ok('lines' in result, String('refused' in result && result.refused[0].message));
+  return result.lines.map(({ account, side, amount, currency }) => `${side} ${account.slice(3)} ${amount} ${currency}`);
+};
+
+test('foreign money is paired with clearing, its parts booked at home value and the tax kept in both', () => {
+  const more = dollars(11500n, 16n, 18400n);
+  assert.deepEqual(inCurrencies(11500n, [sale], more), [
+    'debit 100 11500 USD',
+    'credit 830 11500 USD',
+    'debit 830 18400 NZD',
+    'credit 200 16000 NZD',
+    'credit 820 2400 NZD',
+  ]);
+  const result = judged(11500n, [sale], more);
+  assert.ok('rows' in result);
+  const { net, tax, gross, home } = result.rows[0];
+  assert.deepEqual([net, tax, gross, home], [10000n, 1500n, 11500n, { net: 16000n, tax: 2400n, gross: 18400n }]);
+});
+
+test('money paid out gives up what it was carried at, and the difference is a gain or a loss', () => {
+  const spend = { ...purchase, amount: '-23.00' };
+  const gain = dollars(-2300n, 17n, -3680n);
+  assert.deepEqual(inCurrencies(-2300n, [spend], gain), [
+    'credit 100 2300 USD',
+    'debit 830 2300 USD',
+    'credit 830 3680 NZD',
+    'debit 400 3400 NZD',
+    'debit 820 510 NZD',
+    'credit 840 230 NZD',
+  ]);
+  assert.equal(inCurrencies(-2300n, [spend], dollars(-2300n, 17n, -4000n)).at(-1), 'debit 840 90 NZD');
+  const rows = judged(-2300n, [spend], gain);
+  assert.ok('rows' in rows);
+  assert.deepEqual([rows.rows[0].net, rows.rows[0].tax, rows.rows[0].gross], [2000n, 300n, 2300n]);
+  assert.deepEqual(rows.rows[0].home, { net: 3400n, tax: 510n, gross: 3910n });
+});
+
+test('a foreign line pays no document and no gateway clearing yet, and a difference needs its account', () => {
+  const more = dollars(-2300n, 17n, -3680n);
+  const gateway = { ...more, accounts: [...accounts, account('620', 'gateway_clearing')] };
+  assert.deepEqual(codes(-2300n, [{ account: '620', amount: '-23.00', tax: 'outside' }], gateway), ['not-built']);
+  assert.deepEqual(codes(-2300n, [{ document: 'one', amount: '-23.00' }], more), ['not-built']);
+  const lacking = { ...more, foreign: { ...more.foreign, result: undefined } };
+  assert.deepEqual(codes(-2300n, [{ ...purchase, amount: '-23.00' }], lacking), ['no_role']);
+});
+
+test('the parts of a line add up to its converted value, so only money paid out makes a gain or loss', () => {
+  const cents = (amount: string) => ({ account: '200', amount, tax: 'outside' });
+  const received = inCurrencies(3n, [cents('0.01'), cents('0.01'), cents('0.01')], dollars(3n, 16n, 0n));
+  assert.deepEqual(received.slice(2), ['debit 830 5 NZD', 'credit 200 2 NZD', 'credit 200 1 NZD', 'credit 200 2 NZD']);
+  const spent = [cents('-0.01'), cents('-0.01'), cents('-0.01')];
+  assert.equal(inCurrencies(-3n, spent, dollars(-3n, 16n, -5n)).filter((line) => line.includes(' 840 ')).length, 0);
+  assert.equal(inCurrencies(-3n, spent, dollars(-3n, 16n, -6n)).at(-1), 'debit 840 1 NZD');
+});
+
+test('a part whose home value is too large is refused, also inside a small line', () => {
+  const parts = [
+    { account: '200', amount: '9000000000000.00', tax: 'outside' },
+    { account: '400', amount: '-8999999999999.99', tax: 'exempt' },
+  ];
+  assert.deepEqual(codes(1n, parts, dollars(1n, 16n, 0n)), ['too_large', 'too_large']);
 });

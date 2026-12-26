@@ -202,6 +202,19 @@ label textarea {
   }
 }
 
+dl.about {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--s1) var(--s6);
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+dl.about dd {
+  margin: 0;
+  white-space: pre-line;
+}
+
 .muted {
   color: var(--ink-2);
 }

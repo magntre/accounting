@@ -1,16 +1,11 @@
 import { signal } from '@angular/core';
 import { ApiError, type Api } from '../api.ts';
-import { documentPage, oneDocument, type DocumentDetail, type DocumentRow, type Kind } from './documents-api.ts';
+import { documentPage, type DocumentRow, type Kind } from './documents-api.ts';
 
 export type DocumentsList =
   | { readonly kind: 'loading' }
   | { readonly kind: 'failed'; readonly error: ApiError }
   | { readonly kind: 'ready'; readonly documents: readonly DocumentRow[]; readonly next: string | null; readonly more: 'idle' | 'reading' | ApiError };
-
-export type OpenDocument =
-  | { readonly kind: 'loading'; readonly id: string }
-  | { readonly kind: 'failed'; readonly id: string; readonly error: ApiError }
-  | { readonly kind: 'ready'; readonly id: string; readonly document: DocumentDetail };
 
 const emptyPagesAtOnce = 5;
 
@@ -23,11 +18,8 @@ export class DocumentsStore {
   readonly #api: Api;
   readonly #of: Kind;
   readonly #list = signal<DocumentsList>({ kind: 'loading' });
-  readonly #open = signal<OpenDocument | null>(null);
   #loads = 0;
-  #asked = 0;
   readonly list = this.#list.asReadonly();
-  readonly open = this.#open.asReadonly();
 
   constructor(api: Api, of: Kind) {
     this.#api = api;
@@ -36,7 +28,6 @@ export class DocumentsStore {
 
   async load(): Promise<void> {
     const loads = ++this.#loads;
-    this.#open.set(null);
     this.#list.set({ kind: 'loading' });
     try {
       const page = await this.#found(null);
@@ -57,24 +48,6 @@ export class DocumentsStore {
     } catch (error) {
       if (loads === this.#loads) this.#list.set({ ...now, more: failure(error) });
     }
-  }
-
-  async toggle(id: string): Promise<void> {
-    const open = this.#open();
-    if (open?.id === id && open.kind !== 'failed') return this.close();
-    const asked = ++this.#asked;
-    this.#open.set({ kind: 'loading', id });
-    try {
-      const document = await oneDocument(this.#api, this.#of, id);
-      if (asked === this.#asked) this.#open.set({ kind: 'ready', id, document });
-    } catch (error) {
-      if (asked === this.#asked) this.#open.set({ kind: 'failed', id, error: failure(error) });
-    }
-  }
-
-  close(): void {
-    this.#asked += 1;
-    this.#open.set(null);
   }
 
   async #found(before: string | null): Promise<{ documents: DocumentRow[]; next: string | null }> {

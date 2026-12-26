@@ -62,8 +62,8 @@ export function sectionAt(url: string, sections: readonly Section[] = menu): Sec
 export function listedAt(url: string): string | undefined {
   const [path, query] = url.replace(/^\//, '').split(/[?#]/);
   if (path === 'overview/refused') return 'overview/summary';
-  const contact = /^((sales|purchases)\/contacts)\//.exec(path ?? '');
-  if (contact) return contact[1];
+  const listed = /^(sales\/invoices|purchases\/bills|(?:sales|purchases)\/contacts)\/./.exec(path!)?.[1];
+  if (listed) return listed;
   if (path !== 'reports/account-lines') return path;
   const asked = new URLSearchParams(query);
   const back = asked.get('back');

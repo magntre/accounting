@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, before, test } from 'node:test';
+import { setTimeout } from 'node:timers/promises';
 import pg from 'pg';
 import { grantSeconds, pendingSeconds } from '../../../../libs/assistant-access/src/access.ts';
 import { digestOf } from '../../../../libs/assistant-access/src/store.ts';
@@ -8,11 +9,14 @@ import { gate } from '../../../../libs/signin/src/web/limits.ts';
 import { readKeys, seal } from '../../../../libs/signin/src/seal.ts';
 import { findSession, startSession } from '../../../../libs/signin/src/sessions.ts';
 import { stepAt, totpCode } from '../../../../libs/signin/src/totp.ts';
+import { held, withdraw } from '../../src/assistants/connections.ts';
+import { assistantCommands } from '../../src/assistant-commands.ts';
 import { allowAssistant, cancelAssistant, type Consent } from '../../src/assistants/consent.ts';
 import { assistantStore, mayAssist } from '../../src/assistants/store.ts';
+import { exit } from '../../src/command.ts';
 import { Database } from '../../src/database/database.ts';
 import { loadMigrations, migrate } from '../../src/database/migrations.ts';
-import { addUser, type Issued } from '../../src/users/users.ts';
+import { addUser, disableUser, unlinkUser, type Issued } from '../../src/users/users.ts';
 
 const name = `test_${randomUUID().replaceAll('-', '')}`;
 const at = (user: string, database = name) => ({ connectionString: `postgres://${user}@postgres:5432/${database}` });
@@ -126,15 +130,21 @@ test('allowing takes a code, is refused at five connections, and is recorded', a
   const connect = async (at: number, kind: 'Grant' | 'AccessToken' | 'RefreshToken', expiresIn = 60, of = user) => {
     const grant = digestOf(`connection ${of} ${at}`);
     const digest = kind === 'Grant' ? grant : digestOf(`${kind} ${of} ${at}`);
-    await store.keep(kind, digest, { account: `${tenant}.${of}`, grant, data: {}, expiresIn });
+    const kept = { account: `${tenant}.${of}`, grant, data: { clientId: 'c', resources: { r: 'books.reports' }, iat: at } };
+    if (kind !== 'Grant') await store.keep('Grant', grant, { ...kept, expiresIn: grantSeconds - pendingSeconds - 1 });
+    await store.keep(kind, digest, { ...kept, expiresIn });
   };
   const given: string[][] = [];
   let asked = 0;
   let meanwhile = 0;
   let requested = ['books.reports'];
+  let overlapping: ((admit: () => Promise<boolean>) => Promise<boolean>) | undefined;
   const access: Consent['access'] = {
     asked: async () => ({ client: 'c', name: null, redirectHost: 'a.example', local: false, scopes: requested }),
     allow: async (_request, _response, _id, _account, ticked, admit) => {
+      if (overlapping) {
+        return (await overlapping(admit!)) ? 'admitted' : false;
+      }
       for (let extra = 0; extra <= meanwhile; extra++) await connect(8 + asked++, 'Grant', grantSeconds);
       if (!(await admit!())) return false;
       given.push(ticked);
@@ -150,11 +160,31 @@ test('allowing takes a code, is refused at five connections, and is recorded', a
   await connect(4, 'AccessToken');
   await connect(5, 'Grant', grantSeconds - pendingSeconds - 1);
   await connect(6, 'RefreshToken', -1);
-  await connect(7, 'RefreshToken', 60, other.user);
+  await connect(7, 'RefreshToken', 3600, other.user);
 
   assert.deepEqual(await allow(code(), ['books.bank' as never]), { refused: 'bad_request' });
   assert.deepEqual(await allow(code() === '000000' ? '111111' : '000000'), { refused: { refused: 'wrong' } });
   assert.deepEqual(given, []);
+  const during = (change: string) => async (admit: () => Promise<boolean>) => {
+    let admitted: Promise<boolean> | undefined;
+    await server.withTenant(tenant, async (client) => {
+      await client.query('SELECT 1 FROM users WHERE tenant_id = $1 AND id = $2 FOR UPDATE', [tenant, user]);
+      await client.query(change, [tenant, user, now()]);
+      admitted = admit();
+      assert.equal(await Promise.race([admitted, setTimeout(200, 'waiting')]), 'waiting');
+    });
+    return admitted!;
+  };
+  const restore = (change: string) => server.withTenant(tenant, (client) => client.query(change, [tenant, user]));
+  overlapping = during('UPDATE identities SET unlinked_at = $3 WHERE tenant_id = $1 AND user_id = $2');
+  assert.deepEqual(await allow(code()), { refused: 'not_found' });
+  await restore('UPDATE identities SET unlinked_at = NULL WHERE tenant_id = $1 AND user_id = $2');
+  clock.now += 61_000;
+  overlapping = during('UPDATE users SET disabled_at = $3 WHERE tenant_id = $1 AND id = $2');
+  assert.deepEqual(await allow(code()), { refused: 'not_found' });
+  await restore('UPDATE users SET disabled_at = NULL WHERE tenant_id = $1 AND id = $2');
+  overlapping = undefined;
+  clock.now += 61_000;
   assert.deepEqual(await allow(code()), { redirect: 'https://books.example/oauth/authorize/r' });
   clock.now += 61_000;
   assert.deepEqual(await allow(code()), { refused: 'too_many_connections' });
@@ -179,5 +209,53 @@ test('allowing takes a code, is refused at five connections, and is recorded', a
     { action: 'assistant_allowed', user_id: user, client: 'c', reason: 'reports' },
     { action: 'assistant_cancelled', user_id: user, client: 'c', reason: 'reports' },
     { action: 'assistant_cancelled', user_id: user, client: 'c', reason: null },
+  ]);
+
+  const listed = (of?: string) => server.withTenant(tenant, (client) => held(client, tenant, now(), { user: of }));
+  const [first, ...rest] = await listed(user);
+  assert.deepEqual([first!.client, first!.user, first!.scopes, rest.length > 0], ['c', 'Kim', ['books.reports'], true]);
+  const end = (from = tenant) =>
+    server.withTenant(from, (client) => withdraw(client, { tenant: from, by: { user }, now: now(), why: 'by_user' }, { id: first!.id }));
+  assert.deepEqual([await end(randomUUID()), await end(), await end()], [0, 1, 0]);
+  assert.equal((await listed(user)).length, rest.length);
+
+  const said: string[] = [];
+  const run = (command: string, values: Record<string, string> = {}) =>
+    assistantCommands[command]!.act({ database: server }, { tenant, ...values }, { say: (line) => said.push(line), warn: (line) => said.push(line) }, {} as never, {});
+  await connect(9, 'RefreshToken', 3600, other.user);
+  const theirs = (await listed(other.user))[1]!;
+  assert.equal(await run('assistants list'), exit.done);
+  assert.ok(said.includes(`${theirs.id} ${theirs.ends.toISOString()} books.reports c Lee`));
+  const withdrawals = [await run('assistants withdraw', { connection: theirs.id }), await run('assistants withdraw', { connection: 'no-id' })];
+  assert.deepEqual(withdrawals, [exit.done, exit.refusedInput]);
+
+  assert.equal(await disableUser({ ...operator, now: now() }, user), undefined);
+  assert.deepEqual(await listed(user), []);
+  assert.equal((await listed(other.user)).length, 1);
+  const left = await server.withTenant(tenant, (client) =>
+    client.query('SELECT 1 FROM assistant_tokens WHERE tenant_id = $1 AND user_id = $2', [tenant, user]),
+  );
+  assert.equal(left.rowCount, 0);
+  await server.withTenant(tenant, (client) =>
+    client.query(
+      `INSERT INTO identities (tenant_id, id, user_id, provider, issuer, subject)
+       VALUES ($1, $2, $3, 'test', 'https://issuer.test', $4)`,
+      [tenant, randomUUID(), other.user, other.user],
+    ),
+  );
+  assert.equal(await unlinkUser({ ...operator, now: now() }, other.user), undefined);
+  assert.deepEqual(await listed(), []);
+  const withdrawn = await server.withTenant(tenant, (client) =>
+    client.query(
+      `SELECT reason, user_id, operator, client, count(*)::integer AS times FROM events
+       JOIN assistant_clients ON assistant_clients.tenant_id = events.tenant_id AND assistant_clients.id = events.subject
+       WHERE action = 'assistant_withdrawn' GROUP BY reason, user_id, operator, client ORDER BY reason`,
+    ),
+  );
+  assert.deepEqual(withdrawn.rows, [
+    { reason: 'by_operator', user_id: null, operator: 'operator', client: 'c', times: 1 },
+    { reason: 'by_user', user_id: user, operator: null, client: 'c', times: 1 },
+    { reason: 'user_disabled', user_id: null, operator: 'operator', client: 'c', times: rest.length },
+    { reason: 'user_unlinked', user_id: null, operator: 'operator', client: 'c', times: 1 },
   ]);
 });

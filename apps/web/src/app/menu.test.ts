@@ -36,6 +36,9 @@ test('a page outside the second row marks the one it was reached from', () => {
   assert.equal(listedAt('/bank/lines?line=3'), 'bank/lines');
   assert.equal(listedAt('/sales/contacts/new'), 'sales/contacts');
   assert.equal(listedAt('/purchases/contacts/0b9e'), 'purchases/contacts');
+  assert.equal(listedAt('/sales/invoices/9f'), 'sales/invoices');
+  assert.equal(listedAt('/purchases/bills/9f?from=list'), 'purchases/bills');
+  assert.equal(listedAt('/purchases/bills'), 'purchases/bills');
 });
 
 test('every section has its own colour and pale tint, light and dark', () => {

@@ -1,0 +1,192 @@
+import { Component, computed, inject, input, resource } from '@angular/core';
+import { ActivatedRoute, RouterLink } from '@angular/router';
+import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
+import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
+import { ApiError } from '../api.ts';
+import { today } from '../reports/report-texts.ts';
+import { API, SESSION } from '../services.ts';
+import { oneDocument, type Kind } from './documents-api.ts';
+import { documentView } from './document-view.ts';
+import { documentsProblem, pageWords } from './documents-view.ts';
+
+@Component({
+  selector: 'app-document',
+  imports: [NoticeComponent, PageComponent, RouterLink],
+  template: `
+    @let shown = view();
+    <app-page [heading]="shown?.title ?? words.one">
+      <a action [routerLink]="list">All {{ words.many }}</a>
+      <p say>
+        @if (shown) {
+          {{ shown.owed }} <span [class.wrong]="shown.late">{{ shown.due }}</span>
+        }
+      </p>
+      @if (document.isLoading()) {
+        <p class="muted" role="status">Loading…</p>
+      } @else if (failure(); as error) {
+        <app-notice wrong>
+          {{ problem(error) }}
+          @if (error.requestId) {
+            Reference: {{ error.requestId }}
+          }
+        </app-notice>
+        <button type="button" (click)="document.reload()">Try again</button>
+      } @else if (shown) {
+        @if (shown.refusal) {
+          <app-notice wrong>Not in the books: {{ shown.refusal }}</app-notice>
+        }
+        @if (shown.notBooked) {
+          <app-notice wrong>{{ shown.notBooked }}</app-notice>
+        }
+        <section>
+          <h2 id="lines">Lines</h2>
+          <table class="rows" aria-labelledby="lines">
+            <thead>
+              <tr>
+                <th scope="col">{{ shown.sold }}</th>
+                <th scope="col" class="amount wide">Net</th>
+                <th scope="col" class="amount wide">GST</th>
+                <th scope="col" class="amount">Amount</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (line of shown.lines; track $index) {
+                <tr>
+                  <td class="details">
+                    {{ line.what }}
+                    <span class="muted">{{ line.under }}</span>
+                    <span class="muted narrow-only">net {{ line.net }} + GST {{ line.tax }}</span>
+                  </td>
+                  <td class="amount wide">{{ line.net }}</td>
+                  <td class="amount wide">{{ line.tax }}</td>
+                  <td class="amount">{{ line.gross }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+          <dl class="totals">
+            <dt>Net</dt>
+            <dd>{{ shown.net }}</dd>
+            <dt>GST</dt>
+            <dd>{{ shown.tax }}</dd>
+            <dt class="strong">Total {{ shown.currency }}</dt>
+            <dd class="strong">{{ shown.total }}</dd>
+          </dl>
+        </section>
+        <section>
+          <h2 id="payments">Payments</h2>
+          @if (shown.payments.length) {
+            <table class="rows" aria-labelledby="payments">
+              <tbody>
+                @for (payment of shown.payments; track $index) {
+                  <tr>
+                    <td class="day">{{ payment.day }}</td>
+                    <td class="details">
+                      @if (payment.bankLine) {
+                        <a routerLink="/bank/lines" [queryParams]="{ account: payment.bankLine.account, show: 'all' }">{{ payment.bankLine.label }}</a>
+                      } @else {
+                        {{ payment.from }}
+                      }
+                      @if (payment.state) {
+                        <span [class]="payment.wrong ? 'wrong' : 'muted'">{{ payment.state }}</span>
+                      }
+                      @if (payment.refusal) {
+                        <span class="wrong">{{ payment.refusal }}</span>
+                      }
+                    </td>
+                    <td class="amount">{{ payment.amount }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          } @else {
+            <p class="muted">No payments yet.</p>
+          }
+          <dl class="totals">
+            <dt class="strong">{{ shown.left.label }}</dt>
+            <dd class="strong">{{ shown.left.amount }}</dd>
+          </dl>
+        </section>
+        <section>
+          <h2>About this {{ words.one.toLowerCase() }}</h2>
+          <dl class="about">
+            @for (fact of shown.about; track fact.label) {
+              <dt class="muted">{{ fact.label }}</dt>
+              <dd>{{ fact.value }}</dd>
+            }
+          </dl>
+        </section>
+      }
+    </app-page>
+  `,
+  styles: `
+    p {
+      margin: 0;
+    }
+    h2 {
+      margin: 0 0 var(--s2);
+    }
+    .wrong {
+      color: var(--late);
+    }
+    .details > span {
+      display: block;
+      font-weight: 400;
+    }
+    .totals dd {
+      margin: 0;
+    }
+    .totals {
+      display: grid;
+      gap: var(--s1) var(--s6);
+      margin: var(--s2) 0 0;
+      grid-template-columns: auto auto;
+      justify-content: end;
+      padding-inline: var(--s3);
+      text-align: right;
+    }
+    .strong {
+      font-weight: var(--strong);
+    }
+    .details > span.narrow-only {
+      display: none;
+    }
+    @media (max-width: 700px) {
+      .wide {
+        display: none;
+      }
+      .details > span.narrow-only {
+        display: block;
+      }
+      .totals {
+        padding-inline: var(--s1);
+      }
+    }
+  `,
+})
+export class DocumentComponent {
+  readonly id = input.required<string>();
+  readonly #api = inject(API);
+  readonly #session = inject(SESSION);
+  readonly #kind = inject(ActivatedRoute).snapshot.data['kind'] as Kind;
+  protected readonly words = pageWords[this.#kind];
+  protected readonly list = this.#kind === 'sales' ? '/sales/invoices' : '/purchases/bills';
+  protected readonly problem = documentsProblem;
+
+  protected readonly document = resource({
+    params: () => this.id(),
+    loader: ({ params }) => oneDocument(this.#api, this.#kind, params),
+  });
+
+  protected readonly failure = computed(() => {
+    const error = this.document.error();
+    return error instanceof ApiError ? error : error && new ApiError(502, 'bad_answer', '');
+  });
+
+  protected readonly view = computed(() => {
+    const now = this.#session.state();
+    if (!this.document.hasValue() || now.kind !== 'signed-in') return undefined;
+    const { currency, timeZone } = now.session;
+    return documentView(this.document.value(), this.#kind, { currency, today: today(timeZone) });
+  });
+}

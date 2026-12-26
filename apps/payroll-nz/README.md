@@ -369,8 +369,8 @@ of the pay: terms cannot yet say that it is included.
 
 ## A pay run on record
 
-A run is calculated and approved by owners, through the web server; no command
-does, and no page yet. It is stored with each pay as worked
+A run is calculated and approved by owners, on the web pages; no command does.
+It is stored with each pay as worked
 out and the hours and unpaid leave it was worked out from, and is never changed or
 removed.
 

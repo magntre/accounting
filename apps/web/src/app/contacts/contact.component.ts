@@ -42,43 +42,50 @@ import { contactProblem, ContactStore, type Typed } from './contact-state.ts';
             @if (now.contact.fromSender) {
               <p class="muted">Another system sends this contact, so it is changed there.</p>
             }
-            <dl>
-              @for (detail of details(); track detail.label) {
-                <dt class="muted">{{ detail.label }}</dt>
-                <dd>{{ detail.value }}</dd>
-              }
-            </dl>
-            @for (part of open(); track part.heading) {
-              <h2>{{ part.heading }}</h2>
-              <table class="rows">
-                <thead>
-                  <tr>
-                    <th scope="col">{{ part.one }}</th>
-                    <th scope="col" class="amount">Total</th>
-                    <th scope="col" class="amount">Owing</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  @for (line of part.lines; track line.id) {
-                    <tr>
-                      <td class="details">
-                        {{ line.number }}
-                        <span [class]="line.late ? 'wrong' : 'muted'">{{ line.due }}</span>
-                        @if (line.notBooked) {
-                          <span class="wrong">{{ line.notBooked }}</span>
-                        }
-                      </td>
-                      <td class="amount">{{ line.total }}</td>
-                      <td class="amount">
-                        {{ line.owing }}
-                        @if (line.overpaid) {
-                          <span class="muted">Paid over</span>
-                        }
-                      </td>
-                    </tr>
+            @if (details().length) {
+              <section>
+                <h2>About this contact</h2>
+                <dl class="about">
+                  @for (detail of details(); track detail.label) {
+                    <dt class="muted">{{ detail.label }}</dt>
+                    <dd>{{ detail.value }}</dd>
                   }
-                </tbody>
-              </table>
+                </dl>
+              </section>
+            }
+            @for (part of open(); track part.heading) {
+              <section>
+                <h2 [id]="part.page">{{ part.heading }}</h2>
+                <table class="rows" [attr.aria-labelledby]="part.page">
+                  <thead>
+                    <tr>
+                      <th scope="col">{{ part.one }}</th>
+                      <th scope="col" class="amount">Total</th>
+                      <th scope="col" class="amount">Owing</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (line of part.lines; track line.id) {
+                      <tr>
+                        <td class="details">
+                          <a [routerLink]="['/', part.section, part.page, line.id]">{{ line.number }}</a>
+                          <span [class]="line.late ? 'wrong' : 'muted'">{{ line.due }}</span>
+                          @if (line.notBooked) {
+                            <span class="wrong">{{ line.notBooked }}</span>
+                          }
+                        </td>
+                        <td class="amount">{{ line.total }}</td>
+                        <td class="amount">
+                          {{ line.owing }}
+                          @if (line.overpaid) {
+                            <span class="muted">Paid over</span>
+                          }
+                        </td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </section>
             } @empty {
               <p>No open invoices or bills under this name.</p>
             }
@@ -91,15 +98,11 @@ import { contactProblem, ContactStore, type Typed } from './contact-state.ts';
     </app-page>
   `,
   styles: `
-    p,
-    dd,
-    dl {
+    p {
       margin: 0;
     }
-    dd {
-      margin-bottom: var(--s2);
-      white-space: pre-line;
-      overflow-wrap: anywhere;
+    h2 {
+      margin: 0 0 var(--s2);
     }
     .details > span,
     .amount span {
@@ -143,7 +146,13 @@ export class ContactComponent {
     const { currency, timeZone } = session.kind === 'signed-in' ? session.session : { currency: '', timeZone: 'UTC' };
     const books: Books = { currency, today: today(timeZone) };
     return (['sales', 'purchases'] as const)
-      .map((kind) => ({ heading: `Open ${pageWords[kind].many}`, one: pageWords[kind].one, lines: now.contact[kind].map((row) => documentLine(row, kind, books)) }))
+      .map((kind) => ({
+        section: kind,
+        page: pageWords[kind].many,
+        heading: `Open ${pageWords[kind].many}`,
+        one: pageWords[kind].one,
+        lines: now.contact[kind].map((row) => documentLine(row, kind, books)),
+      }))
       .filter((part) => part.lines.length);
   });
 

@@ -16,6 +16,9 @@ import { SESSION } from './services.ts';
         <nav aria-label="Pages">
           <a routerLink="/" routerLinkActive="current" ariaCurrentWhenActive="page" [routerLinkActiveOptions]="{ paths: 'exact', queryParams: 'ignored', fragment: 'ignored', matrixParams: 'ignored' }">Hours</a>
           <a routerLink="/leave" routerLinkActive="current" ariaCurrentWhenActive="page">Leave</a>
+          @if (now.session.permissions.includes('pay.read')) {
+            <a routerLink="/pay-runs" routerLinkActive="current" ariaCurrentWhenActive="page">Pay runs</a>
+          }
         </nav>
         <span class="who">{{ now.session.user.name }}</span>
         <button class="quiet" type="button" (click)="signOut()">Sign out</button>

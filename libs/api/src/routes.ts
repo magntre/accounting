@@ -13,6 +13,8 @@ export const routes = {
   assistantRequestDetails: 'api/assistants/requests/:request/details',
   assistantRequestAllow: 'api/assistants/requests/:request/allow',
   assistantRequestCancel: 'api/assistants/requests/:request/cancel',
+  assistantConnections: 'api/assistants/connections',
+  assistantConnection: 'api/assistants/connections/:id',
   accounts: 'api/accounts',
   accountsImport: 'api/accounts/import',
   opening: 'api/opening',
@@ -126,6 +128,10 @@ export type AssistantAllow = { code: string; ticked: AssistantScope[] };
 export type AssistantAnswer = { redirect: string };
 
 export type AssistantRefusal = 'too_many_connections';
+
+export type AssistantConnection = { id: string; client: string; user: string; scopes: AssistantScope[]; allowed: string; ends: string };
+
+export type AssistantConnections = { connections: AssistantConnection[] };
 
 export type Enrolled = { replaced: boolean };
 
@@ -696,6 +702,8 @@ export type DocumentRow = {
   notBooked: Money;
 };
 
+export const documentShows = ['open', 'paid', 'all'] as const;
+export type DocumentShow = (typeof documentShows)[number];
 export type DocumentList = { documents: DocumentRow[]; next: string | null };
 
 export type BillDraftLine = {

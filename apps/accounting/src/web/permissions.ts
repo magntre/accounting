@@ -6,6 +6,8 @@ export const startAuthenticator = 'authenticator.enrol';
 export const confirmAuthenticator = 'authenticator.confirm';
 export const dismissRefusedCodes = 'authenticator.dismiss';
 export const allowAssistants = 'assistants.allow';
+export const readAssistants = 'assistants.read';
+export const withdrawAssistants = 'assistants.withdraw';
 export const unlockJournals = 'journals.unlock';
 export const lockJournals = 'journals.lock';
 export const readAccounts = 'accounts.read';
@@ -72,6 +74,8 @@ const owner = [
   confirmAuthenticator,
   dismissRefusedCodes,
   allowAssistants,
+  readAssistants,
+  withdrawAssistants,
   unlockJournals,
   lockJournals,
   readAccounts,

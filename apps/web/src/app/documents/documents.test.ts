@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Api, ApiError } from '../api.ts';
-import type { DocumentRow } from './documents-api.ts';
+import { oneDocument, type DocumentDetail, type DocumentRow } from './documents-api.ts';
+import { documentView } from './document-view.ts';
 import { DocumentsStore, type DocumentsList } from './documents-state.ts';
 import { documentLine, paymentLines } from './documents-view.ts';
 
@@ -23,6 +24,40 @@ const row = (id: string, rest: Partial<DocumentRow> = {}): DocumentRow => ({
   owing: money('23000'),
   notBooked: money('0'),
   ...rest,
+});
+
+const detail: DocumentDetail = {
+  ...row('a', { paid: money('11500'), owing: money('11500') }),
+  contact: { email: 'accounts@harbour.example', country: 'NZ', addressLines: ['1 Quay Street', 'Harbourtown'], taxNumber: '' },
+  reference: null,
+  note: null,
+  net: money('20000'),
+  tax: money('3000'),
+  lines: [{ description: null, quantity: null, unitPrice: null, account: { code: '4000', name: 'Sales' }, taxCode: 'standard_sale', net: money('20000'), tax: money('3000'), gross: money('23000') }],
+  linesKept: { descriptions: false, quantities: false },
+  payments: [{ date: '2026-07-22', amount: money('11500'), from: 'bank', booked: 'booked', bankLine: { id: 'l', account: '1000', date: '2026-07-21' }, refusal: null }],
+  credits: [],
+  booking: { state: 'none', refusal: null },
+  actions: [],
+};
+
+test('a document page says what is still owed, in the words of its side', () => {
+  const shown = documentView(detail, 'sales', books);
+  assert.equal(shown.title, 'Invoice A Harbour Cafe');
+  assert.deepEqual([shown.owed, shown.due, shown.late], ['115.00 NZD still owed to you, of 230.00.', 'Due 20 Jul, 21 days overdue.', true]);
+  assert.equal(shown.left.label, 'Still owed to you');
+  assert.deepEqual(shown.lines, [{ what: 'Sales', under: 'Account 4000, Sale with GST', net: '200.00', tax: '30.00', gross: '230.00' }]);
+  assert.deepEqual(shown.payments[0]?.bankLine, { account: '1000', label: 'Bank line of 21 Jul' });
+  assert.deepEqual(shown.about.map(({ label }) => label), ['Customer', 'Email', 'Address', 'Invoice date', 'Due']);
+  const bill = documentView({ ...detail, owing: money('0') }, 'purchases', books);
+  assert.deepEqual([bill.owed, bill.due, bill.left.label], ['Paid in full, 230.00 NZD.', '', 'Still to pay']);
+  const over = documentView({ ...detail, owing: money('-500') }, 'purchases', books);
+  assert.deepEqual([over.owed, over.left], ['Paid over by 5.00 NZD, on 230.00.', { label: 'Paid over by', amount: '5.00' }]);
+  const counted = { ...detail.lines[0]!, description: 'Catering', quantity: '2', unitPrice: money('10000') };
+  const [line] = documentView({ ...detail, lines: [counted] }, 'sales', books).lines;
+  assert.deepEqual([line?.what, line?.under], ['Catering', '4000 Sales, Sale with GST, 2 × 100.00']);
+  assert.equal(documentView({ ...detail, booking: { state: 'refused', refusal: 'The period is locked' } }, 'sales', books).refusal, 'The period is locked');
+  assert.equal(documentView({ ...detail, booking: { state: 'refused', refusal: null } }, 'sales', books).refusal, 'the ledger did not take it');
 });
 
 function server(answers: Record<string, unknown>) {
@@ -101,14 +136,14 @@ test('a page that fails or does not read as documents is said, and more can be a
   assert.equal(asked.length, 3);
 });
 
-test('a payment that does not read as one is refused', async () => {
-  const payment = { date: '2026-07-22', amount: money('1'), from: 'bank', booked: 'booked' };
-  for (const wrong of [null, { ...payment, date: 1 }, { ...payment, amount: money('1.5') }, { ...payment, from: 'cash' }, { ...payment, booked: 'refused' }]) {
-    const { api } = server({ '/api/sales/invoices/a': { ...row('a'), payments: [wrong] } });
-    const store = new DocumentsStore(api, 'sales');
-    await store.toggle('a');
-    assert.equal(store.open()?.kind, 'failed');
+test('a document that does not read as one is refused', async () => {
+  const payment = { date: '2026-07-22', amount: money('1'), from: 'bank', booked: 'booked', bankLine: null, refusal: null };
+  const wrongs = [{ payments: [null] }, { payments: [{ ...payment, date: 1 }] }, { payments: [{ ...payment, amount: money('1.5') }] }, { payments: [{ ...payment, booked: 'refused' }] }, { lines: [{ account: null }] }, { net: money('x') }, { booking: null }, { contact: {} }, { payments: [{ ...payment, bankLine: { id: 'l' } }] }];
+  for (const wrong of wrongs) {
+    const { api } = server({ '/api/sales/invoices/a': { ...detail, ...wrong } });
+    await assert.rejects(oneDocument(api, 'sales', 'a'), ApiError);
   }
+  assert.equal((await oneDocument(server({ '/api/sales/invoices/a': detail }).api, 'sales', 'a')).id, 'a');
 });
 
 test('older rows that arrive after the list was read again are not added to it', async () => {
@@ -124,24 +159,3 @@ test('older rows that arrive after the list was read again are not added to it',
   assert.deepEqual((store.list() as Ready).documents.map(({ id }) => id), ['a']);
 });
 
-test('one document is open at a time, and a late answer for another is dropped', async () => {
-  const answers: Record<string, () => void> = {};
-  const api = new Api((path) => {
-    if (path.endsWith('/gone')) return Promise.resolve(new Response('{}', { status: 404 }));
-    if (path === '/api/sales/invoices') return Promise.resolve(new Response('{"documents":[],"next":null}'));
-    const id = path.split('/').at(-1)!;
-    return new Promise((answer) => (answers[id] = () => answer(new Response(JSON.stringify({ ...row(id), payments: [] })))));
-  });
-  const store = new DocumentsStore(api, 'sales');
-  const first = store.toggle('a');
-  const second = store.toggle('b');
-  answers.b!();
-  await second;
-  answers.a!();
-  await first;
-  assert.deepEqual([store.open()?.id, store.open()?.kind], ['b', 'ready']);
-  await store.toggle('b');
-  assert.equal(store.open(), null);
-  await store.toggle('gone');
-  assert.equal(store.open()?.kind, 'failed');
-});

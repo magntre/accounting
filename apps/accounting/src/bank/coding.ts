@@ -1,6 +1,10 @@
 import { hash, randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import { lockPostings } from '../books/opening-balances.ts';
+import { released } from '../fx/carried.ts';
+import { heldIn } from '../fx/movements.ts';
+import { toHome, type Quote } from '../fx/rate.ts';
+import { rateOn } from '../fx/rates.ts';
 import { isTenant as isUuid, type Database } from '../database/database.ts';
 import type { State } from '../outbox/store.ts';
 import { refused, type Refused } from '../refusal.ts';
@@ -14,19 +18,21 @@ import { lockBankAccount } from './lines.ts';
 import { judgeCoding, type Account, type Coding, type Part } from './parts.ts';
 
 export type Match = { key: string; state: State };
+export type Rated = { quoted: string; quote: Quote; date: string; source: string };
 export type Planned = Coding & {
   date: string;
   amount: bigint;
   currency: string;
   version: number;
   registration?: string;
+  valued?: { rate: Rated; carried: bigint; bank: string };
   codes: Map<string, string>;
   names: Map<string, string>;
   contact?: { id?: string; name: string };
   note?: string;
 };
 export type Saved = { id: string; key: string };
-export type By = { by: Actor; now: Date; seen?: string };
+export type By = { by: Actor; now: Date; maxAgeDays: number; seen?: string };
 
 type Line = {
   account: string;
@@ -135,22 +141,50 @@ export async function taxOn(client: PoolClient, tenant: string, date: string) {
   return { country: found.country, registration: found.id, settings: current?.settings };
 }
 
+type Accounts = Awaited<ReturnType<typeof accountsOf>>;
+type Valuing = { line: Line; accounts: Accounts; maxAgeDays: number };
+type Terms = { maxAgeDays: number; about: Annotation };
+
+async function foreignValue(client: PoolClient, tenant: string, { line, accounts, maxAgeDays }: Valuing) {
+  const holding = (role: string) => accounts.find((account) => account.role === role)?.id;
+  const clearing = holding('fx_clearing');
+  if (!clearing) return refused({ code: 'no_role', message: 'no account has the role fx_clearing: run accounts role first' });
+  const rate = await rateOn(client, tenant, line.currency, line.date, maxAgeDays);
+  if ('refused' in rate) return rate;
+  const amount = BigInt(line.amount);
+  const converted = (minor: bigint) => toHome({ minor, currency: line.currency }, rate, line.home)?.minor;
+  let carried: bigint | undefined;
+  if (amount < 0n) {
+    const { balances, waiting } = await heldIn(client, tenant, { account: line.bank, currency: line.currency, date: line.date });
+    if (waiting) {
+      const message = 'the ledger has not taken money that came into the account by this date: send it with outbox deliver first';
+      return refused({ code: 'unsettled', message });
+    }
+    const given = released(balances, -amount);
+    if (given === 'overdrawn') {
+      const message = `the account does not hold this much ${line.currency} from ${line.date} on: code the money that came in first, and see outbox list for money the ledger did not take`;
+      return refused({ code: 'overdrawn', message });
+    }
+    carried = -given;
+  }
+  const foreign = { currency: line.home, toHome: converted, carried, clearing };
+  const { quoted, quote, date, source } = rate;
+  return { ...foreign, result: holding('fx_result'), rate: { quoted, quote, date, source } };
+}
+
 async function contactOf(client: PoolClient, tenant: string, given: Annotation['contact']) {
   if (!given) return undefined;
   if ('name' in given) return (await contactNamed(client, tenant, given.name)) ?? { id: undefined, name: given.name };
   return (await contactById(client, tenant, given.id)) ?? refused({ code: 'no_contact', message: 'there is no such contact' });
 }
 
-async function plan(client: PoolClient, tenant: string, id: string, parts: Part[], about: Annotation): Promise<Planned | Refused> {
+async function plan(client: PoolClient, tenant: string, id: string, parts: Part[], { maxAgeDays, about }: Terms): Promise<Planned | Refused> {
   const line = await storedLine(client, tenant, id);
   if (!line) return unknown;
   if (line.excluded !== null) return refused({ code: 'excluded', message: 'the line is excluded' });
   if (line.held) return refused({ code: 'held', message: 'the line is held: it may duplicate a filed one' });
   if (line.gone) return refused({ code: 'gone', message: 'the line is gone at the bank' });
   if (line.early) return refused({ code: 'before_start', message: 'the line is dated before the first date' });
-  if (line.currency !== line.home) {
-    return refused({ code: 'not-built', message: 'coding a line in a foreign currency is not built yet' });
-  }
   const match = await liveMatch(client, tenant, id);
   if (match) {
     const next = match.state === 'pending' ? 'send it with outbox deliver' : 'undo it first';
@@ -162,7 +196,11 @@ async function plan(client: PoolClient, tenant: string, id: string, parts: Part[
   const contact = await contactOf(client, tenant, about.contact);
   if (contact && 'refused' in contact) return contact;
   const amount = BigInt(line.amount);
+  const foreign =
+    line.currency === line.home ? undefined : await foreignValue(client, tenant, { line, accounts, maxAgeDays });
+  if (foreign && 'refused' in foreign) return foreign;
   const coding = judgeCoding(parts, {
+    foreign,
     line: { date: line.date, amount, currency: line.currency, bank: line.bank },
     accounts,
     documents: await openDocuments(client, tenant, parts),
@@ -173,15 +211,17 @@ async function plan(client: PoolClient, tenant: string, id: string, parts: Part[
   const { date, currency, version } = line;
   const codes = new Map(accounts.map((account) => [account.id, account.code]));
   const names = new Map(accounts.map((account) => [account.id, account.name]));
-  return { ...coding, date, amount, currency, version, registration: tax.settings && tax.registration, codes, names, contact, note: about.note };
+  const valued = foreign && { rate: foreign.rate, carried: coding.carried!, bank: line.bank };
+  const registration = tax.settings && tax.registration;
+  return { ...coding, date, amount, currency, version, registration, valued, codes, names, contact, note: about.note };
 }
 
 export function planDigest(line: string, planned: Planned): string {
-  const { date, amount, currency, version, registration, lines, rows, paid, warnings, hints } = planned;
+  const { date, amount, currency, version, registration, lines, rows, paid, warnings, hints, valued } = planned;
   const shown = lines.map(({ account }) => [planned.codes.get(account), planned.names.get(account)]);
   const { note, contact } = planned;
   const booked = {
-    ...{ line: line.toLowerCase(), date, amount, currency, version, registration, lines, shown, rows, paid, warnings, hints },
+    ...{ line: line.toLowerCase(), date, amount, currency, version, registration, lines, shown, rows, paid, warnings, hints, valued },
     ...{ contact: contact && { id: contact.id, name: contact.name }, note },
   };
   const text = JSON.stringify(booked, (_, value) => (typeof value === 'bigint' ? String(value) : value));
@@ -193,10 +233,11 @@ export async function planCoding(
   tenant: string,
   line: string,
   parts: Part[],
+  maxAgeDays: number,
   about: Annotation = {},
 ): Promise<Planned | Refused> {
   if (!isUuid(line)) return unknown;
-  return database.withTenant(tenant, (client) => plan(client, tenant, line, parts, about));
+  return database.withTenant(tenant, (client) => plan(client, tenant, line, parts, { maxAgeDays, about }));
 }
 
 export async function saveCoding(
@@ -204,7 +245,7 @@ export async function saveCoding(
   tenant: string,
   line: string,
   parts: Part[],
-  { by, now, seen }: By,
+  { by, now, seen, maxAgeDays }: By,
   about: Annotation = {},
 ): Promise<Saved | Refused> {
   if (!isUuid(line)) return unknown;
@@ -213,7 +254,7 @@ export async function saveCoding(
     const found = await storedLine(client, tenant, line);
     if (!found) return unknown;
     await lockBankAccount(client, tenant, found.account);
-    const planned = await plan(client, tenant, line, parts, about);
+    const planned = await plan(client, tenant, line, parts, { maxAgeDays, about });
     if ('refused' in planned) return planned;
     if (seen !== undefined && seen !== planDigest(line, planned)) {
       return refused({ code: 'plan_changed', message: 'the coding would no longer book what was shown: plan it again' });
@@ -228,11 +269,23 @@ export async function saveCoding(
       `INSERT INTO postings (tenant_id, id, kind, external_id, posting_date) VALUES ($1, $2, 'bank', $3, $4)`,
       [tenant, id, key, planned.date],
     );
-    for (const [position, { account, side, amount }] of planned.lines.entries()) {
+    for (const [position, { account, side, amount, currency = planned.currency }] of planned.lines.entries()) {
       await client.query(
         `INSERT INTO posting_lines (tenant_id, posting_id, position, account_id, side, amount, currency)
          VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-        [tenant, id, position + 1, account, side, String(amount), planned.currency],
+        [tenant, id, position + 1, account, side, String(amount), currency],
+      );
+    }
+    if (planned.valued) {
+      const { bank, carried } = planned.valued;
+      await client.query(
+        `INSERT INTO money_movements (tenant_id, posting_id, account_id, currency, moved_on, foreign_amount, home_amount,
+           rate_quoted, rate_quote, rate_date, rate_source)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+        [
+          ...[tenant, id, bank, planned.currency, planned.date, String(planned.amount), String(carried)],
+          ...rateColumns(planned),
+        ],
       );
     }
     const { contact, note } = planned;
@@ -243,11 +296,16 @@ export async function saveCoding(
   });
 }
 
+function rateColumns({ valued }: Pick<Planned, 'valued'>): (string | number | null)[] {
+  const { quoted = null, quote = null, date = null, source = null } = valued?.rate ?? {};
+  return [quoted, quote, date, source];
+}
+
 async function saveMatch(
   client: PoolClient,
   tenant: string,
   { line, posting, contactId, contactName, note }: { line: string; posting: string; contactId?: string; contactName?: string; note?: string },
-  { version, rows, paid, registration, currency, date }: Planned,
+  { version, rows, paid, registration, currency, date, valued }: Planned,
 ): Promise<void> {
   const match = randomUUID();
   await client.query(
@@ -257,14 +315,18 @@ async function saveMatch(
   );
   for (const row of rows) {
     const id = randomUUID();
-    const amounts = [row.net, row.tax, row.gross].map(String);
+    const home = row.home ?? row;
+    const amounts = [row.net, row.tax, row.gross, home.net, home.tax, home.gross].map(String);
     await client.query(
       `INSERT INTO tax_rows (tenant_id, id, match_id, registration_id, position, direction, code, reason, supply_info,
-         currency, net, tax, gross, home_net, home_tax, home_gross)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $11, $12, $13)`,
-      [tenant, id, match, registration, row.position, row.direction, row.code, row.reason, row.supplyInfo, currency, ...amounts],
+         currency, net, tax, gross, home_net, home_tax, home_gross, rate_quoted, rate_quote, rate_date, rate_source)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)`,
+      [
+        ...[tenant, id, match, registration, row.position, row.direction, row.code, row.reason, row.supplyInfo],
+        ...[currency, ...amounts, ...rateColumns({ valued })],
+      ],
     );
-    await saveDue(client, tenant, { taxRow: id, net: row.net, tax: row.tax, gross: row.gross }, posting, date);
+    await saveDue(client, tenant, { taxRow: id, net: row.net, tax: row.tax, gross: row.gross }, posting, date, home);
   }
   for (const { position, document, amount: allocated, dues } of paid) {
     await client.query(
@@ -275,11 +337,18 @@ async function saveMatch(
   }
 }
 
-async function saveDue(client: PoolClient, tenant: string, due: Due, posting: string, date: string): Promise<void> {
-  const amounts = [due.net, due.tax, due.gross].map(String);
+async function saveDue(
+  client: PoolClient,
+  tenant: string,
+  due: Due,
+  posting: string,
+  date: string,
+  home: Pick<Due, 'net' | 'tax' | 'gross'> = due,
+): Promise<void> {
+  const amounts = [due.net, due.tax, due.gross, home.net, home.tax, home.gross].map(String);
   await client.query(
     `INSERT INTO tax_dues (tenant_id, id, tax_row_id, posting_id, due_date, net, tax, gross, home_net, home_tax, home_gross)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $6, $7, $8)`,
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
     [tenant, randomUUID(), due.taxRow, posting, date, ...amounts],
   );
 }

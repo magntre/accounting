@@ -1,13 +1,14 @@
-import { Body, Controller, Get, HttpCode, Inject, Param, Post, Req, Res } from '@nestjs/common';
-import { routes, type AssistantAllow, type AssistantAnswer, type AssistantRequest, type AssistantScope } from '../../../../libs/api/src/routes.ts';
+import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Post, Req, Res } from '@nestjs/common';
+import { routes, type AssistantAllow, type AssistantAnswer, type AssistantConnections, type AssistantRequest, type AssistantScope } from '../../../../libs/api/src/routes.ts';
 import type { Keys } from '../../../../libs/signin/src/seal.ts';
+import { held, isConnectionId, withdraw } from '../assistants/connections.ts';
 import { allowAssistant, cancelAssistant, type Consent, type NotAllowed } from '../assistants/consent.ts';
 import type { Assistants } from '../assistants/endpoints.ts';
 import { Database } from '../database/database.ts';
 import { authenticatorKeys, because, required, turnedDown } from './authenticator.controller.ts';
 import { ApiError } from './errors.ts';
 import { Needs } from './needs.ts';
-import { allowAssistants, publicRoute } from './permissions.ts';
+import { allowAssistants, publicRoute, readAssistants, withdrawAssistants } from './permissions.ts';
 import type { Response } from './response.ts';
 import type { SignedInRequest } from './session.controller.ts';
 
@@ -94,5 +95,30 @@ export class AssistantsController {
     @Res({ passthrough: true }) response: Response,
   ): Promise<AssistantAnswer> {
     return answered(await cancelAssistant(this.#consent(id, request, response)));
+  }
+
+  @Get(routes.assistantConnections)
+  @Needs(readAssistants)
+  async list(@Req() request: SignedInRequest): Promise<AssistantConnections> {
+    const { tenant } = request.session!;
+    const connections = await this.#database.withTenant(tenant, (client) => held(client, tenant, new Date()));
+    return {
+      connections: connections.map(({ scopes, allowed, ends, ...connection }) => ({
+        ...connection,
+        scopes: scopes as AssistantScope[],
+        allowed: allowed.toISOString(),
+        ends: ends.toISOString(),
+      })),
+    };
+  }
+
+  @Delete(routes.assistantConnection)
+  @HttpCode(204)
+  @Needs(withdrawAssistants)
+  async withdraw(@Param('id') id: string, @Req() request: SignedInRequest): Promise<void> {
+    const { tenant, user } = request.session!;
+    const withdrawal = { tenant, by: { user }, now: new Date(), why: 'by_user' as const };
+    const withdrawn = isConnectionId(id) && (await this.#database.withTenant(tenant, (client) => withdraw(client, withdrawal, { id })));
+    if (!withdrawn) throw new ApiError('not_found');
   }
 }

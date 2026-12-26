@@ -33,6 +33,11 @@ export async function oneDocument(api: Api, kind: Kind, id: string): Promise<Doc
   const body = (await api.get(`/${paths[kind].one.replace(':id', encodeURIComponent(id))}`)) as Partial<DocumentDetail> | undefined;
   const paid = (payment: Partial<DocumentDetail['payments'][number]> | null) =>
     text(payment?.date) && isMoney(payment.amount) && ['bank', 'sender'].includes(payment.from as string) && ['booked', 'pending', 'not_booked', 'reversed'].includes(payment.booked as string);
+  const line = (each: Partial<DocumentDetail['lines'][number]> | null) => text(each?.account?.code) && text(each.account.name) && [each.net, each.tax, each.gross].every(isMoney);
   if (!body || !isRow(body) || !Array.isArray(body.payments) || !body.payments.every(paid)) throw badAnswer();
+  const reached = body.contact === null || Array.isArray(body.contact?.addressLines);
+  const banked = body.payments.every(({ bankLine }) => bankLine === null || (text(bankLine?.account) && text(bankLine.date)));
+  if (!reached || !banked) throw badAnswer();
+  if (!Array.isArray(body.lines) || !body.lines.every(line) || ![body.net, body.tax].every(isMoney) || !['booked', 'pending', 'refused', 'none'].includes(body.booking?.state as string)) throw badAnswer();
   return body as DocumentDetail;
 }

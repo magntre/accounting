@@ -14,5 +14,9 @@ If the page says the line was **not** taken back, the coding still counts. Read
 the reason shown. If it says an administrator has to sort it out, tell the person
 who runs the server.
 
+For a US dollar or euro account, money that came in cannot be taken back while
+that would leave the account short on any day since. Take back the payments made
+from it first. The page then says the books do not take this (`spent`).
+
 Both entries stay in the books. An invoice or bill the line paid is owing again. A line that says **Coded, on its way to the
 ledger** can be taken back once it is booked; press **Check again**.

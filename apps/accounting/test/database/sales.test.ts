@@ -12,6 +12,8 @@ import type { DeliveryRequest } from '../../src/invoices/delivery.ts';
 import { invoiceMethods, invoiceService } from '../../src/invoices/service.ts';
 import { documentDetail, documentList } from '../../src/documents/pages.ts';
 import { openOn } from '../../src/reports/owed.ts';
+import { keyOf } from '../../src/invoices/booking.ts';
+import { listRefused } from '../../src/menu/refused.ts';
 import { setTax } from '../../src/tax/settings.ts';
 
 const name = `test_${randomUUID().replaceAll('-', '')}`;
@@ -243,7 +245,7 @@ test('an invoice and its payments are recorded once, and a number or a payment i
     INSERT INTO bank_line_versions (tenant_id, line_id, bank_account_id, number, line_date, amount, currency, description)
     VALUES ('${tenant}', '${bankLine}', '${bankAccount}', 1, '2026-08-01', 100, 'NZD', 'x');
     INSERT INTO bank_matches (tenant_id, id, line_id, line_version, posting_id)
-    SELECT '${tenant}', '${match}', '${bankLine}', 1, id FROM postings ORDER BY id LIMIT 1;
+    SELECT '${tenant}', '${match}', '${bankLine}', 1, posting_id FROM invoice_payments WHERE payment_id = 'p1';
     INSERT INTO allocations (tenant_id, match_id, position, document_id, amount)
     VALUES ('${tenant}', '${match}', 1, '${paidByBank}', 100)`);
   assert.deepEqual(await send('i13', 'INV-11', [before('p13', '50000')]), early);
@@ -324,6 +326,12 @@ test('an invoice and its payments are recorded once, and a number or a payment i
   const open = await server.withTenant(tenant, async (client) => (await client.query(openOn, [tenant, '2026-07-09'])).rows);
   const covered = open.find(({ id }) => id === item);
   assert.deepEqual([covered?.paid, covered?.notBooked], ['65000', '15000']);
+  const [sold] = await inTenant(`SELECT id FROM postings WHERE kind = 'invoice' AND external_id = '${keyOf('inv', 'i1')}'`);
+  await ledger.settle(sold!.id, { state: 'refused', refusal: 'PERIOD_LOCKED' });
+  const said = await server.withTenant(tenant, async (client) => (await listRefused(client, tenant)).bookings.map(({ what }) => what));
+  assert.ok(said.includes('Invoice INV-1, Example Ltd'), said.join('; '));
+  assert.ok(said.includes('Payment for invoice INV-8, Example Ltd'), said.join('; '));
+  assert.ok(said.includes('Reversal of bank line: x'), said.join('; '));
   const dueDates = (rows: { number: string; dueDate: string | null }[]) =>
     ['INV-8', 'INV-12'].map((number) => rows.find((row) => row.number === number)?.dueDate);
   assert.deepEqual(dueDates(open), ['2026-08-15', '2026-07-31']);

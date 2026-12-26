@@ -12,7 +12,7 @@ contact and keeps it up to date.
 ## A contact's page
 
 Press a name to see its details and the invoices and bills still open under
-that name.
+that name. Press the number of one to open its own page.
 
 To add one, press **Add a contact**. To change one, press **Change**, edit, and
 press **Save**. Only the name is needed.

@@ -73,6 +73,18 @@ export const routes: Routes = [
         loadComponent: () => import('./overview/refused.component.ts').then((file) => file.RefusedBookingsComponent),
       },
       {
+        path: 'sales/invoices/:id',
+        title: titled('Invoice'),
+        data: { kind: 'sales' },
+        loadComponent: () => import('./documents/document.component.ts').then((file) => file.DocumentComponent),
+      },
+      {
+        path: 'purchases/bills/:id',
+        title: titled('Bill'),
+        data: { kind: 'purchases' },
+        loadComponent: () => import('./documents/document.component.ts').then((file) => file.DocumentComponent),
+      },
+      {
         path: 'reports/account-lines',
         title: titled('Account lines'),
         loadComponent: () => import('./reports/account-lines.component.ts').then((file) => file.AccountLinesComponent),

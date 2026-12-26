@@ -1,12 +1,12 @@
-import { randomUUID } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { grantSeconds, pendingSeconds } from '../../../../libs/assistant-access/src/access.ts';
+import type { PoolClient } from 'pg';
 import type { AssistantAllow, AssistantAnswer, AssistantRefusal } from '../../../../libs/api/src/routes.ts';
 import { checkCode, type Checked } from '../../../../libs/signin/src/authenticator.ts';
 import type { Keys } from '../../../../libs/signin/src/seal.ts';
 import type { Session } from '../../../../libs/signin/src/sessions.ts';
 import type { Database } from '../database/database.ts';
 import { record } from '../users/events.ts';
+import { assistantId, held } from './connections.ts';
 import type { Assistants } from './endpoints.ts';
 
 export const mostConnections = 5;
@@ -18,32 +18,26 @@ export function tickable(ticked: unknown, asked: readonly string[]): string[] | 
   return ticked as string[];
 }
 
-function connections(database: Database, { tenant, user }: Session, now: Date): Promise<number> {
-  const asked = new Date(now.getTime() + (grantSeconds - pendingSeconds) * 1000);
-  return database.withTenant(tenant, async (client) => {
-    const { rows } = await client.query<{ held: number }>(
-      `SELECT count(DISTINCT grant_sha256)::integer AS held FROM assistant_tokens
-       WHERE tenant_id = $1 AND user_id = $2 AND expires_at > $3 AND (kind <> 'Grant' OR expires_at > $4)`,
-      [tenant, user, now, asked],
-    );
-    return rows[0]!.held;
-  });
+const count = (database: Database, { tenant, user }: Session, now: Date) =>
+  database.withTenant(tenant, async (client) => (await held(client, tenant, now, { user })).length);
+
+async function stillLinked(client: PoolClient, { tenant, user }: Session): Promise<boolean> {
+  const kept = await client.query('SELECT 1 FROM users WHERE tenant_id = $1 AND id = $2 AND disabled_at IS NULL FOR SHARE', [tenant, user]);
+  if (!kept.rowCount) return false;
+  const linked = await client.query('SELECT 1 FROM identities WHERE tenant_id = $1 AND user_id = $2 AND unlinked_at IS NULL', [tenant, user]);
+  return Boolean(linked.rowCount);
 }
 
 type Recorded = { action: 'assistant_allowed' | 'assistant_cancelled'; assistant: string; scopes: readonly string[] };
 
-function recorded(database: Database, { tenant, user }: Session, { action, assistant, scopes }: Recorded, now: Date) {
+function recorded(database: Database, session: Session, { action, assistant, scopes }: Recorded, now: Date): Promise<boolean> {
+  const { tenant, user } = session;
   const reason = scopes.map((scope) => scope.replace('books.', '')).sort().join('_');
   return database.withTenant(tenant, async (client) => {
-    await client.query(
-      'INSERT INTO assistant_clients (tenant_id, id, client) VALUES ($1, $2, $3) ON CONFLICT (tenant_id, client) DO NOTHING',
-      [tenant, randomUUID(), assistant],
-    );
-    const { rows } = await client.query<{ id: string }>('SELECT id FROM assistant_clients WHERE tenant_id = $1 AND client = $2', [
-      tenant,
-      assistant,
-    ]);
-    await record(client, { tenant, at: now, by: { user }, action, subject: rows[0]!.id, reason: reason || undefined });
+    if (action === 'assistant_allowed' && !(await stillLinked(client, session))) return false;
+    const subject = await assistantId(client, tenant, assistant);
+    await record(client, { tenant, at: now, by: { user }, action, subject, reason: reason || undefined });
+    return true;
   });
 }
 
@@ -68,16 +62,17 @@ export async function allowAssistant(
   if (!asked) return { refused: 'not_found' };
   const scopes = tickable(ticked, asked.scopes);
   if (!scopes) return { refused: 'bad_request' };
-  if ((await connections(database, session, now)) >= mostConnections) return { refused: 'too_many_connections' };
+  if ((await count(database, session, now)) >= mostConnections) return { refused: 'too_many_connections' };
   const proven = await checkCode(database, keys, session, { code, act: 'assistant' }, now);
   if (proven !== 'accepted') return { refused: proven };
   const account = `${session.tenant}.${session.user}`;
+  let shutOut = false;
   const redirect = await access.allow(request, response, id, account, scopes, async () => {
-    if ((await connections(database, session, now)) > mostConnections) return false;
-    await recorded(database, session, { action: 'assistant_allowed', assistant: asked.client, scopes }, now);
-    return true;
+    if ((await count(database, session, now)) > mostConnections) return false;
+    shutOut = !(await recorded(database, session, { action: 'assistant_allowed', assistant: asked.client, scopes }, now));
+    return !shutOut;
   });
-  if (redirect === false) return { refused: 'too_many_connections' };
+  if (redirect === false) return { refused: shutOut ? 'not_found' : 'too_many_connections' };
   return redirect ? { redirect } : { refused: 'not_found' };
 }
 

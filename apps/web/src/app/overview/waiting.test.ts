@@ -26,6 +26,11 @@ test('each kind that waits is one row with its count and where to go', () => {
   ]);
 });
 
+test('each account of a row that spans several has its own way to its lines', () => {
+  const [row] = waitingRows({ bankAccounts: [account('Savings', 3, 0), account('Card', 2, 0)] }, '2026-04-02');
+  assert.deepEqual(row!.parts, [{ account: 'Savings', text: '3 in Savings' }, { account: 'Card', text: '2 in Card' }]);
+});
+
 test('nothing waits when every figure is zero, absent or not yet due to be looked at', () => {
   assert.deepEqual(rows({}, '2026-04-02'), []);
   assert.deepEqual(rows({ bankAccounts: [account('Everyday', 0, 0)], heldInvoices: 0, refusedBookings: 0, payRuns: { held: 0, notBooked: 0 }, gstReturn: null }, '2026-04-02'), []);

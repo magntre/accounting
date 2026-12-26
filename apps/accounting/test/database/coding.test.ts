@@ -37,7 +37,7 @@ import { setTax } from '../../src/tax/settings.ts';
 const name = `test_${randomUUID().replaceAll('-', '')}`;
 const at = (user: string, database = name) => ({ connectionString: `postgres://${user}@postgres:5432/${database}` });
 const [mine, theirs, line, upload] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
-const who = { by: { operator: 'tester' }, now: new Date() };
+const who = { by: { operator: 'tester' }, now: new Date(), maxAgeDays: 4 };
 const parts = [{ account: '400', amount: '-115.00', tax: 'standard_purchase', supplyInfo: 'held' }];
 const given = { from: '2024-04-01', basis: 'payments', filingMonths: '6', cycleEndMonth: '3' };
 
@@ -159,8 +159,8 @@ test('a line has one live match, ended only by a refused posting or a booked rev
 
   const original = await planReversal(server, mine, second.key);
   assert.ok('kind' in original);
-  await settle(await saveReversal(server, mine, original), 'refused');
-  const reversal = await saveReversal(server, mine, original);
+  await settle((await saveReversal(server, mine, original)) as string, 'refused');
+  const reversal = (await saveReversal(server, mine, original)) as string;
   assert.deepEqual(await unbooked(), [`${second.key}/void pending`]);
   assert.equal(((await code()) as { refused: { code: string }[] }).refused[0].code, 'coded');
   await settle(reversal, 'booked');
@@ -469,7 +469,7 @@ test('a line that pays a bill stores what it paid and what fell due, until it is
   assert.match(said.join(), /bank undo/);
   const original = await planReversal(server, mine, first.key);
   assert.ok(!('refused' in original));
-  const reversal = await saveReversal(server, mine, original);
+  const reversal = (await saveReversal(server, mine, original)) as string;
   await settle(reversal, 'booked');
   await inTenant(`UPDATE accounts SET ledger_account_id = 'bank-ledger' WHERE code = '100' AND ledger_account_id IS NULL`);
   const books = {
@@ -504,8 +504,8 @@ test('a line that pays a bill stores what it paid and what fell due, until it is
   assert.deepEqual(from, { id: paying, account: version!.account, date: version!.date });
   assert.deepEqual(bill.lines.map(({ account, gross }) => [account.code, gross.amount]), [['400', '11500']]);
   assert.equal(await documentDetail(server, theirs, 'bill', document, () => true), undefined);
-  const firstPage = await documentList(server, mine, 'bill', undefined, 1);
-  const secondPage = await documentList(server, mine, 'bill', firstPage.next!, 1);
+  const firstPage = await documentList(server, mine, 'bill', {}, 1);
+  const secondPage = await documentList(server, mine, 'bill', { before: firstPage.next! }, 1);
   assert.equal(secondPage.documents.length, 1);
   assert.notEqual(secondPage.documents[0].id, firstPage.documents[0].id);
   assert.deepEqual(await documentList(server, theirs, 'bill'), { documents: [], next: null });
@@ -522,18 +522,38 @@ test('a line that pays a bill stores what it paid and what fell due, until it is
   const many = await documentList(server, mine, 'bill');
   assert.equal(many.documents.length, 100);
   await inTenant(`UPDATE documents SET removed_at = now() WHERE id = '${many.documents.at(-1)!.id}'`);
-  const following = await documentList(server, mine, 'bill', many.next!);
+  const following = await documentList(server, mine, 'bill', { before: many.next! });
   assert.equal(following.documents.length, 100);
   assert.ok(following.documents.every(({ id }) => !many.documents.some((seen) => seen.id === id)));
   const reported = await server.withTenant(mine, async (client) => (await client.query(openOn, [mine, '9999-12-31'])).rows);
   const walked: string[] = [];
   let next: string | undefined;
   do {
-    const page = await documentList(server, mine, 'bill', next, 100, 7);
+    const page = await documentList(server, mine, 'bill', { before: next }, 100, 7);
     walked.push(...page.documents.map(({ id }) => id));
     next = page.next ?? undefined;
   } while (next);
   assert.deepEqual(walked.sort(), reported.filter(({ kind }) => kind === 'bill').map(({ id }) => id).sort());
+  await inTenant(`INSERT INTO documents (tenant_id, id, kind, number, party, document_date, currency)
+    VALUES ('${mine}', gen_random_uuid(), 'bill', 'Q-7%', 'Zed Supplies', '2025-04-02', 'NZD')`);
+  await inTenant(`INSERT INTO document_lines (tenant_id, document_id, position, account_id, net, tax, gross)
+    SELECT d.tenant_id, d.id, n, a.id, x, 0, x FROM documents d, accounts a, (VALUES (1, 100), (2, -100)) v(n, x)
+    WHERE d.number = 'Q-7%' AND a.code = '400'`);
+  const numbers = async (wanted: Parameters<typeof documentList>[3]) =>
+    (await documentList(server, mine, 'bill', wanted)).documents.map(({ number }) => number);
+  assert.deepEqual(await numbers({ search: 'q-7' }), []);
+  assert.deepEqual(await numbers({ search: 'q-7', show: 'paid' }), ['Q-7%']);
+  assert.deepEqual(await numbers({ search: 'zED sup', show: 'all' }), ['Q-7%']);
+  assert.deepEqual(await numbers({ search: '%', show: 'all' }), ['Q-7%']);
+  assert.deepEqual(await numbers({ search: 'many', show: 'paid' }), []);
+  const settled: string[] = [];
+  let cursor: string | undefined;
+  do {
+    const page = await documentList(server, mine, 'bill', { show: 'paid', before: cursor }, 100, 7);
+    settled.push(...page.documents.map(({ number }) => number));
+    cursor = page.next ?? undefined;
+  } while (cursor);
+  assert.ok(settled.includes('Q-7%') && !settled.some((number) => number.startsWith('M')));
 });
 
 test('a coding is saved only as the person was shown it, once, and in their name', async () => {
@@ -544,7 +564,7 @@ test('a coding is saved only as the person was shown it, once, and in their name
       description) SELECT tenant_id, '${shown}', bank_account_id, 1, line_date, amount, currency, description
       FROM bank_line_versions WHERE line_id = '${line}'`);
   await inTenant(`INSERT INTO users (tenant_id, id, name) VALUES ('${mine}', '${user}', 'Sam')`);
-  const plan = await shownPlan(server, mine, shown, parts);
+  const plan = await shownPlan(server, { tenant: mine, line: shown, parts, maxAgeDays: 4 });
   assert.ok('plan' in plan, JSON.stringify(plan));
   assert.deepEqual(plan.entry.map(({ code, side, amount }) => `${code} ${side} ${amount.amount}`), [
     '100 credit 11500',
@@ -560,10 +580,10 @@ test('a coding is saved only as the person was shown it, once, and in their name
   const before = await listed(true);
   assert.equal(before.found, null);
   assert.equal(await lineCoding(server, theirs, shown), undefined);
-  const foreign = await submitCoding(server, { tenant: theirs, user, line: shown, parts, seen: plan.plan });
+  const foreign = await submitCoding(server, { tenant: theirs, user, line: shown, parts, seen: plan.plan, maxAgeDays: 4 });
   assert.equal('refused' in foreign && foreign.refused[0].code, 'no_line');
   const submit = (seen: string, given = parts) =>
-    submitCoding(server, { tenant: mine, user, line: shown, parts: given, seen });
+    submitCoding(server, { tenant: mine, user, line: shown, parts: given, seen, maxAgeDays: 4 });
   const refusal = async (result: ReturnType<typeof submit>) => {
     const done = await result;
     assert.ok('refused' in done);
@@ -585,7 +605,7 @@ test('a coding is saved only as the person was shown it, once, and in their name
   assert.deepEqual([refused?.coding?.state, refused?.coding?.refusal], ['refused', 'PERIOD_LOCKED']);
   assert.deepEqual(await listed(true), before);
 
-  const again = await shownPlan(server, mine, shown, parts);
+  const again = await shownPlan(server, { tenant: mine, line: shown, parts, maxAgeDays: 4 });
   assert.ok('plan' in again);
   await submit(again.plan);
   const key = `acc:bank/${shown}/2`;
@@ -786,7 +806,7 @@ test('a coding keeps who was paid and what for, through undo, and proposes them 
         FROM bank_line_versions WHERE line_id = '${line}'`);
   }
   const about = { contact: { name: 'Example Supplies' }, note: 'paper' };
-  const plan = await shownPlan(server, mine, first, parts, about);
+  const plan = await shownPlan(server, { tenant: mine, line: first, parts, maxAgeDays: 4, about: about });
   assert.ok('plan' in plan);
   assert.deepEqual([plan.contact, plan.note], [{ id: null, name: 'Example Supplies' }, 'paper']);
   assert.deepEqual(await inTenant('SELECT FROM contacts'), []);
@@ -813,7 +833,7 @@ test('a coding keeps who was paid and what for, through undo, and proposes them 
   assert.deepEqual([posted?.contact, posted?.note], ['Example Supplies', 'paper']);
   const original = await planReversal(server, mine, coded.key);
   assert.ok('kind' in original);
-  await settle(await saveReversal(server, mine, original), 'booked');
+  await settle((await saveReversal(server, mine, original)) as string, 'booked');
   assert.deepEqual(await choices(), proposal);
   await inTenant(`UPDATE contacts SET name = 'Renamed Supplies' WHERE id = '${id}'`);
   const undone = (await postedByEntry(server, mine, [{ entry_id: coded.id }])).get(coded.id);
@@ -824,7 +844,7 @@ test('a coding keeps who was paid and what for, through undo, and proposes them 
   assert.ok('id' in again, JSON.stringify(again));
   assert.equal((await inTenant('SELECT FROM contacts')).length, 1);
   assert.deepEqual((await lineCoding(server, mine, next))?.coding?.contact, contact);
-  const unknown = await shownPlan(server, mine, first, parts, { contact: { id: randomUUID() } });
+  const unknown = await shownPlan(server, { tenant: mine, line: first, parts, maxAgeDays: 4, about: { contact: { id: randomUUID() } } });
   assert.equal('refused' in unknown && unknown.refused[0].code, 'no_contact');
   const foreign = randomUUID();
   await inTenant(
@@ -832,7 +852,7 @@ test('a coding keeps who was paid and what for, through undo, and proposes them 
      VALUES ('${theirs}', '${foreign}', 'Elsewhere', '', '', '{}', '', 1)`,
     theirs,
   );
-  const crossed = await shownPlan(server, mine, first, parts, { contact: { id: foreign } });
+  const crossed = await shownPlan(server, { tenant: mine, line: first, parts, maxAgeDays: 4, about: { contact: { id: foreign } } });
   assert.equal('refused' in crossed && crossed.refused[0].code, 'no_contact');
   const later = await saveCoding(server, mine, first, parts, who, { contact: { name: 'Second Payee' } });
   assert.ok('id' in later, JSON.stringify(later));

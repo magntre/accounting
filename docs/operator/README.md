@@ -45,14 +45,16 @@ argument.
 | `users add --tenant T --provider P --name N` | Adds a user and prints a one-time code. |
 | `users code --tenant T --user U` | Prints a new code for a user who is neither linked nor disabled. |
 | `users list --tenant T` | Lists the users, and who linked. |
-| `users unlink --tenant T --user U` | Removes the link to the sign-in account and signs the user out. |
-| `users disable --tenant T --user U` | Shuts the user out for good. |
+| `users unlink --tenant T --user U` | Removes the link to the sign-in account, signs the user out and ends their [assistant connections](browser-interface.md#ai-assistants). |
+| `users disable --tenant T --user U` | Shuts the user out for good, assistant connections included. |
 | `users reseal --tenant T` | Seals the authenticator secrets under the first key of the key file, to [change the key](../../deploy/README.md#the-web-server). |
+| `assistants list --tenant T` | Lists the [assistant connections](browser-interface.md#ai-assistants). |
+| `assistants withdraw --tenant T --connection ID` | Ends one of them. |
 
 Every command but `migrate` runs the checks of `check` first. `setup`, `accounts
 import`, `opening-balances`, `reverse`, `outbox deliver`, `tax post-rounding` and the `users` commands
-that change something accept `--by NAME`, as do `books export`, `books name`, the `bank` commands that change something, `open-items supply-info`, `tax set`, `tax mark-external`, `accounts role` and `gateways set`.
-Only the `users` commands, `setup` with `--name`, `books name`, `tax set`, `accounts role`, `gateways set`, `tax mark-external`, `tax post-rounding`, `open-items supply-info`, `books export`, `bank code`, `bank undo`,
+that change something accept `--by NAME`, as do `books export`, `books name`, the `bank` commands that change something, `open-items supply-info`, `tax set`, `tax mark-external`, `accounts role`, `gateways set` and `assistants withdraw`.
+Only the `users` commands, `assistants withdraw`, `setup` with `--name`, `books name`, `tax set`, `accounts role`, `gateways set`, `tax mark-external`, `tax post-rounding`, `open-items supply-info`, `books export`, `bank code`, `bank undo`,
 `bank import`, `bank remove-upload`, `bank exclude`, `bank include`, `bank same` and `bank different`
 record it so far. New Zealand and NZD are the only country and
 home currency so far. Running `setup` again with the same values does nothing;
@@ -92,8 +94,9 @@ Moved to [GST returns](gst-returns.md).
 
 | Route | Takes and answers |
 | --- | --- |
-| `GET /api/sales/invoices`, `GET /api/purchases/bills` | The open ones: owing something, or with a payment that is not in the books. `before`: the `next` of the page before. Answers `documents`, newest document date first and up to 100 a page, each with `id`, `number`, `party`, `date`, `dueDate`, `sent` (another system sends it), `currency`, `decimals`, `total`, `paid`, `owing` and `notBooked`. |
-| `GET /api/sales/invoices/{id}`, `GET /api/purchases/bills/{id}` | The same fields, paid ones included, and `payments`: `date`, `amount`, `from` (`bank` for a coded bank line, `sender` for the system that sent the invoice) and `booked`: `booked`, `pending`, `not_booked` or `reversed`. |
+| `GET /api/sales/invoices`, `GET /api/purchases/bills` | `show`: `open` (left out: the same), `paid` or `all`. Open means owing something, or with a payment that is not in the books; paid is every other one. `search`: up to 100 characters of the number or of the name, case ignored. `before`: the `next` of the page before, sent with the same `show` and `search`. Answers `documents`, newest document date first and up to 100 a page, each with `id`, `number`, `party`, `date`, `dueDate`, `sent` (another system sends it), `currency`, `decimals`, `total`, `paid`, `owing` and `notBooked`. |
+| `GET /api/sales/invoices/{id}`, `GET /api/purchases/bills/{id}` | The same fields, paid ones included, and `payments`: `date`, `amount`, `from` (`bank` for a coded bank line, `sender` for the system that sent the invoice) and `booked`: `booked`, `pending`, `not_booked` or `reversed`; also `lines`, `bankLine`, `refusal`, `booking` and `actions`, what the signed-in user can do with it now. |
+| `POST`, `GET /api/sales/invoices/{id}/files`, `POST .../files/{file}/remove`, and the same under `/api/purchases/bills/{id}` | The files on an invoice or a bill, as on a bank line below. |
 | `POST /api/purchases/drafts` | Makes a draft bill, which posts nothing. JSON `id`, a new UUID of the sender's, and any of `supplier`, `number`, `date`, `dueDate`, `currency`, `reference`, `note` and `lines`, up to 100, each with any of `description`, `account`, `amount` and `tax`, in minor units as strings, and `taxCode`. Answers the draft with its `revision`. Sent again unchanged it answers the same; 409 for an `id` that is taken otherwise or discarded. |
 | `GET /api/purchases/drafts`, `GET /api/purchases/drafts/{id}` | The drafts not discarded, newest made first and up to 100 a page; `after`: the `next` of the page before. One draft by its `id`. |
 | `POST /api/purchases/drafts/{id}` | The whole draft again, with the `revision` that was read. 409 when somebody changed it meanwhile. |
@@ -102,9 +105,12 @@ Moved to [GST returns](gst-returns.md).
 
 The sales routes need `sales.read` and the purchase routes `purchases.read`,
 which the owner holds; without it the answer is 403. The `POST` routes of
-draft bills need `purchases.drafts.write`, which the owner holds too. `owing` is `total` less
-`paid`, below zero when more than the total was paid. A list refuses a `before`
-that does not read as a `next` with `bad_request` (400); the `next` of one list
+draft bills need `purchases.drafts.write`, which the owner holds too. Listing the
+files of an invoice or a bill needs `files.read` instead, adding one
+`documents.files.add` and removing one `documents.files.remove`, all the owner's.
+`owing` is `total` less `paid`, below zero when more than the total was paid. A list refuses a `before`
+that does not read as a `next`, a `show` it does not know and a `search` that is
+too long or holds a control character with `bad_request` (400); the `next` of one list
 means nothing to the other. One request looks through at most
 1,000 invoices or bills, paid ones too, so a page can hold fewer than 100, even
 none, and still have a `next`: the list ends where `next` is `null`. An id that is no invoice, or no
@@ -403,10 +409,12 @@ card, in the books' home currency unless `--currency` says `EUR` or `USD`. No
 account number is kept.
 
 A foreign currency account needs an account of the chart that has no postings.
-Its statements are read in its currency. Coding its lines and entering its
-opening balance are not built yet, and are refused. Once it holds lines, do not
-go back to a version from before foreign currency accounts: that version would
-code them as home money.
+Its statements are read in its currency, and its lines are coded as
+[foreign money](#lines-in-a-foreign-currency). Entering its opening balance is
+not built yet, and is refused. Once it holds lines, do not go back to a version
+from before foreign currency accounts: that version would code them as home
+money. Once one of those lines is coded, do not go back to a version from before
+their coding either: its undo would leave the carried value behind.
 
 All bank accounts of the books start on the same first date, the first day whose
 lines count. Enter the opening balances first: that date is then the day after
@@ -608,6 +616,33 @@ A new tax setting starts after the last date with live tax or in a recorded
 period.
 If the ledger does not answer, the posting stays `pending` and `outbox deliver`
 sends it.
+
+### Lines in a foreign currency
+
+The parts of a line in EUR or USD are in that currency and add up to the line.
+The bank account keeps the currency, the other accounts are booked in the home
+currency, and the account with the role `fx_clearing` holds both sides. Set that
+role and `fx_result` first. The parts are converted at the
+[rate](#exchange-rates) of the line's date as a running total, so together they
+are worth exactly what the line is, and a part may differ by a cent from its own
+conversion. The tax is worked out on the home amounts.
+
+Money in is carried at that value. Money out gives up the average value of what
+the account holds up to the line's date, and the difference from the value of the
+parts goes to `fx_result`. A payment that empties the account takes all the value
+it still carries. If a line found late would, at the average up to its date, take
+all the value while money stays, it takes the average of what is held now. Code
+money in before what was paid from it: money out
+beyond what the account holds on the line's date or any day after is refused, as
+an overdraft is not built. Money out
+is also refused while money in, or the undo of a payment, dated up to the line's
+date still waits for the ledger, as the average is not yet known: `outbox deliver`
+sends it. Money the
+ledger refused, or holds differently (`conflicted` in `outbox list`), is not
+counted as held. `bank undo` of money in is refused when it would
+leave the account short on any day since, as it has been paid out: undo the
+payment first. Paying an invoice or bill, and coding to a gateway
+clearing account, are not built for these lines and are refused.
 
 ## Exchange rates
 

@@ -64,8 +64,18 @@ const bankLine = {
 const rate = { currency: 'USD', date: '2026-04-02', quoted: '1.6', quote: 'home_per_foreign', source: 'typed', number: 1 };
 const attached = { id: 'c0000000-0000-4000-8000-000000000001', name: 'bill.pdf', type: 'application/pdf', bytes: 8, addedAt: '2026-04-02T00:00:00.000Z' };
 let inserted: unknown[] = [];
+const connection = {
+  id: 'ab'.repeat(32),
+  client: 'https://assistant.example/client',
+  user: 'Sam',
+  resources: { books: 'books.reports books.bank' },
+  issued: 1_000,
+  ends: new Date('2026-07-01T00:00:00Z'),
+};
 const client = {
   query: async (text: string, values?: unknown[]) => {
+    if (text.startsWith('SELECT encode(g.grant_sha256')) return { rows: values![4] && values![4] !== connection.id ? [] : [{ ...connection }] };
+    if (text.startsWith('SELECT id FROM assistant_clients')) return { rows: [{ id: bankAccount.id }] };
     if (text.startsWith('SELECT tenant_id FROM sessions')) return { rows: [{ tenant_id: tenant }] };
     if (text.startsWith('SELECT u.id, u.source')) return { rows: [] };
     if (text.startsWith('SELECT u.id')) return { rows: [{ user, name: 'Sam', role: 'owner', live: true }] };
@@ -231,6 +241,8 @@ test('every route is listed with its permission', () => {
     ['GET /api/assistants/requests/:request/details', 'assistants.allow'],
     ['POST /api/assistants/requests/:request/allow', 'assistants.allow'],
     ['POST /api/assistants/requests/:request/cancel', 'assistants.allow'],
+    ['GET /api/assistants/connections', 'assistants.read'],
+    ['DELETE /api/assistants/connections/:id', 'assistants.withdraw'],
     ['GET /api/accounts', 'accounts.read'],
     ['POST /api/accounts/import', 'accounts.import'],
     ['GET /api/opening', 'opening.read'],
@@ -763,6 +775,28 @@ test('rates are read by currency, and a file is checked before anything is writt
   assert.deepEqual(codeOf(await post('l', '?confirm=yes', '')), [400, 'bad_request']);
 });
 
+test('connections are listed and withdrawn by their id', async () => {
+  const first = web;
+  web = await start(database);
+  try {
+    const own = { ...json, cookie: `__Host-session=${'T'.repeat(43)}` };
+    const path = '/api/assistants/connections';
+    const { resources, issued, ends, ...named } = connection;
+    assert.deepEqual(JSON.parse((await send('GET', path, own)).body), {
+      connections: [{ ...named, scopes: ['books.reports', 'books.bank'], allowed: '1970-01-01T00:16:40.000Z', ends: ends.toISOString() }],
+    });
+    assert.equal((await send('DELETE', `${path}/${connection.id}`, { ...own, cookie: `__Host-session=${'S'.repeat(43)}` })).status, 204);
+    assert.deepEqual(recorded.at(-1)!.slice(3, 8), [user, null, 'assistant_withdrawn', bankAccount.id, 'by_user']);
+    for (const [name, id] of [['R', 'cd'.repeat(32)], ['Q', 'no-id']] as const) {
+      const other = { ...own, cookie: `__Host-session=${name.repeat(43)}` };
+      assert.deepEqual(codeOf(await send('DELETE', `${path}/${id}`, other)), [404, 'not_found'], id);
+    }
+  } finally {
+    await web.close();
+    web = first;
+  }
+});
+
 test('a request to allow an assistant is forwarded to its page and answered only to its own browser', async (t) => {
   const asking = '/api/assistants/requests/abc';
   assert.deepEqual(codeOf(await send('GET', asking)), [404, 'not_found']);
@@ -1055,6 +1089,12 @@ function unsent(method: string, path: string, headers: Record<string, string>): 
     sent.flushHeaders();
   });
 }
+
+test('a list of documents is narrowed only by what it knows', async () => {
+  const listed = async (query: string) => (await send('GET', `/api/sales/invoices?${query}`, asSession(`list-${query.length}`))).status;
+  for (const query of ['show=all&search=acme', `search=${'y'.repeat(100)}`]) assert.equal(await listed(query), 200);
+  for (const query of ['show=due', 'show=all&show=paid', `search=${'x'.repeat(101)}`, 'search=%00']) assert.equal(await listed(query), 400);
+});
 
 test('the files of an invoice are sought among invoices, those of a bill among bills', async () => {
   for (const [path, kind] of [['sales/invoices', 'invoice'], ['purchases/bills', 'bill']] as const) {
