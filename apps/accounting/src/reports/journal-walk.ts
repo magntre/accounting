@@ -35,13 +35,35 @@ function summed(lines: JournalLine[]): string {
 const endless = (gave: string, account: string, ledgerId: string) =>
   new Error(`the ledger gave ${gave} for account ${account} of ledger ${ledgerId}: the journal was not read`);
 
-async function linesOf(ledger: Reads, tenant: string, ledgerId: string, account: string): Promise<JournalLine[]> {
+type Kept = <Text extends string>(text: Text) => Text;
+
+function keeper(): Kept {
+  const held = new Map<string, string>();
+  return <Text extends string>(text: Text): Text => {
+    const found = held.get(text) as Text | undefined;
+    if (found !== undefined) return found;
+    held.set(text, text);
+    return text;
+  };
+}
+
+async function linesOf(ledger: Reads, tenant: string, ledgerId: string, account: string, kept: Kept): Promise<JournalLine[]> {
   const lines: JournalLine[] = [];
   let page = '';
   for (let pages = 0; pages < pageLimit; pages += 1) {
     const asked = { from_date: earliest, to_date: last, page_size: pageSize, page_token: page };
     const found = await ledger.listAccountLines(tenant, ledgerId, account, asked);
-    for (const line of found.lines) lines.push({ ...line, account_id: account });
+    for (const { entry_id, entry_external_id, posting_date, side, amount, currency } of found.lines) {
+      lines.push({
+        entry_id: kept(entry_id),
+        entry_external_id: kept(entry_external_id),
+        posting_date: kept(posting_date),
+        side: kept(side),
+        amount: kept(amount),
+        currency: kept(currency),
+        account_id: account,
+      });
+    }
     if (!found.next_page_token) return lines;
     if (found.next_page_token === page) throw endless('the same page again', account, ledgerId);
     page = found.next_page_token;
@@ -54,8 +76,9 @@ export async function walkJournal(ledger: Reads, tenant: string, ledgerId: strin
   for (let attempt = 1; attempt <= attempts; attempt += 1) {
     const { rows } = await totals();
     const lines: JournalLine[] = [];
+    const kept = keeper();
     for (const account of new Set(rows.map(({ account_id }) => account_id))) {
-      for (const line of await linesOf(ledger, tenant, ledgerId, account)) lines.push(line);
+      for (const line of await linesOf(ledger, tenant, ledgerId, account, kept)) lines.push(line);
     }
     if (totalsOf((await totals()).rows) !== totalsOf(rows)) continue;
     if (summed(lines) !== totalsOf(rows)) throw new Error('the lines the ledger listed do not add up to its balances');

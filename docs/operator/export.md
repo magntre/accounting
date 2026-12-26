@@ -73,6 +73,10 @@ balances, for when the ledger is gone. The manifest says under `ledger` whether 
 `postingsNotBooked` there are: bookings the books do not show as booked. The journal is what
 the ledger holds, so one of them is in it only if the ledger took it and the books have not heard yet.
 
+The whole journal is held in memory while the archive is written: allow about 1 GB of
+memory for each million lines of journal. In a trial with invented lines, without a ledger,
+500,000 took about 400 MB.
+
 ## Keep the file safe
 
 The command creates the file itself, readable by its owner alone, refuses to

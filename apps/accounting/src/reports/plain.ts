@@ -12,7 +12,7 @@ import {
 import { formatAmount, knownCurrency } from '../money.ts';
 import { recordHeader, recordRows } from '../tax/record-csv.ts';
 import { recordColumns, recordedReturns, returnOn } from '../tax/record.ts';
-import { balanceDays, journalFacts, journalRows, trialBalanceRows, type Account } from './journal-file.ts';
+import { balanceDays, journalFacts, journalOrder, journalRows, journalSaid, trialBalanceRows, type Said, type Account } from './journal-file.ts';
 import type { JournalLine } from './journal-walk.ts';
 import type { BalanceMonth } from './years.ts';
 import { everyOpenOn } from './owed.ts';
@@ -232,8 +232,14 @@ function* parts(file: Pick<Described, 'name' | 'columns'>, rows: Cell[][]) {
 }
 
 async function* fromLedger(client: PoolClient, tenant: string, { lines, began }: Booked) {
-  const { accounts, said, today, history } = await journalFacts(client, tenant, lines, began);
-  yield* parts(journalFile, journalRows(lines, accounts, said, money, unit));
+  const { accounts, today, history } = await journalFacts(client, tenant, began);
+  const sorted = journalOrder(lines, accounts);
+  const block = 10 * partRows;
+  let said: Said[] = [];
+  for (let from = 0; from === 0 || from < sorted.length; from += partRows) {
+    if (from % block === 0) said = await journalSaid(client, tenant, sorted.slice(from, from + block));
+    yield part(journalFile, from / partRows + 1, journalRows(sorted.slice(from, from + partRows), accounts, said, money, unit));
+  }
   yield* trialBalanceParts(lines, accounts, today, history);
 }
 

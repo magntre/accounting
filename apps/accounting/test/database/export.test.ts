@@ -242,6 +242,34 @@ test('the readable files follow the books: names for ids, unpaid documents, the 
        VALUES ($1, gen_random_uuid(), 'invoice', $2, '2027-03-12')`,
       invoiceKey,
     );
+    const paid = randomUUID();
+    await add(
+      `INSERT INTO postings (tenant_id, id, kind, external_id, posting_date)
+       VALUES ($1, $2, 'payment', 'acc:pay/example', '2027-03-13')`,
+      paid,
+    );
+    await add("UPDATE postings SET state = 'booked', entry_id = 'e2' WHERE tenant_id = $1 AND id = $2", paid);
+    await add(
+      `INSERT INTO invoice_payments (tenant_id, gateway, payment_id, document_id, posting_id, paid_on, amount)
+       VALUES ($1, 'example', 'p1', $2, $3, '2027-03-13', 1150)`,
+      removed,
+      paid,
+    );
+    const [matched, match] = [randomUUID(), randomUUID()];
+    await add(
+      `INSERT INTO postings (tenant_id, id, kind, external_id, posting_date)
+       VALUES ($1, $2, 'bank', 'acc:bank/example', '2027-04-02')`,
+      matched,
+    );
+    await add("UPDATE postings SET state = 'booked', entry_id = 'e3' WHERE tenant_id = $1 AND id = $2", matched);
+    await add(
+      `INSERT INTO bank_matches (tenant_id, id, line_id, line_version, posting_id)
+       VALUES ($1, $2, $3, 2, $4)`,
+      match,
+      line,
+      matched,
+    );
+    await add('INSERT INTO allocations VALUES ($1, $2, 1, $3, 500)', match, removed);
     await add('UPDATE accounts SET ledger_account_id = $2 WHERE tenant_id = $1', 'cheque');
   });
   const booked = (side: 'SIDE_DEBIT' | 'SIDE_CREDIT') => ({
@@ -257,7 +285,9 @@ test('the readable files follow the books: names for ids, unpaid documents, the 
   const work = async (chunks: AsyncGenerator<Buffer>) => {
     for await (const part of chunks) parts.push(part);
   };
-  const journal = { lines: [booked('SIDE_DEBIT')], unchanged: async () => true };
+  const payment = { ...booked('SIDE_DEBIT'), entry_id: 'e2', entry_external_id: 'acc:pay/example', posting_date: '2027-03-13' };
+  const coded = { ...booked('SIDE_DEBIT'), entry_id: 'e3', entry_external_id: 'acc:bank/example', posting_date: '2027-04-02' };
+  const journal = { lines: [booked('SIDE_DEBIT'), payment, coded], unchanged: async () => true };
   await assert.rejects(snapshot(server, tenant, new Date(), work, { ...journal, unchanged: async () => false }), /run it again/);
   await snapshot(server, tenant, new Date('2027-05-10'), work, journal);
   const found = entries(Buffer.concat(parts));
@@ -290,8 +320,12 @@ test('the readable files follow the books: names for ids, unpaid documents, the 
   assert.equal(header('7-journal'), 'date,entry,account code,account name,description,contact,document,currency,debit,credit');
   assert.equal(header('8-trial-balances'), 'date,account code,account name,currency,debit,credit');
   assert.deepEqual(manifest.ledger, { included: true, postingsNotBooked: 1 });
-  assert.deepEqual(rows('7-journal'), ['2027-03-12,e1,100,Cheque,invoice,Example Customer,invoice INV-7,NZD,11.50,']);
-  assert.deepEqual(rows('8-trial-balances'), ['2027-05-10,100,Cheque,NZD,11.50,']);
+  assert.deepEqual(rows('7-journal'), [
+    '2027-03-12,e1,100,Cheque,invoice,Example Customer,invoice INV-7,NZD,11.50,',
+    '2027-03-13,e2,100,Cheque,payment,Example Customer,invoice INV-8,NZD,11.50,',
+    '2027-04-02,e3,100,Cheque,Example payment,Example Customer,invoice INV-8,NZD,11.50,',
+  ]);
+  assert.deepEqual(rows('8-trial-balances'), ['2027-05-10,100,Cheque,NZD,34.50,']);
   const listed: { name: string; sha256: string }[] = manifest.plain;
   assert.deepEqual(listed.map(({ name }) => name), [...found.keys()].filter((name) => name.startsWith('plain/')));
   for (const { name, sha256 } of listed) assert.equal(createHash('sha256').update(found.get(name)!).digest('hex'), sha256);

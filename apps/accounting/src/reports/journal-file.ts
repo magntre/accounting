@@ -11,6 +11,15 @@ export type Said = { key: string; description: string; contacts: string; documen
 
 const order = (left: string, right: string) => (left < right ? -1 : left > right ? 1 : 0);
 
+export function journalOrder(lines: JournalLine[], accounts: Account[]): JournalLine[] {
+  const codes = new Map(accounts.map((account) => [account.ledgerAccount, account.code]));
+  const code = (line: JournalLine) => codes.get(line.account_id) ?? '';
+  return lines.toSorted(
+    (a, b) =>
+      order(a.posting_date, b.posting_date) || order(a.entry_id, b.entry_id) || order(b.side, a.side) || order(code(a), code(b)),
+  );
+}
+
 export function journalRows(
   lines: JournalLine[],
   accounts: Account[],
@@ -20,29 +29,23 @@ export function journalRows(
 ): Cell[][] {
   const named = new Map(accounts.map((account) => [account.ledgerAccount, account]));
   const about = new Map(said.map((posted) => [posted.key, posted]));
-  const code = (line: JournalLine) => named.get(line.account_id)?.code ?? '';
-  return lines
-    .toSorted(
-      (a, b) =>
-        order(a.posting_date, b.posting_date) || order(a.entry_id, b.entry_id) || order(b.side, a.side) || order(code(a), code(b)),
-    )
-    .map((line) => {
-      const posted = about.get(line.entry_external_id);
-      const amount = money(BigInt(line.amount), line.currency);
-      const debit = line.side === 'SIDE_DEBIT';
-      return [
-        line.posting_date,
-        line.entry_id,
-        code(line),
-        named.get(line.account_id)?.name ?? '',
-        posted?.description ?? '',
-        posted?.contacts ?? '',
-        posted?.documents ?? '',
-        unit(line.currency),
-        debit ? amount : '',
-        debit ? '' : amount,
-      ];
-    });
+  return lines.map((line) => {
+    const posted = about.get(line.entry_external_id);
+    const amount = money(BigInt(line.amount), line.currency);
+    const debit = line.side === 'SIDE_DEBIT';
+    return [
+      line.posting_date,
+      line.entry_id,
+      named.get(line.account_id)?.code ?? '',
+      named.get(line.account_id)?.name ?? '',
+      posted?.description ?? '',
+      posted?.contacts ?? '',
+      posted?.documents ?? '',
+      unit(line.currency),
+      debit ? amount : '',
+      debit ? '' : amount,
+    ];
+  });
 }
 
 export function balanceDays(first: string, today: string, history: readonly BalanceMonth[]): string[] {
@@ -88,9 +91,11 @@ const saidOf = `WITH asked AS (
     FROM postings p JOIN postings o ON o.tenant_id = p.tenant_id AND o.id = coalesce(p.reverses_posting_id, p.id)
     WHERE p.tenant_id = $1 AND p.external_id = ANY($2) AND p.state IN ('booked', 'pending')),
   linked AS (
-    SELECT m.posting_id, l.document_id FROM bank_matches m
-      JOIN allocations l ON l.tenant_id = m.tenant_id AND l.match_id = m.id WHERE m.tenant_id = $1
-    UNION ALL SELECT posting_id, document_id FROM invoice_payments WHERE tenant_id = $1
+    SELECT m.posting_id, l.document_id FROM asked a
+      JOIN bank_matches m ON m.tenant_id = a.tenant_id AND m.posting_id = a.id
+      JOIN allocations l ON l.tenant_id = m.tenant_id AND l.match_id = m.id
+    UNION ALL SELECT p.posting_id, p.document_id FROM asked a
+      JOIN invoice_payments p ON p.tenant_id = a.tenant_id AND p.posting_id = a.id
     UNION ALL SELECT posting_id, document_id FROM credit_notes WHERE tenant_id = $1
     UNION ALL SELECT a.id, d.id FROM asked a JOIN documents d ON d.tenant_id = $1
       AND a.external_id = 'acc:inv/' || left(encode(sha256(convert_to(d.source_id, 'UTF8')), 'hex'), 32) || '/1'
@@ -108,17 +113,21 @@ const saidOf = `WITH asked AS (
   LEFT JOIN documents d ON d.tenant_id = a.tenant_id AND d.id = k.document_id
   GROUP BY a.key, a.reversal, a.kind, v.description, j.reason`;
 
-export async function journalFacts(client: PoolClient, tenant: string, lines: JournalLine[], began: Date) {
+export async function journalFacts(client: PoolClient, tenant: string, began: Date) {
   const accounts = await client.query<Account>(
     `SELECT ledger_account_id AS "ledgerAccount", code, name FROM accounts
      WHERE tenant_id = $1 AND ledger_account_id IS NOT NULL`,
     [tenant],
   );
-  const said = await client.query<Said>(saidOf, [tenant, [...new Set(lines.map((line) => line.entry_external_id))]]);
   const { rows } = await client.query<{ timeZone: string }>(
     'SELECT time_zone AS "timeZone" FROM books WHERE tenant_id = $1',
     [tenant],
   );
   const history = await balanceDates(client, tenant);
-  return { accounts: accounts.rows, said: said.rows, today: today(rows[0]!.timeZone, began), history };
+  return { accounts: accounts.rows, today: today(rows[0]!.timeZone, began), history };
+}
+
+export async function journalSaid(client: PoolClient, tenant: string, lines: JournalLine[]): Promise<Said[]> {
+  const said = await client.query<Said>(saidOf, [tenant, [...new Set(lines.map((line) => line.entry_external_id))]]);
+  return said.rows;
 }
