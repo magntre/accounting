@@ -98,7 +98,7 @@ held. Money a gateway holds in EUR or USD cannot yet be coded out of its account
 
 With opening balances booked, an invoice billed on or before the opening date is
 not booked again. One paid in full by that date is only kept. One open then must be
-among the [open items](README.md#open-invoices-and-bills) under the same number and currency,
+among the [open items](open-items.md#open-invoices-and-bills) under the same number and currency,
 with an open amount that
 is its total less what was paid by that date, and with no bank line paying it: its
 later payments are booked against that entry. Otherwise it is held.
