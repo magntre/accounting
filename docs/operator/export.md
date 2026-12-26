@@ -1,7 +1,15 @@
 # Export everything
 
+The export is written into a folder of the server, so it takes the longer form of
+the `books` command under [Books](../../deploy/README.md#books), with the folder
+mounted. `<folder>` is the full path of a folder that exists and that the
+container's user (uid 1000) can write to, and `<tenant>` is the id in
+`$MAGNTRE_HOME/tenant`. `books` is written twice after the options: first the
+service, then the first word of the command's name.
+
 ```sh
-docker run --rm <settings> -v <folder>:/export accounting books export --tenant <tenant> --out /export/books.zip
+docker compose -p magntre --env-file "$MAGNTRE_HOME/images.env" -f deploy/compose.yaml \
+  run --rm -T -v <folder>:/export books books export --tenant <tenant> --out /export/books.zip
 ```
 
 `books export` writes a zip of CSV files of
