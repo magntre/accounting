@@ -4,7 +4,7 @@ import { isTenant as isUuid, type Database } from '../database/database.ts';
 import { keyOf } from '../invoices/booking.ts';
 import { decimalsOf } from '../money.ts';
 import { openPage, type Stored } from '../reports/owed.ts';
-import { recordSupply, undoCodings, type Permission } from '../web/permissions.ts';
+import { addDocumentFiles, recordSupply, removeDocumentFiles, undoCodings, type Permission } from '../web/permissions.ts';
 import type { Kind } from './items.ts';
 
 const documentsAPage = 100;
@@ -74,7 +74,7 @@ type Line = {
   gross: string;
 };
 
-type Facts = Held & { sourceId: string | null; supplyWanted: boolean };
+type Facts = Held & { sourceId: string | null; supplyWanted: boolean; filed: boolean };
 
 const booked = `CASE
     WHEN EXISTS (SELECT FROM postings r WHERE r.tenant_id = p.tenant_id AND r.reverses_posting_id = p.id AND r.state = 'booked') THEN 'reversed'
@@ -85,7 +85,8 @@ const facts = `SELECT d.id, d.kind, d.number, d.party, d.document_date::text AS 
     d.currency, d.source_id AS "sourceId", d.source_id IS NOT NULL AS sent, coalesce(sum(l.gross), 0)::text AS total,
     d.kind = 'bill'
       AND EXISTS (SELECT FROM tax_rows t WHERE t.tenant_id = d.tenant_id AND t.document_id = d.id AND t.supply_info <> 'held')
-      AND NOT EXISTS (SELECT FROM supply_information i WHERE i.tenant_id = d.tenant_id AND i.document_id = d.id) AS "supplyWanted"
+      AND NOT EXISTS (SELECT FROM supply_information i WHERE i.tenant_id = d.tenant_id AND i.document_id = d.id) AS "supplyWanted",
+    EXISTS (SELECT FROM file_links k WHERE k.tenant_id = d.tenant_id AND k.document_id = d.id AND k.removed_at IS NULL) AS filed
   FROM documents d LEFT JOIN document_lines l ON l.tenant_id = d.tenant_id AND l.document_id = d.id
   LEFT JOIN sent_invoices s ON s.tenant_id = d.tenant_id AND s.source_id = d.source_id
   WHERE d.tenant_id = $1 AND d.id = $2 AND d.kind = $3 AND d.removed_at IS NULL
@@ -119,12 +120,15 @@ export function actionsOf(
   may: (permission: Permission) => boolean,
   payments: Pick<DocumentPayment, 'from' | 'booked'>[],
   supplyWanted: boolean,
+  filed: boolean,
 ): DocumentDetail['actions'] {
   const actions: DocumentDetail['actions'] = [];
   if (may(undoCodings) && payments.some((payment) => payment.from === 'bank' && payment.booked === 'booked')) {
     actions.push('undo_payment');
   }
   if (may(recordSupply) && supplyWanted) actions.push('supply_information');
+  if (may(addDocumentFiles)) actions.push('add_file');
+  if (may(removeDocumentFiles) && filed) actions.push('remove_file');
   return actions;
 }
 
@@ -139,7 +143,7 @@ export async function documentDetail(
   return database.withTenant(tenant, async (client) => {
     const found = await client.query<Facts>(facts, [tenant, id, kind]);
     if (!found.rows.length) return undefined;
-    const { sourceId, supplyWanted, ...held } = found.rows[0];
+    const { sourceId, supplyWanted, filed, ...held } = found.rows[0];
     const lines = (await client.query<Line>(lineRows, [tenant, id])).rows;
     const payments = (await client.query<Payment>(paymentRows, [tenant, id])).rows;
     const posted = sourceId === null || kind !== 'invoice'
@@ -178,7 +182,7 @@ export async function documentDetail(
       })),
       credits: [],
       booking: posted ?? { state: 'none', refusal: null },
-      actions: actionsOf(may, payments, supplyWanted),
+      actions: actionsOf(may, payments, supplyWanted, filed),
     };
   });
 }

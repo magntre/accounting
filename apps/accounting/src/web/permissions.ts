@@ -28,6 +28,8 @@ export const importBankFile = 'bank.file.import';
 export const readFiles = 'files.read';
 export const addLineFiles = 'bank.lines.files.add';
 export const removeLineFiles = 'bank.lines.files.remove';
+export const addDocumentFiles = 'documents.files.add';
+export const removeDocumentFiles = 'documents.files.remove';
 export const readTrialBalance = 'reports.trial_balance.read';
 export const exportTrialBalance = 'reports.trial_balance.export';
 export const readAccountLines = 'reports.account_lines.read';
@@ -92,6 +94,8 @@ const owner = [
   readFiles,
   addLineFiles,
   removeLineFiles,
+  addDocumentFiles,
+  removeDocumentFiles,
   readTrialBalance,
   exportTrialBalance,
   readAccountLines,
