@@ -33,7 +33,7 @@ test('a journal is found in the list and undone by keyboard after unlocking', as
   });
 
   await page.goto('/settings/journals');
-  await expect(page.getByText('Refused: the period is locked, up to 31 Jan 2026').filter({ visible: true })).toBeVisible();
+  await expect(page.getByText('Refused: the period is closed, up to 31 Jan 2026').filter({ visible: true })).toBeVisible();
   await page.getByRole('link', { name: 'Year end accrual' }).press('Enter');
   await page.getByRole('button', { name: 'Undo this journal' }).press('Enter');
   await expect(page.getByRole('button', { name: 'Keep it' })).toBeVisible();
@@ -43,7 +43,7 @@ test('a journal is found in the list and undone by keyboard after unlocking', as
   await expect(page.getByRole('button', { name: 'Undo journal' })).toBeFocused();
   expect(await accessibilityFaults(page)).toEqual([]);
   await page.getByRole('button', { name: 'Undo journal' }).press('Enter');
-  await expect(page.getByText('The books did not take the reversal (the period is locked, up to 31 Mar 2026)')).toBeVisible();
+  await expect(page.getByText('The books did not take the reversal (the period is closed, up to 31 Mar 2026)')).toBeVisible();
   await page.getByRole('button', { name: 'Undo this journal' }).press('Enter');
   await page.getByRole('button', { name: 'Undo journal' }).press('Enter');
   await expect(page.getByText('Undone.')).toBeVisible();
@@ -74,7 +74,7 @@ test('a journal is written by keyboard, and nothing typed is lost when journals 
   });
 
   await page.goto('/settings/journals');
-  await expect(page.getByText('Refused: the period is locked, up to 31 Jan 2026').filter({ visible: true })).toBeVisible();
+  await expect(page.getByText('Refused: the period is closed, up to 31 Jan 2026').filter({ visible: true })).toBeVisible();
   await page.getByRole('link', { name: 'Write a journal' }).press('Enter');
   await expect(page.getByRole('button', { name: 'Unlock for 15 minutes' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Check journal' })).toHaveCount(0);

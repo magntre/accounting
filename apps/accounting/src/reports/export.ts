@@ -25,7 +25,7 @@ function unbooked({ count, postings }: Unsettled): string {
   return [`${count} postings up to this date are not booked in the ledger`, ...faults].filter(Boolean).join('; ');
 }
 
-function notes({ unsettled, final }: Noted, oneMoment = true, openBecause = 'the period is not locked'): string {
+function notes({ unsettled, final }: Noted, oneMoment = true, openBecause = 'the period is not closed'): string {
   const waiting = unbooked(unsettled);
   const open = final ? '' : `not final: ${openBecause}`;
   const piecemeal = oneMoment ? '' : 'accounts of the chart only, read one by one and not at one moment';

@@ -34,7 +34,7 @@ export function profitView(report: ProfitAndLoss, compare: boolean) {
     report.oneMoment ? '' : 'The accounts were read one by one, so something booked meanwhile may be in only part of these figures.',
   ];
   return {
-    title: `${days(report)}. ${report.final ? 'Final: the books are locked for this period.' : 'These figures may still change.'}`,
+    title: `${days(report)}. ${report.final ? 'Final: the books are closed for this period.' : 'These figures may still change.'}`,
     warnings: warnings.filter(Boolean),
     notes: notes.filter(Boolean),
     compared: report.comparedWith !== null,

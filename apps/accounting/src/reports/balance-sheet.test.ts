@@ -139,7 +139,7 @@ test('a difference is shown, and a foreign balance is listed and left out', () =
     unsettled: { count: 0, postings: [] },
   });
   assert.match(csv, /^section,line,box,code,name,currency,amount,previous balance date,change,note\r\n/);
-  assert.match(csv, /\r\n,,,,Assets less liabilities and equity,NZD,4\.00,,,not final: the period is not locked\r\n/);
+  assert.match(csv, /\r\n,,,,Assets less liabilities and equity,NZD,4\.00,,,not final: the period is not closed\r\n/);
   assert.match(csv, /\r\nnot converted,,,200,Account 200,USD,2\.50,/);
 });
 

@@ -27,7 +27,7 @@ export function periodAsked(from: string | undefined, to: string | undefined, fa
 }
 
 export function standing({ final, lockedThrough }: { final: boolean; lockedThrough: string }): string {
-  return final ? `Final: the books are locked to ${formatDay(lockedThrough, 0)}.` : 'These figures may still change.';
+  return final ? `Final: the books are closed through ${formatDay(lockedThrough, 0)}.` : 'These figures may still change.';
 }
 
 export function unsettledNotes({ count, postings }: Unsettled, where = 'these figures'): { refused: string; waiting: string } {

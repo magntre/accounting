@@ -94,6 +94,31 @@ test('a refusal is said in words, and the same note is sent again', async () => 
   assert.equal((sent.at(-1)!.body as { id: string }).id, note);
 });
 
+test('a credit note dated in a locked period is booked on the first open day', async () => {
+  const moved = { ...plan, moved: { bookedOn: '2026-08-01' } };
+  const { api, sent } = answering([200, moved], [200, {}]);
+  const store = filled(api);
+  await store.check(invoice, 2);
+  assert.equal(await store.book(invoice, 2), 'done');
+  assert.equal(sent[1]!.url, `/api/sales/invoices/${invoice}/credits?bookOn=2026-08-01`);
+  await assert.rejects(planCredit(answering([200, { ...plan, moved: {} }]).api, invoice, wanted), ApiError);
+});
+
+test('when what is closed changed, the day is worked out again', async () => {
+  for (const code of ['period_locked', 'book_on']) {
+    const locked = { error: { code: 'refused', details: [{ code, value: '2026-08-01' }] } };
+    const { api, sent } = answering([200, plan], [400, locked], [200, { ...plan, moved: { bookedOn: '2026-08-01' } }]);
+    const store = filled(api);
+    await store.check(invoice, 2);
+    assert.equal(await store.book(invoice, 2), 'here');
+    assert.equal(store.stopped(), 'What is closed has changed since this was worked out, so nothing was booked. Press the button again to see the day.');
+    assert.equal(store.preview().kind, 'none');
+    await store.check(invoice, 2);
+    assert.equal(sent.length, 3);
+    assert.equal(store.step(), 'asking');
+  }
+});
+
 test('the most that can be credited is said as money', () => {
   const most = (value: string, row?: number) => creditStopped(new ApiError(400, 'refused', '', [{ code: 'credit_amount', value, ...(row && { row }) }]), 2, '', 'fallback');
   assert.equal(most('11500', 2), 'Line 2 takes a credit of at most 115.00.');

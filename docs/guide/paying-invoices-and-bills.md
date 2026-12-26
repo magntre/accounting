@@ -29,7 +29,7 @@ the bill under **Purchases**, then **Bills**, and press **Paid another way**.
 
 The payment is listed on the bill as **Other money**. **Take back** beside it
 undoes it: the bill is owed again and the books get a reversing entry. If the
-day is in a locked period, the page offers the first open day instead and the
+day is in a closed period, the page offers the first open day instead and the
 button says so. When the button changes to a later day after you pressed it,
 the cursor moves to **Cancel** or **Keep it**, so pressing Enter again books
 nothing.

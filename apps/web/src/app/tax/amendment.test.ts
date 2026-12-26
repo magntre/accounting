@@ -120,7 +120,7 @@ test('when the lock has changed, the day is asked again and the reason stays', a
   const { store } = answering(refused('period_locked'), [200, { moved: { bookedOn: '2026-05-01' } }]);
   assert.equal(await store.decide('new', { outcome: 'accepted', decidedOn: '2026-04-09' }), false);
   assert.equal(store.moved()?.bookedOn, '2026-05-01');
-  assert.match(store.problem(), /What is locked has changed/);
+  assert.match(store.problem(), /What is closed has changed/);
 });
 
 test('a plan that cannot be read names no day, and the answer is sent without one', async () => {

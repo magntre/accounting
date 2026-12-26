@@ -27,7 +27,7 @@ test('a trial balance is written with its amounts, its foreign rows and its warn
       { ...account, code: null, name: null, type: null, ledgerKey: 'wallet:1', currency: 'XYZ', credit: money('7', 'XYZ') },
     ],
   } as unknown as TrialBalance;
-  const note = '2 postings up to this date are waiting to be booked in the ledger; not final: the period is not locked; accounts of the chart only, read one by one and not at one moment';
+  const note = '2 postings up to this date are waiting to be booked in the ledger; not final: the period is not closed; accounts of the chart only, read one by one and not at one moment';
   assert.deepEqual(trialBalanceCsv(report).split('\r\n'), [
     'code,name,type,currency,debit,credit,note',
     `100,'+Bank,asset,NZD,1100.00,,"${note}"`,
@@ -78,7 +78,7 @@ test('the note of the account lines says what the last page says', () => {
   const page = (final: boolean) =>
     ({ account: { code: '100', name: 'Bank', type: 'asset' }, unsettled, final, lines: [line] }) as unknown as AccountLinesPage;
   const [, first] = accountLinesCsv([page(true), page(false)]).split('\r\n');
-  assert.ok(first.endsWith(',not final: the period is not locked,,,'), first);
+  assert.ok(first.endsWith(',not final: the period is not closed,,,'), first);
 });
 
 test('the month columns of a profit and loss end each row, under the range of the month', () => {

@@ -60,7 +60,7 @@ test('a document page says what is still owed, in the words of its side', () => 
   const counted = { ...detail.lines[0]!, description: 'Catering', quantity: '2', unitPrice: money('10000') };
   const [line] = documentView({ ...detail, lines: [counted] }, 'sales', books).lines;
   assert.deepEqual([line?.what, line?.under], ['Catering', '4000 Sales, Sale with GST, 2 × 100.00']);
-  assert.equal(documentView({ ...detail, booking: { state: 'refused', refusal: 'The period is locked' } }, 'sales', books).refusal, 'The period is locked');
+  assert.equal(documentView({ ...detail, booking: { state: 'refused', refusal: 'The period is closed' } }, 'sales', books).refusal, 'The period is closed');
   assert.equal(documentView({ ...detail, booking: { state: 'refused', refusal: null } }, 'sales', books).refusal, 'the ledger did not take it');
 });
 
@@ -82,7 +82,7 @@ test('money still owed is overdue only after the due day has passed', () => {
   assert.deepEqual(due('2026-08-09'), ['Due 9 Aug, 1 day overdue', true]);
   assert.deepEqual(due('2025-08-10'), ['Due 10 Aug 2025, 365 days overdue', true]);
   assert.deepEqual(due('2026-07-20', '0'), ['Due 20 Jul', false]);
-  assert.deepEqual(due(null), ['No due date, 40 days overdue from its date', true]);
+  assert.deepEqual(due(null), ['No due date, so counted from its date: 40 days overdue', true]);
   assert.deepEqual(due(null, '0'), ['No due date', false]);
 });
 
@@ -93,7 +93,7 @@ test('the due column says the day, and the days overdue apart from it', () => {
   };
   assert.deepEqual(column('2026-07-20'), ['20 Jul', '21 days overdue']);
   assert.deepEqual(column('2026-08-10'), ['10 Aug', '']);
-  assert.deepEqual(column(null), ['No due date', '40 days overdue from its date']);
+  assert.deepEqual(column(null), ['No due date', '40 days overdue']);
 });
 
 test('another currency is named, unknown decimals are not guessed, and a payment not in the books is said', () => {

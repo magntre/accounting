@@ -4,8 +4,8 @@ import type { ApiError } from '../api.ts';
 import type { TaxReturnFiling, TaxReturnRecord, TaxReturns } from '../../../../../libs/api/src/routes.ts';
 
 const refusals: Record<string, string> = {
-  period_locked: 'What is locked has changed since you looked, so nothing was recorded. Check the day shown now, then record it again.',
-  book_on: 'What is locked has changed since you looked, so nothing was recorded. Check the day shown now, then record it again.',
+  period_locked: 'What is closed has changed since you looked, so nothing was recorded. Check the day shown now, then record it again.',
+  book_on: 'What is closed has changed since you looked, so nothing was recorded. Check the day shown now, then record it again.',
   no_preview: 'What this preview listed has changed. Check the figures again, then record it.',
   period_open: 'This period has not ended yet.',
   filed: 'A return for this period is already recorded. It is listed under Recorded returns.',

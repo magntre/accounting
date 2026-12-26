@@ -20,6 +20,9 @@ invoice:
 The invoice then lists it under **Credit notes**. The link is not offered when
 nothing is left to credit, or for an invoice in a foreign currency.
 
+When the books are closed for the date you give, the page says that it is booked
+on the first day that is open, and the button reads **Book it on** with that day.
+
 The same can be done through the API, with
 `POST /api/sales/invoices/{id}/credits`:
 
@@ -57,10 +60,10 @@ drops by the credit, in **Invoices**, in Lines to code and in the report of what
 is owed from the date of the credit note, or from the day it is booked when
 that is later.
 
-A `date` in a locked period is booked on the first open day, the day after the
-lock, and only when you name that day: the plan answers it in `moved.bookedOn`,
+A `date` in a closed period is booked on the first open day, the day after the
+close, and only when you name that day: the plan answers it in `moved.bookedOn`,
 and booking sends it as `?bookOn=`. The credit note keeps its own date, and what
-is owed changes from the day it is booked, so reports of the locked period stay
+is owed changes from the day it is booked, so reports of the closed period stay
 as they are. A plan whose `warnings` hold `likely_credit` found a credit note of
 this invoice with the same lines and amounts: check that you are not entering it
 twice.

@@ -33,5 +33,5 @@ test('the report says what its figures depend on', () => {
   const onTheWay = trialBalanceView({ ...report, unsettled: { count: 1, postings: [{ key: 'k', date: '2026-03-30', state: 'pending', refusal: null }] } });
   assert.deepEqual(onTheWay.warnings, []);
   assert.match(onTheWay.waiting, /^1 booking is still on the way/);
-  assert.match(trialBalanceView({ ...report, final: true, lockedThrough: '2026-03-31' }).title, /Final: the books are locked to/);
+  assert.match(trialBalanceView({ ...report, final: true, lockedThrough: '2026-03-31' }).title, /Final: the books are closed through/);
 });

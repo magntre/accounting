@@ -14,7 +14,7 @@ test.beforeEach(async ({ page }) => {
   await standInReports(page);
   await standInTax(page);
   const enrolled = { setUp: true, enrolled: true, enrolWithoutCode: false, unlockedUntil: null, waitUntil: null, refusedCodes: null };
-  const refused = { key: 'invoice:1', date: '2026-02-20', what: 'Invoice', amounts: [{ total: { amount: '23000', currency: 'NZD' }, decimals: 2 }], state: 'refused', reason: 'The period is locked through 2026-02-28.', action: 'Ask your operator: nothing is booked for it.' };
+  const refused = { key: 'invoice:1', date: '2026-02-20', what: 'Invoice', amounts: [{ total: { amount: '23000', currency: 'NZD' }, decimals: 2 }], state: 'refused', reason: 'The period is closed through 2026-02-28.', action: 'Ask your operator: nothing is booked for it.' };
   await page.route('**/api/postings/refused', (route) => route.fulfill({ json: { total: 1, bookings: [refused] } }));
   await page.route('**/api/session/authenticator', (route) => route.fulfill({ json: enrolled }));
   const money = (amount: string) => ({ amount, currency: 'NZD' });
@@ -27,7 +27,7 @@ test.beforeEach(async ({ page }) => {
   await page.route('**/api/contacts/a', (route) => route.fulfill({ json: detail }));
   await page.route('**/api/sales/invoices', (route) => route.fulfill({ json: { documents: [owed], next: null } }));
   const lines = [{ description: 'Catering for the winter opening, and the glassware that was hired with it', quantity: null, unitPrice: null, account: { code: '4000', name: 'Sales' }, taxCode: 'standard_sale', net: money('20000'), tax: money('3000'), gross: money('23000') }];
-  const payments = [{ date: '2026-07-22', amount: money('11500'), from: 'bank', booked: 'not_booked', bankLine: { id: 'l', account: '1000', date: '2026-07-21' }, refusal: 'The period is locked' }];
+  const payments = [{ date: '2026-07-22', amount: money('11500'), from: 'bank', booked: 'not_booked', bankLine: { id: 'l', account: '1000', date: '2026-07-21' }, refusal: 'The period is closed' }];
   const reached = { email: 'accounts@harbour.example', country: 'NZ', addressLines: ['1 Quay Street', 'Harbourtown'], taxNumber: '' };
   await page.route('**/api/sales/invoices/a', (route) => route.fulfill({ json: { ...owed, contact: reached, reference: null, note: null, net: money('20000'), tax: money('3000'), lines, payments, credits: [], booking: { state: 'none', refusal: null }, voided: null, history: [], actions: [] } }));
 });
@@ -56,7 +56,7 @@ test.beforeEach(async ({ page }) => {
 
 for (const [name, path, heading, value] of [
   ['overview', '/overview/summary', 'Summary', 'Bank lines to code'],
-  ['overview-refused', '/overview/refused', 'Refused bookings', 'The period is locked'],
+  ['overview-refused', '/overview/refused', 'Refused bookings', 'The period is closed'],
   ['bank-lines', '/bank/lines?show=all', 'Lines to code', 'HARBOUR HARDWARE 4471'],
   ['sales-invoices', '/sales/invoices', 'Invoices', 'Harbour Cafe'],
   ['sales-invoice', '/sales/invoices/a', 'Invoice INV-1042 Harbour Cafe', 'Still owed to you'],

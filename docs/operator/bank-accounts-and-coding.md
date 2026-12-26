@@ -193,9 +193,10 @@ back. A payment on a document refunded since is taken back only after the refund
 (`refunded`).
 A paid document is not removed.
 
-A payout of a payment gateway, or a customer's payment of an invoice, is coded to
-a clearing account with `outside`, and not to sales: the sale and its GST are
-booked where the invoice is.
+Money for a sale already booked is not coded to sales, as the sale and its GST
+are booked with the invoice. A customer's payment names the invoice it pays,
+unless another system sent that invoice. Such a payment, and a payout of a
+payment gateway, is coded to a clearing account with `outside`.
 
 Without `--book` the entry and its tax are shown and nothing is written. A booked
 line is never changed: `bank undo` books the reversal, and the line can be coded

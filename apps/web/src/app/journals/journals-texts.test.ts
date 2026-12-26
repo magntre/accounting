@@ -36,14 +36,14 @@ test('the state is said in words, a refusal with why', () => {
   assert.deepEqual(stateWords({ ...journal, state: 'conflicted' }), { words: 'Needs an administrator', wrong: true });
   assert.deepEqual(stateWords({ ...journal, state: 'refused' }), { words: 'Refused', wrong: true });
   assert.equal(stateWords({ ...journal, undo: 'booked' }).words, 'Undone');
-  assert.equal(stateWords({ ...journal, state: 'refused', refusal: 'PERIOD_LOCKED through 2026-01-31' }).words, 'Refused: the period is locked, up to 31 Jan 2026');
+  assert.equal(stateWords({ ...journal, state: 'refused', refusal: 'PERIOD_LOCKED through 2026-01-31' }).words, 'Refused: the period is closed, up to 31 Jan 2026');
   assert.equal(stateWords({ ...journal, state: 'refused', refusal: 'INTERNAL' }).words, 'Refused: the ledger did not take it (INTERNAL)');
 });
 
 test('a refused undo says why when the ledger gave a reason', () => {
   assert.equal(
     undoRefused('PERIOD_LOCKED through 2026-06-30'),
-    'The books did not take the reversal (the period is locked, up to 30 Jun 2026), so the journal is still in the books.',
+    'The books did not take the reversal (the period is closed, up to 30 Jun 2026), so the journal is still in the books.',
   );
   assert.equal(undoRefused(''), 'The books did not take the reversal, so the journal is still in the books.');
 });
@@ -72,11 +72,11 @@ test('refusals name their line, and an unknown outcome says it is safe to press 
 test('the words before a late booking give the true date, the day booked, the year and the GST return', () => {
   const booked = { bookedOn: '2026-04-01' };
   assert.deepEqual(movedWords(booked, '2026-03-28'), [
-    'Dated 28 Mar 2026. The books are locked for that day, so it is booked on 1 Apr 2026, the first day that is open. Reports up to the day before stay as they are.',
+    'Dated 28 Mar 2026. The books are closed for that day, so it is booked on 1 Apr 2026, the first day that is open. Reports up to the day before stay as they are.',
   ]);
   const years = { counts: '2027-03-31', not: '2026-03-31' };
   const [first, year, gst] = movedWords({ ...booked, years, gst: { periodEnd: '2026-03-31', filed: false } });
-  assert.match(first!, /^The books are locked for the day it was booked, so the undo is booked on 1 Apr 2026,/);
+  assert.match(first!, /^The books are closed for the day it was booked, so the undo is booked on 1 Apr 2026,/);
   assert.equal(year, 'It counts in the year to 31 Mar 2027, not in the year to 31 Mar 2026.');
   assert.equal(gst, 'GST: it counts in the return for the period ending 31 Mar 2026.');
   assert.match(movedWords({ ...booked, gst: { periodEnd: '2026-03-31', filed: true } })[1]!, /is recorded as filed\. .*needs an amendment/);

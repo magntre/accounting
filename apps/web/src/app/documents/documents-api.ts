@@ -1,6 +1,7 @@
 import { documentShows, routes, type BillPaymentPlan, type CreditNoteFields, type CreditPlan, type CreditPlanFields, type DocumentCredit, type DocumentDetail, type DocumentList, type DocumentPayment, type DocumentRow, type DocumentShow, type Money } from '../../../../../libs/api/src/routes.ts';
 import { badAnswer } from '../../../../../libs/web/src/api.ts';
 import type { Api } from '../api.ts';
+import { isMoved, onDay } from '../moved-words.ts';
 
 export { documentShows };
 export type { DocumentDetail, DocumentRow, DocumentShow };
@@ -37,10 +38,9 @@ export async function documentPage(api: Api, kind: Kind, before: string | null, 
 }
 
 const atBill = (route: string, id: string, payment = '') => `/${route.replace(':id', encodeURIComponent(id)).replace(':payment', encodeURIComponent(payment))}`;
-const named = (bookOn?: string) => (bookOn ? `?bookOn=${encodeURIComponent(bookOn)}` : '');
 
 export async function payOther(api: Api, id: string, paid: { id: string; date: string; account: string; amount: string }, bookOn?: string): Promise<void> {
-  await api.post(`${atBill(routes.purchaseBillPaidOther, id)}${named(bookOn)}`, paid);
+  await api.post(`${atBill(routes.purchaseBillPaidOther, id)}${onDay(bookOn)}`, paid);
 }
 
 export async function planOtherPayment(api: Api, id: string, paid: { id: string; date: string; account: string; amount: string }): Promise<BillPaymentPlan> {
@@ -51,7 +51,7 @@ export async function planOtherPayment(api: Api, id: string, paid: { id: string;
 }
 
 export async function takeBackOther(api: Api, id: string, payment: string, bookOn?: string): Promise<void> {
-  await api.post(`${atBill(routes.purchaseBillPaidOtherUndo, id, payment)}${named(bookOn)}`, {});
+  await api.post(`${atBill(routes.purchaseBillPaidOtherUndo, id, payment)}${onDay(bookOn)}`, {});
 }
 
 const eventKinds = {
@@ -96,10 +96,10 @@ export async function planCredit(api: Api, id: string, wanted: CreditPlanFields)
   const body = (await api.post(`${atInvoice(id)}/credits/plan`, wanted)) as Partial<CreditPlan> | undefined;
   const entry = (each: Partial<CreditPlan['entries'][number]> | null) =>
     text(each?.account?.code) && text(each.account.name) && ['debit', 'credit'].includes(each.side as string) && isMoney(each.amount);
-  if (!Array.isArray(body?.entries) || !body.entries.every(entry) || ![body.gross, body.tax].every(isMoney)) throw badAnswer();
+  if (!Array.isArray(body?.entries) || !body.entries.every(entry) || ![body.gross, body.tax].every(isMoney) || !isMoved(body.moved)) throw badAnswer();
   return body as CreditPlan;
 }
 
-export async function bookCredit(api: Api, id: string, note: CreditNoteFields): Promise<void> {
-  await api.post(`${atInvoice(id)}/credits`, note);
+export async function bookCredit(api: Api, id: string, note: CreditNoteFields, bookOn?: string): Promise<void> {
+  await api.post(`${atInvoice(id)}/credits${onDay(bookOn)}`, note);
 }

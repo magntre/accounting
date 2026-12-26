@@ -126,7 +126,7 @@ export function explain({ kind, state, refusal }: Pick<Stopped, 'kind' | 'state'
   }
   const locked = /^PERIOD_LOCKED through (\d{4}-\d{2}-\d{2})/.exec(refusal ?? '')?.[1];
   const reason = locked
-    ? `The period is locked through ${inWords(locked)}.`
+    ? `The period is closed through ${inWords(locked)}.`
     : refusal?.startsWith('ALREADY_REVERSED')
       ? 'The entry was already reversed in the ledger.'
       : `The ledger refused it (${refusal ?? 'no reason given'}).`;
