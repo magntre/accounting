@@ -70,7 +70,7 @@ export class FilingStore {
       return 'filed';
     } catch (error) {
       if (!(error instanceof ApiError)) throw error;
-      const stale = error.details.some(({ code }) => code === 'no_preview' || code === 'filed' || code === 'earlier_period');
+      const stale = error.details.some(({ code }) => ['no_preview', 'filed', 'earlier_period', 'period_locked', 'book_on'].includes(code));
       if (stale || error.retryable) await this.load();
       if (error.retryable && this.#confirm(end, filing)) return 'filed';
       this.#problem.set({ end, words: withReference(filingProblem(error), error) });

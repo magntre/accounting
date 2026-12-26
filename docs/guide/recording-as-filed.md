@@ -19,10 +19,15 @@ it. If a booking in the period is still on its way, try again once it is booked.
 ## When the books are locked for the period
 
 The difference between box 15 and the GST of the lines is booked in your books.
-If they are locked for the last day of the period, it has to be booked on the
-first day that is open. These pages cannot name that day yet, so **Record as
-filed**, and **Accepted** for an amendment, are refused when there is such a
-difference. Ask whoever runs the software for you.
+If they are locked for the last day of the period, it is booked on the first day
+that is open. The page says so before you record, and the button reads **Record
+as filed, booked on** that day. For an amendment, choose **Accepted** and the
+button reads **Record as accepted, booked on** that day. **Declined** books
+nothing. See [a date the books are locked
+for](journals.md#a-date-the-books-are-locked-for).
+
+If what is locked changes while the page is open, nothing is recorded and the
+page shows the day again.
 
 ## Look at it later
 

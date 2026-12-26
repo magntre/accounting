@@ -54,6 +54,7 @@ export function returnView(report: TaxReturnPreview, decimals: number, today: st
     id: report.id,
     title: `${formatDay(period.start, 0)} to ${formatDay(period.end, 0)}. Due ${formatDay(period.due, 0)}.`,
     end: period.end,
+    moved: report.moved,
     running: period.end >= today ? 'This period has not ended, so the figures will change.' : '',
     empty: counting.length === 0 ? 'Nothing booked in this period.' : '',
     result: resultWords(report.toPay, decimals),

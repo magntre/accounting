@@ -1,8 +1,9 @@
-import { Component, computed, inject, input, output } from '@angular/core';
+import { Component, computed, inject, input, output, signal, type OnChanges } from '@angular/core';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
+import { movedDay, movedWords } from '../moved-words.ts';
 import { API } from '../services.ts';
 import { AmendmentStore } from './amendment-state.ts';
-import { dayAfter } from './filing-view.ts';
+import { dayAfter, roundingBooked } from './filing-view.ts';
 import { entryOf } from './return-view.ts';
 import type { TaxReturnRecord } from '../../../../../libs/api/src/routes.ts';
 
@@ -16,7 +17,7 @@ const most = 1000;
     @if (record().state === 'requested') {
       <h2 id="outcome">Record the outcome</h2>
       <p class="muted">Record what Inland Revenue answered. Declined entries can be put in another request.</p>
-      <form aria-labelledby="outcome" (submit)="decide($event, accepted.checked, on.value)">
+      <form aria-labelledby="outcome" (submit)="decide($event, accepted.checked, on.value)" (change)="accepting.set(accepted.checked)">
         <fieldset>
           <legend>Answer</legend>
           <label class="choice"><input #accepted type="radio" name="outcome" required /> Accepted</label>
@@ -26,7 +27,16 @@ const most = 1000;
           Date of the answer
           <input #on type="date" required [min]="record().requestedOn" [max]="today()" />
         </label>
-        <button type="submit" [disabled]="store.sending()">{{ store.sending() ? 'Recording…' : 'Record the outcome' }}</button>
+        @if (store.moved(); as late) {
+          <app-notice>
+            <span>If it is accepted:</span>
+            <span>{{ booked }}</span>
+            @for (words of movedWords(late, record().period.end); track $index) {
+              <span>{{ words }}</span>
+            }
+          </app-notice>
+        }
+        <button type="submit" [disabled]="store.sending()">{{ store.sending() ? 'Recording…' : accepting() && store.moved() ? 'Record as accepted, booked on ' + movedDay(store.moved()!.bookedOn) : 'Record the outcome' }}</button>
       </form>
     } @else {
       <h2 id="amending">Amend this period</h2>
@@ -119,18 +129,25 @@ const most = 1000;
     .what .muted {
       display: block;
     }
+    app-notice span {
+      display: block;
+    }
     .amount {
       font-variant-numeric: tabular-nums;
     }
   `,
 })
-export class AmendmentComponent {
+export class AmendmentComponent implements OnChanges {
   readonly record = input.required<TaxReturnRecord>();
   readonly today = input.required<string>();
   readonly currency = input.required<string>();
   readonly decimals = input.required<number>();
   readonly recorded = output<{ id: string; words: string }>();
   protected readonly store = new AmendmentStore(inject(API), () => this.currency());
+  protected readonly accepting = signal(false);
+  protected readonly booked = roundingBooked;
+  protected readonly movedWords = movedWords;
+  protected readonly movedDay = movedDay;
   protected readonly items = computed(() => {
     const found = this.store.untaken();
     return found.kind === 'ready' ? found.items.slice(0, most).map((item) => entryOf(item, this.decimals())) : [];
@@ -140,6 +157,10 @@ export class AmendmentComponent {
     return found.kind === 'ready' && found.items.length > most;
   });
   protected readonly first = () => dayAfter(this.record().period.end);
+
+  ngOnChanges(): void {
+    if (this.record().state === 'requested') void this.store.plan(this.record().id);
+  }
 
   protected async request(event: Event, requestedOn: string, reference: string, note: string): Promise<void> {
     event.preventDefault();
