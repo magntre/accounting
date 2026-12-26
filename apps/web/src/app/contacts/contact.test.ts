@@ -20,7 +20,7 @@ test('what is typed is tidied into the details', () => {
   assert.deepEqual(detailsOf(typed), { name: 'Harbour Cafe', email: 'a@harbour.example', country: 'NZ', addressLines: ['1 Wharf Road', 'Napier'], taxNumber: '12' });
 });
 
-test('a change carries the time it was read, and an addition does not', async () => {
+test('a change and an addition send what was typed, and only a change the time it was read', async () => {
   const { api, sent } = server((method) => [200, method === 'GET' ? contact : { id: 'a' }]);
   const changing = new ContactStore(api, 'a');
   await changing.load();
@@ -29,9 +29,9 @@ test('a change carries the time it was read, and an addition does not', async ()
   await adding.load();
   assert.equal(adding.now().kind, 'new');
   assert.equal(await adding.save(typed), 'a');
-  assert.deepEqual(sent.map(({ path, body }) => [path, (body as { changedAt?: string }).changedAt]), [
-    ['/api/contacts/a', contact.changedAt],
-    ['/api/contacts', undefined],
+  assert.deepEqual(sent, [
+    { path: '/api/contacts/a', body: { ...detailsOf(typed), changedAt: contact.changedAt } },
+    { path: '/api/contacts', body: detailsOf(typed) },
   ]);
 });
 
