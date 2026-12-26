@@ -13,6 +13,8 @@ const texts = (value: object | undefined, keys: readonly string[]) =>
 const isMoney = (value: { amount?: unknown; currency?: unknown } | undefined) =>
   typeof value?.amount === 'string' && /^-?\d{1,30}$/.test(value.amount) && typeof value.currency === 'string';
 
+const isMoneyIfSaid = (value: Parameters<typeof isMoney>[0]) => value === undefined || isMoney(value);
+
 const all = <T>(list: readonly T[] | undefined, is: (each: T) => boolean) => Array.isArray(list) && list.every(is);
 
 export const linePath = (route: string, line: string) => `/${route.replace(':line', encodeURIComponent(line))}`;
@@ -23,13 +25,16 @@ const contactOrNull = (value: { name?: unknown } | null | undefined) => value ==
 
 export type Annotation = { readonly contact?: { readonly name: string }; readonly note?: string };
 
+const isDocument = (document: CodingChoices['documents'][number]) => texts(document, ['id', 'kind', 'number', 'party']) && isMoney(document.outstanding);
+
 export async function codingChoices(api: Api, line: string): Promise<CodingChoices> {
   const body = (await api.get(linePath(routes.codingChoices, line))) as CodingChoices | undefined;
   const whole =
     typeof body?.registered === 'boolean' &&
     all(body.taxCodes, (code) => texts(code, ['code', 'label']) && typeof code.supplyInfo === 'boolean' && all(code.reasons, (reason) => texts(reason, ['code', 'label']))) &&
     all(body.accounts, (account) => texts(account, ['code', 'name'])) &&
-    all(body.documents, (document) => texts(document, ['id', 'kind', 'number', 'party']) && isMoney(document.outstanding));
+    all(body.documents, isDocument) &&
+    (body.foreignDocuments === undefined || all(body.foreignDocuments, isDocument));
   if (!whole) throw badAnswer();
   return body;
 }
@@ -46,7 +51,8 @@ function isPlan(body: CodingPlan | undefined): boolean {
     isMoney(body!.amount) &&
     all(body!.entry, (each) => texts(each, ['code', 'name']) && (each.side === 'debit' || each.side === 'credit') && isMoney(each.amount)) &&
     all(body!.tax, (each) => texts(each, ['code']) && isMoney(each.net) && isMoney(each.tax) && isMoney(each.gross)) &&
-    all(body!.paid, (each) => texts(each, ['kind', 'number']) && isMoney(each.amount) && isMoney(each.tax)) &&
+    all(body!.paid, (each) => texts(each, ['kind', 'number']) && isMoney(each.amount) && isMoney(each.tax) && isMoneyIfSaid(each.exchange)) &&
+    isMoneyIfSaid(body!.exchange) &&
     all(body!.warnings, (each) => typeof each === 'string') &&
     all(body!.hints, (each) => typeof each === 'string') &&
     isMoved(body!.moved) &&

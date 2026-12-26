@@ -6,9 +6,10 @@ import { API } from '../services.ts';
 import { BookingComponent } from './booking.component.ts';
 import type { AppliedRate } from '../../../../../libs/api/src/routes.ts';
 import type { CodingPlan } from './coding-api.ts';
-import { exchangeText } from './coding-texts.ts';
+import { differenceText, exchangeText, paidAbroadText } from './coding-texts.ts';
 import { EntryStore, payeeName, type Line } from './entry-state.ts';
-import { fitting, found, named, options } from './find.ts';
+import { documentsOf, fitting, found, named, options } from './find.ts';
+import { foreignDecimals, typedAmount, type Entered } from './parts-draft.ts';
 
 let entries = 0;
 
@@ -82,10 +83,17 @@ let entries = 0;
                   }
                 }
               }
+              @let currency = abroad(part.pays);
               <label class="sum">
-                {{ now.parts.length > 1 || part.amount.startsWith('-') ? 'Amount, minus goes the other way' : 'Amount' }}
+                {{ amountLabel(part.amount, now.parts.length, currency) }}
                 <input #amount inputmode="decimal" autocomplete="off" [value]="part.amount" (input)="store.change(index, { amount: amount.value })" />
               </label>
+              @if (currency) {
+                <label class="sum">
+                  Pays in {{ currency }}, {{ open(part.pays) }} open
+                  <input #settles inputmode="decimal" autocomplete="off" [value]="part.settles" (input)="store.change(index, { settles: settles.value })" />
+                </label>
+              }
               @if (now.parts.length > 1) {
                 <button type="button" class="quiet" (click)="store.remove(index)">Remove part {{ index + 1 }}</button>
               }
@@ -127,7 +135,10 @@ let entries = 0;
               <p class="muted">{{ label(each.code) }}: {{ money(each.tax.amount) }} tax on {{ money(each.net.amount) }}</p>
             }
             @for (each of plan.paid; track $index) {
-              <p class="muted">Pays {{ money(each.amount.amount) }} of {{ each.kind }} {{ each.number }}</p>
+              <p class="muted">{{ paidText(each, plan, now.parts) }}</p>
+            }
+            @if (plan.exchange; as difference) {
+              <p class="muted">{{ differenceWords(difference) }} on this line.</p>
             }
             @for (each of plan.warnings; track $index) {
               <app-notice>{{ each }}</app-notice>
@@ -206,7 +217,7 @@ export class EntryComponent implements OnInit {
   protected readonly choices = computed(() => {
     const now = this.store.state();
     if (now.kind !== 'ready') return { fits: [], options: [] };
-    const fits = fitting(now.choices.documents, this.line());
+    const fits = fitting(now.choices, this.line());
     return { fits, options: options(now.choices, fits, this.line().decimals) };
   });
   protected readonly named = named;
@@ -248,6 +259,35 @@ export class EntryComponent implements OnInit {
   }
 
   protected readonly shownPayee = payeeName;
+
+  protected abroad(pays: Entered['pays']): string | undefined {
+    return pays && 'document' in pays ? pays.currency : undefined;
+  }
+
+  protected open(pays: Entered['pays']): string {
+    const now = this.store.state();
+    if (now.kind !== 'ready' || !pays || !('document' in pays)) return '';
+    const document = documentsOf(now.choices).find((each) => each.id === pays.document);
+    return document ? formatFigure(document.outstanding.amount, foreignDecimals) : '';
+  }
+
+  protected amountLabel(amount: string, parts: number, currency: string | undefined): string {
+    const words = currency ? `Amount in ${this.line().currency}` : 'Amount';
+    return parts > 1 || amount.startsWith('-') ? `${words}, minus goes the other way` : words;
+  }
+
+  protected paidText(paid: CodingPlan['paid'][number], plan: CodingPlan, parts: readonly Entered[]): string {
+    const { amount, currency } = paid.amount;
+    const home = plan.amount.currency;
+    const difference = paid.exchange ? ` ${this.differenceWords(paid.exchange)}.` : '';
+    if (currency === home) return `Pays ${this.money(amount)} of ${paid.kind} ${paid.number}${difference && `.${difference}`}`;
+    const typed = typedAmount(parts[paid.row - 1]?.amount ?? '', this.line().decimals) ?? 0n;
+    return paidAbroadText(paid, BigInt(amount), currency, typed, home, this.line().decimals) + difference;
+  }
+
+  protected differenceWords(difference: NonNullable<CodingPlan['exchange']>): string {
+    return differenceText(difference, this.line().decimals);
+  }
 
   protected payeeLabel(): string {
     return this.line().amount < 0n ? 'Paid to' : 'Received from';

@@ -2,11 +2,11 @@ import type { ApiError } from '../api.ts';
 import type { AppliedRate } from '../../../../../libs/api/src/routes.ts';
 import { formatDay, formatFigure } from '../../../../../libs/web/src/format.ts';
 import type { CodingChoices } from './coding-api.ts';
-import type { Entered, Unfinished } from './parts-draft.ts';
+import { foreignDecimals, type Entered, type Unfinished } from './parts-draft.ts';
 
 type Words = (code: string, row?: number) => string | undefined;
 
-const missing = { pays: 'choose an account or a document', amount: 'enter an amount', tax: 'choose a tax code' };
+const missing = { pays: 'choose an account or a document', amount: 'enter an amount', settles: 'enter how much of the document this pays, in its own currency', tax: 'choose a tax code' };
 
 export function unfinishedText(unfinished: Unfinished, decimals: number): string {
   if ('left' in unfinished) {
@@ -46,6 +46,7 @@ const faults: Record<string, string> = {
   plan_changed: 'what would be booked has changed. Look again before booking',
   reason: 'a reason is 1 to 200 characters',
   not_coded: 'this line is no longer coded this way',
+  'not-built': 'this cannot be done yet',
   coding_pending: 'the coding is not booked yet. Take it back once it is',
   not_booked: 'the ledger holds a different booking, so there is nothing to take back here',
   conflicted: 'nothing was taken back: the books hold another entry where the reversal would go. An administrator has to look, and trying again does not help',
@@ -56,6 +57,30 @@ const faults: Record<string, string> = {
   assistant_not_allowed: 'this assistant is no longer allowed. Reject this, or code the line yourself',
   books_moved: 'the books have changed since this was prepared. Reject it, or ask the assistant to prepare it again',
 };
+
+type Paid = { readonly kind: string; readonly number: string };
+
+export function paidAbroadText({ kind, number }: Paid, settled: bigint, currency: string, line: bigint, home: string, decimals: number): string {
+  const [abroad, ours] = [settled, line].map((each) => (each < 0n ? -each : each)) as [bigint, bigint];
+  const figure = formatFigure(String(abroad), foreignDecimals);
+  const paid = `Pays ${figure} ${currency} of ${kind} ${number} with ${formatFigure(String(ours), decimals)} ${home}`;
+  if (abroad === 0n) return `${paid}.`;
+  const scaled = ours * 10n ** BigInt(4 + foreignDecimals - decimals);
+  return `${paid}: 1 ${currency} = ${formatFigure(String((scaled + abroad / 2n) / abroad), 4)} ${home}.`;
+}
+
+export function differenceText({ amount, currency }: { readonly amount: string; readonly currency: string }, decimals: number): string {
+  const size = formatFigure(amount.replace(/^-/, ''), decimals);
+  return `Exchange ${amount.startsWith('-') ? 'loss' : 'gain'} of ${size} ${currency}`;
+}
+
+type Money = Parameters<typeof differenceText>[0];
+
+export function preparedPaidText({ kind, number, amount, exchange }: Paid & { readonly amount: Money; readonly exchange?: Money }, line: string, decimals: number): string {
+  const figure = `${formatFigure(amount.amount, decimals)}${amount.currency === line ? '' : ` ${amount.currency}`}`;
+  const difference = exchange ? `. ${differenceText(exchange, decimals)}.` : '';
+  return `Pays ${figure} of ${kind} ${number}${difference}`;
+}
 
 export function shortRate(quoted: string): string {
   const [whole, fraction = ''] = quoted.split('.');
