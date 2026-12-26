@@ -9,13 +9,13 @@ test('a negative amount stays a number, while text a spreadsheet would run is ma
 });
 
 test('with what the manifest lists, a file gives back every value exactly', () => {
-  const columns = ['a', 'b'];
+  const columns = ['id', 'a', 'b'];
   const stored = [
-    [null, ''],
-    ["'=quoted", '=formula'],
-    ['-5', "'plain"],
-    ['', null],
-    ['\ttab', '\rreturn'],
+    ['1', null, ''],
+    ['2', "'=quoted", '=formula'],
+    ['3', '-5', "'plain"],
+    ['4', '', null],
+    ['5', '\ttab', '\rreturn'],
   ];
   assert.deepEqual(inexact(columns, stored), { empty: { a: [4], b: [1] }, literal: { a: [2] } });
   const listed = inexact(columns, stored);
