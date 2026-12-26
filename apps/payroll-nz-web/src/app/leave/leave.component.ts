@@ -4,7 +4,7 @@ import { formatDay } from '../../../../../libs/web/src/format.ts';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 import { approvable, showHours, standing } from '../days.ts';
-import { API } from '../services.ts';
+import { API, SESSION } from '../services.ts';
 import { editing, LeaveStore } from './leave-state.ts';
 import { kindName } from './leave.ts';
 
@@ -27,6 +27,9 @@ import { kindName } from './leave.ts';
         <button type="button" (click)="store.reload()">Try again</button>
       } @else if (now.kind === 'ready') {
         @let shown = now.view;
+        @if (maySay) {
+          <p><a routerLink="/working-day">Would a day have been worked?</a></p>
+        }
         @if (now.problem) {
           <app-notice wrong>{{ now.problem }}</app-notice>
         }
@@ -144,10 +147,13 @@ export class LeaveComponent {
   protected readonly kind = kindName;
   protected readonly standing = standing;
   protected readonly approvable = approvable;
+  protected readonly maySay: boolean;
   private readonly firstField = viewChild<ElementRef<HTMLSelectElement>>('first');
   readonly #year = new Date().getFullYear();
 
   constructor() {
+    const session = inject(SESSION).state();
+    this.maySay = session.kind === 'signed-in' && session.session.permissions.includes('leave.approve');
     effect(() => {
       const day = this.shownDay();
       untracked(() => void this.store.load(day));

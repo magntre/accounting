@@ -336,7 +336,10 @@ last answer and gives the older runs; `next` is `null` when there are none. A da
 Hundredths of an hour are strings of up to four digits, and `ids` holds up to
 500. `kind` is one of `annual`, `public-holiday`, `alternative`, `sick`,
 `bereavement`, `family-violence` and `unpaid`. A correction sends `"replaces"`
-with the id it corrects. A request that cannot be read answers 400
+with the id it corrects. A day that
+has an answer refuses another without it as `already_answered`, also when the
+same one is sent again after a lost reply: read the day to see what was
+recorded. A request that cannot be read answers 400
 `bad_request`, and a user who may not do it 403. What the rules under Hours and
 Leave do not take answers 400 with `error.code` `refused` and the reason in
 `error.details`. A day is entered once and a record corrected once, so a request

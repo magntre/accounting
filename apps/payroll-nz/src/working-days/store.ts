@@ -5,23 +5,7 @@ import { parseDate, type CalendarDate } from '../../../../libs/payroll-nz/src/ru
 import { refused, type Refused } from '../../../../libs/signin/src/refused.ts';
 import { notAllowed, type Actor } from '../access/actor.ts';
 import { locked } from '../days/store.ts';
-import { proposed, refusedAnswer, sameWeekdaysBefore, working, type Answer, type Proposal } from './rules.ts';
-
-type Recorded = {
-  readonly id: string;
-  readonly working: boolean;
-  readonly payHundredths: string | null;
-  readonly averagePay: boolean;
-  readonly reason: string;
-  readonly confirmedBy: string;
-  readonly confirmedAt: Date;
-};
-
-export type WorkingDay = {
-  readonly proposal: Proposal;
-  readonly answer: Recorded | null;
-  readonly working: boolean | null;
-};
+import { proposed, refusedAnswer, sameWeekdaysBefore, working, type Answer, type Recorded, type WorkingDay } from './rules.ts';
 
 async function onRecord(client: PoolClient, tenant: string, employmentId: string, date: CalendarDate) {
   const { rows } = await client.query<{
