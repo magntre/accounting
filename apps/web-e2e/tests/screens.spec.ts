@@ -19,6 +19,9 @@ test.beforeEach(async ({ page }) => {
   await page.route('**/api/session/authenticator', (route) => route.fulfill({ json: enrolled }));
   const money = (amount: string) => ({ amount, currency: 'NZD' });
   const owed: DocumentRow = { id: 'a', number: 'INV-1042', party: 'Harbour Cafe', date: '2026-07-01', dueDate: '2026-07-20', sent: false, currency: 'NZD', decimals: 2, total: money('23000'), paid: money('0'), owing: money('23000'), notBooked: money('11500') };
+  const contact = { id: 'a', name: 'Harbour Cafe', email: 'accounts@harbour.example', fromSender: false };
+  const long = { id: 'b', name: 'The Northern Waterfront Refrigeration and Commercial Kitchen Fitting Company of Aotearoa Limited', email: '', fromSender: true };
+  await page.route('**/api/contacts', (route) => route.fulfill({ json: { contacts: [contact, long], next: 'b' } }));
   await page.route('**/api/sales/invoices', (route) => route.fulfill({ json: { documents: [owed], next: null } }));
 });
 
@@ -27,6 +30,7 @@ for (const [name, path, heading, value] of [
   ['overview-refused', '/overview/refused', 'Refused bookings', 'The period is locked'],
   ['bank-lines', '/bank/lines?show=all', 'Lines to code', 'HARBOUR HARDWARE 4471'],
   ['sales-invoices', '/sales/invoices', 'Invoices', 'Harbour Cafe'],
+  ['contacts', '/sales/contacts', 'Contacts', 'Harbour Cafe'],
   ['bank-accounts', '/bank/accounts', 'Bank accounts', 'Everyday account'],
   ['settings-chart', '/settings/chart', 'Chart of accounts', 'Everyday account'],
   ['account', '/account', 'Your account', 'Journals are'],
