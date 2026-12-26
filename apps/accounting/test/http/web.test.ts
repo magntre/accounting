@@ -67,6 +67,7 @@ const bankLine = {
 const rate = { currency: 'USD', date: '2026-04-02', quoted: '1.6', quote: 'home_per_foreign', source: 'typed', number: 1 };
 const attached = { id: 'c0000000-0000-4000-8000-000000000001', name: 'bill.pdf', type: 'application/pdf', bytes: 8, addedAt: '2026-04-02T00:00:00.000Z' };
 let inserted: unknown[] = [];
+let late: { id: string }[] = [];
 const connection = {
   id: 'ab'.repeat(32),
   client: 'https://assistant.example/client',
@@ -105,6 +106,7 @@ const client = {
     if (text.startsWith('SELECT ends_on') || text.startsWith('SELECT p.id, p.posting_date')) return { rows: [] };
     if (text.startsWith('SELECT country')) return { rows: [{ country: 'NZ', currency: 'NZD', timeZone: 'UTC', businessName: 'Example Trading' }] };
     if (text.startsWith('SELECT id, code')) return { rows: accounts };
+    if (text.startsWith('WITH mine')) return { rows: late };
     if (text.includes('AS taken')) {
       const chart = { id: bankAccount.id, type: 'asset', role: null, currency: 'NZD', opened: '2026-03-31', shared: null, taken: false };
       return { rows: values?.[1] === '100' ? [chart] : [] };
@@ -691,6 +693,9 @@ test('bank accounts and their lines are read, and an unknown account is not foun
   const { amount, currency, coding, ...line } = bankLine;
   const listed = { lines: [{ ...line, amount: { amount, currency }, coding: { state: coding } }], next: null, newer: false };
   assert.deepEqual(JSON.parse((await get('g', lines)).body), { ...listed, open: null, held: null });
+  late = [{ id: bankLine.id }];
+  assert.deepEqual(JSON.parse((await get('U', lines)).body).lines[0].coding, { state: coding, late: true });
+  late = [];
   assert.deepEqual(JSON.parse((await get('T', `${lines}?open=true`)).body), { ...listed, open: 4, held: 1 });
   assert.deepEqual(codeOf(await get('h', `${lines}?before=x`)), [400, 'bad_request']);
   assert.deepEqual(codeOf(await get('y', `${lines}?line=x`)), [404, 'not_found']);
