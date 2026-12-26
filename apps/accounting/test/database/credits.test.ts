@@ -102,6 +102,7 @@ test('a credit note is booked once, and what is owed is less by it from its date
   assert.deepEqual([row!.total.amount, row!.credited.amount, row!.owing.amount], ['115000', '23000', '92000']);
   const detail = (await documentDetail(server, tenant, 'invoice', invoice, () => true))!;
   assert.deepEqual(detail.credits.map(({ number, amount, tax, booked }) => [number, amount.amount, tax.amount, booked]), [['CN-1', '23000', '3000', 'booked']]);
+  assert.deepEqual(detail.history.filter(({ what }) => what === 'credited').map(({ name, amount }) => [name, amount!.amount]), [['CN-1', '23000']]);
   assert.deepEqual((await listItems(server, tenant)).map(({ gross, credited }) => [gross, credited]), [['115000', '23000']]);
   assert.equal((await removeItem(server, tenant, invoice, { by: 'test', now: context.now }))?.refused[0].code, 'item_credited');
 

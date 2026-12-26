@@ -4,6 +4,8 @@ A credit note takes back part or all of a sales invoice: goods returned, a price
 reduced, a charge made by mistake. The invoice stays as it was, and the credit
 note is booked beside it.
 
+An invoice that is wrong: enter a credit note, or correct it where it was made.
+
 There is no screen for this yet. It is entered through the API, by a signed-in
 user who is an owner of the books (permission `sales.credits.write`), with
 `POST /api/sales/invoices/{id}/credits`:

@@ -1,0 +1,91 @@
+import type { PoolClient } from 'pg';
+import type { DocumentEvent } from '../../../../libs/api/src/routes.ts';
+
+const log = `log AS MATERIALIZED (SELECT e.seq, e.at, e.action, e.subject,
+    coalesce((SELECT u.name FROM users u WHERE u.tenant_id = e.tenant_id AND u.id = e.user_id), e.operator) AS by
+  FROM events e WHERE e.tenant_id = $1 AND e.subject IN (SELECT $2::uuid
+    UNION SELECT file_id FROM file_links WHERE tenant_id = $1 AND (document_id = $2 OR draft_id = $2)
+    UNION SELECT m.line_id FROM allocations a JOIN bank_matches m ON m.tenant_id = a.tenant_id AND m.id = a.match_id
+      WHERE a.tenant_id = $1 AND a.document_id = $2
+    UNION SELECT id FROM credit_notes WHERE tenant_id = $1 AND document_id = $2))`;
+
+const found = (action: string, subject: string, rest: string) => `LEFT JOIN LATERAL (SELECT e.by FROM log e
+  WHERE e.action = '${action}' AND e.subject = ${subject} ${rest} LIMIT 1) e ON true`;
+
+const stands = `state NOT IN ('refused', 'conflicted')`;
+
+const nth = (action: string, before: string) => found(action, 'm.line_id', `ORDER BY e.seq OFFSET (${before})`);
+
+const linked = `file_links k WHERE k.tenant_id = $1 AND (k.document_id = $2 OR k.draft_id = $2)`;
+
+const rows = `WITH ${log} SELECT x.at, x.what, x.by, x.name, x.amount::text AS amount FROM (
+    SELECT e.at, CASE e.action WHEN 'bill_drafted' THEN 'entered' WHEN 'bill_approved' THEN 'approved'
+        WHEN 'supply_info_recorded' THEN 'supply_information' ELSE 'voided' END AS what,
+      e.by, NULL AS name, NULL::bigint AS amount, 0 AS rank
+    FROM log e WHERE e.subject = $2 AND e.action IN ('bill_drafted', 'bill_approved', 'supply_info_recorded', 'document_voided')
+    UNION ALL
+    SELECT d.created_at, 'entered', NULL, NULL, NULL, 0 FROM documents d
+    WHERE d.tenant_id = $1 AND d.id = $2 AND d.source_id IS NULL
+      AND NOT EXISTS (SELECT FROM bill_drafts b WHERE b.tenant_id = d.tenant_id AND b.id = d.id)
+    UNION ALL
+    SELECT min(v.received_at), 'received', NULL, NULL, NULL, 0 FROM documents d
+    JOIN deliveries v ON v.tenant_id = d.tenant_id AND v.source_id = d.source_id AND v.outcome = 'ACCEPTED'
+    WHERE d.tenant_id = $1 AND d.id = $2 HAVING count(*) > 0
+    UNION ALL
+    SELECT p.updated_at, 'booked', NULL, NULL, NULL, 2 FROM postings p
+    WHERE p.tenant_id = $1 AND p.external_id = $3 AND p.kind = $4 AND p.state = 'booked'
+    UNION ALL
+    SELECT l.linked_at, 'file_added', e.by, f.name, NULL, 1
+    FROM (SELECT DISTINCT k.file_id, k.linked_at FROM ${linked}) l
+    JOIN files f ON f.tenant_id = $1 AND f.id = l.file_id
+    ${found('file_attached', 'l.file_id', 'AND e.at = l.linked_at')}
+    UNION ALL
+    SELECT l.removed_at, 'file_removed', e.by, f.name, NULL, 1
+    FROM (SELECT k.* FROM ${linked} AND k.removed_at IS NOT NULL) l
+    JOIN files f ON f.tenant_id = $1 AND f.id = l.file_id
+    ${found('file_detached', 'l.file_id', 'AND e.at = l.removed_at')}
+    WHERE l.draft_id IS NULL OR NOT EXISTS (SELECT FROM file_links m WHERE m.tenant_id = $1 AND m.document_id = $2
+      AND m.file_id = l.file_id AND m.linked_at = l.linked_at)
+    UNION ALL
+    SELECT m.created_at, 'paid', e.by, NULL, a.amount, 3 FROM allocations a
+    JOIN bank_matches m ON m.tenant_id = a.tenant_id AND m.id = a.match_id
+    JOIN postings q ON q.tenant_id = m.tenant_id AND q.id = m.posting_id AND q.${stands}
+    ${nth('coded', `SELECT count(*) FROM bank_matches o
+      WHERE o.tenant_id = $1 AND o.line_id = m.line_id AND o.created_at < m.created_at`)}
+    WHERE a.tenant_id = $1 AND a.document_id = $2
+    UNION ALL
+    SELECT r.created_at, 'payment_undone', e.by, NULL, a.amount, 4 FROM allocations a
+    JOIN bank_matches m ON m.tenant_id = a.tenant_id AND m.id = a.match_id
+    JOIN postings r ON r.tenant_id = m.tenant_id AND r.reverses_posting_id = m.posting_id AND r.${stands}
+    ${nth('undone', `SELECT count(*) FROM bank_matches o
+      JOIN postings s ON s.tenant_id = o.tenant_id AND s.reverses_posting_id = o.posting_id
+      WHERE o.tenant_id = $1 AND o.line_id = m.line_id AND s.created_at < r.created_at`)}
+    WHERE a.tenant_id = $1 AND a.document_id = $2
+    UNION ALL
+    SELECT p.created_at, 'paid', NULL, NULL, i.amount, 3 FROM invoice_payments i
+    JOIN postings p ON p.tenant_id = i.tenant_id AND p.id = i.posting_id
+    WHERE i.tenant_id = $1 AND i.document_id = $2 AND p.${stands}
+    UNION ALL
+    SELECT c.created_at, 'credited', e.by, c.number,
+      (SELECT sum(l.gross) FROM credit_lines l WHERE l.tenant_id = $1 AND l.credit_id = c.id), 1
+    FROM credit_notes c
+    JOIN postings p ON p.tenant_id = c.tenant_id AND p.id = c.posting_id AND p.${stands}
+    ${found('credit_noted', 'c.id', 'ORDER BY e.seq')}
+    WHERE c.tenant_id = $1 AND c.document_id = $2
+  ) x ORDER BY x.at, x.rank, x.name, x.amount`;
+
+type Row = Pick<DocumentEvent, 'what' | 'by' | 'name'> & { at: Date; amount: string | null };
+
+export async function historyOf(
+  client: PoolClient,
+  { tenant, id, key, kind, currency, fileNames }: { tenant: string; id: string; key: string | null; kind: string; currency: string; fileNames: boolean },
+): Promise<DocumentEvent[]> {
+  const answered = await client.query<Row>(rows, [tenant, id, key, kind]);
+  return answered.rows.map(({ at, what, by, name, amount }) => ({
+    at: at.toISOString(),
+    what,
+    by,
+    name: what.startsWith('file_') && !fileNames ? null : name,
+    amount: amount === null ? null : { amount, currency },
+  }));
+}

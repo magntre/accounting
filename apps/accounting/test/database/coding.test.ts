@@ -458,6 +458,8 @@ test('a line that pays a bill stores what it paid and what fell due, until it is
   assert.equal(await paid(), '4600');
   const unpaid = (await documentDetail(server, mine, 'bill', document, () => true))!;
   assert.deepEqual([unpaid.paid.amount, unpaid.payments.length], ['4600', 1]);
+  const moneyIn = ({ history }: typeof unpaid) => history.filter(({ amount }) => amount).map(({ what, amount, by }) => `${what} ${amount!.amount} ${by}`);
+  assert.deepEqual(moneyIn(unpaid), ['paid 4600 tester']);
   const again = await saveCoding(server, mine, rest, [{ document, amount: '-69.00' }], who);
   assert.ok('id' in again, JSON.stringify(again));
   assert.deepEqual(await fallen(), [{ tax: 2400, count: 3 }]);
@@ -533,6 +535,7 @@ test('a line that pays a bill stores what it paid and what fell due, until it is
   const bill = (await documentDetail(server, mine, 'bill', document, () => true))!;
   assert.ok(bill.payments.some(({ from, booked }) => from === 'bank' && booked === 'reversed'));
   assert.deepEqual([bill.paid.amount, bill.sent], ['0', false]);
+  assert.deepEqual(bill.history.filter(({ what }) => what === 'paid' || what === 'payment_undone').map(({ what, amount }) => `${what} ${amount!.amount}`), ['paid 4600', 'payment_undone 4600']);
   const undone = (await documentDetail(server, mine, 'bill', another, () => true))!;
   assert.ok(undone.payments.length > 0 && undone.actions.includes('void'));
   assert.deepEqual(bill.booking, { state: 'none', refusal: null });

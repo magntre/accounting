@@ -40,6 +40,7 @@ const detail: DocumentDetail = {
   credits: [],
   booking: { state: 'none', refusal: null },
   voided: null,
+  history: [],
   actions: [],
 };
 
