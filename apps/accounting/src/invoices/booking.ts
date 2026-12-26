@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { PaidLine, TaxRules, TaxSettings } from '../countries/tax.ts';
+import { moneyIn, type Held } from '../fx/carried.ts';
 import { halfDown } from '../fx/rate.ts';
 import type { Sale, SaleLine, SalePayment } from './delivery.ts';
 import type { BookReason } from './intake.ts';
@@ -105,6 +106,18 @@ function invoiceEntry(key: string, date: string, lines: BookedLine[], books: Boo
     [sales, tax - home, books.currency],
     [taxPending, -tax, books.currency],
   ]);
+}
+
+export function repaying(held: Held, payment: BookedPayment, { currency, foreign }: Books): BookedPayment {
+  const { movement, entry: booked } = payment;
+  const settled = held.foreign > 0n || (held.foreign === 0n && held.home === 0n);
+  if (!foreign || !movement || settled) return payment;
+  const { home, remainder } = moneyIn(held, movement.foreign, movement.home);
+  const cleared = entry(booked.key, booked.date, [
+    [foreign.clearing, -remainder, currency],
+    [foreign.result, remainder, currency],
+  ]);
+  return { ...payment, movement: { ...movement, home }, entry: { ...booked, lines: [...booked.lines, ...cleared.lines] } };
 }
 
 export function bookPayments(

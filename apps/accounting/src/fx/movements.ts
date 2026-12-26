@@ -1,5 +1,5 @@
 import type { PoolClient } from 'pg';
-import { balancesFrom } from './carried.ts';
+import { balancesFrom, type Held } from './carried.ts';
 
 export type Of = { account: string; currency: string; date: string };
 
@@ -17,4 +17,14 @@ export async function heldIn(client: PoolClient, tenant: string, { account, curr
   const days = rows.map(({ day, foreign, home }) => ({ day, foreign: BigInt(foreign), home: BigInt(home) }));
   const waiting = rows.some((row) => row.waiting && row.day <= date);
   return { balances: balancesFrom(days, date), waiting };
+}
+
+export async function heldOnEveryDay(client: PoolClient, tenant: string, { account, currency }: Omit<Of, 'date'>): Promise<Held> {
+  const { rows } = await client.query<Record<'foreign' | 'home', string>>(
+    `SELECT coalesce(sum(m.foreign_amount), 0)::text AS foreign, coalesce(sum(m.home_amount), 0)::text AS home
+     FROM money_movements m JOIN postings p ON p.tenant_id = m.tenant_id AND p.id = m.posting_id
+     WHERE m.tenant_id = $1 AND m.account_id = $2 AND m.currency = $3 AND p.state NOT IN ('refused', 'conflicted')`,
+    [tenant, account, currency],
+  );
+  return { foreign: BigInt(rows[0]!.foreign), home: BigInt(rows[0]!.home) };
 }

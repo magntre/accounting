@@ -3,6 +3,7 @@ import type { PoolClient } from 'pg';
 import { creditedLine, creditsOf } from '../documents/credited.ts';
 import { lockPostings, openingDate } from '../books/opening-balances.ts';
 import type { Stored } from '../fx/guard.ts';
+import { heldOnEveryDay } from '../fx/movements.ts';
 import { toHome } from '../fx/rate.ts';
 import { rateOn } from '../fx/rates.ts';
 import { foreignCurrencies } from '../money.ts';
@@ -10,6 +11,7 @@ import { registration, settingsOn } from '../tax/settings.ts';
 import {
   bookInvoice,
   bookPayments,
+  repaying,
   suppliedOn,
   type BookedLine,
   type BookedPayment,
@@ -203,9 +205,12 @@ async function pay(
   payments: SalePayment[],
   booked: BookedPayment[],
   currency: string,
-  rates: Map<string, Stored>,
+  books: Given,
 ): Promise<BookReason | undefined> {
-  for (const { key, entry, dues, movement } of booked) {
+  for (const planned of booked) {
+    const account = planned.movement?.account;
+    const held = account && (await heldOnEveryDay(client, tenant, { account, currency }));
+    const { key, entry, dues, movement } = held ? repaying(held, planned, books) : planned;
     const payment = payments.find((candidate) => candidate.key === key)!;
     const posting = await post(client, tenant, 'payment', entry, currency);
     if (!posting) return 'PAYMENT_ID_IN_USE';
@@ -221,7 +226,7 @@ async function pay(
         `INSERT INTO money_movements (tenant_id, posting_id, account_id, currency, moved_on, foreign_amount, home_amount,
            rate_quoted, rate_quote, rate_date, rate_source)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
-        [tenant, posting, account, currency, date, String(foreign), String(home), ...rateColumns(rates.get(date))],
+        [tenant, posting, account, currency, date, String(foreign), String(home), ...rateColumns(books.rates.get(date))],
       );
     }
     for (const { line, net, tax, gross, home } of dues) {
@@ -298,7 +303,7 @@ async function create(
   if (booking.invoice && !(await post(client, tenant, 'invoice', booking.invoice, sale.currency))) {
     throw new Error('the key of the invoice entry is taken');
   }
-  return pay(client, tenant, id, taxRows, sale.payments, booking.payments, sale.currency, books.rates);
+  return pay(client, tenant, id, taxRows, sale.payments, booking.payments, sale.currency, books);
 }
 
 async function numberTaken(client: PoolClient, tenant: string, sourceId: string, number: string): Promise<boolean> {
@@ -376,5 +381,5 @@ export async function recordSale(
   const paid = bookPayments(standing.currency, standing.lines, standing.paid, added, { ...books, settings: taxed ? books.settings : undefined });
   if ('reason' in paid) return paid.reason;
   const taxRows = standing.lines.map(({ taxRow }) => taxRow);
-  return pay(client, tenant, standing.id, taxRows, added, paid.booked, sale.currency, books.rates);
+  return pay(client, tenant, standing.id, taxRows, added, paid.booked, sale.currency, books);
 }
