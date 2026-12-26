@@ -1,0 +1,52 @@
+# GST return
+
+The page adds up your GST return from what is coded. **Nothing is sent to Inland
+Revenue from here**: you file the return with them yourself, then
+[record it](recording-as-filed.md).
+
+This version handles the payments basis only. It is not tax advice. See
+[Inland Revenue](https://www.ird.govt.nz/gst) for the rules, and check the
+figures with your accountant if you are unsure.
+
+## Before you look
+
+- The person who runs the server has recorded your GST registration.
+- The bank lines of the period are [coded](coding-bank-lines.md).
+
+## See a return
+
+1. Open **Tax**, then **GST return**.
+2. To see another period, set **Period ending** to the last day of it and press
+   **Show**.
+
+The page gives the dates and due date, any notes, what is to pay or be refunded,
+then boxes 5 to 15 as on the return form. Open a box to see its entries, or how
+it is worked out.
+
+Box 9, adjustments, is not worked out here and is always zero.
+
+## Read the notes before you file
+
+Look for notes above the figures, such as bank lines that are not coded.
+
+A purchase whose **Tax invoice** you did not mark as held is left out. This page
+calls that "supply information".
+
+Also look below the boxes, where entries that are in no box are listed.
+
+## Entries from a period already filed
+
+If you code or take back a line dated in a period you have recorded as filed, the
+recorded return stays as it was. The entry is then shown in one of these ways:
+
+- It counts the entry in a later return. Open a box to see it, marked **Late**.
+- It is listed below the boxes, as needing an amendment of the earlier return.
+- It is listed below the boxes, as needing a reason this screen cannot yet take.
+  This can happen with a reduction more than two years old. It is not counted.
+
+No note above the figures tells you about these, so look before you file. Part
+of the rule the software uses to choose between them is its own reading of the
+law, which is not confirmed yet. Check with your accountant.
+
+To ask for an amendment, see
+[Recording a GST return as filed](recording-as-filed.md).
