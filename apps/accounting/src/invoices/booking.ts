@@ -22,7 +22,7 @@ const total = (amounts: bigint[]) => amounts.reduce((sum, amount) => sum + amoun
 export const keyOf = (kind: 'inv' | 'pay', sender: string) =>
   `acc:${kind}/${createHash('sha256').update(sender).digest('hex').slice(0, 32)}/1`;
 
-function entry(key: string, date: string, debits: [account: string, amount: bigint][]): Entry {
+export function entry(key: string, date: string, debits: [account: string, amount: bigint][]): Entry {
   const lines = debits
     .filter(([, amount]) => amount !== 0n)
     .map(([account, amount]): EntryLine =>
