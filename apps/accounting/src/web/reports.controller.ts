@@ -13,6 +13,7 @@ import {
   type TrialBalance,
 } from '../../../../libs/api/src/routes.ts';
 import { Database } from '../database/database.ts';
+import type { RateSettings } from '../fx/settings.ts';
 import type { Refused } from '../refusal.ts';
 import { accountLinesCsv, balanceSheetCsv, generalLedgerCsv, owedCsv, profitAndLossCsv, trialBalanceCsv } from '../reports/export.ts';
 import { balanceSheet } from '../reports/balance-sheet.ts';
@@ -27,6 +28,7 @@ import { taxAccountCheck } from '../tax/account-check.ts';
 import { flag } from './books.controller.ts';
 import { ApiError, rejected } from './errors.ts';
 import { Needs } from './needs.ts';
+import { ratesConfigured } from './rates.controller.ts';
 import {
   changeReportLines,
   exportAccountLines,
@@ -63,10 +65,16 @@ function answered<Result extends object>(done: Result | Refused): Result {
 export class ReportsController {
   #database: Database;
   #ledger: Reads | null;
+  #rates: RateSettings;
 
-  constructor(@Inject(Database) database: Database, @Inject(ledgerReads) ledger: Reads | null) {
+  constructor(
+    @Inject(Database) database: Database,
+    @Inject(ledgerReads) ledger: Reads | null,
+    @Inject(ratesConfigured) rates: RateSettings,
+  ) {
     this.#database = database;
     this.#ledger = ledger;
+    this.#rates = rates;
   }
 
   async #read<Result extends object>(work: (ledger: Reads) => Promise<Result | Refused>): Promise<Result> {
@@ -208,7 +216,7 @@ export class ReportsController {
     input: input({ date: aDate('The day'), compare: aChoice('With the figures of the year before') }, ['date']),
   })
   balanceSheet(@Req() request: SignedInRequest, @Query() query: Params): Promise<BalanceSheet> {
-    const asked = { date: asDate(query.date), compare: flag(query.compare) };
+    const asked = { date: asDate(query.date), compare: flag(query.compare), maxAgeDays: this.#rates.maxAgeDays };
     return this.#read((ledger) => balanceSheet(this.#database, ledger, request.session!.tenant, asked));
   }
 

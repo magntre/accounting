@@ -30,4 +30,6 @@ currency, and money leaving it gives up part of that value
 
 ## Consequences
 
-First in, first out is not supported. Nothing is revalued at a period end.
+First in, first out is not supported. Nothing is revalued at a period end: no
+entry is booked and no carried value changes, though a report may show foreign
+balances at a later rate.
