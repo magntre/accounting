@@ -611,6 +611,35 @@ test('a conversion codes one line of each account with one posting, and both are
   assert.ok(!('refused' in back));
   await settle((await saveReversal(server, tenant, back)) as string);
   assert.deepEqual(await moved(), [{ held: '190 800 1280' }, { held: '620 1000 1500' }]);
+
+  const short = randomUUID();
+  await inTenant(`INSERT INTO postings (tenant_id, id, kind, external_id, posting_date)
+    VALUES ('${tenant}', '${short}', 'journal', 'acc:journal/short', '2026-04-05')`, tenant);
+  await inTenant(`INSERT INTO money_movements (tenant_id, posting_id, account_id, currency, moved_on, foreign_amount, home_amount)
+    SELECT '${tenant}', '${short}', id, 'USD', '2026-04-05', -1200, -1860 FROM accounts WHERE code = '620'`, tenant);
+  await settle(short);
+  await command('bank import --account 190 --save', 'Date,Amount,Payee\n05/04/2026,-4.00,Top up', tenant);
+  const split = [{ account: '620', amount: '-3.00' }, { account: '200', amount: '-1.00' }];
+  const refusedSplit = await planCoding(server, tenant, await lineOf(-400), split, 4);
+  assert.equal('refused' in refusedSplit && refusedSplit.refused[0].code, 'not-built');
+  const funded = await saveCoding(server, tenant, await lineOf(-400), [{ account: '620', amount: '-4.00' }], who);
+  assert.ok('id' in funded, JSON.stringify(funded));
+  await settle(funded.id);
+  assert.deepEqual(await moved(), [{ held: '190 400 640' }, { held: '620 200 320' }]);
+  const covering = await planReversal(server, tenant, funded.key);
+  assert.ok(!('refused' in covering));
+  const kept = await saveReversal(server, tenant, covering);
+  assert.equal(typeof kept !== 'string' && kept.refused[0].code, 'spent');
+
+  await command('bank import --account 190 --save', 'Date,Amount,Payee\n05/04/2026,-1.00,Again', tenant);
+  const again = await saveCoding(server, tenant, await lineOf(-100), [{ account: '620', amount: '-1.00' }], who);
+  assert.ok('id' in again, JSON.stringify(again));
+  await settle(again.id);
+  assert.deepEqual(await moved(), [{ held: '190 300 480' }, { held: '620 300 480' }]);
+  const returned = await planReversal(server, tenant, again.key);
+  assert.ok(!('refused' in returned));
+  await settle((await saveReversal(server, tenant, returned)) as string);
+  assert.deepEqual(await moved(), [{ held: '190 400 640' }, { held: '620 200 320' }]);
 });
 
 test('lines start the day after the opening entry, and no opening entry is booked over them', async () => {
