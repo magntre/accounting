@@ -12,7 +12,7 @@ const line = (rest: Partial<CreditableLine> = {}): CreditableLine => ({
   creditedGross: 0n,
   dueGross: 0n,
   dueTax: 0n,
-  claimable: true, pending: false,
+  unheld: false, written: false, pending: false,
   ...rest,
 });
 const invoice = (rest: Partial<Creditable> = {}): Creditable => ({
@@ -107,10 +107,11 @@ test('a bill takes no credit of money paid while the tax paid cannot be claimed 
   assert.ok(!('refused' in both(14000n)));
   assert.equal(refusedAs(both(115001n)), 'credit_amount');
   const part = invoice({ of: 'bill', paid: 46000n, lines: [line({ dueGross: 46000n, dueTax: 6000n }), line()] });
-  const paid = (claimable: boolean) =>
-    invoice({ of: 'bill', paid: 115000n, lines: [line({ dueGross: 115000n, dueTax: 15000n, claimable })] });
-  assert.ok(!('refused' in credit(23000n, paid(true))));
-  assert.equal(refusedAs(credit(23000n, paid(false))), 'not-built');
+  const paid = (rest: Partial<CreditableLine>) =>
+    invoice({ of: 'bill', paid: 115000n, lines: [line({ dueGross: 115000n, dueTax: 15000n, ...rest })] });
+  assert.ok(!('refused' in credit(23000n, paid({}))));
+  assert.ok(!('refused' in credit(23000n, paid({ unheld: true }))));
+  assert.equal(refusedAs(credit(23000n, paid({ written: true }))), 'not-built');
   const waiting = invoice({ of: 'bill', paid: 115000n, lines: [line({ dueGross: 115000n, dueTax: 15000n, pending: true })] });
   assert.equal(refusedAs(credit(23000n, waiting)), 'not_booked');
 });
@@ -287,6 +288,9 @@ test('GST a foreign bill credit gives back is valued at the rate of the bill', (
   const made = credit(2300n, bill);
   assert.ok(!('refused' in made));
   assert.deepEqual(adjustedAtHome(bill, made, []), { given: [{ line: 1, excess: 300n, inHome: 500n }], moved: [] });
+  assert.deepEqual(adjustedAtHome({ ...bill, lines: [{ ...held, unheld: true }] }, made, []).given, [
+    { line: 1, excess: 300n, inHome: 500n, unclaimed: { gross: 2300n, inHome: 3833n } },
+  ]);
   const unclaimed = abroad({ of: 'bill' });
   const untouched = credit(2300n, unclaimed);
   assert.ok(!('refused' in untouched));
@@ -334,4 +338,11 @@ test('a plan is read without a number or a reason', () => {
     assert.equal(readCreditPlan({ date: '2026-07-10', lines: [{ line, gross: '100' }] }), undefined);
   }
   assert.equal(readCreditPlan({ date: '2026-07-10', lines: Array(1001).fill(lines[0]) }), undefined);
+});
+
+test('money paid on tax never claimed is taken off what was paid, not given back', () => {
+  const bill = invoice({ of: 'bill', paid: 100000n, lines: [line({ dueGross: 100000n, dueTax: 13043n, unheld: true })] });
+  const made = credit(23000n, bill);
+  assert.ok(!('refused' in made));
+  assert.deepEqual(adjustedAtHome(bill, made, []).given, [{ line: 1, excess: 1043n, inHome: 1043n, unclaimed: { gross: 8000n, inHome: 8000n } }]);
 });

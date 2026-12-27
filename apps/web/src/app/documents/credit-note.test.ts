@@ -216,7 +216,7 @@ test('a bill\u2019s refusals are said in the words of a bill', () => {
   const said = (code: string, row?: number) => creditStopped('purchases', new ApiError(400, 'refused', '', [{ code, ...(row && { row }) }]), 2, '', 'fallback');
   for (const code of ['credit_date', 'credit_exists', 'credit_lines', 'not-built', 'open_item', 'no_role']) assert.doesNotMatch(said(code), /fallback|invoice/, code);
   assert.match(said('credit_number'), /on this bill or another/);
-  assert.match(said('not-built', 2), /^Line 2: its GST cannot be claimed yet/);
+  assert.match(said('not-built', 2), /^Line 2: its GST is written off\. On the bill, .*write off what is left\.$/);
   assert.match(said('not_booked'), /do not hold this bill/);
   assert.match(said('not_booked', 2), /^Line 2: .*Try again shortly/);
   assert.match(creditWarnings('purchases', { warnings: [{ code: 'likely_credit', value: 'S-1', message: '' }] })[0]!, /of this bill/);

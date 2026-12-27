@@ -65,6 +65,8 @@ const words: Record<Kind, Record<string, string>> = {
   },
 };
 
+export const writtenOffSteps = 'On the bill, choose “Undo write-off”, enter this credit note, then write off what is left.';
+
 export function creditStopped(kind: Kind, error: ApiError, decimals: number, unsure: string, done: string): string {
   const [first] = error.details;
   if (first?.code === 'credit_amount' && first.value && /^\d+$/.test(first.value)) {
@@ -73,7 +75,7 @@ export function creditStopped(kind: Kind, error: ApiError, decimals: number, uns
     return first.value === '0' ? `Nothing can be credited on line ${first.row}.` : `Line ${first.row} takes a credit of at most ${most}.`;
   }
   if (kind === 'purchases' && first?.code === 'not-built' && first.row) {
-    return `Line ${first.row}: its GST cannot be claimed yet or is written off, so crediting money you paid on it is not possible yet.`;
+    return `Line ${first.row}: its GST is written off. ${writtenOffSteps}`;
   }
   if (kind === 'purchases' && first?.code === 'not_booked' && first.row) {
     return `Line ${first.row}: the books have not booked a payment of it yet. Try again shortly.`;
