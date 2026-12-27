@@ -91,7 +91,7 @@ const wordsOf = {
                 <app-notice>{{ warning }}</app-notice>
               }
               <app-booking caption="What will be booked" [entry]="entry(preview.plan)" [decimals]="shown.decimals" />
-              <p class="muted">A credit of {{ figure(preview.plan.gross.amount) }}{{ shown.foreign ? ' ' + shown.currency : '' }}, of which GST is {{ figure(preview.plan.tax.amount) }}.</p>
+              <p class="muted">A credit of {{ figure(preview.plan.gross.amount) }}{{ shown.foreign ? ' ' + shown.currency : '' }}, of which GST is {{ figure(preview.plan.tax.amount) }}{{ shown.foreign ? ' ' + shown.currency : '' }}.</p>
               @if (shown.foreign) {
                 <p class="muted">It is booked at the exchange rate of the {{ words.noun }}, so the credit itself makes no gain or loss.</p>
               }
