@@ -9,6 +9,7 @@ export type StatementRow = {
   readonly amount: string;
   readonly earlier: string;
   readonly change: string;
+  readonly months: string[];
 };
 
 export function statementRows(decimals: number) {
@@ -19,6 +20,7 @@ export function statementRows(decimals: number) {
     amount: given ? figure(given.amount, decimals) : '',
     earlier: given ? figure(given.earlier, decimals) : '',
     change: given?.change ? formatAmount(given.change.amount, decimals) : '',
+    months: given?.months?.map((month) => figure(month, decimals)) ?? [],
   });
   const block = (name: string, section: StatementSection) => [
     row('section', name),

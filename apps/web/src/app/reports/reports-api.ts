@@ -76,9 +76,10 @@ export async function accountLines(api: Api, asked: LinesAsked, next?: string): 
   return body as AccountLinesPage;
 }
 
-export type ProfitAsked = { readonly from: string; readonly to: string; readonly compare: boolean };
+export type ProfitAsked = { readonly from: string; readonly to: string; readonly compare: boolean; readonly byMonth?: boolean };
 
-const profitQuery = ({ from, to, compare }: ProfitAsked) => new URLSearchParams({ ...(from || to ? { from, to } : {}), compare: String(compare) }).toString();
+const profitQuery = ({ from, to, compare, byMonth }: ProfitAsked) =>
+  new URLSearchParams({ ...(from || to ? { from, to } : {}), compare: String(compare), ...(byMonth ? { byMonth: 'true' } : {}) }).toString();
 
 const isFigure = (figure: Figure | undefined, currency: string) =>
   !!figure && isMoney(figure.amount, currency) && [figure.earlier, figure.change].every((money) => money === null || isMoney(money, currency));
@@ -111,8 +112,17 @@ const isProfit = (body: Partial<ProfitAndLoss>, { from, to }: ProfitAsked) => {
     body.sections.every((section) => isSection(section, currency)) &&
     [body.grossProfit, body.netProfit, body.netProfitAfterTax].every((figure) => isFigure(figure, currency)) &&
     Array.isArray(body.unconverted) &&
-    body.unconverted.every(isUnconverted)
+    body.unconverted.every(isUnconverted) &&
+    hasMonths(body as ProfitAndLoss, currency)
   );
+};
+
+const hasMonths = ({ months, sections, grossProfit, netProfit, netProfitAfterTax }: ProfitAndLoss, currency: string) => {
+  if (!Array.isArray(months) || !months.every((month) => !!dayAsked(month?.from) && !!dayAsked(month.to))) return false;
+  if (!months.length) return true;
+  const lines = sections.flatMap((section) => section.lines);
+  const figures = [...sections, ...lines, ...lines.flatMap((line) => line.accounts), grossProfit, netProfit, netProfitAfterTax];
+  return figures.every((figure) => figure.months?.length === months.length && figure.months.every((money) => isMoney(money, currency)));
 };
 
 export const profitExport = (asked: ProfitAsked) => `/${routes.profitAndLossExport}?${profitQuery(asked)}`;
