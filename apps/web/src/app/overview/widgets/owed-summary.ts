@@ -5,7 +5,7 @@ import { money } from '../../documents/documents-view.ts';
 
 export type Side = 'receivable' | 'payable';
 
-const words = { receivable: ['open invoice', 'open invoices'], payable: ['open bill', 'open bills'] } as const;
+const words = { receivable: ['invoice', 'invoices'], payable: ['bill', 'bills'] } as const;
 
 const isTotal = (total: OwedSummarySide['totals'][number]) =>
   [total?.owing, total?.overdue].every((held) => typeof held?.currency === 'string' && typeof held.amount === 'string' && /^-?\d+$/.test(held.amount)) &&
@@ -31,7 +31,7 @@ export async function owedSide(api: Api, side: Side): Promise<OwedSummarySide | 
 export const owedRows = ({ totals }: OwedSummarySide, side: Side, home: string) =>
   totals.map(({ currency, decimals, owing, count, overdue, overdueCount }) => ({
     currency,
-    count: `${count} ${words[side][count === 1 ? 0 : 1]}`,
+    count: `${count} open ${words[side][count === 1 ? 0 : 1]}`,
     owing: money(owing, decimals, home),
-    late: overdueCount ? `${money(overdue, decimals, home)} overdue on ${overdueCount}` : '',
+    late: overdueCount ? `${money(overdue, decimals, home)} overdue on ${overdueCount} ${words[side][overdueCount === 1 ? 0 : 1]}` : '',
   }));

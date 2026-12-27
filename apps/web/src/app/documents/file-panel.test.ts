@@ -67,6 +67,12 @@ test('a draft takes files with the right to write drafts, a bill with the rights
   assert.deepEqual(offered('draft', 'documents.files.add'), [false, false, false]);
 });
 
+test('a bank line takes files with its own rights', () => {
+  assert.deepEqual(Object.values(mayWithFiles('line', ['files.read', 'bank.lines.files.add'])), [true, true, false]);
+  assert.deepEqual(Object.values(mayWithFiles('line', ['files.read', 'documents.files.add', 'bank.lines.files.remove'])), [true, false, true]);
+  assert.equal(holderOf('line', 'a').remove, routes.bankLineFileRemove);
+});
+
 test('a file just attached is the one shown, with the panel open, and another page starts clean', async () => {
   const other = { ...png, id: 'g', name: 'second.png' };
   const files = [png];
