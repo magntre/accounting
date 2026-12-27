@@ -62,7 +62,7 @@ export type Away = {
   readonly approved: boolean;
 };
 
-export type Confirmed = { readonly working: boolean; readonly hundredths?: bigint; readonly average?: boolean };
+export type Confirmed = { readonly working: boolean; readonly hundredths?: bigint; readonly average?: boolean; readonly overtimeHundredths?: bigint };
 
 export type Taken =
   | { readonly kind: PaidByTheDay; readonly date: CalendarDate }

@@ -175,17 +175,18 @@ export const plainFiles: PlainFile[] = [
       ['confirmed by', 'Their name.'],
       ['hours of the day', 'The hours said to be paid for it, or empty where none were said.'],
       ['average daily pay', 'yes when average daily pay was chosen for it, otherwise no.'],
+      ['overtime hours of the day', 'The overtime hours said to be paid for it, or empty where none were said.'],
     ],
     values: [],
     query: `SELECT e.code, e.name, m.role, t.day::text AS date, CASE WHEN t.working THEN 'yes' ELSE 'no' END AS working,
         t.pay_hundredths AS length, CASE WHEN t.average_pay THEN 'yes' ELSE 'no' END AS average,
-        t.reason, u.name AS "confirmedBy"
+        t.overtime_hundredths AS overtime, t.reason, u.name AS "confirmedBy"
       FROM working_day_answers t ${ofEmployment}
       JOIN users u ON u.tenant_id = t.tenant_id AND u.id = t.confirmed_by
       WHERE t.tenant_id = $1
         AND NOT EXISTS (SELECT FROM working_day_answers n WHERE n.tenant_id = t.tenant_id AND n.replaces = t.id)
       ORDER BY t.day, e.code, m.role, t.id`,
-    row: (row) => [...named(row), text(row['date']), text(row['working']), text(row['reason']), text(row['confirmedBy']), row['length'] === null ? '' : hours(row['length']), text(row['average'])],
+    row: (row) => [...named(row), text(row['date']), text(row['working']), text(row['reason']), text(row['confirmedBy']), row['length'] === null ? '' : hours(row['length']), text(row['average']), row['overtime'] === null ? '' : hours(row['overtime'])],
   },
   {
     name: 'plain/8-holiday-pay-agreements.csv',

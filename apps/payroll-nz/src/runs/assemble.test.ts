@@ -311,6 +311,25 @@ test('a public holiday not worked after overtime is noted as paid without it', (
   assert.equal(noted(fourDays), undefined);
 });
 
+test('overtime a person would have worked on a public holiday is paid at the overtime rate, and needs one in the terms', () => {
+  const goodFriday = day('2027-03-26');
+  const paid = (answers: Employed['answers'], overtimeRateCents?: bigint) =>
+    run(
+      { ...sinceLastYear, terms: [{ ...sinceLastYear.terms[0]!, ...(overtimeRateCents && { overtimeRateCents }) }], hours: [], answers },
+      { from: day('2027-03-22'), to: day('2027-03-28'), payDate: day('2027-03-31') },
+      { today: day('2027-03-29') },
+    );
+  const answered = new Map([[goodFriday, { working: true, overtimeHundredths: 200n }]]);
+  const [with2, without] = [paid(answered, 4500n), paid(new Map(), 4500n)];
+  assert.ok('pays' in with2 && 'pays' in without);
+  assert.equal(with2.pays[0]!.pay.gross.minor - without.pays[0]!.pay.gross.minor, 9_000n);
+  const refused = paid(answered);
+  assert.ok('refused' in refused);
+  assert.match(refused.refused.join(), /2027-03-26 would have had overtime and the terms of that day give no overtime rate/);
+  const long = paid(new Map([[goodFriday, { working: true, overtimeHundredths: 1605n }]]), 4500n);
+  assert.match('refused' in long ? long.refused.join() : '', /more than 24 hours/);
+});
+
 test('a public holiday not worked is paid from the pattern of the terms, one worked at time and a half with an alternative', () => {
   assert.deepEqual(overEaster(), { gross: 120_000n, alternativeDates: [], leaveIds: [], lines: 2 });
   assert.deepEqual(overEaster({ hours: [...fourDays, shift('2027-03-26')] }), {

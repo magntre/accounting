@@ -104,10 +104,13 @@ export const ordinaryWeekOf = ({ rateCents, agreedWeek }: Terms) =>
     ? nzd(roundedUp(rateCents * agreedWeek.daysInHundredths * agreedWeek.dayHundredths, 10_000n))
     : undefined;
 
-export function overtimeLately({ past }: Employed, { from, to }: { readonly from: CalendarDate; readonly to: CalendarDate }, days: number) {
+export function overtimeLately({ past, answers }: Employed, { from, to }: { readonly from: CalendarDate; readonly to: CalendarDate }, days: number) {
   const window = addDays(to, 1 - days);
   const first = from < window ? from : window;
-  return past.records.some(({ date, overtime }) => overtime && date >= first && date <= to);
+  const within = (date: CalendarDate) => date >= first && date <= to;
+  const paidNotWorked = past.runs.flatMap(({ leaveDays }) => leaveDays);
+  return past.records.some(({ date, overtime }) => overtime && within(date))
+    || paidNotWorked.some((date) => !!answers.get(date)?.overtimeHundredths && within(date));
 }
 
 type Day = { readonly date: CalendarDate; readonly minutes: bigint };

@@ -27,13 +27,13 @@ export async function runFacts(client: PoolClient, tenant: string, from: Calenda
        overtime_rate_cents::text AS "overtimeRate", pay_cycle AS "payCycle", work_pattern AS "workPattern", week_day_hundredths AS "weekDays",
        day_hour_hundredths AS "dayHours", agreed_by AS "agreedBy", agreed_on::text AS "agreedOn" FROM terms WHERE tenant_id = $1`,
   );
-  const answers = await rows<{ employmentId: string; date: string; working: boolean; hundredths: number | null; average: boolean }>(
+  const answers = await rows<{ employmentId: string; date: string; working: boolean; hundredths: number | null; average: boolean; overtime: number | null }>(
     `SELECT d.employment_id AS "employmentId", d.day::text AS date, d.working, d.pay_hundredths AS hundredths,
-       d.average_pay AS average
+       d.average_pay AS average, d.overtime_hundredths AS overtime
      FROM working_day_answers d
-     WHERE d.tenant_id = $1 AND d.day BETWEEN $2::date - 7 AND $3
+     WHERE d.tenant_id = $1 AND d.day BETWEEN $2::date - $4::int AND $3
        AND NOT EXISTS (SELECT FROM working_day_answers n WHERE n.tenant_id = d.tenant_id AND n.replaces = d.id)`,
-    [tenant, from, to],
+    [tenant, from, to, longestHolidayDays + longestPeriodDays],
   );
   const declarations = await rows<Dated<Declared, 'received'> & { person: string; esct: string | null }>(
     `SELECT employee_id AS person, received::text AS received, tax_code AS "taxCode", kiwisaver, kiwisaver_rate AS rate,
@@ -159,9 +159,14 @@ export async function runFacts(client: PoolClient, tenant: string, from: Calenda
       answers: new Map(
         answers
           .filter((one) => one.employmentId === id)
-          .map(({ date, working, hundredths, average }) => [
+          .map(({ date, working, hundredths, average, overtime }) => [
             parseDate(date),
-            { working, average, ...(hundredths !== null && { hundredths: BigInt(hundredths) }) },
+            {
+              working,
+              average,
+              ...(hundredths !== null && { hundredths: BigInt(hundredths) }),
+              ...(overtime !== null && { overtimeHundredths: BigInt(overtime) }),
+            },
           ]),
       ),
       past: past(id),

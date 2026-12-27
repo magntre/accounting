@@ -8,8 +8,8 @@ import { said, suggestion } from './working-day.ts';
 type Ready = Extract<Screen<WorkingDayView, object>, { kind: 'ready' }>;
 
 const asked = { employmentId: 'e', date: '2027-03-26' };
-const typed = { working: 'yes', hours: '7.5', average: true, reason: 'most Fridays' };
-const held = { id: 'a', working: true, payHundredths: '750', averagePay: false, reason: 'x', confirmedBy: 'Wiremu' };
+const typed = { working: 'yes', hours: '7.5', overtime: '', average: true, reason: 'most Fridays' };
+const held = { id: 'a', working: true, payHundredths: '750', overtimeHundredths: null, averagePay: false, reason: 'x', confirmedBy: 'Wiremu' };
 
 async function opened(answer: object | null = null, refusal?: string) {
   const sent: unknown[] = [];
@@ -36,8 +36,18 @@ test('an answer is sent as stated, and a change names the one it replaces', asyn
   assert.deepEqual(change.sent, [{ ...asked, working: false, reason: 'most Fridays', replaces: 'a' }]);
 });
 
+test('overtime is sent with the hours, and not with average daily pay', async () => {
+  const sent = await opened();
+  await sent.store.save({ ...typed, average: false, overtime: '2' });
+  assert.deepEqual(sent.sent, [{ ...asked, working: true, reason: 'most Fridays', payHundredths: '750', overtimeHundredths: '200' }]);
+  const both = await opened();
+  await both.store.save({ ...typed, overtime: '2' });
+  assert.match(both.ready().problem, /Average daily pay/);
+  assert.deepEqual(both.sent, []);
+});
+
 test('an answer without yes or no, a reason or readable hours is not sent', async () => {
-  for (const [wrong, words] of [[{ working: '' }, /whether/], [{ reason: ' ' }, /why/], [{ hours: 'x' }, /such as/], [{ hours: '25' }, /such as/], [{ hours: '7.555' }, /such as/]] as const) {
+  for (const [wrong, words] of [[{ working: '' }, /whether/], [{ reason: ' ' }, /why/], [{ hours: 'x' }, /such as/], [{ hours: '25' }, /such as/], [{ hours: '7.555' }, /such as/], [{ overtime: 'x', average: false }, /such as/], [{ overtime: '25', average: false }, /such as/]] as const) {
     const { store, sent, ready } = await opened();
     await store.save({ ...typed, ...wrong });
     assert.match(ready().problem, words);
@@ -70,5 +80,6 @@ test('the suggestion and the answer on record are put in words', () => {
   assert.match(suggestion({ from: 'terms', working: false }), /terms of employment, it would not/);
   assert.equal(said({ ...held, averagePay: true }), 'Would have been worked, 7.5 hours, paid at average daily pay');
   assert.equal(said({ ...held, payHundredths: null }), 'Would have been worked');
+  assert.equal(said({ ...held, overtimeHundredths: '200' }), 'Would have been worked, 7.5 hours, 2 hours of overtime');
   assert.equal(said({ ...held, working: false }), 'Would not have been worked');
 });

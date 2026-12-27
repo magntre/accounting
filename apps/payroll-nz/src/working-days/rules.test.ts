@@ -74,4 +74,11 @@ test('an answer needs an employed day after the switch, a reason, and replaces o
   assert.equal(code({ working: false, payHundredths: 800n }), 'not_working');
   for (const payHundredths of [5n, 2400n]) assert.equal(code({ payHundredths, averagePay: true }), undefined);
   for (const payHundredths of [0n, 801n, 2405n]) assert.equal(code({ payHundredths }), 'bad_hours');
+  assert.equal(code({ working: false, overtimeHundredths: 100n }), 'not_working');
+  assert.equal(code({ overtimeHundredths: 0n }), undefined);
+  assert.equal(code({ payHundredths: 2300n, overtimeHundredths: 100n }), undefined);
+  for (const [payHundredths, overtimeHundredths] of [[2300n, 105n], [800n, 2405n], [800n, -5n], [800n, 101n]] as const) {
+    assert.equal(code({ payHundredths, overtimeHundredths }), 'bad_hours');
+  }
+  assert.equal(code({ overtimeHundredths: 100n, averagePay: true }), 'average_has_overtime');
 });
