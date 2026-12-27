@@ -13,10 +13,11 @@ import { codingProblems, differenceText, exchangeText, preparedPaidText } from '
 import { WaitingStore } from './waiting-state.ts';
 import { unrated } from '../rates/rates-texts.ts';
 import { RateLinkComponent } from '../rates/rate-link.component.ts';
+import { ChartLinkComponent } from '../chart-link.component.ts';
 
 @Component({
   selector: 'app-waiting',
-  imports: [BookingComponent, NoticeComponent, PageComponent, RateLinkComponent],
+  imports: [BookingComponent, NoticeComponent, PageComponent, RateLinkComponent, ChartLinkComponent],
   template: `
     <app-page heading="Waiting for you">
       <p say class="muted">What your assistants have prepared. Nothing is booked until you confirm it.</p>
@@ -29,6 +30,7 @@ import { RateLinkComponent } from '../rates/rate-link.component.ts';
           @for (problem of now.problems; track $index) {
             <span>{{ problem }}</span>
           }
+          <app-chart-link [said]="now.problems" />
         </app-notice>
       }
       @if (now.unrated; as missing) {
@@ -77,7 +79,7 @@ import { RateLinkComponent } from '../rates/rate-link.component.ts';
               }
             }
             @for (problem of why(each); track $index) {
-              <app-notice wrong>{{ problem }}</app-notice>
+              <app-notice wrong>{{ problem }} <app-chart-link [said]="problem" /></app-notice>
             }
             @if (unrated(each.problems); as missing) {
               <app-rate-link [currencies]="missing" [date]="each.line.date" />

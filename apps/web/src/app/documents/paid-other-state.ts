@@ -5,6 +5,7 @@ import { ApiError, type Api } from '../api.ts';
 import { typedAmount } from '../bank/parts-draft.ts';
 import { choices, type JournalChoices } from '../journals/journals-api.ts';
 import { payOther, planOtherPayment, refundInvoice, takeBackPayment, type Kind } from './documents-api.ts';
+import { booksNeedSentence } from '../missing-role-texts.ts';
 
 export type Stopped = { readonly said: string; readonly openDay?: string };
 export type OtherAccount = { readonly code: string; readonly label: string };
@@ -65,7 +66,6 @@ const refundWords: Record<string, string> = {
   payment_exists: 'A refund was already recorded from this form. Load the page again to see it.',
   'not-built': 'A refund on this invoice cannot be recorded yet.',
   'not-registered': 'You were not registered for GST on that day, and this invoice has GST. Pick another day.',
-  no_role: 'The chart of accounts is missing an account the books need for this. Whoever runs the server has to give it its role.',
   not_booked: 'The books have not answered for this yet: try again shortly.',
 };
 
@@ -74,6 +74,7 @@ export function stopped(error: ApiError, year: number, { done, locked, unsure }:
   if (first && (first.code === 'period_locked' || first.code === 'book_on') && first.value) {
     return { said: `${locked} can be booked on ${formatDay(first.value, year)}, the first open day.`, openDay: first.value };
   }
+  if (first?.code === 'no_role') return { said: booksNeedSentence(first.value) };
   if (first && Object.hasOwn(said, first.code)) return { said: said[first.code]! };
   if (error.status === 403) return { said: 'You are not allowed to do this.' };
   return { said: `${error.retryable ? unsure : done}${error.requestId && ` Reference: ${error.requestId}`}` };

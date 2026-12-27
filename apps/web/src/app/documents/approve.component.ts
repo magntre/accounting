@@ -9,10 +9,11 @@ import { ApproveStore } from './approve-state.ts';
 import type { BillDraft } from './drafts-api.ts';
 import { PreviewComponent } from './preview.component.ts';
 import { chargesGst } from './bill-draft.ts';
+import { ChartLinkComponent } from '../chart-link.component.ts';
 
 @Component({
   selector: 'app-approve-draft',
-  imports: [NoticeComponent, PreviewComponent, RouterLink],
+  imports: [NoticeComponent, PreviewComponent, RouterLink, ChartLinkComponent],
   template: `
     <h2>Approve</h2>
     <p class="muted">Approving puts this bill in the books.</p>
@@ -47,6 +48,7 @@ import { chargesGst } from './bill-draft.ts';
           @for (sentence of refusal.said; track sentence) {
             <span>{{ sentence }}</span>
           }
+          <app-chart-link [said]="refusal.said" />
         </app-notice>
       }
       @if (refusal.twice.length) {

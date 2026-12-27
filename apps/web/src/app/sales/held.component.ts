@@ -7,10 +7,11 @@ import { HeldInvoicesStore, type Decision } from './held-state.ts';
 import { listProblem, reasonWords } from './held-texts.ts';
 import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 import { RateLinkComponent } from '../rates/rate-link.component.ts';
+import { ChartLinkComponent } from '../chart-link.component.ts';
 
 @Component({
   selector: 'app-held-invoices',
-  imports: [NoticeComponent, PageComponent, RateLinkComponent],
+  imports: [NoticeComponent, PageComponent, RateLinkComponent, ChartLinkComponent],
   template: `
     @let now = store.list();
     @let chosen = store.chosen();
@@ -22,7 +23,7 @@ import { RateLinkComponent } from '../rates/rate-link.component.ts';
         <app-notice>{{ step.words }}</app-notice>
       }
       @if (step.kind === 'refused' && !chosen) {
-        <app-notice wrong>{{ step.words }}</app-notice>
+        <app-notice wrong>{{ step.words }} <app-chart-link [said]="step.words" /></app-notice>
       }
       @switch (now.kind) {
         @case ('loading') {
@@ -75,7 +76,7 @@ import { RateLinkComponent } from '../rates/rate-link.component.ts';
                           <p class="muted" id="note-help">Say what you checked or why. It is kept with your name.</p>
                           <p class="muted">Try to book it once the cause is put right. Dismiss it to leave it out of the books; a changed version is looked at afresh.</p>
                           @if (step.kind === 'refused') {
-                            <app-notice wrong>{{ step.words }}</app-notice>
+                            <app-notice wrong>{{ step.words }} <app-chart-link [said]="step.words" /></app-notice>
                           }
                           <p class="actions">
                             <button class="go" type="submit" [disabled]="busy">Try to book it</button>

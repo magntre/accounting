@@ -42,6 +42,10 @@ number of asset accounts may hold. A role moves to another account only while
 the one holding it has no postings. Setting a role an account already has changes
 nothing.
 
+An owner can also choose these in the browser, under Settings, Chart of accounts,
+all of them but `gateway_clearing`. A refusal there for a missing role links to
+that page.
+
 ## Payroll accounts
 
 A payroll system sends the totals of a pay run by role, and each role is booked

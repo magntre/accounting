@@ -10,10 +10,11 @@ import type { JournalChoices } from './journals-api.ts';
 import { journalSession } from './session.ts';
 import { UnlockComponent } from './unlock.component.ts';
 import { taxWords, WriteStore } from './write-state.ts';
+import { ChartLinkComponent } from '../chart-link.component.ts';
 
 @Component({
   selector: 'app-write-journal',
-  imports: [NoticeComponent, PageComponent, RouterLink, UnlockComponent],
+  imports: [NoticeComponent, PageComponent, RouterLink, UnlockComponent, ChartLinkComponent],
   template: `
     @let now = store.loaded();
     @let draft = store.draft();
@@ -113,7 +114,7 @@ import { taxWords, WriteStore } from './write-state.ts';
           }
           @if (step.kind === 'checked') {
             @if (step.words) {
-              <app-notice wrong>{{ step.words.join(' ') }}</app-notice>
+              <app-notice wrong>{{ step.words.join(' ') }} <app-chart-link [said]="step.words" /></app-notice>
             }
             <app-notice>
               @if (step.plan.moved; as moved) {

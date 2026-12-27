@@ -13,6 +13,7 @@ import { API, SESSION } from '../services.ts';
 import { bookingLines, creditWarnings, CreditNoteStore, offersCreditNote } from './credit-note-state.ts';
 import { oneDocument, type Kind } from './documents-api.ts';
 import { documentsProblem, money } from './documents-view.ts';
+import { ChartLinkComponent } from '../chart-link.component.ts';
 
 const wordsOf = {
   sales: { list: '/sales/invoices', one: 'Invoice', noun: 'invoice', number: 'Credit note number', sold: 'Invoiced', owed: '', refused: '' },
@@ -29,7 +30,7 @@ const wordsOf = {
 
 @Component({
   selector: 'app-credit-note',
-  imports: [BookingComponent, NoticeComponent, PageComponent, RouterLink],
+  imports: [BookingComponent, NoticeComponent, PageComponent, RouterLink, ChartLinkComponent],
   template: `
     @let shown = view();
     @let store = draft();
@@ -97,7 +98,7 @@ const wordsOf = {
             }
           </div>
           @if (store.stopped()) {
-            <app-notice wrong>{{ store.stopped() }}</app-notice>
+            <app-notice wrong>{{ store.stopped() }} <app-chart-link [said]="store.stopped()" /></app-notice>
           }
           @if (store.step() !== 'writing' && preview.kind === 'ready') {
             <div class="asking" role="group" aria-label="Book the credit note">

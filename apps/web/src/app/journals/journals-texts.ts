@@ -2,6 +2,7 @@ import { largestAmount } from '../../../../../libs/api/src/errors.ts';
 import { formatDay, formatFigure } from '../../../../../libs/web/src/format.ts';
 import type { ApiError } from '../api.ts';
 import type { Journal } from './journals-api.ts';
+import { booksNeed } from '../missing-role-texts.ts';
 
 export function total({ lines }: Journal, decimals: number): string {
   const debits = lines.reduce((sum, { side, amount }) => (side === 'debit' ? sum + BigInt(amount.amount) : sum), 0n);
@@ -47,7 +48,6 @@ const faults: Record<string, string> = {
   account: 'this account takes no journal',
   bad_amount: `enter an amount above zero, at most ${largestAmount}, with no more decimals than the currency has`,
   'not-registered': 'no GST code applies on this date',
-  no_tax_account: 'no account is set for GST. An administrator sets it',
   'unknown-tax-code': 'choose a GST code',
   'tax-reason': 'choose the reason that goes with this GST code',
   'not-built': 'this cannot be worked out here yet',
@@ -64,8 +64,9 @@ const sentence = (words: string) => `${words[0]!.toUpperCase()}${words.slice(1)}
 
 export function problems(error: ApiError, sending: 'read' | 'write' | 'undo'): string[] {
   if (error.details.length) {
-    return error.details.map(({ code, row }) => {
-      const words = Object.hasOwn(faults, code) ? faults[code]! : `the books do not take this (${code})`;
+    return error.details.map(({ code, row, value }) => {
+      const known = Object.hasOwn(faults, code) ? faults[code]! : `the books do not take this (${code})`;
+      const words = code === 'no_tax_account' ? booksNeed(value) : known;
       return row === undefined ? sentence(words) : `Line ${row}: ${words}.`;
     });
   }

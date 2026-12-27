@@ -59,7 +59,6 @@ const words: Record<string, string> = {
   bad_date: 'Pick a day after your opening date, not before you received the credit note and not after today.',
   payment_exists: 'A set-off was already recorded from this form. Load the page again to see it.',
   'not-registered': 'You were not registered for GST on that day, and the bill has GST. Pick another day.',
-  no_role: 'The chart of accounts is missing an account the books need for this. Whoever runs the server has to give it its role.',
   not_booked: 'The books have not answered for one of these bills yet: try again shortly.',
 };
 

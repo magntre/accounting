@@ -3,6 +3,7 @@ import type { AppliedRate } from '../../../../../libs/api/src/routes.ts';
 import { formatDay, formatFigure } from '../../../../../libs/web/src/format.ts';
 import type { CodingChoices } from './coding-api.ts';
 import { foreignDecimals, type Entered, type Unfinished } from './parts-draft.ts';
+import { booksNeed } from '../missing-role-texts.ts';
 
 type Words = (code: string, row?: number) => string | undefined;
 
@@ -39,8 +40,6 @@ const faults: Record<string, string> = {
   'tax-reason': 'choose the reason that goes with this tax code',
   supply_info: 'say whether the tax invoice is held for a purchase with tax, and leave it out otherwise',
   'not-registered': 'no tax code applies on this date',
-  no_role: 'an account needed for this booking has no role yet. An administrator sets it',
-  no_tax_account: 'no account is set for tax. An administrator sets it',
   no_rate: 'there is no exchange rate for this date. An owner adds it in Settings, Exchange rates',
   unsettled: 'money that came into this account has not reached the books yet. Ask the person who runs the server',
   overdrawn: 'the account does not hold this much. Code the money that came into it first',
@@ -115,8 +114,8 @@ export function outsideOnly({ registered, accounts, taxCodes }: CodingChoices, p
 }
 
 function listed(error: ApiError, words: Words = () => undefined): string[] {
-  return error.details.map(({ code, row }) => {
-    const fault = words(code, row) ?? (Object.hasOwn(faults, code) ? faults[code]! : `the books do not take this (${code})`);
+  return error.details.map(({ code, row, value }) => {
+    const fault = words(code, row) ?? (code === 'no_role' || code === 'no_tax_account' ? booksNeed(value) : Object.hasOwn(faults, code) ? faults[code]! : `the books do not take this (${code})`);
     return row === undefined ? `${fault[0]!.toUpperCase()}${fault.slice(1)}.` : `Part ${row}: ${fault}.`;
   });
 }

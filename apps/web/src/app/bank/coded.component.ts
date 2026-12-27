@@ -8,10 +8,11 @@ import { API, SESSION } from '../services.ts';
 import { BookingComponent } from './booking.component.ts';
 import { CodedStore } from './coded-state.ts';
 import type { Line } from './entry-state.ts';
+import { ChartLinkComponent } from '../chart-link.component.ts';
 
 @Component({
   selector: 'app-coded',
-  imports: [BookingComponent, NoticeComponent, TaxInvoiceComponent],
+  imports: [BookingComponent, NoticeComponent, TaxInvoiceComponent, ChartLinkComponent],
   template: `
     @let now = store.state();
     @switch (now.kind) {
@@ -63,7 +64,7 @@ import type { Line } from './entry-state.ts';
           </app-notice>
         }
         @if (now.problems.length) {
-          <app-notice wrong>{{ now.problems.join(' ') }}</app-notice>
+          <app-notice wrong>{{ now.problems.join(' ') }} <app-chart-link [said]="now.problems" /></app-notice>
         }
         <div class="actions">
           @if (coding.state === 'booked' && (!coding.undo || coding.undo.state === 'refused')) {
