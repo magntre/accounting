@@ -1,0 +1,185 @@
+import { Component, computed, ElementRef, inject, Injector, input, output, signal, type WritableSignal } from '@angular/core';
+import type { BillPaymentPlan } from '../../../../../libs/api/src/routes.ts';
+import { focusAfterRender } from '../../../../../libs/web/src/focus.ts';
+import { formatDay } from '../../../../../libs/web/src/format.ts';
+import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
+import { BookingComponent } from '../bank/booking.component.ts';
+import { movedWords } from '../moved-words.ts';
+import { today } from '../reports/report-texts.ts';
+import { API, SESSION } from '../services.ts';
+import { codeLabels } from '../tax/nz-boxes.ts';
+import { taxed } from './approve-texts.ts';
+import { money } from './documents-view.ts';
+import { SetOffStore, type Credit } from './set-off-state.ts';
+
+@Component({
+  selector: 'app-set-off',
+  imports: [BookingComponent, NoticeComponent],
+  template: `
+    @if (asking()) {
+      @let bills = store.accounts();
+      <form (submit)="send($event)" aria-labelledby="set-off">
+        <h3 id="set-off">Use the credit on another bill</h3>
+        @if (bills.kind === 'loading') {
+          <p class="muted" role="status">Loading…</p>
+        } @else if (bills.kind === 'failed') {
+          <app-notice wrong>The bills could not be loaded.</app-notice>
+          <div><button type="button" (click)="store.load()">Try again</button></div>
+        } @else if (!bills.accounts.length) {
+          <app-notice>No other bill of this supplier is waiting to be paid.</app-notice>
+        } @else {
+          <p>{{ owed() }} is owed to you here. It pays the other bill, and no money account is touched.</p>
+          <label>
+            Which bill?
+            <select name="bill" (change)="pick($event)">
+              <option value="" [selected]="!store.account()">Pick a bill</option>
+              @for (bill of bills.accounts; track bill.code) {
+                <option [value]="bill.code" [selected]="bill.code === store.account()">{{ bill.label }}</option>
+              }
+            </select>
+          </label>
+          <label>
+            Day of the set-off
+            <input name="date" type="date" [max]="now().today" [value]="store.date()" (input)="write(store.date, $event)" (change)="look()" />
+          </label>
+          <label>
+            Amount to use
+            <input name="amount" class="amount" inputmode="decimal" autocomplete="off" [value]="store.amount()" (input)="write(store.amount, $event)" (change)="look()" />
+          </label>
+          <div class="preview" aria-live="polite">
+            @let preview = store.preview();
+            @if (preview.kind === 'asking') {
+              <p class="muted" role="status">Working out what will be booked…</p>
+            } @else if (preview.kind === 'recorded') {
+              <app-notice>This set-off is already recorded. Press Cancel and load the page again.</app-notice>
+            } @else if (preview.kind === 'ready') {
+              @let plan = preview.plan;
+              <app-booking caption="What will be booked" [entry]="plan.entry" [decimals]="credit().decimals" />
+              @if (plan.moved; as moved) {
+                @for (words of movedWords(moved, plan.date); track $index) {
+                  <p>{{ words }}</p>
+                }
+              } @else {
+                <p class="muted">{{ booked(plan) }}</p>
+              }
+              @for (row of plan.tax; track $index) {
+                <p class="muted">{{ gst(row, plan.dueDay) }}</p>
+              }
+            }
+          </div>
+          @if (store.stopped(); as stopped) {
+            <app-notice wrong>{{ stopped.said }}</app-notice>
+          }
+        }
+        @if (store.more) {
+          <p class="muted">Not every bill found by this name is listed.</p>
+        }
+        <div>
+          @if (bills.kind === 'open' && bills.accounts.length) {
+            <button type="submit" class="go" (mousedown)="$event.preventDefault()" [disabled]="store.sending()" [attr.aria-disabled]="store.preview().kind === 'asking' || null">{{ openDay() ? 'Record it, booked on ' + openDay() : 'Record the set-off' }}</button>
+          }
+          <button type="button" class="quiet" data-close [disabled]="store.sending()" (click)="ask(false)">Cancel</button>
+        </div>
+      </form>
+    } @else {
+      <button type="button" class="quiet" data-ask (click)="ask(true)">Use it on another bill</button>
+    }
+  `,
+  styles: `
+    :host {
+      display: block;
+    }
+    form {
+      display: grid;
+      gap: var(--s3);
+      max-width: 34rem;
+    }
+    h3,
+    p {
+      margin: 0;
+    }
+    button[aria-disabled='true'] {
+      opacity: 0.6;
+      cursor: progress;
+    }
+    .preview {
+      display: grid;
+      align-items: stretch;
+      gap: var(--s2);
+    }
+    div {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--s4);
+      align-items: center;
+    }
+  `,
+})
+export class SetOffComponent {
+  readonly credit = input.required<Credit>();
+  readonly done = output();
+
+  readonly #session = inject(SESSION);
+  readonly #host = inject<ElementRef<HTMLElement>>(ElementRef);
+  readonly #injector = inject(Injector);
+  protected readonly store = new SetOffStore(inject(API), () => this.credit());
+  protected readonly asking = signal(false);
+  protected readonly now = computed(() => {
+    const state = this.#session.state();
+    const day = state.kind === 'signed-in' ? today(state.session.timeZone) : '';
+    return { today: day, year: Number(day.slice(0, 4)) };
+  });
+  protected readonly owed = computed(() => {
+    const { owed, currency, decimals } = this.credit();
+    return money({ amount: owed, currency }, decimals, currency);
+  });
+  protected readonly openDay = computed(() => {
+    const preview = this.store.preview();
+    const day = this.store.stopped()?.openDay ?? (preview.kind === 'ready' ? preview.plan.moved?.bookedOn : undefined);
+    return day ? formatDay(day, this.now().year) : '';
+  });
+  protected readonly movedWords = movedWords;
+
+  protected booked({ date }: BillPaymentPlan): string {
+    return `Booked on ${formatDay(date, this.now().year)}.`;
+  }
+
+  protected gst(row: BillPaymentPlan['tax'][number], dueDay: string | undefined): string {
+    const { currency, decimals } = this.credit();
+    const counted = dueDay ? `, counted on ${formatDay(dueDay, this.now().year)}` : '';
+    return `${codeLabels[row.code] ?? row.code}: ${taxed(row, currency, decimals)}${counted}`;
+  }
+
+  protected look(): void {
+    void this.store.look(this.credit().id, this.credit().decimals, this.now().year);
+  }
+
+  protected pick(event: Event): void {
+    this.store.pick((event.target as HTMLSelectElement).value);
+    this.look();
+  }
+
+  protected async ask(asking: boolean): Promise<void> {
+    this.asking.set(asking);
+    this.store.forget();
+    if (asking) {
+      this.store.account.set('');
+      this.store.amount.set('');
+      this.store.date.set(this.now().today);
+      await this.store.load();
+    }
+    focusAfterRender(this.#host.nativeElement, asking ? 'select, [data-close]' : '[data-ask]', this.#injector);
+  }
+
+  protected write(field: WritableSignal<string>, event: Event): void {
+    field.set((event.target as HTMLInputElement).value);
+    this.store.forget();
+  }
+
+  protected async send(event: Event): Promise<void> {
+    event.preventDefault();
+    const before = this.openDay();
+    if ((await this.store.send(this.credit().id, this.credit().decimals, this.now().year)) === 'done') return this.done.emit();
+    if (this.openDay() && this.openDay() !== before) focusAfterRender(this.#host.nativeElement, '[data-close]', this.#injector);
+  }
+}

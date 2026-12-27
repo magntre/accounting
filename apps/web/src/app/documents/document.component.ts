@@ -18,6 +18,8 @@ import { RefundComponent } from './refund.component.ts';
 import { TaxInvoiceComponent } from './tax-invoice.component.ts';
 import { claimedWhen } from './tax-invoice-state.ts';
 import { TakeBackComponent } from './take-back.component.ts';
+import { SetOffComponent } from './set-off.component.ts';
+import { setOffCredit } from './set-off-state.ts';
 import { decimalsFor, mayDiscard } from './draft-view.ts';
 import { VoidBillComponent } from './void.component.ts';
 import { WriteOffComponent } from './write-off.component.ts';
@@ -27,7 +29,7 @@ const lookAgainAfter = [1000, 2000, 4000, 8000, 16000];
 
 @Component({
   selector: 'app-document',
-  imports: [FilePanelComponent, FilesLinkComponent, NoticeComponent, PageComponent, PaidOtherComponent, RefundComponent, RouterLink, TakeBackComponent, TaxInvoiceComponent, VoidBillComponent, WriteOffComponent],
+  imports: [FilePanelComponent, FilesLinkComponent, NoticeComponent, PageComponent, PaidOtherComponent, RefundComponent, RouterLink, SetOffComponent, TakeBackComponent, TaxInvoiceComponent, VoidBillComponent, WriteOffComponent],
   template: `
     @let shown = view();
     <app-page [heading]="shown?.title ?? words.one">
@@ -114,6 +116,8 @@ const lookAgainAfter = [1000, 2000, 4000, 8000, 16000];
                       <td class="details">
                         @if (payment.bankLine) {
                           <a routerLink="/bank/lines" [queryParams]="{ account: payment.bankLine.account, line: payment.bankLine.id, show: 'all' }">{{ payment.bankLine.label }}</a>
+                        } @else if (payment.other) {
+                          {{ payment.from }} <a [routerLink]="['/purchases/bills', payment.other.bill]" queryParamsHandling="preserve">{{ payment.other.label }}</a>
                         } @else {
                           {{ payment.from }}
                         }
@@ -124,7 +128,7 @@ const lookAgainAfter = [1000, 2000, 4000, 8000, 16000];
                           <span class="wrong">{{ payment.refusal }}</span>
                         }
                         @if (payment.takeBack && mayTakeBack()) {
-                          <app-take-back [document]="id()" [kind]="kind" [payment]="payment.takeBack" [amount]="payment.back!" (done)="changedNow()" />
+                          <app-take-back [document]="id()" [kind]="kind" [payment]="payment.takeBack" [amount]="payment.back!" [setOff]="!!payment.other" (done)="changedNow()" />
                         }
                         @for (item of payment.tax; track item.id) {
                           <app-write-off [bill]="id()" [item]="item" [invoice]="item.id === invoiceAt()" (done)="changedNow()" (received)="recorded($event)" />
@@ -156,6 +160,9 @@ const lookAgainAfter = [1000, 2000, 4000, 8000, 16000];
               } @else {
                 <app-paid-other class="other" [bill]="id()" [owing]="other.owing" [decimals]="other.decimals" (done)="changedNow()" />
               }
+            }
+            @if (setOffFrom(); as credit) {
+              <app-set-off class="other" [credit]="credit" (done)="changedNow()" />
             }
             @if (refundable(); as owed) {
               <app-refund class="other" [invoice]="id()" [owed]="owed.amount" [decimals]="owed.decimals" [sent]="owed.sent" (done)="changedNow()" />
@@ -354,6 +361,12 @@ export class DocumentComponent {
     const now = this.#session.state();
     if (this.#kind !== 'purchases' || !this.document.hasValue() || now.kind !== 'signed-in') return undefined;
     return otherWay(this.document.value(), now.session);
+  });
+
+  protected readonly setOffFrom = computed(() => {
+    const now = this.#session.state();
+    if (this.#kind !== 'purchases' || !this.document.hasValue() || now.kind !== 'signed-in') return undefined;
+    return setOffCredit(this.document.value(), now.session);
   });
 
   protected readonly refundable = computed(() => {
