@@ -5,6 +5,7 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 import { fileRows, headingAt, headings, shownForWidth, type FileRow } from '../bank/file-columns.ts';
 import { largestFile } from '../books/books-api.ts';
 import { API, SESSION } from '../services.ts';
+import { CompareGstComponent } from './compare-gst.component.ts';
 import { CompareMatchingComponent } from './compare-matching.component.ts';
 import { changedSince, draftFor, matchingOf, ready, theirAccounts, unmatched, type Draft } from './compare-matching.ts';
 import { CompareStore } from './compare-state.ts';
@@ -16,7 +17,7 @@ type Chosen = { readonly file: File; readonly text: string; readonly rows: reado
 
 @Component({
   selector: 'app-compare',
-  imports: [CompareMatchingComponent, NoticeComponent, PageComponent, RouterLink],
+  imports: [CompareGstComponent, CompareMatchingComponent, NoticeComponent, PageComponent, RouterLink],
   template: `
     @let now = store.setup();
     @let step = store.run();
@@ -179,70 +180,10 @@ type Chosen = { readonly file: File; readonly text: string; readonly rows: reado
           </div>
         }
       }
+      <app-compare-gst />
     </app-page>
   `,
-  styles: `
-    fieldset,
-    .outcome {
-      display: flex;
-      flex-direction: column;
-      align-items: start;
-      gap: var(--s3);
-    }
-    fieldset {
-      margin: 0;
-      padding: 0;
-      border: 0;
-    }
-    ul,
-    h2,
-    p {
-      margin: 0;
-    }
-    table {
-      align-self: stretch;
-    }
-    th span {
-      display: block;
-      font-weight: 400;
-    }
-    .causes li {
-      margin-bottom: var(--s2);
-    }
-    .causes a,
-    th a {
-      display: inline-block;
-      margin-left: var(--s2);
-    }
-    @media screen and (max-width: 700px) {
-      thead {
-        position: absolute;
-        clip-path: inset(50%);
-      }
-      tbody,
-      tr {
-        display: block;
-      }
-      tr {
-        border-bottom: 1px solid var(--line);
-      }
-      .rows th {
-        display: block;
-        border-bottom: 0;
-        text-align: start;
-      }
-      .rows td {
-        display: flex;
-        justify-content: space-between;
-        border-bottom: 0;
-        padding-block: 0;
-      }
-      td::before {
-        content: attr(data-label);
-        color: var(--ink-2);
-      }
-    }
-  `,
+  styleUrl: './compare.css',
 })
 export class CompareComponent {
   protected readonly store = new CompareStore(inject(API));

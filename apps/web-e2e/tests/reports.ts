@@ -130,6 +130,7 @@ const position = (date: string): FxPosition => {
 
 export async function standInReports(page: Page): Promise<void> {
   await page.route('**/api/reports/compare', (route) => route.fulfill({ json: { matching: null, accounts: [{ code: '1000', name: 'Everyday account' }] } }));
+  await page.route('**/api/reports/compare/gst-return', (route) => route.fulfill({ json: { periods: [{ start: '2025-04-01', end: '2025-05-31' }] } }));
   await page.route('**/api/reports/account-lines?*', (route) => {
     const asked = new URL(route.request().url()).searchParams;
     return route.fulfill({ json: lines(asked.get('code')!, asked.get('from')!, asked.get('to')!) });

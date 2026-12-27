@@ -2,10 +2,13 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { compareProblem } from './compare-texts.ts';
 import { fileRows, headingAt } from '../bank/file-columns.ts';
-import { Api } from '../api.ts';
+import { Api, ApiError } from '../api.ts';
 import { changedSince, choices, draftFor, matchingOf, ready, theirAccounts, toMatch } from './compare-matching.ts';
 import { CompareStore } from './compare-state.ts';
 import { lastMonthEnd } from './report-texts.ts';
+import type { GstComparison } from './compare-api.ts';
+import { CompareGstStore } from './compare-gst-state.ts';
+import { firstEnded, gstProblem, gstView, typedBoxes } from './compare-gst-view.ts';
 import { comparisonView } from './compare-view.ts';
 import type { Comparison, CompareMatching } from './compare-api.ts';
 
@@ -122,4 +125,111 @@ test('a closed row holds no option list, and every open one shares the same', ()
 test('a balance that cannot be valued says which rate is missing or that it is too large', () => {
   assert.equal(compareProblem({ code: 'no_rate', value: 'USD' }), 'A balance in USD has no exchange rate for that day.');
   assert.match(compareProblem({ code: 'too_large' }), /too large to value/);
+});
+
+const money = (amount: string) => ({ amount, currency: 'NZD' });
+const sale = { id: 's1', date: '2026-04-02', code: 'standard_sale', net: money('10000'), tax: money('1500'), gross: money('11500'), description: 'Counter sales', bankLineId: null, document: null };
+const gst: GstComparison = {
+  period: { start: '2026-04-01', end: '2026-09-30', due: '2026-10-28' },
+  currency: 'NZD',
+  decimals: 2,
+  differences: [
+    { box: '5', theirs: '1150000', ours: '1161500', small: false },
+    { box: '15', theirs: '150000', ours: '150002', small: true },
+  ],
+  items: [sale],
+  leftOut: [],
+  unclaimed: [],
+  unfiled: 1,
+  uncoded: 2,
+  waiting: 0,
+};
+
+test('the boxes typed are sent without outer spaces, a dollar sign, thousands commas or empty ones', () => {
+  const typed = new Map([['5', '$11,500.00'], ['6', ''], ['11', ' 575 '], ['15', '-1,425.00']]);
+  assert.equal(typedBoxes(typed), '5=11500.00,11=575,15=-1425.00');
+  for (const unclear of ['1,5', '0,500', '1.500,00', '12,34.00', '115 00', '11 500.00']) assert.equal(typedBoxes(new Map([['5', unclear]])), `5=${unclear}`);
+  assert.equal(typedBoxes(new Map([['5', '-1,234,567.00']])), '5=-1234567.00');
+});
+
+test('the period offered first is the latest that has ended', () => {
+  const periods = ['2027-03-31', '2026-09-30'].map((end) => ({ start: '', end, due: '' }));
+  assert.equal(firstEnded(periods, '2026-12-27'), '2026-09-30');
+  assert.equal(firstEnded(periods, '2026-05-01'), '2027-03-31');
+  assert.equal(firstEnded(periods, '2027-03-31'), '2026-09-30');
+  assert.equal(firstEnded([], '2026-05-01'), '');
+});
+
+test('boxes that differ are shown ours less theirs, with the entries and what is left out', () => {
+  const view = gstView(gst);
+  assert.deepEqual(view.differences, [{ box: '5 Sales and income, GST included', theirs: '11,500.00', ours: '11,615.00', difference: '115.00' }]);
+  assert.equal(view.small[0]!.difference, '0.02');
+  assert.equal(view.lists[0]!.entries[0]!.kind, 'Sale with GST, GST 15.00');
+  assert.equal(view.lists.length, 1);
+  assert.deepEqual(view.notes, ['1 entry from earlier periods not recorded as filed, not in our boxes.', '2 bank lines up to 30 Sep 2026 not coded, so not in our boxes.']);
+  assert.equal(view.agrees, false);
+  assert.equal(gstView({ ...gst, differences: [] }).agrees, true);
+  assert.deepEqual(gstView({ ...gst, differences: gst.differences.filter(({ small }) => small) }).lists, []);
+  assert.equal(gstView({ ...gst, waiting: 2 }).notes.at(-1), 'Bookings not in the ledger yet: 2.');
+  const outside = gstView({ ...gst, differences: [], leftOut: gst.items, unclaimed: gst.items });
+  assert.deepEqual(outside.lists.map(({ title, entries }) => [title, entries.length]), [
+    ['1 entry a preview leaves to you, not in our boxes', 1],
+    ['1 purchase with GST not claimed for want of supply information', 1],
+  ]);
+  const refund = gstView({ ...gst, differences: [{ box: '15', theirs: '-9007199254740993', ours: '150', small: false }] });
+  assert.equal(refund.differences[0]!.theirs, '−90,071,992,547,409.93');
+  assert.equal(refund.differences[0]!.difference, '90,071,992,547,411.43');
+});
+
+test('the GST return is compared over a period offered, and a bad answer or a refusal is a failure', async () => {
+  const calls: string[] = [];
+  let answered: object = gst;
+  let release = () => {};
+  const held = new Promise<void>((done) => (release = done));
+  const api = new Api(async (path, init) => {
+    calls.push(`${init.method} ${path} ${init.body ?? ''}`.trim());
+    const late = init.body?.toString().includes('held');
+    const body = JSON.stringify(init.method === 'GET' ? { periods: [gst.period] } : late ? { ...gst, uncoded: 7 } : answered);
+    if (late) await held;
+    return new Response(body, { status: 200 });
+  });
+  const store = new CompareGstStore(api);
+  await store.load();
+  await store.compare('2026-09-30', '5=1');
+  assert.deepEqual(calls, ['GET /api/reports/compare/gst-return', 'POST /api/reports/compare/gst-return {"periodEnd":"2026-09-30","boxes":"5=1"}']);
+  assert.equal(store.run().kind, 'compared');
+  const wrong = [{ differences: [{ box: '5', theirs: '1.00', ours: '0', small: false }] }, { period: { ...gst.period, end: '2026-03-31' } }, { currency: undefined }, { decimals: 9 }, { uncoded: 'two' }, { unfiled: 0.5 }, { waiting: undefined }];
+  wrong.push({ differences: [{ box: '5', theirs: '1', ours: '0' }] } as never);
+  const item = { ...gst.items[0]!, gross: { amount: '1.00', currency: 'NZD' } };
+  wrong.push({ items: [item] } as never, { leftOut: [item] } as never, { unclaimed: [item] } as never);
+  for (const part of wrong) {
+    answered = { ...gst, ...part };
+    await store.compare('2026-09-30', '5=1');
+    assert.equal(store.run().kind, 'failed');
+  }
+  answered = gst;
+  const late = store.compare('2026-09-30', '5=1');
+  store.forget();
+  await late;
+  assert.equal(store.run().kind, 'idle');
+  const older = store.compare('2026-09-30', 'held');
+  await store.compare('2026-09-30', '5=2');
+  release();
+  await older;
+  const shown = store.run();
+  assert.equal(shown.kind === 'compared' && shown.answer.uncoded, 2);
+});
+
+test('periods that cannot be read are a failure to load', async () => {
+  for (const periods of [undefined, [{ start: '2026-04-01' }]]) {
+    const store = new CompareGstStore(new Api(async () => new Response(JSON.stringify({ periods }), { status: 200 })));
+    await store.load();
+    assert.equal(store.periods().kind, 'failed');
+  }
+});
+
+test('refused boxes are said in words', () => {
+  const error = (code: string) => new ApiError(422, 'refused', '', [{ code } as ApiError['details'][number]]);
+  assert.match(gstProblem(error('bad_boxes')), /boxes 5, 11 and 15/);
+  assert.match(gstProblem(error('filed')), /already recorded/);
 });
