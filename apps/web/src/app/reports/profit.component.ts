@@ -19,7 +19,7 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
     @let period = dates();
     <app-page heading="Profit and loss">
       <app-business-name />
-      <form bar class="bar no-print" (submit)="show($event, start.value, end.value, earlier.checked)">
+      <form bar class="bar no-print" (submit)="show($event, start.value, end.value, earlier.checked, monthly.checked)">
         <label>
           From
           <input #start type="date" required [value]="period.from" />
@@ -29,8 +29,12 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
           <input #end type="date" required [value]="period.to" />
         </label>
         <label class="check">
-          <input #earlier type="checkbox" [checked]="asked.compare" />
+          <input #earlier type="checkbox" [checked]="asked.compare" (change)="earlier.checked && (monthly.checked = false)" />
           Compare with a year earlier
+        </label>
+        <label class="check">
+          <input #monthly type="checkbox" [checked]="asked.byMonth" (change)="monthly.checked && (earlier.checked = false)" />
+          A column for each month
         </label>
         <button type="submit">Show</button>
       </form>
@@ -60,7 +64,7 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
             <p>No income or expenses are booked in these days.</p>
           }
           @if (view.rows.length) {
-            <app-statement [rows]="view.rows" [caption]="view.caption" [compared]="view.compared" [headings]="[view.compared ? 'This period' : 'Amount', 'A year earlier']" [lines]="linesOf" />
+            <app-statement [rows]="view.rows" [caption]="view.caption" [compared]="view.compared" [months]="view.months" [headings]="[view.months.length ? 'Total' : view.compared ? 'This period' : 'Amount', 'A year earlier']" [lines]="linesOf" />
           }
           @if (view.unconverted.length) {
             <h2>Not in these totals: other currencies</h2>
@@ -84,6 +88,7 @@ export class ProfitComponent implements OnChanges {
   readonly from = input<string>();
   readonly to = input<string>();
   readonly compare = input<string>();
+  readonly byMonth = input<string>();
   readonly #api = inject(API);
   readonly #router = inject(Router);
   readonly #session = inject(SESSION);
@@ -98,13 +103,13 @@ export class ProfitComponent implements OnChanges {
   });
   protected readonly problem = (error: ApiError) => reportProblem(error, this.asked.from !== '');
   protected readonly file = profitExport;
-  protected asked: ProfitAsked = { from: '', to: '', compare: false };
+  protected asked: ProfitAsked = { from: '', to: '', compare: false, byMonth: false };
 
   ngOnChanges(): void {
     const now = this.#session.state();
     const fallback = today(now.kind === 'signed-in' ? now.session.timeZone : 'UTC');
     const given = dayAsked(this.from()) || dayAsked(this.to());
-    this.asked = { ...(given ? periodAsked(this.from(), this.to(), fallback) : { from: '', to: '' }), compare: this.compare() === 'true' };
+    this.asked = { ...(given ? periodAsked(this.from(), this.to(), fallback) : { from: '', to: '' }), compare: this.compare() === 'true' && this.byMonth() !== 'true', byMonth: this.byMonth() === 'true' };
     void this.store.load(this.asked);
   }
 
@@ -113,11 +118,11 @@ export class ProfitComponent implements OnChanges {
     return { account, from, to, since: from, asOf: to, compare: compare ? 'true' : null };
   };
 
-  protected show(event: Event, from: string, to: string, compare: boolean): void {
+  protected show(event: Event, from: string, to: string, compare: boolean, byMonth: boolean): void {
     event.preventDefault();
     if (!from || !to) return;
-    if (from === this.asked.from && to === this.asked.to && compare === this.asked.compare) void this.store.load(this.asked);
-    else void this.#router.navigate([], { queryParams: { from, to, compare: compare ? 'true' : null } });
+    if (from === this.asked.from && to === this.asked.to && compare === this.asked.compare && byMonth === this.asked.byMonth) void this.store.load(this.asked);
+    else void this.#router.navigate([], { queryParams: { from, to, compare: compare ? 'true' : null, byMonth: byMonth ? 'true' : null } });
   }
 
   protected print(): void {

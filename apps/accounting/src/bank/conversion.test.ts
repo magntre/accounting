@@ -59,6 +59,7 @@ test('one foreign currency for another is valued at the rate of the currency bou
   });
   const lost = exchange({ ...books, ...given, result: undefined });
   assert.equal('refused' in lost && lost.refused[0].code, 'no_role');
+  assert.equal('refused' in lost && lost.refused[0].value, 'fx_result');
 });
 
 test('a conversion is money out of one account and in to another of another currency, days apart at most', () => {

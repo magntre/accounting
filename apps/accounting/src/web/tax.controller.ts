@@ -1,9 +1,9 @@
 import { Body, Controller, Get, HttpCode, Inject, Param, Post, Req, Res } from '@nestjs/common';
-import { routes, type CodingSupplyInfoHeld, type SupplyInfoHeld, type SupplyInfoWithdrawn, type TaxOutcomePlan, type TaxReturn, type TaxReturnPreview, type TaxReturns, type TaxReturnUntaken } from '../../../../libs/api/src/routes.ts';
+import { routes, type CodingSupplyInfoHeld, type CodingSupplyInfoWithdrawn, type SupplyInfoHeld, type SupplyInfoWithdrawn, type TaxOutcomePlan, type TaxReturn, type TaxReturnPreview, type TaxReturns, type TaxReturnUntaken } from '../../../../libs/api/src/routes.ts';
 import { Database } from '../database/database.ts';
 import { roundingMoved } from '../books/late.ts';
 import type { Send } from '../books/submit-opening.ts';
-import { recordCodingSupplyInfo, recordSupplyInfo, withdrawSupplyInfo } from '../documents/supply-info.ts';
+import { recordCodingSupplyInfo, recordSupplyInfo, withdrawCodingSupplyInfo, withdrawSupplyInfo } from '../documents/supply-info.ts';
 import type { Reads } from '../reports/trial-balance.ts';
 import { acceptedRounding, decideAmendment, requestAmendment, untakenDues } from '../tax/amendments.ts';
 import { fileReturn, taxReturns } from '../tax/filing.ts';
@@ -16,7 +16,7 @@ import { ledgerReads } from './reports.controller.ts';
 import { ApiError, rejected } from './errors.ts';
 import { Needs } from './needs.ts';
 import { allowed, exportTaxReturns, fileTaxReturns, readTaxReturns, recordSupply } from './permissions.ts';
-import { asCodingSupplyInfo, wantingSupply, asFiling, asHeldOn, asReturnAsked, asReturnId, asAmendment, asDecision } from './report-queries.ts';
+import { asCodingSupplyInfo, asCodingKey, wantingSupply, asFiling, asHeldOn, asReturnAsked, asReturnId, asAmendment, asDecision } from './report-queries.ts';
 import { download, type Response } from './response.ts';
 import type { SignedInRequest } from './session.controller.ts';
 
@@ -165,6 +165,22 @@ export class TaxController {
     const { tenant, user } = request.session!;
     const asked = { line, ...asCodingSupplyInfo(body), by: { user }, now: new Date() };
     const done = await recordCodingSupplyInfo(this.#database, tenant, asked);
+    if (!done) throw new ApiError('not_found');
+    if ('refused' in done) throw rejected(done);
+    return done;
+  }
+
+  @Post(routes.codingSupplyInfoWithdraw)
+  @HttpCode(200)
+  @Needs(recordSupply)
+  async codingSupplyInfoWithdraw(
+    @Req() request: SignedInRequest,
+    @Param('line') line: string,
+    @Body() body: unknown,
+  ): Promise<CodingSupplyInfoWithdrawn> {
+    const { tenant, user } = request.session!;
+    const asked = { line, ...asCodingKey(body), by: { user }, now: new Date() };
+    const done = await withdrawCodingSupplyInfo(this.#database, tenant, asked);
     if (!done) throw new ApiError('not_found');
     if ('refused' in done) throw rejected(done);
     return done;

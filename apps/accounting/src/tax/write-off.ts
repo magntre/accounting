@@ -10,6 +10,7 @@ import { today } from '../dates.ts';
 import { decimalsOf } from '../money.ts';
 import { refused, type Refused } from '../refusal.ts';
 import { record, type Actor } from '../users/events.ts';
+import { noRole } from './missing-role.ts';
 import { notTakenBack, standingWriteOff } from './written-off.ts';
 import type { TaxWriteOffs } from '../../../../libs/api/src/routes.ts';
 import { latestSupply, supplyInfoNow } from './supply.ts';
@@ -173,7 +174,7 @@ async function save(client: PoolClient, tenant: string, document: string, asked:
     [tenant, asked.due],
   );
   const { count } = earlierOfDue.rows[0]!;
-  if (!tax) return refused({ code: 'no_role', message: 'no account has the role tax: run accounts role first' });
+  if (!tax) return refused(noRole('tax'));
   const booking = bookingDay(today(zone, given.now), given);
   if ('refused' in booking) return booking;
   const posting = randomUUID();

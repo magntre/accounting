@@ -1,7 +1,7 @@
 import { ApiError, type Api } from '../api.ts';
 import { ages } from './owed-view.ts';
 import { dayAsked } from './report-texts.ts';
-import { routes, type AccountBalance, type AccountLine, type AccountLinesPage, type BalanceSheet, type Figure, type FxPosition, type FxPositionRow, type Money, type Owed, type OwedDocument, type OwedSide, type ProfitAndLoss, type StatementLine, type StatementSection, type TrialBalance, type TrialBalanceAccount, type TrialBalanceTotal, type Unconverted } from '../../../../../libs/api/src/routes.ts';
+import { routes, type AccountBalance, type AccountLine, type AccountLinesPage, type BalanceSheet, type Converted, type Figure, type FxPosition, type FxPositionRow, type Money, type Owed, type OwedDocument, type OwedSide, type ProfitAndLoss, type StatementLine, type StatementSection, type TrialBalance, type TrialBalanceAccount, type TrialBalanceTotal, type Unconverted } from '../../../../../libs/api/src/routes.ts';
 
 const isMoney = (value: Money | undefined, currency: string) => typeof value?.amount === 'string' && /^-?\d{1,30}$/.test(value.amount) && value.currency === currency;
 
@@ -76,9 +76,10 @@ export async function accountLines(api: Api, asked: LinesAsked, next?: string): 
   return body as AccountLinesPage;
 }
 
-export type ProfitAsked = { readonly from: string; readonly to: string; readonly compare: boolean };
+export type ProfitAsked = { readonly from: string; readonly to: string; readonly compare: boolean; readonly byMonth?: boolean };
 
-const profitQuery = ({ from, to, compare }: ProfitAsked) => new URLSearchParams({ ...(from || to ? { from, to } : {}), compare: String(compare) }).toString();
+const profitQuery = ({ from, to, compare, byMonth }: ProfitAsked) =>
+  new URLSearchParams({ ...(from || to ? { from, to } : {}), compare: String(compare), ...(byMonth ? { byMonth: 'true' } : {}) }).toString();
 
 const isFigure = (figure: Figure | undefined, currency: string) =>
   !!figure && isMoney(figure.amount, currency) && [figure.earlier, figure.change].every((money) => money === null || isMoney(money, currency));
@@ -94,6 +95,9 @@ const isSection = (section: StatementSection, currency: string) =>
 
 const isUnconverted = (row: Unconverted) =>
   typeof row?.code === 'string' && typeof row.name === 'string' && typeof row.currency === 'string' && isPlaces(row.decimals) && [row.debit, row.credit].every((money) => money === null || isMoney(money, row.currency));
+
+const isConverted = (row: Converted, home: string) =>
+  isUnconverted(row) && isMoney(row.value, home) && typeof row.rate === 'string' && !!dayAsked(row.rateDate) && (row.quote === 'home_per_foreign' || row.quote === 'foreign_per_home');
 
 const isProfit = (body: Partial<ProfitAndLoss>, { from, to }: ProfitAsked) => {
   const currency = body.currency;
@@ -111,8 +115,17 @@ const isProfit = (body: Partial<ProfitAndLoss>, { from, to }: ProfitAsked) => {
     body.sections.every((section) => isSection(section, currency)) &&
     [body.grossProfit, body.netProfit, body.netProfitAfterTax].every((figure) => isFigure(figure, currency)) &&
     Array.isArray(body.unconverted) &&
-    body.unconverted.every(isUnconverted)
+    body.unconverted.every(isUnconverted) &&
+    hasMonths(body as ProfitAndLoss, currency)
   );
+};
+
+const hasMonths = ({ months, sections, grossProfit, netProfit, netProfitAfterTax }: ProfitAndLoss, currency: string) => {
+  if (!Array.isArray(months) || !months.every((month) => !!dayAsked(month?.from) && !!dayAsked(month.to))) return false;
+  if (!months.length) return true;
+  const lines = sections.flatMap((section) => section.lines);
+  const figures = [...sections, ...lines, ...lines.flatMap((line) => line.accounts), grossProfit, netProfit, netProfitAfterTax];
+  return figures.every((figure) => figure.months?.length === months.length && figure.months.every((money) => isMoney(money, currency)));
 };
 
 export const profitExport = (asked: ProfitAsked) => `/${routes.profitAndLossExport}?${profitQuery(asked)}`;
@@ -142,6 +155,8 @@ const isSheet = (body: Partial<BalanceSheet>, { date }: SheetAsked) => {
     Array.isArray(body.sections) &&
     body.sections.every((section) => isSection(section, currency)) &&
     isFigure(body.difference, currency) &&
+    Array.isArray(body.converted) &&
+    body.converted.every((row) => isConverted(row, currency)) &&
     Array.isArray(body.unconverted) &&
     body.unconverted.every(isUnconverted)
   );

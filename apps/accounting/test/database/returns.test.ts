@@ -9,7 +9,7 @@ import { lineCoding, submitUndo } from '../../src/bank/submit-coding.ts';
 import { Database } from '../../src/database/database.ts';
 import { loadMigrations, migrate } from '../../src/database/migrations.ts';
 import { documentDetail } from '../../src/documents/pages.ts';
-import { recordCodingSupplyInfo, recordSupplyInfo, withdrawSupplyInfo } from '../../src/documents/supply-info.ts';
+import { recordCodingSupplyInfo, withdrawCodingSupplyInfo, recordSupplyInfo, withdrawSupplyInfo } from '../../src/documents/supply-info.ts';
 import { listRefused } from '../../src/menu/refused.ts';
 import { postingStore } from '../../src/outbox/store.ts';
 import { roundingMoved } from '../../src/books/late.ts';
@@ -18,7 +18,7 @@ import type { Reads } from '../../src/reports/trial-balance.ts';
 import { taxAccountCheck } from '../../src/tax/account-check.ts';
 import { filedReturns, isFiled } from '../../src/tax/filed.ts';
 import { fileReturn, markExternal, postRoundingAgain, taxReturns } from '../../src/tax/filing.ts';
-import { setRole } from '../../src/tax/roles.ts';
+import { chosenRoles, setRole } from '../../src/tax/roles.ts';
 import { taxReturn } from '../../src/tax/record.ts';
 import { compareGstReturn } from '../../src/compare/gst-return.ts';
 import { duesWithin, taxReturnPreview } from '../../src/tax/returns.ts';
@@ -50,7 +50,7 @@ const recorder = { ...who, by: { operator: 'tester' }, maxAgeDays: 4 };
 const inTenant = (text: string, tenant = mine) =>
   server.withTenant(tenant, async (client) => (await client.query(text)).rows);
 
-async function coded(date: string, amounts: string[], tax = 'standard_purchase', supplyInfo = 'held') {
+async function coded(date: string, amounts: string[], tax = 'standard_purchase', supplyInfo: string | string[] = 'held') {
   const line = randomUUID();
   const sign = tax === 'standard_sale' ? '' : '-';
   const cents = amounts.reduce((sum, amount) => sum + BigInt(sign + amount.replace('.', '')), 0n);
@@ -58,7 +58,9 @@ async function coded(date: string, amounts: string[], tax = 'standard_purchase',
     VALUES ('${mine}', '${line}', '${bank}', '${upload}')`);
   await inTenant(`INSERT INTO bank_line_versions (tenant_id, line_id, bank_account_id, number, line_date, amount, currency,
       description) VALUES ('${mine}', '${line}', '${bank}', 1, '${date}', ${cents}, 'NZD', 'x')`);
-  const parts = amounts.map((amount) => ({ account: '400', amount: sign + amount, tax, ...(sign ? { supplyInfo } : {}) }));
+  const parts = amounts.map((amount, at) => ({
+    account: '400', amount: sign + amount, tax, ...(sign ? { supplyInfo: [supplyInfo].flat()[at] ?? supplyInfo } : {}),
+  }));
   const saved = await saveCoding(server, mine, line, parts, recorder);
   assert.ok('id' in saved, JSON.stringify(saved));
   return saved.id;
@@ -95,7 +97,7 @@ async function opened() {
   await inTenant(`INSERT INTO bank_uploads (tenant_id, id, bank_account_id, source, file_sha256)
     VALUES ('${mine}', '${upload}', '${bank}', 'file', sha256('x'))`);
   assert.equal(await setTax(server, mine, registered, who), true);
-  await setRole(server, mine, { code: '820', role: 'tax' }, who);
+  await setRole(server, mine, { code: '820', role: 'tax' }, recorder);
 }
 
 before(async () => {
@@ -144,7 +146,13 @@ test('a return is recorded once, in order, with its items taken and its rounding
   assert.equal((await inTenant('SELECT FROM return_previews')).length, stored.length);
   assert.equal(code(await file(preview.id)), 'no_role');
   assert.deepEqual(await inTenant("SELECT FROM tax_returns WHERE state = 'filed'"), []);
-  await setRole(server, mine, { code: '490', role: 'tax_rounding' }, who);
+  await setRole(server, mine, { code: '490', role: 'tax_rounding' }, recorder);
+  const set = await chosenRoles(server, mine);
+  assert.deepEqual(set.filter(({ role }) => role === 'tax' || role === 'tax_rounding'), [
+    { role: 'tax', code: '820' },
+    { role: 'tax_rounding', code: '490' },
+  ]);
+  assert.ok((await chosenRoles(server, randomUUID())).every(({ code }) => code === null));
   assert.equal(code(await file(preview.id, theirs)), 'no_preview');
 
   assert.equal(code(await file(preview.id, mine, { bookOn: '2025-04-01' })), 'book_on');
@@ -473,6 +481,17 @@ test('a purchase coded without its tax invoice is claimed from the day it was he
   assert.equal(code((await record('2024-11-01'))!), 'done');
   assert.equal(code((await record('2024-11-02'))!), 'held_already');
   assert.equal((await shown())!.supplyWanted, undefined);
+  assert.equal((await shown())!.supplyWithdrawable, true);
+  assert.equal((await shown(false))!.supplyWithdrawable, undefined);
+  const withdraw = (asked = key, tenant = mine, of = line) =>
+    withdrawCodingSupplyInfo(server, tenant, { line: of, key: asked, by: recorder.by, now: who.now });
+  assert.equal(await withdraw(key, theirs), undefined);
+  assert.equal(code((await withdraw('acc:bank/other/1'))!), 'not_coded');
+  assert.deepEqual([await withdraw(), await withdraw()], [{ bankLineId: line }, { bankLineId: line }]);
+  assert.equal((await shown())!.supplyWanted, true);
+  assert.equal((await shown())!.supplyWithdrawable, undefined);
+  assert.deepEqual((await previewed('2025-03-31')).unclaimed.map(({ bankLineId }) => bankLineId), [line]);
+  assert.deepEqual(await record('2024-11-01'), { bankLineId: line, heldOn: '2024-11-01' });
 
   const preview = await previewed('2025-03-31');
   assert.deepEqual(preview.unclaimed, []);
@@ -486,13 +505,40 @@ test('a purchase coded without its tax invoice is claimed from the day it was he
   assert.equal(already.supplyWanted, undefined);
   const again = { line: other.line, key: already.key, heldOn: '2024-11-01', by: recorder.by, now: who.now };
   assert.equal(code((await recordCodingSupplyInfo(server, mine, again))!), 'held_already');
+  assert.equal(code((await withdraw(already.key, mine, other.line))!), 'held_at_coding');
   const marked = await markExternal(server, mine, '2025-03-31', recorder);
   assert.ok('taken' in marked, JSON.stringify(marked));
   const recorded = (await taxReturn(server, mine, marked.id))!.lines;
   assert.deepEqual(recorded.map(({ date }) => date).sort(), ['2024-10-02', '2024-11-01']);
   assert.deepEqual(recorded.map(({ bankAccountId }) => bankAccountId), [account, account]);
-  assert.equal((await inTenant("SELECT FROM events WHERE action = 'supply_info_recorded'")).length, 1);
+  assert.equal(code((await withdraw())!), 'claimed');
+  assert.equal((await shown())!.supplyWithdrawable, undefined);
+  assert.equal((await inTenant("SELECT FROM events WHERE action = 'supply_info_recorded'")).length, 2);
+  assert.equal((await inTenant("SELECT FROM events WHERE action = 'supply_info_withdrawn'")).length, 1);
+  const versions = await inTenant('SELECT held_on::text AS held FROM coding_supply_information ORDER BY version');
+  assert.deepEqual(versions.map(({ held }) => held), ['2024-11-01', null, '2024-11-01']);
   assert.deepEqual(await inTenant('SELECT FROM coding_supply_information', theirs), []);
+});
+
+test('a late tax invoice is taken back though a return holds the part coded with one', async () => {
+  mine = randomUUID();
+  await opened();
+  const coding = await coded('2024-10-02', ['115.00', '23.00'], 'standard_purchase', ['held', 'not_held']);
+  const sale = await coded('2024-10-03', ['115.00'], 'standard_sale');
+  await book(coding);
+  await book(sale);
+  assert.equal(code(await markExternal(server, mine, '2024-09-30', recorder)), 'done');
+  const marked = await markExternal(server, mine, '2025-03-31', recorder);
+  assert.ok('taken' in marked, JSON.stringify(marked));
+  const asked = async (id: string) => {
+    const [{ line }] = await inTenant(`SELECT line_id AS line FROM bank_matches WHERE posting_id = '${id}'`);
+    return { line, key: (await lineCoding(server, mine, line, () => true))!.coding!.key, by: recorder.by, now: who.now };
+  };
+  const late = await asked(coding);
+  assert.deepEqual(await recordCodingSupplyInfo(server, mine, { ...late, heldOn: '2025-04-10' }), { bankLineId: late.line, heldOn: '2025-04-10' });
+  assert.equal((await lineCoding(server, mine, late.line, () => true))!.coding!.supplyWithdrawable, true);
+  assert.deepEqual(await withdrawCodingSupplyInfo(server, mine, late), { bankLineId: late.line });
+  assert.equal(code((await withdrawCodingSupplyInfo(server, mine, await asked(sale)))!), 'no_tax');
 });
 
 test('a tax invoice marked held can be marked not held until a return takes its tax', async () => {

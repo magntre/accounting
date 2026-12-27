@@ -2,7 +2,10 @@
 
 `serve` is one process that serves HTTPS itself, with TLS 1.3 and a certificate a
 browser trusts. It takes no plain HTTP. It trusts no proxy header unless the
-proxy is named, as under [Behind a proxy](#behind-a-proxy).
+proxy is named, as under [Behind a proxy](#behind-a-proxy). Tried on commit `c628faf2`, 2026-12-28:
+the server with the demo's settings, the health check, a refused host and the log
+command. Not tried: a proxy, an access service, a real assistant or the firewall
+rule.
 
 | Variable | Meaning |
 |---|---|
@@ -22,7 +25,7 @@ proxy is named, as under [Behind a proxy](#behind-a-proxy).
 | `ACCOUNTING_SESSION_IDLE_MINUTES` | How long without a request before a session ends, to within a minute: 30, from 2 to 1440. |
 | `ACCOUNTING_SESSION_HOURS` | How long after sign-in a session ends: 12, at most 168. |
 | `ACCOUNTING_AUTHENTICATOR_KEY_FILE` | `serve`: the keys that seal authenticator app secrets, a line each of a name, a space and 32 random bytes in base64; the first seals. Keep it out of database backups; if it is lost everyone enrols again. Without it no app can be enrolled and journals by hand stay locked. |
-| `ACCOUNTING_ASSISTANTS`, `ACCOUNTING_ASSISTANT_HOSTS` | `serve`: `on` serves the sign-in addresses for AI assistants, see [AI assistants](#ai-assistants): off unless set. The hosts are those an assistant may name itself from, separated by commas: `claude.ai,chatgpt.com`. |
+| `ACCOUNTING_ASSISTANTS`, `ACCOUNTING_ASSISTANT_HOSTS` | `serve`: `on` serves the sign-in addresses for AI assistants, see [AI assistants](#ai-assistants): off unless set. The hosts are those an assistant may name itself from, separated by commas, such as `assistant.example`. |
 
 A request body is read only once the
 request is admitted. Four sessions are looked up at a time and 200 more requests

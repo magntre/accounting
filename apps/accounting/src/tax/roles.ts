@@ -1,20 +1,13 @@
 import { lockPostings } from '../books/opening-balances.ts';
+import { accountRoles, type AccountRole } from '../../../../libs/api/src/account-roles.ts';
 import type { AccountType } from '../countries/report.ts';
 import type { Database } from '../database/database.ts';
 import { refused, type Refused } from '../refusal.ts';
-import { record } from '../users/events.ts';
-import type { By } from './settings.ts';
+import { record, type Actor } from '../users/events.ts';
 
-const types: Record<string, AccountType[]> = {
-  tax: ['liability', 'asset'],
-  tax_pending: ['liability', 'asset'],
-  tax_rounding: ['expense', 'income'],
-  receivable: ['asset'],
-  payable: ['liability'],
+const types: Record<string, readonly AccountType[]> = {
+  ...Object.fromEntries(Object.entries(accountRoles).map(([role, { types }]) => [role, types])),
   gateway_clearing: ['asset'],
-  sales: ['income'],
-  fx_clearing: ['asset', 'liability'],
-  fx_result: ['expense', 'income'],
 };
 
 const shared = new Set(['gateway_clearing']);
@@ -43,7 +36,7 @@ export async function setRole(
   database: Database,
   tenant: string,
   { code, role }: { code: string; role: string },
-  { by, now }: By,
+  { by, now }: { by: Actor; now: Date },
 ): Promise<boolean | Refused> {
   return database.withTenant(tenant, async (client) => {
     await lockPostings(client, tenant);
@@ -59,7 +52,7 @@ export async function setRole(
     const holder = shared.has(role) ? undefined : rows.find((row) => row.role === role);
     const judged = judgeRole(role, account, holder);
     if (judged !== true) return judged;
-    const event = { tenant, at: now, by: { operator: by }, action: 'role_set' } as const;
+    const event = { tenant, at: now, by, action: 'role_set' } as const;
     if (holder) {
       await client.query('UPDATE accounts SET role = NULL WHERE tenant_id = $1 AND id = $2', [tenant, holder.id]);
       await record(client, { ...event, subject: holder.id, reason: `${role}_removed` });
@@ -68,4 +61,12 @@ export async function setRole(
     await record(client, { ...event, subject: account!.id, reason: role });
     return true;
   });
+}
+
+export async function chosenRoles(database: Database, tenant: string): Promise<{ role: AccountRole; code: string | null }[]> {
+  const { rows } = await database.withTenant(tenant, (client) =>
+    client.query<{ role: string; code: string }>('SELECT role, code FROM accounts WHERE tenant_id = $1 AND role IS NOT NULL', [tenant]),
+  );
+  const codes = new Map(rows.map(({ role, code }) => [role, code]));
+  return (Object.keys(accountRoles) as AccountRole[]).map((role) => ({ role, code: codes.get(role) ?? null }));
 }

@@ -14,6 +14,7 @@ import { formatAmount } from '../money.ts';
 import { refused, type Refused } from '../refusal.ts';
 import { sameName } from '../invoices/contacts.ts';
 import { record } from '../users/events.ts';
+import { creditUndone } from './credited.ts';
 import { judgeOtherDate, taken, type By, type Recorded } from './paid-other.ts';
 
 export type SetOff = { id: string; date: string; from: string; amount: string };
@@ -122,7 +123,7 @@ async function judged(client: PoolClient, tenant: string, bill: string, asked: S
 async function beforeCredit(client: PoolClient, tenant: string, from: string, date: string): Promise<Refused | undefined> {
   const { rows } = await client.query<{ date: string | null }>(
     `SELECT max(coalesce(p.true_date, p.posting_date))::text AS date FROM credit_notes n
-     JOIN postings p ON p.tenant_id = n.tenant_id AND p.id = n.posting_id AND p.state <> 'refused'
+     JOIN postings p ON p.tenant_id = n.tenant_id AND p.id = n.posting_id AND p.state <> 'refused' AND NOT ${creditUndone('p')}
      WHERE n.tenant_id = $1 AND n.document_id = $2`,
     [tenant, from],
   );

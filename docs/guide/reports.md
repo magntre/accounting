@@ -20,6 +20,13 @@ On **Profit** you can tick **Compare with a year earlier**, and on **Balance
 sheet** you can tick **Compare with the last balance date**. Press **Show** again
 after ticking.
 
+On **Profit**, tick **A column for each month** to see each month and then the
+total, for at most twelve months. It is not shown beside a year earlier, so
+ticking one unticks the other. Scroll the table sideways when it is wider than
+the screen. A month the dates cover only in part is headed by its days. It
+prints on a landscape page, and the downloaded file has the same
+month columns.
+
 In the first three reports, choose an account's name to see the entries behind
 its figure.
 
@@ -37,7 +44,8 @@ report says only when the ledger takes no more entries for its days.
 ## Money in other currencies
 
 The balance sheet shows an account in another currency at the rate of its date,
-on its usual line. **Unrealised exchange difference**, under equity, is what that
+on its usual line, and lists each one under it with its own amount, what the
+totals hold for it and the rate used. **Unrealised exchange difference**, under equity, is what that
 rate makes of the money compared with what it was booked at. Nothing is posted:
 it moves with the rate until the money is paid out or exchanged.
 

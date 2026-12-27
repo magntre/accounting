@@ -10,12 +10,13 @@ import { differenceText, exchangeText, paidAbroadText } from './coding-texts.ts'
 import { EntryStore, payeeName, type Line } from './entry-state.ts';
 import { documentsOf, fitting, found, named, options } from './find.ts';
 import { foreignDecimals, typedAmount, type Entered } from './parts-draft.ts';
+import { RateLinkComponent } from '../rates/rate-link.component.ts';
 
 let entries = 0;
 
 @Component({
   selector: 'app-entry',
-  imports: [BookingComponent, NoticeComponent],
+  imports: [BookingComponent, NoticeComponent, RateLinkComponent],
   template: `
     @let now = store.state();
     @switch (now.kind) {
@@ -115,6 +116,9 @@ let entries = 0;
                 <span>{{ problem }}</span>
               }
             </app-notice>
+          }
+          @if (now.unrated; as missing) {
+            <app-rate-link [currencies]="missing" [date]="line().date" />
           }
           @if (now.plan; as plan) {
             @if (plan.moved; as moved) {

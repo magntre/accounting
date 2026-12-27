@@ -140,6 +140,9 @@ test('a payment of the wrong way, too large, twice, unknown or without its role 
     assert.deepEqual(codes(100n, [pays('inv', '1.00')], [invoice], without(role)), ['no_role']);
   }
   assert.deepEqual(codes(-100n, [pays('bill', '-1.00')], [bill], without('payable')), ['no_role']);
+  const bare = accounts.map((account) => (account.role?.startsWith('tax') ? { ...account, role: null } : account));
+  const unroled = judged(100n, [pays('inv', '1.00')], [invoice], bare);
+  assert.equal('refused' in unroled && unroled.refused[0].value, 'tax tax_pending');
 });
 
 test('a part names an account or a document, not both', () => {

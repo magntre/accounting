@@ -9,6 +9,7 @@ import type { Database } from '../database/database.ts';
 import { today } from '../dates.ts';
 import { refused, type Refused } from '../refusal.ts';
 import { unsettledTo } from '../reports/reports.ts';
+import { missingRoles, noRole } from './missing-role.ts';
 import { record, type Actor } from '../users/events.ts';
 import { countsOn, filedReturns, nextToFile, supplyJoins } from './filed.ts';
 import { asRecord, recordColumns, recordedReturns, type RecordRow } from './record.ts';
@@ -125,7 +126,7 @@ export async function saveRounding(
   const account = (role: string) => rows.find((row) => row.role === role)?.id;
   const [tax, difference] = [account('tax'), account('tax_rounding')];
   if (!tax || !difference) {
-    return refused({ code: 'no_role', message: 'give accounts the roles tax and tax_rounding' });
+    return refused(noRole(...missingRoles(account, 'tax', 'tax_rounding')));
   }
   const posting = await insertPosting(client, tenant, returnKey(id), booking);
   const [debit, credit, amount] = roundingSides(rounding, tax, difference);

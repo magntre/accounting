@@ -1,4 +1,5 @@
-import { creditsOf } from '../documents/credited.ts';
+import { creditsOnceBooked } from '../documents/credited.ts';
+import { reversedBy } from '../reports/owed.ts';
 import { claimedTax } from './adjustment.ts';
 import { status } from '@grpc/grpc-js';
 import type { Money, TaxAccountCheck } from '../../../../libs/api/src/routes.ts';
@@ -7,6 +8,7 @@ import type { Day } from '../countries/tax.ts';
 import type { Database } from '../database/database.ts';
 import { refused, type Refused } from '../refusal.ts';
 import { billBookedAfter, bookedLater, lateRows, type LateRow } from '../reports/booked-later.ts';
+import { noRole } from './missing-role.ts';
 import { books } from '../reports/reports.ts';
 import type { ChartAccount, Reads } from '../reports/trial-balance.ts';
 import { counts } from './filed.ts';
@@ -136,9 +138,9 @@ export const pendingUpTo = `SELECT coalesce(sum(${signed('(t.home_tax - coalesce
   LEFT JOIN LATERAL (SELECT sum(${claimedTax('d')}) AS tax FROM tax_dues d
     JOIN postings p ON p.tenant_id = d.tenant_id AND p.id = d.posting_id AND p.state = 'booked' AND p.posting_date <= $2
     WHERE d.tenant_id = t.tenant_id AND d.tax_row_id = t.id) u ON true
-  LEFT JOIN LATERAL (SELECT sum(coalesce(c.home_tax, c.tax)) AS tax FROM (${creditsOf}) c
+  LEFT JOIN LATERAL (SELECT sum(coalesce(c.home_tax, c.tax)) AS tax FROM (${creditsOnceBooked}) c
     JOIN postings p ON p.tenant_id = c.tenant_id AND p.id = c.posting_id AND p.state = 'booked' AND p.posting_date <= $2
-    WHERE c.tenant_id = t.tenant_id AND c.document_id = t.document_id AND c.position = t.position) n ON true
+    WHERE NOT ${reversedBy('p')} AND c.tenant_id = t.tenant_id AND c.document_id = t.document_id AND c.position = t.position) n ON true
   WHERE t.tenant_id = $1 AND c.removed_at IS NULL AND c.document_date <= $2
     AND NOT ${billBookedAfter('c', '$2')}`;
 
@@ -185,7 +187,7 @@ export async function taxAccountCheck(
   if ('refused' in held) return held;
   const { ledgerId, chart, unsettled } = held;
   const account = chart.find(({ role }) => role === 'tax');
-  if (!account) return refused({ code: 'no_role', message: 'give an account the role tax' });
+  if (!account) return refused(noRole('tax'));
   const waiting = chart.find(({ role }) => role === 'tax_pending');
   const lines = account.ledgerAccount ? await allLines(ledger, { tenant, ledgerId, account: account.ledgerAccount, to: date }) : [];
   if ('refused' in lines) return lines;

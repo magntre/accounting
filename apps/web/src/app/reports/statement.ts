@@ -1,5 +1,6 @@
-import { formatAmount } from '../../../../../libs/web/src/format.ts';
-import type { Figure, StatementSection, Unconverted } from '../../../../../libs/api/src/routes.ts';
+import { formatAmount, formatDay, formatFigure } from '../../../../../libs/web/src/format.ts';
+import type { Converted, Figure, StatementSection, Unconverted } from '../../../../../libs/api/src/routes.ts';
+import { shortRate } from '../bank/coding-texts.ts';
 import { figure } from './report-texts.ts';
 
 export type StatementRow = {
@@ -9,6 +10,7 @@ export type StatementRow = {
   readonly amount: string;
   readonly earlier: string;
   readonly change: string;
+  readonly months: string[];
 };
 
 export function statementRows(decimals: number) {
@@ -19,6 +21,7 @@ export function statementRows(decimals: number) {
     amount: given ? figure(given.amount, decimals) : '',
     earlier: given ? figure(given.earlier, decimals) : '',
     change: given?.change ? formatAmount(given.change.amount, decimals) : '',
+    months: given?.months?.map((month) => figure(month, decimals)) ?? [],
   });
   const block = (name: string, section: StatementSection) => [
     row('section', name),
@@ -28,8 +31,19 @@ export function statementRows(decimals: number) {
   return { row, block };
 }
 
-export function otherBalances(unconverted: Unconverted[], earlier: string) {
-  return unconverted.map((other) => ({
+export function convertedBalances(converted: Converted[], home: string, decimals: number, earlier: string) {
+  return converted.map((given) => {
+    const { currency, value, rate, quote, rateDate } = given;
+    const [one, other] = quote === 'home_per_foreign' ? [currency, home] : [home, currency];
+    const worth = formatFigure(value.amount.replace('-', ''), decimals);
+    return { ...otherBalance(given, earlier), worth: `${worth} ${home}`, rate: `1 ${one} = ${shortRate(rate)} ${other} of ${formatDay(rateDate, 0)}` };
+  });
+}
+
+export const otherBalances = (unconverted: Unconverted[], earlier: string) => unconverted.map((other) => otherBalance(other, earlier));
+
+function otherBalance(other: Unconverted, earlier: string) {
+  return {
     code: other.code,
     name: `${other.code} ${other.name}${other.yearEarlier ? `, ${earlier}` : ''}`,
     balance: [
@@ -39,5 +53,5 @@ export function otherBalances(unconverted: Unconverted[], earlier: string) {
       .filter(Boolean)
       .join(', '),
     yearEarlier: other.yearEarlier,
-  }));
+  };
 }
