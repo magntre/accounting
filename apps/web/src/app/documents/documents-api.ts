@@ -87,9 +87,13 @@ export async function takeBackPayment(api: Api, kind: Kind, id: string, payment:
   await api.post(`${atBill(undos[kind], id, payment)}${onDay(bookOn)}`, {});
 }
 
+export async function undoCreditNote(api: Api, kind: Kind, id: string, credit: string, bookOn?: string): Promise<void> {
+  await api.post(`${atCredited(kind, id)}/credits/${encodeURIComponent(credit)}/undo${onDay(bookOn)}`, {});
+}
+
 const eventKinds = {
   entered: false, received: false, approved: false, booked: false, file_added: false, file_removed: false,
-  paid: true, payment_undone: true, credited: true, supply_information: false, supply_information_withdrawn: false, voided: false,
+  paid: true, payment_undone: true, credited: true, credit_undone: true, supply_information: false, supply_information_withdrawn: false, voided: false,
   tax_written_off: true, tax_write_off_undone: true,
 } satisfies Record<DocumentDetail['history'][number]['what'], boolean>;
 
@@ -118,11 +122,11 @@ export async function oneDocument(api: Api, kind: Kind, id: string): Promise<Doc
   const event = (each: Partial<DocumentDetail['history'][number]> | null) =>
     text(each?.at) && !Number.isNaN(Date.parse(each.at)) && text(each.what) && Object.hasOwn(eventKinds, each.what) &&
     [each.by, each.name].every((value) => value === null || text(value)) && (eventKinds[each.what] ? isMoney(each.amount ?? undefined) : each.amount === null) &&
-    (each.what !== 'credited' || text(each.name));
+    (!['credited', 'credit_undone'].includes(each.what!) || text(each.name));
   if (!Array.isArray(body.history) || !body.history.every(event)) throw badAnswer();
   if (!voided || !Array.isArray(body.actions) || !body.actions.every(text)) throw badAnswer();
   const credited = (each: Partial<DocumentDetail['credits'][number]> | null) =>
-    [each?.number, each?.date, each?.reason].every(text) && isMoney(each!.amount) && Object.hasOwn(creditStates, each!.booked as string);
+    [each?.id, each?.number, each?.date, each?.reason].every(text) && isMoney(each!.amount) && Object.hasOwn(creditStates, each!.booked as string);
   if (!Array.isArray(body.credits) || !body.credits.every(credited) || !body.credits.every(({ writeOffs }) => isWriteOffs(writeOffs))) throw badAnswer();
   if (!Array.isArray(body.lines) || !body.lines.every(line) || ![body.net, body.tax].every(isMoney) || !state(body.booking)) throw badAnswer();
   return body as DocumentDetail;

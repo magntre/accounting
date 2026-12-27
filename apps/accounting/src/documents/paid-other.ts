@@ -93,6 +93,12 @@ const refundWay: Way = {
     if (!invoice || 'refused' in invoice) return invoice;
     const unowed = judgeOwedBack(invoice);
     if (unowed) return unowed;
+    const undoing = await client.query(
+      `SELECT FROM credit_notes n JOIN postings r ON r.tenant_id = n.tenant_id AND r.reverses_posting_id = n.posting_id
+         AND r.state = 'pending' WHERE n.tenant_id = $1 AND n.document_id = $2`,
+      [tenant, document],
+    );
+    if (undoing.rowCount) return refused({ code: 'not_booked', message: 'a credit note of this invoice is being undone: try again shortly' });
     const { rows } = await client.query<{ number: string; taxRows: (string | null)[] }>(
       `SELECT d.number, array(SELECT t.id FROM document_lines l LEFT JOIN tax_rows t
            ON t.tenant_id = l.tenant_id AND t.document_id = l.document_id AND t.position = l.position

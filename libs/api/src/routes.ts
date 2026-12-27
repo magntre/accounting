@@ -1025,6 +1025,7 @@ export type DocumentCredit = {
   amount: Money;
   tax: Money;
   booked: 'booked' | 'pending' | 'not_booked';
+  undoing?: true;
 };
 
 export type CreditNoteFields = { id: string; number: string; date: string; received?: string; reason: string; lines: { line: number; gross: string }[] };
@@ -1061,6 +1062,7 @@ export type DocumentEvent = {
     | 'file_removed'
     | 'paid'
     | 'payment_undone'
+    | 'credit_undone'
     | 'credited'
     | 'supply_information' | 'supply_information_withdrawn' | 'tax_written_off' | 'tax_write_off_undone'
     | 'voided';
@@ -1103,7 +1105,7 @@ export type DocumentDetail = DocumentRow & {
   booking: { state: 'booked' | 'pending' | 'refused' | 'none'; refusal: string | null };
   voided: { at: string; reason: string; booking: DocumentDetail['booking'] } | null;
   history: DocumentEvent[];
-  actions: ('void' | 'credit' | 'refund' | 'undo_payment' | 'write_off_tax' | 'undo_write_off' | 'supply_information' | 'withdraw_supply_information' | 'add_file' | 'remove_file')[];
+  actions: ('void' | 'credit' | 'refund' | 'undo_payment' | 'undo_credit' | 'write_off_tax' | 'undo_write_off' | 'supply_information' | 'withdraw_supply_information' | 'add_file' | 'remove_file')[];
 };
 
 export type MenuFigures = {

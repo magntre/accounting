@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Api, ApiError } from '../api.ts';
 import { oneDocument, type DocumentDetail, type DocumentRow } from './documents-api.ts';
-import { documentView } from './document-view.ts';
+import { documentView, waitingForLedger } from './document-view.ts';
 import { notVoided, voidLabel, VoidStore } from './void-state.ts';
 import { DocumentsStore, type DocumentsList } from './documents-state.ts';
 import { askedFor, documentLine, emptyList, paymentLines } from './documents-view.ts';
@@ -318,9 +318,18 @@ test('each credit note says whether the books took it, and one that does not rea
     documentView({ ...detail, credits }, 'sales', books).credits.map(({ state, wrong }) => [state, wrong]),
     [['', false], ['On its way to the ledger', false], ['The ledger did not take it as sent', true]],
   );
+  const undoing = { ...credit, undoing: true as const };
+  assert.deepEqual(
+    documentView({ ...detail, credits: [...credits, undoing] }, 'sales', books).credits.map(({ undo }) => undo),
+    ['c', undefined, undefined, undefined],
+  );
+  assert.equal(documentView({ ...detail, credits: [undoing] }, 'sales', books).credits[0]!.state, 'The reversal is on its way to the ledger.');
+  assert.ok(waitingForLedger({ ...detail, booking: { state: 'booked', refusal: null }, payments: [], credits: [undoing] }));
+  const undone = { at: '2026-07-21T02:00:00.000Z', what: 'credit_undone' as const, by: 'Sam', name: 'CN-1', amount: money('2300') };
+  assert.equal(documentView({ ...detail, history: [undone] }, 'sales', books).history[0]!.what, 'Credit note CN-1 undone: 23.00');
   const written = { id: 'w', line: 1, amount: money('300'), decimals: 2, day: '2026-07-31', reason: 'Lost', booked: 'lost', undoable: true };
   const unread = { ...credit, writeOffs: { writable: [], written: [written] } };
-  for (const bad of [{ ...credit, booked: 'lost' }, { ...credit, amount: { amount: '1' } }, unread]) {
+  for (const bad of [{ ...credit, booked: 'lost' }, { ...credit, id: undefined }, { ...credit, amount: { amount: '1' } }, unread]) {
     await assert.rejects(oneDocument(server({ '/api/sales/invoices/a': { ...detail, credits: [bad] } }).api, 'sales', 'a'), ApiError);
   }
 });

@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { Api, ApiError } from '../api.ts';
 import { waitingForLedger } from './document-view.ts';
 import { paymentLines } from './documents-view.ts';
-import { clearingAccounts, notPaid, notRefunded, notTakenBack, otherAccounts, otherWay, PaidOtherStore, refundOwed, RefundStore, TakeBackStore } from './paid-other-state.ts';
+import { clearingAccounts, notPaid, notRefunded, notTakenBack, notUndone, otherAccounts, otherWay, PaidOtherStore, refundOwed, RefundStore, TakeBackStore, UndoCreditStore } from './paid-other-state.ts';
 
 const bill = '1f0c0000-0000-4000-8000-000000000002';
 const id = '1f0c0000-0000-4000-8000-000000000009';
@@ -130,6 +130,22 @@ test('a refusal is put in words, and an answer that never came can be sent again
   assert.match(notTakenBack(new ApiError(0, 'unreachable', ''), 2026).said, /only taken back once/);
   assert.match(notTakenBack(refused('not_booked'), 2026).said, /try again shortly/);
   assert.match(notTakenBack(refused('conflicted'), 2026).said, /trying again does not help/);
+});
+
+test('a credit note is undone on the first open day when its own is closed, and a refusal names what is in the way', async () => {
+  const closed = { error: { code: 'refused', details: [{ code: 'period_locked', value: '2026-08-01' }] } };
+  const { api, sent } = answering([422, closed], [200, { id }]);
+  const store = new UndoCreditStore(api);
+  const credits = [{ id, number: 'CN-2' }];
+  assert.equal(await store.send(bill, 'a', 2026, 'sales', credits), 'here');
+  assert.match(store.stopped()!.said, /closed on the day of this credit note.*first open day/);
+  assert.equal(await store.send(bill, 'a', 2026, 'sales', credits), 'done');
+  assert.deepEqual(sent.map(({ url }) => url), [`/api/sales/invoices/${bill}/credits/a/undo`, `/api/sales/invoices/${bill}/credits/a/undo?bookOn=2026-08-01`]);
+  assert.equal(notUndone(refused('later_credit', id), 2026, credits).said, 'Undo credit note CN-2 first: it was entered after this one.');
+  assert.match(notUndone(refused('refunded'), 2026, credits).said, /refunded or set off/);
+  assert.match(notUndone(refused('paid_since'), 2026, credits).said, /payment since/);
+  assert.match(notUndone(refused('not_booked'), 2026, credits).said, /try again shortly/);
+  assert.match(notUndone(new ApiError(0, 'unreachable', ''), 2026, credits).said, /only undone once/);
 });
 
 test('a payment is taken back by its id, and only a booked one of your own money offers it', async () => {
