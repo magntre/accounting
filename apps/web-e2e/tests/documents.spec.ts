@@ -597,7 +597,7 @@ test('GST of a paid bill is written off, undone and then claimed by keyboard', a
   await page.route(`**/api/purchases/bills/${invoice.id}`, (route) => route.fulfill({
     json: {
       ...detail,
-      actions: held ? [] : ['supply_information'],
+      actions: held ? ['withdraw_supply_information'] : ['supply_information'],
       payments: [{
         date: '2026-07-10', amount: money('11500'), from: 'other', booked: 'booked', bankLine: null, refusal: null,
         writeOffs: written
@@ -618,6 +618,10 @@ test('GST of a paid bill is written off, undone and then claimed by keyboard', a
   await page.route(`**/api/bills/${invoice.id}/supply-info`, (route) => {
     held = true;
     return route.fulfill({ json: { documentId: invoice.id, ...(route.request().postDataJSON() as { heldOn: string }) } });
+  });
+  await page.route(`**/api/bills/${invoice.id}/supply-info/withdraw`, (route) => {
+    held = false;
+    return route.fulfill({ json: { documentId: invoice.id } });
   });
   await page.goto(`/purchases/bills/${invoice.id}`);
 
@@ -640,4 +644,15 @@ test('GST of a paid bill is written off, undone and then claimed by keyboard', a
   await page.getByRole('button', { name: 'Record it' }).press('Enter');
   await expect(page.getByText('Tax invoice recorded. The GST is claimed')).toBeVisible();
   await expect(page.getByRole('button', { name: 'I have the tax invoice for this bill' })).toHaveCount(0);
+
+  const without = page.getByRole('button', { name: 'I do not have the tax invoice for this bill' });
+  await without.press('Enter');
+  await expect(page.getByRole('button', { name: 'Keep it held' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(without).toBeFocused();
+  expect(held).toBe(true);
+  await page.keyboard.press('Enter');
+  await page.getByRole('button', { name: 'Set to not held' }).press('Enter');
+  await expect(page.getByRole('button', { name: 'I have the tax invoice for this bill' })).toBeVisible();
+  await expect(page.getByText('Tax invoice recorded. The GST is claimed')).toBeHidden();
 });

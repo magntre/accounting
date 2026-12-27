@@ -2,6 +2,7 @@ import { afterNextRender, Component, ElementRef, inject, Injector, input, output
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { claimedWhen } from '../documents/tax-invoice-state.ts';
 import { TaxInvoiceComponent } from '../documents/tax-invoice.component.ts';
+import { NotHeldComponent } from '../documents/not-held.component.ts';
 import { movedDay, movedWords } from '../moved-words.ts';
 import { today } from '../reports/report-texts.ts';
 import { API, SESSION } from '../services.ts';
@@ -12,7 +13,7 @@ import { ChartLinkComponent } from '../chart-link.component.ts';
 
 @Component({
   selector: 'app-coded',
-  imports: [BookingComponent, NoticeComponent, TaxInvoiceComponent, ChartLinkComponent],
+  imports: [BookingComponent, NoticeComponent, NotHeldComponent, TaxInvoiceComponent, ChartLinkComponent],
   template: `
     @let now = store.state();
     @switch (now.kind) {
@@ -56,6 +57,10 @@ import { ChartLinkComponent } from '../chart-link.component.ts';
         @if (coding.supplyWanted && coding.state === 'booked' && (!coding.undo || coding.undo.state === 'refused')) {
           <p class="muted">Tax invoice: not held</p>
           <app-tax-invoice what="line" [save]="store.holdTaxInvoice" (done)="held($event)" />
+        }
+        @if (coding.supplyWithdrawable) {
+          <p class="muted">Tax invoice: held</p>
+          <app-not-held what="line" [save]="store.withdrawTaxInvoice" (done)="withdrawn()" />
         }
         @if (now.moved; as moved) {
           <app-notice role="status">
@@ -132,6 +137,11 @@ export class CodedComponent implements OnInit {
   protected held(heldOn: string): void {
     const now = this.#session.state();
     this.recorded.set(claimedWhen(heldOn, Number(now.kind === 'signed-in' ? today(now.session.timeZone).slice(0, 4) : 0)));
+    this.load();
+  }
+
+  protected withdrawn(): void {
+    this.recorded.set('');
     this.load();
   }
 
