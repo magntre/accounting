@@ -50,6 +50,10 @@ with the amount it accounts for on every account it touches:
   the account owed to you only. One held because its number is taken, or because
   it matches no opening item, is not counted.
 
+Income or expense of an earlier financial year counts on the account for
+earlier years' profit. When that is all of a cause's amount there, the cause
+says "as earlier years' profit" after it.
+
 One is named only when it brings every account it touches closer to agreeing.
 They are likely causes, not findings: the old system's entries are not read.
 On the page each cause links to the draft, invoice, bill, journal or bank line

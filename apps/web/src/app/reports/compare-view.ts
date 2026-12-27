@@ -64,7 +64,7 @@ export function comparisonView(answer: Comparison, accounts: readonly { code: st
   const names = new Map<string | null, string>(
     [...accounts, ...answer.small, ...answer.differences].map(({ code, name }) => [code, [code, name].filter(Boolean).join(' ')]),
   );
-  const on = ({ code, amount }: CompareCause['on'][number]) => `${figure(size(amount))} on ${names.get(code) ?? code}`;
+  const on = ({ code, amount, earlier }: CompareCause['on'][number]) => `${figure(size(amount))} on ${names.get(code) ?? code}${earlier ? " (as earlier years' profit)" : ''}`;
   const unexplainedOf = new Map(answer.differences.map((line, at) => [line.code, differences[at]!.left]));
   return {
     agrees: !answer.causes.length && !differences.length && !small.length && !answer.unmatched.length,

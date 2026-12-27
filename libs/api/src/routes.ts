@@ -1178,7 +1178,7 @@ export type CompareLink =
   | { to: 'lines' | 'held' };
 export type CompareFound = { of: string | null; link: CompareLink | null };
 export type CompareAmount = { code: string; amount: string };
-export type CompareCause = { what: CompareCauseKind; found: CompareFound[]; on: CompareAmount[]; likely: CompareAmount | null };
+export type CompareCause = { what: CompareCauseKind; found: CompareFound[]; on: (CompareAmount & { earlier?: true })[]; likely: CompareAmount | null };
 export type CompareLine = { code: string | null; name: string; theirs: string; ours: string; explained: string; foreign: boolean; open: { of: string; link: CompareLink }[] };
 export type Comparison = {
   date: string;

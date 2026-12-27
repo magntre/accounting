@@ -107,11 +107,18 @@ export function compareBalances(
   const monthColumn = earned.length >= 3 && off.length * 4 >= earned.length * 3;
 
   const lineAt = (code: string) => group.get(code) ?? code;
-  const candidates = candidatesOf(monthColumn ? [] : seen, ({ code, earlierYear }) => {
+  const moved = ({ code, earlierYear }: Seen) => {
     const account = byCode.get(code);
-    const counted = account && earlierYear && profit(account) ? mapping.retained : code;
-    return counted === undefined ? undefined : lineAt(counted);
-  });
+    return !!account && earlierYear && profit(account);
+  };
+  const candidates = candidatesOf(
+    monthColumn ? [] : seen,
+    (reason) => {
+      const counted = moved(reason) ? mapping.retained : reason.code;
+      return counted === undefined ? undefined : lineAt(counted);
+    },
+    moved,
+  );
   const controls = new Set(chart.filter(({ role }) => role === 'receivable' || role === 'payable').map(({ code }) => lineAt(code)));
   const left = new Map(all.flatMap(({ code, theirs, ours: mine }) => (code === null ? [] : [[code, mine - theirs] as const])));
   const causes = explain(candidates, left, controls);

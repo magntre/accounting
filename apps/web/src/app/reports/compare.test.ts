@@ -66,6 +66,11 @@ const answer: Comparison = {
   pairs: [['6100', '6200']],
 };
 
+test('an amount that is earlier years\' profit here says so', () => {
+  const view = comparisonView({ ...answer, causes: [{ what: 'draft', found: [{ of: 'bill', link: null }], on: [{ code: '6200', amount: '30000', earlier: true }], likely: null }] }, [{ code: '6200', name: 'Owner' }]);
+  assert.match(view.causes[0]!.on, /^300\.00 on 6200 .+ \(as earlier years' profit\)$/);
+});
+
 test('causes are worded with their pages, and what is left is shown ours less theirs', () => {
   const view = comparisonView(answer, [{ code: '100', name: 'Cheque account' }, { code: '6100', name: 'Rent' }, { code: '6200', name: 'Power' }]);
   assert.deepEqual(view.causes, [

@@ -70,7 +70,7 @@ export function comparisonAnswer({ date, currency, causes, differences, small, u
     causes: causes.map(({ what, found, parts, likely }) => ({
       what,
       found: found.map(({ key, of }): CompareFound => ({ of: of ?? null, link: (key ? links.get(key) : elsewhere[what]) ?? null })),
-      on: parts.map(({ line: code, amount }) => ({ code, amount: String(amount) })),
+      on: parts.map(({ line: code, amount, earlier }) => ({ code, amount: String(amount), ...(earlier && { earlier }) })),
       likely: likely ? { code: likely.line, amount: String(likely.amount) } : null,
     })),
     differences: differences.map(line),
