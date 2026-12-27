@@ -19,6 +19,7 @@ export const routes = {
   accounts: 'api/accounts',
   accountsImport: 'api/accounts/import',
   opening: 'api/opening',
+  openingGst: 'api/opening/gst',
   waitingPostings: 'api/postings/waiting',
   refusedPostings: 'api/postings/refused',
   menuFigures: 'api/menu/figures',
@@ -263,7 +264,11 @@ export type OpeningEntry = {
   lines: OpeningLine[];
 };
 
-export type Opening = { opening: OpeningEntry | null; sends: boolean };
+export type OpeningGstView =
+  | { needs: string }
+  | { date: string; from: string; to: string; carried: Money; held: Money; difference: Money };
+
+export type Opening = { opening: OpeningEntry | null; sends: boolean; gst?: OpeningGstView | null };
 
 export type WaitingPostings = { count: number; minutes: number };
 
@@ -1130,6 +1135,7 @@ export type MenuFigures = {
   heldInvoices?: number;
   refusedBookings?: number;
   payRuns?: { held: number; notBooked: number };
+  openingGst?: boolean;
   gstReturn?: (TaxPeriod & { days: number }) | null;
 };
 

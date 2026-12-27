@@ -5,12 +5,17 @@ import { after, before, test } from 'node:test';
 import pg from 'pg';
 import { Database } from '../../src/database/database.ts';
 import { loadMigrations, migrate } from '../../src/database/migrations.ts';
+import { openDocuments } from '../../src/bank/coding.ts';
+import { planCredit } from '../../src/documents/credits.ts';
+import { menuFigures } from '../../src/menu/figures.ts';
 import { exit } from '../../src/command.ts';
 import { documentCommands } from '../../src/document-commands.ts';
 import { listItems, planItems, removeItem, saveItems } from '../../src/documents/open-items.ts';
-import { planOpeningGst, saveOpeningGst } from '../../src/documents/opening-gst.ts';
+import { openingGstView, planOpeningGst, saveOpeningGst, unsettledItems } from '../../src/documents/opening-gst.ts';
 import { judgeItemsMapping, type ItemsMapping } from '../../src/documents/own-items.ts';
 import { fxPosition } from '../../src/reports/fx-position.ts';
+import { postingStore } from '../../src/outbox/store.ts';
+import { unpaidTax } from '../../src/tax/account-check.ts';
 import { setTax } from '../../src/tax/settings.ts';
 
 const name = `test_${randomUUID().replaceAll('-', '')}`;
@@ -209,7 +214,7 @@ test('an open invoice in another currency is stored with its home value and tax,
   );
 });
 
-test('new books get the account for unpaid GST, and the opening GST of open items moves there once', async () => {
+async function booksWithOpening() {
   const fresh = randomUUID();
   const [gst, receivable, sales, opening] = Array.from({ length: 4 }, () => randomUUID());
   await inTenant(`INSERT INTO books VALUES ('${fresh}', 'other-ledger', 'NZ', 'NZD', 'Pacific/Auckland')`, fresh);
@@ -225,12 +230,31 @@ test('new books get the account for unpaid GST, and the opening GST of open item
       VALUES ('${fresh}', '${opening}', 1, '${receivable}', 'debit', 11500, 'NZD'),
         ('${fresh}', '${opening}', 2, '${gst}', 'credit', 1500, 'NZD'),
         ('${fresh}', '${opening}', 3, '${sales}', 'credit', 10000, 'NZD')`, fresh);
+  return { fresh, gst, sales, opening };
+}
+
+test('new books get the account for unpaid GST, and the opening GST of open items moves there once', async () => {
+  const { fresh, gst, sales, opening } = await booksWithOpening();
   assert.equal(await planOpeningGst(server, fresh), undefined);
   const items = 'kind,number,party,date,account,code,gross,tax,supply_info\ninvoice,9,Someone,2025-03-01,200,standard_sale,115.00,15.00,';
   assert.ok(!('refused' in (await saveItems(server, fresh, Buffer.from(items), who))));
   const move = await planOpeningGst(server, fresh);
   assert.ok(move && !('refused' in move));
   assert.deepEqual([move.difference, move.from, move.to], [1500n, '820', 'GSTUNPAID']);
+  const item = (await listItems(server, fresh))[0]!.id;
+  const waits = () => server.withTenant(fresh, (client) => unsettledItems(client, fresh, [item]));
+  assert.deepEqual(await waits(), [item]);
+  const coded = () => server.withTenant(fresh, async (client) => (await openDocuments(client, fresh, [{ document: item, amount: '115.00' }]))[0]!.unsettledGst);
+  const credit = () => planCredit(server, fresh, 'invoice', item, { date: '2025-04-01', received: undefined, lines: [] }, { now: new Date() });
+  const figure = async () => (await menuFigures(server, fresh, (permission) => permission === 'opening.read', new Date())).openingGst;
+  assert.equal(await coded(), true);
+  const refusedCredit = await credit();
+  assert.ok(refusedCredit && 'refused' in refusedCredit);
+  assert.equal(refusedCredit.refused[0]!.code, 'opening_gst');
+  assert.equal(await figure(), true);
+  const view = await openingGstView(server, fresh);
+  assert.ok(view && 'date' in view);
+  assert.deepEqual([view.date, view.difference], ['2025-03-31', { amount: '1500', currency: 'NZD' }]);
   const said: string[] = [];
   const gstCommand = (values: Record<string, string>) =>
     documentCommands['open-items gst']!.act({ database: server }, { tenant: fresh, ...values }, { say: (line) => said.push(line), warn: (line) => said.push(line) }, {} as never, {});
@@ -243,6 +267,13 @@ test('new books get the account for unpaid GST, and the opening GST of open item
   assert.equal(stale.refused[0].code, 'difference');
   assert.equal(typeof (await saveOpeningGst(server, fresh, 1500n, { operator: 'tester' })), 'string');
   assert.equal(await planOpeningGst(server, fresh), undefined);
+  assert.deepEqual(await waits(), []);
+  assert.equal(await openingGstView(server, fresh), null);
+  assert.equal(await coded(), undefined);
+  assert.equal(await figure(), false);
+  const again = await saveOpeningGst(server, fresh, 1500n, { operator: 'tester' });
+  assert.ok(typeof again !== 'string');
+  assert.equal(again.refused[0]!.code, 'settled');
   const booked = await inTenant(`SELECT p.external_id, p.posting_date::text AS date, a.code, x.side, x.amount::int AS amount
     FROM postings p JOIN posting_lines x ON x.tenant_id = p.tenant_id AND x.posting_id = p.id
     JOIN accounts a ON a.tenant_id = x.tenant_id AND a.id = x.account_id
@@ -304,4 +335,33 @@ test('new books get the account for unpaid GST, and the opening GST of open item
       WHERE tenant_id = '${fresh}' AND external_id = 'acc:rev/opening'`);
   }, name);
   assert.equal(await planOpeningGst(server, fresh), undefined);
+});
+
+test('the opening move and the GST account check count the same open items', async () => {
+  const { fresh } = await booksWithOpening();
+  const items = 'kind,number,party,date,account,code,gross,tax,supply_info\ninvoice,9,Someone,2025-03-01,200,standard_sale,115.00,15.00,';
+  assert.ok(!('refused' in (await saveItems(server, fresh, Buffer.from(items), who))));
+  const item = (await listItems(server, fresh))[0]!.id;
+  const both = async () => {
+    const move = await planOpeningGst(server, fresh);
+    assert.ok(move && !('refused' in move));
+    const check = await server.withTenant(fresh, (client) => unpaidTax(client, fresh, '2025-03-31'));
+    return { carried: move.carried, waiting: check.map(({ id, tax }) => [id, tax]) };
+  };
+  assert.deepEqual(await both(), { carried: 1500n, waiting: [[item, 1500n]] });
+  const untaxed = items.replace('9,Someone', '11,Someone').replace('standard_sale,115.00,15.00', 'exempt,115.00,0.00');
+  assert.ok(!('refused' in (await saveItems(server, fresh, Buffer.from(untaxed), who))));
+  const all = (await listItems(server, fresh)).map(({ id }) => id);
+  assert.equal(all.length, 2);
+  assert.deepEqual(await server.withTenant(fresh, (client) => unsettledItems(client, fresh, all)), [item]);
+  const paid = randomUUID();
+  await inTenant(`INSERT INTO postings (tenant_id, id, kind, external_id, posting_date)
+      VALUES ('${fresh}', '${paid}', 'bank', 'acc:bank/opening-day', '2025-03-31');
+    INSERT INTO tax_dues (tenant_id, id, tax_row_id, posting_id, due_date, net, tax, gross, home_net, home_tax, home_gross)
+    SELECT '${fresh}', gen_random_uuid(), id, '${paid}', '2025-03-31', net, tax, gross, net, tax, gross
+      FROM tax_rows WHERE tenant_id = '${fresh}' AND document_id = '${item}'`, fresh);
+  await postingStore(server, fresh).settle(paid, { state: 'booked', entryId: 'opening-day' });
+  assert.deepEqual(await both(), { carried: 1500n, waiting: [] });
+  await inTenant(`UPDATE accounts SET role = NULL WHERE tenant_id = '${fresh}' AND role = 'tax_pending'`, fresh);
+  assert.deepEqual(await openingGstView(server, fresh), { needs: 'tax_pending' });
 });

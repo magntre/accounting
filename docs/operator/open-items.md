@@ -59,6 +59,11 @@ after more items are stored or removed offers the move that is then needed. It
 offers nothing while no item with GST was ever stored. To undo a move,
 [reverse](chart-and-opening-balances.md#reverse-the-entry) that key.
 
+Until then, paying, refunding or crediting in accounting an item with GST that
+was dated on or before the opening date is refused as `opening_gst`. A payment
+that a billing system sends is not refused: it is booked, and the move still
+puts both accounts right.
+
 ## The file
 
 One row for each line of a document, under exactly this header. Rows with the same

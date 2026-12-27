@@ -1,4 +1,5 @@
 import type { PoolClient } from 'pg';
+import type { OpeningGstView } from '../../../../libs/api/src/routes.ts';
 import type { AccountRole } from '../../../../libs/api/src/account-roles.ts';
 import { insertOpening, lockPostings, openingDate, type OpeningLine } from '../books/opening-balances.ts';
 import type { Database } from '../database/database.ts';
@@ -10,22 +11,28 @@ type Held = { role: AccountRole; id: string; code: string };
 export type OpeningGst = { date: string; currency: string; carried: bigint; held: bigint; difference: bigint };
 export type Move = OpeningGst & { from: string; to: string; lines: OpeningLine[] };
 
+const atTheStart = `NOT EXISTS (SELECT FROM bill_drafts b
+    WHERE b.tenant_id = d.tenant_id AND b.id = d.id AND b.approved_at IS NOT NULL)
+  AND NOT EXISTS (SELECT FROM postings s WHERE s.tenant_id = d.tenant_id AND s.state <> 'refused'
+    AND s.external_id = 'acc:inv/' || left(encode(sha256(convert_to(d.source_id, 'UTF8')), 'hex'), 32) || '/1')`;
+
+const itemsAtTheStart = (which: string) => `documents d
+  JOIN document_lines l ON l.tenant_id = d.tenant_id AND l.document_id = d.id
+  WHERE d.tenant_id = k.tenant_id AND d.kind IN ('invoice', 'bill') AND d.document_date <= $2
+    AND d.removed_at ${which} AND ${atTheStart}`;
+
 async function unsettledOpeningGst(client: PoolClient, tenant: string): Promise<OpeningGst | undefined> {
   const date = await openingDate(client, tenant);
   if (!date) return undefined;
   const { rows } = await client.query<{ currency: string; taxed: boolean; carried: string; held: string }>(
-    `SELECT k.home_currency AS currency, items.taxed, items.carried::text AS carried, opening.held::text AS held
+    `SELECT k.home_currency AS currency, items.carried::text AS carried, opening.held::text AS held,
+       CASE WHEN items.taxed THEN true WHEN opening.held = 0 THEN false
+         ELSE EXISTS (SELECT FROM ${itemsAtTheStart('IS NOT NULL')} AND l.tax <> 0) END AS taxed
      FROM books k
      CROSS JOIN LATERAL (
        SELECT coalesce(bool_or(l.tax <> 0), false) AS taxed,
-         coalesce(sum(CASE d.kind WHEN 'invoice' THEN 1 ELSE -1 END * coalesce(l.home_tax, l.tax))
-           FILTER (WHERE d.removed_at IS NULL), 0) AS carried
-       FROM documents d JOIN document_lines l ON l.tenant_id = d.tenant_id AND l.document_id = d.id
-       WHERE d.tenant_id = k.tenant_id AND d.document_date <= $2
-         AND NOT EXISTS (SELECT FROM bill_drafts b
-           WHERE b.tenant_id = d.tenant_id AND b.id = d.id AND b.approved_at IS NOT NULL)
-         AND NOT EXISTS (SELECT FROM postings s WHERE s.tenant_id = d.tenant_id AND s.state <> 'refused'
-           AND s.external_id = 'acc:inv/' || left(encode(sha256(convert_to(d.source_id, 'UTF8')), 'hex'), 32) || '/1')) items
+         coalesce(sum(CASE d.kind WHEN 'invoice' THEN 1 ELSE -1 END * coalesce(l.home_tax, l.tax)), 0) AS carried
+       FROM ${itemsAtTheStart('IS NULL')}) items
      CROSS JOIN LATERAL (
        SELECT coalesce(sum(CASE x.side WHEN 'credit' THEN x.amount ELSE -x.amount END), 0) AS held
        FROM postings p
@@ -41,6 +48,29 @@ async function unsettledOpeningGst(client: PoolClient, tenant: string): Promise<
   const difference = BigInt(carried) - BigInt(held);
   if (!taxed || !difference) return undefined;
   return { date, currency, carried: BigInt(carried), held: BigInt(held), difference };
+}
+
+const openingItems = `SELECT d.id FROM documents d
+  WHERE d.tenant_id = $1 AND d.id = ANY($2::uuid[]) AND d.document_date <= $3
+    AND ${atTheStart}
+    AND EXISTS (SELECT FROM document_lines l WHERE l.tenant_id = d.tenant_id AND l.document_id = d.id AND l.tax <> 0)`;
+
+export async function unsettledItems(client: PoolClient, tenant: string, ids: string[]): Promise<string[]> {
+  if (!ids.length) return [];
+  const date = await openingDate(client, tenant);
+  if (!date) return [];
+  const { rows } = await client.query<{ id: string }>(openingItems, [tenant, ids, date]);
+  if (!rows.length || !(await unsettledOpeningGst(client, tenant))) return [];
+  return rows.map(({ id }) => id);
+}
+
+export async function openingGstView(database: Database, tenant: string): Promise<OpeningGstView | null> {
+  const move = await planOpeningGst(database, tenant);
+  if (!move) return null;
+  if ('refused' in move) return { needs: move.refused[0]!.value! };
+  const money = (amount: bigint) => ({ amount: String(amount), currency: move.currency });
+  const { date, from, to } = move;
+  return { date, from, to, carried: money(move.carried), held: money(move.held), difference: money(move.difference) };
 }
 
 export function moveOf(found: OpeningGst, accounts: Held[]): Move | Refused {
@@ -75,7 +105,7 @@ export async function saveOpeningGst(database: Database, tenant: string, seen: b
     await lockPostings(client, tenant);
     const move = await judged(client, tenant);
     if (move && 'refused' in move) return move;
-    if (!move) return refused({ code: 'difference', message: 'there is nothing left to move' });
+    if (!move) return refused({ code: 'settled', message: 'there is nothing left to move' });
     if (move.difference !== seen) {
       return refused({ code: 'difference', message: 'the difference is not the one that was shown: look again' });
     }

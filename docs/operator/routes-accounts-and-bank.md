@@ -52,6 +52,7 @@ refused at start.
 | `GET /api/accounts/roles` | Nothing. Answers `roles`: each [account role](tax-and-account-roles.md) but `gateway_clearing`, with the `code` of the account that has it, or `null`. |
 | `POST /api/accounts/roles` | JSON `role` and the account's `code`, as `accounts role` takes them, for the roles the `GET` lists; needs `accounts.roles.update`. Answers `changed`, `false` when the account already had the role. The role moves from the account that had it, and the [rules of the command](tax-and-account-roles.md#tax-registration-and-account-roles) hold. |
 | `POST /api/accounts/import` | The chart as `text/csv`; `dryRun=true` to write nothing. |
+| `POST /api/opening/gst` | JSON `difference`: the `gst.difference.amount` that `GET /api/opening` answered; needs what booking the opening needs. Books the [move of unpaid GST](open-items.md#gst-on-unpaid-items) and answers its `key`. Refused with `bad_request` when the body does not name an amount in minor units, `difference` (409) when the amount has changed, `settled` (400) when there is nothing left to move, as after an answer that was lost, and `no_role` (400). `gst` in the `GET` is `null` when nothing is to move, `{ needs }` naming missing account roles, or `date`, `from`, `to`, `carried`, `held` and `difference`. |
 | `POST /api/opening` | The balances as `text/csv`; `date`; `dryRun=true`, or else `difference`: the `difference.amount` the dry run returned, signed and in minor units, which may be left out when it is `0`. |
 
 A refusal for an account role that no account has has the detail code `no_role`
@@ -95,7 +96,9 @@ document paid on a line that draws more from a gateway account than arrived. For
 one part, with its `row` and `column`: `bad_amount`, `unknown_account`,
 `account`, `unknown_document`, `twice`, `paid_already`, `outstanding`,
 `tax_code`, `unknown-tax-code`, `tax-reason`, `supply_info`, `not-registered`,
-`no_tax_account`, `no_role`, `paid`, `too_large` and `not-built`.
+`no_tax_account`, `no_role`, `opening_gst` ([unpaid GST at the start](open-items.md#gst-on-unpaid-items)
+is not settled; bill payments, set-offs and credit notes refuse it too),
+`paid`, `too_large` and `not-built`.
 
 A part sent to pay an invoice or bill in EUR or USD from a home currency account
 also has `settles`, [the amount in the document's currency](bank-accounts-and-coding.md#paying-a-document-in-eur-or-usd).

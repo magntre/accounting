@@ -14,6 +14,7 @@ export type OpenDocument = {
   currency: string;
   paid: bigint;
   released?: bigint;
+  unsettledGst?: boolean;
   lines: {
     taxRow: string | null;
     gross: bigint;
@@ -76,6 +77,11 @@ function withinLine(line: Line): Line {
   return { ...line, dueGross: clamped(dueGross, gross), ...(within && { home: within }) };
 }
 
+export const openingGstRefusal = {
+  code: 'opening_gst' as const,
+  message: 'the GST of the unpaid invoices and bills at the start is not settled: settle it on Opening balances, or with open-items gst',
+};
+
 export function judgeAllocation(
   amount: bigint,
   document: OpenDocument,
@@ -103,6 +109,7 @@ export function judgeAllocation(
   }
   const released = releasedBy(document, paying);
   const paid = { document: document.id, kind, number, amount: paying, currency, released };
+  if (document.unsettledGst) return refused(openingGstRefusal);
   if (!taxed.length) return { ...paid, tax: 0n, dues: [], warnings: [] };
   if (!registered && taxed.some((line) => line.tax || line.dueTax)) {
     return refused({ code: 'not-registered', message: 'not registered for tax on this date, so no tax can fall due' });

@@ -5,13 +5,14 @@ import type { CreditNoteFields, CreditPlan, CreditPlanFields } from '../../../..
 import { bookingDay, onFirstOpenDay, type Booking, type Late } from '../books/first-open-day.ts';
 import { movedPlan } from '../books/late.ts';
 import { lockPostings, openingDate } from '../books/opening-balances.ts';
+import { unsettledItems } from './opening-gst.ts';
 import { isTenant as isUuid, type Database } from '../database/database.ts';
 import { isDate, today } from '../dates.ts';
 import { share as carriedShare } from '../fx/carried.ts';
 import { formatAmount } from '../money.ts';
 import { refused, type Refused } from '../refusal.ts';
 import { billKey } from '../invoices/booking.ts';
-import { dueAtHome } from '../bank/allocation.ts';
+import { dueAtHome, openingGstRefusal } from '../bank/allocation.ts';
 import { missingRoles, noRole } from '../tax/missing-role.ts';
 import { clamped, claimedTax, reducing, share, type Claim } from '../tax/adjustment.ts';
 import type { TaxAmounts, TaxRules } from '../countries/tax.ts';
@@ -271,6 +272,7 @@ export async function standing(client: PoolClient, tenant: string, document: str
   if (!rows.length) return undefined;
   if (rows[0]!.openItem) return refused({ code: 'open_item', message: 'a credit note is taken only on a bill approved here' });
   if (rows[0]!.unbooked) return refused({ code: 'not_booked', message: 'the books do not hold this bill: see how its booking stands' });
+  if ((await unsettledItems(client, tenant, [document])).length) return refused(openingGstRefusal);
   const lines = await client.query<Record<'account' | 'code' | 'tax' | 'gross' | 'creditedTax' | 'creditedGross' | 'dueGross' | 'dueTax', string>
     & Record<'homeTax' | 'homeGross', string | null> & Record<'homeCreditedTax' | 'homeCreditedGross' | 'homeDueGross' | 'homeDueTax', string>
     & { unheld: boolean; written: boolean; pending: boolean }>(

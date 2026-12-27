@@ -16,6 +16,7 @@ import { claimedTax, fromCredit } from '../tax/adjustment.ts';
 import { registration, settingsOn } from '../tax/settings.ts';
 import { record, type Actor } from '../users/events.ts';
 import type { Due, OpenDocument } from './allocation.ts';
+import { unsettledItems } from '../documents/opening-gst.ts';
 import type { Annotation } from './annotation.ts';
 import { lockBankAccount } from './lines.ts';
 import { signedAmount } from './statement.ts';
@@ -160,6 +161,7 @@ export async function openDocuments(client: PoolClient, tenant: string, parts: P
           };
     document.lines.push({ taxRow, supplyInfo, ...amounts, home });
   }
+  for (const id of await unsettledItems(client, tenant, [...found.keys()])) found.get(id)!.unsettledGst = true;
   return [...found.values()];
 }
 
