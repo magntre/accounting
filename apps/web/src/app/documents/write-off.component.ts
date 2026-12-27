@@ -5,6 +5,7 @@ import { focusAfterRender } from '../../../../../libs/web/src/focus.ts';
 import { today } from '../reports/report-texts.ts';
 import { API, SESSION } from '../services.ts';
 import type { TaxItem } from './document-view.ts';
+import { recordSupplyInfo } from './documents-api.ts';
 import { TaxInvoiceComponent } from './tax-invoice.component.ts';
 import { WriteOffStore } from './write-off-state.ts';
 
@@ -38,7 +39,7 @@ import { WriteOffStore } from './write-off-state.ts';
     } @else {
       <div>
         @if (invoice()) {
-          <app-tax-invoice [bill]="bill()" (done)="received.emit($event)" />
+          <app-tax-invoice what="bill" [save]="holdTaxInvoice" (done)="received.emit($event)" />
         }
         @if (item().due || item().undo) {
           <button type="button" class="quiet" data-ask (click)="ask(true)">{{ item().due ? 'Write off GST' : 'Undo write-off' }}</button>
@@ -80,10 +81,11 @@ export class WriteOffComponent {
   readonly done = output();
   readonly received = output<string>();
 
+  readonly #api = inject(API);
   readonly #session = inject(SESSION);
   readonly #host = inject<ElementRef<HTMLElement>>(ElementRef);
   readonly #injector = inject(Injector);
-  protected readonly store = new WriteOffStore(inject(API));
+  protected readonly store = new WriteOffStore(this.#api);
   protected readonly asking = signal(false);
   protected readonly unsaid = `unsaid-${crypto.randomUUID()}`;
   readonly #year = computed(() => {
@@ -98,6 +100,8 @@ export class WriteOffComponent {
     const doing = this.item().due ? 'Write it off' : 'Undo it';
     return this.openDay() ? `${doing}, booked on ${this.openDay()}` : doing;
   });
+
+  protected readonly holdTaxInvoice = (heldOn: string) => recordSupplyInfo(this.#api, this.bill(), heldOn);
 
   protected ask(asking: boolean): void {
     this.asking.set(asking);

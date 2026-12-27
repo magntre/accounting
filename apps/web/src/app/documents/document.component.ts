@@ -6,7 +6,7 @@ import { focusHeading } from '../../../../../libs/web/src/focus.ts';
 import { ApiError } from '../api.ts';
 import { today } from '../reports/report-texts.ts';
 import { API, SESSION } from '../services.ts';
-import { oneDocument, type Kind } from './documents-api.ts';
+import { recordSupplyInfo, oneDocument, type Kind } from './documents-api.ts';
 import { offersCreditNote } from './credit-note-state.ts';
 import { documentView, heldBack, invoiceAt, waitingForLedger } from './document-view.ts';
 import { FilePanelComponent } from './file-panel.component.ts';
@@ -148,7 +148,7 @@ const lookAgainAfter = [1000, 2000, 4000, 8000, 16000];
             @if (invoiceAt() === '') {
               <div class="waiting">
                 <p class="muted">The GST on this bill is not claimed until you have its tax invoice.</p>
-                <app-tax-invoice [bill]="id()" (done)="recorded($event)" />
+                <app-tax-invoice what="bill" [save]="holdTaxInvoice" (done)="recorded($event)" />
               </div>
             }
             @if (shown.left; as left) {
@@ -410,6 +410,8 @@ export class DocumentComponent {
     this.document.reload();
     focusHeading();
   }
+
+  protected readonly holdTaxInvoice = (heldOn: string) => recordSupplyInfo(this.#api, this.id(), heldOn);
 
   protected recorded(heldOn: string): void {
     const now = this.#session.state();

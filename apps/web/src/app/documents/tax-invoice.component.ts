@@ -2,7 +2,7 @@ import { Component, computed, ElementRef, inject, Injector, input, output, signa
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { focusAfterRender } from '../../../../../libs/web/src/focus.ts';
 import { today } from '../reports/report-texts.ts';
-import { API, SESSION } from '../services.ts';
+import { SESSION } from '../services.ts';
 import { TaxInvoiceStore } from './tax-invoice-state.ts';
 
 @Component({
@@ -25,7 +25,7 @@ import { TaxInvoiceStore } from './tax-invoice-state.ts';
         </div>
       </form>
     } @else {
-      <button type="button" data-ask (click)="ask(true)">I have the tax invoice for this bill</button>
+      <button type="button" data-ask (click)="ask(true)">I have the tax invoice for this {{ what() }}</button>
     }
   `,
   styles: `
@@ -51,13 +51,14 @@ import { TaxInvoiceStore } from './tax-invoice-state.ts';
   `,
 })
 export class TaxInvoiceComponent {
-  readonly bill = input.required<string>();
+  readonly what = input.required<'bill' | 'line'>();
+  readonly save = input.required<(heldOn: string) => Promise<void>>();
   readonly done = output<string>();
 
   readonly #session = inject(SESSION);
   readonly #host = inject<ElementRef<HTMLElement>>(ElementRef);
   readonly #injector = inject(Injector);
-  protected readonly store = new TaxInvoiceStore(inject(API));
+  protected readonly store = new TaxInvoiceStore();
   protected readonly asking = signal(false);
   protected readonly day = signal('');
   protected readonly now = computed(() => {
@@ -79,6 +80,6 @@ export class TaxInvoiceComponent {
   protected async send(event: Event): Promise<void> {
     event.preventDefault();
     const day = this.day();
-    if ((await this.store.record(this.bill(), day)) === 'done') this.done.emit(day);
+    if ((await this.store.record(day, this.save())) === 'done') this.done.emit(day);
   }
 }

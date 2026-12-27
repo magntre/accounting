@@ -46,7 +46,9 @@ decide it for you; see [Inland Revenue](https://www.ird.govt.nz/gst) or ask your
 accountant.
 
 For a purchase with GST you must also say whether you hold the **Tax invoice**:
-**Held** or **Not held**. Its GST is not claimed while it is not held.
+**Held** or **Not held**. Its GST is not claimed while it is not held. When you
+get it, open the line, choose **I have the tax invoice for this line**, give the
+day you got it and choose **Record it**.
 
 ## One payment for several things
 
