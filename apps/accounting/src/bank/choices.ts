@@ -55,6 +55,8 @@ type Last = {
 
 const taxRoles = ['tax', 'tax_pending'];
 
+const currencyRoles = ['fx_clearing', 'fx_result'];
+
 async function lastCoding(client: PoolClient, tenant: string, line: string): Promise<CodingChoices['last']> {
   const { rows } = await client.query<Last>(
     `WITH asked AS (SELECT description, amount FROM bank_line_versions
@@ -89,8 +91,9 @@ async function lastCoding(client: PoolClient, tenant: string, line: string): Pro
 
 export function proposed(entry: { code: string; role: string | null }[], rows: { code: string; reason: string | null }[], paid = false) {
   if (paid) return {};
-  const own = entry.filter(({ role }) => !taxRoles.includes(role ?? ''));
-  const accounts = new Set((own.length ? own : entry).map(({ code }) => code));
+  const chosen = entry.filter(({ role }) => !currencyRoles.includes(role ?? ''));
+  const own = chosen.filter(({ role }) => !taxRoles.includes(role ?? ''));
+  const accounts = new Set((own.length ? own : chosen).map(({ code }) => code));
   const [account] = accounts.size === 1 ? accounts : [];
   const [row] = rows.length === 1 ? rows : [];
   return {
