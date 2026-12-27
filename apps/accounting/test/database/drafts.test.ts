@@ -931,6 +931,24 @@ test('a supplier credit takes the unpaid part of a bill, so later payments claim
     client.query("UPDATE postings SET state = 'booked', entry_id = id::text WHERE external_id = $1", [`acc:bill/${another}/1`]));
   assert.deepEqual(await voiding(), { id: another });
   assert.equal(await codeOf(add(another, { id: randomUUID() })), undefined);
+
+  const sent = await approved('Late Poster', 'c4');
+  await payOther(server, null, mine, sent, { id: randomUUID(), date: '2027-04-02', account: '900', amount: '11500' }, who);
+  await sql(`UPDATE postings SET state = 'booked', entry_id = id::text WHERE state = 'pending' AND tenant_id = $1`, mine);
+  const posted = { ...note, id: randomUUID(), number: 'CR-4', date: '2027-04-01', received: '2027-04-02' };
+  const receive = (change: { received?: string } = {}) => addCredit(server, mine, 'bill', sent, { ...posted, ...change }, who);
+  const closed = { ...who, lockedThrough: '2027-04-01' };
+  const foreseen = await planCredit(server, mine, 'bill', sent, posted, closed);
+  assert.ok(foreseen && !('refused' in foreseen) && !foreseen.moved);
+  assert.equal(await addCredit(server, mine, 'bill', sent, posted, closed), 'saved');
+  assert.equal(await receive(), 'unchanged');
+  assert.deepEqual(await codeOf(receive({ received: undefined })), ['credit_exists', undefined]);
+  assert.deepEqual((await sql(
+    `SELECT p.posting_date::text AS booked, x.due_date::text AS due, x.tax::text FROM credit_notes n
+     JOIN postings p ON p.tenant_id = n.tenant_id AND p.id = n.posting_id
+     JOIN tax_dues x ON x.tenant_id = p.tenant_id AND x.posting_id = p.id WHERE n.id = $1`, posted.id)).rows,
+    [{ booked: '2027-04-02', due: '2027-04-02', tax: '300' }]);
+  assert.deepEqual((await detail(sent))!.credits.map(({ date, received }) => [date, received]), [['2027-04-01', '2027-04-02']]);
 });
 
 test('a credit of money paid on a bill gives back the tax claimed beyond what is left, and the refund claims nothing', async () => {

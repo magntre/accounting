@@ -26,7 +26,7 @@ const invoice = (rest: Partial<Creditable> = {}): Creditable => ({
   ...rest,
 });
 const when = { date: '2026-07-10', openedOn: '2026-03-31', today: '2026-08-10', spread: paidInPart };
-const credit = (gross: bigint, held = invoice(), given = when) => judgeCredit([{ line: 1, gross }], held, given);
+const credit = (gross: bigint, held = invoice(), given: Parameters<typeof judgeCredit>[2] = when) => judgeCredit([{ line: 1, gross }], held, given);
 const refusedAs = (result: ReturnType<typeof judgeCredit>) => ('refused' in result ? result.refused[0].code : undefined);
 
 test('a credit takes its share of the tax of the line', () => {
@@ -165,6 +165,15 @@ test('a credit note is dated between the invoice, the opening date and today', (
   assert.equal(on('2026-07-01'), undefined);
 });
 
+test('only a supplier’s credit is received on a later day, not before its date or after today', () => {
+  const on = (received: string, of: 'bill' | 'invoice' = 'bill') => refusedAs(credit(100n, invoice({ of }), { ...when, received }));
+  assert.equal(on('2026-07-09'), 'received_date');
+  assert.equal(on('2026-08-11'), 'received_date');
+  assert.equal(on('2026-07-10', 'invoice'), 'received_date');
+  assert.equal(on('2026-07-10'), undefined);
+  assert.equal(on('2026-08-10'), undefined);
+});
+
 test('a foreign invoice, a line that is not there and a line named twice are refused', () => {
   assert.equal(refusedAs(credit(100n, invoice({ currency: 'AUD' }))), 'not-built');
   for (const wanted of [[{ line: 2, gross: 1n }], [{ line: 1, gross: 1n }, { line: 1, gross: 1n }]]) {
@@ -214,7 +223,8 @@ test('a whole line is credited on a part paid invoice unless tax would stay due 
 test('a request is read only when every part of it is written as asked', () => {
   const given = { id: '6f1c0f2e-9d5e-4f0f-8a57-1f2f0b7a1c11', number: 'CN-1', date: '2026-07-10', reason: 'Returned', lines: [{ line: 1, gross: '2300' }] };
   assert.deepEqual(readCredit(given), given);
-  for (const wrong of [{ id: 'x' }, { number: '' }, { reason: 1 }, { date: '10/07/2026' }, { lines: [{ line: 0, gross: '1' }] }, { lines: [{ line: 1, gross: 23 }] }, { lines: [{ line: 1, gross: '0' }] }, { lines: [{ line: 1, gross: '023' }] }, { lines: [{ line: 1, gross: '1'.repeat(16) }] }]) {
+  assert.deepEqual(readCredit({ ...given, received: '2026-07-11' }), { ...given, received: '2026-07-11' });
+  for (const wrong of [{ id: 'x' }, { number: '' }, { reason: 1 }, { date: '10/07/2026' }, { received: '11/07/2026' }, { received: null }, { lines: [{ line: 0, gross: '1' }] }, { lines: [{ line: 1, gross: 23 }] }, { lines: [{ line: 1, gross: '0' }] }, { lines: [{ line: 1, gross: '023' }] }, { lines: [{ line: 1, gross: '1'.repeat(16) }] }]) {
     assert.equal(readCredit({ ...given, ...wrong }), undefined);
   }
 });

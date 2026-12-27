@@ -155,14 +155,15 @@ const paymentRows = `SELECT ${setOffAgainst} AS "setOff", x.date::text AS date, 
   ) x JOIN postings p ON p.tenant_id = $1 AND p.id = x.posting_id
   ORDER BY x.date, x.amount, x.posting_id`;
 
-const creditRows = `SELECT c.id, c.number, c.credit_date::text AS date, c.reason, sum(x.gross)::text AS amount, sum(x.tax)::text AS tax,
+const creditRows = `SELECT c.id, c.number, c.credit_date::text AS date,
+    coalesce(p.true_date, p.posting_date)::text AS received, c.reason, sum(x.gross)::text AS amount, sum(x.tax)::text AS tax,
     CASE WHEN p.state IN ('refused', 'conflicted') THEN 'not_booked' ELSE p.state END AS booked,
     c.posting_id AS posting
   FROM credit_notes c
   JOIN credit_lines x ON x.tenant_id = c.tenant_id AND x.credit_id = c.id
   JOIN postings p ON p.tenant_id = c.tenant_id AND p.id = c.posting_id
   WHERE c.tenant_id = $1 AND c.document_id = $2
-  GROUP BY c.tenant_id, c.id, p.state ORDER BY c.credit_date, c.created_at, c.id`;
+  GROUP BY c.tenant_id, c.id, p.state, p.true_date, p.posting_date ORDER BY c.credit_date, c.created_at, c.id`;
 
 const posting = `SELECT CASE state WHEN 'conflicted' THEN 'refused' ELSE state END AS state, refusal FROM postings
   WHERE tenant_id = $1 AND external_id = $2 AND kind = $3
@@ -214,7 +215,7 @@ export async function documentDetail(
     const { sourceId, supplyWanted, filed, contact, voidReason, voidedAt, ...held } = found.rows[0];
     const lines = (await client.query<Line>(lineRows, [tenant, id])).rows;
     const payments = (await client.query<Payment>(paymentRows, [tenant, id])).rows;
-    const credits = (await client.query<Record<'id' | 'number' | 'date' | 'reason' | 'amount' | 'tax', string> & Pick<DocumentCredit, 'booked'> & { posting: string }>(
+    const credits = (await client.query<Record<'id' | 'number' | 'date' | 'received' | 'reason' | 'amount' | 'tax', string> & Pick<DocumentCredit, 'booked'> & { posting: string }>(
       creditRows,
       [tenant, id],
     )).rows;
@@ -273,8 +274,8 @@ export async function documentDetail(
         ...(undoing && { undoing: true as const }),
         ...writeOffsOn(posting),
       })),
-      credits: credits.map(({ amount, tax, posting, ...credit }) =>
-        ({ ...credit, amount: money(amount), tax: money(tax), ...writeOffsOn(posting) })),
+      credits: credits.map(({ amount, tax, posting, received, ...credit }) =>
+        ({ ...credit, ...(received !== credit.date && { received }), amount: money(amount), tax: money(tax), ...writeOffsOn(posting) })),
       booking,
       voided,
       actions: voided

@@ -999,14 +999,15 @@ export type DocumentCredit = {
   id: string;
   number: string;
   date: string;
+  received?: string;
   reason: string;
   amount: Money;
   tax: Money;
   booked: 'booked' | 'pending' | 'not_booked';
 };
 
-export type CreditNoteFields = { id: string; number: string; date: string; reason: string; lines: { line: number; gross: string }[] };
-export type CreditPlanFields = Pick<CreditNoteFields, 'date' | 'lines'>;
+export type CreditNoteFields = { id: string; number: string; date: string; received?: string; reason: string; lines: { line: number; gross: string }[] };
+export type CreditPlanFields = Pick<CreditNoteFields, 'date' | 'received' | 'lines'>;
 export type CreditPlan = {
   entries: { account: { code: string; name: string }; side: 'debit' | 'credit'; amount: Money }[];
   gross: Money;

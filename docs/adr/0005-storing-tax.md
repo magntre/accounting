@@ -36,7 +36,7 @@ it was booked, and the general part of accounting knows no country.
   booked and no return takes it while the write-off stands. Only an undo of the
   write-off ends it, and until then the payment it came from is not undone.
 - A supplier's credit that leaves less tax on a bill line than was claimed adds
-  a due of its own kind, dated the credit, for the difference, and posts it from
+  a due of its own kind, dated the day the credit is received, for the difference, and posts it from
   tax pending to the tax account. The claimed due stays as booked, the return
   takes the new one as an adjustment, and the payment that claimed the tax is
   then not undone.
