@@ -99,7 +99,7 @@ export function showReturnComparison(result: ComparedReturn, { say }: Output) {
   }
   if (leftOut.length) say(`earlier items not in our boxes: ${leftOut.length}`);
   leftOut.forEach(item);
-  if (unclaimed.length) say(`purchases with GST not claimed for want of supply information: ${unclaimed.length}`);
+  if (unclaimed.length) say(`purchases without a tax invoice, GST not claimed: ${unclaimed.length}`);
   unclaimed.forEach(item);
   return differences.length ? exit.differs : exit.done;
 }

@@ -49,7 +49,7 @@ export function gstView({ period, currency, decimals, differences, items, leftOu
     lists: [
       { title: 'Entries in our boxes', entries: differences.some(({ small }) => !small) ? items.map(entry) : [] },
       { title: `${counted(leftOut.length, 'entry', 'entries')} a preview leaves to you, not in our boxes`, entries: leftOut.map(entry) },
-      { title: `${counted(unclaimed.length, 'purchase', 'purchases')} with GST not claimed for want of supply information`, entries: unclaimed.map(entry) },
+      { title: `${counted(unclaimed.length, 'purchase', 'purchases')} without a tax invoice, GST not claimed`, entries: unclaimed.map(entry) },
     ].filter(({ entries }) => entries.length),
     notes: [
       unfiled && `${counted(unfiled, 'entry', 'entries')} from earlier periods not recorded as filed, not in our boxes.`,
