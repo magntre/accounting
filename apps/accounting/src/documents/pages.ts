@@ -13,7 +13,7 @@ import { historyOf } from './history.ts';
 import { billsToSetOff } from './set-off.ts';
 import { addDocumentFiles, recordSupply, removeDocumentFiles, readFiles, undoCodings, voidBills, type Permission, readContacts, writeBillCredits, writeCredits, writeOffBillTax, payBills } from '../web/permissions.ts';
 import type { Kind } from './items.ts';
-import { adjustmentStands } from '../tax/adjustment.ts';
+import { adjustedBy } from '../tax/adjustment.ts';
 import { writeOffStands } from '../tax/written-off.ts';
 import { writeOffsOf } from '../tax/write-off.ts';
 import { supplyClaimed, supplyHeld, supplyWanted, taxGivenBack } from '../tax/supply.ts';
@@ -77,6 +77,7 @@ type Payment = {
   other: string | null;
   setOff: DocumentPayment['setOff'] | null;
   taxHeld: boolean;
+  adjustedBy: DocumentPayment['adjustedBy'] | null;
   undoing: boolean;
   posting: string;
 };
@@ -143,7 +144,7 @@ const setOffAgainst = `(SELECT json_build_object('bill', o.id, 'number', o.numbe
 const paymentRows = `SELECT ${setOffAgainst} AS "setOff", x.date::text AS date, x.amount::text AS amount, x.source AS "from", ${booked} AS booked, p.refusal,
     x.line_id AS "lineId", x.account, x.line_date::text AS "lineDate", x.other,
     EXISTS (SELECT FROM tax_dues d WHERE d.tenant_id = p.tenant_id AND d.posting_id = p.id
-      AND (${writeOffStands('d')} OR ${adjustmentStands('d')})) AS "taxHeld",
+      AND ${writeOffStands('d')}) AS "taxHeld", ${adjustedBy('p')} AS "adjustedBy",
     EXISTS (SELECT FROM postings r WHERE r.tenant_id = p.tenant_id AND r.reverses_posting_id = p.id AND r.state = 'pending') AS undoing, p.id AS posting
   FROM (
     SELECT q.posting_date AS date, a.amount, CASE WHEN m.line_id IS NULL THEN 'other' ELSE 'bank' END AS source, m.posting_id,
@@ -271,7 +272,7 @@ export async function documentDetail(
         gross: money(gross),
       })),
       linesKept: { descriptions: lines.some(({ description }) => description !== null), quantities: false },
-      payments: payments.map(({ date, amount, from, booked, refusal, lineId, account, lineDate, other, setOff, undoing, posting }) => ({
+      payments: payments.map(({ date, amount, from, booked, refusal, lineId, account, lineDate, other, setOff, adjustedBy: credit, undoing, posting }) => ({
         date,
         amount: money(amount),
         from,
@@ -280,6 +281,7 @@ export async function documentDetail(
         bankLine: lineId === null ? null : { id: lineId, account: account!, date: lineDate! },
         ...(other && { id: other }),
         ...(setOff && { setOff }),
+        ...(credit && { adjustedBy: credit }),
         ...(undoing && { undoing: true as const }),
         ...writeOffsOn(posting),
       })),
@@ -290,7 +292,7 @@ export async function documentDetail(
       actions: voided
         ? may(voidBills) && settled && rebookable(voided.booking) ? ['void'] : []
         : [
-          ...actionsOf(may, payments.filter((payment) => !payment.taxHeld), { wanted: supplyWanted, withdrawable: supplyWithdrawable }, filed, approved && booking.state !== 'pending' && !paidNow && !credited, credit, !!standingNow && owedBack(standingNow)),
+          ...actionsOf(may, payments.filter((payment) => !payment.taxHeld && !payment.adjustedBy), { wanted: supplyWanted, withdrawable: supplyWithdrawable }, filed, approved && booking.state !== 'pending' && !paidNow && !credited, credit, !!standingNow && owedBack(standingNow)),
           ...writeOffActions(writeOffs.values()),
           ...(may(crediting) && credits.some(({ booked }) => booked === 'booked') ? ['undo_credit' as const] : []),
         ],

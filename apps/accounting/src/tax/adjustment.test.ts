@@ -29,3 +29,8 @@ test('a reduction in another currency keeps its own home amounts, and they add u
     [-50n, -7n, -84n, -11n],
   ]);
 });
+
+test('payments that hold less than the money credited fail loudly, so no GST is lost unsaid', () => {
+  assert.throws(() => shares([claim('only', '2026-07-01', 23_00n, 3_00n)], 46_00n, 6_00n), /its GST would be lost/);
+  assert.throws(() => shares([], 1n, 0n), /its GST would be lost/);
+});

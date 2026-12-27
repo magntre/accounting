@@ -1018,6 +1018,7 @@ export type DocumentPayment = {
   from: 'bank' | 'sender' | 'other';
   id?: string;
   setOff?: { bill: string; number: string | null };
+  adjustedBy?: { id: string; number: string };
   booked: 'booked' | 'pending' | 'not_booked' | 'reversed';
   undoing?: true;
 };

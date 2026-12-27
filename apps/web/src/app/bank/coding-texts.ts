@@ -59,6 +59,7 @@ const faults: Record<string, string> = {
   coding_pending: 'the coding is not booked yet. Take it back once it is',
   not_booked: 'the ledger holds a different booking, so there is nothing to take back here',
   written_off: 'GST of this coding is written off. Undo the write-off on the bill first',
+  credit_adjusted: 'a credit note has changed the GST of this coding. Undo the credit note on the bill first',
   conflicted: 'nothing was taken back: the books hold another entry where the reversal would go. An administrator has to look, and trying again does not help',
   not_held: 'this line is no longer held',
   not_the_same: 'that line can no longer be the same one. Look again',
