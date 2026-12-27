@@ -24,8 +24,8 @@ In the first three reports, choose an account's name to see the entries behind
 its figure.
 
 Something with no due date is owed but never counted as overdue. **Owed by age**
-still needs a place for it, so it ages it from its own date, and the downloaded
-file says so in the note of its row.
+still needs a place for it, so it ages it from its own date. The page says so
+under the report, and the downloaded file in the note of its row.
 
 ## Closed books
 
@@ -55,12 +55,7 @@ to you and by you in each: the balance, the NZ dollars it was booked at, the
 exchange rate of the day with its own date and source, what it is worth at that
 rate, and the gain or loss between the two. Nothing is posted and no tax is
 worked out. A currency with no rate for the day or the few days before it stops
-the whole report. An owner adds the [rate](exchange-rates.md).
-
-## Owed by age without a due date
-
-An invoice or bill with no due date is never called overdue on its list.
-**Owed by age** still sorts it by how long ago it is dated, and says so under it.
+the whole report. An owner [adds the rate](exchange-rates.md).
 
 ## Check what is not in them
 

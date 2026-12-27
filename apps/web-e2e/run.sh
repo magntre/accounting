@@ -46,11 +46,11 @@ echo "accounting at $(git -C "$root" rev-parse --short HEAD)${dirty:+ with uncom
 docker compose -p "$project" -f "$here/compose.yaml" pull --quiet database &
 pulling=$!
 if [ -n "${CI:-}" ]; then
-  compose --progress plain build browser $apps
+  "$root/ci/retry.sh" docker compose -p "$project" -f "$here/compose.yaml" --progress plain build browser $apps
 else
   compose build --quiet browser $apps
 fi
-wait "$pulling" || echo "the database image was not fetched ahead; starting the stack tries again" >&2
+wait "$pulling" || "$root/ci/retry.sh" docker compose -p "$project" -f "$here/compose.yaml" pull --quiet database
 pulling=
 if [ "$apps" != payroll ]; then
   docker run --rm --network none --entrypoint ls "$E2E_APP_IMAGE" \

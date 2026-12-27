@@ -17,6 +17,7 @@
         "{workspaceRoot}/apps/accounting/test/provider/**/*",
         "{workspaceRoot}/libs/signin/test/**/*",
         "{workspaceRoot}/ci/browser.sh",
+        "{workspaceRoot}/ci/retry.sh",
         "{workspaceRoot}/package.json",
         "{workspaceRoot}/package-lock.json"
       ],

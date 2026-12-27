@@ -1,6 +1,6 @@
 # 0015. Carrying money in another currency
 
-Status: accepted with the plan for EUR and USD, 2026-12-26
+Status: accepted with the plan for EUR and USD, 2026-12-26, amended 2026-12-28
 
 ## Context
 
@@ -42,8 +42,11 @@ or bill, never the rate of its own date. Only money moving makes a gain or loss.
 - A credit of money still owed gives up the home value carried, in proportion,
   as a payment does. The credit or payment that leaves nothing owed takes all
   that is left, so no cent stays behind.
-- Only what is still unpaid can be credited. Crediting money already paid is not
-  built.
+- A credit of money already paid is valued at the document's rate too. What is
+  left owing back is carried below zero at that rate, and the refund releases it
+  as a payment would, so the difference to the money refunded is the gain or
+  loss. GST a supplier's credit gives back, and money it moves to other lines,
+  are counted for the return at the bill's rate.
 
 An example with invented rates, in USD for one NZD:
 

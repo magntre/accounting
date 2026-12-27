@@ -179,7 +179,7 @@ test('boxes that differ are shown ours less theirs, with the entries and what is
   const outside = gstView({ ...gst, differences: [], leftOut: gst.items, unclaimed: gst.items });
   assert.deepEqual(outside.lists.map(({ title, entries }) => [title, entries.length]), [
     ['1 entry a preview leaves to you, not in our boxes', 1],
-    ['1 purchase with GST not claimed for want of supply information', 1],
+    ['1 purchase without a tax invoice, GST not claimed', 1],
   ]);
   const refund = gstView({ ...gst, differences: [{ box: '15', theirs: '-9007199254740993', ours: '150', small: false }] });
   assert.equal(refund.differences[0]!.theirs, '−90,071,992,547,409.93');

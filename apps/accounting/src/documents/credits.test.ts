@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { paidInPart } from '../countries/nz/tax.ts';
-import { creditable, freed, owedBack, judgeCredit, readCredit, readCreditPlan, type Creditable, type CreditableLine } from './credits.ts';
+import { adjustedAtHome, creditable, freed, owedBack, judgeCredit, readCredit, readCreditPlan, type Creditable, type CreditableLine } from './credits.ts';
 
 const line = (rest: Partial<CreditableLine> = {}): CreditableLine => ({
   account: 'sales',
@@ -174,7 +174,7 @@ test('only a supplier’s credit is received on a later day, not before its date
   assert.equal(on('2026-08-10'), undefined);
 });
 
-test('a foreign invoice, a line that is not there and a line named twice are refused', () => {
+test('an invoice with no home value, a line that is not there and a line named twice are refused', () => {
   assert.equal(refusedAs(credit(100n, invoice({ currency: 'AUD' }))), 'not-built');
   for (const wanted of [[{ line: 2, gross: 1n }], [{ line: 1, gross: 1n }, { line: 1, gross: 1n }]]) {
     const result = judgeCredit(wanted, invoice(), when);
@@ -255,9 +255,56 @@ test('a foreign credit takes the value the invoice was booked at, in proportion 
   assert.deepEqual(credit(6900n, abroad()), [
     { line: 1, account: 'sales', net: 6000n, tax: 900n, gross: 6900n, excess: 0n, home: { net: 10000n, tax: 1500n, gross: 11500n } },
   ]);
-  assert.ok(creditable(abroad()));
-  assert.ok(!creditable(abroad({ paid: 23000n })));
-  assert.equal(refusedAs(credit(6901n, abroad({ paid: 16100n }))), 'credit_amount');
+  assert.ok(creditable(abroad({ paid: 23000n })));
+  const spent = valued(23000n, 3000n, 38333n, 5000n, { creditedGross: 23000n });
+  assert.ok(!creditable(abroad({ lines: [spent] })));
+  assert.equal(refusedAs(credit(23001n, abroad({ paid: 16100n }))), 'credit_amount');
+});
+
+test('a foreign credit of money already paid takes the whole line at the rate of the document', () => {
+  const collected = { gross: 38333n, tax: 5000n, creditedGross: 0n, creditedTax: 0n, dueGross: 26833n, dueTax: 3500n };
+  const held = line({ gross: 23000n, tax: 3000n, dueGross: 16100n, dueTax: 2100n, home: collected });
+  const paid = abroad({ paid: 16100n, released: 26833n, lines: [held] });
+  const made = (gross: bigint) => {
+    const result = credit(gross, paid);
+    assert.ok(!('refused' in result));
+    return [result[0]!.tax, result[0]!.home!.gross, result[0]!.home!.tax];
+  };
+  assert.deepEqual(made(6900n), [900n, 11500n, 1500n]);
+  assert.deepEqual(made(11500n), [1500n, 19166n, 2500n]);
+  assert.deepEqual(made(23000n), [3000n, 38333n, 5000n]);
+  const home = { ...collected, creditedGross: 19166n, creditedTax: 2500n };
+  const half = { ...held, creditedGross: 11500n, creditedTax: 1500n, home };
+  const rest = credit(11500n, { ...paid, lines: [half] });
+  assert.ok(!('refused' in rest));
+  assert.deepEqual([rest[0]!.tax, rest[0]!.home!.gross, rest[0]!.home!.tax], [1500n, 19167n, 2500n]);
+});
+
+test('GST a foreign bill credit gives back is valued at the rate of the bill', () => {
+  const claimed = { gross: 19167n, tax: 2500n, creditedGross: 0n, creditedTax: 0n, dueGross: 19167n, dueTax: 2500n };
+  const held = line({ gross: 11500n, tax: 1500n, dueGross: 11500n, dueTax: 1500n, home: claimed });
+  const bill = abroad({ of: 'bill', paid: 11500n, released: 19167n, lines: [held] });
+  const made = credit(2300n, bill);
+  assert.ok(!('refused' in made));
+  assert.deepEqual(adjustedAtHome(bill, made, []), { given: [{ line: 1, excess: 300n, inHome: 500n }], moved: [] });
+  const unclaimed = abroad({ of: 'bill' });
+  const untouched = credit(2300n, unclaimed);
+  assert.ok(!('refused' in untouched));
+  assert.deepEqual(adjustedAtHome(unclaimed, untouched, []).given, [{ line: 1, excess: 0n, inHome: 0n }]);
+});
+
+test('money a foreign credit frees is counted on the other line at the value of the bill', () => {
+  const at = (due: bigint, dueTax: bigint) => ({ gross: 38333n, tax: 5000n, creditedGross: 0n, creditedTax: 0n, dueGross: due, dueTax });
+  const each = (due: bigint, dueTax: bigint, home: bigint, homeTax: bigint) =>
+    line({ gross: 23000n, tax: 3000n, dueGross: due, dueTax, home: at(home, homeTax) });
+  const bill = abroad({ of: 'bill', paid: 9200n, released: 15333n, lines: [each(4600n, 600n, 7667n, 1000n), each(4600n, 600n, 7667n, 1000n)] });
+  const made = credit(20700n, bill);
+  assert.ok(!('refused' in made));
+  const moved = freed(bill, made, paidInPart);
+  assert.ok(!('refused' in moved));
+  const { given, moved: counted } = adjustedAtHome(bill, made, moved);
+  assert.deepEqual(given, [{ line: 1, excess: 300n, inHome: 500n }]);
+  assert.deepEqual(counted.map(({ line, gross, tax, inHome }) => [line, gross, tax, inHome.gross, inHome.tax]), [[2, 2300n, 300n, 3833n, 500n]]);
 });
 
 test('the credit that leaves nothing owed takes all the value still carried, to the cent', () => {

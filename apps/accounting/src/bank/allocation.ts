@@ -55,7 +55,9 @@ function releasedBy({ lines, released = 0n }: OpenDocument, paidNow: bigint): bi
   return shareOf(home, paidNow, gross) - released;
 }
 
-function dueAtHome({ gross, tax, dueGross, dueTax }: Line, home: NonNullable<Line['home']>, moved: TaxAmounts): Sums {
+type Held = Record<'gross' | 'tax' | 'dueGross' | 'dueTax', bigint>;
+
+export function dueAtHome({ gross, tax, dueGross, dueTax }: Held, home: Held, moved: TaxAmounts): Sums {
   const grossNow = shareOf(home.gross, dueGross + moved.gross, gross) - home.dueGross;
   const taxNow = shareOf(home.tax, dueTax + moved.tax, tax) - home.dueTax;
   return { net: grossNow - taxNow, tax: taxNow, gross: grossNow };
