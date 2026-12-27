@@ -29,7 +29,7 @@ the top of **Lines to code** leads there.
 
 What you type on a line is kept while you close it, open another line or read
 the list again. It is not saved: booking the line, or going to another page,
-drops it.
+drops it. A closed line you have typed on says **Started, not booked**.
 
 Open a coded line to read what was booked, with its name and note.
 
