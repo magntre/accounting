@@ -8,7 +8,7 @@ import { addFile, attachFile, detachFile, linkedFiles } from '../../src/files/st
 import { approveDraft, planApproval } from '../../src/documents/approve.ts';
 import { addCredit, planCredit } from '../../src/documents/credits.ts';
 import { likelyTwice } from '../../src/documents/likely.ts';
-import { recordSupplyInfo } from '../../src/documents/supply-info.ts';
+import { recordSupplyInfo, withdrawSupplyInfo } from '../../src/documents/supply-info.ts';
 import { menuFigures } from '../../src/menu/figures.ts';
 import { documentDetail, documentList } from '../../src/documents/pages.ts';
 import { voidBill } from '../../src/documents/void.ts';
@@ -1002,6 +1002,11 @@ test('a credit of money paid on a bill gives back the tax claimed beyond what is
   await credit(two, 'PC-0', '11500');
   const spread = ['input_adjustment 1500 1500', 'standard_purchase 11500 1500', ...Array<string>(3).fill('standard_purchase 23000 3000')];
   assert.deepEqual(await dues(two), spread);
+  const unhold = async () => {
+    const answer = await withdrawSupplyInfo(server, mine, { document: two, by: who.by, now: who.now });
+    return answer && 'refused' in answer ? answer.refused[0].code : 'done';
+  };
+  assert.deepEqual([await unhold(), await unhold()], ['credited', 'credited']);
   const last = await settle('57500');
   assert.deepEqual(await dues(two), [...spread, 'standard_purchase 57500 7500']);
   const back = async (payment: string) => {

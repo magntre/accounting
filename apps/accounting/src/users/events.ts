@@ -24,6 +24,7 @@ export const actions = [
   'items_imported',
   'item_removed',
   'supply_info_recorded',
+  'supply_info_withdrawn',
   'rates_imported',
   'line_same',
   'line_different',

@@ -5,6 +5,7 @@ import type { Database } from '../database/database.ts';
 import { countedOn, counts } from './filed.ts';
 import { returnItem, stored, type Row } from './returns.ts';
 import { dueCode } from './adjustment.ts';
+import { latestSupply } from './supply.ts';
 
 export type RecordRow = Omit<TaxReturnRecord, 'period' | 'boxes'> &
   { start: Day; end: Day; boxes: Record<string, string> | null };
@@ -55,7 +56,7 @@ const entries = `SELECT 0 AS total, d.id, d.posting_id AS posting, p.reverses_po
   LEFT JOIN bank_line_versions v ON v.tenant_id = m.tenant_id AND v.line_id = m.line_id AND v.number = m.line_version
   LEFT JOIN journals j ON j.tenant_id = t.tenant_id AND j.posting_id = t.journal_posting_id
   LEFT JOIN documents c ON c.tenant_id = t.tenant_id AND c.id = t.document_id
-  LEFT JOIN supply_information s ON s.tenant_id = t.tenant_id AND s.document_id = t.document_id
+  ${latestSupply('t')}
   LEFT JOIN tax_returns e ON e.tenant_id = f.tenant_id AND e.registration_id = f.registration_id
     AND e.version = 1 AND ${countedOn} < f.period_start AND ${countedOn} BETWEEN e.period_start AND e.period_end
   WHERE o.tenant_id = $1 AND o.id = $2

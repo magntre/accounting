@@ -15,6 +15,7 @@ import { asRecord, recordColumns, recordedReturns, type RecordRow } from './reco
 import { periodHolding, previewReturn } from './return-preview.ts';
 import { booked, duesWithin, stored, type Row, type StoredDue } from './returns.ts';
 import { registration, type Registration } from './settings.ts';
+import { latestSupply } from './supply.ts';
 
 export type Filing = { previewId: string; filedOn: Day; reference?: string; note?: string };
 export type Recorder = { by: Actor; now: Date };
@@ -93,7 +94,7 @@ export async function takeDues(client: PoolClient, tenant: string, id: string, d
     `INSERT INTO return_items (tenant_id, return_id, due_id, late_reason, counted_on)
      SELECT $1, $2, d.id, $4::jsonb ->> d.id::text, ${countsOn} FROM tax_dues d
      JOIN tax_rows t ON t.tenant_id = d.tenant_id AND t.id = d.tax_row_id
-     LEFT JOIN supply_information s ON s.tenant_id = t.tenant_id AND s.document_id = t.document_id
+     ${latestSupply('t')}
      WHERE d.tenant_id = $1 AND d.id = ANY($3::uuid[])`,
     [tenant, id, dues, reasons],
   );

@@ -154,7 +154,8 @@ It takes the tax of booked postings only; `unsettled` lists those that are not
 booked and `uncodedLines` counts the bank lines up to the end of the period that
 are not coded. A purchase with no supply information held is listed in
 `unclaimed` and is in no box; for a bill, see
-`open-items supply-info`. The owner can give up such a claim for one payment of
+`open-items supply-info`, and to take the recording back while no return holds its
+tax, `POST /api/bills/{id}/supply-info/withdraw`. The owner can give up such a claim for one payment of
 a bill, with `POST /api/purchases/bills/{id}/write-off`
 ([the routes](routes-sales-purchases-and-reports.md)): it leaves `unclaimed`
 and every later return, also when the supply information is recorded afterwards,

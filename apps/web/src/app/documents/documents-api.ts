@@ -75,7 +75,7 @@ export async function takeBackPayment(api: Api, kind: Kind, id: string, payment:
 
 const eventKinds = {
   entered: false, received: false, approved: false, booked: false, file_added: false, file_removed: false,
-  paid: true, payment_undone: true, credited: true, supply_information: false, voided: false,
+  paid: true, payment_undone: true, credited: true, supply_information: false, supply_information_withdrawn: false, voided: false,
   tax_written_off: true, tax_write_off_undone: true,
 } satisfies Record<DocumentDetail['history'][number]['what'], boolean>;
 

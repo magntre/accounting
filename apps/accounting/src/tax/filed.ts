@@ -5,8 +5,9 @@ import { dayAfter } from '../dates.ts';
 import { refused, type Refused } from '../refusal.ts';
 import { periodHolding, type FiledPeriod } from './return-preview.ts';
 import { settingsOn, type Registration } from './settings.ts';
+import { latestSupply } from './supply.ts';
 
-export const countsOn = "greatest(d.due_date, CASE WHEN t.supply_info <> 'held' THEN s.held_on END)";
+export const countsOn = "greatest(d.due_date, CASE WHEN t.supply_info <> 'held' OR (s.withdrawn AND t.supply_info IS NOT NULL) THEN s.held_on END)";
 
 export const countedOn = `coalesce(i.counted_on, ${countsOn})`;
 
@@ -64,7 +65,7 @@ export async function filedReturns(client: PoolClient, tenant: string, found: Re
      JOIN tax_returns f ON f.tenant_id = i.tenant_id AND f.id = i.return_id
      JOIN tax_dues d ON d.tenant_id = i.tenant_id AND d.id = i.due_id
      JOIN tax_rows t ON t.tenant_id = d.tenant_id AND t.id = d.tax_row_id
-     LEFT JOIN supply_information s ON s.tenant_id = t.tenant_id AND s.document_id = t.document_id
+     ${latestSupply('t')}
      WHERE i.tenant_id = $1 AND i.released_at IS NULL AND ${counts('f')} AND ${countedOn} < f.period_start`,
     [tenant],
   );

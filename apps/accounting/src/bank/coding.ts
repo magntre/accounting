@@ -12,7 +12,6 @@ import type { State } from '../outbox/store.ts';
 import { refused, type Refused } from '../refusal.ts';
 import { contactById, contactFromName, contactNamed } from '../invoices/contacts.ts';
 import { claimedTax, fromCredit } from '../tax/adjustment.ts';
-import { supplyInfoNow } from '../tax/returns.ts';
 import { registration, settingsOn } from '../tax/settings.ts';
 import { record, type Actor } from '../users/events.ts';
 import type { Due, OpenDocument } from './allocation.ts';
@@ -20,6 +19,7 @@ import type { Annotation } from './annotation.ts';
 import { lockBankAccount } from './lines.ts';
 import { signedAmount } from './statement.ts';
 import { judgeCoding, payoutsIn, type Account, type Coding, type Drawn, type Part, type Payouts } from './parts.ts';
+import { latestSupply, supplyInfoNow } from '../tax/supply.ts';
 
 export type Match = { key: string; state: State };
 export type Rated = { quoted: string; quote: Quote; date: string; source: string };
@@ -124,7 +124,7 @@ export async function openDocuments(client: PoolClient, tenant: string, parts: P
      FROM documents d
      JOIN document_lines l ON l.tenant_id = d.tenant_id AND l.document_id = d.id
      LEFT JOIN tax_rows t ON t.tenant_id = l.tenant_id AND t.document_id = l.document_id AND t.position = l.position
-     LEFT JOIN supply_information s ON s.tenant_id = d.tenant_id AND s.document_id = d.id
+     ${latestSupply('d', 'd.id')}
      LEFT JOIN LATERAL (
        SELECT sum(x.gross) FILTER (WHERE x.kind = 'ordinary') AS gross, sum(${claimedTax('x', 'tax')}) AS tax,
          sum(x.home_gross) FILTER (WHERE x.kind = 'ordinary') AS home_gross, sum(${claimedTax('x')}) AS home_tax

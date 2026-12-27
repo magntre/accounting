@@ -28,6 +28,7 @@ const happened: Record<DocumentDetail['history'][number]['what'], (name: string 
   payment_undone: (_, amount) => `Payment of ${amount} undone`,
   credited: (name, amount) => `Credit note ${name}: ${amount}`,
   supply_information: () => 'Tax invoice recorded',
+  supply_information_withdrawn: () => 'Tax invoice marked as not held',
   tax_written_off: (reason, amount) => `GST of ${amount} not claimed: ${reason}`,
   tax_write_off_undone: (_, amount) => `GST of ${amount} not claimed: undone`,
   voided: () => 'Voided',

@@ -9,7 +9,7 @@ import { submitUndo } from '../../src/bank/submit-coding.ts';
 import { Database } from '../../src/database/database.ts';
 import { loadMigrations, migrate } from '../../src/database/migrations.ts';
 import { documentDetail } from '../../src/documents/pages.ts';
-import { recordSupplyInfo } from '../../src/documents/supply-info.ts';
+import { recordSupplyInfo, withdrawSupplyInfo } from '../../src/documents/supply-info.ts';
 import { listRefused } from '../../src/menu/refused.ts';
 import { postingStore } from '../../src/outbox/store.ts';
 import { roundingMoved } from '../../src/books/late.ts';
@@ -449,6 +449,46 @@ const ledger = asTheLedger({
     return { totals: [{ currency: 'NZD', debits: of('SIDE_DEBIT'), credits: of('SIDE_CREDIT') }] };
   },
 }) as unknown as Reads;
+
+test('a tax invoice marked held can be marked not held until a return takes its tax', async () => {
+  mine = randomUUID();
+  await opened();
+  assert.equal(code(await markExternal(server, mine, '2024-09-30', recorder)), 'done');
+  for (const [account, role] of [['610', 'payable'], ['830', 'tax_pending']]) {
+    await inTenant(`INSERT INTO accounts (tenant_id, id, code, name, type, role)
+      VALUES ('${mine}', '${randomUUID()}', '${account}', 'x', 'liability', '${role}')`);
+  }
+  const bill = await paidBill('1', '2024-10-01', 'held');
+  const untaxed = randomUUID();
+  await inTenant(`INSERT INTO documents (tenant_id, id, kind, number, party, document_date, currency)
+    VALUES ('${mine}', '${untaxed}', 'bill', 'other', 'x', '2024-10-02', 'NZD')`);
+  const asked = { by: recorder.by, now: who.now };
+  const record = (heldOn: string) => recordSupplyInfo(server, mine, { document: bill, heldOn, ...asked });
+  const withdraw = (document = bill, tenant = mine) => withdrawSupplyInfo(server, tenant, { document, ...asked });
+  const offered = async () => (await documentDetail(server, mine, 'bill', bill, () => true))!.actions;
+  const dates = async () => (await previewed('2025-03-31')).lines.map(({ date }) => date);
+  const waiting = async () => (await previewed('2025-03-31')).unclaimed.map(({ document }) => document!.number);
+
+  assert.ok((await offered()).includes('withdraw_supply_information'));
+  assert.equal(await withdraw(bill, theirs), undefined);
+  assert.equal(code((await withdraw(untaxed))!), 'no_tax');
+  assert.equal(code((await withdraw())!), 'done');
+  assert.equal(code((await withdraw())!), 'done');
+  assert.deepEqual([await dates(), await waiting()], [[], ['1']]);
+  assert.ok((await offered()).includes('supply_information'));
+  assert.ok(!(await offered()).includes('withdraw_supply_information'));
+
+  assert.equal(code((await record('2025-01-15'))!), 'done');
+  assert.deepEqual([await dates(), await waiting()], [['2025-01-15'], []]);
+  assert.equal(code((await withdraw())!), 'done');
+  assert.equal(code((await record('2025-02-15'))!), 'done');
+  assert.deepEqual(await dates(), ['2025-02-15']);
+  assert.equal((await inTenant("SELECT FROM events WHERE action = 'supply_info_withdrawn'")).length, 2);
+
+  assert.ok('taken' in (await markExternal(server, mine, '2025-03-31', recorder)));
+  assert.equal(code((await withdraw())!), 'claimed');
+  assert.ok(!(await offered()).includes('withdraw_supply_information'));
+});
 
 test('the tax account is explained by dues and the payment of a return, and tax pending never claimed for a bill is listed', async () => {
   mine = randomUUID();

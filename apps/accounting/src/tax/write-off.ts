@@ -10,9 +10,9 @@ import { today } from '../dates.ts';
 import { decimalsOf } from '../money.ts';
 import { refused, type Refused } from '../refusal.ts';
 import { record, type Actor } from '../users/events.ts';
-import { supplyInfoNow } from './returns.ts';
 import { notTakenBack, standingWriteOff } from './written-off.ts';
 import type { TaxWriteOffs } from '../../../../libs/api/src/routes.ts';
+import { latestSupply, supplyInfoNow } from './supply.ts';
 
 export type WriteOff = { id: string; due: string; reason: string };
 
@@ -69,7 +69,7 @@ async function duesOf(client: PoolClient, tenant: string, document: string, due:
      JOIN postings p ON p.tenant_id = d.tenant_id AND p.id = d.posting_id
      JOIN documents c ON c.tenant_id = t.tenant_id AND c.id = t.document_id
      LEFT JOIN document_lines l ON l.tenant_id = t.tenant_id AND l.document_id = t.document_id AND l.position = t.position
-     LEFT JOIN supply_information s ON s.tenant_id = t.tenant_id AND s.document_id = t.document_id
+     ${latestSupply('t')}
      WHERE d.tenant_id = $1 AND c.id = $2 AND ($3::uuid IS NULL OR d.id = $3)
      ORDER BY t.position, d.id`,
     [tenant, document, due],

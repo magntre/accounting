@@ -11,6 +11,7 @@ import { countsOn, filedReturns, periodToPreview } from './filed.ts';
 import { chosenPeriod, previewReturn, type Choice, type Preview, type TakeableDue } from './return-preview.ts';
 import { registration } from './settings.ts';
 import { writeOffStands } from './written-off.ts';
+import { latestSupply, supplyInfoNow } from './supply.ts';
 
 export type Row = { total: number } & Record<'id' | 'posting' | 'date' | 'code' | 'net' | 'tax' | 'gross', string> &
   Record<'reverses' | 'supplyInfo' | 'bankLineId' | 'description', string | null> &
@@ -21,8 +22,6 @@ export type StoredDue = TakeableDue & Pick<Row, 'bankLineId' | 'description' | '
 export type Asked = { periodEnd?: Day; late?: Choice[] };
 
 const listed = 100;
-
-export const supplyInfoNow = "CASE WHEN s.held_on IS NULL THEN t.supply_info ELSE 'held' END";
 
 const posted = `SELECT count(*) OVER ()::int AS total, d.id, p.id AS posting, p.reverses_posting_id AS reverses,
     ${countsOn}::text AS date, ${dueCode('d', 't')} AS code,
@@ -36,7 +35,7 @@ const posted = `SELECT count(*) OVER ()::int AS total, d.id, p.id AS posting, p.
   LEFT JOIN bank_line_versions v ON v.tenant_id = m.tenant_id AND v.line_id = m.line_id AND v.number = m.line_version
   LEFT JOIN journals j ON j.tenant_id = t.tenant_id AND j.posting_id = t.journal_posting_id
   LEFT JOIN documents c ON c.tenant_id = t.tenant_id AND c.id = t.document_id
-  LEFT JOIN supply_information s ON s.tenant_id = t.tenant_id AND s.document_id = t.document_id
+  ${latestSupply('t')}
   WHERE d.tenant_id = $1`;
 
 export const booked = `${posted}
