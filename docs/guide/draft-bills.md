@@ -74,9 +74,8 @@ guide](../operator/bank-accounts-and-coding.md#exchange-rates)). A bill in anoth
 foreign currency cannot be booked.
 
 Pay it from a line of a [bank account in its
-currency](coding-bank-lines.md#a-line-of-a-us-dollar-or-euro-account). A payment
-from your NZ dollar account cannot be coded in the browser yet: the person who
-runs the server [does that](../operator/bank-accounts-and-coding.md#paying-a-document-in-eur-or-usd).
+currency](coding-bank-lines.md#a-line-of-a-us-dollar-or-euro-account), or of your
+[NZ dollar account](coding-bank-lines.md#an-invoice-or-bill-in-us-dollars-or-euros).
 
 If the books are closed on the bill's date, the page says so before anything is
 booked, and the button reads **Approve, booked on** the first open day. The bill
