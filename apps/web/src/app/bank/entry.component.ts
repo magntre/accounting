@@ -7,7 +7,7 @@ import { BookingComponent } from './booking.component.ts';
 import type { AppliedRate } from '../../../../../libs/api/src/routes.ts';
 import type { CodingPlan } from './coding-api.ts';
 import { claimedQuestion, differenceText, exchangeText, paidAbroadText, settledText } from './coding-texts.ts';
-import { EntryStore, payeeName, type Line } from './entry-state.ts';
+import { EntryStore, payeeName, type Line, type Typed } from './entry-state.ts';
 import { documentsOf, fitting, found, named, options } from './find.ts';
 import { comesBack, foreignDecimals, typedAmount, type Entered } from './parts-draft.ts';
 import { RateLinkComponent } from '../rates/rate-link.component.ts';
@@ -222,6 +222,7 @@ let entries = 0;
 })
 export class EntryComponent implements OnInit {
   readonly line = input.required<Line>();
+  readonly typed = input.required<Map<string, Typed>>();
   readonly booked = input.required<(id: string) => void>();
   readonly gone = input.required<(id: string, why: string) => void>();
   readonly closed = output<void>();
@@ -241,7 +242,7 @@ export class EntryComponent implements OnInit {
   readonly #injector = inject(Injector);
 
   ngOnInit(): void {
-    this.store = new EntryStore(this.#api, this.line());
+    this.store = new EntryStore(this.#api, this.line(), this.typed());
     this.load();
   }
 

@@ -21,6 +21,8 @@ export type EntryState =
       readonly busy: boolean;
     };
 
+export type Typed = Pick<Extract<EntryState, { kind: 'ready' }>, 'parts' | 'payee' | 'note'>;
+
 export type Line = { readonly id: string; readonly amount: bigint; readonly currency: string; readonly decimals: number; readonly text: string; readonly date: string };
 
 export type Outcome = 'booked' | 'stays' | { readonly gone: string };
@@ -65,9 +67,12 @@ export class EntryStore {
   readonly #state = signal<EntryState>({ kind: 'loading' });
   readonly state = this.#state.asReadonly();
 
-  constructor(api: Api, line: Line) {
+  readonly #typed: Map<string, Typed>;
+
+  constructor(api: Api, line: Line, typed: Map<string, Typed>) {
     this.#api = api;
     this.#line = line;
+    this.#typed = typed;
   }
 
   async load(): Promise<void> {
@@ -75,7 +80,9 @@ export class EntryStore {
     const { amount, decimals, id } = this.#line;
     try {
       const choices = await codingChoices(this.#api, id);
-      this.#state.set({ kind: 'ready', choices, parts: [entered(amount < 0n ? -amount : amount, decimals)], payee: undefined, note: '', plan: undefined, problems: [], busy: false });
+      const kept = this.#typed.get(id);
+      const parts = kept ? relabelled(choices, kept.parts, this.#line) : [entered(amount < 0n ? -amount : amount, decimals)];
+      this.#state.set({ kind: 'ready', choices, parts, payee: kept?.payee, note: kept?.note ?? '', plan: undefined, problems: [], busy: false });
     } catch (error) {
       this.#state.set({ kind: 'failed', problems: codingProblems(failure(error), false) });
     }
@@ -100,7 +107,7 @@ export class EntryStore {
 
   describe(about: { readonly payee?: string; readonly note?: string }): void {
     const now = this.#state();
-    if (now.kind === 'ready' && !now.busy) this.#state.set({ ...now, ...about, plan: undefined, ...cleared });
+    if (now.kind === 'ready' && !now.busy) this.#keep({ ...now, ...about, plan: undefined, ...cleared });
   }
 
   split(): void {
@@ -125,6 +132,7 @@ export class EntryStore {
     try {
       if (now.plan) {
         await saveCoding(this.#api, id, parts, about, now.plan.plan, now.plan.moved?.bookedOn);
+        this.#typed.delete(id);
         return 'booked';
       }
       const plan = await codingPlan(this.#api, id, parts, about);
@@ -132,7 +140,10 @@ export class EntryStore {
     } catch (error) {
       const found = failure(error);
       const left = found.details.find(({ code }) => gone.has(code));
-      if (left) return { gone: codingProblems(new ApiError(found.status, found.code, found.requestId, [left]), false)[0]! };
+      if (left) {
+        this.#typed.delete(id);
+        return { gone: codingProblems(new ApiError(found.status, found.code, found.requestId, [left]), false)[0]! };
+      }
       if (!found.details.length) {
         this.#state.set({ ...now, ...cleared, problems: codingProblems(found, now.plan !== undefined, undefined, now.parts.length > 1), busy: false });
         return 'stays';
@@ -146,6 +157,12 @@ export class EntryStore {
 
   #edit(change: (parts: readonly Entered[]) => readonly Entered[]): void {
     const now = this.#state();
-    if (now.kind === 'ready' && !now.busy) this.#state.set({ ...now, parts: change(now.parts), plan: undefined, ...cleared });
+    if (now.kind === 'ready' && !now.busy) this.#keep({ ...now, parts: change(now.parts), plan: undefined, ...cleared });
+  }
+
+  #keep(next: Extract<EntryState, { kind: 'ready' }>): void {
+    const { parts, payee, note } = next;
+    this.#typed.set(this.#line.id, { parts, payee, note });
+    this.#state.set(next);
   }
 }
