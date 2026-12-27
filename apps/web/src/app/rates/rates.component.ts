@@ -17,14 +17,16 @@ import { written } from './rates-texts.ts';
     @let now = store.shown();
     <app-page heading="Exchange rates">
       <p say class="muted">What a foreign currency was worth on a day. A bill in that currency is booked at the rate of its date, or of one of the few days before it.</p>
-      <label class="currency">
-        Currency
-        <select #currency [disabled]="store.busy()" (change)="choose(currency.value)">
-          @for (each of currencies; track each) {
-            <option [value]="each" [selected]="each === store.currency()">{{ each }}</option>
-          }
-        </select>
-      </label>
+      <div bar class="bar no-print">
+        <label>
+          Currency
+          <select #currency [disabled]="store.busy()" (change)="choose(currency.value)">
+            @for (each of currencies; track each) {
+              <option [value]="each" [selected]="each === store.currency()">{{ each }}</option>
+            }
+          </select>
+        </label>
+      </div>
       @if (session.may('rates.import')) {
         <form novalidate aria-labelledby="add" (submit)="add($event, day, rate, way.value, source.value)" (input)="store.forget()">
           <h2 id="add">Add a {{ store.currency() }} rate</h2>
@@ -64,14 +66,14 @@ import { written } from './rates-texts.ts';
         }
         @case ('ready') {
           @if (now.rates.length) {
-            <table>
+            <table class="rows">
               <caption class="muted">{{ store.currency() }} rates, newest first</caption>
               <thead>
-                <tr><th scope="col">Day</th><th scope="col">Rate</th><th scope="col">Where it is from</th></tr>
+                <tr><th scope="col" class="day">Day</th><th scope="col" class="amount">Rate</th><th scope="col" class="from">Where it is from</th></tr>
               </thead>
               <tbody>
                 @for (each of now.rates; track each.date) {
-                  <tr><td>{{ dayName(each.date) }}</td><td class="figure">{{ said(each) }}</td><td>{{ each.source }}</td></tr>
+                  <tr><td class="day">{{ dayName(each.date) }}</td><td class="amount">{{ said(each) }}</td><td class="from">{{ each.source }}</td></tr>
                 }
               </tbody>
             </table>
@@ -92,7 +94,7 @@ import { written } from './rates-texts.ts';
     form {
       display: grid;
       gap: var(--s3);
-      margin-block: var(--s4);
+      margin-bottom: var(--s4);
       max-width: 44rem;
     }
     h2,
@@ -109,21 +111,9 @@ import { written } from './rates-texts.ts';
       gap: var(--s1);
       align-content: start;
     }
-    .currency {
-      max-width: 11rem;
-    }
-    th,
-    td,
-    caption {
-      text-align: left;
-      vertical-align: top;
-    }
-    th,
-    td {
-      padding: var(--s1) var(--s4) var(--s1) 0;
-    }
-    td:not(:last-child) {
-      white-space: nowrap;
+    .from {
+      width: 100%;
+      overflow-wrap: anywhere;
     }
     .actions {
       display: flex;
@@ -132,9 +122,6 @@ import { written } from './rates-texts.ts';
     }
     .figure {
       font-variant-numeric: tabular-nums;
-    }
-    td {
-      overflow-wrap: anywhere;
     }
   `,
 })
