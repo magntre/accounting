@@ -12,12 +12,14 @@ import { CompareStore } from './compare-state.ts';
 import { compareProblem } from './compare-texts.ts';
 import { comparisonView } from './compare-view.ts';
 import { lastMonthEnd, reportProblem, today } from './report-texts.ts';
+import { unrated } from '../rates/rates-texts.ts';
+import { RateLinkComponent } from '../rates/rate-link.component.ts';
 
 type Chosen = { readonly file: File; readonly text: string; readonly rows: readonly FileRow[] };
 
 @Component({
   selector: 'app-compare',
-  imports: [CompareGstComponent, CompareMatchingComponent, NoticeComponent, PageComponent, RouterLink],
+  imports: [CompareGstComponent, CompareMatchingComponent, NoticeComponent, PageComponent, RateLinkComponent, RouterLink],
   template: `
     @let now = store.setup();
     @let step = store.run();
@@ -93,6 +95,9 @@ type Chosen = { readonly file: File; readonly text: string; readonly rows: reado
                       <li>{{ reason(detail) }}</li>
                     }
                   </ul>
+                  @if (unrated(step.error.details); as missing) {
+                    <app-rate-link [currencies]="missing" [date]="compared()" />
+                  }
                 }
               }
               @case ('compared') {
@@ -190,6 +195,8 @@ export class CompareComponent {
   protected readonly problem = reportProblem;
   protected readonly reason = compareProblem;
   protected readonly widest = shownForWidth;
+  protected readonly unrated = unrated;
+  protected readonly compared = signal('');
   protected readonly size = largestFile / 1024;
   protected readonly chosen = signal<Chosen | null>(null);
   protected readonly draft = signal<Draft | null>(null);
@@ -276,6 +283,7 @@ export class CompareComponent {
     const now = this.store.setup();
     if (!file || !draft || now.kind !== 'ready' || !date || !ready(draft)) return;
     const left = unmatched(this.theirs(), this.#codes(now.setup.accounts), draft).map(({ code }) => code);
+    this.compared.set(date);
     await this.store.compare(file.file, date, matchingOf({ ...draft, left }));
     const compared = this.store.run().kind === 'compared';
     if (compared) this.notes.set([]);

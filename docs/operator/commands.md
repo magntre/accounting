@@ -1,7 +1,8 @@
 # Commands
 
 The `books` service of the [installation bundle](../../deploy/README.md#books)
-takes a command as its argument.
+takes a command as its argument. Tried on commit `c628faf2`, 2026-12-28:
+the commands that only read, and some that write, not every one.
 
 The image is built with `docker build -f apps/accounting/Dockerfile .`.
 

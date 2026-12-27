@@ -31,6 +31,7 @@ export const routes = {
   coding: 'api/bank/lines/:line/coding',
   codingUndo: 'api/bank/lines/:line/coding/undo',
   codingSupplyInfo: 'api/bank/lines/:line/coding/supply-info',
+  codingSupplyInfoWithdraw: 'api/bank/lines/:line/coding/supply-info/withdraw',
   codingProposal: 'api/bank/lines/:line/coding/proposal',
   proposals: 'api/proposals',
   proposalConfirm: 'api/proposals/:proposal/confirm',
@@ -63,6 +64,8 @@ export const routes = {
   purchaseBillPaidOtherUndo: 'api/purchases/bills/:id/paid-other/:payment/undo',
   purchaseBillWriteOff: 'api/purchases/bills/:id/write-off',
   purchaseBillWriteOffUndo: 'api/purchases/bills/:id/write-off/:writeOff/undo',
+  salesInvoiceCreditUndo: 'api/sales/invoices/:id/credits/:credit/undo',
+  purchaseBillCreditUndo: 'api/purchases/bills/:id/credits/:credit/undo',
   purchaseBillFiles: 'api/purchases/bills/:id/files',
   purchaseBillFileRemove: 'api/purchases/bills/:id/files/:file/remove',
   purchaseRepeats: 'api/purchases/repeats',
@@ -449,6 +452,7 @@ export type LineCoding = {
     entry: EntryLineView[];
     undo: { state: CodingState; refusal: string | null } | null;
     supplyWanted?: true;
+    supplyWithdrawable?: true;
   } | null;
 };
 
@@ -460,6 +464,10 @@ export type SupplyInfoWithdrawn = { documentId: string };
 export type CodingSupplyInfoRequest = { key: string; heldOn: string };
 
 export type CodingSupplyInfoHeld = { bankLineId: string; heldOn: string };
+
+export type CodingSupplyInfoWithdrawRequest = { key: string };
+
+export type CodingSupplyInfoWithdrawn = { bankLineId: string };
 
 export type CodingUndoRequest = { key: string };
 
@@ -952,7 +960,9 @@ export type BillDraftFields = {
   lines: BillDraftLine[];
 };
 
-export type BillDraft = BillDraftFields & { id: string; revision: number };
+export type BillDraftRequest = BillDraftFields & { id: string };
+
+export type BillDraft = BillDraftRequest & { revision: number };
 
 export type BillDraftDetail = BillDraft & { repeated: boolean };
 

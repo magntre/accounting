@@ -3,6 +3,7 @@ import { ApiError, type Api } from '../api.ts';
 import { codingChoices, codingPlan, saveCoding, type Annotation, type CodingChoices, type CodingPlan } from './coding-api.ts';
 import { codingProblems, outsideOnly, unfinishedText } from './coding-texts.ts';
 import { documentsOf, options } from './find.ts';
+import { unrated } from '../rates/rates-texts.ts';
 import { entered, foreignDecimals, sent, split, wireAmount, type Entered } from './parts-draft.ts';
 
 export type EntryState =
@@ -16,12 +17,15 @@ export type EntryState =
       readonly note: string;
       readonly plan: CodingPlan | undefined;
       readonly problems: readonly string[];
+      readonly unrated?: readonly string[] | undefined;
       readonly busy: boolean;
     };
 
-export type Line = { readonly id: string; readonly amount: bigint; readonly currency: string; readonly decimals: number; readonly text: string };
+export type Line = { readonly id: string; readonly amount: bigint; readonly currency: string; readonly decimals: number; readonly text: string; readonly date: string };
 
 export type Outcome = 'booked' | 'stays' | { readonly gone: string };
+
+const cleared = { problems: [], unrated: undefined };
 
 const gone = new Set(['coded', 'excluded', 'held', 'gone', 'no_line']);
 
@@ -96,7 +100,7 @@ export class EntryStore {
 
   describe(about: { readonly payee?: string; readonly note?: string }): void {
     const now = this.#state();
-    if (now.kind === 'ready' && !now.busy) this.#state.set({ ...now, ...about, plan: undefined, problems: [] });
+    if (now.kind === 'ready' && !now.busy) this.#state.set({ ...now, ...about, plan: undefined, ...cleared });
   }
 
   split(): void {
@@ -113,35 +117,35 @@ export class EntryStore {
     const { id, amount, decimals } = this.#line;
     const parts = sent(amount, now.parts, decimals, now.choices.registered);
     if (!Array.isArray(parts)) {
-      this.#state.set({ ...now, problems: [unfinishedText(parts, decimals, now.parts.length > 1)] });
+      this.#state.set({ ...now, ...cleared, problems: [unfinishedText(parts, decimals, now.parts.length > 1)] });
       return 'stays';
     }
     const about = annotation(payeeName(now), now.note);
-    this.#state.set({ ...now, problems: [], busy: true });
+    this.#state.set({ ...now, ...cleared, busy: true });
     try {
       if (now.plan) {
         await saveCoding(this.#api, id, parts, about, now.plan.plan, now.plan.moved?.bookedOn);
         return 'booked';
       }
       const plan = await codingPlan(this.#api, id, parts, about);
-      this.#state.set({ ...now, plan, problems: [], busy: false });
+      this.#state.set({ ...now, ...cleared, plan, busy: false });
     } catch (error) {
       const found = failure(error);
       const left = found.details.find(({ code }) => gone.has(code));
       if (left) return { gone: codingProblems(new ApiError(found.status, found.code, found.requestId, [left]), false)[0]! };
       if (!found.details.length) {
-        this.#state.set({ ...now, problems: codingProblems(found, now.plan !== undefined, undefined, now.parts.length > 1), busy: false });
+        this.#state.set({ ...now, ...cleared, problems: codingProblems(found, now.plan !== undefined, undefined, now.parts.length > 1), busy: false });
         return 'stays';
       }
       const choices = await codingChoices(this.#api, id).catch((again: unknown) => (failure(again), now.choices));
       const problems = codingProblems(found, false, outsideOnly(choices, now.parts), now.parts.length > 1);
-      this.#state.set({ ...now, choices, parts: relabelled(choices, now.parts, decimals), plan: undefined, problems, busy: false });
+      this.#state.set({ ...now, choices, parts: relabelled(choices, now.parts, decimals), plan: undefined, problems, unrated: unrated(found.details), busy: false });
     }
     return 'stays';
   }
 
   #edit(change: (parts: readonly Entered[]) => readonly Entered[]): void {
     const now = this.#state();
-    if (now.kind === 'ready' && !now.busy) this.#state.set({ ...now, parts: change(now.parts), plan: undefined, problems: [] });
+    if (now.kind === 'ready' && !now.busy) this.#state.set({ ...now, parts: change(now.parts), plan: undefined, ...cleared });
   }
 }

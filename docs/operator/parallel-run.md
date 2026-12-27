@@ -3,7 +3,8 @@
 What the person sees is in
 [comparing with your old system](../guide/comparing-with-your-old-system.md).
 The commands use `books` as set up under
-[Books](../../deploy/README.md#books) for the installation bundle.
+[Books](../../deploy/README.md#books) for the installation bundle. Tried on
+commit `c628faf2`, 2026-12-28: both comparisons on invented figures.
 
 ```sh
 books compare trial-balance --tenant <tenant> --date 2027-05-31 --mapping "$(cat compare.json)" < trial-balance.csv

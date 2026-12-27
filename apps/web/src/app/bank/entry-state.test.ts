@@ -17,7 +17,7 @@ async function opened(answer: (path: string) => [number, unknown] | undefined = 
     const [status, body] = answer(path) ?? [200, path.endsWith('choices') ? choices : path.endsWith('plan') ? plan : { coding: { state: 'pending' } }];
     return new Response(JSON.stringify(body), { status });
   });
-  const entry = new EntryStore(api, { id: 'b', amount, currency: 'NZD', decimals: 2, text: 'Direct credit' });
+  const entry = new EntryStore(api, { id: 'b', amount, currency: 'NZD', decimals: 2, text: 'Direct credit', date: '2026-03-12' });
   await entry.load();
   return { entry, sent, ready: () => entry.state() as Ready };
 }
@@ -267,4 +267,17 @@ test('a prepared coding names another currency and its exchange difference', () 
   const invoice = { kind: 'invoice', number: 'INV-7', amount: money('11500') };
   assert.equal(preparedPaidText(invoice, 'NZD', 2), 'Pays 115.00 of invoice INV-7');
   assert.equal(preparedPaidText({ ...invoice, amount: { amount: '10000', currency: 'USD' }, exchange: money('-250') }, 'NZD', 2), 'Pays 100.00 USD of invoice INV-7. Exchange loss of 2.50 NZD.');
+});
+
+test('a missing rate names the currency to add, until something is changed', async () => {
+  const { entry, ready } = await opened((path) => (path.endsWith('plan') ? [400, { error: { code: 'refused', requestId: 'r', details: [{ code: 'no_rate', value: 'USD' }] } }] : undefined));
+  entry.change(0, { pays: { account: '4000' } });
+  await entry.go();
+  assert.deepEqual(ready().unrated, ['USD']);
+  assert.deepEqual(ready().problems, ['There is no exchange rate for this date. An owner adds it in Settings, Exchange rates.']);
+  entry.describe({ note: 'later' });
+  assert.equal(ready().unrated, undefined);
+  await entry.go();
+  entry.change(0, { pays: { account: '4000' } });
+  assert.equal(ready().unrated, undefined);
 });

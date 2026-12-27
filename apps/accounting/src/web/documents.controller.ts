@@ -4,6 +4,7 @@ import { readNote } from '../bank/annotation.ts';
 import { placeOf } from '../bank/pages.ts';
 import type { Send } from '../books/submit-opening.ts';
 import { Database } from '../database/database.ts';
+import { undoCredit } from '../documents/credit-undo.ts';
 import { addCredit, planCredit, readCredit, readCreditPlan } from '../documents/credits.ts';
 import type { Kind } from '../documents/items.ts';
 import { documentDetail, documentList } from '../documents/pages.ts';
@@ -115,6 +116,45 @@ export class DocumentsController {
     if (result === undefined) throw new ApiError('not_found');
     if ('refused' in result) throw rejected(result);
     return result;
+  }
+
+  @Post(routes.salesInvoiceCreditUndo)
+  @HttpCode(200)
+  @Needs(writeCredits)
+  async undoInvoiceCredit(
+    @Req() request: SignedInRequest,
+    @Param('id') id: string,
+    @Param('credit') credit: string,
+    @Query() query: Record<string, unknown>,
+    @Body() body: unknown,
+  ): Promise<{ id: string }> {
+    return this.#undoCredit('invoice', request, { document: id, credit }, query, body);
+  }
+
+  @Post(routes.purchaseBillCreditUndo)
+  @HttpCode(200)
+  @Needs(writeBillCredits)
+  async undoBillCredit(
+    @Req() request: SignedInRequest,
+    @Param('id') id: string,
+    @Param('credit') credit: string,
+    @Query() query: Record<string, unknown>,
+    @Body() body: unknown,
+  ): Promise<{ id: string }> {
+    return this.#undoCredit('bill', request, { document: id, credit }, query, body);
+  }
+
+  async #undoCredit(
+    of: Kind,
+    request: SignedInRequest,
+    ids: { document: string; credit: string },
+    query: Record<string, unknown>,
+    body: unknown,
+  ): Promise<{ id: string }> {
+    if (Buffer.isBuffer(body)) throw new ApiError('unsupported_media_type');
+    const { tenant, user } = request.session!;
+    const late = await requestedLate(this.#database, this.#ledger, tenant, query.bookOn);
+    return answered(await undoCredit(this.#database, this.#send, tenant, of, { ...ids, ...late }, { by: { user }, now: new Date() }));
   }
 
   @Post(routes.purchaseBillWriteOff)
