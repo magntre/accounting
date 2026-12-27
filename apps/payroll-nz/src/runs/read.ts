@@ -1,6 +1,6 @@
 import type { Database } from '../../../../libs/database/src/database.ts';
 import type { CalendarDate } from '../../../../libs/payroll-nz/src/run/dates.ts';
-import type { CalculatedPay } from '../../../../libs/payroll-nz/src/nz/calc/pay-run.ts';
+import type { Paid } from './assemble.ts';
 import type { PayFrequency } from '../../../../libs/payroll-nz/src/nz/rules/paye.ts';
 import { refused, type Refused } from '../../../../libs/signin/src/refused.ts';
 import { notAllowed, type Actor } from '../access/actor.ts';
@@ -22,7 +22,7 @@ export type StoredRun = {
   readonly netCents: string;
 };
 
-export type StoredPay = { readonly employmentId: string; readonly pay: CalculatedPay; readonly alternativeDates: readonly string[] };
+export type StoredPay = { readonly employmentId: string; readonly pay: Paid; readonly alternativeDates: readonly string[] };
 
 const total = (field: 'gross' | 'net') => `coalesce(sum((p.pay->'${field}'->'minor'->>'$bigint')::numeric), 0)::text`;
 
@@ -81,7 +81,7 @@ export function readRun(
     );
     return {
       run,
-      pays: pays.rows.map(({ pay, ...rest }) => ({ ...rest, pay: readBack<CalculatedPay>(pay) })),
+      pays: pays.rows.map(({ pay, ...rest }) => ({ ...rest, pay: readBack<Paid>(pay) })),
       employerName: named.rows[0]!.employerName,
     };
   });

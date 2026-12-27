@@ -19,6 +19,8 @@ export function signedAs(line: bigint, typed: bigint): bigint {
   return line < 0n ? -typed : typed;
 }
 
+export const comesBack = (line: bigint, typed: string, decimals: number) => signedAs(line, typedAmount(typed, decimals) ?? 0n) > 0n;
+
 export function remaining(line: bigint, amounts: readonly (bigint | undefined)[]): bigint | undefined {
   return amounts.reduce<bigint | undefined>((left, amount) => (left === undefined || amount === undefined ? undefined : left - amount), line);
 }

@@ -9,10 +9,11 @@ import { dayAsked, today } from '../reports/report-texts.ts';
 import { taxAccountCheck } from './account-api.ts';
 import { accountCheckProblem, accountCheckView } from './account-view.ts';
 import { ChartLinkComponent } from '../chart-link.component.ts';
+import { UnpaidListComponent } from './unpaid-list.component.ts';
 
 @Component({
   selector: 'app-tax-account',
-  imports: [BusinessNameComponent, NoticeComponent, PageComponent, ChartLinkComponent],
+  imports: [BusinessNameComponent, NoticeComponent, PageComponent, ChartLinkComponent, UnpaidListComponent],
   template: `
     @let now = store.state();
     <app-page heading="GST account check">
@@ -132,6 +133,12 @@ import { ChartLinkComponent } from '../chart-link.component.ts';
           @if (view.pending; as pending) {
             <h2>GST on unpaid invoices and bills</h2>
             <p>{{ pending.held }} {{ pending.note }}</p>
+            @if (pending.rows.length) {
+              <app-unpaid-list [rows]="pending.rows" />
+              @if (pending.more) {
+                <p class="muted">{{ pending.more }}</p>
+              }
+            }
           }
           @if (view.later; as later) {
             <h2>Booked after a lock</h2>

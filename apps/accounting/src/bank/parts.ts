@@ -282,7 +282,7 @@ export function judgeCoding(parts: Part[], given: Given): Coding | Refused {
       const taxed = judgeTax(part, { gross: money, documentGross, date: line.date, country, settings });
       if ('refused' in taxed) return void taxed.refused.forEach(({ column, code, message }) => bad(column, code, message));
       if (taxed.row.supplyInfo === 'not_held') {
-        warn(position, 'the GST is not claimed until you have the tax invoice');
+        warn(position, value > 0n ? 'this GST was not claimed, so it goes in no box of a GST return' : 'the GST is not claimed until you have the tax invoice');
       }
       tax = taxed.tax;
       const booked =

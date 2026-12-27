@@ -41,5 +41,7 @@ test('figures that may be short of something say so', () => {
 });
 
 test('a widget the user may not see is left out', () => {
-  assert.deepEqual(visibleWidgets((permission) => permission !== 'bank.read').map(({ id }) => id), ['what-waits', 'profit']);
+  assert.deepEqual(visibleWidgets((permission) => permission !== 'bank.read').map(({ id }) => id), ['what-waits', 'owed-to-you', 'owed-by-you', 'profit']);
+  assert.deepEqual(visibleWidgets((permission) => permission !== 'sales.read').map(({ id }) => id), ['what-waits', 'in-the-bank', 'owed-by-you', 'profit']);
+  assert.deepEqual(visibleWidgets((permission) => permission !== 'purchases.read').map(({ id }) => id), ['what-waits', 'in-the-bank', 'owed-to-you', 'profit']);
 });

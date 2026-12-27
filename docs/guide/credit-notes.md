@@ -71,9 +71,9 @@ what the invoice keeps under each tax code. It can happen when one line is
 credited past what is unpaid on it and another is not, or on an invoice with a
 discount line. The books refuse it, saying it is not built.
 
-There is no invoice here for a sale from before your opening date. Code its
-refund to the income account the sale went to, and choose Sale with GST, or the
-code the sale had.
+There is no invoice or bill here for something from before your opening date.
+See [a refund for something from before your opening
+date](coding-bank-lines.md#a-refund-for-something-from-before-your-opening-date).
 
 ## Money paid back through a payment gateway
 
@@ -98,7 +98,7 @@ to be a bill approved here. Only an owner can. Open the bill and choose **Enter 
 credit note**. Give the supplier's number, its date, why it was given, and the
 amount with GST for each line it credits. The page shows what will be booked, and
 says how much the supplier will owe you when the credit takes back money you have
-paid. **Book it** asks once more, because a credit note cannot be voided.
+paid. **Book it** asks once more.
 
 A credit note on a bill in another currency is written in that currency. The
 page does not yet ask for the day a credit note reached you, so the books take it
@@ -141,7 +141,8 @@ and where line 1 carries no GST nothing corrects either. This is our reading of
 the payments basis, still to be confirmed with Inland Revenue.
 
 When the supplier's money reaches your bank, open the line in Lines to code and
-choose the bill. The refund changes no GST.
+choose the bill, which is listed
+as due back to you. The refund changes no GST.
 
 Instead of a refund you can set the money off against another bill of the same
 supplier. That pays the other bill: you owe that much less on it, and you claim
@@ -175,13 +176,18 @@ Between two bills in another currency than your books', each gives up the value
 it was booked at, in proportion. The difference between the two is an exchange
 gain or loss, and **What will be booked** shows it before you record.
 
-Not built yet, and refused:
+Money you paid on a line whose GST is still waiting for its tax invoice can be
+credited. What that payment will claim is less by the money and GST credited,
+newest payment first, and it goes into a return only with the payment it lessens.
+Writing the line off afterwards writes off what is left.
 
-- A credit that takes money you have paid on a line whose GST cannot be claimed
-  yet, for want of a tax invoice, or has been written off.
-- The case under [Refunding money already paid](#refunding-money-already-paid)
-  where the GST counted and what the bill keeps under a tax code differ by a
-  cent.
+While the GST of the line is written off, such a credit is not
+taken: undo the write-off on the bill, enter the credit note, then write
+off what is left.
+
+Also not taken is the case under
+[Refunding money already paid](#refunding-money-already-paid) where the GST
+counted and what the bill keeps under a tax code differ by a cent.
 
 ## What a sales credit note does to the GST return
 
@@ -199,8 +205,9 @@ already has, and send an invoice for the amount instead.
 
 Undo is refused while a later credit note stands on the same invoice or bill,
 after a refund or a set-off, while the GST is written off, and, where the credit
-note moved GST, after a later payment. A payment whose GST a credit note adjusted
-or moved cannot be undone. A bill with a credit note cannot be voided until the
+note moved GST, after a later payment. A payment whose GST a credit note changed
+can be undone once that credit note is undone: the bill names it, the newest first
+where there are several. A bill with a credit note cannot be voided until the
 credit note is undone.
 
 If the GST return that held the credit note is already recorded as filed, that

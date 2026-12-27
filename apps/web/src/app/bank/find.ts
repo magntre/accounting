@@ -8,6 +8,10 @@ type Document = CodingChoices['documents'][number];
 
 export const named = (document: Document) => `${document.kind === 'bill' ? 'Bill' : 'Invoice'} ${document.number} ${document.party}`;
 
+const refunds = (kind: Document['kind'], line: bigint) => (kind === 'invoice') === line < 0n;
+
+export const openWords = (kind: Document['kind'], line: bigint) => (!refunds(kind, line) ? 'open' : kind === 'invoice' ? 'to refund' : 'due back to you');
+
 function inText(text: string, number: string): boolean {
   const escaped = number.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&');
   return number !== '' && new RegExp(`(?<![\\p{L}\\p{N}])${escaped}(?![\\p{L}\\p{N}])`, 'iu').test(text);
@@ -23,7 +27,7 @@ export function fitting({ documents, foreignDocuments = [] }: CodingChoices, lin
   ];
 }
 
-export function options(choices: CodingChoices, fits: readonly Document[], decimals: number): Option[] {
+export function options(choices: CodingChoices, fits: readonly Document[], { amount: line, decimals }: { readonly amount: bigint; readonly decimals: number }): Option[] {
   const foreign = new Set(choices.foreignDocuments);
   const documents = [...fits, ...documentsOf(choices).filter((each) => !fits.includes(each))];
   return [
@@ -31,7 +35,7 @@ export function options(choices: CodingChoices, fits: readonly Document[], decim
       const { amount, currency } = each.outstanding;
       const abroad = foreign.has(each);
       return {
-        label: `${named(each)}, ${formatFigure(amount, abroad ? foreignDecimals : decimals)}${abroad ? ` ${currency}` : ''} open`,
+        label: `${named(each)}, ${formatFigure(amount, abroad ? foreignDecimals : decimals)}${abroad ? ` ${currency}` : ''} ${openWords(each.kind, line)}`,
         words: named(each),
         pays: abroad ? { document: each.id, currency } : { document: each.id },
       };

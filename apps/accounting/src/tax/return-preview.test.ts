@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { newZealand } from '../countries/nz/index.ts';
 import type { EarlierReturn } from '../countries/tax.ts';
 import { unfiledPeriods } from './filed.ts';
-import { chosenPeriod, previewReturn, type Choice, type TakeableDue } from './return-preview.ts';
+import { leftOut, lessened, chosenPeriod, previewReturn, type Choice, type TakeableDue } from './return-preview.ts';
 import type { Registration } from './settings.ts';
 
 const found: Registration = {
@@ -153,4 +153,38 @@ test('the periods to compare run from the first not recorded to the running one,
   assert.deepEqual(ends(['2027-09-30'], '2028-03-31'), ['2028-03-31']);
   assert.deepEqual(ends([], '2027-01-01'), []);
   assert.deepEqual(unfiledPeriods({ ...found, history: [] }, [], '2028-04-02'), []);
+});
+
+test('a reduction of tax not yet claimed goes into a return only with what it reduces', () => {
+  const paid = due('standard_purchase', '2027-09-29', 11_500n, 1_500n, 'held');
+  const less = { ...due('standard_purchase', '2027-11-02', -2_300n, -300n, 'held'), awaits: paid.id };
+  const taken = (include: boolean) => {
+    const result = preview([paid, less], first, [{ periodEnd: '2027-09-30', include }]);
+    return [result.current.length, result.figures.boxes['11']];
+  };
+  assert.deepEqual(taken(true), [1, 9_200n]);
+  assert.deepEqual(taken(false), [0, 0n]);
+  const unheld = preview([{ ...paid, supplyInfo: 'not_held' }, { ...less, supplyInfo: 'not_held' }]);
+  assert.deepEqual([unheld.unclaimed.length, unheld.figures.boxes['11']], [2, 0n]);
+});
+
+test('a reduction of tax not yet claimed is listed as part of what it reduces, and left out with it', () => {
+  const unheld = (date: string, gross: bigint, tax: bigint) => ({ ...due('standard_purchase', date, gross, tax, 'not_held'), gross });
+  const paid = unheld('2027-09-29', 11_500n, 1_500n);
+  const less = { ...unheld('2027-09-30', -2_300n, -300n), awaits: paid.id };
+  assert.deepEqual(lessened([paid, less]).map(({ id, gross, tax }) => [id, gross, tax]), [[paid.id, 9_200n, 1_200n]]);
+  assert.deepEqual(lessened([paid, { ...unheld('2027-09-30', -11_500n, -1_500n), awaits: paid.id }]), []);
+  assert.deepEqual(lessened([less]), [less]);
+  const left = (include: boolean) => {
+    const held = [paid, less].map((each) => ({ ...each, supplyInfo: 'held' }));
+    const result = preview(held, first, [{ periodEnd: '2027-09-30', include }]);
+    return leftOut(held, result).size;
+  };
+  assert.deepEqual([left(true), left(false), leftOut([paid, less], preview([paid, less], first)).size], [0, 2, 2]);
+});
+
+test('a refunded purchase answered as never claimed is listed with its minus amount, in no box', () => {
+  const refunded = due('standard_purchase', '2028-01-11', -23_000n, -3_000n, 'not_held');
+  const result = preview([refunded]);
+  assert.deepEqual([lessened(result.unclaimed).map(({ tax }) => tax), result.figures.boxes['11']], [[-3_000n], 0n]);
 });

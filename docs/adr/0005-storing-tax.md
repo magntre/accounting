@@ -40,7 +40,10 @@ it was booked, and the general part of accounting knows no country.
   a due of its own kind, dated the day the credit is received, for the difference, and posts it from
   tax pending to the tax account. The claimed due stays as booked, the return
   takes the new one as an adjustment, and the payment that claimed the tax is
-  then not undone.
+  then not undone. Where the line's tax was never claimed, for want of its tax
+  invoice, the credit instead adds a negative ordinary due for each payment it
+  lessens, naming that payment's due: a return takes it only with that due, and
+  a write-off of that due writes off what is left.
 - Where that credit frees money on a bill line while other lines still wait for
   money, the money pays those lines as a payment on the credit's day would: an
   ordinary due for each, under the credit's posting. This is our own reading of

@@ -20,7 +20,8 @@ the id in `$MAGNTRE_HOME/tenant`. Tried on commit `4f880071`, 2026-12-26.
 
    The command shows how many documents and contacts are new, and the file's
    totals beside the opening balances of the accounts with the roles `receivable`,
-   `payable` and `tax_pending`, with the difference. A difference is not refused.
+   `payable` and `tax_pending`, with the difference. A difference is not refused;
+   for `tax_pending` see [GST on unpaid items](#gst-on-unpaid-items).
 3. Store them:
 
    ```sh
@@ -31,6 +32,32 @@ A document that is stored already is left alone. One with the same number and
 other content is refused until the stored one is [removed](#remove-one). A due
 date counts as content only where the file gives one, and the order of a
 document's lines does not count.
+
+## GST on unpaid items
+
+On the payments basis the GST of an unpaid invoice or bill waits on the account
+with the role `tax_pending`, and paying it moves the GST to the account with the
+role `tax`. `tax set` makes that account, coded `GSTUNPAID`, where no account has
+the role yet. An old system often holds all GST on one account, so the opening
+balances may not hold the items' GST on `tax_pending`.
+
+Once every unpaid invoice and bill is stored, see what would move, then book it
+with the `--difference` the first run prints. It is the GST of the items less what
+the opening balances hold on `tax_pending`, so it is negative where the move goes
+from `tax_pending` to `tax`:
+
+```sh
+books open-items gst --tenant <tenant>
+books open-items gst --tenant <tenant> --book --difference=<difference>
+```
+
+One entry, dated the opening date, moves the difference between the two accounts.
+Their total does not change. It is an added opening entry, such as
+`acc:opening-added/1`. If it could not be sent to the ledger, `outbox deliver`
+sends it; this command then has nothing left to move. Running the command again
+after more items are stored or removed offers the move that is then needed. It
+offers nothing while no item with GST was ever stored. To undo a move,
+[reverse](chart-and-opening-balances.md#reverse-the-entry) that key.
 
 ## The file
 

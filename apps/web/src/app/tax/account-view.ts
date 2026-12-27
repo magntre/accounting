@@ -36,6 +36,34 @@ function paid({ toPay, settled }: TaxAccountCheck['returns'][number]): string {
   return `No ${refund ? 'refund' : 'payment'} of this amount yet`;
 }
 
+const kinds = {
+  invoice: { said: 'Invoice', page: '/sales/invoices' },
+  bill: { said: 'Bill', page: '/purchases/bills' },
+};
+
+export type UnpaidRow = { key: string; link: string[]; name: string; party: string; date: string; amount: string };
+
+export const unpaidPage = 200;
+
+export const unpaidVisible = (rows: readonly UnpaidRow[], shown: number, printing: boolean) => ({
+  rows: printing ? rows : rows.slice(0, shown),
+  more: rows.length > shown,
+});
+
+function unpaid({ by, unlisted }: NonNullable<TaxAccountCheck['pending']>) {
+  return {
+    rows: by.map((row): UnpaidRow => ({
+      key: row.id,
+      link: [kinds[row.kind].page, row.id],
+      name: `${kinds[row.kind].said} ${row.number}`,
+      party: row.party,
+      date: day(row.date),
+      amount: said(row.amount),
+    })),
+    more: unlisted ? `${unlisted.toLocaleString('en-NZ')} more are counted above and not listed here.` : '',
+  };
+}
+
 export function accountCheckView(check: TaxAccountCheck) {
   const { refused, waiting } = unsettledNotes(check.unsettled);
   const outside = check.others
@@ -83,6 +111,7 @@ export function accountCheckView(check: TaxAccountCheck) {
     pending: pending && {
       held: `${signed(pending.ledger)} in the books, ${signed(pending.documents)} on the invoices and bills.`,
       note: zero(pending.difference) ? 'They match.' : `They differ by ${size(pending.difference)}. A foreign invoice or bill paid at another rate can leave a difference.`,
+      ...unpaid(pending),
     },
     later: bookedLater && {
       totals: bookedLater.totals.map(signed).join(', '),

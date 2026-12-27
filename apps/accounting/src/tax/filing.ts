@@ -13,7 +13,7 @@ import { missingRoles, noRole } from './missing-role.ts';
 import { record, type Actor } from '../users/events.ts';
 import { countsOn, filedReturns, nextToFile, supplyJoins } from './filed.ts';
 import { asRecord, recordColumns, recordedReturns, type RecordRow } from './record.ts';
-import { periodHolding, previewReturn } from './return-preview.ts';
+import { leftOut, periodHolding, previewReturn } from './return-preview.ts';
 import { booked, duesWithin, stored, type Row, type StoredDue } from './returns.ts';
 import { registration, type Registration } from './settings.ts';
 
@@ -146,8 +146,7 @@ async function takenByDefault(client: PoolClient, tenant: string, found: Registr
   const dues = await duesWithin(client, tenant, filed.at(0)?.start ?? period.start, period.end);
   const preview = previewReturn(found, period, dues, filed);
   if ('refused' in preview) return preview;
-  const late = preview.late.flatMap(({ items }) => items.filter(({ included }) => !included).map(({ due }) => due));
-  const left = new Set([...late, ...preview.unclaimed].map(({ id }) => id));
+  const left = leftOut(dues, preview);
   return dues.flatMap(({ id }) => (left.has(id) ? [] : [id]));
 }
 

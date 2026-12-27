@@ -8,7 +8,7 @@ import { heldIn } from '../fx/movements.ts';
 import { bookingDay, type Booking, type Late } from './first-open-day.ts';
 import { lockPostings } from './opening-balances.ts';
 import { creditUndone } from '../documents/credited.ts';
-import { adjustmentStands } from '../tax/adjustment.ts';
+import { adjustedBy } from '../tax/adjustment.ts';
 import { writeOffStands } from '../tax/written-off.ts';
 
 export type Original = {
@@ -110,9 +110,9 @@ export async function insertReversal(
   );
   await client.query(
     `INSERT INTO tax_dues (tenant_id, id, tax_row_id, posting_id, due_date, kind, net, tax, gross, home_net, home_tax,
-       home_gross)
+       home_gross, reduces_id)
      SELECT tenant_id, gen_random_uuid(), tax_row_id, $2, due_date, kind, -net, -tax, -gross, -home_net, -home_tax,
-       -home_gross
+       -home_gross, reduces_id
      FROM tax_dues WHERE tenant_id = $1 AND posting_id = $3`,
     [tenant, id, original.id],
   );
@@ -129,7 +129,7 @@ export async function insertReversal(
 
 async function writtenOff(client: PoolClient, tenant: string, { id }: Original): Promise<Refused | undefined> {
   const { rows } = await client.query<{ id: string }>(
-    `SELECT o.id FROM tax_dues d JOIN tax_write_offs o ON o.tenant_id = d.tenant_id AND o.due_id = d.id
+    `SELECT o.id FROM tax_dues d JOIN tax_write_offs o ON o.tenant_id = d.tenant_id AND o.due_id = coalesce(d.reduces_id, d.id)
      WHERE d.tenant_id = $1 AND d.posting_id = $2 AND ${writeOffStands('d')} ORDER BY o.created_at DESC LIMIT 1`,
     [tenant, id],
   );
@@ -139,12 +139,14 @@ async function writtenOff(client: PoolClient, tenant: string, { id }: Original):
 }
 
 async function adjusted(client: PoolClient, tenant: string, { id }: Original): Promise<Refused | undefined> {
-  const { rows } = await client.query(
-    `SELECT d.id FROM tax_dues d WHERE d.tenant_id = $1 AND d.posting_id = $2 AND ${adjustmentStands('d')} LIMIT 1`,
+  const { rows } = await client.query<{ credit: { id: string; number: string } | null }>(
+    `SELECT ${adjustedBy('p')} AS credit FROM postings p WHERE p.tenant_id = $1 AND p.id = $2`,
     [tenant, id],
   );
-  if (!rows.length) return undefined;
-  return refused({ code: 'not-built', message: `tax of this was adjusted by a supplier's credit: undoing it is not built yet` });
+  const credit = rows[0]?.credit;
+  if (!credit) return undefined;
+  const message = `undo credit note ${credit.number} first: it changed the GST of this`;
+  return refused({ code: 'credit_adjusted', message, value: credit.id });
 }
 
 async function creditUsed(client: PoolClient, tenant: string, { id }: Original): Promise<Refused | undefined> {

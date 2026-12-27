@@ -402,7 +402,7 @@ export type CodingPlan = {
   amount: Money;
   rate: AppliedRate | null;
   entry: EntryLineView[];
-  tax: { row: number; code: string; net: Money; tax: Money; gross: Money }[];
+  tax: { row: number; code: string; net: Money; tax: Money; gross: Money; claimed?: boolean }[];
   paid: { row: number; kind: 'invoice' | 'bill'; number: string; amount: Money; tax: Money; exchange?: Money }[];
   exchange?: Money;
   contact: { id: string | null; name: string } | null;
@@ -456,6 +456,7 @@ export type LineCoding = {
     undo: { state: CodingState; refusal: string | null } | null;
     supplyWanted?: true;
     supplyWithdrawable?: true;
+    refund?: true;
   } | null;
 };
 
@@ -561,7 +562,13 @@ export type TaxAccountCheck = {
     difference: Money;
     settled: { date: string; entryId: string } | null;
   }[];
-  pending: { ledger: Money; documents: Money; difference: Money } | null;
+  pending: {
+    ledger: Money;
+    documents: Money;
+    difference: Money;
+    by: { id: string; kind: 'invoice' | 'bill'; number: string; party: string; date: string; amount: Money }[];
+    unlisted: number;
+  } | null;
   bookedLater?: BookedLater;
   unsettled: Unsettled;
 };
@@ -1019,6 +1026,7 @@ export type DocumentPayment = {
   from: 'bank' | 'sender' | 'other';
   id?: string;
   setOff?: { bill: string; number: string | null };
+  adjustedBy?: { id: string; number: string };
   booked: 'booked' | 'pending' | 'not_booked' | 'reversed';
   undoing?: true;
 };

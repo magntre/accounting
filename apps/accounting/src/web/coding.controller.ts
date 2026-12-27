@@ -120,7 +120,7 @@ export class CodingController {
               settles: 'Only for an invoice or bill in EUR or USD paid on a home currency line: what it pays of the document in its currency, with the same sign',
               tax: 'A tax code',
               reason: 'The reason the tax code asks for',
-              supplyInfo: 'held or not_held, where the tax code asks for it',
+              supplyInfo: 'held or not_held, where the tax code asks for it. For money coming back on a purchase: held if you claimed its GST, not_held if you never had its tax invoice',
             },
             ['amount'],
           ),
