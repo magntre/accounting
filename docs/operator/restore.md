@@ -2,9 +2,11 @@
 
 `books restore` puts the books of [an export](export.md) back: every table, the
 kept files, and the journal, booked again in the ledger. It restores into a
-tenant that holds nothing, so never run `setup` for that tenant first. Why it
+tenant that holds nothing: install with `./deploy/setup`, but never run
+`books setup` for that tenant first. Why it
 works this way is [ADR 0019](../adr/0019-restoring-books.md). The end-to-end
-test runs it against a real core and ledger.
+test runs it against a real core and ledger. Tried on commit `c628faf2`, 2026-12-28:
+an export of invented books restored into a new installation.
 
 ## Before you start
 
