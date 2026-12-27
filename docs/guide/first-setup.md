@@ -42,6 +42,12 @@ Below it the Summary has these parts, side by side on a wide window:
 - **Profit** gives sales and net profit for the period the profit and loss opens
   with. It needs the balance date of your books.
 
+**Arrange this page**, at the top, lets you hide a part, move it up or down, and
+put it in the left or right column. Profit always takes the full width. **Save**
+keeps the arrangement for you in these books; other people keep theirs. **Use the
+usual page** goes back to how it was. On a narrow window the parts stand one under
+another.
+
 The top of every page shows the name of your business, once the person running
 the server has recorded it.
 

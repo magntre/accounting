@@ -1,6 +1,6 @@
 import type { AgeKey, Money, Owed, OwedSide } from '../../../../../libs/api/src/routes.ts';
 import { formatDay } from '../../../../../libs/web/src/format.ts';
-import { closedNote, figure, unsettledNotes } from './report-texts.ts';
+import { closedNote, figure, standing, unsettledNotes } from './report-texts.ts';
 
 export const ages: readonly { readonly key: AgeKey; readonly label: string; readonly late: string }[] = [
   { key: 'notDue', label: 'Not yet due', late: 'not yet due' },
@@ -57,7 +57,7 @@ function table(side: OwedSide, currency: string, decimals: number | null, kind: 
     contacts,
     totals: total ? { ages: ages.map(({ key }) => shown(total[key])), owing: figure(total.owing, decimals) } : undefined,
     unbooked: total && some(total.notBooked) ? `Payments of ${figure(total.notBooked, decimals)} ${currency} are not in the books, so they are not taken off what is owed.` : '',
-    matches: control && account && !some(control.difference) ? `The total matches ${account} in the books.` : '',
+    matches: control && account && !some(control.difference) ? `The ${currency} total matches ${account} in the books.` : '',
     differs:
       control && some(control.difference)
         ? `${account ? `In the books, ${account} holds` : 'The books hold'} ${figure(control.ledger, decimals)} ${currency} and these documents come to ${figure(control.documents, decimals)}: a difference of ${figure(control.difference, decimals)}. The cause is usually one of these: an amount entered on the account by hand, a payment made before its ${words[kind].document.toLowerCase()}, an opening balance with no ${words[kind].document.toLowerCase()}s typed in for it, or a booking still on its way to the books.`
@@ -79,10 +79,10 @@ export function owedView(report: Owed) {
   if (refused) warnings.push(refused);
   if (!report.oneMoment) warnings.push('Bookings were made while this was read, so the figures may not match each other. Show it again.');
   return {
-    title: `As at the end of ${formatDay(report.date, 0)}. ${report.final ? 'Final: the ledger takes no more entries for this day.' : 'These figures may still change.'}`,
+    title: `As at the end of ${formatDay(report.date, 0)}. ${standing(report, report.date, 'day')}`,
     warnings,
     waiting,
-    closed: closedNote(report),
+    closed: closedNote(report, report.date),
     sides: [sideView(report.receivable, 'receivable'), sideView(report.payable, 'payable')],
   };
 }

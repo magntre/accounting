@@ -5,7 +5,7 @@ import { roundedUp } from '../../../../libs/payroll-nz/src/nz/calc/earnings.ts';
 import { completedOn, leaveRulesFor } from '../../../../libs/payroll-nz/src/nz/calc/leave-timing.ts';
 import type { Earning } from '../../../../libs/payroll-nz/src/nz/calc/pay-run.ts';
 import type { Employed, Taken, Terms } from './assemble.ts';
-import { hoursOfTheDay, otherwiseWorking, timingOf, type Paying, termsAt } from './day-pay.ts';
+import { hasHoursWorked, hoursOfTheDay, otherwiseWorking, timingOf, type Paying, termsAt } from './day-pay.ts';
 import { holidayDates, type Holidays } from './holidays.ts';
 import { minutesOf } from './minutes.ts';
 import { holidayPayHistory } from './past.ts';
@@ -104,6 +104,12 @@ export const ordinaryWeekOf = ({ rateCents, agreedWeek }: Terms) =>
     ? nzd(roundedUp(rateCents * agreedWeek.daysInHundredths * agreedWeek.dayHundredths, 10_000n))
     : undefined;
 
+export function overtimeLately({ past }: Employed, { from, to }: { readonly from: CalendarDate; readonly to: CalendarDate }, days: number) {
+  const window = addDays(to, 1 - days);
+  const first = from < window ? from : window;
+  return past.records.some(({ date, overtime }) => overtime && date >= first && date <= to);
+}
+
 type Day = { readonly date: CalendarDate; readonly minutes: bigint };
 
 function annualDays(employed: Employed, holidays: Holidays, paying: Paying) {
@@ -114,7 +120,7 @@ function annualDays(employed: Employed, holidays: Holidays, paying: Paying) {
     const answer = otherwiseWorking(employed, date, paying.today);
     if (answer === undefined) return `say first whether ${date} would otherwise be a working day`;
     if (!answer) continue;
-    if (employed.hours.some((one) => one.date === date && one.ordinaryHundredths > 0n)) {
+    if (employed.hours.some((one) => one.date === date && hasHoursWorked(one))) {
       return `${date} has hours worked and annual holidays: a run does not work out part days yet`;
     }
     const minutes = hoursOfTheDay(employed, date);
@@ -131,8 +137,11 @@ function holidayPay(employed: Employed, terms: Terms, count: number, start: Peri
   const ordinaryWeeklyPay = ordinaryWeekOf(terms);
   const lastPayPeriod = previousPeriod(start);
   const timing = timingOf(employed, { ...paying.request, ...start });
-  if (!ordinaryWeeklyPay && daysFromTo(lastPayPeriod.from, lastPayPeriod.to) > leaveRulesFor(timing).ordinaryPayWindowDays) {
-    return 'is paid for more than four weeks at a time with no agreed hours: a run does not work out its annual holidays yet';
+  const window = leaveRulesFor(timing).ordinaryPayWindowDays;
+  const long = daysFromTo(lastPayPeriod.from, lastPayPeriod.to) > window;
+  const overtime = overtimeLately(employed, lastPayPeriod, window);
+  if (long && (!ordinaryWeeklyPay || overtime)) {
+    return 'is paid for more than four weeks at a time with no agreed hours or with recent overtime: a run does not work out its annual holidays yet';
   }
   const payments = holidayPayHistory(employed.past, { starts: employed.starts, switchesOn: paying.switchesOn, from: start.from });
   if (typeof payments === 'string') return payments;
@@ -143,6 +152,7 @@ function holidayPay(employed: Employed, terms: Terms, count: number, start: Peri
     lastPayPeriod,
     payments,
     ...(ordinaryWeeklyPay && { ordinaryWeeklyPay }),
+    overtimeInTheLastFourWeeks: overtime,
     unpaidLeaveWeeks: { agreedToCount: 0n, notAgreed: 0n },
   });
   return pay.minor;

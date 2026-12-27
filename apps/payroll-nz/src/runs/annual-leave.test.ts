@@ -115,6 +115,20 @@ test('steady hours: three days of annual holidays are paid at ordinary weekly pa
   });
 });
 
+test('with overtime in the last four weeks, ordinary weekly pay is not less than the four week figure', () => {
+  const past = history(june.from, (weeksBack) => (weeksBack <= 4 ? 130_000n : 100_000n));
+  const worked = { id: 'o', date: day('2026-06-10'), overtime: true };
+  const paidWith = { ...past, runs: past.runs.map((one, index) => ({ ...one, recordIds: index === 0 ? [worked.id] : [] })) };
+  assert.equal(paid({ ...threeDays, past: { ...paidWith, records: [worked] } }).gross, 119_600n);
+  assert.equal(paid({ ...threeDays, past }).gross, 104_000n);
+  const first = { ...worked, date: day('2026-05-18') };
+  const paidAtFirst = { ...past, runs: past.runs.map((one, index) => ({ ...one, recordIds: index === 3 ? [first.id] : [] })) };
+  assert.equal(paid({ ...threeDays, past: { ...paidAtFirst, records: [first] } }).gross, 119_600n);
+  const earlier = { ...worked, date: day('2026-05-17') };
+  const paidLongAgo = { ...past, runs: past.runs.map((one, index) => ({ ...one, recordIds: index === 4 ? [earlier.id] : [] })) };
+  assert.equal(paid({ ...threeDays, past: { ...paidLongAgo, records: [earlier] } }).gross, 104_000n);
+});
+
 test('varying hours: two days are paid at average weekly earnings, rounded once', () => {
   const answers = new Map(['2026-06-15', '2026-06-16'].map((date) => [day(date), { working: true, hundredths: 800n }]));
   assert.deepEqual(paid({ ...varying, answers, leave: annual('2026-06-15', '2026-06-16') }).lines, [
@@ -218,6 +232,9 @@ test('a month with no agreed hours is not worked out', () => {
   const month: RunRequest = { ...june, frequency: 'monthly', from: day('2026-06-01'), to: day('2026-06-30'), payDate: day('2026-06-30') };
   const terms = [{ ...steady.terms[0]!, payCycle: 'monthly' as const, agreedWeek }];
   assert.match(refusal({ ...steady, terms, leave: annual('2026-06-15') }, month), /more than four weeks/);
+  const settledHours = [{ ...steady.terms[0]!, payCycle: 'monthly' as const }];
+  const past = { ...steady.past, records: [{ id: 'o', date: day('2026-05-02'), overtime: true }] };
+  assert.match(refusal({ ...steady, terms: settledHours, past, leave: annual('2026-06-15') }, month), /with recent overtime/);
 });
 
 test('a break of up to two weeks with no working day in it joins two holidays', () => {

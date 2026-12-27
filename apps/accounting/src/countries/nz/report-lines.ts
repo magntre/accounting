@@ -40,6 +40,7 @@ const rows: Record<AccountType, Row[]> = {
     ['bank', '31', 'Cash and deposits', { turnedKey: 'current_loans' }],
     ['other_current_assets', '32', 'Other current assets'],
     ['tax_refundable', '32', 'Inland Revenue refund owing', { turnedKey: 'tax_payable' }],
+    ['tax_unpaid_debit', '32', 'GST on unpaid bills and invoices, not claimed or owed yet', { turnedKey: 'tax_unpaid_credit' }],
     ['current_account_asset', '32', "Owners' current account (owed to the business)", {
       movementBox: '58',
       turnedKey: 'current_account_liability',
@@ -61,6 +62,7 @@ const rows: Record<AccountType, Row[]> = {
     ['current_loans', '46', 'Current loans'],
     ['other_current_liabilities', '47', 'Other current liabilities'],
     ['tax_payable', '47', 'Inland Revenue (owed)', { turnedKey: 'tax_refundable' }],
+    ['tax_unpaid_credit', '47', 'GST on unpaid bills and invoices, not claimed or owed yet', { turnedKey: 'tax_unpaid_debit' }],
     ['current_account_liability', '47', "Owners' current account (owed by the business)", {
       movementBox: '58',
       turnedKey: 'current_account_asset',
@@ -89,7 +91,7 @@ export const reportLines: ReportLines = {
     payable: { liability: 'payables' },
     bank: { asset: 'bank', liability: 'current_loans' },
     tax: { asset: 'tax_refundable', liability: 'tax_payable' },
-    tax_pending: { asset: 'tax_refundable', liability: 'tax_payable' },
+    tax_pending: { asset: 'tax_unpaid_debit', liability: 'tax_unpaid_credit' },
   },
   defaults: {
     asset: 'other_current_assets',

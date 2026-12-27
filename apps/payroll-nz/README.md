@@ -179,9 +179,10 @@ The file works as the employees file does, with this first line. The
 employments are imported first.
 
 ```
-employee,role,start,dated,pay_fixed_by,rate,rate_per,pay_cycle,work_pattern,week_days,day_hours,agreed_by,agreed_on,holiday_region
+employee,role,start,dated,pay_fixed_by,rate,rate_per,overtime_rate,pay_cycle,work_pattern,week_days,day_hours,agreed_by,agreed_on,holiday_region
 ```
 
+A file without the `overtime_rate` column is refused: add it with `none`.
 `employee`, `role` and `start` name an employment as it is on record. `dated` is
 the day the terms apply from, inside that employment. Terms are never changed or
 removed: a change is another row with its own `dated`, which may be earlier than
@@ -194,6 +195,7 @@ in one form, which may not be the one imported.
 | `pay_fixed_by` | what the agreement fixes pay by: `hour-or-piece`, `day`, `week` or `other` |
 | `rate` | dollars and cents, more than 0 and at most 9999999.99 |
 | `rate_per` | `hour`, `day`, `week`, `fortnight`, `four-weeks`, `month` or `year`; `hour` goes with `hour-or-piece` and no other, and piece rates are not taken yet |
+| `overtime_rate` | dollars and cents paid for an hour of overtime, more than 0 and at most 9999999.99, or `none`; only with `rate_per` `hour`. It is the rate itself, not an addition to `rate` |
 | `pay_cycle` | `weekly`, `fortnightly`, `four-weekly` or `monthly` |
 | `work_pattern` | the days worked, `mon` to `sun`, each once with its hours (more than 0, at most 24, two decimals), such as `mon=8 tue=7.5`, or `not-specified` |
 | `week_days` | the days in the agreed working week, up to 7 with two decimals, or `none` |
@@ -450,10 +452,19 @@ the run lists it, so that whoever approves the run sees who is left out. The run
 is refused as a whole, saying why and, where it is one person’s case, who, while
 anything in it
 is waiting for approval or is not worked out yet: the regional
-anniversary day, overtime, pay other than by the hour and hours that are not whole minutes. It takes no other deductions, and
+anniversary day, pay other than by the hour and hours that are not whole minutes. It takes no other deductions, and
 whoever asks for it says whether the regional anniversary day of anyone paid
 falls in the period. The employer’s KiwiSaver contribution is worked out on top
 of the pay: terms cannot yet say that it is included.
+
+Overtime hours are paid at the `overtime_rate` of the terms in force on the
+day, on a payslip line of their own; a run with overtime on a day whose terms
+give none is refused: import terms that give one, dated after those on record and
+no later than that day. On a public holiday worked, overtime is paid at time and a
+half of that rate. A day of paid leave or a public holiday not worked takes the
+hours of the work pattern at the ordinary rate: overtime the person would have
+worked that day, which section 9 of the Holidays Act puts into relevant daily
+pay, is not known to the app and has to be paid by hand.
 
 ### Public holidays
 
@@ -512,14 +523,20 @@ The pay is worked out as section 21 sets out, from the pay of the 364 days befor
 the period (52 pays of a weekly payroll), or since the employment started, which
 have to be on record in full.
 Ordinary weekly pay is the agreed week at the rate where the terms give both
-`week_days` and `day_hours`, else that of the last four weeks. The days share
+`week_days` and `day_hours`, else that of the last four weeks. Overtime counts
+in ordinary weekly pay only where it is a regular part of pay (section 8(1)),
+which the app cannot judge. So where overtime was paid in the four weeks to the
+end of the last pay period, or in that period if it is longer, it takes the
+greater of the agreed week and the four-week figure, a method the Act does not
+give. Overtime paid before the switch is not seen. The days share
 the amount equally, the last one taking what does not
 divide.
 
 A run is refused unless the agreement under section 27(1)(a) is on record, made
 by the first day of the holidays. It is also refused for any unpaid leave on
 record, for leave in an employment that continues another, for part days, and
-for a period longer than four weeks where no hours are agreed.
+for a period longer than four weeks where no hours are agreed or overtime was
+paid lately.
 
 Days of annual holidays with no working day between them that is not a public
 holiday are one holiday, also when another run paid some of them. A break of more

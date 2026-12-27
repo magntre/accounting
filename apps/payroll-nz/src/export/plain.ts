@@ -63,12 +63,13 @@ export const plainFiles: PlainFile[] = [
       ['rate', 'Dollars.'],
       ['per', 'What the rate is for: hour, day, week, fortnight, four-weeks, month or year.'],
       ['pay cycle', 'weekly, fortnightly, four-weekly or monthly.'],
+      ['overtime rate', 'Dollars an hour of overtime, or empty.'],
       ['work pattern', 'The days worked, as given.'],
       ['holiday region', 'Whose anniversary day is a public holiday.'],
     ],
     values: [],
     query: `SELECT e.code, e.name, m.role, t.dated::text, t.rate_cents::text AS rate, t.rate_per AS per, t.pay_cycle AS cycle,
-        t.work_pattern AS pattern, t.holiday_region AS region FROM terms t ${ofEmployment}
+        t.overtime_rate_cents::text AS overtime, t.work_pattern AS pattern, t.holiday_region AS region FROM terms t ${ofEmployment}
       WHERE t.tenant_id = $1 ORDER BY e.code, m.role, t.dated`,
     row: (row) => [
       ...named(row),
@@ -76,6 +77,7 @@ export const plainFiles: PlainFile[] = [
       { number: dollars({ minor: BigInt(text(row['rate'])), currency: 'NZD' }) },
       text(row['per']),
       text(row['cycle']),
+      row['overtime'] === null ? '' : { number: dollars({ minor: BigInt(text(row['overtime'])), currency: 'NZD' }) },
       text(row['pattern']),
       text(row['region']),
     ],

@@ -22,7 +22,10 @@ const page = (lines: AccountLine[], changed: Partial<AccountLinesPage> = {}): Ac
 });
 
 test('a line is named by its kind, and by its key when the kind is not known', () => {
-  assert.equal(accountLinesView(page([], { closedThrough: '2026-09-30' })).closed, 'The books are closed through 30 Sep 2026. An owner can reopen them.');
+  const shut = accountLinesView(page([], { closedThrough: '2026-09-30' }));
+  assert.ok(shut.title.endsWith('The books are closed through 30 Sep 2026. An owner can open them again.'), shut.title);
+  assert.equal(shut.closed, '');
+  assert.equal(accountLinesView(page([], { closedThrough: '2026-02-28' })).closed, 'The books are closed through 28 Feb 2026. An owner can open them again.');
   const view = accountLinesView(page([line({ kind: 'bank' }), line({ entryId: 'f' })]));
   assert.deepEqual(view.rows.map(({ what }) => what), ['Bank line', 'invoice:7']);
   assert.equal(view.caption, 'Amounts in NZD');

@@ -12,7 +12,7 @@ export default defineConfig({
   retries: 0,
   workers: 4,
   timeout: 15_000,
-  globalTimeout: 60_000,
+  globalTimeout: 90_000,
   reporter: 'list',
   use: {
     baseURL: 'https://pages:8443',

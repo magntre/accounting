@@ -12,6 +12,7 @@ import { taxReturnPreview } from '../../src/tax/returns.ts';
 import { addCredit, planCredit } from '../../src/documents/credits.ts';
 import { undoCredit } from '../../src/documents/credit-undo.ts';
 import { refundThroughGateway, undoOtherPayment, undoRefund } from '../../src/documents/paid-other.ts';
+import { setOff } from '../../src/documents/set-off.ts';
 import { listItems, removeItem } from '../../src/documents/open-items.ts';
 import { documentDetail, documentList } from '../../src/documents/pages.ts';
 import { heldAt } from '../../src/reports/fx-position.ts';
@@ -185,6 +186,9 @@ test('a paid sent invoice is credited and refunded out of the gateway clearing a
   await inTenant(`UPDATE postings SET state = 'booked', entry_id = id::text
     WHERE id IN (SELECT posting_id FROM credit_notes WHERE number = 'CN-3') AND state = 'pending'`);
   assert.ok((await actions()).includes('refund'));
+  await takenBack();
+  assert.equal(await refusal({}), 'not_booked');
+  await inTenant(`UPDATE postings SET state = 'refused' WHERE kind = 'reversal' AND state = 'pending'`);
   assert.equal(await refusal({ amount: '23001' }), 'outstanding');
   assert.equal(await refusal({ account: '200' }), 'account');
   const booked = await refund();
@@ -455,6 +459,9 @@ test('a credit note entered by mistake is undone, and nothing counts it from the
   assert.equal(await settled(), '2026-07-10');
   const lines = async () => server.withTenant(tenant, (client) => openDocuments(client, tenant, [{ amount: '1', document: wrong }]));
   assert.deepEqual(await lines(), []);
+  const waiting = (await documentDetail(server, tenant, 'invoice', wrong, () => true))!;
+  assert.deepEqual(waiting.credits.map(({ number, undoing }) => [number, undoing]), [['CN-U1', undefined], ['CN-U2', true]]);
+  assert.ok(waiting.actions.includes('undo_credit'));
   await book();
   assert.equal(await settled(), null);
   assert.equal(BigInt(await pendingAt()) - BigInt(pendingBefore), 13043n);
@@ -464,9 +471,12 @@ test('a credit note entered by mistake is undone, and nothing counts it from the
   assert.deepEqual([await owed('2026-07-15'), await owed('2026-07-16')], [undefined, '100000']);
   const detail = (await documentDetail(server, tenant, 'invoice', wrong, () => true))!;
   assert.deepEqual(detail.credits.map(({ number }) => number), ['CN-U1']);
+  assert.deepEqual(detail.history.filter(({ what }) => what === 'credit_undone').map(({ name, by, amount }) => [name, by !== null, amount!.amount]), [['CN-U2', true, '100000']]);
+  assert.ok(!(await documentDetail(server, tenant, 'invoice', wrong, () => false))!.actions.includes('undo_credit'));
 
   assert.deepEqual(await undo(first), { id: first });
   await book();
+  assert.ok(!(await documentDetail(server, tenant, 'invoice', wrong, () => true))!.actions.includes('undo_credit'));
   await make('CN-U1', '15000');
 
   const [moved, posted, later] = [randomUUID(), randomUUID(), randomUUID()];
@@ -560,4 +570,71 @@ test('a credit on a paid foreign bill books the GST given back at the rate of th
   ]);
   assert.deepEqual(await inTenant(`SELECT tax::int, gross::int, home_tax::int, home_gross::int FROM tax_dues
     WHERE tax_row_id = '${row}' AND kind = 'adjustment'`), [{ tax: 300, gross: 300, home_tax: 500, home_gross: 500 }]);
+});
+
+test('a refund of a foreign invoice is saved with the home value it gives back, which only the database can refuse', async () => {
+  const [{ id: abroad }] = (await inTenant(`SELECT id FROM documents WHERE number = 'INV-USD'`)) as [{ id: string }];
+  await inTenant(`INSERT INTO accounts (tenant_id, id, code, name, type, role)
+    VALUES ('${tenant}', '${randomUUID()}', '840', 'x', 'expense', 'fx_result')`);
+  const code = async (amount: number, part: object) => {
+    const line = randomUUID();
+    await inTenant(`INSERT INTO bank_lines (tenant_id, id, bank_account_id, upload_id)
+      SELECT tenant_id, '${line}', bank_account_id, id FROM bank_uploads LIMIT 1`);
+    await inTenant(`INSERT INTO bank_line_versions (tenant_id, line_id, bank_account_id, number, line_date, amount, currency,
+        description) SELECT tenant_id, id, bank_account_id, 1, '2026-07-12', ${amount}, 'NZD', 'x'
+      FROM bank_lines WHERE id = '${line}'`);
+    const saved = await saveCoding(server, tenant, line, [{ document: abroad, ...part }] as never, { ...context, maxAgeDays: 40 });
+    assert.ok('id' in saved, JSON.stringify(saved));
+    await postingStore(server, tenant).settle(saved.id, { state: 'booked', entryId: saved.id });
+  };
+  const credited = async (number: string) => {
+    const credit = { ...note, id: randomUUID(), number, date: '2026-07-12', lines: [{ line: 1, gross: '1111' }] };
+    assert.equal(await addCredit(server, tenant, 'invoice', abroad, credit, context), 'saved');
+  };
+  await credited('CN-USD-2');
+  await code(14000, { amount: '140.00', settles: '88.89' });
+  await credited('CN-USD-3');
+  await code(-2000, { amount: '-20.00', settles: '-11.11' });
+  assert.deepEqual(await inTenant(`SELECT amount::int, home_released::int FROM allocations
+    WHERE document_id = '${abroad}' ORDER BY amount DESC`),
+    [{ amount: 8889, home_released: 14815 }, { amount: -1111, home_released: -1852 }]);
+});
+
+test('a set-off in another currency keeps what each bill gives up and books the difference, which only the database holds', async () => {
+  const [bill, billed] = [randomUUID(), randomUUID()];
+  const [{ id: credited }] = (await inTenant(`SELECT id FROM documents WHERE number = 'B-USD'`)) as [{ id: string }];
+  await inTenant(`INSERT INTO documents (tenant_id, id, kind, number, party, document_date, currency)
+    VALUES ('${tenant}', '${bill}', 'bill', 'B-USD-2', 'Example Supplies', '2026-07-02', 'USD')`);
+  await inTenant(`INSERT INTO bill_drafts (tenant_id, id, lines, created_at, approved_at)
+    VALUES ('${tenant}', '${bill}', '[]', now(), now())`);
+  await inTenant(`INSERT INTO document_lines (tenant_id, document_id, position, account_id, net, tax, gross, home_net, home_tax, home_gross)
+    SELECT tenant_id, '${bill}', 1, id, 5000, 750, 5750, 8696, 1304, 10000 FROM accounts WHERE code = '400'`);
+  await inTenant(`INSERT INTO tax_rows (tenant_id, id, document_id, registration_id, position, direction, code,
+      supply_info, currency, net, tax, gross, home_net, home_tax, home_gross)
+    SELECT tenant_id, '${randomUUID()}', '${bill}', id, 1, 'purchase', 'standard_purchase', 'held', 'USD',
+      5000, 750, 5750, 8696, 1304, 10000 FROM tax_registrations`);
+  await inTenant(`INSERT INTO postings (tenant_id, id, kind, external_id, posting_date)
+    VALUES ('${tenant}', '${billed}', 'bill', 'acc:bill/${bill}/1', '2026-07-02')`);
+  await inTenant(`UPDATE postings SET state = 'booked', entry_id = id::text WHERE id = '${billed}'`);
+  const match = randomUUID();
+  await inTenant(`INSERT INTO bank_matches (tenant_id, id, posting_id)
+    SELECT tenant_id, '${match}', posting_id FROM invoice_payments WHERE payment_id = 'p-usd'`);
+  await inTenant(`INSERT INTO allocations (tenant_id, match_id, position, document_id, amount, home_released)
+    VALUES ('${tenant}', '${match}', 1, '${credited}', 11500, 19167)`);
+  const asked = { id: randomUUID(), date: '2026-07-12', from: credited, amount: '2300' };
+  assert.deepEqual(await setOff(server, null, tenant, bill, asked, context), { id: asked.id });
+  const booked = await inTenant(`SELECT a.code, l.side, l.amount::int, l.currency FROM bank_matches m
+    JOIN posting_lines l ON l.tenant_id = m.tenant_id AND l.posting_id = m.posting_id
+    JOIN accounts a ON a.tenant_id = l.tenant_id AND a.id = l.account_id
+    WHERE m.id = '${asked.id}' ORDER BY l.position`);
+  assert.deepEqual(booked.map(({ code, side, amount, currency }) => `${side} ${code} ${amount} ${currency}`), [
+    'debit 800 2300 USD', 'credit 830 522 NZD', 'debit 820 522 NZD', 'credit 800 2300 USD',
+    'debit 630 167 NZD', 'credit 840 167 NZD',
+  ]);
+  assert.deepEqual(await inTenant(`SELECT amount::int, home_released::int FROM allocations
+    WHERE match_id = '${asked.id}' ORDER BY position`),
+    [{ amount: 2300, home_released: 4000 }, { amount: -2300, home_released: -3833 }]);
+  assert.deepEqual(await inTenant(`SELECT net::int, tax::int, home_net::int, home_tax::int FROM tax_dues
+    WHERE posting_id = (SELECT posting_id FROM bank_matches WHERE id = '${asked.id}')`),
+    [{ net: 2000, tax: 300, home_net: 3478, home_tax: 522 }]);
 });

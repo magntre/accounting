@@ -117,7 +117,7 @@ test('a document without tax only leaves its account, and a bill warns before it
   ]);
   const result = judged(-115000n, [{ document: 'bill', amount: '-1150.00' }]);
   assert.ok('warnings' in result);
-  assert.match(result.warnings[0], /supply information/);
+  assert.match(result.warnings[0], /^The GST of bill .+ is not claimed until you have its tax invoice$/);
 });
 
 test('a payment of the wrong way, too large, twice, unknown or without its role is refused', () => {
@@ -186,6 +186,33 @@ test('refunding what a credit left owed on a USD invoice gives back the value an
   assert.ok(!('refused' in result));
   assert.equal(result.released, -19166n);
   assert.deepEqual(result.dues.map(({ tax, gross, home }) => [tax, gross, home?.tax, home?.gross]), [[-1500n, -11500n, -2500n, -19166n]]);
+});
+
+test('part refunds of a credited USD invoice each take their share of what is owed back', () => {
+  const none = { gross: 0n, tax: 0n, dueGross: 38333n, dueTax: 5000n };
+  const cent = { gross: 2n, tax: 0n, dueGross: 38333n, dueTax: 5000n };
+  const refunds = (gross: bigint, home: typeof none, amounts: bigint[]) => {
+    const line = { taxRow: 'row', gross, tax: 0n, dueGross: 23000n, dueTax: 3000n, supplyInfo: null, home };
+    let document: OpenDocument = { ...invoice, currency: 'USD', paid: 23000n, released: 38333n, lines: [line] };
+    return amounts.map((amount) => {
+      const result = judgeAllocation(amount, document, { currency: 'USD', country: newZealand, registered: true });
+      assert.ok(!('refused' in result));
+      const [due] = result.dues;
+      const [held] = document.lines;
+      const dueHome = { dueGross: held.home!.dueGross + due.home!.gross, dueTax: held.home!.dueTax + due.home!.tax };
+      const next = { ...held, dueGross: held.dueGross + due.gross, dueTax: held.dueTax + due.tax, home: { ...held.home!, ...dueHome } };
+      document = { ...document, paid: document.paid + result.amount, released: document.released! + result.released!, lines: [next] };
+      return [result.released, due.home!.gross, due.home!.tax];
+    });
+  };
+  assert.deepEqual(refunds(0n, none, [-10000n, -13000n]), [
+    [-16667n, -16667n, -2173n],
+    [-21666n, -21666n, -2827n],
+  ]);
+  assert.deepEqual(refunds(1n, cent, [-10000n, -12999n]), [
+    [-16666n, -16666n, -2173n],
+    [-21665n, -21665n, -2827n],
+  ]);
 });
 
 test('money out refunds what an invoice was paid above what it holds, and takes its tax back', () => {

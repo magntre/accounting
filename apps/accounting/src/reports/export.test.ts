@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { AccountLinesPage, Owed, ProfitAndLoss, TrialBalance } from '../../../../libs/api/src/routes.ts';
+import type { BalanceSheet, AccountLinesPage, Owed, ProfitAndLoss, TrialBalance } from '../../../../libs/api/src/routes.ts';
 import { writeCsv } from '../csv.ts';
-import { accountLinesCsv, generalLedgerCsv, owedCsv, profitAndLossCsv, trialBalanceCsv } from './export.ts';
+import { accountLinesCsv, generalLedgerCsv, owedCsv, profitAndLossCsv, balanceSheetCsv, trialBalanceCsv } from './export.ts';
 import type { GeneralLedger } from './general-ledger.ts';
 
 const unsettled = { count: 0, postings: [] };
@@ -155,11 +155,22 @@ test('a final report with nothing to list and nothing waiting is the header alon
   assert.equal(trialBalanceCsv(empty), 'code,name,type,currency,debit,credit,note\r\n');
 });
 
+test('a closed statement still says what can move its figures', () => {
+  const zero = { amount: { amount: '0', currency: 'NZD' }, earlier: null, change: null };
+  const held = { code: '200', name: 'Abroad', currency: 'USD', yearEarlier: false, debit: { amount: '1', currency: 'USD' }, credit: null };
+  const report = { date: '2026-03-31', currency: 'NZD', sections: [], difference: zero, unconverted: [held], converted: [], unsettled, final: false, closedThrough: '2026-09-30', oneMoment: true };
+  assert.match(balanceSheetCsv(report as unknown as BalanceSheet), /not final: a rate can be added or corrected later; the books are closed through 2026-09-30/);
+});
+
 test('a report inside a close says so, after what it still waits for', () => {
-  const report = { unsettled: { count: 1, postings: [held('refused')] }, final: false, closedThrough: '2026-09-30', oneMoment: true, accounts: [], totals: [] } as unknown as TrialBalance;
+  const report = { date: '2026-10-01', unsettled: { count: 1, postings: [held('refused')] }, final: false, closedThrough: '2026-09-30', oneMoment: true, accounts: [], totals: [] } as unknown as TrialBalance;
   assert.equal(
     trialBalanceCsv(report).split('\r\n')[1],
-    ',,,,,,1 posting up to this date was refused by the ledger; not final: the ledger can still take entries for this period; the books are closed through 2026-09-30; an owner can reopen them',
+    ',,,,,,1 posting up to this date was refused by the ledger; not final: the ledger can still take entries for this period; the books are closed through 2026-09-30; an owner can open them again',
+  );
+  assert.equal(
+    trialBalanceCsv({ ...report, date: '2026-03-31' }).split('\r\n')[1],
+    ',,,,,,1 posting up to this date was refused by the ledger; the books are closed through 2026-09-30; an owner can open them again',
   );
 });
 

@@ -1,11 +1,15 @@
-import { Component, inject, resource } from '@angular/core';
+import { Component, computed, ElementRef, inject, Injector, resource, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { focusAfterRender } from '../../../../../libs/web/src/focus.ts';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { bankAccounts } from '../bank/bank-api.ts';
 import { chart, failure, readOpening } from '../books/books-api.ts';
 import { API } from '../services.ts';
 import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 import { firstSteps, unfinished } from './first-steps.ts';
+import { saveSummaryLayout, summaryLayout } from './layout-api.ts';
+import { ArrangeComponent } from './widgets/arrange.component.ts';
+import { arranged, placed, toSave, type Arranged } from './widgets/arrange.ts';
 import { InTheBankComponent } from './widgets/in-the-bank.component.ts';
 import { ProfitWidgetComponent } from './widgets/profit.component.ts';
 import { visibleWidgets } from './widgets/registry.ts';
@@ -18,9 +22,12 @@ const unread = (error: unknown) => {
 
 @Component({
   selector: 'app-summary',
-  imports: [NoticeComponent, RouterLink, PageComponent, WhatWaitsComponent, InTheBankComponent, ProfitWidgetComponent],
+  imports: [NoticeComponent, RouterLink, PageComponent, WhatWaitsComponent, InTheBankComponent, ProfitWidgetComponent, ArrangeComponent],
   template: `
     <app-page heading="Summary">
+      @if (layout.hasValue() && !draft()) {
+        <button action type="button" class="arrange" (click)="start()">Arrange this page</button>
+      }
       @if (steps.error()) {
         <app-notice wrong>We could not read your first steps.</app-notice>
         <button type="button" (click)="steps.reload()">Try again</button>
@@ -45,18 +52,25 @@ const unread = (error: unknown) => {
           </table>
         </section>
       }
+      @if (layout.error()) {
+        <app-notice wrong>We could not read how you arranged this page.</app-notice>
+        <button type="button" (click)="layout.reload()">Try again</button>
+      }
     </app-page>
+    @if (draft(); as list) {
+      <app-arrange [list]="list" [busy]="busy()" [failed]="failed()" (changed)="draft.set($event)" (save)="save(list)" (cancel)="close()" (usual)="save(null)" />
+    }
     <div class="widgets">
-      @for (widget of shown; track widget.id) {
+      @for (widget of shown(); track widget.id) {
         @switch (widget.id) {
           @case ('what-waits') {
-            <app-what-waits [class.full]="widget.size === 'full'" [heading]="widget.title" />
+            <app-what-waits [style.--across]="widget.across" [style.--row]="widget.row" [heading]="widget.title" />
           }
           @case ('in-the-bank') {
-            <app-in-the-bank [class.full]="widget.size === 'full'" [heading]="widget.title" />
+            <app-in-the-bank [style.--across]="widget.across" [style.--row]="widget.row" [heading]="widget.title" />
           }
           @case ('profit') {
-            <app-profit-widget [class.full]="widget.size === 'full'" [heading]="widget.title" />
+            <app-profit-widget [style.--across]="widget.across" [style.--row]="widget.row" [heading]="widget.title" />
           }
         }
       }
@@ -81,15 +95,24 @@ const unread = (error: unknown) => {
       .widgets {
         grid-template-columns: repeat(2, minmax(0, 1fr));
       }
-      .full {
-        grid-column: 1 / -1;
+      .widgets > * {
+        grid-column: var(--across);
+        grid-row: var(--row);
       }
     }
   `,
 })
 export class SummaryComponent {
   readonly #api = inject(API);
-  protected readonly shown = visibleWidgets(() => true);
+  readonly #host = inject<ElementRef<HTMLElement>>(ElementRef);
+  readonly #injector = inject(Injector);
+  readonly #known = visibleWidgets(() => true);
+  protected readonly layout = resource({ loader: () => summaryLayout(this.#api) });
+  protected readonly draft = signal<Arranged[] | undefined>(undefined);
+  protected readonly busy = signal(false);
+  protected readonly failed = signal(false);
+  readonly #saved = computed(() => (this.layout.hasValue() ? this.layout.value() : null));
+  protected readonly shown = computed(() => (this.layout.status() === 'loading' ? [] : placed(this.draft() ?? arranged(this.#saved(), this.#known))));
   protected readonly unfinished = unfinished;
   protected readonly steps = resource({
     loader: async () => {
@@ -97,4 +120,28 @@ export class SummaryComponent {
       return firstSteps(accounts, opening, banks);
     },
   });
+
+  protected start(): void {
+    this.failed.set(false);
+    this.draft.set(arranged(this.#saved(), this.#known));
+  }
+
+  protected close(): void {
+    this.draft.set(undefined);
+    focusAfterRender(this.#host.nativeElement, '.arrange', this.#injector);
+  }
+
+  protected async save(list: Arranged[] | null): Promise<void> {
+    this.busy.set(true);
+    this.failed.set(false);
+    try {
+      this.layout.set(await saveSummaryLayout(this.#api, list ? toSave(list, this.#saved()) : []));
+      this.close();
+    } catch (error) {
+      failure(error);
+      this.failed.set(true);
+    } finally {
+      this.busy.set(false);
+    }
+  }
 }

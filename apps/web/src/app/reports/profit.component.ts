@@ -4,9 +4,9 @@ import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts
 import { API, SESSION } from '../services.ts';
 import { profitView } from './profit-view.ts';
 import { ReportStore } from './report-state.ts';
-import { dayAsked, periodAsked, reportProblem, today } from './report-texts.ts';
+import { dayAsked, periodAsked, reportProblem, today, worthRetrying } from './report-texts.ts';
 import type { ApiError } from '../api.ts';
-import { profitAndLoss, profitExport, type ProfitAsked } from './reports-api.ts';
+import { generalLedgerExport, profitAndLoss, profitExport, type ProfitAsked } from './reports-api.ts';
 import { StatementComponent } from './statement.component.ts';
 import { BusinessNameComponent } from './business-name.component.ts';
 import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
@@ -45,11 +45,13 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
         @case ('failed') {
           <app-notice wrong>
             {{ problem(now.error) }}
-            @if (now.error.requestId) {
+            @if (now.error.requestId && worthRetrying(now.error)) {
               Reference: {{ now.error.requestId }}
             }
           </app-notice>
-          <p><button type="button" (click)="store.load(asked)">Try again</button></p>
+          @if (worthRetrying(now.error)) {
+            <p><button type="button" (click)="store.load(asked)">Try again</button></p>
+          }
         }
         @case ('ready') {
           @let view = shown()!;
@@ -77,6 +79,7 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
           <p class="actions no-print">
             <button type="button" (click)="print()">Print</button>
             <a [href]="file(period)" download>Download CSV</a>
+            <a [href]="ledgerFile(period)" download>Download general ledger (CSV)</a>
           </p>
         }
       }
@@ -102,7 +105,9 @@ export class ProfitComponent implements OnChanges {
     return now.kind === 'ready' ? { ...this.asked, from: now.report.from, to: now.report.to } : this.asked;
   });
   protected readonly problem = (error: ApiError) => reportProblem(error, this.asked.from !== '');
+  protected readonly worthRetrying = worthRetrying;
   protected readonly file = profitExport;
+  protected readonly ledgerFile = generalLedgerExport;
   protected asked: ProfitAsked = { from: '', to: '', compare: false, byMonth: false };
 
   ngOnChanges(): void {

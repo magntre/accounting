@@ -10,7 +10,7 @@ import { annualLeaveOf } from './annual-leave.ts';
 import { within } from '../records/cells.ts';
 import { finalPayOf } from './final-pay.ts';
 import { holidaysOf } from './holidays.ts';
-import { rateAt, termsAt } from './day-pay.ts';
+import { rateAt, termsAt, hasHoursWorked, overtimeRateAt } from './day-pay.ts';
 import { minutesOf } from './minutes.ts';
 import { paidLeaveOf, type PaidByTheDay } from './paid-leave.ts';
 import type { Past } from './past.ts';
@@ -27,6 +27,7 @@ export type Terms = {
   readonly dated: CalendarDate;
   readonly rateCents: bigint;
   readonly ratePer: string;
+  readonly overtimeRateCents?: bigint;
   readonly payCycle: PayFrequency;
   readonly workPattern: string;
   readonly agreedWeek?: {
@@ -155,10 +156,11 @@ function payOf(employed: Employed, request: RunRequest, facts: RunFacts): PayWor
   const hours = inPeriod(employed.hours, request);
   const leave = inPeriod(employed.leave, request);
   if ([...hours, ...leave].some(({ approved }) => !approved)) return 'has hours or leave waiting for approval';
-  if (hours.some(({ overtimeHundredths }) => overtimeHundredths > 0n)) return 'has overtime, and no rate for it is kept';
   if ([...employed.hours, ...employed.leave].some(({ date }) => !termsAt(employed, date))) {
     return 'has hours or leave dated before any terms of employment';
   }
+  const unrated = hours.find(({ date, overtimeHundredths }) => overtimeHundredths > 0n && !termsAt(employed, date)!.overtimeRateCents);
+  if (unrated) return `has overtime on ${unrated.date} and the terms of that day give no overtime rate: import terms that give one, dated after those on record`;
   const paying = { request, today, switchesOn };
   const holidays = holidaysOf(employed, paying);
   if (typeof holidays === 'string') return holidays;
@@ -168,7 +170,7 @@ function payOf(employed: Employed, request: RunRequest, facts: RunFacts): PayWor
   if (typeof annualLeave === 'string') return annualLeave;
   const paidLeave = paidLeaveOf(employed, holidays, paying);
   if (typeof paidLeave === 'string') return paidLeave;
-  const worked = hours.filter(({ date, ordinaryHundredths }) => ordinaryHundredths > 0n && !holidays.dates.has(date));
+  const worked = hours.filter((one) => hasHoursWorked(one) && !holidays.dates.has(one.date));
   const ends = employed.ends && employed.ends <= to ? employed.ends : undefined;
   if (!ends && !worked.length && !holidays.lines.length && !paidLeave.length && !annualLeave.length) return undefined;
   const declared = employed.declarations
@@ -180,13 +182,14 @@ function payOf(employed: Employed, request: RunRequest, facts: RunFacts): PayWor
     rate === null ? [] : [{ receivedOn: received, deduct: notice(rate) }],
   );
   const earnings: readonly Earning[] = [
-    ...worked.map(({ date, ordinaryHundredths }) => ({
-      kind: 'time' as const,
-      name: employed.role,
-      workedOn: date,
-      minutes: minutesOf(ordinaryHundredths),
-      rate: rateAt(employed, date),
-    })),
+    ...worked.flatMap(({ date, ordinaryHundredths, overtimeHundredths }) => [
+      ...(ordinaryHundredths
+        ? [{ kind: 'time' as const, name: employed.role, workedOn: date, minutes: minutesOf(ordinaryHundredths), rate: rateAt(employed, date) }]
+        : []),
+      ...(overtimeHundredths
+        ? [{ kind: 'time' as const, name: `${employed.role}, overtime`, workedOn: date, minutes: minutesOf(overtimeHundredths), rate: overtimeRateAt(employed, date) }]
+        : []),
+    ]),
     ...holidays.lines,
     ...paidLeave,
     ...annualLeave,

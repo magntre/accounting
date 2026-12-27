@@ -30,9 +30,9 @@ export function accountLinesView(page: AccountLinesPage) {
   const smallest = amounted.some((sides) => sides.decimals === null) ? ', in the smallest unit where decimals are not known' : '';
   return {
     account: `${page.account.code} ${page.account.name}`,
-    title: `${formatDay(page.from, 0)} to ${formatDay(page.to, 0)}. ${standing(page, 'period')}`,
+    title: `${formatDay(page.from, 0)} to ${formatDay(page.to, 0)}. ${standing(page, page.to, 'period')}`,
     ...unsettledNotes(page.unsettled, 'the books'),
-    closed: closedNote(page),
+    closed: closedNote(page, page.to),
     before: balance(`Balance before ${formatDay(page.from, 0)}`, page.balanceBefore),
     atEnd: balance(`Balance at ${formatDay(page.to, 0)}`, page.balanceAtEnd).map((held) =>
       page.next === null ? held : { ...held, label: `${held.label} (lines in between are not shown yet)` },

@@ -64,10 +64,17 @@ test('a warning for tax without supply information and a hint for a sale', () =>
   const result = judged(-11500n, [{ ...purchase, supplyInfo: 'not_held' }]);
   assert.ok('rows' in result);
   assert.equal(result.rows[0].supplyInfo, 'not_held');
-  assert.match(result.warnings[0], /supply information/);
+  assert.equal(result.warnings[0], 'The GST is not claimed until you have the tax invoice');
   assert.deepEqual(result.hints, []);
   const sold = judged(11500n, [sale]);
   assert.match(('hints' in sold && sold.hints[0]) || '', /clearing account/);
+});
+
+test('a warning names its part only when the line is split', () => {
+  const unheld = { ...purchase, supplyInfo: 'not_held' };
+  const result = judged(-23000n, [unheld, unheld]);
+  assert.ok('warnings' in result);
+  assert.deepEqual(result.warnings, ['part 1: the GST is not claimed until you have the tax invoice', 'part 2: the GST is not claimed until you have the tax invoice']);
 });
 
 test('a purchase whose tax rounds to nothing may say whether supply information is held, and records nothing', () => {

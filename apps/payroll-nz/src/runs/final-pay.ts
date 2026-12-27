@@ -1,11 +1,11 @@
-import { addDays, addYears, type CalendarDate } from '../../../../libs/payroll-nz/src/run/dates.ts';
+import { addDays, addYears, daysFromTo, type CalendarDate } from '../../../../libs/payroll-nz/src/run/dates.ts';
 import { nzd } from '../../../../libs/payroll-nz/src/run/money.ts';
 import type { Payment } from '../../../../libs/payroll-nz/src/nz/calc/earnings.ts';
 import type { EarlierPay } from '../../../../libs/payroll-nz/src/nz/calc/extra-pay.ts';
 import { finalHolidayPay, type FinalPay } from '../../../../libs/payroll-nz/src/nz/calc/final-pay.ts';
-import { completedOn } from '../../../../libs/payroll-nz/src/nz/calc/leave-timing.ts';
+import { completedOn, leaveRulesFor } from '../../../../libs/payroll-nz/src/nz/calc/leave-timing.ts';
 import type { Earning } from '../../../../libs/payroll-nz/src/nz/calc/pay-run.ts';
-import { annualBalance, daysLeftAt, entitlementsBy, ordinaryWeekOf, previousPeriod } from './annual-leave.ts';
+import { annualBalance, daysLeftAt, entitlementsBy, ordinaryWeekOf, overtimeLately, previousPeriod } from './annual-leave.ts';
 import type { Employed } from './assemble.ts';
 import { dayNotWorked, hoursOfTheDay, otherwiseWorking, timingOf, type Paying, termsAt } from './day-pay.ts';
 import { holidayDates } from './holidays.ts';
@@ -100,14 +100,21 @@ function annualOf(employed: Employed, ends: CalendarDate, now: InThisPay, paying
   const publicHolidaysInLeave = holidaysAfter(employed, ends, left, paying);
   if (typeof publicHolidaysInLeave === 'string') return publicHolidaysInLeave;
   const ordinaryWeeklyPay = ordinaryWeekOf(terms);
+  const lastPayPeriod = previousPeriod(paying.request);
+  const window = leaveRulesFor(timingOf(employed, paying.request)).ordinaryPayWindowDays;
+  const overtime = overtimeLately(employed, lastPayPeriod, window);
+  if (overtime && daysFromTo(lastPayPeriod.from, lastPayPeriod.to) > window) {
+    return 'is paid for more than four weeks at a time with recent overtime: a run does not work out the holidays not taken yet';
+  }
   return {
     lastEntitledOn,
     publicHolidaysInLeave,
     untakenHolidays: {
       daysInHundredths: left,
       week: terms.agreedWeek,
-      lastPayPeriod: previousPeriod(paying.request),
+      lastPayPeriod,
       ...(ordinaryWeeklyPay && { ordinaryWeeklyPay }),
+      overtimeInTheLastFourWeeks: overtime,
       unpaidLeaveWeeks: { agreedToCount: 0n, notAgreed: 0n },
     },
   };

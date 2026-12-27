@@ -76,6 +76,7 @@ const written = (changes: Partial<GeneralLedgerLine>): GeneralLedgerLine => ({
 
 const report = (lines: GeneralLedgerLine[]): GeneralLedger => ({
   lines,
+  to: '2026-03-31',
   homeCurrency: 'NZD',
   unsettled: { count: 0, postings: [] },
   closedThrough: null,

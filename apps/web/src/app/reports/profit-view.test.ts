@@ -4,7 +4,7 @@ import { Api, ApiError } from '../api.ts';
 import type { ProfitAndLoss } from '../../../../../libs/api/src/routes.ts';
 import { profitView } from './profit-view.ts';
 import { reportProblem } from './report-texts.ts';
-import { profitAndLoss, profitExport } from './reports-api.ts';
+import { generalLedgerExport, profitAndLoss, profitExport } from './reports-api.ts';
 
 const money = (amount: string, currency = 'NZD') => ({ amount, currency });
 const figures = (amount: string) => ({ amount: money(amount), earlier: null, change: null });
@@ -34,7 +34,10 @@ const report: ProfitAndLoss = {
 
 test('sections that hold something are listed with their accounts and totals, and a loss keeps its sign', () => {
   const view = profitView(report, false);
-  assert.ok(profitView({ ...report, closedThrough: '2026-09-30' }, false).notes.includes('The books are closed through 30 Sep 2026. An owner can reopen them.'));
+  const shut = profitView({ ...report, closedThrough: '2026-09-30' }, false);
+  assert.ok(shut.title.endsWith('The books are closed through 30 Sep 2026. An owner can open them again.'), shut.title);
+  assert.ok(!shut.notes.includes('The books are closed through 30 Sep 2026. An owner can open them again.'));
+  assert.ok(profitView({ ...report, closedThrough: '2026-02-28' }, false).notes.includes('The books are closed through 28 Feb 2026. An owner can open them again.'));
   assert.deepEqual(
     view.rows.map((row) => `${row.kind} ${row.name} ${row.amount} ${row.code}`.trim()),
     [
@@ -214,4 +217,8 @@ test('a period the books cannot give says what to do', () => {
   assert.match(refused('too_many_months'), /12 months/);
   assert.match(refused('too_large_for_months'), /Untick/);
   assert.match(refused('no_months_in_imported_year'), /imported year/);
+});
+
+test('the general ledger is downloaded for the dates shown', () => {
+  assert.equal(generalLedgerExport({ from: '2025-04-01', to: '2026-03-31' }), '/api/reports/general-ledger/export?from=2025-04-01&to=2026-03-31');
 });

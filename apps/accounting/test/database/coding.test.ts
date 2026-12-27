@@ -606,16 +606,17 @@ test('a line that pays a bill stores what it paid and what fell due, until it is
   } while (next);
   assert.deepEqual(walked.sort(), reported.filter(({ kind }) => kind === 'bill').map(({ id }) => id).sort());
   await inTenant(`INSERT INTO documents (tenant_id, id, kind, number, party, document_date, currency)
-    VALUES ('${mine}', gen_random_uuid(), 'bill', 'Q-7%', 'Zed Supplies', '2025-04-02', 'NZD')`);
+    VALUES ('${mine}', gen_random_uuid(), 'bill', 'Q  7%', 'Zed  Supplies', '2025-04-02', 'NZD')`);
   await inTenant(`INSERT INTO document_lines (tenant_id, document_id, position, account_id, net, tax, gross)
     SELECT d.tenant_id, d.id, n, a.id, x, 0, x FROM documents d, accounts a, (VALUES (1, 100), (2, -100)) v(n, x)
-    WHERE d.number = 'Q-7%' AND a.code = '400'`);
+    WHERE d.number = 'Q  7%' AND a.code = '400'`);
   const numbers = async (wanted: Parameters<typeof documentList>[3]) =>
     (await documentList(server, mine, 'bill', wanted)).documents.map(({ number }) => number);
-  assert.deepEqual(await numbers({ search: 'q-7' }), []);
-  assert.deepEqual(await numbers({ search: 'q-7', show: 'paid' }), ['Q-7%']);
-  assert.deepEqual(await numbers({ search: 'zED sup', show: 'all' }), ['Q-7%']);
-  assert.deepEqual(await numbers({ search: '%', show: 'all' }), ['Q-7%']);
+  assert.deepEqual(await numbers({ search: 'q 7' }), []);
+  assert.deepEqual(await numbers({ search: 'q 7', show: 'paid' }), ['Q  7%']);
+  assert.deepEqual(await numbers({ search: 'zED sup', show: 'all' }), ['Q  7%']);
+  assert.deepEqual(await numbers({ search: '%', show: 'all' }), ['Q  7%']);
+  assert.deepEqual(await numbers({ search: ' zed   sup ', show: 'all' }), ['Q  7%']);
   assert.deepEqual(await numbers({ search: 'many', show: 'paid' }), []);
   const settled: string[] = [];
   let cursor: string | undefined;
@@ -624,7 +625,7 @@ test('a line that pays a bill stores what it paid and what fell due, until it is
     settled.push(...page.documents.map(({ number }) => number));
     cursor = page.next ?? undefined;
   } while (cursor);
-  assert.ok(settled.includes('Q-7%') && !settled.some((number) => number.startsWith('M')));
+  assert.ok(settled.includes('Q  7%') && !settled.some((number) => number.startsWith('M')));
 });
 
 test('a coding is saved only as the person was shown it, once, and in their name', async () => {

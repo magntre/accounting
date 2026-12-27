@@ -4,7 +4,7 @@ import { formatDay, formatFigure } from '../../../../../libs/web/src/format.ts';
 import { ApiError, type Api } from '../api.ts';
 import { typedAmount } from '../bank/parts-draft.ts';
 import { choices, type JournalChoices } from '../journals/journals-api.ts';
-import { payOther, planOtherPayment, refundInvoice, takeBackPayment, type Kind } from './documents-api.ts';
+import { payOther, planOtherPayment, refundInvoice, takeBackPayment, undoCreditNote, type Kind } from './documents-api.ts';
 import { booksNeedSentence } from '../missing-role-texts.ts';
 
 export type Stopped = { readonly said: string; readonly openDay?: string };
@@ -106,6 +106,24 @@ export function notTakenBack(error: ApiError, year: number, kind: Kind = 'purcha
     locked: `The books are closed on the day of this ${noun}. The reversal`,
     unsure: 'It may not have been taken back. Press the button again: it is only taken back once.',
   }, kind === 'sales' ? refundWords : words);
+}
+
+const creditWords: Record<string, string> = {
+  refunded: 'Money has been refunded or set off since this credit note. Take that back first.',
+  paid_since: 'A payment since this credit note counted on its GST. Take that payment back first.',
+  written_off: 'GST of this credit note is written off: undo the write-off first.',
+  not_booked: 'The books are still working on this credit note or one before it: try again shortly.',
+  conflicted: words.conflicted!,
+};
+
+export function notUndone(error: ApiError, year: number, credits: readonly { id: string; number: string }[]) {
+  const [first] = error.details;
+  const later = first?.code === 'later_credit' && credits.find(({ id }) => id === first.value);
+  return stopped(error, year, {
+    done: 'The credit note was not undone.',
+    locked: 'The books are closed on the day of this credit note. The reversal',
+    unsure: 'It may not have been undone. Press the button again: it is only undone once.',
+  }, later ? { later_credit: `Undo credit note ${later.number} first: it was entered after this one.` } : creditWords);
 }
 
 class Sends {
@@ -278,6 +296,12 @@ export class PaidOtherStore extends MoneyForm {
       await this.look(bill, decimals, year);
     }
     return sent;
+  }
+}
+
+export class UndoCreditStore extends Sends {
+  send(document: string, credit: string, year: number, kind: Kind, credits: readonly { id: string; number: string }[]): Promise<'done' | 'here'> {
+    return this.attempt((bookOn) => undoCreditNote(this.api, kind, document, credit, bookOn), (error) => notUndone(error, year, credits));
   }
 }
 

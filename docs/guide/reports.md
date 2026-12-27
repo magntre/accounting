@@ -34,12 +34,32 @@ Something with no due date is owed but never counted as overdue. **Owed by age**
 still needs a place for it, so it ages it from its own date. The page says so
 under the report, and the downloaded file in the note of its row.
 
+## The general ledger
+
+To take every entry of every account to your accountant, open **Profit**, show
+the dates you need and choose **Download general ledger (CSV)**. The file lists
+each line by date, with its account, description, contact, document, debit and
+credit. It covers the dates shown and has no opening balances: download the
+**Trial balance** of the day before for those. Read the **note** column
+before relying on it: it says if the figures are not final, if something is still
+waiting to be booked, and that the accounts were read one after another.
+
+A file holds at most 10,000 lines. For more, show shorter dates and download
+each in turn.
+
 ## Closed books
 
 A report whose last day is within [closed books](closing-the-books.md) says
 **The books are closed through** that day, under its title and in the downloaded
-file. An owner can reopen them, so this is not the same as **Final**, which a
-report says only when the ledger takes no more entries for its days.
+file. Such a report does not also say that the figures may still change, unless
+they rest on an exchange rate or an imported file, and then it says which. An
+owner can open the books again, so this is not the same as **Final**, which a
+report says only when the ledger takes no more entries for its days. A report
+that runs past the closed day still says its figures may change.
+
+GST on bills and invoices that are not paid yet, when GST is returned on
+payments, is on its own balance sheet line: **GST on unpaid bills and invoices,
+not claimed or owed yet**.
 
 ## Money in other currencies
 

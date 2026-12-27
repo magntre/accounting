@@ -33,6 +33,9 @@ test('the report says what its figures depend on', () => {
   const onTheWay = trialBalanceView({ ...report, unsettled: { count: 1, postings: [{ key: 'k', date: '2026-03-30', state: 'pending', refusal: null }] } });
   assert.deepEqual(onTheWay.warnings, []);
   assert.match(onTheWay.waiting, /^1 booking is still on the way/);
-  assert.equal(trialBalanceView({ ...report, closedThrough: '2026-09-30' }).closed, 'The books are closed through 30 Sep 2026. An owner can reopen them.');
+  const shut = trialBalanceView({ ...report, closedThrough: '2026-09-30' });
+  assert.ok(shut.title.endsWith('The books are closed through 30 Sep 2026. An owner can open them again.'), shut.title);
+  assert.equal(shut.closed, '');
+  assert.equal(trialBalanceView({ ...report, closedThrough: '2026-02-28' }).closed, 'The books are closed through 28 Feb 2026. An owner can open them again.');
   assert.match(trialBalanceView({ ...report, final: true, lockedThrough: '2026-03-31' }).title, /Final: the ledger takes no more entries for this day/);
 });

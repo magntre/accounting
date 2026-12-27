@@ -37,7 +37,7 @@ test('what will be booked is shown first, and booking sends the plan that was se
 test('nothing is sent while a part is unfinished, and a change drops the plan', async () => {
   const { entry, sent, ready } = await opened();
   await entry.go();
-  assert.deepEqual(ready().problems, ['Part 1: choose an account or a document.']);
+  assert.deepEqual(ready().problems, ['Choose an account or a document.']);
   assert.equal(sent.length, 1);
   entry.change(0, { pays: { account: '4000' } });
   await entry.go();
@@ -45,6 +45,8 @@ test('nothing is sent while a part is unfinished, and a change drops the plan', 
   assert.equal(ready().plan, undefined);
   entry.split();
   assert.equal(ready().parts[1]?.amount, '1.00');
+  await entry.go();
+  assert.deepEqual(ready().problems, ['Part 2: choose an account or a document.']);
   entry.remove(1);
   entry.remove(0);
   assert.equal(ready().parts.length, 1);
@@ -72,6 +74,11 @@ test('a reversal the books hold another entry for says nothing was taken back', 
 test('refusals name their part, and choices that are not as agreed stop the form', async () => {
   const refused = await opened((path) => (path.endsWith('plan') ? refusal(422, { code: 'unknown_account', row: 1 }, { code: 'sum' }) : undefined));
   refused.entry.change(0, { pays: { account: '1' } });
+  await refused.entry.go();
+  assert.deepEqual(refused.ready().problems, ['No account has this code.', 'The parts do not add up to the line.']);
+  refused.entry.split();
+  refused.entry.change(0, { amount: '4' });
+  refused.entry.change(1, { pays: { account: '1' }, amount: '1' });
   await refused.entry.go();
   assert.deepEqual(refused.ready().problems, ['Part 1: no account has this code.', 'The parts do not add up to the line.']);
   const wrong = await opened(() => [200, { ...choices, taxCodes: [{ code: 'x', label: 'x', reasons: [] }] }]);
@@ -115,18 +122,18 @@ test('a refused booking drops the plan, reads the choices again and says what ch
   current = { ...current, documents: [{ ...invoice, outstanding: money('400') }] };
   await entry.go();
   assert.equal(ready().plan, undefined);
-  assert.deepEqual(ready().problems, ['Part 1: this does not fit what is still owed on the document.']);
+  assert.deepEqual(ready().problems, ['This does not fit what is still owed on the document.']);
   assert.match(ready().parts[0]!.find, /INV-9.*4\.00 open$/);
   entry.change(0, { pays: { account: '4000' }, tax: 'standard_sale' });
   await entry.go();
   current = { ...current, accounts: [{ ...account, role: 'gateway_clearing' }] };
   save = refusal(400, { code: 'account', row: 1 });
   await entry.go();
-  assert.deepEqual(ready().problems, ['Part 1: this account takes only the tax code Outside GST.']);
+  assert.deepEqual(ready().problems, ['This account takes only the tax code Outside GST.']);
   entry.change(0, { tax: 'outside' });
   await entry.go();
   await entry.go();
-  assert.deepEqual(ready().problems, ['Part 1: this account cannot be used here.']);
+  assert.deepEqual(ready().problems, ['This account cannot be used here.']);
 });
 
 test('a payee and a note are sent with both steps, filled in from a line that reads the same, and a change drops the plan', async () => {
@@ -267,7 +274,7 @@ test('a missing rate names the currency to add, until something is changed', asy
   entry.change(0, { pays: { account: '4000' } });
   await entry.go();
   assert.deepEqual(ready().unrated, ['USD']);
-  assert.deepEqual(ready().problems, ['There is no exchange rate for this date. An owner adds it in Settings, Exchange rates.']);
+  assert.deepEqual(ready().problems, ['There is no USD exchange rate for this date. An owner adds it in Settings, Exchange rates.']);
   entry.describe({ note: 'later' });
   assert.equal(ready().unrated, undefined);
   await entry.go();

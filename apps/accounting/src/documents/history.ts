@@ -75,6 +75,13 @@ const rows = `WITH ${log} SELECT x.at, x.what, x.by, x.name, x.amount::text AS a
     ${found('credit_noted', 'c.id', 'ORDER BY e.seq')}
     WHERE c.tenant_id = $1 AND c.document_id = $2
     UNION ALL
+    SELECT r.created_at, 'credit_undone', e.by, c.number,
+      (SELECT sum(l.gross) FROM credit_lines l WHERE l.tenant_id = $1 AND l.credit_id = c.id), 4
+    FROM credit_notes c
+    JOIN postings r ON r.tenant_id = c.tenant_id AND r.reverses_posting_id = c.posting_id AND r.${stands}
+    ${found('undone', 'c.id', 'ORDER BY e.seq DESC')}
+    WHERE c.tenant_id = $1 AND c.document_id = $2
+    UNION ALL
     SELECT COALESCE(r.created_at, w.created_at), CASE WHEN r.id IS NULL THEN 'tax_written_off' ELSE 'tax_write_off_undone' END,
       e.by, CASE WHEN r.id IS NULL THEN w.reason END, d.home_tax, CASE WHEN r.id IS NULL THEN 4 ELSE 5 END
     FROM tax_write_offs w

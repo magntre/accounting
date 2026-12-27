@@ -9,14 +9,18 @@ type Words = (code: string, row?: number) => string | undefined;
 
 const missing = { pays: 'choose an account or a document', amount: 'enter an amount', settles: 'enter how much of the document this pays, in its own currency', tax: 'choose a tax code' };
 
-export function unfinishedText(unfinished: Unfinished, decimals: number): string {
+const sentence = (words: string, row: number | undefined) => (row === undefined ? `${words[0]!.toUpperCase()}${words.slice(1)}.` : `Part ${row}: ${words}.`);
+
+export function unfinishedText(unfinished: Unfinished, decimals: number, split: boolean): string {
   if ('left' in unfinished) {
     const { left } = unfinished;
     const figure = formatFigure(String(left < 0n ? -left : left), decimals);
     return `The parts do not add up to the line: ${figure} ${left < 0n ? 'too much' : 'is left'}.`;
   }
-  return `Part ${unfinished.row}: ${missing[unfinished.field]}.`;
+  return sentence(missing[unfinished.field], split ? unfinished.row : undefined);
 }
+
+const noRate = (currency = '') => `there is no ${currency && `${currency} `}exchange rate for this date. An owner adds it in Settings, Exchange rates`;
 
 const faults: Record<string, string> = {
   coded: 'this line is coded already',
@@ -40,7 +44,7 @@ const faults: Record<string, string> = {
   'tax-reason': 'choose the reason that goes with this tax code',
   supply_info: 'say whether the tax invoice is held for a purchase with tax, and leave it out otherwise',
   'not-registered': 'no tax code applies on this date',
-  no_rate: 'there is no exchange rate for this date. An owner adds it in Settings, Exchange rates',
+  no_rate: noRate(),
   unsettled: 'money that came into this account has not reached the books yet. Ask the person who runs the server',
   overdrawn: 'the account does not hold this much. Code the money that came into it first',
   too_large: 'this amount is too large to work out in NZ dollars',
@@ -113,15 +117,16 @@ export function outsideOnly({ registered, accounts, taxCodes }: CodingChoices, p
   };
 }
 
-function listed(error: ApiError, words: Words = () => undefined): string[] {
+function listed(error: ApiError, words: Words = () => undefined, split = true): string[] {
   return error.details.map(({ code, row, value }) => {
-    const fault = words(code, row) ?? (code === 'no_role' || code === 'no_tax_account' ? booksNeed(value) : Object.hasOwn(faults, code) ? faults[code]! : `the books do not take this (${code})`);
-    return row === undefined ? `${fault[0]!.toUpperCase()}${fault.slice(1)}.` : `Part ${row}: ${fault}.`;
+    const known = code === 'no_role' || code === 'no_tax_account' ? booksNeed(value) : Object.hasOwn(faults, code) ? faults[code]! : `the books do not take this (${code})`;
+    const fault = words(code, row) ?? (code === 'no_rate' ? noRate(value) : known);
+    return sentence(fault, split ? row : undefined);
   });
 }
 
-export function codingProblems(error: ApiError, saving: boolean, words?: Words): string[] {
-  const faulted = listed(error, words);
+export function codingProblems(error: ApiError, saving: boolean, words?: Words, split?: boolean): string[] {
+  const faulted = listed(error, words, split);
   if (faulted.length) return faulted;
   if (error.status === 403) return ['You are not allowed to code bank lines.'];
   if (saving && error.retryable) return ['It is not known whether the line was booked. Press Book again: a line is never booked twice.'];
