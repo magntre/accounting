@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Api, ApiError } from '../api.ts';
 import { codingProblems, differenceText, exchangeText, paidAbroadText, preparedPaidText, settledText } from './coding-texts.ts';
-import { EntryStore, payeeName, type EntryState } from './entry-state.ts';
+import { EntryStore, payeeName, type EntryState, type Typed } from './entry-state.ts';
 
 type Ready = Extract<EntryState, { kind: 'ready' }>;
 
@@ -10,14 +10,14 @@ const money = (amount: string) => ({ amount, currency: 'NZD' });
 const choices = { registered: false, taxCodes: [], accounts: [{ code: '4000', name: 'Sales' }], documents: [] };
 const plan = { plan: 'seen', date: '2026-03-12', amount: money('500'), entry: [{ code: '4000', name: 'Sales', side: 'credit', amount: money('500') }], tax: [], paid: [], warnings: [], hints: [], rate: null, contact: null, note: null };
 
-async function opened(answer: (path: string) => [number, unknown] | undefined = () => undefined, amount = 500n) {
+async function opened(answer: (path: string) => [number, unknown] | undefined = () => undefined, amount = 500n, typed = new Map<string, Typed>(), id = 'b') {
   const sent: [string, unknown][] = [];
   const api = new Api(async (path, init) => {
     sent.push([path, init.body ? JSON.parse(String(init.body)) : undefined]);
     const [status, body] = answer(path) ?? [200, path.endsWith('choices') ? choices : path.endsWith('plan') ? plan : { coding: { state: 'pending' } }];
     return new Response(JSON.stringify(body), { status });
   });
-  const entry = new EntryStore(api, { id: 'b', amount, currency: 'NZD', decimals: 2, text: 'Direct credit', date: '2026-03-12' });
+  const entry = new EntryStore(api, { id, amount, currency: 'NZD', decimals: 2, text: 'Direct credit', date: '2026-03-12' }, typed);
   await entry.load();
   return { entry, sent, ready: () => entry.state() as Ready };
 }
@@ -50,6 +50,43 @@ test('nothing is sent while a part is unfinished, and a change drops the plan', 
   entry.remove(1);
   entry.remove(0);
   assert.equal(ready().parts.length, 1);
+});
+
+test('what was typed on a line is there when it is opened again and on no other line, until it is booked', async () => {
+  const typed = new Map<string, Typed>();
+  const first = await opened(undefined, 500n, typed);
+  first.entry.change(0, { pays: { account: '4000' }, amount: '4' });
+  first.entry.describe({ payee: 'Vale', note: 'half' });
+  await first.entry.go();
+  const other = await opened(undefined, 500n, typed, 'c');
+  assert.deepEqual([other.ready().parts[0]?.amount, other.ready().payee, other.ready().note], ['5.00', undefined, '']);
+  const again = await opened(undefined, 500n, typed);
+  const { parts, payee, note, plan: seen } = again.ready();
+  assert.deepEqual([parts[0]?.pays, parts[0]?.amount, payee, note, seen], [{ account: '4000' }, '4', 'Vale', 'half', undefined]);
+  again.entry.change(0, { amount: '5' });
+  await again.entry.go();
+  assert.equal(await again.entry.go(), 'booked');
+  assert.equal(typed.size, 0);
+});
+
+test('a kept payment of a document says what is owed now', async () => {
+  const typed = new Map<string, Typed>();
+  const invoice = { id: 'i', kind: 'invoice', number: 'INV-9', party: 'A customer', date: '2026-03-01', outstanding: money('500') };
+  let current = { ...choices, documents: [invoice] };
+  const answer = (path: string): [number, unknown] | undefined => (path.endsWith('choices') ? [200, current] : undefined);
+  const first = await opened(answer, 500n, typed);
+  first.entry.change(0, { pays: { document: 'i' }, find: 'before' });
+  current = { ...current, documents: [{ ...invoice, outstanding: money('400') }] };
+  const again = await opened(answer, 500n, typed);
+  assert.match(again.ready().parts[0]!.find, /INV-9.*4\.00 open$/);
+});
+
+test('what was typed on a line that is no longer to code is dropped', async () => {
+  const typed = new Map<string, Typed>();
+  const { entry } = await opened((path) => (path.endsWith('plan') ? refusal(409, { code: 'coded' }) : undefined), 500n, typed);
+  entry.change(0, { pays: { account: '4000' } });
+  assert.equal(typeof (await entry.go()), 'object');
+  assert.equal(typed.size, 0);
 });
 
 test('a changed plan is looked at again, and a save with no answer can be pressed again', async () => {

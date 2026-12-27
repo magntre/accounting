@@ -22,6 +22,10 @@ the top of **Lines to code** leads there.
 6. Press **Show what will be booked**. Read the two sides of the entry.
 7. Press **Book**.
 
+What you type on a line is kept while you close it, open another line or read
+the list again. It is not saved: booking the line, or going to another page,
+drops it.
+
 Open a coded line to read what was booked, with its name and note.
 
 When the books are closed for the date of the line, **Show what will be booked**

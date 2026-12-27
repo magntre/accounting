@@ -12,7 +12,7 @@ import { LineFilesComponent } from './line-files.component.ts';
 import { LinesStore } from './lines-state.ts';
 import type { BankLine } from './bank-api.ts';
 import { rowInHand } from '../../../../../libs/web/src/row-in-hand.ts';
-import type { Line } from './entry-state.ts';
+import type { Line, Typed } from './entry-state.ts';
 import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 
 @Component({
@@ -122,7 +122,7 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
                               <app-coded [line]="entryLine(line, now.account.decimals)" [reopened]="reopened" (closed)="close(line.id)" (keydown.escape)="close(line.id)" />
                             } @else {
                               @if (line.excluded === null) {
-                                <app-entry [line]="entryLine(line, now.account.decimals)" [booked]="booked" [gone]="gone" (closed)="close(line.id)" (keydown.escape)="close(line.id)" />
+                                <app-entry [line]="entryLine(line, now.account.decimals)" [typed]="typed" [booked]="booked" [gone]="gone" (closed)="close(line.id)" (keydown.escape)="close(line.id)" />
                               }
                               <app-leave-out [line]="line" [marked]="marked" [gone]="gone" (closed)="close(line.id)" (keydown.escape)="close(line.id)" />
                             }
@@ -191,6 +191,7 @@ export class BankLinesComponent {
   readonly #injector = inject(Injector);
   readonly #year = new Date().getFullYear();
   readonly #entries = new WeakMap<BankLine, Line>();
+  protected readonly typed = new Map<string, Typed>();
   protected readonly amount = formatAmount;
 
   constructor() {
