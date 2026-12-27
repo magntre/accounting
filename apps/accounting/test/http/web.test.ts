@@ -1069,12 +1069,25 @@ test('held invoices are listed, and resolving one needs its id, content and a no
   const first = web;
   web = await start(database, {}, true, { jsonBytes: 1024 });
   const listed = await send('GET', '/api/invoices/held', session('1'));
-  assert.deepEqual(JSON.parse(listed.body), { invoices: [], next: null });
+  assert.deepEqual(JSON.parse(listed.body), { openDay: null, invoices: [], next: null });
   assert.deepEqual(codeOf(await send('GET', '/api/invoices/held?after=a&after=b', session('1'))), [400, 'bad_request']);
   assert.deepEqual(codeOf(await post('2', 'release', '{"invoice":"a"}')), [400, 'bad_request']);
   assert.deepEqual(codeOf(await post('2', 'dismiss', `{"content":"${content}","note":"x"}`)), [400, 'bad_request']);
   assert.deepEqual(codeOf(await post('3', 'dismiss', `{"invoice":"a","content":"${content}","note":""}`)), [400, 'refused']);
   assert.deepEqual(codeOf(await post('3', 'release', `{"invoice":"a","content":"${content}","note":"x"}`)), [409, 'conflict']);
+  await web.close();
+  const body = JSON.stringify({ invoice: { number: 'INV-1', billing_date: '2026-03-01', total: null } });
+  const closed = {
+    query: async (text: string, values?: unknown[]) => {
+      if (text.startsWith('SELECT DISTINCT ON (s.source_id)')) return { rows: [{ id: 'a', content, reason: 'PERIOD_CLOSED', body }] };
+      if (text.startsWith('SELECT to_date')) return { rows: [{ through: '2026-03-31' }] };
+      return client.query(text, values);
+    },
+  };
+  web = await start({ ...database, withTenant: async (_tenant: string, work: (held: typeof client) => unknown) => work(closed) });
+  assert.equal(JSON.parse((await send('GET', '/api/invoices/held', session('1'))).body).openDay, '2026-04-01');
+  const undated = `{"invoice":"a","content":"${content}","note":"x","bookOn":"soon"}`;
+  assert.deepEqual(codeOf(await post('3', 'release', undated)), [400, 'bad_request']);
   await web.close();
   web = first;
 });

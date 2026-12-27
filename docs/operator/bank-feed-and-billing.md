@@ -119,7 +119,7 @@ A held delivery posts nothing, and sending it again unchanged leaves it held:
 
 ```sh
 books held list --tenant <tenant>
-books held release --tenant <tenant> --invoice <id> --content <content> --note "gateway mapped" [--by <name>]
+books held release --tenant <tenant> --invoice <id> --content <content> --note "gateway mapped" [--book-on <day>] [--by <name>]
 books held dismiss --tenant <tenant> --invoice <id> --content <content> --note "a test invoice" [--by <name>]
 ```
 
@@ -135,12 +135,23 @@ it cannot be read. A release is not taken when a newer delivery of the invoice h
 arrived: dismiss the held one. The reason codes are those of the
 [invoice contract](../adr/0009-invoices-from-a-billing-system.md).
 
+`PERIOD_CLOSED` is also given: the invoice or a new payment on it is dated in closed
+books, and nothing of the delivery is booked. Release it with `--book-on` set to
+the first open day, or reopen the books first. The entries are booked on that day
+and keep their own day, and so does the GST. A release reads the ledger's lock, so
+`held release` needs the ledger settings. A sent entry refused as
+`PERIOD_LOCKED` before this reason existed shows in `books outbox list` with a key
+starting `acc:inv/` or `acc:pay/`; nothing books it again yet. A lock set only in
+the ledger is not seen when a delivery arrives.
+
 The browser API offers the same three:
 
 - `GET /api/invoices/held` gives 100 invoices and `next`, which is passed as `after`
-  for the following ones.
+  for the following ones. `openDay` is the first open day when one of them is held
+  as `PERIOD_CLOSED`, and `null` otherwise.
 - `POST /api/invoices/held/release` with
-  `{ "invoice": <id>, "content": <content>, "note": <text> }` answers `released`, `held` with the reason that remains, or `stale` for that newer delivery.
+  `{ "invoice": <id>, "content": <content>, "note": <text> }`, and `"bookOn": <day>`
+  for closed books, answers `released`, `held` with the reason that remains, or `stale` for that newer delivery.
 - `POST /api/invoices/held/dismiss` with the same body answers `dismissed`.
 
 A release or dismiss of an invoice with nothing held, also one sent a second time,
