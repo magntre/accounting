@@ -95,11 +95,8 @@ export function taxItems(offered: DocumentDetail['payments'][number]['writeOffs'
   ];
 }
 
-export function invoiceAt(actions: DocumentDetail['actions'], items: readonly TaxItem[]): string | null {
-  if (!actions.includes('supply_information')) return null;
-  const waiting = items.find(({ due }) => due);
-  if (waiting) return waiting.id;
-  return items.length ? null : '';
+export function offersInvoice(actions: DocumentDetail['actions'], items: readonly TaxItem[]): boolean {
+  return actions.includes('supply_information') && (!items.length || items.some(({ due }) => due));
 }
 
 export function documentView(document: DocumentDetail, kind: Kind, books: Books & { readonly timeZone: string }) {
