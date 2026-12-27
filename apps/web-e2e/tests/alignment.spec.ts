@@ -53,5 +53,7 @@ test('text stands in the middle of buttons and fields', async ({ page }) => {
     const box = (await control.boundingBox())!;
     return box.y + box.height / 2;
   };
-  expect(Math.abs((await middle(page.getByRole('checkbox'))) - (await middle(show)))).toBeLessThanOrEqual(0.5);
+  for (const name of ['Compare with a year earlier', 'A column for each month']) {
+    expect(Math.abs((await middle(page.getByRole('checkbox', { name }))) - (await middle(show)))).toBeLessThanOrEqual(0.5);
+  }
 });

@@ -1,6 +1,7 @@
 import { signal } from '@angular/core';
 import { ApiError, type Api } from '../api.ts';
 import { confirmProposal, rejectProposal, waitingProposals, type WaitingProposal } from './coding-api.ts';
+import { unrated } from '../rates/rates-texts.ts';
 import { codingProblems } from './coding-texts.ts';
 
 export interface WaitingState {
@@ -9,9 +10,10 @@ export interface WaitingState {
   readonly busy: boolean;
   readonly notice: string;
   readonly problems: readonly string[];
+  readonly unrated?: readonly string[] | undefined;
 }
 
-const nothingSaid = { notice: '', problems: [] };
+const nothingSaid = { notice: '', problems: [], unrated: undefined };
 
 const unknown = 'It is not known whether that was done. Look at the list: a line is never booked twice.';
 
@@ -49,7 +51,7 @@ export class WaitingStore {
       this.#change({ notice: done });
     } catch (error) {
       const refused = error instanceof ApiError && !error.retryable;
-      this.#change({ problems: refused ? codingProblems(error, false) : [unknown] });
+      this.#change({ problems: refused ? codingProblems(error, false) : [unknown], unrated: refused ? unrated(error.details) : undefined });
     }
     await this.load();
     this.#change({ busy: false });

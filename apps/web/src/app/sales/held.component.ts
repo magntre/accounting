@@ -6,10 +6,11 @@ import type { HeldInvoice } from './held-api.ts';
 import { HeldInvoicesStore, type Decision } from './held-state.ts';
 import { listProblem, reasonWords } from './held-texts.ts';
 import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
+import { RateLinkComponent } from '../rates/rate-link.component.ts';
 
 @Component({
   selector: 'app-held-invoices',
-  imports: [NoticeComponent, PageComponent],
+  imports: [NoticeComponent, PageComponent, RateLinkComponent],
   template: `
     @let now = store.list();
     @let chosen = store.chosen();
@@ -55,6 +56,9 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
                         <span>{{ invoice.customer }}</span>
                       }
                       <span class="muted">{{ reason(invoice.reason) }}</span>
+                      @if (invoice.reason === 'NO_RATE') {
+                        <app-rate-link />
+                      }
                       <button class="quiet" type="button" [attr.data-invoice]="invoice.invoiceId" [attr.aria-label]="'Decide on ' + (invoice.number || 'the invoice with no number')" [disabled]="busy" (click)="choose(invoice)">Decide</button>
                     </td>
                     <td class="day">{{ day(invoice.date) }}</td>

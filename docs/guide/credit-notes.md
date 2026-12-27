@@ -122,8 +122,8 @@ credited past what is unpaid on it and another is not, or on an invoice with a
 discount line. It is refused as `not-built`.
 
 There is no invoice here for a sale from before your opening date. Code its
-refund to an income account other than the sales account, which moves only with
-documents, and choose Sale with GST, or the code the sale had.
+refund to the income account the sale went to, and choose Sale with GST, or the
+code the sale had.
 
 ## Money paid back through a payment gateway
 

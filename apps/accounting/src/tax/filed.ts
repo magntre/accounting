@@ -5,10 +5,10 @@ import { dayAfter } from '../dates.ts';
 import { refused, type Refused } from '../refusal.ts';
 import { periodHolding, type FiledPeriod } from './return-preview.ts';
 import { settingsOn, type Registration } from './settings.ts';
-import { latestSupply } from './supply.ts';
+import { latestCodingSupply, latestSupply } from './supply.ts';
 
 export const supplyJoins = `${latestSupply('t')}
-  LEFT JOIN coding_supply_information k ON k.tenant_id = t.tenant_id AND k.match_id = t.match_id`;
+  ${latestCodingSupply('t')}`;
 
 export const heldLater = 'coalesce(s.held_on, k.held_on)';
 

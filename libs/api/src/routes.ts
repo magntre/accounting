@@ -31,6 +31,7 @@ export const routes = {
   coding: 'api/bank/lines/:line/coding',
   codingUndo: 'api/bank/lines/:line/coding/undo',
   codingSupplyInfo: 'api/bank/lines/:line/coding/supply-info',
+  codingSupplyInfoWithdraw: 'api/bank/lines/:line/coding/supply-info/withdraw',
   codingProposal: 'api/bank/lines/:line/coding/proposal',
   proposals: 'api/proposals',
   proposalConfirm: 'api/proposals/:proposal/confirm',
@@ -451,6 +452,7 @@ export type LineCoding = {
     entry: EntryLineView[];
     undo: { state: CodingState; refusal: string | null } | null;
     supplyWanted?: true;
+    supplyWithdrawable?: true;
   } | null;
 };
 
@@ -462,6 +464,10 @@ export type SupplyInfoWithdrawn = { documentId: string };
 export type CodingSupplyInfoRequest = { key: string; heldOn: string };
 
 export type CodingSupplyInfoHeld = { bankLineId: string; heldOn: string };
+
+export type CodingSupplyInfoWithdrawRequest = { key: string };
+
+export type CodingSupplyInfoWithdrawn = { bankLineId: string };
 
 export type CodingUndoRequest = { key: string };
 

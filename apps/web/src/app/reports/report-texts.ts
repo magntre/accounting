@@ -1,3 +1,4 @@
+import { unrated } from '../rates/rates-texts.ts';
 import type { ApiError } from '../api.ts';
 import { formatDay, formatFigure } from '../../../../../libs/web/src/format.ts';
 import type { Money, Unsettled } from '../../../../../libs/api/src/routes.ts';
@@ -65,8 +66,8 @@ export function unsettledNotes({ count, postings }: Unsettled, where = 'these fi
 export function positionProblem(error: ApiError): string {
   const refused = (given: string) => error.details.find(({ code }) => code === given);
   if (refused('no_rate')) {
-    const unrated = error.details.flatMap(({ code, value }) => (code === 'no_rate' && value ? [value] : []));
-    return `There is no exchange rate for ${unrated.join(' or ') || 'a currency held or owed'} on this day or the few days before it. Choose another day, or ask the person who runs the server to add the rate.`;
+    const missing = unrated(error.details);
+    return `There is no exchange rate for ${missing?.join(' or ') || 'a currency held or owed'} on this day or the few days before it. Choose another day, or an owner adds the rate in Settings, Exchange rates.`;
   }
   if (refused('too_large')) return 'A value is too large to work out at this day. Ask the person who runs the server.';
   return reportProblem(error);
@@ -74,6 +75,9 @@ export function positionProblem(error: ApiError): string {
 
 export function reportProblem(error: ApiError, chosen = true): string {
   const refused = (given: string) => error.details.some(({ code }) => code === given);
+  if (refused('too_many_months')) return 'A column for each month covers at most 12 months. Choose a shorter period.';
+  if (refused('too_large_for_months')) return 'The books are too large for a column for each month. Untick it and press Show.';
+  if (refused('no_months_in_imported_year')) return 'An imported year has no figures for each month. Untick the column for each month and press Show.';
   if (refused('no_books')) return 'The books are not set up yet.';
   if (refused('no_account')) return 'There is no account with this code.';
   if (refused('date')) return 'This is not a date the books can use. Choose another date.';

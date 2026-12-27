@@ -5,6 +5,13 @@ import { otherBalances, statementRows } from './statement.ts';
 
 const sections: Record<string, string> = { sales: 'Sales', direct_costs: 'Direct costs', other_income: 'Other income', expenses: 'Expenses', income_tax: 'Income tax' };
 
+function monthHeading({ from, to }: { from: string; to: string }): string {
+  const [year, month, last] = to.split('-').map(Number);
+  const first = Number(from.slice(8));
+  const named = formatDay(from, 0).replace(/^\d+ /, '');
+  return first === 1 && last === new Date(Date.UTC(year, month, 0)).getUTCDate() ? named : `${first}–${last} ${named}`;
+}
+
 export function profitView(report: ProfitAndLoss, compare: boolean) {
   const decimals = report.decimals ?? 0;
   const { row, block: blockOf } = statementRows(decimals);
@@ -35,6 +42,7 @@ export function profitView(report: ProfitAndLoss, compare: boolean) {
     report.oneMoment ? '' : 'The accounts were read one by one, so something booked meanwhile may be in only part of these figures.',
   ];
   return {
+    months: report.months.map(monthHeading),
     title: `${days(report)}. ${report.final ? 'Final: the ledger takes no more entries for this period.' : 'These figures may still change.'}`,
     warnings: warnings.filter(Boolean),
     notes: notes.filter(Boolean),

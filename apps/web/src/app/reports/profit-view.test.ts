@@ -55,6 +55,50 @@ test('sections that hold something are listed with their accounts and totals, an
   assert.deepEqual([view.warnings, view.notes], [[], []]);
 });
 
+test('a column for each month is headed by its month, or by its days when cut, and a figure holds one for each', () => {
+  const split = (amount: string, ...months: string[]) => ({ ...figures(amount), months: months.map((month) => money(month)) });
+  const view = profitView(
+    {
+      ...report,
+      months: [
+        { from: '2025-04-15', to: '2025-04-30' },
+        { from: '2025-05-01', to: '2025-05-31' },
+        { from: '2025-06-01', to: '2025-06-10' },
+      ],
+      sections: [
+        { key: 'sales', ...split('100000', '40000', '60000', '0'), lines: [{ key: 'sales-line', name: 'Fees', box: null, ...split('100000', '40000', '60000', '0'), accounts: [] }] },
+      ],
+      netProfit: split('-30000', '10000', '-40000', '0'),
+    },
+    false,
+  );
+  assert.deepEqual(view.months, ['15–30 Apr 2025', 'May 2025', '1–10 Jun 2025']);
+  assert.deepEqual(view.rows.find((row) => row.name === 'Total sales')!.months, ['400.00', '600.00', '0.00']);
+  const net = view.rows.find((row) => row.name === 'Net profit')!;
+  assert.deepEqual([...net.months, net.amount], ['100.00', '−400.00', '0.00', '−300.00']);
+});
+
+test('months are asked for only when wanted, and every figure must hold them all', async () => {
+  const asked = { from: report.from, to: report.to, compare: false, byMonth: true };
+  assert.equal(profitExport(asked), '/api/reports/profit-and-loss/export?from=2025-04-01&to=2026-03-31&compare=false&byMonth=true');
+  const read = (body: unknown) => profitAndLoss(new Api(async () => Response.json(body)), asked);
+  const one = (amount: string) => ({ ...figures(amount), months: [money(amount)] });
+  const whole: ProfitAndLoss = {
+    ...report,
+    months: [{ from: '2025-04-01', to: '2025-04-30' }],
+    sections: [],
+    grossProfit: one('1'),
+    netProfit: one('1'),
+    netProfitAfterTax: one('1'),
+  };
+  assert.equal((await read(whole)).months.length, 1);
+  const uneven = { key: 'sales', ...one('1'), lines: [{ key: 'fees', name: 'Fees', box: null, ...figures('1'), accounts: [] }] };
+  const open = [{ from: '2025-04-01' }];
+  for (const change of [{ months: undefined }, { months: open }, { sections: [uneven] }, { netProfit: figures('1') }, { grossProfit: { ...figures('1'), months: [money('1', 'EUR')] } }]) {
+    await assert.rejects(read({ ...whole, ...change }), { code: 'bad_answer' }, JSON.stringify(change));
+  }
+});
+
 test('tax adds its own rows, and a comparison shows the earlier figure and the signed change', () => {
   const taxed = profitView(
     {
@@ -167,4 +211,7 @@ test('a period the books cannot give says what to do', () => {
   assert.match(refused('before_opening'), /later/);
   assert.match(refused('opening_split'), /after the opening date/);
   assert.match(refused('no_balance_date'), /balance date/);
+  assert.match(refused('too_many_months'), /12 months/);
+  assert.match(refused('too_large_for_months'), /Untick/);
+  assert.match(refused('no_months_in_imported_year'), /imported year/);
 });

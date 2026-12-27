@@ -21,8 +21,11 @@ round yourself.
   change, but a report that values foreign money at that day's rate shows new
   figures.
 
-When a draft bill cannot be approved because a rate is missing, **Add the rate**
-under the message brings you here with the currency and day filled in.
+When something cannot be done because a rate is missing, an owner gets a link
+under the message that brings them here. You see it when approving a draft bill, coding or
+confirming a bank line, and on the currency position and compare pages, with the
+currency filled in and the day where it is known. A held invoice links here too:
+the books cannot say which currency it lacks.
 
 To load many days at once, ask whoever runs the server ([operator
 guide](../operator/bank-accounts-and-coding.md#exchange-rates)).

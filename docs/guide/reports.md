@@ -20,6 +20,13 @@ On **Profit** you can tick **Compare with a year earlier**, and on **Balance
 sheet** you can tick **Compare with the last balance date**. Press **Show** again
 after ticking.
 
+On **Profit**, tick **A column for each month** to see each month and then the
+total, for at most twelve months. It is not shown beside a year earlier, so
+ticking one unticks the other. Scroll the table sideways when it is wider than
+the screen. A month the dates cover only in part is headed by its days. It
+prints on a landscape page, and the downloaded file has the same
+month columns.
+
 In the first three reports, choose an account's name to see the entries behind
 its figure.
 
