@@ -1,5 +1,5 @@
 import { Component, computed, inject, input, type OnChanges } from '@angular/core';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 import { API, SESSION } from '../services.ts';
@@ -13,7 +13,7 @@ import { UnpaidListComponent } from './unpaid-list.component.ts';
 
 @Component({
   selector: 'app-tax-account',
-  imports: [BusinessNameComponent, NoticeComponent, PageComponent, ChartLinkComponent, UnpaidListComponent],
+  imports: [RouterLink, BusinessNameComponent, NoticeComponent, PageComponent, ChartLinkComponent, UnpaidListComponent],
   template: `
     @let now = store.state();
     <app-page heading="GST account check">
@@ -79,7 +79,13 @@ import { UnpaidListComponent } from './unpaid-list.component.ts';
                   <tr role="row">
                     <td role="cell" class="details">
                       {{ row.period }}
-                      <span class="muted paid">{{ row.paid }}</span>
+                      <span class="muted paid">
+                        @if (row.bankLine) {
+                          <a routerLink="/bank/lines" [queryParams]="row.bankLine">{{ row.paid }}</a>
+                        } @else {
+                          {{ row.paid }}
+                        }
+                      </span>
                     </td>
                     <td role="cell" class="amount">{{ row.toPay }}</td>
                   </tr>
@@ -101,7 +107,13 @@ import { UnpaidListComponent } from './unpaid-list.component.ts';
                 @for (row of view.movements; track row.key) {
                   <tr role="row">
                     <td role="cell" class="day">{{ row.date }}</td>
-                    <td role="cell" class="details">{{ row.description }}</td>
+                    <td role="cell" class="details">
+                      @if (row.bankLine) {
+                        <a routerLink="/bank/lines" [queryParams]="row.bankLine">{{ row.description }}</a>
+                      } @else {
+                        {{ row.description }}
+                      }
+                    </td>
                     <td role="cell" class="amount">{{ row.amount }}</td>
                   </tr>
                 }

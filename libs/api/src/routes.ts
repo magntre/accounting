@@ -561,7 +561,7 @@ export type TaxAccountCheck = {
   dues: Money;
   rounding: Money;
   coded: Money;
-  movements: { date: string; entryId: string; bankLineId: string | null; description: string | null; amount: Money }[];
+  movements: { date: string; entryId: string; bankLineId: string | null; bankAccountId: string | null; description: string | null; amount: Money }[];
   others: { date: string; entryId: string; key: string; amount: Money }[];
   returns: {
     period: { start: string; end: string };

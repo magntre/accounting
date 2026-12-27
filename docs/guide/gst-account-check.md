@@ -28,6 +28,9 @@ whether a payment or refund of exactly its amount has come through the bank. A
 payment split in two, or made together with something else, is not matched. Look
 for it in the list of payments and differences.
 
+Where a payment or difference came from a bank line, select its description to
+open that line. A return's **Paid** or **Refunded** date opens its line too.
+
 A warning says when a return differs from what is booked for it at that date. If
 something was booked after a lock, that may be why: a later date then shows no
 difference. Otherwise an administrator has to look at it.

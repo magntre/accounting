@@ -29,6 +29,11 @@ function standing(balance: Money): string {
   return balance.amount.startsWith('-') ? `${size(balance)} due back from Inland Revenue.` : `${size(balance)} to pay to Inland Revenue.`;
 }
 
+type Movement = TaxAccountCheck['movements'][number];
+
+const lineOf = (row: Movement | undefined) =>
+  row?.bankLineId && row.bankAccountId ? { account: row.bankAccountId, line: row.bankLineId, show: 'all' } : null;
+
 function paid({ toPay, settled }: TaxAccountCheck['returns'][number]): string {
   if (zero(toPay)) return 'Nothing to pay';
   const refund = toPay.amount.startsWith('-');
@@ -95,7 +100,13 @@ export function accountCheckView(check: TaxAccountCheck) {
     parts,
     balance: said(check.balance),
     currency: check.balance.currency,
-    movements: check.movements.map((row) => ({ key: row.entryId, date: day(row.date), description: row.description ?? 'No description', amount: said(row.amount) })),
+    movements: check.movements.map((row) => ({
+      key: row.entryId,
+      date: day(row.date),
+      description: row.description ?? 'No description',
+      amount: said(row.amount),
+      bankLine: lineOf(row),
+    })),
     others: check.others.map((row, index) => ({
       key: index,
       date: day(row.date),
@@ -107,6 +118,7 @@ export function accountCheckView(check: TaxAccountCheck) {
       period: `${day(row.period.start)} to ${day(row.period.end)}`,
       toPay: said(row.toPay),
       paid: paid(row),
+      bankLine: lineOf(check.movements.find(({ entryId }) => entryId === row.settled?.entryId)),
     })),
     pending: pending && {
       held: `${signed(pending.ledger)} in the books, ${signed(pending.documents)} on the invoices and bills.`,
