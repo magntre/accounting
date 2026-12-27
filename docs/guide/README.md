@@ -24,6 +24,8 @@ Read these in order:
 When you want one: [Authenticator](authenticator.md) and
 [AI assistants](assistants.md).
 
+If a word is new to you, see [Words used here](words.md).
+
 ## The bank and what you are owed
 
 - [Bank accounts](bank-accounts.md)

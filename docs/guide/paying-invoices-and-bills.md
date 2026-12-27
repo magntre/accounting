@@ -44,7 +44,7 @@ A bill in another currency than your books cannot be paid this way. Pay it from
 a bank line.
 
 When the supplier owes you money on another bill, the bill also offers **Use it
-on this bill**: [a set-off](credit-notes.md), which touches no money account.
+on this bill**: [a set-off](credit-notes.md#a-suppliers-credit-note), which touches no money account.
 
 ## A tax invoice that arrives later
 
@@ -52,8 +52,8 @@ GST on a bill stays out of your returns while you do not hold its tax invoice
 (the law calls what it shows "supply information"). When you get it, open the
 bill, choose **I have the tax invoice for this bill**, give the day you got it and
 choose **Record it**. Attaching the file does not record it. A recording made by
-mistake can be taken back while no return holds the GST, so far only through the
-API: there is no button for it yet.
+mistake can be taken back while no return holds the GST. There is no button for
+it yet: ask the person who runs the server.
 
 The GST is claimed in the return that holds the later of that day and the
 payment. If that return is already recorded as filed, the GST goes into a later
