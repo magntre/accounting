@@ -53,6 +53,7 @@ import type { Line } from './entry-state.ts';
           <p role="status">{{ recorded() }}</p>
         }
         @if (coding.supplyWanted && coding.state === 'booked' && (!coding.undo || coding.undo.state === 'refused')) {
+          <p class="muted">Tax invoice: not held</p>
           <app-tax-invoice what="line" [save]="store.holdTaxInvoice" (done)="held($event)" />
         }
         @if (now.moved; as moved) {

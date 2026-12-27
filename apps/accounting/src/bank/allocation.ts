@@ -113,6 +113,6 @@ export function judgeAllocation(
     return gross || tax || home?.gross || home?.tax ? [{ taxRow: line.taxRow!, net, tax, gross, home }] : [];
   });
   const unheld = kind === 'bill' && taxed.some((line) => line.tax && line.supplyInfo !== 'held');
-  const warnings = unheld ? [`hold the supply information of bill ${number} before claiming its tax`] : [];
+  const warnings = unheld ? [`the GST of bill ${number} is not claimed until you have its tax invoice`] : [];
   return { ...paid, tax: dues.reduce((sum, due) => sum + (due.home ?? due).tax, 0n), dues, warnings };
 }
