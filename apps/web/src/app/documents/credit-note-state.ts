@@ -71,6 +71,11 @@ export function creditStopped(kind: Kind, error: ApiError, decimals: number, uns
     if (!first.row) return `At most ${most} can be credited on this ${nouns[kind]} now.`;
     return first.value === '0' ? `Nothing can be credited on line ${first.row}.` : `Line ${first.row} takes a credit of at most ${most}.`;
   }
+  if (first?.code === 'credit_discount' && first.row && first.value && /^\d+$/.test(first.value)) {
+    const off = error.details.find(({ code }) => code === 'discount')?.value;
+    const said = first.value === '0' ? 'nothing more can be credited' : `credit at most ${formatFigure(first.value, decimals)}`;
+    if (off && /^\d+$/.test(off)) return `The ${nouns[kind]} has a discount of ${formatFigure(off, decimals)}: ${said} on line ${first.row}.`;
+  }
   if (first?.code === 'no_role') return booksNeedSentence(first.value);
   if (kind === 'purchases' && first?.code === 'not-built' && first.row) {
     return `Line ${first.row}: its GST is written off. ${writtenOffSteps}`;

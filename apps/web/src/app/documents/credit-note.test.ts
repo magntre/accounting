@@ -125,6 +125,9 @@ test('the most that can be credited is said as money', () => {
   assert.equal(most('0', 2), 'Nothing can be credited on line 2.');
   assert.equal(most('500'), 'At most 5.00 can be credited on this invoice now.');
   assert.equal(most('lots'), 'fallback');
+  const off = (value: string) => creditStopped('purchases', new ApiError(400, 'refused', '', [{ code: 'credit_discount', row: 1, value }, { code: 'discount', value: '11500' }]), 2, '', 'fallback');
+  assert.equal(off('103500'), 'The bill has a discount of 115.00: credit at most 1,035.00 on line 1.');
+  assert.equal(off('0'), 'The bill has a discount of 115.00: nothing more can be credited on line 1.');
 });
 
 test('an unanswered send may be sent again, and another failure names its reference', () => {

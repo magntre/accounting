@@ -64,6 +64,15 @@ export function judgeCredit(
     const holds = held.gross - held.creditedGross;
     const unpaid = holds - held.dueGross;
     const most = holds > 0n ? holds : 0n;
+    const room = discounted(lines, held, credited);
+    if (gross > 0n && room && room.left < most && gross > room.left) {
+      const said = room.left ? `credit at most ${formatAmount(room.left, currency)}` : 'nothing more can be credited';
+      const message = `the ${of} has a discount of ${formatAmount(room.discount, currency)}: ${said} on line ${line}`;
+      return refused(
+        { code: 'credit_discount', message, row: line, value: String(room.left) },
+        { code: 'discount', message, value: String(room.discount) },
+      );
+    }
     if (gross <= 0n || gross > most) {
       const message = `line ${line} takes a credit of at most ${formatAmount(most, currency)}`;
       return no('credit_amount', message, line, most);
@@ -208,11 +217,24 @@ function miscounts(
   return [...uncounted.values()].some(({ gross, tax }) => tax !== 0n || (owing === 0n ? gross !== 0n : gross > 0n));
 }
 
+const uncredited = (lines: readonly CreditableLine[]) => total(lines.map((held) => held.gross - held.creditedGross));
+
+function discounted(lines: readonly CreditableLine[], held: CreditableLine, taken: readonly CreditedLine[]) {
+  const rooms = [lines.filter((each) => each.code === held.code), lines].map((group) => {
+    const here = taken.filter(({ line }) => group.includes(lines[line - 1]!));
+    const left = uncredited(group) - total(here.map(({ gross }) => gross));
+    const discount = -uncredited(group.filter((each) => each.gross < 0n));
+    return { left: left > 0n ? left : 0n, discount };
+  });
+  const lowered = rooms.filter(({ discount }) => discount > 0n);
+  return lowered.length ? lowered.reduce((least, room) => (room.left < least.left ? room : least)) : undefined;
+}
+
 const unvalued = ({ currency, home, lines }: Pick<Creditable, 'currency' | 'home' | 'lines'>) =>
   currency !== home && lines.some((held) => !held.home);
 
 export const creditable = ({ currency, home, lines }: Creditable): boolean =>
-  !unvalued({ currency, home, lines }) && lines.some((held) => held.gross > held.creditedGross);
+  !unvalued({ currency, home, lines }) && lines.some((held) => held.gross > held.creditedGross && discounted(lines, held, [])?.left !== 0n);
 
 export const owedBack = ({ of, currency, home, paid, lines }: Creditable) =>
   of === 'invoice' && !unvalued({ currency, home, lines }) && paid > total(lines.map((held) => held.gross - held.creditedGross));
