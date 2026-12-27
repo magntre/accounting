@@ -5,15 +5,15 @@ import { documentPage, planSetOff, recordSetOff } from './documents-api.ts';
 import { money } from './documents-view.ts';
 import { PaidOtherStore, stopped, type Asked, type OtherAccount, type Stopped } from './paid-other-state.ts';
 
-export type Credit = { readonly id: string; readonly party: string; readonly currency: string; readonly owed: string; readonly decimals: number };
+export type Credit = { readonly id: string; readonly party: string; readonly currency: string; readonly owed: string; readonly decimals: number; readonly number: string };
 
 export function setOffCredit(
-  bill: Pick<DocumentDetail, 'id' | 'party' | 'voided' | 'booking' | 'owing' | 'currency'>,
+  bill: Pick<DocumentDetail, 'id' | 'number' | 'party' | 'voided' | 'booking' | 'owing' | 'currency'>,
   { currency, decimals, permissions }: Pick<SessionView, 'currency' | 'decimals'> & { permissions?: SessionView['permissions'] },
 ): Credit | undefined {
   const owed = -BigInt(bill.owing.amount);
   if (!permissions?.includes('purchases.bills.pay') || bill.voided || bill.booking.state === 'refused' || bill.currency !== currency || owed <= 0n) return undefined;
-  return { id: bill.id, party: bill.party, currency, owed: String(owed), decimals };
+  return { id: bill.id, number: bill.number, party: bill.party, currency, owed: String(owed), decimals };
 }
 
 const named = (party: string) => party.trim().replace(/\s+/g, ' ').toLowerCase();
@@ -22,6 +22,11 @@ export const billsToPay = (rows: DocumentRow[], credit: Credit): DocumentRow[] =
   rows.filter((row) => row.id !== credit.id && row.currency === credit.currency && BigInt(row.owing.amount) > 0n && named(row.party) === named(credit.party));
 
 export const most = (owed: string, owing: string): string => (BigInt(owed) < BigInt(owing) ? owed : owing);
+
+export function setOffSentence({ entry }: BillPaymentPlan, credit: Credit, paid: string): string {
+  const used = entry[0] ? money(entry[0].amount, credit.decimals, credit.currency) : 'Part';
+  return `${used} of the credit on ${credit.number || 'this bill'} pays ${paid ? `bill ${paid}` : 'the other bill'}.`;
+}
 
 const words: Record<string, string> = {
   not_owed: 'The supplier owes no money on this bill now. Load the page again.',
@@ -51,6 +56,10 @@ export class SetOffStore extends PaidOtherStore {
 
   get more(): boolean {
     return this.#more;
+  }
+
+  numberOf(bill: string): string {
+    return this.#bills.find((each) => each.id === bill)?.number ?? '';
   }
 
   pick(bill: string): void {

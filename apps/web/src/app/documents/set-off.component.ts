@@ -10,7 +10,7 @@ import { API, SESSION } from '../services.ts';
 import { codeLabels } from '../tax/nz-boxes.ts';
 import { taxed } from './approve-texts.ts';
 import { money } from './documents-view.ts';
-import { SetOffStore, type Credit } from './set-off-state.ts';
+import { SetOffStore, setOffSentence, type Credit } from './set-off-state.ts';
 
 @Component({
   selector: 'app-set-off',
@@ -54,6 +54,7 @@ import { SetOffStore, type Credit } from './set-off-state.ts';
               <app-notice>This set-off is already recorded. Press Cancel and load the page again.</app-notice>
             } @else if (preview.kind === 'ready') {
               @let plan = preview.plan;
+              <p>{{ sentence(plan) }}</p>
               <app-booking caption="What will be booked" [entry]="plan.entry" [decimals]="credit().decimals" />
               @if (plan.moved; as moved) {
                 @for (words of movedWords(moved, plan.date); track $index) {
@@ -139,6 +140,10 @@ export class SetOffComponent {
     return day ? formatDay(day, this.now().year) : '';
   });
   protected readonly movedWords = movedWords;
+
+  protected sentence(plan: BillPaymentPlan): string {
+    return setOffSentence(plan, this.credit(), this.store.numberOf(this.store.account()));
+  }
 
   protected booked({ date }: BillPaymentPlan): string {
     return `Booked on ${formatDay(date, this.now().year)}.`;

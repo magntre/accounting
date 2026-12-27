@@ -2,17 +2,17 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Api } from '../api.ts';
 import { paymentLines } from './documents-view.ts';
-import { billsToPay, most, setOffCredit, SetOffStore, type Credit } from './set-off-state.ts';
+import { billsToPay, most, setOffCredit, setOffSentence, SetOffStore, type Credit } from './set-off-state.ts';
 
 const credited = '1f0c0000-0000-4000-8000-000000000002';
 const open = '1f0c0000-0000-4000-8000-000000000003';
 const id = '1f0c0000-0000-4000-8000-000000000009';
 const nzd = (amount: string) => ({ amount, currency: 'NZD' });
-const credit: Credit = { id: credited, party: 'Kauri Supplies', currency: 'NZD', owed: '23000', decimals: 2 };
+const credit: Credit = { id: credited, party: 'Kauri Supplies', number: 'SH-2041', currency: 'NZD', owed: '23000', decimals: 2 };
 const row = { id: open, number: 'B-7', party: 'kauri  supplies', date: '2026-07-01', dueDate: null, sent: false, currency: 'NZD', decimals: 2, total: nzd('57500'), paid: nzd('0'), credited: nzd('0'), owing: nzd('57500'), notBooked: nzd('0') };
 
 test('the credit is offered to an owner on a bill that owes money back in the books’ currency', () => {
-  const bill = { id: credited, party: 'Kauri Supplies', voided: null, booking: { state: 'booked' as const, refusal: null }, owing: nzd('-23000'), currency: 'NZD' };
+  const bill = { id: credited, number: 'SH-2041', party: 'Kauri Supplies', voided: null, booking: { state: 'booked' as const, refusal: null }, owing: nzd('-23000'), currency: 'NZD' };
   const owner = { currency: 'NZD', decimals: 2, permissions: ['purchases.bills.pay' as const] };
   assert.deepEqual(setOffCredit(bill, owner), credit);
   assert.equal(setOffCredit(bill, { ...owner, permissions: [] }), undefined);
@@ -60,6 +60,12 @@ test('a bill is picked, the booking is shown, and the set-off is sent to the bil
     { url: `/api/purchases/bills/${open}/set-offs?dryRun=true`, body },
     { url: `/api/purchases/bills/${open}/set-offs`, body },
   ]);
+});
+
+test('the preview says which credit pays which bill', () => {
+  const plan = { date: '2026-07-15', entry: [{ code: '800', name: 'Payables', side: 'debit' as const, amount: nzd('11500') }], tax: [] };
+  assert.equal(setOffSentence(plan, credit, 'SH-2050'), '115.00 of the credit on SH-2041 pays bill SH-2050.');
+  assert.equal(setOffSentence(plan, { ...credit, number: '' }, ''), '115.00 of the credit on this bill pays the other bill.');
 });
 
 test('a set-off is named under Payments on both bills, with the other bill to open', () => {
