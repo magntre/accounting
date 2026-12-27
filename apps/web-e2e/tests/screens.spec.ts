@@ -88,7 +88,9 @@ for (const [name, path, heading, value] of [
     await shown();
     await page.evaluate(() => document.fonts.ready);
     const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-    const picture = (look: string) => page.screenshot({ path: `/results/shots/${name}-${look}.png`, animations: 'disabled' });
+    const picture = async (look: string) => {
+      if (!process.env['CI']) await page.screenshot({ path: `/results/shots/${name}-${look}.png`, animations: 'disabled' });
+    };
 
     const faults: Record<string, string[]> = {};
     const check = async (look: string) => {

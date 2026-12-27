@@ -219,6 +219,7 @@ services:
     entrypoint: ["node", "node_modules/@playwright/test/cli.js", "test", "--config", "apps/web-e2e/playwright.config.ts"]
     init: true
     shm_size: 1gb
+    environment: [CI]
     volumes:
       - certificates:/certificates:ro
       - results:/results
