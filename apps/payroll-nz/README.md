@@ -326,7 +326,7 @@ under way, for up to `PAYROLL_NZ_WEB_REQUEST_SECONDS`, 30 unless set.
 | `POST api/leave` with `{"employmentId","date","kind","hoursHundredths"}` | 201 `{"id"}` |
 | `POST api/hours/approvals`, `POST api/leave/approvals` with `{"ids"}` | 204 |
 | `GET api/working-day?employment=&day=` | whether the day would otherwise have been a working day: `proposal`, `answer` and `working` |
-| `POST api/working-days` with `{"employmentId","date","working","reason"}`, and if wanted `"payHundredths"` and `"averagePay"` | 201 `{"id"}` |
+| `POST api/working-days` with `{"employmentId","date","working","reason"}`, and if wanted `"payHundredths"`, `"overtimeHundredths"` and `"averagePay"` | 201 `{"id"}` |
 | `GET api/holiday-pay-agreement?employment=` | `agreement`: the current record of the agreement under section 27(1)(a) that annual holidays are paid in the pay of the period, or null where none was ever recorded. Its `agreedOn` is null where it no longer stands. Owners only |
 | `POST api/holiday-pay-agreements` with `{"employmentId","agreedOn"}`, and `"replaces"` to change one | 201 `{"id"}`. `"agreedOn": null` records that the agreement no longer stands |
 | `GET api/pay-runs?before=` | 50 runs, newest period first, with how many each pays and its gross and net, and `next` |
@@ -376,7 +376,7 @@ anyone confirming; `history` when they do not, and then `worked` of the last
 with `working` true for more than half; and `nothing` when there is no such week
 to look at. Looking back 13 weeks and taking more than half are this app's
 choice, not the Holidays Act's. `answer` is the last one confirmed, with
-`reason`, `payHundredths`, `averagePay`, `confirmedBy` and `confirmedAt`, or `null`; `working` is that answer,
+`reason`, `payHundredths`, `averagePay`, `overtimeHundredths`, `confirmedBy` and `confirmedAt`, or `null`; `working` is that answer,
 else the one from the terms, else `null`. An owner confirms or changes an answer
 with a reason of one line of at most 200 characters, and `"replaces"` names the
 one changed. The reason is counted in characters. Only days before the one
@@ -389,7 +389,14 @@ holiday not worked would have had, in place of any the terms set for that day,
 as a string of hundredths of an hour like those of `POST api/hours` (`"750"` is
 7.5 hours), from 5 to 2400 in steps of 5,
 and `averagePay` that average daily pay is paid for it, not worked, instead of the
-rate. A change states the whole answer: what it leaves out is not carried over.
+rate. `overtimeHundredths` says the overtime hours it would have had, paid at the
+overtime rate, as a string like `payHundredths`; `0` says it would have had none.
+It is from 0 to 2400 in steps of 5, and no more than 2400 together with `payHundredths` where that is given; else
+`bad_hours`. A pay run also refuses a day of more than 24 hours with its
+overtime. It is taken only where `working` is `true`, else `not_working`, and is
+refused with `averagePay` as `average_has_overtime`. A pay run, not this call,
+refuses it where the terms of the day give no overtime rate. A change states the
+whole answer: what it leaves out is not carried over.
 A `payHundredths` that is not such a string answers `bad_request`. `averagePay`
 is taken for any day that would have been worked: a pay run, not this call,
 refuses it for a holiday that was worked.
@@ -462,9 +469,10 @@ day, on a payslip line of their own; a run with overtime on a day whose terms
 give none is refused: import terms that give one, dated after those on record and
 no later than that day. On a public holiday worked, overtime is paid at time and a
 half of that rate. A day of paid leave or a public holiday not worked takes the
-hours of the work pattern at the ordinary rate: overtime the person would have
-worked that day, which section 9 of the Holidays Act puts into relevant daily
-pay, is not known to the app and has to be paid by hand.
+hours of the work pattern at the ordinary rate, and with them the overtime the
+answer about that day says the person would have worked, at the overtime rate:
+section 9 of the Holidays Act puts it into relevant daily pay, and the app cannot
+know it.
 
 ### Public holidays
 

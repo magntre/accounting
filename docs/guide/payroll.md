@@ -66,8 +66,9 @@ cycle for one period, from hours that are approved.
 
 **Overtime** hours are paid at the overtime rate of the person's terms. Terms
 without one make the run refuse overtime. Paid leave and public holidays not
-worked are paid without overtime: if the person would have worked overtime that
-day, pay it yourself. Where overtime was worked in the four weeks before such a
+worked are paid without overtime unless you say the person would have worked it:
+answer **Would the day have been worked?** for that day, give the overtime hours,
+and calculate the run. Where overtime was worked in the four weeks before such a
 day, the run says so under that person's pay, on the screen and not on the
 payslip. Where overtime was paid in the four weeks before annual
 holidays (or in the last pay period, if that is longer), the usual week they are compared with is the agreed week or the
@@ -94,8 +95,9 @@ worked?**:
 1. Choose who and which day, and press **Look up**. The app says what the terms,
    or the last 13 of that weekday, suggest.
 2. Choose **Yes** or **No** and say why. Where the answer is yes but the day was
-   not actually worked, you can also give the hours it would have had, tick average
-   daily pay, or both. Press **Confirm**.
+   not actually worked, you can also give the hours it would have had and the
+   overtime hours, or tick average daily pay. Overtime cannot go with average
+   daily pay, which already counts what was paid. Press **Confirm**.
 
 To change an answer, look the day up again and state the whole answer.
 

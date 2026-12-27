@@ -55,14 +55,18 @@ import { said, suggestion } from './working-day.ts';
           <form class="pair" (submit)="save($event)">
             <fieldset>
               <legend>Would the day have been worked?</legend>
-              <label><input type="radio" name="working" value="yes" [checked]="found.answer?.working === true" /> Yes</label>
-              <label><input type="radio" name="working" value="no" [checked]="found.answer?.working === false" /> No</label>
+              <label class="check"><input type="radio" name="working" value="yes" [checked]="found.answer?.working === true" /> Yes</label>
+              <label class="check"><input type="radio" name="working" value="no" [checked]="found.answer?.working === false" /> No</label>
             </fieldset>
             <label>
               If yes but not actually worked: the hours it would have had
               <input name="hours" inputmode="decimal" autocomplete="off" [value]="found.answer?.payHundredths ? hours(found.answer!.payHundredths!) : ''" />
             </label>
-            <label><input type="checkbox" name="average" [checked]="found.answer?.averagePay === true" /> Pay average daily pay instead</label>
+            <label>
+              Overtime hours it would have had
+              <input name="overtime" inputmode="decimal" autocomplete="off" [value]="found.answer?.overtimeHundredths ? hours(found.answer!.overtimeHundredths!) : ''" />
+            </label>
+            <label class="check"><input type="checkbox" name="average" [checked]="found.answer?.averagePay === true" /> Pay average daily pay instead</label>
             <label>
               Why
               <input name="reason" maxlength="200" autocomplete="off" />
@@ -114,7 +118,7 @@ export class WorkingDayComponent {
     event.preventDefault();
     const fields = new FormData(event.target as HTMLFormElement);
     const typed = (name: string) => String(fields.get(name) ?? '');
-    void this.store.save({ working: typed('working'), hours: typed('hours'), average: fields.has('average'), reason: typed('reason') });
+    void this.store.save({ working: typed('working'), hours: typed('hours'), overtime: typed('overtime'), average: fields.has('average'), reason: typed('reason') });
   }
 
   protected day(date: string): string {

@@ -26,7 +26,7 @@ async function onRecord(client: PoolClient, tenant: string, employmentId: string
     [tenant, employmentId, date],
   );
   const answers = await client.query<Recorded>(
-    `SELECT d.id, d.working, d.pay_hundredths::text AS "payHundredths", d.average_pay AS "averagePay", d.reason, u.name AS "confirmedBy", d.confirmed_at AS "confirmedAt"
+    `SELECT d.id, d.working, d.pay_hundredths::text AS "payHundredths", d.average_pay AS "averagePay", d.overtime_hundredths::text AS "overtimeHundredths", d.reason, u.name AS "confirmedBy", d.confirmed_at AS "confirmedAt"
      FROM working_day_answers d JOIN users u ON u.tenant_id = d.tenant_id AND u.id = d.confirmed_by
      WHERE d.tenant_id = $1 AND d.employment_id = $2 AND d.day = $3
        AND NOT EXISTS (SELECT FROM working_day_answers n WHERE n.tenant_id = d.tenant_id AND n.replaces = d.id)`,
@@ -86,10 +86,10 @@ export function answerWorkingDay(database: Database, actor: Actor, answer: Answe
     const id = randomUUID();
     await client.query(
       `INSERT INTO working_day_answers (tenant_id, id, employment_id, day, replaces, working, reason, confirmed_by,
-         pay_hundredths, average_pay)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+         pay_hundredths, average_pay, overtime_hundredths)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
       [tenant, id, answer.employmentId, answer.date, answer.replaces ?? null, answer.working, answer.reason.trim(), user,
-        answer.payHundredths ?? null, answer.averagePay ?? false],
+        answer.payHundredths ?? null, answer.averagePay ?? false, answer.overtimeHundredths ?? null],
     );
     return { id };
   });

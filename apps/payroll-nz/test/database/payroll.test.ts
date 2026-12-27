@@ -561,8 +561,12 @@ test('a confirmed working day is kept, changed only by another answer, and no ot
   assert.deepEqual([answer?.reason, answer?.confirmedBy, working], ['not swapped', 'Wiremu', true]);
   assert.deepEqual([answer?.payHundredths, answer?.averagePay], ['750', true]);
   assert.deepEqual((await readable(mine, '7-working-days')).map((row) => row.slice(3)), [
-    ['2025-06-02', 'yes', 'not swapped', 'Wiremu', '7.5', 'yes'],
+    ['2025-06-02', 'yes', 'not swapped', 'Wiremu', '7.5', 'yes', ''],
   ]);
+  const over = await answerWorkingDay(server, actor, { ...worked, replaces: changed.id, payHundredths: 750n, overtimeHundredths: 200n });
+  assert.ok('id' in over, JSON.stringify(over));
+  assert.equal((await read()).answer?.overtimeHundredths, '200');
+  assert.deepEqual((await readable(mine, '7-working-days')).map((row) => row.slice(7)), [['7.5', 'no', '2']]);
 
   const [{ id: stranger }] = await all(server, theirs, "SELECT id FROM users WHERE role = 'owner' LIMIT 1");
   const elsewhere = await workingDay(server, { tenant: theirs, user: stranger }, monday);
@@ -579,6 +583,14 @@ test('a confirmed working day is kept, changed only by another answer, and no ot
       all(server, mine, `INSERT INTO working_day_answers (tenant_id, id, employment_id, day, working, reason, confirmed_by,
           pay_hundredths, average_pay) VALUES ($1, gen_random_uuid(), $2, '2025-06-16', $3, 'x', $4, $5, $6)`,
         [mine, employmentId, worked, id, hundredths, average]),
+      /check constraint/,
+    );
+  }
+  for (const [worked, average, overtime] of [[false, false, 100], [true, true, 100], [true, false, 2401]]) {
+    await assert.rejects(
+      all(server, mine, `INSERT INTO working_day_answers (tenant_id, id, employment_id, day, working, reason, confirmed_by,
+          average_pay, overtime_hundredths) VALUES ($1, gen_random_uuid(), $2, '2025-06-16', $3, 'x', $4, $5, $6)`,
+        [mine, employmentId, worked, id, average, overtime]),
       /check constraint/,
     );
   }
@@ -897,6 +909,8 @@ test('a pay run is worked out from approved hours, approved as it stands, replac
   const balance = next.employments.find(({ id }) => id === employmentId)!;
   assert.deepEqual([balance.taken, balance.earned], [[{ kind: 'alternative', date: '2027-03-31' }], [goodFriday]]);
   assert.deepEqual(balance.leave.map(({ kind, hundredths }) => [kind, hundredths]), [['alternative', 800n]]);
+  const muchLater = await server.withTenant(tenant, (client) => runFacts(client, tenant, parseDate('2027-07-05'), parseDate('2027-07-11'), parseDate('2027-07-12')));
+  assert.ok(muchLater.employments.find(({ id }) => id === employmentId)!.answers.has(goodFriday), 'answers reach back to a holiday begun in an earlier run');
   await put(`INSERT INTO terms (tenant_id, employment_id, dated, import_id, pay_fixed_by, rate_cents, rate_per, pay_cycle,
     work_pattern, holiday_region, week_day_hundredths, day_hour_hundredths, agreed_by, agreed_on)
     VALUES ($1, $2, '2027-04-12', $3, 'hour-or-piece', 3000, 'hour', 'weekly', 'mon=8', 'otago', 500, 800, 'both', '2027-04-12')`,
