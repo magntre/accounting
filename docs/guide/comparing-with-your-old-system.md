@@ -104,4 +104,4 @@ When one differs by more, the entries in our boxes follow, each with its date, t
 and GST, to set beside the old system's list. Whether or not a box differs, the
 answer says what our boxes leave out, when there is any:
 bank lines not coded, earlier entries in no recorded return, bookings not yet in
-the ledger, and purchases with GST not claimed without a tax invoice.
+the ledger, and purchases without a tax invoice, whose GST is not claimed.
