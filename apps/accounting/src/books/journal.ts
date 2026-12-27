@@ -19,6 +19,7 @@ export const mostLines = 50;
 export const mostReason = 200;
 export const pageJournals = 100;
 export const journalKey = (id: string) => `acc:journal/${id}`;
+const boxNine = 'input_adjustment';
 
 type Line = JournalRequest['lines'][number];
 export type BookedTax = Pick<TaxRow, 'position' | 'direction' | 'code' | 'tax'>;
@@ -60,6 +61,16 @@ export function journalFrom(given: unknown): Journal | Refused {
 
 const signed = ({ side }: Line, amount: bigint) => (side === 'credit' ? amount : -amount);
 
+function judgeBoxNine(line: Line, account: Account, { tax }: Books): Refusal[] {
+  const bad = (column: string, code: string, message: string) => [{ code, column, message }];
+  if (!tax?.settings) return bad('tax', 'not-registered', 'not registered for tax on this date, so no tax code applies');
+  if (account.role !== 'tax') return bad('account', 'account', `the code ${boxNine} goes on a line of the account with the role tax`);
+  if (line.side !== 'credit') return bad('side', 'tax_code', `the code ${boxNine} is tax to give back, a credit`);
+  if (line.reason !== undefined) return bad('reason', 'tax_code', `the code ${boxNine} takes no reason on the line`);
+  if (line.supplyInfo !== undefined) return bad('supplyInfo', 'tax_code', `the code ${boxNine} takes no supply information`);
+  return [];
+}
+
 function soldBy(lines: Line[], { currency, tax }: Books): bigint {
   if (!tax?.settings) return 0n;
   const sales = new Set(
@@ -92,8 +103,9 @@ export function judgeJournal(
       problems.push({ code, row: position, column, message });
     const account = known.get(line.account);
     const coded = line.tax !== undefined || line.reason !== undefined || line.supplyInfo !== undefined;
+    const adjusts = line.tax === boxNine;
     if (!account) bad('account', 'unknown_account', 'no account has this code');
-    else if (accountProblem(account, line.tax ?? 'outside', true)) {
+    else if (accountProblem(account, adjusts ? 'outside' : (line.tax ?? 'outside'), true)) {
       bad('account', 'account', 'a bank account, the opening balances and accounts moved by documents take no journal');
     }
     const amount = parseAmount(line.amount, currency);
@@ -103,7 +115,11 @@ export function judgeJournal(
     }
     difference += line.side === 'debit' ? amount : -amount;
     let taxed = 0n;
-    if (coded) {
+    if (adjusts) {
+      if (!account) continue;
+      problems.push(...judgeBoxNine(line, account, books).map((problem) => ({ ...problem, row: position })));
+      judged.rows.push({ position, direction: 'sale', code: boxNine, reason: null, supplyInfo: null, net: 0n, tax: amount, gross: amount });
+    } else if (coded) {
       if (!taxing?.settings) {
         bad('tax', 'not-registered', 'not registered for tax on this date, so no tax code applies');
         continue;
