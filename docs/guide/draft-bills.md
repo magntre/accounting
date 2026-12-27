@@ -4,6 +4,25 @@ A draft is a bill that someone, or a program that reads your bills, has started
 but nobody has approved. It is not in your books: nothing is owed for it and it
 is not in any report or GST return.
 
+## Entering a bill
+
+1. Choose **Purchases**, then **Bills**, then **New bill**.
+2. Write the supplier, the number on the bill and its date. A due date is not
+   needed. As you write the supplier, the names you know are offered. For one
+   with a bill already, a button fills in the account and GST code it used.
+3. Choose the currency: your books' own, US dollars or euros.
+4. For each line choose the account and, if the books have GST, the GST code, and
+   write the amount as it is on the bill, with any GST. **Add a line** for more
+   than one. The total is shown as you write.
+5. Choose **Save and look at it**, or **Save draft** if your role does not let you
+   approve bills.
+
+This saves a draft and shows it, where you can attach the file of the bill. You
+only see **New bill** if your role lets you change drafts.
+
+For a bill in US dollars or euros, choose **Purchase with GST** only if the bill
+charges New Zealand GST.
+
 ## Looking at drafts
 
 1. Choose **Purchases**, then **Bills**.
@@ -15,7 +34,7 @@ draft can be unfinished, so the page says where something is missing.
 
 ## Approving a draft
 
-Where a line has a tax code, say under **Tax invoice** whether you hold the
+Where a line has GST, say under **Tax invoice** whether you hold the
 supplier's tax invoice. The page then shows **What will be booked**: the accounts
 with their debits and credits, the booking and due dates, the supplier, the tax
 and any exchange rate. Looking at it books nothing. If the bill cannot be

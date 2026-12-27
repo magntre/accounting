@@ -6,6 +6,7 @@ import { API } from '../services.ts';
 import { ApproveStore } from './approve-state.ts';
 import type { BillDraft } from './drafts-api.ts';
 import { PreviewComponent } from './preview.component.ts';
+import { chargesGst } from './bill-draft.ts';
 
 @Component({
   selector: 'app-approve-draft',
@@ -109,7 +110,7 @@ export class ApproveDraftComponent implements OnInit {
     const shown = this.store.preview();
     return shown.kind === 'ready' ? shown.plan.date : undefined;
   });
-  protected readonly taxed = computed(() => this.draft().lines.some((line) => line.taxCode !== null));
+  protected readonly taxed = computed(() => chargesGst(this.draft().lines));
 
   ngOnInit(): void {
     void this.look();
