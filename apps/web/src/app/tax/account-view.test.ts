@@ -73,7 +73,10 @@ test('a difference in unpaid GST and entries booked after a lock are said', () =
 
 test('books without a GST account, or with too much in it, are told what to do', () => {
   const problem = (status: number, code: string) => accountCheckProblem(new ApiError(status, 'refused', '', [{ code }]));
-  assert.equal(problem(400, 'no_role'), 'No account is set for GST yet. An administrator sets it.');
+  assert.equal(
+    accountCheckProblem(new ApiError(400, 'refused', '', [{ code: 'no_role', value: 'tax' }])),
+    'The books need an account for GST. Choose it in Settings, Chart of accounts.',
+  );
   assert.match(problem(413, 'too_large'), /Choose an earlier date\.$/);
   assert.equal(problem(409, 'no_books'), reportProblem(new ApiError(409, 'refused', '', [{ code: 'no_books' }])));
 });

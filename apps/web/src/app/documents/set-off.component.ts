@@ -10,10 +10,11 @@ import { API, SESSION } from '../services.ts';
 import { codeLabels } from '../tax/nz-boxes.ts';
 import { taxed } from './approve-texts.ts';
 import { SetOffStore, type Side } from './set-off-state.ts';
+import { ChartLinkComponent } from '../chart-link.component.ts';
 
 @Component({
   selector: 'app-set-off',
-  imports: [BookingComponent, NoticeComponent],
+  imports: [BookingComponent, NoticeComponent, ChartLinkComponent],
   template: `
     @if (asking()) {
       @let bills = store.accounts();
@@ -68,7 +69,7 @@ import { SetOffStore, type Side } from './set-off-state.ts';
             }
           </div>
           @if (store.stopped(); as stopped) {
-            <app-notice wrong>{{ stopped.said }}</app-notice>
+            <app-notice wrong>{{ stopped.said }} <app-chart-link [said]="stopped.said" /></app-notice>
           }
         }
         @if (store.more) {

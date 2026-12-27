@@ -1,4 +1,5 @@
-import { routes, type Account, type Imported, type Opening, type OpeningEntry, type OpeningLine, type OpeningPlan } from '../../../../../libs/api/src/routes.ts';
+import { isAccountRole } from '../../../../../libs/api/src/account-roles.ts';
+import { routes, type Account, type AccountRoleChosen, type AccountRoles, type Imported, type Opening, type OpeningEntry, type OpeningLine, type OpeningPlan } from '../../../../../libs/api/src/routes.ts';
 import { ApiError, type Api } from '../api.ts';
 
 export type { Account, Imported, OpeningEntry, OpeningLine, OpeningPlan };
@@ -64,4 +65,18 @@ export async function checkOpening(api: Api, file: Blob, date: string): Promise<
 export async function bookOpening(api: Api, file: Blob, plan: OpeningPlan): Promise<Opening> {
   const query = new URLSearchParams({ date: plan.date, difference: plan.difference.amount });
   return answered(await api.postCsv(`/${routes.opening}?${query}`, file));
+}
+
+export type RoleChoice = AccountRoles['roles'][number];
+
+export async function readRoles(api: Api): Promise<readonly RoleChoice[]> {
+  const body = (await api.get(`/${routes.accountRoles}`)) as Partial<AccountRoles> | undefined;
+  const known = (each: Partial<RoleChoice> | undefined) => isAccountRole(String(each?.role)) && (each!.code === null || typeof each!.code === 'string');
+  if (!Array.isArray(body?.roles) || !body.roles.every(known)) throw badAnswer();
+  return body.roles;
+}
+
+export async function saveRole(api: Api, role: string, code: string): Promise<void> {
+  const body = (await api.post(`/${routes.accountRoles}`, { role, code })) as Partial<AccountRoleChosen> | undefined;
+  if (typeof body?.changed !== 'boolean') throw badAnswer();
 }

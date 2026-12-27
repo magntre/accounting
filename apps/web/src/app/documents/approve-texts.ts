@@ -2,6 +2,7 @@ import type { ErrorDetail } from '../../../../../libs/web/src/errors.ts';
 import { formatFigure } from '../../../../../libs/web/src/format.ts';
 import type { ApiError } from '../api.ts';
 import type { BillPlan } from './drafts-api.ts';
+import { booksNeedSentence } from '../missing-role-texts.ts';
 
 export type Twice = { text: string; bill?: string };
 export type NotApproved = { changed: boolean; said: string[]; twice: Twice[]; unrated?: true };
@@ -30,11 +31,9 @@ const words: Readonly<Record<string, readonly [whole: string, line?: string]>> =
   'tax-reason': ['A line has a tax code a bill cannot use.', 'has a tax code a bill cannot use.'],
   tax_amount: ['A line has a tax amount that does not fit its tax code.', 'has a tax amount that does not fit its tax code.'],
   'not-built': ['This kind of tax cannot be booked yet.', 'has a kind of tax that cannot be booked yet.'],
-  no_chart: ['The chart of accounts has no account for bills to pay yet. An administrator sets it.'],
   no_books: ['The books are not set up yet.'],
   period_locked: ['The books are now closed for this date. Check the day and approve again.'],
   book_on: ['What is closed has changed since you looked. Check the day and approve again.'],
-  no_role: ['The account for exchange between currencies is not set. An administrator sets it.'],
   too_large: ['The amounts are too large to book.', 'has an amount that is too large to book.'],
   'filing-months': ['The GST settings cannot be used on the bill date. Ask the person who runs the server.'],
   month: ['The GST settings cannot be used on the bill date. Ask the person who runs the server.'],
@@ -45,7 +44,8 @@ const likely: Readonly<Record<string, string>> = {
   likely_bill: 'This supplier has another bill for the same amount.',
 };
 
-function sentence({ code, row, column }: ErrorDetail, { currency, dated }: Looked): string {
+function sentence({ code, row, column, value }: ErrorDetail, { currency, dated }: Looked): string {
+  if (code === 'no_role' || code === 'no_chart') return booksNeedSentence(value);
   if (code === 'no_rate') return `There is no exchange rate for ${currency} on ${dated}. An owner adds the rates.`;
   if (code === 'not-built' && column === 'currency') {
     return `A bill in ${currency} cannot be booked. Bills in EUR, USD and the currency of your books can.`;

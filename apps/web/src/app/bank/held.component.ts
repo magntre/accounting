@@ -4,10 +4,11 @@ import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts
 import { API } from '../services.ts';
 import type { BankLine } from './bank-api.ts';
 import { HeldStore } from './held-state.ts';
+import { ChartLinkComponent } from '../chart-link.component.ts';
 
 @Component({
   selector: 'app-held',
-  imports: [NoticeComponent],
+  imports: [NoticeComponent, ChartLinkComponent],
   template: `
     @let now = store.state();
     @switch (now.kind) {
@@ -15,7 +16,7 @@ import { HeldStore } from './held-state.ts';
         <p class="muted" role="status">Looking for the line it may repeat…</p>
       }
       @case ('failed') {
-        <app-notice wrong>{{ now.problems.join(' ') }}</app-notice>
+        <app-notice wrong>{{ now.problems.join(' ') }} <app-chart-link [said]="now.problems" /></app-notice>
         <p class="actions">
           <button type="button" (click)="load()">Try again</button>
           <button type="button" class="quiet close" (click)="closed.emit()">Close</button>
@@ -44,7 +45,7 @@ import { HeldStore } from './held-state.ts';
         }
         <p class="muted">The same line is kept once. A different line is counted, and can then be coded.</p>
         @if (now.problems.length) {
-          <app-notice wrong>{{ now.problems.join(' ') }}</app-notice>
+          <app-notice wrong>{{ now.problems.join(' ') }} <app-chart-link [said]="now.problems" /></app-notice>
         }
         <p class="actions">
           <button type="button" [disabled]="now.busy" (click)="decide(null)">It is a different line</button>

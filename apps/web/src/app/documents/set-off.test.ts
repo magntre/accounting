@@ -81,7 +81,7 @@ test('a set-off is named under Payments on both bills, with the other bill to op
 });
 
 test('a refused set-off says what to do', async () => {
-  for (const [code, said] of [['other_supplier', /from another supplier/], ['no_role', /missing an account/]] as const) {
+  for (const [code, said] of [['other_supplier', /from another supplier/], ['no_role', /Settings, Chart of accounts/]] as const) {
     const api = new Api(async () => new Response(JSON.stringify({ error: { code: 'refused', details: [{ code }] } }), { status: 422, headers: { 'content-type': 'application/json' } }));
     const store = new SetOffStore(api, () => creditSide(credit), id);
     store.account.set(open);

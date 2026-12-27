@@ -11,10 +11,11 @@ import { problems, stateWords, undoRefused } from './journals-texts.ts';
 import { movedWords } from '../moved-words.ts';
 import { journalSession } from './session.ts';
 import { UnlockComponent } from './unlock.component.ts';
+import { ChartLinkComponent } from '../chart-link.component.ts';
 
 @Component({
   selector: 'app-journal',
-  imports: [NoticeComponent, PageComponent, RouterLink, UnlockComponent],
+  imports: [NoticeComponent, PageComponent, RouterLink, UnlockComponent, ChartLinkComponent],
   template: `
     @let shown = found.hasValue() ? found.value() : null;
     <app-page [heading]="shown?.journal?.reason ?? 'Journal'">
@@ -105,7 +106,7 @@ import { UnlockComponent } from './unlock.component.ts';
           }
         }
         @if (failed().length) {
-          <app-notice wrong>{{ failed().join(' ') }}</app-notice>
+          <app-notice wrong>{{ failed().join(' ') }} <app-chart-link [said]="failed()" /></app-notice>
         }
       }
     </app-page>

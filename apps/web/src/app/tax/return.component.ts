@@ -17,10 +17,11 @@ import { ReturnEntriesComponent } from './return-entries.component.ts';
 import { returnProblem, returnView } from './return-view.ts';
 import type { TaxReturnFiling } from '../../../../../libs/api/src/routes.ts';
 import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
+import { ChartLinkComponent } from '../chart-link.component.ts';
 
 @Component({
   selector: 'app-gst-return',
-  imports: [BusinessNameComponent, FilingFormComponent, NoticeComponent, RecordedReturnsComponent, ReturnBoxesComponent, ReturnEntriesComponent, RouterLink, PageComponent],
+  imports: [BusinessNameComponent, FilingFormComponent, NoticeComponent, RecordedReturnsComponent, ReturnBoxesComponent, ReturnEntriesComponent, RouterLink, PageComponent, ChartLinkComponent],
   template: `
     @let now = store.state();
     <app-page heading="GST return">
@@ -48,6 +49,7 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
             @case ('failed') {
               <app-notice wrong>
                 {{ problem(now.error) }}
+                <app-chart-link [said]="problem(now.error)" />
                 @if (now.error.requestId) {
                   Reference: {{ now.error.requestId }}
                 }
@@ -104,7 +106,7 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
         <div class="side no-print">
           @if (shown(); as view) {
             @if (filing.problem(); as problem) {
-              <app-notice wrong>{{ problemWords(problem, view.end) }}</app-notice>
+              <app-notice wrong>{{ problemWords(problem, view.end) }} <app-chart-link [said]="problem.words" /></app-notice>
             }
             @if (standing(); as at) {
               @switch (at.kind) {

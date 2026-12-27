@@ -3,6 +3,7 @@ import type { Money, TaxAccountCheck } from '../../../../../libs/api/src/routes.
 import { formatDay, formatFigure } from '../../../../../libs/web/src/format.ts';
 import { twoDecimals } from '../documents/draft-view.ts';
 import { figure, reportProblem, unsettledNotes } from '../reports/report-texts.ts';
+import { booksNeedSentence } from '../missing-role-texts.ts';
 
 const day = (date: string) => formatDay(date, 0);
 const said = (money: Money) => figure(money, 2);
@@ -92,7 +93,8 @@ export function accountCheckView(check: TaxAccountCheck) {
 
 export function accountCheckProblem(error: ApiError): string {
   const refused = (given: string) => error.details.some(({ code }) => code === given);
-  if (refused('no_role')) return 'No account is set for GST yet. An administrator sets it.';
+  const role = error.details.find(({ code }) => code === 'no_role');
+  if (role) return booksNeedSentence(role.value);
   if (refused('too_large')) return 'The GST account has too many lines to read up to this day. Choose an earlier date.';
   return reportProblem(error);
 }

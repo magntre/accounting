@@ -3,6 +3,7 @@ import { formatDay } from '../../../../../libs/web/src/format.ts';
 import { ApiError, type Api } from '../api.ts';
 import { undoWriteOff, writeOffTax } from './documents-api.ts';
 import type { Stopped } from './void-state.ts';
+import { booksNeedSentence } from '../missing-role-texts.ts';
 
 const words: Record<string, string> = {
   claimed: 'A return recorded as filed holds this GST, so it cannot be written off: that needs an amendment.',
@@ -11,7 +12,6 @@ const words: Record<string, string> = {
   written_off: 'This GST is written off already. Load the page again.',
   write_off_exists: 'An earlier try is stored already. Load the page again to see whether it stands.',
   not_booked: 'The books have not answered for this yet: try again shortly.',
-  no_role: 'The chart of accounts is missing an account the books need for this. Whoever runs the server has to give it its role.',
   conflicted: 'The write-off stands: the books hold another entry where its reversal would go. An administrator has to look, and trying again does not help.',
 };
 
@@ -21,6 +21,7 @@ export function notWrittenOff(error: ApiError, year: number, undoing = false): S
   if (first && (first.code === 'period_locked' || first.code === 'book_on') && first.value) {
     return { said: `The books are closed on that day. It can be booked on ${formatDay(first.value, year)}, the first open day.`, openDay: first.value };
   }
+  if (first?.code === 'no_role') return { said: booksNeedSentence(first.value) };
   if (first && Object.hasOwn(words, first.code)) return { said: words[first.code]! };
   if (error.status === 403) return { said: 'You are not allowed to write off GST.' };
   if (error.retryable) return { said: 'It may not have gone through. Press the button again: it is only booked once.' };

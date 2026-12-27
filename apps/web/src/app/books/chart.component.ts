@@ -5,11 +5,13 @@ import { API } from '../services.ts';
 import { ChartStore } from './chart-state.ts';
 import { changes, importLabel, listCaption, problem, rowProblem, summary } from './chart-texts.ts';
 import { ownAccounts } from './own-accounts.ts';
+import { ChartRolesComponent } from './roles.component.ts';
+import { journalSession } from '../journals/session.ts';
 import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 
 @Component({
   selector: 'app-chart',
-  imports: [NoticeComponent, PageComponent],
+  imports: [ChartRolesComponent, NoticeComponent, PageComponent],
   template: `
     @let now = store.list();
     @let step = store.importing();
@@ -79,6 +81,9 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
             }
           </div>
         </details>
+        @if (now.accounts.length && session.may('accounts.roles.update')) {
+          <app-chart-roles [accounts]="now.accounts" />
+        }
         @if (now.accounts.length) {
           <table class="rows">
             <caption class="muted">{{ listCaption(now.accounts.length) }}</caption>
@@ -126,6 +131,7 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 })
 export class ChartComponent {
   protected readonly store = new ChartStore(inject(API));
+  protected readonly session = journalSession();
   protected readonly held = signal(0);
   protected readonly opened = signal<boolean | undefined>(undefined);
   protected readonly move = moveInRows;

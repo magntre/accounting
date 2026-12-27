@@ -6,10 +6,11 @@ import { today } from '../reports/report-texts.ts';
 import { API, SESSION } from '../services.ts';
 import type { Kind } from './documents-api.ts';
 import { TakeBackStore } from './paid-other-state.ts';
+import { ChartLinkComponent } from '../chart-link.component.ts';
 
 @Component({
   selector: 'app-take-back',
-  imports: [NoticeComponent],
+  imports: [NoticeComponent, ChartLinkComponent],
   template: `
     @if (asking()) {
       @if (setOff()) {
@@ -20,7 +21,7 @@ import { TakeBackStore } from './paid-other-state.ts';
         <p>Take back this payment of {{ amount() }}? The bill is owed again, and the books get a reversing entry.</p>
       }
       @if (store.stopped(); as stopped) {
-        <app-notice wrong>{{ stopped.said }}</app-notice>
+        <app-notice wrong>{{ stopped.said }} <app-chart-link [said]="stopped.said" /></app-notice>
       }
       <div>
         <button type="button" [disabled]="store.sending()" (click)="send()">{{ openDay() ? 'Take it back, booked on ' + openDay() : 'Take it back' }}</button>
