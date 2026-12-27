@@ -7,6 +7,7 @@ import type { Day } from '../countries/tax.ts';
 import type { Database } from '../database/database.ts';
 import { refused, type Refused } from '../refusal.ts';
 import { billBookedAfter, bookedLater, lateRows, type LateRow } from '../reports/booked-later.ts';
+import { noRole } from './missing-role.ts';
 import { books } from '../reports/reports.ts';
 import type { ChartAccount, Reads } from '../reports/trial-balance.ts';
 import { counts } from './filed.ts';
@@ -185,7 +186,7 @@ export async function taxAccountCheck(
   if ('refused' in held) return held;
   const { ledgerId, chart, unsettled } = held;
   const account = chart.find(({ role }) => role === 'tax');
-  if (!account) return refused({ code: 'no_role', message: 'give an account the role tax' });
+  if (!account) return refused(noRole('tax'));
   const waiting = chart.find(({ role }) => role === 'tax_pending');
   const lines = account.ledgerAccount ? await allLines(ledger, { tenant, ledgerId, account: account.ledgerAccount, to: date }) : [];
   if ('refused' in lines) return lines;

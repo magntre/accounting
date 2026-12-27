@@ -1,3 +1,4 @@
+import type { AccountRole } from './account-roles.ts';
 import { signInRoutes } from '../../web/src/routes.ts';
 
 export type { Providers, SignInStart } from '../../web/src/routes.ts';
@@ -111,6 +112,7 @@ export const routes = {
   taxAmendments: 'api/tax/returns/:id/amendments',
   taxReturnOutcome: 'api/tax/returns/:id/outcome',
   taxReturnOutcomePlan: 'api/tax/returns/:id/outcome/plan',
+  accountRoles: 'api/accounts/roles',
   payrollAccounts: 'api/payroll/accounts',
   payrollUnbooked: 'api/payroll/runs/unbooked',
 } as const;
@@ -165,6 +167,7 @@ export const shownPermissions = [
   'reports.compare.matching.save',
   'accounts.read',
   'accounts.import',
+  'accounts.roles.update',
   'opening.read',
   'opening.book',
   'rates.read',
@@ -838,6 +841,9 @@ export type TaxReturnPreview = {
   warnings: { code: string; message: string }[];
   unsettled: Unsettled;
 };
+
+export type AccountRoles = { roles: { role: AccountRole; code: string | null }[] };
+export type AccountRoleChosen = { changed: boolean };
 
 export type PayrollRole =
   | 'wages'

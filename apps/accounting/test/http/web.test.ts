@@ -270,6 +270,8 @@ test('every route is listed with its permission', () => {
     ['GET /api/assistants/connections', 'assistants.read'],
     ['DELETE /api/assistants/connections/:id', 'assistants.withdraw'],
     ['GET /api/accounts', 'accounts.read'],
+    ['GET /api/accounts/roles', 'accounts.read'],
+    ['POST /api/accounts/roles', 'accounts.roles.update'],
     ['POST /api/accounts/import', 'accounts.import'],
     ['GET /api/opening', 'opening.read'],
     ['GET /api/postings/waiting', 'postings.read'],
@@ -1820,5 +1822,14 @@ test('only an upload may take longer than other requests', { timeout: 10_000 }, 
   } finally {
     web = before;
     await quick.close();
+  }
+});
+
+test('a role that the chart does not give is refused before anything is read', async () => {
+  const own = { ...json, cookie: `__Host-session=${'R'.repeat(43)}` };
+  for (const body of ['{"role":"gateway_clearing","code":"610"}', '{"code":"610"}']) {
+    const answer = await send('POST', '/api/accounts/roles', own, body);
+    assert.deepEqual(codeOf(answer), [400, 'refused'], body);
+    assert.equal(JSON.parse(answer.body).error.details[0].code, 'role', body);
   }
 });
