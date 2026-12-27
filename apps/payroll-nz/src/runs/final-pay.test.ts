@@ -104,7 +104,20 @@ test('recent overtime raises the week that holidays not taken are paid at', () =
   const monthly = { ...settled, ends: month.to, hours: [], terms: [{ ...settled.terms[0]!, payCycle: 'monthly' as const }] };
   const past = { ...settled.past, records: [{ id: 'o', date: day('2026-05-02'), overtime: true }] };
   const result = assembleRun(month, { today: addDays(month.to, 1), switchesOn: undefined, employments: [{ ...monthly, past }] });
-  assert.match('refused' in result ? result.refused.join(' ') : '', /with recent overtime/);
+  assert.match('refused' in result ? result.refused.join(' ') : '', /with no agreed hours or with recent overtime/);
+});
+
+test('monthly pay with no agreed hours in a day refuses the holidays not taken, not a quarter of a month', () => {
+  const month: RunRequest = { ...june, frequency: 'monthly', from: day('2026-06-01'), to: day('2026-06-30'), payDate: day('2026-06-30') };
+  const [terms] = settled.terms;
+  const monthly = (dayHundredths: bigint | null) => {
+    const agreed = { ...terms!, payCycle: 'monthly' as const, agreedWeek: { ...terms!.agreedWeek!, dayHundredths } };
+    const employments = [{ ...settled, ends: month.to, hours: [], terms: [agreed], past: history(month.from, 52) }];
+    const result = assembleRun(month, { today: addDays(month.to, 1), switchesOn: undefined, employments });
+    return 'refused' in result ? result.refused.join(' ') : '';
+  };
+  assert.equal(monthly(800n), '');
+  assert.match(monthly(null), /with no agreed hours or with recent overtime/);
 });
 
 test('ending within 12 months pays 8% of everything earned, the last week included (s 23)', () => {

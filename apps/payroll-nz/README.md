@@ -567,7 +567,9 @@ without their own extra pay. The choices made here:
 
 It is refused for an employment that continues an earlier one, with unpaid leave
 on record, with hours or leave dated after the end, with a part day of
-alternative holiday, with holidays left and no work pattern, without the pay on
+alternative holiday, with holidays left and no work pattern, with holidays left
+and a pay period longer than four weeks where no hours are agreed or overtime was
+paid lately, without the pay on
 record back to the day holidays last came due, and with fewer than two earlier
 pays for someone employed before the switch, or none for someone employed before
 the period.
