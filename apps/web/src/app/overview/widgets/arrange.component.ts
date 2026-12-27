@@ -1,5 +1,4 @@
 import { afterNextRender, Component, ElementRef, inject, Injector, input, output } from '@angular/core';
-import { focusAfterRender } from '../../../../../../libs/web/src/focus.ts';
 import { NoticeComponent } from '../../../../../../libs/web/src/notice.component.ts';
 import { moved, type Arranged } from './arrange.ts';
 
@@ -100,6 +99,11 @@ export class ArrangeComponent {
 
   protected move(id: string, by: -1 | 1): void {
     this.changed.emit(moved(this.list(), id, by));
-    focusAfterRender(this.#host.nativeElement, `#${by < 0 ? 'up' : 'down'}-${id}`, this.#injector);
+    afterNextRender(
+      () => {
+        if (document.activeElement === document.body) this.#host.nativeElement.querySelector<HTMLElement>(`#${by < 0 ? 'up' : 'down'}-${id}`)?.focus();
+      },
+      { injector: this.#injector },
+    );
   }
 }
