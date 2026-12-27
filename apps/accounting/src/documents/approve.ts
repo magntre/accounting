@@ -15,6 +15,7 @@ import { post } from '../invoices/record.ts';
 import { foreignCurrencies } from '../money.ts';
 import { refused, refusedAll, type Refusal, type Refused } from '../refusal.ts';
 import { registration, settingsOn } from '../tax/settings.ts';
+import { missingRoles, noRole } from '../tax/missing-role.ts';
 import { record } from '../users/events.ts';
 import { bookBill, type Bill, type BillContext, type ForeignBill } from './approval.ts';
 import { draftColumns, fieldsOf, type Context } from './drafts.ts';
@@ -39,7 +40,7 @@ async function foreignOn(client: PoolClient, tenant: string, { currency, date, h
   if (!date || !currency || currency === home || !foreignCurrencies.includes(currency)) return undefined;
   const rate = await rateOn(client, tenant, currency, date, maxAgeDays);
   if ('refused' in rate) return undefined;
-  if (!clearing) return refused<BillApprovalRefusal>({ code: 'no_role', message: 'no account has the role fx_clearing: run accounts role first' });
+  if (!clearing) return refused<BillApprovalRefusal>(noRole('fx_clearing'));
   const foreign: ForeignBill = { currency, rate, clearing, toHome: (minor) => toHome({ minor, currency }, rate, home)?.minor };
   return foreign;
 }
@@ -51,7 +52,10 @@ export async function billBooks(client: PoolClient, tenant: string) {
   const accounts = await accountsOf(client, tenant);
   const payable = accounts.find(({ role }) => role === 'payable')?.id;
   const taxPending = accounts.find(({ role }) => role === 'tax_pending')?.id;
-  if (!payable || !taxPending) return refused<BillApprovalRefusal>({ code: 'no_chart', message: 'the chart of accounts has no payable account yet' });
+  if (!payable || !taxPending) {
+    const missing = missingRoles((role) => accounts.some((account) => account.role === role), 'payable', 'tax_pending');
+    return refused<BillApprovalRefusal>({ ...noRole(...missing), code: 'no_chart' });
+  }
   const context: Omit<BillContext, 'foreign'> = {
     currency: books.rows[0]!.currency,
     openingDate: await openingDate(client, tenant),

@@ -2,7 +2,7 @@ import { standIn } from './bank.ts';
 import { standInBooks } from './books.ts';
 import { standInReports } from './reports.ts';
 import { standInTax } from './tax.ts';
-import { expect, test } from './fixtures.ts';
+import { accessibilityFaults, expect, test } from './fixtures.ts';
 
 test.use({ baseURL: 'https://accounting:8443' });
 
@@ -55,4 +55,43 @@ test('the menu and its second row work by keyboard', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Accounts' })).toBeFocused();
   await expect(bank.getByRole('link', { name: 'Accounts' })).toHaveAttribute('aria-current', 'page');
   await expect(sections.getByRole('link', { name: 'Bank' })).toHaveAttribute('aria-current', 'true');
+});
+
+test('the summary is arranged by keyboard and saved', async ({ page }) => {
+  const saved: unknown[] = [];
+  await page.route('**/api/summary/layout', (route) => {
+    if (route.request().method() === 'POST') saved.push(route.request().postDataJSON());
+    if (route.request().method() === 'POST' && saved.length === 1) return route.fulfill({ json: {} });
+    const widgets = (saved.at(-1) as { widgets: unknown[] } | undefined)?.widgets;
+    return route.fulfill({ json: { widgets: widgets?.length ? widgets : null } });
+  });
+  await page.goto('/overview/summary');
+  await page.getByRole('button', { name: 'Arrange this page' }).press('Enter');
+  await expect(page.getByRole('heading', { name: 'Arrange this page' })).toBeFocused();
+  expect(await accessibilityFaults(page)).toEqual([]);
+  await page.getByRole('checkbox', { name: 'Show Profit' }).press('Space');
+  await page.getByRole('button', { name: 'Cancel' }).press('Enter');
+  await expect(page.getByRole('region', { name: 'Profit' })).toBeVisible();
+  await page.getByRole('button', { name: 'Arrange this page' }).press('Enter');
+  await page.getByRole('button', { name: 'Move In the bank up' }).press('Enter');
+  await expect(page.getByRole('button', { name: 'Move In the bank up' })).toBeFocused();
+  await page.getByRole('checkbox', { name: 'Show Profit' }).press('Space');
+  await expect(page.getByRole('region', { name: 'Profit' })).toBeHidden();
+  await page.getByRole('combobox', { name: 'Column of What waits' }).selectOption('Right');
+  await page.getByRole('button', { name: 'Save' }).press('Enter');
+  await expect(page.getByText('We could not save how the page is arranged.')).toBeVisible();
+  await page.getByRole('button', { name: 'Save' }).press('Enter');
+  await expect(page.getByRole('button', { name: 'Arrange this page' })).toBeFocused();
+  await expect(page.getByRole('region', { name: 'Profit' })).toBeHidden();
+  const arranged = {
+    widgets: [
+      { id: 'in-the-bank', column: 2, hidden: false },
+      { id: 'what-waits', column: 2, hidden: false },
+      { id: 'profit', column: 1, hidden: true },
+    ],
+  };
+  await page.getByRole('button', { name: 'Arrange this page' }).press('Enter');
+  await page.getByRole('button', { name: 'Use the usual page' }).press('Enter');
+  await expect(page.getByRole('region', { name: 'Profit' })).toBeVisible();
+  expect(saved).toEqual([arranged, arranged, { widgets: [] }]);
 });

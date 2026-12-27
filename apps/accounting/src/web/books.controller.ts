@@ -1,14 +1,17 @@
 import { Body, Controller, Get, HttpCode, Inject, Post, Query, Req } from '@nestjs/common';
-import { routes, type Accounts, type Imported, type Opening, type OpeningPlan, type WaitingPostings } from '../../../../libs/api/src/routes.ts';
+import { accountRoles, isAccountRole } from '../../../../libs/api/src/account-roles.ts';
+import { routes, type AccountRoleChosen, type AccountRoles, type Accounts, type Imported, type Opening, type OpeningPlan, type WaitingPostings } from '../../../../libs/api/src/routes.ts';
 import { importAccounts } from '../books/import-accounts.ts';
 import { delivered, submitOpening, type Send } from '../books/submit-opening.ts';
 import { listAccounts, openingEntry } from '../books/views.ts';
 import { Database } from '../database/database.ts';
+import { refused } from '../refusal.ts';
+import { chosenRoles, setRole } from '../tax/roles.ts';
 import { overdueMinutes, overduePostings } from '../outbox/store.ts';
 import { ApiError, rejected } from './errors.ts';
 import { Needs } from './needs.ts';
 import { input, Offered } from './offered.ts';
-import { bookOpening, importChart, readAccounts, readOpening, readPostings } from './permissions.ts';
+import { bookOpening, changeAccountRoles, importChart, readAccounts, readOpening, readPostings } from './permissions.ts';
 import type { SignedInRequest } from './session.controller.ts';
 
 export const sendPending = Symbol('send pending postings');
@@ -48,6 +51,25 @@ export class BooksController {
   async accounts(@Req() request: SignedInRequest): Promise<Accounts> {
     const accounts = await listAccounts(this.#database, request.session!.tenant);
     return { accounts: accounts.map(({ code, name, type, reserved }) => ({ code, name, type, ...(reserved && { reserved }) })) };
+  }
+
+  @Get(routes.accountRoles)
+  @Needs(readAccounts)
+  async roles(@Req() request: SignedInRequest): Promise<AccountRoles> {
+    return { roles: await chosenRoles(this.#database, request.session!.tenant) };
+  }
+
+  @Post(routes.accountRoles)
+  @HttpCode(200)
+  @Needs(changeAccountRoles)
+  async chooseRole(@Req() request: SignedInRequest, @Body() body: unknown): Promise<AccountRoleChosen> {
+    const { tenant, user } = request.session!;
+    const { role, code } = (body ?? {}) as Record<string, unknown>;
+    if (typeof role !== 'string' || !isAccountRole(role)) throw rejected(refused({ code: 'role', message: `a role is ${Object.keys(accountRoles).join(', ')}` }));
+    const chosen = { role, code: typeof code === 'string' ? code : '' };
+    const done = await setRole(this.#database, tenant, chosen, { by: { user }, now: new Date() });
+    if (typeof done !== 'boolean') throw rejected(done);
+    return { changed: done };
   }
 
   @Post(routes.accountsImport)

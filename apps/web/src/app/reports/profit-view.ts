@@ -1,6 +1,6 @@
 import { formatDay } from '../../../../../libs/web/src/format.ts';
 import type { ProfitAndLoss } from '../../../../../libs/api/src/routes.ts';
-import { closedNote, unsettledNotes } from './report-texts.ts';
+import { closedNote, standing, unsettledNotes } from './report-texts.ts';
 import { otherBalances, statementRows } from './statement.ts';
 
 const sections: Record<string, string> = { sales: 'Sales', direct_costs: 'Direct costs', other_income: 'Other income', expenses: 'Expenses', income_tax: 'Income tax' };
@@ -37,13 +37,13 @@ export function profitView(report: ProfitAndLoss, compare: boolean) {
   ];
   const notes = [
     unsettledNotes(report.unsettled).waiting,
-    closedNote(report),
+    closedNote(report, report.to),
     report.comparedWith ? `Compared with ${days(report.comparedWith)}.` : compare ? 'The books cannot give the same days a year earlier, so nothing is compared.' : '',
     report.oneMoment ? '' : 'The accounts were read one by one, so something booked meanwhile may be in only part of these figures.',
   ];
   return {
     months: report.months.map(monthHeading),
-    title: `${days(report)}. ${report.final ? 'Final: the ledger takes no more entries for this period.' : 'These figures may still change.'}`,
+    title: `${days(report)}. ${standing(report, report.to, 'period')}`,
     warnings: warnings.filter(Boolean),
     notes: notes.filter(Boolean),
     compared: report.comparedWith !== null,

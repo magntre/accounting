@@ -9,6 +9,7 @@ import { toHome } from '../fx/rate.ts';
 import { rateOn } from '../fx/rates.ts';
 import { refused, type Refused } from '../refusal.ts';
 import { record } from '../users/events.ts';
+import { missingRoles, noRole } from '../tax/missing-role.ts';
 import { daysApart } from './duplicates.ts';
 import { accountsOf, bankKey, codableLine, rateColumns, type By, type Line, type Rated, type Saved } from './coding.ts';
 import { lockBankAccount } from './lines.ts';
@@ -38,7 +39,7 @@ export function exchange({ home, sold, bought, released, rated, clearing, result
   const value = bought.currency === home ? bought.amount : sold.currency === home ? sold.amount : rated!.value;
   const difference = carried - value;
   if (difference && !result) {
-    return refused({ code: 'no_role', message: 'no account has the role fx_result: run accounts role first' });
+    return refused(noRole('fx_result'));
   }
   const lines: Required<EntryPart>[] = [];
   const movements: Moved[] = [];
@@ -83,7 +84,7 @@ async function plan(client: PoolClient, tenant: string, pair: Pair, { maxAgeDays
   const accounts = await accountsOf(client, tenant);
   const holding = (role: string) => accounts.find((account) => account.role === role)?.id;
   const clearing = holding('fx_clearing');
-  if (!clearing) return refused({ code: 'no_role', message: 'no account has the role fx_clearing: run accounts role first' });
+  if (!clearing) return refused(noRole(...missingRoles(holding, 'fx_clearing', 'fx_result')));
   const { home } = out;
   const date = out.date > into.date ? out.date : into.date;
   const booking = bookingDay(date, late);

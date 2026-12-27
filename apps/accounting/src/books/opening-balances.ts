@@ -6,6 +6,7 @@ import { dayAfter, earliest, isDate, today } from '../dates.ts';
 import { atMost, foreignCurrencies, parseAmount } from '../money.ts';
 import { refused, type Refusal, type Refused } from '../refusal.ts';
 import { record, type Actor } from '../users/events.ts';
+import { noRole } from '../tax/missing-role.ts';
 import { openingRows, type OpeningMapping, type Read } from './own-columns.ts';
 
 export const openingFile = {
@@ -165,7 +166,7 @@ export function judgeOpening(rows: CsvRow[], accounts: Account[], currency: stri
   const clearing = accounts.find(({ role }) => role === 'fx_clearing')?.id;
   if (lines.some((line) => line.currency)) {
     if (!clearing) {
-      problems.push({ code: 'no_role', message: 'no account has the role fx_clearing: run accounts role first' });
+      problems.push(noRole('fx_clearing'));
     } else lines.push(...cleared(lines, clearing));
   }
   return { problems, lines };

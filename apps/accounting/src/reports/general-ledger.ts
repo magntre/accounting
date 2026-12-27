@@ -26,6 +26,7 @@ export type GeneralLedgerLine = {
 };
 
 export type GeneralLedger = {
+  to: string;
   lines: GeneralLedgerLine[];
   homeCurrency: string;
   unsettled: Unsettled;
@@ -96,5 +97,5 @@ export async function generalLedger(
     };
   });
   lines.sort((a, b) => order(a.date, b.date) || order(a.entryId, b.entryId) || order(a.code, b.code));
-  return { lines, homeCurrency: held.currency, unsettled: held.unsettled, final: found.final, closedThrough: held.closedThrough };
+  return { to: asked.to, lines, homeCurrency: held.currency, unsettled: held.unsettled, final: found.final, closedThrough: held.closedThrough };
 }

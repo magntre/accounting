@@ -4,7 +4,7 @@ import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts
 import { API, SESSION } from '../services.ts';
 import { AccountLinesStore } from './account-lines-state.ts';
 import { accountLinesView } from './account-lines-view.ts';
-import { periodAsked, reportProblem, today } from './report-texts.ts';
+import { periodAsked, reportProblem, today, worthRetrying } from './report-texts.ts';
 import { accountLinesExport, type LinesAsked } from './reports-api.ts';
 import { BusinessNameComponent } from './business-name.component.ts';
 import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
@@ -50,11 +50,13 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
           @case ('failed') {
             <app-notice wrong>
               {{ problem(now.error) }}
-              @if (now.error.requestId) {
+              @if (now.error.requestId && worthRetrying(now.error)) {
                 Reference: {{ now.error.requestId }}
               }
             </app-notice>
-            <p><button type="button" (click)="store.load(asked)">Try again</button></p>
+            @if (worthRetrying(now.error)) {
+              <p><button type="button" (click)="store.load(asked)">Try again</button></p>
+            }
           }
           @case ('ready') {
             @let view = shown()!;
@@ -174,6 +176,7 @@ export class AccountLinesComponent implements OnChanges {
     return now.kind === 'ready' ? accountLinesView(now.page) : undefined;
   });
   protected readonly problem = reportProblem;
+  protected readonly worthRetrying = worthRetrying;
   protected readonly file = accountLinesExport;
   protected asked: LinesAsked = { code: '', from: '', to: '' };
   readonly #router = inject(Router);

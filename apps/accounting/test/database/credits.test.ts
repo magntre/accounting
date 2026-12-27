@@ -570,3 +570,31 @@ test('a credit on a paid foreign bill books the GST given back at the rate of th
   assert.deepEqual(await inTenant(`SELECT tax::int, gross::int, home_tax::int, home_gross::int FROM tax_dues
     WHERE tax_row_id = '${row}' AND kind = 'adjustment'`), [{ tax: 300, gross: 300, home_tax: 500, home_gross: 500 }]);
 });
+
+test('a refund of a foreign invoice is saved with the home value it gives back, which only the database can refuse', async () => {
+  const [{ id: abroad }] = (await inTenant(`SELECT id FROM documents WHERE number = 'INV-USD'`)) as [{ id: string }];
+  await inTenant(`INSERT INTO accounts (tenant_id, id, code, name, type, role)
+    VALUES ('${tenant}', '${randomUUID()}', '840', 'x', 'expense', 'fx_result')`);
+  const code = async (amount: number, part: object) => {
+    const line = randomUUID();
+    await inTenant(`INSERT INTO bank_lines (tenant_id, id, bank_account_id, upload_id)
+      SELECT tenant_id, '${line}', bank_account_id, id FROM bank_uploads LIMIT 1`);
+    await inTenant(`INSERT INTO bank_line_versions (tenant_id, line_id, bank_account_id, number, line_date, amount, currency,
+        description) SELECT tenant_id, id, bank_account_id, 1, '2026-07-12', ${amount}, 'NZD', 'x'
+      FROM bank_lines WHERE id = '${line}'`);
+    const saved = await saveCoding(server, tenant, line, [{ document: abroad, ...part }] as never, { ...context, maxAgeDays: 40 });
+    assert.ok('id' in saved, JSON.stringify(saved));
+    await postingStore(server, tenant).settle(saved.id, { state: 'booked', entryId: saved.id });
+  };
+  const credited = async (number: string) => {
+    const credit = { ...note, id: randomUUID(), number, date: '2026-07-12', lines: [{ line: 1, gross: '1111' }] };
+    assert.equal(await addCredit(server, tenant, 'invoice', abroad, credit, context), 'saved');
+  };
+  await credited('CN-USD-2');
+  await code(14000, { amount: '140.00', settles: '88.89' });
+  await credited('CN-USD-3');
+  await code(-2000, { amount: '-20.00', settles: '-11.11' });
+  assert.deepEqual(await inTenant(`SELECT amount::int, home_released::int FROM allocations
+    WHERE document_id = '${abroad}' ORDER BY amount DESC`),
+    [{ amount: 8889, home_released: 14815 }, { amount: -1111, home_released: -1852 }]);
+});

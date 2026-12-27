@@ -122,7 +122,7 @@ test('an account without a chosen line takes one from its role, else from its ty
     lineOf({ type, role, bank, reportLine }, reportLines);
   assert.equal(line('asset', 'receivable'), 'receivables');
   assert.equal(line('liability', 'payable'), 'payables');
-  assert.equal(line('liability', 'tax_pending'), 'tax_payable');
+  assert.equal(line('liability', 'tax_pending'), 'tax_unpaid_credit');
   assert.equal(line('asset', null, true), 'bank');
   assert.equal(line('liability', null, true), 'current_loans');
   assert.equal(line('equity', 'opening_balances'), 'equity');

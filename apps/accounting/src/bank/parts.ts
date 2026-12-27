@@ -1,12 +1,14 @@
 import type { Dated } from '../tax/settings.ts';
 import type { Country } from '../countries/country.ts';
 import type { Day, TaxCode } from '../countries/tax.ts';
+import type { AccountRole } from '../../../../libs/api/src/account-roles.ts';
 import { refused, type Refusal, type Refused } from '../refusal.ts';
 import { judgeAllocation, type Allocation, type OpenDocument } from './allocation.ts';
 import { atMost, foreignCurrencies, largest, type Money } from '../money.ts';
 import { signedAmount } from './statement.ts';
 import { drawnFrom, type Covered } from '../fx/carried.ts';
 import { halfDown } from '../fx/rate.ts';
+import { missingRoles, noRole } from '../tax/missing-role.ts';
 
 export const mostParts = 50;
 export const partsBytes = 32 * 1024;
@@ -144,14 +146,13 @@ export function allocate(
 ): Moved | Refusal {
   const settled = kind === 'invoice' ? receivable : payable;
   const needed = kind === 'invoice' ? 'receivable' : 'payable';
-  const missing = !settled ? needed : tax && !roles.tax ? 'tax' : tax && !roles.taxPending ? 'tax_pending' : undefined;
-  if (missing) return noRole(missing);
+  const held: Partial<Record<AccountRole, Account>> = { [needed]: settled, tax: roles.tax, tax_pending: roles.taxPending };
+  const missing = missingRoles((role) => held[role], needed, ...(tax ? (['tax', 'tax_pending'] as const) : []));
+  if (missing.length) return noRole(...missing);
   const due = kind === 'invoice' ? tax : -tax;
   const moved = due ? [...entryPart(roles.taxPending!.id, -due, 'credit'), ...entryPart(roles.tax!.id, due, 'credit')] : [];
   return { settled: entryPart(settled!.id, value, 'credit'), due: moved };
 }
-
-const noRole = (role: string) => ({ code: 'no_role', message: `no account has the role ${role}: run accounts role first` });
 
 type Settling = { home: string; line: { amount: bigint; currency: string }; paid: bigint };
 type Settled = { amount: bigint; currency: string; paid: bigint };
@@ -240,6 +241,8 @@ export function judgeCoding(parts: Part[], given: Given): Coding | Refused {
   const rows: TaxRow[] = [];
   const lines: EntryPart[] = foreign ? [] : entryPart(line.bank, line.amount, 'debit');
   const warnings: string[] = [];
+  const warn = (position: number, words: string) =>
+    warnings.push(parts.length > 1 ? `part ${position}: ${words}` : `${words[0]!.toUpperCase()}${words.slice(1)}`);
   const known = new Map(accounts.map((account) => [account.code, account]));
   const holding = (role: string) => accounts.find((account) => account.role === role);
   const taxAccount = holding('tax');
@@ -279,7 +282,7 @@ export function judgeCoding(parts: Part[], given: Given): Coding | Refused {
       const taxed = judgeTax(part, { gross: money, documentGross, date: line.date, country, settings });
       if ('refused' in taxed) return void taxed.refused.forEach(({ column, code, message }) => bad(column, code, message));
       if (taxed.row.supplyInfo === 'not_held') {
-        warnings.push(`part ${position}: the tax is not claimed until the supply information is held`);
+        warn(position, 'the GST is not claimed until you have the tax invoice');
       }
       tax = taxed.tax;
       const booked =
@@ -290,7 +293,7 @@ export function judgeCoding(parts: Part[], given: Given): Coding | Refused {
     } else if (part.tax !== undefined || part.reason !== undefined || part.supplyInfo !== undefined) {
       bad('tax', 'not-registered', 'not registered for tax on this date, so no tax code applies');
     }
-    if (tax && !taxAccount) bad('tax', 'no_tax_account', 'no account has the role tax: run accounts role first');
+    if (tax && !taxAccount) problems.push({ ...noRole('tax'), code: 'no_tax_account', row: position, column: 'tax' });
     return tax;
   }
   for (const [index, part] of parts.entries()) {
@@ -323,9 +326,12 @@ export function judgeCoding(parts: Part[], given: Given): Coding | Refused {
         continue;
       }
       const { value: released, below } = drawnFrom(held, amount, halfDown((value + feeHome) * held.short, amount));
-      if (below) warnings.push(`part ${position}: ${belowZero}`);
+      if (below) warn(position, belowZero);
       const difference = released - value - feeHome;
-      if (difference && !payouts.result) bad('account', 'no_role', 'no account has the role fx_result: run accounts role first');
+      if (difference && !payouts.result) {
+        const { code, message, value: roles } = noRole('fx_result');
+        problems.push({ code, message, value: roles, row: position, column: 'account' });
+      }
       const own = [
         ...entryPart(gateway?.id ?? '', amount, 'credit'),
         ...entryPart(payouts.clearing, amount, 'debit'),
@@ -383,10 +389,10 @@ export function judgeCoding(parts: Part[], given: Given): Coding | Refused {
       }
       const moved = allocate(allocation, settles.amount, roles);
       if ('code' in moved) {
-        bad('document', moved.code, moved.message);
+        problems.push({ ...moved, row: position, column: 'document' });
         continue;
       }
-      warnings.push(...allocation.warnings.map((warning) => `part ${position}: ${warning}`));
+      allocation.warnings.forEach((warning) => warn(position, warning));
       paid.push({ ...allocation, position, taxCurrency: homeCurrency });
       if (settles.currency === homeCurrency) {
         lines.push(...moved.settled, ...moved.due);
@@ -396,8 +402,7 @@ export function judgeCoding(parts: Part[], given: Given): Coding | Refused {
       const clearing = holding('fx_clearing');
       const { released } = allocation;
       if (!clearing) {
-        const { code, message } = noRole('fx_clearing');
-        bad('document', code, message);
+        problems.push({ ...noRole(...missingRoles(holding, 'fx_clearing', 'fx_result')), row: position, column: 'document' });
         continue;
       }
       if (released === undefined) {
@@ -425,8 +430,7 @@ export function judgeCoding(parts: Part[], given: Given): Coding | Refused {
       const difference = homeValue - settles.paid;
       const result = holding('fx_result');
       if (difference && !result) {
-        const { code, message } = noRole('fx_result');
-        bad('document', code, message);
+        problems.push({ ...noRole('fx_result'), row: position, column: 'document' });
         continue;
       }
       settling.push(...entryPart(clearing.id, settles.amount, 'debit').map(inDocument));
@@ -465,7 +469,7 @@ export function judgeCoding(parts: Part[], given: Given): Coding | Refused {
     if (!account) continue;
     if (fromGateway) {
       drawn = fromGateway;
-      if (fromGateway.below) warnings.push(`part ${position}: ${belowZero}`);
+      if (fromGateway.below) warn(position, belowZero);
       taken.push(fromGateway);
       continue;
     }
@@ -485,7 +489,7 @@ export function judgeCoding(parts: Part[], given: Given): Coding | Refused {
     const { clearing, result, currency } = foreign;
     const difference = carried - valued;
     if (difference && !result) {
-      return refused({ code: 'no_role', message: 'no account has the role fx_result: run accounts role first' });
+      return refused(noRole('fx_result'));
     }
     const money = [
       ...entryPart(line.bank, line.amount, 'debit'),
