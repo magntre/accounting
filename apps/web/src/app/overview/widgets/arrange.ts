@@ -19,19 +19,23 @@ export function moved(list: readonly Arranged[], id: string, by: -1 | 1): Arrang
   return next;
 }
 
-export function placed(list: readonly Arranged[]) {
-  let [left, right] = [1, 1];
-  return list
+export type Shown = Arranged & { readonly at: number };
+
+export function banded(list: readonly Arranged[]): Shown[][][] {
+  const bands: Shown[][][] = [];
+  let halves: [Shown[], Shown[]] | undefined;
+  list
     .filter((widget) => !widget.hidden)
-    .map((widget) => {
+    .forEach((widget, at) => {
       if (widget.size === 'full') {
-        const row = Math.max(left, right);
-        [left, right] = [row + 1, row + 1];
-        return { ...widget, row, across: '1 / -1' };
+        bands.push([[{ ...widget, at }]]);
+        halves = undefined;
+        return;
       }
-      const row = widget.column === 1 ? left++ : right++;
-      return { ...widget, row, across: `${widget.column}` };
+      if (!halves) bands.push((halves = [[], []]));
+      halves[widget.column - 1]!.push({ ...widget, at });
     });
+  return bands;
 }
 
 export function toSave(list: readonly Arranged[], saved: readonly SummaryWidget[] | null): SummaryWidget[] {

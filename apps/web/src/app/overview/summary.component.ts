@@ -9,11 +9,9 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 import { firstSteps, unfinished } from './first-steps.ts';
 import { saveSummaryLayout, summaryLayout } from './layout-api.ts';
 import { ArrangeComponent } from './widgets/arrange.component.ts';
-import { arranged, placed, toSave, type Arranged } from './widgets/arrange.ts';
-import { InTheBankComponent } from './widgets/in-the-bank.component.ts';
-import { ProfitWidgetComponent } from './widgets/profit.component.ts';
+import { arranged, banded, toSave, type Arranged } from './widgets/arrange.ts';
 import { visibleWidgets } from './widgets/registry.ts';
-import { WhatWaitsComponent } from './widgets/what-waits.component.ts';
+import { SummaryPartComponent } from './widgets/part.component.ts';
 
 const unread = (error: unknown) => {
   failure(error);
@@ -22,7 +20,7 @@ const unread = (error: unknown) => {
 
 @Component({
   selector: 'app-summary',
-  imports: [NoticeComponent, RouterLink, PageComponent, WhatWaitsComponent, InTheBankComponent, ProfitWidgetComponent, ArrangeComponent],
+  imports: [NoticeComponent, RouterLink, PageComponent, SummaryPartComponent, ArrangeComponent],
   template: `
     <app-page heading="Summary">
       @if (layout.hasValue() && !draft()) {
@@ -61,18 +59,16 @@ const unread = (error: unknown) => {
       <app-arrange [list]="list" [busy]="busy()" [failed]="failed()" (changed)="draft.set($event)" (save)="save(list)" (cancel)="close()" (usual)="save(null)" />
     }
     <div class="widgets">
-      @for (widget of shown(); track widget.id) {
-        @switch (widget.id) {
-          @case ('what-waits') {
-            <app-what-waits [style.--across]="widget.across" [style.--row]="widget.row" [heading]="widget.title" />
+      @for (band of shown(); track $index) {
+        <div class="band" [class.halves]="band.length === 2">
+          @for (column of band; track $index) {
+            <div class="column">
+              @for (widget of column; track widget.id) {
+                <app-summary-part [style.order]="widget.at" [part]="widget.id" [heading]="widget.title" />
+              }
+            </div>
           }
-          @case ('in-the-bank') {
-            <app-in-the-bank [style.--across]="widget.across" [style.--row]="widget.row" [heading]="widget.title" />
-          }
-          @case ('profit') {
-            <app-profit-widget [style.--across]="widget.across" [style.--row]="widget.row" [heading]="widget.title" />
-          }
-        }
+        </div>
       }
     </div>
   `,
@@ -87,17 +83,25 @@ const unread = (error: unknown) => {
       font-size: var(--body);
     }
     .widgets {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr);
+      display: flex;
+      flex-direction: column;
       gap: var(--s2);
     }
+    .band,
+    .column {
+      display: contents;
+    }
     @media screen and (min-width: 64rem) {
-      .widgets {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
+      .band,
+      .column {
+        display: flex;
+        flex-direction: column;
+        gap: var(--s2);
       }
-      .widgets > * {
-        grid-column: var(--across);
-        grid-row: var(--row);
+      .halves {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        align-items: start;
       }
     }
   `,
@@ -112,7 +116,7 @@ export class SummaryComponent {
   protected readonly busy = signal(false);
   protected readonly failed = signal(false);
   readonly #saved = computed(() => (this.layout.hasValue() ? this.layout.value() : null));
-  protected readonly shown = computed(() => (this.layout.status() === 'loading' ? [] : placed(this.draft() ?? arranged(this.#saved(), this.#known))));
+  protected readonly shown = computed(() => (this.layout.status() === 'loading' ? [] : banded(this.draft() ?? arranged(this.#saved(), this.#known))));
   protected readonly unfinished = unfinished;
   protected readonly steps = resource({
     loader: async () => {

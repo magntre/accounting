@@ -79,13 +79,13 @@ test('the summary is arranged by keyboard and saved', async ({ page }) => {
     (down as HTMLElement).click();
     document.querySelector<HTMLElement>('[aria-label="Show What waits"]')!.focus();
   });
-  await expect(parts).toHaveText([/^What waits/, /^Profit/, /^In the bank/]);
+  await expect(parts).toHaveText([/^What waits/, /^Owed to you/, /^In the bank/, /^Owed by you/, /^Profit/]);
   await expect(page.getByRole('checkbox', { name: 'Show What waits' })).toBeFocused();
   await up.press('Enter');
-  await expect(parts).toHaveText([/^What waits/, /^In the bank/, /^Profit/]);
+  await expect(parts).toHaveText([/^What waits/, /^In the bank/, /^Owed to you/, /^Owed by you/, /^Profit/]);
   await expect(up).toBeFocused();
   await up.press('Enter');
-  await expect(parts).toHaveText([/^In the bank/, /^What waits/, /^Profit/]);
+  await expect(parts).toHaveText([/^In the bank/, /^What waits/, /^Owed to you/, /^Owed by you/, /^Profit/]);
   await expect(up).toBeFocused();
   await page.getByRole('checkbox', { name: 'Show Profit' }).press('Space');
   await expect(page.getByRole('region', { name: 'Profit' })).toBeHidden();
@@ -99,6 +99,8 @@ test('the summary is arranged by keyboard and saved', async ({ page }) => {
     widgets: [
       { id: 'in-the-bank', column: 2, hidden: false },
       { id: 'what-waits', column: 2, hidden: false },
+      { id: 'owed-to-you', column: 2, hidden: false },
+      { id: 'owed-by-you', column: 2, hidden: false },
       { id: 'profit', column: 1, hidden: true },
     ],
   };
