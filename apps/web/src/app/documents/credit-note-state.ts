@@ -57,6 +57,7 @@ const words: Record<Kind, Record<string, string>> = {
     credit_number: 'This supplier has a credit note with this number already, on this bill or another. Look there before entering it under a different number.',
     credit_lines: 'The lines of this bill do not match. Load the page again.',
     'not-built': tooMuch,
+    received_date: 'Pick a day received from the credit note’s date to today.',
     open_item: 'A credit note is taken only on a bill approved here.',
     not_booked: 'The books do not hold this bill. See on the bill how its booking stands.',
   },
@@ -97,6 +98,7 @@ export class CreditNoteStore {
   readonly step = this.#step.asReadonly();
   readonly number = signal('');
   readonly date = signal('');
+  readonly received = signal('');
   readonly reason = signal('');
   readonly typed = signal<readonly string[]>([]);
   #asked = 0;
@@ -124,7 +126,9 @@ export class CreditNoteStore {
   #wanted(decimals: number): CreditPlanFields | { readonly problem: string } {
     if (!this.date()) return { problem: 'Say the date of the credit note.' };
     const lines = creditedLines(this.typed(), decimals);
-    return 'problem' in lines ? lines : { date: this.date(), lines };
+    if ('problem' in lines) return lines;
+    const received = this.#kind === 'purchases' && this.received() !== this.date() ? this.received() : '';
+    return { date: this.date(), ...(received && { received }), lines };
   }
 
   async look(document: string, decimals: number): Promise<void> {

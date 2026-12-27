@@ -48,6 +48,9 @@ const wordsOf = {
             <div class="fields">
               <label>{{ words.number }} <input name="number" maxlength="50" autocomplete="off" [value]="store.number()" (input)="write(store.number, $event)" /></label>
               <label>Date <input name="date" type="date" [max]="now().today" [value]="store.date()" (input)="write(store.date, $event)" (change)="look()" /></label>
+              @if (kind === 'purchases') {
+                <label>Day you received it, if later <input name="received" type="date" [min]="store.date()" [max]="now().today" [value]="store.received()" (input)="write(store.received, $event)" (change)="look()" /></label>
+              }
               <label class="wide">Why is the credit given? <input name="reason" maxlength="500" autocomplete="off" [value]="store.reason()" (input)="write(store.reason, $event)" /></label>
             </div>
             <table class="rows" aria-label="Lines to credit">
@@ -78,7 +81,7 @@ const wordsOf = {
             } @else if (preview.kind === 'ready') {
               @if (preview.plan.moved; as moved) {
                 <app-notice>
-                  @for (words of movedWords(moved, store.date()); track $index) {
+                  @for (words of movedWords(moved, store.received() || store.date()); track $index) {
                     <span>{{ words }}</span>
                   }
                 </app-notice>
@@ -225,7 +228,7 @@ export class CreditNoteComponent {
 
   protected write(field: WritableSignal<string>, event: Event): void {
     field.set((event.target as HTMLInputElement).value);
-    if (field === this.draft().date) this.draft().forget();
+    if (field === this.draft().date || field === this.draft().received) this.draft().forget();
     else this.draft().keep();
   }
 
