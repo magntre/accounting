@@ -113,7 +113,7 @@ export class EntryStore {
     const { id, amount, decimals } = this.#line;
     const parts = sent(amount, now.parts, decimals, now.choices.registered);
     if (!Array.isArray(parts)) {
-      this.#state.set({ ...now, problems: [unfinishedText(parts, decimals)] });
+      this.#state.set({ ...now, problems: [unfinishedText(parts, decimals, now.parts.length > 1)] });
       return 'stays';
     }
     const about = annotation(payeeName(now), now.note);
@@ -130,11 +130,11 @@ export class EntryStore {
       const left = found.details.find(({ code }) => gone.has(code));
       if (left) return { gone: codingProblems(new ApiError(found.status, found.code, found.requestId, [left]), false)[0]! };
       if (!found.details.length) {
-        this.#state.set({ ...now, problems: codingProblems(found, now.plan !== undefined), busy: false });
+        this.#state.set({ ...now, problems: codingProblems(found, now.plan !== undefined, undefined, now.parts.length > 1), busy: false });
         return 'stays';
       }
       const choices = await codingChoices(this.#api, id).catch((again: unknown) => (failure(again), now.choices));
-      const problems = codingProblems(found, false, outsideOnly(choices, now.parts));
+      const problems = codingProblems(found, false, outsideOnly(choices, now.parts), now.parts.length > 1);
       this.#state.set({ ...now, choices, parts: relabelled(choices, now.parts, decimals), plan: undefined, problems, busy: false });
     }
     return 'stays';

@@ -240,6 +240,8 @@ export function judgeCoding(parts: Part[], given: Given): Coding | Refused {
   const rows: TaxRow[] = [];
   const lines: EntryPart[] = foreign ? [] : entryPart(line.bank, line.amount, 'debit');
   const warnings: string[] = [];
+  const warn = (position: number, words: string) =>
+    warnings.push(parts.length > 1 ? `part ${position}: ${words}` : `${words[0]!.toUpperCase()}${words.slice(1)}`);
   const known = new Map(accounts.map((account) => [account.code, account]));
   const holding = (role: string) => accounts.find((account) => account.role === role);
   const taxAccount = holding('tax');
@@ -279,7 +281,7 @@ export function judgeCoding(parts: Part[], given: Given): Coding | Refused {
       const taxed = judgeTax(part, { gross: money, documentGross, date: line.date, country, settings });
       if ('refused' in taxed) return void taxed.refused.forEach(({ column, code, message }) => bad(column, code, message));
       if (taxed.row.supplyInfo === 'not_held') {
-        warnings.push(`part ${position}: the tax is not claimed until the supply information is held`);
+        warn(position, 'the GST is not claimed until you have the tax invoice');
       }
       tax = taxed.tax;
       const booked =
@@ -323,7 +325,7 @@ export function judgeCoding(parts: Part[], given: Given): Coding | Refused {
         continue;
       }
       const { value: released, below } = drawnFrom(held, amount, halfDown((value + feeHome) * held.short, amount));
-      if (below) warnings.push(`part ${position}: ${belowZero}`);
+      if (below) warn(position, belowZero);
       const difference = released - value - feeHome;
       if (difference && !payouts.result) bad('account', 'no_role', 'no account has the role fx_result: run accounts role first');
       const own = [
@@ -386,7 +388,7 @@ export function judgeCoding(parts: Part[], given: Given): Coding | Refused {
         bad('document', moved.code, moved.message);
         continue;
       }
-      warnings.push(...allocation.warnings.map((warning) => `part ${position}: ${warning}`));
+      allocation.warnings.forEach((warning) => warn(position, warning));
       paid.push({ ...allocation, position, taxCurrency: homeCurrency });
       if (settles.currency === homeCurrency) {
         lines.push(...moved.settled, ...moved.due);
@@ -465,7 +467,7 @@ export function judgeCoding(parts: Part[], given: Given): Coding | Refused {
     if (!account) continue;
     if (fromGateway) {
       drawn = fromGateway;
-      if (fromGateway.below) warnings.push(`part ${position}: ${belowZero}`);
+      if (fromGateway.below) warn(position, belowZero);
       taken.push(fromGateway);
       continue;
     }

@@ -8,13 +8,15 @@ type Words = (code: string, row?: number) => string | undefined;
 
 const missing = { pays: 'choose an account or a document', amount: 'enter an amount', settles: 'enter how much of the document this pays, in its own currency', tax: 'choose a tax code' };
 
-export function unfinishedText(unfinished: Unfinished, decimals: number): string {
+const sentence = (words: string, row: number | undefined) => (row === undefined ? `${words[0]!.toUpperCase()}${words.slice(1)}.` : `Part ${row}: ${words}.`);
+
+export function unfinishedText(unfinished: Unfinished, decimals: number, split: boolean): string {
   if ('left' in unfinished) {
     const { left } = unfinished;
     const figure = formatFigure(String(left < 0n ? -left : left), decimals);
     return `The parts do not add up to the line: ${figure} ${left < 0n ? 'too much' : 'is left'}.`;
   }
-  return `Part ${unfinished.row}: ${missing[unfinished.field]}.`;
+  return sentence(missing[unfinished.field], split ? unfinished.row : undefined);
 }
 
 const faults: Record<string, string> = {
@@ -114,15 +116,15 @@ export function outsideOnly({ registered, accounts, taxCodes }: CodingChoices, p
   };
 }
 
-function listed(error: ApiError, words: Words = () => undefined): string[] {
+function listed(error: ApiError, words: Words = () => undefined, split = true): string[] {
   return error.details.map(({ code, row }) => {
     const fault = words(code, row) ?? (Object.hasOwn(faults, code) ? faults[code]! : `the books do not take this (${code})`);
-    return row === undefined ? `${fault[0]!.toUpperCase()}${fault.slice(1)}.` : `Part ${row}: ${fault}.`;
+    return sentence(fault, split ? row : undefined);
   });
 }
 
-export function codingProblems(error: ApiError, saving: boolean, words?: Words): string[] {
-  const faulted = listed(error, words);
+export function codingProblems(error: ApiError, saving: boolean, words?: Words, split?: boolean): string[] {
+  const faulted = listed(error, words, split);
   if (faulted.length) return faulted;
   if (error.status === 403) return ['You are not allowed to code bank lines.'];
   if (saving && error.retryable) return ['It is not known whether the line was booked. Press Book again: a line is never booked twice.'];
