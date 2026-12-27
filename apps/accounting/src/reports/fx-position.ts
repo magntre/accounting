@@ -1,7 +1,7 @@
 import type { PoolClient } from 'pg';
 import type { FxPosition, FxPositionKind, FxPositionRow, Money } from '../../../../libs/api/src/routes.ts';
 import type { Database } from '../database/database.ts';
-import { creditsOf } from '../documents/credited.ts';
+import { creditsOnceBooked } from '../documents/credited.ts';
 import type { Stored } from '../fx/guard.ts';
 import { halfDown, toHome } from '../fx/rate.ts';
 import { rateOn } from '../fx/rates.ts';
@@ -106,8 +106,9 @@ const open = `SELECT d.kind, d.currency, coalesce(line.total, 0)::text AS total,
       sum(i.amount) FILTER (WHERE i.home_released IS NULL) AS unvalued FROM invoice_payments i
     JOIN postings p ON p.tenant_id = i.tenant_id AND p.id = i.posting_id
     WHERE i.tenant_id = d.tenant_id AND i.document_id = d.id AND i.paid_on <= $2 AND ${standing}) gateway
-  CROSS JOIN LATERAL (SELECT sum(c.gross) AS gross, sum(c.home_gross) AS home FROM (${creditsOf}) c
-    WHERE c.tenant_id = d.tenant_id AND c.document_id = d.id AND c.posting_date <= $2) credit
+  CROSS JOIN LATERAL (SELECT sum(c.gross) AS gross, sum(c.home_gross) AS home FROM (${creditsOnceBooked}) c
+    WHERE c.tenant_id = d.tenant_id AND c.document_id = d.id AND c.posting_date <= $2
+      AND NOT ${reversedBy('c', 'posting_id')}) credit
   WHERE d.tenant_id = $1 AND d.removed_at IS NULL AND d.document_date <= $2 AND d.currency <> $3
     AND (d.settled_on IS NULL OR d.settled_on > $2) AND NOT ${billBookedAfter('d', '$2')}`;
 

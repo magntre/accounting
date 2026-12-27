@@ -158,7 +158,8 @@ are not coded. A purchase with no supply information held is listed in
 `unclaimed` and is in no box; for a bill, see
 `open-items supply-info`, to take the recording back while no return holds its
 tax, `POST /api/bills/{id}/supply-info/withdraw`, and for a purchase coded from a bank line,
-`POST /api/bank/lines/{line}/coding/supply-info`
+`POST /api/bank/lines/{line}/coding/supply-info`, taken back the same way with
+`POST /api/bank/lines/{line}/coding/supply-info/withdraw`
 ([the routes](routes-accounts-and-bank.md)). In the browser's preview an item
 of either has `supplyWanted: true` for someone who may record it. The owner can
 give up such a claim for one payment of a bill, with `POST /api/purchases/bills/{id}/write-off`

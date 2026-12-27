@@ -5,6 +5,7 @@ import { ApiError, Api } from '../api.ts';
 import { fxPositionView } from './fx-position-view.ts';
 import { positionProblem } from './report-texts.ts';
 import { fxPosition } from './reports-api.ts';
+import { unrated } from '../rates/rates-texts.ts';
 
 const money = (amount: string, currency = 'NZD') => ({ amount, currency });
 
@@ -81,8 +82,12 @@ test('an answer that is not the report of the day asked is refused', async () =>
   }
 });
 
+test('each currency without a rate is named once', () => {
+  assert.deepEqual(unrated([{ code: 'no_rate', value: 'USD' }, { code: 'no_rate', value: 'EUR' }, { code: 'no_rate', value: 'USD' }, { code: 'no_rate' }, { code: 'too_large', value: 'AUD' }]), ['USD', 'EUR']);
+});
+
 test('a missing rate says what to do', () => {
-  assert.match(positionProblem(new ApiError(400, 'refused', 'r', [{ code: 'no_rate' }])), /add the rate/);
+  assert.match(positionProblem(new ApiError(400, 'refused', 'r', [{ code: 'no_rate' }])), /an owner adds the rate in Settings, Exchange rates/);
   assert.match(positionProblem(new ApiError(400, 'refused', 'r', [{ code: 'no_rate', value: 'USD' }, { code: 'no_rate', value: 'EUR' }])), /no exchange rate for USD or EUR/);
   assert.match(positionProblem(new ApiError(413, 'too_large', 'r', [{ code: 'too_large' }])), /value is too large/);
   assert.equal(positionProblem(new ApiError(403, 'forbidden', 'r')), 'You are not allowed to see this report.');

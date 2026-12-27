@@ -265,7 +265,7 @@ export class BankLinesComponent {
 
   protected entryLine(line: BankLine, decimals: number): Line {
     let entry = this.#entries.get(line);
-    if (!entry) this.#entries.set(line, (entry = { id: line.id, amount: BigInt(line.amount.amount), currency: line.amount.currency, decimals, text: line.description }));
+    if (!entry) this.#entries.set(line, (entry = { id: line.id, amount: BigInt(line.amount.amount), currency: line.amount.currency, decimals, text: line.description, date: line.date }));
     return entry;
   }
 

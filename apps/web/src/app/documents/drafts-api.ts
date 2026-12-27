@@ -1,4 +1,4 @@
-import type { BillDraft, BillDraftDetail, BillDraftFields, BillDraftLine, BillDraftList, BillPlan, Money } from '../../../../../libs/api/src/routes.ts';
+import type { BillDraft, BillDraftRequest, BillDraftDetail, BillDraftFields, BillDraftLine, BillDraftList, BillPlan, Money } from '../../../../../libs/api/src/routes.ts';
 import { routes } from '../../../../../libs/api/src/routes.ts';
 import { badAnswer } from '../../../../../libs/web/src/api.ts';
 import type { Api } from '../api.ts';
@@ -51,7 +51,7 @@ export async function oneDraft(api: Api, id: string): Promise<BillDraftDetail> {
 }
 
 export async function createDraft(api: Api, id: string, fields: BillDraftFields): Promise<void> {
-  const body = (await api.post(`/${routes.purchaseDrafts}`, { id, ...fields })) as Partial<BillDraft> | undefined;
+  const body = (await api.post(`/${routes.purchaseDrafts}`, { id, ...fields } satisfies BillDraftRequest)) as Partial<BillDraft> | undefined;
   if (!isDraft(body)) throw badAnswer();
 }
 

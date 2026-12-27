@@ -317,6 +317,8 @@ test('every route is listed with its permission', () => {
     ['POST /api/sales/invoices/:id/credits', 'sales.credits.write'],
     ['POST /api/purchases/bills/:id/credits', 'purchases.credits.write'],
     ['POST /api/purchases/bills/:id/credits/plan', 'purchases.credits.write'],
+    ['POST /api/sales/invoices/:id/credits/:credit/undo', 'sales.credits.write'],
+    ['POST /api/purchases/bills/:id/credits/:credit/undo', 'purchases.credits.write'],
     ['POST /api/purchases/bills/:id/write-off', 'bills.tax.write_off'],
     ['POST /api/purchases/bills/:id/write-off/:writeOff/undo', 'bills.tax.write_off'],
     ['POST /api/sales/invoices/:id/credits/plan', 'sales.credits.write'],
@@ -386,6 +388,7 @@ test('every route is listed with its permission', () => {
     ['POST /api/bills/:id/supply-info', 'bills.supply_info.record'],
     ['POST /api/bills/:id/supply-info/withdraw', 'bills.supply_info.record'],
     ['POST /api/bank/lines/:line/coding/supply-info', 'bills.supply_info.record'],
+    ['POST /api/bank/lines/:line/coding/supply-info/withdraw', 'bills.supply_info.record'],
     ['POST /api/tax/returns/preview', 'tax.returns.read'],
     ['GET /api/payroll/accounts', 'payroll.accounts.read'],
     ['GET /api/payroll/runs/unbooked', 'payroll.runs.read'],
@@ -1369,11 +1372,13 @@ test('the page carries a fresh nonce that its policy allows', async () => {
     const answer = await send('GET', path);
     const nonce = /ngCspNonce="([^"]+)"/.exec(answer.body)?.[1] ?? '';
     assert.match(String(answer.headers['content-security-policy']), new RegExp(`'nonce-${nonce.replaceAll('+', '\\+')}'`));
+    assert.match(String(answer.headers['content-security-policy']), /frame-src blob:/);
     assert.equal(answer.headers['cache-control'], 'no-store');
     assert.equal(answer.headers['x-powered-by'], undefined);
     nonces.push(nonce);
   }
   assert.equal(new Set(nonces).size, 3);
+  assert.match(String((await send('GET', '/api/session')).headers['content-security-policy']), /^default-src 'none';(?!.*frame-src)/);
 });
 
 test('a hashed file is served for good, with the same headers', async () => {
@@ -1584,9 +1589,11 @@ test('an assistant calls the offered tools with its token, and nothing else take
 
   const described = await send('GET', '/.well-known/oauth-protected-resource/api/mcp');
   assert.equal(described.body, (await send('GET', '/.well-known/oauth-protected-resource')).body);
+  assert.match(String(described.headers['content-security-policy']), /^default-src 'none';(?!.*frame-src)/);
   assert.equal(JSON.parse(described.body).resource, 'https://localhost/api/mcp');
   for (const headers of [{ 'content-type': 'application/json' }, { ...posted, authorization: 'Bearer other' }, { ...asSession('s'), 'content-type': 'application/json' }]) {
     const refused = await asked('tools/list', undefined, headers);
+    assert.match(String(refused.headers['content-security-policy']), /^default-src 'none';(?!.*frame-src)/);
     assert.deepEqual([refused.status, refused.error.code], [401, 'unauthorized']);
     assert.match(String(refused.headers['www-authenticate']), /^Bearer resource_metadata="https:\/\/localhost\/\.well-known\/oauth-protected-resource\/api\/mcp", scope="books\.reports books\.bank books\.prepare"$/);
   }

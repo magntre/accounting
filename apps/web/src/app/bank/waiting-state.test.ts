@@ -78,3 +78,21 @@ test('a proposal for a locked day is confirmed on the day the list named', async
   await decided;
   assert.equal(sent[0], 'POST /api/proposals/one/confirm?bookOn=2026-04-01');
 });
+
+test('a decision refused for a missing rate names the currency to add', async () => {
+  const refusal = JSON.stringify({ error: { code: 'conflict', requestId: 'r', details: [{ code: 'no_rate', value: 'USD' }] } });
+  const { waits, answer } = store(() => new Response(refusal, { status: 409 }));
+  const decided = waits.confirm(waiting);
+  await answer();
+  await decided;
+  assert.deepEqual(waits.state().unrated, ['USD']);
+});
+
+test('a decision that may or may not have been taken offers no rate to add', async () => {
+  const failure = JSON.stringify({ error: { code: 'unavailable', requestId: 'r', details: [{ code: 'no_rate', value: 'USD' }] } });
+  const { waits, answer } = store(() => new Response(failure, { status: 503 }));
+  const decided = waits.confirm(waiting);
+  await answer();
+  await decided;
+  assert.equal(waits.state().unrated, undefined);
+});

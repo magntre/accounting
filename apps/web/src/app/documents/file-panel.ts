@@ -94,3 +94,34 @@ export class PageFiles {
     this.open.set(true);
   }
 }
+
+export async function pdfBytes(load: (path: string) => Promise<Response>, path: string): Promise<Blob | undefined> {
+  try {
+    const response = await load(path);
+    if (!response.ok) return undefined;
+    const bytes = await response.arrayBuffer();
+    return new TextDecoder().decode(bytes.slice(0, 5)) === '%PDF-' ? new Blob([bytes], { type: 'application/pdf' }) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export function framePdf(
+  load: (path: string, signal: AbortSignal) => Promise<Response>,
+  path: string,
+  show: (address: string | null | undefined) => void,
+): () => void {
+  const left = new AbortController();
+  let address: string | undefined;
+  show(null);
+  void pdfBytes((from) => load(from, left.signal), path).then((blob) => {
+    if (left.signal.aborted) return;
+    address = blob && URL.createObjectURL(blob);
+    show(address);
+  });
+  return () => {
+    left.abort();
+    show(undefined);
+    if (address) URL.revokeObjectURL(address);
+  };
+}

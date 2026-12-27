@@ -10,6 +10,7 @@ import type { Annotation } from './annotation.ts';
 import { planCoding, planDigest, saveCoding, storedLine, type Planned } from './coding.ts';
 import type { Part } from './parts.ts';
 import { codingUnheld } from '../documents/supply-info.ts';
+import { codingClaimed, latestCodingSupply } from '../tax/supply.ts';
 import { notTakenBack } from '../tax/written-off.ts';
 import { recordSupply, type Permission } from '../web/permissions.ts';
 
@@ -132,6 +133,7 @@ type Row = Pick<NonNullable<LineCoding['coding']>, 'key' | 'state' | 'refusal' |
   contactId: string | null;
   contactName: string | null;
   unheld: boolean;
+  withdrawable: boolean;
 };
 
 export async function lineCoding(
@@ -150,9 +152,10 @@ export async function lineCoding(
     const { rows } = await client.query<Row>(
       `SELECT p.id, p.external_id AS key, p.state, p.refusal, m.released_at IS NOT NULL AS released,
          m.note, m.contact_id AS "contactId", m.contact_name AS "contactName",
-         m.released_at IS NULL AND ${notTakenBack('p')} AND ${codingUnheld('m')} AND NOT EXISTS (SELECT FROM coding_supply_information k
-           WHERE k.tenant_id = m.tenant_id AND k.match_id = m.id) AS unheld
+         m.released_at IS NULL AND ${notTakenBack('p')} AND ${codingUnheld('m')} AND k.held_on IS NULL AS unheld,
+         m.released_at IS NULL AND ${notTakenBack('p')} AND k.held_on IS NOT NULL AND NOT ${codingClaimed('m')} AS withdrawable
        FROM bank_matches m JOIN postings p ON p.tenant_id = m.tenant_id AND p.id = m.posting_id
+       ${latestCodingSupply('m', 'm.id')}
        WHERE m.tenant_id = $1 AND m.line_id = $2 ORDER BY p.created_at DESC, p.id DESC LIMIT 1`,
       [tenant, line],
     );
@@ -169,7 +172,7 @@ export async function lineCoding(
        ORDER BY created_at DESC, id DESC LIMIT 1`,
       [tenant, latest.id],
     );
-    const { key, state, refusal, note, contactId, contactName, unheld } = latest;
+    const { key, state, refusal, note, contactId, contactName, unheld, withdrawable } = latest;
     return {
       coding: {
         key,
@@ -180,6 +183,7 @@ export async function lineCoding(
         entry: entry.rows.map(({ currency, amount, ...line }) => ({ ...line, amount: moneyIn(currency)(amount) })),
         undo: undo.rows.at(0) ?? null,
         ...(unheld && may(recordSupply) ? { supplyWanted: true as const } : {}),
+        ...(withdrawable && may(recordSupply) ? { supplyWithdrawable: true as const } : {}),
       },
     };
   });

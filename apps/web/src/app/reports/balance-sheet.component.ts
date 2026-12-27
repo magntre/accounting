@@ -58,6 +58,14 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
           @if (view.rows.length) {
             <app-statement [rows]="view.rows" [caption]="view.caption" [compared]="view.compared" [headings]="view.headings" [lines]="linesOf" />
           }
+          @if (view.converted.length) {
+            <h2>Other currencies, converted at the closing rate</h2>
+            <ul>
+              @for (other of view.converted; track other.code + other.yearEarlier) {
+                <li>{{ other.name }}: {{ other.balance }}, in the totals as {{ other.worth }}, at {{ other.rate }}</li>
+              }
+            </ul>
+          }
           @if (view.unconverted.length) {
             <h2>Not in these totals: other currencies</h2>
             <ul>

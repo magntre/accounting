@@ -1,7 +1,7 @@
 import { formatDay } from '../../../../../libs/web/src/format.ts';
 import type { BalanceSheet } from '../../../../../libs/api/src/routes.ts';
 import { closedNote, standing, unsettledNotes } from './report-texts.ts';
-import { otherBalances, statementRows } from './statement.ts';
+import { convertedBalances, otherBalances, statementRows } from './statement.ts';
 
 const sections: Record<string, string> = { assets: 'Assets', liabilities: 'Liabilities', equity: 'Equity' };
 
@@ -39,6 +39,7 @@ export function balanceSheetView(report: BalanceSheet, compare: boolean) {
     caption: `Amounts in ${report.currency}${report.decimals === null ? ', in the smallest unit' : ''}`,
     empty: !booked && !off && report.unconverted.length === 0,
     rows,
+    converted: convertedBalances(report.converted, report.currency, report.decimals ?? 0, 'at the earlier date'),
     unconverted: otherBalances(report.unconverted, 'at the earlier date'),
   };
 }

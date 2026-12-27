@@ -1,10 +1,10 @@
 import type { PoolClient } from 'pg';
-import type { CodingSupplyInfoHeld } from '../../../../libs/api/src/routes.ts';
+import type { CodingSupplyInfoHeld, CodingSupplyInfoWithdrawn } from '../../../../libs/api/src/routes.ts';
 import { lockPostings } from '../books/opening-balances.ts';
 import { isTenant as isUuid, type Database } from '../database/database.ts';
 import { isDate, today } from '../dates.ts';
 import { refused, type Refused } from '../refusal.ts';
-import { latestSupply, supplyClaimed, supplyHeld, supplyWanted, taxGivenBack } from '../tax/supply.ts';
+import { codingClaimed, latestCodingSupply, latestSupply, supplyClaimed, supplyHeld, supplyWanted, taxGivenBack } from '../tax/supply.ts';
 import { notTakenBack } from '../tax/written-off.ts';
 import { record, type Actor } from '../users/events.ts';
 
@@ -89,6 +89,38 @@ export type CodingRecording = { line: string; key: string; heldOn: string; by: A
 export const codingUnheld = (m: string) => `EXISTS (SELECT FROM tax_rows t
     WHERE t.tenant_id = ${m}.tenant_id AND t.match_id = ${m}.id AND t.supply_info <> 'held')`;
 
+type Coding = { match: string; unheld: boolean; recorded: string | null } & Record<'taxed' | 'claimed', boolean>;
+
+async function codingOf(client: PoolClient, tenant: string, line: string, key: string): Promise<{ zone: string; coding?: Coding } | undefined> {
+  const found = await client.query<{ zone: string }>(
+    `SELECT b.time_zone AS zone FROM bank_lines l JOIN books b ON b.tenant_id = l.tenant_id
+     WHERE l.tenant_id = $1 AND l.id = $2 AND l.removed_at IS NULL`,
+    [tenant, line],
+  );
+  const books = found.rows.at(0);
+  if (!books) return undefined;
+  const { rows } = await client.query<Coding>(
+    `SELECT m.id AS match, ${codingUnheld('m')} AS unheld, k.held_on::text AS recorded, ${codingClaimed('m')} AS claimed,
+       EXISTS (SELECT FROM tax_rows t WHERE t.tenant_id = m.tenant_id AND t.match_id = m.id AND t.supply_info IS NOT NULL) AS taxed
+     FROM bank_matches m
+     JOIN postings p ON p.tenant_id = m.tenant_id AND p.id = m.posting_id
+     ${latestCodingSupply('m', 'm.id')}
+     WHERE m.tenant_id = $1 AND m.line_id = $2 AND p.external_id = $3 AND m.released_at IS NULL
+       AND ${notTakenBack('p')}`,
+    [tenant, line, key],
+  );
+  return { zone: books.zone, coding: rows.at(0) };
+}
+
+const notCoded = () => refused({ code: 'not_coded', message: 'the line has no coding with this key that counts' });
+
+const addCodingVersion = (client: PoolClient, tenant: string, match: string, heldOn: string | null) =>
+  client.query(
+    `INSERT INTO coding_supply_information (tenant_id, match_id, held_on, version)
+     SELECT $1, $2, $3, coalesce(max(version), 0) + 1 FROM coding_supply_information WHERE tenant_id = $1 AND match_id = $2`,
+    [tenant, match, heldOn],
+  );
+
 export async function recordCodingSupplyInfo(
   database: Database,
   tenant: string,
@@ -98,25 +130,11 @@ export async function recordCodingSupplyInfo(
   if (!isUuid(line)) return undefined;
   return database.withTenant(tenant, async (client) => {
     await lockPostings(client, tenant);
-    const found = await client.query<{ zone: string }>(
-      `SELECT b.time_zone AS zone FROM bank_lines l JOIN books b ON b.tenant_id = l.tenant_id
-       WHERE l.tenant_id = $1 AND l.id = $2 AND l.removed_at IS NULL`,
-      [tenant, line],
-    );
-    const books = found.rows.at(0);
-    if (!books) return undefined;
-    const { rows } = await client.query<{ match: string; unheld: boolean; recorded: string | null }>(
-      `SELECT m.id AS match, ${codingUnheld('m')} AS unheld, k.held_on::text AS recorded
-       FROM bank_matches m
-       JOIN postings p ON p.tenant_id = m.tenant_id AND p.id = m.posting_id
-       LEFT JOIN coding_supply_information k ON k.tenant_id = m.tenant_id AND k.match_id = m.id
-       WHERE m.tenant_id = $1 AND m.line_id = $2 AND p.external_id = $3 AND m.released_at IS NULL
-         AND ${notTakenBack('p')}`,
-      [tenant, line, key],
-    );
-    const coding = rows.at(0);
-    if (!coding) return refused({ code: 'not_coded', message: 'the line has no coding with this key that counts' });
-    if (heldOn > today(books.zone, now)) {
+    const found = await codingOf(client, tenant, line, key);
+    if (!found) return undefined;
+    const { zone, coding } = found;
+    if (!coding) return notCoded();
+    if (heldOn > today(zone, now)) {
       return refused({ code: 'bad_date', column: 'heldOn', message: 'the day it was held is not after today' });
     }
     const done = { bankLineId: line.toLowerCase(), heldOn };
@@ -124,12 +142,36 @@ export async function recordCodingSupplyInfo(
     if (coding.recorded || !coding.unheld) {
       return refused({ code: 'held_already', message: 'the supply information of this coding is held already, or it has no tax' });
     }
-    await client.query('INSERT INTO coding_supply_information (tenant_id, match_id, held_on) VALUES ($1, $2, $3)', [
-      tenant,
-      coding.match,
-      heldOn,
-    ]);
+    await addCodingVersion(client, tenant, coding.match, heldOn);
     await record(client, { tenant, at: now, by, action: 'supply_info_recorded', subject: coding.match });
+    return done;
+  });
+}
+
+export async function withdrawCodingSupplyInfo(
+  database: Database,
+  tenant: string,
+  { line, key, by, now }: Omit<CodingRecording, 'heldOn'>,
+): Promise<CodingSupplyInfoWithdrawn | Refused | undefined> {
+  if (!isUuid(line)) return undefined;
+  return database.withTenant(tenant, async (client) => {
+    await lockPostings(client, tenant);
+    const found = await codingOf(client, tenant, line, key);
+    if (!found) return undefined;
+    const { coding } = found;
+    if (!coding) return notCoded();
+    if (!coding.taxed) return refused({ code: 'no_tax', message: 'this coding has no tax that needs supply information' });
+    const done = { bankLineId: line.toLowerCase() };
+    if (!coding.recorded) {
+      if (coding.unheld) return done;
+      const message = 'this line was coded with its supply information held: undo the coding instead';
+      return refused({ code: 'held_at_coding', message });
+    }
+    if (coding.claimed) {
+      return refused({ code: 'claimed', message: 'a return has taken tax of this coding: amend that return instead' });
+    }
+    await addCodingVersion(client, tenant, coding.match, null);
+    await record(client, { tenant, at: now, by, action: 'supply_info_withdrawn', subject: coding.match });
     return done;
   });
 }

@@ -1,3 +1,5 @@
+import { creditUndone } from '../documents/credited.ts';
+
 export const claimedTax = (due: string, column = 'home_tax') =>
   `(CASE ${due}.kind WHEN 'adjustment' THEN -${due}.${column} ELSE ${due}.${column} END)`;
 
@@ -5,7 +7,7 @@ export const dueCode = (due: string, row: string) => `CASE ${due}.kind WHEN 'adj
 
 export const adjustmentStands = (due: string) => `EXISTS (SELECT FROM tax_rows b
   JOIN credit_notes n ON n.tenant_id = b.tenant_id AND n.document_id = b.document_id
-  JOIN postings q ON q.tenant_id = n.tenant_id AND q.id = n.posting_id AND q.state <> 'refused'
+  JOIN postings q ON q.tenant_id = n.tenant_id AND q.id = n.posting_id AND q.state <> 'refused' AND NOT ${creditUndone('q')}
   JOIN tax_dues j ON j.tenant_id = q.tenant_id AND j.posting_id = q.id
   WHERE b.tenant_id = ${due}.tenant_id AND b.id = ${due}.tax_row_id
     AND (j.kind = 'adjustment' AND j.tax_row_id = b.id
