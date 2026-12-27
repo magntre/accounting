@@ -27,7 +27,7 @@ export type CreditedLine = Amounts & { line: number; account: string; excess: bi
 
 type Spread = TaxRules['paidInPart'];
 export type Moved = TaxAmounts & { line: number };
-type Given = { date: string; openedOn?: string; today: string; spread?: Spread };
+type Given = { date: string; received?: string; openedOn?: string; today: string; spread?: Spread };
 
 const total = (amounts: bigint[]) => amounts.reduce((sum, amount) => sum + amount, 0n);
 const share = (part: bigint, of: bigint, whole: bigint) => (2n * part * of + whole) / (2n * whole);
@@ -35,7 +35,7 @@ const share = (part: bigint, of: bigint, whole: bigint) => (2n * part * of + who
 export function judgeCredit(
   wanted: { line: number; gross: bigint }[],
   { of, currency, home, date, paid, released, lines }: Creditable,
-  { date: creditDate, openedOn, today, spread }: Given,
+  { date: creditDate, received, openedOn, today, spread }: Given,
 ): CreditedLine[] | Refused {
   const no = (code: string, message: string, line?: number, most?: bigint) =>
     refused({ code, message, ...(line && { row: line }), ...(most !== undefined && { value: String(most) }) });
@@ -43,6 +43,9 @@ export function judgeCredit(
   if (creditDate < date || creditDate > today || (openedOn !== undefined && creditDate <= openedOn)) {
     const from = openedOn !== undefined && openedOn >= date ? `after the opening date ${openedOn}` : `not before the ${of} date ${date}`;
     return no('credit_date', `the date of a credit note is ${from}, and not after today`);
+  }
+  if (received !== undefined && (of !== 'bill' || received < creditDate || received > today)) {
+    return no('received_date', `only a supplier's credit note has a date received, from its date ${creditDate} to today`);
   }
   if (unvalued({ currency, home, lines })) {
     return no('not-built', `a credit note on a foreign ${of} that holds no value in the books' currency is not built yet`);
@@ -194,21 +197,22 @@ const shown = (value: unknown, longest: number): value is string =>
   typeof value === 'string' && new RegExp(`^\\P{Cc}{1,${longest}}$`, 'u').test(value);
 
 export function readCreditPlan(given: unknown): CreditPlanFields | undefined {
-  const { date, lines } = (given ?? {}) as Partial<Record<keyof CreditPlanFields, unknown>>;
+  const { date, received, lines } = (given ?? {}) as Partial<Record<keyof CreditPlanFields, unknown>>;
   if (typeof date !== 'string' || !isDate(date) || !Array.isArray(lines) || lines.length > 1000) return undefined;
+  if (received !== undefined && (typeof received !== 'string' || !isDate(received))) return undefined;
   const read = (lines as Partial<Record<'line' | 'gross', unknown>>[]).map((each) => {
     const { line, gross } = each ?? {};
     const fits = Number.isInteger(line) && (line as number) > 0 && typeof gross === 'string' && /^[1-9][0-9]{0,14}$/.test(gross);
     return fits ? { line: line as number, gross: gross as string } : undefined;
   });
-  return read.every((line) => line !== undefined) ? { date, lines: read } : undefined;
+  return read.every((line) => line !== undefined) ? { date, ...(received !== undefined && { received }), lines: read } : undefined;
 }
 
 export function readCredit(given: unknown): CreditNoteFields | undefined {
   const { id, number, reason } = (given ?? {}) as Partial<Record<keyof CreditNoteFields, unknown>>;
   if (typeof id !== 'string' || !isUuid(id) || !shown(number, 50) || !shown(reason, 500)) return undefined;
   const planned = readCreditPlan(given);
-  return planned && { id, number, date: planned.date, reason, lines: planned.lines };
+  return planned && { id, number, reason, ...planned };
 }
 
 const collected = `payment_not_refused(i)
@@ -311,10 +315,11 @@ export async function standing(client: PoolClient, tenant: string, document: str
 
 async function contentOf(client: PoolClient, tenant: string, id: string) {
   const { rows } = await client.query<{ content: unknown }>(
-    `SELECT json_build_array(c.document_id, c.number, c.credit_date, c.reason,
+    `SELECT json_build_array(c.document_id, c.number, c.credit_date, coalesce(p.true_date, p.posting_date), c.reason,
        (SELECT json_agg(json_build_array(l.position, l.gross::text) ORDER BY l.position)
         FROM credit_lines l WHERE l.tenant_id = c.tenant_id AND l.credit_id = c.id)) AS content
-     FROM credit_notes c WHERE c.tenant_id = $1 AND c.id = $2`,
+     FROM credit_notes c JOIN postings p ON p.tenant_id = c.tenant_id AND p.id = c.posting_id
+     WHERE c.tenant_id = $1 AND c.id = $2`,
     [tenant, id],
   );
   return rows[0]?.content;
@@ -345,13 +350,13 @@ async function judged(
   tenant: string,
   held: Creditable,
   wanted: { line: number; gross: bigint }[],
-  { date, now }: { date: string; now: Date },
+  { date, received, now }: { date: string; received?: string; now: Date },
 ) {
   const zone = await client.query<{ zone: string }>('SELECT time_zone AS zone FROM books WHERE tenant_id = $1', [tenant]);
   const registered = held.lines.some((line) => line.code) ? await registration(client, tenant) : undefined;
   if (registered && 'refused' in registered) return registered;
   const spread = registered?.country.tax.paidInPart;
-  const given = { date, openedOn: await openingDate(client, tenant), today: today(zone.rows[0]!.zone, now), spread };
+  const given = { date, received, openedOn: await openingDate(client, tenant), today: today(zone.rows[0]!.zone, now), spread };
   const credited = judgeCredit(wanted, held, given);
   if ('refused' in credited) return credited;
   const moved = freed(held, credited, spread);
@@ -407,7 +412,7 @@ export async function planCredit(
   tenant: string,
   of: Credited,
   document: string,
-  { date, lines }: CreditPlanFields,
+  { date, received, lines }: CreditPlanFields,
   { now, ...late }: { now: Date } & Late,
 ): Promise<CreditPlan | Refused | undefined> {
   if (!isUuid(document)) return undefined;
@@ -416,10 +421,10 @@ export async function planCredit(
     if (!held) return { plan: undefined };
     if ('refused' in held) return held;
     const wanted = ordered(lines);
-    const judgement = await judged(client, tenant, held, wanted, { date, now });
+    const judgement = await judged(client, tenant, held, wanted, { date, received, now });
     if ('refused' in judgement) return judgement;
     const { credited } = judgement;
-    const booking = bookingDay(date, late);
+    const booking = bookingDay(received ?? date, late);
     if ('refused' in booking) return booking;
     const entries = await entriesOf(client, tenant, held, judgement);
     if ('refused' in entries) return entries;
@@ -506,16 +511,17 @@ export async function addCredit(
   tenant: string,
   of: Credited,
   document: string,
-  { id, number, date, reason, lines }: CreditNoteFields,
+  { id, number, date, received, reason, lines }: CreditNoteFields,
   { by, now, ...late }: { by: Actor; now: Date } & Late,
 ): Promise<Saved | Refused | undefined> {
   if (!isUuid(document)) return undefined;
+  const taken = received ?? date;
   return database.withTenant(tenant, async (client) => {
     await lockPostings(client, tenant);
     const wanted = ordered(lines);
     const stored = await contentOf(client, tenant, id);
     if (stored !== undefined) {
-      const given = [document, number, date, reason, wanted.map(({ line, gross }) => [line, String(gross)])];
+      const given = [document, number, date, taken, reason, wanted.map(({ line, gross }) => [line, String(gross)])];
       if (isDeepStrictEqual(stored, given)) return 'unchanged';
       return refused({ code: 'credit_exists', message: 'a credit note with this id is stored with other content' });
     }
@@ -524,10 +530,10 @@ export async function addCredit(
     if (await numbered(client, tenant, of, document, number)) {
       return refused({ code: 'credit_number', message: `there is a credit note with the number ${number} already` });
     }
-    const judgement = await judged(client, tenant, held, wanted, { date, now });
+    const judgement = await judged(client, tenant, held, wanted, { date, received, now });
     if ('refused' in judgement) return judgement;
     const { credited } = judgement;
-    const booking = bookingDay(date, late);
+    const booking = bookingDay(taken, late);
     if ('refused' in booking) return booking;
     const entries = await entriesOf(client, tenant, held, judgement);
     if ('refused' in entries) return entries;
@@ -537,7 +543,7 @@ export async function addCredit(
        VALUES ($1, $2, $3, $4, $5, $6, $7)`,
       [tenant, id, document, posting, number, date, reason],
     );
-    await adjust(client, tenant, { document, posting, date }, judgement);
+    await adjust(client, tenant, { document, posting, date: taken }, judgement);
     for (const { line, net, tax, gross, home } of credited) {
       const inHome = home ? [home.net, home.tax, home.gross].map(String) : [null, null, null];
       await client.query(

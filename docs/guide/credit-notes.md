@@ -167,7 +167,12 @@ currency, or from your own programs, send
 `POST /api/purchases/bills/{id}/credits/plan` to see what it would book. Both take
 what the calls for a sales invoice take, above. `number` is the supplier's, which
 no other credit note on a bill of that contact may have, whatever the capitals or
-spaces. `date` is not before the bill. A line of the bill is counted from 1 in the order
+spaces. `date` is not before the bill. If the credit note reached you later than
+its date, send that day as `received`, from `date` to today: the books take the
+credit on that day, and GST that moves or is given back counts for it. Without
+`received` it is the same day as `date`. The page does not ask for it yet.
+
+A line of the bill is counted from 1 in the order
 `GET /api/purchases/bills/{id}` lists its lines.
 
 A credit takes what you have not paid first. What you owe drops by it, later
@@ -180,9 +185,9 @@ not yet paid.
 A credit can also take back money you have already paid. The bill then shows a
 negative amount owing: money the supplier owes you. On the payments basis you
 may by then have claimed more GST than the credit leaves on a line. You give the
-difference back in box 9 of the return for the day of the credit note, and the
-books move it from the GST not yet paid to your GST account. A bill of $1,150.00
-with $150.00 GST, credited by $230.00:
+difference back in box 9 of the return for the day you received the credit
+note, and the books move it from the GST not yet paid to your GST account. A
+bill of $1,150.00 with $150.00 GST, credited by $230.00:
 
 | Paid before the credit | Box 9 | Supplier owes you |
 | --- | --- | --- |
@@ -192,7 +197,7 @@ with $150.00 GST, credited by $230.00:
 
 A credit for more than is unpaid on its own line, on a bill where other lines
 still wait for money, moves the money over: it now pays those lines, and their
-GST is claimed for the day of the credit note. Take a bill of two lines of
+GST is claimed for the day you received the credit note. Take a bill of two lines of
 $1,150.00, $460.00 of it paid ($230.00 counted on each line), and a credit of
 $1,035.00 on the first line:
 
@@ -225,11 +230,13 @@ of the books does this; there is no page for it yet, so a program sends
 
 `from` is the `id` of the credited bill, and `amount` is in cents, at most what
 the supplier owes on it and what you owe on the other. `date` is not before the
-credit note and not after today. Both bills are in your books' currency. The two
-are of the same supplier when they have the same contact, or, where one has
-none, the same name, whatever the capitals or spaces. `?dryRun=true` shows the
-booking first. The answer for the bill to pay lists the credited bills it can
-take, as `setOffs`, each with what the supplier owes. Each bill lists the set-off under **Payments**, below zero on the
+day you received the latest credit note of the credited bill, and not after
+today. Both bills are in your books' currency. The two are of the same supplier
+when they have the same contact, or, where one has none, the same name,
+whatever the capitals or spaces. `?dryRun=true` shows the booking first. The
+answer for the bill to pay lists the credited bills it can take, as `setOffs`,
+each with what the supplier owes. Each bill lists the set-off under
+**Payments**, below zero on the
 credited one, and **Take back** there undoes it on both.
 
 While the books have not yet booked a payment of the bill, a credit that would
@@ -254,9 +261,6 @@ Not built yet, and refused as `not-built`:
 - The case under [Refunding money already paid](#refunding-money-already-paid)
   where the GST counted and what the bill keeps under a tax code differ by a
   cent.
-
-Also not built: a date received
-that differs from the date of the credit note.
 
 ## What a sales credit note does to the GST return
 
