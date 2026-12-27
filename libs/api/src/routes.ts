@@ -782,9 +782,9 @@ export type HeldInvoice = {
   reason: string;
 };
 
-export type HeldInvoices = { invoices: HeldInvoice[]; next: string | null };
+export type HeldInvoices = { invoices: HeldInvoice[]; next: string | null; openDay: string | null };
 
-export type HeldRequest = { invoice: string; content: string; note: string };
+export type HeldRequest = { invoice: string; content: string; note: string; bookOn?: string };
 
 export type HeldReleased = { outcome: 'released' | 'held' | 'stale'; reason: string | null };
 

@@ -139,7 +139,8 @@ const usage = `usage: accounting migrate | check | serve | listen
        accounting payroll-accounts list --tenant T
        accounting pay-runs list --tenant T
        accounting held list --tenant T
-       accounting held release | dismiss --tenant T --invoice ID --content HASH --note TEXT [--by NAME]
+       accounting held release --tenant T --invoice ID --content HASH --note TEXT [--book-on DAY] [--by NAME]
+       accounting held dismiss --tenant T --invoice ID --content HASH --note TEXT [--by NAME]
        accounting tax set --tenant T --from D --basis payments --filing-months N --cycle-end M [--by NAME]
        accounting tax show --tenant T
        accounting tax mark-external --tenant T --period D [--by NAME]

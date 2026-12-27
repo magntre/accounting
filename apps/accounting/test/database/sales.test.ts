@@ -14,6 +14,7 @@ import { addCredit } from '../../src/documents/credits.ts';
 import { planRefund, refundThroughGateway, undoRefund } from '../../src/documents/paid-other.ts';
 import { listItems, removeItem } from '../../src/documents/open-items.ts';
 import { dismissHeld, countHeld, listHeld, releaseHeld } from '../../src/invoices/held.ts';
+import { heldCommands } from '../../src/held-commands.ts';
 import { postingStore } from '../../src/outbox/store.ts';
 import { servedMethods } from '../../../../libs/platform-target/src/method-table.ts';
 import type { DeliveryRequest } from '../../src/invoices/delivery.ts';
@@ -1034,4 +1035,54 @@ test('a delivery that meets a lock is answered as unavailable, and books once wh
   assert.equal((await receive()).outcome, 'INVOICE_OUTCOME_ACCEPTED');
   assert.equal((await receive()).outcome, 'INVOICE_OUTCOME_UNCHANGED');
   assert.deepEqual(await kept(), [{ count: 1 }]);
+});
+
+test('a sent invoice or payment dated in a closed period is held, and booked on the first open day', async () => {
+  const owner = randomUUID();
+  await inTenant(`INSERT INTO users (tenant_id, id, name) VALUES ('${tenant}', '${owner}', 'Sam')`);
+  await inTenant(`INSERT INTO book_closes (tenant_id, seq, to_date, user_id) VALUES ('${tenant}', 1, '2026-07-10', '${owner}')`);
+  const heldAs = { outcome: 'HELD', reason: 'PERIOD_CLOSED' };
+  assert.deepEqual(await send('late-1', 'INV-300', [payment('late-p1', '115000')], { billing_date: '2026-07-02' }), heldAs);
+  assert.deepEqual(await inTenant(`SELECT FROM documents WHERE source_id = 'late-1'`), []);
+  const { content } = (await listHeld(server, tenant)).invoices.find(({ invoiceId }) => invoiceId === 'late-1')!;
+  const release = async (bookOn?: string, invoice = 'late-1', held = content) => {
+    const done = await releaseHeld(server, tenant, invoice, held, 'paid late', { by: 'test', now }, 4, { bookOn });
+    return 'refused' in done ? done : done.outcome === 'HELD' ? done.reason : done.outcome;
+  };
+  assert.equal(await release(), 'PERIOD_CLOSED');
+  assert.equal(await release('2026-07-12'), 'PERIOD_CLOSED');
+  const said: string[] = [];
+  const say = (line: string) => said.push(line);
+  assert.equal(heldCommands['held release']!.ledger!({}), true);
+  const named = { tenant, invoice: 'late-1', content, note: 'paid late', 'book-on': '2026-07-10' };
+  await heldCommands['held release']!.act({ database: server }, named, { say, warn: say }, {} as never, {});
+  assert.deepEqual(said, ['still held: PERIOD_CLOSED; name the first open day with --book-on=2026-07-11']);
+  assert.equal(await release('2026-07-11'), 'ACCEPTED');
+  const booked = (invoice: string, paid: string) =>
+    inTenant(`SELECT p.kind, p.posting_date::text AS booked, p.true_date::text AS dated FROM postings p
+      WHERE p.external_id = '${keyOf('inv', invoice)}'
+        OR p.id IN (SELECT posting_id FROM invoice_payments WHERE payment_id = '${paid}') ORDER BY p.kind`);
+  assert.deepEqual(await booked('late-1', 'late-p1'), [
+    { kind: 'invoice', booked: '2026-07-11', dated: '2026-07-02' },
+    { kind: 'payment', booked: '2026-07-11', dated: '2026-07-09' },
+  ]);
+  assert.deepEqual(
+    await inTenant(`SELECT DISTINCT d.due_date::text AS due FROM tax_dues d JOIN invoice_payments i
+      ON i.tenant_id = d.tenant_id AND i.posting_id = d.posting_id WHERE i.payment_id = 'late-p1'`),
+    [{ due: '2026-07-09' }],
+  );
+
+  const open = { billing_date: '2026-07-11' };
+  assert.deepEqual(await send('late-2', 'INV-301', [], open), { outcome: 'ACCEPTED' });
+  const onCloseDay = [{ ...payment('late-p2', '115000'), date: '2026-07-10' }];
+  assert.deepEqual(await send('late-2', 'INV-301', onCloseDay, open, '2026-07-12T00:00:00Z'), heldAs);
+  const paid = (await listHeld(server, tenant)).invoices.find(({ invoiceId }) => invoiceId === 'late-2')!.content;
+  const ledgerLocked = { bookOn: '2026-07-11', lockedThrough: '2026-07-11' };
+  const refused = await releaseHeld(server, tenant, 'late-2', paid, 'paid late', { by: 'test', now }, 4, ledgerLocked);
+  assert.equal('refused' in refused ? refused : refused.outcome, 'HELD');
+  assert.equal(await release('2026-07-11', 'late-2', paid), 'ACCEPTED');
+  assert.deepEqual(await booked('late-2', 'late-p2'), [
+    { kind: 'invoice', booked: '2026-07-11', dated: null },
+    { kind: 'payment', booked: '2026-07-11', dated: '2026-07-10' },
+  ]);
 });

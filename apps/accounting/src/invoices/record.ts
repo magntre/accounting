@@ -1,7 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import { creditedLine, creditsOf } from '../documents/credited.ts';
+import { closedThrough, laterLock } from '../books/closes.ts';
+import type { Late } from '../books/first-open-day.ts';
 import { lockPostings, openingDate } from '../books/opening-balances.ts';
+import { dayAfter } from '../dates.ts';
 import type { Stored } from '../fx/guard.ts';
 import { heldOnEveryDay } from '../fx/movements.ts';
 import { toHome } from '../fx/rate.ts';
@@ -27,6 +30,7 @@ import { paidFromBank } from '../bank/coding.ts';
 type Standing = { id: string; currency: string; lines: (BookedLine & { taxRow: string | null })[]; paid: bigint; released?: bigint };
 type Given = Books & { registrationId?: string; rates: Map<string, Stored> };
 type Needed = { currency: string; dates: string[]; maxAgeDays: number };
+type Dated = (entry: Entry) => [Entry, string | null];
 
 export class NoRoleAccount extends Error {
   readonly roles: string;
@@ -221,6 +225,7 @@ async function pay(
   booked: BookedPayment[],
   currency: string,
   books: Given,
+  dated: Dated,
 ): Promise<BookReason | undefined> {
   for (const planned of booked) {
     const account = planned.movement?.account;
@@ -228,7 +233,8 @@ async function pay(
     const { key, entry, dues, movement } = held ? repaying(held, planned, books) : planned;
     const home = planned.released === undefined ? null : String(planned.released);
     const payment = payments.find((candidate) => candidate.key === key)!;
-    const posting = await post(client, tenant, 'payment', entry, currency);
+    const [open, trueDate] = dated(entry);
+    const posting = await post(client, tenant, 'payment', open, currency, trueDate);
     if (!posting) return 'PAYMENT_ID_IN_USE';
     const { rowCount } = await client.query(
       `INSERT INTO invoice_payments (tenant_id, gateway, payment_id, document_id, posting_id, paid_on, amount, home_released)
@@ -268,6 +274,7 @@ async function create(
   contact: Contact,
   sale: Sale,
   maxAgeDays: number,
+  dated: Dated,
 ): Promise<BookReason | undefined> {
   const supplied = suppliedOn(sale);
   const dates = [supplied, ...sale.payments.map(({ date }) => date)];
@@ -316,10 +323,11 @@ async function create(
       ],
     );
   }
-  if (booking.invoice && !(await post(client, tenant, 'invoice', booking.invoice, sale.currency))) {
-    throw new Error('the key of the invoice entry is taken');
+  if (booking.invoice) {
+    const [entry, trueDate] = dated(booking.invoice);
+    if (!(await post(client, tenant, 'invoice', entry, sale.currency, trueDate))) throw new Error('the key of the invoice entry is taken');
   }
-  return pay(client, tenant, id, taxRows, sale.payments, booking.payments, sale.currency, books);
+  return pay(client, tenant, id, taxRows, sale.payments, booking.payments, sale.currency, books, dated);
 }
 
 async function numberTaken(client: PoolClient, tenant: string, sourceId: string, number: string): Promise<boolean> {
@@ -364,9 +372,18 @@ export async function recordSale(
   { invoiceId, contact, sale }: Delivery,
   payments: string[],
   maxAgeDays: number,
+  { lockedThrough = '', bookOn }: Late = {},
 ): Promise<BookReason | undefined> {
   if (!contact || !sale) throw new Error('only a delivery that is not held is booked');
   await lockPostings(client, tenant);
+  const closed = laterLock(await closedThrough(client, tenant), lockedThrough);
+  let unnamed = false;
+  const dated: Dated = (entry) => {
+    if (entry.date > closed) return [entry, null];
+    const open = dayAfter(closed);
+    unnamed ||= bookOn !== open;
+    return [{ ...entry, date: open }, entry.date];
+  };
   const openedOn = await openingDate(client, tenant);
   let added = sale.payments.filter(({ key }) => payments.includes(key));
   let standing = await standingOf(client, tenant, invoiceId);
@@ -390,12 +407,16 @@ export async function recordSale(
   } else if (openedOn && added.some(({ date }) => date <= openedOn)) {
     return 'BEFORE_OPENING_UNMATCHED';
   }
-  if (!standing) return create(client, tenant, invoiceId, contact, { ...sale, payments: added }, maxAgeDays);
+  if (!standing) {
+    const reason = await create(client, tenant, invoiceId, contact, { ...sale, payments: added }, maxAgeDays, dated);
+    return reason ?? (unnamed ? 'PERIOD_CLOSED' : undefined);
+  }
   const dates = added.map(({ date }) => date);
   const books = await booksOn(client, tenant, sale.date, { currency: standing.currency, dates, maxAgeDays });
   const taxed = standing.lines.some(({ taxRow }) => taxRow !== null);
   const paid = bookPayments(standing.currency, standing.lines, standing.paid, added, { ...books, settings: taxed ? books.settings : undefined }, standing.released);
   if ('reason' in paid) return paid.reason;
   const taxRows = standing.lines.map(({ taxRow }) => taxRow);
-  return pay(client, tenant, standing.id, taxRows, added, paid.booked, sale.currency, books);
+  const reason = await pay(client, tenant, standing.id, taxRows, added, paid.booked, sale.currency, books, dated);
+  return reason ?? (unnamed ? 'PERIOD_CLOSED' : undefined);
 }

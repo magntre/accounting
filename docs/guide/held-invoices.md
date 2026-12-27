@@ -20,6 +20,10 @@ day it was billed or paid, or for one of the few days before it. Once an owner h
 An invoice is also held when its number is already used, including by an
 invoice you listed with your opening balances.
 
+An invoice is held too when it, or a new payment on it, is dated in closed books.
+The page cannot book such a one yet: the person who runs the server can, on the
+first open day.
+
 If a held invoice is itself wrong, correct it in the system that made it. The
 corrected copy is taken in when that system sends it, without pressing anything.
 

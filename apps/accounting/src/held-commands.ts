@@ -1,4 +1,6 @@
+import { lateFor } from './books/late.ts';
 import { exit, refuse, type Command } from './command.ts';
+import { dayAfter } from './dates.ts';
 import { rateSettings } from './fx/settings.ts';
 import { dismissHeld, listHeld, releaseHeld } from './invoices/held.ts';
 import { formatAmount } from './money.ts';
@@ -22,14 +24,18 @@ const list: Command = {
 
 const release: Command = {
   required: ['tenant', 'invoice', 'content', 'note'],
+  optional: ['book-on'],
   writes: true,
-  act: async ({ database }, { tenant, invoice, content, note, by }, output, _host, env) => {
+  ledger: () => true,
+  act: async (services, { tenant, invoice, content, note, by, 'book-on': bookOn }, output, _host, env) => {
     const { maxAgeDays } = rateSettings(env);
     const who = { by: by ?? 'operator', now: new Date() };
-    const result = await releaseHeld(database, tenant!, invoice!, content!, note!, who, maxAgeDays);
+    const late = await lateFor(services, tenant!, bookOn, output.warn);
+    const result = await releaseHeld(services.database, tenant!, invoice!, content!, note!, who, maxAgeDays, late);
     if ('refused' in result) return refuse(result, output);
     if (result.outcome === 'HELD') {
-      output.warn(`still held: ${result.reason}`);
+      const open = result.reason === 'PERIOD_CLOSED' && late.lockedThrough ? `; name the first open day with --book-on=${dayAfter(late.lockedThrough)}` : '';
+      output.warn(`still held: ${result.reason}${open}`);
       return exit.refusedByCheck;
     }
     if (result.outcome === 'STALE') {
