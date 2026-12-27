@@ -43,6 +43,11 @@ test('security headers are exactly these', () => {
     'Permissions-Policy': 'camera=(), geolocation=(), microphone=(), payment=(), usb=()',
     'Cache-Control': 'no-store',
   });
+  assert.equal(
+    securityHeaders('abc', false, true)['Content-Security-Policy'],
+    "default-src 'none'; script-src 'self'; style-src 'self' 'nonce-abc'; img-src 'self' data:; font-src 'self'; " +
+      "connect-src 'self'; frame-src blob:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+  );
 });
 
 test('the first encoding that the build made and the browser takes is chosen, brotli before gzip', () => {

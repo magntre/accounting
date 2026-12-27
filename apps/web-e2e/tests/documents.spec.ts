@@ -490,7 +490,24 @@ test('an attached file stands beside the bill, another can be picked, and hiding
     route.fulfill({ json: { files: [file('one', 'receipt.png', 'image/png'), file('two', 'terms.pdf', 'application/pdf'), file('three', 'torn.jpg', 'image/jpeg')], storage: { usedBytes: 2400, quotaBytes: 100_000, nearlyFull: false } } }),
   );
   await page.route('**/api/files/one', (route) => route.fulfill({ body: Buffer.from(picture, 'base64'), contentType: 'image/png', headers: { 'content-disposition': 'attachment' } }));
+  await page.route('**/api/files/two', (route) => route.fulfill({ body: '%PDF-1.4\n%%EOF\n', contentType: 'application/pdf' }));
   await page.route('**/api/files/three', (route) => route.fulfill({ body: 'not a picture', contentType: 'image/jpeg' }));
+  await page.addInitScript(() => {
+    const held = new Set<string>();
+    const make = URL.createObjectURL.bind(URL);
+    const revoke = URL.revokeObjectURL.bind(URL);
+    URL.createObjectURL = (blob) => {
+      const address = make(blob);
+      held.add(address);
+      return address;
+    };
+    URL.revokeObjectURL = (address) => {
+      held.delete(address);
+      revoke(address);
+    };
+    Object.assign(window, { held });
+  });
+  const held = () => page.evaluate(() => (window as unknown as { held: Set<string> }).held.size);
   await page.goto(`/purchases/bills/${invoice.id}`);
 
   const hide = page.getByRole('button', { name: 'Hide files (3)' });
@@ -502,12 +519,36 @@ test('an attached file stands beside the bill, another can be picked, and hiding
   await page.getByRole('combobox', { name: 'File shown' }).selectOption('two');
   await expect(page.getByText('A PDF is not previewed here.')).toBeVisible();
   await expect(page.getByRole('link', { name: 'terms.pdf' })).toHaveAttribute('download', 'terms.pdf');
+  await expect(page.locator('iframe')).toHaveCount(0);
+
+  await page.evaluate(() => Object.defineProperty(navigator, 'pdfViewerEnabled', { get: () => true }));
+  const pick = async (id: string) => page.getByRole('combobox', { name: 'File shown' }).selectOption(id);
+  await pick('one');
+  await pick('two');
+  await expect(page.locator('iframe[title="terms.pdf"]')).toHaveAttribute('src', /^blob:/);
+  expect(await held()).toBe(1);
+  await pick('one');
+  await expect.poll(held).toBe(0);
+  await pick('two');
+  await expect.poll(held).toBe(1);
+  await hide.press('Enter');
+  await expect.poll(held).toBe(0);
+  await page.getByRole('button', { name: 'Show files (3)' }).press('Enter');
+  await expect.poll(held).toBe(1);
   await hide.press('Enter');
   await expect(page.getByRole('link', { name: 'terms.pdf' })).toBeHidden();
   await expect(page.getByRole('button', { name: 'Show files (3)' })).toBeFocused();
 
   await page.reload();
   await expect(page.getByRole('button', { name: 'Show files (3)' })).toHaveAttribute('aria-expanded', 'false');
+
+  await page.evaluate(() => Object.defineProperty(navigator, 'pdfViewerEnabled', { get: () => true }));
+  await page.getByRole('button', { name: 'Show files (3)' }).click();
+  await page.getByRole('combobox', { name: 'File shown' }).selectOption('two');
+  await expect.poll(held).toBe(1);
+  await page.route('**/api/**', (route) => route.fulfill({ json: {} }));
+  await page.getByRole('link', { name: 'Overview' }).click();
+  await expect.poll(held).toBe(0);
 });
 
 test('a draft takes its first file and gives it up again only after being asked', async ({ page }) => {

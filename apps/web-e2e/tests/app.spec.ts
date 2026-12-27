@@ -17,6 +17,7 @@ test.beforeEach(async ({ page }) => {
 test('the app serves its page under its policy', async ({ page }) => {
   const answer = await page.goto('/');
   expect(answer?.headers()['content-security-policy']).toContain("default-src 'none'");
+  expect(answer?.headers()['content-security-policy']).toContain('frame-src blob:');
   await expect(page).toHaveURL('/overview/summary');
   await expect(page.getByRole('heading', { name: 'Summary' })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.clientWidth)).toBe(page.viewportSize()?.width);
