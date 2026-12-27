@@ -94,8 +94,8 @@ undoes it.
 
 A sent invoice refunded by bank transfer is recorded the same way: record the
 refund here with a gateway clearing account, then code the money out on the bank
-line to that same account, not to the invoice. That works for your books'
-currency only.
+line to that same account, not to the invoice. In another currency, code a
+line of a bank account in the invoice's currency.
 
 In another currency, the invoice gives the money up at the rate of the invoice,
 so the GST taken back is what was counted on it. The gateway gives it up at the
@@ -234,8 +234,6 @@ is.
 ## Not built yet
 
 - Setting a credit off against another invoice.
-- A refund by bank transfer, in another currency than your books, of an invoice
-  your invoicing system sent.
 - Setting off between bills in two different currencies.
 - A credit note from the system that sends your invoices. An invoice that
   arrives with one, or with a refund, is still held.

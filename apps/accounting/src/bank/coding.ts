@@ -3,7 +3,7 @@ import type { PoolClient } from 'pg';
 import { creditedLine, creditedOn, creditUndone } from '../documents/credited.ts';
 import { bookingDay, type Late } from '../books/first-open-day.ts';
 import { lockPostings } from '../books/opening-balances.ts';
-import { coveredBy, drawnFrom, released } from '../fx/carried.ts';
+import { coveredBy, drawnFrom, moneyIn, released } from '../fx/carried.ts';
 import { heldIn, type Of } from '../fx/movements.ts';
 import { toHome, type Quote } from '../fx/rate.ts';
 import { rateOn } from '../fx/rates.ts';
@@ -209,11 +209,13 @@ export async function settledBalances(client: PoolClient, tenant: string, of: Of
 }
 
 function gatewayPart({ line, accounts, parts }: Omit<Valuing, 'maxAgeDays' | 'heldOn'>) {
+  const incoming = BigInt(line.amount) > 0n;
   const gateways = new Map(accounts.filter(({ role }) => role === 'gateway_clearing').map(({ code, id }) => [code, id]));
   for (const part of parts) {
     const account = part.document === undefined ? gateways.get(part.account) : undefined;
     const amount = account && signedAmount(part.amount, line.currency);
-    if (account && amount && amount > 0n) return { account, amount };
+    const sameWay = typeof amount === 'bigint' && amount > 0n === incoming;
+    if (account && amount && sameWay && (incoming || parts.length === 1)) return { account, amount };
   }
   return undefined;
 }
@@ -238,14 +240,19 @@ async function foreignValue(client: PoolClient, tenant: string, { line, accounts
     if (given === 'overdrawn') return refused({ code: 'overdrawn', message: short });
     carried = -given;
   }
-  const gateway = amount > 0n ? gatewayPart({ line, accounts, parts }) : undefined;
+  const gateway = gatewayPart({ line, accounts, parts });
   if (gateway) {
     const balances = await settledBalances(client, tenant, { account: gateway.account, currency, date: heldOn });
     if ('refused' in balances) return balances;
-    const covered = coveredBy(balances, gateway.amount);
-    const excess = covered.short ? converted(covered.short) : 0n;
-    if (excess === undefined) return refused({ code: 'too_large', message: 'the home value of the amount is too large' });
-    drawn = { ...gateway, currency, ...drawnFrom(covered, gateway.amount, excess) };
+    if (carried === undefined) {
+      const covered = coveredBy(balances, gateway.amount);
+      const excess = covered.short ? converted(covered.short) : 0n;
+      if (excess === undefined) return refused({ code: 'too_large', message: 'the home value of the amount is too large' });
+      drawn = { ...gateway, currency, ...drawnFrom(covered, gateway.amount, excess) };
+    } else {
+      const { home } = moneyIn(balances[balances.length - 1]!, -gateway.amount, -carried);
+      drawn = { ...gateway, currency, value: -home };
+    }
   }
   const foreign = { currency: line.home, toHome: converted, carried, drawn, clearing };
   const { quoted, quote, date: rateDate, source } = rate;

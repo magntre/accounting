@@ -257,10 +257,16 @@ left over goes to `fx_result`. A value left on a balance of zero, which a paymen
 the ledger refused can leave behind, goes there with the next payment. This goes by the order they are booked in,
 whatever their dates: a payment the billing system sends late is often dated
 before the payout that held it. A payment the ledger has not taken yet still has
-to be sent first. Money put into a gateway account from such a line, a second
-gateway part, paying a document in another currency than the line's other than
-[a document from a home currency account](#paying-a-document-in-eur-or-usd), and
-a payout between two foreign currencies are not built and are refused. So is
+to be sent first. Money put into a gateway account from a foreign line is the
+whole line, one part with a minus amount. The gateway account takes it at the
+value the bank account gives up, so it makes no gain or loss, except where the
+gateway account was below zero: what that brings back to zero leaves a difference
+for `fx_result`, as above.
+
+These are not built and are refused: a second gateway part; money put into a
+gateway account beside another part; a payout between two foreign currencies; and
+paying a document in another currency than the line's, except
+[from a home currency account](#paying-a-document-in-eur-or-usd). So is
 paying a document on a line that draws more from a gateway account than arrived.
 
 #### Paying a document in EUR or USD

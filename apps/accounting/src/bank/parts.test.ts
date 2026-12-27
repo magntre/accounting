@@ -230,6 +230,23 @@ test('a foreign line puts nothing into a gateway account yet, and a difference n
   assert.deepEqual(codes(-2300n, [{ ...purchase, amount: '-23.00' }], lacking), ['no_role']);
 });
 
+test('money put into a gateway account keeps what the bank gave up, and only a repaid shortfall makes a difference', () => {
+  const gateway = account('620', 'gateway_clearing');
+  const into = { account: '620', amount: '-23.00', tax: 'outside' };
+  const putting = (value: bigint) => {
+    const more = dollars(-2300n, 17n, -3680n);
+    const drawn = { account: gateway.id, currency: 'USD', amount: -2300n, value };
+    return { ...more, accounts: [...accounts, gateway], foreign: { ...more.foreign, drawn } };
+  };
+  assert.deepEqual(inCurrencies(-2300n, [into], putting(-3680n)), ['credit 100 2300 USD', 'debit 620 2300 USD']);
+  assert.deepEqual(inCurrencies(-2300n, [into], putting(-3450n)), [
+    'credit 100 2300 USD',
+    'debit 620 2300 USD',
+    'credit 830 230 NZD',
+    'debit 840 230 NZD',
+  ]);
+});
+
 test('money from a gateway account keeps its carried value, and a fee kept from it is at the rate of the day', () => {
   const gateway = account('620', 'gateway_clearing');
   const fee = { account: '400', amount: '-2.50', tax: 'exempt' };

@@ -447,7 +447,7 @@ export function judgeCoding(parts: Part[], given: Given): Coding | Refused {
     const taking = !drawn && account?.id === foreign?.drawn?.account && amount === foreign?.drawn?.amount;
     const fromGateway = taking ? foreign?.drawn : undefined;
     if (foreign && account?.role === 'gateway_clearing' && !fromGateway) {
-      const message = 'only one part takes foreign money out of a gateway clearing account, and none puts it in yet';
+      const message = 'one part of a line takes foreign money out of a gateway clearing account. Money put into one is the whole line: a single part with a minus amount';
       bad('account', 'not-built', message);
     }
     if (!amount) {

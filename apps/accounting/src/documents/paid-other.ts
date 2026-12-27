@@ -198,7 +198,7 @@ async function judged(client: PoolClient, tenant: string, document: string, aske
   if ('refused' in gave) return gave;
   const loss = gave.value + allocation.released!;
   const exchange = [...entryPart(holding('fx_clearing')!.id, loss, 'credit'), ...entryPart(holding('fx_result')!.id, loss, 'debit')];
-  if (gave.below) found.warnings.push('The gateway clearing account goes below zero.');
+  if (gave.below) found.warnings.push('The gateway clearing account goes below zero. Its payout or a transfer into it brings it back.');
   return { ...found, lines: [...lines, ...exchange.map(inCurrency(currency))], movement: { ...gateway, value: gave.value } };
 }
 
