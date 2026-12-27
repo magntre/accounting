@@ -69,6 +69,8 @@ const isPage = (body: Partial<AccountLinesPage>, { code, from, to }: LinesAsked)
 
 export const accountLinesExport = (asked: LinesAsked) => `/${routes.accountLinesExport}?${linesQuery(asked)}`;
 
+export const generalLedgerExport = ({ from, to }: Pick<LinesAsked, 'from' | 'to'>) => `/${routes.generalLedgerExport}?${new URLSearchParams({ from, to })}`;
+
 export async function accountLines(api: Api, asked: LinesAsked, next?: string): Promise<AccountLinesPage> {
   const page = next === undefined ? '' : `&page=${encodeURIComponent(next)}`;
   const body = (await api.get(`/${routes.accountLines}?${linesQuery(asked)}${page}`)) as Partial<AccountLinesPage> | undefined;
