@@ -46,6 +46,7 @@ const happened: Record<DocumentDetail['history'][number]['what'], Said> = {
     return owed.refund ? `Refund of ${owed.back} undone` : `Settling ${owed.back} of money owed back undone`;
   },
   credited: (name, amount) => `Credit note ${name}: ${amount}`,
+  credit_undone: (name, amount) => `Credit note ${name} undone: ${amount}`,
   supply_information: () => 'Tax invoice recorded',
   supply_information_withdrawn: () => 'Tax invoice marked as not held',
   tax_written_off: (reason, amount) => `GST of ${amount} not claimed: ${reason}`,
@@ -71,7 +72,7 @@ export const waitingForLedger = ({ booking, voided, payments, credits }: Pick<Do
   voided?.booking.state === 'pending' ||
   payments.some((payment) => payment.booked === 'pending' || payment.undoing) ||
   [...payments, ...credits].some(({ writeOffs }) => writeOffs?.written.some(({ booked, undoing }) => booked === 'pending' || undoing)) ||
-  credits.some((credit) => credit.booked === 'pending');
+  credits.some((credit) => credit.booked === 'pending' || credit.undoing);
 
 export type TaxItem = { readonly id: string; readonly due: string; readonly undo: boolean; readonly said: string };
 
@@ -148,12 +149,14 @@ export function documentView(document: DocumentDetail, kind: Kind, books: Books 
       return { ...payment, bankLine: bankLine && { id: bankLine.id, account: bankLine.account, label: `Bank line of ${day(bankLine.date)}` }, refusal, tax: taxItems(writeOffs, books.currency, day) };
     }),
     credits: document.credits.map((credit) => ({
+      id: credit.id,
       day: day(credit.date),
       number: credit.number,
       reason: credit.reason,
       amount: figure(credit.amount),
       tax: taxItems(credit.writeOffs, books.currency, day),
-      ...credits[credit.booked],
+      undo: credit.booked === 'booked' && !credit.undoing ? credit.id : undefined,
+      ...(credit.undoing ? { state: reversals.pending.state, wrong: false } : credits[credit.booked]),
     })),
     left: voided ? null : owing < 0n ? { label: overLabel, amount: figure(over) } : { label: side.left, amount: figure(document.owing) },
     refusal: document.booking.state === 'refused' ? (document.booking.refusal ?? 'the ledger did not take it') : '',

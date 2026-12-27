@@ -185,6 +185,9 @@ test('a paid sent invoice is credited and refunded out of the gateway clearing a
   await inTenant(`UPDATE postings SET state = 'booked', entry_id = id::text
     WHERE id IN (SELECT posting_id FROM credit_notes WHERE number = 'CN-3') AND state = 'pending'`);
   assert.ok((await actions()).includes('refund'));
+  await takenBack();
+  assert.equal(await refusal({}), 'not_booked');
+  await inTenant(`UPDATE postings SET state = 'refused' WHERE kind = 'reversal' AND state = 'pending'`);
   assert.equal(await refusal({ amount: '23001' }), 'outstanding');
   assert.equal(await refusal({ account: '200' }), 'account');
   const booked = await refund();
@@ -455,6 +458,9 @@ test('a credit note entered by mistake is undone, and nothing counts it from the
   assert.equal(await settled(), '2026-07-10');
   const lines = async () => server.withTenant(tenant, (client) => openDocuments(client, tenant, [{ amount: '1', document: wrong }]));
   assert.deepEqual(await lines(), []);
+  const waiting = (await documentDetail(server, tenant, 'invoice', wrong, () => true))!;
+  assert.deepEqual(waiting.credits.map(({ number, undoing }) => [number, undoing]), [['CN-U1', undefined], ['CN-U2', true]]);
+  assert.ok(waiting.actions.includes('undo_credit'));
   await book();
   assert.equal(await settled(), null);
   assert.equal(BigInt(await pendingAt()) - BigInt(pendingBefore), 13043n);
@@ -464,9 +470,12 @@ test('a credit note entered by mistake is undone, and nothing counts it from the
   assert.deepEqual([await owed('2026-07-15'), await owed('2026-07-16')], [undefined, '100000']);
   const detail = (await documentDetail(server, tenant, 'invoice', wrong, () => true))!;
   assert.deepEqual(detail.credits.map(({ number }) => number), ['CN-U1']);
+  assert.deepEqual(detail.history.filter(({ what }) => what === 'credit_undone').map(({ name, by, amount }) => [name, by !== null, amount!.amount]), [['CN-U2', true, '100000']]);
+  assert.ok(!(await documentDetail(server, tenant, 'invoice', wrong, () => false))!.actions.includes('undo_credit'));
 
   assert.deepEqual(await undo(first), { id: first });
   await book();
+  assert.ok(!(await documentDetail(server, tenant, 'invoice', wrong, () => true))!.actions.includes('undo_credit'));
   await make('CN-U1', '15000');
 
   const [moved, posted, later] = [randomUUID(), randomUUID(), randomUUID()];

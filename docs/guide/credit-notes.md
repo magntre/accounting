@@ -188,8 +188,8 @@ That treatment is still to be confirmed with Inland Revenue.
 
 ## Undoing a credit note
 
-A credit note entered by mistake can be undone, yours or a supplier's; the button
-for it comes to the page next. Undo is for a credit note nobody else has. The
+A credit note entered by mistake can be undone, yours or a supplier's: press
+**Undo** beside it on the invoice or the bill, then **Undo it**. Undo is for a credit note nobody else has. The
 books cannot tell whether you have sent one, so leave a credit note your customer
 already has, and send an invoice for the amount instead.
 

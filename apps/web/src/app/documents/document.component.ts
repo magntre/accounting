@@ -18,6 +18,7 @@ import { RefundComponent } from './refund.component.ts';
 import { TaxInvoiceComponent } from './tax-invoice.component.ts';
 import { claimedWhen } from './tax-invoice-state.ts';
 import { TakeBackComponent } from './take-back.component.ts';
+import { UndoCreditComponent } from './undo-credit.component.ts';
 import { SetOffComponent } from './set-off.component.ts';
 import { creditSide, offeredSide, setOffCredit, setOffOffered } from './set-off-state.ts';
 import { decimalsFor, mayDiscard } from './draft-view.ts';
@@ -29,7 +30,7 @@ const lookAgainAfter = [1000, 2000, 4000, 8000, 16000];
 
 @Component({
   selector: 'app-document',
-  imports: [FilePanelComponent, FilesLinkComponent, NoticeComponent, PageComponent, PaidOtherComponent, RefundComponent, RouterLink, SetOffComponent, TakeBackComponent, TaxInvoiceComponent, VoidBillComponent, WriteOffComponent],
+  imports: [FilePanelComponent, FilesLinkComponent, NoticeComponent, PageComponent, PaidOtherComponent, RefundComponent, RouterLink, SetOffComponent, TakeBackComponent, TaxInvoiceComponent, UndoCreditComponent, VoidBillComponent, WriteOffComponent],
   template: `
     @let shown = view();
     <app-page [heading]="shown?.title ?? words.one">
@@ -185,6 +186,9 @@ const lookAgainAfter = [1000, 2000, 4000, 8000, 16000];
                           <span class="muted">{{ credit.reason }}</span>
                           @if (credit.state) {
                             <span [class]="credit.wrong ? 'wrong' : 'muted'">{{ credit.state }}</span>
+                          }
+                          @if (credit.undo && mayUndoCredit()) {
+                            <app-undo-credit [document]="id()" [kind]="kind" [credit]="credit.undo" [number]="credit.number" [amount]="credit.amount" [credits]="shown.credits" (done)="changedNow()" />
                           }
                           @for (item of credit.tax; track item.id) {
                             <app-write-off [bill]="id()" [item]="item" [invoice]="item.id === invoiceAt()" (done)="changedNow()" (received)="recorded($event)" />
@@ -344,6 +348,8 @@ export class DocumentComponent {
   });
 
   protected readonly mayTakeBack = computed(() => this.document.hasValue() && this.document.value().actions.includes('undo_payment'));
+
+  protected readonly mayUndoCredit = computed(() => this.document.hasValue() && this.document.value().actions.includes('undo_credit'));
 
   readonly #home = computed(() => {
     const now = this.#session.state();
