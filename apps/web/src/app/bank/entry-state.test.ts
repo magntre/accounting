@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Api, ApiError } from '../api.ts';
-import { codingProblems, differenceText, exchangeText, paidAbroadText, preparedPaidText } from './coding-texts.ts';
+import { codingProblems, differenceText, exchangeText, paidAbroadText, preparedPaidText, settledText } from './coding-texts.ts';
 import { EntryStore, payeeName, type EntryState } from './entry-state.ts';
 
 type Ready = Extract<EntryState, { kind: 'ready' }>;
@@ -235,6 +235,9 @@ test('what a part pays in another currency starts as all that is open, and again
 test('the rate that follows from both amounts is said with them, and none for nothing', () => {
   const bill = { kind: 'bill', number: 'US-9' };
   assert.equal(paidAbroadText(bill, -10000n, 'USD', -16500n, 'NZD', 2), 'Pays 100.00 USD of bill US-9 with 165.00 NZD: 1 USD = 1.6500 NZD.');
+  const back = { row: 1, kind: 'invoice', number: 'INV-7', amount: { amount: '-23000', currency: 'NZD' } };
+  assert.equal(preparedPaidText(back, 'NZD', 2), 'Refunds 230.00 of invoice INV-7');
+  assert.equal(settledText(back, '23000', 2), 'Pays 230.00 of invoice INV-7');
   assert.equal(paidAbroadText(bill, 30000n, 'EUR', 50000n, 'NZD', 2), 'Pays 300.00 EUR of bill US-9 with 500.00 NZD: 1 EUR = 1.6667 NZD.');
   assert.equal(paidAbroadText(bill, 0n, 'USD', 500n, 'NZD', 2), 'Pays 0.00 USD of bill US-9 with 5.00 NZD.');
 });

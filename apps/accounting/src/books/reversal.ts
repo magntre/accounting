@@ -8,7 +8,7 @@ import { heldIn } from '../fx/movements.ts';
 import { bookingDay, type Booking, type Late } from './first-open-day.ts';
 import { lockPostings } from './opening-balances.ts';
 import { creditUndone } from '../documents/credited.ts';
-import { adjustmentStands } from '../tax/adjustment.ts';
+import { adjustedBy } from '../tax/adjustment.ts';
 import { writeOffStands } from '../tax/written-off.ts';
 
 export type Original = {
@@ -139,12 +139,14 @@ async function writtenOff(client: PoolClient, tenant: string, { id }: Original):
 }
 
 async function adjusted(client: PoolClient, tenant: string, { id }: Original): Promise<Refused | undefined> {
-  const { rows } = await client.query(
-    `SELECT d.id FROM tax_dues d WHERE d.tenant_id = $1 AND d.posting_id = $2 AND ${adjustmentStands('d')} LIMIT 1`,
+  const { rows } = await client.query<{ credit: { id: string; number: string } | null }>(
+    `SELECT ${adjustedBy('p')} AS credit FROM postings p WHERE p.tenant_id = $1 AND p.id = $2`,
     [tenant, id],
   );
-  if (!rows.length) return undefined;
-  return refused({ code: 'not-built', message: `tax of this was adjusted by a supplier's credit: undoing it is not built yet` });
+  const credit = rows[0]?.credit;
+  if (!credit) return undefined;
+  const message = `undo credit note ${credit.number} first: it changed the GST of this`;
+  return refused({ code: 'credit_adjusted', message, value: credit.id });
 }
 
 async function creditUsed(client: PoolClient, tenant: string, { id }: Original): Promise<Refused | undefined> {

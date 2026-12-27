@@ -37,6 +37,7 @@ The image is built with `docker build -f apps/accounting/Dockerfile .`.
 | `bank convert --tenant T --line ID --with ID` | Shows how money taken from one account and put into another of another currency would be booked, and with `--book` books it. `--line` is the line the money left, `--with` the line it arrived on. The booking is dated the later of the two lines, and between two foreign currencies it is valued at the rate of that date for the currency bought. `--apart` allows lines more than 5 days apart. `bank undo` on either line reverses the whole conversion and frees both. The booking is keyed by the line the money left, and both lines show that key. |
 | `bank undo --tenant T --line ID` | Shows what would undo a coded line, and with `--book` books the reversal. |
 | `open-items import --tenant T` | Reads unpaid invoices and bills from standard input and shows their totals; with `--book` stores them. |
+| `open-items gst --tenant T` | Shows the GST of unpaid items that the opening balances do not hold on the [unpaid account](open-items.md#gst-on-unpaid-items), and with `--book --difference=X` moves it there. |
 | `open-items list --tenant T` | Lists them. |
 | `open-items remove --tenant T --document ID` | Marks one as removed. |
 | `open-items supply-info --tenant T --document ID --held-on D` | Records from which day the tax invoice of a bill is held. |
@@ -61,8 +62,8 @@ The image is built with `docker build -f apps/accounting/Dockerfile .`.
 
 Every command but `migrate` and `books restore` runs the checks of `check` first. `setup`, `accounts
 import`, `opening-balances`, `opening add`, `reverse`, `outbox deliver`, `tax post-rounding` and the `users` commands
-that change something accept `--by NAME`, as do `books export`, `books restore`, `books name`, the `bank` commands that change something, `open-items supply-info`, `tax set`, `tax mark-external`, `accounts role`, `gateways set`, `assistants withdraw` and the `bills` commands that change something.
-Only the `users` commands, `assistants withdraw`, `setup` with `--name`, `books name`, `tax set`, `accounts role`, `gateways set`, `tax mark-external`, `tax post-rounding`, `open-items supply-info`, `books export`, `books restore`, `bank code`, `bank convert`, `bank undo`,
+that change something accept `--by NAME`, as do `books export`, `books restore`, `books name`, the `bank` commands that change something, `open-items gst`, `open-items supply-info`, `tax set`, `tax mark-external`, `accounts role`, `gateways set`, `assistants withdraw` and the `bills` commands that change something.
+Only the `users` commands, `assistants withdraw`, `setup` with `--name`, `books name`, `tax set`, `accounts role`, `gateways set`, `tax mark-external`, `tax post-rounding`, `open-items gst`, `open-items supply-info`, `books export`, `books restore`, `bank code`, `bank convert`, `bank undo`,
 `bank import`, `bank remove-upload`, `bank exclude`, `bank include`, `bank same`, `bank different`, `bills repeat`, `bills due` and `bills stop`
 record it so far. New Zealand and NZD are the only country and
 home currency so far. Running `setup` again with the same values does nothing;

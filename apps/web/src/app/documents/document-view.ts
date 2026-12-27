@@ -17,11 +17,17 @@ const reversals = {
   locked: { state: 'The reversal is not in the books: they are closed on the bill\'s date. Book the reversal to have it on the first open day.', wrong: true },
 };
 
-export function heldBack(document: DocumentDetail, payment: DocumentDetail['payments'][number], mayUndo: boolean): string {
-  const { from, booked, undoing } = payment;
-  const withheld = mayUndo && !document.voided && !document.actions.includes('undo_payment');
-  if (!withheld || from !== 'other' || booked !== 'booked' || undoing) return '';
-  return 'This cannot be taken back while GST it counts is written off or adjusted by a credit note.';
+export type HeldBack = { words: string; credit?: string };
+
+export function heldBack(document: DocumentDetail, payment: DocumentDetail['payments'][number], mayUndo: boolean): HeldBack | undefined {
+  const { from, booked, undoing, adjustedBy } = payment;
+  if (!mayUndo || document.voided || booked !== 'booked' || undoing) return undefined;
+  if (adjustedBy) {
+    const credit = adjustedBy.number;
+    return { words: `To take this back, undo credit note ${credit} first: it changed the GST of this payment.`, credit };
+  }
+  if (from !== 'other' || document.actions.includes('undo_payment')) return undefined;
+  return { words: 'This cannot be taken back while GST it counts is written off.' };
 }
 
 type Said = (name: string | null, amount: string, kind: Kind) => string;
@@ -95,11 +101,8 @@ export function taxItems(offered: DocumentDetail['payments'][number]['writeOffs'
   ];
 }
 
-export function invoiceAt(actions: DocumentDetail['actions'], items: readonly TaxItem[]): string | null {
-  if (!actions.includes('supply_information')) return null;
-  const waiting = items.find(({ due }) => due);
-  if (waiting) return waiting.id;
-  return items.length ? null : '';
+export function offersInvoice(actions: DocumentDetail['actions'], items: readonly TaxItem[]): boolean {
+  return actions.includes('supply_information') && (!items.length || items.some(({ due }) => due));
 }
 
 export function documentView(document: DocumentDetail, kind: Kind, books: Books & { readonly timeZone: string }) {

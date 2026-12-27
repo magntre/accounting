@@ -35,8 +35,11 @@ difference. Otherwise an administrator has to look at it.
 ## Unpaid invoices and bills
 
 If your books hold GST back until an invoice or bill is paid, the page compares
-what is held with the GST on the unpaid ones. A foreign invoice or bill paid at
-another exchange rate can leave a difference.
+what is held with the GST on the unpaid ones, and lists those invoices and
+bills with the GST of each. A minus amount is GST you can still claim. Select one
+to open it. A foreign invoice or bill paid at another exchange rate can leave a
+difference, and can stay on the list with the small amount that is left. At most
+10,000 are listed, the oldest first. The figure above the list counts them all.
 
 ## Other things you may see
 

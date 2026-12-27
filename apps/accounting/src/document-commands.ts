@@ -1,10 +1,12 @@
 import { sayUnread } from './books/own-columns.ts';
 import { exit, refuse, type Command, type Output } from './command.ts';
 import { openItemsFile } from './documents/items.ts';
+import { planOpeningGst, saveOpeningGst, type Move } from './documents/opening-gst.ts';
 import { listItems, planItems, removeItem, saveItems, type Planned } from './documents/open-items.ts';
 import { judgeItemsMapping } from './documents/own-items.ts';
 import { recordSupplyInfo } from './documents/supply-info.ts';
 import { formatAmount } from './money.ts';
+import { agreement, delivery, send } from './posting-commands.ts';
 
 function describe({ added, known, contacts, totals, opening, currency }: Planned, { say }: Output): void {
   const money = (minor: bigint) => formatAmount(minor, currency);
@@ -19,6 +21,9 @@ function describe({ added, known, contacts, totals, opening, currency }: Planned
     say(`${name}: file ${money(total)}, opening balances ${money(balance)}, difference ${money(total - balance)}`);
   }
   describeForeign({ totals, opening, currency }, say);
+  if (totals.taxPending !== opening.taxPending) {
+    say('the GST on unpaid items differs: once they are stored, open-items gst offers to move the difference');
+  }
 }
 
 function describeForeign({ totals, opening, currency: home }: Pick<Planned, 'totals' | 'opening' | 'currency'>, say: Output['say']): void {
@@ -53,7 +58,43 @@ const importItems: Command = {
     sayUnread(planned, output);
     describe(planned, output);
     output.say(book ? 'stored; nothing is posted to the ledger' : 'nothing is written; to store them, run this again with --book');
+    if (book && (await planOpeningGst(database, tenant!))) {
+      output.say(`the GST on unpaid items is not settled: run open-items gst --tenant ${tenant}`);
+    }
     return exit.done;
+  },
+};
+
+function describeMove({ date, currency, carried, held, difference, from, to }: Move, { say }: Output): void {
+  const money = (minor: bigint) => `${formatAmount(minor, currency)} ${currency}`;
+  say(`GST on unpaid items: they carry ${money(carried)}, the opening balances hold ${money(held)} of it`);
+  say(`to move: debit ${from}, credit ${to}, ${money(difference < 0n ? -difference : difference)}, dated ${date}`);
+  say('the two accounts together stay the same; enter every unpaid invoice and bill first');
+}
+
+const openingGst: Command = {
+  required: ['tenant'],
+  optional: ['difference'],
+  flags: ['book'],
+  writes: true,
+  ledger: ({ book }) => book !== undefined,
+  act: async (services, { tenant, book, difference, by }, output) => {
+    const move = await planOpeningGst(services.database, tenant!);
+    if (!move) {
+      output.say('there is nothing to move');
+      return exit.done;
+    }
+    if ('refused' in move) return refuse(move, output);
+    describeMove(move, output);
+    const { flag, refusal } = agreement(move, difference);
+    if (!book) {
+      output.say(`nothing is written; to book it, run this again with --book${flag}`);
+      return exit.done;
+    }
+    if (refusal) return refuse(refusal, output);
+    const id = await saveOpeningGst(services.database, tenant!, move.difference, { operator: by ?? 'operator' });
+    if (typeof id !== 'string') return refuse(id, output);
+    return send(delivery(services, tenant!, 'open-items gst', output), id, output);
   },
 };
 
@@ -102,6 +143,7 @@ const supplyInfo: Command = {
 
 export const documentCommands: Record<string, Command> = {
   'open-items import': importItems,
+  'open-items gst': openingGst,
   'open-items list': list,
   'open-items remove': remove,
   'open-items supply-info': supplyInfo,

@@ -271,7 +271,7 @@ export async function saveOpening(
 export async function insertOpening(
   client: PoolClient,
   tenant: string,
-  opening: Opening,
+  opening: Pick<Opening, 'date' | 'currency' | 'lines'>,
   by: Actor,
   added = false,
 ): Promise<string> {

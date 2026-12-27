@@ -10,6 +10,7 @@ import { addCredit, planCredit } from '../../src/documents/credits.ts';
 import { likelyTwice } from '../../src/documents/likely.ts';
 import { recordSupplyInfo, withdrawSupplyInfo } from '../../src/documents/supply-info.ts';
 import { menuFigures } from '../../src/menu/figures.ts';
+import { undoCredit } from '../../src/documents/credit-undo.ts';
 import { documentDetail, documentList } from '../../src/documents/pages.ts';
 import { voidBill } from '../../src/documents/void.ts';
 import { planSetOff, setOff, type SetOff } from '../../src/documents/set-off.ts';
@@ -25,9 +26,11 @@ import { listRefused } from '../../src/menu/refused.ts';
 import { lateRows } from '../../src/reports/booked-later.ts';
 import { heldAt } from '../../src/reports/fx-position.ts';
 import { everyOpenOn } from '../../src/reports/owed.ts';
-import { pendingUpTo } from '../../src/tax/account-check.ts';
+import { unpaidTax, type UnpaidTax } from '../../src/tax/account-check.ts';
 import { removeItem } from '../../src/documents/open-items.ts';
 import { changeDraft, createDraft, discardDraft, findDraft, listDrafts, readFields } from '../../src/documents/drafts.ts';
+
+const summed = (documents: UnpaidTax[]) => documents.reduce((sum, { tax }) => sum + tax, 0n);
 
 const name = `test_${randomUUID().replaceAll('-', '')}`;
 const at = (user: string, database = name) => ({ connectionString: `postgres://${user}@postgres:5432/${database}` });
@@ -437,7 +440,7 @@ test('a bill dated in a locked period is booked on the first open day, and repor
   const reports = (date: string) =>
     server.withTenant(mine, async (client) => ({
       owed: (await client.query<{ id: string }>(everyOpenOn, [mine, date])).rows.some((row) => row.id === id),
-      pending: BigInt((await client.query<{ pending: string }>(pendingUpTo, [mine, date])).rows[0]!.pending),
+      pending: summed(await unpaidTax(client, mine, date)),
       payable: (await heldAt(client, mine, date, 'USD')).reduce((sum, { kind, balance }) => sum + (kind === 'payable' ? balance : 0n), 0n),
       late: (await lateRows(client, mine, date)).map(({ role, date: dated, bookedOn, debit }) => [role, dated, bookedOn, debit]),
     }));
@@ -1011,8 +1014,7 @@ test('a credit of money paid on a bill gives back the tax claimed beyond what is
       .filter((each) => each.documentId === bill)
       .map(({ code, gross, tax }) => `${code} ${gross} ${tax}`)
       .sort();
-  const pending = async () => BigInt((await server.withTenant(mine, (client) =>
-    client.query<{ pending: string }>(pendingUpTo, [mine, '2027-04-30']))).rows[0]!.pending);
+  const pending = async () => summed(await server.withTenant(mine, (client) => unpaidTax(client, mine, '2027-04-30')));
   const refund = async (bill: string, amount: string) => {
     await command('bank import --account 100 --save', `Date,Amount,Payee\n01/12/2026,${amount},Refund of ${bill}`);
     const line = await server.withTenant(mine, async (client) => (await client.query<{ id: string }>(
@@ -1026,6 +1028,10 @@ test('a credit of money paid on a bill gives back the tax claimed beyond what is
   const lines = [0, 1].map(() => ({ account: '400', amount: '115000', taxCode: 'standard_purchase', tax: '15000' }));
   await createDraft(server, mine, two, readFields({ supplier: 'Paid Then Credited', number: 'p0', date: '2027-04-01', lines })!, context);
   await approveDraft(server, null, mine, { id: two, revision: 1, supplyInfo: 'held', anyway: 'a bill of its own' }, context);
+  const listed = async () => (await server.withTenant(mine, (client) => unpaidTax(client, mine, '2027-04-30')))
+    .filter((each) => each.id === two)
+    .map(({ kind, number, tax }) => [kind, number, tax]);
+  assert.deepEqual(await listed(), [['bill', 'p0', -30000n]]);
   const settle = async (amount: string) => {
     const id = randomUUID();
     await payOther(server, null, mine, two, { id, date: '2027-04-02', account: '900', amount }, who);
@@ -1045,12 +1051,23 @@ test('a credit of money paid on a bill gives back the tax claimed beyond what is
   assert.deepEqual([await unhold(), await unhold()], ['credited', 'credited']);
   const last = await settle('57500');
   assert.deepEqual(await dues(two), [...spread, 'standard_purchase 57500 7500']);
+  assert.deepEqual(await listed(), []);
   const back = async (payment: string) => {
     const answer = await undoOtherPayment(server, null, mine, { document: two, payment }, who);
     return answer && 'refused' in answer ? answer.refused[0]!.code : 'undone';
   };
-  assert.deepEqual([await back(first), await back(middle), await back(last)], ['not-built', 'undone', 'undone']);
+  assert.deepEqual([await back(first), await back(middle), await back(last)], ['credit_adjusted', 'undone', 'undone']);
   await book();
+  const { payments, credits } = (await documentDetail(server, mine, 'bill', two, () => true))!;
+  assert.deepEqual(payments.find(({ id }) => id === first)!.adjustedBy?.number, 'PC-0');
+  for (const { id } of [...credits].reverse()) {
+    assert.deepEqual(await undoCredit(server, null, mine, 'bill', { document: two, credit: id }, who), { id });
+    await book();
+  }
+  assert.equal(await back(first), 'undone');
+  await book();
+  const net = (await dues(two)).map((due) => due.split(' ').slice(1).map(BigInt));
+  assert.deepEqual([0, 1].map((column) => net.reduce((sum, due) => sum + due[column]!, 0n)), [0n, 0n]);
 
   const both = randomUUID();
   await createDraft(server, mine, both, readFields({ supplier: 'Paid Then Credited', number: 'p-two', date: '2027-04-01', lines })!, context);
@@ -1109,7 +1126,7 @@ test('a credit of money paid on a bill gives back the tax claimed beyond what is
   const overtaken = await overlapping('p-first');
   let inside = '';
   await overtaken.creditIn(meanwhileIn(async () => void (inside = await overtaken.pay(server, '86250'))));
-  assert.equal(await overtaken.unpay(inside), 'not-built');
+  assert.equal(await overtaken.unpay(inside), 'credit_adjusted');
 
   const later = await overlapping('p-later');
   await later.pay(server, '86250');
@@ -1138,7 +1155,7 @@ test('a credit of money paid on a bill gives back the tax claimed beyond what is
   await refund(most.id, '80.00');
   assert.deepEqual(await dues(most.id), claimed);
   const undone = await undoOtherPayment(server, null, mine, { document: most.id, payment: most.payment }, who);
-  assert.equal(undone && 'refused' in undone && undone.refused[0].code, 'not-built');
+  assert.equal(undone && 'refused' in undone && undone.refused[0].code, 'credit_adjusted');
   assert.equal((await documentDetail(server, mine, 'bill', most.id, () => true))!.owing.amount, '0');
   const coded = await paidBill('p8', '1');
   await refund(coded.id, '-999.99');
@@ -1149,7 +1166,7 @@ test('a credit of money paid on a bill gives back the tax claimed beyond what is
   const original = await planReversal(server, mine, key);
   assert.ok('id' in original, JSON.stringify(original));
   const reversed = await saveReversal(server, mine, original);
-  assert.equal(typeof reversed === 'object' && reversed.refused[0]!.code, 'not-built');
+  assert.equal(typeof reversed === 'object' && reversed.refused[0]!.code, 'credit_adjusted');
 
   const lost = await paidBill('p5', '115000');
   const returned = { id: randomUUID(), number: 'PC-6', date: '2027-04-02', reason: 'Returned', lines: [{ line: 1, gross: '23000' }] };

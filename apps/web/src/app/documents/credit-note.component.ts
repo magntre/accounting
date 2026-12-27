@@ -104,7 +104,7 @@ const wordsOf = {
           }
           @if (store.step() !== 'writing' && preview.kind === 'ready') {
             <div class="asking" role="group" aria-label="Book the credit note">
-              <p>A credit note cannot be voided. Book {{ figure(preview.plan.gross.amount) }} {{ shown.currency }} off this {{ words.noun }}?</p>
+              <p>Book {{ figure(preview.plan.gross.amount) }} {{ shown.currency }} off this {{ words.noun }}?</p>
               <div class="bar">
                 <button type="button" class="go" [disabled]="store.step() === 'sending'" (click)="book()">{{ preview.plan.moved ? 'Book it on ' + movedDay(preview.plan.moved.bookedOn) : 'Book it' }}</button>
                 <button type="button" class="quiet" data-keep [disabled]="store.step() === 'sending'" (click)="keep()">Keep editing</button>

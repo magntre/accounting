@@ -53,7 +53,8 @@ GST on a bill stays out of your returns while you do not hold its tax invoice
 bill, choose **I have the tax invoice for this bill**, give the day you got it and
 choose **Record it**. Attaching the file does not record it. If it was recorded
 by mistake, choose **I do not have the tax invoice for this bill**, then **Set to
-not held**. That is offered while no recorded return holds the GST.
+not held**. That is offered while no recorded return holds the GST. Both are under
+**About this bill**, beside **Tax invoice**.
 
 The GST is claimed in the return that holds the later of that day and the
 payment. If that return is already recorded as filed, the GST goes into a later

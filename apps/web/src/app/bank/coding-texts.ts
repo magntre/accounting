@@ -59,6 +59,7 @@ const faults: Record<string, string> = {
   coding_pending: 'the coding is not booked yet. Take it back once it is',
   not_booked: 'the ledger holds a different booking, so there is nothing to take back here',
   written_off: 'GST of this coding is written off. Undo the write-off on the bill first',
+  credit_adjusted: 'a credit note has changed the GST of this coding. Undo the credit note on the bill first',
   conflicted: 'nothing was taken back: the books hold another entry where the reversal would go. An administrator has to look, and trying again does not help',
   not_held: 'this line is no longer held',
   not_the_same: 'that line can no longer be the same one. Look again',
@@ -69,6 +70,10 @@ const faults: Record<string, string> = {
 };
 
 type Paid = { readonly kind: string; readonly number: string };
+
+export function settledText({ kind, number }: Paid, settled: string, decimals: number, currency = ''): string {
+  return `${BigInt(settled) < 0n ? 'Refunds' : 'Pays'} ${formatFigure(settled.replace(/^-/, ''), decimals)}${currency && ` ${currency}`} of ${kind} ${number}`;
+}
 
 export function paidAbroadText({ kind, number }: Paid, settled: bigint, currency: string, line: bigint, home: string, decimals: number): string {
   const [abroad, ours] = [settled, line].map((each) => (each < 0n ? -each : each)) as [bigint, bigint];
@@ -86,10 +91,9 @@ export function differenceText({ amount, currency }: { readonly amount: string; 
 
 type Money = Parameters<typeof differenceText>[0];
 
-export function preparedPaidText({ kind, number, amount, exchange }: Paid & { readonly amount: Money; readonly exchange?: Money }, line: string, decimals: number): string {
-  const figure = `${formatFigure(amount.amount, decimals)}${amount.currency === line ? '' : ` ${amount.currency}`}`;
+export function preparedPaidText({ amount, exchange, ...paid }: Paid & { readonly amount: Money; readonly exchange?: Money }, line: string, decimals: number): string {
   const difference = exchange ? `. ${differenceText(exchange, decimals)}.` : '';
-  return `Pays ${figure} of ${kind} ${number}${difference}`;
+  return `${settledText(paid, amount.amount, decimals, amount.currency === line ? '' : amount.currency)}${difference}`;
 }
 
 export function shortRate(quoted: string): string {

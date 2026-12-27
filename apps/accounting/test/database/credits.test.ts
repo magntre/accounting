@@ -9,6 +9,7 @@ import { openDocuments, saveCoding } from '../../src/bank/coding.ts';
 import { planReversal, saveReversal } from '../../src/books/reversal.ts';
 import { postingStore } from '../../src/outbox/store.ts';
 import { taxReturnPreview } from '../../src/tax/returns.ts';
+import { markExternal } from '../../src/tax/filing.ts';
 import { addCredit, planCredit } from '../../src/documents/credits.ts';
 import { undoCredit } from '../../src/documents/credit-undo.ts';
 import { refundThroughGateway, undoOtherPayment, undoRefund } from '../../src/documents/paid-other.ts';
@@ -19,8 +20,10 @@ import { heldAt } from '../../src/reports/fx-position.ts';
 import { openOn } from '../../src/reports/owed.ts';
 import { recordSupplyInfo, withdrawSupplyInfo } from '../../src/documents/supply-info.ts';
 import { writeOffTax } from '../../src/tax/write-off.ts';
-import { pendingUpTo } from '../../src/tax/account-check.ts';
+import { unpaidTax, type UnpaidTax } from '../../src/tax/account-check.ts';
 import { setTax } from '../../src/tax/settings.ts';
+
+const summed = (documents: UnpaidTax[]) => documents.reduce((sum, { tax }) => sum + tax, 0n);
 
 const name = `test_${randomUUID().replaceAll('-', '')}`;
 const at = (user: string, database = name) => ({ connectionString: `postgres://${user}@postgres:5432/${database}` });
@@ -115,7 +118,7 @@ test('a credit note is booked once, and what is owed is less by it from its date
   assert.deepEqual(posted.map(({ code, side, amount }) => `${side} ${code} ${amount}`), ['debit 200 20000', 'debit 830 3000', 'credit 610 23000']);
 
   const pending = async (date = '2026-07-20') =>
-    server.withTenant(tenant, async (client) => (await client.query(pendingUpTo, [tenant, date])).rows[0].pending);
+    server.withTenant(tenant, async (client) => String(summed(await unpaidTax(client, tenant, date))));
   assert.equal(await pending(), '15000');
   await inTenant(`UPDATE postings SET state = 'booked', entry_id = '1' WHERE kind = 'credit'`);
   assert.equal(await pending(), '12000');
@@ -451,7 +454,7 @@ test('a credit note entered by mistake is undone, and nothing counts it from the
   assert.ok(refusedFirst && 'refused' in refusedFirst);
   assert.deepEqual([refusedFirst.refused[0]!.code, refusedFirst.refused[0]!.value], ['later_credit', second]);
   const pendingAt = async () =>
-    server.withTenant(tenant, async (client) => (await client.query(pendingUpTo, [tenant, '2026-07-20'])).rows[0].pending);
+    server.withTenant(tenant, async (client) => String(summed(await unpaidTax(client, tenant, '2026-07-20'))));
   const pendingBefore = await pendingAt();
   assert.equal(await code(undo(second, { lockedThrough: '2026-07-15' })), 'period_locked');
 
@@ -609,10 +612,11 @@ test('a credit of money paid on tax not yet claimed follows the tax invoice, the
     return BigInt(preview.boxes['11']!.amount);
   };
   const book = () => inTenant(`UPDATE postings SET state = 'booked', entry_id = id::text WHERE state = 'pending'`);
-  const creditedBill = async (number: string) => {
+  const creditedBill = async (number: string, paidOn = '2026-07-05', creditedOn = note.date) => {
+    const billedOn = `${paidOn.slice(0, 8)}01`;
     const [bill, row, billed, paid, due] = Array.from({ length: 5 }, () => randomUUID());
     await inTenant(`INSERT INTO documents (tenant_id, id, kind, number, party, document_date, currency)
-      VALUES ('${tenant}', '${bill}', 'bill', '${number}', 'Example Supplies', '2026-07-01', 'NZD')`);
+      VALUES ('${tenant}', '${bill}', 'bill', '${number}', 'Example Supplies', '${billedOn}', 'NZD')`);
     await inTenant(`INSERT INTO bill_drafts (tenant_id, id, lines, created_at, approved_at)
       VALUES ('${tenant}', '${bill}', '[]', now(), now())`);
     await inTenant(`INSERT INTO document_lines (tenant_id, document_id, position, account_id, net, tax, gross)
@@ -622,14 +626,14 @@ test('a credit of money paid on tax not yet claimed follows the tax invoice, the
       SELECT tenant_id, '${row}', '${bill}', id, 1, 'purchase', 'standard_purchase', 'not_held', 'NZD',
         10000, 1500, 11500, 10000, 1500, 11500 FROM tax_registrations`);
     await inTenant(`INSERT INTO postings (tenant_id, id, kind, external_id, posting_date) VALUES
-      ('${tenant}', '${billed}', 'bill', 'acc:bill/${bill}/1', '2026-07-01'),
-      ('${tenant}', '${paid}', 'payment', 'acc:test/${paid}', '2026-07-05');
+      ('${tenant}', '${billed}', 'bill', 'acc:bill/${bill}/1', '${billedOn}'),
+      ('${tenant}', '${paid}', 'payment', 'acc:test/${paid}', '${paidOn}');
     INSERT INTO invoice_payments (tenant_id, gateway, payment_id, document_id, posting_id, paid_on, amount, home_released)
-      VALUES ('${tenant}', 'card', '${number}', '${bill}', '${paid}', '2026-07-05', 11500, 11500);
+      VALUES ('${tenant}', 'card', '${number}', '${bill}', '${paid}', '${paidOn}', 11500, 11500);
     INSERT INTO tax_dues (tenant_id, id, tax_row_id, posting_id, due_date, net, tax, gross, home_net, home_tax, home_gross)
-      VALUES ('${tenant}', '${due}', '${row}', '${paid}', '2026-07-05', 10000, 1500, 11500, 10000, 1500, 11500)`);
+      VALUES ('${tenant}', '${due}', '${row}', '${paid}', '${paidOn}', 10000, 1500, 11500, 10000, 1500, 11500)`);
     await book();
-    const credit = { ...note, id: randomUUID(), number: `CN-${number}`, lines: [{ line: 1, gross: '2300' }] };
+    const credit = { ...note, id: randomUUID(), number: `CN-${number}`, date: creditedOn, lines: [{ line: 1, gross: '2300' }] };
     assert.equal(await addCredit(server, tenant, 'bill', bill!, credit, context), 'saved');
     await book();
     return { bill: bill!, due: due!, credit };
@@ -664,6 +668,25 @@ test('a credit of money paid on tax not yet claimed follows the tax invoice, the
   await invoiced(early.bill, '2026-07-08');
   assert.equal(await box(), before + 9200n);
   await withdrawSupplyInfo(server, tenant, { document: early.bill, ...context });
+  assert.equal(await box(), before);
+
+  before = await box();
+  const split = await creditedBill('B-SPLIT', '2026-05-05');
+  await invoiced(split.bill, '2026-05-08');
+  assert.equal(await box(), before - 2300n);
+  const same = await creditedBill('B-SAME', '2026-05-05', '2026-05-20');
+  await invoiced(same.bill, '2026-05-08');
+  before = await box();
+  for (const end of ['2025-05-31', '2025-07-31', '2025-09-30', '2025-11-30', '2026-01-31', '2026-03-31', '2026-05-31']) {
+    const marked = await markExternal(server, tenant, end, context);
+    assert.ok(marked && 'id' in marked, `${end}: ${JSON.stringify(marked)}`);
+  }
+  assert.equal(await box(), before);
+  for (const { bill } of [split, same]) {
+    const withdrawn = await withdrawSupplyInfo(server, tenant, { document: bill, ...context });
+    assert.ok(withdrawn && 'refused' in withdrawn);
+    assert.equal(withdrawn.refused[0]!.code, 'claimed');
+  }
   assert.equal(await box(), before);
 
   const written = await creditedBill('B-OFF');
