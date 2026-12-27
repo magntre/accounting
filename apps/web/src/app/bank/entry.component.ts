@@ -6,7 +6,7 @@ import { API } from '../services.ts';
 import { BookingComponent } from './booking.component.ts';
 import type { AppliedRate } from '../../../../../libs/api/src/routes.ts';
 import type { CodingPlan } from './coding-api.ts';
-import { differenceText, exchangeText, paidAbroadText } from './coding-texts.ts';
+import { differenceText, exchangeText, paidAbroadText, settledText } from './coding-texts.ts';
 import { EntryStore, payeeName, type Line } from './entry-state.ts';
 import { documentsOf, fitting, found, named, options } from './find.ts';
 import { foreignDecimals, typedAmount, type Entered } from './parts-draft.ts';
@@ -224,7 +224,7 @@ export class EntryComponent implements OnInit {
     const now = this.store.state();
     if (now.kind !== 'ready') return { fits: [], options: [] };
     const fits = fitting(now.choices, this.line());
-    return { fits, options: options(now.choices, fits, this.line().decimals) };
+    return { fits, options: options(now.choices, fits, this.line()) };
   });
   protected readonly named = named;
   protected readonly movedWords = movedWords;
@@ -286,7 +286,7 @@ export class EntryComponent implements OnInit {
     const { amount, currency } = paid.amount;
     const home = plan.amount.currency;
     const difference = paid.exchange ? ` ${this.differenceWords(paid.exchange)}.` : '';
-    if (currency === home) return `Pays ${this.money(amount)} of ${paid.kind} ${paid.number}${difference && `.${difference}`}`;
+    if (currency === home) return `${settledText(paid, amount, this.line().decimals)}${difference && `.${difference}`}`;
     const typed = typedAmount(parts[paid.row - 1]?.amount ?? '', this.line().decimals) ?? 0n;
     return paidAbroadText(paid, BigInt(amount), currency, typed, home, this.line().decimals) + difference;
   }
