@@ -88,14 +88,14 @@ async function judged(client: PoolClient, tenant: string, bill: string, asked: S
   const dated = judgeOtherDate(asked.date, { opened: await openingDate(client, tenant), now: today(zone, given.now) });
   if (dated) return dated;
   const latest = await client.query<{ date: string | null }>(
-    `SELECT max(n.credit_date)::text AS date FROM credit_notes n
+    `SELECT max(coalesce(p.true_date, p.posting_date))::text AS date FROM credit_notes n
      JOIN postings p ON p.tenant_id = n.tenant_id AND p.id = n.posting_id AND p.state <> 'refused'
      WHERE n.tenant_id = $1 AND n.document_id = $2`,
     [tenant, asked.from],
   );
   const { date: creditedOn } = latest.rows[0]!;
   if (creditedOn !== null && asked.date < creditedOn) {
-    const message = `the set-off is not before the credit note of ${creditedOn}`;
+    const message = `the set-off is not before ${creditedOn}, when the latest credit note of that bill was received`;
     return refused({ code: 'bad_date', column: 'date', message });
   }
   const amount = BigInt(asked.amount);

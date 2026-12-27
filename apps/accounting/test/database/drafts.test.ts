@@ -1199,7 +1199,7 @@ test('a credit set off against another bill pays it in payable, claims its tax o
     assert.ok(answer);
     return 'refused' in answer ? answer.refused[0]!.code : 'saved';
   };
-  const note = { id: randomUUID(), number: 'SO-1', date: '2027-04-02', reason: 'Returned', lines: [{ line: 1, gross: '23000' }] };
+  const note = { id: randomUUID(), number: 'SO-1', date: '2027-04-01', received: '2027-04-02', reason: 'Returned', lines: [{ line: 1, gross: '23000' }] };
   assert.equal(await addCredit(server, mine, 'bill', from, note, who), 'saved');
   await book();
   assert.equal(await codeOf(other), 'other_supplier');

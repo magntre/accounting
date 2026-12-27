@@ -230,9 +230,10 @@ of the books does this; there is no page for it yet, so a program sends
 
 `from` is the `id` of the credited bill, and `amount` is in cents, at most what
 the supplier owes on it and what you owe on the other. `date` is not before the
-credit note and not after today. Both bills are in your books' currency. The two
-are of the same supplier when they have the same contact, or, where one has
-none, the same name, whatever the capitals or spaces. `?dryRun=true` shows the
+day you received the latest credit note of the credited bill, and not after
+today. Both bills are in your books' currency. The two are of the same supplier when they have the same
+contact, or, where one has none, the same name, whatever the capitals or
+spaces. `?dryRun=true` shows the
 booking first. Each bill lists the set-off under **Payments**, below zero on the
 credited one, and **Take back** there undoes it on both.
 
