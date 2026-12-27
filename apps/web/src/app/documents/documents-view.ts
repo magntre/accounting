@@ -67,14 +67,23 @@ const states = {
 
 const otherFrom = { sales: 'Refund through a gateway', purchases: 'Other money' };
 
+const unsigned = (amount: string) => amount.replace(/^-/, '');
+
+function paidFrom({ from, setOff, amount }: Paid['payments'][number], kind: Kind): string {
+  if (setOff) return amount.amount.startsWith('-') ? 'Credit used on' : 'Set off with the credit on';
+  if (from === 'bank') return 'Bank line';
+  return from === 'other' ? otherFrom[kind] : `Sent with the ${pageWords[kind].one.toLowerCase()}`;
+}
+
 export function paymentLines({ payments, decimals }: Paid, kind: Kind, { currency, today }: Books) {
   return payments.map((payment) => ({
     day: formatDay(payment.date, Number(today.slice(0, 4))),
-    from: payment.from === 'bank' ? 'Bank line' : payment.from === 'other' ? otherFrom[kind] : `Sent with the ${pageWords[kind].one.toLowerCase()}`,
+    from: paidFrom(payment, kind),
+    ...(payment.setOff && { other: { bill: payment.setOff.bill, label: payment.setOff.number ? `bill ${payment.setOff.number}` : 'another bill' } }),
     state: payment.undoing ? 'Being taken back: still counted until the ledger has the reversal' : states[payment.booked],
     ...(payment.from === 'other' && payment.booked === 'booked' && !payment.undoing && {
       takeBack: payment.id,
-      back: money(kind === 'sales' ? { ...payment.amount, amount: String(-BigInt(payment.amount.amount)) } : payment.amount, decimals, currency),
+      back: money({ ...payment.amount, amount: unsigned(payment.amount.amount) }, decimals, currency),
     }),
     wrong: payment.booked === 'not_booked',
     amount: money(payment.amount, decimals, currency),
