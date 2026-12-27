@@ -4,7 +4,7 @@ import { bereavementDays, paidLeaveBalance } from '../../../../libs/payroll-nz/s
 import { completedOn } from '../../../../libs/payroll-nz/src/nz/calc/leave-timing.ts';
 import { Refusal } from '../../../../libs/payroll-nz/src/nz/refusals.ts';
 import type { Away, Employed } from './assemble.ts';
-import { dayNotWorked, hoursOfTheDay, otherwiseWorking, timingOf, type Paying } from './day-pay.ts';
+import { dayNotWorked, hasHoursWorked, hoursOfTheDay, otherwiseWorking, timingOf, type Paying } from './day-pay.ts';
 import type { Holidays } from './holidays.ts';
 import { minutesOf } from './minutes.ts';
 
@@ -83,7 +83,7 @@ export function paidLeaveOf(employed: Employed, holidays: Holidays, paying: Payi
     if (answer === undefined) return `say first whether ${date} would otherwise be a working day`;
     if (!answer) continue;
     if (employed.continues) return 'continues an earlier employment: a run does not work out its paid leave yet';
-    if (employed.hours.some((one) => one.date === date && one.ordinaryHundredths > 0n)) {
+    if (employed.hours.some((one) => one.date === date && hasHoursWorked(one))) {
       return `${date} has hours worked and paid leave: a run does not work out part days yet`;
     }
     const minutes = hoursOfTheDay(employed, date);

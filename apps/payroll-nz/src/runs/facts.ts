@@ -22,9 +22,9 @@ export async function runFacts(client: PoolClient, tenant: string, from: Calenda
      FROM employments m JOIN employees e ON e.tenant_id = m.tenant_id AND e.id = m.employee_id
      WHERE m.tenant_id = $1 ORDER BY e.code, m.starts, m.role`,
   );
-  const terms = await rows<{ employmentId: string; dated: string; rate: string; ratePer: string; payCycle: Terms['payCycle']; workPattern: string; weekDays: number | null; dayHours: number | null; agreedBy: string | null; agreedOn: string | null }>(
+  const terms = await rows<{ employmentId: string; dated: string; rate: string; overtimeRate: string | null; ratePer: string; payCycle: Terms['payCycle']; workPattern: string; weekDays: number | null; dayHours: number | null; agreedBy: string | null; agreedOn: string | null }>(
     `SELECT employment_id AS "employmentId", dated::text AS dated, rate_cents::text AS rate, rate_per AS "ratePer",
-       pay_cycle AS "payCycle", work_pattern AS "workPattern", week_day_hundredths AS "weekDays",
+       overtime_rate_cents::text AS "overtimeRate", pay_cycle AS "payCycle", work_pattern AS "workPattern", week_day_hundredths AS "weekDays",
        day_hour_hundredths AS "dayHours", agreed_by AS "agreedBy", agreed_on::text AS "agreedOn" FROM terms WHERE tenant_id = $1`,
   );
   const answers = await rows<{ employmentId: string; date: string; working: boolean; hundredths: number | null; average: boolean }>(
@@ -119,9 +119,10 @@ export async function runFacts(client: PoolClient, tenant: string, from: Calenda
       earned: taken.flatMap((one) => (one.employmentId === id ? one.earned : [])),
       terms: terms
         .filter((one) => one.employmentId === id)
-        .map(({ dated, rate, ratePer, payCycle, workPattern, weekDays, dayHours, agreedBy, agreedOn }) => ({
+        .map(({ dated, rate, overtimeRate, ratePer, payCycle, workPattern, weekDays, dayHours, agreedBy, agreedOn }) => ({
           dated: parseDate(dated),
           rateCents: BigInt(rate),
+          ...(overtimeRate !== null && { overtimeRateCents: BigInt(overtimeRate) }),
           ratePer,
           payCycle,
           workPattern,
@@ -243,11 +244,12 @@ async function pastOf(
        AND NOT EXISTS (SELECT FROM pay_runs n WHERE n.tenant_id = r.tenant_id AND n.replaces = r.id)`,
     range,
   );
-  const records = await rows<{ employmentId: string; id: string; date: string }>(
-    `SELECT id, "employmentId", date FROM (
-       SELECT id, "employmentId", date FROM (${current('hours', 'worked_on', 'r.ordinary_hundredths + r.overtime_hundredths AS length')}) h
+  const records = await rows<{ employmentId: string; id: string; date: string; overtime: boolean }>(
+    `SELECT id, "employmentId", date, overtime FROM (
+       SELECT id, "employmentId", date, overtime > 0 AS overtime
+         FROM (${current('hours', 'worked_on', 'r.ordinary_hundredths + r.overtime_hundredths AS length, r.overtime_hundredths AS overtime')}) h
          WHERE length > 0
-       UNION ALL SELECT id, "employmentId", date FROM (${current('leave', 'taken_on', "r.hours_hundredths AS length, r.kind")}) l
+       UNION ALL SELECT id, "employmentId", date, false FROM (${current('leave', 'taken_on', "r.hours_hundredths AS length, r.kind")}) l
          WHERE length > 0 AND kind <> 'unpaid'
      ) worked WHERE "employmentId" = ANY($4)`,
     withWholePeriods,
@@ -283,7 +285,7 @@ async function pastOf(
           leaveDays: lines.flatMap((line) => (line.kind === 'leave' && line.takenOn && line.amount.minor > 0n ? [line.takenOn] : [])),
         };
       }),
-      records: (recordsOf.get(id) ?? []).map(({ id: record, date }) => ({ id: record, date: parseDate(date) })),
+      records: (recordsOf.get(id) ?? []).map(({ id: record, date, overtime }) => ({ id: record, date: parseDate(date), overtime })),
     };
   };
 }

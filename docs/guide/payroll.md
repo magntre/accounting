@@ -64,6 +64,14 @@ cycle for one period, from hours that are approved.
 3. Another owner presses **Approve this run**. If you are the only owner, you
    approve it yourself.
 
+**Overtime** hours are paid at the overtime rate of the person's terms. Terms
+without one make the run refuse overtime. Paid leave and public holidays not
+worked are paid without overtime: if the person would have worked overtime that
+day, pay it yourself. Where overtime was paid in the four weeks before annual
+holidays (or in the last pay period, if that is longer), the usual week they are compared with is the agreed week or the
+average of those four weeks, whichever is more. For someone paid monthly, a run
+does not work out holidays after recent overtime.
+
 Where a rate changes within the period, each day is paid at the rate dated on or
 before it, and annual holidays at the terms of their first day. A change of pay
 cycle within a period is not worked out.
@@ -116,7 +124,7 @@ its start, and the payslip says the date they are as at. Approve the runs in
 order: the earlier one first.
 
 A run that cannot be worked out says why for each person. It does not yet work
-out overtime, the regional anniversary day or pay that is not by the hour.
+out the regional anniversary day or pay that is not by the hour.
 
 When someone leaves, the run of the period their last day is in works out their
 final pay: alternative holidays and annual holidays not taken, public holidays

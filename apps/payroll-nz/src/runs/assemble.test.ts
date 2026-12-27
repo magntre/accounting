@@ -70,7 +70,7 @@ test('anything waiting for approval or not worked out yet refuses the run and sa
   assert.match(refusal({ leave: [{ id: 'l', date: day('2027-03-04'), kind: 'annual', approved: true }] }), /no agreement on record/);
   assert.match(refusal({ leave: [{ id: 'l', date: day('2027-03-04'), kind: 'unpaid', approved: false }] }), /waiting for approval/);
   assert.match(refusal({ hours: [], terms: [{ ...cook.terms[0]!, ratePer: 'year' }] }), /not paid by the hour/);
-  assert.match(refusal({ hours: [{ ...first!, overtimeHundredths: 100n }] }), /overtime/);
+  assert.match(refusal({ hours: [{ ...first!, overtimeHundredths: 100n }] }), /overtime on 2027-03-01 and the terms of that day give no overtime rate/);
   assert.match(refusal({ hours: [shift('2027-03-01', 733n)] }), /steps of 0\.05/);
   assert.match(refusal({ terms: [...cook.terms, { ...cook.terms[0]!, dated: day('2027-03-03'), payCycle: 'monthly' }] }), /changes pay cycle within the period/);
   assert.match(refusal({ terms: [{ ...cook.terms[0]!, payCycle: 'monthly' }, { ...cook.terms[0]!, dated: day('2027-03-03') }] }), /changes pay cycle within the period/);
@@ -80,6 +80,49 @@ test('anything waiting for approval or not worked out yet refuses the run and sa
   assert.match(refusal({ terms: [] }), /no terms/);
   assert.match(refusal({ declarations: [] }), /no tax code declaration/);
   assert.match(refusal({ terms: [{ ...cook.terms[0]!, rateCents: 100n }] }), /E01 as Cook: .*minimum wage/i);
+});
+
+const withOvertime = { terms: [{ ...cook.terms[0]!, overtimeRateCents: 4500n }] };
+
+test('overtime is paid at the overtime rate of the terms, on a line of its own', () => {
+  const [first, ...rest] = cook.hours;
+  const result = run({ ...withOvertime, hours: [{ ...first!, overtimeHundredths: 200n }, ...rest] });
+  assert.ok('pays' in result, JSON.stringify('refused' in result && result.refused));
+  const { pay } = result.pays[0]!;
+  assert.equal(pay.gross.minor, 81_000n);
+  assert.deepEqual(
+    pay.lines.flatMap((line) => (line.kind === 'time' && line.name === 'Cook, overtime' ? [[line.minutes, line.amount.minor]] : [])),
+    [[120n, 9_000n]],
+  );
+});
+
+test('a day of overtime alone is paid, and counts as worked against leave on it', () => {
+  const only = { ...shift('2027-03-04', 0n), overtimeHundredths: 200n };
+  const result = run({ ...withOvertime, hours: [...cook.hours, only] });
+  assert.ok('pays' in result, JSON.stringify('refused' in result && result.refused));
+  assert.equal(result.pays[0]!.pay.gross.minor, 81_000n);
+  for (const [kind, said] of [['annual', /hours worked and annual holidays/], ['sick', /hours worked and paid leave/]] as const) {
+    const leave = [{ id: 'l', date: only.date, kind, approved: true }];
+    assert.match(refusal({ ...withOvertime, hours: [...cook.hours, only], leave }), said);
+  }
+});
+
+test('the overtime rate is that of the terms of the day worked', () => {
+  const [terms] = withOvertime.terms;
+  const changed = [terms!, { ...terms!, dated: day('2027-03-03'), overtimeRateCents: 6000n }];
+  const hours = cook.hours.map((one) => ({ ...one, overtimeHundredths: 100n }));
+  const result = run({ terms: changed, hours });
+  assert.ok('pays' in result, JSON.stringify('refused' in result && result.refused));
+  assert.equal(result.pays[0]!.pay.gross.minor, 72_000n + 4_500n * 2n + 6_000n);
+  const unrated = [terms!, { ...cook.terms[0]!, dated: day('2027-03-03') }];
+  assert.match(refusal({ terms: unrated, hours }), /overtime on 2027-03-03/);
+});
+
+test('overtime worked on a public holiday is paid at time and a half of the overtime rate', () => {
+  const holiday = { ...shift('2027-03-26'), overtimeHundredths: 200n };
+  assert.equal(overEaster({ ...withOvertime, hours: [...fourDays, holiday] }).gross, 145_500n);
+  const alone = { ...holiday, ordinaryHundredths: 0n };
+  assert.equal(overEaster({ ...withOvertime, hours: [...fourDays, alone] }).gross, 109_500n);
 });
 
 test('the tax code follows the declaration at the pay date, the KiwiSaver rate the latest one in before the run', () => {

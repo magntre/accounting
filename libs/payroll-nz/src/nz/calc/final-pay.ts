@@ -6,7 +6,7 @@ import { annualHolidayPay, type AnnualHoliday, type HolidayPay } from './annual-
 import { grossBetween, roundedUp, total, type Payment } from './earnings.ts';
 import { completedOn, leaveRulesFor, type LeaveTiming } from './leave-timing.ts';
 
-type UntakenHolidays = Pick<AnnualHoliday, 'daysInHundredths' | 'week' | 'lastPayPeriod' | 'ordinaryWeeklyPay' | 'unpaidLeaveWeeks'>;
+type UntakenHolidays = Pick<AnnualHoliday, 'daysInHundredths' | 'week' | 'lastPayPeriod' | 'ordinaryWeeklyPay' | 'overtimeInTheLastFourWeeks' | 'unpaidLeaveWeeks'>;
 
 export type FinalPay = LeaveTiming & {
   readonly endsOn: CalendarDate;

@@ -10,12 +10,18 @@ import { planTerms, type Stored } from './plan.ts';
 
 export type ImportedTerms = { added: number; unchanged: number } | Refused;
 
-type Row = Omit<Stored, 'rateCents' | 'weekDays' | 'dayHours'> & { rate: string; week: number | null; day: number | null };
+type Row = Omit<Stored, 'rateCents' | 'overtimeRateCents' | 'weekDays' | 'dayHours'> & {
+  rate: string;
+  overtime: string | null;
+  week: number | null;
+  day: number | null;
+};
 
 async function storedFor(client: PoolClient, tenant: string): Promise<Stored[]> {
   const { rows } = await client.query<Row>(
     `SELECT e.code AS employee, m.role, m.starts::text AS starts, t.dated::text AS dated, t.pay_fixed_by AS "payFixedBy",
-       t.rate_cents::text AS rate, t.rate_per AS "ratePer", t.pay_cycle AS "payCycle", t.work_pattern AS "workPattern",
+       t.rate_cents::text AS rate, t.rate_per AS "ratePer", t.overtime_rate_cents::text AS overtime,
+       t.pay_cycle AS "payCycle", t.work_pattern AS "workPattern",
        t.week_day_hundredths AS week, t.day_hour_hundredths AS day, t.agreed_by AS "agreedBy", t.agreed_on::text AS "agreedOn",
        t.holiday_region AS "holidayRegion"
      FROM terms t
@@ -24,9 +30,10 @@ async function storedFor(client: PoolClient, tenant: string): Promise<Stored[]> 
      WHERE t.tenant_id = $1 ORDER BY e.code, m.starts, m.role, t.dated`,
     [tenant],
   );
-  return rows.map(({ rate, week, day, ...terms }) => ({
+  return rows.map(({ rate, overtime, week, day, ...terms }) => ({
     ...terms,
     rateCents: BigInt(rate),
+    overtimeRateCents: overtime === null ? null : BigInt(overtime),
     weekDays: week === null ? null : BigInt(week),
     dayHours: day === null ? null : BigInt(day),
   }));
@@ -43,8 +50,8 @@ export function importTerms(database: Database, tenant: string, by: string, text
       for (const { terms, employmentId } of plan.writes) {
         await client.query(
           `INSERT INTO terms (tenant_id, employment_id, dated, import_id, pay_fixed_by, rate_cents, rate_per, pay_cycle,
-             work_pattern, week_day_hundredths, day_hour_hundredths, agreed_by, agreed_on, holiday_region)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
+             work_pattern, week_day_hundredths, day_hour_hundredths, agreed_by, agreed_on, holiday_region, overtime_rate_cents)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)`,
           [
             tenant,
             employmentId,
@@ -60,6 +67,7 @@ export function importTerms(database: Database, tenant: string, by: string, text
             terms.agreedBy,
             terms.agreedOn,
             terms.holidayRegion,
+            terms.overtimeRateCents?.toString() ?? null,
           ],
         );
       }
@@ -82,6 +90,7 @@ export async function listTerms(database: Database, tenant: string): Promise<rea
         terms.payFixedBy,
         dollars(nzd(terms.rateCents)),
         terms.ratePer,
+        terms.overtimeRateCents === null ? null : dollars(nzd(terms.overtimeRateCents)),
         terms.payCycle,
         terms.workPattern,
         decimal(terms.weekDays),

@@ -13,6 +13,7 @@ export const termsColumns = [
   'pay_fixed_by',
   'rate',
   'rate_per',
+  'overtime_rate',
   'pay_cycle',
   'work_pattern',
   'week_days',
@@ -54,6 +55,7 @@ export type Terms = {
   readonly payFixedBy: PayRun['payFixedBy'];
   readonly rateCents: bigint;
   readonly ratePer: (typeof ratePers)[number];
+  readonly overtimeRateCents: bigint | null;
   readonly payCycle: PayFrequency;
   readonly workPattern: string;
   readonly weekDays: bigint | null;
@@ -69,14 +71,14 @@ function oneOf<Value extends string>({ cell, bad }: Line<Column>, column: Column
   return value;
 }
 
-function rateOf({ cell, bad }: Line<Column>): bigint | undefined {
+function rateOf({ cell, bad }: Line<Column>, column: 'rate' | 'overtime_rate'): bigint | undefined {
   try {
-    const { minor } = parseNzd(cell('rate'));
+    const { minor } = parseNzd(cell(column));
     if (minor > 0n && minor <= mostRateCents) return minor;
-    bad('rate', 'is more than 0 and at most 9999999.99');
+    bad(column, 'is more than 0 and at most 9999999.99');
   } catch (error) {
     if (!(error instanceof InvalidInput)) throw error;
-    bad('rate', error.message);
+    bad(column, error.message);
   }
   return undefined;
 }
@@ -112,8 +114,9 @@ export function readTerms(text: string, today: CalendarDate): { values: readonly
     const starts = dateOf(line, 'start');
     const dated = dateOf(line, 'dated');
     const payFixedBy = oneOf(line, 'pay_fixed_by', fixedBy);
-    const rateCents = rateOf(line);
+    const rateCents = rateOf(line, 'rate');
     const ratePer = oneOf(line, 'rate_per', ratePers);
+    const overtimeRateCents = cell('overtime_rate') === none ? null : rateOf(line, 'overtime_rate');
     const payCycle = oneOf(line, 'pay_cycle', payCycles);
     const workPattern = patternOf(line);
     const weekDays = agreedNumber(line, 'week_days', 7n);
@@ -125,12 +128,13 @@ export function readTerms(text: string, today: CalendarDate): { values: readonly
     const agreedBy = agreed ? textOf(line, 'agreed_by', 100) : null;
     const agreedOn = agreed ? dateOf(line, 'agreed_on') : null;
     const holidayRegion = oneOf(line, 'holiday_region', holidayRegions);
-    if (starts === undefined || dated === undefined || rateCents === undefined) return undefined;
+    if (starts === undefined || dated === undefined || rateCents === undefined || overtimeRateCents === undefined) return undefined;
     if (!payFixedBy || !ratePer || !payCycle || !holidayRegion || workPattern === undefined) return undefined;
     if (weekDays === undefined || dayHours === undefined || agreedOn === undefined) return undefined;
     if ((payFixedBy === 'hour-or-piece') !== (ratePer === 'hour')) {
       bad('rate_per', 'is hour when pay_fixed_by is hour-or-piece, and only then: piece rates are not taken yet');
     }
+    if (overtimeRateCents !== null && ratePer !== 'hour') bad('overtime_rate', `is ${none} unless rate_per is hour`);
     if (agreedOn && agreedOn > today) bad('agreed_on', 'is after today');
     return {
       row,
@@ -141,6 +145,7 @@ export function readTerms(text: string, today: CalendarDate): { values: readonly
       payFixedBy,
       rateCents,
       ratePer,
+      overtimeRateCents,
       payCycle,
       workPattern,
       weekDays,

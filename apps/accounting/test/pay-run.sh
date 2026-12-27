@@ -119,8 +119,8 @@ employee,dated,received,tax_code,kiwisaver,kiwisaver_rate,esct_amount
 E1,2026-11-30,2026-11-30,M SL,member,3.5,54000.00
 CSV
 cat <<'CSV' | expect payroll 0 'added 1' terms import --by test
-employee,role,start,dated,pay_fixed_by,rate,rate_per,pay_cycle,work_pattern,week_days,day_hours,agreed_by,agreed_on,holiday_region
-E1,Cook,2027-03-01,2027-03-01,hour-or-piece,30,hour,weekly,mon=8 tue=8 wed=8 thu=8 fri=8,5,8,both,2026-11-20,otago
+employee,role,start,dated,pay_fixed_by,rate,rate_per,overtime_rate,pay_cycle,work_pattern,week_days,day_hours,agreed_by,agreed_on,holiday_region
+E1,Cook,2027-03-01,2027-03-01,hour-or-piece,30,hour,none,weekly,mon=8 tue=8 wed=8 thu=8 fri=8,5,8,both,2026-11-20,otago
 CSV
 expect payroll 0 'user: ' users add --by test --provider google --name Owner --role owner < /dev/null
 user=$(printf '%s\n' "$said" | sed -n 's/^user: //p')
