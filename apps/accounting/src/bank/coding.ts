@@ -1,6 +1,6 @@
 import { hash, randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
-import { creditedLine, creditUndone } from '../documents/credited.ts';
+import { creditedLine, creditedOn, creditUndone } from '../documents/credited.ts';
 import { bookingDay, type Late } from '../books/first-open-day.ts';
 import { lockPostings } from '../books/opening-balances.ts';
 import { coveredBy, drawnFrom, released } from '../fx/carried.ts';
@@ -163,6 +163,17 @@ export async function openDocuments(client: PoolClient, tenant: string, parts: P
   return [...found.values()];
 }
 
+export async function invoicesOpen(client: PoolClient, tenant: string) {
+  const { rows } = await client.query<{ open: boolean }>(
+    `SELECT EXISTS (SELECT FROM documents d WHERE d.tenant_id = $1 AND d.kind = 'invoice' AND d.settled_on IS NULL
+       AND ${payableFromBank}
+       AND (SELECT sum(l.gross) FROM document_lines l WHERE l.tenant_id = d.tenant_id AND l.document_id = d.id)
+         - ${creditedOn('d')} - ${paidFromBank} > 0) AS open`,
+    [tenant],
+  );
+  return rows[0]!.open;
+}
+
 export async function accountsOf(client: PoolClient, tenant: string) {
   const { rows } = await client.query<Account & { name: string; type: string }>(
     `SELECT a.id, a.code, a.name, a.type, a.role,
@@ -303,6 +314,7 @@ async function plan(client: PoolClient, tenant: string, id: string, parts: Part[
     line: { date: line.date, amount, currency: line.currency, bank: line.bank },
     accounts,
     documents: await openDocuments(client, tenant, parts),
+    invoicesOpen: await invoicesOpen(client, tenant),
     country: tax.country,
     settings: tax.settings,
   });

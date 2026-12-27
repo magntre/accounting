@@ -76,6 +76,7 @@ export type Given = {
   settings?: Dated;
   foreign?: Foreign;
   payouts?: Payouts;
+  invoicesOpen: boolean;
 };
 
 const payoutFields = ['currency', 'taken', 'fee', 'feeAccount'];
@@ -234,7 +235,7 @@ export function payoutsIn(parts: Part[]) {
 }
 
 export function judgeCoding(parts: Part[], given: Given): Coding | Refused {
-  const { line, accounts, documents = [], country, settings, foreign, payouts } = given;
+  const { line, accounts, documents = [], country, settings, foreign, payouts, invoicesOpen } = given;
   const toHome: Foreign['toHome'] = foreign?.toHome ?? ((amount) => amount);
   const homeCurrency = foreign?.currency ?? line.currency;
   const problems: Refusal[] = [];
@@ -509,5 +510,5 @@ export function judgeCoding(parts: Part[], given: Given): Coding | Refused {
   lines.push(...settling);
   const sales = rows.some((row) => row.direction === 'sale' && row.gross > 0n);
   const hint = "A customer paying an invoice, or a payout from a payment gateway, is not a new sale, so do not use a sales account. Choose the invoice it pays. For a payout, or for an invoice another system sent, choose the gateway's clearing account.";
-  return { lines, rows, paid, exchange, warnings, hints: sales ? [hint] : [], carried, drawn: taken };
+  return { lines, rows, paid, exchange, warnings, hints: sales && (invoicesOpen || holding('gateway_clearing')) ? [hint] : [], carried, drawn: taken };
 }

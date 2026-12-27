@@ -9,7 +9,7 @@ import { decideHeld, heldCandidates } from '../../src/bank/held.ts';
 import { markLine, removeUpload } from '../../src/bank/lines.ts';
 import { bankUploadList } from '../../src/bank/uploads.ts';
 import { placeOf } from '../../src/bank/pages.ts';
-import { liveMatch, planCoding, planDigest, saveCoding } from '../../src/bank/coding.ts';
+import { invoicesOpen, liveMatch, planCoding, planDigest, saveCoding } from '../../src/bank/coding.ts';
 import { planConversion, saveConversion } from '../../src/bank/conversion.ts';
 import { codingChoices } from '../../src/bank/choices.ts';
 import { listRefused } from '../../src/menu/refused.ts';
@@ -488,6 +488,16 @@ test('a conversion codes one line of each account with one posting, and both are
   const paidOut = await planCoding(server, tenant, sold, [{ account: '200', amount: '-5.00' }], who.maxAgeDays, {}, late);
   assert.ok(!('refused' in paidOut), JSON.stringify(paidOut, plain));
   assert.deepEqual([paidOut.booked, paidOut.result, paidOut.valued?.carried], ['2026-04-05', true, -1189n]);
+  const someOwed = () => server.withTenant(tenant, (client) => invoicesOpen(client, tenant));
+  assert.equal(await someOwed(), false);
+  const owed = randomUUID();
+  await inTenant(`INSERT INTO documents (tenant_id, id, kind, number, party, document_date, currency)
+    VALUES ('${tenant}', '${owed}', 'invoice', 'owed', 'x', '2026-04-01', 'NZD')`, tenant);
+  await inTenant(`INSERT INTO document_lines (tenant_id, document_id, position, account_id, net, tax, gross)
+    SELECT '${tenant}', '${owed}', 1, id, 100, 0, 100 FROM accounts WHERE tenant_id = '${tenant}' AND code = '200'`, tenant);
+  assert.equal(await someOwed(), true);
+  await inTenant(`UPDATE documents SET removed_at = now() WHERE id = '${owed}'`, tenant);
+  assert.equal(await someOwed(), false);
   const locked = await planConversion(server, tenant, { out: sold, in: bought }, { ...who, late: { lockedThrough: late.lockedThrough } });
   assert.equal('refused' in locked && locked.refused[0].code, 'period_locked');
   const swapped = await planConversion(server, tenant, { out: sold, in: bought }, { ...who, late });

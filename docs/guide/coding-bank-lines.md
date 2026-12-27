@@ -45,6 +45,10 @@ Which code is right for a payment is a tax question. The software does not
 decide it for you; see [Inland Revenue](https://www.ird.govt.nz/gst) or ask your
 accountant.
 
+When money in is coded as a sale, the page reminds you that it may not be a new
+one. It does so only while an invoice entered here is still owed, or when your
+books have a payment gateway's clearing account.
+
 For a purchase with GST you must also say whether you hold the **Tax invoice**:
 **Held** or **Not held**. Its GST is not claimed while it is not held. When you
 get it, open the line, choose **I have the tax invoice for this line**, give the
