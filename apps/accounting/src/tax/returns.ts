@@ -8,13 +8,13 @@ import { today } from '../dates.ts';
 import type { Refused } from '../refusal.ts';
 import { books } from '../reports/reports.ts';
 import { countsOn, filedReturns, periodToPreview, supplyJoins, unfiledPeriods } from './filed.ts';
-import { chosenPeriod, previewReturn, type Choice, type Preview, type TakeableDue } from './return-preview.ts';
+import { lessened, chosenPeriod, previewReturn, type Choice, type Preview, type TakeableDue } from './return-preview.ts';
 import { registration } from './settings.ts';
 import { writeOffStands } from './written-off.ts';
 import { supplyInfoNow } from './supply.ts';
 
 export type Row = { total: number } & Record<'id' | 'posting' | 'date' | 'code' | 'net' | 'tax' | 'gross', string> &
-  Record<'reverses' | 'supplyInfo' | 'bankLineId' | 'description', string | null> &
+  Record<'awaits' | 'reverses' | 'supplyInfo' | 'bankLineId' | 'description', string | null> &
   Record<'documentId' | 'documentKind' | 'number' | 'party' | 'documentDate', string | null> & { bankAccountId?: string | null };
 
 export type StoredDue = TakeableDue & Pick<Row, 'bankAccountId' | 'bankLineId' | 'description' | 'documentId' | 'documentKind' | 'number' | 'party'>;
@@ -24,6 +24,7 @@ export type Asked = { periodEnd?: Day; late?: Choice[] };
 const listed = 100;
 
 const posted = `SELECT count(*) OVER ()::int AS total, d.id, p.id AS posting, p.reverses_posting_id AS reverses,
+    d.reduces_id AS awaits,
     ${countsOn}::text AS date, ${dueCode('d', 't')} AS code,
     CASE WHEN k.held_on IS NULL THEN ${supplyInfoNow} ELSE 'held' END AS "supplyInfo", d.home_net::text AS net, d.home_tax::text AS tax,
     d.home_gross::text AS gross, m.line_id AS "bankLineId", l.bank_account_id AS "bankAccountId", coalesce(v.description, j.reason) AS description, c.id AS "documentId", c.kind AS "documentKind",
@@ -200,7 +201,7 @@ export async function taxReturnPreview(
     rounding: money(figures.rounding),
     lines: current.map(returnItem),
     unfiled: { count: read.unfiled.count, items: read.unfiled.dues.map(returnItem) },
-    unclaimed: unclaimed.map(returnItem),
+    unclaimed: lessened(unclaimed).map(returnItem),
     uncodedLines: read.uncoded,
     warnings: figures.warnings,
     unsettled: waiting.unsettled,

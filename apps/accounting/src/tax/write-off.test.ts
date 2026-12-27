@@ -16,6 +16,7 @@ test('only the unclaimed tax of a booked bill payment is written off', () => {
     [{ purchase: false }, 'no_tax'],
     [{ adjustment: true }, 'no_tax'],
     [{ tax: 0n }, 'no_tax'],
+    [{ tax: -1n }, 'no_tax'],
     [{ undone: true }, 'no_tax'],
     [{ state: 'pending' }, 'not_booked'],
     [{ written: 'first' }, 'written_off'],
