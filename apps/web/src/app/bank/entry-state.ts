@@ -29,8 +29,8 @@ const cleared = { problems: [], unrated: undefined };
 
 const gone = new Set(['coded', 'excluded', 'held', 'gone', 'no_line']);
 
-function relabelled(choices: CodingChoices, parts: readonly Entered[], decimals: number): readonly Entered[] {
-  const labels = options(choices, [], decimals);
+function relabelled(choices: CodingChoices, parts: readonly Entered[], line: Line): readonly Entered[] {
+  const labels = options(choices, [], line);
   return parts.map((part) => {
     const { pays } = part;
     if (!pays || !('document' in pays)) return part;
@@ -139,7 +139,7 @@ export class EntryStore {
       }
       const choices = await codingChoices(this.#api, id).catch((again: unknown) => (failure(again), now.choices));
       const problems = codingProblems(found, false, outsideOnly(choices, now.parts), now.parts.length > 1);
-      this.#state.set({ ...now, choices, parts: relabelled(choices, now.parts, decimals), plan: undefined, problems, unrated: unrated(found.details), busy: false });
+      this.#state.set({ ...now, choices, parts: relabelled(choices, now.parts, this.#line), plan: undefined, problems, unrated: unrated(found.details), busy: false });
     }
     return 'stays';
   }

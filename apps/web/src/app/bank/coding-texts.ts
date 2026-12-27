@@ -70,6 +70,10 @@ const faults: Record<string, string> = {
 
 type Paid = { readonly kind: string; readonly number: string };
 
+export function settledText({ kind, number }: Paid, settled: string, decimals: number, currency = ''): string {
+  return `${BigInt(settled) < 0n ? 'Refunds' : 'Pays'} ${formatFigure(settled.replace(/^-/, ''), decimals)}${currency && ` ${currency}`} of ${kind} ${number}`;
+}
+
 export function paidAbroadText({ kind, number }: Paid, settled: bigint, currency: string, line: bigint, home: string, decimals: number): string {
   const [abroad, ours] = [settled, line].map((each) => (each < 0n ? -each : each)) as [bigint, bigint];
   const figure = formatFigure(String(abroad), foreignDecimals);
@@ -86,10 +90,9 @@ export function differenceText({ amount, currency }: { readonly amount: string; 
 
 type Money = Parameters<typeof differenceText>[0];
 
-export function preparedPaidText({ kind, number, amount, exchange }: Paid & { readonly amount: Money; readonly exchange?: Money }, line: string, decimals: number): string {
-  const figure = `${formatFigure(amount.amount, decimals)}${amount.currency === line ? '' : ` ${amount.currency}`}`;
+export function preparedPaidText({ amount, exchange, ...paid }: Paid & { readonly amount: Money; readonly exchange?: Money }, line: string, decimals: number): string {
   const difference = exchange ? `. ${differenceText(exchange, decimals)}.` : '';
-  return `Pays ${figure} of ${kind} ${number}${difference}`;
+  return `${settledText(paid, amount.amount, decimals, amount.currency === line ? '' : amount.currency)}${difference}`;
 }
 
 export function shortRate(quoted: string): string {

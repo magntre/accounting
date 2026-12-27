@@ -30,7 +30,7 @@ test('a document fits by the amount of the line or by its whole number in the te
 });
 
 test('typing a code or part of a name finds the one choice it can mean', () => {
-  const all = options(choices, [choices.documents[2]!], 2);
+  const all = options(choices, [choices.documents[2]!], { amount: 2500n, decimals: 2 });
   assert.equal(all[0]!.label, 'Invoice INV-7 Kowhai Cafe, 25.00 open');
   assert.equal(found(all, ' 4000 ')?.label, '4000 Sales');
   assert.equal(found(all, 'serv')?.label, '4100 Sales of services');
@@ -44,7 +44,15 @@ test('a document in another currency is named with it, and fits by its number on
   const both = { ...choices, foreignDocuments: [abroad] };
   assert.deepEqual(fitting(both, { amount: -10000n, text: 'Transfer' }), []);
   assert.deepEqual(fitting(both, { amount: -16500n, text: 'Card US-9' }), [abroad]);
-  const all = options(both, [], 2);
+  const all = options(both, [], { amount: -16500n, decimals: 2 });
   assert.equal(found(all, 'US-9')?.label, 'Bill US-9 Kowhai Cafe, 100.00 USD open');
   assert.deepEqual(found(all, 'US-9')?.pays, { document: 'u', currency: 'USD' });
+});
+
+test('money to give back is named so, not open', () => {
+  const bill = { ...open('d', 'B-4', '900'), kind: 'bill' as const };
+  const both = { ...choices, documents: [choices.documents[2]!, bill] };
+  const labels = (amount: bigint) => options(both, [], { amount, decimals: 2 }).slice(0, 2).map(({ label }) => label);
+  assert.deepEqual(labels(-2500n), ['Invoice INV-7 Kowhai Cafe, 25.00 to refund', 'Bill B-4 Kowhai Cafe, 9.00 open']);
+  assert.deepEqual(labels(900n), ['Invoice INV-7 Kowhai Cafe, 25.00 open', 'Bill B-4 Kowhai Cafe, 9.00 due back to you']);
 });

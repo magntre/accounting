@@ -141,7 +141,8 @@ and where line 1 carries no GST nothing corrects either. This is our reading of
 the payments basis, still to be confirmed with Inland Revenue.
 
 When the supplier's money reaches your bank, open the line in Lines to code and
-choose the bill. The refund changes no GST.
+choose the bill, which is listed
+as due back to you. The refund changes no GST.
 
 Instead of a refund you can set the money off against another bill of the same
 supplier. That pays the other bill: you owe that much less on it, and you claim
