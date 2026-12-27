@@ -1,6 +1,7 @@
 import { Body, Controller, Get, HttpCode, Inject, Post, Query, Req } from '@nestjs/common';
-import { routes, type CompareMatching, type CompareSetup, type Comparison } from '../../../../libs/api/src/routes.ts';
-import { causeLinks, comparisonAnswer } from '../compare/answer.ts';
+import { routes, type CompareMatching, type CompareSetup, type Comparison, type GstComparison, type GstPeriods } from '../../../../libs/api/src/routes.ts';
+import { causeLinks, comparisonAnswer, gstComparisonAnswer } from '../compare/answer.ts';
+import { compareGstReturn } from '../compare/gst-return.ts';
 import { judgeCompareMapping } from '../compare/mapping.ts';
 import { savedMatching, saveMatching } from '../compare/matching.ts';
 import { compareTrialBalance } from '../compare/trial-balance.ts';
@@ -10,11 +11,12 @@ import type { RateSettings } from '../fx/settings.ts';
 import { refused } from '../refusal.ts';
 import { books } from '../reports/reports.ts';
 import type { PlacedAccount } from '../reports/profit-and-loss.ts';
+import { periodsNotRecorded } from '../tax/returns.ts';
 import type { Reads } from '../reports/trial-balance.ts';
 import { file } from './books.controller.ts';
 import { ApiError, rejected } from './errors.ts';
 import { Needs } from './needs.ts';
-import { readComparison, runComparison, saveCompareMatching } from './permissions.ts';
+import { readComparison, readTaxReturns, runComparison, saveCompareMatching } from './permissions.ts';
 import { ratesConfigured } from './rates.controller.ts';
 import { ledgerReads } from './reports.controller.ts';
 import { asDate, ledgerFailure } from './report-queries.ts';
@@ -55,6 +57,24 @@ export class CompareController {
     const saved = await saveMatching(this.#database, tenant, user, body, today('UTC', new Date()));
     if ('refused' in saved) throw rejected(saved);
     return saved;
+  }
+
+  @Get(routes.compareGstReturn)
+  @Needs(readTaxReturns)
+  async gstPeriods(@Req() request: SignedInRequest): Promise<GstPeriods> {
+    return { periods: await periodsNotRecorded(this.#database, request.session!.tenant, new Date()) };
+  }
+
+  @Post(routes.compareGstReturn)
+  @HttpCode(200)
+  @Needs(readTaxReturns)
+  async gstReturn(@Req() request: SignedInRequest, @Body() body: unknown): Promise<GstComparison> {
+    if (Buffer.isBuffer(body)) throw new ApiError('unsupported_media_type');
+    const { periodEnd, boxes } = (body ?? {}) as { periodEnd?: unknown; boxes?: unknown };
+    const typed = typeof boxes === 'string' ? boxes : '';
+    const compared = await compareGstReturn(this.#database, request.session!.tenant, asDate(periodEnd), typed, new Date());
+    if ('refused' in compared) throw rejected(compared);
+    return gstComparisonAnswer(compared);
   }
 
   @Post(routes.compare)

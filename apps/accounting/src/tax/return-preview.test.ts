@@ -3,6 +3,7 @@ import { test } from 'node:test';
 
 import { newZealand } from '../countries/nz/index.ts';
 import type { EarlierReturn } from '../countries/tax.ts';
+import { unfiledPeriods } from './filed.ts';
 import { chosenPeriod, previewReturn, type Choice, type TakeableDue } from './return-preview.ts';
 import type { Registration } from './settings.ts';
 
@@ -144,4 +145,12 @@ test('the period asked for must end a taxable period, and the last ended one is 
   assert.deepEqual(chosenPeriod(found, '2028-04-02', '2028-03-31'), second);
   const inside = chosenPeriod(found, '2028-04-02', '2028-02-29');
   assert.equal('refused' in inside && inside.refused[0].code, 'period');
+});
+
+test('the periods to compare run from the first not recorded to the running one, newest first', () => {
+  const ends = (filed: string[], today: string) => unfiledPeriods(found, filed.map((end) => ({ start: '', end })), today).map(({ end }) => end);
+  assert.deepEqual(ends([], '2028-04-02'), ['2028-09-30', '2028-03-31', '2027-09-30']);
+  assert.deepEqual(ends(['2027-09-30'], '2028-03-31'), ['2028-03-31']);
+  assert.deepEqual(ends([], '2027-01-01'), []);
+  assert.deepEqual(unfiledPeriods({ ...found, history: [] }, [], '2028-04-02'), []);
 });

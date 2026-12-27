@@ -80,6 +80,17 @@ export function nextToFile(found: Registration, filed: readonly Filed[]) {
   return period;
 }
 
+export function unfiledPeriods(found: Registration, filed: readonly Filed[], today: Day): Period[] {
+  const ends = new Set(filed.map(({ end }) => end));
+  const periods: Period[] = [];
+  let period = periodHolding(found, found.history[0]?.startsOn ?? today);
+  while (!('refused' in period) && period.start <= today) {
+    if (!ends.has(period.end)) periods.unshift(period);
+    period = periodHolding(found, dayAfter(period.end));
+  }
+  return periods;
+}
+
 export function periodToPreview(
   found: Registration,
   chosen: Period,

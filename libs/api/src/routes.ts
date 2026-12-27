@@ -79,6 +79,7 @@ export const routes = {
   owedSummary: 'api/reports/owed/summary',
   compare: 'api/reports/compare',
   compareMatching: 'api/reports/compare/matching',
+  compareGstReturn: 'api/reports/compare/gst-return',
   reportLines: 'api/reports/lines',
   profitAndLoss: 'api/reports/profit-and-loss',
   profitAndLossExport: 'api/reports/profit-and-loss/export',
@@ -1121,6 +1122,20 @@ export type CompareMatching = {
   left?: string[];
 };
 export type CompareSetup = { matching: CompareMatching | null; accounts: { code: string; name: string }[] };
+export type GstPeriods = { periods: TaxPeriod[] };
+export type GstDifference = { box: string; theirs: string; ours: string; small: boolean };
+export type GstComparison = {
+  period: TaxPeriod;
+  currency: string;
+  decimals: number;
+  differences: GstDifference[];
+  items: TaxReturnItem[];
+  leftOut: TaxReturnItem[];
+  unclaimed: TaxReturnItem[];
+  unfiled: number;
+  uncoded: number;
+  waiting: number;
+};
 
 export type CompareCauseKind = 'uncoded' | 'unbooked' | 'later' | 'draft' | 'held' | 'missing';
 export type CompareLink =

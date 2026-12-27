@@ -3,7 +3,8 @@ import { test } from 'node:test';
 import { exit, type Services } from '../command.ts';
 import { compareCommands, showReturnComparison } from '../compare-commands.ts';
 import { returnBoxes, returnFigures } from '../countries/nz/return.ts';
-import { differingBoxes, judgeBoxes, takenAndLeft, type ComparedReturn } from './gst-return.ts';
+import { differingBoxes, judgeBoxes, smallDifference, takenAndLeft, type ComparedReturn } from './gst-return.ts';
+import { gstComparisonAnswer } from './answer.ts';
 
 const judged = (text: string) => judgeBoxes(text, returnBoxes, 'NZD');
 
@@ -120,4 +121,20 @@ test('the command ends by whether the boxes differ, and refuses a date before it
   const values = { tenant: 'x', 'period-end': '31 May 2027', boxes: '5=0,11=0,15=0' };
   const untouched = {} as Services;
   assert.equal(await compareCommands['compare gst-return'].act(untouched, values, quiet, {} as never, {}), exit.refusedInput);
+});
+
+test('the page is answered in minor units, and lists our items only for a box out by more than five cents', () => {
+  assert.ok(smallDifference({ box: '15', theirs: 100n, ours: 95n }));
+  assert.ok(!smallDifference({ box: '15', theirs: 100n, ours: 106n }));
+  const item = { id: 'a', date: '2027-05-10', code: 'standard_sale', currency: 'NZD', net: 10_000n, tax: 1500n, gross: 11_500n, bankLineId: null, description: 'Invented words', documentId: null };
+  const items = [item as unknown as ComparedReturn['items'][number]];
+  const money = (amount: string) => ({ amount, currency: 'NZD' });
+  const answer = gstComparisonAnswer({ ...compared, items, leftOut: items, unfiled: 1, uncoded: 2, waiting: 3 });
+  assert.deepEqual([answer.period, answer.currency, answer.unfiled, answer.uncoded, answer.waiting, answer.unclaimed], [compared.period, 'NZD', 1, 2, 3, []]);
+  assert.deepEqual(gstComparisonAnswer({ ...compared, unclaimed: items }).unclaimed.map(({ id }) => id), ['a']);
+  assert.deepEqual(answer.differences, [{ box: '11', theirs: '46000', ours: '57500', small: false }]);
+  assert.equal(answer.decimals, 2);
+  assert.deepEqual(answer.items, [{ id: 'a', date: '2027-05-10', code: 'standard_sale', net: money('10000'), tax: money('1500'), gross: money('11500'), bankLineId: null, description: 'Invented words', document: null }]);
+  const close = gstComparisonAnswer({ ...compared, differences: [{ box: '15', theirs: 100n, ours: 105n }], items, leftOut: items });
+  assert.deepEqual([close.differences[0]!.small, close.items, close.leftOut.length], [true, [], 1]);
 });

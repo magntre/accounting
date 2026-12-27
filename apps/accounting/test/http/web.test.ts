@@ -301,6 +301,8 @@ test('every route is listed with its permission', () => {
     ['GET /api/bank/lines/:line/coding', 'bank.coding.read'],
     ['GET /api/reports/compare', 'reports.compare.read'],
     ['POST /api/reports/compare/matching', 'reports.compare.matching.save'],
+    ['GET /api/reports/compare/gst-return', 'tax.returns.read'],
+    ['POST /api/reports/compare/gst-return', 'tax.returns.read'],
     ['POST /api/reports/compare', 'reports.compare.run'],
     ['GET /api/invoices/held', 'invoices.held.read'],
     ['POST /api/invoices/held/release', 'invoices.held.release'],
@@ -930,9 +932,46 @@ test('a comparison answers the matching and the accounts, and refuses what it ca
     assert.deepEqual(codeOf(await post('3', `${path}/matching`, 'a')), [415, 'unsupported_media_type']);
     assert.deepEqual(codeOf(await post('3', `${path}/matching`, '{}', 'application/json')), [400, 'refused']);
     assert.deepEqual(codeOf(await post('4', `${path}?date=soon`, 'a')), [400, 'bad_request']);
+    assert.deepEqual(codeOf(await post('6', `${path}/gst-return`, 'a')), [415, 'unsupported_media_type']);
+    assert.deepEqual(codeOf(await post('6', `${path}/gst-return`, '{"periodEnd":"soon"}', 'application/json')), [400, 'bad_request']);
     assert.deepEqual(codeOf(await post('4', `${path}?date=2026-03-31`, '{}', 'application/json')), [415, 'unsupported_media_type']);
     const unnamed = JSON.parse((await post('5', `${path}?date=2026-03-31`, 'a')).body).error;
     assert.deepEqual(unnamed.details.map(({ code }: { code: string }) => code), ['no_matching']);
+  } finally {
+    await web.close();
+    web = first;
+  }
+});
+
+test('the GST return is compared for the tenant of the session, over the periods not recorded', async () => {
+  const path = '/api/reports/compare/gst-return';
+  const cookie = `__Host-session=${'7'.repeat(43)}`;
+  const tenants = new Set<unknown>();
+  const answers: [string, object[]][] = [
+    ['SELECT country FROM books', [{ country: 'NZ' }]],
+    ['SELECT starts_on::text AS "startsOn", month', [{ startsOn: '1900-01-01', balanceMonth: 3 }]],
+    ['SELECT r.id, s.starts_on', [{ id: 'r', startsOn: '2026-04-01', registered: true, basis: 'payments', filingMonths: 6, cycleEndMonth: 3, rounding: 'per_line' }]],
+    ['SELECT time_zone', [{ zone: 'Pacific/Auckland' }]],
+    ['SELECT DISTINCT ON (r.period_end)', [{ start: '2026-04-01', end: '2026-09-30', boxes: null }]],
+    ['SELECT count(*)::int AS count FROM bank_lines', [{ count: 0 }]],
+    ['SELECT ledger_id', [{ ledgerId: 'ledger', currency: 'NZD' }]],
+  ];
+  const registered = {
+    query: async (text: string, values?: unknown[]) => {
+      if (/sessions|FROM users/.test(text)) return client.query(text);
+      tenants.add(values?.[0]);
+      return { rows: answers.find(([start]) => text.startsWith(start))?.[1] ?? [] };
+    },
+  };
+  const first = web;
+  web = await start({ ...database, withTenant: async (_: string, work: (client: object) => unknown) => work(registered) });
+  try {
+    const { periods } = JSON.parse((await send('GET', path, { cookie })).body);
+    assert.deepEqual([periods.at(-1).start, periods.at(-1).end], ['2026-10-01', '2027-03-31']);
+    const asked = JSON.stringify({ periodEnd: '2027-03-31', boxes: '5=1.00,11=0,15=0' });
+    const answer = JSON.parse((await send('POST', path, { ...json, cookie }, asked)).body);
+    assert.deepEqual(answer.differences, [{ box: '5', theirs: '100', ours: '0', small: false }]);
+    assert.equal(tenants.size, 1);
   } finally {
     await web.close();
     web = first;

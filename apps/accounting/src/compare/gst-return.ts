@@ -4,6 +4,7 @@ import { parseAmount } from '../money.ts';
 import { refused, type Refused } from '../refusal.ts';
 import { books } from '../reports/reports.ts';
 import { returnAsItStands } from '../tax/returns.ts';
+import { cents, size } from './causes.ts';
 
 export type BoxDifference = { box: string; theirs: bigint; ours: bigint };
 
@@ -36,6 +37,8 @@ export function differingBoxes(theirs: ReadonlyMap<string, bigint>, ours: Record
     return typed === undefined || typed === ours[box] ? [] : [{ box, theirs: typed, ours: ours[box] }];
   });
 }
+
+export const smallDifference = ({ theirs, ours }: BoxDifference) => size(ours - theirs) <= cents;
 
 export function takenAndLeft<T>(current: readonly T[], late: readonly { items: readonly { due: T; included: boolean }[] }[]) {
   const earlier = late.flatMap(({ items }) => items);
