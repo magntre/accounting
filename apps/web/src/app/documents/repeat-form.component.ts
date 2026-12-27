@@ -4,12 +4,13 @@ import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts
 import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 import { today } from '../reports/report-texts.ts';
 import { API, SESSION } from '../services.ts';
+import { BillLinesComponent } from './bill-lines.component.ts';
 import { mayDiscard } from './draft-view.ts';
 import { RepeatFormStore, focusAfterSave } from './repeat-form-state.ts';
 
 @Component({
   selector: 'app-repeat-form',
-  imports: [NoticeComponent, PageComponent, RouterLink],
+  imports: [BillLinesComponent, NoticeComponent, PageComponent, RouterLink],
   template: `
     @let now = store.opened();
     @let text = store.text();
@@ -39,41 +40,7 @@ import { RepeatFormStore, focusAfterSave } from './repeat-form-state.ts';
               <label class="wide">Note <input #note name="note" maxlength="500" autocomplete="off" [value]="text.note" (input)="store.change({ note: note.value })" /></label>
             </div>
             <p class="muted">Amounts are in {{ text.currency }}{{ now.choices.registered ? ' and include their GST' : '' }}. A bill for the 31st is dated on the last day of a shorter month.</p>
-            <ol>
-              @for (line of text.lines; track line.key; let index = $index) {
-                <li>
-                  <fieldset>
-                    <legend>Line {{ index + 1 }}</legend>
-                    <label class="wide">Description <input #about maxlength="500" autocomplete="off" [attr.data-line]="line.key" [value]="line.description" (input)="store.line(line.key, { description: about.value })" /></label>
-                    <label>
-                      Account
-                      <select #account (change)="store.line(line.key, { account: account.value })">
-                        <option value="" [selected]="!line.account">Choose…</option>
-                        @for (each of now.choices.accounts; track each.code) {
-                          <option [value]="each.code" [selected]="each.code === line.account">{{ each.code }} {{ each.name }}</option>
-                        }
-                      </select>
-                    </label>
-                    @if (now.choices.registered) {
-                      <label>
-                        GST code
-                        <select #tax (change)="store.line(line.key, { taxCode: tax.value })">
-                          <option value="" [selected]="!line.taxCode">Choose…</option>
-                          @for (each of now.choices.taxCodes; track each.code) {
-                            <option [value]="each.code" [selected]="each.code === line.taxCode">{{ each.label }}</option>
-                          }
-                        </select>
-                      </label>
-                    }
-                    <label>Amount <input #amount class="figure" inputmode="decimal" autocomplete="off" [value]="line.amount" (input)="store.line(line.key, { amount: amount.value })" /></label>
-                    @if (text.lines.length > 1) {
-                      <button type="button" class="quiet" [attr.aria-label]="'Remove line ' + (index + 1)" (click)="removeLine(line.key)">Remove</button>
-                    }
-                  </fieldset>
-                </li>
-              }
-            </ol>
-            <button type="button" class="quiet" data-add (click)="addLine()">Add a line</button>
+            <app-bill-lines [lines]="text.lines" [choices]="now.choices" (changed)="store.line($event.key, $event.change)" (added)="addLine()" (removed)="removeLine($event)" />
           </fieldset>
           @if (step.kind === 'writing' && step.problem) {
             <app-notice wrong>{{ step.problem }}</app-notice>
@@ -95,58 +62,7 @@ import { RepeatFormStore, focusAfterSave } from './repeat-form-state.ts';
       }
     </app-page>
   `,
-  styles: `
-    p {
-      margin: 0;
-    }
-    form,
-    .bare,
-    ol,
-    .asking {
-      display: grid;
-      gap: var(--s3);
-      margin: 0;
-      padding: 0;
-      list-style: none;
-      min-width: 0;
-    }
-    .bare {
-      border: 0;
-    }
-    .fields,
-    li fieldset {
-      display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: var(--s2) var(--s4);
-      align-items: end;
-    }
-    li fieldset {
-      border: 1px solid var(--rim);
-      padding: var(--s3);
-      margin: 0;
-    }
-    label {
-      display: grid;
-      gap: var(--s1);
-    }
-    .wide {
-      grid-column: 1 / -1;
-    }
-    .figure {
-      text-align: right;
-      font-variant-numeric: tabular-nums;
-    }
-    ol ~ button,
-    li button {
-      justify-self: start;
-    }
-    @media (max-width: 700px) {
-      .fields,
-      li fieldset {
-        grid-template-columns: minmax(0, 1fr);
-      }
-    }
-  `,
+  styleUrl: './bill-form.css',
 })
 export class RepeatFormComponent implements OnInit {
   readonly id = input<string>();

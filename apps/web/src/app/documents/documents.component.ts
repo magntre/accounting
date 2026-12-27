@@ -4,6 +4,7 @@ import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts
 import { today } from '../reports/report-texts.ts';
 import { API, SESSION } from '../services.ts';
 import { documentShows, openOnes, type Kind } from './documents-api.ts';
+import { mayDiscard } from './draft-view.ts';
 import { DraftsComponent } from './drafts.component.ts';
 import { RepeatsComponent } from './repeats.component.ts';
 import { DocumentsStore } from './documents-state.ts';
@@ -32,6 +33,9 @@ const otherLeads = {
             <a routerLink="." [queryParams]="{ show: 'repeats' }" [attr.aria-current]="other === 'repeats' ? 'true' : null">Repeating</a>
           }
         </nav>
+        @if (section === 'purchases' && other !== 'repeats' && mayEnter()) {
+          <a class="go" routerLink="/purchases/bills/new">New bill</a>
+        }
         @if (!other) {
           <form class="search" role="search" (submit)="find($event, box.value)">
             <label>
@@ -201,6 +205,10 @@ export class DocumentsComponent implements OnChanges {
   readonly #router = inject(Router);
   readonly #kind = this.#route.snapshot.data['kind'] as Kind;
   readonly #session = inject(SESSION);
+  protected readonly mayEnter = computed(() => {
+    const now = this.#session.state();
+    return now.kind === 'signed-in' && mayDiscard(now.session.permissions);
+  });
   readonly #host = inject<ElementRef<HTMLElement>>(ElementRef);
   readonly #injector = inject(Injector);
   protected readonly store = new DocumentsStore(inject(API), this.#kind);

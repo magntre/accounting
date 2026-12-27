@@ -20,6 +20,8 @@ export const boxes: readonly Box[] = [
   { number: '15', label: 'GST to pay, or refund when below zero', working: 'Box 10 less box 14.' },
 ];
 
+export const nilCodes: readonly string[] = ['zero_sale', 'zero_purchase', 'exempt', 'outside'];
+
 export const codeLabels: Record<string, string> = {
   standard_sale: 'Sale with GST',
   standard_purchase: 'Purchase with GST',

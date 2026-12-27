@@ -93,11 +93,21 @@ button:active {
   transform: translateY(var(--foot));
 }
 
-button.go {
+button.go,
+a.go {
   border-color: var(--act);
   background: var(--act);
   color: var(--on-act);
   font-weight: var(--strong);
+}
+
+a.go {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control);
+  padding: 0 var(--s4);
+  border-radius: var(--radius);
+  text-decoration: none;
 }
 
 button.quiet {

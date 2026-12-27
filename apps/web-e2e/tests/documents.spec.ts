@@ -1,4 +1,5 @@
-import { draft, draftBill } from './drafts.ts';
+import { draft, draftBill, plan } from './drafts.ts';
+import { journalChoices } from './journals.ts';
 import { expect, test } from './fixtures.ts';
 
 test.use({ baseURL: 'https://accounting:8443' });
@@ -78,6 +79,37 @@ test('an invoice opens from its row by keyboard, to its lines and payments', asy
   await expect(page).toHaveURL(`/sales/invoices/${invoice.id}?show=all&search=1042`);
   await page.getByRole('main').getByRole('link', { name: 'Invoices' }).press('Enter');
   await expect(page).toHaveURL('/sales/invoices?show=all&search=1042');
+});
+
+test('a bill in US dollars is entered by keyboard and saved as a draft', async ({ page }) => {
+  await draftBill(page);
+  const saved: Record<string, unknown>[] = [];
+  await page.route('**/api/journals/choices*', (route) => route.fulfill({ json: journalChoices }));
+  await page.route('**/api/contacts?*', (route) => route.fulfill({ json: { contacts: [], next: null } }));
+  await page.route('**/api/purchases/bills?*', (route) => route.fulfill({ json: { documents: [], next: null } }));
+  await page.route('**/api/purchases/bills', (route) => route.fulfill({ json: { documents: [], next: null } }));
+  await page.route('**/api/purchases/drafts', (route) => {
+    saved.push(route.request().postDataJSON() as Record<string, unknown>);
+    return route.fulfill({ json: { ...saved[0], revision: 1 } });
+  });
+  await page.route(/\/api\/purchases\/drafts\/[0-9a-f-]+$/, (route) => route.fulfill({ json: { ...saved[0], revision: 1, repeated: false } }));
+  await page.route(/\/api\/purchases\/drafts\/[0-9a-f-]+\/approve\/plan$/, (route) => route.fulfill({ json: plan }));
+  await page.goto('/purchases/bills');
+
+  await page.getByRole('link', { name: 'New bill' }).press('Enter');
+  await expect(page.getByRole('heading', { name: 'New bill' })).toBeVisible();
+  await page.getByLabel('Supplier', { exact: true }).pressSequentially('Cloud Tools');
+  await page.getByLabel('Bill number').fill('CT-7');
+  await page.getByLabel('Bill date').fill('2026-07-03');
+  await page.getByLabel('Currency').selectOption('USD');
+  await page.getByLabel('Account').selectOption('4000');
+  await page.getByLabel('GST code').selectOption('outside');
+  await page.getByLabel('Amount').fill('1,200.50');
+  await expect(page.getByText('Total USD 1,200.50')).toBeVisible();
+  await page.getByLabel('Amount').press('Enter');
+
+  await expect(page.getByRole('heading', { name: 'Draft bill CT-7 Cloud Tools' })).toBeVisible();
+  expect(saved).toMatchObject([{ currency: 'USD', supplier: 'Cloud Tools', lines: [{ account: '4000', amount: '120050', taxCode: 'outside' }] }]);
 });
 
 test('a draft bill is approved and then voided by keyboard', async ({ page }) => {
