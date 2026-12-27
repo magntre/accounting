@@ -28,5 +28,5 @@ export const codeLabels: Record<string, string> = {
   exempt: 'Exempt',
   outside: 'Outside GST',
   import_tax: 'GST on imported goods',
-  input_adjustment: 'GST given back on a supplier credit',
+  input_adjustment: 'GST given back by an adjustment',
 };

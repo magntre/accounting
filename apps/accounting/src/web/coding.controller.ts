@@ -15,7 +15,7 @@ import { flag } from './books.controller.ts';
 import { ApiError, rejected } from './errors.ts';
 import { Needs } from './needs.ts';
 import { aString, input, Offered, someTexts } from './offered.ts';
-import { planCodings, prepareCodings, readCoding, saveCodings, undoCodings } from './permissions.ts';
+import { allowed, planCodings, prepareCodings, readCoding, saveCodings, undoCodings } from './permissions.ts';
 import { requestedLate } from './late.ts';
 import { ratesConfigured } from './rates.controller.ts';
 import { ledgerReads } from './reports.controller.ts';
@@ -223,7 +223,8 @@ export class CodingController {
   @Get(routes.coding)
   @Needs(readCoding)
   async coding(@Req() request: SignedInRequest, @Param('line') line: string): Promise<LineCoding> {
-    const found = await lineCoding(this.#database, request.session!.tenant, line);
+    const { tenant, role } = request.session!;
+    const found = await lineCoding(this.#database, tenant, line, (permission) => allowed(role, permission));
     if (!found) throw new ApiError('not_found');
     return found;
   }

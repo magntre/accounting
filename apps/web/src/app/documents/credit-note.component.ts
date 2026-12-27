@@ -23,7 +23,7 @@ const wordsOf = {
     number: 'Supplier’s credit note number',
     sold: 'Billed',
     owed: 'The supplier will then owe you',
-    refused: 'Not possible yet: setting a credit off against another bill, and crediting money you have paid on a line whose GST cannot be claimed yet or is written off.',
+    refused: 'Not possible yet: crediting money you have paid on a line whose GST cannot be claimed yet or is written off.',
   },
 } satisfies Record<Kind, Record<string, string>>;
 

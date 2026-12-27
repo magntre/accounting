@@ -61,10 +61,24 @@ export async function refundInvoice(api: Api, id: string, paid: { id: string; da
 }
 
 export async function planOtherPayment(api: Api, id: string, paid: { id: string; date: string; account: string; amount: string }): Promise<BillPaymentPlan> {
-  const body = (await api.post(`${atBill(routes.purchaseBillPaidOther, id)}?dryRun=true`, paid)) as Partial<BillPaymentPlan> | undefined;
+  return billPlan(await api.post(`${atBill(routes.purchaseBillPaidOther, id)}?dryRun=true`, paid));
+}
+
+function billPlan(answer: unknown): BillPaymentPlan {
+  const body = answer as Partial<BillPaymentPlan> | undefined;
   if (!Array.isArray(body?.entry) || !body.entry.every((line) => text(line.code) && text(line.name) && isMoney(line.amount))) throw badAnswer();
   if (!Array.isArray(body.tax) || !body.tax.every((row) => text(row.code) && isMoney(row.net) && isMoney(row.tax))) throw badAnswer();
   return body as BillPaymentPlan;
+}
+
+type SetOffAsked = { id: string; date: string; from: string; amount: string };
+
+export async function recordSetOff(api: Api, bill: string, asked: SetOffAsked, bookOn?: string): Promise<void> {
+  await api.post(`${atBill(routes.purchaseBillSetOffs, bill)}${onDay(bookOn)}`, asked);
+}
+
+export async function planSetOff(api: Api, bill: string, asked: SetOffAsked): Promise<BillPaymentPlan> {
+  return billPlan(await api.post(`${atBill(routes.purchaseBillSetOffs, bill)}?dryRun=true`, asked));
 }
 
 const undos = { sales: routes.salesInvoiceRefundUndo, purchases: routes.purchaseBillPaidOtherUndo };
@@ -87,7 +101,7 @@ function isWriteOffs(offered: Partial<TaxWriteOffs> | undefined): boolean {
   if (offered === undefined) return true;
   const item = (each: { line?: unknown; amount?: Money; decimals?: unknown }) => typeof each.line === 'number' && isMoney(each.amount) && (each.decimals === null || typeof each.decimals === 'number');
   return Array.isArray(offered.writable) && offered.writable.every((each) => item(each) && text(each.due)) &&
-    Array.isArray(offered.written) && offered.written.every((each) => item(each) && [each.id, each.day, each.reason].every(text) && typeof each.undoable === 'boolean');
+    Array.isArray(offered.written) && offered.written.every((each) => item(each) && [each.id, each.day, each.reason].every(text) && ['booked', 'pending', 'not_booked'].includes(each.booked) && typeof each.undoable === 'boolean');
 }
 
 export async function oneDocument(api: Api, kind: Kind, id: string): Promise<DocumentDetail> {

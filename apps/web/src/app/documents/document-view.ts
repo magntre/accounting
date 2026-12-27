@@ -24,8 +24,8 @@ const happened: Record<DocumentDetail['history'][number]['what'], (name: string 
   booked: () => 'Booked in the books',
   file_added: (name) => (name ? `File added: ${name}` : 'File added'),
   file_removed: (name) => (name ? `File removed: ${name}` : 'File removed'),
-  paid: (_, amount) => `Paid ${amount}`,
-  payment_undone: (_, amount) => `Payment of ${amount} undone`,
+  paid: (_, amount) => (amount.startsWith('−') ? `Money owed back settled: ${amount.slice(1)}` : `Paid ${amount}`),
+  payment_undone: (_, amount) => (amount.startsWith('−') ? `Settling ${amount.slice(1)} of money owed back undone` : `Payment of ${amount} undone`),
   credited: (name, amount) => `Credit note ${name}: ${amount}`,
   supply_information: () => 'Tax invoice recorded',
   supply_information_withdrawn: () => 'Tax invoice marked as not held',
@@ -51,15 +51,26 @@ export const waitingForLedger = ({ booking, voided, payments, credits }: Pick<Do
   booking.state === 'pending' ||
   voided?.booking.state === 'pending' ||
   payments.some((payment) => payment.booked === 'pending' || payment.undoing) ||
+  [...payments, ...credits].some(({ writeOffs }) => writeOffs?.written.some(({ booked, undoing }) => booked === 'pending' || undoing)) ||
   credits.some((credit) => credit.booked === 'pending');
 
 export type TaxItem = { readonly id: string; readonly due: string; readonly undo: boolean; readonly said: string };
+
+type Written = NonNullable<DocumentDetail['payments'][number]['writeOffs']>['written'][number];
+
+function saidWritten({ booked, refusal, undoing, conflicted, line, reason }: Written, figure: string, day: string): string {
+  const tax = `GST of ${figure} on line ${line}`;
+  if (conflicted) return `${tax}: the books hold another entry for the write-off of ${day}, so an operator has to settle it, and until then the GST stays out of your returns: ${reason}`;
+  if (booked === 'not_booked') return `${tax} is not written off: the books did not take the write-off of ${day} (${refusal ?? 'no reason given'}): ${reason}`;
+  const waiting = undoing ? ', its undo on the way to the ledger' : booked === 'pending' ? ', on its way to the ledger' : '';
+  return `${tax} written off on ${day}${waiting}: ${reason}`;
+}
 
 export function taxItems(offered: DocumentDetail['payments'][number]['writeOffs'], home: string, day: (date: string) => string): TaxItem[] {
   if (!offered) return [];
   const figure = ({ amount, decimals }: { amount: DocumentDetail['total']; decimals: number | null }) => money(amount, decimals, home);
   return [
-    ...offered.written.map((each) => ({ id: each.id, due: '', undo: each.undoable, said: `GST of ${figure(each)} on line ${each.line} written off on ${day(each.day)}: ${each.reason}` })),
+    ...offered.written.map((each) => ({ id: each.id, due: '', undo: each.undoable, said: saidWritten(each, figure(each), day(each.day)) })),
     ...offered.writable.map((each) => ({ id: each.due, due: each.due, undo: false, said: `GST of ${figure(each)} on line ${each.line} is not claimed yet: its tax invoice is missing.` })),
   ];
 }

@@ -12,7 +12,9 @@ import { TakeBackStore } from './paid-other-state.ts';
   imports: [NoticeComponent],
   template: `
     @if (asking()) {
-      @if (kind() === 'sales') {
+      @if (setOff()) {
+        <p>Take back this set-off of {{ amount() }}? It is undone on both bills, and the books get a reversing entry.</p>
+      } @else if (kind() === 'sales') {
         <p>Take back this refund of {{ amount() }}? The invoice owes that money back again, and the books get a reversing entry.</p>
       } @else {
         <p>Take back this payment of {{ amount() }}? The bill is owed again, and the books get a reversing entry.</p>
@@ -51,6 +53,7 @@ export class TakeBackComponent {
   readonly kind = input<Kind>('purchases');
   readonly payment = input.required<string>();
   readonly amount = input.required<string>();
+  readonly setOff = input(false);
   readonly done = output();
 
   readonly #session = inject(SESSION);

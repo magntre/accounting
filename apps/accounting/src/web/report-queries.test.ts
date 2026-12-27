@@ -2,7 +2,7 @@ import { Metadata, status } from '@grpc/grpc-js';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ApiError } from './errors.ts';
-import { asRange, everyPage, ledgerFailure, maxExportLines, asReturnAsked, asFiling, asReturnId, asAmendment, asDecision } from './report-queries.ts';
+import { asRange, everyPage, ledgerFailure, maxExportLines, asReturnAsked, asFiling, asReturnId, asAmendment, asDecision, asCodingSupplyInfo, wantingSupply } from './report-queries.ts';
 
 test('a range is two real dates, in order, under ten years apart', () => {
   assert.deepEqual(asRange({ from: '2026-04-01', to: '2036-03-31' }), { from: '2026-04-01', to: '2036-03-31' });
@@ -100,4 +100,19 @@ test('an amendment names distinct items and its outcome is accepted or declined'
   assert.throws(() => asAmendment({ ...asked, requestedOn: '2025-02-30' }), ApiError);
   assert.equal(asDecision({ outcome: 'accepted', decidedOn: '2025-04-21' }).outcome, 'accepted');
   assert.throws(() => asDecision({ outcome: 'withdrawn', decidedOn: '2025-04-21' }), ApiError);
+});
+
+test('a late tax invoice of a coding takes its key and a real day, and nothing else', () => {
+  assert.deepEqual(asCodingSupplyInfo({ key: 'acc:bank/1', heldOn: '2024-11-01' }), { key: 'acc:bank/1', heldOn: '2024-11-01' });
+  for (const body of [{ heldOn: '2024-11-01' }, { key: 1, heldOn: '2024-11-01' }, { key: 'a', heldOn: '2024-02-30' }, { key: 'a', heldOn: '2024-11-01', tenant: 'x' }]) {
+    assert.throws(() => asCodingSupplyInfo(body), ApiError);
+  }
+});
+
+test('an unclaimed bill or coding can take its tax invoice, and another document or a journal cannot', () => {
+  const wanted = (item: object) => wantingSupply(item as Parameters<typeof wantingSupply>[0]).supplyWanted;
+  assert.equal(wanted({ document: { kind: 'bill' }, bankLineId: null }), true);
+  assert.equal(wanted({ document: null, bankLineId: 'line' }), true);
+  assert.equal(wanted({ document: { kind: 'invoice' }, bankLineId: 'line' }), undefined);
+  assert.equal(wanted({ document: null, bankLineId: null }), undefined);
 });

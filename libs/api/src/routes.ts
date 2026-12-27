@@ -30,6 +30,7 @@ export const routes = {
   codingPlan: 'api/bank/lines/:line/coding/plan',
   coding: 'api/bank/lines/:line/coding',
   codingUndo: 'api/bank/lines/:line/coding/undo',
+  codingSupplyInfo: 'api/bank/lines/:line/coding/supply-info',
   codingProposal: 'api/bank/lines/:line/coding/proposal',
   proposals: 'api/proposals',
   proposalConfirm: 'api/proposals/:proposal/confirm',
@@ -446,6 +447,7 @@ export type LineCoding = {
     note: string | null;
     entry: EntryLineView[];
     undo: { state: CodingState; refusal: string | null } | null;
+    supplyWanted?: true;
   } | null;
 };
 
@@ -453,6 +455,10 @@ export type SupplyInfoRequest = { heldOn: string };
 
 export type SupplyInfoHeld = { documentId: string; heldOn: string };
 export type SupplyInfoWithdrawn = { documentId: string };
+
+export type CodingSupplyInfoRequest = { key: string; heldOn: string };
+
+export type CodingSupplyInfoHeld = { bankLineId: string; heldOn: string };
 
 export type CodingUndoRequest = { key: string };
 
@@ -770,6 +776,7 @@ export type TaxReturnItem = {
   bankLineId: string | null;
   description: string | null;
   document: { id: string; kind: string; number: string; party: string } | null;
+  supplyWanted?: true;
 };
 
 export type TaxLateChoice = { periodEnd: string; include: boolean; reason?: string };
@@ -1054,7 +1061,16 @@ export type TaxToWriteOff = { line: number; amount: Money; decimals: number | nu
 
 export type TaxWriteOffs = {
   writable: (TaxToWriteOff & { due: string })[];
-  written: (TaxToWriteOff & { id: string; day: string; reason: string; undoable: boolean })[];
+  written: (TaxToWriteOff & {
+    id: string;
+    day: string;
+    reason: string;
+    booked: 'booked' | 'pending' | 'not_booked';
+    refusal: string | null;
+    undoing?: true;
+    conflicted?: true;
+    undoable: boolean;
+  })[];
 };
 
 export type DocumentDetail = DocumentRow & {

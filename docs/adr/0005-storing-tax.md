@@ -29,12 +29,13 @@ it was booked, and the general part of accounting knows no country.
   declining releases them. Only an accepted version counts, and its rounding is
   posted then. No version is edited. For a period filed elsewhere, which has no
   figures here, a version's boxes and entries are the change only.
-- Supply information held later is a dated record beside the bill, not a change
-  to what was booked. Its tax counts from the later of the due and that day.
+- Supply information held later is a dated record beside the bill or the coding
+  of a bank line, not a change to what was booked. Its tax counts from the later of the due and that day.
 - Tax that will not be claimed is written off by a posting of its own, from the
   tax account back to the line's account, one for each due. Its due stays as
   booked and no return takes it while the write-off stands. Only an undo of the
-  write-off ends it, and until then the payment it came from is not undone.
+  write-off that the books have taken ends it, and until then the payment it came
+  from is not undone.
 - A supplier's credit that leaves less tax on a bill line than was claimed adds
   a due of its own kind, dated the day the credit is received, for the difference, and posts it from
   tax pending to the tax account. The claimed due stays as booked, the return

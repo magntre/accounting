@@ -7,11 +7,11 @@ import type { Database } from '../database/database.ts';
 import { today } from '../dates.ts';
 import type { Refused } from '../refusal.ts';
 import { books } from '../reports/reports.ts';
-import { countsOn, filedReturns, periodToPreview } from './filed.ts';
+import { countsOn, filedReturns, periodToPreview, supplyJoins } from './filed.ts';
 import { chosenPeriod, previewReturn, type Choice, type Preview, type TakeableDue } from './return-preview.ts';
 import { registration } from './settings.ts';
 import { writeOffStands } from './written-off.ts';
-import { latestSupply, supplyInfoNow } from './supply.ts';
+import { supplyInfoNow } from './supply.ts';
 
 export type Row = { total: number } & Record<'id' | 'posting' | 'date' | 'code' | 'net' | 'tax' | 'gross', string> &
   Record<'reverses' | 'supplyInfo' | 'bankLineId' | 'description', string | null> &
@@ -25,7 +25,7 @@ const listed = 100;
 
 const posted = `SELECT count(*) OVER ()::int AS total, d.id, p.id AS posting, p.reverses_posting_id AS reverses,
     ${countsOn}::text AS date, ${dueCode('d', 't')} AS code,
-    ${supplyInfoNow} AS "supplyInfo", d.home_net::text AS net, d.home_tax::text AS tax,
+    CASE WHEN k.held_on IS NULL THEN ${supplyInfoNow} ELSE 'held' END AS "supplyInfo", d.home_net::text AS net, d.home_tax::text AS tax,
     d.home_gross::text AS gross, m.line_id AS "bankLineId", coalesce(v.description, j.reason) AS description, c.id AS "documentId", c.kind AS "documentKind",
     c.number, c.party, c.document_date::text AS "documentDate"
   FROM tax_dues d
@@ -35,7 +35,7 @@ const posted = `SELECT count(*) OVER ()::int AS total, d.id, p.id AS posting, p.
   LEFT JOIN bank_line_versions v ON v.tenant_id = m.tenant_id AND v.line_id = m.line_id AND v.number = m.line_version
   LEFT JOIN journals j ON j.tenant_id = t.tenant_id AND j.posting_id = t.journal_posting_id
   LEFT JOIN documents c ON c.tenant_id = t.tenant_id AND c.id = t.document_id
-  ${latestSupply('t')}
+  ${supplyJoins}
   WHERE d.tenant_id = $1`;
 
 export const booked = `${posted}

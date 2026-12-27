@@ -220,24 +220,48 @@ supplier. That pays the other bill: you owe that much less on it, and you claim
 its GST for the day of the set-off. No money account is touched. Credit
 $230.00 on a paid bill and set it off against a bill of $575.00: you claim
 $30.00 for that day, $345.00 is left to pay, and paying it claims $45.00. This is
-our reading of the payments basis, still to be confirmed with Inland Revenue. An owner
-of the books does this; there is no page for it yet, so a program sends
-`POST /api/purchases/bills/{id}/set-offs`, where `{id}` is the bill to pay:
+our reading of the payments basis, still to be confirmed with Inland Revenue.
+
+An owner of the books does it from the bill that was credited:
+
+1. Press **Use it on another bill**, under its payments.
+2. Pick the bill. The list has the bills still to pay under this supplier's
+   name, whatever the capitals or spaces. A bill that shares the contact under
+   another name is not in it.
+3. Give the day of the set-off, not before the day you received the credit
+   note and not after today, and the amount. It starts at the most that can be
+   used.
+4. Check **What will be booked**, then press **Record the set-off**.
+
+Both bills are in your books' currency. Each lists the set-off under
+**Payments**, with a link to the other, and below zero on the credited one.
+**Take back** there undoes it on both.
+
+A program sends `POST /api/purchases/bills/{id}/set-offs`, where `{id}` is the
+bill to pay:
 
 ```json
 { "id": "3f7a2b90-6d1e-4a55-b3c8-1d9e4f6a7b33", "date": "2026-07-15", "from": "c4d8e1f2-0a6b-4c9d-8e7f-5a4b3c2d1e0f", "amount": "23000" }
 ```
 
-`from` is the `id` of the credited bill, and `amount` is in cents, at most what
-the supplier owes on it and what you owe on the other. `date` is not before the
-day you received the latest credit note of the credited bill, and not after
-today. Both bills are in your books' currency. The two are of the same supplier
-when they have the same contact, or, where one has none, the same name,
-whatever the capitals or spaces. `?dryRun=true` shows the booking first. The
-answer for the bill to pay lists the credited bills it can take, as `setOffs`,
-each with what the supplier owes. Each bill lists the set-off under
-**Payments**, below zero on the
-credited one, and **Take back** there undoes it on both.
+`id` is a new UUID you choose for each set-off: after a lost answer, send the
+same request again and nothing is booked twice. The same `id` with other
+content, or after its set-off was taken back or refused by the books, is
+`payment_exists`: choose a new one. `date` is after the books' opening date, not
+before the day you received the latest credit note of the credited bill and not
+after today, and in a closed period you add `?bookOn=` with the first open day.
+`from` is the `id` of the credited bill, and `amount` is text, a whole number of
+cents (the smallest unit of your books' currency) above zero, such as `"23000"`,
+at most what the supplier owes on it and what you owe on the other. Both bills
+are in your books' currency. The two are of the same supplier when they have the
+same contact, or, where one has none, the same name, whatever the capitals or
+spaces. `?dryRun=true` shows the booking before the first send. A dry run of an
+`id` already sent answers `payment_exists` even when the set-off stands: after a
+lost answer, send the same request without `dryRun`, and only if that answers
+`payment_exists` choose a new `id`. The answer for the bill to pay lists the
+credited bills it can take, as `setOffs`, each with what the supplier owes. Each
+bill lists the set-off under **Payments**, below zero on the credited one, and
+**Take back** there undoes it on both.
 
 While the books have not yet booked a payment of the bill, a credit that would
 adjust or move money already claimed may be refused as `not_booked`: try again

@@ -5,11 +5,11 @@ import pg from 'pg';
 import { saveCoding } from '../../src/bank/coding.ts';
 import { bookJournal, journalKey } from '../../src/books/journal.ts';
 import { planReversal, saveReversal } from '../../src/books/reversal.ts';
-import { submitUndo } from '../../src/bank/submit-coding.ts';
+import { lineCoding, submitUndo } from '../../src/bank/submit-coding.ts';
 import { Database } from '../../src/database/database.ts';
 import { loadMigrations, migrate } from '../../src/database/migrations.ts';
 import { documentDetail } from '../../src/documents/pages.ts';
-import { recordSupplyInfo, withdrawSupplyInfo } from '../../src/documents/supply-info.ts';
+import { recordCodingSupplyInfo, recordSupplyInfo, withdrawSupplyInfo } from '../../src/documents/supply-info.ts';
 import { listRefused } from '../../src/menu/refused.ts';
 import { postingStore } from '../../src/outbox/store.ts';
 import { roundingMoved } from '../../src/books/late.ts';
@@ -50,7 +50,7 @@ const recorder = { ...who, by: { operator: 'tester' }, maxAgeDays: 4 };
 const inTenant = (text: string, tenant = mine) =>
   server.withTenant(tenant, async (client) => (await client.query(text)).rows);
 
-async function coded(date: string, amounts: string[], tax = 'standard_purchase') {
+async function coded(date: string, amounts: string[], tax = 'standard_purchase', supplyInfo = 'held') {
   const line = randomUUID();
   const sign = tax === 'standard_sale' ? '' : '-';
   const cents = amounts.reduce((sum, amount) => sum + BigInt(sign + amount.replace('.', '')), 0n);
@@ -58,7 +58,7 @@ async function coded(date: string, amounts: string[], tax = 'standard_purchase')
     VALUES ('${mine}', '${line}', '${bank}', '${upload}')`);
   await inTenant(`INSERT INTO bank_line_versions (tenant_id, line_id, bank_account_id, number, line_date, amount, currency,
       description) VALUES ('${mine}', '${line}', '${bank}', 1, '${date}', ${cents}, 'NZD', 'x')`);
-  const parts = amounts.map((amount) => ({ account: '400', amount: sign + amount, tax, ...(sign ? { supplyInfo: 'held' } : {}) }));
+  const parts = amounts.map((amount) => ({ account: '400', amount: sign + amount, tax, ...(sign ? { supplyInfo } : {}) }));
   const saved = await saveCoding(server, mine, line, parts, recorder);
   assert.ok('id' in saved, JSON.stringify(saved));
   return saved.id;
@@ -450,6 +450,48 @@ const ledger = asTheLedger({
   },
 }) as unknown as Reads;
 
+test('a purchase coded without its tax invoice is claimed from the day it was held', async () => {
+  mine = randomUUID();
+  await opened();
+  assert.equal(code(await markExternal(server, mine, '2024-09-30', recorder)), 'done');
+  const coding = await coded('2024-08-01', ['115.00'], 'standard_purchase', 'not_held');
+  await book(coding);
+  const [{ line }] = await inTenant(`SELECT line_id AS line FROM bank_matches WHERE posting_id = '${coding}'`);
+  const shown = async (may = true) => (await lineCoding(server, mine, line, () => may))!.coding;
+  const { key } = (await shown())!;
+  assert.equal((await shown())!.supplyWanted, true);
+  assert.equal((await shown(false))!.supplyWanted, undefined);
+  const before = await previewed('2025-03-31');
+  assert.deepEqual(before.unclaimed.map(({ bankLineId }) => bankLineId), [line]);
+
+  const record = (heldOn: string, asked = key, tenant = mine) =>
+    recordCodingSupplyInfo(server, tenant, { line, key: asked, heldOn, by: recorder.by, now: who.now });
+  assert.equal(await record('2024-11-01', key, theirs), undefined);
+  assert.equal(code((await record('2024-11-01', 'acc:bank/other/1'))!), 'not_coded');
+  assert.equal(code((await record('2025-05-02'))!), 'bad_date');
+  assert.deepEqual(await record('2024-11-01'), { bankLineId: line, heldOn: '2024-11-01' });
+  assert.equal(code((await record('2024-11-01'))!), 'done');
+  assert.equal(code((await record('2024-11-02'))!), 'held_already');
+  assert.equal((await shown())!.supplyWanted, undefined);
+
+  const preview = await previewed('2025-03-31');
+  assert.deepEqual(preview.unclaimed, []);
+  assert.deepEqual(preview.lines.map(({ date, bankLineId }) => [date, bankLineId]), [['2024-11-01', line]]);
+  await assert.rejects(inTenant('DELETE FROM coding_supply_information'));
+  const held = await coded('2024-10-02', ['115.00'], 'standard_purchase', 'held');
+  await book(held);
+  const [other] = await inTenant(`SELECT line_id AS line FROM bank_matches WHERE posting_id = '${held}'`);
+  const already = (await lineCoding(server, mine, other.line, () => true))!.coding!;
+  assert.equal(already.supplyWanted, undefined);
+  const again = { line: other.line, key: already.key, heldOn: '2024-11-01', by: recorder.by, now: who.now };
+  assert.equal(code((await recordCodingSupplyInfo(server, mine, again))!), 'held_already');
+  const marked = await markExternal(server, mine, '2025-03-31', recorder);
+  assert.ok('taken' in marked, JSON.stringify(marked));
+  assert.deepEqual((await taxReturn(server, mine, marked.id))!.lines.map(({ date }) => date).sort(), ['2024-10-02', '2024-11-01']);
+  assert.equal((await inTenant("SELECT FROM events WHERE action = 'supply_info_recorded'")).length, 1);
+  assert.deepEqual(await inTenant('SELECT FROM coding_supply_information', theirs), []);
+});
+
 test('a tax invoice marked held can be marked not held until a return takes its tax', async () => {
   mine = randomUUID();
   await opened();
@@ -576,4 +618,31 @@ test('a coded journal line is due on the journal date until the journal is undon
   const after = await due();
   assert.deepEqual(after.dues, [[1500n, 'Private use'], [-1500n, 'Private use']]);
   assert.equal(after.last, earlier);
+});
+
+test('a typed box 9 adjustment is a due of the return, in box 9', async () => {
+  const date = '2027-06-01';
+  const [{ code }] = await inTenant("SELECT code FROM accounts WHERE role = 'tax'");
+  const journal = {
+    id: randomUUID(),
+    date,
+    reason: 'Entertainment, the part not deductible',
+    lines: [
+      { account: '400', side: 'debit' as const, amount: '60.00' },
+      { account: code as string, side: 'credit' as const, amount: '60.00', tax: 'input_adjustment' },
+    ],
+  };
+  const done = await bookJournal(server, { tenant: mine, by: recorder.by, journal, now: new Date('2027-07-01'), save: true });
+  assert.ok('posting' in done);
+  await book(done.posting!);
+  const dues = async () =>
+    (await server.withTenant(mine, (client) => duesWithin(client, mine, date, date))).map(({ code, tax, description }) => [code, tax, description]);
+  assert.deepEqual(await dues(), [['input_adjustment', 6000n, journal.reason]]);
+  const original = await planReversal(server, mine, journalKey(journal.id));
+  assert.ok(!('refused' in original));
+  await book((await saveReversal(server, mine, original)) as string);
+  assert.deepEqual(await dues(), [
+    ['input_adjustment', 6000n, journal.reason],
+    ['input_adjustment', -6000n, journal.reason],
+  ]);
 });

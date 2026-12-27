@@ -69,7 +69,7 @@ const refundWords: Record<string, string> = {
   not_booked: 'The books have not answered for this yet: try again shortly.',
 };
 
-function stopped(error: ApiError, year: number, { done, locked, unsure }: { done: string; locked: string; unsure: string }, said = words): Stopped {
+export function stopped(error: ApiError, year: number, { done, locked, unsure }: { done: string; locked: string; unsure: string }, said = words): Stopped {
   const [first] = error.details;
   if (first && (first.code === 'period_locked' || first.code === 'book_on') && first.value) {
     return { said: `${locked} can be booked on ${formatDay(first.value, year)}, the first open day.`, openDay: first.value };
@@ -148,7 +148,9 @@ class Sends {
   }
 }
 
-class MoneyForm extends Sends {
+export type Asked = { readonly id: string; readonly date: string; readonly account: string; readonly amount: string };
+
+export class MoneyForm extends Sends {
   protected readonly id: string;
   readonly #accounts = signal<Accounts>({ kind: 'loading' });
   readonly #fit: (choices: JournalChoices) => OtherAccount[];
@@ -166,12 +168,15 @@ class MoneyForm extends Sends {
   async load(): Promise<void> {
     this.#accounts.set({ kind: 'loading' });
     try {
-      const found = await choices(this.api, '');
-      this.#accounts.set({ kind: 'open', accounts: this.#fit(found) });
+      this.#accounts.set({ kind: 'open', accounts: await this.options() });
     } catch (error) {
       if (!(error instanceof ApiError)) throw error;
       this.#accounts.set({ kind: 'failed' });
     }
+  }
+
+  protected async options(): Promise<OtherAccount[]> {
+    return this.#fit(await choices(this.api, ''));
   }
 
   protected paid(decimals: number) {
@@ -208,6 +213,22 @@ export class PaidOtherStore extends MoneyForm {
     super(api, id, otherAccounts);
   }
 
+  protected plan(bill: string, paid: Asked): Promise<BillPaymentPlan> {
+    return planOtherPayment(this.api, bill, paid);
+  }
+
+  protected post(bill: string, paid: Asked, bookOn: string | undefined): Promise<void> {
+    return payOther(this.api, bill, paid, bookOn);
+  }
+
+  protected unplanned(error: ApiError, year: number): Stopped {
+    return notPlanned(error, year);
+  }
+
+  protected unsent(error: ApiError, year: number): Stopped {
+    return notPaid(error, year);
+  }
+
   override forget(): void {
     this.#asked += 1;
     this.#preview.set({ kind: 'none' });
@@ -227,14 +248,14 @@ export class PaidOtherStore extends MoneyForm {
     const asked = this.#asked;
     this.#preview.set({ kind: 'asking' });
     try {
-      const plan = await planOtherPayment(this.api, bill, paid);
+      const plan = await this.plan(bill, paid);
       if (asked === this.#asked) this.#preview.set({ kind: 'ready', asked: JSON.stringify(paid), plan });
     } catch (error) {
       if (!(error instanceof ApiError)) throw error;
       if (asked !== this.#asked) return;
       const recorded = error.details.some(({ code, value }) => code === 'payment_exists' && value === paid.id);
       this.#preview.set({ kind: recorded ? 'recorded' : 'none' });
-      if (!recorded) this.stop(notPlanned(error, year));
+      if (!recorded) this.stop(this.unplanned(error, year));
     }
   }
 
@@ -247,9 +268,9 @@ export class PaidOtherStore extends MoneyForm {
       return this.#preview().kind === 'recorded' ? 'done' : 'here';
     }
     let lockChanged = false;
-    const sent = await this.attempt(() => payOther(this.api, bill, paid, shown.plan.moved?.bookedOn), (error) => {
+    const sent = await this.attempt(() => this.post(bill, paid, shown.plan.moved?.bookedOn), (error) => {
       lockChanged = error.details[0]?.code === 'book_on';
-      return notPaid(error, year);
+      return this.unsent(error, year);
     });
     if (lockChanged || (sent === 'here' && this.stopped()?.openDay)) {
       this.forget();
