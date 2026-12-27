@@ -13,7 +13,12 @@ the top of **Lines to code** leads there.
 2. Choose a line.
 3. In **Account or document**, type an account's code or name, such as `500` or
    `Rent`, and pick it.
-4. If you are registered for GST, choose the **Tax code**.
+4. If you are registered for GST, choose the **Tax code**. When you have coded
+   a line to that account before, with money going the same way, the page fills
+   in the tax code you used then
+   and says on which line, so check it. It does not answer whether you hold the
+   tax invoice: that is about this purchase, and the page takes you to the
+   question.
 5. If you want it kept with the line, type who was paid or who paid in **Paid
    to** or **Received from**, and a note. Both can be left empty. A name your
    contacts do not have is added to them when you book. The page fills in the

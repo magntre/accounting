@@ -69,6 +69,33 @@ test('what was typed on a line is there when it is opened again and on no other 
   assert.equal(typed.size, 0);
 });
 
+test('an account fills the tax code last used with it and says from which line, never the tax invoice', async () => {
+  const last = { tax: 'standard_purchase', date: '2026-02-03', text: 'VALE SUPPLIES' };
+  const registered = {
+    ...choices,
+    registered: true,
+    taxCodes: [{ code: 'standard_purchase', direction: 'purchase', label: 'GST on purchases', supplyInfo: true, reasons: [] }, { code: 'outside', direction: 'none', label: 'Outside GST', supplyInfo: false, reasons: [] }],
+    accounts: [{ code: '400', name: 'Supplies', last: { ...last, reason: 'exported' } }, { code: '401', name: 'Fees' }, { code: '402', name: 'Gone', last: { ...last, tax: 'retired' } }],
+  };
+  const { entry, ready } = await opened((path) => (path.endsWith('choices') ? [200, registered] : undefined));
+  const part = () => [ready().parts[0]!.tax, ready().parts[0]!.supplyInfo, ready().parts[0]!.filled];
+  entry.change(0, { pays: { account: '400' } });
+  assert.deepEqual(part(), ['standard_purchase', '', { date: '2026-02-03', text: 'VALE SUPPLIES' }]);
+  assert.equal(ready().parts[0]!.reason, 'exported');
+  entry.change(0, { supplyInfo: 'held' });
+  entry.change(0, { pays: { account: '400' } });
+  assert.equal(ready().parts[0]!.supplyInfo, 'held');
+  entry.change(0, { pays: { account: '401' } });
+  assert.deepEqual(part(), ['', '', undefined]);
+  entry.change(0, { pays: { account: '402' } });
+  assert.deepEqual(part(), ['', '', undefined]);
+  entry.change(0, { pays: { account: '400' } });
+  entry.change(0, { tax: 'outside', reason: '' });
+  entry.change(0, { pays: { account: '401' } });
+  entry.change(0, { pays: { account: '400' } });
+  assert.deepEqual(part(), ['outside', '', undefined]);
+});
+
 test('a kept payment of a document says what is owed now', async () => {
   const typed = new Map<string, Typed>();
   const invoice = { id: 'i', kind: 'invoice', number: 'INV-9', party: 'A customer', date: '2026-03-01', outstanding: money('500') };

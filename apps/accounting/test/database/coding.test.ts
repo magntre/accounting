@@ -948,6 +948,13 @@ test('a coding keeps who was paid and what for, through undo, and proposes them 
     return found.last;
   };
   assert.deepEqual(await choices(), proposal);
+  const used = async () => {
+    const offered = await codingChoices(server, mine, next);
+    assert.ok(offered && 'accounts' in offered);
+    return offered.accounts.find(({ code }) => code === '400')?.last;
+  };
+  const [{ date }] = await inTenant(`SELECT line_date::text AS date FROM bank_line_versions WHERE line_id = '${first}'`);
+  assert.deepEqual(await used(), { tax: 'standard_purchase', date, text: 'EXAMPLE SUPPLIES' });
 
   await settle(coded.id, 'booked');
   const posted = (await postedByEntry(server, mine, [{ entry_id: coded.id }])).get(coded.id);
@@ -956,6 +963,7 @@ test('a coding keeps who was paid and what for, through undo, and proposes them 
   assert.ok('kind' in original);
   await settle((await saveReversal(server, mine, original)) as string, 'booked');
   assert.deepEqual(await choices(), proposal);
+  assert.notEqual((await used())?.text, 'EXAMPLE SUPPLIES');
   await inTenant(`UPDATE contacts SET name = 'Renamed Supplies' WHERE id = '${id}'`);
   const undone = (await postedByEntry(server, mine, [{ entry_id: coded.id }])).get(coded.id);
   assert.deepEqual([undone?.contact, undone?.note], ['Example Supplies', 'paper']);
@@ -991,6 +999,20 @@ test('a coding keeps who was paid and what for, through undo, and proposes them 
       FROM bank_line_versions WHERE line_id = '${first}'`);
   const incoming = await codingChoices(server, mine, received);
   assert.equal(incoming && 'last' in incoming ? incoming.last : 'no answer', null);
+  const sold = await saveCoding(server, mine, received, [{ account: '400', amount: '115.00', tax: 'exempt' }], who);
+  assert.ok('id' in sold, JSON.stringify(sold));
+  assert.equal((await used())?.tax, 'standard_purchase');
+  const spent = randomUUID();
+  await inTenant(`INSERT INTO bank_lines (tenant_id, id, bank_account_id, upload_id)
+    SELECT tenant_id, '${spent}', bank_account_id, upload_id FROM bank_lines WHERE id = '${line}'`);
+  await inTenant(`INSERT INTO bank_line_versions (tenant_id, line_id, bank_account_id, number, line_date, amount, currency,
+      description) SELECT tenant_id, '${spent}', bank_account_id, 1, line_date, amount, currency, 'OTHER SUPPLIES'
+      FROM bank_line_versions WHERE line_id = '${first}'`);
+  const exempted = await saveCoding(server, mine, spent, [{ account: '400', amount: '-115.00', tax: 'exempt' }], who);
+  assert.ok('id' in exempted, JSON.stringify(exempted));
+  assert.equal((await used())?.tax, 'exempt');
+  await settle(exempted.id, 'refused');
+  assert.equal((await used())?.tax, 'standard_purchase');
 });
 
 test('a bill is likely coded already when parts of a line add up to it, and never by a sale', async () => {

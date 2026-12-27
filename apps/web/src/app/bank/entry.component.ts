@@ -6,7 +6,7 @@ import { API } from '../services.ts';
 import { BookingComponent } from './booking.component.ts';
 import type { AppliedRate } from '../../../../../libs/api/src/routes.ts';
 import type { CodingPlan } from './coding-api.ts';
-import { claimedQuestion, differenceText, exchangeText, paidAbroadText, settledText } from './coding-texts.ts';
+import { claimedQuestion, differenceText, exchangeText, filledText, paidAbroadText, settledText } from './coding-texts.ts';
 import { EntryStore, payeeName, type Line, type Typed } from './entry-state.ts';
 import { documentsOf, fitting, found, named, options } from './find.ts';
 import { comesBack, foreignDecimals, typedAmount, type Entered } from './parts-draft.ts';
@@ -61,6 +61,9 @@ let entries = 0;
                     }
                   </select>
                 </label>
+                @if (part.filled) {
+                  <p class="muted whole">{{ filledWords(part.filled) }}</p>
+                }
                 @for (code of now.choices.taxCodes; track code.code) {
                   @if (code.code === part.tax && code.reasons.length) {
                     <label>
@@ -77,7 +80,7 @@ let entries = 0;
                     @let back = comesBack(line().amount, part.amount, line().decimals);
                     <label>
                       {{ back ? claimedQuestion : 'Tax invoice' }}
-                      <select #held (change)="hold(index, held.value)">
+                      <select #held class="invoice" [attr.data-part]="index" (change)="hold(index, held.value)">
                         <option value="" [selected]="!part.supplyInfo">{{ back ? 'Choose…' : 'Not said' }}</option>
                         <option value="held" [selected]="part.supplyInfo === 'held'">{{ back ? 'Yes' : 'Held' }}</option>
                         <option value="not_held" [selected]="part.supplyInfo === 'not_held'">{{ back ? 'No, I never had its tax invoice' : 'Not held' }}</option>
@@ -323,6 +326,25 @@ export class EntryComponent implements OnInit {
   protected settle(index: number, text: string): void {
     const option = found(this.choices().options, text);
     if (option && option.label !== text) this.store.change(index, { find: option.label, pays: option.pays });
+    if (option) this.#askInvoice(index);
+  }
+
+  #askInvoice(index: number): void {
+    const now = this.store.state();
+    const part = now.kind === 'ready' ? now.parts[index] : undefined;
+    if (!part?.filled || part.supplyInfo) return;
+    afterNextRender(
+      () => {
+        const asks = this.#host.nativeElement.querySelector<HTMLElement>(`.invoice[data-part="${index}"]`);
+        const at = document.activeElement;
+        if (asks && (at === document.body || (asks.closest('fieldset')!.contains(at) && at?.matches('.pays input, select')))) asks.focus();
+      },
+      { injector: this.#injector },
+    );
+  }
+
+  protected filledWords(from: { readonly date: string; readonly text: string }): string {
+    return filledText(from, new Date().getFullYear());
   }
 
   protected readonly claimedQuestion = claimedQuestion;
