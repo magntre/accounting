@@ -4,6 +4,7 @@ import { routes, type AccountRoleChosen, type AccountRoles, type Accounts, type 
 import { importAccounts } from '../books/import-accounts.ts';
 import { delivered, submitOpening, type Send } from '../books/submit-opening.ts';
 import { listAccounts, openingEntry } from '../books/views.ts';
+import { openingGstView, saveOpeningGst } from '../documents/opening-gst.ts';
 import { Database } from '../database/database.ts';
 import { refused } from '../refusal.ts';
 import { chosenRoles, setRole } from '../tax/roles.ts';
@@ -87,7 +88,23 @@ export class BooksController {
   @Needs(readOpening)
   async opening(@Req() request: SignedInRequest): Promise<Opening> {
     const { tenant } = request.session!;
-    return { opening: await openingEntry(this.#database, tenant), sends: this.#sends(tenant) };
+    const gst = await openingGstView(this.#database, tenant);
+    return { opening: await openingEntry(this.#database, tenant), sends: this.#sends(tenant), gst };
+  }
+
+  @Post(routes.openingGst)
+  @HttpCode(200)
+  @Needs(bookOpening)
+  async settle(@Req() request: SignedInRequest, @Body() body: unknown): Promise<{ key: string }> {
+    const { tenant, user } = request.session!;
+    const { difference } = (body ?? {}) as { difference?: unknown };
+    if (typeof difference !== 'string' || !/^-?\d{1,18}$/.test(difference)) {
+      throw new ApiError('bad_request');
+    }
+    const done = await saveOpeningGst(this.#database, tenant, BigInt(difference), { user });
+    if (typeof done !== 'string') throw rejected(done);
+    await this.#send?.(tenant);
+    return { key: done };
   }
 
   @Get(routes.waitingPostings)

@@ -274,6 +274,7 @@ test('every route is listed with its permission', () => {
     ['POST /api/accounts/roles', 'accounts.roles.update'],
     ['POST /api/accounts/import', 'accounts.import'],
     ['GET /api/opening', 'opening.read'],
+    ['POST /api/opening/gst', 'opening.book'],
     ['GET /api/postings/waiting', 'postings.read'],
     ['POST /api/opening', 'opening.book'],
     ['GET /api/books/closes', 'books.closes.read'],
@@ -710,7 +711,7 @@ test('the books API takes a CSV file and says why it refuses one', async () => {
   assert.deepEqual(JSON.parse((await send('GET', '/api/accounts', session('c'))).body), {
     accounts: [{ code: '100', name: 'Bank', type: 'asset' }, { code: 'OPENING', name: 'Opening', type: 'equity', reserved: true }],
   });
-  assert.deepEqual(JSON.parse((await send('GET', '/api/opening', session('c'))).body), { opening: null, sends: true });
+  assert.deepEqual(JSON.parse((await send('GET', '/api/opening', session('c'))).body), { opening: null, sends: true, gst: null });
   const header = await post('d', '/api/accounts/import', 'code\n');
   assert.deepEqual(detailed(header), [400, 'refused', [{ code: 'bad_header', row: 1 }]]);
   const unset = await post('d', '/api/accounts/import?dryRun=true', 'code,name,type\n');
@@ -731,7 +732,7 @@ test('the screen is told whether what a business books is sent', async () => {
       web = await start(database, undefined, undefined, { tenant: served });
       const answer = await send('GET', '/api/opening', { cookie: `__Host-session=${'o'.repeat(43)}` });
       await web.close();
-      assert.deepEqual(JSON.parse(answer.body), { opening: null, sends });
+      assert.deepEqual(JSON.parse(answer.body), { opening: null, sends, gst: null });
     }
   } finally {
     web = kept;
@@ -1838,6 +1839,18 @@ test('a role that the chart does not give is refused by its name', async () => {
     const answer = await send('POST', '/api/accounts/roles', own, body);
     assert.deepEqual(codeOf(answer), [400, 'refused'], body);
     assert.equal(JSON.parse(answer.body).error.details[0].code, 'role', body);
+  }
+});
+
+test('a move of unpaid GST names the difference in minor units', async () => {
+  const own = { ...json, cookie: `__Host-session=${'y'.repeat(43)}` };
+  const first = web;
+  web = await start(database);
+  try {
+    assert.deepEqual(codeOf(await send('POST', '/api/opening/gst', own, '{"difference":"15.00"}')), [400, 'bad_request']);
+  } finally {
+    await web.close();
+    web = first;
   }
 });
 

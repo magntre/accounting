@@ -859,7 +859,7 @@ test('what a credit note takes off is not billed, paid or matched again', async 
 
   const item = randomUUID();
   await inTenant(`INSERT INTO documents (tenant_id, id, kind, number, party, document_date, currency)
-    VALUES ('${tenant}', '${item}', 'invoice', 'INV-ITEM', 'Example Ltd', '2026-07-01', 'NZD')`);
+    VALUES ('${tenant}', '${item}', 'invoice', 'INV-ITEM', 'Example Ltd', '2026-07-02', 'NZD')`);
   await inTenant(`INSERT INTO document_lines (tenant_id, document_id, position, account_id, net, tax, gross)
     SELECT tenant_id, '${item}', 1, id, 100000, 15000, 115000 FROM accounts WHERE code = '200'`);
   await add('INV-ITEM');

@@ -4,10 +4,11 @@ import { lineCounts } from '../bank/views.ts';
 import type { Database } from '../database/database.ts';
 import { today } from '../dates.ts';
 import { countDrafts } from '../documents/drafts.ts';
+import { planOpeningGst } from '../documents/opening-gst.ts';
 import { countHeld } from '../invoices/held.ts';
 import { unbookedRuns } from '../pay-runs/take.ts';
 import { nextReturn } from '../tax/filing.ts';
-import { approveDrafts, readBank, readHeld, readPayrollRuns, readPostings, readTaxReturns, type Permission } from '../web/permissions.ts';
+import { approveDrafts, readBank, readHeld, readOpening, readPayrollRuns, readPostings, readTaxReturns, type Permission } from '../web/permissions.ts';
 import { countRefused } from './refused.ts';
 
 export function dated(next: TaxPeriod, day: string): TaxPeriod & { days: number } {
@@ -52,6 +53,7 @@ export async function menuFigures(
     figures.refusedBookings = await database.withTenant(tenant, (client) => countRefused(client, tenant));
   }
   if (may(readPayrollRuns)) figures.payRuns = await payRuns(database, tenant);
+  if (may(readOpening)) figures.openingGst = (await planOpeningGst(database, tenant)) !== undefined;
   if (may(readTaxReturns)) figures.gstReturn = await gstReturn(database, tenant, now);
   return figures;
 }

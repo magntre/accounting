@@ -234,3 +234,11 @@ test('money out refunds what an invoice was paid above what it holds, and takes 
   assert.ok(!('refused' in given));
   assert.deepEqual(given.dues, [{ taxRow: 'row', net: -10000n, tax: 0n, gross: -10000n, home: undefined }]);
 });
+
+test('a document whose opening GST is unsettled is neither paid nor refunded', () => {
+  const overpaid = { ...invoice, paid: 138000n };
+  for (const [amount, document] of [[115000n, invoice], [-23000n, overpaid]] as const) {
+    const result = judgeAllocation(amount, { ...document, unsettledGst: true }, { currency: 'NZD', country: newZealand, registered: true });
+    assert.equal('refused' in result && result.refused[0].code, 'opening_gst');
+  }
+});
