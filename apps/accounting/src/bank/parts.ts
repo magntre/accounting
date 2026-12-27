@@ -129,8 +129,9 @@ export function accountProblem(account: Account, tax: string | undefined, regist
   if (account.bank) return 'a part does not name a bank account: code a transfer to a transit account';
   if (account.role === 'opening_balances') return 'the opening balances account takes no coding';
   const { role } = account;
-  if (role && !coded.has(role)) return `the ${role} account moves only with documents`;
-  if (role && registered && tax !== 'outside') return `the ${role} account is coded with the code outside`;
+  if (!role || role === 'sales') return;
+  if (!coded.has(role)) return `the ${role} account moves only with documents`;
+  if (registered && tax !== 'outside') return `the ${role} account is coded with the code outside`;
 }
 
 type Roles = { tax?: Account; taxPending?: Account; receivable?: Account; payable?: Account };

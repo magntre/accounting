@@ -80,6 +80,15 @@ test('a purchase whose tax rounds to nothing may say whether supply information 
   assert.deepEqual(codes(-3n, [{ ...purchase, amount: '-0.03', tax: 'zero_purchase' }]), ['supply_info']);
 });
 
+test('the sales account is coded as any income account', () => {
+  const chart = [...accounts, account('210', 'sales')];
+  const coded = entry(11500n, [{ ...sale, account: '210' }], { accounts: chart });
+  assert.deepEqual(coded, ['debit 100 11500', 'credit 210 10000', 'credit 820 1500']);
+  assert.deepEqual(codes(11500n, [{ ...sale, account: '610' }], { accounts: chart }), ['account']);
+  const unregistered = { accounts: chart, settings: undefined };
+  assert.deepEqual(entry(11500n, [{ account: '210', amount: '115.00' }], unregistered), ['debit 100 11500', 'credit 210 11500']);
+});
+
 test('each thing that is refused', () => {
   const cases: [bigint, Part[], string, Partial<Given>?][] = [
     [11500n, [{ ...sale, account: '999' }], 'unknown_account'],
@@ -260,7 +269,7 @@ test('a payout into the home account releases what the gateway carried, with its
     return { account: '620', amount, currency, taken, fee, feeAccount: '400', tax: 'exempt' };
   };
   const given = (released: [number, bigint][]) => ({
-    accounts: [...accounts, gateway],
+    accounts: [...accounts, gateway, account('210', 'sales')],
     payouts: { clearing: 'id-830', result: 'id-840', released: new Map(released.map(([index, value]) => [index, { value, short: 0n, now: { foreign: 10n ** 12n, home: 10n ** 12n } }])) },
   });
   const dollarsPaid = from('USD', '1571.40', '1000.00', '30.00');
@@ -297,7 +306,7 @@ test('a payout into the home account releases what the gateway carried, with its
   assert.deepEqual(inCurrencies(157140n, [dollarsPaid], given([[0, 160000n]])).at(-2), 'credit 840 2000 undefined');
   const half = { ...dollarsPaid, amount: '1.00', taken: '0.03', fee: '0.01' };
   assert.deepEqual(inCurrencies(101n, [{ ...half, amount: '1.01' }], given([[0, 152n]])).at(-1), 'debit 400 50 undefined');
-  for (const wrong of [{ account: '200' }, { account: '999' }, { feeAccount: '820' }]) {
+  for (const wrong of [{ account: '200' }, { account: '999' }, { feeAccount: '820' }, { feeAccount: '210' }]) {
     assert.deepEqual(codes(157140n, [{ ...dollarsPaid, ...wrong }], released), ['account']);
   }
   for (const taken of ['abc', '10.005', '']) {
