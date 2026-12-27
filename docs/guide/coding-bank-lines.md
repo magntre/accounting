@@ -120,6 +120,7 @@ When your NZ dollar account paid it, or received its payment, choose it under
 **Account or document**: it is listed with what is open in its own currency.
 Then give two figures: the NZ dollars that left or reached your account, and in
 **Pays in USD** or **Pays in EUR** how much of the invoice or bill that paid.
+It starts as all that is open, so change it for a part payment.
 
 **Show what will be booked** says both amounts, the exchange rate that follows
 from them, and the exchange gain or loss against the value the invoice or bill

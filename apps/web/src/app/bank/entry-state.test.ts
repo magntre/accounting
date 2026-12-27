@@ -211,13 +211,17 @@ test('a line in a locked period is booked on the day that was shown', async () =
   assert.equal(sent.at(-1)![0], '/api/bank/lines/b/coding?bookOn=2026-04-01');
 });
 
-test('what a part pays in another currency is forgotten when another document is chosen', async () => {
-  const { entry, ready } = await opened();
+test('what a part pays in another currency starts as all that is open, and again for another document', async () => {
+  const owed = (id: string, amount: string) => ({ id, kind: 'bill', number: id, party: 'Harbour', outstanding: { amount, currency: 'USD' } });
+  const { entry, ready } = await opened((path) => (path.endsWith('choices') ? [200, { ...choices, foreignDocuments: [owed('u', '146000'), owed('v', '5')] }] : undefined));
   entry.change(0, { pays: { document: 'u', currency: 'USD' } });
+  assert.equal(ready().parts[0]?.settles, '1460.00');
   entry.change(0, { settles: '100' });
   entry.change(0, { pays: { document: 'u', currency: 'USD' }, find: 'Bill US-9' });
   assert.equal(ready().parts[0]?.settles, '100');
   entry.change(0, { pays: { document: 'v', currency: 'EUR' } });
+  assert.equal(ready().parts[0]?.settles, '0.05');
+  entry.change(0, { pays: { account: '4000' } });
   assert.equal(ready().parts[0]?.settles, '');
 });
 
