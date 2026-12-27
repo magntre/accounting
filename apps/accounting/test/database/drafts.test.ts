@@ -1249,7 +1249,7 @@ test('a credit set off against another bill pays it in payable, claims its tax o
   const foreign = (await server.withTenant(mine, (client) =>
     client.query<{ id: string }>("SELECT id FROM documents WHERE number = 'u1'"))).rows[0]!.id;
   const home = await approved('s4', '57500', '7500', party);
-  assert.equal(await codeOf(home, { from: foreign }), 'not-built');
+  assert.equal(await codeOf(home, { from: foreign }), 'not_owed');
 
   const small = await approved('s7', '11500', '1500');
   const offered = async (document: string, may = () => true, now = who.now) =>

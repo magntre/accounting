@@ -167,7 +167,7 @@ money on another bill, it says so under its payments: press **Use it on this
 bill**, pick the credit under **Which credit?** (the only one is picked for
 you), and go on as above.
 
-Both bills are in your books' currency. Each lists the set-off under
+The page offers this for bills in your books' currency. Each lists the set-off under
 **Payments**, with a link to the other, and below zero on the credited one.
 **Take back** there undoes it on both.
 
@@ -207,7 +207,9 @@ is.
 ## Not built yet
 
 - Setting a credit off against another invoice.
-- Setting off, or a refund through a payment gateway, in another currency than
-  your books.
+- Setting off on the page, or a refund through a payment gateway, in another
+  currency than your books. A program can set off two bills in the same other
+  currency ([a set-off](../operator/routes-sales-purchases-and-reports.md#a-set-off)).
+- Setting off between bills in two different currencies.
 - A credit note from the system that sends your invoices. An invoice that
   arrives with one, or with a refund, is still held.

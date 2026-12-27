@@ -35,7 +35,7 @@ currency, and money leaving it gives up part of that value
 ## A credit note on a document in another currency
 
 A credit corrects the sale or purchase, so it takes the rate kept on the invoice
-or bill, never the rate of its own date. Only money moving makes a gain or loss.
+or bill, never the rate of its own date. A credit itself makes no gain or loss.
 
 - The sales or purchases and their GST are taken back at the rate kept on the
   document. That reading of the GST is our own until Inland Revenue confirms it.
@@ -47,6 +47,10 @@ or bill, never the rate of its own date. Only money moving makes a gain or loss.
   as a payment would, so the difference to the money refunded is the gain or
   loss. GST a supplier's credit gives back, and money it moves to other lines,
   are counted for the return at the bill's rate.
+- Money a supplier owes on one bill set off against another in the same currency
+  releases both at their own rates, as a refund and a payment would, so the
+  difference between the two home values is a gain or loss. No money moves, but
+  both balances are settled.
 
 An example with invented rates, in USD for one NZD:
 
