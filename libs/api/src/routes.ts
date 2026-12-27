@@ -1068,6 +1068,7 @@ export type DocumentDetail = DocumentRow & {
     writeOffs?: TaxWriteOffs;
   })[];
   credits: (DocumentCredit & { writeOffs?: TaxWriteOffs })[];
+  setOffs?: { bill: string; number: string; owed: Money }[];
   booking: { state: 'booked' | 'pending' | 'refused' | 'none'; refusal: string | null };
   voided: { at: string; reason: string; booking: DocumentDetail['booking'] } | null;
   history: DocumentEvent[];
