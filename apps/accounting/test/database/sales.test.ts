@@ -397,7 +397,7 @@ test('an invoice and its payments are recorded once, and a number or a payment i
   await server.withTenant(neighbour, async (client) => {
     await client.query(`INSERT INTO books VALUES ($1, 'ledger', 'NZ', 'NZD', 'Pacific/Auckland')`, [neighbour]);
     await client.query(`INSERT INTO accounts (tenant_id, id, code, name, type) VALUES ($1, $2, '200', 'x', 'income')`, [neighbour, account]);
-    const theirDocuments = [['N-1', '2026-07-01', '2026-07-20', 11500], ['N-2', '2026-07-01', null, 100]] as const;
+    const theirDocuments = [['N-1', '2026-07-01', '2026-07-20', 11500], ['N-2', '2026-07-01', null, 100], ['N-3', '2026-07-01', '2026-07-20', -500]] as const;
     for (const [number, date, due, gross] of theirDocuments) {
       const document = randomUUID();
       await client.query(`INSERT INTO documents (tenant_id, id, kind, number, party, document_date, currency, due_date)
@@ -410,7 +410,7 @@ test('an invoice and its payments are recorded once, and a number or a payment i
   assert.ok('date' in theirs);
   assert.deepEqual(
     theirs.receivable!.totals.map(({ owing, count, overdue, overdueCount }) => [owing.amount, count, overdue.amount, overdueCount]),
-    [['11600', 2, '11500', 1]],
+    [['11100', 3, '11500', 1]],
   );
   assert.deepEqual(await owedSummary(server, tenant, (permission) => permission === 'sales.read', new Date('2026-08-01T00:00:00Z')), summary);
 });

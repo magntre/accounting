@@ -1191,8 +1191,6 @@ test('a credit of money paid on a bill gives back the tax claimed beyond what is
 
   const unclaimed = await paidBill('p4', '115000', 'not_held');
   const note = { id: randomUUID(), number: 'PC-5', date: '2027-04-02', reason: 'Returned', lines: [{ line: 1, gross: '23000' }] };
-  const unfit = await addCredit(server, mine, 'bill', unclaimed.id, note, who);
-  assert.equal(typeof unfit === 'object' && unfit.refused[0]!.code, 'not-built');
   const open = await server.withTenant(mine, (client) => duesWithin(client, mine, '2027-04-01', '2027-04-30'));
   const due = open.find((each) => each.documentId === unclaimed.id)!.id;
   const gone = { id: randomUUID(), due, reason: 'No invoice' };

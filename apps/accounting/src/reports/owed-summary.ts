@@ -16,7 +16,7 @@ export type Summed = {
   overdue: string;
 };
 
-const overdue = `"dueDate"::date < $2`;
+const overdue = `"dueDate"::date < $2 AND total::numeric > paid::numeric`;
 
 export const summedOn = `SELECT kind, currency, count(*)::int AS count, sum(total::numeric - paid::numeric)::text AS owing,
     count(*) FILTER (WHERE ${overdue})::int AS "overdueCount",

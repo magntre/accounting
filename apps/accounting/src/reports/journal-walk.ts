@@ -35,9 +35,9 @@ function summed(lines: JournalLine[]): string {
 const endless = (gave: string, account: string, ledgerId: string) =>
   new Error(`the ledger gave ${gave} for account ${account} of ledger ${ledgerId}: the journal was not read`);
 
-type Kept = <Text extends string>(text: Text) => Text;
+export type Kept = <Text extends string>(text: Text) => Text;
 
-function keeper(): Kept {
+export function keeper(): Kept {
   const held = new Map<string, string>();
   return <Text extends string>(text: Text): Text => {
     const found = held.get(text) as Text | undefined;

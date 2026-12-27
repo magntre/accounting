@@ -106,13 +106,13 @@ function unsummed(error: unknown): null {
   throw error;
 }
 
-export type LinesAsked = { code: string; from: string; to: string; page?: string; size?: number; linesOnly?: boolean };
+export type LinesAsked = { code: string; from: string; to: string; page?: string; size?: number };
 
 export async function accountLines(
   database: Database,
   ledger: Reads,
   tenant: string,
-  { code, from, to, page, size = pageLines, linesOnly = false }: LinesAsked,
+  { code, from, to, page, size = pageLines }: LinesAsked,
 ): Promise<AccountLinesPage | Refused> {
   const held = await books(database, tenant, to);
   if ('refused' in held) return held;
@@ -134,7 +134,7 @@ export async function accountLines(
   };
   const sum = () => within(summingLimit, readRange(balance, { from, to }).catch(unsummed)).finally(() => (spent = true));
   const [summed, read] = await Promise.all([
-    linesOnly || page ? null : sum(),
+    page ? null : sum(),
     ledger.listAccountLines(tenant, ledgerId, ledgerAccount, { from_date: from, to_date: to, page_size: size, page_token: page }),
   ]);
   const ours = await postedByEntry(database, tenant, read.lines);

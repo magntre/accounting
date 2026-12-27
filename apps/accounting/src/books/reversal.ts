@@ -110,9 +110,9 @@ export async function insertReversal(
   );
   await client.query(
     `INSERT INTO tax_dues (tenant_id, id, tax_row_id, posting_id, due_date, kind, net, tax, gross, home_net, home_tax,
-       home_gross)
+       home_gross, reduces_id)
      SELECT tenant_id, gen_random_uuid(), tax_row_id, $2, due_date, kind, -net, -tax, -gross, -home_net, -home_tax,
-       -home_gross
+       -home_gross, reduces_id
      FROM tax_dues WHERE tenant_id = $1 AND posting_id = $3`,
     [tenant, id, original.id],
   );
@@ -129,7 +129,7 @@ export async function insertReversal(
 
 async function writtenOff(client: PoolClient, tenant: string, { id }: Original): Promise<Refused | undefined> {
   const { rows } = await client.query<{ id: string }>(
-    `SELECT o.id FROM tax_dues d JOIN tax_write_offs o ON o.tenant_id = d.tenant_id AND o.due_id = d.id
+    `SELECT o.id FROM tax_dues d JOIN tax_write_offs o ON o.tenant_id = d.tenant_id AND o.due_id = coalesce(d.reduces_id, d.id)
      WHERE d.tenant_id = $1 AND d.posting_id = $2 AND ${writeOffStands('d')} ORDER BY o.created_at DESC LIMIT 1`,
     [tenant, id],
   );

@@ -175,13 +175,18 @@ Between two bills in another currency than your books', each gives up the value
 it was booked at, in proportion. The difference between the two is an exchange
 gain or loss, and **What will be booked** shows it before you record.
 
-Not built yet, and refused:
+Money you paid on a line whose GST is still waiting for its tax invoice can be
+credited. What that payment will claim is less by the money and GST credited,
+newest payment first, and it goes into a return only with the payment it lessens.
+Writing the line off afterwards writes off what is left.
 
-- A credit that takes money you have paid on a line whose GST cannot be claimed
-  yet, for want of a tax invoice, or has been written off.
-- The case under [Refunding money already paid](#refunding-money-already-paid)
-  where the GST counted and what the bill keeps under a tax code differ by a
-  cent.
+While the GST of the line is written off, such a credit is refused as
+`not-built`: undo the write-off on the bill, enter the credit note, then write
+off what is left.
+
+Also refused as `not-built` is the case under
+[Refunding money already paid](#refunding-money-already-paid) where the GST
+counted and what the bill keeps under a tax code differ by a cent.
 
 ## What a sales credit note does to the GST return
 

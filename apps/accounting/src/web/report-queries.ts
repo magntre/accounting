@@ -7,7 +7,6 @@ import { ApiError } from './errors.ts';
 export type Params = Record<string, unknown>;
 
 const longestYears = 10;
-export const maxExportLines = 10_000;
 
 export function text(value: unknown, optional = false): string {
   if (value === undefined && optional) return '';
@@ -116,21 +115,4 @@ export function ledgerFailure(error: unknown): unknown {
   if (refusal === 'PAGE_TOKEN_REFUSED') return new ApiError('bad_request', { details: [{ code: 'page_token' }], cause: error });
   const passing: number[] = [status.DEADLINE_EXCEEDED, status.UNAVAILABLE, status.ABORTED, status.RESOURCE_EXHAUSTED];
   return passing.includes(code) ? new ApiError('unavailable', { cause: error }) : error;
-}
-
-export async function everyPage<Page extends { lines: unknown[]; next: string | null }>(
-  read: (page: string | undefined) => Promise<Page>,
-): Promise<Page[]> {
-  const pages: Page[] = [];
-  let held = 0;
-  let next: string | undefined;
-  do {
-    const page = await read(next);
-    pages.push(page);
-    held += page.lines.length;
-    next = page.next ?? undefined;
-    if (held > maxExportLines) throw new ApiError('too_large', { details: [{ code: 'too_many_lines' }] });
-    if (next && !page.lines.length) throw new ApiError('unavailable');
-  } while (next);
-  return pages;
 }

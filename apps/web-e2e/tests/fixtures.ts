@@ -20,6 +20,7 @@ export const test = base.extend<{ expectedProblems: RegExp[]; signsIn: boolean; 
         route.fulfill({ json: { setUp: false, enrolled: false, enrolWithoutCode: false, unlockedUntil: null, waitUntil: null, refusedCodes: null } }),
       );
       await context.route('**/api/summary/layout', (route) => route.fulfill({ json: { widgets: null } }));
+      await context.route('**/api/reports/owed/summary', (route) => route.fulfill({ json: { date: '2026-09-12', receivable: { totals: [] }, payable: { totals: [] } } }));
       context.on('console', (message) => {
         const signedOut = signsIn && !signedIn && message.location().url === sessionUrl && message.text().includes('status of 401');
         if (message.type() === 'error' && !signedOut) problems.push(`console: ${message.text()}`);

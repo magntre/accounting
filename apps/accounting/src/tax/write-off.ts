@@ -11,7 +11,7 @@ import { decimalsOf } from '../money.ts';
 import { refused, type Refused } from '../refusal.ts';
 import { record, type Actor } from '../users/events.ts';
 import { noRole } from './missing-role.ts';
-import { notTakenBack, standingWriteOff } from './written-off.ts';
+import { counted, notTakenBack, standingWriteOff } from './written-off.ts';
 import type { TaxWriteOffs } from '../../../../libs/api/src/routes.ts';
 import { latestSupply, supplyInfoNow } from './supply.ts';
 
@@ -44,7 +44,7 @@ export type Due = {
 export function judgeWriteOff(due: Due): Refused | undefined {
   const no = (code: string, message: string, value?: string) => refused({ code, message, value });
   if (!due.bill || !due.account) return no('not-built', 'only the tax of a bill entered here is written off so far');
-  if (!due.purchase || due.adjustment || due.tax === 0n || due.undone) return no('no_tax', 'there is no tax to claim here');
+  if (!due.purchase || due.adjustment || due.tax <= 0n || due.undone) return no('no_tax', 'there is no tax to claim here');
   if (due.state !== 'booked') return no('not_booked', 'the books have not booked this payment: try again shortly');
   if (due.undoing) return no('not_booked', 'the books have not answered for the undo of its write-off yet: try again shortly');
   if (due.written) return no('written_off', 'this tax is written off already', due.written);
@@ -57,7 +57,10 @@ type Found = Due & { id: string; posting: string; line: number };
 async function duesOf(client: PoolClient, tenant: string, document: string, due: string | null): Promise<Found[]> {
   const { rows } = await client.query<Omit<Found, 'tax'> & { tax: string }>(
     `SELECT d.id, d.posting_id AS posting, t.position AS line,
-       c.kind = 'bill' AS bill, l.account_id AS account, d.home_tax::text AS tax, t.direction = 'purchase' AS purchase, d.kind = 'adjustment' AS adjustment,
+       c.kind = 'bill' AS bill, l.account_id AS account,
+       (d.home_tax + coalesce((SELECT sum(x.home_tax) FROM tax_dues x
+         JOIN postings q ON q.tenant_id = x.tenant_id AND q.id = x.posting_id AND ${counted('q')}
+         WHERE x.tenant_id = d.tenant_id AND x.reduces_id = d.id), 0))::text AS tax, t.direction = 'purchase' AS purchase, d.kind = 'adjustment' AS adjustment,
        p.state, p.reverses_posting_id IS NOT NULL OR NOT ${notTakenBack('p')} AS undone,
        ${supplyInfoNow} AS "supplyInfo",
        EXISTS (SELECT FROM return_items i WHERE i.tenant_id = d.tenant_id AND i.due_id = d.id AND i.released_at IS NULL) AS claimed,
@@ -71,7 +74,7 @@ async function duesOf(client: PoolClient, tenant: string, document: string, due:
      JOIN documents c ON c.tenant_id = t.tenant_id AND c.id = t.document_id
      LEFT JOIN document_lines l ON l.tenant_id = t.tenant_id AND l.document_id = t.document_id AND l.position = t.position
      ${latestSupply('t')}
-     WHERE d.tenant_id = $1 AND c.id = $2 AND ($3::uuid IS NULL OR d.id = $3)
+     WHERE d.tenant_id = $1 AND c.id = $2 AND d.reduces_id IS NULL AND ($3::uuid IS NULL OR d.id = $3)
      ORDER BY t.position, d.id`,
     [tenant, document, due],
   );

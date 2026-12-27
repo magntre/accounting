@@ -1,7 +1,7 @@
-import type { AccountLinesPage, BalanceSheet, Figure, FxPosition, Money, Owed, ProfitAndLoss, TrialBalance, Unsettled } from '../../../../libs/api/src/routes.ts';
+import type { BalanceSheet, Figure, FxPosition, Money, Owed, ProfitAndLoss, TrialBalance, Unsettled } from '../../../../libs/api/src/routes.ts';
 import { writeCsv, type Cell } from '../csv.ts';
 import { formatAmount, knownCurrency } from '../money.ts';
-import type { GeneralLedger } from './general-ledger.ts';
+import type { GeneralLedger, GeneralLedgerLine } from './general-ledger.ts';
 import { ages } from './owed.ts';
 
 type Noted = { unsettled: Unsettled; final: boolean; closedThrough: string | null };
@@ -61,31 +61,6 @@ export function trialBalanceCsv(report: TrialBalance): string {
   );
 }
 
-export function accountLinesCsv(pages: AccountLinesPage[]): string {
-  const { account } = pages[0];
-  const note = notes(pages.at(-1)!, pages.at(-1)!.to);
-  return noted(
-    ['date', 'code', 'name', 'entry', 'entry id', 'currency', 'debit', 'credit', 'note', 'description', 'contact', 'line note'],
-    pages.flatMap(({ lines }) =>
-      lines.map(({ date, key, entryId, description, contact, note: written, documents, debit, credit }) => [
-        date,
-        account.code,
-        account.name,
-        key,
-        entryId,
-        (debit ?? credit)!.currency,
-        amount(debit),
-        amount(credit),
-        note,
-        [description, ...documents.map(({ kind, number, party }) => `${kind} ${number} ${party}`)].filter(Boolean).join('; '),
-        contact ?? '',
-        written ?? '',
-      ]),
-    ),
-    note,
-  );
-}
-
 function importedNote(imported: ProfitAndLoss['imported'], before: string): string {
   const columns = [imported?.amount && 'amount', imported?.earlier && before].filter(Boolean);
   const taken = columns.length ? `${columns.join(' and ')}: from an imported file, not proved against the books` : '';
@@ -93,44 +68,71 @@ function importedNote(imported: ProfitAndLoss['imported'], before: string): stri
   return [taken, left].filter(Boolean).join('; ');
 }
 
-function balanced({ lines }: GeneralLedger): boolean {
-  const net = new Map<string, bigint>();
-  for (const { side, amount, currency } of lines) {
-    net.set(currency, (net.get(currency) ?? 0n) + (side === 'SIDE_DEBIT' ? BigInt(amount) : -BigInt(amount)));
+async function* notedParts(
+  header: string[],
+  chunks: AsyncIterable<GeneralLedgerLine[]>,
+  note: string,
+  row: (line: GeneralLedgerLine) => Cell[],
+): AsyncGenerator<string> {
+  let head = writeCsv(header, []);
+  for await (const lines of chunks) {
+    yield `${head}${writeCsv(header, lines.map(row)).slice(writeCsv(header, []).length)}`;
+    head = '';
   }
-  return [...net.values()].every((left) => !left);
+  if (head) yield noted(header, [], note);
 }
 
-export function generalLedgerCsv(report: GeneralLedger): string {
-  const unbalanced = balanced(report)
+export function accountLinesCsv(report: GeneralLedger): AsyncGenerator<string> {
+  const note = notes(report, report.to);
+  const header = 'date,code,name,entry,entry id,currency,debit,credit,note,description,contact,line note'.split(',');
+  return notedParts(header, report.chunks(), note, (line) => {
+    const written = amount({ amount: line.amount, currency: line.currency });
+    const debit = line.side === 'SIDE_DEBIT';
+    const said = [line.description, ...line.documents.map(({ kind, number, party }) => `${kind} ${number} ${party}`)];
+    return [
+      line.date,
+      line.code,
+      line.name,
+      line.key,
+      line.entryId,
+      line.currency,
+      debit ? written : '',
+      debit ? '' : written,
+      note,
+      said.filter(Boolean).join('; '),
+      line.contact,
+      line.note,
+    ];
+  });
+}
+
+export function generalLedgerCsv(report: GeneralLedger): AsyncGenerator<string> {
+  const unbalanced = report.balanced
     ? ''
     : 'debits and credits differ: the books changed during the export or an entry uses an account outside the chart';
   const piecemeal = 'accounts of the chart only, read separately and not at one moment';
   const note = [notes(report, report.to), piecemeal, unbalanced].filter(Boolean).join('; ');
   const header = 'date,code,name,description,contact,document,debit,credit,currency,home amount,entry id,note,line note';
-  return noted(
-    header.split(','),
-    report.lines.map(({ date, code, name, description, contacts, documents, note: lineNote, side, amount: minor, currency, entryId }) => {
-      const written = amount({ amount: minor, currency });
-      const debit = side === 'SIDE_DEBIT';
-      return [
-        date,
-        code,
-        name,
-        description,
-        contacts,
-        documents,
-        debit ? written : '',
-        debit ? '' : written,
-        currency,
-        currency === report.homeCurrency ? written : '',
-        entryId,
-        note,
-        lineNote,
-      ];
-    }),
-    note,
-  );
+  return notedParts(header.split(','), report.chunks(), note, (line) => {
+    const written = amount({ amount: line.amount, currency: line.currency });
+    const debit = line.side === 'SIDE_DEBIT';
+    const listed = (values: string[]) => [...new Set(values.filter(Boolean))].join('; ');
+    return [
+      line.date,
+      line.code,
+      line.name,
+      line.description,
+      listed([line.contact, ...line.documents.map(({ party }) => party)]),
+      listed(line.documents.map(({ kind, number }) => `${kind} ${number}`)),
+      debit ? written : '',
+      debit ? '' : written,
+      line.currency,
+      line.currency === report.homeCurrency ? written : '',
+      line.entryId,
+      note,
+      line.note,
+    ];
+  });
 }
 
 function statementCsv(

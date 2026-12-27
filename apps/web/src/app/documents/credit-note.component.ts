@@ -10,13 +10,13 @@ import { BookingComponent } from '../bank/booking.component.ts';
 import { movedDay, movedWords } from '../moved-words.ts';
 import { today } from '../reports/report-texts.ts';
 import { API, SESSION } from '../services.ts';
-import { bookingLines, creditWarnings, CreditNoteStore } from './credit-note-state.ts';
+import { bookingLines, creditWarnings, CreditNoteStore, writtenOffSteps } from './credit-note-state.ts';
 import { oneDocument, type Kind } from './documents-api.ts';
 import { documentsProblem, money } from './documents-view.ts';
 import { ChartLinkComponent } from '../chart-link.component.ts';
 
 const wordsOf = {
-  sales: { list: '/sales/invoices', one: 'Invoice', noun: 'invoice', number: 'Credit note number', sold: 'Invoiced', owed: '', refused: '' },
+  sales: { list: '/sales/invoices', one: 'Invoice', noun: 'invoice', number: 'Credit note number', sold: 'Invoiced', owed: '' },
   purchases: {
     list: '/purchases/bills',
     one: 'Bill',
@@ -24,7 +24,6 @@ const wordsOf = {
     number: 'Supplier’s credit note number',
     sold: 'Billed',
     owed: 'The supplier will then owe you',
-    refused: 'Not possible yet: crediting money you have paid on a line whose GST cannot be claimed yet or is written off.',
   },
 } satisfies Record<Kind, Record<string, string>>;
 
@@ -72,9 +71,6 @@ const wordsOf = {
               </tbody>
             </table>
           </fieldset>
-          @if (words.refused) {
-            <p class="muted">{{ words.refused }}</p>
-          }
           <div class="preview" aria-live="polite">
             @let preview = store.preview();
             @if (preview.kind === 'asking') {
@@ -91,7 +87,7 @@ const wordsOf = {
                 <app-notice>{{ warning }}</app-notice>
               }
               <app-booking caption="What will be booked" [entry]="entry(preview.plan)" [decimals]="shown.decimals" />
-              <p class="muted">A credit of {{ figure(preview.plan.gross.amount) }}{{ shown.foreign ? ' ' + shown.currency : '' }}, of which GST is {{ figure(preview.plan.tax.amount) }}.</p>
+              <p class="muted">A credit of {{ figure(preview.plan.gross.amount) }}{{ shown.foreign ? ' ' + shown.currency : '' }}, of which GST is {{ figure(preview.plan.tax.amount) }}{{ shown.foreign ? ' ' + shown.currency : '' }}.</p>
               @if (shown.foreign) {
                 <p class="muted">It is booked at the exchange rate of the {{ words.noun }}, so the credit itself makes no gain or loss.</p>
               }
@@ -102,6 +98,9 @@ const wordsOf = {
           </div>
           @if (store.stopped()) {
             <app-notice wrong>{{ store.stopped() }} <app-chart-link [said]="store.stopped()" /></app-notice>
+            @if (store.stopped().endsWith(steps)) {
+              <a [routerLink]="[words.list, id()]" queryParamsHandling="preserve">Go to the bill</a>
+            }
           }
           @if (store.step() !== 'writing' && preview.kind === 'ready') {
             <div class="asking" role="group" aria-label="Book the credit note">
@@ -178,6 +177,7 @@ export class CreditNoteComponent {
   protected readonly words = wordsOf[this.kind];
   readonly #host = inject<ElementRef<HTMLElement>>(ElementRef);
   readonly #injector = inject(Injector);
+  protected readonly steps = writtenOffSteps;
   protected readonly movedDay = movedDay;
   protected readonly movedWords = movedWords;
   protected readonly problem = documentsProblem;
