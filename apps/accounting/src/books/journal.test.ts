@@ -159,3 +159,28 @@ test('a coded journal is the same only with the same codes', () => {
     assert.equal(sameJournal(held, { ...given, lines: [{ ...lines[0], ...change }, lines[1]] }, 'NZD'), false);
   }
 });
+
+test('a box 9 adjustment is a credit to the tax account, all of it tax', () => {
+  const adjusting = { ...line('800', 'credit', '60.00'), tax: 'input_adjustment' };
+  const lines = [line('400', 'debit', '60.00'), adjusting];
+  const done = judgeJournal({ ...given, lines }, accounts, registered, now);
+  assert.ok(!('refused' in done));
+  assert.deepEqual(done.rows, [
+    { position: 2, direction: 'sale', code: 'input_adjustment', reason: null, supplyInfo: null, net: 0n, tax: 6000n, gross: 6000n },
+  ]);
+  assert.deepEqual(done.lines, [
+    { account: 'id-400', side: 'debit', amount: 6000n },
+    { account: 'id-800', side: 'credit', amount: 6000n },
+  ]);
+  const wrong: [Journal['lines'], string][] = [
+    [[line('400', 'debit', '60.00'), { ...adjusting, account: '610' }], 'account'],
+    [[line('400', 'credit', '60.00'), { ...adjusting, side: 'debit' }], 'tax_code'],
+    [[line('400', 'debit', '60.00'), { ...adjusting, reason: 'x' }], 'tax_code'],
+    [[line('400', 'debit', '60.00'), { ...adjusting, supplyInfo: 'held' }], 'tax_code'],
+    [[line('400', 'debit', '60.00'), { ...adjusting, amount: '0.00' }], 'bad_amount'],
+  ];
+  for (const [changed, code] of wrong) {
+    assert.deepEqual(codes(judgeJournal({ ...given, lines: changed }, accounts, registered, now)), [code]);
+  }
+  assert.deepEqual(codes(judged({ lines })), ['not-registered']);
+});
