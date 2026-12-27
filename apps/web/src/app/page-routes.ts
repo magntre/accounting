@@ -29,6 +29,7 @@ const built: Record<string, Pick<Route, 'loadComponent' | 'data'>> = {
   'bank/lines': { loadComponent: () => import('./bank/lines.component.ts').then((file) => file.BankLinesComponent) },
   'bank/waiting': { loadComponent: () => import('./bank/waiting.component.ts').then((file) => file.WaitingComponent) },
   'tax/return': { loadComponent: () => import('./tax/return.component.ts').then((file) => file.ReturnComponent) },
+  'tax/account': { loadComponent: () => import('./tax/account.component.ts').then((file) => file.TaxAccountComponent) },
   'reports/compare': { loadComponent: () => import('./reports/compare.component.ts').then((file) => file.CompareComponent) },
   'reports/balance-sheet': { loadComponent: () => import('./reports/balance-sheet.component.ts').then((file) => file.BalanceSheetComponent) },
   'reports/owed-by-age': { loadComponent: () => import('./reports/owed.component.ts').then((file) => file.OwedComponent) },

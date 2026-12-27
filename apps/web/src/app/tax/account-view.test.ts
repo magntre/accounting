@@ -1,0 +1,88 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import type { TaxAccountCheck } from '../../../../../libs/api/src/routes.ts';
+import { ApiError, type Api } from '../api.ts';
+import { taxAccountCheck } from './account-api.ts';
+import { reportProblem } from '../reports/report-texts.ts';
+import { accountCheckProblem, accountCheckView } from './account-view.ts';
+
+const nzd = (amount: string) => ({ amount, currency: 'NZD' });
+
+const check: TaxAccountCheck = {
+  date: '2026-03-31',
+  account: { code: '2200', name: 'GST' },
+  balance: nzd('-2350'),
+  opening: nzd('10000'),
+  dues: nzd('147596'),
+  rounding: nzd('0'),
+  coded: nzd('-160446'),
+  movements: [{ date: '2026-03-28', entryId: 'e1', bankLineId: 'l1', description: null, amount: nzd('-160446') }],
+  others: [
+    { date: '2026-02-01', entryId: 'x', key: 'other:1', amount: nzd('500') },
+    { date: '2026-02-02', entryId: 'y', key: 'other:2', amount: { amount: '900', currency: 'USD' } },
+  ],
+  returns: [
+    { period: { start: '2026-01-01', end: '2026-02-28' }, toPay: nzd('147596'), difference: nzd('0'), settled: { date: '2026-03-28', entryId: 'e1' } },
+    { period: { start: '2025-11-01', end: '2025-12-31' }, toPay: nzd('-4000'), difference: nzd('5'), settled: null },
+    { period: { start: '2025-09-01', end: '2025-10-31' }, toPay: nzd('0'), difference: nzd('0'), settled: null },
+  ],
+  pending: { ledger: nzd('1500'), documents: nzd('1500'), difference: nzd('0') },
+  unsettled: { count: 0, postings: [] },
+};
+
+test('the parts add up to the balance, and only NZD lines from elsewhere are counted', () => {
+  const view = accountCheckView(check);
+  assert.equal(view.standing, '23.50 NZD due back from Inland Revenue.');
+  assert.deepEqual(view.parts.at(-1), { label: 'Not from these books', amount: '5.00' });
+  assert.equal(view.balance, '−23.50');
+  assert.deepEqual(view.parts.map((part) => part.amount), ['100.00', '1,475.96', '0.00', '−1,604.46', '5.00']);
+  const sum = [check.opening, check.dues, check.rounding, check.coded, check.others[0]!.amount].reduce((total, { amount }) => total + BigInt(amount), 0n);
+  assert.equal(String(sum), check.balance.amount);
+  assert.deepEqual(view.others.map((row) => row.amount), ['5.00', '9.00 USD']);
+  const yen = { ...check, others: [{ ...check.others[1]!, amount: { amount: '900', currency: 'JPY' } }] };
+  assert.deepEqual(accountCheckView(yen).others.map((row) => row.amount), ['900 JPY, in its smallest unit']);
+  assert.equal(view.movements[0]?.description, 'No description');
+});
+
+test('each return says whether it was paid, and one that is off the books is warned about', () => {
+  const view = accountCheckView(check);
+  assert.deepEqual(view.returns.map((row) => row.paid), ['Paid 28 Mar 2026', 'No refund of this amount yet', 'Nothing to pay']);
+  assert.deepEqual(view.warnings, ['The return to 31 Dec 2025 is for 40.00 NZD due back. What is booked for it as at this day is 40.05 NZD due back. An administrator has to look at it.']);
+  assert.equal(view.pending?.note, 'They match.');
+  const [, refund] = check.returns;
+  const other = accountCheckView({ ...check, returns: [{ ...refund!, difference: nzd('-5'), settled: { date: '2026-01-20', entryId: 'e2' } }] });
+  assert.equal(other.returns[0]?.paid, 'Refunded 20 Jan 2026');
+  assert.match(other.warnings[0]!, /is for 40\.00 NZD due back\. What is booked for it as at this day is 39\.95 NZD due back\./);
+});
+
+test('a difference in unpaid GST and entries booked after a lock are said', () => {
+  const view = accountCheckView({
+    ...check,
+    balance: nzd('100'),
+    pending: { ledger: nzd('1500'), documents: nzd('1400'), difference: nzd('100') },
+    bookedLater: { entries: [{ date: '2026-03-01', bookedOn: '2026-04-02', kind: 'code', amount: nzd('100') }], totals: [nzd('100')] },
+  });
+  assert.equal(view.standing, '1.00 NZD to pay to Inland Revenue.');
+  assert.equal(view.pending?.held, '15.00 NZD in the books, 14.00 NZD on the invoices and bills.');
+  assert.match(view.pending!.note, /^They differ by 1\.00 NZD\./);
+  assert.equal(view.later?.totals, '1.00 NZD');
+  assert.match(view.warnings[0]!, /Something booked after a lock may explain it/);
+  assert.equal(accountCheckView({ ...check, pending: null }).pending, null);
+  assert.equal(view.later?.entries[0]?.bookedOn, '2 Apr 2026');
+});
+
+test('books without a GST account, or with too much in it, are told what to do', () => {
+  const problem = (status: number, code: string) => accountCheckProblem(new ApiError(status, 'refused', '', [{ code }]));
+  assert.equal(problem(400, 'no_role'), 'No account is set for GST yet. An administrator sets it.');
+  assert.match(problem(413, 'too_large'), /Choose an earlier date\.$/);
+  assert.equal(problem(409, 'no_books'), reportProblem(new ApiError(409, 'refused', '', [{ code: 'no_books' }])));
+});
+
+test('an answer that is not the check asked for is not shown', async () => {
+  const answer = (body: unknown) => taxAccountCheck({ get: async () => body } as unknown as Api, check.date);
+  assert.equal((await answer(check)).date, check.date);
+  assert.equal((await answer({ ...check, bookedLater: null })).date, check.date);
+  for (const body of [{ ...check, date: '2026-04-01' }, { ...check, returns: [{ ...check.returns[0], period: { end: '2026-02-28' } }] }, { ...check, returns: [{ ...check.returns[0], settled: {} }] }, { ...check, balance: nzd('1.50') }, undefined]) {
+    await assert.rejects(answer(body), { code: 'bad_answer' });
+  }
+});

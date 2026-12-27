@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import type { TaxReturnFiling, TaxReturnItem, TaxReturnPreview, TaxReturnRecord, TaxReturns } from '../../../libs/api/src/routes.ts';
+import type { TaxReturnFiling, TaxReturnItem, TaxAccountCheck, TaxReturnPreview, TaxReturnRecord, TaxReturns } from '../../../libs/api/src/routes.ts';
 
 const money = (amount: string) => ({ amount, currency: 'NZD' });
 
@@ -38,6 +38,13 @@ const preview: TaxReturnPreview = {
 };
 
 export async function standInTax(page: Page): Promise<void> {
+  const nzd = (amount: string) => ({ amount, currency: 'NZD' });
+  const account: TaxAccountCheck = {
+    date: '2026-03-31', account: { code: '2200', name: 'GST' }, balance: nzd('12500'), opening: nzd('0'), dues: nzd('160096'), rounding: nzd('0'), coded: nzd('-147596'), others: [], pending: { ledger: nzd('1500'), documents: nzd('1500'), difference: nzd('0') }, unsettled: { count: 0, postings: [] },
+    movements: [{ date: '2026-03-28', entryId: 'e1', bankLineId: 'l', description: 'Inland Revenue GST for the two months to February', amount: nzd('-147596') }],
+    returns: [{ period: { start: '2026-01-01', end: '2026-02-28' }, toPay: nzd('147596'), difference: nzd('0'), settled: { date: '2026-03-28', entryId: 'e1' } }],
+  };
+  await page.route('**/api/tax/account?*', (route) => route.fulfill({ json: account }));
   await page.route('**/api/tax/returns/preview', (route) => route.fulfill({ json: preview }));
   const { period, boxes: figures } = preview;
   let recorded: TaxReturns = { returns: [], next: period };

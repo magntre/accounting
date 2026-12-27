@@ -25,7 +25,7 @@ export const menu: readonly Section[] = [
     label: 'Purchases',
     pages: [page('purchases', 'bills', 'Bills'), page('purchases', 'contacts', 'Contacts')],
   },
-  { id: 'tax', label: 'Tax', pages: [page('tax', 'return', 'GST return')] },
+  { id: 'tax', label: 'Tax', pages: [page('tax', 'return', 'GST return'), { path: 'tax/account', label: 'GST account check', permission: 'tax.returns.read' }] },
   {
     id: 'reports',
     label: 'Reports',
