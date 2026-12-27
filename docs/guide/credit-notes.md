@@ -280,9 +280,11 @@ which. A bill still waiting to be booked takes a credit note, as it takes a
 payment. A chart without a payable or tax pending account, or
 without a tax account where the credit adjusts GST, is `no_role`.
 
-A bill with a credit note cannot be voided, and a credit note cannot be undone,
-so check it before you send it. A payment whose GST a credit note adjusted
-or moved cannot be undone either.
+A bill with a credit note cannot be voided until the credit note is undone. The
+pages have no button for that yet: a program sends
+`POST /api/purchases/bills/{id}/credits/{id of the credit note}/undo`, or the
+same under `/api/sales/invoices/` for your own credit note. A payment whose GST a
+credit note adjusted or moved cannot be undone.
 
 Not built yet, and refused as `not-built`:
 

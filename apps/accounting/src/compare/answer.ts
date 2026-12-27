@@ -18,7 +18,7 @@ const entries = `
   LEFT JOIN bank_matches m ON m.tenant_id = o.tenant_id AND m.posting_id = o.id AND m.leg = 1
   LEFT JOIN bank_lines b ON b.tenant_id = m.tenant_id AND b.id = m.line_id
   LEFT JOIN journals j ON j.tenant_id = o.tenant_id AND j.posting_id = o.id
-  LEFT JOIN credit_notes n ON n.tenant_id = p.tenant_id AND n.posting_id = p.id
+  LEFT JOIN credit_notes n ON n.tenant_id = p.tenant_id AND n.posting_id = o.id
   LEFT JOIN sent s ON s.external_id = o.external_id
   LEFT JOIN documents d ON d.tenant_id = p.tenant_id AND d.id = coalesce(n.document_id, s.id)
   WHERE p.tenant_id = $1 AND p.id = ANY($2::uuid[])`;
