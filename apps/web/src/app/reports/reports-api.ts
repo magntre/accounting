@@ -1,7 +1,7 @@
 import { ApiError, type Api } from '../api.ts';
 import { ages } from './owed-view.ts';
 import { dayAsked } from './report-texts.ts';
-import { routes, type AccountBalance, type AccountLine, type AccountLinesPage, type BalanceSheet, type Figure, type FxPosition, type FxPositionRow, type Money, type Owed, type OwedDocument, type OwedSide, type ProfitAndLoss, type StatementLine, type StatementSection, type TrialBalance, type TrialBalanceAccount, type TrialBalanceTotal, type Unconverted } from '../../../../../libs/api/src/routes.ts';
+import { routes, type AccountBalance, type AccountLine, type AccountLinesPage, type BalanceSheet, type Converted, type Figure, type FxPosition, type FxPositionRow, type Money, type Owed, type OwedDocument, type OwedSide, type ProfitAndLoss, type StatementLine, type StatementSection, type TrialBalance, type TrialBalanceAccount, type TrialBalanceTotal, type Unconverted } from '../../../../../libs/api/src/routes.ts';
 
 const isMoney = (value: Money | undefined, currency: string) => typeof value?.amount === 'string' && /^-?\d{1,30}$/.test(value.amount) && value.currency === currency;
 
@@ -95,6 +95,9 @@ const isSection = (section: StatementSection, currency: string) =>
 const isUnconverted = (row: Unconverted) =>
   typeof row?.code === 'string' && typeof row.name === 'string' && typeof row.currency === 'string' && isPlaces(row.decimals) && [row.debit, row.credit].every((money) => money === null || isMoney(money, row.currency));
 
+const isConverted = (row: Converted, home: string) =>
+  isUnconverted(row) && isMoney(row.value, home) && typeof row.rate === 'string' && !!dayAsked(row.rateDate) && (row.quote === 'home_per_foreign' || row.quote === 'foreign_per_home');
+
 const isProfit = (body: Partial<ProfitAndLoss>, { from, to }: ProfitAsked) => {
   const currency = body.currency;
   return (
@@ -142,6 +145,8 @@ const isSheet = (body: Partial<BalanceSheet>, { date }: SheetAsked) => {
     Array.isArray(body.sections) &&
     body.sections.every((section) => isSection(section, currency)) &&
     isFigure(body.difference, currency) &&
+    Array.isArray(body.converted) &&
+    body.converted.every((row) => isConverted(row, currency)) &&
     Array.isArray(body.unconverted) &&
     body.unconverted.every(isUnconverted)
   );
