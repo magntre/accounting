@@ -30,6 +30,12 @@ keep it for seven years or more.
   requests, and is cut off when it is slower than 64 KiB a second.
 - A download is read from the database a MiB at a time, so a slow reader holds
   no whole file in the server.
+- A PDF of a bill or an invoice is shown beside it (2026-12-28). The page
+  fetches the file, checks its first bytes and frames a blob address of type
+  `application/pdf`, so the page policy allows `frame-src blob:`. The blob has
+  the page's origin and none of the file route's headers, and the frame has no
+  sandbox, which would stop the browser's PDF viewer. So a PDF relies on that
+  viewer keeping the file's scripts from the page.
 
 ## Consequences
 

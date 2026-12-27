@@ -54,6 +54,7 @@ export function securityHeaders(nonce: string, forms = false): Record<string, st
       "img-src 'self' data:",
       "font-src 'self'",
       "connect-src 'self'",
+      'frame-src blob:',
       "form-action 'self'",
       "frame-ancestors 'none'",
       "base-uri 'none'",
