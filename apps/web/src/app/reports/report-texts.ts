@@ -74,6 +74,9 @@ export function positionProblem(error: ApiError): string {
 
 export function reportProblem(error: ApiError, chosen = true): string {
   const refused = (given: string) => error.details.some(({ code }) => code === given);
+  if (refused('too_many_months')) return 'A column for each month covers at most 12 months. Choose a shorter period.';
+  if (refused('too_large_for_months')) return 'The books are too large for a column for each month. Untick it and press Show.';
+  if (refused('no_months_in_imported_year')) return 'An imported year has no figures for each month. Untick the column for each month and press Show.';
   if (refused('no_books')) return 'The books are not set up yet.';
   if (refused('no_account')) return 'There is no account with this code.';
   if (refused('date')) return 'This is not a date the books can use. Choose another date.';
