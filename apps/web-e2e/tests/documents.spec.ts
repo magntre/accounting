@@ -1,4 +1,5 @@
-import { draft, draftBill } from './drafts.ts';
+import { draft, draftBill, plan } from './drafts.ts';
+import { journalChoices } from './journals.ts';
 import { expect, test } from './fixtures.ts';
 
 test.use({ baseURL: 'https://accounting:8443' });
@@ -78,6 +79,56 @@ test('an invoice opens from its row by keyboard, to its lines and payments', asy
   await expect(page).toHaveURL(`/sales/invoices/${invoice.id}?show=all&search=1042`);
   await page.getByRole('main').getByRole('link', { name: 'Invoices' }).press('Enter');
   await expect(page).toHaveURL('/sales/invoices?show=all&search=1042');
+});
+
+test('a bill in US dollars is entered by keyboard and saved as a draft', async ({ page }) => {
+  await draftBill(page);
+  const saved: Record<string, unknown>[] = [];
+  await page.route('**/api/journals/choices*', (route) => route.fulfill({ json: journalChoices }));
+  await page.route('**/api/contacts?*', (route) => route.fulfill({ json: { contacts: [], next: null } }));
+  await page.route('**/api/purchases/bills?*', (route) => route.fulfill({ json: { documents: [], next: null } }));
+  await page.route('**/api/purchases/bills', (route) => route.fulfill({ json: { documents: [], next: null } }));
+  await page.route('**/api/purchases/drafts', (route) => {
+    saved.push(route.request().postDataJSON() as Record<string, unknown>);
+    return route.fulfill({ json: { ...saved[0], revision: 1 } });
+  });
+  await page.route(/\/api\/purchases\/drafts\/[0-9a-f-]+$/, (route) => route.fulfill({ json: { ...saved[0], revision: 1, repeated: false } }));
+  await page.route(/\/api\/purchases\/drafts\/[0-9a-f-]+\/approve\/plan$/, (route) => route.fulfill({ json: plan }));
+  await page.goto('/purchases/bills');
+
+  await page.getByRole('link', { name: 'New bill' }).press('Enter');
+  await expect(page.getByRole('heading', { name: 'New bill' })).toBeVisible();
+  await page.getByLabel('Supplier', { exact: true }).pressSequentially('Cloud Tools');
+  await page.getByLabel('Bill number').fill('CT-7');
+  await page.getByLabel('Bill date').fill('2026-07-03');
+  await page.getByLabel('Currency').selectOption('USD');
+  await page.getByLabel('Account').selectOption('4000');
+  await page.getByLabel('GST code').selectOption('outside');
+  await page.getByLabel('Amount').fill('1,200.50');
+  await expect(page.getByText('Total USD 1,200.50')).toBeVisible();
+  await page.getByLabel('Amount').press('Enter');
+
+  await expect(page.getByRole('heading', { name: 'Draft bill CT-7 Cloud Tools' })).toBeVisible();
+  expect(saved).toMatchObject([{ currency: 'USD', supplier: 'Cloud Tools', lines: [{ account: '4000', amount: '120050', taxCode: 'outside' }] }]);
+});
+
+test('a saved draft is changed by keyboard', async ({ page }) => {
+  await draftBill(page);
+  const changes: unknown[] = [];
+  await page.route('**/api/journals/choices*', (route) => route.fulfill({ json: journalChoices }));
+  await page.route(`**/api/purchases/drafts/${draft.id}`, (route) => {
+    if (route.request().method() === 'POST') changes.push(route.request().postDataJSON());
+    return route.fulfill({ json: { ...draft, repeated: false } });
+  });
+  await page.goto(`/purchases/bills/drafts/${draft.id}`);
+
+  await page.getByRole('link', { name: 'Change it' }).press('Enter');
+  await expect(page.getByRole('heading', { name: 'Change a draft bill' })).toBeVisible();
+  await page.getByLabel('Note').fill('Paid by card');
+  await page.getByLabel('Note').press('Enter');
+
+  await expect(page).toHaveURL(`/purchases/bills/drafts/${draft.id}`);
+  expect(changes).toMatchObject([{ revision: draft.revision, supplier: draft.supplier, note: 'Paid by card' }]);
 });
 
 test('a draft bill is approved and then voided by keyboard', async ({ page }) => {
@@ -161,6 +212,76 @@ test('a bill is paid from other money and taken back by keyboard', async ({ page
 
   await page.getByRole('button', { name: 'Take back' }).press('Enter');
   await expect(page.getByRole('button', { name: 'Keep it' })).toBeFocused();
+  await page.getByRole('button', { name: 'Take it back' }).press('Enter');
+  await expect(page.getByText('No payments yet.')).toBeVisible();
+});
+
+test('a supplier’s credit is set off against another bill by keyboard', async ({ page }) => {
+  const other = '1f0c0000-0000-4000-8000-000000000031';
+  let used = false;
+  await page.route('**/api/session', (route) => route.fulfill({ json: { user: { name: 'Robin Vale' }, permissions: ['purchases.bills.pay', 'bank.coding.undo'], currency: 'NZD', decimals: 2, timeZone: 'Pacific/Auckland' } }));
+  await page.route(`**/api/purchases/bills/${invoice.id}`, (route) => route.fulfill({
+    json: {
+      ...detail,
+      owing: money(used ? '0' : '-23000'),
+      actions: ['undo_payment'],
+      payments: used ? [{ date: '2026-07-15', amount: money('-23000'), from: 'other', id: other, booked: 'booked', bankLine: null, refusal: null, setOff: { bill: other, number: 'S-88' } }] : [],
+    },
+  }));
+  await page.route('**/api/purchases/bills?*', (route) => route.fulfill({ json: { documents: [{ ...invoice, id: other, number: 'S-88', owing: money('57500') }], next: null } }));
+  await page.route(`**/api/purchases/bills/${other}/set-offs**`, (route) => {
+    used = !route.request().url().includes('dryRun');
+    const line = (code: string, name: string, side: string) => ({ code, name, side, amount: money('23000') });
+    return route.fulfill({ json: used ? {} : { date: '2026-07-15', entry: [line('800', 'Accounts payable', 'debit'), line('800', 'Accounts payable', 'credit')], tax: [] } });
+  });
+  await page.route(`**/api/purchases/bills/${invoice.id}/paid-other/${other}/undo`, (route) => {
+    used = false;
+    return route.fulfill({ json: {} });
+  });
+  await page.goto(`/purchases/bills/${invoice.id}`);
+
+  await page.getByRole('button', { name: 'Use it on another bill' }).press('Enter');
+  await expect(page.getByLabel('Which bill?')).toBeFocused();
+  await page.getByLabel('Which bill?').selectOption(other);
+  await expect(page.getByLabel('Amount to use')).toHaveValue('230.00');
+  await expect(page.getByRole('table', { name: 'What will be booked' })).toContainText('Accounts payable');
+  await page.getByRole('button', { name: 'Record the set-off' }).press('Enter');
+  await expect(page.getByRole('link', { name: 'bill S-88' })).toBeVisible();
+  await page.getByRole('button', { name: 'Take back' }).press('Enter');
+  await expect(page.getByText('It is undone on both bills')).toBeVisible();
+  await page.getByRole('button', { name: 'Take it back' }).press('Enter');
+  await expect(page.getByRole('button', { name: 'Use it on another bill' })).toBeVisible();
+});
+
+test('a refund of money owed back is recorded on the invoice and taken back', async ({ page }) => {
+  await draftBill(page);
+  await page.route('**/api/session', (route) => route.fulfill({ json: { user: { name: 'Robin Vale' }, permissions: ['sales.credits.write', 'bank.coding.undo'], currency: 'NZD', decimals: 2, timeZone: 'Pacific/Auckland' } }));
+  const payments: unknown[] = [];
+  await page.route(`**/api/sales/invoices/${owedBill}`, (route) => route.fulfill({
+    json: { ...detail, id: owedBill, payments, voided: null, owing: { amount: payments.length ? '0' : '-5000', currency: 'NZD' }, actions: payments.length ? ['undo_payment'] : ['refund'] },
+  }));
+  await page.route('**/api/journals/choices', (route) => route.fulfill({
+    json: { registered: true, taxCodes: [], accounts: [{ code: '620', name: 'Card clearing', type: 'asset', role: 'gateway_clearing' }] },
+  }));
+  await page.route(`**/api/sales/invoices/${owedBill}/refunds`, (route) => {
+    const { id, date } = route.request().postDataJSON() as { id: string; date: string };
+    payments.push({ id, date, amount: { amount: '-5000', currency: 'NZD' }, from: 'other', booked: 'booked', bankLine: null, refusal: null });
+    return route.fulfill({ json: { id } });
+  });
+  await page.route(`**/api/sales/invoices/${owedBill}/refunds/*/undo`, (route) => {
+    payments.length = 0;
+    return route.fulfill({ json: { id: owedBill } });
+  });
+  await page.goto(`/sales/invoices/${owedBill}`);
+
+  await page.getByRole('button', { name: 'Record a refund' }).press('Enter');
+  await page.getByLabel('Out of which account?').selectOption('620');
+  await expect(page.getByLabel('Amount paid back')).toHaveValue('50.00');
+  await page.getByRole('button', { name: 'Record the refund' }).press('Enter');
+  await expect(page.getByRole('table', { name: 'Payments' })).toContainText('Refund through a gateway');
+
+  await page.getByRole('button', { name: 'Take back' }).press('Enter');
+  await expect(page.getByText('Take back this refund of 50.00?')).toBeVisible();
   await page.getByRole('button', { name: 'Take it back' }).press('Enter');
   await expect(page.getByText('No payments yet.')).toBeVisible();
 });
@@ -307,7 +428,7 @@ test('a credit note is shown, asked about and booked by keyboard', async ({ page
   await page.route('**/api/session', (route) => route.fulfill({ json: { user: { name: 'Robin Vale' }, currency: 'NZD', decimals: 2, timeZone: 'Pacific/Auckland' } }));
   await page.route(`**/api/sales/invoices/${invoice.id}`, (route) => route.fulfill({ json: { ...detail, actions: ['credit'], credits: booked.length ? [note] : [] } }));
   await page.route(`**/api/sales/invoices/${invoice.id}/credits/plan`, (route) =>
-    route.fulfill({ json: { entries: [{ account: { code: '4000', name: 'Sales' }, side: 'debit', amount: money('2000') }], gross: money('2300'), tax: money('300'), warnings: [] } }),
+    route.fulfill({ json: { entries: [{ account: { code: '4000', name: 'Sales' }, side: 'debit', amount: money('2000') }], gross: money('2300'), tax: money('300'), warnings: [{ code: 'likely_credit', value: 'CN-6', message: '' }] } }),
   );
   await page.route(`**/api/sales/invoices/${invoice.id}/credits`, (route) => {
     booked.push(route.request().postDataJSON());
@@ -324,6 +445,7 @@ test('a credit note is shown, asked about and booked by keyboard', async ({ page
   const keep = page.getByRole('button', { name: 'Keep editing' });
   await expect(keep).toBeFocused();
   await expect(page.getByRole('table', { name: 'What will be booked' })).toContainText('4000 Sales');
+  await expect(page.getByText('Credit note CN-6 of this invoice has the same lines and amounts.')).toBeVisible();
   await keep.press('Enter');
   await expect(page.getByRole('button', { name: 'Book the credit note' })).toBeFocused();
   expect(booked).toEqual([]);
@@ -332,6 +454,31 @@ test('a credit note is shown, asked about and booked by keyboard', async ({ page
   await expect(page.getByRole('table', { name: 'Credit notes' })).toContainText('On its way to the ledger');
   await expect(page).toHaveURL(`/sales/invoices/${invoice.id}`);
   expect(booked).toMatchObject([{ number: note.number, reason: note.reason, date: note.date, lines: [{ line: 1, gross: '2300' }] }]);
+});
+
+test('a supplier’s credit note of money paid is booked on the bill', async ({ page }) => {
+  const booked: unknown[] = [];
+  const paid = { ...detail, paid: money('115000'), owing: money('0'), actions: ['credit'] };
+  await page.route('**/api/session', (route) => route.fulfill({ json: { user: { name: 'Robin Vale' }, currency: 'NZD', decimals: 2, timeZone: 'Pacific/Auckland' } }));
+  await page.route(`**/api/purchases/bills/${invoice.id}`, (route) => route.fulfill({ json: paid }));
+  await page.route(`**/api/purchases/bills/${invoice.id}/credits/plan`, (route) =>
+    route.fulfill({ json: { entries: [{ account: { code: '800', name: 'Accounts payable' }, side: 'debit', amount: money('2300') }], gross: money('2300'), tax: money('300'), warnings: [] } }),
+  );
+  await page.route(`**/api/purchases/bills/${invoice.id}/credits`, (route) => {
+    booked.push(route.request().postDataJSON());
+    return route.fulfill({ json: {} });
+  });
+  await page.goto(`/purchases/bills/${invoice.id}`);
+
+  await page.getByRole('link', { name: 'Enter a credit note' }).click();
+  await page.getByRole('textbox', { name: 'Supplier’s credit note number' }).fill('S-7');
+  await page.getByRole('textbox', { name: 'Why is the credit given?' }).fill('Two trays returned');
+  await page.getByRole('textbox', { name: 'Credit on line 1' }).fill('23');
+  await page.getByRole('button', { name: 'Book the credit note' }).click({ delay: 200 });
+  await expect(page.getByText('The supplier will then owe you 23.00 NZD.')).toBeVisible();
+  await page.getByRole('button', { name: 'Book it' }).click();
+  await expect(page).toHaveURL(`/purchases/bills/${invoice.id}`);
+  expect(booked).toMatchObject([{ number: 'S-7', lines: [{ line: 1, gross: '2300' }] }]);
 });
 
 test('an attached file stands beside the bill, another can be picked, and hiding it is remembered', async ({ page }) => {
@@ -397,4 +544,59 @@ test('a draft takes its first file and gives it up again only after being asked'
   await page.getByRole('button', { name: 'Remove it' }).press('Enter');
   await expect(page.getByRole('heading', { name: 'Files' })).toBeHidden();
   await expect(attach).toBeFocused();
+});
+
+test('GST of a paid bill is written off, undone and then claimed by keyboard', async ({ page }) => {
+  const due = '1f0c0000-0000-4000-8000-000000000021';
+  const tax = { line: 1, amount: money('1500'), decimals: 2 };
+  let written: { id: string; reason: string } | undefined;
+  let held = false;
+  let waiting = false;
+  await page.route('**/api/session', (route) => route.fulfill({ json: { user: { name: 'Robin Vale' }, permissions: ['purchases.bills.pay', 'bank.coding.undo'], currency: 'NZD', decimals: 2, timeZone: 'Pacific/Auckland' } }));
+  await page.route(`**/api/purchases/bills/${invoice.id}`, (route) => route.fulfill({
+    json: {
+      ...detail,
+      actions: held ? [] : ['supply_information'],
+      payments: [{
+        date: '2026-07-10', amount: money('11500'), from: 'other', booked: 'booked', bankLine: null, refusal: null,
+        writeOffs: written
+          ? { writable: [], written: [{ ...tax, ...written, day: '2026-07-31', booked: waiting ? 'pending' : 'booked', refusal: null, undoable: true }] }
+          : { writable: held ? [] : [{ ...tax, due }], written: [] },
+      }],
+    },
+  }));
+  await page.route(`**/api/purchases/bills/${invoice.id}/write-off`, (route) => {
+    written = route.request().postDataJSON() as { id: string; reason: string };
+    waiting = true;
+    return route.fulfill({ json: { id: written.id } });
+  });
+  await page.route(`**/api/purchases/bills/${invoice.id}/write-off/*/undo`, (route) => {
+    written = undefined;
+    return route.fulfill({ json: {} });
+  });
+  await page.route(`**/api/bills/${invoice.id}/supply-info`, (route) => {
+    held = true;
+    return route.fulfill({ json: { documentId: invoice.id, ...(route.request().postDataJSON() as { heldOn: string }) } });
+  });
+  await page.goto(`/purchases/bills/${invoice.id}`);
+
+  await page.getByRole('button', { name: 'Write off GST' }).press('Enter');
+  const reason = page.getByRole('textbox', { name: 'Why will it not be claimed?' });
+  await expect(reason).toBeFocused();
+  await reason.fill('The supplier has closed');
+  await reason.press('Enter');
+  await expect(page.getByText('written off on 31 Jul, on its way to the ledger')).toBeVisible();
+  waiting = false;
+  await expect(page.getByText('written off on 31 Jul: The supplier has closed')).toBeVisible();
+
+  await expect(page.getByText('This cannot be taken back while GST it counts is written off')).toBeVisible();
+  await page.getByRole('button', { name: 'Undo write-off' }).press('Enter');
+  await page.getByRole('button', { name: 'Undo it' }).press('Enter');
+  await expect(page.getByRole('button', { name: 'Write off GST' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'I have the tax invoice for this bill' }).press('Enter');
+  await expect(page.getByLabel('The day you got the tax invoice')).toBeFocused();
+  await page.getByRole('button', { name: 'Record it' }).press('Enter');
+  await expect(page.getByText('Tax invoice recorded. The GST is claimed')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'I have the tax invoice for this bill' })).toHaveCount(0);
 });

@@ -1,4 +1,4 @@
-import type { BillRepeatFields } from '../../../../../libs/api/src/routes.ts';
+import type { BillDraftLine, BillRepeatFields } from '../../../../../libs/api/src/routes.ts';
 import { formatFigure } from '../../../../../libs/web/src/format.ts';
 import { typedAmount } from '../bank/parts-draft.ts';
 import type { JournalChoices } from '../journals/journals-api.ts';
@@ -96,13 +96,11 @@ export function fromBill(bill: DocumentDetail, decimals: number, today: string):
 
 const wholeIn = (text: string, least: number, most: number) => (/^\d{1,3}$/.test(text.trim()) && Number(text) >= least && Number(text) <= most ? Number(text) : undefined);
 
-const mostMinor = 10n ** 15n;
+export const mostMinor = 10n ** 15n;
 
-export function fieldsFrom(text: RepeatText, choices: Choices, decimals: number): BillRepeatFields | string {
-  const supplier = text.supplier.trim();
-  if (!supplier) return 'Say who the supplier is.';
-  const lines: BillRepeatFields['lines'] = [];
-  for (const [index, line] of text.lines.entries()) {
+export function linesFrom(typed: readonly LineText[], choices: Choices, decimals: number): BillDraftLine[] | string {
+  const lines: BillDraftLine[] = [];
+  for (const [index, line] of typed.entries()) {
     const at = `Line ${index + 1}:`;
     if (!choices.accounts.some(({ code }) => code === line.account)) return `${at} choose an account.`;
     if (choices.registered && !choices.taxCodes.some(({ code }) => code === line.taxCode)) return `${at} choose a GST code.`;
@@ -110,6 +108,14 @@ export function fieldsFrom(text: RepeatText, choices: Choices, decimals: number)
     if (!amount || amount >= mostMinor || amount <= -mostMinor) return `${at} write an amount that is not zero, with no more decimals than the currency has.`;
     lines.push({ description: line.description.trim() || null, account: line.account, amount: String(amount), ...(choices.registered ? { taxCode: line.taxCode, tax: line.tax } : { taxCode: null, tax: null }) });
   }
+  return lines;
+}
+
+export function fieldsFrom(text: RepeatText, choices: Choices, decimals: number): BillRepeatFields | string {
+  const supplier = text.supplier.trim();
+  if (!supplier) return 'Say who the supplier is.';
+  const lines = linesFrom(text.lines, choices, decimals);
+  if (typeof lines === 'string') return lines;
   const everyMonths = wholeIn(text.everyMonths, 1, 120);
   if (everyMonths === undefined) return 'Every how many months: a whole number from 1 to 120.';
   if (!text.first) return 'Say the date of the first one.';

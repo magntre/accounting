@@ -360,7 +360,9 @@ test('an invoice and its payments are recorded once, and a number or a payment i
   await ledger.settle(extra, { state: 'refused', refusal: 'PERIOD_LOCKED' });
   const open = await server.withTenant(tenant, async (client) => (await client.query(openOn, [tenant, '2026-07-09'])).rows);
   const covered = open.find(({ id }) => id === item);
-  assert.deepEqual([covered?.paid, covered?.notBooked], ['65000', '15000']);
+  assert.equal(covered, undefined);
+  const kept = (await listItems(server, tenant)).find(({ number }) => number === 'INV-8')!;
+  assert.deepEqual([kept.paid, kept.unbooked], ['65000', '15000']);
   const [sold] = await inTenant(`SELECT id FROM postings WHERE kind = 'invoice' AND external_id = '${keyOf('inv', 'i1')}'`);
   await ledger.settle(sold!.id, { state: 'refused', refusal: 'PERIOD_LOCKED' });
   const said = await server.withTenant(tenant, async (client) => (await listRefused(client, tenant)).bookings.map(({ what }) => what));
@@ -369,7 +371,7 @@ test('an invoice and its payments are recorded once, and a number or a payment i
   assert.ok(said.includes('Reversal of bank line: x'), said.join('; '));
   const dueDates = (rows: { number: string; dueDate: string | null }[]) =>
     ['INV-8', 'INV-12'].map((number) => rows.find((row) => row.number === number)?.dueDate);
-  assert.deepEqual(dueDates(open), ['2026-08-15', '2026-07-31']);
+  assert.deepEqual(dueDates(open), [undefined, '2026-07-31']);
   assert.deepEqual(dueDates(await listItems(server, tenant)), ['2026-08-15', '2026-07-31']);
 
   const rows = await server.withTenant(tenant, async (client) => (await client.query(openOn, [tenant, '2026-08-01'])).rows);

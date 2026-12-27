@@ -30,11 +30,13 @@ export const routes = {
   codingPlan: 'api/bank/lines/:line/coding/plan',
   coding: 'api/bank/lines/:line/coding',
   codingUndo: 'api/bank/lines/:line/coding/undo',
+  codingSupplyInfo: 'api/bank/lines/:line/coding/supply-info',
   codingProposal: 'api/bank/lines/:line/coding/proposal',
   proposals: 'api/proposals',
   proposalConfirm: 'api/proposals/:proposal/confirm',
   proposalReject: 'api/proposals/:proposal/reject',
   billSupplyInfo: 'api/bills/:id/supply-info',
+  billSupplyInfoWithdraw: 'api/bills/:id/supply-info/withdraw',
   heldLine: 'api/bank/lines/:line/held',
   bankLineFiles: 'api/bank/lines/:line/files',
   bankLineFileRemove: 'api/bank/lines/:line/files/:file/remove',
@@ -55,6 +57,7 @@ export const routes = {
   purchaseBill: 'api/purchases/bills/:id',
   purchaseBillVoid: 'api/purchases/bills/:id/void',
   purchaseBillPaidOther: 'api/purchases/bills/:id/paid-other',
+  purchaseBillSetOffs: 'api/purchases/bills/:id/set-offs',
   salesInvoiceRefunds: 'api/sales/invoices/:id/refunds',
   salesInvoiceRefundUndo: 'api/sales/invoices/:id/refunds/:payment/undo',
   purchaseBillPaidOtherUndo: 'api/purchases/bills/:id/paid-other/:payment/undo',
@@ -394,7 +397,8 @@ export type CodingPlan = {
   rate: AppliedRate | null;
   entry: EntryLineView[];
   tax: { row: number; code: string; net: Money; tax: Money; gross: Money }[];
-  paid: { row: number; kind: 'invoice' | 'bill'; number: string; amount: Money; tax: Money }[];
+  paid: { row: number; kind: 'invoice' | 'bill'; number: string; amount: Money; tax: Money; exchange?: Money }[];
+  exchange?: Money;
   contact: { id: string | null; name: string } | null;
   note: string | null;
   warnings: string[];
@@ -428,7 +432,7 @@ export type WaitingProposal = {
   expires: string;
   line: { id: string; account: string; date: string; amount: Money; decimals: number; description: string };
   coding: CodingPlan | null;
-  problems: { code: string; row?: number }[];
+  problems: { code: string; row?: number; value?: string }[];
 };
 
 export type WaitingProposals = { proposals: WaitingProposal[] };
@@ -444,12 +448,18 @@ export type LineCoding = {
     note: string | null;
     entry: EntryLineView[];
     undo: { state: CodingState; refusal: string | null } | null;
+    supplyWanted?: true;
   } | null;
 };
 
 export type SupplyInfoRequest = { heldOn: string };
 
 export type SupplyInfoHeld = { documentId: string; heldOn: string };
+export type SupplyInfoWithdrawn = { documentId: string };
+
+export type CodingSupplyInfoRequest = { key: string; heldOn: string };
+
+export type CodingSupplyInfoHeld = { bankLineId: string; heldOn: string };
 
 export type CodingUndoRequest = { key: string };
 
@@ -767,6 +777,7 @@ export type TaxReturnItem = {
   bankLineId: string | null;
   description: string | null;
   document: { id: string; kind: string; number: string; party: string } | null;
+  supplyWanted?: true;
 };
 
 export type TaxLateChoice = { periodEnd: string; include: boolean; reason?: string };
@@ -989,6 +1000,7 @@ export type DocumentPayment = {
   amount: Money;
   from: 'bank' | 'sender' | 'other';
   id?: string;
+  setOff?: { bill: string; number: string | null };
   booked: 'booked' | 'pending' | 'not_booked' | 'reversed';
   undoing?: true;
 };
@@ -997,14 +1009,15 @@ export type DocumentCredit = {
   id: string;
   number: string;
   date: string;
+  received?: string;
   reason: string;
   amount: Money;
   tax: Money;
   booked: 'booked' | 'pending' | 'not_booked';
 };
 
-export type CreditNoteFields = { id: string; number: string; date: string; reason: string; lines: { line: number; gross: string }[] };
-export type CreditPlanFields = Pick<CreditNoteFields, 'date' | 'lines'>;
+export type CreditNoteFields = { id: string; number: string; date: string; received?: string; reason: string; lines: { line: number; gross: string }[] };
+export type CreditPlanFields = Pick<CreditNoteFields, 'date' | 'received' | 'lines'>;
 export type CreditPlan = {
   entries: { account: { code: string; name: string }; side: 'debit' | 'credit'; amount: Money }[];
   gross: Money;
@@ -1038,11 +1051,27 @@ export type DocumentEvent = {
     | 'paid'
     | 'payment_undone'
     | 'credited'
-    | 'supply_information' | 'tax_written_off' | 'tax_write_off_undone'
+    | 'supply_information' | 'supply_information_withdrawn' | 'tax_written_off' | 'tax_write_off_undone'
     | 'voided';
   by: string | null;
   name: string | null;
   amount: Money | null;
+};
+
+export type TaxToWriteOff = { line: number; amount: Money; decimals: number | null };
+
+export type TaxWriteOffs = {
+  writable: (TaxToWriteOff & { due: string })[];
+  written: (TaxToWriteOff & {
+    id: string;
+    day: string;
+    reason: string;
+    booked: 'booked' | 'pending' | 'not_booked';
+    refusal: string | null;
+    undoing?: true;
+    conflicted?: true;
+    undoable: boolean;
+  })[];
 };
 
 export type DocumentDetail = DocumentRow & {
@@ -1053,12 +1082,17 @@ export type DocumentDetail = DocumentRow & {
   tax: Money;
   lines: DocumentLine[];
   linesKept: { descriptions: boolean; quantities: boolean };
-  payments: (DocumentPayment & { bankLine: { id: string; account: string; date: string } | null; refusal: string | null })[];
-  credits: DocumentCredit[];
+  payments: (DocumentPayment & {
+    bankLine: { id: string; account: string; date: string } | null;
+    refusal: string | null;
+    writeOffs?: TaxWriteOffs;
+  })[];
+  credits: (DocumentCredit & { writeOffs?: TaxWriteOffs })[];
+  setOffs?: { bill: string; number: string; owed: Money }[];
   booking: { state: 'booked' | 'pending' | 'refused' | 'none'; refusal: string | null };
   voided: { at: string; reason: string; booking: DocumentDetail['booking'] } | null;
   history: DocumentEvent[];
-  actions: ('void' | 'credit' | 'refund' | 'undo_payment' | 'supply_information' | 'add_file' | 'remove_file')[];
+  actions: ('void' | 'credit' | 'refund' | 'undo_payment' | 'write_off_tax' | 'undo_write_off' | 'supply_information' | 'withdraw_supply_information' | 'add_file' | 'remove_file')[];
 };
 
 export type MenuFigures = {

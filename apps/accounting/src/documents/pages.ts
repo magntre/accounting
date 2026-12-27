@@ -1,4 +1,4 @@
-import type { DocumentCredit, DocumentDetail, DocumentList, DocumentPayment, DocumentRow, DocumentShow, Money } from '../../../../libs/api/src/routes.ts';
+import type { DocumentCredit, DocumentDetail, DocumentList, DocumentPayment, DocumentRow, DocumentShow, Money, TaxWriteOffs } from '../../../../libs/api/src/routes.ts';
 import { cursorOf, placeOf } from '../bank/pages.ts';
 import { isTenant as isUuid, type Database } from '../database/database.ts';
 import { reversalKey } from '../books/reversal.ts';
@@ -9,10 +9,13 @@ import { openPage, type Stored } from '../reports/owed.ts';
 import { creditedOn, creditsHeld } from './credited.ts';
 import { creditable, owedBack, standing } from './credits.ts';
 import { historyOf } from './history.ts';
-import { addDocumentFiles, recordSupply, removeDocumentFiles, readFiles, undoCodings, voidBills, type Permission, readContacts, writeBillCredits, writeCredits } from '../web/permissions.ts';
+import { billsToSetOff } from './set-off.ts';
+import { addDocumentFiles, recordSupply, removeDocumentFiles, readFiles, undoCodings, voidBills, type Permission, readContacts, writeBillCredits, writeCredits, writeOffBillTax, payBills } from '../web/permissions.ts';
 import type { Kind } from './items.ts';
 import { adjustmentStands } from '../tax/adjustment.ts';
 import { writeOffStands } from '../tax/written-off.ts';
+import { writeOffsOf } from '../tax/write-off.ts';
+import { supplyClaimed, supplyHeld, supplyWanted, taxGivenBack } from '../tax/supply.ts';
 
 const documentsAPage = 100;
 const documentsARequest = 1000;
@@ -71,8 +74,10 @@ type Payment = {
   account: string | null;
   lineDate: string | null;
   other: string | null;
+  setOff: DocumentPayment['setOff'] | null;
   taxHeld: boolean;
   undoing: boolean;
+  posting: string;
 };
 
 type Line = {
@@ -88,6 +93,7 @@ type Line = {
 type Facts = Held & {
   sourceId: string | null;
   supplyWanted: boolean;
+  supplyWithdrawable: boolean;
   filed: boolean;
   contact: DocumentDetail['contact'];
   voidReason: string | null;
@@ -103,8 +109,8 @@ const facts = `SELECT d.id, d.kind, d.number, d.party, d.document_date::text AS 
     d.currency, d.source_id AS "sourceId", d.source_id IS NOT NULL AS sent, coalesce(sum(l.gross), 0)::text AS total,
     ${creditedOn('d')}::text AS credited,
     d.kind = 'bill'
-      AND EXISTS (SELECT FROM tax_rows t WHERE t.tenant_id = d.tenant_id AND t.document_id = d.id AND t.supply_info <> 'held')
-      AND NOT EXISTS (SELECT FROM supply_information i WHERE i.tenant_id = d.tenant_id AND i.document_id = d.id) AS "supplyWanted",
+      AND ${supplyWanted('d')} AS "supplyWanted",
+    d.kind = 'bill' AND ${supplyHeld('d')} AND NOT ${supplyClaimed('d')} AND NOT ${taxGivenBack('d')} AS "supplyWithdrawable",
     (SELECT json_build_object('email', c.email, 'country', c.country, 'addressLines', c.address_lines, 'taxNumber', c.tax_number)
       FROM contacts c WHERE c.tenant_id = d.tenant_id AND c.id = d.contact_id) AS contact,
     EXISTS (SELECT FROM file_links k WHERE k.tenant_id = d.tenant_id AND k.document_id = d.id AND k.removed_at IS NULL) AS filed,
@@ -128,11 +134,16 @@ const approvedHere = 'SELECT FROM bill_drafts WHERE tenant_id = $1 AND id = $2 A
 
 const creditsOfBill = `SELECT FROM (${creditsHeld}) c WHERE c.tenant_id = $1 AND c.document_id = $2`;
 
-const paymentRows = `SELECT x.date::text AS date, x.amount::text AS amount, x.source AS "from", ${booked} AS booked, p.refusal,
+const setOffAgainst = `(SELECT json_build_object('bill', o.id, 'number', o.number) FROM bank_matches m
+    JOIN allocations b ON b.tenant_id = m.tenant_id AND b.match_id = m.id AND b.document_id <> $2
+    JOIN documents o ON o.tenant_id = b.tenant_id AND o.id = b.document_id
+    WHERE p.kind = 'set_off' AND m.tenant_id = p.tenant_id AND m.posting_id = p.id)`;
+
+const paymentRows = `SELECT ${setOffAgainst} AS "setOff", x.date::text AS date, x.amount::text AS amount, x.source AS "from", ${booked} AS booked, p.refusal,
     x.line_id AS "lineId", x.account, x.line_date::text AS "lineDate", x.other,
     EXISTS (SELECT FROM tax_dues d WHERE d.tenant_id = p.tenant_id AND d.posting_id = p.id
       AND (${writeOffStands('d')} OR ${adjustmentStands('d')})) AS "taxHeld",
-    EXISTS (SELECT FROM postings r WHERE r.tenant_id = p.tenant_id AND r.reverses_posting_id = p.id AND r.state = 'pending') AS undoing
+    EXISTS (SELECT FROM postings r WHERE r.tenant_id = p.tenant_id AND r.reverses_posting_id = p.id AND r.state = 'pending') AS undoing, p.id AS posting
   FROM (
     SELECT q.posting_date AS date, a.amount, CASE WHEN m.line_id IS NULL THEN 'other' ELSE 'bank' END AS source, m.posting_id,
       v.line_id, v.bank_account_id AS account, v.line_date, CASE WHEN m.line_id IS NULL THEN m.id END AS other
@@ -147,22 +158,32 @@ const paymentRows = `SELECT x.date::text AS date, x.amount::text AS amount, x.so
   ) x JOIN postings p ON p.tenant_id = $1 AND p.id = x.posting_id
   ORDER BY x.date, x.amount, x.posting_id`;
 
-const creditRows = `SELECT c.id, c.number, c.credit_date::text AS date, c.reason, sum(x.gross)::text AS amount, sum(x.tax)::text AS tax,
-    CASE WHEN p.state IN ('refused', 'conflicted') THEN 'not_booked' ELSE p.state END AS booked
+const creditRows = `SELECT c.id, c.number, c.credit_date::text AS date,
+    coalesce(p.true_date, p.posting_date)::text AS received, c.reason, sum(x.gross)::text AS amount, sum(x.tax)::text AS tax,
+    CASE WHEN p.state IN ('refused', 'conflicted') THEN 'not_booked' ELSE p.state END AS booked,
+    c.posting_id AS posting
   FROM credit_notes c
   JOIN credit_lines x ON x.tenant_id = c.tenant_id AND x.credit_id = c.id
   JOIN postings p ON p.tenant_id = c.tenant_id AND p.id = c.posting_id
   WHERE c.tenant_id = $1 AND c.document_id = $2
-  GROUP BY c.tenant_id, c.id, p.state ORDER BY c.credit_date, c.created_at, c.id`;
+  GROUP BY c.tenant_id, c.id, p.state, p.true_date, p.posting_date ORDER BY c.credit_date, c.created_at, c.id`;
 
 const posting = `SELECT CASE state WHEN 'conflicted' THEN 'refused' ELSE state END AS state, refusal FROM postings
   WHERE tenant_id = $1 AND external_id = $2 AND kind = $3
   ORDER BY (state = 'refused'), created_at DESC, id DESC LIMIT 1`;
 
+export function writeOffActions(found: Iterable<TaxWriteOffs>): DocumentDetail['actions'] {
+  const all = [...found];
+  const actions: DocumentDetail['actions'] = [];
+  if (all.some(({ writable }) => writable.length)) actions.push('write_off_tax');
+  if (all.some(({ written }) => written.some(({ undoable }) => undoable))) actions.push('undo_write_off');
+  return actions;
+}
+
 export function actionsOf(
   may: (permission: Permission) => boolean,
   payments: (Pick<DocumentPayment, 'from' | 'booked'> & { undoing?: boolean })[],
-  supplyWanted: boolean,
+  supply: { wanted: boolean; withdrawable: boolean },
   filed: boolean,
   voidable = false,
   credit?: typeof writeCredits | typeof writeBillCredits,
@@ -175,7 +196,8 @@ export function actionsOf(
   if (may(undoCodings) && payments.some((payment) => payment.from !== 'sender' && payment.booked === 'booked' && !payment.undoing)) {
     actions.push('undo_payment');
   }
-  if (may(recordSupply) && supplyWanted) actions.push('supply_information');
+  if (may(recordSupply) && supply.wanted) actions.push('supply_information');
+  if (may(recordSupply) && supply.withdrawable) actions.push('withdraw_supply_information');
   if (may(addDocumentFiles)) actions.push('add_file');
   if (may(removeDocumentFiles) && filed) actions.push('remove_file');
   return actions;
@@ -189,15 +211,16 @@ export async function documentDetail(
   kind: Kind,
   id: string,
   may: (permission: Permission) => boolean,
+  now = new Date(),
 ): Promise<DocumentDetail | undefined> {
   if (!isUuid(id)) return undefined;
   return database.withTenant(tenant, async (client) => {
     const found = await client.query<Facts>(facts, [tenant, id, kind]);
     if (!found.rows.length) return undefined;
-    const { sourceId, supplyWanted, filed, contact, voidReason, voidedAt, ...held } = found.rows[0];
+    const { sourceId, supplyWanted, supplyWithdrawable, filed, contact, voidReason, voidedAt, ...held } = found.rows[0];
     const lines = (await client.query<Line>(lineRows, [tenant, id])).rows;
     const payments = (await client.query<Payment>(paymentRows, [tenant, id])).rows;
-    const credits = (await client.query<Record<'id' | 'number' | 'date' | 'reason' | 'amount' | 'tax', string> & Pick<DocumentCredit, 'booked'>>(
+    const credits = (await client.query<Record<'id' | 'number' | 'date' | 'received' | 'reason' | 'amount' | 'tax', string> & Pick<DocumentCredit, 'booked'> & { posting: string }>(
       creditRows,
       [tenant, id],
     )).rows;
@@ -221,6 +244,9 @@ export async function documentDetail(
     const credited = credits.length > 0 && (await client.query(creditsOfBill, [tenant, id])).rowCount! > 0;
     const paidIn = (states: DocumentPayment['booked'][]) =>
       String(sum(payments.filter((payment) => states.includes(payment.booked)).map(({ amount }) => amount)));
+    const writeOffs = kind === 'bill' ? await writeOffsOf(client, tenant, id, may(writeOffBillTax)) : new Map<string, TaxWriteOffs>();
+    const writeOffsOn = (posting: string) => writeOffs.has(posting) ? { writeOffs: writeOffs.get(posting)! } : {};
+    const offsettable = kind === 'bill' && may(payBills) ? await billsToSetOff(client, tenant, id.toLowerCase(), now) : [];
     const history = await historyOf(client, { tenant, id, key: key ?? null, kind, currency, fileNames: may(readFiles) });
     return {
       history,
@@ -231,6 +257,7 @@ export async function documentDetail(
       note: null,
       net: money(sum(lines.map(({ net }) => net))),
       tax: money(sum(lines.map(({ tax }) => tax))),
+      ...(offsettable.length && { setOffs: offsettable.map(({ owed, ...other }) => ({ ...other, owed: money(owed) })) }),
       lines: lines.map(({ description, code, name, taxCode, net, tax, gross }) => ({
         description,
         quantity: null,
@@ -242,7 +269,7 @@ export async function documentDetail(
         gross: money(gross),
       })),
       linesKept: { descriptions: lines.some(({ description }) => description !== null), quantities: false },
-      payments: payments.map(({ date, amount, from, booked, refusal, lineId, account, lineDate, other, undoing }) => ({
+      payments: payments.map(({ date, amount, from, booked, refusal, lineId, account, lineDate, other, setOff, undoing, posting }) => ({
         date,
         amount: money(amount),
         from,
@@ -250,14 +277,20 @@ export async function documentDetail(
         refusal,
         bankLine: lineId === null ? null : { id: lineId, account: account!, date: lineDate! },
         ...(other && { id: other }),
+        ...(setOff && { setOff }),
         ...(undoing && { undoing: true as const }),
+        ...writeOffsOn(posting),
       })),
-      credits: credits.map(({ amount, tax, ...credit }) => ({ ...credit, amount: money(amount), tax: money(tax) })),
+      credits: credits.map(({ amount, tax, posting, received, ...credit }) =>
+        ({ ...credit, ...(received !== credit.date && { received }), amount: money(amount), tax: money(tax), ...writeOffsOn(posting) })),
       booking,
       voided,
       actions: voided
         ? may(voidBills) && settled && rebookable(voided.booking) ? ['void'] : []
-        : actionsOf(may, payments.filter((payment) => !payment.taxHeld), supplyWanted, filed, approved && booking.state !== 'pending' && !paidNow && !credited, credit, !!standingNow && owedBack(standingNow)),
+        : [
+          ...actionsOf(may, payments.filter((payment) => !payment.taxHeld), { wanted: supplyWanted, withdrawable: supplyWithdrawable }, filed, approved && booking.state !== 'pending' && !paidNow && !credited, credit, !!standingNow && owedBack(standingNow)),
+          ...writeOffActions(writeOffs.values()),
+        ],
     };
   });
 }

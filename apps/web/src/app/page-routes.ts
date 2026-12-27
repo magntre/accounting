@@ -22,6 +22,7 @@ const built: Record<string, Pick<Route, 'loadComponent' | 'data'>> = {
   'settings/opening': { loadComponent: () => import('./books/opening.component.ts').then((file) => file.OpeningComponent) },
   'settings/journals': { loadComponent: () => import('./journals/journals.component.ts').then((file) => file.JournalsComponent) },
   'settings/close': { loadComponent: () => import('./books/close.component.ts').then((file) => file.CloseBooksComponent) },
+  'settings/rates': { loadComponent: () => import('./rates/rates.component.ts').then((file) => file.RatesComponent) },
   'settings/assistants': { loadComponent: () => import('./assistants/assistants.component.ts').then((file) => file.AssistantsComponent) },
   'bank/accounts': { loadComponent: () => import('./bank/accounts.component.ts').then((file) => file.BankAccountsComponent) },
   'bank/imports': { loadComponent: () => import('./bank/upload.component.ts').then((file) => file.BankUploadComponent) },
@@ -31,6 +32,7 @@ const built: Record<string, Pick<Route, 'loadComponent' | 'data'>> = {
   'reports/compare': { loadComponent: () => import('./reports/compare.component.ts').then((file) => file.CompareComponent) },
   'reports/balance-sheet': { loadComponent: () => import('./reports/balance-sheet.component.ts').then((file) => file.BalanceSheetComponent) },
   'reports/owed-by-age': { loadComponent: () => import('./reports/owed.component.ts').then((file) => file.OwedComponent) },
+  'reports/currency-position': { loadComponent: () => import('./reports/fx-position.component.ts').then((file) => file.FxPositionComponent) },
   'reports/profit': { loadComponent: () => import('./reports/profit.component.ts').then((file) => file.ProfitComponent) },
   'reports/trial-balance': { loadComponent: () => import('./reports/trial-balance.component.ts').then((file) => file.TrialBalanceComponent) },
 };
@@ -80,12 +82,29 @@ export const pageRoutes: Routes = [
   {
     path: 'sales/invoices/:id/credit-note',
     title: titled('Credit note'),
+    data: { kind: 'sales' },
     loadComponent: () => import('./documents/credit-note.component.ts').then((file) => file.CreditNoteComponent),
+  },
+  {
+    path: 'purchases/bills/:id/credit-note',
+    title: titled('Credit note'),
+    data: { kind: 'purchases' },
+    loadComponent: () => import('./documents/credit-note.component.ts').then((file) => file.CreditNoteComponent),
+  },
+  {
+    path: 'purchases/bills/new',
+    title: titled('New bill'),
+    loadComponent: () => import('./documents/bill-form.component.ts').then((file) => file.BillFormComponent),
   },
   {
     path: 'purchases/bills/drafts/:id',
     title: titled('Draft bill'),
     loadComponent: () => import('./documents/draft.component.ts').then((file) => file.DraftComponent),
+  },
+  {
+    path: 'purchases/bills/drafts/:id/change',
+    title: titled('Change a draft bill'),
+    loadComponent: () => import('./documents/bill-form.component.ts').then((file) => file.BillFormComponent),
   },
   {
     path: 'purchases/bills/repeats/new',

@@ -527,3 +527,66 @@ test('a document in NZD has its tax fall due on the gross and tax left on its li
   assert.ok('paid' in result, JSON.stringify(result, (_, value) => (typeof value === 'bigint' ? String(value) : value)));
   assert.deepEqual(result.paid.map(({ tax, released }) => [tax, released]), [[750n, undefined]]);
 });
+
+const exchangeOf = (amount: bigint, parts: Part[], more: Partial<Given>) => {
+  const result = judged(amount, parts, more);
+  assert.ok('exchange' in result, String('refused' in result && result.refused[0].message));
+  const { currency, rows, line } = result.exchange;
+  const booked = result.lines
+    .filter(({ account }) => account === 'id-840')
+    .reduce((sum, { side, amount }) => sum + (side === 'credit' ? amount : -amount), 0n);
+  const shown = [...rows.values()].reduce((sum, own) => sum + own, line ?? 0n);
+  assert.equal(shown, booked);
+  assert.equal(currency, 'NZD');
+  return { rows: [...rows], line };
+};
+
+const secondBill = { ...usdBill, id: 'two', number: 'S-2' };
+const twoBills = { ...paying, documents: [usdBill, secondBill] };
+const fromDollars = (amount: bigint, carried: bigint) => ({ ...dollars(amount, 17n, carried), ...twoBills });
+
+test('a payment from an NZD account says the gain or loss of each bill or invoice it pays', () => {
+  const pays = (amount: string, settles: string, document = 'one') => ({ document, amount, settles });
+  assert.deepEqual(exchangeOf(-16500n, [pays('-165.00', '-100.00')], paying), { rows: [[1, -500n]], line: undefined });
+  assert.deepEqual(exchangeOf(-4700n, [pays('-47.00', '-30.00')], paying), { rows: [[1, 100n]], line: undefined });
+  assert.deepEqual(exchangeOf(-16000n, [pays('-160.00', '-100.00')], paying), { rows: [[1, 0n]], line: undefined });
+  assert.deepEqual(exchangeOf(-22000n, [pays('-165.00', '-100.00'), pays('-55.00', '-33.33', 'two')], twoBills), {
+    rows: [[1, -500n], [2, -167n]],
+    line: undefined,
+  });
+  assert.deepEqual(exchangeOf(9000n, [pays('90.00', '60.00')], received), { rows: [[1, -600n]], line: undefined });
+  assert.deepEqual(exchangeOf(16500n, [pays('165.00', '100.00')], received), { rows: [[1, 500n]], line: undefined });
+});
+
+test('money into a USD account says the gain or loss of each invoice, beside what else the line holds', () => {
+  const second = { ...usdInvoice, id: 'two', number: 'A-2' };
+  const given = { ...into(6666n, 17n), documents: [usdInvoice, second] };
+  const parts = [{ document: 'one', amount: '33.33' }, { document: 'two', amount: '33.33' }];
+  assert.deepEqual(exchangeOf(6666n, parts, given), { rows: [[1, 333n], [2, 333n]], line: undefined });
+  const fee = [{ document: 'one', amount: '100.00' }, { account: '400', amount: '-5.00', tax: 'outside' }];
+  assert.deepEqual(exchangeOf(9500n, fee, into(9500n, 15n)), { rows: [[1, -1000n]], line: undefined });
+});
+
+test('one bill alone paid from a USD account carries the difference of the line', () => {
+  const part = [{ document: 'one', amount: '-100.00' }];
+  assert.deepEqual(exchangeOf(-10000n, part, fromDollars(-10000n, -15500n)), { rows: [[1, 500n]], line: undefined });
+  assert.deepEqual(exchangeOf(-10000n, part, fromDollars(-10000n, -16000n)), { rows: [[1, 0n]], line: undefined });
+});
+
+test('money out of a USD account with more than one bill alone has one difference for the whole line', () => {
+  const bills = [{ document: 'one', amount: '-100.00' }, { document: 'two', amount: '-100.00' }];
+  assert.deepEqual(exchangeOf(-20000n, bills, fromDollars(-20000n, -31000n)), { rows: [], line: 1000n });
+  const mixed = [{ document: 'one', amount: '-100.00' }, { account: '400', amount: '-5.00', tax: 'outside' }];
+  assert.deepEqual(exchangeOf(-10500n, mixed, fromDollars(-10500n, -17000n)), { rows: [], line: -(17000n - 16850n) });
+  const spent = [{ account: '400', amount: '-5.00', tax: 'outside' }];
+  assert.deepEqual(exchangeOf(-500n, spent, fromDollars(-500n, -800n)), { rows: [], line: 50n });
+});
+
+test('money in that draws more from a gateway account than arrived has its difference on the line', () => {
+  const gateway = account('620', 'gateway_clearing');
+  const more = into(10000n, 17n);
+  const drawn = { account: gateway.id, currency: 'USD', amount: 11500n, value: 23000n };
+  const given = { ...more, accounts: [...received.accounts, gateway], foreign: { ...more.foreign, drawn } };
+  const parts = [{ account: '620', amount: '115.00', tax: 'outside' }, { account: '400', amount: '-15.00', tax: 'outside' }];
+  assert.deepEqual(exchangeOf(10000n, parts, given), { rows: [], line: -450n });
+});

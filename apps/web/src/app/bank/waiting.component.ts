@@ -9,7 +9,7 @@ import { API } from '../services.ts';
 import { codeLabels } from '../tax/nz-boxes.ts';
 import { BookingComponent } from './booking.component.ts';
 import type { WaitingProposal } from './coding-api.ts';
-import { codingProblems, exchangeText } from './coding-texts.ts';
+import { codingProblems, differenceText, exchangeText, preparedPaidText } from './coding-texts.ts';
 import { WaitingStore } from './waiting-state.ts';
 
 @Component({
@@ -59,7 +59,10 @@ import { WaitingStore } from './waiting-state.ts';
                 <p class="muted">{{ taxName(row.code) }}: {{ money(each, row.tax.amount) }} tax on {{ money(each, row.net.amount) }}</p>
               }
               @for (row of coding.paid; track $index) {
-                <p class="muted">Pays {{ money(each, row.amount.amount) }} of {{ row.kind }} {{ row.number }}</p>
+                <p class="muted">{{ paidText(row, each.line) }}</p>
+              }
+              @if (coding.exchange; as difference) {
+                <p class="muted">{{ differenceWords(each, difference) }} on this line.</p>
               }
               @for (warning of coding.warnings; track $index) {
                 <app-notice>{{ warning }}</app-notice>
@@ -135,6 +138,14 @@ export class WaitingComponent {
 
   protected money(proposal: WaitingProposal, amount: string): string {
     return formatFigure(amount, proposal.line.decimals);
+  }
+
+  protected paidText(row: NonNullable<WaitingProposal['coding']>['paid'][number], line: WaitingProposal['line']): string {
+    return preparedPaidText(row, line.amount.currency, line.decimals);
+  }
+
+  protected differenceWords(proposal: WaitingProposal, difference: { readonly amount: string; readonly currency: string }): string {
+    return differenceText(difference, proposal.line.decimals);
   }
 
   protected exchange(rate: NonNullable<NonNullable<WaitingProposal['coding']>['rate']>, { coding, line }: WaitingProposal): string {

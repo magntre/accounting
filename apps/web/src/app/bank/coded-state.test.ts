@@ -99,3 +99,9 @@ test('a lock answered without a day is not undone', async () => {
     assert.equal(sent.length, 2);
   }
 });
+
+test('a tax invoice got later is sent with the key of the coding', async () => {
+  const { store, sent } = await opened([coding()]);
+  await store.holdTaxInvoice('2026-07-31');
+  assert.deepEqual(sent.at(-1), ['/api/bank/lines/b/coding/supply-info', { key: 'bank:b:1', heldOn: '2026-07-31' }]);
+});

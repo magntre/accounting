@@ -9,6 +9,7 @@ and saved with **Download CSV**, which a spreadsheet can open.
 | Balance sheet | What the business has and owes, on one day |
 | Trial balance | Every account's balance on one day, debits against credits |
 | Owed by age | Who owes you and whom you owe, by how late |
+| Currency position | What you hold and owe in other currencies, and the gain or loss at a day's rate |
 
 ## Show one
 
@@ -45,6 +46,18 @@ money in another currency may still change, even when the ledger takes no more
 entries for its date, since a rate can be added or corrected later. The downloaded file says which rate each
 balance took.
 
+**Currency position** lists each account in another currency, and what is owed
+to you and by you in each: the balance, the NZ dollars it was booked at, the
+exchange rate of the day with its own date and source, what it is worth at that
+rate, and the gain or loss between the two. Nothing is posted and no tax is
+worked out. A currency with no rate for the day or the few days before it stops
+the whole report. Ask the person who runs the server to add the rate.
+
+## Owed by age without a due date
+
+An invoice or bill with no due date is never called overdue on its list.
+**Owed by age** still sorts it by how long ago it is dated, and says so under it.
+
 ## Check what is not in them
 
 A line that is not [coded](coding-bank-lines.md) is in no report, and the reports
@@ -54,6 +67,12 @@ first.
 A report does say when bookings are still on their way or were refused. The CSV
 says it in its **note** column, also when there is nothing else to list: the file
 then has one row with only the note.
+
+## A payment the books refused
+
+**Owed by age** leaves off an invoice that other payments and credit notes cover
+in full, even when one payment from the system that sends your invoices was
+refused. **Bookings the books refused** still lists that payment.
 
 ## Booked later
 

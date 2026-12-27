@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Api, ApiError } from '../api.ts';
-import { bookingLines, creditedLines, CreditNoteStore, creditStopped, offersCreditNote } from './credit-note-state.ts';
+import { bookingLines, creditedLines, CreditNoteStore, creditStopped, creditWarnings, offersCreditNote } from './credit-note-state.ts';
 import { planCredit } from './documents-api.ts';
 
 const invoice = '1f0c0000-0000-4000-8000-000000000001';
@@ -22,7 +22,7 @@ const plan = { entries: [{ account: { code: '4000', name: 'Sales' }, side: 'debi
 const wanted = { date: '2026-07-31', lines: [{ line: 2, gross: '11500' }] };
 
 const filled = (api: Api) => {
-  const store = new CreditNoteStore(api, note);
+  const store = new CreditNoteStore(api, 'sales', note);
   store.number.set(' CN-1 ');
   store.date.set('2026-07-31');
   store.reason.set('Returned');
@@ -101,7 +101,7 @@ test('a credit note dated in a locked period is booked on the first open day', a
   await store.check(invoice, 2);
   assert.equal(await store.book(invoice, 2), 'done');
   assert.equal(sent[1]!.url, `/api/sales/invoices/${invoice}/credits?bookOn=2026-08-01`);
-  await assert.rejects(planCredit(answering([200, { ...plan, moved: {} }]).api, invoice, wanted), ApiError);
+  await assert.rejects(planCredit(answering([200, { ...plan, moved: {} }]).api, 'sales', invoice, wanted), ApiError);
 });
 
 test('when what is closed changed, the day is worked out again', async () => {
@@ -120,7 +120,7 @@ test('when what is closed changed, the day is worked out again', async () => {
 });
 
 test('the most that can be credited is said as money', () => {
-  const most = (value: string, row?: number) => creditStopped(new ApiError(400, 'refused', '', [{ code: 'credit_amount', value, ...(row && { row }) }]), 2, '', 'fallback');
+  const most = (value: string, row?: number) => creditStopped('sales', new ApiError(400, 'refused', '', [{ code: 'credit_amount', value, ...(row && { row }) }]), 2, '', 'fallback');
   assert.equal(most('11500', 2), 'Line 2 takes a credit of at most 115.00.');
   assert.equal(most('0', 2), 'Nothing can be credited on line 2.');
   assert.equal(most('500'), 'At most 5.00 can be credited on this invoice now.');
@@ -128,8 +128,8 @@ test('the most that can be credited is said as money', () => {
 });
 
 test('an unanswered send may be sent again, and another failure names its reference', () => {
-  assert.equal(creditStopped(new ApiError(0, 'unreachable', ''), 2, 'unsure', 'done'), 'unsure');
-  assert.equal(creditStopped(new ApiError(400, 'refused', 'r-1'), 2, 'unsure', 'done'), 'done Reference: r-1');
+  assert.equal(creditStopped('sales', new ApiError(0, 'unreachable', ''), 2, 'unsure', 'done'), 'unsure');
+  assert.equal(creditStopped('sales', new ApiError(400, 'refused', 'r-1'), 2, 'unsure', 'done'), 'done Reference: r-1');
 });
 
 test('after a lost answer the same note is sent again', async () => {
@@ -164,20 +164,72 @@ test('a preview that answers after the amount changed is not shown', async () =>
 
 test('each refusal has words of its own', () => {
   for (const code of ['credit_date', 'credit_number', 'credit_exists', 'credit_lines', 'not-built', 'no_role']) {
-    assert.notEqual(creditStopped(new ApiError(400, 'refused', '', [{ code }]), 2, '', 'fallback'), 'fallback', code);
+    assert.notEqual(creditStopped('sales', new ApiError(400, 'refused', '', [{ code }]), 2, '', 'fallback'), 'fallback', code);
   }
 });
 
 test('a preview that does not read is refused', async () => {
   const [first] = plan.entries;
   const wanted = { date: '2026-07-20', lines: [{ line: 1, gross: '2300' }] };
-  for (const bad of [{ ...plan, entries: [{ ...first, side: 'both' }] }, { ...plan, gross: {} }, { ...plan, tax: undefined }]) {
-    await assert.rejects(planCredit(answering([200, bad]).api, invoice, wanted), ApiError);
+  for (const bad of [{ ...plan, entries: [{ ...first, side: 'both' }] }, { ...plan, gross: {} }, { ...plan, tax: undefined }, { ...plan, warnings: undefined }, { ...plan, warnings: [{ code: 'likely_credit', value: 6, message: '' }] }]) {
+    await assert.rejects(planCredit(answering([200, bad]).api, 'sales', invoice, wanted), ApiError);
   }
 });
 
-test('the screen for a credit note is offered on a sales invoice alone, which is all it can read', () => {
-  assert.ok(offersCreditNote('sales', ['credit']));
-  assert.ok(!offersCreditNote('purchases', ['credit']));
-  assert.ok(!offersCreditNote('sales', ['add_file']));
+test('a credit note is offered where the server takes one, on a bill in the books\u2019 currency alone', () => {
+  assert.ok(offersCreditNote('sales', ['credit'], 'AUD', 'NZD'));
+  assert.ok(offersCreditNote('purchases', ['credit'], 'NZD', 'NZD'));
+  assert.ok(!offersCreditNote('purchases', ['credit'], 'AUD', 'NZD'));
+  assert.ok(!offersCreditNote('purchases', ['add_file'], 'NZD', 'NZD'));
+});
+
+test('a credit note like an earlier one is named, and any other warning is said as sent', () => {
+  const warnings = [{ code: 'likely_credit', value: 'CN-6', message: 'as sent' }, { code: 'other', value: '', message: 'as sent' }];
+  assert.deepEqual(creditWarnings('sales', { warnings }), ['Credit note CN-6 of this invoice has the same lines and amounts. Check that you are not entering it twice.', 'as sent']);
+});
+
+const bill = (owing: string) => ({
+  id: invoice, number: 'B-1', party: 'Harbour Cafe', date: '2026-07-01', dueDate: '2026-07-20', sent: false, currency: 'NZD', decimals: 2,
+  total: money('23000'), paid: money('0'), credited: money('0'), owing: money(owing), notBooked: money('0'), contact: null, reference: null, note: null,
+  net: money('20000'), tax: money('3000'), lines: [], linesKept: { descriptions: false, quantities: false }, payments: [], credits: [],
+  booking: { state: 'none', refusal: null }, voided: null, history: [], actions: ['credit'],
+});
+
+test('a supplier\u2019s credit note goes to the bill and says what the supplier will then owe, from the bill as it is now', async () => {
+  const planned = [200, plan] as [number, unknown];
+  for (const [owing, owed] of [['23000', ''], ['11500', ''], ['500', '11000'], ['-500', '12000']] as const) {
+    const { api, sent } = answering(planned, [200, bill(owing)], [200, {}]);
+    const store = new CreditNoteStore(api, 'purchases', note);
+    store.number.set('S-1');
+    store.date.set('2026-07-31');
+    store.reason.set('Returned');
+    store.change(0, '115.00');
+    await store.check(invoice, 2);
+    const preview = store.preview();
+    assert.equal(preview.kind === 'ready' && preview.owed, owed, owing);
+    assert.equal(await store.book(invoice, 2), 'done');
+    assert.deepEqual(sent.map(({ url }) => url), [`/api/purchases/bills/${invoice}/credits/plan`, `/api/purchases/bills/${invoice}`, `/api/purchases/bills/${invoice}/credits`]);
+  }
+});
+
+test('a bill\u2019s refusals are said in the words of a bill', () => {
+  const said = (code: string, row?: number) => creditStopped('purchases', new ApiError(400, 'refused', '', [{ code, ...(row && { row }) }]), 2, '', 'fallback');
+  for (const code of ['credit_date', 'credit_exists', 'credit_lines', 'not-built', 'open_item', 'no_role']) assert.doesNotMatch(said(code), /fallback|invoice/, code);
+  assert.match(said('credit_number'), /on this bill or another/);
+  assert.match(said('not-built', 2), /^Line 2: its GST cannot be claimed yet/);
+  assert.match(said('not_booked'), /do not hold this bill/);
+  assert.match(said('not_booked', 2), /^Line 2: .*Try again shortly/);
+  assert.match(creditWarnings('purchases', { warnings: [{ code: 'likely_credit', value: 'S-1', message: '' }] })[0]!, /of this bill/);
+});
+
+test('a preview already shown for these amounts is not asked for again', async () => {
+  const { api, sent } = answering([200, plan], [200, plan]);
+  const store = filled(api);
+  await store.look(invoice, 2);
+  await store.look(invoice, 2);
+  assert.equal(store.preview().kind, 'ready');
+  assert.equal(sent.length, 1);
+  store.date.set('2026-01-02');
+  await store.look(invoice, 2);
+  assert.equal(sent.length, 2);
 });

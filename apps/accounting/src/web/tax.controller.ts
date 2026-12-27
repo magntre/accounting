@@ -1,9 +1,9 @@
 import { Body, Controller, Get, HttpCode, Inject, Param, Post, Req, Res } from '@nestjs/common';
-import { routes, type SupplyInfoHeld, type TaxOutcomePlan, type TaxReturn, type TaxReturnPreview, type TaxReturns, type TaxReturnUntaken } from '../../../../libs/api/src/routes.ts';
+import { routes, type CodingSupplyInfoHeld, type SupplyInfoHeld, type SupplyInfoWithdrawn, type TaxOutcomePlan, type TaxReturn, type TaxReturnPreview, type TaxReturns, type TaxReturnUntaken } from '../../../../libs/api/src/routes.ts';
 import { Database } from '../database/database.ts';
 import { roundingMoved } from '../books/late.ts';
 import type { Send } from '../books/submit-opening.ts';
-import { recordSupplyInfo } from '../documents/supply-info.ts';
+import { recordCodingSupplyInfo, recordSupplyInfo, withdrawSupplyInfo } from '../documents/supply-info.ts';
 import type { Reads } from '../reports/trial-balance.ts';
 import { acceptedRounding, decideAmendment, requestAmendment, untakenDues } from '../tax/amendments.ts';
 import { fileReturn, taxReturns } from '../tax/filing.ts';
@@ -15,8 +15,8 @@ import { requestedLate } from './late.ts';
 import { ledgerReads } from './reports.controller.ts';
 import { ApiError, rejected } from './errors.ts';
 import { Needs } from './needs.ts';
-import { exportTaxReturns, fileTaxReturns, readTaxReturns, recordSupply } from './permissions.ts';
-import { asFiling, asHeldOn, asReturnAsked, asReturnId, asAmendment, asDecision } from './report-queries.ts';
+import { allowed, exportTaxReturns, fileTaxReturns, readTaxReturns, recordSupply } from './permissions.ts';
+import { asCodingSupplyInfo, wantingSupply, asFiling, asHeldOn, asReturnAsked, asReturnId, asAmendment, asDecision } from './report-queries.ts';
 import { download, type Response } from './response.ts';
 import type { SignedInRequest } from './session.controller.ts';
 
@@ -147,12 +147,36 @@ export class TaxController {
     return done;
   }
 
+  @Post(routes.billSupplyInfoWithdraw)
+  @HttpCode(200)
+  @Needs(recordSupply)
+  async withdrawSupply(@Req() request: SignedInRequest, @Param('id') id: string): Promise<SupplyInfoWithdrawn> {
+    const { tenant, user } = request.session!;
+    const done = await withdrawSupplyInfo(this.#database, tenant, { document: id, by: { user }, now: new Date() });
+    if (!done) throw new ApiError('not_found');
+    if ('refused' in done) throw rejected(done);
+    return done;
+  }
+
+  @Post(routes.codingSupplyInfo)
+  @HttpCode(200)
+  @Needs(recordSupply)
+  async codingSupplyInfo(@Req() request: SignedInRequest, @Param('line') line: string, @Body() body: unknown): Promise<CodingSupplyInfoHeld> {
+    const { tenant, user } = request.session!;
+    const asked = { line, ...asCodingSupplyInfo(body), by: { user }, now: new Date() };
+    const done = await recordCodingSupplyInfo(this.#database, tenant, asked);
+    if (!done) throw new ApiError('not_found');
+    if ('refused' in done) throw rejected(done);
+    return done;
+  }
+
   @Post(routes.taxReturnPreview)
   @HttpCode(200)
   @Needs(readTaxReturns)
   async preview(@Req() request: SignedInRequest, @Body() body: unknown): Promise<TaxReturnPreview> {
     const done = await taxReturnPreview(this.#database, request.session!.tenant, asReturnAsked(body), new Date());
     if ('refused' in done) throw rejected(done);
-    return { ...done, ...(await this.#moved(request, done.period.end, BigInt(done.rounding.amount))) };
+    const unclaimed = allowed(request.session!.role, recordSupply) ? done.unclaimed.map(wantingSupply) : done.unclaimed;
+    return { ...done, unclaimed, ...(await this.#moved(request, done.period.end, BigInt(done.rounding.amount))) };
   }
 }

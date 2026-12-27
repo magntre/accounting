@@ -17,17 +17,37 @@ const reversals = {
   locked: { state: 'The reversal is not in the books: they are closed on the bill\'s date. Book the reversal to have it on the first open day.', wrong: true },
 };
 
-const happened: Record<DocumentDetail['history'][number]['what'], (name: string | null, amount: string) => string> = {
+export function heldBack(document: DocumentDetail, payment: DocumentDetail['payments'][number], mayUndo: boolean): string {
+  const { from, booked, undoing } = payment;
+  const withheld = mayUndo && !document.voided && !document.actions.includes('undo_payment');
+  if (!withheld || from !== 'other' || booked !== 'booked' || undoing) return '';
+  return 'This cannot be taken back while GST it counts is written off or adjusted by a credit note.';
+}
+
+type Said = (name: string | null, amount: string, kind: Kind) => string;
+
+const settled = (amount: string, kind: Kind) => (amount.startsWith('−') ? { back: amount.slice(1), refund: kind === 'sales' } : null);
+
+const happened: Record<DocumentDetail['history'][number]['what'], Said> = {
   entered: () => 'Entered',
   received: () => 'Received from another system',
   approved: () => 'Approved',
   booked: () => 'Booked in the books',
   file_added: (name) => (name ? `File added: ${name}` : 'File added'),
   file_removed: (name) => (name ? `File removed: ${name}` : 'File removed'),
-  paid: (_, amount) => `Paid ${amount}`,
-  payment_undone: (_, amount) => `Payment of ${amount} undone`,
+  paid: (_, amount, kind) => {
+    const owed = settled(amount, kind);
+    if (!owed) return `Paid ${amount}`;
+    return owed.refund ? `Refunded ${owed.back}` : `Money owed back settled: ${owed.back}`;
+  },
+  payment_undone: (_, amount, kind) => {
+    const owed = settled(amount, kind);
+    if (!owed) return `Payment of ${amount} undone`;
+    return owed.refund ? `Refund of ${owed.back} undone` : `Settling ${owed.back} of money owed back undone`;
+  },
   credited: (name, amount) => `Credit note ${name}: ${amount}`,
-  supply_information: () => 'Supply information added',
+  supply_information: () => 'Tax invoice recorded',
+  supply_information_withdrawn: () => 'Tax invoice marked as not held',
   tax_written_off: (reason, amount) => `GST of ${amount} not claimed: ${reason}`,
   tax_write_off_undone: (_, amount) => `GST of ${amount} not claimed: undone`,
   voided: () => 'Voided',
@@ -50,7 +70,36 @@ export const waitingForLedger = ({ booking, voided, payments, credits }: Pick<Do
   booking.state === 'pending' ||
   voided?.booking.state === 'pending' ||
   payments.some((payment) => payment.booked === 'pending' || payment.undoing) ||
+  [...payments, ...credits].some(({ writeOffs }) => writeOffs?.written.some(({ booked, undoing }) => booked === 'pending' || undoing)) ||
   credits.some((credit) => credit.booked === 'pending');
+
+export type TaxItem = { readonly id: string; readonly due: string; readonly undo: boolean; readonly said: string };
+
+type Written = NonNullable<DocumentDetail['payments'][number]['writeOffs']>['written'][number];
+
+function saidWritten({ booked, refusal, undoing, conflicted, line, reason }: Written, figure: string, day: string): string {
+  const tax = `GST of ${figure} on line ${line}`;
+  if (conflicted) return `${tax}: the books hold another entry for the write-off of ${day}, so an operator has to settle it, and until then the GST stays out of your returns: ${reason}`;
+  if (booked === 'not_booked') return `${tax} is not written off: the books did not take the write-off of ${day} (${refusal ?? 'no reason given'}): ${reason}`;
+  const waiting = undoing ? ', its undo on the way to the ledger' : booked === 'pending' ? ', on its way to the ledger' : '';
+  return `${tax} written off on ${day}${waiting}: ${reason}`;
+}
+
+export function taxItems(offered: DocumentDetail['payments'][number]['writeOffs'], home: string, day: (date: string) => string): TaxItem[] {
+  if (!offered) return [];
+  const figure = ({ amount, decimals }: { amount: DocumentDetail['total']; decimals: number | null }) => money(amount, decimals, home);
+  return [
+    ...offered.written.map((each) => ({ id: each.id, due: '', undo: each.undoable, said: saidWritten(each, figure(each), day(each.day)) })),
+    ...offered.writable.map((each) => ({ id: each.due, due: each.due, undo: false, said: `GST of ${figure(each)} on line ${each.line} is not claimed yet: its tax invoice is missing.` })),
+  ];
+}
+
+export function invoiceAt(actions: DocumentDetail['actions'], items: readonly TaxItem[]): string | null {
+  if (!actions.includes('supply_information')) return null;
+  const waiting = items.find(({ due }) => due);
+  if (waiting) return waiting.id;
+  return items.length ? null : '';
+}
 
 export function documentView(document: DocumentDetail, kind: Kind, books: Books & { readonly timeZone: string }) {
   const side = sides[kind];
@@ -59,6 +108,7 @@ export function documentView(document: DocumentDetail, kind: Kind, books: Books 
   const full = (value: DocumentDetail['total']) => money(value, document.decimals, '');
   const owing = BigInt(document.owing.amount);
   const over = { ...document.owing, amount: String(-owing) };
+  const overLabel = BigInt(document.credited.amount) > 0n ? row.over : 'Overpaid by';
   const day = (date: string) => formatDay(date, Number(books.today.slice(0, 4)));
   const { voided } = document;
   const owed = voided
@@ -66,7 +116,7 @@ export function documentView(document: DocumentDetail, kind: Kind, books: Books 
     : owing > 0n
       ? `${full(document.owing)} ${side.say}, of ${figure(document.total)}.`
       : owing < 0n
-        ? `Paid over by ${full(over)}, on ${figure(document.total)}.`
+        ? `${overLabel} ${full(over)}, on ${figure(document.total)}.`
         : `Paid in full, ${full(document.total)}.`;
   const { contact } = document;
   return {
@@ -94,23 +144,24 @@ export function documentView(document: DocumentDetail, kind: Kind, books: Books 
     tax: figure(document.tax),
     total: figure(document.total),
     payments: paymentLines(document, kind, books).map((payment, at) => {
-      const { bankLine, refusal } = document.payments[at]!;
-      return { ...payment, bankLine: bankLine && { id: bankLine.id, account: bankLine.account, label: `Bank line of ${day(bankLine.date)}` }, refusal };
+      const { bankLine, refusal, writeOffs } = document.payments[at]!;
+      return { ...payment, bankLine: bankLine && { id: bankLine.id, account: bankLine.account, label: `Bank line of ${day(bankLine.date)}` }, refusal, tax: taxItems(writeOffs, books.currency, day) };
     }),
     credits: document.credits.map((credit) => ({
       day: day(credit.date),
       number: credit.number,
       reason: credit.reason,
       amount: figure(credit.amount),
+      tax: taxItems(credit.writeOffs, books.currency, day),
       ...credits[credit.booked],
     })),
-    left: voided ? null : owing < 0n ? { label: 'Paid over by', amount: figure(over) } : { label: side.left, amount: figure(document.owing) },
+    left: voided ? null : owing < 0n ? { label: overLabel, amount: figure(over) } : { label: side.left, amount: figure(document.owing) },
     refusal: document.booking.state === 'refused' ? (document.booking.refusal ?? 'the ledger did not take it') : '',
     notBooked: row.notBooked,
     history: document.history.map(({ at, what, by, name, amount }) => ({
       at,
       when: `${day(today(books.timeZone, new Date(at)))}, ${clock(at, books.timeZone)}`,
-      what: happened[what](name, amount ? money(amount, document.decimals, books.currency) : ''),
+      what: happened[what](name, amount ? money(amount, document.decimals, books.currency) : '', kind),
       by: by ? `by ${by}` : '',
     })),
     about: [

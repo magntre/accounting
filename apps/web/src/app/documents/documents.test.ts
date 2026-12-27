@@ -56,7 +56,11 @@ test('a document page says what is still owed, in the words of its side', () => 
   const bill = documentView({ ...detail, owing: money('0') }, 'purchases', books);
   assert.deepEqual([bill.owed, bill.due, bill.left?.label], ['Paid in full, 230.00 NZD.', '', 'Still to pay']);
   const over = documentView({ ...detail, owing: money('-500') }, 'purchases', books);
-  assert.deepEqual([over.owed, over.left], ['Paid over by 5.00 NZD, on 230.00.', { label: 'Paid over by', amount: '5.00' }]);
+  assert.deepEqual([over.owed, over.left], ['Overpaid by 5.00 NZD, on 230.00.', { label: 'Overpaid by', amount: '5.00' }]);
+  const credited = documentView({ ...detail, owing: money('-500'), credited: money('500') }, 'purchases', books);
+  assert.deepEqual([credited.owed, credited.left?.label], ['Supplier owes you 5.00 NZD, on 230.00.', 'Supplier owes you']);
+  const theirs = documentView({ ...detail, owing: money('-500'), credited: money('500') }, 'sales', books);
+  assert.equal(theirs.left?.label, 'You owe the customer');
   const counted = { ...detail.lines[0]!, description: 'Catering', quantity: '2', unitPrice: money('10000') };
   const [line] = documentView({ ...detail, lines: [counted] }, 'sales', books).lines;
   assert.deepEqual([line?.what, line?.under], ['Catering', '4000 Sales, Sale with GST, 2 × 100.00']);
@@ -82,7 +86,7 @@ test('money still owed is overdue only after the due day has passed', () => {
   assert.deepEqual(due('2026-08-09'), ['Due 9 Aug, 1 day overdue', true]);
   assert.deepEqual(due('2025-08-10'), ['Due 10 Aug 2025, 365 days overdue', true]);
   assert.deepEqual(due('2026-07-20', '0'), ['Due 20 Jul', false]);
-  assert.deepEqual(due(null), ['No due date, so counted from its date: 40 days overdue', true]);
+  assert.deepEqual(due(null), ['No due date', false]);
   assert.deepEqual(due(null, '0'), ['No due date', false]);
 });
 
@@ -93,13 +97,15 @@ test('the due column says the day, and the days overdue apart from it', () => {
   };
   assert.deepEqual(column('2026-07-20'), ['20 Jul', '21 days overdue']);
   assert.deepEqual(column('2026-08-10'), ['10 Aug', '']);
-  assert.deepEqual(column(null), ['No due date', '40 days overdue']);
+  assert.deepEqual(column(null), ['No due date', '']);
 });
 
 test('another currency is named, unknown decimals are not guessed, and a payment not in the books is said', () => {
   const shown = documentLine(row('a', { owing: money('-500', 'AUD'), notBooked: money('11500') }), 'sales', books);
   assert.equal(shown.owing, '−5.00 AUD');
-  assert.equal(shown.overpaid, true);
+  assert.equal(shown.over, 'Overpaid');
+  assert.equal(documentLine(row('a', { owing: money('-500'), credited: money('500') }), 'purchases', books).over, 'Supplier owes you');
+  assert.equal(documentLine(row('a', { owing: money('-500'), credited: money('500') }), 'sales', books).over, 'You owe the customer');
   assert.equal(shown.notBooked, '115.00 of payments is not in the books.');
   assert.equal(documentLine(row('a', { decimals: null, number: '', party: '' }), 'purchases', books).total, 'Unreadable');
   assert.equal(documentLine(row('a', { number: '', party: '' }), 'purchases', books).name, 'Bill with no number');
@@ -109,7 +115,7 @@ test('another currency is named, unknown decimals are not guessed, and a payment
   ]);
   const other = [{ date: '2026-07-22', amount: money('-800'), from: 'other' as const, booked: 'booked' as const, id: 'p' }];
   const [refund] = paymentLines({ ...row('a'), payments: other }, 'sales', books);
-  assert.deepEqual([refund!.from, refund!.takeBack], ['Refund through a gateway', undefined]);
+  assert.deepEqual([refund!.from, refund!.takeBack, refund!.back], ['Refund through a gateway', 'p', '8.00']);
   const [own] = paymentLines({ ...row('a'), payments: other }, 'purchases', books);
   assert.deepEqual([own!.from, own!.takeBack], ['Other money', 'p']);
 });
@@ -292,8 +298,11 @@ test('the history says when, what and who, in the time zone of the books', () =>
     { ...event, what: 'voided' as const },
   ];
   const shown = documentView({ ...detail, history }, 'sales', books).history;
-  assert.deepEqual(shown.map(({ what, by }) => [what, by]), [['Approved', 'by Robin Vale'], ['Paid 115.00', ''], ['File added', ''], ['Credit note CN-1: 23.00', ''], ['Entered', ''], ['Received from another system', ''], ['Booked in the books', ''], ['File removed: a.pdf', ''], ['Payment of 115.00 undone', ''], ['Supply information added', ''], ['Voided', '']]);
+  assert.deepEqual(shown.map(({ what, by }) => [what, by]), [['Approved', 'by Robin Vale'], ['Paid 115.00', ''], ['File added', ''], ['Credit note CN-1: 23.00', ''], ['Entered', ''], ['Received from another system', ''], ['Booked in the books', ''], ['File removed: a.pdf', ''], ['Payment of 115.00 undone', ''], ['Tax invoice recorded', ''], ['Voided', '']]);
   assert.match(shown[0]!.when, /^21 Jul, 9:05/);
+  const back = history.filter(({ what }) => what === 'paid' || what === 'payment_undone').map((each) => ({ ...each, amount: money('-11500') }));
+  assert.deepEqual(documentView({ ...detail, history: back }, 'purchases', books).history.map(({ what }) => what), ['Money owed back settled: 115.00', 'Settling 115.00 of money owed back undone']);
+  assert.deepEqual(documentView({ ...detail, history: back }, 'sales', books).history.map(({ what }) => what), ['Refunded 115.00', 'Refund of 115.00 undone']);
 });
 
 test('the void button says what the press will do', () => {
@@ -309,7 +318,9 @@ test('each credit note says whether the books took it, and one that does not rea
     documentView({ ...detail, credits }, 'sales', books).credits.map(({ state, wrong }) => [state, wrong]),
     [['', false], ['On its way to the ledger', false], ['The ledger did not take it as sent', true]],
   );
-  for (const bad of [{ ...credit, booked: 'lost' }, { ...credit, amount: { amount: '1' } }]) {
+  const written = { id: 'w', line: 1, amount: money('300'), decimals: 2, day: '2026-07-31', reason: 'Lost', booked: 'lost', undoable: true };
+  const unread = { ...credit, writeOffs: { writable: [], written: [written] } };
+  for (const bad of [{ ...credit, booked: 'lost' }, { ...credit, amount: { amount: '1' } }, unread]) {
     await assert.rejects(oneDocument(server({ '/api/sales/invoices/a': { ...detail, credits: [bad] } }).api, 'sales', 'a'), ApiError);
   }
 });

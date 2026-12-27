@@ -1,5 +1,5 @@
 import { Component, computed, ElementRef, inject, Injector, input, linkedSignal, resource, type WritableSignal } from '@angular/core';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { focusAfterRender } from '../../../../../libs/web/src/focus.ts';
 import { formatFigure } from '../../../../../libs/web/src/format.ts';
 import { badAnswer } from '../../../../../libs/web/src/api.ts';
@@ -10,9 +10,22 @@ import { BookingComponent } from '../bank/booking.component.ts';
 import { movedDay, movedWords } from '../moved-words.ts';
 import { today } from '../reports/report-texts.ts';
 import { API, SESSION } from '../services.ts';
-import { bookingLines, CreditNoteStore } from './credit-note-state.ts';
-import { oneDocument } from './documents-api.ts';
+import { bookingLines, creditWarnings, CreditNoteStore, offersCreditNote } from './credit-note-state.ts';
+import { oneDocument, type Kind } from './documents-api.ts';
 import { documentsProblem, money } from './documents-view.ts';
+
+const wordsOf = {
+  sales: { list: '/sales/invoices', one: 'Invoice', noun: 'invoice', number: 'Credit note number', sold: 'Invoiced', owed: '', refused: '' },
+  purchases: {
+    list: '/purchases/bills',
+    one: 'Bill',
+    noun: 'bill',
+    number: 'Supplier’s credit note number',
+    sold: 'Billed',
+    owed: 'The supplier will then owe you',
+    refused: 'Not possible yet: crediting money you have paid on a line whose GST cannot be claimed yet or is written off.',
+  },
+} satisfies Record<Kind, Record<string, string>>;
 
 @Component({
   selector: 'app-credit-note',
@@ -21,19 +34,19 @@ import { documentsProblem, money } from './documents-view.ts';
     @let shown = view();
     @let store = draft();
     <app-page [heading]="shown ? shown.title : 'Credit note'">
-      <a back [routerLink]="['/sales/invoices', id()]" queryParamsHandling="preserve"><span aria-hidden="true">‹</span> Invoice</a>
+      <a back [routerLink]="[words.list, id()]" queryParamsHandling="preserve"><span aria-hidden="true">‹</span> {{ words.one }}</a>
       @if (invoice.isLoading()) {
         <p class="muted" role="status">Loading…</p>
       } @else if (failure(); as error) {
         <app-notice wrong>{{ problem(error) }}</app-notice>
         <button type="button" (click)="invoice.reload()">Try again</button>
       } @else if (shown && !shown.open) {
-        <app-notice>No credit note can be entered on this invoice.</app-notice>
+        <app-notice>No credit note can be entered on this {{ words.noun }}.</app-notice>
       } @else if (shown) {
         <form aria-label="Credit note" novalidate (submit)="check($event)">
           <fieldset class="bare" [disabled]="store.step() === 'sending'">
             <div class="fields">
-              <label>Credit note number <input name="number" maxlength="50" autocomplete="off" [value]="store.number()" (input)="write(store.number, $event)" /></label>
+              <label>{{ words.number }} <input name="number" maxlength="50" autocomplete="off" [value]="store.number()" (input)="write(store.number, $event)" /></label>
               <label>Date <input name="date" type="date" [max]="now().today" [value]="store.date()" (input)="write(store.date, $event)" (change)="look()" /></label>
               <label class="wide">Why is the credit given? <input name="reason" maxlength="500" autocomplete="off" [value]="store.reason()" (input)="write(store.reason, $event)" /></label>
             </div>
@@ -41,7 +54,7 @@ import { documentsProblem, money } from './documents-view.ts';
               <thead>
                 <tr>
                   <th scope="col">Line</th>
-                  <th scope="col" class="amount">Invoiced</th>
+                  <th scope="col" class="amount">{{ words.sold }}</th>
                   <th scope="col" class="amount">Credit, with GST</th>
                 </tr>
               </thead>
@@ -58,6 +71,9 @@ import { documentsProblem, money } from './documents-view.ts';
               </tbody>
             </table>
           </fieldset>
+          @if (words.refused) {
+            <p class="muted">{{ words.refused }}</p>
+          }
           <div class="preview" aria-live="polite">
             @let preview = store.preview();
             @if (preview.kind === 'asking') {
@@ -70,8 +86,14 @@ import { documentsProblem, money } from './documents-view.ts';
                   }
                 </app-notice>
               }
+              @for (warning of warnings(kind, preview.plan); track $index) {
+                <app-notice>{{ warning }}</app-notice>
+              }
               <app-booking caption="What will be booked" [entry]="entry(preview.plan)" [decimals]="shown.decimals" />
               <p class="muted">A credit of {{ figure(preview.plan.gross.amount) }}, of which GST is {{ figure(preview.plan.tax.amount) }}.</p>
+              @if (preview.owed) {
+                <p>{{ words.owed }} {{ figure(preview.owed) }} {{ shown.currency }}. Code their refund from the bank line when it arrives.</p>
+              }
             }
           </div>
           @if (store.stopped()) {
@@ -79,7 +101,7 @@ import { documentsProblem, money } from './documents-view.ts';
           }
           @if (store.step() !== 'writing' && preview.kind === 'ready') {
             <div class="asking" role="group" aria-label="Book the credit note">
-              <p>A credit note cannot be voided. Book {{ figure(preview.plan.gross.amount) }} {{ shown.currency }} off this invoice?</p>
+              <p>A credit note cannot be voided. Book {{ figure(preview.plan.gross.amount) }} {{ shown.currency }} off this {{ words.noun }}?</p>
               <div class="bar">
                 <button type="button" class="go" [disabled]="store.step() === 'sending'" (click)="book()">{{ preview.plan.moved ? 'Book it on ' + movedDay(preview.plan.moved.bookedOn) : 'Book it' }}</button>
                 <button type="button" class="quiet" data-keep [disabled]="store.step() === 'sending'" (click)="keep()">Keep editing</button>
@@ -87,7 +109,7 @@ import { documentsProblem, money } from './documents-view.ts';
             </div>
           } @else {
             <div class="bar">
-              <button type="submit" class="go" data-check>Book the credit note</button>
+              <button type="submit" class="go" data-check (mousedown)="$event.preventDefault()">Book the credit note</button>
             </div>
           }
         </form>
@@ -148,13 +170,16 @@ export class CreditNoteComponent {
   readonly #api = inject(API);
   readonly #session = inject(SESSION);
   readonly #router = inject(Router);
+  protected readonly kind = inject(ActivatedRoute).snapshot.data['kind'] as Kind;
+  protected readonly words = wordsOf[this.kind];
   readonly #host = inject<ElementRef<HTMLElement>>(ElementRef);
   readonly #injector = inject(Injector);
   protected readonly movedDay = movedDay;
   protected readonly movedWords = movedWords;
   protected readonly problem = documentsProblem;
   protected readonly entry = bookingLines;
-  protected readonly draft = linkedSignal({ source: () => this.id(), computation: () => new CreditNoteStore(this.#api) });
+  protected readonly warnings = creditWarnings;
+  protected readonly draft = linkedSignal({ source: () => this.id(), computation: () => new CreditNoteStore(this.#api, this.kind) });
 
   protected readonly now = computed(() => {
     const state = this.#session.state();
@@ -165,7 +190,7 @@ export class CreditNoteComponent {
   protected readonly invoice = resource({
     params: () => this.id(),
     loader: async ({ params }) => {
-      const invoice = await oneDocument(this.#api, 'sales', params);
+      const invoice = await oneDocument(this.#api, this.kind, params);
       this.draft().date.set(this.now().today);
       return invoice;
     },
@@ -181,8 +206,8 @@ export class CreditNoteComponent {
     const invoice = this.invoice.value();
     const { decimals } = invoice;
     return {
-      title: ['Credit note for invoice', invoice.number, invoice.party].filter(Boolean).join(' '),
-      open: invoice.actions.includes('credit') && decimals !== null,
+      title: [`Credit note for ${this.words.noun}`, invoice.number, invoice.party].filter(Boolean).join(' '),
+      open: offersCreditNote(this.kind, invoice.actions, invoice.currency, this.now().currency) && decimals !== null,
       decimals: decimals ?? 0,
       currency: invoice.currency,
       lines: invoice.lines.map((line) => ({ what: line.description || line.account.name, gross: money(line.gross, decimals, this.now().currency) })),
@@ -220,7 +245,7 @@ export class CreditNoteComponent {
 
   protected async book(): Promise<void> {
     if ((await this.draft().book(this.id(), this.view()?.decimals ?? 0)) === 'done') {
-      await this.#router.navigate(['/sales/invoices', this.id()], { queryParamsHandling: 'preserve' });
+      await this.#router.navigate([this.words.list, this.id()], { queryParamsHandling: 'preserve' });
       return;
     }
     this.#focus('[data-check]');

@@ -3,14 +3,16 @@ import type { PoolClient } from 'pg';
 import { entryPart } from '../bank/parts.ts';
 import { bookingDay } from '../books/first-open-day.ts';
 import { lockPostings } from '../books/opening-balances.ts';
-import { planReversal, saveReversal } from '../books/reversal.ts';
+import { judgeReversal, originalOf, saveReversal, type Original } from '../books/reversal.ts';
 import type { Send } from '../books/submit-opening.ts';
 import { isTenant as isUuid, type Database } from '../database/database.ts';
 import { today } from '../dates.ts';
+import { decimalsOf } from '../money.ts';
 import { refused, type Refused } from '../refusal.ts';
 import { record, type Actor } from '../users/events.ts';
-import { supplyInfoNow } from './returns.ts';
 import { notTakenBack, standingWriteOff } from './written-off.ts';
+import type { TaxWriteOffs } from '../../../../libs/api/src/routes.ts';
+import { latestSupply, supplyInfoNow } from './supply.ts';
 
 export type WriteOff = { id: string; due: string; reason: string };
 
@@ -35,6 +37,7 @@ export type Due = {
   supplyInfo: string | null;
   claimed: boolean;
   written: string | null;
+  undoing: boolean;
 };
 
 export function judgeWriteOff(due: Due): Refused | undefined {
@@ -42,28 +45,110 @@ export function judgeWriteOff(due: Due): Refused | undefined {
   if (!due.bill || !due.account) return no('not-built', 'only the tax of a bill entered here is written off so far');
   if (!due.purchase || due.adjustment || due.tax === 0n || due.undone) return no('no_tax', 'there is no tax to claim here');
   if (due.state !== 'booked') return no('not_booked', 'the books have not booked this payment: try again shortly');
+  if (due.undoing) return no('not_booked', 'the books have not answered for the undo of its write-off yet: try again shortly');
   if (due.written) return no('written_off', 'this tax is written off already', due.written);
   if (due.claimed) return no('claimed', 'a recorded return holds this tax: correcting it is a matter for an amendment');
   if (due.supplyInfo === 'held') return no('held_already', 'the supply information is held, so this tax is claimed');
 }
 
-async function dueOf(client: PoolClient, tenant: string, document: string, due: string): Promise<Due | undefined> {
-  const { rows } = await client.query<Omit<Due, 'tax'> & { tax: string }>(
-    `SELECT c.kind = 'bill' AS bill, l.account_id AS account, d.home_tax::text AS tax, t.direction = 'purchase' AS purchase, d.kind = 'adjustment' AS adjustment,
+type Found = Due & { id: string; posting: string; line: number };
+
+async function duesOf(client: PoolClient, tenant: string, document: string, due: string | null): Promise<Found[]> {
+  const { rows } = await client.query<Omit<Found, 'tax'> & { tax: string }>(
+    `SELECT d.id, d.posting_id AS posting, t.position AS line,
+       c.kind = 'bill' AS bill, l.account_id AS account, d.home_tax::text AS tax, t.direction = 'purchase' AS purchase, d.kind = 'adjustment' AS adjustment,
        p.state, p.reverses_posting_id IS NOT NULL OR NOT ${notTakenBack('p')} AS undone,
        ${supplyInfoNow} AS "supplyInfo",
        EXISTS (SELECT FROM return_items i WHERE i.tenant_id = d.tenant_id AND i.due_id = d.id AND i.released_at IS NULL) AS claimed,
-       (${standingWriteOff('d')}) AS written
+       (${standingWriteOff('d')}) AS written,
+       EXISTS (SELECT FROM tax_write_offs w
+         JOIN postings u ON u.tenant_id = w.tenant_id AND u.reverses_posting_id = w.posting_id AND u.state = 'pending'
+         WHERE w.tenant_id = d.tenant_id AND w.due_id = d.id) AS undoing
      FROM tax_dues d
      JOIN tax_rows t ON t.tenant_id = d.tenant_id AND t.id = d.tax_row_id
      JOIN postings p ON p.tenant_id = d.tenant_id AND p.id = d.posting_id
      JOIN documents c ON c.tenant_id = t.tenant_id AND c.id = t.document_id
      LEFT JOIN document_lines l ON l.tenant_id = t.tenant_id AND l.document_id = t.document_id AND l.position = t.position
-     LEFT JOIN supply_information s ON s.tenant_id = t.tenant_id AND s.document_id = t.document_id
-     WHERE d.tenant_id = $1 AND d.id = $2 AND c.id = $3`,
-    [tenant, due, document],
+     ${latestSupply('t')}
+     WHERE d.tenant_id = $1 AND c.id = $2 AND ($3::uuid IS NULL OR d.id = $3)
+     ORDER BY t.position, d.id`,
+    [tenant, document, due],
   );
-  return rows[0] && { ...rows[0], tax: BigInt(rows[0].tax) };
+  return rows.map((row) => ({ ...row, tax: BigInt(row.tax) }));
+}
+
+async function booksOf(client: PoolClient, tenant: string) {
+  const { rows } = await client.query<{ currency: string; zone: string; tax: string | null }>(
+    `SELECT home_currency AS currency, time_zone AS zone,
+       (SELECT id FROM accounts a WHERE a.tenant_id = b.tenant_id AND a.role = 'tax') AS tax
+     FROM books b WHERE b.tenant_id = $1`,
+    [tenant],
+  );
+  return rows[0]!;
+}
+
+async function reversalOfWriteOff(client: PoolClient, tenant: string, { key, state }: { key: string; state: string }): Promise<Original | Refused> {
+  if (state === 'pending') {
+    return refused({ code: 'not_booked', message: 'the books have not answered for this write-off yet: try again shortly' });
+  }
+  const original = await originalOf(client, tenant, key);
+  return judgeReversal(original) ?? original!;
+}
+
+type Latest = {
+  due: string;
+  id: string;
+  reason: string;
+  key: string;
+  state: string;
+  refusal: string | null;
+  day: string;
+  undoing: true | null;
+  undone: boolean;
+};
+
+async function latestWriteOffs(client: PoolClient, tenant: string, document: string): Promise<Latest[]> {
+  const reversed = (state: string) => `EXISTS (SELECT FROM postings u
+    WHERE u.tenant_id = p.tenant_id AND u.reverses_posting_id = p.id AND u.state = '${state}')`;
+  const { rows } = await client.query<Latest>(
+    `SELECT DISTINCT ON (w.due_id) w.due_id AS due, w.id, w.reason, p.external_id AS key, p.state, p.refusal,
+       p.posting_date::text AS day, NULLIF(${reversed('pending')}, false) AS undoing, ${reversed('booked')} AS undone
+     FROM tax_write_offs w
+     JOIN postings p ON p.tenant_id = w.tenant_id AND p.id = w.posting_id
+     WHERE w.tenant_id = $1 AND w.document_id = $2
+     ORDER BY w.due_id, w.created_at DESC, w.id`,
+    [tenant, document],
+  );
+  return rows;
+}
+
+const showsAsWritten = ({ state, undone }: { state: string; undone: boolean }, due: Due) =>
+  !undone && (state !== 'refused' || (due.supplyInfo !== 'held' && !due.undone));
+
+export async function writeOffsOf(client: PoolClient, tenant: string, document: string, may: boolean): Promise<Map<string, TaxWriteOffs>> {
+  const found = new Map<string, TaxWriteOffs>();
+  const dues = await duesOf(client, tenant, document, null);
+  if (!dues.length) return found;
+  const { currency, tax } = await booksOf(client, tenant);
+  const rows = await latestWriteOffs(client, tenant, document);
+  for (const due of dues) {
+    const latest = rows.find((row) => row.due === due.id);
+    const written = latest && showsAsWritten(latest, due) ? latest : undefined;
+    const writable = may && !!tax && !judgeWriteOff(due);
+    if (!written && !writable) continue;
+    const on = found.get(due.posting) ?? { writable: [], written: [] };
+    found.set(due.posting, on);
+    const amount = { line: due.line, amount: { amount: String(due.tax), currency }, decimals: decimalsOf(currency) ?? null };
+    if (writable) on.writable.push({ ...amount, due: due.id });
+    if (written) {
+      const { id, day, reason, state, refusal, undoing } = written;
+      const booked = state === 'refused' || state === 'conflicted' ? 'not_booked' : state as 'booked' | 'pending';
+      const undoable = may && !undoing && !('refused' in (await reversalOfWriteOff(client, tenant, written)));
+      const flags = { ...(undoing && { undoing }), ...(state === 'conflicted' && { conflicted: true as const }) };
+      on.written.push({ ...amount, id, day, reason, booked, refusal, undoable, ...flags });
+    }
+  }
+  return found;
 }
 
 async function save(client: PoolClient, tenant: string, document: string, asked: WriteOff, given: By): Promise<Written> {
@@ -78,18 +163,16 @@ async function save(client: PoolClient, tenant: string, document: string, asked:
     const message = 'a write-off with this id is stored, undone or with other content: use a new id';
     return refused({ code: 'write_off_exists', message });
   }
-  const due = await dueOf(client, tenant, document, asked.due);
+  const [due] = await duesOf(client, tenant, document, asked.due);
   if (!due) return undefined;
   const unfit = judgeWriteOff(due);
   if (unfit) return unfit;
-  const books = await client.query<{ currency: string; zone: string; tax: string | null; count: number }>(
-    `SELECT home_currency AS currency, time_zone AS zone,
-       (SELECT id FROM accounts a WHERE a.tenant_id = b.tenant_id AND a.role = 'tax') AS tax,
-       (SELECT count(*)::int FROM tax_write_offs w WHERE w.tenant_id = b.tenant_id AND w.due_id = $2) AS count
-     FROM books b WHERE b.tenant_id = $1`,
+  const { currency, zone, tax } = await booksOf(client, tenant);
+  const earlierOfDue = await client.query<{ count: number }>(
+    'SELECT count(*)::int AS count FROM tax_write_offs WHERE tenant_id = $1 AND due_id = $2',
     [tenant, asked.due],
   );
-  const { currency, zone, tax, count } = books.rows[0]!;
+  const { count } = earlierOfDue.rows[0]!;
   if (!tax) return refused({ code: 'no_role', message: 'no account has the role tax: run accounts role first' });
   const booking = bookingDay(today(zone, given.now), given);
   if ('refused' in booking) return booking;
@@ -151,10 +234,7 @@ export async function undoWriteOff(
   });
   if (!found) return undefined;
   if (found.state === 'refused') return { id: writeOff };
-  if (found.state === 'pending') {
-    return refused({ code: 'not_booked', message: 'the books have not answered for this write-off yet: try again shortly' });
-  }
-  const original = await planReversal(database, tenant, found.key);
+  const original = await database.withTenant(tenant, (client) => reversalOfWriteOff(client, tenant, found));
   if ('refused' in original) return original;
   if (original.undone) return { id: writeOff };
   const event = { tenant, at: now, by, action: 'undone' as const, subject: writeOff };

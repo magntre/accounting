@@ -1,7 +1,7 @@
 # Browser tests
 
 `./dev e2e` runs `apps/web-e2e` in Docker. Arguments go to Playwright, for example `./dev e2e --project phone-light`.
-No browser runs on the host. CI runs them in the `browser` check.
+No browser runs on the host. CI runs them in the `browser` and `image` checks.
 
 Tests of behaviour run once, at laptop width in light. `tests/screens.spec.ts` loads each page once and checks it there:
 axe and nothing wider than the window at 1280 px in light and dark, and at 800 px and 390 px in light, with one failure that
@@ -13,12 +13,18 @@ On a pull request `ci/browser.sh` first compares the checkout with `main`. When 
 they run. A new folder runs them until it is listed; list one only if neither image nor test reads it.
 
 The fixtures prove themselves against a few planted pages. `tests/app.spec.ts` drives the app: the image from
-`apps/accounting/Dockerfile` with a database made for the run.
+`apps/accounting/Dockerfile` with a database made for the run. `tests/payroll.spec.ts` drives payroll's pages: the image
+from `apps/payroll-nz/Dockerfile`, with its own database, one invented employee loaded by
+`apps/web-e2e/payroll-people.sh` and the same test provider.
+
+`./dev e2e` runs both. In CI the `browser` check runs accounting's (`E2E_ONLY=accounting`) and the `image` check runs
+payroll's (`E2E_ONLY=payroll`), so that neither makes the other wait.
 
 ## Signing in
 
 The stack runs the test sign-in provider of `libs/signin/test` at `https://provider:8443`. It asks nothing
-and signs in its one invented user, whom `apps/web-e2e/seed.sql` links to a user of the app named Robin Vale. A spec
+and signs in its one invented user, whom `apps/web-e2e/seed.sql`, and `payroll-user.sql` for payroll, link to a user
+named Robin Vale. A spec
 signs in by opening `/signin` and using the button, as `tests/signin.spec.ts` does; no one-time code is needed. Such a
 spec says `test.use({ signsIn: true })`, which lets the page reach the provider and lets through the browser's report of
 the 401 that `/api/session` answers before there is a session or after signing out. A 401 while signed in still fails

@@ -1,3 +1,5 @@
+export const foreignDecimals = 2;
+
 const written = /^([+\-−]?)(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d*))?$/;
 
 export function typedAmount(text: string, decimals: number): bigint | undefined {
@@ -25,23 +27,24 @@ export type SupplyInfo = 'held' | 'not_held';
 
 export type Entered = {
   readonly find: string;
-  readonly pays: { readonly account: string } | { readonly document: string } | undefined;
+  readonly pays: { readonly account: string } | { readonly document: string; readonly currency?: string } | undefined;
   readonly tax: string;
   readonly reason: string;
   readonly supplyInfo: SupplyInfo | '';
   readonly amount: string;
+  readonly settles: string;
 };
 
 export type SentPart =
   | { account: string; amount: string; tax?: string; reason?: string; supplyInfo?: SupplyInfo }
-  | { document: string; amount: string };
+  | { document: string; amount: string; settles?: string };
 
-export type Unfinished = { readonly row: number; readonly field: 'pays' | 'amount' | 'tax' } | { readonly left: bigint };
+export type Unfinished = { readonly row: number; readonly field: 'pays' | 'amount' | 'settles' | 'tax' } | { readonly left: bigint };
 
 export const mostParts = 50;
 
 export function entered(amount: bigint, decimals: number): Entered {
-  return { find: '', pays: undefined, tax: '', reason: '', supplyInfo: '', amount: wireAmount(amount, decimals) };
+  return { find: '', pays: undefined, tax: '', reason: '', supplyInfo: '', amount: wireAmount(amount, decimals), settles: '' };
 }
 
 function amounts(line: bigint, parts: readonly Entered[], decimals: number): (bigint | undefined)[] {
@@ -60,13 +63,20 @@ export function split(line: bigint, parts: readonly Entered[], decimals: number)
 export function sent(line: bigint, parts: readonly Entered[], decimals: number, registered: boolean): SentPart[] | Unfinished {
   const read = amounts(line, parts, decimals);
   const out: SentPart[] = [];
-  for (const [index, { pays, tax, reason, supplyInfo }] of parts.entries()) {
+  for (const [index, { pays, tax, reason, supplyInfo, settles }] of parts.entries()) {
     const row = index + 1;
     const amount = read[index];
     if (pays === undefined) return { row, field: 'pays' };
     if (amount === undefined || amount === 0n) return { row, field: 'amount' };
     if ('document' in pays) {
-      out.push({ document: pays.document, amount: wireAmount(amount, decimals) });
+      const paying = { document: pays.document, amount: wireAmount(amount, decimals) };
+      if (pays.currency === undefined) {
+        out.push(paying);
+        continue;
+      }
+      const abroad = typedAmount(settles, foreignDecimals);
+      if (abroad === undefined || abroad === 0n) return { row, field: 'settles' };
+      out.push({ ...paying, settles: wireAmount(signedAs(line, abroad), foreignDecimals) });
       continue;
     }
     if (registered && tax === '') return { row, field: 'tax' };

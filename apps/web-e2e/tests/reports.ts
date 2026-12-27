@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import type { AccountLinesPage, BalanceSheet, ProfitAndLoss, TrialBalance, TrialBalanceAccount } from '../../../libs/api/src/routes.ts';
+import type { AccountLinesPage, BalanceSheet, FxPosition, ProfitAndLoss, TrialBalance, TrialBalanceAccount } from '../../../libs/api/src/routes.ts';
 
 const money = (amount: string) => ({ amount, currency: 'NZD' });
 
@@ -102,6 +102,32 @@ const sheet = (date: string): BalanceSheet => {
   };
 };
 
+const position = (date: string): FxPosition => {
+  const row = (kind: 'account' | 'payable', code: string, name: string, difference: string) => ({
+    kind,
+    code,
+    name,
+    currency: 'USD',
+    decimals: 2,
+    balance: { amount: '1460000', currency: 'USD' },
+    carried: money('2400000'),
+    rate: '1.65412345',
+    quote: 'home_per_foreign' as const,
+    rateDate: '2026-03-30',
+    source: 'entered by hand',
+    value: money('2415020'),
+    difference: money(difference),
+  });
+  return {
+    date,
+    currency: 'NZD',
+    rows: [row('account', '1010', 'US dollar account', '15020'), row('payable', '2000', 'Money owed to suppliers', '-15020')],
+    difference: money('0'),
+    unsettled: { count: 0, postings: [] },
+    closedThrough: null,
+  };
+};
+
 export async function standInReports(page: Page): Promise<void> {
   await page.route('**/api/reports/compare', (route) => route.fulfill({ json: { matching: null, accounts: [{ code: '1000', name: 'Everyday account' }] } }));
   await page.route('**/api/reports/account-lines?*', (route) => {
@@ -113,5 +139,6 @@ export async function standInReports(page: Page): Promise<void> {
     const asked = new URL(route.request().url()).searchParams;
     return route.fulfill({ json: profit(asked.get('from') ?? '2025-04-01', asked.get('to') ?? '2026-03-31') });
   });
+  await page.route('**/api/fx/position?*', (route) => route.fulfill({ json: position(new URL(route.request().url()).searchParams.get('date')!) }));
   await page.route('**/api/reports/trial-balance?*', (route) => route.fulfill({ json: report(new URL(route.request().url()).searchParams.get('date')!) }));
 }

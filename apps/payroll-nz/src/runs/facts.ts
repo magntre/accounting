@@ -54,7 +54,11 @@ export async function runFacts(client: PoolClient, tenant: string, from: Calenda
 
   const averaging = answers.filter(({ average }) => average).map(({ employmentId }) => employmentId);
   const holidaying = leave.filter(({ kind, length }) => kind === 'annual' && length > 0).map(({ employmentId }) => employmentId);
-  const past = await pastOf(rows, tenant, from, current, [...new Set([...averaging, ...holidaying])], holidaying.length ? longestHolidayDays : 0);
+  const leaving = employments.filter(({ ends }) => ends !== null && ends >= from && ends <= to).map(({ id }) => id);
+  const staying = [...new Set([...averaging, ...holidaying])].filter((id) => !leaving.includes(id));
+  const stayingPast = await pastOf(rows, tenant, from, current, staying, holidaying.length ? longestHolidayDays : 0);
+  const leavingPast = await pastOf(rows, tenant, from, current, leaving, longestEntitlementDays);
+  const past = (id: string) => (leaving.includes(id) ? leavingPast(id) : stayingPast(id));
   const agreements = await rows<{ employmentId: string; agreedOn: string | null }>(
     `SELECT a.employment_id AS "employmentId", a.agreed_on::text AS "agreedOn" FROM holiday_pay_agreements a
      WHERE a.tenant_id = $1
@@ -66,7 +70,7 @@ export async function runFacts(client: PoolClient, tenant: string, from: Calenda
        AND NOT EXISTS (SELECT FROM leave n WHERE n.tenant_id = r.tenant_id AND n.replaces = r.id)
      UNION SELECT employment_id FROM opening_leave
      WHERE tenant_id = $1 AND employment_id = ANY($2) AND unpaid_weeks_agreed + unpaid_weeks_other > 0`,
-    [tenant, holidaying],
+    [tenant, [...holidaying, ...leaving]],
   );
 
   const openingLeave = await rows<{
@@ -83,7 +87,7 @@ export async function runFacts(client: PoolClient, tenant: string, from: Calenda
        annual_hundredths AS "annualHundredths", advance_hundredths AS "advanceHundredths"
      FROM opening_leave WHERE tenant_id = $1`,
   );
-  const taking = leave.filter(({ kind }) => isPaidByTheDay(kind) || kind === 'annual').map(({ employmentId }) => employmentId);
+  const taking = [...leave.filter(({ kind }) => isPaidByTheDay(kind) || kind === 'annual').map(({ employmentId }) => employmentId), ...leaving];
   const taken = taking.length ? await takenElsewhere(rows, tenant, from, to, taking) : [];
 
   return {
@@ -193,6 +197,7 @@ type Current = (records: 'hours' | 'leave', day: 'worked_on' | 'taken_on', colum
 
 const longestPeriodDays = 31;
 const longestHolidayDays = 92;
+const longestEntitlementDays = 366;
 
 async function pastOf(
   rows: Rows,
@@ -227,9 +232,9 @@ async function pastOf(
      WHERE tenant_id = $1 AND worked_on BETWEEN $2 AND $3 AND employment_id = ANY($4)`,
     withWholePeriods,
   );
-  const runs = await rows<{ employmentId: string; periodFrom: string; periodTo: string; pay: string; hoursIds: string[]; leaveIds: string[] }>(
+  const runs = await rows<{ employmentId: string; periodFrom: string; periodTo: string; paidOn: string; pay: string; hoursIds: string[]; leaveIds: string[] }>(
     `SELECT p.employment_id AS "employmentId", r.period_from::text AS "periodFrom", r.period_to::text AS "periodTo",
-       p.pay::text AS pay,
+       r.pay_date::text AS "paidOn", p.pay::text AS pay,
        p.hours_ids::text[] AS "hoursIds", p.leave_ids::text[] AS "leaveIds"
      FROM pay_run_pays p
      JOIN pay_runs r ON r.tenant_id = p.tenant_id AND r.id = p.run_id
@@ -266,12 +271,14 @@ async function pastOf(
         regular,
       })),
       openingDays: (daysOf.get(id) ?? []).map(({ date }) => parseDate(date)),
-      runs: (runsOf.get(id) ?? []).map(({ periodFrom, periodTo, pay, hoursIds, leaveIds }) => {
+      runs: (runsOf.get(id) ?? []).map(({ periodFrom, periodTo, paidOn, pay, hoursIds, leaveIds }) => {
         const { gross, lines } = readBack<CalculatedPay>(pay);
         return {
           periodFrom: parseDate(periodFrom),
           periodTo: parseDate(periodTo),
+          paidOn: parseDate(paidOn),
           grossCents: gross.minor,
+          extraCents: lines.reduce((cents, line) => (line.kind === 'extra' ? cents + line.amount.minor : cents), 0n),
           recordIds: [...hoursIds, ...leaveIds],
           leaveDays: lines.flatMap((line) => (line.kind === 'leave' && line.takenOn && line.amount.minor > 0n ? [line.takenOn] : [])),
         };

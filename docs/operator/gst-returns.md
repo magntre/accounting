@@ -142,11 +142,11 @@ without one, and a choice for a period with no late items does nothing.
 is box 15: below zero is a refund. `rounding` is box 15 less the tax of the
 lines, which were each rounded on their own. `period` has the `start`, `end`
 and `due` date of the return. `lines` are what is in the boxes: the `date` the
-tax counts (the day it fell due, or the later day a bill's tax invoice was held), the tax `code`, `net`, `tax`, `gross`, and the bank line and
+tax counts (the day it fell due, or the later day a purchase's tax invoice was held), the tax `code`, `net`, `tax`, `gross`, and the bank line and
 document it came from, where there is one. `warnings` carries the codes `negative-sales`
 and `negative-purchases` when refunds are more than sales or purchases. Showing
 a box 5 below zero as it stands, and measuring the late-item percentage on the
-output tax of the return that was wrong, and claiming a bill's tax from the day
+output tax of the return that was wrong, and claiming a purchase's tax from the day
 its tax invoice was held, are our readings and are still to be confirmed by
 Inland Revenue.
 
@@ -154,8 +154,12 @@ It takes the tax of booked postings only; `unsettled` lists those that are not
 booked and `uncodedLines` counts the bank lines up to the end of the period that
 are not coded. A purchase with no supply information held is listed in
 `unclaimed` and is in no box; for a bill, see
-`open-items supply-info`. The owner can give up such a claim for one payment of
-a bill, with `POST /api/purchases/bills/{id}/write-off`
+`open-items supply-info`, to take the recording back while no return holds its
+tax, `POST /api/bills/{id}/supply-info/withdraw`, and for a purchase coded from a bank line,
+`POST /api/bank/lines/{line}/coding/supply-info`
+([the routes](routes-accounts-and-bank.md)). In the browser's preview an item
+of either has `supplyWanted: true` for someone who may record it. The owner can
+give up such a claim for one payment of a bill, with `POST /api/purchases/bills/{id}/write-off`
 ([the routes](routes-sales-purchases-and-reports.md)): it leaves `unclaimed`
 and every later return, also when the supply information is recorded afterwards,
 until the write-off is undone. Tax of an earlier period that has no recorded

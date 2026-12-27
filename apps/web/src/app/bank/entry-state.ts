@@ -2,7 +2,7 @@ import { signal } from '@angular/core';
 import { ApiError, type Api } from '../api.ts';
 import { codingChoices, codingPlan, saveCoding, type Annotation, type CodingChoices, type CodingPlan } from './coding-api.ts';
 import { codingProblems, outsideOnly, unfinishedText } from './coding-texts.ts';
-import { options } from './find.ts';
+import { documentsOf, options } from './find.ts';
 import { entered, sent, split, type Entered } from './parts-draft.ts';
 
 export type EntryState =
@@ -19,7 +19,7 @@ export type EntryState =
       readonly busy: boolean;
     };
 
-export type Line = { readonly id: string; readonly amount: bigint; readonly decimals: number; readonly text: string };
+export type Line = { readonly id: string; readonly amount: bigint; readonly currency: string; readonly decimals: number; readonly text: string };
 
 export type Outcome = 'booked' | 'stays' | { readonly gone: string };
 
@@ -35,6 +35,8 @@ function relabelled(choices: CodingChoices, parts: readonly Entered[], decimals:
   });
 }
 
+const documentIn = (pays: Entered['pays']) => (pays && 'document' in pays ? pays.document : undefined);
+
 function annotation(payee: string, note: string): Annotation {
   const name = payee.trim();
   const words = note.trim();
@@ -43,7 +45,7 @@ function annotation(payee: string, note: string): Annotation {
 
 export function payeeName({ payee, parts, choices }: Pick<Extract<EntryState, { kind: 'ready' }>, 'payee' | 'parts' | 'choices'>): string {
   if (payee !== undefined) return payee;
-  const paid = parts.flatMap(({ pays }) => (pays && 'document' in pays ? [choices.documents.find(({ id }) => id === pays.document)?.party ?? ''] : []));
+  const paid = parts.flatMap(({ pays }) => (pays && 'document' in pays ? [documentsOf(choices).find(({ id }) => id === pays.document)?.party ?? ''] : []));
   if (!paid.length) return choices.last?.contact?.name ?? '';
   return new Set(paid).size === 1 ? paid[0]! : '';
 }
@@ -76,7 +78,13 @@ export class EntryStore {
   }
 
   change(index: number, patch: Partial<Entered>): void {
-    this.#edit((parts) => parts.map((part, at) => (at === index ? { ...part, ...patch } : part)));
+    this.#edit((parts) =>
+      parts.map((part, at) => {
+        if (at !== index) return part;
+        const another = 'pays' in patch && documentIn(patch.pays) !== documentIn(part.pays);
+        return { ...part, ...(another && { settles: '' }), ...patch };
+      }),
+    );
   }
 
   describe(about: { readonly payee?: string; readonly note?: string }): void {

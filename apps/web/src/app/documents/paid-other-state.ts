@@ -4,7 +4,7 @@ import { formatDay, formatFigure } from '../../../../../libs/web/src/format.ts';
 import { ApiError, type Api } from '../api.ts';
 import { typedAmount } from '../bank/parts-draft.ts';
 import { choices, type JournalChoices } from '../journals/journals-api.ts';
-import { payOther, planOtherPayment, takeBackOther } from './documents-api.ts';
+import { payOther, planOtherPayment, refundInvoice, takeBackPayment, type Kind } from './documents-api.ts';
 
 export type Stopped = { readonly said: string; readonly openDay?: string };
 export type OtherAccount = { readonly code: string; readonly label: string };
@@ -12,6 +12,15 @@ export type Accounts = { readonly kind: 'loading' } | { readonly kind: 'failed' 
 export type Preview =
   | { readonly kind: 'none' | 'asking' | 'recorded' }
   | { readonly kind: 'ready'; readonly asked: string; readonly plan: BillPaymentPlan };
+
+export function refundOwed(
+  invoice: Pick<DocumentDetail, 'actions' | 'owing' | 'currency' | 'sent'>,
+  { currency, decimals }: Pick<SessionView, 'currency' | 'decimals'>,
+) {
+  const owed = -BigInt(invoice.owing.amount);
+  if (!invoice.actions.includes('refund') || invoice.currency !== currency || owed <= 0n) return undefined;
+  return { amount: String(owed), decimals, sent: invoice.sent };
+}
 
 export type OtherWay = { readonly kind: 'foreign'; readonly currency: string } | { readonly kind: 'open'; readonly owing: string; readonly decimals: number };
 
@@ -24,10 +33,16 @@ export function otherWay(
   return { kind: 'open', owing: bill.owing.amount, decimals };
 }
 
+type Named = JournalChoices['accounts'][number];
+
+const listed = (accounts: Named[], fits: (account: Named) => boolean): OtherAccount[] =>
+  accounts.filter(fits).map(({ code, name }) => ({ code, label: `${code} ${name}` }));
+
 export const otherAccounts = ({ accounts }: Pick<JournalChoices, 'accounts'>): OtherAccount[] =>
-  accounts
-    .filter(({ type, role }) => role === null && (type === 'equity' || type === 'liability'))
-    .map(({ code, name }) => ({ code, label: `${code} ${name}` }));
+  listed(accounts, ({ type, role }) => role === null && (type === 'equity' || type === 'liability'));
+
+export const clearingAccounts = ({ accounts }: Pick<JournalChoices, 'accounts'>): OtherAccount[] =>
+  listed(accounts, ({ role }) => role === 'gateway_clearing');
 
 const words: Record<string, string> = {
   unknown_account: 'That account cannot be used for this. Pick another.',
@@ -39,15 +54,27 @@ const words: Record<string, string> = {
   'not-built': 'This bill cannot be paid this way yet: pay it from a bank line.',
   'not-registered': 'You were not registered for GST on that day, and this bill has GST. Pick another day.',
   not_booked: 'The books have not answered for this payment yet: try again shortly.',
+  written_off: 'GST of this payment is written off: undo the write-off first.',
   conflicted: 'Nothing was taken back: the books hold another entry where the reversal would go. An administrator has to look, and trying again does not help.',
 };
 
-function stopped(error: ApiError, year: number, { done, locked, unsure }: { done: string; locked: string; unsure: string }): Stopped {
+const refundWords: Record<string, string> = {
+  ...words,
+  outstanding: 'That is more than is owed back on this invoice.',
+  not_owed: 'No money is owed back on this invoice now. Load the page again.',
+  payment_exists: 'A refund was already recorded from this form. Load the page again to see it.',
+  'not-built': 'A refund on this invoice cannot be recorded yet.',
+  'not-registered': 'You were not registered for GST on that day, and this invoice has GST. Pick another day.',
+  no_role: 'The chart of accounts is missing an account the books need for this. Whoever runs the server has to give it its role.',
+  not_booked: 'The books have not answered for this yet: try again shortly.',
+};
+
+export function stopped(error: ApiError, year: number, { done, locked, unsure }: { done: string; locked: string; unsure: string }, said = words): Stopped {
   const [first] = error.details;
   if (first && (first.code === 'period_locked' || first.code === 'book_on') && first.value) {
     return { said: `${locked} can be booked on ${formatDay(first.value, year)}, the first open day.`, openDay: first.value };
   }
-  if (first && Object.hasOwn(words, first.code)) return { said: words[first.code]! };
+  if (first && Object.hasOwn(said, first.code)) return { said: said[first.code]! };
   if (error.status === 403) return { said: 'You are not allowed to do this.' };
   return { said: `${error.retryable ? unsure : done}${error.requestId && ` Reference: ${error.requestId}`}` };
 }
@@ -59,17 +86,26 @@ export const notPaid = (error: ApiError, year: number) =>
     unsure: 'It may not have been recorded. Press the button again: it is only recorded once.',
   });
 
+export const notRefunded = (error: ApiError, year: number) =>
+  stopped(error, year, {
+    done: 'The refund was not recorded.',
+    locked: 'The books are closed on that day. The refund',
+    unsure: 'It may not have been recorded. Press the button again: it is only recorded once.',
+  }, refundWords);
+
 const unplanned = 'What will be booked could not be worked out.';
 
 export const notPlanned = (error: ApiError, year: number) =>
   stopped(error, year, { done: unplanned, locked: 'The books are closed on that day. The payment', unsure: `${unplanned} Press the button to try again.` });
 
-export const notTakenBack = (error: ApiError, year: number) =>
-  stopped(error, year, {
-    done: 'The payment was not taken back.',
-    locked: 'The books are closed on the day of this payment. The reversal',
+export function notTakenBack(error: ApiError, year: number, kind: Kind = 'purchases') {
+  const noun = kind === 'sales' ? 'refund' : 'payment';
+  return stopped(error, year, {
+    done: `The ${noun} was not taken back.`,
+    locked: `The books are closed on the day of this ${noun}. The reversal`,
     unsure: 'It may not have been taken back. Press the button again: it is only taken back once.',
-  });
+  }, kind === 'sales' ? refundWords : words);
+}
 
 class Sends {
   protected readonly api: Api;
@@ -112,32 +148,85 @@ class Sends {
   }
 }
 
-export class PaidOtherStore extends Sends {
-  readonly #id: string;
+export type Asked = { readonly id: string; readonly date: string; readonly account: string; readonly amount: string };
+
+export class MoneyForm extends Sends {
+  protected readonly id: string;
   readonly #accounts = signal<Accounts>({ kind: 'loading' });
-  readonly #preview = signal<Preview>({ kind: 'none' });
+  readonly #fit: (choices: JournalChoices) => OtherAccount[];
   readonly accounts = this.#accounts.asReadonly();
-  readonly preview = this.#preview.asReadonly();
   readonly account = signal('');
   readonly date = signal('');
   readonly amount = signal('');
-  #asked = 0;
-  #looking = Promise.resolve();
 
-  constructor(api: Api, id: string = crypto.randomUUID()) {
+  constructor(api: Api, id: string, fit: (choices: JournalChoices) => OtherAccount[]) {
     super(api);
-    this.#id = id;
+    this.id = id;
+    this.#fit = fit;
   }
 
   async load(): Promise<void> {
     this.#accounts.set({ kind: 'loading' });
     try {
-      const found = await choices(this.api, '');
-      this.#accounts.set({ kind: 'open', accounts: otherAccounts(found) });
+      this.#accounts.set({ kind: 'open', accounts: await this.options() });
     } catch (error) {
       if (!(error instanceof ApiError)) throw error;
       this.#accounts.set({ kind: 'failed' });
     }
+  }
+
+  protected async options(): Promise<OtherAccount[]> {
+    return this.#fit(await choices(this.api, ''));
+  }
+
+  protected paid(decimals: number) {
+    const minor = typedAmount(this.amount(), decimals);
+    if (!this.account() || !this.date() || minor === undefined || minor <= 0n) return undefined;
+    return { id: this.id, date: this.date(), account: this.account(), amount: String(minor) };
+  }
+
+  protected missing(): string {
+    if (!this.account()) return 'Pick the account it was paid from.';
+    return this.date() ? 'Write the amount paid, above zero.' : 'Say which day it was paid.';
+  }
+}
+
+export class RefundStore extends MoneyForm {
+  constructor(api: Api, id: string = crypto.randomUUID()) {
+    super(api, id, clearingAccounts);
+  }
+
+  async send(invoice: string, decimals: number, year: number): Promise<'done' | 'here'> {
+    const paid = this.paid(decimals);
+    if (!paid) return this.say(this.missing());
+    return this.attempt((bookOn) => refundInvoice(this.api, invoice, paid, bookOn), (error) => notRefunded(error, year));
+  }
+}
+
+export class PaidOtherStore extends MoneyForm {
+  readonly #preview = signal<Preview>({ kind: 'none' });
+  readonly preview = this.#preview.asReadonly();
+  #asked = 0;
+  #looking = Promise.resolve();
+
+  constructor(api: Api, id: string = crypto.randomUUID()) {
+    super(api, id, otherAccounts);
+  }
+
+  protected plan(bill: string, paid: Asked): Promise<BillPaymentPlan> {
+    return planOtherPayment(this.api, bill, paid);
+  }
+
+  protected post(bill: string, paid: Asked, bookOn: string | undefined): Promise<void> {
+    return payOther(this.api, bill, paid, bookOn);
+  }
+
+  protected unplanned(error: ApiError, year: number): Stopped {
+    return notPlanned(error, year);
+  }
+
+  protected unsent(error: ApiError, year: number): Stopped {
+    return notPaid(error, year);
   }
 
   override forget(): void {
@@ -146,56 +235,53 @@ export class PaidOtherStore extends Sends {
     super.forget();
   }
 
-  #paid(decimals: number) {
-    const minor = typedAmount(this.amount(), decimals);
-    if (!this.account() || !this.date() || minor === undefined || minor <= 0n) return undefined;
-    return { id: this.#id, date: this.date(), account: this.account(), amount: String(minor) };
-  }
-
   look(bill: string, decimals: number, year: number): Promise<void> {
     return (this.#looking = this.#look(bill, decimals, year));
   }
 
   async #look(bill: string, decimals: number, year: number): Promise<void> {
-    const paid = this.#paid(decimals);
+    const paid = this.paid(decimals);
+    const shown = this.#preview();
+    if (shown.kind === 'ready' && shown.asked === JSON.stringify(paid)) return;
     this.forget();
     if (!paid) return;
     const asked = this.#asked;
     this.#preview.set({ kind: 'asking' });
     try {
-      const plan = await planOtherPayment(this.api, bill, paid);
+      const plan = await this.plan(bill, paid);
       if (asked === this.#asked) this.#preview.set({ kind: 'ready', asked: JSON.stringify(paid), plan });
     } catch (error) {
       if (!(error instanceof ApiError)) throw error;
       if (asked !== this.#asked) return;
       const recorded = error.details.some(({ code, value }) => code === 'payment_exists' && value === paid.id);
       this.#preview.set({ kind: recorded ? 'recorded' : 'none' });
-      if (!recorded) this.stop(notPlanned(error, year));
+      if (!recorded) this.stop(this.unplanned(error, year));
     }
   }
 
   async send(bill: string, decimals: number, year: number): Promise<'done' | 'here'> {
-    if (!this.account()) return this.say('Pick the account it was paid from.');
-    if (!this.date()) return this.say('Say which day it was paid.');
-    const paid = this.#paid(decimals);
-    if (!paid) return this.say('Write the amount paid, above zero.');
+    const paid = this.paid(decimals);
+    if (!paid) return this.say(this.missing());
     const shown = this.#preview();
     if (shown.kind !== 'ready' || shown.asked !== JSON.stringify(paid)) {
       await (shown.kind === 'asking' ? this.#looking : this.look(bill, decimals, year));
       return this.#preview().kind === 'recorded' ? 'done' : 'here';
     }
     let lockChanged = false;
-    const sent = await this.attempt(() => payOther(this.api, bill, paid, shown.plan.moved?.bookedOn), (error) => {
+    const sent = await this.attempt(() => this.post(bill, paid, shown.plan.moved?.bookedOn), (error) => {
       lockChanged = error.details[0]?.code === 'book_on';
-      return notPaid(error, year);
+      return this.unsent(error, year);
     });
-    if (lockChanged || (sent === 'here' && this.stopped()?.openDay)) await this.look(bill, decimals, year);
+    if (lockChanged || (sent === 'here' && this.stopped()?.openDay)) {
+      this.forget();
+      await this.look(bill, decimals, year);
+    }
     return sent;
   }
 }
 
 export class TakeBackStore extends Sends {
-  send(bill: string, payment: string, year: number): Promise<'done' | 'here'> {
-    return this.attempt((bookOn) => takeBackOther(this.api, bill, payment, bookOn), (error) => notTakenBack(error, year));
+  send(document: string, payment: string, year: number, kind: Kind = 'purchases'): Promise<'done' | 'here'> {
+    return this.attempt((bookOn) => takeBackPayment(this.api, kind, document, payment, bookOn), (error) => notTakenBack(error, year, kind));
   }
 }

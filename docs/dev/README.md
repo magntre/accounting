@@ -4,13 +4,17 @@ You need Git and Docker with the Compose plugin. Nothing else runs on the host.
 
 ```sh
 ./dev npm ci
-./dev nx run-many -t typecheck test build
+./dev nx run-many -t check-types test build
 ./ci/database.sh
 ./apps/connection-test/run.sh
 ./apps/accounting/test/run.sh
 ./apps/accounting/test/pay-run.sh
 ./dev e2e
 ```
+
+`check-types` is what CI runs: projects with the same compiler settings are
+checked in one run (`deploy/types/`), and Angular templates by `build`. One
+project alone is still `./dev nx typecheck <project>`.
 
 `libs/ledger/proto/ledger.proto` is a copy from `magntre/contract-ledger`, and
 `proto/magntre/bank/v1/bank.proto`, `proto/magntre/invoices/v1/invoices.proto` and

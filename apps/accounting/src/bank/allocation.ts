@@ -5,6 +5,7 @@ import { share } from '../fx/carried.ts';
 import { formatAmount } from '../money.ts';
 import { refused, type Refused } from '../refusal.ts';
 import type { SupplyInfo } from './parts.ts';
+import { clamped } from '../tax/adjustment.ts';
 
 export type OpenDocument = {
   id: string;
@@ -60,6 +61,12 @@ function dueAtHome({ gross, tax, dueGross, dueTax }: Line, home: NonNullable<Lin
   return { net: grossNow - taxNow, tax: taxNow, gross: grossNow };
 }
 
+function withinLine(line: Line): Line {
+  const { gross, dueGross, home } = line;
+  const within = home && { ...home, dueGross: clamped(home.dueGross, home.gross) };
+  return { ...line, dueGross: clamped(dueGross, gross), ...(within && { home: within }) };
+}
+
 export function judgeAllocation(
   amount: bigint,
   document: OpenDocument,
@@ -80,7 +87,8 @@ export function judgeAllocation(
     const message = `a part ${does} this ${kind} has ${towards > 0n ? 'money in' : 'money out'}, at most ${most}`;
     return refused({ code: 'outstanding', message });
   }
-  const taxed = lines.filter((line) => line.taxRow !== null);
+  const held = kind === 'bill' && !refund ? lines.map(withinLine) : lines;
+  const taxed = held.filter((line) => line.taxRow !== null);
   if (taxed.length && taxed.length !== lines.length) {
     return refused({ code: 'not-built', message: `paying a ${kind} with tax codes on some lines only is not built yet` });
   }

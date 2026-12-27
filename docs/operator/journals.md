@@ -13,7 +13,8 @@ documents are refused. A line may name an account with the role `tax` or
 
 A line may carry a GST code in `tax`, with `reason` where the code asks for one,
 when the business is registered on the journal date. The codes are those of
-`tax show`, as for a bank line. The line's amount then includes
+`tax show`, as for a bank line, and `input_adjustment`, which works differently
+and is described below. With a code of `tax show` the line's amount includes
 GST: the tax is booked on the account with the role `tax` and the rest on the
 line's account. A sale code on a debit, or a purchase code on a credit, takes
 tax back. A line with a purchase code and tax says `supplyInfo`, `held` or
@@ -22,8 +23,17 @@ journal is undone and booked again under a new id: the old id still names the
 journal that was undone. The tax is in the GST return of the journal date, on
 either basis, in the boxes of its code and not in box 9, and undoing the journal
 takes it out again. An account
-with the role `tax` or `gateway_clearing` takes only the code `outside`. A line
-without a code is in no GST return.
+with the role `tax` or `gateway_clearing` takes only the code `outside`, and the
+one with the role `tax` also `input_adjustment`. A line without a code is in no
+GST return.
+
+A typed box 9 adjustment, for GST to give back that no document brings, such as
+the non-deductible part of entertainment, needs registration on the journal date.
+It is a line on the account with the role
+`tax` with `"side": "credit"` and `"tax": "input_adjustment"`. The amount is the
+GST itself, not a price that includes it. The other lines say what it is charged
+to, and the journal's `reason` is shown beside it in the return. It takes no
+`reason` or `supplyInfo` on the line.
 
 How GST on a journal is treated is to be confirmed by Inland Revenue.
 
@@ -141,7 +151,9 @@ may name, and `taxCodes`, those of the date; without `date` it is today in the
 books' time zone.
 `registered` is false and `taxCodes` empty when the business is not registered
 for GST on that date. An account with a `role` of the GST or clearing accounts
-takes only the code `outside` while the business is registered. An empty date,
+takes only the code `outside` while the business is registered, except that the
+account with the role `tax` then also takes `input_adjustment`, a
+[typed box 9 adjustment](#journals), which `taxCodes` does not list. An empty date,
 one before 1900 or one that is no day answers `bad_request`, and a tenant whose books are not set up is refused
 with `no_books`.
 

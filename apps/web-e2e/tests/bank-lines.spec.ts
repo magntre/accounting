@@ -121,3 +121,45 @@ test('asked about a later day, Enter again takes nothing back', async ({ page })
   await expect(first).toBeFocused();
   await expect(first).toContainText('Coded');
 });
+
+const money = (amount: string, currency = 'NZD') => ({ amount, currency });
+
+test('an invoice in US dollars is received into the NZ dollar account with both amounts', async ({ page }) => {
+  await standIn(page);
+  const invoice = { id: 'u', kind: 'invoice', number: 'INV-0051', party: 'Tern Studio', date: '2026-03-01', outstanding: money('146000', 'USD') };
+  await page.route('**/api/bank/lines/b/choices', (route) => route.fulfill({ json: { registered: true, taxCodes: [], accounts: [], documents: [], foreignDocuments: [invoice], last: null } }));
+  await page.route('**/api/bank/lines/b/coding/plan', (route) =>
+    route.fulfill({
+      json: {
+        plan: 'seen',
+        date: '2026-03-12',
+        amount: money('241500'),
+        rate: null,
+        entry: [
+          { code: '1000', name: 'Everyday account', side: 'debit', amount: money('241500') },
+          { code: '1150', name: 'Exchange clearing', side: 'credit', amount: money('240000') },
+          { code: '4900', name: 'Exchange gains and losses', side: 'credit', amount: money('1500') },
+          { code: '1150', name: 'Exchange clearing', side: 'debit', amount: money('146000', 'USD') },
+          { code: '1100', name: 'Receivable', side: 'credit', amount: money('146000', 'USD') },
+        ],
+        tax: [],
+        paid: [{ row: 1, kind: 'invoice', number: 'INV-0051', amount: money('146000', 'USD'), tax: money('0'), exchange: money('1500') }],
+        contact: null,
+        note: null,
+        warnings: [],
+        hints: [],
+      },
+    }),
+  );
+  await page.goto('/bank/lines');
+  await page.locator('tbody tr.line').first().focus();
+  await page.keyboard.press('Enter');
+  await page.getByLabel('Account or document').fill('INV-0051');
+  await page.keyboard.press('Tab');
+  await expect(page.getByLabel('Amount in NZD')).toHaveValue('2415.00');
+  await page.getByLabel('Pays in USD, 1,460.00 open').fill('1460');
+  const planned = page.waitForRequest('**/api/bank/lines/b/coding/plan');
+  await page.getByLabel('Pays in USD, 1,460.00 open').press('Enter');
+  expect((await planned).postDataJSON().parts).toEqual([{ document: 'u', amount: '2415.00', settles: '1460.00' }]);
+  await expect(page.getByText('Pays 1,460.00 USD of invoice INV-0051 with 2,415.00 NZD: 1 USD = 1.6541 NZD. Exchange gain of 15.00 NZD.')).toBeVisible();
+});

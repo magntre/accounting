@@ -29,17 +29,29 @@ it was booked, and the general part of accounting knows no country.
   declining releases them. Only an accepted version counts, and its rounding is
   posted then. No version is edited. For a period filed elsewhere, which has no
   figures here, a version's boxes and entries are the change only.
-- Supply information held later is a dated record beside the bill, not a change
-  to what was booked. Its tax counts from the later of the due and that day.
+- Supply information held later is a dated record beside the bill or the coding
+  of a bank line, not a change to what was booked. Its tax counts from the later of the due and that day.
 - Tax that will not be claimed is written off by a posting of its own, from the
   tax account back to the line's account, one for each due. Its due stays as
   booked and no return takes it while the write-off stands. Only an undo of the
-  write-off ends it, and until then the payment it came from is not undone.
+  write-off that the books have taken ends it, and until then the payment it came
+  from is not undone.
 - A supplier's credit that leaves less tax on a bill line than was claimed adds
-  a due of its own kind, dated the credit, for the difference, and posts it from
+  a due of its own kind, dated the day the credit is received, for the difference, and posts it from
   tax pending to the tax account. The claimed due stays as booked, the return
   takes the new one as an adjustment, and the payment that claimed the tax is
   then not undone.
+- Where that credit frees money on a bill line while other lines still wait for
+  money, the money pays those lines as a payment on the credit's day would: an
+  ordinary due for each, under the credit's posting. This is our own reading of
+  the payments basis, not confirmed by Inland Revenue.
+- A supplier's money owed back that is set off against another of their bills is
+  one posting within payable, and a payment of that bill alone: its tax falls due
+  that day. The credited bill gets no due. This is our own reading of the
+  payments basis, not confirmed by Inland Revenue.
+- A sales credit claims and releases nothing when it is saved. The next receipt
+  spreads what was paid over the lines again, and the last receipt brings the
+  total tax to what is left of the invoice.
 - Codes, rates by date, rounding and periods are the country module's. General
   code stores what the module returns as strings and amounts, and never
   recomputes an amount that is stored.

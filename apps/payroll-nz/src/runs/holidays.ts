@@ -42,7 +42,8 @@ export function holidayDates(employed: Employed, request: Span, today: CalendarD
 
 export function holidaysOf(employed: Employed, paying: Paying): Holidays | string {
   const { request, today } = paying;
-  const found = holidayDates(employed, request, today);
+  const { from, to } = request;
+  const found = holidayDates(employed, { from, to: employed.ends && employed.ends < to ? employed.ends : to }, today);
   if (typeof found === 'string') return found;
   const lines: Earning[] = [];
   const alternative: CalendarDate[] = [];

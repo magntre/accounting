@@ -1,0 +1,12 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "noUncheckedIndexedAccess": true
+  },
+  "include": [
+    "../../libs/ird-nz/src/**/*.ts",
+    "../../libs/nz-values/src/**/*.ts",
+    "../../libs/payments/src/**/*.ts",
+    "../../libs/payroll-nz/src/**/*.ts"
+  ]
+}

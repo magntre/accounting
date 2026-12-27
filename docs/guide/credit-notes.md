@@ -30,6 +30,10 @@ confirmed with Inland Revenue.
 When the books are closed for the date you give, the page says that it is booked
 on the first day that is open, and the button reads **Book it on** with that day.
 
+When a credit note of this invoice already has the same lines and amounts, the
+page says so and gives its number: check that you are not entering it twice. You
+can still book it.
+
 The same can be done through the API, with
 `POST /api/sales/invoices/{id}/credits`:
 
@@ -124,8 +128,11 @@ documents, and choose Sale with GST, or the code the sale had.
 ## Money paid back through a payment gateway
 
 When the money goes back by card, or on an invoice your invoicing system sent,
-record the refund on the invoice, after its credit note. Send
-`POST /api/sales/invoices/{id}/refunds` as an owner of the books:
+record the refund on the invoice, after its credit note. While the invoice owes
+money back, its page has **Record a refund**: pick the gateway clearing account
+the money came out of, the day and the amount. An owner of the books can do
+this. A refund recorded this way is under Payments, and **Take back** there
+undoes it. A program sends `POST /api/sales/invoices/{id}/refunds`:
 
 ```json
 { "id": "9b2f6c1e-3a57-4c8e-9d61-0f5a2f7b8c22", "date": "2026-07-15", "account": "620", "amount": "23000" }
@@ -138,7 +145,8 @@ refunded by bank transfer is recorded the same way: record the refund here with
 a gateway clearing account, then code the money out on the bank line to that
 same account, not to the invoice.
 
-To undo one, send `POST /api/sales/invoices/{id}/refunds/{id of the refund}/undo`.
+A program undoes one with
+`POST /api/sales/invoices/{id}/refunds/{id of the refund}/undo`.
 
 If your invoicing system later sends the same refund, that delivery is held and
 nothing is booked twice.
@@ -147,12 +155,24 @@ nothing is booked twice.
 
 A supplier's credit note is entered against the one bill it takes back, which has
 to be a bill approved here. It needs the permission
-`purchases.credits.write`, which an owner has, and there is no screen for it yet:
-send `POST /api/purchases/bills/{id}/credits`, or
+`purchases.credits.write`, which an owner has. Open the bill and choose **Enter a
+credit note**. Give the supplier's number, its date, why it was given, and the
+amount with GST for each line it credits. The page shows what will be booked, and
+says how much the supplier will owe you when the credit takes back money you have
+paid. **Book it** asks once more, because a credit note cannot be voided.
+
+The page is offered for bills in your books' currency. For a bill in another
+currency, or from your own programs, send
+`POST /api/purchases/bills/{id}/credits`, or
 `POST /api/purchases/bills/{id}/credits/plan` to see what it would book. Both take
 what the calls for a sales invoice take, above. `number` is the supplier's, which
 no other credit note on a bill of that contact may have, whatever the capitals or
-spaces. `date` is not before the bill. A line of the bill is counted from 1 in the order
+spaces. `date` is not before the bill. If the credit note reached you later than
+its date, send that day as `received`, from `date` to today: the books take the
+credit on that day, and GST that moves or is given back counts for it. Without
+`received` it is the same day as `date`. The page does not ask for it yet.
+
+A line of the bill is counted from 1 in the order
 `GET /api/purchases/bills/{id}` lists its lines.
 
 A credit takes what you have not paid first. What you owe drops by it, later
@@ -165,9 +185,9 @@ not yet paid.
 A credit can also take back money you have already paid. The bill then shows a
 negative amount owing: money the supplier owes you. On the payments basis you
 may by then have claimed more GST than the credit leaves on a line. You give the
-difference back in box 9 of the return for the day of the credit note, and the
-books move it from the GST not yet paid to your GST account. A bill of $1,150.00
-with $150.00 GST, credited by $230.00:
+difference back in box 9 of the return for the day you received the credit
+note, and the books move it from the GST not yet paid to your GST account. A
+bill of $1,150.00 with $150.00 GST, credited by $230.00:
 
 | Paid before the credit | Box 9 | Supplier owes you |
 | --- | --- | --- |
@@ -175,11 +195,77 @@ with $150.00 GST, credited by $230.00:
 | $1,000.00 | $10.43 | $80.00 |
 | $1,150.00 | $30.00 | $230.00 |
 
+A credit for more than is unpaid on its own line, on a bill where other lines
+still wait for money, moves the money over: it now pays those lines, and their
+GST is claimed for the day you received the credit note. Take a bill of two lines of
+$1,150.00, $460.00 of it paid ($230.00 counted on each line), and a credit of
+$1,035.00 on the first line:
+
+- $115.00 is left of line 1, with $15.00 GST. You had claimed $30.00 on it, so
+  you give back $15.00 in box 9.
+- The other $115.00 you paid on line 1 now pays part of line 2, and you claim its
+  $15.00.
+- You still owe $805.00, and paying it claims the $105.00 left.
+
+The $115.00 that moved is in your return's purchases twice: once as paid on line
+1 and once as paid on line 2. The box 9 amount corrects the GST, not the total,
+and where line 1 carries no GST nothing corrects either. This is our reading of
+the payments basis, still to be confirmed with Inland Revenue.
+
 When the supplier's money reaches your bank, open the line in Lines to code and
 choose the bill. The refund changes no GST.
 
-While the books have not yet booked a payment whose GST the credit would adjust,
-the credit is refused as `not_booked`: try again shortly.
+Instead of a refund you can set the money off against another bill of the same
+supplier. That pays the other bill: you owe that much less on it, and you claim
+its GST for the day of the set-off. No money account is touched. Credit
+$230.00 on a paid bill and set it off against a bill of $575.00: you claim
+$30.00 for that day, $345.00 is left to pay, and paying it claims $45.00. This is
+our reading of the payments basis, still to be confirmed with Inland Revenue.
+
+An owner of the books does it from the bill that was credited:
+
+1. Press **Use it on another bill**, under its payments.
+2. Pick the bill. The list has the bills still to pay under this supplier's
+   name, whatever the capitals or spaces. A bill that shares the contact under
+   another name is not in it.
+3. Give the day of the set-off, not before the day you received the credit
+   note and not after today, and the amount. It starts at the most that can be
+   used.
+4. Check **What will be booked**, then press **Record the set-off**.
+
+Both bills are in your books' currency. Each lists the set-off under
+**Payments**, with a link to the other, and below zero on the credited one.
+**Take back** there undoes it on both.
+
+A program sends `POST /api/purchases/bills/{id}/set-offs`, where `{id}` is the
+bill to pay:
+
+```json
+{ "id": "3f7a2b90-6d1e-4a55-b3c8-1d9e4f6a7b33", "date": "2026-07-15", "from": "c4d8e1f2-0a6b-4c9d-8e7f-5a4b3c2d1e0f", "amount": "23000" }
+```
+
+`id` is a new UUID you choose for each set-off: after a lost answer, send the
+same request again and nothing is booked twice. The same `id` with other
+content, or after its set-off was taken back or refused by the books, is
+`payment_exists`: choose a new one. `date` is after the books' opening date, not
+before the day you received the latest credit note of the credited bill and not
+after today, and in a closed period you add `?bookOn=` with the first open day.
+`from` is the `id` of the credited bill, and `amount` is text, a whole number of
+cents (the smallest unit of your books' currency) above zero, such as `"23000"`,
+at most what the supplier owes on it and what you owe on the other. Both bills
+are in your books' currency. The two are of the same supplier when they have the
+same contact, or, where one has none, the same name, whatever the capitals or
+spaces. `?dryRun=true` shows the booking before the first send. A dry run of an
+`id` already sent answers `payment_exists` even when the set-off stands: after a
+lost answer, send the same request without `dryRun`, and only if that answers
+`payment_exists` choose a new `id`. The answer for the bill to pay lists the
+credited bills it can take, as `setOffs`, each with what the supplier owes. Each
+bill lists the set-off under **Payments**, below zero on the credited one, and
+**Take back** there undoes it on both.
+
+While the books have not yet booked a payment of the bill, a credit that would
+adjust or move money already claimed may be refused as `not_booked`: try again
+shortly.
 
 The refusals are those of a sales credit note, and two more: `open_item` for an
 open item from your old system, and `not_booked` for a bill the books do not
@@ -190,17 +276,15 @@ without a tax account where the credit adjusts GST, is `no_role`.
 
 A bill with a credit note cannot be voided, and a credit note cannot be undone,
 so check it before you send it. A payment whose GST a credit note adjusted
-cannot be undone either.
+or moved cannot be undone either.
 
 Not built yet, and refused as `not-built`:
 
-- A credit that takes money you have paid while part of the bill is still unpaid
-  and not covered by the credit.
 - A credit that takes money you have paid on a line whose GST cannot be claimed
   yet, for want of a tax invoice, or has been written off.
-
-Also not built: setting a credit off against another bill, and a date received
-that differs from the date of the credit note.
+- The case under [Refunding money already paid](#refunding-money-already-paid)
+  where the GST counted and what the bill keeps under a tax code differ by a
+  cent.
 
 ## What a sales credit note does to the GST return
 

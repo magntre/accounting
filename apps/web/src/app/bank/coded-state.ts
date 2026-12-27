@@ -1,6 +1,6 @@
 import { signal } from '@angular/core';
 import { ApiError, type Api } from '../api.ts';
-import { checkCodingUndo, lineCoding, undoCoding, type Coding, type Moved } from './coding-api.ts';
+import { checkCodingUndo, lineCoding, recordCodingSupplyInfo, undoCoding, type Coding, type Moved } from './coding-api.ts';
 import { undoProblems } from './coding-texts.ts';
 
 export type CodedState =
@@ -17,6 +17,7 @@ function failure(error: unknown): ApiError {
 export class CodedStore {
   readonly #api: Api;
   readonly #line: string;
+  #key = '';
   readonly #state = signal<CodedState>({ kind: 'loading' });
   readonly state = this.#state.asReadonly();
 
@@ -31,6 +32,7 @@ export class CodedStore {
     else this.#state.set({ kind: 'loading' });
     try {
       const coding = await lineCoding(this.#api, this.#line);
+      this.#key = coding?.key ?? '';
       const open = !coding || coding.state === 'refused' || coding.undo?.state === 'booked';
       this.#state.set(open ? { kind: 'open' } : { kind: 'coded', coding, problems, busy: false });
     } catch (error) {
@@ -38,6 +40,8 @@ export class CodedStore {
       this.#state.set({ kind: 'failed' });
     }
   }
+
+  readonly holdTaxInvoice = (heldOn: string): Promise<void> => recordCodingSupplyInfo(this.#api, this.#line, this.#key, heldOn);
 
   async takeBack(): Promise<void> {
     const now = this.#state();

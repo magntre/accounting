@@ -323,6 +323,7 @@ test('every route is listed with its permission', () => {
     ['POST /api/sales/invoices/:id/refunds', 'sales.credits.write'],
     ['POST /api/sales/invoices/:id/refunds/:payment/undo', 'bank.coding.undo'],
     ['POST /api/purchases/bills/:id/paid-other', 'purchases.bills.pay'],
+    ['POST /api/purchases/bills/:id/set-offs', 'purchases.bills.pay'],
     ['POST /api/purchases/bills/:id/paid-other/:payment/undo', 'bank.coding.undo'],
     ['GET /api/purchases/bills', 'purchases.read'],
     ['GET /api/purchases/bills/:id', 'purchases.read'],
@@ -383,6 +384,8 @@ test('every route is listed with its permission', () => {
     ['POST /api/tax/returns/:id/outcome', 'tax.returns.file'],
     ['GET /api/tax/returns/:id/outcome/plan', 'tax.returns.file'],
     ['POST /api/bills/:id/supply-info', 'bills.supply_info.record'],
+    ['POST /api/bills/:id/supply-info/withdraw', 'bills.supply_info.record'],
+    ['POST /api/bank/lines/:line/coding/supply-info', 'bills.supply_info.record'],
     ['POST /api/tax/returns/preview', 'tax.returns.read'],
     ['GET /api/payroll/accounts', 'payroll.accounts.read'],
     ['GET /api/payroll/runs/unbooked', 'payroll.runs.read'],
@@ -957,21 +960,70 @@ test('the GST return is compared for the tenant of the session, over the periods
     ['SELECT ledger_id', [{ ledgerId: 'ledger', currency: 'NZD' }]],
   ];
   const registered = {
-    query: async (text: string, values?: unknown[]) => {
+    query: async (text: string) => {
       if (/sessions|FROM users/.test(text)) return client.query(text);
-      tenants.add(values?.[0]);
       return { rows: answers.find(([start]) => text.startsWith(start))?.[1] ?? [] };
     },
   };
   const first = web;
-  web = await start({ ...database, withTenant: async (_: string, work: (client: object) => unknown) => work(registered) });
+  web = await start({ ...database, withTenant: async (id: string, work: (client: object) => unknown) => (tenants.add(id), work(registered)) });
   try {
     const { periods } = JSON.parse((await send('GET', path, { cookie })).body);
     assert.deepEqual([periods.at(-1).start, periods.at(-1).end], ['2026-10-01', '2027-03-31']);
     const asked = JSON.stringify({ periodEnd: '2027-03-31', boxes: '5=1.00,11=0,15=0' });
     const answer = JSON.parse((await send('POST', path, { ...json, cookie }, asked)).body);
     assert.deepEqual(answer.differences, [{ box: '5', theirs: '100', ours: '0', small: false }]);
-    assert.equal(tenants.size, 1);
+    assert.deepEqual([...tenants], [tenant]);
+  } finally {
+    await web.close();
+    web = first;
+  }
+});
+
+test('a position without a rate names each currency that has none', async () => {
+  const moved = ['USD', 'EUR'].map((currency) => ({ code: '190', name: currency, currency, balance: '100', carried: '160' }));
+  const held = {
+    query: async (text: string) => {
+      if (text.startsWith('SELECT ledger_id')) return { rows: [{ ledgerId: 'ledger', currency: 'NZD' }] };
+      if (text.startsWith('SELECT a.code, a.name, m.currency')) return { rows: moved };
+      return client.query(text);
+    },
+  };
+  const first = web;
+  web = await start({ ...database, withTenant: async (_: string, work: (client: object) => unknown) => work(held) });
+  try {
+    const answer = await send('GET', '/api/fx/position?date=2026-03-31', signedIn);
+    assert.deepEqual(codeOf(answer), [400, 'refused']);
+    assert.deepEqual(JSON.parse(answer.body).error.details, [
+      { code: 'no_rate', value: 'USD' },
+      { code: 'no_rate', value: 'EUR' },
+    ]);
+  } finally {
+    await web.close();
+    web = first;
+  }
+});
+
+test('a coding plan and a waiting proposal name the currency that has no rate', async () => {
+  const line = { account: bankAccount.id, bank: 'a1', date: '2026-04-02', amount: '-300', currency: 'USD', version: 1, home: 'NZD', excluded: null };
+  const parts = [{ account: '100', amount: '-3.00' }];
+  const proposal = { id: 'p1', plan: 'x', parts, connection: connection.id, expires: connection.ends, line: bankLine.id, ...line };
+  const held = {
+    query: async (text: string, values?: unknown[]) => {
+      if (text.startsWith('SELECT l.bank_account_id AS account, b.account_id')) return { rows: [line] };
+      if (text.startsWith('SELECT p.id, p.plan')) return { rows: [proposal] };
+      if (text.startsWith('SELECT a.id, a.code, a.name')) return { rows: [...accounts, { id: 'a3', code: '800', name: 'Exchange', type: 'asset', role: 'fx_clearing' }] };
+      if (text.includes('FROM bank_matches')) return { rows: [] };
+      return client.query(text, values);
+    },
+  };
+  const first = web;
+  web = await start({ ...database, withTenant: async (_: string, work: (client: object) => unknown) => work(held) });
+  try {
+    const planned = await send('POST', `/api/bank/lines/${bankLine.id}/coding/plan`, { ...json, ...signedIn }, JSON.stringify({ parts }));
+    assert.deepEqual(JSON.parse(planned.body).error.details, [{ code: 'no_rate', value: 'USD' }]);
+    const waiting = await send('GET', '/api/proposals', signedIn);
+    assert.equal(JSON.parse(waiting.body).proposals[0].problems[0].value, 'USD', waiting.body);
   } finally {
     await web.close();
     web = first;

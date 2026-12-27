@@ -72,6 +72,7 @@ for (const [name, path, heading, value] of [
   ['reports-trial-balance', '/reports/trial-balance', 'Trial balance', 'Everyday account'],
   ['reports-balance-sheet', '/reports/balance-sheet?date=2026-03-31&compare=true', 'Balance sheet', 'Everyday account'],
   ['reports-profit', '/reports/profit?from=2025-04-01&to=2026-03-31&compare=true', 'Profit and loss', 'Consulting fees'],
+  ['reports-currency-position', '/reports/currency-position?date=2026-03-31', 'Currency position', 'US dollar account'],
   ['reports-account-lines', '/reports/account-lines?account=1000&to=2026-03-31', 'Account lines', 'Opening balances'],
   ['reports-compare', '/reports/compare', 'Compare with your old system', 'Trial balance to the end of'],
   ['tax-return', '/tax/return', 'GST return', 'To pay: 1,475.96 NZD'],

@@ -8,6 +8,8 @@ export const pageWords = {
   purchases: { heading: 'Bills', one: 'Bill', many: 'bills', party: 'Supplier', leads: { open: 'Bills still to pay, or with a payment that is not in the books.', paid: 'Bills with nothing left to pay.', all: 'All your bills.' } },
 };
 
+export const creditOwed = { sales: 'You owe the customer', purchases: 'Supplier owes you' };
+
 export const showWords: Record<DocumentShow, string> = { open: 'Open', paid: 'Paid', all: 'All' };
 
 export function askedFor(show: unknown, search: unknown): Asked {
@@ -35,8 +37,7 @@ const daysBetween = (from: string, to: string) => Math.round((Date.parse(to) - D
 export function documentLine(row: DocumentRow, kind: Kind, { currency, today }: Books) {
   const day = (date: string) => formatDay(date, Number(today.slice(0, 4)));
   const owing = BigInt(row.owing.amount);
-  const from = row.dueDate ?? row.date;
-  const late = owing > 0n && from < today ? daysBetween(from, today) : 0;
+  const late = owing > 0n && row.dueDate !== null && row.dueDate < today ? daysBetween(row.dueDate, today) : 0;
   const dueDay = row.dueDate === null ? 'No due date' : day(row.dueDate);
   const due = row.dueDate === null ? dueDay : `Due ${dueDay}`;
   const overdue = late ? `${late} ${late === 1 ? 'day' : 'days'} overdue` : '';
@@ -47,11 +48,11 @@ export function documentLine(row: DocumentRow, kind: Kind, { currency, today }: 
     number,
     day: day(row.date),
     dated: `${number}, dated ${day(row.date)}`,
-    due: !overdue ? due : row.dueDate === null ? `${dueDay}, so counted from its date: ${overdue}` : `${due}, ${overdue}`,
+    due: overdue ? `${due}, ${overdue}` : due,
     dueDay,
     overdue,
     late: late > 0,
-    overpaid: owing < 0n,
+    over: owing < 0n ? (BigInt(row.credited.amount) > 0n ? creditOwed[kind] : 'Overpaid') : '',
     notBooked: BigInt(row.notBooked.amount) === 0n ? '' : `${money(row.notBooked, row.decimals, currency)} of payments is not in the books.`,
     total: money(row.total, row.decimals, currency),
     owing: money(row.owing, row.decimals, currency),
@@ -67,12 +68,24 @@ const states = {
 
 const otherFrom = { sales: 'Refund through a gateway', purchases: 'Other money' };
 
+const unsigned = (amount: string) => amount.replace(/^-/, '');
+
+function paidFrom({ from, setOff, amount }: Paid['payments'][number], kind: Kind): string {
+  if (setOff) return amount.amount.startsWith('-') ? 'Credit used on' : 'Set off with the credit on';
+  if (from === 'bank') return 'Bank line';
+  return from === 'other' ? otherFrom[kind] : `Sent with the ${pageWords[kind].one.toLowerCase()}`;
+}
+
 export function paymentLines({ payments, decimals }: Paid, kind: Kind, { currency, today }: Books) {
   return payments.map((payment) => ({
     day: formatDay(payment.date, Number(today.slice(0, 4))),
-    from: payment.from === 'bank' ? 'Bank line' : payment.from === 'other' ? otherFrom[kind] : `Sent with the ${pageWords[kind].one.toLowerCase()}`,
+    from: paidFrom(payment, kind),
+    ...(payment.setOff && { other: { bill: payment.setOff.bill, label: payment.setOff.number ? `bill ${payment.setOff.number}` : 'another bill' } }),
     state: payment.undoing ? 'Being taken back: still counted until the ledger has the reversal' : states[payment.booked],
-    ...(kind === 'purchases' && payment.from === 'other' && payment.booked === 'booked' && !payment.undoing && { takeBack: payment.id }),
+    ...(payment.from === 'other' && payment.booked === 'booked' && !payment.undoing && {
+      takeBack: payment.id,
+      back: money({ ...payment.amount, amount: unsigned(payment.amount.amount) }, decimals, currency),
+    }),
     wrong: payment.booked === 'not_booked',
     amount: money(payment.amount, decimals, currency),
   }));

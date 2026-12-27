@@ -14,7 +14,9 @@ export type Past = {
   readonly runs: readonly {
     readonly periodFrom: CalendarDate;
     readonly periodTo: CalendarDate;
+    readonly paidOn: CalendarDate;
     readonly grossCents: bigint;
+    readonly extraCents: bigint;
     readonly recordIds: readonly string[];
     readonly leaveDays: readonly CalendarDate[];
   }[];
@@ -64,8 +66,10 @@ function windowOf({ starts, from }: PastOf) {
   return window > starts ? window : starts;
 }
 
-export function holidayPayHistory(past: Past, of: PastOf): readonly Payment[] | string {
-  const since = windowOf(of);
+export function holidayPayHistory(past: Past, of: PastOf, reaching?: CalendarDate): readonly Payment[] | string {
+  const window = windowOf(of);
+  const earliest = reaching && reaching > of.starts ? reaching : of.starts;
+  const since = reaching && earliest < window ? earliest : window;
   const starts = [...past.opening.map(({ periodStart }) => periodStart), ...past.runs.map(({ periodFrom }) => periodFrom)];
   const missing = gap(past, of, since) ?? (starts.some((day) => day <= since) ? undefined : `the pay on record does not go back to ${since}`);
   if (missing) return `holiday pay cannot be worked out: ${missing}`;

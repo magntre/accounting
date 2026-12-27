@@ -7,12 +7,26 @@ import { isTenant as isUuid, type Database } from '../database/database.ts';
 import { refused, type Refused } from '../refusal.ts';
 import { record } from '../users/events.ts';
 import type { Annotation } from './annotation.ts';
-import { planCoding, planDigest, saveCoding, storedLine } from './coding.ts';
+import { planCoding, planDigest, saveCoding, storedLine, type Planned } from './coding.ts';
 import type { Part } from './parts.ts';
+import { codingUnheld } from '../documents/supply-info.ts';
+import { notTakenBack } from '../tax/written-off.ts';
+import { recordSupply, type Permission } from '../web/permissions.ts';
 
 const moneyIn = (currency: string) => (amount: bigint | string) => ({ amount: String(amount), currency });
 
 type Asked = { tenant: string; line: string; parts: Part[]; maxAgeDays: number; about?: Annotation; late?: Late; digest?: typeof planDigest };
+
+export function settledOf({ paid, exchange }: Pick<Planned, 'paid' | 'exchange'>): Pick<CodingPlan, 'paid' | 'exchange'> {
+  const exchanged = (gain?: bigint) => (gain ? { exchange: moneyIn(exchange.currency)(gain) } : {});
+  return {
+    paid: paid.map(({ position, kind, number, amount, currency, tax, taxCurrency }) => {
+      const own = exchanged(exchange.rows.get(position));
+      return { row: position, kind, number, amount: moneyIn(currency)(amount), tax: moneyIn(taxCurrency)(tax), ...own };
+    }),
+    ...exchanged(exchange.line),
+  };
+}
 
 export async function shownPlan(database: Database, { tenant, line, parts, maxAgeDays, about, late = {}, digest = planDigest }: Asked): Promise<CodingPlan | Refused> {
   const planned = await onFirstOpenDay(late, (on) => planCoding(database, tenant, line, parts, maxAgeDays, about, on));
@@ -35,9 +49,7 @@ export async function shownPlan(database: Database, { tenant, line, parts, maxAg
     tax: planned.rows.map(({ position, code, net, tax, gross }) => {
       return { row: position, code, net: money(net), tax: money(tax), gross: money(gross) };
     }),
-    paid: planned.paid.map(({ position, kind, number, amount, currency, tax, taxCurrency }) => {
-      return { row: position, kind, number, amount: moneyIn(currency)(amount), tax: moneyIn(taxCurrency)(tax) };
-    }),
+    ...settledOf(planned),
     contact: planned.contact ? { id: planned.contact.id ?? null, name: planned.contact.name } : null,
     note: planned.note ?? null,
     warnings: planned.warnings,
@@ -119,9 +131,15 @@ type Row = Pick<NonNullable<LineCoding['coding']>, 'key' | 'state' | 'refusal' |
   released: boolean;
   contactId: string | null;
   contactName: string | null;
+  unheld: boolean;
 };
 
-export async function lineCoding(database: Database, tenant: string, line: string): Promise<LineCoding | undefined> {
+export async function lineCoding(
+  database: Database,
+  tenant: string,
+  line: string,
+  may: (permission: Permission) => boolean = () => false,
+): Promise<LineCoding | undefined> {
   if (!isUuid(line)) return undefined;
   return database.withTenant(tenant, async (client) => {
     const found = await client.query('SELECT FROM bank_lines WHERE tenant_id = $1 AND id = $2 AND removed_at IS NULL', [
@@ -131,7 +149,9 @@ export async function lineCoding(database: Database, tenant: string, line: strin
     if (!found.rows.length) return undefined;
     const { rows } = await client.query<Row>(
       `SELECT p.id, p.external_id AS key, p.state, p.refusal, m.released_at IS NOT NULL AS released,
-         m.note, m.contact_id AS "contactId", m.contact_name AS "contactName"
+         m.note, m.contact_id AS "contactId", m.contact_name AS "contactName",
+         m.released_at IS NULL AND ${notTakenBack('p')} AND ${codingUnheld('m')} AND NOT EXISTS (SELECT FROM coding_supply_information k
+           WHERE k.tenant_id = m.tenant_id AND k.match_id = m.id) AS unheld
        FROM bank_matches m JOIN postings p ON p.tenant_id = m.tenant_id AND p.id = m.posting_id
        WHERE m.tenant_id = $1 AND m.line_id = $2 ORDER BY p.created_at DESC, p.id DESC LIMIT 1`,
       [tenant, line],
@@ -149,7 +169,7 @@ export async function lineCoding(database: Database, tenant: string, line: strin
        ORDER BY created_at DESC, id DESC LIMIT 1`,
       [tenant, latest.id],
     );
-    const { key, state, refusal, note, contactId, contactName } = latest;
+    const { key, state, refusal, note, contactId, contactName, unheld } = latest;
     return {
       coding: {
         key,
@@ -159,6 +179,7 @@ export async function lineCoding(database: Database, tenant: string, line: strin
         note,
         entry: entry.rows.map(({ currency, amount, ...line }) => ({ ...line, amount: moneyIn(currency)(amount) })),
         undo: undo.rows.at(0) ?? null,
+        ...(unheld && may(recordSupply) ? { supplyWanted: true as const } : {}),
       },
     };
   });

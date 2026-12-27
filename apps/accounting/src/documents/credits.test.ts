@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { creditable, owedBack, judgeCredit, readCredit, readCreditPlan, type Creditable, type CreditableLine } from './credits.ts';
+import { paidInPart } from '../countries/nz/tax.ts';
+import { creditable, freed, owedBack, judgeCredit, readCredit, readCreditPlan, type Creditable, type CreditableLine } from './credits.ts';
 
 const line = (rest: Partial<CreditableLine> = {}): CreditableLine => ({
   account: 'sales',
@@ -24,8 +25,8 @@ const invoice = (rest: Partial<Creditable> = {}): Creditable => ({
   lines: [line()],
   ...rest,
 });
-const when = { date: '2026-07-10', openedOn: '2026-03-31', today: '2026-08-10' };
-const credit = (gross: bigint, held = invoice(), given = when) => judgeCredit([{ line: 1, gross }], held, given);
+const when = { date: '2026-07-10', openedOn: '2026-03-31', today: '2026-08-10', spread: paidInPart };
+const credit = (gross: bigint, held = invoice(), given: Parameters<typeof judgeCredit>[2] = when) => judgeCredit([{ line: 1, gross }], held, given);
 const refusedAs = (result: ReturnType<typeof judgeCredit>) => ('refused' in result ? result.refused[0].code : undefined);
 
 test('a credit takes its share of the tax of the line', () => {
@@ -54,13 +55,58 @@ test('a credit of money paid on a bill gives back what was claimed beyond the ta
   assert.deepEqual(after(115000n, 15000n), [3000n, 3000n]);
 });
 
-test('a bill takes no credit of money paid while it still owes money, or while the tax paid cannot be claimed', () => {
+type Share = { gross: bigint; tax: bigint; excess: bigint };
+
+test('money a credit frees on a bill pays the lines still unpaid, and their tax is claimed', () => {
+  const zero = { code: 'zero_purchase', tax: 0n, gross: 100000n };
+  const exempt = { code: 'outside', tax: 0n, gross: 5000n };
+  const odd = { tax: 1307n, gross: 10019n };
+  const cases = [
+    { lines: [{}, {}], paid: [23000n, 23000n], gross: 92000n, moves: [] },
+    { lines: [{}, zero, exempt, {}], paid: [50001n, 43480n, 2174n, 50001n], gross: 90000n, moves: ['2 11364 0', '3 568 0', '4 13069 1705'] },
+    { lines: [zero, {}], paid: [50000n, 57500n], gross: 80000n, moves: ['2 30000 3913'] },
+    { lines: [odd, odd, odd], paid: [3333n, 3334n, 3333n], gross: 9999n, moves: ['2 1656 216', '3 1657 216'] },
+    { lines: [{}, {}], paid: [115000n, 40000n], gross: 115000n, moves: ['2 75000 9783'] },
+  ];
+  for (const { lines, paid, gross, moves } of cases) {
+    const held = lines.map((rest, index) => {
+      const each = line(rest);
+      const dueGross = paid[index]!;
+      return { ...each, dueGross, dueTax: (2n * each.tax * dueGross + each.gross) / (2n * each.gross) };
+    });
+    const bill = invoice({ of: 'bill', paid: paid.reduce((sum, each) => sum + each, 0n), lines: held });
+    const made = judgeCredit([{ line: 1, gross }], bill, when);
+    assert.ok(!('refused' in made), JSON.stringify(made, (_, value) => String(value)));
+    const moved = freed(bill, made, paidInPart);
+    assert.ok(!('refused' in moved));
+    assert.deepEqual(moved.map((due) => `${due.line} ${due.gross} ${due.tax}`), moves);
+    let money = 0n;
+    for (const [index, each] of held.entries()) {
+      const taken: Share = index === 0 ? made[0]! : { gross: 0n, tax: 0n, excess: 0n };
+      const extra: Pick<Share, 'gross' | 'tax'> = moved.find((due) => due.line === index + 1) ?? { gross: 0n, tax: 0n };
+      const holds = each.gross - taken.gross;
+      const covered = (each.dueGross > holds ? holds : each.dueGross) + extra.gross;
+      const claimable = (2n * (each.tax - taken.tax) * covered + holds) / (2n * holds || 1n);
+      assert.equal(each.dueTax - taken.excess + extra.tax, holds ? claimable : 0n);
+      money += covered;
+    }
+    const left = held.reduce((sum, each) => sum + each.gross, 0n) - gross;
+    assert.equal(money, bill.paid < left ? bill.paid : left);
+  }
+});
+
+test('money moves from a line only once the books have the payment that claimed its tax', () => {
+  const lines = [line({ dueGross: 23000n, dueTax: 3000n, pending: true }), line({ dueGross: 23000n, dueTax: 3000n })];
+  const bill = invoice({ of: 'bill', paid: 46000n, lines });
+  assert.equal(refusedAs(judgeCredit([{ line: 1, gross: 103500n }], bill, when)), 'not_booked');
+});
+
+test('a bill takes no credit of money paid while the tax paid cannot be claimed or has not been booked', () => {
   const two = invoice({ of: 'bill', paid: 100000n, lines: [line(), line()] });
   const both = (second: bigint) => judgeCredit([{ line: 1, gross: 115000n }, { line: 2, gross: second }], two, when);
   assert.ok(!('refused' in both(14000n)));
   assert.equal(refusedAs(both(115001n)), 'credit_amount');
   const part = invoice({ of: 'bill', paid: 46000n, lines: [line({ dueGross: 46000n, dueTax: 6000n }), line()] });
-  assert.equal(refusedAs(judgeCredit([{ line: 1, gross: 92000n }], part, when)), 'not-built');
   const paid = (claimable: boolean) =>
     invoice({ of: 'bill', paid: 115000n, lines: [line({ dueGross: 115000n, dueTax: 15000n, claimable })] });
   assert.ok(!('refused' in credit(23000n, paid(true))));
@@ -119,6 +165,15 @@ test('a credit note is dated between the invoice, the opening date and today', (
   assert.equal(on('2026-07-01'), undefined);
 });
 
+test('only a supplier’s credit is received on a later day, not before its date or after today', () => {
+  const on = (received: string, of: 'bill' | 'invoice' = 'bill') => refusedAs(credit(100n, invoice({ of }), { ...when, received }));
+  assert.equal(on('2026-07-09'), 'received_date');
+  assert.equal(on('2026-08-11'), 'received_date');
+  assert.equal(on('2026-07-10', 'invoice'), 'received_date');
+  assert.equal(on('2026-07-10'), undefined);
+  assert.equal(on('2026-08-10'), undefined);
+});
+
 test('a foreign invoice, a line that is not there and a line named twice are refused', () => {
   assert.equal(refusedAs(credit(100n, invoice({ currency: 'AUD' }))), 'not-built');
   for (const wanted of [[{ line: 2, gross: 1n }], [{ line: 1, gross: 1n }, { line: 1, gross: 1n }]]) {
@@ -168,7 +223,8 @@ test('a whole line is credited on a part paid invoice unless tax would stay due 
 test('a request is read only when every part of it is written as asked', () => {
   const given = { id: '6f1c0f2e-9d5e-4f0f-8a57-1f2f0b7a1c11', number: 'CN-1', date: '2026-07-10', reason: 'Returned', lines: [{ line: 1, gross: '2300' }] };
   assert.deepEqual(readCredit(given), given);
-  for (const wrong of [{ id: 'x' }, { number: '' }, { reason: 1 }, { date: '10/07/2026' }, { lines: [{ line: 0, gross: '1' }] }, { lines: [{ line: 1, gross: 23 }] }, { lines: [{ line: 1, gross: '0' }] }, { lines: [{ line: 1, gross: '023' }] }, { lines: [{ line: 1, gross: '1'.repeat(16) }] }]) {
+  assert.deepEqual(readCredit({ ...given, received: '2026-07-11' }), { ...given, received: '2026-07-11' });
+  for (const wrong of [{ id: 'x' }, { number: '' }, { reason: 1 }, { date: '10/07/2026' }, { received: '11/07/2026' }, { received: null }, { lines: [{ line: 0, gross: '1' }] }, { lines: [{ line: 1, gross: 23 }] }, { lines: [{ line: 1, gross: '0' }] }, { lines: [{ line: 1, gross: '023' }] }, { lines: [{ line: 1, gross: '1'.repeat(16) }] }]) {
     assert.equal(readCredit({ ...given, ...wrong }), undefined);
   }
 });

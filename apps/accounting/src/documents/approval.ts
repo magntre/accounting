@@ -38,7 +38,8 @@ type Report = (column: keyof BillDraftLine, code: BillApprovalRefusal, message: 
 
 function judgeHeader({ supplier, number, date, dueDate, currency, lines }: BillDraftFields, context: BillContext): Stop[] {
   const problems: Stop[] = [];
-  const bad = (column: string, code: BillApprovalRefusal, message: string) => void problems.push({ code, column, message });
+  const bad = (column: string, code: BillApprovalRefusal, message: string, value?: string) =>
+    void problems.push({ code, column, message, ...(value && { value }) });
   if (!supplier?.trim()) bad('supplier', 'supplier', 'a bill names its supplier');
   if (!number?.trim()) bad('number', 'number', 'a bill has the number on the paper');
   if (!date) bad('date', 'date', 'a bill has a date');
@@ -48,7 +49,7 @@ function judgeHeader({ supplier, number, date, dueDate, currency, lines }: BillD
   if (date && dueDate && dueDate < date) bad('dueDate', 'due_date', 'a due date is not before the date');
   if (currency && currency !== context.currency && currency !== context.foreign?.currency) {
     if (!foreignCurrencies.includes(currency)) bad('currency', 'not-built', 'a bill in this currency is not built');
-    else if (date) bad('currency', 'no_rate', `there is no exchange rate for ${currency} on ${date}`);
+    else if (date) bad('currency', 'no_rate', `there is no exchange rate for ${currency} on ${date}`, currency);
   }
   if (!lines.length) bad('lines', 'lines', 'a bill has at least one line');
   return problems;

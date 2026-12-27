@@ -278,9 +278,8 @@ employee,role,start,annual_since,annual_moved,annual_days,advance_days,cashed_up
 
 The start date is that of the first employment this one continues, if it continues
 any. Days take at most two decimals. A date the start date does not give is refused
-without a reason. Final pay reads all pay since `annual_since`: if that is more
-than 12 months before the switch date, the opening pay has to reach back to it,
-which the app does not check yet. Family violence leave is not recorded here.
+without a reason. Final pay reads all pay since holidays last came due,
+and is refused if the opening pay does not reach back that far. Family violence leave is not recorded here.
 Importing the same again changes nothing; correcting it is not built yet.
 
 ### History of one employee
@@ -451,8 +450,7 @@ the run lists it, so that whoever approves the run sees who is left out. The run
 is refused as a whole, saying why and, where it is one person’s case, who, while
 anything in it
 is waiting for approval or is not worked out yet: the regional
-anniversary day, overtime, pay other than by the hour, final pay, a change of terms within the
-period, and hours that are not whole minutes. It takes no other deductions, and
+anniversary day, overtime, pay other than by the hour and hours that are not whole minutes. It takes no other deductions, and
 whoever asks for it says whether the regional anniversary day of anyone paid
 falls in the period. The employer’s KiwiSaver contribution is worked out on top
 of the pay: terms cannot yet say that it is included.
@@ -533,6 +531,29 @@ as at. A run for the start of a holiday whose later days are paid already is
 refused, and so is one where more has been paid than the whole now comes to.
 Where the later days were paid first, take them off the record and replace that
 run, approve the earlier one, then put them back and replace the later run again.
+
+## Final pay
+
+The run of the period in which an employment ends works out its final pay with
+the ordinary pay of the days up to the end. `src/runs/final-pay.ts` gathers what
+`finalHolidayPay` of the library needs, and each amount is an extra pay line,
+taxed as paid at the end of employment from the last two pays of approved runs,
+without their own extra pay. The choices made here:
+
+- Untaken holidays are counted as for leave: the opening balance, four agreed
+  weeks for each anniversary up to the day after the end, less the days paid.
+- Public holidays within them are placed by the work pattern in the terms.
+- An alternative holiday is paid as the last working day up to the end.
+- The pay of a period in which holidays came due counts towards the 8% in the
+  share of its days worked or on paid leave from that day on, or of its calendar
+  days where none are on record.
+
+It is refused for an employment that continues an earlier one, with unpaid leave
+on record, with hours or leave dated after the end, with a part day of
+alternative holiday, with holidays left and no work pattern, without the pay on
+record back to the day holidays last came due, and with fewer than two earlier
+pays for someone employed before the switch, or none for someone employed before
+the period.
 
 ## Terms that change within a period
 

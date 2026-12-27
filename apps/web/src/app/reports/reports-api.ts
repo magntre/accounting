@@ -1,7 +1,7 @@
 import { ApiError, type Api } from '../api.ts';
 import { ages } from './owed-view.ts';
 import { dayAsked } from './report-texts.ts';
-import { routes, type AccountBalance, type AccountLine, type AccountLinesPage, type BalanceSheet, type Figure, type Money, type Owed, type OwedDocument, type OwedSide, type ProfitAndLoss, type StatementLine, type StatementSection, type TrialBalance, type TrialBalanceAccount, type TrialBalanceTotal, type Unconverted } from '../../../../../libs/api/src/routes.ts';
+import { routes, type AccountBalance, type AccountLine, type AccountLinesPage, type BalanceSheet, type Figure, type FxPosition, type FxPositionRow, type Money, type Owed, type OwedDocument, type OwedSide, type ProfitAndLoss, type StatementLine, type StatementSection, type TrialBalance, type TrialBalanceAccount, type TrialBalanceTotal, type Unconverted } from '../../../../../libs/api/src/routes.ts';
 
 const isMoney = (value: Money | undefined, currency: string) => typeof value?.amount === 'string' && /^-?\d{1,30}$/.test(value.amount) && value.currency === currency;
 
@@ -185,4 +185,30 @@ export async function owed(api: Api, date: string): Promise<Owed> {
   const sound = body?.date === date && typeof body.oneMoment === 'boolean' && typeof body.final === 'boolean' && typeof body.unsettled?.count === 'number' && Array.isArray(body.unsettled.postings) && isOwedSide(body.receivable) && isOwedSide(body.payable);
   if (!sound) throw new ApiError(502, 'bad_answer', '');
   return body as Owed;
+}
+
+const isPosition = (row: FxPositionRow, home: string) =>
+  ['account', 'receivable', 'payable'].includes(row?.kind) &&
+  [row.code, row.name, row.currency, row.rate, row.rateDate, row.source].every((text) => typeof text === 'string') &&
+  (row.quote === 'home_per_foreign' || row.quote === 'foreign_per_home') &&
+  isPlaces(row.decimals) &&
+  isMoney(row.balance, row.currency) &&
+  isMonies(home, row.carried, row.value, row.difference);
+
+export const fxPositionExport = (date: string) => `/${routes.fxPositionExport}?date=${encodeURIComponent(date)}`;
+
+export async function fxPosition(api: Api, date: string): Promise<FxPosition> {
+  const body = (await api.get(`/${routes.fxPosition}?date=${encodeURIComponent(date)}`)) as Partial<FxPosition> | undefined;
+  const home = body?.currency;
+  const sound =
+    body?.date === date &&
+    typeof home === 'string' &&
+    typeof body.unsettled?.count === 'number' &&
+    Array.isArray(body.unsettled.postings) &&
+    isText(body.closedThrough) &&
+    isMoney(body.difference, home) &&
+    Array.isArray(body.rows) &&
+    body.rows.every((row) => isPosition(row, home));
+  if (!sound) throw new ApiError(502, 'bad_answer', '');
+  return body as FxPosition;
 }

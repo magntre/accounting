@@ -1,11 +1,14 @@
 import { afterNextRender, Component, computed, ElementRef, inject, Injector, input, output, viewChild, type OnInit } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
+import { journalSession } from '../journals/session.ts';
 import { movedDay, movedWords } from '../moved-words.ts';
 import { API } from '../services.ts';
+import { rateToAdd } from './approve-texts.ts';
 import { ApproveStore } from './approve-state.ts';
 import type { BillDraft } from './drafts-api.ts';
 import { PreviewComponent } from './preview.component.ts';
+import { chargesGst } from './bill-draft.ts';
 
 @Component({
   selector: 'app-approve-draft',
@@ -32,6 +35,9 @@ import { PreviewComponent } from './preview.component.ts';
     }
     <app-preview [preview]="store.preview()" [currency]="draft().currency" [refused]="!!store.refusal()" (again)="look()" (stale)="stale.emit()" />
     @if (store.refusal(); as refusal) {
+      @if (changeable() && !refusal.changed) {
+        <p><a routerLink="change">Change it</a></p>
+      }
       @if (refusal.changed) {
         <app-notice wrong>This draft has changed since you opened it. Nothing was booked.</app-notice>
         <button type="button" (click)="stale.emit()">Look again</button>
@@ -56,6 +62,9 @@ import { PreviewComponent } from './preview.component.ts';
           }
         </app-notice>
       }
+    }
+    @if (rateToAdd(); as wanted) {
+      <p><a routerLink="/settings/rates" [queryParams]="wanted">Add the rate</a></p>
     }
     @if (store.refusal()?.twice?.length) {
       <label class="why">
@@ -96,6 +105,7 @@ import { PreviewComponent } from './preview.component.ts';
   `,
 })
 export class ApproveDraftComponent implements OnInit {
+  readonly changeable = input(false);
   readonly draft = input.required<BillDraft>();
   readonly dated = input.required<string>();
   readonly stale = output();
@@ -109,7 +119,13 @@ export class ApproveDraftComponent implements OnInit {
     const shown = this.store.preview();
     return shown.kind === 'ready' ? shown.plan.date : undefined;
   });
-  protected readonly taxed = computed(() => this.draft().lines.some((line) => line.taxCode !== null));
+  private readonly session = journalSession();
+  protected readonly rateToAdd = computed(() => {
+    const shown = this.store.preview();
+    const unrated = !!this.store.refusal()?.unrated || (shown.kind === 'refused' && !!shown.unrated);
+    return rateToAdd(unrated, this.draft(), this.session.may('rates.read'));
+  });
+  protected readonly taxed = computed(() => chargesGst(this.draft().lines));
 
   ngOnInit(): void {
     void this.look();

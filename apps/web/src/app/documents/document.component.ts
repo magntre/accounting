@@ -6,24 +6,30 @@ import { focusHeading } from '../../../../../libs/web/src/focus.ts';
 import { ApiError } from '../api.ts';
 import { today } from '../reports/report-texts.ts';
 import { API, SESSION } from '../services.ts';
-import { oneDocument, type Kind } from './documents-api.ts';
+import { recordSupplyInfo, oneDocument, type Kind } from './documents-api.ts';
 import { offersCreditNote } from './credit-note-state.ts';
-import { documentView, waitingForLedger } from './document-view.ts';
+import { documentView, heldBack, invoiceAt, waitingForLedger } from './document-view.ts';
 import { FilePanelComponent } from './file-panel.component.ts';
 import { FilesLinkComponent } from './files-link.component.ts';
 import { pageFiles } from './files-parts.ts';
 import { PaidOtherComponent } from './paid-other.component.ts';
-import { otherWay } from './paid-other-state.ts';
+import { otherWay, refundOwed } from './paid-other-state.ts';
+import { RefundComponent } from './refund.component.ts';
+import { TaxInvoiceComponent } from './tax-invoice.component.ts';
+import { claimedWhen } from './tax-invoice-state.ts';
 import { TakeBackComponent } from './take-back.component.ts';
+import { SetOffComponent } from './set-off.component.ts';
+import { setOffCredit } from './set-off-state.ts';
 import { decimalsFor, mayDiscard } from './draft-view.ts';
 import { VoidBillComponent } from './void.component.ts';
+import { WriteOffComponent } from './write-off.component.ts';
 import { documentsProblem, pageWords } from './documents-view.ts';
 
 const lookAgainAfter = [1000, 2000, 4000, 8000, 16000];
 
 @Component({
   selector: 'app-document',
-  imports: [FilePanelComponent, FilesLinkComponent, NoticeComponent, PageComponent, PaidOtherComponent, RouterLink, TakeBackComponent, VoidBillComponent],
+  imports: [FilePanelComponent, FilesLinkComponent, NoticeComponent, PageComponent, PaidOtherComponent, RefundComponent, RouterLink, SetOffComponent, TakeBackComponent, TaxInvoiceComponent, VoidBillComponent, WriteOffComponent],
   template: `
     @let shown = view();
     <app-page [heading]="shown?.title ?? words.one">
@@ -49,6 +55,9 @@ const lookAgainAfter = [1000, 2000, 4000, 8000, 16000];
         }
         @if (shown.notBooked) {
           <app-notice wrong>{{ shown.notBooked }}</app-notice>
+        }
+        @if (received()) {
+          <app-notice role="status">{{ received() }}</app-notice>
         }
         @if (shown.voided; as voided) {
           <app-notice>
@@ -107,6 +116,8 @@ const lookAgainAfter = [1000, 2000, 4000, 8000, 16000];
                       <td class="details">
                         @if (payment.bankLine) {
                           <a routerLink="/bank/lines" [queryParams]="{ account: payment.bankLine.account, line: payment.bankLine.id, show: 'all' }">{{ payment.bankLine.label }}</a>
+                        } @else if (payment.other) {
+                          {{ payment.from }} <a [routerLink]="['/purchases/bills', payment.other.bill]" queryParamsHandling="preserve">{{ payment.other.label }}</a>
                         } @else {
                           {{ payment.from }}
                         }
@@ -117,7 +128,13 @@ const lookAgainAfter = [1000, 2000, 4000, 8000, 16000];
                           <span class="wrong">{{ payment.refusal }}</span>
                         }
                         @if (payment.takeBack && mayTakeBack()) {
-                          <app-take-back [bill]="id()" [payment]="payment.takeBack" [amount]="payment.amount" (done)="changedNow()" />
+                          <app-take-back [document]="id()" [kind]="kind" [payment]="payment.takeBack" [amount]="payment.back!" [setOff]="!!payment.other" (done)="changedNow()" />
+                        }
+                        @if (heldSaid()[$index]) {
+                          <span class="muted">{{ heldSaid()[$index] }}</span>
+                        }
+                        @for (item of payment.tax; track item.id) {
+                          <app-write-off [bill]="id()" [item]="item" [invoice]="item.id === invoiceAt()" (done)="changedNow()" (received)="recorded($event)" />
                         }
                       </td>
                       <td class="amount">{{ payment.amount }}</td>
@@ -127,6 +144,12 @@ const lookAgainAfter = [1000, 2000, 4000, 8000, 16000];
               </table>
             } @else {
               <p class="muted">No payments yet.</p>
+            }
+            @if (invoiceAt() === '') {
+              <div class="waiting">
+                <p class="muted">The GST on this bill is not claimed until you have its tax invoice.</p>
+                <app-tax-invoice what="bill" [save]="holdTaxInvoice" (done)="recorded($event)" />
+              </div>
             }
             @if (shown.left; as left) {
               <dl class="totals">
@@ -140,6 +163,12 @@ const lookAgainAfter = [1000, 2000, 4000, 8000, 16000];
               } @else {
                 <app-paid-other class="other" [bill]="id()" [owing]="other.owing" [decimals]="other.decimals" (done)="changedNow()" />
               }
+            }
+            @if (setOffFrom(); as credit) {
+              <app-set-off class="other" [credit]="credit" (done)="changedNow()" />
+            }
+            @if (refundable(); as owed) {
+              <app-refund class="other" [invoice]="id()" [owed]="owed.amount" [decimals]="owed.decimals" [sent]="owed.sent" (done)="changedNow()" />
             }
           </section>
           @if (shown.credits.length || mayCredit()) {
@@ -156,6 +185,9 @@ const lookAgainAfter = [1000, 2000, 4000, 8000, 16000];
                           <span class="muted">{{ credit.reason }}</span>
                           @if (credit.state) {
                             <span [class]="credit.wrong ? 'wrong' : 'muted'">{{ credit.state }}</span>
+                          }
+                          @for (item of credit.tax; track item.id) {
+                            <app-write-off [bill]="id()" [item]="item" [invoice]="item.id === invoiceAt()" (done)="changedNow()" (received)="recorded($event)" />
                           }
                         </td>
                         <td class="amount">{{ credit.amount }}</td>
@@ -218,6 +250,11 @@ const lookAgainAfter = [1000, 2000, 4000, 8000, 16000];
     }
     app-notice span {
       display: block;
+    }
+    .waiting {
+      display: grid;
+      gap: var(--s2);
+      margin-top: var(--s3);
     }
     .other {
       display: block;
@@ -282,6 +319,7 @@ export class DocumentComponent {
   readonly #api = inject(API);
   readonly #session = inject(SESSION);
   readonly #kind = inject(ActivatedRoute).snapshot.data['kind'] as Kind;
+  protected readonly kind = this.#kind;
   protected readonly files = pageFiles(this.#kind, () => this.id());
   protected readonly words = pageWords[this.#kind];
   protected readonly list = this.#kind === 'sales' ? '/sales/invoices' : '/purchases/bills';
@@ -307,7 +345,20 @@ export class DocumentComponent {
 
   protected readonly mayTakeBack = computed(() => this.document.hasValue() && this.document.value().actions.includes('undo_payment'));
 
-  protected readonly mayCredit = computed(() => this.document.hasValue() && offersCreditNote(this.#kind, this.document.value().actions));
+  readonly #home = computed(() => {
+    const now = this.#session.state();
+    return now.kind === 'signed-in' ? now.session.currency : '';
+  });
+
+  protected readonly received = linkedSignal({ source: () => this.id(), computation: () => '' });
+
+  protected readonly invoiceAt = computed(() => {
+    const shown = this.view();
+    if (!shown || !this.document.hasValue()) return null;
+    return invoiceAt(this.document.value().actions, [...shown.payments, ...shown.credits].flatMap(({ tax }) => tax));
+  });
+
+  protected readonly mayCredit = computed(() => this.document.hasValue() && offersCreditNote(this.#kind, this.document.value().actions, this.document.value().currency, this.#home()));
 
   protected readonly otherWay = computed(() => {
     const now = this.#session.state();
@@ -315,7 +366,27 @@ export class DocumentComponent {
     return otherWay(this.document.value(), now.session);
   });
 
+  protected readonly setOffFrom = computed(() => {
+    const now = this.#session.state();
+    if (this.#kind !== 'purchases' || !this.document.hasValue() || now.kind !== 'signed-in') return undefined;
+    return setOffCredit(this.document.value(), now.session);
+  });
+
+  protected readonly refundable = computed(() => {
+    const now = this.#session.state();
+    if (this.#kind !== 'sales' || !this.document.hasValue() || now.kind !== 'signed-in') return undefined;
+    return refundOwed(this.document.value(), now.session);
+  });
+
   protected readonly looked = linkedSignal({ source: () => this.id(), computation: () => 0 });
+
+  protected readonly heldSaid = computed(() => {
+    const now = this.#session.state();
+    if (!this.document.hasValue() || now.kind !== 'signed-in') return [];
+    const mayUndo = now.session.permissions?.includes('bank.coding.undo') ?? false;
+    const document = this.document.value();
+    return document.payments.map((payment) => heldBack(document, payment, mayUndo));
+  });
 
   constructor() {
     effect((onCleanup) => {
@@ -338,6 +409,14 @@ export class DocumentComponent {
     this.looked.set(0);
     this.document.reload();
     focusHeading();
+  }
+
+  protected readonly holdTaxInvoice = (heldOn: string) => recordSupplyInfo(this.#api, this.id(), heldOn);
+
+  protected recorded(heldOn: string): void {
+    const now = this.#session.state();
+    if (now.kind === 'signed-in') this.received.set(claimedWhen(heldOn, Number(today(now.session.timeZone).slice(0, 4))));
+    this.changedNow();
   }
 
   protected readonly view = computed(() => {

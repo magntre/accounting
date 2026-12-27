@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { planDigest, proposedDigest, type Planned } from './coding.ts';
+import { settledOf } from './submit-coding.ts';
 
 const planned: Planned = {
   date: '2026-05-01',
@@ -13,6 +14,7 @@ const planned: Planned = {
   lines: [{ account: 'bank', side: 'credit', amount: 11500n }],
   rows: [],
   paid: [],
+  exchange: { currency: 'NZD', rows: new Map() },
   warnings: [],
   hints: [],
   codes: new Map([['bank', '100']]),
@@ -41,4 +43,15 @@ test('the digest of a plan changes with anything that was shown or would be book
   assert.equal(planDigest('line', { ...planned, booked: planned.date }), digest);
   assert.equal(proposedDigest('line', { ...planned, booked: '2030-01-01' }), digest);
   assert.equal(planDigest('LINE', { ...planned, names: new Map([...planned.names, ['other', 'Other']]) }), digest);
+});
+
+test('a plan shows a gain or loss in the home currency, and nothing where there is none', () => {
+  const row = { document: 'one', kind: 'bill' as const, number: 'S-1', amount: 10000n, currency: 'USD', tax: 0n, taxCurrency: 'NZD', dues: [], warnings: [] };
+  const paid = [1, 2, 3].map((position) => ({ ...row, position }));
+  const shown = settledOf({ paid, exchange: { currency: 'NZD', rows: new Map([[1, 500n], [2, -167n], [3, 0n]]) } });
+  assert.deepEqual(shown.paid.map(({ exchange }) => exchange), [{ amount: '500', currency: 'NZD' }, { amount: '-167', currency: 'NZD' }, undefined]);
+  assert.deepEqual(Object.keys(shown.paid[2]!), ['row', 'kind', 'number', 'amount', 'tax']);
+  assert.ok(!('exchange' in shown));
+  const whole = settledOf({ paid: [], exchange: { currency: 'NZD', rows: new Map(), line: -450n } });
+  assert.deepEqual(whole, { paid: [], exchange: { amount: '-450', currency: 'NZD' } });
 });

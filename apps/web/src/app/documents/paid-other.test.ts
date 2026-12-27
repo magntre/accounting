@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { Api, ApiError } from '../api.ts';
 import { waitingForLedger } from './document-view.ts';
 import { paymentLines } from './documents-view.ts';
-import { notPaid, notTakenBack, otherAccounts, otherWay, PaidOtherStore, TakeBackStore } from './paid-other-state.ts';
+import { clearingAccounts, notPaid, notRefunded, notTakenBack, otherAccounts, otherWay, PaidOtherStore, refundOwed, RefundStore, TakeBackStore } from './paid-other-state.ts';
 
 const bill = '1f0c0000-0000-4000-8000-000000000002';
 const id = '1f0c0000-0000-4000-8000-000000000009';
@@ -207,4 +207,51 @@ test('a page is looked at again while the ledger has something of it to answer f
   const nothing = { amount: '0', currency: 'NZD' };
   const credit = { id, number: 'CN-1', date: '2026-07-22', reason: 'Returned', amount: nothing, tax: nothing, booked: 'pending' as const };
   assert.equal(waitingForLedger({ ...settled, credits: [credit] }), true);
+});
+
+test('a refund is offered for what an invoice owes back, in the currency of the books', () => {
+  const invoice = { actions: ['refund' as const], owing: { amount: '-5000', currency: 'NZD' }, currency: 'NZD', sent: false };
+  const session = { currency: 'NZD', decimals: 2 };
+  assert.deepEqual(refundOwed(invoice, session), { amount: '5000', decimals: 2, sent: false });
+  assert.equal(refundOwed({ ...invoice, actions: [] }, session), undefined);
+  assert.equal(refundOwed({ ...invoice, currency: 'USD' }, session), undefined);
+  assert.equal(refundOwed({ ...invoice, owing: { amount: '0', currency: 'NZD' } }, session), undefined);
+  assert.deepEqual(clearingAccounts({ accounts: [...accounts, { code: '620', name: 'Card clearing', type: 'asset', role: 'gateway_clearing' }] }), [{ code: '620', label: '620 Card clearing' }]);
+});
+
+test('a refund is recorded out of a clearing account, and on the open day after a locked one', async () => {
+  const locked = { error: { code: 'refused', details: [{ code: 'period_locked', value: '2026-08-01' }] } };
+  const { api, sent } = answering([409, locked], [200, { id }]);
+  const store = new RefundStore(api, id);
+  store.date.set('2026-07-31');
+  store.amount.set('50.00');
+  assert.equal(await store.send(bill, 2, 2026), 'here');
+  assert.equal(sent.length, 0);
+  store.account.set('620');
+  assert.equal(await store.send(bill, 2, 2026), 'here');
+  assert.equal(await store.send(bill, 2, 2026), 'done');
+  const body = { id, date: '2026-07-31', account: '620', amount: '5000' };
+  assert.deepEqual(sent, [
+    { url: `/api/sales/invoices/${bill}/refunds`, body },
+    { url: `/api/sales/invoices/${bill}/refunds?bookOn=2026-08-01`, body },
+  ]);
+});
+
+test('a refund is refused and taken back in the words of an invoice', async () => {
+  assert.match(notRefunded(refused('outstanding'), 2026).said, /owed back on this invoice/);
+  assert.match(notRefunded(refused('not_owed'), 2026).said, /No money is owed back/);
+  assert.match(notTakenBack(new ApiError(500, 'internal', ''), 2026, 'sales').said, /only taken back once/);
+  assert.match(notTakenBack(new ApiError(400, 'bad_request', ''), 2026, 'sales').said, /^The refund was not taken back/);
+  const { api, sent } = answering([200, { id }]);
+  assert.equal(await new TakeBackStore(api).send(bill, id, 2026, 'sales'), 'done');
+  assert.equal(sent[0]!.url, `/api/sales/invoices/${bill}/refunds/${id}/undo`);
+});
+
+test('leaving a field unchanged keeps the booking shown and asks nothing again', async () => {
+  const { api, sent } = answering([200, planned]);
+  const store = filled(api);
+  await store.look(bill, 2, 2026);
+  await store.look(bill, 2, 2026);
+  assert.equal(store.preview().kind, 'ready');
+  assert.equal(sent.length, 1);
 });

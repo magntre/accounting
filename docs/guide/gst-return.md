@@ -25,7 +25,13 @@ it is worked out.
 
 Box 9, adjustments, holds GST you give back because a
 [supplier's credit note](credit-notes.md#a-suppliers-credit-note) left less on a
-bill than you had claimed. Nothing else is put there yet.
+bill than you had claimed. It also holds an adjustment you type yourself, such as
+for entertainment, with the reason you give: ask whoever runs your books to
+[record it as a journal](../operator/journals.md).
+
+If such a credit moved money you had paid from one line of a bill to another, the
+purchases total counts that money twice and box 9 puts the GST right, so another
+system may show a lower purchases total.
 
 On a wide window, recording the return and the recorded returns are at the right
 of the boxes. On a narrow one they are below.
@@ -34,8 +40,12 @@ of the boxes. On a narrow one they are below.
 
 Look for notes above the figures, such as bank lines that are not coded.
 
-A purchase whose **Tax invoice** you did not mark as held is left out. This page
-calls that "supply information".
+A purchase whose **Tax invoice** you did not mark as held is left out, and listed
+below the boxes. For a bill, you can
+[record the tax invoice later](paying-invoices-and-bills.md#a-tax-invoice-that-arrives-later),
+and for a purchase coded from a bank line,
+[on the line](coding-bank-lines.md#tax-codes). For a bill you will never have it for, you can
+[write off the GST](paying-invoices-and-bills.md#gst-you-will-not-claim).
 
 Also look below the boxes, where entries that are in no box are listed.
 

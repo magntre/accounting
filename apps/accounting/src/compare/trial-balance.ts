@@ -4,7 +4,7 @@ import { readHistory, type Row } from '../history/read.ts';
 import { rateOn } from '../fx/rates.ts';
 import type { Rate } from '../fx/rate.ts';
 import { formatAmount } from '../money.ts';
-import { refused, refusedAll, type Refused } from '../refusal.ts';
+import { refused, refusedAll, type Refusal, type Refused } from '../refusal.ts';
 import { placedEverywhere } from '../reports/imported.ts';
 import { mostDocuments, openOn } from '../reports/owed.ts';
 import { held, movement, type Net, type PlacedAccount } from '../reports/profit-and-loss.ts';
@@ -189,16 +189,19 @@ export async function compareTrialBalance(
     return refused({ code: 'foreign_profit', message });
   }
   const foreign = foreignHeld(chart, currency, booked);
+  const missing: Refusal[] = [];
   const rates = await database.withTenant(tenant, async (client) => {
     const taken = new Map<string, Rate>();
     for (const wanted of new Set(foreign.map((balance) => balance.currency))) {
       const rate = await rateOn(client, tenant, wanted, date, maxAgeDays);
-      if (!('refused' in rate)) taken.set(wanted, rate);
+      if ('refused' in rate) missing.push(...rate.refused);
+      else taken.set(wanted, rate);
     }
     return taken;
   });
+  if (missing.length) return refusedAll(missing);
   const translated = translate(chart, currency, booked, rates);
-  if (!translated) return refused({ code: 'no_rate', message: `a foreign balance has no rate for ${date}` });
+  if (!translated) return refused({ code: 'too_large', message: `a foreign balance is too large to value at ${date}` });
   const ours = {
     at: translated.at,
     yearBefore,

@@ -33,7 +33,7 @@ test('each contact is summed by age, and each document says how late it is', () 
   assert.deepEqual([table!.contacts[0]!.ages, table!.contacts[0]!.owing], [['100.00', '25.00', '', '', ''], '125.00']);
   assert.deepEqual(table!.contacts[0]!.documents.map((each) => [each.number, each.when, each.part, each.owing]), [
     ['Invoice INV-1', 'due 20 Mar 2026, not yet due', '', '100.00'],
-    ['Invoice INV-2', 'dated 1 Mar 2026, 1 to 30 days overdue', '15.00 of 40.00 paid', '25.00'],
+    ['Invoice INV-2', 'no due date, so counted from its date, 1 Mar 2026: 1 to 30 days old', '15.00 of 40.00 paid', '25.00'],
   ]);
   assert.deepEqual([table!.totals, table!.matches, table!.differs], [{ ages: ['100.00', '25.00', '', '', ''], owing: '125.00' }, 'The total matches account 1200 in the books.', '']);
   assert.equal(table!.account, undefined);

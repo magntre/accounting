@@ -13,7 +13,7 @@ import { writeOffStands } from '../tax/written-off.ts';
 export type Original = {
   id: string;
   key: string;
-  kind: 'opening' | 'reversal' | 'bank' | 'invoice' | 'payment' | 'return' | 'pay_run' | 'journal' | 'bill' | 'credit' | 'paid_other' | 'refund' | 'tax_writeoff';
+  kind: 'opening' | 'reversal' | 'bank' | 'invoice' | 'payment' | 'return' | 'pay_run' | 'journal' | 'bill' | 'credit' | 'paid_other' | 'set_off' | 'refund' | 'tax_writeoff';
   date: string;
   state: State;
   lines: number;
@@ -58,24 +58,26 @@ export function judgeReversalByHand({ kind }: Pick<Original, 'kind'>): Refused |
 }
 
 export async function planReversal(database: Database, tenant: string, key: string): Promise<Original | Refused> {
-  const original = await database.withTenant(tenant, async (client) => {
-    const { rows } = await client.query<Original>(
-      `SELECT p.id, p.external_id AS key, p.kind, p.posting_date::text AS date, p.state,
-         (SELECT count(*)::int FROM posting_lines l WHERE l.tenant_id = p.tenant_id AND l.posting_id = p.id) AS lines,
-         (SELECT r.refusal FROM postings r WHERE r.tenant_id = p.tenant_id AND r.reverses_posting_id = p.id
-           AND r.refusal LIKE 'ALREADY_REVERSED%' LIMIT 1) AS "refusedAsReversed",
-         EXISTS (SELECT FROM posting_lines l JOIN accounts a ON a.tenant_id = l.tenant_id AND a.id = l.account_id
-           WHERE l.tenant_id = p.tenant_id AND l.posting_id = p.id AND a.type IN ('income', 'expense')) AS result,
-         EXISTS (SELECT FROM postings r WHERE r.tenant_id = p.tenant_id AND r.reverses_posting_id = p.id
-           AND r.state <> 'refused') AS undone,
-         EXISTS (SELECT FROM postings r WHERE r.tenant_id = p.tenant_id AND r.reverses_posting_id = p.id
-           AND r.state = 'conflicted') AS disputed
-       FROM postings p WHERE p.tenant_id = $1 AND p.external_id = $2 AND p.state <> 'refused'`,
-      [tenant, key],
-    );
-    return rows.at(0);
-  });
+  const original = await database.withTenant(tenant, (client) => originalOf(client, tenant, key));
   return judgeReversal(original) ?? original!;
+}
+
+export async function originalOf(client: PoolClient, tenant: string, key: string): Promise<Original | undefined> {
+  const { rows } = await client.query<Original>(
+    `SELECT p.id, p.external_id AS key, p.kind, p.posting_date::text AS date, p.state,
+       (SELECT count(*)::int FROM posting_lines l WHERE l.tenant_id = p.tenant_id AND l.posting_id = p.id) AS lines,
+       (SELECT r.refusal FROM postings r WHERE r.tenant_id = p.tenant_id AND r.reverses_posting_id = p.id
+         AND r.refusal LIKE 'ALREADY_REVERSED%' LIMIT 1) AS "refusedAsReversed",
+       EXISTS (SELECT FROM posting_lines l JOIN accounts a ON a.tenant_id = l.tenant_id AND a.id = l.account_id
+         WHERE l.tenant_id = p.tenant_id AND l.posting_id = p.id AND a.type IN ('income', 'expense')) AS result,
+       EXISTS (SELECT FROM postings r WHERE r.tenant_id = p.tenant_id AND r.reverses_posting_id = p.id
+         AND r.state <> 'refused') AS undone,
+       EXISTS (SELECT FROM postings r WHERE r.tenant_id = p.tenant_id AND r.reverses_posting_id = p.id
+         AND r.state = 'conflicted') AS disputed
+     FROM postings p WHERE p.tenant_id = $1 AND p.external_id = $2 AND p.state <> 'refused'`,
+    [tenant, key],
+  );
+  return rows.at(0);
 }
 
 async function livePosting(client: PoolClient, tenant: string, key: string): Promise<{ id: string; state: string } | undefined> {
