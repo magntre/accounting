@@ -300,6 +300,17 @@ const overEaster = (change: Partial<Employed> = {}) => {
   return { gross: pay.gross.minor, alternativeDates, leaveIds, lines: pay.lines.length };
 };
 
+test('a public holiday not worked after overtime is noted as paid without it', () => {
+  const [monday, ...others] = fourDays;
+  const noted = (hours: Employed['hours']) => {
+    const result = run({ ...withOvertime, hours }, easter, { today: day('2027-03-29') });
+    assert.ok('pays' in result, JSON.stringify('refused' in result && result.refused));
+    return result.pays[0]!.pay.withoutOvertime;
+  };
+  assert.deepEqual(noted([{ ...monday!, overtimeHundredths: 100n }, ...others]), [goodFriday]);
+  assert.equal(noted(fourDays), undefined);
+});
+
 test('a public holiday not worked is paid from the pattern of the terms, one worked at time and a half with an alternative', () => {
   assert.deepEqual(overEaster(), { gross: 120_000n, alternativeDates: [], leaveIds: [], lines: 2 });
   assert.deepEqual(overEaster({ hours: [...fourDays, shift('2027-03-26')] }), {

@@ -10,7 +10,7 @@ import { annualLeaveOf } from './annual-leave.ts';
 import { within } from '../records/cells.ts';
 import { finalPayOf } from './final-pay.ts';
 import { holidaysOf } from './holidays.ts';
-import { rateAt, termsAt, hasHoursWorked, overtimeRateAt } from './day-pay.ts';
+import { daysWithoutOvertime, hasHoursWorked, overtimeRateAt, rateAt, termsAt } from './day-pay.ts';
 import { minutesOf } from './minutes.ts';
 import { paidLeaveOf, type PaidByTheDay } from './paid-leave.ts';
 import type { Past } from './past.ts';
@@ -111,7 +111,7 @@ export type RunFacts = {
 export type Assembled = {
   readonly pays: readonly {
     readonly employmentId: string;
-    readonly pay: CalculatedPay;
+    readonly pay: Paid;
     readonly hoursIds: readonly string[];
     readonly leaveIds: readonly string[];
     readonly alternativeDates: readonly CalendarDate[];
@@ -148,7 +148,9 @@ const notice = (rate: string): DeductionNotice['deduct'] => {
   return { basisPoints };
 };
 
-type PayWorkedOut = { readonly pay: CalculatedPay; readonly alternativeDates: readonly CalendarDate[] };
+export type Paid = CalculatedPay & { readonly withoutOvertime?: readonly CalendarDate[] };
+
+type PayWorkedOut = { readonly pay: Paid; readonly alternativeDates: readonly CalendarDate[] };
 
 function payOf(employed: Employed, request: RunRequest, facts: RunFacts): PayWorkedOut | string | undefined {
   const { frequency, from, to, payDate } = request;
@@ -212,13 +214,15 @@ function payOf(employed: Employed, request: RunRequest, facts: RunFacts): PayWor
     esct: { thresholdAmount: nzd(declared.esctCents ?? 0n), pastEmployee: false },
     deductions: [],
   };
+  const withoutOvertime = daysWithoutOvertime(employed, [...holidays.lines, ...paidLeave]);
+  const noted = (pay: CalculatedPay): Paid => (withoutOvertime.length ? { ...pay, withoutOvertime } : pay);
   const ordinary = calculatePay({ ...run, earnings, endsEmployment: false, earlierPays: [] });
-  if (!ends) return { pay: ordinary, alternativeDates: holidays.alternative };
+  if (!ends) return { pay: noted(ordinary), alternativeDates: holidays.alternative };
   const inThisPay = { lines: earnings, grossCents: ordinary.gross.minor, alternativeEarned: holidays.alternative.length };
   const ending = finalPayOf(employed, ends, inThisPay, paying);
   if (typeof ending === 'string') return ending;
   const pay = calculatePay({ ...run, earnings: [...earnings, ...ending.lines], endsEmployment: true, earlierPays: ending.earlierPays });
-  return { pay, alternativeDates: holidays.alternative };
+  return { pay: noted(pay), alternativeDates: holidays.alternative };
 }
 
 const paidOn = ({ starts, ends }: Employed, { from, to }: RunRequest) => starts <= to && (!ends || ends >= from);

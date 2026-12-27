@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { again, calculationOf, money, payProblem, standingOf, worked, type Summary } from './runs.ts';
+import { again, belowMinimum, calculationOf, money, paidWithoutOvertime, payProblem, standingOf, worked, type Summary } from './runs.ts';
 
 const asked = { frequency: 'weekly', from: '2027-03-01', payDate: '2027-03-10', anniversaryDayInPeriod: false };
 
@@ -28,4 +28,10 @@ test('why a run is refused is told in words, with each reason given', () => {
   assert.deepEqual(payProblem(failure), { problem: 'This run cannot be worked out yet.', reasons: ['E1 as Cook: has overtime'] });
   assert.match(payProblem({ ...failure, details: [{ code: 'constructor' }] }).problem, /Reference: q/);
   assert.match(payProblem({ code: 'forbidden', requestId: 'q', details: [] }).problem, /owner/);
+});
+
+test('what to check before approving is told in words', () => {
+  assert.match(paidWithoutOvertime(['4 Mar', '5 Mar']), /without overtime: 4 Mar, 5 Mar\./);
+  const below = { code: 'leave-below-minimum-wage', leave: 'sick', minutes: '60', amount: { minor: '100', currency: 'NZD' }, minimum: { minor: '2395', currency: 'NZD' } };
+  assert.match(belowMinimum(below), /\$1\.00 is paid for time whose minimum wage is \$23\.95/);
 });

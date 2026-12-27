@@ -67,7 +67,9 @@ cycle for one period, from hours that are approved.
 **Overtime** hours are paid at the overtime rate of the person's terms. Terms
 without one make the run refuse overtime. Paid leave and public holidays not
 worked are paid without overtime: if the person would have worked overtime that
-day, pay it yourself. Where overtime was paid in the four weeks before annual
+day, pay it yourself. Where overtime was worked in the four weeks before such a
+day, the run says so under that person's pay, on the screen and not on the
+payslip. Where overtime was paid in the four weeks before annual
 holidays (or in the last pay period, if that is longer), the usual week they are compared with is the agreed week or the
 average of those four weeks, whichever is more. For someone paid monthly, a run
 does not work out holidays after recent overtime.

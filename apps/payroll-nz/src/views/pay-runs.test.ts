@@ -55,10 +55,14 @@ test('a run names whom it pays and whom it leaves out', () => {
     net: nzd(20000n),
     kiwisaverEmployer: none,
     esct: none,
+    notices: [],
   };
   const paid = ['e3', 'e1'].map((employmentId) => ({ employmentId, pay: pay as never, alternativeDates: ['2027-03-26'] }));
   const shown = runPage(viewing, { run: { ...run, withoutHours: ['e2'] }, pays: paid, employerName: 'Example Ltd' });
   assert.deepEqual(shown.pays.map(({ name, role, payslip }) => [name, role, payslip.net, payslip.deductions.length]), [['Mere', 'Cook', nzd(20000n), 1], ['Tama', 'Cook', nzd(20000n), 1]]);
   assert.equal(shown.employerName, 'Example Ltd');
+  assert.deepEqual(shown.pays.map(({ notices, withoutOvertime }) => [notices, withoutOvertime]), [[[], []], [[], []]]);
+  const noted = runPage(viewing, { run, pays: [{ ...paid[0]!, pay: { ...pay, withoutOvertime: ['2027-03-04'], notices: ['a notice'] } as never }], employerName: 'Example Ltd' });
+  assert.deepEqual([noted.pays[0]!.withoutOvertime, noted.pays[0]!.notices], [['2027-03-04'], ['a notice']]);
   assert.deepEqual(shown.withoutHours.map(({ name, role }) => [name, role]), [['Mere', 'Baker']]);
 });
