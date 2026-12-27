@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
+import { resolveObjectURL } from 'node:buffer';
 import { test } from 'node:test';
 import { signal } from '@angular/core';
 import { routes } from '../../../../../libs/api/src/routes.ts';
 import type { Api } from '../api.ts';
 import { filesAt } from '../files/files-api.ts';
-import { holderOf, isImage, mayWithFiles, PageFiles, rememberedOpen, rememberOpen } from './file-panel.ts';
+import { holderOf, isImage, mayWithFiles, PageFiles, framePdf, pdfBytes, rememberedOpen, rememberOpen } from './file-panel.ts';
 
 const held = () => {
   const kept = new Map<string, string>();
@@ -105,4 +106,59 @@ test('a file that arrives after another page was opened does not change that pag
   arrive({ id: 'g' });
   await sent;
   assert.deepEqual([page.open(), page.picked()], [false, '']);
+});
+
+test('only bytes that start as a PDF are framed, and always as a PDF', async () => {
+  const served = (body: string, status = 200) => async () => new Response(body, { status, headers: { 'content-type': 'text/html' } });
+  assert.equal((await pdfBytes(served('%PDF-1.4 x'), '/f'))?.type, 'application/pdf');
+  assert.equal(await pdfBytes(served('<script>alert(1)</script>'), '/f'), undefined);
+  assert.equal(await pdfBytes(served('%PDF-1.4 x', 404), '/f'), undefined);
+  assert.equal(await pdfBytes(() => Promise.reject(new TypeError('offline')), '/f'), undefined);
+});
+
+test('a framed address is made once the PDF is here and revoked on leaving', async () => {
+  const shown: (string | null | undefined)[] = [];
+  let leave = () => {};
+  await new Promise<void>((framed) => {
+    leave = framePdf(async () => new Response('%PDF-1.4'), '/f', (address) => {
+      shown.push(address);
+      if (address) framed();
+    });
+  });
+  const address = shown.at(-1) ?? '';
+  assert.equal(resolveObjectURL(address)?.type, 'application/pdf');
+  leave();
+  assert.deepEqual(shown, [null, address, undefined]);
+  assert.equal(resolveObjectURL(address), undefined);
+});
+
+test('bytes that are no PDF frame nothing', async () => {
+  const shown: (string | null | undefined)[] = [];
+  await new Promise<void>((ended) => {
+    framePdf(async () => new Response('<script>alert(1)</script>'), '/f', (address) => {
+      shown.push(address);
+      if (address === undefined) ended();
+    });
+  });
+  assert.deepEqual(shown, [null, undefined]);
+});
+
+test('leaving before the PDF is here stops the download and frames nothing', async () => {
+  const shown: (string | null | undefined)[] = [];
+  let arrive = (_response: Response) => {};
+  let asked: AbortSignal | undefined;
+  let read = () => {};
+  const readAll = new Promise<void>((resolve) => (read = resolve));
+  const load = (_path: string, signal: AbortSignal) => {
+    asked = signal;
+    return new Promise<Response>((resolve) => (arrive = resolve));
+  };
+  framePdf(load, '/f', (address) => shown.push(address))();
+  const response = new Response('%PDF-1.4');
+  const bytes = response.arrayBuffer.bind(response);
+  response.arrayBuffer = () => bytes().finally(read);
+  arrive(response);
+  await readAll;
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual([asked?.aborted, shown], [true, [null, undefined]]);
 });

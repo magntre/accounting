@@ -29,11 +29,11 @@ type Given = Books & { registrationId?: string; rates: Map<string, Stored> };
 type Needed = { currency: string; dates: string[]; maxAgeDays: number };
 
 export class NoRoleAccount extends Error {
-  readonly role: string;
+  readonly roles: string;
 
-  constructor(role: string) {
-    super(`no account has the role ${role}`);
-    this.role = role;
+  constructor(...roles: string[]) {
+    super(`no account has the role ${roles.join(', ')}`);
+    this.roles = roles.join(' ');
   }
 }
 
@@ -62,8 +62,9 @@ async function booksOn(client: PoolClient, tenant: string, date: string, needed:
   );
   const account = (role: string) => {
     const held = roles.rows.find((row) => row.role === role);
-    if (!held) throw new NoRoleAccount(role);
-    return held.id;
+    if (held) return held.id;
+    const booked = ['receivable', 'sales', 'tax', 'tax_pending', ...(rates ? ['fx_clearing', 'fx_result'] : [])];
+    throw new NoRoleAccount(...new Set([role, ...booked.filter((each) => !roles.rows.some((row) => row.role === each))]));
   };
   const gateways = await client.query<{ gateway: string; currency: string; account: string }>(
     `SELECT DISTINCT ON (gateway, currency) gateway, currency, account_id AS account

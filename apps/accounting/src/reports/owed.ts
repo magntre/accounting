@@ -1,4 +1,4 @@
-import { creditsOf } from '../documents/credited.ts';
+import { creditsOnceBooked } from '../documents/credited.ts';
 import { sameName } from '../invoices/contacts.ts';
 import type { AgeKey, Money, Owed, OwedDocument, OwedSide } from '../../../../libs/api/src/routes.ts';
 import type { Database } from '../database/database.ts';
@@ -118,8 +118,8 @@ export function buildOwed(
   return { receivable: side('invoice', stored, chart, read, date, late), payable: side('bill', stored, chart, read, date, late) };
 }
 
-export const reversedBy = (posting: string) => `EXISTS (SELECT FROM postings r WHERE r.tenant_id = ${posting}.tenant_id
-  AND r.reverses_posting_id = ${posting}.id AND r.state = 'booked' AND r.posting_date <= $2)`;
+export const reversedBy = (posting: string, id = 'id') => `EXISTS (SELECT FROM postings r WHERE r.tenant_id = ${posting}.tenant_id
+  AND r.reverses_posting_id = ${posting}.${id} AND r.state = 'booked' AND r.posting_date <= $2)`;
 
 export const unbookedStates = `('refused', 'conflicted')`;
 
@@ -134,8 +134,8 @@ const payments = (only: (row: 'a' | 'i') => string) => `
       JOIN postings p ON p.tenant_id = i.tenant_id AND p.id = i.posting_id
       WHERE i.tenant_id = $1${only('i')} AND i.paid_on <= $2 AND NOT ${reversedBy('p')}`;
 
-const creditedBy = `(SELECT coalesce(sum(c.gross), 0) FROM (${creditsOf}) c
-  WHERE c.tenant_id = d.tenant_id AND c.document_id = d.id AND c.posting_date <= $2)`;
+const creditedBy = `(SELECT coalesce(sum(c.gross), 0) FROM (${creditsOnceBooked}) c
+  WHERE c.tenant_id = d.tenant_id AND c.document_id = d.id AND c.posting_date <= $2 AND NOT ${reversedBy('c', 'posting_id')})`;
 
 const sums = `sum(amount) FILTER (WHERE booked) AS amount, sum(amount) FILTER (WHERE NOT booked) AS unbooked,
   bool_or(NOT booked AND NOT refused) AS waiting`;

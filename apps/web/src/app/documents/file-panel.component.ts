@@ -1,8 +1,9 @@
-import { Component, computed, inject, Injector, input, linkedSignal, signal } from '@angular/core';
+import { Component, computed, effect, inject, Injector, input, linkedSignal, signal } from '@angular/core';
+import { DomSanitizer, type SafeResourceUrl } from '@angular/platform-browser';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { contentPath, sizeText, type AttachedFile } from '../files/files-api.ts';
 import { ChooseFileComponent, FilesNewsComponent, focusFiles } from './files-parts.ts';
-import { isImage, type PageFiles } from './file-panel.ts';
+import { framePdf, isImage, type PageFiles } from './file-panel.ts';
 
 @Component({
   selector: 'app-file-panel',
@@ -35,7 +36,11 @@ import { isImage, type PageFiles } from './file-panel.ts';
                   </select>
                 </label>
               }
-              @if (!image(file)) {
+              @if (framed(); as address) {
+                <iframe [src]="address" [title]="file.name"></iframe>
+              } @else if (framed() === null) {
+                <p class="muted">Loading the PDF…</p>
+              } @else if (!image(file)) {
                 <p class="muted">A PDF is not previewed here. Download it to read it.</p>
               } @else if (broken() === file.id) {
                 <p class="muted">This picture cannot be previewed. Download it to look at it.</p>
@@ -103,6 +108,11 @@ import { isImage, type PageFiles } from './file-panel.ts';
       align-self: flex-start;
       border: 1px solid var(--line);
     }
+    iframe {
+      width: 100%;
+      height: 36rem;
+      border: 1px solid var(--line);
+    }
     select {
       max-width: 100%;
       color: var(--ink);
@@ -125,6 +135,26 @@ export class FilePanelComponent {
   protected readonly image = isImage;
   protected readonly broken = signal('');
   protected readonly asking = linkedSignal({ source: () => this.files().chosen()?.id, computation: () => false });
+
+  protected readonly framed = signal<SafeResourceUrl | null | undefined>(undefined);
+  readonly #trust = inject(DomSanitizer);
+  readonly #pdf = computed(() => {
+    const files = this.files();
+    const file = files.chosen();
+    return files.open() && navigator.pdfViewerEnabled && file?.type === 'application/pdf' ? file.id : undefined;
+  });
+
+  constructor() {
+    effect((onCleanup) => {
+      const id = this.#pdf();
+      if (!id) return;
+      onCleanup(
+        framePdf((path, signal) => fetch(path, { signal }), contentPath(id), (address) =>
+          this.framed.set(address && this.#trust.bypassSecurityTrustResourceUrl(address)),
+        ),
+      );
+    });
+  }
 
   protected readonly problem = computed(() => {
     const now = this.files().store().state();

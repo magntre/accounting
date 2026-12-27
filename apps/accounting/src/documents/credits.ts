@@ -12,6 +12,7 @@ import { formatAmount } from '../money.ts';
 import { refused, type Refused } from '../refusal.ts';
 import { billKey } from '../invoices/booking.ts';
 import { dueAtHome } from '../bank/allocation.ts';
+import { missingRoles, noRole } from '../tax/missing-role.ts';
 import { clamped, claimedTax } from '../tax/adjustment.ts';
 import type { TaxAmounts, TaxRules } from '../countries/tax.ts';
 import { registration } from '../tax/settings.ts';
@@ -403,10 +404,14 @@ async function entriesOf(
   const claimed = total(moved.map((line) => line.inHome.tax));
   const foreign = currency !== home;
   const claims = Boolean(excess || claimed);
-  if (!control || ((tax || claims) && !taxPending) || (claims && !account('tax')) || (foreign && !clearing)) {
-    const message = `an account has no role ${named}, tax, tax_pending or fx_clearing: run accounts role first`;
-    return refused({ code: 'no_role', message });
-  }
+  const missing = missingRoles(
+    account,
+    named,
+    ...(tax || claims ? (['tax_pending'] as const) : []),
+    ...(claims ? (['tax'] as const) : []),
+    ...(foreign ? (['fx_clearing'] as const) : []),
+  );
+  if (!control || missing.length) return refused(noRole(...missing));
   const nets = new Map<string, bigint>();
   for (const [index, line] of lines.entries()) nets.set(line.account, (nets.get(line.account) ?? 0n) + valued[index]!.net);
   const [undone, owed] = of === 'bill' ? (['credit', 'debit'] as const) : (['debit', 'credit'] as const);

@@ -4,6 +4,7 @@ import type { JournalChoices, JournalDetail, JournalEntry, JournalRequest } from
 import { taxCodes } from '../bank/choices.ts';
 import { accountsOf, taxOn } from '../bank/coding.ts';
 import { accountProblem, entryPart, judgeTax, nameable, type Account, type EntryPart, type TaxRow } from '../bank/parts.ts';
+import { noRole } from '../tax/missing-role.ts';
 import type { Country } from '../countries/country.ts';
 import { today } from '../dates.ts';
 import { isTenant as isUuid, type Database } from '../database/database.ts';
@@ -131,7 +132,7 @@ export function judgeJournal(
         for (const { column, code, message } of split.refused) bad(column, code, message);
         continue;
       }
-      if (split.tax && !taxAccount) bad('tax', 'no_tax_account', 'no account has the role tax: run accounts role first');
+      if (split.tax && !taxAccount) problems.push({ ...noRole('tax'), code: 'no_tax_account', row: position, column: 'tax' });
       taxed = split.tax;
       judged.rows.push({ position, ...split.row });
     }

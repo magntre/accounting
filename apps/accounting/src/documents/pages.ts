@@ -7,7 +7,7 @@ import { disputedBooking, paidAlready } from './void.ts';
 import { decimalsOf } from '../money.ts';
 import { tidyName } from '../invoices/contacts.ts';
 import { openPage, type Stored } from '../reports/owed.ts';
-import { creditedOn, creditsHeld } from './credited.ts';
+import { creditedOn, creditsHeld, creditUndone } from './credited.ts';
 import { creditable, owedBack, standing } from './credits.ts';
 import { historyOf } from './history.ts';
 import { billsToSetOff } from './set-off.ts';
@@ -166,7 +166,7 @@ const creditRows = `SELECT c.id, c.number, c.credit_date::text AS date,
   FROM credit_notes c
   JOIN credit_lines x ON x.tenant_id = c.tenant_id AND x.credit_id = c.id
   JOIN postings p ON p.tenant_id = c.tenant_id AND p.id = c.posting_id
-  WHERE c.tenant_id = $1 AND c.document_id = $2
+  WHERE c.tenant_id = $1 AND c.document_id = $2 AND NOT ${creditUndone('p')}
   GROUP BY c.tenant_id, c.id, p.state, p.true_date, p.posting_date ORDER BY c.credit_date, c.created_at, c.id`;
 
 const posting = `SELECT CASE state WHEN 'conflicted' THEN 'refused' ELSE state END AS state, refusal FROM postings
