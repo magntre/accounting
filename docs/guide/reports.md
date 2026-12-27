@@ -38,8 +38,15 @@ under the report, and the downloaded file in the note of its row.
 
 A report whose last day is within [closed books](closing-the-books.md) says
 **The books are closed through** that day, under its title and in the downloaded
-file. An owner can reopen them, so this is not the same as **Final**, which a
-report says only when the ledger takes no more entries for its days.
+file. Such a report does not also say that the figures may still change, unless
+they rest on an exchange rate or an imported file, and then it says which. An
+owner can open the books again, so this is not the same as **Final**, which a
+report says only when the ledger takes no more entries for its days. A report
+that runs past the closed day still says its figures may change.
+
+GST on bills and invoices that are not paid yet, when GST is returned on
+payments, is on its own balance sheet line: **GST on unpaid bills and invoices,
+not claimed or owed yet**.
 
 ## Money in other currencies
 

@@ -68,7 +68,7 @@ test('the file has one row a balance, then the total difference', () => {
   const built = buildPosition([account], rates, 'NZD');
   assert.ok(!('refused' in built));
   const file = fxPositionCsv({ date: '2026-03-31', currency: 'NZD', ...built, unsettled: { count: 0, postings: [] }, closedThrough: null });
-  assert.match(fxPositionCsv({ date: '2026-03-31', currency: 'NZD', ...built, unsettled: { count: 0, postings: [] }, closedThrough: '2026-03-31' }), /,the books are closed through 2026-03-31; an owner can reopen them\r\n/);
+  assert.match(fxPositionCsv({ date: '2026-03-31', currency: 'NZD', ...built, unsettled: { count: 0, postings: [] }, closedThrough: '2026-03-31' }), /,the books are closed through 2026-03-31; an owner can open them again\r\n/);
   assert.deepEqual(file.split('\r\n'), [
     'kind,code,name,currency,balance,carried NZD,rate,quote,rate date,source,value NZD,difference NZD,note',
     'account,190,Dollars,USD,1000.00,1600.00,1.7,home_per_foreign,2026-03-30,typed,1700.00,100.00,',

@@ -1,6 +1,6 @@
 import { formatDay } from '../../../../../../libs/web/src/format.ts';
 import type { Figure, ProfitAndLoss } from '../../../../../../libs/api/src/routes.ts';
-import { figure, unsettledNotes } from '../../reports/report-texts.ts';
+import { figure, standing, unsettledNotes } from '../../reports/report-texts.ts';
 
 export function profitSummary(report: ProfitAndLoss) {
   const row = (label: string, { amount }: Figure) => ({ label, amount: figure(amount, report.decimals) });
@@ -15,7 +15,7 @@ export function profitSummary(report: ProfitAndLoss) {
     report.unconverted.length ? 'Some accounts in other currencies are not in these figures.' : '',
   ];
   return {
-    period: `${formatDay(report.from, 0)} to ${formatDay(report.to, 0)}, in ${report.currency}${report.decimals === null ? ', in the smallest unit' : ''}. ${report.final ? 'Final: the ledger takes no more entries for this period.' : 'These figures may still change.'}`,
+    period: `${formatDay(report.from, 0)} to ${formatDay(report.to, 0)}, in ${report.currency}${report.decimals === null ? ', in the smallest unit' : ''}. ${standing(report, report.to, 'period')}`,
     rows: booked ? [...(sales ? [row('Sales', sales)] : []), row('Net profit', report.netProfit)] : [],
     notes: notes.filter(Boolean),
   };

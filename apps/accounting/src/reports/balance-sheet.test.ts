@@ -72,7 +72,8 @@ test("the plan's worked example to the cent, beside the year before", () => {
     ['bank', '4235500'],
     ['furniture', '350000'],
     ['payables', '115000'],
-    ['tax_payable', '510500'],
+    ['tax_payable', '465500'],
+    ['tax_unpaid_credit', '45000'],
     ['equity', '1450000'],
     ['year_earnings', '2970000'],
   ]);
@@ -117,6 +118,13 @@ test('a balance that turns shows on the other side, each column by its own sign'
     ],
   );
   assert.equal(report.difference.amount.amount, '0');
+});
+
+test('GST on unpaid bills and invoices is its own line, not money owed either way yet', () => {
+  const named = (balance: bigint) =>
+    sheet({ at: net({ '825': balance }), yearBefore: null }).sections.flatMap(({ lines: held }) => held.filter(({ accounts }) => accounts.length).map(({ name, amount }) => [name, amount.amount]));
+  assert.deepEqual(named(300n), [['GST on unpaid bills and invoices, not claimed or owed yet', '300']]);
+  assert.deepEqual(named(-4500n), [['GST on unpaid bills and invoices, not claimed or owed yet', '4500']]);
 });
 
 test('a difference is shown, and a foreign balance is listed and left out', () => {

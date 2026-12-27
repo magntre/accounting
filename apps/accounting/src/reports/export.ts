@@ -25,11 +25,12 @@ function unbooked({ count, postings }: Unsettled): string {
   return [`${count} postings up to this date are not booked in the ledger`, ...faults].filter(Boolean).join('; ');
 }
 
-const closedNote = (through: string | null) => (through ? `the books are closed through ${through}; an owner can reopen them` : '');
+const closedNote = (through: string | null) => (through ? `the books are closed through ${through}; an owner can open them again` : '');
 
-function notes({ unsettled, final, closedThrough }: Noted, oneMoment = true, openBecause = 'the ledger can still take entries for this period'): string {
+function notes({ unsettled, final, closedThrough }: Noted, end: string, oneMoment = true, openBecause?: string): string {
   const waiting = unbooked(unsettled);
-  const open = final ? '' : `not final: ${openBecause}`;
+  const shut = closedThrough !== null && end <= closedThrough;
+  const open = final || (shut && !openBecause) ? '' : `not final: ${openBecause ?? 'the ledger can still take entries for this period'}`;
   const piecemeal = oneMoment ? '' : 'accounts of the chart only, read one by one and not at one moment';
   return [waiting, open, closedNote(closedThrough), piecemeal].filter(Boolean).join('; ');
 }
@@ -41,7 +42,7 @@ function noted(header: string[], rows: Cell[][], note: string): string {
 
 export function trialBalanceCsv(report: TrialBalance): string {
   const { accounts, totals, oneMoment } = report;
-  const note = notes(report, oneMoment);
+  const note = notes(report, report.date, oneMoment);
   return noted(
     ['code', 'name', 'type', 'currency', 'debit', 'credit', 'note'],
     [
@@ -62,7 +63,7 @@ export function trialBalanceCsv(report: TrialBalance): string {
 
 export function accountLinesCsv(pages: AccountLinesPage[]): string {
   const { account } = pages[0];
-  const note = notes(pages.at(-1)!);
+  const note = notes(pages.at(-1)!, pages.at(-1)!.to);
   return noted(
     ['date', 'code', 'name', 'entry', 'entry id', 'currency', 'debit', 'credit', 'note', 'description', 'contact', 'line note'],
     pages.flatMap(({ lines }) =>
@@ -105,7 +106,7 @@ export function generalLedgerCsv(report: GeneralLedger): string {
     ? ''
     : 'debits and credits differ: the books changed during the export or an entry uses an account outside the chart';
   const piecemeal = 'accounts of the chart only, read separately and not at one moment';
-  const note = [notes(report), piecemeal, unbalanced].filter(Boolean).join('; ');
+  const note = [notes(report, report.to), piecemeal, unbalanced].filter(Boolean).join('; ');
   const header = 'date,code,name,description,contact,document,debit,credit,currency,home amount,entry id,note,line note';
   return noted(
     header.split(','),
@@ -144,7 +145,7 @@ function statementCsv(
   const changed = changedWhileReading ? 'the books changed while they were read' : '';
   const byRate = 'converted' in report && converted.length + unconverted.length > 0;
   const why = report.imported?.amount || report.imported?.earlier ? 'an import can be withdrawn' : byRate ? 'a rate can be added or corrected later' : undefined;
-  const note = [notes(report, oneMoment, why), changed, importedNote(report.imported, before)].filter(Boolean).join('; ');
+  const note = [notes(report, 'date' in report ? report.date : report.to, oneMoment, why), changed, importedNote(report.imported, before)].filter(Boolean).join('; ');
   const row = (section: string, line: string, box: string | null, code: string, name: string, figure: Figure) => [
     section,
     line,
@@ -215,7 +216,7 @@ const bookedAfter = (bookedOn: string) => `booked on ${bookedOn}, after the date
 const undated = 'no due date, so its age is counted from its date';
 
 export function owedCsv(report: Owed): string {
-  const note = notes(report, report.oneMoment);
+  const note = notes(report, report.date, report.oneMoment);
   const sides = [['owed to us', report.receivable], ['owed by us', report.payable]] as const;
   const rows = sides.flatMap(([side, { contacts, totals, control, bookedLater }]) => [
     ...contacts.flatMap(({ name, documents }) =>
