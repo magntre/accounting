@@ -76,6 +76,7 @@ for (const [name, path, heading, value] of [
   ['reports-account-lines', '/reports/account-lines?account=1000&to=2026-03-31', 'Account lines', 'Opening balances'],
   ['reports-compare', '/reports/compare', 'Compare with your old system', 'Trial balance to the end of'],
   ['tax-return', '/tax/return', 'GST return', 'To pay: 1,475.96 NZD'],
+  ['tax-account', '/tax/account?date=2026-03-31', 'GST account check', '125.00 NZD to pay to Inland Revenue.'],
   ['not-found', '/nowhere', 'Page not found', 'Go to the overview'],
 ] as const) {
   test(`${name} passes axe and fits the window in every look`, async ({ page }) => {

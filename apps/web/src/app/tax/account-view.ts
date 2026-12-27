@@ -1,0 +1,98 @@
+import type { ApiError } from '../api.ts';
+import type { Money, TaxAccountCheck } from '../../../../../libs/api/src/routes.ts';
+import { formatDay, formatFigure } from '../../../../../libs/web/src/format.ts';
+import { twoDecimals } from '../documents/draft-view.ts';
+import { figure, reportProblem, unsettledNotes } from '../reports/report-texts.ts';
+
+const day = (date: string) => formatDay(date, 0);
+const said = (money: Money) => figure(money, 2);
+const zero = (money: Money) => BigInt(money.amount) === 0n;
+const signed = (money: Money) => `${said(money)} ${money.currency}`;
+const size = (money: Money) => {
+  const amount = BigInt(money.amount);
+  return `${said({ ...money, amount: String(amount < 0n ? -amount : amount) })} ${money.currency}`;
+};
+
+function owed(money: Money): string {
+  if (zero(money)) return 'nothing to pay';
+  return `${size(money)} ${money.amount.startsWith('-') ? 'due back' : 'to pay'}`;
+}
+
+function foreign(money: Money): string {
+  if (twoDecimals.includes(money.currency)) return signed(money);
+  return `${formatFigure(money.amount, 0)} ${money.currency}, in its smallest unit`;
+}
+
+function standing(balance: Money): string {
+  if (zero(balance)) return 'Nothing to pay or to get back.';
+  return balance.amount.startsWith('-') ? `${size(balance)} due back from Inland Revenue.` : `${size(balance)} to pay to Inland Revenue.`;
+}
+
+function paid({ toPay, settled }: TaxAccountCheck['returns'][number]): string {
+  if (zero(toPay)) return 'Nothing to pay';
+  const refund = toPay.amount.startsWith('-');
+  if (settled) return `${refund ? 'Refunded' : 'Paid'} ${day(settled.date)}`;
+  return `No ${refund ? 'refund' : 'payment'} of this amount yet`;
+}
+
+export function accountCheckView(check: TaxAccountCheck) {
+  const { refused, waiting } = unsettledNotes(check.unsettled);
+  const outside = check.others
+    .filter((row) => row.amount.currency === check.balance.currency)
+    .reduce((sum, row) => sum + BigInt(row.amount.amount), 0n);
+  const next = check.bookedLater
+    ? 'Something booked after a lock may explain it: see Booked after a lock below.'
+    : 'An administrator has to look at it.';
+  const off = check.returns
+    .filter((row) => !zero(row.difference))
+    .map((row) => {
+      const booked = { ...row.toPay, amount: String(BigInt(row.toPay.amount) - BigInt(row.difference.amount)) };
+      return `The return to ${day(row.period.end)} is for ${owed(row.toPay)}. What is booked for it as at this day is ${owed(booked)}. ${next}`;
+    });
+  const parts = [
+    { label: 'Opening balance', amount: said(check.opening) },
+    { label: 'GST of what was coded, invoiced and billed', amount: said(check.dues) },
+    { label: 'Rounding of recorded returns', amount: said(check.rounding) },
+    { label: 'Payments, refunds and other differences', amount: said(check.coded) },
+    ...(outside ? [{ label: 'Not from these books', amount: said({ amount: String(outside), currency: check.balance.currency }) }] : []),
+  ];
+  const { pending, bookedLater } = check;
+  return {
+    title: `As at the end of ${day(check.date)}.`,
+    account: `Account ${check.account.code} ${check.account.name}`,
+    standing: standing(check.balance),
+    warnings: [...(refused ? [refused] : []), ...off],
+    waiting,
+    parts,
+    balance: said(check.balance),
+    currency: check.balance.currency,
+    movements: check.movements.map((row) => ({ key: row.entryId, date: day(row.date), description: row.description ?? 'No description', amount: said(row.amount) })),
+    others: check.others.map((row, index) => ({
+      key: index,
+      date: day(row.date),
+      name: row.key,
+      amount: row.amount.currency === check.balance.currency ? said(row.amount) : foreign(row.amount),
+    })),
+    returns: check.returns.map((row, index) => ({
+      key: index,
+      period: `${day(row.period.start)} to ${day(row.period.end)}`,
+      toPay: said(row.toPay),
+      paid: paid(row),
+    })),
+    pending: pending && {
+      held: `${signed(pending.ledger)} in the books, ${signed(pending.documents)} on the invoices and bills.`,
+      note: zero(pending.difference) ? 'They match.' : `They differ by ${size(pending.difference)}. A foreign invoice or bill paid at another rate can leave a difference.`,
+    },
+    later: bookedLater && {
+      totals: bookedLater.totals.map(signed).join(', '),
+      entries: bookedLater.entries.map((row, index) => ({ key: index, date: day(row.date), bookedOn: day(row.bookedOn), amount: said(row.amount) })),
+    },
+  };
+}
+
+export function accountCheckProblem(error: ApiError): string {
+  const refused = (given: string) => error.details.some(({ code }) => code === given);
+  if (refused('no_role')) return 'No account is set for GST yet. An administrator sets it.';
+  if (refused('too_large')) return 'The GST account has too many lines to read up to this day. Choose an earlier date.';
+  return reportProblem(error);
+}

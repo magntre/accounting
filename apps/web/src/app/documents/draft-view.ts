@@ -5,7 +5,7 @@ import type { Books } from './documents-view.ts';
 
 export type DraftBooks = Books & { readonly decimals: number };
 
-const twoDecimals = ['NZD', 'EUR', 'USD'];
+export const twoDecimals = ['NZD', 'EUR', 'USD'];
 
 export const decimalsFor = (currency: string, books: DraftBooks): number | null => (currency === books.currency ? books.decimals : twoDecimals.includes(currency) ? 2 : null);
 
