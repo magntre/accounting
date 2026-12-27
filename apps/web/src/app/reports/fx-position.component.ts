@@ -8,10 +8,12 @@ import { fxPositionView } from './fx-position-view.ts';
 import { ReportStore } from './report-state.ts';
 import { dayAsked, positionProblem, today } from './report-texts.ts';
 import { fxPosition, fxPositionExport } from './reports-api.ts';
+import { unrated } from '../rates/rates-texts.ts';
+import { RateLinkComponent } from '../rates/rate-link.component.ts';
 
 @Component({
   selector: 'app-fx-position',
-  imports: [BusinessNameComponent, NoticeComponent, PageComponent],
+  imports: [BusinessNameComponent, NoticeComponent, PageComponent, RateLinkComponent],
   template: `
     @let now = store.state();
     <app-page heading="Currency position">
@@ -34,6 +36,9 @@ import { fxPosition, fxPositionExport } from './reports-api.ts';
               Reference: {{ now.error.requestId }}
             }
           </app-notice>
+          @if (unrated(now.error.details); as missing) {
+            <app-rate-link [currencies]="missing" [date]="asked" />
+          }
           <p><button type="button" (click)="store.load(asked)">Try again</button></p>
         }
         @case ('ready') {
@@ -131,6 +136,7 @@ import { fxPosition, fxPositionExport } from './reports-api.ts';
 })
 export class FxPositionComponent implements OnChanges {
   readonly date = input<string>();
+  protected readonly unrated = unrated;
   readonly #api = inject(API);
   readonly #router = inject(Router);
   readonly #session = inject(SESSION);

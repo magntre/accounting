@@ -55,7 +55,7 @@ to you and by you in each: the balance, the NZ dollars it was booked at, the
 exchange rate of the day with its own date and source, what it is worth at that
 rate, and the gain or loss between the two. Nothing is posted and no tax is
 worked out. A currency with no rate for the day or the few days before it stops
-the whole report. Ask the person who runs the server to add the rate.
+the whole report. An owner adds the [rate](exchange-rates.md).
 
 ## Owed by age without a due date
 
