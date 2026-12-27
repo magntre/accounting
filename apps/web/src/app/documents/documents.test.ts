@@ -333,3 +333,15 @@ test('each credit note says whether the books took it, and one that does not rea
     await assert.rejects(oneDocument(server({ '/api/sales/invoices/a': { ...detail, credits: [bad] } }).api, 'sales', 'a'), ApiError);
   }
 });
+
+test('a booked day that is no day is a bad answer', async () => {
+  for (const bookedOn of [20260901, '', 'soon']) {
+    await assert.rejects(oneDocument(server({ '/api/sales/invoices/a': { ...detail, bookedOn } }).api, 'sales', 'a'), ApiError);
+  }
+});
+
+test('a bill booked later than its date says on which day', () => {
+  const booked = (more: object) => documentView({ ...detail, ...more }, 'purchases', books).about.find(({ label }) => label === 'Booked on')?.value;
+  assert.equal(booked({}), undefined);
+  assert.match(booked({ bookedOn: '2026-09-01' })!, /^1 Sep.*, the first open day$/);
+});

@@ -171,7 +171,8 @@ const creditRows = `SELECT c.id, c.number, c.credit_date::text AS date,
   WHERE c.tenant_id = $1 AND c.document_id = $2 AND NOT ${creditUndone('p')}
   GROUP BY c.tenant_id, c.id, p.tenant_id, p.id ORDER BY c.credit_date, c.created_at, c.id`;
 
-const posting = `SELECT CASE state WHEN 'conflicted' THEN 'refused' ELSE state END AS state, refusal FROM postings
+const posting = `SELECT CASE state WHEN 'conflicted' THEN 'refused' ELSE state END AS state, refusal,
+    CASE WHEN true_date IS NOT NULL THEN posting_date::text END AS "bookedOn" FROM postings
   WHERE tenant_id = $1 AND external_id = $2 AND kind = $3
   ORDER BY (state = 'refused'), created_at DESC, id DESC LIMIT 1`;
 
@@ -228,8 +229,8 @@ export async function documentDetail(
       [tenant, id],
     )).rows;
     const key = kind === 'bill' ? billKey(id) : sourceId === null ? undefined : keyOf('inv', sourceId);
-    const posted = key === undefined ? undefined : (await client.query<DocumentDetail['booking']>(posting, [tenant, key, kind])).rows.at(0);
-    const booking = posted ?? { state: 'none' as const, refusal: null };
+    const posted = key === undefined ? undefined : (await client.query<DocumentDetail['booking'] & { bookedOn: string | null }>(posting, [tenant, key, kind])).rows.at(0);
+    const { bookedOn, ...booking } = posted ?? { state: 'none' as const, refusal: null, bookedOn: null };
     const settled = kind === 'bill' && !(await client.query(disputedBooking, [tenant, billKey(id), reversalKey(billKey(id))])).rowCount;
     const approved = settled && (await client.query(approvedHere, [tenant, id])).rowCount! > 0;
     const paidNow = approved && (await client.query(paidAlready, [tenant, id])).rowCount! > 0;
@@ -271,6 +272,7 @@ export async function documentDetail(
         tax: money(tax),
         gross: money(gross),
       })),
+      ...(bookedOn && booking.state !== 'refused' && voidedAt === null && { bookedOn }),
       linesKept: { descriptions: lines.some(({ description }) => description !== null), quantities: false },
       payments: payments.map(({ date, amount, from, booked, refusal, lineId, account, lineDate, other, setOff, adjustedBy: credit, undoing, posting }) => ({
         date,

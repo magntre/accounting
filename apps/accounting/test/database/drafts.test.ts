@@ -190,6 +190,7 @@ test('an approved draft becomes a bill once, with its posting and its file, and 
   assert.equal(await linkedFiles(server, mine, { kind: 'draft', id }), undefined);
   assert.deepEqual(await attachFile(server, mine, added.id, { kind: 'draft', id }, context), { refused: 'unknown_target' });
   const bill = (await documentDetail(server, mine, 'bill', id, () => false))!;
+  assert.equal(bill.bookedOn, undefined);
   assert.deepEqual([bill.number, bill.party, bill.total.amount, bill.booking.state], ['b 7', 'Example  Supplier', '11500', 'pending']);
   assert.deepEqual((await linkedFiles(server, mine, { kind: 'bill', id }))!.map((file) => file.id), [added.id]);
   const files = async (may: boolean) => (await documentDetail(server, mine, 'bill', id, () => may))!.history
@@ -460,6 +461,7 @@ test('a bill dated in a locked period is booked on the first open day, and repor
   assert.deepEqual(await approveDraft(server, null, mine, { ...asked, lockedThrough: '2027-05-31' }, context), { id });
 
   assert.deepEqual(await reports(lockedThrough), { ...before, late: [...before.late, ['payable', '2027-04-01', '2027-05-01', '-11500']] });
+  assert.equal((await documentDetail(server, mine, 'bill', id, () => true))!.bookedOn, '2027-05-01');
   const open = await reports('2027-05-01');
   assert.deepEqual([open.owed, open.pending - before.pending, open.late], [true, -1500n, []]);
   assert.equal(open.payable - before.payable, 11500n);
@@ -468,6 +470,7 @@ test('a bill dated in a locked period is booked on the first open day, and repor
     client.query(`UPDATE postings SET state = 'booked', entry_id = id::text WHERE external_id = $1`, [`acc:bill/${id}/1`]));
   assert.deepEqual(await voidBill(server, null, mine, { id, reason: 'wrong supplier', lockedThrough }, context), { id });
   assert.deepEqual(await reports(lockedThrough), before);
+  assert.equal((await documentDetail(server, mine, 'bill', id, () => true))!.bookedOn, undefined);
   await server.withTenant(mine, (client) =>
     client.query(`UPDATE postings SET state = 'refused', refusal = 'PERIOD_LOCKED' WHERE external_id = $1`, [`acc:bill/${id}/1/void`]));
   assert.deepEqual((await reports(lockedThrough)).late.at(-1), ['payable', '2027-04-01', '2027-05-01', '-11500']);

@@ -79,7 +79,8 @@ currency](coding-bank-lines.md#a-line-of-a-us-dollar-or-euro-account), or of you
 
 If the books are closed on the bill's date, the page says so before anything is
 booked, and the button reads **Approve, booked on** the first open day. The bill
-keeps its date; only the entry in the books is made on that day. See [a date the
+keeps its date; only the entry in the books is made on that day, and the bill's
+page shows it as **Booked on**. See [a date the
 books are closed for](journals.md#a-date-the-books-are-closed-for).
 
 ## Discarding a draft
