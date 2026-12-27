@@ -4,8 +4,9 @@ import { formatDay, formatFigure } from '../../../../../libs/web/src/format.ts';
 import { ApiError, type Api } from '../api.ts';
 import { typedAmount } from '../bank/parts-draft.ts';
 import { choices, type JournalChoices } from '../journals/journals-api.ts';
-import { payOther, planOtherPayment, refundInvoice, takeBackPayment, undoCreditNote, type Kind } from './documents-api.ts';
+import { payOther, planOtherPayment, planRefundPayment, refundInvoice, takeBackPayment, undoCreditNote, type Kind } from './documents-api.ts';
 import { booksNeedSentence } from '../missing-role-texts.ts';
+import { decimalsFor } from './draft-view.ts';
 
 export type Stopped = { readonly said: string; readonly openDay?: string };
 export type OtherAccount = { readonly code: string; readonly label: string };
@@ -16,11 +17,12 @@ export type Preview =
 
 export function refundOwed(
   invoice: Pick<DocumentDetail, 'actions' | 'owing' | 'currency' | 'sent'>,
-  { currency, decimals }: Pick<SessionView, 'currency' | 'decimals'>,
+  books: Pick<SessionView, 'currency' | 'decimals'>,
 ) {
   const owed = -BigInt(invoice.owing.amount);
-  if (!invoice.actions.includes('refund') || invoice.currency !== currency || owed <= 0n) return undefined;
-  return { amount: String(owed), decimals, sent: invoice.sent };
+  const decimals = decimalsFor(invoice.currency, books);
+  if (!invoice.actions.includes('refund') || owed <= 0n || decimals === null) return undefined;
+  return { amount: String(owed), decimals, sent: invoice.sent, currency: invoice.currency };
 }
 
 export type OtherWay = { readonly kind: 'foreign'; readonly currency: string } | { readonly kind: 'open'; readonly owing: string; readonly decimals: number };
@@ -68,6 +70,8 @@ const refundWords: Record<string, string> = {
   'not-built': 'A refund on this invoice cannot be recorded yet.',
   'not-registered': 'You were not registered for GST on that day, and this invoice has GST. Pick another day.',
   not_booked: 'The books have not answered for this yet: try again shortly.',
+  no_rate: 'There is no exchange rate for that day. An owner adds the rates.',
+  too_large: 'The amount is too large to book.',
 };
 
 export function stopped(error: ApiError, year: number, { done, locked, unsure }: { done: string; locked: string; unsure: string }, said = words): Stopped {
@@ -99,6 +103,9 @@ const unplanned = 'What will be booked could not be worked out.';
 
 export const notPlanned = (error: ApiError, year: number) =>
   stopped(error, year, { done: unplanned, locked: 'The books are closed on that day. The payment', unsure: `${unplanned} Press the button to try again.` });
+
+export const notRefundPlanned = (error: ApiError, year: number) =>
+  stopped(error, year, { done: unplanned, locked: 'The books are closed on that day. The refund', unsure: `${unplanned} Press the button to try again.` }, refundWords);
 
 export function notTakenBack(error: ApiError, year: number, kind: Kind = 'purchases') {
   const noun = kind === 'sales' ? 'refund' : 'payment';
@@ -211,26 +218,14 @@ export class MoneyForm extends Sends {
   }
 }
 
-export class RefundStore extends MoneyForm {
-  constructor(api: Api, id: string = crypto.randomUUID()) {
-    super(api, id, clearingAccounts);
-  }
-
-  async send(invoice: string, decimals: number, year: number): Promise<'done' | 'here'> {
-    const paid = this.paid(decimals);
-    if (!paid) return this.say(this.missing());
-    return this.attempt((bookOn) => refundInvoice(this.api, invoice, paid, bookOn), (error) => notRefunded(error, year));
-  }
-}
-
 export class PaidOtherStore extends MoneyForm {
   readonly #preview = signal<Preview>({ kind: 'none' });
   readonly preview = this.#preview.asReadonly();
   #asked = 0;
   #looking = Promise.resolve();
 
-  constructor(api: Api, id: string = crypto.randomUUID()) {
-    super(api, id, otherAccounts);
+  constructor(api: Api, id: string = crypto.randomUUID(), fit = otherAccounts) {
+    super(api, id, fit);
   }
 
   protected plan(bill: string, paid: Asked): Promise<BillPaymentPlan> {
@@ -297,6 +292,28 @@ export class PaidOtherStore extends MoneyForm {
       await this.look(bill, decimals, year);
     }
     return sent;
+  }
+}
+
+export class RefundStore extends PaidOtherStore {
+  constructor(api: Api, id: string = crypto.randomUUID()) {
+    super(api, id, clearingAccounts);
+  }
+
+  protected override plan(invoice: string, paid: Asked): Promise<BillPaymentPlan> {
+    return planRefundPayment(this.api, invoice, paid);
+  }
+
+  protected override post(invoice: string, paid: Asked, bookOn: string | undefined): Promise<void> {
+    return refundInvoice(this.api, invoice, paid, bookOn);
+  }
+
+  protected override unplanned(error: ApiError, year: number): Stopped {
+    return notRefundPlanned(error, year);
+  }
+
+  protected override unsent(error: ApiError, year: number): Stopped {
+    return notRefunded(error, year);
   }
 }
 

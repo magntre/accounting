@@ -225,19 +225,21 @@ test('a page is looked at again while the ledger has something of it to answer f
   assert.equal(waitingForLedger({ ...settled, credits: [credit] }), true);
 });
 
-test('a refund is offered for what an invoice owes back, in the currency of the books', () => {
+test('a refund is offered for what an invoice owes back, in its own currency', () => {
   const invoice = { actions: ['refund' as const], owing: { amount: '-5000', currency: 'NZD' }, currency: 'NZD', sent: false };
   const session = { currency: 'NZD', decimals: 2 };
-  assert.deepEqual(refundOwed(invoice, session), { amount: '5000', decimals: 2, sent: false });
+  assert.deepEqual(refundOwed(invoice, session), { amount: '5000', decimals: 2, sent: false, currency: 'NZD' });
   assert.equal(refundOwed({ ...invoice, actions: [] }, session), undefined);
-  assert.equal(refundOwed({ ...invoice, currency: 'USD' }, session), undefined);
+  assert.equal(refundOwed({ ...invoice, currency: 'USD' }, session)?.currency, 'USD');
+  assert.equal(refundOwed({ ...invoice, currency: 'JPY' }, session), undefined);
   assert.equal(refundOwed({ ...invoice, owing: { amount: '0', currency: 'NZD' } }, session), undefined);
   assert.deepEqual(clearingAccounts({ accounts: [...accounts, { code: '620', name: 'Card clearing', type: 'asset', role: 'gateway_clearing' }] }), [{ code: '620', label: '620 Card clearing' }]);
 });
 
-test('a refund is recorded out of a clearing account, and on the open day after a locked one', async () => {
+test('a refund is shown before it is recorded out of a clearing account, and again on the open day after a locked one', async () => {
   const locked = { error: { code: 'refused', details: [{ code: 'period_locked', value: '2026-08-01' }] } };
-  const { api, sent } = answering([409, locked], [200, { id }]);
+  const moved = { ...planned, moved: { bookedOn: '2026-08-01' }, warnings: ['The gateway clearing account goes below zero.'] };
+  const { api, sent } = answering([200, planned], [409, locked], [200, moved], [200, { id }]);
   const store = new RefundStore(api, id);
   store.date.set('2026-07-31');
   store.amount.set('50.00');
@@ -245,10 +247,13 @@ test('a refund is recorded out of a clearing account, and on the open day after 
   assert.equal(sent.length, 0);
   store.account.set('620');
   assert.equal(await store.send(bill, 2, 2026), 'here');
+  assert.equal(await store.send(bill, 2, 2026), 'here');
   assert.equal(await store.send(bill, 2, 2026), 'done');
   const body = { id, date: '2026-07-31', account: '620', amount: '5000' };
   assert.deepEqual(sent, [
+    { url: `/api/sales/invoices/${bill}/refunds?dryRun=true`, body },
     { url: `/api/sales/invoices/${bill}/refunds`, body },
+    { url: `/api/sales/invoices/${bill}/refunds?dryRun=true`, body },
     { url: `/api/sales/invoices/${bill}/refunds?bookOn=2026-08-01`, body },
   ]);
 });

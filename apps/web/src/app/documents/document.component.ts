@@ -169,7 +169,7 @@ const lookAgainAfter = [1000, 2000, 4000, 8000, 16000];
               <app-set-off class="other" [side]="side" (done)="changedNow()" />
             }
             @if (refundable(); as owed) {
-              <app-refund class="other" [invoice]="id()" [owed]="owed.amount" [decimals]="owed.decimals" [sent]="owed.sent" (done)="changedNow()" />
+              <app-refund class="other" [invoice]="id()" [owed]="owed.amount" [decimals]="owed.decimals" [sent]="owed.sent" [currency]="owed.currency" (done)="changedNow()" />
             }
           </section>
           @if (shown.credits.length || mayCredit()) {
@@ -354,9 +354,9 @@ export class DocumentComponent {
   protected readonly repeatable = computed(() => {
     const now = this.#session.state();
     if (this.#kind !== 'purchases' || !this.document.hasValue() || now.kind !== 'signed-in') return false;
-    const { currency, decimals, timeZone, permissions } = now.session;
+    const { permissions } = now.session;
     const bill = this.document.value();
-    return !bill.voided && mayDiscard(permissions) && decimalsFor(bill.currency, { currency, decimals, today: today(timeZone) }) !== null;
+    return !bill.voided && mayDiscard(permissions) && decimalsFor(bill.currency, now.session) !== null;
   });
 
   protected readonly mayTakeBack = computed(() => this.document.hasValue() && this.document.value().actions.includes('undo_payment'));

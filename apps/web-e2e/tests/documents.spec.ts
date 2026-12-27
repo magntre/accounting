@@ -263,6 +263,7 @@ test('a refund of money owed back is recorded on the invoice and taken back', as
   await page.route('**/api/journals/choices', (route) => route.fulfill({
     json: { registered: true, taxCodes: [], accounts: [{ code: '620', name: 'Card clearing', type: 'asset', role: 'gateway_clearing' }] },
   }));
+  await page.route(`**/api/sales/invoices/${owedBill}/refunds?dryRun=true`, (route) => route.fulfill({ json: otherPlan }));
   await page.route(`**/api/sales/invoices/${owedBill}/refunds`, (route) => {
     const { id, date } = route.request().postDataJSON() as { id: string; date: string };
     payments.push({ id, date, amount: { amount: '-5000', currency: 'NZD' }, from: 'other', booked: 'booked', bankLine: null, refusal: null });
@@ -277,6 +278,7 @@ test('a refund of money owed back is recorded on the invoice and taken back', as
   await page.getByRole('button', { name: 'Record a refund' }).press('Enter');
   await page.getByLabel('Out of which account?').selectOption('620');
   await expect(page.getByLabel('Amount paid back')).toHaveValue('50.00');
+  await expect(page.getByRole('table', { name: 'What will be booked' })).toBeVisible();
   await page.getByRole('button', { name: 'Record the refund' }).press('Enter');
   await expect(page.getByRole('table', { name: 'Payments' })).toContainText('Refund through a gateway');
 

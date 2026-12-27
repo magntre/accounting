@@ -7,7 +7,7 @@ export type DraftBooks = Books & { readonly decimals: number };
 
 export const twoDecimals = ['NZD', 'EUR', 'USD'];
 
-export const decimalsFor = (currency: string, books: DraftBooks): number | null => (currency === books.currency ? books.decimals : twoDecimals.includes(currency) ? 2 : null);
+export const decimalsFor = (currency: string, books: Pick<DraftBooks, 'currency' | 'decimals'>): number | null => (currency === books.currency ? books.decimals : twoDecimals.includes(currency) ? 2 : null);
 
 export function figures(draft: Pick<BillDraft, 'currency' | 'lines'>, books: DraftBooks) {
   const currency = draft.currency ?? books.currency;
