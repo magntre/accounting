@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Api, ApiError } from '../api.ts';
-import { taxItems, waitingForLedger } from './document-view.ts';
+import { heldBack, taxItems, waitingForLedger } from './document-view.ts';
 import { notWrittenOff, WriteOffStore } from './write-off-state.ts';
 
 const bill = '1f0c0000-0000-4000-8000-000000000002';
@@ -59,6 +59,19 @@ test('a bill waits for the ledger while a write-off or its undo does', () => {
     assert.equal(waits({ booked: 'pending' }), true);
     assert.equal(waits({ booked: 'booked', undoing: true }), true);
     assert.equal(waits({ booked: 'not_booked' }), false);
+  }
+});
+
+test('a payment that cannot be taken back says why', () => {
+  const payment = { from: 'other', booked: 'booked' };
+  const bill = (more: object) => ({ voided: null, actions: [], ...more }) as never;
+  const said = (more: object, change: object = {}, mayUndo = true) => heldBack(bill(more), { ...payment, ...change } as never, mayUndo);
+  assert.match(said({}), /written off or adjusted by a credit note/);
+  assert.equal(said({}, {}, false), '');
+  assert.equal(said({ voided: {} }), '');
+  assert.equal(said({ actions: ['undo_payment'] }), '');
+  for (const change of [{ from: 'bank' }, { booked: 'pending' }, { booked: 'not_booked' }, { undoing: true }]) {
+    assert.equal(said({}, change), '');
   }
 });
 

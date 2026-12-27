@@ -98,8 +98,8 @@ const otherLeads = {
                       <td class="amount">{{ line.total }}</td>
                       <td class="amount">
                         {{ line.owing }}
-                        @if (line.overpaid) {
-                          <span class="muted">Paid over</span>
+                        @if (line.over) {
+                          <span class="muted">{{ line.over }}</span>
                         }
                       </td>
                     </tr>

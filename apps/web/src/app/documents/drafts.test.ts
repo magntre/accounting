@@ -51,6 +51,9 @@ test('what a draft does not have yet is said, and a foreign total carries its cu
   assert.deepEqual(draftRow(empty, books), { id: 'd', name: 'No supplier yet', number: 'No number', day: 'Not given', under: 'No number, no date', total: 'Not given' });
   const foreign = { ...full, currency: 'USD' };
   assert.equal(draftRow(foreign, books).total, '110.00 USD');
+  const shown = draftView(foreign, new Map(), books);
+  assert.deepEqual([shown.totalName, shown.total], ['Total so far', '110.00 USD']);
+  assert.equal(draftView({ ...empty, currency: 'USD' }, new Map(), books).totalName, 'Total USD');
   assert.equal(draftRow({ ...full, currency: 'XAU' }, books).total, 'Unreadable');
 });
 

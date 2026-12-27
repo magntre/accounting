@@ -17,7 +17,7 @@ export function figures(draft: Pick<BillDraft, 'currency' | 'lines'>, books: Dra
   const amounts = draft.lines.flatMap(({ amount }) => (amount === null ? [] : [BigInt(amount)]));
   const total = amounts.length ? figure(String(amounts.reduce((sum, amount) => sum + amount))) : 'Not given';
   const partial = amounts.length > 0 && amounts.length < draft.lines.length;
-  return { currency, figure, total, partial };
+  return { currency, home, figure, total, partial };
 }
 
 export const mayApprove = (permissions: readonly string[] | undefined) => permissions?.includes('purchases.drafts.approve') ?? false;
@@ -39,13 +39,13 @@ export function draftRow(draft: BillDraft, books: DraftBooks) {
 }
 
 export function draftView(draft: BillDraft, names: ReadonlyMap<string, string>, books: DraftBooks) {
-  const { currency, figure, total, partial } = figures(draft, books);
+  const { currency, home, figure, total, partial } = figures(draft, books);
   const day = dayIn(books);
   return {
     title: ['Draft bill', draft.number, draft.supplier].filter(Boolean).join(' '),
     dated: day(draft.date),
     total,
-    totalName: partial ? `Total so far ${currency}` : `Total ${currency}`,
+    totalName: `${partial ? 'Total so far' : 'Total'}${home || total === 'Not given' ? ` ${currency}` : ''}`,
     lines: draft.lines.map((line) => {
       const account = line.account === null ? 'No account' : [line.account, names.get(line.account)].filter(Boolean).join(' ');
       const code = line.taxCode === null ? '' : (codeLabels[line.taxCode] ?? line.taxCode);
