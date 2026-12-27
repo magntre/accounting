@@ -17,8 +17,10 @@ import { listItems, removeItem } from '../../src/documents/open-items.ts';
 import { documentDetail, documentList } from '../../src/documents/pages.ts';
 import { heldAt } from '../../src/reports/fx-position.ts';
 import { openOn } from '../../src/reports/owed.ts';
-import { pendingUpTo } from '../../src/tax/account-check.ts';
+import { unpaidTax, type UnpaidTax } from '../../src/tax/account-check.ts';
 import { setTax } from '../../src/tax/settings.ts';
+
+const summed = (documents: UnpaidTax[]) => documents.reduce((sum, { tax }) => sum + tax, 0n);
 
 const name = `test_${randomUUID().replaceAll('-', '')}`;
 const at = (user: string, database = name) => ({ connectionString: `postgres://${user}@postgres:5432/${database}` });
@@ -113,7 +115,7 @@ test('a credit note is booked once, and what is owed is less by it from its date
   assert.deepEqual(posted.map(({ code, side, amount }) => `${side} ${code} ${amount}`), ['debit 200 20000', 'debit 830 3000', 'credit 610 23000']);
 
   const pending = async (date = '2026-07-20') =>
-    server.withTenant(tenant, async (client) => (await client.query(pendingUpTo, [tenant, date])).rows[0].pending);
+    server.withTenant(tenant, async (client) => String(summed(await unpaidTax(client, tenant, date))));
   assert.equal(await pending(), '15000');
   await inTenant(`UPDATE postings SET state = 'booked', entry_id = '1' WHERE kind = 'credit'`);
   assert.equal(await pending(), '12000');
@@ -449,7 +451,7 @@ test('a credit note entered by mistake is undone, and nothing counts it from the
   assert.ok(refusedFirst && 'refused' in refusedFirst);
   assert.deepEqual([refusedFirst.refused[0]!.code, refusedFirst.refused[0]!.value], ['later_credit', second]);
   const pendingAt = async () =>
-    server.withTenant(tenant, async (client) => (await client.query(pendingUpTo, [tenant, '2026-07-20'])).rows[0].pending);
+    server.withTenant(tenant, async (client) => String(summed(await unpaidTax(client, tenant, '2026-07-20'))));
   const pendingBefore = await pendingAt();
   assert.equal(await code(undo(second, { lockedThrough: '2026-07-15' })), 'period_locked');
 

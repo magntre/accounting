@@ -187,7 +187,11 @@ movement after the period with a bank line and exactly `toPay`, or is `null`
 (always for nil), and `difference` is `toPay` less the tax of its items and its
 booked rounding, zero unless the rounding is not booked. `pending` sets the
 account with the role `tax_pending` against the tax of unpaid invoices and
-bills, or is `null` without that role. A foreign invoice or bill paid at
+bills, or is `null` without that role. Its `by` lists the
+invoices and bills behind `documents`, each with `id`, `kind`, `number`, `party`,
+`date` and `amount`, the GST left on it, by date and then number. At most the
+first 10,000 in that order are listed, and `unlisted` counts the rest, which
+`documents` still includes. A foreign invoice or bill paid at
 another rate can leave a difference there. It refuses with `no_books` (status
 409), `no_role` (400) or `too_large` (413: more than 100,000 lines on the
 account up to the date, or the ledger took over 20 seconds to give them; an

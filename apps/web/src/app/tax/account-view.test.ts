@@ -26,7 +26,7 @@ const check: TaxAccountCheck = {
     { period: { start: '2025-11-01', end: '2025-12-31' }, toPay: nzd('-4000'), difference: nzd('5'), settled: null },
     { period: { start: '2025-09-01', end: '2025-10-31' }, toPay: nzd('0'), difference: nzd('0'), settled: null },
   ],
-  pending: { ledger: nzd('1500'), documents: nzd('1500'), difference: nzd('0') },
+  pending: { ledger: nzd('1500'), documents: nzd('1500'), difference: nzd('0'), by: [], unlisted: 0 },
   unsettled: { count: 0, postings: [] },
 };
 
@@ -59,7 +59,7 @@ test('a difference in unpaid GST and entries booked after a lock are said', () =
   const view = accountCheckView({
     ...check,
     balance: nzd('100'),
-    pending: { ledger: nzd('1500'), documents: nzd('1400'), difference: nzd('100') },
+    pending: { ledger: nzd('1500'), documents: nzd('1400'), difference: nzd('100'), by: [], unlisted: 0 },
     bookedLater: { entries: [{ date: '2026-03-01', bookedOn: '2026-04-02', kind: 'code', amount: nzd('100') }], totals: [nzd('100')] },
   });
   assert.equal(view.standing, '1.00 NZD to pay to Inland Revenue.');
@@ -69,6 +69,31 @@ test('a difference in unpaid GST and entries booked after a lock are said', () =
   assert.match(view.warnings[0]!, /Something booked after a lock may explain it/);
   assert.equal(accountCheckView({ ...check, pending: null }).pending, null);
   assert.equal(view.later?.entries[0]?.bookedOn, '2 Apr 2026');
+});
+
+test('the unpaid invoices and bills are listed with a link to each, and those left out are counted', () => {
+  const row = { party: 'Example Customer', date: '2026-03-02' };
+  const { pending } = accountCheckView({
+    ...check,
+    pending: {
+      ledger: nzd('1000'),
+      documents: nzd('1000'),
+      difference: nzd('0'),
+      by: [
+        { ...row, id: 'i', kind: 'invoice', number: '12', amount: nzd('1500') },
+        { ...row, id: 'b', kind: 'bill', number: '7', amount: nzd('-500') },
+      ],
+      unlisted: 2,
+    },
+  });
+  assert.deepEqual(
+    pending!.rows.map(({ name, link, date, amount }) => [name, link, date, amount]),
+    [
+      ['Invoice 12', ['/sales/invoices', 'i'], '2 Mar 2026', '15.00'],
+      ['Bill 7', ['/purchases/bills', 'b'], '2 Mar 2026', '−5.00'],
+    ],
+  );
+  assert.equal(pending!.more, '2 more are counted above and not listed here.');
 });
 
 test('books without a GST account, or with too much in it, are told what to do', () => {
@@ -85,6 +110,12 @@ test('an answer that is not the check asked for is not shown', async () => {
   const answer = (body: unknown) => taxAccountCheck({ get: async () => body } as unknown as Api, check.date);
   assert.equal((await answer(check)).date, check.date);
   assert.equal((await answer({ ...check, bookedLater: null })).date, check.date);
+  const row = { id: 'i', kind: 'invoice', number: '12', party: 'Example Customer', date: '2026-03-02', amount: nzd('1500') };
+  const listing = (given: object) => ({ ...check, pending: { ...check.pending, by: [row], ...given } });
+  assert.equal((await answer(listing({}))).date, check.date);
+  for (const body of [listing({ by: [{ ...row, kind: 'credit' }] }), listing({ by: undefined }), listing({ unlisted: '2' })]) {
+    await assert.rejects(answer(body), { code: 'bad_answer' });
+  }
   for (const body of [{ ...check, date: '2026-04-01' }, { ...check, returns: [{ ...check.returns[0], period: { end: '2026-02-28' } }] }, { ...check, returns: [{ ...check.returns[0], settled: {} }] }, { ...check, balance: nzd('1.50') }, undefined]) {
     await assert.rejects(answer(body), { code: 'bad_answer' });
   }

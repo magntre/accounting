@@ -561,7 +561,13 @@ export type TaxAccountCheck = {
     difference: Money;
     settled: { date: string; entryId: string } | null;
   }[];
-  pending: { ledger: Money; documents: Money; difference: Money } | null;
+  pending: {
+    ledger: Money;
+    documents: Money;
+    difference: Money;
+    by: { id: string; kind: 'invoice' | 'bill'; number: string; party: string; date: string; amount: Money }[];
+    unlisted: number;
+  } | null;
   bookedLater?: BookedLater;
   unsettled: Unsettled;
 };

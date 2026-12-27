@@ -1,5 +1,5 @@
 import { Component, computed, inject, input, type OnChanges } from '@angular/core';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 import { API, SESSION } from '../services.ts';
@@ -12,7 +12,7 @@ import { ChartLinkComponent } from '../chart-link.component.ts';
 
 @Component({
   selector: 'app-tax-account',
-  imports: [BusinessNameComponent, NoticeComponent, PageComponent, ChartLinkComponent],
+  imports: [BusinessNameComponent, NoticeComponent, PageComponent, ChartLinkComponent, RouterLink],
   template: `
     @let now = store.state();
     <app-page heading="GST account check">
@@ -132,6 +132,33 @@ import { ChartLinkComponent } from '../chart-link.component.ts';
           @if (view.pending; as pending) {
             <h2>GST on unpaid invoices and bills</h2>
             <p>{{ pending.held }} {{ pending.note }}</p>
+            @if (pending.rows.length) {
+              <table class="rows moves" role="table" aria-label="GST on unpaid invoices and bills">
+                <caption class="muted">The invoices and bills behind that figure. A minus amount is GST still to be claimed.</caption>
+                <thead>
+                  <tr role="row">
+                    <th scope="col" role="columnheader" class="day">Date</th>
+                    <th scope="col" role="columnheader" class="details">Invoice or bill</th>
+                    <th scope="col" role="columnheader" class="amount">GST</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (row of pending.rows; track row.key) {
+                    <tr role="row">
+                      <td role="cell" class="day">{{ row.date }}</td>
+                      <td role="cell" class="details">
+                        <a [routerLink]="row.link">{{ row.name }}</a>
+                        <span class="muted paid">{{ row.party }}</span>
+                      </td>
+                      <td role="cell" class="amount">{{ row.amount }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+              @if (pending.more) {
+                <p class="muted">{{ pending.more }}</p>
+              }
+            }
           }
           @if (view.later; as later) {
             <h2>Booked after a lock</h2>

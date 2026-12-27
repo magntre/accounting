@@ -13,7 +13,10 @@ const isCheck = (body: Partial<TaxAccountCheck>, date: string) =>
   isList(body.movements, (row) => typeof row?.date === 'string' && typeof row.entryId === 'string' && isMoney(row.amount)) &&
   isList(body.others, (row) => typeof row?.date === 'string' && typeof row.key === 'string' && isMoney(row.amount)) &&
   isList(body.returns, (row) => typeof row?.period?.start === 'string' && typeof row.period.end === 'string' && isMoney(row.toPay) && isMoney(row.difference) && (row.settled === null || typeof row.settled?.date === 'string')) &&
-  (body.pending === null || [body.pending?.ledger, body.pending?.documents, body.pending?.difference].every(isMoney)) &&
+  (body.pending === null ||
+    ([body.pending?.ledger, body.pending?.documents, body.pending?.difference].every(isMoney) &&
+      Number.isSafeInteger(body.pending?.unlisted) &&
+      isList(body.pending?.by, (row) => typeof row?.id === 'string' && (row.kind === 'invoice' || row.kind === 'bill') && typeof row.number === 'string' && typeof row.party === 'string' && typeof row.date === 'string' && isMoney(row.amount)))) &&
   (!body.bookedLater || (isList(body.bookedLater.entries, (row) => isMoney(row?.amount)) && isList(body.bookedLater.totals, isMoney))) &&
   typeof body.unsettled?.count === 'number' &&
   Array.isArray(body.unsettled.postings);
