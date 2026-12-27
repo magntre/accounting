@@ -75,5 +75,9 @@ test('a document in another currency also sends what it settles, the way the amo
   const part = { ...coded('165'), pays: { document: 'u', currency: 'USD' } };
   assert.deepEqual(sent(-16500n, [{ ...part, settles: '100' }], 2, true), [{ document: 'u', amount: '-165.00', settles: '-100.00' }]);
   assert.deepEqual(sent(16500n, [{ ...part, settles: '100' }], 2, true), [{ document: 'u', amount: '165.00', settles: '100.00' }]);
+  for (const settles of ['100', '-100']) {
+    const back = [{ ...part, amount: '200', settles: '120' }, { ...part, amount: '-35', settles }];
+    assert.deepEqual(sent(-16500n, back, 2, true), [{ document: 'u', amount: '-200.00', settles: '-120.00' }, { document: 'u', amount: '35.00', settles: '100.00' }], settles);
+  }
   for (const settles of ['', '0', 'x']) assert.deepEqual(sent(-16500n, [{ ...part, settles }], 2, true), { row: 1, field: 'settles' }, settles);
 });
