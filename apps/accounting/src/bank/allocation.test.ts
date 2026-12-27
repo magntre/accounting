@@ -29,7 +29,7 @@ const bill: OpenDocument = { ...invoice, id: 'bill', kind: 'bill', lines: [{ ...
 
 function judged(amount: bigint, parts: Part[], documents = [invoice, bill], known = accounts) {
   const line = { date: '2025-05-01', amount, currency: 'NZD', bank: '100' };
-  return judgeCoding(parts, { line, accounts: known, documents, country: newZealand, settings });
+  return judgeCoding(parts, { line, accounts: known, documents, country: newZealand, settings, invoicesOpen: false });
 }
 
 const entry = (amount: bigint, parts: Part[], documents?: OpenDocument[]) => {
@@ -131,7 +131,7 @@ test('a payment of the wrong way, too large, twice, unknown or without its role 
   assert.deepEqual(codes(100n, [pays('inv', '0.00')]), ['bad_amount']);
   assert.deepEqual(codes(100n, [pays('inv', '2.00')]), ['sum']);
   const line = { date: '2025-05-01', amount: 100n, currency: 'NZD', bank: '100' };
-  const unregistered = judgeCoding([pays('inv', '1.00')], { line, accounts, documents: [invoice], country: newZealand });
+  const unregistered = judgeCoding([pays('inv', '1.00')], { line, accounts, documents: [invoice], country: newZealand, invoicesOpen: false });
   assert.equal('refused' in unregistered && unregistered.refused[0].code, 'not-registered');
   const mixed = { ...invoice, lines: [whole, { ...whole, taxRow: null, tax: 0n }] };
   assert.deepEqual(codes(100n, [pays('inv', '1.00')], [mixed]), ['not-built']);

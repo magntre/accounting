@@ -20,7 +20,7 @@ const settings: Dated = {
 
 function judged(amount: bigint, parts: Part[], more: Partial<Given> = {}) {
   const line = { date: '2025-05-01', amount, currency: 'NZD', bank: 'id-100' };
-  return judgeCoding(parts, { line, accounts, country: newZealand, settings, ...more });
+  return judgeCoding(parts, { line, accounts, country: newZealand, settings, invoicesOpen: false, ...more });
 }
 
 const entry = (amount: bigint, parts: Part[], more?: Partial<Given>) => {
@@ -66,8 +66,16 @@ test('a warning for tax without supply information and a hint for a sale', () =>
   assert.equal(result.rows[0].supplyInfo, 'not_held');
   assert.equal(result.warnings[0], 'The GST is not claimed until you have the tax invoice.');
   assert.deepEqual(result.hints, []);
-  const sold = judged(11500n, [sale]);
-  assert.match(('hints' in sold && sold.hints[0]) || '', /clearing account/);
+});
+
+test('a sale is warned against only where the money could pay an invoice or be a payout', () => {
+  const hints = (more?: Partial<Given>) => {
+    const sold = judged(11500n, [sale], more);
+    return 'hints' in sold ? sold.hints : [];
+  };
+  assert.deepEqual(hints(), []);
+  assert.match(hints({ invoicesOpen: true })[0]!, /invoice it pays/);
+  assert.match(hints({ accounts: [...accounts, account('620', 'gateway_clearing')] })[0]!, /clearing account/);
 });
 
 test('money coming back on a purchase that was never claimed is warned about in its own words', () => {
