@@ -87,7 +87,7 @@ function isWriteOffs(offered: Partial<TaxWriteOffs> | undefined): boolean {
   if (offered === undefined) return true;
   const item = (each: { line?: unknown; amount?: Money; decimals?: unknown }) => typeof each.line === 'number' && isMoney(each.amount) && (each.decimals === null || typeof each.decimals === 'number');
   return Array.isArray(offered.writable) && offered.writable.every((each) => item(each) && text(each.due)) &&
-    Array.isArray(offered.written) && offered.written.every((each) => item(each) && [each.id, each.day, each.reason].every(text) && typeof each.undoable === 'boolean');
+    Array.isArray(offered.written) && offered.written.every((each) => item(each) && [each.id, each.day, each.reason].every(text) && ['booked', 'pending', 'not_booked'].includes(each.booked) && typeof each.undoable === 'boolean');
 }
 
 export async function oneDocument(api: Api, kind: Kind, id: string): Promise<DocumentDetail> {

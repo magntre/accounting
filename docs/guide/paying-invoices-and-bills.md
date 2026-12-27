@@ -62,7 +62,12 @@ is added to the cost in the line's account, dated today, and leaves your returns
 
 **Undo write-off** reverses it, and the GST can be claimed once the tax invoice
 is recorded. If you get the tax invoice after all, undo the write-off first.
-While a write-off stands, its payment or coding cannot be taken back.
+While a write-off stands, its payment or coding cannot be taken back. It stands
+until the ledger has taken its undo.
+
+The bill says when a write-off, or its undo, is still on its way to the ledger.
+If the ledger did not take a write-off, the bill says so with the reason, and the
+GST is not written off.
 
 Only an owner can write off GST. It cannot be done once a return recorded as
 filed holds the GST: that needs an amendment.

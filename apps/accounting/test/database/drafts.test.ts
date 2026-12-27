@@ -714,8 +714,9 @@ test('tax that will not be claimed goes back to the line account, and holds the 
   assert.deepEqual(await write(), { id: asked.id });
   assert.deepEqual(await write(), { id: asked.id });
   assert.equal(await codeOf(undoWriteOff(server, null, mine, { document: bill, writeOff: asked.id }, who)), 'not_booked');
-  const standing = { ...tax, id: asked.id, day: '2027-04-02', reason: asked.reason, undoable: false };
-  assert.deepEqual(await onPayment(), { writable: [], written: [standing], actions: [] });
+  const stored = { ...tax, id: asked.id, day: '2027-04-02', reason: asked.reason, refusal: null, undoable: false };
+  const standing = { ...stored, booked: 'booked' };
+  assert.deepEqual(await onPayment(), { writable: [], written: [{ ...stored, booked: 'pending' }], actions: [] });
   assert.equal(await codeOf(write({ reason: 'another' })), 'write_off_exists');
   assert.equal(await codeOf(write({ due: randomUUID() })), 'write_off_exists');
   assert.equal(await codeOf(writeOffTax(server, null, mine, randomUUID(), asked, who)), 'write_off_exists');
@@ -760,11 +761,16 @@ test('tax that will not be claimed goes back to the line account, and holds the 
   }
   assert.deepEqual(await unwrite(), { id: asked.id });
   assert.deepEqual(await unwrite(), { id: asked.id });
-  assert.deepEqual(await onPayment(), { actions: [] });
+  assert.deepEqual(await onPayment(), { writable: [], written: [{ ...standing, undoing: true }], actions: [] });
   assert.equal(await codeOf(write({ id: randomUUID() })), 'not_booked');
+  assert.deepEqual(await open(), []);
+  const waiting = await unpay();
+  assert.equal(waiting && 'refused' in waiting && waiting.refused[0].code, 'written_off');
+  assert.equal(await offered(), false);
   await book();
   assert.equal(await offered(), true);
   assert.equal((await open()).length, 1);
+  assert.deepEqual((await onPayment()).written, []);
   assert.equal(await codeOf(write()), 'write_off_exists');
   const history = (await documentDetail(server, mine, 'bill', bill, () => true))!.history;
   assert.deepEqual(history.filter(({ what }) => what.startsWith('tax_')).map(({ what, amount }) => [what, amount?.amount]), [
@@ -781,16 +787,31 @@ test('tax that will not be claimed goes back to the line account, and holds the 
   await book();
   assert.deepEqual(await undoWriteOff(server, null, mine, { document: bill, writeOff: later }, who), { id: later });
   await book();
+  const last = randomUUID();
+  assert.deepEqual(await write({ id: last }), { id: last });
+  await book();
+  assert.deepEqual(await undoWriteOff(server, null, mine, { document: bill, writeOff: last }, who), { id: last });
+  await server.withTenant(mine, (client) =>
+    client.query(`UPDATE postings SET state = 'refused', refusal = 'PERIOD_LOCKED' WHERE state = 'pending' AND kind = 'reversal'`));
+  assert.deepEqual((await onPayment()).written, [{ ...standing, id: last, undoable: true }]);
+  assert.deepEqual(await undoWriteOff(server, null, mine, { document: bill, writeOff: last }, who), { id: last });
+  await book();
   const dropped = randomUUID();
   assert.deepEqual(await write({ id: dropped }), { id: dropped });
   await server.withTenant(mine, (client) =>
     client.query(`UPDATE postings SET state = 'refused', refusal = 'UNBALANCED'
       WHERE id = (SELECT posting_id FROM tax_write_offs WHERE id = $1)`, [dropped]));
   assert.equal((await open()).length, 1);
+  assert.deepEqual(await onPayment(), {
+    writable: [{ ...tax, due: due!.id }],
+    written: [{ ...stored, id: dropped, booked: 'not_booked', refusal: 'UNBALANCED' }],
+    actions: ['write_off_tax'],
+  });
   assert.equal(await codeOf(write({ id: dropped })), 'write_off_exists');
   assert.deepEqual(await undoWriteOff(server, null, mine, { document: bill, writeOff: dropped }, who), { id: dropped });
   assert.deepEqual(await unpay(), { id: payment.id });
   await book();
+  assert.deepEqual(await onPayment(), { actions: [] });
   assert.equal(await codeOf(write({ id: randomUUID() })), 'no_tax');
 
   const other = randomUUID();
@@ -801,10 +822,15 @@ test('tax that will not be claimed goes back to the line account, and holds the 
   const [unclaimed] = await server.withTenant(mine, async (client) =>
     (await duesWithin(client, mine, '2027-04-01', '2027-04-30')).filter((each) => each.documentId === other));
   const give = () => codeOf(writeOffTax(server, null, mine, other, { ...asked, id: randomUUID(), due: unclaimed!.id }, who));
+  await give();
+  await server.withTenant(mine, (client) =>
+    client.query(`UPDATE postings SET state = 'refused', refusal = 'UNBALANCED' WHERE state = 'pending' AND kind = 'tax_writeoff'`));
+  assert.equal((await onPayment(other)).written!.length, 1);
   await server.withTenant(mine, async (client) => {
     await client.query(`INSERT INTO supply_information (tenant_id, document_id, held_on) VALUES ($1, $2, '2027-04-02')`, [mine, other]);
   });
   assert.equal(await give(), 'held_already');
+  assert.deepEqual(await onPayment(other), { actions: [] });
   await server.withTenant(mine, async (client) => {
     const filed = randomUUID();
     await client.query(`INSERT INTO tax_returns (tenant_id, id, registration_id, period_start, period_end, state)
@@ -830,7 +856,7 @@ test('tax that will not be claimed goes back to the line account, and holds the 
   await server.withTenant(mine, (client) =>
     client.query(`UPDATE postings SET state = 'conflicted' WHERE state = 'pending' AND kind = 'reversal'`));
   assert.equal(await codeOf(takeBack()), 'conflicted');
-  assert.deepEqual((await onPayment(kept)).written!.map(({ id, undoable }) => [id, undoable]), [[given, false]]);
+  assert.deepEqual((await onPayment(kept)).written!.map(({ id, booked, undoable }) => [id, booked, undoable]), [[given, 'booked', false]]);
   assert.deepEqual(await writeOffTax(server, null, mine, kept, { ...asked, id: given, due: unpaid!.id }, who), { id: given });
   assert.equal(await codeOf(undoOtherPayment(server, null, mine, { document: kept, payment: paid.id }, who)), 'written_off');
 
@@ -848,6 +874,13 @@ test('tax that will not be claimed goes back to the line account, and holds the 
     client.query(`UPDATE postings SET state = 'conflicted' WHERE state = 'pending' AND kind = 'reversal'`));
   const claim = { ...asked, id: randomUUID(), due: stillPaid!.id };
   assert.deepEqual(await writeOffTax(server, null, mine, stuck, claim, who), { id: claim.id });
+  await server.withTenant(mine, (client) =>
+    client.query(`UPDATE postings SET state = 'conflicted', refusal = 'CONFLICT' WHERE state = 'pending' AND kind = 'tax_writeoff'`));
+  assert.deepEqual((await onPayment(stuck)).written!.map(({ id, booked, refusal, undoable }) => [id, booked, refusal, undoable]),
+    [[claim.id, 'not_booked', 'CONFLICT', false]]);
+  assert.equal((await onPayment(stuck)).written![0]!.conflicted, true);
+  assert.equal(await codeOf(writeOffTax(server, null, mine, stuck, { ...claim, id: randomUUID() }, who)), 'written_off');
+  assert.equal(await codeOf(undoWriteOff(server, null, mine, { document: stuck, writeOff: claim.id }, who)), 'not_booked');
 });
 
 test('a supplier credit takes the unpaid part of a bill, so later payments claim the tax that is left', async () => {

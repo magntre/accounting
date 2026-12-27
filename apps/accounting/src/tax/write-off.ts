@@ -45,8 +45,8 @@ export function judgeWriteOff(due: Due): Refused | undefined {
   if (!due.bill || !due.account) return no('not-built', 'only the tax of a bill entered here is written off so far');
   if (!due.purchase || due.adjustment || due.tax === 0n || due.undone) return no('no_tax', 'there is no tax to claim here');
   if (due.state !== 'booked') return no('not_booked', 'the books have not booked this payment: try again shortly');
-  if (due.written) return no('written_off', 'this tax is written off already', due.written);
   if (due.undoing) return no('not_booked', 'the books have not answered for the undo of its write-off yet: try again shortly');
+  if (due.written) return no('written_off', 'this tax is written off already', due.written);
   if (due.claimed) return no('claimed', 'a recorded return holds this tax: correcting it is a matter for an amendment');
   if (due.supplyInfo === 'held') return no('held_already', 'the supply information is held, so this tax is claimed');
 }
@@ -95,28 +95,57 @@ async function reversalOfWriteOff(client: PoolClient, tenant: string, { key, sta
   return judgeReversal(original) ?? original!;
 }
 
+type Latest = {
+  due: string;
+  id: string;
+  reason: string;
+  key: string;
+  state: string;
+  refusal: string | null;
+  day: string;
+  undoing: true | null;
+  undone: boolean;
+};
+
+async function latestWriteOffs(client: PoolClient, tenant: string, document: string): Promise<Latest[]> {
+  const reversed = (state: string) => `EXISTS (SELECT FROM postings u
+    WHERE u.tenant_id = p.tenant_id AND u.reverses_posting_id = p.id AND u.state = '${state}')`;
+  const { rows } = await client.query<Latest>(
+    `SELECT DISTINCT ON (w.due_id) w.due_id AS due, w.id, w.reason, p.external_id AS key, p.state, p.refusal,
+       p.posting_date::text AS day, NULLIF(${reversed('pending')}, false) AS undoing, ${reversed('booked')} AS undone
+     FROM tax_write_offs w
+     JOIN postings p ON p.tenant_id = w.tenant_id AND p.id = w.posting_id
+     WHERE w.tenant_id = $1 AND w.document_id = $2
+     ORDER BY w.due_id, w.created_at DESC, w.id`,
+    [tenant, document],
+  );
+  return rows;
+}
+
+const showsAsWritten = ({ state, undone }: { state: string; undone: boolean }, due: Due) =>
+  !undone && (state !== 'refused' || (due.supplyInfo !== 'held' && !due.undone));
+
 export async function writeOffsOf(client: PoolClient, tenant: string, document: string, may: boolean): Promise<Map<string, TaxWriteOffs>> {
   const found = new Map<string, TaxWriteOffs>();
   const dues = await duesOf(client, tenant, document, null);
   if (!dues.length) return found;
   const { currency, tax } = await booksOf(client, tenant);
-  const { rows } = await client.query<{ id: string; reason: string; key: string; state: string; day: string }>(
-    `SELECT w.id, w.reason, p.external_id AS key, p.state, p.posting_date::text AS day FROM tax_write_offs w
-     JOIN postings p ON p.tenant_id = w.tenant_id AND p.id = w.posting_id
-     WHERE w.tenant_id = $1 AND w.id = ANY($2)`,
-    [tenant, dues.flatMap((due) => due.written ?? [])],
-  );
+  const rows = await latestWriteOffs(client, tenant, document);
   for (const due of dues) {
-    const written = rows.find((row) => row.id === due.written);
-    if (!written && (!may || !tax || judgeWriteOff(due))) continue;
+    const latest = rows.find((row) => row.due === due.id);
+    const written = latest && showsAsWritten(latest, due) ? latest : undefined;
+    const writable = may && !!tax && !judgeWriteOff(due);
+    if (!written && !writable) continue;
     const on = found.get(due.posting) ?? { writable: [], written: [] };
     found.set(due.posting, on);
     const amount = { line: due.line, amount: { amount: String(due.tax), currency }, decimals: decimalsOf(currency) ?? null };
+    if (writable) on.writable.push({ ...amount, due: due.id });
     if (written) {
-      const undoable = may && !('refused' in (await reversalOfWriteOff(client, tenant, written)));
-      on.written.push({ ...amount, id: written.id, day: written.day, reason: written.reason, undoable });
-    } else {
-      on.writable.push({ ...amount, due: due.id });
+      const { id, day, reason, state, refusal, undoing } = written;
+      const booked = state === 'refused' || state === 'conflicted' ? 'not_booked' : state as 'booked' | 'pending';
+      const undoable = may && !undoing && !('refused' in (await reversalOfWriteOff(client, tenant, written)));
+      const flags = { ...(undoing && { undoing }), ...(state === 'conflicted' && { conflicted: true as const }) };
+      on.written.push({ ...amount, id, day, reason, booked, refusal, undoable, ...flags });
     }
   }
   return found;

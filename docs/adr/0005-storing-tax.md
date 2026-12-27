@@ -34,7 +34,8 @@ it was booked, and the general part of accounting knows no country.
 - Tax that will not be claimed is written off by a posting of its own, from the
   tax account back to the line's account, one for each due. Its due stays as
   booked and no return takes it while the write-off stands. Only an undo of the
-  write-off ends it, and until then the payment it came from is not undone.
+  write-off that the books have taken ends it, and until then the payment it came
+  from is not undone.
 - A supplier's credit that leaves less tax on a bill line than was claimed adds
   a due of its own kind, dated the credit, for the difference, and posts it from
   tax pending to the tax account. The claimed due stays as booked, the return

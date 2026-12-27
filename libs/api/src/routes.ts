@@ -1051,7 +1051,16 @@ export type TaxToWriteOff = { line: number; amount: Money; decimals: number | nu
 
 export type TaxWriteOffs = {
   writable: (TaxToWriteOff & { due: string })[];
-  written: (TaxToWriteOff & { id: string; day: string; reason: string; undoable: boolean })[];
+  written: (TaxToWriteOff & {
+    id: string;
+    day: string;
+    reason: string;
+    booked: 'booked' | 'pending' | 'not_booked';
+    refusal: string | null;
+    undoing?: true;
+    conflicted?: true;
+    undoable: boolean;
+  })[];
 };
 
 export type DocumentDetail = DocumentRow & {
