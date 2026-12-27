@@ -8,10 +8,11 @@ import type { TaxItem } from './document-view.ts';
 import { recordSupplyInfo } from './documents-api.ts';
 import { TaxInvoiceComponent } from './tax-invoice.component.ts';
 import { WriteOffStore } from './write-off-state.ts';
+import { ChartLinkComponent } from '../chart-link.component.ts';
 
 @Component({
   selector: 'app-write-off',
-  imports: [NoticeComponent, TaxInvoiceComponent],
+  imports: [NoticeComponent, TaxInvoiceComponent, ChartLinkComponent],
   template: `
     <span class="muted">{{ item().said }}</span>
     @if (asking()) {
@@ -29,7 +30,7 @@ import { WriteOffStore } from './write-off-state.ts';
           <p>Undo this write-off? The books get a reversing entry, and the GST can be claimed once its tax invoice is recorded.</p>
         }
         @if (store.stopped(); as stopped) {
-          <app-notice wrong>{{ stopped.said }}</app-notice>
+          <app-notice wrong>{{ stopped.said }} <app-chart-link [said]="stopped.said" /></app-notice>
         }
         <div>
           <button type="submit" [disabled]="store.sending()">{{ label() }}</button>

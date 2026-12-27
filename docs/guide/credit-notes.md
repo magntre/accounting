@@ -100,9 +100,9 @@ amount with GST for each line it credits. The page shows what will be booked, an
 says how much the supplier will owe you when the credit takes back money you have
 paid. **Book it** asks once more, because a credit note cannot be voided.
 
-The page is offered for bills in your books' currency. A bill in another
-currency is credited only by a program. The page does not yet ask for the day a
-credit note reached you, so the books take it on the date of the credit note.
+A credit note on a bill in another currency is written in that currency. The
+page does not yet ask for the day a credit note reached you, so the books take it
+on the date of the credit note.
 
 A credit takes what you have not paid first. What you owe drops by it, later
 payments claim only the GST that is left, and nothing already claimed changes.
@@ -167,9 +167,13 @@ money on another bill, it says so under its payments: press **Use it on this
 bill**, pick the credit under **Which credit?** (the only one is picked for
 you), and go on as above.
 
-The page offers this for bills in your books' currency. Each lists the set-off under
-**Payments**, with a link to the other, and below zero on the credited one.
-**Take back** there undoes it on both.
+Both bills are in the same currency. Each lists the set-off under **Payments**,
+with a link to the other, and below zero on the credited one. **Take back** there
+undoes it on both.
+
+Between two bills in another currency than your books', each gives up the value
+it was booked at, in proportion. The difference between the two is an exchange
+gain or loss, and **What will be booked** shows it before you record.
 
 Money you paid on a line whose GST is still waiting for its tax invoice can be
 credited. What that payment will claim is less by the money and GST credited,
@@ -212,9 +216,7 @@ is.
 ## Not built yet
 
 - Setting a credit off against another invoice.
-- Setting off on the page, or a refund through a payment gateway, in another
-  currency than your books. A program can set off two bills in the same other
-  currency ([a set-off](../operator/routes-sales-purchases-and-reports.md#a-set-off)).
+- A refund through a payment gateway in another currency than your books.
 - Setting off between bills in two different currencies.
 - A credit note from the system that sends your invoices. An invoice that
   arrives with one, or with a refund, is still held.

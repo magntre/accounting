@@ -10,10 +10,11 @@ import { API, SESSION } from '../services.ts';
 import { codeLabels } from '../tax/nz-boxes.ts';
 import { taxed } from './approve-texts.ts';
 import { SetOffStore, type Side } from './set-off-state.ts';
+import { ChartLinkComponent } from '../chart-link.component.ts';
 
 @Component({
   selector: 'app-set-off',
-  imports: [BookingComponent, NoticeComponent],
+  imports: [BookingComponent, NoticeComponent, ChartLinkComponent],
   template: `
     @if (asking()) {
       @let bills = store.accounts();
@@ -42,7 +43,7 @@ import { SetOffStore, type Side } from './set-off-state.ts';
             <input name="date" type="date" [max]="now().today" [value]="store.date()" (input)="write(store.date, $event)" (change)="look()" />
           </label>
           <label>
-            Amount to use
+            Amount to use{{ side().currency === side().home ? '' : ', ' + side().currency }}
             <input name="amount" class="amount" inputmode="decimal" autocomplete="off" [value]="store.amount()" (input)="write(store.amount, $event)" (change)="look()" />
           </label>
           <div class="preview" aria-live="polite">
@@ -68,7 +69,7 @@ import { SetOffStore, type Side } from './set-off-state.ts';
             }
           </div>
           @if (store.stopped(); as stopped) {
-            <app-notice wrong>{{ stopped.said }}</app-notice>
+            <app-notice wrong>{{ stopped.said }} <app-chart-link [said]="stopped.said" /></app-notice>
           }
         }
         @if (store.more) {
@@ -147,9 +148,9 @@ export class SetOffComponent {
   }
 
   protected gst(row: BillPaymentPlan['tax'][number], dueDay: string | undefined): string {
-    const { currency, decimals } = this.side();
+    const { home, decimals } = this.side();
     const counted = dueDay ? `, counted on ${formatDay(dueDay, this.now().year)}` : '';
-    return `${codeLabels[row.code] ?? row.code}: ${taxed(row, currency, decimals)}${counted}`;
+    return `${codeLabels[row.code] ?? row.code}: ${taxed(row, home, decimals)}${counted}`;
   }
 
   protected look(): void {

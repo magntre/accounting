@@ -5,10 +5,11 @@ import { focusAfterRender } from '../../../../../libs/web/src/focus.ts';
 import { today } from '../reports/report-texts.ts';
 import { API, SESSION } from '../services.ts';
 import { VoidStore, voidLabel } from './void-state.ts';
+import { ChartLinkComponent } from '../chart-link.component.ts';
 
 @Component({
   selector: 'app-void-bill',
-  imports: [NoticeComponent],
+  imports: [NoticeComponent, ChartLinkComponent],
   template: `
     @if (asking()) {
       <form (submit)="send($event)">
@@ -31,7 +32,7 @@ import { VoidStore, voidLabel } from './void-state.ts';
           }
         }
         @if (store.stopped(); as stopped) {
-          <app-notice wrong>{{ stopped.said }}</app-notice>
+          <app-notice wrong>{{ stopped.said }} <app-chart-link [said]="stopped.said" /></app-notice>
         }
         <div>
           <button type="submit" [disabled]="store.sending()">{{ label(kept(), openDay()) }}</button>

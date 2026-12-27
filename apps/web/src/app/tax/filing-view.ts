@@ -2,6 +2,7 @@ import { formatDay, formatFigure } from '../../../../../libs/web/src/format.ts';
 import { boxes } from './nz-boxes.ts';
 import type { ApiError } from '../api.ts';
 import type { TaxReturnFiling, TaxReturnRecord, TaxReturns } from '../../../../../libs/api/src/routes.ts';
+import { booksNeedSentence } from '../missing-role-texts.ts';
 
 const refusals: Record<string, string> = {
   period_locked: 'What is closed has changed since you looked, so nothing was recorded. Check the day shown now, then record it again.',
@@ -14,7 +15,6 @@ const refusals: Record<string, string> = {
   unsettled: 'A booking in this period is not in the ledger yet. Try again once it is.',
   rounding: 'Box 15 differs from the GST of the lines by more than a cent a line. Add a note to accept it.',
   filed_on: 'The date Inland Revenue got it must be after the period ends and not after today.',
-  no_role: 'The accounts for GST and GST rounding are not chosen yet. Whoever runs the server chooses them.',
   no_books: 'The books are not set up yet.',
   'not-registered': 'The business is not registered for GST. Whoever runs the server records the registration.',
   'not-built': 'This return cannot be recorded here yet: something in the GST registration, or the currency, is not built.',
@@ -27,6 +27,8 @@ const refusals: Record<string, string> = {
 export const roundingBooked = 'The difference between box 15 and the GST of the lines is booked with it.';
 
 export function filingProblem(error: ApiError): string {
+  const role = error.details.find(({ code }) => code === 'no_role');
+  if (role) return booksNeedSentence(role.value);
   const known = error.details.find(({ code }) => Object.hasOwn(refusals, code));
   if (known) return refusals[known.code]!;
   if (error.status === 403) return 'You are not allowed to record a return.';
@@ -47,6 +49,8 @@ const amendmentRefusals: Record<string, string> = {
 };
 
 export function amendmentProblem(error: ApiError): string {
+  const role = error.details.find(({ code }) => code === 'no_role');
+  if (role) return booksNeedSentence(role.value);
   const known = error.details.find(({ code }) => Object.hasOwn(amendmentRefusals, code));
   if (known) return amendmentRefusals[known.code]!;
   if (error.status === 403) return 'You are not allowed to do this with a return.';

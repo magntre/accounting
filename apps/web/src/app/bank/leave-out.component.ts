@@ -3,10 +3,11 @@ import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts
 import { API } from '../services.ts';
 import type { BankLine } from './bank-api.ts';
 import { LeaveStore } from './leave-state.ts';
+import { ChartLinkComponent } from '../chart-link.component.ts';
 
 @Component({
   selector: 'app-leave-out',
-  imports: [NoticeComponent],
+  imports: [NoticeComponent, ChartLinkComponent],
   template: `
     @let now = store.state();
     @if (line().excluded === null) {
@@ -28,7 +29,7 @@ import { LeaveStore } from './leave-state.ts';
       </p>
     }
     @if (now.problems.length) {
-      <app-notice wrong>{{ now.problems.join(' ') }}</app-notice>
+      <app-notice wrong>{{ now.problems.join(' ') }} <app-chart-link [said]="now.problems" /></app-notice>
     }
   `,
   styles: `

@@ -1832,11 +1832,34 @@ test('only an upload may take longer than other requests', { timeout: 10_000 }, 
   }
 });
 
-test('a role that the chart does not give is refused before anything is read', async () => {
+test('a role that the chart does not give is refused by its name', async () => {
   const own = { ...json, cookie: `__Host-session=${'R'.repeat(43)}` };
   for (const body of ['{"role":"gateway_clearing","code":"610"}', '{"code":"610"}']) {
     const answer = await send('POST', '/api/accounts/roles', own, body);
     assert.deepEqual(codeOf(answer), [400, 'refused'], body);
     assert.equal(JSON.parse(answer.body).error.details[0].code, 'role', body);
+  }
+});
+
+test('an owner chooses the account for a role', async () => {
+  const own = { ...json, cookie: `__Host-session=${'S'.repeat(43)}` };
+  const written: unknown[][] = [];
+  const chart = {
+    query: async (text: string, values?: unknown[]) => {
+      if (/sessions|FROM users/.test(text)) return client.query(text);
+      if (text.startsWith('UPDATE accounts')) written.push(values!.slice(1));
+      const held = { id: 'a', code: '200', type: 'income', role: null, bank: false, used: false, payroll: false };
+      return { rows: text.includes('AS payroll') ? [held] : [], rowCount: 1 };
+    },
+  };
+  const first = web;
+  web = await start({ ...database, withTenant: async (_: string, work: (client: object) => unknown) => work(chart) });
+  try {
+    const answer = await send('POST', '/api/accounts/roles', own, '{"role":"sales","code":"200"}');
+    assert.deepEqual([answer.status, JSON.parse(answer.body)], [200, { changed: true }]);
+    assert.deepEqual(written, [['a', 'sales']]);
+  } finally {
+    await web.close();
+    web = first;
   }
 });

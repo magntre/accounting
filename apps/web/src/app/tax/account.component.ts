@@ -8,10 +8,11 @@ import { ReportStore } from '../reports/report-state.ts';
 import { dayAsked, today } from '../reports/report-texts.ts';
 import { taxAccountCheck } from './account-api.ts';
 import { accountCheckProblem, accountCheckView } from './account-view.ts';
+import { ChartLinkComponent } from '../chart-link.component.ts';
 
 @Component({
   selector: 'app-tax-account',
-  imports: [BusinessNameComponent, NoticeComponent, PageComponent],
+  imports: [BusinessNameComponent, NoticeComponent, PageComponent, ChartLinkComponent],
   template: `
     @let now = store.state();
     <app-page heading="GST account check">
@@ -30,6 +31,7 @@ import { accountCheckProblem, accountCheckView } from './account-view.ts';
         @case ('failed') {
           <app-notice wrong>
             {{ problem(now.error) }}
+            <app-chart-link [said]="problem(now.error)" />
             @if (now.error.requestId) {
               Reference: {{ now.error.requestId }}
             }

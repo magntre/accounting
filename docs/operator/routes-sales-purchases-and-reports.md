@@ -382,8 +382,7 @@ A program undoes one with
 
 ### A supplier's credit note
 
-The page is offered for bills in your books' currency. For a bill in another
-currency, or from your own programs, send
+The page books one on a bill in any currency. From your own programs, send
 `POST /api/purchases/bills/{id}/credits`, or
 `POST /api/purchases/bills/{id}/credits/plan` to see what it would book. Both take
 what the calls for a sales invoice take, above. `number` is the supplier's, which
