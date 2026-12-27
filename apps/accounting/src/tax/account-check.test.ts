@@ -3,7 +3,7 @@ import { test } from 'node:test';
 
 import type { Database } from '../database/database.ts';
 import type { Reads } from '../reports/trial-balance.ts';
-import { allLines, buildTaxAccountCheck, mostLines, mostReadMillis, taxAccountCheck, type Line, type Posted, type Read } from './account-check.ts';
+import { allLines, buildTaxAccountCheck, mostLines, mostReadMillis, taxAccountCheck, type Line, type Posted, type Read, mostListed } from './account-check.ts';
 import { asTheLedger } from '../../test/ledger-refusals.ts';
 
 const line = (entryId: string, credit: bigint, date = '2025-05-01', currency = 'NZD'): Line => ({
@@ -113,10 +113,20 @@ test('each return finds one bank line of its amount after its period, and shows 
   );
 });
 
-test('tax pending is set against the tax of what is unpaid', () => {
-  const { pending } = buildTaxAccountCheck(read({ pending: { ledger: 130n, documents: 150n } }));
+const unpaid = (id: string, tax: bigint) => ({ id, kind: 'invoice' as const, number: id, party: 'Example Customer', date: '2025-12-01', tax });
+
+test('tax pending is set against the tax of what is unpaid, document by document', () => {
+  const { pending } = buildTaxAccountCheck(read({ pending: { ledger: 130n, documents: [unpaid('1', 200n), unpaid('2', -50n)] } }));
   assert.deepEqual([pending?.ledger.amount, pending?.documents.amount, pending?.difference.amount], ['130', '150', '-20']);
+  assert.deepEqual(pending?.by.map(({ id, amount }) => [id, amount.amount]), [['1', '200'], ['2', '-50']]);
+  assert.equal(pending?.unlisted, 0);
   assert.equal(buildTaxAccountCheck(read({})).pending, null);
+});
+
+test('past the most that is listed, the rest are still in the sum', () => {
+  const documents = Array.from({ length: mostListed + 2 }, (_, index) => unpaid(String(index), 1n));
+  const { pending } = buildTaxAccountCheck(read({ pending: { ledger: 0n, documents } }));
+  assert.deepEqual([pending?.documents.amount, pending?.by.length, pending?.unlisted], [String(mostListed + 2), mostListed, 2]);
 });
 
 const paged = (pages: { count: number; next: string }[]) => {
@@ -163,7 +173,7 @@ test('the check reads what was booked later on the tax account', async () => {
           if (text.startsWith('SELECT ledger_id')) return { rows: [{ ledgerId: 'ledger', currency: 'NZD' }] };
           if (text.startsWith('SELECT a.id AS account')) return { rows: [late] };
           if (text.startsWith('SELECT a.id')) return { rows: [{ code: '820', name: 'GST', role: 'tax' }] };
-          return { rows: text.includes('AS pending') ? [{ pending: '0' }] : [] };
+          return { rows: [] };
         },
       }),
   } as unknown as Database;

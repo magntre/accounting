@@ -28,9 +28,11 @@ import { listRefused } from '../../src/menu/refused.ts';
 import { taxReturnPreview } from '../../src/tax/returns.ts';
 import { owedSummary } from '../../src/reports/owed-summary.ts';
 import { lastTaxed, setTax } from '../../src/tax/settings.ts';
-import { pendingUpTo } from '../../src/tax/account-check.ts';
+import { unpaidTax, type UnpaidTax } from '../../src/tax/account-check.ts';
 import { fxPosition } from '../../src/reports/fx-position.ts';
 import { fxCheck } from '../../src/reports/fx-check.ts';
+
+const summed = (documents: UnpaidTax[]) => documents.reduce((sum, { tax }) => sum + tax, 0n);
 
 const name = `test_${randomUUID().replaceAll('-', '')}`;
 const at = (user: string, database = name) => ({ connectionString: `postgres://${user}@postgres:5432/${database}` });
@@ -743,7 +745,7 @@ test('a foreign credit takes the value and rate of the invoice, and the later pa
   await inTenant(`INSERT INTO rates (tenant_id, operator, currency, rate_date, number, quoted, quote, source)
     VALUES ('${tenant}', 'test', 'USD', '2026-07-14', 1, 0.6, 'foreign_per_home', 'the bank'),
       ('${tenant}', 'test', 'USD', '2026-07-16', 1, 0.57, 'foreign_per_home', 'the bank')`);
-  const pending = () => server.withTenant(tenant, async (client) => BigInt((await client.query(pendingUpTo, [tenant, '2026-07-20'])).rows[0].pending));
+  const pending = () => server.withTenant(tenant, async (client) => summed(await unpaidTax(client, tenant, '2026-07-20')));
   const boxes = async () => {
     const preview = await taxReturnPreview(server, tenant, { periodEnd: '2026-07-31' }, now);
     assert.ok('boxes' in preview, JSON.stringify(preview));
@@ -772,6 +774,8 @@ test('a foreign credit takes the value and rate of the invoice, and the later pa
     [{ net: 10000, tax: 1500, gross: 11500 }],
   );
   assert.equal(await pending() - before, 3500n);
+  const listed = await server.withTenant(tenant, (client) => unpaidTax(client, tenant, '2026-07-20'));
+  assert.deepEqual(listed.filter(({ number }) => number === 'INV-FC').map(({ kind, tax }) => [kind, tax]), [['invoice', 3500n]]);
   assert.deepEqual(await boxes(), due);
   const owing = async () => {
     const found = await fxPosition(server, tenant, '2026-07-16', 30);

@@ -40,7 +40,7 @@ const preview: TaxReturnPreview = {
 export async function standInTax(page: Page): Promise<void> {
   const nzd = (amount: string) => ({ amount, currency: 'NZD' });
   const account: TaxAccountCheck = {
-    date: '2026-03-31', account: { code: '2200', name: 'GST' }, balance: nzd('12500'), opening: nzd('0'), dues: nzd('160096'), rounding: nzd('0'), coded: nzd('-147596'), others: [], pending: { ledger: nzd('1500'), documents: nzd('1500'), difference: nzd('0') }, unsettled: { count: 0, postings: [] },
+    date: '2026-03-31', account: { code: '2200', name: 'GST' }, balance: nzd('12500'), opening: nzd('0'), dues: nzd('160096'), rounding: nzd('0'), coded: nzd('-147596'), others: [], pending: { ledger: nzd('1500'), documents: nzd('1500'), difference: nzd('0'), unlisted: 0, by: [{ id: 'i', kind: 'invoice', number: 'INV-12', party: 'Example Customer', date: '2026-03-02', amount: nzd('2000') }, { id: 'b', kind: 'bill', number: '7', party: 'Example Supplier', date: '2026-03-20', amount: nzd('-500') }] }, unsettled: { count: 0, postings: [] },
     movements: [{ date: '2026-03-28', entryId: 'e1', bankLineId: 'l', description: 'Inland Revenue GST for the two months to February', amount: nzd('-147596') }],
     returns: [{ period: { start: '2026-01-01', end: '2026-02-28' }, toPay: nzd('147596'), difference: nzd('0'), settled: { date: '2026-03-28', entryId: 'e1' } }],
   };
