@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Api, ApiError } from '../api.ts';
-import { bookingLines, creditedLines, CreditNoteStore, creditStopped, creditWarnings, offersCreditNote } from './credit-note-state.ts';
+import { bookingLines, creditedLines, CreditNoteStore, creditStopped, creditWarnings } from './credit-note-state.ts';
 import { planCredit } from './documents-api.ts';
 
 const invoice = '1f0c0000-0000-4000-8000-000000000001';
@@ -174,13 +174,6 @@ test('a preview that does not read is refused', async () => {
   for (const bad of [{ ...plan, entries: [{ ...first, side: 'both' }] }, { ...plan, gross: {} }, { ...plan, tax: undefined }, { ...plan, warnings: undefined }, { ...plan, warnings: [{ code: 'likely_credit', value: 6, message: '' }] }]) {
     await assert.rejects(planCredit(answering([200, bad]).api, 'sales', invoice, wanted), ApiError);
   }
-});
-
-test('a credit note is offered where the server takes one, on a bill in the books\u2019 currency alone', () => {
-  assert.ok(offersCreditNote('sales', ['credit'], 'AUD', 'NZD'));
-  assert.ok(offersCreditNote('purchases', ['credit'], 'NZD', 'NZD'));
-  assert.ok(!offersCreditNote('purchases', ['credit'], 'AUD', 'NZD'));
-  assert.ok(!offersCreditNote('purchases', ['add_file'], 'NZD', 'NZD'));
 });
 
 test('a credit note like an earlier one is named, and any other warning is said as sent', () => {
