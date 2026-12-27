@@ -15,6 +15,7 @@ import type { Kind } from './items.ts';
 import { adjustmentStands } from '../tax/adjustment.ts';
 import { writeOffStands } from '../tax/written-off.ts';
 import { writeOffsOf } from '../tax/write-off.ts';
+import { supplyClaimed, supplyHeld, supplyWanted, taxGivenBack } from '../tax/supply.ts';
 
 const documentsAPage = 100;
 const documentsARequest = 1000;
@@ -92,6 +93,7 @@ type Line = {
 type Facts = Held & {
   sourceId: string | null;
   supplyWanted: boolean;
+  supplyWithdrawable: boolean;
   filed: boolean;
   contact: DocumentDetail['contact'];
   voidReason: string | null;
@@ -107,8 +109,8 @@ const facts = `SELECT d.id, d.kind, d.number, d.party, d.document_date::text AS 
     d.currency, d.source_id AS "sourceId", d.source_id IS NOT NULL AS sent, coalesce(sum(l.gross), 0)::text AS total,
     ${creditedOn('d')}::text AS credited,
     d.kind = 'bill'
-      AND EXISTS (SELECT FROM tax_rows t WHERE t.tenant_id = d.tenant_id AND t.document_id = d.id AND t.supply_info <> 'held')
-      AND NOT EXISTS (SELECT FROM supply_information i WHERE i.tenant_id = d.tenant_id AND i.document_id = d.id) AS "supplyWanted",
+      AND ${supplyWanted('d')} AS "supplyWanted",
+    d.kind = 'bill' AND ${supplyHeld('d')} AND NOT ${supplyClaimed('d')} AND NOT ${taxGivenBack('d')} AS "supplyWithdrawable",
     (SELECT json_build_object('email', c.email, 'country', c.country, 'addressLines', c.address_lines, 'taxNumber', c.tax_number)
       FROM contacts c WHERE c.tenant_id = d.tenant_id AND c.id = d.contact_id) AS contact,
     EXISTS (SELECT FROM file_links k WHERE k.tenant_id = d.tenant_id AND k.document_id = d.id AND k.removed_at IS NULL) AS filed,
@@ -181,7 +183,7 @@ export function writeOffActions(found: Iterable<TaxWriteOffs>): DocumentDetail['
 export function actionsOf(
   may: (permission: Permission) => boolean,
   payments: (Pick<DocumentPayment, 'from' | 'booked'> & { undoing?: boolean })[],
-  supplyWanted: boolean,
+  supply: { wanted: boolean; withdrawable: boolean },
   filed: boolean,
   voidable = false,
   credit?: typeof writeCredits | typeof writeBillCredits,
@@ -194,7 +196,8 @@ export function actionsOf(
   if (may(undoCodings) && payments.some((payment) => payment.from !== 'sender' && payment.booked === 'booked' && !payment.undoing)) {
     actions.push('undo_payment');
   }
-  if (may(recordSupply) && supplyWanted) actions.push('supply_information');
+  if (may(recordSupply) && supply.wanted) actions.push('supply_information');
+  if (may(recordSupply) && supply.withdrawable) actions.push('withdraw_supply_information');
   if (may(addDocumentFiles)) actions.push('add_file');
   if (may(removeDocumentFiles) && filed) actions.push('remove_file');
   return actions;
@@ -214,7 +217,7 @@ export async function documentDetail(
   return database.withTenant(tenant, async (client) => {
     const found = await client.query<Facts>(facts, [tenant, id, kind]);
     if (!found.rows.length) return undefined;
-    const { sourceId, supplyWanted, filed, contact, voidReason, voidedAt, ...held } = found.rows[0];
+    const { sourceId, supplyWanted, supplyWithdrawable, filed, contact, voidReason, voidedAt, ...held } = found.rows[0];
     const lines = (await client.query<Line>(lineRows, [tenant, id])).rows;
     const payments = (await client.query<Payment>(paymentRows, [tenant, id])).rows;
     const credits = (await client.query<Record<'id' | 'number' | 'date' | 'received' | 'reason' | 'amount' | 'tax', string> & Pick<DocumentCredit, 'booked'> & { posting: string }>(
@@ -285,7 +288,7 @@ export async function documentDetail(
       actions: voided
         ? may(voidBills) && settled && rebookable(voided.booking) ? ['void'] : []
         : [
-          ...actionsOf(may, payments.filter((payment) => !payment.taxHeld), supplyWanted, filed, approved && booking.state !== 'pending' && !paidNow && !credited, credit, !!standingNow && owedBack(standingNow)),
+          ...actionsOf(may, payments.filter((payment) => !payment.taxHeld), { wanted: supplyWanted, withdrawable: supplyWithdrawable }, filed, approved && booking.state !== 'pending' && !paidNow && !credited, credit, !!standingNow && owedBack(standingNow)),
           ...writeOffActions(writeOffs.values()),
         ],
     };

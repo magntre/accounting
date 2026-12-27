@@ -47,8 +47,10 @@ a bank line.
 
 GST on a bill stays out of your returns while you do not hold its tax invoice
 (the law calls what it shows "supply information"). When you get it, open the
-bill, choose **I have the tax invoice for this bill**, give the day you got it and choose
-**Record it**. Attaching the file does not record it.
+bill, choose **I have the tax invoice for this bill**, give the day you got it and
+choose **Record it**. Attaching the file does not record it. A recording made by
+mistake can be taken back while no return holds the GST, so far only through the
+API: there is no button for it yet.
 
 The GST is claimed in the return that holds the later of that day and the
 payment. If that return is already recorded as filed, the GST goes into a later

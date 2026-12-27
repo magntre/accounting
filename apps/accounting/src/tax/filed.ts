@@ -5,13 +5,14 @@ import { dayAfter } from '../dates.ts';
 import { refused, type Refused } from '../refusal.ts';
 import { periodHolding, type FiledPeriod } from './return-preview.ts';
 import { settingsOn, type Registration } from './settings.ts';
+import { latestSupply } from './supply.ts';
 
-export const supplyJoins = `LEFT JOIN supply_information s ON s.tenant_id = t.tenant_id AND s.document_id = t.document_id
+export const supplyJoins = `${latestSupply('t')}
   LEFT JOIN coding_supply_information k ON k.tenant_id = t.tenant_id AND k.match_id = t.match_id`;
 
 export const heldLater = 'coalesce(s.held_on, k.held_on)';
 
-export const countsOn = `greatest(d.due_date, CASE WHEN t.supply_info <> 'held' THEN ${heldLater} END)`;
+export const countsOn = `greatest(d.due_date, CASE WHEN t.supply_info <> 'held' OR (s.withdrawn AND t.supply_info IS NOT NULL) THEN ${heldLater} END)`;
 
 export const countedOn = `coalesce(i.counted_on, ${countsOn})`;
 

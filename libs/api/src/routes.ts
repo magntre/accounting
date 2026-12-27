@@ -36,6 +36,7 @@ export const routes = {
   proposalConfirm: 'api/proposals/:proposal/confirm',
   proposalReject: 'api/proposals/:proposal/reject',
   billSupplyInfo: 'api/bills/:id/supply-info',
+  billSupplyInfoWithdraw: 'api/bills/:id/supply-info/withdraw',
   heldLine: 'api/bank/lines/:line/held',
   bankLineFiles: 'api/bank/lines/:line/files',
   bankLineFileRemove: 'api/bank/lines/:line/files/:file/remove',
@@ -453,6 +454,7 @@ export type LineCoding = {
 export type SupplyInfoRequest = { heldOn: string };
 
 export type SupplyInfoHeld = { documentId: string; heldOn: string };
+export type SupplyInfoWithdrawn = { documentId: string };
 
 export type CodingSupplyInfoRequest = { key: string; heldOn: string };
 
@@ -1048,7 +1050,7 @@ export type DocumentEvent = {
     | 'paid'
     | 'payment_undone'
     | 'credited'
-    | 'supply_information' | 'tax_written_off' | 'tax_write_off_undone'
+    | 'supply_information' | 'supply_information_withdrawn' | 'tax_written_off' | 'tax_write_off_undone'
     | 'voided';
   by: string | null;
   name: string | null;
@@ -1089,7 +1091,7 @@ export type DocumentDetail = DocumentRow & {
   booking: { state: 'booked' | 'pending' | 'refused' | 'none'; refusal: string | null };
   voided: { at: string; reason: string; booking: DocumentDetail['booking'] } | null;
   history: DocumentEvent[];
-  actions: ('void' | 'credit' | 'refund' | 'undo_payment' | 'write_off_tax' | 'undo_write_off' | 'supply_information' | 'add_file' | 'remove_file')[];
+  actions: ('void' | 'credit' | 'refund' | 'undo_payment' | 'write_off_tax' | 'undo_write_off' | 'supply_information' | 'withdraw_supply_information' | 'add_file' | 'remove_file')[];
 };
 
 export type MenuFigures = {

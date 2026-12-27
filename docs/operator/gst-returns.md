@@ -154,7 +154,8 @@ It takes the tax of booked postings only; `unsettled` lists those that are not
 booked and `uncodedLines` counts the bank lines up to the end of the period that
 are not coded. A purchase with no supply information held is listed in
 `unclaimed` and is in no box; for a bill, see
-`open-items supply-info`, and for a purchase coded from a bank line,
+`open-items supply-info`, to take the recording back while no return holds its
+tax, `POST /api/bills/{id}/supply-info/withdraw`, and for a purchase coded from a bank line,
 `POST /api/bank/lines/{line}/coding/supply-info`
 ([the routes](routes-accounts-and-bank.md)). In the browser's preview an item
 of either has `supplyWanted: true` for someone who may record it. The owner can

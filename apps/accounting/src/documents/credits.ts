@@ -17,6 +17,7 @@ import { registration } from '../tax/settings.ts';
 import { writeOffStands } from '../tax/written-off.ts';
 import { record, type Actor } from '../users/events.ts';
 import { creditsHeld } from './credited.ts';
+import { latestSupply, supplyInfoNow } from '../tax/supply.ts';
 
 export type CreditableLine = { account: string; code: string; tax: bigint; gross: bigint; creditedTax: bigint; creditedGross: bigint; dueGross: bigint; dueTax: bigint; claimable: boolean; pending: boolean; home?: Home };
 export type Home = Record<'tax' | 'gross' | 'creditedTax' | 'creditedGross' | 'dueGross' | 'dueTax', bigint>;
@@ -255,9 +256,9 @@ export async function standing(client: PoolClient, tenant: string, document: str
        coalesce(c.home_tax, 0)::text AS "homeCreditedTax", coalesce(c.home_gross, 0)::text AS "homeCreditedGross",
        coalesce(u.home_gross, 0)::text AS "homeDueGross", coalesce(u.home_tax, 0)::text AS "homeDueTax",
        coalesce(u.pending, false) AS pending, NOT EXISTS (SELECT FROM tax_rows t
-         LEFT JOIN supply_information s ON s.tenant_id = t.tenant_id AND s.document_id = t.document_id
+         ${latestSupply('t')}
          WHERE t.tenant_id = l.tenant_id AND t.document_id = l.document_id AND t.position = l.position
-           AND (t.supply_info <> 'held' AND s.held_on IS NULL
+           AND (${supplyInfoNow} <> 'held'
              OR EXISTS (SELECT FROM tax_dues g WHERE g.tenant_id = t.tenant_id AND g.tax_row_id = t.id
                AND ${writeOffStands('g')}))) AS claimable
      FROM document_lines l

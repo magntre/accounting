@@ -382,6 +382,7 @@ test('every route is listed with its permission', () => {
     ['POST /api/tax/returns/:id/outcome', 'tax.returns.file'],
     ['GET /api/tax/returns/:id/outcome/plan', 'tax.returns.file'],
     ['POST /api/bills/:id/supply-info', 'bills.supply_info.record'],
+    ['POST /api/bills/:id/supply-info/withdraw', 'bills.supply_info.record'],
     ['POST /api/bank/lines/:line/coding/supply-info', 'bills.supply_info.record'],
     ['POST /api/tax/returns/preview', 'tax.returns.read'],
     ['GET /api/payroll/accounts', 'payroll.accounts.read'],

@@ -1,9 +1,9 @@
 import { Body, Controller, Get, HttpCode, Inject, Param, Post, Req, Res } from '@nestjs/common';
-import { routes, type CodingSupplyInfoHeld, type SupplyInfoHeld, type TaxOutcomePlan, type TaxReturn, type TaxReturnPreview, type TaxReturns, type TaxReturnUntaken } from '../../../../libs/api/src/routes.ts';
+import { routes, type CodingSupplyInfoHeld, type SupplyInfoHeld, type SupplyInfoWithdrawn, type TaxOutcomePlan, type TaxReturn, type TaxReturnPreview, type TaxReturns, type TaxReturnUntaken } from '../../../../libs/api/src/routes.ts';
 import { Database } from '../database/database.ts';
 import { roundingMoved } from '../books/late.ts';
 import type { Send } from '../books/submit-opening.ts';
-import { recordCodingSupplyInfo, recordSupplyInfo } from '../documents/supply-info.ts';
+import { recordCodingSupplyInfo, recordSupplyInfo, withdrawSupplyInfo } from '../documents/supply-info.ts';
 import type { Reads } from '../reports/trial-balance.ts';
 import { acceptedRounding, decideAmendment, requestAmendment, untakenDues } from '../tax/amendments.ts';
 import { fileReturn, taxReturns } from '../tax/filing.ts';
@@ -142,6 +142,17 @@ export class TaxController {
     const { tenant, user } = request.session!;
     const asked = { document: id, heldOn: asHeldOn(body), by: { user }, now: new Date() };
     const done = await recordSupplyInfo(this.#database, tenant, asked);
+    if (!done) throw new ApiError('not_found');
+    if ('refused' in done) throw rejected(done);
+    return done;
+  }
+
+  @Post(routes.billSupplyInfoWithdraw)
+  @HttpCode(200)
+  @Needs(recordSupply)
+  async withdrawSupply(@Req() request: SignedInRequest, @Param('id') id: string): Promise<SupplyInfoWithdrawn> {
+    const { tenant, user } = request.session!;
+    const done = await withdrawSupplyInfo(this.#database, tenant, { document: id, by: { user }, now: new Date() });
     if (!done) throw new ApiError('not_found');
     if ('refused' in done) throw rejected(done);
     return done;

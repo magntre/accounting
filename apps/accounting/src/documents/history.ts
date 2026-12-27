@@ -21,9 +21,10 @@ const linked = `file_links k WHERE k.tenant_id = $1 AND (k.document_id = $2 OR k
 
 const rows = `WITH ${log} SELECT x.at, x.what, x.by, x.name, x.amount::text AS amount FROM (
     SELECT e.at, CASE e.action WHEN 'bill_drafted' THEN 'entered' WHEN 'bill_approved' THEN 'approved'
-        WHEN 'supply_info_recorded' THEN 'supply_information' ELSE 'voided' END AS what,
+        WHEN 'supply_info_recorded' THEN 'supply_information'
+        WHEN 'supply_info_withdrawn' THEN 'supply_information_withdrawn' ELSE 'voided' END AS what,
       e.by, NULL AS name, NULL::bigint AS amount, 0 AS rank
-    FROM log e WHERE e.subject = $2 AND e.action IN ('bill_drafted', 'bill_approved', 'supply_info_recorded', 'document_voided')
+    FROM log e WHERE e.subject = $2 AND e.action IN ('bill_drafted', 'bill_approved', 'supply_info_recorded', 'supply_info_withdrawn', 'document_voided')
     UNION ALL
     SELECT d.created_at, 'entered', NULL, NULL, NULL, 0 FROM documents d
     WHERE d.tenant_id = $1 AND d.id = $2 AND d.source_id IS NULL
