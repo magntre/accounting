@@ -159,8 +159,9 @@ was booked at. Check the rate before you book: a wrong figure shows there.
 
 Open a line and choose **Attach a file**: a receipt, an invoice or a photo of
 one, as a PDF, JPEG or PNG of at most 20 MB. It works on a line that is coded or
-not, and the file stays on the line when a coding is taken back. Choose the
-file's name to download it, or **Remove** to take it off the line; the books
-keep the file.
+not, and the file stays on the line when a coding is taken back. The file shows
+beside the line, or under it on a narrow screen, so you can read the receipt
+while you code; **Hide file** closes it. Choose the file's name to download it,
+or **Remove this file** to take it off the line; the books keep the file.
 
 A photo is kept as it is, with anything it says about where it was taken.

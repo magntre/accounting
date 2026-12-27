@@ -123,8 +123,8 @@ test('a row of what waits opens the lines of its account', async ({ page }) => {
   await expect(page.getByRole('banner')).toContainText('Kowhai Joinery and Cabinet Makers Limited');
   await expect(page.getByRole('region', { name: 'In the bank' })).toContainText(/Savings account\s*5,000\.00/);
   await expect(page.getByRole('region', { name: 'Profit' })).toContainText(/Net profit\s*1,260,300\.00/);
-  await expect(page.getByRole('region', { name: 'Owed to you' })).toContainText(/3,220\.00 overdue on 1\s*14,785\.00/);
-  await expect(page.getByRole('region', { name: 'Owed by you' })).toContainText(/115\.00 overdue on 1\s*1,265\.00/);
+  await expect(page.getByRole('region', { name: 'Owed to you' })).toContainText(/3,220\.00 overdue on 1 invoice\s*14,785\.00/);
+  await expect(page.getByRole('region', { name: 'Owed by you' })).toContainText(/115\.00 overdue on 1 bill\s*1,265\.00/);
   await expect(page.getByRole('link', { name: 'Draft bills to approve' })).toHaveAttribute('href', '/purchases/bills?show=drafts');
   await page.getByRole('link', { name: 'Bank line to code' }).click();
   await expect(page.getByText('Interest paid')).toBeVisible();

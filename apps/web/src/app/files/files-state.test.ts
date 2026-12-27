@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Api } from '../api.ts';
-import { FilesStore, lineHolder, unfit, type FilesState } from './files-state.ts';
+import { holderOf } from '../documents/file-panel.ts';
+import { FilesStore, unfit, type FilesState } from './files-state.ts';
 
 type Ready = Extract<FilesState, { kind: 'ready' }>;
 
@@ -17,7 +18,7 @@ async function opened(answer: [number, unknown] = [200, {}], read = listed) {
     const [status, body] = init.method === 'POST' ? answer : read;
     return new Response(JSON.stringify(body), { status });
   });
-  const store = new FilesStore(api, lineHolder('a b'));
+  const store = new FilesStore(api, holderOf('line', 'a b'));
   await store.load();
   return { store, sent, ready: () => store.state() as Ready };
 }
@@ -74,7 +75,7 @@ test('a file the books already held is named as it is listed', async () => {
 test('a list that cannot be read again after a file is sent still says it was attached', async () => {
   let reads = 0;
   const api = new Api(async (_path, init) => new Response(JSON.stringify(init.method === 'POST' ? {} : listed[1]), { status: init.method !== 'POST' && reads++ ? 503 : 200 }));
-  const store = new FilesStore(api, lineHolder('a'));
+  const store = new FilesStore(api, holderOf('line', 'a'));
   await store.load();
   await store.add(upload());
   assert.deepEqual(store.state(), { kind: 'failed', problem: 'Attached: Kōwhai receipt.pdf.' });
@@ -91,7 +92,7 @@ test('a removal reads the list again and says what was done, or why not, in the 
       const [status, body] = init.method === 'POST' ? answer : listed;
       return new Response(JSON.stringify(body), { status });
     });
-    const store = new FilesStore(api, { ...lineHolder('a'), noun: 'bill' });
+    const store = new FilesStore(api, { ...holderOf('line', 'a'), noun: 'bill' });
     await store.load();
     await store.remove(file);
     const now = store.state() as Ready;

@@ -15,7 +15,7 @@ const total = (currency: string, count: number, overdueCount: number) => ({
 
 test('each currency gives what is owed and what is overdue', () => {
   assert.deepEqual(owedRows({ totals: [total('NZD', 4, 2), total('USD', 1, 0)] }, 'receivable', 'NZD'), [
-    { currency: 'NZD', count: '4 open invoices', owing: '14,785.00', late: '3,220.00 overdue on 2' },
+    { currency: 'NZD', count: '4 open invoices', owing: '14,785.00', late: '3,220.00 overdue on 2 invoices' },
     { currency: 'USD', count: '1 open invoice', owing: '14,785.00 USD', late: '' },
   ]);
   assert.equal(owedRows({ totals: [total('NZD', 1, 1)] }, 'payable', 'NZD')[0]?.count, '1 open bill');

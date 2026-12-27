@@ -1,126 +1,56 @@
-import { afterNextRender, Component, computed, ElementRef, inject, Injector, input, type OnInit } from '@angular/core';
-import type { ShownPermission } from '../../../../../libs/api/src/routes.ts';
-import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
-import { API, SESSION } from '../services.ts';
-import { contentPath, sizeText, type AttachedFile } from '../files/files-api.ts';
-import { FilesStore, lineHolder } from '../files/files-state.ts';
+import { Component, inject, Injector, input } from '@angular/core';
+import { FilePanelComponent } from '../documents/file-panel.component.ts';
+import { ChooseFileComponent, FilesNewsComponent, focusFiles, pageFiles } from '../documents/files-parts.ts';
 
 @Component({
   selector: 'app-line-files',
-  imports: [NoticeComponent],
+  imports: [ChooseFileComponent, FilePanelComponent, FilesNewsComponent],
+  host: { '[class.beside]': '!!files.chosen() && files.open()' },
   template: `
-    @if (may('files.read')) {
-      @let now = store.state();
-      <section aria-label="Files">
-        @switch (now.kind) {
-          @case ('loading') {
-            <p class="muted" role="status">Loading files…</p>
-          }
-          @case ('failed') {
-            <app-notice wrong>The files on this line could not be loaded. {{ now.problem }}</app-notice>
-            <p><button type="button" (click)="store.load()">Try again</button></p>
-          }
-          @case ('ready') {
-            @if (now.files.length) {
-              <ul>
-                @for (file of now.files; track file.id) {
-                  <li>
-                    <a [href]="path(file.id)" [attr.download]="file.name">{{ file.name }}</a>
-                    <span class="muted">{{ size(file.bytes) }}</span>
-                    @if (may('bank.lines.files.remove')) {
-                      <button type="button" class="quiet" [attr.aria-label]="'Remove ' + file.name" [disabled]="!!now.busy" (click)="remove(file)">Remove</button>
-                    }
-                  </li>
-                }
-              </ul>
-            }
-            @if (may('bank.lines.files.add')) {
-              <label>
-                Attach a file (PDF, JPEG or PNG)
-                <input type="file" accept="application/pdf,image/jpeg,image/png" [disabled]="!!now.busy" (change)="add($event)" />
-              </label>
-              @if (now.storage.nearlyFull) {
-                <p class="muted">The room for files is nearly full.</p>
-              }
-            }
-            <p class="muted" role="status">{{ now.busy === 'attaching' ? 'Attaching…' : now.said }}</p>
-            @if (now.problem) {
-              <app-notice wrong>{{ now.problem }}</app-notice>
-            }
-          }
+    @if (files.may().read) {
+      @if (files.chosen()) {
+        @if (!files.open()) {
+          <button type="button" class="quiet" data-files="toggle" (click)="show()">Show {{ files.ready()!.files.length === 1 ? 'file' : 'files (' + files.ready()!.files.length + ')' }}</button>
         }
-      </section>
+      } @else if (files.store().state().kind === 'loading') {
+        <p class="muted" role="status">Loading files…</p>
+      } @else if (files.ready(); as now) {
+        @if (files.may().add) {
+          <app-choose-file [busy]="!!now.busy" (chosen)="add($event)" />
+        }
+        <app-files-news [files]="files" />
+      }
+      <app-file-panel [files]="files" />
     }
   `,
   styles: `
-    section {
-      margin-top: var(--s3);
-    }
-    ul {
-      list-style: none;
-      margin: 0;
-      padding: 0;
-    }
-    li {
+    :host {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
-      gap: var(--s2);
+      gap: 0 var(--s4);
+      flex: 1 1 100%;
+      min-width: 0;
     }
-    a {
-      overflow-wrap: anywhere;
+    :host.beside {
+      flex: 2 1 22rem;
     }
-    input {
-      max-width: 100%;
-    }
-    [role='status'] {
-      margin-top: var(--s3);
-    }
-    [role='status']:empty {
-      margin: 0;
+    app-file-panel {
+      flex-basis: 100%;
     }
   `,
 })
-export class LineFilesComponent implements OnInit {
+export class LineFilesComponent {
   readonly line = input.required<string>();
-  readonly #api = inject(API);
-  readonly #session = inject(SESSION);
-  readonly #host = inject<ElementRef<HTMLElement>>(ElementRef);
   readonly #injector = inject(Injector);
-  readonly #permissions = computed(() => {
-    const now = this.#session.state();
-    return now.kind === 'signed-in' ? (now.session.permissions ?? []) : [];
-  });
-  protected store!: FilesStore;
-  protected readonly path = contentPath;
+  protected readonly files = pageFiles('line', () => this.line());
 
-  ngOnInit(): void {
-    this.store = new FilesStore(this.#api, lineHolder(this.line()));
-    if (this.may('files.read')) void this.store.load();
+  protected show(): void {
+    this.files.toggle();
+    focusFiles(this.#injector, 'toggle');
   }
 
-  protected may(permission: ShownPermission): boolean {
-    return this.#permissions().includes(permission);
-  }
-
-  protected readonly size = sizeText;
-
-  protected add(event: Event): void {
-    const chosen = event.target as HTMLInputElement;
-    const file = chosen.files?.[0];
-    chosen.value = '';
-    if (file) void this.store.add(file).then(() => this.#focus());
-  }
-
-  protected remove(file: AttachedFile): void {
-    void this.store.remove(file).then(() => this.#focus());
-  }
-
-  #focus(): void {
-    afterNextRender(() => {
-      const host = this.#host.nativeElement;
-      if (document.activeElement !== document.body && !host.contains(document.activeElement)) return;
-      (host.querySelector<HTMLElement>('input') ?? host.querySelector<HTMLElement>('a, button'))?.focus();
-    }, { injector: this.#injector });
+  protected add(file: File): void {
+    void this.files.add(file).then(() => focusFiles(this.#injector, 'attach'));
   }
 }

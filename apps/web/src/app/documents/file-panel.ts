@@ -4,13 +4,23 @@ import type { Api } from '../api.ts';
 import type { AttachedFile } from '../files/files-api.ts';
 import { FilesStore, type Holder } from '../files/files-state.ts';
 
-export type FilesOf = 'sales' | 'purchases' | 'draft';
+export type FilesOf = 'sales' | 'purchases' | 'draft' | 'line';
 export type Reader = { readonly user: { readonly name: string }; readonly permissions?: readonly ShownPermission[] } | undefined;
 
 const held: Record<FilesOf, Omit<Holder, 'id'>> = {
   sales: { list: routes.salesInvoiceFiles, remove: routes.salesInvoiceFileRemove, noun: 'invoice' },
   purchases: { list: routes.purchaseBillFiles, remove: routes.purchaseBillFileRemove, noun: 'bill' },
   draft: { list: routes.purchaseDraftFiles, remove: routes.purchaseDraftFileRemove, noun: 'draft' },
+  line: { list: routes.bankLineFiles, remove: routes.bankLineFileRemove, noun: 'line' },
+};
+
+const documents = { add: 'documents.files.add', remove: 'documents.files.remove' } as const;
+
+const changing: Record<FilesOf, { readonly add: ShownPermission; readonly remove: ShownPermission }> = {
+  sales: documents,
+  purchases: documents,
+  draft: { add: 'purchases.drafts.write', remove: 'purchases.drafts.write' },
+  line: { add: 'bank.lines.files.add', remove: 'bank.lines.files.remove' },
 };
 
 export const holderOf = (of: FilesOf, id: string): Holder => ({ ...held[of], id });
@@ -20,8 +30,8 @@ export function mayWithFiles(of: FilesOf, permissions: readonly ShownPermission[
   const read = has('files.read');
   return {
     read,
-    add: read && has(of === 'draft' ? 'purchases.drafts.write' : 'documents.files.add'),
-    remove: read && has(of === 'draft' ? 'purchases.drafts.write' : 'documents.files.remove'),
+    add: read && has(changing[of].add),
+    remove: read && has(changing[of].remove),
   };
 }
 
