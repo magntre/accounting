@@ -1,6 +1,6 @@
 import { hash, randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
-import { creditedLine } from '../documents/credited.ts';
+import { creditedLine, creditUndone } from '../documents/credited.ts';
 import { bookingDay, type Late } from '../books/first-open-day.ts';
 import { lockPostings } from '../books/opening-balances.ts';
 import { coveredBy, drawnFrom, released } from '../fx/carried.ts';
@@ -11,6 +11,7 @@ import { isTenant as isUuid, type Database } from '../database/database.ts';
 import type { State } from '../outbox/store.ts';
 import { refused, type Refused } from '../refusal.ts';
 import { contactById, contactFromName, contactNamed } from '../invoices/contacts.ts';
+import { missingRoles, noRole } from '../tax/missing-role.ts';
 import { claimedTax, fromCredit } from '../tax/adjustment.ts';
 import { registration, settingsOn } from '../tax/settings.ts';
 import { record, type Actor } from '../users/events.ts';
@@ -98,7 +99,10 @@ type DocumentRow = Omit<OpenDocument, 'paid' | 'released' | 'lines'> &
   };
 
 export const payableFromBank = `d.removed_at IS NULL AND d.source_id IS NULL AND NOT EXISTS (SELECT FROM postings u
-  WHERE u.tenant_id = d.tenant_id AND u.external_id = 'acc:bill/' || d.id || '/1' AND u.state IN ('refused', 'conflicted'))`;
+  WHERE u.tenant_id = d.tenant_id AND u.external_id = 'acc:bill/' || d.id || '/1' AND u.state IN ('refused', 'conflicted'))
+  AND NOT EXISTS (SELECT FROM credit_notes n
+    JOIN postings r ON r.tenant_id = n.tenant_id AND r.reverses_posting_id = n.posting_id AND r.state = 'pending'
+    WHERE n.tenant_id = d.tenant_id AND n.document_id = d.id)`;
 export const paidFromBank = `(SELECT coalesce(sum(a.amount), 0) FROM allocations a
   JOIN bank_matches m ON m.tenant_id = a.tenant_id AND m.id = a.match_id AND m.released_at IS NULL
   WHERE a.tenant_id = d.tenant_id AND a.document_id = d.id)`;
@@ -131,7 +135,7 @@ export async function openDocuments(client: PoolClient, tenant: string, parts: P
        FROM tax_dues x
        WHERE x.tenant_id = t.tenant_id AND x.tax_row_id = t.id
          AND CASE WHEN ${fromCredit('x')} THEN NOT EXISTS (SELECT FROM postings p
-             WHERE p.tenant_id = x.tenant_id AND p.id = x.posting_id AND p.state IN ('refused', 'conflicted'))
+             WHERE p.tenant_id = x.tenant_id AND p.id = x.posting_id AND (p.state IN ('refused', 'conflicted') OR ${creditUndone('p')}))
            ELSE EXISTS (SELECT FROM bank_matches m
              WHERE m.tenant_id = x.tenant_id AND m.posting_id = x.posting_id AND m.released_at IS NULL) END) u ON true
      WHERE d.tenant_id = $1 AND d.id = ANY($2::uuid[]) AND ${payableFromBank}
@@ -204,7 +208,7 @@ function gatewayPart({ line, accounts, parts }: Omit<Valuing, 'maxAgeDays' | 'he
 async function foreignValue(client: PoolClient, tenant: string, { line, accounts, parts, maxAgeDays, heldOn }: Valuing) {
   const holding = (role: string) => accounts.find((account) => account.role === role)?.id;
   const clearing = holding('fx_clearing');
-  if (!clearing) return refused({ code: 'no_role', message: 'no account has the role fx_clearing: run accounts role first' });
+  if (!clearing) return refused(noRole(...missingRoles(holding, 'fx_clearing', 'fx_result')));
   const rate = await rateOn(client, tenant, line.currency, line.date, maxAgeDays);
   if ('refused' in rate) return rate;
   const { currency } = line;
@@ -240,7 +244,7 @@ async function payoutValues(client: PoolClient, tenant: string, { line, accounts
   if (!payouts.length || line.currency !== line.home) return undefined;
   const holding = (role: string) => accounts.find((account) => account.role === role)?.id;
   const clearing = holding('fx_clearing');
-  if (!clearing) return refused({ code: 'no_role', message: 'no account has the role fx_clearing: run accounts role first' });
+  if (!clearing) return refused(noRole(...missingRoles(holding, 'fx_clearing', 'fx_result')));
   const released: Payouts['released'] = new Map();
   for (const { index, code, currency, taken } of payouts) {
     const account = accounts.find((each) => each.code === code && each.role === 'gateway_clearing')?.id;

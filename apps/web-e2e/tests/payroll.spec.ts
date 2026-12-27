@@ -3,7 +3,8 @@ import { accessibilityFaults, expect, test } from './fixtures.ts';
 test.use({ baseURL: 'https://payroll:8443', signsIn: true });
 
 test('hours are entered and approved, and a pay run of them is calculated', async ({ page }) => {
-  await page.goto('/signin');
+  const served = await page.goto('/signin');
+  expect(served?.headers()['content-security-policy']).not.toContain('frame-src');
   await page.getByRole('button', { name: 'Sign in with Test provider' }).click();
   await expect(page.getByRole('heading', { name: 'Hours' })).toBeVisible();
 

@@ -44,7 +44,8 @@ report says only when the ledger takes no more entries for its days.
 ## Money in other currencies
 
 The balance sheet shows an account in another currency at the rate of its date,
-on its usual line. **Unrealised exchange difference**, under equity, is what that
+on its usual line, and lists each one under it with its own amount, what the
+totals hold for it and the rate used. **Unrealised exchange difference**, under equity, is what that
 rate makes of the money compared with what it was booked at. Nothing is posted:
 it moves with the rate until the money is paid out or exchanged.
 

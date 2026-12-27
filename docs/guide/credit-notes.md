@@ -171,10 +171,6 @@ Both bills are in your books' currency. Each lists the set-off under
 **Payments**, with a link to the other, and below zero on the credited one.
 **Take back** there undoes it on both.
 
-A bill with a credit note cannot be voided, and a credit note cannot be undone,
-so check it before you send it. A payment whose GST a credit note adjusted
-or moved cannot be undone either.
-
 Not built yet, and refused:
 
 - A credit that takes money you have paid on a line whose GST cannot be claimed
@@ -190,6 +186,24 @@ back: GST is owed on money received. GST you owed on money received is taken bac
 when you refund it, in the period of the refund, in the same boxes as the sale.
 That treatment is still to be confirmed with Inland Revenue.
 
+## Undoing a credit note
+
+A credit note entered by mistake can be undone, yours or a supplier's; the button
+for it comes to the page next. Undo is for a credit note nobody else has. The
+books cannot tell whether you have sent one, so leave a credit note your customer
+already has, and send an invoice for the amount instead.
+
+Undo is refused while a later credit note stands on the same invoice or bill,
+after a refund or a set-off, while the GST is written off, and, where the credit
+note moved GST, after a later payment. A payment whose GST a credit note adjusted
+or moved cannot be undone. A bill with a credit note cannot be voided until the
+credit note is undone.
+
+If the GST return that held the credit note is already recorded as filed, that
+return stays as it was, and the undo is shown as
+[an entry from a period already filed](gst-return.md#entries-from-a-period-already-filed)
+is.
+
 ## Not built yet
 
 - Setting a credit off against another invoice.
@@ -197,4 +211,3 @@ That treatment is still to be confirmed with Inland Revenue.
   your books.
 - A credit note from the system that sends your invoices. An invoice that
   arrives with one, or with a refund, is still held.
-- Voiding a credit note. Check the amount before you send it.

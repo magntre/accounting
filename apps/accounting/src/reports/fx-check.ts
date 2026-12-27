@@ -3,6 +3,7 @@ import type { Database } from '../database/database.ts';
 import { formatAmount } from '../money.ts';
 import { refused, type Refused } from '../refusal.ts';
 import { billBookedAfter } from './booked-later.ts';
+import { noRole } from '../tax/missing-role.ts';
 import { heldAt, type Held } from './fx-position.ts';
 import { reversedBy, unbookedStates } from './owed.ts';
 import { books } from './reports.ts';
@@ -76,7 +77,7 @@ export async function fxCheck(database: Database, ledger: Pick<Reads, 'getBalanc
   if ('refused' in found) return found;
   const { ledgerId, currency: home, chart, unsettled } = found;
   const clearing = chart.find(({ role }) => role === 'fx_clearing');
-  if (!clearing) return refused({ code: 'no_role', message: 'no account has the role fx_clearing' });
+  if (!clearing) return refused(noRole('fx_clearing'));
   const balance = clearing.ledgerAccount ? await ledger.getBalance(tenant, ledgerId, clearing.ledgerAccount, date) : { totals: [] };
   return database.withTenant(tenant, async (client) => ({
     date,

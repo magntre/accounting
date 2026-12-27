@@ -169,7 +169,7 @@ export async function releaseHeld(
   });
   return released.catch((error: unknown) => {
     if (!(error instanceof NoRoleAccount)) throw error;
-    return refused({ code: 'no_role', value: error.role, message: error.message });
+    return refused({ code: 'no_role', value: error.roles, message: error.message });
   });
 }
 
