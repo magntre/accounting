@@ -53,6 +53,11 @@ rate, and the gain or loss between the two. Nothing is posted and no tax is
 worked out. A currency with no rate for the day or the few days before it stops
 the whole report. Ask the person who runs the server to add the rate.
 
+## Owed by age without a due date
+
+An invoice or bill with no due date is never called overdue on its list.
+**Owed by age** still sorts it by how long ago it is dated, and says so under it.
+
 ## Check what is not in them
 
 A line that is not [coded](coding-bank-lines.md) is in no report, and the reports
