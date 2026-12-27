@@ -6,12 +6,13 @@ import { AccountLinesStore } from './account-lines-state.ts';
 import { accountLinesView } from './account-lines-view.ts';
 import { periodAsked, reportProblem, today, worthRetrying } from './report-texts.ts';
 import { accountLinesExport, type LinesAsked } from './reports-api.ts';
+import { DownloadComponent } from './download.component.ts';
 import { BusinessNameComponent } from './business-name.component.ts';
 import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 
 @Component({
   selector: 'app-account-lines',
-  imports: [BusinessNameComponent, NoticeComponent, RouterLink, PageComponent],
+  imports: [DownloadComponent, BusinessNameComponent, NoticeComponent, RouterLink, PageComponent],
   template: `
     @let now = store.state();
     <app-page heading="Account lines">
@@ -134,7 +135,7 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
               @if (now.page.next !== null) {
                 <button type="button" [disabled]="now.more === 'loading'" (click)="store.more()">Show more lines</button>
               }
-              <a [href]="file(asked)" download>Download CSV</a>
+              <app-download [href]="file(asked)" name="account-lines.csv" label="Download CSV" />
             </p>
           }
         }

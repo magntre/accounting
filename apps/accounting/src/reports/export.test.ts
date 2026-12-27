@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { BalanceSheet, AccountLinesPage, Owed, ProfitAndLoss, TrialBalance } from '../../../../libs/api/src/routes.ts';
+import type { BalanceSheet, Owed, ProfitAndLoss, TrialBalance } from '../../../../libs/api/src/routes.ts';
 import { writeCsv } from '../csv.ts';
 import { accountLinesCsv, generalLedgerCsv, owedCsv, profitAndLossCsv, balanceSheetCsv, trialBalanceCsv } from './export.ts';
-import type { GeneralLedger } from './general-ledger.ts';
+import type { GeneralLedger, GeneralLedgerLine } from './general-ledger.ts';
 
 const unsettled = { count: 0, postings: [] };
 const held = (state: 'pending' | 'refused' | 'conflicted') => ({ key: 'k', date: '2026-01-31', state, refusal: null });
@@ -38,28 +38,45 @@ test('a trial balance is written with its amounts, its foreign rows and its warn
   ]);
 });
 
-const described: Omit<AccountLinesPage['lines'][number], 'key' | 'debit' | 'credit'> = {
+const written: GeneralLedgerLine = {
   date: '2026-04-01',
+  code: '100',
+  name: 'Bank',
   entryId: 'e',
-  kind: null,
-  description: null,
-  bankLineId: null,
-  contact: null,
-  note: null,
+  key: 'a',
+  description: '',
+  contact: '',
   documents: [],
-  decimals: 2,
+  note: '',
+  side: 'SIDE_DEBIT',
+  amount: '5',
+  currency: 'NZD',
 };
 
-test('the lines of every page are written one after another', () => {
-  const page = (key: string, side: 'debit' | 'credit') =>
-    ({
-      account: { code: '100', name: 'Bank', type: 'asset' },
-      unsettled,
-      closedThrough: null,
-      final: true,
-      lines: [{ ...described, key, debit: null, credit: null, [side]: money('5') }],
-    }) as unknown as AccountLinesPage;
-  assert.deepEqual(accountLinesCsv([page('a', 'debit'), page('b', 'credit')]).split('\r\n'), [
+const ledgerFile = (changes: Partial<GeneralLedger>, ...chunks: GeneralLedgerLine[][]): GeneralLedger => ({
+  to: '2026-04-30',
+  homeCurrency: 'NZD',
+  unsettled,
+  final: true,
+  closedThrough: null,
+  balanced: true,
+  chunks: async function* () {
+    yield* chunks;
+  },
+  ...changes,
+});
+
+async function collected<T>(parts: AsyncIterable<T>): Promise<T[]> {
+  const all: T[] = [];
+  for await (const part of parts) all.push(part);
+  return all;
+}
+
+const whole = async (parts: AsyncGenerator<string>) => (await collected(parts)).join('');
+
+test('the account lines are written one chunk after another, under one header', async () => {
+  const report = ledgerFile({}, [written], [{ ...written, key: 'b', side: 'SIDE_CREDIT' }]);
+  assert.deepEqual((await whole(accountLinesCsv(report))).split('\r\n'), [
     'date,code,name,entry,entry id,currency,debit,credit,note,description,contact,line note',
     '2026-04-01,100,Bank,a,e,NZD,0.05,,,,,',
     '2026-04-01,100,Bank,b,e,NZD,,0.05,,,,',
@@ -67,20 +84,11 @@ test('the lines of every page are written one after another', () => {
   ]);
 });
 
-test('the description of a line is its bank text and what it paid, never run by a sheet', () => {
-  const documents = [{ id: 'd', kind: 'bill', number: '7', party: 'Someone' }];
-  const line = { ...described, key: 'a', debit: money('5'), credit: null, description: '=1+1', documents, contact: '@Paid', note: '+more' };
-  const page = { account: { code: '100', name: 'Bank', type: 'asset' }, unsettled, final: true, lines: [line] };
-  const [, row] = accountLinesCsv([page as unknown as AccountLinesPage]).split('\r\n');
+test('the description of a line is its bank text and what it paid, never run by a sheet', async () => {
+  const documents = [{ kind: 'bill', number: '7', party: 'Someone' }];
+  const line = { ...written, description: '=1+1', documents, contact: '@Paid', note: '+more' };
+  const [, row] = (await whole(accountLinesCsv(ledgerFile({}, [line])))).split('\r\n');
   assert.equal(row, "2026-04-01,100,Bank,a,e,NZD,0.05,,,'=1+1; bill 7 Someone,'@Paid,'+more");
-});
-
-test('the note of the account lines says what the last page says', () => {
-  const line = { ...described, key: 'a', debit: money('5'), credit: null };
-  const page = (final: boolean) =>
-    ({ account: { code: '100', name: 'Bank', type: 'asset' }, unsettled, final, lines: [line] }) as unknown as AccountLinesPage;
-  const [, first] = accountLinesCsv([page(true), page(false)]).split('\r\n');
-  assert.ok(first.endsWith(',not final: the ledger can still take entries for this period,,,'), first);
 });
 
 test('the month columns of a profit and loss end each row, under the range of the month', () => {
@@ -136,18 +144,16 @@ test('the note tells a refused posting from a waiting one, and says when not all
   );
 });
 
-test('a report with nothing to list still says what it waits for, in the note column', () => {
+test('a report with nothing to list still says what it waits for, in the note column', async () => {
   const waiting = { unsettled: { count: 1, postings: [held('pending')] }, final: true, oneMoment: true };
   const note = '1 posting up to this date is waiting to be booked in the ledger';
   const trial = { ...waiting, accounts: [], totals: [] } as unknown as TrialBalance;
   assert.deepEqual(trialBalanceCsv(trial).split('\r\n'), ['code,name,type,currency,debit,credit,note', `,,,,,,${note}`, '']);
-  const lines = { ...waiting, account: { code: '100', name: 'Bank' }, lines: [] } as unknown as AccountLinesPage;
-  assert.equal(accountLinesCsv([lines]).split('\r\n')[1], `,,,,,,,,${note},,,`);
+  assert.equal((await whole(accountLinesCsv(ledgerFile(waiting)))).split('\r\n')[1], `,,,,,,,,${note},,,`);
   const side = { contacts: [], totals: [], control: [] };
   const owed = { ...waiting, receivable: side, payable: side } as unknown as Owed;
   assert.equal(owedCsv(owed).split('\r\n')[1], `,,,,,,,,,,,,,${note}`);
-  const ledger = { ...waiting, lines: [] } as unknown as GeneralLedger;
-  assert.match(generalLedgerCsv(ledger).split('\r\n')[1]!, /^,{11}"1 posting up to this date is waiting/);
+  assert.match((await whole(generalLedgerCsv(ledgerFile(waiting)))).split('\r\n')[1]!, /^,{11}"1 posting up to this date is waiting/);
 });
 
 test('a final report with nothing to list and nothing waiting is the header alone', () => {
