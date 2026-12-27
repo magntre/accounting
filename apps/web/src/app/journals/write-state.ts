@@ -1,6 +1,6 @@
 import { signal } from '@angular/core';
 import { ApiError, type Api } from '../api.ts';
-import { difference, emptyLine, copied, codesFor, proposed, request, totals, typedSide, type DraftLine, type Side } from './journal-draft.ts';
+import { askedAgain, difference, emptyLine, copied, codesFor, proposed, request, totals, typedSide, type DraftLine, type Side } from './journal-draft.ts';
 import { checkJournal, choices, journal, writeJournal, type Journal, type JournalChoices, type JournalPlan } from './journals-api.ts';
 import { chooseDate, problems, readAgain } from './journals-texts.ts';
 
@@ -172,7 +172,7 @@ export class WriteStore {
   }
 
   #lines(change: (lines: readonly DraftLine[]) => readonly DraftLine[]): void {
-    this.#change((draft) => ({ ...draft, lines: change(draft.lines) }));
+    this.#change((draft) => ({ ...draft, lines: askedAgain(draft.lines, change(draft.lines)) }));
   }
 
   #change(change: (draft: Draft) => Draft): void {
