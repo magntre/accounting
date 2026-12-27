@@ -66,5 +66,6 @@ export async function startWeb(
     mediaTypes,
     open,
     bounded: true,
+    framesFiles: true,
   });
 }

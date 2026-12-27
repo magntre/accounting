@@ -1369,11 +1369,13 @@ test('the page carries a fresh nonce that its policy allows', async () => {
     const answer = await send('GET', path);
     const nonce = /ngCspNonce="([^"]+)"/.exec(answer.body)?.[1] ?? '';
     assert.match(String(answer.headers['content-security-policy']), new RegExp(`'nonce-${nonce.replaceAll('+', '\\+')}'`));
+    assert.match(String(answer.headers['content-security-policy']), /frame-src blob:/);
     assert.equal(answer.headers['cache-control'], 'no-store');
     assert.equal(answer.headers['x-powered-by'], undefined);
     nonces.push(nonce);
   }
   assert.equal(new Set(nonces).size, 3);
+  assert.match(String((await send('GET', '/api/session')).headers['content-security-policy']), /^default-src 'none';(?!.*frame-src)/);
 });
 
 test('a hashed file is served for good, with the same headers', async () => {
@@ -1584,9 +1586,11 @@ test('an assistant calls the offered tools with its token, and nothing else take
 
   const described = await send('GET', '/.well-known/oauth-protected-resource/api/mcp');
   assert.equal(described.body, (await send('GET', '/.well-known/oauth-protected-resource')).body);
+  assert.match(String(described.headers['content-security-policy']), /^default-src 'none';(?!.*frame-src)/);
   assert.equal(JSON.parse(described.body).resource, 'https://localhost/api/mcp');
   for (const headers of [{ 'content-type': 'application/json' }, { ...posted, authorization: 'Bearer other' }, { ...asSession('s'), 'content-type': 'application/json' }]) {
     const refused = await asked('tools/list', undefined, headers);
+    assert.match(String(refused.headers['content-security-policy']), /^default-src 'none';(?!.*frame-src)/);
     assert.deepEqual([refused.status, refused.error.code], [401, 'unauthorized']);
     assert.match(String(refused.headers['www-authenticate']), /^Bearer resource_metadata="https:\/\/localhost\/\.well-known\/oauth-protected-resource\/api\/mcp", scope="books\.reports books\.bank books\.prepare"$/);
   }

@@ -68,11 +68,13 @@ export function protect<R extends Response>(protection: Protection<R>): Middlewa
   };
 }
 
-function page(index: string, only: (request: Request) => boolean): Middleware {
+function page(index: string, framesFiles: boolean, only: (request: Request) => boolean): Middleware {
   return (request, response, next) => {
     if (!only(request)) return next();
+    const nonce = response.locals.nonce ?? '';
+    if (framesFiles) response.setHeader('Content-Security-Policy', securityHeaders(nonce, false, true)['Content-Security-Policy']!);
     response.setHeader('Content-Type', 'text/html; charset=utf-8');
-    response.end(index.replaceAll(noncePlaceholder, response.locals.nonce ?? ''));
+    response.end(index.replaceAll(noncePlaceholder, nonce));
   };
 }
 
@@ -102,13 +104,13 @@ export type StaticHost = {
   ): unknown;
 };
 
-export function serveInterface(host: StaticHost, { root, index }: { root: string; index: string }): void {
-  host.use(page(index, (request) => isPage(request.method ?? '', request.path) && isIndex(request.path)));
+export function serveInterface(host: StaticHost, { root, index }: { root: string; index: string }, framesFiles = false): void {
+  host.use(page(index, framesFiles, (request) => isPage(request.method ?? '', request.path) && isIndex(request.path)));
   host.use(compressed(root));
   host.useStaticAssets(root, {
     index: false,
     redirect: false,
     setHeaders: (response, path) => response.setHeader('Cache-Control', assetCaching(withoutEncoding(path))),
   });
-  host.use(page(index, (request) => isPage(request.method ?? '', request.path)));
+  host.use(page(index, framesFiles, (request) => isPage(request.method ?? '', request.path)));
 }

@@ -90,8 +90,8 @@ no file yet, it stands at the top of the page.
 A page with files shows them beside the details, or after them on a narrow
 screen. A picture or a PDF is shown on the page, with its name and a link that
 downloads it. A browser that cannot show a PDF inside a page, or has that turned
-off, gives the name and the link alone. With several files, pick the one to look
-at under "File shown".
+off, says to download it to read it. With several files, pick the one to look at
+under "File shown".
 **Remove this file** takes the file shown off the page, after asking; the books
 keep the file.
 

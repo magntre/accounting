@@ -44,7 +44,7 @@ export function onward(location: string): string {
   return `<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=${to}"><title>One moment</title><a href="${to}">Continue</a>`;
 }
 
-export function securityHeaders(nonce: string, forms = false): Record<string, string> {
+export function securityHeaders(nonce: string, forms = false, framesFiles = false): Record<string, string> {
   return {
     'Strict-Transport-Security': 'max-age=31536000',
     'Content-Security-Policy': [
@@ -54,7 +54,7 @@ export function securityHeaders(nonce: string, forms = false): Record<string, st
       "img-src 'self' data:",
       "font-src 'self'",
       "connect-src 'self'",
-      'frame-src blob:',
+      ...(framesFiles ? ['frame-src blob:'] : []),
       "form-action 'self'",
       "frame-ancestors 'none'",
       "base-uri 'none'",
