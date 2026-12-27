@@ -958,7 +958,9 @@ export type BillDraftFields = {
   lines: BillDraftLine[];
 };
 
-export type BillDraft = BillDraftFields & { id: string; revision: number };
+export type BillDraftRequest = BillDraftFields & { id: string };
+
+export type BillDraft = BillDraftRequest & { revision: number };
 
 export type BillDraftDetail = BillDraft & { repeated: boolean };
 
