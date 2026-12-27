@@ -164,10 +164,11 @@ The tax is taken out of the amount and goes to the account with the role `tax`.
 That account itself is coded only with `outside`, for a payment to or from
 Inland Revenue, and so is an account with the role `gateway_clearing`, for a
 payout or a customer's payment. No part names an account with the role
-`receivable`, `payable`, `sales`, `tax_pending`, `tax_rounding`, `fx_clearing` or
+`receivable`, `payable`, `tax_pending`, `tax_rounding`, `fx_clearing` or
 `fx_result`, which only documents and the plugin's own postings move, or
-`opening_balances`. A business whose billing system books to the `sales` account
-needs a second income account for its other sales.
+`opening_balances`. The account with the role `sales` is coded like any other
+income account, for a sale that has no invoice: an invoice a billing system sent
+is already booked there, so code its payment to the gateway's clearing account.
 
 A part that pays an open invoice or bill names it instead of an account, by the id
 that `open-items list` shows, and takes `document` and `amount`:

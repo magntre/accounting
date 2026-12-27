@@ -81,6 +81,14 @@ test('a journal is refused for its date, its amounts, its accounts and a differe
   }
 });
 
+test('a journal takes the sales account as any income account', () => {
+  const chart = [...accounts, account('200', 'sales')];
+  const lines = [line('610', 'debit', '115.00'), coded('200', 'credit', '115.00', 'standard_sale')];
+  const result = taxed(lines, chart);
+  assert.ok(!('refused' in result));
+  assert.deepEqual(result.lines.map(({ account, amount }) => [account, amount]), [['id-610', 11500n], ['id-200', 10000n], ['id-800', 1500n]]);
+});
+
 test('a journal is dated after the opening entry', () => {
   const opened = (date: string) => judgeJournal(given, accounts, { ...books, opened: date }, now);
   assert.deepEqual(codes(opened('2026-03-31')), ['before_opening']);
