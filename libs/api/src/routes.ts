@@ -64,6 +64,8 @@ export const routes = {
   purchaseBillPaidOtherUndo: 'api/purchases/bills/:id/paid-other/:payment/undo',
   purchaseBillWriteOff: 'api/purchases/bills/:id/write-off',
   purchaseBillWriteOffUndo: 'api/purchases/bills/:id/write-off/:writeOff/undo',
+  salesInvoiceCreditUndo: 'api/sales/invoices/:id/credits/:credit/undo',
+  purchaseBillCreditUndo: 'api/purchases/bills/:id/credits/:credit/undo',
   purchaseBillFiles: 'api/purchases/bills/:id/files',
   purchaseBillFileRemove: 'api/purchases/bills/:id/files/:file/remove',
   purchaseRepeats: 'api/purchases/repeats',
