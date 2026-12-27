@@ -344,8 +344,9 @@ other needs the file, the settings or the books put right.
 
 `GET /api/rates?currency=USD` lists the rates of a currency, newest first, 100 dates
 that have a rate at a time. `next`, when it is not null, is the `before` to ask for
-the older ones with. A currency or `before` it cannot read answers 400. No screen
-uses these yet. `serve` reads the [rate settings](database-and-settings.md#settings) and does not start on one it
+the older ones with. A currency or `before` it cannot read answers 400. The
+[Exchange rates](../guide/exchange-rates.md) page uses both, one rate at a time.
+`serve` reads the [rate settings](database-and-settings.md#settings) and does not start on one it
 cannot read.
 
 ## The position at a date

@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { Api, ApiError } from '../api.ts';
 import type { ErrorDetail } from '../../../../../libs/web/src/errors.ts';
 import { ApproveStore } from './approve-state.ts';
-import { notApproved, taxed, warned } from './approve-texts.ts';
+import { notApproved, rateToAdd, taxed, warned } from './approve-texts.ts';
 import { draftRow, draftView, mayApprove, mayDiscard } from './draft-view.ts';
 import { approveDraft, approving, discardDraft, oneDraft, type BillDraft } from './drafts-api.ts';
 import { DraftsStore, type Drafts } from './drafts-state.ts';
@@ -142,7 +142,8 @@ test('every refusal approving can give has words of its own', () => {
 
 test('a refusal over the exchange rate names the currency and the day', () => {
   const error = new ApiError(400, 'refused', 'r', [{ code: 'no_rate', column: 'currency' }]);
-  assert.deepEqual(notApproved(error, { currency: 'USD', dated: '3 Jul' }).said, ['There is no exchange rate for USD on 3 Jul. An administrator loads the rates.']);
+  assert.deepEqual(notApproved(error, { currency: 'USD', dated: '3 Jul' }).said, ['There is no exchange rate for USD on 3 Jul. An owner adds the rates.']);
+  assert.equal(notApproved(error, { currency: 'USD', dated: '3 Jul' }).unrated, true);
 });
 
 const lookedAt = { id: 'd', revision: 2, currency: null } as BillDraft;
@@ -216,6 +217,13 @@ test('a preview that cannot be made says why, without saying anything was tried'
   assert.equal(refusing.blocked(), true);
   assert.deepEqual(await looked(new ApiError(400, 'refused', 'r', [{ code: 'supply_info' }])), ['here', { kind: 'refused', said: ['Say whether you hold the tax invoice.'] }]);
   assert.deepEqual(await looked(new ApiError(409, 'conflict', 'r')), ['here', { kind: 'changed' }]);
+  const [, unrated] = await looked(new ApiError(400, 'refused', 'r', [{ code: 'no_rate' }]));
+  assert.equal((unrated as { unrated?: boolean }).unrated, true);
+  const draft = { currency: 'USD', date: '2026-07-03' };
+  assert.deepEqual(rateToAdd(true, draft, true), draft);
+  assert.equal(rateToAdd(true, draft, false), null);
+  assert.equal(rateToAdd(false, draft, true), null);
+  assert.equal(notApproved(new ApiError(400, 'refused', 'r', [{ code: 'supply_info' }]), { currency: 'USD', dated: '3 Jul' }).unrated, undefined);
   assert.deepEqual(await looked(new ApiError(503, 'unavailable', 'r')), ['here', { kind: 'failed', reference: 'r' }]);
   for (const amount of [11500, '115.00', '1e3']) {
     const entry = [{ ...planned.entry[0], amount: { amount, currency: 'NZD' } }];
