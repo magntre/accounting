@@ -212,6 +212,8 @@ export function profitAndLossCsv(report: ProfitAndLoss): string {
 
 const bookedAfter = (bookedOn: string) => `booked on ${bookedOn}, after the date of this report`;
 
+const undated = 'no due date, so its age is counted from its date';
+
 export function owedCsv(report: Owed): string {
   const note = notes(report, report.oneMoment);
   const sides = [['owed to us', report.receivable], ['owed by us', report.payable]] as const;
@@ -227,7 +229,7 @@ export function owedCsv(report: Owed): string {
         ...ages.map((key) => (key === age ? amount(owing) : '')),
         amount(owing),
         amount(notBooked),
-        note,
+        [dueDate ? '' : undated, note].filter(Boolean).join('; '),
       ]),
     ),
     ...totals.map((total) => [
