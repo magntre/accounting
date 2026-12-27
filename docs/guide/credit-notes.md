@@ -82,11 +82,18 @@ record the refund on the invoice, after its credit note. While the invoice owes
 money back, its page has **Record a refund**: pick the gateway clearing account
 the money came out of, the day and the amount. An owner of the books can do
 this. A refund recorded this way is under Payments, and **Take back** there
-undoes it. It is not offered for money owed in another currency.
+undoes it.
 
 A sent invoice refunded by bank transfer is recorded the same way: record the
 refund here with a gateway clearing account, then code the money out on the bank
-line to that same account, not to the invoice.
+line to that same account, not to the invoice. That works for your books'
+currency only.
+
+In another currency, the invoice gives the money up at the rate of the invoice,
+so the GST taken back is what was counted on it. The gateway gives it up at the
+value it is in your books, and the difference is an exchange gain or loss. If the
+gateway account holds less than the refund, the rest is valued at the rate of the
+day of the refund, and you are warned.
 
 If your invoicing system later sends the same refund, that delivery is held and
 nothing is booked twice.
@@ -219,7 +226,8 @@ is.
 ## Not built yet
 
 - Setting a credit off against another invoice.
-- A refund through a payment gateway in another currency than your books.
+- A refund by bank transfer, in another currency than your books, of an invoice
+  your invoicing system sent.
 - Setting off between bills in two different currencies.
 - A credit note from the system that sends your invoices. An invoice that
   arrives with one, or with a refund, is still held.

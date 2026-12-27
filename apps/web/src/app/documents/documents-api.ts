@@ -68,10 +68,15 @@ export async function planOtherPayment(api: Api, id: string, paid: { id: string;
   return billPlan(await api.post(`${atBill(routes.purchaseBillPaidOther, id)}?dryRun=true`, paid));
 }
 
+export async function planRefundPayment(api: Api, id: string, paid: { id: string; date: string; account: string; amount: string }): Promise<BillPaymentPlan> {
+  return billPlan(await api.post(`${atBill(routes.salesInvoiceRefunds, id)}?dryRun=true`, paid));
+}
+
 function billPlan(answer: unknown): BillPaymentPlan {
   const body = answer as Partial<BillPaymentPlan> | undefined;
   if (!Array.isArray(body?.entry) || !body.entry.every((line) => text(line.code) && text(line.name) && isMoney(line.amount))) throw badAnswer();
   if (!Array.isArray(body.tax) || !body.tax.every((row) => text(row.code) && isMoney(row.net) && isMoney(row.tax))) throw badAnswer();
+  if (body.warnings !== undefined && !(Array.isArray(body.warnings) && body.warnings.every(text))) throw badAnswer();
   return body as BillPaymentPlan;
 }
 
