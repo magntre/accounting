@@ -1,5 +1,5 @@
 import type { PoolClient } from 'pg';
-import type { CodingChoices } from '../../../../libs/api/src/routes.ts';
+import type { CodingChoices, LastTax } from '../../../../libs/api/src/routes.ts';
 import type { TaxRules, TaxSettings } from '../countries/tax.ts';
 import { creditedOn } from '../documents/credited.ts';
 import { isTenant as isUuid, type Database } from '../database/database.ts';
@@ -102,6 +102,44 @@ export function proposed(entry: { code: string; role: string | null }[], rows: {
   };
 }
 
+type Side = { match: string; account: string; tax: string; reason: string | null; date: string; text: string };
+
+export function taxByAccount(newestFirst: Side[]): Map<string, LastTax> {
+  const last = new Map<string, LastTax>();
+  for (const sides of Map.groupBy(newestFirst, ({ match }) => match).values()) {
+    const { account, tax, reason, date, text } = sides[0]!;
+    if (last.has(account) || sides.some((side) => side.account !== account)) continue;
+    last.set(account, { tax, date, text, ...(reason === null ? {} : { reason }) });
+  }
+  return last;
+}
+
+async function lastTaxes(client: PoolClient, tenant: string, line: string): Promise<Map<string, LastTax>> {
+  const { rows } = await client.query<Side>(
+    `WITH recent AS (
+       SELECT m.id, m.posting_id, m.line_id, m.line_version, m.created_at, t.code, t.reason
+       FROM bank_matches m
+       JOIN tax_rows t ON t.tenant_id = m.tenant_id AND t.match_id = m.id
+       JOIN postings p ON p.tenant_id = m.tenant_id AND p.id = m.posting_id AND p.state <> 'refused'
+       WHERE m.tenant_id = $1 AND m.released_at IS NULL AND m.line_id IS NOT NULL
+         AND NOT EXISTS (SELECT FROM tax_rows o WHERE o.tenant_id = t.tenant_id AND o.match_id = t.match_id AND o.id <> t.id)
+         AND NOT EXISTS (SELECT FROM allocations a WHERE a.tenant_id = m.tenant_id AND a.match_id = m.id)
+       ORDER BY m.created_at DESC, m.id DESC LIMIT 500)
+     SELECT r.id AS match, a.code AS account, r.code AS tax, r.reason, v.line_date::text AS date, v.description AS text
+     FROM recent r
+     JOIN bank_line_versions v ON v.tenant_id = $1 AND v.line_id = r.line_id AND v.number = r.line_version
+     JOIN (SELECT amount FROM bank_line_versions WHERE tenant_id = $1 AND line_id = $3 ORDER BY number DESC LIMIT 1) asked
+       ON (v.amount > 0) = (asked.amount > 0)
+     JOIN bank_accounts b ON b.tenant_id = v.tenant_id AND b.id = v.bank_account_id
+     JOIN posting_lines l ON l.tenant_id = v.tenant_id AND l.posting_id = r.posting_id AND l.account_id <> b.account_id
+     JOIN accounts a ON a.tenant_id = l.tenant_id AND a.id = l.account_id
+     WHERE coalesce(a.role, '') <> ALL($2)
+     ORDER BY r.created_at DESC, r.id DESC`,
+    [tenant, [...taxRoles, ...currencyRoles], line],
+  );
+  return taxByAccount(rows);
+}
+
 export async function codingChoices(database: Database, tenant: string, id: string): Promise<CodingChoices | Refused | undefined> {
   if (!isUuid(id)) return undefined;
   return database.withTenant(tenant, async (client) => {
@@ -112,10 +150,14 @@ export async function codingChoices(database: Database, tenant: string, id: stri
     const accounts = (await accountsOf(client, tenant)).filter(nameable);
     const offered = { amount: BigInt(line.amount), currency: line.currency };
     const foreignDocuments = line.currency === line.home ? await documentsFor(client, tenant, { ...offered, abroad: true }) : [];
+    const last = tax.settings ? await lastTaxes(client, tenant, id) : new Map<string, LastTax>();
     return {
       registered: tax.settings !== undefined,
       taxCodes: tax.settings ? taxCodes(tax.country.tax, tax.settings) : [],
-      accounts: accounts.map(({ code, name, type, role }) => ({ code, name, type, role })),
+      accounts: accounts.map(({ code, name, type, role }) => {
+        const used = last.get(code);
+        return { code, name, type, role, ...(used && { last: used }) };
+      }),
       documents: await documentsFor(client, tenant, offered),
       ...(foreignDocuments.length ? { foreignDocuments } : {}),
       last: await lastCoding(client, tenant, id),
