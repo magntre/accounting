@@ -19,6 +19,8 @@ export function unfinishedText(unfinished: Unfinished, decimals: number, split: 
   return sentence(missing[unfinished.field], split ? unfinished.row : undefined);
 }
 
+const noRate = (currency = '') => `there is no ${currency && `${currency} `}exchange rate for this date. An owner adds it in Settings, Exchange rates`;
+
 const faults: Record<string, string> = {
   coded: 'this line is coded already',
   excluded: 'this line is left out',
@@ -43,7 +45,7 @@ const faults: Record<string, string> = {
   'not-registered': 'no tax code applies on this date',
   no_role: 'an account needed for this booking has no role yet. An administrator sets it',
   no_tax_account: 'no account is set for tax. An administrator sets it',
-  no_rate: 'there is no exchange rate for this date. An owner adds it in Settings, Exchange rates',
+  no_rate: noRate(),
   unsettled: 'money that came into this account has not reached the books yet. Ask the person who runs the server',
   overdrawn: 'the account does not hold this much. Code the money that came into it first',
   too_large: 'this amount is too large to work out in NZ dollars',
@@ -117,8 +119,9 @@ export function outsideOnly({ registered, accounts, taxCodes }: CodingChoices, p
 }
 
 function listed(error: ApiError, words: Words = () => undefined, split = true): string[] {
-  return error.details.map(({ code, row }) => {
-    const fault = words(code, row) ?? (Object.hasOwn(faults, code) ? faults[code]! : `the books do not take this (${code})`);
+  return error.details.map(({ code, row, value }) => {
+    const known = Object.hasOwn(faults, code) ? faults[code]! : `the books do not take this (${code})`;
+    const fault = words(code, row) ?? (code === 'no_rate' ? noRate(value) : known);
     return sentence(fault, split ? row : undefined);
   });
 }
