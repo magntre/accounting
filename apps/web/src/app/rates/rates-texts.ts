@@ -1,8 +1,14 @@
+import type { ErrorDetail } from '../../../../../libs/api/src/errors.ts';
 import type { ApiError } from '../api.ts';
 import type { NewRate, RateView } from './rates-api.ts';
 
 export const written = ({ currency, quote, rate }: Pick<RateView, 'currency' | 'quote' | 'rate'>, home: string) =>
   quote === 'home_per_foreign' ? `1 ${currency} = ${rate} ${home}` : `1 ${home} = ${rate} ${currency}`;
+
+export function unrated(details: readonly ErrorDetail[]): string[] | undefined {
+  const missing = new Set(details.flatMap(({ code, value }) => (code === 'no_rate' && value ? [value] : [])));
+  return missing.size ? [...missing] : undefined;
+}
 
 export function unwritten({ date, rate, source }: NewRate): string {
   if (!date) return 'Write the day.';

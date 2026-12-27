@@ -41,7 +41,7 @@ const faults: Record<string, string> = {
   'not-registered': 'no tax code applies on this date',
   no_role: 'an account needed for this booking has no role yet. An administrator sets it',
   no_tax_account: 'no account is set for tax. An administrator sets it',
-  no_rate: 'there is no exchange rate for this date. Ask the person who runs the server to add it',
+  no_rate: 'there is no exchange rate for this date. An owner adds it in Settings, Exchange rates',
   unsettled: 'money that came into this account has not reached the books yet. Ask the person who runs the server',
   overdrawn: 'the account does not hold this much. Code the money that came into it first',
   too_large: 'this amount is too large to work out in NZ dollars',

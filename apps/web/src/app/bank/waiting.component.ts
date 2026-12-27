@@ -11,10 +11,12 @@ import { BookingComponent } from './booking.component.ts';
 import type { WaitingProposal } from './coding-api.ts';
 import { codingProblems, differenceText, exchangeText, preparedPaidText } from './coding-texts.ts';
 import { WaitingStore } from './waiting-state.ts';
+import { unrated } from '../rates/rates-texts.ts';
+import { RateLinkComponent } from '../rates/rate-link.component.ts';
 
 @Component({
   selector: 'app-waiting',
-  imports: [BookingComponent, NoticeComponent, PageComponent],
+  imports: [BookingComponent, NoticeComponent, PageComponent, RateLinkComponent],
   template: `
     <app-page heading="Waiting for you">
       <p say class="muted">What your assistants have prepared. Nothing is booked until you confirm it.</p>
@@ -28,6 +30,9 @@ import { WaitingStore } from './waiting-state.ts';
             <span>{{ problem }}</span>
           }
         </app-notice>
+      }
+      @if (now.unrated; as missing) {
+        <app-rate-link [currencies]="missing" />
       }
       @if (now.unread) {
         <app-notice wrong>We could not load what is waiting.</app-notice>
@@ -73,6 +78,9 @@ import { WaitingStore } from './waiting-state.ts';
             }
             @for (problem of why(each); track $index) {
               <app-notice wrong>{{ problem }}</app-notice>
+            }
+            @if (unrated(each.problems); as missing) {
+              <app-rate-link [currencies]="missing" [date]="each.line.date" />
             }
             <p class="answers">
               @if (!each.problems.length) {
@@ -152,6 +160,8 @@ export class WaitingComponent {
     const home = coding?.entry.find((each) => each.amount.currency !== line.amount.currency)?.amount.currency;
     return exchangeText(rate, line.amount.currency, home, new Date().getFullYear());
   }
+
+  protected readonly unrated = unrated;
 
   protected why({ problems }: WaitingProposal): string[] {
     return problems.length ? codingProblems(new ApiError(409, 'conflict', '', problems), false) : [];
