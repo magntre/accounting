@@ -221,6 +221,30 @@ test('a whole line is credited on a part paid invoice unless tax would stay due 
   assert.equal(refusedAs(judgeCredit([{ line: 2, gross: 100000n }], untaxedPair, when)), 'not-built');
 });
 
+test('the credits under one tax code never pass what the document holds under it, discounts included', () => {
+  const off = line({ gross: -11500n, tax: -1500n });
+  const zero = line({ code: 'zero_rated', gross: 50000n, tax: 0n });
+  const said = (result: ReturnType<typeof judgeCredit>) =>
+    'refused' in result ? result.refused.map(({ code, row, value }) => [code, row, value]) : 'taken';
+  for (const kind of ['invoice', 'bill'] as const) {
+    const sent = invoice({ of: kind, paid: 50000n, lines: [line(), off, zero] });
+    assert.equal(creditable(sent), true);
+    assert.deepEqual(said(credit(115000n, sent)), [['credit_discount', 1, '103500'], ['discount', undefined, '11500']]);
+    assert.deepEqual(said(credit(120000n, sent))[0], ['credit_discount', 1, '103500']);
+    assert.equal(said(judgeCredit([{ line: 1, gross: 103500n }, { line: 3, gross: 50000n }], sent, when)), 'taken');
+    const once = invoice({ of: kind, lines: [line({ creditedGross: 60000n, creditedTax: 7826n }), off, zero] });
+    assert.deepEqual(said(credit(43501n, once))[0], ['credit_discount', 1, '43500']);
+    assert.equal(said(credit(43500n, once)), 'taken');
+  }
+  const two = invoice({ lines: [line(), line({ gross: 50000n, tax: 6522n }), off] });
+  assert.deepEqual(said(judgeCredit([{ line: 1, gross: 115000n }, { line: 2, gross: 50000n }], two, when))[0], ['credit_discount', 2, '38500']);
+  const full = invoice({ lines: [line({ creditedGross: 103500n, creditedTax: 13500n }), off] });
+  assert.deepEqual(said(credit(1n, full))[0], ['credit_discount', 1, '0']);
+  assert.equal(creditable(full), false);
+  const across = invoice({ lines: [line(), line({ code: 'zero_rated', gross: -11500n, tax: 0n })] });
+  assert.deepEqual(said(credit(115000n, across))[0], ['credit_discount', 1, '103500']);
+});
+
 test('a request is read only when every part of it is written as asked', () => {
   const given = { id: '6f1c0f2e-9d5e-4f0f-8a57-1f2f0b7a1c11', number: 'CN-1', date: '2026-07-10', reason: 'Returned', lines: [{ line: 1, gross: '2300' }] };
   assert.deepEqual(readCredit(given), given);
