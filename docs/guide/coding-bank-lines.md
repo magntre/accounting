@@ -80,8 +80,8 @@ Code it the same way. Type amounts in the account's currency. Your other account
 are kept in NZ dollars, at the exchange rate of the line's date, or of the
 latest of a few days before it when that date has none.
 
-Before the first one, ask the person who runs the server to add the rates and to
-set the two accounts this needs ([operator
+An owner [adds the rates](exchange-rates.md). Before the first line, ask the
+person who runs the server to set the two accounts this needs ([operator
 guide](../operator/bank-accounts-and-coding.md#lines-in-a-foreign-currency)).
 
 **Show what will be booked** names the currency of each row and gives the

@@ -528,6 +528,20 @@ test('a document in NZD has its tax fall due on the gross and tax left on its li
   assert.deepEqual(result.paid.map(({ tax, released }) => [tax, released]), [[750n, undefined]]);
 });
 
+test('refunding a credited invoice in USD from a USD account books the difference from the value owed back', () => {
+  const [line] = usdBill.lines;
+  const credited = { ...line!, gross: 7500n, home: { gross: 12000n, tax: 0n, dueGross: 16000n, dueTax: 0n }, dueGross: 10000n };
+  const owing = { ...usdInvoice, paid: 10000n, released: 16000n, lines: [credited] };
+  const given = { ...dollars(-2500n, 17n, -4250n), accounts: received.accounts, documents: [owing] };
+  assert.deepEqual(inEach(-2500n, [{ document: 'one', amount: '-25.00' }], given), [
+    'credit 100 2500 USD',
+    'credit 830 4250 NZD',
+    'debit 830 4000 NZD',
+    'debit 840 250 NZD',
+    'debit 610 2500 USD',
+  ]);
+});
+
 const exchangeOf = (amount: bigint, parts: Part[], more: Partial<Given>) => {
   const result = judged(amount, parts, more);
   assert.ok('exchange' in result, String('refused' in result && result.refused[0].message));

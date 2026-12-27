@@ -97,7 +97,7 @@ test('boxes that agree list only what our boxes leave out', () => {
   const items = [item as unknown as ComparedReturn['items'][number]];
   assert.deepEqual(shown({ ...compared, differences: [], items, unclaimed: items }).slice(1), [
     'the boxes you gave agree',
-    'purchases with GST not claimed for want of supply information: 1',
+    'purchases without a tax invoice, GST not claimed: 1',
     '  2027-05-10 standard_purchase 115.00, GST 15.00, B-1',
   ]);
 });

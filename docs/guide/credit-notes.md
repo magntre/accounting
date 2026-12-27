@@ -21,9 +21,9 @@ The invoice then lists it under **Credit notes**. The link is not offered when
 nothing is left to credit.
 
 A credit note on an invoice in another currency is written in that currency and
-takes back only what is not yet paid. It is booked at the exchange rate of the
-invoice, not of its own date, so it makes no gain or loss; a later payment does,
-on what is left. [How it is valued](../adr/0015-carrying-foreign-money.md#a-credit-note-on-a-document-in-another-currency)
+can take back money already paid, like any other. It is booked at the exchange
+rate of the invoice, not of its own date, so it makes no gain or loss. A later
+payment does, on what is left, and so does a refund of money already paid. [How it is valued](../adr/0015-carrying-foreign-money.md#a-credit-note-on-a-document-in-another-currency)
 has an example. That GST is taken back at the invoice's rate is still to be
 confirmed with Inland Revenue.
 
@@ -105,10 +105,10 @@ is held for you to look at.
 
 ## Refunding money already paid
 
-A credit note on an invoice in your books' currency can be for more than is
-still owed. In another currency it cannot yet. The invoice then shows a
+A credit note can be for more than is still owed. The invoice then shows a
 negative amount owing: money to give back. When the money leaves your bank, open
-the line in Lines to code and choose the invoice. It is listed with the amount to
+the line in Lines to code and choose the invoice. Money owed in another currency
+is refunded from a bank line of that currency. It is listed with the amount to
 refund, and you can refund part of it. The refund shows on the invoice as a
 payment below zero. An invoice your invoicing system sent is not listed there:
 see the next section.
@@ -132,7 +132,7 @@ record the refund on the invoice, after its credit note. While the invoice owes
 money back, its page has **Record a refund**: pick the gateway clearing account
 the money came out of, the day and the amount. An owner of the books can do
 this. A refund recorded this way is under Payments, and **Take back** there
-undoes it. A program sends `POST /api/sales/invoices/{id}/refunds`:
+undoes it. It is not offered for money owed in another currency. A program sends `POST /api/sales/invoices/{id}/refunds`:
 
 ```json
 { "id": "9b2f6c1e-3a57-4c8e-9d61-0f5a2f7b8c22", "date": "2026-07-15", "account": "620", "amount": "23000" }
@@ -177,8 +177,7 @@ A line of the bill is counted from 1 in the order
 
 A credit takes what you have not paid first. What you owe drops by it, later
 payments claim only the GST that is left, and nothing already claimed changes.
-On a bill in another currency it takes back only what is not yet paid, and is
-booked at the bill's exchange rate.
+A bill in another currency is credited at the bill's exchange rate.
 The books debit the account payable and credit the line's account and the GST
 not yet paid.
 
@@ -316,7 +315,7 @@ is.
 ## Not built yet
 
 - Setting a credit off against another invoice.
-- A credit note for money already paid on an invoice or bill in another
-  currency.
+- Setting off, or a refund through a payment gateway, in another currency than
+  your books.
 - A credit note from the system that sends your invoices. An invoice that
   arrives with one, or with a refund, is still held.

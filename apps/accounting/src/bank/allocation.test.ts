@@ -175,6 +175,16 @@ const overpaid: OpenDocument = {
   lines: [{ ...whole, gross: 92000n, tax: 12000n, dueGross: 115000n, dueTax: 15000n }],
 };
 
+test('refunding what a credit left owed on a USD invoice gives back the value and tax still carried for it', () => {
+  const home = { gross: 19167n, tax: 2500n, dueGross: 38333n, dueTax: 5000n };
+  const line = { taxRow: 'row', gross: 11500n, tax: 1500n, dueGross: 23000n, dueTax: 3000n, supplyInfo: null, home };
+  const credited: OpenDocument = { ...invoice, currency: 'USD', paid: 23000n, released: 38333n, lines: [line] };
+  const result = judgeAllocation(-11500n, credited, { currency: 'USD', country: newZealand, registered: true });
+  assert.ok(!('refused' in result));
+  assert.equal(result.released, -19166n);
+  assert.deepEqual(result.dues.map(({ tax, gross, home }) => [tax, gross, home?.tax, home?.gross]), [[-1500n, -11500n, -2500n, -19166n]]);
+});
+
 test('money out refunds what an invoice was paid above what it holds, and takes its tax back', () => {
   assert.deepEqual(entry(-23000n, [{ document: 'inv', amount: '-230.00' }], [overpaid]), [
     'credit 100 23000',
