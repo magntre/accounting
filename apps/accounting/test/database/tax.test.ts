@@ -105,9 +105,10 @@ test('a role names one fitting account and moves only while that account has no 
   assert.equal((await role('600', 'receivable', theirs))[0], exit.done);
   assert.equal((await role('820', 'tax'))[0], exit.done);
   const held = 'SELECT code, role FROM accounts WHERE role IS NOT NULL ORDER BY code';
-  assert.deepEqual(await inTenant(held), [{ code: '600', role: 'receivable' }, { code: '820', role: 'tax' }]);
+  const unpaid = { code: 'GSTUNPAID', role: 'tax_pending' };
+  assert.deepEqual(await inTenant(held), [{ code: '600', role: 'receivable' }, { code: '820', role: 'tax' }, unpaid]);
   assert.deepEqual(await inTenant(held, theirs), [{ code: '600', role: 'receivable' }]);
-  assert.deepEqual(await reserved(), ['600', '820']);
+  assert.deepEqual(await reserved(), ['600', '820', 'GSTUNPAID']);
   const events = "SELECT reason FROM events WHERE action = 'role_set' ORDER BY seq";
   assert.deepEqual((await inTenant(events)).map(({ reason }) => reason), ['tax', 'receivable', 'tax_removed', 'tax']);
 

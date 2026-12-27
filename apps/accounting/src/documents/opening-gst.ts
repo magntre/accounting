@@ -1,0 +1,84 @@
+import type { PoolClient } from 'pg';
+import type { AccountRole } from '../../../../libs/api/src/account-roles.ts';
+import { insertOpening, lockPostings, openingDate, type OpeningLine } from '../books/opening-balances.ts';
+import type { Database } from '../database/database.ts';
+import { refused, type Refused } from '../refusal.ts';
+import { missingRoles, noRole } from '../tax/missing-role.ts';
+import type { Actor } from '../users/events.ts';
+
+type Held = { role: AccountRole; id: string; code: string };
+export type OpeningGst = { date: string; currency: string; carried: bigint; held: bigint; difference: bigint };
+export type Move = OpeningGst & { from: string; to: string; lines: OpeningLine[] };
+
+async function unsettledOpeningGst(client: PoolClient, tenant: string): Promise<OpeningGst | undefined> {
+  const date = await openingDate(client, tenant);
+  if (!date) return undefined;
+  const { rows } = await client.query<{ currency: string; taxed: boolean; carried: string; held: string }>(
+    `SELECT k.home_currency AS currency, items.taxed, items.carried::text AS carried, opening.held::text AS held
+     FROM books k
+     CROSS JOIN LATERAL (
+       SELECT coalesce(bool_or(l.tax <> 0), false) AS taxed,
+         coalesce(sum(CASE d.kind WHEN 'invoice' THEN 1 ELSE -1 END * coalesce(l.home_tax, l.tax))
+           FILTER (WHERE d.removed_at IS NULL), 0) AS carried
+       FROM documents d JOIN document_lines l ON l.tenant_id = d.tenant_id AND l.document_id = d.id
+       WHERE d.tenant_id = k.tenant_id AND d.document_date <= $2
+         AND NOT EXISTS (SELECT FROM bill_drafts b
+           WHERE b.tenant_id = d.tenant_id AND b.id = d.id AND b.approved_at IS NOT NULL)
+         AND NOT EXISTS (SELECT FROM postings s WHERE s.tenant_id = d.tenant_id AND s.state <> 'refused'
+           AND s.external_id = 'acc:inv/' || left(encode(sha256(convert_to(d.source_id, 'UTF8')), 'hex'), 32) || '/1')) items
+     CROSS JOIN LATERAL (
+       SELECT coalesce(sum(CASE x.side WHEN 'credit' THEN x.amount ELSE -x.amount END), 0) AS held
+       FROM postings p
+       JOIN posting_lines x ON x.tenant_id = p.tenant_id AND x.posting_id = p.id AND x.currency = k.home_currency
+       JOIN accounts a ON a.tenant_id = x.tenant_id AND a.id = x.account_id AND a.role = 'tax_pending'
+       WHERE p.tenant_id = k.tenant_id AND p.kind = 'opening' AND p.state <> 'refused' AND NOT EXISTS (
+         SELECT FROM postings r
+         WHERE r.tenant_id = p.tenant_id AND r.reverses_posting_id = p.id AND r.state = 'booked')) opening
+     WHERE k.tenant_id = $1`,
+    [tenant, date],
+  );
+  const { currency, taxed, carried, held } = rows[0]!;
+  const difference = BigInt(carried) - BigInt(held);
+  if (!taxed || !difference) return undefined;
+  return { date, currency, carried: BigInt(carried), held: BigInt(held), difference };
+}
+
+export function moveOf(found: OpeningGst, accounts: Held[]): Move | Refused {
+  const account = (role: AccountRole) => accounts.find((each) => each.role === role);
+  const missing = missingRoles(account, 'tax', 'tax_pending');
+  if (missing.length) return refused(noRole(...missing));
+  const [from, to] = found.difference > 0n ? [account('tax')!, account('tax_pending')!] : [account('tax_pending')!, account('tax')!];
+  const amount = found.difference > 0n ? found.difference : -found.difference;
+  const lines: OpeningLine[] = [
+    { account: from.id, side: 'debit', amount },
+    { account: to.id, side: 'credit', amount },
+  ];
+  return { ...found, from: from.code, to: to.code, lines };
+}
+
+async function judged(client: PoolClient, tenant: string): Promise<Move | Refused | undefined> {
+  const found = await unsettledOpeningGst(client, tenant);
+  if (!found) return undefined;
+  const { rows } = await client.query<Held>(
+    `SELECT role, id, code FROM accounts WHERE tenant_id = $1 AND role IN ('tax', 'tax_pending')`,
+    [tenant],
+  );
+  return moveOf(found, rows);
+}
+
+export async function planOpeningGst(database: Database, tenant: string): Promise<Move | Refused | undefined> {
+  return database.withTenant(tenant, (client) => judged(client, tenant));
+}
+
+export async function saveOpeningGst(database: Database, tenant: string, seen: bigint, by: Actor): Promise<string | Refused> {
+  return database.withTenant(tenant, async (client) => {
+    await lockPostings(client, tenant);
+    const move = await judged(client, tenant);
+    if (move && 'refused' in move) return move;
+    if (!move) return refused({ code: 'difference', message: 'there is nothing left to move' });
+    if (move.difference !== seen) {
+      return refused({ code: 'difference', message: 'the difference is not the one that was shown: look again' });
+    }
+    return insertOpening(client, tenant, move, by, true);
+  });
+}

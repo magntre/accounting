@@ -352,6 +352,7 @@ test('a bill paid before its tax invoice was held is claimed from the day it was
   await opened();
   assert.equal(code(await markExternal(server, mine, '2024-09-30', recorder)), 'done');
   await book(await coded('2024-06-01', ['23.00'], 'standard_sale'));
+  await inTenant("UPDATE accounts SET role = NULL WHERE role = 'tax_pending'");
   for (const [account, role] of [['610', 'payable'], ['830', 'tax_pending']]) {
     await inTenant(`INSERT INTO accounts (tenant_id, id, code, name, type, role)
       VALUES ('${mine}', '${randomUUID()}', '${account}', 'x', 'liability', '${role}')`);
@@ -545,6 +546,7 @@ test('a tax invoice marked held can be marked not held until a return takes its 
   mine = randomUUID();
   await opened();
   assert.equal(code(await markExternal(server, mine, '2024-09-30', recorder)), 'done');
+  await inTenant("UPDATE accounts SET role = NULL WHERE role = 'tax_pending'");
   for (const [account, role] of [['610', 'payable'], ['830', 'tax_pending']]) {
     await inTenant(`INSERT INTO accounts (tenant_id, id, code, name, type, role)
       VALUES ('${mine}', '${randomUUID()}', '${account}', 'x', 'liability', '${role}')`);
@@ -584,6 +586,7 @@ test('a tax invoice marked held can be marked not held until a return takes its 
 test('the tax account is explained by dues and the payment of a return, and tax pending never claimed for a bill is listed', async () => {
   mine = randomUUID();
   await opened();
+  await inTenant("UPDATE accounts SET role = NULL WHERE role = 'tax_pending'");
   for (const [account, type, role] of [['610', 'liability', 'payable'], ['830', 'liability', 'tax_pending']]) {
     await inTenant(`INSERT INTO accounts (tenant_id, id, code, name, type, role)
       VALUES ('${mine}', '${randomUUID()}', '${account}', 'x', '${type}', '${role}')`);
