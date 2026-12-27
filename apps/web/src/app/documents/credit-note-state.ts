@@ -4,7 +4,7 @@ import { formatFigure } from '../../../../../libs/web/src/format.ts';
 import { ApiError, type Api } from '../api.ts';
 import { typedAmount } from '../bank/parts-draft.ts';
 import { bookCredit, oneDocument, planCredit, type Kind } from './documents-api.ts';
-import { booksNeedSentence } from '../missing-role-texts.ts';
+import { booksNeedSentence, openingGstSentence } from '../missing-role-texts.ts';
 
 export type CreditPreview =
   | { readonly kind: 'none' | 'asking' }
@@ -35,6 +35,7 @@ export const creditWarnings = (kind: Kind, { warnings }: Pick<CreditPlan, 'warni
 const relocked = 'What is closed has changed since this was worked out, so nothing was booked. Press the button again to see the day.';
 
 const shared: Record<string, string> = {
+  opening_gst: openingGstSentence,
   period_locked: relocked,
   book_on: relocked,
 };

@@ -51,6 +51,7 @@ test('figures and refused bookings of another shape are not shown', async () => 
   assert.deepEqual(await menuFigures(answering({ heldInvoices: 1 })), { heldInvoices: 1 });
   await assert.rejects(menuFigures(answering({ heldInvoices: '1' })), { code: 'bad_answer' });
   await assert.rejects(menuFigures(answering({ refusedBookings: -1 })), { code: 'bad_answer' });
+  await assert.rejects(menuFigures(answering({ openingGst: 'yes' })), { code: 'bad_answer' });
   await assert.rejects(menuFigures(answering({ bankAccounts: [{ id: 'a' }] })), { code: 'bad_answer' });
   await assert.rejects(menuFigures(answering({ gstReturn: { ...period, days: 1.5 } })), { code: 'bad_answer' });
   const booking = { key: 'k', date: '2026-02-20', what: 'Invoice', reason: 'r', action: 'a', state: 'refused' };
@@ -59,4 +60,10 @@ test('figures and refused bookings of another shape are not shown', async () => 
   await assert.rejects(refusedBookings(listed('1.5', 'NZD')), { code: 'bad_answer' });
   await assert.rejects(refusedBookings(listed('23000')), { code: 'bad_answer' });
   await assert.rejects(refusedBookings(answering({ total: 1, bookings: [{ key: 'k' }] })), { code: 'bad_answer' });
+});
+
+test('unsettled GST on unpaid items comes first and leads to the opening page', () => {
+  const [row] = rows({ openingGst: true, draftBills: 1 }, '2026-04-02');
+  assert.deepEqual(row, ['GST on unpaid items not settled', 'Paying or crediting them waits for this', 1, false, '/settings/opening', undefined]);
+  assert.deepEqual(rows({ openingGst: false }, '2026-04-02'), []);
 });

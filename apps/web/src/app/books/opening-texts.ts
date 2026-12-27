@@ -1,7 +1,8 @@
 import { largestAmount, type ErrorDetail } from '../../../../../libs/api/src/errors.ts';
 import type { ApiError } from '../api.ts';
 import { formatFigure } from '../../../../../libs/web/src/format.ts';
-import type { OpeningEntry, OpeningLine, OpeningPlan } from './books-api.ts';
+import { formatDay } from '../../../../../libs/web/src/format.ts';
+import type { OpeningEntry, OpeningGstView, OpeningLine, OpeningPlan } from './books-api.ts';
 import { describe, fileProblem, type Words } from './file-texts.ts';
 import { booksNeedSentence } from '../missing-role-texts.ts';
 
@@ -77,4 +78,25 @@ export function lineFigures(lines: readonly OpeningLine[], decimals: number) {
     const figure = home ? `${written(amount)} (${written(home)})` : written(amount);
     return { code, debit: side === 'debit' ? figure : '', credit: side === 'credit' ? figure : '' };
   });
+}
+
+type GstMove = Extract<OpeningGstView, { date: string }>;
+
+export function gstMove({ date, from, to, carried, held, difference }: GstMove, names: ReadonlyMap<string, string>, decimals: number) {
+  const figure = (amount: string) => formatFigure(amount.replace('-', ''), decimals);
+  const owed = (amount: string) => (amount === '0' ? figure(amount) : `${figure(amount)} to ${amount.startsWith('-') ? 'claim' : 'pay'}`);
+  const account = (code: string) => `${code} ${names.get(code) ?? ''}`.trim();
+  const unpaid = difference.amount.startsWith('-') ? from : to;
+  return {
+    found: `The unpaid invoices and bills carry GST of ${owed(carried.amount)}. The opening balances hold ${owed(held.amount)} on ${account(unpaid)}. Until this is settled, those with GST cannot be paid or credited.`,
+    move: `Move ${figure(difference.amount)} from ${account(from)} to ${account(to)}, as at the end of ${formatDay(date, 0)}. The total of the two accounts does not change.`,
+    button: `Move ${figure(difference.amount)}`,
+  };
+}
+
+export function gstProblem({ status, retryable, details }: ApiError): string {
+  if (details.some(({ code }) => code === 'difference')) return 'The amounts have changed since they were shown. Look at them again.';
+  if (details.some(({ code }) => code === 'settled')) return 'This is settled already.';
+  if (status === 403) return 'You are not allowed to do this.';
+  return retryable ? 'We could not tell whether it was booked. Reload the page to see what the books hold.' : 'Nothing was booked.';
 }
