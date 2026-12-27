@@ -74,6 +74,13 @@ export function parsed({ from, basis, ...months }: Given): Omit<Dated, 'balanceM
 const same = (one: Omit<Dated, 'balanceMonth'>, other: Dated) =>
   (['startsOn', 'basis', 'filingMonths', 'cycleEndMonth'] as const).every((key) => one[key] === other[key]);
 
+const addUnpaidAccount = (client: PoolClient, tenant: string) =>
+  client.query(
+    `INSERT INTO accounts (tenant_id, id, code, name, type, role)
+     VALUES ($1, $2, 'GSTUNPAID', 'GST on unpaid invoices and bills', 'liability', 'tax_pending') ON CONFLICT DO NOTHING`,
+    [tenant, randomUUID()],
+  );
+
 export async function setTax(database: Database, tenant: string, given: Given, { by, now }: By): Promise<boolean | Refused> {
   const read = parsed(given);
   if ('refused' in read) return read;
@@ -104,6 +111,7 @@ export async function setTax(database: Database, tenant: string, given: Given, {
         id,
         found.country.code,
       ]);
+      if (next.basis === 'payments') await addUnpaidAccount(client, tenant);
     }
     await client.query(
       `INSERT INTO tax_settings (tenant_id, registration_id, starts_on, basis, filing_months, cycle_end_month,

@@ -28,6 +28,11 @@ basis and cancelling a registration are not built yet and are refused.
 `tax show` lists the settings, the period that holds today with its due date,
 and the tax codes.
 
+Registering on the payments basis adds the account `GSTUNPAID`, "GST on unpaid
+invoices and bills", with the role `tax_pending`. Nothing is added where an account
+has that role already, or has that code: in the second case give the role yourself
+with `accounts role`.
+
 `accounts role` says which account of the chart serves a purpose, so an imported
 chart keeps its own accounts and their opening balances. `tax` and
 `tax_pending` take a liability or asset account, `tax_rounding` an expense or

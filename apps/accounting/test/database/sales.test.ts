@@ -520,7 +520,7 @@ test('a delivery that lacks an account role keeps nothing, and the log names the
     invoice: { id: 'b1', number: 'B-1', billing_date: '2026-07-01', total: nzd('115000'), tax_total: nzd('15000'), closed: false, lines: [line] },
     payments: [], credit_notes: [], applied_credits: [], refunds: [], sent_at: '2026-07-09T00:00:00Z',
   };
-  const reason = 'no account has the role receivable, sales, tax, tax_pending';
+  const reason = 'no account has the role receivable, sales, tax';
   const receive = servedMethods([service], invoiceMethods)[1]!.handler;
   await assert.rejects(receive(request, { tenant: bare, sub: 'billing' } as never, () => {}), { message: reason });
   assert.deepEqual(logged, [['invoice not taken', { tenant: bare, sub: 'billing', invoice: 'b1', reason }]]);

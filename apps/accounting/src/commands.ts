@@ -128,6 +128,7 @@ const usage = `usage: accounting migrate | check | serve | listen
        accounting bank convert --tenant T --line ID --with ID [--apart] [--book] [--book-on DAY] [--by NAME]
        accounting bank undo --tenant T --line ID [--book] [--book-on DAY] [--by NAME]
        accounting open-items import --tenant T [--mapping JSON] [--book] [--by NAME] < items.csv
+       accounting open-items gst --tenant T [--book [--difference=X]] [--by NAME]
        accounting open-items list --tenant T
        accounting open-items remove --tenant T --document ID [--by NAME]
        accounting open-items supply-info --tenant T --document ID --held-on D [--by NAME]

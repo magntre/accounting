@@ -1,10 +1,14 @@
 import assert from 'node:assert/strict';
+import { keyOf } from '../../src/invoices/booking.ts';
 import { randomUUID } from 'node:crypto';
 import { after, before, test } from 'node:test';
 import pg from 'pg';
 import { Database } from '../../src/database/database.ts';
 import { loadMigrations, migrate } from '../../src/database/migrations.ts';
+import { exit } from '../../src/command.ts';
+import { documentCommands } from '../../src/document-commands.ts';
 import { listItems, planItems, removeItem, saveItems } from '../../src/documents/open-items.ts';
+import { planOpeningGst, saveOpeningGst } from '../../src/documents/opening-gst.ts';
 import { judgeItemsMapping, type ItemsMapping } from '../../src/documents/own-items.ts';
 import { fxPosition } from '../../src/reports/fx-position.ts';
 import { setTax } from '../../src/tax/settings.ts';
@@ -203,4 +207,101 @@ test('an open invoice in another currency is stored with its home value and tax,
     position.rows.map(({ kind, balance, carried, value, difference }) => [kind, balance.amount, carried.amount, value.amount, difference.amount]),
     [['receivable', '11500', '20000', '18400', '-1600']],
   );
+});
+
+test('new books get the account for unpaid GST, and the opening GST of open items moves there once', async () => {
+  const fresh = randomUUID();
+  const [gst, receivable, sales, opening] = Array.from({ length: 4 }, () => randomUUID());
+  await inTenant(`INSERT INTO books VALUES ('${fresh}', 'other-ledger', 'NZ', 'NZD', 'Pacific/Auckland')`, fresh);
+  await inTenant(`INSERT INTO balance_dates (tenant_id, starts_on, month) VALUES ('${fresh}', '1900-01-01', 3)`, fresh);
+  await inTenant(`INSERT INTO accounts (tenant_id, id, code, name, type, role) VALUES
+    ('${fresh}', '${gst}', '820', 'GST', 'liability', 'tax'),
+    ('${fresh}', '${receivable}', '610', 'Owed', 'asset', 'receivable'),
+    ('${fresh}', '${sales}', '200', 'Sales', 'income', NULL)`, fresh);
+  assert.equal(await setTax(server, fresh, given, who), true);
+  await inTenant(`INSERT INTO postings (tenant_id, id, kind, external_id, posting_date)
+      VALUES ('${fresh}', '${opening}', 'opening', 'acc:opening/1', '2025-03-31');
+    INSERT INTO posting_lines (tenant_id, posting_id, position, account_id, side, amount, currency)
+      VALUES ('${fresh}', '${opening}', 1, '${receivable}', 'debit', 11500, 'NZD'),
+        ('${fresh}', '${opening}', 2, '${gst}', 'credit', 1500, 'NZD'),
+        ('${fresh}', '${opening}', 3, '${sales}', 'credit', 10000, 'NZD')`, fresh);
+  assert.equal(await planOpeningGst(server, fresh), undefined);
+  const items = 'kind,number,party,date,account,code,gross,tax,supply_info\ninvoice,9,Someone,2025-03-01,200,standard_sale,115.00,15.00,';
+  assert.ok(!('refused' in (await saveItems(server, fresh, Buffer.from(items), who))));
+  const move = await planOpeningGst(server, fresh);
+  assert.ok(move && !('refused' in move));
+  assert.deepEqual([move.difference, move.from, move.to], [1500n, '820', 'GSTUNPAID']);
+  const said: string[] = [];
+  const gstCommand = (values: Record<string, string>) =>
+    documentCommands['open-items gst']!.act({ database: server }, { tenant: fresh, ...values }, { say: (line) => said.push(line), warn: (line) => said.push(line) }, {} as never, {});
+  assert.equal(await gstCommand({}), exit.done);
+  assert.equal(said.at(-1), 'nothing is written; to book it, run this again with --book --difference=15.00');
+  assert.equal(await gstCommand({ book: 'true', difference: '14.99' }), exit.refusedInput);
+  assert.match(said.at(-1)!, /--book needs --difference=15.00/);
+  const stale = await saveOpeningGst(server, fresh, 1499n, { operator: 'tester' });
+  assert.ok(typeof stale !== 'string');
+  assert.equal(stale.refused[0].code, 'difference');
+  assert.equal(typeof (await saveOpeningGst(server, fresh, 1500n, { operator: 'tester' })), 'string');
+  assert.equal(await planOpeningGst(server, fresh), undefined);
+  const booked = await inTenant(`SELECT p.external_id, p.posting_date::text AS date, a.code, x.side, x.amount::int AS amount
+    FROM postings p JOIN posting_lines x ON x.tenant_id = p.tenant_id AND x.posting_id = p.id
+    JOIN accounts a ON a.tenant_id = x.tenant_id AND a.id = x.account_id
+    WHERE p.external_id LIKE 'acc:opening-added/%' ORDER BY x.position`, fresh);
+  const move1 = { external_id: 'acc:opening-added/1', date: '2025-03-31', amount: 1500 };
+  assert.deepEqual(booked, [{ ...move1, code: '820', side: 'debit' }, { ...move1, code: 'GSTUNPAID', side: 'credit' }]);
+  await connected('postgres', async (client) => {
+    await client.query(`WITH refused AS (INSERT INTO postings (tenant_id, id, kind, external_id, posting_date)
+        VALUES ('${fresh}', gen_random_uuid(), 'opening', 'acc:opening-added/9', '2025-03-31') RETURNING id)
+      INSERT INTO posting_lines (tenant_id, posting_id, position, account_id, side, amount, currency)
+      SELECT '${fresh}', refused.id, x.position, a.id, x.side, 700, 'NZD' FROM refused,
+        (VALUES (1, 'tax_pending', 'debit'), (2, 'tax', 'credit')) x(position, role, side)
+      JOIN accounts a ON a.tenant_id = '${fresh}' AND a.role = x.role`);
+    await client.query("UPDATE postings SET state = 'refused' WHERE external_id = 'acc:opening-added/9'");
+  }, name);
+  assert.equal(await planOpeningGst(server, fresh), undefined);
+  await inTenant(`WITH later AS (INSERT INTO documents (tenant_id, id, kind, number, party, document_date, currency)
+      VALUES ('${fresh}', gen_random_uuid(), 'invoice', 'later', 'Someone', '2025-04-01', 'NZD') RETURNING id)
+    INSERT INTO document_lines (tenant_id, document_id, position, account_id, net, tax, gross)
+    SELECT '${fresh}', later.id, 1, '${sales}', 10000, 1500, 11500 FROM later`, fresh);
+  assert.equal(await planOpeningGst(server, fresh), undefined);
+  const first = (await listItems(server, fresh)).find(({ number }) => number === '9')!;
+  const second = items.replace('9,Someone', '10,Someone').replace('115.00,15.00', '69.00,9.00');
+  assert.ok(!('refused' in (await saveItems(server, fresh, Buffer.from(second), who))));
+  assert.equal(await removeItem(server, fresh, first.id, who), undefined);
+  const back = await planOpeningGst(server, fresh);
+  assert.ok(back && !('refused' in back));
+  assert.deepEqual([back.difference, back.from, back.to], [-600n, 'GSTUNPAID', '820']);
+  await inTenant(`WITH bill AS (INSERT INTO documents (tenant_id, id, kind, number, party, document_date, currency)
+      VALUES ('${fresh}', gen_random_uuid(), 'bill', 'approved', 'Someone', '2025-03-01', 'NZD') RETURNING id),
+    draft AS (INSERT INTO bill_drafts (tenant_id, id, lines, created_at, approved_at)
+      SELECT '${fresh}', id, '[]', now(), now() FROM bill)
+    INSERT INTO document_lines (tenant_id, document_id, position, account_id, net, tax, gross)
+    SELECT '${fresh}', bill.id, 1, '${sales}', 10000, 1500, 11500 FROM bill`, fresh);
+  await inTenant(`WITH foreign_money AS (INSERT INTO postings (tenant_id, id, kind, external_id, posting_date)
+      VALUES ('${fresh}', gen_random_uuid(), 'opening', 'acc:opening-added/8', '2025-03-31') RETURNING id)
+    INSERT INTO posting_lines (tenant_id, posting_id, position, account_id, side, amount, currency)
+    SELECT '${fresh}', foreign_money.id, x.position, a.id, x.side, 700, 'USD' FROM foreign_money,
+      (VALUES (1, 'tax_pending', 'credit'), (2, 'tax', 'debit')) x(position, role, side)
+    JOIN accounts a ON a.tenant_id = '${fresh}' AND a.role = x.role`, fresh);
+  assert.deepEqual(await planOpeningGst(server, fresh), back);
+  await inTenant(`WITH sent AS (INSERT INTO documents (tenant_id, id, kind, number, party, document_date, currency, source_id)
+      VALUES ('${fresh}', gen_random_uuid(), 'invoice', 'sent', 'Someone', '2025-03-01', 'NZD', 'sent-early') RETURNING id)
+    INSERT INTO document_lines (tenant_id, document_id, position, account_id, net, tax, gross)
+    SELECT '${fresh}', sent.id, 1, '${sales}', 10000, 1500, 11500 FROM sent`, fresh);
+  await inTenant(`INSERT INTO postings (tenant_id, id, kind, external_id, posting_date)
+      VALUES ('${fresh}', gen_random_uuid(), 'invoice', '${keyOf('inv', 'sent-early')}', '2025-03-01')`, fresh);
+  assert.deepEqual(await planOpeningGst(server, fresh), back);
+  const last = (await listItems(server, fresh)).find(({ number }) => number === '10')!;
+  assert.equal(await removeItem(server, fresh, last.id, who), undefined);
+  const none = await planOpeningGst(server, fresh);
+  assert.ok(none && !('refused' in none));
+  assert.equal(none.difference, -1500n);
+  await connected('postgres', async (client) => {
+    await client.query(`INSERT INTO postings (tenant_id, id, kind, external_id, posting_date, reverses_posting_id)
+      SELECT tenant_id, gen_random_uuid(), 'reversal', 'acc:rev/opening', posting_date, id FROM postings
+      WHERE tenant_id = '${fresh}' AND external_id = 'acc:opening-added/1'`);
+    await client.query(`UPDATE postings SET state = 'booked', entry_id = gen_random_uuid()
+      WHERE tenant_id = '${fresh}' AND external_id = 'acc:rev/opening'`);
+  }, name);
+  assert.equal(await planOpeningGst(server, fresh), undefined);
 });

@@ -236,7 +236,7 @@ test('a report line is kept for an account, and the profit and loss asks the boo
   assert.ok('accounts' in listed);
   assert.deepEqual(
     listed.accounts.map(({ code, line, chosen }) => [code, line, chosen]),
-    [['100', 'bank', false], ['400', 'purchases', true], ['820', 'tax_payable', false]],
+    [['100', 'bank', false], ['400', 'purchases', true], ['820', 'tax_payable', false], ['GSTUNPAID', 'tax_unpaid_credit', false]],
   );
   const theirChoice = await setReportLine(server, theirs, { code: '400', line: null }, { by: { operator: 'tester' }, now: new Date() });
   assert.equal('refused' in theirChoice && theirChoice.refused[0].code, 'no_books');
@@ -346,6 +346,7 @@ test('bank code and bank undo show first, book with --book and record who did it
 
 test('a line that pays a bill stores what it paid and what fell due, until it is undone', async () => {
   const [paying, document] = [randomUUID(), randomUUID()];
+  await inTenant("UPDATE accounts SET role = NULL WHERE role = 'tax_pending'");
   for (const [code, role] of [
     ['800', 'payable'],
     ['830', 'tax_pending'],
@@ -387,7 +388,7 @@ test('a line that pays a bill stores what it paid and what fell due, until it is
   const offered = await choices();
   assert.deepEqual(
     [offered.registered, offered.accounts.map(({ code }) => code), offered.documents.map(({ number }) => number)],
-    [true, ['400', '820'], ['9', '1']],
+    [true, ['400', '820', 'GSTUNPAID'], ['9', '1']],
   );
   assert.deepEqual(offered.documents[1].outstanding, { amount: '11500', currency: 'NZD' });
   assert.deepEqual(offered.foreignDocuments?.map(({ number, outstanding }) => [number, outstanding]), [['US1', { amount: '4600', currency: 'USD' }]]);
