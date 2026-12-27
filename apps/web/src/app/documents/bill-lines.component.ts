@@ -1,5 +1,5 @@
-import { Component, input, output } from '@angular/core';
-import type { Choices, LineText } from './repeat-draft.ts';
+import { Component, computed, input, output } from '@angular/core';
+import { accountGroups, type Choices, type LineText } from './repeat-draft.ts';
 
 @Component({
   selector: 'app-bill-lines',
@@ -14,8 +14,12 @@ import type { Choices, LineText } from './repeat-draft.ts';
               Account
               <select #account (change)="changed.emit({ key: line.key, change: { account: account.value } })">
                 <option value="" [selected]="!line.account">Choose…</option>
-                @for (each of choices().accounts; track each.code) {
-                  <option [value]="each.code" [selected]="each.code === line.account">{{ each.code }} {{ each.name }}</option>
+                @for (group of groups(); track group.label) {
+                  <optgroup [label]="group.label">
+                    @for (each of group.accounts; track each.code) {
+                      <option [value]="each.code" [selected]="each.code === line.account">{{ each.code }} {{ each.name }}</option>
+                    }
+                  </optgroup>
                 }
               </select>
             </label>
@@ -73,4 +77,6 @@ export class BillLinesComponent {
   readonly changed = output<{ key: number; change: Partial<LineText> }>();
   readonly added = output();
   readonly removed = output<number>();
+
+  protected readonly groups = computed(() => accountGroups(this.choices().accounts));
 }

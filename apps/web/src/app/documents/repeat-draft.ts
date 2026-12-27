@@ -28,6 +28,15 @@ export type RepeatText = {
 
 export type Choices = Pick<JournalChoices, 'registered' | 'accounts' | 'taxCodes'>;
 
+const bought = new Set(['expense', 'asset']);
+
+export function accountGroups(accounts: Choices['accounts']) {
+  return [
+    { label: 'Costs and assets', accounts: accounts.filter(({ type }) => bought.has(type)) },
+    { label: 'Other accounts', accounts: accounts.filter(({ type }) => !bought.has(type)) },
+  ].filter((group) => group.accounts.length);
+}
+
 export const forBills = ({ registered, accounts, taxCodes }: JournalChoices): Choices => ({
   registered,
   accounts: accounts.filter(({ role }) => !role),
