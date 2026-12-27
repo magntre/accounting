@@ -51,7 +51,7 @@ const role: Command = {
   writes: true,
   act: async ({ database }, { tenant, code, role: wanted, by }, output) => {
     const given = { code: code!, role: wanted! };
-    const result = await setRole(database, tenant!, given, { by: by ?? 'operator', now: new Date() });
+    const result = await setRole(database, tenant!, given, { by: { operator: by ?? 'operator' }, now: new Date() });
     if (typeof result !== 'boolean') return refuse(result, output);
     output.say(result ? `account ${code} has the role ${wanted}` : `account ${code} already had the role ${wanted}`);
     return exit.done;

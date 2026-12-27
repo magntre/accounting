@@ -11,6 +11,7 @@ import { isTenant as isUuid, type Database } from '../database/database.ts';
 import type { State } from '../outbox/store.ts';
 import { refused, type Refused } from '../refusal.ts';
 import { contactById, contactFromName, contactNamed } from '../invoices/contacts.ts';
+import { missingRoles, noRole } from '../tax/missing-role.ts';
 import { claimedTax, fromCredit } from '../tax/adjustment.ts';
 import { registration, settingsOn } from '../tax/settings.ts';
 import { record, type Actor } from '../users/events.ts';
@@ -207,7 +208,7 @@ function gatewayPart({ line, accounts, parts }: Omit<Valuing, 'maxAgeDays' | 'he
 async function foreignValue(client: PoolClient, tenant: string, { line, accounts, parts, maxAgeDays, heldOn }: Valuing) {
   const holding = (role: string) => accounts.find((account) => account.role === role)?.id;
   const clearing = holding('fx_clearing');
-  if (!clearing) return refused({ code: 'no_role', message: 'no account has the role fx_clearing: run accounts role first' });
+  if (!clearing) return refused(noRole(...missingRoles(holding, 'fx_clearing', 'fx_result')));
   const rate = await rateOn(client, tenant, line.currency, line.date, maxAgeDays);
   if ('refused' in rate) return rate;
   const { currency } = line;
@@ -243,7 +244,7 @@ async function payoutValues(client: PoolClient, tenant: string, { line, accounts
   if (!payouts.length || line.currency !== line.home) return undefined;
   const holding = (role: string) => accounts.find((account) => account.role === role)?.id;
   const clearing = holding('fx_clearing');
-  if (!clearing) return refused({ code: 'no_role', message: 'no account has the role fx_clearing: run accounts role first' });
+  if (!clearing) return refused(noRole(...missingRoles(holding, 'fx_clearing', 'fx_result')));
   const released: Payouts['released'] = new Map();
   for (const { index, code, currency, taken } of payouts) {
     const account = accounts.find((each) => each.code === code && each.role === 'gateway_clearing')?.id;

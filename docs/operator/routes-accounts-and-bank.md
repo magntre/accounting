@@ -49,8 +49,16 @@ refused at start.
 | `POST /api/proposals/{proposal}/reject` | Nothing: removes a waiting proposal and answers 204. 409 `proposal_changed` if it is not waiting, also when sent again. |
 | `POST /api/bills/{id}/supply-info` | JSON `heldOn`: what `open-items supply-info` records, for the bill with this `document.id`. Sent again with the same day it answers the same, unless it was withdrawn in between, when it records it anew; another day, or a bill already held, is refused with status 400 and the detail `held_already`. |
 | `POST /api/bills/{id}/supply-info/withdraw` | Needs what recording it needs. No body; answers `documentId`. Turns the bill's supply information back to not held, however it came to be held: its tax leaves `lines` of a return preview for `unclaimed`, and can be recorded as held again. Nothing is posted. A bill with such tax that is already not held answers the same. Refused with status 400 and the detail `claimed` once a recorded return holds tax of the bill (amend that return), `credited` once a credit note has given back tax of it as claimed (the bill then stays held: there is no way to withdraw it), and `no_tax` for a bill with no tax that needs supply information. |
+| `GET /api/accounts/roles` | Nothing. Answers `roles`: each [account role](tax-and-account-roles.md) but `gateway_clearing`, with the `code` of the account that has it, or `null`. |
+| `POST /api/accounts/roles` | JSON `role` and the account's `code`, as `accounts role` takes them, for the roles the `GET` lists; needs `accounts.roles.update`. Answers `changed`, `false` when the account already had the role. The role moves from the account that had it, and the [rules of the command](tax-and-account-roles.md#tax-registration-and-account-roles) hold. |
 | `POST /api/accounts/import` | The chart as `text/csv`; `dryRun=true` to write nothing. |
 | `POST /api/opening` | The balances as `text/csv`; `date`; `dryRun=true`, or else `difference`: the `difference.amount` the dry run returned, signed and in minor units, which may be left out when it is `0`. |
+
+A refusal for an account role that no account has has the detail code `no_role`
+(for a tax code `no_tax_account`, and to approve a bill without `payable` or
+`tax_pending` `no_chart`). Its `value` names the missing roles, separated by
+spaces, in no set order: all those the request needs, and for an invoice another
+system sent, all those that such invoices and their payments are booked to.
 
 A bank account is answered with its `currency`, that currency's `decimals`, the
 `firstDate` its lines start on and its `kind`: `call`, `term`, or `null` when

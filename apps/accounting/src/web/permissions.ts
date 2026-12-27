@@ -16,6 +16,7 @@ export const unlockJournals = 'journals.unlock';
 export const lockJournals = 'journals.lock';
 export const readAccounts = 'accounts.read';
 export const importChart = 'accounts.import';
+export const changeAccountRoles = 'accounts.roles.update';
 export const readOpening = 'opening.read';
 export const bookOpening = 'opening.book';
 export const readPostings = 'postings.read';
@@ -101,6 +102,7 @@ const owner = [
   lockJournals,
   readAccounts,
   importChart,
+  changeAccountRoles,
   readOpening,
   bookOpening,
   readPostings,

@@ -18,7 +18,7 @@ import type { Reads } from '../../src/reports/trial-balance.ts';
 import { taxAccountCheck } from '../../src/tax/account-check.ts';
 import { filedReturns, isFiled } from '../../src/tax/filed.ts';
 import { fileReturn, markExternal, postRoundingAgain, taxReturns } from '../../src/tax/filing.ts';
-import { setRole } from '../../src/tax/roles.ts';
+import { chosenRoles, setRole } from '../../src/tax/roles.ts';
 import { taxReturn } from '../../src/tax/record.ts';
 import { compareGstReturn } from '../../src/compare/gst-return.ts';
 import { duesWithin, taxReturnPreview } from '../../src/tax/returns.ts';
@@ -97,7 +97,7 @@ async function opened() {
   await inTenant(`INSERT INTO bank_uploads (tenant_id, id, bank_account_id, source, file_sha256)
     VALUES ('${mine}', '${upload}', '${bank}', 'file', sha256('x'))`);
   assert.equal(await setTax(server, mine, registered, who), true);
-  await setRole(server, mine, { code: '820', role: 'tax' }, who);
+  await setRole(server, mine, { code: '820', role: 'tax' }, recorder);
 }
 
 before(async () => {
@@ -146,7 +146,13 @@ test('a return is recorded once, in order, with its items taken and its rounding
   assert.equal((await inTenant('SELECT FROM return_previews')).length, stored.length);
   assert.equal(code(await file(preview.id)), 'no_role');
   assert.deepEqual(await inTenant("SELECT FROM tax_returns WHERE state = 'filed'"), []);
-  await setRole(server, mine, { code: '490', role: 'tax_rounding' }, who);
+  await setRole(server, mine, { code: '490', role: 'tax_rounding' }, recorder);
+  const set = await chosenRoles(server, mine);
+  assert.deepEqual(set.filter(({ role }) => role === 'tax' || role === 'tax_rounding'), [
+    { role: 'tax', code: '820' },
+    { role: 'tax_rounding', code: '490' },
+  ]);
+  assert.ok((await chosenRoles(server, randomUUID())).every(({ code }) => code === null));
   assert.equal(code(await file(preview.id, theirs)), 'no_preview');
 
   assert.equal(code(await file(preview.id, mine, { bookOn: '2025-04-01' })), 'book_on');
