@@ -1,6 +1,6 @@
 import { exit, refuse, type Command, type Output } from './command.ts';
-import { cents, size, type Cause } from './compare/causes.ts';
-import { compareGstReturn, type ComparedReturn } from './compare/gst-return.ts';
+import { size, type Cause } from './compare/causes.ts';
+import { compareGstReturn, smallDifference, type ComparedReturn } from './compare/gst-return.ts';
 import { judgeCompareMapping } from './compare/mapping.ts';
 import type { What } from './compare/reasons.ts';
 import { compareTrialBalance, otherWayRound, unexplained, type Compared, type Line } from './compare/trial-balance.ts';
@@ -82,7 +82,7 @@ export function showReturnComparison(result: ComparedReturn, { say }: Output) {
   const item = ({ date, code, gross, tax, number, bankLineId }: ComparedReturn['items'][number]) =>
     say(`  ${date} ${code} ${amount(gross)}, GST ${amount(tax)}, ${number ?? (bankLineId ? 'bank line' : 'journal')}`);
   say(`GST return ${period.start} to ${period.end}, ${currency}, difference is ours less theirs`);
-  const small = differences.filter(({ theirs, ours }) => size(ours - theirs) <= cents);
+  const small = differences.filter(smallDifference);
   const large = differences.filter((difference) => !small.includes(difference));
   const box = ({ box, theirs, ours }: (typeof differences)[number]) =>
     say(`box ${box}: theirs ${amount(theirs)}, ours ${amount(ours)}, difference ${amount(ours - theirs)}`);

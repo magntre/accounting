@@ -1,7 +1,9 @@
 import type { PoolClient } from 'pg';
-import type { Comparison, CompareFound, CompareLine, CompareLink } from '../../../../libs/api/src/routes.ts';
+import type { Comparison, CompareFound, CompareLine, CompareLink, GstComparison } from '../../../../libs/api/src/routes.ts';
 import { decimalsOf } from '../money.ts';
 import type { Cause } from './causes.ts';
+import { returnItem } from '../tax/returns.ts';
+import { smallDifference, type ComparedReturn } from './gst-return.ts';
 import { otherWayRound, type Compared, type Line } from './trial-balance.ts';
 
 const entries = `
@@ -75,5 +77,26 @@ export function comparisonAnswer({ date, currency, causes, differences, small, u
     small: small.map(line),
     unmatched: unmatched.map(({ code, name, theirs }) => ({ code, name, theirs: String(theirs) })),
     pairs: otherWayRound(differences).map(([first, second]) => [first.code!, second.code!]),
+  };
+}
+
+export function gstComparisonAnswer({ period, currency, differences, items, leftOut, unclaimed, unfiled, uncoded, waiting }: ComparedReturn): GstComparison {
+  const large = differences.some((difference) => !smallDifference(difference));
+  return {
+    period,
+    currency,
+    decimals: decimalsOf(currency)!,
+    differences: differences.map((difference) => ({
+      box: difference.box,
+      theirs: String(difference.theirs),
+      ours: String(difference.ours),
+      small: smallDifference(difference),
+    })),
+    items: large ? items.map(returnItem) : [],
+    leftOut: leftOut.map(returnItem),
+    unclaimed: unclaimed.map(returnItem),
+    unfiled,
+    uncoded,
+    waiting,
   };
 }

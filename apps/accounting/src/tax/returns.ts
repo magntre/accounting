@@ -7,7 +7,7 @@ import type { Database } from '../database/database.ts';
 import { today } from '../dates.ts';
 import type { Refused } from '../refusal.ts';
 import { books } from '../reports/reports.ts';
-import { countsOn, filedReturns, periodToPreview, supplyJoins } from './filed.ts';
+import { countsOn, filedReturns, periodToPreview, supplyJoins, unfiledPeriods } from './filed.ts';
 import { chosenPeriod, previewReturn, type Choice, type Preview, type TakeableDue } from './return-preview.ts';
 import { registration } from './settings.ts';
 import { writeOffStands } from './written-off.ts';
@@ -151,6 +151,15 @@ export async function returnAsItStands(database: Database, tenant: string, perio
     const unfiled = await duesBefore(client, tenant, preview.period.start);
     const uncoded = await uncodedLines(client, tenant, found.history[0].startsOn, preview.period.end);
     return { boxRules: found.country.tax.returnBoxes, preview, unfiled: unfiled.count, uncoded };
+  });
+}
+
+export async function periodsNotRecorded(database: Database, tenant: string, now: Date) {
+  return database.withTenant(tenant, async (client) => {
+    const found = await registration(client, tenant);
+    if ('refused' in found || !found.history.length) return [];
+    const zone = await client.query<{ zone: string }>('SELECT time_zone AS zone FROM books WHERE tenant_id = $1', [tenant]);
+    return unfiledPeriods(found, await filedReturns(client, tenant, found), today(zone.rows[0].zone, now));
   });
 }
 
