@@ -226,3 +226,26 @@ test('a preview already shown for these amounts is not asked for again', async (
   await store.look(invoice, 2);
   assert.equal(sent.length, 2);
 });
+
+test('the day a supplier’s credit note came in is planned and booked with, only when it differs from its date', async () => {
+  for (const [received, sent] of [['2026-08-03', '2026-08-03'], ['2026-07-31', undefined]] as const) {
+    const { api, sent: asked } = answering([200, plan], [200, bill('23000')], [200, {}]);
+    const store = new CreditNoteStore(api, 'purchases', note);
+    store.number.set('S-1');
+    store.date.set('2026-07-31');
+    store.received.set(received);
+    store.reason.set('Returned');
+    store.change(0, '115.00');
+    await store.check(invoice, 2);
+    assert.equal(await store.book(invoice, 2), 'done');
+    for (const each of [asked[0]!, asked[2]!]) assert.equal((each.body as { received?: string }).received, sent, `${each.url} ${received}`);
+  }
+});
+
+test('a sales credit note sends no day received', async () => {
+  const { api, sent } = answering([200, plan]);
+  const store = filled(api);
+  store.received.set('2026-08-03');
+  await store.look(invoice, 2);
+  assert.equal((sent[0]!.body as { received?: string }).received, undefined);
+});

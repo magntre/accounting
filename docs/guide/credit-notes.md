@@ -100,9 +100,10 @@ amount with GST for each line it credits. The page shows what will be booked, an
 says how much the supplier will owe you when the credit takes back money you have
 paid. **Book it** asks once more.
 
-A credit note on a bill in another currency is written in that currency. The
-page does not yet ask for the day a credit note reached you, so the books take it
-on the date of the credit note.
+A credit note on a bill in another currency is written in that currency. If it
+reached you later than its date, give **Day you received it**: the books take it
+on that day, and GST you give back is in the return for that day. Left empty, it
+is the date of the credit note.
 
 A credit takes what you have not paid first. What you owe drops by it, later
 payments claim only the GST that is left, and nothing already claimed changes.
