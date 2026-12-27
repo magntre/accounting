@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import type { BillDraftFields } from '../../../../../libs/api/src/routes.ts';
 import { ApiError, type Api } from '../api.ts';
-import { billFields, chargesGst, codesFor, currenciesFor, emptyBill, typedTotal, type BillText } from './bill-draft.ts';
+import { billFields, chargesGst, codesFor, currenciesFor, emptyBill, stillNeeded, textOf, typedTotal, type BillText } from './bill-draft.ts';
 import { BillFormStore, saveProblem } from './bill-form-state.ts';
 import type { Choices } from './repeat-draft.ts';
 
@@ -21,7 +22,7 @@ const typed: BillText = {
 };
 
 test('what is typed becomes a draft bill in its currency', () => {
-  assert.deepEqual(billFields(typed, choices, 2), {
+  assert.deepEqual(billFields(typed, 2, true), {
     supplier: 'Cloud Tools',
     number: 'CT-7',
     date: '2026-07-03',
@@ -33,13 +34,33 @@ test('what is typed becomes a draft bill in its currency', () => {
   });
 });
 
-test('what an approval would need is asked for before saving', () => {
-  const said = (change: Partial<BillText>) => billFields({ ...typed, ...change }, choices, 2);
-  assert.equal(said({ supplier: ' ' }), 'Say who the supplier is.');
-  assert.equal(said({ number: '' }), 'Write the number on the bill.');
-  assert.equal(said({ date: '' }), 'Say the date of the bill.');
-  assert.equal(said({ dueDate: '2026-07-02' }), 'The due date is before the bill date.');
-  assert.equal(said({ lines: [{ ...typed.lines[0]!, account: '' }] }), 'Line 1: choose an account.');
+test('an unfinished bill is kept as it is, and says what approval needs', () => {
+  const half: BillText = { ...typed, supplier: ' ', number: '', date: '', lines: [{ ...typed.lines[0]!, account: '', amount: '' }] };
+  assert.deepEqual(billFields(half, 2, true), {
+    supplier: null,
+    number: null,
+    date: null,
+    dueDate: null,
+    currency: 'USD',
+    reference: null,
+    note: null,
+    lines: [{ description: null, account: null, amount: null, taxCode: 'outside', tax: null }],
+  });
+  assert.deepEqual(stillNeeded(half, choices, 2), ['the supplier', 'the bill number', 'the bill date', 'an account and an amount on line 1']);
+  assert.deepEqual(stillNeeded(typed, choices, 2), []);
+  assert.equal(billFields(emptyBill('NZD'), 2, true), 'Write something from the bill first.');
+  assert.equal(billFields({ ...typed, dueDate: '2026-07-02' }, 2, true), 'The due date is before the bill date.');
+  for (const amount of ['ten', '10,000,000,000,000.00', '-10,000,000,000,000.00'])
+    assert.match(billFields({ ...typed, lines: [{ ...typed.lines[0]!, amount }] }, 2, true) as string, /^Line 1: the amount cannot be read/);
+});
+
+test('a saved draft goes into the form and back unchanged', () => {
+  const line = { description: 'Seats', account: '6100', amount: '120050', taxCode: 'standard_purchase', tax: '150' };
+  const stored: BillDraftFields = { supplier: 'Cloud Tools', number: 'CT-7', date: '2026-07-03', dueDate: '2026-07-20', currency: null, reference: 'PO 4', note: 'Yearly', lines: [line] };
+  const text = textOf({ id: 'd1', revision: 3, ...stored }, 'NZD', 2);
+  assert.deepEqual(billFields(text, 2, true), { ...stored, currency: 'NZD' });
+  assert.deepEqual((billFields(text, 2, false) as BillDraftFields).lines, [{ ...line, taxCode: null, tax: null }]);
+  assert.deepEqual(stillNeeded({ ...text, lines: [{ ...text.lines[0]!, amount: '0' }] }, choices, 2), ['an amount on line 1']);
 });
 
 test('a foreign bill lists the codes without New Zealand GST first', () => {
@@ -107,7 +128,7 @@ test('saving sends one draft under one id, and says what stopped it', async () =
   const store = new BillFormStore(server, 'id-1');
   await store.load(books);
   assert.equal(await store.save(), null);
-  assert.deepEqual(store.saving(), { kind: 'writing', problem: 'Say who the supplier is.' });
+  assert.deepEqual(store.saving(), { kind: 'writing', problem: 'Write something from the bill first.' });
   await store.supplier('A');
   store.change({ number: '7' });
   await store.date('2026-07-03');
@@ -122,4 +143,68 @@ test('saving sends one draft under one id, and says what stopped it', async () =
   assert.equal(await store.save(), 'id-1');
   assert.deepEqual(asked.filter(({ path }) => path === '/api/purchases/drafts').map(({ body }) => (body as { id: string }).id), ['id-1', 'id-1', 'id-1']);
   assert.match(saveProblem(new ApiError(409, 'conflict', '')), /saved already/);
+});
+
+test('a draft changed meanwhile is shown anew and not overwritten', async () => {
+  let revision = 1;
+  const { asked, api: server } = api((path, body) => {
+    if (path.startsWith('/api/journals/choices')) return choices;
+    const stored = billFields(typed, 2, true) as BillDraftFields;
+    if (!body) return { id: 'd1', revision, ...stored, number: `CT-${revision}`, repeated: false };
+    if ((body as { revision: number }).revision !== revision) throw new ApiError(409, 'conflict', '');
+    return { id: 'd1', revision: revision + 1, ...stored };
+  });
+  const store = new BillFormStore(server, 'd1', true);
+  await store.load(books);
+  store.change({ note: 'mine' });
+  revision = 2;
+  assert.equal(await store.save(), null);
+  assert.equal(store.text().number, 'CT-2');
+  assert.equal(store.text().note, '');
+  assert.match((store.saving() as { problem: string }).problem, /was changed while you were here/);
+  assert.equal(await store.save(), 'd1');
+  assert.deepEqual(asked.filter(({ body }) => body).map(({ body }) => (body as { revision: number }).revision), [1, 2]);
+});
+
+test('a draft’s stored tax goes when the currency changes, and a draft that is gone closes the form', async () => {
+  let gone = false;
+  const { api: server } = api((path, body) => {
+    if (path.startsWith('/api/journals/choices')) return choices;
+    if (gone) throw new ApiError(404, 'not_found', '');
+    const stored = billFields(typed, 2, true) as BillDraftFields;
+    return { id: 'd1', revision: 1, ...stored, lines: [{ ...stored.lines[0]!, tax: '150' }], repeated: false, ...(body as object) };
+  });
+  const store = new BillFormStore(server, 'd1', true);
+  await store.load(books);
+  store.change({ note: 'kept' });
+  assert.equal(store.text().lines[0]!.tax, '150');
+  store.change({ currency: 'EUR' });
+  assert.equal(store.text().lines[0]!.tax, null);
+  gone = true;
+  assert.equal(await store.save(), null);
+  assert.equal(store.opened().kind, 'closed');
+  await store.load(books);
+  assert.equal(store.opened().kind, 'closed');
+});
+
+test('a draft that cannot be read again, or is in an unknown currency, saves nothing', async () => {
+  let saved = false;
+  let currency = 'USD';
+  const { api: server } = api((path, body) => {
+    if (path.startsWith('/api/journals/choices')) return choices;
+    if (body) {
+      saved = true;
+      throw new ApiError(409, 'conflict', '');
+    }
+    if (saved) throw new ApiError(503, 'unavailable', '');
+    return { id: 'd1', revision: 1, ...(billFields(typed, 2, true) as BillDraftFields), currency, repeated: false };
+  });
+  const store = new BillFormStore(server, 'd1', true);
+  await store.load(books);
+  assert.equal(await store.save(), null);
+  assert.match((store.saving() as { problem: string }).problem, /Nothing was saved/);
+  saved = false;
+  currency = 'JPY';
+  await store.load(books);
+  assert.equal(store.opened().kind, 'closed');
 });

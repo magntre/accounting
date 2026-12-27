@@ -38,3 +38,6 @@ label {
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
+.bar a {
+  align-self: center;
+}
