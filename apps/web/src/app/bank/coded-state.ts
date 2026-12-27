@@ -1,6 +1,6 @@
 import { signal } from '@angular/core';
 import { ApiError, type Api } from '../api.ts';
-import { checkCodingUndo, lineCoding, recordCodingSupplyInfo, undoCoding, type Coding, type Moved } from './coding-api.ts';
+import { checkCodingUndo, lineCoding, recordCodingSupplyInfo, undoCoding, withdrawCodingSupplyInfo, type Coding, type Moved } from './coding-api.ts';
 import { undoProblems } from './coding-texts.ts';
 
 export type CodedState =
@@ -42,6 +42,8 @@ export class CodedStore {
   }
 
   readonly holdTaxInvoice = (heldOn: string): Promise<void> => recordCodingSupplyInfo(this.#api, this.#line, this.#key, heldOn);
+
+  readonly withdrawTaxInvoice = (): Promise<void> => withdrawCodingSupplyInfo(this.#api, this.#line, this.#key);
 
   async takeBack(): Promise<void> {
     const now = this.#state();

@@ -6,7 +6,7 @@ import { focusHeading } from '../../../../../libs/web/src/focus.ts';
 import { ApiError } from '../api.ts';
 import { today } from '../reports/report-texts.ts';
 import { API, SESSION } from '../services.ts';
-import { recordSupplyInfo, oneDocument, type Kind } from './documents-api.ts';
+import { recordSupplyInfo, withdrawSupplyInfo, oneDocument, type Kind } from './documents-api.ts';
 import { documentView, heldBack, invoiceAt, waitingForLedger } from './document-view.ts';
 import { FilePanelComponent } from './file-panel.component.ts';
 import { FilesLinkComponent } from './files-link.component.ts';
@@ -17,6 +17,7 @@ import { RefundComponent } from './refund.component.ts';
 import { TaxInvoiceComponent } from './tax-invoice.component.ts';
 import { claimedWhen } from './tax-invoice-state.ts';
 import { TakeBackComponent } from './take-back.component.ts';
+import { NotHeldComponent } from './not-held.component.ts';
 import { UndoCreditComponent } from './undo-credit.component.ts';
 import { SetOffComponent } from './set-off.component.ts';
 import { creditSide, offeredSide, setOffCredit, setOffOffered } from './set-off-state.ts';
@@ -29,7 +30,7 @@ const lookAgainAfter = [1000, 2000, 4000, 8000, 16000];
 
 @Component({
   selector: 'app-document',
-  imports: [FilePanelComponent, FilesLinkComponent, NoticeComponent, PageComponent, PaidOtherComponent, RefundComponent, RouterLink, SetOffComponent, TakeBackComponent, TaxInvoiceComponent, UndoCreditComponent, VoidBillComponent, WriteOffComponent],
+  imports: [FilePanelComponent, FilesLinkComponent, NotHeldComponent, NoticeComponent, PageComponent, PaidOtherComponent, RefundComponent, RouterLink, SetOffComponent, TakeBackComponent, TaxInvoiceComponent, UndoCreditComponent, VoidBillComponent, WriteOffComponent],
   template: `
     @let shown = view();
     <app-page [heading]="shown?.title ?? words.one">
@@ -149,6 +150,12 @@ const lookAgainAfter = [1000, 2000, 4000, 8000, 16000];
               <div class="waiting">
                 <p class="muted">The GST on this bill is not claimed until you have its tax invoice.</p>
                 <app-tax-invoice what="bill" [save]="holdTaxInvoice" (done)="recorded($event)" />
+              </div>
+            }
+            @if (mayWithdraw()) {
+              <div class="waiting">
+                <p class="muted">Tax invoice: held</p>
+                <app-not-held what="bill" [save]="withdrawTaxInvoice" (done)="withdrawn()" />
               </div>
             }
             @if (shown.left; as left) {
@@ -415,6 +422,15 @@ export class DocumentComponent {
   }
 
   protected readonly holdTaxInvoice = (heldOn: string) => recordSupplyInfo(this.#api, this.id(), heldOn);
+
+  protected readonly mayWithdraw = computed(() => this.document.hasValue() && this.document.value().actions.includes('withdraw_supply_information'));
+
+  protected readonly withdrawTaxInvoice = () => withdrawSupplyInfo(this.#api, this.id());
+
+  protected withdrawn(): void {
+    this.received.set('');
+    this.changedNow();
+  }
 
   protected recorded(heldOn: string): void {
     const now = this.#session.state();

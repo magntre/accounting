@@ -52,6 +52,10 @@ export async function recordSupplyInfo(api: Api, bill: string, heldOn: string): 
   await api.post(atBill(routes.billSupplyInfo, bill), asked);
 }
 
+export async function withdrawSupplyInfo(api: Api, bill: string): Promise<void> {
+  await api.post(atBill(routes.billSupplyInfoWithdraw, bill), {});
+}
+
 export async function payOther(api: Api, id: string, paid: { id: string; date: string; account: string; amount: string }, bookOn?: string): Promise<void> {
   await api.post(`${atBill(routes.purchaseBillPaidOther, id)}${onDay(bookOn)}`, paid);
 }
