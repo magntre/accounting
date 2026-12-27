@@ -44,6 +44,7 @@ test('a trial balance of the old system is compared and its causes lead to their
   await page.route('**/api/reports/compare', (route) => route.fulfill({ json: { matching: null, accounts } }));
   await page.route('**/api/reports/compare/matching', (route) => route.fulfill({ json: route.request().postDataJSON() }));
   await page.route('**/api/reports/compare?*', (route) => route.fulfill({ json: answer }));
+  await page.route('**/api/reports/compare/gst-return', (route) => route.fulfill({ json: { periods: [] } }));
   await page.goto('/reports/compare');
   await page.getByLabel('Trial balance to the end of').fill('2026-03-31');
   await page.getByLabel('Their trial balance').setInputFiles({ name: 'trial-balance.csv', mimeType: 'text/csv', buffer: Buffer.from(file) });
@@ -76,4 +77,49 @@ test('a trial balance of the old system is compared and its causes lead to their
   await page.getByLabel('Their trial balance').setInputFiles({ name: 'new-account.csv', mimeType: 'text/csv', buffer: Buffer.from(`${file}\nZ1,New thing,1.00,`) });
   await expect(page.getByText('New in this file, with no account here: Z1 New thing.')).toBeVisible();
   await expect(page.getByLabel('Account code column')).toBeVisible();
+});
+
+const money = (amount: string) => ({ amount, currency: 'NZD' });
+const period = (start: string, end: string, due: string) => ({ start, end, due });
+const ended = period('2025-10-01', '2026-03-31', '2026-05-07');
+
+const gst = {
+  period: ended,
+  currency: 'NZD',
+  decimals: 2,
+  differences: [
+    { box: '5', theirs: '1150000', ours: '1161500', small: false },
+    { box: '15', theirs: '142500', ours: '142502', small: true },
+  ],
+  items: [{ id: 's1', date: '2026-03-02', code: 'standard_sale', net: money('10000'), tax: money('1500'), gross: money('11500'), bankLineId: null, document: { id: 'i1', kind: 'invoice', number: 'INV-1042', party: 'Harbour Cafe' }, description: null }],
+  leftOut: [],
+  unclaimed: [],
+  unfiled: 0,
+  uncoded: 2,
+  waiting: 0,
+};
+
+test('the boxes of the old GST return are compared over a period that has ended', async ({ page }) => {
+  await page.route('**/api/session', (route) => route.fulfill({ json: { user: { name: 'Robin Vale' }, businessName: 'Kowhai Joinery', currency: 'NZD', decimals: 2, timeZone: 'Pacific/Auckland' } }));
+  await page.route('**/api/reports/compare', (route) => route.fulfill({ json: { matching: null, accounts } }));
+  const asked: unknown[] = [];
+  await page.route('**/api/reports/compare/gst-return', (route) => {
+    if (route.request().method() === 'GET') return route.fulfill({ json: { periods: [period('2099-04-01', '2099-09-30', '2099-10-28'), ended] } });
+    asked.push(route.request().postDataJSON());
+    return route.fulfill({ json: gst });
+  });
+  await page.goto('/reports/compare');
+  await expect(page.getByLabel('GST period')).toHaveValue(ended.end);
+  await page.getByLabel(/Box 5:/).fill('11,500.00');
+  await page.getByLabel(/Box 11:/).fill('575');
+  await page.getByLabel(/Box 15:/).fill('1425.00');
+  expect(await accessibilityFaults(page)).toEqual([]);
+  await page.getByRole('button', { name: 'Compare the return' }).click();
+  await expect(page.getByRole('row', { name: /^5 Sales and income/ })).toContainText('115.00');
+  await expect(page.getByText('invoice INV-1042, Harbour Cafe')).toBeVisible();
+  await expect(page.getByText('2 bank lines up to 31 Mar 2026 not coded')).toBeVisible();
+  expect(asked).toEqual([{ periodEnd: ended.end, boxes: '5=11500.00,11=575,15=1425.00' }]);
+  expect(await accessibilityFaults(page)).toEqual([]);
+  await page.getByLabel(/Box 5:/).fill('11,000.00');
+  await expect(page.getByRole('heading', { name: 'Boxes that differ' })).toBeHidden();
 });

@@ -75,11 +75,14 @@ says how many there are.
 
 ## The GST return
 
-The GST return is compared by command only; the page does not do it yet.
-Once for each return period, type the boxes of the old system's return and ask
-for them beside ours. Give boxes 5, 11 and 15. Boxes 6, 9 and 13 count as zero
-if you leave them out. The calculated boxes 7, 8, 10, 12 and 14 are compared
-only if you give them. A refund in box 15 has a minus.
+Once for each return period, under GST return lower on the same page, choose the
+period and type the boxes of the old system's return. Give boxes 5, 11 and 15.
+Boxes 6, 9 and 13 count as zero if you leave them out. The calculated boxes 7, 8,
+10, 12 and 14 sit under Calculated boxes and are compared only if you give them.
+A refund in box 15 has a minus.
+The periods offered are those not recorded as filed here, up to the one now
+running; the page starts at the latest that has ended. The person who runs the
+server can also compare with a [command](../operator/parallel-run.md).
 
 Our figures are those a [preview](gst-return.md) would show now before you
 choose anything about earlier items. You cannot choose them here: one that a
@@ -87,9 +90,14 @@ preview leaves to you is listed as not in our boxes. No preview is kept and
 nothing is recorded. A period already recorded as filed here is
 refused.
 
+After a supplier's credit note moves money you had already paid from one bill line
+to another, box 11 counts that money twice, as
+[credit notes](credit-notes.md#a-suppliers-credit-note) explains. Look for one
+when box 11 differs from your old system's.
+
 Each box that differs is listed; those out by five cents or less are set apart.
 When one differs by more, the entries in our boxes follow, each with its date, tax code, amount
 and GST, to set beside the old system's list. Whether or not a box differs, the
 answer says what our boxes leave out, when there is any:
 bank lines not coded, earlier entries in no recorded return, bookings not yet in
-the ledger, and purchases without supply information.
+the ledger, and purchases with GST not claimed for want of supply information.
