@@ -44,8 +44,10 @@ credit. It covers the dates shown and has no opening balances: download the
 before relying on it: it says if the figures are not final, if something is still
 waiting to be booked, and that the accounts were read one after another.
 
-A file holds at most 10,000 lines. For more, show shorter dates and download
-each in turn.
+A large file takes a while: the link says **Preparing the file…** until it
+arrives. A file holds at most 250,000 lines, and so do the downloaded entries of
+an account. For more, show shorter dates and download each in turn. If a file
+cannot be made, the page says why.
 
 ## Closed books
 

@@ -76,10 +76,9 @@ test('a balance before the range that keeps changing is read again and said', as
   assert.equal(found.changed, true);
 });
 
-test('lines alone, or an account the ledger does not hold, read no balance', async () => {
+test('a further page, or an account the ledger does not hold, read no balance', async () => {
   assert.deepEqual(await asked([], { code: '200' }), { dates: [], sides: [[], []], changed: false });
-  for (const given of [{ linesOnly: true }, { page: 'next' }])
-    assert.deepEqual(await asked([], given), { dates: [], sides: [null, null], changed: false });
+  assert.deepEqual(await asked([], { page: 'next' }), { dates: [], sides: [null, null], changed: false });
 });
 
 test('the lines of an account the ledger cannot sum are still listed, without balances', async () => {

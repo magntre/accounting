@@ -64,21 +64,37 @@ export class Api {
     await this.call('DELETE', `/${signInRoutes.session}`);
   }
 
-  protected async call(method: string, path: string, body?: object | Blob, extra: Record<string, string> = {}, wait?: number): Promise<unknown> {
-    const file = body instanceof Blob;
-    const headers: Record<string, string> = method === 'GET' ? {} : { 'Content-Type': file ? 'text/csv' : 'application/json', ...extra };
-    let response: Response;
+  async file(path: string, wait: number): Promise<Blob> {
+    const response = await this.#reach(path, { method: 'GET' }, wait);
+    if (!response.ok) throw this.#failure(response.status, await response.json().catch(() => undefined));
+    return response.blob().catch(() => {
+      throw new ApiError(0, 'unreachable', '');
+    });
+  }
+
+  async #reach(path: string, init: RequestInit, wait: number): Promise<Response> {
     try {
-      response = await this.#send(path, { method, headers, body: file ? body : body && JSON.stringify(body), credentials: 'same-origin', signal: AbortSignal.timeout(wait ?? (file ? uploading : patience)) });
+      return await this.#send(path, { ...init, credentials: 'same-origin', signal: AbortSignal.timeout(wait) });
     } catch {
       throw new ApiError(0, 'unreachable', '');
     }
+  }
+
+  #failure(status: number, value: unknown): ApiError {
+    if (status === 401) this.onUnauthorized();
+    const error = (value as Partial<ErrorBody> | undefined)?.error;
+    return new ApiError(status, error?.code ?? 'unknown', error?.requestId ?? '', Array.isArray(error?.details) ? error.details : []);
+  }
+
+  protected async call(method: string, path: string, body?: object | Blob, extra: Record<string, string> = {}, wait?: number): Promise<unknown> {
+    const file = body instanceof Blob;
+    const headers: Record<string, string> = method === 'GET' ? {} : { 'Content-Type': file ? 'text/csv' : 'application/json', ...extra };
+    const sent = { method, headers, body: file ? body : body && JSON.stringify(body) };
+    const response = await this.#reach(path, sent, wait ?? (file ? uploading : patience));
     const value: unknown = response.status === 204 ? undefined : await response.json().catch(() => undefined);
     if (response.ok && response.status === 204) return undefined;
     if (response.ok && typeof value === 'object' && value !== null) return value;
     if (response.ok) throw badAnswer();
-    if (response.status === 401) this.onUnauthorized();
-    const error = (value as Partial<ErrorBody> | undefined)?.error;
-    throw new ApiError(response.status, error?.code ?? 'unknown', error?.requestId ?? '', Array.isArray(error?.details) ? error.details : []);
+    throw this.#failure(response.status, value);
   }
 }
