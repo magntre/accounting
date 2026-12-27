@@ -25,7 +25,7 @@ const page = 200;
               {{ entry.what }}
               <span class="muted">{{ entry.kind }}</span>
               @if (entry.bill) {
-                <a class="no-print" [routerLink]="['/purchases/bills', entry.bill]">I have the tax invoice now</a>
+                <a class="no-print" [routerLink]="['/purchases/bills', entry.bill]">I have the tax invoice for this bill</a>
               }
             </td>
             <td role="cell" class="amount">{{ entry.amount }}</td>

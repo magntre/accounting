@@ -28,9 +28,10 @@ the bill under **Purchases**, then **Bills**, and press **Paid another way**.
    while the table is being worked out.
 
 The payment is listed on the bill as **Other money**. **Take back** beside it
-undoes it: the bill is owed again and the books get a reversing entry. If the
-day is in a closed period, the page offers the first open day instead and the
-button says so. When the button changes to a later day after you pressed it,
+undoes it: the bill is owed again and the books get a reversing entry. It cannot
+be done while GST the payment counts is written off or adjusted by a credit note;
+where that leaves nothing to take back, the page says so. If the day is in a
+closed period, the page offers the first open day instead and the button says so. When the button changes to a later day after you pressed it,
 the cursor moves to **Cancel** or **Keep it**, so pressing Enter again books
 nothing.
 
@@ -46,10 +47,10 @@ a bank line.
 
 GST on a bill stays out of your returns while you do not hold its tax invoice
 (the law calls what it shows "supply information"). When you get it, open the
-bill, choose **I have the tax invoice now**, give the day you got it and choose
-**Record it**. Attaching the file does not record it. A recording made by mistake
-can be taken back while no return holds the GST, so far only through the API:
-there is no button for it yet.
+bill, choose **I have the tax invoice for this bill**, give the day you got it and
+choose **Record it**. Attaching the file does not record it. A recording made by
+mistake can be taken back while no return holds the GST, so far only through the
+API: there is no button for it yet.
 
 The GST is claimed in the return that holds the later of that day and the
 payment. If that return is already recorded as filed, the GST goes into a later
@@ -70,6 +71,9 @@ until the ledger has taken its undo.
 The bill says when a write-off, or its undo, is still on its way to the ledger.
 If the ledger did not take a write-off, the bill says so with the reason, and the
 GST is not written off.
+
+The books may take a moment to confirm a write-off or its undo. The page says
+so and looks again by itself for about half a minute; after that, load it again.
 
 Only an owner can write off GST. It cannot be done once a return recorded as
 filed holds the GST: that needs an amendment.

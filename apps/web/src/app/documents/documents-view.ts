@@ -8,6 +8,8 @@ export const pageWords = {
   purchases: { heading: 'Bills', one: 'Bill', many: 'bills', party: 'Supplier', leads: { open: 'Bills still to pay, or with a payment that is not in the books.', paid: 'Bills with nothing left to pay.', all: 'All your bills.' } },
 };
 
+export const creditOwed = { sales: 'You owe the customer', purchases: 'Supplier owes you' };
+
 export const showWords: Record<DocumentShow, string> = { open: 'Open', paid: 'Paid', all: 'All' };
 
 export function askedFor(show: unknown, search: unknown): Asked {
@@ -51,7 +53,7 @@ export function documentLine(row: DocumentRow, kind: Kind, { currency, today }: 
     dueDay,
     overdue,
     late: late > 0,
-    overpaid: owing < 0n,
+    over: owing < 0n ? (BigInt(row.credited.amount) > 0n ? creditOwed[kind] : 'Overpaid') : '',
     notBooked: BigInt(row.notBooked.amount) === 0n ? '' : `${money(row.notBooked, row.decimals, currency)} of payments is not in the books.`,
     total: money(row.total, row.decimals, currency),
     owing: money(row.owing, row.decimals, currency),
