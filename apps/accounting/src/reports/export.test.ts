@@ -162,3 +162,16 @@ test('a report inside a close says so, after what it still waits for', () => {
     ',,,,,,1 posting up to this date was refused by the ledger; not final: the ledger can still take entries for this period; the books are closed through 2026-09-30; an owner can reopen them',
   );
 });
+
+test('an owed document with no due date says that its age is counted from its date', () => {
+  const owing = { currency: 'NZD', date: '2026-07-01', age: 'to30', owing: money('100'), notBooked: money('0') };
+  const documents = [{ ...owing, number: 'INV-1', dueDate: '2026-07-20' }, { ...owing, number: 'INV-2', dueDate: null }];
+  const side = { contacts: [{ name: 'Example Ltd', documents }], totals: [], control: [] };
+  const none = { contacts: [], totals: [], control: [] };
+  const waiting = { count: 1, postings: [held('pending')] };
+  const owed = { unsettled: waiting, final: true, oneMoment: true, receivable: side, payable: none } as unknown as Owed;
+  const note = '1 posting up to this date is waiting to be booked in the ledger';
+  const [, dated, undated] = owedCsv(owed).split('\r\n');
+  assert.ok(dated!.endsWith(`,1.00,0.00,${note}`), dated);
+  assert.ok(undated!.endsWith(`,1.00,0.00,"no due date, so its age is counted from its date; ${note}"`), undated);
+});

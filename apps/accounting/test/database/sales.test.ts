@@ -377,7 +377,7 @@ test('an invoice and its payments are recorded once, and a number or a payment i
   const rows = await server.withTenant(tenant, async (client) => (await client.query(openOn, [tenant, '2026-08-01'])).rows);
   const owedOf = (some: typeof rows) => String(some.reduce((sum, { total, paid }) => sum + BigInt(total) - BigInt(paid), 0n));
   const invoices = rows.filter(({ kind }) => kind === 'invoice');
-  const lateOn = (at: string) => invoices.filter(({ date, dueDate }) => (dueDate ?? date) < at);
+  const lateOn = (at: string) => invoices.filter(({ dueDate }) => dueDate !== null && dueDate < at);
   const late = lateOn('2026-08-01');
   const summary = await owedSummary(server, tenant, (permission) => permission === 'sales.read', new Date('2026-08-01T00:00:00Z'));
   assert.ok('date' in summary && late.length > 0);
@@ -395,10 +395,11 @@ test('an invoice and its payments are recorded once, and a number or a payment i
   await server.withTenant(neighbour, async (client) => {
     await client.query(`INSERT INTO books VALUES ($1, 'ledger', 'NZ', 'NZD', 'Pacific/Auckland')`, [neighbour]);
     await client.query(`INSERT INTO accounts (tenant_id, id, code, name, type) VALUES ($1, $2, '200', 'x', 'income')`, [neighbour, account]);
-    for (const [number, date, gross] of [['N-1', '2026-07-01', 11500], ['N-2', '2026-08-01', 100]] as const) {
+    const theirDocuments = [['N-1', '2026-07-01', '2026-07-20', 11500], ['N-2', '2026-07-01', null, 100]] as const;
+    for (const [number, date, due, gross] of theirDocuments) {
       const document = randomUUID();
-      await client.query(`INSERT INTO documents (tenant_id, id, kind, number, party, document_date, currency)
-        VALUES ($1, $2, 'invoice', $3, 'Example Ltd', $4, 'NZD')`, [neighbour, document, number, date]);
+      await client.query(`INSERT INTO documents (tenant_id, id, kind, number, party, document_date, currency, due_date)
+        VALUES ($1, $2, 'invoice', $3, 'Example Ltd', $4, 'NZD', $5)`, [neighbour, document, number, date, due]);
       await client.query(`INSERT INTO document_lines (tenant_id, document_id, position, account_id, net, tax, gross)
         VALUES ($1, $2, 1, $3, $4, 0, $4)`, [neighbour, document, account, gross]);
     }

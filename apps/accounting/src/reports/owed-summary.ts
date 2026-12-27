@@ -16,9 +16,11 @@ export type Summed = {
   overdue: string;
 };
 
+const overdue = `"dueDate"::date < $2`;
+
 export const summedOn = `SELECT kind, currency, count(*)::int AS count, sum(total::numeric - paid::numeric)::text AS owing,
-    count(*) FILTER (WHERE coalesce("dueDate", date)::date < $2)::int AS "overdueCount",
-    coalesce(sum(total::numeric - paid::numeric) FILTER (WHERE coalesce("dueDate", date)::date < $2), 0)::text AS overdue
+    count(*) FILTER (WHERE ${overdue})::int AS "overdueCount",
+    coalesce(sum(total::numeric - paid::numeric) FILTER (WHERE ${overdue}), 0)::text AS overdue
   FROM (${everyOpenOn}) open GROUP BY kind, currency ORDER BY kind, currency`;
 
 export function summarySide(kind: Kind, rows: Summed[]): OwedSummarySide {

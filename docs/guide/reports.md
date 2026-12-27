@@ -23,6 +23,10 @@ after ticking.
 In the first three reports, choose an account's name to see the entries behind
 its figure.
 
+Something with no due date is owed but never counted as overdue. **Owed by age**
+still needs a place for it, so it ages it from its own date, and the downloaded
+file says so in the note of its row.
+
 ## Closed books
 
 A report whose last day is within [closed books](closing-the-books.md) says
