@@ -107,6 +107,12 @@ test('a tax invoice got later is sent with the key of the coding', async () => {
   assert.deepEqual(sent.at(-1), ['/api/bank/lines/b/coding/supply-info', { key: 'bank:b:1', heldOn: '2026-07-31' }]);
 });
 
+test('a tax invoice marked held by mistake is withdrawn with the key of the coding', async () => {
+  const { store, sent } = await opened([coding()]);
+  await store.withdrawTaxInvoice();
+  assert.deepEqual(sent.at(-1), ['/api/bank/lines/b/coding/supply-info/withdraw', { key: 'bank:b:1' }]);
+});
+
 test('money that cannot be taken back or booked is explained in words, not in codes', () => {
   const refused = (code: string) => undoProblems(new ApiError(409, 'refused', 'r', [{ code }]))[0]!;
   for (const code of ['no_rate', 'no_role', 'unsettled', 'overdrawn', 'too_large', 'spent', 'refunded']) assert.doesNotMatch(refused(code), /the books do not take this/i, code);
