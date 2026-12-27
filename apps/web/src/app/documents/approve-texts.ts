@@ -4,12 +4,12 @@ import type { ApiError } from '../api.ts';
 import type { BillPlan } from './drafts-api.ts';
 
 export type Twice = { text: string; bill?: string };
-export type NotApproved = { changed: boolean; said: string[]; twice: Twice[] };
+export type NotApproved = { changed: boolean; said: string[]; twice: Twice[]; unrated?: true };
 export type Looked = { readonly currency: string | null; readonly dated: string };
 export type Preview =
   | { readonly kind: 'asking' | 'changed' }
   | { readonly kind: 'failed'; readonly reference: string }
-  | { readonly kind: 'refused'; readonly said: string[] }
+  | { readonly kind: 'refused'; readonly said: string[]; readonly unrated?: true }
   | { readonly kind: 'ready'; readonly plan: BillPlan };
 
 const words: Readonly<Record<string, readonly [whole: string, line?: string]>> = {
@@ -46,7 +46,7 @@ const likely: Readonly<Record<string, string>> = {
 };
 
 function sentence({ code, row, column }: ErrorDetail, { currency, dated }: Looked): string {
-  if (code === 'no_rate') return `There is no exchange rate for ${currency} on ${dated}. An administrator loads the rates.`;
+  if (code === 'no_rate') return `There is no exchange rate for ${currency} on ${dated}. An owner adds the rates.`;
   if (code === 'not-built' && column === 'currency') {
     return `A bill in ${currency} cannot be booked. Bills in EUR, USD and the currency of your books can.`;
   }
@@ -63,7 +63,8 @@ export function notApproved(error: ApiError, looked: Looked): NotApproved {
     if (error.details.every(asks)) {
       return { ...nothing, twice: error.details.map(({ code, value }) => ({ text: likely[code]!, ...(code === 'likely_bill' && { bill: value }) })) };
     }
-    return { ...nothing, said: [...new Set(error.details.filter((detail) => !asks(detail)).map((detail) => sentence(detail, looked)))] };
+    const said = [...new Set(error.details.filter((detail) => !asks(detail)).map((detail) => sentence(detail, looked)))];
+    return { ...nothing, said, ...(error.details.some(({ code }) => code === 'no_rate') && { unrated: true as const }) };
   }
   if (error.code === 'conflict') return { ...nothing, changed: true };
   if (error.code === 'too_large') return { ...nothing, said: [words['too_large']![0]] };
@@ -77,10 +78,14 @@ export const warned = (warnings: BillPlan['warnings']): Twice[] =>
 
 export const lockChanged = (error: ApiError) => error.details.some(({ code }) => code === 'period_locked' || code === 'book_on');
 
+export const rateToAdd = (unrated: boolean, { currency, date }: { currency: string | null; date: string | null }, mayRead: boolean) =>
+  unrated && mayRead ? { currency, date } : null;
+
 export function unplanned(error: ApiError, looked: Looked): Preview {
   if (!error.details.length && error.code === 'conflict') return { kind: 'changed' };
   if (!error.details.length && error.code !== 'too_large' && error.status !== 403) return { kind: 'failed', reference: error.requestId };
-  return { kind: 'refused', said: notApproved(error, looked).said };
+  const { said, unrated } = notApproved(error, looked);
+  return { kind: 'refused', said, ...(unrated && { unrated }) };
 }
 
 export function taxed({ net, tax }: BillPlan['tax'][number], home: string, decimals: number): string {

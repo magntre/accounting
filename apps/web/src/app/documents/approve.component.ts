@@ -1,8 +1,10 @@
 import { afterNextRender, Component, computed, ElementRef, inject, Injector, input, output, viewChild, type OnInit } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
+import { journalSession } from '../journals/session.ts';
 import { movedDay, movedWords } from '../moved-words.ts';
 import { API } from '../services.ts';
+import { rateToAdd } from './approve-texts.ts';
 import { ApproveStore } from './approve-state.ts';
 import type { BillDraft } from './drafts-api.ts';
 import { PreviewComponent } from './preview.component.ts';
@@ -58,6 +60,9 @@ import { chargesGst } from './bill-draft.ts';
         </app-notice>
       }
     }
+    @if (rateToAdd(); as wanted) {
+      <p><a routerLink="/settings/rates" [queryParams]="wanted">Add the rate</a></p>
+    }
     @if (store.refusal()?.twice?.length) {
       <label class="why">
         Why this is not the same purchase
@@ -109,6 +114,12 @@ export class ApproveDraftComponent implements OnInit {
   protected readonly dayOf = computed(() => {
     const shown = this.store.preview();
     return shown.kind === 'ready' ? shown.plan.date : undefined;
+  });
+  private readonly session = journalSession();
+  protected readonly rateToAdd = computed(() => {
+    const shown = this.store.preview();
+    const unrated = !!this.store.refusal()?.unrated || (shown.kind === 'refused' && !!shown.unrated);
+    return rateToAdd(unrated, this.draft(), this.session.may('rates.read'));
   });
   protected readonly taxed = computed(() => chargesGst(this.draft().lines));
 
