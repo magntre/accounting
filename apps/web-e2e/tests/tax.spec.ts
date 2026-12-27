@@ -11,7 +11,7 @@ test('a box of the GST return opens from the keyboard to what it is made of', as
   await expect(page.getByText('To pay: 1,475.96 NZD')).toBeVisible();
   await expect(page.getByText('HARBOUR HARDWARE 4471')).toBeHidden();
   await page.locator('summary').filter({ hasText: 'Purchases and expenses' }).press('Enter');
-  await expect(page.getByText('HARBOUR HARDWARE 4471')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'HARBOUR HARDWARE 4471' })).toHaveAttribute('href', '/bank/lines?account=1010&line=l1&show=all');
   await expect(page.locator('#main').getByText('Kowhai Joinery')).toBeHidden();
   await expect(page.getByLabel('Period ending')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Print' })).toBeVisible();

@@ -775,6 +775,7 @@ export type TaxReturnItem = {
   tax: Money;
   gross: Money;
   bankLineId: string | null;
+  bankAccountId?: string;
   description: string | null;
   document: { id: string; kind: string; number: string; party: string } | null;
   supplyWanted?: true;

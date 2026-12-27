@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Api, ApiError } from '../api.ts';
 import { boxNumbers, returnPreview } from './return-api.ts';
-import { returnProblem, returnView } from './return-view.ts';
+import { entryOf, returnProblem, returnView } from './return-view.ts';
 import type { TaxReturnItem, TaxReturnPreview } from '../../../../../libs/api/src/routes.ts';
 
 const money = (amount: string) => ({ amount, currency: 'NZD' });
@@ -154,6 +154,8 @@ test('the preview is asked for the period named, and a half answer or another pe
     { late: [{ period: {}, items: [] }] },
     { late: [{ period: { end: '2025-12-31' }, items: [{ ...item('a', 'standard_sale', '115', '15'), advice: 'include' }] }] },
     { late: [{ period: { end: '2025-12-31' }, items: [{ ...item('a', 'standard_sale', '115', '15'), advice: 'skip', included: false }] }] },
+    { lines: [item('a', 'standard_sale', '115', '15', { bankAccountId: 'a' })] },
+    { lines: [{ ...item('a', 'standard_sale', '115', '15', { bankLineId: 'l' }), bankAccountId: null }] },
   ]) {
     await assert.rejects(returnPreview(answering({ ...preview(), ...bad }), undefined), { code: 'bad_answer' });
   }
@@ -166,4 +168,12 @@ test('a refusal says what to do', () => {
   assert.match(refused('no_books'), /not set up/);
   assert.match(refused('not-built'), /is not built/);
   assert.match(refused('unknown-tax-code'), /tax code/);
+});
+
+test('leads from an entry coded on a bank line to that line', () => {
+  const money = { amount: '11500', currency: 'NZD' };
+  const coded: TaxReturnItem = { id: 'd', date: '2026-01-20', code: 'standard_sale', net: money, tax: money, gross: money, bankLineId: 'l', bankAccountId: 'a', description: 'Deposit', document: null };
+  assert.deepEqual(entryOf(coded, 2).line, { account: 'a', line: 'l', show: 'all' });
+  assert.equal(entryOf({ ...coded, document: { id: 'i', kind: 'invoice', number: '1', party: 'Invented Party' } }, 2).line, undefined);
+  assert.equal(entryOf({ ...coded, bankLineId: null, bankAccountId: undefined }, 2).line, undefined);
 });
