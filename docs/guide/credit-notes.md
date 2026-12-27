@@ -231,7 +231,8 @@ An owner of the books does it from the bill that was credited:
 3. Give the day of the set-off, not before the day you received the credit
    note and not after today, and the amount. It starts at the most that can be
    used.
-4. Check **What will be booked**, then press **Record the set-off**.
+4. Read which credit pays which bill, check **What will be booked**, then press
+   **Record the set-off**.
 
 Both bills are in your books' currency. Each lists the set-off under
 **Payments**, with a link to the other, and below zero on the credited one.
