@@ -76,7 +76,7 @@ export function sent(line: bigint, parts: readonly Entered[], decimals: number, 
       }
       const abroad = typedAmount(settles, foreignDecimals);
       if (abroad === undefined || abroad === 0n) return { row, field: 'settles' };
-      out.push({ ...paying, settles: wireAmount(signedAs(line, abroad), foreignDecimals) });
+      out.push({ ...paying, settles: wireAmount(signedAs(amount, abroad < 0n ? -abroad : abroad), foreignDecimals) });
       continue;
     }
     if (registered && tax === '') return { row, field: 'tax' };
