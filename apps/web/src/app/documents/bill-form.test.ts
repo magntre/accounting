@@ -4,7 +4,7 @@ import type { BillDraftFields } from '../../../../../libs/api/src/routes.ts';
 import { ApiError, type Api } from '../api.ts';
 import { billFields, chargesGst, codesFor, currenciesFor, emptyBill, stillNeeded, textOf, typedTotal, type BillText } from './bill-draft.ts';
 import { BillFormStore, saveProblem } from './bill-form-state.ts';
-import type { Choices } from './repeat-draft.ts';
+import { accountGroups, type Choices } from './repeat-draft.ts';
 
 const code = (name: string) => ({ code: name, label: name, direction: 'purchase' as const, supplyInfo: false, reasons: [] });
 const choices: Choices = {
@@ -207,4 +207,14 @@ test('a draft that cannot be read again, or is in an unknown currency, saves not
   currency = 'JPY';
   await store.load(books);
   assert.equal(store.opened().kind, 'closed');
+});
+
+test('a purchase offers costs and assets first and keeps the other accounts', () => {
+  const account = (code: string, type: string) => ({ code, name: code, type, role: null });
+  const groups = accountGroups([account('1500', 'asset'), account('4000', 'income'), account('6100', 'expense'), account('2000', 'liability')]);
+  assert.deepEqual(groups.map(({ label, accounts }) => [label, accounts.map(({ code }) => code)]), [
+    ['Costs and assets', ['1500', '6100']],
+    ['Other accounts', ['4000', '2000']],
+  ]);
+  assert.deepEqual(accountGroups([account('6100', 'expense')]).map(({ label }) => label), ['Costs and assets']);
 });

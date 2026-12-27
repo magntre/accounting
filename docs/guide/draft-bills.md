@@ -11,9 +11,10 @@ is not in any report or GST return.
    needed. As you write the supplier, the names you know are offered. For one
    with a bill already, a button fills in the account and GST code it used.
 3. Choose the currency: your books' own, US dollars or euros.
-4. For each line choose the account and, if the books have GST, the GST code, and
-   write the amount as it is on the bill, with any GST. **Add a line** for more
-   than one. The total is shown as you write.
+4. For each line choose the account (the accounts for costs and assets come first
+   in the list) and, if the books have GST, the GST code, and write the amount as
+   it is on the bill, with any GST. **Add a line** for more than one. The total is
+   shown as you write.
 5. Choose **Save and look at it**, or **Save draft** if your role does not let you
    approve bills.
 
