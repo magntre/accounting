@@ -912,6 +912,7 @@ export type BillPaymentPlan = {
   entry: EntryLineView[];
   tax: { row: number; code: string; net: Money; tax: Money; gross: Money }[];
   dueDay?: string;
+  warnings?: string[];
   moved?: Moved;
 };
 export type JournalSaved = { journal: JournalEntry };

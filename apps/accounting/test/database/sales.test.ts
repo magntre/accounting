@@ -11,7 +11,7 @@ import { claims, NOW_SECONDS, testKey } from '../../../../libs/platform-target/s
 import { Database } from '../../src/database/database.ts';
 import { loadMigrations, migrate } from '../../src/database/migrations.ts';
 import { addCredit } from '../../src/documents/credits.ts';
-import { refundThroughGateway, undoRefund } from '../../src/documents/paid-other.ts';
+import { planRefund, refundThroughGateway, undoRefund } from '../../src/documents/paid-other.ts';
 import { listItems, removeItem } from '../../src/documents/open-items.ts';
 import { dismissHeld, countHeld, listHeld, releaseHeld } from '../../src/invoices/held.ts';
 import { postingStore } from '../../src/outbox/store.ts';
@@ -832,6 +832,51 @@ test('foreign credits and a payment in any order leave nothing carried and no ta
       [{ net: 0, carried: 0 }],
     );
   }
+});
+
+test('a foreign refund through a gateway gives up what the gateway carried, in parts, and is taken back', async () => {
+  const account = randomUUID();
+  await inTenant(`INSERT INTO accounts (tenant_id, id, code, name, type, role)
+    VALUES ('${tenant}', '${account}', '641', 'x', 'asset', 'gateway_clearing')`);
+  await inTenant(`INSERT INTO gateways (tenant_id, gateway, currency, account_id, set_by, set_at)
+    VALUES ('${tenant}', 'shop', 'USD', '${account}', 'test', now())`);
+  const unfilled = randomUUID();
+  await inTenant(`INSERT INTO accounts (tenant_id, id, code, name, type, role)
+    VALUES ('${tenant}', '${unfilled}', '642', 'x', 'asset', 'gateway_clearing')`);
+  await inTenant(`INSERT INTO gateways (tenant_id, gateway, currency, account_id, set_by, set_at)
+    VALUES ('${tenant}', 'till', 'USD', '${unfilled}', 'test', now())`);
+  const sale = foreign('2026-07-14', '23000', '3000');
+  const paid = [{ ...wired('fx-back-p', '2026-07-16', '23000'), gateway: 'shop' }];
+  assert.equal((await send('fx-back', 'INV-FXB', paid, sale, '2026-07-16T00:00:00Z')).outcome, 'ACCEPTED');
+  await inTenant(`UPDATE postings SET state = 'booked', entry_id = id::text WHERE state = 'pending'`);
+  const { id } = await creditAbroad('INV-FXB', '2026-07-17', '6900');
+  const given = { by: { operator: 'test' }, now, maxAgeDays: 7 };
+  const back = (amount: string, code = '641') => ({ id: randomUUID(), date: '2026-07-18', account: code, amount });
+
+  const empty = await planRefund(server, tenant, id, back('3900', '642'), given);
+  assert.ok(empty && !('refused' in empty), JSON.stringify(empty));
+  assert.match(empty.warnings!.join(' '), /goes below zero/);
+  assert.deepEqual(empty.entry.filter(({ code }) => code === '498').map(({ side, amount }) => [side, amount.amount]), [['debit', '342']]);
+
+  const first = back('3000');
+  assert.deepEqual(await refundThroughGateway(server, null, tenant, id, first, given), { id: first.id });
+  assert.deepEqual(await refundThroughGateway(server, null, tenant, id, first, given), { id: first.id });
+  const rest = back('3900');
+  assert.deepEqual(await refundThroughGateway(server, null, tenant, id, rest, given), { id: rest.id });
+  const refunds = () => inTenant(`SELECT a.home_released::int AS released, m.foreign_amount::int AS foreign, m.home_amount::int AS home,
+      (SELECT sum(d.home_tax)::int FROM tax_dues d WHERE d.posting_id = k.posting_id) AS tax
+    FROM allocations a JOIN bank_matches k ON k.id = a.match_id JOIN money_movements m ON m.posting_id = k.posting_id
+    WHERE a.document_id = '${id}' AND k.id IN ('${first.id}', '${rest.id}') ORDER BY a.amount DESC`);
+  assert.deepEqual(await refunds(), [
+    { released: -5000, foreign: -3000, home: -5263, tax: -652 },
+    { released: -6500, foreign: -3900, home: -6842, tax: -848 },
+  ]);
+
+  await inTenant(`UPDATE postings SET state = 'booked', entry_id = id::text WHERE state = 'pending'`);
+  assert.deepEqual(await undoRefund(server, null, tenant, { document: id, payment: rest.id }, given), { id: rest.id });
+  const [left] = await inTenant(`SELECT sum(foreign_amount)::int AS foreign, sum(home_amount)::int AS home
+    FROM money_movements WHERE account_id = '${account}'`);
+  assert.deepEqual(left, { foreign: 20000, home: 35088 });
 });
 
 test('what a credit note takes off is not billed, paid or matched again', async () => {

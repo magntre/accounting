@@ -209,7 +209,7 @@ export const creditable = ({ currency, home, lines }: Creditable): boolean =>
   !unvalued({ currency, home, lines }) && lines.some((held) => held.gross > held.creditedGross);
 
 export const owedBack = ({ of, currency, home, paid, lines }: Creditable) =>
-  of === 'invoice' && currency === home && paid > total(lines.map((held) => held.gross - held.creditedGross));
+  of === 'invoice' && !unvalued({ currency, home, lines }) && paid > total(lines.map((held) => held.gross - held.creditedGross));
 
 export type Saved = 'saved' | 'unchanged';
 
