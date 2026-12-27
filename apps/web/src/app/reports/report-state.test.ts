@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Api, ApiError } from '../api.ts';
-import { figure, reportProblem, today } from './report-texts.ts';
+import { figure, reportProblem, standing, today, worthRetrying } from './report-texts.ts';
 import { ReportStore } from './report-state.ts';
 import { trialBalance, trialBalanceExport } from './reports-api.ts';
 
@@ -78,4 +78,25 @@ test('figures keep every digit, the day follows the time zone, and a failure say
   assert.equal(trialBalanceExport('2026-03-31'), '/api/reports/trial-balance/export?date=2026-03-31');
   assert.match(reportProblem(new ApiError(503, 'unavailable', '')), /did not answer in time/);
   assert.match(reportProblem(new ApiError(503, 'reports_not_set_up', '')), /not set up on this server/);
+});
+
+test('a day in closed books says so instead of saying the figures may change, and final stays the ledger lock', () => {
+  const open = { final: false, closedThrough: '2026-11-30' };
+  assert.equal(standing(open, '2026-11-30', 'day'), 'The books are closed through 30 Nov 2026. An owner can open them again.');
+  assert.equal(standing(open, '2026-12-01', 'day'), 'These figures may still change.');
+  const shut = 'The books are closed through 30 Nov 2026. An owner can open them again.';
+  const abroad = { ...open, converted: [{}], unconverted: [] };
+  assert.equal(standing(abroad, '2026-11-30', 'day'), `${shut} These figures may still change: a rate can be added or corrected later.`);
+  assert.equal(standing({ ...open, unconverted: [{}] }, '2026-11-30', 'day'), shut);
+  const imported = { ...abroad, imported: { amount: true, earlier: false, notAdded: false } };
+  assert.equal(standing(imported, '2026-11-30', 'day'), `${shut} These figures may still change: an import can be withdrawn.`);
+  assert.match(standing({ ...open, final: true }, '2026-11-30', 'day'), /^Final/);
+});
+
+test('trying again is not offered when the same request would be refused again', () => {
+  const retry = (status: number, code?: string) => worthRetrying(new ApiError(status, 'refused', '', code ? [{ code }] : []));
+  const hopeless = ['date', 'range', 'before_opening', 'opening_split', 'no_balance_date', 'no_books', 'no_account', 'too_large', 'too_many_months', 'too_large_for_months', 'no_months_in_imported_year'];
+  assert.deepEqual(hopeless.filter((code) => retry(422, code)), []);
+  assert.equal(worthRetrying(new ApiError(503, 'reports_not_set_up', '', [])), false);
+  assert.deepEqual([retry(403), retry(503), retry(0), retry(422, 'page_token')], [false, true, true, true]);
 });

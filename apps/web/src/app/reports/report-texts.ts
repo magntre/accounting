@@ -1,6 +1,6 @@
 import type { ApiError } from '../api.ts';
 import { formatDay, formatFigure } from '../../../../../libs/web/src/format.ts';
-import type { Money, Unsettled } from '../../../../../libs/api/src/routes.ts';
+import type { ImportedFigures, Money, Unsettled } from '../../../../../libs/api/src/routes.ts';
 
 export function figure(money: Money | null, decimals: number | null): string {
   return money ? formatFigure(money.amount, decimals ?? 0) : '';
@@ -31,12 +31,36 @@ export function periodAsked(from: string | undefined, to: string | undefined, fa
   return { from: dayAsked(from) ?? yearUpTo(end), to: end };
 }
 
-export function standing({ final }: { final: boolean }, of: 'day' | 'period'): string {
-  return final ? `Final: the ledger takes no more entries for this ${of}.` : 'These figures may still change.';
+type Closing = { closedThrough: string | null };
+
+const shutThrough = ({ closedThrough }: Closing, end: string) => (closedThrough !== null && end <= closedThrough ? closedThrough : null);
+
+const closedWords = (through: string) => `The books are closed through ${formatDay(through, 0)}. An owner can open them again.`;
+
+type Sources = { imported?: ImportedFigures; converted?: unknown[]; unconverted?: unknown[] };
+
+function movable({ imported, converted, unconverted = [] }: Sources): string {
+  if (imported?.amount || imported?.earlier) return 'an import can be withdrawn';
+  return converted && converted.length + unconverted.length > 0 ? 'a rate can be added or corrected later' : '';
 }
 
-export function closedNote({ closedThrough }: { closedThrough: string | null }): string {
-  return closedThrough ? `The books are closed through ${formatDay(closedThrough, 0)}. An owner can reopen them.` : '';
+export function standing(report: Closing & Sources & { final: boolean }, end: string, of: 'day' | 'period'): string {
+  if (report.final) return `Final: the ledger takes no more entries for this ${of}.`;
+  const through = shutThrough(report, end);
+  if (!through) return 'These figures may still change.';
+  const reason = movable(report);
+  return reason ? `${closedWords(through)} These figures may still change: ${reason}.` : closedWords(through);
+}
+
+export function closedNote(report: Closing & { final?: boolean }, end?: string): string {
+  const inTitle = end !== undefined && !report.final && shutThrough(report, end) !== null;
+  return report.closedThrough && !inTitle ? closedWords(report.closedThrough) : '';
+}
+
+const hopeless = ['date', 'range', 'before_opening', 'opening_split', 'no_balance_date', 'no_books', 'no_account', 'too_large', 'too_many_months', 'too_large_for_months', 'no_months_in_imported_year'];
+
+export function worthRetrying(error: ApiError): boolean {
+  return error.status !== 403 && error.code !== 'reports_not_set_up' && !error.details.some(({ code }) => hopeless.includes(code));
 }
 
 export function unsettledNotes({ count, postings }: Unsettled, where = 'these figures'): { refused: string; waiting: string } {

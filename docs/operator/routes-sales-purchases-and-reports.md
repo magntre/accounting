@@ -166,7 +166,9 @@ a comparison, `earlier` is the figure a year earlier and `change` is `amount`
 less `earlier`. Each income and expense
 account is shown on a report line, taken from its type, role or bank account
 until another is chosen;
-`GET /api/reports/lines` gives the keys and the type each fits. `grossProfit` is
+`GET /api/reports/lines` gives the keys and the type each fits. An account with the
+role `tax_pending` is on `tax_unpaid_debit` or `tax_unpaid_credit`, by the side
+of its balance, not on the lines of the tax account. `grossProfit` is
 the `sales` section less `direct_costs`, `netProfit` is that plus `other_income`
 less `expenses`, and `netProfitAfterTax` is that less `income_tax`. A currency
 other than the home currency is listed and left out of the totals, with

@@ -34,7 +34,7 @@ test('IR10 (March 2026): each box filled from accounts has its lines, and no tot
     24: 'other_expenses',
     30: 'receivables',
     31: 'bank',
-    32: 'other_current_assets tax_refundable current_account_asset',
+    32: 'other_current_assets tax_refundable tax_unpaid_debit current_account_asset',
     33: 'vehicles',
     34: 'plant',
     35: 'furniture',
@@ -48,7 +48,7 @@ test('IR10 (March 2026): each box filled from accounts has its lines, and no tot
     44: 'provisions',
     45: 'payables',
     46: 'current_loans',
-    47: 'other_current_liabilities tax_payable current_account_liability',
+    47: 'other_current_liabilities tax_payable tax_unpaid_credit current_account_liability',
     49: 'non_current_liabilities',
     51: 'equity dividends_paid drawings',
   });
@@ -82,8 +82,10 @@ test('IR10 guide, boxes 31, 32, 46 and 47: a balance that turns moves to a line 
     [
       'bank current_loans',
       'tax_refundable tax_payable',
+      'tax_unpaid_debit tax_unpaid_credit',
       'current_account_asset current_account_liability',
       'tax_payable tax_refundable',
+      'tax_unpaid_credit tax_unpaid_debit',
       'current_account_liability current_account_asset',
     ],
   );

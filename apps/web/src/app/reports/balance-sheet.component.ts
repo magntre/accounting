@@ -4,7 +4,7 @@ import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts
 import { API, SESSION } from '../services.ts';
 import { balanceSheetView } from './balance-sheet-view.ts';
 import { ReportStore } from './report-state.ts';
-import { dayAsked, reportProblem, today } from './report-texts.ts';
+import { dayAsked, reportProblem, today, worthRetrying } from './report-texts.ts';
 import { balanceSheet, balanceSheetExport, type SheetAsked } from './reports-api.ts';
 import { StatementComponent } from './statement.component.ts';
 import { BusinessNameComponent } from './business-name.component.ts';
@@ -35,11 +35,13 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
         @case ('failed') {
           <app-notice wrong>
             {{ problem(now.error) }}
-            @if (now.error.requestId) {
+            @if (now.error.requestId && worthRetrying(now.error)) {
               Reference: {{ now.error.requestId }}
             }
           </app-notice>
-          <p><button type="button" (click)="store.load(asked)">Try again</button></p>
+          @if (worthRetrying(now.error)) {
+            <p><button type="button" (click)="store.load(asked)">Try again</button></p>
+          }
         }
         @case ('ready') {
           @let view = shown()!;
@@ -86,6 +88,7 @@ export class BalanceSheetComponent implements OnChanges {
     return now.kind === 'ready' ? balanceSheetView(now.report, this.asked.compare) : undefined;
   });
   protected readonly problem = reportProblem;
+  protected readonly worthRetrying = worthRetrying;
   protected readonly file = balanceSheetExport;
   protected asked: SheetAsked = { date: '', compare: false };
 

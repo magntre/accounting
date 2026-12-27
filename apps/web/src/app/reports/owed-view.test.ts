@@ -26,7 +26,10 @@ const report: Owed = { date: '2026-03-31', currency: 'NZD', oneMoment: true, fin
 
 test('each contact is summed by age, and each document says how late it is', () => {
   const view = owedView(report);
-  assert.equal(owedView({ ...report, closedThrough: '2026-09-30' }).closed, 'The books are closed through 30 Sep 2026. An owner can reopen them.');
+  const shut = owedView({ ...report, closedThrough: '2026-09-30' });
+  assert.ok(shut.title.endsWith('The books are closed through 30 Sep 2026. An owner can open them again.'), shut.title);
+  assert.equal(shut.closed, '');
+  assert.equal(owedView({ ...report, closedThrough: '2026-02-28' }).closed, 'The books are closed through 28 Feb 2026. An owner can open them again.');
   assert.equal(view.title, 'As at the end of 31 Mar 2026. These figures may still change.');
   const [ours, theirs] = view.sides;
   const [table] = ours!.tables;
@@ -35,7 +38,7 @@ test('each contact is summed by age, and each document says how late it is', () 
     ['Invoice INV-1', 'due 20 Mar 2026, not yet due', '', '100.00'],
     ['Invoice INV-2', 'no due date, so counted from its date, 1 Mar 2026: 1 to 30 days old', '15.00 of 40.00 paid', '25.00'],
   ]);
-  assert.deepEqual([table!.totals, table!.matches, table!.differs], [{ ages: ['100.00', '25.00', '', '', ''], owing: '125.00' }, 'The total matches account 1200 in the books.', '']);
+  assert.deepEqual([table!.totals, table!.matches, table!.differs], [{ ages: ['100.00', '25.00', '', '', ''], owing: '125.00' }, 'The NZD total matches account 1200 in the books.', '']);
   assert.equal(table!.account, undefined);
   assert.deepEqual([theirs!.heading, theirs!.nothing, theirs!.tables], ['You owe', 'You owe nothing at this day.', []]);
 });

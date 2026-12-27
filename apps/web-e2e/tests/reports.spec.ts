@@ -14,7 +14,7 @@ test('a row of the trial balance opens the lines of its account for that day', a
   await page.emulateMedia({ media: null });
   await page.locator('input[type=date]').fill('2026-03-31');
   await page.locator('input[type=date]').press('Enter');
-  await expect(page.getByText('The books are closed through 31 Mar 2026. An owner can reopen them.')).toBeVisible();
+  await expect(page.getByText('The books are closed through 31 Mar 2026. An owner can open them again.')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Everyday account' })).toHaveAttribute('href', /to=2026-03-31/);
   await page.getByRole('link', { name: 'Everyday account' }).press('Enter');
   await expect(page.getByRole('row', { name: 'Balance before 1 Apr 2025 4,250.00' })).toBeVisible();

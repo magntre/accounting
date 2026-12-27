@@ -4,7 +4,7 @@ import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts
 import { API, SESSION } from '../services.ts';
 import { ages, owedView } from './owed-view.ts';
 import { ReportStore } from './report-state.ts';
-import { dayAsked, reportProblem, today } from './report-texts.ts';
+import { dayAsked, reportProblem, today, worthRetrying } from './report-texts.ts';
 import { owed, owedExport } from './reports-api.ts';
 import { BusinessNameComponent } from './business-name.component.ts';
 import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
@@ -30,11 +30,13 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
         @case ('failed') {
           <app-notice wrong>
             {{ problem(now.error) }}
-            @if (now.error.requestId) {
+            @if (now.error.requestId && worthRetrying(now.error)) {
               Reference: {{ now.error.requestId }}
             }
           </app-notice>
-          <p><button type="button" (click)="store.load(asked)">Try again</button></p>
+          @if (worthRetrying(now.error)) {
+            <p><button type="button" (click)="store.load(asked)">Try again</button></p>
+          }
         }
         @case ('ready') {
           @let view = shown()!;
@@ -153,6 +155,7 @@ export class OwedComponent implements OnChanges {
   });
   protected readonly ages = ages;
   protected readonly problem = reportProblem;
+  protected readonly worthRetrying = worthRetrying;
   protected readonly file = owedExport;
   protected asked = '';
   readonly #router = inject(Router);

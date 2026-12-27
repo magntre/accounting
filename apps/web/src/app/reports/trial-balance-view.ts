@@ -8,10 +8,10 @@ export function trialBalanceView(report: TrialBalance) {
   if (refused) warnings.push(refused);
   if (!report.oneMoment) warnings.push('Bookings were made while this was read, so the figures may not match each other. Show it again.');
   return {
-    title: `As at the end of ${formatDay(report.date, 0)}. ${standing(report, 'day')}`,
+    title: `As at the end of ${formatDay(report.date, 0)}. ${standing(report, report.date, 'day')}`,
     warnings,
     waiting,
-    closed: closedNote(report),
+    closed: closedNote(report, report.date),
     empty: report.accounts.length === 0,
     tables: report.totals.map((total) => ({
       currency: total.currency,

@@ -6,7 +6,7 @@ import { API, SESSION } from '../services.ts';
 import { BusinessNameComponent } from './business-name.component.ts';
 import { fxPositionView } from './fx-position-view.ts';
 import { ReportStore } from './report-state.ts';
-import { dayAsked, positionProblem, today } from './report-texts.ts';
+import { dayAsked, positionProblem, today, worthRetrying } from './report-texts.ts';
 import { fxPosition, fxPositionExport } from './reports-api.ts';
 
 @Component({
@@ -30,11 +30,13 @@ import { fxPosition, fxPositionExport } from './reports-api.ts';
         @case ('failed') {
           <app-notice wrong>
             {{ problem(now.error) }}
-            @if (now.error.requestId) {
+            @if (now.error.requestId && worthRetrying(now.error)) {
               Reference: {{ now.error.requestId }}
             }
           </app-notice>
-          <p><button type="button" (click)="store.load(asked)">Try again</button></p>
+          @if (worthRetrying(now.error)) {
+            <p><button type="button" (click)="store.load(asked)">Try again</button></p>
+          }
         }
         @case ('ready') {
           @let view = shown()!;
@@ -140,6 +142,7 @@ export class FxPositionComponent implements OnChanges {
     return now.kind === 'ready' ? fxPositionView(now.report, this.#decimals()) : undefined;
   });
   protected readonly problem = positionProblem;
+  protected readonly worthRetrying = worthRetrying;
   protected readonly file = fxPositionExport;
   protected asked = '';
   readonly #decimals = signal(2);
