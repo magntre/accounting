@@ -103,8 +103,8 @@ function annualOf(employed: Employed, ends: CalendarDate, now: InThisPay, paying
   const lastPayPeriod = previousPeriod(paying.request);
   const window = leaveRulesFor(timingOf(employed, paying.request)).ordinaryPayWindowDays;
   const overtime = overtimeLately(employed, lastPayPeriod, window);
-  if (overtime && daysFromTo(lastPayPeriod.from, lastPayPeriod.to) > window) {
-    return 'is paid for more than four weeks at a time with recent overtime: a run does not work out the holidays not taken yet';
+  if ((!ordinaryWeeklyPay || overtime) && daysFromTo(lastPayPeriod.from, lastPayPeriod.to) > window) {
+    return 'is paid for more than four weeks at a time with no agreed hours or with recent overtime: a run does not work out the holidays not taken yet';
   }
   return {
     lastEntitledOn,

@@ -134,7 +134,9 @@ approve. Where holidays came due partway through a pay period, its pay counts
 towards the 8% in the share of its days from then on. It is not worked out, and
 the run says so, where hours or leave are dated after the last day, where there
 is unpaid leave on record, where the terms set no working pattern to place the
-holidays left, or where too few earlier pays are on record.
+holidays left, where too few earlier pays are on record, or, for someone paid
+monthly with holidays left, where no hours in a day are agreed or overtime was
+paid lately.
 
 If hours change after a run is calculated, open it and press **Calculate again**.
 The new run replaces the old one, which is kept.
