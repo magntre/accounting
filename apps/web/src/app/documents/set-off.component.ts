@@ -9,8 +9,7 @@ import { today } from '../reports/report-texts.ts';
 import { API, SESSION } from '../services.ts';
 import { codeLabels } from '../tax/nz-boxes.ts';
 import { taxed } from './approve-texts.ts';
-import { money } from './documents-view.ts';
-import { SetOffStore, setOffSentence, type Credit } from './set-off-state.ts';
+import { SetOffStore, type Side } from './set-off-state.ts';
 
 @Component({
   selector: 'app-set-off',
@@ -19,20 +18,20 @@ import { SetOffStore, setOffSentence, type Credit } from './set-off-state.ts';
     @if (asking()) {
       @let bills = store.accounts();
       <form (submit)="send($event)" aria-labelledby="set-off">
-        <h3 id="set-off">Use the credit on another bill</h3>
+        <h3 id="set-off">{{ side().heading }}</h3>
         @if (bills.kind === 'loading') {
           <p class="muted" role="status">Loading…</p>
         } @else if (bills.kind === 'failed') {
           <app-notice wrong>The bills could not be loaded.</app-notice>
           <div><button type="button" (click)="store.load()">Try again</button></div>
         } @else if (!bills.accounts.length) {
-          <app-notice>No other bill of this supplier is waiting to be paid.</app-notice>
+          <app-notice>{{ side().none }}</app-notice>
         } @else {
-          <p>{{ owed() }} is owed to you here. It pays the other bill, and no money account is touched.</p>
+          <p>{{ side().intro }}</p>
           <label>
-            Which bill?
+            {{ side().which }}
             <select name="bill" (change)="pick($event)">
-              <option value="" [selected]="!store.account()">Pick a bill</option>
+              <option value="" [selected]="!store.account()">{{ side().pick }}</option>
               @for (bill of bills.accounts; track bill.code) {
                 <option [value]="bill.code" [selected]="bill.code === store.account()">{{ bill.label }}</option>
               }
@@ -54,8 +53,8 @@ import { SetOffStore, setOffSentence, type Credit } from './set-off-state.ts';
               <app-notice>This set-off is already recorded. Press Cancel and load the page again.</app-notice>
             } @else if (preview.kind === 'ready') {
               @let plan = preview.plan;
-              <p>{{ sentence(plan) }}</p>
-              <app-booking caption="What will be booked" [entry]="plan.entry" [decimals]="credit().decimals" />
+              <p>{{ store.sentence(plan) }}</p>
+              <app-booking caption="What will be booked" [entry]="plan.entry" [decimals]="side().decimals" />
               @if (plan.moved; as moved) {
                 @for (words of movedWords(moved, plan.date); track $index) {
                   <p>{{ words }}</p>
@@ -83,7 +82,10 @@ import { SetOffStore, setOffSentence, type Credit } from './set-off-state.ts';
         </div>
       </form>
     } @else {
-      <button type="button" class="quiet" data-ask (click)="ask(true)">Use it on another bill</button>
+      @if (side().offer) {
+        <p>{{ side().offer }}</p>
+      }
+      <button type="button" class="quiet" data-ask (click)="ask(true)">{{ side().ask }}</button>
     }
   `,
   styles: `
@@ -98,6 +100,9 @@ import { SetOffStore, setOffSentence, type Credit } from './set-off-state.ts';
     h3,
     p {
       margin: 0;
+    }
+    :host > p {
+      margin-bottom: var(--s2);
     }
     button[aria-disabled='true'] {
       opacity: 0.6;
@@ -117,22 +122,18 @@ import { SetOffStore, setOffSentence, type Credit } from './set-off-state.ts';
   `,
 })
 export class SetOffComponent {
-  readonly credit = input.required<Credit>();
+  readonly side = input.required<Side>();
   readonly done = output();
 
   readonly #session = inject(SESSION);
   readonly #host = inject<ElementRef<HTMLElement>>(ElementRef);
   readonly #injector = inject(Injector);
-  protected readonly store = new SetOffStore(inject(API), () => this.credit());
+  protected readonly store = new SetOffStore(inject(API), () => this.side());
   protected readonly asking = signal(false);
   protected readonly now = computed(() => {
     const state = this.#session.state();
     const day = state.kind === 'signed-in' ? today(state.session.timeZone) : '';
     return { today: day, year: Number(day.slice(0, 4)) };
-  });
-  protected readonly owed = computed(() => {
-    const { owed, currency, decimals } = this.credit();
-    return money({ amount: owed, currency }, decimals, currency);
   });
   protected readonly openDay = computed(() => {
     const preview = this.store.preview();
@@ -141,22 +142,18 @@ export class SetOffComponent {
   });
   protected readonly movedWords = movedWords;
 
-  protected sentence(plan: BillPaymentPlan): string {
-    return setOffSentence(plan, this.credit(), this.store.numberOf(this.store.account()));
-  }
-
   protected booked({ date }: BillPaymentPlan): string {
     return `Booked on ${formatDay(date, this.now().year)}.`;
   }
 
   protected gst(row: BillPaymentPlan['tax'][number], dueDay: string | undefined): string {
-    const { currency, decimals } = this.credit();
+    const { currency, decimals } = this.side();
     const counted = dueDay ? `, counted on ${formatDay(dueDay, this.now().year)}` : '';
     return `${codeLabels[row.code] ?? row.code}: ${taxed(row, currency, decimals)}${counted}`;
   }
 
   protected look(): void {
-    void this.store.look(this.credit().id, this.credit().decimals, this.now().year);
+    void this.store.look(this.side().shown, this.side().decimals, this.now().year);
   }
 
   protected pick(event: Event): void {
@@ -172,6 +169,7 @@ export class SetOffComponent {
       this.store.amount.set('');
       this.store.date.set(this.now().today);
       await this.store.load();
+      this.look();
     }
     focusAfterRender(this.#host.nativeElement, asking ? 'select, [data-close]' : '[data-ask]', this.#injector);
   }
@@ -184,7 +182,7 @@ export class SetOffComponent {
   protected async send(event: Event): Promise<void> {
     event.preventDefault();
     const before = this.openDay();
-    if ((await this.store.send(this.credit().id, this.credit().decimals, this.now().year)) === 'done') return this.done.emit();
+    if ((await this.store.send(this.side().shown, this.side().decimals, this.now().year)) === 'done') return this.done.emit();
     if (this.openDay() && this.openDay() !== before) focusAfterRender(this.#host.nativeElement, '[data-close]', this.#injector);
   }
 }

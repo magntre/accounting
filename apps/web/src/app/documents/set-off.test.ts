@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Api } from '../api.ts';
 import { paymentLines } from './documents-view.ts';
-import { billsToPay, most, setOffCredit, setOffSentence, SetOffStore, type Credit } from './set-off-state.ts';
+import { billsToPay, creditSide, most, offeredSide, setOffCredit, setOffOffered, setOffSentence, SetOffStore, type Credit } from './set-off-state.ts';
 
 const credited = '1f0c0000-0000-4000-8000-000000000002';
 const open = '1f0c0000-0000-4000-8000-000000000003';
@@ -36,13 +36,13 @@ test('a bill is picked, the booking is shown, and the set-off is sent to the bil
     sent.push({ url, body: init?.body && JSON.parse(String(init.body)) });
     return new Response(JSON.stringify(answers.shift()), { status: 200, headers: { 'content-type': 'application/json' } });
   });
-  const store = new SetOffStore(api, () => credit, id);
+  const store = new SetOffStore(api, () => creditSide(credit), id);
   await store.load();
   assert.equal(store.more, true);
   const accounts = store.accounts();
   assert.deepEqual(accounts.kind === 'open' && accounts.accounts, [{ code: open, label: 'B-7: 575.00 to pay' }]);
   assert.equal(await store.send(credited, 2, 2026), 'here');
-  assert.equal(store.stopped()?.said, 'Pick the bill to use it on.');
+  assert.equal(store.stopped()?.said, 'Pick a bill to use.');
   store.pick(open);
   await store.send(credited, 2, 2026);
   assert.equal(store.stopped()?.said, 'Say the day of the set-off.');
@@ -80,11 +80,46 @@ test('a set-off is named under Payments on both bills, with the other bill to op
 test('a refused set-off says what to do', async () => {
   for (const [code, said] of [['other_supplier', /from another supplier/], ['no_role', /missing an account/]] as const) {
     const api = new Api(async () => new Response(JSON.stringify({ error: { code: 'refused', details: [{ code }] } }), { status: 422, headers: { 'content-type': 'application/json' } }));
-    const store = new SetOffStore(api, () => credit, id);
+    const store = new SetOffStore(api, () => creditSide(credit), id);
     store.account.set(open);
     store.date.set('2026-07-15');
     store.amount.set('230');
     await store.send(credited, 2, 2026);
     assert.match(store.stopped()?.said ?? '', said);
   }
+});
+
+test('the open bill offers the credit, picks the only one and sends it to itself', async () => {
+  const bill = { id: open, number: 'B-7', owing: nzd('11500'), currency: 'NZD' };
+  const home = { currency: 'NZD', decimals: 2 };
+  const setOffs = [{ bill: credited, number: 'SH-2041', owed: nzd('23000') }];
+  assert.equal(setOffOffered(bill, home), undefined);
+  assert.equal(setOffOffered({ ...bill, setOffs, currency: 'USD' }, home), undefined);
+  const side = offeredSide(setOffOffered({ ...bill, setOffs }, home)!);
+  assert.equal(side.offer, 'The supplier owes you 230.00 on another bill.');
+  const sent: { url: string; body: unknown }[] = [];
+  const plan = { date: '2026-07-15', entry: [{ code: '800', name: 'Payables', side: 'debit' as const, amount: nzd('11500') }], tax: [] };
+  const api = new Api(async (url, init) => {
+    sent.push({ url, body: init?.body && JSON.parse(String(init.body)) });
+    return new Response(JSON.stringify(plan), { status: 200, headers: { 'content-type': 'application/json' } });
+  });
+  const store = new SetOffStore(api, () => side, id);
+  await store.load();
+  assert.equal(store.account(), credited);
+  assert.equal(store.amount(), '115.00');
+  assert.equal(store.sentence(plan), '115.00 of the credit on SH-2041 pays bill B-7.');
+  store.date.set('2026-07-15');
+  await store.look(open, 2, 2026);
+  assert.deepEqual(sent, [{ url: `/api/purchases/bills/${open}/set-offs?dryRun=true`, body: { id, date: '2026-07-15', amount: '11500', from: credited } }]);
+});
+
+test('with two credits none is picked, and the offer names what is owed on them together', async () => {
+  const offers = [{ bill: credited, number: 'SH-2041', owed: nzd('23000') }, { bill: id, number: '', owed: nzd('500') }];
+  const side = offeredSide({ id: open, number: 'B-7', currency: 'NZD', decimals: 2, owing: '57500', offers });
+  assert.equal(side.offer, 'The supplier owes you 235.00 on other bills.');
+  const store = new SetOffStore(new Api(async () => new Response()), () => side, id);
+  await store.load();
+  assert.equal(store.account(), '');
+  const accounts = store.accounts();
+  assert.deepEqual(accounts.kind === 'open' && accounts.accounts.map(({ label }) => label), ['SH-2041: 230.00 owed to you', 'No number: 5.00 owed to you']);
 });
