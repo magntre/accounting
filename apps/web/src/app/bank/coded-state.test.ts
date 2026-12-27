@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Api } from '../api.ts';
+import { Api, ApiError } from '../api.ts';
 import { CodedStore, type CodedState } from './coded-state.ts';
+import { undoProblems } from './coding-texts.ts';
 
 type Coded = Extract<CodedState, { kind: 'coded' }>;
 
@@ -104,4 +105,10 @@ test('a tax invoice got later is sent with the key of the coding', async () => {
   const { store, sent } = await opened([coding()]);
   await store.holdTaxInvoice('2026-07-31');
   assert.deepEqual(sent.at(-1), ['/api/bank/lines/b/coding/supply-info', { key: 'bank:b:1', heldOn: '2026-07-31' }]);
+});
+
+test('money that cannot be taken back or booked is explained in words, not in codes', () => {
+  const refused = (code: string) => undoProblems(new ApiError(409, 'refused', 'r', [{ code }]))[0]!;
+  for (const code of ['no_rate', 'no_role', 'unsettled', 'overdrawn', 'too_large', 'spent', 'refunded']) assert.doesNotMatch(refused(code), /the books do not take this/i, code);
+  assert.equal(refused('spent'), 'Some of this money has been paid out since. Take those payments back first.');
 });
