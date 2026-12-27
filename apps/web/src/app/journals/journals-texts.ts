@@ -51,7 +51,7 @@ const faults: Record<string, string> = {
   'unknown-tax-code': 'choose a GST code',
   'tax-reason': 'choose the reason that goes with this GST code',
   'not-built': 'this cannot be worked out here yet',
-  supply_info: 'say whether the tax invoice is held, for a purchase with GST',
+  supply_info: 'for a purchase with GST, say whether the tax invoice is held, or on a credit whether you claimed its GST',
   unbalanced: 'the debits and the credits are not equal',
   bad_journal: 'write a reason of up to 200 characters and at least two lines',
   journal_exists: 'this journal was already written with other lines. Open Journals to see it',

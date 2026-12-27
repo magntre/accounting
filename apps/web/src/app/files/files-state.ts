@@ -1,11 +1,9 @@
 import { signal } from '@angular/core';
-import { maxUploadBytes, routes } from '../../../../../libs/api/src/routes.ts';
+import { maxUploadBytes } from '../../../../../libs/api/src/routes.ts';
 import { ApiError, type Api } from '../api.ts';
 import { attach, filesAt, takeOff, type AttachedFile, type LineFiles } from './files-api.ts';
 
 export type Holder = { readonly list: string; readonly remove: string; readonly id: string; readonly noun: 'line' | 'bill' | 'invoice' | 'draft' };
-
-export const lineHolder = (id: string): Holder => ({ list: routes.bankLineFiles, remove: routes.bankLineFileRemove, id, noun: 'line' });
 
 export type FilesState =
   | { readonly kind: 'loading' }

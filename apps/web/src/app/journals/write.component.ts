@@ -4,7 +4,8 @@ import { formatDay, formatFigure } from '../../../../../libs/web/src/format.ts';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 import { API } from '../services.ts';
-import { codesFor } from './journal-draft.ts';
+import { claimedQuestion } from '../bank/coding-texts.ts';
+import { codesFor, comesBack } from './journal-draft.ts';
 import { movedWords } from '../moved-words.ts';
 import type { JournalChoices } from './journals-api.ts';
 import { journalSession } from './session.ts';
@@ -75,14 +76,18 @@ import { ChartLinkComponent } from '../chart-link.component.ts';
                         </label>
                       }
                       @if (code.code === line.tax && code.supplyInfo) {
+                        @let back = comesBack(line);
                         <label>
-                          Tax invoice
+                          {{ back ? claimedQuestion : 'Tax invoice' }}
                           <select #held (change)="store.change(line.key, { supplyInfo: held.value })">
-                            <option value="" [selected]="!line.supplyInfo">Not said</option>
-                            <option value="held" [selected]="line.supplyInfo === 'held'">Held</option>
-                            <option value="not_held" [selected]="line.supplyInfo === 'not_held'">Not held</option>
+                            <option value="" [selected]="!line.supplyInfo">{{ back ? 'Choose…' : 'Not said' }}</option>
+                            <option value="held" [selected]="line.supplyInfo === 'held'">{{ back ? 'Yes' : 'Held' }}</option>
+                            <option value="not_held" [selected]="line.supplyInfo === 'not_held'">{{ back ? 'No, I never had its tax invoice' : 'Not held' }}</option>
                           </select>
                         </label>
+                        @if (back) {
+                          <p class="muted whole">Bought before your books started here and GST never claimed? Choose Outside GST.</p>
+                        }
                       }
                     }
                   }
@@ -185,6 +190,9 @@ import { ChartLinkComponent } from '../chart-link.component.ts';
       overflow: hidden;
       clip-path: inset(50%);
     }
+    .whole {
+      flex: 1 0 100%;
+    }
     .account {
       flex: 1 1 14rem;
       min-width: 0;
@@ -229,6 +237,8 @@ export class WriteJournalComponent implements OnInit {
   protected readonly session = journalSession();
   protected readonly store = new WriteStore(this.#api, () => this.session.decimals());
   protected readonly codes = codesFor;
+  protected readonly claimedQuestion = claimedQuestion;
+  protected readonly comesBack = comesBack;
   protected readonly movedWords = movedWords;
 
   ngOnInit(): void {

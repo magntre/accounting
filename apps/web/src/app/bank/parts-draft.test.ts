@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { entered, mostParts, remaining, sent, signedAs, split, typedAmount, wireAmount } from './parts-draft.ts';
+import { comesBack, entered, mostParts, remaining, sent, signedAs, split, typedAmount, wireAmount } from './parts-draft.ts';
 
 test('a typed amount is read with the decimals of the currency', () => {
   assert.equal(typedAmount(' 1,234.5 ', 2), 123450n);
@@ -80,4 +80,11 @@ test('a document in another currency also sends what it settles, the way the amo
     assert.deepEqual(sent(-16500n, back, 2, true), [{ document: 'u', amount: '-200.00', settles: '-120.00' }, { document: 'u', amount: '35.00', settles: '100.00' }], settles);
   }
   for (const settles of ['', '0', 'x']) assert.deepEqual(sent(-16500n, [{ ...part, settles }], 2, true), { row: 1, field: 'settles' }, settles);
+});
+
+test('money comes back on a part when its signed amount is money in', () => {
+  assert.deepEqual(
+    [comesBack(11500n, '115.00', 2), comesBack(-11500n, '115.00', 2), comesBack(-10000n, '-15.00', 2), comesBack(90000n, '-100.00', 2), comesBack(11500n, '', 2)],
+    [true, false, true, false, false],
+  );
 });

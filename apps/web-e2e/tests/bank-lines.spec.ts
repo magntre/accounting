@@ -20,8 +20,14 @@ test('a line is coded by keyboard, then all lines are walked and older ones aske
   await page.keyboard.press('Enter');
   const pays = page.getByLabel('Account or document');
   await expect(pays).toBeFocused();
-  await page.getByLabel('Attach a file').setInputFiles({ name: 'gate hinges.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.7') });
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: 'Attach a file' }).click();
+  await (await chooser).setFiles({ name: 'gate hinges.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.7') });
   await expect(page.getByRole('link', { name: 'gate hinges.pdf' })).toHaveAttribute('href', '/api/files/f');
+  await page.getByRole('button', { name: 'Hide file' }).click();
+  await expect(page.getByRole('button', { name: 'Show file' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('link', { name: 'gate hinges.pdf' })).toBeVisible();
   await pays.pressSequentially('4000');
   await page.getByLabel('Tax code').selectOption('standard_sale');
   await page.getByLabel('Received from').fill('Kowhai Cafe');

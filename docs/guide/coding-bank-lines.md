@@ -22,6 +22,10 @@ the top of **Lines to code** leads there.
 6. Press **Show what will be booked**. Read the two sides of the entry.
 7. Press **Book**.
 
+What you type on a line is kept while you close it, open another line or read
+the list again. It is not saved: booking the line, or going to another page,
+drops it.
+
 Open a coded line to read what was booked, with its name and note.
 
 When the books are closed for the date of the line, **Show what will be booked**
@@ -52,12 +56,45 @@ day you got it and choose **Record it**. If it was recorded by mistake, open the
 line and choose **I do not have the tax invoice for this line**. A line coded
 with it **Held** is taken back and coded again instead.
 
+On money coming back to you with a purchase code, such as a supplier's refund,
+the page asks instead **Did you claim the GST on this purchase?** Nothing is
+chosen for you:
+
+- **Yes**: the refund comes off boxes 11 and 12 of the
+  [GST return](gst-return.md).
+- **No, I never had its tax invoice**: for a purchase that is in these books and
+  still waits for one. The refund is listed with the purchases that are in no
+  box.
+
+Bought before your books started here and GST never claimed? Choose **Outside
+GST**.
+
 ## One payment for several things
 
 Press **Split** to divide a line into parts. Give each part its account, tax
 code and amount. Type each amount without a minus sign, whether the money came
 in or went out. Use a minus only for a part that goes the other way, such as a
 refund taken off a bill. The parts must add up to the line.
+
+## A refund for something from before your opening date
+
+There is no invoice or bill for it here, so code the refund to an account.
+
+- **You refund a customer from the bank:** choose the income account the sale
+  went to, and **Sale with GST**, or the code the sale had. It takes the sale and
+  its GST off the period of the refund.
+- **The refund comes out of a gateway payout:** **Split** the payout. Give the
+  gateway's clearing account, **Outside GST**, the payout plus the refund, and
+  give the income account, **Sale with GST**, the refund with a minus. For a
+  refund of 100.00 and a payout of 900.00, type 1000.00 and -100.00. An owner can
+  instead write a [journal](journals.md): debit the income account with **Sale
+  with GST**, and credit the gateway's clearing account with **Outside GST**.
+- **A supplier refunds you:** choose the expense account the purchase went to,
+  and **Purchase with GST**, or the code the purchase had. Then answer **Did you
+  claim the GST on this purchase?**
+
+A refund in US dollars or euros is valued at the exchange rate of the day of the
+refund, not of the day of the sale or purchase.
 
 ## A line you do not want counted
 
@@ -126,8 +163,9 @@ was booked at. Check the rate before you book: a wrong figure shows there.
 
 Open a line and choose **Attach a file**: a receipt, an invoice or a photo of
 one, as a PDF, JPEG or PNG of at most 20 MB. It works on a line that is coded or
-not, and the file stays on the line when a coding is taken back. Choose the
-file's name to download it, or **Remove** to take it off the line; the books
-keep the file.
+not, and the file stays on the line when a coding is taken back. The file shows
+beside the line, or under it on a narrow screen, so you can read the receipt
+while you code; **Hide file** closes it. Choose the file's name to download it,
+or **Remove this file** to take it off the line; the books keep the file.
 
 A photo is kept as it is, with anything it says about where it was taken.

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { planDigest, proposedDigest, type Planned } from './coding.ts';
-import { settledOf } from './submit-coding.ts';
+import { settledOf, taxShown } from './submit-coding.ts';
 
 const planned: Planned = {
   date: '2026-05-01',
@@ -54,4 +54,12 @@ test('a plan shows a gain or loss in the home currency, and nothing where there 
   assert.ok(!('exchange' in shown));
   const whole = settledOf({ paid: [], exchange: { currency: 'NZD', rows: new Map(), line: -450n } });
   assert.deepEqual(whole, { paid: [], exchange: { amount: '-450', currency: 'NZD' } });
+});
+
+test('a plan says whether GST was claimed only on money coming back on a purchase', () => {
+  const row = (position: number, gross: bigint, supplyInfo: 'held' | 'not_held' | null) =>
+    ({ position, direction: 'purchase' as const, code: 'standard_purchase', reason: null, net: gross, tax: 0n, gross, supplyInfo });
+  const rows = [row(1, -11500n, 'held'), row(2, -11500n, 'not_held'), row(3, 11500n, 'held'), row(4, -11500n, null)];
+  const money = (amount: bigint) => ({ amount: String(amount), currency: 'NZD' });
+  assert.deepEqual(taxShown(rows, money).map(({ claimed }) => claimed), [true, false, undefined, undefined]);
 });

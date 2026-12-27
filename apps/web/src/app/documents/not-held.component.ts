@@ -8,7 +8,7 @@ import { NotHeldStore } from './not-held-state.ts';
   imports: [NoticeComponent],
   template: `
     @if (asking()) {
-      <p>Set the tax invoice to not held? The GST of this {{ what() }} is not claimed until you record the tax invoice again.</p>
+      <p>Set the tax invoice to not held? {{ what() === 'refund' ? 'The GST of this refund stays out of GST returns' : 'The GST of this ' + what() + ' is not claimed' }} until you record the tax invoice again.</p>
       @if (store.stopped()) {
         <app-notice wrong>{{ store.stopped() }}</app-notice>
       }
@@ -39,7 +39,7 @@ import { NotHeldStore } from './not-held-state.ts';
   `,
 })
 export class NotHeldComponent {
-  readonly what = input.required<'bill' | 'line'>();
+  readonly what = input.required<'bill' | 'line' | 'refund'>();
   readonly save = input.required<() => Promise<void>>();
   readonly done = output();
 

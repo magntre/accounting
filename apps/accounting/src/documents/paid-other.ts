@@ -7,19 +7,23 @@ import { lockPostings, openingDate } from '../books/opening-balances.ts';
 import { planReversal, saveReversal } from '../books/reversal.ts';
 import type { Send } from '../books/submit-opening.ts';
 import { judgeAllocation } from '../bank/allocation.ts';
-import { openDocuments, saveDue, taxOn } from '../bank/coding.ts';
-import { allocate, entryPart } from '../bank/parts.ts';
+import { openDocuments, saveDue, settledBalances, taxOn } from '../bank/coding.ts';
+import { allocate, entryPart, type EntryPart } from '../bank/parts.ts';
 import { isTenant as isUuid, type Database } from '../database/database.ts';
 import { isDate, today } from '../dates.ts';
+import { coveredBy, drawnFrom } from '../fx/carried.ts';
+import { toHome } from '../fx/rate.ts';
+import { rateOn } from '../fx/rates.ts';
+import { missingRoles, noRole } from '../tax/missing-role.ts';
 import type { OpenDocument } from '../bank/allocation.ts';
 import { refused, type Refused } from '../refusal.ts';
 import { record, type Actor } from '../users/events.ts';
-import { owedBack, standing, type Creditable } from './credits.ts';
+import { owedBack, standing, type Creditable, type CreditableLine } from './credits.ts';
 
 export type OtherPayment = { id: string; date: string; account: string; amount: string };
 
 type Books = { currency: string; zone: string };
-export type By = { by: Actor; now: Date; lockedThrough?: string; bookOn?: string };
+export type By = { by: Actor; now: Date; lockedThrough?: string; bookOn?: string; maxAgeDays?: number };
 export type Recorded = { id: string } | Refused | undefined;
 
 export function readOtherPayment(given: unknown): OtherPayment | undefined {
@@ -58,9 +62,6 @@ export function judgeClearingAccount(account: Account | undefined): Refused | un
 }
 
 export function judgeOwedBack(invoice: Creditable): Refused | undefined {
-  if (invoice.currency !== invoice.home) {
-    return refused({ code: 'not-built', message: 'a refund on an invoice in a foreign currency is not built yet' });
-  }
   if (!owedBack(invoice)) return refused({ code: 'not_owed', message: 'no money is owed back on this invoice' });
 }
 
@@ -82,6 +83,12 @@ const otherWay: Way = {
     return bill?.kind === 'bill' ? bill : undefined;
   },
 };
+
+function heldAtHome({ home }: CreditableLine) {
+  if (!home) return undefined;
+  const { gross, tax, creditedGross, creditedTax, dueGross, dueTax } = home;
+  return { gross: gross - creditedGross, tax: tax - creditedTax, dueGross, dueTax };
+}
 
 const refundWay: Way = {
   kind: 'refund',
@@ -114,8 +121,10 @@ const refundWay: Way = {
       dueGross: line.dueGross,
       dueTax: line.dueTax,
       supplyInfo: null,
+      home: invoice.currency === invoice.home ? undefined : heldAtHome(line),
     }));
-    return { id: document, kind: 'invoice', number, currency: invoice.currency, paid: invoice.paid, lines };
+    const { currency, paid, released } = invoice;
+    return { id: document, kind: 'invoice', number, currency, paid, released, lines };
   },
 };
 
@@ -151,7 +160,7 @@ async function judged(client: PoolClient, tenant: string, document: string, aske
   const { currency, zone } = books.rows[0]!;
   const open = await way.open(client, tenant, document, asked.amount);
   if (!open || 'refused' in open) return open;
-  if (open.currency !== currency) {
+  if (open.currency !== currency && way.kind !== 'refund') {
     return refused({ code: 'not-built', message: `a ${open.kind} in ${open.currency} is paid from a bank line` });
   }
   const opened = await openingDate(client, tenant);
@@ -171,14 +180,41 @@ async function judged(client: PoolClient, tenant: string, document: string, aske
   const tax = await taxOn(client, tenant, asked.date);
   if ('refused' in tax) return tax;
   const value = -BigInt(asked.amount);
-  const allocation = judgeAllocation(value, open, { currency, country: tax.country, registered: tax.settings !== undefined });
+  const allocation = judgeAllocation(value, open, { currency: open.currency, country: tax.country, registered: tax.settings !== undefined });
   if ('refused' in allocation) return allocation;
   const holding = (role: string) => accounts.rows.find((each) => each.role === role);
   const roles = { tax: holding('tax'), taxPending: holding('tax_pending'), payable: holding('payable'), receivable: holding('receivable') };
   const moved = allocate(allocation, value, roles);
   if ('code' in moved) return refused(moved);
-  const lines = [...entryPart(account!.id, value, 'debit'), ...moved.settled, ...moved.due];
-  return { open, currency, accounts: accounts.rows, booking, lines, allocation };
+  const inCurrency = (code: string) => (part: EntryPart) => ({ ...part, currency: code });
+  const own = [...entryPart(account!.id, value, 'debit'), ...moved.settled].map(inCurrency(open.currency));
+  const lines = [...own, ...moved.due.map(inCurrency(currency))];
+  const found = { open, currency, accounts: accounts.rows, booking, lines, allocation, warnings: [...allocation.warnings] };
+  if (open.currency === currency) return { ...found, movement: undefined };
+  const missing = missingRoles(holding, 'fx_clearing', 'fx_result');
+  if (missing.length) return refused(noRole(...missing));
+  const gateway = { account: account!.id, currency: open.currency, amount: -value };
+  const gave = await givenUp(client, tenant, gateway, { home: currency, date: asked.date, heldOn: booking.date, maxAgeDays: given.maxAgeDays ?? 0 });
+  if ('refused' in gave) return gave;
+  const loss = gave.value + allocation.released!;
+  const exchange = [...entryPart(holding('fx_clearing')!.id, loss, 'credit'), ...entryPart(holding('fx_result')!.id, loss, 'debit')];
+  if (gave.below) found.warnings.push('The gateway clearing account goes below zero.');
+  return { ...found, lines: [...lines, ...exchange.map(inCurrency(currency))], movement: { ...gateway, value: gave.value } };
+}
+
+type Gateway = { account: string; currency: string; amount: bigint };
+type Valued = { home: string; date: string; heldOn: string; maxAgeDays: number };
+
+async function givenUp(client: PoolClient, tenant: string, { account, currency, amount }: Gateway, { home, date, heldOn, maxAgeDays }: Valued) {
+  const balances = await settledBalances(client, tenant, { account, currency, date: heldOn });
+  if ('refused' in balances) return balances;
+  const covered = coveredBy(balances, amount);
+  if (!covered.short) return drawnFrom(covered, amount, 0n);
+  const rate = await rateOn(client, tenant, currency, date, maxAgeDays);
+  if ('refused' in rate) return rate;
+  const excess = toHome({ minor: covered.short, currency }, rate, home)?.minor;
+  if (excess === undefined) return refused({ code: 'too_large', message: 'the home value of the amount is too large' });
+  return drawnFrom(covered, amount, excess);
 }
 
 async function save(client: PoolClient, tenant: string, document: string, asked: OtherPayment, given: By, way: Way): Promise<Recorded> {
@@ -186,7 +222,7 @@ async function save(client: PoolClient, tenant: string, document: string, asked:
   if (earlier) return earlier.same && earlier.stands ? { id: asked.id } : taken(asked.id, earlier);
   const found = await judged(client, tenant, document, asked, given, way);
   if (!found || 'refused' in found) return found;
-  const { open, currency, booking, lines, allocation } = found;
+  const { open, booking, lines, allocation, movement } = found;
   const paid = await client.query<{ count: number }>(
     `SELECT count(*)::int AS count FROM postings WHERE tenant_id = $1 AND external_id LIKE $3 || $2 || '/%'
        AND reverses_posting_id IS NULL`,
@@ -197,45 +233,54 @@ async function save(client: PoolClient, tenant: string, document: string, asked:
     `INSERT INTO postings (tenant_id, id, kind, external_id, posting_date, true_date) VALUES ($1, $2, $6, $3, $4, $5)`,
     [tenant, posting, `${way.prefix}${open.id}/${paid.rows[0]!.count + 1}`, booking.date, booking.trueDate, way.kind],
   );
-  for (const [position, { account: held, side, amount }] of lines.entries()) {
+  for (const [position, { account: held, side, amount, currency }] of lines.entries()) {
     await client.query(
       `INSERT INTO posting_lines (tenant_id, posting_id, position, account_id, side, amount, currency)
        VALUES ($1, $2, $3, $4, $5, $6, $7)`,
       [tenant, posting, position + 1, held, side, String(amount), currency],
     );
   }
+  if (movement) {
+    await client.query(
+      `INSERT INTO money_movements (tenant_id, posting_id, account_id, currency, moved_on, foreign_amount, home_amount)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+      [tenant, posting, movement.account, movement.currency, booking.date, String(-movement.amount), String(-movement.value)],
+    );
+  }
   await client.query('INSERT INTO bank_matches (tenant_id, id, posting_id) VALUES ($1, $2, $3)', [tenant, asked.id, posting]);
   await client.query(
-    'INSERT INTO allocations (tenant_id, match_id, position, document_id, amount) VALUES ($1, $2, 1, $3, $4)',
-    [tenant, asked.id, open.id, String(allocation.amount)],
+    'INSERT INTO allocations (tenant_id, match_id, position, document_id, amount, home_released) VALUES ($1, $2, 1, $3, $4, $5)',
+    [tenant, asked.id, open.id, String(allocation.amount), movement ? String(allocation.released) : null],
   );
-  for (const due of allocation.dues) await saveDue(client, tenant, due, posting, asked.date);
+  for (const due of allocation.dues) await saveDue(client, tenant, due, posting, asked.date, due.home);
   await record(client, { tenant, at: given.now, by: given.by, action: 'coded', subject: asked.id });
   return { id: asked.id };
 }
 
-async function planned(client: PoolClient, tenant: string, document: string, asked: OtherPayment, given: By) {
-  const earlier = await stored(client, tenant, document, asked, otherWay);
+async function planned(client: PoolClient, tenant: string, document: string, asked: OtherPayment, given: By, way: Way) {
+  const earlier = await stored(client, tenant, document, asked, way);
   if (earlier) return taken(asked.id, earlier);
-  const found = await judged(client, tenant, document, asked, given, otherWay);
+  const found = await judged(client, tenant, document, asked, given, way);
   if (!found || 'refused' in found) return found;
-  const { currency, accounts, booking, lines, allocation } = found;
-  const money = (amount: bigint) => ({ amount: String(amount), currency });
+  const { currency: home, accounts, booking, lines, allocation, warnings } = found;
+  const money = (amount: bigint, currency = home) => ({ amount: String(amount), currency });
   const rows = await client.query<{ id: string; position: number; code: string }>(
     'SELECT id, position, code FROM tax_rows WHERE tenant_id = $1 AND id = ANY($2::uuid[])',
     [tenant, allocation.dues.map((due) => due.taxRow)],
   );
   const plan: BillPaymentPlan = {
     date: asked.date,
-    entry: lines.map(({ account, side, amount }) => {
+    entry: lines.map(({ account, side, amount, currency }) => {
       const { code, name } = accounts.find(({ id }) => id === account)!;
-      return { code, name, side, amount: money(amount) };
+      return { code, name, side, amount: money(amount, currency) };
     }),
     tax: allocation.dues.map((due) => {
       const { position: row, code } = rows.rows.find(({ id }) => id === due.taxRow)!;
-      return { row, code, net: money(due.net), tax: money(due.tax), gross: money(due.gross) };
+      const { net, tax, gross } = due.home ?? due;
+      return { row, code, net: money(net), tax: money(tax), gross: money(gross) };
     }),
     ...(allocation.dues.length && { dueDay: asked.date }),
+    ...(warnings.length && { warnings }),
   };
   return { plan, booking };
 }
@@ -246,10 +291,11 @@ export async function planOtherPayment(
   document: string,
   asked: OtherPayment,
   given: By,
+  way = otherWay,
 ): Promise<BillPaymentPlan | Refused | undefined> {
   if (!isUuid(document)) return undefined;
   const done = await onFirstOpenDay(given, async (late) => {
-    const found = await database.withTenant(tenant, (client) => planned(client, tenant, document, asked, { ...given, ...late }));
+    const found = await database.withTenant(tenant, (client) => planned(client, tenant, document, asked, { ...given, ...late }, way));
     return found ?? { found };
   });
   if ('refused' in done) return done;
@@ -286,6 +332,9 @@ export const refundThroughGateway = (
   asked: OtherPayment,
   given: By,
 ) => payOther(database, send, tenant, document, asked, given, refundWay);
+
+export const planRefund = (database: Database, tenant: string, document: string, asked: OtherPayment, given: By) =>
+  planOtherPayment(database, tenant, document, asked, given, refundWay);
 
 export async function undoOtherPayment(
   database: Database,

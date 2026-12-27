@@ -115,6 +115,19 @@ test('an account with one GST code gets it, and a code the next account does not
   assert.deepEqual(chosen(), ['outside', '', '']);
 });
 
+test('an answer about a tax invoice does not outlive a change of side', async () => {
+  const { api } = stand(() => ({ registered: true, taxCodes: [], accounts: [] }));
+  const store = new WriteStore(api, () => 2, 'new-id');
+  await store.load('2026-03-31');
+  const answer = () => store.draft().lines[0]!.supplyInfo;
+  store.amount(0, 'debit', '10');
+  store.change(0, { supplyInfo: 'held' });
+  store.amount(0, 'debit', '12');
+  assert.equal(answer(), 'held');
+  store.amount(0, 'credit', '12');
+  assert.equal(answer(), '');
+});
+
 test('a date whose accounts were not read is read again before anything is sent', async () => {
   let down = false;
   const { api, sent } = stand(() => {

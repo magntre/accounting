@@ -71,9 +71,9 @@ what the invoice keeps under each tax code. It can happen when one line is
 credited past what is unpaid on it and another is not, or on an invoice with a
 discount line. The books refuse it, saying it is not built.
 
-There is no invoice here for a sale from before your opening date. Code its
-refund to the income account the sale went to, and choose Sale with GST, or the
-code the sale had.
+There is no invoice or bill here for something from before your opening date.
+See [a refund for something from before your opening
+date](coding-bank-lines.md#a-refund-for-something-from-before-your-opening-date).
 
 ## Money paid back through a payment gateway
 

@@ -7,6 +7,8 @@ import { booksNeed } from '../missing-role-texts.ts';
 
 type Words = (code: string, row?: number) => string | undefined;
 
+export const claimedQuestion = 'Did you claim the GST on this purchase?';
+
 const missing = { pays: 'choose an account or a document', amount: 'enter an amount', settles: 'enter how much of the document this pays, in its own currency', tax: 'choose a tax code' };
 
 const sentence = (words: string, row: number | undefined) => (row === undefined ? `${words[0]!.toUpperCase()}${words.slice(1)}.` : `Part ${row}: ${words}.`);
@@ -42,7 +44,7 @@ const faults: Record<string, string> = {
   paid_already: 'this document is paid already',
   sum: 'the parts do not add up to the line',
   'tax-reason': 'choose the reason that goes with this tax code',
-  supply_info: 'say whether the tax invoice is held for a purchase with tax, and leave it out otherwise',
+  supply_info: 'for a purchase with tax, say whether the tax invoice is held, or on money coming back whether you claimed its GST',
   'not-registered': 'no tax code applies on this date',
   no_rate: noRate(),
   unsettled: 'money that came into this account has not reached the books yet. Ask the person who runs the server',

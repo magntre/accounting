@@ -21,6 +21,14 @@ export const isEmpty = ({ account, debit, credit }: DraftLine) => !account && !d
 export const typedSide = (line: DraftLine, side: Side, text: string): DraftLine =>
   side === 'debit' ? { ...line, debit: text, credit: text.trim() ? '' : line.credit } : { ...line, credit: text, debit: text.trim() ? '' : line.debit };
 
+export const comesBack = ({ credit }: DraftLine) => credit.trim() !== '';
+
+export const askedAgain = (before: readonly DraftLine[], after: readonly DraftLine[]): DraftLine[] =>
+  after.map((line) => {
+    const was = before.find(({ key }) => key === line.key);
+    return was && comesBack(was) !== comesBack(line) ? { ...line, supplyInfo: '' } : line;
+  });
+
 const counted = (text: string, decimals: number) => {
   const amount = typedAmount(text, decimals) ?? 0n;
   return amount > 0n ? amount : 0n;

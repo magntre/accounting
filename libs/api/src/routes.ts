@@ -402,7 +402,7 @@ export type CodingPlan = {
   amount: Money;
   rate: AppliedRate | null;
   entry: EntryLineView[];
-  tax: { row: number; code: string; net: Money; tax: Money; gross: Money }[];
+  tax: { row: number; code: string; net: Money; tax: Money; gross: Money; claimed?: boolean }[];
   paid: { row: number; kind: 'invoice' | 'bill'; number: string; amount: Money; tax: Money; exchange?: Money }[];
   exchange?: Money;
   contact: { id: string | null; name: string } | null;
@@ -456,6 +456,7 @@ export type LineCoding = {
     undo: { state: CodingState; refusal: string | null } | null;
     supplyWanted?: true;
     supplyWithdrawable?: true;
+    refund?: true;
   } | null;
 };
 
@@ -918,6 +919,7 @@ export type BillPaymentPlan = {
   entry: EntryLineView[];
   tax: { row: number; code: string; net: Money; tax: Money; gross: Money }[];
   dueDay?: string;
+  warnings?: string[];
   moved?: Moved;
 };
 export type JournalSaved = { journal: JournalEntry };

@@ -12,7 +12,7 @@ import { LineFilesComponent } from './line-files.component.ts';
 import { LinesStore } from './lines-state.ts';
 import type { BankLine } from './bank-api.ts';
 import { rowInHand } from '../../../../../libs/web/src/row-in-hand.ts';
-import type { Line } from './entry-state.ts';
+import type { Line, Typed } from './entry-state.ts';
 import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 
 @Component({
@@ -114,17 +114,21 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
                   @if (open() === line.id) {
                     <tr class="entry">
                       <td colspan="3">
-                        @if (line.held) {
-                          <app-held [line]="line" [decimals]="now.account.decimals" [decided]="decided" [gone]="gone" (closed)="close(line.id)" (keydown.escape)="close(line.id)" />
-                        } @else if (line.coding) {
-                          <app-coded [line]="entryLine(line, now.account.decimals)" [reopened]="reopened" (closed)="close(line.id)" (keydown.escape)="close(line.id)" />
-                        } @else {
-                          @if (line.excluded === null) {
-                            <app-entry [line]="entryLine(line, now.account.decimals)" [booked]="booked" [gone]="gone" (closed)="close(line.id)" (keydown.escape)="close(line.id)" />
-                          }
-                          <app-leave-out [line]="line" [marked]="marked" [gone]="gone" (closed)="close(line.id)" (keydown.escape)="close(line.id)" />
-                        }
-                        <app-line-files [line]="line.id" (keydown.escape)="close(line.id)" />
+                        <div class="with-files">
+                          <div>
+                            @if (line.held) {
+                              <app-held [line]="line" [decimals]="now.account.decimals" [decided]="decided" [gone]="gone" (closed)="close(line.id)" (keydown.escape)="close(line.id)" />
+                            } @else if (line.coding) {
+                              <app-coded [line]="entryLine(line, now.account.decimals)" [reopened]="reopened" (closed)="close(line.id)" (keydown.escape)="close(line.id)" />
+                            } @else {
+                              @if (line.excluded === null) {
+                                <app-entry [line]="entryLine(line, now.account.decimals)" [typed]="typed" [booked]="booked" [gone]="gone" (closed)="close(line.id)" (keydown.escape)="close(line.id)" />
+                              }
+                              <app-leave-out [line]="line" [marked]="marked" [gone]="gone" (closed)="close(line.id)" (keydown.escape)="close(line.id)" />
+                            }
+                          </div>
+                          <app-line-files [line]="line.id" (keydown.escape)="close(line.id)" />
+                        </div>
                       </td>
                     </tr>
                   }
@@ -148,6 +152,16 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
     </app-page>
   `,
   styles: `
+    .with-files {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-start;
+      gap: var(--s3) var(--s6);
+    }
+    .with-files > div {
+      flex: 3 1 24rem;
+      min-width: 0;
+    }
     .refused {
       color: var(--late);
     }
@@ -177,6 +191,7 @@ export class BankLinesComponent {
   readonly #injector = inject(Injector);
   readonly #year = new Date().getFullYear();
   readonly #entries = new WeakMap<BankLine, Line>();
+  protected readonly typed = new Map<string, Typed>();
   protected readonly amount = formatAmount;
 
   constructor() {

@@ -70,6 +70,12 @@ test('a warning for tax without supply information and a hint for a sale', () =>
   assert.match(('hints' in sold && sold.hints[0]) || '', /clearing account/);
 });
 
+test('money coming back on a purchase that was never claimed is warned about in its own words', () => {
+  const result = judged(11500n, [{ ...purchase, amount: '115.00', supplyInfo: 'not_held' }]);
+  assert.ok('warnings' in result);
+  assert.deepEqual(result.warnings, ['This GST was not claimed, so it goes in no box of a GST return.']);
+});
+
 test('a warning names its part only when the line is split', () => {
   const unheld = { ...purchase, supplyInfo: 'not_held' };
   const result = judged(-23000n, [unheld, unheld]);
