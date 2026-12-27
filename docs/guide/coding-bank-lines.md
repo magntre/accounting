@@ -48,7 +48,9 @@ accountant.
 For a purchase with GST you must also say whether you hold the **Tax invoice**:
 **Held** or **Not held**. Its GST is not claimed while it is not held. When you
 get it, open the line, choose **I have the tax invoice for this line**, give the
-day you got it and choose **Record it**.
+day you got it and choose **Record it**. If it was recorded by mistake, open the
+line and choose **I do not have the tax invoice for this line**. A line coded
+with it **Held** is taken back and coded again instead.
 
 ## One payment for several things
 
