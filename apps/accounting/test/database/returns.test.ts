@@ -616,7 +616,10 @@ test('the tax account is explained by dues and the payment of a return, and tax 
   assert.ok(!('refused' in found), JSON.stringify(found));
   assert.deepEqual([found.balance.amount, found.dues.amount, found.coded.amount], ['0', '1500', '-1500']);
   assert.deepEqual(found.others, []);
-  assert.deepEqual(found.movements.map(({ description }) => description), ['Inland Revenue']);
+  assert.deepEqual(
+    found.movements.map(({ description, bankLineId, bankAccountId }) => [description, bankLineId, bankAccountId]),
+    [['Inland Revenue', line, bank]],
+  );
   assert.deepEqual(
     found.returns.map(({ toPay, difference, settled }) => [toPay.amount, difference.amount, settled?.date]),
     [['1500', '0', '2024-10-28']],

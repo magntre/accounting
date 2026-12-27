@@ -177,7 +177,8 @@ opening balances), plus `dues` (the tax of the transactions), plus `rounding`
 (of recorded returns), plus `coded` (what else our entries moved), plus the NZD
 lines in `others`. `movements` lists the entries behind `coded`: payments to
 Inland Revenue and refunds from it, and also any difference between the tax of
-an entry and what it moved on the account. A written-off claim is one such entry: `dues` still
+an entry and what it moved on the account. A movement matched to a bank line
+has its `bankLineId` and `bankAccountId`; both are `null` otherwise. A written-off claim is one such entry: `dues` still
 counts its tax and `coded` takes it off again. `others` lists the lines that are no
 booked entry of these books, each with its ledger `key` and its own currency.
 `returns` lists each filed return and accepted amendment with figures whose

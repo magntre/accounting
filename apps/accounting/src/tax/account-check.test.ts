@@ -20,6 +20,7 @@ const posted = (entryId: string, kind: string, due = '0', date = '2025-05-01', b
   date,
   due,
   bankLineId,
+  bankAccountId: bankLineId && 'account-1',
   description: bankLineId && 'Inland Revenue',
 });
 

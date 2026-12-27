@@ -16,7 +16,7 @@ const check: TaxAccountCheck = {
   dues: nzd('147596'),
   rounding: nzd('0'),
   coded: nzd('-160446'),
-  movements: [{ date: '2026-03-28', entryId: 'e1', bankLineId: 'l1', description: null, amount: nzd('-160446') }],
+  movements: [{ date: '2026-03-28', entryId: 'e1', bankLineId: 'l1', bankAccountId: 'a1', description: null, amount: nzd('-160446') }],
   others: [
     { date: '2026-02-01', entryId: 'x', key: 'other:1', amount: nzd('500') },
     { date: '2026-02-02', entryId: 'y', key: 'other:2', amount: { amount: '900', currency: 'USD' } },
@@ -53,6 +53,15 @@ test('each return says whether it was paid, and one that is off the books is war
   const other = accountCheckView({ ...check, returns: [{ ...refund!, difference: nzd('-5'), settled: { date: '2026-01-20', entryId: 'e2' } }] });
   assert.equal(other.returns[0]?.paid, 'Refunded 20 Jan 2026');
   assert.match(other.warnings[0]!, /is for 40\.00 NZD due back\. What is booked for it as at this day is 39\.95 NZD due back\./);
+});
+
+test('a payment and the return it settles lead to the bank line', () => {
+  const line = { account: 'a1', line: 'l1', show: 'all' };
+  const view = accountCheckView(check);
+  assert.deepEqual(view.movements[0]?.bankLine, line);
+  assert.deepEqual(view.returns.map((row) => row.bankLine), [line, null, null]);
+  const byHand = accountCheckView({ ...check, movements: [{ ...check.movements[0]!, bankLineId: null, bankAccountId: null }] });
+  assert.equal(byHand.movements[0]?.bankLine, null);
 });
 
 test('a difference in unpaid GST and entries booked after a lock are said', () => {
