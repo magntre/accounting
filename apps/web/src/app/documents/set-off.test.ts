@@ -8,16 +8,19 @@ const credited = '1f0c0000-0000-4000-8000-000000000002';
 const open = '1f0c0000-0000-4000-8000-000000000003';
 const id = '1f0c0000-0000-4000-8000-000000000009';
 const nzd = (amount: string) => ({ amount, currency: 'NZD' });
-const credit: Credit = { id: credited, party: 'Kauri Supplies', number: 'SH-2041', currency: 'NZD', owed: '23000', decimals: 2 };
+const credit: Credit = { id: credited, party: 'Kauri Supplies', number: 'SH-2041', currency: 'NZD', home: 'NZD', owed: '23000', decimals: 2 };
 const row = { id: open, number: 'B-7', party: 'kauri  supplies', date: '2026-07-01', dueDate: null, sent: false, currency: 'NZD', decimals: 2, total: nzd('57500'), paid: nzd('0'), credited: nzd('0'), owing: nzd('57500'), notBooked: nzd('0') };
 
-test('the credit is offered to an owner on a bill that owes money back in the books’ currency', () => {
-  const bill = { id: credited, number: 'SH-2041', party: 'Kauri Supplies', voided: null, booking: { state: 'booked' as const, refusal: null }, owing: nzd('-23000'), currency: 'NZD' };
+test('the credit is offered to an owner on a bill that owes money back', () => {
+  const bill = { id: credited, number: 'SH-2041', party: 'Kauri Supplies', voided: null, booking: { state: 'booked' as const, refusal: null }, owing: nzd('-23000'), currency: 'NZD', decimals: 2 };
   const owner = { currency: 'NZD', decimals: 2, permissions: ['purchases.bills.pay' as const] };
   assert.deepEqual(setOffCredit(bill, owner), credit);
   assert.equal(setOffCredit(bill, { ...owner, permissions: [] }), undefined);
   assert.equal(setOffCredit({ ...bill, owing: nzd('100') }, owner), undefined);
-  assert.equal(setOffCredit({ ...bill, currency: 'USD' }, owner), undefined);
+  assert.equal(setOffCredit({ ...bill, decimals: null }, owner), undefined);
+  const abroad = setOffCredit({ ...bill, currency: 'USD', owing: { amount: '-23000', currency: 'USD' } }, owner)!;
+  assert.deepEqual(abroad, { ...credit, currency: 'USD' });
+  assert.equal(creditSide(abroad).intro, '230.00 USD is owed to you here. It pays the other bill, and no money account is touched. A difference between the two exchange rates is booked as a gain or loss in NZD.');
   assert.equal(setOffCredit({ ...bill, voided: { at: '2026-07-02T00:00:00.000Z', by: 'Robin Vale', reversal: 'booked' } as never }, owner), undefined);
   assert.equal(setOffCredit({ ...bill, booking: { state: 'refused', refusal: 'PERIOD_LOCKED' } }, owner), undefined);
 });
@@ -90,11 +93,15 @@ test('a refused set-off says what to do', async () => {
 });
 
 test('the open bill offers the credit, picks the only one and sends it to itself', async () => {
-  const bill = { id: open, number: 'B-7', owing: nzd('11500'), currency: 'NZD' };
+  const bill = { id: open, number: 'B-7', owing: nzd('11500'), currency: 'NZD', decimals: 2 };
   const home = { currency: 'NZD', decimals: 2 };
   const setOffs = [{ bill: credited, number: 'SH-2041', owed: nzd('23000') }];
   assert.equal(setOffOffered(bill, home), undefined);
-  assert.equal(setOffOffered({ ...bill, setOffs, currency: 'USD' }, home), undefined);
+  const abroad = offeredSide(setOffOffered({ ...bill, setOffs, currency: 'USD' }, home)!);
+  assert.equal(abroad.offer, 'The supplier owes you 230.00 USD on another bill.');
+  assert.deepEqual([abroad.currency, abroad.home], ['USD', 'NZD']);
+  const inDollars = { date: '2026-07-15', entry: [{ code: '800', name: 'Payables', side: 'debit' as const, amount: { amount: '11500', currency: 'USD' } }], tax: [] };
+  assert.equal(abroad.sentence(inDollars, 'SH-2041'), '115.00 USD of the credit on SH-2041 pays bill B-7.');
   const side = offeredSide(setOffOffered({ ...bill, setOffs }, home)!);
   assert.equal(side.offer, 'The supplier owes you 230.00 on another bill.');
   const sent: { url: string; body: unknown }[] = [];
@@ -115,7 +122,7 @@ test('the open bill offers the credit, picks the only one and sends it to itself
 
 test('with two credits none is picked, and the offer names what is owed on them together', async () => {
   const offers = [{ bill: credited, number: 'SH-2041', owed: nzd('23000') }, { bill: id, number: '', owed: nzd('500') }];
-  const side = offeredSide({ id: open, number: 'B-7', currency: 'NZD', decimals: 2, owing: '57500', offers });
+  const side = offeredSide({ id: open, number: 'B-7', currency: 'NZD', home: 'NZD', decimals: 2, owing: '57500', offers });
   assert.equal(side.offer, 'The supplier owes you 235.00 on other bills.');
   const store = new SetOffStore(new Api(async () => new Response()), () => side, id);
   await store.load();

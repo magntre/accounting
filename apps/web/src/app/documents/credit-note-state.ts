@@ -11,9 +11,6 @@ export type CreditPreview =
 
 type Read = CreditPlanFields['lines'] | { readonly problem: string };
 
-export const offersCreditNote = (kind: Kind, actions: readonly string[], currency: string, home: string) =>
-  actions.includes('credit') && (kind === 'sales' || currency === home);
-
 const nouns = { sales: 'invoice', purchases: 'bill' } satisfies Record<Kind, string>;
 
 export function creditedLines(typed: readonly string[], decimals: number): Read {

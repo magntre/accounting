@@ -10,7 +10,7 @@ import { BookingComponent } from '../bank/booking.component.ts';
 import { movedDay, movedWords } from '../moved-words.ts';
 import { today } from '../reports/report-texts.ts';
 import { API, SESSION } from '../services.ts';
-import { bookingLines, creditWarnings, CreditNoteStore, offersCreditNote } from './credit-note-state.ts';
+import { bookingLines, creditWarnings, CreditNoteStore } from './credit-note-state.ts';
 import { oneDocument, type Kind } from './documents-api.ts';
 import { documentsProblem, money } from './documents-view.ts';
 
@@ -90,7 +90,10 @@ const wordsOf = {
                 <app-notice>{{ warning }}</app-notice>
               }
               <app-booking caption="What will be booked" [entry]="entry(preview.plan)" [decimals]="shown.decimals" />
-              <p class="muted">A credit of {{ figure(preview.plan.gross.amount) }}, of which GST is {{ figure(preview.plan.tax.amount) }}.</p>
+              <p class="muted">A credit of {{ figure(preview.plan.gross.amount) }}{{ shown.foreign ? ' ' + shown.currency : '' }}, of which GST is {{ figure(preview.plan.tax.amount) }}.</p>
+              @if (shown.foreign) {
+                <p class="muted">It is booked at the exchange rate of the {{ words.noun }}, so the credit itself makes no gain or loss.</p>
+              }
               @if (preview.owed) {
                 <p>{{ words.owed }} {{ figure(preview.owed) }} {{ shown.currency }}. Code their refund from the bank line when it arrives.</p>
               }
@@ -207,9 +210,10 @@ export class CreditNoteComponent {
     const { decimals } = invoice;
     return {
       title: [`Credit note for ${this.words.noun}`, invoice.number, invoice.party].filter(Boolean).join(' '),
-      open: offersCreditNote(this.kind, invoice.actions, invoice.currency, this.now().currency) && decimals !== null,
+      open: invoice.actions.includes('credit') && decimals !== null,
       decimals: decimals ?? 0,
       currency: invoice.currency,
+      foreign: invoice.currency !== this.now().currency,
       lines: invoice.lines.map((line) => ({ what: line.description || line.account.name, gross: money(line.gross, decimals, this.now().currency) })),
     };
   });
