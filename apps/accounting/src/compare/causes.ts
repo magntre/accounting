@@ -3,11 +3,11 @@ import type { Seen, What } from './reasons.ts';
 export const cents = 5n;
 export const size = (amount: bigint) => (amount < 0n ? -amount : amount);
 
-export type Part = { line: string; amount: bigint };
+export type Part = { line: string; amount: bigint; earlier?: true };
 export type Candidate = { what: What; key?: string; of: string; parts: Part[] };
 export type Cause = { what: What; found: { key?: string; of: string }[]; parts: Part[]; likely?: Part };
 
-export function candidatesOf(seen: Seen[], lineOf: (reason: Seen) => string | undefined): Candidate[] {
+export function candidatesOf(seen: Seen[], lineOf: (reason: Seen) => string | undefined, moved: (reason: Seen) => boolean): Candidate[] {
   const candidates = new Map<string, Candidate>();
   for (const reason of seen) {
     const line = lineOf(reason);
@@ -16,8 +16,11 @@ export function candidatesOf(seen: Seen[], lineOf: (reason: Seen) => string | un
     const candidate = candidates.get(id) ?? { what: reason.what, key: reason.key, of: reason.of ?? '', parts: [] };
     candidates.set(id, candidate);
     const part = candidate.parts.find((found) => found.line === line);
-    if (part) part.amount += reason.amount;
-    else candidate.parts.push({ line, amount: reason.amount });
+    if (!part) candidate.parts.push({ line, amount: reason.amount, ...(moved(reason) && { earlier: true as const }) });
+    else {
+      part.amount += reason.amount;
+      if (!moved(reason)) delete part.earlier;
+    }
   }
   return [...candidates.values()].map((candidate) => ({ ...candidate, parts: candidate.parts.filter(({ amount }) => amount !== 0n) }));
 }

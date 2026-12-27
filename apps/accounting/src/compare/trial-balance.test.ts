@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { showComparison } from '../compare-commands.ts';
+import { comparisonAnswer } from './answer.ts';
 import type { Row } from '../history/read.ts';
 import type { PlacedAccount } from '../reports/profit-and-loss.ts';
 import type { Seen, What } from './reasons.ts';
@@ -239,8 +240,18 @@ test('a bank line not coded names no likely place when two accounts could be it'
 test('a cause from an earlier year is taken off retained earnings on income and expense accounts only', () => {
   const earlier = (code: string) => seen('later', code, 100n, 'a', 'a', true);
   const found = compareBalances(chart, 'NZD', ours({}), rows({ '960': -100n, '090': -100n }), mapping({ retained: '960' }), [earlier('404'), seen('unbooked', '090', 100n, 'b', 'b', true)]) as Comparison;
-  assert.deepEqual(found.causes.map(({ parts }) => parts), [[{ line: '960', amount: 100n }], [{ line: '090', amount: 100n }]]);
+  assert.deepEqual(found.causes.map(({ parts }) => parts), [[{ line: '960', amount: 100n, earlier: true }], [{ line: '090', amount: 100n }]]);
   assert.deepEqual(found.differences, []);
+});
+
+test('an amount is said to be earlier years\' profit only when all of it is', () => {
+  const lines = [seen('later', '404', 100n, 'a', 'bill A', true), seen('later', '960', 50n, 'a', 'bill A')];
+  const mixed = compareBalances(chart, 'NZD', ours({}), rows({ '960': -150n }), mapping({ retained: '960' }), lines) as Comparison;
+  const reversed = compareBalances(chart, 'NZD', ours({}), rows({ '960': -150n }), mapping({ retained: '960' }), [...lines].reverse()) as Comparison;
+  const whole = compareBalances(chart, 'NZD', ours({}), rows({ '960': -100n }), mapping({ retained: '960' }), [lines[0]!]) as Comparison;
+  assert.deepEqual([mixed, reversed].map(({ causes }) => causes[0]!.parts), [[{ line: '960', amount: 150n }], [{ line: '960', amount: 150n }]]);
+  assert.ok(printed(whole).includes("  bill A was booked after this date: 1.00 on 960 (as earlier years' profit)"), printed(whole).join('\n'));
+  assert.equal(comparisonAnswer({ ...whole, date: '2026-11-30', currency: 'NZD', waiting: 0 }, new Map()).causes[0]!.on[0]!.earlier, true);
 });
 
 test('only a bank line not coded has a likely place', () => {

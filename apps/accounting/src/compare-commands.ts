@@ -25,7 +25,7 @@ export function showComparison({ date, currency, causes, differences, small, unm
   const line = ({ code, name, theirs, ours, foreign }: Line) =>
     say(`${code ?? '-'} ${name}: theirs ${amount(theirs)}, ours ${amount(ours)}, difference ${amount(ours - theirs)}${foreign ? ' (foreign: may be the rate)' : ''}`);
   const cause = ({ what, found, parts, likely }: Cause) => {
-    const on = parts.map((part) => `${amount(size(part.amount))} on ${part.line}`);
+    const on = parts.map((part) => `${amount(size(part.amount))} on ${part.line}${part.earlier ? " (as earlier years' profit)" : ''}`);
     if (likely) on.push(`likely ${amount(size(likely.amount))} on ${likely.line}`);
     say(`  ${reasons[what](found.map(({ of }) => of).join(' or '))}: ${on.join(', ')}`);
   };
