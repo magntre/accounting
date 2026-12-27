@@ -4,7 +4,7 @@ import { codingChoices, codingPlan, saveCoding, type Annotation, type CodingChoi
 import { codingProblems, outsideOnly, unfinishedText } from './coding-texts.ts';
 import { documentsOf, options } from './find.ts';
 import { unrated } from '../rates/rates-texts.ts';
-import { entered, foreignDecimals, sent, split, wireAmount, type Entered } from './parts-draft.ts';
+import { entered, lastUsed, foreignDecimals, sent, split, wireAmount, type Entered } from './parts-draft.ts';
 
 export type EntryState =
   | { readonly kind: 'loading' }
@@ -95,12 +95,19 @@ export class EntryStore {
     return paid ? wireAmount(BigInt(paid.outstanding.amount), foreignDecimals) : '';
   }
 
+  #filled(part: Entered, pays: Entered['pays']): Partial<Entered> {
+    const now = this.#state();
+    if (now.kind !== 'ready' || !pays || !('account' in pays)) return {};
+    const last = now.choices.accounts.find(({ code }) => code === pays.account)?.last;
+    return lastUsed(part, now.choices.taxCodes.some(({ code }) => code === last?.tax) ? last : undefined);
+  }
+
   change(index: number, patch: Partial<Entered>): void {
     this.#edit((parts) =>
       parts.map((part, at) => {
         if (at !== index) return part;
         const another = 'pays' in patch && documentIn(patch.pays) !== documentIn(part.pays);
-        return { ...part, ...(another && { settles: this.#whole(patch.pays) }), ...patch };
+        return { ...part, ...(another && { settles: this.#whole(patch.pays) }), ...('tax' in patch && { filled: undefined }), ...this.#filled(part, patch.pays), ...patch };
       }),
     );
   }

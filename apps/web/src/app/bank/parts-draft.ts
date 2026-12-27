@@ -27,7 +27,10 @@ export function remaining(line: bigint, amounts: readonly (bigint | undefined)[]
 
 export type SupplyInfo = 'held' | 'not_held';
 
+export type Filled = { readonly tax: string; readonly reason?: string; readonly date: string; readonly text: string };
+
 export type Entered = {
+  readonly filled?: { readonly date: string; readonly text: string } | undefined;
   readonly find: string;
   readonly pays: { readonly account: string } | { readonly document: string; readonly currency?: string } | undefined;
   readonly tax: string;
@@ -36,6 +39,12 @@ export type Entered = {
   readonly amount: string;
   readonly settles: string;
 };
+
+export function lastUsed(part: Entered, last: Filled | undefined): Partial<Entered> {
+  if (part.tax && !part.filled) return {};
+  const tax = last?.tax ?? '';
+  return { tax, reason: last?.reason ?? '', supplyInfo: tax === part.tax ? part.supplyInfo : '', filled: last && { date: last.date, text: last.text } };
+}
 
 export type SentPart =
   | { account: string; amount: string; tax?: string; reason?: string; supplyInfo?: SupplyInfo }
