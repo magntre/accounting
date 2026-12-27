@@ -3,7 +3,8 @@ import { nzd } from '../../../../libs/payroll-nz/src/run/money.ts';
 import type { Earning } from '../../../../libs/payroll-nz/src/nz/calc/pay-run.ts';
 import { publicHolidayEntitlement, publicHolidaysFor, weekendHolidayDates } from '../../../../libs/payroll-nz/src/nz/calc/public-holidays.ts';
 import type { Employed, RunRequest } from './assemble.ts';
-import { dayAt, dayNotWorked, hoursOfTheDay, otherwiseWorking, timingOf, type Paying } from './day-pay.ts';
+import { dayAt, dayNotWorked, hasHoursWorked, hoursOfTheDay, otherwiseWorking, timingOf, type Paying } from './day-pay.ts';
+import { minutesOf } from './minutes.ts';
 
 export type Holidays = {
   readonly lines: readonly Earning[];
@@ -51,9 +52,9 @@ export function holidaysOf(employed: Employed, paying: Paying): Holidays | strin
   for (const date of found) {
     const answer = otherwiseWorking(employed, date, today);
     if (answer === undefined) return `say first whether ${date} would otherwise be a working day`;
-    const worked = employed.hours.find((one) => one.date === date && one.ordinaryHundredths > 0n);
+    const worked = employed.hours.find((one) => one.date === date && hasHoursWorked(one));
     if (!worked && !answer) continue;
-    const minutes = hoursOfTheDay(employed, date, worked?.ordinaryHundredths);
+    const minutes = hoursOfTheDay(employed, date, worked && worked.ordinaryHundredths + worked.overtimeHundredths);
     if (typeof minutes === 'string') return minutes;
     if (worked && employed.answers.get(date)?.average) {
       return `${date} was worked and average daily pay is chosen for it: a run does not work that one out yet`;
@@ -65,7 +66,7 @@ export function holidaysOf(employed: Employed, paying: Paying): Holidays | strin
       otherwiseWorking: answer,
       worksOnlyOnPublicHolidays: false,
       dayPay,
-      attendance: worked ? { kind: 'worked', time: dayAt(employed, date, minutes), otherPay: nzd(0n) } : { kind: 'did-not-work' },
+      attendance: worked ? { kind: 'worked', time: dayAt(employed, date, minutesOf(worked.ordinaryHundredths), minutesOf(worked.overtimeHundredths)), otherPay: nzd(0n) } : { kind: 'did-not-work' },
     });
     lines.push({ kind: 'leave', leave: 'public-holiday', takenOn: date, worked: Boolean(worked), minutes, amount: pay });
     if (alternativeHoliday) alternative.push(date);

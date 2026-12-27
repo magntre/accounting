@@ -253,8 +253,8 @@ test('declarations are imported once and kept', async () => {
 
 test('terms are imported once and kept', async () => {
   const header =
-    'employee,role,start,dated,pay_fixed_by,rate,rate_per,pay_cycle,work_pattern,week_days,day_hours,agreed_by,agreed_on,holiday_region';
-  const stored = 'E1,Chef,2025-04-01,2025-04-01,week,1000.00,week,weekly,mon=8 tue=8,2,8,both,2025-03-20,otago';
+    'employee,role,start,dated,pay_fixed_by,rate,rate_per,overtime_rate,pay_cycle,work_pattern,week_days,day_hours,agreed_by,agreed_on,holiday_region';
+  const stored = 'E1,Chef,2025-04-01,2025-04-01,week,1000.00,week,none,weekly,mon=8 tue=8,2,8,both,2025-03-20,otago';
   const terms = async (...rows: string[]) => {
     const lines: string[] = [];
     const env = { ...insecure, PAYROLL_NZ_DATABASE: at('payroll_nz_server') };
@@ -268,6 +268,10 @@ test('terms are imported once and kept', async () => {
   assert.deepEqual(await terms(stored), { status: 0, last: 'added 1, unchanged 0' });
   assert.deepEqual(await terms(stored), { status: 0, last: 'added 0, unchanged 1' });
   assert.equal((await ran(['terms', 'list', '--tenant', mine])).last, stored);
+  const hourly = 'E1,Chef,2025-04-01,2025-05-01,hour-or-piece,30.00,hour,45.00,weekly,mon=8 tue=8,2,8,both,2025-03-20,otago';
+  assert.deepEqual(await terms(hourly), { status: 0, last: 'added 1, unchanged 0' });
+  assert.deepEqual(await terms(hourly), { status: 0, last: 'added 0, unchanged 1' });
+  assert.equal((await ran(['terms', 'list', '--tenant', mine])).last, hourly);
   assert.equal(await count(theirs, 'terms'), 0);
   await assert.rejects(all(server, mine, 'UPDATE terms SET rate_cents = rate_cents'), /permission denied/);
   await assert.rejects(all(server, mine, 'DELETE FROM terms'), /permission denied/);
@@ -540,7 +544,7 @@ test('a confirmed working day is kept, changed only by another answer, and no ot
   await all(server, mine, `INSERT INTO terms (tenant_id, employment_id, dated, import_id, pay_fixed_by, rate_cents, rate_per, pay_cycle,
       work_pattern, holiday_region)
     SELECT tenant_id, employment_id, '2025-06-03', import_id, pay_fixed_by, rate_cents, rate_per, pay_cycle, 'tue=8', holiday_region
-    FROM terms WHERE employment_id = $1`, [employmentId]);
+    FROM terms WHERE employment_id = $1 AND dated = '2025-04-01'`, [employmentId]);
   const later = await workingDay(server, actor, { employmentId, date: parseDate('2025-06-09') });
   assert.deepEqual('refused' in later ? later : [later.working, (await read()).working], [false, true]);
 
@@ -658,7 +662,8 @@ test('a pay run is worked out from approved hours, approved as it stands, replac
   await put(`INSERT INTO employments (tenant_id, id, employee_id, role, starts) VALUES ($1, $2, $3, 'Cook', '2027-01-04')`,
     employmentId, person);
   await put(`INSERT INTO terms (tenant_id, employment_id, dated, import_id, pay_fixed_by, rate_cents, rate_per, pay_cycle,
-    work_pattern, holiday_region) VALUES ($1, $2, '2027-01-04', $3, 'hour-or-piece', 3000, 'hour', 'weekly', 'mon=8', 'otago')`,
+    work_pattern, holiday_region, overtime_rate_cents)
+    VALUES ($1, $2, '2027-01-04', $3, 'hour-or-piece', 3000, 'hour', 'weekly', 'mon=8', 'otago', 4500)`,
     employmentId, importId);
   await put(`INSERT INTO declarations (tenant_id, employee_id, dated, received, import_id, tax_code, kiwisaver)
     VALUES ($1, $2, '2027-01-04', '2027-01-04', $3, 'M', 'not-a-member')`, person, importId);
@@ -686,6 +691,9 @@ test('a pay run is worked out from approved hours, approved as it stands, replac
   await put(`INSERT INTO terms (tenant_id, employment_id, dated, import_id, pay_fixed_by, rate_cents, rate_per, pay_cycle,
     work_pattern, holiday_region) VALUES ($1, $2, '2027-01-04', $3, 'hour-or-piece', 3000, 'hour', 'weekly', 'mon=8', 'otago')`,
     idle, importId);
+  await assert.rejects(put(`INSERT INTO terms (tenant_id, employment_id, dated, import_id, pay_fixed_by, rate_cents, rate_per,
+    overtime_rate_cents, pay_cycle, work_pattern, holiday_region)
+    VALUES ($1, $2, '2027-01-05', $3, 'week', 100000, 'week', 4500, 'weekly', 'mon=8', 'otago')`, idle, importId), /check/);
   const monday = await worked('2027-03-01');
   const request = {
     frequency: 'weekly', from: parseDate('2027-03-01'), to: parseDate('2027-03-07'),
@@ -934,6 +942,13 @@ test('a pay run is worked out from approved hours, approved as it stands, replac
     await assert.rejects(all(owner, tenant, `DELETE FROM ${table}`), /is not allowed/);
     await assert.rejects(all(owner, tenant, `TRUNCATE ${table} CASCADE`), /is not allowed/);
   }
+  const extra = id();
+  await put(`INSERT INTO hours (tenant_id, id, employment_id, worked_on, ordinary_hundredths, overtime_hundredths, entered_by)
+    VALUES ($1, $2, $3, '2027-03-08', 800, 100, $4)`, extra, employmentId, clerk);
+  assert.equal(await approveHours(server, one!, [extra]), undefined);
+  const busy = await calculated({ from: parseDate('2027-03-08'), to: parseDate('2027-03-14'), payDate: parseDate('2027-03-15') });
+  const [{ gross }] = await all(server, tenant, `SELECT pay->'gross'->'minor'->>'$bigint' AS gross FROM pay_run_pays WHERE run_id = $1`, [busy]);
+  assert.equal(gross, '28500');
 });
 
 async function readable(tenant: string, name: string): Promise<string[][]> {

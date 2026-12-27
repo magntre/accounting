@@ -21,6 +21,6 @@ employee,dated,received,tax_code,kiwisaver,kiwisaver_rate,esct_amount
 E1,2026-08-03,2026-08-03,M,not-a-member,none,none
 CSV
 load terms <<CSV
-employee,role,start,dated,pay_fixed_by,rate,rate_per,pay_cycle,work_pattern,week_days,day_hours,agreed_by,agreed_on,holiday_region
-E1,Baker,2026-08-03,2026-08-03,hour-or-piece,30.00,hour,weekly,mon=8 tue=8 wed=8 thu=8 fri=8,5,8,both,2026-07-27,otago
+employee,role,start,dated,pay_fixed_by,rate,rate_per,overtime_rate,pay_cycle,work_pattern,week_days,day_hours,agreed_by,agreed_on,holiday_region
+E1,Baker,2026-08-03,2026-08-03,hour-or-piece,30.00,hour,none,weekly,mon=8 tue=8 wed=8 thu=8 fri=8,5,8,both,2026-07-27,otago
 CSV

@@ -20,7 +20,7 @@ export type Past = {
     readonly recordIds: readonly string[];
     readonly leaveDays: readonly CalendarDate[];
   }[];
-  readonly records: readonly { readonly id: string; readonly date: CalendarDate }[];
+  readonly records: readonly { readonly id: string; readonly date: CalendarDate; readonly overtime?: boolean }[];
 };
 
 export type PastOf = { readonly starts: CalendarDate; readonly switchesOn: CalendarDate | undefined; readonly from: CalendarDate };

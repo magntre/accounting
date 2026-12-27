@@ -189,3 +189,13 @@ test('within 12 months, weeks of unpaid leave are not weeks worked (s 22(3))', (
   assert.deepEqual(annualHolidayPay(asked(0n, 25n)).pay, parseNzd('22000'));
   assert.throws(() => annualHolidayPay(asked(0n, 26n)), { code: 'invalid-leave', message: /unpaid leave/ });
 });
+
+test('with overtime lately, a stated ordinary week gives way to a higher four week figure and no lower one', () => {
+  const stated = (amount: string, overtimeInTheLastFourWeeks = true) =>
+    annualHolidayPay(
+      holiday({ payments: steadyYear(end, '1000'), ordinaryWeeklyPay: parseNzd(amount), overtimeInTheLastFourWeeks }),
+    ).ordinaryWeeklyPay;
+  assert.deepEqual(stated('800'), parseNzd('1000'));
+  assert.deepEqual(stated('1200'), parseNzd('1200'));
+  assert.deepEqual(stated('800', false), parseNzd('800'));
+});

@@ -2,7 +2,7 @@ import { weekday, type CalendarDate } from '../../../../libs/payroll-nz/src/run/
 import { nzd, type Money } from '../../../../libs/payroll-nz/src/run/money.ts';
 import { relevantDailyPay } from '../../../../libs/payroll-nz/src/nz/calc/daily-pay.ts';
 import { proposed, working } from '../working-days/rules.ts';
-import type { Employed, RunRequest } from './assemble.ts';
+import type { Employed, RunRequest, Worked } from './assemble.ts';
 import { minutesOf } from './minutes.ts';
 import { averageOf } from './past.ts';
 
@@ -37,10 +37,17 @@ export const timingOf = (employed: Employed, { from }: RunRequest) => ({ employe
 
 export const rateAt = (employed: Employed, date: CalendarDate) => nzd(termsAt(employed, date)!.rateCents);
 
-export const dayAt = (employed: Employed, date: CalendarDate, minutes: bigint) => ({
+export const overtimeRateAt = (employed: Employed, date: CalendarDate) => nzd(termsAt(employed, date)!.overtimeRateCents!);
+
+export const dayAt = (employed: Employed, date: CalendarDate, minutes: bigint, overtimeMinutes = 0n) => ({
   date,
-  hours: [{ minutes, rate: rateAt(employed, date), penalRate: nzd(0n) }],
+  hours: [
+    { minutes, rate: rateAt(employed, date), penalRate: nzd(0n) },
+    ...(overtimeMinutes ? [{ minutes: overtimeMinutes, rate: overtimeRateAt(employed, date), penalRate: nzd(0n) }] : []),
+  ],
 });
+
+export const hasHoursWorked = ({ ordinaryHundredths, overtimeHundredths }: Worked) => ordinaryHundredths + overtimeHundredths > 0n;
 
 export function hoursOfTheDay(employed: Employed, date: CalendarDate, worked?: bigint): bigint | string {
   const hundredths = worked ?? employed.answers.get(date)?.hundredths ?? patternHours(termsAt(employed, date)?.workPattern, date);

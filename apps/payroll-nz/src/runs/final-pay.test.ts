@@ -95,6 +95,18 @@ const refusal = (changes: Partial<Employed>, from = older, switchesOn?: Calendar
   return 'refused' in result ? result.refused.join(' ') : '';
 };
 
+test('recent overtime raises the week that holidays not taken are paid at', () => {
+  const busy = settled.past.runs.map((one, index) => ({ ...one, grossCents: index < 4 ? 130_000n : 100_000n, recordIds: index ? [] : ['o'] }));
+  const owed = (overtime: boolean) =>
+    paid({ ...settled, past: { ...settled.past, runs: busy, records: [{ id: 'o', date: addDays(june.from, -3), overtime }] } }).gross.minor;
+  assert.deepEqual([owed(true), owed(false)], [770_906n, 686_666n]);
+  const month: RunRequest = { ...june, frequency: 'monthly', from: day('2026-06-01'), to: day('2026-06-30'), payDate: day('2026-06-30') };
+  const monthly = { ...settled, ends: month.to, hours: [], terms: [{ ...settled.terms[0]!, payCycle: 'monthly' as const }] };
+  const past = { ...settled.past, records: [{ id: 'o', date: day('2026-05-02'), overtime: true }] };
+  const result = assembleRun(month, { today: addDays(month.to, 1), switchesOn: undefined, employments: [{ ...monthly, past }] });
+  assert.match('refused' in result ? result.refused.join(' ') : '', /with recent overtime/);
+});
+
 test('ending within 12 months pays 8% of everything earned, the last week included (s 23)', () => {
   assert.deepEqual(extras(newer), [['Annual holiday pay at 8% of earnings', 195_520n]]);
   assert.equal(paid(newer).gross.minor, 104_000n + 195_520n);

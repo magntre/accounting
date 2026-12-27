@@ -17,6 +17,7 @@ export type AnnualHoliday = LeaveTiming & {
   readonly lastPayPeriod: { readonly from: CalendarDate; readonly to: CalendarDate };
   readonly payments: readonly Payment[];
   readonly ordinaryWeeklyPay?: Money;
+  readonly overtimeInTheLastFourWeeks?: boolean;
   readonly unpaidLeaveWeeks: { readonly agreedToCount: bigint; readonly notAgreed: bigint };
 };
 
@@ -65,8 +66,16 @@ function check(holiday: AnnualHoliday): void {
   }
 }
 
-function ordinaryWeekly(rules: LeaveRules, { payments, lastPayPeriod, ordinaryWeeklyPay }: AnnualHoliday): Weekly {
-  if (ordinaryWeeklyPay) return { cents: ordinaryWeeklyPay.minor, per: 1n, unsettled: [] };
+function ordinaryWeekly(rules: LeaveRules, holiday: AnnualHoliday): Weekly {
+  const { ordinaryWeeklyPay, overtimeInTheLastFourWeeks } = holiday;
+  if (!ordinaryWeeklyPay) return fourWeekFigure(rules, holiday);
+  const given: Weekly = { cents: ordinaryWeeklyPay.minor, per: 1n, unsettled: [] };
+  if (!overtimeInTheLastFourWeeks) return given;
+  const figure = fourWeekFigure(rules, holiday);
+  return given.cents * figure.per >= figure.cents ? given : figure;
+}
+
+function fourWeekFigure(rules: LeaveRules, { payments, lastPayPeriod }: AnnualHoliday): Weekly {
   const longPeriod = daysFromTo(lastPayPeriod.from, lastPayPeriod.to) > rules.ordinaryPayWindowDays;
   const counted = longPeriod
     ? grossBetween(payments, lastPayPeriod.from, lastPayPeriod.to)
