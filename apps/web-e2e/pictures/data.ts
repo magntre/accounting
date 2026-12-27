@@ -137,6 +137,11 @@ export async function inventedBusiness(page: Page): Promise<void> {
     '/api/bank/accounts': { accounts: [{ id: '100', code: '100', label: 'Everyday account', currency: 'NZD', decimals: 2, firstDate: '2025-04-01', kind: null }] },
     '/api/bank/balances': { date: '2026-03-13', balances: [] },
     '/api/summary/layout': { widgets: null },
+    '/api/reports/owed/summary': {
+      date: '2026-03-13',
+      receivable: { totals: [{ currency: 'NZD', decimals: 2, owing: { amount: '1478500', currency: 'NZD' }, count: 4, overdue: { amount: '322000', currency: 'NZD' }, overdueCount: 2 }] },
+      payable: { totals: [{ currency: 'NZD', decimals: 2, owing: { amount: '126500', currency: 'NZD' }, count: 1, overdue: { amount: '0', currency: 'NZD' }, overdueCount: 0 }] },
+    },
     '/api/bank/accounts/100/uploads': { uploads: [], next: null },
     '/api/bank/accounts/100/lines': { lines: bankLines, next: null, open: bankLines.length, held: 0, newer: false },
     '/api/bank/lines/b/choices': choices,

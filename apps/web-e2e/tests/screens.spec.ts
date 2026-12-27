@@ -117,10 +117,14 @@ test('a row of what waits opens the lines of its account', async ({ page }) => {
   const bankAccounts = [{ id: '1010', label: 'Savings account', toCode: 1, held: 0 }];
   await page.route('**/api/menu/figures', (route) => route.fulfill({ json: { bankAccounts, draftBills: 2 } }));
   await page.route(/\/api\/bank\/accounts\/1010\/lines\?open=true$/, (route) => route.fulfill({ json: { lines: [interest], next: null, open: 1, held: 0, newer: false } }));
+  const side = (owing: string, overdue: string) => ({ totals: [{ currency: 'NZD', decimals: 2, owing: { amount: owing, currency: 'NZD' }, count: 2, overdue: { amount: overdue, currency: 'NZD' }, overdueCount: 1 }] });
+  await page.route('**/api/reports/owed/summary', (route) => route.fulfill({ json: { date: '2026-09-12', receivable: side('1478500', '322000'), payable: side('126500', '11500') } }));
   await page.goto('/overview/summary');
   await expect(page.getByRole('banner')).toContainText('Kowhai Joinery and Cabinet Makers Limited');
   await expect(page.getByRole('region', { name: 'In the bank' })).toContainText(/Savings account\s*5,000\.00/);
   await expect(page.getByRole('region', { name: 'Profit' })).toContainText(/Net profit\s*1,260,300\.00/);
+  await expect(page.getByRole('region', { name: 'Owed to you' })).toContainText(/3,220\.00 overdue on 1\s*14,785\.00/);
+  await expect(page.getByRole('region', { name: 'Owed by you' })).toContainText(/115\.00 overdue on 1\s*1,265\.00/);
   await expect(page.getByRole('link', { name: 'Draft bills to approve' })).toHaveAttribute('href', '/purchases/bills?show=drafts');
   await page.getByRole('link', { name: 'Bank line to code' }).click();
   await expect(page.getByText('Interest paid')).toBeVisible();
