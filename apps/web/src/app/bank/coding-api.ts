@@ -1,4 +1,4 @@
-import { routes, type CodingChoices, type CodingPlan, type CodingSaved, type CodingState, type CodingUndone, type LineCoding, type Moved, type WaitingProposal, type WaitingProposals } from '../../../../../libs/api/src/routes.ts';
+import { routes, type CodingChoices, type CodingPlan, type CodingSaved, type CodingState, type CodingSupplyInfoRequest, type CodingUndone, type LineCoding, type Moved, type WaitingProposal, type WaitingProposals } from '../../../../../libs/api/src/routes.ts';
 import { ApiError, type Api } from '../api.ts';
 import { isMoved, onDay } from '../moved-words.ts';
 
@@ -84,6 +84,11 @@ export async function lineCoding(api: Api, line: string): Promise<Coding | null>
     (coding.undo === null || (typeof coding.undo === 'object' && settled(coding.undo)));
   if (!whole) throw badAnswer();
   return coding!;
+}
+
+export async function recordCodingSupplyInfo(api: Api, line: string, key: string, heldOn: string): Promise<void> {
+  const asked: CodingSupplyInfoRequest = { key, heldOn };
+  await api.post(linePath(routes.codingSupplyInfo, line), asked);
 }
 
 export async function checkCodingUndo(api: Api, line: string, key: string): Promise<Moved | undefined> {

@@ -1,14 +1,17 @@
-import { afterNextRender, Component, ElementRef, inject, Injector, input, output, type OnInit } from '@angular/core';
+import { afterNextRender, Component, ElementRef, inject, Injector, input, output, signal, type OnInit } from '@angular/core';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
+import { claimedWhen } from '../documents/tax-invoice-state.ts';
+import { TaxInvoiceComponent } from '../documents/tax-invoice.component.ts';
 import { movedDay, movedWords } from '../moved-words.ts';
-import { API } from '../services.ts';
+import { today } from '../reports/report-texts.ts';
+import { API, SESSION } from '../services.ts';
 import { BookingComponent } from './booking.component.ts';
 import { CodedStore } from './coded-state.ts';
 import type { Line } from './entry-state.ts';
 
 @Component({
   selector: 'app-coded',
-  imports: [BookingComponent, NoticeComponent],
+  imports: [BookingComponent, NoticeComponent, TaxInvoiceComponent],
   template: `
     @let now = store.state();
     @switch (now.kind) {
@@ -46,6 +49,12 @@ import type { Line } from './entry-state.ts';
             <app-notice wrong>Not taken back: the ledger already holds a different booking. An administrator has to sort this out.</app-notice>
           }
         </div>
+        @if (recorded()) {
+          <p role="status">{{ recorded() }}</p>
+        }
+        @if (coding.supplyWanted && coding.state === 'booked' && (!coding.undo || coding.undo.state === 'refused')) {
+          <app-tax-invoice what="line" [save]="store.holdTaxInvoice" (done)="held($event)" />
+        }
         @if (now.moved; as moved) {
           <app-notice role="status">
             @for (words of movedWords(moved); track $index) {
@@ -96,7 +105,9 @@ export class CodedComponent implements OnInit {
   readonly reopened = input.required<(id: string) => void>();
   readonly closed = output<void>();
   protected store!: CodedStore;
+  protected readonly recorded = signal('');
   readonly #api = inject(API);
+  readonly #session = inject(SESSION);
   readonly #host = inject<ElementRef<HTMLElement>>(ElementRef);
   readonly #injector = inject(Injector);
 
@@ -114,6 +125,12 @@ export class CodedComponent implements OnInit {
 
   protected load(): void {
     this.#then(this.store.load());
+  }
+
+  protected held(heldOn: string): void {
+    const now = this.#session.state();
+    this.recorded.set(claimedWhen(heldOn, Number(now.kind === 'signed-in' ? today(now.session.timeZone).slice(0, 4) : 0)));
+    this.load();
   }
 
   protected takeBack(): void {

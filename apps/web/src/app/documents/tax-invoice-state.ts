@@ -1,11 +1,11 @@
 import { signal } from '@angular/core';
 import { formatDay } from '../../../../../libs/web/src/format.ts';
-import { ApiError, type Api } from '../api.ts';
-import { recordSupplyInfo } from './documents-api.ts';
+import { ApiError } from '../api.ts';
 
 const words: Record<string, string> = {
   bad_date: 'Give the day you got it: today or earlier.',
-  held_already: 'A tax invoice is recorded for this bill already, or it has no GST to claim. Load the page again.',
+  held_already: 'A tax invoice is recorded for this already, or it has no GST to claim. Load the page again.',
+  not_coded: 'This line is not coded any more. Load the page again.',
 };
 
 export function claimedWhen(heldOn: string, year: number): string {
@@ -21,21 +21,16 @@ export function notRecorded(error: ApiError): string {
 }
 
 export class TaxInvoiceStore {
-  readonly #api: Api;
   readonly #sending = signal(false);
   readonly #stopped = signal('');
   readonly sending = this.#sending.asReadonly();
   readonly stopped = this.#stopped.asReadonly();
 
-  constructor(api: Api) {
-    this.#api = api;
-  }
-
   forget(): void {
     this.#stopped.set('');
   }
 
-  async record(bill: string, heldOn: string): Promise<'done' | 'here'> {
+  async record(heldOn: string, save: (heldOn: string) => Promise<void>): Promise<'done' | 'here'> {
     if (this.#sending()) return 'here';
     if (!heldOn) {
       this.#stopped.set(words['bad_date']!);
@@ -43,7 +38,7 @@ export class TaxInvoiceStore {
     }
     this.#sending.set(true);
     try {
-      await recordSupplyInfo(this.#api, bill, heldOn);
+      await save(heldOn);
       return 'done';
     } catch (error) {
       if (!(error instanceof ApiError)) throw error;
