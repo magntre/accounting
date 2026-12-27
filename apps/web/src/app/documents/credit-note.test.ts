@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Api, ApiError } from '../api.ts';
-import { bookingLines, creditedLines, CreditNoteStore, creditStopped, creditWarnings, offersCreditNote } from './credit-note-state.ts';
+import { bookingLines, creditedLines, CreditNoteStore, creditStopped, creditWarnings } from './credit-note-state.ts';
 import { planCredit } from './documents-api.ts';
 
 const invoice = '1f0c0000-0000-4000-8000-000000000001';
@@ -176,13 +176,6 @@ test('a preview that does not read is refused', async () => {
   }
 });
 
-test('a credit note is offered where the server takes one, on a bill in the books\u2019 currency alone', () => {
-  assert.ok(offersCreditNote('sales', ['credit'], 'AUD', 'NZD'));
-  assert.ok(offersCreditNote('purchases', ['credit'], 'NZD', 'NZD'));
-  assert.ok(!offersCreditNote('purchases', ['credit'], 'AUD', 'NZD'));
-  assert.ok(!offersCreditNote('purchases', ['add_file'], 'NZD', 'NZD'));
-});
-
 test('a credit note like an earlier one is named, and any other warning is said as sent', () => {
   const warnings = [{ code: 'likely_credit', value: 'CN-6', message: 'as sent' }, { code: 'other', value: '', message: 'as sent' }];
   assert.deepEqual(creditWarnings('sales', { warnings }), ['Credit note CN-6 of this invoice has the same lines and amounts. Check that you are not entering it twice.', 'as sent']);
@@ -216,7 +209,7 @@ test('a bill\u2019s refusals are said in the words of a bill', () => {
   const said = (code: string, row?: number) => creditStopped('purchases', new ApiError(400, 'refused', '', [{ code, ...(row && { row }) }]), 2, '', 'fallback');
   for (const code of ['credit_date', 'credit_exists', 'credit_lines', 'not-built', 'open_item', 'no_role']) assert.doesNotMatch(said(code), /fallback|invoice/, code);
   assert.match(said('credit_number'), /on this bill or another/);
-  assert.match(said('not-built', 2), /^Line 2: its GST cannot be claimed yet/);
+  assert.match(said('not-built', 2), /^Line 2: its GST is written off\. On the bill, .*write off what is left\.$/);
   assert.match(said('not_booked'), /do not hold this bill/);
   assert.match(said('not_booked', 2), /^Line 2: .*Try again shortly/);
   assert.match(creditWarnings('purchases', { warnings: [{ code: 'likely_credit', value: 'S-1', message: '' }] })[0]!, /of this bill/);

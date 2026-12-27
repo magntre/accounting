@@ -10,10 +10,11 @@ import { filedProblem, filedView } from './filed-view.ts';
 import { ReturnBoxesComponent } from './return-boxes.component.ts';
 import { taxReturn, taxReturnExportPath } from './return-api.ts';
 import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
+import { ChartLinkComponent } from '../chart-link.component.ts';
 
 @Component({
   selector: 'app-filed-return',
-  imports: [AmendmentComponent, BusinessNameComponent, NoticeComponent, ReturnBoxesComponent, RouterLink, PageComponent],
+  imports: [AmendmentComponent, BusinessNameComponent, NoticeComponent, ReturnBoxesComponent, RouterLink, PageComponent, ChartLinkComponent],
   template: `
     @let now = store.state();
     <app-page heading="Recorded GST return">
@@ -31,6 +32,7 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
             @case ('failed') {
               <app-notice wrong>
                 {{ problem(now.error) }}
+                <app-chart-link [said]="problem(now.error)" />
                 @if (now.error.requestId) {
                   Reference: {{ now.error.requestId }}
                 }

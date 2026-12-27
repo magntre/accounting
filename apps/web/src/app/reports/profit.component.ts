@@ -10,10 +10,11 @@ import { generalLedgerExport, profitAndLoss, profitExport, type ProfitAsked } fr
 import { StatementComponent } from './statement.component.ts';
 import { BusinessNameComponent } from './business-name.component.ts';
 import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
+import { DownloadComponent } from './download.component.ts';
 
 @Component({
   selector: 'app-profit',
-  imports: [BusinessNameComponent, NoticeComponent, StatementComponent, PageComponent],
+  imports: [DownloadComponent, BusinessNameComponent, NoticeComponent, StatementComponent, PageComponent],
   template: `
     @let now = store.state();
     @let period = dates();
@@ -79,7 +80,7 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
           <p class="actions no-print">
             <button type="button" (click)="print()">Print</button>
             <a [href]="file(period)" download>Download CSV</a>
-            <a [href]="ledgerFile(period)" download>Download general ledger (CSV)</a>
+            <app-download [href]="ledgerFile(period)" name="general-ledger.csv" label="Download general ledger (CSV)" />
           </p>
         }
       }

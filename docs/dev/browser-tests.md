@@ -47,7 +47,8 @@ assertion or leave part of a page out of an accessibility check. `./dev nx test 
 ## Pictures
 
 Each run takes pictures of a few pages, on light and dark at 1280 px and on light at 800 px and 390 px, and leaves them
-in `test-results/shots/`. Look at them after changing a screen. Nothing compares them yet.
+in `test-results/shots/`. Look at them after changing a screen. Nothing compares them yet. CI takes none of these and records
+no trace, because it keeps no files from a run: repeat a failure with `./dev e2e` to get them.
 
 ## What is kept
 

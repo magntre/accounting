@@ -5,10 +5,11 @@ import { focusAfterRender } from '../../../../../libs/web/src/focus.ts';
 import { today } from '../reports/report-texts.ts';
 import { API, SESSION } from '../services.ts';
 import { RefundStore } from './paid-other-state.ts';
+import { ChartLinkComponent } from '../chart-link.component.ts';
 
 @Component({
   selector: 'app-refund',
-  imports: [NoticeComponent],
+  imports: [NoticeComponent, ChartLinkComponent],
   template: `
     @if (asking()) {
       @let accounts = store.accounts();
@@ -46,7 +47,7 @@ import { RefundStore } from './paid-other-state.ts';
           </label>
           <p class="muted">The invoice then owes that much less back, and the books take back the GST due on the money, dated that day.</p>
           @if (store.stopped(); as stopped) {
-            <app-notice wrong>{{ stopped.said }}</app-notice>
+            <app-notice wrong>{{ stopped.said }} <app-chart-link [said]="stopped.said" /></app-notice>
           }
         }
         <div>

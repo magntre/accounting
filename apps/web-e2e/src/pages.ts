@@ -18,6 +18,7 @@ function page(script: string): string {
 const pages = new Map(Object.entries({
   '/': page(''),
   '/no-image-text': page('<img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" width="20" height="20">'),
+  '/small-targets': page('<input type="checkbox" aria-label="First"><input type="checkbox" aria-label="Second">'),
   '/console-error': page('<script src="/console-error.js"></script>'),
   '/page-error': page('<script src="/page-error.js"></script>'),
   '/inline-script': page("<script>document.title = 'ran'</script>"),

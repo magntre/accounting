@@ -67,7 +67,9 @@ cycle for one period, from hours that are approved.
 **Overtime** hours are paid at the overtime rate of the person's terms. Terms
 without one make the run refuse overtime. Paid leave and public holidays not
 worked are paid without overtime: if the person would have worked overtime that
-day, pay it yourself. Where overtime was paid in the four weeks before annual
+day, pay it yourself. Where overtime was worked in the four weeks before such a
+day, the run says so under that person's pay, on the screen and not on the
+payslip. Where overtime was paid in the four weeks before annual
 holidays (or in the last pay period, if that is longer), the usual week they are compared with is the agreed week or the
 average of those four weeks, whichever is more. For someone paid monthly, a run
 does not work out holidays after recent overtime.
@@ -134,7 +136,9 @@ approve. Where holidays came due partway through a pay period, its pay counts
 towards the 8% in the share of its days from then on. It is not worked out, and
 the run says so, where hours or leave are dated after the last day, where there
 is unpaid leave on record, where the terms set no working pattern to place the
-holidays left, or where too few earlier pays are on record.
+holidays left, where too few earlier pays are on record, or, for someone paid
+monthly with holidays left, where no hours in a day are agreed or overtime was
+paid lately.
 
 If hours change after a run is calculated, open it and press **Calculate again**.
 The new run replaces the old one, which is kept.

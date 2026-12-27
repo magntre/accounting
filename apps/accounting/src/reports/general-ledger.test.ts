@@ -64,9 +64,10 @@ const written = (changes: Partial<GeneralLedgerLine>): GeneralLedgerLine => ({
   code: '100',
   name: 'Bank',
   entryId: 'e',
+  key: 'k',
   description: '',
-  contacts: '',
-  documents: '',
+  contact: '',
+  documents: [],
   note: '',
   side: 'SIDE_DEBIT',
   amount: '1150',
@@ -74,20 +75,32 @@ const written = (changes: Partial<GeneralLedgerLine>): GeneralLedgerLine => ({
   ...changes,
 });
 
-const report = (lines: GeneralLedgerLine[]): GeneralLedger => ({
-  lines,
+const report = (lines: GeneralLedgerLine[], changes: Partial<GeneralLedger> = {}): GeneralLedger => ({
   to: '2026-03-31',
   homeCurrency: 'NZD',
   unsettled: { count: 0, postings: [] },
   closedThrough: null,
   final: true,
+  balanced: true,
+  chunks: async function* () {
+    if (lines.length) yield lines;
+  },
+  ...changes,
 });
 
-test('each line has its side, its contact and document, and a home amount only in the home currency', () => {
-  const paid = written({ description: '=1+1', contacts: 'Someone', documents: 'invoice 7', note: '@paper' });
+async function collected<T>(parts: AsyncIterable<T>): Promise<T[]> {
+  const all: T[] = [];
+  for await (const part of parts) all.push(part);
+  return all;
+}
+
+const whole = async (of: GeneralLedger) => (await collected(generalLedgerCsv(of))).join('');
+
+test('each line has its side, its contact and document, and a home amount only in the home currency', async () => {
+  const paid = written({ description: '=1+1', contact: 'Someone', documents: [{ kind: 'invoice', number: '7', party: 'Someone' }], note: '@paper' });
   const credit = written({ code: '400', name: 'Sales', side: 'SIDE_CREDIT' });
   const foreign = (side: GeneralLedgerLine['side']) => written({ currency: 'USD', amount: '200', side });
-  const csv = generalLedgerCsv(report([paid, credit, foreign('SIDE_DEBIT'), foreign('SIDE_CREDIT')]));
+  const csv = await whole(report([paid, credit, foreign('SIDE_DEBIT'), foreign('SIDE_CREDIT')]));
   assert.deepEqual(csv.split('\r\n'), [
     'date,code,name,description,contact,document,debit,credit,currency,home amount,entry id,note,line note',
     `2026-04-01,100,Bank,'=1+1,Someone,invoice 7,11.50,,NZD,11.50,e,"accounts of the chart only, read separately and not at one moment",'@paper`,
@@ -98,15 +111,13 @@ test('each line has its side, its contact and document, and a home amount only i
   ]);
 });
 
-test('a file whose sides do not meet in any one currency says so', () => {
-  const usd = (side: GeneralLedgerLine['side']) => written({ currency: 'USD', side });
-  const met = [written({}), written({ side: 'SIDE_CREDIT' })];
-  assert.doesNotMatch(generalLedgerCsv(report([...met, usd('SIDE_DEBIT'), usd('SIDE_CREDIT')])), /differ/);
-  assert.match(generalLedgerCsv(report([...met, usd('SIDE_DEBIT')])), /debits and credits differ: the books changed/);
+test('a file whose sides do not meet says so', async () => {
+  assert.doesNotMatch(await whole(report([written({})])), /differ/);
+  assert.match(await whole(report([written({})], { balanced: false })), /debits and credits differ: the books changed/);
 });
 
-test('an amount in a currency this release does not know says that it is in minor units', () => {
-  assert.match(generalLedgerCsv(report([written({ currency: 'ZZZ' })])), /,1150 minor units,,ZZZ,,/);
+test('an amount in a currency this release does not know says that it is in minor units', async () => {
+  assert.match(await whole(report([written({ currency: 'ZZZ' })])), /,1150 minor units,,ZZZ,,/);
 });
 
 test('a failed read stops the other accounts, and an empty page that promises more is no file', async () => {
@@ -117,6 +128,32 @@ test('a failed read stops the other accounts, and an empty page that promises mo
   const other = paged({ one: [['a']] });
   await assert.rejects(readGeneralLedger(other.ledger, 't', 'l', many, { ...range, limit: 100 }), { code: 14 });
   assert.ok(other.asked.length < 19, `${other.asked.length}`);
+});
+
+test('every line of a long file is written, each thousand with its own documents', async () => {
+  const asked: number[] = [];
+  const client = {
+    query: async (text: string, values: unknown[]) => {
+      if (text.startsWith('SELECT ledger_id')) return { rows: [{ ledgerId: 'l', currency: 'NZD' }] };
+      if (text.startsWith('SELECT a.id')) return { rows: [account('100', 'one')] };
+      if (!text.startsWith('SELECT p.entry_id')) return { rows: [] };
+      const ids = values.find(Array.isArray) as string[];
+      asked.push(ids.length);
+      return { rows: ids.map((entryId) => ({ entryId, description: `of ${entryId}`, contact: '', note: null, documents: [] })) };
+    },
+  };
+  const database = { withTenant: async (_: string, work: (given: typeof client) => unknown) => work(client) } as unknown as Database;
+  const { ledger } = paged({ one: [Array.from({ length: 1001 }, (_, at) => String(at))] });
+  const found = await generalLedger(database, ledger, 't', { from: range.from, to: range.to, code: '100' });
+  assert.ok(!('refused' in found));
+  const lines = (await collected(found.chunks())).flat();
+  assert.deepEqual([asked, lines.length, lines[1000].description], [[1000, 1], 1001, 'of 1000']);
+});
+
+test('reading stops when whoever asked has gone', async () => {
+  const { asked, ledger } = paged({ one: [['a'], ['b'], ['c']] });
+  await assert.rejects(readGeneralLedger(ledger, 't', 'l', [account('100', 'one')], { ...range, abandoned: () => asked.length > 1 }), /nobody is waiting/);
+  assert.deepEqual(asked, ['one 0', 'one 1']);
 });
 
 test('the lines come by date, entry and account, with their bank text, contacts, documents and warnings', async () => {
@@ -143,14 +180,56 @@ test('the lines come by date, entry and account, with their bank text, contacts,
   };
   const found = await generalLedger(database as unknown as Database, ledger, 't', { ...range, limit: 10 });
   assert.ok(!('refused' in found));
+  assert.equal(found.balanced, false);
+  const lines = (await collected(found.chunks())).flat();
   assert.deepEqual(
-    found.lines.map(({ entryId, code, description, contacts, documents }) => [entryId, code, description, contacts, documents]),
+    lines.map(({ entryId, code }) => [entryId, code]),
     [
-      ['z', '200', '', '', ''],
-      ['a', '100', '', '', ''],
-      ['b', '100', 'Paid', 'Payee; Someone', 'invoice 7; invoice 8'],
-      ['b', '200', 'Paid', 'Payee; Someone', 'invoice 7; invoice 8'],
+      ['z', '200'],
+      ['a', '100'],
+      ['b', '100'],
+      ['b', '200'],
     ],
   );
-  assert.match(generalLedgerCsv({ ...found, final: false }), /2 postings up to this date are not booked.*not final/);
+  const [, , , paid] = (await whole(found)).split('\r\n');
+  assert.match(paid, /^2026-04-01,100,100,Paid,Payee; Someone,invoice 7; invoice 8,/);
+  assert.match(await whole({ ...found, final: false }), /2 postings up to this date are not booked.*not final/);
+});
+
+test('the sides have to meet in each currency by itself', async () => {
+  const meets = async (given: [string, 'SIDE_DEBIT' | 'SIDE_CREDIT', string][]) => {
+    const client = {
+      query: async (text: string) => {
+        if (text.startsWith('SELECT ledger_id')) return { rows: [{ ledgerId: 'l', currency: 'NZD' }] };
+        if (text.startsWith('SELECT a.id')) return { rows: [account('100', 'one')] };
+        return { rows: [] };
+      },
+    };
+    const database = { withTenant: async (_: string, work: (given: typeof client) => unknown) => work(client) } as unknown as Database;
+    const lines = given.map(([currency, side, amount], at) => ({ ...line(String(at)), currency, side, amount }));
+    const ledger = asTheLedger({ listAccountLines: async () => ({ lines, next_page_token: '', locked_through: '', final: true }) });
+    const found = await generalLedger(database, ledger, 't', { ...range, limit: 10 });
+    return !('refused' in found) && found.balanced;
+  };
+  assert.equal(await meets([['NZD', 'SIDE_DEBIT', '5'], ['USD', 'SIDE_CREDIT', '2'], ['NZD', 'SIDE_CREDIT', '5'], ['USD', 'SIDE_DEBIT', '2']]), true);
+  assert.equal(await meets([['NZD', 'SIDE_DEBIT', '5'], ['USD', 'SIDE_CREDIT', '5']]), false);
+});
+
+test('the lines of one account keep the order of the ledger, and an account not yet opened is never final', async () => {
+  const client = {
+    query: async (text: string) => {
+      if (text.startsWith('SELECT ledger_id')) return { rows: [{ ledgerId: 'l', currency: 'NZD' }] };
+      if (text.startsWith('SELECT a.id')) return { rows: [account('100', 'one'), account('200', null)] };
+      return { rows: [] };
+    },
+  };
+  const database = { withTenant: async (_: string, work: (given: typeof client) => unknown) => work(client) } as unknown as Database;
+  const { ledger } = paged({ one: [['b', 'a']] });
+  const one = await generalLedger(database, ledger, 't', { ...range, code: '100' });
+  assert.ok(!('refused' in one) && one.final);
+  assert.deepEqual((await collected(one.chunks())).flat().map(({ entryId }) => entryId), ['b', 'a']);
+  const unopened = await generalLedger(database, ledger, 't', { ...range, code: '200' });
+  assert.ok(!('refused' in unopened) && !unopened.final);
+  const unknown = await generalLedger(database, ledger, 't', { ...range, code: '999' });
+  assert.equal('refused' in unknown && unknown.refused[0].code, 'no_account');
 });

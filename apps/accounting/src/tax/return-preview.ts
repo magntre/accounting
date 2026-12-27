@@ -6,6 +6,7 @@ export type TakeableDue = Due & {
   id: string;
   posting: string;
   reverses: string | null;
+  awaits?: string | null;
   net: bigint;
   supplyInfo: string | null;
 };
@@ -62,10 +63,11 @@ export function previewReturn<T extends TakeableDue>(
   const bought = new Set(
     found.country.tax.codes(dated.settings).flatMap(({ code, direction }) => (direction === 'purchase' ? [code] : [])),
   );
+  const held = standing(dues);
   const current: T[] = [];
   const unclaimed: T[] = [];
   const earlier = new Map<Day, { period: Period; filed: FiledPeriod; dues: T[] }>();
-  for (const due of standing(dues)) {
+  for (const due of held) {
     if (due.date > period.end) continue;
     if (bought.has(due.code) && due.tax !== 0n && due.supplyInfo !== 'held') {
       unclaimed.push(due);
@@ -92,8 +94,32 @@ export function previewReturn<T extends TakeableDue>(
     }));
     late.push({ period: group.period, items });
   }
-  const taken = [...current, ...late.flatMap(({ items }) => items.filter((item) => item.included).map(({ due }) => due))];
-  const figures = found.country.tax.returnFigures(taken);
+  const included = () => [...current, ...late.flatMap(({ items }) => items.filter((item) => item.included).map(({ due }) => due))];
+  const taking = new Set(included().map(({ id }) => id));
+  const left = new Set(held.flatMap(({ id }) => (taking.has(id) ? [] : [id])));
+  const waits = ({ awaits }: T) => !!awaits && left.has(awaits);
+  for (const { items } of late) for (const item of items) item.included &&= !waits(item.due);
+  current.splice(0, current.length, ...current.filter((due) => !waits(due)));
+  const figures = found.country.tax.returnFigures(included());
   if ('refused' in figures) return figures;
   return { period, figures, current, late, unclaimed };
+}
+
+export function lessened<T extends TakeableDue & { gross: bigint }>(dues: readonly T[]): T[] {
+  const listed = new Set(dues.map(({ id }) => id));
+  return dues.flatMap((due) => {
+    if (due.awaits && listed.has(due.awaits)) return [];
+    const less = dues.filter(({ awaits }) => awaits === due.id);
+    if (!less.length) return [due];
+    const sum = (amount: 'net' | 'tax' | 'gross') => less.reduce((total, other) => total + other[amount], due[amount]);
+    const tax = sum('tax');
+    return tax ? [{ ...due, net: sum('net'), tax, gross: sum('gross') }] : [];
+  });
+}
+
+export function leftOut<T extends TakeableDue>(dues: readonly T[], { late, unclaimed }: Pick<Preview<T>, 'late' | 'unclaimed'>): Set<string> {
+  const excluded = late.flatMap(({ items }) => items.filter(({ included }) => !included).map(({ due }) => due));
+  const left = new Set([...excluded, ...unclaimed].map(({ id }) => id));
+  for (const { id, awaits } of dues) if (awaits && left.has(awaits)) left.add(id);
+  return left;
 }

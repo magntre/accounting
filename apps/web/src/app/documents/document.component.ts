@@ -7,7 +7,6 @@ import { ApiError } from '../api.ts';
 import { today } from '../reports/report-texts.ts';
 import { API, SESSION } from '../services.ts';
 import { recordSupplyInfo, withdrawSupplyInfo, oneDocument, type Kind } from './documents-api.ts';
-import { offersCreditNote } from './credit-note-state.ts';
 import { documentView, heldBack, offersInvoice, waitingForLedger } from './document-view.ts';
 import { FilePanelComponent } from './file-panel.component.ts';
 import { FilesLinkComponent } from './files-link.component.ts';
@@ -361,11 +360,6 @@ export class DocumentComponent {
 
   protected readonly mayUndoCredit = computed(() => this.document.hasValue() && this.document.value().actions.includes('undo_credit'));
 
-  readonly #home = computed(() => {
-    const now = this.#session.state();
-    return now.kind === 'signed-in' ? now.session.currency : '';
-  });
-
   protected readonly received = linkedSignal({ source: () => this.id(), computation: () => '' });
 
   protected readonly invoiceOffered = computed(() => {
@@ -374,7 +368,7 @@ export class DocumentComponent {
     return offersInvoice(this.document.value().actions, [...shown.payments, ...shown.credits].flatMap(({ tax }) => tax));
   });
 
-  protected readonly mayCredit = computed(() => this.document.hasValue() && offersCreditNote(this.#kind, this.document.value().actions, this.document.value().currency, this.#home()));
+  protected readonly mayCredit = computed(() => this.document.hasValue() && this.document.value().actions.includes('credit'));
 
   protected readonly otherWay = computed(() => {
     const now = this.#session.state();

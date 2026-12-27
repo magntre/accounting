@@ -153,5 +153,5 @@ test('a release that lacks an account role says which', async () => {
   const lacking = { error: { code: 'refused', requestId: 'r', details: [{ code: 'no_role', value: 'sales' }] } };
   const { store, words } = await opened([400, lacking]);
   await store.decide('release', 'again');
-  assert.match(words(), /no account has the role sales/);
+  assert.match(words(), /the books need an account for sales.*Chart of accounts/);
 });

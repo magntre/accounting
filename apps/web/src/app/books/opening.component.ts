@@ -6,10 +6,11 @@ import { OpeningLinesComponent } from './opening-lines.component.ts';
 import { OpeningStore } from './opening-state.ts';
 import { difference, entryWords, mayEnter, neverSent, problem, rowProblem, stateWords } from './opening-texts.ts';
 import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
+import { ChartLinkComponent } from '../chart-link.component.ts';
 
 @Component({
   selector: 'app-opening',
-  imports: [NoticeComponent, OpeningLinesComponent, PageComponent],
+  imports: [NoticeComponent, OpeningLinesComponent, PageComponent, ChartLinkComponent],
   template: `
     @let now = store.entry();
     @let step = store.booking();
@@ -87,7 +88,7 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
               </app-notice>
               <ul>
                 @for (detail of step.error.details.slice(0, 20); track $index) {
-                  <li>{{ rowProblem(detail) }}</li>
+                  <li>{{ rowProblem(detail) }} <app-chart-link [said]="rowProblem(detail)" /></li>
                 }
               </ul>
               @if (step.error.details.length > 20) {

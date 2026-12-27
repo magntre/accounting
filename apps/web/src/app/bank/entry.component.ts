@@ -11,12 +11,13 @@ import { EntryStore, payeeName, type Line } from './entry-state.ts';
 import { documentsOf, fitting, found, named, options } from './find.ts';
 import { foreignDecimals, typedAmount, type Entered } from './parts-draft.ts';
 import { RateLinkComponent } from '../rates/rate-link.component.ts';
+import { ChartLinkComponent } from '../chart-link.component.ts';
 
 let entries = 0;
 
 @Component({
   selector: 'app-entry',
-  imports: [BookingComponent, NoticeComponent, RateLinkComponent],
+  imports: [BookingComponent, NoticeComponent, RateLinkComponent, ChartLinkComponent],
   template: `
     @let now = store.state();
     @switch (now.kind) {
@@ -115,6 +116,7 @@ let entries = 0;
               @for (problem of now.problems; track $index) {
                 <span>{{ problem }}</span>
               }
+              <app-chart-link [said]="now.problems" />
             </app-notice>
           }
           @if (now.unrated; as missing) {

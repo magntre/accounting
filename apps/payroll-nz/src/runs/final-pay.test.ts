@@ -104,7 +104,20 @@ test('recent overtime raises the week that holidays not taken are paid at', () =
   const monthly = { ...settled, ends: month.to, hours: [], terms: [{ ...settled.terms[0]!, payCycle: 'monthly' as const }] };
   const past = { ...settled.past, records: [{ id: 'o', date: day('2026-05-02'), overtime: true }] };
   const result = assembleRun(month, { today: addDays(month.to, 1), switchesOn: undefined, employments: [{ ...monthly, past }] });
-  assert.match('refused' in result ? result.refused.join(' ') : '', /with recent overtime/);
+  assert.match('refused' in result ? result.refused.join(' ') : '', /with no agreed hours or with recent overtime/);
+});
+
+test('monthly pay with no agreed hours in a day refuses the holidays not taken, not a quarter of a month', () => {
+  const month: RunRequest = { ...june, frequency: 'monthly', from: day('2026-06-01'), to: day('2026-06-30'), payDate: day('2026-06-30') };
+  const [terms] = settled.terms;
+  const monthly = (dayHundredths: bigint | null) => {
+    const agreed = { ...terms!, payCycle: 'monthly' as const, agreedWeek: { ...terms!.agreedWeek!, dayHundredths } };
+    const employments = [{ ...settled, ends: month.to, hours: [], terms: [agreed], past: history(month.from, 52) }];
+    const result = assembleRun(month, { today: addDays(month.to, 1), switchesOn: undefined, employments });
+    return 'refused' in result ? result.refused.join(' ') : '';
+  };
+  assert.equal(monthly(800n), '');
+  assert.match(monthly(null), /with no agreed hours or with recent overtime/);
 });
 
 test('ending within 12 months pays 8% of everything earned, the last week included (s 23)', () => {
@@ -167,6 +180,15 @@ test('a public holiday after the end is paid once, as one within the holidays le
   const leaving = { ...older, ends: day('2026-07-08'), hours: weekHours(week.from, 3), past: history(week.from, 52), taken: takenDays(15) };
   assert.ok(paid(leaving, week).lines.every((line) => line.kind !== 'leave'));
   assert.deepEqual(extras(leaving, week)[1], ['Public holidays in the holidays not taken', 20_800n]);
+});
+
+test('a final pay notes a public holiday not worked that was paid without overtime', () => {
+  const week = weekFrom(day('2026-07-06'));
+  const [monday, ...others] = weekHours(week.from, 4);
+  const terms = [{ ...older.terms[0]!, overtimeRateCents: 3900n }];
+  const hours = [{ ...monday!, overtimeHundredths: 100n }, ...others];
+  const leaving = { ...older, ends: day('2026-07-10'), terms, hours, past: history(week.from, 52), taken: takenDays(15) };
+  assert.deepEqual(paid(leaving, week).withoutOvertime, [day('2026-07-10')]);
 });
 
 test('earlier pays are those paid before this one, without their own lump sums', () => {

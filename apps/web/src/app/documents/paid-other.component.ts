@@ -10,10 +10,11 @@ import { API, SESSION } from '../services.ts';
 import { codeLabels } from '../tax/nz-boxes.ts';
 import { taxed } from './approve-texts.ts';
 import { PaidOtherStore } from './paid-other-state.ts';
+import { ChartLinkComponent } from '../chart-link.component.ts';
 
 @Component({
   selector: 'app-paid-other',
-  imports: [BookingComponent, NoticeComponent],
+  imports: [BookingComponent, NoticeComponent, ChartLinkComponent],
   template: `
     @if (asking()) {
       @let accounts = store.accounts();
@@ -66,7 +67,7 @@ import { PaidOtherStore } from './paid-other-state.ts';
             }
           </div>
           @if (store.stopped(); as stopped) {
-            <app-notice wrong>{{ stopped.said }}</app-notice>
+            <app-notice wrong>{{ stopped.said }} <app-chart-link [said]="stopped.said" /></app-notice>
           }
         }
         <div>

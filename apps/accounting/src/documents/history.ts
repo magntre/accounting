@@ -83,7 +83,8 @@ const rows = `WITH ${log} SELECT x.at, x.what, x.by, x.name, x.amount::text AS a
     WHERE c.tenant_id = $1 AND c.document_id = $2
     UNION ALL
     SELECT COALESCE(r.created_at, w.created_at), CASE WHEN r.id IS NULL THEN 'tax_written_off' ELSE 'tax_write_off_undone' END,
-      e.by, CASE WHEN r.id IS NULL THEN w.reason END, d.home_tax, CASE WHEN r.id IS NULL THEN 4 ELSE 5 END
+      e.by, CASE WHEN r.id IS NULL THEN w.reason END,
+      (SELECT x.amount FROM posting_lines x WHERE x.tenant_id = p.tenant_id AND x.posting_id = p.id AND x.side = 'debit' LIMIT 1), CASE WHEN r.id IS NULL THEN 4 ELSE 5 END
     FROM tax_write_offs w
     JOIN tax_dues d ON d.tenant_id = w.tenant_id AND d.id = w.due_id
     JOIN postings p ON p.tenant_id = w.tenant_id AND p.id = w.posting_id AND p.${stands}

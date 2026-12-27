@@ -28,7 +28,11 @@ test('a row of the trial balance opens the lines of its account for that day', a
 test('an account of the profit and loss opens its lines for the same period, and leads back', async ({ page }) => {
   await page.route('**/api/session', (route) => route.fulfill({ json: { user: { name: 'Robin Vale' }, currency: 'NZD', decimals: 2, timeZone: 'Pacific/Auckland' } }));
   await standInReports(page);
+  await page.route('**/export?**', (route) => route.fulfill({ contentType: 'text/csv', body: 'date\r\n' }));
   await page.goto('/reports/profit?from=2025-04-01&to=2026-03-31&compare=true');
+  const saved = page.waitForEvent('download');
+  await page.getByRole('link', { name: 'Download general ledger (CSV)' }).press('Enter');
+  expect((await saved).suggestedFilename()).toBe('general-ledger.csv');
   await page.getByRole('link', { name: 'Consulting fees' }).press('Enter');
   await expect(page).toHaveURL(/account-lines\?account=4000&from=2025-04-01&to=2026-03-31&since=2025-04-01&asOf=2026-03-31&compare=true$/);
   await page.getByRole('main').getByRole('link', { name: 'Profit and loss' }).press('Enter');

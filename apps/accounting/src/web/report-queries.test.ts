@@ -2,7 +2,7 @@ import { Metadata, status } from '@grpc/grpc-js';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ApiError } from './errors.ts';
-import { asRange, everyPage, ledgerFailure, maxExportLines, asReturnAsked, asFiling, asReturnId, asAmendment, asDecision, asCodingSupplyInfo, wantingSupply } from './report-queries.ts';
+import { asRange, ledgerFailure, asReturnAsked, asFiling, asReturnId, asAmendment, asDecision, asCodingSupplyInfo, wantingSupply } from './report-queries.ts';
 
 test('a range is two real dates, in order, under ten years apart', () => {
   assert.deepEqual(asRange({ from: '2026-04-01', to: '2036-03-31' }), { from: '2026-04-01', to: '2036-03-31' });
@@ -29,23 +29,6 @@ test('what the ledger says is told apart: try again, start the list again, or a 
   const token = failed(status.INVALID_ARGUMENT, 'PAGE_TOKEN_REFUSED') as ApiError;
   assert.deepEqual([token.code, token.details], ['bad_request', [{ code: 'page_token' }]]);
   assert.ok(!(failed(status.NOT_FOUND, 'NO_SUCH_LEDGER') instanceof ApiError));
-});
-
-test('an export reads every page, and stops when it is too long or does not move on', async () => {
-  const pages = (size: number, last: number) => {
-    let read = 0;
-    return async () => ({ lines: Array(size).fill(0), next: ++read < last ? 'more' : null });
-  };
-  assert.equal((await everyPage(pages(2, 3))).length, 3);
-  const tokens: (string | undefined)[] = [];
-  await everyPage(async (token?: string) => {
-    tokens.push(token);
-    return { lines: [0], next: tokens.length < 3 ? `after-${tokens.length}` : null };
-  });
-  assert.deepEqual(tokens, [undefined, 'after-1', 'after-2']);
-  assert.equal((await everyPage(pages(maxExportLines, 1))).length, 1);
-  await assert.rejects(everyPage(pages(maxExportLines + 1, 1)), { code: 'too_large' });
-  await assert.rejects(everyPage(pages(0, 3)), { code: 'unavailable' });
 });
 
 test('a return preview takes a period end, and refuses any other field', () => {

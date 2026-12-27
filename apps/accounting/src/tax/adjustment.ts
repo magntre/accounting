@@ -20,6 +20,38 @@ export const adjustmentStands = (due: string) => `EXISTS (SELECT FROM tax_rows b
 export const fromCredit = (due: string) => `EXISTS (SELECT FROM postings k
   WHERE k.tenant_id = ${due}.tenant_id AND k.id = ${due}.posting_id AND k.kind = 'credit')`;
 
+export const share = (part: bigint, of: bigint, whole: bigint) => (2n * part * of + whole) / (2n * whole);
+
+export type Claim = { id: string; taxRow: string; date: string; gross: bigint; tax: bigint; homeGross: bigint; homeTax: bigint };
+export type Unclaimed = Pick<Claim, 'gross' | 'tax' | 'homeGross' | 'homeTax'>;
+
+export function reducing(claims: readonly Claim[], credited: Unclaimed, date: string): Claim[] {
+  const left = { ...credited };
+  const part = (amount: bigint, taken: bigint, of: bigint) => (taken === of ? amount : share(amount, taken, of));
+  const reductions: Claim[] = [];
+  for (const claim of claims) {
+    if (!left.gross && !left.tax) break;
+    const gross = claim.gross < left.gross ? claim.gross : left.gross;
+    const homeGross = gross === left.gross ? left.homeGross : part(left.homeGross, gross, left.gross);
+    const tax = part(left.tax, gross, left.gross);
+    const homeTax = part(left.homeTax, gross, left.gross);
+    reductions.push({
+      id: claim.id,
+      taxRow: claim.taxRow,
+      date: date > claim.date ? date : claim.date,
+      gross: -gross,
+      tax: -tax,
+      homeGross: -homeGross,
+      homeTax: -homeTax,
+    });
+    left.gross -= gross;
+    left.tax -= tax;
+    left.homeGross -= homeGross;
+    left.homeTax -= homeTax;
+  }
+  return reductions;
+}
+
 export const clamped = (value: bigint, to: bigint) => {
   const [low, high] = to < 0n ? [to, 0n] : [0n, to];
   return value < low ? low : value > high ? high : value;

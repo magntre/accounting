@@ -73,8 +73,20 @@ test('the summary is arranged by keyboard and saved', async ({ page }) => {
   await page.getByRole('button', { name: 'Cancel' }).press('Enter');
   await expect(page.getByRole('region', { name: 'Profit' })).toBeVisible();
   await page.getByRole('button', { name: 'Arrange this page' }).press('Enter');
-  await page.getByRole('button', { name: 'Move In the bank up' }).press('Enter');
-  await expect(page.getByRole('button', { name: 'Move In the bank up' })).toBeFocused();
+  const parts = page.getByRole('list', { name: 'Arrange this page' }).getByRole('listitem');
+  const up = page.getByRole('button', { name: 'Move In the bank up' });
+  await page.getByRole('button', { name: 'Move In the bank down' }).evaluate((down) => {
+    (down as HTMLElement).click();
+    document.querySelector<HTMLElement>('[aria-label="Show What waits"]')!.focus();
+  });
+  await expect(parts).toHaveText([/^What waits/, /^Owed to you/, /^In the bank/, /^Owed by you/, /^Profit/]);
+  await expect(page.getByRole('checkbox', { name: 'Show What waits' })).toBeFocused();
+  await up.press('Enter');
+  await expect(parts).toHaveText([/^What waits/, /^In the bank/, /^Owed to you/, /^Owed by you/, /^Profit/]);
+  await expect(up).toBeFocused();
+  await up.press('Enter');
+  await expect(parts).toHaveText([/^In the bank/, /^What waits/, /^Owed to you/, /^Owed by you/, /^Profit/]);
+  await expect(up).toBeFocused();
   await page.getByRole('checkbox', { name: 'Show Profit' }).press('Space');
   await expect(page.getByRole('region', { name: 'Profit' })).toBeHidden();
   await page.getByRole('combobox', { name: 'Column of What waits' }).selectOption('Right');
@@ -87,6 +99,8 @@ test('the summary is arranged by keyboard and saved', async ({ page }) => {
     widgets: [
       { id: 'in-the-bank', column: 2, hidden: false },
       { id: 'what-waits', column: 2, hidden: false },
+      { id: 'owed-to-you', column: 2, hidden: false },
+      { id: 'owed-by-you', column: 2, hidden: false },
       { id: 'profit', column: 1, hidden: true },
     ],
   };

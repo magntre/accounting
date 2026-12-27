@@ -9,7 +9,7 @@ const header: RecordRow = {
 };
 
 const entry = (id: string, date: string, late: Partial<EntryRow> = {}): EntryRow => ({
-  total: 0, id, posting: 'p', reverses: null, date, code: 'standard_purchase', supplyInfo: null, net: '10000',
+  total: 0, id, posting: 'p', reverses: null, awaits: null, date, code: 'standard_purchase', supplyInfo: null, net: '10000',
   tax: '1500', gross: '11500', bankLineId: 'l', description: '=1+1', documentId: null, documentKind: null,
   number: null, party: null, documentDate: null, lateStart: null, lateEnd: null, reason: null, ...late,
 });

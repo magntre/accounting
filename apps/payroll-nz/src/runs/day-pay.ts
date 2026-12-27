@@ -1,5 +1,6 @@
-import { weekday, type CalendarDate } from '../../../../libs/payroll-nz/src/run/dates.ts';
+import { addDays, weekday, type CalendarDate } from '../../../../libs/payroll-nz/src/run/dates.ts';
 import { nzd, type Money } from '../../../../libs/payroll-nz/src/run/money.ts';
+import type { Earning } from '../../../../libs/payroll-nz/src/nz/calc/pay-run.ts';
 import { relevantDailyPay } from '../../../../libs/payroll-nz/src/nz/calc/daily-pay.ts';
 import { proposed, working } from '../working-days/rules.ts';
 import type { Employed, RunRequest, Worked } from './assemble.ts';
@@ -48,6 +49,22 @@ export const dayAt = (employed: Employed, date: CalendarDate, minutes: bigint, o
 });
 
 export const hasHoursWorked = ({ ordinaryHundredths, overtimeHundredths }: Worked) => ordinaryHundredths + overtimeHundredths > 0n;
+
+const daysLookedBackForOvertime = 28;
+
+export function daysWithoutOvertime({ past, hours, answers }: Employed, lines: readonly Earning[]): readonly CalendarDate[] {
+  const overtime = [
+    ...past.records.filter((one) => one.overtime).map(({ date }) => date),
+    ...hours.filter((one) => one.overtimeHundredths > 0n).map(({ date }) => date),
+  ];
+  return lines
+    .flatMap((line) => {
+      if (line.kind !== 'leave' || line.worked || !line.takenOn || answers.get(line.takenOn)?.average) return [];
+      const [date, from] = [line.takenOn, addDays(line.takenOn, -daysLookedBackForOvertime)];
+      return overtime.some((worked) => worked >= from && worked < date) ? [date] : [];
+    })
+    .sort();
+}
 
 export function hoursOfTheDay(employed: Employed, date: CalendarDate, worked?: bigint): bigint | string {
   const hundredths = worked ?? employed.answers.get(date)?.hundredths ?? patternHours(termsAt(employed, date)?.workPattern, date);

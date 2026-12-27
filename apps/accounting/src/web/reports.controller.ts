@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Inject, Post, Query, Req, Res } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Inject, Post, Query, Req, Res, StreamableFile } from '@nestjs/common';
 import {
   routes,
   type AccountLinesPage,
@@ -18,7 +18,7 @@ import type { Refused } from '../refusal.ts';
 import { accountLinesCsv, balanceSheetCsv, fxPositionCsv, generalLedgerCsv, owedCsv, profitAndLossCsv, trialBalanceCsv } from '../reports/export.ts';
 import { balanceSheet } from '../reports/balance-sheet.ts';
 import { fxPosition } from '../reports/fx-position.ts';
-import { generalLedger } from '../reports/general-ledger.ts';
+import { generalLedger, type GeneralLedger } from '../reports/general-ledger.ts';
 import { owed } from '../reports/owed.ts';
 import { owedSummary } from '../reports/owed-summary.ts';
 import { reportLineAccounts, setReportLine } from '../reports/lines.ts';
@@ -50,14 +50,15 @@ import {
   readTaxReturns,
   readTrialBalance,
 } from './permissions.ts';
-import { asDate, asRange, everyPage, ledgerFailure, maxExportLines, text, type Params } from './report-queries.ts';
+import { asDate, asRange, ledgerFailure, text, type Params } from './report-queries.ts';
 import { aChoice, aDate, aString, input, Offered } from './offered.ts';
-import { download, type Response } from './response.ts';
+import { places } from './uploads.ts';
+import { download, streamed, type Response } from './response.ts';
 import type { SignedInRequest } from './session.controller.ts';
 
 export const ledgerReads = Symbol('ledger reads');
 
-const exportPageLines = 1000;
+const spareSeconds = 30;
 
 function answered<Result extends object>(done: Result | Refused): Result {
   if ('refused' in done) throw rejected(done);
@@ -69,6 +70,7 @@ export class ReportsController {
   #database: Database;
   #ledger: Reads | null;
   #rates: RateSettings;
+  #exports = places(2, 1);
 
   constructor(
     @Inject(Database) database: Database,
@@ -142,28 +144,45 @@ export class ReportsController {
 
   @Get(routes.accountLinesExport)
   @Needs(exportAccountLines)
-  async accountLinesExport(
+  accountLinesExport(
     @Req() request: SignedInRequest,
     @Query() query: Params,
     @Res({ passthrough: true }) response: Response,
-  ): Promise<string> {
-    const asked: LinesAsked = { code: text(query.code), ...asRange(query), size: exportPageLines, linesOnly: true };
-    const pages = await everyPage((page) =>
-      this.#read<AccountLinesPage>((ledger) => accountLines(this.#database, ledger, request.session!.tenant, { ...asked, page })),
-    );
-    return download(response, 'account-lines.csv', accountLinesCsv(pages));
+  ): Promise<StreamableFile> {
+    const asked = { code: text(query.code), ...asRange(query) };
+    return this.#export(request, response, 'account-lines.csv', asked, accountLinesCsv);
   }
 
   @Get(routes.generalLedgerExport)
   @Needs(exportGeneralLedger)
-  async generalLedgerExport(
+  generalLedgerExport(
     @Req() request: SignedInRequest,
     @Query() query: Params,
     @Res({ passthrough: true }) response: Response,
-  ): Promise<string> {
-    const asked = { ...asRange(query), limit: maxExportLines };
-    const found = await this.#read((ledger) => generalLedger(this.#database, ledger, request.session!.tenant, asked));
-    return download(response, 'general-ledger.csv', generalLedgerCsv(found));
+  ): Promise<StreamableFile> {
+    return this.#export(request, response, 'general-ledger.csv', asRange(query), generalLedgerCsv);
+  }
+
+  async #export(
+    request: SignedInRequest,
+    response: Response,
+    filename: string,
+    asked: { code?: string; from: string; to: string },
+    written: (report: GeneralLedger) => AsyncGenerator<string>,
+  ): Promise<StreamableFile> {
+    const { tenant } = request.session!;
+    const free = this.#exports(tenant);
+    if (!free) {
+      response.setHeader('Retry-After', spareSeconds);
+      throw new ApiError('too_many_requests');
+    }
+    try {
+      const found = await this.#read((ledger) => generalLedger(this.#database, ledger, tenant, { ...asked, abandoned: () => response.destroyed }));
+      return streamed(response, filename, written(found), free);
+    } catch (error) {
+      free();
+      throw response.destroyed ? new ApiError('bad_request', { details: [{ code: 'abandoned' }] }) : error;
+    }
   }
 
   @Get(routes.reportLines)
