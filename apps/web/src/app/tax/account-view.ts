@@ -41,9 +41,18 @@ const kinds = {
   bill: { said: 'Bill', page: '/purchases/bills' },
 };
 
+export type UnpaidRow = { key: string; link: string[]; name: string; party: string; date: string; amount: string };
+
+export const unpaidPage = 200;
+
+export const unpaidVisible = (rows: readonly UnpaidRow[], shown: number, printing: boolean) => ({
+  rows: printing ? rows : rows.slice(0, shown),
+  more: rows.length > shown,
+});
+
 function unpaid({ by, unlisted }: NonNullable<TaxAccountCheck['pending']>) {
   return {
-    rows: by.map((row) => ({
+    rows: by.map((row): UnpaidRow => ({
       key: row.id,
       link: [kinds[row.kind].page, row.id],
       name: `${kinds[row.kind].said} ${row.number}`,

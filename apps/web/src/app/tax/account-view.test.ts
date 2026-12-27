@@ -4,7 +4,7 @@ import type { TaxAccountCheck } from '../../../../../libs/api/src/routes.ts';
 import { ApiError, type Api } from '../api.ts';
 import { taxAccountCheck } from './account-api.ts';
 import { reportProblem } from '../reports/report-texts.ts';
-import { accountCheckProblem, accountCheckView } from './account-view.ts';
+import { accountCheckProblem, accountCheckView, unpaidPage, unpaidVisible } from './account-view.ts';
 
 const nzd = (amount: string) => ({ amount, currency: 'NZD' });
 
@@ -94,6 +94,18 @@ test('the unpaid invoices and bills are listed with a link to each, and those le
     ],
   );
   assert.equal(pending!.more, '2 more are counted above and not listed here.');
+});
+
+test('the unpaid list shows 200 at a time, and all of it in print', () => {
+  const rows = Array.from({ length: 201 }, (_, at) => ({ key: String(at), link: [], name: '', party: '', date: '', amount: '' }));
+  const seen = (shown: number, printing: boolean, of = rows) => {
+    const visible = unpaidVisible(of, shown, printing);
+    return [visible.rows.length, visible.more];
+  };
+  assert.deepEqual(seen(unpaidPage, false), [200, true]);
+  assert.deepEqual(seen(unpaidPage, true), [201, true]);
+  assert.deepEqual(seen(unpaidPage * 2, false), [201, false]);
+  assert.deepEqual(seen(unpaidPage, false, rows.slice(1)), [200, false]);
 });
 
 test('books without a GST account, or with too much in it, are told what to do', () => {
