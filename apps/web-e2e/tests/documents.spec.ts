@@ -471,7 +471,7 @@ test('GST of a paid bill is written off, undone and then claimed by keyboard', a
       payments: [{
         date: '2026-07-10', amount: money('11500'), from: 'other', booked: 'booked', bankLine: null, refusal: null,
         writeOffs: written
-          ? { writable: [], written: [{ ...tax, ...written, day: '2026-07-31', undoable: true }] }
+          ? { writable: [], written: [{ ...tax, ...written, day: '2026-07-31', booked: 'booked', refusal: null, undoable: true }] }
           : { writable: held ? [] : [{ ...tax, due }], written: [] },
       }],
     },

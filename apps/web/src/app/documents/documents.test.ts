@@ -309,7 +309,9 @@ test('each credit note says whether the books took it, and one that does not rea
     documentView({ ...detail, credits }, 'sales', books).credits.map(({ state, wrong }) => [state, wrong]),
     [['', false], ['On its way to the ledger', false], ['The ledger did not take it as sent', true]],
   );
-  for (const bad of [{ ...credit, booked: 'lost' }, { ...credit, amount: { amount: '1' } }]) {
+  const written = { id: 'w', line: 1, amount: money('300'), decimals: 2, day: '2026-07-31', reason: 'Lost', booked: 'lost', undoable: true };
+  const unread = { ...credit, writeOffs: { writable: [], written: [written] } };
+  for (const bad of [{ ...credit, booked: 'lost' }, { ...credit, amount: { amount: '1' } }, unread]) {
     await assert.rejects(oneDocument(server({ '/api/sales/invoices/a': { ...detail, credits: [bad] } }).api, 'sales', 'a'), ApiError);
   }
 });
