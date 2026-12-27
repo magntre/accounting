@@ -231,10 +231,12 @@ of the books does this; there is no page for it yet, so a program sends
 `from` is the `id` of the credited bill, and `amount` is in cents, at most what
 the supplier owes on it and what you owe on the other. `date` is not before the
 day you received the latest credit note of the credited bill, and not after
-today. Both bills are in your books' currency. The two are of the same supplier when they have the same
-contact, or, where one has none, the same name, whatever the capitals or
-spaces. `?dryRun=true` shows the
-booking first. Each bill lists the set-off under **Payments**, below zero on the
+today. Both bills are in your books' currency. The two are of the same supplier
+when they have the same contact, or, where one has none, the same name,
+whatever the capitals or spaces. `?dryRun=true` shows the booking first. The
+answer for the bill to pay lists the credited bills it can take, as `setOffs`,
+each with what the supplier owes. Each bill lists the set-off under
+**Payments**, below zero on the
 credited one, and **Take back** there undoes it on both.
 
 While the books have not yet booked a payment of the bill, a credit that would
@@ -259,8 +261,6 @@ Not built yet, and refused as `not-built`:
 - The case under [Refunding money already paid](#refunding-money-already-paid)
   where the GST counted and what the bill keeps under a tax code differ by a
   cent.
-
-
 
 ## What a sales credit note does to the GST return
 

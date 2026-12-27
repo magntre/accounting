@@ -31,7 +31,7 @@ test('tax that stands written off comes first, then what can be written off', ()
   }, 'NZD', () => '31 Jul');
   assert.deepEqual(said, [
     { id: 'w', due: '', undo: true, said: 'GST of 15.00 on line 1 written off on 31 Jul: Lost' },
-    { id: due, due, undo: false, said: 'GST of 15.00 on line 2 is not claimed yet: its supply information is missing.' },
+    { id: due, due, undo: false, said: 'GST of 15.00 on line 2 is not claimed yet: its tax invoice is missing.' },
   ]);
   assert.deepEqual(taxItems(undefined, 'NZD', String), []);
 });

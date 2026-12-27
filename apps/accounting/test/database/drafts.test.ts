@@ -1213,6 +1213,18 @@ test('a credit set off against another bill pays it in payable, claims its tax o
   const home = await approved('s4', '57500', '7500', party);
   assert.equal(await codeOf(home, { from: foreign }), 'not-built');
 
+  const small = await approved('s7', '11500', '1500');
+  const offered = async (document: string, may = () => true, now = who.now) =>
+    (await documentDetail(server, mine, 'bill', document, may, now))!.setOffs;
+  const owed = [{ bill: from, number: 's1', owed: { amount: '23000', currency: 'NZD' } }];
+  assert.deepEqual(await offered(bill), owed);
+  assert.deepEqual(await offered(small), owed);
+  assert.equal(await offered(other), undefined);
+  assert.equal(await offered(from), undefined);
+  assert.equal(await offered(home), undefined);
+  assert.equal(await offered(bill, () => false), undefined);
+  assert.equal(await offered(bill, () => true, new Date('2027-04-01T00:00:00Z')), undefined);
+
   const plan = await planSetOff(server, mine, bill, asked, who);
   assert.ok(plan && 'entry' in plan);
   assert.deepEqual(plan.tax.map(({ gross, tax }) => [gross.amount, tax.amount]), [['23000', '3000']]);
@@ -1227,6 +1239,7 @@ test('a credit set off against another bill pays it in payable, claims its tax o
   assert.deepEqual(await dues(bill), ['23000 3000']);
   assert.deepEqual(await dues(from), claimed);
   assert.equal(await codeOf(bill), 'not_owed');
+  assert.equal(await offered(bill), undefined);
   for (const change of [{ amount: '100' }, { date: '2027-04-01' }, { from: other }]) {
     assert.equal(await codeOf(bill, { id: asked.id, ...change }), 'payment_exists');
   }

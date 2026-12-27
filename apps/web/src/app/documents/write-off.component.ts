@@ -5,11 +5,12 @@ import { focusAfterRender } from '../../../../../libs/web/src/focus.ts';
 import { today } from '../reports/report-texts.ts';
 import { API, SESSION } from '../services.ts';
 import type { TaxItem } from './document-view.ts';
+import { TaxInvoiceComponent } from './tax-invoice.component.ts';
 import { WriteOffStore } from './write-off-state.ts';
 
 @Component({
   selector: 'app-write-off',
-  imports: [NoticeComponent],
+  imports: [NoticeComponent, TaxInvoiceComponent],
   template: `
     <span class="muted">{{ item().said }}</span>
     @if (asking()) {
@@ -24,7 +25,7 @@ import { WriteOffStore } from './write-off-state.ts';
             <p class="wrong" [id]="unsaid" role="alert">Say why it will not be claimed.</p>
           }
         } @else {
-          <p>Undo this write-off? The books get a reversing entry, and the GST waits for supply information again.</p>
+          <p>Undo this write-off? The books get a reversing entry, and the GST can be claimed once its tax invoice is recorded.</p>
         }
         @if (store.stopped(); as stopped) {
           <app-notice wrong>{{ stopped.said }}</app-notice>
@@ -34,8 +35,15 @@ import { WriteOffStore } from './write-off-state.ts';
           <button type="button" class="quiet" data-keep [disabled]="store.sending()" (click)="ask(false)">{{ item().due ? 'Cancel' : 'Keep it' }}</button>
         </div>
       </form>
-    } @else if (item().due || item().undo) {
-      <button type="button" class="quiet" data-ask (click)="ask(true)">{{ item().due ? 'Write off GST' : 'Undo write-off' }}</button>
+    } @else {
+      <div>
+        @if (invoice()) {
+          <app-tax-invoice [bill]="bill()" (done)="received.emit($event)" />
+        }
+        @if (item().due || item().undo) {
+          <button type="button" class="quiet" data-ask (click)="ask(true)">{{ item().due ? 'Write off GST' : 'Undo write-off' }}</button>
+        }
+      </div>
     }
   `,
   styles: `
@@ -68,7 +76,9 @@ import { WriteOffStore } from './write-off-state.ts';
 export class WriteOffComponent {
   readonly bill = input.required<string>();
   readonly item = input.required<TaxItem>();
+  readonly invoice = input(false);
   readonly done = output();
+  readonly received = output<string>();
 
   readonly #session = inject(SESSION);
   readonly #host = inject<ElementRef<HTMLElement>>(ElementRef);

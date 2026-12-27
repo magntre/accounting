@@ -6,7 +6,7 @@ import type { Stopped } from './void-state.ts';
 
 const words: Record<string, string> = {
   claimed: 'A return recorded as filed holds this GST, so it cannot be written off: that needs an amendment.',
-  held_already: 'The supply information is held now, so there is nothing to write off. Load the page again.',
+  held_already: 'A tax invoice is recorded now, so there is nothing to write off. Load the page again.',
   no_tax: 'There is no GST left to claim here. Load the page again.',
   written_off: 'This GST is written off already. Load the page again.',
   write_off_exists: 'An earlier try is stored already. Load the page again to see whether it stands.',

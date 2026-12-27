@@ -9,7 +9,8 @@ import { openPage, type Stored } from '../reports/owed.ts';
 import { creditedOn, creditsHeld } from './credited.ts';
 import { creditable, owedBack, standing } from './credits.ts';
 import { historyOf } from './history.ts';
-import { addDocumentFiles, recordSupply, removeDocumentFiles, readFiles, undoCodings, voidBills, type Permission, readContacts, writeBillCredits, writeCredits, writeOffBillTax } from '../web/permissions.ts';
+import { billsToSetOff } from './set-off.ts';
+import { addDocumentFiles, recordSupply, removeDocumentFiles, readFiles, undoCodings, voidBills, type Permission, readContacts, writeBillCredits, writeCredits, writeOffBillTax, payBills } from '../web/permissions.ts';
 import type { Kind } from './items.ts';
 import { adjustmentStands } from '../tax/adjustment.ts';
 import { writeOffStands } from '../tax/written-off.ts';
@@ -207,6 +208,7 @@ export async function documentDetail(
   kind: Kind,
   id: string,
   may: (permission: Permission) => boolean,
+  now = new Date(),
 ): Promise<DocumentDetail | undefined> {
   if (!isUuid(id)) return undefined;
   return database.withTenant(tenant, async (client) => {
@@ -241,6 +243,7 @@ export async function documentDetail(
       String(sum(payments.filter((payment) => states.includes(payment.booked)).map(({ amount }) => amount)));
     const writeOffs = kind === 'bill' ? await writeOffsOf(client, tenant, id, may(writeOffBillTax)) : new Map<string, TaxWriteOffs>();
     const writeOffsOn = (posting: string) => writeOffs.has(posting) ? { writeOffs: writeOffs.get(posting)! } : {};
+    const offsettable = kind === 'bill' && may(payBills) ? await billsToSetOff(client, tenant, id.toLowerCase(), now) : [];
     const history = await historyOf(client, { tenant, id, key: key ?? null, kind, currency, fileNames: may(readFiles) });
     return {
       history,
@@ -251,6 +254,7 @@ export async function documentDetail(
       note: null,
       net: money(sum(lines.map(({ net }) => net))),
       tax: money(sum(lines.map(({ tax }) => tax))),
+      ...(offsettable.length && { setOffs: offsettable.map(({ owed, ...other }) => ({ ...other, owed: money(owed) })) }),
       lines: lines.map(({ description, code, name, taxCode, net, tax, gross }) => ({
         description,
         quantity: null,
