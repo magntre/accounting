@@ -43,6 +43,9 @@ back stays counted until the ledger has the reversal.
 A bill in another currency than your books cannot be paid this way. Pay it from
 a bank line.
 
+When the supplier owes you money on another bill, the bill also offers **Use it
+on this bill**: [a set-off](credit-notes.md), which touches no money account.
+
 ## A tax invoice that arrives later
 
 GST on a bill stays out of your returns while you do not hold its tax invoice

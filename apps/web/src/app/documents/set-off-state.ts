@@ -23,10 +23,31 @@ export const billsToPay = (rows: DocumentRow[], credit: Credit): DocumentRow[] =
 
 export const most = (owed: string, owing: string): string => (BigInt(owed) < BigInt(owing) ? owed : owing);
 
-export function setOffSentence({ entry }: BillPaymentPlan, credit: Credit, paid: string): string {
+export function setOffSentence({ entry }: BillPaymentPlan, credit: Pick<Credit, 'number' | 'currency' | 'decimals'>, paid: string): string {
   const used = entry[0] ? money(entry[0].amount, credit.decimals, credit.currency) : 'Part';
   return `${used} of the credit on ${credit.number || 'this bill'} pays ${paid ? `bill ${paid}` : 'the other bill'}.`;
 }
+
+export type Other = { readonly id: string; readonly number: string; readonly label: string; readonly most: string };
+
+export type Side = {
+  readonly shown: string;
+  readonly number: string;
+  readonly currency: string;
+  readonly decimals: number;
+  readonly offer: string;
+  readonly ask: string;
+  readonly heading: string;
+  readonly intro: string;
+  readonly which: string;
+  readonly pick: string;
+  readonly none: string;
+  readonly picksTheOnlyOne: boolean;
+  readonly list: (api: Api) => Promise<{ others: Other[]; more: boolean }>;
+  readonly ends: (other: string) => { paid: string; from: string };
+  readonly sentence: (plan: BillPaymentPlan, other: string) => string;
+  readonly words: Record<string, string>;
+};
 
 const words: Record<string, string> = {
   not_owed: 'The supplier owes no money on this bill now. Load the page again.',
@@ -42,57 +63,138 @@ const words: Record<string, string> = {
   not_booked: 'The books have not answered for one of these bills yet: try again shortly.',
 };
 
+export const creditSide = (credit: Credit): Side => ({
+  shown: credit.id,
+  number: credit.number,
+  currency: credit.currency,
+  decimals: credit.decimals,
+  offer: '',
+  ask: 'Use it on another bill',
+  heading: 'Use the credit on another bill',
+  intro: `${money({ amount: credit.owed, currency: credit.currency }, credit.decimals, credit.currency)} is owed to you here. It pays the other bill, and no money account is touched.`,
+  which: 'Which bill?',
+  pick: 'Pick a bill',
+  none: 'No other bill of this supplier is waiting to be paid.',
+  picksTheOnlyOne: false,
+  list: async (api) => {
+    const { documents, next } = await documentPage(api, 'purchases', null, { show: 'open', search: credit.party });
+    const others = billsToPay(documents, credit).map((bill) => ({
+      id: bill.id,
+      number: bill.number,
+      label: `${bill.number || 'No number'}: ${money(bill.owing, bill.decimals, credit.currency)} to pay`,
+      most: most(credit.owed, bill.owing.amount),
+    }));
+    return { others, more: next !== null };
+  },
+  ends: (other) => ({ paid: other, from: credit.id }),
+  sentence: (plan, other) => setOffSentence(plan, credit, other),
+  words,
+});
+
+export type Offered = Pick<Credit, 'id' | 'number' | 'currency' | 'decimals'> & { readonly owing: string; readonly offers: NonNullable<DocumentDetail['setOffs']> };
+
+export function setOffOffered(
+  bill: Pick<DocumentDetail, 'id' | 'number' | 'owing' | 'currency' | 'setOffs'>,
+  { currency, decimals }: Pick<SessionView, 'currency' | 'decimals'>,
+): Offered | undefined {
+  if (!bill.setOffs?.length || bill.currency !== currency) return undefined;
+  return { id: bill.id, number: bill.number, currency, decimals, owing: bill.owing.amount, offers: bill.setOffs };
+}
+
+export function offeredSide({ id, number, currency, decimals, owing, offers }: Offered): Side {
+  const shown = (amount: string) => money({ amount, currency }, decimals, currency);
+  const owed = String(offers.reduce((total, offer) => total + BigInt(offer.owed.amount), 0n));
+  return {
+    shown: id,
+    number,
+    currency,
+    decimals,
+    offer: `The supplier owes you ${shown(owed)} on ${offers.length > 1 ? 'other bills' : 'another bill'}.`,
+    ask: 'Use it on this bill',
+    heading: 'Use the credit on this bill',
+    intro: 'It pays this bill, and no money account is touched.',
+    which: 'Which credit?',
+    pick: 'Pick a credit',
+    none: 'The supplier owes no money on another bill now.',
+    picksTheOnlyOne: true,
+    list: async () => ({
+      others: offers.map((offer) => ({
+        id: offer.bill,
+        number: offer.number,
+        label: `${offer.number || 'No number'}: ${shown(offer.owed.amount)} owed to you`,
+        most: most(offer.owed.amount, owing),
+      })),
+      more: false,
+    }),
+    ends: (other) => ({ paid: id, from: other }),
+    sentence: (plan, other) => setOffSentence(plan, { number: other, currency, decimals }, number),
+    words: {
+      ...words,
+      not_owed: 'The supplier owes no money on that bill now. Load the page again.',
+      paid_already: 'This bill is paid already. Load the page again.',
+      outstanding: 'That is more than the supplier owes on that bill, or more than is left to pay here.',
+      other_supplier: 'That credit is from another supplier in your books. Pick another.',
+    },
+  };
+}
+
 const unworked = 'What will be booked could not be worked out.';
 
 export class SetOffStore extends PaidOtherStore {
-  readonly #credit: () => Credit;
-  #bills: DocumentRow[] = [];
+  readonly #side: () => Side;
+  #others: Other[] = [];
   #more = false;
 
-  constructor(api: Api, credit: () => Credit, id?: string) {
+  constructor(api: Api, side: () => Side, id?: string) {
     super(api, id);
-    this.#credit = credit;
+    this.#side = side;
   }
 
   get more(): boolean {
     return this.#more;
   }
 
-  numberOf(bill: string): string {
-    return this.#bills.find((each) => each.id === bill)?.number ?? '';
+  sentence(plan: BillPaymentPlan): string {
+    return this.#side().sentence(plan, this.#others.find((each) => each.id === this.account())?.number ?? '');
   }
 
-  pick(bill: string): void {
-    const found = this.#bills.find((each) => each.id === bill);
-    const { owed, decimals } = this.#credit();
-    this.account.set(bill);
-    this.amount.set(found ? formatFigure(most(owed, found.owing.amount), decimals) : '');
+  override async load(): Promise<void> {
+    await super.load();
+    const [only, ...rest] = this.#others;
+    if (this.#side().picksTheOnlyOne && only && !rest.length) this.pick(only.id);
+  }
+
+  pick(other: string): void {
+    const found = this.#others.find((each) => each.id === other);
+    this.account.set(other);
+    this.amount.set(found ? formatFigure(found.most, this.#side().decimals) : '');
     this.forget();
   }
 
   protected override async options(): Promise<OtherAccount[]> {
-    const credit = this.#credit();
-    const { documents, next } = await documentPage(this.api, 'purchases', null, { show: 'open', search: credit.party });
-    this.#bills = billsToPay(documents, credit);
-    this.#more = next !== null;
-    return this.#bills.map((bill) => ({ code: bill.id, label: `${bill.number || 'No number'}: ${money(bill.owing, bill.decimals, credit.currency)} to pay` }));
+    const { others, more } = await this.#side().list(this.api);
+    this.#others = others;
+    this.#more = more;
+    return others.map(({ id, label }) => ({ code: id, label }));
   }
 
   protected override missing(): string {
-    if (!this.account()) return 'Pick the bill to use it on.';
+    if (!this.account()) return `${this.#side().pick} to use.`;
     return this.date() ? 'Write the amount, above zero.' : 'Say the day of the set-off.';
   }
 
   protected override plan(_: string, { account, ...asked }: Asked): Promise<BillPaymentPlan> {
-    return planSetOff(this.api, account, { ...asked, from: this.#credit().id });
+    const { paid, from } = this.#side().ends(account);
+    return planSetOff(this.api, paid, { ...asked, from });
   }
 
   protected override post(_: string, { account, ...asked }: Asked, bookOn: string | undefined): Promise<void> {
-    return recordSetOff(this.api, account, { ...asked, from: this.#credit().id }, bookOn);
+    const { paid, from } = this.#side().ends(account);
+    return recordSetOff(this.api, paid, { ...asked, from }, bookOn);
   }
 
   protected override unplanned(error: ApiError, year: number): Stopped {
-    return stopped(error, year, { done: unworked, locked: 'The books are closed on that day. The set-off', unsure: `${unworked} Press the button to try again.` }, words);
+    return stopped(error, year, { done: unworked, locked: 'The books are closed on that day. The set-off', unsure: `${unworked} Press the button to try again.` }, this.#side().words);
   }
 
   protected override unsent(error: ApiError, year: number): Stopped {
@@ -100,6 +202,6 @@ export class SetOffStore extends PaidOtherStore {
       done: 'The set-off was not recorded.',
       locked: 'The books are closed on that day. The set-off',
       unsure: 'It may not have been recorded. Press the button again: it is only recorded once.',
-    }, words);
+    }, this.#side().words);
   }
 }

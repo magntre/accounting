@@ -234,6 +234,11 @@ An owner of the books does it from the bill that was credited:
 4. Read which credit pays which bill, check **What will be booked**, then press
    **Record the set-off**.
 
+The same can be started from the bill to be paid. When the supplier owes you
+money on another bill, it says so under its payments: press **Use it on this
+bill**, pick the credit under **Which credit?** (the only one is picked for
+you), and go on as above.
+
 Both bills are in your books' currency. Each lists the set-off under
 **Payments**, with a link to the other, and below zero on the credited one.
 **Take back** there undoes it on both.

@@ -19,7 +19,7 @@ import { TaxInvoiceComponent } from './tax-invoice.component.ts';
 import { claimedWhen } from './tax-invoice-state.ts';
 import { TakeBackComponent } from './take-back.component.ts';
 import { SetOffComponent } from './set-off.component.ts';
-import { setOffCredit } from './set-off-state.ts';
+import { creditSide, offeredSide, setOffCredit, setOffOffered } from './set-off-state.ts';
 import { decimalsFor, mayDiscard } from './draft-view.ts';
 import { VoidBillComponent } from './void.component.ts';
 import { WriteOffComponent } from './write-off.component.ts';
@@ -164,8 +164,8 @@ const lookAgainAfter = [1000, 2000, 4000, 8000, 16000];
                 <app-paid-other class="other" [bill]="id()" [owing]="other.owing" [decimals]="other.decimals" (done)="changedNow()" />
               }
             }
-            @if (setOffFrom(); as credit) {
-              <app-set-off class="other" [credit]="credit" (done)="changedNow()" />
+            @if (setOff(); as side) {
+              <app-set-off class="other" [side]="side" (done)="changedNow()" />
             }
             @if (refundable(); as owed) {
               <app-refund class="other" [invoice]="id()" [owed]="owed.amount" [decimals]="owed.decimals" [sent]="owed.sent" (done)="changedNow()" />
@@ -366,10 +366,13 @@ export class DocumentComponent {
     return otherWay(this.document.value(), now.session);
   });
 
-  protected readonly setOffFrom = computed(() => {
+  protected readonly setOff = computed(() => {
     const now = this.#session.state();
     if (this.#kind !== 'purchases' || !this.document.hasValue() || now.kind !== 'signed-in') return undefined;
-    return setOffCredit(this.document.value(), now.session);
+    const credit = setOffCredit(this.document.value(), now.session);
+    if (credit) return creditSide(credit);
+    const offered = setOffOffered(this.document.value(), now.session);
+    return offered && offeredSide(offered);
   });
 
   protected readonly refundable = computed(() => {
