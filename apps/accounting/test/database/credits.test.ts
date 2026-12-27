@@ -12,6 +12,7 @@ import { taxReturnPreview } from '../../src/tax/returns.ts';
 import { addCredit, planCredit } from '../../src/documents/credits.ts';
 import { undoCredit } from '../../src/documents/credit-undo.ts';
 import { refundThroughGateway, undoOtherPayment, undoRefund } from '../../src/documents/paid-other.ts';
+import { setOff } from '../../src/documents/set-off.ts';
 import { listItems, removeItem } from '../../src/documents/open-items.ts';
 import { documentDetail, documentList } from '../../src/documents/pages.ts';
 import { heldAt } from '../../src/reports/fx-position.ts';
@@ -691,4 +692,43 @@ test('a credit of money paid on tax not yet claimed follows the tax invoice, the
   assert.deepEqual(await writeOffTax(server, null, tenant, clashed.bill, rest, context), { id: rest.id });
   assert.deepEqual(await inTenant(`SELECT l.amount::int FROM tax_write_offs w JOIN posting_lines l
     ON l.tenant_id = w.tenant_id AND l.posting_id = w.posting_id AND l.side = 'debit' WHERE w.id = '${rest.id}'`), [{ amount: 1200 }]);
+});
+
+test('a set-off in another currency keeps what each bill gives up and books the difference, which only the database holds', async () => {
+  const [bill, billed] = [randomUUID(), randomUUID()];
+  const [{ id: credited }] = (await inTenant(`SELECT id FROM documents WHERE number = 'B-USD'`)) as [{ id: string }];
+  await inTenant(`INSERT INTO documents (tenant_id, id, kind, number, party, document_date, currency)
+    VALUES ('${tenant}', '${bill}', 'bill', 'B-USD-2', 'Example Supplies', '2026-07-02', 'USD')`);
+  await inTenant(`INSERT INTO bill_drafts (tenant_id, id, lines, created_at, approved_at)
+    VALUES ('${tenant}', '${bill}', '[]', now(), now())`);
+  await inTenant(`INSERT INTO document_lines (tenant_id, document_id, position, account_id, net, tax, gross, home_net, home_tax, home_gross)
+    SELECT tenant_id, '${bill}', 1, id, 5000, 750, 5750, 8696, 1304, 10000 FROM accounts WHERE code = '400'`);
+  await inTenant(`INSERT INTO tax_rows (tenant_id, id, document_id, registration_id, position, direction, code,
+      supply_info, currency, net, tax, gross, home_net, home_tax, home_gross)
+    SELECT tenant_id, '${randomUUID()}', '${bill}', id, 1, 'purchase', 'standard_purchase', 'held', 'USD',
+      5000, 750, 5750, 8696, 1304, 10000 FROM tax_registrations`);
+  await inTenant(`INSERT INTO postings (tenant_id, id, kind, external_id, posting_date)
+    VALUES ('${tenant}', '${billed}', 'bill', 'acc:bill/${bill}/1', '2026-07-02')`);
+  await inTenant(`UPDATE postings SET state = 'booked', entry_id = id::text WHERE id = '${billed}'`);
+  const match = randomUUID();
+  await inTenant(`INSERT INTO bank_matches (tenant_id, id, posting_id)
+    SELECT tenant_id, '${match}', posting_id FROM invoice_payments WHERE payment_id = 'p-usd'`);
+  await inTenant(`INSERT INTO allocations (tenant_id, match_id, position, document_id, amount, home_released)
+    VALUES ('${tenant}', '${match}', 1, '${credited}', 11500, 19167)`);
+  const asked = { id: randomUUID(), date: '2026-07-12', from: credited, amount: '2300' };
+  assert.deepEqual(await setOff(server, null, tenant, bill, asked, context), { id: asked.id });
+  const booked = await inTenant(`SELECT a.code, l.side, l.amount::int, l.currency FROM bank_matches m
+    JOIN posting_lines l ON l.tenant_id = m.tenant_id AND l.posting_id = m.posting_id
+    JOIN accounts a ON a.tenant_id = l.tenant_id AND a.id = l.account_id
+    WHERE m.id = '${asked.id}' ORDER BY l.position`);
+  assert.deepEqual(booked.map(({ code, side, amount, currency }) => `${side} ${code} ${amount} ${currency}`), [
+    'debit 800 2300 USD', 'credit 830 522 NZD', 'debit 820 522 NZD', 'credit 800 2300 USD',
+    'debit 630 167 NZD', 'credit 840 167 NZD',
+  ]);
+  assert.deepEqual(await inTenant(`SELECT amount::int, home_released::int FROM allocations
+    WHERE match_id = '${asked.id}' ORDER BY position`),
+    [{ amount: 2300, home_released: 4000 }, { amount: -2300, home_released: -3833 }]);
+  assert.deepEqual(await inTenant(`SELECT net::int, tax::int, home_net::int, home_tax::int FROM tax_dues
+    WHERE posting_id = (SELECT posting_id FROM bank_matches WHERE id = '${asked.id}')`),
+    [{ net: 2000, tax: 300, home_net: 3478, home_tax: 522 }]);
 });

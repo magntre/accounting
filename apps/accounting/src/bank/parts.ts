@@ -242,7 +242,7 @@ export function judgeCoding(parts: Part[], given: Given): Coding | Refused {
   const lines: EntryPart[] = foreign ? [] : entryPart(line.bank, line.amount, 'debit');
   const warnings: string[] = [];
   const warn = (position: number, words: string) =>
-    warnings.push(parts.length > 1 ? `part ${position}: ${words}` : `${words[0]!.toUpperCase()}${words.slice(1)}`);
+    warnings.push(parts.length > 1 ? `part ${position}: ${words}.` : `${words[0]!.toUpperCase()}${words.slice(1)}.`);
   const known = new Map(accounts.map((account) => [account.code, account]));
   const holding = (role: string) => accounts.find((account) => account.role === role);
   const taxAccount = holding('tax');

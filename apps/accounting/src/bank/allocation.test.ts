@@ -117,7 +117,7 @@ test('a document without tax only leaves its account, and a bill warns before it
   ]);
   const result = judged(-115000n, [{ document: 'bill', amount: '-1150.00' }]);
   assert.ok('warnings' in result);
-  assert.match(result.warnings[0], /^The GST of bill .+ is not claimed until you have its tax invoice$/);
+  assert.match(result.warnings[0], /^The GST of bill .+ is not claimed until you have its tax invoice\.$/);
 });
 
 test('a payment of the wrong way, too large, twice, unknown or without its role is refused', () => {
