@@ -15,7 +15,7 @@ import { TaxInvoiceStore } from './tax-invoice-state.ts';
           The day you got the tax invoice
           <input type="date" name="heldOn" [value]="day()" [max]="now()" (input)="write($event)" />
         </label>
-        <p>The GST is claimed in the return that holds the later of that day and the payment.</p>
+        <p>{{ what() === 'refund' ? 'The GST comes off in the return that holds the later of that day and the refund.' : 'The GST is claimed in the return that holds the later of that day and the payment.' }}</p>
         @if (store.stopped()) {
           <app-notice wrong>{{ store.stopped() }}</app-notice>
         }
@@ -51,7 +51,7 @@ import { TaxInvoiceStore } from './tax-invoice-state.ts';
   `,
 })
 export class TaxInvoiceComponent {
-  readonly what = input.required<'bill' | 'line'>();
+  readonly what = input.required<'bill' | 'line' | 'refund'>();
   readonly save = input.required<(heldOn: string) => Promise<void>>();
   readonly done = output<string>();
 

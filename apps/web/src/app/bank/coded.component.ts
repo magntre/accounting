@@ -8,6 +8,7 @@ import { today } from '../reports/report-texts.ts';
 import { API, SESSION } from '../services.ts';
 import { BookingComponent } from './booking.component.ts';
 import { CodedStore } from './coded-state.ts';
+import { claimedQuestion } from './coding-texts.ts';
 import type { Line } from './entry-state.ts';
 import { ChartLinkComponent } from '../chart-link.component.ts';
 
@@ -55,12 +56,12 @@ import { ChartLinkComponent } from '../chart-link.component.ts';
           <p role="status">{{ recorded() }}</p>
         }
         @if (coding.supplyWanted && coding.state === 'booked' && (!coding.undo || coding.undo.state === 'refused')) {
-          <p class="muted">Tax invoice: not held</p>
-          <app-tax-invoice what="line" [save]="store.holdTaxInvoice" (done)="held($event)" />
+          <p class="muted">{{ coding.refund ? claimedQuestion + ' No, I never had its tax invoice' : 'Tax invoice: not held' }}</p>
+          <app-tax-invoice [what]="coding.refund ? 'refund' : 'line'" [save]="store.holdTaxInvoice" (done)="held($event)" />
         }
         @if (coding.supplyWithdrawable) {
-          <p class="muted">Tax invoice: held</p>
-          <app-not-held what="line" [save]="store.withdrawTaxInvoice" (done)="withdrawn()" />
+          <p class="muted">{{ coding.refund ? claimedQuestion + ' Yes' : 'Tax invoice: held' }}</p>
+          <app-not-held [what]="coding.refund ? 'refund' : 'line'" [save]="store.withdrawTaxInvoice" (done)="withdrawn()" />
         }
         @if (now.moved; as moved) {
           <app-notice role="status">
@@ -109,6 +110,7 @@ import { ChartLinkComponent } from '../chart-link.component.ts';
 })
 export class CodedComponent implements OnInit {
   readonly line = input.required<Line>();
+  protected readonly claimedQuestion = claimedQuestion;
   readonly reopened = input.required<(id: string) => void>();
   readonly closed = output<void>();
   protected store!: CodedStore;

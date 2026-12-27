@@ -182,3 +182,9 @@ test('a reduction of tax not yet claimed is listed as part of what it reduces, a
   };
   assert.deepEqual([left(true), left(false), leftOut([paid, less], preview([paid, less], first)).size], [0, 2, 2]);
 });
+
+test('a refunded purchase answered as never claimed is listed with its minus amount, in no box', () => {
+  const refunded = due('standard_purchase', '2028-01-11', -23_000n, -3_000n, 'not_held');
+  const result = preview([refunded]);
+  assert.deepEqual([lessened(result.unclaimed).map(({ tax }) => tax), result.figures.boxes['11']], [[-3_000n], 0n]);
+});

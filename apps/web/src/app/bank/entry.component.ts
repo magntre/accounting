@@ -6,10 +6,10 @@ import { API } from '../services.ts';
 import { BookingComponent } from './booking.component.ts';
 import type { AppliedRate } from '../../../../../libs/api/src/routes.ts';
 import type { CodingPlan } from './coding-api.ts';
-import { differenceText, exchangeText, paidAbroadText, settledText } from './coding-texts.ts';
+import { claimedQuestion, differenceText, exchangeText, paidAbroadText, settledText } from './coding-texts.ts';
 import { EntryStore, payeeName, type Line } from './entry-state.ts';
 import { documentsOf, fitting, found, named, options } from './find.ts';
-import { foreignDecimals, typedAmount, type Entered } from './parts-draft.ts';
+import { comesBack, foreignDecimals, typedAmount, type Entered } from './parts-draft.ts';
 import { RateLinkComponent } from '../rates/rate-link.component.ts';
 import { ChartLinkComponent } from '../chart-link.component.ts';
 
@@ -74,14 +74,18 @@ let entries = 0;
                     </label>
                   }
                   @if (code.code === part.tax && code.supplyInfo) {
+                    @let back = comesBack(line().amount, part.amount, line().decimals);
                     <label>
-                      Tax invoice
+                      {{ back ? claimedQuestion : 'Tax invoice' }}
                       <select #held (change)="hold(index, held.value)">
-                        <option value="" [selected]="!part.supplyInfo">Not said</option>
-                        <option value="held" [selected]="part.supplyInfo === 'held'">Held</option>
-                        <option value="not_held" [selected]="part.supplyInfo === 'not_held'">Not held</option>
+                        <option value="" [selected]="!part.supplyInfo">{{ back ? 'Choose…' : 'Not said' }}</option>
+                        <option value="held" [selected]="part.supplyInfo === 'held'">{{ back ? 'Yes' : 'Held' }}</option>
+                        <option value="not_held" [selected]="part.supplyInfo === 'not_held'">{{ back ? 'No, I never had its tax invoice' : 'Not held' }}</option>
                       </select>
                     </label>
+                    @if (back) {
+                      <p class="muted whole">Bought before your books started here and GST never claimed? Choose Outside GST.</p>
+                    }
                   }
                 }
               }
@@ -201,6 +205,9 @@ let entries = 0;
     .pays input {
       width: 100%;
     }
+    .whole {
+      flex: 1 0 100%;
+    }
     .sum input {
       width: 10rem;
       text-align: right;
@@ -316,6 +323,10 @@ export class EntryComponent implements OnInit {
     const option = found(this.choices().options, text);
     if (option && option.label !== text) this.store.change(index, { find: option.label, pays: option.pays });
   }
+
+  protected readonly claimedQuestion = claimedQuestion;
+
+  protected readonly comesBack = comesBack;
 
   protected hold(index: number, value: string): void {
     this.store.change(index, { supplyInfo: value === 'held' || value === 'not_held' ? value : '' });

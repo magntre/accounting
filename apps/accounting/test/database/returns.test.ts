@@ -50,16 +50,16 @@ const recorder = { ...who, by: { operator: 'tester' }, maxAgeDays: 4 };
 const inTenant = (text: string, tenant = mine) =>
   server.withTenant(tenant, async (client) => (await client.query(text)).rows);
 
-async function coded(date: string, amounts: string[], tax = 'standard_purchase', supplyInfo: string | string[] = 'held') {
+async function coded(date: string, amounts: string[], tax = 'standard_purchase', supplyInfo: string | string[] = 'held', back = false) {
   const line = randomUUID();
-  const sign = tax === 'standard_sale' ? '' : '-';
+  const sign = tax === 'standard_sale' || back ? '' : '-';
   const cents = amounts.reduce((sum, amount) => sum + BigInt(sign + amount.replace('.', '')), 0n);
   await inTenant(`INSERT INTO bank_lines (tenant_id, id, bank_account_id, upload_id)
     VALUES ('${mine}', '${line}', '${bank}', '${upload}')`);
   await inTenant(`INSERT INTO bank_line_versions (tenant_id, line_id, bank_account_id, number, line_date, amount, currency,
       description) VALUES ('${mine}', '${line}', '${bank}', 1, '${date}', ${cents}, 'NZD', 'x')`);
   const parts = amounts.map((amount, at) => ({
-    account: '400', amount: sign + amount, tax, ...(sign ? { supplyInfo: [supplyInfo].flat()[at] ?? supplyInfo } : {}),
+    account: '400', amount: sign + amount, tax, ...(tax === 'standard_sale' ? {} : { supplyInfo: [supplyInfo].flat()[at] ?? supplyInfo }),
   }));
   const saved = await saveCoding(server, mine, line, parts, recorder);
   assert.ok('id' in saved, JSON.stringify(saved));
@@ -470,6 +470,11 @@ test('a purchase coded without its tax invoice is claimed from the day it was he
   const { key } = (await shown())!;
   assert.equal((await shown())!.supplyWanted, true);
   assert.equal((await shown(false))!.supplyWanted, undefined);
+  assert.equal((await shown())!.refund, undefined);
+  const refund = await coded('2025-04-01', ['23.00'], 'standard_purchase', 'held', true);
+  await book(refund);
+  const [returned] = await inTenant(`SELECT line_id AS line FROM bank_matches WHERE posting_id = '${refund}'`);
+  assert.equal((await lineCoding(server, mine, returned.line, () => true))!.coding!.refund, true);
   const before = await previewed('2025-03-31');
   assert.deepEqual(before.unclaimed.map(({ bankLineId }) => bankLineId), [line]);
 
