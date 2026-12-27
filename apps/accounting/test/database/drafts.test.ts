@@ -10,6 +10,7 @@ import { addCredit, planCredit } from '../../src/documents/credits.ts';
 import { likelyTwice } from '../../src/documents/likely.ts';
 import { recordSupplyInfo, withdrawSupplyInfo } from '../../src/documents/supply-info.ts';
 import { menuFigures } from '../../src/menu/figures.ts';
+import { undoCredit } from '../../src/documents/credit-undo.ts';
 import { documentDetail, documentList } from '../../src/documents/pages.ts';
 import { voidBill } from '../../src/documents/void.ts';
 import { planSetOff, setOff, type SetOff } from '../../src/documents/set-off.ts';
@@ -1052,8 +1053,18 @@ test('a credit of money paid on a bill gives back the tax claimed beyond what is
     const answer = await undoOtherPayment(server, null, mine, { document: two, payment }, who);
     return answer && 'refused' in answer ? answer.refused[0]!.code : 'undone';
   };
-  assert.deepEqual([await back(first), await back(middle), await back(last)], ['not-built', 'undone', 'undone']);
+  assert.deepEqual([await back(first), await back(middle), await back(last)], ['credit_adjusted', 'undone', 'undone']);
   await book();
+  const { payments, credits } = (await documentDetail(server, mine, 'bill', two, () => true))!;
+  assert.deepEqual(payments.find(({ id }) => id === first)!.adjustedBy?.number, 'PC-0');
+  for (const { id } of [...credits].reverse()) {
+    assert.deepEqual(await undoCredit(server, null, mine, 'bill', { document: two, credit: id }, who), { id });
+    await book();
+  }
+  assert.equal(await back(first), 'undone');
+  await book();
+  const net = (await dues(two)).map((due) => due.split(' ').slice(1).map(BigInt));
+  assert.deepEqual([0, 1].map((column) => net.reduce((sum, due) => sum + due[column]!, 0n)), [0n, 0n]);
 
   const both = randomUUID();
   await createDraft(server, mine, both, readFields({ supplier: 'Paid Then Credited', number: 'p-two', date: '2027-04-01', lines })!, context);
@@ -1112,7 +1123,7 @@ test('a credit of money paid on a bill gives back the tax claimed beyond what is
   const overtaken = await overlapping('p-first');
   let inside = '';
   await overtaken.creditIn(meanwhileIn(async () => void (inside = await overtaken.pay(server, '86250'))));
-  assert.equal(await overtaken.unpay(inside), 'not-built');
+  assert.equal(await overtaken.unpay(inside), 'credit_adjusted');
 
   const later = await overlapping('p-later');
   await later.pay(server, '86250');
@@ -1141,7 +1152,7 @@ test('a credit of money paid on a bill gives back the tax claimed beyond what is
   await refund(most.id, '80.00');
   assert.deepEqual(await dues(most.id), claimed);
   const undone = await undoOtherPayment(server, null, mine, { document: most.id, payment: most.payment }, who);
-  assert.equal(undone && 'refused' in undone && undone.refused[0].code, 'not-built');
+  assert.equal(undone && 'refused' in undone && undone.refused[0].code, 'credit_adjusted');
   assert.equal((await documentDetail(server, mine, 'bill', most.id, () => true))!.owing.amount, '0');
   const coded = await paidBill('p8', '1');
   await refund(coded.id, '-999.99');
@@ -1152,7 +1163,7 @@ test('a credit of money paid on a bill gives back the tax claimed beyond what is
   const original = await planReversal(server, mine, key);
   assert.ok('id' in original, JSON.stringify(original));
   const reversed = await saveReversal(server, mine, original);
-  assert.equal(typeof reversed === 'object' && reversed.refused[0]!.code, 'not-built');
+  assert.equal(typeof reversed === 'object' && reversed.refused[0]!.code, 'credit_adjusted');
 
   const lost = await paidBill('p5', '115000');
   const returned = { id: randomUUID(), number: 'PC-6', date: '2027-04-02', reason: 'Returned', lines: [{ line: 1, gross: '23000' }] };

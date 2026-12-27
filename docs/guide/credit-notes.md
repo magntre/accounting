@@ -98,7 +98,7 @@ to be a bill approved here. Only an owner can. Open the bill and choose **Enter 
 credit note**. Give the supplier's number, its date, why it was given, and the
 amount with GST for each line it credits. The page shows what will be booked, and
 says how much the supplier will owe you when the credit takes back money you have
-paid. **Book it** asks once more, because a credit note cannot be voided.
+paid. **Book it** asks once more.
 
 A credit note on a bill in another currency is written in that currency. The
 page does not yet ask for the day a credit note reached you, so the books take it
@@ -181,11 +181,11 @@ credited. What that payment will claim is less by the money and GST credited,
 newest payment first, and it goes into a return only with the payment it lessens.
 Writing the line off afterwards writes off what is left.
 
-While the GST of the line is written off, such a credit is refused as
-`not-built`: undo the write-off on the bill, enter the credit note, then write
+While the GST of the line is written off, such a credit is not
+taken: undo the write-off on the bill, enter the credit note, then write
 off what is left.
 
-Also refused as `not-built` is the case under
+Also not taken is the case under
 [Refunding money already paid](#refunding-money-already-paid) where the GST
 counted and what the bill keeps under a tax code differ by a cent.
 
@@ -205,8 +205,9 @@ already has, and send an invoice for the amount instead.
 
 Undo is refused while a later credit note stands on the same invoice or bill,
 after a refund or a set-off, while the GST is written off, and, where the credit
-note moved GST, after a later payment. A payment whose GST a credit note adjusted
-or moved cannot be undone. A bill with a credit note cannot be voided until the
+note moved GST, after a later payment. A payment whose GST a credit note changed
+can be undone once that credit note is undone: the bill names it, the newest first
+where there are several. A bill with a credit note cannot be voided until the
 credit note is undone.
 
 If the GST return that held the credit note is already recorded as filed, that

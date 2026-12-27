@@ -66,12 +66,14 @@ test('a payment that cannot be taken back says why', () => {
   const payment = { from: 'other', booked: 'booked' };
   const bill = (more: object) => ({ voided: null, actions: [], ...more }) as never;
   const said = (more: object, change: object = {}, mayUndo = true) => heldBack(bill(more), { ...payment, ...change } as never, mayUndo);
-  assert.match(said({}), /written off or adjusted by a credit note/);
-  assert.equal(said({}, {}, false), '');
-  assert.equal(said({ voided: {} }), '');
-  assert.equal(said({ actions: ['undo_payment'] }), '');
+  assert.match(said({})!.words, /while GST it counts is written off/);
+  assert.equal(said({}, {}, false), undefined);
+  assert.equal(said({ voided: {} }), undefined);
+  assert.equal(said({ actions: ['undo_payment'] }), undefined);
+  const adjusted = said({ actions: ['undo_payment'] }, { from: 'bank', adjustedBy: { id: 'c', number: 'CN-7' } });
+  assert.deepEqual(adjusted, { words: 'To take this back, undo credit note CN-7 first: it changed the GST of this payment.', credit: 'CN-7' });
   for (const change of [{ from: 'bank' }, { booked: 'pending' }, { booked: 'not_booked' }, { undoing: true }]) {
-    assert.equal(said({}, change), '');
+    assert.equal(said({}, change), undefined);
   }
 });
 

@@ -134,8 +134,11 @@ const lookAgainAfter = [1000, 2000, 4000, 8000, 16000];
                         @if (payment.takeBack && mayTakeBack()) {
                           <app-take-back [document]="id()" [kind]="kind" [payment]="payment.takeBack" [amount]="payment.back!" [setOff]="!!payment.other" (done)="changedNow()" />
                         }
-                        @if (heldSaid()[$index]) {
-                          <span class="muted">{{ heldSaid()[$index] }}</span>
+                        @if (heldSaid()[$index]; as held) {
+                          <span class="muted">{{ held.words }}</span>
+                          @if (held.credit) {
+                            <button type="button" class="quiet" (click)="showCredit(held.credit)">Show credit note {{ held.credit }}</button>
+                          }
                         }
                         @for (item of payment.tax; track item.id) {
                           <app-write-off [bill]="id()" [item]="item" (done)="changedNow()" />
@@ -176,7 +179,7 @@ const lookAgainAfter = [1000, 2000, 4000, 8000, 16000];
                 <table class="rows" aria-labelledby="credits">
                   <tbody>
                     @for (credit of shown.credits; track $index) {
-                      <tr>
+                      <tr [id]="'credit-' + credit.number">
                         <td class="day">{{ credit.day }}</td>
                         <td class="details">
                           {{ credit.number }}
@@ -400,6 +403,10 @@ export class DocumentComponent {
     const document = this.document.value();
     return document.payments.map((payment) => heldBack(document, payment, mayUndo));
   });
+
+  protected showCredit(number: string): void {
+    document.getElementById(`credit-${number}`)?.scrollIntoView({ block: 'center' });
+  }
 
   constructor() {
     effect((onCleanup) => {
