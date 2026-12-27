@@ -391,3 +391,39 @@ test('a credit on a foreign invoice needs the clearing account, and leaves less 
   const [found] = await server.withTenant(tenant, (client) => openDocuments(client, tenant, [{ amount: '1', document: abroad }]));
   assert.deepEqual(found!.lines.map(({ gross, home }) => [gross, home!.gross]), [[8889n, 14815n]]);
 });
+
+test('a credit on a paid foreign bill books the GST given back at the rate of the bill', async () => {
+  const [bill, row, billed, paid] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
+  await inTenant(`INSERT INTO accounts (tenant_id, id, code, name, type, role) VALUES
+    ('${tenant}', '${randomUUID()}', '800', 'x', 'liability', 'payable'), ('${tenant}', '${randomUUID()}', '400', 'x', 'expense', NULL)`);
+  await inTenant(`INSERT INTO documents (tenant_id, id, kind, number, party, document_date, currency)
+    VALUES ('${tenant}', '${bill}', 'bill', 'B-USD', 'Example Supplies', '2026-07-01', 'USD')`);
+  await inTenant(`INSERT INTO bill_drafts (tenant_id, id, lines, created_at, approved_at)
+    VALUES ('${tenant}', '${bill}', '[]', now(), now())`);
+  await inTenant(`INSERT INTO document_lines (tenant_id, document_id, position, account_id, net, tax, gross, home_net, home_tax, home_gross)
+    SELECT tenant_id, '${bill}', 1, id, 10000, 1500, 11500, 16667, 2500, 19167 FROM accounts WHERE code = '400'`);
+  await inTenant(`INSERT INTO tax_rows (tenant_id, id, document_id, registration_id, position, direction, code,
+      supply_info, currency, net, tax, gross, home_net, home_tax, home_gross)
+    SELECT tenant_id, '${row}', '${bill}', id, 1, 'purchase', 'standard_purchase', 'held', 'USD',
+      10000, 1500, 11500, 16667, 2500, 19167 FROM tax_registrations`);
+  await inTenant(`INSERT INTO postings (tenant_id, id, kind, external_id, posting_date) VALUES
+    ('${tenant}', '${billed}', 'bill', 'acc:bill/${bill}/1', '2026-07-01'),
+    ('${tenant}', '${paid}', 'payment', 'acc:test/${paid}', '2026-07-05');
+  INSERT INTO invoice_payments (tenant_id, gateway, payment_id, document_id, posting_id, paid_on, amount, home_released)
+    VALUES ('${tenant}', 'card', 'p-usd', '${bill}', '${paid}', '2026-07-05', 11500, 19167);
+  INSERT INTO tax_dues (tenant_id, id, tax_row_id, posting_id, due_date, net, tax, gross, home_net, home_tax, home_gross)
+    VALUES ('${tenant}', '${randomUUID()}', '${row}', '${paid}', '2026-07-05', 10000, 1500, 11500, 16667, 2500, 19167)`);
+  await inTenant(`UPDATE postings SET state = 'booked', entry_id = id::text WHERE id IN ('${billed}', '${paid}')`);
+  const credit = { ...note, id: randomUUID(), number: 'CN-P', lines: [{ line: 1, gross: '2300' }] };
+  assert.equal(await addCredit(server, tenant, 'bill', bill, credit, context), 'saved');
+  const booked = await inTenant(`SELECT a.code, l.side, l.amount::int, l.currency FROM credit_notes c
+    JOIN posting_lines l ON l.tenant_id = c.tenant_id AND l.posting_id = c.posting_id
+    JOIN accounts a ON a.tenant_id = l.tenant_id AND a.id = l.account_id
+    WHERE c.id = '${credit.id}' ORDER BY l.position`);
+  assert.deepEqual(booked.map(({ code, side, amount, currency }) => `${side} ${code} ${amount} ${currency}`), [
+    'debit 800 2300 USD', 'credit 630 2300 USD', 'debit 630 3833 NZD', 'credit 400 3333 NZD', 'credit 830 500 NZD',
+    'debit 830 500 NZD', 'credit 820 500 NZD',
+  ]);
+  assert.deepEqual(await inTenant(`SELECT tax::int, gross::int, home_tax::int, home_gross::int FROM tax_dues
+    WHERE tax_row_id = '${row}' AND kind = 'adjustment'`), [{ tax: 300, gross: 300, home_tax: 500, home_gross: 500 }]);
+});
