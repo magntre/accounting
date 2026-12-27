@@ -292,3 +292,143 @@ it sits beside: money into a bank account, more owed to or by the business, more
 tax to pay. Bookings still waiting for the ledger are listed, refused and
 conflicted ones are not, nor is a bill since voided. `bookedLater` is left out when there is nothing to list.
 The CSV of the balance sheet and of what is owed has a row for each entry.
+
+## Credit notes, refunds and set-offs from a program
+
+What each one does is in the [guide](../guide/credit-notes.md).
+
+### A credit note on a sales invoice
+
+Send it to
+`POST /api/sales/invoices/{id}/credits`:
+
+```json
+{
+  "id": "6f1c0f2e-9d5e-4f0f-8a57-1f2f0b7a1c11",
+  "number": "CN-1",
+  "date": "2026-07-10",
+  "reason": "Two chairs returned",
+  "lines": [{ "line": 1, "gross": "23000" }]
+}
+```
+
+- To see what it would book first, send `date` and `lines` alone to
+  `POST /api/sales/invoices/{id}/credits/plan`, which writes nothing.
+- Send it as `application/json`.
+- `id` is a UUID you choose, in lower case. If you get no answer, send the same credit note
+  again with the same `id`, which changes nothing. A new `id` is a new credit
+  note. If one is shown as not booked, send it again with a new `id` and the
+  same `number`. If that is refused as `credit_number` or `credit_amount`, the ledger may hold an entry for
+  the first one, which still counts: ask the person who runs the server to compare
+  the books.
+- `line` is the line of the invoice, counted from 1 in the order
+  `GET /api/sales/invoices/{id}` lists its lines, and `gross` the amount
+  taken off it with GST, in cents.
+- `gross` is written as text, digits only, such as `"23000"`, with at most
+  15 digits and no leading zero. There are at most 1000 lines, and the whole
+  request is at most 16 KiB unless your server allows more.
+- `number` is 1 to 50 characters and `reason` 1 to 500.
+- `date` is not before the invoice, is after your opening date and is not after
+  today in the time zone of your books.
+
+A `date` in a closed period is booked on the first open day, the day after the
+close, and only when you name that day: the plan answers it in `moved.bookedOn`,
+and booking sends it as `?bookOn=`. The credit note keeps its own date, and what
+is owed changes from the day it is booked, so reports of the closed period stay
+as they are. A plan whose `warnings` hold `likely_credit` found a credit note of
+this invoice with the same lines and amounts: check that you are not entering it
+twice.
+
+The answer is the invoice with its credit notes in `credits`: `id`, `number`,
+`date`, `reason`, `amount` with GST, its `tax`, and `booked`, which is `pending`
+until the ledger has taken it, then `booked`, or `not_booked` when the ledger
+did not take it as sent. Either the ledger refused it, which frees its number and
+its amount, or it already holds another entry for it. In the second case the
+credit note is not taken off what the invoice owes, but keeps its number and
+still counts against what can be credited, so a refusal can give less than is
+shown as owing. A pending credit note already counts against what is owed.
+
+A refusal says why in `details`. `credit_amount` gives in `value` the most
+that can be credited now, in cents, with `row` the line when one line's amount
+was refused. The other codes are `credit_lines`, a line
+that is missing, repeated or not on the invoice; `not-built`, a credit that is
+[not built yet](../guide/credit-notes.md#refunding-money-already-paid); `credit_date`, a date that does not fit; `credit_number`, a number
+another credit note already has, for this invoice or any other; `credit_exists`, an `id` used for another credit note; and
+`no_role`, a chart where the person who runs the server has not yet set the
+receivable or tax pending account.
+
+An open item with a credit note cannot be removed, which is refused as
+`item_credited`.
+
+### A refund through a gateway
+
+A program sends `POST /api/sales/invoices/{id}/refunds`:
+
+```json
+{ "id": "9b2f6c1e-3a57-4c8e-9d61-0f5a2f7b8c22", "date": "2026-07-15", "account": "620", "amount": "23000" }
+```
+
+`account` is the code of the gateway clearing account the money came out of, and
+`amount` is in cents, at most what the invoice owes back. `id` and `date` work as
+for a credit note, and `date` is the day the money went back. A sent invoice
+refunded by bank transfer is recorded the same way: record the refund here with
+a gateway clearing account, then code the money out on the bank line to that
+same account, not to the invoice.
+
+A program undoes one with
+`POST /api/sales/invoices/{id}/refunds/{id of the refund}/undo`.
+
+### A supplier's credit note
+
+The page is offered for bills in your books' currency. For a bill in another
+currency, or from your own programs, send
+`POST /api/purchases/bills/{id}/credits`, or
+`POST /api/purchases/bills/{id}/credits/plan` to see what it would book. Both take
+what the calls for a sales invoice take, above. `number` is the supplier's, which
+no other credit note on a bill of that contact may have, whatever the capitals or
+spaces. `date` is not before the bill. If the credit note reached you later than
+its date, send that day as `received`, from `date` to today: the books take the
+credit on that day, and GST that moves or is given back counts for it. Without
+`received` it is the same day as `date`. The page does not ask for it yet.
+
+A line of the bill is counted from 1 in the order
+`GET /api/purchases/bills/{id}` lists its lines.
+
+### A set-off
+
+A program sends `POST /api/purchases/bills/{id}/set-offs`, where `{id}` is the
+bill to pay:
+
+```json
+{ "id": "3f7a2b90-6d1e-4a55-b3c8-1d9e4f6a7b33", "date": "2026-07-15", "from": "c4d8e1f2-0a6b-4c9d-8e7f-5a4b3c2d1e0f", "amount": "23000" }
+```
+
+`id` is a new UUID you choose for each set-off: after a lost answer, send the
+same request again and nothing is booked twice. The same `id` with other
+content, or after its set-off was taken back or refused by the books, is
+`payment_exists`: choose a new one. `date` is after the books' opening date, not
+before the day you received the latest credit note of the credited bill and not
+after today, and in a closed period you add `?bookOn=` with the first open day.
+`from` is the `id` of the credited bill, and `amount` is text, a whole number of
+cents (the smallest unit of your books' currency) above zero, such as `"23000"`,
+at most what the supplier owes on it and what you owe on the other. Both bills
+are in your books' currency. The two are of the same supplier when they have the
+same contact, or, where one has none, the same name, whatever the capitals or
+spaces. `?dryRun=true` shows the booking before the first send. A dry run of an
+`id` already sent answers `payment_exists` even when the set-off stands: after a
+lost answer, send the same request without `dryRun`, and only if that answers
+`payment_exists` choose a new `id`. The answer for the bill to pay lists the
+credited bills it can take, as `setOffs`, each with what the supplier owes. Each
+bill lists the set-off under **Payments**, below zero on the credited one, and
+**Take back** there undoes it on both.
+
+While the books have not yet booked a payment of the bill, a credit that would
+adjust or move money already claimed may be refused as `not_booked`: try again
+shortly.
+
+The refusals are those of a sales credit note, and two more: `open_item` for an
+open item from your old system, and `not_booked` for a bill the books do not
+hold, because the ledger refused it or holds something else for it: the bill shows
+which. A bill still waiting to be booked takes a credit note, as it takes a
+payment. A chart without a payable or tax pending account, or
+without a tax account where the credit adjusts GST, is `no_role`.
