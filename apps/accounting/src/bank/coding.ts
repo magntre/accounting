@@ -186,7 +186,7 @@ type Accounts = Awaited<ReturnType<typeof accountsOf>>;
 type Valuing = { line: Line; accounts: Accounts; parts: Part[]; maxAgeDays: number; heldOn: string };
 type Terms = { maxAgeDays: number; about: Annotation; late?: Late };
 
-async function settledBalances(client: PoolClient, tenant: string, of: Of) {
+export async function settledBalances(client: PoolClient, tenant: string, of: Of) {
   const { balances, waiting } = await heldIn(client, tenant, of);
   if (waiting) {
     const message = 'the ledger has not taken money that came into the account by this date: send it with outbox deliver first';

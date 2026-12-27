@@ -8,16 +8,18 @@ import { undoCredit } from '../documents/credit-undo.ts';
 import { addCredit, planCredit, readCredit, readCreditPlan } from '../documents/credits.ts';
 import type { Kind } from '../documents/items.ts';
 import { documentDetail, documentList } from '../documents/pages.ts';
-import { payOther, planOtherPayment, readOtherPayment, refundThroughGateway, undoOtherPayment, undoRefund } from '../documents/paid-other.ts';
+import { payOther, planOtherPayment, planRefund, readOtherPayment, refundThroughGateway, undoOtherPayment, undoRefund } from '../documents/paid-other.ts';
 import { planSetOff, readSetOff, setOff } from '../documents/set-off.ts';
 import { voidBill } from '../documents/void.ts';
 import { readWriteOff, undoWriteOff, writeOffTax } from '../tax/write-off.ts';
 import type { Refused } from '../refusal.ts';
+import type { RateSettings } from '../fx/settings.ts';
 import type { Reads } from '../reports/trial-balance.ts';
 import { flag, sendPending } from './books.controller.ts';
 import { ApiError, rejected } from './errors.ts';
 import { Needs } from './needs.ts';
 import { requestedLate } from './late.ts';
+import { ratesConfigured } from './rates.controller.ts';
 import { allowed, payBills, readPurchases, readSales, undoCodings, voidBills, writeBillCredits, writeCredits, writeOffBillTax } from './permissions.ts';
 import { ledgerReads } from './reports.controller.ts';
 import type { SignedInRequest } from './session.controller.ts';
@@ -36,11 +38,15 @@ export class DocumentsController {
 
   #ledger: Reads | null;
 
+  #maxAgeDays: number;
+
   constructor(
     @Inject(Database) database: Database,
     @Inject(sendPending) send: Send | null,
     @Inject(ledgerReads) ledger: Reads | null,
+    @Inject(ratesConfigured) { maxAgeDays }: RateSettings,
   ) {
+    this.#maxAgeDays = maxAgeDays;
     this.#database = database;
     this.#send = send;
     this.#ledger = ledger;
@@ -220,13 +226,15 @@ export class DocumentsController {
     @Param('id') id: string,
     @Query() query: Record<string, unknown>,
     @Body() body: unknown,
-  ): Promise<{ id: string }> {
+  ): Promise<{ id: string } | BillPaymentPlan> {
     if (Buffer.isBuffer(body)) throw new ApiError('unsupported_media_type');
+    const dryRun = flag(query.dryRun);
     const asked = readOtherPayment(body);
-    if (!asked || query.dryRun !== undefined) throw new ApiError('bad_request');
+    if (!asked) throw new ApiError('bad_request');
     const { tenant, user } = request.session!;
     const late = await requestedLate(this.#database, this.#ledger, tenant, query.bookOn);
-    const given = { by: { user }, now: new Date(), ...late };
+    const given = { by: { user }, now: new Date(), maxAgeDays: this.#maxAgeDays, ...late };
+    if (dryRun) return answered(await planRefund(this.#database, tenant, id, asked, given));
     return answered(await refundThroughGateway(this.#database, this.#send, tenant, id, asked, given));
   }
 

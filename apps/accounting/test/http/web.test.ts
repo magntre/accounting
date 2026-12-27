@@ -618,6 +618,10 @@ test('a journal and its undo are judged by the ledger’s lock and the day named
       send('POST', `/api/purchases/bills/${randomUUID()}/paid-other${query}`, { ...json, cookie: `__Host-session=${letter.repeat(43)}` }, JSON.stringify(paid));
     assert.deepEqual(details(await payOther('Q', '?dryRun=true')), [{ code: 'payment_exists', value: paid.id }]);
     assert.deepEqual(JSON.parse((await payOther('R', '')).body), { id: paid.id });
+    const refund = (letter: string, query: string) =>
+      send('POST', `/api/sales/invoices/${randomUUID()}/refunds${query}`, { ...json, cookie: `__Host-session=${letter.repeat(43)}` }, JSON.stringify(paid));
+    assert.deepEqual(details(await refund('Q', '?dryRun=true')), [{ code: 'payment_exists', value: paid.id }]);
+    assert.deepEqual(JSON.parse((await refund('R', '')).body), { id: paid.id });
     original.undone = true;
     assert.deepEqual(JSON.parse((await post('f', `${undo}?dryRun=true&bookOn=2026-04-01`)).body), {});
     original.undone = false;
@@ -1736,7 +1740,7 @@ test('a draft bill holds only fields that were checked, whatever the body also c
   assert.equal(await pay('pay-bad', { ...payment, amount: '46.00' }), 400);
   assert.equal(await pay('pay-day', payment, '?bookOn=soon'), 400);
   assert.equal(await pay('pay-flag', payment, '?dryRun=yes'), 400);
-  const preview = await send('POST', `/api/sales/invoices/${randomUUID()}/refunds?dryRun=true`, { ...asSession('refund-flag'), ...json }, JSON.stringify(payment));
+  const preview = await send('POST', `/api/sales/invoices/${randomUUID()}/refunds?dryRun=yes`, { ...asSession('refund-flag'), ...json }, JSON.stringify(payment));
   assert.deepEqual(codeOf(preview), [400, 'bad_request']);
   const planned = (await send('POST', `/api/purchases/drafts/${randomUUID()}/approve/plan`, { ...asSession('plan-unknown'), ...json }, '{"revision":1}')).status;
   assert.equal(planned, 404);
