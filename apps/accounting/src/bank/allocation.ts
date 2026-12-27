@@ -47,12 +47,13 @@ const size = (value: bigint) => (value < 0n ? -value : value);
 
 const shareOf = (home: bigint, done: bigint, whole: bigint): bigint => (whole ? share(home, size(done), size(whole)) : 0n);
 
-function releasedBy({ lines, released = 0n }: OpenDocument, paidNow: bigint): bigint | undefined {
+function releasedBy({ lines, paid, released = 0n }: OpenDocument, paying: bigint): bigint | undefined {
   const homes = lines.flatMap(({ home }) => (home ? [home.gross] : []));
   if (homes.length !== lines.length) return undefined;
   const gross = lines.reduce((sum, line) => sum + line.gross, 0n);
   const home = homes.reduce((sum, each) => sum + each, 0n);
-  return shareOf(home, paidNow, gross) - released;
+  const outstanding = gross - paid;
+  return outstanding < 0n ? -shareOf(released - home, paying, outstanding) : shareOf(home, paid + paying, gross) - released;
 }
 
 type Held = Record<'gross' | 'tax' | 'dueGross' | 'dueTax', bigint>;
@@ -60,6 +61,12 @@ type Held = Record<'gross' | 'tax' | 'dueGross' | 'dueTax', bigint>;
 export function dueAtHome({ gross, tax, dueGross, dueTax }: Held, home: Held, moved: TaxAmounts): Sums {
   const grossNow = shareOf(home.gross, dueGross + moved.gross, gross) - home.dueGross;
   const taxNow = shareOf(home.tax, dueTax + moved.tax, tax) - home.dueTax;
+  return { net: grossNow - taxNow, tax: taxNow, gross: grossNow };
+}
+
+function refundAtHome({ gross, tax, dueGross, dueTax }: Held, home: Held, moved: TaxAmounts): Sums {
+  const grossNow = -shareOf(home.dueGross - home.gross, moved.gross, dueGross - gross);
+  const taxNow = -shareOf(home.dueTax - home.tax, moved.tax, dueTax - tax);
   return { net: grossNow - taxNow, tax: taxNow, gross: grossNow };
 }
 
@@ -94,7 +101,7 @@ export function judgeAllocation(
   if (taxed.length && taxed.length !== lines.length) {
     return refused({ code: 'not-built', message: `paying a ${kind} with tax codes on some lines only is not built yet` });
   }
-  const released = releasedBy(document, document.paid + paying);
+  const released = releasedBy(document, paying);
   const paid = { document: document.id, kind, number, amount: paying, currency, released };
   if (!taxed.length) return { ...paid, tax: 0n, dues: [], warnings: [] };
   if (!registered && taxed.some((line) => line.tax || line.dueTax)) {
@@ -108,7 +115,7 @@ export function judgeAllocation(
   const fallsDue = kind === 'bill' && refund ? [] : moved;
   const dues = fallsDue.flatMap((amounts: TaxAmounts, index): Due[] => {
     const line = taxed[index];
-    const home = line.home && dueAtHome(line, line.home, amounts);
+    const home = line.home && (refund ? refundAtHome : dueAtHome)(line, line.home, amounts);
     const { net, tax, gross } = amounts;
     return gross || tax || home?.gross || home?.tax ? [{ taxRow: line.taxRow!, net, tax, gross, home }] : [];
   });
