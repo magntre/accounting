@@ -96,6 +96,8 @@ type Facts = Held & {
   sourceId: string | null;
   supplyWanted: boolean;
   supplyWithdrawable: boolean;
+  supplyHeld: boolean;
+  heldOn: string | null;
   filed: boolean;
   contact: DocumentDetail['contact'];
   voidReason: string | null;
@@ -113,6 +115,9 @@ const facts = `SELECT d.id, d.kind, d.number, d.party, d.document_date::text AS 
     d.kind = 'bill'
       AND ${supplyWanted('d')} AS "supplyWanted",
     d.kind = 'bill' AND ${supplyHeld('d')} AND NOT ${supplyClaimed('d')} AND NOT ${taxGivenBack('d')} AS "supplyWithdrawable",
+    d.kind = 'bill' AND ${supplyHeld('d')} AND NOT ${supplyWanted('d')} AS "supplyHeld",
+    (SELECT h.held_on::text FROM supply_information h WHERE h.tenant_id = d.tenant_id AND h.document_id = d.id
+      ORDER BY h.version DESC LIMIT 1) AS "heldOn",
     (SELECT json_build_object('email', c.email, 'country', c.country, 'addressLines', c.address_lines, 'taxNumber', c.tax_number)
       FROM contacts c WHERE c.tenant_id = d.tenant_id AND c.id = d.contact_id) AS contact,
     EXISTS (SELECT FROM file_links k WHERE k.tenant_id = d.tenant_id AND k.document_id = d.id AND k.removed_at IS NULL) AS filed,
@@ -221,7 +226,7 @@ export async function documentDetail(
   return database.withTenant(tenant, async (client) => {
     const found = await client.query<Facts>(facts, [tenant, id, kind]);
     if (!found.rows.length) return undefined;
-    const { sourceId, supplyWanted, supplyWithdrawable, filed, contact, voidReason, voidedAt, ...held } = found.rows[0];
+    const { sourceId, supplyWanted, supplyWithdrawable, supplyHeld: invoiceHeld, heldOn, filed, contact, voidReason, voidedAt, ...held } = found.rows[0];
     const lines = (await client.query<Line>(lineRows, [tenant, id])).rows;
     const payments = (await client.query<Payment>(paymentRows, [tenant, id])).rows;
     const credits = (await client.query<Record<'id' | 'number' | 'date' | 'received' | 'reason' | 'amount' | 'tax', string> & Pick<DocumentCredit, 'booked'> & { undoing: boolean; posting: string }>(
@@ -291,6 +296,7 @@ export async function documentDetail(
         ({ ...credit, ...(undoing && { undoing: true as const }), ...(received !== credit.date && { received }), amount: money(amount), tax: money(tax), ...writeOffsOn(posting) })),
       booking,
       voided,
+      ...(invoiceHeld && { taxInvoice: { heldOn } }),
       actions: voided
         ? may(voidBills) && settled && rebookable(voided.booking) ? ['void'] : []
         : [

@@ -164,6 +164,9 @@ export function documentView(document: DocumentDetail, kind: Kind, books: Books 
     left: voided ? null : owing < 0n ? { label: overLabel, amount: figure(over) } : { label: side.left, amount: figure(document.owing) },
     refusal: document.booking.state === 'refused' ? (document.booking.refusal ?? 'the ledger did not take it') : '',
     notBooked: row.notBooked,
+    taxInvoice: document.actions.includes('supply_information') ? 'Not held'
+      : !document.taxInvoice ? ''
+      : document.taxInvoice.heldOn === null ? 'Held' : `Held, received ${day(document.taxInvoice.heldOn)}`,
     history: document.history.map(({ at, what, by, name, amount }) => ({
       at,
       when: `${day(today(books.timeZone, new Date(at)))}, ${clock(at, books.timeZone)}`,
