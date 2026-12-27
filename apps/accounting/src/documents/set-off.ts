@@ -43,14 +43,37 @@ async function stored(client: PoolClient, tenant: string, bill: string, asked: S
   return rows.at(0);
 }
 
-async function sameSupplier(client: PoolClient, tenant: string, bill: string, from: string): Promise<boolean> {
+const sameSupplier = `coalesce(a.contact_id = b.contact_id, ${sameName('a.party')} = ${sameName('b.party')})`;
+
+async function supplierShared(client: PoolClient, tenant: string, bill: string, from: string): Promise<boolean> {
   const { rows } = await client.query<{ same: boolean }>(
-    `SELECT coalesce(a.contact_id = b.contact_id, ${sameName('a.party')} = ${sameName('b.party')}) AS same
+    `SELECT ${sameSupplier} AS same
      FROM documents a JOIN documents b ON b.tenant_id = a.tenant_id AND b.id = $3
      WHERE a.tenant_id = $1 AND a.id = $2`,
     [tenant, bill, from],
   );
   return rows.at(0)?.same === true;
+}
+
+async function creditedBills(client: PoolClient, tenant: string, bill: string): Promise<string[]> {
+  const { rows } = await client.query<{ id: string }>(
+    `SELECT a.id FROM documents a JOIN documents b ON b.tenant_id = a.tenant_id AND b.id = $2
+     WHERE a.tenant_id = $1 AND a.id <> b.id AND a.kind = 'bill' AND ${sameSupplier}
+       AND EXISTS (SELECT FROM credit_notes n WHERE n.tenant_id = a.tenant_id AND n.document_id = a.id)
+     ORDER BY a.number, a.id`,
+    [tenant, bill],
+  );
+  return rows.map(({ id }) => id);
+}
+
+const foreign = (home: string, ...bills: OpenDocument[]) => bills.some(({ currency }) => currency !== home);
+
+async function booksOf(client: PoolClient, tenant: string) {
+  const { rows } = await client.query<{ currency: string; zone: string }>(
+    'SELECT home_currency AS currency, time_zone AS zone FROM books WHERE tenant_id = $1',
+    [tenant],
+  );
+  return rows[0]!;
 }
 
 const owing = ({ lines, paid }: OpenDocument) => lines.reduce((sum, line) => sum + line.gross, 0n) - paid;
@@ -66,11 +89,7 @@ export function judgeSetOff(amount: bigint, bill: OpenDocument, from: OpenDocume
 }
 
 async function judged(client: PoolClient, tenant: string, bill: string, asked: SetOff, given: By) {
-  const books = await client.query<{ currency: string; zone: string }>(
-    'SELECT home_currency AS currency, time_zone AS zone FROM books WHERE tenant_id = $1',
-    [tenant],
-  );
-  const { currency, zone } = books.rows[0]!;
+  const { currency, zone } = await booksOf(client, tenant);
   const named = [bill, asked.from].map((document) => ({ document, amount: asked.amount }));
   const open = await openDocuments(client, tenant, named);
   const paying = open.find(({ id, kind }) => id === bill && kind === 'bill');
@@ -79,46 +98,87 @@ async function judged(client: PoolClient, tenant: string, bill: string, asked: S
   if (!credited || asked.from === bill) {
     return refused({ code: 'unknown_document', column: 'from', message: 'there is no other bill with this id' });
   }
-  if (!(await sameSupplier(client, tenant, bill, asked.from))) {
+  if (!(await supplierShared(client, tenant, bill, asked.from))) {
     return refused({ code: 'other_supplier', column: 'from', message: 'the two bills are of different suppliers' });
   }
-  if (paying.currency !== currency || credited.currency !== currency) {
+  if (foreign(currency, paying, credited)) {
     return refused({ code: 'not-built', message: 'a set-off in a foreign currency is not built yet' });
   }
-  const dated = judgeOtherDate(asked.date, { opened: await openingDate(client, tenant), now: today(zone, given.now) });
+  const dates = { opened: await openingDate(client, tenant), now: today(zone, given.now) };
+  const dated = judgeOtherDate(asked.date, dates) ?? (await beforeCredit(client, tenant, asked.from, asked.date));
   if (dated) return dated;
-  const latest = await client.query<{ date: string | null }>(
-    `SELECT max(n.credit_date)::text AS date FROM credit_notes n
-     JOIN postings p ON p.tenant_id = n.tenant_id AND p.id = n.posting_id AND p.state <> 'refused'
-     WHERE n.tenant_id = $1 AND n.document_id = $2`,
-    [tenant, asked.from],
-  );
-  const { date: creditedOn } = latest.rows[0]!;
-  if (creditedOn !== null && asked.date < creditedOn) {
-    const message = `the set-off is not before the credit note of ${creditedOn}`;
-    return refused({ code: 'bad_date', column: 'date', message });
-  }
   const amount = BigInt(asked.amount);
   const unfit = judgeSetOff(amount, paying, credited);
   if (unfit) return unfit;
   const booking = bookingDay(asked.date, given);
   if ('refused' in booking) return booking;
-  const tax = await taxOn(client, tenant, asked.date);
+  const books = await bookedOn(client, tenant, asked.date, currency);
+  if ('refused' in books) return books;
+  const settled = settlement(books, paying, credited, amount);
+  if ('refused' in settled) return settled;
+  return { currency, booking, accounts: books.accounts, ...settled };
+}
+
+async function beforeCredit(client: PoolClient, tenant: string, from: string, date: string): Promise<Refused | undefined> {
+  const { rows } = await client.query<{ date: string | null }>(
+    `SELECT max(n.credit_date)::text AS date FROM credit_notes n
+     JOIN postings p ON p.tenant_id = n.tenant_id AND p.id = n.posting_id AND p.state <> 'refused'
+     WHERE n.tenant_id = $1 AND n.document_id = $2`,
+    [tenant, from],
+  );
+  const { date: creditedOn } = rows[0]!;
+  if (creditedOn === null || date >= creditedOn) return undefined;
+  const message = `the set-off is not before the credit note of ${creditedOn}`;
+  return refused({ code: 'bad_date', column: 'date', message });
+}
+
+async function bookedOn(client: PoolClient, tenant: string, date: string, currency: string) {
+  const tax = await taxOn(client, tenant, date);
   if ('refused' in tax) return tax;
   const terms = { currency, country: tax.country, registered: tax.settings !== undefined };
+  return { terms, accounts: await accountsOf(client, tenant) };
+}
+
+type Books = Exclude<Awaited<ReturnType<typeof bookedOn>>, Refused>;
+
+function settlement({ terms, accounts }: Books, paying: OpenDocument, credited: OpenDocument, amount: bigint) {
   const payment = judgeAllocation(-amount, paying, terms);
   if ('refused' in payment) return payment;
   const released = judgeAllocation(amount, credited, terms);
   if ('refused' in released) return released;
-  const accounts = await accountsOf(client, tenant);
   const holding = (role: string) => accounts.find((each) => each.role === role);
   const roles = { tax: holding('tax'), taxPending: holding('tax_pending'), payable: holding('payable') };
   const settled = allocate(payment, -amount, roles);
   if ('code' in settled) return refused(settled);
   const freed = allocate(released, amount, roles);
   if ('code' in freed) return refused(freed);
-  const lines = [...settled.settled, ...settled.due, ...freed.settled];
-  return { currency, accounts, booking, lines, payment, released };
+  return { lines: [...settled.settled, ...settled.due, ...freed.settled], payment, released };
+}
+
+const opened = (client: PoolClient, tenant: string, ids: string[]) =>
+  openDocuments(client, tenant, ids.map((document) => ({ document, amount: '1' })));
+
+export async function billsToSetOff(client: PoolClient, tenant: string, bill: string, now: Date) {
+  const found: { bill: string; number: string; owed: bigint }[] = [];
+  const [paying] = await opened(client, tenant, [bill]);
+  if (!paying || owing(paying) <= 0n) return found;
+  const others = await creditedBills(client, tenant, bill);
+  if (!others.length) return found;
+  const { currency, zone } = await booksOf(client, tenant);
+  const date = today(zone, now);
+  const books = await bookedOn(client, tenant, date, currency);
+  if ('refused' in books) return found;
+  const open = await opened(client, tenant, others);
+  for (const other of others) {
+    const credited = open.find(({ id }) => id === other);
+    if (!credited || foreign(currency, paying, credited)) continue;
+    const owed = -owing(credited);
+    const amount = owed < owing(paying) ? owed : owing(paying);
+    if (judgeSetOff(amount, paying, credited) || (await beforeCredit(client, tenant, other, date))) continue;
+    if ('refused' in settlement(books, paying, credited, amount)) continue;
+    found.push({ bill: other, number: credited.number, owed });
+  }
+  return found;
 }
 
 async function save(client: PoolClient, tenant: string, bill: string, asked: SetOff, given: By): Promise<Recorded> {

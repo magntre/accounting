@@ -238,11 +238,22 @@ bill to pay:
 { "id": "3f7a2b90-6d1e-4a55-b3c8-1d9e4f6a7b33", "date": "2026-07-15", "from": "c4d8e1f2-0a6b-4c9d-8e7f-5a4b3c2d1e0f", "amount": "23000" }
 ```
 
-`date` is not before the credit note and not after today. `from` is the `id` of
-the credited bill, and `amount` is in cents (the smallest unit of your books' currency), at most what
-the supplier owes on it and what you owe on the other. The two are of the same
-supplier when they have the same contact, or, where one has none, the same name,
-whatever the capitals or spaces. `?dryRun=true` shows the booking first.
+`id` is a new UUID you choose for each set-off: after a lost answer, send the
+same request again and nothing is booked twice. The same `id` with other
+content, or after its set-off was taken back or refused by the books, is
+`payment_exists`: choose a new one. `date` is after the books' opening date, not
+before the credit note and not after today, and in a closed period you add
+`?bookOn=` with the first open day. `from` is the `id` of the credited bill, and
+`amount` is text, a whole number of cents (the smallest unit of your books'
+currency) above zero, such as `"23000"`, at most what the supplier owes on it
+and what you owe on the other. Both bills are in your books' currency. The two
+are of the same supplier when they have the same contact, or, where one has
+none, the same name, whatever the capitals or spaces. `?dryRun=true` shows the
+booking before you send it; for an `id` already sent it answers
+`payment_exists`. The answer for the bill to pay lists the credited bills it can
+take, as `setOffs`, each with what the supplier owes. Each bill lists the
+set-off under **Payments**, below zero on the credited one, and **Take back**
+there undoes it on both.
 
 While the books have not yet booked a payment of the bill, a credit that would
 adjust or move money already claimed may be refused as `not_booked`: try again
