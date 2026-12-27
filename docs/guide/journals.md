@@ -39,7 +39,12 @@ When you are registered for GST on the date, each line can have a GST code. An
 account that takes only one code has it chosen for you. The
 amount you type then includes the GST, which is booked on the GST account and is
 in the return of that date. A purchase with GST also asks whether you hold the
-tax invoice. A line with no code is in no GST return.
+tax invoice. On a credit, which is money of a purchase coming back, it asks
+**Did you claim the GST on this purchase?** instead. **Yes** takes it off your
+purchases. **No, I never had its tax invoice** is for a purchase that is in
+these books and still waits. If it was bought before your books started here
+and its GST was never claimed, choose **Outside GST**. A line with no code is in
+no GST return.
 **Check journal** says for each line with GST how much is booked on the GST
 account, and whether as a debit or a credit.
 

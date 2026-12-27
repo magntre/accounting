@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { codesFor, copied, difference, emptyLine, proposed, request, totals, typedSide, type DraftLine } from './journal-draft.ts';
+import { askedAgain, codesFor, copied, difference, emptyLine, proposed, request, totals, typedSide, type DraftLine } from './journal-draft.ts';
 
 const line = (key: number, patch: Partial<DraftLine> = {}): DraftLine => ({ ...emptyLine(key), ...patch });
 const choices = {
@@ -61,4 +61,13 @@ test('the request leaves out the empty lines at the end, keeps the line numbers 
 test('a written journal is copied back into the fields it was typed in', () => {
   const lines = copied([{ account: '6100', side: 'credit', amount: { amount: '5', currency: 'NZD' }, tax: 'outside' }], 2);
   assert.deepEqual(lines, [line(0, { account: '6100', credit: '0.05', tax: 'outside' })]);
+});
+
+test('an answer about a tax invoice is dropped when the line changes side, and kept otherwise', () => {
+  const debit = { ...emptyLine(0), debit: '10', supplyInfo: 'held' };
+  const answer = (before: DraftLine, after: DraftLine) => askedAgain([before], [after])[0]!.supplyInfo;
+  assert.equal(answer(debit, typedSide(debit, 'debit', '12')), 'held');
+  assert.equal(answer(debit, typedSide(debit, 'credit', '10')), '');
+  assert.equal(answer({ ...debit, debit: '' }, typedSide(debit, 'credit', '1')), '');
+  assert.equal(askedAgain([], [{ ...debit }])[0]!.supplyInfo, 'held');
 });
