@@ -1,4 +1,5 @@
 import { creditsOf } from '../documents/credited.ts';
+import { sameName } from '../invoices/contacts.ts';
 import type { AgeKey, Money, Owed, OwedDocument, OwedSide } from '../../../../libs/api/src/routes.ts';
 import type { Database } from '../database/database.ts';
 import type { Kind } from '../documents/items.ts';
@@ -171,8 +172,10 @@ const held = 'SELECT * FROM documents WHERE tenant_id = $1 AND removed_at IS NUL
 
 export const openPage = standing(`${held} AND kind = $3
       AND (document_date, id) < (coalesce($4::date, 'infinity'), coalesce($5::uuid, 'ffffffff-ffff-ffff-ffff-ffffffffffff'))
-      AND ($7::text IS NULL OR strpos(lower(number), lower($7)) > 0 OR strpos(lower(party), lower($7)) > 0
-        OR contact_id IN (SELECT c.id FROM contacts c WHERE c.tenant_id = $1 AND strpos(lower(c.name), lower($7)) > 0))
+      AND ($7::text IS NULL OR strpos(${sameName('number')}, lower($7)) > 0
+        OR strpos(${sameName('party')}, lower($7)) > 0
+        OR contact_id IN (SELECT c.id FROM contacts c
+          WHERE c.tenant_id = $1 AND strpos(${sameName('c.name')}, lower($7)) > 0))
     ORDER BY document_date DESC, id DESC LIMIT $6`);
 
 export const openOfContact = `SELECT * FROM (${standing(`${held} AND contact_id = $3`)}) d

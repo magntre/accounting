@@ -8,7 +8,7 @@ import { refused, type Refused } from '../refusal.ts';
 import { openOfContact } from '../reports/owed.ts';
 import { record, type Actor } from '../users/events.ts';
 import { readPurchases, readSales, type Permission } from '../web/permissions.ts';
-import { badDetail, contactNamed, lockContacts, tidyName } from './contacts.ts';
+import { badDetail, contactNamed, lockContacts, tidyName, sameName } from './contacts.ts';
 
 export type By = { by: Actor; now: Date };
 
@@ -45,10 +45,10 @@ export async function listContacts(
   const { rows } = await database.withTenant(tenant, (client) =>
     client.query<ContactRow>(
       `SELECT id, name, email, source_id IS NOT NULL AS "fromSender" FROM contacts
-       WHERE tenant_id = $1 AND position(lower($2) IN lower(name)) > 0
+       WHERE tenant_id = $1 AND position(lower($2) IN ${sameName('name')}) > 0
          AND ($3::uuid IS NULL OR (lower(name), id) > (SELECT lower(name), id FROM contacts WHERE tenant_id = $1 AND id = $3))
        ORDER BY lower(name), id LIMIT $4`,
-      [tenant, search, after ?? null, size + 1],
+      [tenant, tidyName(search), after ?? null, size + 1],
     ),
   );
   const contacts = rows.slice(0, size);

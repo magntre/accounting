@@ -136,6 +136,9 @@ test('a contact is added once by name, found with its open documents, and change
 
   const seen = { seen: changed.changedAt, details: details('Renamed Goods') };
   assert.deepEqual(await changeContact(server, tenant, made.id, seen, by), { id: made.id });
-  const searched = await documentList(server, tenant, 'bill', { search: 'renamed g' });
+  const searched = await documentList(server, tenant, 'bill', { search: 'renamed   g' });
   assert.deepEqual(searched.documents.map((row) => row.id), [bill]);
+  assert.deepEqual((await listContacts(server, tenant, { search: 'renamed   goods' })).contacts.map((contact) => contact.id), [made.id]);
+  await server.withTenant(tenant, (client) => client.query("UPDATE contacts SET name = 'Renamed  Goods' WHERE tenant_id = $1 AND id = $2", [tenant, made.id]));
+  assert.deepEqual((await documentList(server, tenant, 'bill', { search: 'renamed g' })).documents.map((row) => row.id), [bill]);
 });

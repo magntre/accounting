@@ -5,6 +5,7 @@ import { reversalKey } from '../books/reversal.ts';
 import { billKey, keyOf } from '../invoices/booking.ts';
 import { disputedBooking, paidAlready } from './void.ts';
 import { decimalsOf } from '../money.ts';
+import { tidyName } from '../invoices/contacts.ts';
 import { openPage, type Stored } from '../reports/owed.ts';
 import { creditedOn, creditsHeld } from './credited.ts';
 import { creditable, owedBack, standing } from './credits.ts';
@@ -52,7 +53,7 @@ export async function documentList(
 ): Promise<DocumentList> {
   const from = before === undefined ? undefined : placeOf(before);
   const rows = await database.withTenant(tenant, async (client) => {
-    const found = await client.query<Held & { open: boolean }>(openPage, [tenant, everyDate, kind, from?.date ?? null, from?.id ?? null, most + 1, search || null]);
+    const found = await client.query<Held & { open: boolean }>(openPage, [tenant, everyDate, kind, from?.date ?? null, from?.id ?? null, most + 1, tidyName(search ?? '') || null]);
     return found.rows;
   });
   const found: Held[] = [];
