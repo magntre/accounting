@@ -1,5 +1,8 @@
 # Core, ledger and delivery
 
+Tried on commit `c628faf2`, 2026-12-28: delivery with the ledger stopped and started
+again, `outbox check`, `outbox verify` and `books ledger-check`.
+
 ## Delivery to the ledger
 
 An entry is saved here first and then sent ([why](../adr/0002-posting-to-the-ledger.md)). Its state is one of:

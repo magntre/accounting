@@ -2,7 +2,9 @@
 
 The commands use `books` and `$MAGNTRE_HOME` as set up under
 [Books](../../deploy/README.md#books) for the installation bundle. `<tenant>` is
-the id in `$MAGNTRE_HOME/tenant`.
+the id in `$MAGNTRE_HOME/tenant`. Tried on commit `c628faf2`, 2026-12-28: a
+trial balance imported, listed and withdrawn, and the balance date changed; no
+general ledger file.
 
 ## Earlier years
 

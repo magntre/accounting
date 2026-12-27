@@ -2,7 +2,8 @@
 
 The commands use `books` and `$MAGNTRE_HOME` as set up under
 [Books](../../deploy/README.md#books) for the installation bundle. `<tenant>` is
-the id in `$MAGNTRE_HOME/tenant`.
+the id in `$MAGNTRE_HOME/tenant`. Tried on commit `c628faf2`, 2026-12-28: a
+journal shown, booked and undone; no locked period.
 
 A journal is an entry made by hand, for year-end entries and residues. It is in
 the home currency, is dated after the opening entry if there is one, its debits

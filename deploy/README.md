@@ -3,6 +3,10 @@
 One server running PostgreSQL, the core, the ledger and accounting in containers.
 **It is not ready for real books:** there are no backups yet.
 
+Tried on commit `c628faf2`, 2026-12-28, with invented figures: setting up, the
+books commands, certificate renewal, resealing and `check`. Not tried as root on a
+Linux server, nor with a real sign-in provider.
+
 For payroll without accounting there is [a bundle of its own](payroll-nz/README.md).
 
 **One installation holds one business.** It delivers to the ledger only the
