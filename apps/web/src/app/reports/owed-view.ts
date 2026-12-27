@@ -15,6 +15,13 @@ const words = {
   payable: { heading: 'You owe', nothing: 'You owe nothing at this day.', document: 'Bill' },
 };
 
+function ageing(document: { date: string; dueDate: string | null; age: AgeKey }, owed: boolean) {
+  const age = ages.find(({ key }) => key === document.age)!;
+  if (document.dueDate) return [`due ${formatDay(document.dueDate, 0)}`, ...(owed ? [age.late] : [])].join(', ');
+  const counted = owed && document.age !== 'notDue' ? `: ${age.label.toLowerCase()} old` : '';
+  return `no due date, so counted from its date, ${formatDay(document.date, 0)}${counted}`;
+}
+
 const some = (money: Money) => BigInt(money.amount) !== 0n;
 
 function table(side: OwedSide, currency: string, decimals: number | null, kind: keyof typeof words) {
@@ -34,10 +41,7 @@ function table(side: OwedSide, currency: string, decimals: number | null, kind: 
         documents: held.map((document) => ({
           id: document.id,
           number: `${words[kind].document} ${document.number}`,
-          when: [
-            document.dueDate ? `due ${formatDay(document.dueDate, 0)}` : `dated ${formatDay(document.date, 0)}`,
-            ...(some(document.owing) ? [ages.find(({ key }) => key === document.age)!.late] : []),
-          ].join(', '),
+          when: ageing(document, some(document.owing)),
           part: some(document.paid) ? `${figure(document.paid, decimals)} of ${figure(document.total, decimals)} paid` : '',
           unbooked: some(document.notBooked) ? `A payment of ${figure(document.notBooked, decimals)} is not in the books` : '',
           ages: ages.map(({ key }) => (key === document.age ? shown(document.owing) : '')),
