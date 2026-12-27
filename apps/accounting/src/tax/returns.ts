@@ -15,9 +15,9 @@ import { supplyInfoNow } from './supply.ts';
 
 export type Row = { total: number } & Record<'id' | 'posting' | 'date' | 'code' | 'net' | 'tax' | 'gross', string> &
   Record<'reverses' | 'supplyInfo' | 'bankLineId' | 'description', string | null> &
-  Record<'documentId' | 'documentKind' | 'number' | 'party' | 'documentDate', string | null>;
+  Record<'documentId' | 'documentKind' | 'number' | 'party' | 'documentDate', string | null> & { bankAccountId?: string | null };
 
-export type StoredDue = TakeableDue & Pick<Row, 'bankLineId' | 'description' | 'documentId' | 'documentKind' | 'number' | 'party'>;
+export type StoredDue = TakeableDue & Pick<Row, 'bankAccountId' | 'bankLineId' | 'description' | 'documentId' | 'documentKind' | 'number' | 'party'>;
 
 export type Asked = { periodEnd?: Day; late?: Choice[] };
 
@@ -26,12 +26,13 @@ const listed = 100;
 const posted = `SELECT count(*) OVER ()::int AS total, d.id, p.id AS posting, p.reverses_posting_id AS reverses,
     ${countsOn}::text AS date, ${dueCode('d', 't')} AS code,
     CASE WHEN k.held_on IS NULL THEN ${supplyInfoNow} ELSE 'held' END AS "supplyInfo", d.home_net::text AS net, d.home_tax::text AS tax,
-    d.home_gross::text AS gross, m.line_id AS "bankLineId", coalesce(v.description, j.reason) AS description, c.id AS "documentId", c.kind AS "documentKind",
+    d.home_gross::text AS gross, m.line_id AS "bankLineId", l.bank_account_id AS "bankAccountId", coalesce(v.description, j.reason) AS description, c.id AS "documentId", c.kind AS "documentKind",
     c.number, c.party, c.document_date::text AS "documentDate"
   FROM tax_dues d
   JOIN tax_rows t ON t.tenant_id = d.tenant_id AND t.id = d.tax_row_id
   JOIN postings p ON p.tenant_id = d.tenant_id AND p.id = d.posting_id AND p.state = 'booked'
   LEFT JOIN bank_matches m ON m.tenant_id = d.tenant_id AND m.posting_id = coalesce(p.reverses_posting_id, p.id)
+  LEFT JOIN bank_lines l ON l.tenant_id = m.tenant_id AND l.id = m.line_id
   LEFT JOIN bank_line_versions v ON v.tenant_id = m.tenant_id AND v.line_id = m.line_id AND v.number = m.line_version
   LEFT JOIN journals j ON j.tenant_id = t.tenant_id AND j.posting_id = t.journal_posting_id
   LEFT JOIN documents c ON c.tenant_id = t.tenant_id AND c.id = t.document_id
@@ -65,6 +66,7 @@ export function returnItem(due: StoredDue): TaxReturnItem {
     tax: money(due.tax),
     gross: money(due.gross),
     bankLineId: due.bankLineId,
+    ...(due.bankAccountId && { bankAccountId: due.bankAccountId }),
     description: due.description,
     document: due.documentId ? { id: due.documentId, kind: due.documentKind!, number: due.number!, party: due.party! } : null,
   };

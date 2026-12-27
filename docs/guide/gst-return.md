@@ -21,7 +21,8 @@ figures with your accountant if you are unsure.
 
 The page gives the dates and due date, any notes, what is to pay or be refunded,
 then boxes 5 to 15 as on the return form. Open a box to see its entries, or how
-it is worked out.
+it is worked out. For an entry coded on a bank line, with no invoice or bill,
+choose what it says to see that line.
 
 Box 9, adjustments, holds GST you give back because a
 [supplier's credit note](credit-notes.md#a-suppliers-credit-note) left less on a

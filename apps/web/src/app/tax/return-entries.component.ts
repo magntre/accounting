@@ -22,7 +22,11 @@ const page = 200;
           <tr role="row">
             <td role="cell" class="day">{{ entry.date }}</td>
             <td role="cell" class="details">
-              {{ entry.what }}
+              @if (entry.line) {
+                <a routerLink="/bank/lines" [queryParams]="entry.line">{{ entry.what }}</a>
+              } @else {
+                {{ entry.what }}
+              }
               <span class="muted">{{ entry.kind }}</span>
               @if (entry.bill) {
                 <a class="no-print" [routerLink]="['/purchases/bills', entry.bill]">I have the tax invoice for this bill</a>

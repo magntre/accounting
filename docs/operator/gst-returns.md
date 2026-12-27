@@ -143,7 +143,9 @@ is box 15: below zero is a refund. `rounding` is box 15 less the tax of the
 lines, which were each rounded on their own. `period` has the `start`, `end`
 and `due` date of the return. `lines` are what is in the boxes: the `date` the
 tax counts (the day it fell due, or the later day a purchase's tax invoice was held), the tax `code`, `net`, `tax`, `gross`, and the bank line and
-document it came from, where there is one. `warnings` carries the codes `negative-sales`
+document it came from, where there is one. `bankLineId` is the bank line, or
+`null`. `bankAccountId`, the bank account of that line, is in the item only when
+there is a bank line. `warnings` carries the codes `negative-sales`
 and `negative-purchases` when refunds are more than sales or purchases. Showing
 a box 5 below zero as it stands, and measuring the late-item percentage on the
 output tax of the return that was wrong, and claiming a purchase's tax from the day

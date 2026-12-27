@@ -15,6 +15,7 @@ function isItem(item: TaxReturnItem, currency: string): boolean {
     [item?.id, item?.date, item?.code].every(isText) &&
     [item.net, item.tax, item.gross].every((money) => isMoney(money, currency)) &&
     (item.description === null || isText(item.description)) &&
+    (item.bankAccountId === undefined || (isText(item.bankAccountId) && isText(item.bankLineId))) &&
     (item.document === null || [item.document?.kind, item.document?.number, item.document?.party].every(isText))
   );
 }

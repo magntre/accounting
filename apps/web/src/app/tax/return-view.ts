@@ -4,7 +4,7 @@ import type { ApiError } from '../api.ts';
 import type { Money, TaxReturnItem, TaxReturnPreview } from '../../../../../libs/api/src/routes.ts';
 import { boxes, codeLabels } from './nz-boxes.ts';
 
-export type Entry = { readonly id: string; readonly date: string; readonly what: string; readonly kind: string; readonly amount: string; readonly bill?: string };
+export type Entry = { readonly id: string; readonly date: string; readonly what: string; readonly kind: string; readonly amount: string; readonly bill?: string; readonly line?: { readonly account: string; readonly line: string; readonly show: 'all' } };
 
 export const counted = (number: number, one: string, many: string) => `${number} ${number === 1 ? one : many}`;
 
@@ -13,13 +13,14 @@ export type Box = { readonly number: string; readonly label: string; readonly wo
 export type Counted = TaxReturnItem & { original?: string };
 
 export function entryOf(item: Counted, decimals: number, taxOnly = false): Entry {
-  const { code, original, document } = item;
+  const { code, original, document, bankAccountId: account, bankLineId: line } = item;
   return {
     id: item.id,
     date: formatDay(item.date, 0),
     what: document ? `${document.kind} ${document.number}, ${document.party}` : (item.description ?? 'Entry'),
     kind: `${codeLabels[code] ?? code}${original ? `. Late, from the period ending ${formatDay(original, 0)}` : ''}`,
     amount: formatFigure(taxOnly ? item.tax.amount : item.gross.amount, decimals),
+    ...(!document && account && line && { line: { account, line, show: 'all' as const } }),
   };
 }
 

@@ -476,7 +476,8 @@ test('a purchase coded without its tax invoice is claimed from the day it was he
 
   const preview = await previewed('2025-03-31');
   assert.deepEqual(preview.unclaimed, []);
-  assert.deepEqual(preview.lines.map(({ date, bankLineId }) => [date, bankLineId]), [['2024-11-01', line]]);
+  const [{ account }] = await inTenant(`SELECT bank_account_id AS account FROM bank_lines WHERE id = '${line}'`);
+  assert.deepEqual(preview.lines.map(({ date, bankLineId, bankAccountId }) => [date, bankLineId, bankAccountId]), [['2024-11-01', line, account]]);
   await assert.rejects(inTenant('DELETE FROM coding_supply_information'));
   const held = await coded('2024-10-02', ['115.00'], 'standard_purchase', 'held');
   await book(held);
@@ -487,7 +488,9 @@ test('a purchase coded without its tax invoice is claimed from the day it was he
   assert.equal(code((await recordCodingSupplyInfo(server, mine, again))!), 'held_already');
   const marked = await markExternal(server, mine, '2025-03-31', recorder);
   assert.ok('taken' in marked, JSON.stringify(marked));
-  assert.deepEqual((await taxReturn(server, mine, marked.id))!.lines.map(({ date }) => date).sort(), ['2024-10-02', '2024-11-01']);
+  const recorded = (await taxReturn(server, mine, marked.id))!.lines;
+  assert.deepEqual(recorded.map(({ date }) => date).sort(), ['2024-10-02', '2024-11-01']);
+  assert.deepEqual(recorded.map(({ bankAccountId }) => bankAccountId), [account, account]);
   assert.equal((await inTenant("SELECT FROM events WHERE action = 'supply_info_recorded'")).length, 1);
   assert.deepEqual(await inTenant('SELECT FROM coding_supply_information', theirs), []);
 });
