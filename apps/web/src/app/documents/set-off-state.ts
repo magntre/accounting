@@ -30,7 +30,7 @@ const words: Record<string, string> = {
   unknown_document: 'That bill is no longer there. Press Cancel and start again.',
   other_supplier: 'That bill is from another supplier in your books. Pick another.',
   'not-built': 'A set-off in another currency cannot be recorded yet.',
-  bad_date: 'Pick a day not before the credit note or your opening date, and not after today.',
+  bad_date: 'Pick a day after your opening date, not before you received the credit note and not after today.',
   payment_exists: 'A set-off was already recorded from this form. Load the page again to see it.',
   'not-registered': 'You were not registered for GST on that day, and the bill has GST. Pick another day.',
   no_role: 'The chart of accounts is missing an account the books need for this. Whoever runs the server has to give it its role.',
