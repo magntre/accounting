@@ -5,13 +5,11 @@ import { focusAfterRender } from '../../../../../libs/web/src/focus.ts';
 import { today } from '../reports/report-texts.ts';
 import { API, SESSION } from '../services.ts';
 import type { TaxItem } from './document-view.ts';
-import { recordSupplyInfo } from './documents-api.ts';
-import { TaxInvoiceComponent } from './tax-invoice.component.ts';
 import { WriteOffStore } from './write-off-state.ts';
 
 @Component({
   selector: 'app-write-off',
-  imports: [NoticeComponent, TaxInvoiceComponent],
+  imports: [NoticeComponent],
   template: `
     <span class="muted">{{ item().said }}</span>
     @if (asking()) {
@@ -38,9 +36,6 @@ import { WriteOffStore } from './write-off-state.ts';
       </form>
     } @else {
       <div>
-        @if (invoice()) {
-          <app-tax-invoice what="bill" [save]="holdTaxInvoice" (done)="received.emit($event)" />
-        }
         @if (item().due || item().undo) {
           <button type="button" class="quiet" data-ask (click)="ask(true)">{{ item().due ? 'Write off GST' : 'Undo write-off' }}</button>
         }
@@ -77,9 +72,7 @@ import { WriteOffStore } from './write-off-state.ts';
 export class WriteOffComponent {
   readonly bill = input.required<string>();
   readonly item = input.required<TaxItem>();
-  readonly invoice = input(false);
   readonly done = output();
-  readonly received = output<string>();
 
   readonly #api = inject(API);
   readonly #session = inject(SESSION);
@@ -100,8 +93,6 @@ export class WriteOffComponent {
     const doing = this.item().due ? 'Write it off' : 'Undo it';
     return this.openDay() ? `${doing}, booked on ${this.openDay()}` : doing;
   });
-
-  protected readonly holdTaxInvoice = (heldOn: string) => recordSupplyInfo(this.#api, this.bill(), heldOn);
 
   protected ask(asking: boolean): void {
     this.asking.set(asking);

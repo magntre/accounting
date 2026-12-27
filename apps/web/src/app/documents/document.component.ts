@@ -8,7 +8,7 @@ import { today } from '../reports/report-texts.ts';
 import { API, SESSION } from '../services.ts';
 import { recordSupplyInfo, withdrawSupplyInfo, oneDocument, type Kind } from './documents-api.ts';
 import { offersCreditNote } from './credit-note-state.ts';
-import { documentView, heldBack, invoiceAt, waitingForLedger } from './document-view.ts';
+import { documentView, heldBack, offersInvoice, waitingForLedger } from './document-view.ts';
 import { FilePanelComponent } from './file-panel.component.ts';
 import { FilesLinkComponent } from './files-link.component.ts';
 import { pageFiles } from './files-parts.ts';
@@ -60,6 +60,9 @@ const lookAgainAfter = [1000, 2000, 4000, 8000, 16000];
         }
         @if (received()) {
           <app-notice role="status">{{ received() }}</app-notice>
+        }
+        @if (invoiceOffered()) {
+          <app-notice>The GST on this bill is not claimed until you have its tax invoice. <a href="#tax-invoice" (click)="toTaxInvoice($event)">Record it</a></app-notice>
         }
         @if (shown.voided; as voided) {
           <app-notice>
@@ -136,7 +139,7 @@ const lookAgainAfter = [1000, 2000, 4000, 8000, 16000];
                           <span class="muted">{{ heldSaid()[$index] }}</span>
                         }
                         @for (item of payment.tax; track item.id) {
-                          <app-write-off [bill]="id()" [item]="item" [invoice]="item.id === invoiceAt()" (done)="changedNow()" (received)="recorded($event)" />
+                          <app-write-off [bill]="id()" [item]="item" (done)="changedNow()" />
                         }
                       </td>
                       <td class="amount">{{ payment.amount }}</td>
@@ -146,18 +149,6 @@ const lookAgainAfter = [1000, 2000, 4000, 8000, 16000];
               </table>
             } @else {
               <p class="muted">No payments yet.</p>
-            }
-            @if (invoiceAt() === '') {
-              <div class="waiting">
-                <p class="muted">The GST on this bill is not claimed until you have its tax invoice.</p>
-                <app-tax-invoice what="bill" [save]="holdTaxInvoice" (done)="recorded($event)" />
-              </div>
-            }
-            @if (mayWithdraw()) {
-              <div class="waiting">
-                <p class="muted">Tax invoice: held</p>
-                <app-not-held what="bill" [save]="withdrawTaxInvoice" (done)="withdrawn()" />
-              </div>
             }
             @if (shown.left; as left) {
               <dl class="totals">
@@ -198,7 +189,7 @@ const lookAgainAfter = [1000, 2000, 4000, 8000, 16000];
                             <app-undo-credit [document]="id()" [kind]="kind" [credit]="credit.undo" [number]="credit.number" [amount]="credit.amount" [credits]="shown.credits" (done)="changedNow()" />
                           }
                           @for (item of credit.tax; track item.id) {
-                            <app-write-off [bill]="id()" [item]="item" [invoice]="item.id === invoiceAt()" (done)="changedNow()" (received)="recorded($event)" />
+                            <app-write-off [bill]="id()" [item]="item" (done)="changedNow()" />
                           }
                         </td>
                         <td class="amount">{{ credit.amount }}</td>
@@ -218,6 +209,18 @@ const lookAgainAfter = [1000, 2000, 4000, 8000, 16000];
               @for (fact of shown.about; track fact.label) {
                 <dt class="muted">{{ fact.label }}</dt>
                 <dd>{{ fact.value }}</dd>
+              }
+              @if (taxInvoice(); as held) {
+                <dt class="muted">Tax invoice</dt>
+                <dd id="tax-invoice">
+                  {{ held }}
+                  @if (invoiceOffered()) {
+                    <app-tax-invoice what="bill" [save]="holdTaxInvoice" (done)="recorded($event)" />
+                  }
+                  @if (mayWithdraw()) {
+                    <app-not-held what="bill" [save]="withdrawTaxInvoice" (done)="withdrawn()" />
+                  }
+                </dd>
               }
             </dl>
             @if (repeatable()) {
@@ -262,10 +265,10 @@ const lookAgainAfter = [1000, 2000, 4000, 8000, 16000];
     app-notice span {
       display: block;
     }
-    .waiting {
+    #tax-invoice {
       display: grid;
+      justify-items: start;
       gap: var(--s2);
-      margin-top: var(--s3);
     }
     .other {
       display: block;
@@ -365,10 +368,10 @@ export class DocumentComponent {
 
   protected readonly received = linkedSignal({ source: () => this.id(), computation: () => '' });
 
-  protected readonly invoiceAt = computed(() => {
+  protected readonly invoiceOffered = computed(() => {
     const shown = this.view();
-    if (!shown || !this.document.hasValue()) return null;
-    return invoiceAt(this.document.value().actions, [...shown.payments, ...shown.credits].flatMap(({ tax }) => tax));
+    if (!shown || !this.document.hasValue()) return false;
+    return offersInvoice(this.document.value().actions, [...shown.payments, ...shown.credits].flatMap(({ tax }) => tax));
   });
 
   protected readonly mayCredit = computed(() => this.document.hasValue() && offersCreditNote(this.#kind, this.document.value().actions, this.document.value().currency, this.#home()));
@@ -430,6 +433,17 @@ export class DocumentComponent {
   protected readonly holdTaxInvoice = (heldOn: string) => recordSupplyInfo(this.#api, this.id(), heldOn);
 
   protected readonly mayWithdraw = computed(() => this.document.hasValue() && this.document.value().actions.includes('withdraw_supply_information'));
+
+  protected readonly taxInvoice = computed(() => {
+    if (!this.document.hasValue()) return '';
+    if (this.document.value().actions.includes('supply_information')) return 'Not held';
+    return this.mayWithdraw() ? 'Held' : '';
+  });
+
+  protected toTaxInvoice(event: Event): void {
+    event.preventDefault();
+    document.querySelector<HTMLElement>('#tax-invoice button')?.focus();
+  }
 
   protected readonly withdrawTaxInvoice = () => withdrawSupplyInfo(this.#api, this.id());
 

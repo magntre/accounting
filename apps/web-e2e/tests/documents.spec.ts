@@ -639,7 +639,10 @@ test('GST of a paid bill is written off, undone and then claimed by keyboard', a
   await page.getByRole('button', { name: 'Undo it' }).press('Enter');
   await expect(page.getByRole('button', { name: 'Write off GST' })).toBeVisible();
 
-  await page.getByRole('button', { name: 'I have the tax invoice for this bill' }).press('Enter');
+  await page.getByRole('link', { name: 'Record it' }).press('Enter');
+  await expect(page.getByRole('button', { name: 'I have the tax invoice for this bill' })).toBeFocused();
+  await expect(page.locator('#tax-invoice')).toContainText('Not held');
+  await page.keyboard.press('Enter');
   await expect(page.getByLabel('The day you got the tax invoice')).toBeFocused();
   await page.getByRole('button', { name: 'Record it' }).press('Enter');
   await expect(page.getByText('Tax invoice recorded. The GST is claimed')).toBeVisible();

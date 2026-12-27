@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Api, ApiError } from '../api.ts';
-import { invoiceAt } from './document-view.ts';
+import { offersInvoice } from './document-view.ts';
 import { recordSupplyInfo } from './documents-api.ts';
 import { claimedWhen, notRecorded, TaxInvoiceStore } from './tax-invoice-state.ts';
 
@@ -52,11 +52,11 @@ test('a refused right, a lost answer and anything else are told apart', () => {
   assert.equal(notRecorded(new ApiError(400, 'bad_request', 'r-1')), 'The tax invoice was not recorded. Reference: r-1');
 });
 
-test('the action stands at the first waiting tax, or on the bill when none is shown', () => {
+test('the tax invoice is offered while tax waits for it, or when no tax is shown', () => {
   const waiting = { id: 'b', due: 'b', undo: false, said: '' };
   const written = { id: 'a', due: '', undo: true, said: '' };
-  assert.equal(invoiceAt(['supply_information'], [written, waiting]), 'b');
-  assert.equal(invoiceAt(['supply_information'], []), '');
-  assert.equal(invoiceAt(['supply_information'], [written]), null);
-  assert.equal(invoiceAt([], [waiting]), null);
+  assert.equal(offersInvoice(['supply_information'], [written, waiting]), true);
+  assert.equal(offersInvoice(['supply_information'], []), true);
+  assert.equal(offersInvoice(['supply_information'], [written]), false);
+  assert.equal(offersInvoice([], [waiting]), false);
 });
