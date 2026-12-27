@@ -3,7 +3,7 @@ import { ApiError, type Api } from '../api.ts';
 import { codingChoices, codingPlan, saveCoding, type Annotation, type CodingChoices, type CodingPlan } from './coding-api.ts';
 import { codingProblems, outsideOnly, unfinishedText } from './coding-texts.ts';
 import { documentsOf, options } from './find.ts';
-import { entered, sent, split, type Entered } from './parts-draft.ts';
+import { entered, foreignDecimals, sent, split, wireAmount, type Entered } from './parts-draft.ts';
 
 export type EntryState =
   | { readonly kind: 'loading' }
@@ -77,12 +77,19 @@ export class EntryStore {
     }
   }
 
+  #whole(pays: Entered['pays']): string {
+    const now = this.#state();
+    if (now.kind !== 'ready' || !pays || !('document' in pays) || pays.currency === undefined) return '';
+    const paid = documentsOf(now.choices).find(({ id }) => id === pays.document);
+    return paid ? wireAmount(BigInt(paid.outstanding.amount), foreignDecimals) : '';
+  }
+
   change(index: number, patch: Partial<Entered>): void {
     this.#edit((parts) =>
       parts.map((part, at) => {
         if (at !== index) return part;
         const another = 'pays' in patch && documentIn(patch.pays) !== documentIn(part.pays);
-        return { ...part, ...(another && { settles: '' }), ...patch };
+        return { ...part, ...(another && { settles: this.#whole(patch.pays) }), ...patch };
       }),
     );
   }

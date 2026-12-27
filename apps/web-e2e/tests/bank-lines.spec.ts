@@ -157,7 +157,7 @@ test('an invoice in US dollars is received into the NZ dollar account with both 
   await page.getByLabel('Account or document').fill('INV-0051');
   await page.keyboard.press('Tab');
   await expect(page.getByLabel('Amount in NZD')).toHaveValue('2415.00');
-  await page.getByLabel('Pays in USD, 1,460.00 open').fill('1460');
+  await expect(page.getByLabel('Pays in USD, 1,460.00 open')).toHaveValue('1460.00');
   const planned = page.waitForRequest('**/api/bank/lines/b/coding/plan');
   await page.getByLabel('Pays in USD, 1,460.00 open').press('Enter');
   expect((await planned).postDataJSON().parts).toEqual([{ document: 'u', amount: '2415.00', settles: '1460.00' }]);
