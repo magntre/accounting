@@ -38,6 +38,8 @@ export function runPage(viewing: Viewing, { run, pays, employerName }: Read) {
       ...person(employmentId),
       payslip: payslipOf(pay),
       alternativeHolidays: alternativeDates,
+      notices: pay.notices,
+      withoutOvertime: pay.withoutOvertime ?? [],
     })),
     withoutHours: inOrder(run.withoutHours, (id) => id).map(person),
   };

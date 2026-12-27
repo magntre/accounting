@@ -4,7 +4,7 @@ import { formatDay } from '../../../../../libs/web/src/format.ts';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { API } from '../services.ts';
 import { RunStore } from './runs-state.ts';
-import { money, standingOf, worked } from './runs.ts';
+import { belowMinimum, money, paidWithoutOvertime, standingOf, worked } from './runs.ts';
 
 @Component({
   selector: 'app-run',
@@ -65,6 +65,12 @@ import { money, standingOf, worked } from './runs.ts';
           <p>{{ day(slip.period.from) }} to {{ day(slip.period.to) }}, paid {{ day(slip.payDate) }}</p>
           @if (run.approvedBy === null || run.replaced) {
             <p><strong>Not a final payslip: this run is {{ run.replaced ? 'replaced' : 'not approved' }}.</strong></p>
+          }
+          @for (notice of pay.notices; track $index) {
+            <app-notice class="no-print">{{ below(notice) }}</app-notice>
+          }
+          @if (pay.withoutOvertime.length) {
+            <app-notice class="no-print">{{ withoutOvertime(pay.withoutOvertime) }}</app-notice>
           }
           <table class="rows fit">
             <tbody>
@@ -170,6 +176,12 @@ export class RunComponent {
 
   protected print(): void {
     window.print();
+  }
+
+  protected readonly below = belowMinimum;
+
+  protected withoutOvertime(dates: readonly string[]): string {
+    return paidWithoutOvertime(dates.map((date) => this.day(date)));
   }
 
   protected day(date: string): string {

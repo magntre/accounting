@@ -47,6 +47,12 @@ export function standingOf({ approvedBy, replaced }: Pick<Summary, 'approvedBy' 
   return approvedBy === null ? 'Waiting' : 'Approved';
 }
 
+export const belowMinimum = ({ amount, minimum }: Run['pays'][number]['notices'][number]) =>
+  `${money(amount)} is paid for time whose minimum wage is ${money(minimum)}. Check it before you approve.`;
+
+export const paidWithoutOvertime = (dates: readonly string[]) =>
+  `Paid without overtime: ${dates.join(', ')}. Overtime was worked in the four weeks before. If they would have worked overtime then, pay that yourself.`;
+
 const refusals: Readonly<Record<string, string>> = {
   not_worked_out: 'This run cannot be worked out yet.',
   already_paid: 'A run already pays some of these for those days. Open that run and calculate it again.',

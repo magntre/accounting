@@ -169,6 +169,15 @@ test('a public holiday after the end is paid once, as one within the holidays le
   assert.deepEqual(extras(leaving, week)[1], ['Public holidays in the holidays not taken', 20_800n]);
 });
 
+test('a final pay notes a public holiday not worked that was paid without overtime', () => {
+  const week = weekFrom(day('2026-07-06'));
+  const [monday, ...others] = weekHours(week.from, 4);
+  const terms = [{ ...older.terms[0]!, overtimeRateCents: 3900n }];
+  const hours = [{ ...monday!, overtimeHundredths: 100n }, ...others];
+  const leaving = { ...older, ends: day('2026-07-10'), terms, hours, past: history(week.from, 52), taken: takenDays(15) };
+  assert.deepEqual(paid(leaving, week).withoutOvertime, [day('2026-07-10')]);
+});
+
 test('earlier pays are those paid before this one, without their own lump sums', () => {
   const past = history(june.from, 52);
   const later = { ...past.runs[0]!, paidOn: addDays(june.payDate, 7), grossCents: 9_000_000n };
