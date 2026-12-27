@@ -8,7 +8,7 @@ import { today } from '../reports/report-texts.ts';
 import { API, SESSION } from '../services.ts';
 import { oneDocument, type Kind } from './documents-api.ts';
 import { offersCreditNote } from './credit-note-state.ts';
-import { documentView, invoiceAt, waitingForLedger } from './document-view.ts';
+import { documentView, heldBack, invoiceAt, waitingForLedger } from './document-view.ts';
 import { FilePanelComponent } from './file-panel.component.ts';
 import { FilesLinkComponent } from './files-link.component.ts';
 import { pageFiles } from './files-parts.ts';
@@ -129,6 +129,9 @@ const lookAgainAfter = [1000, 2000, 4000, 8000, 16000];
                         }
                         @if (payment.takeBack && mayTakeBack()) {
                           <app-take-back [document]="id()" [kind]="kind" [payment]="payment.takeBack" [amount]="payment.back!" [setOff]="!!payment.other" (done)="changedNow()" />
+                        }
+                        @if (heldSaid()[$index]) {
+                          <span class="muted">{{ heldSaid()[$index] }}</span>
                         }
                         @for (item of payment.tax; track item.id) {
                           <app-write-off [bill]="id()" [item]="item" [invoice]="item.id === invoiceAt()" (done)="changedNow()" (received)="recorded($event)" />
@@ -376,6 +379,14 @@ export class DocumentComponent {
   });
 
   protected readonly looked = linkedSignal({ source: () => this.id(), computation: () => 0 });
+
+  protected readonly heldSaid = computed(() => {
+    const now = this.#session.state();
+    if (!this.document.hasValue() || now.kind !== 'signed-in') return [];
+    const mayUndo = now.session.permissions?.includes('bank.coding.undo') ?? false;
+    const document = this.document.value();
+    return document.payments.map((payment) => heldBack(document, payment, mayUndo));
+  });
 
   constructor() {
     effect((onCleanup) => {

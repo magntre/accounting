@@ -500,7 +500,8 @@ test('GST of a paid bill is written off, undone and then claimed by keyboard', a
   const tax = { line: 1, amount: money('1500'), decimals: 2 };
   let written: { id: string; reason: string } | undefined;
   let held = false;
-  await page.route('**/api/session', (route) => route.fulfill({ json: { user: { name: 'Robin Vale' }, currency: 'NZD', decimals: 2, timeZone: 'Pacific/Auckland' } }));
+  let waiting = false;
+  await page.route('**/api/session', (route) => route.fulfill({ json: { user: { name: 'Robin Vale' }, permissions: ['purchases.bills.pay', 'bank.coding.undo'], currency: 'NZD', decimals: 2, timeZone: 'Pacific/Auckland' } }));
   await page.route(`**/api/purchases/bills/${invoice.id}`, (route) => route.fulfill({
     json: {
       ...detail,
@@ -508,13 +509,14 @@ test('GST of a paid bill is written off, undone and then claimed by keyboard', a
       payments: [{
         date: '2026-07-10', amount: money('11500'), from: 'other', booked: 'booked', bankLine: null, refusal: null,
         writeOffs: written
-          ? { writable: [], written: [{ ...tax, ...written, day: '2026-07-31', booked: 'booked', refusal: null, undoable: true }] }
+          ? { writable: [], written: [{ ...tax, ...written, day: '2026-07-31', booked: waiting ? 'pending' : 'booked', refusal: null, undoable: true }] }
           : { writable: held ? [] : [{ ...tax, due }], written: [] },
       }],
     },
   }));
   await page.route(`**/api/purchases/bills/${invoice.id}/write-off`, (route) => {
     written = route.request().postDataJSON() as { id: string; reason: string };
+    waiting = true;
     return route.fulfill({ json: { id: written.id } });
   });
   await page.route(`**/api/purchases/bills/${invoice.id}/write-off/*/undo`, (route) => {
@@ -532,15 +534,18 @@ test('GST of a paid bill is written off, undone and then claimed by keyboard', a
   await expect(reason).toBeFocused();
   await reason.fill('The supplier has closed');
   await reason.press('Enter');
+  await expect(page.getByText('written off on 31 Jul, on its way to the ledger')).toBeVisible();
+  waiting = false;
   await expect(page.getByText('written off on 31 Jul: The supplier has closed')).toBeVisible();
 
+  await expect(page.getByText('This cannot be taken back while GST it counts is written off')).toBeVisible();
   await page.getByRole('button', { name: 'Undo write-off' }).press('Enter');
   await page.getByRole('button', { name: 'Undo it' }).press('Enter');
   await expect(page.getByRole('button', { name: 'Write off GST' })).toBeVisible();
 
-  await page.getByRole('button', { name: 'I have the tax invoice now' }).press('Enter');
+  await page.getByRole('button', { name: 'I have the tax invoice for this bill' }).press('Enter');
   await expect(page.getByLabel('The day you got the tax invoice')).toBeFocused();
   await page.getByRole('button', { name: 'Record it' }).press('Enter');
   await expect(page.getByText('Tax invoice recorded. The GST is claimed')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'I have the tax invoice now' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'I have the tax invoice for this bill' })).toHaveCount(0);
 });

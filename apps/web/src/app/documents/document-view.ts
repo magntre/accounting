@@ -17,15 +17,34 @@ const reversals = {
   locked: { state: 'The reversal is not in the books: they are closed on the bill\'s date. Book the reversal to have it on the first open day.', wrong: true },
 };
 
-const happened: Record<DocumentDetail['history'][number]['what'], (name: string | null, amount: string) => string> = {
+export function heldBack(document: DocumentDetail, payment: DocumentDetail['payments'][number], mayUndo: boolean): string {
+  const { from, booked, undoing } = payment;
+  const withheld = mayUndo && !document.voided && !document.actions.includes('undo_payment');
+  if (!withheld || from !== 'other' || booked !== 'booked' || undoing) return '';
+  return 'This cannot be taken back while GST it counts is written off or adjusted by a credit note.';
+}
+
+type Said = (name: string | null, amount: string, kind: Kind) => string;
+
+const settled = (amount: string, kind: Kind) => (amount.startsWith('−') ? { back: amount.slice(1), refund: kind === 'sales' } : null);
+
+const happened: Record<DocumentDetail['history'][number]['what'], Said> = {
   entered: () => 'Entered',
   received: () => 'Received from another system',
   approved: () => 'Approved',
   booked: () => 'Booked in the books',
   file_added: (name) => (name ? `File added: ${name}` : 'File added'),
   file_removed: (name) => (name ? `File removed: ${name}` : 'File removed'),
-  paid: (_, amount) => (amount.startsWith('−') ? `Money owed back settled: ${amount.slice(1)}` : `Paid ${amount}`),
-  payment_undone: (_, amount) => (amount.startsWith('−') ? `Settling ${amount.slice(1)} of money owed back undone` : `Payment of ${amount} undone`),
+  paid: (_, amount, kind) => {
+    const owed = settled(amount, kind);
+    if (!owed) return `Paid ${amount}`;
+    return owed.refund ? `Refunded ${owed.back}` : `Money owed back settled: ${owed.back}`;
+  },
+  payment_undone: (_, amount, kind) => {
+    const owed = settled(amount, kind);
+    if (!owed) return `Payment of ${amount} undone`;
+    return owed.refund ? `Refund of ${owed.back} undone` : `Settling ${owed.back} of money owed back undone`;
+  },
   credited: (name, amount) => `Credit note ${name}: ${amount}`,
   supply_information: () => 'Tax invoice recorded',
   tax_written_off: (reason, amount) => `GST of ${amount} not claimed: ${reason}`,
@@ -88,6 +107,7 @@ export function documentView(document: DocumentDetail, kind: Kind, books: Books 
   const full = (value: DocumentDetail['total']) => money(value, document.decimals, '');
   const owing = BigInt(document.owing.amount);
   const over = { ...document.owing, amount: String(-owing) };
+  const overLabel = BigInt(document.credited.amount) > 0n ? row.over : 'Overpaid by';
   const day = (date: string) => formatDay(date, Number(books.today.slice(0, 4)));
   const { voided } = document;
   const owed = voided
@@ -95,7 +115,7 @@ export function documentView(document: DocumentDetail, kind: Kind, books: Books 
     : owing > 0n
       ? `${full(document.owing)} ${side.say}, of ${figure(document.total)}.`
       : owing < 0n
-        ? `Paid over by ${full(over)}, on ${figure(document.total)}.`
+        ? `${overLabel} ${full(over)}, on ${figure(document.total)}.`
         : `Paid in full, ${full(document.total)}.`;
   const { contact } = document;
   return {
@@ -134,13 +154,13 @@ export function documentView(document: DocumentDetail, kind: Kind, books: Books 
       tax: taxItems(credit.writeOffs, books.currency, day),
       ...credits[credit.booked],
     })),
-    left: voided ? null : owing < 0n ? { label: 'Paid over by', amount: figure(over) } : { label: side.left, amount: figure(document.owing) },
+    left: voided ? null : owing < 0n ? { label: overLabel, amount: figure(over) } : { label: side.left, amount: figure(document.owing) },
     refusal: document.booking.state === 'refused' ? (document.booking.refusal ?? 'the ledger did not take it') : '',
     notBooked: row.notBooked,
     history: document.history.map(({ at, what, by, name, amount }) => ({
       at,
       when: `${day(today(books.timeZone, new Date(at)))}, ${clock(at, books.timeZone)}`,
-      what: happened[what](name, amount ? money(amount, document.decimals, books.currency) : ''),
+      what: happened[what](name, amount ? money(amount, document.decimals, books.currency) : '', kind),
       by: by ? `by ${by}` : '',
     })),
     about: [

@@ -25,7 +25,7 @@ import { TaxInvoiceStore } from './tax-invoice-state.ts';
         </div>
       </form>
     } @else {
-      <button type="button" data-ask (click)="ask(true)">I have the tax invoice now</button>
+      <button type="button" data-ask (click)="ask(true)">I have the tax invoice for this bill</button>
     }
   `,
   styles: `
