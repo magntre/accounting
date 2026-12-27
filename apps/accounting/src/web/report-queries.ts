@@ -1,5 +1,5 @@
 import { status } from '@grpc/grpc-js';
-import type { TaxAmendmentAsked, TaxLateChoice, TaxReturnAsked, TaxReturnDecision, TaxReturnFiling } from '../../../../libs/api/src/routes.ts';
+import type { CodingSupplyInfoRequest, TaxReturnItem, TaxAmendmentAsked, TaxLateChoice, TaxReturnAsked, TaxReturnDecision, TaxReturnFiling } from '../../../../libs/api/src/routes.ts';
 import { isTenant as isUuid } from '../database/database.ts';
 import { isDate } from '../dates.ts';
 import { ApiError } from './errors.ts';
@@ -48,6 +48,14 @@ function asChoice(value: unknown): TaxLateChoice {
 export function asHeldOn(body: unknown): string {
   return asDate(fields(body, ['heldOn']).heldOn);
 }
+
+export function asCodingSupplyInfo(body: unknown): CodingSupplyInfoRequest {
+  const { key, heldOn } = fields(body, ['key', 'heldOn']);
+  return { key: text(key), heldOn: asDate(heldOn) };
+}
+
+export const wantingSupply = (item: TaxReturnItem): TaxReturnItem =>
+  item.document?.kind === 'bill' || (!item.document && item.bankLineId) ? { ...item, supplyWanted: true } : item;
 
 export function asReturnAsked(body: unknown): TaxReturnAsked {
   const { periodEnd, late } = fields(body, ['periodEnd', 'late']);
