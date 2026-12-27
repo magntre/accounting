@@ -4,7 +4,7 @@ import { Api, ApiError } from '../api.ts';
 import type { ProfitAndLoss } from '../../../../../libs/api/src/routes.ts';
 import { profitView } from './profit-view.ts';
 import { reportProblem } from './report-texts.ts';
-import { profitAndLoss, profitExport } from './reports-api.ts';
+import { generalLedgerExport, profitAndLoss, profitExport } from './reports-api.ts';
 
 const money = (amount: string, currency = 'NZD') => ({ amount, currency });
 const figures = (amount: string) => ({ amount: money(amount), earlier: null, change: null });
@@ -217,4 +217,8 @@ test('a period the books cannot give says what to do', () => {
   assert.match(refused('too_many_months'), /12 months/);
   assert.match(refused('too_large_for_months'), /Untick/);
   assert.match(refused('no_months_in_imported_year'), /imported year/);
+});
+
+test('the general ledger is downloaded for the dates shown', () => {
+  assert.equal(generalLedgerExport({ from: '2025-04-01', to: '2026-03-31' }), '/api/reports/general-ledger/export?from=2025-04-01&to=2026-03-31');
 });

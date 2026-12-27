@@ -6,7 +6,7 @@ import { profitView } from './profit-view.ts';
 import { ReportStore } from './report-state.ts';
 import { dayAsked, periodAsked, reportProblem, today, worthRetrying } from './report-texts.ts';
 import type { ApiError } from '../api.ts';
-import { profitAndLoss, profitExport, type ProfitAsked } from './reports-api.ts';
+import { generalLedgerExport, profitAndLoss, profitExport, type ProfitAsked } from './reports-api.ts';
 import { StatementComponent } from './statement.component.ts';
 import { BusinessNameComponent } from './business-name.component.ts';
 import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
@@ -79,6 +79,7 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
           <p class="actions no-print">
             <button type="button" (click)="print()">Print</button>
             <a [href]="file(period)" download>Download CSV</a>
+            <a [href]="ledgerFile(period)" download>Download general ledger (CSV)</a>
           </p>
         }
       }
@@ -106,6 +107,7 @@ export class ProfitComponent implements OnChanges {
   protected readonly problem = (error: ApiError) => reportProblem(error, this.asked.from !== '');
   protected readonly worthRetrying = worthRetrying;
   protected readonly file = profitExport;
+  protected readonly ledgerFile = generalLedgerExport;
   protected asked: ProfitAsked = { from: '', to: '', compare: false, byMonth: false };
 
   ngOnChanges(): void {

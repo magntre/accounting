@@ -75,6 +75,13 @@ import type { StatementRow } from './statement.ts';
       inset-inline-start: 0;
       background: var(--face);
     }
+    @media screen {
+      .monthly tbody tr:hover .details,
+      .monthly tbody tr:focus-within .details {
+        background: var(--act-pale);
+        box-shadow: inset var(--mark) 0 0 var(--act);
+      }
+    }
     @media screen and (max-width: 700px) {
       .statement.monthly thead {
         display: table-header-group;
