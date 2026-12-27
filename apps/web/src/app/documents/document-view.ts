@@ -173,6 +173,7 @@ export function documentView(document: DocumentDetail, kind: Kind, books: Books 
       ['Email', contact?.email],
       ['Address', contact && [...contact.addressLines, contact.country].filter(Boolean).join(', ')],
       [`${pageWords[kind].one} date`, day(document.date)],
+      ['Booked on', !document.bookedOn ? '' : `${day(document.bookedOn)}, the first open day`],
       ['Due', document.dueDate === null ? 'No due date' : day(document.dueDate)],
       ['Reference', document.reference],
       ['Note', document.note],
