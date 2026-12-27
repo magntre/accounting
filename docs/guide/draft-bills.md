@@ -20,6 +20,9 @@ is not in any report or GST return.
 This saves a draft and shows it, where you can attach the file of the bill. You
 only see **New bill** if your role lets you change drafts.
 
+You can save it with only part of the bill written down. The form says what it
+still needs before it can be approved.
+
 For a bill in US dollars or euros, choose **Purchase with GST** only if the bill
 charges New Zealand GST.
 
@@ -31,6 +34,15 @@ charges New Zealand GST.
 
 The draft page shows the lines, their total and what else has been filled in. A
 draft can be unfinished, so the page says where something is missing.
+
+## Changing a draft
+
+Choose **Change it** on the draft page. The form opens with what the draft holds,
+and any attached file stays beside it. **Save changes** brings you back to the
+draft. You only see **Change it** if your role lets you change drafts.
+
+If someone else, or a program, saved the draft while you had it open, the page
+says so and shows what they saved. What you had typed is not saved over it.
 
 ## Approving a draft
 
@@ -44,9 +56,8 @@ Look over the lines, then choose **Approve**. This books the bill, and you see
 it. If the books cannot take it, the bill's page says so. You only see the
 preview and the button if your role lets you approve bills.
 
-If the draft cannot be approved, the page says why and nothing is booked. A draft
-cannot be changed on this page: if it is wrong, discard it and have it entered
-again.
+If the draft cannot be approved, the page says why and nothing is booked. Choose
+**Change it** to put it right.
 
 If the same purchase seems to be in your books already, the page says what it
 found, above the button. If it is a different purchase, choose **Approve**, write

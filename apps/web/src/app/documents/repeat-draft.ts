@@ -96,7 +96,7 @@ export function fromBill(bill: DocumentDetail, decimals: number, today: string):
 
 const wholeIn = (text: string, least: number, most: number) => (/^\d{1,3}$/.test(text.trim()) && Number(text) >= least && Number(text) <= most ? Number(text) : undefined);
 
-const mostMinor = 10n ** 15n;
+export const mostMinor = 10n ** 15n;
 
 export function linesFrom(typed: readonly LineText[], choices: Choices, decimals: number): BillDraftLine[] | string {
   const lines: BillDraftLine[] = [];

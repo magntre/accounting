@@ -55,6 +55,11 @@ export async function createDraft(api: Api, id: string, fields: BillDraftFields)
   if (!isDraft(body)) throw badAnswer();
 }
 
+export async function changeDraft(api: Api, id: string, revision: number, fields: BillDraftFields): Promise<void> {
+  const body = (await api.post(path(routes.purchaseDraft, id), { revision, ...fields })) as Partial<BillDraft> | undefined;
+  if (!isDraft(body)) throw badAnswer();
+}
+
 export async function discardDraft(api: Api, id: string): Promise<void> {
   await api.post(path(routes.purchaseDraftDiscard, id), {});
 }

@@ -112,6 +112,25 @@ test('a bill in US dollars is entered by keyboard and saved as a draft', async (
   expect(saved).toMatchObject([{ currency: 'USD', supplier: 'Cloud Tools', lines: [{ account: '4000', amount: '120050', taxCode: 'outside' }] }]);
 });
 
+test('a saved draft is changed by keyboard', async ({ page }) => {
+  await draftBill(page);
+  const changes: unknown[] = [];
+  await page.route('**/api/journals/choices*', (route) => route.fulfill({ json: journalChoices }));
+  await page.route(`**/api/purchases/drafts/${draft.id}`, (route) => {
+    if (route.request().method() === 'POST') changes.push(route.request().postDataJSON());
+    return route.fulfill({ json: { ...draft, repeated: false } });
+  });
+  await page.goto(`/purchases/bills/drafts/${draft.id}`);
+
+  await page.getByRole('link', { name: 'Change it' }).press('Enter');
+  await expect(page.getByRole('heading', { name: 'Change a draft bill' })).toBeVisible();
+  await page.getByLabel('Note').fill('Paid by card');
+  await page.getByLabel('Note').press('Enter');
+
+  await expect(page).toHaveURL(`/purchases/bills/drafts/${draft.id}`);
+  expect(changes).toMatchObject([{ revision: draft.revision, supplier: draft.supplier, note: 'Paid by card' }]);
+});
+
 test('a draft bill is approved and then voided by keyboard', async ({ page }) => {
   await draftBill(page);
   const bill = '1f0c0000-0000-4000-8000-000000000002';

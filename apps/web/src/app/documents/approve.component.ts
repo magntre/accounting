@@ -33,6 +33,9 @@ import { chargesGst } from './bill-draft.ts';
     }
     <app-preview [preview]="store.preview()" [currency]="draft().currency" [refused]="!!store.refusal()" (again)="look()" (stale)="stale.emit()" />
     @if (store.refusal(); as refusal) {
+      @if (changeable() && !refusal.changed) {
+        <p><a routerLink="change">Change it</a></p>
+      }
       @if (refusal.changed) {
         <app-notice wrong>This draft has changed since you opened it. Nothing was booked.</app-notice>
         <button type="button" (click)="stale.emit()">Look again</button>
@@ -97,6 +100,7 @@ import { chargesGst } from './bill-draft.ts';
   `,
 })
 export class ApproveDraftComponent implements OnInit {
+  readonly changeable = input(false);
   readonly draft = input.required<BillDraft>();
   readonly dated = input.required<string>();
   readonly stale = output();

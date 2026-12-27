@@ -43,6 +43,9 @@ import { pageFiles } from './files-parts.ts';
         }
         <div class="beside">
           <div>
+          @if (mayDiscard()) {
+            <p><a routerLink="change">Change it</a></p>
+          }
           <section>
             <div class="titled">
               <h2 id="lines">Lines</h2>
@@ -87,7 +90,7 @@ import { pageFiles } from './files-parts.ts';
             </dl>
           </section>
           @if (mayApprove() && draft.value(); as loaded) {
-            <app-approve-draft [draft]="loaded" [dated]="shown.dated" (stale)="draft.reload()" />
+            <app-approve-draft [draft]="loaded" [changeable]="mayDiscard()" [dated]="shown.dated" (stale)="draft.reload()" />
           }
           @if (mayDiscard()) {
             <section class="actions">

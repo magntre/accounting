@@ -2,14 +2,14 @@ import { signal } from '@angular/core';
 import { ApiError, type Api } from '../api.ts';
 import { contactPage } from '../contacts/contacts-api.ts';
 import { choices as journalChoices } from '../journals/journals-api.ts';
-import { billFields, emptyBill, type BillText } from './bill-draft.ts';
+import { billFields, emptyBill, textOf, type BillText } from './bill-draft.ts';
 import { documentPage, oneDocument } from './documents-api.ts';
 import { documentsProblem } from './documents-view.ts';
 import { decimalsFor, type DraftBooks } from './draft-view.ts';
-import { createDraft } from './drafts-api.ts';
+import { changeDraft, createDraft, oneDraft } from './drafts-api.ts';
 import { changedLine, emptyLine, forBills, type Choices, type LineText } from './repeat-draft.ts';
 
-export type Opened = { readonly kind: 'loading' } | { readonly kind: 'failed'; readonly words: string } | { readonly kind: 'ready'; readonly choices: Choices };
+export type Opened = { readonly kind: 'loading' } | { readonly kind: 'closed'; readonly words: string } | { readonly kind: 'failed'; readonly words: string } | { readonly kind: 'ready'; readonly choices: Choices };
 
 export type Saving = { readonly kind: 'writing'; readonly problem?: string; readonly saved?: string } | { readonly kind: 'sending' };
 
@@ -29,11 +29,17 @@ export function saveProblem(error: ApiError): string {
   return referenced('This was not saved. Check what is written and save again.', error);
 }
 
+const gone = 'This is no longer a draft: it was approved or discarded.';
+
+const newer = 'This draft was changed while you were here, by someone else or a program. What was saved is shown now. What you had typed was not saved.';
+
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 export class BillFormStore {
   readonly #api: Api;
   readonly #id: string;
+  readonly #editing: boolean;
+  #revision = 0;
   readonly #opened = signal<Opened>({ kind: 'loading' });
   readonly #text = signal<BillText>(emptyBill(''));
   readonly #saving = signal<Saving>({ kind: 'writing' });
@@ -52,9 +58,10 @@ export class BillFormStore {
   readonly suppliers = this.#suppliers.asReadonly();
   readonly last = this.#last.asReadonly();
 
-  constructor(api: Api, id: string = crypto.randomUUID()) {
+  constructor(api: Api, id: string = crypto.randomUUID(), editing = false) {
     this.#api = api;
     this.#id = id;
+    this.#editing = editing;
   }
 
   get decimals(): number {
@@ -66,17 +73,22 @@ export class BillFormStore {
     this.#books = books;
     this.#opened.set({ kind: 'loading' });
     try {
+      if (this.#editing) return await this.#reopen();
       const choices = forBills(await journalChoices(this.#api, ''));
       this.#text.set(emptyBill(books.currency));
       this.#opened.set({ kind: 'ready', choices });
     } catch (error) {
       const refused = failure(error);
-      this.#opened.set({ kind: 'failed', words: referenced(documentsProblem(refused), refused) });
+      this.#opened.set(this.#editing && refused.status === 404 ? { kind: 'closed', words: gone } : { kind: 'failed', words: referenced(documentsProblem(refused), refused) });
     }
   }
 
   change(change: Partial<Omit<BillText, 'lines' | 'supplier' | 'date'>>): void {
-    this.#write((text) => ({ ...text, ...change }));
+    this.#write((text) => ({
+      ...text,
+      ...change,
+      ...(change.currency !== undefined && change.currency !== text.currency && { lines: text.lines.map((line) => ({ ...line, tax: null })) }),
+    }));
   }
 
   async supplier(name: string): Promise<void> {
@@ -151,19 +163,49 @@ export class BillFormStore {
     this.#saving.set({ kind: 'sending' });
     await this.#choosing.catch(() => undefined);
     const opened = this.#opened();
-    const fields = opened.kind === 'ready' ? billFields(this.#text(), opened.choices, this.decimals) : 'The page is not ready yet.';
+    const fields = opened.kind === 'ready' ? billFields(this.#text(), this.decimals, opened.choices.registered) : 'The page is not ready yet.';
     if (typeof fields === 'string') {
       this.#saving.set({ kind: 'writing', problem: fields });
       return null;
     }
     try {
-      await createDraft(this.#api, this.#id, fields);
+      if (this.#editing) await changeDraft(this.#api, this.#id, this.#revision, fields);
+      else await createDraft(this.#api, this.#id, fields);
       return this.#id;
     } catch (error) {
       const refused = failure(error);
+      if (this.#editing && (refused.status === 409 || refused.status === 404)) return this.#overtaken(refused);
       this.#saving.set({ kind: 'writing', problem: saveProblem(refused), ...(refused.status === 409 && { saved: this.#id }) });
       return null;
     }
+  }
+
+  async #reopen(): Promise<void> {
+    const draft = await oneDraft(this.#api, this.#id);
+    const books = this.#books!;
+    const decimals = decimalsFor(draft.currency ?? books.currency, books);
+    if (decimals === null) return this.#opened.set({ kind: 'closed', words: 'This draft is in a currency that cannot be changed here.' });
+    const choices = forBills(await journalChoices(this.#api, draft.date ?? ''));
+    this.#revision = draft.revision;
+    this.#text.set(textOf(draft, books.currency, decimals));
+    this.#keys = Math.max(1, draft.lines.length);
+    this.#opened.set({ kind: 'ready', choices });
+  }
+
+  async #overtaken(refused: ApiError): Promise<null> {
+    if (refused.status === 404) {
+      this.#opened.set({ kind: 'closed', words: gone });
+      return null;
+    }
+    try {
+      await this.#reopen();
+      this.#saving.set({ kind: 'writing', problem: newer });
+    } catch (error) {
+      const again = failure(error);
+      if (again.status === 404) this.#opened.set({ kind: 'closed', words: gone });
+      this.#saving.set({ kind: 'writing', problem: 'This draft was changed while you were here. Nothing was saved: open the page again to see it.' });
+    }
+    return null;
   }
 
   #write(next: (text: BillText) => BillText): void {
