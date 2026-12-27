@@ -1,4 +1,4 @@
-import type { CodingPlan, CodingSaved, CodingState, CodingUndone, JournalUndoPlan, LineCoding } from '../../../../libs/api/src/routes.ts';
+import type { CodingPlan, CodingSaved, CodingState, CodingUndone, JournalUndoPlan, LineCoding, Money } from '../../../../libs/api/src/routes.ts';
 import { onFirstOpenDay, type Late } from '../books/first-open-day.ts';
 import { movedPlan } from '../books/late.ts';
 import { movedUndo } from '../books/moved-undo.ts';
@@ -17,6 +17,13 @@ import { recordSupply, type Permission } from '../web/permissions.ts';
 const moneyIn = (currency: string) => (amount: bigint | string) => ({ amount: String(amount), currency });
 
 type Asked = { tenant: string; line: string; parts: Part[]; maxAgeDays: number; about?: Annotation; late?: Late; digest?: typeof planDigest };
+
+export function taxShown(rows: Planned['rows'], money: (amount: bigint) => Money) {
+  return rows.map(({ position, code, net, tax, gross, supplyInfo }) => {
+    const claimed = gross < 0n && supplyInfo ? { claimed: supplyInfo === 'held' } : {};
+    return { row: position, code, net: money(net), tax: money(tax), gross: money(gross), ...claimed };
+  });
+}
 
 export function settledOf({ paid, exchange }: Pick<Planned, 'paid' | 'exchange'>): Pick<CodingPlan, 'paid' | 'exchange'> {
   const exchanged = (gain?: bigint) => (gain ? { exchange: moneyIn(exchange.currency)(gain) } : {});
@@ -47,9 +54,7 @@ export async function shownPlan(database: Database, { tenant, line, parts, maxAg
       const value = moneyIn(currency)(amount);
       return { code: planned.codes.get(account)!, name: planned.names.get(account)!, side, amount: value };
     }),
-    tax: planned.rows.map(({ position, code, net, tax, gross }) => {
-      return { row: position, code, net: money(net), tax: money(tax), gross: money(gross) };
-    }),
+    tax: taxShown(planned.rows, money),
     ...settledOf(planned),
     contact: planned.contact ? { id: planned.contact.id ?? null, name: planned.contact.name } : null,
     note: planned.note ?? null,
@@ -134,6 +139,7 @@ type Row = Pick<NonNullable<LineCoding['coding']>, 'key' | 'state' | 'refusal' |
   contactName: string | null;
   unheld: boolean;
   withdrawable: boolean;
+  refund: boolean | null;
 };
 
 export async function lineCoding(
@@ -153,7 +159,9 @@ export async function lineCoding(
       `SELECT p.id, p.external_id AS key, p.state, p.refusal, m.released_at IS NOT NULL AS released,
          m.note, m.contact_id AS "contactId", m.contact_name AS "contactName",
          m.released_at IS NULL AND ${notTakenBack('p')} AND ${codingUnheld('m')} AND k.held_on IS NULL AS unheld,
-         m.released_at IS NULL AND ${notTakenBack('p')} AND k.held_on IS NOT NULL AND NOT ${codingClaimed('m')} AS withdrawable
+         m.released_at IS NULL AND ${notTakenBack('p')} AND k.held_on IS NOT NULL AND NOT ${codingClaimed('m')} AS withdrawable,
+         (SELECT bool_and(r.gross < 0) FROM tax_rows r
+          WHERE r.tenant_id = m.tenant_id AND r.match_id = m.id AND r.supply_info IS NOT NULL) AS refund
        FROM bank_matches m JOIN postings p ON p.tenant_id = m.tenant_id AND p.id = m.posting_id
        ${latestCodingSupply('m', 'm.id')}
        WHERE m.tenant_id = $1 AND m.line_id = $2 ORDER BY p.created_at DESC, p.id DESC LIMIT 1`,
@@ -172,7 +180,7 @@ export async function lineCoding(
        ORDER BY created_at DESC, id DESC LIMIT 1`,
       [tenant, latest.id],
     );
-    const { key, state, refusal, note, contactId, contactName, unheld, withdrawable } = latest;
+    const { key, state, refusal, note, contactId, contactName, unheld, withdrawable, refund } = latest;
     return {
       coding: {
         key,
@@ -184,6 +192,7 @@ export async function lineCoding(
         undo: undo.rows.at(0) ?? null,
         ...(unheld && may(recordSupply) ? { supplyWanted: true as const } : {}),
         ...(withdrawable && may(recordSupply) ? { supplyWithdrawable: true as const } : {}),
+        ...(refund ? { refund: true as const } : {}),
       },
     };
   });

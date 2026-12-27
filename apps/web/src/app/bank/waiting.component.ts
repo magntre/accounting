@@ -9,7 +9,7 @@ import { API } from '../services.ts';
 import { codeLabels } from '../tax/nz-boxes.ts';
 import { BookingComponent } from './booking.component.ts';
 import type { WaitingProposal } from './coding-api.ts';
-import { codingProblems, differenceText, exchangeText, preparedPaidText } from './coding-texts.ts';
+import { claimedQuestion, codingProblems, differenceText, exchangeText, preparedPaidText } from './coding-texts.ts';
 import { WaitingStore } from './waiting-state.ts';
 import { unrated } from '../rates/rates-texts.ts';
 import { RateLinkComponent } from '../rates/rate-link.component.ts';
@@ -64,6 +64,9 @@ import { ChartLinkComponent } from '../chart-link.component.ts';
               }
               @for (row of coding.tax; track $index) {
                 <p class="muted">{{ taxName(row.code) }}: {{ money(each, row.tax.amount) }} tax on {{ money(each, row.net.amount) }}</p>
+                @if (row.claimed !== undefined) {
+                  <p class="muted">{{ claimedQuestion }} {{ row.claimed ? 'Yes' : 'No, I never had its tax invoice' }}</p>
+                }
               }
               @for (row of coding.paid; track $index) {
                 <p class="muted">{{ paidText(row, each.line) }}</p>
@@ -132,6 +135,7 @@ export class WaitingComponent {
   protected readonly store = new WaitingStore(inject(API));
   protected readonly host = hostOf;
   protected readonly movedWords = movedWords;
+  protected readonly claimedQuestion = claimedQuestion;
   protected readonly movedDay = movedDay;
 
   constructor() {

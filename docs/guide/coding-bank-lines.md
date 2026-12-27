@@ -52,12 +52,45 @@ day you got it and choose **Record it**. If it was recorded by mistake, open the
 line and choose **I do not have the tax invoice for this line**. A line coded
 with it **Held** is taken back and coded again instead.
 
+On money coming back to you with a purchase code, such as a supplier's refund,
+the page asks instead **Did you claim the GST on this purchase?** Nothing is
+chosen for you:
+
+- **Yes**: the refund comes off boxes 11 and 12 of the
+  [GST return](gst-return.md).
+- **No, I never had its tax invoice**: for a purchase that is in these books and
+  still waits for one. The refund is listed with the purchases that are in no
+  box.
+
+Bought before your books started here and GST never claimed? Choose **Outside
+GST**.
+
 ## One payment for several things
 
 Press **Split** to divide a line into parts. Give each part its account, tax
 code and amount. Type each amount without a minus sign, whether the money came
 in or went out. Use a minus only for a part that goes the other way, such as a
 refund taken off a bill. The parts must add up to the line.
+
+## A refund for something from before your opening date
+
+There is no invoice or bill for it here, so code the refund to an account.
+
+- **You refund a customer from the bank:** choose the income account the sale
+  went to, and **Sale with GST**, or the code the sale had. It takes the sale and
+  its GST off the period of the refund.
+- **The refund comes out of a gateway payout:** **Split** the payout. Give the
+  gateway's clearing account, **Outside GST**, the payout plus the refund, and
+  give the income account, **Sale with GST**, the refund with a minus. For a
+  refund of 100.00 and a payout of 900.00, type 1000.00 and -100.00. An owner can
+  instead write a [journal](journals.md): debit the income account with **Sale
+  with GST**, and credit the gateway's clearing account with **Outside GST**.
+- **A supplier refunds you:** choose the expense account the purchase went to,
+  and **Purchase with GST**, or the code the purchase had. Then answer **Did you
+  claim the GST on this purchase?**
+
+A refund in US dollars or euros is valued at the exchange rate of the day of the
+refund, not of the day of the sale or purchase.
 
 ## A line you do not want counted
 
