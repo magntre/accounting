@@ -75,7 +75,7 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
                   @if (step.error.details.length) {
                     <ul>
                       @for (detail of step.error.details.slice(0, 20); track $index) {
-                        <li>{{ rowProblem(detail) }}</li>
+                        <li>{{ rowProblem(detail, step.headings) }}</li>
                       }
                     </ul>
                     @if (step.error.details.length > 20) {

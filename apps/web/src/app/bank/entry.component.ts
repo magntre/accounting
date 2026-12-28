@@ -205,7 +205,9 @@ const firstFields = { pays: '.pays input', tax: '.tax', match: '.match', go: 'bu
           }
           @if (converting(now.parts); as other) {
             @for (account of [other.code]; track account) {
-              <app-conversion [line]="line()" [account]="other.code" [name]="other.name" (booked)="converted()" />
+              <app-conversion [line]="line()" [account]="other.code" [name]="other.name" (booked)="converted()">
+                <button type="button" class="quiet" (click)="closed.emit()">Close</button>
+              </app-conversion>
             }
           } @else {
           <div class="about">
@@ -274,12 +276,10 @@ const firstFields = { pays: '.pays input', tax: '.tax', match: '.match', go: 'bu
           </div>
           }
           <ng-content />
-          @if (now.kind === 'ready') {
+          @if (now.kind === 'ready' && !converting(now.parts)) {
           <div class="actions">
-            @if (!converting(now.parts)) {
             <button type="submit" class="go" [disabled]="now.busy">{{ !now.plan ? 'Show what will be booked' : now.plan.moved ? 'Book on ' + movedDay(now.plan.moved.bookedOn) : 'Book' }}</button>
-            <button type="button" [disabled]="now.busy" (click)="split()">Split</button>
-            }
+            <button type="button" [disabled]="now.busy" (click)="split()">{{ now.parts.length > 1 ? 'Add a part' : 'Split' }}</button>
             <button type="button" class="quiet" (click)="closed.emit()">Close</button>
           </div>
           }

@@ -1,6 +1,7 @@
 import { signal } from '@angular/core';
 import { unanswered, type Api, type ApiError } from '../api.ts';
 import { failure, readFile } from '../books/books-api.ts';
+import { readMapping } from './accounts-api.ts';
 import { bankAccounts, type BankAccount } from './bank-api.ts';
 import { bankUpload, type BankUpload } from './upload-api.ts';
 
@@ -18,7 +19,7 @@ export type UploadState =
   | ({ readonly kind: 'taking' } & Checked)
   | { readonly kind: 'arrived' }
   | { readonly kind: 'taken'; readonly result: BankUpload; readonly shown: readonly number[] }
-  | { readonly kind: 'failed'; readonly step: 'check' | 'take'; readonly error: ApiError };
+  | { readonly kind: 'failed'; readonly step: 'check' | 'take'; readonly error: ApiError; readonly headings?: readonly string[] };
 
 const takenRows = ({ lines }: BankUpload, add: ReadonlySet<number>) => lines.filter((line) => line.verdict === 'new' || add.has(line.row)).map((line) => line.row);
 
@@ -84,7 +85,10 @@ export class UploadStore {
       const result = await bankUpload(this.#api, account, file, [], true);
       if (turn === this.#turn) this.#upload.set({ kind: 'checked', file, result, add: new Set(), changed: false });
     } catch (error) {
-      if (turn === this.#turn) this.#upload.set({ kind: 'failed', step: 'check', error: failure(error) });
+      if (turn !== this.#turn) return;
+      const failed = failure(error);
+      const headings = failed.details.some(({ code }) => code === 'bad_header') ? await this.#headings(account) : undefined;
+      if (turn === this.#turn) this.#upload.set({ kind: 'failed', step: 'check', error: failed, ...(headings && { headings }) });
     }
   }
 
@@ -115,6 +119,13 @@ export class UploadStore {
       const again = await bankUpload(this.#api, account, checked.file, [], true).catch(() => undefined);
       if (turn === this.#turn && again && arrived(checked, again)) this.#upload.set({ kind: 'arrived' });
     }
+  }
+
+  async #headings(account: BankAccount): Promise<readonly string[] | undefined> {
+    const mapping = await readMapping(this.#api, account.id).catch(() => undefined);
+    if (!mapping) return undefined;
+    const { date, amount, description } = mapping;
+    return [...new Set([date.column, ...(typeof amount === 'string' ? [amount] : [amount.in, amount.out]), ...description])];
   }
 
   #account(): BankAccount | undefined {

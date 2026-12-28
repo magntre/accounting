@@ -18,7 +18,10 @@ const words: Words = {
   bad_add: 'This line can no longer be added. Check the file again.',
 };
 
-export const rowProblem = (detail: ErrorDetail) => describe(detail, words);
+const needed = (headings: readonly string[]) =>
+  `The headings are not the ones set for this account, which needs these: ${headings.join(', ')}. Choose this account’s export from the bank.`;
+
+export const rowProblem = (detail: ErrorDetail, headings?: readonly string[]) => describe(detail, headings ? { ...words, bad_header: needed(headings) } : words);
 
 export function problem(step: 'check' | 'take', error: ApiError): string {
   if (error.status === 403) return 'You do not have permission to take in a bank file. Ask an owner of the books.';

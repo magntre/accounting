@@ -77,10 +77,15 @@ import type { Line } from './entry-state.ts';
           }
           <app-final-year [date]="plan.moved?.bookedOn ?? plan.date" />
           <app-booking caption="What will be booked" [entry]="plan.entry" [decimals]="line().decimals" />
-          <p><button type="button" class="book" [disabled]="now.busy" (click)="book()">{{ plan.moved ? 'Book on ' + movedDay(plan.moved.bookedOn) : 'Book' }}</button></p>
         }
       }
     }
+    <div class="actions">
+      @if (now.kind === 'ready' && now.plan) {
+        <button type="button" class="go book" [disabled]="now.busy" (click)="book()">{{ now.plan.moved ? 'Book on ' + movedDay(now.plan.moved.bookedOn) : 'Book' }}</button>
+      }
+      <ng-content />
+    </div>
   `,
   styles: `
     :host {
@@ -110,6 +115,12 @@ import type { Line } from './entry-state.ts';
     }
     app-notice span {
       display: block;
+    }
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--s3);
     }
   `,
 })

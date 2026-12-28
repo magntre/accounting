@@ -178,3 +178,22 @@ test('lines only partly in the account after a lost answer are not said to be in
   await uploads.take();
   assert.equal(uploads.upload().kind, 'failed');
 });
+
+test('wrong headings are answered with the ones the account needs, where they can be read', async () => {
+  let mapping: unknown = { mapping: { skip: 0, date: { column: 'Date', format: 'DD/MM/YYYY' }, amount: { in: 'Credit', out: 'Debit' }, description: ['Details', 'Date'] } };
+  const { uploads } = store((path) =>
+    path.endsWith('mapping') ? { body: mapping } : { status: 422, body: { error: { code: 'rejected', requestId: 'r-1', details: [{ code: 'bad_header', row: 1 }] } } },
+  );
+  await uploads.load();
+  const said: string[] = [];
+  for (const answer of [mapping, {}]) {
+    mapping = answer;
+    await uploads.check(file);
+    const failed = uploads.upload() as Extract<UploadState, { kind: 'failed' }>;
+    said.push(rowProblem(failed.error.details[0]!, failed.headings));
+  }
+  assert.deepEqual(said, [
+    'Row 1: The headings are not the ones set for this account, which needs these: Date, Credit, Debit, Details. Choose this account’s export from the bank.',
+    'Row 1: The headings are not the ones set for this account. Choose this account’s export from the bank.',
+  ]);
+});

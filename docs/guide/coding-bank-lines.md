@@ -123,8 +123,8 @@ GST**.
 
 ## One payment for several things
 
-Press **Split** to divide a line into parts. Give each part its account, tax
-code and amount. Type each amount without a minus sign, whether the money came
+Press **Split** to divide a line into parts, and **Add a part** for a third one
+and each one after it. Give each part its account, tax code and amount. Type each amount without a minus sign, whether the money came
 in or went out. Use a minus only for a part that goes the other way, such as a
 refund taken off a bill. The parts must add up to the line. The last part holds
 what is left of it until you type a figure in that part. If the other parts come
