@@ -8,7 +8,7 @@ import { record, type Action, type Actor } from '../users/events.ts';
 
 export type Context = { by: Actor; now: Date };
 
-export type Saved = { draft: BillDraft } | { refused: 'unknown' | 'changed' };
+export type Saved<Draft = BillDraft> = { draft: Draft } | { refused: 'unknown' | 'changed' };
 
 const most = 100;
 const shown = (longest: number) => new RegExp(`^\\P{Cc}{1,${longest}}$`, 'u');
@@ -16,7 +16,7 @@ const minor = /^(0|-?[1-9][0-9]{0,14})$/;
 
 export const isBillNumber = (value: string) => shown(50).test(value);
 
-const shapes = {
+export const shapes = {
   supplier: (value: string) => shown(200).test(value),
   number: isBillNumber,
   date: isDate,
@@ -26,7 +26,7 @@ const shapes = {
   currency: (value: string) => value.length <= 16 && /^[A-Z][A-Z0-9]*([._-][A-Z0-9]+)*$/.test(value),
 };
 
-const lineShapes: Record<keyof BillDraftLine, (value: string) => boolean> = {
+export const lineShapes: Record<keyof BillDraftLine, (value: string) => boolean> = {
   description: (value) => shown(500).test(value),
   account: (value) => shown(32).test(value),
   amount: (value) => minor.test(value),
@@ -34,7 +34,7 @@ const lineShapes: Record<keyof BillDraftLine, (value: string) => boolean> = {
   tax: (value) => minor.test(value),
 };
 
-function read<Key extends string>(given: unknown, shape: Record<Key, (value: string) => boolean>): Record<Key, string | null> | undefined {
+export function read<Key extends string>(given: unknown, shape: Record<Key, (value: string) => boolean>): Record<Key, string | null> | undefined {
   if (typeof given !== 'object' || given === null || Array.isArray(given)) return undefined;
   const found = {} as Record<Key, string | null>;
   for (const key of Object.keys(shape) as Key[]) {
@@ -45,12 +45,17 @@ function read<Key extends string>(given: unknown, shape: Record<Key, (value: str
   return found;
 }
 
+export function readLines(given: unknown): BillDraftLine[] | undefined {
+  const lines = (given as { lines?: unknown } | null | undefined)?.lines ?? [];
+  if (!Array.isArray(lines) || lines.length > most) return undefined;
+  const found = lines.map((line) => read(line, lineShapes));
+  return found.every((line) => line !== undefined) ? found : undefined;
+}
+
 export function readFields(given: unknown): BillDraftFields | undefined {
   const header = read(given, shapes);
-  const lines = (given as { lines?: unknown } | null | undefined)?.lines ?? [];
-  if (!header || !Array.isArray(lines) || lines.length > most) return undefined;
-  const found = lines.map((line) => read(line, lineShapes));
-  return found.every((line) => line !== undefined) ? { ...header, lines: found } : undefined;
+  const lines = readLines(given);
+  return header && lines ? { ...header, lines } : undefined;
 }
 
 export const draftColumns = `id, revision, supplier, number, bill_date::text AS date, due_date::text AS "dueDate", currency, reference, note, lines`;

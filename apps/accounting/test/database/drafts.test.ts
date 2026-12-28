@@ -31,6 +31,7 @@ import { heldAt } from '../../src/reports/fx-position.ts';
 import { everyOpenOn } from '../../src/reports/owed.ts';
 import { unpaidTax, type UnpaidTax } from '../../src/tax/account-check.ts';
 import { removeItem } from '../../src/documents/open-items.ts';
+import { changeInvoiceDraft, createInvoiceDraft, discardInvoiceDraft, findInvoiceDraft, listInvoiceDrafts, readInvoiceFields } from '../../src/documents/invoice-drafts.ts';
 import { changeDraft, createDraft, discardDraft, findDraft, listDrafts, readFields } from '../../src/documents/drafts.ts';
 import type { Refused } from '../../src/refusal.ts';
 
@@ -96,6 +97,39 @@ test('a draft is made once, changed from the revision read, and gone once discar
   assert.deepEqual(await createDraft(server, mine, id, numbered, context), { refused: 'changed' });
   assert.deepEqual(await changeDraft(server, mine, id, 2, typed, context), { refused: 'unknown' });
   for (const sql of ['UPDATE bill_drafts SET discarded_at = NULL', 'DELETE FROM bill_drafts'])
+    await assert.rejects(connected('accounting_migrator', async (client) => {
+      await client.query(`SELECT set_config('app.tenant_id', '${mine}', false)`);
+      await client.query(sql);
+    }), { code: 'P0001' });
+});
+
+test('an invoice draft is saved by revision, is its tenant own, and stays discarded', async () => {
+  const id = randomUUID();
+  const sale = readInvoiceFields({ customer: 'Example Customer', date: '2027-04-01', currency: 'NZD', lines: [{ amount: '11500' }] })!;
+  const dearer = { ...sale, reference: 'PO 7' };
+  const saved = { draft: { id, revision: 1, ...sale } };
+  assert.deepEqual(await createInvoiceDraft(server, mine, id, sale, context), saved);
+  assert.deepEqual(await createInvoiceDraft(server, mine, id, sale, context), saved);
+  assert.deepEqual(await createInvoiceDraft(server, mine, id, dearer, context), { refused: 'changed' });
+  assert.deepEqual(await changeInvoiceDraft(server, mine, id, 1, dearer, context), { draft: { id, revision: 2, ...dearer } });
+  assert.deepEqual(await changeInvoiceDraft(server, mine, id, 1, sale, context), { refused: 'changed' });
+  await createInvoiceDraft(server, theirs, randomUUID(), sale, context);
+  assert.deepEqual(await listInvoiceDrafts(server, mine), { drafts: [{ id, revision: 2, ...dearer }], next: null });
+
+  assert.deepEqual(await listInvoiceDrafts(server, mine, id), { drafts: [], next: null });
+
+  assert.equal(await findInvoiceDraft(server, theirs, id), undefined);
+  assert.deepEqual(await changeInvoiceDraft(server, theirs, id, 2, sale, context), { refused: 'unknown' });
+  assert.equal(await discardInvoiceDraft(server, theirs, id, context), false);
+
+  assert.equal(await discardInvoiceDraft(server, mine, id, context), true);
+  assert.equal(await findInvoiceDraft(server, mine, id), undefined);
+  assert.deepEqual(await changeInvoiceDraft(server, mine, id, 2, sale, context), { refused: 'unknown' });
+  await server.withTenant(mine, async (client) => {
+    const { rows } = await client.query('SELECT action FROM events WHERE subject = $1 ORDER BY seq', [id]);
+    assert.deepEqual(rows.map(({ action }) => action), ['invoice_drafted', 'invoice_draft_changed', 'invoice_draft_discarded']);
+  });
+  for (const sql of ['UPDATE invoice_drafts SET discarded_at = NULL', 'DELETE FROM invoice_drafts'])
     await assert.rejects(connected('accounting_migrator', async (client) => {
       await client.query(`SELECT set_config('app.tenant_id', '${mine}', false)`);
       await client.query(sql);

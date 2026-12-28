@@ -346,6 +346,11 @@ test('every route is listed with its permission', () => {
     ['POST /api/purchases/drafts/:id/approve/plan', 'purchases.drafts.approve'],
     ['POST /api/purchases/drafts/:id/approve', 'purchases.drafts.approve'],
     ['POST /api/purchases/drafts/:id/discard', 'purchases.drafts.write'],
+    ['GET /api/sales/drafts', 'sales.read'],
+    ['GET /api/sales/drafts/:id', 'sales.read'],
+    ['POST /api/sales/drafts', 'sales.drafts.write'],
+    ['POST /api/sales/drafts/:id', 'sales.drafts.write'],
+    ['POST /api/sales/drafts/:id/discard', 'sales.drafts.write'],
     ['GET /api/purchases/repeats', 'purchases.read'],
     ['POST /api/purchases/repeats', 'purchases.drafts.write'],
     ['POST /api/purchases/repeats/:id', 'purchases.drafts.write'],
@@ -1852,6 +1857,15 @@ test('a file goes onto a bank line with its cleaned name, and is downloaded as a
     [headers['content-type'], headers['content-length'], headers['content-disposition'], headers['content-security-policy'], headers['x-content-type-options']],
     ['application/pdf', '8', "attachment; filename*=UTF-8''a%20%27b%27.pdf", "default-src 'none'; frame-ancestors 'none'; sandbox", 'nosniff'],
   );
+});
+
+test('a draft invoice is refused for a body or a cursor of another shape', async () => {
+  const post = async (letter: string, path: string, body: object) =>
+    (await send('POST', path, { ...asSession(letter), ...json }, JSON.stringify(body))).status;
+  assert.equal(await post('sale-field', '/api/sales/drafts', { id: randomUUID(), customer: 7 }), 400);
+  assert.equal(await post('sale-id', '/api/sales/drafts', { id: 'one' }), 400);
+  assert.equal(await post('sale-revision', `/api/sales/drafts/${randomUUID()}`, { revision: '1' }), 400);
+  assert.equal((await send('GET', '/api/sales/drafts?after=1', asSession('sale-after'))).status, 400);
 });
 
 test('a draft bill holds only fields that were checked, whatever the body also carries', async () => {

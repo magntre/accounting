@@ -33,6 +33,7 @@ import { CompareController } from './compare.controller.ts';
 import { DocumentsController } from './documents.controller.ts';
 import { ContactsController } from './contacts.controller.ts';
 import { DraftsController } from './drafts.controller.ts';
+import { InvoiceDraftsController } from './invoice-drafts.controller.ts';
 import { RepeatsController } from './repeats.controller.ts';
 import { fileQuota, FilesController } from './files.controller.ts';
 import { ApiError } from './errors.ts';
@@ -162,6 +163,7 @@ export const controllers = [
   JournalsController,
   DocumentsController,
   DraftsController,
+  InvoiceDraftsController,
   RepeatsController,
   ContactsController,
   FilesController,
