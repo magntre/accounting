@@ -15,6 +15,7 @@ const held = {
   dismissable: true,
   leftBefore: [],
   leavesOut: 0,
+  gateways: [],
   booked: false,
   leavable: false,
 };
@@ -40,12 +41,13 @@ test('a held invoice is dismissed with a note, by keyboard', async ({ page }) =>
 
 test('invoices dated in a closed period are booked together, each named', async ({ page }) => {
   const closed = (invoiceId: string, number: string) => ({ ...held, invoiceId, number, reason: 'PERIOD_CLOSED' });
-  const invoices = [{ ...closed('inv-2', 'INV-1043'), dismissable: false }, held, closed('inv-3', 'INV-1044')];
+  const invoices = [{ ...closed('inv-2', 'INV-1043'), dismissable: false }, held, closed('inv-3', 'INV-1044'), { ...held, invoiceId: 'inv-4', number: 'INV-1045', reason: 'UNKNOWN_GATEWAY', gateways: [{ gateway: 'wire', currency: 'NZD' }] }];
   await page.route('**/api/session', (route) => route.fulfill({ json: { user: { name: 'Robin Vale' }, currency: 'NZD', decimals: 2, timeZone: 'Pacific/Auckland' } }));
   await page.route('**/api/invoices/held', (route) => route.fulfill({ json: { invoices, next: null, openDay: '2026-07-11', startDay: null, leftOut: { count: 0, invoices: [] } } }));
   await page.route('**/api/invoices/held/release', (route) => route.fulfill({ json: { outcome: 'released', reason: null } }));
   await page.goto('/sales/held');
 
+  await expect(page.getByRole('link', { name: 'Give wire an account in NZD' })).toHaveAttribute('href', '/settings/gateways?gateway=wire&currency=NZD');
   const form = page.getByRole('form', { name: 'Book all dated in a closed period' });
   await expect(form.getByLabel('Note')).toHaveValue('Arrived late, dated in a closed period');
   await expect(form.getByLabel('Note')).toBeEditable();

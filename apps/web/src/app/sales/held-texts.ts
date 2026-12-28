@@ -31,12 +31,26 @@ const reasons: Record<string, string> = {
 
 export const reasonWords = (reason: string): string => (Object.hasOwn(reasons, reason) ? reasons[reason]! : `The books do not take it. Tell the person who runs the server this code: ${reason}.`);
 
-type Reasoned = { readonly reason: string; readonly booked: boolean; readonly dismissable: boolean };
+type Needed = { readonly gateway: string; readonly currency: string };
+type Reasoned = { readonly reason: string; readonly booked: boolean; readonly dismissable: boolean; readonly gateways?: readonly Needed[] };
+
+export function gatewaysNeeded(invoices: readonly Reasoned[]): Needed[] {
+  const needed = invoices.filter(({ reason }) => reason === 'UNKNOWN_GATEWAY').flatMap(({ gateways = [] }) => gateways);
+  return [...new Map(needed.map((one) => [`${one.gateway} ${one.currency}`, one])).values()];
+}
+
+function gatewayWords([first, ...rest]: readonly Needed[]): string {
+  if (!rest.length) return `A payment came through the gateway code ${first!.gateway}, in ${first!.currency}, which has no account here yet. Give it one in Settings, Payment gateways, then press Try to book it.`;
+  const named = [first!, ...rest].map(({ gateway, currency }) => `${gateway} in ${currency}`).join(', ');
+  return `Payments came through gateway codes that have no account here yet: ${named}. Give each one in Settings, Payment gateways, then press Try to book it.`;
+}
 
 const paymentIsLate = ({ reason, booked, dismissable }: Reasoned) => reason === 'PERIOD_CLOSED' && booked && dismissable;
 
 export function heldWords(first: Reasoned, ...rest: readonly Reasoned[]): string {
   const all = [first, ...rest];
+  const needed = gatewaysNeeded(all);
+  if (needed.length) return gatewayWords(needed);
   if (!all.some(paymentIsLate)) return reasonWords(first.reason);
   return all.every(paymentIsLate) ? 'Its payment is dated in a closed period.' : 'The invoice or its payment is dated in a closed period.';
 }

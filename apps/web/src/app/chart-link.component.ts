@@ -10,11 +10,18 @@ import { pointsToBank, pointsToChart, pointsToGateways, pointsToOpening, pointsT
     @if (opening(said())) { <a routerLink="/settings/opening">Open Opening balances</a> }
     @if (unpaid(said())) { <a routerLink="/settings/unpaid">Open Unpaid invoices and bills</a> }
     @if (bank(said())) { <a routerLink="/bank/accounts">Open Bank accounts</a> }
-    @if (gateways(said())) { <a routerLink="/settings/gateways">Open Payment gateways</a> }
+    @if (gateways(said())) {
+      @for (one of needed(); track one.gateway + one.currency) {
+        <a routerLink="/settings/gateways" [queryParams]="one">Give {{ one.gateway }} an account in {{ one.currency }}</a>
+      } @empty {
+        <a routerLink="/settings/gateways">Open Payment gateways</a>
+      }
+    }
   `,
 })
 export class ChartLinkComponent {
   readonly said = input<string | readonly string[] | null>();
+  readonly needed = input<readonly { readonly gateway: string; readonly currency: string }[]>([]);
   protected readonly points = pointsToChart;
   protected readonly opening = pointsToOpening;
   protected readonly unpaid = pointsToUnpaid;

@@ -884,6 +884,7 @@ export type HeldInvoice = {
   leftBefore: string[];
   leavesOut: number;
   leavable: boolean;
+  gateways: { gateway: string; currency: string }[];
 };
 
 export type LeftInvoice = Pick<HeldInvoice, 'number' | 'customer' | 'date' | 'total' | 'decimals'>;
