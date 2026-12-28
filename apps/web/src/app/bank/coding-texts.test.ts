@@ -5,7 +5,7 @@ import { codingProblems, notTakenBack } from './coding-texts.ts';
 
 test('a line that could not be taken back says so, unless the ledger already has the opposite entry', () => {
   assert.equal(notTakenBack('PERIOD_LOCKED through 2026-01-31'), 'It could not be taken back: the period is closed, up to 31 Jan 2026. The line is still coded.');
-  assert.equal(notTakenBack('ALREADY_REVERSED by x'), 'The ledger already has the opposite entry, but the line still shows as coded. An administrator has to sort this out.');
+  assert.equal(notTakenBack('ALREADY_REVERSED by x'), 'The ledger already has the opposite entry, but the line still shows as coded. Tell the person who runs the server.');
   assert.match(notTakenBack(null), /the ledger did not take it\. The line is still coded/);
   assert.match(notTakenBack('SOMETHING_NEW'), /still coded\. Tell the person who runs the server this code: SOMETHING_NEW\.$/);
 });

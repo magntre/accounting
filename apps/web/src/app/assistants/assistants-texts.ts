@@ -20,7 +20,7 @@ export const offered: readonly { scope: AssistantScope; label: string; reads: st
   {
     scope: 'books.prepare',
     label: 'Prepare bookings for you to confirm',
-    reads: 'It can propose how a bank line is coded, with the open invoices and bills and the tax codes. Nothing is booked until you confirm it under Bank, Waiting for you. Needs the bank lines tick.',
+    reads: 'It can propose how a bank line is coded, with the open invoices and bills and the GST codes. Nothing is booked until you confirm it under Bank, Waiting for you. Needs the bank lines tick.',
     ticked: false,
   },
 ];
@@ -32,8 +32,8 @@ export const mayPrepare = (scopes: readonly AssistantScope[]) => scopes.includes
 
 export const hostOf = (client: string) => (URL.canParse(client) ? new URL(client).host : client);
 
-export function dayOf(instant: string, timeZone: string, thisYear = new Date().getFullYear()): string {
-  return formatDay(new Intl.DateTimeFormat('en-CA', { timeZone }).format(new Date(instant)), thisYear);
+export function dayOf(instant: string, timeZone: string): string {
+  return formatDay(new Intl.DateTimeFormat('en-CA', { timeZone }).format(new Date(instant)), 0);
 }
 
 export function consentProblem(error: ApiError, timeZone: string): string {

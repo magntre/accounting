@@ -100,7 +100,7 @@ to another, box 11 counts that money twice, as
 when box 11 differs from your old system's.
 
 Each box that differs is listed; those out by five cents or less are set apart.
-When one differs by more, the entries in our boxes follow, each with its date, tax code, amount
+When one differs by more, the entries in our boxes follow, each with its date, GST code, amount
 and GST, to set beside the old system's list. Whether or not a box differs, the
 answer says what our boxes leave out, when there is any:
 bank lines not coded, earlier entries in no recorded return, bookings not yet in

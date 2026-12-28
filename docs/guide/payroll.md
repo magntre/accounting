@@ -99,7 +99,8 @@ worked?**:
    overtime hours, or tick average daily pay. Overtime cannot go with average
    daily pay, which already counts what was paid. Press **Confirm**.
 
-To change an answer, look the day up again and state the whole answer.
+To change an answer, look the day up again, state the whole answer and press
+**Change the answer**.
 
 Average daily pay is the gross earnings of the 52 weeks before the pay period,
 divided by the days worked or on paid leave in them. It is taken from the pay

@@ -10,7 +10,7 @@ import { WidgetFrameComponent } from './frame.component.ts';
   selector: 'app-in-the-bank',
   imports: [RouterLink, WidgetFrameComponent],
   template: `
-    <app-widget-frame key="in-the-bank" [heading]="heading()" [link]="{ path: '/bank/accounts', label: 'Accounts' }" what="the bank balances" [loading]="held.isLoading()" [failed]="!!held.error()" (again)="held.reload()">
+    <app-widget-frame key="in-the-bank" [heading]="heading()" [link]="{ path: '/bank/accounts', label: 'Bank accounts' }" what="the bank balances" [loading]="held.isLoading()" [failed]="!!held.error()" (again)="held.reload()">
       @if (held.hasValue() && held.value().length) {
         <ul aria-labelledby="in-the-bank-heading">
           @for (row of held.value(); track row.id) {

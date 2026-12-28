@@ -113,7 +113,7 @@ export class HeldInvoicesStore {
         return this.#gone(invoice, `${named(invoice)} is dismissed. It is not booked.`);
       }
       const { outcome, reason, customer } = await releaseInvoice(this.#api, request);
-      if (outcome === 'released') return this.#gone(invoice, `${named(invoice)} is taken into the books.`);
+      if (outcome === 'released') return this.#gone(invoice, `${named(invoice)} is booked.`);
       if (outcome === 'matched') return this.#gone(invoice, `${named(invoice)} is matched to the open invoice already entered${enteredFor(customer)}. No sale is booked again.`);
       if (outcome === 'stale') {
         return this.#step.set({ kind: 'refused', words: 'A newer version of this invoice has arrived since, so this one cannot be booked. Dismiss it.' });
@@ -185,7 +185,7 @@ export class HeldInvoicesStore {
   }
 
   async #refused(invoice: HeldInvoice, error: ApiError): Promise<void> {
-    if (error.details.some(({ code }) => code === 'not_held')) return this.#gone(invoice, `${named(invoice)} is no longer held: it was already taken into the books or dismissed.`);
+    if (error.details.some(({ code }) => code === 'not_held')) return this.#gone(invoice, `${named(invoice)} is no longer held: it was already booked or dismissed.`);
     if (error.details.some(({ code }) => code === 'held_changed')) {
       await this.load();
       return this.#step.set({ kind: 'refused', words: `A newer version of ${invoice.number === '' ? 'the invoice' : `invoice ${invoice.number}`} is held now. Look at it again.` });

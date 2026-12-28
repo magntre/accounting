@@ -167,7 +167,7 @@ test('a refusal says what to do', () => {
   assert.match(refused('period'), /last day of a period/);
   assert.match(refused('no_books'), /not set up/);
   assert.match(refused('not-built'), /is not built/);
-  assert.match(refused('unknown-tax-code'), /tax code/);
+  assert.match(refused('unknown-tax-code'), /GST code/);
 });
 
 test('leads from an entry coded on a bank line to that line', () => {

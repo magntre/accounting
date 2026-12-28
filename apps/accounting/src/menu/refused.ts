@@ -69,7 +69,7 @@ const again: Record<string, string> = {
   paid_other: 'Record the payment on the bill again.',
   set_off: 'Set the credit off against the bill again.',
   refund: 'Record the refund on the invoice again.',
-  tax_writeoff: 'Write the tax off on the bill again.',
+  tax_writeoff: 'Write off the GST on the bill again.',
 };
 
 const inWords = (day: string) =>

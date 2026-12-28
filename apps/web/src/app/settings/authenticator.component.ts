@@ -50,7 +50,7 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
           }
           @case ('ready') {
             @if (!now.state.setUp) {
-              <p>This server is not set up for authenticator codes. Ask whoever runs it.</p>
+              <p>This server is not set up for authenticator codes. Ask the person who runs the server.</p>
             } @else if (!now.state.enrolled) {
               <h3>Set it up</h3>
               <form novalidate (submit)="start($event)">
@@ -58,7 +58,7 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
                   <p>You have just signed in with a one-time code, so no set-up code is needed.</p>
                 } @else {
                   <label>Set-up code <input name="code" autocomplete="off" maxlength="64" aria-describedby="code-help" /></label>
-                  <p class="muted" id="code-help">Ask whoever runs the server for one. It lasts 10 minutes.</p>
+                  <p class="muted" id="code-help">Ask the person who runs the server for one. It lasts 10 minutes.</p>
                 }
                 <p><button class="go" type="submit" [disabled]="busy">Set up</button></p>
               </form>
@@ -80,7 +80,7 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
                 <summary>Use another phone or app</summary>
                 <form novalidate (submit)="start($event)">
                   <label>Set-up code <input name="code" autocomplete="off" maxlength="64" aria-describedby="again-help" /></label>
-                  <p class="muted" id="again-help">Ask whoever runs the server for one. The old app keeps working until the new one is confirmed.</p>
+                  <p class="muted" id="again-help">Ask the person who runs the server for one. The old app keeps working until the new one is confirmed.</p>
                   <p><button type="submit" [disabled]="busy">Set up again</button></p>
                 </form>
               </details>

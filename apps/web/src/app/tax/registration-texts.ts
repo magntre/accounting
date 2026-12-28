@@ -37,7 +37,7 @@ export function unpaidWords(account: TaxRegistrationState['unpaidAccount']): str
 
 const refusals: Record<string, string> = {
   date: 'This is not a date. Choose it again.',
-  no_balance_date: 'The books have no balance date yet. Whoever runs the server records it.',
+  no_balance_date: 'The books have no balance date yet. The person who runs the server records it.',
   tax_from: 'A new setting starts after the one already recorded.',
   tax_booked: 'GST is already booked up to that date or later, so a registration cannot start there.',
   'not-built': 'These periods cannot be set up yet: they have to end on your balance date.',

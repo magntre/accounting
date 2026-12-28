@@ -8,7 +8,7 @@ const shared: Words = {
   bad_quotes: 'A quotation mark or line ending is out of place.',
   not_utf8: 'The file is not UTF-8 text. Save it as CSV UTF-8.',
   too_many_rows: 'The file has more than 500 rows. Split it.',
-  no_books: 'The books are not set up yet. An administrator runs setup first.',
+  no_books: 'The books are not set up yet. The person who runs the server runs setup first.',
 };
 
 export function describe({ code, row, column, value }: ErrorDetail, words: Words): string {

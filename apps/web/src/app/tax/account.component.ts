@@ -124,12 +124,12 @@ import { UnpaidListComponent } from './unpaid-list.component.ts';
           }
           @if (view.others.length) {
             <h2>Not from these books</h2>
-            <p>Something else put these lines in the ledger. Ask whoever runs your books what they are.</p>
+            <p>Something else put these lines in the ledger. Ask the person who runs the server what they are.</p>
             <table class="rows moves" role="table" aria-label="Not from these books">
               <thead>
                 <tr role="row">
                   <th scope="col" role="columnheader" class="day">Date</th>
-                  <th scope="col" role="columnheader" class="details">Ledger key</th>
+                  <th scope="col" role="columnheader" class="details">System reference</th>
                   <th scope="col" role="columnheader" class="amount">Amount</th>
                 </tr>
               </thead>
@@ -155,7 +155,7 @@ import { UnpaidListComponent } from './unpaid-list.component.ts';
             }
           }
           @if (view.later; as later) {
-            <h2>Booked after a lock</h2>
+            <h2>Booked after the books were closed</h2>
             <p>Dated on or before this day and booked after it: {{ later.totals }} in all.</p>
             <ul>
               @for (entry of later.entries; track entry.key) {

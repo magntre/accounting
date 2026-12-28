@@ -5,7 +5,7 @@ and saved with **Download CSV**, which a spreadsheet can open.
 
 | Report | What it tells you |
 |---|---|
-| Profit | Income less expenses between two dates |
+| Profit and loss | Income less expenses between two dates |
 | Balance sheet | What the business has and owes, on one day |
 | Trial balance | Every account's balance on one day, debits against credits |
 | Owed by age | Who owes you and whom you owe, by how late |
@@ -16,11 +16,11 @@ and saved with **Download CSV**, which a spreadsheet can open.
 1. Open the report.
 2. Set **From** and **To**, or the single date, and press **Show**.
 
-On **Profit** you can tick **Compare with a year earlier**, and on **Balance
+On **Profit and loss** you can tick **Compare with a year earlier**, and on **Balance
 sheet** you can tick **Compare with the last balance date**. Press **Show** again
 after ticking.
 
-On **Profit**, tick **A column for each month** to see each month and then the
+On **Profit and loss**, tick **A column for each month** to see each month and then the
 total, for at most twelve months. It is not shown beside a year earlier, so
 ticking one unticks the other. Scroll the table sideways when it is wider than
 the screen. A month the dates cover only in part is headed by its days. It
@@ -36,7 +36,7 @@ under the report, and the downloaded file in the note of its row.
 
 ## The general ledger
 
-To take every entry of every account to your accountant, open **Profit**, show
+To take every entry of every account to your accountant, open **Profit and loss**, show
 the dates you need and choose **Download general ledger (CSV)**. The file lists
 each line by date, with its account, description, contact, document, debit and
 credit. It covers the dates shown and has no opening balances: download the
@@ -68,7 +68,7 @@ not claimed or owed yet**.
 The balance sheet shows an account in another currency at the rate of its date,
 on its usual line, and lists each one under it with its own amount, what the
 totals hold for it and the rate used. **Unrealised exchange difference**, under equity, is what that
-rate makes of the money compared with what it was booked at. Nothing is posted:
+rate makes of the money compared with what it was booked at. Nothing is booked:
 it moves with the rate until the money is paid out or exchanged.
 
 The rate is the one the books keep for that day or the last few days
@@ -83,7 +83,7 @@ balance took.
 **Currency position** lists each account in another currency, and what is owed
 to you and by you in each: the balance, the NZ dollars it was booked at, the
 exchange rate of the day with its own date and source, what it is worth at that
-rate, and the gain or loss between the two. Nothing is posted and no tax is
+rate, and the gain or loss between the two. Nothing is booked and no tax is
 worked out. A currency with no rate for the day or the few days before it stops
 the whole report. An owner [adds the rate](exchange-rates.md).
 
@@ -97,11 +97,11 @@ A report does say when bookings are still on their way or were refused. The CSV
 says it in its **note** column, also when there is nothing else to list: the file
 then has one row with only the note.
 
-## A payment the books refused
+## A refused payment
 
 **Owed by age** leaves off an invoice that other payments and credit notes cover
 in full, even when one payment from the system that sends your invoices was
-refused. **Bookings the books refused** still lists that payment.
+refused. **Refused bookings** still lists that payment.
 
 ## Booked later
 
