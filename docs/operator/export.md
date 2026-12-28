@@ -13,9 +13,11 @@ container's user (uid 1000) can write to, and `<tenant>` is the id in
 service, then the first word of the command's name.
 
 For example, `mkdir /srv/export && chown 1000 /srv/export` makes such a folder.
-Without the `chown` the export fails with `permission denied`. Note with the file
-the commit you last ran `./deploy/setup` from (`git rev-parse HEAD`, unless you
-have checked out another since): [a restore](restore.md) needs that release.
+Without the `chown` the export says which user may not write there, and writes
+nothing. The file names the commit `./deploy/setup` last built accounting from, as
+`commit` in `manifest.json`, and [a restore](restore.md) needs that release. If
+git could not tell `setup` the commit, note it with the file yourself. `-dirty`
+after it means the checkout had changes of its own.
 
 ```sh
 docker compose -p magntre --env-file "$MAGNTRE_HOME/images.env" -f deploy/compose.yaml \
@@ -26,7 +28,8 @@ docker compose -p magntre --env-file "$MAGNTRE_HOME/images.env" -f deploy/compos
 
 `books export` writes a zip of CSV files of
 every table the business owns, and `manifest.json`, which gives the `format` of
-the archive (2), when it `began`, the last `migration` of the database (a name such as `0001_books.sql`; they are
+the archive (2), the `commit` accounting was built from (left out when that is
+not known), when it `began`, the last `migration` of the database (a name such as `0001_books.sql`; they are
 numbered in the order they ran), under `tables` each table's number of `rows`,
 its `columns` with their `name` and database `type`, and its `files` with their `name`, `sha256` and `bytes`, and under `leftOut` the
 tables not exported: sessions, sign-in codes, authenticators and assistant tokens. Of the proposals an assistant

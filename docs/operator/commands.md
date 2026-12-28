@@ -4,7 +4,8 @@ The `books` service of the [installation bundle](../../deploy/README.md#books)
 takes a command as its argument. Tried on commit `c628faf2`, 2026-12-28:
 the commands that only read, and some that write, not every one.
 
-The image is built with `docker build -f apps/accounting/Dockerfile .`.
+The image is built with `docker build -f apps/accounting/Dockerfile .`; with
+`--build-arg ACCOUNTING_COMMIT=<commit>`, its exports name that commit.
 
 | Command | What it does |
 |---|---|

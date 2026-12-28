@@ -38,5 +38,7 @@ RUN chmod a+r package.json package-lock.json .npmrc && npm ci --omit=dev
 COPY --from=build /work/dist dist
 COPY --from=web /work/dist/apps/web dist/apps/web
 ENV ACCOUNTING_WEB_ROOT=/app/dist/apps/web
+ARG ACCOUNTING_COMMIT
+ENV ACCOUNTING_COMMIT=$ACCOUNTING_COMMIT
 USER node
 ENTRYPOINT ["node", "dist/apps/accounting/src/main.js"]

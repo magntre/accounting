@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { signIns } from './restore.ts';
+import { entries, signIns, stillPending } from './restore.ts';
 
 function printed(someoneCanSignIn: boolean): { said: string[]; warned: string[] } {
   const said: string[] = [];
@@ -21,4 +21,10 @@ test('a user who had signed in gets a code, and one who never had is added again
     ],
   });
   assert.deepEqual(printed(true).warned, []);
+});
+
+test('one entry or pending posting is counted as one', () => {
+  assert.match(stillPending(1), /^1 posting was .* books it$/);
+  assert.match(stillPending(2), /^2 postings were .* books them$/);
+  assert.deepEqual([0, 1, 2].map(entries), ['0 entries', '1 entry', '2 entries']);
 });

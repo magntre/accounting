@@ -119,11 +119,11 @@ async function written(client: pg.ClientBase): Promise<void> {
   }
 }
 
-async function exportedTo(database: Database, tenant: string, journal?: Journal): Promise<string> {
+async function exportedTo(database: Database, tenant: string, journal?: Journal, commit?: string): Promise<string> {
   const parts: Buffer[] = [];
   await snapshot(database, tenant, new Date(), async (chunks) => {
     for await (const part of chunks) parts.push(part);
-  }, journal);
+  }, { journal, commit });
   const path = join(folder, `${randomUUID()}.zip`);
   await writeFile(path, Buffer.concat(parts));
   return path;
@@ -374,7 +374,7 @@ test('a restore books the entries again and finds the trial balances of the expo
   await nothingLeftIn(fresh);
   const done = await restoredBy(clean, fresh, calls);
   assert.equal(done.code, 0, done.said);
-  assert.match(done.said, /1 postings were still pending/);
+  assert.match(done.said, /1 posting was still pending: outbox deliver books it/);
   assert.match(done.said, /the trial balances are those of the export/);
 
   const late = randomUUID();
@@ -421,17 +421,18 @@ test('a restore books the entries again and finds the trial balances of the expo
 
 async function command(tenant: string, from: string) {
   const said: string[] = [];
-  const env = { ACCOUNTING_MIGRATOR_DATABASE: at('accounting_migrator', into).connectionString, ACCOUNTING_INSECURE_DATABASE_CONNECTION: '1' };
+  const env = { ACCOUNTING_MIGRATOR_DATABASE: at('accounting_migrator', into).connectionString, ACCOUNTING_INSECURE_DATABASE_CONNECTION: '1', ACCOUNTING_COMMIT: 'd4e5f6' };
   const output = { say: (line: string) => said.push(line), warn: (line: string) => said.push(line) };
   const code = await runRestore({ tenant, from, 'dry-run': 'true' }, env, output);
   return { code, said: said.join('\n') };
 }
 
 test('the command refuses a database behind the release and a file that is no archive', async () => {
-  const path = await exportedTo(source, original);
+  const path = await exportedTo(source, original, undefined, 'a1b2c3');
   const tenant = randomUUID();
   const sound = await command(tenant, path);
   assert.equal(sound.code, 0, sound.said);
+  assert.match(sound.said, /written by commit a1b2c3, and this is commit d4e5f6/);
   assert.match(sound.said, /nothing was changed/);
   const text = join(folder, 'not-an-archive.txt');
   await writeFile(text, 'not a zip');

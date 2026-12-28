@@ -31,11 +31,18 @@ export function signIns({ withoutSignIn, someoneCanSignIn }: Restored, tenant: s
   }
 }
 
+export const entries = (count: number) => `${count} ${count === 1 ? 'entry' : 'entries'}`;
+
+export const stillPending = (count: number) =>
+  count === 1
+    ? '1 posting was still pending: outbox deliver books it'
+    : `${count} postings were still pending: outbox deliver books them`;
+
 function left({ conflicted, waiting }: ToBook, { warn }: Output): void {
   for (const { key, date } of conflicted) {
     warn(`${key} of ${date} was conflicted: the ledger held another entry under its key, so it is not booked again`);
   }
-  if (waiting.length) warn(`${waiting.length} postings were still pending: outbox deliver books them`);
+  if (waiting.length) warn(stillPending(waiting.length));
 }
 
 export async function restoreBooks({ client, archive, ledger, tenant, operator, at }: Restore, output: Output): Promise<number> {
@@ -46,7 +53,7 @@ export async function restoreBooks({ client, archive, ledger, tenant, operator, 
   if (!ledger) {
     signIns(rehearsal, tenant, output);
     left(plan, output);
-    output.say(`${plan.entries.length} entries would be booked`);
+    output.say(`${entries(plan.entries.length)} would be booked`);
     output.say('nothing was changed: this was a dry run');
     return exit.done;
   }
@@ -60,7 +67,7 @@ export async function restoreBooks({ client, archive, ledger, tenant, operator, 
   if (held) {
     output.say(`the ledger already holds ${held} of the pending postings: they are left out of the comparison and not booked twice`);
   }
-  output.say(`the books are restored: ${plan.entries.length} entries booked`);
+  output.say(`the books are restored: ${entries(plan.entries.length)} booked`);
   if (!compared) {
     output.say('the trial balances are not compared: the export was made without the ledger');
   } else if (!found.length) {

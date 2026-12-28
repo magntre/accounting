@@ -1,10 +1,11 @@
+import { dirname } from 'node:path';
 import { writeNewFile } from '../../../libs/database/src/export/new-file.ts';
 import { listBalanceDates, setBalanceDate } from './books/balance-date.ts';
 import { booksName, setBooksName } from './books/name.ts';
 import { exit, refuse, type Command } from './command.ts';
 import { earliest } from './dates.ts';
 import { logged } from './ledger.ts';
-import { refused } from './refusal.ts';
+import { refused, type Refused } from './refusal.ts';
 import { noteExport, snapshot } from './reports/everything.ts';
 import { ledgerJournal } from './reports/journal-walk.ts';
 import { settledCheck } from './reports/settled.ts';
@@ -62,12 +63,21 @@ const settled: Command = {
   },
 };
 
+export function mayNotWrite(error: unknown, out: string, user: number): Refused {
+  if (!['EACCES', 'EPERM'].includes((error as NodeJS.ErrnoException).code!)) throw error;
+  const folder = dirname(out);
+  const message =
+    `user ${user} may not write in the folder ${folder}. To give that user the folder: chown ${user} ${folder}\n` +
+    `in a container, ${folder} is a folder of the server mounted there: run chown ${user} on that one, on the server`;
+  return refused({ code: 'folder_not_writable', message });
+}
+
 const exportAll: Command = {
   required: ['tenant', 'out'],
   flags: ['without-ledger'],
   writes: true,
   ledger: (values) => !values['without-ledger'],
-  act: async ({ database, ledger }, { tenant, out, by }, output, host) => {
+  act: async ({ database, ledger }, { tenant, out, by }, output, host, env) => {
     const found = await booksName(database, tenant!);
     if ('refused' in found) return refuse(found, output);
     const unread = (error: Error): never => {
@@ -83,8 +93,9 @@ const exportAll: Command = {
         await noteExport(database, tenant!, by ?? 'operator', began);
         yield* chunks;
       }
-      return writeNewFile(out!, noted(), stop);
-    }, journal);
+      return writeNewFile(out!, noted(), stop).catch((error) => mayNotWrite(error, out!, process.geteuid!()));
+    }, { journal, commit: env.ACCOUNTING_COMMIT });
+    if (typeof written === 'object') return refuse(written, output);
     if (written === 'exists') {
       return refuse(refused({ code: 'file_exists', message: `${out} already exists, and is not overwritten` }), output);
     }

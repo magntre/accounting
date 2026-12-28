@@ -12,7 +12,9 @@ and a changed provider address, were tried with invented books on 2026-12-29.
 ## Before you start
 
 - The release must be the one that wrote the export: the database has to be at
-  the `migration` its `manifest.json` names. Install that release and run
+  the `migration` its `manifest.json` names, and only that is checked. Its
+  `commit`, when there is one, names the release that wrote it: a restore by
+  another commit says so and goes on. Install the release that wrote it and run
   `migrate`, restore, then update. With the
   [installation bundle](../../deploy/README.md), on a new server, check out that
   release and run `./deploy/setup`, which migrates. Do not run an older release's

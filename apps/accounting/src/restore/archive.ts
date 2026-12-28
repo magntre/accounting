@@ -6,6 +6,7 @@ import { refused, type Refused } from '../refusal.ts';
 
 const format = 2;
 const rowLimit = 1000;
+const build = /^[\w.-]{1,100}$/;
 const guarded = /^'[=+\-@\t\r]/;
 const extensions: Record<string, string> = { 'application/pdf': 'pdf', 'image/jpeg': 'jpg', 'image/png': 'png' };
 
@@ -18,6 +19,7 @@ type Table = { table: string; rows: number; columns: Column[]; files: (Hashed & 
 type Manifest = {
   format: number;
   migration: string;
+  commit?: unknown;
   began: string;
   ledger: { included: boolean; postingsNotBooked: number };
   tables: Table[];
@@ -27,6 +29,7 @@ type Manifest = {
 
 export type Archive = {
   migration: string;
+  commit: string | undefined;
   began: Date;
   ledger: Manifest['ledger'];
   rows: (table: string) => AsyncGenerator<Value[][]>;
@@ -82,11 +85,16 @@ function manifestOf(bytes: Buffer): Manifest {
   return parsed as Manifest;
 }
 
+const commitOf = ({ commit }: Manifest) => (typeof commit === 'string' && build.test(commit) ? commit : undefined);
+
 const written = (columns: Column[]) => columns.map(({ name, type }) => `${name} ${type}`).join(', ');
 
-function judge({ migration, tables }: Manifest, expected: Expected): void {
+function judge(manifest: Manifest, expected: Expected): void {
+  const { migration, tables } = manifest;
   if (migration !== expected.migration) {
-    throw new Unfit('migration', `the archive is of migration ${migration}, and the database is at ${expected.migration}`);
+    const commit = commitOf(manifest);
+    const by = commit ? `, written by commit ${commit}` : '';
+    throw new Unfit('migration', `the archive is of migration ${migration}${by}, and the database is at ${expected.migration}`);
   }
   const held = new Set<string>();
   for (const { table, columns } of tables) {
@@ -175,9 +183,11 @@ export async function openArchive(path: string, expected: Expected): Promise<Arc
   }
 }
 
-function archiveOf(zip: Zip, { migration, began, ledger, tables, files, plain }: Manifest): Archive {
+function archiveOf(zip: Zip, manifest: Manifest): Archive {
+  const { migration, began, ledger, tables, files, plain } = manifest;
   return {
     migration,
+    commit: commitOf(manifest),
     began: new Date(began),
     ledger,
     rows: (table) => rowsOf(zip, tables.find((held) => held.table === table)!),

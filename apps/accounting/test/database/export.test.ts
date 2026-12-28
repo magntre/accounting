@@ -4,7 +4,7 @@ import { after, before, test } from 'node:test';
 import pg from 'pg';
 import { Database } from '../../src/database/database.ts';
 import { loadMigrations, migrate } from '../../src/database/migrations.ts';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { chmod, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout } from 'node:timers/promises';
@@ -83,7 +83,17 @@ test('an export holds every row of its own tenant, page by page, under the hashe
     }
   });
   const command = ['books', 'export', '--tenant', mine, '--out', out, '--by', 'Olive'];
-  assert.equal(await run(command, {}, output, host), 0, said.join('\n'));
+  await chmod(folder, 0o555);
+  const root = process.getuid!() === 0;
+  if (root) process.seteuid!(65534);
+  try {
+    assert.equal(await run(command, {}, output, host), 2, said.join('\n'));
+    assert.match(said.at(-1)!, new RegExp(`chown ${process.geteuid!()} ${folder}`));
+  } finally {
+    if (root) process.seteuid!(0);
+    await chmod(folder, 0o700);
+  }
+  assert.equal(await run(command, { ACCOUNTING_COMMIT: 'a1b2c3' }, output, host), 0, said.join('\n'));
   assert.equal(await run(command, {}, output, host), 2);
   assert.match(said.at(-1)!, /already exists/);
   await connected('postgres', async (client) => {
@@ -93,6 +103,7 @@ test('an export holds every row of its own tenant, page by page, under the hashe
   const bytes = await readFile(out);
   const archive = await openArchive(out, await server.withTenant(mine, expectedHere));
   assert.ok('rows' in archive, JSON.stringify(archive));
+  assert.equal(archive.commit, 'a1b2c3');
   const read = async (table: string) => {
     const rows: (string | null)[][] = [];
     for await (const batch of archive.rows(table)) rows.push(...batch);
@@ -288,13 +299,13 @@ test('the readable files follow the books: names for ids, unpaid documents, the 
   const payment = { ...booked('SIDE_DEBIT'), entry_id: 'e2', entry_external_id: 'acc:pay/example', posting_date: '2027-03-13' };
   const coded = { ...booked('SIDE_DEBIT'), entry_id: 'e3', entry_external_id: 'acc:bank/example', posting_date: '2027-04-02' };
   const journal = { lines: [booked('SIDE_DEBIT'), payment, coded], unchanged: async () => true };
-  await assert.rejects(snapshot(server, tenant, new Date(), work, { ...journal, unchanged: async () => false }), /run it again/);
-  await snapshot(server, tenant, new Date('2027-05-10'), work, journal);
+  await assert.rejects(snapshot(server, tenant, new Date(), work, { journal: { ...journal, unchanged: async () => false } }), /run it again/);
+  await snapshot(server, tenant, new Date('2027-05-10'), work, { journal, commit: 'a1b2c3' });
   const found = entries(Buffer.concat(parts));
   const rows = (name: string) => found.get(`plain/${name}.csv`)!.toString().trimEnd().split('\r\n').slice(1);
-  const tables: { table: string; files: { empty?: Record<string, number[]> }[] }[] = JSON.parse(
-    found.get('manifest.json')!.toString(),
-  ).tables;
+  const listing = JSON.parse(found.get('manifest.json')!.toString());
+  assert.equal(listing.commit, 'a1b2c3');
+  const tables: { table: string; files: { empty?: Record<string, number[]> }[] }[] = listing.tables;
   assert.deepEqual(tables.find(({ table }) => table === 'contacts')!.files[0]!.empty?.['email'], [1]);
   assert.deepEqual(rows('1-accounts'), ['100,Cheque,asset,']);
   assert.deepEqual(rows('2-contacts'), ['Example Customer,,NZ,1 Example Street,']);
