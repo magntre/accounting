@@ -4,7 +4,7 @@ import { lockPostings, openingDate } from '../books/opening-balances.ts';
 import { insertReversal } from '../books/reversal.ts';
 import type { Database } from '../database/database.ts';
 import type { PayRole } from './accounts.ts';
-import { chainOf, chainsOf, locked, payRunKey, payRunPrefix, retireReplaced, reversalTarget, standingReplacement, standingReplacements, superseded, type Link } from './chain.ts';
+import { chainOf, chainsOf, payRunKey, payRunPrefix, retireReplaced, reversalTarget, standingReplacement, standingReplacements, superseded, type Link } from './chain.ts';
 import { abandoned } from './locked.ts';
 import { contentHash, debitRoles, type PayRun } from './run.ts';
 import { postingsByKey } from '../outbox/by-key.ts';
@@ -42,7 +42,6 @@ export function answerOf({ run, target, superseded, waits, beforeOpening }: Stan
     const done = target === undefined || reversal?.state === 'booked';
     return done ? { state: 'BOOKED', reason: '', ...reversed } : { state: 'SAVED', reason: '' };
   }
-  if (locked(posting) && !reversed.reversalDate) return { state: 'REFUSED', reason: 'PERIOD_LOCKED' };
   const reversalRefused = reversal?.state === 'refused' && reversal.refusal !== abandoned;
   if (posting || waits || target === 'unanswered' || reversalRefused) return { state: 'SAVED', reason: '' };
   return { state: 'HELD', reason: beforeOpening ? 'BEFORE_OPENING' : 'UNMAPPED_ROLE' };
@@ -108,7 +107,7 @@ async function replacementProblem(client: PoolClient, tenant: string, replaces: 
   const [replaced] = await chainOf(client, tenant, replaces);
   if (!replaced) return 'UNKNOWN_REPLACED';
   const standing =
-    replaced.lines > 0 && !locked(replaced.posting) && !(await standingReplacement(client, tenant, replaces));
+    replaced.lines > 0 && !(await standingReplacement(client, tenant, replaces));
   return standing ? undefined : 'NOT_STANDING';
 }
 
@@ -182,6 +181,7 @@ export async function unbookedRuns(database: Database, tenant: string): Promise<
     const unbooked: Unbooked[] = [];
     for (const [index, { id, payDate }] of runs.entries()) {
       const standing = standings[index]!;
+      if (standing.waits && standing.run.posting?.state === 'refused') continue;
       const { state, reason } = answerOf(standing);
       if (state === 'SAVED') unbooked.push({ id, payDate, state, reason: notPosted(standing) ?? reason });
       if (state === 'HELD') unbooked.push({ id, payDate, state, reason });

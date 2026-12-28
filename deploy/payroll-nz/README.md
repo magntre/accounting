@@ -130,9 +130,10 @@ docker compose -p magntre-payroll -f deploy/payroll-nz/compose.yaml logs sender
 with `PAYROLL_HOME` and `PAYROLL_CA` set. A run that accounting saved is booked in the ledger by
 accounting's own delivery, and the sender then logs it as `BOOKED`. A run that is
 `HELD` waits for an account to be chosen. A correction of a run dated in a closed
-period is reversed on the first open day. A new run dated in a closed period is
-refused and stays out of the books: to book it, open the period in accounting,
-then use **Calculate again** on the run and approve it.
+period is reversed on the first open day. A new run dated in a closed period, or
+a correction dated there with nothing booked to reverse, stays `SAVED` until
+somebody in accounting presses **Book it again** under **Refused bookings**,
+which books it on the first open day.
 
 **Back up both installations at the same time.** After restoring either one,
 what was booked and what payroll shows can differ.
@@ -159,16 +160,17 @@ before it was booked may answer `REFUSED REPLACED`, which needs nothing.
 Another `HELD` or `REFUSED` run is dealt with as described above. Payroll
 records none of these answers, so keep that file.
 
-A booked run that answers `REFUSED PERIOD_LOCKED` was sent after its period was
-closed, and running the command again does not change that. The ledger may still
-hold its entry, so do not enter it by hand: restore accounting from the same
-backup again, which loses what was done there since, and start over.
+A run that was booked and now waits under **Refused bookings** was sent after its
+period was closed, and running the command again does not change that. The ledger
+may still hold its entry, so do not book it there and do not enter it by hand:
+restore accounting from the same backup again, which loses what was done there
+since, and start over.
 
 If the restore also lost a closing of the books, **do not close them before the
-command**: accounting refuses for good a run dated in a closed period. Close them
-again where the closing came in time: after the runs booked before it answer
-`BOOKED`, and, if a correction was made after it, before the delivery of that
-correction, so that its reversal gets the same date.
+command**: accounting does not book a run dated in a closed period on its own
+day. Close them again where the closing came in time: after the runs booked before
+it answer `BOOKED`, and, if a correction was made after it, before the delivery
+of that correction, so that its reversal gets the same date.
 
 Then run `./deploy/payroll-nz/setup`, which starts the sender again.
 

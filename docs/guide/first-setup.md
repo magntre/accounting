@@ -46,6 +46,10 @@ Below it the Summary has these parts, side by side on a wide window:
   A refused payment from the system that sends your invoices has
   **Try to book it** once its invoice is in your books. It is refused when the
   invoice no longer owes that much, and only then has **Mark as dealt with**.
+  A pay run whose day was closed when it reached your books has **Book it
+  again**: the pay was made, so it is booked on the first open day, its pay date
+  kept with it. It has no **Mark as dealt with**: a later correction from your
+  payroll system would book it a second time beside what you entered.
   The GST return row opens the period it names, and the held bank lines row opens
   the list at the newest held line.
 - **In the bank** gives each bank account's balance in your books and, where a

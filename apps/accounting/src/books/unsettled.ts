@@ -1,3 +1,4 @@
+import { payRunPrefix } from '../pay-runs/chain.ts';
 import { latestSupply, supplyInfoNow } from '../tax/supply.ts';
 import { notTakenBack } from '../tax/written-off.ts';
 
@@ -19,8 +20,12 @@ const spentWriteOff = `p.state = 'refused' AND EXISTS (SELECT FROM tax_write_off
     WHERE w.tenant_id = $1 AND w.posting_id = p.id
       AND (${supplyInfoNow} = 'held' OR NOT ${notTakenBack('o')}))`;
 
+const replacedPayRun = `p.state = 'refused' AND p.kind = 'pay_run' AND EXISTS (SELECT FROM pay_runs r
+    WHERE r.tenant_id = $1 AND r.replaces = substr(p.external_id, ${payRunPrefix.length + 1}))`;
+
 export const waitsForSomebody = `coalesce(p.refusal, '') NOT IN ('ABANDONED', 'REPLACED')
     AND NOT (${voidedDocument})
+    AND NOT (${replacedPayRun})
     AND NOT (${spentWriteOff})
     AND (p.state = 'conflicted' OR NOT EXISTS (SELECT FROM bank_matches m
       JOIN bank_lines l ON l.tenant_id = m.tenant_id AND l.id = m.line_id

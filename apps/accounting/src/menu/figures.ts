@@ -27,7 +27,8 @@ async function banks(database: Database, tenant: string): Promise<NonNullable<Me
 async function payRuns(database: Database, tenant: string): Promise<NonNullable<MenuFigures['payRuns']>> {
   const runs = await unbookedRuns(database, tenant);
   const held = runs.filter(({ state }) => state === 'HELD').length;
-  return { held, notBooked: runs.length - held };
+  const refused = runs.filter(({ reason }) => reason.startsWith('NOT_POSTED')).length;
+  return { held, notBooked: runs.length - held - refused, ...(refused && { refused }) };
 }
 
 async function gstReturn(database: Database, tenant: string, now: Date): Promise<MenuFigures['gstReturn']> {

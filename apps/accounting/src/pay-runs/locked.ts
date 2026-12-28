@@ -22,7 +22,7 @@ export async function requeueLocked(client: PoolClient, tenant: string, posting:
     await insertReversal(client, tenant, { id: original, key: payRunKey(run!), date: open });
     return;
   }
-  if (!(await dated(client, tenant, run!, through))) return;
+  if (!(await followsItsReversal(client, tenant, run!))) return;
   const next = randomUUID();
   await client.query(
     `INSERT INTO postings (tenant_id, id, kind, external_id, posting_date, after_posting_id)
@@ -37,18 +37,11 @@ export async function requeueLocked(client: PoolClient, tenant: string, posting:
   );
 }
 
-async function dated(client: PoolClient, tenant: string, run: string, through: string): Promise<boolean> {
-  const [, ...replaced] = await chainOf(client, tenant, run);
-  if (replaced.length === 0) return false;
+async function followsItsReversal(client: PoolClient, tenant: string, run: string): Promise<boolean> {
   if ((await standingReplacement(client, tenant, run)) || (await superseded(client, tenant, [run])).size) return false;
+  const [, ...replaced] = await chainOf(client, tenant, run);
   const target = reversalTarget(replaced);
-  if (typeof target === 'object') return target.reversal?.state === 'booked';
-  const { rowCount } = await client.query(
-    `SELECT FROM pay_runs r JOIN pay_runs o ON o.tenant_id = r.tenant_id AND o.id = r.replaces
-     WHERE r.tenant_id = $1 AND r.id = $2 AND o.pay_date <= $3`,
-    [tenant, run, through],
-  );
-  return Boolean(rowCount);
+  return typeof target === 'object' && target.reversal?.state === 'booked';
 }
 
 export async function refuseCorrection(client: PoolClient, tenant: string, reversal: string, through: string): Promise<boolean> {

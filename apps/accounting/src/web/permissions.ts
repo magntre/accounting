@@ -90,6 +90,7 @@ export const fileTaxReturns = 'tax.returns.file';
 export const readPayrollAccounts = 'payroll.accounts.read';
 export const changePayrollAccounts = 'payroll.accounts.update';
 export const readPayrollRuns = 'payroll.runs.read';
+export const bookPayRuns = 'payroll.runs.book';
 export const readCloses = 'books.closes.read';
 export const closeTheBooks = 'books.close';
 export const markRefusedDealt = 'postings.refused.dealt';
@@ -195,6 +196,7 @@ const owner = [
   readPayrollAccounts,
   changePayrollAccounts,
   readPayrollRuns,
+  bookPayRuns,
   readPostedJournals,
   bookJournals,
   undoJournals,
