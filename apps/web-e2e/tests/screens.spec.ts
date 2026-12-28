@@ -8,7 +8,7 @@ import { accessibilityFaults, expect, test } from './fixtures.ts';
 test.use({ baseURL: 'https://accounting:8443' });
 
 test.beforeEach(async ({ page }) => {
-  await page.route('**/api/session', (route) => route.fulfill({ json: { user: { name: 'Robin Vale' }, businessName: 'Kowhai Joinery and Cabinet Makers Limited', currency: 'NZD', decimals: 2, timeZone: 'Pacific/Auckland' } }));
+  await page.route('**/api/session', (route) => route.fulfill({ json: { user: { name: 'Robin Vale' }, businessName: 'Kowhai Joinery and Cabinet Makers Limited', country: 'NZ', currency: 'NZD', decimals: 2, timeZone: 'Pacific/Auckland' } }));
   await standIn(page);
   await standInBooks(page);
   await standInReports(page);
@@ -80,6 +80,7 @@ for (const [name, path, heading, value] of [
   ['contact', '/sales/contacts/a', 'HarbourCafeAndWaterfrontCateringCompanyOfAotearoa', 'INV-0042'],
   ['bank-waiting', '/bank/waiting', 'Waiting for you', 'Prepared by assistant.example'],
   ['bank-accounts', '/bank/accounts', 'Bank accounts', 'Everyday account'],
+  ['settings-business', '/settings/business', 'Your business', 'Time zone'],
   ['settings-chart', '/settings/chart', 'Chart of accounts', 'Everyday account'],
   ['account', '/account', 'Your account', 'Journals are'],
   ['settings-opening', '/settings/opening', 'Opening balances', 'Everyday account'],

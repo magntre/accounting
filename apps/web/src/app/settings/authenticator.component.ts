@@ -19,7 +19,7 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
     <app-page heading="Your account">
       <h2>Authenticator</h2>
       <p class="muted">An authenticator app on your phone shows a new six-digit code every half minute. A code unlocks journals made by hand for 15 minutes, and one is asked for when you allow an assistant.</p>
-      @if (step.kind === 'done') {
+      @if (step.kind === 'done' && step.words) {
         <app-notice>{{ step.words }}</app-notice>
       }
       @if (step.kind === 'refused') {
@@ -64,10 +64,10 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
               </form>
             } @else {
               @if (now.state.unlockedUntil) {
-                <p>Journals are <strong>unlocked</strong> until {{ time(now.state.unlockedUntil) }}.</p>
+                <p role="status">Journals are <strong>unlocked</strong> until {{ time(now.state.unlockedUntil) }}.</p>
                 <p><button type="button" [disabled]="busy" (click)="store.lock()">Lock now</button></p>
               } @else {
-                <p>Journals are <strong>locked</strong>.</p>
+                <p role="status">Journals are <strong>locked</strong>.</p>
                 @if (now.state.waitUntil) {
                   <p>Codes are not taken until {{ time(now.state.waitUntil) }}.</p>
                 }

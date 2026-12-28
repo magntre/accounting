@@ -31,7 +31,8 @@ test('a code is sent without its spaces, and an empty one is not sent', async ()
   assert.deepEqual(calls, []);
   await store.unlock('123 456');
   assert.equal(calls[0], 'POST /api/session/unlock {"code":"123456"}');
-  assert.deepEqual(store.step(), { kind: 'done', words: 'Journals are unlocked until 2:30 pm.' });
+  assert.deepEqual(store.step(), { kind: 'done', words: '' });
+  assert.equal(calls[1], 'GET /api/session/authenticator');
 });
 
 test('a replaced authenticator reads nothing more, because the session is gone', async () => {
@@ -56,7 +57,8 @@ test('a wrong code is said and the state read again, and locking deletes the unl
   assert.equal(store.view().kind, 'ready');
   await store.lock();
   assert.equal(calls[2], 'DELETE /api/session/unlock');
-  assert.deepEqual(store.step(), { kind: 'done', words: 'Journals are locked.' });
+  assert.equal(calls[3], 'GET /api/session/authenticator');
+  assert.deepEqual(store.step(), { kind: 'done', words: '' });
 });
 
 test('dismissing sends the last refused time back', async () => {

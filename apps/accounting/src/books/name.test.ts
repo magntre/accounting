@@ -3,7 +3,7 @@ import test from 'node:test';
 import type { Database } from '../database/database.ts';
 import { setBooksName } from './name.ts';
 
-const who = { by: 'test', now: new Date() };
+const who = { by: { operator: 'test' }, now: new Date() };
 
 test('a new name is stored with an event, and the same one changes nothing', async () => {
   for (const [stored, changed] of [[null, true], ['Old', true], ['Example Trading', false]] as const) {

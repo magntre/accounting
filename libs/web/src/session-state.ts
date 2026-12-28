@@ -31,6 +31,11 @@ export class SessionStore<Session = unknown> {
     return this.#loading;
   }
 
+  amend(change: Partial<Session>): void {
+    const now = this.#state();
+    if (now.kind === 'signed-in') this.#become({ kind: 'signed-in', session: { ...now.session, ...change } });
+  }
+
   async signOut(): Promise<void> {
     try {
       await this.#api.signOut();

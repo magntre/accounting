@@ -1,8 +1,9 @@
 import { Body, Controller, Get, HttpCode, Inject, Post, Query, Req } from '@nestjs/common';
 import { accountRoles, isAccountRole } from '../../../../libs/api/src/account-roles.ts';
-import { isGstSource, routes, type AccountAdded, type AccountChanged, type AccountOffer, type AccountRoleChosen, type AccountRoles, type Accounts, type AccountUsed, type Imported, type Opening, type OpeningPlan, type StarterAdded, type WaitingPostings } from '../../../../libs/api/src/routes.ts';
+import { isGstSource, routes, type AccountAdded, type AccountChanged, type AccountOffer, type AccountRoleChosen, type AccountRoles, type Accounts, type AccountUsed, type BusinessName, type Imported, type Opening, type OpeningPlan, type StarterAdded, type WaitingPostings } from '../../../../libs/api/src/routes.ts';
 import { importAccounts } from '../books/import-accounts.ts';
 import { addStarterChart, isStarterKind } from '../books/starter-chart.ts';
+import { setBooksName } from '../books/name.ts';
 import { delivered, submitOpening, type Send } from '../books/submit-opening.ts';
 import { setInUse } from '../books/account-use.ts';
 import { addAccount, changeAccount, offerAccount } from '../books/own-account.ts';
@@ -18,7 +19,7 @@ import { ApiError, rejected } from './errors.ts';
 import { Needs } from './needs.ts';
 import { ledgerReads, requestedLate } from './late.ts';
 import { input, Offered } from './offered.ts';
-import { bookOpening, changeAccountRoles, importChart, readAccounts, readOpening, readPostings } from './permissions.ts';
+import { bookOpening, changeAccountRoles, importChart, readAccounts, readOpening, readPostings, renameBooks } from './permissions.ts';
 import type { SignedInRequest } from './session.controller.ts';
 
 export const sendPending = Symbol('send pending postings');
@@ -59,6 +60,16 @@ export class BooksController {
     this.#send = send;
     this.#served = served;
     this.#ledger = ledger;
+  }
+
+  @Post(routes.businessName)
+  @HttpCode(200)
+  @Needs(renameBooks)
+  async rename(@Req() request: SignedInRequest, @Body() body: unknown): Promise<BusinessName> {
+    const name = texts(body, 'name').name.trim();
+    const renamed = await setBooksName(this.#database, request.session!.tenant, name, { by: { user: request.session!.user }, now: new Date() });
+    if ('refused' in renamed) throw rejected(renamed);
+    return { name };
   }
 
   @Get(routes.accounts)

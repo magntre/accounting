@@ -44,6 +44,7 @@ export const menu: readonly Section[] = [
     id: 'settings',
     label: 'Settings',
     pages: [
+      { path: 'settings/business', label: 'Your business', permission: 'books.name.update' },
       page('settings', 'chart', 'Chart of accounts'),
       { path: 'settings/report-lines', label: 'Report lines', permission: 'reports.lines.read' },
       page('settings', 'opening', 'Opening balances'),

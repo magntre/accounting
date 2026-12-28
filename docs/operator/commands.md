@@ -13,7 +13,7 @@ The image is built with `docker build -f apps/accounting/Dockerfile .`; with
 | `check` | Checks the database the server would use, and changes nothing. |
 | `serve` | Runs `check`, then serves the browser interface until `SIGTERM` or `SIGINT`. |
 | `setup --tenant T --country NZ --currency NZD --time-zone Pacific/Auckland` | Creates the tenant's ledger and books, with the account `OPENING` for opening balances. `--name` gives the books the business's name. |
-| `books name --tenant T` | Shows the business name, and with `--name` changes it. |
+| `books name --tenant T` | Shows the business name, and with `--name` changes it. An owner can also change it in the browser, under Settings. |
 | `accounts import --tenant T` | Reads a chart of accounts from standard input. |
 | `opening-balances --tenant T --date D` | Reads opening balances from standard input, and with `--book` sends them to the ledger. |
 | `opening add --tenant T` | Adds balances in EUR or USD to books whose opening balances are booked, at the same date. With `--book` sends them to the ledger. |

@@ -69,7 +69,7 @@ test('setup creates the books once, and a chart is imported into them whole or n
   assert.deepEqual([...new Set(keys)], ['acc:books']);
   assert.deepEqual(await accounts(), ['OPENING Opening balances equity']);
   assert.deepEqual(await booksName(server, tenant), { name: null });
-  assert.deepEqual(await setBooksName(server, tenant, 'Example Trading', { by: 'test', now: new Date() }), { changed: true });
+  assert.deepEqual(await setBooksName(server, tenant, 'Example Trading', { by: { operator: 'test' }, now: new Date() }), { changed: true });
   assert.deepEqual(await booksName(server, tenant), { name: 'Example Trading' });
   const stranger = await importAccounts(server, randomUUID(), Buffer.from('code,name,type\n100,Bank,asset'), { by });
   assert.ok('refused' in stranger);
