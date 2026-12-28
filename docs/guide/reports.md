@@ -9,6 +9,7 @@ and saved with **Download CSV**, which a spreadsheet can open.
 | Balance sheet | What the business has and owes, on one day |
 | Trial balance | Every account's balance on one day, debits against credits |
 | Owed by age | Who owes you and whom you owe, by how late |
+| Year-end figures | The boxes of the IR10 for one financial year, from the books |
 | Currency position | What you hold and owe in other currencies, and the gain or loss at a day's rate |
 
 ## Show one
@@ -37,6 +38,32 @@ under the report, and the downloaded file in the note of its row.
 **Owed by age** shows 200 invoices or bills of a list at a time, with a button for
 more and a line saying how many are shown. A name's figures and the total count
 all of them, shown or not, and printing includes them all.
+
+## Year-end figures
+
+**Year-end figures** fills the boxes of the IR10 for one financial year, as far
+as the books can. It opens at the last year that has ended. Where the opening
+balances are dated on that year's last day or later, it opens at the current year
+instead, and says that the year has not ended. To see another, give its last day as **Year ending** and press
+**Show**. Nothing is booked, no tax is worked out and nothing is sent to Inland
+Revenue: you copy the figures yourself, or give them to your accountant.
+
+**Empty is not zero.** A box that reads **Not filled** is one the books cannot
+work out, and the page names them all at the top. Work those out yourself:
+
+- boxes 26, 28, 29, 52, 53, 59 and 60: tax figures and exceptional items
+- box 55: what you received for fixed assets you sold
+- boxes 54, 56 and 57 as well, in a year that holds imported figures, or in
+  which the books were started part way through
+
+The other boxes hold what the books hold. A tax return may need some of them
+adjusted, and closing stock and the non-deductible part of entertainment are not
+worked out for you.
+
+Read **Look at these first** before copying anything: it names the accounts whose
+figures may need checking, and why. Press **Accounts** beside a box for the
+accounts behind it, and an account's name for its entries. **Print** prints what
+is on the screen, and **Download CSV** has every box with its accounts.
 
 ## The general ledger
 

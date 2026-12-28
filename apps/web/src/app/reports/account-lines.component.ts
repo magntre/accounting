@@ -20,6 +20,8 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
       <span back>
         @if (back() === 'balance-sheet') {
           <a routerLink="/reports/balance-sheet" [queryParams]="{ date: asOf() ?? to(), compare: compare() }"><span aria-hidden="true">‹</span> Balance sheet</a>
+        } @else if (back() === 'year-end') {
+          <a routerLink="/reports/year-end" [queryParams]="{ to: asOf() ?? to() }"><span aria-hidden="true">‹</span> Year-end figures</a>
         } @else if (back() === 'owed-by-age') {
           <a routerLink="/reports/owed-by-age" [queryParams]="{ date: asOf() ?? to() }"><span aria-hidden="true">‹</span> Owed by age</a>
         } @else if (since()) {
