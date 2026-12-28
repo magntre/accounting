@@ -71,6 +71,10 @@ import { eligible, forGood, forGoodWords, missingRole, roleLabel, saveProblem } 
       gap: var(--s3);
       margin-bottom: var(--s3);
     }
+    label {
+      min-width: 0;
+      max-width: 100%;
+    }
     select {
       width: 22rem;
       max-width: 100%;
