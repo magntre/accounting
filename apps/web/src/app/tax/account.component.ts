@@ -5,7 +5,7 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 import { API, SESSION } from '../services.ts';
 import { BusinessNameComponent } from '../reports/business-name.component.ts';
 import { ReportStore } from '../reports/report-state.ts';
-import { dayAsked, today } from '../reports/report-texts.ts';
+import { dayAsked, today, worthRetrying } from '../reports/report-texts.ts';
 import { taxAccountCheck } from './account-api.ts';
 import { accountCheckProblem, accountCheckView } from './account-view.ts';
 import { ChartLinkComponent } from '../chart-link.component.ts';
@@ -33,11 +33,13 @@ import { UnpaidListComponent } from './unpaid-list.component.ts';
           <app-notice wrong>
             {{ problem(now.error) }}
             <app-chart-link [said]="problem(now.error)" />
-            @if (now.error.requestId) {
+            @if (now.error.requestId && worthRetrying(now.error)) {
               Reference: {{ now.error.requestId }}
             }
           </app-notice>
-          <p><button type="button" (click)="store.load(asked)">Try again</button></p>
+          @if (worthRetrying(now.error)) {
+            <p><button type="button" (click)="store.load(asked)">Try again</button></p>
+          }
         }
         @case ('ready') {
           @let view = shown()!;
@@ -171,6 +173,7 @@ import { UnpaidListComponent } from './unpaid-list.component.ts';
   styleUrls: ['../reports/reports.css', './account.css'],
 })
 export class TaxAccountComponent implements OnChanges {
+  protected readonly worthRetrying = worthRetrying;
   readonly date = input<string>();
   readonly #api = inject(API);
   protected readonly store = new ReportStore((date: string) => taxAccountCheck(this.#api, date));

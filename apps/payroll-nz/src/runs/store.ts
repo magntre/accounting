@@ -7,6 +7,7 @@ import type { PayFrequency } from '../../../../libs/payroll-nz/src/nz/rules/paye
 import { refused, type Refused } from '../../../../libs/signin/src/refused.ts';
 import { notAllowed, type Actor } from '../access/actor.ts';
 import { locked, othersMayApprove } from '../days/store.ts';
+import { keepJournal } from '../journal/store.ts';
 import { refusedOwnEntry } from '../days/rules.ts';
 import { assembleRun, type Assembled, type RunRequest } from './assemble.ts';
 import { runFacts } from './facts.ts';
@@ -131,6 +132,7 @@ export function approveRun(database: Database, actor: Actor, id: string): Promis
       user,
       calculatedBy === user,
     ]);
+    await keepJournal(client, tenant, id);
     return undefined;
   });
 }

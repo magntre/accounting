@@ -195,5 +195,5 @@ test('a reversal in a later period does not empty the earlier one of what record
   const undone = { ...due('standard_sale', '2027-11-10', -11_500n, -1_500n), reverses: bought.posting };
   const through = takenThrough(found, [first_, second], [bought, undone], []);
   assert.ok(Array.isArray(through));
-  assert.deepEqual(through.map((dues) => dues.map(({ id }) => id)), [[bought.id], [bought.id, undone.id]]);
+  assert.deepEqual(through.map((dues) => dues.map(({ id }) => id)), [[bought.id], [undone.id]]);
 });

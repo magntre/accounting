@@ -18,7 +18,7 @@ import type { Reads } from '../../src/reports/trial-balance.ts';
 import { taxAccountCheck } from '../../src/tax/account-check.ts';
 import { filedReturns, isFiled } from '../../src/tax/filed.ts';
 import { externalChoices, fileReturn, markExternal, markExternalThrough, postRoundingAgain, taxReturns } from '../../src/tax/filing.ts';
-import { chosenRoles, setRole } from '../../src/tax/roles.ts';
+import { chosenRoles, setRole, usedCodes } from '../../src/tax/roles.ts';
 import { taxReturn } from '../../src/tax/record.ts';
 import { compareGstReturn } from '../../src/compare/gst-return.ts';
 import { duesWithin, taxReturnPreview } from '../../src/tax/returns.ts';
@@ -153,6 +153,9 @@ test('a return is recorded once, in order, with its items taken and its rounding
     { role: 'tax_rounding', code: '490' },
   ]);
   assert.ok((await chosenRoles(server, randomUUID())).every(({ code }) => code === null));
+  const used = await usedCodes(server, mine);
+  assert.ok(used.includes('820') && !used.includes('490'), used.join());
+  assert.deepEqual(await usedCodes(server, randomUUID()), []);
   assert.equal(code(await file(preview.id, theirs)), 'no_preview');
 
   assert.equal(code(await file(preview.id, mine, { bookOn: '2025-04-01' })), 'book_on');

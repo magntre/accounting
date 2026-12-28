@@ -12,6 +12,10 @@ Payroll asks the core for nothing until it sends a journal.
 
 - Payroll has its own database, `payroll_nz`, on the installation's one server
   (ADR 0003), with its own roles and migrations. ADR 0001 holds in it.
+- It has one role more than ADR 0001's two: `payroll_nz_sender`, for the
+  command that sends journals. It owns nothing, forced row-level security holds
+  for it, and it reads run ids and dates, the kept totals and the answers, and
+  no name, rate, hours or leave.
 - `setup` takes the tenant from the operator and asks the core for no token.
 - Before payroll sends anything to another plugin, it mints a token for the
   tenant and refuses when the core does not give one.

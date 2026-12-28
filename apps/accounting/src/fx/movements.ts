@@ -16,7 +16,7 @@ export async function heldIn(client: PoolClient, tenant: string, { account, curr
   );
   const days = rows.map(({ day, foreign, home }) => ({ day, foreign: BigInt(foreign), home: BigInt(home) }));
   const waiting = rows.some((row) => row.waiting && row.day <= date);
-  return { balances: balancesFrom(days, date), waiting };
+  return { balances: balancesFrom(days, date), waiting, pending: rows.some((row) => row.waiting) };
 }
 
 export async function heldOnEveryDay(client: PoolClient, tenant: string, { account, currency }: Omit<Of, 'date'>): Promise<Held> {

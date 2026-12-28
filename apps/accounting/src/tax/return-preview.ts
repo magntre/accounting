@@ -124,15 +124,15 @@ export function takenThrough<T extends TakeableDue>(
   dues: readonly T[],
   filed: readonly FiledPeriod[],
 ): T[][] | Refused {
-  const taken = new Map<string, T>();
-  const through: T[][] = [];
-  for (const period of periods) {
-    const own = defaultTake(found, period, dues.filter(({ id }) => !taken.has(id)), filed);
+  const taken = new Set<string>();
+  const each: T[][] = [];
+  for (const [at, period] of periods.entries()) {
+    const own = defaultTake(found, period, dues.filter(({ id }) => !taken.has(id)), [...filed, ...periods.slice(0, at)]);
     if ('refused' in own) return own;
-    for (const due of own) taken.set(due.id, due);
-    through.push([...taken.values()]);
+    for (const { id } of own) taken.add(id);
+    each.push(own);
   }
-  return through;
+  return each;
 }
 
 export function lessened<T extends TakeableDue & { gross: bigint }>(dues: readonly T[]): T[] {

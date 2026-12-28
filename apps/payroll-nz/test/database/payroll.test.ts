@@ -22,6 +22,7 @@ import { approveLeave, enterLeave, listLeave } from '../../src/leave-days/store.
 import { loadMigrations } from '../../src/database/migrations.ts';
 import { exportedTables, leftOutTables } from '../../src/export/export.ts';
 import { sendJournals } from '../../src/journal/send.ts';
+import { keepMissingJournals } from '../../src/journal/store.ts';
 import type { Answer, Posting } from '../../src/journal/posting.ts';
 import { entries } from './export-zip.ts';
 import { listRuns, readRun } from '../../src/runs/read.ts';
@@ -789,10 +790,16 @@ test('a pay run is worked out from approved hours, approved as it stands, replac
     posted.push(posting);
     return { state, reason: '', ...(state === 'BOOKED' && { bookedDate: posting.pay_date }) };
   };
-  await assert.rejects(sendJournals(server, tenant, () => Promise.reject(new Error('no answer'))), /no answer/);
+  const sender = new Database(new pg.Pool({ connectionString: at('payroll_nz_sender') }));
+  assert.deepEqual(judge(await sender.read(readFacts), loadMigrations()), []);
+  await assert.rejects(sendJournals(sender, tenant, () => Promise.reject(new Error('no answer'))), /no answer/);
   for (const state of ['SAVED', 'SAVED', 'BOOKED'] as const) {
-    assert.deepEqual((await sendJournals(server, tenant, answering(state))).map(({ run }) => run), [corrected]);
+    assert.deepEqual((await sendJournals(sender, tenant, answering(state))).map(({ run }) => run), [corrected]);
   }
+  for (const hidden of ['pay_run_pays', 'pay_runs', 'pay_run_approvals', 'employees', 'employments', 'terms', 'hours', 'leave', 'users']) {
+    await assert.rejects(all(sender, tenant, `SELECT * FROM ${hidden}`), /permission denied/, hidden);
+  }
+  await sender.close();
   const told: string[] = [];
   assert.deepEqual(await sendJournals(server, tenant, answering('BOOKED'), ({ run }) => told.push(run)), []);
   assert.equal(told.length, 0);
@@ -903,6 +910,22 @@ test('a pay run is worked out from approved hours, approved as it stands, replac
   const { employments } = await server.withTenant(tenant, (client) =>
     runFacts(client, tenant, parseDate('2027-03-29'), parseDate('2027-04-04')),
   );
+  await put(`WITH run AS (INSERT INTO pay_runs (tenant_id, id, pay_cycle, period_from, period_to, pay_date, without_hours,
+      calculated_on, calculated_by) VALUES ($1, gen_random_uuid(), 'weekly', '2027-05-03', '2027-05-09', '2027-05-12', '{}',
+      '2027-05-10', $2) RETURNING id),
+    paid AS (INSERT INTO pay_run_pays (tenant_id, run_id, employment_id, pay, hours_ids, leave_ids)
+      SELECT $1, run.id, p.employment_id, p.pay, '{}', '{}' FROM run, pay_run_pays p WHERE p.tenant_id = $1 AND p.run_id = $3)
+    INSERT INTO pay_run_approvals (tenant_id, run_id, approved_by, own_entry) SELECT $1, id, $2, true FROM run`, first, holiday.id);
+  await assert.rejects(sendJournals(server, tenant, answering('BOOKED')), /has no journal kept/);
+  assert.equal(await keepMissingJournals(server, tenant), 1, 'approved before journals were kept');
+  assert.equal(await keepMissingJournals(server, tenant), 0);
+  const [kept, source] = await Promise.all(
+    [`pay_date = '2027-05-12'`, `id = '${holiday.id}'`].map((which) =>
+      all(server, tenant, `SELECT lines FROM pay_run_journals JOIN pay_runs r ON r.id = run_id WHERE r.${which}`),
+    ),
+  );
+  assert.equal(source!.length, 1);
+  assert.deepEqual(kept, source);
   const { past } = employments.find(({ id }) => id === employmentId)!;
   assert.deepEqual(
     past.runs.map(({ periodTo }) => periodTo).sort(),

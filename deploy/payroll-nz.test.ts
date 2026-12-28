@@ -63,6 +63,7 @@ test('the files of a payroll installation are made once and hold separate passwo
   assert.equal(held('migrator/database.password'), held('postgres/migrator.password'));
   assert.notEqual(server, held('migrator/database.password'));
   assert.match(held('postgres/pg_hba.conf'), /^hostnossl +all +all +all +reject$/m);
+  assert.match(held('postgres/pg_hba.conf'), /^hostssl +payroll_nz +payroll_nz_sender +all +scram-sha-256$/m);
   assert.doesNotMatch(held('postgres/pg_hba.conf'), /trust/);
   const tenant = held('tenant');
   assert.equal(files().status, 0);
@@ -95,7 +96,9 @@ test('the web server starts only after the database is migrated and checked, and
   assert.ok(served.at(' stop web') >= 0);
   assert.ok(served.at(' stop web') < served.at(' --no-deps migrate'));
   assert.ok(served.at(' --no-deps migrate') < served.at(' --no-deps payroll check'));
-  assert.ok(served.at(' --no-deps payroll check') < served.at(' up --detach web'));
+  const kept = served.made.findIndex((call) => call.includes(' --no-deps payroll journal keep --tenant '));
+  assert.ok(served.at(' --no-deps payroll check') < kept);
+  assert.ok(kept < served.at(' up --detach web'));
   for (const step of ['migrate', 'check']) {
     const broken = setup({ BROKEN: step });
     assert.equal(broken.status, 1);

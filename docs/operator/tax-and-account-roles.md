@@ -63,8 +63,10 @@ the one holding it has no postings. Setting a role an account already has change
 nothing.
 
 An owner can also choose these in the browser, under Settings, Chart of accounts,
-all of them but `gateway_clearing`. A refusal there for a missing role links to
-that page.
+all of them but `gateway_clearing`. The choices stand open while one is missing.
+Where the account chosen already has entries and the one holding the role has
+none, so the choice could not be changed afterwards, the page asks before it
+saves. A refusal elsewhere in the browser for a missing role links to that page.
 
 ## Payroll accounts
 

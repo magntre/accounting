@@ -15,7 +15,7 @@ trust server-ca "$bundle/postgres/server-ca.pem"
 trust server-ca "$bundle/app/database-ca.pem"
 trust server-ca "$bundle/migrator/database-ca.pem"
 
-for password in superuser migrator server; do
+for password in superuser migrator server sender; do
   [ -e "$bundle/postgres/$password.password" ] || new_secret "$bundle/postgres/$password.password"
 done
 [ -e "$bundle/app/database.password" ] || cp "$bundle/postgres/server.password" "$bundle/app/database.password"
@@ -36,6 +36,8 @@ hostssl    payroll_nz  payroll_nz_server    all  scram-sha-256
 HBA
   mv "$bundle/postgres/pg_hba.conf.new" "$bundle/postgres/pg_hba.conf"
 }
+grep -q payroll_nz_sender "$bundle/postgres/pg_hba.conf" ||
+  echo 'hostssl    payroll_nz  payroll_nz_sender    all  scram-sha-256' >> "$bundle/postgres/pg_hba.conf"
 
 own() {
   chown -R "$1:$1" "$bundle/$2"

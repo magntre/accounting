@@ -308,6 +308,9 @@ arrived and the fee, goes to `fx_result`. A part with a minus amount for a fee
 charged in the home currency is coded as on any line, and the parts add up to
 the line.
 
+The [page](../guide/coding-bank-lines.md) writes the same part: it asks what the
+gateway paid out once the books hold EUR or USD in the gateway account.
+
 ## Exchange rates
 
 EUR and USD rates come from a file you make or are typed. Nothing is fetched.

@@ -223,6 +223,8 @@ const usage = `usage: payroll-nz migrate | check | serve
        payroll-nz restore --tenant T --by NAME --in FILE
        payroll-nz history show --tenant T --employee CODE
        payroll-nz journal send --tenant T
+       payroll-nz journal run --tenant T
+       payroll-nz journal keep --tenant T
        payroll-nz users add --tenant T --by NAME --provider P --name NAME --role owner|clerk
        payroll-nz users code --tenant T --by NAME --user ID
        payroll-nz users unlink --tenant T --by NAME --user ID

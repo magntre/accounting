@@ -433,7 +433,7 @@ export type CodingChoices = {
     supplyInfo: boolean;
     reasons: { code: string; label: string }[];
   }[];
-  accounts: { code: string; name: string; type: string; role: string | null; last?: LastTax }[];
+  accounts: { code: string; name: string; type: string; role: string | null; last?: LastTax; holds?: string[] }[];
   documents: { id: string; kind: 'invoice' | 'bill'; number: string; party: string; date: string; outstanding: Money }[];
   foreignDocuments?: CodingChoices['documents'];
   again?: { account: string; tax?: string; reason?: string; date: string; text: string };
@@ -786,13 +786,22 @@ export type HeldInvoice = {
   total: Money | null;
   decimals: number | null;
   reason: string;
+  alike: string[];
 };
 
-export type HeldInvoices = { invoices: HeldInvoice[]; next: string | null; openDay: string | null };
+export type LeftInvoice = Pick<HeldInvoice, 'number' | 'customer' | 'date' | 'total' | 'decimals'>;
+
+export type HeldInvoices = {
+  invoices: HeldInvoice[];
+  next: string | null;
+  openDay: string | null;
+  startDay: string | null;
+  leftOut: { count: number; invoices: LeftInvoice[] };
+};
 
 export type HeldRequest = { invoice: string; content: string; note: string; bookOn?: string };
 
-export type HeldReleased = { outcome: 'released' | 'held' | 'stale'; reason: string | null };
+export type HeldReleased = { outcome: 'released' | 'matched' | 'held' | 'stale'; reason: string | null };
 
 export type HeldDismissed = { dismissed: true };
 
@@ -875,7 +884,7 @@ export type TaxReturnPreview = {
   unsettled: Unsettled;
 };
 
-export type AccountRoles = { roles: { role: AccountRole; code: string | null }[] };
+export type AccountRoles = { roles: { role: AccountRole; code: string | null }[]; used: string[] };
 export type AccountRoleChosen = { changed: boolean };
 
 export type PayrollRole =
