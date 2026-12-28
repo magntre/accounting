@@ -82,7 +82,7 @@ export function stopped(error: ApiError, year: number, { done, locked, unsure }:
   }
   if (first?.code === 'no_role') return { said: booksNeedSentence(first.value) };
   if (first && Object.hasOwn(said, first.code)) return { said: said[first.code]! };
-  if (error.status === 403) return { said: 'You are not allowed to do this.' };
+  if (error.status === 403) return { said: 'You are not allowed to do this. Ask an owner of the books.' };
   return { said: `${error.retryable ? unsure : done}${error.requestId && ` Reference: ${error.requestId}`}` };
 }
 

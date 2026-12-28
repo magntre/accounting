@@ -13,7 +13,14 @@ const toDo = 'To do';
 
 export const unfinished = (steps: readonly Step[] | undefined) => !!steps?.some((step) => !step.done);
 
-export function firstSteps(accounts: readonly Account[], opening: OpeningEntry | null, banks: number | null): readonly Step[] {
+type Gst = { readonly registered: boolean; readonly declined: boolean };
+
+function gstStep(gst: Gst | null): Step {
+  const state = !gst ? 'Not read' : gst.registered ? 'Done: registered' : gst.declined ? 'Done: not registered' : toDo;
+  return { path: '/settings/gst', label: 'Say whether you are registered for GST', state, done: !!gst && (gst.registered || gst.declined) };
+}
+
+export function firstSteps(accounts: readonly Account[], opening: OpeningEntry | null, banks: number | null, gst: Gst | null): readonly Step[] {
   const count = ownAccounts(accounts).length ? accounts.length : 0;
   const current = opening && !opening.reversed ? opening : null;
   return [
@@ -23,6 +30,7 @@ export function firstSteps(accounts: readonly Account[], opening: OpeningEntry |
       state: count ? `Done: ${count} ${count === 1 ? 'account' : 'accounts'}` : toDo,
       done: count > 0,
     },
+    gstStep(gst),
     {
       path: '/settings/opening',
       label: 'Enter opening balances',

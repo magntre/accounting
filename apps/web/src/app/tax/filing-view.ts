@@ -16,9 +16,9 @@ const refusals: Record<string, string> = {
   rounding: 'Box 15 differs from the GST of the lines by more than a cent a line. Add a note to accept it.',
   filed_on: 'The date Inland Revenue got it must be after the period ends and not after today.',
   no_books: 'The books are not set up yet.',
-  'not-registered': 'The business is not registered for GST. Whoever runs the server records the registration.',
+  'not-registered': 'The business is not registered for GST. Record the registration under Settings, GST.',
   'not-built': 'This return cannot be recorded here yet: something in the GST registration, or the currency, is not built.',
-  'unknown-tax-code': 'An entry has a tax code this return does not know.',
+  'unknown-tax-code': 'An entry has a tax code this return does not know. Ask the person who runs the server.',
   period: 'The GST periods have changed. Show the period again.',
   date: 'This is not a date that can be recorded. Choose the date again.',
   length: 'The reference or the note is too long.',
@@ -34,7 +34,7 @@ export function filingProblem(error: ApiError): string {
   if (error.status === 403) return 'You are not allowed to record a return.';
   if (error.status === 401) return 'Sign in again, then record it.';
   if (error.status === 0 || error.status >= 500) return 'No clear answer, so it may or may not be recorded. Press Record as filed again: a period is only recorded once.';
-  return 'The return was not recorded.';
+  return 'The return was not recorded. Show the period again and look at it before you record it.';
 }
 
 const amendmentRefusals: Record<string, string> = {

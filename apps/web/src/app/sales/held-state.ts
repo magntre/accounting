@@ -36,6 +36,12 @@ export function byReason(invoices: readonly HeldInvoice[]): readonly { readonly 
   return reasons.map((reason) => ({ reason, invoices: invoices.filter((each) => each.reason === reason) }));
 }
 
+const enteredFor = (customer: string | undefined) => (customer ? ` for ${customer}` : '');
+
+const plain = (name: string) => name.trim().replace(/\s+/g, ' ').toLowerCase();
+
+const sameCustomer = (entered: string | undefined, sent: string) => !entered || plain(entered) === plain(sent);
+
 const named = ({ number }: HeldInvoice) => (number === '' ? 'The invoice' : `Invoice ${number}`);
 
 function failure(error: unknown): ApiError {
@@ -106,9 +112,9 @@ export class HeldInvoicesStore {
         await dismissInvoice(this.#api, request);
         return this.#gone(invoice, `${named(invoice)} is dismissed. It is not booked.`);
       }
-      const { outcome, reason } = await releaseInvoice(this.#api, request);
+      const { outcome, reason, customer } = await releaseInvoice(this.#api, request);
       if (outcome === 'released') return this.#gone(invoice, `${named(invoice)} is taken into the books.`);
-      if (outcome === 'matched') return this.#gone(invoice, `${named(invoice)} is matched to the open invoice already entered. No sale is booked again.`);
+      if (outcome === 'matched') return this.#gone(invoice, `${named(invoice)} is matched to the open invoice already entered${enteredFor(customer)}. No sale is booked again.`);
       if (outcome === 'stale') {
         return this.#step.set({ kind: 'refused', words: 'A newer version of this invoice has arrived since, so this one cannot be booked. Dismiss it.' });
       }
@@ -145,12 +151,13 @@ export class HeldInvoicesStore {
     for (const [at, invoice] of chosen.entries()) {
       const name = nameOf(invoice);
       try {
-        const { outcome } = await releaseInvoice(this.#api, this.#request(invoice, note));
-        if (outcome !== 'released' && outcome !== 'matched') {
+        const { outcome, customer } = await releaseInvoice(this.#api, this.#request(invoice, note));
+        if (outcome === 'released') booked.push(name);
+        else if (outcome === 'matched') matched.push(sameCustomer(customer, invoice.customer) ? name : `${name} (entered${enteredFor(customer)})`);
+        else {
           held.push(name);
           continue;
         }
-        (outcome === 'matched' ? matched : booked).push(name);
       } catch (error) {
         const failed = failure(error);
         if (failed.details.some(({ code }) => code === 'held_changed' || code === 'open_item_differs')) {

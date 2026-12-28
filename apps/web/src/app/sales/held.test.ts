@@ -262,6 +262,19 @@ test('a payment matched to an open invoice is not called a sale taken into the b
   one.store.choose(early('a') as never);
   await one.store.decide('release', 'billed in March');
   assert.match(one.words(), /is matched to the open invoice already entered\. No sale is booked again\.$/);
+
+  const other: [number, unknown] = [200, { outcome: 'matched', reason: null, customer: 'Exampel Limited' }];
+  const spelt = await opened(other, read);
+  spelt.store.choose(early('a') as never);
+  await spelt.store.decide('release', 'billed in March');
+  assert.match(spelt.words(), /is matched to the open invoice already entered for Exampel Limited\. No sale is booked again\.$/);
+  const batch = await opened(other, read);
+  await batch.store.bookAll('BEFORE_OPENING_UNMATCHED', 'billed in March', (day) => day);
+  assert.equal(batch.words(), 'Matched to open invoices already entered, with no sale booked again: A (entered for Exampel Limited), B (entered for Exampel Limited).');
+  const same = await opened([200, { outcome: 'matched', reason: null, customer: ` ${invoice('a').customer.toUpperCase()} ` }], read);
+  await same.store.bookAll('BEFORE_OPENING_UNMATCHED', 'billed in March', (day) => day);
+  assert.equal(same.words(), 'Matched to open invoices already entered, with no sale booked again: A, B.');
+  assert.match(reasonWords('DISMISSED_BEFORE'), /^You left an earlier copy/);
 });
 
 test('a release stopped by a differing open invoice says which and how, and a batch goes on', async () => {

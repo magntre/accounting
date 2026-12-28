@@ -203,7 +203,7 @@ export function judgeTax(
 }
 
 const belowZero =
-  'more is taken out of the gateway account than it holds: it goes below zero until the payments into it are booked';
+  'more is taken out of the gateway account than it holds: it goes below zero until the payments into it are booked. A refund already recorded on its invoice is not entered here again';
 
 function inForeign({ net, tax, gross }: Amounts, foreignGross: bigint): Amounts & { home: Amounts } {
   const share = gross ? halfDown(size(foreignGross) * size(tax), size(gross)) : 0n;

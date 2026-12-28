@@ -13,7 +13,7 @@ export function trialBalanceView(report: TrialBalance) {
     waiting,
     closed: closedNote(report, report.date),
     empty: report.accounts.length === 0,
-    tables: report.totals.map((total) => ({
+    tables: [...report.totals].sort((left, right) => Number(right.home) - Number(left.home)).map((total) => ({
       currency: total.currency,
       caption: `Amounts in ${total.currency}${total.decimals === null ? ', in its smallest unit' : ''}`,
       rows: report.accounts

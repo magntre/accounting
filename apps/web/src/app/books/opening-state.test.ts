@@ -146,7 +146,7 @@ test('a refused move says why and shows what still waits', async () => {
   for (const [status, code, said] of [
     [422, 'difference', 'The amounts have changed since they were shown. Look at them again.'],
     [422, 'settled', 'This is settled already.'],
-    [403, 'forbidden', 'You are not allowed to do this.'],
+    [403, 'forbidden', 'You are not allowed to do this. Ask an owner of the books.'],
     [500, 'internal', 'We could not tell whether it was booked. Reload the page to see what the books hold.'],
     [422, 'other', 'Nothing was booked.'],
   ] as const) {

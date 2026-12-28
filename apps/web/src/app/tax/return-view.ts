@@ -100,10 +100,10 @@ export function returnView(report: TaxReturnPreview, decimals: number, today: st
 
 export function returnProblem(error: ApiError): string {
   const refused = (given: string) => error.details.some(({ code }) => code === given);
-  if (refused('not-registered')) return 'The business is not registered for GST, so there is no return. Whoever runs the server records the registration.';
+  if (refused('not-registered')) return 'The business is not registered for GST, so there is no return. Record the registration under Settings, GST.';
   if (refused('filed')) return 'A return for this period is already recorded. It is listed under Recorded returns.';
   if (refused('period')) return 'No GST period ends on that day. Choose the last day of a period, or leave the date empty for the latest one.';
   if (refused('not-built')) return 'This return cannot be worked out here yet: something in the GST registration, or the currency, is not built. Whoever runs the server has the registration.';
-  if (refused('unknown-tax-code')) return 'An entry has a tax code this return does not know.';
+  if (refused('unknown-tax-code')) return 'An entry has a tax code this return does not know. Ask the person who runs the server.';
   return reportProblem(error);
 }

@@ -1,4 +1,4 @@
-import { askServer, closedFor } from '../../../../../libs/api/src/refusals.ts';
+import { askServer, closedFor, codeToTell } from '../../../../../libs/api/src/refusals.ts';
 import { refusalWords } from '../journals/journals-texts.ts';
 import { today } from '../reports/report-texts.ts';
 import { clock, formatDay } from '../../../../../libs/web/src/format.ts';
@@ -13,12 +13,12 @@ const sides = {
 
 const whyNot = (refusal: string | null) => {
   const why = refusal ? `Why: ${refusalWords(refusal)}.` : '';
-  return closedFor(refusal) ? why : [why, askServer].filter(Boolean).join(' ');
+  return closedFor(refusal) ? why : [why, codeToTell(refusal) || askServer].filter(Boolean).join(' ');
 };
 
 const notBookedWhy = (refusal: string | null) => {
   const why = `${refusalWords(refusal ?? '')}.`;
-  return closedFor(refusal) ? why : `${why} ${askServer} Do not enter it again.`;
+  return closedFor(refusal) ? why : `${why} ${codeToTell(refusal) || askServer} Do not enter it again.`;
 };
 
 const reversals = {
@@ -39,7 +39,7 @@ export function heldBack(document: DocumentDetail, payment: DocumentDetail['paym
     return { words: `To take this back, undo credit note ${credit} first: it changed the GST of this payment.`, credit };
   }
   if (from !== 'other' || document.actions.includes('undo_payment')) return undefined;
-  return { words: 'This cannot be taken back while GST it counts is written off.' };
+  return { words: 'This cannot be taken back while GST it counts is written off. Press Undo write-off first.' };
 }
 
 type Said = (name: string | null, amount: string, kind: Kind) => string;

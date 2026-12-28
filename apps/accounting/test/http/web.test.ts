@@ -380,6 +380,9 @@ test('every route is listed with its permission', () => {
     ['GET /api/reports/owed', 'reports.owed.read'],
     ['GET /api/reports/owed/summary', 'reports.owed.summary.read'],
     ['GET /api/reports/owed/export', 'reports.owed.export'],
+    ['GET /api/tax/registration', 'tax.registration.read'],
+    ['POST /api/tax/registration', 'tax.registration.record'],
+    ['POST /api/tax/not-registered', 'tax.registration.decline'],
     ['GET /api/tax/returns', 'tax.returns.read'],
     ['GET /api/tax/returns/:id', 'tax.returns.read'],
     ['GET /api/tax/returns/:id/export', 'tax.returns.export'],
@@ -662,6 +665,13 @@ test('a journal and its undo are judged by the ledger’s lock and the day named
     assert.deepEqual(codeOf(await asked('x', outcome, { outcome: 'accepted', decidedOn: '2026-04-03', bookOn: 'soon' })), [400, 'bad_request']);
     const filing = { previewId: randomUUID(), filedOn: '2026-04-03', bookOn: '2026-02-30' };
     assert.deepEqual(codeOf(await asked('y', '/api/tax/returns', filing)), [400, 'bad_request']);
+    const registering = { from: '2026-04-01', filingMonths: 2, cycleEndMonth: '3' };
+    assert.deepEqual(codeOf(await asked('v', '/api/tax/registration', registering)), [400, 'bad_request']);
+    const noSuchDay = await asked('v', '/api/tax/registration', { ...registering, from: '2026-02-30', filingMonths: '2' });
+    assert.deepEqual(details(noSuchDay), [{ code: 'date' }]);
+    const chosen = { ...registering, filingMonths: '2' };
+    assert.deepEqual(details(await asked('w', '/api/tax/registration', { ...chosen, basis: 'invoice' })), [{ code: 'field' }]);
+    assert.deepEqual(details(await asked('u', '/api/tax/registration', { ...chosen, from: '2027-04-01' })), [{ code: 'registered' }]);
     amendment.outcome = 'accepted';
     assert.deepEqual(details(await send('GET', `${outcome}/plan`, { ...json, cookie: `__Host-session=${'z'.repeat(43)}` })), [{ code: 'decided' }]);
     amendment.state = 'filed';

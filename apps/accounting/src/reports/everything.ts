@@ -62,6 +62,7 @@ export const exportedTables = [
   'supply_information',
   'coding_supply_information',
   'tax_dues',
+  'tax_declined',
   'tax_registrations',
   'tax_returns',
   'tax_rows',

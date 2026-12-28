@@ -18,7 +18,7 @@ import { ChartLinkComponent } from '../chart-link.component.ts';
     @let step = store.step();
     @let busy = step.kind === 'sending';
     <app-page heading="Held invoices">
-      <p say class="muted">Sales invoices that were sent here and are not in the books. Each says why.</p>
+      <p say class="muted">Sales invoices that need a decision. Each says why.</p>
       @if (step.kind === 'done') {
         <app-notice>{{ step.words }}</app-notice>
       }

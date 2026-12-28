@@ -50,10 +50,10 @@ and their payments. The contract is `magntre.invoices.v1`, whose page is
   from that day. It stays held when part was paid earlier, or when its GST is not
   on the payments basis, so no GST belongs before the books. One paid in full up
   to the opening date is kept and not booked.
-- A release is refused, not booked and not taken over, while an open item has the
-  sale's number and is not the one item of its customer, currency and open amount
-  with no payment or credit. A delivery by itself takes an item over as above,
-  whatever name is on it.
+- A release takes an item over in the same way, whatever name is on it: old
+  systems spell a customer differently. It is refused, not booked and not taken
+  over, while open items have the sale's number and not exactly one of them has
+  its currency and open amount with no payment or credit.
 - Once an owner has dismissed an invoice that was never booked, no later delivery
   of its id is booked by itself: a changed one is held as `DISMISSED_BEFORE` for
   the owner, who may have entered the sale another way.

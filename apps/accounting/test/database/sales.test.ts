@@ -1309,7 +1309,7 @@ test('a sale dated before the books and paid after they start is booked in them 
   const entered = (await listHeld(server, tenant)).invoices.find(({ invoiceId }) => invoiceId === 'gate')!;
   assert.deepEqual(entered.alike, []);
   const done = await releaseHeld(server, tenant, 'gate', entered.content, 'billed in June', { by: 'test', now }, 4, { bookOn: '2026-07-02' });
-  assert.ok('matched' in done && done.matched);
+  assert.ok('matched' in done && done.matched === 'Example Ltd');
   assert.deepEqual(
     await inTenant(`SELECT p.kind, a.code, l.side, l.amount::int AS amount FROM postings p
       JOIN posting_lines l ON l.tenant_id = p.tenant_id AND l.posting_id = p.id
@@ -1346,8 +1346,7 @@ test('a sale dated before the books and paid after they start is booked in them 
     INSERT INTO document_lines (tenant_id, document_id, position, account_id, net, tax, gross)
     SELECT item.tenant_id, item.id, 1, a.id, 115000, 0, 115000 FROM item, accounts a WHERE a.code = '200'`);
   await addNamed('Another Ltd');
-  assert.ok((await alikeOfGate()).includes('INV-407'));
-  assert.deepEqual(await pressed('other'), differs('but another customer (Another Ltd)'));
+  assert.equal((await alikeOfGate()).includes('INV-407'), false);
   await addNamed('Example Ltd');
   assert.ok((await alikeOfGate()).includes('INV-407'));
   assert.deepEqual(await pressed('other'), differs('and so does another open invoice'));
@@ -1381,4 +1380,14 @@ test('a sale dated before the books and paid after they start is booked in them 
     INSERT INTO allocations (tenant_id, match_id, position, document_id, amount)
     VALUES ('${tenant}', '${match}', 1, '${settled}', 50)`);
   assert.deepEqual(await pressed('settled'), differs('and already has a payment or credit'));
+
+  assert.deepEqual(await send('spelt', 'INV-410', paid('spelt-p'), before), unmatched);
+  await inTenant(`WITH item AS (
+      INSERT INTO documents (tenant_id, id, kind, number, party, document_date, currency)
+      VALUES ('${tenant}', '${randomUUID()}', 'invoice', 'INV-410', 'Exampel Limited', '2026-06-30', 'NZD') RETURNING tenant_id, id)
+    INSERT INTO document_lines (tenant_id, document_id, position, account_id, net, tax, gross)
+    SELECT item.tenant_id, item.id, 1, a.id, 115000, 0, 115000 FROM item, accounts a WHERE a.code = '200'`);
+  const spelt = (await listHeld(server, tenant)).invoices.find(({ invoiceId }) => invoiceId === 'spelt')!;
+  const taken = await releaseHeld(server, tenant, 'spelt', spelt.content, 'checked', { by: 'test', now }, 4, { bookOn: '2026-07-02' });
+  assert.ok('matched' in taken && taken.matched === 'Exampel Limited');
 });
