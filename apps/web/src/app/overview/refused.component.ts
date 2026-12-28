@@ -62,7 +62,7 @@ import { RefusedStore } from './refused-state.ts';
                       <button type="button" class="go" [disabled]="waiting" (click)="store.again(booking, line?.moved)">
                         {{ line?.moved ? 'Book it on ' + movedTo(line!.moved!) : booking.step === 'payment' ? 'Try to book it' : 'Book it again' }}
                       </button>
-                      @if (booking.step !== 'invoice') {
+                      @if (booking.canDeal) {
                         <button type="button" (click)="noting.set(booking.posting)">Mark as dealt with</button>
                       }
                     </p>

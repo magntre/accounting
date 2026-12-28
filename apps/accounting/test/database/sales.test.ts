@@ -1839,7 +1839,7 @@ test('typed invoices are numbered without a gap, never taken over by a billing o
   await inTenant(`INSERT INTO users (tenant_id, id, name) VALUES ('${tenant}', '${owner}', 'Sam')`);
   const asked = { tenant, posting: listed!.posting, user: owner, now };
   const dealt = await markDealt(server, { ...asked, note: 'Entered by hand' });
-  assert.equal(typeof dealt === 'object' && dealt.refused[0]!.code, 'dealt_already');
+  assert.equal(typeof dealt === 'object' && dealt.refused[0]!.code, 'book_again');
   const blind = await bookInvoiceAgain(server, { ...asked, late });
   assert.equal(typeof blind === 'object' && blind.refused[0]!.code, 'period_locked');
   const named = { ...asked, late: { ...late, bookOn: '2026-07-19' } };

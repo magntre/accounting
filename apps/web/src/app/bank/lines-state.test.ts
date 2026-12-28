@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Api, ApiError } from '../api.ts';
-import { LinesStore, type Ready } from './lines-state.ts';
+import { LinesStore, type Ready, nextToCode } from './lines-state.ts';
 
 const accounts = ['one', 'two'].map((id) => ({ id, label: id, currency: 'NZD', decimals: 2 }));
 const line = (id: string) => ({ id, date: '2026-02-03', amount: { amount: '-100', currency: 'NZD' }, description: id, excluded: null, held: false, coding: null });
@@ -268,4 +268,13 @@ test('a coding is taken with the late mark, and refused with any other value for
     assert.equal(odd.state().kind, 'failed');
     assert.equal((odd.state() as { error: ApiError }).error.code, 'bad_answer');
   }
+});
+
+test('the next line to code is the one below, then the nearest one above, then none', () => {
+  const next = (lines: string, from: number) => nextToCode([...lines], from, (line) => line === 'o');
+  assert.equal(next('o-x-o', 2), 4);
+  assert.equal(next('oox', 2), 1);
+  assert.equal(next('oxo', 2), 2);
+  assert.equal(next('o-x', 3), 0);
+  assert.equal(next('---', 1), -1);
 });

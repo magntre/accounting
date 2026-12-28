@@ -1324,6 +1324,7 @@ export type RefusedBooking = {
   state: 'refused' | 'conflicted';
   reason: string;
   action: string;
+  canDeal?: boolean;
   bill?: string;
 };
 
