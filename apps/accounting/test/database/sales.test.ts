@@ -89,7 +89,7 @@ after(async () => {
 
 const line = { description: 'Consulting', net: nzd('100000'), tax: nzd('15000'), treatment: 'TAX_TREATMENT_UNSPECIFIED', zero_rating_ground: '' };
 const payment = (id: string, amount: string) =>
-  ({ id, gateway: 'card', date: '2026-07-09', amount: nzd(amount), applied_amount: null, fee: null });
+  ({ id, gateway: 'card', date: '2026-07-09', amount: nzd(amount), applied_amount: null, fee: null as ReturnType<typeof nzd> | null });
 
 function delivery(
   invoiceId: string,
@@ -454,7 +454,7 @@ test('a held invoice is released once its cause is fixed, or dismissed', async (
   assert.equal((await send('held-2', 'INV-91', [], wrong)).reason, 'TAX_RATE');
   assert.deepEqual(await mine(), []);
   assert.ok('refused' in ((await releaseHeld(server, tenant, 'held-2', held2, 'again', by, 4)) as object));
-  assert.equal((await send('held-2', 'INV-91', [], { ...wrong, number: 'INV-91', billing_date: '2026-07-03' })).reason, 'TAX_RATE');
+  assert.equal((await send('held-2', 'INV-91', [], { ...wrong, billing_date: '2026-07-03' })).reason, 'DISMISSED_BEFORE');
   const stale = await dismissHeld(server, tenant, 'held-2', held2, 'sent twice', by);
   assert.equal((stale as { refused: { code: string }[] }).refused[0]!.code, 'held_changed');
   assert.equal((await send('held-9', 'INV-99', [], wrong)).reason, 'TAX_RATE');
@@ -492,6 +492,27 @@ test('a held invoice is released once its cause is fixed, or dismissed', async (
     const theirs = await resolve();
     assert.equal((theirs as { refused: { code: string }[] }).refused[0]!.code, 'not_held');
   }
+});
+
+test('after a dismissal another copy of the invoice is booked only by the owner', async () => {
+  const by = { by: 'test', now };
+  const billed = { billing_date: '2026-07-02' };
+  const paid = [{ ...payment('left-p', '115000'), date: '2026-07-10' }];
+  const content = async () => (await listHeld(server, tenant)).invoices.find(({ invoiceId }) => invoiceId === 'left')!.content;
+  const sales = () => inTenant(`SELECT FROM documents WHERE source_id = 'left'`);
+  const again = { outcome: 'HELD', reason: 'DISMISSED_BEFORE' };
+  const withFee = await send('left', 'INV-95', [{ ...paid[0]!, fee: nzd('3000') }], billed);
+  assert.deepEqual(withFee, { outcome: 'HELD', reason: 'FEE_NOT_SUPPORTED' });
+  assert.equal(await dismissHeld(server, tenant, 'left', await content(), 'coded from the bank', by), true);
+  assert.deepEqual(await send('left', 'INV-95', paid, billed), again);
+  assert.deepEqual(await send('left', 'INV-95', paid, { billing_date: '2026-07-03' }), again);
+  const noted = { ...billed, lines: [{ ...line, description: 'Consulting in July' }] };
+  assert.deepEqual(await send('left', 'INV-95', paid, noted), again);
+  assert.equal((await sales()).length, 0);
+  const released = await releaseHeld(server, tenant, 'left', await content(), 'not in the books yet', by, 4);
+  assert.equal('refused' in released ? released : released.outcome, 'ACCEPTED');
+  assert.equal((await sales()).length, 1);
+  assert.deepEqual(await send('left', 'INV-95', paid, billed), { outcome: 'HELD', reason: 'CHANGED' });
 });
 
 test('the due date of the newest delivery taken is what is owed by, and one without takes it back', async () => {
@@ -1301,7 +1322,7 @@ test('a sale dated before the books and paid after they start is booked in them 
   const entered = (await listHeld(server, tenant)).invoices.find(({ invoiceId }) => invoiceId === 'gate')!;
   assert.deepEqual(entered.alike, []);
   const done = await releaseHeld(server, tenant, 'gate', entered.content, 'billed in June', { by: 'test', now }, 4, { bookOn: '2026-07-02' });
-  assert.ok('matched' in done && done.matched);
+  assert.ok('matched' in done && done.matched === 'Example Ltd');
   assert.deepEqual(
     await inTenant(`SELECT p.kind, a.code, l.side, l.amount::int AS amount FROM postings p
       JOIN posting_lines l ON l.tenant_id = p.tenant_id AND l.posting_id = p.id
@@ -1322,6 +1343,13 @@ test('a sale dated before the books and paid after they start is booked in them 
     SELECT tenant_id, '${short}', 1, id, 100, 0, 100 FROM accounts WHERE code = '200'`);
   const warned = (await listHeld(server, tenant)).invoices.find(({ invoiceId }) => invoiceId === 'short')!;
   assert.deepEqual(warned.alike, ['INV-406', 'OLD-1']);
+  const pressed = async (invoiceId: string) => {
+    const { content } = (await listHeld(server, tenant)).invoices.find((one) => one.invoiceId === invoiceId)!;
+    const result = await releaseHeld(server, tenant, invoiceId, content, 'checked', { by: 'test', now }, 4, { bookOn: '2026-07-02' });
+    return 'refused' in result ? result.refused.map(({ code, value }) => [code, value]) : result.outcome;
+  };
+  const differs = (value: string) => [['open_item_differs', value]];
+  assert.deepEqual(await pressed('short'), differs('but another amount (1.00, not 1150.00)'));
 
   const alikeOfGate = async () => (await listHeld(server, tenant)).invoices.find(({ invoiceId }) => invoiceId === 'other')!.alike;
   assert.deepEqual(await send('other', 'INV-407', paid('other-p'), before), unmatched);
@@ -1331,7 +1359,48 @@ test('a sale dated before the books and paid after they start is booked in them 
     INSERT INTO document_lines (tenant_id, document_id, position, account_id, net, tax, gross)
     SELECT item.tenant_id, item.id, 1, a.id, 115000, 0, 115000 FROM item, accounts a WHERE a.code = '200'`);
   await addNamed('Another Ltd');
-  assert.ok((await alikeOfGate()).includes('INV-407'));
+  assert.equal((await alikeOfGate()).includes('INV-407'), false);
   await addNamed('Example Ltd');
   assert.ok((await alikeOfGate()).includes('INV-407'));
+  assert.deepEqual(await pressed('other'), differs('and so does another open invoice'));
+
+  assert.deepEqual(await send('dollars', 'INV-408', paid('dollars-p'), before), unmatched);
+  await inTenant(`WITH item AS (
+      INSERT INTO documents (tenant_id, id, kind, number, party, document_date, currency)
+      VALUES ('${tenant}', '${randomUUID()}', 'invoice', 'INV-408', 'Example Ltd', '2026-06-30', 'USD') RETURNING tenant_id, id)
+    INSERT INTO document_lines (tenant_id, document_id, position, account_id, net, tax, gross, home_net, home_tax, home_gross)
+    SELECT item.tenant_id, item.id, 1, a.id, 115000, 0, 115000, 190000, 0, 190000 FROM item, accounts a WHERE a.code = '200'`);
+  assert.deepEqual(await pressed('dollars'), differs('but another currency (USD, not NZD)'));
+
+  assert.deepEqual(await send('settled', 'INV-409', paid('settled-p'), before), unmatched);
+  const settled = randomUUID();
+  await inTenant(`INSERT INTO documents (tenant_id, id, kind, number, party, document_date, currency)
+    VALUES ('${tenant}', '${settled}', 'invoice', 'INV-409', 'Example Ltd', '2026-06-30', 'NZD')`);
+  await inTenant(`INSERT INTO document_lines (tenant_id, document_id, position, account_id, net, tax, gross)
+    SELECT tenant_id, '${settled}', 1, id, 115000, 0, 115000 FROM accounts WHERE code = '200'`);
+  const [bankAccount, upload, bankLine, match] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
+  await inTenant(`INSERT INTO bank_accounts (tenant_id, id, account_id, label, currency, first_date, mapping)
+    SELECT '${tenant}', '${bankAccount}', id, 'x', 'NZD', '2026-07-01', '{}' FROM accounts a WHERE a.tenant_id = '${tenant}'
+      AND NOT EXISTS (SELECT FROM bank_accounts b WHERE b.account_id = a.id) LIMIT 1;
+    INSERT INTO bank_uploads (tenant_id, id, bank_account_id, source, file_sha256)
+    VALUES ('${tenant}', '${upload}', '${bankAccount}', 'file', sha256('settled'));
+    INSERT INTO bank_lines (tenant_id, id, bank_account_id, upload_id)
+    VALUES ('${tenant}', '${bankLine}', '${bankAccount}', '${upload}');
+    INSERT INTO bank_line_versions (tenant_id, line_id, bank_account_id, number, line_date, amount, currency, description)
+    VALUES ('${tenant}', '${bankLine}', '${bankAccount}', 1, '2026-07-09', 100, 'NZD', 'x');
+    INSERT INTO bank_matches (tenant_id, id, line_id, line_version, posting_id)
+    SELECT '${tenant}', '${match}', '${bankLine}', 1, posting_id FROM invoice_payments WHERE payment_id = 'gate-p';
+    INSERT INTO allocations (tenant_id, match_id, position, document_id, amount)
+    VALUES ('${tenant}', '${match}', 1, '${settled}', 50)`);
+  assert.deepEqual(await pressed('settled'), differs('and already has a payment or credit'));
+
+  assert.deepEqual(await send('spelt', 'INV-410', paid('spelt-p'), before), unmatched);
+  await inTenant(`WITH item AS (
+      INSERT INTO documents (tenant_id, id, kind, number, party, document_date, currency)
+      VALUES ('${tenant}', '${randomUUID()}', 'invoice', 'INV-410', 'Exampel Limited', '2026-06-30', 'NZD') RETURNING tenant_id, id)
+    INSERT INTO document_lines (tenant_id, document_id, position, account_id, net, tax, gross)
+    SELECT item.tenant_id, item.id, 1, a.id, 115000, 0, 115000 FROM item, accounts a WHERE a.code = '200'`);
+  const spelt = (await listHeld(server, tenant)).invoices.find(({ invoiceId }) => invoiceId === 'spelt')!;
+  const taken = await releaseHeld(server, tenant, 'spelt', spelt.content, 'checked', { by: 'test', now }, 4, { bookOn: '2026-07-02' });
+  assert.ok('matched' in taken && taken.matched === 'Exampel Limited');
 });

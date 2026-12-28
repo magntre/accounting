@@ -49,6 +49,7 @@ test('invoices dated in a closed period are booked together, each named', async 
     const one = page.getByRole('form', { name: `Decide on ${number}` });
     await expect(one.getByLabel('Note')).toHaveValue(note);
     await one.getByRole('button', { name: 'Close' }).click();
+    await expect(page.getByRole('button', { name: `Decide on ${number}` })).toBeFocused();
   }
   const sent = page.waitForRequest('**/api/invoices/held/release');
   await form.getByRole('button', { name: /^Book all 2 on 11 Jul/ }).press('Enter');

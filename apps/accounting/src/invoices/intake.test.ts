@@ -29,12 +29,15 @@ test('one held for its time or contact is judged afresh', () => {
   assert.deepEqual(judge({ held: envelope }), { outcome: 'ACCEPTED', payments: ['p1'] });
 });
 
-test('dismissed content is never taken, also after another hold or with its envelope mended', () => {
+test('dismissed content is never taken, and another copy waits for the owner unless the invoice was booked', () => {
   const dismissed = { h1: 'BAD_VALUE' } as const;
   const other = { hash: 'h2', reason: 'TAX_RATE', envelope: false } as const;
   assert.deepEqual(judge({ dismissed }), holding('BAD_VALUE', true));
   assert.deepEqual(judge({ newestSentAt: 30n, held: other, dismissed }), holding('BAD_VALUE', true));
-  assert.deepEqual(judge({ dismissed }, { content: { ...content, hash: 'h2' } }), { outcome: 'ACCEPTED', payments: ['p1'] });
+  const changed = { content: { ...content, hash: 'h2' } };
+  assert.deepEqual(judge({ dismissed }, changed), holding('DISMISSED_BEFORE'));
+  assert.deepEqual(judge({ dismissed }, { ...changed, held: 'TAX_RATE', contact: undefined }), holding('DISMISSED_BEFORE'));
+  assert.deepEqual(judge({ dismissed, accepted: content }, changed), { outcome: 'ACCEPTED', payments: [] });
 });
 
 test('an older delivery is stale and one of the same time is not', () => {

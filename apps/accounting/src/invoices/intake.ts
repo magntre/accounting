@@ -1,7 +1,7 @@
 import type { Content, Delivery, HeldReason } from './delivery.ts';
 
 export type BookReason = 'BAD_VALUE' | 'NUMBER_IN_USE' | 'PAYMENT_ID_IN_USE' | 'UNKNOWN_GATEWAY' | 'NO_RATE' | 'BEFORE_OPENING_UNMATCHED' | 'PERIOD_CLOSED';
-export type IntakeReason = HeldReason | BookReason | 'PAYMENT_REMOVED' | 'CHANGED';
+export type IntakeReason = HeldReason | BookReason | 'PAYMENT_REMOVED' | 'CHANGED' | 'DISMISSED_BEFORE';
 
 export type Kept = {
   newestSentAt?: bigint;
@@ -35,6 +35,7 @@ export function judgeDelivery({ newestSentAt, accepted, held, dismissed }: Kept,
   if (rejected) return { outcome: 'HELD', reason: rejected, repeat: true };
   if (held && !held.envelope && held.hash === content.hash) return { outcome: 'HELD', reason: held.reason, repeat: true };
   if (sentAt !== undefined && newestSentAt !== undefined && sentAt < newestSentAt) return { outcome: 'STALE' };
+  if (dismissed && !accepted) return hold('DISMISSED_BEFORE');
   if (sentAt === undefined || !delivery.contact) return hold('BAD_VALUE');
   if (accepted?.hash === content.hash) return { outcome: 'UNCHANGED' };
   const reason = (accepted && difference(accepted, content)) ?? delivery.held;

@@ -262,4 +262,29 @@ test('a payment matched to an open invoice is not called a sale taken into the b
   one.store.choose(early('a') as never);
   await one.store.decide('release', 'billed in March');
   assert.match(one.words(), /is matched to the open invoice already entered\. No sale is booked again\.$/);
+
+  const other: [number, unknown] = [200, { outcome: 'matched', reason: null, customer: 'Exampel Limited' }];
+  const spelt = await opened(other, read);
+  spelt.store.choose(early('a') as never);
+  await spelt.store.decide('release', 'billed in March');
+  assert.match(spelt.words(), /is matched to the open invoice already entered for Exampel Limited\. No sale is booked again\.$/);
+  const batch = await opened(other, read);
+  await batch.store.bookAll('BEFORE_OPENING_UNMATCHED', 'billed in March', (day) => day);
+  assert.equal(batch.words(), 'Matched to open invoices already entered, with no sale booked again: A (entered for Exampel Limited), B (entered for Exampel Limited).');
+  const same = await opened([200, { outcome: 'matched', reason: null, customer: ` ${invoice('a').customer.toUpperCase()} ` }], read);
+  await same.store.bookAll('BEFORE_OPENING_UNMATCHED', 'billed in March', (day) => day);
+  assert.equal(same.words(), 'Matched to open invoices already entered, with no sale booked again: A, B.');
+  assert.match(reasonWords('DISMISSED_BEFORE'), /^You left an earlier copy/);
+});
+
+test('a release stopped by a differing open invoice says which and how, and a batch goes on', async () => {
+  const value = 'but another amount (1.00, not 115.00)';
+  const differs: [number, unknown] = [400, { error: { code: 'refused', requestId: 'r', details: [{ code: 'open_item_differs', value }] } }];
+  const { store, words } = await opened(differs);
+  await store.decide('release', 'billed in March');
+  assert.equal(words(), `It was not booked: open invoice A has this number ${value}. Ask the person who runs the server to correct it, then press again.`);
+
+  const batch = await answered([differs, released], closedList('2026-07-11', 'c', 'd'), closedList('2026-07-11', 'c'));
+  await batch.store.bookAll('PERIOD_CLOSED', 'paid late', (day) => day);
+  assert.equal(batch.words(), 'Taken into the books on 2026-07-11: D. Still held: C.');
 });

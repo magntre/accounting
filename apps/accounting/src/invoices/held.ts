@@ -142,9 +142,8 @@ const squashed = (column: string) => `lower(regexp_replace(${column}, '\\s', '',
 async function alikeOpenItems(client: PoolClient, tenant: string, openedOn: string | null, held: readonly (LeftOut & { invoiceId: string })[]): Promise<Map<string, string[]>> {
   const found = new Map<string, string[]>();
   if (!held.length) return found;
-  const { rows } = await client.query<{ of: string; number: string; takes: boolean; same: boolean }>(
-    `SELECT h.of, o.number, (o.free AND o.number = h.number AND o.currency = h.currency AND o.total = h.total) AS takes,
-       ${sameName('o.party')} = ${sameName('h.party')} AS same FROM unnest($2::text[], $3::text[], $4::text[], $5::text[], $6::numeric[]) h(of, number, party, currency, total)
+  const { rows } = await client.query<{ of: string; number: string; takes: boolean }>(
+    `SELECT h.of, o.number, (o.free AND o.number = h.number AND o.currency = h.currency AND o.total = h.total) AS takes FROM unnest($2::text[], $3::text[], $4::text[], $5::text[], $6::numeric[]) h(of, number, party, currency, total)
      JOIN (SELECT d.number, d.party, d.currency, sum(l.gross) AS total, ${untouched} AS free FROM documents d
        JOIN document_lines l ON l.tenant_id = d.tenant_id AND l.document_id = d.id
        WHERE d.tenant_id = $1 AND d.kind = 'invoice' AND d.source_id IS NULL AND d.removed_at IS NULL AND d.document_date <= $7
@@ -164,8 +163,7 @@ async function alikeOpenItems(client: PoolClient, tenant: string, openedOn: stri
   );
   for (const { of, number } of rows) found.set(of, [...(found.get(of) ?? []), number].slice(0, 3));
   for (const { invoiceId } of held) {
-    const taking = rows.filter(({ of, takes }) => of === invoiceId && takes);
-    if (taking.length === 1 && taking[0]!.same) found.delete(invoiceId);
+    if (rows.filter(({ of, takes }) => of === invoiceId && takes).length === 1) found.delete(invoiceId);
   }
   return found;
 }
@@ -220,7 +218,7 @@ export async function releaseHeld(
   by: By,
   maxAgeDays: number,
   late: Late = {},
-): Promise<(Verdict & { matched?: true }) | { outcome: 'HELD'; reason: Held['reason']; repeat: boolean } | Refused> {
+): Promise<(Verdict & { matched?: string }) | { outcome: 'HELD'; reason: Held['reason']; repeat: boolean } | Refused> {
   const bad = judgeNote(note);
   if (bad) return bad;
   const released = database.withTenant(tenant, async (client) => {
@@ -228,18 +226,18 @@ export async function releaseHeld(
     const item = await itemOf(client, tenant, invoiceId, by.now);
     if (!item) return notHeld;
     if (item.content !== content) return heldChanged;
-    let matched = false;
+    const pressed: { matched?: string } = {};
     const book = (within: PoolClient, sent: Delivery, payments: string[]) =>
-      recordSale(within, tenant, sent, payments, maxAgeDays, late, () => void (matched = true));
+      recordSale(within, tenant, sent, payments, maxAgeDays, late, pressed);
     const verdict = await keepDelivery(client, tenant, item.caller, item.delivery, item.body, book, { again: true });
     if (verdict.outcome === 'ACCEPTED' || verdict.outcome === 'UNCHANGED') {
       await resolve(client, tenant, item, 'released', note, by);
     }
-    if (verdict.outcome !== 'HELD') return matched ? { ...verdict, matched: true as const } : verdict;
+    if (verdict.outcome !== 'HELD') return pressed.matched === undefined ? verdict : { ...verdict, matched: pressed.matched };
     return { ...verdict, reason: heldFor(verdict.reason, item.body, (await openingDate(client, tenant)) ?? null) };
   });
   return released.catch((error: unknown) => {
-    if (error instanceof NotBookable) return refused({ code: error.code, message: error.message });
+    if (error instanceof NotBookable) return refused({ code: error.code, value: error.value, message: error.message });
     if (!(error instanceof NoRoleAccount)) throw error;
     return refused({ code: 'no_role', value: error.roles, message: error.message });
   });
