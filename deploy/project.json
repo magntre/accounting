@@ -22,7 +22,7 @@
           "tsc -p apps/accounting/tsconfig.json",
           "tsc -p apps/payroll-nz/tsconfig.json"
         ],
-        "parallel": false
+        "parallel": true
       }
     },
     "test": {
