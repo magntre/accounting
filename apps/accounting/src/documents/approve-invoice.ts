@@ -1,32 +1,32 @@
 import type { PoolClient } from 'pg';
-import type { InvoiceApprovalRefusal, InvoiceApproved, InvoiceDraft, InvoicePlan } from '../../../../libs/api/src/routes.ts';
+import type { InvoiceApprovalRefusal, InvoiceApproved, InvoiceBuyer, InvoiceDraft, InvoicePlan } from '../../../../libs/api/src/routes.ts';
 import { accountsOf } from '../bank/coding.ts';
 import { bookingDay, dayToName, type Late } from '../books/first-open-day.ts';
 import { documentMoved } from '../books/late.ts';
 import { lockPostings, openingDate } from '../books/opening-balances.ts';
 import type { Send } from '../books/submit-opening.ts';
 import { isTenant as isUuid, type Database } from '../database/database.ts';
-import { contactById, contactFromName, contactNamed, sameName, tidyName } from '../invoices/contacts.ts';
+import { contactById, contactFromName, contactNamed, lockContacts, sameName, tidyName } from '../invoices/contacts.ts';
 import { post } from '../invoices/record.ts';
 import { refused, type Refused } from '../refusal.ts';
 import { missingRoles, noRole } from '../tax/missing-role.ts';
 import { registration, settingsOn } from '../tax/settings.ts';
-import { record } from '../users/events.ts';
+import { record, type Actor } from '../users/events.ts';
 import type { Context } from './drafts.ts';
 import { freeSequence, invoiceNumber, usualNumbering, type Numbering } from './invoice-number.ts';
 import { settingsFor } from './invoice-settings.ts';
-import { insertDocument } from './open-items.ts';
-import { bookSale, type SaleContext, type TypedSale } from './sales.ts';
+import { dueAtIssue, insertDocument } from './open-items.ts';
+import { bookSale, readBuyer, type SaleContext, type TypedSale } from './sales.ts';
 
 type Accounts = Awaited<ReturnType<typeof accountsOf>>;
 
 type Stale = { stale: 'unknown' | 'changed' };
 
-type Asked = { id: string; revision: number };
+type Asked = { id: string; revision: number; buyer?: InvoiceBuyer };
 
 type Held = InvoiceDraft & { approved: boolean };
 
-type Sound = { sale: TypedSale; number: string; sequence: number; registration: string | undefined; accounts: Accounts; known: string | null };
+type Sound = { sale: TypedSale; number: string; sequence: number; registration: string | undefined; accounts: Accounts; known: string | null; keeps: InvoiceBuyer | undefined };
 
 async function saleBooks(client: PoolClient, tenant: string) {
   const found = await registration(client, tenant);
@@ -49,7 +49,7 @@ async function saleBooks(client: PoolClient, tenant: string) {
       const current = settingsOn(found, day);
       return 'refused' in current ? current : current.settings;
     },
-    control: { receivable, taxPending },
+    control: { receivable, taxPending, tax: accounts.find(({ role }) => role === 'tax')?.id },
   };
   return { context, registration: found.id, accounts };
 }
@@ -65,12 +65,22 @@ async function held(client: PoolClient, tenant: string, { id, revision }: Asked,
   return rows[0]!.revision === revision ? rows[0]! : { stale: 'changed' };
 }
 
-async function reachable(client: PoolClient, tenant: string, contact: string): Promise<boolean> {
-  const { rowCount } = await client.query(
-    "SELECT FROM contacts WHERE tenant_id = $1 AND id = $2 AND (email <> '' OR cardinality(address_lines) > 0)",
+async function reached(client: PoolClient, tenant: string, contact: string) {
+  const { rows } = await client.query<{ has: boolean; sender: boolean }>(
+    "SELECT email <> '' OR cardinality(address_lines) > 0 AS has, source_id IS NOT NULL AS sender FROM contacts WHERE tenant_id = $1 AND id = $2",
     [tenant, contact],
   );
-  return Boolean(rowCount);
+  return rows[0]!;
+}
+
+async function keepBuyer(client: PoolClient, tenant: string, contact: string, { email, addressLines }: InvoiceBuyer, added: boolean, { by, now }: { by: Actor; now: Date }) {
+  await lockContacts(client, tenant);
+  const { rowCount } = await client.query(
+    `UPDATE contacts SET email = $3, address_lines = $4, changed_at = greatest($5::bigint, changed_at + 1)
+     WHERE tenant_id = $1 AND id = $2 AND source_id IS NULL AND email = '' AND cardinality(address_lines) = 0`,
+    [tenant, contact, email, addressLines, String(BigInt(now.getTime()) * 1_000_000n)],
+  );
+  if (rowCount) await record(client, { tenant, at: now, by, action: added ? 'contact_added' : 'contact_changed', subject: contact });
 }
 
 async function freeNumber(client: PoolClient, tenant: string, numbering: Numbering, atOnce = 100): Promise<number> {
@@ -84,12 +94,15 @@ async function freeNumber(client: PoolClient, tenant: string, numbering: Numberi
   return free < numbering.next + atOnce ? free : freeNumber(client, tenant, { ...numbering, next: free }, atOnce * 2);
 }
 
-async function considered(client: PoolClient, tenant: string, draft: Held): Promise<Sound | Refused> {
+async function considered(client: PoolClient, tenant: string, draft: Held, buyer: InvoiceBuyer | undefined): Promise<Sound | Refused> {
   const books = await saleBooks(client, tenant);
   if ('refused' in books) return books;
   const { context, registration: registered, accounts } = books;
   const known = draft.customer?.trim() ? ((await contactNamed(client, tenant, tidyName(draft.customer)))?.id ?? null) : null;
-  const sale = bookSale(draft.id, draft, known !== null && (await reachable(client, tenant, known)), context);
+  const given = buyer && readBuyer(buyer);
+  if (given && 'refused' in given) return given;
+  const reach = known === null ? { has: false, sender: false } : await reached(client, tenant, known);
+  const sale = bookSale(draft.id, draft, { ...reach, given: Boolean(given) }, context);
   if ('refused' in sale) return sale;
   const { rows } = await client.query<{ next: number }>(
     'SELECT coalesce(max(sequence), 0) + $2::int AS next FROM invoice_drafts WHERE tenant_id = $1',
@@ -98,7 +111,8 @@ async function considered(client: PoolClient, tenant: string, draft: Held): Prom
   const { prefix } = await settingsFor(client, tenant);
   const sequence = await freeNumber(client, tenant, { prefix, next: rows[0]!.next });
   const number = invoiceNumber({ prefix, next: sequence });
-  return { sale, number, sequence, registration: registered, accounts, known };
+  const keeps = sale.showsBuyerContact && !reach.has ? given : undefined;
+  return { sale, number, sequence, registration: registered, accounts, known, keeps };
 }
 
 async function likely(client: PoolClient, tenant: string, { party, date, total, currency }: TypedSale, contact: string | null): Promise<InvoicePlan['warnings']> {
@@ -126,12 +140,12 @@ export async function planInvoice(
   { lockedThrough }: { lockedThrough?: string },
 ): Promise<InvoicePlan | Refused | Stale> {
   if (!isUuid(asked.id)) return { stale: 'unknown' };
-  const plan = await database.withTenant(tenant, async (client): Promise<InvoicePlan | Refused | Stale> => {
+  const plan = await database.withTenant(tenant, async (client): Promise<(InvoicePlan & { taxDue: 'issued' | 'paid' }) | Refused | Stale> => {
     await client.query('SET TRANSACTION READ ONLY');
     const draft = await held(client, tenant, asked, '');
     if ('stale' in draft) return draft;
     if (draft.approved) return { stale: 'changed' };
-    const sound = await considered(client, tenant, draft);
+    const sound = await considered(client, tenant, draft, asked.buyer);
     if ('refused' in sound) return sound;
     const { sale, number, accounts, known } = sound;
     const money = (amount: bigint) => ({ amount: String(amount), currency: sale.currency });
@@ -151,12 +165,14 @@ export async function planInvoice(
         code === null ? [] : [{ row: index + 1, code, net: money(net), tax: money(tax), gross: money(gross) }],
       ),
       warnings: await likely(client, tenant, sale, known),
+      taxDue: sale.taxDue,
     };
   });
   if (!('number' in plan)) return plan;
-  const bookedOn = dayToName(plan.date, { lockedThrough });
-  if (!bookedOn) return plan;
-  return { ...plan, moved: await documentMoved(database, tenant, { date: bookedOn, trueDate: plan.date }, true, plan.tax) };
+  const { taxDue, ...shown } = plan;
+  const bookedOn = dayToName(shown.date, { lockedThrough });
+  if (!bookedOn) return shown;
+  return { ...shown, moved: await documentMoved(database, tenant, { date: bookedOn, trueDate: shown.date }, true, shown.tax, taxDue) };
 }
 
 export async function approveInvoice(
@@ -177,15 +193,18 @@ export async function approveInvoice(
       const { rows } = await client.query<{ number: string }>('SELECT number FROM documents WHERE tenant_id = $1 AND id = $2', [tenant, id]);
       return { id, number: rows[0]!.number };
     }
-    const sound = await considered(client, tenant, draft);
+    const sound = await considered(client, tenant, draft, asked.buyer);
     if ('refused' in sound) return sound;
-    const { sale, number, sequence, registration: registered, known } = sound;
+    const { sale, number, sequence, registration: registered, known, keeps } = sound;
     const booking = bookingDay(sale.date, asked);
     if ('refused' in booking) return booking;
     const contact = known ?? (await contactFromName(client, tenant, sale.party, now));
+    if (keeps) await keepBuyer(client, tenant, contact, keeps, known === null, { by, now });
     await insertDocument(client, tenant, id, { ...sale, kind: 'invoice', number, contact }, { currency: sale.currency, registration: registered });
     const dated = { ...sale.entry, date: booking.date };
-    if (!(await post(client, tenant, 'invoice', dated, sale.currency, booking.trueDate))) throw new Error('the key of the invoice entry is taken');
+    const posting = await post(client, tenant, 'invoice', dated, sale.currency, booking.trueDate);
+    if (!posting) throw new Error('the key of the invoice entry is taken');
+    if (sale.taxDue === 'issued') await dueAtIssue(client, tenant, id, posting);
     await client.query('UPDATE invoice_drafts SET approved_at = $3, sequence = $4 WHERE tenant_id = $1 AND id = $2', [tenant, id, now, sequence]);
     await record(client, { tenant, at: now, by, action: 'invoice_approved', subject: id });
     return { id, number };

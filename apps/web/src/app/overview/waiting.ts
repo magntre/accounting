@@ -19,7 +19,7 @@ function returnRow(next: MenuFigures['gstReturn'], today: string): Waiting[] {
   const due = day(next.due);
   const late = next.days < 0;
   const left = next.days === 0 ? `Due today, ${due}` : `Due ${due}, in ${next.days} ${next.days === 1 ? 'day' : 'days'}`;
-  return [{ path: '/tax/return', query: { periodEnd: next.end }, label: `GST return, ${day(next.start)} to ${day(next.end)}`, detail: late ? `Late: was due ${due}` : left, count: 1, late }];
+  return [{ path: '/tax/return', query: { periodEnd: next.end }, label: `GST return, ${day(next.start)} to ${day(next.end)}`, detail: next.beforeBooks ? `${late ? 'Late: was due' : 'Due'} ${due}, and starts before these books. Once it is filed, open this and record it under Returns filed in the old system.` : late ? `Late: was due ${due}` : left, count: 1, late }];
 }
 
 function lineRow(accounts: Accounts, of: 'toCode' | 'held', one: string, many: string): Waiting[] {

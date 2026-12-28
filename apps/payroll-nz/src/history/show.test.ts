@@ -15,7 +15,7 @@ const paid = (end: string, amountCents: bigint, kind: 'time-worked' | 'reimburse
   contractual: true,
   regular: true,
 });
-const day = (date: string, sort: 'worked' | 'paid-leave' = 'worked') => ({ ...cook, date: parseDate(date), day: sort, hoursHundredths: 800n });
+const day = (date: string, sort: 'worked' | 'paid-leave' = 'worked') => ({ ...cook, date: parseDate(date), day: sort, workedSeconds: 28_800n });
 
 test('the sums count gross earnings and days in the windows that end with the last pay period', () => {
   const payments = [

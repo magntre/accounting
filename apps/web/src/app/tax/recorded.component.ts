@@ -1,6 +1,6 @@
 import { Component, computed, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { recordView } from './filing-view.ts';
+import { recordViews } from './filing-view.ts';
 import type { TaxReturnRecord } from '../../../../../libs/api/src/routes.ts';
 
 @Component({
@@ -74,5 +74,5 @@ import type { TaxReturnRecord } from '../../../../../libs/api/src/routes.ts';
 export class RecordedReturnsComponent {
   readonly returns = input.required<readonly TaxReturnRecord[]>();
   readonly decimals = input.required<number>();
-  protected readonly views = computed(() => this.returns().map((record) => recordView(record, this.decimals())));
+  protected readonly views = computed(() => recordViews(this.returns(), this.decimals()));
 }

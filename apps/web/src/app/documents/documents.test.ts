@@ -169,7 +169,7 @@ test('another currency is named, unknown decimals are not guessed, and a payment
   ]);
   const other = [{ date: '2026-07-22', amount: money('-800'), from: 'other' as const, booked: 'booked' as const, id: 'p' }];
   const [refund] = paymentLines({ ...row('a'), payments: other }, 'sales', books);
-  assert.deepEqual([refund!.from, refund!.takeBack, refund!.back], ['Refund paid out', 'p', '8.00']);
+  assert.deepEqual([refund!.from, refund!.takeBack, refund!.takenOn, refund!.back], ['Refund paid out', 'p', '2026-07-22', '8.00']);
   const [own] = paymentLines({ ...row('a'), payments: other }, 'purchases', books);
   assert.deepEqual([own!.from, own!.takeBack], ['Paid another way', 'p']);
 });
@@ -304,6 +304,16 @@ test('voiding asks for a reason, and names the first open day only after the boo
   assert.deepEqual(sent, [[path, { reason: 'Entered twice' }], [path, { reason: 'Entered twice', bookOn: '2026-04-01' }]]);
 });
 
+test('a first open day the page already knows is named the first time', async () => {
+  const sent: unknown[] = [];
+  const api = new Api(async (_path, init) => {
+    sent.push(JSON.parse(String(init?.body)));
+    return new Response('{}', { headers: { 'content-type': 'application/json' } });
+  });
+  assert.equal(await new VoidStore(api).send('sales', 'i', 2026, 'Entered twice', '2026-04-01'), 'done');
+  assert.deepEqual(sent, [{ reason: 'Entered twice', bookOn: '2026-04-01' }]);
+});
+
 test('each refusal to void says what to do', () => {
   const said = (code: string, status = 400) => notVoided(new ApiError(status, 'refused', 'r', code ? [{ code }] : []), 2026, 'purchases').said;
   assert.equal(said('bill_paid'), 'A payment is recorded on this bill: press Take back beside it first.');
@@ -375,6 +385,8 @@ test('each credit note says whether the books took it, and one that does not rea
     documentView({ ...detail, credits }, 'sales', books).credits.map(({ state, wrong }) => [state, wrong]),
     [['', false], ['On its way to the ledger', false], [`The ledger did not take it as sent. ${askServer}`, true]],
   );
+  const received = documentView({ ...detail, credits: [credit, { ...credit, received: '2026-08-03' }] }, 'purchases', books).credits;
+  assert.deepEqual(received.map(({ undoOn }) => undoOn), ['2026-07-20', '2026-08-03']);
   const undoing = { ...credit, undoing: true as const };
   assert.deepEqual(
     documentView({ ...detail, credits: [...credits, undoing] }, 'sales', books).credits.map(({ undo }) => undo),
@@ -448,4 +460,14 @@ test('voiding a typed invoice speaks of the invoice and points to a credit note'
   const said = (code: string) => notVoided(new ApiError(400, 'refused', 'r', [{ code }]), 2026, 'sales').said;
   assert.equal(said('invoice_paid'), 'A payment is recorded on this invoice: press Take back beside it first.');
   assert.equal(said('invoice_credited'), 'A credit note is recorded on this invoice: undo the credit note first.');
+});
+
+test('a payment the ledger refused without a reason to name does not say so twice', () => {
+  const said = (refusal: string) => {
+    const payments = [{ date: '2026-07-22', amount: money('11500'), from: 'bank' as const, booked: 'not_booked' as const, refusal, bankLine: null }];
+    return documentView({ ...detail, payments }, 'sales', books).payments[0]!.refusal;
+  };
+  assert.equal(said('INTERNAL'), 'Tell the person who runs the server this code: INTERNAL.');
+  assert.equal(said('NO_LINES'), `Why: it has no lines. ${askServer}`);
+  assert.equal(said(''), askServer);
 });

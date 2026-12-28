@@ -85,9 +85,9 @@ export function takenBy(line: CalculatedPay['lines'][number], periodFrom: Calend
 }
 
 function workedPay(employed: Employed, date: CalendarDate) {
-  const parts = employed.hours.filter((one) => one.date === date).flatMap(({ ordinaryHundredths, overtimeHundredths }) => [
-    { minutes: minutesOf(ordinaryHundredths), rate: ordinaryHundredths ? rateAt(employed, date) : nzd(0n) },
-    { minutes: minutesOf(overtimeHundredths), rate: overtimeHundredths ? overtimeRateAt(employed, date) : nzd(0n) },
+  const parts = employed.hours.filter((one) => one.date === date).flatMap(({ ordinarySeconds, overtimeSeconds }) => [
+    { minutes: minutesOf(ordinarySeconds), rate: ordinarySeconds ? rateAt(employed, date) : nzd(0n) },
+    { minutes: minutesOf(overtimeSeconds), rate: overtimeSeconds ? overtimeRateAt(employed, date) : nzd(0n) },
   ]);
   return {
     minutes: parts.reduce((sum, { minutes }) => sum + minutes, 0n),
@@ -100,7 +100,7 @@ function restOfTheDay(employed: Employed, date: CalendarDate, paying: Paying): E
   if (!partDay) return `${date} has hours worked and sick leave: say under “Would the day have been worked?” how the rest of the day is paid`;
   const minutes = hoursOfTheDay(employed, date);
   if (typeof minutes === 'string') return minutes;
-  const wholeDay = minutes + minutesOf(employed.answers.get(date)?.overtimeHundredths ?? 0n);
+  const wholeDay = minutes + minutesOf(employed.answers.get(date)?.overtimeSeconds ?? 0n);
   const tooLong = longerThanADay(date, wholeDay);
   if (tooLong) return tooLong;
   const worked = workedPay(employed, date);
@@ -116,8 +116,8 @@ export function paidLeaveOf(employed: Employed, holidays: Holidays, paying: Payi
   const { from, to } = paying.request;
   const lines: Earning[] = [];
   const due: Due[] = [];
-  for (const { date, kind, hundredths } of employed.leave) {
-    if (!isPaidByTheDay(kind) || hundredths === 0n || date < from || date > to || holidays.dates.has(date)) continue;
+  for (const { date, kind, seconds } of employed.leave) {
+    if (!isPaidByTheDay(kind) || seconds === 0n || date < from || date > to || holidays.dates.has(date)) continue;
     const answer = otherwiseWorking(employed, date, paying.today);
     if (answer === undefined) return `answer “Would the day have been worked?” for ${date}, under Leave`;
     if (!answer) continue;
@@ -134,7 +134,7 @@ export function paidLeaveOf(employed: Employed, holidays: Holidays, paying: Payi
     }
     const minutes = hoursOfTheDay(employed, date);
     if (typeof minutes === 'string') return minutes;
-    if (hundredths !== undefined && minutesOf(hundredths) < minutes) {
+    if (seconds !== undefined && minutesOf(seconds) < minutes) {
       return `has leave for less than the day's hours on ${date}. If that is right, this person cannot be paid here yet; if not, correct the leave`;
     }
     const amount = dayNotWorked(employed, date, minutes, paying);

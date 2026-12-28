@@ -2,9 +2,7 @@ type Budget = { type: string; maximumError?: string };
 type Workspace = { projects: Record<string, { architect: { build: { options: { budgets?: Budget[] } } } }> };
 
 export function firstLoadFiles(index: string): string[] {
-  return (index.match(/<(?:script|link)\b[^>]*>/g) ?? [])
-    .filter((tag) => tag.startsWith('<script') || /\srel="(?:stylesheet|modulepreload)"/.test(tag))
-    .flatMap((tag) => /\s(?:src|href)="\/([^"]+)"/.exec(tag)?.[1] ?? []);
+  return Array.from(index.matchAll(/\s(?:src|href)="\/([^"]+\.(?:js|css))"/g), (match) => match[1] ?? '');
 }
 
 export function firstLoadLimit(angular: string): number | undefined {

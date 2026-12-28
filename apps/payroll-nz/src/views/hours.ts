@@ -26,18 +26,18 @@ export function hoursPage(viewing: Viewing & { readonly day: CalendarDate; reado
           mayEnter: enters && employedOn(employment, date) && date <= today && !beforeSwitch(viewing, date),
           record: found && {
             id: found.id,
-            ordinaryHundredths: found.ordinaryHundredths,
-            overtimeHundredths: found.overtimeHundredths,
+            ordinarySeconds: found.ordinarySeconds,
+            overtimeSeconds: found.overtimeSeconds,
             corrects: found.corrects,
             ...(seesTerms && { noOvertimeRate: found.noOvertimeRate }),
             ...approval(viewing, 'hours.approve', found),
           },
         };
       });
-      const total = (kind: 'ordinaryHundredths' | 'overtimeHundredths') =>
+      const total = (kind: 'ordinarySeconds' | 'overtimeSeconds') =>
         cells.reduce((sum, { record }) => sum + (record?.[kind] ?? 0n), 0n);
       const { id: employmentId, employee, name, role } = employment;
-      const totals = { ordinaryHundredths: total('ordinaryHundredths'), overtimeHundredths: total('overtimeHundredths') };
+      const totals = { ordinarySeconds: total('ordinarySeconds'), overtimeSeconds: total('overtimeSeconds') };
       return { employmentId, employee, name, role, cells, totals };
     });
   const mayApprove = rows.flatMap(({ cells }) => cells.flatMap(({ record }) => (record?.mayApprove ? [record.id] : [])));

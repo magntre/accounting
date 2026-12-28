@@ -17,6 +17,8 @@ test('days to a return count from today, below zero once it is late', () => {
   assert.equal(dated(period, '2026-11-27').days, 3);
   assert.equal(dated(period, '2026-11-30').days, 0);
   assert.equal(dated(period, '2026-12-26').days, -26);
+  assert.equal(dated(period, '2026-12-26', '2026-08-31').beforeBooks, undefined);
+  assert.equal(dated(period, '2026-12-26', '2026-09-01').beforeBooks, true);
 });
 
 test('a refused or conflicting booking says why and what can be done', () => {

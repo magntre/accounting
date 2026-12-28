@@ -6,16 +6,18 @@ import { today } from '../reports/report-texts.ts';
 import { API, SESSION } from '../services.ts';
 import type { Kind } from './documents-api.ts';
 import { UndoCreditStore } from './paid-other-state.ts';
+import { FinalYearComponent } from '../final-year.ts';
 
 @Component({
   selector: 'app-undo-credit',
-  imports: [NoticeComponent],
+  imports: [FinalYearComponent, NoticeComponent],
   template: `
     @if (asking()) {
       <p>Undo credit note {{ number() }} of {{ amount() }}? It no longer counts, and the books get a reversing entry.</p>
       @if (kind() === 'sales') {
         <p>Undo is for a credit note nobody else has. The books cannot tell whether you have sent one, so leave a credit note your customer already has, and send an invoice for the amount instead.</p>
       }
+      <app-final-year [date]="lands()" />
       @if (store.stopped(); as stopped) {
         <app-notice wrong>{{ stopped.said }}</app-notice>
       }
@@ -52,6 +54,7 @@ export class UndoCreditComponent {
   readonly number = input.required<string>();
   readonly amount = input.required<string>();
   readonly credits = input.required<readonly { id: string; number: string }[]>();
+  readonly on = input.required<string>();
   readonly done = output();
 
   readonly #session = inject(SESSION);
@@ -67,6 +70,8 @@ export class UndoCreditComponent {
     const day = this.store.stopped()?.openDay;
     return day ? formatDay(day, this.#year()) : '';
   });
+
+  protected readonly lands = computed(() => this.store.stopped()?.openDay ?? this.on());
 
   protected ask(asking: boolean): void {
     this.asking.set(asking);

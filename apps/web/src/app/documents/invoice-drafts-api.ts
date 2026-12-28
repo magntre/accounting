@@ -1,4 +1,4 @@
-import type { InvoiceDraft, InvoiceDraftFields, InvoiceDraftList, InvoiceDraftRequest, InvoicePlan } from '../../../../../libs/api/src/routes.ts';
+import type { InvoiceDraft, InvoiceDraftFields, InvoiceDraftList, InvoiceDraftRequest, InvoiceBuyer, InvoicePlan } from '../../../../../libs/api/src/routes.ts';
 import { routes } from '../../../../../libs/api/src/routes.ts';
 import { badAnswer } from '../../../../../libs/web/src/api.ts';
 import type { Api } from '../api.ts';
@@ -37,15 +37,15 @@ export async function discardInvoiceDraft(api: Api, id: string): Promise<void> {
 
 export type InvoiceShown = BillPlan & { readonly number: string };
 
-export async function planInvoiceDraft(api: Api, id: string, revision: number): Promise<InvoiceShown> {
-  const body = (await api.post(path(routes.salesDraftApprovePlan, id), { revision })) as Partial<InvoicePlan> | undefined;
+export async function planInvoiceDraft(api: Api, id: string, revision: number, buyer?: InvoiceBuyer): Promise<InvoiceShown> {
+  const body = (await api.post(path(routes.salesDraftApprovePlan, id), { revision, ...(buyer && { buyer }) })) as Partial<InvoicePlan> | undefined;
   const plan = { ...body, rate: null } as Partial<InvoiceShown>;
   if (!isPlan(plan) || typeof body?.number !== 'string') throw badAnswer();
   return plan as InvoiceShown;
 }
 
-export async function approveInvoiceDraft(api: Api, id: string, revision: number, bookOn: string | undefined): Promise<string> {
-  const body = (await api.post(path(routes.salesDraftApprove, id), { revision, ...(bookOn !== undefined && { bookOn }) })) as { id?: unknown } | undefined;
+export async function approveInvoiceDraft(api: Api, id: string, revision: number, bookOn: string | undefined, buyer?: InvoiceBuyer): Promise<string> {
+  const body = (await api.post(path(routes.salesDraftApprove, id), { revision, ...(bookOn !== undefined && { bookOn }), ...(buyer && { buyer }) })) as { id?: unknown } | undefined;
   if (typeof body?.id !== 'string') throw badAnswer();
   return body.id;
 }

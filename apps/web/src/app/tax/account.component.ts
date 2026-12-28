@@ -81,6 +81,9 @@ import { UnpaidListComponent } from './unpaid-list.component.ts';
                   <tr role="row">
                     <td role="cell" class="details">
                       {{ row.period }}
+                      @if (row.amendment) {
+                        <span class="muted paid">{{ row.amendment }}</span>
+                      }
                       <span class="muted paid">
                         @if (row.bankLine) {
                           <a routerLink="/bank/lines" [queryParams]="row.bankLine">{{ row.paid }}</a>

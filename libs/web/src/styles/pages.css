@@ -67,6 +67,12 @@ textarea {
   width: auto;
 }
 
+.bar > a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control);
+}
+
 .bar .count {
   align-self: center;
   margin-left: auto;

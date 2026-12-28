@@ -29,7 +29,7 @@ test('a pay is written by code and name, in dollars, with its other deductions a
 });
 
 test('hours and rates are written with their decimals', () => {
-  const hours = row('5-hours', { date: '2027-04-01', ordinary: '750', overtime: '0', approved: 'no' });
+  const hours = row('5-hours', { date: '2027-04-01', ordinary: '27000', overtime: '0', approved: 'no' });
   assert.deepEqual(hours.slice(4), [{ number: '7.5' }, { number: '0' }, 'no']);
   assert.deepEqual(row('3-terms', { rate: '2405' })[4], { number: '24.05' });
   assert.deepEqual(row('3-terms', { rate: '-5' })[4], { number: '-0.05' });

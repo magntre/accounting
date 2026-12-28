@@ -131,6 +131,22 @@ test('an entry and its undoing leave nothing', () => {
   assert.deepEqual(paired([theirs('400', 2, 70n, 'R'), theirs('400', 8, -70n, 'R')], [ours('404', 3, 90n, 'B-9'), ours('404', 6, -90n, 'B-9')]), []);
 });
 
+const moved = (entryId: string, day: number, net: bigint): Ours[] => [{ ...ours('820', day, net), entryId }, { ...ours('820', day, -net), entryId }];
+
+test('GST moved within an entry is not paired with anything, though two payments of a day move the same amount', () => {
+  const here = [...moved('paid-1', 16, 300n), ...moved('paid-2', 16, 300n), ours('820', 16, -45n)];
+  assert.deepEqual(paired([theirs('820', 3, -300n), theirs('820', 16, -45n)], here), ['not_here | 820 03 -300']);
+});
+
+test('half a GST move stays in sight', () => {
+  const [half] = moved('paid-1', 16, 300n);
+  assert.deepEqual(paired([], [half]), ['not_there | 820 03-16 300']);
+});
+
+test('a GST move their file shows too is paired line for line', () => {
+  assert.deepEqual(paired([theirs('820', 16, 300n), theirs('820', 16, -300n)], [...moved('paid-1', 16, 300n), ...moved('paid-2', 16, 300n)]), []);
+});
+
 test('each account is explained by what is listed for it', () => {
   const { items } = pairEntries([theirs('400', 5, 500n), theirs('461', 9, 40n)], [ours('404', 5, 500n), ours('461', 9, 41n), ours('461', 20, 7n)], end);
   assert.deepEqual(['400', '404', '461'].map((code) => explainedBy(items, code, end)), [-500n, 500n, 8n]);

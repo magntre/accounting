@@ -12,10 +12,11 @@ import { chargesGst } from './bill-draft.ts';
 import { ChartLinkComponent } from '../chart-link.component.ts';
 import { AddExchangeComponent } from '../books/add-exchange.component.ts';
 import { pointsToExchange } from '../missing-role-texts.ts';
+import { FinalYearComponent } from '../final-year.ts';
 
 @Component({
   selector: 'app-approve-draft',
-  imports: [AddExchangeComponent, NoticeComponent, PreviewComponent, RouterLink, ChartLinkComponent],
+  imports: [FinalYearComponent, AddExchangeComponent, NoticeComponent, PreviewComponent, RouterLink, ChartLinkComponent],
   template: `
     <h2>Approve</h2>
     <p class="muted">Approving puts this bill in the books.</p>
@@ -36,6 +37,7 @@ import { pointsToExchange } from '../missing-role-texts.ts';
         }
       </app-notice>
     }
+    <app-final-year [date]="store.moved()?.bookedOn ?? dayOf() ?? ''" />
     <app-preview [preview]="store.preview()" [currency]="draft().currency" [refused]="!!store.refusal()" (again)="look()" (stale)="stale.emit()" />
     @if (store.refusal(); as refusal) {
       @if (changeable() && !refusal.changed) {

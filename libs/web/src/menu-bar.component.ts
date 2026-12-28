@@ -1,6 +1,5 @@
-import { Component, computed, input } from '@angular/core';
-import { RouterLink } from '@angular/router';
-import { isWithin } from './is-within.ts';
+import { Component, computed, inject, input } from '@angular/core';
+import { isActive, Router, RouterLink } from '@angular/router';
 import { ScrollRowDirective } from './scroll-row.directive.ts';
 import type { Section } from './sections.ts';
 
@@ -26,9 +25,9 @@ import type { Section } from './sections.ts';
     @if (current(); as section) {
       <nav class="sub" [attr.aria-label]="section.label" [attr.data-section]="section.id">
         <ul appScrollRow>
-          @for (page of section.pages; track page.path) {
+          @for (page of pages(); track page.path) {
             <li>
-              @let here = within(url(), '/' + page.path);
+              @let here = page.here();
               <a [routerLink]="'/' + page.path" [class.current]="here" [attr.aria-current]="here ? 'page' : null" [class.marked]="page.path === mark()">{{ page.label }}</a>
             </li>
           }
@@ -127,7 +126,7 @@ export class MenuBarComponent {
   readonly sections = input.required<readonly Section[]>();
   readonly currentId = input<string>();
   readonly mark = input<string>();
-  readonly url = input.required<string>();
-  protected readonly within = isWithin;
+  readonly #router = inject(Router);
   protected readonly current = computed(() => this.sections().find((section) => section.id === this.currentId()));
+  protected readonly pages = computed(() => (this.current()?.pages ?? []).map((page) => ({ ...page, here: isActive('/' + page.path, this.#router) })));
 }

@@ -1297,11 +1297,12 @@ export type BillPlan = {
   moved?: Moved;
 };
 
-export const invoiceApprovalRefusals = [...billApprovalRefusals, 'customer', 'buyer_contact'] as const;
+export const invoiceApprovalRefusals = [...billApprovalRefusals, 'customer', 'buyer_contact', 'email_form', 'address_lines'] as const;
 export type InvoiceApprovalRefusal = (typeof invoiceApprovalRefusals)[number];
 export type InvoicePlan = Omit<BillPlan, 'rate'> & { number: string };
 export type InvoiceSettings = { addressLines: string[]; email: string; phone: string; website: string; prefix: string; dueDays: number };
 export type InvoiceApproved = { id: string; number: string };
+export type InvoiceBuyer = { email: string; addressLines: string[] };
 
 export type BillDraftListed = BillDraft & { file: string | null };
 
@@ -1407,6 +1408,7 @@ export type DocumentDetail = DocumentRow & {
   setOffs?: { bill: string; number: string; date: string; owed: Money }[];
   booking: { state: 'booked' | 'pending' | 'refused' | 'none'; refusal: string | null };
   bookedOn?: string;
+  voidOn?: string;
   bookAgain?: string;
   raisedHere?: true;
   leftOutBy?: { at: string; name: string; note: string };
@@ -1424,7 +1426,7 @@ export type MenuFigures = {
   refusedBookings?: number;
   payRuns?: { held: number; notBooked: number; refused?: number };
   openingGst?: boolean;
-  gstReturn?: (TaxPeriod & { days: number }) | null;
+  gstReturn?: (TaxPeriod & { days: number; beforeBooks?: true }) | null;
 };
 
 export type PayRunState = 'booked' | 'reversed' | 'replaced' | 'cancels' | 'on_the_way' | 'refused' | 'conflicted' | 'held_account' | 'held_opening';

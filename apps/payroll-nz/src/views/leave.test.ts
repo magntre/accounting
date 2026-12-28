@@ -18,7 +18,7 @@ const viewing: Viewing = {
 };
 
 const listed = { employmentId: 'e1', employee: 'E1', role: 'Chef', date: day('2027-05-10') };
-const annual: Recorded = { ...listed, id: 'r1', kind: 'annual', hoursHundredths: 800n, enteredBy: 'c', corrects: false, approvedBy: null };
+const annual: Recorded = { ...listed, id: 'r1', kind: 'annual', takenSeconds: 28_800n, enteredBy: 'c', corrects: false, approvedBy: null };
 const hidden: Recorded = { ...listed, id: 'r2', kind: 'for-owner' };
 const violence: Recorded = { ...annual, id: 'r3', kind: 'family-violence', enteredBy: 'o' };
 

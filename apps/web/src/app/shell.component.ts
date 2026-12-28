@@ -1,9 +1,8 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { NavigationEnd, Router, RouterLink, RouterOutlet } from '@angular/router';
+import { isActive, NavigationEnd, Router, RouterLink, RouterOutlet } from '@angular/router';
 import { filter, map } from 'rxjs';
 import { ApiError } from './api.ts';
-import { isWithin } from '../../../../libs/web/src/is-within.ts';
 import { MenuBarComponent } from '../../../../libs/web/src/menu-bar.component.ts';
 import { listedAt, sectionAt, visibleMenu } from './menu.ts';
 import { NoticeComponent } from '../../../../libs/web/src/notice.component.ts';
@@ -21,10 +20,10 @@ import { RefusedCodesComponent } from './settings/refused-codes.component.ts';
       <a class="skip" href="#main" (click)="skip($event, main)">Skip to the page</a>
       <header class="page">
         <strong>{{ now.session.businessName ?? 'Accounting' }}</strong>
-        <a class="who" routerLink="/account" [attr.aria-current]="within(url(), '/account') ? 'page' : null" title="Your account">{{ now.session.user.name }}</a>
+        <a class="who" routerLink="/account" [attr.aria-current]="atAccount() ? 'page' : null" title="Your account">{{ now.session.user.name }}</a>
         <button class="quiet" type="button" (click)="signOut()">Sign out</button>
       </header>
-      <app-menu-bar class="page" [sections]="sections" [currentId]="section()?.id" [mark]="listed()" [url]="url()" />
+      <app-menu-bar class="page" [sections]="sections" [currentId]="section()?.id" [mark]="listed()" />
       <main #main id="main" class="page" tabindex="-1">
         @if (signOutFailure(); as failure) {
           <app-notice wrong>
@@ -108,17 +107,17 @@ export class ShellComponent {
   protected readonly session = inject(SESSION);
   protected readonly signOutFailure = signal<{ requestId: string } | undefined>(undefined);
   protected readonly sections = visibleMenu(() => true);
-  protected readonly within = isWithin;
   readonly #router = inject(Router);
-  protected readonly url = toSignal(
+  protected readonly atAccount = isActive('/account', this.#router);
+  readonly #url = toSignal(
     this.#router.events.pipe(
       filter((event) => event instanceof NavigationEnd),
       map((event) => event.urlAfterRedirects),
     ),
     { initialValue: this.#router.url },
   );
-  protected readonly section = computed(() => sectionAt(this.url(), this.sections));
-  protected readonly listed = computed(() => listedAt(this.url()));
+  protected readonly section = computed(() => sectionAt(this.#url(), this.sections));
+  protected readonly listed = computed(() => listedAt(this.#url()));
 
   protected skip(event: Event, main: HTMLElement): void {
     event.preventDefault();

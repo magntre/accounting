@@ -5,6 +5,7 @@ import { refused, type Refused } from '../refusal.ts';
 import { record } from '../users/events.ts';
 import type { Context } from './drafts.ts';
 import { isPrefix, usualNumbering } from './invoice-number.ts';
+import { looksLikeEmail } from '../invoices/contacts.ts';
 
 export const usualSettings: InvoiceSettings = {
   addressLines: [],
@@ -31,7 +32,7 @@ export function readSettings(given: unknown): InvoiceSettings | Refused {
     if (typeof value !== 'string' || !texts[name].test(value)) return no(name, `the ${name} is too long or not one line of text`);
   }
   const address = (email as string).trim();
-  if (address && !/^[^\s@]+@[^\s@]+$/.test(address)) return refused({ code: 'email_form', column: 'email', message: 'this does not look like an email address' });
+  if (address && !looksLikeEmail(address)) return refused({ code: 'email_form', column: 'email', message: 'this does not look like an email address' });
   if (typeof prefix !== 'string' || !isPrefix(prefix)) return no('prefix', 'a prefix is up to 20 letters, digits, dots, slashes or hyphens');
   if (!Number.isInteger(dueDays) || (dueDays as number) < 0 || (dueDays as number) > 365) return no('dueDays', 'days until due are a whole number from 0 to 365');
   return {

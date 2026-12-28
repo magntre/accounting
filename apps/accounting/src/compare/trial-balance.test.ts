@@ -123,7 +123,7 @@ test('the answer is the accounts that differ, then the small ones with their sum
   assert.deepEqual(said.slice(5, 8).map((line) => line.split(':')[0]), [
     'trial balance to 2027-05-31, NZD, debits positive, difference is ours less theirs',
     'bookings not in the ledger yet, and not counted',
-    'income and expense differ on nearly every account',
+    'income and expense still differ on nearly every account',
   ]);
   assert.equal(said[6], 'bookings not in the ledger yet, and not counted: 2');
   assert.deepEqual(said.slice(1, 5), [
@@ -290,12 +290,12 @@ test('lines of one entry on one account are added up, and entries of two kinds a
   assert.deepEqual(kinds.causes.map(({ found }) => found.map(({ of }) => of)), [['d']]);
 });
 
-test('with a month column picked nothing is named as a cause', () => {
-  const found = compared(ours({ '200': -12000n, '404': 3000n, '469': 9000n }), { '200': -1000n, '404': 200n, '469': 800n });
-  const given = compareBalances(chart, 'NZD', ours({ '200': -12000n, '404': 3000n, '469': 9000n }), rows({ '200': -1000n, '404': 200n, '469': 800n }), mapping(), [
-    seen('draft', '404', 2800n, 'd', 'd'),
-  ]) as Comparison;
-  assert.deepEqual([found.monthColumn, given.causes], [true, []]);
+test('causes are looked for even when nearly all differ, and a month column is guessed only for what they leave', () => {
+  const mine = ours({ '200': -12000n, '404': 3000n, '469': 9000n });
+  const theirs = { '200': -1000n, '404': 200n, '469': 800n };
+  const given = (amount: bigint) => compareBalances(chart, 'NZD', mine, rows(theirs), mapping(), [seen('draft', '404', amount, 'd', 'd')]) as Comparison;
+  assert.deepEqual([given(2800n).causes.length, given(2800n).monthColumn], [1, false]);
+  assert.deepEqual([given(100n).causes.length, given(100n).monthColumn], [1, true]);
 });
 
 const out = (code: string, difference: bigint, given: Partial<Line> = {}): Line =>

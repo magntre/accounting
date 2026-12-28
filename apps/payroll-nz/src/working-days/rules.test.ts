@@ -81,17 +81,17 @@ test('an answer needs an employed day after the switch, a reason, and replaces o
   assert.equal(code({ replaces: 'x' }, { current: 'x' }), undefined);
   assert.equal(code({ replaces: 'x' }, { current: 'y' }), 'not_current');
   assert.equal(code({ working: false, averagePay: true }), 'not_working');
-  assert.equal(code({ working: false, payHundredths: 800n }), 'not_working');
-  for (const payHundredths of [5n, 2400n]) assert.equal(code({ payHundredths, averagePay: true }), undefined);
-  for (const payHundredths of [0n, 801n, 2405n]) assert.equal(code({ payHundredths }), 'bad_hours');
-  assert.equal(code({ working: false, overtimeHundredths: 100n }), 'not_working');
+  assert.equal(code({ working: false, paySeconds: 28_800n }), 'not_working');
+  for (const paySeconds of [60n, 86_400n]) assert.equal(code({ paySeconds, averagePay: true }), undefined);
+  for (const paySeconds of [0n, 28_801n, 86_460n]) assert.equal(code({ paySeconds }), 'bad_hours');
+  assert.equal(code({ working: false, overtimeSeconds: 3600n }), 'not_working');
   assert.equal(code({ working: false, partDay: 'paid' }), 'not_working');
   assert.equal(code({ partDay: 'half' }), 'unknown_choice');
   for (const partDay of ['sick-day', 'paid', 'unpaid']) assert.equal(code({ partDay }), undefined);
-  assert.equal(code({ overtimeHundredths: 0n }), undefined);
-  assert.equal(code({ payHundredths: 2300n, overtimeHundredths: 100n }), undefined);
-  for (const [payHundredths, overtimeHundredths] of [[2300n, 105n], [800n, 2405n], [800n, -5n], [800n, 101n]] as const) {
-    assert.equal(code({ payHundredths, overtimeHundredths }), 'bad_hours');
+  assert.equal(code({ overtimeSeconds: 0n }), undefined);
+  assert.equal(code({ paySeconds: 82_800n, overtimeSeconds: 3600n }), undefined);
+  for (const [paySeconds, overtimeSeconds] of [[82_800n, 3_660n], [28_800n, 86_460n], [28_800n, -60n], [28_800n, 3_601n]] as const) {
+    assert.equal(code({ paySeconds, overtimeSeconds }), 'bad_hours');
   }
-  assert.equal(code({ overtimeHundredths: 100n, averagePay: true }), 'average_has_overtime');
+  assert.equal(code({ overtimeSeconds: 3600n, averagePay: true }), 'average_has_overtime');
 });

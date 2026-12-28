@@ -27,7 +27,7 @@ test('new leave is sent as typed and the form closes', async () => {
   const { store, sent, ready } = await opened();
   store.pick({ correcting: undefined });
   await store.save(typed);
-  assert.deepEqual(sent, [['/api/leave', { employmentId: 'e', date: '2026-12-28', kind: 'sick', hoursHundredths: '800' }]]);
+  assert.deepEqual(sent, [['/api/leave', { employmentId: 'e', date: '2026-12-28', kind: 'sick', takenSeconds: '28800' }]]);
   assert.equal(editing(ready()), undefined);
 });
 
@@ -35,7 +35,7 @@ test('a correction keeps who and which day, whatever was typed for them', async 
   const { store, sent } = await opened();
   store.pick({ correcting: 'l' });
   await store.save({ ...typed, employmentId: 'other', date: '', hours: '' });
-  assert.deepEqual(sent, [['/api/leave', { employmentId: 'e', date: '2026-12-22', replaces: 'l', kind: 'sick', hoursHundredths: '0' }]]);
+  assert.deepEqual(sent, [['/api/leave', { employmentId: 'e', date: '2026-12-22', replaces: 'l', kind: 'sick', takenSeconds: '0' }]]);
 });
 
 test('leave without who, which day, a kind or readable hours is not sent', async () => {

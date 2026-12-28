@@ -61,11 +61,11 @@ import { hoursLabels, offered, said, suggestion } from './working-day.ts';
             @let labels = hoursLabels(!!found.partWorked, found.proposal);
             <label>
               {{ labels.hours }}
-              <input name="hours" inputmode="decimal" autocomplete="off" [value]="found.answer?.payHundredths ? hours(found.answer!.payHundredths!) : ''" />
+              <input name="hours" autocomplete="off" [value]="found.answer?.paySeconds ? hours(found.answer!.paySeconds!) : ''" />
             </label>
             <label>
               {{ labels.overtime }}
-              <input name="overtime" inputmode="decimal" autocomplete="off" [value]="found.answer?.overtimeHundredths ? hours(found.answer!.overtimeHundredths!) : ''" />
+              <input name="overtime" autocomplete="off" [value]="found.answer?.overtimeSeconds ? hours(found.answer!.overtimeSeconds!) : ''" />
             </label>
             <label class="check"><input type="checkbox" name="average" [checked]="found.answer?.averagePay === true" /> Pay average daily pay (a year of earnings divided by the days worked or on paid leave) instead</label>
             @if (found.partWorked; as part) {

@@ -37,15 +37,15 @@ const addedSince = `SELECT r.id, m.id, false, false, false, true
     AND EXISTS (SELECT FROM terms t WHERE t.tenant_id = $1 AND t.employment_id = m.id AND t.pay_cycle = r.pay_cycle
       AND t.dated <= r.period_to AND NOT EXISTS (SELECT FROM terms s WHERE s.tenant_id = $1 AND s.employment_id = m.id
         AND s.dated > t.dated AND s.dated <= r.period_from))
-    AND (${current('hours', 'worked_on', 'c.ordinary_hundredths + c.overtime_hundredths')}
-      OR ${current('leave', 'taken_on', 'c.hours_hundredths')})`;
+    AND (${current('hours', 'worked_on', 'c.ordinary_seconds + c.overtime_seconds')}
+      OR ${current('leave', 'taken_on', 'c.taken_seconds')})`;
 
 export async function changedSince(client: PoolClient, tenant: string, runs: readonly string[]): Promise<Map<string, Change[]>> {
   const { rows } = await client.query<Change & { run: string }>(
     `SELECT * FROM (
        SELECT r.id AS run, p.employment_id AS "employmentId",
-         ${differ('hours', 'worked_on', 'c.ordinary_hundredths, c.overtime_hundredths', 'c.ordinary_hundredths + c.overtime_hundredths')} AS hours,
-         ${differ('leave', 'taken_on', 'c.kind, c.hours_hundredths', 'c.hours_hundredths')} AS leave,
+         ${differ('hours', 'worked_on', 'c.ordinary_seconds, c.overtime_seconds', 'c.ordinary_seconds + c.overtime_seconds')} AS hours,
+         ${differ('leave', 'taken_on', 'c.kind, c.taken_seconds', 'c.taken_seconds')} AS leave,
          ${rateChanged} AS rate,
          false AS added
        FROM pay_runs r

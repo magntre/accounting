@@ -37,8 +37,7 @@ export const again = ({ id, frequency, from, payDate }: Summary): Calculation =>
 export const money = ({ minor }: { minor: string }) => `$${formatFigure(minor, 2)}`;
 
 export function worked(minutes: string): string {
-  const hundredths = (BigInt(minutes) * 100n + 30n) / 60n;
-  return `${showHours(String(hundredths))} ${hundredths === 100n ? 'hour' : 'hours'}`;
+  return `${showHours(String(BigInt(minutes) * 60n))} ${minutes === '60' ? 'hour' : 'hours'}`;
 }
 
 export function standingOf({ approvedBy, replaced, corrects }: Pick<Summary, 'approvedBy' | 'replaced' | 'corrects'>): string {
@@ -162,5 +161,5 @@ export function paidSaid({ marks, earlier }: Told, day: (date: string) => string
 export function filedSaid({ marks, earlier, run }: Told, day: (date: string) => string): string | null {
   if (marks.filedOn !== null || !earlier.filed) return null;
   const approve = run.approvedBy === null ? 'After you approve this correction, amend' : 'Amend';
-  return `This pay day was filed with Inland Revenue on ${day(earlier.filed.on)}. ${approve} that filing in myIR: open the return for pay date ${day(run.payDate)} in your payroll account, and give each person who differs the figures on their payslip below, not the differences. Then record on this correction the day you did it.`;
+  return `This pay day was filed with Inland Revenue on ${day(earlier.filed.on)}. ${approve} that filing in myIR: open the return for pay date ${day(run.payDate)} in your payroll account, and give each person who differs the figures on their payslip below, not the differences. Use “Add employee” for a person the return does not have, and “Remove employee: Yes” for one whose pay is now nothing, unless they keep money they were paid too much. Then record on this correction the day you did it.`;
 }

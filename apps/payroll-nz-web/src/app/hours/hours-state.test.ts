@@ -30,7 +30,7 @@ test('saved twice at once it is sent once, the form closes and the week is read 
   const { store, sent, reads, ready } = await opened();
   store.pick(monday);
   await Promise.all([store.save('8', ''), store.save('8', '')]);
-  assert.deepEqual(sent, [{ ...monday, ordinaryHundredths: '800', overtimeHundredths: '0' }]);
+  assert.deepEqual(sent, [{ ...monday, ordinarySeconds: '28800', overtimeSeconds: '0' }]);
   assert.equal(reads.length, 2);
   assert.equal(editing(ready()), undefined);
   assert.deepEqual([ready().busy, ready().problem], [false, '']);

@@ -90,6 +90,7 @@ export function paymentLines({ payments, decimals }: Paid, kind: Kind, { currenc
     state: payment.undoing ? 'Being taken back: still counted until the ledger has the reversal' : [states[payment.booked], payment.note].filter(Boolean).join(': '),
     ...(payment.from === 'other' && payment.booked === 'booked' && !payment.undoing && {
       takeBack: payment.id,
+      takenOn: payment.date,
       back: money({ ...payment.amount, amount: unsigned(payment.amount.amount) }, decimals, currency),
     }),
     wrong: payment.booked === 'not_booked',

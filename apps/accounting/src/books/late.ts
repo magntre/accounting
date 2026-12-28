@@ -79,9 +79,11 @@ export async function documentMoved(
   { date, trueDate }: Booking & { trueDate: string },
   result: boolean,
   tax: readonly { tax: Money }[],
+  taxDue: 'issued' | 'paid' = 'paid',
 ): Promise<Moved> {
   const taxed = tax.some((line) => line.tax.amount !== '0');
   const { gst, ...moved } = await movedPlan(database, tenant, { date, trueDate }, result, taxed ? trueDate : undefined);
+  if (taxDue === 'issued') return { ...moved, ...(gst && { gst }) };
   return gst?.filed ? { ...moved, gst: { ...gst, whenPaid: true } } : moved;
 }
 

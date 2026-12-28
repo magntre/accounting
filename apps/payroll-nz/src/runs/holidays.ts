@@ -54,7 +54,7 @@ export function holidaysOf(employed: Employed, paying: Paying): Holidays | strin
     if (answer === undefined) return `answer “Would the day have been worked?” for ${date}, under Leave`;
     const worked = employed.hours.find((one) => one.date === date && hasHoursWorked(one));
     if (!worked && !answer) continue;
-    const minutes = hoursOfTheDay(employed, date, worked && worked.ordinaryHundredths + worked.overtimeHundredths);
+    const minutes = hoursOfTheDay(employed, date, worked && worked.ordinarySeconds + worked.overtimeSeconds);
     if (typeof minutes === 'string') return minutes;
     if (worked && employed.answers.get(date)?.average) {
       return `${date} was worked and average daily pay is chosen for it. If both are right, this person cannot be paid here yet; if not, change the answer about that day`;
@@ -66,7 +66,7 @@ export function holidaysOf(employed: Employed, paying: Paying): Holidays | strin
       otherwiseWorking: answer,
       worksOnlyOnPublicHolidays: false,
       dayPay,
-      attendance: worked ? { kind: 'worked', time: dayAt(employed, date, minutesOf(worked.ordinaryHundredths), minutesOf(worked.overtimeHundredths)), otherPay: nzd(0n) } : { kind: 'did-not-work' },
+      attendance: worked ? { kind: 'worked', time: dayAt(employed, date, minutesOf(worked.ordinarySeconds), minutesOf(worked.overtimeSeconds)), otherPay: nzd(0n) } : { kind: 'did-not-work' },
     });
     lines.push({ kind: 'leave', leave: 'public-holiday', takenOn: date, worked: Boolean(worked), minutes, amount: pay });
     if (alternativeHoliday) alternative.push(date);

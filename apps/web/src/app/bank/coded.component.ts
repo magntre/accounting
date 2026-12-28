@@ -11,10 +11,11 @@ import { CodedStore } from './coded-state.ts';
 import { claimedQuestion, notTakenBack } from './coding-texts.ts';
 import type { Line } from './entry-state.ts';
 import { ChartLinkComponent } from '../chart-link.component.ts';
+import { FinalYearComponent } from '../final-year.ts';
 
 @Component({
   selector: 'app-coded',
-  imports: [BookingComponent, NoticeComponent, NotHeldComponent, TaxInvoiceComponent, ChartLinkComponent],
+  imports: [FinalYearComponent, BookingComponent, NoticeComponent, NotHeldComponent, TaxInvoiceComponent, ChartLinkComponent],
   template: `
     @let now = store.state();
     @switch (now.kind) {
@@ -73,8 +74,12 @@ import { ChartLinkComponent } from '../chart-link.component.ts';
         @if (now.problems.length) {
           <app-notice wrong>{{ now.problems.join(' ') }} <app-chart-link [said]="now.problems" /></app-notice>
         }
+        @let open = coding.state === 'booked' && (!coding.undo || coding.undo.state === 'refused');
+        @if (open) {
+          <app-final-year [date]="now.moved?.bookedOn ?? line().date" />
+        }
         <div class="actions">
-          @if (coding.state === 'booked' && (!coding.undo || coding.undo.state === 'refused')) {
+          @if (open) {
             <button type="button" [disabled]="now.busy" (click)="takeBack()">{{ now.moved ? 'Take back, booked on ' + movedDay(now.moved.bookedOn) : 'Take back' }}</button>
           }
           @if (coding.state === 'pending' || coding.undo?.state === 'pending') {

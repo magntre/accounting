@@ -20,7 +20,7 @@ import { record } from '../users/events.ts';
 import { bookBill, type Bill, type BillContext, type ForeignBill } from './approval.ts';
 import { draftColumns, fieldsOf, type Context } from './drafts.ts';
 import { likelyTwice } from './likely.ts';
-import { insertDocument } from './open-items.ts';
+import { dueAtIssue, insertDocument } from './open-items.ts';
 
 type Accounts = Awaited<ReturnType<typeof accountsOf>>;
 
@@ -68,7 +68,7 @@ export async function billBooks(client: PoolClient, tenant: string) {
       const current = settingsOn(found, day);
       return 'refused' in current ? current : current.settings;
     },
-    control: { payable, taxPending },
+    control: { payable, taxPending, tax: accounts.find(({ role }) => role === 'tax')?.id },
   };
   return { context, registration: found.id, accounts };
 }
@@ -128,7 +128,7 @@ async function considered(client: PoolClient, tenant: string, { contactId, appro
   return { bill, registration, accounts, known, likely: await likelyTwice(client, tenant, bill, known) };
 }
 
-type Planned = { plan: BillPlan; result: boolean };
+type Planned = { plan: BillPlan; result: boolean; taxDue: 'issued' | 'paid' };
 
 async function planned(database: Database, tenant: string, asked: Asked, maxAgeDays: number): Promise<Planned | Refused | Stale> {
   return database.withTenant(tenant, async (client) => {
@@ -158,7 +158,7 @@ async function planned(database: Database, tenant: string, asked: Asked, maxAgeD
       ),
       warnings: refusedAll(likely).refused.flatMap(({ code, value, message, on }) => (value === undefined ? [] : [{ code, value, message, ...(on && { on }) }])),
     };
-    return { plan, result };
+    return { plan, result, taxDue: bill.taxDue };
   });
 }
 
@@ -171,10 +171,10 @@ export async function planApproval(
   if (!isUuid(asked.id)) return { stale: 'unknown' };
   const found = await planned(database, tenant, asked, maxAgeDays);
   if (!('plan' in found)) return found;
-  const { plan, result } = found;
+  const { plan, result, taxDue } = found;
   const bookedOn = dayToName(plan.date, { lockedThrough });
   if (!bookedOn) return plan;
-  return { ...plan, moved: await documentMoved(database, tenant, { date: bookedOn, trueDate: plan.date }, result, plan.tax) };
+  return { ...plan, moved: await documentMoved(database, tenant, { date: bookedOn, trueDate: plan.date }, result, plan.tax, taxDue) };
 }
 
 export async function approveDraft(
@@ -202,7 +202,9 @@ export async function approveDraft(
     const contact = known ?? (await contactFromName(client, tenant, bill.party, now));
     await insertDocument(client, tenant, id, { ...bill, kind: 'bill', contact }, { currency: bill.currency, registration: registered });
     const dated = { ...bill.entry, date: booking.date };
-    if (!(await post(client, tenant, 'bill', dated, bill.currency, booking.trueDate))) throw new Error('the key of the bill entry is taken');
+    const posting = await post(client, tenant, 'bill', dated, bill.currency, booking.trueDate);
+    if (!posting) throw new Error('the key of the bill entry is taken');
+    if (bill.taxDue === 'issued') await dueAtIssue(client, tenant, id, posting);
     await moveFiles(client, tenant, id, now);
     const note = likely.length ? asked.anyway : null;
     await client.query('UPDATE bill_drafts SET approved_at = $3, duplicate_note = $4 WHERE tenant_id = $1 AND id = $2', [tenant, id, now, note]);

@@ -34,7 +34,7 @@ test('hours are entered and approved as the server reads them', async () => {
     sent.push([path, JSON.parse(String(init.body))]);
     return path.endsWith('approvals') ? new Response(null, { status: 204 }) : Response.json({ id: 'h' }, { status: 201 });
   });
-  const entry = { employmentId: 'e', date: '2026-12-21', ordinaryHundredths: '800', overtimeHundredths: '0' };
+  const entry = { employmentId: 'e', date: '2026-12-21', ordinarySeconds: '28800', overtimeSeconds: '0' };
   await api.enterHours(entry);
   await api.approveHours(['a', 'b']);
   assert.deepEqual(sent, [['/api/hours', entry], ['/api/hours/approvals', { ids: ['a', 'b'] }]]);
@@ -48,7 +48,7 @@ test('leave is asked for, entered and approved on its own routes, and a period t
     return init.method === 'GET' ? Response.json(period) : new Response(null, { status: 204 });
   });
   assert.deepEqual(await api.leave('2026-12-14'), period);
-  await api.enterLeave({ employmentId: 'e', date: '2026-12-21', kind: 'sick', hoursHundredths: '800' });
+  await api.enterLeave({ employmentId: 'e', date: '2026-12-21', kind: 'sick', takenSeconds: '28800' });
   await api.approveLeave(['l']);
   assert.deepEqual(asked, ['GET /api/leave?day=2026-12-14', 'POST /api/leave', 'POST /api/leave/approvals']);
   for (const missing of ['from', 'to', 'entries', 'mayApprove']) {

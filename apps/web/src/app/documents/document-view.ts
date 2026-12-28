@@ -12,7 +12,8 @@ const sides = {
 };
 
 const whyNot = (refusal: string | null) => {
-  const why = refusal ? `Why: ${refusalWords(refusal)}.` : '';
+  const named = refusal && refusalWords(refusal) !== refusalWords('');
+  const why = named ? `Why: ${refusalWords(refusal)}.` : '';
   return closedFor(refusal) ? why : [why, codeToTell(refusal) || askServer].filter(Boolean).join(' ');
 };
 
@@ -196,6 +197,7 @@ export function documentView(document: DocumentDetail, kind: Kind, books: Books 
       amount: figure(credit.amount),
       tax: taxItems(credit.writeOffs, books.currency, day),
       undo: credit.booked === 'booked' && !credit.undoing ? credit.id : undefined,
+      undoOn: credit.received ?? credit.date,
       ...(credit.undoing ? { state: reversals.pending.state, wrong: false } : credits[credit.booked]),
     })),
     left: (voided && !document.voidRefused) || document.leftOut || document.unheld ? null : owing < 0n ? { label: overLabel, amount: figure(over) } : { label: side.left, amount: figure(document.owing) },

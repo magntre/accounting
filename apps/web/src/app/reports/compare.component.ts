@@ -12,7 +12,7 @@ import { CompareMatchingComponent } from './compare-matching.component.ts';
 import { changedSince, draftFor, matchingOf, ready, theirAccounts, unmatched, type Draft } from './compare-matching.ts';
 import { CompareStore } from './compare-state.ts';
 import { compareProblem } from './compare-texts.ts';
-import { comparisonView } from './compare-view.ts';
+import { comparisonView, monthGuess } from './compare-view.ts';
 import { lastMonthEnd, reportProblem, today } from './report-texts.ts';
 import { unrated } from '../rates/rates-texts.ts';
 import { RateLinkComponent } from '../rates/rate-link.component.ts';
@@ -111,9 +111,6 @@ import { RateLinkComponent } from '../rates/rate-link.component.ts';
                 @if (view.waiting) {
                   <p>{{ view.waiting }}</p>
                 }
-                @if (view.monthColumn) {
-                  <app-notice wrong>Income and expense differ on nearly every account, so no causes are looked for. Check first that their file has the year to date, not one month. If it does, find the entries below.</app-notice>
-                }
                 @if (view.causes.length) {
                   <h2>Causes found: {{ view.causes.length }}</h2>
                   <p class="muted">Likely causes, found without the old system’s entries.</p>
@@ -198,6 +195,9 @@ import { RateLinkComponent } from '../rates/rate-link.component.ts';
                     }
                   </ul>
                 }
+                @if (guessed()) {
+                  <app-notice wrong>Most income and expense accounts still differ, and what was found does not explain them. Their file may hold one month instead of the year to date: check that.</app-notice>
+                }
               }
             }
           </div>
@@ -245,6 +245,12 @@ export class CompareComponent {
     const step = this.store.run();
     const now = this.store.setup();
     return step.kind === 'compared' && now.kind === 'ready' ? comparisonView(step.answer, now.setup.accounts) : undefined;
+  });
+
+  protected readonly guessed = computed(() => {
+    const step = this.store.run();
+    const month = this.store.month();
+    return step.kind === 'compared' && monthGuess(step.answer, month.kind === 'compared' ? month.answer : undefined);
   });
 
   constructor() {

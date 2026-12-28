@@ -85,9 +85,10 @@ from tax rounded on each line in one system and on the whole invoice in the
 other. When nothing else differs, the page says that the two agree apart from
 rounding.
 
-If income and expense differ on nearly every account, no causes are looked for.
-Check first that you picked the year to date. If you did, find the entries behind
-the differences.
+If most income and expense accounts differ and no cause explains them, the page
+says last that their file may hold one month instead of the year to date. Once
+you have found the entries, it says so only if they leave most differences
+unexplained too.
 
 A foreign account may differ only because the two systems used another rate.
 
@@ -128,6 +129,10 @@ account lists 50; put those right and compare again to see the rest.
 
 A day on which one line on one side equals several on the other is counted as
 the same, and the page says how many such days there were.
+
+When a payment moves GST from your unpaid GST account to your GST account and
+you hold the two as one, the move comes to nothing and is not listed, unless
+their file shows both halves of it.
 
 ## The GST return
 

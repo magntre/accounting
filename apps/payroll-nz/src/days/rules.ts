@@ -16,13 +16,14 @@ export type OnRecord = {
 
 export function refusedDay(
   { date, replaces }: Day,
-  hundredths: readonly bigint[],
+  seconds: readonly bigint[],
   { switchesOn, employment, current }: OnRecord,
   what: 'hours' | 'leave',
 ): Refused | undefined {
-  const total = hundredths.reduce((sum, one) => sum + one, 0n);
+  const total = seconds.reduce((sum, one) => sum + one, 0n);
   if (!employment) return refused('unknown_employment', 'there is no such employment');
-  if (hundredths.some((one) => one < 0n) || total > 2400n) return refused('bad_hours', 'a day holds 0 to 24 hours');
+  if (seconds.some((one) => one < 0n) || total > 86_400n) return refused('bad_hours', 'a day holds 0 to 24 hours');
+  if (seconds.some((one) => one % 60n)) return refused('not_whole_minutes', 'hours are kept in whole minutes');
   if (date < employment.starts || (employment.ends && date > employment.ends)) {
     return refused('not_employed', 'the day is outside the employment');
   }

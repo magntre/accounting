@@ -61,12 +61,12 @@ export class VoidStore {
     this.#stopped.set(null);
   }
 
-  async send(kind: Kind, id: string, year: number, kept = ''): Promise<'done' | 'here'> {
+  async send(kind: Kind, id: string, year: number, kept = '', known = ''): Promise<'done' | 'here'> {
     if (this.#sending()) return 'here';
     const reason = kept || this.reason().trim();
     this.#unsaid.set(!reason);
     if (!reason) return 'here';
-    const bookOn = this.#stopped()?.openDay;
+    const bookOn = this.#stopped()?.openDay ?? known;
     this.#sending.set(true);
     try {
       await voidDocument(this.#api, kind, id, { reason, ...(bookOn && { bookOn }) });

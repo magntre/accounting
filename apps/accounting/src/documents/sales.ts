@@ -1,11 +1,12 @@
-import type { BillDraftLine, InvoiceApprovalRefusal, InvoiceDraftFields } from '../../../../libs/api/src/routes.ts';
+import type { BillDraftLine, InvoiceApprovalRefusal, InvoiceBuyer, InvoiceDraftFields } from '../../../../libs/api/src/routes.ts';
 import { invoiceMustShow } from '../countries/nz/invoice.ts';
 import { saleEntry, typedKey, type Entry } from '../invoices/booking.ts';
+import { badDetail, looksLikeEmail } from '../invoices/contacts.ts';
 import { refused, refusedAll, type Refusal, type Refused } from '../refusal.ts';
-import { judgeBasics, judgeTax, type BillContext, type BillLine, type Report } from './approval.ts';
+import { gstOf, judgeBasics, judgeTax, type BillContext, type BillLine, type Report } from './approval.ts';
 
 export type SaleContext = Pick<BillContext, 'currency' | 'openingDate' | 'accounts' | 'country' | 'settingsAt'> & {
-  control: { receivable: string; taxPending: string };
+  control: { receivable: string; taxPending: string; tax?: string };
 };
 
 export type TypedSale = {
@@ -16,7 +17,11 @@ export type TypedSale = {
   lines: BillLine[];
   total: bigint;
   entry: Entry;
+  taxDue: 'issued' | 'paid';
+  showsBuyerContact: boolean;
 };
+
+export type Reach = { has: boolean; sender: boolean; given: boolean };
 
 type Stop = Refusal & { code: InvoiceApprovalRefusal };
 
@@ -34,7 +39,17 @@ function judgeHeader({ customer, date, dueDate, currency, lines }: InvoiceDraftF
   return problems;
 }
 
-export function bookSale(id: string, fields: InvoiceDraftFields, reachable: boolean, context: SaleContext): TypedSale | Refused {
+export function readBuyer({ email, addressLines }: InvoiceBuyer): InvoiceBuyer | Refused | undefined {
+  const buyer = { email: email.trim(), addressLines: addressLines.map((line) => line.trim()).filter(Boolean) };
+  const field = badDetail({ ...buyer, name: 'buyer', country: '', taxNumber: '' });
+  if (field === 'address_lines') return refused<InvoiceApprovalRefusal>({ code: 'address_lines', column: 'buyer', message: 'an address is at most six lines of 200 characters' });
+  if (field || (buyer.email && !looksLikeEmail(buyer.email))) {
+    return refused<InvoiceApprovalRefusal>({ code: 'email_form', column: 'buyer', message: 'this does not look like an email address' });
+  }
+  return buyer.email || buyer.addressLines.length ? buyer : undefined;
+}
+
+export function bookSale(id: string, fields: InvoiceDraftFields, reach: Reach, context: SaleContext): TypedSale | Refused {
   const problems = judgeHeader(fields, context);
   const { date } = fields;
   if (!date || problems.length) return refusedAll(problems);
@@ -54,11 +69,15 @@ export function bookSale(id: string, fields: InvoiceDraftFields, reachable: bool
   if (total <= 0n) problems.push({ code: 'total', column: 'lines', message: 'an invoice totals more than zero' });
   const shown = invoiceMustShow({ minor: total, currency: context.currency }, settings !== undefined);
   if ('refused' in shown) return shown;
-  if (shown.includes('buyer_contact') && !reachable) {
-    problems.push({ code: 'buyer_contact', column: 'customer', message: 'a tax invoice this large shows an address or email of the customer: add one to the contact' });
+  const showsBuyerContact = shown.includes('buyer_contact');
+  if (showsBuyerContact && !reach.has && (reach.sender || !reach.given)) {
+    const sender = reach.sender ? { value: 'from_sender' } : {};
+    problems.push({ code: 'buyer_contact', column: 'customer', ...sender, message: 'a tax invoice this large shows an address or email of the customer' });
   }
   if (problems.length) return refused(...problems);
-  const { receivable, taxPending } = context.control;
+  const gst = gstOf('invoice', settings, context);
+  if ('refused' in gst) return gst;
+  const { receivable } = context.control;
   const tax = lines.reduce((sum, line) => sum + line.tax, 0n);
   const sold = lines.map(({ account, net }): [string, bigint] => [account, net]);
   return {
@@ -68,6 +87,8 @@ export function bookSale(id: string, fields: InvoiceDraftFields, reachable: bool
     currency: context.currency,
     lines,
     total,
-    entry: saleEntry(typedKey(id), date, { receivable, taxPending }, sold, tax),
+    taxDue: gst.taxDue,
+    entry: saleEntry(typedKey(id), date, { receivable, taxPending: gst.account }, sold, tax),
+    showsBuyerContact,
   };
 }
