@@ -11,7 +11,8 @@ import { yearEndCsv } from './export.ts';
 import type { Held } from './fx-position.ts';
 import { buildProfitAndLoss, type PlacedAccount } from './profit-and-loss.ts';
 import type { Reads } from './trial-balance.ts';
-import { buildYearEnd, yearEndPack } from './year-end.ts';
+import { buildMoved, movementsOf, type Movement } from './year-end-moved.ts';
+import { buildYearEnd, unplaced, yearEndPack } from './year-end.ts';
 
 const account = (code: string, type: string, role: string | null = null, reportLine: string | null = null) =>
   ({ id: code, code, name: `Account ${code}`, type, role, bank: role === 'bank', reportLine, ledgerAccount: `l${code}` }) as PlacedAccount;
@@ -160,10 +161,11 @@ test('a foreign balance that what was booked does not explain stays in its curre
   assert.deepEqual(atCarried(chart, 'NZD', at, held), net({ '100': 1000n }, 'USD'));
 });
 
-test('a year read from the books takes the year for the profit and carried values at its end', async () => {
+async function yearRead(answered: [RegExp, object[]][] = []) {
   const chartRows = [account('100', 'asset', 'bank'), account('300', 'equity'), account('400', 'income')];
   const movement = { code: '100', name: 'Account 100', currency: 'USD', balance: '1000', carried: '1700' };
   const answers: [RegExp, object[]][] = [
+    ...answered,
     [/^SELECT country/, [{ country: 'NZ' }]],
     [/^SELECT starts_on/, [{ startsOn: '2000-01-01', balanceMonth: 3 }]],
     [/^SELECT ledger_id/, [{ ledgerId: 'ledger', currency: 'NZD' }]],
@@ -185,12 +187,55 @@ test('a year read from the books takes the year for the profit and carried value
   }) as unknown as Reads;
   const found = await yearEndPack(database, ledger, 'tenant', { to: '2027-03-31', maxAgeDays: 7, now: new Date() });
   assert.ok(!('refused' in found), JSON.stringify(found));
+  return found;
+}
+
+test('a year read from the books takes the year for the profit and carried values at its end', async () => {
+  const found = await yearRead();
   assert.deepEqual([found.from, found.to], ['2026-04-01', '2027-03-31']);
+  assert.ok(found.look.some(({ key }) => key === 'no_closing_value'));
+  assert.equal(found.foreign, null);
+  assert.match(yearEndCsv(found), /could not be valued at the end of the year: there is no USD rate for 2027-03-31/);
   assert.deepEqual([boxes(found)['2'], boxes(found)['31'], boxes(found)['51']], ['500', '1700', '1700']);
   assert.deepEqual(differences(found), [
     ['profit', '0'],
     ['balance', '0'],
   ]);
+});
+
+test('a foreign position that can be valued is given, with nothing to look at for it', async () => {
+  const rate = { currency: 'USD', date: '2027-03-31', quoted: '2', quote: 'home_per_foreign', source: 'made up', number: 1 };
+  const found = await yearRead([[/^SELECT currency, rate_date/, [rate]]]);
+  assert.deepEqual(found.foreign?.map(({ code, value }) => [code, value.amount]), [['100', '2000']]);
+  assert.ok(!found.look.some(({ key }) => key === 'no_closing_value'));
+});
+
+test('a year that holds imported figures fills no box from what moved, and says why', async () => {
+  const imported = { startsOn: '2026-04-01', account: 'l400', currency: 'NZD', debit: '0', credit: '100' };
+  const found = await yearRead([[/FROM history_imports i/, [imported]]]);
+  assert.ok(found.look.some(({ key }) => key === 'imported_year'));
+  assert.deepEqual([boxes(found)['54'], boxes(found)['56']], [null, null]);
+});
+
+test('books opened on or after the first day of the year fill no box from what moved, and say why', async () => {
+  for (const [date, inside] of [['2026-03-31', false], ['2026-04-01', true], ['2026-07-01', true]] as const) {
+    const found = await yearRead([[/AS date, EXISTS/, [{ date, profit: false }]]]);
+    assert.equal(found.look.some(({ key }) => key === 'opened_in_year'), inside, date);
+    assert.equal(boxes(found)['54'] === null, inside, date);
+  }
+});
+
+test('the file holds each foreign balance with both values, and what to look at', () => {
+  const nzd = (amount: string) => ({ amount, currency: 'NZD' });
+  const held = { kind: 'account', code: '100', name: 'Account 100', currency: 'USD', balance: { amount: '1000', currency: 'USD' }, carried: nzd('1650'), value: nzd('1700') };
+  const file = yearEndCsv({
+    ...pack(),
+    foreign: [held] as unknown as YearEnd['foreign'],
+    look: [{ key: 'other_currency', account: { code: '150', name: 'Account 150' } }, { key: 'imported_year', account: null }],
+  });
+  assert.match(file, /\r\nforeign balance,,account,100,Account 100,USD,10\.00,"carried 16\.50 NZD, at the closing rate 17\.00 NZD"\r\n/);
+  assert.match(file, /\r\nlook at,,,150,Account 150,,,entries on this account in another currency are not in its box\r\n/);
+  assert.match(file, /\r\nlook at,,,,,,,"the year holds imported figures/);
 });
 
 test('what is not converted is listed once, with its balance at the end of the year, and in the file', () => {
@@ -203,6 +248,108 @@ test('what is not converted is listed once, with its balance at the end of the y
   assert.deepEqual(found.unconverted, [usd('250')]);
   assert.deepEqual(found.imported, { amount: true, earlier: false, notAdded: false });
   assert.match(yearEndCsv(found), /\r\nnot converted,,,100,Account 100,USD,2\.50,"debit, not in the boxes"\r\n/);
+});
+
+const owned = [
+  account('150', 'asset', null, 'vehicles'),
+  account('160', 'asset', null, 'vehicles'),
+  account('320', 'equity', null, 'dividends_paid'),
+  account('310', 'equity', null, 'drawings'),
+  account('130', 'asset', null, 'current_account_asset'),
+  account('230', 'liability', null, 'current_account_liability'),
+];
+const moved = (posting: string, account: string, net: string, kind = 'bank', currency = 'NZD', earlier = false, undone: string | null = null): Movement =>
+  ({ posting, kind, account, currency, net, earlier, undone });
+const sheetOf = (at: Record<string, bigint>) =>
+  ({ sections: buildBalanceSheet(owned, reportLines, 'NZD', { at: net(at), yearBefore: new Map() }, null).sections }) as BalanceSheet;
+const filledBy = (rows: Movement[] | null, at: Record<string, bigint> = {}) => {
+  const { boxes, look } = buildMoved(ir10, reportLines, 'NZD', owned, rows, sheetOf(at));
+  return { amounts: Object.fromEntries([...boxes].map(([box, { amount }]) => [box, amount!.amount])), look };
+};
+
+test('additions are what was spent: a purchase less its reversal, less a supplier credit, not a sale, a transfer or an undone sale', () => {
+  const rows = [
+    moved('bought', '150', '3000000'),
+    moved('again', '150', '500000'),
+    moved('undone', '150', '-500000', 'reversal'),
+    moved('sold', '150', '-900000'),
+    moved('sale undone', '150', '900000', 'reversal'),
+    moved('supplier credit', '150', '-200000', 'credit'),
+    moved('credit given', '150', '-50000', 'credit'),
+    moved('credit undone', '150', '50000', 'reversal', 'NZD', false, 'credit'),
+    moved('renamed', '150', '-700000'),
+    moved('renamed', '160', '700000'),
+  ];
+  assert.equal(filledBy(rows).amounts['54'], '2800000');
+});
+
+test('a trade-in is counted net and listed, and a line in another currency is listed, not added', () => {
+  const found = filledBy([
+    moved('traded', '160', '3000000'),
+    moved('traded', '150', '-900000'),
+    moved('abroad', '150', '400000', 'bank', 'USD'),
+  ]);
+  assert.equal(found.amounts['54'], '2100000');
+  assert.deepEqual(found.look, [
+    { key: 'netted', account: { code: '150', name: 'Account 150' } },
+    { key: 'credited', account: { code: '150', name: 'Account 150' } },
+    { key: 'other_currency', account: { code: '150', name: 'Account 150' } },
+  ]);
+});
+
+test('a reversal of an entry of an earlier year is in the box and listed', () => {
+  const found = filledBy([moved('undone', '150', '-500000', 'reversal', 'NZD', true)]);
+  assert.equal(found.amounts['54'], '-500000');
+  assert.deepEqual(found.look, [{ key: 'earlier_reversed', account: { code: '150', name: 'Account 150' } }]);
+});
+
+test('a supplier credit note on a fixed asset is listed, since its bill may be of an earlier year', () => {
+  const found = filledBy([moved('credit given', '150', '-50000', 'credit')]);
+  assert.equal(found.amounts['54'], '-50000');
+  assert.deepEqual(found.look, [{ key: 'credited', account: { code: '150', name: 'Account 150' } }]);
+});
+
+test('money taken back out of a fixed asset by a journal or the bank leaves box 54 as it is, and is listed', () => {
+  for (const kind of ['journal', 'bank']) {
+    const found = filledBy([moved('bought', '160', '500000'), moved('back', '160', '-100000', kind)]);
+    assert.equal(found.amounts['54'], '500000', kind);
+    assert.deepEqual(found.look, [{ key: 'credited', account: { code: '160', name: 'Account 160' } }], kind);
+  }
+});
+
+test('a movement larger than a number can hold stays exact', () => {
+  assert.equal(filledBy([moved('plant', '160', '9007199254740993')]).amounts['54'], '9007199254740993');
+});
+
+test('dividends and drawings are their movements, and money back out of them is listed to look at', () => {
+  const found = filledBy([moved('paid', '320', '100000'), moved('took', '310', '600000'), moved('back', '310', '-100000')]);
+  assert.deepEqual([found.amounts['56'], found.amounts['57']], ['100000', '500000']);
+  assert.deepEqual(found.look, [{ key: 'credited', account: { code: '310', name: 'Account 310' } }]);
+});
+
+test('the current accounts add to one figure: owed by the business less owed to it', () => {
+  assert.equal(filledBy([], { '130': 200_000n, '230': -900_000n }).amounts['58'], '700000');
+  assert.equal(filledBy([], { '130': 200_000n }).amounts['58'], '-200000');
+});
+
+test('where what moved is not known, only the current accounts are filled', () => {
+  assert.deepEqual(Object.keys(filledBy(null).amounts), ['58']);
+});
+
+test('what moved is read for the accounts of those boxes only, and not at all without one', async () => {
+  const asked: unknown[][] = [];
+  const client = { query: async (_: string, values: unknown[]) => ({ rows: asked.push(values) && [] }) } as never;
+  const year = { from: '2026-04-01', to: '2027-03-31' };
+  await movementsOf(client, 'tenant', year, ir10, reportLines, [account('100', 'asset', 'bank'), ...owned]);
+  await movementsOf(client, 'tenant', year, ir10, reportLines, [account('100', 'asset', 'bank')]);
+  assert.deepEqual(asked, [['tenant', '2026-04-01', '2027-03-31', ['150', '160', '320', '310']]]);
+});
+
+test('an account with an amount and no report line chosen is listed, one placed by its role is not', () => {
+  const found = unplaced(reportLines, chart, pack().boxes).map(({ account: held }) => held!.code);
+  assert.deepEqual(found, ['120', '300', '400']);
+  const emptied = pack(net({ ...atYearEnd, '120': 0n })).boxes;
+  assert.deepEqual(unplaced(reportLines, chart, emptied).map(({ account: held }) => held!.code), ['300', '400']);
 });
 
 function books(history: object[]) {
