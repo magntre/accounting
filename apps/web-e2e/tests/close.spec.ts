@@ -47,6 +47,9 @@ test('the books are closed by keyboard after seeing what is left', async ({ page
   await expect(page.getByRole('cell', { name: 'Closed through 31 Mar 2026' })).toBeVisible();
   await page.getByRole('button', { name: 'Reopen the books…' }).press('Enter');
   await expect(page.getByRole('heading', { name: 'Reopen the books' })).toBeFocused();
+  await page.getByRole('button', { name: 'Cancel' }).press('Enter');
+  await expect(page.getByRole('button', { name: 'Reopen the books…' })).toBeFocused();
+  await page.keyboard.press('Enter');
   await page.getByLabel('Code from your authenticator app').fill('654321');
   await page.getByLabel('Code from your authenticator app').press('Enter');
   await expect(page.getByText('The books are open again, except for')).toBeVisible();

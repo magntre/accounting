@@ -1,5 +1,6 @@
-import { Component, inject, resource, signal, viewChild } from '@angular/core';
+import { Component, inject, resource, signal, viewChild, ElementRef, Injector } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { focusAfterRender } from '../../../../../libs/web/src/focus.ts';
 import { formatDay, formatFigure } from '../../../../../libs/web/src/format.ts';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { UnlockComponent } from '../journals/unlock.component.ts';
@@ -65,7 +66,7 @@ import { firstJournal, RefusedStore } from './refused-state.ts';
                       <label>Where it is entered <textarea #note rows="2" maxlength="500"></textarea></label>
                       <p class="steps">
                         <button type="submit" class="go" [disabled]="store.state().busy">Mark as dealt with</button>
-                        <button type="button" (click)="noting.set('')">Cancel</button>
+                        <button type="button" (click)="keep(booking.posting)">Cancel</button>
                       </p>
                     </form>
                   } @else {
@@ -76,7 +77,7 @@ import { firstJournal, RefusedStore } from './refused-state.ts';
                         </button>
                       }
                       @if (booking.canDeal) {
-                        <button type="button" (click)="noting.set(booking.posting)">Mark as dealt with</button>
+                        <button type="button" [attr.data-note]="booking.posting" (click)="noting.set(booking.posting)">Mark as dealt with</button>
                       }
                     </p>
                   }
@@ -129,6 +130,8 @@ import { firstJournal, RefusedStore } from './refused-state.ts';
   `,
 })
 export class RefusedBookingsComponent {
+  readonly #host = inject<ElementRef<HTMLElement>>(ElementRef);
+  readonly #injector = inject(Injector);
   readonly #api = inject(API);
   protected readonly refused = resource({ loader: () => refusedBookings(this.#api) });
   protected readonly store = new RefusedStore(this.#api, () => this.refused.reload());
@@ -141,6 +144,11 @@ export class RefusedBookingsComponent {
   protected async dealt(event: Event, booking: RefusedBooking, note: string): Promise<void> {
     event.preventDefault();
     if (await this.store.dealt(booking, note)) this.noting.set('');
+  }
+
+  protected keep(posting: string): void {
+    this.noting.set('');
+    focusAfterRender(this.#host.nativeElement, `[data-note="${CSS.escape(posting)}"]`, this.#injector);
   }
 
   protected day(date: string): string {
