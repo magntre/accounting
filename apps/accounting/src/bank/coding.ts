@@ -20,6 +20,7 @@ import { unsettledItems } from '../documents/opening-gst.ts';
 import { notHeld, ownKey, unheldAmong } from '../documents/unheld.ts';
 import type { Annotation } from './annotation.ts';
 import { lockBankAccount } from './lines.ts';
+import { transferOf, type Transfer } from './transfers.ts';
 import { signedAmount } from './statement.ts';
 import { judgeCoding, payoutsIn, type Account, type Coding, type Drawn, type Part, type Payouts } from './parts.ts';
 import { latestSupply, supplyInfoNow } from '../tax/supply.ts';
@@ -38,6 +39,7 @@ export type Planned = Coding & {
   valued?: { rate: Rated; carried: bigint; bank: string };
   codes: Map<string, string>;
   names: Map<string, string>;
+  transfer?: Transfer;
   contact?: { id?: string; name: string };
   note?: string;
 };
@@ -320,6 +322,8 @@ async function plan(client: PoolClient, tenant: string, id: string, parts: Part[
   if ('refused' in tax) return tax;
   const contact = await contactOf(client, tenant, about.contact);
   if (contact && 'refused' in contact) return contact;
+  const transfer = await transferOf(client, tenant, { line, parts, accounts });
+  if (transfer && 'refused' in transfer) return transfer;
   const amount = BigInt(line.amount);
   const foreign =
     line.currency === line.home ? undefined : await foreignValue(client, tenant, { line, accounts, parts, maxAgeDays, heldOn });
@@ -337,6 +341,7 @@ async function plan(client: PoolClient, tenant: string, id: string, parts: Part[
     line: { date: line.date, amount, currency: line.currency, bank: line.bank },
     accounts,
     documents,
+    transfer,
     invoicesOpen: await invoicesOpen(client, tenant),
     country: tax.country,
     settings: tax.settings,
@@ -351,17 +356,18 @@ async function plan(client: PoolClient, tenant: string, id: string, parts: Part[
   const result = coding.lines.some(({ account }) => results.has(account));
   return {
     ...{ ...coding, date, booked: booking.date, result, amount, currency, version, registration, valued, codes, names },
-    ...{ contact, note: about.note },
+    ...{ contact, note: about.note, transfer },
   };
 }
 
 export function planDigest(line: string, planned: Planned): string {
   const { date, booked, amount, currency, version, registration, lines, rows, paid, warnings, hints, valued } = planned;
   const shown = lines.map(({ account }) => [planned.codes.get(account), planned.names.get(account)]);
-  const { note, contact } = planned;
+  const { note, contact, transfer } = planned;
   const digested = {
     ...{ line: line.toLowerCase(), date, amount, currency, version, registration, lines, shown, rows, paid, warnings, hints, valued },
     ...{ contact: contact && { id: contact.id, name: contact.name }, note, booked: booked === date ? undefined : booked },
+    ...{ transfer: transfer && { other: transfer.other, answers: transfer.answers } },
   };
   const text = JSON.stringify(digested, (_, value) => (typeof value === 'bigint' ? String(value) : value));
   return hash('sha256', text, 'base64url');
@@ -442,6 +448,13 @@ export async function saveCoding(
     const { contact, note } = planned;
     const contactId = contact && (contact.id ?? (await contactFromName(client, tenant, contact.name, now)));
     await saveMatch(client, tenant, { line, posting: id, contactId, contactName: contact?.name, note }, planned);
+    const { transfer } = planned;
+    if (transfer) {
+      await client.query(
+        'INSERT INTO bank_transfers (tenant_id, posting_id, other_bank_account_id, answers_posting_id) VALUES ($1, $2, $3, $4)',
+        [tenant, id, transfer.other, transfer.answers ?? null],
+      );
+    }
     await record(client, { tenant, at: now, by, action: 'coded', subject: line });
     await booked?.(id);
     return { id, key };

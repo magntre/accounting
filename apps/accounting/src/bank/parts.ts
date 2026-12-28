@@ -24,6 +24,7 @@ export type CodedPart = {
   taken?: string;
   fee?: string;
   feeAccount?: string;
+  other?: string;
   document?: undefined;
 };
 export type DocumentPart = { document: string; amount: string; settles?: string; account?: undefined; tax?: undefined };
@@ -78,10 +79,11 @@ export type Given = {
   foreign?: Foreign;
   payouts?: Payouts;
   invoicesOpen: boolean;
+  transfer?: { named: string; to: Account };
 };
 
 const payoutFields = ['currency', 'taken', 'fee', 'feeAccount'];
-const fields = ['account', 'amount', 'tax', 'reason', 'supplyInfo', ...payoutFields];
+const fields = ['account', 'amount', 'tax', 'reason', 'supplyInfo', 'other', ...payoutFields];
 const documentFields = ['document', 'amount', 'settles'];
 
 const badParts = () =>
@@ -89,7 +91,8 @@ const badParts = () =>
     code: 'bad_parts',
     message:
       `the parts are a JSON array of 1 to ${mostParts} objects of texts: account and amount, ` +
-      'and tax, reason and supplyInfo, or document and amount, and settles when the document is in another ' +
+      'and tax, reason and supplyInfo, and other when the account is another bank account, ' +
+      'or document and amount, and settles when the document is in another ' +
       'currency; a payout from a gateway account in another currency also has currency and taken, and, ' +
       'when the gateway kept a fee, fee and feeAccount',
   });
@@ -131,10 +134,11 @@ export const nameable = (account: Account) => !accountProblem(account, 'outside'
 
 export function accountProblem(account: Account, tax: string | undefined, registered: boolean): string | undefined {
   if (account.stopped) return notInUse;
-  if (account.bank) return 'a part does not name a bank account: code a transfer to a transit account';
+  if (account.bank) return 'a part does not name a bank account';
   if (account.role === 'opening_balances') return 'the opening balances account takes no coding';
   const { role } = account;
   if (!role || role === 'sales') return;
+  if (role === 'transfers') return 'name your other bank account instead of the transfers account';
   if (!coded.has(role)) return `the ${role} account moves only with documents`;
   if (registered && tax !== 'outside') return `the ${role} account is coded with the code outside`;
 }
@@ -237,7 +241,7 @@ export function payoutsIn(parts: Part[]) {
 }
 
 export function judgeCoding(parts: Part[], given: Given): Coding | Refused {
-  const { line, accounts, documents = [], country, settings, foreign, payouts, invoicesOpen } = given;
+  const { line, accounts, documents = [], country, settings, foreign, payouts, invoicesOpen, transfer } = given;
   const toHome: Foreign['toHome'] = foreign?.toHome ?? ((amount) => amount);
   const homeCurrency = foreign?.currency ?? line.currency;
   const problems: Refusal[] = [];
@@ -441,10 +445,12 @@ export function judgeCoding(parts: Part[], given: Given): Coding | Refused {
       exchange.rows.set(position, -difference);
       continue;
     }
-    const account = known.get(part.account);
+    const moving = transfer && part.account === transfer.named ? transfer.to : undefined;
+    const account = moving ?? known.get(part.account);
     const amount = signedAmount(part.amount, line.currency);
     if (!account) bad('account', 'unknown_account', 'no account has this code');
-    const unfit = account && accountProblem(account, part.tax, settings !== undefined);
+    if (moving && part.tax !== undefined && part.tax !== 'outside') bad('tax', 'tax_code', 'money between your own accounts is outside GST');
+    const unfit = !moving && account ? accountProblem(account, part.tax, settings !== undefined) : undefined;
     if (unfit) bad('account', accountCode(unfit), unfit);
     const taking = !drawn && account?.id === foreign?.drawn?.account && amount === foreign?.drawn?.amount;
     const fromGateway = taking ? foreign?.drawn : undefined;
@@ -467,7 +473,9 @@ export function judgeCoding(parts: Part[], given: Given): Coding | Refused {
     }
     const value = after - before;
     valued += value;
-    const tax = judged(part, value, soldValue, position, amount);
+    const outsideWhereRegistered = settings && 'outside';
+    const taxed = moving ? { ...part, tax: outsideWhereRegistered } : part;
+    const tax = judged(taxed, value, soldValue, position, amount);
     if (tax === undefined) continue;
     if (!account) continue;
     if (fromGateway) {
