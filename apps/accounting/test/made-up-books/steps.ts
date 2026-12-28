@@ -12,14 +12,16 @@ export type Foreign = (typeof foreign)[number];
 export type Step =
   | { kind: 'invoice'; contact: number; day: number; nets: string[]; currency?: Foreign; paid?: Payment[]; refused?: true; old?: true }
   | { kind: 'release'; of: number; refused?: true }
-  | { kind: 'pay'; of: number; payments: Payment[]; old?: true }
+  | { kind: 'pay'; of: number; payments: Payment[]; refused?: true; old?: true }
   | { kind: 'repeat'; of: number }
   | { kind: 'late'; of: number; which: number }
   | { kind: 'bill'; contact: number; day: number; amounts: string[]; currency?: Foreign; refused?: true }
   | { kind: 'settle'; of: number; day: number; amount: Amount }
   | { kind: 'close'; day: number }
   | { kind: 'payout'; currency: Foreign; amount: Amount; received: string; fee: number }
-  | { kind: 'credit'; of: number; day: number; line: number; amount: Amount };
+  | { kind: 'credit'; of: number; day: number; line: number; amount: Amount; refused?: true }
+  | { kind: 'journal'; day: number; amount: string; refused?: true }
+  | { kind: 'again'; of: number; dealt?: true; twice?: true; refused?: true };
 
 function numbers(seed: number) {
   let state = seed >>> 0;
@@ -42,28 +44,33 @@ export function madeUp(seed: number, count: number): Step[] {
   const step = (): Step => {
     const of = next(1000);
     const chosen = next(100);
-    if (chosen < 22) {
+    if (chosen < 20) {
       const nets = Array.from({ length: 1 + next(3) }, net);
       const [contact, day, abroad] = [next(contacts.length), next(1000), currency()];
       const paid = !next(abroad.currency ? 2 : 3) && { paid: payments() };
       const old = next(3) ? {} : { old: true as const };
       return { kind: 'invoice', contact, day, nets, ...abroad, ...paid, ...refused(abroad.currency ? 8 : 4), ...old };
     }
-    if (chosen < 28) return { kind: 'release', of, ...refused() };
-    if (chosen < 40) {
+    if (chosen < 26) return { kind: 'release', of, ...refused() };
+    if (chosen < 36) {
       const amounts = Array.from({ length: 1 + next(3) }, net);
       return { kind: 'bill', contact: next(contacts.length), day: next(1000), amounts, ...currency(), ...refused(5) };
     }
-    if (chosen < 54) return { kind: 'settle', of, day: next(1000), amount: amount() };
-    if (chosen < 72) return { kind: 'pay', of, payments: payments(), ...(next(3) ? {} : { old: true as const }) };
-    if (chosen < 76) return { kind: 'repeat', of };
-    if (chosen < 80) return { kind: 'late', of, which: next(1000) };
-    if (chosen < 83) return { kind: 'close', day: next(1000) };
-    if (chosen < 89) {
+    if (chosen < 49) return { kind: 'settle', of, day: next(1000), amount: amount() };
+    if (chosen < 66) return { kind: 'pay', of, payments: payments(), ...refused(5), ...(next(3) ? {} : { old: true as const }) };
+    if (chosen < 70) return { kind: 'repeat', of };
+    if (chosen < 73) return { kind: 'late', of, which: next(1000) };
+    if (chosen < 76) return { kind: 'close', day: next(1000) };
+    if (chosen < 81) {
       const [taken, received, fee] = [amount(), String(1 + next(500_000)), next(3) ? 0 : 1 + next(20)];
       return { kind: 'payout', currency: foreign[next(foreign.length)]!, amount: taken, received, fee };
     }
-    return { kind: 'credit', of, day: next(1000), line: next(1000), amount: amount() };
+    if (chosen < 85) return { kind: 'journal', day: next(1000), amount: net(), ...refused(2) };
+    if (chosen < 92) {
+      const how = next(5);
+      return { kind: 'again', of, ...(how === 0 && { dealt: true as const }), ...(how === 1 && { twice: true as const }), ...refused(6) };
+    }
+    return { kind: 'credit', of, day: next(1000), line: next(1000), amount: amount(), ...refused(3) };
   };
   return Array.from({ length: count }, step);
 }
