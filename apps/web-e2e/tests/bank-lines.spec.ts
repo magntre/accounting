@@ -20,6 +20,12 @@ test('a line is coded by keyboard, then all lines are walked and older ones aske
   await page.keyboard.press('Enter');
   const pays = page.getByLabel('Account or document');
   await expect(pays).toBeFocused();
+  await page.getByRole('button', { name: 'Match this invoice' }).press('Enter');
+  await expect(pays).toHaveValue(/INV-0042/);
+  await expect(page.getByRole('button', { name: 'Show what will be booked' })).toBeFocused();
+  await expect(page.getByRole('button', { name: 'Match this invoice' })).toHaveCount(0);
+  await expect(page.getByRole('table', { name: 'What will be booked' })).toHaveCount(0);
+  await pays.clear();
   const chooser = page.waitForEvent('filechooser');
   await page.getByRole('button', { name: 'Attach a file' }).click();
   await (await chooser).setFiles({ name: 'gate hinges.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.7') });
