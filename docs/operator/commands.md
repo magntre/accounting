@@ -77,7 +77,8 @@ is sent to the signed-in browser as `businessName` with the session, `null` unti
 one is given. A change records who made it and when, not the name before.
 
 Exit codes: `0` done, `1` failed or something is not booked, `2` input or settings refused, `3` the check
-refused the database, `4` a comparison found a difference.
+refused the database, `4` a comparison found a difference. A command that saves an entry also exits
+with `0` while the entry is saved but [on its way to the books](ledger.md).
 
 ## Repeating bills
 
