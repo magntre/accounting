@@ -39,7 +39,7 @@ function paidBefore(employed: Employed, days: readonly CalendarDate[], paying: P
     const later = one.date > days[0]!;
     const joined = later ? oneHoliday(employed, days.at(-1)!, one.date, paying) : oneHoliday(employed, one.date, next, paying);
     if (typeof joined === 'string') return joined;
-    if (joined && later) return `takes annual holidays that are one holiday with those of ${one.date}, which a later run paid`;
+    if (joined && later) return `takes annual holidays that are one holiday with those of ${one.date}, which a later run paid. This person cannot be paid here yet`;
     if (later) continue;
     if (!joined) break;
     chain.push(one);
@@ -87,7 +87,7 @@ function refusedBalance(employed: Employed, days: readonly CalendarDate[], weekD
   if (typeof balance === 'string') return balance;
   const taken = [...(employed.taken ?? []).filter(({ kind }) => kind === 'annual').map(({ date }) => date), ...days].sort();
   for (const [index, date] of taken.entries()) {
-    if (daysLeftAt(balance, date, weekDays, index + 1) < 0n) return `has annual holidays on ${date} before they are earned, or more than are left: correct the leave`;
+    if (daysLeftAt(balance, date, weekDays, index + 1) < 0n) return `has annual holidays on ${date} before they are earned, or more than are left. If the leave is right, this person cannot be paid here yet; if not, correct it`;
   }
   return undefined;
 }
@@ -124,12 +124,12 @@ function annualDays(employed: Employed, holidays: Holidays, paying: Paying) {
     if (answer === undefined) return `answer “Would the day have been worked?” for ${date}, under Leave`;
     if (!answer) continue;
     if (employed.hours.some((one) => one.date === date && hasHoursWorked(one))) {
-      return `${date} has hours worked and annual holidays: correct the hours or the leave, as part days cannot be paid here yet`;
+      return `has hours worked and annual holidays on ${date}. If both are right, this person cannot be paid here yet; if not, correct them`;
     }
     const minutes = hoursOfTheDay(employed, date);
     if (typeof minutes === 'string') return minutes;
     if (hundredths !== undefined && minutesOf(hundredths) < minutes) {
-      return `${date} has leave for less than the day's hours: change the leave to the whole day, as part days cannot be paid here yet`;
+      return `has leave for less than the day's hours on ${date}. If that is right, this person cannot be paid here yet; if not, correct the leave`;
     }
     days.push({ date, minutes });
   }
@@ -207,9 +207,9 @@ export function annualLeaveOf(employed: Employed, holidays: Holidays, paying: Pa
   const firstDay = chain[0]?.date ?? dates[0]!;
   const agreedWeek = termsAt(employed, firstDay)?.agreedWeek;
   if (!employed.holidayPayAgreedOn || employed.holidayPayAgreedOn > firstDay) {
-    return `has no agreement on record, made by ${firstDay}, that annual holidays are paid in the pay of the period: ask whoever set up your payroll to record it`;
+    return `has no agreement on record, made by ${firstDay}, that annual holidays are paid in the pay of the period. If that was agreed by then, ask whoever set up your payroll to record it; if not, this person cannot be paid here yet`;
   }
-  if (!agreedWeek) return 'has annual holidays and the terms agree no working week: ask whoever set up your payroll to add employment terms with the days in it';
+  if (!agreedWeek) return 'has annual holidays and the terms agree no working week. If one was agreed, ask whoever set up your payroll to add employment terms with the days in it; if not, this person cannot be paid here yet';
   if (employed.hasUnpaidLeave) {
     return 'has unpaid leave on record, which can change annual holidays. This person cannot be paid here yet';
   }
@@ -226,7 +226,7 @@ export function annualLeaveOf(employed: Employed, holidays: Holidays, paying: Pa
   const fresh = holidaysByTerms(employed, days.slice(continuing), paying);
   if (typeof fresh === 'string') return fresh;
   for (const { terms, days: together } of fresh) {
-    if (!terms.agreedWeek) return 'has annual holidays and the terms agree no working week: ask whoever set up your payroll to add employment terms with the days in it';
+    if (!terms.agreedWeek) return 'has annual holidays and the terms agree no working week. If one was agreed, ask whoever set up your payroll to add employment terms with the days in it; if not, this person cannot be paid here yet';
     const pay = holidayPay(employed, terms, together.length, paying.request, paying);
     if (typeof pay === 'string') return pay;
     lines.push(...linesOf(together, pay));

@@ -39,7 +39,7 @@ function gap({ opening, openingDays, runs, records }: Past, { starts, switchesOn
   }
   const paid = new Set(runs.flatMap(({ recordIds }) => recordIds));
   const unpaid = records.find(({ id, date }) => date >= since && !paid.has(id));
-  return unpaid && `the hours or leave of ${unpaid.date} are in no approved pay run: approve a run that includes them`;
+  return unpaid && `the hours or leave of ${unpaid.date} are in no approved pay run. If they are still to be paid, approve a run that includes them first; if they are wrong, correct them; otherwise this person cannot be paid here yet`;
 }
 
 function paymentsOf({ opening, runs }: Past): Payment[] {

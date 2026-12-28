@@ -51,7 +51,7 @@ function alternativeOf(employed: Employed, ends: CalendarDate, now: InThisPay, p
   const brought = employed.openingLeave?.alternativeHundredths ?? 0n;
   const gained = (employed.earned?.length ?? 0) + now.alternativeEarned;
   const left = brought + BigInt(gained - takenOfKind(employed, now.lines, 'alternative')) * 100n;
-  if (left < 0n) return 'has taken more alternative holidays than were earned: check the leave on record';
+  if (left < 0n) return 'has taken more alternative holidays than were earned. If the leave on record is right, this person cannot be paid here yet; if not, correct it';
   if (left % 100n) return 'has a part day of alternative holiday left. This person cannot be paid here yet';
   if (!left) return { wholeDays: 0n, dayPay: nzd(0n) };
   const dayPay = lastWorkingDayPay(employed, ends, paying);
@@ -62,9 +62,9 @@ function holidaysAfter(employed: Employed, ends: CalendarDate, days: bigint, pay
   const found: FinalPay['publicHolidaysInLeave'][number][] = [];
   let left = days;
   for (let date = addDays(ends, 1); left > 0n; date = addDays(date, 1)) {
-    if (date > addYears(ends, 1)) return 'has more annual holidays left than fit in a year: check the leave on record';
+    if (date > addYears(ends, 1)) return 'has more annual holidays left than fit in a year. If the leave on record is right, this person cannot be paid here yet; if not, correct it';
     const answer = otherwiseWorking(employed, date, paying.today);
-    if (answer === undefined) return 'has no working pattern in the terms to place the holidays left after the end: ask whoever set up your payroll to add employment terms with the days worked';
+    if (answer === undefined) return 'has no working pattern in the terms to place the holidays left after the end. If they work set days, ask whoever set up your payroll to add employment terms with those days; if not, this person cannot be paid here yet';
     if (!answer) continue;
     const holidays = holidayDates(employed, { from: date, to: date }, paying.today);
     if (typeof holidays === 'string') return holidays;
@@ -93,9 +93,9 @@ function annualOf(employed: Employed, ends: CalendarDate, now: InThisPay, paying
     if (taken || balance.brought) return 'has annual holidays before any are due. This person cannot be paid here yet';
     return { lastEntitledOn: 'not-yet' as const, untakenHolidays: null, publicHolidaysInLeave: [] };
   }
-  if (!terms.agreedWeek) return 'has annual holidays owing and the terms agree no working week: ask whoever set up your payroll to add employment terms with the days in it';
+  if (!terms.agreedWeek) return 'has annual holidays owing and the terms agree no working week. If one was agreed, ask whoever set up your payroll to add employment terms with the days in it; if not, this person cannot be paid here yet';
   const left = daysLeftAt(balance, dayAfter, terms.agreedWeek.daysInHundredths, taken);
-  if (left < 0n) return 'has taken more annual holidays than were due: check the leave on record';
+  if (left < 0n) return 'has taken more annual holidays than were due. If the leave on record is right, this person cannot be paid here yet; if not, correct it';
   if (!left) return { lastEntitledOn, untakenHolidays: 'all-taken' as const, publicHolidaysInLeave: [] };
   const publicHolidaysInLeave = holidaysAfter(employed, ends, left, paying);
   if (typeof publicHolidaysInLeave === 'string') return publicHolidaysInLeave;
@@ -162,7 +162,7 @@ function paymentsFor(employed: Employed, since: CalendarDate, ends: CalendarDate
 
 export function finalPayOf(employed: Employed, ends: CalendarDate, now: InThisPay, paying: Paying): Ending | string {
   if (employed.continues) return 'was employed in this job before, under an earlier employment. This person cannot be paid here yet';
-  if ([...employed.hours, ...employed.leave].some(({ date }) => date > ends)) return `has hours or leave after ${ends}, when the employment ends: correct those days`;
+  if ([...employed.hours, ...employed.leave].some(({ date }) => date > ends)) return `has hours or leave after ${ends}, when the employment ends. If the end date is right, correct those days; if it is wrong, this person cannot be paid here yet`;
   if (employed.hasUnpaidLeave) return 'has unpaid leave on record, which can change annual holidays. This person cannot be paid here yet';
   const earlierPays = earlierPaysOf(employed, paying);
   if (typeof earlierPays === 'string') return earlierPays;

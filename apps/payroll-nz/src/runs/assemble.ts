@@ -159,15 +159,15 @@ function payOf(employed: Employed, request: RunRequest, facts: RunFacts): PayWor
   const leave = inPeriod(employed.leave, request);
   if ([...hours, ...leave].some(({ approved }) => !approved)) return 'has hours or leave waiting for approval';
   if ([...employed.hours, ...employed.leave].some(({ date }) => !termsAt(employed, date))) {
-    return 'has hours or leave dated before any terms of employment: correct those days, or ask whoever set up your payroll to add terms from an earlier date';
+    return 'has hours or leave dated before any terms of employment. If those days are right, ask whoever set up your payroll to add terms from an earlier date; if not, correct them';
   }
   const unrated = hours.find(({ date, overtimeHundredths }) => overtimeHundredths > 0n && !termsAt(employed, date)!.overtimeRateCents);
-  if (unrated) return `has overtime on ${unrated.date} and the terms of that day give no overtime rate: ask whoever set up your payroll to add employment terms with one, from a later date than those on record and no later than that day`;
+  if (unrated) return `has overtime on ${unrated.date} and the terms of that day give no overtime rate. If a rate was agreed, ask whoever set up your payroll to add employment terms with it, from a later date than those on record and no later than that day; if the time was not overtime, correct the hours`;
   const paying = { request, today, switchesOn };
   const holidays = holidaysOf(employed, paying);
   if (typeof holidays === 'string') return holidays;
   const stray = leave.find(({ kind, date, hundredths }) => kind === 'public-holiday' && hundredths !== 0n && !holidays.dates.has(date));
-  if (stray) return `has a public holiday entered on ${stray.date}, which is not one: correct the leave`;
+  if (stray) return `has a public holiday entered on ${stray.date}, which is not one. If the holiday was moved to that day by agreement, this person cannot be paid here yet; if not, correct the leave`;
   const annualLeave = annualLeaveOf(employed, holidays, paying);
   if (typeof annualLeave === 'string') return annualLeave;
   const paidLeave = paidLeaveOf(employed, holidays, paying);
@@ -269,7 +269,7 @@ export function assembleRun(request: RunRequest, facts: RunFacts): Assembled | {
       }
     } catch (error) {
       if (!(error instanceof Refusal) && !(error instanceof InvalidInput)) throw error;
-      const elsewhere = error instanceof Refusal && refusals[error.code].byHand.startsWith('Work ');
+      const elsewhere = error instanceof Refusal && 'onlyByHand' in refusals[error.code];
       refused.push(`${name}: ${elsewhere ? `${refusals[error.code].what}. This person cannot be paid here yet` : error.message}`);
     }
   }

@@ -83,7 +83,7 @@ export function dayNotWorked(employed: Employed, date: CalendarDate, minutes: bi
   if (employed.answers.get(date)?.average) return averageOf(employed.past, { starts: employed.starts, switchesOn, from: request.from });
   const overtime = employed.answers.get(date)?.overtimeHundredths ?? 0n;
   if (overtime && !termsAt(employed, date)!.overtimeRateCents) {
-    return `${date} would have had overtime and the terms of that day give no overtime rate: ask whoever set up your payroll to add employment terms with one, from a later date than those on record and no later than that day`;
+    return `${date} would have had overtime and the terms of that day give no overtime rate. If a rate was agreed, ask whoever set up your payroll to add employment terms with it, from a later date than those on record and no later than that day; if the day would not have had overtime, change the answer about that day`;
   }
   const tooLong = longerThanADay(date, minutes + minutesOf(overtime));
   if (tooLong) return tooLong;

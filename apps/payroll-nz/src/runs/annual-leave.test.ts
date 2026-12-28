@@ -166,7 +166,7 @@ test('annual holidays need the agreement, an agreed week, the past pay and no un
   assert.match(refusal({ ...threeDays, hasUnpaidLeave: true }), /unpaid leave/);
   assert.match(refusal({ ...threeDays, continues: true }), /under an earlier employment/);
   assert.match(refusal({ ...threeDays, past: history(june.from, steadyGross, 51) }), /does not go back to 2025-06-16/);
-  assert.match(refusal({ ...threeDays, hours: shifts('2026-06-15') }), /part days/);
+  assert.match(refusal({ ...threeDays, hours: shifts('2026-06-15') }), /has hours worked and annual holidays on 2026-06-15. If both are right, this person cannot be paid here yet; if not, correct them/);
 });
 
 test('annual holidays beyond what was earned or brought over are refused', () => {

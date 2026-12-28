@@ -462,7 +462,7 @@ test('leave before six months, a part day worked and an unconfirmed day refuse t
   assert.match(refusal({ leave }), /before it is earned/);
   const since = { switchesOn: day('2025-01-01') };
   assert.match(refusal({ ...sinceLastYear, leave: [away('2027-03-01')] }, {}, since), /hours worked and sick leave/);
-  assert.match(refusal({ ...sinceLastYear, leave: [away('2027-03-01', 'bereavement')] }, {}, since), /part days/);
+  assert.match(refusal({ ...sinceLastYear, leave: [away('2027-03-01', 'bereavement')] }, {}, since), /has hours worked and paid leave on 2027-03-01. If both are right, this person cannot be paid here yet; if not, correct them/);
   assert.match(refusal({ ...sinceLastYear, leave, continues: true }, {}, since), /under an earlier employment/);
   assert.match(refusal({ ...sinceLastYear, leave: [{ ...leave[0]!, hundredths: 400n }] }, {}, since), /less than the day/);
   const open = [{ ...sinceLastYear.terms[0]!, workPattern: 'not-specified' }];

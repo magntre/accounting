@@ -57,7 +57,7 @@ export function holidaysOf(employed: Employed, paying: Paying): Holidays | strin
     const minutes = hoursOfTheDay(employed, date, worked && worked.ordinaryHundredths + worked.overtimeHundredths);
     if (typeof minutes === 'string') return minutes;
     if (worked && employed.answers.get(date)?.average) {
-      return `${date} was worked and average daily pay is chosen for it: change the answer about that day`;
+      return `${date} was worked and average daily pay is chosen for it. If both are right, this person cannot be paid here yet; if not, change the answer about that day`;
     }
     const dayPay = worked ? nzd(0n) : dayNotWorked(employed, date, minutes, paying);
     if (typeof dayPay === 'string') return dayPay;

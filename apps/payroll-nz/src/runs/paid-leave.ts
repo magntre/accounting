@@ -17,7 +17,7 @@ export const isPaidByTheDay = (kind: Away['kind']): kind is PaidByTheDay => (pai
 
 type Due = { readonly date: CalendarDate; readonly kind: PaidByTheDay };
 
-const beyond = (date: CalendarDate) => `has paid leave on ${date} before it is earned, or more than is left: correct the leave`;
+const beyond = (date: CalendarDate) => `has paid leave on ${date} before it is earned, or more than is left. If the leave is right, this person cannot be paid here yet; if not, correct it`;
 
 function sickAtTheSwitch(employed: Employed, switchesOn: CalendarDate | undefined) {
   if (!switchesOn || employed.starts >= switchesOn) return undefined;
@@ -104,7 +104,7 @@ function restOfTheDay(employed: Employed, date: CalendarDate, paying: Paying): E
   const tooLong = longerThanADay(date, wholeDay);
   if (tooLong) return tooLong;
   const worked = workedPay(employed, date);
-  if (worked.minutes >= wholeDay) return `${date} has sick leave and the hours of a whole day worked: correct the hours or the leave`;
+  if (worked.minutes >= wholeDay) return `has sick leave and the hours of a whole day worked on ${date}. If both are right, this person cannot be paid here yet; if not, correct them`;
   const line = { kind: 'leave', leave: 'sick', takenOn: date, partDay, minutes: wholeDay - worked.minutes } as const;
   if (partDay === 'unpaid') return { ...line, amount: nzd(0n) };
   const day = dayNotWorked(employed, date, minutes, paying);
@@ -130,12 +130,12 @@ export function paidLeaveOf(employed: Employed, holidays: Holidays, paying: Payi
         if (rest.partDay === 'sick-day') due.push({ date, kind });
         continue;
       }
-      return `${date} has hours worked and paid leave: correct the hours or the leave, as part days cannot be paid here yet`;
+      return `has hours worked and paid leave on ${date}. If both are right, this person cannot be paid here yet; if not, correct them`;
     }
     const minutes = hoursOfTheDay(employed, date);
     if (typeof minutes === 'string') return minutes;
     if (hundredths !== undefined && minutesOf(hundredths) < minutes) {
-      return `${date} has leave for less than the day's hours: change the leave to the whole day, as part days cannot be paid here yet`;
+      return `has leave for less than the day's hours on ${date}. If that is right, this person cannot be paid here yet; if not, correct the leave`;
     }
     const amount = dayNotWorked(employed, date, minutes, paying);
     if (typeof amount === 'string') return amount;
