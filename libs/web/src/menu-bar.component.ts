@@ -114,6 +114,11 @@ import type { Section } from './sections.ts';
         padding: 0 2px 0 var(--s3);
       }
     }
+    @media (max-width: 360px) {
+      .sections a {
+        padding-left: var(--s2);
+      }
+    }
     @media (max-width: 700px) {
       .sub ul {
         padding: 0 var(--s3);
