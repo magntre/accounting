@@ -6,6 +6,7 @@ import type { Database } from '../database/database.ts';
 import { NoRoleAccount, payAgain, post, stillOwed } from '../invoices/record.ts';
 import type { EntryLine } from '../invoices/booking.ts';
 import { addCredit, type Credited } from '../documents/credits.ts';
+import { copyDues } from '../documents/tax-day.ts';
 import { typedInvoice } from '../documents/unheld.ts';
 import { lockPostings } from '../books/opening-balances.ts';
 import { insertReversal } from '../books/reversal.ts';
@@ -146,6 +147,7 @@ async function copyAgain(
        WHERE tenant_id = $1 AND posting_id = $2`,
       [tenant, posting, again],
     );
+    await copyDues(client, tenant, posting, again);
     await replace(client, tenant, { posting, again, user, now });
     return 'booked';
   });
@@ -209,6 +211,7 @@ export async function bookInvoiceAgain(database: Database, { tenant, posting, us
     if ('refused' in day) return day;
     const made = await post(client, tenant, 'invoice', { key, date: day.date, lines }, currency, day.trueDate);
     if (!made) return notListed();
+    await copyDues(client, tenant, posting, made);
     await replace(client, tenant, { posting, again: made, user, now });
     return 'booked';
   });
