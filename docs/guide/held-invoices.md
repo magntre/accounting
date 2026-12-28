@@ -11,9 +11,9 @@ When another system sends a sales invoice that the books cannot take, it is
 4. Choose one:
    - **Try to book it**, once the person who runs the server has added what was
      missing, such as an account for a payment service.
-   - **Dismiss**, to leave it out of the books. A changed version of it is looked
-     at again and can be booked, so if you record the sale some other way, it can
-     end up in your books twice.
+   - **Dismiss**, to leave it out of the books. No later copy of it is booked by
+     itself: it is held again and says that you left it out before. Book it only
+     if this sale is not in your books yet, for example from a bank line.
 
 An invoice in US dollars or euro is held while there is no exchange rate for the
 day it was billed or paid, or for one of the few days before it. Once an owner has added the rate
@@ -56,6 +56,9 @@ service, and no sale is booked again.
   press. If it is the same sale, ask the person who runs the server to give the
   open invoice the same number and the amount still owing, then press the button.
   The warning goes once the number, the amount and the customer all match.
+- An open invoice with exactly the same number but another amount or customer,
+  or with a payment or credit on it, stops the press, which says what differs.
+  Ask the person who runs the server to correct it, then press again.
 - A sale part paid before the books started stays held: nothing is guessed. The
   person who runs the server adds what is still owing as an open invoice with the
   same number. Then press **Try to book it**: the payment is taken against it.
@@ -71,7 +74,8 @@ A sale that was billed and paid up to the opening day is left to your old system
 The page says how many, with a list, and asks nothing.
 
 If a held invoice is itself wrong, correct it in the system that made it. The
-corrected copy is taken in when that system sends it, without pressing anything.
+corrected copy is taken in when that system sends it, without pressing anything,
+unless you dismissed the invoice.
 
 That is different for an invoice already in your books. A new payment for it is
 booked as usual. A change to the invoice itself, or to a payment already booked,

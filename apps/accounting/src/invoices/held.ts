@@ -228,18 +228,18 @@ export async function releaseHeld(
     const item = await itemOf(client, tenant, invoiceId, by.now);
     if (!item) return notHeld;
     if (item.content !== content) return heldChanged;
-    let matched = false;
+    const pressed = { matched: false };
     const book = (within: PoolClient, sent: Delivery, payments: string[]) =>
-      recordSale(within, tenant, sent, payments, maxAgeDays, late, () => void (matched = true));
+      recordSale(within, tenant, sent, payments, maxAgeDays, late, pressed);
     const verdict = await keepDelivery(client, tenant, item.caller, item.delivery, item.body, book, { again: true });
     if (verdict.outcome === 'ACCEPTED' || verdict.outcome === 'UNCHANGED') {
       await resolve(client, tenant, item, 'released', note, by);
     }
-    if (verdict.outcome !== 'HELD') return matched ? { ...verdict, matched: true as const } : verdict;
+    if (verdict.outcome !== 'HELD') return pressed.matched ? { ...verdict, matched: true as const } : verdict;
     return { ...verdict, reason: heldFor(verdict.reason, item.body, (await openingDate(client, tenant)) ?? null) };
   });
   return released.catch((error: unknown) => {
-    if (error instanceof NotBookable) return refused({ code: error.code, message: error.message });
+    if (error instanceof NotBookable) return refused({ code: error.code, value: error.value, message: error.message });
     if (!(error instanceof NoRoleAccount)) throw error;
     return refused({ code: 'no_role', value: error.roles, message: error.message });
   });

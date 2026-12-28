@@ -263,3 +263,15 @@ test('a payment matched to an open invoice is not called a sale taken into the b
   await one.store.decide('release', 'billed in March');
   assert.match(one.words(), /is matched to the open invoice already entered\. No sale is booked again\.$/);
 });
+
+test('a release stopped by a differing open invoice says which and how, and a batch goes on', async () => {
+  const value = 'but another amount (1.00, not 115.00)';
+  const differs: [number, unknown] = [400, { error: { code: 'refused', requestId: 'r', details: [{ code: 'open_item_differs', value }] } }];
+  const { store, words } = await opened(differs);
+  await store.decide('release', 'billed in March');
+  assert.equal(words(), `It was not booked: open invoice A has this number ${value}. Ask the person who runs the server to correct it, then press again.`);
+
+  const batch = await answered([differs, released], closedList('2026-07-11', 'c', 'd'), closedList('2026-07-11', 'c'));
+  await batch.store.bookAll('PERIOD_CLOSED', 'paid late', (day) => day);
+  assert.equal(batch.words(), 'Taken into the books on 2026-07-11: D. Still held: C.');
+});

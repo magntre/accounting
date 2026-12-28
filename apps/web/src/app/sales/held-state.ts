@@ -153,12 +153,12 @@ export class HeldInvoicesStore {
         (outcome === 'matched' ? matched : booked).push(name);
       } catch (error) {
         const failed = failure(error);
-        if (failed.details.some(({ code }) => code === 'held_changed')) {
+        if (failed.details.some(({ code }) => code === 'held_changed' || code === 'open_item_differs')) {
           held.push(name);
           continue;
         }
         if (!failed.details.some(({ code }) => code === 'not_held')) {
-          stopped = `Stopped at ${name}. ${decideProblem(failed)}`;
+          stopped = `Stopped at ${name}. ${decideProblem(failed, invoice.number)}`;
           untried.push(...chosen.slice(at + 1).map(nameOf));
           break;
         }
@@ -183,7 +183,7 @@ export class HeldInvoicesStore {
       await this.load();
       return this.#step.set({ kind: 'refused', words: `A newer version of ${invoice.number === '' ? 'the invoice' : `invoice ${invoice.number}`} is held now. Look at it again.` });
     }
-    this.#step.set({ kind: 'refused', words: decideProblem(error) });
+    this.#step.set({ kind: 'refused', words: decideProblem(error, invoice.number) });
   }
 
   #gone(invoice: HeldInvoice, words: string): void {

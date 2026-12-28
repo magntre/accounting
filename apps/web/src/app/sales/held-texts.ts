@@ -23,6 +23,7 @@ const reasons: Record<string, string> = {
   PAID_BEFORE_OPENING: 'Part of it was paid before these books start, and what is left matches no open invoice. It is not booked, so nothing is counted twice. Ask the person who runs the server to add what is still owing as an open invoice with the same number, then press Try to book it.',
   PAYMENT_REMOVED: 'A payment already booked is no longer on it. The books still hold the first version.',
   CHANGED: 'It was changed after it was booked. The books still hold the first version.',
+  DISMISSED_BEFORE: 'You left an earlier copy of this invoice out of the books. Book it only if this sale is not in your books yet, for example from a bank line.',
   PERIOD_CLOSED: 'It is dated in a closed period.',
 };
 
@@ -57,7 +58,9 @@ export const startingNote = (reason: string): string => (reason === 'PERIOD_CLOS
 
 export const noteProblem = (note: string): string | null => (note === '' || note.length > 500 ? 'Write a note of 1 to 500 characters first.' : null);
 
-export function decideProblem(error: ApiError): string {
+export function decideProblem(error: ApiError, number: string): string {
+  const item = error.details.find(({ code }) => code === 'open_item_differs');
+  if (item) return `It was not booked: open invoice ${number} has this number ${item.value}. Ask the person who runs the server to correct it, then press again.`;
   if (error.details.some(({ code }) => code === 'note')) return 'A note is 1 to 500 characters on one line.';
   const role = error.details.find(({ code }) => code === 'no_role');
   if (role) return `It was not booked: ${booksNeed(role.value)}, then try again.`;
