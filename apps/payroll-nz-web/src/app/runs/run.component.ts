@@ -4,7 +4,7 @@ import { formatDay } from '../../../../../libs/web/src/format.ts';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { API } from '../services.ts';
 import { RunStore } from './runs-state.ts';
-import { belowMinimum, bringUpToDate, changedSaid, changeSaid, money, settlingSaid, answersToGive, keptSaid, keptOnSlip, paidWithoutOvertime, standingOf, worked, reasonSaid, correctionNote, type OverpaymentAnswer, type Run, type Runs } from './runs.ts';
+import { belowMinimum, bringUpToDate, changedSaid, changeSaid, money, settlingSaid, answersToGive, keptSaid, keptOnSlip, paidWithoutOvertime, standingOf, worked, reasonSaid, correctionNote, marksOn, paidSaid, filedSaid, type MarkKind, type OverpaymentAnswer, type Run, type Runs } from './runs.ts';
 
 @Component({
   selector: 'app-run',
@@ -38,6 +38,18 @@ import { belowMinimum, bringUpToDate, changedSaid, changeSaid, money, settlingSa
         <p><a routerLink="/pay-runs">All pay runs</a></p>
         <p><strong>{{ day(run.from) }} to {{ day(run.to) }}</strong>, pay date {{ day(run.payDate) }}. {{ standing(run) }}.</p>
         <p class="muted">Calculated by {{ run.calculatedBy }}@if (run.approvedBy !== null) {, approved by {{ run.approvedBy }}}</p>
+        @if (run.approvedBy !== null) {
+          @for (mark of marks(now.view); track mark.kind) {
+            @if (mark.on !== null) {
+              <p class="mark">{{ mark.label }} {{ day(mark.on) }}. <button type="button" [disabled]="now.busy" (click)="store.mark(mark.kind, null)">Take back</button></p>
+            } @else {
+              <form class="mark" (submit)="record($event, mark.kind, on.value)">
+                <label>{{ mark.label }} <input #on type="date" required [max]="now.view.today"></label>
+                <button type="submit" [disabled]="now.busy">Record</button>
+              </form>
+            }
+          }
+        }
         @if (now.view.idInUse) {
           <app-notice wrong>
             Accounting already has an entry for this pay run that is not the same as this one. The run was probably lost here when a backup was restored.
@@ -77,7 +89,12 @@ import { belowMinimum, bringUpToDate, changedSaid, changeSaid, money, settlingSa
             }
           }
           @if (differences.length) {
-            <p>If that run has been paid, pay only what is still to pay.</p>
+            @if (paid(now.view, dayOf); as said) {
+              <p>{{ said }}</p>
+            }
+            @if (filed(now.view, dayOf); as said) {
+              <p>{{ said }}</p>
+            }
             <div class="wide">
               <table class="rows">
                 <thead>
@@ -259,6 +276,22 @@ import { belowMinimum, bringUpToDate, changedSaid, changeSaid, money, settlingSa
     fieldset p {
       margin: 0;
     }
+    .mark {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--s3);
+      margin: 0;
+    }
+    form.mark {
+      align-items: flex-end;
+    }
+    .mark label {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: var(--s1);
+    }
     .actions {
       display: flex;
       flex-wrap: wrap;
@@ -299,6 +332,10 @@ export class RunComponent {
   protected readonly choices = answersToGive;
   protected readonly kept = keptSaid;
   protected readonly keptOnSlip = keptOnSlip;
+  protected readonly marks = marksOn;
+  protected readonly paid = paidSaid;
+  protected readonly filed = filedSaid;
+  protected readonly dayOf = (date: string) => this.day(date);
   protected readonly answered = signal<Readonly<Record<string, OverpaymentAnswer>>>({});
   readonly #router = inject(Router);
   readonly #year = new Date().getFullYear();
@@ -323,6 +360,11 @@ export class RunComponent {
 
   protected asked({ overpaid }: Run, employmentId: string): boolean {
     return overpaid.some((one) => one.employmentId === employmentId && one.answer === null);
+  }
+
+  protected record(event: Event, kind: MarkKind, on: string): void {
+    event.preventDefault();
+    if (on) void this.store.mark(kind, on);
   }
 
   protected async calculateAgain(): Promise<void> {

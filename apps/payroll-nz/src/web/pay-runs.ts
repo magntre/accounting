@@ -5,6 +5,7 @@ import type { Session } from '../../../../libs/signin/src/sessions.ts';
 import { ApiError } from '../../../../libs/signin/src/web/errors.ts';
 import type { Role } from '../access/permissions.ts';
 import { periodEnd } from '../runs/assemble.ts';
+import { markKinds, markRun, type Mark } from '../runs/marks.ts';
 import { isAnswer, type Answered } from '../runs/overpaid.ts';
 import { listRuns, readRun } from '../runs/read.ts';
 import { approveRun, calculateRun, throwAwayCorrection, type Calculation } from '../runs/store.ts';
@@ -35,6 +36,13 @@ export function answersAsked(overpaid: unknown): readonly Answered[] {
     if (!isAnswer(answer)) throw new ApiError('bad_request');
     return { employmentId: id(employment), answer };
   });
+}
+
+export function markAsked(body: unknown): Mark {
+  const { id: run, kind, on } = fields(body);
+  const known = markKinds.find((one) => one === kind);
+  if (!known) throw new ApiError('bad_request');
+  return { runId: id(run), kind: known, on: on === null ? null : date(on) };
 }
 
 export function worked<Result>(result: Result | Refused): Result {
@@ -76,6 +84,14 @@ export function payRunRoutes(database: Database): Record<string, Route> {
       act: async (request, response, session) => {
         const body = fields(request.body);
         worked(await approveRun(database, session, id(body['id']), answersAsked(body['overpaid'])));
+        response.statusCode = 204;
+        response.end();
+      },
+    },
+    'POST /api/pay-runs/marks': {
+      needs: 'pay.run',
+      act: async (request, response, session) => {
+        worked(await markRun(database, session, markAsked(request.body)));
         response.statusCode = 204;
         response.end();
       },

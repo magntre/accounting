@@ -27,6 +27,7 @@ import { keepMissingJournals, recordLost } from '../../src/journal/store.ts';
 import type { Answer, Posting } from '../../src/journal/posting.ts';
 import { entries } from './export-zip.ts';
 import { changedRuns, listRuns, readRun } from '../../src/runs/read.ts';
+import { markRun } from '../../src/runs/marks.ts';
 import { approveRun, calculateRun, throwAwayCorrection } from '../../src/runs/store.ts';
 import { runFacts } from '../../src/runs/facts.ts';
 import { averageOf } from '../../src/runs/past.ts';
@@ -818,6 +819,39 @@ test('a pay run is worked out from approved hours, approved as it stands, replac
   assert.equal(refusal(await throwAwayCorrection(server, stranger, draft)), 'not_a_draft');
   const redrafted = await calculated({ replaces: draft });
   assert.deepEqual([await stands(draft), await stands(redrafted), await stands(corrected)], ['unknown_run', [false, corrected, null], [false, again, redrafted]]);
+  const mark = async (runId: string, kind: 'paid' | 'filed', on: string | null, actor = one!) => {
+    const answer = await markRun(server, actor, { runId, kind, on: on === null ? null : parseDate(on) });
+    return answer === undefined ? 'recorded' : refusal(answer);
+  };
+  const marked = async () => {
+    const shown = await readRun(server, one!, redrafted);
+    assert.ok('run' in shown);
+    return [shown.marks.paidOn, shown.earlier.paid, shown.earlier.filed];
+  };
+  assert.deepEqual(
+    [await mark(redrafted, 'paid', '2026-12-01'), await mark(again, 'paid', '2026-12-01', asClerk!), await mark(again, 'paid', '2999-01-01'), await mark(again, 'paid', '2026-12-01', stranger)],
+    ['not_approved', 'not_allowed', 'future_date', 'not_approved'],
+  );
+  assert.deepEqual(
+    [await mark(again, 'paid', '2026-12-01'), await mark(again, 'paid', '2026-12-01'), await mark(corrected, 'filed', '2026-12-02')],
+    ['recorded', 'recorded', 'recorded'],
+  );
+  assert.deepEqual(await marked(), [null, { on: '2026-12-01', direct: false }, { on: '2026-12-02', direct: true }]);
+  const exportedMarks = (await readable(tenant, '4-pays')).map((row) => `${row[8]} ${row[9]}`);
+  assert.deepEqual([...new Set(exportedMarks)].sort(), [' ', ' 2026-12-02', '2026-12-01 ']);
+  assert.equal(await mark(again, 'paid', null), 'recorded');
+  assert.deepEqual(await marked(), [null, null, { on: '2026-12-02', direct: true }]);
+  assert.deepEqual(
+    (await all(server, tenant, `SELECT number, on_date::text AS "on" FROM pay_run_marks WHERE run_id = '${again}' ORDER BY number`)),
+    [{ number: 1, on: '2026-12-01' }, { number: 2, on: null }],
+  );
+  await assert.rejects(put('DELETE FROM pay_run_marks WHERE tenant_id = $1 AND run_id = $2', again), /permission denied|is not allowed/);
+  const [employerDay] = await all(server, tenant, `SELECT (now() AT TIME ZONE time_zone)::date::text AS today,
+    ((now() AT TIME ZONE time_zone)::date + 1)::text AS tomorrow FROM employers`);
+  assert.deepEqual(
+    [await mark(again, 'filed', employerDay!['tomorrow'] as string), await mark(again, 'filed', employerDay!['today'] as string)],
+    ['future_date', 'recorded'],
+  );
   assert.equal(refusal(await throwAwayCorrection(server, one!, corrected)), 'not_a_draft');
   assert.equal(refusal(await throwAwayCorrection(server, asClerk!, redrafted)), 'not_allowed');
   assert.equal(await throwAwayCorrection(server, one!, redrafted), undefined);
@@ -1020,7 +1054,7 @@ test('a pay run is worked out from approved hours, approved as it stands, replac
   await worked('2027-03-03', await worked('2027-03-03'), 0);
   await worked('2027-03-04');
   assert.deepEqual(
-    (await readable(tenant, '4-pays')).map((row) => [row[0], row[3], row[5], row[6], row[7], row[8]]),
+    (await readable(tenant, '4-pays')).map((row) => [row[0], row[3], row[5], row[6], row[7], row[10]]),
     [
       ['2027-03-10', 'E1', 'Cook', 'no', 'yes', '240.00'],
       ['2027-03-10', 'E1', 'Cook', 'yes', 'yes', '480.00'],

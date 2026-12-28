@@ -1,6 +1,6 @@
 import type { Api, ApiError } from '../api.ts';
 import { ScreenStore, type Screen } from '../screen-state.ts';
-import { calculationOf, again, payProblem, type Calculation, type OverpaymentAnswer, type Run, type Runs } from './runs.ts';
+import { calculationOf, again, payProblem, type Calculation, type MarkKind, type OverpaymentAnswer, type Run, type Runs } from './runs.ts';
 
 type Held = { readonly reasons: readonly string[] };
 
@@ -52,6 +52,12 @@ export class RunStore extends PayStore<Run> {
       return answer ? [{ employment: employmentId, answer }] : [];
     });
     await this.send(() => this.#api.approveRun(now.view.run.id, overpaid));
+  }
+
+  async mark(kind: MarkKind, on: string | null): Promise<void> {
+    const now = this.state();
+    if (now.kind !== 'ready') return;
+    await this.send(() => this.#api.markRun(now.view.run.id, kind, on));
   }
 
   async throwAway(): Promise<boolean> {

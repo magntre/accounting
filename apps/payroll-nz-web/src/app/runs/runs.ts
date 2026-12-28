@@ -1,4 +1,4 @@
-import type { runPage, runsPage } from '../../../../payroll-nz/src/views/pay-runs.ts';
+import type { MarkKind, runPage, runsPage } from '../../../../payroll-nz/src/views/pay-runs.ts';
 import { formatDay, formatFigure } from '../../../../../libs/web/src/format.ts';
 import { showHours, type Wire } from '../days.ts';
 
@@ -121,6 +121,8 @@ const refusals: Readonly<Record<string, string>> = {
   not_current: 'This run has been replaced, or a correction of it is waiting. Look again.',
   other_period: 'A run is replaced by one for the same pay cycle and period.',
   would_drop: 'Someone the old run pays is not in the new one, and a run cannot take a pay back yet. The old run stands.',
+  not_approved: 'Only an approved run can be marked. Look again.',
+  future_date: 'Choose today or an earlier day.',
   unanswered: 'Say for each person paid too much what has happened to the money.',
   not_waiting: 'This run no longer waits for approval. Look again.',
   not_a_draft: 'Only a correction that is not approved can be thrown away. Look again.',
@@ -139,4 +141,26 @@ export function payProblem({ code, details, requestId }: Failure): Problem {
   const reasons = details.flatMap(({ value }) => (value === undefined ? [] : [value]));
   if (Object.hasOwn(refusals, reason)) return { problem: refusals[reason]!, reasons };
   return { problem: requestId ? `That did not work. Try again. Reference: ${requestId}` : 'That did not work. Try again.', reasons };
+}
+
+export type { MarkKind };
+
+export const marksOn = ({ marks }: Pick<Run, 'marks'>) => [
+  { kind: 'paid' as const, label: 'Paid on', on: marks.paidOn },
+  { kind: 'filed' as const, label: 'Filed with Inland Revenue on', on: marks.filedOn },
+];
+
+type Told = Pick<Run, 'marks' | 'earlier'> & { readonly run: Pick<Summary, 'approvedBy' | 'payDate'> };
+
+export function paidSaid({ marks, earlier }: Told, day: (date: string) => string): string | null {
+  if (marks.paidOn !== null) return null;
+  if (!earlier.paid) return 'If that run has been paid, pay only what is still to pay.';
+  if (earlier.paid.direct) return `That run was paid on ${day(earlier.paid.on)}. Pay only what is still to pay.`;
+  return `An earlier run of this pay was paid on ${day(earlier.paid.on)}, and the run this one corrects is not marked paid. Check what each person has had before you pay any difference.`;
+}
+
+export function filedSaid({ marks, earlier, run }: Told, day: (date: string) => string): string | null {
+  if (marks.filedOn !== null || !earlier.filed) return null;
+  const approve = run.approvedBy === null ? 'After you approve this correction, amend' : 'Amend';
+  return `This pay day was filed with Inland Revenue on ${day(earlier.filed.on)}. ${approve} that filing in myIR: open the return for pay date ${day(run.payDate)} in your payroll account, and give each person who differs the figures on their payslip below, not the differences. Then record on this correction the day you did it.`;
 }

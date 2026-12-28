@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { again, belowMinimum, calculationOf, changedSaid, money, paidWithoutOvertime, payProblem, reasonSaid, bringUpToDate, changeSaid, correctionNote, settlingSaid, keptSaid, keptOnSlip, standingOf, worked, type Summary } from './runs.ts';
+import { again, belowMinimum, calculationOf, changedSaid, money, paidWithoutOvertime, payProblem, reasonSaid, bringUpToDate, changeSaid, correctionNote, settlingSaid, keptSaid, keptOnSlip, standingOf, worked, filedSaid, marksOn, paidSaid, type Summary } from './runs.ts';
 
 const asked = { frequency: 'weekly', from: '2027-03-01', payDate: '2027-03-10', anniversaryDayInPeriod: false };
 
@@ -91,4 +91,27 @@ test('a correction says what is still to pay and what was paid too much', () => 
     ].map(correctionNote),
     ['calculate', 'in_hand', 'behind'],
   );
+});
+
+const unmarked = { marks: { paidOn: null, filedOn: null }, earlier: { paid: null, filed: null }, run: { approvedBy: null, payDate: '2027-03-10' } };
+const same = (date: string) => date;
+
+test('a correction says to pay only the difference once the run it corrects is marked paid', () => {
+  assert.equal(paidSaid(unmarked, same), 'If that run has been paid, pay only what is still to pay.');
+  const paid = (direct: boolean) => ({ ...unmarked, earlier: { paid: { on: '2027-03-10', direct }, filed: null } });
+  assert.equal(paidSaid(paid(true), same), 'That run was paid on 2027-03-10. Pay only what is still to pay.');
+  assert.match(paidSaid(paid(false), same)!, /^An earlier run of this pay was paid on 2027-03-10, and the run this one corrects is not marked paid\./);
+  assert.equal(paidSaid({ ...paid(true), marks: { paidOn: '2027-03-12', filedOn: null } }, same), null);
+});
+
+test('a correction of a filed pay day says to amend the filing, until it is marked filed itself', () => {
+  assert.equal(filedSaid(unmarked, same), null);
+  const filed = { ...unmarked, earlier: { paid: null, filed: { on: '2027-03-11', direct: true } } };
+  assert.match(filedSaid(filed, same)!, /filed with Inland Revenue on 2027-03-11\. After you approve this correction, amend that filing in myIR/);
+  assert.match(filedSaid({ ...filed, run: { approvedBy: 'Ari', payDate: '2027-03-10' } }, same)!, /11\. Amend that filing/);
+  assert.equal(filedSaid({ ...filed, marks: { paidOn: null, filedOn: '2027-03-12' } }, same), null);
+});
+
+test('an approved run has the two dates to record', () => {
+  assert.deepEqual(marksOn({ marks: { paidOn: '2027-03-10', filedOn: null } }).map(({ kind, on }) => [kind, on]), [['paid', '2027-03-10'], ['filed', null]]);
 });

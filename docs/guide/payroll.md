@@ -64,6 +64,11 @@ cycle for one period, from hours that are approved.
 3. Another owner presses **Approve this run**. If you are the only owner, you
    approve it yourself.
 
+An approved run has **Paid on** and **Filed with Inland Revenue on**. Enter the
+day you paid the people, and the day you filed the pay day, and press
+**Record**. Neither pays or files anything. **Take back** takes back a date
+recorded by mistake; the record of it is kept.
+
 Beside accounting, an approved run can wait there before it is in the books. Its
 page then says so, and accounting's **Summary** says if somebody must act.
 
@@ -185,6 +190,12 @@ To work out the change, open the run.
   correction shows for each person what differs. Someone the approved run paid
   who has no hours or leave left in the period is in it with a pay of nothing.
   **Throw this correction away** removes it and leaves the approved run as it was.
+
+If an earlier run of the same pay is marked paid, the correction says so. If one
+is marked filed, the correction says to
+[amend that filing in myIR](https://www.ird.govt.nz/employing-staff/payday-filing/filing-employment-information-electronically/amend-an-employment-information-return),
+with each person’s new figures rather than the differences. It stops saying so
+once the correction has its own date.
 
 **Still to pay** is what to pay a person on top of what the approved run gave
 them. **Paid too much** is never taken off a later pay. Before you approve, the

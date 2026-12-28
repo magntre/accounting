@@ -333,6 +333,7 @@ under way, for up to `PAYROLL_NZ_WEB_REQUEST_SECONDS`, 30 unless set.
 | `GET api/pay-run?id=` | the run, the employer’s name when it was calculated (`employerName`, or `null`), a payslip for each employment it pays and whom it leaves out |
 | `POST api/pay-runs` with `{"frequency","from","payDate","anniversaryDayInPeriod"}` | 201 `{"id"}` |
 | `POST api/pay-runs/approvals` with `{"id"}`, and for a correction that pays someone less `"overpaid"` | 204 |
+| `POST api/pay-runs/marks` with `{"id","kind","on"}`: `kind` is `paid` or `filed`, and `"on": null` takes the date back. Sending the date that already stands adds nothing, otherwise the last one sent stands. A run that is not approved is refused as `not_approved`, a later day than today as `future_date` | 204 |
 | `POST api/pay-runs/discards` with `{"id"}` of a correction not yet approved | 204: the correction is removed |
 
 Without `day` it is today where the employer is. `before` takes the `next` of the
@@ -642,6 +643,15 @@ approved yet: that draft is removed when it is thrown away or calculated again.
   calculated, gives the same pay. If hours, leave, terms or declarations have
   changed, it is calculated again.
 - Whoever calculated a run does not approve it while another linked user can.
+
+A person with `pay.run` marks an approved run paid or filed with Inland Revenue,
+on a date no later than today where the employer is. Every change is a new row of
+`pay_run_marks`, so a date taken back stays on record. `GET api/pay-run` gives
+the run’s own dates as `marks` and the nearest ones of the approved runs it
+replaces as `earlier`: for `paid` and `filed` each `{"on","direct"}`, or `null`
+where none of them has a date. `direct` says whether the date is of the run it
+corrects and not of an older one. The export of pays has both dates. Payroll only
+keeps the dates: paying and filing belong to the plugins of ADR 0012.
 
 ## The journal of a pay run
 
