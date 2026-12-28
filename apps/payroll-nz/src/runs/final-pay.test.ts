@@ -204,7 +204,7 @@ test('a final pay that cannot be worked out is refused with the reason', () => {
   const variable = { ...older.terms[0]!, workPattern: 'not-specified' };
   assert.match(refusal({ hours: weekHours(june.from, 6) }), /hours or leave after 2026-06-19/);
   assert.match(refusal({ hasUnpaidLeave: true }), /unpaid leave/);
-  assert.match(refusal({ continues: true, hours: [] }), /continues an earlier employment/);
+  assert.match(refusal({ continues: true, hours: [] }), /under an earlier employment/);
   assert.match(refusal({ past: history(june.from, 0) }), /0 earlier pays/);
   assert.match(refusal({ past: history(june.from, 1) }, older, day('2026-06-01')), /worked from 2/);
   assert.match(refusal({ past: history(june.from, 8) }), /does not go back to 2025-06/);
@@ -217,7 +217,7 @@ test('a final pay that cannot be worked out is refused with the reason', () => {
   const overtaken = { openingLeave: opening(50n), earned: [], taken: [{ kind: 'alternative' as const, date: day('2026-05-04') }] };
   assert.match(refusal(overtaken), /more alternative holidays than were earned/);
   const unsettled = { terms: [{ ...variable, dated: newer.starts }], openingLeave: opening(100n), earned: [], hours: [] };
-  assert.match(refusal(unsettled, newer), /say first whether 2026-06-19/);
+  assert.match(refusal(unsettled, newer), /worked\?” for 2026-06-19/);
   const idle = new Map(Array.from({ length: 7 }, (_, back) => [addDays(lastDay, -back), { working: false }] as const));
   assert.match(refusal({ ...unsettled, answers: idle }, newer), /no working day in the last week/);
   const hoarded = {

@@ -72,7 +72,7 @@ export function daysWithoutOvertime({ past, hours, answers }: Employed, lines: r
 export function hoursOfTheDay(employed: Employed, date: CalendarDate, worked?: bigint): bigint | string {
   const hundredths = worked ?? employed.answers.get(date)?.hundredths ?? patternHours(termsAt(employed, date)?.workPattern, date);
   if (hundredths !== undefined) return minutesOf(hundredths);
-  return `${date} would be a working day but the terms set no hours for it: say first what its hours would be`;
+  return `${date} would be a working day but the terms set no hours for it: give its hours under “Would the day have been worked?”`;
 }
 
 export function longerThanADay(date: CalendarDate, minutes: bigint): string | undefined {
@@ -83,7 +83,7 @@ export function dayNotWorked(employed: Employed, date: CalendarDate, minutes: bi
   if (employed.answers.get(date)?.average) return averageOf(employed.past, { starts: employed.starts, switchesOn, from: request.from });
   const overtime = employed.answers.get(date)?.overtimeHundredths ?? 0n;
   if (overtime && !termsAt(employed, date)!.overtimeRateCents) {
-    return `${date} would have had overtime and the terms of that day give no overtime rate: import terms that give one, dated after those on record`;
+    return `${date} would have had overtime and the terms of that day give no overtime rate. If a rate was agreed, ask whoever set up your payroll to add employment terms with it, from a later date than those on record and no later than that day; if the day would not have had overtime, change the answer about that day`;
   }
   const tooLong = longerThanADay(date, minutes + minutesOf(overtime));
   if (tooLong) return tooLong;

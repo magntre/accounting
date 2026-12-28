@@ -27,7 +27,7 @@ export type PastOf = { readonly starts: CalendarDate; readonly switchesOn: Calen
 
 function gap({ opening, openingDays, runs, records }: Past, { starts, switchesOn }: PastOf, since: CalendarDate) {
   if (switchesOn && starts < switchesOn && since < switchesOn) {
-    if (!opening.length) return 'there is no pay from before the switch on record';
+    if (!opening.length) return 'there is no pay from before the switch on record: ask whoever set up your payroll to add it';
     const bare = opening.find(
       (one) =>
         one.periodEnd >= since &&
@@ -35,11 +35,11 @@ function gap({ opening, openingDays, runs, records }: Past, { starts, switchesOn
         one.amountCents > 0n &&
         !openingDays.some((day) => day >= one.periodStart && day <= one.periodEnd),
     );
-    if (bare) return `there are no days of work behind the pay of the period to ${bare.periodEnd}`;
+    if (bare) return `there are no days of work behind the pay of the period to ${bare.periodEnd}: ask whoever set up your payroll to add them`;
   }
   const paid = new Set(runs.flatMap(({ recordIds }) => recordIds));
   const unpaid = records.find(({ id, date }) => date >= since && !paid.has(id));
-  return unpaid && `the hours or leave of ${unpaid.date} are in no approved pay run`;
+  return unpaid && `the hours or leave of ${unpaid.date} are in no approved pay run. If they are still to be paid, approve a run that includes them first; if they are wrong, correct them; otherwise this person cannot be paid here yet`;
 }
 
 function paymentsOf({ opening, runs }: Past): Payment[] {
@@ -71,7 +71,7 @@ export function holidayPayHistory(past: Past, of: PastOf, reaching?: CalendarDat
   const earliest = reaching && reaching > of.starts ? reaching : of.starts;
   const since = reaching && earliest < window ? earliest : window;
   const starts = [...past.opening.map(({ periodStart }) => periodStart), ...past.runs.map(({ periodFrom }) => periodFrom)];
-  const missing = gap(past, of, since) ?? (starts.some((day) => day <= since) ? undefined : `the pay on record does not go back to ${since}`);
+  const missing = gap(past, of, since) ?? (starts.some((day) => day <= since) ? undefined : `the pay on record does not go back to ${since}: ask whoever set up your payroll to add the earlier pay`);
   if (missing) return `holiday pay cannot be worked out: ${missing}`;
   return paymentsOf(past).filter(({ earnedOn }) => earnedOn >= since);
 }

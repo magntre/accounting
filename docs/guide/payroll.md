@@ -147,8 +147,10 @@ A holiday that runs into the next pay period is worked out from the figures of
 its start, and the payslip says the date they are as at. Approve the runs in
 order: the earlier one first.
 
-A run that cannot be worked out says why for each person. It does not yet work
-out the regional anniversary day or pay that is not by the hour.
+A run that cannot be worked out says why for each person, and one such person
+stops the whole run. Where a reason says “This person cannot be paid here yet”,
+the app cannot work their pay out. It does not yet work out the regional
+anniversary day or pay that is not by the hour.
 
 When someone leaves, the run of the period their last day is in works out their
 final pay: alternative holidays and annual holidays not taken, public holidays
