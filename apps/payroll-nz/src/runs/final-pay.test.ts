@@ -200,6 +200,12 @@ test('earlier pays are those paid before this one, without their own lump sums',
   assert.equal(paid({ ...settled, past: { ...past, runs: [bonus, ...past.runs.slice(1)] } }).extraPayRateBasisPoints, 3000n);
 });
 
+test('an earlier pay that stayed salary for tax is taxed on what was paid', () => {
+  const past = history(june.from, 52);
+  const taxed = { ...past.runs[0]!, taxedOrdinaryCents: 9_104_000n };
+  assert.equal(paid({ ...settled, past: { ...past, runs: [taxed, ...past.runs.slice(1)] } }).extraPayRateBasisPoints, 3900n);
+});
+
 test('a final pay that cannot be worked out is refused with the reason', () => {
   const variable = { ...older.terms[0]!, workPattern: 'not-specified' };
   assert.match(refusal({ hours: weekHours(june.from, 6) }), /hours or leave after 2026-06-19/);
