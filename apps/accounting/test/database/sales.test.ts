@@ -1137,7 +1137,7 @@ test('a sent invoice credited and refunded by hand is unchanged when it is deliv
       if (late) {
         assert.deepEqual(await deliver(), { outcome: 'HELD', reason: 'PERIOD_CLOSED' }, key);
         const { content } = (await listHeld(server, tenant)).invoices.find(({ invoiceId }) => invoiceId === key)!;
-        const released = await releaseHeld(server, tenant, key, content, 'late', given, 7, { bookOn: '2026-07-11' });
+        const released = await releaseHeld(server, tenant, key, content, 'late', { by: 'test', now }, 7, { bookOn: '2026-07-11' });
         assert.ok(!('refused' in released) && released.outcome === 'ACCEPTED', JSON.stringify(released));
       } else {
         assert.deepEqual(await deliver(), { outcome: 'ACCEPTED' }, key);
