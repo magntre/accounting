@@ -24,7 +24,6 @@ export const partOf = (tax: bigint, paid: bigint, whole: bigint) => (2n * tax * 
 export const total = ({ lines }: Pick<Invoice, 'lines'>) => sum(lines.map((line) => line.net + line.tax));
 export const credited = ({ lines }: Pick<Invoice, 'lines'>) => sum(lines.map((line) => line.credited));
 export const owing = (invoice: Invoice) => total(invoice) - credited(invoice) - invoice.paid;
-export type Bill = Pick<Invoice, 'number' | 'contact' | 'lines' | 'paid' | 'unbooked'>;
 
 const daysFrom = (from: string) => (Date.parse(lastDay) - Date.parse(from)) / dayLength + 1;
 export const everyDayFrom = (from: string) => Array.from({ length: daysFrom(from) }, (_, chosen) => dayFrom(from, chosen));
@@ -108,4 +107,15 @@ export function dueRange(invoice: Pick<Invoice, 'lines' | 'paid'>) {
   if (!credits && invoice.paid === total(invoice)) return { tax: sum(invoice.lines.map((line) => line.tax)), off: 0n };
   if (!credits && invoice.lines.length === 1) return { tax: partOf(invoice.lines[0]!.tax, invoice.paid, total(invoice)), off: 0n };
   return { tax: gstWithin(invoice.paid), off: BigInt(invoice.lines.length) + credits };
+}
+
+const taxOf = ({ lines }: Pick<Invoice, 'lines'>) => sum(lines.map((line) => line.tax));
+
+export function billDueRange(bill: Invoice) {
+  if (bill.currency === 'NZD') return dueRange(bill);
+  const abroad = dueRange(bill);
+  const [home, whole] = [taxOf(atHome(bill)), taxOf(bill)];
+  if (!abroad.off) return { tax: whole ? partOf(home, abroad.tax, whole) : 0n, off: 0n };
+  const inHome = (amount: bigint) => homeOf(amount, bill.currency, bill.supplied);
+  return { tax: inHome(abroad.tax), off: inHome(abroad.off) + BigInt(bill.lines.length) };
 }

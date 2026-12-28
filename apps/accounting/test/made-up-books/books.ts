@@ -29,6 +29,7 @@ import { answer as ledgerAnswer } from '../outbox.ts';
 import {
   amountOf,
   atHome,
+  billDueRange,
   credited,
   dayFrom,
   dueRange,
@@ -44,7 +45,6 @@ import {
   taxRange,
   thousandthsOn,
   total,
-  type Bill,
   type Currency,
   type Carried,
   type Invoice,
@@ -149,7 +149,7 @@ export async function keep(server: Database, steps: Step[], reached: Reached = n
   const ledger = memoryLedger();
   const invoices: Kept[] = [];
   const payouts: Payout[] = [];
-  const bills: (Bill & { id: string; day: string })[] = [];
+  const bills: (Invoice & { id: string })[] = [];
   const actor = { operator: 'test' };
   let sequence = 0;
   const refusing = new Set<string>();
@@ -270,6 +270,7 @@ export async function keep(server: Database, steps: Step[], reached: Reached = n
     const made = bills.length + 1;
     const id = randomUUID();
     const day = dayFrom(firstDay, step.day);
+    const currency: Currency = step.currency ?? 'NZD';
     const lines = step.amounts.map((given) => {
       const gross = BigInt(given);
       return { net: gross - gstWithin(gross), tax: gstWithin(gross), credited: 0n, credits: 0n };
@@ -279,7 +280,7 @@ export async function keep(server: Database, steps: Step[], reached: Reached = n
       number: `B-${made}`,
       date: day,
       dueDate: null,
-      currency: 'NZD',
+      currency,
       reference: null,
       note: null,
       lines: step.amounts.map((amount) => ({ description: 'Goods', amount, account: codes.costs, taxCode: 'standard_purchase', tax: null })),
@@ -289,7 +290,9 @@ export async function keep(server: Database, steps: Step[], reached: Reached = n
     const asked = { id, revision: drafted.draft.revision, supplyInfo: 'held' as const, anyway: 'made up' };
     const approved = await onOpenDay(day, (when) => approveDraft(server, null, tenant, { ...asked, ...when }, { by: actor, now, maxAgeDays: 4 }), fields.number);
     assert.ok('id' in approved, `${fields.number}: ${JSON.stringify(approved)}`);
-    bills.push({ id, day, number: fields.number, contact: step.contact, lines, paid: 0n, unbooked: Boolean(step.refused) });
+    const unbooked = Boolean(step.refused);
+    bills.push({ id, day, supplied: day, number: fields.number, contact: step.contact, currency, lines, paid: 0n, received: 0n, unbooked });
+    if (currency !== 'NZD') reach('foreign bill');
     if (step.refused) refusing.add(billKey(id));
   };
 
@@ -300,14 +303,19 @@ export async function keep(server: Database, steps: Step[], reached: Reached = n
     const amount = amountOf(left, step.amount);
     const description = `Payment ${++sequence}`;
     const day = dayFrom(bill.day, step.day);
-    const line = await bankLine(day, -amount, description);
-    const part = { document: bill.id, amount: `-${decimal(amount)}` };
+    const spent = homeOf(amount, bill.currency, day);
+    const line = await bankLine(day, -spent, description);
+    const settles = bill.currency === 'NZD' ? undefined : `-${decimal(amount)}`;
+    const part = { document: bill.id, amount: `-${decimal(spent)}`, ...(settles && { settles }) };
     const saved = await onOpenDay(day, (when) => saveCoding(server, tenant, line, [part], { by: actor, now, maxAgeDays: 4, late: when }), description);
     const expected = bill.unbooked ? 'entry_refused' : left === 0n ? 'paid_already' : amount > left ? 'outstanding' : 'saved';
     const answered = 'id' in saved ? 'saved' : 'refused' in saved ? saved.refused[0]!.code : JSON.stringify(saved);
     assert.equal(answered, expected, `${description} of ${amount} with ${left} left on ${bill.number}`);
     reach(`bill ${expected}`);
-    if (expected === 'saved') bill.paid += amount;
+    if (expected !== 'saved') return;
+    bill.paid += amount;
+    bill.received += spent;
+    if (settles) reach('foreign bill paid');
   };
 
   const payOut = async (step: Extract<Step, { kind: 'payout' }>) => {
@@ -520,6 +528,9 @@ export async function keep(server: Database, steps: Step[], reached: Reached = n
     const sum = (of: (invoice: Kept) => bigint) => sumOf(booked, of);
     const onHold = booked.length < invoices.length ? await heldList() : [];
     for (const invoice of invoices) if (invoice.unbooked) await heldItem(invoice, onHold);
+    const entered = bills.filter(({ unbooked }) => !unbooked);
+    const billed = (of: (bill: Invoice) => bigint, only: Currency) => sumOf(entered.filter(({ currency }) => currency === only), of);
+    const billedAbroad = (of: (bill: Invoice) => bigint) => sumOf(entered.filter(({ currency }) => currency !== 'NZD'), of);
     const paidOut = (of: (payout: Payout) => bigint, only?: Currency) =>
       sumOf(payouts.filter(({ currency }) => !only || currency === only), of);
     for (const currency of currencies) {
@@ -528,8 +539,10 @@ export async function keep(server: Database, steps: Step[], reached: Reached = n
       const paid = sum((invoice) => (invoice.currency === currency ? invoice.paid : 0n));
       assert.equal(balance(codes.receivable, currency), owed, `the receivable account in ${currency}`);
       assert.equal(balance(gateways[currency], currency), paid - taken, `the gateway account in ${currency}`);
+      const due = billed((bill) => total(bill) - bill.paid, currency);
+      if (currency !== 'NZD') assert.equal(-balance(codes.payable, currency), due, `the payable account in ${currency}`);
       if (currency === 'NZD') continue;
-      assert.equal(balance(codes.clearing, currency), taken - owed - paid, `the clearing account in ${currency}`);
+      assert.equal(balance(codes.clearing, currency), taken - owed - paid + due, `the clearing account in ${currency}`);
       const [moved] = await inTenant(
         `SELECT coalesce(sum(m.foreign_amount), 0)::text AS foreign, coalesce(sum(m.home_amount), 0)::text AS home
          FROM money_movements m JOIN postings p ON p.tenant_id = m.tenant_id AND p.id = m.posting_id AND p.state = 'booked'
@@ -542,13 +555,14 @@ export async function keep(server: Database, steps: Step[], reached: Reached = n
     const abroad = (of: (invoice: Kept) => bigint) => sum((invoice) => (invoice.currency === 'NZD' ? 0n : of(invoice)));
     const carried = abroad((invoice) => homeOf(total(invoice), invoice.currency, invoice.supplied) - released(invoice));
     const out = paidOut((payout) => payout.value);
-    assert.equal(balance(codes.clearing), carried + abroad(({ received }) => received) - out, 'the clearing account in NZD');
+    const owedAbroad = billedAbroad((bill) => homeOf(total(bill), bill.currency, bill.supplied) - released(bill));
+    assert.equal(balance(codes.clearing), carried + abroad(({ received }) => received) - out - owedAbroad, 'the clearing account in NZD');
     const lost = paidOut((payout) => payout.value - payout.received - payout.feeHome);
-    assert.equal(balance(codes.result), abroad((invoice) => released(invoice) - invoice.received) + lost, 'gains and losses');
-    const entered = bills.filter(({ unbooked }) => !unbooked);
-    const spent = sumOf(entered, ({ paid }) => paid);
+    const dearer = billedAbroad((bill) => bill.received - released(bill));
+    assert.equal(balance(codes.result), abroad((invoice) => released(invoice) - invoice.received) + lost + dearer, 'gains and losses');
+    const spent = sumOf(entered, ({ received }) => received);
     assert.equal(balance(codes.bank), paidOut((payout) => payout.received) - spent, 'the bank account');
-    assert.equal(-balance(codes.payable), sumOf(entered, (bill) => total(bill) - bill.paid), 'the payable account');
+    assert.equal(-balance(codes.payable), billed((bill) => total(bill) - bill.paid, 'NZD'), 'the payable account');
     assert.equal(balance(codes.fees), paidOut((payout) => payout.feeHome), 'what the gateways kept');
 
     const report = await owed(server, ledger, tenant, lastDay);
@@ -570,12 +584,16 @@ export async function keep(server: Database, steps: Step[], reached: Reached = n
 
     const unentered = new Set(bills.filter(({ unbooked }) => unbooked).map(({ number }) => number));
     const owedTo = report.payable.contacts.flatMap(({ name, documents }) => documents.map((document) => ({ name, ...document })));
-    const listedBills = owedTo.filter(({ number }) => !unentered.has(number)).map(({ name, number, owing }) => `${name} ${number} ${owing.amount}`);
+    const listedBills = owedTo.filter(({ number }) => !unentered.has(number)).map(({ name, number, owing }) => `${name} ${number} ${owing.currency} ${owing.amount}`);
     const openBills = entered.filter((bill) => total(bill) !== bill.paid);
-    const wantedBills = openBills.map((bill) => `Supplier ${bill.contact} ${bill.number} ${total(bill) - bill.paid}`);
+    const wantedBills = openBills.map((bill) => `Supplier ${bill.contact} ${bill.number} ${bill.currency} ${total(bill) - bill.paid}`);
     assert.deepEqual(listedBills.sort(), wantedBills.sort(), 'what suppliers are owed');
-    const notEntered = sumOf(owedTo.filter(({ number }) => unentered.has(number)), ({ owing }) => BigInt(owing.amount));
-    assert.equal(BigInt(report.payable.control.find((row) => row.currency === 'NZD')?.difference.amount ?? '0'), -notEntered, 'the payable control differs only by bills not booked');
+    const listedUnentered = owedTo.filter(({ number }) => unentered.has(number));
+    for (const currency of currencies) {
+      const notEntered = sumOf(listedUnentered, ({ owing }) => (owing.currency === currency ? BigInt(owing.amount) : 0n));
+      const reported: bigint = BigInt(report.payable.control.find((row) => row.currency === currency)?.difference.amount ?? '0');
+      assert.equal(reported, -notEntered, `the ${currency} payable control differs only by bills not booked`);
+    }
 
     const due = await inTenant(`SELECT c.number, coalesce(sum(coalesce(d.home_tax, d.tax)), 0)::text AS tax FROM documents c
       JOIN tax_rows t ON t.tenant_id = c.tenant_id AND t.document_id = c.id
@@ -603,15 +621,16 @@ export async function keep(server: Database, steps: Step[], reached: Reached = n
       const pending = -(waiting.find(({ number }) => number === bill.number)?.tax ?? 0n);
       const near = (given: bigint, { tax, off }: { tax: bigint; off: bigint }, what: string) =>
         assert.ok(given >= tax - off && given <= tax + off, `${what} of ${bill.number} is ${given}, not ${tax} within ${off}`);
-      near(fallen, dueRange(bill), 'the GST claimed');
+      const home = atHome(bill);
+      near(fallen, billDueRange(bill), 'the GST claimed');
       if (bill.unbooked) continue;
-      near(fallen + pending, taxRange(bill), 'the GST of the bill');
+      near(fallen + pending, taxRange(home), 'the GST of the bill');
       claimed += fallen;
       unclaimed += pending;
     }
     assert.equal(-balance(codes.tax), allDue - claimed, 'the GST account');
     assert.equal(-balance(codes.pending), allWaiting - unclaimed, 'the unpaid GST account');
-    assert.equal(balance(codes.costs), sumOf(entered, (bill) => sumOf(bill.lines, ({ net }) => net)), 'the cost account');
+    assert.equal(balance(codes.costs), sumOf(entered, (bill) => sumOf(atHome({ ...bill, paid: 0n }).lines, ({ net }) => net)), 'the cost account');
     const gross = sum((invoice) => homeOf(total(invoice), invoice.currency, invoice.supplied) - credited(invoice));
     assert.equal(-balance(codes.sales), gross - allDue - allWaiting, 'the sales account');
   };
