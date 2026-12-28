@@ -38,6 +38,13 @@ test('the first account is shown, older lines are added, and choosing starts aga
   assert.deepEqual(ids(lines), ['two']);
 });
 
+test('asking for every line before the accounts have answered still shows the account', async () => {
+  const { lines } = store(served);
+  const first = lines.load();
+  await Promise.all([first, lines.showOnlyOpen(false)]);
+  assert.deepEqual([ready(lines).account?.id, ids(lines)], ['one', ['one']]);
+});
+
 test('a followed line is asked for once, and marked', async () => {
   const { lines, paths } = store(served, 'two', 'x1');
   await lines.load();
