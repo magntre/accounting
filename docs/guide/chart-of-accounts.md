@@ -128,8 +128,11 @@ credit note entered before, if the books refused it and you book it again.
 
 The page says why an account stays in use. Change that first:
 
-- it has a role, or it is a bank account;
-- money from a payment gateway, or a pay run, is booked to it;
+- the books need it for something, such as sales or GST. While nothing is
+  booked to it, you can choose another account under **Accounts the books need**;
+- it is a bank account, or money from a payment gateway is booked to it;
+- pay runs book to it: choose another account on **Settings**, **Payroll
+  accounts**;
 - a repeating bill names it;
 - a bill or an invoice not yet approved names it;
 - a typed [year-end line](reports.md) names it: remove the line.

@@ -1,9 +1,12 @@
+import { accountRoles, isAccountRole } from '../../../../../libs/api/src/account-roles.ts';
 import type { ErrorDetail } from '../../../../../libs/api/src/errors.ts';
 import type { Balance } from '../../../../../libs/api/src/routes.ts';
 import type { ApiError } from '../api.ts';
 import { money } from '../documents/documents-view.ts';
 import type { Imported } from './books-api.ts';
 import { describe, fileProblem, type Words } from './file-texts.ts';
+import { payLabels } from './pay-accounts-texts.ts';
+import type { PayrollRole } from './pay-accounts-api.ts';
 
 const count = (number: number, word: string) => `${number} ${word}${number === 1 ? '' : 's'}`;
 
@@ -26,19 +29,24 @@ export function stopQuestion({ code, name }: { code: string; name: string }, bal
 }
 
 const holding: Readonly<Record<string, (value: string) => string>> = {
-  held_role: (role) => `it has the role "${role.replaceAll('_', ' ')}"`,
+  held_role: (role) => (isAccountRole(role) ? `the books need it for ${accountRoles[role].account.replace(/^an account for /, '')}` : 'the books book money from a payment gateway to it'),
   held_bank: () => 'it is a bank account',
   held_gateway: (gateway) => `money from ${gateway} is booked to it`,
-  held_payroll: (role) => `pay runs book to it as "${role.replaceAll('_', ' ')}"`,
+  held_payroll: (role) => `pay runs book to it as "${payLabels[role as PayrollRole]}"`,
   held_repeating: (supplier) => `a repeating bill of ${supplier} names it`,
   held_bill_draft: () => 'a bill not yet approved names it',
   held_invoice_draft: () => 'an invoice not yet approved names it',
   held_year_end: () => 'a typed year-end line names it',
 };
 
+const freeing: Readonly<Record<string, (value: string) => string>> = {
+  held_role: (role) => (isAccountRole(role) ? ' While nothing is booked to it, you can choose another account for that under Accounts the books need.' : ''),
+  held_payroll: () => ' Choose another account for that on Settings, Payroll accounts first.',
+};
+
 export function useProblem(error: ApiError): string {
   const detail = error.details[0];
-  if (detail && Object.hasOwn(holding, detail.code)) return `It stays in use: ${holding[detail.code]!(detail.value ?? '')}.`;
+  if (detail && Object.hasOwn(holding, detail.code)) return `It stays in use: ${holding[detail.code]!(detail.value ?? '')}.${freeing[detail.code]?.(detail.value ?? '') ?? ''}`;
   if (error.status === 403) return 'You are not allowed to change the chart.';
   if (error.retryable) return 'We could not tell whether it was saved. Look at the list, then try again.';
   return `It was not saved.${error.requestId && ` Reference: ${error.requestId}`}`;
