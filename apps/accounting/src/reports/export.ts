@@ -325,9 +325,10 @@ const toLookAt = {
   credited: 'money came back or was moved out of this account: check the box',
   earlier_reversed: 'an entry of an earlier year was reversed on this account in this one: check the box',
   other_currency: 'entries on this account in another currency are not in its box',
-  opened_in_year: 'the books start inside the year: income and expenses before that are not here, and additions, dividends and drawings are not filled',
-  opened_with_figures: 'the books start inside the year: the opening balances hold income and expenses from before that, so do not add those again, and additions, dividends and drawings are not filled',
-  imported_year: 'the year holds imported figures: additions, dividends and drawings are not filled',
+  opened_in_year: 'the books start inside the year: income and expenses before that are not here, and additions, dividends and drawings are not filled from the books',
+  opened_with_figures: 'the books start inside the year: the opening balances hold income and expenses from before that, so do not add those again, and additions, dividends and drawings are not filled from the books',
+  imported_year: 'the year holds imported figures: additions, dividends and drawings are not filled from the books',
+  exceptional: 'an exceptional item takes more out of this account than it holds, or the account has left the boxes',
   not_depreciated: 'no depreciation is booked on this fixed asset in this year',
   no_closing_value: 'foreign balances could not be valued at the end of the year',
   closing_value_later: 'foreign balances are valued at the end of the year once it has ended',
@@ -355,8 +356,9 @@ export function yearEndCsv(report: YearEnd): string {
       ...boxes.flatMap((box) => {
         const row = (code: string, account: string, value: Money | null, said: string): Cell[] =>
           [report.form.name, box.box, box.name, code, account, currency, amount(value), said];
-        const filled = box.amount ? note : 'not filled from the books: not zero';
-        return [...box.accounts.map((held) => row(held.code, held.name, held.amount, note)), row('', 'Box total', box.amount, filled)];
+        const said = box.typed ? ['typed by hand', note].filter(Boolean).join('; ') : note;
+        const filled = box.amount ? said : 'not filled from the books: not zero';
+        return [...box.accounts.map((held) => row(held.code, held.name, held.amount, said)), row('', 'Box total', box.amount, filled)];
       }),
       ...(report.foreign ?? []).map((held) => [
         'foreign balance',

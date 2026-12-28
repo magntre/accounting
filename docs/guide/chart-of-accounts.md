@@ -114,7 +114,8 @@ The page says why an account stays in use. Change that first:
 - it has a role, or it is a bank account;
 - money from a payment gateway, or a pay run, is booked to it;
 - a repeating bill names it;
-- a bill or an invoice not yet approved names it.
+- a bill or an invoice not yet approved names it;
+- a typed [year-end line](reports.md) names it: remove the line.
 
 **Use again** takes an account back. Importing a chart does not: the page says
 how many accounts in the file are not in use.

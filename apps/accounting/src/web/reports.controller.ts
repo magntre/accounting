@@ -12,6 +12,7 @@ import {
   type TaxAccountCheck,
   type TrialBalance,
   type YearEnd,
+  type YearEndLine,
 } from '../../../../libs/api/src/routes.ts';
 import { Database } from '../database/database.ts';
 import type { RateSettings } from '../fx/settings.ts';
@@ -25,6 +26,7 @@ import { owedSummary } from '../reports/owed-summary.ts';
 import { reportLineAccounts, setReportLine } from '../reports/lines.ts';
 import { profitAndLoss } from '../reports/profit-and-loss.ts';
 import { yearEndPack } from '../reports/year-end.ts';
+import { addTypedLine, removeTypedLine } from '../reports/year-end-typed.ts';
 import { accountLines, trialBalance, type LinesAsked } from '../reports/reports.ts';
 import type { Reads } from '../reports/trial-balance.ts';
 import { taxAccountCheck } from '../tax/account-check.ts';
@@ -34,6 +36,7 @@ import { Needs } from './needs.ts';
 import { ratesConfigured } from './rates.controller.ts';
 import {
   changeReportLines,
+  changeYearEnd,
   exportAccountLines,
   exportBalanceSheet,
   exportYearEnd,
@@ -204,6 +207,27 @@ export class ReportsController {
     const { code, line } = (body ?? {}) as Params;
     const chosen: ReportLineChoice = { code: text(code), line: line === null ? null : text(line) };
     return answered(await setReportLine(this.#database, tenant, chosen, { by: { user }, now: new Date() }));
+  }
+
+  @Post(routes.yearEndLines)
+  @HttpCode(200)
+  @Needs(changeYearEnd)
+  async addYearEndLine(@Req() request: SignedInRequest, @Body() body: unknown): Promise<YearEndLine> {
+    const { tenant, user } = request.session!;
+    const { id, to, box, label, amount, account } = (body ?? {}) as Params;
+    const line = { id: text(id), to: asDate(to), box: text(box), label: text(label), amount: text(amount), ...(account !== undefined && { account: text(account) }) };
+    const now = new Date();
+    const pack = (year: string) => this.#read((ledger) => yearEndPack(this.#database, ledger, tenant, { to: year, maxAgeDays: this.#rates.maxAgeDays, now }));
+    return answered(await addTypedLine(this.#database, tenant, line, { by: { user }, now, pack }));
+  }
+
+  @Post(routes.yearEndLineRemovals)
+  @HttpCode(200)
+  @Needs(changeYearEnd)
+  async removeYearEndLine(@Req() request: SignedInRequest, @Body() body: unknown): Promise<{ changed: boolean }> {
+    const { tenant, user } = request.session!;
+    const { id } = (body ?? {}) as Params;
+    return answered(await removeTypedLine(this.#database, tenant, text(id), { by: { user }, now: new Date() }));
   }
 
   @Get(routes.profitAndLoss)

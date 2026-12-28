@@ -400,6 +400,8 @@ test('every route is listed with its permission', () => {
     ['GET /api/reports/general-ledger/export', 'reports.general_ledger.export'],
     ['GET /api/reports/lines', 'reports.lines.read'],
     ['POST /api/reports/lines', 'reports.lines.update'],
+    ['POST /api/reports/year-end/lines', 'reports.year_end.update'],
+    ['POST /api/reports/year-end/lines/remove', 'reports.year_end.update'],
     ['GET /api/reports/profit-and-loss', 'reports.profit_and_loss.read'],
     ['GET /api/reports/profit-and-loss/export', 'reports.profit_and_loss.export'],
     ['GET /api/reports/balance-sheet', 'reports.balance_sheet.read'],

@@ -23,6 +23,8 @@ export const exportedTables = [
   'bank_matches',
   'bank_pending',
   'bank_transfers',
+  'year_end_lines',
+  'year_end_removals',
   'bank_uploads',
   'bill_drafts',
   'bill_repeats',
