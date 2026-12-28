@@ -2,6 +2,7 @@ import { afterNextRender, Component, ElementRef, inject, Injector, signal } from
 import { RouterLink } from '@angular/router';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { API } from '../services.ts';
+import { AddAccountComponent } from './add-account.component.ts';
 import { ChartAccountsComponent } from './chart-accounts.component.ts';
 import { ChartStore } from './chart-state.ts';
 import { changes, importLabel, problem, rowProblem, summary } from './chart-texts.ts';
@@ -12,7 +13,7 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 
 @Component({
   selector: 'app-chart',
-  imports: [ChartAccountsComponent, ChartRolesComponent, NoticeComponent, PageComponent, RouterLink],
+  imports: [AddAccountComponent, ChartAccountsComponent, ChartRolesComponent, NoticeComponent, PageComponent, RouterLink],
   template: `
     @let now = store.list();
     @let step = store.importing();
@@ -30,7 +31,10 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
         <p><button type="button" (click)="store.load()">Try again</button></p>
       } @else {
         @if (!now.accounts.length) {
-          <p>No accounts yet. Import a chart to start.</p>
+          <p>No accounts yet. Add one, or import a chart to start.</p>
+        }
+        @if (session.may('accounts.import')) {
+          <app-add-account (added)="store.refresh()" />
         }
         <details #panel [open]="opened() ?? !own(now.accounts).length" (toggle)="opened.set(panel.open)">
           <summary>Import a chart</summary>

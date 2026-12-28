@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ApiError } from '../api.ts';
-import { importLabel, listCaption, problem, rowProblem, stopQuestion, summary, useProblem } from './chart-texts.ts';
+import { accountProblem, importLabel, listCaption, problem, rowProblem, stopQuestion, summary, useProblem } from './chart-texts.ts';
 
 test('a check says what an import would do', () => {
   assert.equal(summary({ added: 1, renamed: 1, unchanged: 0 }), '1 new account, 1 renamed, 0 unchanged.');
@@ -52,4 +52,11 @@ test('the question before stopping says the balance, and a refusal says what hol
   const held = new ApiError(400, 'refused', 'r', [{ code: 'held_role', value: 'fx_gain' }]);
   assert.equal(useProblem(held), 'It stays in use: it has the role "fx gain".');
   assert.equal(summary({ added: 0, renamed: 0, unchanged: 3, stopped: 1 }), '0 new accounts, 0 renamed, 3 unchanged. 1 account in the file is not in use, and stays so.');
+});
+
+test('a refused add or rename says which part, and why a type stays', () => {
+  const refusal = (...codes: string[]) => accountProblem(new ApiError(409, 'conflict', '', codes.map((code) => ({ code }))));
+  assert.equal(refusal('code_taken'), 'Another account already has this code.');
+  assert.match(refusal('type_booked'), /something is already booked/);
+  assert.equal(refusal('type_held', 'held_bank'), 'The type stays while it is a bank account. The name can still change.');
 });

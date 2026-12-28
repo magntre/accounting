@@ -28,7 +28,7 @@ export function heldBy({ role, bank, gateway, payroll, repeating, billDraft, inv
   if (invoiceDraft) return held('held_invoice_draft', 'an invoice not yet approved names it');
 }
 
-const holders = `SELECT a.id, a.role, a.stopped_at IS NOT NULL AS stopped,
+export const holders = `SELECT a.id, a.role, a.stopped_at IS NOT NULL AS stopped,
   EXISTS (SELECT FROM bank_accounts b WHERE b.tenant_id = a.tenant_id AND b.account_id = a.id) AS bank,
   (SELECT g.gateway FROM (SELECT DISTINCT ON (gateway, currency) gateway, account_id FROM gateways
      WHERE tenant_id = $1 ORDER BY gateway, currency, seq DESC) g WHERE g.account_id = a.id LIMIT 1) AS gateway,

@@ -274,6 +274,9 @@ test('every route is listed with its permission', () => {
     ['GET /api/accounts/roles', 'accounts.read'],
     ['POST /api/accounts/roles', 'accounts.roles.update'],
     ['POST /api/accounts/import', 'accounts.import'],
+    ['POST /api/accounts/offer', 'accounts.import'],
+    ['POST /api/accounts/add', 'accounts.import'],
+    ['POST /api/accounts/change', 'accounts.import'],
     ['POST /api/accounts/starter', 'accounts.import'],
     ['GET /api/opening', 'opening.read'],
     ['POST /api/opening/gst', 'opening.book'],
@@ -445,6 +448,14 @@ test('every route is listed with its permission', () => {
     ['GET /api/summary/layout', 'summary.layout.read'],
     ['POST /api/summary/layout', 'summary.layout.write'],
   ]);
+});
+
+test('adding and changing an account take texts only', async () => {
+  const bodies = [['add', '{"code":1,"name":"Fees","type":"expense"}'], ['add', '{"code":"1","name":"Fees","type":"expense","reportLine":2}'], ['change', '{"code":"1","name":"Fees"}'], ['offer', '{}']];
+  for (const [asked, [route, body]] of bodies.entries()) {
+    const own = { ...json, cookie: `__Host-session=${`account${asked}`.padEnd(43, '_')}` };
+    assert.deepEqual(codeOf(await send('POST', `/api/accounts/${route}`, own, body)), [400, 'bad_request'], body);
+  }
 });
 
 test('refused codes are dismissed up to a time, written as the server writes times', async () => {

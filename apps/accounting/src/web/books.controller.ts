@@ -1,10 +1,11 @@
 import { Body, Controller, Get, HttpCode, Inject, Post, Query, Req } from '@nestjs/common';
 import { accountRoles, isAccountRole } from '../../../../libs/api/src/account-roles.ts';
-import { isGstSource, routes, type AccountRoleChosen, type AccountRoles, type Accounts, type AccountUsed, type Imported, type Opening, type OpeningPlan, type StarterAdded, type WaitingPostings } from '../../../../libs/api/src/routes.ts';
+import { isGstSource, routes, type AccountAdded, type AccountChanged, type AccountOffer, type AccountRoleChosen, type AccountRoles, type Accounts, type AccountUsed, type Imported, type Opening, type OpeningPlan, type StarterAdded, type WaitingPostings } from '../../../../libs/api/src/routes.ts';
 import { importAccounts } from '../books/import-accounts.ts';
 import { addStarterChart, isStarterKind } from '../books/starter-chart.ts';
 import { delivered, submitOpening, type Send } from '../books/submit-opening.ts';
 import { setInUse } from '../books/account-use.ts';
+import { addAccount, changeAccount, offerAccount } from '../books/own-account.ts';
 import { listAccounts, openingEntry } from '../books/views.ts';
 import { openingGstMoved, takeBackOpeningGst } from '../documents/opening-gst-back.ts';
 import { openingGstView, saveOpeningGst } from '../documents/opening-gst.ts';
@@ -33,6 +34,12 @@ export function flag(value: unknown = 'false'): boolean {
 export function file(body: unknown): Buffer {
   if (!Buffer.isBuffer(body)) throw new ApiError('unsupported_media_type');
   return body;
+}
+
+function texts<Key extends string>(body: unknown, ...keys: Key[]): Record<Key, string> {
+  const given = (body ?? {}) as Record<string, unknown>;
+  if (keys.some((key) => typeof given[key] !== 'string')) throw new ApiError('bad_request');
+  return Object.fromEntries(keys.map((key) => [key, given[key]])) as Record<Key, string>;
 }
 
 @Controller()
@@ -104,6 +111,38 @@ export class BooksController {
     const { tenant, user } = request.session!;
     const options = { by: { user }, dryRun: flag(query.dryRun) };
     const done = await importAccounts(this.#database, tenant, file(body), options);
+    if ('refused' in done) throw rejected(done);
+    return done;
+  }
+
+  @Post(routes.accountsOffer)
+  @HttpCode(200)
+  @Needs(importChart)
+  async offer(@Req() request: SignedInRequest, @Body() body: unknown): Promise<AccountOffer> {
+    const done = await offerAccount(this.#database, request.session!.tenant, texts(body, 'name', 'type'));
+    if ('refused' in done) throw rejected(done);
+    return done;
+  }
+
+  @Post(routes.accountsAdd)
+  @HttpCode(200)
+  @Needs(importChart)
+  async add(@Req() request: SignedInRequest, @Body() body: unknown): Promise<AccountAdded> {
+    const { tenant, user } = request.session!;
+    const { reportLine = null } = (body ?? {}) as Record<string, unknown>;
+    if (reportLine !== null && typeof reportLine !== 'string') throw new ApiError('bad_request');
+    const asked = { ...texts(body, 'code', 'name', 'type'), reportLine };
+    const done = await addAccount(this.#database, tenant, asked, { by: { user }, now: new Date() });
+    if ('refused' in done) throw rejected(done);
+    return done;
+  }
+
+  @Post(routes.accountsChange)
+  @HttpCode(200)
+  @Needs(importChart)
+  async change(@Req() request: SignedInRequest, @Body() body: unknown): Promise<AccountChanged> {
+    const { tenant, user } = request.session!;
+    const done = await changeAccount(this.#database, tenant, texts(body, 'code', 'name', 'type'), { by: { user }, now: new Date() });
     if ('refused' in done) throw rejected(done);
     return done;
   }
