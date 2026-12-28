@@ -75,8 +75,8 @@ export function accountCheckView(check: TaxAccountCheck) {
     .filter((row) => row.amount.currency === check.balance.currency)
     .reduce((sum, row) => sum + BigInt(row.amount.amount), 0n);
   const next = check.bookedLater
-    ? 'Something booked after a lock may explain it: see Booked after a lock below.'
-    : 'An administrator has to look at it.';
+    ? 'Something booked after the books were closed may explain it: see Booked after the books were closed below.'
+    : 'The person who runs the server has to look at it.';
   const off = check.returns
     .filter((row) => !zero(row.difference))
     .map((row) => {

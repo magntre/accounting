@@ -41,7 +41,7 @@ import { ChartLinkComponent } from '../chart-link.component.ts';
           @if (coding.state === 'pending') {
             <p class="muted">On its way to the ledger. It can be taken back once it is booked.</p>
           } @else if (coding.state === 'conflicted') {
-            <app-notice wrong>Not booked: the ledger already holds a different booking. An administrator has to sort this out.</app-notice>
+            <app-notice wrong>Not booked: the ledger already holds a different booking. Tell the person who runs the server.</app-notice>
           } @else if (!coding.undo) {
             <p class="muted">Taking it back books the opposite entry. Nothing is removed, and the line can then be coded again.</p>
           } @else if (coding.undo.state === 'pending') {
@@ -49,7 +49,7 @@ import { ChartLinkComponent } from '../chart-link.component.ts';
           } @else if (coding.undo.state === 'refused') {
             <app-notice wrong>{{ notTakenBack(coding.undo.refusal) }}</app-notice>
           } @else {
-            <app-notice wrong>Not taken back: the ledger already holds a different booking. An administrator has to sort this out.</app-notice>
+            <app-notice wrong>Not taken back: the ledger already holds a different booking. Tell the person who runs the server.</app-notice>
           }
         </div>
         @if (recorded()) {

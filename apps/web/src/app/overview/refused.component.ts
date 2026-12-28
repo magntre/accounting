@@ -10,7 +10,7 @@ import { refusedBookings, type RefusedBooking } from './figures-api.ts';
   selector: 'app-refused-bookings',
   imports: [NoticeComponent, PageComponent, RouterLink],
   template: `
-    <app-page heading="Refused bookings">
+    <app-page heading="Bookings the books refused">
       <a back routerLink="/overview/summary"><span aria-hidden="true">‹</span> Summary</a>
       @if (refused.value()?.bookings?.length) {
         <p say>These are not in the books.</p>

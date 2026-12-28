@@ -84,8 +84,8 @@ test('each refusal says what to do', () => {
 });
 
 test('refused codes are counted with their last time, and a key is read in fours', () => {
-  assert.match(refusedWords({ count: 1, last: '2026-07-01T02:30:00Z' }, 'Pacific/Auckland', 2026), /^1 wrong code was typed in for your account, the last on 1 Jul at 2:30 pm\./);
-  assert.match(refusedWords({ count: 1, last: '2026-07-01T02:30:00Z' }, 'UTC', 2027), /on 1 Jul 2026 at /);
+  assert.match(refusedWords({ count: 1, last: '2026-07-01T02:30:00Z' }, 'Pacific/Auckland'), /^1 wrong code was typed in for your account, the last on 1 Jul 2026 at 2:30 pm\./);
+  assert.match(refusedWords({ count: 1, last: '2026-07-01T02:30:00Z' }, 'UTC'), /on 1 Jul 2026 at /);
   assert.match(refusedWords({ count: 5, last: '2026-07-01T02:30:00Z' }, 'UTC'), /^5 wrong codes were /);
   assert.equal(grouped('ABCDEFGHIJ'), 'ABCD EFGH IJ');
 });

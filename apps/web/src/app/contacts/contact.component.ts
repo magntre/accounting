@@ -138,7 +138,7 @@ export class ContactComponent {
       { label: 'Email', value: email },
       { label: 'Address', value: addressLines.join('\n') },
       { label: 'Country', value: country },
-      { label: 'Tax number', value: taxNumber },
+      { label: 'GST or tax number', value: taxNumber },
     ].filter((detail) => detail.value);
   });
 

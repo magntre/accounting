@@ -25,10 +25,12 @@ const reasons: Record<string, string> = {
   CHANGED: 'It was changed after it was booked. The books still hold the first version. If only its total went down, enter a credit note for the difference on the invoice, unless it is there already, then Dismiss this.',
   DISMISSED_BEFORE: 'You left an earlier copy of this invoice out of the books. Book it only if this sale is not in your books yet, for example from a bank line.',
   PERIOD_CLOSED: 'It is dated in a closed period.',
-  LEDGER_REFUSED: 'The ledger refused it, so it is not booked yet and its payments wait. The reason is on the Refused bookings page. Once that is put right, press Try to book it.',
+  LEDGER_REFUSED: 'The ledger refused it, so it is not booked yet and its payments wait. The reason is on the Bookings the books refused page. Once that is put right, press Try to book it.',
 };
 
 export const reasonWords = (reason: string): string => (Object.hasOwn(reasons, reason) ? reasons[reason]! : `The books do not take it. Tell the person who runs the server this code: ${reason}.`);
+
+export const dismissWords = 'Dismissing it books nothing: what is already in your books stays as it is. If it was never booked, it is left out of them, and no later copy of it is booked by itself.';
 
 export const alikeWords = (numbers: readonly string[], own: string) =>
   `Check first: open invoice ${numbers.join(', ')} has the same customer and amount, or almost the same number. If it is this sale, ask the person who runs the server to give it the number ${own} and the amount still owing, then press the button here.`;
@@ -45,10 +47,10 @@ const some = (names: readonly string[]) => names.join(', ');
 export function batchWords(booked: readonly string[], held: readonly string[], gone: readonly string[], day: string | null, stopped: string | null, untried: readonly string[], matched: readonly string[] = []): string {
   const on = day === null ? '' : ` on ${day}`;
   const said = [
-    booked.length ? `Taken into the books${on}: ${some(booked)}.` : matched.length ? '' : 'Nothing was taken into the books.',
+    booked.length ? `Booked${on}: ${some(booked)}.` : matched.length ? '' : 'Nothing was booked.',
     matched.length ? `Matched to open invoices already entered, with no sale booked again: ${some(matched)}.` : '',
     held.length ? `Still held: ${some(held)}.` : '',
-    gone.length ? `Already taken into the books or dismissed: ${some(gone)}.` : '',
+    gone.length ? `Already booked or dismissed: ${some(gone)}.` : '',
     stopped ?? '',
     untried.length ? `Not tried: ${some(untried)}.` : '',
   ];

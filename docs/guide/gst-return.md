@@ -47,7 +47,7 @@ choose what it says to see that line.
 Box 9, adjustments, holds GST you give back because a
 [supplier's credit note](credit-notes.md#a-suppliers-credit-note) left less on a
 bill than you had claimed. It also holds an adjustment you type yourself, such as
-for entertainment, with the reason you give: ask whoever runs your books to
+for entertainment, with the reason you give: ask the person who runs the server to
 [record it as a journal](../operator/journals.md).
 
 If such a credit moved money you had paid from one line of a bill to another, the

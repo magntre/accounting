@@ -31,7 +31,7 @@ import type { Problem, Typed } from './contact-state.ts';
         <input #country maxlength="2" autocomplete="off" [value]="was?.country ?? ''" />
       </label>
       <label>
-        Tax number
+        GST or tax number
         <input #taxNumber maxlength="30" autocomplete="off" [value]="was?.taxNumber ?? ''" />
       </label>
       @if (wrong) {

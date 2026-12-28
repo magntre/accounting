@@ -62,7 +62,7 @@ export const pageRoutes: Routes = [
   },
   {
     path: 'overview/refused',
-    title: titled('Refused bookings'),
+    title: titled('Bookings the books refused'),
     loadComponent: () => import('./overview/refused.component.ts').then((file) => file.RefusedBookingsComponent),
   },
   {

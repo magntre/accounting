@@ -15,7 +15,7 @@ const refusals: Readonly<Record<string, string>> = {
   file_type: 'This is not a PDF, JPEG or PNG file.',
   unsupported_media_type: 'This is not a PDF, JPEG or PNG file.',
   file_empty: 'The file is empty.',
-  file_quota: 'There is no room left for files. Ask whoever runs this system for more.',
+  file_quota: 'There is no room left for files. Ask the person who runs the server for more.',
   too_large: 'The file is over 20 MB.',
 };
 
@@ -31,7 +31,7 @@ export function unfit(file: Pick<File, 'type' | 'size'>): string {
 }
 
 function refusal(error: ApiError, noun: Holder['noun']): string {
-  if (error.status === 403) return `You do not have permission to change the files on ${noun === 'invoice' ? 'an' : 'a'} ${noun}. An administrator can give it.`;
+  if (error.status === 403) return `You do not have permission to change the files on ${noun === 'invoice' ? 'an' : 'a'} ${noun}. Ask an owner of the books.`;
   if (error.status === 404) return `That ${noun} or file is no longer there.`;
   if (error.status === 429) return 'Other files are being attached. Try again in a moment.';
   const known = [error.code, ...error.details.map(({ code }) => code)].find((code) => Object.hasOwn(refusals, code));

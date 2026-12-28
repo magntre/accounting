@@ -63,7 +63,7 @@ test('large figures stay exact, and what is missing from them or closed is said'
     2,
   );
   assert.equal(view.total, 'In all, a gain of 9,007,199,254,740,993.01 NZD against what was booked, at these rates.');
-  assert.deepEqual(view.warnings, ['1 booking refused by the ledger is not in these figures. See Refused bookings, from Summary.']);
+  assert.deepEqual(view.warnings, ['1 booking refused by the ledger is not in these figures. See Bookings the books refused, from Summary.']);
   assert.match(view.closed, /closed through 31 Mar 2026/);
 });
 

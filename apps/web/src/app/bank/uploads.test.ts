@@ -28,7 +28,7 @@ test('only a file with nothing coded and not removed yet can be removed', () => 
   assert.deepEqual(
     rows.map((row) => [row.removable, row.note]),
     [
-      [false, 'To remove it, first undo its coded lines.'],
+      [false, 'To remove it, first take back its coded lines.'],
       [false, ''],
       [false, 'Removed 14 Mar'],
     ],
@@ -36,7 +36,7 @@ test('only a file with nothing coded and not removed yet can be removed', () => 
 });
 
 test('a refusal is said in words, and a lost answer is not called a failure', () => {
-  assert.equal(removalProblem(new ApiError(409, 'conflict', '', [{ code: 'coded' }])), 'Nothing was removed. Some of its lines are coded. Undo them on Lines to code first.');
+  assert.equal(removalProblem(new ApiError(409, 'conflict', '', [{ code: 'coded' }])), 'Nothing was removed. Some of its lines are coded. Take them back on Lines to code first.');
   assert.match(removalProblem(new ApiError(0, 'unreachable', '')), /could not tell whether/);
   assert.match(removalProblem(new ApiError(403, 'forbidden', '')), /permission/);
   assert.equal(removalProblem(new ApiError(400, 'refused', '', [{ code: 'no_upload' }])), 'It was removed already.');

@@ -12,7 +12,7 @@ test('a check says what an import would do', () => {
 test('a refused row says where and what to do, and never repeats the code of an unknown problem', () => {
   assert.equal(rowProblem({ code: 'bad_type', row: 3, column: 'type' }), 'Row 3, type: Use asset, liability, equity, income or expense.');
   assert.equal(rowProblem({ code: 'field_count', row: 4 }), 'Row 4: This row does not have three fields.');
-  assert.equal(rowProblem({ code: 'no_books' }), 'The books are not set up yet. An administrator runs setup first.');
+  assert.equal(rowProblem({ code: 'no_books' }), 'The books are not set up yet. The person who runs the server runs setup first.');
   assert.equal(rowProblem({ code: 'constructor' }), 'This could not be accepted.');
 });
 

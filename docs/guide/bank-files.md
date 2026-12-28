@@ -8,7 +8,7 @@ CSV file your bank gives you, then [code them](coding-bank-lines.md).
 ## Bring in a file
 
 1. Download the transactions from your bank as a CSV file.
-2. Open **Bank**, then **Imports**.
+2. Open **Bank**, then **Bank files**.
 3. Choose the **Bank account**.
 4. Choose your file under **Bank file (CSV)**.
 5. Press **Check file**. Nothing is brought in yet.
@@ -24,7 +24,7 @@ Each line in the check is marked:
 |---|---|
 | New | Not in the books yet |
 | In already | A line has the same date, amount and details |
-| Possibly in already | A line has the same date and amount |
+| Possibly in already | A line has this amount on or near this date |
 | Taken in from this file before | This file brought it in |
 
 Only new lines are taken in. If a line marked **In already** or **Possibly in

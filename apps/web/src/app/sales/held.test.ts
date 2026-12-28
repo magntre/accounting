@@ -34,7 +34,7 @@ test('pressed twice it is sent once, for the content that was read', async () =>
   await Promise.all([store.decide('release', ' totals put right '), store.decide('release', 'totals put right')]);
   assert.deepEqual(sent, [{ invoice: 'a', content: 'f'.repeat(64), note: 'totals put right' }]);
   assert.deepEqual(ids(), ['b']);
-  assert.equal(words(), 'Invoice A is taken into the books.');
+  assert.equal(words(), 'Invoice A is booked.');
 });
 
 test('nothing is sent without a note', async () => {
@@ -173,7 +173,7 @@ test('those dated in a closed period are booked together on the first open day, 
   await store.bookAll('PERIOD_CLOSED', 'paid late', (day) => day);
   assert.deepEqual(sent, ['c', 'd'].map((id) => ({ invoice: id, content: 'f'.repeat(64), note: 'paid late', bookOn: '2026-07-11' })));
   assert.deepEqual(ids(), ['a']);
-  assert.equal(words(), 'Taken into the books on 2026-07-11: C, D.');
+  assert.equal(words(), 'Booked on 2026-07-11: C, D.');
   assert.deepEqual(byReason((store.list() as Ready).invoices).map(({ reason }) => reason), ['LINES_TOTAL']);
 });
 
@@ -201,14 +201,14 @@ test('a batch names those already decided apart, and stops at the first failure'
   await store.bookAll('PERIOD_CLOSED', 'paid late', (day) => day);
   assert.equal(sent.length, 3);
   assert.deepEqual(list().invoices.map((each) => each.invoiceId), ['e', 'f']);
-  assert.match(words(), /^Taken into the books on 2026-07-11: D\. Already taken into the books or dismissed: C\. Stopped at E\..*Not tried: F\.$/);
+  assert.match(words(), /^Booked on 2026-07-11: D\. Already booked or dismissed: C\. Stopped at E\..*Not tried: F\.$/);
 });
 
 test('a first open day that has moved is read again', async () => {
   const batch = await answered([released, stillClosed], closedList('2026-07-11', 'c', 'd'), closedList('2026-07-15', 'd'));
   await batch.store.bookAll('PERIOD_CLOSED', 'paid late', (day) => day);
   assert.equal(batch.list().openDay, '2026-07-15');
-  assert.equal(batch.words(), 'Taken into the books on 2026-07-11: C. Still held: D.');
+  assert.equal(batch.words(), 'Booked on 2026-07-11: C. Still held: D.');
 
   const one = await answered([stillClosed], closedList('2026-07-11', 'c'), closedList('2026-07-15', 'c'));
   one.store.choose(one.list().invoices[0]!);
@@ -238,7 +238,7 @@ test('a batch goes on past a newer delivery', async () => {
   const stale: [number, unknown] = [200, { outcome: 'stale', reason: null }];
   const { store, words } = await answered([refusal('held_changed'), stale, released], closedList('2026-07-11', 'c', 'd', 'e'));
   await store.bookAll('PERIOD_CLOSED', 'paid late', (day) => day);
-  assert.equal(words(), 'Taken into the books on 2026-07-11: E. Still held: C, D.');
+  assert.equal(words(), 'Booked on 2026-07-11: E. Still held: C, D.');
 });
 
 test('sales from before the books are booked together, except one that looks like an open invoice', async () => {
@@ -248,7 +248,7 @@ test('sales from before the books are booked together, except one that looks lik
   await store.bookAll('BEFORE_OPENING_UNMATCHED', 'billed in March', (day) => day);
   assert.deepEqual(sent, ['a', 'c'].map((invoice) => ({ invoice, content: 'f'.repeat(64), note: 'billed in March', bookOn: '2026-04-01' })));
   assert.deepEqual(ids(), ['b']);
-  assert.equal(words(), 'Taken into the books on 2026-04-01: A, C.');
+  assert.equal(words(), 'Booked on 2026-04-01: A, C.');
 });
 
 test('a payment matched to an open invoice is not called a sale taken into the books', async () => {
@@ -286,5 +286,5 @@ test('a release stopped by a differing open invoice says which and how, and a ba
 
   const batch = await answered([differs, released], closedList('2026-07-11', 'c', 'd'), closedList('2026-07-11', 'c'));
   await batch.store.bookAll('PERIOD_CLOSED', 'paid late', (day) => day);
-  assert.equal(batch.words(), 'Taken into the books on 2026-07-11: D. Still held: C.');
+  assert.equal(batch.words(), 'Booked on 2026-07-11: D. Still held: C.');
 });

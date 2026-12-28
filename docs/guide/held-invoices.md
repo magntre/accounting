@@ -31,7 +31,7 @@ press the button above them, which says how many and on which day. The note
 above it is kept for each.
 
 An invoice whose entry the ledger refused is held as well. It is not booked yet
-and its payments wait with it; the **Refused bookings** page says why. Once that
+and its payments wait with it; the **Bookings the books refused** page says why. Once that
 is put right, press **Try to book it**. It cannot be dismissed: the books have
 taken it, so it has to be booked.
 

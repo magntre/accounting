@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import type { AccountLine, AccountLinesPage } from '../../../../../libs/api/src/routes.ts';
 import { accountLinesView } from './account-lines-view.ts';
@@ -21,13 +22,13 @@ const page = (lines: AccountLine[], changed: Partial<AccountLinesPage> = {}): Ac
   ...changed,
 });
 
-test('a line is named by its kind, and by its key when the kind is not known', () => {
+test('a line is named by its kind, and by its system reference when the kind is not known', () => {
   const shut = accountLinesView(page([], { closedThrough: '2026-09-30' }));
   assert.ok(shut.title.endsWith('The books are closed through 30 Sep 2026. An owner can open them again.'), shut.title);
   assert.equal(shut.closed, '');
   assert.equal(accountLinesView(page([], { closedThrough: '2026-02-28' })).closed, 'The books are closed through 28 Feb 2026. An owner can open them again.');
-  const view = accountLinesView(page([line({ kind: 'bank' }), line({ entryId: 'f' })]));
-  assert.deepEqual(view.rows.map(({ what }) => what), ['Bank line', 'invoice:7']);
+  const view = accountLinesView(page([line({ kind: 'bank' }), line({ entryId: 'f' }), line({ entryId: 'g', key: 'other:1', kind: 'constructor' })]));
+  assert.deepEqual(view.rows.map(({ what }) => what), ['Bank line', 'Entry, system reference invoice:7', 'Entry, system reference other:1']);
   assert.equal(view.caption, 'Amounts in NZD');
   assert.equal(view.title, '1 Apr 2025 to 31 Mar 2026. These figures may still change.');
   assert.match(accountLinesView(page([], { final: true })).title, /Final: the ledger takes no more entries for this period\.$/);
@@ -86,13 +87,13 @@ test('only a refused booking is a fault; waiting ones are said calmly', () => {
   const posting = (state: 'pending' | 'refused' | 'conflicted') => ({ key: 'k', date: '2026-03-30', state, refusal: null });
   assert.deepEqual(unsettledNotes({ count: 1, postings: [posting('pending')] }), { refused: '', waiting: '1 booking is still on the way to the ledger and not in these figures yet.' });
   assert.deepEqual(unsettledNotes({ count: 3, postings: [posting('refused'), posting('pending'), posting('pending')] }), {
-    refused: '1 booking refused by the ledger is not in these figures. See Refused bookings, from Summary.',
+    refused: '1 booking refused by the ledger is not in these figures. See Bookings the books refused, from Summary.',
     waiting: '2 more bookings are still on the way to the ledger and not in these figures yet.',
   });
   assert.match(unsettledNotes({ count: 101, postings: [posting('pending')] }).refused, /^101 bookings are not in these figures/);
   assert.equal(
     unsettledNotes({ count: 200, postings: [posting('conflicted'), posting('refused')] }).refused,
-    'At least 1 booking refused by the ledger is not in these figures. See Refused bookings, from Summary. At least 1 booking differs from what the ledger already holds. Check the books before entering it again.',
+    'At least 1 booking refused by the ledger is not in these figures. See Bookings the books refused, from Summary. At least 1 booking differs from what the ledger already holds. Check the books before entering it again.',
   );
   assert.deepEqual(unsettledNotes({ count: 2, postings: [posting('conflicted'), posting('conflicted')] }), {
     refused: '2 bookings differ from what the ledger already holds. Check the books before entering them again.',
@@ -114,4 +115,12 @@ test('a day in the address is taken only when it reads as a day', () => {
   assert.equal(dayAsked('2026-03-31'), '2026-03-31');
   assert.equal(dayAsked('31/03/2026'), undefined);
   assert.equal(dayAsked(undefined), undefined);
+});
+
+test('every kind of entry the server books has words', () => {
+  const source = readFileSync(new URL('../../../../accounting/src/books/reversal.ts', import.meta.url), 'utf8');
+  const [, members = ''] = /\n {2}kind: ([^;]+);/.exec(source) ?? [];
+  const kinds = [...members.matchAll(/'([a-z_]+)'/g)].map(([, kind]) => kind!);
+  assert.ok(kinds.length > 10);
+  assert.deepEqual(kinds.filter((kind) => accountLinesView(page([line({ kind })])).rows[0]!.what.startsWith('Entry')), []);
 });

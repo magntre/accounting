@@ -23,7 +23,7 @@ lists your first steps at the top and shows which are done:
 1. [Import a chart of accounts](chart-of-accounts.md).
 2. [Say whether you are registered for GST](#gst-registration).
 3. [Enter opening balances](opening-balances.md).
-4. Add a bank account, under **Bank**, then **Accounts**.
+4. Add a bank account, under **Bank**, then **Bank accounts**.
 
 When all four are done, the list goes away.
 
@@ -40,11 +40,11 @@ Below it the Summary has these parts, side by side on a wide window:
 - **Owed to you** and **Owed by you** give what is still to be paid on your open
   invoices and on your open bills, for each currency, and how much of it is past
   its due date. A credit still to be given back comes off the total and is never counted as overdue.
-- **Profit** gives sales and net profit for the period the profit and loss opens
+- **Profit and loss** gives sales and net profit for the period the profit and loss opens
   with. It needs the balance date of your books.
 
 **Arrange this page**, at the top, lets you hide a part, move it up or down, and
-put it in the left or right column. Profit always takes the full width. **Save**
+put it in the left or right column. Profit and loss always takes the full width. **Save**
 keeps the arrangement for you in these books; other people keep theirs. **Use the
 usual page** goes back to how it was. On a narrow window the parts stand one under
 another.

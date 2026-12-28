@@ -29,7 +29,7 @@ the bill under **Purchases**, then **Bills**, and press **Paid another way**.
    payment also counts GST, it is listed under the table. The button is greyed
    while the table is being worked out.
 
-The payment is listed on the bill as **Other money**. **Take back** beside it
+The payment is listed on the bill as **Paid another way**. **Take back** beside it
 undoes it: the bill is owed again and the books get a reversing entry. It cannot
 be done while GST the payment counts is written off or adjusted by a credit note;
 where that leaves nothing to take back, the page says so. If the day is in a

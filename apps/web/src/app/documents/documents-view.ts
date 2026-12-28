@@ -66,7 +66,7 @@ const states = {
   reversed: 'Reversed',
 };
 
-const otherFrom = { sales: 'Refund through a gateway', purchases: 'Other money' };
+const otherFrom = { sales: 'Refund paid out', purchases: 'Paid another way' };
 
 const unsigned = (amount: string) => amount.replace(/^-/, '');
 

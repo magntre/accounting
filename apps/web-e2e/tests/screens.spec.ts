@@ -56,7 +56,7 @@ test.beforeEach(async ({ page }) => {
 
 for (const [name, path, heading, value] of [
   ['overview', '/overview/summary', 'Summary', 'Bank lines to code'],
-  ['overview-refused', '/overview/refused', 'Refused bookings', 'The period is closed'],
+  ['overview-refused', '/overview/refused', 'Bookings the books refused', 'The period is closed'],
   ['bank-lines', '/bank/lines?show=all', 'Lines to code', 'HARBOUR HARDWARE 4471'],
   ['sales-invoices', '/sales/invoices', 'Invoices', 'Harbour Cafe'],
   ['sales-invoice', '/sales/invoices/a', 'Invoice INV-1042 Harbour Cafe', 'Still owed to you'],
@@ -123,7 +123,7 @@ test('a row of what waits opens the lines of its account', async ({ page }) => {
   await page.goto('/overview/summary');
   await expect(page.getByRole('banner')).toContainText('Kowhai Joinery and Cabinet Makers Limited');
   await expect(page.getByRole('region', { name: 'In the bank' })).toContainText(/Savings account\s*5,000\.00/);
-  await expect(page.getByRole('region', { name: 'Profit' })).toContainText(/Net profit\s*1,260,300\.00/);
+  await expect(page.getByRole('region', { name: 'Profit and loss' })).toContainText(/Net profit\s*1,260,300\.00/);
   await expect(page.getByRole('region', { name: 'Owed to you' })).toContainText(/3,220\.00 overdue on 1 invoice\s*14,785\.00/);
   await expect(page.getByRole('region', { name: 'Owed by you' })).toContainText(/115\.00 overdue on 1 bill\s*1,265\.00/);
   await expect(page.getByRole('link', { name: 'Draft bills to approve' })).toHaveAttribute('href', '/purchases/bills?show=drafts');

@@ -66,7 +66,7 @@ import { mayApprove, mayDiscard } from './draft-view.ts';
             }
             @if (store.last(); as last) {
               <p>
-                <button type="button" class="quiet" data-last (click)="store.useLast()">Use what {{ last.number ? 'bill ' + last.number : 'the last bill' }} used: account {{ last.account }}{{ codes.registered ? ' and its GST code' : '' }}</button>
+                <button type="button" class="quiet" data-last (click)="store.useLast()">Use what {{ last.number ? 'bill ' + last.number : 'the last bill' }} used: account {{ last.account }} {{ last.accountName }}{{ codes.registered ? ' and its GST code' : '' }}</button>
               </p>
             }
             <app-bill-lines [lines]="text.lines" [choices]="codes" (changed)="store.line($event.key, $event.change)" (added)="addLine()" (removed)="removeLine($event)" />
