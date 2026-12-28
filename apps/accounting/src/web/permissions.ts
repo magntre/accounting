@@ -48,6 +48,7 @@ export const exportAccountLines = 'reports.account_lines.export';
 export const exportGeneralLedger = 'reports.general_ledger.export';
 export const readSales = 'sales.read';
 export const writeSalesDrafts = 'sales.drafts.write';
+export const approveSalesDrafts = 'sales.drafts.approve';
 export const readPurchases = 'purchases.read';
 export const writeDrafts = 'purchases.drafts.write';
 export const approveDrafts = 'purchases.drafts.approve';
@@ -151,6 +152,7 @@ const owner = [
   exportGeneralLedger,
   readSales,
   writeSalesDrafts,
+  approveSalesDrafts,
   readPurchases,
   writeDrafts,
   approveDrafts,

@@ -4,6 +4,7 @@ import { creditedLine, creditsOf } from '../documents/credited.ts';
 import { closedThrough, laterLock } from '../books/closes.ts';
 import { bookingDay, type Late } from '../books/first-open-day.ts';
 import { refused, type Refused } from '../refusal.ts';
+import { typedInvoice } from '../documents/unheld.ts';
 import { lockPostings, openingDate } from '../books/opening-balances.ts';
 import { dayAfter } from '../dates.ts';
 import type { Stored } from '../fx/guard.ts';
@@ -414,7 +415,7 @@ async function misentered(client: PoolClient, tenant: string, sale: Sale, open: 
   const { rows } = await client.query<{ currency: string; total: string; free: boolean }>(
     `SELECT d.currency, sum(l.gross)::text AS total, ${untouched} AS free
      FROM documents d JOIN document_lines l ON l.tenant_id = d.tenant_id AND l.document_id = d.id
-     WHERE d.tenant_id = $1 AND d.kind = 'invoice' AND d.number = $2 AND d.source_id IS NULL AND d.removed_at IS NULL
+     WHERE d.tenant_id = $1 AND d.kind = 'invoice' AND d.number = $2 AND d.source_id IS NULL AND d.removed_at IS NULL AND NOT ${typedInvoice('d')}
      GROUP BY d.tenant_id, d.id ORDER BY d.party`,
     [tenant, sale.number],
   );
@@ -438,7 +439,7 @@ async function attach(
   const { rows } = await client.query<{ id: string; party: string }>(
     `SELECT d.id, d.party FROM documents d JOIN document_lines l ON l.tenant_id = d.tenant_id AND l.document_id = d.id
      WHERE d.tenant_id = $1 AND d.kind = 'invoice' AND d.number = $2 AND d.currency = $3
-       AND d.source_id IS NULL AND d.removed_at IS NULL AND ${untouched}
+       AND d.source_id IS NULL AND NOT ${typedInvoice('d')} AND d.removed_at IS NULL AND ${untouched}
      GROUP BY d.tenant_id, d.id HAVING sum(l.gross) = $4`,
     [tenant, sale.number, sale.currency, String(open)],
   );

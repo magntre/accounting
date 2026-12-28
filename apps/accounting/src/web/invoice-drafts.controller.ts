@@ -1,6 +1,8 @@
 import { Body, Controller, Get, HttpCode, Inject, Param, Post, Query, Req } from '@nestjs/common';
-import { routes, type InvoiceDraft, type InvoiceDraftList } from '../../../../libs/api/src/routes.ts';
+import { routes, type InvoiceApproved, type InvoiceDraft, type InvoiceDraftList, type InvoicePlan } from '../../../../libs/api/src/routes.ts';
+import type { Send } from '../books/submit-opening.ts';
 import { Database, isTenant as isUuid } from '../database/database.ts';
+import { approveInvoice, planInvoice } from '../documents/approve-invoice.ts';
 import {
   changeInvoiceDraft,
   createInvoiceDraft,
@@ -9,10 +11,14 @@ import {
   listInvoiceDrafts,
   readInvoiceFields,
 } from '../documents/invoice-drafts.ts';
+import type { Reads } from '../reports/trial-balance.ts';
+import { sendPending } from './books.controller.ts';
 import { context, saved } from './drafts.controller.ts';
-import { ApiError } from './errors.ts';
+import { ApiError, rejected } from './errors.ts';
+import { requestedLate } from './late.ts';
 import { Needs } from './needs.ts';
-import { readSales, writeSalesDrafts } from './permissions.ts';
+import { approveSalesDrafts, readSales, writeSalesDrafts } from './permissions.ts';
+import { ledgerReads } from './reports.controller.ts';
 import type { SignedInRequest } from './session.controller.ts';
 
 function requested(body: unknown) {
@@ -23,12 +29,25 @@ function requested(body: unknown) {
   return { id, revision, fields };
 }
 
+function approval(body: unknown) {
+  if (Buffer.isBuffer(body)) throw new ApiError('unsupported_media_type');
+  const { revision, bookOn } = (body ?? {}) as Partial<Record<'revision' | 'bookOn', unknown>>;
+  if (typeof revision !== 'number' || !Number.isInteger(revision)) throw new ApiError('bad_request');
+  return { revision, bookOn: bookOn ?? undefined };
+}
+
 @Controller()
 export class InvoiceDraftsController {
   #database: Database;
 
-  constructor(@Inject(Database) database: Database) {
+  #send: Send | null;
+
+  #ledger: Reads | null;
+
+  constructor(@Inject(Database) database: Database, @Inject(sendPending) send: Send | null, @Inject(ledgerReads) ledger: Reads | null) {
     this.#database = database;
+    this.#send = send;
+    this.#ledger = ledger;
   }
 
   @Get(routes.salesDrafts)
@@ -62,6 +81,32 @@ export class InvoiceDraftsController {
     const { revision, fields } = requested(body);
     if (typeof revision !== 'number' || !Number.isInteger(revision)) throw new ApiError('bad_request');
     return saved(await changeInvoiceDraft(this.#database, request.session!.tenant, id, revision, fields, context(request)));
+  }
+
+  @Post(routes.salesDraftApprovePlan)
+  @HttpCode(200)
+  @Needs(approveSalesDrafts)
+  async plan(@Req() request: SignedInRequest, @Param('id') id: string, @Body() body: unknown): Promise<InvoicePlan> {
+    const { tenant } = request.session!;
+    const { revision } = approval(body);
+    const { lockedThrough } = await requestedLate(this.#database, this.#ledger, tenant, undefined);
+    const planned = await planInvoice(this.#database, tenant, { id, revision }, { lockedThrough });
+    if ('stale' in planned) throw new ApiError(planned.stale === 'unknown' ? 'not_found' : 'conflict');
+    if ('refused' in planned) throw rejected(planned);
+    return planned;
+  }
+
+  @Post(routes.salesDraftApprove)
+  @HttpCode(200)
+  @Needs(approveSalesDrafts)
+  async approve(@Req() request: SignedInRequest, @Param('id') id: string, @Body() body: unknown): Promise<InvoiceApproved> {
+    const { revision, bookOn } = approval(body);
+    const { tenant } = request.session!;
+    const late = await requestedLate(this.#database, this.#ledger, tenant, bookOn);
+    const approved = await approveInvoice(this.#database, this.#send, tenant, { id, revision, ...late }, context(request));
+    if ('stale' in approved) throw new ApiError(approved.stale === 'unknown' ? 'not_found' : 'conflict');
+    if ('refused' in approved) throw rejected(approved);
+    return approved;
   }
 
   @Post(routes.salesDraftDiscard)

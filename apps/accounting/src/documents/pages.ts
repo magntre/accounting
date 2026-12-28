@@ -2,7 +2,7 @@ import type { DocumentCredit, DocumentDetail, DocumentList, DocumentPayment, Doc
 import { cursorOf, placeOf } from '../bank/pages.ts';
 import { isTenant as isUuid, type Database } from '../database/database.ts';
 import { reversalKey } from '../books/reversal.ts';
-import { billKey, keyOf } from '../invoices/booking.ts';
+import { billKey, keyOf, typedKey } from '../invoices/booking.ts';
 import { disputedBooking, paidAlready } from './void.ts';
 import { decimalsOf } from '../money.ts';
 import { tidyName } from '../invoices/contacts.ts';
@@ -248,8 +248,8 @@ export async function documentDetail(
       creditRows,
       [tenant, id],
     )).rows;
-    const key = kind === 'bill' ? billKey(id) : sourceId === null ? undefined : keyOf('inv', sourceId);
-    const posted = key === undefined ? undefined : (await client.query<DocumentDetail['booking'] & { bookedOn: string | null }>(posting, [tenant, key, kind])).rows.at(0);
+    const key = kind === 'bill' ? billKey(id) : sourceId === null ? typedKey(id) : keyOf('inv', sourceId);
+    const posted = (await client.query<DocumentDetail['booking'] & { bookedOn: string | null }>(posting, [tenant, key, kind])).rows.at(0);
     const { bookedOn, ...booking } = posted ?? { state: 'none' as const, refusal: null, bookedOn: null };
     const settled = kind === 'bill' && !(await client.query(disputedBooking, [tenant, billKey(id), reversalKey(billKey(id))])).rowCount;
     const approved = settled && (await client.query(approvedHere, [tenant, id])).rowCount! > 0;
@@ -271,7 +271,7 @@ export async function documentDetail(
     const writeOffs = kind === 'bill' ? await writeOffsOf(client, tenant, id, may(writeOffBillTax)) : new Map<string, TaxWriteOffs>();
     const writeOffsOn = (posting: string) => writeOffs.has(posting) ? { writeOffs: writeOffs.get(posting)! } : {};
     const offsettable = kind === 'bill' && may(payBills) ? await billsToSetOff(client, tenant, id.toLowerCase(), now) : [];
-    const history = await historyOf(client, { tenant, id, key: key ?? null, kind, currency, fileNames: may(readFiles) });
+    const history = await historyOf(client, { tenant, id, key, kind, currency, fileNames: may(readFiles) });
     return {
       history,
       ...shown({ ...held, paid: paidIn(['booked', 'pending']), notBooked: paidIn(['not_booked']) }),

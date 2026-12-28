@@ -67,6 +67,8 @@ export const routes = {
   salesDrafts: 'api/sales/drafts',
   salesDraft: 'api/sales/drafts/:id',
   salesDraftDiscard: 'api/sales/drafts/:id/discard',
+  salesDraftApprove: 'api/sales/drafts/:id/approve',
+  salesDraftApprovePlan: 'api/sales/drafts/:id/approve/plan',
   salesInvoices: 'api/sales/invoices',
   salesInvoice: 'api/sales/invoices/:id',
   salesInvoiceFiles: 'api/sales/invoices/:id/files',
@@ -163,6 +165,7 @@ export const shownPermissions = [
   'files.read',
   'sales.read',
   'sales.drafts.write',
+  'sales.drafts.approve',
   'reports.lines.read',
   'reports.lines.update',
   'invoices.held.read',
@@ -1180,6 +1183,11 @@ export type BillPlan = {
   warnings: { code: string; value: string; message: string; on?: string }[];
   moved?: Moved;
 };
+
+export const invoiceApprovalRefusals = [...billApprovalRefusals, 'customer', 'buyer_contact'] as const;
+export type InvoiceApprovalRefusal = (typeof invoiceApprovalRefusals)[number];
+export type InvoicePlan = Omit<BillPlan, 'rate'> & { number: string };
+export type InvoiceApproved = { id: string; number: string };
 
 export type BillDraftListed = BillDraft & { file: string | null };
 

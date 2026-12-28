@@ -5,6 +5,7 @@ import type { Database } from '../database/database.ts';
 import { isDate } from '../dates.ts';
 import { knownCurrency } from '../money.ts';
 import { refused, type Refused } from '../refusal.ts';
+import { typedInvoice } from '../documents/unheld.ts';
 import type { By } from '../tax/settings.ts';
 import { sameName } from './contacts.ts';
 import { gatewayCode, readDelivery, type Delivery, type DeliveryRequest } from './delivery.ts';
@@ -211,7 +212,7 @@ async function alikeOpenItems(client: PoolClient, tenant: string, openedOn: stri
     `SELECT h.of, o.number, (o.free AND o.number = h.number AND o.currency = h.currency AND o.total = h.total) AS takes FROM unnest($2::text[], $3::text[], $4::text[], $5::text[], $6::numeric[]) h(of, number, party, currency, total)
      JOIN (SELECT d.number, d.party, d.currency, sum(l.gross) AS total, ${untouched} AS free FROM documents d
        JOIN document_lines l ON l.tenant_id = d.tenant_id AND l.document_id = d.id
-       WHERE d.tenant_id = $1 AND d.kind = 'invoice' AND d.source_id IS NULL AND d.removed_at IS NULL AND d.document_date <= $7
+       WHERE d.tenant_id = $1 AND d.kind = 'invoice' AND d.source_id IS NULL AND NOT ${typedInvoice('d')} AND d.removed_at IS NULL AND d.document_date <= $7
        GROUP BY d.tenant_id, d.id) o
      ON ${squashed('o.number')} = ${squashed('h.number')}
        OR (${sameName('o.party')} = ${sameName('h.party')} AND o.currency = h.currency AND o.total = h.total)
@@ -312,7 +313,7 @@ async function takeBack(client: PoolClient, tenant: string, invoiceId: string): 
   const { rowCount } = await client.query(
     `UPDATE documents d SET removed_at = NULL WHERE d.tenant_id = $1 AND d.source_id = $2
        AND NOT EXISTS (SELECT FROM documents x WHERE x.tenant_id = d.tenant_id AND x.id <> d.id AND x.number = d.number
-         AND x.removed_at IS NULL AND (x.source_id IS NOT NULL OR x.kind = d.kind AND x.party = d.party))
+         AND x.removed_at IS NULL AND (x.source_id IS NOT NULL OR x.kind = d.kind AND (x.party = d.party OR ${typedInvoice('x')})))
        AND NOT EXISTS (SELECT FROM sent_invoices s WHERE s.tenant_id = d.tenant_id AND s.source_id <> d.source_id
          AND s.unbooked_number = d.number)`,
     [tenant, invoiceId],

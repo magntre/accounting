@@ -34,7 +34,7 @@ const typingLeeway = 1n;
 
 const size = (value: bigint) => (value < 0n ? -value : value);
 
-type Report = (column: keyof BillDraftLine, code: BillApprovalRefusal, message: string) => void;
+export type Report = (column: keyof BillDraftLine, code: BillApprovalRefusal, message: string) => void;
 
 function judgeHeader({ supplier, date, dueDate, currency, lines }: BillDraftFields, context: BillContext): Stop[] {
   const problems: Stop[] = [];
@@ -56,7 +56,7 @@ function judgeHeader({ supplier, date, dueDate, currency, lines }: BillDraftFiel
 
 type Judged = { account: Account; amount: bigint };
 
-function judgeBasics(line: BillDraftLine, accounts: Map<string, Account>, bad: Report): Judged | undefined {
+export function judgeBasics(line: BillDraftLine, accounts: Map<string, Account>, bad: Report): Judged | undefined {
   const account = accounts.get(line.account ?? '');
   if (!account || !takesDocumentLines(account)) bad('account', 'account', documentLineAccount);
   const amount = BigInt(line.amount ?? 0);
@@ -66,18 +66,23 @@ function judgeBasics(line: BillDraftLine, accounts: Map<string, Account>, bad: R
 
 type Taxed = Pick<ItemLine, 'code' | 'direction' | 'net' | 'tax' | 'gross'>;
 
-function judgeTax(line: BillDraftLine, gross: bigint, documentGross: bigint, date: string, context: BillContext, settings: TaxSettings | undefined, bad: Report): Taxed | undefined {
+type Taxing = Pick<BillContext, 'country' | 'currency' | 'foreign'>;
+
+export function judgeTax(side: 'sale' | 'purchase', line: BillDraftLine, gross: bigint, documentGross: bigint, date: string, context: Taxing, settings: TaxSettings | undefined, bad: Report): Taxed | undefined {
   const given = line.tax === null ? undefined : BigInt(line.tax);
   if (!settings) {
     if (!line.taxCode && !given) return { code: null, direction: null, net: gross, tax: 0n, gross };
     return void bad('taxCode', 'not-registered', 'not registered for tax on this date, so leave code and tax empty');
   }
   const found: TaxCode | undefined = context.country.tax.codes(settings).find(({ code }) => code === line.taxCode);
-  if (!found || found.direction === 'sale') return void bad('taxCode', 'tax_code', 'a bill takes a tax code of a purchase or of neither side');
+  if (!found || (found.direction !== side && found.direction !== 'none')) {
+    const document = side === 'sale' ? 'an invoice takes a tax code of a sale' : 'a bill takes a tax code of a purchase';
+    return void bad('taxCode', 'tax_code', `${document} or of neither side`);
+  }
   const currency = context.foreign?.currency ?? context.currency;
   const money = (minor: bigint) => ({ minor, currency });
   const computed = context.country.tax.split(
-    { code: found.code, reason: found.reasons[0], gross: money(gross), documentGross: money(documentGross), date },
+    { code: found.code, reason: side === 'purchase' ? found.reasons[0] : undefined, gross: money(gross), documentGross: money(documentGross), date },
     settings,
   );
   if ('refused' in computed) return void bad('taxCode', computed.refused[0].code, computed.refused[0].message);
@@ -103,7 +108,7 @@ export function bookBill(id: string, fields: BillDraftFields, supplyInfo: Supply
     const bad: Report = (column, code, message) => void problems.push({ code, row: index + 1, column, message });
     const basics = judgeBasics(line, accounts, bad);
     if (!basics) continue;
-    const taxed = judgeTax(line, basics.amount, documentGross, date, context, settings, bad);
+    const taxed = judgeTax('purchase', line, basics.amount, documentGross, date, context, settings, bad);
     if (!taxed) continue;
     const asked = taxed.direction !== null && asksSupplyInfo(taxed.direction, taxed.tax !== 0n);
     lines.push({ ...taxed, account: basics.account.id, supplyInfo: asked ? (supplyInfo ?? null) : null, description: line.description });
