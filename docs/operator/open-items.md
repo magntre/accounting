@@ -93,7 +93,7 @@ bill,B-31,Example Supplier,2026-03-20,400,standard_purchase,230.00,30.00,held
 | `number` | Up to 50 characters. |
 | `party` | The customer or supplier, up to 200 characters. |
 | `date` | The document's own date, not after the opening date. |
-| `account` | A code of the chart, not of a bank account and without a role. |
+| `account` | A code of the chart, not of a bank account and without a role other than `sales`. |
 | `code` | A tax code from `tax show`. Empty before GST registration. |
 | `gross` | The line's amount with its tax. For a document paid in part before the opening date, what was still unpaid of it. |
 | `tax` | The document's own tax figure. For one paid in part before the opening date, the tax in what was still unpaid. |

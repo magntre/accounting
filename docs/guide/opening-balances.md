@@ -113,7 +113,7 @@ with other details, **Show the saved one** takes you to it.
 | `number` | Its number. Rows with the same kind, customer or supplier and number are one document. |
 | `party` | The customer or supplier. |
 | `date` | Its date as `2026-03-12`, not after the opening date. |
-| `account` | The code from your chart of what was sold or bought, not a bank account or one with a special use. |
+| `account` | The code from your chart of what was sold or bought, not a bank account or one with a special use. The one exception is the account where your billing system's invoices are booked (`sales`). |
 | `code` | The GST code, such as `standard_sale` or `standard_purchase`. Empty if you were not registered on that date. |
 | `gross` | The amount still unpaid, with GST. |
 | `tax` | The GST in that amount. Empty where there is none. |
