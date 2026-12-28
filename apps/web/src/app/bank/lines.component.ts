@@ -108,6 +108,9 @@ import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
                       @if (line.coding?.late) {
                         <span class="muted">Dated before money already taken out of the foreign currency account</span>
                       }
+                      @if (codable(line) && open() !== line.id && typed.has(line.id)) {
+                        <span class="muted">Started, not booked</span>
+                      }
                       @if (line.held) {
                         <span class="muted">Held as a possible duplicate, not counted</span>
                       }

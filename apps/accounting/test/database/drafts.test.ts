@@ -887,6 +887,18 @@ test('tax that will not be claimed goes back to the line account, and holds the 
   assert.equal((await onPayment(stuck)).written![0]!.conflicted, true);
   assert.equal(await codeOf(writeOffTax(server, null, mine, stuck, { ...claim, id: randomUUID() }, who)), 'written_off');
   assert.equal(await codeOf(undoWriteOff(server, null, mine, { document: stuck, writeOff: claim.id }, who)), 'not_booked');
+  const supply = async () => (await documentDetail(server, mine, 'bill', bill, () => true))!.taxInvoice;
+  assert.equal(await supply(), undefined);
+  await recordSupplyInfo(server, mine, { document: bill, heldOn: '2026-12-01', ...who });
+  assert.deepEqual(await supply(), { heldOn: '2026-12-01' });
+  await withdrawSupplyInfo(server, mine, { document: bill, ...who });
+  assert.equal(await supply(), undefined);
+  await recordSupplyInfo(server, mine, { document: bill, heldOn: '2026-11-02', ...who });
+  assert.deepEqual(await supply(), { heldOn: '2026-11-02' });
+  const entered = randomUUID();
+  await createDraft(server, mine, entered, readFields({ supplier: 'With Paper', number: 'w5', date: '2027-04-01', lines })!, context);
+  await approveDraft(server, null, mine, { id: entered, revision: 1, supplyInfo: 'held' }, context);
+  assert.deepEqual((await documentDetail(server, mine, 'bill', entered, () => true))!.taxInvoice, { heldOn: null });
 });
 
 test('a supplier credit takes the unpaid part of a bill, so later payments claim the tax that is left', async () => {
@@ -923,11 +935,6 @@ test('a supplier credit takes the unpaid part of a bill, so later payments claim
   assert.deepEqual(await codeOf(add(bill, { reason: 'Damaged' })), ['credit_exists', undefined]);
   const sql = (text: string, value: string) => server.withTenant(mine, (client) => client.query(text, [value]));
   const fresh = { id: randomUUID(), number: 'CR-9' };
-  const open = randomUUID();
-  await server.withTenant(mine, (client) => client.query(
-    `INSERT INTO documents SELECT (jsonb_populate_record(d, jsonb_build_object('id', $2::uuid, 'number', 'o1'))).*
-     FROM documents d WHERE d.id = $1`, [second, open]));
-  assert.deepEqual(await codeOf(add(open, fresh)), ['open_item', undefined]);
   await sql(`UPDATE postings SET state = 'refused', refusal = 'UNBALANCED' WHERE external_id = $1`, `acc:bill/${unheld}/1`);
   assert.deepEqual(await codeOf(add(unheld, fresh)), ['not_booked', undefined]);
   assert.ok(!(await documentDetail(server, mine, 'bill', unheld, () => true))!.actions.includes('credit'));

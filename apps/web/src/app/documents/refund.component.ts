@@ -20,12 +20,10 @@ import { ChartLinkComponent } from '../chart-link.component.ts';
       @let accounts = store.accounts();
       <form (submit)="send($event)" aria-labelledby="refund">
         <h3 id="refund">Refund paid out</h3>
-        @if (foreign()) {
-          <p class="muted">For money that went back through a payment gateway in {{ currency() }}. It comes off the invoice at the invoice’s exchange rate and out of the gateway account at what that account holds it at; the difference is an exchange gain or loss. A refund in {{ currency() }} by bank transfer cannot be recorded yet.</p>
-        } @else if (sent()) {
+        @if (sent()) {
           <p class="muted">For an invoice from your invoicing system, record the refund here. If it went by bank transfer, code that bank line to the same account afterwards, not to this invoice.</p>
         } @else {
-          <p class="muted">For money that went back through a payment gateway. If it left your bank account, open that line in Lines to code and choose this invoice instead.</p>
+          <p class="muted">For money that went back through a payment gateway{{ foreign() ? ' in ' + currency() : '' }}. If it left your bank account, open that line in Lines to code and choose this invoice instead.</p>
         }
         @if (accounts.kind === 'loading') {
           <p class="muted" role="status">Loading…</p>

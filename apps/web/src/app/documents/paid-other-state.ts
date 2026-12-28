@@ -5,7 +5,7 @@ import { ApiError, type Api } from '../api.ts';
 import { typedAmount } from '../bank/parts-draft.ts';
 import { choices, type JournalChoices } from '../journals/journals-api.ts';
 import { payOther, planOtherPayment, planRefundPayment, refundInvoice, takeBackPayment, undoCreditNote, type Kind } from './documents-api.ts';
-import { booksNeedSentence } from '../missing-role-texts.ts';
+import { booksNeedSentence, openingGstSentence } from '../missing-role-texts.ts';
 import { decimalsFor } from './draft-view.ts';
 
 export type Stopped = { readonly said: string; readonly openDay?: string };
@@ -53,6 +53,7 @@ const words: Record<string, string> = {
   bad_date: 'Pick a day after your opening date, and not after today.',
   outstanding: 'That is more than is still owed on this bill.',
   paid_already: 'This bill is paid already. Load the page again.',
+  opening_gst: openingGstSentence,
   payment_exists: 'A payment was already recorded from this form. Load the page again to see it.',
   'not-built': 'This bill cannot be paid this way yet: pay it from a bank line.',
   'not-registered': 'You were not registered for GST on that day, and this bill has GST. Pick another day.',

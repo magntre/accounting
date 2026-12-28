@@ -14,7 +14,7 @@ const isHeld = (value: Partial<HeldInvoice>) => [value?.invoiceId, value?.conten
 export async function heldInvoices(api: Api, after: string | null): Promise<HeldInvoices> {
   const query = after === null ? '' : `?after=${encodeURIComponent(after)}`;
   const body = (await api.get(`/${routes.heldInvoices}${query}`)) as Partial<HeldInvoices> | undefined;
-  if (!Array.isArray(body?.invoices) || !body.invoices.every(isHeld) || !(body.next === null || text(body.next))) throw badAnswer();
+  if (!Array.isArray(body?.invoices) || !body.invoices.every(isHeld) || !(body.next === null || text(body.next)) || !(body.openDay === null || /^\d{4}-\d\d-\d\d$/.test(body.openDay!))) throw badAnswer();
   return body as HeldInvoices;
 }
 

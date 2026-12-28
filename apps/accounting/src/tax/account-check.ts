@@ -29,6 +29,7 @@ export type Posted = {
   date: Day;
   due: string;
   bankLineId: string | null;
+  bankAccountId: string | null;
   description: string | null;
 };
 export type Recorded = { start: Day; end: Day; toPay: string; items: string; entryIds: string[] };
@@ -91,10 +92,11 @@ export function buildTaxAccountCheck({ date, account, lines, posted, returns, pe
     dues: money(total(rest.map(({ due }) => BigInt(due)))),
     rounding: money(total(rounding.map(({ entryId }) => of(entryId)))),
     coded: money(total(movements.map(({ amount }) => amount))),
-    movements: movements.map(({ date, entryId, bankLineId, description, amount }) => ({
+    movements: movements.map(({ date, entryId, bankLineId, bankAccountId, description, amount }) => ({
       date,
       entryId,
       bankLineId,
+      bankAccountId: bankLineId && bankAccountId,
       description,
       amount: money(amount),
     })),
@@ -116,7 +118,7 @@ const duesOf = `tax_dues d JOIN tax_rows t ON t.tenant_id = d.tenant_id AND t.id
 
 const postedUpTo = `SELECT p.entry_id AS "entryId", coalesce(o.kind, p.kind) AS kind, p.posting_date::text AS date,
     coalesce(u.due, 0)::text AS due,
-    CASE WHEN m.released_at IS NULL THEN m.line_id END AS "bankLineId", v.description
+    CASE WHEN m.released_at IS NULL THEN m.line_id END AS "bankLineId", v.bank_account_id AS "bankAccountId", v.description
   FROM postings p
   LEFT JOIN postings o ON o.tenant_id = p.tenant_id AND o.id = p.reverses_posting_id
   LEFT JOIN LATERAL (SELECT sum(${signed(claimedTax('d'))}) AS due FROM ${duesOf}

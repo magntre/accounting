@@ -29,7 +29,7 @@ the top of **Lines to code** leads there.
 
 What you type on a line is kept while you close it, open another line or read
 the list again. It is not saved: booking the line, or going to another page,
-drops it.
+drops it. A closed line you have typed on says **Started, not booked**.
 
 Open a coded line to read what was booked, with its name and note.
 
@@ -152,6 +152,11 @@ came in than on the day you paid it.
 - If the page will not book the line, it says why and what to do. A payout from a
   gateway account is not refused for taking more than the account holds: the page
   warns that the account goes below zero.
+- **Money sent to a payment gateway** from this account, to pay for a refund, say,
+  is coded to the gateway's clearing account: the whole line, with no other part.
+  It keeps the value this account holds it at. If the gateway account was below
+  zero, a row for exchange gains and losses can appear. To undo it after it has
+  covered a refund, first take the refund back.
 - **A payout from a payment gateway** into this account is coded to the
   gateway's clearing account, for the full amount taken out of it. A fee kept
   from it is a second part with a minus amount.

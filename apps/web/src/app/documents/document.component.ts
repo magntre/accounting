@@ -212,7 +212,7 @@ const lookAgainAfter = [1000, 2000, 4000, 8000, 16000];
                 <dt class="muted">{{ fact.label }}</dt>
                 <dd>{{ fact.value }}</dd>
               }
-              @if (taxInvoice(); as held) {
+              @if (shown.taxInvoice; as held) {
                 <dt class="muted">Tax invoice</dt>
                 <dd id="tax-invoice">
                   {{ held }}
@@ -434,12 +434,6 @@ export class DocumentComponent {
   protected readonly holdTaxInvoice = (heldOn: string) => recordSupplyInfo(this.#api, this.id(), heldOn);
 
   protected readonly mayWithdraw = computed(() => this.document.hasValue() && this.document.value().actions.includes('withdraw_supply_information'));
-
-  protected readonly taxInvoice = computed(() => {
-    if (!this.document.hasValue()) return '';
-    if (this.document.value().actions.includes('supply_information')) return 'Not held';
-    return this.mayWithdraw() ? 'Held' : '';
-  });
 
   protected toTaxInvoice(event: Event): void {
     event.preventDefault();

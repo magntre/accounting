@@ -561,7 +561,7 @@ export type TaxAccountCheck = {
   dues: Money;
   rounding: Money;
   coded: Money;
-  movements: { date: string; entryId: string; bankLineId: string | null; description: string | null; amount: Money }[];
+  movements: { date: string; entryId: string; bankLineId: string | null; bankAccountId: string | null; description: string | null; amount: Money }[];
   others: { date: string; entryId: string; key: string; amount: Money }[];
   returns: {
     period: { start: string; end: string };
@@ -1126,6 +1126,7 @@ export type DocumentDetail = DocumentRow & {
   setOffs?: { bill: string; number: string; owed: Money }[];
   booking: { state: 'booked' | 'pending' | 'refused' | 'none'; refusal: string | null };
   bookedOn?: string;
+  taxInvoice?: { heldOn: string | null };
   voided: { at: string; reason: string; booking: DocumentDetail['booking'] } | null;
   history: DocumentEvent[];
   actions: ('void' | 'credit' | 'refund' | 'undo_payment' | 'undo_credit' | 'write_off_tax' | 'undo_write_off' | 'supply_information' | 'withdraw_supply_information' | 'add_file' | 'remove_file')[];

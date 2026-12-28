@@ -1,8 +1,8 @@
 import { isAccountRole } from '../../../../../libs/api/src/account-roles.ts';
-import { routes, type Account, type AccountRoleChosen, type AccountRoles, type Imported, type Opening, type OpeningEntry, type OpeningLine, type OpeningPlan } from '../../../../../libs/api/src/routes.ts';
+import { routes, type Account, type AccountRoleChosen, type AccountRoles, type Imported, type Opening, type OpeningEntry, type OpeningGstView, type OpeningLine, type OpeningPlan } from '../../../../../libs/api/src/routes.ts';
 import { ApiError, type Api } from '../api.ts';
 
-export type { Account, Imported, OpeningEntry, OpeningLine, OpeningPlan };
+export type { Account, Imported, OpeningEntry, OpeningGstView, OpeningLine, OpeningPlan };
 
 export const largestFile = 256 * 1024;
 
@@ -43,12 +43,20 @@ const states: Record<OpeningEntry['state'], true> = { pending: true, booked: tru
 
 const areLines = (lines: OpeningLine[] | undefined) => Array.isArray(lines) && lines.every((line) => typeof line?.code === 'string' && (line.side === 'debit' || line.side === 'credit') && isMoney(line.amount));
 
+const isGst = (gst: Partial<Extract<OpeningGstView, { date: string }> & { needs: string }>) =>
+  typeof gst.needs === 'string' ||
+  ([gst.date, gst.from, gst.to].every((text) => typeof text === 'string') && [gst.carried, gst.held, gst.difference].every(isMoney));
+
 function answered(body: unknown): Opening {
-  const { opening, sends } = (body ?? {}) as Partial<Opening>;
-  if (typeof sends !== 'boolean') throw badAnswer();
-  if (opening === null) return { opening, sends };
+  const { opening, sends, gst = null } = (body ?? {}) as Partial<Opening>;
+  if (typeof sends !== 'boolean' || (gst && !isGst(gst))) throw badAnswer();
+  if (opening === null) return { opening, sends, gst };
   if (typeof opening?.date !== 'string' || !Object.hasOwn(states, String(opening.state)) || !areLines(opening.lines)) throw badAnswer();
-  return { opening, sends };
+  return { opening, sends, gst };
+}
+
+export async function settleOpeningGst(api: Api, difference: string): Promise<void> {
+  await api.post(`/${routes.openingGst}`, { difference });
 }
 
 export async function readOpening(api: Api): Promise<Opening> {

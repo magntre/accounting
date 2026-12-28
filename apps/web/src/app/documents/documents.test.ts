@@ -345,3 +345,17 @@ test('a bill booked later than its date says on which day', () => {
   assert.equal(booked({}), undefined);
   assert.match(booked({ bookedOn: '2026-09-01' })!, /^1 Sep.*, the first open day$/);
 });
+
+test('a bill says whether its tax invoice is held, and since when if that was recorded later', () => {
+  const row = (more: object) => documentView({ ...detail, ...more }, 'purchases', books).taxInvoice;
+  assert.equal(row({}), '');
+  assert.equal(row({ actions: ['supply_information'] }), 'Not held');
+  assert.equal(row({ taxInvoice: { heldOn: null } }), 'Held');
+  assert.match(row({ taxInvoice: { heldOn: '2026-09-01' } }), /^Held, received 1 Sep/);
+});
+
+test('a day the tax invoice was held that is not a day is refused', async () => {
+  for (const taxInvoice of [{ heldOn: 'soon' }, { heldOn: 20260901 }, {}]) {
+    await assert.rejects(oneDocument(server({ '/api/sales/invoices/a': { ...detail, taxInvoice } }).api, 'sales', 'a'), ApiError);
+  }
+});

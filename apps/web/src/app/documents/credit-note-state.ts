@@ -4,7 +4,7 @@ import { formatFigure } from '../../../../../libs/web/src/format.ts';
 import { ApiError, type Api } from '../api.ts';
 import { typedAmount } from '../bank/parts-draft.ts';
 import { bookCredit, oneDocument, planCredit, type Kind } from './documents-api.ts';
-import { booksNeedSentence } from '../missing-role-texts.ts';
+import { booksNeedSentence, openingGstSentence } from '../missing-role-texts.ts';
 
 export type CreditPreview =
   | { readonly kind: 'none' | 'asking' }
@@ -35,6 +35,7 @@ export const creditWarnings = (kind: Kind, { warnings }: Pick<CreditPlan, 'warni
 const relocked = 'What is closed has changed since this was worked out, so nothing was booked. Press the button again to see the day.';
 
 const shared: Record<string, string> = {
+  opening_gst: openingGstSentence,
   period_locked: relocked,
   book_on: relocked,
 };
@@ -58,7 +59,6 @@ const words: Record<Kind, Record<string, string>> = {
     credit_lines: 'The lines of this bill do not match. Load the page again.',
     'not-built': tooMuch,
     received_date: 'Pick a day received from the credit note’s date to today.',
-    open_item: 'A credit note is taken only on a bill approved here.',
     not_booked: 'The books do not hold this bill. See on the bill how its booking stands.',
   },
 };
@@ -76,6 +76,9 @@ export function creditStopped(kind: Kind, error: ApiError, decimals: number, uns
     const off = error.details.find(({ code }) => code === 'discount')?.value;
     const said = first.value === '0' ? 'nothing more can be credited' : `credit at most ${formatFigure(first.value, decimals)}`;
     if (off && /^\d+$/.test(off)) return `The ${nouns[kind]} has a discount of ${formatFigure(off, decimals)}: ${said} on line ${first.row}.`;
+  }
+  if (first?.code === 'credit_opening' && first.row && first.value && /^\d+$/.test(first.value)) {
+    return `Line ${first.row} takes a credit of at most ${formatFigure(first.value, decimals)}. The rest was paid before your books started here. Code its refund from the bank line.`;
   }
   if (first?.code === 'no_role') return booksNeedSentence(first.value);
   if (kind === 'purchases' && first?.code === 'not-built' && first.row) {

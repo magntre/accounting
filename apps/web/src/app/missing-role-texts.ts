@@ -11,3 +11,12 @@ export const booksNeedSentence = (value: string | undefined) => `T${booksNeed(va
 
 export const pointsToChart = (said: string | readonly (string | null | undefined)[] | null | undefined) =>
   [said].flat().some((words) => words?.includes(place));
+
+const openingPlace = 'Settings, Opening balances';
+
+export const openingGstWords = `the GST of the unpaid invoices and bills at the start is not settled. Settle it in ${openingPlace}`;
+
+export const openingGstSentence = `T${openingGstWords.slice(1)}.`;
+
+export const pointsToOpening = (said: string | readonly (string | null | undefined)[] | null | undefined) =>
+  [said].flat().some((words) => words?.includes(openingPlace));

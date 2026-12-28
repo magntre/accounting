@@ -94,8 +94,8 @@ undoes it.
 
 A sent invoice refunded by bank transfer is recorded the same way: record the
 refund here with a gateway clearing account, then code the money out on the bank
-line to that same account, not to the invoice. That works for your books'
-currency only.
+line to that same account, not to the invoice. In another currency, code a
+line of a bank account in the invoice's currency.
 
 In another currency, the invoice gives the money up at the rate of the invoice,
 so the GST taken back is what was counted on it. The gateway gives it up at the
@@ -108,8 +108,9 @@ nothing is booked twice.
 
 ## A supplier's credit note
 
-A supplier's credit note is entered against the one bill it takes back, which has
-to be a bill approved here. Only an owner can. Open the bill and choose **Enter a
+A supplier's credit note is entered against the one bill it takes back: a bill
+approved here, or one that was [still unpaid on your opening day](#a-bill-from-before-your-books-started-here).
+Only an owner can. Open the bill and choose **Enter a
 credit note**. Give the supplier's number, its date, why it was given, and the
 amount with GST for each line it credits. The page shows what will be booked, and
 says how much the supplier will owe you when the credit takes back money you have
@@ -119,6 +120,14 @@ A credit note on a bill in another currency is written in that currency. If it
 reached you later than its date, give **Day you received it**: the books take it
 on that day, and GST you give back is in the return for that day. Left empty, it
 is the date of the credit note.
+
+### A bill from before your books started here
+
+Open the bill and enter the credit note the same way, once the
+opening GST of your open items has moved to the GST not yet paid. It takes at
+most what was unpaid on your opening day: the rest was paid before your books
+started here, so code its refund from the bank line. The credit comes off this
+year's cost, also when the bill was a cost of last year.
 
 A credit takes what you have not paid first. What you owe drops by it, later
 payments claim only the GST that is left, and nothing already claimed changes.
@@ -234,8 +243,6 @@ is.
 ## Not built yet
 
 - Setting a credit off against another invoice.
-- A refund by bank transfer, in another currency than your books, of an invoice
-  your invoicing system sent.
 - Setting off between bills in two different currencies.
 - A credit note from the system that sends your invoices. An invoice that
   arrives with one, or with a refund, is still held.

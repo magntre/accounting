@@ -4,6 +4,7 @@ import type { Api, ApiError } from '../api.ts';
 import { documentPage, planSetOff, recordSetOff } from './documents-api.ts';
 import { money } from './documents-view.ts';
 import { PaidOtherStore, stopped, type Asked, type OtherAccount, type Stopped } from './paid-other-state.ts';
+import { openingGstSentence } from '../missing-role-texts.ts';
 
 export type Credit = { readonly id: string; readonly party: string; readonly currency: string; readonly home: string; readonly owed: string; readonly decimals: number; readonly number: string };
 
@@ -53,6 +54,7 @@ export type Side = {
 const words: Record<string, string> = {
   not_owed: 'The supplier owes no money on this bill now. Load the page again.',
   paid_already: 'That bill is paid already. Press Cancel and start again.',
+  opening_gst: openingGstSentence,
   outstanding: 'That is more than the supplier owes here, or more than is left to pay on that bill.',
   unknown_document: 'That bill is no longer there. Press Cancel and start again.',
   other_supplier: 'That bill is from another supplier in your books. Pick another.',

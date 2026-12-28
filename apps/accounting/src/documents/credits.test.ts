@@ -22,6 +22,7 @@ const invoice = (rest: Partial<Creditable> = {}): Creditable => ({
   date: '2026-07-01',
   paid: 0n,
   released: 0n,
+  openItem: false,
   lines: [line()],
   ...rest,
 });
@@ -41,6 +42,14 @@ test('a bill says why a credit is refused in its own words', () => {
   assert.equal(said(credit(115000n, bill)), '');
   assert.match(said(credit(100n, bill, { ...when, date: '2026-06-30' })), /bill date/);
   assert.match(said(judgeCredit([{ line: 2, gross: 1n }], bill, when)), /the bill has no line 2/);
+});
+
+test('more than an open item held is money paid before the books started', () => {
+  const open = invoice({ of: 'bill', openItem: true, lines: [line({ creditedGross: 23000n })] });
+  assert.equal(refusedAs(credit(115000n, open)), 'credit_amount');
+  assert.equal(refusedAs(credit(115001n, open)), 'credit_opening');
+  assert.equal(refusedAs(credit(115001n, { ...open, openItem: false })), 'credit_amount');
+  assert.equal(refusedAs(credit(115001n, invoice({ openItem: true, lines: [line({ gross: 0n })] }))), 'credit_amount');
 });
 
 test('a credit of money paid on a bill gives back what was claimed beyond the tax that is left', () => {
