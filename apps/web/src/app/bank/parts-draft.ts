@@ -17,14 +17,27 @@ export function wireAmount(minor: bigint, decimals: number): string {
 
 const percent = /^(\d+)(?:\.(\d{0,4}))?\s*%$/;
 
+const roundedUp = (value: bigint, by: bigint) => (value * 2n + by) / (by * 2n);
+
+const within = (part: bigint, line: bigint) => (part === 0n || part >= (line < 0n ? -line : line) ? 'refused' : part);
+
 export function sharedAmount(line: bigint, text: string): bigint | 'refused' | undefined {
   const [, whole, fraction = ''] = percent.exec(text.trim()) ?? [];
   if (whole === undefined) return undefined;
   const share = BigInt(`${whole}${fraction}`);
   const full = 100n * 10n ** BigInt(fraction.length);
-  const all = line < 0n ? -line : line;
-  const part = (all * share * 2n + full) / (full * 2n);
-  return part === 0n || part >= all ? 'refused' : part;
+  return within(roundedUp((line < 0n ? -line : line) * share, full), line);
+}
+
+export function sameShare(part: bigint, total: bigint) {
+  const written = (decimals: number) => {
+    const full = 100n * 10n ** BigInt(decimals);
+    const share = roundedUp(part * full, total);
+    return { share: `${wireAmount(share, decimals)}%`, rest: `${wireAmount(full - share, decimals)}%` };
+  };
+  const typed = [0, 1, 2, 3, 4].map(written).find(({ share }) => sharedAmount(total, share) === part);
+  const of = (line: bigint) => (typed ? sharedAmount(line, typed.share)! : within(roundedUp((line < 0n ? -line : line) * part, total), line));
+  return { ...(typed ?? written(2)), exact: typed !== undefined, of };
 }
 
 export function signedAs(line: bigint, typed: bigint): bigint {

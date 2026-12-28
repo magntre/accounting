@@ -527,6 +527,8 @@ export type LastTax = { tax: string; reason?: string; date: string; text: string
 
 export type CodedEarlier = { account: string; tax?: string; reason?: string; date: string; text: string };
 
+export type CodedSplit = { date: string; text: string; parts: { account: string; tax?: string; reason?: string; amount: string }[] };
+
 export type CodingChoices = {
   registered: boolean;
   taxCodes: {
@@ -542,6 +544,7 @@ export type CodingChoices = {
   billed?: { id: string; number: string; party: string; total: Money; account?: string; usedBefore?: true; refundedFrom?: string }[];
   again?: CodedEarlier;
   alike?: CodedEarlier;
+  split?: CodedSplit;
   transfers?: TransferSuggestions;
   last: { account?: string; tax?: string; reason?: string; contact: { id: string; name: string } | null } | null;
 };
