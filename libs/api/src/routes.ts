@@ -707,6 +707,12 @@ export type YearEndBox = {
   accounts: { code: string; name: string; amount: Money }[];
 };
 
+export type YearEndLook = {
+  key: 'no_report_line' | 'netted' | 'credited' | 'earlier_reversed' | 'other_currency' | 'opened_in_year' | 'imported_year' | 'no_closing_value';
+  account: { code: string; name: string } | null;
+  why?: string;
+};
+
 export type YearEnd = {
   imported?: ImportedFigures;
   form: { name: string; edition: string };
@@ -716,6 +722,8 @@ export type YearEnd = {
   decimals: number | null;
   boxes: YearEndBox[];
   checks: { key: 'profit' | 'balance'; difference: Money }[];
+  look: YearEndLook[];
+  foreign: FxPositionRow[] | null;
   unconverted: Unconverted[];
   oneMoment: boolean;
   final: boolean;

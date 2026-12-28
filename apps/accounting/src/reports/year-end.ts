@@ -1,10 +1,13 @@
-import type { BalanceSheet, ProfitAndLoss, StatementSection, Unconverted, YearEnd, YearEndBox } from '../../../../libs/api/src/routes.ts';
-import type { ReportLines, YearEndForm } from '../countries/report.ts';
+import type { BalanceSheet, ProfitAndLoss, StatementSection, Unconverted, YearEnd, YearEndBox, YearEndLook } from '../../../../libs/api/src/routes.ts';
+import type { AccountType, ReportLines, YearEndForm } from '../countries/report.ts';
 import type { Database } from '../database/database.ts';
 import { refused, type Refused } from '../refusal.ts';
 import { balanceSheet } from './balance-sheet.ts';
+import { fxPosition } from './fx-position.ts';
 import { held, profitAndLoss } from './profit-and-loss.ts';
+import { books } from './reports.ts';
 import type { Reads } from './trial-balance.ts';
+import { buildMoved, movementsOf, type Chart } from './year-end-moved.ts';
 import { yearEnd, yearStart } from './years.ts';
 
 export function buildBoxes(form: YearEndForm, reportLines: ReportLines, currency: string, sections: StatementSection[]): YearEndBox[] {
@@ -37,9 +40,23 @@ export function buildChecks({ checks }: YearEndForm, currency: string, boxes: Ye
   ];
 }
 
-export function buildYearEnd(form: YearEndForm, reportLines: ReportLines, profit: ProfitAndLoss, sheet: BalanceSheet): YearEnd {
+const nothingMoved = { boxes: new Map<string, Pick<YearEndBox, 'amount' | 'accounts'>>(), look: [] as YearEndLook[] };
+
+export function unplaced(reportLines: ReportLines, chart: Chart, boxes: YearEndBox[]): YearEndLook[] {
+  const used = new Set(boxes.flatMap(({ accounts }) => accounts.flatMap(({ code, amount }) => (amount.amount === '0' ? [] : [code]))));
+  return chart
+    .filter(({ code, type, role, bank, reportLine }) => {
+      const held = bank ? 'bank' : role;
+      const given = reportLine ?? (held ? reportLines.roleDefaults[held]?.[type as AccountType] : undefined);
+      return !given && used.has(code);
+    })
+    .map(({ code, name }) => ({ key: 'no_report_line', account: { code, name } }));
+}
+
+export function buildYearEnd(form: YearEndForm, reportLines: ReportLines, profit: ProfitAndLoss, sheet: BalanceSheet, moved = nothingMoved): YearEnd {
   const { currency, decimals, from } = profit;
-  const boxes = buildBoxes(form, reportLines, currency, [...profit.sections, ...sheet.sections]);
+  const filled = buildBoxes(form, reportLines, currency, [...profit.sections, ...sheet.sections]);
+  const boxes = filled.map((box) => ({ ...box, ...moved.boxes.get(box.box) }));
   const key = ({ code, currency }: Unconverted) => `${code} ${currency}`;
   const atTheEnd = new Set(sheet.unconverted.map(key));
   const imported = [profit.imported, sheet.imported].filter((marks) => marks !== undefined);
@@ -57,6 +74,8 @@ export function buildYearEnd(form: YearEndForm, reportLines: ReportLines, profit
     currency,
     decimals,
     boxes,
+    look: moved.look,
+    foreign: null,
     checks: buildChecks(form, currency, boxes, BigInt(profit.netProfit.amount.amount)),
     unconverted: [...sheet.unconverted, ...profit.unconverted.filter((row) => !atTheEnd.has(key(row)))],
     oneMoment: profit.oneMoment && sheet.oneMoment,
@@ -84,5 +103,25 @@ export async function yearEndPack(
   if ('refused' in profit) return profit;
   const sheet = await balanceSheet(database, ledger, tenant, { date: to, compare: false, maxAgeDays, carried: true });
   if ('refused' in sheet) return sheet;
-  return buildYearEnd(form, reportLines, profit, sheet);
+  const found = await books<Chart[number] & { ledgerAccount: string | null }>(database, tenant, to);
+  if ('refused' in found) return found;
+  const { currency, chart } = found;
+  const reason: YearEndLook['key'] | undefined = [profit.imported, sheet.imported].some((marks) => marks?.amount)
+    ? 'imported_year'
+    : base.opening && base.opening.date >= range.from
+      ? 'opened_in_year'
+      : undefined;
+  const rows = reason
+    ? null
+    : await database.withTenant(tenant, (client) => movementsOf(client, tenant, range, form, reportLines, chart));
+  const moved = buildMoved(form, reportLines, currency, chart, rows, sheet);
+  const pack = buildYearEnd(form, reportLines, profit, sheet, moved);
+  const position = await fxPosition(database, tenant, to, maxAgeDays);
+  const closing: YearEndLook[] = 
+    'refused' in position ? [{ key: 'no_closing_value', account: null, why: position.refused.map(({ message }) => message).join(', ') }] : [];
+  return {
+    ...pack,
+    foreign: 'refused' in position ? null : position.rows,
+    look: [...(reason ? [{ key: reason, account: null }] : []), ...moved.look, ...unplaced(reportLines, chart, pack.boxes), ...closing],
+  };
 }

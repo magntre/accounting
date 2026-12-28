@@ -306,6 +306,19 @@ const disagrees = {
   balance: "total assets less total liabilities differs from owners' equity by",
 };
 
+const toLookAt = {
+  no_report_line: 'no report line is chosen for this account: it is in the box for its type',
+  netted: 'one entry both adds to and takes from fixed assets, this account the one taken from: check what box 54 holds of it',
+  credited: 'money came back or was moved out of this account: check the box',
+  earlier_reversed: 'an entry of an earlier year was reversed on this account in this one: check the box',
+  other_currency: 'entries on this account in another currency are not in its box',
+  opened_in_year: 'the books start inside the year: additions, dividends and drawings are not filled',
+  imported_year: 'the year holds imported figures: additions, dividends and drawings are not filled',
+  no_closing_value: 'foreign balances could not be valued at the end of the year',
+};
+
+const amountText = ({ amount, currency }: Money) => `${formatAmount(BigInt(amount), currency)} ${currency}`;
+
 export function yearEndCsv(report: YearEnd): string {
   const { boxes, checks, unconverted, currency, to, oneMoment, changedWhileReading } = report;
   const imported = report.imported?.amount;
@@ -328,6 +341,20 @@ export function yearEndCsv(report: YearEnd): string {
           [report.form.name, box.box, box.name, code, account, currency, amount(value), said];
         const filled = box.amount ? note : 'not filled from the books: not zero';
         return [...box.accounts.map((held) => row(held.code, held.name, held.amount, note)), row('', 'Box total', box.amount, filled)];
+      }),
+      ...(report.foreign ?? []).map((held) => [
+        'foreign balance',
+        '',
+        held.kind,
+        held.code,
+        held.name,
+        held.currency,
+        amount(held.balance),
+        `carried ${amountText(held.carried)}, at the closing rate ${amountText(held.value)}`,
+      ]),
+      ...report.look.map(({ key, account, why }) => {
+        const said = why ? `${toLookAt[key]}: ${why}` : toLookAt[key];
+        return ['look at', '', '', account?.code ?? '', account?.name ?? '', '', '', said];
       }),
       ...unconverted.map((held) => [
         'not converted',
