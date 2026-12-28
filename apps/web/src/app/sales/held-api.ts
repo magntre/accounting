@@ -12,7 +12,7 @@ const isTotal = ({ total, decimals }: Partial<HeldInvoice>) =>
 const isShown = (value: Partial<LeftInvoice>) => [value?.number, value?.customer, value?.date].every(text) && isTotal(value);
 
 const isHeld = (value: Partial<HeldInvoice>) =>
-  isShown(value) && [value.invoiceId, value.content, value.reason].every(text) && Array.isArray(value.alike) && value.alike.every(text);
+  isShown(value) && [value.invoiceId, value.content, value.reason].every(text) && Array.isArray(value.alike) && value.alike.every(text) && typeof value.dismissable === 'boolean';
 
 const isDay = (value: unknown) => value === null || (text(value) && /^\d{4}-\d\d-\d\d$/.test(value));
 

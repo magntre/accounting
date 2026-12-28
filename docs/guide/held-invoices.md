@@ -30,6 +30,11 @@ period. It is booked on the first open day and keeps its own date for GST. Press
 press the button above them, which says how many and on which day. The note
 above it is kept for each.
 
+An invoice whose entry the ledger refused is held as well. It is not booked yet
+and its payments wait with it; the **Refused bookings** page says why. Once that
+is put right, press **Try to book it**. It cannot be dismissed: the books have
+taken it, so it has to be booked.
+
 If a held invoice is itself wrong, correct it in the system that made it. The
 corrected copy is taken in when that system sends it, without pressing anything,
 unless you dismissed the invoice.

@@ -788,6 +788,7 @@ export type HeldInvoice = {
   decimals: number | null;
   reason: string;
   alike: string[];
+  dismissable: boolean;
 };
 
 export type LeftInvoice = Pick<HeldInvoice, 'number' | 'customer' | 'date' | 'total' | 'decimals'>;

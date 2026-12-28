@@ -433,7 +433,7 @@ test('a held invoice is released once its cause is fixed, or dismissed', async (
   const listed = async (id: string) => (await mine()).find(({ invoiceId }) => invoiceId === id)!.content;
   const held1 = await listed('held-1');
   assert.deepEqual(await mine(), [
-    { invoiceId: 'held-1', content: held1, number: 'INV-90', customer: 'Example Ltd', date: '2026-07-02', total: '115000', currency: 'NZD', reason: 'UNKNOWN_GATEWAY', alike: [] },
+    { invoiceId: 'held-1', content: held1, number: 'INV-90', customer: 'Example Ltd', date: '2026-07-02', total: '115000', currency: 'NZD', reason: 'UNKNOWN_GATEWAY', alike: [], dismissable: true },
   ]);
   const release = () => releaseHeld(server, tenant, 'held-1', held1, 'mapped', by, 4);
   assert.deepEqual(await release(), { outcome: 'HELD', reason: 'UNKNOWN_GATEWAY', repeat: false });
@@ -1223,6 +1223,119 @@ test('a sent invoice credited and refunded by hand is unchanged when it is deliv
       assert.equal((await listHeld(server, tenant)).invoices.some(({ invoiceId }) => invoiceId === key), false, key);
     }
   }
+});
+
+test('nothing is booked against a sent invoice the ledger refused until it is booked from the held list', async () => {
+  const store = postingStore(server, tenant);
+  const sale = { billing_date: '2026-07-12' };
+  const paid = (id: string) => [{ ...payment(id, '115000'), date: '2026-07-12' }];
+  const posting = async (key: string) => (await store.postings()).filter((each) => each.key === key).at(-1)!;
+  const refuse = async (invoice: string) => {
+    await store.settle((await posting(keyOf('inv', invoice))).id, { state: 'refused', refusal: 'PERIOD_LOCKED through 2026-07-12' });
+    await store.holdUnbooked();
+  };
+  const held = async (invoice: string) => (await listHeld(server, tenant)).invoices.find(({ invoiceId }) => invoiceId === invoice);
+  const release = async (invoice: string, bookOn?: string, lockedThrough?: string) => {
+    const { content } = (await held(invoice))!;
+    const done = await releaseHeld(server, tenant, invoice, content, 'late', { by: 'test', now }, 4, { bookOn, lockedThrough });
+    return 'refused' in done ? done : done.outcome === 'HELD' ? done.reason : done.outcome;
+  };
+  const dated = (invoice: string, id: string) =>
+    inTenant(`SELECT p.kind, p.state, p.posting_date::text AS booked, p.true_date::text AS dated FROM postings p
+      WHERE p.external_id = '${keyOf('inv', invoice)}'
+        OR p.id IN (SELECT posting_id FROM invoice_payments WHERE payment_id = '${id}') ORDER BY p.kind, p.created_at`);
+
+  assert.deepEqual(await send('stuck-1', 'INV-900', [], sale), { outcome: 'ACCEPTED' });
+  assert.deepEqual(await send('stuck-1', 'INV-900', [], sale, '2026-07-12T00:00:00Z'), { outcome: 'UNCHANGED' });
+  await refuse('stuck-1');
+  assert.equal((await held('stuck-1'))!.reason, 'PERIOD_CLOSED');
+  assert.deepEqual(await send('stuck-1', 'INV-900', [], sale, '2026-07-12T00:00:00Z'), { outcome: 'UNCHANGED' });
+  assert.deepEqual(await send('stuck-1', 'INV-900', paid('stuck-p1'), sale, '2026-07-13T00:00:00Z'), { outcome: 'ACCEPTED' });
+  assert.equal((await held('stuck-1'))!.reason, 'PERIOD_CLOSED');
+  assert.deepEqual(await dated('stuck-1', 'stuck-p1'), [
+    { kind: 'invoice', state: 'refused', booked: '2026-07-12', dated: null },
+    { kind: 'payment', state: 'pending', booked: '2026-07-12', dated: null },
+  ]);
+  assert.equal(await release('stuck-1'), 'UNCHANGED');
+  assert.deepEqual(await dated('stuck-1', 'stuck-p1'), [
+    { kind: 'invoice', state: 'refused', booked: '2026-07-12', dated: null },
+    { kind: 'invoice', state: 'pending', booked: '2026-07-12', dated: null },
+    { kind: 'payment', state: 'pending', booked: '2026-07-12', dated: null },
+  ]);
+
+  assert.deepEqual(await send('stuck-2', 'INV-901', paid('stuck-p2'), sale), { outcome: 'ACCEPTED' });
+  const [{ key }] = await inTenant(`SELECT p.external_id AS key FROM postings p JOIN invoice_payments i
+    ON i.tenant_id = p.tenant_id AND i.posting_id = p.id WHERE i.payment_id = 'stuck-p2'`);
+  const waiting = await posting(key);
+  const claim = () => store.claim(waiting, async () => '');
+  assert.equal(await claim(), false);
+  await refuse('stuck-2');
+  assert.equal(await claim(), false);
+  const { content, dismissable } = (await held('stuck-2'))!;
+  assert.equal(dismissable, false);
+  const dismissed = await dismissHeld(server, tenant, 'stuck-2', content, 'no', { by: 'test', now });
+  assert.equal(dismissed !== true && dismissed.refused[0].code, 'not_booked');
+  assert.equal(await release('stuck-2', undefined, '2026-07-12'), 'PERIOD_CLOSED');
+  assert.equal(await release('stuck-2', '2026-07-13', '2026-07-12'), 'UNCHANGED');
+  assert.equal(await held('stuck-2'), undefined);
+  assert.deepEqual(await dated('stuck-2', 'stuck-p2'), [
+    { kind: 'invoice', state: 'refused', booked: '2026-07-12', dated: null },
+    { kind: 'invoice', state: 'pending', booked: '2026-07-13', dated: '2026-07-12' },
+    { kind: 'payment', state: 'pending', booked: '2026-07-13', dated: '2026-07-12' },
+  ]);
+  await refuse('stuck-2');
+  assert.equal((await held('stuck-2'))!.reason, 'PERIOD_CLOSED');
+  const { bookings } = await server.withTenant(tenant, (client) => listRefused(client, tenant));
+  assert.match(bookings.find(({ key, date }) => key === keyOf('inv', 'stuck-2') && date === '2026-07-13')!.what, /INV-901/);
+  assert.equal(await release('stuck-2', '2026-07-13', '2026-07-12'), 'UNCHANGED');
+  const redate = (of: string, id: string, day: string) =>
+    server.withTenant(of, (client) => client.query('SELECT redate_waiting_payment($1, $2)', [id, day]));
+  const unmoved = /only the outcome of a pending posting/;
+  await assert.rejects(redate(tenant, waiting.id, '2026-07-01'), unmoved);
+  await assert.rejects(redate(tenant, (await posting(keyOf('inv', 'stuck-2'))).id, '2026-07-20'), unmoved);
+  await redate(randomUUID(), waiting.id, '2026-07-20');
+  assert.equal((await posting(key)).date, '2026-07-13');
+  await store.settle((await posting(keyOf('inv', 'stuck-2'))).id, { state: 'booked', entryId: 'e-stuck-2' });
+  assert.equal(await claim(), true);
+  await inTenant(`UPDATE postings SET sent_at = now() WHERE id = '${waiting.id}'`);
+  await assert.rejects(redate(tenant, waiting.id, '2026-07-20'), unmoved);
+
+  const later = { billing_date: '2026-07-20' };
+  assert.deepEqual(await send('stuck-3', 'INV-902', paid('stuck-p3'), later), { outcome: 'ACCEPTED' });
+  await store.settle((await posting(keyOf('inv', 'stuck-3'))).id, { state: 'refused', refusal: 'NO_ACCOUNT' });
+  await store.holdUnbooked();
+  assert.equal((await held('stuck-3'))!.reason, 'LEDGER_REFUSED');
+  assert.equal((await held('stuck-3'))!.dismissable, false);
+  assert.equal(await release('stuck-3', undefined, '2026-07-12'), 'PERIOD_CLOSED');
+  assert.equal((await held('stuck-3'))!.reason, 'PERIOD_CLOSED');
+  assert.equal(await release('stuck-3', '2026-07-13', '2026-07-12'), 'UNCHANGED');
+  assert.deepEqual(await dated('stuck-3', 'stuck-p3'), [
+    { kind: 'invoice', state: 'refused', booked: '2026-07-20', dated: null },
+    { kind: 'invoice', state: 'pending', booked: '2026-07-20', dated: null },
+    { kind: 'payment', state: 'pending', booked: '2026-07-13', dated: '2026-07-12' },
+  ]);
+
+  assert.deepEqual(await send('stuck-4', 'INV-903', [], sale), { outcome: 'ACCEPTED' });
+  await store.settle((await posting(keyOf('inv', 'stuck-4'))).id, { state: 'refused', refusal: 'NO_ACCOUNT' });
+  assert.deepEqual(await send('stuck-4', 'INV-903', [], later, '2026-07-13T00:00:00Z'), { outcome: 'HELD', reason: 'CHANGED' });
+  assert.equal(await release('stuck-4'), 'CHANGED');
+  const sales = async () => (await store.postings()).filter((each) => each.key === keyOf('inv', 'stuck-4')).length;
+  assert.equal(await sales(), 1);
+  const { content: changed, dismissable: droppable } = (await held('stuck-4'))!;
+  assert.equal(droppable, true);
+  assert.equal(await dismissHeld(server, tenant, 'stuck-4', changed, 'kept as it was', { by: 'test', now }), true);
+  await store.holdUnbooked();
+  assert.equal((await held('stuck-4'))!.dismissable, false);
+  assert.equal(await release('stuck-4'), 'UNCHANGED');
+  assert.equal(await sales(), 2);
+  assert.equal(await held('stuck-4'), undefined);
+
+  assert.deepEqual(await send('stuck-5', 'INV-904', [], sale), { outcome: 'ACCEPTED' });
+  await store.settle((await posting(keyOf('inv', 'stuck-5'))).id, { state: 'refused', refusal: 'NO_ACCOUNT' });
+  const taken = await send('stuck-5', 'INV-904', paid('stuck-p2'), sale, '2026-07-13T00:00:00Z');
+  assert.deepEqual(taken, { outcome: 'HELD', reason: 'PAYMENT_ID_IN_USE' });
+  assert.equal(await release('stuck-5'), 'PAYMENT_ID_IN_USE');
+  assert.equal((await store.postings()).filter((each) => each.key === keyOf('inv', 'stuck-5')).length, 1);
 });
 
 test('a sale dated before the books and paid after they start is booked in them only when the owner names the day', async () => {

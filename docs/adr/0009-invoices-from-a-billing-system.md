@@ -75,3 +75,8 @@ and their payments. The contract is `magntre.invoices.v1`, whose page is
   a person.
 - A posting of it that the ledger refuses or finds in conflict stays on record as
   not posted; it is not given up.
+- When the refused one is the invoice's own entry, nothing is booked against the
+  invoice in the ledger and a person finds it in the held list. Deliveries are
+  answered as before: a repeat is unchanged, and a new payment is accepted and
+  waits. It cannot be dismissed. A person releases it, which books the entry again, on the first
+  open day where its day is closed ([0020](0020-booking-on-the-first-open-day.md)).

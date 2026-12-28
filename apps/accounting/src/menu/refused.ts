@@ -59,6 +59,7 @@ const names: Record<string, string> = {
 };
 
 const again: Record<string, string> = {
+  invoice: 'Book it on the Held invoices page.',
   opening: 'Book the opening balances again.',
   bank: 'Code the bank line again.',
   journal: 'Enter the journal again.',
@@ -93,7 +94,7 @@ export function whatOf({ kind, reversal, line, journal, run, from, to, number, p
 }
 
 const subjects = `WITH asked AS (
-    SELECT p.id, p.kind = 'reversal' AS reversal, o.id AS posted, o.kind, o.external_id AS key, o.posting_date AS day
+    SELECT p.id, p.kind = 'reversal' AS reversal, o.id AS posted, o.kind, o.external_id AS key, coalesce(o.true_date, o.posting_date) AS day
     FROM postings p JOIN postings o ON o.tenant_id = p.tenant_id AND o.id = coalesce(p.reverses_posting_id, p.id)
     WHERE p.tenant_id = $1 AND p.id = ANY($2::uuid[])),
   paid AS (

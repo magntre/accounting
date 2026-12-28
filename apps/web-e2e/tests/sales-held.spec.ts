@@ -12,6 +12,7 @@ const held = {
   decimals: 2,
   reason: 'LINES_TOTAL',
   alike: [],
+  dismissable: true,
 };
 
 test('a held invoice is dismissed with a note, by keyboard', async ({ page }) => {
@@ -35,7 +36,7 @@ test('a held invoice is dismissed with a note, by keyboard', async ({ page }) =>
 
 test('invoices dated in a closed period are booked together, each named', async ({ page }) => {
   const closed = (invoiceId: string, number: string) => ({ ...held, invoiceId, number, reason: 'PERIOD_CLOSED' });
-  const invoices = [closed('inv-2', 'INV-1043'), held, closed('inv-3', 'INV-1044')];
+  const invoices = [{ ...closed('inv-2', 'INV-1043'), dismissable: false }, held, closed('inv-3', 'INV-1044')];
   await page.route('**/api/session', (route) => route.fulfill({ json: { user: { name: 'Robin Vale' }, currency: 'NZD', decimals: 2, timeZone: 'Pacific/Auckland' } }));
   await page.route('**/api/invoices/held', (route) => route.fulfill({ json: { invoices, next: null, openDay: '2026-07-11', startDay: null, leftOut: { count: 0, invoices: [] } } }));
   await page.route('**/api/invoices/held/release', (route) => route.fulfill({ json: { outcome: 'released', reason: null } }));
@@ -44,10 +45,11 @@ test('invoices dated in a closed period are booked together, each named', async 
   const form = page.getByRole('form', { name: 'Book all dated in a closed period' });
   await expect(form.getByLabel('Note')).toHaveValue('Arrived late, dated in a closed period');
   await expect(form.getByLabel('Note')).toBeEditable();
-  for (const [number, note] of [['INV-1042', ''], ['INV-1043', 'Arrived late, dated in a closed period']] as const) {
+  for (const [number, note, dismissals] of [['INV-1042', '', 1], ['INV-1043', 'Arrived late, dated in a closed period', 0]] as const) {
     await page.getByRole('button', { name: `Decide on ${number}` }).click();
     const one = page.getByRole('form', { name: `Decide on ${number}` });
     await expect(one.getByLabel('Note')).toHaveValue(note);
+    await expect(one.getByRole('button', { name: 'Dismiss' })).toHaveCount(dismissals);
     await one.getByRole('button', { name: 'Close' }).click();
     await expect(page.getByRole('button', { name: `Decide on ${number}` })).toBeFocused();
   }
