@@ -127,3 +127,9 @@ answer is final.
 
 Tried on commit `f874cc0f`, 2026-12-27: the tax, role and payroll account
 commands, on empty books. No pay run was sent by a payroll system.
+
+Tried on 2026-12-28: a pay run of two people sent by
+[payroll beside accounting](../../deploy/payroll-nz/README.md#beside-accounting),
+a correction of it, both while accounting was stopped and after the books were
+closed, and a new run dated in the closed period. The amounts in the books were
+those of the payslips.

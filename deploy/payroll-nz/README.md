@@ -2,7 +2,8 @@
 
 One server running PostgreSQL and New Zealand payroll in containers, for a
 business that does not use accounting. Neither the core nor the ledger is needed,
-and no journal is sent anywhere.
+and no journal is sent anywhere unless you set payroll up
+[beside accounting](#beside-accounting).
 **It is not ready for real pay data:** there are no backups yet.
 
 ## Setting up
@@ -73,6 +74,75 @@ afterwards is not in the file, and both may send a journal that was waiting.
 ```
 
 The export must be readable by the user the container runs as (1000).
+
+## Beside accounting
+
+Payroll can send the totals of each approved pay run to an
+[accounting installation](../README.md) on the same server. Each keeps its own
+database server. The books must already exist, and the accounts that pay goes to
+must be [chosen](../../docs/operator/tax-and-account-roles.md).
+
+1. Give payroll the books' tenant. Before the first `setup` of payroll:
+
+   ```sh
+   install -d -m 755 /etc/magntre-payroll
+   install -m 444 /etc/magntre/tenant /etc/magntre-payroll/tenant
+   ```
+
+   An installation that already has an employer under another id moves to the
+   books' one with an [export](#export) and a [restore](#restore) into a new
+   installation.
+
+2. Copy the certificates of the authorities that payroll has to trust:
+
+   ```sh
+   install -d -m 755 /etc/magntre-payroll/journal
+   install -m 444 /etc/magntre/accounting/core-ca.pem /etc/magntre-payroll/journal/accounting-core-ca.pem
+   install -m 444 /etc/magntre/accounting/server-ca.pem /etc/magntre-payroll/journal/accounting-server-ca.pem
+   ```
+
+3. Run `./deploy/payroll-nz/setup`. It makes payroll's secret for the core in
+   `journal/`, prints the caller to add, and starts the service `sender`.
+
+4. Add the printed caller to `callers` in `core/config.json` of accounting's
+   installation, keeping the file's mode, and recreate `core`:
+
+   ```sh
+   docker compose -p magntre --env-file /etc/magntre/images.env -f deploy/compose.yaml \
+     up --detach --force-recreate core
+   ```
+
+   with `MAGNTRE_HOME` and `MAGNTRE_CA` set as for `deploy/setup`. The caller
+   has one grant, for this tenant and the scope `accounting.payroll`. The secret
+   is in a file only the sender reads; it goes to the core and nowhere else.
+
+Set `PAYROLL_ACCOUNTING_NETWORK` if accounting's project is not named `magntre`.
+If `setup` says that the database's certificate does not name
+`payroll-postgres`, renew it as under [Certificates](#certificates).
+
+The sender looks for runs to send every minute and keeps trying while accounting
+or the core cannot be reached. It logs what each run was answered:
+
+```sh
+docker compose -p magntre-payroll -f deploy/payroll-nz/compose.yaml logs sender
+```
+
+with `PAYROLL_HOME` and `PAYROLL_CA` set. A run that accounting saved is booked in the ledger by
+accounting's own delivery, and the sender then logs it as `BOOKED`. A run that is
+`HELD` waits for an account to be chosen. A correction of a run dated in a closed
+period is reversed on the first open day. A new run dated in a closed period is
+refused and stays out of the books: to book it, open the period in accounting,
+then use **Calculate again** on the run and approve it.
+
+**Back up both installations at the same time.** After restoring either one,
+what was booked and what payroll shows can differ. After accounting is
+restored, the runs it lost are not sent again: payroll holds them as booked,
+and accounting refuses a correction of one, as it does not know the run.
+Nothing sends them yet, so compare the pay runs sent since the backup with the
+books and enter what is missing there. One difference puts wages in the books
+twice: a run that a restore of payroll lost, calculated and approved again, has
+a new id, and accounting books it as another run. Nothing stops that yet, so
+before you approve it, look for its pay date in the books.
 
 ## The web server
 
