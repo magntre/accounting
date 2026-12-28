@@ -1,3 +1,4 @@
+import type { Change } from '../runs/changed.ts';
 import { addDays, weekday, type CalendarDate } from '../../../../libs/payroll-nz/src/run/dates.ts';
 import { allowed, type Permission, type Role } from '../access/permissions.ts';
 import { refusedOwnEntry } from '../days/rules.ts';
@@ -42,4 +43,13 @@ export function approval(
     approvedBy: approvedBy === null ? null : (names.get(approvedBy) ?? ''),
     mayApprove: approvedBy === null && !own && allowed(viewer.role, needed),
   };
+}
+
+export function changedPeople({ employments }: Viewing, changed: readonly Change[]) {
+  return employments.flatMap(({ id, name, role }) => {
+    const found = changed.find(({ employmentId }) => employmentId === id);
+    if (!found) return [];
+    const what = [found.hours && 'hours', found.leave && 'leave', found.rate && 'pay rate'].filter((one) => typeof one === 'string');
+    return [{ employmentId: id, name, role, what }];
+  });
 }

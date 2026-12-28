@@ -5,7 +5,7 @@ import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts
 import { PageComponent } from '../../../../../libs/web/src/page.component.ts';
 import { API } from '../services.ts';
 import { RunsStore } from './runs-state.ts';
-import { frequencyNames, money, reasonSaid, standingOf, type Runs } from './runs.ts';
+import { changedSaid, frequencyNames, money, reasonSaid, standingOf, type Runs } from './runs.ts';
 
 @Component({
   selector: 'app-runs',
@@ -56,6 +56,11 @@ import { frequencyNames, money, reasonSaid, standingOf, type Runs } from './runs
                   <td class="amount">{{ money(run.net) }}</td>
                   <td>{{ standing(run) }}</td>
                 </tr>
+                @if (run.changed.length) {
+                  <tr>
+                    <td class="muted" colspan="6">Changed after this run was calculated: {{ changed(run.changed) }}</td>
+                  </tr>
+                }
               }
             </tbody>
           </table>
@@ -129,6 +134,7 @@ export class RunsComponent {
   protected readonly cycles = Object.entries(frequencyNames);
   protected readonly money = money;
   protected readonly standing = standingOf;
+  protected readonly changed = changedSaid;
   readonly #router = inject(Router);
   readonly #year = new Date().getFullYear();
 

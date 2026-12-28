@@ -2,10 +2,10 @@ import { nzd } from '../../../../libs/payroll-nz/src/run/money.ts';
 import { payslipOf } from '../../../../libs/payroll-nz/src/nz/calc/payslip.ts';
 import { allowed } from '../access/permissions.ts';
 import type { StoredPay, StoredRun } from '../runs/read.ts';
-import { approval, type Viewing } from './shared.ts';
+import { approval, changedPeople, type Viewing } from './shared.ts';
 
 function summary(viewing: Viewing, run: StoredRun) {
-  const { calculatedBy, approvedBy, grossCents, netCents, withoutHours, ...stored } = run;
+  const { calculatedBy, approvedBy, grossCents, netCents, withoutHours, changed, ...stored } = run;
   const who = approval(viewing, 'pay.approve', { enteredBy: calculatedBy, approvedBy });
   return {
     ...stored,
@@ -14,6 +14,7 @@ function summary(viewing: Viewing, run: StoredRun) {
     calculatedBy: who.enteredBy,
     approvedBy: who.approvedBy,
     mayApprove: who.mayApprove && !run.replaced,
+    changed: changedPeople(viewing, changed),
   };
 }
 

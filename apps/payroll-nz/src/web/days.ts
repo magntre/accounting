@@ -5,6 +5,7 @@ import { holidayPayAgreement, recordHolidayPayAgreement } from '../holiday-pay-a
 import { approveHours, enterHours, listHours } from '../hours/store.ts';
 import type { Kind } from '../leave-days/rules.ts';
 import { approveLeave, enterLeave, listLeave } from '../leave-days/store.ts';
+import { changedRuns } from '../runs/read.ts';
 import { hoursPage, weekShown } from '../views/hours.ts';
 import { leavePage, periodShown } from '../views/leave.ts';
 import { viewingOf } from '../views/store.ts';
@@ -30,7 +31,8 @@ export function dayRoutes(database: Database): Record<string, Route> {
       act: async (request, response, session) => {
         const viewing = await shown(database, request, session, 'hours.approve');
         const records = done(await listHours(database, session, weekShown(viewing.day)));
-        json(response, hoursPage({ ...viewing, records }));
+        const runs = await changedRuns(database, session, weekShown(viewing.day));
+        json(response, hoursPage({ ...viewing, records, runs }));
       },
     },
     'POST /api/hours': {

@@ -4,7 +4,7 @@ import { formatDay } from '../../../../../libs/web/src/format.ts';
 import { NoticeComponent } from '../../../../../libs/web/src/notice.component.ts';
 import { API } from '../services.ts';
 import { RunStore } from './runs-state.ts';
-import { belowMinimum, money, paidWithoutOvertime, standingOf, worked, reasonSaid, type Runs } from './runs.ts';
+import { belowMinimum, changedSaid, money, paidWithoutOvertime, standingOf, worked, reasonSaid, type Runs } from './runs.ts';
 
 @Component({
   selector: 'app-run',
@@ -43,6 +43,9 @@ import { belowMinimum, money, paidWithoutOvertime, standingOf, worked, reasonSai
             Accounting already has an entry for this pay run that is not the same as this one. The run was probably lost here when a backup was restored.
             This one is not booked. Ask the person who runs the server to sort it out: the payroll guide for operators says how, under “Beside accounting”.
           </app-notice>
+        }
+        @if (run.changed.length) {
+          <app-notice wrong>Changed after this run was calculated: {{ changed(run.changed) }}. Calculate it again to bring the pay up to date.</app-notice>
         }
         @if (now.view.withoutHours.length) {
           <p>No hours, so not paid:
@@ -168,6 +171,7 @@ export class RunComponent {
   protected readonly money = money;
   protected readonly hours = worked;
   protected readonly standing = standingOf;
+  protected readonly changed = changedSaid;
   readonly #router = inject(Router);
   readonly #year = new Date().getFullYear();
 

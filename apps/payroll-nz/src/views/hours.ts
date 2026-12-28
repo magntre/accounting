@@ -1,15 +1,16 @@
 import { addDays, type CalendarDate } from '../../../../libs/payroll-nz/src/run/dates.ts';
 import { allowed } from '../access/permissions.ts';
 import type { Recorded } from '../hours/store.ts';
-import { approval, beforeSwitch, daysFrom, employedOn, employedWithin, mondayOf, type Viewing } from './shared.ts';
+import type { ChangedRun } from '../runs/read.ts';
+import { approval, beforeSwitch, changedPeople, daysFrom, employedOn, employedWithin, mondayOf, type Viewing } from './shared.ts';
 
 export function weekShown(day: CalendarDate) {
   const from = mondayOf(day);
   return { from, to: addDays(from, 6), previous: addDays(from, -7), next: addDays(from, 7) };
 }
 
-export function hoursPage(viewing: Viewing & { readonly day: CalendarDate; readonly records: readonly Recorded[] }) {
-  const { day, records, employments, viewer, today, switchesOn } = viewing;
+export function hoursPage(viewing: Viewing & { readonly day: CalendarDate; readonly records: readonly Recorded[]; readonly runs?: readonly ChangedRun[] }) {
+  const { day, records, employments, viewer, today, switchesOn, runs = [] } = viewing;
   const week = weekShown(day);
   const days = daysFrom(week.from, 7);
   const enters = allowed(viewer.role, 'hours.enter');
@@ -38,5 +39,6 @@ export function hoursPage(viewing: Viewing & { readonly day: CalendarDate; reado
       return { employmentId, employee, name, role, cells, totals };
     });
   const mayApprove = rows.flatMap(({ cells }) => cells.flatMap(({ record }) => (record?.mayApprove ? [record.id] : [])));
-  return { ...week, days, rows, mayApprove };
+  const outOfDate = runs.map(({ changed, ...run }) => ({ ...run, changed: changedPeople(viewing, changed) }));
+  return { ...week, days, rows, mayApprove, outOfDate };
 }
