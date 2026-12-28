@@ -1,5 +1,5 @@
 import { standIn } from './bank.ts';
-import { expect, test } from './fixtures.ts';
+import { accessibilityFaults, expect, test } from './fixtures.ts';
 
 test.use({ baseURL: 'https://accounting:8443' });
 
@@ -128,6 +128,27 @@ test('a line is coded by keyboard, then all lines are walked and older ones aske
   await expect(rows.nth(5)).toContainText('Coded');
   await expect(rows.nth(5)).not.toContainText('Dated before money');
   await expect(page.getByRole('button', { name: 'Show older lines' })).toHaveCount(0);
+});
+
+test('a receipt added earlier is put on a line', async ({ page }) => {
+  await standIn(page);
+  await page.route('**/api/session', (route) => route.fulfill({ json: { user: { name: 'Robin Vale' }, currency: 'NZD', decimals: 2, timeZone: 'Pacific/Auckland', permissions: ['menu.read', 'files.read', 'bank.lines.files.add', 'purchases.drafts.write'] } }));
+  await page.route('**/api/purchases/receipts', (route) => route.fulfill({ json: { receipts: [{ draft: 'd1', file: 'f', name: 'gate hinges.pdf', addedAt: '2026-03-12T02:00:00Z' }], more: false } }));
+  await page.route('**/api/bank/lines/*/receipts', (route) => route.fulfill({ json: {} }));
+  let used = false;
+  const held = { id: 'f', name: 'gate hinges.pdf', type: 'application/pdf', bytes: 2400, addedAt: '2026-03-12T02:00:00Z' };
+  await page.route('**/api/bank/lines/*/files', (route) => route.fulfill({ json: { files: used ? [held] : [], storage: { usedBytes: 2400, quotaBytes: 1_000_000, nearlyFull: false } } }));
+  await page.goto('/bank/lines');
+  await page.locator('tbody tr.line').first().press('Enter');
+  await page.getByRole('button', { name: 'Use a waiting receipt' }).press('Enter');
+  const receipt = page.getByRole('list', { name: 'Waiting receipts' }).getByRole('button', { name: 'gate hinges.pdf' });
+  await expect(receipt).toContainText('added 12 Mar');
+  expect(await accessibilityFaults(page)).toEqual([]);
+  used = true;
+  const sent = page.waitForRequest('**/api/bank/lines/b/receipts');
+  await receipt.press('Enter');
+  expect((await sent).postDataJSON()).toEqual({ draft: 'd1' });
+  await expect(page.getByRole('link', { name: 'gate hinges.pdf' })).toBeVisible();
 });
 
 test('asked about a later day, Enter again takes nothing back', async ({ page }) => {

@@ -126,6 +126,9 @@ test('a saved draft is changed by keyboard', async ({ page }) => {
   await page.getByRole('link', { name: 'Change it' }).press('Enter');
   await expect(page.getByRole('heading', { name: 'Change a draft bill' })).toBeFocused();
   await page.getByLabel('Note').fill('Paid by card');
+  page.once('dialog', (dialog) => void dialog.dismiss());
+  await page.getByRole('link', { name: 'Cancel' }).press('Enter');
+  await expect(page.getByLabel('Note')).toHaveValue('Paid by card');
   await page.getByLabel('Note').press('Enter');
 
   await expect(page).toHaveURL(`/purchases/bills/drafts/${draft.id}`);
@@ -174,6 +177,7 @@ test('receipts are added from their files, each as a draft', async ({ page }) =>
 
 test('added and dropped receipts are written up one after another', async ({ page }) => {
   await chooseTwoReceipts(page);
+  await page.route('**/api/purchases/bills?*', (route) => route.fulfill({ json: { documents: [], next: null } }));
   await expect(page.getByText('2 added.')).toBeVisible();
   await page.getByRole('button', { name: 'Remove the new draft' }).press('Enter');
   await page.evaluate(() => {
@@ -186,6 +190,11 @@ test('added and dropped receipts are written up one after another', async ({ pag
   await expect(page.getByLabel('Supplier', { exact: true })).toBeFocused();
   await page.getByLabel('Supplier', { exact: true }).press('Enter');
   await expect(page.getByRole('heading', { name: 'Receipt 2 of 2' })).toBeVisible();
+  await page.getByLabel('Supplier', { exact: true }).fill('Harbour Hardware');
+  page.once('dialog', (dialog) => void dialog.dismiss());
+  await page.getByRole('button', { name: 'Skip this one' }).press('Enter');
+  await expect(page.getByLabel('Supplier', { exact: true })).toHaveValue('Harbour Hardware');
+  page.once('dialog', (dialog) => void dialog.accept());
   await page.getByRole('button', { name: 'Stop writing up' }).press('Enter');
   await expect(page.getByText('1 saved, none ready to approve.')).toBeVisible();
 });

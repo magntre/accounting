@@ -14,6 +14,7 @@ import { mayApprove, mayDiscard } from './draft-view.ts';
 @Component({
   selector: 'app-bill-form',
   imports: [BillFilesComponent, BillLinesComponent, NoticeComponent, PageComponent, RouterLink],
+  host: { '(window:beforeunload)': 'unload($event)' },
   template: `
     @let now = store.opened();
     @let text = store.text();
@@ -22,7 +23,7 @@ import { mayApprove, mayDiscard } from './draft-view.ts';
     @let turn = queued();
     <app-page [heading]="turn ? 'Receipt ' + turn.at + ' of ' + turn.of : draft ? 'Change a draft bill' : 'New bill'">
       @if (turn) {
-        <button back type="button" class="quiet" [disabled]="saving.kind === 'sending'" (click)="stopped.emit()">Stop writing up</button>
+        <button back type="button" class="quiet" [disabled]="saving.kind === 'sending'" (click)="stop()">Stop writing up</button>
       } @else if (draft) {
         <a back [routerLink]="['/purchases/bills/drafts', draft]"><span aria-hidden="true">‹</span> Draft</a>
       } @else {
@@ -97,7 +98,7 @@ import { mayApprove, mayDiscard } from './draft-view.ts';
           <div class="bar">
             <button class="go" type="submit" [disabled]="saving.kind === 'sending'">{{ turn ? (turn.at < turn.of ? 'Save and next receipt' : 'Save and finish') : draft ? 'Save changes' : approves() ? 'Save and look at it' : 'Save draft' }}</button>
             @if (turn) {
-              <button type="button" class="quiet" [disabled]="saving.kind === 'sending'" (click)="skipped.emit()">Skip this one</button>
+              <button type="button" class="quiet" [disabled]="saving.kind === 'sending'" (click)="skip()">Skip this one</button>
             } @else if (draft) {
               <a [routerLink]="['/purchases/bills/drafts', draft]">Cancel</a>
             }
@@ -163,6 +164,22 @@ export class BillFormComponent implements OnInit {
     const { currency, decimals, timeZone } = now.session;
     await this.store.load({ currency, decimals, today: today(timeZone) });
     if (this.queued()) this.#focus(this.store.opened().kind === 'ready' ? '[name="supplier"]' : 'h1');
+  }
+
+  mayLeave(): boolean {
+    return !this.store.changed() || confirm('What you typed is not saved. Go on without it?');
+  }
+
+  protected skip(): void {
+    if (this.mayLeave()) this.skipped.emit();
+  }
+
+  protected stop(): void {
+    if (this.mayLeave()) this.stopped.emit();
+  }
+
+  protected unload(event: Event): void {
+    if (this.store.changed()) event.preventDefault();
   }
 
   protected addLine(): void {

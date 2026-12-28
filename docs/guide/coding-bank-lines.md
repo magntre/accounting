@@ -237,3 +237,10 @@ while you code; **Hide file** closes it. Choose the file's name to download it,
 or **Remove this file** to take it off the line; the books keep the file.
 
 A photo is kept as it is, with anything it says about where it was taken.
+
+If you added the receipt earlier, under **Add receipts or bills**, open a line
+with no file yet and choose **Use a waiting receipt**. It lists the draft bills
+that have one file and nothing written on them, with the file's name and the day
+it was added.
+Choose one: its file goes on the line and the draft is discarded. You see this
+if your role lets you change drafts and files on lines.

@@ -1,10 +1,13 @@
-import { Component, inject, Injector, input } from '@angular/core';
+import { Component, computed, inject, Injector, input } from '@angular/core';
+import type { WaitingReceipt } from '../../../../../libs/api/src/routes.ts';
 import { FilePanelComponent } from '../documents/file-panel.component.ts';
 import { ChooseFileComponent, FilesNewsComponent, focusFiles, pageFiles } from '../documents/files-parts.ts';
+import { SESSION } from '../services.ts';
+import { WaitingReceiptsComponent } from './waiting-receipts.component.ts';
 
 @Component({
   selector: 'app-line-files',
-  imports: [ChooseFileComponent, FilePanelComponent, FilesNewsComponent],
+  imports: [ChooseFileComponent, FilePanelComponent, FilesNewsComponent, WaitingReceiptsComponent],
   host: { '[class.beside]': '!!files.chosen() && files.open()' },
   template: `
     @if (files.may().read) {
@@ -19,6 +22,9 @@ import { ChooseFileComponent, FilesNewsComponent, focusFiles, pageFiles } from '
           <app-choose-file [busy]="!!now.busy" (chosen)="add($event)" />
         }
         <app-files-news [files]="files" />
+        @if (files.may().add && writesDrafts()) {
+          <app-waiting-receipts [line]="line()" (used)="used($event)" />
+        }
       }
       <app-file-panel [files]="files" />
     }
@@ -44,6 +50,21 @@ export class LineFilesComponent {
   readonly line = input.required<string>();
   readonly #injector = inject(Injector);
   protected readonly files = pageFiles('line', () => this.line());
+
+  readonly #session = inject(SESSION);
+  protected readonly writesDrafts = computed(() => {
+    const now = this.#session.state();
+    return now.kind === 'signed-in' && !!now.session.permissions?.includes('purchases.drafts.write');
+  });
+
+  protected async used({ file, name }: WaitingReceipt): Promise<void> {
+    const store = this.files.store();
+    await store.load(`Attached: ${name}.`);
+    if (store !== this.files.store()) return;
+    this.files.picked.set(file);
+    this.files.open.set(true);
+    focusFiles(this.#injector, 'attach', 'toggle');
+  }
 
   protected show(): void {
     this.files.toggle();

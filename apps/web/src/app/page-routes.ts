@@ -2,6 +2,7 @@ import type { Route, Routes } from '@angular/router';
 import { menu } from './menu.ts';
 import { NotFoundComponent } from './pages.component.ts';
 import { titled } from './routes.ts';
+import type { BillFormComponent } from './documents/bill-form.component.ts';
 import type { ReceiptsComponent } from './documents/receipts.component.ts';
 
 const contactPages = ['sales', 'purchases'].flatMap((section) =>
@@ -98,6 +99,7 @@ export const pageRoutes: Routes = [
   {
     path: 'purchases/bills/new',
     title: titled('New bill'),
+    canDeactivate: [(page: BillFormComponent | null) => page?.mayLeave() ?? true],
     loadComponent: () => import('./documents/bill-form.component.ts').then((file) => file.BillFormComponent),
   },
   {
@@ -114,6 +116,7 @@ export const pageRoutes: Routes = [
   {
     path: 'purchases/bills/drafts/:id/change',
     title: titled('Change a draft bill'),
+    canDeactivate: [(page: BillFormComponent | null) => page?.mayLeave() ?? true],
     loadComponent: () => import('./documents/bill-form.component.ts').then((file) => file.BillFormComponent),
   },
   {

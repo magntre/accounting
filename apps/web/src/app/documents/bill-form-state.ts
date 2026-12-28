@@ -52,6 +52,7 @@ export class BillFormStore {
   #typed = 0;
   #looked = 0;
   #keys = 1;
+  #kept: BillText | undefined;
   readonly opened = this.#opened.asReadonly();
   readonly text = this.#text.asReadonly();
   readonly saving = this.#saving.asReadonly();
@@ -69,13 +70,18 @@ export class BillFormStore {
     return decimalsFor(this.#text().currency, books) ?? books.decimals;
   }
 
+  changed(): boolean {
+    return this.#opened().kind === 'ready' && JSON.stringify(this.#text()) !== JSON.stringify(this.#kept);
+  }
+
   async load(books: DraftBooks): Promise<void> {
     this.#books = books;
     this.#opened.set({ kind: 'loading' });
     try {
       if (this.#editing) return await this.#reopen();
       const choices = forBills(await journalChoices(this.#api, ''));
-      this.#text.set(emptyBill(books.currency));
+      this.#kept = emptyBill(books.currency);
+      this.#text.set(this.#kept);
       this.#opened.set({ kind: 'ready', choices });
     } catch (error) {
       const refused = failure(error);
@@ -171,6 +177,7 @@ export class BillFormStore {
     try {
       if (this.#editing) await changeDraft(this.#api, this.#id, this.#revision, fields);
       else await createDraft(this.#api, this.#id, fields);
+      this.#kept = this.#text();
       return this.#id;
     } catch (error) {
       const refused = failure(error);
@@ -187,7 +194,8 @@ export class BillFormStore {
     if (decimals === null) return this.#opened.set({ kind: 'closed', words: 'This draft is in a currency that cannot be changed here.' });
     const choices = forBills(await journalChoices(this.#api, draft.date ?? ''));
     this.#revision = draft.revision;
-    this.#text.set(textOf(draft, books.currency, decimals));
+    this.#kept = textOf(draft, books.currency, decimals);
+    this.#text.set(this.#kept);
     this.#keys = Math.max(1, draft.lines.length);
     this.#opened.set({ kind: 'ready', choices });
   }
