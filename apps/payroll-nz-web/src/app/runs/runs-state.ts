@@ -1,6 +1,6 @@
 import type { Api, ApiError } from '../api.ts';
 import { ScreenStore, type Screen } from '../screen-state.ts';
-import { calculationOf, again, leaveOutOf, payProblem, type Calculation, type Cannot, type Ticked, type MarkKind, type OverpaymentAnswer, type Run, type Runs } from './runs.ts';
+import { answeredSo, calculationOf, again, carried, leaveOutOf, payProblem, type Elsewhere, type Calculation, type Cannot, type Ticked, type MarkKind, type OverpaymentAnswer, type Run, type Runs } from './runs.ts';
 
 type Held = { readonly reasons: readonly string[]; readonly cannot: readonly Cannot[] };
 
@@ -44,14 +44,14 @@ export class RunStore extends PayStore<Run> {
     this.#api = api;
   }
 
-  async approve(answered: Readonly<Record<string, OverpaymentAnswer>> = {}, confirmed: readonly string[] = []): Promise<void> {
+  async approve(answered: Readonly<Record<string, OverpaymentAnswer>> = {}, confirmed: readonly string[] = [], elsewhere: Elsewhere = {}): Promise<void> {
     const now = this.state();
     if (now.kind !== 'ready') return;
     const overpaid = now.view.overpaid.flatMap(({ employmentId }) => {
       const answer = answered[employmentId];
       return answer ? [{ employment: employmentId, answer }] : [];
     });
-    await this.send(() => this.#api.approveRun(now.view.run.id, overpaid, confirmed));
+    await this.send(() => this.#api.approveRun(now.view.run.id, overpaid, confirmed, answeredSo(elsewhere, false)));
   }
 
   async mark(kind: MarkKind, on: string | null): Promise<void> {
@@ -66,10 +66,10 @@ export class RunStore extends PayStore<Run> {
     return (await this.send(() => this.#api.throwAwayRun(now.view.run.id), 'leave')) !== undefined;
   }
 
-  async calculateAgain(ticked: Ticked = {}): Promise<string | undefined> {
+  async calculateAgain(ticked: Ticked = {}, elsewhere: Elsewhere = {}): Promise<string | undefined> {
     const now = this.state();
     if (now.kind !== 'ready') return undefined;
-    const leaveOut = leaveOutOf(now.cannot, ticked, now.view.run.leftOut);
+    const leaveOut = leaveOutOf(now.cannot, ticked, carried(now.view.run), answeredSo(elsewhere, true));
     const asked = { ...again(now.view.run), ...(leaveOut.length && { leaveOut }) };
     return (await this.send(() => this.#api.calculate(asked), 'leave'))?.made;
   }

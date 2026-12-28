@@ -83,6 +83,18 @@ test('who is left out goes with the calculation, and who was confirmed goes with
   ]);
 });
 
+test('of the answers, each no is sent with the approval and each yes with the next calculation', async () => {
+  const { api, sent } = answering(one);
+  const store = new RunStore(api);
+  await store.load('r');
+  await store.approve({}, [], { a: false, b: true });
+  await store.calculateAgain({}, { a: false, b: true });
+  assert.deepEqual(sent, [
+    ['/api/pay-runs/approvals', { id: 'r', overpaid: [], notElsewhere: ['a'] }],
+    ['/api/pay-runs', { ...typed, replaces: 'r', leaveOut: [{ employment: 'b', note: '', paidElsewhere: true }] }],
+  ]);
+});
+
 test('a correction is thrown away by its id and not read again, and a refusal says why', async () => {
   const thrown = answering(one);
   const store = new RunStore(thrown.api);

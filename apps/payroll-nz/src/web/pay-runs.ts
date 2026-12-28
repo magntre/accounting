@@ -22,10 +22,10 @@ function list(value: unknown): readonly unknown[] {
 
 function leaveOutAsked(value: unknown): readonly LeftOut[] {
   return list(value).map((one) => {
-    const { employment, note } = fields(one);
+    const { employment, note, paidElsewhere } = fields(one);
     const written = note === undefined || note === null ? '' : note;
     if (typeof written !== 'string' || [...written.trim()].length > 200) throw new ApiError('bad_request');
-    return { employmentId: id(employment), note: written.trim() || null };
+    return { employmentId: id(employment), note: written.trim() || null, ...(paidElsewhere !== undefined && { paidElsewhere: flag(paidElsewhere) }) };
   });
 }
 
@@ -97,7 +97,7 @@ export function payRunRoutes(database: Database): Record<string, Route> {
       needs: 'pay.approve',
       act: async (request, response, session) => {
         const body = fields(request.body);
-        worked(await approveRun(database, session, id(body['id']), answersAsked(body['overpaid']), list(body['leftOut']).map(id)));
+        worked(await approveRun(database, session, id(body['id']), answersAsked(body['overpaid']), list(body['leftOut']).map(id), list(body['notElsewhere']).map(id)));
         response.statusCode = 204;
         response.end();
       },

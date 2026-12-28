@@ -19,7 +19,7 @@ export type Calculation = {
   payDate: string;
   anniversaryDayInPeriod: boolean;
   replaces?: string;
-  leaveOut?: readonly { readonly employment: string; readonly note: string }[];
+  leaveOut?: readonly { readonly employment: string; readonly note: string; readonly paidElsewhere?: boolean }[];
 };
 
 export function calculationOf(typed: Calculation): Calculation | string {
@@ -27,13 +27,26 @@ export function calculationOf(typed: Calculation): Calculation | string {
   return typed.payDate ? typed : 'Choose the pay date.';
 }
 
-export const again = ({ id, frequency, from, payDate, leftOut }: Summary): Calculation => ({
+const stillLeftOut = ({ employmentId, note, paidElsewhere }: Summary['leftOut'][number]) => ({
+  employment: employmentId,
+  note: note ?? '',
+  ...(paidElsewhere && { paidElsewhere }),
+});
+
+export type Elsewhere = Readonly<Record<string, boolean>>;
+
+export const answeredSo = (elsewhere: Elsewhere, so: boolean) => Object.keys(elsewhere).filter((id) => elsewhere[id] === so);
+
+export const carried = ({ approvedBy, leftOut }: Pick<Summary, 'approvedBy' | 'leftOut'>): Summary['leftOut'] =>
+  approvedBy ? leftOut.map((one) => ({ ...one, paidElsewhere: false })) : leftOut;
+
+export const again = ({ id, frequency, from, payDate, ...run }: Summary): Calculation => ({
   frequency,
   from,
   payDate,
   anniversaryDayInPeriod: false,
   replaces: id,
-  ...(leftOut.length && { leaveOut: leftOut.map(({ employmentId, note }) => ({ employment: employmentId, note: note ?? '' })) }),
+  ...(run.leftOut.length && { leaveOut: carried(run).map(stillLeftOut) }),
 });
 
 export const money = ({ minor }: { minor: string }) => `$${formatFigure(minor, 2)}`;
@@ -127,6 +140,8 @@ const refusals: Readonly<Record<string, string>> = {
   not_approved: 'Only an approved run can be marked. Look again.',
   future_date: 'Choose today or an earlier day.',
   unanswered: 'Say for each person paid too much what has happened to the money.',
+  unasked: 'Answer for each person whether they were paid for this period another way. Where the answer is yes, calculate again first.',
+  not_left_out: 'Only someone the corrected run left out can stay out as paid another way. Look again.',
   not_waiting: 'This run no longer waits for approval. Look again.',
   not_a_draft: 'Only a correction that is not approved can be thrown away. Look again.',
   changed: 'The records have changed since this was calculated. Calculate it again.',
@@ -159,11 +174,10 @@ export function toggled(ticked: Ticked, employmentId: string): Ticked {
   return was === undefined ? { ...rest, [employmentId]: '' } : rest;
 }
 
-export const leaveOutOf = (cannot: readonly Cannot[], ticked: Ticked, already: Summary['leftOut'] = []) => [
-  ...already
-    .filter(({ employmentId }) => !cannot.some((one) => one.employmentId === employmentId))
-    .map(({ employmentId, note }) => ({ employment: employmentId, note: note ?? '' })),
+export const leaveOutOf = (cannot: readonly Cannot[], ticked: Ticked, already: Summary['leftOut'] = [], paid: readonly string[] = []) => [
+  ...already.filter(({ employmentId }) => !cannot.some((one) => one.employmentId === employmentId)).map(stillLeftOut),
   ...cannot.flatMap(({ employmentId }) => (Object.hasOwn(ticked, employmentId) ? [{ employment: employmentId, note: ticked[employmentId]! }] : [])),
+  ...paid.map((employment) => ({ employment, note: '', paidElsewhere: true })),
 ];
 
 export type { MarkKind };

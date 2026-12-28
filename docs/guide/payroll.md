@@ -177,8 +177,14 @@ saying who was left out. Whoever approves the run ticks each of them by name.
 
 Because the app does not know what they were paid, it later refuses to work out
 their leave, average daily pay or final pay where these look back over that
-period. A correction of the run takes the person in once it can work them out; if
-they have been paid for the period another way, do not approve those figures.
+period.
+
+A correction of the run works the person out once their records allow it. It
+then asks, for each of them, whether they were paid for that period another way,
+and cannot be approved until you answer. **No** means this run pays them. **Yes**
+means you choose **Calculate again**, and they stay left out with that as the
+reason. To change a yes, throw the correction away and make a new one, or, once it is
+approved, correct it again: each new correction asks again.
 
 When someone leaves, the run of the period their last day is in works out their
 final pay: alternative holidays and annual holidays not taken, public holidays
