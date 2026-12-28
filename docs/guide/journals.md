@@ -80,6 +80,6 @@ The page also says:
 ## One that was refused
 
 If the books later do not take a journal, the list says why. Open it and choose
-**Write it again with another date**: its lines are already filled in. Then
-mark its line under **Refused bookings** as dealt with. To book it unchanged, use
+**Write it again with another date**: its lines are already filled in, and saving
+it takes its line off **Refused bookings**. To book it unchanged, use
 **Book it again** there instead.

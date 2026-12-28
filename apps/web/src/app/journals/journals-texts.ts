@@ -46,6 +46,7 @@ const faults: Record<string, string> = {
   unbalanced: 'the debits and the credits are not equal',
   bad_journal: 'write a reason of up to 200 characters and at least two lines',
   journal_exists: 'this journal was already written with other lines. Open Journals to see it',
+  dealt_already: 'the refused journal has already been booked again or marked as dealt with. Look under Journals before writing it',
   no_books: 'the books are not set up yet. The person who runs the server runs setup first',
   not_booked: 'only a journal that is in the books can be undone',
   conflicted: 'nothing was undone: the books hold another entry where the reversal would go. The person who runs the server has to look, and trying again does not help',

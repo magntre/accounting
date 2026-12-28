@@ -29,8 +29,13 @@ export async function choices(api: Api, date: string): Promise<JournalChoices> {
   return body as JournalChoices;
 }
 
-export async function checkJournal(api: Api, request: JournalRequest): Promise<JournalPlan> {
-  const body = (await api.post(`/${routes.journals}?dryRun=true`, request)) as Partial<JournalPlan> | undefined;
+const asking = (query: Record<string, string | undefined>) => {
+  const given = Object.entries(query).flatMap(([name, value]) => (value ? [`${name}=${encodeURIComponent(value)}`] : []));
+  return given.length ? `?${given.join('&')}` : '';
+};
+
+export async function checkJournal(api: Api, request: JournalRequest, replaces?: string): Promise<JournalPlan> {
+  const body = (await api.post(`/${routes.journals}${asking({ dryRun: 'true', replaces })}`, request)) as Partial<JournalPlan> | undefined;
   if (!Array.isArray(body?.tax)) throw badAnswer();
   return body as JournalPlan;
 }
@@ -41,8 +46,8 @@ async function saved(body: unknown): Promise<Journal> {
   return journal;
 }
 
-export async function writeJournal(api: Api, request: JournalRequest, bookOn?: string): Promise<Journal> {
-  return saved(await api.post(`/${routes.journals}${onDay(bookOn)}`, request));
+export async function writeJournal(api: Api, request: JournalRequest, bookOn?: string, replaces?: string): Promise<Journal> {
+  return saved(await api.post(`/${routes.journals}${asking({ bookOn, replaces })}`, request));
 }
 
 export async function checkUndo(api: Api, id: string): Promise<Moved | undefined> {

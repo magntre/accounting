@@ -12,6 +12,14 @@ export async function bookedAgain(client: PoolClient, tenant: string, posting: s
   return rowCount === 1;
 }
 
+export async function tookOff(client: PoolClient, tenant: string, posting: string, again: string): Promise<boolean> {
+  const { rowCount } = await client.query(
+    'SELECT FROM refused_dealt WHERE tenant_id = $1 AND posting_id = $2 AND again_posting_id = $3',
+    [tenant, posting, again],
+  );
+  return rowCount === 1;
+}
+
 export async function replace(
   client: PoolClient,
   tenant: string,
