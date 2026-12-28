@@ -102,7 +102,8 @@ accounts too (`fx_clearing` takes only an account without postings), and add the
 [rates](bank-accounts-and-coding.md#exchange-rates) for the days it is billed and paid on. One held
 with `NO_RATE` stays held until you release it: do so once its rates are there.
 It need not be sent again. A payment in another currency than its invoice stays
-held. Money a gateway holds in EUR or USD cannot yet be coded out of its account.
+held. Money a gateway holds in EUR or USD leaves its account on the
+[bank line it arrives on](bank-accounts-and-coding.md#lines-in-a-foreign-currency).
 
 With opening balances booked, an invoice billed on or before the opening date is
 not booked again. One paid in full by that date is only kept. One open then must be
