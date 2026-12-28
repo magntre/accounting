@@ -1,10 +1,10 @@
-import type { BillDraft, BillDraftRequest, BillDraftDetail, BillDraftFields, BillDraftLine, BillDraftList, BillPlan, Money } from '../../../../../libs/api/src/routes.ts';
+import type { BillDraft, BillDraftRequest, BillDraftDetail, BillDraftFields, BillDraftLine, BillDraftList, BillDraftListed, BillPlan, Money } from '../../../../../libs/api/src/routes.ts';
 import { routes } from '../../../../../libs/api/src/routes.ts';
 import { badAnswer } from '../../../../../libs/web/src/api.ts';
 import type { Api } from '../api.ts';
 import { isMoved } from '../moved-words.ts';
 
-export type { BillDraft, BillDraftDetail, BillDraftList, BillPlan };
+export type { BillDraft, BillDraftDetail, BillDraftList, BillDraftListed, BillPlan };
 
 export const text = (value: unknown) => typeof value === 'string';
 export const optional = (value: unknown) => value === null || text(value);
@@ -40,7 +40,7 @@ const path = (route: string, id: string) => `/${route.replace(':id', encodeURICo
 export async function draftPage(api: Api, after: string | null): Promise<BillDraftList> {
   const query = after === null ? '' : `?${new URLSearchParams({ after })}`;
   const body = (await api.get(`/${routes.purchaseDrafts}${query}`)) as Partial<BillDraftList> | undefined;
-  if (!Array.isArray(body?.drafts) || !body.drafts.every(isDraft) || !optional(body.next)) throw badAnswer();
+  if (!Array.isArray(body?.drafts) || !body.drafts.every((draft) => isDraft(draft) && optional(draft.file)) || !optional(body.next)) throw badAnswer();
   return body as BillDraftList;
 }
 

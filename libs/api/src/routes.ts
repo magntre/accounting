@@ -1046,7 +1046,9 @@ export type BillPlan = {
   moved?: Moved;
 };
 
-export type BillDraftList = { drafts: BillDraft[]; next: string | null };
+export type BillDraftListed = BillDraft & { file: string | null };
+
+export type BillDraftList = { drafts: BillDraftListed[]; next: string | null };
 
 export type DocumentPayment = {
   date: string;

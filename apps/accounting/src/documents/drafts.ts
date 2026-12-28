@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
 import type { PoolClient } from 'pg';
-import type { BillDraftDetail, BillDraft, BillDraftFields, BillDraftLine } from '../../../../libs/api/src/routes.ts';
+import type { BillDraftDetail, BillDraft, BillDraftFields, BillDraftLine, BillDraftList } from '../../../../libs/api/src/routes.ts';
 import { isTenant as isUuid, type Database } from '../database/database.ts';
 import { isDate } from '../dates.ts';
 import { sameName } from '../invoices/contacts.ts';
@@ -159,10 +159,13 @@ export async function countDrafts(client: PoolClient, tenant: string): Promise<n
   return rows[0]!.count;
 }
 
-export async function listDrafts(database: Database, tenant: string, after?: string): Promise<{ drafts: BillDraft[]; next: string | null }> {
+const attached = `(SELECT f.name FROM file_links l JOIN files f ON f.tenant_id = l.tenant_id AND f.id = l.file_id
+  WHERE l.tenant_id = bill_drafts.tenant_id AND l.draft_id = bill_drafts.id AND l.removed_at IS NULL ORDER BY l.linked_at, f.id LIMIT 1) AS file`;
+
+export async function listDrafts(database: Database, tenant: string, after?: string, fileNames = false): Promise<BillDraftList> {
   const { rows } = await database.withTenant(tenant, (client) =>
-    client.query<BillDraft>(
-      `SELECT ${draftColumns} FROM bill_drafts
+    client.query<BillDraftList['drafts'][number]>(
+      `SELECT ${draftColumns}, ${fileNames ? attached : 'NULL AS file'} FROM bill_drafts
        WHERE tenant_id = $1 AND ${waiting} AND ($2::uuid IS NULL OR (created_at, id) <
          (SELECT created_at, id FROM bill_drafts WHERE tenant_id = $1 AND id = $2))
        ORDER BY created_at DESC, id DESC LIMIT $3`,

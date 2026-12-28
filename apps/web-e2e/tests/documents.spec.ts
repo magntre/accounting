@@ -137,7 +137,7 @@ test('a draft bill is approved and then voided by keyboard', async ({ page }) =>
   const bill = '1f0c0000-0000-4000-8000-000000000002';
   const approvals: unknown[] = [];
   await page.route('**/api/purchases/bills', (route) => route.fulfill({ json: { documents: [], next: null } }));
-  await page.route('**/api/purchases/drafts', (route) => route.fulfill({ json: { drafts: [draft], next: null } }));
+  await page.route('**/api/purchases/drafts', (route) => route.fulfill({ json: { drafts: [{ ...draft, file: 'receipt.pdf' }], next: null } }));
   await page.route(`**/api/purchases/drafts/${draft.id}/approve`, (route) => {
     approvals.push(route.request().postDataJSON());
     return route.fulfill({ json: { id: bill } });
@@ -154,6 +154,7 @@ test('a draft bill is approved and then voided by keyboard', async ({ page }) =>
   await page.goto('/purchases/bills');
 
   await page.getByRole('link', { name: 'Drafts' }).press('Enter');
+  await expect(page.getByText('File: receipt.pdf')).toBeVisible();
   await page.getByRole('link', { name: 'Harbour Supplies' }).press('Enter');
   await expect(page.getByRole('table', { name: 'Lines' })).toContainText('5000 Purchases, Purchase with GST');
   await expect(page.getByRole('table', { name: 'What will be booked' })).toContainText('2100 Bills to pay');
@@ -344,7 +345,7 @@ test('a payment on its way to the ledger is looked at again, a few times, until 
 test('a draft bill asks before it is discarded', async ({ page }) => {
   const drafts = [draft];
   await draftBill(page, true);
-  await page.route('**/api/purchases/drafts', (route) => route.fulfill({ json: { drafts, next: null } }));
+  await page.route('**/api/purchases/drafts', (route) => route.fulfill({ json: { drafts: drafts.map((each) => ({ ...each, file: null })), next: null } }));
   await page.route(`**/api/purchases/drafts/${draft.id}/discard`, (route) => {
     drafts.length = 0;
     return route.fulfill({ json: {} });
