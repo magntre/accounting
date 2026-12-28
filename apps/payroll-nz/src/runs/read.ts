@@ -7,6 +7,7 @@ import type { PayFrequency } from '../../../../libs/payroll-nz/src/nz/rules/paye
 import { refused, type Refused } from '../../../../libs/signin/src/refused.ts';
 import { notAllowed, type Actor } from '../access/actor.ts';
 import { changedSince, runsOver, type Change } from './changed.ts';
+import { marksOf, type Earlier, type Marks } from './marks.ts';
 import { overpaymentsOf, paysAsPaid, type Overpayment } from './overpaid.ts';
 import { correctionOf, replacedRun } from './standing.ts';
 
@@ -99,6 +100,8 @@ export function readRun(
       readonly employerName: string | null;
       readonly idInUse: boolean;
       readonly notYetBooked: boolean;
+      readonly marks: Marks;
+      readonly earlier: Earlier;
     }
   | Refused
 > {
@@ -129,6 +132,7 @@ export function readRun(
       employerName,
       idInUse: state === 'NOT_SAVED' && reason === 'ID_IN_USE',
       notYetBooked: state === 'SAVED' || state === 'HELD',
+      ...(await marksOf(client, actor.tenant, id)),
     };
   });
 }

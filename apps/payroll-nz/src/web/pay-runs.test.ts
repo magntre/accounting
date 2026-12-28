@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { refused } from '../../../../libs/signin/src/refused.ts';
-import { answersAsked, calculationAsked, payRunRoutes, worked } from './pay-runs.ts';
+import { answersAsked, calculationAsked, markAsked, payRunRoutes, worked } from './pay-runs.ts';
 
 const asked = { frequency: 'fortnightly', from: '2027-03-01', payDate: '2027-03-17', anniversaryDayInPeriod: false };
 
@@ -25,6 +25,15 @@ test('an approval says what happened to each pay too high, in the words the data
   }
 });
 
+test('a mark names the run, what happened and the day, or no day to take it back', () => {
+  const id = '11111111-1111-4111-8111-111111111111';
+  assert.deepEqual(markAsked({ id, kind: 'paid', on: '2027-03-10' }), { runId: id, kind: 'paid', on: '2027-03-10' });
+  assert.deepEqual(markAsked({ id, kind: 'filed', on: null }), { runId: id, kind: 'filed', on: null });
+  for (const wrong of [{ id: 'r' }, { kind: 'sent' }, { kind: 'constructor' }, { on: 'today' }, { on: undefined }]) {
+    assert.throws(() => markAsked({ id, kind: 'paid', on: null, ...wrong }), { code: 'bad_request' });
+  }
+});
+
 test('why a run is not worked out is told, and another refusal by its code alone', () => {
   assert.throws(() => worked(refused('not_worked_out', 'E1 as Cook: has overtime')), {
     code: 'refused',
@@ -45,6 +54,7 @@ test('every pay run route names a permission to do with pay', () => {
     'GET /api/pay-run': 'pay.read',
     'POST /api/pay-runs': 'pay.run',
     'POST /api/pay-runs/approvals': 'pay.approve',
+    'POST /api/pay-runs/marks': 'pay.run',
     'POST /api/pay-runs/discards': 'pay.run',
   });
 });

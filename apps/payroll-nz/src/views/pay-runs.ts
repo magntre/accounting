@@ -2,8 +2,11 @@ import { nzd } from '../../../../libs/payroll-nz/src/run/money.ts';
 import { payslipOf } from '../../../../libs/payroll-nz/src/nz/calc/payslip.ts';
 import { allowed } from '../access/permissions.ts';
 import { overpaidBy, type Overpayment, type OverpaymentAnswer } from '../runs/overpaid.ts';
+import type { Earlier, MarkKind, Marks } from '../runs/marks.ts';
 import type { StoredPay, StoredRun } from '../runs/read.ts';
 import { approval, changedPeople, type Viewing } from './shared.ts';
+
+export type { MarkKind };
 
 function summary(viewing: Viewing, run: StoredRun) {
   const { calculatedBy, approvedBy, grossCents, netCents, withoutHours, changed, ...stored } = run;
@@ -33,6 +36,8 @@ type Read = {
   readonly employerName: string | null;
   readonly idInUse: boolean;
   readonly notYetBooked: boolean;
+  readonly marks: Marks;
+  readonly earlier: Earlier;
 };
 
 const compared = ({ pay }: StoredPay) => ({
@@ -56,7 +61,7 @@ function differences(pays: readonly StoredPay[], corrected: readonly StoredPay[]
   });
 }
 
-export function runPage(viewing: Viewing, { run, pays, corrected, overpayments, employerName, idInUse, notYetBooked }: Read) {
+export function runPage(viewing: Viewing, { run, pays, corrected, overpayments, employerName, idInUse, notYetBooked, marks, earlier }: Read) {
   const byId = new Map(viewing.employments.map((employment) => [employment.id, employment]));
   const order = new Map(viewing.employments.map((employment, index) => [employment.id, index]));
   const person = (id: string) => {
@@ -72,6 +77,9 @@ export function runPage(viewing: Viewing, { run, pays, corrected, overpayments, 
     run: summary(viewing, run),
     idInUse,
     notYetBooked,
+    marks,
+    earlier,
+    today: viewing.today,
     pays: inOrder(pays, ({ employmentId }) => employmentId).map(({ employmentId, pay, alternativeDates }) => ({
       ...person(employmentId),
       payslip: payslipOf(pay),

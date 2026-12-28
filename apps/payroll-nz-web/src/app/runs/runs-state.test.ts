@@ -83,6 +83,18 @@ test('a correction is thrown away by its id and not read again, and a refusal sa
   assert.match(problem(kept.state())!, /thrown away/);
 });
 
+test('a date is recorded on a run, and taken back', async () => {
+  const marked = answering(one);
+  const store = new RunStore(marked.api);
+  await store.load('r');
+  await store.mark('paid', '2027-03-10');
+  await store.mark('paid', null);
+  assert.deepEqual(marked.sent, [
+    ['/api/pay-runs/marks', { id: 'r', kind: 'paid', on: '2027-03-10' }],
+    ['/api/pay-runs/marks', { id: 'r', kind: 'paid', on: null }],
+  ]);
+});
+
 test('a refused approval says why', async () => {
   const { api } = answering(one, 'own_entry');
   const store = new RunStore(api);
