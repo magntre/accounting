@@ -33,6 +33,7 @@ export const routes = {
   refusedBillCredit: 'api/postings/refused/:posting/bill-credit',
   refusedPayment: 'api/postings/refused/:posting/payment',
   refusedInvoice: 'api/postings/refused/:posting/invoice',
+  refusedBill: 'api/postings/refused/:posting/bill',
   refusedDealt: 'api/postings/refused/:posting/dealt',
   menuFigures: 'api/menu/figures',
   summaryLayout: 'api/summary/layout',
@@ -1295,6 +1296,7 @@ export type DocumentDetail = DocumentRow & {
   setOffs?: { bill: string; number: string; date: string; owed: Money }[];
   booking: { state: 'booked' | 'pending' | 'refused' | 'none'; refusal: string | null };
   bookedOn?: string;
+  bookAgain?: string;
   leftOutBy?: { at: string; name: string; note: string };
   taxInvoice?: { heldOn: string | null };
   paymentsLeftOut?: { payment: string; amount: Money; date: string; by: string; at: string; note: string }[];
@@ -1313,7 +1315,7 @@ export type MenuFigures = {
   gstReturn?: (TaxPeriod & { days: number }) | null;
 };
 
-export type RefusedStep = 'journal' | 'invoice' | 'invoice_credit' | 'bill_credit' | 'payment';
+export type RefusedStep = 'journal' | 'invoice' | 'invoice_credit' | 'bill_credit' | 'payment' | 'bill';
 
 export type RefusedBooking = {
   posting: string;
