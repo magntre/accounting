@@ -148,10 +148,12 @@ The browser API offers the same three:
 
 - `GET /api/invoices/held` gives 100 invoices and `next`, which is passed as `after`
   for the following ones. `openDay` is the first open day when one of them is held
-  as `PERIOD_CLOSED`, and `null` otherwise.
+  as `PERIOD_CLOSED`, and `null` otherwise. It speaks for that page of 100 only.
 - `POST /api/invoices/held/release` with
   `{ "invoice": <id>, "content": <content>, "note": <text> }`, and `"bookOn": <day>`
-  for closed books, answers `released`, `held` with the reason that remains, or `stale` for that newer delivery.
+  for closed books, answers `released`, `held` with the reason that remains, or
+  `stale` for that newer delivery. A day that is no longer the first open one leaves
+  it held as `PERIOD_CLOSED`: read the list again for the day.
 - `POST /api/invoices/held/dismiss` with the same body answers `dismissed`.
 
 A release or dismiss of an invoice with nothing held, also one sent a second time,

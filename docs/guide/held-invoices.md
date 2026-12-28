@@ -4,7 +4,7 @@ When another system sends a sales invoice that the books cannot take, it is
 **held**: it is not in your figures until it is booked or dismissed.
 
 1. Open **Sales**, then **Held**.
-2. Read why each invoice is held, and press **Decide**.
+2. Invoices are listed under the reason they are held. Press **Decide** on one.
 3. Write a **Note** of one line saying what you checked. Both choices need it,
    and it is kept with your name.
 4. Choose one:
@@ -20,9 +20,11 @@ day it was billed or paid, or for one of the few days before it. Once an owner h
 An invoice is also held when its number is already used, including by an
 invoice you listed with your opening balances.
 
-An invoice is held too when it, or a new payment on it, is dated in closed books.
-The page cannot book such a one yet: the person who runs the server can, on the
-first open day.
+An invoice is held too when it, or a new payment on it, is dated in a closed
+period. It is booked on the first open day and keeps its own date for GST. Press
+**Decide**, then **Book it on** that day. To book all of those shown together,
+write one note above them and press the button under it, which says how many and
+on which day.
 
 If a held invoice is itself wrong, correct it in the system that made it. The
 corrected copy is taken in when that system sends it, without pressing anything.
