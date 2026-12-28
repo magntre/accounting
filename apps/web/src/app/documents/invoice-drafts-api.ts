@@ -1,8 +1,8 @@
-import type { InvoiceDraft, InvoiceDraftFields, InvoiceDraftList, InvoiceDraftRequest } from '../../../../../libs/api/src/routes.ts';
+import type { InvoiceDraft, InvoiceDraftFields, InvoiceDraftList, InvoiceDraftRequest, InvoicePlan } from '../../../../../libs/api/src/routes.ts';
 import { routes } from '../../../../../libs/api/src/routes.ts';
 import { badAnswer } from '../../../../../libs/web/src/api.ts';
 import type { Api } from '../api.ts';
-import { isSharedDraft, optional, path, type BillDraftList } from './drafts-api.ts';
+import { isPlan, isSharedDraft, optional, path, type BillDraftList, type BillPlan } from './drafts-api.ts';
 
 const isDraft = (draft: Partial<InvoiceDraft> | undefined): draft is InvoiceDraft => isSharedDraft(draft, draft?.customer);
 
@@ -33,4 +33,19 @@ export async function changeInvoiceDraft(api: Api, id: string, revision: number,
 
 export async function discardInvoiceDraft(api: Api, id: string): Promise<void> {
   await api.post(path(routes.salesDraftDiscard, id), {});
+}
+
+export type InvoiceShown = BillPlan & { readonly number: string };
+
+export async function planInvoiceDraft(api: Api, id: string, revision: number): Promise<InvoiceShown> {
+  const body = (await api.post(path(routes.salesDraftApprovePlan, id), { revision })) as Partial<InvoicePlan> | undefined;
+  const plan = { ...body, rate: null } as Partial<InvoiceShown>;
+  if (!isPlan(plan) || typeof body?.number !== 'string') throw badAnswer();
+  return plan as InvoiceShown;
+}
+
+export async function approveInvoiceDraft(api: Api, id: string, revision: number, bookOn: string | undefined): Promise<string> {
+  const body = (await api.post(path(routes.salesDraftApprove, id), { revision, ...(bookOn !== undefined && { bookOn }) })) as { id?: unknown } | undefined;
+  if (typeof body?.id !== 'string') throw badAnswer();
+  return body.id;
 }

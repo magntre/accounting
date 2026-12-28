@@ -24,7 +24,7 @@ const isDraft = (draft: Partial<BillDraft> | undefined) => isSharedDraft(draft, 
 const money = (value: Partial<Money> | undefined) => typeof value?.amount === 'string' && /^-?\d{1,30}$/.test(value.amount) && text(value.currency);
 const all = <T>(list: readonly T[] | undefined, is: (each: Partial<T> | undefined) => boolean) => Array.isArray(list) && list.every(is);
 
-const isPlan = (plan: Partial<BillPlan> | undefined): plan is BillPlan =>
+export const isPlan = (plan: Partial<BillPlan> | undefined): plan is BillPlan =>
   text(plan?.date) &&
   optional(plan.dueDate) &&
   (plan.rate === null || [plan.rate?.quoted, plan.rate?.quote, plan.rate?.date, plan.rate?.source].every(text)) &&

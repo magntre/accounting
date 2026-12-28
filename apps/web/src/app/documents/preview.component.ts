@@ -2,6 +2,7 @@ import { Component, inject, input, output } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { formatDay } from '../../../../../libs/web/src/format.ts';
 import { BookingComponent } from '../bank/booking.component.ts';
+import { ChartLinkComponent } from '../chart-link.component.ts';
 import { exchangeText } from '../bank/coding-texts.ts';
 import { today } from '../reports/report-texts.ts';
 import { SESSION } from '../services.ts';
@@ -11,7 +12,7 @@ import type { BillPlan } from './drafts-api.ts';
 
 @Component({
   selector: 'app-preview',
-  imports: [BookingComponent, RouterLink],
+  imports: [BookingComponent, ChartLinkComponent, RouterLink],
   host: { 'aria-live': 'polite' },
   template: `
     @let now = preview();
@@ -35,6 +36,9 @@ import type { BillPlan } from './drafts-api.ts';
             @if (found.bill) {
               <a [routerLink]="['/purchases/bills', found.bill]">Open that bill</a>
             }
+            @if (found.invoice) {
+              <a [routerLink]="['/sales/invoices', found.invoice]">Open that invoice</a>
+            }
           </p>
         }
       }
@@ -44,6 +48,7 @@ import type { BillPlan } from './drafts-api.ts';
           @for (sentence of now.said; track sentence) {
             <p class="muted">{{ sentence }}</p>
           }
+          <app-chart-link [said]="now.said" />
         }
       }
       @case ('changed') {
@@ -77,6 +82,7 @@ import type { BillPlan } from './drafts-api.ts';
   `,
 })
 export class PreviewComponent {
+  readonly selling = input(false);
   readonly preview = input.required<Preview>();
   readonly currency = input.required<string | null>();
   readonly refused = input.required<boolean>();
@@ -105,7 +111,8 @@ export class PreviewComponent {
   protected booked({ date, dueDate, contact, moved }: BillPlan): string {
     const due = dueDate === null ? '' : `, due ${formatDay(dueDate, this.#year())}`;
     const added = contact.id === null ? ', who is added to contacts' : '';
-    return `Booked on ${formatDay(moved?.bookedOn ?? date, this.#year())}${due}. Supplier ${contact.name}${added}.`;
+    const party = this.selling() ? 'Customer' : 'Supplier';
+    return `Booked on ${formatDay(moved?.bookedOn ?? date, this.#year())}${due}. ${party} ${contact.name}${added}.`;
   }
 
   protected rateText(rate: NonNullable<BillPlan['rate']>): string {

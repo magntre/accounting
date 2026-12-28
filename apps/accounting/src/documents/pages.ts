@@ -259,8 +259,10 @@ export async function documentDetail(
       (await isOffered(client, tenant, postingId, 'bill'));
     const voidKey = sourceId === null ? bookingKey(kind, id) : undefined;
     const settled = voidKey !== undefined && !(await client.query(disputedBooking, [tenant, voidKey, reversalKey(voidKey)])).rowCount;
-    const approved = settled && (await client.query(approvedHere[kind], [tenant, id])).rowCount! > 0;
+    const ours = sourceId === null && (await client.query(approvedHere[kind], [tenant, id])).rowCount! > 0;
+    const approved = settled && ours;
     const mayVoid = kind === 'bill' ? voidBills : voidInvoices;
+    const raisedHere = kind === 'invoice' && ours;
     const paidNow = approved && (await client.query(paidAlready, [tenant, id])).rowCount! > 0;
     const undone = voidedAt === null ? undefined
       : (await client.query<DocumentDetail['booking']>(reversal, [tenant, reversalKey(bookingKey(kind, id))])).rows.at(0);
@@ -301,6 +303,7 @@ export async function documentDetail(
         gross: money(gross),
       })),
       ...(bookedOn && booking.state !== 'refused' && voidedAt === null && { bookedOn }),
+      ...(raisedHere && { raisedHere }),
       linesKept: { descriptions: lines.some(({ description }) => description !== null), quantities: false },
       payments: payments.map(({ date, amount, from, booked, refusal, lineId, account, lineDate, other, setOff, adjustedBy: credit, undoing, posting, note }) => ({
         date,

@@ -1322,6 +1322,7 @@ export type DocumentDetail = DocumentRow & {
   booking: { state: 'booked' | 'pending' | 'refused' | 'none'; refusal: string | null };
   bookedOn?: string;
   bookAgain?: string;
+  raisedHere?: true;
   leftOutBy?: { at: string; name: string; note: string };
   taxInvoice?: { heldOn: string | null };
   paymentsLeftOut?: { payment: string; amount: Money; date: string; by: string; at: string; note: string }[];

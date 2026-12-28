@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Api } from '../api.ts';
-import { draftRow, mayDraftInvoices } from './draft-view.ts';
+import { draftRow, mayApproveInvoices, mayDraftInvoices } from './draft-view.ts';
 import { DraftsStore } from './drafts-state.ts';
 import { invoiceDraftPage, oneInvoiceDraft } from './invoice-drafts-api.ts';
+import { warned } from './approve-texts.ts';
+import { InvoiceApproveStore } from './invoice-approve-state.ts';
 import { dueFrom, InvoiceFormStore, invoiceFields, invoiceProblem, type InvoiceText } from './invoice-form-state.ts';
-import { forSales } from './repeat-draft.ts';
+import { forSales, needsReason } from './repeat-draft.ts';
 
 const line = { key: 1, description: 'Painting', account: '4000', taxCode: 'standard_sale', amount: '115.00', tax: null };
 const typed: InvoiceText = { customer: ' Harbour Cafe ', date: '2026-12-20', dueDate: '2027-01-03', reference: '', note: '', lines: [line] };
@@ -136,4 +138,102 @@ test('a draft in another currency is not changed here, and an answer of another 
   const store = await opened(server(() => [200, saved], () => ({ ...saved, currency: 'USD' })).api);
   assert.equal(store.opened().kind, 'closed');
   await assert.rejects(oneInvoiceDraft(server(() => [200, saved], () => ({ ...saved, customer: 7 }) as unknown as typeof saved).api, 'd'));
+});
+
+const money = (amount: string) => ({ amount, currency: 'NZD' });
+const planned = {
+  number: 'INV-0003',
+  date: '2026-12-20',
+  dueDate: '2027-01-03',
+  total: money('11500'),
+  contact: { id: null, name: 'Harbour Cafe', email: '', addressLines: [] },
+  entry: [{ code: '1200', name: 'Owed by customers', side: 'debit', amount: money('11500') }],
+  tax: [],
+  warnings: [],
+  moved: { bookedOn: '2026-12-28' },
+};
+
+const approving = (approve: () => [number, unknown]) => {
+  const posted: Sent[] = [];
+  const store = new InvoiceApproveStore(new Api(async (path, init) => {
+    let [status, body]: [number, unknown] = [200, saved];
+    if (init?.method === 'POST') {
+      posted.push({ path: String(path), body: JSON.parse(String(init.body)) });
+      [status, body] = String(path).endsWith('plan') ? [200, planned] : approve();
+    }
+    return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+  }), 'd', () => '20 Dec');
+  return { store, posted };
+};
+
+test('an invoice is approved at the revision shown, with the number and the day it was shown with', async () => {
+  const { store, posted } = approving(() => [200, { id: 'd', number: 'INV-0003' }]);
+  assert.equal(await store.approve(), undefined);
+  await store.load();
+  assert.equal(store.plan()?.number, 'INV-0003');
+  assert.equal(await store.approve(), 'd');
+  assert.deepEqual(posted, [
+    { path: '/api/sales/drafts/d/approve/plan', body: { revision: 3 } },
+    { path: '/api/sales/drafts/d/approve', body: { revision: 3, bookOn: '2026-12-28' } },
+  ]);
+});
+
+test('a second invoice for the same amount is warned of by its date, with a way to it', () => {
+  const found = warned([{ code: 'likely_invoice', value: 'i1', message: 'm', on: `${new Date().getFullYear()}-07-02` }]);
+  assert.deepEqual(found, [{ text: 'This customer has another invoice for the same amount, dated 2 Jul.', invoice: 'i1' }]);
+});
+
+test('two presses send one approval, and a plan with no number is not shown', async () => {
+  const { store, posted } = approving(() => [200, { id: 'd' }]);
+  await store.load();
+  assert.deepEqual(await Promise.all([store.approve(), store.approve()]), ['d', undefined]);
+  assert.equal(posted.length, 2);
+  const unnumbered = new InvoiceApproveStore(new Api(async (_path, init) =>
+    new Response(JSON.stringify(init?.method === 'POST' ? { ...planned, number: undefined } : saved), { headers: { 'content-type': 'application/json' } })), 'd', () => '');
+  await unnumbered.load();
+  assert.deepEqual([unnumbered.preview().kind, unnumbered.plan()], ['failed', undefined]);
+});
+
+test('a refused approval asks for the plan again after a new lock, and stops on a changed or gone draft', async () => {
+  const refused = (status: number, code: string): [number, unknown] => [status, { error: { code, message: 'm', requestId: 'r', details: status === 400 ? [{ code }] : [] } }];
+  for (const [answer, kind, plans, pressable] of [[refused(400, 'period_locked'), 'ready', 2, true], [refused(409, 'conflict'), 'ready', 1, false], [refused(404, 'not_found'), 'gone', 1, true]] as const) {
+    const { store, posted } = approving(() => answer);
+    await store.load();
+    await store.approve();
+    assert.deepEqual([store.draft().kind, posted.filter(({ path }) => path.endsWith('plan')).length, store.plan() !== undefined], [kind, plans, pressable]);
+  }
+});
+
+test('a draft that is gone is said to be gone', async () => {
+  const store = new InvoiceApproveStore(new Api(async () =>
+    new Response(JSON.stringify({ error: { code: 'not_found', message: 'm', requestId: 'r' } }), { status: 404, headers: { 'content-type': 'application/json' } })), 'd', () => '');
+  await store.load();
+  assert.equal(store.draft().kind, 'gone');
+  const unplanned = new InvoiceApproveStore(new Api(async (_path, init) => init?.method === 'POST'
+    ? new Response(JSON.stringify({ error: { code: 'not_found', message: 'm', requestId: 'r' } }), { status: 404, headers: { 'content-type': 'application/json' } })
+    : new Response(JSON.stringify(saved), { headers: { 'content-type': 'application/json' } })), 'd', () => '');
+  await unplanned.load();
+  assert.equal(unplanned.draft().kind, 'gone');
+});
+
+test('a refused approval is said in the words of an invoice', async () => {
+  const details = [{ code: 'buyer_contact', column: 'customer' }, { code: 'tax-reason', row: 2, column: 'taxCode' }, { code: 'not-built', column: 'currency' }];
+  const { store } = approving(() => [400, { error: { code: 'refused', message: 'refused', requestId: 'r', details } }]);
+  await store.load();
+  assert.equal(await store.approve(), undefined);
+  assert.deepEqual(store.refusal()?.said, [
+    'A tax invoice this large shows the customer\u2019s address or email. Add one to the customer under Contacts.',
+    'Line 2 has a GST code that needs a reason, which cannot be given yet.',
+    'Only an invoice in the currency of your books can be approved.',
+  ]);
+  assert.equal(store.sending(), false);
+  assert.deepEqual([mayApproveInvoices(['sales.drafts.approve']), mayApproveInvoices(['purchases.drafts.approve'])], [true, false]);
+});
+
+test('a code that needs a reason is told apart at the line', () => {
+  const codes = [
+    { code: 'standard_sale', label: 'GST on income', direction: 'sale' as const, supplyInfo: false, reasons: [] },
+    { code: 'zero_sale', label: 'Zero-rated', direction: 'sale' as const, supplyInfo: false, reasons: [{ code: 'export', label: 'Exported' }] },
+  ];
+  assert.deepEqual(['', 'standard_sale', 'zero_sale'].map((code) => needsReason(codes, code)), [false, false, true]);
 });

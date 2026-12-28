@@ -2,8 +2,8 @@
 
 You can start an invoice to a customer by hand and keep it as a draft. A draft
 is not in your books: nothing is owed to you for it and it is not in any report
-or GST return. **It cannot yet be approved, numbered or printed**, so do not
-send a customer anything from it.
+or GST return. **An invoice cannot yet be printed here**, so do not send a
+customer anything from it, and do not approve one you still have to send.
 
 Invoices from your billing system are not drafts and are not listed here. For
 one the books could not take, see [Held invoices](held-invoices.md).
@@ -28,10 +28,25 @@ You only see **New invoice** if your role lets you write invoices.
 **Save changes**. **Discard draft** removes it after asking; it cannot be
 brought back.
 
+## Approving
+
+1. Open the saved draft and choose **Approve…**, beside **Save changes**.
+2. Read what will happen: the number the invoice gets (the next free one), what is booked (what the
+   customer owes, the sales and the GST), the date and the customer. A customer
+   you have not used before is added to your contacts.
+3. Choose **Approve**. When the books are closed on the invoice's date, the
+   button also names the day it is booked on instead.
+
+The invoice is then owed to you and in your reports. Its GST goes into the
+return for the period in which your customer pays. If the books refuse its
+entry, the invoice's page says so. It cannot be changed. If something is
+missing, the page says what, and **Change it** takes you back to the draft. A
+zero-rated line cannot be approved yet, and the form says so at its GST code.
+You only see **Approve…** if your role lets you approve invoices.
+
 ## Voiding an approved invoice
 
-There is no page to approve a draft yet. An invoice approved another way can be
-voided while nothing is paid on it. It is not removed.
+An approved invoice can be voided while nothing is paid on it. It is not removed.
 
 1. Open the invoice and choose **Void this invoice**, below **About this
    invoice**.
