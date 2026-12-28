@@ -73,7 +73,7 @@ test('a trial balance of the old system is compared and its causes lead to their
   await expect(page.getByRole('row', { name: /1100 Accounts receivable/ })).toBeVisible();
   await expect(page.getByRole('link', { name: 'invoice INV-1042 of 2 Mar 2026' })).toHaveAttribute('href', '/sales/invoices/i1');
   await expect(page.getByLabel('Account code column')).toBeHidden();
-  await expect(page.getByText('invoice INV-1043 of 12 Mar 2026 may not be in the other system')).toBeVisible();
+  await expect(page.getByText('Invoice INV-1043 of 12 Mar 2026 may not be in the other system')).toBeVisible();
   await expect(page.getByText(', with a payment on 3 Apr 2026, after this day')).toBeVisible();
   expect(await accessibilityFaults(page)).toEqual([]);
   await page.route('**/api/reports/account-lines?*', (route) => route.fulfill({ json: lines }));

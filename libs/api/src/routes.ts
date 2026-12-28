@@ -116,6 +116,7 @@ export const routes = {
   compare: 'api/reports/compare',
   compareMatching: 'api/reports/compare/matching',
   compareGstReturn: 'api/reports/compare/gst-return',
+  compareEntries: 'api/reports/compare/entries',
   reportLines: 'api/reports/lines',
   profitAndLoss: 'api/reports/profit-and-loss',
   profitAndLossExport: 'api/reports/profit-and-loss/export',
@@ -1430,6 +1431,37 @@ export type CompareMatching = {
   retained?: string;
   unrealised?: string;
   left?: string[];
+  entries?: CompareEntryColumns;
+};
+export type CompareEntryColumns = {
+  skip?: number;
+  account: string;
+  amount?: string;
+  debit?: string;
+  credit?: string;
+  date: { column: string; format: 'DD/MM/YYYY' | 'YYYY-MM-DD' };
+  description?: string[];
+  reference?: string;
+  total?: CompareMarker;
+  ignore?: CompareMarker[];
+};
+export type CompareEntry = { code: string; day: string; amount: string; description: string };
+export type CompareEntryItem = {
+  kind: 'other_day' | 'other_account' | 'other_amount' | 'not_here' | 'not_there';
+  theirs?: CompareEntry & { row: number; reference: string };
+  ours?: CompareEntry & { entryId: string; documents: { id: string; kind: 'invoice' | 'bill'; number: string }[] };
+};
+export type CompareEntries = {
+  from: string;
+  to: string;
+  currency: string;
+  decimals: number;
+  daysSummed: number;
+  waiting: number;
+  outside: number;
+  unmatched: { code: string; rows: number }[];
+  foreign: string[];
+  accounts: { code: string; explained: string; items: CompareEntryItem[] }[];
 };
 export type CompareSetup = { matching: CompareMatching | null; accounts: { code: string; name: string }[] };
 export type GstPeriods = { periods: TaxPeriod[] };

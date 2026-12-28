@@ -44,7 +44,7 @@ export async function startWeb(
     database,
     signIn,
     new RateLimit(settings.apiPerSession, now),
-    { lookups: gate(lookupsAtOnce, lookupsWaiting, lookupPatience), bodies: bodyReader({ json: settings.jsonBytes, raw: { 'text/csv': settings.csvBytes } }), fileQuota: settings.fileQuotaBytes },
+    { lookups: gate(lookupsAtOnce, lookupsWaiting, lookupPatience), bodies: bodyReader({ json: settings.jsonBytes, raw: { 'text/csv': settings.csvBytes } }), fileQuota: settings.fileQuotaBytes, entriesBytes: 8 * settings.csvBytes },
     ledger && delivers ? onlyFor(settings.tenant, sender(database, ledger, ledgerLog)) : null,
     ledger ? logged(ledger, 'command=serve', ledgerLog) : null,
     settings.rates,

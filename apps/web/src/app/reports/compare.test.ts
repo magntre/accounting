@@ -80,7 +80,7 @@ test('causes are worded with their pages, and what is left is shown ours less th
   assert.deepEqual(view.causes, [
     { text: 'Draft bill Harbour Supplies 17 of 20 Mar 2026 is not approved here', links: [{ label: 'Open it', path: '/purchases/bills/drafts/d1' }], on: '100.00 on 6100 Rent' },
     {
-      text: 'bank entry of 30 Mar 2026 was booked after this date',
+      text: 'Bank entry of 30 Mar 2026 was booked after this date',
       links: [{ label: 'Open it', path: '/bank/lines', query: { account: 'b1', line: 'l1', show: 'all' } }],
       on: '15.00 on 100 Cheque account',
     },
@@ -106,7 +106,7 @@ test('a payment made after the day, and a cause that is only likely, are said so
     causes: [{ what: 'missing', found: [{ of: 'invoice S-9 of 2026-03-02', link: null }], on: [], likely: null, perhaps: true }],
     differences: [{ ...answer.differences[0]!, open: [{ of: 'invoice 17 of 2026-03-02', link: { to: 'invoice', id: 'i1' }, paidOn: '2026-04-01' }] }],
   }, []);
-  assert.equal(view.causes[0]!.text, 'invoice S-9 of 2 Mar 2026 may not be in the other system');
+  assert.equal(view.causes[0]!.text, 'Invoice S-9 of 2 Mar 2026 may not be in the other system');
   assert.equal(view.differences[0]!.open[0]!.after, ', with a payment on 1 Apr 2026, after this day');
 });
 

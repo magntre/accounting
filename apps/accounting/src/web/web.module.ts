@@ -49,7 +49,7 @@ import { offeredTools } from './offered.ts';
 import { PayRunsController } from './pay-runs.controller.ts';
 import { MenuController } from './menu.controller.ts';
 import { SummaryController } from './summary.controller.ts';
-import { takesFileKey, takesNoFile, Uploads } from './uploads.ts';
+import { takesEntriesKey, takesFileKey, takesNoFile, Uploads } from './uploads.ts';
 import { allowed, needsUnlock, permissionKey, publicRoute, type Permission } from './permissions.ts';
 import { RatesController, ratesConfigured } from './rates.controller.ts';
 import { sendError, type Response } from './response.ts';
@@ -80,7 +80,7 @@ class HealthController {
 const perSession = Symbol('api limit');
 const intake = Symbol('intake');
 
-export type Intake = { lookups: Gate; bodies: BodyReader; fileQuota: number };
+export type Intake = { lookups: Gate; bodies: BodyReader; fileQuota: number; entriesBytes: number };
 
 @Injectable()
 class PermissionGuard implements CanActivate {
@@ -100,7 +100,7 @@ class PermissionGuard implements CanActivate {
     this.#signIn = signIn;
     this.#limit = limit;
     this.#intake = taken;
-    this.#uploads = new Uploads(database, taken.fileQuota);
+    this.#uploads = new Uploads(database, taken.fileQuota, taken.entriesBytes);
   }
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -130,6 +130,7 @@ class PermissionGuard implements CanActivate {
       if (!unlockedUntil) throw new ApiError('locked');
     }
     if (Reflect.getMetadata(takesFileKey, context.getHandler())) await this.#uploads.receive(request, response, session.tenant);
+    else if (Reflect.getMetadata(takesEntriesKey, context.getHandler())) await this.#uploads.receiveEntries(request, response, session.tenant);
     else {
       takesNoFile(request);
       await this.#intake.bodies(request);
