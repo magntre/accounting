@@ -1,4 +1,4 @@
-import type { BalanceSheet, BankReconciliation, Figure, FxPosition, Money, Owed, ProfitAndLoss, ReconciliationCause, ReconciliationWhy, TrialBalance, Unsettled, YearEnd } from '../../../../libs/api/src/routes.ts';
+import type { BalanceSheet, BankReconciliation, Figure, FxPosition, Money, Owed, PartyTotals, ProfitAndLoss, ReconciliationCause, ReconciliationWhy, TrialBalance, Unsettled, YearEnd } from '../../../../libs/api/src/routes.ts';
 import { writeCsv, type Cell } from '../csv.ts';
 import { formatAmount, knownCurrency } from '../money.ts';
 import type { GeneralLedger, GeneralLedgerLine } from './general-ledger.ts';
@@ -125,6 +125,20 @@ export function bankReconciliationCsv(report: BankReconciliation): string {
       ]),
       row('not explained', unexplained),
     ],
+  );
+}
+
+export function partyTotalsCsv(report: PartyTotals): string {
+  const { from, to, yearFrom, currency, unconverted } = report;
+  const other = unconverted.length ? `amounts in ${unconverted.join(' and ')} are not counted` : '';
+  const note = [other, notes(report, to, false)].filter(Boolean).join('; ');
+  const sides = [['sales', report.sales], ['spending', report.spending]] as const;
+  return writeCsv(
+    ['side', 'name', 'currency', `${from} to ${to}`, `${yearFrom} to ${to}`, 'note'],
+    sides.flatMap(([side, { rows, total }]) => [
+      ...rows.map(({ name, period, year }) => [side, name ?? 'no name', currency, amount(period), amount(year), note]),
+      [`total: ${side}`, '', currency, amount(total.period), amount(total.year), note],
+    ]),
   );
 }
 

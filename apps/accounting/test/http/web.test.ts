@@ -418,6 +418,8 @@ test('every route is listed with its permission', () => {
     ['GET /api/fx/position/export', 'reports.fx_position.export'],
     ['GET /api/reports/bank-reconciliation', 'reports.bank_reconciliation.read'],
     ['GET /api/reports/bank-reconciliation/export', 'reports.bank_reconciliation.export'],
+    ['GET /api/reports/party-totals', 'reports.party_totals.read'],
+    ['GET /api/reports/party-totals/export', 'reports.party_totals.export'],
     ['GET /api/reports/owed', 'reports.owed.read'],
     ['GET /api/reports/owed/summary', 'reports.owed.summary.read'],
     ['GET /api/reports/owed/export', 'reports.owed.export'],

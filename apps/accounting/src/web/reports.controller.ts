@@ -2,7 +2,7 @@ import { Body, Controller, Get, HttpCode, Inject, Post, Query, Req, Res, Streama
 import {
   routes,
   type AccountLinesPage,
-  type BalanceSheet, type BankReconciliation, type FxPosition,
+  type BalanceSheet, type BankReconciliation, type FxPosition, type PartyTotals,
   type Owed,
   type OwedSummary,
   type ProfitAndLoss,
@@ -19,9 +19,10 @@ import {
 import { Database } from '../database/database.ts';
 import type { RateSettings } from '../fx/settings.ts';
 import type { Refused } from '../refusal.ts';
-import { accountLinesCsv, balanceSheetCsv, bankReconciliationCsv, fxPositionCsv, generalLedgerCsv, owedCsv, profitAndLossCsv, trialBalanceCsv, yearEndCsv } from '../reports/export.ts';
+import { accountLinesCsv, balanceSheetCsv, bankReconciliationCsv, fxPositionCsv, generalLedgerCsv, owedCsv, partyTotalsCsv, profitAndLossCsv, trialBalanceCsv, yearEndCsv } from '../reports/export.ts';
 import { balanceSheet } from '../reports/balance-sheet.ts';
 import { bankReconciliation } from '../reports/reconciliation.ts';
+import { partyTotals } from '../reports/party-totals.ts';
 import { fxPosition } from '../reports/fx-position.ts';
 import { generalLedger, type GeneralLedger } from '../reports/general-ledger.ts';
 import { owed } from '../reports/owed.ts';
@@ -44,6 +45,7 @@ import {
   exportAccountLines,
   exportBalanceSheet,
   exportBankReconciliation,
+  exportPartyTotals,
   exportYearEnd,
   finaliseYearEnd,
   exportFxPosition,
@@ -54,6 +56,7 @@ import {
   readAccountLines,
   readBalanceSheet,
   readBankReconciliation,
+  readPartyTotals,
   readYearEnd,
   readFxPosition,
   readProfitAndLoss,
@@ -380,6 +383,45 @@ export class ReportsController {
     } catch (error) {
       free();
       throw error;
+    }
+  }
+
+  @Get(routes.partyTotals)
+  @Needs(readPartyTotals)
+  async partyTotals(
+    @Req() request: SignedInRequest,
+    @Query() query: Params,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<PartyTotals> {
+    const free = this.#place(request.session!.tenant, response);
+    try {
+      return await this.#partyTotals(request.session!.tenant, query, () => response.destroyed);
+    } catch (error) {
+      throw response.destroyed ? new ApiError('bad_request', { details: [{ code: 'abandoned' }] }) : error;
+    } finally {
+      free();
+    }
+  }
+
+  #partyTotals(tenant: string, query: Params, abandoned: () => boolean): Promise<PartyTotals> {
+    const range = query.from === undefined && query.to === undefined ? null : asRange(query);
+    return this.#read((ledger) => partyTotals(this.#database, ledger, tenant, { range, now: new Date(), abandoned }));
+  }
+
+  @Get(routes.partyTotalsExport)
+  @Needs(exportPartyTotals)
+  async partyTotalsExport(
+    @Req() request: SignedInRequest,
+    @Query() query: Params,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<StreamableFile> {
+    const free = this.#place(request.session!.tenant, response);
+    try {
+      const found = await this.#partyTotals(request.session!.tenant, query, () => response.destroyed);
+      return streamed(response, 'sales-and-spending.csv', inOnePart(partyTotalsCsv(found)), free);
+    } catch (error) {
+      free();
+      throw response.destroyed ? new ApiError('bad_request', { details: [{ code: 'abandoned' }] }) : error;
     }
   }
 

@@ -26,6 +26,8 @@ import { listItems, openList, removeItem } from '../../src/documents/open-items.
 import { exit, run, type Host } from '../../src/commands.ts';
 import { dated, menuFigures } from '../../src/menu/figures.ts';
 import { listRefused } from '../../src/menu/refused.ts';
+import { keyOf } from '../../src/invoices/booking.ts';
+import { partiesOfEntries, partyTotals } from '../../src/reports/party-totals.ts';
 import { Database } from '../../src/database/database.ts';
 import { loadMigrations, migrate } from '../../src/database/migrations.ts';
 import type { Ledger } from '../../src/ledger.ts';
@@ -1741,4 +1743,70 @@ test('a usual code is offered for an account not coded yet, and not for one on i
   assert.deepEqual(await offered(), ['5991']);
   await settle(coded.id, 'refused');
   assert.deepEqual(await offered(), ['5991', '5992']);
+});
+
+test('an entry is named by its coded line, its bill, its sent invoice or what it reverses, and otherwise not at all', async () => {
+  const paid = randomUUID();
+  await inTenant(`INSERT INTO bank_lines (tenant_id, id, bank_account_id, upload_id)
+    SELECT tenant_id, '${paid}', bank_account_id, upload_id FROM bank_lines WHERE id = '${line}'`);
+  await inTenant(`INSERT INTO bank_line_versions (tenant_id, line_id, bank_account_id, number, line_date, amount, currency, description)
+    SELECT tenant_id, '${paid}', bank_account_id, 1, line_date, amount, currency, 'NAMED'
+      FROM bank_line_versions WHERE line_id = '${line}'`);
+  const about = { contact: { name: 'Named Payee' }, note: 'named' };
+  const plan = await shownPlan(server, { tenant: mine, line: paid, parts, maxAgeDays: 4, about });
+  assert.ok('plan' in plan);
+  const coded = await saveCoding(server, mine, paid, parts, { ...who, seen: plan.plan }, about);
+  assert.ok('id' in coded, JSON.stringify(coded));
+  await settle(coded.id, 'booked');
+  const bill = randomUUID();
+  await inTenant(`INSERT INTO documents (tenant_id, id, kind, number, party, document_date, currency, source_id) VALUES
+    ('${mine}', '${bill}', 'bill', 'n1', '  Named   Supplier ', '2025-01-01', 'NZD', NULL),
+    ('${mine}', gen_random_uuid(), 'invoice', 'n2', 'Named Customer', '2025-01-01', 'NZD', 'sender é 7')`);
+  const asOwner = (sql: string) => connected('accounting_migrator', async (client) => {
+    await client.query(`SELECT set_config('app.tenant_id', '${mine}', false)`);
+    await client.query(sql);
+  });
+  await inTenant(`INSERT INTO sent_invoices (tenant_id, source_id) VALUES ('${mine}', 'sender é 7')`);
+  const book = (entry: string, key: string, reverses: string | null = null) => asOwner(
+    `INSERT INTO postings (tenant_id, id, kind, external_id, posting_date, state, entry_id, reverses_posting_id)
+     VALUES ('${mine}', gen_random_uuid(), '${reverses ? 'reversal' : 'journal'}', '${key}', '2025-01-01', 'booked', '${entry}',
+       ${reverses ? `(SELECT id FROM postings WHERE entry_id = '${reverses}')` : 'NULL'})`);
+  await book('named-bill', `acc:bill/${bill}/1`);
+  await book('named-sent', keyOf('inv', 'sender é 7'));
+  await book('named-undone', `acc:bill/${bill}/1/void`, 'named-bill');
+  await book('named-none', 'acc:journal/x');
+  const customer = randomUUID();
+  await asOwner(`INSERT INTO documents (tenant_id, id, kind, number, party, document_date, currency)
+    VALUES ('${mine}', '${customer}', 'invoice', 'n3', 'Other Customer', '2025-01-01', 'NZD')`);
+  await book('named-credit', 'acc:credit/x');
+  await asOwner(`INSERT INTO credit_notes (tenant_id, id, document_id, posting_id, number, credit_date, reason)
+    SELECT tenant_id, gen_random_uuid(), '${customer}', id, 'c1', '2025-01-01', 'returned' FROM postings WHERE entry_id = 'named-credit'`);
+  await book('named-both', `acc:inv/${customer}/1`);
+  await asOwner(`INSERT INTO credit_notes (tenant_id, id, document_id, posting_id, number, credit_date, reason)
+    SELECT tenant_id, gen_random_uuid(), '${bill}', id, 'c2', '2025-01-01', 'returned' FROM postings WHERE entry_id = 'named-both'`);
+  const asked = ['named-both', 'named-credit', coded.id, 'named-bill', 'named-sent', 'named-undone', 'named-none'];
+  const found = async (tenant: string) => (await server.withTenant(tenant, (client) => client.query(partiesOfEntries, [tenant, asked]))).rows;
+  const rows = await found(mine);
+  assert.equal(rows.length, 6);
+  assert.deepEqual(Object.fromEntries(rows.map(({ entryId, key, name }) => [entryId, [key, name]])), {
+    'named-both': ['other customer', 'Other Customer'],
+    'named-credit': ['other customer', 'Other Customer'],
+    [coded.id]: ['named payee', 'Named Payee'],
+    'named-bill': ['named supplier', 'Named   Supplier'],
+    'named-sent': ['named customer', 'Named Customer'],
+    'named-undone': ['named supplier', 'Named   Supplier'],
+  });
+  assert.deepEqual(await found(theirs), []);
+
+  const lines = asTheLedger({ listAccountLines: async () => ({ lines: [], next_page_token: '', final: true }) }) as unknown as Reads;
+  const totals = async () => {
+    const report = await partyTotals(server, lines, mine, { range: null, now: new Date('2025-06-01T00:00:00Z') });
+    return 'refused' in report ? report.refused[0]!.code : 'answered';
+  };
+  assert.equal(await totals(), 'answered');
+  await inTenant(`INSERT INTO history_imports (tenant_id, id, kind, starts_on, ends_on, mapping, rows_read, rows_kept, imported_by)
+    VALUES ('${mine}', gen_random_uuid(), 'tb', '2024-04-01', '2025-04-01', 'm', 1, 1, 'tester')`);
+  assert.equal(await totals(), 'imported_year');
+  await inTenant(`UPDATE history_imports SET withdrawn_at = now(), withdrawn_by = 'tester', withdrawn_reason = 'x'`);
+  assert.equal(await totals(), 'answered');
 });

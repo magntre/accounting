@@ -122,6 +122,8 @@ export const routes = {
   owed: 'api/reports/owed',
   owedExport: 'api/reports/owed/export',
   owedSummary: 'api/reports/owed/summary',
+  partyTotals: 'api/reports/party-totals',
+  partyTotalsExport: 'api/reports/party-totals/export',
   bankReconciliation: 'api/reports/bank-reconciliation',
   bankReconciliationExport: 'api/reports/bank-reconciliation/export',
   compare: 'api/reports/compare',
@@ -231,6 +233,8 @@ export const shownPermissions = [
   'reports.general_ledger.export',
   'reports.owed.read',
   'reports.owed.export',
+  'reports.party_totals.read',
+  'reports.party_totals.export',
   'reports.bank_reconciliation.read',
   'reports.bank_reconciliation.export',
   'reports.compare.read',
@@ -987,6 +991,24 @@ export type ReconciliationItem = {
 export type ReconciliationGroup = { why: ReconciliationWhy; total: Money; items: ReconciliationItem[] };
 
 export type ReconciliationCause = 'no_opening' | 'opening' | 'missing_lines' | 'left_out';
+
+export type PartyTotalsRow = { name: string | null; period: Money; year: Money };
+
+export type PartyTotalsSide = { rows: PartyTotalsRow[]; total: { period: Money; year: Money } };
+
+export type PartyTotals = {
+  from: string;
+  to: string;
+  yearFrom: string;
+  currency: string;
+  decimals: number | null;
+  sales: PartyTotalsSide;
+  spending: PartyTotalsSide;
+  unconverted: string[];
+  unsettled: Unsettled;
+  final: boolean;
+  closedThrough: string | null;
+};
 
 export type BankReconciliation = {
   date: string;

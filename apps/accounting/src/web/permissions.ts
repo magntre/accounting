@@ -64,6 +64,8 @@ export const writeContacts = 'contacts.write';
 export const readOwed = 'reports.owed.read';
 export const exportOwed = 'reports.owed.export';
 export const readOwedSummary = 'reports.owed.summary.read';
+export const readPartyTotals = 'reports.party_totals.read';
+export const exportPartyTotals = 'reports.party_totals.export';
 export const readBankReconciliation = 'reports.bank_reconciliation.read';
 export const exportBankReconciliation = 'reports.bank_reconciliation.export';
 export const readComparison = 'reports.compare.read';
@@ -176,6 +178,8 @@ const owner = [
   readOwed,
   exportOwed,
   readOwedSummary,
+  readPartyTotals,
+  exportPartyTotals,
   readBankReconciliation,
   exportBankReconciliation,
   readComparison,
