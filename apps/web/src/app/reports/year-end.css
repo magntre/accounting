@@ -3,6 +3,12 @@ ul {
   padding-inline-start: var(--s6);
 }
 
+.versions .acts {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s3);
+}
+
 tr.muted > .details {
   padding-inline-start: var(--s6);
   font-weight: 400;

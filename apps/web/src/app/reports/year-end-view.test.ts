@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import type { YearEnd } from '../../../../../libs/api/src/routes.ts';
 import { Api, ApiError } from '../api.ts';
 import { listedAt } from '../menu.ts';
-import { yearEndExport, yearEndReport } from './reports-api.ts';
+import { markYearEndFinal, takeBackYearEndFinal, yearEndExport, yearEndReport, yearEndVersionExport } from './reports-api.ts';
 import { typedLine, typedProblem, yearEndProblem, yearEndView } from './year-end-view.ts';
 
 const money = (amount: string, currency = 'NZD') => ({ amount, currency });
@@ -144,13 +144,32 @@ const answering = (body: unknown, asked: string[] = []) =>
     return new Response(JSON.stringify(body), { status: 200 });
   });
 
+test('the empty boxes say which can be typed below', () => {
+  const typed = { ...report, boxes: report.boxes.map((box) => (box.amount === null ? { ...box, typed: true } : box)) };
+  assert.match(yearEndView(typed, '2026-12-29').empty, /Work them out yourself and type them below\.$/);
+});
+
+test('a kept version is asked for by its id, and marking and taking back send what the server reads', async () => {
+  assert.equal(yearEndVersionExport('2026-03-31', 'a b'), '/api/reports/year-end/export?to=2026-03-31&version=a%20b');
+  const sent: unknown[] = [];
+  const api = { post: async (path: string, body: unknown) => (sent.push([path, body]), {}) } as unknown as Api;
+  await takeBackYearEndFinal(api, 'v1').catch(() => {});
+  await markYearEndFinal(api, { id: 'v2', to: '2026-03-31' }).catch(() => {});
+  assert.deepEqual(sent, [
+    ['/api/reports/year-end/versions/take-back', { id: 'v1' }],
+    ['/api/reports/year-end/versions', { id: 'v2', to: '2026-03-31' }],
+  ]);
+});
+
 test('with no day chosen none is sent, and an answer for another day is not shown', async () => {
   const asked: string[] = [];
-  assert.equal((await yearEndReport(answering(report, asked), '')).to, '2026-03-31');
-  await yearEndReport(answering(report, asked), '2026-03-31');
+  const page = { ...report, kept: { versions: [], final: null, changed: [], holding: [] } };
+  await assert.rejects(yearEndReport(answering(report), ''), ApiError);
+  assert.equal((await yearEndReport(answering(page, asked), '')).to, '2026-03-31');
+  await yearEndReport(answering(page, asked), '2026-03-31');
   assert.deepEqual(asked, ['/api/reports/year-end', '/api/reports/year-end?to=2026-03-31']);
-  await assert.rejects(yearEndReport(answering(report), '2025-03-31'), ApiError);
-  await assert.rejects(yearEndReport(answering({ ...report, boxes: [{ box: '2', name: 'Sales', accounts: [] }] }), ''), ApiError);
+  await assert.rejects(yearEndReport(answering(page), '2025-03-31'), ApiError);
+  await assert.rejects(yearEndReport(answering({ ...page, boxes: [{ box: '2', name: 'Sales', accounts: [] }] }), ''), ApiError);
   assert.equal(yearEndExport('2026-03-31'), '/api/reports/year-end/export?to=2026-03-31');
 });
 
