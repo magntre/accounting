@@ -1384,7 +1384,7 @@ test('nothing is booked against a sent invoice the ledger refused until it is bo
   const [{ id: unsold }] = await inTenant("SELECT id FROM documents WHERE source_id = 'stuck-2'");
   const note = { id: randomUUID(), number: 'CN-STUCK', date: '2026-07-13', reason: 'Returned', lines: [{ line: 1, gross: '2300' }] };
   const credited = await addCredit(server, tenant, 'invoice', unsold, note, { by: { operator: 'test' }, now });
-  assert.equal(typeof credited === 'object' && credited.refused[0].code, 'not_booked');
+  assert.equal(typeof credited === 'object' && credited.refused[0].code, 'entry_refused');
   assert.equal(await release('stuck-2', undefined, '2026-07-12'), 'PERIOD_CLOSED');
   assert.equal(await release('stuck-2', '2026-07-13', '2026-07-12'), 'UNCHANGED');
   assert.equal(await held('stuck-2'), undefined);

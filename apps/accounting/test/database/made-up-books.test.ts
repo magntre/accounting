@@ -23,6 +23,6 @@ for (const seed of [1, 2, 18, 30]) {
 }
 
 test('the seeds above reach a payout, a payout that waits, a paid bill and a refused one', () => {
-  const wanted = ['paid out', 'unsettled', 'bill saved', 'bill unknown_document'];
+  const wanted = ['paid out', 'unsettled', 'bill saved', 'bill entry_refused'];
   assert.ok(wanted.every((what) => reached.has(what)), JSON.stringify([...reached]));
 });

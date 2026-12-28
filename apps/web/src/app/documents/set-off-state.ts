@@ -63,6 +63,7 @@ const words: Record<string, string> = {
   payment_exists: 'A set-off was already recorded from this form. Load the page again to see it.',
   'not-registered': 'You were not registered for GST on that day, and the bill has GST. Pick another day.',
   not_booked: 'The books have not answered for one of these bills yet: try again shortly.',
+  entry_refused: 'The books do not hold one of these bills. See on each how its booking stands.',
 };
 
 const paidBy = (currency: string, home: string) =>
