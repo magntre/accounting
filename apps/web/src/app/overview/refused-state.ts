@@ -9,10 +9,19 @@ type State = { busy: boolean; notice: string; line: RefusedLine | null };
 
 const unknown = 'It is not known whether that was done. Press the same button again: it is never booked twice.';
 
+const words: Record<string, string> = {
+  owes_less: 'The invoice no longer owes as much as this payment: something else has been put against it since. If that is how this payment was entered, mark this line as dealt with.',
+  UNKNOWN_GATEWAY: 'The gateway of this payment has no account here. Give it one in Settings, Payment gateways, then try again.',
+  NO_RATE: 'There is no exchange rate for the day of this payment. Ask your operator to load it, then try again.',
+};
+
 function problem(error: unknown): string {
   if (!(error instanceof ApiError) || error.retryable) return unknown;
   if (error.status === 403) return 'You are not allowed to do this now. If journals are locked, unlock them first.';
   if (!error.details.length) return 'That did not work. Load the page again.';
+  const [{ code, value }] = error.details;
+  const said = words[code === 'not_bookable' ? value! : code!];
+  if (said) return said;
   return 'The books do not take it as it stands. If you have entered it yourself, mark this line as dealt with; if not, enter it by hand first.';
 }
 

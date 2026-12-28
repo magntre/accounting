@@ -7,8 +7,11 @@ import { loadMigrations, migrate } from '../../src/database/migrations.ts';
 import { bookJournal, readJournals } from '../../src/books/journal.ts';
 import { planJournal, submitJournal } from '../../src/books/submit-journal.ts';
 import { addCredit } from '../../src/documents/credits.ts';
-import { bookCreditAgain, bookJournalAgain, markDealt } from '../../src/menu/again.ts';
+import { bookCreditAgain, bookJournalAgain, bookPaymentAgain, markDealt } from '../../src/menu/again.ts';
 import { countRefused, listRefused } from '../../src/menu/refused.ts';
+import { listItems } from '../../src/documents/open-items.ts';
+import { documentDetail } from '../../src/documents/pages.ts';
+import { everyOpenOn } from '../../src/reports/owed.ts';
 import { markExternal } from '../../src/tax/filing.ts';
 import { setTax } from '../../src/tax/settings.ts';
 
@@ -184,6 +187,86 @@ test('a refused journal or credit note is booked again from its line once, or ma
     await run(`SELECT c.credit_date::text AS date, p.true_date::text AS taken FROM credit_notes c
       JOIN postings p ON p.id = c.posting_id WHERE c.number = 'CN-S' AND p.state = 'pending'`),
     [{ date: '2026-04-04', taken: '2026-04-06' }],
+  );
+});
+
+test('a refused payment of a booked sent invoice is booked again once, unless the invoice no longer owes it', async () => {
+  const [mine, user, invoice] = [randomUUID(), randomUUID(), randomUUID()];
+  const run = (text: string, values: unknown[] = []) =>
+    server.withTenant(mine, async (client) => (await client.query(text, values)).rows);
+  await run(`INSERT INTO books VALUES ($1, 'paid', 'NZ', 'NZD', 'UTC')`, [mine]);
+  await run(`INSERT INTO users (tenant_id, id, name, role) VALUES ($1, $2, 'Owner', 'owner')`, [mine, user]);
+  const accounts: Record<string, string> = {};
+  for (const [code, type, role] of [
+    ['610', 'asset', 'receivable'],
+    ['200', 'income', 'sales'],
+    ['820', 'liability', 'tax'],
+    ['821', 'liability', 'tax_pending'],
+    ['605', 'asset', 'gateway_clearing'],
+  ]) {
+    accounts[role!] = randomUUID();
+    await run(`INSERT INTO accounts (tenant_id, id, code, name, type, role) VALUES ($1, $2, $3, 'x', $4, $5)`, [mine, accounts[role!], code, type, role]);
+  }
+  await run(`INSERT INTO gateways (tenant_id, gateway, currency, account_id, set_by, set_at)
+    VALUES ($1, 'card', 'NZD', $2, 'test', now())`, [mine, accounts['gateway_clearing']]);
+  await run(`INSERT INTO sent_invoices (tenant_id, source_id) VALUES ($1, 's-1')`, [mine]);
+  await run(`INSERT INTO documents (tenant_id, id, kind, number, party, document_date, currency, source_id)
+    VALUES ($1, $2, 'invoice', 'INV-1', 'Example Ltd', '2026-04-01', 'NZD', 's-1')`, [mine, invoice]);
+  await run(`INSERT INTO document_lines (tenant_id, document_id, position, account_id, net, tax, gross)
+    VALUES ($1, $2, 1, $3, 10000, 0, 10000)`, [mine, invoice, accounts['sales']]);
+  const paid = async (id: string, amount: number) => {
+    const posting = randomUUID();
+    await run(`INSERT INTO postings (tenant_id, id, kind, external_id, posting_date) VALUES ($1, $2, 'payment', $3, '2026-04-02')`, [mine, posting, `acc:pay/${id}/1`]);
+    await run(`INSERT INTO invoice_payments (tenant_id, gateway, payment_id, document_id, posting_id, paid_on, amount)
+      VALUES ($1, 'card', $2, $3, $4, '2026-04-02', $5)`, [mine, id, invoice, posting, amount]);
+    await run(`UPDATE postings SET state = 'refused', refusal = 'X' WHERE id = $1`, [posting]);
+    return posting;
+  };
+  const first = await paid('p-1', 4000);
+  const sale = randomUUID();
+  await run(`INSERT INTO postings (tenant_id, id, kind, external_id, posting_date) VALUES ($1, $2, 'invoice', sale_key('s-1'), '2026-04-01')`, [mine, sale]);
+  await run(`UPDATE postings SET state = 'refused', refusal = 'X' WHERE id = $1`, [sale]);
+
+  const line = async () =>
+    (await server.withTenant(mine, (client) => listRefused(client, mine))).bookings.find(({ posting }) => posting === first);
+  assert.equal((await line())!.step, undefined);
+  const asked = { tenant: mine, user, now: new Date('2026-07-20T00:00:00Z'), posting: first };
+  const early = await bookPaymentAgain(server, 4, { ...asked, late: {} });
+  assert.equal(typeof early === 'object' && early.refused[0].code, 'dealt_already');
+
+  await run(`INSERT INTO postings (tenant_id, id, kind, external_id, posting_date) VALUES ($1, $2, 'invoice', sale_key('s-1'), '2026-04-01')`, [mine, randomUUID()]);
+  assert.equal((await line())!.step, 'payment');
+  const late = { lockedThrough: '2026-04-30' };
+  const closed = await bookPaymentAgain(server, 4, { ...asked, late });
+  assert.equal(typeof closed === 'object' && closed.refused[0].code, 'period_locked');
+  assert.equal(await bookPaymentAgain(server, 4, { ...asked, tenant: randomUUID(), late: {} }).then((done) => typeof done === 'object' && done.refused[0].code), 'dealt_already');
+  const open = () => bookPaymentAgain(server, 4, { ...asked, late: { ...late, bookOn: '2026-05-01' } });
+  assert.deepEqual(await Promise.all([open(), open()]), ['booked', 'booked']);
+  assert.equal(await line(), undefined);
+  assert.equal(await server.withTenant(mine, (client) => countRefused(client, mine)), 0);
+  const shown = await documentDetail(server, mine, 'invoice', invoice, () => true);
+  assert.deepEqual(shown!.payments.map(({ amount }) => amount.amount), ['4000']);
+  const [owing] = await run(everyOpenOn, [mine, '2026-05-31']);
+  assert.deepEqual([owing!.paid, owing!.notBooked], ['4000', '0']);
+  assert.deepEqual(
+    await run(`SELECT p.posting_date::text AS date, p.true_date::text AS taken, i.amount::text AS amount
+      FROM invoice_payments i JOIN postings p ON p.id = i.posting_id WHERE p.state = 'pending'`),
+    [{ date: '2026-05-01', taken: '2026-04-02', amount: '4000' }],
+  );
+  const [item] = await listItems(server, mine);
+  assert.deepEqual([item!.paid, item!.unbooked], ['4000', '0']);
+
+  const second = await paid('p-2', 7000);
+  const over = await bookPaymentAgain(server, 4, { ...asked, posting: second, late: {} });
+  assert.equal(typeof over === 'object' && over.refused[0].code, 'owes_less');
+
+  const [{ id: rebooked }] = await run(`UPDATE postings SET state = 'refused', refusal = 'X' WHERE state = 'pending' AND kind = 'payment' RETURNING id`);
+  assert.equal(await bookPaymentAgain(server, 4, { ...asked, posting: rebooked, late: {} }), 'booked');
+  const rest = await paid('p-3', 6000);
+  assert.equal(await bookPaymentAgain(server, 4, { ...asked, posting: rest, late: {} }), 'booked');
+  assert.deepEqual(
+    await run(`SELECT payment_id AS id, attempt FROM invoice_payments WHERE attempt > 1 ORDER BY payment_id, attempt`),
+    [{ id: 'p-1', attempt: 2 }, { id: 'p-1', attempt: 3 }, { id: 'p-3', attempt: 2 }],
   );
 });
 

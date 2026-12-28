@@ -19,6 +19,7 @@ import { notInBooks } from './unheld.ts';
 import { writeOffsOf } from '../tax/write-off.ts';
 import { supplyClaimed, supplyHeld, supplyWanted, taxGivenBack } from '../tax/supply.ts';
 import { paymentsLeftOut } from '../invoices/set-aside.ts';
+import { bookedAnew } from '../menu/dealt.ts';
 
 const documentsAPage = 100;
 const documentsARequest = 1000;
@@ -169,7 +170,7 @@ const paymentRows = `SELECT ${setOffAgainst} AS "setOff", x.date::text AS date, 
     WHERE a.tenant_id = $1 AND a.document_id = $2 AND q.state <> 'refused'
     UNION ALL
     SELECT i.paid_on, i.amount, 'sender', i.posting_id, NULL, NULL, NULL, NULL FROM invoice_payments i
-    WHERE i.tenant_id = $1 AND i.document_id = $2
+    WHERE i.tenant_id = $1 AND i.document_id = $2 AND NOT ${bookedAnew('i')}
   ) x JOIN postings p ON p.tenant_id = $1 AND p.id = x.posting_id
   ORDER BY x.date, x.amount, x.posting_id`;
 

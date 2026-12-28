@@ -27,10 +27,16 @@ export type Subject = {
   party: string | null;
   document: string | null;
   ofBill?: boolean | null;
+  unsold?: boolean | null;
 };
 
 const stopped = `${postingsWhere(`p.state IN ('refused', 'conflicted')`)}
   WHERE ${waitsForSomebody}`;
+
+const unsold = (document: string) => `EXISTS (SELECT FROM sent_invoices s
+    JOIN postings x ON x.tenant_id = s.tenant_id AND x.external_id = s.sale_key AND x.state = 'refused'
+    WHERE s.tenant_id = ${document}.tenant_id AND s.source_id = ${document}.source_id AND NOT EXISTS (SELECT FROM postings y
+      WHERE y.tenant_id = x.tenant_id AND y.external_id = x.external_id AND y.state <> 'refused'))`;
 
 const names: Record<string, string> = {
   opening: 'Opening balances',
@@ -54,6 +60,7 @@ const again: Record<string, string> = {
   opening: 'Book the opening balances again.',
   bank: 'Code the bank line again.',
   journal: 'Enter the journal again.',
+  payment: 'Book its invoice first, on the Held invoices page.',
   pay_run: 'Correct the pay run in the payroll system.',
   credit: 'Enter the credit note again.',
   void: 'Void the bill again.',
@@ -102,7 +109,7 @@ const subjects = `WITH asked AS (
     UNION ALL SELECT a.posted, d.id FROM asked a JOIN documents d ON d.tenant_id = $1
       AND a.kind = 'bill' AND a.key = 'acc:bill/' || d.id || '/1')
   SELECT a.id, a.kind, a.reversal, v.description AS line, j.reason AS journal, r.id AS run,
-    t.period_start::text AS "from", t.period_end::text AS "to", d.number, d.party, d.id AS document, d.kind = 'bill' AS "ofBill"
+    t.period_start::text AS "from", t.period_end::text AS "to", d.number, d.party, d.id AS document, d.kind = 'bill' AS "ofBill", ${unsold('d')} AS unsold
   FROM asked a
   LEFT JOIN bank_matches m ON m.tenant_id = $1 AND m.posting_id = a.posted AND m.leg = 1
   LEFT JOIN bank_line_versions v ON v.tenant_id = $1 AND v.line_id = m.line_id AND v.number = m.line_version
@@ -129,17 +136,24 @@ export function explain({ kind, state, refusal }: Pick<Stopped, 'kind' | 'state'
   return { reason, action: again[kind] ?? 'Ask your operator: nothing is booked for it.' };
 }
 
-const offered = 'Book it again, or mark it as dealt with if it is already entered.';
+const offered = (step: RefusedStep) =>
+  `${step === 'payment' ? 'Try to book it' : 'Book it again'}, or mark it as dealt with if it is already entered.`;
 
 function stepFor(state: Stopped['state'], subject: Subject | undefined): RefusedStep | undefined {
   if (state !== 'refused' || !subject || subject.reversal) return undefined;
   if (subject.kind === 'journal') return 'journal';
+  if (subject.kind === 'payment') return subject.unsold === false ? 'payment' : undefined;
   if (subject.kind === 'credit') return subject.ofBill ? 'bill_credit' : 'invoice_credit';
   return undefined;
 }
 
 export async function isOffered(client: PoolClient, tenant: string, posting: string): Promise<boolean> {
-  const { rowCount } = await client.query(`SELECT FROM ${stopped} AND p.id = $2 AND p.state = 'refused' AND p.kind IN ('journal', 'credit')`, [tenant, posting]);
+  const { rowCount } = await client.query(
+    `SELECT FROM ${stopped} AND p.id = $2 AND p.state = 'refused' AND (p.kind IN ('journal', 'credit') OR p.kind = 'payment'
+       AND EXISTS (SELECT FROM invoice_payments i JOIN documents d ON d.tenant_id = i.tenant_id AND d.id = i.document_id
+         WHERE i.tenant_id = p.tenant_id AND i.posting_id = p.id AND NOT ${unsold('d')}))`,
+    [tenant, posting],
+  );
   return rowCount === 1;
 }
 
@@ -173,7 +187,7 @@ export async function listRefused(client: PoolClient, tenant: string): Promise<R
     const voiding = bill && subject!.reversal && !posting.refusal?.startsWith('ALREADY_REVERSED');
     const why = explain({ ...posting, kind: voiding ? 'void' : posting.kind });
     const step = stepFor(state, subject);
-    return { posting: id, key, date, what, amounts, state, ...why, ...(step && { step, action: offered }), ...(bill && { bill }) };
+    return { posting: id, key, date, what, amounts, state, ...why, ...(step && { step, action: offered(step) }), ...(bill && { bill }) };
   });
   return { total: rows[0]?.total ?? 0, bookings };
 }

@@ -8,6 +8,7 @@ import { refused, type Refused } from '../refusal.ts';
 import { billBookedAfter, bookedLater, lateRows, type LateRow } from './booked-later.ts';
 import { books } from './reports.ts';
 import { readRows, type ChartAccount, type Read, type Reads } from './trial-balance.ts';
+import { bookedAnew } from '../menu/dealt.ts';
 
 export const ages: readonly AgeKey[] = ['notDue', 'to30', 'to60', 'to90', 'over90'];
 
@@ -133,7 +134,8 @@ const payments = (only: (row: 'a' | 'i') => string) => `
     UNION ALL
     SELECT i.document_id, i.amount, p.state NOT IN ${unbookedStates}, NOT payment_not_refused(i) FROM invoice_payments i
       JOIN postings p ON p.tenant_id = i.tenant_id AND p.id = i.posting_id
-      WHERE i.tenant_id = $1${only('i')} AND i.paid_on <= $2 AND NOT ${reversedBy('p')}`;
+      WHERE i.tenant_id = $1${only('i')} AND i.paid_on <= $2 AND NOT ${reversedBy('p')}
+        AND NOT ${bookedAnew('i')}`;
 
 const creditedBy = `(SELECT coalesce(sum(c.gross), 0) FROM (${creditsOnceBooked}) c
   WHERE c.tenant_id = d.tenant_id AND c.document_id = d.id AND c.posting_date <= $2 AND NOT ${reversedBy('c', 'posting_id')})`;

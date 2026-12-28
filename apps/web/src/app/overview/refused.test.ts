@@ -44,3 +44,14 @@ test('an answer that was lost is not told as refused', async () => {
   await refused.again(line);
   assert.match(refused.state().line!.problem!, /^It is not known/);
 });
+
+test('a refused payment is told in words why it was not booked', async () => {
+  const payment = { posting: 'two', step: 'payment' } as RefusedBooking;
+  const { refused, sent } = store(refusal('owes_less'), refusal('not_bookable', 'UNKNOWN_GATEWAY'), done());
+  await refused.again(payment);
+  assert.equal(sent[0]![0], '/api/postings/refused/two/payment');
+  assert.match(refused.state().line!.problem!, /^The invoice no longer owes/);
+  await refused.again(payment);
+  assert.match(refused.state().line!.problem!, /^The gateway of this payment has no account/);
+  assert.equal(await refused.again(payment), true);
+});
